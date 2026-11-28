@@ -852,10 +852,11 @@ Returns `(energies,chi)`, with `chi` a $3N\times3N$ matrix per frequency,
 ordered as $(S_x,S_y,S_z)\times$ site.
 
 ## h.get_magnon_energies()
-Return the magnon energies at one momentum `Q`, from the spin-flip channel
+Return the magnon energies at one momentum `q`, from the spin-flip channel
 of the time-dependent Hartree-Fock (Bethe-Salpeter) equation. Same arguments
-as `h.get_magnon_bands(method="tdhf")`, with `Q=[qx,qy,qz]` instead of the
-q-path. A large imaginary part means that the mean-field state is unstable
+as `h.get_magnon_bands(method="tdhf")`, with `q=[qx,qy,qz]` instead of the
+q-path, as `sm.get_magnon_energies(q=...)` of a spin model. `Q=` still works
+but is deprecated. A large imaginary part means that the mean-field state is unstable
 against that excitation.
 
 ## h.get_goldstone_residual()

@@ -45,7 +45,7 @@ def test_tdhf_and_rpa_magnons_agree_for_an_onsite_hubbard_antiferromagnet():
     hmf = h.get_mean_field_hamiltonian(U=3.0, filling=0.5, mf="antiferro",
                                         nk=NK, tol=1e-10)
     for q in ([0.1, 0., 0.], [0.2, 0., 0.]):
-        tdhf = hmf.get_magnon_energies(nk=NK, Q=q, n=1)[0].real
+        tdhf = hmf.get_magnon_energies(nk=NK, q=q, n=1)[0].real
         rpa = _rpa_acoustic_magnon(hmf, q)
         assert abs(tdhf - rpa) < 1e-3, f"q={q}: TDHF {tdhf} vs RPA {rpa}"
         assert tdhf > 0.1  # and it is a real dispersing mode, not the zero one

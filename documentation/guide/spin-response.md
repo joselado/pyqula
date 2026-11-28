@@ -406,7 +406,7 @@ q-path. Without `qpath`, the path on the honeycomb lattice is the line from
 $(0,0)$ to $(1,1)$ in units of the reciprocal lattice vectors, so it goes
 $\Gamma$, K, M, K', $\Gamma$, and its first point is next to $\Gamma$, not
 $\Gamma$ itself. `es` is complex when the mean-field state is unstable against some
-excitation. `h.get_magnon_energies(Q=...)` gives the magnon energies at a
+excitation. `h.get_magnon_energies(q=...)` gives the magnon energies at a
 single momentum.
 
 The Goldstone theorem is the check. A magnetic state without spin-orbit

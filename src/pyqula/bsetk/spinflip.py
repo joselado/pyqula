@@ -114,6 +114,7 @@ from .pairbasis import PairBasis
 from .gauge import degenerate_groups
 from .solve import solve_pseudo_hermitian
 from ..check import require_spin
+from .. import keywords
 
 
 
@@ -668,8 +669,12 @@ def magnon_matrix(h, Q=None, nk=10, V=None, channel="auto", nv=None, nc=None,
     return MagnonProblem(pb, M, m1, m2, op)
 
 
-def magnon_energies(h, n=None, **kwargs):
-    """Return the magnon energies at a single center-of-mass momentum Q.
+@keywords.deprecated_keywords(Q='q')
+def magnon_energies(h, n=None, q=None, **kwargs):
+    """Return the magnon energies at a single center-of-mass momentum q,
+    in units of the reciprocal lattice vectors (q=None is q=0). The name
+    is q=, as in the spin-wave model of spinwaves.SpinModel; Q= is kept as
+    a deprecated alias.
 
     The Casida spectrum splits into an excitation branch, one energy per
     resonant pair kept, and a de-excitation branch which is the mirror of
@@ -693,7 +698,7 @@ def magnon_energies(h, n=None, **kwargs):
     A sizable imaginary part on any energy means the mean-field reference
     is unstable against that excitation, and is returned rather than
     dropped, exactly as in a BSE solve."""
-    p = magnon_matrix(h, **kwargs)
+    p = magnon_matrix(h, Q=q, **kwargs)
     if p.n2 == 0: # no de-excitation half at all, ordinary Hermitian problem
         es, _ = _solve_resonant(p.M)
         es = np.sort(es)
@@ -894,7 +899,7 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
     from ..klist import get_qpath
     qpath = get_qpath(h.geometry, qpath, nq, write=write) # the q-path
     def f(q):
-        if by == "energy": return magnon_energies(h, Q=q, n=n, **kwargs)
+        if by == "energy": return magnon_energies(h, q=q, n=n, **kwargs)
         es, w = magnon_spectrum(h, Q=q, **kwargs)
         keep = np.argsort(-w)[0:(len(es) if n is None else n)]
         return np.sort_complex(es[keep])

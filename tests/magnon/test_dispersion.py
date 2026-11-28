@@ -26,7 +26,7 @@ def test_the_acoustic_branch_of_an_antiferromagnet_is_linear_in_q():
     through the origin to better than a percent."""
     h = _neel_honeycomb(nk=8)
     qs = np.array([0.01, 0.02, 0.04])
-    es = np.array([h.get_magnon_energies(nk=8, Q=[q, 0., 0.], n=1)[0].real
+    es = np.array([h.get_magnon_energies(nk=8, q=[q, 0., 0.], n=1)[0].real
                    for q in qs])
     assert np.all(es > 0)
     slopes = es/qs

@@ -487,7 +487,7 @@ class Hamiltonian():
         from . import chi
         return chi.transverse_spinchi(self,**kwargs)
     def get_magnon_energies(self,**kwargs):
-        """Return the magnon energies at a single momentum Q, from the
+        """Return the magnon energies at a single momentum q, from the
         spin-flip channel of the Bethe-Salpeter equation, see
         bsetk.spinflip.magnon_energies"""
         from . import bse

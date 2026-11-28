@@ -22,8 +22,8 @@ NK = 6
 def _assert_subset(h, Q, tol=1e-10):
     """Every restricted magnon energy must appear in the unrestricted
     spectrum, and there must be fewer of them"""
-    a = np.sort(h.get_magnon_energies(nk=NK, Q=Q, channel="auto").real)
-    b = np.sort(h.get_magnon_energies(nk=NK, Q=Q, channel="all").real)
+    a = np.sort(h.get_magnon_energies(nk=NK, q=Q, channel="auto").real)
+    b = np.sort(h.get_magnon_energies(nk=NK, q=Q, channel="all").real)
     assert len(a) <= len(b)
     worst = max(np.min(np.abs(b - x)) for x in a)
     assert worst < tol, f"restricted energy missing from the full spectrum: {worst}"
@@ -126,8 +126,8 @@ def test_restricted_spectrum_is_a_subset_when_band_spins_cross():
     h = _crossing_spin_bands()
     V = density_interaction(h, U=1.0)
     for Q in ([0.25, 0., 0.], [0.4, 0., 0.]):
-        a = np.sort(h.get_magnon_energies(nk=8, Q=Q, V=V, channel="auto").real)
-        b = np.sort(h.get_magnon_energies(nk=8, Q=Q, V=V, channel="all").real)
+        a = np.sort(h.get_magnon_energies(nk=8, q=Q, V=V, channel="auto").real)
+        b = np.sort(h.get_magnon_energies(nk=8, q=Q, V=V, channel="all").real)
         assert len(a) < len(b)
         worst = max(np.min(np.abs(b - x)) for x in a)
         assert worst < 1e-10, f"restricted energy missing at Q={Q}: {worst}"
@@ -196,7 +196,7 @@ def test_magnons_of_a_ferrimagnet_with_an_odd_number_of_pairs():
     Q = [0.2, 0.1, 0.]
     p = spinflip.magnon_matrix(h, Q=Q, nk=5)
     assert (p.n1 + p.n2) % 2 == 1
-    es = np.sort(h.get_magnon_energies(nk=5, Q=Q).real)
+    es = np.sort(h.get_magnon_energies(nk=5, q=Q).real)
     ev, vr = np.linalg.eig(p.M) # the general route, by the metric
     vr = vr.T/np.linalg.norm(vr.T, axis=1)[:, None]
     met = (np.sum(np.abs(vr[:, :p.n1])**2, axis=1)
@@ -225,9 +225,9 @@ def test_a_ferrimagnet_has_the_same_magnons_polarized_up_or_down():
     h2.V = {k: P@np.array(m)@P.T for k, m in h1.V.items()}
     assert np.sum(h1.get_vev("sz"))*np.sum(h2.get_vev("sz")) < 0.
     for Q in [[0., 0., 0.], [0.2, 0.1, 0.]]:
-        e1 = np.sort(h1.get_magnon_energies(nk=NK, Q=Q).real)
-        e2 = np.sort(h2.get_magnon_energies(nk=NK, Q=Q).real)
+        e1 = np.sort(h1.get_magnon_energies(nk=NK, q=Q).real)
+        e2 = np.sort(h2.get_magnon_energies(nk=NK, q=Q).real)
         assert len(e1) == len(e2)
         assert np.max(np.abs(e1 - e2)) < 1e-8
-    e0 = np.sort(h1.get_magnon_energies(nk=NK, Q=[0., 0., 0.]).real)
+    e0 = np.sort(h1.get_magnon_energies(nk=NK, q=[0., 0., 0.]).real)
     assert abs(e0[0]) < 1e-6 # the Goldstone mode is kept
