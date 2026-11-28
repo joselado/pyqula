@@ -57,7 +57,7 @@ def test_a_spinless_mean_field_that_never_converges_raises_by_default(
     h = geometry.bichain().get_hamiltonian(has_spin=False)
     with pytest.raises(MeanFieldConvergenceError,
             match=r"did not converge in 100[01] iterations.*larger maxiter"):
-        h.get_mean_field_hamiltonian(V1=3.0, mu=0.0, nk=6, mf="CDW")
+        h.get_mean_field_hamiltonian(V1=3.0, fermi=0.0, nk=6, mf="CDW")
     assert 1000 <= calls[0] <= 1001
 
 

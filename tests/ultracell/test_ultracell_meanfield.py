@@ -404,7 +404,7 @@ def test_fixed_chemical_potential_needs_the_states_below_it():
     # the loops, spinful and spinless, with mu far above the kept states
     u = h.get_ultracell(hs,emax=0.5)
     with pytest.raises(ValueError,match="chemical potential"):
-        u.get_mean_field_hamiltonian(U=1.0,mu=3.0,mf="antiferro",nk=2,
+        u.get_mean_field_hamiltonian(U=1.0,fermi=3.0,mf="antiferro",nk=2,
                 verbose=0,write=False)
     from scipy.sparse import csr_matrix
     from pyqula.scftk.densitydensity import random_hermitian_guess
@@ -415,7 +415,7 @@ def test_fixed_chemical_potential_needs_the_states_below_it():
             hc.intra.shape,scale=0.3)
     with pytest.raises(ValueError,match="chemical potential"):
         hl.get_ultracell(hc,emax=0.5).get_mean_field_hamiltonian(V1=1.0,
-                mu=3.0,mf={d: csr_matrix(m) for d,m in mf.items()},nk=2,
+                fermi=3.0,mf={d: csr_matrix(m) for d,m in mf.items()},nk=2,
                 verbose=0,write=False)
 
 

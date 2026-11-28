@@ -33,9 +33,9 @@ def test_vjinteraction_jax_vu_only_matches_numpy_engine():
     h0 = g.get_hamiltonian()
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
-    scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
+    scf_np = VJinteraction(h1.copy(), nk=20, fermi=0.0, U=2.0, mf=mf0.copy(),
             tol=1e-6, verbose=0)
-    scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
+    scf_jax = VJinteraction(h1.copy(), nk=20, fermi=0.0, U=2.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton")
 
     assert scf_np.converged and scf_jax.converged
@@ -58,9 +58,9 @@ def test_vjinteraction_jax_fixed_nonzero_mu_matches_numpy_engine():
     h0 = g.get_hamiltonian()
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
-    scf_np = VJinteraction(h1.copy(), nk=20, mu=0.3, U=2.0, mf=mf0.copy(),
+    scf_np = VJinteraction(h1.copy(), nk=20, fermi=0.3, U=2.0, mf=mf0.copy(),
             tol=1e-6, verbose=0)
-    scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.3, U=2.0, mf=mf0.copy(),
+    scf_jax = VJinteraction(h1.copy(), nk=20, fermi=0.3, U=2.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton")
 
     assert scf_np.converged and scf_jax.converged
@@ -85,9 +85,9 @@ def test_vjinteraction_jax_isotropic_exchange_matches_numpy_engine():
     h0 = g.get_hamiltonian()
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=1)
 
-    scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, J1=-1.0, mf=mf0.copy(),
+    scf_np = VJinteraction(h1.copy(), nk=20, fermi=0.0, J1=-1.0, mf=mf0.copy(),
             tol=1e-6, verbose=0)
-    scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.0, J1=-1.0, mf=mf0.copy(),
+    scf_jax = VJinteraction(h1.copy(), nk=20, fermi=0.0, J1=-1.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton")
 
     assert scf_np.converged and scf_jax.converged
@@ -98,7 +98,7 @@ def test_vjinteraction_jax_isotropic_exchange_matches_numpy_engine():
 
 def _total_energy_isotropic_jax(h0, seed):
     h1, mf = _biased_hamiltonian_and_guess(h0, seed)
-    scf = VJinteraction(h1, nk=20, mu=0.0, J1=-1.0, mf=mf, tol=1e-7,
+    scf = VJinteraction(h1, nk=20, fermi=0.0, J1=-1.0, mf=mf, tol=1e-7,
             verbose=0, use_jax=True, solver="newton")
     assert scf.converged
     return scf.total_energy
@@ -127,9 +127,9 @@ def test_vjinteraction_jax_combined_v_and_anisotropic_j_matches_numpy_engine():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=2)
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
-    scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_np = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, **kwargs)
-    scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_jax = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
 
     assert scf_np.converged and scf_jax.converged
@@ -235,9 +235,9 @@ def test_vjinteraction_jax_newton_krylov_matches_newton():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=2)
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
-    scf_newton = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_newton = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
-    scf_nk = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_nk = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton_krylov",
             **kwargs)
 
@@ -258,9 +258,9 @@ def test_vjinteraction_jax_error_gradient_vu_only_matches_numpy_engine():
     h0 = g.get_hamiltonian()
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
-    scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
+    scf_np = VJinteraction(h1.copy(), nk=20, fermi=0.0, U=2.0, mf=mf0.copy(),
             tol=1e-6, verbose=0)
-    scf_error_gradient = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
+    scf_error_gradient = VJinteraction(h1.copy(), nk=20, fermi=0.0, U=2.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="error_gradient")
 
     assert scf_np.converged and scf_error_gradient.converged
@@ -278,9 +278,9 @@ def test_vjinteraction_jax_error_gradient_combined_v_and_anisotropic_j_matches_n
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=2)
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
-    scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_np = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, **kwargs)
-    scf_error_gradient = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_error_gradient = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="error_gradient", **kwargs)
 
     assert scf_np.converged and scf_error_gradient.converged
@@ -299,9 +299,9 @@ def test_vjinteraction_jax_error_gradient_matches_newton():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=2)
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
-    scf_newton = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_newton = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
-    scf_error_gradient = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_error_gradient = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="error_gradient", **kwargs)
 
     assert scf_newton.converged and scf_error_gradient.converged
@@ -345,9 +345,9 @@ def test_vjinteraction_solver_broyden_mixing_matches_newton():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=2)
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
-    scf_newton = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_newton = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
-    scf_bm = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
+    scf_bm = VJinteraction(h1.copy(), nk=20, fermi=0.0, mf=mf0.copy(),
             tol=1e-6, verbose=0, use_jax=True, solver="broyden_mixing",
             **kwargs)
 
@@ -410,14 +410,14 @@ def test_vjinteraction_jax_documents_unsupported_configurations():
     h_nambu = h.copy()
     h_nambu.turn_nambu()
     with pytest.raises(NotImplementedError):
-        VJinteraction(h_nambu, mu=0.0, U=2.0, use_jax=True)  # no BdG support yet
+        VJinteraction(h_nambu, fermi=0.0, U=2.0, use_jax=True)  # no BdG support yet
     with pytest.raises(ValueError):
-        VJinteraction(h.copy(), mu=0.0, U=2.0, use_jax=True, solver="bogus")
+        VJinteraction(h.copy(), fermi=0.0, U=2.0, use_jax=True, solver="bogus")
     with pytest.raises(NotImplementedError):
-        VJinteraction(h.copy(), mu=0.0, U=2.0, use_jax=True,
+        VJinteraction(h.copy(), fermi=0.0, U=2.0, use_jax=True,
                 integration="kpm")  # no KPM jax counterpart
     with pytest.raises(NotImplementedError):
-        VJinteraction(h.copy(), mu=0.0, U=2.0, use_jax=True,
+        VJinteraction(h.copy(), fermi=0.0, U=2.0, use_jax=True,
                 constraints=["no_charge"])  # needs concrete numpy arrays
 
 
@@ -467,7 +467,7 @@ def test_vjinteraction_numpy_engine_refuses_jax_only_kwargs(kwargs):
     from pyqula.scftk.densitydensity_jax import get_jax_solver_names
     h = geometry.chain().get_hamiltonian()
     with pytest.raises(NotImplementedError) as err:
-        VJinteraction(h.copy(), U=2.0, mu=0.0, nk=4, **kwargs)
+        VJinteraction(h.copy(), U=2.0, fermi=0.0, nk=4, **kwargs)
     for name in get_jax_solver_names():
         assert repr(name) in str(err.value)
 

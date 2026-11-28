@@ -34,7 +34,7 @@ def _chain():
         ("newton_krylov", "newton_krylov_solve"), ("fsolve", "fsolve_solve")])
 def test_vjinteraction_forwards_kick_steps(monkeypatch, solver, target):
     seen = _spy(monkeypatch, target)
-    VJinteraction(_chain(), U=2.0, mu=0.0, nk=4, T=1e-2, use_jax=True,
+    VJinteraction(_chain(), U=2.0, fermi=0.0, nk=4, T=1e-2, use_jax=True,
             solver=solver, kick_steps=17)
     assert seen == [17]
 
@@ -42,14 +42,14 @@ def test_vjinteraction_forwards_kick_steps(monkeypatch, solver, target):
 def test_vinteraction_forwards_kick_steps(monkeypatch):
     seen = _spy(monkeypatch, "newton_solve")
     h = geometry.chain().get_hamiltonian(has_spin=False)
-    Vinteraction(h, V1=1.0, mu=0.0, nk=4, T=1e-2, use_jax=True,
+    Vinteraction(h, V1=1.0, fermi=0.0, nk=4, T=1e-2, use_jax=True,
             solver="newton", kick_steps=23, verbose=0)
     assert seen == [23]
 
 
 def test_the_default_is_still_sixty(monkeypatch):
     seen = _spy(monkeypatch, "newton_solve")
-    VJinteraction(_chain(), U=2.0, mu=0.0, nk=4, T=1e-2, use_jax=True,
+    VJinteraction(_chain(), U=2.0, fermi=0.0, nk=4, T=1e-2, use_jax=True,
             solver="newton")
     assert seen == [60]
 
@@ -57,10 +57,10 @@ def test_the_default_is_still_sixty(monkeypatch):
 @pytest.mark.parametrize("bad", [0, -3, 2.5, True])
 def test_a_kick_steps_that_is_not_a_positive_integer_is_refused(bad):
     with pytest.raises(ValueError, match="kick_steps must be a positive"):
-        VJinteraction(_chain(), U=2.0, mu=0.0, nk=4, T=1e-2, use_jax=True,
+        VJinteraction(_chain(), U=2.0, fermi=0.0, nk=4, T=1e-2, use_jax=True,
                 solver="newton", kick_steps=bad)
 
 
 def test_the_numpy_engine_refuses_kick_steps():
     with pytest.raises(NotImplementedError, match="kick_steps"):
-        VJinteraction(_chain(), U=2.0, mu=0.0, nk=4, kick_steps=30)
+        VJinteraction(_chain(), U=2.0, fermi=0.0, nk=4, kick_steps=30)

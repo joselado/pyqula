@@ -31,7 +31,7 @@ def _h0():
 
 def _scf(integration, mu=None, U=U, filling=FILLING):
     np.random.seed(1)
-    scf = Vinteraction(_h0(), U=U, filling=filling, mu=mu, mf="swave",
+    scf = Vinteraction(_h0(), U=U, filling=filling, fermi=mu, mf="swave",
             nk=NK, integration=integration, solver="broyden_mixing",
             tol=1e-10, load_mf=False, write=False, verbose=0)
     assert scf.converged
@@ -157,7 +157,7 @@ def test_bdg_mean_field_without_pairing_keeps_the_normal_fermi_level(
         mu0 = get_fermi4filling_qtci(hn, FILLING, nk=NK, T=1e-7)
     else: mu0 = hn.get_fermi4filling(FILLING, nk=NK, T=1e-7)
     assert abs(h.fermi-mu0) < 1e-10
-    fixed = Vinteraction(_h0(), filling=FILLING, mu=h.fermi, mf=scf.mf, **{
+    fixed = Vinteraction(_h0(), filling=FILLING, fermi=h.fermi, mf=scf.mf, **{
         k: v for (k, v) in kw.items() if k!="mf"})
     assert abs(scf.total_energy-(fixed.total_energy+h.fermi*2*FILLING)) < 1e-9
 

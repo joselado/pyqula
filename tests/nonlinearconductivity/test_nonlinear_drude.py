@@ -67,7 +67,7 @@ def test_selection_rule(wave):
     h = _model(wave)
     mu = BOTTOM[wave]+0.5
     orders = conductivity.nonlinear_drude_orders(h,lmax=l0+1,nk=48,T=0.02,
-            mu=mu)
+            fermi=mu)
     for l in range(l0):
         assert orders[l] < 1e-12, ("order %d should vanish for %s-wave"
                 % (l,wave))
@@ -132,7 +132,7 @@ def test_zeroth_order_vanishes_for_every_wave(wave):
     h = _model(wave)
     for channel in ["up","dn"]:
         l0 = conductivity.nonlinear_drude_orders(h,lmax=0,channel=channel,
-                nk=128,T=0.1,mu=BOTTOM[wave]+0.5)[0]
+                nk=128,T=0.1,fermi=BOTTOM[wave]+0.5)[0]
         assert l0 < 1e-12, (wave,channel,l0)
 
 
@@ -143,7 +143,7 @@ def test_iwave_is_the_one_that_needs_fifth_order():
     (arXiv:2409.09241) cannot see this magnet at all."""
     h = _model("i")
     orders = conductivity.nonlinear_drude_orders(h,lmax=5,nk=48,T=0.02,
-            mu=-5.5)
+            fermi=-5.5)
     assert np.max(orders[0:5]) < 1e-12
     assert orders[5] > 1e-2
 
@@ -175,7 +175,7 @@ def test_iwave_component_ratios_match_the_paper():
     index is the current and which are the field powers) independently of
     any overall scale."""
     h = _model("i",J=0.05)
-    c = conductivity.nonlinear_drude_components(h,5,nk=200,T=0.01,mu=-5.75)
+    c = conductivity.nonlinear_drude_components(h,5,nk=200,T=0.01,fermi=-5.75)
     ref = c["yyyyy;x"]
     assert abs(ref) > 1e-6
     assert np.isclose(np.real(c["xxxxx;y"]/ref),1.,atol=1e-6)
@@ -204,8 +204,8 @@ def test_iwave_absolute_scale_extrapolates_to_the_analytic_360():
     for (d,nk,T) in [(ds[0],800,0.0025),(ds[1],900,0.0015)]:
         mu = -6.+d
         s = conductivity.nonlinear_drude_conductivity(h,field="yyyyy",
-                current="x",channel="spin",nk=nk,T=T,mu=mu,tau=1.)
-        vf = conductivity.fermi_volume(h,nk=nk,T=T,mu=mu,channel="charge")/2.
+                current="x",channel="spin",nk=nk,T=T,fermi=mu,tau=1.)
+        vf = conductivity.fermi_volume(h,nk=nk,T=T,fermi=mu,channel="charge")/2.
         ratios.append(np.real(s)/(J*vf))
     # linear extrapolation of the two to mu -> band bottom
     r0 = ratios[1]+(ratios[1]-ratios[0])*(0.-ds[1])/(ds[1]-ds[0])
@@ -416,7 +416,7 @@ def test_degenerate_bands_are_handled():
     with warnings.catch_warnings():
         warnings.simplefilter("error",RuntimeWarning) # must not warn
         v = conductivity.nonlinear_drude_conductivity(h,field="yyy",
-                current="x",channel="charge",nk=12,T=0.05,mu=0.45)
+                current="x",channel="charge",nk=12,T=0.05,fermi=0.45)
     assert np.isfinite(np.real(v))
 
 
@@ -437,7 +437,7 @@ def test_a_gapped_insulator_gives_exactly_zero_at_every_order():
     hB = xwave.xwave_magnet(wave="i",J=0.15,t=-0.6)
     hB.intra = np.array(hB.intra)+np.eye(2)*30. # upper band over [26.4,31.8]
     h2 = _direct_sum(h,hB)
-    orders = conductivity.nonlinear_drude_orders(h2,lmax=5,nk=24,T=0.02,mu=8.)
+    orders = conductivity.nonlinear_drude_orders(h2,lmax=5,nk=24,T=0.02,fermi=8.)
     assert np.max(orders) < 1e-10
 
 
@@ -545,7 +545,7 @@ def test_spin_degenerate_state_is_flagged():
     h.add_antiferromagnetism(0.35) # Neel: compensated but spin degenerate
     with pytest.warns(RuntimeWarning,match="degenerate to within rounding"):
         conductivity.nonlinear_drude_conductivity(h,field="yyy",current="x",
-                nk=8,T=0.05,mu=0.45)
+                nk=8,T=0.05,fermi=0.45)
 
 
 def test_a_real_altermagnet_is_not_flagged():
@@ -558,5 +558,5 @@ def test_a_real_altermagnet_is_not_flagged():
         with warnings.catch_warnings():
             warnings.simplefilter("error",RuntimeWarning)
             v = conductivity.nonlinear_drude_conductivity(hh,field="yyyyy",
-                    current="x",nk=nk,T=0.05,mu=-5.)
+                    current="x",nk=nk,T=0.05,fermi=-5.)
         assert abs(v) > 1e-2
