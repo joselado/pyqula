@@ -13,7 +13,9 @@ from pyqula import rkky
 out = rkky.rkky_map(h,n=10,mode="pm",fsuper=10,nk=1).T
 x0,e0 = out[0],out[3]
 
-out1 = rkky.rkky_map(h,n=10,mode="LR",nk=200).T
+# "pm" is a total energy at zero temperature, so the linear response is
+# taken cold too: at T the coupling decays beyond about v_F/(pi T) sites
+out1 = rkky.rkky_map(h,n=10,mode="LR",nk=2000,T=0.005).T
 x1,e1 = out1[0],out1[3]
 
 import matplotlib.pyplot as plt
