@@ -34,15 +34,14 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     tr = timing.Testimator("BERRY CURVATURE",silent=silent)
     ik = 0
     if operator is not None: mode="Green" # Green function mode
-    if mode=="Green": # build the generator once, not per k-point
-        f = h.get_gk_gen(delta=delta) # get generator
-        def gI(e=0.,k=[0.,0.,0.]): return f(e=e,k=k,inv=True) # exact inverse
+    if mode=="Green": # build the k -> curvature function once
+        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def getb(k):
       if reciprocal:  k = h.geometry.get_k2K_generator()(k) # convert
       if mode=="Wilson":
         b = berry_curvature(h,k,dk=dk,window=window,max_waves=max_waves)
       elif mode=="Green":
-        b = berry_green(f,k=k,operator=operator,gI=gI)
+        b = fgreen(k)
       else:
         raise ValueError("unknown mode for the Berry curvature; the accepted "
                 "ones are 'Wilson' and 'Green'")
@@ -370,14 +369,13 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
             "integrates a Green's function adaptively) or use "
             "h.get_chern(operator=...), which switches for you")
     err = {"epsabs" : 1.0, "epsrel": 1.0,"limit" : 10}
-    if mode=="Green": # build the generator once, not per (x,y) evaluation
-        f2 = h.get_gk_gen(delta=delta) # get generator
-        def gI2(e=0.,k=[0.,0.,0.]): return f2(e=e,k=k,inv=True) # exact inverse
+    if mode=="Green": # build the k -> curvature function once
+        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def f(x,y): # function to integrate
       if mode=="Wilson":
         return berry_curvature(h,np.array([x,y]),dk=dk)
       elif mode=="Green":
-         return berry_green(f2,k=[x,y,0.],operator=operator,gI=gI2)
+         return fgreen([x,y,0.])
       else:
         raise ValueError("unknown mode for the Berry curvature; the accepted "
                 "ones are 'Wilson' and 'Green'")
@@ -405,14 +403,13 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
       print("Switching to Green mode in topology")
       mode="Green"
     # create the function
-    if mode=="Green": # build the generator once, not per k-point
-        f2 = h.get_gk_gen(delta=delta) # get generator
-        def gI2(e=0.,k=[0.,0.,0.]): return f2(e=e,k=k,inv=True) # exact inverse
+    if mode=="Green": # build the k -> curvature function once
+        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def fberry(k): # function to integrate
       if mode=="Wilson":
         return berry_curvature(h,k,dk=dk)
       if mode=="Green":
-         return berry_green(f2,k=[k[0],k[1],0.],operator=operator,gI=gI2)
+         return fgreen([k[0],k[1],0.])
     ##################
     if kmesh is None: # no kmesh provided
         ks = klist.kmesh(h.dimensionality,nk=nk) # get the mesh
@@ -491,12 +488,11 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
     GKorder = gkorder_from_nk(nk)
     if operator is not None and mode=="Wilson":
         mode = "Green" # operator-resolved curvature needs Green's function mode
-    if mode=="Green": # Green's function generator, built once
-        fgk = h.get_gk_gen(delta=delta)
-        def gI(e=0.,k=[0.,0.,0.]): return fgk(e=e,k=k,inv=True) # exact inverse
+    if mode=="Green": # the k -> curvature function, built once
+        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def f(k):
         if mode=="Wilson": return berry_curvature(h,k,dk=dk)
-        elif mode=="Green": return berry_green(fgk,k=[k[0],k[1],0.],operator=operator,gI=gI)
+        elif mode=="Green": return fgreen([k[0],k[1],0.])
         else:
           raise ValueError("unknown mode for the Berry curvature; the "
                   "accepted ones are 'Wilson' and 'Green'")
@@ -570,9 +566,8 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     ik = 0
     from . import parallel
     if verbose>0: tr = timing.Testimator("BERRY CURVATURE",maxite=len(ks))
-    if mode=="Green": # build the generator once, not per k-point
-        f = h.get_gk_gen(delta=delta) # get generator
-        def gI(e=0.,k=[0.,0.,0.]): return f(e=e,k=k,inv=True) # exact inverse
+    if mode=="Green": # build the k -> curvature function once
+        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def fp(ki): # function to compute the Berry curvature
         if parallel.cores == 1:
             if verbose>0: tr.iterate()
@@ -582,7 +577,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
         if mode=="Wilson":
            b = berry_curvature(h,k,dk=dk,window=window,max_waves=max_waves)
         elif mode=="Green":
-           b = berry_green(f,k=k,operator=operator,gI=gI)
+           b = fgreen(k)
         else:
           raise ValueError("unknown mode for the Berry curvature; the "
                   "accepted ones are 'Wilson' and 'Green'")
@@ -1032,6 +1027,7 @@ def precise_spin_chern(h,delta=0.00001,tol=0.1,nk=None):
 
 from .topologytk.green import berry_green_generator
 from .topologytk.green import berry_green
+from .topologytk.green import berry_green_kfunction
 from .topologytk.green import berry_operator
 
 
@@ -1096,7 +1092,7 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
   the Brillouin-zone integral that chern_density returns at the energy e,
   whose integral in energy up to the Fermi level gives the Chern number
   in the limit of a small delta. dk is the finite-difference step in k,
-  delta/25 by default"""
+  min(delta/250, 1e-4) by default"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   if delta is None: delta = 5./nk
   if reciprocal: R = h.geometry.get_k2K()
@@ -1133,7 +1129,8 @@ def chern_density(h,nk=10,operator=None,delta=0.02,dk=None,
         es=np.linspace(-1.0,1.0,40),exact_at=None,nodes=8):
   """Compute the Chern density as a function of the energy, the Brillouin
   zone integral of dOmega/dE at each energy of es, and its cumulative
-  integral. dk is the finite-difference step in k, delta/25 by default.
+  integral. dk is the finite-difference step in k, min(delta/250, 1e-4) by
+  default.
 
   The broadening delta moves part of the curvature of the states above an
   energy below it, so the cumulative integral inside a gap is below the
@@ -1145,8 +1142,10 @@ def chern_density(h,nk=10,operator=None,delta=0.02,dk=None,
   Gauss-Legendre rule of nodes points, which costs about nodes energies of
   es per energy of exact_at. The result does not depend on delta, and on a
   fine enough k-mesh it is the Chern number of the states below each
-  energy. Inside a band the closing segment is not smooth and the result
-  is meaningless."""
+  energy, up to the error of the finite difference in k, which goes as
+  dk^2 (see topologytk.green.default_dk).
+  Inside a band the closing segment is not smooth and the result is
+  meaningless."""
   write = filewrite.resolve(write,False) # the call, else the global switch
   operator = get_operator(h,operator) # accept a name, matrix or callable
   ks = klist.kmesh(h.dimensionality,nk=nk)

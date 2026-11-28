@@ -318,6 +318,129 @@ In the three cases the integer is the Chern number only when the band is
 isolated from the other modes and from the electron-hole continuum over the
 whole Brillouin zone.
 
+### Chern number from the Green's function
+
+With a self-energy there are no Bloch states, but the Chern number is still
+defined by the Green's function
+
+$$
+G^{-1}(z,\mathbf k) = z - H(\mathbf k) - \Sigma(z,\mathbf k) .
+$$
+
+At a real energy $E$ inside a gap, $G^{-1}(E,\mathbf k)$ is a Hermitian
+matrix. Its eigenvectors with a positive eigenvalue span the occupied space,
+and the Chern number of this space is the invariant of the interacting
+insulator (Wang and Zhang, arXiv:1203.1028). In other words, the occupied
+states are those of the topological Hamiltonian
+$h_t(\mathbf k) = -G^{-1}(E,\mathbf k)$ with a negative energy. We compute it
+with the plaquette sum, so the result is an integer on every k-mesh.
+
+A second route is the winding of $G^{-1}$ over a window of energies
+$[w_a,w_b]$,
+
+$$
+C = -\frac{1}{24\pi^2}\oint d\omega \int d^2\mathbf k\;
+\epsilon^{\mu\nu\rho}\,
+{\rm Tr}\left[G\partial_\mu G^{-1}\, G\partial_\nu G^{-1}\, G\partial_\rho G^{-1}\right],
+$$
+
+where $\omega$ runs counterclockwise on a closed contour around the window,
+the indices run over $(\omega,k_1,k_2)$ in this order, and the sign makes
+$C$ the Chern number of `h.get_chern()` for $G^{-1}=z-H$. It counts the
+poles of $G$ inside the window with the Chern number of their states, and
+the zeros of $G$ with the opposite sign. A zero of $G$ is a pole of the
+self-energy. On a finite k-mesh this number is not an integer, and it
+converges to one as the mesh grows. When the window starts below every pole
+and zero and ends at $E$, it converges to the integer of the topological
+Hamiltonian.
+
+We take the Haldane model with one bath level per site, at the energy
+$\epsilon_b=0.1$, coupled with $V=0.6$. The self-energy is
+$\Sigma(z)=V^2/(z-\epsilon_b)$.
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.topologytk import greenwinding
+g = geometry.honeycomb_lattice()
+h = g.get_hamiltonian(has_spin=False)
+h.add_haldane(0.2) # Chern insulator, C=1
+h.add_onsite(0.05)
+eb, V = 0.1, 0.6 # one bath level per site, at eb, coupled with V
+def sigma(z,k): return V**2/(z-eb)*np.identity(2) # self-energy
+ginv, dginv = greenwinding.hamiltonian_ginv(h,selfenergy=sigma)
+for E in [-0.675,0.098,0.825]: # energies in the gaps of G
+    C = greenwinding.topological_hamiltonian_chern(ginv,E,batched=True)
+    W = greenwinding.window_chern(ginv,[-3.6,E],batched=True,nq=12)
+    print(E,C,W)
+```
+
+The bath doubles the number of bands, and the four bands of $G$ have the
+Chern numbers $1,-1,1,-1$ from the bottom. The topological Hamiltonian gives
+$1$, $0$ and $1$ at the three energies, and the winding gives the same
+numbers within $2\times10^{-5}$. The zero of $G$ at $\epsilon_b$ is below the
+last energy, and it adds nothing, because its states are the whole space,
+which has no Chern number.
+
+The same works for a part of a system. If we keep only the orbitals $A$,
+the rest $B$ acts as a self-energy,
+
+$$
+G_{AA}^{-1}(z,\mathbf k) = z - H_{AA} - H_{AB}\,(z-H_{BB})^{-1}H_{BA} .
+$$
+
+The bands of $H_{BB}$ are poles of this self-energy, so they are zeros of
+$G_{AA}$. A window then gives the Chern number of the bands of $H$ inside it
+minus the Chern number of the bands of $H_{BB}$ inside it. This holds as long
+as no band of $H$ loses all its weight on $A$, and no band of $H_{BB}$
+decouples from $A$, at some momentum. We take the conduction electrons of a
+Kondo lattice mean field, where $B$ are the localized $f$ fermions.
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.kondolattice import KondoLatticeHamiltonian
+from pyqula.topologytk import greenwinding
+hc = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+hc.add_haldane(0.2) # conduction electrons with a Haldane term
+h = KondoLatticeHamiltonian(hc) # one moment per site
+h2 = h.get_mean_field_hamiltonian(J=4.0,filling=0.5,nk=12,
+        mf=([1.0+0j]*2,[0.0]*2))
+c = [0,1,2,3] # the conduction electrons: two sites with spin
+ginv, dginv = greenwinding.projected_ginv(h2,c)
+for E in [-1.861,1.861]: # the gaps below and above the f level
+    C = greenwinding.topological_hamiltonian_chern(ginv,E,batched=True)
+    r = greenwinding.window_chern(ginv,[-4.5,E],batched=True,nq=12,
+            dginv_dz=dginv,full_output=True)
+    print(E,C,r.chern,r.count.min(),r.count.max())
+```
+
+The conduction sites come first in the geometry of the mean field, so the
+orbitals $0$ to $3$ are the two conduction sites with their spin. Both
+energies give $C=2$. The $f$ level is flat, so its bands have no Chern
+number, and the whole result comes from the hybridized bands. With
+`full_output=True` the winding also returns `r.count`, the number of poles
+minus the number of zeros of $G_{AA}$ inside the window at each momentum. It
+is $2$ at both energies: two bands below the first one, and six bands minus
+the four $f$ states below the second one. A count that is not an integer, or
+that changes over the mesh, means that a band crosses an end of the window.
+At the $f$ level itself, $E=0$, the self-energy has a pole, and
+`topological_hamiltonian_chern` raises an error.
+
+- `hamiltonian_ginv(h,selfenergy=None)`: returns $z-H-\Sigma$ and its
+  derivative in $z$. `selfenergy(z,k)` returns a matrix.
+- `projected_ginv(h,orbitals)`: returns $G_{AA}^{-1}$ and its derivative, for
+  the orbitals $A$ given as indices of the rows of the Bloch Hamiltonian,
+  spin included.
+- `topological_hamiltonian_chern(ginv,E,nq=12)`: the integer at the energy
+  `E`. It must be in a gap of $G$ and away from the poles of $\Sigma$.
+- `window_chern(ginv,[wa,wb],nq=10,nz=12)`: the winding over the window, with
+  `nz` points on each side of the contour. Both ends must be in gaps.
+  `chunk` evaluates the contour in parts, which lowers the memory for a
+  large unit cell.
+
+See `examples/2d/green_function_chern/main.py` for a runnable script.
+
 ## Z2 invariant
 
 With time-reversal symmetry the Chern number is zero. The invariant that

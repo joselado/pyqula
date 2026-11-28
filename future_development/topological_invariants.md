@@ -356,7 +356,7 @@ block) or large. The tier is the recommended order, argued in the last section.
 | Point-gap winding, biorthogonal Chern | non-Hermitian, 1D and 2D | `get_hk_gen`, `mesh_chern` | Hatano-Nelson $w=\mathrm{sign}(g)$ | small | 2 |
 | 3D Chern vector | A, 3D | the Wilson loop on three planes | stacked Haldane layers, $(0,0,C)$ and $(C,0,0)$ | small | done |
 | Weyl-point chirality | A, 3D | the sliced plaquette sum | chirality $\pm 1$ per node | small to medium | 2 |
-| Topological Hamiltonian $-G^{-1}(0,k)$ | interacting A, AII | a custom generator | Haldane plus flat bath levels | small | 2 |
+| Topological Hamiltonian $-G^{-1}(0,k)$ | interacting A, 2D | `greenwinding.topological_hamiltonian_chern`, any $G^{-1}(z,k)$ | three bath models and a layer of a bilayer, against the winding of the window | small | done (A) |
 | Nested Wilson loop, quadrupole | $M_x,M_y$, 2D | the Wilson loop | `square_2OTI` $q_{xy}=1/2$ | medium | done |
 | Euler class | $C_2T$, 2D | the Wilson loop | three-band model $\pm 2$ (measured) | medium | 3 |
 | KPM stochastic Chern marker, Streda formula | A, 2D and 3D, millions of sites | `kpmtk` | Haldane at $10^5$ sites against `get_chern` | medium | 3 |
@@ -597,7 +597,10 @@ arXiv:1203.1028) turns any existing invariant into one of an interacting insulat
 pyqula's embedding self-energies can supply $\Sigma$; zeros of the Green's function change
 it without any gap closing and without edge states (arXiv:2301.05588), which the
 documentation would have to say. An exact test is the Haldane model with one flat bath
-level per site, whose topological Hamiltonian is $H_0-V^2/\epsilon_b$.
+level per site, whose topological Hamiltonian is $H_0-V^2/\epsilon_b$. Built for the Chern
+number (class A) on 28 November 2026, as the module-level
+`greenwinding.topological_hamiltonian_chern`, see the last section; the $Z_2$ of class AII
+from the same occupied space is not built.
 
 The magnon Chern number and the thermal Hall conductivity (arXiv:1204.3349,
 arXiv:1106.1987) need a paraunitary diagonalization, a Cholesky factor $H=K^\dagger K$
@@ -1077,7 +1080,10 @@ raises. What is deliberately unbuilt, with what would decide it:
   of the gapped case $t_2=0.2$. A second $n_q$ is the check, and the default $n_q=12$ holds the
   symmetric points of the hexagonal and square zones. The windows of routes 2 and 3 stay chosen
   by hand, since a finite k-mesh binds a spurious zero just below the continuum (0.38208
-  against an edge of 0.38214 on a spinon state), which an automatic window would count.
+  against an edge of 0.38214 on a spinon state), which an automatic window would count. Since 28 November 2026 route 3 returns with `full_output=True` the count of zeros minus
+  poles of its kernel inside the window at each $q$, the number of modes the window holds
+  there (1 and 2 on the two windows of the tests, within $4\times10^{-4}$ at `nz=4`), as a
+  field and not a check.
 - An ungapped magnet with no net moment on a mesh that holds $Q=0$ raises or not depending on
   the sign of the residual of its mean field (the Goldstone energy comes out as the square root
   of the residual, real or imaginary). No sharp test removes this, since "ungapped" is defined
@@ -1087,7 +1093,8 @@ raises. What is deliberately unbuilt, with what would decide it:
 - Five things stay as they are: only `solver="dense"` in route 1 (a large `nk` needs the
   iterative Tamm-Dancoff solver, whose amplitudes would lift the same way); `parallel.pcall`
   with more than one core is not tested; the memory of route 3 for a large cell, one
-  $3N\times3N$ matrix per frequency and per $q$; the thermal Hall convention, whether the
+  $3N\times3N$ matrix per frequency and per $q$ (since 28 November 2026 `chunk=` bounds it to
+  one group of frequencies per pass, at no cost in time); the thermal Hall convention, whether the
   fluxes of the electron convention in the Casida metric are the Berry curvature that enters
   the thermal Hall conductivity (arXiv:1106.1987, arXiv:1204.3349); and the external check of
   the sign of the magnon integers with SpinW or Sunny.jl, for which the strong-coupling
@@ -1226,3 +1233,127 @@ one section of the guide.
 - **`corner_charge(n=6)` did not check the filling at K** (topo1#2). `add_kekule(0.3)` on `honeycomb_lattice_C6()` with the Fermi level at 2.41 has 5, 5 and 6 occupied states at Gamma, M and K, and returned 5/6; now it raises.
 - **The Kekulé corner-charge test used the default n** (topo1#3); it passes `n=6` now.
 - **Haldane normalization in the KPM marker texts** (nov13#2): gap $9t_2=0.9$ and critical mass $4.5t_2=0.45$ for `add_haldane(t2)`, not 1.04 and $3\sqrt3t_2$.
+
+## The Green's-function curvature route, repaired (28 November 2026)
+
+Every `mode="Green"` and `operator=` route of `topology.py` (the k-path, `precise_chern`,
+`mesh_chern`, `chern_qtci`, `get_berry_curvature_master`, and through the last one the
+curvature of a non-Hermitian Hamiltonian) now goes through one function,
+`topologytk.green.berry_green_kfunction(h, delta, operator)`, which returns `k -> curvature`.
+`berry_green`, `berry_green_generator`, the energy-resolved density and the real-space map
+keep their code and their signatures. Measured on the Haldane model (`add_haldane(0.2)`,
+`add_onsite(0.05)`, spinless) unless said otherwise; the tests are in
+`tests/topology/test_green_curvature_kfunction.py`.
+
+- **The contour started at a fixed -10.** A spectrum below it was cut with no error: the model
+  times 6 (bottom at -17.7) gave $C=0.978$. The start is now taken at each k from the spectrum,
+  the lowest eigenvalue (the smallest real part for `h.non_hermitian`) minus the bandwidth at
+  that k (a margin of 1 when the levels are degenerate), and a k-point with nothing below
+  zero returns zero without integrating. The model
+  and the model times 6 give 0.999974 and 1.000070 at `nk=10`, and the valley-weighted number
+  of the sublattice-mass model ($m=0.3$) gives 0.564101 and 0.564208.
+- **A sparse Hamiltonian raised.** `h.get_supercell(n)` returns a sparse Hamiltonian, whose
+  Green's function generator returns an `Operator`, and both `operator="valley"` (TypeError)
+  and `mode="Green"` (ValueError) failed. The function works on a dense copy up to
+  `limits.densedimension` and raises above it. An operator resolved from the sparse
+  Hamiltonian acts on dense matrices (difference $10^{-16}$ against the one resolved from the
+  dense copy), so the callers still resolve it. Sparse and dense now agree exactly.
+- **Four inversions per energy became one.** With $\partial G = G\,\partial H\,G$ the integrand
+  is $-(G\partial_xH)(G\partial_yH)G+(G\partial_yH)(G\partial_xH)G$, with $\partial H$ taken
+  once per k. On the same contour it differs from `berry_green` by $3.7\times10^{-7}$ (Haldane)
+  and $8.7\times10^{-7}$ (valley) of the largest curvature of the set. A prototype measured before the
+  change gave a speedup of 2.4 to 4.7 between dimension 2 and 98. `quad`, its tolerances and
+  the meaning of `delta` are unchanged; a fixed Gauss-Legendre rule was tried in the prototype
+  and fails for a small gap.
+- **Non-Hermitian.** The route integrated the upper half of its contour and took the
+  imaginary part, which assumes a spectrum symmetric under conjugation. Haldane plus
+  $i\gamma\sigma_z$ has that symmetry and was right (0.99997, 0.99996, 0.99993 for
+  $\gamma$ = 0, 0.1, 0.3). A loss of $\pm0.3$ on one sublattice gave 1.168 and 0.832, where
+  the winding over the whole contour (`hermitian=False`) gives 1.00002. For `h.non_hermitian`
+  the function now adds the two halves, and the start of the contour is also pushed below
+  $-2|E|^2/|\mathrm{Re}\,E|$ of every occupied eigenvalue, so that the circle through zero
+  encloses an eigenvalue with a large imaginary part near $\mathrm{Re}\,E=0$. With the loss
+  and a non-reciprocal hopping of 0.2 both signs give 1.001023 against 1.001130 for the
+  winding at `nk=nq=12` (0.9999997 at `nq=24`); with a loss of 0.6 and a non-reciprocal hopping
+  of 0.3 both routes give 1.4816 at 12, and the winding 1.059 and 1.012 at 24 and 36, a mesh
+  effect. Test: `tests/nonhermitian/test_nonhermitian_green_chern.py`.
+- **The curvature route against the winding.** `chern_density(exact_at=[0.])` and
+  `greenwinding.window_chern` over a window that ends at zero, at `nk=12` and `nq=12`, give
+  0.9999990 and 1.0000046, a difference of $5.6\times10^{-6}$, the size of the mesh error of
+  each route. With the old default `dk=delta/25` the `exact_at` result was off by
+  $1.25\times10^{-3}$ at $\delta=0.2$ and $3.1\times10^{-4}$ at $\delta=0.1$. The error is
+  about $19\,dk^2$ and does not depend on $\delta$ (at $\delta=0.2$: $1.25\times10^{-3}$,
+  $3.4\times10^{-4}$, $1.1\times10^{-4}$ for $dk$ = 0.008, 0.004, 0.002; at $\delta=0.1$:
+  $3.1\times10^{-4}$, $7.7\times10^{-5}$, $2.0\times10^{-5}$ for 0.004, 0.002, 0.001). The
+  energy step and the nodes of the closing segment are converged. The cost does not depend
+  on $dk$, and the broadened density shows no roundoff floor down to $dk=10^{-6}$ (relative
+  change $6.7\times10^{-8}$ from $10^{-5}$ at $\delta=0.02$), so the default of
+  `topologytk.green.default_dk` is now $\min(\delta/250, 10^{-4})$, which keeps the step
+  small against $\delta$ for a small broadening. The coefficient of $dk^2$ depends on the
+  model: on the spinful $t_2=0.05$ model of the user guide, whose gap is 0.45, the new default
+  moves `exact_at` at `nk=12` from 2.557 to 2.583 ($\delta=0.1$) and from 2.583 to 2.590
+  ($\delta=0.05$), and at $\delta=0.1$ from 2.011 to 2.018 ($nk=24$) and from 1.993 to 1.997
+  ($nk=36$), so the old step was the larger error there. Every `chern_density`,
+  `dOmega_dE_kmap` and `dOmega_dE_vertical` call that used the default moves; the numbers of
+  the guide page and its figure were re-measured. The test, in
+  `tests/topology/test_green_winding.py`, uses the default.
+
+## The winding route: pole count, memory, and three tools built on it (28 November 2026)
+
+Decided by the maintainer on 28 November 2026: the pole count as a field and not a guard,
+the memory measured first, the topological Hamiltonian and the Green's function of a part of
+the system built, and the non-Hermitian case measured and repaired (above). All of it is
+module-level in
+`topologytk/greenwinding.py`, so the decision of 13 November that route 3 is not a method
+stands; no `Hamiltonian` method was added.
+
+- **The pole count** (`full_output=True` of `window_chern`, `window_chern_density` and
+  `chitk.responsewinding.spin_response_chern`, the record `greenwinding.WindowChern`). It is
+  $(1/2\pi i)\oint\mathrm{Tr}[G\,\partial_zG^{-1}]\,dz$ at each $q$, from the $A_z$ the loop
+  already holds, so it costs one trace per node. It is a field, with no threshold and no
+  raise. Measured: the lower Haldane band 1 within $4\times10^{-10}$ at `nz=12`; a window that
+  holds only the zero of $G$ of $\Delta^2P/(z-\epsilon_b)$ gives $-1$ within $6\times10^{-7}$,
+  where $\mathrm{Tr}\,G$ gives $3\times10^{-11}$; route 3 on the windows of its tests 1 and 2
+  within $4.3\times10^{-4}$ at `nz=4`, and 0 for the bare kernel. Not done: a raise when the
+  rounded count changes over the mesh; at `nz=4` the count is $4\times10^{-4}$ from the
+  integer, so a guard would need a tolerance tied to `nz`.
+- **Memory** (`chunk=`, the number of contour nodes per pass over the mesh). A chunk holds
+  whole groups of nodes with the same $|\mathrm{Im}\,z|$, including the $\pm dz$ copies and the
+  mirror nodes, so the bubble of route 3, one call per imaginary part, is not called more
+  often. Peak memory at nq=6, nz=10: 541 to 425 MB at D=50, 1129 to 680 MB at D=98, the same
+  time; below a chunk of nz the top side of the contour, one group of nz nodes, is the floor.
+  Route 3 at the parameters of its test (nq=8, nz=4): 4.68 s without and 4.50 to 4.61 s with
+  chunks of 1, 4 and 8 (response kernel), 4.49 to 4.60 s (Dyson), so the stop condition (10%)
+  did not trip. The default stays `None`.
+- **`hamiltonian_ginv(h, selfenergy=None)`**, the batched $z-H(q)-\Sigma(z,q)$, with $H(q)$ built
+  once per $q$ and the exact $\partial_z$ when there is no self-energy. Built as the base of
+  the Green's function of a part of a system, without a separate decision on it.
+- **`topological_hamiltonian_chern(ginv, E)`** (Wang and Zhang, arXiv:1203.1028, read in
+  the TeX source: the R-zeros, the eigenvectors of $G^{-1}(0,k)$ with positive eigenvalue, span
+  the occupied space). On the three bath models of `test_green_winding.py`, at energies below
+  and above the zero of $G$ at $\epsilon_b$, the integer equals the winding of the window from
+  below every pole and zero: 1, 0, 1 (identity residue); 1, 0, 1, 0 (projector on a band; 0 where
+  the zero cancels the lower band, as derived by hand before the measurement); 1, 1, 0
+  (non-commuting projector), all
+  within $4\times10^{-3}$ at nq=nz=12. An empty occupied space returns 0. It raises when
+  $G^{-1}(E)$ is not Hermitian, when it is not finite or singular (a pole of $\Sigma$ at $E$),
+  and when the number of occupied states changes over the mesh.
+- **`projected_ginv(h, orbitals)`**, $z-H_{AA}-H_{AB}(z-H_{BB})^{-1}H_{BA}$ with its exact
+  derivative; it equals the inverse of the $AA$ block of $(z-H)^{-1}$ to $10^{-15}$, and raises
+  on a frequency on a band of $H_{BB}$ to rounding. The rule (the bands of $H$ in the window
+  minus those of $H_{BB}$) holds on an AA Haldane bilayer, $A$ one layer, in every common gap of
+  four parameter sets, with all terms from `chern_from_states` (the discriminating case is
+  $2-1$), winding within $1.3\times10^{-3}$ and topological Hamiltonian exact; and on the
+  honeycomb Kondo lattice mean field with $t_2=\pm0.2$, $J=4$, $A$ the conduction electrons:
+  $\pm2$ at $E=\pm1.861$, count 2 (6 bands minus 4 flat $f$ states below the upper gap). At
+  $E=0$, on the $f$ level, there is no topological Hamiltonian of $G_{cc}$. Not measured: a
+  band of $H$ that loses its weight on $A$, where the rule is expected to fail.
+- Documentation: the section "Chern number from the Green's function" of the topological
+  invariants page and `examples/2d/green_function_chern/main.py`. No README bullet and no
+  notebook. Tests: `tests/topology/test_green_partial_and_topological.py`,
+  `tests/kondolattice/test_conduction_green_chern.py`, and the chunk and count tests in
+  `tests/topology/test_green_winding.py` and `tests/chi/test_response_winding.py`.
+
+Left open: the $Z_2$ of class AII from the topological Hamiltonian; the count as a guard;
+a method on `Hamiltonian` for any of these; a self-energy in `projected_ginv`; the GPU form
+of the batched inverse, which needs a `gpu-backend` sign-off.

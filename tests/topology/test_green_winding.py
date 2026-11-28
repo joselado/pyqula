@@ -7,7 +7,7 @@ the contribution of a zero of G."""
 import numpy as np
 import pytest
 
-from pyqula import geometry
+from pyqula import geometry, topology
 from pyqula.topologytk import greenwinding as gw
 from pyqula.topologytk.plaquette import chern_from_states
 
@@ -58,6 +58,32 @@ def test_half_contour_equals_full_contour():
     c1 = gw.window_chern(ginv, [-3.5, 0.05], nq=6, nz=8)
     c2 = gw.window_chern(ginv, [-3.5, 0.05], nq=6, nz=8, hermitian=False)
     assert abs(c1 - c2) < 1e-10
+
+
+def test_chern_density_exact_at_equals_the_winding():
+    """Two routes to the Chern number of the states below zero, in the gap:
+    the energy integral of dOmega/dE closed on the real axis
+    (topology.chern_density with exact_at, the two-derivative integrand of
+    topologytk/green.py) and the three-form over the window. Measured at
+    nk=12 and nq=12: 0.9999990 and 1.0000046, a difference of 5.6e-6, the
+    size of the mesh error of each route (4.6e-6 for the winding against
+    the integer, 5e-6 for chern_density from nk=12 to 24).
+
+    With the old default step dk=delta/25 the finite difference left an
+    error of about 19*dk^2 on this model, 3.1e-4 at delta=0.1, above the
+    mesh errors; the
+    default is now min(delta/250, 1e-4) (1.0e-6 at dk=1e-4). The energy
+    step delta/8 is converged (1.0000030 at delta/16)."""
+    h = _haldane(0.2)
+    hk = h.get_hk_gen()
+    ginv = lambda z, q: z*I2 - hk(q)
+    w = gw.window_chern(ginv, [-3.5, 0.], nq=12, nz=10)
+    delta = 0.1
+    es = np.linspace(-3.5, 0., 281) # step delta/8, from below the spectrum
+    (_, _, _, cex) = topology.chern_density(h, nk=12, delta=delta, es=es,
+                                            exact_at=[0.])
+    assert abs(cex[0] - w) < 2e-5
+    assert abs(w - 1.) < 2e-5 # both are the Chern number of the lower band
 
 
 def _old_integrand_sum(ginv, window, nq=6, nz=8):
@@ -304,3 +330,60 @@ def test_reflection_of_the_mesh_with_content_at_the_nyquist_mode():
     reflected = np.roll(d1[::-1, ::-1], (1, 1), axis=(0, 1)) # i -> -i mod nq
     assert np.max(np.abs(d1)) > 0.1
     assert np.max(np.abs(d2 - reflected)) < 1e-9
+
+
+@pytest.mark.parametrize("hermitian", [True, False])
+def test_chunks_give_the_same_density(hermitian):
+    """chunk= evaluates the contour in passes over the mesh, which only
+    bounds the memory: the density is the same to rounding, for a chunk
+    that does not divide the number of nodes and on both halves. Measured
+    peak memory at D=50, nq=6, nz=10: 541 MB in one pass, 425 MB with
+    chunk=10; at D=98, 1129 and 680 MB, for the same time."""
+    h, hk, hbig, ginv, eb = _bath()
+    window = [-3.6, -0.9]
+    d0 = gw.window_chern_density(ginv, window, nq=5, nz=7, hermitian=hermitian)
+    for chunk in (1, 3, 8):
+        d1 = gw.window_chern_density(ginv, window, nq=5, nz=7,
+                                     hermitian=hermitian, chunk=chunk)
+        assert np.max(np.abs(d1 - d0)) < 1e-12
+    with pytest.raises(ValueError, match="chunk"):
+        gw.window_chern_density(ginv, window, nq=5, nz=7, chunk=0)
+
+
+def test_chunks_keep_the_nodes_of_one_imaginary_part_together():
+    zs, _ = gw.contour([-1., 2.], nz=5)
+    zs = np.concatenate([zs, np.conj(zs)]) # both halves
+    chunks = gw._chunks(zs, 4)
+    assert sorted(np.concatenate(chunks)) == list(range(len(zs)))
+    for c in chunks:
+        others = np.setdiff1d(np.arange(len(zs)), c)
+        assert not set(np.round(np.abs(zs[c].imag), 12)) & \
+            set(np.round(np.abs(zs[others].imag), 12))
+
+
+def test_count_of_poles_minus_zeros_in_the_window():
+    """full_output=True returns the count of poles of G minus its zeros at
+    each q, from Tr[G d_z G^-1]. The lower Haldane band: 1 at every q. A
+    window that holds only the zero of G at e_b of Sigma = Delta^2 P/(z - e_b):
+    -1, where the trace of G gives 3e-11. Measured 4e-10 and 5.9e-7 from
+    the integers at nz=12."""
+    h = _haldane(0.2)
+    hk = h.get_hk_gen()
+    ginv = lambda z, q: z*I2 - hk(q)
+    r = gw.window_chern(ginv, [-3.5, 0.], nq=6, nz=12, full_output=True)
+    assert r.count.shape == (6, 6) and r.qs.shape == (6, 6, 3)
+    assert np.max(np.abs(r.count - 1.)) < 1e-8
+    assert abs(r.chern - gw.window_chern(ginv, [-3.5, 0.], nq=6, nz=12)) < 1e-14
+    assert np.allclose(r.chern, np.mean(r.density))
+    eb, delta = 0.1, 1.0
+    def plow(q):
+        e, u = np.linalg.eigh(hk(q))
+        return np.outer(u[:, 0], np.conj(u[:, 0]))
+    ginv2 = lambda z, q: z*I2 - hk(q) - delta**2*plow(q)/(z - eb)
+    e1 = _band_edges(hk, h)[0]
+    em = (e1 + eb)/2. - np.sqrt(((e1 - eb)/2.)**2 + delta**2)
+    window = [np.max(em) + 0.3, eb + 0.12]
+    for hermitian in (True, False):
+        r = gw.window_chern(ginv2, window, nq=6, nz=12, hermitian=hermitian,
+                            full_output=True)
+        assert np.max(np.abs(r.count + 1.)) < 1e-5

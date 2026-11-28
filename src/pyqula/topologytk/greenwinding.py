@@ -84,7 +84,21 @@ Haldane model: 2.7e-6 from the integer at nq=24 with a gap of 0.9, 8e-9 at
 nq=18 with a gap of 1.8). The central difference converges as 1/nq^2
 (0.023 and 0.013 at nq=24 and 32). This is the opposite of the plaquette sum
 of topologytk/plaquette.py, which is an integer on every mesh and is right
-only once the mesh resolves the states."""
+only once the mesh resolves the states.
+
+Three tools build on this. hamiltonian_ginv returns z - H(q) - Sigma(z, q)
+for a Hamiltonian and a self-energy, batched over the frequencies.
+projected_ginv returns the inverse of the Green's function of a part A of
+the system, z - H_AA - H_AB (z - H_BB)^-1 H_BA: the rest of the system is a
+self-energy whose poles, the bands of H_BB, are zeros of G_AA, so a window
+gives the Chern number of the bands of H inside it minus that of the bands
+of H_BB inside it. topological_hamiltonian_chern takes G^-1 at one real
+energy in a gap and returns the plaquette Chern number of its eigenvectors
+with positive eigenvalue, the occupied states of the topological
+Hamiltonian -G^-1(E, q) of Wang and Zhang (arXiv:1203.1028); it is an
+integer on every mesh, the one the winding of the window that ends at E
+converges to. window_chern with full_output=True also returns the number
+of poles minus zeros inside the window at each q (WindowChern.count)."""
 
 import numpy as np
 
@@ -186,9 +200,57 @@ def _check_conjugation(ginv, z, q, batched, tol=1e-8):
             "hermitian=False to integrate the whole contour" % (err, z, q))
 
 
+class WindowChern():
+    """The winding over a window with what it rests on, returned by
+    window_chern and window_chern_density with full_output=True:
+
+      chern    the mean of density, the Chern number of the poles of G
+               inside the window minus that of its zeros, a float that
+               converges to an integer as the mesh is refined
+      density  (nq,nq) the density c(q) whose mean is chern
+      count    (nq,nq) the number of poles of G minus the number of its
+               zeros inside the window at each q, (1/2 pi i) times the
+               contour integral of Tr[G d_z G^-1]. It is an integer at
+               every q, up to the error of the z integral, when nothing
+               is close to the contour; a value between two integers, or
+               a count that changes over the mesh, means that a pole or a
+               zero crosses an end of the window
+      qs       (nq,nq,3) the mesh points, reduced coordinates
+
+    No threshold is applied to count: it is reported, not checked. It is
+    the trace of G d_z G^-1 and not of G, which differ when there is a
+    self-energy: a zero of G (a pole of the self-energy) counts -1."""
+    def __init__(self, density, count, qs):
+        self.density = density
+        self.count = count
+        self.qs = qs
+        self.chern = float(np.mean(density))
+
+
+def _chunks(zs, chunk):
+    """Split the indices of the nodes zs into groups of at most chunk
+    nodes, keeping together the nodes that share |Im z|, which a batched
+    ginv may evaluate in one pass (chitk/responsewinding.py does); a group
+    larger than chunk is a chunk of its own. chunk=None is one chunk."""
+    if chunk is None: return [np.arange(len(zs))]
+    chunk = _check_count(chunk, "chunk, the number of contour nodes "
+                         "evaluated per pass over the mesh,", 1)
+    keys, inverse = np.unique(np.abs(zs.imag), return_inverse=True)
+    groups = [np.where(inverse == i)[0] for i in range(len(keys))]
+    groups.sort(key=lambda g: g[0]) # in the order of the contour
+    out, current = [], []
+    for g in groups:
+        if current and len(current) + len(g) > chunk:
+            out.append(np.array(current)) ; current = []
+        current += list(g)
+    if current: out.append(np.array(current))
+    return out
+
+
 def window_chern_density(ginv, window, nq=10, nz=12, height=None,
                          dginv_dz=None, dz=None, derivative="spectral",
-                         hermitian=True, batched=False, shift=(0., 0.)):
+                         hermitian=True, batched=False, shift=(0., 0.),
+                         chunk=None, full_output=False):
     """Return the (nq, nq) array c(q) on the mesh q = (i/nq, j/nq) + shift
     whose mean is the Chern number of the bands of G = ginv^-1 inside the
     window (minus that of its zeros, see the module docstring), with the
@@ -213,7 +275,17 @@ def window_chern_density(ginv, window, nq=10, nz=12, height=None,
     derivative: how the q derivatives are taken on the mesh, "spectral"
         (exponential convergence in nq) or "central" (as 1/nq^2).
     hermitian: True when ginv(conj z) = ginv(z)^dag, so that only the upper
-        half of the contour is evaluated; False evaluates both halves."""
+        half of the contour is evaluated; False evaluates both halves.
+    chunk: the number of contour nodes evaluated per pass over the mesh,
+        None for all of them in one pass. ginv and its z derivative are
+        stored for every q and every node of a pass, nq^2 nodes D^2 complex
+        numbers each, so a chunk bounds the memory for a large D; the
+        result is the same, since the q derivatives need the whole mesh at
+        one node and nothing across nodes. The nodes that share |Im z| stay
+        in one pass, so a batched ginv that groups the frequencies by
+        imaginary part is not called more often.
+    full_output: return a WindowChern record, with the count of poles
+        minus zeros inside the window at each q, instead of the array."""
     wa, wb = _check_window(window)
     nq = _check_count(nq, "nq, the number of points of the mesh along each "
                       "direction,", 3)
@@ -233,34 +305,207 @@ def window_chern_density(ginv, window, nq=10, nz=12, height=None,
     if dz is None: dz = 1e-5*(wb - wa)
     nzt = len(zs)
     if hermitian: _check_conjugation(ginv, zs[nzt//2], qs[0], batched)
-    gi, gz = [], [] # ginv and its z derivative at every q and node
-    for q in qs:
-        if dginv_dz is None: # three frequencies per node, in one call
-            m = _evaluate(ginv, np.concatenate([zs, zs + dz, zs - dz]), q,
-                          batched)
-            gi.append(m[:nzt]) ; gz.append((m[nzt:2*nzt] - m[2*nzt:])/(2.*dz))
-        else:
-            gi.append(_evaluate(ginv, zs, q, batched))
-            gz.append(_evaluate(dginv_dz, zs, q, batched))
-    dim = gi[0].shape[1]
-    gi = np.array(gi).reshape(nq, nq, nzt, dim, dim)
-    gz = np.array(gz).reshape(nq, nq, nzt, dim, dim)
     total = np.zeros((nq, nq), dtype=np.complex128)
-    for iz in range(nzt): # one node at a time, to bound the memory
-        m = gi[:, :, iz]
-        g = np.linalg.inv(m)
-        a1 = g@deriv(m, 0) # G d_1 G^-1
-        a2 = g@deriv(m, 1) # G d_2 G^-1
-        az = g@gz[:, :, iz] # G d_z G^-1
-        f = np.trace(az@(a1@a2 - a2@a1), axis1=2, axis2=3)
-        total += f*dzs[iz]
-    if hermitian: total = 2.*total.real # the lower half is the conjugate
-    return SIGN*total.real/(8.*np.pi**2)
+    poles = np.zeros((nq, nq), dtype=np.complex128) # contour-int Tr[A_z]
+    for idx in _chunks(zs, chunk): # one pass over the mesh per chunk
+        zc, nc = zs[idx], len(idx)
+        gi, gz = [], [] # ginv and its z derivative at every q and node
+        for q in qs:
+            if dginv_dz is None: # three frequencies per node, in one call
+                m = _evaluate(ginv, np.concatenate([zc, zc + dz, zc - dz]),
+                              q, batched)
+                gi.append(m[:nc]) ; gz.append((m[nc:2*nc] - m[2*nc:])/(2.*dz))
+            else:
+                gi.append(_evaluate(ginv, zc, q, batched))
+                gz.append(_evaluate(dginv_dz, zc, q, batched))
+        dim = gi[0].shape[1]
+        gi = np.array(gi).reshape(nq, nq, nc, dim, dim)
+        gz = np.array(gz).reshape(nq, nq, nc, dim, dim)
+        for (ic, iz) in enumerate(idx): # one node at a time
+            m = gi[:, :, ic]
+            g = np.linalg.inv(m)
+            a1 = g@deriv(m, 0) # G d_1 G^-1
+            a2 = g@deriv(m, 1) # G d_2 G^-1
+            az = g@gz[:, :, ic] # G d_z G^-1
+            f = np.trace(az@(a1@a2 - a2@a1), axis1=2, axis2=3)
+            total += f*dzs[iz]
+            poles += np.trace(az, axis1=2, axis2=3)*dzs[iz]
+        del gi, gz
+    if hermitian: # the lower half is the conjugate
+        total = 2.*total.real
+        count = poles.imag/np.pi # (I - conj I)/(2 pi i)
+    else: count = (poles/(2j*np.pi)).real
+    density = SIGN*total.real/(8.*np.pi**2)
+    if full_output:
+        qm = np.array(qs).reshape(nq, nq, 3)
+        return WindowChern(density, count, qm)
+    return density
 
 
-def window_chern(ginv, window, **kwargs):
+def window_chern(ginv, window, full_output=False, **kwargs):
     """Chern number of the bands of G = ginv^-1 inside the window, minus
     that of its zeros, as a float that converges to an integer as the mesh
     is refined. The arguments are those of window_chern_density, and the
-    result is the mean of its array."""
-    return float(np.mean(window_chern_density(ginv, window, **kwargs)))
+    result is the mean of its array; full_output=True returns the
+    WindowChern record instead, with the count of poles minus zeros."""
+    out = window_chern_density(ginv, window, full_output=True, **kwargs)
+    if full_output: return out
+    return out.chern
+
+
+def _bloch_generator(h, what):
+    """The dense Bloch Hamiltonian of h as a function of q"""
+    from . import green
+    from .. import algebra
+    hd = green.dense_hamiltonian(h, what)
+    hk = hd.get_hk_gen()
+    return lambda q: np.asarray(algebra.todense(hk(np.array(q, dtype=float))),
+                                dtype=np.complex128)
+
+
+def hamiltonian_ginv(h, selfenergy=None):
+    """Return (ginv, dginv_dz) for G^-1(z, q) = z - H(q) - Sigma(z, q), as
+    batched callables (zs, q) -> (len(zs), D, D) for window_chern with
+    batched=True, which build H(q) once per q and not once per frequency.
+
+    selfenergy: None, or a callable (z, q) -> (D, D) matrix, analytic in z
+        inside the contour. Without it dginv_dz is the exact derivative,
+        the identity; with it dginv_dz is None, and window_chern takes the
+        finite difference.
+
+    A sparse h is turned into a dense copy. For a non-Hermitian h, or a
+    self-energy that is not Hermitian on the real axis, pass
+    hermitian=False to window_chern."""
+    hk = _bloch_generator(h, "the inverse Green's function")
+    def ginv(zs, q):
+        zs = np.atleast_1d(np.asarray(zs, dtype=np.complex128))
+        m = hk(q)
+        iden = np.identity(m.shape[0], dtype=np.complex128)
+        out = zs[:, None, None]*iden[None] - m[None]
+        if selfenergy is not None:
+            out = out - np.array([selfenergy(z, q) for z in zs],
+                                 dtype=np.complex128).reshape(out.shape)
+        return out
+    if selfenergy is not None: return ginv, None
+    def dginv_dz(zs, q):
+        zs = np.atleast_1d(zs)
+        d = hk(q).shape[0]
+        return np.repeat(np.identity(d, dtype=np.complex128)[None],
+                         len(zs), axis=0)
+    return ginv, dginv_dz
+
+
+def _check_orbitals(orbitals, dim):
+    o = np.array(orbitals).reshape(-1)
+    if o.size == 0 or not np.issubdtype(o.dtype, np.integer):
+        raise ValueError("orbitals must be a non-empty list of integer "
+                "indices of rows of the Bloch Hamiltonian, got "
+                +str(orbitals))
+    if len(set(o.tolist())) != len(o):
+        raise ValueError("orbitals has repeated indices: "+str(orbitals))
+    if np.min(o) < 0 or np.max(o) >= dim:
+        raise ValueError("orbitals must lie between 0 and "+str(dim - 1)
+                +", the rows of the Bloch Hamiltonian, got "+str(orbitals))
+    if len(o) == dim:
+        raise ValueError("orbitals holds every row of the Bloch "
+                "Hamiltonian, so there is no rest of the system; use "
+                "hamiltonian_ginv")
+    return o, np.setdiff1d(np.arange(dim), o)
+
+
+def projected_ginv(h, orbitals):
+    """Return (ginv, dginv_dz) for the inverse of the Green's function of a
+    part A of the system, G_AA = [(z - H)^-1]_AA, as batched callables for
+    window_chern with batched=True:
+
+        G_AA^-1(z, q) = z - H_AA - H_AB (z - H_BB)^-1 H_BA ,
+
+    with the exact derivative 1 + H_AB (z - H_BB)^-2 H_BA. The rest B of
+    the system acts as a self-energy whose poles, the bands of H_BB, are
+    zeros of G_AA. The winding of a window is then the Chern number of the
+    bands of H inside it minus that of the bands of H_BB inside it, as long
+    as no band of H loses its weight on A and no band of H_BB decouples
+    from A at some q (a pole and a zero then cancel).
+
+    orbitals: the indices of A among the rows of the Bloch Hamiltonian
+        (spin and Nambu included), neither empty nor all of them. The
+        window ends must avoid the bands of H and those of H_BB."""
+    hk = _bloch_generator(h, "the Green's function of a part of the system")
+    dim = hk(np.zeros(3)).shape[0]
+    a, b = _check_orbitals(orbitals, dim)
+    def blocks(q):
+        m = hk(q)
+        return m[np.ix_(a, a)], m[np.ix_(a, b)], m[np.ix_(b, b)], \
+            m[np.ix_(b, a)]
+    ia, ib = np.identity(len(a)), np.identity(len(b))
+    def ginv(zs, q):
+        zs = np.atleast_1d(np.asarray(zs, dtype=np.complex128))
+        haa, hab, hbb, hba = blocks(q)
+        eb = np.linalg.eigvals(hbb)
+        dist = np.min(np.abs(zs[:, None] - eb[None, :]))
+        if dist < 1e-10*(1. + np.max(np.abs(eb))): # on a pole, to rounding
+            raise ValueError("a frequency of %s lies on a band of the rest "
+                "of the system at q=%s, a pole of its self-energy, where "
+                "G_AA^-1 is not defined; move the window ends or the "
+                "energy" % (zs, q))
+        gb = np.linalg.inv(zs[:, None, None]*ib[None] - hbb[None])
+        return zs[:, None, None]*ia[None] - haa[None] - hab[None]@gb@hba[None]
+    def dginv_dz(zs, q):
+        zs = np.atleast_1d(np.asarray(zs, dtype=np.complex128))
+        haa, hab, hbb, hba = blocks(q)
+        gb = np.linalg.inv(zs[:, None, None]*ib[None] - hbb[None])
+        return ia[None] + hab[None]@gb@gb@hba[None]
+    return ginv, dginv_dz
+
+
+def topological_hamiltonian_chern(ginv, energy=0., nq=12, batched=False,
+                                  shift=(0., 0.), tol=1e-6):
+    """Chern number of the states below a real energy in a gap, from the
+    Green's function at that energy alone: the occupied states at q are
+    the eigenvectors of G^-1(energy, q) with positive eigenvalue, those
+    with a negative eigenvalue of the topological Hamiltonian
+    -G^-1(energy, q) (Wang and Zhang, arXiv:1004.4229 and
+    arXiv:1203.1028), and their plaquette sum
+    (topologytk.plaquette.chern_from_states) is an integer on every mesh.
+    It is the integer that window_chern converges to over a window from
+    below every pole and zero of G to the same energy.
+
+    ginv: callable (z, q) -> (D, D) matrix, or batched (zs, q) -> (n, D, D)
+        with batched=True, e.g. from hamiltonian_ginv or projected_ginv.
+        It must be Hermitian at the real energy.
+    energy: the real energy, where G has no pole (in a gap) and the
+        self-energy has no pole either.
+    nq, shift, tol: those of chern_from_states, which raises when the mesh
+        does not resolve the states.
+
+    Returns 0.0 when no state is occupied, and raises when the number of
+    occupied states changes over the mesh, since then a band of G crosses
+    the energy."""
+    from . import plaquette
+    energy = float(energy)
+    cache = {}
+    def states(q):
+        key = tuple(np.round(np.array(q, dtype=float), 14))
+        if key in cache: return cache[key]
+        try: m = _evaluate(ginv, np.array([energy + 0j]), q, batched)[0]
+        except np.linalg.LinAlgError: m = np.array([[np.inf]]) # a pole
+        if not np.all(np.isfinite(m)):
+            raise ValueError("G^-1 is not finite at the energy %s, q=%s: "
+                    "the self-energy has a pole there, and there is no "
+                    "topological Hamiltonian; move the energy" % (energy, q))
+        err = np.max(np.abs(m - np.conj(m.T)))
+        if err > 1e-8*max(np.max(np.abs(m)), 1.):
+            raise ValueError("G^-1(energy, q) must be Hermitian at a real "
+                    "energy in a gap, but it differs from its adjoint by "
+                    "%.1e at q=%s" % (err, q))
+        e, u = np.linalg.eigh(m)
+        cache[key] = u[:, e > 0.].T
+        return cache[key]
+    qs = plaquette.mesh(nq, shift).reshape(-1, 3)
+    nocc = [states(q).shape[0] for q in qs]
+    if min(nocc) != max(nocc):
+        raise ValueError("the number of occupied states changes over the "
+                "mesh, from %d to %d: a band of G crosses the energy %s, "
+                "which must lie in a gap" % (min(nocc), max(nocc), energy))
+    if nocc[0] == 0: return 0.0 # nothing occupied
+    return plaquette.chern_from_states(states, nq=nq, tol=tol, shift=shift)

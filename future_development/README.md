@@ -584,7 +584,24 @@ already reached once.
   `method=` of `get_magnon_chern`, a spinon Chern method, route 3 as a
   method, a comparison of two meshes with no solve, a gap diagnostic between
   the points of the mesh, the thermal Hall convention and an external check
-  of the sign.
+  of the sign. The last section (28 November 2026) records the repair of the
+  Green's-function curvature route behind every `mode="Green"` and
+  `operator=` Chern number: one function for the five callers, a contour
+  that starts from the spectrum instead of a fixed -10 (the model times 6
+  gave 0.978), sparse Hamiltonians on a dense copy instead of an error, and
+  one inversion per energy instead of four. It also holds the test of
+  `chern_density(exact_at=)` against the winding, which agreed to the mesh
+  error only once the default `dk` went from `delta/25` to
+  `min(delta/250, 1e-4)`, and the repair of the non-Hermitian curvature,
+  which assumed a spectrum symmetric under conjugation (1.168 and 0.832
+  against 1 with a loss on one sublattice). A second section records what
+  was built on the winding the same day, all module-level: the count of
+  poles minus zeros in a window as a field of a record, `chunk=` for its
+  memory (541 to 425 MB at D=50, no cost in time), the Wang-Zhang
+  topological Hamiltonian, and the Green's function of a part of a system,
+  checked on a bilayer and on the conduction electrons of a Kondo lattice.
+  Left open: the $Z_2$ from the topological Hamiltonian, the count as a
+  guard, and a method on `Hamiltonian`.
 
 - [`unfolding.md`](unfolding.md) -- a check of `operator="unfold"` through
   every mode of the routines that take it (bands, kdos, DOS, the Fermi

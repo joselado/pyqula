@@ -13,15 +13,15 @@ def _haldane():
 
 
 def test_default_dk_is_converged_for_the_broadening():
-    """The finite-difference step of chern_density follows delta: with the
-    default, a step four times smaller gives the same Berry density, while
-    the old fixed step dk=0.02 is off. At delta=0.05 the old step lowered the
+    """The finite-difference step of chern_density is small against delta:
+    the default (min(delta/250, 1e-4)) and a step of delta/100 give the same
+    Berry density, while the old fixed step dk=0.02 is off. At delta=0.05 the old step lowered the
     plateau of the guide's Haldane model from 1.69 to 1.62."""
     h = _haldane()
     es = np.array([-0.6, -0.4, -0.3, -0.25]) # below the gap, where the bands are steep
     kw = dict(nk=6, delta=0.05, es=es)
     (_, c0, _) = topology.chern_density(h, **kw) # default dk
-    (_, c1, _) = topology.chern_density(h, dk=0.05/100, **kw) # four times smaller
+    (_, c1, _) = topology.chern_density(h, dk=0.05/100, **kw) # delta/100
     (_, c2, _) = topology.chern_density(h, dk=0.02, **kw) # the old default
     scale = np.max(np.abs(c1))
     assert np.max(np.abs(c0 - c1)) < 1e-2*scale

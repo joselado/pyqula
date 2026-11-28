@@ -58,6 +58,104 @@ def berry_green(f,emin=-10.0,k=[0.,0.,0.],ne=100,dk=1e-4,operator=None,gI=None):
 
 
 
+def contour_start(m,non_hermitian=False):
+  """Lower end of the energy contour of the Berry curvature for the
+  Bloch matrix m: the lowest eigenvalue (the smallest real part for a
+  non-Hermitian matrix) minus the bandwidth at this k, or minus 1 when
+  the bandwidth is zero to rounding (all the levels degenerate, where
+  the floating-point bandwidth is 1e-16 and would put the start on the
+  pole). A fixed start cuts a spectrum that reaches
+  below it, with no error. Returns None when the lowest eigenvalue is
+  not below zero, since then nothing is occupied at this k.
+
+  For a non-Hermitian matrix the contour is the circle through the start
+  and zero, and an occupied eigenvalue E (Re E < 0) is inside it only when
+  the start is below -|E|^2/|Re E|; the start is then also taken at least
+  twice that far, so that an eigenvalue with a large imaginary part close
+  to Re E = 0 is still enclosed."""
+  if non_hermitian: ec = np.linalg.eigvals(m)
+  else: ec = np.linalg.eigvalsh(m)
+  es = ec.real
+  if not np.min(es)<0.: return None # nothing occupied
+  w = np.max(es) - np.min(es) # bandwidth at this k
+  if not w>1e-10*(1.+np.max(np.abs(es))): w = 1.0 # degenerate levels
+  emin = np.min(es) - w
+  if non_hermitian: # every occupied eigenvalue inside the circle
+      eo = ec[es<0.]
+      emin = min(emin,2.*np.min(-np.abs(eo)**2/np.abs(eo.real)))
+  return emin
+
+
+def dense_hamiltonian(h,what):
+  """h itself when it is dense, else a dense copy, since a Green's
+  function is dense anyway; above limits.densedimension it raises, with
+  what, the noun phrase of the quantity, in the message"""
+  from .. import limits
+  if not h.is_sparse: return h
+  n = h.intra.shape[0]
+  if n>limits.densedimension:
+      raise ValueError(what+" needs a dense Green's function, and this "
+          "Hamiltonian has dimension "+str(n)+", above "
+          "limits.densedimension="+str(limits.densedimension)
+          +"; raise limits.densedimension to go on")
+  h = h.copy() ; h.turn_dense()
+  return h
+
+
+def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
+  """Return a function k -> Berry curvature from the Green's function,
+  the occupied states being those below zero. It is the integral of
+  berry_green, with dG = G dH G, so one inversion per energy instead of
+  four, and the derivatives of H(k) taken once per k.
+
+  The energy contour starts at contour_start, from the spectrum at each
+  k. A k-point without occupied states returns zero. The function also
+  takes emin=, to fix the start of the contour by hand.
+
+  operator, if given, is an already resolved operator (see
+  topology.get_operator), applied as operator(omega,k=k) on the full
+  matrix before the trace. A sparse Hamiltonian is turned into a dense
+  copy, since the Green's function is dense anyway."""
+  import scipy.integrate as integrate
+  h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
+          "mode='Wilson' without an operator for a large cell)")
+  hk = h.get_hk_gen() # Bloch Hamiltonian
+  non_hermitian = h.non_hermitian
+  dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
+  def fk(k,emin=None):
+      k = np.array(k,dtype=float)
+      h0 = algebra.todense(hk(k))
+      if emin is None:
+          emin = contour_start(h0,non_hermitian=non_hermitian)
+          if emin is None: return 0.0 # nothing occupied at this k
+      dhx = (algebra.todense(hk(k+dx)) - algebra.todense(hk(k-dx)))/(2.*dk)
+      dhy = (algebra.todense(hk(k+dy)) - algebra.todense(hk(k-dy)))/(2.*dk)
+      iden = np.identity(h0.shape[0],dtype=np.complex128)
+      def trom(z): # trace of the integrand at the complex energy z
+          g = np.linalg.inv(z*iden - h0) # Green's function
+          a = g@dhx ; b = g@dhy
+          om = -(a@b - b@a)@g # -dxG G^-1 dyG + (x<->y), with dG = G dH G
+          if operator is not None: om = operator(om,k=k)
+          return np.trace(om)/(2.*np.pi)
+      def fint2(x):
+          """Function to integrate on the semicircle from emin to 0,
+          parametrized from 0 to 1, as in berry_green. For a Hermitian
+          matrix the lower half is minus the conjugate of the upper half,
+          so only the upper half is evaluated; a non-Hermitian matrix has
+          no such symmetry and the two halves are added"""
+          z0 = emin*np.exp(-1j*x*np.pi)/2.
+          z = z0 + emin/2.
+          if not non_hermitian:
+              return -(trom(z+1j*delta)*z0).imag*np.pi
+          up = trom(z+1j*delta)*(-1j*np.pi*z0) # upper half, emin to 0
+          zl = np.conj(z) - 1j*delta # its mirror image, run back
+          lo = -trom(zl)*(1j*np.pi*np.conj(z0))
+          return -(up + lo).real/2.
+      return integrate.quad(fint2,0.0,1.0,limit=60,epsabs=0.1,epsrel=0.1)[0]
+  return fk
+
+
+
 
 def berry_operator(h,delta=1e-1,**kwargs):
     """Return ap operator that computes the Berry curvature for a certain
@@ -123,8 +221,18 @@ def berry_green_generator_sparse(f,k=[0.,0.,0.],
 
 
 def default_dk(delta):
-  """Finite-difference step in k for a Green's function broadened by delta"""
-  return delta/25.
+  """Finite-difference step in k for a Green's function broadened by delta.
+  It must be small against delta, since the Green's function changes on
+  that scale, and small in itself, since the central difference has an
+  error that goes as dk^2 (in reduced coordinates) whatever delta is:
+  about 19*dk^2 on the spinless Haldane model with t2=0.2, and much more
+  with a small gap. With delta/25 alone, the exact_at result of
+  chern_density was off by 3.1e-4 at delta=0.1 on that model, and by
+  2.6e-2 (2.557 against 2.583, nk=12) on the spinful t2=0.05 model of the
+  user guide.
+  The cost does not depend on dk, and there is no roundoff floor down to
+  dk=1e-6 (future_development/topological_invariants.md)."""
+  return min(delta/250.,1e-4)
 
 
 def dOmega_dE_generator(h,operator=None,delta=0.02,dk=None):
@@ -134,8 +242,9 @@ def dOmega_dE_generator(h,operator=None,delta=0.02,dk=None):
 
   dk is the finite-difference step in k, in reduced coordinates. It must
   be small against delta, since near a band edge the bands move by a few
-  times dk in units of t, so the default is delta/25; a fixed step of 0.02
-  underestimated the plateau of chern_density by 0.07 at delta=0.05
+  times dk in units of t, so the default is min(delta/250, 1e-4), see
+  default_dk; a fixed step of 0.02 underestimated the plateau of
+  chern_density by 0.07 at delta=0.05
   (future_development/guide_figures_followups.md)"""
   if dk is None: dk = default_dk(delta)
   gf = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator

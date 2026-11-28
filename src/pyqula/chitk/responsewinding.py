@@ -293,7 +293,8 @@ def spin_kernel(h, V=None, nk=8, T=1e-3, channel="full", kernel="dyson"):
 
 def spin_response_chern(h, window, nq=8, nz=8, nk=8, T=1e-3, V=None,
                         channel="full", kernel="dyson", height=None,
-                        derivative="spectral", shift=(0., 0.)):
+                        derivative="spectral", shift=(0., 0.), chunk=None,
+                        full_output=False):
     """Sum of the Chern numbers of the collective modes of the site-basis
     spin RPA inside the window [w_a, w_b] of real frequencies, from the
     winding of its kernel (module docstring), as a float that converges to
@@ -304,16 +305,25 @@ def spin_response_chern(h, window, nq=8, nz=8, nk=8, T=1e-3, V=None,
     window: both ends in gaps of the mode spectrum of the channel at every
         q, and below the continuum; with kernel="response" also with no
         zero of chi0 in between.
-    nq, nz, height, derivative, shift: those of
+    nq, nz, height, derivative, shift, chunk: those of
         greenwinding.window_chern_density; the cost is about nq^2 (nz+1)
         calls of the bubble on the nk x nk mesh, the same for the two
-        halves of the contour of kernel="dyson".
-    nk, T, V, channel, kernel: those of spin_kernel."""
+        halves of the contour of kernel="dyson", and for any chunk.
+    nk, T, V, channel, kernel: those of spin_kernel.
+    full_output: return the greenwinding.WindowChern record, with chern
+        and density in the sign of the mode bundle and count the number of
+        zeros of the kernel minus its poles inside the window at each q,
+        the number of modes the window holds there when the kernel has no
+        pole inside (kernel="dyson")."""
     from ..topologytk import greenwinding, plaquette
     plaquette.require_2d(h, "the collective modes of the spin RPA")
     ginv, hermitian = spin_kernel(h, V=V, nk=nk, T=T, channel=channel,
                                   kernel=kernel)
-    w = greenwinding.window_chern(ginv, window, nq=nq, nz=nz, height=height,
-                                  derivative=derivative, hermitian=hermitian,
-                                  batched=True, shift=shift)
-    return -w
+    out = greenwinding.window_chern(ginv, window, nq=nq, nz=nz,
+                                    height=height, derivative=derivative,
+                                    hermitian=hermitian, batched=True,
+                                    shift=shift, chunk=chunk,
+                                    full_output=True)
+    if full_output: # the sign of the mode bundle, the count as it is
+        return greenwinding.WindowChern(-out.density, out.count, out.qs)
+    return -out.chern

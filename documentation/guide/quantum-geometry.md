@@ -216,10 +216,11 @@ first three; the fourth is the broadening, which `exact_at` removes.
   $0.12$. The snippet has a step of $0.05$ for `delta=0.1`.
 - The derivatives in momentum are finite differences with a step `dk`, in
   units of the reciprocal lattice vectors. Over `dk` the bands must move by
-  much less than `delta`, so the default is `dk=delta/25`. A fixed step is
-  too large at a small `delta`: at `delta=0.05` and `nk=20` the plateau is
-  $1.62$ with `dk=0.02`, $1.69$ with `dk=0.005` and the same with
-  `dk=0.001`.
+  much less than `delta`, and the error of the difference itself goes as
+  `dk**2`, for every `delta`. So the default is `dk=delta/250`, and at most
+  $10^{-4}$. A fixed step is too large at a small `delta`: at `delta=0.05`
+  and `nk=20` the plateau is $1.62$ with `dk=0.02`, $1.69$ with `dk=0.005`
+  and the same with `dk=0.001`.
 - The broadening `delta` spreads the curvature of the states above the gap
   into the gap. With `es` from $-3.5$ to $0$, a step of `delta/2` or smaller
   and a small enough `dk`, the plateau at zero energy is $1.70$ for
@@ -235,11 +236,12 @@ energy $\omega+i\delta$, along the line at height `delta`. Inside a gap that
 function is smooth down to the real axis, so we can close the path with a
 vertical segment from $\omega+i\delta$ down to $\omega$, and another one at
 the first energy of `es`, below the band. The result is the integral with no
-broadening at all, meaning that it does not depend on `delta`. This is what
-`exact_at` does, for the energies it lists. In the snippet `cex` is $2.56$,
-and $2.58$ with `delta=0.05`, while `csi` moves from $1.63$ to $2.08$. What is
+broadening at all, meaning that it does not depend on `delta`, up to the
+error of the finite difference in momentum. This is what
+`exact_at` does, for the energies it lists. In the snippet `cex` is $2.58$,
+and $2.59$ with `delta=0.05`, while `csi` moves from $1.64$ to $2.08$. What is
 left is the k-mesh, since the curvature is a sum over the k-points of the
-mesh: `cex` is $2.01$ at `nk=24` and $1.99$ at `nk=36`, the Chern number. Each
+mesh: `cex` is $2.02$ at `nk=24` and $2.00$ at `nk=36`, the Chern number. Each
 energy of `exact_at` costs about as much as 9 energies of `es`, and inside a
 band the vertical segment is not smooth, so the result there has no meaning.
 
@@ -260,7 +262,7 @@ edges, of opposite sign, and the cumulative integral has its plateau in the
 gap, $1.70$ at zero energy, the same as at `nk=24` within $0.01$. The dashed
 line is the Chern number, $C=2$: the plateau is below it by $0.30$, the
 curvature that `delta=0.05` moves into the gap. The dot is `cex` at zero
-energy, $1.998$, the same integral without the broadening. The density is odd in energy,
+energy, $1.999$, the same integral without the broadening. The density is odd in energy,
 so the cumulative integral comes back to zero at the end of the window. Away
 from the gap the density still oscillates. Each oscillation is a group of
 k-points of the mesh, which `delta=0.05` does not merge; from the energy step between
@@ -281,7 +283,7 @@ plateau is converged while the density is not.
   returned without broadening, as a fourth array.
 - `nodes=8`: number of points of the vertical segments of `exact_at`.
 - `dk`: step of the finite differences in momentum, in units of the
-  reciprocal lattice vectors, `delta/25` by default.
+  reciprocal lattice vectors, `delta/250` by default and at most $10^{-4}$.
 - `operator`: weight the curvature with an operator, as in `h.get_chern()`.
 - `write`: if `True`, also write `CHERN_DENSITY.OUT` and
   `CHERN_DENSITY_INTEGRATED.OUT`.
