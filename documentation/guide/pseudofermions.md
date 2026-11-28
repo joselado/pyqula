@@ -447,7 +447,10 @@ calculation, splits the peak, as it does for a spin. This is perturbation
 theory in $J\rho_s$, on top of the mean field: it does not describe the
 screening of the moment below the Kondo temperature, and the Gutzwiller
 projection is not included. See `examples/spinon/kondo_spectrum/main.py` for
-a runnable script.
+a runnable script, and the executed notebook
+`jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/24_kondo_tunneling.ipynb`,
+with the peak of a free spin in a Zeeman field and of the trimers against the
+exchange between them.
 
 ## Kondo lattice
 
@@ -648,7 +651,9 @@ The keywords are:
 This is the spectrum of the mean field, so above the temperature where $V$
 vanishes it is only the conduction band. See
 `examples/kondolattice/cotunneling_didv/main.py` for a runnable script, which
-also compares the gap and the line shape with their closed forms.
+also compares the gap and the line shape with their closed forms. The notebook
+`24_kondo_tunneling.ipynb` of the previous section maps the spectrum against
+$t_f/t_c$.
 
 ## Composite fermion of the Kondo lattice
 
@@ -779,7 +784,10 @@ equation of motion gives for the exact problem,
 $G_{cc}=g_c+g_c\tfrac32J'G_{FF}\tfrac32J'g_c$ and
 $G_{cF}=g_c\tfrac32J'G_{FF}$, with $g_c=1/(\omega-\epsilon_k)$. See
 `examples/kondolattice/composite_spectral_function/main.py` for a runnable
-script, which checks them and compares with the exact energy of one site.
+script, which checks them and compares with the exact energy of one site, and
+the executed notebook
+`jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/25_kondo_composite_fermion.ipynb`,
+which also has the spin susceptibility of the next section.
 
 ## Spin susceptibility of the local moments
 

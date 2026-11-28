@@ -120,6 +120,8 @@ From the [Jyvaskyla Summer School 2022](https://github.com/joselado/jyvaskyla_su
 - Mean-field solvers with automatic differentiation [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/12_jax_scf_solvers.ipynb)
 - Spinon mean-field theory of quantum spin models [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/13_spinon_rvb.ipynb)
 - Mean-field theory of Kondo lattices and heavy fermions [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/14_kondo_lattice.ipynb)
+- Tunneling spectra with a Kondo peak [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/24_kondo_tunneling.ipynb)
+- Composite fermions and spin response of Kondo lattices [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/25_kondo_composite_fermion.ipynb)
 - Superfluid weight of superconductors and its quantum geometry [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/15_superfluid_weight.ipynb)
 - Non-unitarity of spin-triplet superconductors [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/16_dvector_nonunitarity.ipynb)
 - Excitons from the Bethe-Salpeter equation [[notebook]](jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/17_excitons_bse.ipynb)

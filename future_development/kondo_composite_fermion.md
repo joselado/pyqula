@@ -176,9 +176,13 @@ that size was not run.
 - **Unfolding.** In a supercell the spectral function is at the momentum
   of the supercell, diagonal in the pair. The elements between different
   pairs, which an unfolding needs, are not returned.
-- **README bullet and notebook.** As for the cotunneling, a
-  FUNCTIONALITIES bullet needs its own executed notebook, and neither was
-  made.
+- **README bullet and notebook: done on 28 November 2026.** The bullet
+  "Composite fermions and spin response of Kondo lattices" links to
+  `interacting_mean_field_hamiltonians/25_kondo_composite_fermion.ipynb`,
+  with $A_{cc}$ and $A_{FF}$ over $(k,\omega)$ at $J'=2t$ with the rescale,
+  and the moment susceptibility over $(q,\omega)$ in the mean field and
+  with $U'=-2t$, where the magnon is at 1.96 at $q=\pi$ below a continuum
+  that starts at 2.28.
 - **Small things.** The temperature of the susceptibility is `delta` when
   not given, the convention of the spin responses, so a gap smaller than
   `delta` wants `T=` set. The rescale keeps the f levels, so away from

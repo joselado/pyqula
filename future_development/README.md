@@ -686,8 +686,9 @@ already reached once.
   spin 1/2 of the paper), and the cotunneling spectrum of the Kondo lattice
   (arXiv:0910.1138, arXiv:1001.4530); what they give (no zero-bias peak on a
   spinon continuum, a peak on a site with a level at the Fermi energy), the
-  cost at 196 sites, and what is left: the README bullet and notebooks, the
-  spinon Kondo-Heisenberg loop, the leading logarithms, the potential term.
+  cost at 196 sites, and what is left: the spinon Kondo-Heisenberg loop,
+  the leading logarithms, the potential term (the README bullet and its
+  notebook were added on 28 November 2026).
   Decisions of 14 November 2026: the Kondo-lattice loop reads the density
   matrix the right way, which matters with a complex hopping between the
   moments, and the two k-loops diagonalize one spin block (3.1 s to 0.6 s at
@@ -703,8 +704,8 @@ already reached once.
   the paper was not followed), the exact 4-site ring they were checked
   against, the instability of the paper's $U'$ at weak coupling without
   the rescale, the cost at 200 Kondo pairs, and what is left: the matrix
-  product side, the three-fermion continuum of $F$, unfolding, the README
-  bullet and notebook.
+  product side, the three-fermion continuum of $F$ and unfolding (the
+  README bullet and its notebook were added on 28 November 2026).
 
 - [`kondo_bonds.md`](kondo_bonds.md) -- interactions between different
   cells, 14 November 2026. First the Kondo lattice: `J` as a function

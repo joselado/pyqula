@@ -106,9 +106,17 @@ Cotunneling spectrum, on the chain at $J=1.5$, filling 0.15 ($V=0.374$):
 
 ## Not built
 
-- **README bullet and notebooks.** The guide page, the reference entries
-  and one example for each method exist. A FUNCTIONALITIES bullet needs its
-  own executed notebook, and neither was made.
+- **README bullet and notebooks: done on 28 November 2026.** The bullet
+  "Tunneling spectra with a Kondo peak" links to
+  `interacting_mean_field_hamiltonians/24_kondo_tunneling.ipynb`: a free
+  spin in a Zeeman field, the uniform chain against the trimers, the
+  zero-bias peak of an end site against the exchange $J'$ between trimers
+  (0.805 up to $J'=0.12$, 0.311 at 0.16, 0.018 at 0.3), and the
+  cotunneling spectrum against $t_f/t_c$. Writing it showed that the
+  conductance of a free site above the steps doubles in a field: the
+  second order is $3/8$ (in units of $2\pi$) at every bias at $b=0$ and
+  $1/4$ below and $3/4$ above the step once $2b\gg T$, since the field
+  removes the empty and doubly occupied states of the free fermion.
 - **Paper figures of the cotunneling.** The single-impurity Fano form and
   Fig. 2 of arXiv:0910.1138 need one impurity or a flat conduction band,
   which the class does not have. The figures of arXiv:1001.4530 use their
