@@ -165,7 +165,6 @@ def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
         raise ValueError("the Hamiltonian dimension "+str(ndim)+" is not a "
           +"multiple of the number of sites "+str(nsites))
     nper = ndim//nsites # orbitals per site
-    gi = lambda i: i//nper # index of the site of this orbital
     if h.has_eh: # Nambu Hamiltonian
         # the hole block is -H*(-A), so it must pick up the conjugate
         # Peierls phase; the anomalous block has no single well defined
@@ -180,38 +179,40 @@ def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
               +"normal-state Hamiltonian first, then turn_nambu()/"
               +"add_swave(), so that the hole block is built from the "
               +"field-carrying electron block")
-        ehsign = lambda i: 1.0 if (i%nper)<nper//2 else -1.0 # electron/hole
+        # +1 on the electron orbitals of a site, -1 on the hole ones
+        ehsign = lambda i: np.where((i%nper)<nper//2,1.0,-1.0)
     else:
-        ehsign = lambda i: 1.0 # no electron-hole degree of freedom
+        ehsign = lambda i: np.ones(len(i)) # no electron-hole degree of freedom
     if not h.is_multicell: 
         h.turn_multicell() # turn to multicell form
     cphi = np.cos(phi*np.pi)
     sphi = np.sin(phi*np.pi)
     g = h.geometry # get geometry
     r = g.r # get positions
-    def get_phase(r,dr):
-        if mode=="inplane": return 2*r[2]*(dr[0]*sphi - dr[1]*cphi)
-        elif mode=="offplane": 
-            if gauge=="Landau": return r[1]*dr[0]/2.
-            elif gauge=="symmetric": return r[1]*dr[0]/4.- r[0]*dr[1]/4.
+    def get_phase(r,dr): # r and dr have one row per bond
+        if mode=="inplane": return 2*r[:,2]*(dr[:,0]*sphi - dr[:,1]*cphi)
+        elif mode=="offplane":
+            if gauge=="Landau": return r[:,1]*dr[:,0]/2.
+            elif gauge=="symmetric":
+                return r[:,1]*dr[:,0]/4.- r[:,0]*dr[:,1]/4.
             else: raise ValueError("unknown gauge '"+str(gauge)
                     +"', expected 'Landau' or 'symmetric'")
         else: raise ValueError("unknown mode '"+str(mode)
                 +"', expected 'inplane' or 'offplane'")
     def add_phase(m,r1,r2): # add the phase
         mo = coo_matrix(m) # convert to coo matrix
-        data = mo.data +0.0j
-        k = 0
-        for (i,j,d) in zip(mo.row,mo.col,mo.data): # loop
-            r = (r1[gi(i)] + r2[gi(j)])/2.
-            dr = r1[gi(i)] - r2[gi(j)]
-            p = get_phase(r,dr)
-            # the hole block carries the opposite charge, hence the
-            # conjugate phase; ehsign is 1 everywhere without Nambu
-            data[k] *= np.exp(1j*ehsign(i)*b*p*2.*np.pi)
-            k += 1
-        out = csc_matrix((data,(mo.row,mo.col)),shape=mo.shape) 
-        return out.todense() # return matrix
+        si,sj = mo.row//nper,mo.col//nper # the site of each orbital
+        r = (r1[si] + r2[sj])/2. # center of each bond
+        dr = r1[si] - r2[sj] # vector of each bond
+        p = get_phase(r,dr)
+        # the hole block carries the opposite charge, hence the
+        # conjugate phase; ehsign is 1 everywhere without Nambu
+        data = (mo.data+0.0j)*np.exp(1j*ehsign(mo.row)*b*p*2.*np.pi)
+        out = csc_matrix((data,(mo.row,mo.col)),shape=mo.shape)
+        # keep the storage of the input: a sparse Hamiltonian stays sparse
+        if issparse(m): return out
+        elif isinstance(m,np.matrix): return out.todense()
+        else: return out.toarray()
     # now add the phase to the Hamiltonian
     h.intra = add_phase(h.intra,r,r) # add the phase
     for i in range(len(h.hopping)):
