@@ -752,8 +752,10 @@ already reached once.
   November 2026 as one default per family (T=delta for the responses with a
   broadening, 0.05 for the Fermi-surface routines, 0 for the Fermi-sea ones,
   `h.temperature` for the density matrix), held in
-  `temperaturetk/defaults.py`, with the list of every default that moved
-  and the routines left outside the families. Two lines of `CLAUDE.md` that said the
+  `temperaturetk/defaults.py`, with the list of every default that moved,
+  the step kept in the pair-basis ladder for its Goldstone mode, the
+  routines left outside the families, and the open question of reading
+  `h.temperature` in the responses dressed on a mean field. Two lines of `CLAUDE.md` that said the
   mutators return what they modify, which they do not, were corrected on 28
   November 2026. It also records two bugs of
   the KPM density of states found on the way: a value that depended on how

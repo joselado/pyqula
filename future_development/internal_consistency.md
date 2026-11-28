@@ -155,12 +155,26 @@ in the response routines, and a mandatory T. What was built:
   and refuses any other T), the SHG, the nonlinear conductivity, the
   injection, rectified and shift currents, `chiAB_q` (the triangle route gets
   T=delta, not its own None to 0), the local spin susceptibility, the KPM
-  susceptibility, the pair-basis route of `spinchi`, and `pair_chi0`,
-  `pair_rpa_kernel`, `pair_chi_rpa`, `pair_rpa_poles` and
-  `magnon_bands_pair`. `pair_chi0` was a step. It has no tetrahedron route
-  (it refuses `integration="triangle"`), so there is no exact T=0 to
-  protect, and a step has f'=0, which drops the Pauli term of a metal at
-  q=0. Its public route through `spinchi` already set T=delta.
+  susceptibility, and the pair-basis route of `spinchi` (which already set
+  T=delta).
+- One exception in the Kubo family keeps its step: `pair_chi0`, and with it
+  `pair_rpa_kernel`, `pair_chi_rpa`, `pair_rpa_poles`, `magnon_bands_pair`,
+  `h.get_transverse_spinchi()` and `h.get_magnon_bands(method="pair")`.
+  It was moved to T=delta first, and
+  `tests/chi/test_pair_basis_rpa.py::test_goldstone_of_a_metal_ordered_by_v1_alone`
+  failed. Every caller builds the ladder 1 + K chi0 on a converged mean
+  field, and its Goldstone zero is exact only when chi0 has the occupations
+  the loop was converged with. On that ferromagnetic V1 chain metal (nk=200,
+  `h.temperature` = 1e-7) the smallest eigenvalue of 1 + K chi0 at q=0 and
+  w=0 is 4.6e-3, 4.6e-4 and 4.6e-5 at delta = 1e-3, 1e-4 and 1e-5 for a
+  bubble at T = 0, 1e-7 or 1e-5, strictly proportional to delta. At T=1e-4
+  it is 4.6e-3, 7.2e-4 and 5.6e-4, and at T=1e-3 it is 0.044 at every
+  delta. So the residual is set by the mismatch of temperatures, and the
+  step is right because the loop runs at almost zero temperature. The price
+  is the one `tetrahedron_susceptibility.md` records: a step has f'=0, so
+  in a metal at q=0 the pair basis at T=None has no Pauli term from the
+  degenerate pairs, while `chiAB_q` at T=None has it. The two agree when the
+  same T is given to both.
 - The Fermi-surface family (weighted by -df/dE, no `delta`), T=None is 0.05:
   `drude_weight`, `sum_rule_weight` (band and KPM), `berry_curvature_dipole`,
   `nonlinear_dc_conductivity` (it accepts None now, and an explicit T<=0 is
@@ -181,24 +195,35 @@ in the response routines, and a mandatory T. What was built:
 The numbers a call without T returns changed in these places. The nonlinear
 Drude conductivity, `nonlinear_drude_components`, `nonlinear_drude_orders`
 and `fermi_volume` went from T=0.01 to 0.05. `kpmkubo.sum_rule_weight` went
-from 0 to 0.05. `pair_chi0`, `pair_rpa_kernel`, `pair_chi_rpa`,
-`pair_rpa_poles` and so `h.get_transverse_spinchi()` and
-`h.get_magnon_bands(method="pair")` went from a step to T=delta (1e-2 by
-default). The nonlinear dc conductivity and the Berry curvature dipole give
-their 0.05 value for an explicit `T=None` instead of raising.
+from 0 to 0.05. The nonlinear dc conductivity and the Berry curvature dipole
+give their 0.05 value for an explicit `T=None` instead of raising. No number
+of the Kubo family and of the Fermi-sea family moved: their routines had
+these defaults already, and only the place where the default is written
+changed.
 
 The tests are `tests/conductivity/test_default_temperature.py` and
 `tests/chi/test_default_temperature.py`. Each routine gives with `T=None`
-exactly what it gives with the family default written out, and three pairs
-of routes agree at their defaults: `pair_chi0` against `chiAB_q` with the
-projectors on a square-lattice metal at q=0 (to 1e-12, where the step gave no
-Pauli term at all), the band against the KPM sum-rule weight (2e-4, where
+exactly what it gives with the family default written out, `chiAB_q` at
+its default equals `pair_chi0` at T=delta with the projectors on a
+square-lattice metal at q=0 (to 1e-12, while `pair_chi0` at its default, the
+step, has no Pauli term there at all), and two pairs of routes agree at
+their defaults: the band against the KPM sum-rule weight (2e-4, where
 the old KPM default T=0 was 1.6e-2 away), and the nonlinear Drude
 conductivity against the Drude term of the nonlinear dc conductivity on an
 f-wave magnet at nk=480 (2e-8 of the largest component, where 0.01 against
 0.05 gave 1.1e-3). The user guide has the table of the four families in
 `documentation/guide/optical-conductivity.md`, section "The temperature of a
 response".
+
+Left for the maintainer. The site-basis route reaches the same pair-basis
+ladder at T=delta: `h.get_magnon_bands(method="rpa")` and
+`h.get_spinchi_full()` on an interaction between different sites go through
+`spinchi._pair_route_kwargs`, which set T=delta before this change and
+still does, so on a metal their Goldstone residual is limited by T=delta
+and not by the broadening, while `method="pair"` has the step. The clean
+rule for the responses dressed on a mean field (the RPA, the ladders and
+the magnons) would be to read `h.temperature`, which is the first rule of
+the list below for one sub-family, and so a decision for the maintainer.
 
 What was not placed in a family, and was left as it is: the topological
 invariants of response kernels (`chitk/kernelchern.py`, T=0, and

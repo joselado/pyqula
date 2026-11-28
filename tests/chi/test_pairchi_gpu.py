@@ -117,14 +117,13 @@ def _kmesh_input(h, pairs, q=(0.2, 0.1, 0.)):
 
 @pytest.mark.parametrize("system", list(SYSTEMS))
 @pytest.mark.parametrize("q", [[0., 0., 0.], [0.2, 0.1, 0.]])
-@pytest.mark.parametrize("T", [0., DELTA])
+@pytest.mark.parametrize("T", [None, DELTA])
 def test_gpu_kernel_matches_the_numba_kernel(system, q, T):
     """The device path is a drop-in for the per-k loop over _accumulate:
     same (npair,npair,nw) output, to the last bits of complex128.
 
-    T=0 is the step occupations, where only occupied-empty band pairs
-    survive the gather; T=delta (also the default, T=None) is the
-    finite-temperature case, where
+    T=None is the step occupations, where only occupied-empty band pairs
+    survive the gather; T=delta is the finite-temperature case, where
     _accumulate keeps essentially all of them"""
     pytest.importorskip("jax")
     h = SYSTEMS[system]()
@@ -155,7 +154,7 @@ def test_single_precision_is_close_to_double_but_not_identical(system):
 def test_the_gather_keeps_the_pairs_a_finite_temperature_adds():
     """_accumulate skips a band pair only when its factor is exactly zero, not
     when it is small. Borrowing an absolute cutoff such as delta/100
-    instead would agree at T=0 and quietly drop contributions here"""
+    instead would agree at T=None and quietly drop contributions here"""
     pytest.importorskip("jax")
     from pyqula.chitk import pairchijax
     h = _doped_v1_chain()
@@ -194,14 +193,14 @@ def test_padding_does_not_change_the_answer(extra):
     pairs = _pairs(h)
     hd = h.get_multicell().get_dense()
     e1 = np.linalg.eigvalsh(hd.get_hk_gen()(np.array([0.1, 0.2, 0.])))
-    f1 = pairchi._occupations(e1, 0.)
+    f1 = pairchi._occupations(e1, None)
     count = int(np.sum(f1[:, None] - f1[None, :] != 0.))
     nb = len(e1)
     assert 0 < count < nb*nb, "this system does not exercise the gather"
-    ref = _chi0(h, pairs, False, T=0.)  # the step, T=None is T=delta
+    ref = _chi0(h, pairs, False)
     args = _kmesh_input(h, pairs)
     with gpu_backend():
-        got = pairchijax.pair_chi0_kmesh_gpu(*args, ENERGIES, 0., DELTA,
+        got = pairchijax.pair_chi0_kmesh_gpu(*args, ENERGIES, None, DELTA,
                                              pair_pad=min(count + extra,
                                                           nb*nb),
                                              chi_prec="double")

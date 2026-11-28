@@ -1100,9 +1100,9 @@ whether the two routes give the same bare response where both are
 defined. The pair operator c^dag_a c_b of one site has the response of the
 projector |a><b| in `chiAB_q`, so we compare `pair_chi0` with `chiAB_q`
 given those projectors, on the same mesh, the same q, delta and an
-explicit T on both sides (T = None meant T = delta in `chiAB_q` and a
-step in `pair_chi0`; since 28 November 2026 it is T = delta in both, see
-the default temperature in `internal_consistency.md`). The models are spinful metals: a square lattice
+explicit T on both sides (T = None means T = delta in `chiAB_q` and a
+step in `pair_chi0`; `internal_consistency.md` says why the step was kept
+on 28 November 2026). The models are spinful metals: a square lattice
 with onsite energy 0.4 t and a honeycomb with 0.3 t, each without and
 with an exchange field 0.3 t along z, at nk = 24 and T = 0.05.
 

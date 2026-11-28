@@ -1,13 +1,14 @@
 """The default temperature of the susceptibilities.
 
 Every susceptibility that takes a broadening delta reads T=None as
-T=delta (the Kubo family of temperaturetk/defaults.py). The pair basis,
-chitk.pairchi.pair_chi0, read it as a step until 28 November 2026, while
-chiAB_q, the site-basis route to the same response, read it as delta. A
-step has f'=0, so in a metal the pair basis then lost the Pauli term at
-q=0: on the square-lattice metal below the two routes differed by about
-0.1 at their defaults, the whole static response. The RKKY coupling has no
-broadening and shares the default of the Fermi-surface routines.
+T=delta (the Kubo family of temperaturetk/defaults.py), with one exception:
+the pair-basis ladder of chitk.pairchi keeps a step, since its callers
+build 1 + K chi0 on a converged mean field and the Goldstone zero needs
+the occupations of the loop (tests/chi/test_pair_basis_rpa.py checks the
+zero). A step has f'=0, so in a metal at q=0 the pair basis at T=None has
+no Pauli term, while chiAB_q at T=None has it: the two agree when the pair
+basis is given T=delta. The RKKY coupling has no broadening and shares the
+default of the Fermi-surface routines.
 """
 import numpy as np
 import pytest
@@ -48,44 +49,43 @@ def _pairs_and_projectors(h):
 
 
 @pytest.mark.parametrize("mz", [0., 0.3])
-def test_pair_and_site_basis_agree_at_their_default_temperature(mz):
+def test_chiAB_q_at_its_default_is_the_pair_basis_at_t_delta(mz):
     """The pair operators c^dag_a c_b of one site have the site-basis
     response of the projectors |a><b|, so pair_chi0 and chiAB_q are two
-    routes to one bare response; with no T given to either they agree"""
+    routes to one bare response. chiAB_q with no T is pair_chi0 at T=delta"""
     h = _metal(mz)
     pairs, pA, pB = _pairs_and_projectors(h)
     _, site = chiAB_q(h, energies=ENERGIES, q=[0., 0., 0.], nk=NK, pAs=pA,
                       pBs=pB, delta=DELTA)
     site = np.transpose(np.array(site), (1, 2, 0))
     pair = pair_chi0(h, pairs, q=[0., 0., 0.], energies=ENERGIES,
-                     delta=DELTA, nk=NK)
+                     delta=DELTA, nk=NK, T=DELTA)
     assert np.max(np.abs(site[:, :, 0])) > 0.05  # the Pauli term is there
     assert np.max(np.abs(site - pair)) < 1e-12
 
 
-def test_pair_chi0_defaults_to_delta_and_zero_is_the_step():
+def test_pair_chi0_defaults_to_the_step():
     """Without an exchange field every pair is degenerate at q=0, so the
-    step has no response at all there, and the default has the Pauli
-    term"""
+    step has no response at all there, and T=delta has the Pauli term"""
     h = _metal()
     pairs, _, _ = _pairs_and_projectors(h)
     kw = dict(q=[0., 0., 0.], energies=ENERGIES, delta=DELTA, nk=NK)
     ref = pair_chi0(h, pairs, **kw)
     assert np.array_equal(ref, pair_chi0(h, pairs, T=None, **kw))
-    assert np.array_equal(ref, pair_chi0(h, pairs, T=DELTA, **kw))
-    step = pair_chi0(h, pairs, T=0., **kw)
-    assert np.max(np.abs(step[:, :, 0])) < 1e-12  # no Pauli term at all
-    assert np.max(np.abs(ref[:, :, 0])) > 0.05
+    assert np.array_equal(ref, pair_chi0(h, pairs, T=0., **kw))
+    assert np.max(np.abs(ref[:, :, 0])) < 1e-12  # no Pauli term at all
+    hot = pair_chi0(h, pairs, T=DELTA, **kw)
+    assert np.max(np.abs(hot[:, :, 0])) > 0.05
 
 
-def test_the_public_spin_response_agrees_on_both_routes_by_default():
-    """The bare spin response of h.get_spinchi_full (site basis) and of the
-    pair basis with a zero interaction, with no T given to either"""
+def test_the_public_spin_response_is_the_pair_basis_at_t_delta():
+    """The bare spin response of h.get_spinchi_full (site basis) with no T
+    is the pair basis with a zero interaction at T=delta"""
     h = _metal(0.3)
     n = h.intra.shape[0]
     kw = dict(energies=ENERGIES, delta=DELTA, nk=NK, q=[0., 0., 0.])
     _, site = h.get_spinchi_full(RPA=False, **kw)
-    _, pair = pair_chi_rpa(h, W={(0, 0, 0): np.zeros((n, n))}, **kw)
+    _, pair = pair_chi_rpa(h, W={(0, 0, 0): np.zeros((n, n))}, T=DELTA, **kw)
     assert np.max(np.abs(np.array(site)[0])) > 0.05
     assert np.max(np.abs(np.array(site) - pair)) < 1e-12
 

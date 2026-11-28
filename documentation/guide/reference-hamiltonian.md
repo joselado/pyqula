@@ -841,7 +841,8 @@ Optional arguments:
 
 - W=None: the interaction, by default the one of the mean-field calculation
 - q=None, energies, delta, nk: as in `h.get_chi()`
-- T=None: temperature of the occupations, by default equal to `delta`
+- T=None: temperature of the occupations, a step ($T=0$) by default, so that the
+  Goldstone mode of the mean field stays at zero energy
 - component=None: a pair of spin indices `(a,b)` to return only that block
 - chi_prec=None: precision of the sum, as in `h.get_spinchi_ladder()`; on the
   CPU only `"double"`

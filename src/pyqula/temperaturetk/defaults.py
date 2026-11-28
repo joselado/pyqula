@@ -8,11 +8,15 @@ of documentation/guide/optical-conductivity.md):
 - The Kubo family, the response functions that take a broadening delta
   (the optical conductivity, the SHG, the photocurrents and the
   nonlinear conductivity, the KPM optics and dc conductivity, the charge
-  and spin susceptibilities, chiAB_q and pair_chi0): T=None is T=delta.
-  Their intraband (Drude) channel, and the degenerate pairs of a
-  susceptibility, are weighted by -df/dE, which is zero on every point of
-  a k-mesh at T=0. T=delta resolves it on the same mesh that resolves
-  the broadening. Resolved by kubo_temperature.
+  and spin susceptibilities of chiAB_q and of the routes built on it):
+  T=None is T=delta. Their intraband (Drude) channel, and the degenerate
+  pairs of a susceptibility, are weighted by -df/dE, which is zero on every
+  point of a k-mesh at T=0. T=delta resolves it on the same mesh that
+  resolves the broadening. Resolved by kubo_temperature. Two exceptions
+  keep a step: the pair-basis ladder of chitk/pairchi.py, whose Goldstone
+  zero needs the occupations the mean field was converged with (see
+  pair_chi0), and the dc conductivity of kpmkubo with mode="singleshot",
+  a formula at T=0.
 - The Fermi-surface family, the dc routines weighted by -df/dE (or its
   derivatives) that have no broadening to follow (the Drude weight and
   its sum rule, the Berry curvature dipole, the nonlinear dc and the
