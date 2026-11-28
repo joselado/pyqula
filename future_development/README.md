@@ -841,5 +841,17 @@ already reached once.
   option the maintainer picked: a function or a generator in 1D and 2D is
   built as multicell, on every cell within 5.0.
 
+- [`method_combinations.md`](method_combinations.md) -- the plan of 28
+  November 2026 for three pairings of existing pieces that could reach a new
+  regime, nothing built and nothing measured: an AAA rational fit on a
+  Chebyshev resolvent at a wide broadening (in-gap states on $10^5$ to
+  $10^6$ sites, the cheapest to decide), time-dependent Hartree-Fock applied
+  as an operator on the truncated density matrix of the sparse KPM mean
+  field (collective modes of large non-periodic itinerant states, a new
+  engine), and the Kondo and spinon mean fields on the sparse KPM engine (a
+  port). Each has what exists, the likely killer, the deciding measurement
+  and a novelty label from eight web searches; the last section lists the
+  pairings left out and why.
+
 Related, living elsewhere for historical reasons:
 `documentation/gpu_porting_plan.md` (jax/GPU roadmap).
