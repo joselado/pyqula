@@ -14,3 +14,9 @@ mean_field_names = keywords.deprecated_keywords(
 # J<shell><axis> as in get_combined_mean_field_hamiltonian (J1x, ...)
 exchange_names = keywords.deprecated_keywords(**{
         "J"+a+s:"J"+s+a for a in "xyz" for s in "123"})
+
+# a fixed chemical potential is fermi=, as in the conductivities, the
+# anomalous Hall conductivity and the total energy. Only on the loops that
+# take it as a number: generic_densitydensity_kpm has a fermi= of its own,
+# the Fermi-level object its callers build
+chemical_potential_names = keywords.deprecated_keywords(mu="fermi")

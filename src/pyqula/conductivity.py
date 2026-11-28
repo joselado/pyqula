@@ -585,8 +585,9 @@ def excitonic_shg_susceptibility(h,length_unit=1.0,energy_unit=1.0,
 from .conductivitytk import nonlineardrude
 
 
+@keywords.deprecated_keywords(mu='fermi')
 def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
-        nk=100,T=None,mu=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
+        nk=100,T=None,fermi=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
     """l-th order nonlinear Drude conductivity sigma^{x^l1 y^l2 ; b} of a
     collinear magnet, the quantity whose lowest nonvanishing order measures
     the X-wave index of an altermagnet.
@@ -677,7 +678,7 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
       temperature of the Fermi occupations. None (the default) is
       temperaturetk.defaults.FERMI_SURFACE_T, 0.05, the default of the other
       Fermi-surface routines such as nonlinear_dc_conductivity
-    mu : float
+    fermi : float
       chemical potential (pyqula puts the Fermi level at zero, so this is
       measured from there)
     tau : float
@@ -699,7 +700,7 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
     conductivitytk/nonlineardrude.py. Returns a complex scalar.
     """
     return nonlineardrude.nonlinear_drude_conductivity(h,field=field,
-            current=current,channel=channel,nk=nk,T=T,mu=mu,tau=tau,
+            current=current,channel=channel,nk=nk,T=T,fermi=fermi,tau=tau,
             omega=omega,degeneracy_tol=degeneracy_tol)
 
 
@@ -724,14 +725,15 @@ def nonlinear_drude_orders(h,lmax=6,**kwargs):
     return nonlineardrude.nonlinear_drude_orders(h,lmax=lmax,**kwargs)
 
 
-def fermi_volume(h,nk=100,T=None,mu=0.,channel="charge"):
+@keywords.deprecated_keywords(mu='fermi')
+def fermi_volume(h,nk=100,T=None,fermi=0.,channel="charge"):
     """Fermi volume V^F = Int d^Dk/(2 pi)^D f^(0), in the same
     normalization as the conductivities above. It is what the analytic
     results of arXiv:2411.16036 are expressed in terms of, so ratios of a
     conductivity to it are free of the (2 pi)^D convention. T=None is the
     default of the nonlinear Drude conductivity, temperaturetk.defaults.FERMI_SURFACE_T
     (0.05), so the ratio is taken at one temperature."""
-    return nonlineardrude.fermi_volume(h,nk=nk,T=T,mu=mu,channel=channel)
+    return nonlineardrude.fermi_volume(h,nk=nk,T=T,fermi=fermi,channel=channel)
 
 
 from .conductivitytk import nonlinearkernel

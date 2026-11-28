@@ -25,7 +25,7 @@ for mu in mus:
     h.setup_nambu_spinor() # electron-hole degree of freedom
     for name in glob.glob("*.pkl"): os.remove(name)
     # attractive Hubbard at fixed chemical potential and temperature t
-    scf = meanfield.hubbardscf(h,U=-2.0,nk=10,mix=0.9,mu=0.0,T=t,
+    scf = meanfield.hubbardscf(h,U=-2.0,nk=10,mix=0.9,fermi=0.0,T=t,
             mf=meanfield.guess(h,"swave"))
     hscf = scf.hamiltonian
   #  rho = hscf.get_filling()

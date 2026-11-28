@@ -2,6 +2,7 @@
 # attractive local interaction in a spinless Hamiltonian
 
 from .. import filewrite
+from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names
 from .. import keywords
 from .. import inout
@@ -875,9 +876,11 @@ def get_array2mf(scf):
     return fa2mf # return function
 
 
+@chemical_potential_names
 @mean_field_names
-def densitydensity(h,filling=0.5,mu=None,verbose=0,use_jax=False,**kwargs):
+def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     """Function for density-density interactions"""
+    mu = fermi # the fixed chemical potential, None finds it from filling
     from ..checkclass import is_iterable
     if is_iterable(filling): # see VJinteraction's docstring
         raise NotImplementedError("A per-site (array) filling is only "
@@ -889,7 +892,7 @@ def densitydensity(h,filling=0.5,mu=None,verbose=0,use_jax=False,**kwargs):
     if use_jax:
         require_hermitian(h,"use_jax=True")
         from .densitydensity_jax import densitydensity_jax
-        return densitydensity_jax(h,filling=filling,mu=mu,verbose=verbose,
+        return densitydensity_jax(h,filling=filling,fermi=mu,verbose=verbose,
                 **kwargs)
     # read, not consumed: generic_densitydensity below still gets its own T
     T = kwargs.get("T",1e-7) # temperature, same default as that function

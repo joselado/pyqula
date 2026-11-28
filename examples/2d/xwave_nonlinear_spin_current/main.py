@@ -49,7 +49,7 @@ for wave in WAVES:
     h = specialhamiltonian.xwave_magnet(wave=wave,J=0.3,t=-1.)
     # the largest |sigma^{x^l1 y^l2 ; b}| over every component of order l
     table[wave] = h.get_nonlinear_drude_orders(lmax=6,nk=384,T=0.02,
-            mu=BOTTOM[wave]+0.5)
+            fermi=BOTTOM[wave]+0.5)
 
 print("largest |sigma_spin| over the components of each order\n")
 print("wave |"+"".join(f"    l={l}  " for l in range(7)))

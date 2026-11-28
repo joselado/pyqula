@@ -26,7 +26,7 @@ hubbard = meanfield.hubbardscf
 #hubbard = scftypes.hubbardscf
 filling = 0.5
 mf = meanfield.guess(h,mode="antiferro")
-scf = hubbard(mb,nk=20,U=U,mf=mf,mu=0.0,verbose=1,
+scf = hubbard(mb,nk=20,U=U,mf=mf,fermi=0.0,verbose=1,
         constraints=["no_charge"])
 #h = scf.hamiltonian # get the Hamiltonian
 #h.write_magnetization()

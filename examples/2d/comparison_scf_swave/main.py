@@ -19,7 +19,7 @@ h.setup_nambu_spinor() # electron-hole degree of freedom
 from pyqula import parallel
 parallel.cores = 4
 # attractive Hubbard at the fixed chemical potential set above
-scf = meanfield.hubbardscf(h,U=-1.0,nk=4,mix=0.9,mu=0.0,
+scf = meanfield.hubbardscf(h,U=-1.0,nk=4,mix=0.9,fermi=0.0,
         mf=meanfield.guess(h,"swave"))
 h = scf.hamiltonian
 h.write_swave()

@@ -23,7 +23,7 @@ h = specialhamiltonian.iwave_altermagnet(J=0.3, t=-1.)
 # little above the bottom puts a small Fermi pocket around Gamma
 mu = -5.5
 
-orders = h.get_nonlinear_drude_orders(lmax=6, nk=48, T=0.02, mu=mu)
+orders = h.get_nonlinear_drude_orders(lmax=6, nk=48, T=0.02, fermi=mu)
 for (l, v) in enumerate(orders):
     print(f"  l = {l}:  max |sigma_spin| = {v:.2e}")
 print()
@@ -31,7 +31,7 @@ print()
 ## The components at fifth order obey the relations Ezawa derives,
 ## sigma^{yyyyy;x} = sigma^{xxxxx;y} = -sigma^{xxxyy;y}, which hold on the
 ## lattice as well as in the continuum.
-c = h.get_nonlinear_drude_components(5, nk=48, T=0.02, mu=mu)
+c = h.get_nonlinear_drude_components(5, nk=48, T=0.02, fermi=mu)
 ref = c["yyyyy;x"]
 for key in ["yyyyy;x", "xxxxx;y", "xxxyy;y"]:
     print(f"  sigma^{{{key}}} / sigma^{{yyyyy;x}} = {np.real(c[key]/ref):+.4f}")
@@ -52,7 +52,7 @@ print()
 ## (Below the band bottom the system is simply empty, which is the same
 ## conclusion reached the easy way.)
 print("  with mu below the band bottom, nothing is occupied:")
-print(f"    l = 5:  {h.get_nonlinear_drude_orders(lmax=5, nk=24, T=0.02, mu=-8.)[5]:.2e}")
+print(f"    l = 5:  {h.get_nonlinear_drude_orders(lmax=5, nk=24, T=0.02, fermi=-8.)[5]:.2e}")
 print("  the filled-band case is checked in")
 print("  tests/nonlinearconductivity/test_nonlinear_drude.py::"
       "test_a_gapped_insulator_gives_exactly_zero_at_every_order")
@@ -62,7 +62,7 @@ print("  tests/nonlinearconductivity/test_nonlinear_drude.py::"
 Js = np.linspace(0., 0.5, 11)
 sig = [abs(specialhamiltonian.iwave_altermagnet(J=J, t=-1.).
            get_nonlinear_drude_conductivity(field="yyyyy", current="x",
-               nk=48, T=0.02, mu=mu)) for J in Js]
+               nk=48, T=0.02, fermi=mu)) for J in Js]
 
 import matplotlib.pyplot as plt
 

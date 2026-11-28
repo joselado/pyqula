@@ -1775,7 +1775,7 @@ Optional arguments
 - channel = "spin": "spin", "charge", "up" or "dn"
 - nk = 100: k-points per direction
 - T = None: temperature of the occupations, $0.05\,t$ by default
-- mu = 0.0: chemical potential
+- fermi = 0.0: chemical potential
 - tau = 1.0: relaxation time $\tau$; at $\omega=0$ the $l$-th order scales
   as $\tau^l$
 - omega = 0.0: frequency of the field, which enters as
@@ -2291,7 +2291,7 @@ with one Lagrange multiplier (a local chemical potential) per site found in
 the same self-consistent loop. The converged potentials are in the `fermi`
 attribute of the result. If the mean field or the constraint does not
 converge, the method raises an error. Only for a normal (non-BdG) Hamiltonian with
-`mu=None`, with `integration="ed"` or `"kpm"`. `SpinonHamiltonian` uses this to impose
+`fermi=None`, with `integration="ed"` or `"kpm"`. `SpinonHamiltonian` uses this to impose
 exactly one fermion per site.
 
 ## SpinonHamiltonian(g)

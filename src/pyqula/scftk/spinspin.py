@@ -25,6 +25,7 @@
 # verified numerically against the Pauli matrices.
 
 import numpy as np
+from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names, exchange_names
 from .. import keywords
 
@@ -275,11 +276,12 @@ def _rotate_dict(dd, vector, angle):
     return {k: _gsr(m, vector=vector, angle=angle) for (k, m) in dd.items()}
 
 
+@chemical_potential_names
 @mean_field_names
 @exchange_names
 def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
         J1z=0.0, J2z=0.0, J3z=0.0, Jxr=None, Jyr=None, Jzr=None,
-        mf=None, filling=0.5, mu=None, mix=0.3, nk=8, maxerror=1e-5, maxite=1000,
+        mf=None, filling=0.5, fermi=None, mix=0.3, nk=8, maxerror=1e-5, maxite=1000,
         T=1e-7, verbose=0, constraints=[]):
     """Self-consistent anisotropic exchange mean field,
     H = sum Jx Sx_i Sx_j + Jy Sy_i Sy_j + Jz Sz_i Sz_j,
@@ -318,6 +320,7 @@ def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
     scf.total_energy subtracts the double counting of both the normal and
     the anomalous mean field (see _run_anisotropic_scf's total-energy
     tail), so it is the mean-field energy of a paired state too."""
+    mu = fermi # the fixed chemical potential, None finds it from filling
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy
     h1 = h0.get_multicell().get_dense()
     nd = h1.geometry.neighbor_distances() # shared by all three _build_v calls below
@@ -383,10 +386,11 @@ _INTEGRATIONS = ("ed", "kpm", "ultracell")
 _SPARSE_ENGINE = ("kpm", "ultracell")
 
 
+@chemical_potential_names
 @mean_field_names
 def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         J1=0.0, J2=0.0, J3=0.0, Jr=None, J1x=0.0, J1y=0.0, J1z=0.0,
-        mf=None, filling=0.5, mu=None, mix=None, nk=8, maxerror=1e-5,
+        mf=None, filling=0.5, fermi=None, mix=None, nk=8, maxerror=1e-5,
         maxite=_MAXITE_UNSET, T=_T_UNSET, verbose=0, constraints=[],
         integration="ed", scale=None, npol=None, ne=None, cores=None,
         kpm_prec=None, kpm_radius=None, use_jax=False, solver=None,
@@ -434,7 +438,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     only the site-resolved differences are held to maxerror. The array
     needs one entry per site, each in [0,1]; anything else raises
     ValueError. Only supported for a
-    normal-state (has_eh=False) Hamiltonian with mu=None (the default),
+    normal-state (has_eh=False) Hamiltonian with fermi=None (the default),
     with integration="ed" or "kpm" (the KPM branch reads the occupation
     off the diagonal of its density matrix and takes the uniform part from
     the lagged Fermi level) -- combining an array filling with a BdG
@@ -513,7 +517,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     kpmtk.densitymatrix_kpm's per-k Chebyshev-moment (Kernel Polynomial
     Method) engine -- the same one Vinteraction_kpm/densitydensity_kpm.py
     use -- never diagonalizing H(k), and finds the Fermi energy (when
-    mu=None) the same diagonalization-free way, from the trace of the
+    fermi=None) the same diagonalization-free way, from the trace of the
     previous iteration's recursion (kpmtk.densitymatrix_kpm.LaggedFermi).
 
     Performance: integration="kpm" shares Vinteraction_kpm's engine, one
@@ -639,6 +643,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     matrices are the engine's own, sparse on the sparse KPM path. Not
     available with use_jax=True, for the same reason `constraints` is
     not."""
+    mu = fermi # the fixed chemical potential, None finds it from filling
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy/non-jax below -- checked first so the NotImplemented-sentinel contract holds regardless of use_jax
     if use_jax:
@@ -682,7 +687,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
                 else maxite
         return VJinteraction_jax(h0, V1=V1, V2=V2, V3=V3, U=U, Vr=Vr, rcut=rcut,
                 J1=J1, J2=J2, J3=J3, Jr=Jr, J1x=J1x, J1y=J1y, J1z=J1z,
-                mf=mf, filling=filling, mu=mu, nk=nk, maxerror=maxerror,
+                mf=mf, filling=filling, fermi=mu, nk=nk, maxerror=maxerror,
                 maxite=maxite_jax, T=T_jax, mix=mix, verbose=verbose,
                 solver="newton" if solver is None else solver,
                 gmres_tol=1e-6 if gmres_tol is None else gmres_tol,
@@ -1088,7 +1093,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 "extraction of <n_i> that has not been implemented (the "
                 "normal-state sparse-dm machinery this array-filling path "
                 "otherwise reuses, use_sparse_dm, is itself only available "
-                "when has_eh=False); use a scalar filling (or mu=) for a "
+                "when has_eh=False); use a scalar filling (or fermi=) for a "
                 "BdG Hamiltonian")
     if array_filling:
         filling_arr = np.asarray(filling, dtype=np.float64)
@@ -1106,17 +1111,17 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     if array_filling and use_ultracell:
         raise NotImplementedError("a per-site (array) filling is not "
                 "implemented for integration=\"ultracell\"; use a scalar "
-                "filling or mu=")
+                "filling or fermi=")
     if array_filling and mu is not None:
         raise NotImplementedError("A per-site (array) filling cannot be "
-                "combined with an explicit mu= -- the array-filling branch "
+                "combined with an explicit fermi= -- the array-filling branch "
                 "of f() below only runs when mu is None (it solves its own "
                 "per-site chemical potential in place of a caller-supplied "
                 "one, see full_dm_accumulate_sparse_local_fermi's "
                 "docstring); with mu explicitly given, f() would instead "
                 "take the plain (non-array-aware) branch, which never sets "
                 "scf.local_occupation, crashing the outer loop's occ_err "
-                "check on the very first iteration. Leave mu=None (the "
+                "check on the very first iteration. Leave fermi=None (the "
                 "default) for a per-site filling target")
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at

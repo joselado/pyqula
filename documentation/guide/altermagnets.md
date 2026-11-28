@@ -183,12 +183,12 @@ from pyqula import specialhamiltonian
 h = specialhamiltonian.iwave_altermagnet(J=0.3)   # or dwave_/fwave_/gwave_
 
 # largest |sigma_spin| over every component of each order l
-orders = h.get_nonlinear_drude_orders(lmax=6, nk=48, T=0.02, mu=-5.5)
+orders = h.get_nonlinear_drude_orders(lmax=6, nk=48, T=0.02, fermi=-5.5)
 # -> zero to machine precision for l = 0..4, nonzero at l = 5
 
 # one component, and every component of a given order
-s = h.get_nonlinear_drude_conductivity(field="yyyyy", current="x", mu=-5.5)
-c = h.get_nonlinear_drude_components(5, nk=48, mu=-5.5)   # {"x^l1 y^l2;b": value}
+s = h.get_nonlinear_drude_conductivity(field="yyyyy", current="x", fermi=-5.5)
+c = h.get_nonlinear_drude_components(5, nk=48, fermi=-5.5)   # {"x^l1 y^l2;b": value}
 ```
 
 `h.get_nonlinear_drude_orders()` returns, for each order `l` up to `lmax`,

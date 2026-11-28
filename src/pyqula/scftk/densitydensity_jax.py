@@ -85,6 +85,7 @@
 # an external field, a spinless interaction).
 from __future__ import annotations
 import functools
+from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names
 import warnings
 import numpy as np
@@ -1083,8 +1084,9 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxite, maxerror, mix,
     return x, final_mu, ite, bool(converged), dm, es, occ, residual
 
 
+@chemical_potential_names
 @mean_field_names
-def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, mu=0.0,
+def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
         filling=None, T=None, mix=None, maxerror=1e-5, maxite=2000,
         solver="newton", compute_dd=True, compute_cross=True,
         add_dagger=True, verbose=0, callback_mf=None,
@@ -1107,6 +1109,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, mu=0.0,
     # used to be dropped here in silence, so a misspelled kick_steps ran
     # with the default. integration="ed" is what the spinless
     # get_mean_field_hamiltonian always passes, and the only backend
+    mu = fermi # the chemical potential, when filling is None
     integration = kwargs.pop("integration", "ed")
     if integration != "ed":
         raise NotImplementedError("use_jax=True computes the density "
@@ -1225,18 +1228,20 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, mu=0.0,
     return scf
 
 
+@chemical_potential_names
 @mean_field_names
-def densitydensity_jax(h, filling=0.5, mu=None, verbose=0, **kwargs):
+def densitydensity_jax(h, filling=0.5, fermi=None, verbose=0, **kwargs):
     """JAX drop-in for densitydensity.densitydensity"""
+    mu = fermi # the fixed chemical potential, None finds it from filling
     if h.has_eh:
         raise NotImplementedError("use_jax=True does not support the "
                 "anomalous/BdG mean field yet; use the default (numpy) engine")
     h = h.get_multicell()
     h = h.get_dense()
     if mu is not None:
-        return generic_densitydensity_jax(h, mu=mu, filling=None,
+        return generic_densitydensity_jax(h, fermi=mu, filling=None,
                 verbose=verbose, **kwargs)
     else:
-        return generic_densitydensity_jax(h, mu=0.0, filling=filling,
+        return generic_densitydensity_jax(h, fermi=0.0, filling=filling,
                 verbose=verbose, solver=kwargs.pop("solver", "fixed_point"),
                 **kwargs)

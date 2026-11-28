@@ -157,6 +157,7 @@
 # meant to have over newton_krylov, are natural follow-ups, not done here.
 from __future__ import annotations
 import functools
+from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names
 import warnings
 import numpy as np
@@ -334,8 +335,9 @@ def build_step_function_vj(hop0, vz, vx, vy, ks, dirs, dirs_all, T,
 # use_jax=True route so both accept the same set.
 
 
+@chemical_potential_names
 @mean_field_names
-def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, mu=0.0,
+def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
         vz_exchange=None, vd_reference=None,
         filling=None, T=None, mix=None, maxerror=1e-5, maxite=2000,
         solver="newton", verbose=0, gmres_tol=1e-6, gmres_restart=20,
@@ -352,6 +354,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, mu=0.0,
     # error_gradient), so a caller-tuned mix (e.g. carried over from the
     # numpy engine, where it always matters) would otherwise be silently
     # ignored with no signal at all
+    mu = fermi # the chemical potential, when filling is None
     warn_if_mix_unused(solver, mix)
     if T is None:
         T = default_T_jax
@@ -541,10 +544,11 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, mu=0.0,
     return scf
 
 
+@chemical_potential_names
 @mean_field_names
 def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         J1=0.0, J2=0.0, J3=0.0, Jr=None, J1x=0.0, J1y=0.0, J1z=0.0,
-        mf=None, filling=0.5, mu=None, nk=8, maxerror=1e-5, maxite=2000,
+        mf=None, filling=0.5, fermi=None, nk=8, maxerror=1e-5, maxite=2000,
         T=None, mix=None, verbose=0, solver="newton",
         gmres_tol=1e-6, gmres_restart=20, kick_steps=60, rcut=None):
     """JAX drop-in for spinspin.VJinteraction (use_jax=True path) -- see the
@@ -561,6 +565,7 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     "solver='error_gradient'" section for why this (residual-norm
     minimization), and not minimizing the physical free energy directly, is
     what it does."""
+    mu = fermi # the fixed chemical potential, None finds it from filling
     if not h0.has_spin:
         return NotImplemented  # only for spinful systems, same as VJinteraction
     if h0.has_eh:
@@ -568,10 +573,10 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
                 "support the anomalous/BdG mean field yet; use the default "
                 "(numpy) engine")
     if mu is None and filling is None:
-        raise ValueError("VJinteraction's use_jax=True needs either mu "
+        raise ValueError("VJinteraction's use_jax=True needs either fermi "
                 "(a fixed chemical potential) or filling (a target filling, "
                 "resolved to a mu internally each SCF step) -- got both "
-                "None, which would silently run a mu=0.0 calculation "
+                "None, which would silently run a fermi=0.0 calculation "
                 "instead of raising, if not caught here")
     h1 = h0.get_multicell().get_dense()
     nd = h1.geometry.neighbor_distances()  # shared by all three _build_*_v calls
@@ -588,8 +593,8 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
             gmres_restart=gmres_restart, kick_steps=kick_steps,
             vz_exchange=vz_exchange, vd_reference=vd_reference)
     if mu is not None:
-        return generic_vjinteraction_jax(h1, vz, vx, vy, mu=mu, filling=None,
+        return generic_vjinteraction_jax(h1, vz, vx, vy, fermi=mu, filling=None,
                 **kwargs)
     else:
-        return generic_vjinteraction_jax(h1, vz, vx, vy, mu=0.0,
+        return generic_vjinteraction_jax(h1, vz, vx, vy, fermi=0.0,
                 filling=filling, **kwargs)

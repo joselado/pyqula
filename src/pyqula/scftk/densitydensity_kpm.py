@@ -12,6 +12,7 @@
 # becomes the bottleneck; only the "plain" (fixed-point mixing) solver is
 # supported.
 from .. import filewrite
+from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names
 import numpy as np
 import os
@@ -214,8 +215,9 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         ite += 1
 
 
+@chemical_potential_names
 @mean_field_names
-def densitydensity_kpm(h, filling=0.5, mu=None, verbose=0, nk=DEFAULT_NK,
+def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
         scale=None, npol=None, ne=None, cores=None, kpm_prec=None,
         kpm_radius=None, backend=None, **kwargs):
     """KPM analogue of scftk.densitydensity.densitydensity. npol=None is
@@ -227,6 +229,7 @@ def densitydensity_kpm(h, filling=0.5, mu=None, verbose=0, nk=DEFAULT_NK,
     level and the band energy alike; h is then made sparse, and the KPM
     keywords (scale, npol, ne, cores, kpm_prec, kpm_radius) raise a
     TypeError, since nothing would use them"""
+    mu = fermi # the fixed chemical potential, None finds it from filling
     if backend is not None: # integration="ultracell", see Vinteraction
         refuse_kpm_keywords(dict(scale=scale, npol=npol, ne=ne, cores=cores,
                 kpm_prec=kpm_prec, kpm_radius=kpm_radius), "ultracell")

@@ -46,3 +46,13 @@ def test_exchange_names_are_shell_then_axis(old,new):
         return h.get_exchange_mean_field_hamiltonian(mf="ferroZ",nk=4,
                 filling=0.5,**kw)
     _check_alias(call,old,new,-1.)
+
+
+@pytest.mark.parametrize("method",["get_mean_field_hamiltonian",
+    "get_exchange_mean_field_hamiltonian"])
+def test_mu_is_fermi(method):
+    h = _chain()
+    kw = dict(U=2.) if method=="get_mean_field_hamiltonian" else dict(J1z=-1.)
+    def call(**k):
+        return getattr(h,method)(mf="ferroZ",nk=4,**kw,**k)
+    _check_alias(call,"mu","fermi",0.1)
