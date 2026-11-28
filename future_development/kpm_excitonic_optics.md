@@ -285,8 +285,9 @@ same models, before the implementation.
   phase by 82%. Against the dense route both agree to 1e-10. Cost on the spinful MoS2 three-band
   model with nv=nc=2, nk=12: 11 q-points in 13 s on the CPU. Open: the device route (the matvec
   is the one `chebyshevjax.py` already has, so it is a routing change, which wants the sign-off of
-  the GPU plan), the non-Tamm-Dancoff version (needs the coupling block above), and the q-path
-  helper writes `KPOINTS_BANDS.OUT` and `BANDLINES.OUT`, as for `get_exciton_bands`.
+  the GPU plan) and the non-Tamm-Dancoff version (needs the coupling block above). The q-path
+  helper writes `KPOINTS_BANDS.OUT` and `BANDLINES.OUT`, as for `get_exciton_bands`, and since
+  28 November 2026 `write=False` turns that off in both, as in every q-path routine.
 
 Deliberately not built: the two-variable Chebyshev expansion of the second-order conductivity
 (Joao and Lopes arXiv:1810.03732), N^2 moments for disordered independent particles, when
