@@ -1,7 +1,7 @@
 import numpy as np
 
 
-def exciton_bands(h,qpath=None,nq=None,n=None,**kwargs):
+def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
     """Return the exciton bands: the Bethe-Salpeter energies at finite
     center-of-mass momentum Q, scanned along a q-path.
 
@@ -44,7 +44,7 @@ def exciton_bands(h,qpath=None,nq=None,n=None,**kwargs):
         raise ValueError("exciton bands need a periodic Hamiltonian, a 0d "
                 "system has no center-of-mass momentum to disperse in")
     from ..klist import get_qpath
-    qpath = get_qpath(h.geometry,qpath,nq) # generate the q-path
+    qpath = get_qpath(h.geometry,qpath,nq,write=write) # the q-path
     if n is not None and kwargs.get("solver","dense")=="iterative":
         # the iterative solver returns neig excitons, 4 by default, which
         # n would otherwise only truncate

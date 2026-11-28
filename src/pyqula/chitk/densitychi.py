@@ -88,7 +88,7 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,rcut=None,**kwargs):
 
 
 def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,qpath=None,nq=None,
-        rcut=None,**kwargs):
+        rcut=None,write=None,**kwargs):
     """Return the plasmon/charge-order bands: the poles of the density RPA
     kernel 1 - V(q)*chi0(q,omega) for a V1/V2/V3/U/Vr neighbor-shell
     density-density interaction, scanned along a q-path -- the charge-
@@ -111,7 +111,7 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,qpath=None,nq=None,
     h1 = h.get_multicell().get_dense()
     v = _density_v(h1,V1,V2,V3,U,Vr,rcut=rcut)
     from ..klist import get_qpath
-    qpath = get_qpath(h1.geometry,qpath,nq) # generate the q-path
+    qpath = get_qpath(h1.geometry,qpath,nq,write=write) # the q-path
     def f(q):
         return rpa_kernel_poles(h1,V=v,q=q,**kwargs)
     outs = _map_over_q(f,qpath,**kwargs) # compute the poles at every q

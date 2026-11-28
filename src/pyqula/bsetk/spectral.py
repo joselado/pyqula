@@ -273,7 +273,7 @@ def exciton_structure_factor(h,**kwargs):
 
 
 def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
-        nk=10,method="kpm",**kwargs):
+        nk=10,method="kpm",write=None,**kwargs):
     """probe(b,es,delta) of the BSE b at every q-point of the path, as the
     three flat columns (qs,es,ds)"""
     from ..klist import get_qpath
@@ -283,13 +283,13 @@ def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
     bad = sorted(k for k in kwargs if k not in _keys)
     if bad: raise TypeError("%s got unexpected keyword argument(s) %s; "
             "besides its own it accepts qpath, nq, energies, delta, nk, "
-            "method, %s"%(name,", ".join(bad),", ".join(_keys)))
+            "method, write, %s"%(name,", ".join(bad),", ".join(_keys)))
     if h.dimensionality<1: raise ValueError("%s needs a periodic "
             "Hamiltonian, a 0d system has no center-of-mass momentum"
             %(name,))
     if not delta>0.: raise ValueError("the broadening delta must be "
             "positive, got %r"%(delta,))
-    qpath = get_qpath(h.geometry,qpath,nq) # generate the q-path
+    qpath = get_qpath(h.geometry,qpath,nq,write=write) # the q-path
     kw = dict(kwargs)
     screening,nkW = kw.pop("screening",None),kw.pop("nkW",None)
     W = None
