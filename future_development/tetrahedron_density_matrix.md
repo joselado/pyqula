@@ -737,7 +737,10 @@ against 0.5 s). That cost was the same for both methods. It is gone since
 the Fermi search is a safeguarded Newton step with the simplex DOS as its
 derivative (`simplex_fermi_search.md`): 4 charge evaluations instead of 11,
 each one cheaper, so at 32^3 and T = 1e-2 the search takes 0.20 s against
-20.8 s before, and 0.019 s against 0.55 s at T = 0.
+20.8 s before, and 0.019 s against 0.55 s at T = 0. The factor 20 of the
+weights at T > 0 is gone too since the seventh bug audit, which writes them
+in closed form: at 32^3 they take 0.158 s at T = 1e-3 and 0.026 s at T = 0,
+6 times and no longer 20 (see "The weights in closed form" below).
 
 ## The total energy of a superconductor
 

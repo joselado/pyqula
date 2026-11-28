@@ -108,10 +108,13 @@ already reached once.
   ten areas read without running (the ultracell, the two mean-field engines,
   the classical couplings, the Kondo lattice, KPM and response, the loops
   over a fixed box of cells), 17 repairs committed with a refuting reader on
-  each, and the 41 real findings left, each with its concrete case: among
-  them a supercell matrix with large entries that loses atoms, an energy cut
-  that empties one momentum of the mesh, KPM keywords ignored in silence by
-  the ultracell engines, and a Kondo total energy that mixes T=0 and T.
+  each, and 41 more real findings, each with its concrete case: among them a
+  supercell matrix with large entries that loses atoms, an energy cut that
+  empties one momentum of the mesh, KPM keywords ignored in silence by the
+  ultracell engines, and a Kondo total energy that mixes T=0 and T. The
+  maintainer decided the open calls the same day, and every one of the 41
+  was repaired then, with the optimizations timed; nothing in it is open
+  now, except the Kondo density-matrix entries left out by decision.
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
@@ -468,7 +471,11 @@ already reached once.
   on a periodic 2D supercell gives a non-Hermitian Bloch Hamiltonian, or the
   wrong flux at the boundary, unless $B(\mathbf a_2)_y\Delta x$ is an
   integer on every crossing bond, a stronger condition than the guide
-  states, and it makes a sparse Hamiltonian dense. Not repaired.
+  states, and it made a sparse Hamiltonian dense. On 28 November 2026 the
+  storage was repaired (a sparse Hamiltonian stays sparse, the same matrices
+  to the last bit), the guide states the right condition, and the Nambu test
+  that ran on a non-periodic flux moved to a ribbon; the periodic gauge
+  itself is not built.
 
 - [`qtci_dos_green.md`](qtci_dos_green.md) -- the triangle and tetrahedron
   integration of the DOS (`h.get_dos(integration="triangle")`, `"qtci"`)
@@ -738,10 +745,11 @@ already reached once.
   number (`T=None` with five meanings, `delta=None`, the four meanings of
   `ewindow`, a `channel` default, `fermi=` against `mu=`), the same choice
   spelled differently (`mode=` against `integration=` and their case, the
-  return containers, the anisotropic exchange `J1x` against `Jx1`, and two
-  lines of `CLAUDE.md` that say the mutators return what they modify, which
-  they do not), the spellings for one sweep, and three candidate rules for
-  the default temperature, the first decision. It also records two bugs of
+  return containers, the anisotropic exchange `J1x` against `Jx1`), the
+  spellings for one sweep, and three candidate rules for the default
+  temperature, the first decision. Two lines of `CLAUDE.md` that said the
+  mutators return what they modify, which they do not, were corrected on 28
+  November 2026. It also records two bugs of
   the KPM density of states found on the way: a value that depended on how
   many energies were asked, repaired, and an `npol=` that crashed, which
   is not an input any more (the number of polynomials follows from `scale`

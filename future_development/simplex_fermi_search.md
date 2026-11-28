@@ -153,13 +153,6 @@ The Fermi search time includes the diagonalization of the mesh for the
 band energies, which now dominates it. So the loop is now set by the
 density matrix and the diagonalization, and not by the search.
 
-## Open
-
-`tetrahedron_density_matrix.md` still quotes 33 s for the Fermi search at
-32^3 and finite temperature, and a factor 20 between T>0 and T=0. Both
-numbers are from the old search. That file is outside this change, so it
-was left as it is.
-
 ## Repairs of the seventh bug audit
 
 The seventh audit (`bug_audit_7.md`) changed what this search shares with

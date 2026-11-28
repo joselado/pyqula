@@ -179,9 +179,13 @@ Beal-Monod) and the valley Chern number tending to 1 (topology 02).
 - Notebook 15's small-$\Delta$ dispersive corner needs nk~48 (30 min) to
   converge; the Wannier-Mott hydrogenic comparison of mean-field 17 was not
   done (the Coulomb tail is cut at `rcut=5`).
-- KPM 05's "about 6 GB" peak memory for $10^7$ sites is from the run before
-  this pass and was not measured again (the KPM call now takes 109 s, 1.85
-  times the polynomials at the same `delta`).
+- KPM 05's "about 6 GB" peak memory for $10^7$ sites was measured again on
+  28 November 2026, closing this item: the loop of its first cell, run as a
+  script on one core, peaks at 6.4 GiB (a maximum resident set of 6,683,224
+  kB), reached at the $10^7$-site chain, 2.3 GiB at $3\times10^6$ and 0.9
+  GiB at $10^6$. The sentence of the notebook stands. The times of that run
+  were 2.9 times those of the notebook because the machine was loaded, so
+  the notebook's 109 s was not re-measured.
 - Cosmetic, left as they are: mean-field 08's $\kappa=0.30$ point is half
   cut at the heatmap's edge; tutorials 08 and 10 keep em-dashes and a
   contraction in their original sentences.
