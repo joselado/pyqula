@@ -76,6 +76,42 @@ def test_densitydensity_jax_newton_is_rotationally_invariant():
         f"jax Newton SCF total energy is not rotationally invariant: {diff}"
 
 
+def test_densitydensity_jax_newton_handles_filling():
+    """solver="newton" also supports a target filling: mu is resolved
+    *inside* the jax trace each step as the midpoint between the N-th and
+    (N+1)-th eigenvalue of the sorted spectrum (via jnp.sort), rather than
+    with a numpy root-find outside the trace - so it must converge to the
+    same physics as the numpy engine for the same filling target, from the
+    same random guess.
+
+    The dimer is at U=3. It was at U=2, which is exactly the critical
+    interaction of the mean-field antiferromagnet of the dimer: there the
+    ground state is the paramagnet with E=-1, the antiferromagnetic
+    direction is marginal, and the numpy engine creeps along it (3e-5 from
+    convergence after 1000 iterations, 21 s with no cap). At U=3 the dimer
+    is a mean-field antiferromagnet with E=-2/3, and both engines reach it
+    from the random guess, the numpy one in about a second."""
+    g = geometry.dimer()
+    h = g.get_hamiltonian()
+    U = 3.0
+    rng = np.random.default_rng(3)
+    n = h.intra.shape[0]
+    m = rng.random((n, n)) - 0.5 + 1j * (rng.random((n, n)) - 0.5)
+    m = m + m.T.conjugate()
+    mf0 = {(0, 0, 0): m}
+
+    scf_old = Vinteraction(h.copy(), filling=0.5, U=U,
+            mf={k: v.copy() for k, v in mf0.items()},
+            maxerror=1e-6, verbose=0)
+    scf_newton = Vinteraction(h.copy(), filling=0.5, U=U,
+            mf={k: v.copy() for k, v in mf0.items()},
+            maxerror=1e-7, verbose=0, use_jax=True, solver="newton")
+
+    assert scf_old.converged and scf_newton.converged
+    assert abs(scf_old.total_energy - scf_newton.total_energy) < 1e-4
+    assert abs(scf_newton.total_energy + 2./3.) < 1e-6
+
+
 def test_densitydensity_jax_fsolve_matches_newton():
     """solver="fsolve" (scipy.optimize.fsolve/MINPACK hybrj, using the same
     jax.jacfwd Jacobian as fprime) is an alternative globalization strategy

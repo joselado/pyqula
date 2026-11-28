@@ -218,12 +218,20 @@ gives the spinful answer.
 
 ## Left open
 
-- What the six removed tests pinned is untested now: the BCS-like shape of
-  the self-consistent gap against temperature, independent of the k-mesh
-  (`bug_audit_2.md` #63), the total energy per atom of a paired mean field
-  being the same in a supercell, the magnon dispersion along a path, and the
-  jax filling targets. Restoring any of them needs a guess that converges in
-  fewer than 1000 iterations, or `maxite=None` in the test.
+- What the six removed tests pinned was untested until 28 November 2026,
+  when all six came back. Three passed again as they were (the two magnon
+  dispersion tests and the paired energy per atom in a supercell, which now
+  runs in an empty directory with a fixed seed, since a stale `MF.pkl` read
+  by default is what once made it pass from the repository root). The BCS
+  curve needs more than 1000 iterations near $T_c$, critical slowing down
+  (15 to 22 s on one core at $T=\Delta(0)/2$), so it has `maxite=20000` and a
+  fixed seed. The two jax filling tests were at $U=2$ on the dimer, which is
+  exactly the critical interaction of its mean-field antiferromagnet: the
+  ground state is the paramagnet with $E=-1$, the antiferromagnetic
+  direction is marginal, and the numpy reference crept along it (3e-5 from
+  convergence after 1000 iterations, 21 s with no cap). At $U=3$, a real
+  antiferromagnet with $E=-2/3$, both engines converge from the same random
+  guess, the numpy one in about a second, and agree to 2e-7.
 - From L2's list, the decomposition's degenerate-band branch has now been
   run on a Rashba BdG: the Kramers pair at Gamma no longer raises, and the
   split converges with the mesh
