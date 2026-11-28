@@ -393,10 +393,12 @@ from .filling import eigenvalues
 
 
 
+@keywords.deprecated_keywords(verbosity='verbose')
 def reciprocal_map(h,f,nk=40,reciprocal=True,nsuper=1,
         filename="MAP.OUT",
-        write=None,verbosity=0,grid=False):
+        write=None,verbose=0,grid=False):
     """ Calculates the reciprocal map of something"""
+    verbosity = verbose # 0 prints nothing
     write = filewrite.resolve(write,True) # the call, else the global switch
     if reciprocal: fR = h.geometry.get_k2K_generator()
     else: fR = lambda x: x

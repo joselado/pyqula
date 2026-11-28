@@ -1,4 +1,5 @@
 import numpy as np
+from . import keywords
 from scipy.sparse import coo_matrix
 from copy import deepcopy
 
@@ -298,7 +299,8 @@ def _normalize_checkpoint_steps(checkpoint_at):
     return {int(s) for s in checkpoint_at}
 
 
-def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,info=False,
+@keywords.deprecated_keywords(info='verbose')
+def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None,patience=None,checkpoint_at=None):
     """Discrete optimization, using a swap method. Energy changes are
     tracked incrementally with swap_delta_energy (O(degree) per swap)
@@ -318,6 +320,7 @@ def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,info=False,
     `checkpoint_at`, if given (an int or iterable of ints), returns a
     copy of the configuration after that many trials (1-indexed) in
     the third return value, a dict step->den snapshot"""
+    info = verbose # print the progress
     n = len(x0) # number of sites
     inds = np.arange(n) # indexes
     vals = np.unique(x0) # different values
@@ -369,7 +372,8 @@ def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,info=False,
 
 
 
-def optimize_grand_canonical(mu,pairs,js,x0,temp=1.0,ntries=1e5,info=False,
+@keywords.deprecated_keywords(info='verbose')
+def optimize_grand_canonical(mu,pairs,js,x0,temp=1.0,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None):
     """Grand-canonical Metropolis: single-site occupation flips
     (0<->1), accepted/rejected the usual way, so unlike
@@ -382,6 +386,7 @@ def optimize_grand_canonical(mu,pairs,js,x0,temp=1.0,ntries=1e5,info=False,
     2-distinct-values restriction: x0 can start uniform (all empty or
     all full). temp=0 runs zero-temperature (greedy) dynamics: a flip
     that raises the energy is never accepted"""
+    info = verbose # print the progress
     n = len(x0) # number of sites
     ptr,idx,jarr = adjacency if adjacency is not None else _build_adjacency(n,pairs,js)
     nrep = int(ntries) # this many iterations

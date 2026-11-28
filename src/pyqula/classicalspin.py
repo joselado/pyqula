@@ -5,6 +5,7 @@
 
 import numpy as np
 from . import neighbor
+from . import keywords
 from scipy.sparse import csr_matrix,csc_matrix,coo_matrix
 
 import jax
@@ -62,10 +63,12 @@ class SpinModel(): # class for a spin Hamiltonian
       return deepcopy(self)
   def get_magnetization(self):
       return get_magnetization(self)
+  @keywords.deprecated_keywords(silent=keywords.silent_alias)
   def minimize_energy(self,theta0=None,phi0=None,tries=10,calle=None,
-          silent=False):
-    """Minimize the energy of the spin model. silent=True does not print
+          verbose=True):
+    """Minimize the energy of the spin model. verbose=False does not print
     the minimum energy found"""
+    silent = not verbose
     thetas = [None for i in range(tries)]
     phis = [None for i in range(tries)]
     es = [None for i in range(tries)]

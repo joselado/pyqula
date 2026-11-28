@@ -21,14 +21,16 @@ arpack_maxiter = algebra.arpack_maxiter
 
 
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 def get_berry_curvature_path(h,kpath=None,dk=0.01,
       window=None,max_waves=None,nk=600,
       mode="Wilson",delta=0.001,reciprocal=False,operator=None,
-      silent = True,write=None):
+      verbose=False,write=None):
     """Berry curvature along a k-path. Returns the index of each kpoint
     and the curvature there, and writes the kpoint and curvature to
     BERRY_CURVATURE.OUT (and the path to the k-path files) unless
     write=False"""
+    silent = not verbose # print the progress if verbose
     mode = keywords.canonical(mode,("Wilson","Green")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator)

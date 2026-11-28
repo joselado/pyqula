@@ -16,7 +16,7 @@ import jax
 from pyqula import geometry, classicalspin
 g = geometry.triangular_lattice().get_supercell(3)
 sm = classicalspin.SpinModel(g); sm.add_heisenberg(Jij=[1.0])
-np.random.seed(1); sm.minimize_energy(tries=3,silent=True)
+np.random.seed(1); sm.minimize_energy(tries=3,verbose=False)
 print(int(jax.config.jax_enable_x64), repr(sm.energy()),
       *[repr(float(x)) for x in sm.magnetization[0]])
 """

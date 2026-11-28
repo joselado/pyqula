@@ -24,7 +24,7 @@ def test_multiqpi_poor_man_triangular_lattice_matches_reference(tmp_path, monkey
     monkeypatch.chdir(tmp_path)
     g = geometry.triangular_lattice()
     h = g.get_hamiltonian(has_spin=False)
-    h.get_qpi(delta=1e-1, mode="pm", info=True, nk=10,
+    h.get_qpi(delta=1e-1, mode="pm", verbose=True, nk=10,
               energies=np.linspace(-6., 6., 10))
     dos = np.genfromtxt("DOS.OUT")
     assert np.isclose(np.sum(dos), 166.2915260634556, atol=1e-2)

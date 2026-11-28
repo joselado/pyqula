@@ -16,7 +16,7 @@ def get():
     h.add_swave(0.1)
     scf = meanfield.Vinteraction(h,V1=-1.0,nk=10,filling=0.1,mf="random",
         constraints = ["no_normal_term"],
-        verbosity=1)
+        verbose=1)
     triplet = scf.order_parameter("odd_SC")
     singlet = scf.order_parameter("even_SC")
     print("Triplet",triplet)

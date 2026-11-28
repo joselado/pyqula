@@ -29,10 +29,12 @@ def write_kdos(k=0.,es=[],ds=[],new=True):
 
 
 
+@keywords.deprecated_keywords(info='verbose')
 def kdos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,kshift=0.,
-                  ewindow=None,info=False,write=None):
+                  ewindow=None,verbose=False,write=None):
   """ Calculate kresolved density of states of
   a 1d system for a certain orbitals"""
+  info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=1: # only for 1d
     raise ValueError("kdos1d_sites is only implemented for 1d Hamiltonians")
@@ -187,8 +189,7 @@ def write_surface_3d(h,energies=None,klist=None,delta=0.01):
 
 
 
-@keywords.deprecated_keywords(use_kpm=keywords.Alias("mode",
-        convert=keywords.kpm_flag,note="use_kpm=True is mode='KPM'"))
+@keywords.deprecated_keywords(use_kpm=keywords.use_kpm_alias)
 def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
                  P = None,
                  ewindow=4.0,delta=0.01,ntries=10,nk=100,
@@ -499,11 +500,13 @@ def interface(h1,h2,energies=np.linspace(-1.,1.,100),operator=None,
 
 
 
+@keywords.deprecated_keywords(info='verbose')
 def surface_kdos(h1,energies=np.linspace(-1.,1.,100),operator=None,
                     delta=0.01,kpath=None,hs=None,nsuper=None,
-                    info = False,
+                    verbose=False,
                     write=None,nk=None,**kwargs):
     """Get the surface DOS of an interface"""
+    info = verbose # print the progress
     write = filewrite.resolve(write,True) # the call, else the global switch
     if nk is None: nk = len(energies)
     h1 = h1.get_supercell(nsuper)

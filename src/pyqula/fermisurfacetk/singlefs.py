@@ -8,11 +8,12 @@ import scipy.sparse.linalg as slg
 arpack_tol = 1e-5
 arpack_maxiter = 10000
 
+@keywords.deprecated_keywords(info='verbose')
 def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
                     e=0.0,nk=50,nsuper=1,reciprocal=True,
                     k0 = np.array([0.,0.]),
                     delta=None,refine_delta=1.0,operator=None,
-                    mode='eigen',num_waves=10,info=False,
+                    mode='eigen',num_waves=10,verbose=False,
                     primal_mesh=False,
                     backend="grid",tolerance=1e-3,**qtci_kwargs):
     """Calculates the Fermi surface of a 2d system.
@@ -40,6 +41,7 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     operator="unfold" this is the unfolded Fermi surface on the same mesh,
     in the same coordinates, as the primal cell's own, for any supercell
     matrix M."""
+    info = verbose # print the progress
     backend = keywords.canonical(backend,("grid","qtci")) # any case
     mode = keywords.canonical(mode,("full","eigen","lowest","det")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch

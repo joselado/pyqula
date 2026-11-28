@@ -110,8 +110,10 @@ def write_dos(es,ds,output_file="DOS.OUT"):
 
 
 
-def dos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,info=False,ewindow=None,write=None):
+@keywords.deprecated_keywords(info='verbose')
+def dos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,verbose=False,ewindow=None,write=None):
   """ Calculate density of states of a 1d system for a certain orbitals"""
+  info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=1: # only for 1d
     raise ValueError("dos1d_sites is only for 1d Hamiltonians")
@@ -272,9 +274,11 @@ def dos3d(h,scale=10.,nk=20,delta=None,ndos=100,
 
 
 
-def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,info=False,
+@keywords.deprecated_keywords(info='verbose')
+def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
                     use_green=True,nk=300,mode="adaptive",write=None):
   """Calculate the density of states in certain eenrgy window"""
+  info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   ys = [] # density of states
   if delta is None: # pick a good delta value
@@ -311,9 +315,11 @@ def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,info=False,
 
 
 
-def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,info=False,
+@keywords.deprecated_keywords(info='verbose')
+def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
                     use_green=True,nk=300,mode="adaptive",write=None):
   """Calculate the density of states in certain energy window"""
+  info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   ys = [] # density of states
   if delta is None: # pick a good delta value
@@ -351,9 +357,11 @@ def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,info=False,
 
 
 
-def dos_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,info=False,
+@keywords.deprecated_keywords(info='verbose')
+def dos_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
                     use_green=True,nk=300,write=None):
   """ Calculate density of states in an energy window"""
+  info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality==2: # two dimensional
     return dos2d_ewindow(h,energies=energies,delta=delta,info=info,
@@ -387,9 +395,10 @@ def convolve(x,y,delta=None):
 
 
 
+@keywords.deprecated_keywords(info='verbose')
 def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
         delta=0.01,nk=100,operator=None,
-        random=True,energies=None,info=False,write=None,
+        random=True,energies=None,verbose=False,write=None,
         **kwargs):
   """Density of states from a stochastic Chebyshev expansion, averaged
   over an nk k-mesh (random k-points if random=True), optionally projected
@@ -407,6 +416,7 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   asked. Without them the DOS is returned on ne points over ewindow.
   scale: the whole spectrum must lie inside [-scale,scale]; it is raised to
   twice the largest energy asked for when it is smaller"""
+  info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if "npol" in kwargs: # it would reach kpm.pdos a second time
       raise TypeError("get_dos(mode=\"KPM\") sets the number of polynomials "
@@ -492,8 +502,7 @@ def get_dos(self,**kwargs):
 
 
 
-@keywords.deprecated_keywords(use_kpm=keywords.Alias("mode",
-        convert=keywords.kpm_flag,note="use_kpm=True is mode='KPM'"))
+@keywords.deprecated_keywords(use_kpm=keywords.use_kpm_alias)
 def get_dos_general(h,energies=np.linspace(-4.0,4.0,400),
             use_kpm=False,mode="ED",write=None,**kwargs):
   """Calculate the density of states.

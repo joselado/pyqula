@@ -1,6 +1,7 @@
 # library to perform embedding calculations
 from __future__ import print_function
 from . import filewrite
+from . import keywords
 
 from . import green
 from . import parallel
@@ -123,10 +124,12 @@ class Embedding():
 
 
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
-                   mode="adaptive",delta=0.01,nk=50,silent=True,
+                   mode="adaptive",delta=0.01,nk=50,verbose=False,
                    use_generator=False,write=None):
   """ Calculates the green function using the embedding technique"""
+  silent = not verbose # print the progress if verbose
   write = filewrite.resolve(write,True) # the call, else the global switch
   if vc is None: vc = h.intra  # assume perfect
   iden = np.identity(h.intra.shape[0],dtype=np.complex128)

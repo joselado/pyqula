@@ -139,3 +139,10 @@ def kpm_flag(value):
     meant the default formalism, sets nothing"""
     return "KPM" if value else DROP
 
+
+# the two aliases that convert their value, used by several routines
+silent_alias = Alias("verbose",convert=inverted,
+        note="silent=True is verbose=False")
+use_kpm_alias = Alias("mode",convert=kpm_flag,
+        note="use_kpm=True is mode='KPM'")
+

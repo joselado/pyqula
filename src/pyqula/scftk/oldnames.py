@@ -10,6 +10,7 @@ mean_field_names = keywords.deprecated_keywords(
         constrains="constraints",
         maxite="maxiter",
         maxerror="tol",
+        verbosity="verbose", # the same integer level
         )
 
 # the anisotropic exchange of get_exchange_mean_field_hamiltonian, named

@@ -28,7 +28,7 @@ from pyqula import unfolding
 op = unfolding.bloch_projector(h,g0)
 op = "unfold"
 #op = None
-h.get_qpi(delta=1e-2,mode="pm",operator=op,info=True,nsuper=2,nk=140,
+h.get_qpi(delta=1e-2,mode="pm",operator=op,verbose=True,nsuper=2,nk=140,
   nunfold=ns)
 #h.get_multi_fermi_surface(delta=1e-1,operator=op,nsuper=2,nk=30,
 #energies = np.linspace(-2.0,2.0,300))

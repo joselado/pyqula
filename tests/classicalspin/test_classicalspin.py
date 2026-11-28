@@ -132,7 +132,7 @@ def test_energy_is_a_python_number_and_minimize_can_be_silent(capsys):
     sm = classicalspin.SpinModel(g)
     sm.add_heisenberg(Jij=[1.0])
     capsys.readouterr() # drop anything printed while building the model
-    sm.minimize_energy(tries=1, silent=True)
+    sm.minimize_energy(tries=1, verbose=False)
     assert capsys.readouterr().out == ""
     assert type(sm.energy()) is float
 

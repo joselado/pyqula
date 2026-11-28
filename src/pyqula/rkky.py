@@ -1,4 +1,5 @@
 import numpy as np
+from . import keywords
 from . import algebra
 from .chitk import pmrkky # poor man RKKY
 
@@ -18,8 +19,10 @@ def rkky(h,mode="pm",**kwargs):
 
 
 
-def rkky_map(h0,n=2,mode="LR",info=False,fsuper=8,**kwargs):
+@keywords.deprecated_keywords(info='verbose')
+def rkky_map(h0,n=2,mode="LR",verbose=False,fsuper=8,**kwargs):
     """Compute the RKKY map using a brute force algorithm"""
+    info = verbose # print the progress
     h = h0.copy() # copy Hamiltonian
     g0 = h.geometry.copy() # copy initial geometry
     if mode=="pm":

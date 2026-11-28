@@ -1,4 +1,5 @@
 from .. import filewrite
+from .. import keywords
 from .oldnames import mean_field_names
 import os
 import numpy as np
@@ -16,12 +17,14 @@ from scipy.sparse import csc_matrix
 mf_file = "MF.pkl" # mean field file
 
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 @mean_field_names
 def coulombscf(h,g=1.0,nkp = 100,filling=0.5,mix=0.9,
-                  tol=1e-05,silent=False,mf=None,
+                  tol=1e-05,verbose=True,mf=None,
                   smearing=None,fermi_shift=0.0,
                   maxiter=1000,save=False,write=None,**kwargs):
   """ Solve a selfconsistent Hubbard mean field"""
+  silent = not verbose # print the progress if verbose
   maxerror = tol # the convergence threshold of the loop
   write = filewrite.resolve(write,True) # the call, else the global switch
   vc = coulomb_density_matrix(h.geometry,vc=2*g,**kwargs) # get the matrix

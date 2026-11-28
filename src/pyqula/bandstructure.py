@@ -3,6 +3,7 @@
 
 from __future__ import print_function
 from . import filewrite
+from . import keywords
 import scipy.linalg as lg
 from scipy.sparse import csc_matrix
 import scipy.sparse.linalg as slg
@@ -100,11 +101,12 @@ def get_bands(self,**kwargs):
 
 
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
                     callback=None,central_energy=0.0,nk=400,
                     ewindow=None,
                     output_file="BANDS.OUT",write=None,
-                    silent=True):
+                    verbose=False):
     """
     Get an n-dimensional bandstructure
 
@@ -120,6 +122,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         operator, batched or not); the callback, if any, still sees the
         full unfiltered set of energies at each k-point.
     """
+    silent = not verbose # print the progress if verbose
     write = filewrite.resolve(write,True) # the call, else the global switch
     if num_bands is not None:
       # ARPACK finds at most N-2 eigenpairs of a complex N x N matrix
@@ -231,11 +234,13 @@ def smalleig(m,numw=10,evecs=False,e0=0.):
   return eig,eigvec.transpose()  # return eigenvectors
 
 
+@keywords.deprecated_keywords(info='verbose')
 def lowest_bands(h,nkpoints=100,nbands=10,operator = None,
-                   info = False,kpath = None,discard=None,write=None):
+                   verbose=False,kpath = None,discard=None,write=None):
   """
   Returns the lowest eigenvaleus of the system
   """
+  info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   from scipy.sparse import csc_matrix
   if kpath is None: 

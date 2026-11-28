@@ -1,4 +1,5 @@
 import numpy as np
+from . import keywords
 from scipy.sparse import coo_matrix
 from copy import deepcopy
 from numba import jit
@@ -261,7 +262,8 @@ def swap_delta_energy_ising(b,ptr,idx,jarr,s,i1,i2):
     return 2.*b[i1]*s[i1] + 2.*b[i2]*s[i2] + 4.*s[i1]*row1 + 4.*s[i2]*row2
 
 
-def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,info=False,
+@keywords.deprecated_keywords(info='verbose')
+def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None,checkpoint_at=None):
     """Single-spin-flip Metropolis dynamics: at each step, one random
     site is flipped and accepted unconditionally if the energy doesn't
@@ -271,6 +273,7 @@ def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,info=False,
     magnetization fluctuates), returning (s,es,ms,checkpoints) where
     ms is the total-magnetization (sum of s) trajectory, meant to feed
     latticegas.get_susceptibility"""
+    info = verbose # print the progress
     n = len(s0) # number of sites
     ptr,idx,jarr = adjacency if adjacency is not None else _build_adjacency(n,pairs,js)
     checkpoint_steps = _normalize_checkpoint_steps(checkpoint_at)
@@ -305,13 +308,15 @@ def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,info=False,
 
 
 
-def optimize_ising_conserved(b,pairs,js,x0,temp=0.1,ntries=1e5,info=False,
+@keywords.deprecated_keywords(info='verbose')
+def optimize_ising_conserved(b,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None,patience=None,checkpoint_at=None):
     """Kawasaki spin-exchange dynamics: at each step, one +1 site and
     one -1 site are picked at random and swapped, conserving the total
     magnetization. Mirrors latticegas.optimize_discrete (swap-based,
     fixed order parameter), including its `patience` early-stop and
     `checkpoint_at` snapshotting"""
+    info = verbose # print the progress
     n = len(x0) # number of sites
     inds = np.arange(n) # indexes
     vals = np.unique(x0) # different values

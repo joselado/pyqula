@@ -1,4 +1,5 @@
 from .. import filewrite
+from .. import keywords
 from .oldnames import mean_field_names
 import os
 import numpy as np
@@ -17,12 +18,14 @@ from ..check import require_spin
 
 mf_file = "MF.pkl" # mean field file
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 @mean_field_names
 def hubbardscf(h,g=1.0,nkp = 100,filling=0.5,mag=None,mix=0.9,
-                  tol=1e-05,silent=False,mf=None,
+                  tol=1e-05,verbose=True,mf=None,
                   T=None,collinear=False,fermi_shift=0.0,
                   maxiter=1000,save=False,nk=None,U=None,write=None):
   """ Solve a selfconsistent Hubbard mean field"""
+  silent = not verbose # print the progress if verbose
   maxerror = tol # the convergence threshold of the loop
   write = filewrite.resolve(write,True) # the call, else the global switch
   # alternative input variables
@@ -177,11 +180,13 @@ def spinless_mean_field(wf,U,collinear=False,totkp=1):
 
 
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 @mean_field_names
 def hubbardscf_spinless(h,g=1.0,nkp = 100,filling=0.5,mag=None,mix=0.9,
-                  tol=1e-05,silent=False,mf=None,
+                  tol=1e-05,verbose=True,mf=None,
                   smearing=None,collinear=False,fermi_shift=0.0,write=None):
   """ Solve a selfconsistent Hubbard mean field"""
+  silent = not verbose # print the progress if verbose
   maxerror = tol # the convergence threshold of the loop
   write = filewrite.resolve(write,True) # the call, else the global switch
   mix = 1. - mix

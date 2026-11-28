@@ -279,7 +279,7 @@ def ldos_projector(h,e=0.0,**kwargs):
     # nrep=1 is essential: the profile returned by get_ldos_tb is written
     # on an nrep-replicated supercell grid (nrep defaults to 5), and the
     # operator has to live in the Hilbert space of the unit cell instead
-    (x,y,d) = ldos(h,e=e,mode="arpack",silent=True,write=False,nrep=1,
+    (x,y,d) = ldos(h,e=e,mode="arpack",verbose=False,write=False,nrep=1,
             **kwargs)
     inds = np.array(range(len(d))) # indexes
     n = len(d)
@@ -292,7 +292,7 @@ def ldos_density(h,**kwargs):
     """Return a normalized profile with the DOS"""
     # nrep=1 for the same reason as in ldos_projector: this is one value
     # per site of the unit cell, not of an nrep-replicated supercell
-    (x,y,d) = ldos(h,mode="arpack",silent=True,write=False,nrep=1,**kwargs)
+    (x,y,d) = ldos(h,mode="arpack",verbose=False,write=False,nrep=1,**kwargs)
     d = d/np.sum(d) # normalize
     return d
 
@@ -406,8 +406,9 @@ def simplex_ldos(h,energies,integration="triangle",nk=None,delta=0.,
             nk=nk,delta=delta,operator=operator,tolerance=tolerance)
 
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
-             random=False,silent=True,interpolate=False,
+             random=False,verbose=False,interpolate=False,
              operator=None,return_rd = False,
              write=None,integration="grid",tolerance=1e-6,**kwargs):
     """ Calculate LDOS in a tight binding basis
@@ -455,6 +456,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         interpolation with the given tolerance (nk=128 by default). Both
         take an operator with a matrix, and neither takes ks or random.
     """
+    silent = not verbose # print the progress if verbose
     mode = keywords.canonical(mode,("green","arpack","diagonalization","KPM")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     integration = check_integration(integration)
@@ -594,7 +596,7 @@ def multi_ldos(h,projection="TB",**kwargs):
 def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
         nrep=3,nk=100,num_bands=20,
         random=False,operator=None,write=None,mode="diagonalization",
-        integration="grid",tolerance=1e-6,**kwargs):
+        integration="grid",tolerance=1e-6,verbose=True,**kwargs):
   """Calculate many LDOS, by diagonalizing the Hamiltonian or from a
   Chebyshev expansion
 
@@ -619,6 +621,8 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       diagonalization of the mesh gives the map at every energy, and the
       DOS written beside the maps comes from the same band energies.
       num_bands does not apply to them.
+  verbose: print the progress of the diagonalization and of the files
+      written (True, the default); False prints nothing.
   """
   mode = keywords.canonical(mode,("diagonalization","KPM")) # any case
   write = filewrite.resolve(write,True) # the call, else the global switch
@@ -650,13 +654,14 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
               "unexpected arguments "+", ".join(sorted(kwargs)))
     if delta is None: delta = 0.01 # Lorentzian broadening
     (outs,es2,ys) = _multi_ldos_diagonalization(h,energies,delta=delta,
-            nk=nk,num_bands=num_bands,random=random,operator=operator)
+            nk=nk,num_bands=num_bands,random=random,operator=operator,
+            verbose=verbose)
   else:
     raise ValueError("unknown mode %r; multi_ldos accepts 'diagonalization' "
             "and 'KPM'" % (mode,))
   out = (h.geometry.x,h.geometry.y,np.array(energies),np.array(outs))
   if not write: return out
-  _write_multi_ldos(h,energies,outs,es2,ys,nrep)
+  _write_multi_ldos(h,energies,outs,es2,ys,nrep,verbose=verbose)
   return out
 
 
@@ -683,15 +688,15 @@ def _multi_ldos_kpm(h,energies,delta=None,nk=100,random=False,
 
 
 def _multi_ldos_diagonalization(h,energies,delta=0.01,nk=100,num_bands=20,
-        random=False,operator=None):
+        random=False,operator=None,verbose=True):
   """The maps of multi_ldos_tb from the eigenstates, one per energy, and
   the DOS they add up to, on a grid ten times finer"""
-  print("Calculating eigenvectors in LDOS")
+  if verbose: print("Calculating eigenvectors in LDOS")
   evals,ds = [],[] # eigenvalues and the weight of each state per orbital
   ks = klist.kmesh(h.dimensionality,nk=nk) # get grid
   if random:
       ks = [np.random.random(3) for k in ks] # random vectors
-      print("RANDOM vectors in LDOS")
+      if verbose: print("RANDOM vectors in LDOS")
   hk = h.get_hk_gen() # get generator
   def get_density(v,k):
       """Weight of this eigenstate on each orbital: |v(a)|^2, or with an
@@ -700,14 +705,14 @@ def _multi_ldos_diagonalization(h,energies,delta=0.01,nk=100,num_bands=20,
       return np.real(np.conjugate(v)*np.asarray(operator(v,k=k)).reshape(-1))
   if h.is_sparse: # sparse Hamiltonian
     from .bandstructure import smalleig
-    print("SPARSE Matrix")
+    if verbose: print("SPARSE Matrix")
     for k in ks: # loop
-      print("Diagonalizing in LDOS, SPARSE mode")
+      if verbose: print("Diagonalizing in LDOS, SPARSE mode")
       e,w = smalleig(hk(k),numw=num_bands,evecs=True,e0=np.mean(energies))
       evals += [ie for ie in e]
       ds += [get_density(iw,k) for iw in w]
   else:
-    print("Diagonalizing in LDOS, DENSE mode")
+    if verbose: print("Diagonalizing in LDOS, DENSE mode")
     # the k-points are diagonalized in batches with the same numba-parallel
     # routine dos.py and ldosmap use, instead of one LAPACK call per k-point
     from .htk.eigenvectors import peigh_bloch
@@ -743,7 +748,7 @@ def _multi_ldos_diagonalization(h,energies,delta=0.01,nk=100,num_bands=20,
   return outs,es2,ys
 
 
-def _write_multi_ldos(h,energies,outs,es2,ys,nrep):
+def _write_multi_ldos(h,energies,outs,es2,ys,nrep,verbose=True):
   """Write the maps of multi_ldos_tb in MULTILDOS, one file per energy,
   their list, DOSMAP.OUT and the DOS"""
   fs.rmdir("MULTILDOS") # remove folder
@@ -753,7 +758,7 @@ def _write_multi_ldos(h,energies,outs,es2,ys,nrep):
   fo = open("MULTILDOS/MULTILDOS.TXT","w") # files with the names
   ie = 0
   for e in energies: # loop over energies
-    print("MULTILDOS for energy",e)
+    if verbose: print("MULTILDOS for energy",e)
     oute = outs[ie] ; ie += 1 # get and increase
     name0 = "LDOS_"+str(e)+"_.OUT" # name of the output
     name = "MULTILDOS/" + name0

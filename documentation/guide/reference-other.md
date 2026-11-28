@@ -180,7 +180,7 @@ Optional arguments:
   kept
 - calle=None: a function `calle(sm) -> float` added to the energy, for
   example a penalty that favors a texture
-- silent=False: if `True`, the minimum energy is not printed
+- verbose=True: if `False`, the minimum energy is not printed
 
 Sets `sm.theta`, `sm.phi` and `sm.magnetization` to the best result, and
 returns `(theta,phi)`

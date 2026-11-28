@@ -15,7 +15,7 @@ h.add_zeeman(J)
 h.write_magnetization(nrep=2)
 h.add_swave(0.0)
 scf = meanfield.Vinteraction(h,V1=-1.0,nk=10,filling=1./3.,mf="random",
-    verbosity=1)
+    verbose=1)
 print("Triplet",scf.order_parameter("odd_SC"))
 print("Singlet",scf.order_parameter("even_SC"))
 print("Average non-unitarity of the d-vector",sum(scf.hamiltonian.get_average_dvector(non_unitarity=True)))

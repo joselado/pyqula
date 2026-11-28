@@ -1,5 +1,6 @@
 # library to deal with the spectral properties of the hamiltonian
 from . import filewrite
+from . import keywords
 import numpy as np
 import scipy.linalg as lg
 import scipy.sparse.linalg as slg
@@ -27,12 +28,13 @@ def fermi_weight(es,freqs,delta=1e-2):
         ws[ie] = w # store
     return ws
 
+@keywords.deprecated_keywords(info='verbose')
 def fermi_surface_generator(h,
                     energies=[0.0],nk=50,nsuper=1,reciprocal=True,
                     delta=1e-2,refine_delta=1.0,operator=None,
                     full_bz=False, # special flag for unfolding
                     primal_mesh=False,
-                    numw=20,info=False):
+                    numw=20,verbose=False):
     """Calculates the Fermi surface of a 2d system.
 
     primal_mesh: draw the mesh in the Brillouin zone of the primal cell of
@@ -40,6 +42,7 @@ def fermi_surface_generator(h,
     its image k_S = M@k_0 in the supercell (see
     unfolding.get_primal_mesh_map), which is what an unfolded Fermi
     surface of any supercell matrix M is computed on"""
+    info = verbose # print the progress
     if h.is_sparse: mode = "sparse"
     else: mode = "full"
     energies = np.array(energies) # convert to array

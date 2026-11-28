@@ -1,4 +1,5 @@
 from .. import filewrite
+from .. import keywords
 import numpy as np
 import scipy.sparse.linalg as slg
 from .. import algebra,operators
@@ -12,11 +13,12 @@ arpack_tol = 1e-8
 arpack_maxiter = 10000
 
 
+@keywords.deprecated_keywords(silent=keywords.silent_alias)
 def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
                     callback=None,central_energy=0.0,nk=400,
                     ewindow=None,eigmode="complex",biorthogonal=False,
                     output_file="BANDS.OUT",write=None,
-                    silent=True):
+                    verbose=False):
     """
     Get an n-dimensional bandstructure
 
@@ -45,6 +47,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         exceptional point R is ill conditioned and these weights grow
         large and cancel between the states that coalesce.
     """
+    silent = not verbose # print the progress if verbose
     write = filewrite.resolve(write,True) # the call, else the global switch
     if biorthogonal and num_bands is not None:
         raise NotImplementedError("the biorthogonal weights need every "

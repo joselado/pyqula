@@ -29,7 +29,7 @@ hv.add_onsite(V) # add impurity
 parallel.cores = 6
 energies = np.linspace(-0.7,0.7,100)
 delta = 0.003 # smearing
-(ds,dsv) = embedding.dos_impurity(h,vc=hv.intra,silent=False,energies=energies,
+(ds,dsv) = embedding.dos_impurity(h,vc=hv.intra,verbose=True,energies=energies,
                       delta=delta)
 # results are written in DOS_DEFECTIVE.OUT and DOS_PRISTINE.OUT
 

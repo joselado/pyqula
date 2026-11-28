@@ -11,9 +11,10 @@ from .. import interpolation
 from .. import filewrite
 
 
+@keywords.deprecated_keywords(info="verbose")
 def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
         output_folder="MULTIQPI",nsuper=2,integrate=False,
-        mode = "response",info=False,
+        mode = "response",verbose=None,
         nunfold = 1, # flag for unfolding
         delta=1e-1,write=None,impurity=None,**kwargs):
     """Compute the QPI, with the method selected by mode (see QPI_MODES):
@@ -26,7 +27,11 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     the k-mesh, the energies, and the QPI intensity, (nenergies,nq), the
     shape get_qpi_impurity returns. Unless write=False it also writes, in
     output_folder, the QPI and the k-resolved DOS at each energy and an
-    index of those files, and the DOS to DOS.OUT"""
+    index of those files, and the DOS to DOS.OUT.
+
+    verbose: None (the default) prints what each mode always printed, the
+    energy being done in mode="response"; True also prints the k-points
+    of mode="pm"; False prints nothing"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=2:
         raise ValueError("the QPI is only implemented for 2d Hamiltonians")
@@ -79,7 +84,7 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
         # This used to sample [0,nunfold]^2 in the supercell's coordinates
         # and divide by nunfold, the same mesh for an nunfold x nunfold
         # supercell and the wrong one for any other
-        es,ks,ds = fermi_surface_generator(h,reciprocal=False,info=info,
+        es,ks,ds = fermi_surface_generator(h,reciprocal=False,verbose=bool(verbose),
                 energies=energies,delta=delta,
                 full_bz=True, # the whole first Brillouin zone
                 primal_mesh=unfold,nsuper=1,nk=nk,**kwargs)
@@ -90,7 +95,8 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     ### alternative method ###
     elif mode=="response":
         from .epsilon import epsilonk
-        out = epsilonk(h,energies=energies,nk=nk,delta=delta,qs=qs) # output
+        out = epsilonk(h,energies=energies,nk=nk,delta=delta,qs=qs,
+                verbose=verbose is not False) # output
         es = energies # redefine the energies
         dosa = np.sum([o[1] for o in out],axis=1) # DOS
     return _finish_qpi(out,qs0,es,dosa,integrate,write,output_folder)

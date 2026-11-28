@@ -22,7 +22,7 @@ vintra = h.intra.copy() ; vintra[0,0] = 1000.0
 parallel.cores = 7
 energies = np.linspace(-3.5,3.5,200)
 delta = 0.01 # smearing
-(ds,dsv) = embedding.dos_impurity(h,vc=vintra,silent=False,energies=energies,
+(ds,dsv) = embedding.dos_impurity(h,vc=vintra,verbose=True,energies=energies,
                       delta=delta,use_generator=False)
 # results are written in DOS_DEFECTIVE.OUT and DOS_PRISTINE.OUT
 
