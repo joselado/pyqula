@@ -140,10 +140,12 @@ arXiv:1204.3349) is written in the metric diag(1,-1), which is why the
 fluxes take metric=. The fluxes returned here, those of the electron
 convention with every orbital at the origin of its cell, are not the
 curvature of a thermal Hall conductivity: that one is in the Casida
-metric with the magnon at the center of its pair and the orbitals at
-their positions, bsetk/thermalhall.py, which re-gauges these same lifted
-states and approaches the spin waves of the local moments at strong
-coupling.
+metric with the orbitals at their positions and, by default, the magnon
+at the center of its pair, bsetk/thermalhall.py, which re-gauges these same
+lifted states. At strong coupling it approaches the spin waves of the
+local moments in the electron, hole and center conventions alike, while
+these fluxes, with the orbitals at the origin of the cell, do not when no
+site has a rotation axis.
 
 An unstable reference. When the interaction binds an exciton below zero
 energy, the resonant block A has a negative eigenvalue, and the positive

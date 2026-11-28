@@ -597,3 +597,7 @@ class SpinonHamiltonian(Hamiltonian):
     def get_magnon_chern(self, **kwargs):
         self._refuse_pair_ladder("get_magnon_chern")
         return super().get_magnon_chern(**kwargs)
+
+    def get_magnon_thermal_hall(self, **kwargs):
+        self._refuse_pair_ladder("get_magnon_thermal_hall")
+        return super().get_magnon_thermal_hall(**kwargs)

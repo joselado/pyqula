@@ -721,12 +721,29 @@ kxy = sm.get_magnon_thermal_hall(T=T,nq=24)
 $0.0235$, $0.0635$ and $0.0272$. It vanishes at low temperature, where no
 magnon is excited, and $\kappa_{xy}/T$ goes to zero again at high
 temperature, because the Chern numbers of the two bands add up to zero.
-Then $\kappa_{xy}$ itself goes to a constant, $0.084$ here. The plaquettes
+Then $\kappa_{xy}$ itself goes to a constant, $0.082$ here. The plaquettes
 converge as $1/n_q^2$: with `nq=48` the three numbers are $0.0231$,
 $0.0623$ and $0.0267$. With `method="derivative"` the curvature is taken at
 each point from the derivatives of $M(\mathbf k)$, which converges faster in
 `nq`: $0.0229$, $0.0619$ and $0.0265$ already with `nq=24`. A field in the
 opposite direction gives the opposite $\kappa_{xy}$.
+
+![Thermal Hall conductivity of the magnons of the Kitaev model: kappa_xy/T over the plane of temperature and field, and against the temperature at h=3K with the two methods.](img/spin_magnonthermalhall.png#only-light)
+![Thermal Hall conductivity of the magnons of the Kitaev model: kappa_xy/T over the plane of temperature and field, and against the temperature at h=3K with the two methods.](img/spin_magnonthermalhall-dark.png#only-dark)
+
+The left panel shows $\kappa_{xy}/T$ for fields from $2.5K$ to $6K$, with
+`method="derivative"` and `nq=36`. It is largest, $0.114$, near the lowest
+field, at $T\approx0.5K$. A larger field pushes the magnons up in energy
+and makes the gap between the two bands smaller, so the maximum moves to a
+higher temperature and goes down. The right panel is the field $h=3K$ of the
+snippet: $\kappa_{xy}/T$ has its maximum, $0.067$, at $T\approx0.76K$, and
+the plaquettes at `nq=24` are above the converged curve by about $3\%$.
+
+??? example "Code of this figure (documentation/figures/spin_magnonthermalhall.py)"
+
+    ```python
+    --8<-- "spin_magnonthermalhall.py"
+    ```
 
 For the magnons of time-dependent Hartree-Fock a magnon is an electron-hole
 pair, and we put it at the center of the pair, the mean of the positions of

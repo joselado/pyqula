@@ -947,7 +947,8 @@ below the Stoner continuum) and `edge`, the weight of the magnons at the
 largest electron-hole separation that the mesh `nk` allows, which must be
 small. It raises `ValueError` when two bands of the set touch at a point of
 the mesh, for a temperature that is not positive and for an unknown
-convention.
+convention. A spinon mean field converged with `decoupling="bond"` raises
+`NotImplementedError`, as for `h.get_magnon_chern()`.
 
 ## h.get_densitychi_RPA()
 Compute the RPA charge response

@@ -318,7 +318,8 @@ def test_pair_ladder_is_refused_on_a_bond_state(monkeypatch):
                  lambda: h.get_magnon_bands(method="tdhf"),
                  lambda: h.get_magnon_energies(),
                  lambda: h.get_goldstone_residual(),
-                 lambda: h.get_magnon_chern()):
+                 lambda: h.get_magnon_chern(),
+                 lambda: h.get_magnon_thermal_hall()):
         with pytest.raises(NotImplementedError, match="decoupling='bond'"):
             call()
     np.random.seed(0)

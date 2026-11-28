@@ -1055,8 +1055,8 @@ plaquettes close, and every link from $q$ to $q+dq$ carries $e^{-2\pi i\,dq\cdot
 included. The difference of two conventions is the curl of the mean position of the mode,
 $\sum_a x_a w_a(\mathbf k)$; against $c_2(E)$ it integrates to $\sum_a V_a\times x_a$ with
 $V_a=\int w_a\nabla c_2$, and a rotation axis through the site $a$ makes $V_a=0$. So on the
-symmetric honeycomb (and Lieb, kagome) lattices every convention gives the same $\kappa_{xy}$
-as the mesh is refined: the DM ferromagnet differs by 1.05 %, 0.28 %, 0.07 % at
+symmetric honeycomb lattice (and, derived, not measured, on the Lieb and kagome lattices)
+every convention gives the same $\kappa_{xy}$ as the mesh is refined: the DM ferromagnet differs by 1.05 %, 0.28 %, 0.07 % at
 $n_q=12,24,48$. With three different bonds no site has an axis, and the cell convention
 misses by 14 %, 15.9 %, 16.6 %. A test of a convention on a symmetric lattice is therefore
 only a test of the mesh.
@@ -1136,7 +1136,9 @@ the convention `"cell"` reproduces `mode_berry_fluxes` exactly, and the relative
 unitary ($10^{-12}$); moving a site by a lattice vector leaves electron, hole and center
 unchanged to $10^{-8}$ on the anisotropic honeycomb at $U=8$, where the cell convention
 changes by more than 5 %, and center and hole to $10^{-6}$ on the Lieb ferrimagnet, whose
-magnons have a $Y$ block. The strong-coupling comparison: the saturated honeycomb ferromagnet of the magnon tests
+magnons have a $Y$ block. That test is what pins the sign of $\rho$: with $x_b+\rho$ in place
+of $x_b-\rho$ the moved site changes the hole and the center $\kappa_{xy}$ by 1.2 % and 0.8 %,
+against $10^{-14}$ with the right sign (measured once, not kept as a test). The strong-coupling comparison: the saturated honeycomb ferromagnet of the magnon tests
 ($t'=0.3$, Kane-Mele 0.15, Zeeman 3, half filling, `nk=6`) with the three first-neighbour
 bonds 1, 0.9, 0.8, against the linear spin waves of its second-order spin model (spin 1/2,
 field $2B$, $J_{xx}=J_{yy}=\mathrm{Re}\,z$, $J_{xy}=-J_{yx}=\mathrm{Im}\,z$,
@@ -1193,6 +1195,12 @@ What is left:
 - `bands=None` counts the modes below the Stoner continuum of the finite mesh, which a
   spurious bound state just below a discrete continuum would also count; the gap and the
   bound of the record are the check.
+- The Casida metric of route B has no quantitative check against route A: the
+  strong-coupling study is on a saturated ferromagnet, with no de-excitation block, and the
+  Lieb ferrimagnet, which has one, tests only the invariance under moving a site. A
+  ferrimagnet or a canted state at large $U$ against its spin model would be the check.
+- `h.get_magnon_thermal_hall` is refused on a spinon mean field converged with
+  `decoupling="bond"`, as `get_magnon_chern` is.
 - The external check with SpinW or Sunny.jl, still not run.
 
 ### Tests

@@ -40,10 +40,16 @@ largest weight on the edge is returned with the record.
 The thermal Hall conductivity of the magnons is then the one of
 topologytk/thermalhall.py, in the Casida metric diag(1,-1), the sigma_3 of
 the bosonic Bogoliubov problem (Shindou et al., arXiv:1204.3349), with
-convention="center" by default. That this is the convention whose
-kappa_xy is the one of the spin waves of the local moments is measured at
-strong coupling in tests/magnon/test_magnon_thermal_hall.py and in the
-record future_development/topological_invariants.md."""
+convention="center" by default. What the strong-coupling limit measures
+(tests/magnon/test_magnon_thermal_hall.py and the record in
+future_development/topological_invariants.md) is that kappa_xy of the
+TDHF magnons approaches the one of the spin waves of the local moments as
+1/U^2 when the orbitals sit at their positions, with electron, hole and
+center within (t/U)^3 of each other there, and that the cell convention,
+every orbital at the origin of its cell, does not approach it on a
+lattice whose sites have no rotation axis (6 % off on the honeycomb
+lattice with three different bonds). So the center is the default by
+choice, the symmetric one, and not singled out by that limit."""
 
 import numpy as np
 
