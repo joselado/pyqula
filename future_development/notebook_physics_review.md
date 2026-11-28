@@ -168,16 +168,7 @@ Beal-Monod) and the valley Chern number tending to 1 (topology 02).
 
 ## What is still open
 
-- The RKKY routine (`chitk/magneticresponse.py`): its default
-  `delta=1/nk` never converges because the temperature shrinks with the mesh,
-  the denominator carries a second $i\delta^2$ broadening, and the cost is
-  $O(n_k^4)$ per distance. $J(R)=-T\sum_n G(R,i\omega_n)^2$ for all $R$ at
-  once by FFT is the fix.
-- The degenerate-pair term overcounts by $O(f'/n_k)$ when `delta` resolves
-  the mesh and the mesh contains the nesting points (use an odd $n_k$); a
-  conserving (Mermin, PRB 1, 2362) form would remove it.
-- Conventions still inconsistent: the SCF keeps $V_r(r,r)$ as an onsite term
-  while `density_interaction` drops it; `get_berry_curvature` returns the
+- Conventions still inconsistent: `get_berry_curvature` returns the
   lattice-gauge curvature (topology 07 explains it); the Heterostructure
   S-matrix keeps its central $i\delta$ on purpose, since bound states need it.
 - In mean-field 08, states with $\mathrm{Re}E$ exactly at the Fermi level and
@@ -245,3 +236,85 @@ Beal-Monod) and the valley Chern number tending to 1 (topology 02).
   central block carries no broadening of its own, and the guide, the figure
   scripts and the MAR example call `build(h1,h2)` of two superconductors a
   junction between them rather than an SNS junction.
+
+## Closed on 28 November 2026
+
+- The pair of a site with itself, $V_r(r_i,r_i)$, is an onsite Hubbard
+  $U=V_r(r_i,r_i)$ in every route that takes `Vr`, decided by the
+  maintainer. The mean field already gave this. `density_interaction` (the
+  Bethe-Salpeter kernel) dropped the pair, and `chitk.densitychi._density_v`
+  (the charge RPA) took it whole, where $U$ enters the charge channel at
+  $U/2$, so $V_r(0)=2$ acted as $U=4$ there. Both now add it to $U$, on the
+  up-down entries of the site; keeping it on all four spin entries, the
+  storage of the mean field, would have been seen by the screening bubble,
+  0.008 off $U$ on the gapped honeycomb lattice with `screening="rpa"`. In a
+  spinless Hamiltonian it is the one-body term $n_in_i=n_i$, which has no
+  effect in the spinless mean field (checked from a CDW guess, bands equal
+  to the last bit), and it is dropped. `Jr` was not touched: only the mean
+  field (the spinons through it) and the magnons take it, and
+  `tests/magnon/test_exchange_rung.py` already pins the two together. The tails of the
+  guide, the examples, the figure scripts and the notebooks were rewritten
+  zero at $r=0$, and the interaction they build is identical, to the last
+  bit, to the one before (spinful, spinless and the gated tail of
+  notebook 21), so no figure or stored notebook output moved and none was
+  re-run. `tests/bse/test_vr_self_pair_is_u.py`.
+- The mean field stored the self pair as $V_r(0)/2$ on all four spin
+  entries of the site, which gives the same mean field but a different
+  `h.V`, and `h.get_bse(screening="rpa")` screens `h.V` by default: 0.0095
+  off the one of $U$ on the gapped honeycomb lattice. The dense, KPM and
+  sparse builders now move it to the up-down entries
+  (`densitydensity.take_self_pair`), and `h.V` of `Vr=` with only a self pair
+  is the one of `U=`, to the last bit. `Jr` keeps its diagonal.
+- User-visible, read before upgrading:
+  - a `Vr` tail given to `density_interaction` with a finite value at zero
+    distance (a soft core) now carries an onsite $U=V_r(0)$ in the
+    Bethe-Salpeter kernel, and a bare $1/r$ tail that is infinite there
+    raises, as it already did in the mean field;
+  - a spinful `get_densitychi_RPA` or `get_plasmon_bands` with such a tail
+    gets half of its value at zero distance, and a spinless one drops it;
+  - the `h.V` of a spinful mean field with such a tail holds it on the
+    up-down entries, and a spinless one drops it (the mean field itself does
+    not change);
+  - the RKKY coupling of `mode="LR"` is at `T=0.05` by default, `delta=`
+    raises a TypeError, and `chitk.magneticresponse.rkky_loop` is gone;
+  - `h.get_chi()` and `chiAB_q` take `broadening=`, `"lorentzian"` by
+    default, which leaves every number as it was.
+- The RKKY routine (`chitk/magneticresponse.py`) is a Matsubara sum,
+  $J_{ij}(R)=-T\sum_n G_{ij}(R,i\omega_n)G_{ji}(-R,i\omega_n)$, up to
+  $|\omega_n|$ about 40 times the largest $|e|$, with the $1/z^2$ to $1/z^4$
+  tail of $G\,G$ summed in closed form from the first three moments of $G$.
+  It costs $N_{\rm states}\times N_\omega$ per $R$ instead of
+  $N_{\rm states}^2$, gives a degenerate pair its weight $f'$, and agrees
+  with the double sum written out to 1e-10 (honeycomb with a Zeeman field
+  and a doped chain, $T=0.05$ and $0.01$). The temperature is now the keyword
+  `T=0.05` (maintainer's choice), no longer $\delta/2$ with $\delta=1/n_k$,
+  and `delta=` raises a TypeError naming `T`; the iδ² of the old denominator
+  is gone. The doped chain of the guide converges to 1e-7 by `nk=200`; its
+  couplings at distances 1, 2, 3 and 10 are $-0.0252$, $-0.0254$, $+0.0280$
+  and $-0.0025$ (they were $-0.027$, $-0.025$, $+0.028$ and $-0.006$ at the
+  mesh-tied temperature $1/400$). The sign convention, positive
+  ferromagnetic, is the one before. The FFT over all $R$ at once was not
+  needed at these sizes (121 cells of graphene at `nk=30` in 3 s) and is
+  not built. `tests/chi/test_rkky_generator.py`.
+- The degenerate-pair overcount of the Lindhard function has an option,
+  not a new default (maintainer's choice): `broadening="mermin"` of
+  `chiAB_q` and `h.get_chi()`, Mermin's conserving form on the sites of the
+  lattice, $\chi_M = z\chi_s[\omega\chi_s+(z-\omega)\chi(z)]^{-1}\chi(z)$
+  with $z=\omega-i\delta$. It was derived here, not copied: relaxation at
+  rate $\delta$ toward the local equilibrium $f(H+V-\delta\mu)$, with one
+  $\delta\mu_i$ per site fixed so that the local equilibrium has the same
+  site densities. The search for a published matrix form found only the
+  multi-species plasma one (arXiv:2405.07871, after Selchow and Röpke),
+  where every species keeps its own number, which a lattice, with hopping
+  between the sites, does not. The scalar limit is Mermin's formula, and the
+  invariants are tested: the static value is the exact one at any `delta`
+  and `nk` (against the triangle integration at delta=0, $-0.6068$ on the
+  half-filled chain at q=π, T=0.1, where the Lorentzian gave $-0.5756$ at
+  nk=200 and $-0.5515$ at nk=201), the total charge does not respond at
+  q=0 and ω≠0, and small delta is the Lorentzian response. Inside it the
+  degenerate pairs take their finite-delta limit, zero
+  (`lindhard_pair(fdeg=0)`). Built for the numba kernel of the site basis
+  (`integration="grid"`, CPU, double), for a density that h conserves; the
+  jax kernels, the pair basis and the triangle integration raise
+  NotImplementedError with it. `tests/chi/test_mermin_broadening.py`.
+

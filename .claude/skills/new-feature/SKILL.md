@@ -34,9 +34,10 @@ rules itself, so this file is their only home.
 2. **A one-line delegator on `Hamiltonian` or `Geometry`** if it is meant to be
    called as `h.get_something(...)`. The class is deliberately thin; the
    delegator does nothing but call into the module.
-3. **Follow the mutate-and-return convention.** Methods that add terms modify
-   in place *and* return `self`; callers `.copy()` before mutating. Do not
-   quietly make a new method purely functional if its siblings are not.
+3. **Follow the in-place convention.** Methods that add terms modify the
+   object in place and return `None`, as every existing mutator does; callers
+   `.copy()` before mutating. Do not quietly make a new method purely
+   functional, or chainable, if its siblings are not.
 4. **Guard arguments with a real message.** `ValueError` for a bad value or a
    Hamiltonian in the wrong Hilbert space, `NotImplementedError` for a
    combination not built yet, `TypeError` for a wrong type -- each naming the

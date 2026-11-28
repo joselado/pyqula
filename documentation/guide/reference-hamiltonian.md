@@ -636,8 +636,9 @@ Optional arguments
 - for `mode="pm"`: `ri`, `rj` the positions of the two impurities
   (required), `nk=10`, `dj=1e-1` the strength of the local exchange fields
 - for `mode="LR"`: `R=[0,0,0]` the lattice vector between the two cells,
-  `ii=0`, `jj=0` the sites in them, `nk=100`, `delta` the broadening (by
-  default `1/nk`)
+  `ii=0`, `jj=0` the sites in them, `nk=100`, `T=0.05` the temperature of
+  the electrons. The coupling decays beyond about $v_F/(\pi T)$, and the
+  sum over the mesh converges when `nk` is a few times $v_F/T$
 
 `rkky.rkky_map(h,n=...)` computes it for many separations. On a bipartite
 lattice at half filling it is ferromagnetic between sites of the same
@@ -711,6 +712,10 @@ Optional arguments:
   response)
 - energies, delta, nk: energies, broadening (0.1 by default) and k-points
   per direction (60 by default)
+- broadening="lorentzian": `"lorentzian"` puts $\omega-i\delta$ in every
+  denominator; `"mermin"` is Mermin's conserving form, with the exact static
+  limit at any `delta`, for a density that `h` conserves (see
+  [Charge response and RKKY](charge-response.md))
 
 Returns energies and the response function
 

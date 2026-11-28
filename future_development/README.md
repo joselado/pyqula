@@ -526,10 +526,13 @@ already reached once.
   twice the RPA's, half-strength shells in the charge RPA, a non-Hermitian
   Wannier Hamiltonian, a local-probe S-matrix floor, a p-wave spin current
   that was mesh noise, among others) and the notebooks re-run on converged,
-  reference-comparable cases. What it leaves open: the RKKY routine's
-  broadening and a few conventions; the p-wave guess, the default mixing
-  (now 0.3), the decimation that looped on NaN, the Lorentz kernel's fixed
-  $\lambda$ and the Nambu random starts were closed on 16 October 2026.
+  reference-comparable cases. What it leaves open: a few conventions and
+  notebook refinements; the p-wave guess, the default mixing (now 0.3), the
+  decimation that looped on NaN, the Lorentz kernel's fixed $\lambda$ and
+  the Nambu random starts were closed on 16 October 2026, and the RKKY
+  temperature (a Matsubara sum at `T=`), the onsite `Vr(r,r)` (a Hubbard U
+  in every route) and the degenerate pairs of the Lindhard function (a
+  lattice Mermin option, `broadening="mermin"`) on 28 November 2026.
 
 - [`orbital_field_in_a_superconductor.md`](orbital_field_in_a_superconductor.md)
   -- why `add_peierls` refuses a Hamiltonian that already carries pairing

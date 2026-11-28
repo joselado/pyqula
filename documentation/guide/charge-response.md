@@ -60,12 +60,41 @@ difference. When $\delta$ is larger than the spacing of the energies on the
 k-mesh, these pairs give an error of order $1/n_k$, so for a converged
 calculation at finite $\delta$ use an odd `nk`.
 
+The broadening $\delta$ also changes the static value itself, because every
+denominator above carries $i\delta$. Mermin's form of the response removes
+both problems (N. D. Mermin, Phys. Rev. B 1, 2362). Here $\delta$ is
+a relaxation rate: the electrons relax toward a local equilibrium that has
+the same density on every site, so that no charge is lost. With
+$z=\omega-i\delta$,
+
+$$\chi_M(\omega) = z\,\chi_s\left[\omega\,\chi_s+(z-\omega)\,\chi(z)\right]^{-1}\chi(z),$$
+
+where $\chi(z)$ is the response above, a matrix over the sites of the unit
+cell, and $\chi_s$ is the exact static response, at $\delta\to0$. At
+$\omega=0$ it gives $\chi_s$ for any $\delta$ and any `nk`, and for
+$|\omega|\gg\delta$ it gives $\chi(z)$. It is chosen with
+`broadening="mermin"`:
+
+```python
+from pyqula import geometry
+h = geometry.chain().get_hamiltonian()
+(es,chi) = h.get_chi(q=[0.5,0.,0.],energies=[0.,0.2],nk=200,delta=0.1,broadening="mermin")
+```
+
+`chi` holds the response at the two frequencies. At $\omega=0$ it is
+$-1.2135$, the static response of the half-filled chain at $q=\pi$, and it
+does not change with `delta` or with `nk`. With the default broadening the
+same call gives $-1.151$ at `nk=200` and $-1.103$ at `nk=201`. The Mermin form needs a density that the Hamiltonian
+conserves: the charge (the default), or `A="sz"`, `B="sz"` without
+spin-orbit coupling.
+
 The keywords are
 
 - `q`: the momentum transfer, in units of the reciprocal lattice vectors.
 - `energies`: array of frequencies $\omega$.
 - `delta`: the broadening $\delta$. The temperature `T` is equal to `delta`
   unless given.
+- `broadening`: `"lorentzian"` (default) or `"mermin"`, how $\delta$ enters.
 - `nk`: number of k-points per direction for the sum over the Brillouin zone.
 
 Scanning over $q$ gives a $\chi(q,\omega)$ map:
@@ -270,6 +299,9 @@ The keywords are
   energy, which is slower but needs no response function.
 - `n`: up to how many unit cells away the coupling is computed.
 - `nk`: number of k-points per direction for the sum over the Brillouin zone.
+- `T`: temperature of the electrons, 0.05 by default, for `mode="LR"`. The
+  coupling decays beyond a distance of about $v_F/(\pi T)$, with $v_F$ the
+  Fermi velocity, and the sum converges when `nk` is a few times $v_F/T$.
 
 `m` has one row per site. The first three columns are the position
 $(x,y,z)$ of the site relative to the reference site, and the last column is
@@ -296,8 +328,8 @@ The onsite energy moves the band to $2t\cos k+1$, so the Fermi energy is at
 $\cos k_F=-1/2$, $k_F=2\pi/3$, and the period $\pi/k_F$ is $1.5$ sites.
 On the lattice this gives a pattern that repeats every three sites: two
 antiferromagnetic values and one ferromagnetic value. The coupling is
-$-0.027$, $-0.025$ and $+0.028$ at distances 1, 2 and 3, and it decays to
-$-0.006$ at distance 10. Only the sites on one side are plotted, the other
+$-0.025$, $-0.025$ and $+0.028$ at distances 1, 2 and 3, and it decays to
+$-0.0025$ at distance 10. Only the sites on one side are plotted, the other
 side is the same.
 
 ??? example "Code of this figure (documentation/figures/charge_rkky.py)"
@@ -307,6 +339,7 @@ side is the same.
     ```
 
 See `examples/1d/RKKY/main.py` and `examples/1d/rkky_minimal/main.py`, which
-compares `"pm"` and `"LR"` on the same system, for runnable scripts, and
+compares `"pm"` and `"LR"` on the same system, with `"LR"` at a low
+temperature since `"pm"` is a total energy at $T=0$, for runnable scripts, and
 `jupyter-notebooks/functionalities/response_functions/05_rkky.ipynb` for an
 executed notebook.

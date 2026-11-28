@@ -112,11 +112,8 @@ the window from -4 to 4.
   conductivity.
 
 - **Mutators in the guidance.** The code is uniform, every mutator returns
-  None, but the project `CLAUDE.md` says the opposite twice: at line 137
-  ("modified in place *and* returned") and in the typical call pattern at line
-  179 (`h.add_exchange(...)`, "mutates and returns"). Either the two lines are
-  corrected, or the mutators are made to return `self` for chaining, which is a
-  package-wide change.
+  None. The project `CLAUDE.md` said the opposite twice; both lines were
+  corrected on 28 November 2026.
 
 - **Interactions.** The same anisotropic exchange is `J1x`, `J1y`, `J1z` in
   `get_combined_mean_field_hamiltonian` (`scftk/spinspin.py:393`) and `Jx1`,
@@ -143,8 +140,9 @@ deprecated aliases.
   `get_iets_ldos`, and `energy=` in `get_gf` and `get_eigenvectors`. Arrays are
   `energies=`, with `frequencies=` next to it in `get_nonlinear_conductivity`
   and `omega=` in `get_nonlinear_drude_conductivity`.
-- `get_multihopping` is defined twice in the `Hamiltonian` class
-  (`hamiltonians.py:551` and `913`), and the second definition wins.
+- `get_multihopping` was defined twice in the `Hamiltonian` class, and the
+  second definition won. The first, dead one was removed on 28 November
+  2026.
 - `get_topological_invariant` returns a Berry phase (`topology.berry_phase`).
 
 ## Decided, with a spread left
