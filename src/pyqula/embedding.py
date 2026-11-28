@@ -25,6 +25,10 @@ class Embedding():
         self.has_gf_generator = False
         self.has_spin = self.H.has_spin
         self.has_eh = self.H.has_eh
+        # the per-object store that Hamiltonian has too: the mean-field
+        # loop of scftk/densitydensity.py copies it on every iteration
+        self.data = dict()
+        self.non_hermitian = False # the pristine crystal is Hermitian
         # mode for Green's functions: the renormalization selfenergy is
         # built for 1d and 2d, and a 3d crystal takes the tetrahedra
         if self.dimensionality==3: self.gf_mode = "triangle"
@@ -61,11 +65,30 @@ class Embedding():
         else: self.m = h.intra.copy() # pristine one
     def get_gf(self,**kwargs):
         return get_gf(self,**kwargs)
-    def get_density_matrix(self,**kwargs):
+    def get_density_matrix(self,ds=None,T=None,**kwargs):
         """Return the density matrix of the embedded cell, in the index
         convention of Hamiltonian.get_density_matrix (see
-        embeddingtk.embedded.get_dm)"""
-        return get_dm(self,**kwargs)
+        embeddingtk.embedded.get_dm).
+
+        With ds, a list of lattice vectors, it returns the dictionary
+        {d: matrix} that the mean-field loops read, as
+        Hamiltonian.get_density_matrix(ds=...) does. The embedded cell
+        is a single cell, so only d=(0,0,0) exists. The density matrix is a
+        contour integral at zero temperature, so T is accepted for the
+        loops only when it is negligible."""
+        if T is not None and T>1e-4:
+            raise NotImplementedError("the density matrix of an embedded "
+                    "cell is a contour integral at zero temperature, so it "
+                    "takes no T=%g; use a temperature below 1e-4, as the "
+                    "default T=1e-7 of the mean-field loops is"%T)
+        if ds is None: return get_dm(self,**kwargs)
+        ds = [tuple(d) for d in ds]
+        if any(d!=(0,0,0) for d in ds):
+            raise NotImplementedError("an embedded cell has only the "
+                    "density matrix of the cell itself, d=(0,0,0), so an "
+                    "interaction between cells is not available; got "
+                    "ds=%s"%(ds,))
+        return {(0,0,0): get_dm(self,**kwargs)}
     def get_ldos(self,**kwargs):
         return get_ldos(self,**kwargs)
     def ldos(self,**kwargs): 
@@ -103,7 +126,14 @@ class Embedding():
     def get_multicell(self): return self
 #    def turn_dense(self): pass
     def get_dense(self): return self
-    def get_dict(self): return self.H.get_dict()
+    def get_dict(self):
+        """The hoppings of the embedded cell, {(0,0,0): m}, with the defect
+        m in it. The mean-field loops start from this dictionary and give
+        the result back through set_multihopping, which reads (0,0,0)
+        only, so the defect is kept and the rest of the crystal stays
+        the pristine h. It used to return the hoppings of the pristine h,
+        so the loop replaced the defect by the pristine cell"""
+        return {(0,0,0): self.m}
     def shift_fermi(self,mu): self.H.shift_fermi(mu)
     def get_total_energy(self,**kwargs): return 0.0
     def get_didv(self,**kwargs):

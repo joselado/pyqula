@@ -339,7 +339,10 @@ def _get_dm_ed(h,v,nk=None,tolerance=None,shell=None,**kwargs):
     # and wants the full matrices anyway): compute only the entries
     # the mean field reads, with the same kernel VJinteraction uses,
     # instead of a full (n,n) matmul per direction and kpoint
-    if not h.has_eh and isinstance(v,dict):
+    from ..embedding import Embedding
+    # an Embedding has no Bloch matrices to accumulate: it gives its own
+    # density matrix, the contour integral of its Green's function
+    if not h.has_eh and isinstance(v,dict) and not isinstance(h,Embedding):
         from ..densitymatrix import full_dm_accumulate_sparse, delta_dm
         T = kwargs.pop("T",delta_dm) # the energy smearing
         if T==0.: T = 1e-15 # as densitymatrix.full_dm does
