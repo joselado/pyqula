@@ -45,15 +45,30 @@ def perturb_bands(hprim,hper,kpath,inds_super=[]):
 
 
 
-def bloch_projector(h,g0=None):
+def bloch_projector(h,g0=None,envelope=None):
     """Given a certain Hamiltonian and minimal geometry, return
-    a projector to the minimal BZ"""
+    a projector to the minimal BZ.
+
+    For a finite (0d) Hamiltonian, a flake, the Bloch states of the primal
+    cell are plane waves on the sites of the flake, and the kpoint is in
+    the reduced coordinates of g0, since a flake has no Brillouin zone of
+    its own. envelope, a function of the position, multiplies every site
+    of these plane waves, |k,a> = sum_i w(r_i) e^{2 pi i k.n_i} |i,a>,
+    which smooths the sharp edge of the flake or selects a region of it;
+    it is only accepted for a finite system, where it does not break any
+    translation symmetry."""
     if g0 is None:
         if h.geometry.primal_geometry is None:
             raise ValueError("the unfolding projector needs the "
                     "primitive-cell geometry; build the supercell with "
-                    "store_primal=True, or pass the primitive geometry as g0")
+                    "store_primal=True, or pass the primitive geometry as "
+                    "g0 (always needed for a finite system, a flake)")
         else: g0 = h.geometry.primal_geometry # get the primal geometry
+    if envelope is not None and h.dimensionality!=0:
+        raise ValueError("unfolding: an envelope is only accepted for a "
+                "finite (0d) system, this Hamiltonian has dimensionality "
+                +str(h.dimensionality)+"; in a supercell it would weigh "
+                "the copies of the primal cell differently")
     natoms = len(h.geometry.r) # atoms in this Hamiltonian
     ntot = h.intra.shape[0] # orbitals in this Hamiltonian
     if ntot%natoms!=0:
@@ -65,7 +80,12 @@ def bloch_projector(h,g0=None):
     # which primal replica and which primal atom every atom came from,
     # plus the integer matrix M with A_supercell = M@A_primal
     M,replicas,primal_indices = get_supercell_map(h.geometry,g0)
-    fs = bloch_phase_matrix(n0,replicas,primal_indices,norb_factor,M)
+    weights = None # the same weight for every site, unless an envelope
+    if envelope is not None:
+        weights = np.array([envelope(ri) for ri in h.geometry.r.real],
+                dtype=float)
+    fs = bloch_phase_matrix(n0,replicas,primal_indices,norb_factor,M,
+            weights=weights)
     # The operator is O = P^dagger P, where P(k) is the matrix of Bloch
     # phases projecting a supercell state onto the Bloch states of the
     # primal cell: <psi|O|psi> is the weight of psi on the primal cell at
@@ -173,7 +193,13 @@ def get_supercell_map(g,g0):
     is used, since it travels with the geometry through Geometry.copy()
     and a geometry can be assembled in ways that leave it behind; when it
     does not describe g in terms of *this* g0, the map is rebuilt by
-    matching positions instead."""
+    matching positions instead.
+
+    A finite geometry (a flake) is not a supercell: M is the identity, and
+    the map comes from the positions alone, see get_flake_map."""
+    if g.dimensionality==0: # a flake cut from the primal lattice
+        replicas,primal_indices = get_flake_map(g,g0)
+        return np.identity(3,dtype=int),replicas,primal_indices
     M = getattr(g,"supercell_matrix",None)
     replicas = getattr(g,"supercell_replica",None)
     primal_indices = getattr(g,"supercell_primal_index",None)
@@ -189,6 +215,45 @@ def get_supercell_map(g,g0):
     nsuper = infer_supercell(g,g0) # guess the diagonal supercell
     replicas,primal_indices = get_replica_map(g,g0,nsuper)
     return np.diag(nsuper),replicas,primal_indices
+
+
+
+def get_flake_map(g,g0):
+    """Given a finite geometry g (a flake) cut from the lattice of the
+    primal geometry g0, return (replicas,primal_indices): per atom of g,
+    the replica vector n in Z^3 and the index of the primal atom it is a
+    copy of, so that r_i = r0[primal_i] + n_i@A0 + s for one rigid shift s
+    shared by all the atoms. The shift is unknown (a flake is usually
+    centered), so it is fixed by the first atom, trying each primal atom
+    for it until every atom of g finds its place. A replica vector is only
+    defined up to a global one, which changes the Bloch states by a global
+    phase and nothing else."""
+    d = g0.dimensionality
+    if d==0:
+        raise ValueError("unfolding a finite system needs the periodic "
+                "primitive geometry g0 it was cut from, the one given is "
+                "itself finite")
+    r = np.array(g.r.real,dtype=float) # positions of the flake
+    r0 = np.array(g0.r.real,dtype=float) # positions in the primal cell
+    A0 = np.array([g0.a1,g0.a2,g0.a3]).real[:d] # the real lattice vectors
+    pinv = np.linalg.pinv(A0) # x = n@A0, so n = x@pinv
+    tol = 1e-5*max(1.,np.max(np.abs(A0))) # relative to the cell size
+    for a0 in range(len(r0)): # primal atom that the first atom is a copy of
+        s = r[0] - r0[a0] # candidate rigid shift
+        x = r[:,None,:] - s - r0[None,:,:] # (atom,primal atom,3)
+        n = np.round(x@pinv) # nearest lattice vector
+        res = np.max(np.abs(x - n@A0),axis=2) # distance to it
+        ok = res<tol # where the atom can be this primal atom
+        if np.all(np.sum(ok,axis=1)==1): # every atom finds a single place
+            primal_indices = np.argmax(ok,axis=1)
+            replicas = np.zeros((len(r),3),dtype=int)
+            replicas[:,:d] = n[np.arange(len(r)),primal_indices].astype(int)
+            return replicas,primal_indices
+    raise ValueError("unfolding: the sites of this finite system are not "
+            "copies of the sites of the primitive geometry g0 by a lattice "
+            "vector, up to one rigid shift; check that the flake was cut "
+            "from the lattice of g0 without being rotated, strained or "
+            "relaxed")
 
 
 
@@ -267,7 +332,8 @@ def get_replica_map(g,g0,nsuper):
 
 
 
-def bloch_phase_matrix(n0,replicas,primal_indices,norb_factor,M):
+def bloch_phase_matrix(n0,replicas,primal_indices,norb_factor,M,
+        weights=None):
     """Return a function of k giving the matrix of Bloch phases that
     projects a supercell state onto the Bloch states of the primal cell.
 
@@ -284,7 +350,8 @@ def bloch_phase_matrix(n0,replicas,primal_indices,norb_factor,M):
 
     The matrix is sparse: every column (an orbital of the supercell) has
     exactly one nonzero entry, in the row of the primal orbital it is a
-    copy of."""
+    copy of. weights, one real number per atom if given, multiplies the
+    phase of every orbital of that atom (the envelope of a flake)."""
     from scipy.sparse import csc_matrix
     natoms = len(primal_indices)
     ncols = natoms*norb_factor # orbitals in this supercell
@@ -294,10 +361,12 @@ def bloch_phase_matrix(n0,replicas,primal_indices,norb_factor,M):
     dvecs = np.repeat(replicas,norb_factor,axis=0).astype(float) # per column
     Minv = inv(np.array(M,dtype=float))
     indptr = np.arange(ncols+1) # one nonzero entry per column
+    wcols = 1. # every column with the same weight
+    if weights is not None: wcols = np.repeat(weights,norb_factor)
     def fun(k): # function generating the matrix
         kv = np.zeros(3) # kpoint, padded to three components
         ki = np.asarray(k,dtype=float).ravel()
         kv[0:len(ki)] = ki[0:3]
-        phi = np.exp(1j*2.*np.pi*(dvecs@(Minv@kv))) # phase per column
+        phi = np.exp(1j*2.*np.pi*(dvecs@(Minv@kv)))*wcols # per column
         return csc_matrix((phi,rows,indptr),shape=(n0,ncols)) # sparse
     return fun

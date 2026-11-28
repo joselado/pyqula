@@ -239,9 +239,10 @@ The keywords are:
 It raises `ValueError` if the Hamiltonian is not zero dimensional, or if a
 given `scale` is within 1% of the spectral radius.
 
-For a large flake, build the Hamiltonian sparse, with
-`g.get_hamiltonian(is_sparse=True)`. The default is a dense matrix, which
-for $4\times10^4$ sites already takes 24 GB before any marker is computed.
+For a large flake, the Hamiltonian must be sparse. A dense matrix for
+$4\times10^4$ sites already takes 24 GB before any marker is computed.
+`g.get_hamiltonian()` builds it sparse by itself above 10000 orbitals, and
+`g.get_hamiltonian(is_sparse=True)` asks for it also for a smaller flake.
 
 ### Orbital magnetization of a flake
 

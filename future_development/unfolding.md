@@ -137,6 +137,55 @@ vectors are drawn from a subspace of the caller's choosing and the result
 stays an average over it. `get_dos(mode="KPM")` still refuses the unfolding
 operator: a k-summed unfolded density of states means nothing.
 
+## Unfolding a finite system
+
+`bloch_projector` takes a 0d Hamiltonian, a flake, with the primal geometry
+`g0` given explicitly. `get_supercell_map` returns `M = 1` and the map of
+`get_flake_map`, which fixes the unknown rigid shift (islands are centered)
+from the first atom, trying each primal atom for it, and accepts the first
+shift where every atom is a primal atom plus a lattice vector. A per-orbital
+global phase and a global replica vector are left free, since
+$\sum_\alpha\langle k\alpha|\delta(\omega-H)|k\alpha\rangle$ does not see them.
+An optional `envelope=w(r)` multiplies the columns (only for 0d: in a
+supercell it would weigh the copies differently). The kpoint is in the
+reduced coordinates of `g0`, and `get_unfolded_kpath(g0=g0)` returns the
+path of `g0`. Motivated by arXiv:2512.18397, which computes the same
+$A(k,\omega)$ on $2^{24}$-site super-moire systems with the moments as MPOs
+and the plane waves as a quantum Fourier transform; here the plane waves are
+start vectors of the ordinary sparse Chebyshev recursion, the route of the
+previous section.
+
+Measured on one core: a 5400-site hexagonal graphene flake, 200 kpoints and
+`delta=5e-2`, takes about 25 s per map; 21600 sites, 82 kpoints and 300
+moments took 9 s. Through the public API at `delta=5e-2`, a spinless flake
+costs 0.11 s per kpoint at 25090 sites and 0.56 s at 101400 sites with the
+default `scale=10`, and 0.04 s and 0.19 s with `scale=3.5`, linear in the
+size. At that size building the island geometry (`islands.get_geometry`,
+191 s) costs more than a whole k-path, and a dense `get_hamiltonian()` asked
+for 153 GB, which is why it now switches to sparse above
+`limits.densedimension`. Pinned in `tests/unfolding/test_unfolding_flake.py`: the
+projector against the supercell builder's record for a shifted finite
+supercell (spinless, spinful, Nambu), the zeroth moment with an envelope,
+the peaks of a Haldane flake with a sublattice mass at the bands of $k$ and
+away from those of $-k$, ED and KPM at $k$ and $-k$ (a sign flip of the phase
+fails four tests), the
+invariance under a rigid shift and a reordering of the sites, and the
+errors for a rotated flake, a finite `g0` and an envelope on a supercell.
+
+Left unbuilt:
+
+- the cost is one Chebyshev recursion per kpoint and primal orbital, so
+  a dense $(k,\omega)$ map of a $10^7$-site system is out of reach. The
+  paper's route builds the moments once, as MPOs, and samples many kpoints
+  from them, which needs the moments of the operator, not of a vector. The
+  next decision is whether `qtcitk/` should get an MPO Chebyshev expansion;
+  no measurement yet.
+- a flake rotated or strained with respect to `g0` raises. Supporting it
+  needs either a `g0` rotated by the caller in the same way (not tested)
+  or a fit of the lattice to the positions (not built).
+- a local spectral function around $r_0$ is an envelope centered at $r_0$,
+  with no dedicated keyword.
+
 ## The primitive-cell mesh
 
 With `reciprocal=True` a Fermi-surface mesh point is mapped through

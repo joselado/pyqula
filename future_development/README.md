@@ -615,7 +615,9 @@ already reached once.
   Bloch states as start vectors (the moments between Bloch states of
   arXiv:2110.00574), and a Fermi-surface
   and QPI mesh drawn in the primitive zone and mapped with $M$, for any
-  supercell. It also records the two spectral functions of a non-Hermitian
+  supercell, plus the unfolding of a finite flake onto the lattice it was
+  cut from, with an optional envelope (left open: an MPO route for many
+  kpoints on $10^7$ sites, as in arXiv:2512.18397). It also records the two spectral functions of a non-Hermitian
   Hamiltonian (right-eigenvector weights, the default, and the biorthogonal
   Green's-function one of Kozii and Fu, now both available and consistent
   across modes), and lists the user-visible changes.

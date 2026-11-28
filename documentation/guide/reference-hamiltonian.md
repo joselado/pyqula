@@ -48,7 +48,9 @@ Optional arguments:
 
 - kpath: the k-path (generated if not given)
 - operator=None: operator that weights the spectral function, for example
-  `"unfold"` to unfold the bands of a supercell
+  `"unfold"` to unfold the bands of a supercell, or
+  `h.get_operator("unfold",g0=g0,envelope=w)` for a finite system cut from
+  the lattice of `g0`, with the k-path in the coordinates of `g0`
 - energies, delta, nk: energies, broadening $\delta$ and number of
   k-points
 - mode="ED": `"ED"` (diagonalization), `"green"` (Green's function) or

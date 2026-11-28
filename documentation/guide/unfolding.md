@@ -88,7 +88,8 @@ before `gs.get_hamiltonian()`. Each remaining site is matched to its copy of
 the primitive cell by its position, so the sites must not be moved (for
 example with `gs.center()` or a relaxation) between `gs.remove(...)` and
 `gs.get_hamiltonian()`. If they are moved, the unfolding raises a
-`ValueError`.
+`ValueError`. A flake that is not periodic at all, with no supercell around it,
+is unfolded as in [Unfolding a finite system](#unfolding-a-finite-system).
 
 ## General supercells
 
@@ -272,3 +273,81 @@ band with its kernel, with a number of polynomials set by `delta`, and not
 with a Lorentzian. The cost of each k-point grows linearly with the number of
 sites of the supercell, not with its cube, so supercells with thousands of
 sites are possible. A smaller `delta` needs proportionally more polynomials.
+
+## Unfolding a finite system
+
+A finite system, a flake or a quantum dot, has no Brillouin zone. When it is
+cut from a lattice, we can still ask how much of each Bloch state of the
+lattice it contains. This is the momentum-resolved spectral function of the
+flake, and it shows how the bands of the infinite lattice survive in a finite
+piece of it. Let $i$ be the sites of the flake, $\alpha(i)$ the orbital of the
+primitive cell that site $i$ is a copy of, and $\mathbf n_i$ the integer
+coordinates of its copy of the primitive cell. The Bloch states are plane waves
+on the sites of the flake,
+
+$$
+|\mathbf k,\alpha\rangle = \sum_{i,\ \alpha(i)=\alpha} w(\mathbf r_i)\, e^{2\pi i\,\mathbf k\cdot\mathbf n_i}\,|i\rangle ,
+$$
+
+and the spectral function is the same as before,
+$A(\mathbf k,\omega) = \sum_\alpha \langle \mathbf k,\alpha|\,\delta(\omega-H)\,|\mathbf k,\alpha\rangle$,
+now with $H$ the Hamiltonian of the flake. Here $\mathbf k$ is in the reduced
+coordinates of the primitive cell. $w(\mathbf r)$ is an envelope, equal to one
+by default. The total weight at each $\mathbf k$ is
+$\sum_i w(\mathbf r_i)^2$ times the number of orbitals on each site, which is
+the number of orbitals of the flake when $w=1$, as for a supercell.
+
+We give the primitive geometry `g0` to the operator `"unfold"`, and use the
+k-path of the primitive cell:
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula import islands
+g0 = geometry.honeycomb_lattice() # primitive geometry, the lattice of the flake
+g = islands.get_geometry(name="honeycomb",n=30,nedges=6) # hexagonal flake
+h = g.get_hamiltonian() # Hamiltonian of the flake
+kpath = g.get_unfolded_kpath(g0=g0,nk=200) # k-path of the primitive cell
+op = h.get_operator("unfold",g0=g0) # Bloch states of the primitive cell
+(k,e,d) = h.get_kdos_bands(operator=op,mode="KPM",delta=5e-2,
+        kpath=kpath) # unfolded weight, with the KPM
+```
+
+The flake has 5400 sites. Each site is matched to its orbital of the primitive
+cell by its position, so the flake can be shifted, but not rotated or strained
+with respect to `g0`. With `mode="KPM"` the cost is the same as for a
+supercell of the same size, and grows linearly with the number of sites. For a
+small flake, `mode="ED"` gives the same result from the eigenstates.
+
+The edge of the flake is sharp, and it adds its own physics. To remove it, or
+to look at only one region of a large flake, we give an envelope:
+
+```python
+R = np.max(np.linalg.norm(g.r,axis=1)) # radius of the flake
+w = lambda r: np.exp(-np.sum(r**2)/(R/2)**2) # smooth envelope
+op = h.get_operator("unfold",g0=g0,envelope=w) # Bloch states, with the envelope
+(k,e,d) = h.get_kdos_bands(operator=op,mode="KPM",delta=5e-2,
+        kpath=kpath) # unfolded weight of the center of the flake
+```
+
+![Unfolded spectral function of a hexagonal graphene flake, with a sharp edge and with a smooth envelope.](img/unfolding_flake.png#only-light)
+![Unfolded spectral function of a hexagonal graphene flake, with a sharp edge and with a smooth envelope.](img/unfolding_flake-dark.png#only-dark)
+
+Both maps show the two bands of graphene, with the Dirac points at K and K'.
+With the sharp edge, on the left, there is also a flat line of weight at zero
+energy, between K and K'. These are the zero modes localized at the zigzag
+edges of the flake, which exist only for momenta between the two Dirac points.
+With the envelope, on the right, the weight comes from the center of the flake,
+and the edge states are gone. The price is a broadening in momentum of the
+order of the inverse width of $w(\mathbf r)$, which you see as slightly wider
+bands. An envelope centered at another point $\mathbf r_0$ gives the spectral
+function of the region around $\mathbf r_0$, for example of one domain of an
+inhomogeneous system.
+
+??? example "Code of this figure (documentation/figures/unfolding_flake.py)"
+
+    ```python
+    --8<-- "unfolding_flake.py"
+    ```
+
+See `examples/0d/unfolding/main.py` for a runnable script.

@@ -13,8 +13,9 @@ Optional arguments
   between them, or a `specialhopping.HoppingGenerator`; these reach the
   distance `rcut`
 - has_spin=True: include the spin degree of freedom
-- is_sparse=False: store the matrices as sparse matrices, for large unit
-  cells
+- is_sparse=None: store the matrices as sparse matrices, for large unit
+  cells. By default they are sparse when a matrix has more than 10000
+  orbitals, and dense otherwise. `True` or `False` forces the choice
 - non_hermitian=False: build a non-Hermitian Hamiltonian (see
   [Non-Hermitian Hamiltonians](non-hermitian.md))
 - is_multicell=False: include hoppings to unit cells beyond the first
@@ -74,7 +75,9 @@ Return the k-path of the primitive cell, written in the reduced coordinates
 of the supercell. This is the path along which an unfolded band structure
 is computed (see [Band unfolding](unfolding.md)). The same method exists as
 `h.get_unfolded_kpath()`. The supercell must be built with
-`store_primal=True`.
+`store_primal=True`. For a finite system, a flake, give the primitive
+geometry as `g0`, and the path is the one of `g0` (see
+[Band unfolding](unfolding.md#unfolding-a-finite-system)).
 
 Arguments
 
