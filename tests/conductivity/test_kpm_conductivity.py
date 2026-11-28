@@ -238,6 +238,45 @@ def test_kubo_bastin_hall_conductivity_is_the_chern_number(t2,tmp_path,
     assert np.max(np.abs(s[:,0,0])) < 1e-4
 
 
+def test_kubo_bastin_with_the_lorentz_kernel_vanishes_in_a_gap(tmp_path,
+        monkeypatch):
+    """With the Lorentz kernel the Bastin integral kept a boundary term at
+    the bottom of the Fermi sea, where the tails of the delta functions
+    meet the 1/(1-e^2)^2 of the integrand, and gave sigma_xx = -3 in the
+    gap of the Haldane model. The symmetric part now comes from the
+    Kubo-Greenwood formula, so sigma_xx is only the small Lorentzian tail,
+    and the Hall plateau is unchanged"""
+    monkeypatch.chdir(tmp_path)
+    h = _haldane(0.2)
+    s = h.get_dc_conductivity(fermi=[-0.2,0.,0.2],nk=12,T=0.01,npol=200,
+            trace="exact",kernel="lorentz")
+    assert np.all(s[:,0,0] > -1e-6)
+    assert np.max(np.abs(s[:,0,0])) < 1e-3
+    assert np.allclose(2.*np.pi*s[:,0,1],-1.,atol=1e-2)
+
+
+def test_fermi_sea_part_of_the_bastin_integral_is_antisymmetric():
+    """The identity behind the symmetric part of bastin(): with the Jackson
+    kernel, which has no tails at the end of the spectrum, the symmetric
+    part of the full Bastin integral equals the Kubo-Greenwood formula at
+    w=0, in a disordered metal where the symmetric sigma_xy is not zero
+    (the disorder breaks C3)"""
+    rng = np.random.default_rng(1)
+    g = geometry.honeycomb_lattice().get_supercell(3)
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(0.2)
+    h.intra = h.intra + np.diag(0.6*(rng.random(len(g.r))-0.5))
+    st = kpmkubo._Setup(h,nk=2,delta=0.1)
+    mu = next(kpmkubo.moments(st,trace="exact"))
+    fs = [-1.5,-0.8,0.8,1.5]
+    raw = kpmkubo._bastin_integral(st,mu,fs,T=0.05)
+    for i,f in enumerate(fs):
+        kg = kpmkubo.absorptive(st,mu,[0.],fermi=f,T=0.05)[0].real
+        sym = (raw[i]+raw[i].T)/2.
+        assert np.abs(kg[0,0]) > 0.1 and np.abs(kg[0,1]) > 1e-2
+        assert np.allclose(sym,(kg+kg.T)/2.,atol=1e-6)
+
+
 def test_kpm_sum_rule_weight():
     """The diamagnetic weight Tr[f(H) d2H/dK2]/V from a single Chebyshev
     expansion equals kubo.sum_rule_weight on the same k-mesh"""
