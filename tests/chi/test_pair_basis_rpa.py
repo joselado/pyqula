@@ -89,7 +89,7 @@ def test_it_agrees_with_the_independent_tdhf_pair_basis():
     for kw in ({"U": 3.0}, {"U": 3.0, "V1": 0.5}):
         h = _neel(**kw)
         q = [0.1, 0., 0.]
-        tdhf = magnon_energies(h, nk=NK, Q=q, n=1)[0].real
+        tdhf = magnon_energies(h, nk=NK, q=q, n=1)[0].real
         poles = pairchi.pair_rpa_poles(h, q=q, energies=grid, delta=1e-4,
                                         nk=NK)
         sharp = sorted(p[0] for p in poles if abs(p[1]) < 0.05)
@@ -258,7 +258,7 @@ def test_the_exchange_magnon_agrees_with_the_tdhf_pair_basis():
     q = [0.1, 0., 0.]
     for kw in ({"J1": 3.0}, {"U": 3.0, "J1": 1.0}):
         h = _neel(**kw)
-        tdhf = magnon_energies(h, nk=NK, Q=q, n=1)[0].real
+        tdhf = magnon_energies(h, nk=NK, q=q, n=1)[0].real
         poles = pairchi.pair_rpa_poles(h, q=q, energies=grid, delta=1e-4,
                                         nk=NK)
         sharp = sorted(p[0] for p in poles if abs(p[1]) < 0.05)

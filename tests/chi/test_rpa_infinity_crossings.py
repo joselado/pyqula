@@ -47,7 +47,7 @@ def test_rpa_magnons_match_pair_and_tdhf_away_from_gamma():
         ws, gs = _poles(h, q, "rpa")
         assert np.max(np.abs(gs)) < 2., (q, ws, gs)  # no crossing at infinity
         pair, _ = _poles(h, q, "pair")
-        tdhf = np.sort(magnon_energies(h, Q=q, nk=NK).real)
+        tdhf = np.sort(magnon_energies(h, q=q, nk=NK).real)
         for w in pair[pair < EMAX]:
             assert np.min(np.abs(ws - w)) < TOL, (q, w, ws)
         for e in tdhf[tdhf < EMAX]:

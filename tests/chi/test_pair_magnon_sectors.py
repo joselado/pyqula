@@ -41,7 +41,7 @@ def _sharp_poles(h, q, **kw):
 
 
 def _tdhf(h, q, **kw):
-    es = np.sort(magnon_energies(h, Q=q, nk=NK, **kw).real)
+    es = np.sort(magnon_energies(h, q=q, nk=NK, **kw).real)
     return es[es < EMAX]
 
 
