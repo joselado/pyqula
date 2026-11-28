@@ -187,6 +187,8 @@ def write_surface_3d(h,energies=None,klist=None,delta=0.01):
 
 
 
+@keywords.deprecated_keywords(use_kpm=keywords.Alias("mode",
+        convert=keywords.kpm_flag,note="use_kpm=True is mode='KPM'"))
 def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
                  P = None,
                  ewindow=4.0,delta=0.01,ntries=10,nk=100,
@@ -241,7 +243,7 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
     if use_kpm: mode ="KPM" # conventional method
     if frand is not None and mode!="KPM": # nothing to do with it here
         raise ValueError("frand is the KPM random-vector generator, and is "
-                "only used by mode='KPM'; pass use_kpm=True or mode='KPM' "
+                "only used by mode='KPM'; pass mode='KPM' "
                 "to have it honoured (this call asked for mode='"+str(mode)
                 +"', which diagonalizes instead of sampling)")
     # normalize the kpath up front: the ED branch below needs the actual

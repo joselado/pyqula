@@ -1,9 +1,12 @@
 # woorkaround for non Hermitian Hamiltonians
 
 from .. import filewrite
+from .. import keywords
 import numpy as np
 from ..dos import get_dos_general
 
+@keywords.deprecated_keywords(use_kpm=keywords.Alias("mode",
+        convert=keywords.kpm_flag,note="use_kpm=True is mode='KPM'"))
 def get_dos(self,mode="ED",use_kpm=False,biorthogonal=False,**kwargs):
     """Density of states of a non-Hermitian Hamiltonian.
 
@@ -18,6 +21,8 @@ def get_dos(self,mode="ED",use_kpm=False,biorthogonal=False,**kwargs):
     width delta, weighted by its right eigenvector if there is an
     operator; True is -Im Tr[O G]/pi with G = (w + i delta - H)^-1, which
     broadens each state by its lifetime as well (see dos_biorthogonal)."""
+    from ..dos import get_dos_modes
+    mode = keywords.canonical(mode,get_dos_modes()) # any case
     if use_kpm or mode!="ED":
         raise NotImplementedError("the non-Hermitian DOS only implements "
                 "mode='ED'; '"+str(mode)+"' assumes a real spectrum "

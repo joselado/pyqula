@@ -27,7 +27,7 @@ fv = operators.get_valley(h,projector=True) # valley function
 #fv = None
 #fv = h.get_operator("sublattice")
 #fv = np.abs(fv)
-(es,ds) = h.get_dos(operator=fv,delta=0.02,use_kpm=False)
+(es,ds) = h.get_dos(operator=fv,delta=0.02)
 
 import matplotlib.pyplot as plt
 plt.plot(es,ds)

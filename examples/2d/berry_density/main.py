@@ -13,7 +13,7 @@ h = g.get_hamiltonian(has_spin=False)
 h.add_haldane(0.1)
 (es,cs,csi) = topology.chern_density(h,write=True)
 #h.get_bands()
-#dos.dos(h,nk=100,use_kpm=True)
+#dos.dos(h,nk=100,mode="KPM")
 
 import matplotlib.pyplot as plt
 

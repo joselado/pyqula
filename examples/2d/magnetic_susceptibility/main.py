@@ -19,7 +19,7 @@ from pyqula import parallel
 parallel.cores = 6
 response.magnetic_response_map(h,nk=20,nq=40,j=[0.5,0.,0.])
 #h.get_bands()
-#dos.dos(h,nk=100,use_kpm=True)
+#dos.dos(h,nk=100,mode="KPM")
 # magnetic_response_map does not return arrays, it writes SUSCEPTIBILITY.OUT
 (qx,qy,en) = np.genfromtxt("SUSCEPTIBILITY.OUT").T
 nq = int(round(np.sqrt(len(qx))))

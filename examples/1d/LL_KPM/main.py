@@ -31,7 +31,7 @@ def getdos(b=0.03):
     """Compute DOS for a certain magnetic field"""
     h = h0.copy()
     h.add_peierls(b) # add magnetic field
-    return h.get_dos(use_kpm=True, # use the KPM mode
+    return h.get_dos(mode="KPM", # use the KPM mode
             scale=4.0, # scale of the problem
             frand=frand, # random vector generator for KPM
             delta=0.04, # smearing of the distribution

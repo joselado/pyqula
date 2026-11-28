@@ -20,7 +20,7 @@ energies = np.linspace(-.5,.5,200)
 print("Time in DOS",time.time()-t0)
 plt.plot(es,ds)
 plt.show()
-#dos.dos(h,nk=100,use_kpm=True)
+#dos.dos(h,nk=100,mode="KPM")
 
 
 

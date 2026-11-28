@@ -20,7 +20,7 @@ def test_get_dos_kpm_accepts_frand():
         calls.append(1)
         return (np.random.random(len(h.geometry.r)) - 0.5)
 
-    (x, y) = h.get_dos(use_kpm=True, scale=4.0, frand=frand,
+    (x, y) = h.get_dos(mode="KPM", scale=4.0, frand=frand,
             delta=0.1, energies=np.linspace(-1.0, 1.0, 20), ntries=2)
     assert len(calls) > 0  # the caller-provided generator was actually used
     assert np.all(np.isfinite(y))

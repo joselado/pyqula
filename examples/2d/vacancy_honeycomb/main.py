@@ -18,7 +18,7 @@ g = g.remove(0)
 h = g.get_hamiltonian(has_spin=True)
 h.get_bands()
 h.get_ldos(e=0.0,delta=1e-2)
-#dos.dos(h,nk=100,use_kpm=True)
+#dos.dos(h,nk=100,mode="KPM")
 
 
 

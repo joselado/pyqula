@@ -492,6 +492,8 @@ def get_dos(self,**kwargs):
 
 
 
+@keywords.deprecated_keywords(use_kpm=keywords.Alias("mode",
+        convert=keywords.kpm_flag,note="use_kpm=True is mode='KPM'"))
 def get_dos_general(h,energies=np.linspace(-4.0,4.0,400),
             use_kpm=False,mode="ED",write=None,**kwargs):
   """Calculate the density of states.
