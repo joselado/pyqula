@@ -158,7 +158,7 @@ def test_spin_wave_theory_is_the_strong_coupling_limit():
     assert np.max(np.abs(hq - _dense(h.get_hk_gen()(q)))) < 1e-10
     T = _spin_wave_hamiltonian(h, U)
     for Q in ([0.21, 0.37, 0.], [0.5, 0., 0.], [1/3., 1/3., 0.]):
-        e = np.sort(magnon_energies(h, Q=Q, nk=6).real)[0:2]
+        e = np.sort(magnon_energies(h, q=Q, nk=6).real)[0:2]
         eo = np.linalg.eigvalsh(T(Q))
         assert abs((e[1] - e[0]) - (eo[1] - eo[0])) < 0.03*(eo[1] - eo[0])
     for band in (0, 1):
@@ -239,7 +239,7 @@ def test_the_record_is_the_magnon_spectrum_at_the_same_momentum():
     assert abs(r.chern - np.sum(fluxes)/(2.*np.pi)) < 1e-12
     assert r.qs.shape == (nq, nq, 3) and r.energies.shape == (nq, nq, 2)
     assert np.allclose(r.qs[2, 1], [2./nq + SHIFT[0], 1./nq + SHIFT[1], 0.])
-    spectrum = lambda q: np.sort(magnon_energies(h, Q=q, nk=6).real)[0:3]
+    spectrum = lambda q: np.sort(magnon_energies(h, q=q, nk=6).real)[0:3]
     e = np.array([[spectrum(q) for q in row] for row in r.qs])
     em = np.array([[spectrum(-q) for q in row] for row in r.qs])
     assert np.max(np.abs(r.energies - e[:, :, 0:2])) < 1e-10

@@ -190,14 +190,14 @@ def test_exchange_pairing_energy_obeys_hellmann_feynman(tmp_path,
     guess.add_swave(0.1*np.exp(0.7j))
     s = run(1.0, mf=guess, filling=0.3, tol=1e-9)
     hs, mu = s.hamiltonian, s.hamiltonian.fermi
-    s1 = run(1.0, mf=hs, mu=mu, tol=1e-12)
+    s1 = run(1.0, mf=hs, fermi=mu, tol=1e-12)
     delta = np.abs(get_eh_sector(np.array(s1.hamiltonian.intra),
                                  i=0, j=1)).max()
     assert delta > 0.03  # the premise: exchange-driven pairing
     eint = s1.hamiltonian.get_total_energy(nk=20) - s1.total_energy
     eps = 1e-3
-    op = run(1.0+eps, mf=hs, mu=mu, tol=1e-12).total_energy
-    om = run(1.0-eps, mf=hs, mu=mu, tol=1e-12).total_energy
+    op = run(1.0+eps, mf=hs, fermi=mu, tol=1e-12).total_energy
+    om = run(1.0-eps, mf=hs, fermi=mu, tol=1e-12).total_energy
     assert abs((op-om)/(2*eps) - eint) < 1e-5
 
 

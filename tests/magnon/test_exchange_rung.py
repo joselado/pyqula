@@ -110,7 +110,7 @@ def _ring_tdhf(H, v):
 def _pyqula_tdhf(h, **kw):
     """The same spectrum from the pair-basis kernel, one momentum at a
     time over the whole mesh"""
-    es = [spinflip.magnon_energies(h, nk=N, Q=[iq/N, 0., 0.], channel="all",
+    es = [spinflip.magnon_energies(h, nk=N, q=[iq/N, 0., 0.], channel="all",
                                    **kw) for iq in range(N)]
     return np.sort(np.concatenate(es).real)
 

@@ -199,7 +199,7 @@ def test_nambu_mean_field_every_state_is_the_supercell(fixed_mu):
     from pyqula.scftk.superscf import pairing_amplitude
     h,hs = nambu_chain(v=0.3)
     kw = dict(U=-2.5,mf="swave",nk=3,tol=1e-11,verbose=0,write=False)
-    if fixed_mu: kw["mu"] = -1.2
+    if fixed_mu: kw["fermi"] = -1.2
     else: kw["filling"] = 0.28 # 10 of 36 states, in a gap of the chain
     u2,e2 = Ultracell(h,hs).get_mean_field_hamiltonian(
             return_total_energy=True,**kw)
@@ -220,7 +220,7 @@ def test_uniform_pairing_with_a_cut_is_the_supercell(fixed_mu):
     it"""
     h,hs = nambu_chain(v=0.)
     kw = dict(U=-2.5,mf="swave",nk=3,tol=1e-11,verbose=0,write=False)
-    if fixed_mu: kw["mu"] = -1.2
+    if fixed_mu: kw["fermi"] = -1.2
     else: kw["filling"] = 0.28
     u2,e2 = Ultracell(h,hs,emax=1.5).get_mean_field_hamiltonian(
             return_total_energy=True,**kw)
@@ -252,7 +252,7 @@ def test_a_cut_below_the_gap_is_exact_for_a_uniform_pairing(fixed_mu):
     states lost below the Fermi level"""
     h,hs = nambu_chain(v=0.)
     kw = dict(U=-2.5,mf="swave",nk=3,tol=1e-11,verbose=0,write=False)
-    if fixed_mu: kw["mu"] = -1.2
+    if fixed_mu: kw["fermi"] = -1.2
     else: kw["filling"] = 0.28
     u2,e2 = Ultracell(h,hs,emax=0.2).get_mean_field_hamiltonian(
             return_total_energy=True,**kw)

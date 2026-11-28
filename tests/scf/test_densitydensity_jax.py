@@ -319,7 +319,7 @@ def test_mu_for_filling_derivative_matches_finite_differences():
         assert abs(float(count) - n_occ) < 1e-9
 
 
-@pytest.mark.parametrize("target", [dict(mu=0.5), dict(filling=0.5)])
+@pytest.mark.parametrize("target", [dict(fermi=0.5), dict(filling=0.5)])
 def test_densitydensity_jax_returned_hamiltonian_matches_numpy_engine(target):
     """The same public call with use_jax=False and use_jax=True must return
     the same Hamiltonian and total energy. The numpy engine returns h

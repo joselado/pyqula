@@ -72,7 +72,7 @@ def honeycomb(ts=(1., 0.9, 0.8), move=None):
 def ferromagnet(U, move=None):
     h0 = honeycomb(move=move)
     h = h0.get_mean_field_hamiltonian(U=U, filling=0.5, mf="ferro", nk=6,
-            maxerror=1e-10)
+            tol=1e-10)
     return h0, h
 
 
@@ -169,7 +169,7 @@ def _lieb(move=None):
     h.add_kane_mele(0.15)
     h.add_zeeman([0., 0., 0.3])
     return h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="ferro",
-            nk=6, maxerror=1e-10, mix=0.3, maxite=3000)
+            nk=6, tol=1e-10, mix=0.3, maxiter=3000)
 
 
 @pytest.mark.slow
@@ -207,7 +207,7 @@ def test_the_strong_coupling_limit_is_the_spin_wave_of_the_moments():
         rA = sm.get_magnon_thermal_hall(T=T, nq=12, shift=SHIFT,
                 full_output=True)
         bw = np.max(rA.energies) - np.min(rA.energies)
-        e = max(np.max(np.abs(np.sort(magnon_energies(h, Q=Q, nk=6).real)
+        e = max(np.max(np.abs(np.sort(magnon_energies(h, q=Q, nk=6).real)
             [0:2] - sw.energies(Q))) for Q in ([0.21, 0.37, 0.],
             [0.5, 0., 0.], [1/3., 1/3., 0.], [0., 0., 0.]))
         err.append(e/bw)

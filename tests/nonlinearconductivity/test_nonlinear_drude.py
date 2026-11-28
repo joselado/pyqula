@@ -100,7 +100,7 @@ def test_pwave_magnet_has_no_spin_current_at_any_order():
     threshold. The charge response at l = 1 is asserted as well, so that
     the zero is not the trivial one of a chemical potential in a gap."""
     h = _model("p")
-    kw = dict(lmax=4,T=0.02,mu=BOTTOM["p"]+0.5)
+    kw = dict(lmax=4,T=0.02,fermi=BOTTOM["p"]+0.5)
     coarse = conductivity.nonlinear_drude_orders(h,nk=192,**kw)
     fine = conductivity.nonlinear_drude_orders(h,nk=384,**kw)
     for l in (1,3): # symmetry zeros, on any mesh
@@ -159,7 +159,7 @@ def test_charge_channel_vanishes_while_the_spin_channel_does_not(wave,l):
     selection-rule test above passing while inverting the physics."""
     h = _model(wave)
     mu = BOTTOM[wave]+0.5
-    kw = dict(nk=48,T=0.02,mu=mu)
+    kw = dict(nk=48,T=0.02,fermi=mu)
     spin = conductivity.nonlinear_drude_components(h,l,channel="spin",**kw)
     charge = conductivity.nonlinear_drude_components(h,l,channel="charge",**kw)
     key = max(spin,key=lambda k: abs(spin[k]))
@@ -222,7 +222,7 @@ def test_tau_and_omega_scaling(wave,l):
     off by one in the count of field powers -- would fail this even though
     it might still pass the selection-rule test."""
     h = _model(wave)
-    kw = dict(field="x"*l,current="y",nk=40,T=0.05,mu=BOTTOM[wave]+1.0)
+    kw = dict(field="x"*l,current="y",nk=40,T=0.05,fermi=BOTTOM[wave]+1.0)
     s1 = conductivity.nonlinear_drude_conductivity(h,tau=1.,**kw)
     s2 = conductivity.nonlinear_drude_conductivity(h,tau=2.,**kw)
     assert np.isclose(abs(s2/s1),2.**l,rtol=1e-10)
@@ -268,7 +268,7 @@ def test_components_agree_with_individual_calls():
     phases across every component; that shortcut must not change any
     number."""
     h = _model("g")
-    kw = dict(nk=36,T=0.05,mu=-3.0)
+    kw = dict(nk=36,T=0.05,fermi=-3.0)
     c = conductivity.nonlinear_drude_components(h,3,**kw)
     for (key,val) in c.items():
         field,b = key.split(";")
@@ -297,7 +297,7 @@ def test_supercell_reproduces_the_primitive_cell():
     a same-nk primitive run the two would differ by ordinary mesh
     discretization error and the test would be measuring that instead."""
     h = specialhamiltonian.dwave_altermagnet(J=0.3)
-    kw = dict(field="x",current="y",T=0.05,mu=-1.0,channel="spin")
+    kw = dict(field="x",current="y",T=0.05,fermi=-1.0,channel="spin")
     prim = conductivity.nonlinear_drude_conductivity(h,nk=40,**kw)
     sup = conductivity.nonlinear_drude_conductivity(h.supercell(2),nk=20,**kw)
     assert abs(prim) > 1e-3
@@ -382,7 +382,7 @@ def test_multiband_reproduces_the_exact_one_orbital_result(l):
     hB = xwave.xwave_magnet(wave="i",J=0.15,t=-0.6)
     hB.intra = np.array(hB.intra)+np.eye(2)*12. # far above, never occupied
     h2 = _direct_sum(hA,hB)
-    kw = dict(field="y"*l,current="x",nk=30,T=0.05,mu=-5.0)
+    kw = dict(field="y"*l,current="x",nk=30,T=0.05,fermi=-5.0)
     one = conductivity.nonlinear_drude_conductivity(hA,**kw)
     two = conductivity.nonlinear_drude_conductivity(h2,**kw)
     if l==5: # the threshold order: same number
@@ -457,7 +457,7 @@ def test_degenerate_bands_at_high_order(l):
     Meshes are matched: a supercell(2) at nk samples the primitive zone at
     2*nk per direction."""
     h = xwave.xwave_magnet(wave="i",J=0.3,t=-1.)
-    kw = dict(field="y"*l,current="x",T=0.05,mu=-5.0,channel="spin")
+    kw = dict(field="y"*l,current="x",T=0.05,fermi=-5.0,channel="spin")
     prim = conductivity.nonlinear_drude_conductivity(h,nk=24,**kw)
     sup = conductivity.nonlinear_drude_conductivity(h.supercell(2),nk=12,**kw)
     if l==5: # the threshold order survives folding, to machine precision

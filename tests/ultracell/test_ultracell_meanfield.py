@@ -327,7 +327,7 @@ def test_fixed_chemical_potential_every_state_is_the_supercell(spin):
         g = geometry.honeycomb_lattice()
         h = g.get_hamiltonian()
         hs = h.get_supercell([3,2])
-        kw = dict(U=2.5,J1=0.3,mu=0.2,mf="antiferro")
+        kw = dict(U=2.5,J1=0.3,fermi=0.2,mf="antiferro")
     else:
         g = geometry.chain()
         h = g.get_hamiltonian(has_spin=False)
@@ -335,7 +335,7 @@ def test_fixed_chemical_potential_every_state_is_the_supercell(spin):
         np.random.seed(7)
         mf = random_hermitian_guess({(0,0,0):0,(1,0,0):0,(-1,0,0):0},
                 hs.intra.shape,scale=0.3)
-        kw = dict(V1=1.5,mu=0.1,mf=mf)
+        kw = dict(V1=1.5,fermi=0.1,mf=mf)
     x = fractional(hs.geometry)
     hs.add_onsite(lambda r: 0.2*np.cos(2*np.pi*x(r)[0]))
     kw.update(nk=3,tol=1e-11,verbose=0,write=False)

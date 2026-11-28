@@ -190,7 +190,7 @@ def test_sparse_exchange_mean_field_takes_nambu():
             filling=0.4, npol=60, maxiter=6, verbose=0, write=False, **kw)
     for key in b.mf:
         assert np.max(np.abs(_dense(a.mf[key]) - _dense(b.mf[key]))) < 1e-10
-    kw.update(J1=0.4, mu=-1.0, tol=1e-8, maxiter=400)
+    kw.update(J1=0.4, fermi=-1.0, tol=1e-8, maxiter=400)
     ed = VJinteraction(_vj_model(False, True), mf=_same_guess(True, False),
             integration="ed", **kw)
     from pyqula.superconductivity import get_eh_sector

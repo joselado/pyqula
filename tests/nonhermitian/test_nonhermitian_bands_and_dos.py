@@ -85,4 +85,4 @@ def test_non_hermitian_dos_refuses_a_mode_it_does_not_implement(tmp_path,
     with pytest.raises((ValueError, NotImplementedError)):
         h.get_dos(energies=energies, mode="KPM")
     with pytest.raises((ValueError, NotImplementedError)):
-        h.get_dos(energies=energies, use_kpm=True)
+        h.get_dos(energies=energies, mode="KPM")

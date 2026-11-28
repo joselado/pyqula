@@ -55,7 +55,7 @@ def test_a_window_on_the_clean_basis_obeys_hellmann_feynman():
     hs.add_onsite(lambda r: 0.4*np.cos(2*np.pi*x(r)[0]+0.2)
             + 0.2*np.sin(2*np.pi*(x(r)[0]+x(r)[1])))
     u = Ultracell(h,hs,window=(-2.5,2.))
-    kw = dict(V1=1.0,mu=0.3,nk=2)
+    kw = dict(V1=1.0,fermi=0.3,nk=2)
     slope,eint,hc = slope_and_interaction(u,kw,3e-4)
     states = MeshStates(hc,nk=2)
     n = hc.intra.shape[0]
@@ -76,7 +76,7 @@ def test_a_paired_nambu_ultracell_obeys_hellmann_feynman():
     h.setup_nambu_spinor()
     hs.setup_nambu_spinor()
     u = Ultracell(h,hs)
-    kw = dict(U=-2.0,mu=-0.8,nk=6)
+    kw = dict(U=-2.0,fermi=-0.8,nk=6)
     slope,eint,hc = slope_and_interaction(u,kw,3e-4,mf="swave",mix=0.5,
             maxiter=10000)
     delta = np.abs(get_eh_sector(np.array(hc.intra.todense()),i=0,j=1)).max()

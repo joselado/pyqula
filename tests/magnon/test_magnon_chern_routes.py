@@ -110,7 +110,7 @@ def test_route_3_at_minus_q_has_the_mode_of_route_1_at_q():
                                      kernel="response")
     assert hermitian
     for Q in (np.array([1./NK, 2./NK, 0.]), np.array([2./NK, 1./NK, 0.])):
-        e = np.sort(magnon_energies(h, Q=Q, nk=NK).real)[0:2]
+        e = np.sort(magnon_energies(h, q=Q, nk=NK).real)[0:2]
         for band in (0, 1):
             phi = _site_part(h, bt.mode_states(h, "magnon", Q=Q, bands=[band],
                     nk=NK)[0])

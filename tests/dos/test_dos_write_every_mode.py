@@ -13,7 +13,7 @@ from pyqula import geometry
 
 
 @pytest.mark.parametrize("kw", [dict(mode="ED"), dict(mode="KPM"),
-                                dict(use_kpm=True), dict(mode="adaptive"),
+                                dict(mode="KPM"), dict(mode="adaptive"),
                                 dict(mode="Green")])
 def test_write_is_honoured(kw, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
