@@ -340,8 +340,26 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   onsite 0.3, pairing 0.3): the bulk marker of a small island was 0.247
   against $-2$ in k-space. The bulk gap was not computed and no larger island
   was run, so it is unexplained; a second parameter set (gap 0.25) gave $-2$.
-- `real_space_chern(operator=)` on a Nambu flake, and with an operator that
-  does not commute with $H$, against `topology.chern(operator=)`.
+- `real_space_chern(operator=)` on a Nambu flake, against
+  `topology.chern(operator=)`: checked on 28 November 2026 on the helical
+  p-wave superconductor of the square lattice, whose spin sectors, labelled
+  by $\sigma_z\tau_z$, have Chern numbers $\mp1$. Weighted by
+  $\sigma_z\tau_z$ the bulk marker of an open flake goes $-1.47$, $-1.82$,
+  $-1.95$ for $L=12$, 16, 20 at $\mu=-2$, against $-2.006$ in k-space at
+  $n_k=20$; it changes sign at $\mu=2$ and is zero below the band. Weighted
+  by the physical spin `"sz"` both routes give zero on every BdG Hamiltonian
+  tried (Kane-Mele with and without a singlet pairing, Haldane with s-wave),
+  as the docstring of `topology.chern` says
+  (`tests/topology/test_real_space_chern_nambu_operator.py`). An operator
+  that does not commute with $H$ is still not compared: the two routes
+  weight different objects there (the Berry curvature of the bands against
+  a symmetrized product of projected positions), so their agreement is not
+  a theorem, and what to compare them against needs deciding first. On
+  the way, without an operator, a different superconductor from the one of
+  the first item, the spinful Haldane model with s-wave pairing ($t_2=0.1$,
+  $\Delta=0.2$, gap 0.5), gave a bulk marker of 3.74 against 4.0 in k-space
+  on a 252-site island. The Rashba and exchange model of the first item was
+  not run again, so its 0.247 is still unexplained.
 - The current and velocity through `get_vev` in 2D and 3D, and the Nambu ring
   entropies.
 - The consumers of `get_dict` on an even mesh after #8,
