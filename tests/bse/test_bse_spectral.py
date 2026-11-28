@@ -28,12 +28,12 @@ ES = np.linspace(-1., 8., 300)
 @pytest.mark.parametrize("operator,particle", [(None, "electron"),
     ("sublatticeA", "electron"), ("sublatticeA", "hole")])
 def test_chebyshev_density_of_states_equals_the_dense_one(operator, particle):
-    """With nrand reaching the number of pairs the trace is exact, so the
+    """With ntries reaching the number of pairs the trace is exact, so the
     Chebyshev resolvent and the dense eigenvectors give the same map"""
     h, V = _honeycomb()
     kw = dict(qpath=QPATH, energies=ES, nk=5, V=V, delta=0.1,
             operator=operator, particle=particle)
-    qs, es, a = h.get_exciton_kdos_bands(nrand=25, **kw)
+    qs, es, a = h.get_exciton_kdos_bands(ntries=25, **kw)
     qs2, es2, b = h.get_exciton_kdos_bands(method="dense", **kw)
     assert np.array_equal(qs, qs2) and np.array_equal(es, es2)
     assert np.max(np.abs(a - b)) < 1e-8*np.max(b)
@@ -45,7 +45,7 @@ def test_projections_on_the_atoms_add_up_to_the_total():
     the mass term puts the conduction band, and so the electron, on
     sublattice A and the hole on B"""
     h, V = _honeycomb()
-    kw = dict(qpath=QPATH, energies=ES, nk=6, V=V, delta=0.1, nrand=8)
+    kw = dict(qpath=QPATH, energies=ES, nk=6, V=V, delta=0.1, ntries=8)
     t = h.get_exciton_kdos_bands(**kw)[2]
     a = h.get_exciton_kdos_bands(operator="sublatticeA", **kw)[2]
     b = h.get_exciton_kdos_bands(operator="sublatticeB", **kw)[2]
@@ -53,6 +53,19 @@ def test_projections_on_the_atoms_add_up_to_the_total():
     ah = h.get_exciton_kdos_bands(operator="sublatticeA", particle="hole",
             **kw)[2]
     assert np.sum(a) > 2.*np.sum(ah)
+
+
+def test_nrand_is_the_deprecated_name_of_ntries():
+    """ntries is the number of random vectors of the KPM; nrand still works"""
+    from pyqula.keywords import PyqulaDeprecationWarning
+    h, V = _honeycomb()
+    kw = dict(qpath=QPATH, energies=ES, nk=4, V=V, delta=0.1)
+    a = h.get_exciton_kdos_bands(ntries=4, **kw)[2]
+    with pytest.warns(PyqulaDeprecationWarning, match="nrand="):
+        b = h.get_exciton_kdos_bands(nrand=4, **kw)[2]
+    assert np.array_equal(a, b)
+    with pytest.raises(TypeError, match="both"):
+        h.get_exciton_kdos_bands(nrand=4, ntries=4, **kw)
 
 
 def test_lowest_peak_is_the_lowest_exciton():
@@ -63,7 +76,7 @@ def test_lowest_peak_is_the_lowest_exciton():
     qpath = [[0.1, 0.05, 0.], [0.2, 0.1, 0.]]
     qs, es = h.get_exciton_bands(qpath=qpath, nk=6, V=V, tda=True, n=1)
     e = np.linspace(1., 3., 2001)
-    q2, e2, d = h.get_exciton_kdos_bands(qpath=qpath, nk=6, V=V, nrand=4,
+    q2, e2, d = h.get_exciton_kdos_bands(qpath=qpath, nk=6, V=V, ntries=4,
             energies=e, delta=0.01)
     for iq in range(len(qpath)):
         di = d[q2 == iq]

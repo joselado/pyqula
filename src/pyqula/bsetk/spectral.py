@@ -12,8 +12,8 @@ so it counts excitons per unit cell and energy, and integrates to nv*nc
 without an operator. That is a resolvent, and the Chebyshev expansion of
 chebyshev.py gives it from matrix-vector products alone, with the block
 applied as a convolution on the mesh (convolution.py), which is Q-agnostic.
-The trace is stochastic, over nrand random-phase vectors, and exact over
-the unit vectors once nrand reaches the number of pairs, or with the
+The trace is stochastic, over ntries random-phase vectors, and exact over
+the unit vectors once ntries reaches the number of pairs, or with the
 dense route.
 
 O is an electronic operator (anything h.get_operator takes: a name such as
@@ -41,6 +41,7 @@ method="dense" computes the same two quantities from the eigenvectors of
 the dense BSE, as the reference of the Chebyshev route.
 """
 import numpy as np
+from .. import keywords
 
 
 # the BSE options the spectral function forwards
@@ -215,7 +216,8 @@ _particles = ("electron","hole")
 _methods = {"kpm":_Chebyshev,"dense":_Dense}
 
 
-def exciton_kdos_bands(h,operator=None,particle="electron",nrand=20,seed=0,
+@keywords.deprecated_keywords(nrand='ntries')
+def exciton_kdos_bands(h,operator=None,particle="electron",ntries=20,seed=0,
         **kwargs):
     """Return the exciton density of states A(Q,w) along a q-path, as
     three flat arrays (qs,es,ds): the index of the q-point along the path,
@@ -226,17 +228,17 @@ def exciton_kdos_bands(h,operator=None,particle="electron",nrand=20,seed=0,
     operator projects it, acting on the electron or on the hole of every
     pair (particle=), so that a projector on a set of atoms gives the
     weight of the exciton with its electron (or its hole) there. The
-    trace runs over nrand random-phase vectors drawn with seed, and is
-    exact once nrand reaches the number of pairs, at the cost of one
+    trace runs over ntries random-phase vectors drawn with seed, and is
+    exact once ntries reaches the number of pairs, at the cost of one
     recursion per pair, so that is for small pair bases, where
     method="dense" does the same. Every other keyword is the one of
     exciton_structure_factor"""
     _check_name(particle,_particles,"particle")
-    if int(nrand)<1: raise ValueError("nrand must be at least 1, got %r"
-            %(nrand,))
+    if int(ntries)<1: raise ValueError("ntries must be at least 1, got %r"
+            %(ntries,))
     def probe(b,es,delta):
         pb = b.pairs
-        n = pb.npair if b.exact else int(nrand) # every eigenvector is
+        n = pb.npair if b.exact else int(ntries) # every eigenvector is
         # there already on the dense route
         O = None if operator is None else _PairOperator(h,pb,operator,
                 particle)

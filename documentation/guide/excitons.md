@@ -412,7 +412,7 @@ k-points, $\delta$ the broadening and $O$ an optional operator. Without an
 operator, $A$ is the exciton density of states, the number of excitons per
 unit cell and per energy, and it integrates to $n_v n_c$. pyqula computes
 it with a Chebyshev expansion, as in [the KPM page](kpm.md), so the BSE
-matrix is never built nor diagonalized. The trace is taken with `nrand`
+matrix is never built nor diagonalized. The trace is taken with `ntries`
 random vectors.
 
 The operator acts on the electron or on the hole of each pair. For a
@@ -465,8 +465,8 @@ on B. In the continuum, at $\omega=2.8t$, it goes down to 0.85.
 - `nk`: the k-mesh. The continuum is a smooth band only when `delta` is
   larger than its level spacing on the mesh, otherwise it splits into lines.
 - `delta`: the broadening. The cost grows as one over `delta`.
-- `nrand`: the number of random vectors of the trace, 20 by default. The
-  noise goes down as one over the square root of `nrand`, and with `nrand`
+- `ntries`: the number of random vectors of the trace, 20 by default. The
+  noise goes down as one over the square root of `ntries`, and with `ntries`
   at least the number of pairs the trace is exact.
 - `energies`: the energy grid, by default 200 points over the whole
   spectrum along the path. The default builds the BSE at every q-point two

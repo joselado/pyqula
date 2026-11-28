@@ -1114,8 +1114,8 @@ Optional arguments:
   `"sublatticeA"` or `"Sz"`
 - particle="electron": the particle the operator acts on, `"electron"` or
   `"hole"`
-- nrand=20, seed=0: the random vectors of the trace; it is exact once
-  `nrand` reaches the number of pairs
+- ntries=20, seed=0: the random vectors of the trace; it is exact once
+  `ntries` reaches the number of pairs
 - method="kpm": `"kpm"` for the Chebyshev expansion, `"dense"` for the full
   diagonalization
 - V, nk, nv, nc, kernel, screening, nkW, channel: as in `h.get_bse()`
