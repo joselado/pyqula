@@ -53,8 +53,11 @@ def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
     factored moments of kpm.factored_dos that the KPM unfolding of the
     supercell uses, with the Jackson kernel at a peak of half width delta.
     It applies the matrix to vectors only, so it pays for the sparse
-    matrix of the harmonic route; scale bounds the spectrum of the
-    ultracell matrix, by default its largest absolute row sum"""
+    matrix of the harmonic route. scale=None centers the expansion on the
+    spectrum of the ultracell matrix, which a cut can leave far from zero
+    energy, so that every peak has the half width delta to a few percent
+    (kpm_spectral); a given scale bounds the spectrum about zero, as in
+    h.get_kdos_bands(), and the peaks narrow as sqrt(1-(E/scale)^2)"""
     from ..kdos import write_kdos_bands
     write = filewrite.resolve(write,True) # the call, else the global switch
     check_delta(delta)
@@ -81,28 +84,40 @@ def exact_spectral(u,kS,energies,delta,scale=None):
 
 def kpm_spectral(u,kS,energies,delta,scale=None):
     """The unfolded weight at kS from the Chebyshev moments of the kept
-    states of q=0, which come first in the ultracell matrix"""
-    from scipy.sparse import csc_matrix
+    states of q=0, which come first in the ultracell matrix. With
+    scale=None the expansion is centered on the spectrum of the matrix and
+    scaled to its half width (kpm_window), since the Jackson kernel gives
+    the half width delta only at the center of [-scale,scale] and narrows
+    as sqrt(1-(E/scale)^2) away from it, and the kept levels of a cut can
+    sit far from zero energy. A given scale is a bound about zero, as in
+    h.get_kdos_bands()"""
+    from scipy.sparse import csc_matrix, identity
     from .. import kpm
     from ..kpmtk.kernels import jackson_npol
     E,U,valid = u.basis.states(kS)
     b0,n = int(np.sum(valid[0])),int(np.sum(valid))
     if b0==0: return np.zeros(len(energies)) # nothing kept at this momentum
-    H = u.matrix(kS,E,U,valid,sparse=True)
-    if scale is None: scale = spectral_bound(H) + delta
+    H = csc_matrix(u.matrix(kS,E,U,valid,sparse=True))
+    if scale is None: c,scale = kpm_window(H,delta)
+    else: c = 0.
     npol = jackson_npol(scale,delta) # the half width delta, as kdos.py
     start = csc_matrix((np.ones(b0),(np.arange(b0),np.arange(b0))),
             shape=(n,b0)) # the kept states of q=0
-    x,ys = kpm.factored_dos(H,start,scale=scale,npol=npol,ne=4*npol,
-            x=energies)
+    x,ys = kpm.factored_dos(H-c*identity(n,format="csc"),start,scale=scale,
+            npol=npol,ne=4*npol,x=np.asarray(energies)-c)
     return ys
 
 
-def spectral_bound(H):
-    """An upper bound of the spectral radius of the Hermitian H, dense or
-    sparse: its largest absolute row sum (Gershgorin)"""
-    a = abs(H) # elementwise, for a dense and a sparse matrix alike
-    return float(np.max(np.asarray(a.sum(axis=1)))) if H.shape[0]>0 else 0.
+def kpm_window(H,delta):
+    """The center c and the half width plus delta of an interval that holds
+    the spectrum of the Hermitian H, dense or sparse: the union of its
+    Gershgorin discs, diag -+ the absolute row sum off the diagonal"""
+    from scipy.sparse import csc_matrix
+    H = csc_matrix(H)
+    d = np.real(H.diagonal())
+    r = np.asarray(abs(H).sum(axis=1)).ravel() - np.abs(d) # off the diagonal
+    lo,hi = np.min(d-r),np.max(d+r)
+    return 0.5*(lo+hi),0.5*(hi-lo)+delta
 
 
 # the modes of the unfolded spectral function, each a function

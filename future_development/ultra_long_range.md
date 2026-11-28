@@ -242,8 +242,13 @@ ultracell and call it, so every observable works on both routes without a second
   raise `NotImplementedError` on this route.
 - `u.get_kdos_bands(mode="KPM",scale=None)`: the kept states of block $q=0$ as unit start
   vectors through `kpm.factored_dos`, the code of the KPM unfolding of `unfolding.md`, with
-  `npol=jackson_npol(scale,delta)` as `kdos.py` does. `scale=None` is the largest absolute
-  row sum of the matrix (Gershgorin) plus `delta`. The modes are a registry,
+  `npol=jackson_npol(scale,delta)` as `kdos.py` does. The Jackson kernel gives the half
+  width `delta` only at the center of `[-scale,scale]` and narrows as
+  $\sqrt{1-(E/\mathrm{scale})^2}$, and a cut ultracell sits far from zero (the guide's
+  levels in $[-2.25,-1.7]$ against a bound of 2.3 about zero, peaks 0.3 to 0.65 of
+  `delta`, a reviewer's catch). So `scale=None` centers the expansion on the union of the
+  Gershgorin discs of the matrix and takes its half width plus `delta` (`kpm_window`); a
+  given `scale` is a bound about zero, as in `h.get_kdos_bands`. The modes are a registry,
   `observables.kdos_modes`, and the error lists it. It runs on the projection too, on the
   dense matrix, where it buys nothing.
 - `u.get_ldos(num_bands=n)`: the $n$ states nearest `e` at each kpoint,
@@ -261,7 +266,8 @@ the rebuilt basis of both routes; a cosine giving two harmonics and a block-trid
 matrix, and a constant giving one and the shifted clean levels; the KPM moments from the
 harmonic matrix against $\sum_s w_sT_j(E_s/\mathrm{scale})$ from the exact eigenstates of the
 projection to $10^{-10}$, with and without a cut, and the public KPM mode against the series
-of those exact moments to $10^{-8}$, at a given scale and at the default one; the ARPACK
+of those exact moments to $10^{-8}$, at a given scale, at the default centered one, and on
+the dense matrix of the projection; the ARPACK
 eigenvalues and their subspace against the dense ones at a $\mathbf k_S$ where the cut
 splits no level, on both routes, and the LDOS from those states against the one built by
 hand from the dense ones; the errors. One existing test called `eigenstates` with the old
@@ -272,39 +278,42 @@ ultracell.md`, a $4\times4$ triangular cell with `potentials.commensurate_potent
 minmax=[0,2])`, whose band 1 reaches $-1.72$ and band 2 starts at $-1.95$, the cell of
 "What was measured"), under $0.05[\cos(2\pi x_1/n)+\cos(2\pi x_2/n)]$ over $n\times n$ moiré
 cells, cut at `emax=-1.7`. Each route at each size is a fresh process on one core of a
-shared machine, so the times are indicative: the unfolded spectral function at one
-momentum (`delta=0.01`), the LDOS at one energy with `nk=1`, and the peak resident memory,
-of which about 340 MB is the imports. The projection includes building the supercell
+shared machine, so the times are indicative (the same run repeated moved by up to a factor
+2): the unfolded spectral function at one momentum (`delta=0.01`), the LDOS at
+$\omega=-1.9$ with `delta=0.02` and `nk=1`, and the peak resident memory, of which about
+340 MB is the imports. The KPM column is after the centering above. The projection includes building the supercell
 (0.02 to 0.35 s) and the matrix; "harmonic, dense" is the harmonic matrix diagonalized; the
 KPM and ARPACK column uses the sparse matrix, with `num_bands=10` for the LDOS.
 
 | cells | orbitals | kept | projection: kdos, LDOS, memory | harmonic, dense | harmonic, KPM and ARPACK |
 |---|---|---|---|---|---|
-| 9x9 | 1296 | 150 | 0.03 s, 0.03 s, 351 MB | 0.01 s, 0.02 s, 350 MB | 0.02 s, 0.01 s, 341 MB |
-| 15x15 | 3600 | 416 | 0.16 s, 0.21 s, 456 MB | 0.06 s, 0.12 s, 436 MB | 0.03 s, 0.02 s, 344 MB |
-| 21x21 | 7056 | 817 | 0.72 s, 0.98 s, 717 MB | 0.35 s, 0.61 s, 714 MB | 0.05 s, 0.04 s, 347 MB |
-| 31x31 | 15376 | 1771 | 10.9 s, 7.6 s, 1.1 GB | 3.1 s, 4.9 s, 1.1 GB | 0.10 s, 0.10 s, 356 MB |
-| 45x45 | 32400 | 3753 | 39.7 s, 43.0 s, 1.3 GB | 27.9 s, 33.7 s, 1.3 GB | 0.17 s, 0.22 s, 375 MB |
-| 91x91 | 132496 | 15320 | | | 0.63 s, 1.4 s, 470 MB |
-| 181x181 | 524176 | 60615 | | | 5.1 s, 11.9 s, 925 MB |
+| 9x9 | 1296 | 150 | 0.03 s, 0.03 s, 351 MB | 0.01 s, 0.02 s, 350 MB | 0.03 s, 0.02 s, 342 MB |
+| 15x15 | 3600 | 416 | 0.16 s, 0.21 s, 456 MB | 0.06 s, 0.12 s, 436 MB | 0.05 s, 0.04 s, 344 MB |
+| 21x21 | 7056 | 817 | 0.72 s, 0.98 s, 717 MB | 0.35 s, 0.61 s, 714 MB | 0.06 s, 0.07 s, 348 MB |
+| 31x31 | 15376 | 1771 | 10.9 s, 7.6 s, 1.1 GB | 3.1 s, 4.9 s, 1.1 GB | 0.12 s, 0.17 s, 356 MB |
+| 45x45 | 32400 | 3753 | 39.7 s, 43.0 s, 1.3 GB | 27.9 s, 33.7 s, 1.3 GB | 0.23 s, 0.35 s, 375 MB |
+| 91x91 | 132496 | 15320 | | | 0.82 s, 2.0 s, 471 MB |
+| 181x181 | 524176 | 60615 | | | 2.8 s, 9.2 s, 926 MB |
 
 The harmonic matrix itself is cheap: 0.01 s at 45x45 against 10.6 s for the projection,
 which at that size spends a quarter of its time building the matrix and the rest in the
 dense `eigh`. So the harmonic route alone gains a factor 1.4 to 3.5 at these sizes, and
-the KPM spectral function a factor 230 at 45x45, with no dense matrix: at 181x181 the
+the KPM spectral function a factor 170 at 45x45, with no dense matrix: at 181x181 the
 dense matrix would be 59 GB. The sparse matrix holds $N_b(1+4N_b)$ entries per momentum for
 four harmonics. Building the geometry and evaluating the function on its 524176 sites,
-in a Python loop as `add_onsite` does, took 4.8 s at 181x181, as long as the spectral
-function. The peak memory of the dense routes is the `eigh` and the chunks of real-space
-states of `state_chunks` ($2^{23}$ entries), not the matrix.
+in a Python loop as `add_onsite` does, took 4.8 s at 181x181, longer than the spectral
+function. The peak memory of the dense routes was not broken down: at 45x45 the matrix and
+its eigenvectors are about 450 MB, and the chunks of real-space states of `state_chunks`
+($2^{23}$ entries, 134 MB each) come on top.
 
 What ARPACK buys for the LDOS has a limit, measured at 31x31 at $\omega=-1.9$: the states
 left out still add their Lorentzian tails, a fraction of about $2\delta/(\pi D)$ with $D$
 the distance in energy covered by the kept states. With $\delta=0.005$ the error of the
 largest value was 87%, 48%, 10% and 1.6% for 10, 50, 200 and 800 states ($D=0.0009$,
 0.0037, 0.018, 0.079), in 0.09, 0.19, 1.7 and 95 s against 4.3 s dense; with
-$\delta=0.001$, 52%, 9.5%, 1.4% and 0.2%. So the `num_bands=10` column above times an
-LDOS that is 87% off, and the route pays only when $\delta$ is a few level spacings, or the
+$\delta=0.001$, 52%, 9.5%, 1.4% and 0.2%. So the `num_bands=10` LDOS of the table, at
+$\delta=0.02$, is far from converged and times only the ARPACK call, and the route pays
+only when $\delta$ is a few level spacings, or the
 system is too large for the dense `eigh`: the guide's figure at 45x45 takes 400 states and
 $\delta=0.001$, and is 1.5% off in its largest value and 2.9% in its mean. ARPACK with $k$
 near half the matrix is slower than the dense `eigh` (95 s for 800 of 1771). A converged
@@ -785,8 +794,8 @@ Each comes with a recommendation; they are handed over one at a time.
    and to be confirmed: the size of the supercell in the place of `hs` in
    `h.get_ultracell(nsuper,onsite=,exchange=)`, rather than a method of its own; the
    names `onsite=` and `exchange=`, after `add_onsite` and `add_exchange`; `mode="KPM"`
-   and `scale=None` (the Gershgorin bound plus `delta`) in `u.get_kdos_bands`, after
-   `h.get_kdos_bands`, whose default is `scale=10`; `num_bands=` in `u.get_ldos`, after
+   and `scale=None` (centered on the Gershgorin interval of the matrix) in
+   `u.get_kdos_bands`, after `h.get_kdos_bands`, whose default is `scale=10`; `num_bands=` in `u.get_ldos`, after
    `h.get_ldos`; `harmonic_cutoff=1e-14` as a constant of the module and not a keyword;
    the KPM and ARPACK modes accepted on the projection too, where they buy nothing, rather
    than refused; and `get_vev` and the mean field refused on the harmonic route.

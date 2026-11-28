@@ -351,8 +351,8 @@ $\pm\mathbf b_2/n$, and `u.modulation.nharmonics` gives that number.
 ![Unfolded spectral function and local density of states of a moire cell under a modulation over 45x45 moire cells.](img/ultracell_harmonics-dark.png#only-dark)
 
 On the left is the unfolded spectral function from `mode="KPM"`. Away from
-the band edges each band keeps its dispersion, cut into discrete levels
-spaced by the folding over $45\times45$ cells. At the bottom of the band,
+the band edges each band keeps its dispersion, and near $\Gamma$ it is cut
+into the discrete levels of the folding over $45\times45$ cells. At the bottom of the band,
 near $-2.2t$, and near $-2.0t$ at M, the band breaks into a ladder of flat
 levels. There the band is flat, so the potential and not the kinetic energy
 sets the levels, as near M in graphene above. With `mode="KPM"` the
@@ -385,7 +385,8 @@ The keywords that change the result:
   function in Chebyshev polynomials. Each level is a peak of half width
   `delta`, with the shape of the Jackson kernel instead of a Lorentzian
 - `scale=None` in `u.get_kdos_bands()`: with `mode="KPM"`, a bound of the
-  energies of the ultracell; `None` computes one
+  energies of the ultracell about zero; `None` finds the energy range of the
+  ultracell, so that every peak has the half width `delta`
 - `num_bands=None` in `u.get_ldos()`: keep only the `num_bands` states
   nearest the energy at each momentum, found with ARPACK
 

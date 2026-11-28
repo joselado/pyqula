@@ -785,9 +785,9 @@ already reached once.
   onsite potential and an exchange field and never builds the supercell
   (equal to the projection to 4e-15), `u.get_kdos_bands(mode="KPM")` from
   the factored moments of the KPM unfolding, and `u.get_ldos(num_bands=)`
-  from ARPACK (23 tests). Measured on the 16-orbital moire cell: 230 times
+  from ARPACK (23 tests). Measured on the 16-orbital moire cell: 170 times
   faster than the projection for the spectral function at 45x45 cells, and
-  524176 orbitals in 5 s per momentum; an ARPACK LDOS misses the Lorentzian
+  524176 orbitals in 3 s per momentum; an ARPACK LDOS misses the Lorentzian
   tails of the states left out, about 2 delta/(pi D). The same day the
   maintainer confirmed decision 3, the spectral function per unit cell.
   Open: the four cuts at which the shell does not hold the charge and two

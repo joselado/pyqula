@@ -160,18 +160,19 @@ def test_kpm_moments_are_the_exact_ones(model,emax):
     assert np.allclose(mus.real,exact,atol=1e-10*b0)
     assert np.allclose(mus.imag,0.,atol=1e-10*b0)
     # the public KPM mode is the series of these moments, at the scale
-    # given and at the default one, the largest absolute row sum
+    # given, about zero, and at the default one, centered on the spectrum of
+    # the ultracell; and the KPM of the dense matrix of the projection
     from pyqula.kpmtk.kernels import jackson_npol
-    from pyqula.ultracelltk.observables import spectral_bound
+    from pyqula.ultracelltk.observables import kpm_window
     energies,delta = np.linspace(-3.,3.,61),0.05
-    for s in [scale,None]:
-        sc = spectral_bound(H)+delta if s is None else s
-        assert sc>=np.max(np.abs(es)) # it bounds the spectrum
+    for s,uu in [(scale,u2),(None,u2),(scale,u1)]:
+        c,sc = (0.,s) if s is not None else kpm_window(H,delta)
+        assert sc>=np.max(np.abs(es-c)) # it bounds the spectrum
         npol = jackson_npol(sc,delta)
-        exact = np.array([np.sum(ws*np.cos(j*np.arccos(es/sc)))
+        exact = np.array([np.sum(ws*np.cos(j*np.arccos((es-c)/sc)))
             for j in range(2*npol)])
-        x,ref = kpm.moments_to_dos(exact,scale=sc,x=energies)
-        out = u2.get_kdos_bands(kpath=[p],energies=energies,delta=delta,
+        x,ref = kpm.moments_to_dos(exact,scale=sc,x=energies-c)
+        out = uu.get_kdos_bands(kpath=[p],energies=energies,delta=delta,
                 mode="KPM",scale=s,write=False)
         assert np.allclose(out[2],ref,atol=1e-8)
 
