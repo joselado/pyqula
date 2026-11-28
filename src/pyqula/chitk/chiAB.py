@@ -42,6 +42,8 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
        - q: q-vector of the response
        - nk: number of k-points for the integration
        - delta: imaginary part
+       - T: temperature of the occupations, equal to delta when None
+         (the Kubo family of temperaturetk/defaults.py)
        - A: first operator
        - B: second operator
        - projs: local projection operators
