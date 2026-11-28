@@ -394,6 +394,78 @@ keep the level spacing below $\delta$. This mode returns only the diagonal
 of the tensor, the off-diagonal entries are NaN, and it does not take a
 temperature.
 
+## Dielectric function
+
+We will now see how to obtain the dielectric function from the
+conductivity. An oscillating current is the time derivative of a
+polarization, $J=\partial_t P$, so the two responses are the same
+information. The relative dielectric tensor is
+
+$$
+\varepsilon_{ab}(\omega) = \varepsilon_\infty\,\delta_{ab}
++ \frac{i\,\sigma_{ab}(\omega)}{\varepsilon_0\,\omega} ,
+$$
+
+where $\varepsilon_\infty$ is the background of the bands that are not in
+the model and $\varepsilon_0$ is the vacuum permittivity. In the band modes
+the interband part is divided by $\omega+i\eta$ instead of $\omega$, with
+$\eta$ the broadening `delta`. The reason is that the Lorentzian tails of
+the interband lines give a small real conductivity even at $\omega\to0$,
+and divided by $\omega$ it would become a large absorption inside the gap.
+With $\omega+i\eta$ the limit $\omega\to0$ of an insulator is finite, and
+it is the static dielectric constant. The Drude part keeps $\omega$, so a
+metal has the usual form
+$1-\omega_p^2/[\omega(\omega+i\eta)]$, with $\omega_p$ the plasma
+frequency and $\eta$ the relaxation rate.
+${\rm Im}\,\varepsilon_{aa}$ is the absorption, and
+${\rm Re}\,\varepsilon_{aa}$ is the dispersion, the quantity that
+ellipsometry measures together with it.
+
+The dielectric function is dimensionless, so it needs the physical units
+of the model. `length_unit` is the length unit of the geometry in
+Angstrom, and `energy_unit` is the energy unit of the Hamiltonian in eV. A
+2D layer gives a sheet conductivity, and a dielectric function needs a
+volume. So in 2D we give `thickness`, the effective thickness of the layer
+in units of the geometry, for example the interlayer distance of the bulk
+crystal. This is `h.get_dielectric_function()`, here for a layer like
+hexagonal boron nitride:
+
+```python
+import numpy as np
+from pyqula import geometry
+g = geometry.honeycomb_lattice()
+h = g.get_hamiltonian(has_spin=False)
+h.add_sublattice_imbalance(1.0) # gap of 2t
+ws = np.linspace(0.,8.,161) # frequencies in units of t
+(ws,eps) = h.get_dielectric_function(energies=ws,nk=60,delta=0.1,
+          thickness=3.3/1.45,length_unit=1.45,energy_unit=2.3,component="xx")
+```
+
+Here the bond length is 1.45 Angstrom, $t=2.3$ eV and the layers are 3.3
+Angstrom apart. `eps` is a complex array with one value per frequency. At
+$\omega=0$ it is real, $\varepsilon=1.84$, the static constant of the
+layer. Below the gap, at $\omega<2t$, the absorption is small and
+${\rm Re}\,\varepsilon$ grows towards the gap, to 3.4 at $\omega=2t$.
+${\rm Im}\,\varepsilon$ has its maximum at $\omega=2.8t$, the transitions
+at the M point of the Brillouin zone. Just above it
+${\rm Re}\,\varepsilon$ goes below zero. Far above the bands
+$\varepsilon$ goes back to $\varepsilon_\infty=1$ from below, as for free
+charges. For a metal $\omega=0$ gives an error, because there the
+dielectric function diverges.
+
+Every keyword of `h.get_optical_conductivity()` works, so
+`integration="kpm"` gives the dielectric function of a large disordered
+supercell. The Chebyshev conductivity has no real part inside the gap, so
+there the whole conductivity is divided by $\omega$, and $\omega=0$ is not
+accepted. Below the gap it agrees with the band modes within 5 to 10%,
+because the line shapes of the two are different. The keywords that change
+the result are
+
+- `thickness`: the effective thickness of a 2D layer. The result goes as
+  its inverse.
+- `eps_inf`: the background $\varepsilon_\infty$, 1 by default.
+- `length_unit`, `energy_unit`: the units of the model.
+
 ## Second-harmonic generation
 
 We will now see the response at second order in the field. A crystal

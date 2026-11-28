@@ -712,6 +712,33 @@ Optional arguments:
 
 Returns energies and the response function
 
+## h.get_kpm_chi()
+Compute the response function $\chi_{AB}(\mathbf q,\omega)$ of the total
+operators $A$ and $B$ of a large sparse Hamiltonian from a Chebyshev
+expansion, without diagonalizing. It is the formula of `h.get_chi()`, with
+the same sign, for the operators summed over all the sites of the unit
+cell, so it is the response of the whole cell and not the average of one
+site. See [Response of a large system](charge-response.md#response-of-a-large-system).
+
+Optional arguments:
+
+- energies=None: the frequencies $\omega$
+- A=None, B=None: the two operators, a name of `h.get_operator()`, an
+  operator or a matrix of the unit cell (by default the identity)
+- q=None: the momentum transfer, by default zero
+- nk=1: k-points per direction
+- delta=0.1: the half width of the line of one transition, which sets the
+  number of polynomials
+- T=None: temperature, by default equal to `delta`
+- kernel="jackson": `"jackson"`, a Gaussian line, or `"lorentz"`, a
+  Lorentzian line
+- ntries=10, trace="stochastic", seed=None: the random vectors, or
+  `trace="exact"` for every basis vector
+- return_error=False: also return the statistical error
+
+Returns `(energies,chi)`, with `chi` complex of shape `(nw,)`. Nambu
+Hamiltonians raise `NotImplementedError`.
+
 ## h.get_spinchi_ladder()
 Compute the transverse spin susceptibility $\chi_{+-}(\mathbf q,\omega)$,
 dressed in the random phase approximation (RPA) with the Hubbard $U$ of a
@@ -1776,9 +1803,9 @@ Optional arguments:
   zero temperature only
 - delta=0.1: the half width of the line of one transition, which sets the
   resolution
-- kernel=None: the Jackson kernel, `"bastin"` only. `"lorentz"` is accepted,
-  but in this mode it gives a wrong $\sigma_{xx}$ (the Hall part is right),
-  so keep the default
+- kernel=None: the Jackson kernel, `"bastin"` only; `"lorentz"` gives a
+  Lorentzian line, and a gap then keeps a small $\sigma_{xx}$ from the tails
+  of the lines
 - ntries=10, trace="stochastic", seed=None: the random vectors, or
   `trace="exact"` for every basis vector
 - component=None: for example `"xy"` to return only that component;
@@ -1788,6 +1815,33 @@ Optional arguments:
 Returns a real array of shape `(3,3)`, or `(len(fermi),3,3)` for an array of
 Fermi levels, in the units of `h.get_optical_conductivity()`. With
 `"singleshot"` the off-diagonal entries are NaN.
+
+## h.get_dielectric_function()
+Compute the relative dielectric tensor from the optical conductivity,
+$\varepsilon_{ab}(\omega)=\varepsilon_\infty\delta_{ab}+i\sigma_{ab}(\omega)/(\varepsilon_0\omega)$,
+with the interband part of the band modes divided by $\omega+i\eta$ so that
+an insulator has a finite static constant at $\omega=0$.
+${\rm Im}\,\varepsilon_{aa}$ is the absorption and ${\rm Re}\,\varepsilon_{aa}$
+the dispersion. See
+[Dielectric function](optical-conductivity.md#dielectric-function).
+
+Optional arguments:
+
+- energies=None: the frequencies $\omega$; $\omega=0$ is accepted for an
+  insulator in the band modes only
+- thickness=None: the effective thickness of a 2D layer in units of the
+  geometry, required in 2D
+- length_unit=1.0: the length unit of the geometry in Angstrom
+- energy_unit=1.0: the energy unit of the Hamiltonian in eV
+- eps_inf=1.0: the background $\varepsilon_\infty$ of the bands not in the model
+- component=None: for example `"xx"`, to return only that component
+- return_error=False: also return the statistical error, with
+  `integration="kpm"` only
+
+Every other keyword goes to `h.get_optical_conductivity()`, so `integration`
+selects the band modes or `"kpm"`. Returns `(energies,epsilon)`, with
+`epsilon` complex and dimensionless, of shape `(nw,3,3)` or `(nw,)` with
+`component`. It is defined in 2D and 3D only.
 
 ## h.get_orbital_magnetization()
 Compute the total orbital magnetization of a finite flake,

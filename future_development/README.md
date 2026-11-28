@@ -440,10 +440,16 @@ already reached once.
   the bands, the f-sum rule and the Chern number up to 10^6 orbitals, with
   where a k-mesh still wins. Since 14 November 2026 also the reactive part
   (a Kramers-Kronig transform, with the Hall plateau at w -> 0 as a second
-  route) and the single-shot Kubo-Greenwood sigma_xx. Open: the GPU, the
-  SHG, and a wrong Kubo-Bastin sigma_xx with the Lorentz kernel (measured,
-  not repaired). Since 15 November 2026 also any temperature, below the
-  spacing of the energy nodes included.
+  route) and the single-shot Kubo-Greenwood sigma_xx. Since 15 November
+  2026 also any temperature, below the spacing of the energy nodes
+  included. On 28 November 2026 the Kubo-Bastin sigma_xx with the Lorentz
+  kernel was repaired (the symmetric part now from the Kubo-Greenwood term),
+  and two routes were built on the same engine: the dielectric function
+  `h.get_dielectric_function()` (any integration; the interband part of the band modes at w + i delta) and the
+  KPM response `h.get_kpm_chi()` of chitk/kpmchi.py, with H(k) and H(k+q).
+  Open: the GPU, the SHG, the static dielectric constant from the KPM
+  route, the Lorentz kernel of the response near the band edges, and the
+  cost of the Kramers-Kronig grid at small delta.
 
 - [`chebyshev_methods.md`](chebyshev_methods.md) -- the Chebyshev methods
   of seven papers, each read from its TeX source (the Kubo-Bastin moments,

@@ -176,6 +176,68 @@ See
 `jupyter-notebooks/functionalities/response_functions/04_operator_response.ipynb`
 for an executed notebook.
 
+## Response of a large system
+
+We will now see how to compute a response function of a system that is too
+large to diagonalize, such as a disordered supercell with $10^4$ sites or
+more. `h.get_kpm_chi()` computes the formula above for the total operators
+$A$ and $B$, summed over every site of the unit cell. It never diagonalizes:
+it writes the response with two delta functions, one of $H(\mathbf k)$ and
+one of $H(\mathbf k+q)$, and expands both in Chebyshev polynomials, as in
+[Kernel polynomial method](kpm.md). The trace is estimated with a few
+random vectors, so the cost grows linearly with the number of sites. The
+sign is the one of `h.get_chi()`. The normalization is not:
+`h.get_chi()` gives the response of one site, averaged over the sites,
+while `h.get_kpm_chi()` gives the response of the whole cell. For a chain
+with one site per cell, the two are the same after dividing by the number
+of sites.
+
+In a supercell we take the Gamma point, and a momentum of the original
+lattice enters through the operator. The density at momentum $q$ is
+$\rho_q=\sum_j e^{iqx_j}n_j$, and its response is the dynamical charge
+response, the quantity that inelastic X-ray and electron energy loss
+measure. Here for a chain of 2000 sites with Anderson disorder:
+
+```python
+import numpy as np
+import scipy.sparse as sp
+from pyqula import geometry
+g = geometry.chain().get_supercell(2000) # 2000 sites
+q = 2*np.pi*0.1 # momentum transfer, 0.1 of the Brillouin zone of the chain
+rhoq = sp.diags(np.exp(1j*q*g.r[:,0])) # density at q
+h = g.get_hamiltonian(has_spin=False,is_sparse=True)
+h.add_onsite(lambda r: 1.0*(np.random.random()-0.5)) # Anderson disorder
+ws = np.linspace(0.,3.,61)
+(ws,chi) = h.get_kpm_chi(energies=ws,A=rhoq,B=rhoq.conj(),delta=0.05,ntries=4)
+chi = chi/2000 # per site
+```
+
+`chi` is complex, with one value per frequency. Without disorder it is the
+response of the clean chain at $q$, and per site it agrees with
+`h.get_chi(q=[0.1,0.,0.])` within a few percent. All the weight of
+${\rm Im}\,\chi$ is then in one sharp line near the top of the
+electron-hole continuum, at $\omega\approx1.2t$. With the disorder the
+momentum is no longer conserved. The line becomes lower and wider, and part
+of its weight moves to lower frequencies. The real part changes much less.
+
+The line shape is the one of the kernel, as for the
+[conductivity of a large system](optical-conductivity.md#large-systems):
+`kernel="jackson"` gives a Gaussian line, and `kernel="lorentz"` a
+Lorentzian line, closer to `h.get_chi()`. Quantities that do not depend on
+the line shape, such as the static response or the weight in a window of
+frequencies, agree with `h.get_chi()` to better than one percent. The
+keywords are
+
+- `A`, `B`: a name of `h.get_operator()`, an operator or a matrix of the
+  unit cell. A spin operator needs a spinful Hamiltonian.
+- `q`: a momentum transfer between $\mathbf k$ and $\mathbf k+q$, for
+  `nk` larger than one.
+- `delta`: the half width of the line of one transition. It sets the number
+  of polynomials.
+- `ntries`: the number of random vectors. A large cell needs few, because
+  the trace self-averages.
+- `return_error`: also return the statistical error over the random vectors.
+
 ## RKKY interaction
 
 Now we use the static response to couple two magnetic impurities. A magnetic

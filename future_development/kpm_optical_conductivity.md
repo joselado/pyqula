@@ -249,6 +249,34 @@ The bands win in three places, and we record them plainly.
   not of the exact energies. The Jackson kernel gives a Gaussian line, narrower towards the band
   edges.
 
+### Time against the diagonalization at matched accuracy (28 November 2026)
+
+One core, an idle machine, the jitted kernels warmed up first. The model is the disordered gapped
+honeycomb of the mid-size section (sublattice imbalance 0.5, disorder 0.6) at the Gamma point,
+81 frequencies, delta = 0.05, T = 0.05. ED is `integration="grid"` at nk = 1 (diagonalization,
+velocities and the Lehmann sum). The KPM uses the Lorentz kernel (npol = 194), with the number of
+random vectors needed for a 2% error of the spectrum, n = (s1/0.02)^2 with s1 the measured
+one-vector spread relative to the peak, plus the reactive part once:
+
+| N | ED | KPM moments per vector | contraction per vector | reactive part | s1 | vectors for 2% | KPM total | ED/KPM |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 72 | 0.007 s | 0.04 s | 0.67 s | 6.7 s | 10% | 27 | 26 s | 1/3600 |
+| 288 | 0.13 s | 0.06 s | 0.65 s | 6.6 s | 7.4% | 14 | 17 s | 1/130 |
+| 512 | 0.73 s | 0.08 s | 0.95 s | 9.5 s | 8.9% | 20 | 30 s | 1/41 |
+| 1152 | 6.2 s | 0.13 s | 0.65 s | 6.7 s | 6.5% | 11 | 15 s | 1/2.5 |
+| 2592 | 58 s | 0.27 s | 0.93 s | 9.6 s | 4.8% | 6 | 17 s | 3.5 |
+| 4608 | 315 s | 0.46 s | 0.66 s | 6.7 s | 3.6% | 4 | 11 s | 28 |
+
+So below about 1500 orbitals the diagonalization is faster, and the crossover is between 1152
+and 2592. The ED time grows as N^3 (a factor 48 to 51 for each factor 4 in N), the moments
+linearly, and below 5000 orbitals the KPM time is dominated by what does not depend on N: the
+energy contraction of the moments at 81 frequencies (0.7 to 0.9 s per vector) and the
+Kramers-Kronig grid of the reactive part (7 to 10 s once). With `reactive=False` and the exact
+trace the small cells are cheaper, but the N^3 of ED still wins there. Sizes above 4608 were not
+timed in this run; the 10^5 and 10^6 orbital runs above need 16 to 193 s per vector where ED
+cannot run at all. The deviation of the 4-vector KPM mean from ED was 7 to 22% of the peak, the
+statistical error of 4 vectors plus the Lorentz line shape (2 to 5% with the exact trace).
+
 ## What is open
 
 - The GPU. The cost is a sparse product and a dense complex matrix product per block, the shape
@@ -350,7 +378,7 @@ What was measured:
 - At disorder of width 1.5 the result still changes with delta (0.55 and 0.32 at E_F = 0.5
   for delta = 0.05 and 0.02): the broadening is above the scattering rate there.
 
-## The Kubo-Bastin sigma_xx with the Lorentz kernel is wrong (found 14 November 2026, open)
+## The Kubo-Bastin sigma_xx with the Lorentz kernel was wrong (found 14 November 2026, repaired 28 November 2026)
 
 With `kernel="lorentz"`, `h.get_dc_conductivity()` gives a large negative sigma_xx, while the
 Hall part stays right:
@@ -368,8 +396,23 @@ The likely cause, not verified: the Bastin integrand carries 1/(1-e^2)^2, and it
 window starts at the bottom of the spectrum padded by 10 delta, which here is clamped at
 e = -1 + 1e-6. The Lorentz kernel leaves Lorentzian tails all the way to e = -1, where the
 factor is 1e12, while the Gaussian tails of Jackson vanish there. The existing Hall test uses
-Jackson, so nothing caught it. Not repaired: the options are a guard that refuses the Lorentz
-kernel in the Bastin route, or an integration that handles the end point.
+Jackson, so nothing caught it.
+
+Repaired on 28 November 2026. The cause was checked first: with `scale=8` instead of the
+default 3.15 (the lower end no longer clamped at e = -1) the Lorentz sigma_xx in the Haldane
+gap fell from -3.10 to 0.001, the same order as the Lorentz tail that `absorptive(w=0)` shows
+(1.5e-4 to 4e-3), and sigma_xy stayed at -1.00. A wider scale costs polynomials, so the repair
+is in the formula instead. The Fermi sea part of the Bastin formula is antisymmetric (Streda;
+Crepieux and Bruno, PRB 64, 014416 (2001)), so the symmetric DC tensor is the Kubo-Greenwood
+term alone. `bastin()` now keeps the antisymmetric part of the Bastin integral
+(`_bastin_integral`) and takes the symmetric part from `absorptive(w=0)` on the same moments.
+With Jackson nothing moves: on the disordered 18-orbital metal at four Fermi levels the
+symmetric part of the old integral equals the Kubo-Greenwood term to every digit shown, the
+symmetric sigma_xy (about -0.1, allowed since the disorder breaks C3) included, and that
+identity is now a test. With Lorentz, sigma_xx in the metal went from -5.06, -4.95, -4.79, -5.06
+to 0.25, 0.36, 0.52, 0.25 (Jackson 0.35, 0.30, 0.60, 0.33, a different line shape), and in the
+Haldane gap from -3.08 to 2.5e-4 with 2 pi sigma_xy = -1.003. The regression test fails on the
+old source (sigma_xx = -3.08).
 
 ## The finite temperature below the node spacing (built 15 November 2026)
 
@@ -414,3 +457,77 @@ Open:
   there.
 - `bastin()` and `sum_rule_weight()` sample f on their own nodes, and were not checked below
   their node spacing.
+
+
+## The dielectric function, built on 28 November 2026
+
+`h.get_dielectric_function()` (`conductivity.dielectric_function`) is
+eps_ab(w) = eps_inf delta_ab + i sigma_ab(w)/(epsilon_0 w), in SI from `length_unit` (Angstrom)
+and `energy_unit` (eV), with `thickness=` required in 2D and NotImplementedError in 0D and 1D. It
+takes every `integration=`. The units are pinned by a test against the plasma frequency of a
+single-band cubic metal from the f-sum rule evaluated in SI inside the test (t = 2 eV, a = 3 A),
+which agrees to 1e-4 relative.
+
+How the broadening enters, which took three tries:
+- Dividing the band sigma by the real w: the band modes are the analytic sigma(z) at
+  z = w + i delta, and below a gap their interband part is -i z chi_0, whose real part
+  delta chi_0 (the Lorentzian tails of the lines) gives Im eps ~ delta chi_0/w. Measured 1.7 at
+  w = 0.05 in the gapped honeycomb layer (gap 2t, delta = 0.1).
+- Dividing everything by z, the convention of `shg_susceptibility`: the insulator is right
+  (eps(0) real, 1.84), but the Drude part i D/z becomes -w_p^2/z^2, whose Im eps is exactly twice
+  Re sigma/(epsilon_0 w), not the Drude form 1 - w_p^2/(w (w + i delta)). And the KPM sigma,
+  causal on the real axis with broadened occupations, has no delta chi_0 below the gap, so
+  dividing it by z gave a negative absorption, Im eps = -1.1 at w = 0.1 on the 18-orbital cell
+  (and eps(0) = 1.19 against 3.77 from the bands).
+- What is built: in the band modes the interband part (intraband=False) is divided by z and the
+  intraband part (interband=False) by w, two calls of the conductivity; the KPM sigma is divided
+  by w, and w = 0 is refused there. At w = 0 in the band modes the Drude part is dropped when its
+  size near w = delta, fac sigma_intra(0)/delta, is below 1% of the rest (a gap at T > 0 keeps a
+  thermal Drude weight of order exp(-gap/2T)), and a metal raises. The tests pin each of the
+  three failures above.
+
+Measured: below the gap of the 18-orbital cell (Lorentz kernel, exact trace, delta = 0.05) the
+KPM eps has Im eps > 0 and Re eps within 5 to 10% of the bands (4.00 against 3.80 at w = 0.1,
+4.63 against 4.22 at w = 0.4); near the absorption peak the two differ by 9% of max|eps - 1|,
+since the two broadenings differ at order (delta/w)|eps - 1| on top of the kernel line shape.
+
+Open: the static constant from `integration="kpm"`. It would be the Kramers-Kronig transform of
+chi''(w') = Re sigma^H(w')/w', smooth at w' = 0 for an insulator; a metal, where chi'' carries
+the Drude peak over w', needs the intraband part separated, which the expansion does not do. Not
+built.
+
+## The KPM response chi_AB(q,w), built on 28 November 2026
+
+`h.get_kpm_chi()` (`chitk/kpmchi.py`) is the response of `chitk/chiAB.py` with its sign, its
+1/N_k normalization and its lattice Bloch gauge, for the total cell operators A and B (the sum of
+every entry of chiAB's `mode="matrix"`). The moments are mu_nm = Tr[A T_n(H(k+q)) B T_m(H(k))],
+with both Hamiltonians under one rescaling, and the spectral function
+S(w) = sum (f_i - f_j) A_ij B_ji delta(E_i - E_j - w) is `kpmkubo.absorptive` at -w times -w/pi.
+chi = P int S(w')/(w' - w) dw' - i pi S(w), with S on a grid over both signs of w', since for
+general A, B and H != H' neither mu^ba = (mu^ab)^T nor the continuation to negative frequencies
+of `reactive_part` holds.
+
+Measured on a 2x2 honeycomb supercell with a Haldane term and disorder, q = (0.25, 0.1), nk = 3,
+a random Hermitian cell operator: the moments equal those of the diagonalization to 3e-15; the
+spectral weight in four frequency windows equals the exact pair sums to 1.5% of the total
+(Jackson, npol = 800 and 400); the static Re chi(q,0) is -0.17987 against -0.17986 of chiAB at
+delta = 0.005 (Jackson, npol = 300). chiAB itself agrees with a direct Lehmann sum to 4e-14. On
+the clean chain of 2000 sites at q = 0.1 the KPM density response per site follows
+`h.get_chi(q=[0.1,0,0])` within 3% in Re chi.
+
+Open:
+- The Lorentz kernel is not the Lorentzian of chiAB. On the cell above it differs by 6 to 11% of
+  the peak at every delta (0.1 to 0.025), and its sum rule int S dw is 10% low, while Jackson
+  holds it to 0.2%. The Lorentz kernel is Lorentzian in theta = arccos x, so its width in energy
+  narrows as sqrt(1 - x^2), and a random onsite operator puts most of its weight on transitions
+  of |w| = 2 to 7, from states near the band edges. Widening the energy window of `absorptive`
+  to the whole rescaled interval changed nothing. For the conductivity, whose weight is in the
+  middle of the spectrum, the same kernel gives 2 to 5%. A kernel that is Lorentzian in energy
+  needs the resolvent coefficients of the single-shot route on one of the two indices.
+- The post-processing does not depend on N but is heavy at small delta: the principal value
+  grid at spacing delta/8 over both signs of w costs 2 (emax - emin)/(delta/8) calls of the
+  energy contraction, 45 s for one frequency at npol = 300 on the 8-orbital cell. The same holds
+  for `reactive_part` of the conductivity (8.8 s at npol = 193).
+- The local response chi_ii, the one chiAB's mode="trace" averages, would take the site vectors
+  as probes instead of random vectors; not built.
+- Nambu Hamiltonians raise NotImplementedError.
