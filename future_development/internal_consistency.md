@@ -307,3 +307,101 @@ temperature above).
 After it, the formalism keyword is the largest surface a user types, and the
 return containers are the item that most affects scripts written against the
 package.
+
+## Decided on 28 November 2026: one name per keyword, old names kept
+
+The maintainer approved one rule for the spellings and the call shapes above:
+nothing breaks now, every old name keeps working as a deprecated alias, and no
+return type changes. The temperature defaults were left to a separate change.
+What was done:
+
+- **One helper, `src/pyqula/keywords.py`.** `keywords.canonical(name,names)`
+  gives the spelling of a string option as its registry writes it, ignoring
+  case; an exact match wins, and an unknown or ambiguous name is returned as
+  it was, so the routine's own error, which lists the canonical names, still
+  fires. `keywords.deprecated_keywords(old="new")` is the decorator of a
+  renamed keyword: it maps the old name to the new one, warns with a
+  `PyqulaDeprecationWarning` (a subclass of `DeprecationWarning`) that names
+  both and points at the user's line, and raises `TypeError` when both are
+  passed. `keywords.Alias` converts the value where the meaning is inverted
+  (`silent=`) or the old name was a flag (`use_kpm=`). The mean-field loops
+  share three decorators of `scftk/oldnames.py`, so an old name is mapped
+  at whichever loop receives it first.
+- **Case.** Every registry check of a formalism name now calls
+  `canonical` first: `mode=` of the DOS, LDOS, multi-LDOS, k-resolved DOS,
+  Berry curvature, dc conductivity, orbital magnetization, QPI, real-space
+  Chern number and the self-energies; `integration=` of the DOS, LDOS, mean
+  field, Chern number, optics, SHG, anomalous Hall conductivity and response
+  functions; `backend=` and `mode=` of the Fermi surface; `kernel=` of the KPM,
+  of the simplex optics and response, of the BSE and of the response
+  winding; `mode=` of the exciton topology; `gauge=` of the SHG and the BSE;
+  `method=` of the excitonic optics; `mode=` of the total energy. So `"KPM"`,
+  `"kpm"` and `"Kpm"`, or `"Green"` and `"green"`, are the same.
+  `tests/guards/test_option_case.py` checks that no registry has two names
+  that differ only in case. The registries of physical objects were left
+  exact: operator names, k-point labels, mean-field guesses (`mf=`), pairing
+  symmetries and `h.extract()` quantities, since a name such as `"Sx"` or
+  `"K"` is a symbol rather than a formalism.
+- **The canonical names**, with the old one in brackets:
+  `constraints=` (`constrains=`) in every mean-field loop, the internal
+  functions and the module `mfconstrains` keeping their names;
+  `J1x=`...`J3z=` (`Jx1=`...`Jz3=`) in `get_exchange_mean_field_hamiltonian`,
+  the order of `get_combined_mean_field_hamiltonian`; `fermi=` (`mu=`) in the
+  mean field and in the nonlinear Drude conductivity, its components, orders
+  and Fermi volume, because about ten public routines took `fermi=` (anomalous
+  Hall, KPM dc and optical conductivity, orbital magnetization, sum rule,
+  total energy, KPM density and total energy, the correlation matrix, the
+  orbital expectation values) against five that took `mu=`; `maxiter=`
+  (`maxite=`) in the mean field and `bkt_temperature`; `tol=` (`maxerror=`)
+  in the mean field, the name the SCF object already stored it under
+  (`scf.tol`) and the jax solvers took it as; `verbose=` for `info=` (the same
+  meaning), `silent=` (the opposite) and `verbosity=` (the same integer
+  level); `mode="KPM"` (`use_kpm=True`) in `get_dos` and `get_kdos_bands`;
+  `ntries=` (`nrand=`) in `get_exciton_kdos_bands`, the number of random
+  vectors as every KPM routine calls it. `get_multildos` now takes
+  `verbose=True` and `get_qpi` `verbose=None`, both keeping what they printed
+  before, and `verbose=False` silences them.
+- **Moved to the new names**: every call inside the package, the guide
+  pages, the examples, the code cells of the notebooks (not re-executed) and
+  most of the tests. `tests/documentation/test_no_deprecated_keywords.py`
+  parses all of them and fails on an old name; `mu=` and `info=` are not in
+  its list, since they are also current names of other routines. The tests of
+  the aliases are `tests/guards/test_keyword_helpers.py`,
+  `tests/guards/test_verbose_aliases.py`, `tests/scf/test_keyword_aliases.py`,
+  `tests/conductivity/test_fermi_keyword_alias.py`,
+  `tests/kdos/test_kdos_use_kpm_alias.py`, the `use_kpm` test of `tests/dos`
+  and the `nrand` test of `tests/bse/test_bse_spectral.py`.
+
+Skipped, and why:
+
+- `tolerance=` is the tolerance of a quantics cross interpolation (and of
+  the Fermi-level search of the mean field), not the convergence threshold
+  that `tol=` is, so it keeps its name; the mean field takes both.
+- `use_kpm=` of `get_total_energy` stays: its `mode=` is the k-sampling
+  (`"mesh"`, `"random"`, `"integrate"`) and has no `"KPM"` value.
+- `info=` of `generic_densitydensity` is a second switch beside its integer
+  `verbose=` level, not a spelling of it. The `silent=` of `timing.Testimator`,
+  the progress bar, is internal. The vendored `qutecipytk` and `wannierpy`
+  keep their `verbosity=` and `maxiter=`.
+- `mu=` of the classical lattice gas is its own chemical potential, of a
+  model with no Fermi level, and stays.
+- `Jxr=`, `Jyr=`, `Jzr=` of `get_exchange_mean_field_hamiltonian` have no
+  counterpart in the combined mean field, so they keep their names.
+- `nsuper=`, `nrep=` and `n=` are three quantities, not one: the number of
+  Brillouin zones a k-map spans, the copies of the cell drawn in a real-space
+  map, and the size of a supercell.
+- `e=` against `energy=`: both are used by large families (the LDOS and the
+  Fermi surface against the Green's functions), and an alias on either side
+  would leave the other spelling in place in the routines below it.
+- `component=` against `components=` and `direction=` (the return containers
+  item) and `mode=` against `integration=` as two levels of one choice were
+  not touched: they change call shapes, not spellings.
+
+For the maintainer to decide:
+
+- `maxerror=` now warns on every mean-field call that passes it, and it is
+  the most visible keyword of the package. The aliases have no removal date.
+- A signature line that holds `T=` next to a renamed keyword (the
+  nonlinear Drude conductivity and `VJinteraction`, `Jinteraction`) was edited
+  in place, so it may conflict textually with the change of the temperature
+  defaults.

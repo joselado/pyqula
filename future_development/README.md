@@ -772,6 +772,17 @@ already reached once.
   is not an input any more (the number of polynomials follows from `scale`
   and `delta`).
 
+- [`internal_consistency.md`](internal_consistency.md), its last section --
+  the decision of 28 November 2026 on the spellings: one helper,
+  `keywords.py`, reads the formalism names (`mode=`, `integration=`,
+  `backend=`, `kernel=`) in any case and keeps every renamed keyword as a
+  deprecated alias. The canonical names are `constraints=`, `J1x=`, `fermi=`
+  (not `mu=`), `maxiter=`, `tol=` (the mean-field `maxerror=`), `verbose=`
+  (for `info=`, `silent=`, `verbosity=`), `mode="KPM"` (for `use_kpm=True`)
+  and `ntries=` (for `nrand=`). It lists what was skipped (`tolerance=`,
+  `nsuper=`/`nrep=`/`n=`, `e=`/`energy=`, the return containers) and why, and
+  leaves open whether and when the aliases are removed.
+
 - [`ultra_long_range.md`](ultra_long_range.md) -- the plan of 14 November
   2026 for the ultra long-range method of arXiv:2008.12573, the ultracell,
   in a tight-binding basis, and what its stage 1 built the same day
