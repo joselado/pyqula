@@ -51,14 +51,15 @@ def test_magnon_bands_of_a_v1_only_ferromagnet_come_from_the_pair_basis():
     site-basis spin vertex at all (V2K_matrix maps V_ij to exactly zero),
     so the default get_magnon_bands sums the ladder in the pair basis,
     where the Fock rung of V1 lives, and returns exactly what
-    method="pair" returns with the same arguments."""
+    method="pair" returns with the same arguments. Both take the
+    temperature of the mean-field loop by default."""
     h, mf = _seeded_chain(filling=0.1)
     scf = VJinteraction(h, V1=1.1, filling=0.1, mf=mf, nk=200, mix=0.2,
                          tol=1e-8, maxiter=1000)
     hmf = scf.hamiltonian
     kw = dict(nq=3, energies=np.linspace(0.01, 1.0, 40), delta=2e-2, nk=100)
     a = hmf.get_magnon_bands(**kw)
-    b = hmf.get_magnon_bands(method="pair", T=2e-2, **kw)
+    b = hmf.get_magnon_bands(method="pair", **kw)
     for x, y in zip(a, b):
         assert np.allclose(x, y)
 
