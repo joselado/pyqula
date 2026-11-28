@@ -1,6 +1,9 @@
 from __future__ import print_function,division
 from . import filewrite
 from . import keywords
+
+# the formalisms of kdos_bands, selected by mode=
+_KDOS_MODES = ("ED","green","KPM")
 import numpy as np
 from . import green
 from . import dos
@@ -227,7 +230,7 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
     write=False returns the three columns (position along the path,
     energy, kdos) without writing KDOS_BANDS.OUT, or the k-path files
     BANDLINES.OUT and KPOINTS_BANDS.OUT, to the working directory."""
-    mode = keywords.canonical(mode,("ED","green","KPM")) # any case
+    mode = keywords.canonical(mode,_KDOS_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.non_hermitian: # two spectral functions, and no Chebyshev one
         if mode=="KPM" or use_kpm:

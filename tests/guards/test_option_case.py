@@ -18,6 +18,10 @@ def _registries():
     from pyqula.topologytk import anomaloushall, orbitalmagnetization
     from pyqula.chitk import chiAB, qpi
     from pyqula.greentk import selfenergy
+    from pyqula import kdos, spectrum
+    from pyqula.fermisurfacetk import singlefs
+    from pyqula.bsetk import kernel as bsekernel
+    from pyqula.bsetk import gauge as bsegauge
     return [("dos modes",dos._dos_modes),
             ("dos integrations",dos._integrations),
             ("ldos integrations",ldos._integrations),
@@ -35,7 +39,16 @@ def _registries():
             ("response integrations",chiAB._integrations),
             ("response broadenings",chiAB._broadenings),
             ("QPI modes",qpi.QPI_MODES),
-            ("selfenergy modes",selfenergy._selfenergy_modes)]
+            ("selfenergy modes",selfenergy._selfenergy_modes),
+            ("Berry curvature modes",topology._BERRY_MODES),
+            ("kdos modes",kdos._KDOS_MODES),
+            ("ldos modes",ldos._LDOS_MODES),
+            ("multi-ldos modes",ldos._MULTI_LDOS_MODES),
+            ("Fermi surface modes",singlefs._FS_MODES),
+            ("Fermi surface backends",singlefs._FS_BACKENDS),
+            ("total energy modes",spectrum._TOTAL_ENERGY_MODES),
+            ("BSE kernels",bsekernel._kernel_terms),
+            ("BSE gauges",bsegauge._modes)]
 
 
 @pytest.mark.parametrize("label,names",_registries())
@@ -105,3 +118,32 @@ def test_kpm_kernel_in_any_case():
             kernels.damp(mus,kernel="jackson"))
     with pytest.raises(ValueError,match="jackson"):
         kernels.check_kernel("jacksn")
+
+
+def test_berry_curvature_and_total_energy_modes_in_any_case():
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_haldane(0.1)
+    k = [0.1,0.2,0.]
+    from pyqula import topology
+    b0 = topology.get_berry_curvature_path(h,kpath=[k],mode="Wilson",
+            write=False)
+    b1 = topology.get_berry_curvature_path(h,kpath=[k],mode="wilson",
+            write=False)
+    assert np.allclose(np.array(b0,dtype=float),np.array(b1,dtype=float))
+    e0 = h.get_total_energy(nk=4,mode="mesh")
+    e1 = h.get_total_energy(nk=4,mode="MESH")
+    assert np.isclose(e0,e1)
+
+
+def test_fermi_surface_mode_and_backend_in_any_case():
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    f0 = h.get_fermi_surface(nk=8,e=0.5,write=False)
+    f1 = h.get_fermi_surface(nk=8,e=0.5,write=False,mode="Eigen",
+            backend="GRID")
+    assert np.allclose(f0[2],f1[2])
+
+
+def test_bse_kernel_and_gauge_in_any_case():
+    from pyqula.bsetk import kernel, gauge
+    assert kernel.kernel_terms("None")==kernel.kernel_terms("none")
+    assert gauge.check_gauge("Phase")=="phase"

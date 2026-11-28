@@ -1,6 +1,9 @@
 # library to deal with the spectral properties of the hamiltonian
 from . import filewrite
 from . import keywords
+
+# the k-sampling of total_energy, selected by mode=
+_TOTAL_ENERGY_MODES = ("mesh","random","integrate")
 import numpy as np
 import scipy.linalg as lg
 import scipy.sparse.linalg as slg
@@ -292,7 +295,7 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
   complex eigenvalues whose real part lies below fermi, the real part of
   the biorthogonal expectation value of H in the state that
   densitymatrix.biorthogonal_dm describes, on the k-mesh only"""
-  mode = keywords.canonical(mode,("mesh","random","integrate")) # any case
+  mode = keywords.canonical(mode,_TOTAL_ENERGY_MODES) # any case
   if h.non_hermitian:
       if h.has_eh or use_kpm or nbands is not None or mode!="mesh":
           raise NotImplementedError("the total energy of a non-Hermitian "
@@ -380,8 +383,8 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
         raise NotImplementedError("the integrated total energy is only "
                 "implemented for 1d and 2d Hamiltonians")
   else:
-      raise ValueError("unknown mode; the total energy accepts 'mesh', "
-              "'random' and 'integrate'")
+      raise ValueError("unknown mode "+repr(mode)+"; the total energy "
+              "accepts "+", ".join(repr(m) for m in _TOTAL_ENERGY_MODES))
   return etot
 
 

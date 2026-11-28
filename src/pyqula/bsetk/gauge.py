@@ -80,11 +80,13 @@ def get_gauge_names():
 
 
 def check_gauge(mode):
-    """Refuse an unknown gauge before anything is diagonalized"""
+    """Refuse an unknown gauge before anything is diagonalized, and return
+    its canonical spelling"""
     mode = keywords.canonical(mode,_modes) # any case
     if mode not in _modes: raise ValueError("gauge must be one of %s or "
             "None, got %r"%(", ".join(repr(m) for m in get_gauge_names()),
                 mode))
+    return mode
 
 
 def fix_gauge(ck,groups,mode="phase",trials=None,refs=None,ek=None):

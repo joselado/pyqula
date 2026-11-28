@@ -1,5 +1,6 @@
 
 import numpy as np
+from .. import keywords
 from copy import deepcopy
 from scipy.sparse import issparse,csc_matrix
 from ..superconductivity import get_eh_sector
@@ -211,6 +212,7 @@ def get_constrain_names():
 known_constrains = get_constrain_names()
 
 
+@keywords.deprecated_keywords(constrains='constraints')
 def enforce_constrains(mf,h,constraints=[]):
     """Enforce every constrain of the list, by name (get_constrain_names()),
     on the mean field, and return it"""

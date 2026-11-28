@@ -1,5 +1,8 @@
 # library to calculate topological properties
 from . import keywords
+
+# the formalisms of the Berry curvature, selected by mode=
+_BERRY_MODES = ("Wilson","Green")
 from . import filewrite
 import numpy as np
 from scipy.sparse import bmat, csc_matrix
@@ -31,7 +34,7 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     BERRY_CURVATURE.OUT (and the path to the k-path files) unless
     write=False"""
     silent = not verbose # print the progress if verbose
-    mode = keywords.canonical(mode,("Wilson","Green")) # any case
+    mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator)
     kpath = klist.get_kpath(h.geometry,kpath=kpath,nk=nk,write=write) # take default kpath
@@ -48,7 +51,7 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
         b = fgreen(k)
       else:
         raise ValueError("unknown mode for the Berry curvature; the accepted "
-                "ones are 'Wilson' and 'Green'")
+                "ones are "+", ".join(repr(m) for m in _BERRY_MODES))
       return b
     if parallel.cores==1: # serial execution
       bs = []
@@ -354,7 +357,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
         nk=None,write=None):
     """ Calculates the chern number of a 2d system, and writes it to
     CHERN.OUT unless write=False"""
-    mode = keywords.canonical(mode,("Wilson","Green")) # any case
+    mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     from scipy import integrate
     if nk is not None: # every sibling Chern path takes one; this one cannot
@@ -383,7 +386,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
          return fgreen([x,y,0.])
       else:
         raise ValueError("unknown mode for the Berry curvature; the accepted "
-                "ones are 'Wilson' and 'Green'")
+                "ones are "+", ".join(repr(m) for m in _BERRY_MODES))
     c = integrate.dblquad(f,0.,1.,lambda x : 0., lambda x: 1.,epsabs=0.01,
                             epsrel=0.01)
     chern = c[0]/(2.*np.pi)
@@ -396,7 +399,7 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     """ Calculates the chern number of a 2d system. Unless write=False it
     also writes the Berry curvature on the mesh to BERRY_CURVATURE.OUT and
     the Chern number to CHERN.OUT"""
-    mode = keywords.canonical(mode,("Wilson","Green")) # any case
+    mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     c = 0.0
     ks = [] # array for kpoints
@@ -487,7 +490,7 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
 
     See tests/topology/test_chern_qtci_accuracy.py, which pins the smooth
     case and records the sharp-case limitation."""
-    mode = keywords.canonical(mode,("Wilson","Green")) # any case
+    mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .qtcitk.gkintegrate import gkorder_from_nk, integrate_robust
     operator = get_operator(h,operator) # accept a name, matrix or callable
@@ -502,7 +505,7 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
         elif mode=="Green": return fgreen([k[0],k[1],0.])
         else:
           raise ValueError("unknown mode for the Berry curvature; the "
-                  "accepted ones are 'Wilson' and 'Green'")
+                  "accepted ones are "+", ".join(repr(m) for m in _BERRY_MODES))
     c = integrate_robust(np.float64,f,GKorder,tolerance,**kwargs)
     c = c/(2.*np.pi) # normalize so that the integral gives an integer
     if write: open("CHERN.OUT","w").write(str(c)+"\n") # unless write=False
@@ -547,7 +550,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     b is the curvature per unit area of the reduced zone, whose area is
     one, and for a 2d Hamiltonian the window is a union of whole zones, so the
     Chern number of the occupied states is np.mean(b)/(2*np.pi)."""
-    mode = keywords.canonical(mode,("Wilson","Green")) # any case
+    mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator) # accept a name, matrix or callable
     # get the right kpoints
@@ -588,7 +591,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
            b = fgreen(k)
         else:
           raise ValueError("unknown mode for the Berry curvature; the "
-                  "accepted ones are 'Wilson' and 'Green'")
+                  "accepted ones are "+", ".join(repr(m) for m in _BERRY_MODES))
         return b
     from .topologytk.berry import use_berry_curvature_mesh
     if use_berry_curvature_mesh(h,mode=mode,window=window,max_waves=max_waves):

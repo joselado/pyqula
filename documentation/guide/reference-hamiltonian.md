@@ -703,6 +703,7 @@ Optional arguments:
   `h.get_ldos()` in that mode
 - operator=None: operator the LDOS is projected on
 - projection="TB": `"TB"` or `"atomic"`
+- verbose=True: with `False` nothing is printed
 
 ## h.get_chi()
 Compute a non-interacting response function between two operators $A$ and
@@ -1229,6 +1230,8 @@ Optional arguments:
   primitive cell, given as the linear size of the supercell (`np.sqrt(3)`
   for the $\sqrt3\times\sqrt3$ one)
 - write=True: with `False` no file is written
+- verbose=None: with `False` nothing is printed, with `True` the k-points
+  of `"pm"` are printed too
 
 ## h.get_qpi_impurity()
 Compute the quasiparticle interference with real impurities: they are put

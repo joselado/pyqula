@@ -180,10 +180,11 @@ class LazyKernel():
     with F[m,a] = conj(el[m,a]) ho[m,a]. Everything it needs comes from
     PairOracle, which diagonalizes only the k-points actually asked for."""
     def __init__(self,pb,W,Wx=None,kernel="full"):
-        from .kernel import kernel_terms
+        from .kernel import kernel_terms, get_kernel_names
+        from .. import keywords
         self.direct,self.exchange = kernel_terms(kernel)
         self.pairs = pb
-        self.kernel = kernel
+        self.kernel = keywords.canonical(kernel,get_kernel_names())
         self.W = W
         self.Wx = W if Wx is None else Wx
         self.norm = 1.0/pb.nkpoints

@@ -1,5 +1,9 @@
 from .. import filewrite
 from .. import keywords
+
+# how the spectral weight is computed (mode=) and sampled (backend=)
+_FS_MODES = ("full","eigen","lowest","det")
+_FS_BACKENDS = ("grid","qtci")
 import numpy as np
 from .. import algebra
 from .. import parallel
@@ -42,8 +46,8 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     in the same coordinates, as the primal cell's own, for any supercell
     matrix M."""
     info = verbose # print the progress
-    backend = keywords.canonical(backend,("grid","qtci")) # any case
-    mode = keywords.canonical(mode,("full","eigen","lowest","det")) # any case
+    backend = keywords.canonical(backend,_FS_BACKENDS) # any case
+    mode = keywords.canonical(mode,_FS_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = h.get_operator(operator) # get the operator
     if operator is not None: # operator given
@@ -129,8 +133,8 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
                 return 1./(np.abs(algebra.det(hk0))+delta)
 
     else: # unrecognized mode
-        raise ValueError("unknown mode; the Fermi surface accepts 'full', "
-                "'eigen', 'lowest' and 'det'")
+        raise ValueError("unknown mode "+repr(mode)+"; the Fermi surface "
+                "accepts "+", ".join(repr(m) for m in _FS_MODES))
   
   ##############################################
   

@@ -327,8 +327,8 @@ What was done:
   (`silent=`) or the old name was a flag (`use_kpm=`). The mean-field loops
   share three decorators of `scftk/oldnames.py`, so an old name is mapped
   at whichever loop receives it first.
-- **Case.** Every registry check of a formalism name now calls
-  `canonical` first: `mode=` of the DOS, LDOS, multi-LDOS, k-resolved DOS,
+- **Case.** The registry checks of the formalism names the users type most
+  now call `canonical` first: `mode=` of the DOS, LDOS, multi-LDOS, k-resolved DOS,
   Berry curvature, dc conductivity, orbital magnetization, QPI, real-space
   Chern number and the self-energies; `integration=` of the DOS, LDOS, mean
   field, Chern number, optics, SHG, anomalous Hall conductivity and response
@@ -341,7 +341,10 @@ What was done:
   that differ only in case. The registries of physical objects were left
   exact: operator names, k-point labels, mean-field guesses (`mf=`), pairing
   symmetries and `h.extract()` quantities, since a name such as `"Sx"` or
-  `"K"` is a symbol rather than a formalism.
+  `"K"` is a symbol rather than a formalism. Not folded yet, as options
+  without a registry of their own: `solver=` of the mean field, `gmode=` of
+  the Green's functions, and the `mode=` of `superfluid_weight`, `dos_site`,
+  `restricted_dm`, `set_average_filling` and `dos_impurity`.
 - **The canonical names**, with the old one in brackets:
   `constraints=` (`constrains=`) in every mean-field loop, the internal
   functions and the module `mfconstrains` keeping their names;
@@ -396,6 +399,16 @@ Skipped, and why:
 - `component=` against `components=` and `direction=` (the return containers
   item) and `mode=` against `integration=` as two levels of one choice were
   not touched: they change call shapes, not spellings.
+
+Two side effects:
+
+- The internal parameters were renamed with the public ones. The jax
+  solvers (`newton_solve` and the others), `broyden_mixing_solve` and
+  `enforce_constrains` keep their old name as an alias too; the progress bar
+  `timing.Testimator` takes `maxiter=` with no alias, since only the package
+  calls it.
+- `h.get_dos(use_kpm=True,mode="KPM")` used to run, and now raises
+  `TypeError`, as any call that gives an old and a new name together.
 
 For the maintainer to decide:
 

@@ -85,6 +85,7 @@
 # an external field, a spinless interaction).
 from __future__ import annotations
 import functools
+from .. import keywords
 from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names
 import warnings
@@ -384,6 +385,7 @@ def diff_mf_vec(x0, x1):
     return float(jnp.max(jnp.abs(x0 - x1)))
 
 
+@keywords.deprecated_keywords(maxite='maxiter')
 def newton_solve(step_vec, x0, maxiter=50, tol=1e-10, damping=1.0, verbose=0,
         max_backtrack=30, max_kicks=5, kick_steps=60, kick_mix=0.1):
     """Solve x = step_vec(x) with Newton's method on r(x) = step_vec(x) - x,
@@ -510,6 +512,7 @@ def _levenberg_marquardt_step(step_vec, x, J, r, m, merit, lam_factor=10.,
     return None
 
 
+@keywords.deprecated_keywords(maxite='maxiter')
 def newton_krylov_solve(step_vec, x0, maxiter=50, tol=1e-10, damping=1.0,
         verbose=0, max_backtrack=30, gmres_tol=1e-6, gmres_restart=20,
         gmres_maxiter=None, max_kicks=5, kick_steps=60, kick_mix=0.1):
@@ -619,6 +622,7 @@ def _levenberg_marquardt_step_matrix_free(step_vec, x, r, m, merit,
     return None
 
 
+@keywords.deprecated_keywords(maxite='maxiter')
 def levenberg_marquardt_solve(step_vec, x0, maxiter=200, tol=1e-8, verbose=0,
         lam0=1e-3, lam_factor=3.0, max_inner_tries=15, lsqr_iter_lim=20):
     """Matrix-free Levenberg-Marquardt on the residual r(x) = step_vec(x) - x,
@@ -731,6 +735,7 @@ def levenberg_marquardt_solve(step_vec, x0, maxiter=200, tol=1e-8, verbose=0,
         return x, maxiter, err < tol
 
 
+@keywords.deprecated_keywords(maxite='maxiter')
 def fsolve_solve(step_vec, x0, maxiter=2000, tol=1e-8, verbose=0,
         kick_steps=60):
     """Solve x = step_vec(x) with scipy.optimize.fsolve (MINPACK hybrj),
@@ -785,6 +790,7 @@ def fsolve_solve(step_vec, x0, maxiter=2000, tol=1e-8, verbose=0,
     return jnp.asarray(x_sol), nfev, ier == 1
 
 
+@keywords.deprecated_keywords(maxite='maxiter')
 def fixed_point_solve(step_fn, x0, mu, dirs, n, mix=0.3, maxiter=2000, tol=1e-5,
         verbose=0, callback_mf=None):
     """Linear-mixing fixed point, mirrors densitydensity.generic_densitydensity
@@ -814,6 +820,7 @@ def fixed_point_solve(step_fn, x0, mu, dirs, n, mix=0.3, maxiter=2000, tol=1e-5,
     return x, cur_mu, maxiter, False
 
 
+@keywords.deprecated_keywords(maxite='maxiter')
 def lbfgs_solve(loss_fn, x0, maxiter=2000, tol=1e-5, verbose=0, gtol=None):
     """Minimize loss_fn (any JAX-differentiable scalar function of x) with
     scipy.optimize.minimize's L-BFGS-B, using jax.grad (via

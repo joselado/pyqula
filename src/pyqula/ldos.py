@@ -1,6 +1,10 @@
 from __future__ import print_function
 from . import filewrite
 from . import keywords
+
+# the formalisms of get_ldos and multi_ldos, selected by mode=
+_LDOS_MODES = ("green","arpack","diagonalization","KPM")
+_MULTI_LDOS_MODES = ("diagonalization","KPM")
 import scipy.sparse.linalg as slg
 import scipy.linalg as lg
 from scipy.sparse import csc_matrix as csc
@@ -457,7 +461,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         take an operator with a matrix, and neither takes ks or random.
     """
     silent = not verbose # print the progress if verbose
-    mode = keywords.canonical(mode,("green","arpack","diagonalization","KPM")) # any case
+    mode = keywords.canonical(mode,_LDOS_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     integration = check_integration(integration)
     from .utilities import check_delta
@@ -536,8 +540,8 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
                 "npol, kpm_radius, scale and kpm_prec")
       d = ldos_map(h,[e],ks,delta=delta,operator=operator,**kpm)[0][0]
     else: # not recognized
-      raise ValueError("unknown mode %r; the LDOS accepts 'green', 'arpack', "
-              "'diagonalization' and 'KPM'" % (mode,))
+      raise ValueError("unknown mode %r; the LDOS accepts " % (mode,)
+              +", ".join(repr(m) for m in _LDOS_MODES))
     # write result
     if integration=="grid": d = spatial_dos(h,d) # spatially resolved DOS
     g = h.geometry  # store geometry
@@ -624,7 +628,7 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
   verbose: print the progress of the diagonalization and of the files
       written (True, the default); False prints nothing.
   """
-  mode = keywords.canonical(mode,("diagonalization","KPM")) # any case
+  mode = keywords.canonical(mode,_MULTI_LDOS_MODES) # any case
   write = filewrite.resolve(write,True) # the call, else the global switch
   integration = check_integration(integration)
   if operator is not None: operator = h.get_operator(operator) # resolve name
@@ -657,8 +661,8 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
             nk=nk,num_bands=num_bands,random=random,operator=operator,
             verbose=verbose)
   else:
-    raise ValueError("unknown mode %r; multi_ldos accepts 'diagonalization' "
-            "and 'KPM'" % (mode,))
+    raise ValueError("unknown mode %r; multi_ldos accepts " % (mode,)
+            +", ".join(repr(m) for m in _MULTI_LDOS_MODES))
   out = (h.geometry.x,h.geometry.y,np.array(energies),np.array(outs))
   if not write: return out
   _write_multi_ldos(h,energies,outs,es2,ys,nrep,verbose=verbose)

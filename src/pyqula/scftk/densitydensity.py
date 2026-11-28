@@ -609,6 +609,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     as the last entry of their vector, so their fixed point has the step
     at rest, and call fermi_level.step(x,dm,adaptive=False), a step that
     depends on x and dm alone, since they fit a model of that map."""
+    integration = keywords.canonical(integration,dm_integrations) # any case
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     reject_leftover_kwargs(kwargs)
