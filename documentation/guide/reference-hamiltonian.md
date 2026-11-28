@@ -778,9 +778,11 @@ Optional arguments:
 - RPA=True: dress the response with the RPA; `False` gives the bare one. An
   interaction between different sites is treated in the pair basis of
   `h.get_transverse_spinchi()`
-- T=None: temperature of the occupations, by default equal to `delta`. With an
-  interaction between different sites, by default the temperature of the
-  mean-field calculation that gave `h`
+- T=None: temperature of the occupations. With `RPA=True`, by default the
+  temperature of the mean-field calculation that gave `h`, so that the
+  Goldstone mode stays at zero energy, also in a metal. With `RPA=False`, or
+  for an `h` that does not come from a mean-field calculation, equal to
+  `delta`
 - chi_prec=None: precision of the sum, `"single"` or `"double"`. By default
   single on the GPU and double on the CPU (see [GPU](gpu.md))
 
@@ -824,6 +826,9 @@ Optional arguments:
   without it the vectors are the q-points themselves. For the default or a
   labeled path, the density of points, 20 when not given
 - energies, delta, nk: as above, for `method="rpa"`
+- T=None: for `method="rpa"` and `"pair"`, the temperature of the
+  occupations, by default the temperature of the mean-field calculation that
+  gave `h`, as in `h.get_spinchi_ladder()`
 - nk, n, channel, V: for `method="tdhf"`, the k-mesh (the same as in the
   mean-field calculation), the number of branches per q-point, the block
   (`"auto"`, `"spinflip"`, `"all"`), and an interaction instead of `h.V`
@@ -2350,7 +2355,9 @@ the couplings are given to `h.get_mean_field_hamiltonian()` as `J1`, `J2`,
 - `h2.get_spinchi_full(q=...,energies=...,delta=...,nk=...,RPA=True)`: the
   spin response, as `h.get_spinchi_full()`. After `decoupling="bond"`,
   `RPA=True` dresses the free spinon response $\chi_0$ with the exchange,
-  $\chi=\chi_0[1+J(\vec q)\chi_0]^{-1}$, and `RPA=False` returns $\chi_0$
+  $\chi=\chi_0[1+J(\vec q)\chi_0]^{-1}$, and `RPA=False` returns $\chi_0$.
+  After `decoupling="bond"`, both use `T=delta` when `T` is not given: this
+  mean field has no magnetic order, so it has no Goldstone mode to protect
 - `h2.get_rpa_stiffness(q,nk=60,delta=1e-3,T=None)`: after
   `decoupling="bond"`, the smallest eigenvalue of the static kernel
   $1+J(\vec q)\chi_0(\vec q,0)$. It is 1 without exchange and negative when

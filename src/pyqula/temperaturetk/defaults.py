@@ -1,7 +1,7 @@
 """The default temperature of each family of routines, in one place.
 
 T=None does not mean the same thing in every routine, because the
-routines need different things from the occupations. They come in four
+routines need different things from the occupations. They come in five
 families, listed in one table of the user guide (the temperature section
 of documentation/guide/optical-conductivity.md):
 
@@ -12,11 +12,11 @@ of documentation/guide/optical-conductivity.md):
   T=None is T=delta. Their intraband (Drude) channel, and the degenerate
   pairs of a susceptibility, are weighted by -df/dE, which is zero on every
   point of a k-mesh at T=0. T=delta resolves it on the same mesh that
-  resolves the broadening. Resolved by kubo_temperature. Two exceptions
-  keep a step: the pair-basis ladder of chitk/pairchi.py, whose Goldstone
-  zero needs the occupations the mean field was converged with (see
-  pair_chi0), and the dc conductivity of kpmkubo with mode="singleshot",
-  a formula at T=0.
+  resolves the broadening. Resolved by kubo_temperature. Two exceptions:
+  the spin responses dressed on a mean field (the family below), whose
+  Goldstone zero needs the occupations the mean field was converged
+  with, and the dc conductivity of kpmkubo with mode="singleshot", a
+  formula at T=0.
 - The Fermi-surface family, the dc routines weighted by -df/dE (or its
   derivatives) that have no broadening to follow (the Drude weight and
   its sum rule, the Berry curvature dipole, the nonlinear dc and the
@@ -26,14 +26,17 @@ of documentation/guide/optical-conductivity.md):
 - The Fermi-sea family, whose T=0 limit is exact on a mesh (the anomalous
   Hall conductivity, get_fermi4filling): T=None is FERMI_SEA_T, the step.
   Resolved by fermi_sea_temperature.
-- The responses dressed on a converged mean field with the pair-basis
-  ladder (chitk/pairchi.py, and the routes of chitk/spinchi.py that send
-  an interaction between different sites there: get_magnon_bands with
-  method="pair" or "rpa", get_spinchi_full, get_spinchi_ladder) read
-  h.temperature, the temperature the loop was converged at, since their
-  Goldstone zero is exact only with the occupations of the loop. Without
-  a mean-field temperature they keep their own default. Resolved by
-  mean_field_temperature.
+- The spin responses dressed on a converged mean field: the pair-basis
+  ladder (chitk/pairchi.py) and the RPA of chitk/spinchi.py on either
+  basis (get_magnon_bands with method="pair" or "rpa", get_spinchi_full
+  and get_spinchi_ladder with RPA=True, and get_iets_ldos and
+  get_qdos_iets built on them) read h.temperature, the temperature the
+  loop was converged at, since their Goldstone zero is exact only with
+  the occupations of the loop, in a metal. Without a mean-field
+  temperature they keep their own default (a step in pair_chi0, T=delta
+  on the routes of chitk/spinchi.py). The
+  bare responses (RPA=False, get_chi) and the bond-only spinon saddle
+  (h.site_spin_vertex) keep T=delta. Resolved by mean_field_temperature.
 - The density-matrix family (get_density_matrix, get_filling, get_vev,
   get_magnetization) reads h.temperature, the temperature the mean field
   was converged at. That rule lives in densitymatrix.default_smearing,

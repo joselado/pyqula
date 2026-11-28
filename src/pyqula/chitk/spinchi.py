@@ -68,6 +68,25 @@ def _use_pair_basis(H):
     return len(_interaction_matrices(H))>0 and not _is_site_local(H)
 
 
+def _site_route_kwargs(H,kwargs):
+    """The keyword arguments of the site-basis RPA of H, with T=None read
+    as the temperature of the mean-field loop of H (h.temperature,
+    temperaturetk.defaults.mean_field_temperature), as on the pair basis.
+    Without a loop T stays None, which chitk.chiAB.chiAB_q reads as
+    T=delta. The Goldstone zero of 1 - U chi0 at q=0 is exact only with
+    the occupations the loop was converged with: on a ferromagnetic
+    square-lattice Hubbard metal (U=8, filling 0.2, nk=30, loop at T=1e-7)
+    its residual is 3.3 delta at the temperature of the loop, and stays at
+    5.9e-2 at T=delta for delta = 1e-3 and 1e-4, the change of the moment
+    between the two occupations. A Hamiltonian marked H.site_spin_vertex=True (the
+    bond-only spinon saddle, see _use_pair_basis) keeps T=delta: its loop
+    has no magnetic channel, so no Goldstone zero ties the bubble to it."""
+    if getattr(H,"site_spin_vertex",False): return kwargs
+    T = mean_field_temperature(H,kwargs.get("T",None),None)
+    if T is None: return kwargs # chiAB_q reads it as T=delta
+    return dict(kwargs,T=T)
+
+
 _PAIR_ROUTE_KWARGS = ("energies","delta","nk","T","q","imode","ij_mode",
                       "chi_prec","integration")
 
@@ -215,8 +234,8 @@ def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
         return _pair_route_response(H,[spin_p],[spin_p.T],**kwargs)
     if RPA: # RPA mode
         U = _transverse_spin_K(H) # per-channel vertex, if the SCF kept one
-        if U is not None:
-            return chi_AB_RPA(H,A=sp,B=sm,V=U,**kwargs)
+        if U is not None: # dressed at the T of the mean-field loop
+            return chi_AB_RPA(H,A=sp,B=sm,V=U,**_site_route_kwargs(H,kwargs))
         _require_onsite_only_V(H) # raises for non-onsite H.V, see docstring
         U = H.V # get the interaction
         if U is not None: # finite interaction
@@ -229,6 +248,9 @@ def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
             # transforming a single q-summed matrix.
             U = {d: V2K_matrix(m) for d,m in U.items()}
     else: U = None # no RPA
+    # the dressed response takes the T of the mean-field loop, the bare
+    # one keeps T=delta
+    if U is not None: kwargs = _site_route_kwargs(H,kwargs)
     return chi_AB_RPA(H,A=sp,B=sm,V=U,**kwargs) # RPA interacting response
 
 
@@ -480,7 +502,10 @@ def spinchi_full(H,RPA=True,**kwargs):
         return _pair_route_response(H,_SPIN_OPS,_SPIN_OPS,**kwargs)
     Ss = _full_spin_operators(H)
     U = _full_spin_U(H) if RPA else None
-    return chi_ops_RPA(H,ops=Ss,V=U,**kwargs) # non-interacting response
+    # the dressed response takes the T of the mean-field loop, the bare
+    # one keeps T=delta
+    if U is not None: kwargs = _site_route_kwargs(H,kwargs)
+    return chi_ops_RPA(H,ops=Ss,V=U,**kwargs)
 
 
 def _map_over_q(f,qpath,**kwargs):
@@ -540,6 +565,7 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     if U is None: raise ValueError("Hamiltonian has no mean-field "
             "interaction (H.V); set one first, e.g. via "
             "get_mean_field_hamiltonian")
+    kwargs = _site_route_kwargs(H,kwargs) # T of the mean-field loop
     # the operator/projector tensor is q-independent: build it once and
     # reuse it at every q-point instead of rebuilding it from Ss each time
     pAs,pBs = build_ops_projectors(H,Ss)

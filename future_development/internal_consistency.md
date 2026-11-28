@@ -236,9 +236,107 @@ the default, so every pair-basis caller (`get_transverse_spinchi`,
 `get_spinchi_ladder` on an interaction between different sites follow it
 too. For a loop at the default T=1e-7 the bubble is the step it was, so the
 Goldstone measurement above is unchanged. The test is
-`tests/chi/test_pair_ladder_mean_field_temperature.py`. Not changed: the
-site-basis RPA of an onsite interaction, which keeps T=delta; whether its
-Goldstone zero in a metal has the same limit was not measured.
+`tests/chi/test_pair_ladder_mean_field_temperature.py`.
+
+Measured and decided on 28 November 2026: the site-basis RPA of an onsite
+U has the same limit, and follows the same rule. The quantity is the
+smallest |eigenvalue| of the full spin kernel 1 - U chi0 at q=0 and w=0
+(`chitk.rpa.rpa_kernel_ops` with `_full_spin_U`, the measure of
+`tests/chi/test_magnon_goldstone_doped_chain.py`), on mean fields with U
+only, converged by `get_mean_field_hamiltonian` at the default T=1e-7:
+
+| state | nk | delta | T=None (=delta) | T=h.temperature |
+|---|---|---|---|---|
+| square metal, U=8, filling 0.2, mz=0.038 | 30 | 1e-2 | 3.36e-2 | 3.31e-2 |
+| | | 1e-3 | 5.89e-2 | 3.31e-3 |
+| | | 1e-4 | 5.88e-2 | 3.31e-4 |
+| square metal, same, mz=0.061 | 40 | 1e-2 | 4.83e-2 | 2.04e-2 |
+| | | 1e-3 | 2.05e-2 | 2.04e-3 |
+| | | 1e-4 | 2.04e-2 | 2.04e-4 |
+| square metal, same, mz=0.045 | 60 | 1e-2 | 5.71e-2 | 2.78e-2 |
+| | | 1e-3 | 1.71e-2 | 2.78e-3 |
+| | | 1e-4 | 1.23e-2 | 2.78e-4 |
+| chain metal, U=3, filling 0.1, saturated | 200 | 1e-2 | 1.667e-2 | 1.666e-2 |
+| | | 1e-3 | 1.667e-3 | 1.667e-3 |
+| | | 1e-4 | 1.667e-4 | 1.667e-4 |
+| chain metal, same | 2000 | 1e-2, 1e-3, 1e-4 | 1.6666 delta | 1.6664 delta |
+| chain insulator, U=10, half filling, saturated | 200 | 1e-2, 1e-3, 1e-4 | 0.1 delta | 0.1 delta |
+| honeycomb Neel insulator, U=3 | 6 | 1e-2, 1e-3, 1e-4 | 2.6e-5, 2.6e-7, 2.2e-9 | the same |
+
+At the temperature of the loop the residual is delta/(U m) in every
+ferromagnet (3.31, 2.04, 2.78 and 1.667 times delta are 1/(U m)), and
+delta^2 in the Neel state, whose zero is double. At T=delta the square
+metal keeps a plateau, and the plateau is the closed form
+|1 - m(T)/m + i delta/(U m)| to four digits, with m(T) the moment of the
+occupations at T and the Fermi level of the loop (`get_vev("sz",T=delta)`):
+5.876e-2 against 5.876e-2 at nk=30, 2.039e-2 against 2.039e-2 at nk=40.
+For an onsite U the spin-flip pairs at q=0 are split by U m, so
+U chi0 = m(T)/m exactly. The mechanism is the mesh: the loop at T=1e-7
+leaves a shell of 8 degenerate k-points, 1.1e-7 from the Fermi level,
+partly filled, and any bubble temperature above 1e-7 fills it differently,
+a change of the moment of order 1/nk^2. The chains show nothing because
+their level spacing at the Fermi level (3.7e-2 at nk=200) is above every
+delta, and they are saturated; at nk=2000 a bubble at T=1e-2 gives 3.1e-4
+at delta=1e-4, against 1.67e-4. The analogue of the 0.044 of the pair
+basis is T=1e-2 on the square metal at nk=60: 5.0e-2 at delta = 1e-3 and 1e-4. The
+square moment is not converged in nk (0.038, 0.061, 0.045), which does not
+matter here: the rule is about the bubble matching its own loop. Through
+the public route, the lowest pole of `h.get_magnon_bands()` at q=0 on the
+square metal at nk=30 is 1.8e-2 at T=delta for delta = 1e-3 and 1e-4, a
+gap, and 3.3e-6 and 3.3e-8 at the T of the loop, delta^2/(U m).
+
+What was built. `chitk.spinchi._site_route_kwargs` resolves T=None with
+`mean_field_temperature(H,T,None)` and passes the result down, so a
+Hamiltonian without a loop still reaches `chiAB_q` with T=None, which is
+T=delta, and the delta default is not written twice. It is applied in the
+dressed site-basis branches only: `spinchi_full` and `spinchi_ladder` with
+RPA=True and an interaction, and `magnon_bands`. `get_iets_ldos` and
+`get_qdos_iets` call `get_spinchi_full`, so they follow. The test is
+`tests/chi/test_site_rpa_mean_field_temperature.py`. It checks the closed
+forms above on the square metal at nk=30, the magnon gap at T=delta, that
+T=None is T=h.temperature, that RPA=False and a Hamiltonian without a loop
+keep T=delta, and the insulator control.
+
+Not changed, and why:
+
+- The bare responses (`get_chi`, RPA=False). The measurement says keep
+  T=delta. On the square metal at nk=30, the bare chi_zz at q=0 and w=0 is
+  -0.096 at T=delta and -4.2e3 at T=1e-7: the shell at the Fermi level gives
+  -df/dE of order 1/T. A bare response has no zero to protect, and at
+  T=delta the mesh resolves its Pauli term.
+- That same term is the price of the new default on the dressed response.
+  The dressed chi_zz at q=0, w=0 goes from 0.18 at T=delta to 0.0625 at
+  T=1e-7, which is 1/(2U), set by the 1/T term. Away from q=0 the change is
+  small: the magnon poles at q=0.1 move by 4 percent (0.2058 to 0.1968).
+  The guide tells the reader to pass T=delta for the static longitudinal
+  response at q=0 of a metal.
+- The bond-only spinon saddle (`h.site_spin_vertex`), on both of its
+  branches (`localspinchi.spin_chi` and the site basis): its loop has no
+  magnetic channel and no Goldstone zero ties the bubble to it, and the
+  local branch of `SpinonHamiltonian.get_spinchi_full` would otherwise give
+  another number than the generic one for the same call.
+- `get_rpa_kernel_poles` and `chitk.rpa` themselves (a generic kernel with
+  an explicit V, charge by default), the density RPA and the plasmons (an
+  explicit V1, no Goldstone mode), `moment_spinchi` of the Kondo lattice
+  (its own vertex, T=delta), `kernelchern` and `responsewinding`.
+
+A test that moved: `tests/chi/test_chi_gpu.py` compared the CPU and the
+jax backend on a doped ferromagnetic chain (nk=4) at the default T, and at
+the loop temperature the dressed comparison failed its 1e-10 (double) and
+1e-3 (single) tolerances. That chain has levels at the Fermi energy, so at
+T=1e-7 its bare response at q=0 is 7.7e4 and the RPA cancels it to 0.6. The
+bare responses of the two backends agree to 2.8e-14 at every T, and the
+dressed ones to 3.7e-8 at T=1e-7, 3.7e-11 at 1e-4, 3.7e-12 at 1e-3 and 7e-14
+at 0.05, the 1/T of the condition of the dressing, not a defect of either
+kernel. The two comparison tests now pass T=delta, and a new one checks the
+agreement at the default to 1e-11 times that condition number.
+
+Open, not fixed: TDHF has the same limit on this state.
+`h.get_goldstone_residual(nk=30,metal=True)` on the square metal is
+1.78e-2, the gap of the RPA pole at T=delta, because `metal=True` decides
+the occupied set per k-point with integer occupations, while the loop
+filled the shell at the Fermi level partly. On a mesh whose loop leaves a
+partly filled shell, the TDHF metal mode is not a reference.
 
 What was not placed in a family, and was left as it is: the topological
 invariants of response kernels (`chitk/kernelchern.py`, T=0, and

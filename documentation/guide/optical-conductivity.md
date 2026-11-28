@@ -148,11 +148,12 @@ opposite charge, so the current is not $i[H,r]$.
 Every response routine takes a temperature `T`, the temperature of the
 occupations $f_n$. When you do not give it, the routine uses a default, and
 the default depends on what the routine needs from the occupations. There
-are four families, one default each:
+are five families, one default each:
 
 | Family | Methods | `T` when not given |
 |---|---|---|
-| Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_densitychi_RPA()`, `h.get_magnon_bands()` | `delta` |
+| Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, `h.get_densitychi_RPA()`, and the spin responses below with `RPA=False` | `delta` |
+| Spin responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()` | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
 | Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$ |
 | Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
 | Ground-state expectation values | `h.get_density_matrix()`, `h.get_filling()`, `h.get_vev()`, `h.get_magnetization()` | the temperature of the mean-field calculation that gave `h`, and almost zero for any other `h` |
@@ -161,24 +162,30 @@ The responses with a broadening use $T=\delta$ because their intraband
 (Drude) part is weighted by $-\partial f/\partial E$, which at $T=0$ is a
 delta function at the Fermi energy, and no point of a k-mesh falls on it. So
 a metal at $T=0$ loses its Drude peak, while at $T=\delta$ the mesh that
-resolves the broadening resolves it too. There are two exceptions.
+resolves the broadening resolves it too. There is one exception:
 `h.get_dc_conductivity(mode="singleshot")` is a formula at zero temperature.
-The magnons of a mean field with an interaction between different sites
-use the temperature of the mean-field calculation that gave `h`. This is the
-case of `h.get_transverse_spinchi()` and `h.get_magnon_bands(method="pair")`,
-and of `h.get_magnon_bands()`, `h.get_spinchi_full()` and
-`h.get_spinchi_ladder()` when the interaction couples different sites. They
-dress a converged mean field, and its Goldstone mode has zero energy only
-when the bubble has the occupations of the self-consistent loop. For an `h`
-that does not come from a mean-field calculation, the first two use a step,
-$T=0$, and the others use $T=\delta$.
+
+The spin responses dressed with the RPA on a mean field use the temperature
+of the mean-field calculation that gave `h`, for an onsite $U$ and for an
+interaction between different sites. Their Goldstone mode has zero energy
+only when the bubble has the occupations of the self-consistent loop. In an
+insulator the temperature changes no occupation, so the choice does not
+matter. In a metal it does. The loop runs at almost zero temperature, and on
+a k-mesh it can leave a group of degenerate k-points at the Fermi energy
+partly filled. Any other temperature fills them differently, so the bubble
+at $T=\delta$ has another magnetization, and the magnon at $\mathbf q=0$ keeps
+a gap that does not close as $\delta\to 0$. There is a price. At the
+temperature of the loop, these degenerate k-points give the static
+longitudinal response $\chi_{zz}(\mathbf q=0,\omega=0)$ of a metal a term
+of order $1/T$. For that quantity, pass `T=delta` yourself. Without the RPA,
+`RPA=False`, the response uses $T=\delta$.
 
 The Fermi-surface quantities have no broadening to follow, so they share one
 value. A mesh resolves them when its energy spacing is below $T$: for a lower
 temperature, increase `nk` with it. The Fermi-sea quantities have an exact
-limit at $T=0$, the step. Apart from these magnons, the response routines
-do not read the temperature of a mean-field calculation. For a converged `h2`,
-`h2.get_magnetization()` is at the temperature of the self-consistent loop,
+limit at $T=0$, the step. Apart from the dressed spin responses, the
+response routines do not read the temperature of a mean-field calculation.
+For a converged `h2`, `h2.get_magnetization()` is at the temperature of the self-consistent loop,
 while `h2.get_optical_conductivity()` is at `T=delta`, unless you pass `T`.
 
 ## Small broadening

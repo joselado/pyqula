@@ -2,10 +2,11 @@
 
 Every susceptibility that takes a broadening delta reads T=None as
 T=delta (the Kubo family of temperaturetk/defaults.py), with one exception:
-the pair-basis ladder of chitk.pairchi keeps a step, since its callers
-build 1 + K chi0 on a converged mean field and the Goldstone zero needs
-the occupations of the loop (tests/chi/test_pair_basis_rpa.py checks the
-zero). A step has f'=0, so in a metal at q=0 the pair basis at T=None has
+the spin responses dressed on a converged mean field read h.temperature,
+since their Goldstone zero needs the occupations of the loop
+(tests/chi/test_pair_ladder_mean_field_temperature.py and
+tests/chi/test_site_rpa_mean_field_temperature.py), and without a loop the
+pair-basis ladder of chitk.pairchi keeps a step. A step has f'=0, so in a metal at q=0 the pair basis at T=None has
 no Pauli term, while chiAB_q at T=None has it: the two agree when the pair
 basis is given T=delta. The RKKY coupling has no broadening and shares the
 default of the Fermi-surface routines.

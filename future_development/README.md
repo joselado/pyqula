@@ -765,9 +765,14 @@ already reached once.
   broadening, 0.05 for the Fermi-surface routines, 0 for the Fermi-sea ones,
   `h.temperature` for the density matrix), held in
   `temperaturetk/defaults.py`, with the list of every default that moved,
-  the step kept in the pair-basis ladder for its Goldstone mode, the
-  routines left outside the families, and the open question of reading
-  `h.temperature` in the responses dressed on a mean field. Two lines of `CLAUDE.md` that said the
+  the routines left outside the families, and the decision of the same day
+  that the spin responses dressed on a mean field read `h.temperature`: the
+  pair-basis ladder first, then the site-basis RPA of an onsite U, measured
+  T-limited on a square-lattice Hubbard metal (the Goldstone residual stays
+  at 5.9e-2 for every delta at T=delta, and is 3.3 delta at the T of the
+  loop), with its price, a 1/T term in the static longitudinal response at
+  q=0 of a metal, and the open finding that TDHF with `metal=True` has the
+  same 1.8e-2 gap on that state. Two lines of `CLAUDE.md` that said the
   mutators return what they modify, which they do not, were corrected on 28
   November 2026. It also records two bugs of
   the KPM density of states found on the way: a value that depended on how

@@ -179,7 +179,9 @@ def test_spinchi_full_matches_the_double_precision_cpu(system, q, rpa, chi_prec,
     backends, including the RPA dressing"""
     pytest.importorskip("jax")
     h = SYSTEMS[system]()
-    kw = dict(q=q, nk=NK, energies=ENERGIES, delta=DELTA, RPA=rpa)
+    # T=delta and not the default, the temperature of the loop: see
+    # test_the_dressed_metal_at_the_loop_temperature_agrees_to_its_condition
+    kw = dict(q=q, nk=NK, energies=ENERGIES, delta=DELTA, RPA=rpa, T=DELTA)
     _, cpu = h.get_spinchi_full(**kw)
     with gpu_backend(on_gpu):
         _, got = h.get_spinchi_full(chi_prec=chi_prec, **kw)
@@ -196,12 +198,38 @@ def test_spinchi_ladder_matches_the_double_precision_cpu(system, chi_prec,
                                                          tol_bare, tol_rpa, on_gpu):
     pytest.importorskip("jax")
     h = SYSTEMS[system]()
-    kw = dict(q=[0.2, 0.1, 0.], nk=NK, energies=ENERGIES, delta=DELTA)
+    kw = dict(q=[0.2, 0.1, 0.], nk=NK, energies=ENERGIES, delta=DELTA,
+              T=DELTA) # as in test_spinchi_full_matches_the_double_precision_cpu
     _, cpu = h.get_spinchi_ladder(**kw)
     with gpu_backend(on_gpu):
         _, got = h.get_spinchi_ladder(chi_prec=chi_prec, **kw)
     cpu, got = np.array(cpu), np.array(got)
     assert np.max(np.abs(cpu - got)) < tol_rpa*np.max(np.abs(cpu))  # RPA=True
+
+
+def test_the_dressed_metal_at_the_loop_temperature_agrees_to_its_condition():
+    """At its default T the dressed spin response of a mean field takes the
+    temperature of the loop, here 1e-7. The doped chain has levels at the
+    Fermi energy, so its bare response at q=0 is of order 1/T (7.7e4) and
+    the RPA cancels it down to 0.6: the dressing multiplies the rounding of
+    either backend by kappa = max|chi0|/max|chi|, 1.2e5. Measured, the bare
+    responses agree to 2.8e-14 at every T and the dressed ones to 3.7e-8 at
+    T=1e-7, 3.7e-12 at T=1e-3 and 7e-14 at T=0.05, the 1/T of kappa. So the
+    two backends agree to the conditioning of the dressing, which is what
+    this checks; the tests above compare them at T=delta, where it is of
+    order one."""
+    pytest.importorskip("jax")
+    h = SYSTEMS["metallic"]()
+    kw = dict(q=[0., 0., 0.], nk=NK, energies=ENERGIES, delta=DELTA)
+    # the bare response keeps T=delta by default, so its T is given here
+    _, bare = h.get_spinchi_full(RPA=False, T=h.temperature, **kw)
+    _, cpu = h.get_spinchi_full(**kw)
+    with gpu_backend(True):
+        _, got = h.get_spinchi_full(chi_prec="double", **kw)
+    bare, cpu, got = np.array(bare), np.array(cpu), np.array(got)
+    kappa = np.max(np.abs(bare))/np.max(np.abs(cpu))
+    assert kappa > 1e3 # the loop temperature, not T=delta
+    assert np.max(np.abs(cpu - got)) < 1e-11*kappa*np.max(np.abs(cpu))
 
 
 def test_the_kernel_is_compiled_once_for_a_whole_q_scan():
