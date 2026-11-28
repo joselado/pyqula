@@ -17,7 +17,9 @@ from pyqula import geometry
 from pyqula.scftk.densitydensity_kpm import get_dm_kpm
 from pyqula.scftk.densitydensity import get_dc_energy, get_mf
 
-common = dict(tol=1e-4, mix=0.5, maxiter=150, verbose=0,
+# a small mix, because the V1 case at quarter filling is a metal, and there
+# the KPM loop does not converge with mix=0.5
+common = dict(tol=1e-4, mix=0.2, maxiter=150, verbose=0,
               return_total_energy=True)
 # load_mf only exists in the KPM engine, which otherwise starts from a
 # stale MF.pkl left in the directory; the exact engine (VJinteraction)
@@ -80,7 +82,10 @@ print("[2d:U] KPM <|m_z|> =", np.mean(np.abs(hkpm_u.get_magnetization()[:,2])))
 
 # Case 2: first-neighbor V1 interaction at quarter filling, seeded with a
 # charge-density-wave (sublattice imbalance) initial guess, as in
-# examples/2d/honeycomb_quarter_filling_UV
+# examples/2d/honeycomb_quarter_filling_UV. Without U the CDW does not
+# survive, and both methods end in the same uniform metal. In a metal the
+# cross-check is looser: at a fixed Fermi level the KPM broadening changes
+# the charge a little (2% at npol=150), and this goes down as npol grows.
 def honeycomb_v1_guess():
     h = honeycomb()
     h0 = h.copy()
