@@ -210,6 +210,77 @@ See `examples/classicalspin/perpendicular/main.py`.
 Returns the perpendicular unit vector, or (for `most_perp_basis`) the
 vectors in the rotated basis
 
+## spinwaves.SpinModel functions and methods
+
+A `spinwaves.SpinModel` is a model of local moments for linear spin waves,
+
+$$H=\frac{1}{2}\sum_{i\neq j}\mathbf S_i^T J_{ij}\mathbf S_j-\sum_i \mathbf h_i\cdot\mathbf S_i ,$$
+
+with each bond counted once, $J>0$ antiferromagnetic and the spin length of
+each site in `sm.spins`, 1 by default. It is built with
+`sm = spinwaves.SpinModel(g)` on a two-dimensional geometry. See
+[Spin susceptibility, RPA and magnons](spin-response.md#spin-waves-of-local-moments).
+
+### sm.add_exchange()
+Add an exchange coupling. Several calls add up.
+
+Arguments:
+
+- J: a function `J(r1,r2)` of the two positions that returns a number (a
+  Heisenberg coupling) or a $3\times3$ tensor, with
+  `J(r2,r1)` the transpose of `J(r1,r2)`
+
+Optional arguments:
+
+- rcut=None: every pair of sites up to this distance is coupled, the
+  periodic images included; `None` is 3.0
+
+Modifies `sm` in place, no return value
+
+### sm.add_field()
+Add the Zeeman term $-\mathbf h\cdot\mathbf S_i$. Several calls add up.
+
+Arguments:
+
+- h: a 3-vector, the same on every site, or one 3-vector per site
+
+Modifies `sm` in place, no return value
+
+### sm.get_magnon_energies()
+Return the magnon energies at one momentum, from the linear spin waves
+around a classical state.
+
+Optional arguments:
+
+- q=[0.,0.,0.]: the momentum, in units of the reciprocal lattice vectors
+- directions=None: the classical state, one 3-vector for every site or one
+  per site; `None` is along the field. It must be a stationary state, and
+  the spin waves must have no zero mode, otherwise `ValueError` is raised
+
+### sm.get_magnon_chern()
+Return the Chern number of a group of magnon bands of the linear spin waves,
+with the sign of `h.get_chern()`.
+
+Optional arguments:
+
+- directions=None: as in `sm.get_magnon_energies()`
+- bands=(0,), nq=12, shift=(0.,0.), tol=1e-6, full_output=False: as in
+  `h.get_magnon_chern()`
+
+### sm.get_magnon_thermal_hall()
+Return the thermal Hall conductivity $\kappa_{xy}$ of the magnons of the
+linear spin waves, with $k_B=\hbar=1$ and per layer, from every magnon band.
+
+Optional arguments:
+
+- T=1.0: the temperatures, a number or a list
+- directions=None: as in `sm.get_magnon_energies()`
+- nq=24, shift=(0.,0.): the mesh of $\mathbf k$
+- method="plaquette": `"plaquette"` for the Berry fluxes of the plaquettes
+  of the mesh, or `"derivative"` for the curvature at each point of the mesh
+  from the derivatives of the spin-wave Hamiltonian
+- tol=1e-6, full_output=False: as in `h.get_magnon_thermal_hall()`
+
 ## LatticeGas functions and methods
 
 A `LatticeGas` is a classical lattice gas with occupations $n_i=0,1$ and

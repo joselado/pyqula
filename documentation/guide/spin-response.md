@@ -609,6 +609,174 @@ See `examples/2d/magnon_chern/main.py` for a runnable script, and
 `jupyter-notebooks/functionalities/topological_characterization/15_magnon_exciton_chern.ipynb`
 for an executed notebook.
 
+### Spin waves of local moments
+
+We will now see how to compute the magnons of a model of local moments, with
+`spinwaves.SpinModel`. The model is
+
+$$
+H=\frac{1}{2}\sum_{i\neq j}\mathbf S_i^T J_{ij}\mathbf S_j
+-\sum_i \mathbf h\cdot\mathbf S_i ,
+$$
+
+where $J_{ij}$ is a $3\times3$ exchange tensor for the pair of sites $i$ and
+$j$, and $\mathbf h$ is the magnetic field. Each bond is counted once, and
+$J>0$ is antiferromagnetic. The tensor holds the Heisenberg coupling, the
+Kitaev and $\Gamma$ terms, and the Dzyaloshinskii-Moriya vector
+$\mathbf D$ in its antisymmetric part, $J^{xy}=D_z=-J^{yx}$. We expand the
+spins to linear order in Holstein-Primakoff bosons $a_i$ around a classical
+state, each spin in its own frame. This gives
+
+$$
+H=\frac{1}{2}\sum_{\mathbf k}\Psi^\dagger_{\mathbf k}
+\begin{pmatrix}A(\mathbf k) & B(\mathbf k)\\ B^\dagger(\mathbf k) & A^*(-\mathbf k)\end{pmatrix}
+\Psi_{\mathbf k},\qquad
+\Psi_{\mathbf k}=(a_{\mathbf k},a^\dagger_{-\mathbf k}) ,
+$$
+
+where $A$ moves a magnon from one site to another and $B$ creates or
+destroys two magnons. $B$ is zero for a ferromagnet with a symmetry of
+rotation around its moment, and not zero with a Kitaev term. The magnon
+energies are the positive eigenvalues of $\sigma_3 M(\mathbf k)$, with
+$\sigma_3=\mathrm{diag}(1,-1)$, from a bosonic Bogoliubov transformation.
+
+We take the Kitaev model on the honeycomb lattice, $2K\,S_i^\gamma
+S_j^\gamma$ on a bond of type $\gamma$, with spin $1/2$ and a field $h=3K$
+along the cubic $[111]$ axis, perpendicular to the plane. The field
+polarizes the moments. The coupling is given as a function of the two
+positions, which returns the tensor:
+
+```python
+import numpy as np
+from pyqula import geometry, spinwaves
+g = geometry.honeycomb_lattice()
+s3 = np.sqrt(3.)
+bonds = [np.array([1.,0.,0.]),np.array([-.5,s3/2,0.]),np.array([-.5,-s3/2,0.])]
+axes = [] # the cubic axes x, y, z, with [111] along -z
+for angle in [-90.,30.,150.]:
+    p = np.array([np.cos(np.radians(angle)),np.sin(np.radians(angle)),0.])
+    axes.append(np.sqrt(2./3.)*p-np.array([0.,0.,1.])/s3)
+K = 1.0 # Kitaev coupling
+def J(r1,r2): # the exchange tensor of a pair
+    d = r2-r1
+    for b,e in zip(bonds,axes):
+        if np.linalg.norm(d-b)<1e-6 or np.linalg.norm(d+b)<1e-6:
+            return 2*K*np.outer(e,e) # 2K S^g S^g on a g bond
+    return 0.
+sm = spinwaves.SpinModel(g)
+sm.spins = 0.5*np.ones(2) # spin 1/2
+sm.add_exchange(J,rcut=1.1)
+sm.add_field([0.,0.,-3.0]) # h = 3 along [111]
+c0 = sm.get_magnon_chern(bands=[0]) # the lower magnon band
+c1 = sm.get_magnon_chern(bands=[1]) # the upper magnon band
+```
+
+`sm.get_magnon_energies([0.,0.,0.])` gives the two magnons at $\Gamma$, $K$
+and $3K$. `c0` is $-1$ and `c1` is $+1$. The two bands are separated
+everywhere, and only the $B$ term opens the gap between them: without the
+Kitaev term, with a Heisenberg coupling only, they touch at the K point and the
+method raises `ValueError`. This is the model of McClarty and coworkers,
+whose bands have Chern numbers $\pm1$ for every $h/S$ above 4.
+
+The reference state is along the field by default. Another state goes in
+with `directions=`, one vector per site, for example a Néel state. It must
+be a classical stationary state, and the matrix $M(\mathbf k)$ must be
+positive definite. A magnon of zero energy, as the Goldstone mode of a
+Heisenberg ferromagnet with no field, is refused, so add a small field.
+`sm.spins` holds the spin length of each site, 1 by default.
+
+### Thermal Hall conductivity of magnons
+
+We will now see how to compute the thermal Hall conductivity of the magnons,
+with `sm.get_magnon_thermal_hall()` for local moments and
+`h.get_magnon_thermal_hall()` for an electronic mean field. A temperature
+gradient along $y$ gives a heat current along $x$ when the magnon bands have
+a Berry curvature. The conductivity is
+
+$$
+\kappa_{xy}=-\frac{k_B^2T}{\hbar}\sum_n\int\frac{d^2k}{(2\pi)^2}\,
+c_2\big(\rho(E_n(\mathbf k))\big)\,\Omega_n(\mathbf k),\qquad
+c_2(\rho)=\int_0^\rho \ln^2\!\left(1+\frac{1}{t}\right)dt ,
+$$
+
+where the sum runs over the magnon bands, $\rho$ is the Bose function at
+zero chemical potential, and $\Omega_n$ is the Berry curvature of the band
+$n$, with the sign of `h.get_chern()`. For bosons with a $B$ term the
+curvature is taken with the metric $\sigma_3$. This is the formula of
+Matsumoto and Murakami. We use $k_B=\hbar=1$, and $\kappa_{xy}$ is the one
+of one layer, so $\kappa_{xy}/T$ is a pure number. It is measured in thermal
+transport.
+
+The curvature of a single point depends on where we put each magnon in the
+unit cell, while the Chern number does not. We put every magnon at the
+position of its own site, which is the convention of the papers. For the
+Kitaev model of the previous section:
+
+```python
+T = [0.3,1.0,3.0] # temperatures, in units of K
+kxy = sm.get_magnon_thermal_hall(T=T,nq=24)
+```
+
+`kxy` has $\kappa_{xy}$ at each temperature, and `kxy/np.array(T)` is
+$0.0235$, $0.0635$ and $0.0272$. It vanishes at low temperature, where no
+magnon is excited, and $\kappa_{xy}/T$ goes to zero again at high
+temperature, because the Chern numbers of the two bands add up to zero.
+Then $\kappa_{xy}$ itself goes to a constant, $0.084$ here. The plaquettes
+converge as $1/n_q^2$: with `nq=48` the three numbers are $0.0231$,
+$0.0623$ and $0.0267$. With `method="derivative"` the curvature is taken at
+each point from the derivatives of $M(\mathbf k)$, which converges faster in
+`nq`: $0.0229$, $0.0619$ and $0.0265$ already with `nq=24`. A field in the
+opposite direction gives the opposite $\kappa_{xy}$.
+
+For the magnons of time-dependent Hartree-Fock a magnon is an electron-hole
+pair, and we put it at the center of the pair, the mean of the positions of
+the electron and the hole. We take the honeycomb ferromagnet of the section
+on the magnon Chern number:
+
+```python
+from pyqula import geometry
+g = geometry.honeycomb_lattice()
+h = g.get_hamiltonian(tij=[1.0,0.3]) # first and second neighbor hopping
+h.add_kane_mele(0.15) # spin-orbit coupling, conserves Sz
+h.add_zeeman([0.,0.,3.0]) # a field, so that the magnon has a gap
+nk = 6 # the mean field and the magnons share this mesh
+hmf = h.get_mean_field_hamiltonian(U=8.0,filling=0.5,mf="ferro",nk=nk)
+T = [1.0,3.0,6.0]
+kxy = hmf.get_magnon_thermal_hall(T=T,bands=[0,1],nq=12,nk=nk)
+```
+
+Here `kxy/np.array(T)` is $-0.0133$, $-0.0206$ and $-0.0122$, and $-0.0128$,
+$-0.0198$, $-0.0117$ with `nq=24`. The snippet takes about 4 seconds. At
+large $U$ the magnons are spin flips of local moments, with the exchange of
+second order in the hopping. Then $\kappa_{xy}$ of the time-dependent
+Hartree-Fock magnons approaches $\kappa_{xy}$ of the spin waves of that
+model of local moments, with a difference that falls as $1/U^2$: $0.8\%$
+at $U=40$ and $0.05\%$ at $U=160$, on a honeycomb lattice with three
+different bonds. With `bands=None` the method takes every magnon band below
+the Stoner continuum.
+
+The keywords are:
+
+- `T`: the temperatures, a number or a list.
+- `nq`: the points of the mesh of $\mathbf k$ (or $\mathbf Q$) along each
+  reciprocal lattice vector, 24 by default.
+- `shift`: the offset of the mesh, in units of the reciprocal lattice
+  vectors.
+- `method`: `"plaquette"` (default) or `"derivative"`, for the spin model.
+- `bands`, `nk`, `V`, `channel`: for the mean field, as in
+  `h.get_magnon_chern()`.
+- `convention`: for the mean field, where the pair sits, `"center"` by
+  default; `"electron"` and `"hole"` put it at the electron or at the hole.
+- `full_output`: return a record with `kappa`, `kappa_T`, the Chern number
+  of each band in `chern`, the Berry fluxes in `fluxes` and the energies on
+  the mesh in `energies`.
+
+Each band needs a gap to the other bands at every point of the mesh,
+otherwise the method raises `ValueError`. See
+`examples/2d/magnon_thermal_hall/main.py` for a runnable script, and
+`jupyter-notebooks/functionalities/topological_characterization/18_magnon_thermal_hall.ipynb`
+for an executed notebook.
+
 ## Charge response and plasmons
 
 The same RPA can be done in the charge channel, with

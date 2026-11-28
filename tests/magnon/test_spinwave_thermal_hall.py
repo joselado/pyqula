@@ -432,6 +432,6 @@ def test_the_high_field_limit_of_mcclarty():
         kf = sm.get_magnon_thermal_hall(T=h/2., nq=nq, method="derivative")
         ke = kappa_eff(h, h/2., nq, sm.geometry)
         rel.append(abs(kf-ke)/abs(kf))
-    # 0.246, 0.122, 0.064: halved with every doubling of h
+    # 0.246, 0.121, 0.063: halved with every doubling of h
     assert rel[0] < 0.3 and rel[2] < 0.08
     assert 1.6 < rel[0]/rel[1] < 2.4 and 1.6 < rel[1]/rel[2] < 2.4

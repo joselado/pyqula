@@ -593,8 +593,17 @@ already reached once.
   decisions taken that evening and what they leave unbuilt: route 2 as a
   `method=` of `get_magnon_chern`, a spinon Chern method, route 3 as a
   method, a comparison of two meshes with no solve, a gap diagnostic between
-  the points of the mesh, the thermal Hall convention and an external check
-  of the sign. The last section (28 November 2026) records the repair of the
+  the points of the mesh and an external check of the sign. The thermal
+  Hall convention it left open is settled and built (28 November 2026): the
+  magnon $\kappa_{xy}$ in the $\sigma_3$ metric, for linear spin waves with
+  exchange tensors (`SpinModel.get_magnon_thermal_hall`, benchmarked on the
+  Kitaev model of arXiv:1802.04283) and for TDHF magnons with the pair at its
+  center (`h.get_magnon_thermal_hall`), which approach each other as $1/U^2$;
+  the measured point is that the orbitals must sit at their positions (the
+  cell convention misses by 6 % on a lattice whose sites have no rotation
+  axis), while electron, hole and center differ only at order $(t/U)^3$.
+  Left open there: touching bands, single-ion anisotropy, SpinW or Sunny.jl.
+  The last section (28 November 2026) records the repair of the
   Green's-function curvature route behind every `mode="Green"` and
   `operator=` Chern number: one function for the five callers, a contour
   that starts from the spectrum instead of a fixed -10 (the model times 6

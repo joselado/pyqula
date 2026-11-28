@@ -618,9 +618,12 @@ time-dependent Hartree-Fock needed a lift of the eigenvectors and a plaquette su
 solver. That is built since 13 November 2026, `h.get_magnon_chern()`, with the exciton and
 the Kondo-lattice cases, and the section on collective modes below has the details; its
 Casida metric gives the same integers as the Euclidean overlap on the two models with a
-de-excitation half that were measured. What is still missing here is the spin-wave
-Hamiltonian with terms that do not conserve the magnon number, and the thermal Hall
-conductivity. Oracles: SpinW (GPL-3), Sunny.jl (MIT), neither run yet.
+de-excitation half that were measured. The spin-wave Hamiltonian with terms that do not
+conserve the magnon number and the thermal Hall conductivity are built since 28 November
+2026, for local moments and for the magnons of time-dependent Hartree-Fock; the section on the
+magnon thermal Hall conductivity below has the details. SpinW (GPL-3) and Sunny.jl (MIT) are
+still not run: neither is installed, and the benchmark is the spin-wave matrix of
+arXiv:1802.04283 instead.
 
 ## Collective modes: excitons, magnons and the Kondo lattice
 
@@ -721,8 +724,9 @@ Euclidean overlap and the metric $\mathrm{diag}(1,-1)$ give the same integer for
 positive norm (derived). This is now measured on two cases with $Y\neq 0$: the full BSE of
 the Frenkel model of the section on the tests ($C=-1$, $|Y|/|X|=0.10$) and the two bound
 magnons of the Lieb ferrimagnet ($+1$ and $-1$). The fluxes differ plaquette by plaquette
-(by up to 0.018 and 0.073) and their sums agree. Whether the fluxes in that metric are the
-Berry curvature of a thermal Hall conductivity is not settled.
+(by up to 0.018 and 0.073) and their sums agree. The fluxes that enter a thermal Hall
+conductivity are those of this metric, but not in the convention of the lift: the section on
+the magnon thermal Hall conductivity below settles which ones, and how they were checked.
 
 What was measured with route 1:
 
@@ -1004,6 +1008,193 @@ Three different things go under this name:
   not derived. These numbers come from the build and the review of route 2.
 - The spinon bond RPA, also through route 2, with no integer yet (see the section on route 2).
 
+### The magnon thermal Hall conductivity
+
+Decided on 28 November 2026 and built the same day: $\kappa_{xy}$ first for the linear spin
+waves of local moments (route A, `spinwaves.py` over `spinwavestk/`), then for the TDHF magnons
+of an electronic mean field (route B, `bsetk/thermalhall.py`), with the pair at its center,
+checked against route A at strong coupling. The papers are arXiv:1106.1987 (Matsumoto and
+Murakami, the formula), arXiv:1204.3349 (Shindou et al., the bosonic Berry connection),
+arXiv:1802.04283 (McClarty et al., the benchmark) and arXiv:2507.22983 (Davenport, Knolle and
+Schindler, the family of pair conventions).
+
+The formula, as implemented (`topologytk/thermalhall.py`, shared by both routes):
+
+$$\kappa_{xy}=-\frac{k_B^2T}{\hbar}\sum_{n>0}\int\frac{d^2k}{(2\pi)^2}\,c_2(\rho_n)\,\Omega_n,
+\qquad \frac{\kappa_{xy}}{T}=-\frac{1}{4\pi^2}\sum_{n>0}\sum_{\square}\bar c_2\,F_{n,\square},$$
+
+with $k_B=\hbar=1$, per unit area of the layer (so $\kappa_{xy}/T$ is a pure number and does
+not depend on the area of the cell), the sum over the bands of positive energy,
+$\Omega_n=\partial_xA_y-\partial_yA_x$, $A=i\,t_n^\dagger\sigma_3\partial_k t_n$ for the column
+$t_n$ of the paraunitary matrix with $t^\dagger\sigma_3t=1$ (Shindou's Eqs. Ch3, Ch4),
+$F_{n,\square}$ the plaquette flux of `plaquette.py` (sign of `h.get_chern()`) and $\bar c_2$
+the mean of $c_2$ at the four corners. A left-handed cell flips the orientation of the
+plaquettes in the plane, and $\kappa_{xy}$ takes the sign of the cell, so it does not depend
+on the order of $\mathbf a_1,\mathbf a_2$ (tested). $c_2$ is written in $x=E/T$ with
+$\ln((1+\rho)/\rho)=x$, so the two terms of order $x^2$ do not cancel at low $T$, and
+$\mathrm{Li}_2(-\rho)$ takes its series for $\rho<1/2$: `scipy.special.spence(1+rho)` loses
+$\rho$ once $1+\rho$ rounds to 1, a relative error $2/x^2$ at $x=60$.
+
+Reconciling the two papers. Matsumoto and Murakami, Eq. kappaxy, is
+$(2k_B^2T/\hbar V)\sum c_2\,\mathrm{Im}\langle\partial_xu|\partial_yu\rangle$, the formula above,
+since $\Omega=-2\,\mathrm{Im}\langle\partial_xu|\partial_yu\rangle$. McClarty's Eq. kappa is
+$\kappa^{xy}=(1/\beta)\sum_n\int d^2k\,c_2\,F_n/i$, and their $F$ is $i\Omega$: measured on
+their two-band model $d_0+\mathbf d\cdot\boldsymbol\sigma/2$, their Eq. SFddd divided by $i$
+equals the curvature of the eigenvectors in the velocity form (to the finite-difference
+error, two points). So their $\tilde\kappa$ is $-(2\pi)^2$ times the $\kappa_{xy}$ here: the
+sign of the derivation of 1106.1987 and the measure of the integral. Their Eq. kappaxydiff
+drops the 1/2 of Eq. SFddd, and their $u_s$ repeats one term three times; the test builds the
+two-band model from their $d_0$ and $\mathbf d$ directly and does not use those two lines.
+We report $\kappa_{xy}/T$, as McClarty does, in the convention of 1106.1987.
+
+The position convention. The local curvature depends on where each boson sits, as the
+anomalous Hall conductivity of a metal does; the Chern number does not. Route A uses the atomic
+convention, the $e^{i\mathbf k\cdot\boldsymbol\delta}$ of McClarty. `plaquette.mesh_berry_fluxes`
+takes `positions=`: the states stay those of the cell convention, periodic in $q$ so the
+plaquettes close, and every link from $q$ to $q+dq$ carries $e^{-2\pi i\,dq\cdot x}$, the wrap
+included. The difference of two conventions is the curl of the mean position of the mode,
+$\sum_a x_a w_a(\mathbf k)$; against $c_2(E)$ it integrates to $\sum_a V_a\times x_a$ with
+$V_a=\int w_a\nabla c_2$, and a rotation axis through the site $a$ makes $V_a=0$. So on the
+symmetric honeycomb (and Lieb, kagome) lattices every convention gives the same $\kappa_{xy}$
+as the mesh is refined: the DM ferromagnet differs by 1.05 %, 0.28 %, 0.07 % at
+$n_q=12,24,48$. With three different bonds no site has an axis, and the cell convention
+misses by 14 %, 15.9 %, 16.6 %. A test of a convention on a symmetric lattice is therefore
+only a test of the mesh.
+
+Route A, built. `SpinModel.add_exchange(J, rcut)` takes a function of two positions that
+returns a number or a $3\times3$ tensor, with $J(r_j,r_i)=J(r_i,r_j)^T$ checked;
+$H=\frac12\sum_{i\neq j}S_i^TJ_{ij}S_j-\sum h_i\cdot S_i$, a bond counted once and $J>0$
+antiferromagnetic (McClarty's convention; the older `hp_heisenberg`, positive ferromagnetic,
+is untouched). `add_field`, `sm.spins` for the lengths. The reference is along the field by
+default, or `directions=` one vector per site; a local right-handed frame
+$(e_1,e_2,n)$ per site, $u=e_1+ie_2$, and the linear term of the expansion, the component of
+the local field perpendicular to $n$, raises when it is not zero (the polarized state of the
+Kitaev model is stationary along $[111]$ and not along a generic axis). $M(\mathbf k)$ is kept
+as $\alpha_R,\beta_R$ per lattice vector, $A(q)=\sum_R\alpha_Re^{2\pi iq\cdot R}$ in the cell
+convention, with the atomic one and its derivatives from the bond vectors $R+x_b-x_a$. The
+energies come from `bsetk.solve.solve_pseudo_hermitian`, after `eigvalsh` checks that $M$ is
+positive definite (that solver falls back to `lg.eig` silently): a Goldstone mode or an
+unstable reference raises and names a small field. Two evaluations of the curvature:
+`method="plaquette"` (default) and `method="derivative"`,
+$\Omega_n=i s_n\sum_{m\neq n}s_m[\langle n|\partial_1M|m\rangle\langle m|\partial_2M|n\rangle-(1\leftrightarrow2)]/(\lambda_n-\lambda_m)^2$
+over all $2N$ eigenvectors of $\sigma_3M$, derived in the module docstring; there is only one
+plaquette method in `plaquette.py`, so the two methods compared are these. The broken
+`sites2coupling_sparse` (undefined `genij`) is deleted.
+
+Route A, measured (`tests/magnon/test_spinwave_thermal_hall.py`, 16 tests, 18 s):
+
+- McClarty's matrix: with the cubic axes right-handed and $[111]$ along $-z$ of the plane in
+  which their $\boldsymbol\delta$ are written, our atomic $M(\mathbf k)$ is theirs up to the
+  phase of the bosons, $M=U^\dagger M_{McC}U$ with $U=\mathrm{diag}(p,p,\bar p,\bar p)$,
+  $p=e^{-i\pi/6}$, to $10^{-13}$ at three $\mathbf k$ and two fields (at $\vartheta=0.3$).
+  With $[111]$ along $+z$ ours is $M_{McC}(-\mathbf k)^*$, the mirror image, with the opposite
+  Chern numbers: their figure puts $[111]$ into the page.
+- $C=-1,+1$ for the lower and upper band at $\vartheta=\pi/2$, $h/S=4.5,6,10$, $n_q=12,18$;
+  the bands touch at K for $K=0$ (the method raises), and $K\neq0$ opens the gap.
+- The high-field limit: $\kappa_{xy}$ of the full problem against the two-band model of their
+  supplement, $T=h/2$, relative difference 0.246, 0.121, 0.063 at $h/S=6,12,24$
+  ($n_q=48,48,96$; a prototype gave 0.246, 0.145, 0.075, 0.036 at $h/S=6,10,20,40$, the last
+  one not converged in $n_q=96$), so $(h/S)\times$ difference is about 1.5 for every field:
+  an $O(1/h)$ approach.
+- Number conserving: a honeycomb ferromagnet with a second-neighbour DM (no $B$ block)
+  against $A(\mathbf k)$ written by hand with $S^\pm$ and its velocity-form curvature:
+  $\kappa_{xy}=0.0750407365$ both, relative difference $4\times10^{-16}$; $C=\mp1$.
+- Plaquette against derivative on the Kitaev model at $h=3$: errors 9.7 %, 2.6 %, 0.66 % at
+  $n_q=12,24,48$ (a factor 3.8 and 3.9 per doubling); the derivative is converged at
+  $n_q=24$ to $10^{-5}$. $\kappa_{xy}/T=0.02293$, 0.06193, 0.02651 at $T=0.3,1,3$.
+- The field reversed gives $-\kappa_{xy}$ to $10^{-12}$ relative (time reversal), at the
+  Kitaev point and at $\vartheta=0.3$.
+- $T\to\infty$: $\sum C=0$, $c_2=\pi^2/3-E/T+\dots$, so $\kappa_{xy}/T\to0$ as $1/T$ and
+  $\kappa_{xy}\to\frac{1}{4\pi^2}\sum_n\sum_\square E_nF_n=0.0821448$ (to $10^{-6}$ at
+  $T=10^3,10^4$). McClarty's text says that $\tilde\kappa_{xy}$ saturates, which is this.
+- A site moved by a lattice vector and a left-handed cell change nothing, to $10^{-10}$.
+- A Néel state with a local frame per site: the XXZ honeycomb antiferromagnet in a field
+  along its axis, $E=S\sqrt{(3J_z)^2-(J_{xy}|\gamma_k|)^2}\mp h$, to $10^{-12}$.
+
+Route B, the position of a pair. The lifted state $\Phi_Q(k;a,b)$ is the amplitude of
+$c^\dagger_{a,k+Q}c_{b,k}$; with $c^\dagger_{a,k}=N^{-1/2}\sum_Re^{2\pi ik\cdot R}c^\dagger_{a,R}$
+the mode is $\sum_{R_1R_2}e^{2\pi iQ\cdot R_1}\phi_Q(R_1-R_2;a,b)c^\dagger_{a,R_1}c_{b,R_2}$ with
+$\phi_Q(\rho)=N^{-1}\sum_ke^{2\pi ik\cdot\rho}\Phi_Q(k)$. So $\phi_Q$ in the relative cell
+$\rho$ is the cell-periodic state of the convention that puts the mode at $R_1$ with every
+orbital at the origin: the existing fluxes. A mode at $X=R_1+x(\rho,a,b)$ has the cell-periodic
+state $e^{-2\pi iQ\cdot x}\phi_Q$, a diagonal phase in $(\rho,a,b)$, so it goes through
+`positions=` as in route A. With the electron at $R_1+x_a$ and the hole at
+$R_1-\rho+x_b$, the family of arXiv:2507.22983 (their $\alpha$ weights the hole,
+$A_\alpha=\alpha A_v+(1-\alpha)A_c$, $A_c-A_v$ the exciton polarization, periodic, so one
+Chern number and many curvatures; their sites sit at the center of the cell, where cell and
+atomic agree) is $x_\alpha=(1-\alpha)x_a+\alpha(x_b-\rho)$. `convention=` is `"center"`
+($\alpha=1/2$, default), `"electron"` (0), `"hole"` (1) and `"cell"` (the lift as it is). The
+$\Psi$ block is the amplitude of the same operator and takes the same transform. $\rho$ lives
+on the $n_k\times n_k$ torus, and each component takes the image of the shortest cartesian
+separation $|\rho+x_a-x_b|$: a window in $\rho$ alone gave the pairs of a site moved by a
+lattice vector another image, and $\kappa_{xy}$ changed by $10^{-4}$ of itself at $U=8$.
+The record carries `edge`, the largest weight at the largest separations of that window
+($7\times10^{-9}$ at $U=40$, $n_k=6$).
+
+Route B, measured (`tests/magnon/test_magnon_thermal_hall.py`, 5 tests, 19 s, one slow):
+the convention `"cell"` reproduces `mode_berry_fluxes` exactly, and the relative-cell map is
+unitary ($10^{-12}$); moving a site by a lattice vector leaves electron, hole and center
+unchanged to $10^{-8}$ on the anisotropic honeycomb at $U=8$, where the cell convention
+changes by more than 5 %, and center and hole to $10^{-6}$ on the Lieb ferrimagnet, whose
+magnons have a $Y$ block. The strong-coupling comparison: the saturated honeycomb ferromagnet of the magnon tests
+($t'=0.3$, Kane-Mele 0.15, Zeeman 3, half filling, `nk=6`) with the three first-neighbour
+bonds 1, 0.9, 0.8, against the linear spin waves of its second-order spin model (spin 1/2,
+field $2B$, $J_{xx}=J_{yy}=\mathrm{Re}\,z$, $J_{xy}=-J_{yx}=\mathrm{Im}\,z$,
+$z=(4/U)t_\uparrow\bar t_\downarrow$, $J_{zz}=(2/U)(|t_\uparrow|^2+|t_\downarrow|^2)$, derived
+in the test docstring). The magnon energies agree with a difference over the bandwidth of
+0.011, 0.0029, 0.00074, 0.00018, $4.6\times10^{-5}$ at $U=20,40,80,160,320$: $1/U^2$, diagonal
+included. Both give $C=+1,-1$. $\kappa_{xy}$ of route B over route A, $T=3$, same mesh
+($n_q=24$, shift $(0.03,0.07)$) and same plaquette kernel on both sides:
+
+| $U$ | cell | electron | hole | center | route A cell / route A |
+|---|---|---|---|---|---|
+| 20 | 0.97194 | 1.03239 | 1.03107 | 1.03173 | 0.94059 |
+| 40 | 0.94838 | 1.00804 | 1.00787 | 1.00796 | 0.94060 |
+| 80 | 0.94254 | 1.00200 | 1.00198 | 1.00199 | 0.94060 |
+| 160 | 0.94108 | 1.00050 | 1.00050 | 1.00050 | 0.94060 |
+| 320 | 0.94072 | 1.00012 | 1.00012 | 1.00012 | 0.94060 |
+
+(at $T=6$ the ratios agree to $3\times10^{-4}$; `nk=9` at $U=40$ gives the same to $10^{-8}$.)
+The center convention approaches route A as $1/U^2$ (0.0080, 0.0020, 0.0005, 0.00012), as the
+energies do. The electron and the hole conventions approach it too: they differ from the
+center by $\pm8\times10^{-5}$ at $U=40$ and $1.7\times10^{-7}$ at $U=320$, as $1/U^3$, well below the
+error of the second-order spin model. What does not converge is the cell convention of the
+existing fluxes, the electron with every orbital at the origin of its cell: it goes to
+0.94060, which is route A in the cell convention, 6 % off. On the symmetric honeycomb lattice
+the same table has every column within the mesh error of the others (0.9973 for route A cell
+over route A at $n_q=24$, 1.0005 for all the atomic conventions at $U=160$), for the reason
+of the axis above. So the measured statement is: the convention that matters for
+$\kappa_{xy}$ of a magnon at strong coupling is where the orbitals sit (atomic, not cell);
+where the pair sits, electron, hole or center, is a correction of order $(t/U)^3$ there. The
+center is the default because it is the symmetric choice and the one of the previous exciton
+papers, not because the strong-coupling limit singles it out. At $U=20$ route B has
+$C=\pm1$ and the bond-anisotropic model with bonds 1, 0.8, 0.6 has $C=0$ in route A at every
+$U$ tried but $\pm1$ in route B at $U=20$: close to a gap closing, and not used.
+
+Public names, for confirmation: `SpinModel.add_exchange`, `add_field`,
+`get_spinwave_hamiltonian`, `get_magnon_energies(q)`, `get_magnon_chern(bands, nq, ...)`,
+`get_magnon_thermal_hall(T, nq=24, method, ...)`; `h.get_magnon_thermal_hall(T, bands=None,
+nq=24, convention="center", metric="casida", ...)`; `nq` for the mesh of the magnon momentum in
+both, as in `get_magnon_chern`. The guide section is in `spin-response.md`, with reference
+entries, the README bullet, `examples/2d/magnon_thermal_hall` and the notebook
+`topological_characterization/18_magnon_thermal_hall.ipynb`.
+
+What is left:
+
+- Touching bands. Each band of the sum needs a gap on the mesh, since its curvature is
+  defined band by band. A group with a touching point (the non-Abelian flux of the group
+  weighted by a mean $c_2$) is not built; the Heisenberg-Kitaev model at $\vartheta=0$ and the
+  ungapped antiferromagnet raise.
+- Single-ion anisotropy is not in the spin model (a field gaps a ferromagnet, an exchange
+  anisotropy an antiferromagnet); the ordered states are tested on a collinear Néel state
+  only, though the local frames take any stationary state.
+- Route B takes `solver="dense"` only and the bound bands of the saturated ferromagnet and
+  the Lieb ferrimagnet were the cases; an antiferromagnet with a Goldstone mode needs a gap.
+- `bands=None` counts the modes below the Stoner continuum of the finite mesh, which a
+  spurious bound state just below a discrete continuum would also count; the gap and the
+  bound of the record are the check.
+- The external check with SpinW or Sunny.jl, still not run.
+
 ### Tests
 
 How each test of the plan came out:
@@ -1021,9 +1212,11 @@ How each test of the plan came out:
   tight-binding model written from the interaction to $10^{-15}$ at $Q$, and misses the one at
   $-Q$ by 0.13, which pins the sign of $Q$; both give $C=-1$.
 - Two routes. Done, see the section on the three routes on one magnet.
-- External. Not done. The strong-coupling spin-wave model of the section on route 1 stands in
-  for it, but it is our derivation; the linear spin-wave theory of SpinW or Sunny.jl is still
-  the external oracle, since `spinwaves.py` has no Dzyaloshinskii-Moriya term.
+- External. SpinW and Sunny.jl are not run (neither is installed). Since 28 November 2026
+  `spinwaves.py` has the linear spin waves with exchange tensors, Dzyaloshinskii-Moriya
+  included, and they reproduce the published spin-wave matrix of the Kitaev-Heisenberg model
+  of arXiv:1802.04283 to $10^{-13}$, with its Chern numbers $\pm1$; and the TDHF magnons at
+  strong coupling reproduce those spin waves (section on the thermal Hall conductivity).
 
 The exciton formalism rests on arXiv:2507.22983, for the electron and hole conventions and
 the Chern number that does not depend on them, and on arXiv:2003.11560, for the plaquette sum
@@ -1048,6 +1241,8 @@ on the cell-periodic exciton state. The exciton routes were run on model interac
    README bullet, the notebook `topological_characterization/15_magnon_exciton_chern.ipynb`
    and the scripts `examples/2d/magnon_chern`, `examples/2d/exciton_chern` and
    `examples/kondolattice/moment_magnon_chern`. Done.
+6. The magnon thermal Hall conductivity, for local moments and for TDHF magnons. Done
+   28 November 2026, see its section.
 
 ### What is left
 
@@ -1094,11 +1289,10 @@ raises. What is deliberately unbuilt, with what would decide it:
   iterative Tamm-Dancoff solver, whose amplitudes would lift the same way); `parallel.pcall`
   with more than one core is not tested; the memory of route 3 for a large cell, one
   $3N\times3N$ matrix per frequency and per $q$ (since 28 November 2026 `chunk=` bounds it to
-  one group of frequencies per pass, at no cost in time); the thermal Hall convention, whether the
-  fluxes of the electron convention in the Casida metric are the Berry curvature that enters
-  the thermal Hall conductivity (arXiv:1106.1987, arXiv:1204.3349); and the external check of
-  the sign of the magnon integers with SpinW or Sunny.jl, for which the strong-coupling
-  spin-wave model of the tests stands in.
+  one group of frequencies per pass, at no cost in time); and the external check of
+  the sign of the magnon integers with SpinW or Sunny.jl, for which the spin-wave matrix of
+  arXiv:1802.04283 and the strong-coupling limit stand in. The thermal Hall convention that was
+  listed here is settled, see the section on the magnon thermal Hall conductivity.
 - The Kondo result $C=\mathrm{sign}(t_2)$ is measured at $t_2=\pm0.1$ and $\pm0.2$ and has no
   derivation; its independent check with a pair-space eigenproblem exists at $t_2=0.2$ only.
   A degenerate group with a nonzero integer and `metal=True` have no test.

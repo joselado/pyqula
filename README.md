@@ -148,6 +148,7 @@ From the [Jyvaskyla Summer School 2022](https://github.com/joselado/jyvaskyla_su
 - Bott and spin Bott indices of disordered systems [[notebook]](jupyter-notebooks/functionalities/topological_characterization/13_bott_index.ipynb)
 - Invariants from symmetry eigenvalues [[notebook]](jupyter-notebooks/functionalities/topological_characterization/14_symmetry_eigenvalues.ipynb)
 - Chern numbers of magnon and exciton bands [[notebook]](jupyter-notebooks/functionalities/topological_characterization/15_magnon_exciton_chern.ipynb)
+- Thermal Hall conductivity of magnons [[notebook]](jupyter-notebooks/functionalities/topological_characterization/18_magnon_thermal_hall.ipynb)
 - Anomalous Hall conductivity of metals [[notebook]](jupyter-notebooks/functionalities/topological_characterization/16_anomalous_hall.ipynb)
 - Multipole chiral number of higher-order insulators [[notebook]](jupyter-notebooks/functionalities/topological_characterization/17_multipole_chiral_number.ipynb)
 

@@ -910,6 +910,45 @@ energy), when `bands` is not contiguous, and when the Hamiltonian is not
 two-dimensional. A spinon mean field converged with `decoupling="bond"`
 raises `NotImplementedError`.
 
+## h.get_magnon_thermal_hall()
+Return the thermal Hall conductivity $\kappa_{xy}$ of the magnons of
+time-dependent Hartree-Fock, at the temperatures `T`, with $k_B=\hbar=1$
+and per layer. The Berry curvature is taken with the metric
+$\mathrm{diag}(1,-1)$ of the bosons, with each magnon at the center of its
+electron-hole pair. Call it on a two-dimensional magnetic mean-field state
+converged on the same `nk`. See
+[Spin susceptibility, RPA and magnons](spin-response.md#thermal-hall-conductivity-of-magnons).
+
+Optional arguments:
+
+- T=1.0: the temperatures, a number or a list
+- bands=None: the magnon bands, counted from the lowest one, a contiguous
+  list; `None` is every band below the Stoner continuum on the whole mesh
+- nq=24: the points of the mesh of $\mathbf Q$ along each reciprocal
+  lattice vector
+- shift=(0.,0.): the offset of the mesh, in units of the reciprocal lattice
+  vectors
+- convention="center": where the pair sits, `"center"`, `"electron"`,
+  `"hole"`, or `"cell"` (every orbital at the origin of its cell, the
+  convention of the fluxes of `h.get_magnon_chern()`)
+- metric="casida": the inner product of the Berry curvature, `"casida"` or
+  `"euclidean"`
+- tol=1e-6: the smallest overlap of the states at two neighboring points of
+  the mesh that is accepted
+- full_output=False: return the record below instead of the numbers
+- nk=10, V=None, channel="auto": as in `h.get_magnon_energies()`
+
+Returns $\kappa_{xy}$, a float for one temperature and an array for a list.
+With `full_output=True` it returns a record with the fields `T`, `kappa`,
+`kappa_T` ($\kappa_{xy}/T$), `bands`, `chern` (one per band), `fluxes`
+(`(nb,nq,nq)`), `energies` (`(nb,nq,nq)`), `qs`, `gap` (the smallest distance
+between two bands of the set on the mesh), `bound` (the smallest distance
+below the Stoner continuum) and `edge`, the weight of the magnons at the
+largest electron-hole separation that the mesh `nk` allows, which must be
+small. It raises `ValueError` when two bands of the set touch at a point of
+the mesh, for a temperature that is not positive and for an unknown
+convention.
+
 ## h.get_densitychi_RPA()
 Compute the RPA charge response
 
