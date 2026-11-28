@@ -1,4 +1,5 @@
 from .. import filewrite
+from .oldnames import mean_field_names
 import os
 import numpy as np
 from .. import algebra
@@ -16,6 +17,7 @@ from ..check import require_spin
 
 mf_file = "MF.pkl" # mean field file
 
+@mean_field_names
 def hubbardscf(h,g=1.0,nkp = 100,filling=0.5,mag=None,mix=0.9,
                   maxerror=1e-05,silent=False,mf=None,
                   T=None,collinear=False,fermi_shift=0.0,
@@ -174,6 +176,7 @@ def spinless_mean_field(wf,U,collinear=False,totkp=1):
 
 
 
+@mean_field_names
 def hubbardscf_spinless(h,g=1.0,nkp = 100,filling=0.5,mag=None,mix=0.9,
                   maxerror=1e-05,silent=False,mf=None,
                   smearing=None,collinear=False,fermi_shift=0.0,write=None):

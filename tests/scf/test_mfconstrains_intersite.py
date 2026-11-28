@@ -7,7 +7,7 @@ from pyqula.scftk.mfconstrains import remove_spinful_sector
 def test_no_magnetism_is_enforced_with_an_intersite_interaction(tmp_path,
                                                                 monkeypatch):
     """The oracle is the constraint's own claim: asking for
-    constrains=["no_magnetism"] must return a state with no magnetization.
+    constraints=["no_magnetism"] must return a state with no magnetization.
 
     With an intersite interaction the spin-dependent Fock term lives on the
     BONDS, not onsite, and the constraint only ever rewrote the (0,0,0)
@@ -19,7 +19,7 @@ def test_no_magnetism_is_enforced_with_an_intersite_interaction(tmp_path,
     for con in ([], ["no_magnetism"]):
         h = g.get_hamiltonian()
         scf = meanfield.Vinteraction(h, V1=3.0, filling=0.3, nk=40,
-                mf="ferroZ", constrains=con, mix=0.3, maxerror=1e-8,
+                mf="ferroZ", constraints=con, mix=0.3, maxerror=1e-8,
                 maxite=2000, load_mf=False, verbose=0)
         out[len(con)] = scf
     # the premise: the unconstrained solution really is magnetic, and the

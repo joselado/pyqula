@@ -10,7 +10,7 @@ def test_hubbardscf_no_inplane_magnetism_constrains_to_z(tmp_path, monkeypatch):
     """Regression check for the collinear-Hubbard examples migrated off
     the legacy scftypes.hubbardscf (whose get_udxc step has an explicit
     `raise # nor working anymore`, so it always crashed): the modern
-    meanfield.hubbardscf plus constrains=["no_inplane_magnetism"] is the
+    meanfield.hubbardscf plus constraints=["no_inplane_magnetism"] is the
     replacement for the old collinear=True kwarg. Check the constrained
     SCF actually keeps the mean-field magnetization along z (in-plane
     Mx, My close to zero) while the unconstrained run does not have to."""
@@ -20,7 +20,7 @@ def test_hubbardscf_no_inplane_magnetism_constrains_to_z(tmp_path, monkeypatch):
     h0.add_kane_mele(0.05)
     mf = meanfield.guess(h0, mode="antiferro", fun=lambda x: 1.0)
     scf = meanfield.hubbardscf(h0, nk=4, filling=0.5, U=3.0, mix=0.5,
-            mf=mf, constrains=["no_inplane_magnetism"])
+            mf=mf, constraints=["no_inplane_magnetism"])
     h = scf.hamiltonian
     mx = h.get_vev("mx", nk=4)
     my = h.get_vev("my", nk=4)

@@ -2194,7 +2194,7 @@ Optional arguments:
   `h.get_mean_field_hamiltonian()`; `Jr(0)` is an onsite term
   $J_r(0)S^z_iS^z_i/2$, so a coupling between bonds must be zero at zero
   distance
-- filling, mf, nk, maxerror, mix, constrains: as in
+- filling, mf, nk, maxerror, mix, constraints: as in
   `h.get_mean_field_hamiltonian()`
 - return_total_energy=False: also return the total energy
 
@@ -2213,11 +2213,11 @@ $\sum_{ij}\left(J^x_{ij} S^x_iS^x_j + J^y_{ij}S^y_iS^y_j + J^z_{ij}S^z_iS^z_j\ri
 
 Optional arguments:
 
-- Jx1, Jx2, Jx3, Jy1, Jy2, Jy3, Jz1, Jz2, Jz3 = 0.: first, second and third
+- J1x, J2x, J3x, J1y, J2y, J3y, J1z, J2z, J3z = 0.: first, second and third
   neighbor couplings for each spin component
 - Jxr, Jyr, Jzr=None: couplings as a function of the distance, one per
   component
-- mf, filling, nk, maxerror, mix, constrains: as above
+- mf, filling, nk, maxerror, mix, constraints: as above
 
 It also works for BdG Hamiltonians, with the normal and the pairing
 channels. An exchange interaction can give superconductivity: for example
@@ -2249,7 +2249,7 @@ Optional arguments:
   `None` means 5 in a periodic system and all pairs in a finite one
 - J1x, J1y, J1z = 0.: anisotropic correction to $J_1$, only for first
   neighbors (the first-neighbor $J_z$ is $J_1+J_{1z}$)
-- mf, filling, nk, maxerror, mix, constrains: as above
+- mf, filling, nk, maxerror, mix, constraints: as above
 - integration="ed": the density matrix of each iteration is computed by
   exact diagonalization. `"kpm"` uses a Chebyshev (KPM) expansion instead,
   for systems too large to diagonalize. With `is_sparse=True` in
@@ -2269,7 +2269,7 @@ Optional arguments:
   `"error_gradient"` the most robust. They can stop before `maxerror`, and
   then the method raises an error as for any calculation that does not
   converge. Only for a normal (non-BdG) Hamiltonian, with exact
-  diagonalization and without `constrains`:
+  diagonalization and without `constraints`:
 
 ```python
 from pyqula import geometry

@@ -227,7 +227,7 @@ def test_densitydensity_jax_documents_unsupported_configurations():
     with pytest.raises(NotImplementedError):
         Vinteraction(h.copy(), filling=0.5, U=2.0, mf="random",
                 use_jax=True, solver="newton",
-                constrains=["no_charge"])  # newton can't run callback_mf
+                constraints=["no_charge"])  # newton can't run callback_mf
     h_nambu = h.copy()
     h_nambu.turn_nambu()
     with pytest.raises(NotImplementedError):

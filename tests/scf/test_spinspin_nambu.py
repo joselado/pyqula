@@ -103,7 +103,7 @@ def test_jinteraction_isotropic_on_nambu_preserves_su2_symmetry():
         h.setup_nambu_spinor()
         guess = h.copy()
         guess.add_exchange(0.1*v)
-        scf = meanfield.Jinteraction(h, Jx1=-2.0, Jy1=-2.0, Jz1=-2.0,
+        scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0,
                 mf=guess, nk=10, maxerror=MAXERROR, mix=0.2, maxite=300,
                 filling=0.2)
         assert scf.converged
@@ -155,7 +155,7 @@ def test_jinteraction_afm_isotropic_induces_rvb_pairing():
         h.turn_nambu()
         guess = h.copy()
         guess.add_swave(0.1*phase)
-        scf = meanfield.Jinteraction(h, Jx1=2.0, Jy1=2.0, Jz1=2.0,
+        scf = meanfield.Jinteraction(h, J1x=2.0, J1y=2.0, J1z=2.0,
                 mf=guess, nk=20, maxerror=MAXERROR, mix=0.15, maxite=3000,
                 filling=0.3)
         assert scf.converged
@@ -182,7 +182,7 @@ def test_jinteraction_fm_isotropic_stays_unpaired_even_with_random_seed():
     for _ in range(3):
         h = h0.copy()
         h.turn_nambu()
-        scf = meanfield.Jinteraction(h, Jx1=-2.0, Jy1=-2.0, Jz1=-2.0,
+        scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0,
                 mf="random", nk=20, maxerror=MAXERROR, mix=0.15, maxite=3000,
                 filling=0.3)
         assert scf.converged
@@ -207,7 +207,7 @@ def test_jinteraction_anisotropic_magnetic_seed_no_spurious_pairing():
     h = h0.copy()
     h.add_exchange([0.3, 0., 0.])
     h.turn_nambu()
-    scf = meanfield.Jinteraction(h, Jz1=-2.0, mf=h.copy(), nk=20,
+    scf = meanfield.Jinteraction(h, J1z=-2.0, mf=h.copy(), nk=20,
             maxerror=MAXERROR, mix=0.2, maxite=1000, filling=0.3)
     assert scf.converged
     mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)

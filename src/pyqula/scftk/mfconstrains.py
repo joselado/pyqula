@@ -7,7 +7,7 @@ from ..superconductivity import build_nambu_matrix
 
 
 
-# different constrains for the meanfield calculation
+# different constraints for the meanfield calculation
 
 def _get_entries(m,rows,cols):
     """The entries (rows[k],cols[k]) of a dense or sparse matrix"""
@@ -189,7 +189,7 @@ def _no_anomalous_term(mf,h):
     return extract_normal_dict(mf)
 
 
-# the named constrains of constrains=, each a function (mf,h) -> mf
+# the named constraints of constraints=, each a function (mf,h) -> mf
 _CONSTRAINS = {
         "no_charge": lambda mf,h: remove_charge(h)(mf),
         "no_magnetism": lambda mf,h: remove_magnetism(h)(mf),
@@ -204,20 +204,20 @@ _CONSTRAINS = {
 
 
 def get_constrain_names():
-    """The names that constrains= accepts, from the registry"""
+    """The names that constraints= accepts, from the registry"""
     return list(_CONSTRAINS)
 
 
 known_constrains = get_constrain_names()
 
 
-def enforce_constrains(mf,h,constrains=[]):
+def enforce_constrains(mf,h,constraints=[]):
     """Enforce every constrain of the list, by name (get_constrain_names()),
     on the mean field, and return it"""
-    for c in constrains:
+    for c in constraints:
         if c not in _CONSTRAINS:
             raise ValueError("unknown mean-field constrain '"+str(c)
-              +"'. Known constrains: "+str(get_constrain_names()))
+              +"'. Known constraints: "+str(get_constrain_names()))
         mf = _CONSTRAINS[c](mf,h)
     return mf
 

@@ -1,4 +1,4 @@
-"""constrains=["no_net_moment"] removes the site average of the spin part
+"""constraints=["no_net_moment"] removes the site average of the spin part
 of the onsite mean field, the uniform exchange field, and keeps the charge
 and every site-resolved part. It is the zero net moment of the ultra
 long-range method, in the form decided in
@@ -99,7 +99,7 @@ def test_the_hubbard_ferromagnet_loses_its_uniform_exchange_field():
     the paramagnet, whose two spins are degenerate"""
     h = geometry.chain().get_hamiltonian() # spinful
     scf = VJinteraction(h, U=10.0, filling=0.2, nk=20, mf="ferro",
-            constrains=["no_net_moment"])
+            constraints=["no_net_moment"])
     assert scf.converged
     assert np.max(np.abs(_fields(scf.mf[(0, 0, 0)]))) < 1e-12
     assert np.max(np.abs(_fields(scf.hamiltonian.intra))) < 1e-12
@@ -120,7 +120,7 @@ def test_an_antiferromagnet_is_unchanged():
     out = mfconstrains.enforce_constrains(free.mf, h, ["no_net_moment"])
     for d in free.mf:
         assert np.max(np.abs(_dense(out[d]) - _dense(free.mf[d]))) < 1e-10
-    held = VJinteraction(h, constrains=["no_net_moment"], **kw)
+    held = VJinteraction(h, constraints=["no_net_moment"], **kw)
     assert held.converged
     for d in free.mf:
         assert np.max(np.abs(_dense(held.mf[d]) - _dense(free.mf[d]))) < 1e-6

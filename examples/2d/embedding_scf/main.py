@@ -27,7 +27,7 @@ hubbard = meanfield.hubbardscf
 filling = 0.5
 mf = meanfield.guess(h,mode="antiferro")
 scf = hubbard(mb,nk=20,U=U,mf=mf,mu=0.0,verbose=1,
-        constrains=["no_charge"])
+        constraints=["no_charge"])
 #h = scf.hamiltonian # get the Hamiltonian
 #h.write_magnetization()
 #print(scf.identify_symmetry_breaking())

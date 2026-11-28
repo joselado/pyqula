@@ -27,7 +27,7 @@ for U in Us:
     mf = meanfield.guess(h,"random") #+ meanfield.guess(h,"CDW"))
     scf = meanfield.hubbardscf(h,nk=10,mix=0.5,U=-U,mf=mf,filling=0.5,
             verbose=1,
-            constrains=["no_charge"] # this forces the system to ignore CDW
+            constraints=["no_charge"] # this forces the system to ignore CDW
             )
     hscf = scf.hamiltonian
   #  rho = hscf.get_filling()

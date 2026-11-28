@@ -59,6 +59,7 @@ construction (Eq. 83 is a grand-canonical Hamiltonian at fixed mu, with the
 total electron density left to float -- and indeed expand, Eq. 91-92 -- as
 hybridization turns on; lam_j alone enforces the local f-constraint)."""
 import numpy as np
+from .oldnames import mean_field_names
 
 from ..multihopping import MultiHopping
 
@@ -245,6 +246,7 @@ class KondoLatticeSCF():
     pass
 
 
+@mean_field_names
 def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         mf=None, nk=8, mix=0.3, maxerror=1e-5, maxite=2000, T=2e-2):
     """Self-consistently solve the mean-field Hamiltonian above.

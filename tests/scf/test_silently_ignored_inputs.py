@@ -34,7 +34,7 @@ def test_unknown_mean_field_guess_and_constrain_are_refused():
         h.get_mean_field_hamiltonian(U=2.0, filling=0.5, mf="swaev", nk=6)
     with pytest.raises(ValueError):
         h.get_mean_field_hamiltonian(U=2.0, filling=0.5, mf="ferro", nk=6,
-                                     maxite=2, constrains=["no_magnetisms"])
+                                     maxite=2, constraints=["no_magnetisms"])
 
 
 def test_misspelled_keyword_does_not_run_with_the_default():

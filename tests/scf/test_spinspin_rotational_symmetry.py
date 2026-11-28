@@ -60,7 +60,7 @@ def test_jinteraction_single_axis_matches_dedicated_function():
     h = g.get_hamiltonian(has_spin=True)
     scf_ref = meanfield.SzSz(h, J1=-2.0, mf="ferroZ", nk=10,
             maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
-    scf_combined = meanfield.Jinteraction(h, Jz1=-2.0, mf="ferroZ", nk=10,
+    scf_combined = meanfield.Jinteraction(h, J1z=-2.0, mf="ferroZ", nk=10,
             maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
     assert scf_ref.converged and scf_combined.converged
     assert np.isclose(scf_ref.total_energy, scf_combined.total_energy,
@@ -92,7 +92,7 @@ def test_jinteraction_random_direction_guess_gives_collinear_moment(seed):
     h = g.get_hamiltonian(has_spin=True)
     guess = h.copy()
     guess.add_exchange(0.1*v)
-    scf = meanfield.Jinteraction(h, Jx1=-2.0, Jy1=-2.0, Jz1=-2.0, mf=guess,
+    scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0, mf=guess,
             nk=10, maxerror=MAXERROR, mix=0.2, maxite=300, filling=0.2)
     assert scf.converged
     m = np.mean(scf.hamiltonian.get_magnetization(), axis=0)
@@ -107,14 +107,14 @@ def test_jinteraction_random_direction_guess_gives_collinear_moment(seed):
 
 
 def test_sxsx_constrains_apply_in_the_lab_frame():
-    """`constrains` passed to SxSx/SySy must be enforced against the LAB
+    """`constraints` passed to SxSx/SySy must be enforced against the LAB
     frame's axes, not the internally-rotated frame (where the requested
     axis, not z, is the computational z axis). Regression test: passing
     "no_offplane_magnetism" (removes lab-frame z) to an SxSx run must leave
     the x-ordered moment untouched (z is ~0 there anyway), while
     "no_inplane_magnetism" (removes lab-frame x,y) must suppress it
     entirely, since this system has no mechanism to order along z. Before
-    the fix, constrains were enforced against the rotated frame's z axis
+    the fix, constraints were enforced against the rotated frame's z axis
     -- i.e. against the physical x axis for SxSx -- so
     "no_offplane_magnetism" would have wiped out the x order instead of
     leaving it alone."""
@@ -122,7 +122,7 @@ def test_sxsx_constrains_apply_in_the_lab_frame():
     h1 = g.get_hamiltonian(has_spin=True)
     scf1 = meanfield.SxSx(h1, J1=-2.0, mf="ferroX", nk=10, maxerror=MAXERROR,
             mix=0.3, maxite=300, filling=0.2,
-            constrains=["no_offplane_magnetism"])
+            constraints=["no_offplane_magnetism"])
     assert scf1.converged
     # mode="field" in this test: a constrain acts on the mean field, which
     # is what "removed the order" means here. The moment would also carry a
@@ -155,7 +155,7 @@ def test_sxsx_constrains_apply_in_the_lab_frame():
         return out
     scf2 = meanfield.SxSx(h2, J1=-2.0, mf="ferroX", nk=10, maxerror=MAXERROR,
             mix=0.3, maxite=300, filling=0.2,
-            constrains=["no_inplane_magnetism"], callback_mf=pin_bond_phase)
+            constraints=["no_inplane_magnetism"], callback_mf=pin_bond_phase)
     assert scf2.converged
     m2 = np.mean(np.abs(
         scf2.hamiltonian.get_magnetization(mode="field")), axis=0)
@@ -167,14 +167,14 @@ def test_jinteraction_single_axis_converges_from_default_guess():
     """Regression test for a bug where Jinteraction's default (mf=None)
     random guess was seeded only over vz's own bond-direction keys, not the
     full vz/vx/vy union: for a coupling active only on an axis whose own
-    vz-equivalent has fewer keys (e.g. only Jx1 nonzero, so vz is reduced
+    vz-equivalent has fewer keys (e.g. only J1x nonzero, so vz is reduced
     to just the trivial onsite key), the very first convergence check could
     be blind to the growing x-channel bond mean field, risking a spurious
     early "converged". Checked against the known reference total energy for
-    this exact (Jx1-only, filling=0.2) setup."""
+    this exact (J1x-only, filling=0.2) setup."""
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
-    scf = meanfield.Jinteraction(h, Jx1=-2.0, nk=10, maxerror=MAXERROR,
+    scf = meanfield.Jinteraction(h, J1x=-2.0, nk=10, maxerror=MAXERROR,
             mix=0.3, maxite=300, filling=0.2, mf=None)
     assert scf.converged
     assert np.isclose(scf.total_energy, -0.7043362879187306, atol=1e-4), \
@@ -187,7 +187,7 @@ def test_jinteraction_rejects_unrecognized_kwargs():
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
     with pytest.raises(TypeError):
-        meanfield.Jinteraction(h, Jz1=-1.0, solver="anderson")
+        meanfield.Jinteraction(h, J1z=-1.0, solver="anderson")
 
 
 def test_szsz_sxsx_sysy_return_none_instead_of_crashing_when_unsupported():
@@ -211,9 +211,9 @@ def test_jinteraction_and_vjinteraction_also_return_none_when_unsupported():
     an inconsistency where they used to raise ValueError instead."""
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=False)
-    assert meanfield.Jinteraction(h, Jz1=1.0) is NotImplemented
+    assert meanfield.Jinteraction(h, J1z=1.0) is NotImplemented
     assert meanfield.VJinteraction(h, U=1.0) is NotImplemented
-    assert h.get_exchange_mean_field_hamiltonian(Jz1=1.0) is None
+    assert h.get_exchange_mean_field_hamiltonian(J1z=1.0) is None
     assert h.get_combined_mean_field_hamiltonian(U=1.0) is None
 
 
@@ -225,6 +225,6 @@ def test_jinteraction_result_has_V_set():
     mean-field family."""
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
-    h2 = h.get_exchange_mean_field_hamiltonian(Jz1=-2.0, mf="ferroZ", nk=10,
+    h2 = h.get_exchange_mean_field_hamiltonian(J1z=-2.0, mf="ferroZ", nk=10,
             maxerror=MAXERROR, mix=0.3, filling=0.2)
     assert h2.V is not None

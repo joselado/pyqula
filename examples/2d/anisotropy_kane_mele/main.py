@@ -37,7 +37,7 @@ for p in ps: # loop over angles
   mf = meanfield.guess(h,mode="antiferro",fun = lambda x: 1.0)
   # perform SCF with specialized routine for collinear Hubbard
   scf = meanfield.hubbardscf(h,nk=5,filling=0.5,U=U,
-                mix=0.5,mf=mf,constrains=["no_inplane_magnetism"])
+                mix=0.5,mf=mf,constraints=["no_inplane_magnetism"])
   e = scf.total_energy # get the energy of the system
   es.append(e) # store energy
   f.write(str(p)+"   "+str(e)+"\n") # write in the file

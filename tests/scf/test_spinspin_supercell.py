@@ -45,14 +45,14 @@ def test_jinteraction_supercell_matches_minimal_cell():
     nk0 = 40
 
     h1 = g.get_hamiltonian(has_spin=True)
-    scf1 = meanfield.Jinteraction(h1, Jx1=-2.0, Jy1=-2.0, Jz1=-2.0,
+    scf1 = meanfield.Jinteraction(h1, J1x=-2.0, J1y=-2.0, J1z=-2.0,
             mf="ferroZ", nk=nk0, maxerror=MAXERROR, mix=0.2, maxite=300,
             filling=0.2)
     assert scf1.converged
 
     g2 = g.get_supercell(2)
     h2 = g2.get_hamiltonian(has_spin=True)
-    scf2 = meanfield.Jinteraction(h2, Jx1=-2.0, Jy1=-2.0, Jz1=-2.0,
+    scf2 = meanfield.Jinteraction(h2, J1x=-2.0, J1y=-2.0, J1z=-2.0,
             mf="ferroZ", nk=nk0//2, maxerror=MAXERROR, mix=0.2, maxite=300,
             filling=0.2)
     assert scf2.converged

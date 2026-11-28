@@ -25,7 +25,7 @@ def get():
     mf = meanfield.guess(h,"random")
 
     scf = meanfield.Vinteraction(h,V1=-2.0,nk=nk,filling=filling,mf=mf,
-            constrains =["no_charge"],verbose=0)
+            constraints =["no_charge"],verbose=0)
     h = scf.hamiltonian # get the Hamiltonian
     h.check()
     print(scf.identify_symmetry_breaking())

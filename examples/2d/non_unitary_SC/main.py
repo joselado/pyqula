@@ -25,8 +25,8 @@ mf = 10*(meanfield.guess(h,"swave") + meanfield.guess(h,"CDW"))
 scf = meanfield.Vinteraction(h,nk=10,mix=0.5,U=-U,mf=mf,filling=0.45,
         verbose=1,
         V1=0.25, # first neighbor repulsion
-#        constrains=["no_charge"] # this forces the system to ignore CDW
-#        constrains=["no_SC"] # this forces the system to ignore SC
+#        constraints=["no_charge"] # this forces the system to ignore CDW
+#        constraints=["no_SC"] # this forces the system to ignore SC
         )
 hscf = scf.hamiltonian
 (k,e,c) = hscf.get_bands(operator="electron",nk=4000)

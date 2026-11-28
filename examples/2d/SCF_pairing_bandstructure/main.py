@@ -17,7 +17,7 @@ h.add_swave(0.0) # activate a BdG Hamiltonian
 
 mf = meanfield.guess(h,mode="random")
 scf = meanfield.Vinteraction(h,nk=20,V1 = -2.0,filling=0.2,mf=mf,
-    constrains = ["no_normal_term"],
+    constraints = ["no_normal_term"],
     mix = 0.8,verbose=1)
 
 hscf = scf.hamiltonian # SCF Hamiltonian

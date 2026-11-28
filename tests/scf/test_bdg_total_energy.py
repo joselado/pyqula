@@ -183,8 +183,8 @@ def test_exchange_pairing_energy_obeys_hellmann_feynman(tmp_path,
     h = geometry.bichain().get_hamiltonian()
     h.turn_nambu()
     def run(lam, **kwargs):
-        return meanfield.Jinteraction(h.copy(), Jx1=2.0*lam, Jy1=2.0*lam,
-                Jz1=2.0*lam, nk=20, mix=0.15, maxite=20000, verbose=0,
+        return meanfield.Jinteraction(h.copy(), J1x=2.0*lam, J1y=2.0*lam,
+                J1z=2.0*lam, nk=20, mix=0.15, maxite=20000, verbose=0,
                 **kwargs)
     guess = h.copy()
     guess.add_swave(0.1*np.exp(0.7j))

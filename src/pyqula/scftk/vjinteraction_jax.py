@@ -22,7 +22,7 @@
 # exactly how densitydensity_jax.py scopes down relative to densitydensity.py:
 #  - normal-state (has_eh=False) mean field only, no anomalous/BdG part
 #  - dense exact diagonalization only (jax.numpy.linalg.eigh), no KPM/sparse
-#  - no constrains/callback_mf (needs concrete numpy arrays each iteration,
+#  - no constraints/callback_mf (needs concrete numpy arrays each iteration,
 #    incompatible with jax tracing -- same restriction densitydensity_jax.py's
 #    solver="newton"/"fsolve"/"newton_krylov" already have for Vinteraction)
 #  - a target filling is supported the same way densitydensity_jax.py does:
@@ -157,6 +157,7 @@
 # meant to have over newton_krylov, are natural follow-ups, not done here.
 from __future__ import annotations
 import functools
+from .oldnames import mean_field_names
 import warnings
 import numpy as np
 import jax
@@ -333,6 +334,7 @@ def build_step_function_vj(hop0, vz, vx, vy, ks, dirs, dirs_all, T,
 # use_jax=True route so both accept the same set.
 
 
+@mean_field_names
 def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, mu=0.0,
         vz_exchange=None, vd_reference=None,
         filling=None, T=None, mix=None, maxerror=1e-5, maxite=2000,
@@ -388,7 +390,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, mu=0.0,
     ks = jnp.asarray(np.array(h1.geometry.get_kmesh(nk=nk)), dtype=jnp.float64)
 
     # pad each channel's interaction matrix to the full `dirs` union: a
-    # channel with a smaller key set than another (e.g. Jx1 nonzero, Jz set
+    # channel with a smaller key set than another (e.g. J1x nonzero, Jz set
     # to a different neighbor range) must still supply a (zero) matrix for
     # every direction get_mf_normal_jax is asked about -- see
     # build_step_function_vj's docstring. An inactive channel (vx_active/
@@ -539,6 +541,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, mu=0.0,
     return scf
 
 
+@mean_field_names
 def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         J1=0.0, J2=0.0, J3=0.0, Jr=None, J1x=0.0, J1y=0.0, J1z=0.0,
         mf=None, filling=0.5, mu=None, nk=8, maxerror=1e-5, maxite=2000,
@@ -546,7 +549,7 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         gmres_tol=1e-6, gmres_restart=20, kick_steps=60, rcut=None):
     """JAX drop-in for spinspin.VJinteraction (use_jax=True path) -- see the
     module docstring for the scope restriction relative to the full numpy
-    engine (normal-state only, dense ED, no constrains). Builds the same
+    engine (normal-state only, dense ED, no constraints). Builds the same
     vz/vx/vy interaction matrices as the numpy VJinteraction
     (spinspin._build_v/_build_density_v, vd folded into vz for has_eh=False)
     and solves the resulting SCF fixed point with a JAX-derivative-based

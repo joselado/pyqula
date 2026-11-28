@@ -12,6 +12,7 @@
 # becomes the bottleneck; only the "plain" (fixed-point mixing) solver is
 # supported.
 from .. import filewrite
+from .oldnames import mean_field_names
 import numpy as np
 import os
 from .. import filesystem as fs
@@ -60,6 +61,7 @@ def refuse_kpm_keywords(given, integration):
                 "integration=\"kpm\"" % (", ".join(passed), integration))
 
 
+@mean_field_names
 def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         maxerror=1e-5, callback_mf=None, callback_dm=None, load_mf=True,
         compute_cross=True, compute_dd=True, verbose=1,
@@ -212,6 +214,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         ite += 1
 
 
+@mean_field_names
 def densitydensity_kpm(h, filling=0.5, mu=None, verbose=0, nk=DEFAULT_NK,
         scale=None, npol=None, ne=None, cores=None, kpm_prec=None,
         kpm_radius=None, backend=None, **kwargs):
@@ -314,7 +317,8 @@ def densitydensity_kpm(h, filling=0.5, mu=None, verbose=0, nk=DEFAULT_NK,
     return scf
 
 
-def hubbard_kpm(h, U=1.0, constrains=[], **kwargs):
+@mean_field_names
+def hubbard_kpm(h, U=1.0, constraints=[], **kwargs):
     """KPM analogue of scftk.densitydensity.hubbard"""
     from .densitydensity import obj2geometryarray, reject_spinless_U
     h = h.copy()
@@ -334,7 +338,7 @@ def hubbard_kpm(h, U=1.0, constrains=[], **kwargs):
         zero[rows,cols] = U
     v = dict()
     v[(0,0,0)] = zero
-    callback_mf = _constrains_callback(h, constrains)
+    callback_mf = _constrains_callback(h, constraints)
     if h.has_spin:
         return densitydensity_kpm(h, v=v, callback_mf=callback_mf, **kwargs)
     else:
@@ -342,7 +346,8 @@ def hubbard_kpm(h, U=1.0, constrains=[], **kwargs):
                 callback_mf=callback_mf, **kwargs)
 
 
-def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constrains=[],
+@mean_field_names
+def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
         Vr=None, rcut=None, **kwargs):
     """KPM analogue of scftk.densitydensity.Vinteraction: mean
     field with density-density interactions (U onsite, V1/V2/V3 first/
@@ -392,7 +397,7 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constrains=[],
         reject_spinless_U(h, U)
         v = interaction(h, V1=V1, V2=V2, V3=V3, U=U, Vr=Vr, rcut=rcut)
         return densitydensity_kpm(h, v=v,
-                callback_mf=_constrains_callback(h, constrains), **kwargs)
+                callback_mf=_constrains_callback(h, constraints), **kwargs)
     h = h.get_dense()
     nd = h.geometry.neighbor_distances()
     from .. import specialhopping
@@ -414,13 +419,13 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constrains=[],
             v[(0,0,0)][2*i,2*i+1] += U[i]/2.
             v[(0,0,0)][2*i+1,2*i] += U[i]/2.
     return densitydensity_kpm(h, v=v,
-            callback_mf=_constrains_callback(h, constrains), **kwargs)
+            callback_mf=_constrains_callback(h, constraints), **kwargs)
 
 
-def _constrains_callback(h, constrains):
-    """The callback that enforces the constrains on the mean field, or None"""
-    if not constrains: return None
+def _constrains_callback(h, constraints):
+    """The callback that enforces the constraints on the mean field, or None"""
+    if not constraints: return None
     from . import mfconstrains
     def callback_mf(mf):
-        return mfconstrains.enforce_constrains(mf, h, constrains)
+        return mfconstrains.enforce_constrains(mf, h, constraints)
     return callback_mf

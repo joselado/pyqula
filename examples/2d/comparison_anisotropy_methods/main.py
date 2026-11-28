@@ -42,9 +42,9 @@ for p in ps: # loop over angles
   # quantization axis. In this case, the collinear formalism
   # will enforce the magnetization in the z direction
   scfoff = meanfield.hubbardscf(hoff,nk=5,filling=0.5,U=U,
-                mix=0.5,mf=mfoff,constrains=["no_inplane_magnetism"])
+                mix=0.5,mf=mfoff,constraints=["no_inplane_magnetism"])
   scfin = meanfield.hubbardscf(hin,nk=5,filling=0.5,U=U,
-                mix=0.5,mf=mfoff,constrains=["no_inplane_magnetism"])
+                mix=0.5,mf=mfoff,constraints=["no_inplane_magnetism"])
 #  print(scfoff.total_energy)
 #  print(scfin.total_energy)
 #  exit()

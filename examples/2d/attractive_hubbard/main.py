@@ -20,7 +20,7 @@ scf = meanfield.Vinteraction(h,
         mf=mf, # initial guess (ranodm should be ok)
         mix = 0.8, # mixing of the SCF
         verbose=1, # this prints some info of the SCF
-        constrains = ["no_normal_term"] # ignore normal terms of the SCF
+        constraints = ["no_normal_term"] # ignore normal terms of the SCF
         )
 h = scf.hamiltonian # get the selfconsistent Hamiltonian
 print(scf.identify_symmetry_breaking())

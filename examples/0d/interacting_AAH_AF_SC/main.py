@@ -31,7 +31,7 @@ h.set_filling(filling)
 mf = meanfield.guess(h,"random")
 scf = meanfield.Vinteraction(h,V1=-2.0,mf=mf,
         filling=filling,mix=0.1,verbose=1,
-        constrains = ["no_normal_term"]
+        constraints = ["no_normal_term"]
         )
 
 print(scf.identify_symmetry_breaking())

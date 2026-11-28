@@ -16,7 +16,7 @@ g = g.supercell(1)
 h = g.get_hamiltonian(has_spin=False) # create hamiltonian of the system
 U = 3.0
 filling = 0.5
-hscf = h.get_mean_field_hamiltonian(Vr=lambda r1,r2: 0.,filling=filling,constrains=["no_charge"])
+hscf = h.get_mean_field_hamiltonian(Vr=lambda r1,r2: 0.,filling=filling,constraints=["no_charge"])
 (k,e) = h.get_bands() # calculate band structure
 (kscf,escf) = hscf.get_bands()
 

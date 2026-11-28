@@ -418,7 +418,7 @@ def test_vjinteraction_jax_documents_unsupported_configurations():
                 integration="kpm")  # no KPM jax counterpart
     with pytest.raises(NotImplementedError):
         VJinteraction(h.copy(), mu=0.0, U=2.0, use_jax=True,
-                constrains=["no_charge"])  # needs concrete numpy arrays
+                constraints=["no_charge"])  # needs concrete numpy arrays
 
 
 def test_vjinteraction_jax_filling_holds_the_requested_electron_count():

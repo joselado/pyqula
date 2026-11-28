@@ -2,6 +2,7 @@
 # attractive local interaction in a spinless Hamiltonian
 
 from .. import filewrite
+from .oldnames import mean_field_names
 from .. import keywords
 from .. import inout
 import numpy as np
@@ -573,6 +574,7 @@ from .mfconstrains import obj2mf
 
 mf_file = "MF.pkl" 
 
+@mean_field_names
 def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         maxerror=1e-5,callback_mf=None,callback_dm=None,
         load_mf=True,compute_cross=True,compute_dd=True,verbose=1,
@@ -873,6 +875,7 @@ def get_array2mf(scf):
     return fa2mf # return function
 
 
+@mean_field_names
 def densitydensity(h,filling=0.5,mu=None,verbose=0,use_jax=False,**kwargs):
     """Function for density-density interactions"""
     from ..checkclass import is_iterable
@@ -1040,7 +1043,8 @@ def densitydensity(h,filling=0.5,mu=None,verbose=0,use_jax=False,**kwargs):
 
 
 
-def hubbard(h,U=1.0,constrains=[],**kwargs):
+@mean_field_names
+def hubbard(h,U=1.0,constraints=[],**kwargs):
     """Wrapper to perform a Hubbard model calculation"""
     h = h.copy() # copy Hamiltonian
     h.turn_multicell() # multicell Hamiltonian
@@ -1057,11 +1061,11 @@ def hubbard(h,U=1.0,constrains=[],**kwargs):
     v = dict() # dictionary
     v[(0,0,0)] = zero 
     callback_mf = None
-    if constrains:
+    if constraints:
         from . import mfconstrains
         def callback_mf(mf):
-            """Put the constrains in the mean field if necessary"""
-            mf = mfconstrains.enforce_constrains(mf,h,constrains)
+            """Put the constraints in the mean field if necessary"""
+            mf = mfconstrains.enforce_constrains(mf,h,constraints)
             return mf
     if h.has_spin:
       return densitydensity(h,v=v,callback_mf=callback_mf,**kwargs)
@@ -1130,8 +1134,9 @@ def reject_spinless_U(h,U):
           +"defined for spinless fermions.")
 
 
+@mean_field_names
 def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
-        constrains=[],Vr=None,rcut=None,**kwargs):
+        constraints=[],Vr=None,rcut=None,**kwargs):
     """Perform a mean-field calculation with density-density interactions
     - U, local Hubbard interaction
     - V1, first neighbor interaction
@@ -1186,7 +1191,7 @@ def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
     kwargs = reject_legacy_kwargs(kwargs)
     if kwargs.get("integration")=="ultracell": # a spinless ultracell
         return _ultracell_sparse_loop(h,V1=V1,V2=V2,V3=V3,U=U,
-                constrains=constrains,Vr=Vr,rcut=rcut,**kwargs)
+                constraints=constraints,Vr=Vr,rcut=rcut,**kwargs)
     h = h.get_multicell() # multicell Hamiltonian
     h = h.get_dense()
     # define the function
@@ -1209,13 +1214,13 @@ def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
         for i in range(n):
             v[(0,0,0)][2*i,2*i+1] += U[i]/2. # add
             v[(0,0,0)][2*i+1,2*i] += U[i]/2. # add
-    # Now put the constrains if necessary
+    # Now put the constraints if necessary
     callback_mf = None
-    if constrains:
+    if constraints:
         from . import mfconstrains
         def callback_mf(mf):
-            """Put the constrains in the mean field if necessary"""
-            mf = mfconstrains.enforce_constrains(mf,h,constrains)
+            """Put the constraints in the mean field if necessary"""
+            mf = mfconstrains.enforce_constrains(mf,h,constraints)
             return mf
     return densitydensity(h,v=v,callback_mf=callback_mf,**kwargs)
 

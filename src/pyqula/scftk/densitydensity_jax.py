@@ -85,6 +85,7 @@
 # an external field, a spinless interaction).
 from __future__ import annotations
 import functools
+from .oldnames import mean_field_names
 import warnings
 import numpy as np
 import jax
@@ -1056,7 +1057,7 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxite, maxerror, mix,
                 % (kick_steps,))
     if callback_mf is not None and name not in _SOLVERS_WITH_CALLBACK_MF:
         raise NotImplementedError("solver=%r cannot apply "
-                "callback_mf/constrains (they need concrete numpy "
+                "callback_mf/constraints (they need concrete numpy "
                 "arrays each iteration, incompatible with jax tracing); "
                 "use solver=\"fixed_point\" instead" % (solver,))
     # not wrapped in jax.jit here: step_jit already dispatches into the
@@ -1082,6 +1083,7 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxite, maxerror, mix,
     return x, final_mu, ite, bool(converged), dm, es, occ, residual
 
 
+@mean_field_names
 def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, mu=0.0,
         filling=None, T=None, mix=None, maxerror=1e-5, maxite=2000,
         solver="newton", compute_dd=True, compute_cross=True,
@@ -1223,6 +1225,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, mu=0.0,
     return scf
 
 
+@mean_field_names
 def densitydensity_jax(h, filling=0.5, mu=None, verbose=0, **kwargs):
     """JAX drop-in for densitydensity.densitydensity"""
     if h.has_eh:

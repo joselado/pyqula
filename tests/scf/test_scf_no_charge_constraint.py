@@ -10,7 +10,7 @@ def _onsite_energies(h):
     return np.real(np.diag(algebra.todense(h.intra)))
 
 
-def _scf(Vr, constrains=None, mass=0.5, nk=4):
+def _scf(Vr, constraints=None, mass=0.5, nk=4):
     """Mean field of a honeycomb supercell whose two sublattices are made
     inequivalent by a staggered onsite term, so that a density-density
     interaction has a charge channel to fill in."""
@@ -19,14 +19,14 @@ def _scf(Vr, constrains=None, mass=0.5, nk=4):
     h = g.get_hamiltonian(has_spin=False)
     h.add_sublattice_imbalance(mass)
     kwargs = dict(Vr=Vr, filling=0.5, nk=nk)
-    if constrains is not None:
-        kwargs["constrains"] = constrains
+    if constraints is not None:
+        kwargs["constraints"] = constraints
     return h, h.get_mean_field_hamiltonian(**kwargs)
 
 
 @pytest.mark.slow
 def test_no_charge_constraint_removes_the_hartree_shift(tmp_path, monkeypatch):
-    """constrains=["no_charge"] is supposed to run the self-consistency with
+    """constraints=["no_charge"] is supposed to run the self-consistency with
     the charge (Hartree) channel switched off, so whatever else the mean
     field does it must not move any onsite energy. This checks exactly that,
     on a lattice whose sublattices are inequivalent so the unconstrained
@@ -47,12 +47,12 @@ def test_no_charge_constraint_removes_the_hartree_shift(tmp_path, monkeypatch):
     def Vr(r1, r2):
         return 2.0 * np.exp(-np.linalg.norm(np.array(r1) - np.array(r2)))
 
-    (h, hc) = _scf(Vr, constrains=["no_charge"])
+    (h, hc) = _scf(Vr, constraints=["no_charge"])
     assert np.allclose(_onsite_energies(hc), _onsite_energies(h), atol=1e-8)
 
     (h, hu) = _scf(Vr)
     assert np.max(np.abs(_onsite_energies(hu) - _onsite_energies(h))) > 0.1
 
     # no interaction, no mean field
-    (h, h0) = _scf(lambda r1, r2: 0., constrains=["no_charge"])
+    (h, h0) = _scf(lambda r1, r2: 0., constraints=["no_charge"])
     assert np.allclose(_onsite_energies(h0), _onsite_energies(h), atol=1e-8)

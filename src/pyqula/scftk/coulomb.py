@@ -1,4 +1,5 @@
 from .. import filewrite
+from .oldnames import mean_field_names
 import os
 import numpy as np
 from ..scftypes import scfclass
@@ -15,6 +16,7 @@ from scipy.sparse import csc_matrix
 mf_file = "MF.pkl" # mean field file
 
 
+@mean_field_names
 def coulombscf(h,g=1.0,nkp = 100,filling=0.5,mix=0.9,
                   maxerror=1e-05,silent=False,mf=None,
                   smearing=None,fermi_shift=0.0,

@@ -34,7 +34,7 @@ def get(U):
                   U=fU, # spatially dependent U
                   mix = 0.9, # quite agressive mixing
                   mf=mf, # initial guess
-                  constrains=["no_charge"] # ignore chemical potential renorm
+                  constraints=["no_charge"] # ignore chemical potential renorm
                   )
     h = scf.hamiltonian # selfconsistent Hamiltonian
     return h.compute_vev("sz")[0] # magnetization of the Hubbard site

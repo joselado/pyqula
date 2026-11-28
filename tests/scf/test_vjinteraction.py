@@ -11,10 +11,10 @@ def test_vjinteraction_reduces_to_jinteraction_with_only_J():
     (isotropic J1/J2/J3 plus an optional J1x/J1y/J1z anisotropic correction
     on the first-neighbor shell) mean field into one SCF loop. With
     V1=V2=V3=U=0 and only J1z set (pure Sz-Sz, since J1 defaults to 0), it
-    must reduce exactly to Jinteraction's Jz1-only case."""
+    must reduce exactly to Jinteraction's J1z-only case."""
     g = geometry.chain()
     h1 = g.get_hamiltonian(has_spin=True)
-    scf_j = meanfield.Jinteraction(h1, Jz1=-2.0, mf="ferroZ", nk=10,
+    scf_j = meanfield.Jinteraction(h1, J1z=-2.0, mf="ferroZ", nk=10,
             maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
     h2 = g.get_hamiltonian(has_spin=True)
     scf_vj = meanfield.VJinteraction(h2, J1z=-2.0, mf="ferroZ", nk=10,

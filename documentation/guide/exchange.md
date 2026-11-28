@@ -139,7 +139,7 @@ first neighbors:
 
 ```python
 h = g.get_hamiltonian(has_spin=True)
-h = h.get_exchange_mean_field_hamiltonian(Jz1=-1.0,Jx1=-0.5,
+h = h.get_exchange_mean_field_hamiltonian(J1z=-1.0,J1x=-0.5,
                                             filling=0.2,mf="ferroZ",
                                             nk=10,mix=0.3,maxite=300)
 ```
@@ -219,7 +219,7 @@ $x-f(x)=0$. `solver="error_gradient"` is the most robust on a generic
 Hamiltonian and the first one to try; `"newton"` is the default. The other
 options are `"newton_krylov"`, `"fsolve"`, `"lbfgs"`, `"broyden_mixing"` and
 `"linear_mixing"`. These solvers work only for the normal state, and do not
-accept `constrains`.
+accept `constraints`.
 
 ```python
 h = g.get_hamiltonian(has_spin=True)
