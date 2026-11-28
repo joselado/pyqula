@@ -299,7 +299,7 @@ def _normalize_checkpoint_steps(checkpoint_at):
     return {int(s) for s in checkpoint_at}
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None,patience=None,checkpoint_at=None):
     """Discrete optimization, using a swap method. Energy changes are
@@ -372,7 +372,7 @@ def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def optimize_grand_canonical(mu,pairs,js,x0,temp=1.0,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None):
     """Grand-canonical Metropolis: single-site occupation flips

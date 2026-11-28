@@ -396,7 +396,7 @@ from .filling import eigenvalues
 
 
 
-@keywords.deprecated_keywords(verbosity='verbose')
+@keywords.renamed_keywords(verbosity='verbose')
 def reciprocal_map(h,f,nk=40,reciprocal=True,nsuper=1,
         filename="MAP.OUT",
         write=None,verbose=0,grid=False):

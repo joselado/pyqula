@@ -669,12 +669,12 @@ def magnon_matrix(h, Q=None, nk=10, V=None, channel="auto", nv=None, nc=None,
     return MagnonProblem(pb, M, m1, m2, op)
 
 
-@keywords.deprecated_keywords(Q='q')
+@keywords.renamed_keywords(Q='q')
 def magnon_energies(h, n=None, q=None, **kwargs):
     """Return the magnon energies at a single center-of-mass momentum q,
     in units of the reciprocal lattice vectors (q=None is q=0). The name
-    is q=, as in the spin-wave model of spinwaves.SpinModel; Q= is kept as
-    a deprecated alias.
+    is q=, as in the spin-wave model of spinwaves.SpinModel; the old Q=
+    raises a TypeError that says so.
 
     The Casida spectrum splits into an excitation branch, one energy per
     resonant pair kept, and a de-excitation branch which is the mirror of

@@ -11,7 +11,7 @@ from .. import interpolation
 from .. import filewrite
 
 
-@keywords.deprecated_keywords(info="verbose")
+@keywords.renamed_keywords(info="verbose")
 def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
         output_folder="MULTIQPI",nsuper=2,integrate=False,
         mode = "response",verbose=None,

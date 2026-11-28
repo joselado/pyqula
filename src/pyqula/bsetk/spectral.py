@@ -216,7 +216,7 @@ _particles = ("electron","hole")
 _methods = {"kpm":_Chebyshev,"dense":_Dense}
 
 
-@keywords.deprecated_keywords(nrand='ntries')
+@keywords.renamed_keywords(nrand='ntries')
 def exciton_kdos_bands(h,operator=None,particle="electron",ntries=20,seed=0,
         **kwargs):
     """Return the exciton density of states A(Q,w) along a q-path, as

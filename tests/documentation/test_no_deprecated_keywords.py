@@ -1,6 +1,8 @@
 """No code written for the users, and no call inside the package, passes a
-keyword that was renamed and only survives as a deprecated alias
-(keywords.deprecated_keywords, future_development/internal_consistency.md).
+keyword that was renamed: since 28 November 2026 the old names raise a
+TypeError (keywords.renamed_keywords,
+future_development/internal_consistency.md), so an old name left in a
+notebook or a guide snippet would fail when it is run.
 
 This is static, as the snippet checks next to it are: running the guide,
 the examples and the notebooks takes hours, so instead every call in them
@@ -50,7 +52,7 @@ def _offending(source):
         if not isinstance(node,ast.Call): continue
         name = _callee(node)
         for k in node.keywords:
-            if name=="deprecated_keywords": continue # the declaration
+            if name=="renamed_keywords": continue # the declaration
             if k.arg in OLD and name not in OLD[k.arg]:
                 out.append((node.lineno,k.arg,name))
     return out

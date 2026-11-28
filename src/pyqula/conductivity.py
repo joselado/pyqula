@@ -585,7 +585,7 @@ def excitonic_shg_susceptibility(h,length_unit=1.0,energy_unit=1.0,
 from .conductivitytk import nonlineardrude
 
 
-@keywords.deprecated_keywords(mu='fermi')
+@keywords.renamed_keywords(mu='fermi')
 def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
         nk=100,T=None,fermi=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
     """l-th order nonlinear Drude conductivity sigma^{x^l1 y^l2 ; b} of a
@@ -725,7 +725,7 @@ def nonlinear_drude_orders(h,lmax=6,**kwargs):
     return nonlineardrude.nonlinear_drude_orders(h,lmax=lmax,**kwargs)
 
 
-@keywords.deprecated_keywords(mu='fermi')
+@keywords.renamed_keywords(mu='fermi')
 def fermi_volume(h,nk=100,T=None,fermi=0.,channel="charge"):
     """Fermi volume V^F = Int d^Dk/(2 pi)^D f^(0), in the same
     normalization as the conductivities above. It is what the analytic

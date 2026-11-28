@@ -101,7 +101,7 @@ def get_bands(self,**kwargs):
 
 
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
                     callback=None,central_energy=0.0,nk=400,
                     ewindow=None,
@@ -234,7 +234,7 @@ def smalleig(m,numw=10,evecs=False,e0=0.):
   return eig,eigvec.transpose()  # return eigenvectors
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def lowest_bands(h,nkpoints=100,nbands=10,operator = None,
                    verbose=False,kpath = None,discard=None,write=None):
   """

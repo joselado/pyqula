@@ -410,7 +410,7 @@ def simplex_ldos(h,energies,integration="triangle",nk=None,delta=0.,
             nk=nk,delta=delta,operator=operator,tolerance=tolerance)
 
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
              random=False,verbose=False,interpolate=False,
              operator=None,return_rd = False,

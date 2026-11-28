@@ -262,7 +262,7 @@ def swap_delta_energy_ising(b,ptr,idx,jarr,s,i1,i2):
     return 2.*b[i1]*s[i1] + 2.*b[i2]*s[i2] + 4.*s[i1]*row1 + 4.*s[i2]*row2
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None,checkpoint_at=None):
     """Single-spin-flip Metropolis dynamics: at each step, one random
@@ -308,7 +308,7 @@ def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,verbose=False,
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def optimize_ising_conserved(b,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
         resync_every=1000,adjacency=None,patience=None,checkpoint_at=None):
     """Kawasaki spin-exchange dynamics: at each step, one +1 site and

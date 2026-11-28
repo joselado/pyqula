@@ -12,7 +12,7 @@ import scipy.sparse.linalg as slg
 arpack_tol = 1e-5
 arpack_maxiter = 10000
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
                     e=0.0,nk=50,nsuper=1,reciprocal=True,
                     k0 = np.array([0.,0.]),

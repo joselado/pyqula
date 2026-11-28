@@ -28,7 +28,7 @@ def fermi_weight(es,freqs,delta=1e-2):
         ws[ie] = w # store
     return ws
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def fermi_surface_generator(h,
                     energies=[0.0],nk=50,nsuper=1,reciprocal=True,
                     delta=1e-2,refine_delta=1.0,operator=None,

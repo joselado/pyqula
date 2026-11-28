@@ -19,7 +19,7 @@ def rkky(h,mode="pm",**kwargs):
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def rkky_map(h0,n=2,mode="LR",verbose=False,fsuper=8,**kwargs):
     """Compute the RKKY map using a brute force algorithm"""
     info = verbose # print the progress

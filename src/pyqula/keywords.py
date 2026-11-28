@@ -10,20 +10,14 @@ once on its option, before its own check and its own if/elif chain, so that
 in the registry still reaches the routine's error, which lists the
 canonical names.
 
-deprecated_keywords(old="new",...) is the decorator that keeps an old
-keyword name working after a rename: the old name is mapped to the new one,
-a PyqulaDeprecationWarning names both, and passing both raises TypeError.
+renamed_keywords(old="new",...) is the decorator that refuses the old name
+of a renamed keyword with a TypeError naming the new one. The old names were
+deprecated aliases for a while and were removed on 28 November 2026. Many
+routines take **kwargs, so without the refusal an old name such as
+maxerror= would be swallowed and ignored, and the calculation would run with
+the default instead.
 """
 import functools
-import os
-import sys
-import warnings
-
-
-class PyqulaDeprecationWarning(DeprecationWarning):
-    """A keyword of pyqula was renamed; the old name still works for now.
-    A subclass of DeprecationWarning of its own, so that a test can assert
-    that no call inside the package uses an old name"""
 
 
 def canonical(name,names):
@@ -52,97 +46,43 @@ def case_collisions(names):
     return [g for g in groups.values() if len(g)>1]
 
 
-_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))+os.sep
-
-
-def _stacklevel_outside_package():
-    """Stack level of the first frame outside pyqula, counted from the
-    caller of this function, so that a warning raised through the
-    one-line delegators of the Hamiltonian points at the user's line"""
-    frame = sys._getframe(1) # the caller
-    level = 1
-    while frame is not None and os.path.abspath(
-            frame.f_code.co_filename).startswith(_PACKAGE_DIR):
-        frame = frame.f_back
-        level += 1
-    return level
-
-
-class Alias:
-    """How an old keyword maps to its new one. convert turns the old value
-    into the new one (for an old keyword with the opposite meaning, such as
-    silent= for verbose=); note is added to the warning to say so"""
-    def __init__(self,new,convert=None,note=""):
+class Renamed:
+    """How an old keyword maps to its new one. note says how the value
+    changes when it does (silent=True is verbose=False)"""
+    def __init__(self,new,note=""):
         self.new = new
-        self.convert = convert
         self.note = note
 
 
-def rename_keyword(kwargs,old,new,where,convert=None,note=""):
-    """Map the keyword old of the dict kwargs to new, in place.
-
-    Nothing happens if old was not passed. Otherwise a
-    PyqulaDeprecationWarning names both keywords, and a TypeError is raised
-    if new was passed too, since then the two values could disagree. A
-    convert that returns DROP means the old value sets nothing (use_kpm=False
-    only asked for the default), so it is removed with the warning and
-    cannot disagree with new. where is the name of the routine, for the
-    messages."""
-    if old not in kwargs: return kwargs
-    value = kwargs.pop(old)
-    if convert is not None: value = convert(value)
-    if value is not DROP and new in kwargs:
-        raise TypeError("%s() got both %s= and %s=; %s= is the old name of "
-                "%s=, pass only %s="%(where,old,new,old,new,new))
-    message = "%s(): the keyword %s= is deprecated, use %s= instead"%(
-            where,old,new)
+def refuse_old_keyword(kwargs,old,new,where,note=""):
+    """Raise TypeError if the old name of the keyword new was passed.
+    where is the name of the routine, for the message"""
+    if old not in kwargs: return
+    message = "%s() got the keyword %s=, which was renamed %s=; pass %s= "\
+            "instead"%(where,old,new,new)
     if note: message += " ("+note+")"
-    # counted from this frame, as warnings.warn counts its stacklevel
-    level = _stacklevel_outside_package()
-    warnings.warn(message,PyqulaDeprecationWarning,stacklevel=level)
-    if value is not DROP: kwargs[new] = value
-    return kwargs
+    raise TypeError(message)
 
 
-def deprecated_keywords(**aliases):
-    """Decorator that keeps the old names of renamed keywords working.
+def renamed_keywords(**renames):
+    """Decorator that refuses the old names of renamed keywords.
 
-    Each keyword argument is old=new, with new the new keyword name, or an
-    Alias when the value has to be converted. Only the keywords the caller
-    actually passed are looked at, so a default value never counts as
-    passing the new name. functools.wraps keeps the signature and the
-    docstring of the decorated function for inspect and help()."""
-    specs = {old:(a if isinstance(a,Alias) else Alias(a))
-            for (old,a) in aliases.items()}
+    Each keyword argument is old=new, with new the new keyword name, or a
+    Renamed when the value changes too. functools.wraps keeps the signature
+    and the docstring of the decorated function for inspect and help()."""
+    specs = {old:(a if isinstance(a,Renamed) else Renamed(a))
+            for (old,a) in renames.items()}
     def decorate(f):
         @functools.wraps(f)
         def wrapper(*args,**kwargs):
             for (old,a) in specs.items():
-                rename_keyword(kwargs,old,a.new,f.__name__,
-                        convert=a.convert,note=a.note)
+                refuse_old_keyword(kwargs,old,a.new,f.__name__,note=a.note)
             return f(*args,**kwargs)
-        wrapper.__deprecated_keywords__ = dict(specs) # for the tests
+        wrapper.__renamed_keywords__ = dict(specs) # for the tests
         return wrapper
     return decorate
 
 
-DROP = object() # returned by a convert: the old keyword sets nothing
-
-
-def inverted(value):
-    """Convert silent= to verbose=, which has the opposite meaning"""
-    return not value
-
-
-def kpm_flag(value):
-    """Convert use_kpm= to mode=: True is mode="KPM", and False, which only
-    meant the default formalism, sets nothing"""
-    return "KPM" if value else DROP
-
-
-# the two aliases that convert their value, used by several routines
-silent_alias = Alias("verbose",convert=inverted,
-        note="silent=True is verbose=False")
-use_kpm_alias = Alias("mode",convert=kpm_flag,
-        note="use_kpm=True is mode='KPM'")
-
+# the two renames whose value changes too, used by several routines
+silent_alias = Renamed("verbose",note="silent=True is verbose=False")
+use_kpm_alias = Renamed("mode",note="use_kpm=True is mode='KPM'")

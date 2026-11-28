@@ -5,7 +5,7 @@ from .. import keywords
 import numpy as np
 from ..dos import get_dos_general
 
-@keywords.deprecated_keywords(use_kpm=keywords.use_kpm_alias)
+@keywords.renamed_keywords(use_kpm=keywords.use_kpm_alias)
 def get_dos(self,mode="ED",use_kpm=False,biorthogonal=False,**kwargs):
     """Density of states of a non-Hermitian Hamiltonian.
 

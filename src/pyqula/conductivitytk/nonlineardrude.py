@@ -487,7 +487,7 @@ def _sigma(chans,norm,axes,b,channel,T,mu,tau,omega):
     return _combine(out,channel)
 
 
-@keywords.deprecated_keywords(mu='fermi')
+@keywords.renamed_keywords(mu='fermi')
 def fermi_volume(h,nk=100,T=None,fermi=0.,channel="charge"):
     """Fermi volume V^F = Int d^Dk/(2 pi)^D f^(0), in the same normalization
     as the conductivities. channel="charge" sums the two spin channels,
@@ -500,7 +500,7 @@ def fermi_volume(h,nk=100,T=None,fermi=0.,channel="charge"):
     return _combine(out,channel)
 
 
-@keywords.deprecated_keywords(mu='fermi')
+@keywords.renamed_keywords(mu='fermi')
 def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
         nk=100,T=None,fermi=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
     """l-th order nonlinear Drude conductivity, see
@@ -513,7 +513,7 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
     return _sigma(chans,norm,axes,_axis(current),channel,T,fermi,tau,omega)
 
 
-@keywords.deprecated_keywords(mu='fermi')
+@keywords.renamed_keywords(mu='fermi')
 def nonlinear_drude_components(h,l,channel="spin",nk=100,T=None,fermi=0.,
         tau=1.,omega=0.,degeneracy_tol=1e-8):
     """Every component of the l-th order conductivity, as
@@ -553,7 +553,7 @@ def _components(chans,norm,l,channel,T,mu,tau,omega):
     return out
 
 
-@keywords.deprecated_keywords(mu='fermi')
+@keywords.renamed_keywords(mu='fermi')
 def nonlinear_drude_orders(h,lmax=6,channel="spin",nk=100,T=None,fermi=0.,
         tau=1.,omega=0.,degeneracy_tol=1e-8):
     """Selection-rule sweep: for each order l = 0..lmax, the largest

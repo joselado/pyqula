@@ -1,6 +1,6 @@
 ---
 name: error-conventions
-description: How pyqula raises errors -- which exception type for which failure, the registries behind string-selected options (mode=, solver=, channel=, operator names), and the shared Hilbert-space guards in check.py. Load this before writing any raise statement in src/pyqula, before adding or changing an option selected by a string, and before writing a guard that checks whether a Hamiltonian is spinful, has Nambu or has a sublattice -- the package went through a deliberate sweep to reach this state and a hand-written guard undoes part of it. Also load it when reviewing a diff that adds error handling, or when a test asserts on an error message.
+description: How pyqula raises errors -- which exception type for which failure, the registries behind string-selected options (mode=, solver=, channel=, operator names), the shared Hilbert-space guards in check.py, and keywords.py (case-insensitive option names, refusal of renamed keywords). Load this before writing any raise statement in src/pyqula, before adding or changing an option selected by a string or renaming a public keyword, and before writing a guard that checks whether a Hamiltonian is spinful, has Nambu or has a sublattice -- the package went through a deliberate sweep to reach this state and a hand-written guard undoes part of it. Also load it when reviewing a diff that adds error handling, or when a test asserts on an error message.
 ---
 
 # Error conventions
@@ -63,6 +63,28 @@ from drifting, which is the failure this shape exists to prevent:
 | KPM damping kernels (`kernel=`) | `kpmtk/kernels.py` | `kernels.get_kernel_names()` |
 
 A new string-selected option should follow that shape rather than adding an `elif`.
+
+### Case, and renamed keywords: `keywords.py`
+
+`src/pyqula/keywords.py` holds the two pieces of shared keyword machinery, so that no
+routine grows its own:
+
+- `keywords.canonical(name, names)` returns the option as the registry spells it,
+  ignoring case (`"kpm"`, `"Kpm"` select `"KPM"`). A formalism selector (`mode=`,
+  `integration=`, `backend=`, `kernel=`) calls it once before its own check. An unknown
+  or ambiguous name comes back unchanged, so the routine's error, with the canonical
+  names, still fires. Physical symbols (operator names `"Sx"`, k-point labels, `mf=`
+  guesses, pairing symmetries) stay case-sensitive on purpose.
+- `@keywords.renamed_keywords(old="new")` refuses the old name of a renamed keyword with
+  a `TypeError` naming the new one; `keywords.Renamed("new", note=...)` adds a note when
+  the value changes too (`keywords.silent_alias`, `keywords.use_kpm_alias`). Use it when
+  renaming a public keyword. It is not an alias: the old names were deprecated aliases
+  until 28 November 2026, when the maintainer removed them. The refusal exists because
+  many routines take `**kwargs`, which would swallow an old name such as `maxerror=` and
+  run with the default. The mean-field loops share their decorators in
+  `scftk/oldnames.py`. `tests/documentation/test_no_deprecated_keywords.py` checks
+  statically that no code in `src/`, `examples/`, the notebooks or the guide passes an
+  old name.
 
 ## Hilbert-space requirements
 

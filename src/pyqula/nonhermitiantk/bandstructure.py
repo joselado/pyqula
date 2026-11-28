@@ -13,7 +13,7 @@ arpack_tol = 1e-8
 arpack_maxiter = 10000
 
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
                     callback=None,central_energy=0.0,nk=400,
                     ewindow=None,eigmode="complex",biorthogonal=False,

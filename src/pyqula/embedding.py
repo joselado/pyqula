@@ -154,7 +154,7 @@ class Embedding():
 
 
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
                    mode="adaptive",delta=0.01,nk=50,verbose=False,
                    use_generator=False,write=None):

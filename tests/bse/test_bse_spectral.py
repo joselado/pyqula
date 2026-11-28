@@ -55,17 +55,13 @@ def test_projections_on_the_atoms_add_up_to_the_total():
     assert np.sum(a) > 2.*np.sum(ah)
 
 
-def test_nrand_is_the_deprecated_name_of_ntries():
-    """ntries is the number of random vectors of the KPM; nrand still works"""
-    from pyqula.keywords import PyqulaDeprecationWarning
+def test_nrand_is_refused_for_ntries():
+    """ntries is the number of random vectors of the KPM; nrand, its old
+    name, raises a TypeError that names ntries since 28 November 2026"""
     h, V = _honeycomb()
     kw = dict(qpath=QPATH, energies=ES, nk=4, V=V, delta=0.1)
-    a = h.get_exciton_kdos_bands(ntries=4, **kw)[2]
-    with pytest.warns(PyqulaDeprecationWarning, match="nrand="):
-        b = h.get_exciton_kdos_bands(nrand=4, **kw)[2]
-    assert np.array_equal(a, b)
-    with pytest.raises(TypeError, match="both"):
-        h.get_exciton_kdos_bands(nrand=4, ntries=4, **kw)
+    with pytest.raises(TypeError, match="nrand=, which was renamed ntries="):
+        h.get_exciton_kdos_bands(nrand=4, **kw)
 
 
 def test_lowest_peak_is_the_lowest_exciton():

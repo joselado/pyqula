@@ -110,7 +110,7 @@ def write_dos(es,ds,output_file="DOS.OUT"):
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def dos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,verbose=False,ewindow=None,write=None):
   """ Calculate density of states of a 1d system for a certain orbitals"""
   info = verbose # print the progress
@@ -274,7 +274,7 @@ def dos3d(h,scale=10.,nk=20,delta=None,ndos=100,
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
                     use_green=True,nk=300,mode="adaptive",write=None):
   """Calculate the density of states in certain eenrgy window"""
@@ -315,7 +315,7 @@ def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
                     use_green=True,nk=300,mode="adaptive",write=None):
   """Calculate the density of states in certain energy window"""
@@ -357,7 +357,7 @@ def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def dos_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
                     use_green=True,nk=300,write=None):
   """ Calculate density of states in an energy window"""
@@ -395,7 +395,7 @@ def convolve(x,y,delta=None):
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
         delta=0.01,nk=100,operator=None,
         random=True,energies=None,verbose=False,write=None,
@@ -502,7 +502,7 @@ def get_dos(self,**kwargs):
 
 
 
-@keywords.deprecated_keywords(use_kpm=keywords.use_kpm_alias)
+@keywords.renamed_keywords(use_kpm=keywords.use_kpm_alias)
 def get_dos_general(h,energies=np.linspace(-4.0,4.0,400),
             use_kpm=False,mode="ED",write=None,**kwargs):
   """Calculate the density of states.

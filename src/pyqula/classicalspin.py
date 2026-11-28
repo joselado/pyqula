@@ -63,7 +63,7 @@ class SpinModel(): # class for a spin Hamiltonian
       return deepcopy(self)
   def get_magnetization(self):
       return get_magnetization(self)
-  @keywords.deprecated_keywords(silent=keywords.silent_alias)
+  @keywords.renamed_keywords(silent=keywords.silent_alias)
   def minimize_energy(self,theta0=None,phi0=None,tries=10,calle=None,
           verbose=True):
     """Minimize the energy of the spin model. verbose=False does not print

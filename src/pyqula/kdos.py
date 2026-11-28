@@ -32,7 +32,7 @@ def write_kdos(k=0.,es=[],ds=[],new=True):
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def kdos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,kshift=0.,
                   ewindow=None,verbose=False,write=None):
   """ Calculate kresolved density of states of
@@ -192,7 +192,7 @@ def write_surface_3d(h,energies=None,klist=None,delta=0.01):
 
 
 
-@keywords.deprecated_keywords(use_kpm=keywords.use_kpm_alias)
+@keywords.renamed_keywords(use_kpm=keywords.use_kpm_alias)
 def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
                  P = None,
                  ewindow=4.0,delta=0.01,ntries=10,nk=100,
@@ -503,7 +503,7 @@ def interface(h1,h2,energies=np.linspace(-1.,1.,100),operator=None,
 
 
 
-@keywords.deprecated_keywords(info='verbose')
+@keywords.renamed_keywords(info='verbose')
 def surface_kdos(h1,energies=np.linspace(-1.,1.,100),operator=None,
                     delta=0.01,kpath=None,hs=None,nsuper=None,
                     verbose=False,

@@ -794,7 +794,7 @@ def _scalar_stiffness(D):
     return np.sqrt(d) if d>0. else 0.
 
 
-@keywords.deprecated_keywords(maxite='maxiter')
+@keywords.renamed_keywords(maxite='maxiter')
 def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
         **kwargs):
     """Berezinskii-Kosterlitz-Thouless temperature of a 2d BdG Hamiltonian,

@@ -1,12 +1,10 @@
-"""The renamed keywords of the mean field keep their old names as
-deprecated aliases: the old and the new name give the same mean field,
-the old one warns with a PyqulaDeprecationWarning, and passing both
-raises TypeError."""
+"""The renamed keywords of the mean field: the new name works, and the old
+one, a deprecated alias until 28 November 2026, raises a TypeError that
+names the new one, instead of being swallowed by **kwargs."""
 import numpy as np
 import pytest
 
 from pyqula import geometry
-from pyqula.keywords import PyqulaDeprecationWarning
 
 
 def _chain():
@@ -15,19 +13,11 @@ def _chain():
     return h
 
 
-def _same(h1,h2):
-    for k in ([0.,0.,0.],[0.23,0.,0.]):
-        assert np.allclose(h1.get_hk_gen()(k),h2.get_hk_gen()(k))
-
-
 def _check_alias(call,old,new,value):
-    """call(**kw) with new=value, with old=value, and with both"""
-    h_new = call(**{new:value})
-    with pytest.warns(PyqulaDeprecationWarning,match=old+"="):
-        h_old = call(**{old:value})
-    _same(h_new,h_old)
-    with pytest.raises(TypeError,match="both"):
-        call(**{old:value,new:value})
+    """call(**kw) runs with new=value and refuses old=value"""
+    call(**{new:value})
+    with pytest.raises(TypeError,match=old+"=, which was renamed "+new+"="):
+        call(**{old:value})
 
 
 def test_constrains_is_constraints():

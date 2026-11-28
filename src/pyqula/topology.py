@@ -24,7 +24,7 @@ arpack_maxiter = algebra.arpack_maxiter
 
 
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 def get_berry_curvature_path(h,kpath=None,dk=0.01,
       window=None,max_waves=None,nk=600,
       mode="Wilson",delta=0.001,reciprocal=False,operator=None,

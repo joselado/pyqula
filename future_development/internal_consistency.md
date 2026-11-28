@@ -425,11 +425,19 @@ Two side effects:
 - `h.get_dos(use_kpm=True,mode="KPM")` used to run, and now raises
   `TypeError`, as any call that gives an old and a new name together.
 
-For the maintainer to decide:
-
-- `maxerror=` now warns on every mean-field call that passes it, and it is
-  the most visible keyword of the package. The aliases have no removal date.
-- A signature line that holds `T=` next to a renamed keyword (the
-  nonlinear Drude conductivity and `VJinteraction`, `Jinteraction`) was edited
-  in place, so it may conflict textually with the change of the temperature
-  defaults.
+Decided by the maintainer the same day, 28 November 2026: the aliases are
+removed, and the new names are the only valid ones. An old name is not just
+dropped, though: many routines take `**kwargs`, so `maxerror=1e-10` would
+have been swallowed and the loop would have run at its default tolerance
+without a word. So `keywords.deprecated_keywords` became
+`keywords.renamed_keywords`, which raises a `TypeError` naming the new
+keyword ("get_mean_field_hamiltonian() got the keyword maxerror=, which was
+renamed tol=; pass tol= instead"), with a note where the value changes too
+(`silent=True is verbose=False`, `use_kpm=True is mode='KPM'`), and
+`PyqulaDeprecationWarning` is gone. The alias tests now assert the refusal.
+The tests that still passed an old name through a `dict(...)` or `**kw`
+were found from the warnings of a test run and moved to the new names first,
+and `h.get_magnon_energies` takes `q=` (the old `Q=` is refused the same
+way). The temperature conflict expected above did happen, on the nonlinear
+Drude conductivity and `fermi_volume`, and was resolved by keeping both
+changes.

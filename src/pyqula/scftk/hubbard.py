@@ -18,7 +18,7 @@ from ..check import require_spin
 
 mf_file = "MF.pkl" # mean field file
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 @mean_field_names
 def hubbardscf(h,g=1.0,nkp = 100,filling=0.5,mag=None,mix=0.9,
                   tol=1e-05,verbose=True,mf=None,
@@ -180,7 +180,7 @@ def spinless_mean_field(wf,U,collinear=False,totkp=1):
 
 
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 @mean_field_names
 def hubbardscf_spinless(h,g=1.0,nkp = 100,filling=0.5,mag=None,mix=0.9,
                   tol=1e-05,verbose=True,mf=None,

@@ -101,7 +101,7 @@ import numpy as np
 from .. import keywords
 
 
-@keywords.deprecated_keywords(maxite='maxiter')
+@keywords.renamed_keywords(maxite='maxiter')
 def broyden_mixing_solve(step_vec, x0, maxiter=500, tol=1e-8, m=8,
         alpha=1e-4, R=0.1, sigma_bar=0.15, sigma0=None, lam=0.5,
         warmup_tol=1e-2, restart=4., verbose=0):

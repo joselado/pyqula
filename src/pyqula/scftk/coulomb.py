@@ -17,7 +17,7 @@ from scipy.sparse import csc_matrix
 mf_file = "MF.pkl" # mean field file
 
 
-@keywords.deprecated_keywords(silent=keywords.silent_alias)
+@keywords.renamed_keywords(silent=keywords.silent_alias)
 @mean_field_names
 def coulombscf(h,g=1.0,nkp = 100,filling=0.5,mix=0.9,
                   tol=1e-05,verbose=True,mf=None,

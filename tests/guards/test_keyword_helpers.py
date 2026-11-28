@@ -1,12 +1,9 @@
 """The shared keyword machinery of keywords.py: the case-insensitive
-spelling of a string option, and the decorator of the deprecated keyword
-names."""
-import warnings
-
+spelling of a string option, and the decorator that refuses the old
+names of renamed keywords."""
 import pytest
 
 from pyqula import keywords
-from pyqula.keywords import PyqulaDeprecationWarning
 
 
 def test_canonical_folds_case_and_keeps_unknown_names():
@@ -28,32 +25,22 @@ def test_canonical_prefers_an_exact_match_and_refuses_to_guess():
     assert keywords.case_collisions(["Sx","sx","sz"])==[["Sx","sx"]]
 
 
-@keywords.deprecated_keywords(old="new",
-        silent=keywords.Alias("verbose",convert=keywords.inverted))
-def _f(new=1,verbose=False):
-    return (new,verbose)
+@keywords.renamed_keywords(old="new",silent=keywords.silent_alias)
+def _f(new=1,verbose=False,**kwargs):
+    return (new,verbose,kwargs)
 
 
-def test_deprecated_keyword_maps_warns_and_refuses_both():
-    assert _f(new=3)==(3,False)
-    with pytest.warns(PyqulaDeprecationWarning,match="old= is deprecated, "
-            "use new="):
-        assert _f(old=3)==(3,False)
-    with pytest.warns(PyqulaDeprecationWarning,match="silent="):
-        assert _f(silent=False)==(1,True)
-    with pytest.raises(TypeError,match="both old= and new="):
-        _f(old=3,new=3)
-
-
-def test_deprecation_warning_points_at_the_caller():
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        _f(old=2)
-    assert len(w)==1 and w[0].filename==__file__
-    assert issubclass(w[0].category,DeprecationWarning)
+def test_an_old_keyword_is_refused_with_the_new_name():
+    """the old names were removed on 28 November 2026; a routine with
+    **kwargs would otherwise swallow them, so they raise instead"""
+    assert _f(new=3)==(3,False,{})
+    with pytest.raises(TypeError,match="old=, which was renamed new="):
+        _f(old=3)
+    with pytest.raises(TypeError,match="silent=True is verbose=False"):
+        _f(silent=True)
 
 
 def test_decorated_function_keeps_its_signature():
     import inspect
-    assert list(inspect.signature(_f).parameters)==["new","verbose"]
+    assert list(inspect.signature(_f).parameters)==["new","verbose","kwargs"]
     assert _f.__name__=="_f"
