@@ -793,14 +793,18 @@ class Hamiltonian():
       return multicell.supercell_hamiltonian(self,nsuper=ns,**kwargs)
     def supercell(self,*args,**kwargs):
       return self.get_supercell(*args,**kwargs)
-    def get_ultracell(self,hs,emax=None,window=None,rebuild_basis=False):
+    def get_ultracell(self,hs,emax=None,window=None,rebuild_basis=False,
+            onsite=None,exchange=None):
       """The supercell hs of this unit cell, with any modulation added to
       it, solved in the Bloch states of this unit cell with energy up to
       emax, or in the window=(emin,emax) with the states below emin frozen
-      (the ultra long-range method); see ultracell.Ultracell"""
+      (the ultra long-range method). With the size of the supercell in
+      place of hs, the modulation is onsite= and exchange=, functions of
+      position kept as their harmonics, and the supercell is never built;
+      see ultracell.Ultracell"""
       from .ultracell import Ultracell
       return Ultracell(self,hs,emax=emax,window=window,
-              rebuild_basis=rebuild_basis)
+              rebuild_basis=rebuild_basis,onsite=onsite,exchange=exchange)
     def set_finite_system(self,**kwargs):
       """ Transforms the system into a finite system"""
       return set_finite_system(self,**kwargs) 

@@ -42,6 +42,20 @@ def bulk2film(hin,n=10):
 
 
 
+def matrix_supercell_geometry(g,M):
+    """The geometry of the supercell of g along the integer matrix M, the
+    one matrix_supercell gives its Hamiltonian, with the record of the cell
+    and the unit-cell site of every site"""
+    from ..supercell import padded_matrix
+    Mf = padded_matrix(M,g.dimensionality) # 3x3, padded with 1
+    # rounded and not truncated, so that a matrix computed in floating
+    # point, with 1.9999999999 for 2, is the matrix of those integers
+    if not np.all(np.abs(Mf-np.round(Mf))<1e-6): # also refuses a nan
+        raise ValueError("the supercell matrix must have integer entries, "
+                "got "+str(Mf.tolist()))
+    return g.get_supercell(np.round(Mf).astype(int),store_primal=True)
+
+
 def matrix_supercell(hin,M,sparse=True,ncut=None):
     """The supercell Hamiltonian of h along an integer matrix M, with the
     lattice vectors A_S = M A (rows, M of shape 3x3, the identity beyond the
@@ -71,14 +85,7 @@ def matrix_supercell(hin,M,sparse=True,ncut=None):
     h = hin.get_multicell() # a copy
     if h.dimensionality==0: return h
     dim = h.dimensionality
-    from ..supercell import padded_matrix
-    Mf = padded_matrix(M,dim) # 3x3, padded with 1 along missing directions
-    # rounded and not truncated, so that a matrix computed in floating
-    # point, with 1.9999999999 for 2, is the matrix of those integers
-    if not np.all(np.abs(Mf-np.round(Mf))<1e-6): # also refuses a nan
-        raise ValueError("the supercell matrix must have integer entries, "
-                "got "+str(Mf.tolist()))
-    gs = h.geometry.get_supercell(np.round(Mf).astype(int),store_primal=True)
+    gs = matrix_supercell_geometry(h.geometry,M)
     Ms,replicas,primal = get_supercell_map(gs,h.geometry)
     M3,P,Q,n = supercell_shape(Ms,dim)
     Minv = np.linalg.inv(M3.astype(float))

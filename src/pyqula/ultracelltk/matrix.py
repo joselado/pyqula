@@ -79,24 +79,48 @@ def momentum_groups(basis,counts):
     return groups
 
 
-def eigenstates(basis,hk,kS,frozen=False):
-    """Eigenvalues and eigenvectors of the ultracell at kS. The vectors are
-    the coefficients of the kept states, (nkept,nstates) in the order of
-    valid.ravel(), returned with the unit-cell vectors U and the mask
+def eigenstates(u,kS,frozen=False):
+    """Eigenvalues and eigenvectors of the ultracell u at kS. The vectors
+    are the coefficients of the kept states, (nkept,nstates) in the order
+    of valid.ravel(), returned with the unit-cell vectors U and the mask
     valid of basis.states, so that phi_q = U_q c_q. With frozen=True the
-    frozen states of the same call of basis.states follow, (Ef,Uf,validf)"""
-    out = basis.states(kS,frozen=frozen)
+    frozen states of the same call of basis.states follow, (Ef,Uf,validf).
+    The matrix is u.matrix(kS,E,U,valid), the projection of the supercell
+    or the harmonics of the modulation"""
+    out = u.basis.states(kS,frozen=frozen)
     E,U,valid = out[0:3]
-    H = ultracell_matrix(basis,hk,kS,E,U,valid)
+    H = u.matrix(kS,E,U,valid)
     es,vs = eigh(H,overwrite_a=True) # H is not used after, no copy of it
     return (es,vs,U,valid) + tuple(out[3:])
 
 
-def eigenvalues(basis,hk,kS):
-    """Eigenvalues of the ultracell at kS, without the eigenvectors"""
-    E,U,valid = basis.states(kS)
-    H = ultracell_matrix(basis,hk,kS,E,U,valid)
+def eigenvalues(u,kS):
+    """Eigenvalues of the ultracell u at kS, without the eigenvectors"""
+    E,U,valid = u.basis.states(kS)
+    H = u.matrix(kS,E,U,valid)
     return eigh(H,eigvals_only=True,overwrite_a=True) # no copy of H
+
+
+def nearest_eigenstates(u,kS,e,num_bands):
+    """The num_bands eigenstates of the ultracell u at kS with energy
+    nearest e, as eigenstates() returns them, from ARPACK in shift-invert
+    mode on u.matrix(sparse=True) through algebra.arpack_eigh, which makes
+    the vectors of a degenerate level orthonormal. When the cut of
+    num_bands splits a degenerate level, the part of it that comes back is
+    arbitrary. With num_bands at least the kept states minus one, more than
+    ARPACK can take, it is the dense diagonalization of every state"""
+    from .. import algebra
+    E,U,valid = u.basis.states(kS)
+    n = int(np.sum(valid))
+    if num_bands>=n-1: # every state, from the dense diagonalization
+        es,vs = eigh(u.matrix(kS,E,U,valid),overwrite_a=True)
+        near = np.sort(np.argsort(np.abs(es-e),kind="stable")[0:num_bands])
+        return es[near],vs[:,near],U,valid
+    H = u.matrix(kS,E,U,valid,sparse=True)
+    # to the precision of the machine, ARPACK's default, and not the looser
+    # algebra.arpack_tol of the band structures
+    es,vs = algebra.arpack_eigh(H,k=num_bands,sigma=e,which="LM")
+    return es,vs,U,valid
 
 
 def real_space_states(basis,kS,vs,U,valid):

@@ -222,7 +222,7 @@ def test_cut_states_in_real_space_are_the_rayleigh_ritz_states():
     h,hs = modulated_honeycomb((4,3))
     u = h.get_ultracell(hs,emax=0.8)
     kS = np.array([0.31,0.17,0.])
-    es,vs,U,valid = eigenstates(u.basis,u.hk(kS),kS)
+    es,vs,U,valid = eigenstates(u,kS)
     assert len(set(np.sum(valid,axis=1)))>1 # the blocks differ in size
     Phi = real_space_states(u.basis,kS,vs,U,valid)
     HS = dense(hs.get_hk_gen()(kS))

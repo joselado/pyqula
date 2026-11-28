@@ -15,7 +15,8 @@ import numpy as np
 from .. import filewrite
 from ..dostk.eigtodos import calculate_dos
 from .basis import pad3
-from .matrix import eigenstates, eigenvalues, real_space_states, state_chunks
+from .matrix import (eigenstates, eigenvalues, nearest_eigenstates,
+        real_space_states, state_chunks)
 
 
 def check_nk(nk):
@@ -35,7 +36,7 @@ def check_delta(delta):
 
 
 def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
-        nk=100,write=None):
+        nk=100,mode="ED",scale=None,write=None):
     """Unfolded spectral function along a path of the unit cell's Brillouin
     zone, from the weight of each ultracell state on the folded momentum
     equal to the point of the path, sum_m |c_{q=0,m}|^2, which is the weight
@@ -43,20 +44,70 @@ def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
     along the path, energy and spectral function. Only the states inside
     the window (emin,emax) are solved, so energies outside it carry no
     weight: the states above emax are not in the basis, and the frozen
-    states below emin are not drawn"""
+    states below emin are not drawn.
+
+    mode="ED" diagonalizes the ultracell matrix at every point and draws
+    each state as a Lorentzian of half width delta. mode="KPM" expands
+    sum_m <0,m|delta(E-H)|0,m> in Chebyshev polynomials from the kept
+    states of the block q=0 as start vectors, one each, deterministic, the
+    factored moments of kpm.factored_dos that the KPM unfolding of the
+    supercell uses, with the Jackson kernel at a peak of half width delta.
+    It applies the matrix to vectors only, so it pays for the sparse
+    matrix of the harmonic route; scale bounds the spectrum of the
+    ultracell matrix, by default its largest absolute row sum"""
     from ..kdos import write_kdos_bands
     write = filewrite.resolve(write,True) # the call, else the global switch
     check_delta(delta)
+    if mode not in kdos_modes:
+        raise ValueError("unknown mode "+repr(mode)+" of the unfolded "
+                "spectral function of the ultracell; the accepted modes are "
+                +", ".join(repr(m) for m in sorted(kdos_modes)))
+    spectral = kdos_modes[mode]
     kpath = u.h.geometry.get_kpath(kpath,nk=nk,write=write) # unit-cell path
     out = []
     for p in kpath:
         kS = u.basis.M@pad3(p) # so that the folded momentum q=0 is p itself
-        es,vs,U,valid = eigenstates(u.basis,u.hk(kS),kS)
-        b0 = np.sum(valid[0]) # the kept states of q=0 come first
-        w = np.sum(np.abs(vs[0:b0])**2,axis=0) # weight on q=0
-        ys = calculate_dos(es,energies,delta,w=w)/np.pi
-        out.append((energies,ys))
+        out.append((energies,spectral(u,kS,energies,delta,scale)))
     return write_kdos_bands(kpath,out,write=write)
+
+
+def exact_spectral(u,kS,energies,delta,scale=None):
+    """The unfolded weight at kS from the eigenstates, as Lorentzians"""
+    es,vs,U,valid = eigenstates(u,kS)
+    b0 = np.sum(valid[0]) # the kept states of q=0 come first
+    w = np.sum(np.abs(vs[0:b0])**2,axis=0) # weight on q=0
+    return calculate_dos(es,energies,delta,w=w)/np.pi
+
+
+def kpm_spectral(u,kS,energies,delta,scale=None):
+    """The unfolded weight at kS from the Chebyshev moments of the kept
+    states of q=0, which come first in the ultracell matrix"""
+    from scipy.sparse import csc_matrix
+    from .. import kpm
+    from ..kpmtk.kernels import jackson_npol
+    E,U,valid = u.basis.states(kS)
+    b0,n = int(np.sum(valid[0])),int(np.sum(valid))
+    if b0==0: return np.zeros(len(energies)) # nothing kept at this momentum
+    H = u.matrix(kS,E,U,valid,sparse=True)
+    if scale is None: scale = spectral_bound(H) + delta
+    npol = jackson_npol(scale,delta) # the half width delta, as kdos.py
+    start = csc_matrix((np.ones(b0),(np.arange(b0),np.arange(b0))),
+            shape=(n,b0)) # the kept states of q=0
+    x,ys = kpm.factored_dos(H,start,scale=scale,npol=npol,ne=4*npol,
+            x=energies)
+    return ys
+
+
+def spectral_bound(H):
+    """An upper bound of the spectral radius of the Hermitian H, dense or
+    sparse: its largest absolute row sum (Gershgorin)"""
+    a = abs(H) # elementwise, for a dense and a sparse matrix alike
+    return float(np.max(np.asarray(a.sum(axis=1)))) if H.shape[0]>0 else 0.
+
+
+# the modes of the unfolded spectral function, each a function
+# (u,kS,energies,delta,scale) returning the weight at the energies
+kdos_modes = {"ED": exact_spectral, "KPM": kpm_spectral}
 
 
 def ultracell_kmesh(u,nk):
@@ -84,25 +135,29 @@ def dos(u,energies=np.linspace(-4.0,4.0,400),delta=None,nk=10,write=None):
         # mesh of the unit cell, so only their number measures them
         delta = 5./(u.basis.N*np.prod(nks))**(1./d) # as dos_kmesh
     check_delta(delta)
-    es = np.concatenate([eigenvalues(u.basis,u.hk(k),k) for k in ks])
+    es = np.concatenate([eigenvalues(u,k) for k in ks])
     ys = calculate_dos(es,energies,delta)/(np.pi*len(ks)*u.basis.N)
     if write: write_dos(energies,ys)
     return (energies,ys)
 
 
-def site_sum(u,kS,weight,operator=None,frozen=False):
+def site_sum(u,kS,weight,operator=None,frozen=False,num_bands=None,e=0.):
     """sum_s weight(e_s) |Phi_s(a)|^2 on every orbital a of the supercell,
     or with Re[conj(Phi_s(a)) (O Phi_s)(a)] for an operator matrix O, over
     the eigenstates at kS whose weight is not zero, a chunk of states at a
     time. Returns it and the eigenvalues at kS, and with frozen=True also
-    the frozen states (Ef,Uf,validf) of the same basis states"""
-    es,vs,U,valid,*fz = eigenstates(u.basis,u.hk(kS),kS,frozen=frozen)
+    the frozen states (Ef,Uf,validf) of the same basis states. With
+    num_bands the states are only the num_bands nearest the energy e, from
+    ARPACK (matrix.nearest_eigenstates)"""
+    if num_bands is None:
+        es,vs,U,valid,*fz = eigenstates(u,kS,frozen=frozen)
+    else: es,vs,U,valid = nearest_eigenstates(u,kS,e,num_bands) ; fz = ()
     w = weight(es)
     # the states with a weight; the eigenvectors are local here, so the
     # copy of the kept columns replaces them instead of living beside them
     keep = w!=0.
     w,vs = w[keep],vs[:,keep]
-    out = np.zeros(u.hs.intra.shape[0])
+    out = np.zeros(u.basis.N*u.basis.norb) # every orbital of the supercell
     for sl in state_chunks(u.basis,len(w)):
         Phi = real_space_states(u.basis,kS,vs[:,sl],U,valid)
         if operator is None: w2 = np.abs(Phi)**2
@@ -112,23 +167,30 @@ def site_sum(u,kS,weight,operator=None,frozen=False):
     return out,es
 
 
-def ldos(u,e=0.0,delta=0.001,nk=10,write=None):
+def ldos(u,e=0.0,delta=0.001,nk=10,num_bands=None,write=None):
     """Local density of states per site of the supercell at energy e,
     averaged over an nk mesh of the ultracell's Brillouin zone, with the
     normalization of hs.get_ldos(mode="diagonalization"). Returns x, y and
     the value on each site. Energies outside the window (emin,emax) carry
     no weight: the states above emax are not in the basis, and the frozen
-    states below emin are not drawn"""
+    states below emin are not drawn. With num_bands=n only the n states
+    nearest e at each kpoint enter, from ARPACK in shift-invert mode on the
+    ultracell matrix, sparse for the harmonic route, so that the cost does
+    not grow as the cube of the kept states; the states left out add only
+    the tails of their Lorentzians, and a degenerate level split by the
+    cut of n is taken in an arbitrary part"""
     from ..ldos import write_ldos
-    from ..increase_hilbert import full2profile
     write = filewrite.resolve(write,True) # the call, else the global switch
     check_delta(delta)
+    if num_bands is not None and (int(num_bands)!=num_bands or num_bands<1):
+        raise ValueError("num_bands must be a positive integer, got "
+                +repr(num_bands))
     ks = ultracell_kmesh(u,nk)
     d = 0.
     def lor(es): return delta/((e-es)**2 + delta**2)/np.pi # per state
-    for k in ks: d = d + site_sum(u,k,lor)[0]
-    d = full2profile(u.hs,d/len(ks)) # sum the orbitals of each site
-    g = u.hs.geometry
+    for k in ks: d = d + site_sum(u,k,lor,num_bands=num_bands,e=e)[0]
+    d = site_profile(u,d/len(ks)) # sum the orbitals of each site
+    g = u.geometry
     if write: write_ldos(g.x,g.y,d)
     return (np.array(g.x),np.array(g.y),np.array(d))
 
@@ -149,7 +211,6 @@ def vev(u,operator=None,nk=10):
     meanfield.empty_ratio smearings in hs"""
     from scipy.special import expit
     from ..densitymatrix import default_smearing, nonzero_smearing
-    from ..increase_hilbert import full2profile
     from .meanfield import (empty_ratio, require_kept_above,
             require_frozen_below, periodic_part, frozen_levels)
     if u.hs.has_eh:
@@ -192,7 +253,14 @@ def vev(u,operator=None,nk=10):
     require_frozen_below(efk,delta,u.emin,what)
     d = d/len(ks)
     if nfrozen>0: d = d + frozen_site_sum(u,ks,frozen,op)
-    return full2profile(u.hs,d).real
+    return site_profile(u,d).real
+
+
+def site_profile(u,d):
+    """The sum of d over the orbitals of each site of the supercell, as
+    increase_hilbert.full2profile: the f orbitals of a site (spin, electron
+    and hole) are consecutive"""
+    return np.asarray(d).reshape(-1,u.basis.f).sum(axis=1)
 
 
 def frozen_site_sum(u,ks,frozen,operator=None):

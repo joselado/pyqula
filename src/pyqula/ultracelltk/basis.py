@@ -238,23 +238,29 @@ class FoldedBasis():
     """Bookkeeping of the folded Bloch basis of a supercell hs of h, with
     the window (emin,emax) of parse_window: at every folded momentum the
     sorted levels split into the frozen ones below emin, the kept ones and
-    the dropped ones above emax"""
+    the dropped ones above emax. hs is the supercell Hamiltonian, or only
+    its geometry for the harmonic route (harmonic.py), which never builds
+    the Hamiltonian; the Hilbert space is then that of h"""
     def __init__(self,h,hs,emax=None,window=None):
         from ..unfolding import get_supercell_map
-        if h.has_spin!=hs.has_spin or h.has_eh!=hs.has_eh:
+        from ..geometry import Geometry
+        if isinstance(hs,Geometry): # the harmonic route, no Hamiltonian
+            gs,has_spin,has_eh = hs,h.has_spin,h.has_eh
+        else: gs,has_spin,has_eh = hs.geometry,hs.has_spin,hs.has_eh
+        if h.has_spin!=has_spin or h.has_eh!=has_eh:
             raise ValueError("the supercell and the unit cell must have the "
-                    "same Hilbert space, got has_spin="+str(hs.has_spin)
-                    +" and has_eh="+str(hs.has_eh)+" for the supercell, "
+                    "same Hilbert space, got has_spin="+str(has_spin)
+                    +" and has_eh="+str(has_eh)+" for the supercell, "
                     "has_spin="+str(h.has_spin)+" and has_eh="+str(h.has_eh)
                     +" for the unit cell")
-        if h.dimensionality!=hs.dimensionality:
-            raise ValueError("the supercell is "+str(hs.dimensionality)
+        if h.dimensionality!=gs.dimensionality:
+            raise ValueError("the supercell is "+str(gs.dimensionality)
                     +"-dimensional and the unit cell "+str(h.dimensionality)
                     +"-dimensional; they must be the same")
         if h.dimensionality==0:
             raise ValueError("the ultracell needs a periodic unit cell, got "
                     "a zero-dimensional Hamiltonian")
-        M,replicas,primal = get_supercell_map(hs.geometry,h.geometry)
+        M,replicas,primal = get_supercell_map(gs,h.geometry)
         # the supercell matrix and its diagonal form P M Q = diag(n): the
         # cells are a grid of n1 x n2 x n3 in the coordinates R Q, and the
         # folded momenta a grid in P q, so both transforms are FFTs
@@ -268,8 +274,9 @@ class FoldedBasis():
             raise ValueError("the unit cell has "+str(self.norb)+" orbitals "
                     "on "+str(nat0)+" sites, not a whole number per site")
         f = self.norb//nat0 # orbitals per site (spin, electron-hole)
-        nats = len(hs.geometry.r) # sites of the supercell
-        norbs = hs.intra.shape[0] # orbitals of the supercell
+        self.f = f
+        nats = len(gs.r) # sites of the supercell
+        norbs = nats*f if hs is gs else hs.intra.shape[0] # its orbitals
         if norbs!=self.N*self.norb or nats!=self.N*nat0:
             raise ValueError("the supercell must hold every orbital of every "
                     "one of its "+str(self.N)+" cells, "
@@ -300,7 +307,7 @@ class FoldedBasis():
         # momenta, in C order
         self.hop0 = HoppingSum(h.get_multihopping().get_dict(),self.norb,
                 dim=self.dimensionality) # Bloch Hamiltonian of the unit cell
-        self.emin,self.emax = parse_window(emax,window,nambu=hs.has_eh)
+        self.emin,self.emax = parse_window(emax,window,nambu=has_eh)
         self.window = (self.emin,self.emax)
         # None: the window is in absolute energies, and a rebuilt basis
         # carries the ranges of the clean cell by index. A number: the
@@ -308,7 +315,7 @@ class FoldedBasis():
         # ranges by energy on its own levels, as the Nambu cut |E|<=emax
         # from the zero of the BdG Hamiltonian, whose chemical potential
         # moves in the loop
-        self.center = 0. if hs.has_eh else None
+        self.center = 0. if has_eh else None
         self.rebuild = False # the clean states, see states()
         self.hopp = None # the lattice-periodic part, see rebuilt()
         self._ranges = {} # the ranges of the clean window, per kS
@@ -330,10 +337,16 @@ class FoldedBasis():
         p_q, the same for every kS, so it is built once per hs. Without a
         cut both bases span every orbital, and the copy keeps the clean
         states"""
+        if not self.has_cut: return copy(self)
+        return self.rebuilt_from_hoppings(self.periodic_hoppings(hs))
+    def rebuilt_from_hoppings(self,hop):
+        """A copy of this basis whose states are those of the unit cell
+        with the hoppings hop, {d: (norb,norb)}, the lattice-periodic part
+        of the supercell; see rebuilt(). Without a cut the copy keeps the
+        clean states, which span the same space"""
         b = copy(self)
         if self.has_cut:
-            b.hopp = HoppingSum(self.periodic_hoppings(hs),self.norb,
-                    dim=self.dimensionality)
+            b.hopp = HoppingSum(hop,self.norb,dim=self.dimensionality)
         return b
     def periodic_hoppings(self,hs):
         """The hoppings of the supercell hs averaged over its N cells, as
@@ -448,6 +461,22 @@ class FoldedBasis():
         Z = np.fft.fftn(Z,axes=(0,1,2)) # sum_R exp(-2 pi i R.M^-1 q)
         Z /= np.sqrt(self.N) # in place, no other array of this size
         return Z.reshape((self.N,self.norb)+rest)
+    def site_harmonics(self,values):
+        """Fourier components over the cells of values given on the sites
+        of the supercell, (...,number of supercell sites) in the order of
+        its geometry: f_s(i) = (1/N) sum_R exp(-2 pi i (M^-1 s).R) f(R,i)
+        with i a site of the unit cell, returned as (...,N,nsites) with s
+        in the order of the folded momenta, the grid P s. It is an FFT
+        over the grid R Q of the cells, since R.M^-1 s = (R Q) diag(1/n)
+        (P s)"""
+        values = np.asarray(values)
+        rest = values.shape[:-1]
+        F = np.zeros(rest+(self.N,self.nsites),dtype=np.complex128)
+        F[...,self.site_cell,self.site_primal] = values
+        F = F.reshape(rest+tuple(self.n)+(self.nsites,))
+        axes = tuple(len(rest)+i for i in range(3)) # the three cell axes
+        F = np.fft.fftn(F,axes=axes)/self.N
+        return F.reshape(rest+(self.N,self.nsites))
     def basis_block(self,kS,U,iq,ps=None):
         """The basis vectors of the folded momentum iq on the supercell
         orbitals, (norbs,bmax). ps are the folded momenta of kS, which a

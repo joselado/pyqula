@@ -17,6 +17,16 @@ lattice-periodic part of the density (ultracelltk/meanfield.py,
 frozen_entries). The paper below has no such frozen states; they are an
 extension of ours.
 
+The modulation is given in one of two ways. The projection takes the
+modulated supercell hs, built with the methods of any supercell, and
+projects it on the basis (ultracelltk/matrix.py), so every term pyqula can
+put on a supercell works. The harmonic route takes the size of the
+supercell and an onsite potential and an exchange field as functions of
+position, and keeps only their harmonics over the cells
+(ultracelltk/harmonic.py), so the supercell Hamiltonian is never built and
+a modulation with a few harmonics gives a matrix sparse in blocks, for the
+KPM and ARPACK routes of the observables.
+
 u.get_mean_field_hamiltonian() runs the mean field of scftk on the
 supercell with integration="ultracell" (ultracelltk/meanfield.py), so the
 density matrix, the Fermi level and the band energy of every iteration come
@@ -33,12 +43,25 @@ import numpy as np
 
 from .ultracelltk import basis as basistk
 from .ultracelltk import matrix as matrixtk
+from .ultracelltk import harmonic as harmonictk
 from .ultracelltk import observables
 
 
 class Ultracell():
     """A supercell hs of the unit cell h, solved in the Bloch states of h
     with energy up to emax. Built by h.get_ultracell(hs,emax=...).
+
+    hs is the modulated supercell Hamiltonian (the projection), or the size
+    of the supercell, a number, one per direction or an integer matrix M as
+    h.get_supercell takes it, with the modulation given by onsite= and
+    exchange= (the harmonic route). These take what hs.add_onsite and
+    hs.add_exchange take, a callable of the position, one value or one
+    value per site, evaluated on the positions of the supercell geometry
+    that h.get_supercell would give, and the result is the one of the
+    projection of that supercell, to rounding. The harmonic route never
+    builds the supercell Hamiltonian, so it has no get_vev and no mean
+    field, which need it. u.modulation is None for the projection, and the
+    harmonics (ultracelltk.harmonic.HarmonicModulation) otherwise.
 
     window=(emin,emax) is the cut on both sides, either entry None for an
     open side, and emax=x is the same as window=(None,x); giving both is a
@@ -62,7 +85,18 @@ class Ultracell():
     as many kept as the window holds in h. This is the default of the mean
     field, whose lattice-periodic part (a uniform moment) can be large;
     with every state kept the two bases span the same space"""
-    def __init__(self,h,hs,emax=None,window=None,rebuild_basis=False):
+    def __init__(self,h,hs,emax=None,window=None,rebuild_basis=False,
+            onsite=None,exchange=None):
+        from .hamiltonians import Hamiltonian
+        if not isinstance(hs,Hamiltonian): # the harmonic route
+            self._init_harmonic(h,hs,emax,window,rebuild_basis,onsite,
+                    exchange)
+            return
+        if onsite is not None or exchange is not None:
+            raise ValueError("onsite= and exchange= give the modulation of "
+                    "the harmonic route, with the size of the supercell in "
+                    "place of hs; with a supercell Hamiltonian hs, add them "
+                    "to it with hs.add_onsite and hs.add_exchange instead")
         if h.non_hermitian or hs.non_hermitian:
             raise NotImplementedError("the ultracell is only implemented for "
                     "Hermitian Hamiltonians")
@@ -70,6 +104,8 @@ class Ultracell():
         self.hs = hs.copy() # the modulated supercell
         self.hs.turn_sparse() # it is only applied to vectors
         if hasattr(self.hs,"ultracell_basis"): del self.hs.ultracell_basis
+        self.geometry = self.hs.geometry
+        self.modulation = None # the projection of hs
         self.basis = basistk.FoldedBasis(self.h,self.hs,emax=emax,
                 window=window)
         self.rebuild_basis = bool(rebuild_basis)
@@ -79,17 +115,57 @@ class Ultracell():
         self.window = self.basis.window
         self.emin,self.emax = self.window
         self._hk = self.hs.get_hk_gen()
+    def _init_harmonic(self,h,nsuper,emax,window,rebuild_basis,onsite,
+            exchange):
+        """The harmonic route: the supercell geometry of size nsuper, and
+        the harmonics of onsite and exchange on its positions"""
+        if h.non_hermitian:
+            raise NotImplementedError("the ultracell is only implemented for "
+                    "Hermitian Hamiltonians")
+        self.h = h.copy()
+        self.hs = None # never built
+        self.geometry = harmonictk.supercell_geometry(self.h,nsuper)
+        self.basis = basistk.FoldedBasis(self.h,self.geometry,emax=emax,
+                window=window)
+        self.modulation = harmonictk.HarmonicModulation(self.h,self.basis,
+                self.geometry,onsite=onsite,exchange=exchange)
+        self.rebuild_basis = bool(rebuild_basis)
+        if self.rebuild_basis: # the states of h plus the uniform part
+            self.basis = self.basis.rebuilt_from_hoppings(
+                    self.modulation.periodic_hoppings(self.h))
+        self.basis.rebuild = self.rebuild_basis
+        self.window = self.basis.window
+        self.emin,self.emax = self.window
+    def require_supercell(self,what):
+        """Raise for what (a noun phrase) when the ultracell has no
+        supercell Hamiltonian, as one of the harmonic route has not"""
+        if self.hs is None:
+            raise NotImplementedError(what+" needs the supercell "
+                    "Hamiltonian, which the harmonic route (the ultracell "
+                    "of a size with onsite= and exchange=) never builds; "
+                    "build hs = h.get_supercell(...), add the modulation "
+                    "to it and call h.get_ultracell(hs)")
     def hk(self,kS):
         """Bloch Hamiltonian of the supercell at kS"""
+        self.require_supercell("the Bloch Hamiltonian of the supercell")
         return self._hk(basistk.pad3(kS))
+    def matrix(self,kS,E,U,valid,sparse=False):
+        """The ultracell matrix at kS on the kept states E,U,valid of
+        self.basis.states(kS): the projection of the supercell, a dense
+        array, or the harmonics of the modulation, a csc matrix with
+        sparse=True and a dense array otherwise"""
+        if self.modulation is None:
+            return matrixtk.ultracell_matrix(self.basis,self.hk(kS),kS,E,U,
+                    valid)
+        return harmonictk.harmonic_matrix(self.basis,self.modulation,E,U,
+                valid,sparse=sparse)
     def get_hk_gen(self):
         """Function of the Bloch momentum of the ultracell (reduced
         coordinates of the supercell) returning the ultracell matrix, the
         supercell Hamiltonian in the kept folded Bloch states"""
         def f(kS):
-            hk = self.hk(kS)
             E,U,valid = self.basis.states(kS)
-            return matrixtk.ultracell_matrix(self.basis,hk,kS,E,U,valid)
+            return self.matrix(kS,E,U,valid)
         return f
     def get_kdos_bands(self,**kwargs):
         return observables.kdos_bands(self,**kwargs)
@@ -98,6 +174,7 @@ class Ultracell():
     def get_ldos(self,**kwargs):
         return observables.ldos(self,**kwargs)
     def get_vev(self,operator=None,**kwargs):
+        self.require_supercell("get_vev")
         return observables.vev(self,operator=operator,**kwargs)
     def get_harmonics(self,values):
         return observables.harmonics(self,values)
@@ -147,6 +224,7 @@ class Ultracell():
         logarithmically in emax (a pair density wave with no uniform part
         needs a table of results in emax), and the count by energy can
         change the number of kept states by a multiplet between iterations"""
+        self.require_supercell("the mean field")
         if "integration" in kwargs:
             raise ValueError("the ultracell sets integration=\"ultracell\" "
                     "itself; do not pass integration")
