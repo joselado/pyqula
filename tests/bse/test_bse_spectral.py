@@ -144,3 +144,21 @@ def test_projection_is_the_density_of_the_exciton(particle):
                 np.conj(Cv[:, :, a])))**2, axis=(0, 1))
         assert np.max(np.abs(w - ref)) < 1e-12
         assert np.max(ref) > 1e-2 # a weight that can fail
+
+
+def test_an_unknown_keyword_lists_every_accepted_one():
+    """The error names the unknown keyword and every keyword the q-path
+    routines accept, read from the signature of the shared loop, so that a
+    keyword added to the loop cannot be missing from the message"""
+    import inspect
+    from pyqula.bsetk import spectral
+    h, V = _honeycomb()
+    with pytest.raises(TypeError) as err:
+        h.get_exciton_kdos_bands(qpath=QPATH, V=V, nk=3, nonsense=1)
+    message = str(err.value)
+    assert "nonsense" in message
+    params = inspect.signature(spectral._qpath_map).parameters
+    shared = [k for k in params if k not in ("h", "probe", "name", "kwargs")]
+    assert "write" in shared
+    for k in shared + list(spectral._keys):
+        assert k in message, k

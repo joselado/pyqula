@@ -272,6 +272,15 @@ def exciton_structure_factor(h,**kwargs):
     return _qpath_map(h,probe,"exciton_structure_factor",**kwargs)
 
 
+def _path_keywords():
+    """The keywords that _qpath_map takes itself, read from its signature,
+    so that the error of an unknown keyword lists exactly those"""
+    import inspect
+    ps = inspect.signature(_qpath_map).parameters.values()
+    return [p.name for p in ps if p.default is not p.empty
+            and p.kind==p.POSITIONAL_OR_KEYWORD]
+
+
 def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
         nk=10,method="kpm",write=None,**kwargs):
     """probe(b,es,delta) of the BSE b at every q-point of the path, as the
@@ -282,8 +291,8 @@ def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
     _check_name(method,_methods,"method")
     bad = sorted(k for k in kwargs if k not in _keys)
     if bad: raise TypeError("%s got unexpected keyword argument(s) %s; "
-            "besides its own it accepts qpath, nq, energies, delta, nk, "
-            "method, write, %s"%(name,", ".join(bad),", ".join(_keys)))
+            "besides its own it accepts %s"%(name,", ".join(bad),
+            ", ".join(_path_keywords()+list(_keys))))
     if h.dimensionality<1: raise ValueError("%s needs a periodic "
             "Hamiltonian, a 0d system has no center-of-mass momentum"
             %(name,))
