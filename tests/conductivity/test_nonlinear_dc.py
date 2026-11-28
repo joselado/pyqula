@@ -813,7 +813,7 @@ def test_options():
         with pytest.raises(NotImplementedError,match="order=2 and order=3"):
             nonlineardc.get_term_names(order)
     with pytest.raises(ValueError,match="Fermi-surface"): # not a TypeError
-        nonlineardc.nonlinear_dc_conductivity(h,T=None,nk=4)
+        nonlineardc.nonlinear_dc_conductivity(h,T=-0.1,nk=4)
     hn = _gapped_honeycomb(mu=0.9)
     hn.turn_spinful()
     hn.setup_nambu_spinor()

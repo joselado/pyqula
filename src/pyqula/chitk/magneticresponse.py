@@ -1,12 +1,13 @@
 import numpy as np
 from .. import algebra
+from ..temperaturetk.defaults import fermi_surface_temperature
 
 def rkky(h,R=[0,0,0],ii=0,jj=0,**kwargs):
     get = rkky_generator(h,**kwargs) # get generator
     return get(R,ii,jj) # evaluate once
 
 
-def rkky_generator(h,T=0.05,nk=100,delta=None):
+def rkky_generator(h,T=None,nk=100,delta=None):
     """Return a function get(R,ii,jj) that gives the RKKY coupling between
     site ii of the cell at the origin and site jj of the cell at R, for the
     electrons of h at temperature T on an nk mesh.
@@ -25,9 +26,10 @@ def rkky_generator(h,T=0.05,nk=100,delta=None):
     form from the first three moments of G, which leaves an error below
     1e-6 of the coupling.
 
-    - T: the temperature of the electrons. It sets the decay length of the
-      coupling, about v_F/(pi T), and the mesh converges once nk is a few
-      times v_F/T (nk of order 200 in a chain at T=0.05).
+    - T: the temperature of the electrons, by default
+      temperaturetk.defaults.FERMI_SURFACE_T (0.05). It sets the decay
+      length of the coupling, about v_F/(pi T), and the mesh converges once
+      nk is a few times v_F/T (nk of order 200 in a chain at T=0.05).
     - nk: number of k-points per direction. G(R) is periodic in R with
       period nk, so R must stay well below nk.
     """
@@ -36,7 +38,7 @@ def rkky_generator(h,T=0.05,nk=100,delta=None):
                 "delta: delta was a smearing tied to the mesh, with T=delta/2 "
                 "and delta=1/nk by default, which never converged in nk; "
                 "pass T (delta=d is T=d/2)")
-    T = float(T)
+    T = float(fermi_surface_temperature(T))
     if not T>0.:
         raise ValueError("the RKKY coupling needs a temperature T>0, got "
                 +str(T))

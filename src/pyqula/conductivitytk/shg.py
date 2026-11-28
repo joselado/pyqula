@@ -8,6 +8,7 @@ import numpy as np
 from numba import jit, prange
 
 from .. import parallel
+from ..temperaturetk.defaults import kubo_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
 from . import kubo
 
@@ -392,7 +393,7 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     conductivity.shg_conductivity for the documentation"""
     if energies is None: energies = np.linspace(0.,4.,100)
     energies = np.array(energies,dtype=np.float64)
-    if T is None: T = delta # same default as kubo.optical_conductivity
+    T = kubo_temperature(T,delta) # T=None is T=delta
     single = isinstance(components,str)
     if components is None: components = _all_components
     if single: components = [components]

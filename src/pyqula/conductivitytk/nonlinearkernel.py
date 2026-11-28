@@ -27,6 +27,7 @@ from collections import Counter
 import numpy as np
 
 from .. import parallel
+from ..temperaturetk.defaults import kubo_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
 from . import kubo
 from . import shg
@@ -479,7 +480,7 @@ def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
     meaningful only for |c_j*energies| above delta"""
     if energies is None: energies = np.linspace(0.,4.,100)
     energies = np.array(energies,dtype=np.float64)
-    if T is None: T = delta
+    T = kubo_temperature(T,delta) # T=None is T=delta
     omegas = _omegas(energies,frequencies,order,delta)
     single = isinstance(components,str)
     if components is None: components = _all_components(order)

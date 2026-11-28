@@ -4,6 +4,7 @@ from numba import jit,prange
 from .. import algebra
 from .. import parallel
 from .. import gpu
+from ..temperaturetk.defaults import kubo_temperature
 
 
 
@@ -134,8 +135,7 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     if chi_prec not in ["single","double"]:
         raise ValueError("chi_prec must be 'single' or 'double', got "+repr(chi_prec))
     cdtype = np.complex64 if chi_prec=="single" else np.complex128
-    temp = T # redefine
-    if temp is None: temp = delta # as delta
+    temp = kubo_temperature(T,delta) # T=None is T=delta
     hk = h.get_hk_gen() # get generator
     if pAs is None and pBs is None: # assume in put is A,B,projs
         if A is None or B is None:
@@ -303,7 +303,7 @@ def _mermin(h,energies,q,nk,pAs,pBs,delta,T,A,B,projs,imode,ij_mode,
         raise ValueError("broadening='mermin' needs a relaxation rate "
                 "delta>0, got delta="+str(delta))
     _require_conserved_density(h,A,B)
-    if T is None: T = delta # as the Lorentzian response
+    T = kubo_temperature(T,delta) # as the Lorentzian response
     kw = dict(q=q,nk=nk,T=T,A=A,B=B,mode="matrix",chi_prec="double")
     # the Lorentzian response at z = w - i*delta, degenerate pairs at zero
     (_,chiz) = chiAB_q(h,energies=energies,delta=delta,_fdeg=0.,**kw)

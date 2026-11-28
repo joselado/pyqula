@@ -23,6 +23,7 @@ import itertools
 import numpy as np
 
 from .. import parallel
+from ..temperaturetk.defaults import kubo_temperature
 from . import kubo
 from . import shg
 from . import nonlinearkernel
@@ -169,7 +170,7 @@ def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
     dict) otherwise"""
     if energies is None: energies = np.linspace(0.,4.,100)
     energies = np.array(energies,dtype=np.float64)
-    if T is None: T = delta
+    T = kubo_temperature(T,delta) # T=None is T=delta
     single = isinstance(components,str)
     if components is None: components = _all_components()
     if single: components = [components]
@@ -254,7 +255,7 @@ def rectified_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     component string and a dict of arrays otherwise"""
     if energies is None: energies = np.linspace(0.,4.,100)
     energies = np.array(energies,dtype=np.float64)
-    if T is None: T = delta
+    T = kubo_temperature(T,delta) # T=None is T=delta
     _check(h,delta,"the rectified conductivity")
     single = isinstance(components,str)
     comps = _all_components() if components is None else components

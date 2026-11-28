@@ -103,6 +103,8 @@ from numba import jit, prange
 
 from .. import parallel
 from .. import klist
+from ..temperaturetk.defaults import kubo_temperature
+from ..temperaturetk.defaults import fermi_surface_temperature
 from ..kpmtk import kernels as kpmkernels
 
 
@@ -1279,7 +1281,7 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
     _check_trace(trace)
     if energies is None: energies = np.linspace(0.,4.,100)
     energies = np.array(energies,dtype=np.float64)
-    if T is None: T = delta # same default as kubo.optical_conductivity
+    T = kubo_temperature(T,delta) # T=None is T=delta
     st = _Setup(h,nk=nk,delta=delta,npol=npol,kernel=kernel,
             lorentz_lambda=lorentz_lambda,scale=scale,volume=volume)
     samples,musum = [],0.
@@ -1307,7 +1309,7 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
 def _dc_bastin(h,fermi,nk,T,delta,npol,ntries,kernel,lorentz_lambda,trace,
         seed,scale,memory,volume,ne):
     """Samples of the Kubo-Bastin tensor, (len(fermi),3,3) each"""
-    if T is None: T = delta
+    T = kubo_temperature(T,delta) # T=None is T=delta
     if kernel is None: kernel = "jackson"
     st = _Setup(h,nk=nk,delta=delta,npol=npol,kernel=kernel,
             lorentz_lambda=lorentz_lambda,scale=scale,volume=volume)
@@ -1443,12 +1445,15 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
     return sigma
 
 
-def sum_rule_weight(h,nk=1,T=0.,fermi=0.,npol=200,ntries=10,
+def sum_rule_weight(h,nk=1,T=None,fermi=0.,npol=200,ntries=10,
         trace="stochastic",seed=None,scale=None,volume=None):
     """Diamagnetic weight W_ab = Tr[f(H) d2H/dK_a dK_b]/V of the f-sum rule,
     int Re sigma_aa(w) dw = pi W_aa over the whole real axis, from a single
     Chebyshev expansion of the Fermi function with the Jackson kernel.
+    T=None is temperaturetk.defaults.FERMI_SURFACE_T (0.05), the default of
+    conductivity.sum_rule_weight, the same quantity on the band route.
     Returns a real 3x3 array"""
+    T = fermi_surface_temperature(T)
     parallel.set_num_threads()
     st = _Setup(h,nk=nk,npol=npol,scale=scale,volume=volume)
     M = st.M

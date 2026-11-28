@@ -17,7 +17,8 @@ same rule on both routes they agree to 2e-15, static and dynamic.
 The pair operators c^dag_a c_b of one site give the site-basis response of
 the projectors |a><b| directly, so chiAB_q with those projectors is the
 reference, with the same mesh, q, delta and an explicit T on both sides
-(T=None means T=delta in chiAB_q and a step in pair_chi0).
+(T=None means T=delta on both since 28 November 2026; before, it was a
+step in pair_chi0, see tests/chi/test_default_temperature.py).
 """
 import numpy as np
 import pytest

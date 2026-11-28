@@ -9,6 +9,8 @@ from .. import algebra
 from .. import current
 from .. import klist
 from .. import parallel
+from ..temperaturetk.defaults import kubo_temperature
+from ..temperaturetk.defaults import fermi_surface_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
 
 
@@ -533,7 +535,7 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
           +str(get_integration_names()))
     if energies is None: energies = np.linspace(0.,4.,100)
     energies = np.array(energies,dtype=np.float64)
-    if T is None: T = delta # same default as chitk/chiAB.py
+    T = kubo_temperature(T,delta) # T=None is T=delta
     sigma = _integrations[integration](h,energies,nk,T,delta,intraband,
             interband,degeneracy_tol,tolerance=tolerance,window=window)
     if component is not None:
@@ -550,7 +552,7 @@ def _index(c):
 
 def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
     """Drude (intraband) weight tensor, see conductivity.drude_weight"""
-    if T is None: T = 0.05
+    T = fermi_surface_temperature(T) # T=None is FERMI_SURFACE_T
     ks = _kmesh(h,nk)
     # D_ab = (1/V) sum_k sum_{nm in a degenerate block} (-df/dE) v^a_nm v^b_mn
     # The trace over each degenerate block makes this real and basis
@@ -567,7 +569,7 @@ def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
 def sum_rule_weight(h,nk=20,T=None):
     """Diamagnetic (inverse effective mass) weight tensor, see
     conductivity.sum_rule_weight"""
-    if T is None: T = 0.05
+    T = fermi_surface_temperature(T) # as drude_weight, to compare with it
     hm,orders,hkgen,jac,dr,cellvol,scale = _setup(h)
     tms,dirs = _hopping_arrays(hm) # hoppings, stacked once for the mesh
     ks = _kmesh(h,nk)

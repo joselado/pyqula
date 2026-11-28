@@ -149,6 +149,7 @@ structures. Only A_-3 = sigma^ND3/(6 tau^3) is asserted there.
 import numpy as np
 
 from .. import parallel
+from ..temperaturetk.defaults import fermi_surface_temperature
 from ..dostk.simplexdos import uniform_mesh
 from . import kubo
 from . import shg
@@ -515,7 +516,7 @@ def _order3(h,term,tau,nk,T,components,degeneracy_tol):
 
 
 def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
-        channel="charge",nk=100,T=0.05,components=None,degeneracy_tol=1e-6):
+        channel="charge",nk=100,T=None,components=None,degeneracy_tol=1e-6):
     """Second-order dc conductivity sigma_abc, J_a = sigma_abc E_b E_c,
     decomposed in powers of the relaxation time tau, see the module
     docstring for the formulas. At order=3, the third-order
@@ -533,7 +534,9 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
     dict keyed by the labels is returned). channel is "charge" for any
     Hamiltonian, or "spin", "up", "dn" for a spin-conserving one. T>0 and a
     mesh whose energy spacing is below T are needed; convergence is
-    checked by doubling nk at fixed T."""
+    checked by doubling nk at fixed T. T=None is
+    temperaturetk.defaults.FERMI_SURFACE_T, 0.05."""
+    T = fermi_surface_temperature(T)
     _check(h,T,channel,order=order)
     if order==3: return _order3(h,term,tau,nk,T,components,degeneracy_tol)
     if term not in get_term_names(): raise ValueError("unknown term "
@@ -552,13 +555,15 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
     return {p:_pick(v,components,trip,single) for (p,v) in out.items()}
 
 
-def berry_curvature_dipole(h,nk=100,T=0.05,channel="charge",
+def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
         degeneracy_tol=1e-6):
     """Berry curvature dipole D_a = <w u_a Omega_xy> = <f d_a Omega_xy>
     in 2D, an array [D_x,D_y], such that sigma^BCD_xyy = tau D_y and
     sigma^BCD_yxx = -tau D_x. In 3D the tensor D[a,b] = <w u_a Omega_b>,
     with the pseudovector Omega_x = Omega_yz, Omega_y = Omega_zx and
-    Omega_z = Omega_xy."""
+    Omega_z = Omega_xy. T=None is temperaturetk.defaults.FERMI_SURFACE_T,
+    0.05, as in nonlinear_dc_conductivity."""
+    T = fermi_surface_temperature(T)
     _check(h,T,channel)
     if h.dimensionality==1: raise ValueError("the Berry curvature dipole "
             "needs a 2D or 3D periodic Hamiltonian, a 1D one has no Berry "
@@ -605,9 +610,10 @@ def _intra_covariant_batch(es,h1,h2,T,tol):
     return dict(intra=out)
 
 
-def _intra_covariant(h,nk=100,T=0.05,degeneracy_tol=1e-6):
+def _intra_covariant(h,nk=100,T=None,degeneracy_tol=1e-6):
     """sigma^intra_abc as a (3,3,3) array, from the covariant derivative of
     the metric (see _intra_covariant_batch), for the charge channel"""
+    T = fermi_surface_temperature(T)
     _check(h,T,"charge")
     return _mesh_tensors(h,nk,T,degeneracy_tol,
             kernel=_intra_covariant_batch)["intra"]

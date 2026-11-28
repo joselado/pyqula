@@ -1,5 +1,6 @@
 import numpy as np
 from .. import gpu
+from ..temperaturetk.defaults import kubo_temperature
 from .rpa import chi_AB_RPA
 from .rpa import chi_ops_RPA
 
@@ -106,7 +107,7 @@ def _pair_route_kwargs(H,kwargs,also=()):
     T = kwargs.get("T",None)
     return dict(energies=kwargs.get("energies",np.linspace(-3.0,3.0,100)),
                 delta=delta,nk=kwargs.get("nk",60),
-                T=delta if T is None else T,
+                T=kubo_temperature(T,delta),
                 # unset means the fast option of whichever backend
                 # pyqula.gpu selects, as on the site-basis route
                 chi_prec=kwargs.get("chi_prec",None))

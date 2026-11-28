@@ -199,8 +199,9 @@ def test_public_arguments_are_checked():
     refused by the public routines with a message naming what they need:
     an order that is not a positive integer (a float is not rounded), an
     empty list of components, a scalar in place of the array of
-    frequencies, and T=None in the dc routines, which are Fermi-surface
-    sums with no broadening to default to. A numpy integer is an order"""
+    frequencies. T=None in the dc routines, which are Fermi-surface sums
+    with no broadening to default to, is the shared default
+    FERMI_SURFACE_T and not a refusal. A numpy integer is an order"""
     h = _hamiltonian()
     c = conductivity
     kw = dict(energies=[1.],nk=4)
@@ -225,8 +226,14 @@ def test_public_arguments_are_checked():
         c.nonlinear_dc_conductivity(h,components=[],nk=4)
     with pytest.raises(ValueError,match="at least one component"):
         h.get_nonlinear_conductivity(components=[],**kw)
-    for f in [c.nonlinear_dc_conductivity,c.berry_curvature_dipole,
-            lambda h,**kw: h.get_nonlinear_dc_conductivity(**kw),
+    from pyqula.temperaturetk.defaults import FERMI_SURFACE_T
+    for f in [lambda h,**kw: c.nonlinear_dc_conductivity(h,
+                components="xyy",term="drude",**kw),
+            c.berry_curvature_dipole,
+            lambda h,**kw: h.get_nonlinear_dc_conductivity(
+                components="xyy",term="drude",**kw),
             lambda h,**kw: h.get_berry_curvature_dipole(**kw)]:
-        with pytest.raises(ValueError,match="T>0, got T=None"):
-            f(h,T=None,nk=4)
+        assert np.allclose(f(h,T=None,nk=4),f(h,T=FERMI_SURFACE_T,nk=4),
+                rtol=0.,atol=0.)
+        with pytest.raises(ValueError,match="T>0, got T=0"):
+            f(h,T=0.,nk=4)

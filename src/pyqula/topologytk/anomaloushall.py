@@ -75,6 +75,7 @@ import numpy as np
 from numba import jit, prange
 
 from .. import parallel
+from ..temperaturetk.defaults import fermi_sea_temperature
 
 
 default_nk = 100 # k-points per direction when the caller gives none
@@ -198,7 +199,7 @@ def get_integration_names():
     return list(_integrations)
 
 
-def anomalous_hall_conductivity(h,fermi=0.,T=0.,nk=default_nk,
+def anomalous_hall_conductivity(h,fermi=0.,T=None,nk=default_nk,
         integration="triangle",bloechl=None,degeneracy_tol=1e-6,
         direction="xy"):
     """Intrinsic anomalous Hall conductivity of a 2D or 3D Hamiltonian, the
@@ -222,7 +223,9 @@ def anomalous_hall_conductivity(h,fermi=0.,T=0.,nk=default_nk,
     fermi : float or array
       Fermi level(s); the mesh is diagonalized once for all of them
     T : float
-      temperature of the Fermi function, T=0 is the step
+      temperature of the Fermi function. None (the default) is
+      temperaturetk.defaults.FERMI_SEA_T, T=0, the step: a Fermi-sea
+      integral has an exact T=0 limit on the triangles
     nk : int
       k-points per direction of the uniform mesh
     integration : str
@@ -257,7 +260,7 @@ def anomalous_hall_conductivity(h,fermi=0.,T=0.,nk=default_nk,
                 "the plane, direction='xy' or 'yx', got direction="
                 +repr(direction))
     if bloechl is None: bloechl = bloechl_default
-    T = 0. if T is None else float(abs(T))
+    T = float(abs(fermi_sea_temperature(T)))
     es,om,cellvol,tol = band_curvature_mesh(h,nk=nk,
             degeneracy_tol=degeneracy_tol,direction=direction)
     wf = _integrations[integration]

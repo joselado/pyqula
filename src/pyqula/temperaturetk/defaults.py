@@ -1,0 +1,55 @@
+"""The default temperature of each family of routines, in one place.
+
+T=None does not mean the same thing in every routine, because the
+routines need different things from the occupations. They come in four
+families, listed in one table of the user guide (the temperature section
+of documentation/guide/optical-conductivity.md):
+
+- The Kubo family, the response functions that take a broadening delta
+  (the optical conductivity, the SHG, the photocurrents and the
+  nonlinear conductivity, the KPM optics and dc conductivity, the charge
+  and spin susceptibilities, chiAB_q and pair_chi0): T=None is T=delta.
+  Their intraband (Drude) channel, and the degenerate pairs of a
+  susceptibility, are weighted by -df/dE, which is zero on every point of
+  a k-mesh at T=0. T=delta resolves it on the same mesh that resolves
+  the broadening. Resolved by kubo_temperature.
+- The Fermi-surface family, the dc routines weighted by -df/dE (or its
+  derivatives) that have no broadening to follow (the Drude weight and
+  its sum rule, the Berry curvature dipole, the nonlinear dc and the
+  nonlinear Drude conductivities, the Fermi volume they are compared
+  with, the RKKY coupling): T=None is FERMI_SURFACE_T. Resolved by
+  fermi_surface_temperature.
+- The Fermi-sea family, whose T=0 limit is exact on a mesh (the anomalous
+  Hall conductivity, get_fermi4filling): T=None is FERMI_SEA_T, the step.
+  Resolved by fermi_sea_temperature.
+- The density-matrix family (get_density_matrix, get_filling, get_vev,
+  get_magnetization) reads h.temperature, the temperature the mean field
+  was converged at. That rule lives in densitymatrix.default_smearing,
+  not here, since it needs the Hamiltonian.
+
+This module imports nothing from pyqula, so any module can use it.
+"""
+
+FERMI_SURFACE_T = 0.05 # default T of the Fermi-surface family
+FERMI_SEA_T = 0. # default T of the Fermi-sea family, the step
+
+
+def kubo_temperature(T,delta):
+    """The temperature of a response with broadening delta: T if given,
+    else delta"""
+    if T is None: return delta
+    return T
+
+
+def fermi_surface_temperature(T):
+    """The temperature of a Fermi-surface routine: T if given, else
+    FERMI_SURFACE_T"""
+    if T is None: return FERMI_SURFACE_T
+    return T
+
+
+def fermi_sea_temperature(T):
+    """The temperature of a Fermi-sea routine: T if given, else
+    FERMI_SEA_T"""
+    if T is None: return FERMI_SEA_T
+    return T

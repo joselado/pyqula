@@ -29,6 +29,7 @@
 # A_(k+N) r^N, which is (r/R)^N relative with R the convergence radius.
 import numpy as np
 
+from ..temperaturetk.defaults import fermi_surface_temperature
 from . import kubo
 from . import nonlinearkernel
 from . import shg
@@ -71,7 +72,7 @@ def _check_order(order,h=None):
         "current operator there is not i[H,r]")
 
 
-def laurent_coefficients(h,order=2,radius=None,npoints=24,nk=100,T=0.05,
+def laurent_coefficients(h,order=2,radius=None,npoints=24,nk=100,T=None,
         components=None,powers=None,degeneracy_tol=1e-6):
     """Laurent coefficients A_k of the dc limit of the order-n recursion,
     S(delta) = sum_k A_k delta^k at w_j = i delta for every field, from a
@@ -85,8 +86,10 @@ def laurent_coefficients(h,order=2,radius=None,npoints=24,nk=100,T=0.05,
     -(order+1) to 0 by default, so that the first is a zero of the
     recursion. components are strings of order+1 Cartesian labels, the
     current first, as in nonlinearkernel.nonlinear_conductivity, all of
-    them by default. T is the temperature of the occupations; the chemical
-    potential is zero (use h.shift_fermi).
+    them by default. T is the temperature of the occupations,
+    temperaturetk.defaults.FERMI_SURFACE_T (0.05) for T=None, the default
+    of the dc routines it is compared with; the chemical potential is zero
+    (use h.shift_fermi).
 
     Returns (powers, array) for a single component string, the array
     holding A_k for each power, and (powers, dict) keyed by the component
@@ -97,6 +100,7 @@ def laurent_coefficients(h,order=2,radius=None,npoints=24,nk=100,T=0.05,
     sigma^ND/(2 tau^2) and A_-1 is sigma^BCD/tau at second order and A_-3
     is sigma^ND3/(6 tau^3) at third (see the header of this module)"""
     _check_order(order,h)
+    T = fermi_surface_temperature(T)
     if not isinstance(npoints,(int,np.integer)) or npoints<1:
         raise ValueError("npoints is the number of points of the contour, "
             "a positive integer, got "+repr(npoints))

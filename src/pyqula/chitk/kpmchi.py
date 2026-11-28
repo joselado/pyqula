@@ -54,6 +54,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from .. import parallel
+from ..temperaturetk.defaults import kubo_temperature
 from ..conductivitytk import kpmkubo
 
 
@@ -259,7 +260,7 @@ def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=0.1,T=None,
     kpmkubo._check_trace(trace,what="the KPM response")
     if energies is None: energies = np.linspace(-3.,3.,100)
     energies = np.atleast_1d(np.array(energies,dtype=np.float64))
-    if T is None: T = delta
+    T = kubo_temperature(T,delta) # T=None is T=delta
     st = _PairSetup(h,A,B,q,nk=nk,delta=delta,npol=npol,kernel=kernel,
             lorentz_lambda=lorentz_lambda,scale=scale)
     # chi is linear in the moments, so without error bars the transform is

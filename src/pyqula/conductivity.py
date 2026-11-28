@@ -256,7 +256,7 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
             nv=nv,nc=nc)
 
 
-def drude_weight(h,nk=20,T=0.05,degeneracy_tol=1e-6):
+def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
     """Drude (intraband) weight tensor D_ab of a 1D, 2D or 3D periodic
     Hamiltonian,
 
@@ -268,11 +268,12 @@ def drude_weight(h,nk=20,T=0.05,degeneracy_tol=1e-6):
     D_ab is real and, for a = b, non-negative; it vanishes for an
     insulator. It is a Fermi-surface quantity, so it needs T > 0 and
     enough k-points (T larger than the k-mesh level spacing) to converge.
-    Returns a real 3x3 array, in units of e^2/hbar times energy."""
+    T=None is temperaturetk.defaults.FERMI_SURFACE_T, 0.05, the default of the Fermi-surface
+    routines. Returns a real 3x3 array, in units of e^2/hbar times energy."""
     return kubo.drude_weight(h,nk=nk,T=T,degeneracy_tol=degeneracy_tol)
 
 
-def sum_rule_weight(h,nk=20,T=0.05):
+def sum_rule_weight(h,nk=20,T=None):
     """Diamagnetic (inverse effective mass) weight tensor
 
       W_ab = (1/(N_k V_cell)) sum_{k,n} f_nk <n|d2H/dK_a dK_b|n>
@@ -281,8 +282,10 @@ def sum_rule_weight(h,nk=20,T=0.05):
     k-derivative of the Bloch Hamiltonian -- i.e. independently of the
     conductivity itself. It is the right-hand side of the f-sum rule,
     int_{-inf}^{inf} Re sigma_ab(omega) domega = pi*W_ab, and equals the
-    Drude weight plus the interband spectral weight. Returns a real,
-    symmetric 3x3 array, in units of e^2/hbar times energy."""
+    Drude weight plus the interband spectral weight. T=None is the default
+    of drude_weight, temperaturetk.defaults.FERMI_SURFACE_T (0.05), so the two compare at
+    the same temperature. Returns a real, symmetric 3x3 array, in units of
+    e^2/hbar times energy."""
     return kubo.sum_rule_weight(h,nk=nk,T=T)
 
 
@@ -582,7 +585,7 @@ from .conductivitytk import nonlineardrude
 
 
 def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
-        nk=100,T=0.01,mu=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
+        nk=100,T=None,mu=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
     """l-th order nonlinear Drude conductivity sigma^{x^l1 y^l2 ; b} of a
     collinear magnet, the quantity whose lowest nonvanishing order measures
     the X-wave index of an altermagnet.
@@ -670,7 +673,9 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
     nk : int
       k-points per periodic direction (a 2D calculation uses nk*nk)
     T : float
-      temperature of the Fermi occupations
+      temperature of the Fermi occupations. None (the default) is
+      temperaturetk.defaults.FERMI_SURFACE_T, 0.05, the default of the other
+      Fermi-surface routines such as nonlinear_dc_conductivity
     mu : float
       chemical potential (pyqula puts the Fermi level at zero, so this is
       measured from there)
@@ -718,11 +723,13 @@ def nonlinear_drude_orders(h,lmax=6,**kwargs):
     return nonlineardrude.nonlinear_drude_orders(h,lmax=lmax,**kwargs)
 
 
-def fermi_volume(h,nk=100,T=0.01,mu=0.,channel="charge"):
+def fermi_volume(h,nk=100,T=None,mu=0.,channel="charge"):
     """Fermi volume V^F = Int d^Dk/(2 pi)^D f^(0), in the same
     normalization as the conductivities above. It is what the analytic
     results of arXiv:2411.16036 are expressed in terms of, so ratios of a
-    conductivity to it are free of the (2 pi)^D convention."""
+    conductivity to it are free of the (2 pi)^D convention. T=None is the
+    default of the nonlinear Drude conductivity, temperaturetk.defaults.FERMI_SURFACE_T
+    (0.05), so the ratio is taken at one temperature."""
     return nonlineardrude.fermi_volume(h,nk=nk,T=T,mu=mu,channel=channel)
 
 
@@ -760,14 +767,6 @@ def _check_components(components,what):
     if len(components)==0: raise ValueError(what+" needs at least one "
             "component, such as \"xyy\", got an empty list; components=None "
             "gives every component")
-
-
-def _check_temperature(T,what):
-    """T is given, since the dc routines are Fermi-surface sums and have no
-    broadening to default to (their positivity is checked further in)"""
-    if T is None: raise ValueError(what+" is a Fermi-surface sum, whose "
-            "weight -df/dE is zero on a k-mesh at T=0: it needs T>0, got "
-            "T=None")
 
 
 def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
@@ -914,7 +913,7 @@ def nonlinear_susceptibility(h,order=2,length_unit=1.0,energy_unit=1.0,
 
 
 def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
-        channel="charge",nk=100,T=0.05,components=None,degeneracy_tol=1e-6):
+        channel="charge",nk=100,T=None,components=None,degeneracy_tol=1e-6):
     """dc nonlinear conductivity of a metal in the relaxation-time
     approximation, decomposed in powers of tau: at second order
     J_a = sigma_abc E_b E_c, symmetric in bc, and at third order
@@ -1013,7 +1012,9 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
     nk : int
       number of k-points per periodic direction
     T : float
-      temperature, positive
+      temperature, positive. None (the default) is
+      temperaturetk.defaults.FERMI_SURFACE_T, 0.05, the default of the Fermi-surface
+      routines
     components : str, list of str or None
       labels such as "xyy" (or "xxyy" at third order), the current first;
       None gives every component along the periodic directions
@@ -1028,14 +1029,13 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
     """
     what = "the nonlinear dc conductivity"
     _check_order(order,what)
-    _check_temperature(T,what)
     _check_components(components,what)
     return nonlineardc.nonlinear_dc_conductivity(h,order=order,term=term,
             tau=tau,qmd=qmd,channel=channel,nk=nk,T=T,components=components,
             degeneracy_tol=degeneracy_tol)
 
 
-def berry_curvature_dipole(h,nk=100,T=0.05,channel="charge",
+def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
         degeneracy_tol=1e-6):
     """Berry curvature dipole, the Fermi-surface average of the Berry
     curvature weighted with the band velocity,
@@ -1053,8 +1053,7 @@ def berry_curvature_dipole(h,nk=100,T=0.05,channel="charge",
     sigma^bcd_yxx = -tau D[x,z], and cyclically. D is an in-plane pseudovector, so it vanishes under a C3 rotation and
     needs a crystal with at most one mirror. In units of a^(3-d), a length
     in 2D and dimensionless in 3D, with the keywords and the mesh rule of
-    nonlinear_dc_conductivity, T > 0 included."""
-    _check_temperature(T,"the Berry curvature dipole")
+    nonlinear_dc_conductivity, T > 0 and its default 0.05 included."""
     return nonlineardc.berry_curvature_dipole(h,nk=nk,T=T,channel=channel,
             degeneracy_tol=degeneracy_tol)
 

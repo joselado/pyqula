@@ -10,6 +10,7 @@ from . import parallel
 from . import kpm
 from . import timing
 from . import algebra
+from .temperaturetk.defaults import fermi_sea_temperature
 from . import densitymatrix
 from . import filesystem as fs
 
@@ -515,10 +516,13 @@ def get_fermi_energy_T(es,filling,T=0.):
     return brentq(lambda mu: nelec(mu)-ntarget,mu0-w,mu0+w,xtol=1e-12)
 
 
-def get_fermi4filling(h,filling,nk=8,T=0.):
-    """Return the fermi energy for a certain filling. For a non-Hermitian
+def get_fermi4filling(h,filling,nk=8,T=None):
+    """Return the fermi energy for a certain filling. T is the temperature
+    of the count; None (the default) is temperaturetk.defaults.FERMI_SEA_T,
+    T=0, the step. For a non-Hermitian
     Hamiltonian it cuts the real parts of the complex eigenvalues, which
     is how the states are occupied in densitymatrix.biorthogonal_dm"""
+    T = fermi_sea_temperature(T)
     if h.has_eh: # the normal state; a BdG mean field corrects it on the
         # charge of the paired state, see scftk.superscf.BdGFermiLevel
         h0 = h.copy()

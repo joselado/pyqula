@@ -74,6 +74,7 @@ import numpy as np
 from scipy.special import expit
 
 from .. import algebra
+from ..temperaturetk.defaults import kubo_temperature
 from .chiAB import DEGENERATE_TOL, PAIR_TOL
 
 # entries of the matrix elements held at once, which bounds the memory of
@@ -443,7 +444,7 @@ def _arguments(h, energies, delta, T, sites):
     (see _route_frame)"""
     _require_normal_spinful(h)
     energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
-    if T is None: T = delta # as chitk.chiAB.chiAB_q
+    T = kubo_temperature(T, delta) # T=None is T=delta, as chiAB_q
     sites = _site_list(sites, len(h.geometry.r))
     return (energies, T, sites) + _route_frame(h)
 

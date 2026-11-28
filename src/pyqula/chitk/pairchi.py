@@ -75,6 +75,7 @@ from numba import jit
 
 from .. import algebra
 from .. import gpu
+from ..temperaturetk.defaults import kubo_temperature
 # the threshold below which a pair of states counts as degenerate, shared
 # with the site-basis kernels so that both routes treat the same pairs
 from .chiAB import DEGENERATE_TOL
@@ -246,7 +247,11 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
               chi_prec=None):
     """Return the non-interacting response in the pair basis, shape
     (npair,npair,nomega), chi0_{P,P'} = <<A_P ; A_P'^dag>>. T is the
-    temperature of the occupations, a step at the Fermi energy by default.
+    temperature of the occupations, equal to delta by default as in
+    chitk.chiAB.chiAB_q (the Kubo family of temperaturetk/defaults.py);
+    T=0 gives a step at the Fermi energy. A step has f'=0, so on a mesh it
+    loses the term of the degenerate pairs, the Pauli response of a metal
+    at q=0 (see _accumulate), which a finite T keeps.
 
     Whether the Lindhard contraction runs on the CPU (numba, _accumulate)
     or on the GPU (jax, chitk/pairchijax.py) is the package-wide switch of
@@ -257,6 +262,7 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
     eigendecompositions and the occupations stay in double either way, and
     the result is complex128 either way."""
     chi_prec = _chi_prec(chi_prec)
+    T = kubo_temperature(T, delta) # T=None is T=delta, on both paths
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     if q is None: q = [0., 0., 0.]
@@ -442,7 +448,8 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     """Return (energies,kernels): the ladder kernel 1 + K chi0 in the pair
     basis, one matrix per frequency. Its zeros are the collective modes --
     the magnons -- exactly as chitk.rpa's 1 - V chi is for the site
-    basis."""
+    basis. T is the temperature of the occupations, equal to delta by
+    default (see pair_chi0)."""
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
@@ -469,7 +476,7 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
 
     component, if given as a pair of indices (a,b), returns only that spin
     block instead of the full tensor. T is the temperature of the
-    occupations, a step at the Fermi energy by default. ops and opsB are
+    occupations, equal to delta by default (see pair_chi0). ops and opsB are
     lists of 2x2 matrices acting on the spin of one site, the operators A
     and B of the contraction (opsB defaults to ops, and ops to the three
     spin operators), which is how chitk.spinchi gets the S+/S- ladder
@@ -596,6 +603,9 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     (npoles,2) [frequency, residual imaginary part] convention as
     chitk.rpa.rpa_kernel_poles, and the same warning about judging a mode
     by the MAGNITUDE of that imaginary part rather than its sign.
+
+    T is the temperature of the occupations, equal to delta by default
+    (see pair_chi0).
 
     channel selects the pairs, see _channel_pairs. By default ("auto") a
     state that conserves Sz keeps only the spin-flip pairs, so the poles
