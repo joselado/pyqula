@@ -72,9 +72,12 @@ print("[0d:U] ED  <|m_z|> =", np.mean(np.abs(hed_u.get_magnetization()[:,2])))
 print("[0d:U] KPM <|m_z|> =", np.mean(np.abs(hkpm_u.get_magnetization()[:,2])))
 
 
-# Case 2: first-neighbor V1 interaction, quarter filling, seeded with a
-# charge-density-wave (sublattice imbalance) initial guess so that the SCF
-# breaks the symmetry towards a nontrivial CDW order
+# Case 2: first-neighbor V1 interaction, seeded with a charge-density-wave
+# (sublattice imbalance) initial guess so that the SCF breaks the symmetry
+# towards a nontrivial CDW order. The flake has 33 sites, so 66 states. A
+# quarter of them would be 16.5 electrons, but a finite flake holds a whole
+# number of electrons. We take 20 electrons, where the CDW state has a gap
+# at the Fermi level and both methods find the same solution.
 def flake_v1_guess():
     h = flake()
     h0 = h.copy()
@@ -83,7 +86,7 @@ def flake_v1_guess():
 
 
 h0 = flake_v1_guess()
-hed_v, hkpm_v = run_case("V1", flake, V1=1.0, mf=h0, filling=0.25)
+hed_v, hkpm_v = run_case("V1", flake, V1=1.0, mf=h0, filling=20/66)
 print("[0d:V1] ED  charge disproportion  =", np.std(hed_v.get_vev()))
 print("[0d:V1] KPM charge disproportion =", np.std(hkpm_v.get_vev()))
 
