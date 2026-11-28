@@ -1162,3 +1162,126 @@ def optical_conductivity(h,energies=None,*args,integration="grid",**kwargs):
             integration=integration,**kwargs)
 optical_conductivity.__doc__ = _optical_conductivity_bands.__doc__ + \
         kpmkubo.optical_conductivity.__doc__
+
+
+def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
+        energy_unit=1.0,eps_inf=1.0,component=None,return_error=False,
+        **kwargs):
+    """Relative dielectric tensor epsilon_ab(w) from the optical
+    conductivity, through J = dP/dt,
+
+      epsilon_ab(w) = eps_inf delta_ab + i sigma_ab(w)/(epsilon_0 w).
+
+    The conductivity is optical_conductivity, so every integration= works,
+    the band ones and "kpm" for a large sparse system, with the same
+    keywords. Re epsilon is the dispersion and Im epsilon the absorption,
+    Im epsilon_aa = Re sigma_aa/(epsilon_0 w) > 0.
+
+    How the broadening delta enters. The band modes give the analytic
+    sigma(z) at z = w + i delta. Its Drude (intraband) part is
+    i D/(w + i delta), and divided by the real w it gives the Drude form
+    1 - w_p^2/(w (w + i delta)), with delta the relaxation rate. Its
+    interband part, below a gap, is -i z chi_0 with a spurious real part
+    delta chi_0 from the Lorentzian tails of the lines, which divided by w
+    would give an absorption growing as 1/w at w -> 0; divided by z it gives
+    the static constant 1 + chi_0/epsilon_0, real at w = 0. So in the band
+    modes the intraband part is divided by w and the interband part by
+    w + i delta (two calls of the conductivity, one per part). The KPM
+    conductivity is a function of the real w, built by the Kramers-Kronig
+    transform of the absorption, with no such real part, so it is divided by
+    w, and w = 0 is not accepted there. In the band modes w = 0 gives the
+    static constant of an insulator, and raises for a metal, whose
+    dielectric function diverges there.
+
+    The result is dimensionless and needs the physical units of the model:
+    length_unit is the length unit of the geometry in Angstrom and
+    energy_unit the energy unit of the Hamiltonian in eV. A 2D system
+    gives a sheet conductivity, and a dielectric function needs a volume,
+    so thickness, the effective thickness of the layer in units of the
+    geometry (the interlayer distance of the bulk crystal, for example), is
+    required there. eps_inf is the background of the bands not in the
+    model (default 1, the vacuum).
+
+    With integration="kpm" the KPM line shape differs from the Lorentzian
+    of the band modes, and below a gap, where epsilon - eps_inf is the sum
+    of the tails of all the lines, the two differ by 5 to 10% on a small
+    cell with the exact trace (Lorentz kernel, delta = 0.05).
+
+    Returns (energies, epsilon), epsilon of shape (len(energies),3,3)
+    complex, or (len(energies),) if component (e.g. "xx") was given, and
+    with return_error=True (integration="kpm") the standard error of
+    epsilon as a third element."""
+    d = h.dimensionality
+    if d<2: raise NotImplementedError("the dielectric function needs a "
+            "volume, and a "+str(d)+"D system would need its cross section; "
+            "it is built for 2D (with thickness=) and 3D systems")
+    if d==2 and thickness is None: raise ValueError("a 2D system gives a "
+            "sheet conductivity, so the dielectric function needs "
+            "thickness=, the effective thickness of the layer in units of "
+            "the geometry")
+    if d==3 and thickness is not None: raise ValueError("thickness= is only "
+            "for a 2D layer, a 3D system already has a volume; got "
+            "thickness="+str(thickness))
+    if d==2 and not thickness>0.: raise ValueError("thickness must be "
+            "positive, got "+str(thickness))
+    if energies is None: energies = np.linspace(0.,4.,100)
+    energies = np.array(energies,dtype=np.float64)
+    delta = kwargs.get("delta",0.1) # the default of every integration
+    if not delta>0.: raise ValueError("delta must be positive, got "
+            +str(delta))
+    # i sigma/(epsilon_0 w) in SI: sigma = s e^2/hbar a^(2-d) and
+    # hbar w = x t, so it is i s e a^(2-d)/(epsilon_0 x t), divided by the
+    # thickness in 2D
+    a = length_unit*1e-10 # in m
+    fac = shg._e_over_eps0/(a*energy_unit)
+    if d==2: fac = fac/thickness
+    w = energies[:,None,None]
+    z = w + 1j*delta
+    err = None
+    if kwargs.get("integration","grid") in kpmkubo.get_integration_names():
+        if np.any(energies==0.): raise ValueError("w=0 is not accepted "
+                "with integration='kpm', whose conductivity is a function "
+                "of the real frequency, so i sigma/w is 0/0 there for an "
+                "insulator; take the static constant from a band "
+                "integration, or a small w")
+        if return_error: kwargs["return_error"] = True
+        out = optical_conductivity(h,energies=energies,**kwargs)
+        eps = 1j*fac*out[1]/w
+        if return_error: err = fac*out[2]/np.abs(w)
+    else:
+        if return_error: raise ValueError("return_error is only for "
+                "integration='kpm', the band integrations have no "
+                "statistical error")
+        intra = kwargs.pop("intraband",True)
+        inter = kwargs.pop("interband",True)
+        eps = np.zeros((len(energies),3,3),dtype=np.complex128)
+        if inter:
+            s1 = optical_conductivity(h,energies=energies,intraband=False,
+                    interband=True,**kwargs)[1]
+            eps = eps + 1j*fac*s1/z
+        if intra:
+            s0 = optical_conductivity(h,energies=energies,intraband=True,
+                    interband=False,**kwargs)[1]
+            zero = energies==0.
+            if np.any(zero):
+                # sigma_intra(0) = D/delta, so fac sigma/delta is the size of
+                # the Drude term near w = delta. A gap at T > 0 keeps a
+                # thermal Drude weight of order exp(-gap/2T); it is dropped
+                # at w = 0 when that term is below 1% of the rest
+                drude = np.max(np.abs(fac*s0[zero]/delta))
+                rest = np.max(np.abs(eps[zero] + eps_inf*np.eye(3)))
+                if drude>1e-2*rest: raise ValueError(
+                    "the dielectric function of a metal diverges at w=0 "
+                    "(the Drude term near w=delta is "+str(drude)+" against "
+                    +str(rest)+" for the rest), so w=0 is accepted only for "
+                    "an insulator")
+            with np.errstate(divide="ignore",invalid="ignore"):
+                ed = np.where(w==0.,0.,1j*fac*s0/np.where(w==0.,1.,w))
+            eps = eps + ed
+    eps = eps + eps_inf*np.eye(3)[None,:,:]
+    if component is not None:
+        i,j = kubo._index(component[0]),kubo._index(component[1])
+        eps = eps[:,i,j]
+        if err is not None: err = err[:,i,j]
+    if return_error: return energies,eps,err
+    return energies,eps

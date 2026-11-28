@@ -247,6 +247,13 @@ class Hamiltonian():
         from . import conductivity
         return conductivity.optical_conductivity(h,**kwargs)
 
+    def get_dielectric_function(h,**kwargs):
+        """Relative dielectric tensor epsilon_ab(w) = eps_inf delta_ab +
+        i sigma_ab(w)/(epsilon_0 w) from the optical conductivity (any
+        integration=, "kpm" included), see conductivity.dielectric_function"""
+        from . import conductivity
+        return conductivity.dielectric_function(h,**kwargs)
+
     def get_dc_conductivity(h,**kwargs):
         """DC conductivity tensor of a large sparse Hamiltonian by the
         Kubo-Bastin formula with a Chebyshev double expansion, including
@@ -379,6 +386,12 @@ class Hamiltonian():
     def get_chi(self,**kwargs):
         from . import chi
         return chi.chiAB_trace(self,**kwargs)
+    def get_kpm_chi(self,**kwargs):
+        """Dynamical response chi_AB(q,w) of the total operators A and B
+        from a Chebyshev double expansion, for large sparse Hamiltonians,
+        with the sign and gauge of get_chi, see chitk/kpmchi.py"""
+        from .chitk.kpmchi import kpm_chi
+        return kpm_chi(self,**kwargs)
     def get_spinchi_ladder(self,**kwargs):
         """Spin-spin response function with ladder operators.
 
