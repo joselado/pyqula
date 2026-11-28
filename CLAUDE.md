@@ -136,9 +136,10 @@ Grep there for an example of a feature before implementing anything from scratch
   `Hamiltonian` operator overloads (`+`, `*`, scalar multiplication) live in
   `algebratk/hamiltonianalgebra.py` and combine the two `get_multihopping()` dicts
   before calling `set_multihopping()`.
-- `Geometry` and `Hamiltonian` methods are frequently modified in place *and* returned,
-  and `.copy()` is used heavily before mutating (`h1 = h0.copy(); h1.add_exchange(...)`).
-  Follow that convention rather than assuming immutability or a side-effect-free return.
+- The `Hamiltonian` mutators (`add_exchange`, `add_onsite`, `add_rashba`, ...) change the
+  object in place and return `None`, so they do not chain; `.copy()` is used heavily
+  before mutating (`h1 = h0.copy(); h1.add_exchange(...)`). The `get_*` methods
+  (`get_supercell`, `get_mean_field_hamiltonian`) return a new object.
 
 ### The `*tk` subpackage convention
 
@@ -178,7 +179,7 @@ methods call. When asked to add a feature to X, check both `X.py` and `Xtk/`.
 from pyqula import geometry
 g = geometry.honeycomb_lattice()      # 1. build geometry
 h = g.get_hamiltonian()               # 2. build tight-binding Hamiltonian
-h.add_exchange([0.,0.,0.3])           # 3. add terms (onsite, Zeeman, SOC, pairing...): mutates and returns
+h.add_exchange([0.,0.,0.3])           # 3. add terms (onsite, Zeeman, SOC, pairing...): in place, returns None
 h2 = h.get_mean_field_hamiltonian(U=2.0, filling=0.15, mf="ferro")  # 4. optional SCF interacting step
 # (a superconducting guess needs the Nambu degree of freedom first:
 #  h.setup_nambu_spinor(); h.get_mean_field_hamiltonian(U=-2.0, ..., mf="swave"))

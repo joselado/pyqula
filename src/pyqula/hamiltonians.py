@@ -580,10 +580,6 @@ class Hamiltonian():
         """Return the dictionary with the hoppings"""
         return multicell.get_hopping_dict(self)
 
-    def get_multihopping(self):
-        out = multicell.get_hopping_dict(self)
-        return multicell.MultiHopping(out) # return the object
-
     def set_multihopping(self,mh):
         """Set a multihopping as the Hamiltonian"""
         multicell.set_multihopping(self,mh)
