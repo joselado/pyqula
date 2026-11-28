@@ -7,8 +7,8 @@ T. Müller, S. Sharma, E. K. U. Gross and J. K. Dewhurst, Phys. Rev. Lett. 125, 
 (2020), arXiv:2008.12573, read from the TeX source. defuqumat has the plane-wave version
 in its `ultracell` subpackage, which is where the design choices below were compared. The conventions were checked in a scratch prototype on 14 November 2026,
 against the explicit supercell of pyqula. Stages 1 and 2 were built the same day (see
-"What stage 1 built" and "What stage 2 built"); stages 3 and 4 are not. The next decision
-point is the list at the end.
+"What stage 1 built" and "What stage 2 built"), stage 3 on 28 November 2026 (see "What
+stage 3 built"); stage 4 is not. The next decision point is the list at the end.
 
 ## What stage 1 built
 
@@ -212,6 +212,111 @@ near the Fermi level helps the local density of states there, not the density ma
 needs every occupied state. The new wall is the time of the dense `eigh` of
 the ultracell matrix, about 5000 kept states, and its eigenvectors, which are quadratic in
 the kept states.
+
+## What stage 3 built (28 November 2026)
+
+The maintainer gave the go-ahead on 28 November 2026. Three pieces, all on the same seam:
+`Ultracell.matrix(kS,E,U,valid,sparse=False)` returns the ultracell matrix on the kept states
+of `basis.states(kS)`, and `matrix.eigenstates` and `matrix.eigenvalues` now take the
+ultracell and call it, so every observable works on both routes without a second copy.
+
+- The harmonic route, `h.get_ultracell(nsuper,onsite=V,exchange=B,emax=...)`
+  (`ultracelltk/harmonic.py`). The first argument is a size, as `h.get_supercell` takes it,
+  a number, one per direction or an integer matrix; a Hamiltonian still means the
+  projection, and a Hamiltonian with `onsite=` or `exchange=` is a ValueError. Only the
+  supercell geometry is built (`htk/supercell.matrix_supercell_geometry`, split out of
+  `matrix_supercell`, or `g.get_supercell`), and `FoldedBasis` takes a geometry in place of
+  `hs`. The functions take what `add_onsite` and `add_exchange` take and are evaluated on
+  that geometry's positions, so they see the centered positions the projection sees. $W_s$
+  is kept as one $f\times f$ block per unit-cell site, built from the blocks that
+  `h.spinless2full` and `h.spinful2full(exchange_matrix(...))` write for a unit field, so
+  spin and Nambu go with each site as in `add_onsite`; the FFT is
+  `FoldedBasis.site_harmonics`, the core of `get_harmonics` moved onto the basis. Each
+  harmonic $s$ gives the blocks $u_q^\dagger W_s u_{q-s}$ at every $q$ in one einsum,
+  assembled sparse in the row order of `ultracell_matrix` (block $q=0$ first) and made
+  dense for `eigh`. A harmonic whose largest entry is below `harmonic_cutoff=1e-14` of the
+  largest is FFT rounding and dropped. `rebuild_basis=True` takes the states of $h+W_0$,
+  and then leaves $s=0$ out of the sum, since the energies on the diagonal hold it: the
+  first version added it twice, 0.13 off in the spectrum, and the test against the rebuilt
+  projection caught it. `get_vev` and the mean field need the supercell Hamiltonian and
+  raise `NotImplementedError` on this route.
+- `u.get_kdos_bands(mode="KPM",scale=None)`: the kept states of block $q=0$ as unit start
+  vectors through `kpm.factored_dos`, the code of the KPM unfolding of `unfolding.md`, with
+  `npol=jackson_npol(scale,delta)` as `kdos.py` does. `scale=None` is the largest absolute
+  row sum of the matrix (Gershgorin) plus `delta`. The modes are a registry,
+  `observables.kdos_modes`, and the error lists it. It runs on the projection too, on the
+  dense matrix, where it buys nothing.
+- `u.get_ldos(num_bands=n)`: the $n$ states nearest `e` at each kpoint,
+  `matrix.nearest_eigenstates`, from `algebra.arpack_eigh` in shift-invert mode
+  (`sigma=e`) at ARPACK's own tolerance (not `algebra.arpack_tol`, which is $10^{-5}$), and
+  the dense diagonalization when $n$ is at least the kept states minus one.
+
+`tests/ultracell/test_ultracell_harmonics.py` (23 tests) pins: the harmonic matrix against
+the projection entry by entry to $10^{-13}$ (measured $2\text{-}4\times10^{-15}$), spinless,
+spinful with Rashba coupling and an exchange field with a $y$ component and a uniform part,
+and Nambu, on a $5\times3$ cell and the $\sqrt3\times\sqrt3$ one, with every state and with
+a cut whose kept number changes from momentum to momentum, at three $\mathbf k_S$, and with
+every state the supercell spectrum to $10^{-12}$; the sparse matrix against the dense one;
+the rebuilt basis of both routes; a cosine giving two harmonics and a block-tridiagonal
+matrix, and a constant giving one and the shifted clean levels; the KPM moments from the
+harmonic matrix against $\sum_s w_sT_j(E_s/\mathrm{scale})$ from the exact eigenstates of the
+projection to $10^{-10}$, with and without a cut, and the public KPM mode against the series
+of those exact moments to $10^{-8}$, at a given scale and at the default one; the ARPACK
+eigenvalues and their subspace against the dense ones at a $\mathbf k_S$ where the cut
+splits no level, on both routes, and the LDOS from those states against the one built by
+hand from the dense ones; the errors. One existing test called `eigenstates` with the old
+signature and was changed.
+
+The measurement, on the 16-orbital moiré cell of the guide (`documentation/guide/
+ultracell.md`, a $4\times4$ triangular cell with `potentials.commensurate_potential(g,n=3,
+minmax=[0,2])`, whose band 1 reaches $-1.72$ and band 2 starts at $-1.95$, the cell of
+"What was measured"), under $0.05[\cos(2\pi x_1/n)+\cos(2\pi x_2/n)]$ over $n\times n$ moiré
+cells, cut at `emax=-1.7`. Each route at each size is a fresh process on one core of a
+shared machine, so the times are indicative: the unfolded spectral function at one
+momentum (`delta=0.01`), the LDOS at one energy with `nk=1`, and the peak resident memory,
+of which about 340 MB is the imports. The projection includes building the supercell
+(0.02 to 0.35 s) and the matrix; "harmonic, dense" is the harmonic matrix diagonalized; the
+KPM and ARPACK column uses the sparse matrix, with `num_bands=10` for the LDOS.
+
+| cells | orbitals | kept | projection: kdos, LDOS, memory | harmonic, dense | harmonic, KPM and ARPACK |
+|---|---|---|---|---|---|
+| 9x9 | 1296 | 150 | 0.03 s, 0.03 s, 351 MB | 0.01 s, 0.02 s, 350 MB | 0.02 s, 0.01 s, 341 MB |
+| 15x15 | 3600 | 416 | 0.16 s, 0.21 s, 456 MB | 0.06 s, 0.12 s, 436 MB | 0.03 s, 0.02 s, 344 MB |
+| 21x21 | 7056 | 817 | 0.72 s, 0.98 s, 717 MB | 0.35 s, 0.61 s, 714 MB | 0.05 s, 0.04 s, 347 MB |
+| 31x31 | 15376 | 1771 | 10.9 s, 7.6 s, 1.1 GB | 3.1 s, 4.9 s, 1.1 GB | 0.10 s, 0.10 s, 356 MB |
+| 45x45 | 32400 | 3753 | 39.7 s, 43.0 s, 1.3 GB | 27.9 s, 33.7 s, 1.3 GB | 0.17 s, 0.22 s, 375 MB |
+| 91x91 | 132496 | 15320 | | | 0.63 s, 1.4 s, 470 MB |
+| 181x181 | 524176 | 60615 | | | 5.1 s, 11.9 s, 925 MB |
+
+The harmonic matrix itself is cheap: 0.01 s at 45x45 against 10.6 s for the projection,
+which at that size spends a quarter of its time building the matrix and the rest in the
+dense `eigh`. So the harmonic route alone gains a factor 1.4 to 3.5 at these sizes, and
+the KPM spectral function a factor 230 at 45x45, with no dense matrix: at 181x181 the
+dense matrix would be 59 GB. The sparse matrix holds $N_b(1+4N_b)$ entries per momentum for
+four harmonics. Building the geometry and evaluating the function on its 524176 sites,
+in a Python loop as `add_onsite` does, took 4.8 s at 181x181, as long as the spectral
+function. The peak memory of the dense routes is the `eigh` and the chunks of real-space
+states of `state_chunks` ($2^{23}$ entries), not the matrix.
+
+What ARPACK buys for the LDOS has a limit, measured at 31x31 at $\omega=-1.9$: the states
+left out still add their Lorentzian tails, a fraction of about $2\delta/(\pi D)$ with $D$
+the distance in energy covered by the kept states. With $\delta=0.005$ the error of the
+largest value was 87%, 48%, 10% and 1.6% for 10, 50, 200 and 800 states ($D=0.0009$,
+0.0037, 0.018, 0.079), in 0.09, 0.19, 1.7 and 95 s against 4.3 s dense; with
+$\delta=0.001$, 52%, 9.5%, 1.4% and 0.2%. So the `num_bands=10` column above times an
+LDOS that is 87% off, and the route pays only when $\delta$ is a few level spacings, or the
+system is too large for the dense `eigh`: the guide's figure at 45x45 takes 400 states and
+$\delta=0.001$, and is 1.5% off in its largest value and 2.9% in its mean. ARPACK with $k$
+near half the matrix is slower than the dense `eigh` (95 s for 800 of 1771). A converged
+LDOS at large size wants a KPM local density of states on the sparse matrix, with a start
+vector per site, not built.
+
+Left open after stage 3: the harmonic route has no `get_vev`, no mean field and no modulated
+hopping or pairing, which need their own harmonic forms (as the record of the two ways
+says); the KPM for the DOS and the LDOS of the harmonic ultracell; and the unit-cell states,
+which the basis still gets from a dense `eigh` of the unit cell at each of the $N$ folded
+momenta, so a unit cell of $10^4$ orbitals would need ARPACK at each momentum, or the
+central-k basis of the paper, which this stage did not measure.
 
 ## Non-diagonal ultracells (15 November 2026)
 
@@ -574,7 +679,8 @@ block of momentum $\mathbf p$, deterministic, the same factored moments as the K
 unfolding of `unfolding.md`, and the states near the Fermi level from ARPACK through
 `algebra.arpack_eigh`. The harmonic route for onsite terms goes in here. The non-diagonal
 ultracells planned here are built (see "Non-diagonal ultracells"); their folded set is
-$\mathbb Z^d/M\mathbb Z^d$ in the column convention of $M^{-1}\mathbf k_S$.
+$\mathbb Z^d/M\mathbb Z^d$ in the column convention of $M^{-1}\mathbf k_S$. Built on 28
+November 2026, see "What stage 3 built".
 
 ### Stage 4: response
 
@@ -592,9 +698,9 @@ maintainer's sign-off.
 ## Where the code goes
 
 - `src/pyqula/ultracelltk/`, with `basis.py` (folded momenta, window, multiplets, the FFT of
-  a state), `matrix.py` (the projection, later the harmonics), `observables.py` (spectral
-  function, DOS, LDOS, densities and harmonics) and, in stage 2, `densitymatrix.py` (the
-  backend of `get_dm`).
+  a state), `matrix.py` (the projection), `harmonic.py` (the harmonics, stage 3),
+  `observables.py` (spectral function, DOS, LDOS, densities and harmonics) and, in stage 2,
+  `meanfield.py` (the backend of `get_dm`, planned as `densitymatrix.py`).
 - `src/pyqula/ultracell.py`, the public entry that composes them, and a one-line delegator
   on `Hamiltonian`.
 - `tests/ultracell/`, the invariants below.
@@ -646,7 +752,8 @@ Each comes with a recommendation; they are handed over one at a time.
 3. The normalization of the unfolded spectral function: per unit cell, so that zero
    modulation gives the unit cell's own `get_kdos_bands()`, or the convention of
    `operator="unfold"`, $N$ times larger. Stage 1 took per unit cell, the recommended
-   default; it is a factor in `observables.kdos_bands` if the maintainer picks the other.
+   default. Confirmed by the maintainer on 28 November 2026: per unit cell. The KPM mode
+   of stage 3 has the same normalization.
 4. The public name: `h.get_ultracell(hs,emax=None)`, as in defuqumat, taken in stage 1 as
    the recommended default.
 5. Whether the mean field rebuilds the basis with the $\mathbf Q=0$ part at every
@@ -674,3 +781,12 @@ Each comes with a recommendation; they are handed over one at a time.
    kind that caused trouble in the Kondo-lattice loop. No case is known yet where the loop
    falls to the ferromagnet without it, so there is no test that could fail. Decided by the
    maintainer on 15 November 2026: the named constraint, `constrains=["no_net_moment"]`.
+8. The public shape of stage 3, taken as the simplest one consistent with the stage 1 API
+   and to be confirmed: the size of the supercell in the place of `hs` in
+   `h.get_ultracell(nsuper,onsite=,exchange=)`, rather than a method of its own; the
+   names `onsite=` and `exchange=`, after `add_onsite` and `add_exchange`; `mode="KPM"`
+   and `scale=None` (the Gershgorin bound plus `delta`) in `u.get_kdos_bands`, after
+   `h.get_kdos_bands`, whose default is `scale=10`; `num_bands=` in `u.get_ldos`, after
+   `h.get_ldos`; `harmonic_cutoff=1e-14` as a constant of the module and not a keyword;
+   the KPM and ARPACK modes accepted on the projection too, where they buy nothing, rather
+   than refused; and `get_vev` and the mean field refused on the harmonic route.

@@ -780,9 +780,20 @@ already reached once.
   `window=(emin,emax)` with frozen states, a Nambu mean field with the cut
   |E| <= emax, and the named constraint `no_net_moment`; then a
   Hellmann-Feynman test, the shell fill of a gapless paired state, and two
-  examples with a table in `emax`. Open: the four cuts at which the shell
-  does not hold the charge and two cycles of the shell, a cut that
-  exaggerates the modulation of a pairing, and stages 3 and 4.
+  examples with a table in `emax`. Stage 3 was built on 28 November 2026:
+  `h.get_ultracell(size,onsite=,exchange=)` keeps only the harmonics of an
+  onsite potential and an exchange field and never builds the supercell
+  (equal to the projection to 4e-15), `u.get_kdos_bands(mode="KPM")` from
+  the factored moments of the KPM unfolding, and `u.get_ldos(num_bands=)`
+  from ARPACK (23 tests). Measured on the 16-orbital moire cell: 230 times
+  faster than the projection for the spectral function at 45x45 cells, and
+  524176 orbitals in 5 s per momentum; an ARPACK LDOS misses the Lorentzian
+  tails of the states left out, about 2 delta/(pi D). The same day the
+  maintainer confirmed decision 3, the spectral function per unit cell.
+  Open: the four cuts at which the shell does not hold the charge and two
+  cycles of the shell, a cut that exaggerates the modulation of a pairing,
+  the mean field and the hopping or pairing modulations of the harmonic
+  route, a KPM LDOS, and stage 4.
 
 - [`hopping_range.md`](hopping_range.md) -- a hopping given to
   `g.get_hamiltonian(tij=...)` as a function or a `HoppingGenerator`, in 1D
