@@ -31,9 +31,8 @@ def get_dense(self):
         # full recursive deepcopy (geometry included), whose cost comes
         # from the sheer number of nested Python objects it traverses,
         # not from array size -- and it exists purely so that a caller
-        # mutating the result's matrices in place (e.g.
-        # merge.merge_channels does `h.intra[i,j] = ...` after
-        # get_dense()) doesn't corrupt self. A shallow copy plus fresh
+        # mutating the result's matrices in place (e.g. writing
+        # `h.intra[i,j] = ...` after get_dense()) doesn't corrupt self. A shallow copy plus fresh
         # copies of just the matrix attributes gives that same safety
         # far more cheaply -- and, for a non-multicell Hamiltonian, also
         # avoids the general path's unnecessary round trip through a

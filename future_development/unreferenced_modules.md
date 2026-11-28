@@ -56,6 +56,21 @@ pyqula is a public package, and someone's script may well be doing
 | `massive_green.py` | filesystem bookkeeping for batches of Green's-function runs | a workflow helper, not physics |
 | `spinwaves.py` | Holstein-Primakoff spin waves for a classical spin model | the magnon machinery in `chi.py`/`bse.py` covers the electronic case; this is the spin-model one, and `chitk/`'s route is what the tests exercise. One function also has an undefined `genij`. |
 
-If the decision is ever taken to drop them, the cheapest path is a deprecation warning at
-import for one release, then removal — not a silent delete, since none of them would fail
-loudly for a user who has them in a script today.
+## Removed on 28 November 2026
+
+The maintainer decided to remove the six of the table above that nothing uses:
+`data`, `density`, `states`, `hybrid`, `merge` and `massive_green`. They were
+deleted outright, with no release of deprecation warnings, by that decision.
+An AST walk of every import in the repository found no import of any of the
+six before the removal. The three comments that named them (`#import data` in
+`hamiltonians.py`, the commented imports of `hybrid` and `massive_green` in
+`__init__.py`, and the mention of `merge.merge_channels` in `htk/modify.py`)
+were removed or reworded. A user script that imports one of them now fails
+with `ImportError`.
+
+`spinwaves` is not in that removal. Since this table was written it is no
+longer unreferenced: `tests/magnon/test_holstein_primakoff.py` checks its
+Holstein-Primakoff dispersion against the closed form since 15 November 2026,
+and `20d77c1` deleted two of its broken helpers. One more,
+`sites2coupling_sparse`, still calls an undefined `genij`. Whether to keep it
+was put back to the maintainer.

@@ -636,9 +636,10 @@ already reached once.
   cleanup: how "unreferenced" was actually established (an AST walk of every
   import in the repo, since grep both over- and under-reports on module names
   that are ordinary English words), the 15 modules that were removed and why
-  each was safe, and the seven that are unused but import cleanly and were
-  deliberately kept because deleting them is a public-API decision rather
-  than a repair.
+  each was safe, and the seven that were unused but imported cleanly and
+  were kept at first as a public-API decision. Six of them were removed on 28
+  November 2026 by the maintainer's decision; `spinwaves`, which has a test
+  since 15 November, is not in that removal.
 
 - Computed figures in the user guide -- built on 2026-10-15, in
   `documentation/figures/` (its `README.md` has the conventions). Unlike

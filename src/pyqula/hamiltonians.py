@@ -39,8 +39,6 @@ import pickle
 from .htk import mode as hamiltonianmode
 from .htk import symmetry
 
-#import data
-
 optimal = False
 
 def _mean_field_scf_result(scf,return_total_energy):
