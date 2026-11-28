@@ -743,13 +743,17 @@ already reached once.
 
 - [`internal_consistency.md`](internal_consistency.md) -- the survey of 13
   November 2026 of what is still not uniform across the public keywords and
-  defaults, nothing of it changed: the same keyword that gives a different
+  defaults: the same keyword that gives a different
   number (`T=None` with five meanings, `delta=None`, the four meanings of
   `ewindow`, a `channel` default, `fermi=` against `mu=`), the same choice
   spelled differently (`mode=` against `integration=` and their case, the
   return containers, the anisotropic exchange `J1x` against `Jx1`), the
-  spellings for one sweep, and three candidate rules for the default
-  temperature, the first decision. Two lines of `CLAUDE.md` that said the
+  spellings for one sweep, and the default temperature, decided on 28
+  November 2026 as one default per family (T=delta for the responses with a
+  broadening, 0.05 for the Fermi-surface routines, 0 for the Fermi-sea ones,
+  `h.temperature` for the density matrix), held in
+  `temperaturetk/defaults.py`, with the list of every default that moved
+  and the routines left outside the families. Two lines of `CLAUDE.md` that said the
   mutators return what they modify, which they do not, were corrected on 28
   November 2026. It also records two bugs of
   the KPM density of states found on the way: a value that depended on how

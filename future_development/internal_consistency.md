@@ -5,7 +5,8 @@ The bug audits made the errors, the `write=` switch and the copy contract of
 uniform: the same keyword that gives a different number in different routines,
 the same choice that is spelled in different ways, and the spellings that only
 cost time. Nothing here was changed. Each item is a decision for the
-maintainer, and the last section says where we would start.
+maintainer, and the last section says where we would start. The default
+temperature has been decided since, see its own section.
 
 The survey was made on 13 November 2026, at `9bcf52d`. It has three parts.
 An `ast` walk collected every parameter name and default of every function in
@@ -28,29 +29,8 @@ the window from -4 to 4.
 
 ## The same keyword gives a different number
 
-- **The default temperature.** `T=None` has five meanings. It is zero in
-  `get_anomalous_hall_conductivity` (`topologytk/anomaloushall.py:257`), in the
-  simplex density matrix (`dmtk/simplexdm.py:514`) and in `pair_chi0`
-  (`chitk/pairchi.py:213`). It is `delta` in `get_optical_conductivity`
-  (`conductivitytk/kubo.py:492`), the SHG (`conductivitytk/shg.py:351`), the
-  photocurrents (`conductivitytk/photocurrent.py:151`) and the spin
-  susceptibility (`chitk/spinchi.py:109`, `chitk/localspinchi.py:199`). It is
-  `h.temperature` in `get_density_matrix` (`densitymatrix.py:76`),
-  `get_filling` (`spectrum.py:543`), `get_vev` and `get_magnetization`. The
-  nonlinear dc conductivity refuses it (`conductivitytk/nonlineardc.py:371`).
-  The explicit defaults are 0.05 in `get_drude_weight`, `get_sum_rule_weight`,
-  `get_berry_curvature_dipole` and `get_nonlinear_dc_conductivity`, 0.01 in
-  `get_nonlinear_drude_conductivity`, 0 in `get_fermi4filling` and 1e-7 in
-  `get_exchange_mean_field_hamiltonian`. A converged mean field stores the
-  temperature of its loop as `h.temperature`, but only the routines that build
-  a density matrix read it. So for the same mean-field `h2`,
-  `h2.get_magnetization()` reads the state at its own temperature, while
-  `h2.get_optical_conductivity()` reads it at T=0.1. The T=delta of the optics
-  is deliberate: the Drude channel is weighted by -df/dE, which vanishes on a
-  mesh at T=0 (the docstring of `conductivity.optical_conductivity` says so).
-  `tetrahedron_susceptibility.md` already records that `chiAB_q` and
-  `pair_chi0`, two routes to the same response, default to T=delta and to a
-  step.
+- **The default temperature.** `T=None` had five meanings. Decided on 28
+  November 2026, see the section on the default temperature below.
 
 - **The default broadening.** `delta=None` gives 5/nk in the DOS
   (`dos.py:210`), 0.001 in the LDOS (`ldos.py:453`), zero in the exact-limit
@@ -145,6 +125,94 @@ deprecated aliases.
   2026.
 - `get_topological_invariant` returns a Berry phase (`topology.berry_phase`).
 
+## The default temperature, decided
+
+The survey found that `T=None` had five meanings. It was zero in
+`get_anomalous_hall_conductivity`, in the simplex density matrix and in
+`pair_chi0`. It was `delta` in the optics, the SHG, the photocurrents and the
+spin susceptibility, `h.temperature` in the density-matrix routines, and the
+nonlinear dc conductivity refused it. The explicit defaults were 0.05 in
+`get_drude_weight`, `get_sum_rule_weight`, `get_berry_curvature_dipole` and
+`get_nonlinear_dc_conductivity`, 0.01 in `get_nonlinear_drude_conductivity`,
+0 in `get_fermi4filling` and 1e-7 in `get_exchange_mean_field_hamiltonian`.
+`tetrahedron_susceptibility.md` recorded that `chiAB_q` and `pair_chi0`, two
+routes to one response, defaulted to T=delta and to a step.
+
+On 28 November 2026 the maintainer chose the second rule of the list below
+(a default per family), and rejected the other two: reading `h.temperature`
+in the response routines, and a mandatory T. What was built:
+
+- `src/pyqula/temperaturetk/defaults.py` holds the default of each family,
+  with no pyqula import: `kubo_temperature(T,delta)`, `FERMI_SURFACE_T = 0.05`
+  with `fermi_surface_temperature(T)`, and `FERMI_SEA_T = 0` with
+  `fermi_sea_temperature(T)`. Every routine of a family resolves `T=None`
+  through its helper, and the signatures of the Fermi-surface routines,
+  wrappers in `conductivity.py` included, are `T=None`, so no literal is
+  passed down past the helper.
+- The Kubo family (a broadening `delta`), T=None is T=delta: the optical
+  conductivity on the grid, the triangles, qtci and KPM, the KPM dc
+  conductivity (`mode="bastin"`; `mode="singleshot"` stays a formula at T=0
+  and refuses any other T), the SHG, the nonlinear conductivity, the
+  injection, rectified and shift currents, `chiAB_q` (the triangle route gets
+  T=delta, not its own None to 0), the local spin susceptibility, the KPM
+  susceptibility, the pair-basis route of `spinchi`, and `pair_chi0`,
+  `pair_rpa_kernel`, `pair_chi_rpa`, `pair_rpa_poles` and
+  `magnon_bands_pair`. `pair_chi0` was a step. It has no tetrahedron route
+  (it refuses `integration="triangle"`), so there is no exact T=0 to
+  protect, and a step has f'=0, which drops the Pauli term of a metal at
+  q=0. Its public route through `spinchi` already set T=delta.
+- The Fermi-surface family (weighted by -df/dE, no `delta`), T=None is 0.05:
+  `drude_weight`, `sum_rule_weight` (band and KPM), `berry_curvature_dipole`,
+  `nonlinear_dc_conductivity` (it accepts None now, and an explicit T<=0 is
+  still refused), `laurent_coefficients`, the nonlinear Drude conductivity,
+  its components and orders, `fermi_volume`, and `rkky_generator`.
+  `sum_rule_weight` is a Fermi-sea sum, but it is the right-hand side of the
+  sum rule that the Drude weight is compared with, so it follows the Drude
+  weight. `fermi_volume` is a Fermi-sea sum too, and follows the nonlinear
+  Drude conductivity that it normalizes. `rkky_generator` was 0.05 already.
+- The Fermi-sea family, T=None is 0: `anomalous_hall_conductivity` and
+  `spectrum.get_fermi4filling`. The internal T=0 defaults of
+  `dmtk/simplexdm.py` are backends of the mean field, which always passes its
+  own T, and were left.
+- The density-matrix family reads `h.temperature`, through
+  `densitymatrix.default_smearing` and `spectrum._filling_temperature`,
+  unchanged.
+
+The numbers a call without T returns changed in these places. The nonlinear
+Drude conductivity, `nonlinear_drude_components`, `nonlinear_drude_orders`
+and `fermi_volume` went from T=0.01 to 0.05. `kpmkubo.sum_rule_weight` went
+from 0 to 0.05. `pair_chi0`, `pair_rpa_kernel`, `pair_chi_rpa`,
+`pair_rpa_poles` and so `h.get_transverse_spinchi()` and
+`h.get_magnon_bands(method="pair")` went from a step to T=delta (1e-2 by
+default). The nonlinear dc conductivity and the Berry curvature dipole give
+their 0.05 value for an explicit `T=None` instead of raising.
+
+The tests are `tests/conductivity/test_default_temperature.py` and
+`tests/chi/test_default_temperature.py`. Each routine gives with `T=None`
+exactly what it gives with the family default written out, and three pairs
+of routes agree at their defaults: `pair_chi0` against `chiAB_q` with the
+projectors on a square-lattice metal at q=0 (to 1e-12, where the step gave no
+Pauli term at all), the band against the KPM sum-rule weight (2e-4, where
+the old KPM default T=0 was 1.6e-2 away), and the nonlinear Drude
+conductivity against the Drude term of the nonlinear dc conductivity on an
+f-wave magnet at nk=480 (2e-8 of the largest component, where 0.01 against
+0.05 gave 1.1e-3). The user guide has the table of the four families in
+`documentation/guide/optical-conductivity.md`, section "The temperature of a
+response".
+
+What was not placed in a family, and was left as it is: the topological
+invariants of response kernels (`chitk/kernelchern.py`, T=0, and
+`chitk/responsewinding.py`, T=1e-3), the Kondo routines
+(`cotunneling_didv`, T=0 with a `delta`, `kondo_spectrum`, T=0.01,
+`moment_spinchi`, already T=delta), the old static charge susceptibility of
+`chi.py` and `chitk/static.py` (`temp=1e-7`), `orbital_magnetization` and
+`superfluid_weight` (T=0, Fermi-sea quantities in all but name), the
+mean-field loops (`get_exchange_mean_field_hamiltonian` at 1e-7, the Kondo
+lattice at 0.02, the ultracell), and the internal `nonlinear_response`
+(T=0.1, always called with a T). In `transporttk` and `embeddingtk` the
+keyword `T` of the dI/dV and the thermal conductance is a transparency, not
+a temperature, so it is outside this question.
+
 ## Decided, with a spread left
 
 `get_chern` and the Bott index follow the orientation of a1 and a2, while the
@@ -193,9 +261,11 @@ comparisons, not by calling every routine.
 
 ## Where to start
 
-The default temperature is the first decision, because it changes a number
+The default temperature was the first decision, because it changes a number
 silently on the most common chain, a mean field followed by an observable, and
-half of a rule already exists in `h.temperature`. Three rules are possible.
+half of a rule already existed in `h.temperature`. Three rules were possible;
+the second was chosen on 28 November 2026 (see the section on the default
+temperature above).
 
 - Read `h.temperature` when h comes from a mean field, and the routine's own
   default otherwise. One state is then read at one temperature, but a mean

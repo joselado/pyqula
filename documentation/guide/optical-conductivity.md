@@ -127,7 +127,8 @@ The keywords are
 - `energies`: the frequencies $\hbar\omega$.
 - `nk`: number of k-points per direction. A small `delta` needs a large `nk`,
   otherwise the absorption shows the discrete k-mesh.
-- `T`: temperature of the Fermi function.
+- `T`: temperature of the Fermi function, equal to `delta` by default, see
+  [The temperature of a response](#the-temperature-of-a-response).
 - `delta`: the broadening $\eta$.
 - `intraband`, `interband`: switch on or off the Drude part and the interband
   part.
@@ -141,6 +142,35 @@ $e^2/(\hbar a)$. A stack of decoupled layers with spacing $c$ gives the
 sheet conductance of one layer divided by $c$. Superconducting (Nambu)
 Hamiltonians raise `NotImplementedError`: the hole block carries the
 opposite charge, so the current is not $i[H,r]$.
+
+## The temperature of a response
+
+Every response routine takes a temperature `T`, the temperature of the
+occupations $f_n$. When you do not give it, the routine uses a default, and
+the default depends on what the routine needs from the occupations. There
+are four families, one default each:
+
+| Family | Methods | `T` when not given |
+|---|---|---|
+| Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_transverse_spinchi()`, `h.get_densitychi_RPA()`, `h.get_magnon_bands()` | `delta` |
+| Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$ |
+| Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
+| Ground-state expectation values | `h.get_density_matrix()`, `h.get_filling()`, `h.get_vev()`, `h.get_magnetization()` | the temperature of the mean-field calculation that gave `h`, and almost zero for any other `h` |
+
+The responses with a broadening use $T=\delta$ because their intraband
+(Drude) part is weighted by $-\partial f/\partial E$, which at $T=0$ is a
+delta function at the Fermi energy, and no point of a k-mesh falls on it. So
+a metal at $T=0$ loses its Drude peak, while at $T=\delta$ the mesh that
+resolves the broadening resolves it too. The one exception is
+`h.get_dc_conductivity(mode="singleshot")`, a formula at zero temperature.
+
+The Fermi-surface quantities have no broadening to follow, so they share one
+value. A mesh resolves them when its energy spacing is below $T$: for a lower
+temperature, increase `nk` with it. The Fermi-sea quantities have an exact
+limit at $T=0$, the step. Note that the response routines do not read the
+temperature of a mean-field calculation. For a converged `h2`,
+`h2.get_magnetization()` is at the temperature of the self-consistent loop,
+while `h2.get_optical_conductivity()` is at `T=delta`, unless you pass `T`.
 
 ## Small broadening
 
@@ -565,7 +595,8 @@ The keywords are
 - `energies`: the fundamental frequencies $\hbar\omega$.
 - `nk`: number of k-points per direction. As for the linear conductivity, a
   small `delta` needs a large `nk`.
-- `T`: temperature of the Fermi function. A metal needs $T>0$.
+- `T`: temperature of the Fermi function, equal to `delta` by default. A metal
+  needs $T>0$.
 - `delta`: the broadening $\eta$ of each frequency.
 - `components`: one component such as `"xxx"`, or a list of them. Components
   along $z$ of a two-dimensional system are allowed, since the positions of

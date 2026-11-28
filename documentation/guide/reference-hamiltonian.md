@@ -841,6 +841,7 @@ Optional arguments:
 
 - W=None: the interaction, by default the one of the mean-field calculation
 - q=None, energies, delta, nk: as in `h.get_chi()`
+- T=None: temperature of the occupations, by default equal to `delta`
 - component=None: a pair of spin indices `(a,b)` to return only that block
 - chi_prec=None: precision of the sum, as in `h.get_spinchi_ladder()`; on the
   CPU only `"double"`
@@ -1732,7 +1733,7 @@ Optional arguments
 - current = "x": direction of the current
 - channel = "spin": "spin", "charge", "up" or "dn"
 - nk = 100: k-points per direction
-- T = 0.01: temperature of the occupations
+- T = None: temperature of the occupations, $0.05\,t$ by default
 - mu = 0.0: chemical potential
 - tau = 1.0: relaxation time $\tau$; at $\omega=0$ the $l$-th order scales
   as $\tau^l$
@@ -1975,7 +1976,7 @@ Optional arguments:
 - channel="charge": `"charge"`, or `"spin"`, `"up"`, `"dn"` for a Hamiltonian
   that conserves spin (second order only)
 - nk=100: k-points per direction
-- T=0.05: temperature, must be positive
+- T=None: temperature, $0.05\,t$ by default; a given value must be positive
 - components=None: one component such as `"xyy"` (or `"xxyy"` at third
   order), a list of them, or every component along the periodic directions
 - degeneracy_tol=1e-6: relative band spacing below which bands are taken as
@@ -1990,7 +1991,8 @@ Return the Berry curvature dipole $D_a$, the Fermi-surface average of the
 band velocity times the Berry curvature, behind the nonlinear Hall effect of
 a metal with time reversal. In 2D an array $[D_x,D_y]$, in units of $a$, with
 $\sigma_{xyy}=\tau D_y$ and $\sigma_{yxx}=-\tau D_x$; in 3D a $3\times3$ array
-$D_{ab}$ with the curvature as a pseudovector. Arguments `nk=100`, `T=0.05`,
+$D_{ab}$ with the curvature as a pseudovector. Arguments `nk=100`, `T=None`
+($0.05\,t$),
 `channel="charge"` and `degeneracy_tol=1e-6`, as in
 `h.get_nonlinear_dc_conductivity()`. See
 [The Berry curvature dipole](nonlinear-response.md#the-berry-curvature-dipole).
@@ -2057,12 +2059,13 @@ nm$^2$/V in 2D. Arguments `length_unit`, `energy_unit` and those of
 ## h.get_drude_weight()
 Return the Drude weight tensor, the weight of the intraband
 $\delta(\omega)$ peak of $\mathrm{Re}\,\sigma(\omega)$. Arguments `nk=20`,
-`T=0.05`, `degeneracy_tol=1e-6`. Returns a real `(3,3)` array.
+`T=None` ($0.05\,t$), `degeneracy_tol=1e-6`. Returns a real `(3,3)` array.
 
 ## h.get_sum_rule_weight()
 Return the diamagnetic weight $W$ of the optical f-sum rule,
 $\int \mathrm{Re}\,\sigma_{aa}(\omega)\,d\omega = \pi W_{aa}$. Arguments
-`nk=20`, `T=0.05`. Returns a real symmetric `(3,3)` array.
+`nk=20`, `T=None` ($0.05\,t$, as the Drude weight). Returns a real symmetric
+`(3,3)` array.
 
 ## h.get_entanglement_entropy()
 Return the entanglement entropy of a region $A$ of the ground state,

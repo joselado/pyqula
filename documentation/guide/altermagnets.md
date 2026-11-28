@@ -200,7 +200,8 @@ the fingerprint of i-wave order. The keywords are:
   the fifth-order response to $E_y$.
 - `current`: the direction $b$ of the current.
 - `channel`: `"spin"` (default), `"charge"`, `"up"` or `"dn"`.
-- `mu`, `T`: the chemical potential and the temperature of $f^{(0)}$.
+- `mu`, `T`: the chemical potential and the temperature of $f^{(0)}$, by
+  default $\mu=0$ and $T=0.05\,t$.
 - `nk`: the k-mesh, per direction.
 
 Units are $e=\hbar=1$, and the integral is normalized per unit area (or
