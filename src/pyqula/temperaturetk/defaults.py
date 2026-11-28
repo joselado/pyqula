@@ -26,6 +26,14 @@ of documentation/guide/optical-conductivity.md):
 - The Fermi-sea family, whose T=0 limit is exact on a mesh (the anomalous
   Hall conductivity, get_fermi4filling): T=None is FERMI_SEA_T, the step.
   Resolved by fermi_sea_temperature.
+- The responses dressed on a converged mean field with the pair-basis
+  ladder (chitk/pairchi.py, and the routes of chitk/spinchi.py that send
+  an interaction between different sites there: get_magnon_bands with
+  method="pair" or "rpa", get_spinchi_full, get_spinchi_ladder) read
+  h.temperature, the temperature the loop was converged at, since their
+  Goldstone zero is exact only with the occupations of the loop. Without
+  a mean-field temperature they keep their own default. Resolved by
+  mean_field_temperature.
 - The density-matrix family (get_density_matrix, get_filling, get_vev,
   get_magnetization) reads h.temperature, the temperature the mean field
   was converged at. That rule lives in densitymatrix.default_smearing,
@@ -57,3 +65,14 @@ def fermi_sea_temperature(T):
     FERMI_SEA_T"""
     if T is None: return FERMI_SEA_T
     return T
+
+
+def mean_field_temperature(h,T,default):
+    """The temperature of a response dressed on the mean field h: T if
+    given, else the temperature the self-consistent loop of h was
+    converged at (h.temperature), else default, the routine's own rule
+    for a Hamiltonian that does not come from a loop (None for a step)"""
+    if T is not None: return T
+    Th = getattr(h,"temperature",None) # absent on older pickles
+    if Th is not None and Th>0.: return Th
+    return default

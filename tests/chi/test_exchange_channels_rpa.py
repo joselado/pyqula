@@ -126,12 +126,13 @@ def test_density_density_goes_through_the_pair_basis():
     response only through a Fock rung on the electron-hole pair index,
     which a site-separable vertex cannot carry (V2K_matrix maps it to
     exactly zero). So the default method sums it in the pair basis, and
-    gives exactly what method="pair" gives with the same arguments."""
+    gives exactly what method="pair" gives with the same arguments. Both
+    take the temperature of the mean-field loop of h by default."""
     h = _neel(U=3.0, V1=0.5)
     assert h.Vchannels is not None
     kw = dict(nq=2, energies=np.linspace(0.02, 3., 50), delta=3e-2, nk=NK)
     a = h.get_magnon_bands(**kw)
-    b = h.get_magnon_bands(method="pair", T=3e-2, **kw)
+    b = h.get_magnon_bands(method="pair", **kw)
     assert len(a[0]) > 0
     for x, y in zip(a, b):
         assert np.allclose(x, y)

@@ -778,7 +778,9 @@ Optional arguments:
 - RPA=True: dress the response with the RPA; `False` gives the bare one. An
   interaction between different sites is treated in the pair basis of
   `h.get_transverse_spinchi()`
-- T=None: temperature of the occupations, by default equal to `delta`
+- T=None: temperature of the occupations, by default equal to `delta`. With an
+  interaction between different sites, by default the temperature of the
+  mean-field calculation that gave `h`
 - chi_prec=None: precision of the sum, `"single"` or `"double"`. By default
   single on the GPU and double on the CPU (see [GPU](gpu.md))
 
@@ -842,8 +844,9 @@ Optional arguments:
 
 - W=None: the interaction, by default the one of the mean-field calculation
 - q=None, energies, delta, nk: as in `h.get_chi()`
-- T=None: temperature of the occupations, a step ($T=0$) by default, so that the
-  Goldstone mode of the mean field stays at zero energy
+- T=None: temperature of the occupations, by default the temperature of the
+  mean-field calculation that gave `h`, so that the Goldstone mode stays at
+  zero energy, and a step ($T=0$) for any other `h`
 - component=None: a pair of spin indices `(a,b)` to return only that block
 - chi_prec=None: precision of the sum, as in `h.get_spinchi_ladder()`; on the
   CPU only `"double"`

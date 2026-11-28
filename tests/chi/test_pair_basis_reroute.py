@@ -65,7 +65,7 @@ def test_an_exchange_between_sites_is_summed_in_the_pair_basis():
     kw = dict(energies=np.linspace(0., 2., 7), delta=0.05, nk=NK,
               q=[0.1, 0., 0.])
     _, chi = h.get_spinchi_full(**kw)
-    _, ref = pair_chi_rpa(h, T=0.05, **kw)
+    _, ref = pair_chi_rpa(h, T=h.temperature, **kw)
     assert np.max(np.abs(chi - ref)) < 1e-12
 
 
@@ -83,7 +83,7 @@ def test_a_zero_dimensional_island_with_v1_is_not_site_local():
     assert not spinchi._is_site_local(h)
     kw = dict(energies=np.linspace(0., 1., 5), delta=0.05, nk=1)
     _, chi = h.get_spinchi_full(**kw)
-    _, ref = pair_chi_rpa(h, T=0.05, q=[0., 0., 0.], **kw)
+    _, ref = pair_chi_rpa(h, T=h.temperature, q=[0., 0., 0.], **kw)
     _, bare = h.get_spinchi_full(RPA=False, **kw)
     assert np.max(np.abs(chi - ref)) < 1e-12
     assert np.max(np.abs(chi - np.array(bare))) > 1e-2  # dressed, not bare

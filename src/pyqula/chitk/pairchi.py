@@ -78,6 +78,7 @@ from .. import gpu
 # the threshold below which a pair of states counts as degenerate, shared
 # with the site-basis kernels so that both routes treat the same pairs
 from .chiAB import DEGENERATE_TOL
+from ..temperaturetk.defaults import mean_field_temperature
 
 
 def _chi_prec(chi_prec):
@@ -246,14 +247,16 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
               chi_prec=None):
     """Return the non-interacting response in the pair basis, shape
     (npair,npair,nomega), chi0_{P,P'} = <<A_P ; A_P'^dag>>. T is the
-    temperature of the occupations, a step at the Fermi energy by default.
+    temperature of the occupations. T=None is the temperature the
+    mean-field loop of h was converged at, h.temperature, and a step at the
+    Fermi energy for a Hamiltonian that does not come from a loop
+    (temperaturetk.defaults.mean_field_temperature).
 
-    The step is the one exception to the rule T=None is T=delta of the
+    This is the one exception to the rule T=None is T=delta of the
     responses with a broadening (temperaturetk/defaults.py, which chiAB_q
     follows). Every caller here builds the ladder 1 + K chi0 on a converged
     mean field, and its Goldstone zero is exact only when chi0 has the
-    occupations the mean field was converged with, which is a step for a
-    loop at T=1e-7. Measured on the ferromagnetic V1 chain metal of
+    occupations the mean field was converged with. Measured on the ferromagnetic V1 chain metal of
     tests/chi/test_pair_basis_rpa.py (nk=200, h.temperature=1e-7): the
     smallest eigenvalue of 1 + K chi0 at q=0 and w=0 is 4.6e-3 at
     delta=1e-3 with the step, proportional to delta, and 0.044 at T=1e-3,
@@ -270,6 +273,7 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
     eigendecompositions and the occupations stay in double either way, and
     the result is complex128 either way."""
     chi_prec = _chi_prec(chi_prec)
+    T = mean_field_temperature(h, T, None) # before the copies below
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     if q is None: q = [0., 0., 0.]
@@ -455,8 +459,8 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     """Return (energies,kernels): the ladder kernel 1 + K chi0 in the pair
     basis, one matrix per frequency. Its zeros are the collective modes --
     the magnons -- exactly as chitk.rpa's 1 - V chi is for the site
-    basis. T is the temperature of the occupations, a step by default (see
-    pair_chi0)."""
+    basis. T is the temperature of the occupations, by default that of the
+    mean-field loop of h (see pair_chi0)."""
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
@@ -483,8 +487,8 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
 
     component, if given as a pair of indices (a,b), returns only that spin
     block instead of the full tensor. T is the temperature of the
-    occupations, a step at the Fermi energy by default (see pair_chi0 for
-    why). ops and opsB are
+    occupations, by default that of the mean-field loop of h (see pair_chi0
+    for why). ops and opsB are
     lists of 2x2 matrices acting on the spin of one site, the operators A
     and B of the contraction (opsB defaults to ops, and ops to the three
     spin operators), which is how chitk.spinchi gets the S+/S- ladder
@@ -612,8 +616,8 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     chitk.rpa.rpa_kernel_poles, and the same warning about judging a mode
     by the MAGNITUDE of that imaginary part rather than its sign.
 
-    T is the temperature of the occupations, a step by default (see
-    pair_chi0).
+    T is the temperature of the occupations, by default that of the
+    mean-field loop of h (see pair_chi0).
 
     channel selects the pairs, see _channel_pairs. By default ("auto") a
     state that conserves Sz keeps only the spin-flip pairs, so the poles

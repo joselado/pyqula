@@ -1,6 +1,6 @@
 import numpy as np
 from .. import gpu
-from ..temperaturetk.defaults import kubo_temperature
+from ..temperaturetk.defaults import kubo_temperature, mean_field_temperature
 from .rpa import chi_AB_RPA
 from .rpa import chi_ops_RPA
 
@@ -75,7 +75,9 @@ _PAIR_ROUTE_KWARGS = ("energies","delta","nk","T","q","imode","ij_mode",
 def _pair_route_kwargs(H,kwargs,also=()):
     """Translate the keyword arguments of the site-basis response into the
     pair-basis ones, keeping the site-basis defaults (chitk.chiAB.chiAB_q:
-    energies from -3 to 3, delta=0.1, nk=60, a temperature equal to delta)
+    energies from -3 to 3, delta=0.1, nk=60), except the temperature,
+    which is that of the mean-field loop of H when there is one (h.temperature,
+    temperaturetk.defaults.mean_field_temperature) and delta otherwise
     so that the same call means the same response on either route. also
     names the keywords the caller takes itself (channel, for the pole
     search of magnon_bands), which are accepted and listed but not
@@ -107,7 +109,10 @@ def _pair_route_kwargs(H,kwargs,also=()):
     T = kwargs.get("T",None)
     return dict(energies=kwargs.get("energies",np.linspace(-3.0,3.0,100)),
                 delta=delta,nk=kwargs.get("nk",60),
-                T=kubo_temperature(T,delta),
+                # the temperature of the loop when H is a converged mean
+                # field, so the Goldstone zero of the ladder is exact;
+                # T=delta, as the site basis, otherwise
+                T=mean_field_temperature(H,T,kubo_temperature(None,delta)),
                 # unset means the fast option of whichever backend
                 # pyqula.gpu selects, as on the site-basis route
                 chi_prec=kwargs.get("chi_prec",None))

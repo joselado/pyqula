@@ -163,16 +163,21 @@ delta function at the Fermi energy, and no point of a k-mesh falls on it. So
 a metal at $T=0$ loses its Drude peak, while at $T=\delta$ the mesh that
 resolves the broadening resolves it too. There are two exceptions.
 `h.get_dc_conductivity(mode="singleshot")` is a formula at zero temperature.
-`h.get_transverse_spinchi()` and `h.get_magnon_bands(method="pair")` use a
-step, $T=0$: they dress a converged mean field, and its Goldstone mode has
-zero energy only when the bubble has the occupations of the self-consistent
-loop, which runs at almost zero temperature.
+The magnons of a mean field with an interaction between different sites
+use the temperature of the mean-field calculation that gave `h`. This is the
+case of `h.get_transverse_spinchi()` and `h.get_magnon_bands(method="pair")`,
+and of `h.get_magnon_bands()`, `h.get_spinchi_full()` and
+`h.get_spinchi_ladder()` when the interaction couples different sites. They
+dress a converged mean field, and its Goldstone mode has zero energy only
+when the bubble has the occupations of the self-consistent loop. For an `h`
+that does not come from a mean-field calculation, the first two use a step,
+$T=0$, and the others use $T=\delta$.
 
 The Fermi-surface quantities have no broadening to follow, so they share one
 value. A mesh resolves them when its energy spacing is below $T$: for a lower
 temperature, increase `nk` with it. The Fermi-sea quantities have an exact
-limit at $T=0$, the step. Note that the response routines do not read the
-temperature of a mean-field calculation. For a converged `h2`,
+limit at $T=0$, the step. Apart from these magnons, the response routines
+do not read the temperature of a mean-field calculation. For a converged `h2`,
 `h2.get_magnetization()` is at the temperature of the self-consistent loop,
 while `h2.get_optical_conductivity()` is at `T=delta`, unless you pass `T`.
 

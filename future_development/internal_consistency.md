@@ -225,6 +225,21 @@ rule for the responses dressed on a mean field (the RPA, the ladders and
 the magnons) would be to read `h.temperature`, which is the first rule of
 the list below for one sub-family, and so a decision for the maintainer.
 
+Decided by the maintainer on 28 November 2026: the pair-basis ladder reads
+`h.temperature`. `temperaturetk.defaults.mean_field_temperature(h,T,default)`
+gives T if passed, else the temperature the loop of h was converged at,
+else the routine's own default. `pairchi.pair_chi0` uses it with a step as
+the default, so every pair-basis caller (`get_transverse_spinchi`,
+`get_magnon_bands(method="pair")`, the pair poles) follows the loop, and
+`spinchi._pair_route_kwargs` uses it with T=delta as the default, so
+`get_magnon_bands(method="rpa")`, `get_spinchi_full` and
+`get_spinchi_ladder` on an interaction between different sites follow it
+too. For a loop at the default T=1e-7 the bubble is the step it was, so the
+Goldstone measurement above is unchanged. The test is
+`tests/chi/test_pair_ladder_mean_field_temperature.py`. Not changed: the
+site-basis RPA of an onsite interaction, which keeps T=delta; whether its
+Goldstone zero in a metal has the same limit was not measured.
+
 What was not placed in a family, and was left as it is: the topological
 invariants of response kernels (`chitk/kernelchern.py`, T=0, and
 `chitk/responsewinding.py`, T=1e-3), the Kondo routines
