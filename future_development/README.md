@@ -225,7 +225,10 @@ already reached once.
   onsite term, kept as the same convention as `Vr`, and the local
   `q=None` response of the site basis, now the average of the dressed
   response as in the pair basis), and what is still open (Nambu and the
-  local rotations).
+  local rotations). An open section of 28 November 2026 records that the exact and the
+  KPM loops count a fractional electron number of a finite system
+  differently (16 against 16.35 electrons at filling 0.25 of a 66-state
+  flake), with the decision it needs.
 
 - [`kpm_excitonic_optics.md`](kpm_excitonic_optics.md) -- the Chebyshev resolvent behind
   `method="kpm"` of the excitonic absorption and second harmonic: why no kernel is needed, the

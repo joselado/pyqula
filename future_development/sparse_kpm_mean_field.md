@@ -689,3 +689,44 @@ and Kitaev's formula (cond-mat/0506438) would come almost for free.
   dense `eigh` of `timeevolution.py`: linear in the sites per time, and the
   mean square displacement of a wavepacket gives the diffusion constant,
   a second route to the conductivity.
+
+## Open: a fractional electron number, found on 28 November 2026
+
+Found while making `examples/0d/kpm_scf_benchmark` converge, on the 33-site
+honeycomb flake `islands.get_geometry(name="honeycomb", n=2, nedges=3)`
+(66 states) with V1=1.0 and the guess `add_sublattice_imbalance(0.2)`. Not
+changed; the example now runs at 20 electrons, where the CDW has a gap of
+about 0.6 and the two engines agree (energies to 2e-3, charge
+disproportion 0.1243 against 0.1246).
+
+1. The two engines count a fractional electron number differently. At
+   `filling=0.25` (16.5 electrons) the exact engine holds 16
+   (`spectrum.get_fermi_energy_T` takes `int(round(len(es)*filling))`), and
+   the KPM loop holds 16.35 (`LaggedFermi` interpolates the integrated DOS
+   at 0.25). So at a filling that is not a whole number of states the two
+   solve different problems, and the KPM loop cycled at an error of 7e-2.
+2. The exact total energy follows the requested filling, not the electrons
+   held: the same state (disproportion 0.14258) gives E = -25.677 at
+   `filling=0.25` and -25.447 at `filling=16/66`, about half an electron
+   times the Fermi level, from `etot += h.fermi*electron_dimension(h)*filling`
+   in `densitydensity.densitydensity`.
+3. The KPM loop reports convergence 0.16 electrons off the requested charge:
+   at `filling=16/66`, `mix=0.2`, `npol=200` it returns `converged=True`
+   with a density-matrix trace of 15.84 against 16 (`tol=1e-4`).
+4. The KPM loop has a fixed point the exact engine does not keep (same
+   settings): E = -25.32, with a fourfold level 9e-4 from the Fermi level,
+   held only by the Chebyshev broadening; the exact loop started from it
+   goes to its own solution, E = -25.445, 0.13 lower. KPM started from the
+   exact solution stays there.
+
+Reproduction of 1 and 3:
+
+    scf = meanfield.Vinteraction_kpm(flake(), V1=1.0, mf=h0, filling=0.25,
+            tol=1e-4, mix=0.2, maxiter=300, verbose=0, npol=200,
+            load_mf=False, check_convergence=False)
+    np.trace(scf.dm[(0,0,0)]).real # 16.35; the exact engine holds 16.0
+
+The decision this needs: what a filling between two whole electron numbers
+means in a finite system (round, as the exact engine does, or a fractional
+charge at a smeared Fermi level, as the KPM does), and then that both
+engines and the total energy use the same rule.
