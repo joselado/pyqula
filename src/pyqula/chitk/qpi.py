@@ -1,4 +1,5 @@
 # library to deal with the spectral properties of the hamiltonian
+from .. import keywords
 import numpy as np
 import scipy.linalg as lg
 import scipy.sparse.linalg as slg
@@ -29,6 +30,7 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=2:
         raise ValueError("the QPI is only implemented for 2d Hamiltonians")
+    mode = keywords.canonical(mode,QPI_MODES) # any case
     if mode not in QPI_MODES:
         raise ValueError("unknown QPI mode "+repr(mode)+"; the accepted "
                 "ones are "+", ".join(repr(m) for m in get_qpi_modes()))

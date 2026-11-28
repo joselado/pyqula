@@ -2,6 +2,7 @@
 # Hamiltonian. The physics, the units and the sign conventions are
 # documented in the public entry point, conductivity.py -- read that
 # first; this module only holds the machinery.
+from .. import keywords
 import numpy as np
 from numba import jit, prange
 
@@ -529,6 +530,7 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     conductivity.optical_conductivity for the documentation."""
     from .kubowindow import get_window
     window = get_window(ewindow=ewindow,nv=nv,nc=nc)
+    integration = keywords.canonical(integration,_integrations) # any case
     if integration not in _integrations:
         raise ValueError("unknown integration '"+str(integration)+"' for "
           +"the optical conductivity; it must be one of "

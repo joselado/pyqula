@@ -83,21 +83,24 @@ def rename_keyword(kwargs,old,new,where,convert=None,note=""):
 
     Nothing happens if old was not passed. Otherwise a
     PyqulaDeprecationWarning names both keywords, and a TypeError is raised
-    if new was passed too, since then the two values could disagree.
-    where is the name of the routine, for the messages."""
+    if new was passed too, since then the two values could disagree. A
+    convert that returns DROP means the old value sets nothing (use_kpm=False
+    only asked for the default), so it is removed with the warning and
+    cannot disagree with new. where is the name of the routine, for the
+    messages."""
     if old not in kwargs: return kwargs
-    if new in kwargs:
+    value = kwargs.pop(old)
+    if convert is not None: value = convert(value)
+    if value is not DROP and new in kwargs:
         raise TypeError("%s() got both %s= and %s=; %s= is the old name of "
                 "%s=, pass only %s="%(where,old,new,old,new,new))
-    value = kwargs.pop(old)
     message = "%s(): the keyword %s= is deprecated, use %s= instead"%(
             where,old,new)
     if note: message += " ("+note+")"
     # counted from this frame, as warnings.warn counts its stacklevel
     level = _stacklevel_outside_package()
     warnings.warn(message,PyqulaDeprecationWarning,stacklevel=level)
-    if convert is not None: value = convert(value)
-    kwargs[new] = value
+    if value is not DROP: kwargs[new] = value
     return kwargs
 
 
@@ -123,7 +126,16 @@ def deprecated_keywords(**aliases):
     return decorate
 
 
+DROP = object() # returned by a convert: the old keyword sets nothing
+
+
 def inverted(value):
     """Convert silent= to verbose=, which has the opposite meaning"""
     return not value
+
+
+def kpm_flag(value):
+    """Convert use_kpm= to mode=: True is mode="KPM", and False, which only
+    meant the default formalism, sets nothing"""
+    return "KPM" if value else DROP
 

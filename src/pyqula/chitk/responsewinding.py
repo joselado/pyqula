@@ -141,6 +141,7 @@ channel, gives 1.0036 at nq=8, nz=8 in 10.7 s, the time of
 kernel="response" in the raising channel on the upper half of the contour
 alone (10.7 s); before the two halves shared their bubble it took 13.0 s."""
 
+from .. import keywords
 import numpy as np
 
 from . import localspinchi
@@ -262,6 +263,7 @@ def spin_kernel(h, V=None, nk=8, T=1e-3, channel="full", kernel="dyson"):
     from .rpa import interaction_at_q
     from .kernelchern import _channel
     localspinchi._require_normal_spinful(h)
+    kernel = keywords.canonical(kernel,_KERNELS) # any case
     if kernel not in _KERNELS:
         raise ValueError("unknown kernel "+repr(kernel)+"; the accepted "
                 "ones are "+", ".join(get_kernel_names()))

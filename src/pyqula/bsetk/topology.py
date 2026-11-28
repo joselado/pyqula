@@ -176,6 +176,7 @@ avoid Q=0 with shift=. A ferrimagnet and a ferromagnet have a regular
 zero mode, of norm proportional to the net moment (measured: the Lieb
 ferrimagnet with no field returns a state at Q=0)."""
 
+from .. import keywords
 import numpy as np
 
 from .. import parallel
@@ -410,6 +411,7 @@ def get_mode_names():
 
 
 def _mode(mode):
+    mode = keywords.canonical(mode,_MODES) # any case
     if mode not in _MODES:
         raise ValueError("unknown mode %r of a collective mode; the accepted "
             "ones are %s"%(mode, ", ".join(repr(m) for m in get_mode_names())))

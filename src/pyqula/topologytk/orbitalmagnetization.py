@@ -29,6 +29,7 @@ and gives the Chern number through the Streda relation (see
 orbital_magnetization). mode="ED" is the same trace from the eigenstates,
 for a small flake.
 """
+from .. import keywords
 import numpy as np
 import scipy.sparse as sp
 
@@ -147,6 +148,7 @@ def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=0.01,ntries=10,
     tuple (M_z, error)
     """
     _check_finite(h)
+    mode = keywords.canonical(mode,_modes) # any case
     if mode not in _modes: raise ValueError("unknown mode "+repr(mode)
             +" for the orbital magnetization, accepted values are "
             +", ".join(get_mode_names()))

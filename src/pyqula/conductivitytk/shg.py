@@ -4,6 +4,7 @@
 # (shg_conductivity) -- read that first; this module only holds the
 # machinery, plus the length-gauge second-order conductivity at two
 # frequencies (sigma2_length), the independent check of the photocurrents.
+from .. import keywords
 import numpy as np
 from numba import jit, prange
 
@@ -398,11 +399,13 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     if components is None: components = _all_components
     if single: components = [components]
     _check_hamiltonian(h,delta)
+    gauge = keywords.canonical(gauge,_gauges) # any case
     if gauge not in _gauges: raise ValueError("unknown gauge "+repr(gauge)
             +", accepted values are "+", ".join(sorted(_gauges)))
     if gauge=="length" and T>0.: raise ValueError("the length-gauge path "
             "leaves out the Fermi-surface terms and is exact only for a cold "
             "insulator: it needs T=0, got T="+str(T))
+    integration = keywords.canonical(integration,_integrations) # any case
     if integration not in _integrations: raise ValueError("unknown "
             "integration "+repr(integration)+" for the second-harmonic "
             "conductivity, accepted values are "

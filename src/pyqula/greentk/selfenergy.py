@@ -1,4 +1,5 @@
 
+from .. import keywords
 import numpy as np
 from .. import algebra
 from .. import integration
@@ -79,6 +80,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
   """ Calculates the selfenergy of a cell defect,
       input is a hamiltonian class"""
   if mode=="adaptative": mode = "adaptive"
+  mode = keywords.canonical(mode,_selfenergy_modes) # any case
   if mode not in _selfenergy_modes:
       raise ValueError("unknown mode "+repr(mode)+" for the Bloch "
               "selfenergy, accepted values are "+", ".join(_selfenergy_modes))

@@ -78,6 +78,7 @@
 # shows a small step that a finer mesh removes. A basis per simplex removes
 # it at no gain in accuracy, see future_development/
 # tetrahedron_susceptibility.md, "A basis per simplex for crossing bands".
+from .. import keywords
 import numpy as np
 from numba import jit, prange
 
@@ -1480,6 +1481,7 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
                 "needs a broadening delta >= 0 (delta=0 is the exact limit), "
                 "got delta="+str(delta))
     modes = ("matrix","trace","diagonal")
+    mode = keywords.canonical(mode,modes) # any case
     if mode not in modes:
         raise ValueError("unknown mode '"+str(mode)+"' of the response "
                 "function; integration='triangle' accepts "+str(list(modes)))
@@ -1572,6 +1574,7 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
             P = np.mean(MA*MB,axis=1,keepdims=True)
             yield i0,P,np.ones_like(P)
     if kernel is None: kernel = default_kernel
+    kernel = keywords.canonical(kernel,_kernels) # any case
     if kernel not in _kernels:
         raise ValueError("unknown kernel "+repr(kernel)+" of the triangle "
                 "response, accepted values are "+", ".join(_kernels))

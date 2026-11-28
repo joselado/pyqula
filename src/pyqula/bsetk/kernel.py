@@ -1,3 +1,4 @@
+from .. import keywords
 import numpy as np
 from numba import jit,prange
 from .. import parallel
@@ -19,6 +20,7 @@ def get_kernel_names():
 def kernel_terms(kernel):
     """(direct,exchange): whether kernel= includes the direct (ladder) and
     the exchange (Hartree) term"""
+    kernel = keywords.canonical(kernel,_kernel_terms) # any case
     if kernel not in _kernel_terms: raise ValueError("kernel must be one "
             "of %s, got %r"%(", ".join(repr(k) for k in get_kernel_names()),
                 kernel))

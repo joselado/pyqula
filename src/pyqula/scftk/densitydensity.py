@@ -2,6 +2,7 @@
 # attractive local interaction in a spinless Hamiltonian
 
 from .. import filewrite
+from .. import keywords
 from .. import inout
 import numpy as np
 import time
@@ -383,11 +384,14 @@ def get_integration_names():
 
 
 def check_integration(integration):
-    """Refuse an integration= that no backend implements"""
+    """Refuse an integration= that no backend implements, and return its
+    canonical spelling"""
+    integration = keywords.canonical(integration,dm_integrations) # any case
     if integration not in dm_integrations:
         raise ValueError("unknown integration %r for the mean-field density "
                 "matrix; it must be one of %s"%(integration,
                     get_integration_names()))
+    return integration
 
 
 def get_dm(h,v,nk=None,integration="ed",tolerance=1e-6,**kwargs):
@@ -417,7 +421,7 @@ def get_dm(h,v,nk=None,integration="ed",tolerance=1e-6,**kwargs):
     the charge misses the requested one, so that a gapless
     state holds it; "qtci" does not use it. Without it the density matrix
     is the one of before."""
-    check_integration(integration)
+    integration = check_integration(integration)
     return dm_integrations[integration](h,v,nk=nk,tolerance=tolerance,
             **kwargs)
 
@@ -887,7 +891,8 @@ def densitydensity(h,filling=0.5,mu=None,verbose=0,use_jax=False,**kwargs):
     # read, not consumed: generic_densitydensity below still gets its own T
     T = kwargs.get("T",1e-7) # temperature, same default as that function
     integration = kwargs.get("integration","ed") # density-matrix backend
-    check_integration(integration)
+    integration = check_integration(integration)
+    kwargs["integration"] = integration # canonical, for the loop below
     if integration=="qtci": require_hermitian(h,"integration=\"qtci\"")
     if integration=="triangle":
         from ..dmtk import simplexdm

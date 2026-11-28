@@ -1,4 +1,5 @@
 from __future__ import print_function
+from . import keywords
 from . import filewrite
 import numpy as np
 import scipy.linalg as lg
@@ -193,6 +194,7 @@ def dos_kmesh(h,nk=100,delta=None,random=False,ks=None,
     take an operator= with a matrix, whose expectation value weights each
     state; ks and random are for "grid" only."""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    integration = keywords.canonical(integration,_integrations) # any case
     if integration not in _integrations:
         raise ValueError("unknown integration '"+str(integration)+"' for "
                 "the DOS; it must be one of "+str(get_integration_names()))
@@ -508,6 +510,7 @@ def get_dos_general(h,energies=np.linspace(-4.0,4.0,400),
   # to dos_kpm with a window built from min(energies) twice and without
   # the energies, and so returned the DOS on a grid of its own
   if use_kpm: mode = "KPM"
+  mode = keywords.canonical(mode,_dos_modes) # any case
   if mode not in _dos_modes:
     raise ValueError("unknown mode "+str(mode)+"; the DOS accepts "
             +str(get_dos_modes()))

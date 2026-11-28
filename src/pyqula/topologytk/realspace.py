@@ -14,6 +14,7 @@ the natural generalization (it is also what Q. Marsal, D. Varjas and A. G.
 Grushin use to normalize the marker on amorphous networks, arXiv:2003.13701,
 code at zenodo.3741829).
 """
+from .. import keywords
 from .. import filewrite
 import numpy as np
 from .. import densitymatrix
@@ -41,6 +42,7 @@ def real_space_chern(h,operator=None,write=None,mode="dense",**kwargs):
     Returns the positions and the marker, and writes REAL_SPACE_CHERN.OUT
     unless write=False
     """
+    mode = keywords.canonical(mode,_MODES) # any case
     if mode not in _MODES:
         raise ValueError("mode must be one of %s, got %r"
                 % (", ".join(repr(m) for m in get_modes()), mode))

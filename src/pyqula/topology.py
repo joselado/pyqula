@@ -1,4 +1,5 @@
 # library to calculate topological properties
+from . import keywords
 from . import filewrite
 import numpy as np
 from scipy.sparse import bmat, csc_matrix
@@ -28,6 +29,7 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     and the curvature there, and writes the kpoint and curvature to
     BERRY_CURVATURE.OUT (and the path to the k-path files) unless
     write=False"""
+    mode = keywords.canonical(mode,("Wilson","Green")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator)
     kpath = klist.get_kpath(h.geometry,kpath=kpath,nk=nk,write=write) # take default kpath
@@ -350,6 +352,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
         nk=None,write=None):
     """ Calculates the chern number of a 2d system, and writes it to
     CHERN.OUT unless write=False"""
+    mode = keywords.canonical(mode,("Wilson","Green")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     from scipy import integrate
     if nk is not None: # every sibling Chern path takes one; this one cannot
@@ -391,6 +394,7 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     """ Calculates the chern number of a 2d system. Unless write=False it
     also writes the Berry curvature on the mesh to BERRY_CURVATURE.OUT and
     the Chern number to CHERN.OUT"""
+    mode = keywords.canonical(mode,("Wilson","Green")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     c = 0.0
     ks = [] # array for kpoints
@@ -481,6 +485,7 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
 
     See tests/topology/test_chern_qtci_accuracy.py, which pins the smooth
     case and records the sharp-case limitation."""
+    mode = keywords.canonical(mode,("Wilson","Green")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .qtcitk.gkintegrate import gkorder_from_nk, integrate_robust
     operator = get_operator(h,operator) # accept a name, matrix or callable
@@ -540,6 +545,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     b is the curvature per unit area of the reduced zone, whose area is
     one, and for a 2d Hamiltonian the window is a union of whole zones, so the
     Chern number of the occupied states is np.mean(b)/(2*np.pi)."""
+    mode = keywords.canonical(mode,("Wilson","Green")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator) # accept a name, matrix or callable
     # get the right kpoints
@@ -738,6 +744,7 @@ def chern(h,integration="grid",**kwargs):
     helical p-wave superconductor are labelled by sigma_z tau_z,
     diag(1,-1,-1,1), and with "sz" the weighted Chern number is zero there.
     """
+    integration = keywords.canonical(integration,_chern_integrations) # any case
     if integration not in _chern_integrations:
         raise ValueError("unknown integration '"+str(integration)+"' for "
           +"the Chern number; it must be one of "

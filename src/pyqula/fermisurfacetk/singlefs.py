@@ -1,4 +1,5 @@
 from .. import filewrite
+from .. import keywords
 import numpy as np
 from .. import algebra
 from .. import parallel
@@ -39,6 +40,8 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     operator="unfold" this is the unfolded Fermi surface on the same mesh,
     in the same coordinates, as the primal cell's own, for any supercell
     matrix M."""
+    backend = keywords.canonical(backend,("grid","qtci")) # any case
+    mode = keywords.canonical(mode,("full","eigen","lowest","det")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = h.get_operator(operator) # get the operator
     if operator is not None: # operator given

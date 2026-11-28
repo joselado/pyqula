@@ -97,6 +97,7 @@ memory= budget. When B < M the left set is recomputed M/B times, so a
 smaller memory costs more sparse products but never more memory.
 """
 import functools
+from .. import keywords
 import numpy as np
 import scipy.sparse as sp
 from numba import jit, prange
@@ -291,9 +292,11 @@ def get_kernel_names():
 
 
 def _check_kernel(kernel,what="the KPM conductivity"):
+    kernel = keywords.canonical(kernel,_kernels) # any case
     if kernel not in _kernels: raise ValueError("unknown kernel '"
             +str(kernel)+"' for "+what+"; it must be one of "
             +str(get_kernel_names()))
+    return kernel
 
 
 def _single_width(kernel,delta):
@@ -307,7 +310,7 @@ def npol_from_delta(a,delta,kernel="jackson",lorentz_lambda=3.):
     """Number of polynomials (M = 2 npol moments) for which a single
     transition gives an absorption line of half width delta, for a
     spectrum rescaled by a"""
-    _check_kernel(kernel)
+    kernel = _check_kernel(kernel)
     if not np.isfinite(delta) or delta<=0.: raise ValueError(
         "delta is the half width of the absorption line of a transition "
         "and sets the number of Chebyshev polynomials; it must be a "
@@ -320,7 +323,7 @@ def npol_from_delta(a,delta,kernel="jackson",lorentz_lambda=3.):
 def line_width(a,npol,kernel="jackson",lorentz_lambda=3.):
     """Half width of the absorption line of one transition at the center of
     the spectrum, the inverse of npol_from_delta"""
-    _check_kernel(kernel)
+    kernel = _check_kernel(kernel)
     M = 2*npol
     if kernel=="jackson": eta = kpmkernels.jackson_hwhm(a,npol)
     else: eta = lorentz_lambda*a/M
@@ -429,7 +432,7 @@ class _Setup(_Bounds):
     number of moments of the resolution"""
     def __init__(self,h,nk=1,delta=0.1,npol=None,kernel="jackson",
             lorentz_lambda=3.,scale=None,volume=None):
-        _check_kernel(kernel)
+        kernel = _check_kernel(kernel)
         super().__init__(h,nk=nk,scale=scale,volume=volume)
         if npol is None:
             npol = npol_from_delta(self.a,delta,kernel=kernel,
@@ -1426,6 +1429,7 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
     real; with return_error=True the tuple (sigma, error)
     """
     _check_trace(trace)
+    mode = keywords.canonical(mode,_dc_modes) # any case
     if mode not in _dc_modes: raise ValueError("unknown mode "+repr(mode)
             +" for the DC conductivity, accepted values are "
             +", ".join(get_dc_mode_names()))

@@ -1,3 +1,4 @@
+from .. import keywords
 import numpy as np
 import numba
 from numba import jit,prange
@@ -122,6 +123,8 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     # float, so a Python list (h.get_chi(energies=[0.])) failed to compile;
     # atleast_1d also takes a single frequency given as a number
     energies = np.atleast_1d(np.asarray(energies,dtype=np.float64))
+    integration = keywords.canonical(integration,_integrations) # any case
+    broadening = keywords.canonical(broadening,_broadenings)
     if broadening not in _broadenings:
         raise ValueError("unknown broadening '"+str(broadening)+"' of the "
                 "response function; it must be one of "

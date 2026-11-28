@@ -124,6 +124,7 @@ References
   arXiv:1410.8140 -- Kubo-Bastin formulation.
 """
 import numpy as np
+from . import keywords
 
 from .conductivitytk import kubo
 
@@ -1151,6 +1152,7 @@ def optical_conductivity(h,energies=None,*args,integration="grid",**kwargs):
             "delta=, component=...), because the band and the KPM "
             "integrations order their arguments differently; got "
             +str(len(args))+" more positional argument(s)")
+    integration = keywords.canonical(integration,get_integration_names()) # any case
     if integration not in get_integration_names():
         raise ValueError("unknown integration "+repr(integration)+" for the "
                 "optical conductivity, accepted values are "

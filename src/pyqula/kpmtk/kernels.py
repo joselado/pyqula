@@ -1,4 +1,5 @@
 import numpy as np
+from .. import keywords
 from numba import jit
 
 # These damping-kernel coefficients depend only on n = len(mus), never on the
@@ -121,14 +122,17 @@ def get_kernel_names():
 
 
 def check_kernel(kernel):
-    """Raise ValueError naming the accepted kernels if kernel is not one"""
+    """Raise ValueError naming the accepted kernels if kernel is not one,
+    and return its canonical spelling otherwise"""
+    kernel = keywords.canonical(kernel,_damping) # any case
     if kernel not in _damping:
         raise ValueError("unknown kernel %r; the accepted ones are %s"
                 % (kernel,", ".join(get_kernel_names())))
+    return kernel
 
 
 def damp(mus,kernel="jackson",lorentz_lambda=3.):
     """The moments mus multiplied by the damping kernel named kernel;
     lorentz_lambda is the lambda of kernel="lorentz", see lorentz_kernel"""
-    check_kernel(kernel)
+    kernel = check_kernel(kernel)
     return _damping[kernel](mus,lorentz_lambda)

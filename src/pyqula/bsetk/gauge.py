@@ -66,6 +66,7 @@ the second on windows of non-degenerate bands. If a gauge choice ever
 changes a spectrum, it is a bug in the gauge code, not a modelling
 decision.
 """
+from .. import keywords
 import numpy as np
 
 
@@ -80,6 +81,7 @@ def get_gauge_names():
 
 def check_gauge(mode):
     """Refuse an unknown gauge before anything is diagonalized"""
+    mode = keywords.canonical(mode,_modes) # any case
     if mode not in _modes: raise ValueError("gauge must be one of %s or "
             "None, got %r"%(", ".join(repr(m) for m in get_gauge_names()),
                 mode))

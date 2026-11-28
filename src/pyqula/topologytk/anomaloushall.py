@@ -71,6 +71,7 @@
 # conductivitytk/kpmkubo.py give sigma_xy in units of e^2/hbar with
 # sigma_xy 2 pi = -C, so the same physical quantity there is
 # -anomalous_hall_conductivity/(2 pi).
+from .. import keywords
 import numpy as np
 from numba import jit, prange
 
@@ -250,6 +251,7 @@ def anomalous_hall_conductivity(h,fermi=0.,T=None,nk=default_nk,
     -------
     a float, or an array with one value per Fermi level
     """
+    integration = keywords.canonical(integration,_integrations) # any case
     if integration not in _integrations:
         raise ValueError("unknown integration "+repr(integration)+" for the "
                 "anomalous Hall conductivity; it must be one of "

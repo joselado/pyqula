@@ -26,6 +26,7 @@
 # degenerate multiplets at each vertex: a single W_nm inside a degenerate
 # multiplet depends on the basis chosen there (numba's eigh picks its own),
 # while the multiplet average is basis independent and continuous in k.
+from .. import keywords
 import numpy as np
 from numba import jit, prange
 
@@ -1127,6 +1128,7 @@ def _sigma_from_fields(dim,nk,pairs,dE,W,comps,trans,energies,delta,cellvol,
     (kernel=None) is the source kernel, for segments, triangles and
     tetrahedra alike."""
     if kernel is None: kernel = "sources"
+    kernel = keywords.canonical(kernel,_kernels) # any case
     if kernel not in _kernels:
         raise ValueError("unknown simplex kernel "+repr(kernel)+
                 ", accepted values are "+", ".join(_kernels))

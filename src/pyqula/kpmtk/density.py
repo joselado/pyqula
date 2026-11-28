@@ -22,7 +22,7 @@ def get_density(m_in,scale=None,fermi=0.,
   around each level
   npol: number of Chebyshev polynomials
   kernel: damping kernel of the expansion"""
-  check_kernel(kernel) # before the moments, which cost the most
+  kernel = check_kernel(kernel) # before the moments, which cost the most
   if scale is None: scale = estimate_bandwidth(m_in)
   if npol is None: npol = jackson_npol(scale,delta)
   mus = moments_local_dos(m_in/scale,n=npol,**kwargs) # get coefficients

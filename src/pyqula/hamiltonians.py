@@ -970,6 +970,11 @@ class Hamiltonian():
     @get_docstring(VJinteraction)
     def get_mean_field_hamiltonian(self,return_total_energy=False,
             integration="ed",**kwargs):
+        from . import keywords
+        from .scftk import densitydensity, spinspin
+        integration = keywords.canonical(integration, # in any case
+                densitydensity.get_integration_names()
+                +list(spinspin._INTEGRATIONS))
         if self.has_spin and integration in ("ed","kpm","ultracell"):
             scf = VJinteraction(self,integration=integration,**kwargs)
         else:

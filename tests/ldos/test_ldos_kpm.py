@@ -198,9 +198,9 @@ def test_the_device_map_agrees_with_the_cpu_one():
 def test_the_options_are_checked():
     h = _rashba_island()
     with pytest.raises(ValueError, match="'KPM'"):
-        h.get_ldos(mode="kpm", write=False)
+        h.get_ldos(mode="kmp", write=False)
     with pytest.raises(ValueError, match="'KPM'"):
-        h.get_multildos(mode="ed", write=False)
+        h.get_multildos(mode="exact", write=False)
     with pytest.raises(ValueError, match="not both"):
         h.get_ldos(mode="KPM", delta=0.1, npol=50, write=False)
     with pytest.raises(TypeError, match="npl"):

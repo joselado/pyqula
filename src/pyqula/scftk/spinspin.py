@@ -25,6 +25,7 @@
 # verified numerically against the Pauli matrices.
 
 import numpy as np
+from .. import keywords
 
 from .. import specialhopping
 from ..multihopping import MultiHopping
@@ -631,6 +632,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     matrices are the engine's own, sparse on the sparse KPM path. Not
     available with use_jax=True, for the same reason `constrains` is
     not."""
+    integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy/non-jax below -- checked first so the NotImplemented-sentinel contract holds regardless of use_jax
     if use_jax:
         from .densitydensity import require_hermitian
@@ -1025,6 +1027,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     has_eh = h1.has_eh
     if has_eh:
         from .. import superconductivity
+    integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if integration not in _INTEGRATIONS:
         raise ValueError("unknown integration %r for the spin-spin mean "
                 "field; it must be one of %s" % (integration,

@@ -67,7 +67,7 @@ class _PairSetup():
             "the KPM response is not implemented for Nambu (superconducting) "
             "Hamiltonians, whose occupations are not the Fermi function of "
             "the electrons")
-        kpmkubo._check_kernel(kernel,what="the KPM response")
+        kernel = kpmkubo._check_kernel(kernel,what="the KPM response")
         self.ops = kpmkubo._Operators(h)
         self.ks = kpmkubo._kpoints(h,nk)
         q = np.zeros(3) if q is None else np.array(q,dtype=np.float64)

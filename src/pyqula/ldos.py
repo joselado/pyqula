@@ -1,5 +1,6 @@
 from __future__ import print_function
 from . import filewrite
+from . import keywords
 import scipy.sparse.linalg as slg
 import scipy.linalg as lg
 from scipy.sparse import csc_matrix as csc
@@ -377,9 +378,12 @@ def get_integration_names():
 
 
 def check_integration(integration):
+    """Refuse an unknown integration=, and return its canonical spelling"""
+    integration = keywords.canonical(integration,_integrations) # any case
     if integration not in _integrations:
         raise ValueError("unknown integration '"+str(integration)+"' for "
                 "the LDOS; it must be one of "+str(get_integration_names()))
+    return integration
 
 
 def simplex_ldos(h,energies,integration="triangle",nk=None,delta=0.,
@@ -387,7 +391,7 @@ def simplex_ldos(h,energies,integration="triangle",nk=None,delta=0.,
     """The LDOS of every site at every energy from a simplex integration
     (not "grid"), as a (len(energies),nsites) array, and the band mesh
     that gives the DOS with no new diagonalization"""
-    check_integration(integration)
+    integration = check_integration(integration)
     if integration=="grid":
         raise ValueError("simplex_ldos takes a simplex integration, one of "
                 +str([n for n in get_integration_names() if n!="grid"]))
@@ -451,8 +455,9 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         interpolation with the given tolerance (nk=128 by default). Both
         take an operator with a matrix, and neither takes ks or random.
     """
+    mode = keywords.canonical(mode,("green","arpack","diagonalization","KPM")) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
-    check_integration(integration)
+    integration = check_integration(integration)
     from .utilities import check_delta
     if integration=="grid":
         if delta is None and mode!="KPM": delta = 0.001 # Lorentzian
@@ -615,8 +620,9 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       DOS written beside the maps comes from the same band energies.
       num_bands does not apply to them.
   """
+  mode = keywords.canonical(mode,("diagonalization","KPM")) # any case
   write = filewrite.resolve(write,True) # the call, else the global switch
-  check_integration(integration)
+  integration = check_integration(integration)
   if operator is not None: operator = h.get_operator(operator) # resolve name
   if integration!="grid":
     if mode!="diagonalization":

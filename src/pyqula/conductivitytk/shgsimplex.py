@@ -90,6 +90,7 @@
 # exponential accuracy and the simplex sum only to O(h^2), so at small w the
 # simplex result carries an O(h^2/|z|^2) error. Below the absorption edge
 # the grid is the better choice anyway, since the integrand is smooth there.
+from .. import keywords
 import numpy as np
 from numba import jit, prange
 
@@ -942,6 +943,7 @@ def _sigma_from_fields(dim,nk,es,terms,W,energies,delta,cellvol,tol,
     """Simplex sum and normalization, from the fields on the mesh.
     kernel="simplices" is the direct sum over simplices, kept as the
     reference that the tests compare the default against"""
+    kernel = keywords.canonical(kernel,_kernels) # any case
     if kernel not in _kernels:
         raise ValueError("unknown simplex kernel "+repr(kernel)+
                 ", accepted values are "+", ".join(_kernels))

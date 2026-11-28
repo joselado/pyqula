@@ -3,6 +3,7 @@
 # The physics, the units and the conventions are documented in the public
 # entry points of conductivity.py (excitonic_optical_conductivity and
 # excitonic_shg_conductivity); this module holds the machinery.
+from .. import keywords
 import numbers
 import numpy as np
 import numba
@@ -114,6 +115,7 @@ def _bse(h,nk,method,bse_kwargs):
         if key in bse_kwargs: raise ValueError("the excitonic response "
                 "fixes "+key+" (Q=0, tda=True, and the solver through "
                 "method=), it cannot be passed")
+    method = keywords.canonical(method,_methods) # any case
     if method not in _methods: raise ValueError("method must be one of "
             "%s, got %r"%(", ".join(repr(m) for m in get_methods()),method))
     if method!="kpm" and "kpm_prec" in bse_kwargs: raise TypeError(
