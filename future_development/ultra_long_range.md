@@ -799,3 +799,4 @@ Each comes with a recommendation; they are handed over one at a time.
    `h.get_ldos`; `harmonic_cutoff=1e-14` as a constant of the module and not a keyword;
    the KPM and ARPACK modes accepted on the projection too, where they buy nothing, rather
    than refused; and `get_vev` and the mean field refused on the harmonic route.
+   Confirmed by the maintainer on 28 November 2026, all of it as built.
