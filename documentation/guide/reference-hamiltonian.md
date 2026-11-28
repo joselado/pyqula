@@ -409,13 +409,26 @@ Arguments
 
 - mag_field: the field $B$, as the flux through a unit area in units of the
   flux quantum. In the Landau gauge the phase on a bond is
-  $\phi_{ij}=2\pi B\,y\,\Delta x$. In a periodic system the flux through the
-  unit cell must be an integer number of flux quanta, so build a supercell
-  first and choose `mag_field` to match it
+  $\phi_{ij}=2\pi B\,y\,\Delta x$, with $y$ the center of the bond and
+  $\Delta x$ its length along $x$
 
 Optional arguments
 
 - gauge="Landau": `"Landau"` or `"symmetric"`
+
+In the Landau gauge, the default, the phase is right for any field in an
+island and in a ribbon along $x$. In a periodic two-dimensional system the
+gauge must be the same in every cell, so a bond
+translated by a lattice vector $\mathbf a$ must keep its phase. This happens
+only if $B\,a_y\,\Delta x$ is an integer, with $a_y$ the $y$ component of
+$\mathbf a$, for every bond and for both lattice vectors. This condition is
+stronger than an integer number of flux quanta through the cell. For an
+$L\times L$ supercell of the square lattice it means a total flux that is a
+multiple of $L$, and for an $N\times N$ supercell of the primitive honeycomb
+cell a multiple of $6N$. When the condition fails, no error is raised: the
+Bloch Hamiltonian is not Hermitian, or the plaquettes at the boundary of the
+cell have the wrong flux. Build the supercell first, and choose `mag_field`
+so that the condition holds.
 
 A Hamiltonian with pairing raises `NotImplementedError`: a Cooper pair has
 charge $2e$, so the pairing term picks up a different phase, and a field in

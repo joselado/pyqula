@@ -11,18 +11,29 @@ def test_orbital_field_commutes_with_turning_the_hamiltonian_nambu():
     site, which is wrong for a Nambu Hamiltonian (four), and died with an
     IndexError. The hole block also has to pick up the *conjugate* Peierls
     phase, since it carries the opposite charge -- so adding the field
-    before or after turn_nambu must give the same spectrum."""
-    g = geometry.honeycomb_lattice().supercell(3)
+    before or after turn_nambu must give the same Bloch Hamiltonian.
+
+    The test runs on a ribbon, where the Landau gauge is periodic for any
+    field. It used to run on a periodic 3x3 honeycomb supercell, where a
+    flux of 0.02 breaks the periodicity of the gauge, so it compared two
+    non-Hermitian Bloch matrices; the smallest flux that keeps the gauge
+    periodic on that cell is two flux quanta per hexagon, no field at all.
+    It compares the matrices and not the spectra: the spectrum of this
+    ribbon is even in k, so a hole block with the field reversed has the
+    same eigenvalues, and a spectrum test passes with the wrong phase."""
+    g = geometry.honeycomb_zigzag_ribbon(6)
     before = g.get_hamiltonian()
     before.add_peierls(0.02)
     before.turn_nambu()
     after = g.get_hamiltonian()
     after.turn_nambu()
     after.add_peierls(0.02)
-    k = [0.1, 0.2, 0.]
-    e1 = np.sort(np.linalg.eigvalsh(np.array(before.get_hk_gen()(k))))
-    e2 = np.sort(np.linalg.eigvalsh(np.array(after.get_hk_gen()(k))))
-    assert np.allclose(e1, e2, atol=1e-10)
+    for k in [[0.1, 0., 0.], [0.37, 0., 0.]]:
+        m1 = np.array(before.get_hk_gen()(k))
+        m2 = np.array(after.get_hk_gen()(k))
+        for m in (m1, m2):  # a physical field gives a Hermitian H(k)
+            assert np.max(np.abs(m - m.conj().T)) < 1e-12
+        assert np.max(np.abs(m1 - m2)) < 1e-12
 
 
 def test_orbital_field_refuses_an_already_paired_hamiltonian():

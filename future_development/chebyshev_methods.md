@@ -132,8 +132,26 @@ boundary. It is uniform inside the cell, periodic for any integer $N_\phi$, and 
 any pair of lattice vectors. It is not derived here: the signs of the boundary term are to
 be derived and held to the two counts above at several k-points, to the Hofstadter
 spectrum of the square lattice at $N_\phi/L^2=1/q$, and to the Chern number of each
-Hofstadter gap through `h.get_chern()`. It must keep a sparse Hamiltonian sparse. Nothing
-was repaired.
+Hofstadter gap through `h.get_chern()`. It must keep a sparse Hamiltonian sparse.
+
+What was repaired on 28 November 2026 is everything around the gauge, not the gauge
+itself. `add_bfield` keeps the storage of each matrix it touches (a sparse matrix stays
+sparse, a dense array stays an array, and an `np.matrix` stays one), and the loop over the
+nonzero entries is one vectorized product; the matrices are the same to the last bit on a
+ribbon, a spinful ribbon, a sparse ribbon, a torus in the symmetric gauge, a Nambu supercell,
+an island and an in-plane field (`tests/hopping/test_peierls_storage.py`). The reference page
+of the guide now states the condition measured above, for every bond and both lattice
+vectors, with the two lattices worked out, and says that no error is raised. Checked again
+before writing it: the products $B\,a_y\,\Delta x$ predict the Hermiticity of $H(k)$ on the
+12x12 square and the 6x6 honeycomb supercells at every flux tried, and the lowest Landau
+level of the square one holds $N_\phi$ states at $N_\phi=12$, the low-flux case where the
+condition holds. The Nambu test moved to a ribbon, where the gauge is right for any field;
+on the 3x3 honeycomb cell the smallest flux that keeps it periodic is two flux quanta per
+hexagon, no field at all. That test also compared spectra, which a hole block with the field
+reversed passes on a ribbon whose spectrum is even in k, so it compares the Bloch matrices
+now, and it fails with the hole phase not conjugated. Left open: the periodic gauge itself,
+and a guard; a guard was not added, since it refuses calls that run today, and on the square
+lattice a check of Hermiticity cannot see the wrong flux at the boundary.
 
 This is the precondition for every calculation in a field on a periodic supercell, KPM or
 not: Landau levels in a disordered supercell of $10^5$ orbitals, the quantum Hall plateaus
