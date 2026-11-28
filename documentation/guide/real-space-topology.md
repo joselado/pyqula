@@ -533,6 +533,11 @@ energy, where the gap is closed. A gap that closes at a momentum the torus
 of $L_x\times L_y$ cells does not sample is not detected, which is one more
 reason to compare two sizes.
 
+A full script is `examples/2d/multipole_chiral_number/main.py`, and an
+executed notebook, with the corner modes in real space and $N_{xy}$ in the
+plane of the dimerization and of a random hopping, is
+`jupyter-notebooks/functionalities/topological_characterization/17_multipole_chiral_number.ipynb`.
+
 ## Topological surface states
 
 The invariant predicts states at the edge. The direct way to see them is the

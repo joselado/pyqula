@@ -1157,8 +1157,11 @@ five documentation surfaces.
   formula from the TeX and the fully dimerized limit by hand,
   $N_{xy}=\mathrm{round}((L_x-1)(L_y-1)/L_xL_y)$ with the corner origin, which is why a
   sample needs at least 4 cells along each direction. Not done: the multipole winding number of
-  Lin and Lee (arXiv:2401.03699), the octupole $N_{xyz}$, the $N_{xy}=4$ phases of the paper,
-  the README bullet and a notebook.
+  Lin and Lee (arXiv:2401.03699), the octupole $N_{xyz}$ and the $N_{xy}=4$ phases of the paper.
+  The README bullet and the notebook
+  (`topological_characterization/17_multipole_chiral_number.ipynb`, with the corner modes in
+  real space and a map of $N_{xy}$ against the dimerization and a random hopping) were added on
+  28 November 2026.
 - **Corner charge and filling anomaly from $C_n$ eigenvalues** (Benalcazar, Li and Hughes,
   arXiv:1809.02142, PRB 99, 245151). The corner charge $Q_n$ in units of $e/n$ comes from
   the rotation invariants $[\Pi_p]=\#\Pi_p-\#\Gamma_p$ of the occupied bands, for instance
