@@ -4,7 +4,8 @@ In this page we see how to compute a crystal whose potential, exchange field
 or pairing changes slowly over many unit cells, with the ultracell. We first
 compute the spectral function of graphene under a slow potential. Then we
 compute the local density of states and the charge over a modulation. Then
-we keep only the low-energy states of a unit cell with many orbitals. At the
+we keep only the low-energy states of a unit cell with many orbitals, and
+reach a much larger ultracell from the harmonics of the modulation. At the
 end we compute a self-consistent mean field over the modulation.
 
 ## A modulation over many cells
@@ -285,6 +286,114 @@ The cut is in energy and not in band index. Here the lowest band of the moire
 cell reaches $-1.72t$ and the second one starts at $-1.95t$, so the levels
 below $-1.9t$ need both bands. A degenerate level at the cut is kept whole.
 You check the cut by raising `emax` until the numbers you need stop changing.
+
+## A large ultracell from the harmonics of the modulation
+
+We will now see how to reach a much larger ultracell, when the modulation is
+an onsite potential or an exchange field. Such a modulation acts on each
+site alone, so we do not need the supercell. We only need its Fourier
+components over the cells,
+
+$$
+W_{\mathbf Q} = \frac1N\sum_{\mathbf R} e^{-i\mathbf Q\cdot\mathbf R}\,
+W(\mathbf R),
+$$
+
+where $W(\mathbf R)$ is the potential $V(\mathbf r)$ plus the exchange field
+$\mathbf B(\mathbf r)\cdot\boldsymbol\sigma$ on the sites of the cell
+$\mathbf R$, and $\mathbf Q$ are the wavevectors of the ultracell. The matrix
+of the ultracell is then
+
+$$
+H_{\mathbf q m,\mathbf q'm'} = \delta_{\mathbf q\mathbf q'}\,\delta_{mm'}\,
+\varepsilon_m(\mathbf p_{\mathbf q})
++ u_m^\dagger(\mathbf p_{\mathbf q})\,
+W_{\mathbf p_{\mathbf q}-\mathbf p_{\mathbf q'}}\,
+u_{m'}(\mathbf p_{\mathbf q'}),
+$$
+
+with $u_m(\mathbf p)$ the Bloch eigenvectors of the unit cell. It is the
+same matrix as before, written with the harmonics. A smooth modulation has
+only a few harmonics, so each momentum couples to a few others and the
+matrix is mostly zeros. Then we do not diagonalize it. We only multiply it
+by vectors, with the [kernel polynomial method](kpm.md) for the spectral
+function and with ARPACK for the states near one energy.
+
+We take the moire cell of the previous section, now with the slow
+modulation over $45\times45$ moire cells, 32400 orbitals:
+
+```python
+import numpy as np
+from pyqula import geometry, potentials
+g = geometry.triangular_lattice().get_supercell(4) # a 4x4 cell of the triangular lattice
+h = g.get_hamiltonian(has_spin=False) # 16 orbitals per cell
+h.add_onsite(potentials.commensurate_potential(g,n=3,minmax=[0,2])) # moire potential, periodic on the cell
+n = 45 # period of the slow modulation, in moire cells
+B = np.linalg.inv(np.array([g.a1,g.a2,g.a3]).T) # B@r are the coordinates along a1, a2
+def V(r): # slow modulation, 0.1 t at most
+    x1,x2 = 2*np.pi*(B@r)[0:2]/n
+    return 0.05*(np.cos(x1) + np.cos(x2))
+u = h.get_ultracell([n,n],onsite=V,emax=-1.7) # only the harmonics of V are kept
+energies = np.linspace(-2.25,-1.75,201)
+(k,e,a) = u.get_kdos_bands(energies=energies,delta=0.005,nk=120,mode="KPM")
+(x,y,d) = u.get_ldos(e=-1.9,delta=0.001,nk=1,num_bands=400)
+```
+
+The first argument of `h.get_ultracell()` is now the size of the supercell,
+as `h.get_supercell()` takes it, and `onsite=V` is the modulation. The
+function is evaluated on the same positions as in `hs.add_onsite(V)` on
+`hs = h.get_supercell([n,n])`, and the result is the ultracell of that
+supercell, to rounding. `exchange=` takes the exchange field in the same way
+as `hs.add_exchange()`. This $V$ has four harmonics, $\pm\mathbf b_1/n$ and
+$\pm\mathbf b_2/n$, and `u.modulation.nharmonics` gives that number.
+
+![Unfolded spectral function and local density of states of a moire cell under a modulation over 45x45 moire cells.](img/ultracell_harmonics.png#only-light)
+![Unfolded spectral function and local density of states of a moire cell under a modulation over 45x45 moire cells.](img/ultracell_harmonics-dark.png#only-dark)
+
+On the left is the unfolded spectral function from `mode="KPM"`. Away from
+the band edges each band keeps its dispersion, cut into discrete levels
+spaced by the folding over $45\times45$ cells. At the bottom of the band,
+near $-2.2t$, and near $-2.0t$ at M, the band breaks into a ladder of flat
+levels. There the band is flat, so the potential and not the kinetic energy
+sets the levels, as near M in graphene above. With `mode="KPM"` the
+spectral function at each momentum takes about 0.2 seconds on one core. A
+full diagonalization of the 3753 states kept takes about 30 seconds.
+
+On the right is the local density of states at $\omega=-1.9t$, from the 400
+states nearest this energy at the momentum $\mathbf k_S=0$. It is largest on
+the lines where $V$ is close to zero, about twice its value where $|V|$ is
+largest. This is what STM would see over the modulation. The states left out
+still add the tails of their Lorentzians. If the kept states cover the
+energies within $D$ of $\omega$, the tails miss about $2\delta/(\pi D)$ of
+the local density of states. Here $D\approx0.02t$ and $\delta=0.001t$, and
+the result is within 3% of the one with every state. So a small `delta`
+needs few states, and a large `delta` needs many: with $\delta=0.005t$ the
+same 400 states would miss about 15%.
+
+??? example "Code of this figure (documentation/figures/ultracell_harmonics.py)"
+
+    ```python
+    --8<-- "ultracell_harmonics.py"
+    ```
+
+The keywords that change the result:
+
+- `onsite=None` and `exchange=None` in `h.get_ultracell()`: the onsite
+  potential and the exchange field, a function of the position, one value,
+  or one value per site of the supercell
+- `mode="ED"` in `u.get_kdos_bands()`: `"KPM"` expands the spectral
+  function in Chebyshev polynomials. Each level is a peak of half width
+  `delta`, with the shape of the Jackson kernel instead of a Lorentzian
+- `scale=None` in `u.get_kdos_bands()`: with `mode="KPM"`, a bound of the
+  energies of the ultracell; `None` computes one
+- `num_bands=None` in `u.get_ldos()`: keep only the `num_bands` states
+  nearest the energy at each momentum, found with ARPACK
+
+This ultracell has no supercell, so it has no `u.get_vev()` and no mean
+field. A modulation of the hoppings or of the pairing also needs the
+supercell, as in the sections above.
+
+See `examples/2d/ultracell_harmonics/main.py`.
 
 ## Mean field over the modulation
 

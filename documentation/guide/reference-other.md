@@ -558,6 +558,14 @@ with $\mathbf p_{\mathbf q}$ the momenta of the unit cell that fold onto
 $\mathbf k_S$ and $\delta H$ the modulation. See
 [Long-range modulations](ultracell.md).
 
+With the size of the supercell in place of `hs`, as `h.get_supercell()`
+takes it, `u = h.get_ultracell([n1,n2],onsite=V,exchange=B,emax=...)`
+builds the same ultracell from an onsite potential `V` and an exchange
+field `B`, functions of the position as in `hs.add_onsite()` and
+`hs.add_exchange()`. Only their Fourier components over the cells are kept,
+and the supercell is never built. This ultracell has no `u.get_vev()` and
+no `u.get_mean_field_hamiltonian()`.
+
 ### u.get_kdos_bands()
 The unfolded spectral function along a k-path of the unit cell, per unit
 cell. Without a modulation it is `h.get_kdos_bands()` of the unit cell.
@@ -566,6 +574,11 @@ Optional arguments:
 
 - kpath: the k-path of the unit cell (generated if not given)
 - energies, delta, nk: energies, broadening $\delta$ and number of k-points
+- mode="ED": `"ED"` diagonalizes the ultracell, `"KPM"` uses the kernel
+  polynomial method from the states of the momentum of the path, fast for
+  an ultracell built from `onsite=` and `exchange=`
+- scale=None: with `mode="KPM"`, a bound of the spectrum of the ultracell;
+  `None` computes one
 - write=True: also write `KDOS_BANDS.OUT`
 
 Returns the position along the k-path, the energy and the spectral weight
@@ -592,6 +605,8 @@ Optional arguments:
 - e=0.0: the energy
 - delta=0.001: broadening
 - nk=10: k-mesh of the ultracell, one number or one per direction
+- num_bands=None: only the `num_bands` states nearest `e` at each
+  k-point, found with ARPACK; `None` takes every state
 - write=True: also write `LDOS.OUT`
 
 Returns `x`, `y` and the value on each site
