@@ -111,7 +111,7 @@ def rkky_pm(h,nk=20,delta=1e-1,**kwargs):
     qs = np.array([fR(q) for q in qs0]) # convert
     from ..fermisurface import fermi_surface_generator
     energies = [0.0] # above and below Fermi
-    es,ks,ds = fermi_surface_generator(h,reciprocal=False,info=info,
+    es,ks,ds = fermi_surface_generator(h,reciprocal=False,verbose=info,
             energies=energies,delta=delta,
             nk=nk,**kwargs)
     # we now have the energies, k-points and DOS, lets do a convolution

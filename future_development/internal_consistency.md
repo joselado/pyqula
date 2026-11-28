@@ -367,8 +367,8 @@ What was done:
 - **Moved to the new names**: every call inside the package, the guide
   pages, the examples, the code cells of the notebooks (not re-executed) and
   most of the tests. `tests/documentation/test_no_deprecated_keywords.py`
-  parses all of them and fails on an old name; `mu=` and `info=` are not in
-  its list, since they are also current names of other routines. The tests of
+  parses all of them and fails on an old name; `mu=` is not in
+  its list, since it is also a current name of other routines. The tests of
   the aliases are `tests/guards/test_keyword_helpers.py`,
   `tests/guards/test_verbose_aliases.py`, `tests/scf/test_keyword_aliases.py`,
   `tests/conductivity/test_fermi_keyword_alias.py`,

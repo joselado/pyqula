@@ -31,7 +31,7 @@ def _neel_honeycomb(nk=NK, U=3.0, tol=1e-10):
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()
     return h.get_mean_field_hamiltonian(U=U, filling=0.5, mf="antiferro",
-                                        nk=nk, tol=maxerror)
+                                        nk=nk, tol=tol)
 
 
 def _saturated_ferromagnet(nk=NK, U=10.0):

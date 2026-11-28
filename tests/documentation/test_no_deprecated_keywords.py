@@ -5,9 +5,10 @@ keyword that was renamed and only survives as a deprecated alias
 This is static, as the snippet checks next to it are: running the guide,
 the examples and the notebooks takes hours, so instead every call in them
 is parsed and its keyword names are compared with the old names. Only the
-old names that mean nothing else in the package are checked; mu= (also the
-chemical potential of the classical lattice gas) and info= (also the
-diagnostic flag of internal routines) are left out."""
+old names that mean nothing else in the package are checked, each with the
+callees where the same name is still current; mu= (also the chemical
+potential of the classical lattice gas and of the simplex weights) is left
+out."""
 import ast
 import json
 import re
@@ -24,7 +25,10 @@ OLD = {"constrains":set(), "maxite":set(),
        "use_kpm":{"total_energy","get_total_energy","dos0d_kpm"},
        "silent":{"Testimator"}, # the progress bar
        "verbosity":set(),
-       "nrand":{"_random_vectors","edge_dos"}}
+       "nrand":{"_random_vectors","edge_dos"},
+       # the diagnostic flag of the renormalization group and of a job pool
+       "info":{"green_renormalization","green_renormalization_python",
+           "pcall_killproof_dict"}}
 OLD.update({"J"+a+s:set() for a in "xyz" for s in "123"})
 
 

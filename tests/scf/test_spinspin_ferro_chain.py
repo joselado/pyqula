@@ -7,8 +7,8 @@ from pyqula import meanfield
 def _mz(J1, filling=0.2, nk=10, tol=1e-6, maxiter=300):
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
-    scf = meanfield.SzSz(h, J1=J1, mf="ferroZ", nk=nk, tol=maxerror,
-            mix=0.3, maxiter=maxite, filling=filling)
+    scf = meanfield.SzSz(h, J1=J1, mf="ferroZ", nk=nk, tol=tol,
+            mix=0.3, maxiter=maxiter, filling=filling)
     assert scf.converged, "SCF did not converge"
     # mode="field", the continuous order parameter of the loop. The moment
     # cannot resolve this comparison on a metal: at T=0 on an nk-point mesh

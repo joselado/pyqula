@@ -60,11 +60,11 @@ def _run_chain(seed, J1, tol=1e-6):
     h = SpinonHamiltonian(g)
     # mix=0.1, not the 0.3 used by the tests above: at 0.3 the iteration
     # settles into a limit cycle for some starting guesses (seed 2 among
-    # them) and never meets maxerror, however many iterations it is given.
+    # them) and never meets tol, however many iterations it is given.
     # That is the mixing, not the physics -- the same seed converges to the
     # same energy as every other one at 0.1.
     h2, etot = h.get_mean_field_hamiltonian(J1=J1, nk=24, mix=0.1,
-            tol=maxerror, maxiter=4000, return_total_energy=True)
+            tol=tol, maxiter=4000, return_total_energy=True)
     assert h2 is not None, "SCF did not converge"
     return h2, etot/len(g.r)
 

@@ -364,10 +364,10 @@ def dos_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
   info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality==2: # two dimensional
-    return dos2d_ewindow(h,energies=energies,delta=delta,info=info,
+    return dos2d_ewindow(h,energies=energies,delta=delta,verbose=info,
                     use_green=use_green,nk=nk,write=write)
   elif h.dimensionality==1: # one dimensional
-    return dos1d_ewindow(h,energies=energies,delta=delta,info=info,
+    return dos1d_ewindow(h,energies=energies,delta=delta,verbose=info,
                     use_green=use_green,nk=nk,write=write)
   else:
     raise NotImplementedError("the energy-window DOS is only implemented for "
