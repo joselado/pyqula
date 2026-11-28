@@ -175,9 +175,11 @@ a k-mesh it can leave a group of degenerate k-points at the Fermi energy
 partly filled. Any other temperature fills them differently, so the bubble
 at $T=\delta$ has another magnetization, and the magnon at $\mathbf q=0$ keeps
 a gap that does not close as $\delta\to 0$. There is a price. At the
-temperature of the loop, these degenerate k-points give the static
-longitudinal response $\chi_{zz}(\mathbf q=0,\omega=0)$ of a metal a term
-of order $1/T$. For that quantity, pass `T=delta` yourself. Without the RPA,
+temperature of the loop, these degenerate k-points give the longitudinal
+response $\chi_{zz}$ a term of order $1/T$, at $\mathbf q=0$ and at every
+momentum that joins two of them, for every frequency. The RPA then returns a
+constant, $1/(2U)$, in place of $\chi_{zz}$ at these momenta. For the
+longitudinal response of a metal, pass `T=delta` yourself. Without the RPA,
 `RPA=False`, the response uses $T=\delta$.
 
 The Fermi-surface quantities have no broadening to follow, so they share one

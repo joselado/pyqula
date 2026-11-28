@@ -304,12 +304,23 @@ Not changed, and why:
   -0.096 at T=delta and -4.2e3 at T=1e-7: the shell at the Fermi level gives
   -df/dE of order 1/T. A bare response has no zero to protect, and at
   T=delta the mesh resolves its Pauli term.
-- That same term is the price of the new default on the dressed response.
-  The dressed chi_zz at q=0, w=0 goes from 0.18 at T=delta to 0.0625 at
-  T=1e-7, which is 1/(2U), set by the 1/T term. Away from q=0 the change is
-  small: the magnon poles at q=0.1 move by 4 percent (0.2058 to 0.1968).
-  The guide tells the reader to pass T=delta for the static longitudinal
-  response at q=0 of a metal.
+- That same term is the price of the new default on the dressed response,
+  and it is not only static. The 8 shell points at the Fermi level are
+  degenerate pairs at q=0 and at every q joining two of them, (0,2/15) for
+  one, and their weight f' i delta/(i delta - w) falls only as delta/w. On
+  the square metal at nk=30, delta=1e-2 and w = 0, 0.05, 0.3, the bare
+  chi_zz at q=0 is -0.096, -0.004+0.018i, -1e-4+0.003i at T=delta and
+  -4.2e3, -160+801i, -4.6+139i at T=1e-7; at q=(0,2/15) -1.0e3, -40+200i,
+  -1.2+35i at T=1e-7. The dressed chi_zz at both q is then 0.0625 = 1/(2U)
+  at every w (0.18, 0.002+0.019i, 1e-4+0.003i at q=0 and 0.53, -0.55+0.36i,
+  0.25+0.07i at (0,2/15) at T=delta): the RPA returns a constant in place of
+  the longitudinal response there. The transverse chi_xx at (0,2/15) moves
+  by 1 percent. The local response (q=None) averages over these q: its bare
+  chi_zz at w=0 is -0.064 at T=delta and -37 at T=1e-7. At a q that joins no
+  two shell points the change is small: the dressed chi_zz at q=(0.1,0) and
+  w=0 is 2.27 at T=delta and 1.88 at T=1e-7, and the magnon poles there
+  move by 4 percent (0.2058 to 0.1968). The guide tells the reader to pass
+  T=delta for the longitudinal response of a metal.
 - The bond-only spinon saddle (`h.site_spin_vertex`), on both of its
   branches (`localspinchi.spin_chi` and the site basis): its loop has no
   magnetic channel and no Goldstone zero ties the bubble to it, and the
@@ -328,8 +339,12 @@ T=1e-7 its bare response at q=0 is 7.7e4 and the RPA cancels it to 0.6. The
 bare responses of the two backends agree to 2.8e-14 at every T, and the
 dressed ones to 3.7e-8 at T=1e-7, 3.7e-11 at 1e-4, 3.7e-12 at 1e-3 and 7e-14
 at 0.05, the 1/T of the condition of the dressing, not a defect of either
-kernel. The two comparison tests now pass T=delta, and a new one checks the
-agreement at the default to 1e-11 times that condition number.
+kernel. In single precision, the GPU default, the dressed response at q=0
+and T=1e-7 is up to 4.9e-3 from double, 8e-3 of the largest
+entry. The two comparison tests now pass T=delta for both systems (a
+judgment call: the gapped one would pass at its default, but the tests are
+about the kernels, and T=delta keeps them so), and a new one checks the
+double agreement at the default to 1e-11 times that condition number.
 
 Open, not fixed: TDHF has the same limit on this state.
 `h.get_goldstone_residual(nk=30,metal=True)` on the square metal is

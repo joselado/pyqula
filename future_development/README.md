@@ -769,9 +769,10 @@ already reached once.
   that the spin responses dressed on a mean field read `h.temperature`: the
   pair-basis ladder first, then the site-basis RPA of an onsite U, measured
   T-limited on a square-lattice Hubbard metal (the Goldstone residual stays
-  at 5.9e-2 for every delta at T=delta, and is 3.3 delta at the T of the
-  loop), with its price, a 1/T term in the static longitudinal response at
-  q=0 of a metal, and the open finding that TDHF with `metal=True` has the
+  at 5.9e-2 for delta = 1e-3 and 1e-4 at T=delta, and is 3.3 delta at the T
+  of the loop), with its price, a 1/T term in the longitudinal response of a
+  metal at q=0 and at the q joining two degenerate k-points at the Fermi
+  level, at every frequency, and the open finding that TDHF with `metal=True` has the
   same 1.8e-2 gap on that state. Two lines of `CLAUDE.md` that said the
   mutators return what they modify, which they do not, were corrected on 28
   November 2026. It also records two bugs of
