@@ -177,15 +177,18 @@ def test_the_neel_state_with_a_local_frame_per_site():
         assert np.max(np.abs(e - np.array([w-h, w+h]))) < 1e-12
 
 
-def dm_ferromagnet(J=-1., D=0.2, h=0.5, S=1., g=None):
+def dm_ferromagnet(J=-1., D=0.2, h=0.5, S=1., g=None, bonds=(1., 1., 1.)):
     """A honeycomb ferromagnet with a second-neighbour
     Dzyaloshinskii-Moriya vector D nu_ij z, nu_ij = +-1 the chirality of
-    the path i -> l -> j through the common neighbour l"""
+    the path i -> l -> j through the common neighbour l; bonds scales J on
+    the three first-neighbour bonds"""
     if g is None: g = geometry.honeycomb_lattice()
     def fun(r1, r2):
         d = np.array(r2)-np.array(r1)
         dist = np.linalg.norm(d)
-        if abs(dist-1.) < 1e-6: return J
+        for w, b in zip(bonds, BONDS.values()):
+            if min(np.linalg.norm(d-b), np.linalg.norm(d+b)) < 1e-6:
+                return w*J
         if abs(dist-S3) < 1e-6: return dm_tensor(D*nu(r1, r2))
         return 0.
     sm = spinwaves.SpinModel(g)
@@ -307,12 +310,11 @@ def test_kappa_changes_sign_with_the_field():
 
 def test_kappa_does_not_depend_on_the_cell():
     """Moving a site by a lattice vector, or taking the lattice vectors
-    in the other order (a left-handed cell), changes nothing; the cell
-    convention of the Bloch states would give another kappa_xy"""
-    from pyqula.spinwavestk import topology
+    in the other order (a left-handed cell), changes nothing"""
     T = [0.5, 2.]
     for build in (lambda g: kitaev_heisenberg(0., 1., 3., g=g),
-                  lambda g: dm_ferromagnet(g=g)):
+                  lambda g: dm_ferromagnet(g=g),
+                  lambda g: dm_ferromagnet(g=g, bonds=(1., 0.7, 0.4))):
         g = geometry.honeycomb_lattice()
         ref = build(g).get_magnon_thermal_hall(T=T, nq=12)
         g1 = geometry.honeycomb_lattice()
@@ -325,13 +327,37 @@ def test_kappa_does_not_depend_on_the_cell():
         g2.update_reciprocal()
         assert np.max(np.abs(build(g2).get_magnon_thermal_hall(T=T, nq=12)
             - ref)) < 1e-10*np.max(np.abs(ref))
-        # the cell convention: the same Chern numbers, another kappa
-        sw = build(g1).get_spinwave_hamiltonian()
-        m = topology.SpinWaveMesh(sw, 12, (0., 0.))
-        f = np.array([m.fluxes([n], None)[0] for n in range(sw.n)])
-        kc = thermalhall.kappa_from_fluxes(f, np.moveaxis(m.energies, 2, 0),
-                T, sign=1.)
-        assert np.max(np.abs(kc-ref)) > 0.01*np.max(np.abs(ref))
+
+
+def _cell_kappa(sm, nq, T):
+    """kappa_xy with the Bloch states of the cell convention, every site at
+    the origin of its cell"""
+    from pyqula.spinwavestk import topology
+    sw = sm.get_spinwave_hamiltonian()
+    m = topology.SpinWaveMesh(sw, nq, (0., 0.))
+    f = np.array([m.fluxes([n], None)[0] for n in range(sw.n)])
+    return thermalhall.kappa_from_fluxes(f, np.moveaxis(m.energies, 2, 0), T,
+            sign=1.)
+
+
+def test_the_cell_convention_is_not_kappa():
+    """The cell convention differs from the atomic one by the curl of the
+    mean position of the magnon. Weighted by c_2(E) it integrates to a
+    vector that a rotation axis through a site sends to itself, so on the
+    symmetric honeycomb lattice the two agree as the mesh is refined
+    (measured on the DM ferromagnet: 1.05 %, 0.28 %, 0.07 % at nq = 12,
+    24, 48, as 1/nq^2). With three different bonds no site has an axis,
+    and the cell convention misses kappa_xy by 14 %, 15.9 %, 16.6 %"""
+    T = [0.5, 2.]
+    sym, asym = [], []
+    for nq in (12, 24, 48):
+        for out, bonds in ((sym, (1., 1., 1.)), (asym, (1., 0.7, 0.4))):
+            sm = dm_ferromagnet(bonds=bonds)
+            k = sm.get_magnon_thermal_hall(T=T, nq=nq)
+            out.append(np.max(np.abs(_cell_kappa(sm, nq, T) - k))
+                       / np.max(np.abs(k)))
+    assert sym[0] > sym[1] > sym[2] and sym[2] < 0.005
+    assert min(asym) > 0.1
 
 
 def test_c2():

@@ -137,8 +137,13 @@ Frenkel model of the exciton tests (C = -1, |Y|/|X| = 0.10) and on the two
 bound magnons of the Lieb ferrimagnet (+1 and -1). The bosonic Berry
 curvature of the magnon thermal Hall effect (arXiv:1106.1987,
 arXiv:1204.3349) is written in the metric diag(1,-1), which is why the
-fluxes take metric=; whether the fluxes of the electron convention are the
-curvature that enters a thermal Hall conductivity is not settled here.
+fluxes take metric=. The fluxes returned here, those of the electron
+convention with every orbital at the origin of its cell, are not the
+curvature of a thermal Hall conductivity: that one is in the Casida
+metric with the magnon at the center of its pair and the orbitals at
+their positions, bsetk/thermalhall.py, which re-gauges these same lifted
+states and approaches the spin waves of the local moments at strong
+coupling.
 
 An unstable reference. When the interaction binds an exciton below zero
 energy, the resonant block A has a negative eigenvalue, and the positive
@@ -485,9 +490,11 @@ def mode_berry_fluxes(h, mode="exciton", bands=(0,), nq=plaquette.NQ,
     The fluxes are those of the electron convention (module docstring);
     metric="casida" gives them in the Casida metric diag(1,-1), the metric
     the bosonic Berry curvature of a thermal Hall conductivity is written
-    in (whether these fluxes are that curvature is not settled, module
-    docstring). The other arguments are those of mode_chern. The modes are
-    solved once per point of the mesh."""
+    in. These fluxes put every orbital at the origin of its cell and the
+    mode at the electron; the curvature of the thermal Hall conductivity is
+    the one of bsetk/thermalhall.py (module docstring). The other arguments
+    are those of mode_chern. The modes are solved once per point of the
+    mesh."""
     modes_at, what = _mode(mode)
     plaquette.require_2d(h, what)
     _check_metric(metric)

@@ -498,6 +498,14 @@ class Hamiltonian():
         of Q; see bsetk/topology.py (magnon_chern and mode_chern)"""
         from . import bse
         return bse.magnon_chern(self,**kwargs)
+    def get_magnon_thermal_hall(self,**kwargs):
+        """Return the thermal Hall conductivity kappa_xy of the magnons of
+        time-dependent Hartree-Fock on this magnetic mean field, at the
+        temperatures T, with the curvature of the Casida metric and the
+        magnon at the center of the electron-hole pair; see
+        bsetk/thermalhall.py (magnon_thermal_hall)"""
+        from . import bse
+        return bse.magnon_thermal_hall(self,**kwargs)
     def get_goldstone_residual(self,**kwargs):
         """Return how far this magnetic mean field is from having a
         zero-energy magnon at Q=0, as the Goldstone theorem requires of

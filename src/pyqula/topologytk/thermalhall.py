@@ -25,9 +25,9 @@ plaquette of the mesh is Omega times its area in k-space, so
 
   kappa_xy / T = -(1 / 4 pi^2) sum_n sum_plaquettes c_2(rho_n) flux_n,
 
-which does not depend on the area of the cell; kappa_xy is a conductance
-of one layer, in units of k_B^2 T / hbar times k_B T, i.e. kappa_xy/T is a
-pure number. The flux is the one of topologytk/plaquette.py, whose sign is
+which does not depend on the area of the cell: kappa_xy of one layer is
+a two-dimensional thermal conductance, in units of k_B^2 T/hbar, so
+kappa_xy/T is a pure number in units k_B = hbar = 1. The flux is the one of topologytk/plaquette.py, whose sign is
 the one of h.get_chern(), taken in the orientation of the reduced
 coordinates (q1, q2); when the lattice vectors a1, a2 are left-handed the
 cartesian orientation is the opposite one, and kappa_xy takes the sign of

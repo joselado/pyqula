@@ -64,6 +64,7 @@ from .bsetk.spectral import exciton_kdos_bands, exciton_structure_factor
 from .bsetk.spinflip import (goldstone_residual, magnon_bands_tdhf,
                              magnon_energies)
 from .bsetk.topology import exciton_chern, magnon_chern
+from .bsetk.thermalhall import magnon_thermal_hall
 
 
 def get_bse(h,**kwargs):

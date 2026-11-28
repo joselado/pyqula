@@ -15,9 +15,13 @@ position: the eigenvectors are taken in the cell convention, which is
 periodic in q, and the links of the plaquettes carry the phase of the
 positions of the sites (positions= of topologytk/plaquette.py). The Chern
 number does not depend on this; the curvature of a plaquette does, and so
-does kappa_xy (measured in tests/magnon/test_spinwave_thermal_hall.py: the
-cell convention gives another kappa_xy, and the atomic one does not change
-when a site is moved by a lattice vector).
+can kappa_xy. The difference of the two conventions is the curl of the
+mean position of the magnon, and weighted by c_2(E) it integrates to a
+vector that a rotation axis through a site sends to itself, so it
+vanishes when every site has one, as on the symmetric honeycomb lattice;
+with three different bonds the cell convention misses kappa_xy by 17 %
+(tests/magnon/test_spinwave_thermal_hall.py, where the atomic convention
+also does not change when a site is moved by a lattice vector).
 
 Two independent evaluations of the curvature are built, method= of
 thermal_hall:
