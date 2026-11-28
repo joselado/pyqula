@@ -340,11 +340,12 @@ def _build_density_v(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None, nd=None,
     if nd is None: nd = h.geometry.neighbor_distances()
     v = specialhopping.shell_interaction(h.geometry, [V1/2., V2/2., V3/2.],
             nd)
+    U = obj2geometryarray(U, h.geometry)
     if Vr is not None: # every pair within rcut, whole distance shells,
         # halved as V1/V2/V3 are, see densitydensity.add_pair_interaction
-        from .densitydensity import add_pair_interaction
+        from .densitydensity import add_pair_interaction, take_self_pair
         add_pair_interaction(v, h.geometry, Vr, rcut=rcut)
-    U = obj2geometryarray(U, h.geometry)
+        U = U + take_self_pair(v) # Vr(r_i,r_i) is an onsite U
     from .sparsemeanfield import DENSITY # the same on every pair of spins
     for d in v:
         v[d] = np.kron(np.asarray(v[d], dtype=np.complex128), DENSITY)

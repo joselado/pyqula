@@ -205,24 +205,11 @@ def diverging(modulation):
 @pytest.mark.parametrize("label", LABELS)
 def test_infinite_value_does_not_switch_the_check_off(label):
     """An infinite value at zero distance used to be the scale of the
-    relative tolerance, so that no mismatch was ever above it. Where the
-    pair of a site with itself is used (an onsite U in the mean field and
-    in the density response) the infinite value itself raises. The
-    Bethe-Salpeter kernel drops that pair, so it takes the tail and still
-    sees the two values of the modulated one."""
+    relative tolerance, so that no mismatch was ever above it. The pair of
+    a site with itself is used in every route (an onsite U in the mean
+    field, in the density response and in the Bethe-Salpeter kernel), so
+    the infinite value itself raises."""
     name, call = _builder(label)
-    if label == "Bethe-Salpeter kernel":
-        with pytest.raises(ValueError, match="Vr is not reciprocal"):
-            call(diverging(0.3))
-        with warnings.catch_warnings(): # and numpy has nothing to say
-            warnings.simplefilter("error", RuntimeWarning)
-            W = call(diverging(0.)) # a Coulomb tail without a soft core
-        assert all(np.all(np.isfinite(m)) for m in W.values())
-        assert np.max(np.abs(np.diag(W[(0, 0, 0)]))) == 0.
-        # first neighbors at distance 1, in the cell and across it
-        assert all(abs(np.max(np.abs(W[d])) - 1.) < 1e-14
-                   for d in [(0, 0, 0), (1, 0, 0), (-1, 0, 0)])
-        return
     for modulation in (0., 0.3):
         with pytest.raises(ValueError) as err:
             call(diverging(modulation))

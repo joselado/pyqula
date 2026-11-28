@@ -7,7 +7,7 @@ h = geometry.honeycomb_lattice().get_hamiltonian()
 h.add_sublattice_imbalance(1.0) # a gapped semiconductor
 
 # a BARE interaction: an onsite term plus a soft-cutoff Coulomb tail
-coulomb = lambda r1,r2: 0.6/np.sqrt((r1-r2).dot(r1-r2)+0.25)
+coulomb = lambda r1,r2: 0. if np.allclose(r1,r2) else 0.6/np.sqrt((r1-r2).dot(r1-r2)+0.25)
 V = density_interaction(h,U=1.0,Vr=coulomb)
 
 bare = h.get_bse(V=V,nk=8) # time-dependent Hartree-Fock

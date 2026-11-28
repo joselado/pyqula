@@ -168,7 +168,8 @@ def test_spinful_interaction_couples_every_spin_of_two_sites():
     of cell zero"""
     g = geometry.honeycomb_lattice().get_supercell(2)
     kw = dict(V1=0.7, V2=0.3, V3=0.1,
-              Vr=lambda r1, r2: 0.5/np.linalg.norm(r1-r2), rcut=2.5)
+              Vr=lambda r1, r2: 0. if np.allclose(r1, r2) else
+              0.5/np.linalg.norm(r1-r2), rcut=2.5)
     U = 1.3
     ws = density_interaction(g.get_hamiltonian(has_spin=True), U=U, **kw)
     w0 = density_interaction(g.get_hamiltonian(has_spin=False), **kw)

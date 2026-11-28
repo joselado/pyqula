@@ -32,7 +32,9 @@ def _density_v(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,nd=None,rcut=None):
     both entries. The SCF takes Vr the same way: Vinteraction/VJinteraction
     store it halved in h.V, as they store V1 (densitydensity.
     add_pair_interaction), so a Vr equal to V1 on the first shell is the
-    same interaction in all three.
+    same interaction in all three. The pair of a site with itself,
+    Vr(r_i,r_i), is an onsite U = Vr(r_i,r_i), so it enters as U/2 below
+    (spinful), or not at all (spinless, where it is a one-body term).
 
     The onsite U term needs care: U n_up n_down = (U/4)n^2 - (U/4)m_z^2
     (n = n_up+n_down, m_z = n_up-n_down) splits into a +U/4 coefficient of
@@ -50,8 +52,15 @@ def _density_v(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,nd=None,rcut=None):
     if Vr is not None: # every pair within rcut, whole distance shells
         specialhopping.add_distance_cut_interaction(v, h.geometry, Vr,
                 rcut=rcut)
+    # the pair of a site with itself, Vr(r_i,r_i), is an onsite Hubbard U,
+    # as in the mean field and in bsetk.interaction.density_interaction,
+    # so it enters the charge channel as U does, at half its value; in a
+    # spinless Hamiltonian it is a one-body term and is dropped
+    vself = np.real(np.diag(v[(0,0,0)])).copy()
+    np.fill_diagonal(v[(0,0,0)],0.)
     from ..scftk.densitydensity import obj2geometryarray
     Ua = obj2geometryarray(U,h.geometry)
+    if h.has_spin: Ua = Ua + vself
     n = len(h.geometry.r)
     for i in range(n):
         v[(0,0,0)][i,i] = v[(0,0,0)][i,i] + Ua[i]/2.

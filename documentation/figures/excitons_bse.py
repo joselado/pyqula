@@ -5,7 +5,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h2 = g.get_hamiltonian()
 h2.add_sublattice_imbalance(1.0) # a gapped semiconductor
-W = density_interaction(h2,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)) # Coulomb tail
+W = density_interaction(h2,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)) # Coulomb tail
 bse = h2.get_bse(V=W,nk=21)
 print(bse.get_energies()[0], bse.get_binding_energies()[0]) # lowest exciton, and how far below the gap
 

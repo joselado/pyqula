@@ -5,7 +5,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian()
 h.add_sublattice_imbalance(1.0) # a gapped semiconductor
-W = density_interaction(h,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
+W = density_interaction(h,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
 nks = [6,9,12,15,18,21,24,30] # meshes up to 30x30 instead of nk=1024
 eb = [] # binding energy of the lowest exciton on each mesh
 for nk in nks:

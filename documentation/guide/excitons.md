@@ -69,15 +69,20 @@ in two dimensions, so a realistic calculation needs a long-range
 interaction. `bsetk.interaction.density_interaction` builds a
 density-density interaction with the same parameters as the mean-field
 calculation (`U`, `V1`, `V2`, `V3`, or a function `Vr` of the two
-positions), and it is given to every exciton method with `V=`. Here it is a
-Coulomb tail $V(r)=0.8/\sqrt{r^2+0.25}$ on a gapped honeycomb lattice:
+positions), and it is given to every exciton method with `V=`. The function
+`Vr` is also evaluated for a site with itself. As in the mean-field
+calculation, the value $V_r(0)$ is then an onsite Hubbard $U=V_r(0)$. In a
+spinless Hamiltonian it has no effect. A tail between different sites only
+is therefore zero at $r=0$. Here it is a Coulomb tail
+$V(r)=0.8/\sqrt{r^2+0.25}$ between different sites, on a gapped honeycomb
+lattice:
 
 ```python
 import numpy as np
 from pyqula.bsetk.interaction import density_interaction
 h2 = g.get_hamiltonian()
 h2.add_sublattice_imbalance(1.0) # a gapped semiconductor
-W = density_interaction(h2,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)) # Coulomb tail
+W = density_interaction(h2,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)) # Coulomb tail
 bse = h2.get_bse(V=W,nk=21)
 print(bse.get_energies()[0], bse.get_binding_energies()[0]) # lowest exciton, and how far below the gap
 ```
@@ -180,7 +185,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian()
 h.add_sublattice_imbalance(1.0) # a gapped semiconductor
-W = density_interaction(h,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
+W = density_interaction(h,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
 h.get_bse(V=W,nk=1024,tda=True,solver="iterative",neig=4)
 h.get_bse(V=W,nk=65536,tda=True,solver="qtt",neig=1)
 ```
@@ -251,7 +256,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h2 = g.get_hamiltonian()
 h2.add_sublattice_imbalance(1.0) # a gapped semiconductor
-W = density_interaction(h2,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
+W = density_interaction(h2,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
 # nv=nc=2 keeps both members of each spin-degenerate pair
 opts = dict(V=W,nq=20,nk=8,nv=2,nc=2,n=4)
 qs,es = h2.get_exciton_bands(**opts) # the four lowest excitons along the path
@@ -439,7 +444,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h2 = g.get_hamiltonian()
 h2.add_sublattice_imbalance(1.0) # a gapped semiconductor
-W = density_interaction(h2,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
+W = density_interaction(h2,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
 ws = np.linspace(1.7,3.0,300) # energy grid
 opts = dict(V=W,nq=20,nk=18,nv=2,nc=2,energies=ws,delta=0.05)
 qs,es,ds = h2.get_exciton_kdos_bands(**opts) # exciton density of states
@@ -525,7 +530,7 @@ h = geometry.honeycomb_lattice().get_hamiltonian()
 h.add_sublattice_imbalance(1.0) # a gapped semiconductor
 
 # a BARE interaction: an onsite term plus a soft-cutoff Coulomb tail
-coulomb = lambda r1,r2: 0.6/np.sqrt((r1-r2).dot(r1-r2)+0.25)
+coulomb = lambda r1,r2: 0. if np.allclose(r1,r2) else 0.6/np.sqrt((r1-r2).dot(r1-r2)+0.25)
 V = density_interaction(h,U=1.0,Vr=coulomb)
 
 bare = h.get_bse(V=V,nk=8) # time-dependent Hartree-Fock

@@ -5,7 +5,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian(has_spin=False) # spinless, one spin species
 h.add_sublattice_imbalance(1.0) # gapped honeycomb lattice, gap 2t at K
-W = density_interaction(h,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)) # Coulomb tail
+W = density_interaction(h,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)) # Coulomb tail
 zero = {(0,0,0):np.zeros(h.intra.shape,dtype=np.complex128)} # no interaction
 
 kw = dict(energies=np.linspace(0.,2.6,261),nk=30,delta=0.04)

@@ -337,8 +337,10 @@ def distance_cut_interaction(g,Vr,rcut=None,name="Vr",onsite=True):
     otherwise this raises (require_pair_interaction), with name the keyword
     of the caller in the message. onsite=False drops the pair of a site
     with itself before that check, for a caller that does not use it (the
-    Bethe-Salpeter kernel, since an electron does not interact with
-    itself), so that a tail that diverges at zero distance is taken there.
+    couplings of the classical models, folded_interaction), so that a tail
+    that diverges at zero distance is taken there. The mean field, the
+    density response and the Bethe-Salpeter kernel keep it, as an onsite
+    U = Vr(r_i,r_i).
 
     rcut=None keeps every pair of a finite (0d) geometry, whatever its
     distance, and means rcut=5.0 for a periodic one, the range the

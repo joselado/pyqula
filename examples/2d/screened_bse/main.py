@@ -37,7 +37,7 @@ h.add_sublattice_imbalance(1.0) # open a gap, a two-band semiconductor
 
 def coulomb(e2):
     """A Coulomb tail with a soft cutoff at short distance"""
-    return lambda r1,r2: e2/np.sqrt((r1-r2).dot(r1-r2)+0.25)
+    return lambda r1,r2: 0. if np.allclose(r1,r2) else e2/np.sqrt((r1-r2).dot(r1-r2)+0.25)
 
 # NOTE this is a BARE interaction, which is what may be screened. A
 # Hubbard U fitted to a material is already an effective screened

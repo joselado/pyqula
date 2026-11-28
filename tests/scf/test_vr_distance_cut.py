@@ -137,7 +137,13 @@ def test_a_finite_system_keeps_every_pair():
     from pyqula.scftk.spinspin import _build_density_v
     h = g.get_hamiltonian(has_spin=True)
     vd = _build_density_v(h, Vr=_coulomb)
-    assert np.max(np.abs(vd[(0, 0, 0)][::2, ::2] - v[(0, 0, 0)]/2.)) < 1e-14
+    off = v[(0, 0, 0)]/2.
+    np.fill_diagonal(off, 0.)
+    assert np.max(np.abs(vd[(0, 0, 0)][::2, ::2] - off)) < 1e-14
+    # and the pair of a site with itself is an onsite U = Vr(0), stored as
+    # U/2 on the up-down entries (tests/bse/test_vr_self_pair_is_u.py)
+    assert np.max(np.abs(np.diag(vd[(0, 0, 0)][::2, 1::2])
+                         - np.diag(v[(0, 0, 0)])/2.)) < 1e-14
 
 
 def test_an_explicit_rcut_applies_to_a_finite_system_too():

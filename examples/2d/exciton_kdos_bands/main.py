@@ -22,6 +22,7 @@ h.add_sublattice_imbalance(1.0) # open a gap, a two-band semiconductor
 
 def coulomb(r1,r2):
     """A Coulomb tail with a soft cutoff at short distance"""
+    if np.allclose(r1,r2): return 0. # zero on the same site
     return 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)
 
 W = density_interaction(h,Vr=coulomb) # the electron-hole interaction

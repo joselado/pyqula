@@ -20,8 +20,12 @@ NK = 8
 
 
 def _coulomb(e2):
-    """A soft-cutoff Coulomb tail, as tests/bse/test_bse_physics.py uses"""
-    return lambda r1, r2: e2 / np.sqrt((r1 - r2).dot(r1 - r2) + 0.25)
+    """A soft-cutoff Coulomb tail between different sites, zero on a site
+    with itself, where its value would be an onsite U: the screening keeps
+    the spin structure of a U bare, so W = v + v chi0 v holds in the
+    spin-orbital basis only for a spin-independent v"""
+    return lambda r1, r2: 0. if np.allclose(r1, r2) else \
+            e2 / np.sqrt((r1 - r2).dot(r1 - r2) + 0.25)
 
 
 def _nondegenerate_chain():

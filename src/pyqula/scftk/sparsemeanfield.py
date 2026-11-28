@@ -126,6 +126,16 @@ def interaction(h, V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None, rcut=None,
         # checked before anything is stored
         require_pair_interaction({d: csr_matrix((x, (i, j)), shape=(n, n))
                 for d, (i, j, x) in raw.items()}, name=name)
+        if spin is DENSITY and (0, 0, 0) in raw: # the pair of a site with
+            # itself, Vr(r_i,r_i), is an onsite U (spinful) or a one-body
+            # term (spinless), as in densitydensity.take_self_pair
+            i, j, x = raw[(0, 0, 0)]
+            same = i == j
+            if h.has_spin:
+                Uself = np.zeros(n, dtype=np.complex128)
+                np.add.at(Uself, i[same], x[same])
+                U = Uself.real if U is None else np.asarray(U) + Uself.real
+            raw[(0, 0, 0)] = (i[~same], j[~same], x[~same])
         for d, (i, j, x) in raw.items(): add(d, i, j, x/2.)
     if (0, 0, 0) not in rows: add((0, 0, 0), np.zeros(0, int), np.zeros(0, int),
             np.zeros(0))

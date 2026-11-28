@@ -43,7 +43,7 @@ h = h.get_multicell().get_dense()
 
 def coulomb(e2):
     """A Coulomb tail with a soft cutoff at short distance"""
-    return lambda r1,r2: e2/np.sqrt((r1-r2).dot(r1-r2)+0.25)
+    return lambda r1,r2: 0. if np.allclose(r1,r2) else e2/np.sqrt((r1-r2).dot(r1-r2)+0.25)
 
 V = density_interaction(h,V1=0.6,Vr=coulomb(0.4)) # long ranged, so the
 # exciton is shallow and the mesh actually matters

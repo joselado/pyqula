@@ -397,11 +397,14 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constrains=[],
     nd = h.geometry.neighbor_distances()
     from .. import specialhopping
     v = specialhopping.shell_interaction(h.geometry,[V1/2.,V2/2.,V3/2.],nd)
+    vself = 0. # Vr(r_i,r_i), an onsite U
     if Vr is not None: # every pair within rcut, halved as in Vinteraction
-        from .densitydensity import add_pair_interaction
+        from .densitydensity import add_pair_interaction, take_self_pair
         add_pair_interaction(v,h.geometry,Vr,rcut=rcut)
+        vself = take_self_pair(v)
     U = obj2geometryarray(U, h.geometry)
     reject_spinless_U(h, U)
+    if h.has_spin: U = U + vself # spinless: a one-body term, dropped
     if h.has_spin:
         for d in v: # the same coupling between every spin of the two sites
             v[d] = np.kron(np.asarray(v[d],dtype=np.complex128),

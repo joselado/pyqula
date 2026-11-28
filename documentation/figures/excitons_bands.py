@@ -6,7 +6,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h2 = g.get_hamiltonian()
 h2.add_sublattice_imbalance(1.0) # a gapped semiconductor
-W = density_interaction(h2,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
+W = density_interaction(h2,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
 # nv=nc=2 keeps both members of each spin-degenerate pair
 opts = dict(V=W,nq=20,nk=8,nv=2,nc=2,n=4)
 qs,es = h2.get_exciton_bands(**opts) # the four lowest excitons along the path

@@ -270,10 +270,11 @@ def add_pair_interaction(v,g,Vr,rcut=None,name="Vr"):
     exchange tail Jr goes through here as well, with the same meaning.
 
     The pair of a site with itself is one of the pairs, so Vr(0) lands on
-    the same-site block as Vr(0)/2 on every spin entry, i.e. the H_int of
-    bsetk.interaction.bare_interaction gets Vr(0) n_i n_i / 2, which on one
-    orbital is a Hubbard U = Vr(0) plus a one-body term that Hartree-Fock
-    drops (n_a n_a decouples to nothing). Jr(0) is the same diagonal with
+    the diagonal as Vr(0)/2, i.e. Vr(0) n_i n_i / 2, which on one orbital
+    is a Hubbard U = Vr(0) plus a one-body term that Hartree-Fock drops
+    (n_a n_a decouples to nothing). The callers that take Vr move it to U
+    with take_self_pair, so that h.V holds it on the up-down entries only,
+    as a U, and a spinless one drops it. Jr(0) is the same diagonal with
     the Sz_i Sz_j sign pattern, an onsite (Jr(0)/2) S_i.S_i; see
     spinspin._build_v for what that is at the mean-field level. A
     function meant as a bond coupling only has to return zero at zero
@@ -288,6 +289,29 @@ def add_pair_interaction(v,g,Vr,rcut=None,name="Vr"):
             name=name).items():
         v[d] = v[d] + m/2. if d in v else m/2.
     return v
+
+
+def take_self_pair(v):
+    """Take the pair of a site with itself, Vr(r_i,r_i)/2 on the diagonal of
+    v[(0,0,0)] after add_pair_interaction, off the spinless interaction v,
+    in place, and return Vr(r_i,r_i) per site.
+
+    Vr(r_i,r_i) is an onsite Hubbard U = Vr(r_i,r_i) (see
+    add_pair_interaction), so a spinful caller adds it to U, on the up-down
+    entries of the site, and a spinless one drops it, since n_i n_i = n_i is
+    a one-body term on which Hartree and Fock cancel. The mean field is the
+    same either way; what changes is the stored h.V, whose same-spin entries
+    of a site the screening of the Bethe-Salpeter kernel would otherwise
+    see. bsetk.interaction.density_interaction and chitk.densitychi do the
+    same, so that Vr(0) = U in every route."""
+    m = v[(0,0,0)]
+    if hasattr(m,"tolil"): # sparse
+        d = np.real(np.array(m.diagonal())).ravel().copy()
+        m = m.tolil() ; m.setdiag(0.) ; v[(0,0,0)] = m.tocsr()
+    else:
+        m = np.array(m) ; d = np.real(np.diag(m)).copy()
+        np.fill_diagonal(m,0.) ; v[(0,0,0)] = m
+    return 2.*d # the stored value is halved, as V1
 
 
 def require_hermitian(h,what):
@@ -1165,10 +1189,13 @@ def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
     from .. import specialhopping
     # every cell that holds a pair of the three shells, however far
     v = specialhopping.shell_interaction(h.geometry,[V1/2.,V2/2.,V3/2.],nd)
+    vself = 0. # Vr(r_i,r_i), an onsite U
     if Vr is not None: # every pair within rcut, whole distance shells
       add_pair_interaction(v,h.geometry,Vr,rcut=rcut) # halved, as V1
+      vself = take_self_pair(v)
     U = obj2geometryarray(U,h.geometry) # convert to array
     reject_spinless_U(h,U)
+    if h.has_spin: U = U + vself # spinless: a one-body term, dropped
     if h.has_spin: #raise # not implemented
         for d in v: # the same coupling between every spin of the two sites
             n = v[d].shape[0]

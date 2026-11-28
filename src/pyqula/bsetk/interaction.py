@@ -281,8 +281,7 @@ def density_interaction(h,U=0.,V1=0.,V2=0.,V3=0.,Vr=None,rcut=None):
     which is what chitk.densitychi and the mean field take too:
     Vinteraction and VJinteraction store Vr in h.V halved, exactly as they
     store V1/V2/V3 (scftk.densitydensity.add_pair_interaction), so the
-    bare_interaction of their h.V is this W, as long as Vr vanishes at
-    r1==r2 (the mean field keeps a same-site Vr, which is discarded here).
+    bare_interaction of their h.V is this W, the same-site pair included.
 
     This is the constructor to use for a screened interaction that is not
     the one the mean field was converged with -- a Hubbard-only h.V is far
@@ -295,12 +294,17 @@ def density_interaction(h,U=0.,V1=0.,V2=0.,V3=0.,Vr=None,rcut=None):
     exactly as Vinteraction's own Vr: it is passed to
     Geometry.get_hamiltonian as tij, which calls it once per pair of sites.
     A Coulomb tail is therefore written
-    Vr=lambda r1,r2: e2/np.linalg.norm(r1-r2). get_hamiltonian evaluates
-    the pair of a site with itself too, and that value is discarded (an
-    electron does not interact with itself) before Vr is checked. So the
-    function only must not raise there: an infinite value is taken, and a
-    soft cutoff is not needed to get the physics right. Every other pair
-    must be finite, real and the same from its two ends, or this raises
+    Vr=lambda r1,r2: e2/np.linalg.norm(r1-r2) away from r1==r2.
+    The pair of a site with itself is one of the pairs, as in the mean
+    field (scftk.densitydensity.add_pair_interaction) and in the density
+    response (chitk.densitychi): Vr(r_i,r_i) is an onsite Hubbard
+    U = Vr(r_i,r_i), added to U on the up-down entries of the site, which
+    is what the mean field makes of it. In a spinless Hamiltonian it is the
+    one-body term n_i n_i = n_i, on which Hartree and Fock cancel, so it is
+    dropped. A tail meant between different sites only must therefore
+    return zero at zero distance, and a bare 1/r tail needs that zero (or a
+    soft core). Every pair, the self pair included, must be finite, real
+    and the same from its two ends, or this raises
     (specialhopping.require_pair_interaction).
 
     rcut is the range of the Vr tail: every pair of sites up to that
@@ -315,15 +319,11 @@ def density_interaction(h,U=0.,V1=0.,V2=0.,V3=0.,Vr=None,rcut=None):
     # spinless, in every cell that holds a pair of the three shells
     v = specialhopping.shell_interaction(h.geometry,[V1,V2,V3],nd)
     if Vr is not None:
-        # onsite=False: the pair of a site with itself is dropped before
-        # Vr is checked, so a tail that diverges at zero distance is taken
-        specialhopping.add_distance_cut_interaction(v,h.geometry,Vr,rcut=rcut,
-                onsite=False)
-    # drop the same-site self-interaction: get_hamiltonian(tij=Vr)
-    # evaluates the interaction for every pair of sites including a site
-    # with itself, and an electron does not interact with itself. The
-    # neighbor-shell part never produces one (zero distance is not a
-    # shell), but a Vr tail always does.
+        specialhopping.add_distance_cut_interaction(v,h.geometry,Vr,rcut=rcut)
+    # the pair of a site with itself, Vr(r_i,r_i), is an onsite Hubbard U
+    # (spinful) or a one-body term that Hartree-Fock cancels (spinless):
+    # take it off the diagonal, and add it to U below
+    vself = np.real(np.diag(v[(0,0,0)])).copy()
     np.fill_diagonal(v[(0,0,0)],0.)
     if not h.has_spin: # spinless, nothing else to do
         if U!=0.:
@@ -332,7 +332,7 @@ def density_interaction(h,U=0.,V1=0.,V2=0.,V3=0.,Vr=None,rcut=None):
         return {d: np.array(m,dtype=np.complex128) for d,m in v.items()}
     # spinful: every spin-orbital of site i couples to every one of site j
     from ..scftk.densitydensity import obj2geometryarray
-    Ua = obj2geometryarray(U,h.geometry)
+    Ua = obj2geometryarray(U,h.geometry) + vself # Vr(r_i,r_i) is a U
     # the same coupling between every spin of the two sites: the 2x2 block
     # of the pair (i,j) is m[i,j] times a block of ones, a Kronecker product
     out = {d: np.kron(np.asarray(m,dtype=np.complex128),np.ones((2,2)))

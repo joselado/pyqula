@@ -23,7 +23,7 @@ from pyqula.bsetk.interaction import density_interaction
 g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian(has_spin=False) # spinless, one spin species
 h.add_sublattice_imbalance(1.0) # gap 2t at K and K'
-W = density_interaction(h,Vr=lambda r1,r2: 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
+W = density_interaction(h,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25))
 
 es = np.linspace(0.,2.6,131)
 kw = dict(energies=es,delta=0.04,V=W,method="kpm")
