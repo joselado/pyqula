@@ -47,7 +47,7 @@ print(n)"
 An option selected by a string (`mode=`, `solver=`, `channel=`, an operator name) lists
 the accepted values in the error, so that a typo is self-diagnosing.
 
-Five dispatches go one step further and keep their names in a registry, so the accepted
+Six dispatches go one step further and keep their names in a registry, so the accepted
 set can be enumerated and adding a name is one dict entry rather than a new `elif`
 branch. What matters is that the advertised list is *derived from* the registry instead
 of being a second list maintained by hand beside the chain -- that is what stops the two
@@ -60,6 +60,7 @@ from drifting, which is the failure this shape exists to prevent:
 | pairing symmetries (`mode=`) | `sctk/pairing.py` | `pairing.get_pairing_modes()` |
 | high-symmetry kpoint labels | `kpointstk/labels.py` | `labels.get_label_names()` |
 | `h.extract(name)` quantities | `extract.py` | `extract.get_extractable_names()` |
+| KPM damping kernels (`kernel=`) | `kpmtk/kernels.py` | `kernels.get_kernel_names()` |
 
 A new string-selected option should follow that shape rather than adding an `elif`.
 

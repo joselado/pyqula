@@ -963,7 +963,10 @@ run again on the last two commits.
   degenerate window at 1e-6, and a pair split by less than the tolerance
   moves the spectrum by at most its splitting; the quantics rank on
   windows of non-degenerate bands grew (#1); the kernels of
-  `kpmtk/density` are a dict of their own rather than one registry with
-  `momenttoprofile` (#8); `spectrum.ev2d` is not Nambu-aware and does not go
-  through `vev_operator`.
+  `kpmtk/density` were a dict of their own rather than one registry with
+  `momenttoprofile` (#8), closed on 28 November 2026: the three damping
+  kernels are one registry in `kpmtk/kernels.py` (`get_kernel_names()`,
+  `damp()`), read by the profile, the Green's function and the density,
+  with the same numbers to the last bit; `spectrum.ev2d` is not Nambu-aware
+  and does not go through `vev_operator`.
 - Nothing here ran on a GPU.

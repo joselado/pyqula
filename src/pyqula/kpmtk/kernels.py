@@ -105,3 +105,30 @@ def fejer_kernel(mus):
   return mo
 
 
+
+
+# the damping kernels of a Chebyshev expansion, selected by kernel=. Each
+# entry takes the moments and the lambda of the Lorentz kernel, which only
+# that kernel reads
+_damping = {"jackson": lambda mus,lamb: jackson_kernel(mus),
+            "lorentz": lambda mus,lamb: lorentz_kernel(mus,lamb),
+            "fejer": lambda mus,lamb: fejer_kernel(mus)}
+
+
+def get_kernel_names():
+    """Names accepted as kernel= by the KPM profiles and densities"""
+    return list(_damping)
+
+
+def check_kernel(kernel):
+    """Raise ValueError naming the accepted kernels if kernel is not one"""
+    if kernel not in _damping:
+        raise ValueError("unknown kernel %r; the accepted ones are %s"
+                % (kernel,", ".join(get_kernel_names())))
+
+
+def damp(mus,kernel="jackson",lorentz_lambda=3.):
+    """The moments mus multiplied by the damping kernel named kernel;
+    lorentz_lambda is the lambda of kernel="lorentz", see lorentz_kernel"""
+    check_kernel(kernel)
+    return _damping[kernel](mus,lorentz_lambda)

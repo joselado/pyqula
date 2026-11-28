@@ -4,18 +4,10 @@
 
 import numpy as np
 from .ldos import moments_local_dos
-from .kernels import jackson_kernel
-from .kernels import lorentz_kernel
-from .kernels import fejer_kernel
+from .kernels import damp, check_kernel
 from .kernels import jackson_npol
 
 from .bandwidth import estimate_bandwidth
-
-# damping kernels accepted by kernel=, the same three that
-# momenttoprofile.generate_profile takes
-kernels = {"jackson": jackson_kernel,
-           "lorentz": lorentz_kernel,
-           "fejer": fejer_kernel}
 
 def get_density(m_in,scale=None,fermi=0.,
         delta = 1e-2, npol=None,
@@ -30,15 +22,13 @@ def get_density(m_in,scale=None,fermi=0.,
   around each level
   npol: number of Chebyshev polynomials
   kernel: damping kernel of the expansion"""
-  if kernel not in kernels:
-      raise ValueError("unknown kernel "+repr(kernel)+"; the accepted ones "
-              "are "+", ".join(sorted(kernels)))
+  check_kernel(kernel) # before the moments, which cost the most
   if scale is None: scale = estimate_bandwidth(m_in)
   if npol is None: npol = jackson_npol(scale,delta)
   mus = moments_local_dos(m_in/scale,n=npol,**kwargs) # get coefficients
   from .scaleguard import check_scale
   check_scale(mus,scale,kpm_prec=kwargs.get("kpm_prec","double"))
-  mus = kernels[kernel](mus) # damp the moments
+  mus = damp(mus,kernel) # damp the moments
   return get_density_from_mus(mus,fermi/scale) # obtain the density directly
 
 

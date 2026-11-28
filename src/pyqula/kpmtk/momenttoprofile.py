@@ -4,22 +4,14 @@ from numba import jit
 
 
 
-from .kernels import fejer_kernel
-from .kernels import lorentz_kernel
-from .kernels import jackson_kernel
+from .kernels import damp
 
 
 
 def generate_profile(mus,xs,kernel="jackson",lorentz_lambda=3.,**kwargs):
     """Uses the Chebychev expansion to create a certain profile.
     lorentz_lambda is the lambda of kernel="lorentz", see lorentz_kernel"""
-    # initialize polynomials
-    if kernel=="jackson": mus = jackson_kernel(mus)
-    elif kernel=="lorentz": mus = lorentz_kernel(mus,lorentz_lambda)
-    elif kernel=="fejer": mus = fejer_kernel(mus)
-    else:
-        raise ValueError("unknown kernel; the accepted ones are 'jackson', "
-                "'lorentz' and 'fejer'")
+    mus = damp(mus,kernel,lorentz_lambda) # damp the moments
     ys = generate_profile_jit(mus,xs)
     return ys
 
@@ -64,12 +56,7 @@ def generate_green_profile(mus,xs,kernel="jackson",lorentz_lambda=3.,
   tm = np.zeros(xs.shape) +1.
   t = xs.copy()
   ys = np.zeros(xs.shape,dtype=np.complex128) + mus[0]/2 # first term
-  if kernel=="jackson": mus = jackson_kernel(mus)
-  elif kernel=="lorentz": mus = lorentz_kernel(mus,lorentz_lambda)
-  elif kernel=="fejer": mus = fejer_kernel(mus)
-  else:
-      raise ValueError("unknown kernel; the accepted ones are 'jackson', "
-              "'lorentz' and 'fejer'")
+  mus = damp(mus,kernel,lorentz_lambda) # damp the moments
   for i in range(1,len(mus)): # loop over mus
     ys += np.exp(1j*i*np.arccos(xs))*mus[i] # add contribution
   ys = ys/np.sqrt(1.-xs*xs)
