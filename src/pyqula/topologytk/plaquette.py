@@ -59,7 +59,23 @@ positive-norm collective mode of a Casida (bosonic Bogoliubov) problem
 gives the same integer with metric=None and with its own indefinite metric
 diag(1,-1), since that metric is positive on the mode (measured on two
 models in bsetk/topology.py). With an indefinite metric the normalized
-overlap is no longer bounded by one."""
+overlap is no longer bounded by one.
+
+The position convention. A Bloch state of pyqula is periodic in the
+reduced momentum, which is the convention where every orbital sits at the
+origin of its cell. The Berry curvature of a single plaquette depends on
+where the orbitals are put, as the anomalous Hall conductivity of a metal
+does, while the Chern number does not: the cell-periodic state with the
+orbital a at the position x_a is u(q) = exp(-2 pi i q.x) V(q), component
+by component, and its connection differs from the one of V by the
+expectation value of x, a periodic function of q whose curl integrates to
+zero. A thermal Hall conductivity weights the curvature of each plaquette
+by a function of the energy, so it needs the curvature of the right
+convention: the atomic positions for a spin wave (the e^{ik.delta} of the
+papers) and the center of the pair for a collective mode. positions= of
+mesh_berry_fluxes is this x: the states stay those of the periodic
+convention, so the plaquettes close on the torus, and each link carries
+the phase of its step dq, exp(-2 pi i dq.x)."""
 
 import numpy as np
 
@@ -148,17 +164,32 @@ def states_on_mesh(states, nq=NQ, shift=(0., 0.)):
     return [[vs[i*nq + j] for j in range(nq)] for i in range(nq)]
 
 
-def _link(va, vb, metric):
-    """Determinant of the overlap matrix <va_i|S|vb_j> and its modulus
-    normalized by the Gram determinants of the two groups"""
+def _link(va, vb, metric, phase=None):
+    """Determinant of the overlap matrix <va_i|S P|vb_j> and its modulus
+    normalized by the Gram determinants of the two groups. P is the
+    diagonal phase of the position convention (see mesh_berry_fluxes), None
+    for none; it is unitary, so it does not enter the normalization"""
     if metric is None: Svb = vb
     else: Svb = vb*metric[None, :]
+    gb = np.linalg.det(np.conj(vb)@Svb.T)
+    if phase is not None: Svb = Svb*phase[None, :]
     m = np.conj(va)@Svb.T
     d = np.linalg.det(m)
     ga = np.linalg.det(np.conj(va)@(va if metric is None else va*metric[None, :]).T)
-    gb = np.linalg.det(np.conj(vb)@Svb.T)
     norm = np.sqrt(np.abs(ga*gb))
     return d, (np.abs(d)/norm if norm > 0. else 0.)
+
+
+def _check_positions(positions, dim):
+    """The reduced positions of the components of a state as a (dim, 2)
+    array, or None"""
+    if positions is None: return None
+    x = np.array(positions, dtype=np.float64)
+    if x.ndim != 2 or x.shape[0] != dim or x.shape[1] < 2:
+        raise ValueError("positions must hold the reduced coordinates "
+            "(x1, x2) of each of the %d components of a state, as a "
+            "(%d, 2) array, got shape %s"%(dim, dim, str(x.shape)))
+    return x[:, 0:2]
 
 
 def _check_metric(metric, dim):
@@ -171,7 +202,7 @@ def _check_metric(metric, dim):
     return metric
 
 
-def mesh_berry_fluxes(V, metric=None):
+def mesh_berry_fluxes(V, metric=None, positions=None):
     """Return (fluxes, min_overlap) from states already computed on a mesh:
     the Berry flux of each plaquette as an (nq, nq) array, whose sum over
     2 pi is the Chern number, and the smallest normalized overlap of two
@@ -184,6 +215,14 @@ def mesh_berry_fluxes(V, metric=None):
         group do not matter, and n and D must be the same at every point.
     metric: None for the Euclidean inner product, or the diagonal of the
         inner product <a|S|b> as one real number per component.
+    positions: None, or the position of each component in reduced
+        coordinates, a (D, 2) array x. The states V are then taken as the
+        cell-periodic states of the position convention x, u(q) =
+        exp(-2 pi i q.x) V(q) component by component, and every link from
+        q to q+dq carries the diagonal phase exp(-2 pi i dq.x), the wrap
+        of the torus included. V itself stays periodic in q, which is what
+        lets the plaquettes close, while the fluxes become those of the
+        states with the position x (see the module docstring).
 
     See the module docstring for when the integer is the Chern number."""
     nq = len(V)
@@ -204,14 +243,19 @@ def mesh_berry_fluxes(V, metric=None):
                     "only when it is separated by a gap from the rest at "
                     "every q, so it has the same size everywhere")
     metric = _check_metric(metric, shape[1])
+    x = _check_positions(positions, shape[1])
+    if x is None: px, py = None, None
+    else: # the phases of a step 1/nq along each reciprocal vector
+        px = np.exp(-2j*np.pi*x[:, 0]/nq)
+        py = np.exp(-2j*np.pi*x[:, 1]/nq)
     lx = np.zeros((nq, nq), dtype=np.complex128) # link (i,j) -> (i+1,j)
     ly = np.zeros((nq, nq), dtype=np.complex128) # link (i,j) -> (i,j+1)
     worst = 1.
     for i in range(nq):
         for j in range(nq):
-            d, o = _link(V[i][j], V[(i+1) % nq][j], metric)
+            d, o = _link(V[i][j], V[(i+1) % nq][j], metric, px)
             lx[i, j] = d ; worst = min(worst, o)
-            d, o = _link(V[i][j], V[i][(j+1) % nq], metric)
+            d, o = _link(V[i][j], V[i][(j+1) % nq], metric, py)
             ly[i, j] = d ; worst = min(worst, o)
     # plaquette (i,j),(i+1,j),(i+1,j+1),(i,j+1), counterclockwise, as the
     # corners of topology.berry_curvature
@@ -220,7 +264,7 @@ def mesh_berry_fluxes(V, metric=None):
     return fluxes, worst
 
 
-def berry_fluxes(states, nq=NQ, metric=None, shift=(0., 0.)):
+def berry_fluxes(states, nq=NQ, metric=None, shift=(0., 0.), positions=None):
     """Return (fluxes, min_overlap) of the group of states returned by the
     callable states(q) on the points of mesh(nq, shift), as
     mesh_berry_fluxes returns them.
@@ -232,9 +276,10 @@ def berry_fluxes(states, nq=NQ, metric=None, shift=(0., 0.)):
     nq: number of points of the mesh along each reciprocal lattice vector.
     metric: None for the Euclidean inner product, or the diagonal of the
         inner product <a|S|b> as one real number per component.
-    shift: offset of the mesh in reduced coordinates, two numbers."""
+    shift: offset of the mesh in reduced coordinates, two numbers.
+    positions: the position convention of mesh_berry_fluxes, or None."""
     return mesh_berry_fluxes(states_on_mesh(states, nq=nq, shift=shift),
-                             metric=metric)
+                             metric=metric, positions=positions)
 
 
 def check_overlap(worst, tol, nq, what="groups of states", detail=""):
