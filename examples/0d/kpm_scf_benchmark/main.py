@@ -12,7 +12,7 @@ from pyqula import islands
 from pyqula.scftk.densitydensity_kpm import get_dm_kpm
 from pyqula.scftk.densitydensity import get_dc_energy, get_mf
 
-common = dict(maxerror=1e-4, mix=0.5, maxite=300, verbose=0,
+common = dict(tol=1e-4, mix=0.5, maxiter=300, verbose=0,
               return_total_energy=True)
 # load_mf only exists in the KPM engine, which otherwise starts from a
 # stale MF.pkl left in the directory; the exact engine (VJinteraction)

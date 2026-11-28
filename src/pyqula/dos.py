@@ -143,7 +143,7 @@ def calculate_dos_hkgen(hkgen,ks,ndos=100,delta=None,
           print("Hamiltonian is sparse, selecting sparse mode in DOS")
           is_sparse = True
   es = np.zeros((len(ks),hkgen(ks[0]).shape[0])) # empty list
-  tr = timing.Testimator("DOS",maxite=len(ks))
+  tr = timing.Testimator("DOS",maxiter=len(ks))
   if delta is None: delta = 5./len(ks) # automatic delta
   from . import parallel
   if is_sparse: # sparse Hamiltonian, per-k ARPACK call (not numba-batchable)
@@ -459,7 +459,7 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   from . import parallel
   numk = len(ks)
   if parallel.cores==1:
-    if info: tr = timing.Testimator("DOS",maxite=numk) # generate object
+    if info: tr = timing.Testimator("DOS",maxiter=numk) # generate object
     for ik in range(len(ks)): # loop over kpoints
       if info: tr.iterate()
       k = ks[ik]

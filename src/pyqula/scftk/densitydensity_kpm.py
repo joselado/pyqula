@@ -64,9 +64,9 @@ def refuse_kpm_keywords(given, integration):
 
 @mean_field_names
 def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
-        maxerror=1e-5, callback_mf=None, callback_dm=None, load_mf=True,
+        tol=1e-5, callback_mf=None, callback_dm=None, load_mf=True,
         compute_cross=True, compute_dd=True, verbose=1,
-        compute_anomalous=True, compute_normal=True, maxite=1000,
+        compute_anomalous=True, compute_normal=True, maxiter=1000,
         T=1e-7, callback_h=None,
         scale=None, npol=DEFAULT_NPOL, ne=None, cores=None, write=None,
         kpm_prec=None, fermi=None, kpm_radius=None, backend=None, **kwargs):
@@ -85,6 +85,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     sparse h0, replaces the KPM density matrix by backend.dm(h,needed),
     the ultracell states of ultracelltk.meanfield.SparseBackend, which is
     then also the fermi object when a filling is held."""
+    maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .densitydensity import (get_mf, mix_mf, diff_mf, update_hamiltonian,
             hamiltonian2dict, set_hoppings, SCF, random_hermitian_guess,
@@ -207,10 +208,10 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
             scf.iterations, scf.residual = ite, diff
             if write: inout.save(scf.mf, mf_file) # MF.pkl, unless write=False
             return scf
-        if maxite is not None and ite>=maxite:
+        if maxiter is not None and ite>=maxiter:
             scf.converged = False
             scf.iterations, scf.residual = ite, diff # for the error
-            print("No convergence has been reached in",maxite,"iterations, stopping")
+            print("No convergence has been reached in",maxiter,"iterations, stopping")
             return scf
         ite += 1
 

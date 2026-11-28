@@ -17,6 +17,6 @@ def test_island_long_range_scf_magnetization_matches_reference(tmp_path, monkeyp
     g = islands.get_geometry(name="honeycomb", n=2, nedges=3, rot=0.0)
     h = g.get_hamiltonian(has_spin=True)
     mf = meanfield.guess(h, mode="ferro")
-    scf = meanfield.Vinteraction(h, filling=0.5, U=3.0, V1=1.0, mf=mf, maxerror=1e-6)
+    scf = meanfield.Vinteraction(h, filling=0.5, U=3.0, V1=1.0, mf=mf, tol=1e-6)
     m = scf.hamiltonian.get_magnetization()
     assert np.isclose(np.sum(m), -2.9999999999999942, atol=1e-4)

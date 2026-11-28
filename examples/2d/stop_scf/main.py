@@ -11,7 +11,7 @@ g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian() # create hamiltonian of the system
 try:
     h = h.get_mean_field_hamiltonian(U=3.0,mf="antiferro",
-              maxite=3, # stop after this many iterations
+              maxiter=3, # stop after this many iterations
               verbose=1 # print info as a reference
               )
 except MeanFieldConvergenceError as error:

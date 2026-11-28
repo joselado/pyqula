@@ -56,3 +56,21 @@ def test_mu_is_fermi(method):
     def call(**k):
         return getattr(h,method)(mf="ferroZ",nk=4,**kw,**k)
     _check_alias(call,"mu","fermi",0.1)
+
+
+@pytest.mark.parametrize("old,new,value",[("maxite","maxiter",500),
+    ("maxerror","tol",1e-7)])
+def test_iteration_limit_and_tolerance(old,new,value):
+    h = _chain()
+    def call(**kw):
+        return h.get_mean_field_hamiltonian(U=2.,filling=0.5,mf="ferro",
+                nk=4,**kw)
+    _check_alias(call,old,new,value)
+
+
+def test_iteration_limit_of_the_spinless_loop():
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    def call(**kw):
+        return h.get_mean_field_hamiltonian(V1=1.,filling=0.5,mf="CDW",
+                nk=4,**kw)
+    _check_alias(call,"maxite","maxiter",500)

@@ -35,5 +35,5 @@ def test_the_spinless_public_route_still_runs():
     h = geometry.chain().get_supercell(2).get_hamiltonian(has_spin=False)
     mf = {(0, 0, 0): np.diag([0.5, -0.5]).astype(complex)}
     hh = h.get_mean_field_hamiltonian(V1=3., nk=6, T=1e-3, mu=0.5, mf=mf,
-            maxerror=1e-8, use_jax=True, solver="newton")
+            tol=1e-8, use_jax=True, solver="newton")
     assert hh is not None

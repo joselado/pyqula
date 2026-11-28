@@ -94,7 +94,7 @@ def test_a_mean_field_with_vr_has_the_symmetry_of_the_lattice():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian(has_spin=True)
     hmf = h.get_mean_field_hamiltonian(Vr=_coulomb, filling=0.5, nk=6,
-                                       mf="ferro", maxerror=1e-8)
+                                       mf="ferro", tol=1e-8)
     _assert_whole_shells(g, hmf.V, 5.0, 2)
 
 
@@ -103,7 +103,7 @@ def test_vinteraction_with_vr_keeps_whole_distance_shells():
     from pyqula.scftk.densitydensity import Vinteraction
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian(has_spin=False)
-    scf = Vinteraction(h, Vr=_coulomb, filling=0.5, nk=6, maxerror=1e-8)
+    scf = Vinteraction(h, Vr=_coulomb, filling=0.5, nk=6, tol=1e-8)
     _assert_whole_shells(g, scf.hamiltonian.V, 5.0, 1)
 
 

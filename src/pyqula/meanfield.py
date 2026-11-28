@@ -498,7 +498,7 @@ from .scftk.convergence import MeanFieldConvergenceError
 
 
 def _raising(engine):
-    """The engine as a public entry point: a loop that stops before maxerror
+    """The engine as a public entry point: a loop that stops before tol
     raises MeanFieldConvergenceError, as the get_*_mean_field_hamiltonian
     methods do, so an unconverged state is never returned silently. Pass
     check_convergence=False to get the SCF object back with

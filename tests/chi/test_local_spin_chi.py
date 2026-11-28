@@ -103,7 +103,7 @@ def test_spinon_bare_response_takes_the_same_numbers():
     from pyqula.hamiltonians import Hamiltonian
     np.random.seed(0)
     h = SpinonHamiltonian(geometry.chain()).get_mean_field_hamiltonian(
-            J1=1.0, nk=24, mix=0.3, maxerror=1e-5, maxite=2000)
+            J1=1.0, nk=24, mix=0.3, tol=1e-5, maxiter=2000)
     kw = dict(q=[0.2, 0., 0.], energies=np.linspace(0., 1., 5), delta=0.05,
               nk=40, RPA=False)
     out = h.get_spinchi_full(**kw)[1]

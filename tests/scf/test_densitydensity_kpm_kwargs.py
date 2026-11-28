@@ -31,7 +31,7 @@ def test_vinteraction_kpm_refuses_what_vinteraction_refuses(kwargs, error,
     monkeypatch.chdir(tmp_path) # a run that wrongly goes through saves MF.pkl
     h = _spinless_chain()
     common = dict(mf={(0,0,0): np.diag([0.3,-0.3]).astype(complex)}, nk=6,
-            maxite=2, verbose=0, load_mf=False)
+            maxiter=2, verbose=0, load_mf=False)
     for fun in (Vinteraction, Vinteraction_kpm):
         with pytest.raises(error, match=match):
             fun(h, **common, **kwargs)
@@ -44,7 +44,7 @@ def test_vinteraction_kpm_refuses_the_solvers_it_does_not_have(kwargs,
     """Vinteraction has these solvers, the KPM loop only plain mixing"""
     monkeypatch.chdir(tmp_path)
     with pytest.raises(TypeError, match="unexpected keyword"):
-        Vinteraction_kpm(_spinless_chain(), V1=1.0, nk=6, maxite=2,
+        Vinteraction_kpm(_spinless_chain(), V1=1.0, nk=6, maxiter=2,
                 verbose=0, load_mf=False, **kwargs)
 
 
@@ -56,4 +56,4 @@ def test_the_spinless_kpm_route_refuses_a_misspelled_keyword(monkeypatch,
     h = _spinless_chain()
     with pytest.raises(TypeError, match="unexpected keyword"):
         h.get_mean_field_hamiltonian(integration="kpm", V1=1.0, filing=0.25,
-                nk=6, maxite=2, verbose=0, load_mf=False)
+                nk=6, maxiter=2, verbose=0, load_mf=False)

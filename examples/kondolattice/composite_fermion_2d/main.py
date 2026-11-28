@@ -24,7 +24,7 @@ h = KondoLatticeHamiltonian(hc)
 Jp = 2.0 # J' in units of the hopping
 # half filling of a band with particle-hole symmetry: the Kondo insulator
 h2 = h.get_mean_field_hamiltonian(J=2*Jp, filling=0.5, nk=40,
-        mf=([Jp+0j], [0.0]), maxerror=1e-7)
+        mf=([Jp+0j], [0.0]), tol=1e-7)
 V = h2.hybridization[0].real
 print("hybridization V, f occupation, Lagrange multiplier")
 print(V, h2.local_occupation[0], h2.constraint_lambda[0])

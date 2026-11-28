@@ -223,6 +223,7 @@
 #   * symmetry and positive semi-definiteness of the tensor;
 #   * the BKT self-consistency T = (pi/8) D_s(T).
 import numpy as np
+from .. import keywords
 
 from .. import algebra
 from ..kpointstk.kmesh import kmesh
@@ -793,7 +794,8 @@ def _scalar_stiffness(D):
     return np.sqrt(d) if d>0. else 0.
 
 
-def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxite=60,maxexpand=20,
+@keywords.deprecated_keywords(maxite='maxiter')
+def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
         **kwargs):
     """Berezinskii-Kosterlitz-Thouless temperature of a 2d BdG Hamiltonian,
     from the Nelson-Kosterlitz criterion
@@ -832,7 +834,7 @@ def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxite=60,maxexpand=20,
                 "line T = (pi/8) D_s(T) at T="+str(tmax/2.)+", after doubling "
                 "the bracket "+str(maxexpand)+" times; pass a larger tmax")
     t1 = tmax
-    for i in range(maxite):
+    for i in range(maxiter):
         tm = (t0+t1)/2.
         if f(tm)>0.: t1 = tm
         else: t0 = tm

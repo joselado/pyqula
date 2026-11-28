@@ -138,7 +138,7 @@ from pyqula import geometry
 g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian()
 hscf,e = h.get_mean_field_hamiltonian(U=2.0,filling=0.5,mf="antiferro",
-        nk=8,maxerror=1e-4,return_total_energy=True,integration="qtci")
+        nk=8,tol=1e-4,return_total_energy=True,integration="qtci")
 ```
 
 For an insulator, `"qtci"` and the k-mesh sum agree. For a metal, the

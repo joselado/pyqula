@@ -27,7 +27,7 @@ def hmf():
     h.add_kane_mele(0.15)
     h.add_zeeman([0., 0., 3.0])
     return h.get_mean_field_hamiltonian(U=8.0, filling=0.5, mf="ferro",
-                                        nk=NK, maxerror=1e-10)
+                                        nk=NK, tol=1e-10)
 
 
 def _direct_chi0(h, q, z, T=1e-3):
@@ -96,7 +96,7 @@ def test_full_spin_basis_is_singular_in_a_collinear_magnet(hmf):
         rw.spin_kernel(spinless)
     chain = geometry.chain().get_hamiltonian()
     chain = chain.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="ferro",
-                                             nk=8, maxerror=1e-8)
+                                             nk=8, tol=1e-8)
     with pytest.raises(ValueError, match="two-dimensional"):
         rw.spin_response_chern(chain, LOWER, nq=4, nz=2, nk=8)
 

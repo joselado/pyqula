@@ -62,7 +62,7 @@ def test_grand_potential_is_stationary_in_the_hybridization():
     is stationary nowhere."""
     K = kondo_chain()
     scf = K.get_mean_field_hamiltonian(J=J, filling=FILLING, nk=NK,
-            mf=SEED, mix=0.3, maxerror=1e-8, maxite=5000)
+            mf=SEED, mix=0.3, tol=1e-8, maxiter=5000)
     assert scf is not None, "SCF did not converge"
     V = scf.hybridization.real.copy()
     lam = scf.constraint_lambda.copy()
@@ -85,7 +85,7 @@ def test_total_energy_is_the_grand_potential():
     neither the energy at T=0 nor the grand potential"""
     K = kondo_chain()
     h2, e = K.get_mean_field_hamiltonian(J=J, filling=FILLING, nk=NK, T=T,
-            mf=SEED, mix=0.3, maxerror=1e-10, maxite=5000,
+            mf=SEED, mix=0.3, tol=1e-10, maxiter=5000,
             return_total_energy=True)
     assert abs(h2.hybridization[0]) > 0.1 # the Kondo branch
     mu = K.get_dense().get_fermi4filling(FILLING, nk=NK) # as the SCF fixes it
@@ -117,7 +117,7 @@ def test_grand_potential_falls_with_mu_by_the_electron_count(monkeypatch):
         monkeypatch.setattr(KondoLatticeHamiltonian, "get_fermi4filling",
                 fixed_mu(mu))
         h2, e = K.get_mean_field_hamiltonian(J=J, filling=FILLING, nk=NK,
-                T=T, mf=seed, mix=0.3, maxerror=1e-10, maxite=5000,
+                T=T, mf=seed, mix=0.3, tol=1e-10, maxiter=5000,
                 return_total_energy=True)
         assert abs(h2.hybridization[0]) > 0.1 # the Kondo branch
         n = np.trace(h2.get_density_matrix(nk=NK, T=T)).real

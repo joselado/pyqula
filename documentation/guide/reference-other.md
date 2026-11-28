@@ -722,7 +722,7 @@ states, with `rebuild_basis=True`.
 
 Optional arguments:
 
-- U, V1, V2, V3, Vr, filling, mu, mf, T, mix, maxerror, maxite: as in
+- U, V1, V2, V3, Vr, filling, fermi, mf, T, mix, tol, maxiter: as in
   `h.get_mean_field_hamiltonian()`
 - J1, J2, J3, Jr: the spin-spin exchange, as in
   `h.get_mean_field_hamiltonian()`, for a spinful Hamiltonian

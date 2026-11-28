@@ -94,7 +94,7 @@ def test_mean_field_hamiltonian_qtci_smoke():
     g = geometry.honeycomb_lattice()
     np.random.seed(1)
     h, e = g.get_hamiltonian().get_mean_field_hamiltonian(
-            U=2.0, filling=0.5, mf="random", nk=4, maxerror=1e-3,
+            U=2.0, filling=0.5, mf="random", nk=4, tol=1e-3,
             verbose=0, return_total_energy=True, integration="qtci")
     assert h is not None
     assert np.isfinite(e)
@@ -200,7 +200,7 @@ def test_qtci_scf_loop_density_matrix_holds_filling():
         return dm
     np.random.seed(0)
     Vinteraction(_low_symmetry_metal(), U=1.0, filling=0.3, nk=8,
-            mf=None, load_mf=False, maxite=1, verbose=0,
+            mf=None, load_mf=False, maxiter=1, verbose=0,
             integration="qtci", callback_dm=capture)
     assert len(dms) > 0
     for dm in dms:
@@ -273,7 +273,7 @@ def test_qtci_scf_dm_is_complete():
     field never reads used to be reported as exactly zero."""
     g = geometry.honeycomb_lattice()
     scf = Vinteraction(g.get_hamiltonian(has_spin=True), U=1.0, filling=0.5,
-            mf="antiferro", nk=6, maxerror=1e-5, integration="qtci",
+            mf="antiferro", nk=6, tol=1e-5, integration="qtci",
             load_mf=False, verbose=0)
     ref = scf.hamiltonian.get_density_matrix(ds=[(0, 0, 0)], nk=80)[(0, 0, 0)]
     dm = scf.dm[(0, 0, 0)]
@@ -291,7 +291,7 @@ def test_qtci_total_energy_of_a_metal_is_the_triangle_one():
     h0 = geometry.square_lattice().get_hamiltonian(has_spin=True)
     nk = 8
     kw = dict(U=1e-6, filling=0.3, nk=nk, mf="ferro", T=1e-7,
-            return_total_energy=True, maxerror=1e-9, verbose=0)
+            return_total_energy=True, tol=1e-9, verbose=0)
     h, e = h0.copy().get_mean_field_hamiltonian(integration="qtci", **kw)
     ht, et = h0.copy().get_mean_field_hamiltonian(integration="triangle", **kw)
     assert abs(e-et) < 1e-6
@@ -353,7 +353,7 @@ def _scf_pair(model, nk, other="triangle"):
     for integration in ("qtci", other):
         np.random.seed(1)
         out.append(Vinteraction(h.copy(), nk=nk, integration=integration,
-            solver="broyden_mixing", maxerror=1e-8, load_mf=False,
+            solver="broyden_mixing", tol=1e-8, load_mf=False,
             write=False, verbose=0, **kw))
     return out
 

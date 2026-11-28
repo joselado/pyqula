@@ -15,7 +15,7 @@ def _run(axis, J1=-2.0, filling=0.2, nk=10):
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
     scf = _FUNCTION[axis](h, J1=J1, mf=_GUESS[axis], nk=nk,
-            maxerror=MAXERROR, mix=0.3, maxite=300, filling=filling)
+            tol=MAXERROR, mix=0.3, maxiter=300, filling=filling)
     assert scf.converged, f"SCF for axis {axis} did not converge"
     return scf
 
@@ -59,9 +59,9 @@ def test_jinteraction_single_axis_matches_dedicated_function():
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
     scf_ref = meanfield.SzSz(h, J1=-2.0, mf="ferroZ", nk=10,
-            maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
+            tol=MAXERROR, mix=0.3, maxiter=300, filling=0.2)
     scf_combined = meanfield.Jinteraction(h, J1z=-2.0, mf="ferroZ", nk=10,
-            maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
+            tol=MAXERROR, mix=0.3, maxiter=300, filling=0.2)
     assert scf_ref.converged and scf_combined.converged
     assert np.isclose(scf_ref.total_energy, scf_combined.total_energy,
             atol=1e-4), \
@@ -93,7 +93,7 @@ def test_jinteraction_random_direction_guess_gives_collinear_moment(seed):
     guess = h.copy()
     guess.add_exchange(0.1*v)
     scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0, mf=guess,
-            nk=10, maxerror=MAXERROR, mix=0.2, maxite=300, filling=0.2)
+            nk=10, tol=MAXERROR, mix=0.2, maxiter=300, filling=0.2)
     assert scf.converged
     m = np.mean(scf.hamiltonian.get_magnetization(), axis=0)
     assert np.linalg.norm(m) > 0.05, "no sizable ordered moment developed"
@@ -120,8 +120,8 @@ def test_sxsx_constrains_apply_in_the_lab_frame():
     leaving it alone."""
     g = geometry.chain()
     h1 = g.get_hamiltonian(has_spin=True)
-    scf1 = meanfield.SxSx(h1, J1=-2.0, mf="ferroX", nk=10, maxerror=MAXERROR,
-            mix=0.3, maxite=300, filling=0.2,
+    scf1 = meanfield.SxSx(h1, J1=-2.0, mf="ferroX", nk=10, tol=MAXERROR,
+            mix=0.3, maxiter=300, filling=0.2,
             constraints=["no_offplane_magnetism"])
     assert scf1.converged
     # mode="field" in this test: a constrain acts on the mean field, which
@@ -153,8 +153,8 @@ def test_sxsx_constrains_apply_in_the_lab_frame():
         out[(-1, 0, 0)] = (t[(-1, 0, 0)] + mf[(-1, 0, 0)])*phase \
                 - t[(-1, 0, 0)]
         return out
-    scf2 = meanfield.SxSx(h2, J1=-2.0, mf="ferroX", nk=10, maxerror=MAXERROR,
-            mix=0.3, maxite=300, filling=0.2,
+    scf2 = meanfield.SxSx(h2, J1=-2.0, mf="ferroX", nk=10, tol=MAXERROR,
+            mix=0.3, maxiter=300, filling=0.2,
             constraints=["no_inplane_magnetism"], callback_mf=pin_bond_phase)
     assert scf2.converged
     m2 = np.mean(np.abs(
@@ -174,8 +174,8 @@ def test_jinteraction_single_axis_converges_from_default_guess():
     this exact (J1x-only, filling=0.2) setup."""
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
-    scf = meanfield.Jinteraction(h, J1x=-2.0, nk=10, maxerror=MAXERROR,
-            mix=0.3, maxite=300, filling=0.2, mf=None)
+    scf = meanfield.Jinteraction(h, J1x=-2.0, nk=10, tol=MAXERROR,
+            mix=0.3, maxiter=300, filling=0.2, mf=None)
     assert scf.converged
     assert np.isclose(scf.total_energy, -0.7043362879187306, atol=1e-4), \
         scf.total_energy
@@ -226,5 +226,5 @@ def test_jinteraction_result_has_V_set():
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
     h2 = h.get_exchange_mean_field_hamiltonian(J1z=-2.0, mf="ferroZ", nk=10,
-            maxerror=MAXERROR, mix=0.3, filling=0.2)
+            tol=MAXERROR, mix=0.3, filling=0.2)
     assert h2.V is not None

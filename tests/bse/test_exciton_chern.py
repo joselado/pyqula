@@ -310,7 +310,7 @@ def _saturated_ferromagnet(nk):
     h.add_kane_mele(0.15)
     h.add_zeeman([0., 0., 3.0])
     return h.get_mean_field_hamiltonian(U=8.0, filling=0.5, mf="ferro",
-            nk=nk, maxerror=1e-10)
+            nk=nk, tol=1e-10)
 
 
 def test_gauge_changes_neither_the_states_nor_the_integer():
@@ -381,7 +381,7 @@ def test_an_imaginary_energy_is_refused_whatever_the_roundoff():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian(tij=[1.0, 0.3])
     h = h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="antiferro",
-            nk=6, maxerror=1e-10)
+            nk=6, tol=1e-10)
     kw = dict(bands=[9], nk=6, tda=False, max_memory=1.0)
     # with its own interaction the reference is stable
     v = mode_states(h, "exciton", Q=[0.21, 0.37, 0.], V=_hubbard(4.0, 2), **kw)

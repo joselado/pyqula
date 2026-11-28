@@ -16,7 +16,7 @@ from pyqula.spinon import get_hold_names
 
 
 def bond_field(g, **kwargs):
-    kw = dict(decoupling="bond", mix=0.5, maxerror=1e-7, T=0.01)
+    kw = dict(decoupling="bond", mix=0.5, tol=1e-7, T=0.01)
     kw.update(kwargs)
     return SpinonHamiltonian(g).get_mean_field_hamiltonian(**kw)
 
@@ -72,7 +72,7 @@ def dirac(triangular, J2=0.0, gutzwiller=1.0):
     g, ansatz = triangular
     if (J2, gutzwiller) not in _dirac:
         _dirac[(J2, gutzwiller)] = bond_field(g, J1=1.0, J2=J2,
-                ansatz=ansatz, nk=20, maxerror=1e-6, gutzwiller=gutzwiller,
+                ansatz=ansatz, nk=20, tol=1e-6, gutzwiller=gutzwiller,
                 T=0.01*gutzwiller, return_total_energy=True)
     return _dirac[(J2, gutzwiller)]
 
@@ -89,7 +89,7 @@ def test_chain_hopping_is_J_over_pi():
     assert np.allclose(h.local_occupation, 1.0, atol=1e-5)
     np.random.seed(0)
     hf = SpinonHamiltonian(geometry.chain()).get_mean_field_hamiltonian(
-            J1=1.0, nk=24, mix=0.3, maxerror=1e-5, maxite=2000)
+            J1=1.0, nk=24, mix=0.3, tol=1e-5, maxiter=2000)
     assert np.allclose(hoppings(hf), 3./(4.*np.pi), atol=2e-3), hoppings(hf)
 
 
@@ -107,13 +107,13 @@ def test_bond_decoupling_has_no_magnetic_channel():
     bond functional, with energy -J/4 per site."""
     g = geometry.chain().get_supercell(2)
     np.random.seed(1)
-    h, e = bond_field(g, J1=1.0, nk=100, maxerror=1e-6,
+    h, e = bond_field(g, J1=1.0, nk=100, tol=1e-6,
                       return_total_energy=True)
     assert np.max(np.abs(h.get_magnetization())) < 1e-8
     assert abs(e/2. + 0.25) < 1e-4, e/2.
     np.random.seed(1)
     hf = SpinonHamiltonian(g).get_mean_field_hamiltonian(J1=1.0, nk=100,
-            mix=0.3, maxerror=1e-6)
+            mix=0.3, tol=1e-6)
     assert np.max(np.abs(hf.get_magnetization())) > 0.5
 
 
@@ -255,7 +255,7 @@ def test_ansatz_holds_the_pi_flux_state_and_the_free_loop_does_not(triangular):
     def imag(h):
         return max(np.max(np.abs(np.array(m).imag))
                    for m in h.get_multihopping().get_dict().values())
-    kw = dict(J1=1.0, nk=20, maxerror=1e-6, mf=guess,
+    kw = dict(J1=1.0, nk=20, tol=1e-6, mf=guess,
               return_total_energy=True)
     free, ef = bond_field(g, **kw)
     assert ef/2. < eh/2. - 3e-3, (ef, eh)
@@ -324,7 +324,7 @@ def test_pair_ladder_is_refused_on_a_bond_state(monkeypatch):
             call()
     np.random.seed(0)
     hf = SpinonHamiltonian(g).get_mean_field_hamiltonian(J1=1.0, nk=24,
-            mix=0.3, maxerror=1e-5, maxite=2000)
+            mix=0.3, tol=1e-5, maxiter=2000)
     with pytest.raises(ValueError, match="decoupling='bond'"):
         hf.get_rpa_stiffness([0.1, 0., 0.])
     # on a state that is not a bond state the method is the one of
@@ -343,7 +343,7 @@ def test_pattern_hold_agrees_with_phases_hold_for_equivalent_bonds(triangular):
     assert np.allclose(hoppings(h), 1./np.pi, atol=1e-3), hoppings(h)
     g, ansatz = triangular
     h, e = bond_field(g, J1=1.0, J2=0.125, ansatz=ansatz, nk=20,
-                      maxerror=1e-6, hold="pattern", return_total_energy=True)
+                      tol=1e-6, hold="pattern", return_total_energy=True)
     t = hoppings(h)
     assert len(t) == 12 and np.ptp(t) < 1e-10
     href, eref = dirac(triangular, J2=0.125)
@@ -372,7 +372,7 @@ def test_pattern_hold_with_inequivalent_bonds():
                     if Jij != 0.: out.append(m[i, j]/Jij)
         return np.array(out)
     kw = dict(Jr=J, rcut=1.5, ansatz=g.get_hamiltonian(has_spin=True),
-              nk=50, maxerror=1e-6, T=0.02)
+              nk=50, tol=1e-6, T=0.02)
     h = bond_field(g, hold="pattern", **kw)
     r = ratios(h)
     assert len(r) == 8 and np.ptp(r.real) < 1e-10, r
@@ -464,8 +464,8 @@ def test_pattern_energy_is_the_bond_functional_on_inequivalent_bonds(
     g, J = modulated_dimer_chain()
     nk = 100
     h, e = bond_field(g, Jr=J, rcut=1.5, ansatz=g.get_hamiltonian(has_spin=True),
-                      hold="pattern", nk=nk, T=0.01*gutzwiller, maxerror=1e-8,
-                      maxite=3000, gutzwiller=gutzwiller,
+                      hold="pattern", nk=nk, T=0.01*gutzwiller, tol=1e-8,
+                      maxiter=3000, gutzwiller=gutzwiller,
                       return_total_energy=True)
     hop = {tuple(int(i) for i in d): np.array(m)
            for d, m in h.get_multihopping().get_dict().items()}
@@ -493,8 +493,8 @@ def test_energy_takes_out_the_lagrange_multiplier(gutzwiller):
         h = SpinonHamiltonian(g)
         if eps != 0.: h.add_onsite(eps)
         return h.get_mean_field_hamiltonian(J1=1.0, decoupling="bond",
-                nk=30, T=0.01*gutzwiller, mix=0.5, maxerror=1e-9,
-                maxite=3000, ansatz=g.get_hamiltonian(has_spin=True),
+                nk=30, T=0.01*gutzwiller, mix=0.5, tol=1e-9,
+                maxiter=3000, ansatz=g.get_hamiltonian(has_spin=True),
                 gutzwiller=gutzwiller, return_total_energy=True)
     (h0, e0), (h1, e1) = loop(0.), loop(0.3)
     lam0, lam1 = h0.constraint_lambda[0], h1.constraint_lambda[0]
@@ -516,7 +516,7 @@ def test_phases_energy_is_the_bond_functional_with_a_twisted_ansatz(
     g, ansatz = triangular
     nk = 20
     h, e = bond_field(g, J1=1.0, ansatz=twisted(ansatz), nk=nk,
-                      maxerror=1e-7, maxite=3000, return_total_energy=True)
+                      tol=1e-7, maxiter=3000, return_total_energy=True)
     field = 0. # 2|t_ij|^2/J_ij per bond with J_ij = 1, each bond seen twice
     for d, m in h.get_multihopping().get_dict().items():
         m = np.array(m)[0::2, 0::2]
@@ -536,7 +536,7 @@ def chain_in_field(b, J1=1.0, T=0.1, weiss=None, gutzwiller=1.0):
         h.add_zeeman(b if np.ndim(b) == 1 else [0., 0., b])
     return h.get_mean_field_hamiltonian(J1=J1, decoupling="bond", nk=100,
             ansatz=g.get_hamiltonian(has_spin=True), T=T, mix=0.3,
-            maxerror=1e-9, maxite=3000, weiss=weiss, gutzwiller=gutzwiller)
+            tol=1e-9, maxiter=3000, weiss=weiss, gutzwiller=gutzwiller)
 
 
 def test_bond_states_take_the_fast_routes_of_the_bubble(triangular):
@@ -630,7 +630,7 @@ def test_weiss_field_without_zeeman_field_follows_the_stiffness(triangular):
     g = geometry.chain().get_supercell(2)
     a = g.get_hamiltonian(has_spin=True)
     kw = dict(J1=1.0, ansatz=a, hold="pattern", nk=100, T=0.02,
-              maxerror=1e-5, maxite=2000)
+              tol=1e-5, maxiter=2000)
     assert bond_field(g, **kw).get_rpa_stiffness([0., 0., 0.], nk=101,
                                                  T=0.02) < -0.5
     m = bond_field(g, mf=seeded(a.get_dict()), weiss=True,
@@ -640,6 +640,6 @@ def test_weiss_field_without_zeeman_field_follows_the_stiffness(triangular):
     assert dirac(triangular)[0].get_rpa_stiffness(M, nk=31, delta=1e-3,
                                                   T=1e-3) > 0.1
     h = bond_field(g, J1=1.0, ansatz=ansatz, weiss=True, nk=20,
-                   mf=seeded(ansatz, 0.2), T=0.02, maxerror=1e-5,
-                   maxite=3000)
+                   mf=seeded(ansatz, 0.2), T=0.02, tol=1e-5,
+                   maxiter=3000)
     assert np.max(np.abs(h.get_magnetization())) < 1e-3

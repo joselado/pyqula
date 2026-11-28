@@ -20,7 +20,7 @@ for a in np.linspace(0.,.2,20): # loop over angles, in units of pi
   h.generate_spin_spiral(qspiral=[a,0.,0.],vector=[0.,1.,0.])
   mf = meanfield.guess(h,mode="ferroZ",fun=0.1) # initial guess
   scf = meanfield.hubbardscf(h,filling=0.1,nk=100,U=2.5,verbose=0,
-           mf=mf,mix=0.9,maxerror=1e-4)
+           mf=mf,mix=0.9,tol=1e-4)
   fo.write(str(a)+"    "+str(scf.total_energy)+"\n") # write
   print(a,scf.total_energy)
   angles.append(a)

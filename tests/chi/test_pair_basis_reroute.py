@@ -29,7 +29,7 @@ def _chain(**kw):
     g = geometry.chain().get_supercell(2)
     g.get_sublattice()
     return VJinteraction(g.get_hamiltonian(), filling=0.5, mf="antiferro",
-                         nk=NK, maxerror=1e-11, mix=0.3, maxite=3000,
+                         nk=NK, tol=1e-11, mix=0.3, maxiter=3000,
                          **kw).hamiltonian
 
 
@@ -76,7 +76,7 @@ def test_a_zero_dimensional_island_with_v1_is_not_site_local():
     g = geometry.chain().get_supercell(6)
     g.dimensionality = 0
     h = g.get_hamiltonian().get_mean_field_hamiltonian(V1=1.5, filling=0.1,
-            mf="ferro", nk=1, maxerror=1e-10, mix=0.3, maxite=3000)
+            mf="ferro", nk=1, tol=1e-10, mix=0.3, maxiter=3000)
     assert max(abs(h.get_vev("sz"))) > 0.1
     assert max(np.max(np.abs(m)) for m in
                spinchi._full_spin_U(h).values()) == 0.0

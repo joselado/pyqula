@@ -45,7 +45,7 @@ ws = np.linspace(0., 6., 301)
 for (Jp, U, scale) in [(2.0, -2.0, 1.0),
         (0.9, lambda q: -0.75*np.sin(np.pi*q[0]), 1.5)]:
     h2 = h.get_mean_field_hamiltonian(J=2*Jp, filling=0.5, nk=400,
-            mf=([Jp+0j], [0.0]), maxerror=1e-8)
+            mf=([Jp+0j], [0.0]), tol=1e-8)
     V = h2.hybridization[0].real*scale
     print("J' =", Jp, ", hybridization V times", scale, "=", V)
     em, ep, wp = bands(np.arange(4000)/4000, V)
@@ -79,7 +79,7 @@ for (Jp, U, scale) in [(2.0, -2.0, 1.0),
 # the local response: its integral is <S^- S^+> of one site, 1/4 for free
 # f fermions instead of the 1/2 of a spin one half
 h2 = h.get_mean_field_hamiltonian(J=4.0, filling=0.5, nk=400,
-        mf=([2.0+0j], [0.0]), maxerror=1e-8)
+        mf=([2.0+0j], [0.0]), tol=1e-8)
 wl = np.linspace(0., 60., 3001)
 (es, chil) = h2.get_moment_spinchi(energies=wl, nk=20, delta=delta, T=1e-3)
 print("integral of the local spectral weight (1/4 in the mean field)")

@@ -15,7 +15,7 @@ def _hubbard_dimer(U):
     g.dimensionality = 0
     h = g.get_hamiltonian(has_spin=True)
     return h.get_mean_field_hamiltonian(U=U, filling=0.5, mf="random",
-                                        maxerror=1e-8)
+                                        tol=1e-8)
 
 
 def test_bare_interaction_is_twice_the_stored_one():

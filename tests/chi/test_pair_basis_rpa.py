@@ -33,7 +33,7 @@ NK = 6
 def _neel(nk=NK, **kw):
     g = geometry.honeycomb_lattice()
     return VJinteraction(g.get_hamiltonian(), filling=0.5, mf="antiferro",
-                          nk=nk, maxerror=1e-10, mix=0.3, maxite=3000,
+                          nk=nk, tol=1e-10, mix=0.3, maxiter=3000,
                           **kw).hamiltonian
 
 
@@ -109,7 +109,7 @@ def test_goldstone_of_a_metal_ordered_by_v1_alone():
     mf = h.copy()
     mf.add_exchange([0., 0., 0.5])
     hm = VJinteraction(h, V1=1.1, filling=0.1, mf=mf, nk=nk, mix=0.2,
-                        maxerror=1e-10, maxite=3000).hamiltonian
+                        tol=1e-10, maxiter=3000).hamiltonian
     assert abs(hm.get_gap()) < 1e-6  # metallic
     assert abs(hm.get_vev("sz")[0]) > 0.05  # magnetic
     res = [_kernel_min_eigenvalue(hm, nk=nk, delta=d)
@@ -130,7 +130,7 @@ def test_it_reproduces_the_exact_saturated_ferromagnet_dispersion():
     mf = h.copy()
     mf.add_exchange([0., 0., 0.5])
     hm = VJinteraction(h, U=U, filling=nocc/(2.0*nk), mf=mf, nk=nk, mix=0.2,
-                        maxerror=1e-10, maxite=3000).hamiltonian
+                        tol=1e-10, maxiter=3000).hamiltonian
     ks = np.arange(nk)/nk
     eps = lambda k: -2.0*np.cos(2*np.pi*k)
     occ = np.argsort(eps(ks))[:nocc]
@@ -212,7 +212,7 @@ def test_a_non_collinear_state_keeps_its_goldstone_mode():
     mf.add_exchange(spiral)
     nk = 3
     hm = h.get_mean_field_hamiltonian(U=8.0, filling=0.5, mf=mf, nk=nk,
-                                       maxerror=1e-9, mix=0.2, maxite=3000)
+                                       tol=1e-9, mix=0.2, maxiter=3000)
     m = np.array([hm.get_vev("sx"), hm.get_vev("sy"), hm.get_vev("sz")]).T
     n = m/np.linalg.norm(m, axis=1)[:, None]
     assert 1 - np.min(np.abs(n@n[0])) > 0.4  # genuinely non-collinear
@@ -276,7 +276,7 @@ def test_an_ising_interaction_without_recorded_channels_is_refused():
     g = geometry.chain().get_supercell(2)
     g.get_sublattice()
     h = SzSz(g.get_hamiltonian(), J1=3.0, filling=0.5, mf="antiferro",
-             nk=NK, maxerror=1e-10, mix=0.3, maxite=3000).hamiltonian
+             nk=NK, tol=1e-10, mix=0.3, maxiter=3000).hamiltonian
     assert abs(h.get_vev("sz")[0]) > 0.1
     _, K0 = pairchi.pair_rpa_kernel(h, energies=np.array([0.0]), nk=NK)
     _, K = pairchi.pair_rpa_kernel(h, W=bare_interaction(h),

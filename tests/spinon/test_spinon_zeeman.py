@@ -24,7 +24,7 @@ def _magnetization(g, J1, zeeman, seed=0, nk=24):
     # level; now that the count is fixed exactly, a uniform per-site
     # filling follows the scalar iterate step for step.
     h2 = h.get_mean_field_hamiltonian(J1=J1, nk=nk, mix=0.1,
-            maxerror=1e-6, maxite=2000)
+            tol=1e-6, maxiter=2000)
     assert h2 is not None, "SCF did not converge"
     # mode="field" reads the magnetic term written in the Hamiltonian,
     # which is what these tests are about: they pin the sign and
@@ -108,7 +108,7 @@ def test_add_exchange_matches_add_zeeman():
     h = SpinonHamiltonian(g)
     h.add_exchange([0., 0., 0.3])
     h2 = h.get_mean_field_hamiltonian(J1=1.0, nk=24, mix=0.1,
-            maxerror=1e-6, maxite=2000)
+            tol=1e-6, maxiter=2000)
     assert h2 is not None
     assert np.allclose(h2.local_occupation, occ_zeeman, atol=1e-6)
     assert np.allclose(h2.get_magnetization(mode="field"), m_zeeman,
@@ -127,7 +127,7 @@ def test_induced_moment_points_against_b():
     h = SpinonHamiltonian(g)
     h.add_zeeman(list(b))
     h2 = h.get_mean_field_hamiltonian(J1=1.0, nk=24, mix=0.1,
-            maxerror=1e-6, maxite=2000)
+            tol=1e-6, maxiter=2000)
     assert h2 is not None, "SCF did not converge"
     bhat = b/np.linalg.norm(b)
     mv = h2.get_magnetization(nk=24).sum(axis=0) # induced <S>

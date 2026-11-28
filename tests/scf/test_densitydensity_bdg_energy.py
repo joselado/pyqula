@@ -33,7 +33,7 @@ def _scf(integration, mu=None, U=U, filling=FILLING):
     np.random.seed(1)
     scf = Vinteraction(_h0(), U=U, filling=filling, mu=mu, mf="swave",
             nk=NK, integration=integration, solver="broyden_mixing",
-            maxerror=1e-10, load_mf=False, write=False, verbose=0)
+            tol=1e-10, load_mf=False, write=False, verbose=0)
     assert scf.converged
     return scf
 
@@ -127,7 +127,7 @@ def test_bdg_mean_field_holds_the_filling_through_vjinteraction():
     VJinteraction, which finds its Fermi level in the same way"""
     np.random.seed(1)
     hscf = _h0().get_mean_field_hamiltonian(U=U, filling=FILLING,
-            mf="swave", nk=NK, maxerror=1e-9, verbose=0)
+            mf="swave", nk=NK, tol=1e-9, verbose=0)
     assert abs(hscf.get_filling(nk=NK)-FILLING) < 1e-6
     ref = _scf("ed").hamiltonian # the same state through Vinteraction
     assert abs(hscf.fermi-ref.fermi) < 1e-6
@@ -142,7 +142,7 @@ def test_bdg_mean_field_without_pairing_keeps_the_normal_fermi_level(
     that level plus mu N0, the same number a run at that fixed mu gives"""
     np.random.seed(1)
     kw = dict(U=2.0, mf="ferro", nk=NK, integration=integration,
-            solver="broyden_mixing", maxerror=1e-10, load_mf=False,
+            solver="broyden_mixing", tol=1e-10, load_mf=False,
             write=False, verbose=0)
     scf = Vinteraction(_h0(), filling=FILLING, **kw)
     assert scf.converged
@@ -203,7 +203,7 @@ def _swave(integration, U=-1.0, nk=32):
     np.random.seed(1)
     scf = Vinteraction(_h0(), U=U, filling=FILLING, mf="swave", nk=nk,
             integration=integration, solver="broyden_mixing",
-            maxerror=1e-9 if integration!="qtci" else 1e-8, load_mf=False,
+            tol=1e-9 if integration!="qtci" else 1e-8, load_mf=False,
             write=False, verbose=0)
     assert scf.converged
     dm = scf.hamiltonian.get_density_matrix(ds=[(0,0,0)], nk=nk, T=1e-7)
@@ -255,7 +255,7 @@ def test_nambu_normal_state_has_the_magnetization_of_the_normal_state(
         np.random.seed(1)
         scf = Vinteraction(h, U=2.0, filling=0.35, mf="ferro", nk=nk, T=0.,
                 integration=integ, solver="broyden_mixing",
-                maxerror=1e-9 if integ!="qtci" else 1e-8,
+                tol=1e-9 if integ!="qtci" else 1e-8,
                 load_mf=False, write=False, verbose=0)
         assert scf.converged
         out.append(scf)

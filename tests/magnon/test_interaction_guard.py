@@ -104,8 +104,8 @@ def test_a_converged_exchange_mean_field_is_accepted_end_to_end():
     g = geometry.chain().get_supercell(2)
     g.get_sublattice()
     hmf = VJinteraction(g.get_hamiltonian(), J1=3.0, filling=0.5,
-                        mf="antiferro", nk=NK, maxerror=1e-10, mix=0.3,
-                        maxite=2000).hamiltonian
+                        mf="antiferro", nk=NK, tol=1e-10, mix=0.3,
+                        maxiter=2000).hamiltonian
     assert abs(hmf.get_vev("sz")[0]) > 0.1  # it did order
     assert hmf.get_goldstone_residual(nk=NK) < 1e-8
     hmf.Vchannels = None
@@ -123,8 +123,8 @@ def test_the_ising_kernel_really_would_have_been_gapped():
     in the error message and the roadmap stays true."""
     g = geometry.honeycomb_lattice()
     scf = VJinteraction(g.get_hamiltonian(), J1=3.0, filling=0.5,
-                         mf="antiferro", nk=NK, maxerror=1e-8, mix=0.3,
-                         maxite=2000)
+                         mf="antiferro", nk=NK, tol=1e-8, mix=0.3,
+                         maxiter=2000)
     es = scf.hamiltonian.get_magnon_energies(nk=NK, check_su2=False,
                                              transverse=False, n=1)
     assert es[0].real > 1.0  # a gap of order J where zero was required
@@ -172,8 +172,8 @@ def test_the_site_basis_rpa_still_has_its_goldstone_mode_for_isotropic_j():
     g = geometry.honeycomb_lattice()
     nk = NK
     scf = VJinteraction(g.get_hamiltonian(), J1=3.0, filling=0.5,
-                         mf="antiferro", nk=nk, maxerror=1e-10, mix=0.3,
-                         maxite=3000)
+                         mf="antiferro", nk=nk, tol=1e-10, mix=0.3,
+                         maxiter=3000)
     hmf = scf.hamiltonian
     assert len(hmf.V) > 1  # non-onsite, i.e. what the RPA gate rejects
     assert _rpa_kernel_min_eigenvalue(hmf, nk) < 1e-6  # Goldstone
@@ -203,7 +203,7 @@ def test_the_site_basis_rpa_has_no_vertex_at_all_for_a_v1_ordered_magnet():
     mf.add_exchange(0.5*v)
     nk = 200  # a 1d Stoner instability at low filling needs a fine mesh
     scf = VJinteraction(h, V1=1.1, filling=0.1, mf=mf, nk=nk, mix=0.2,
-                         maxerror=1e-8, maxite=1000)
+                         tol=1e-8, maxiter=1000)
     hmf = scf.hamiltonian
     assert abs(hmf.get_vev("sz")[0]) > 0.05  # genuinely magnetic
     V = {d: 2*np.abs(m) for d, m in hmf.V.items()}

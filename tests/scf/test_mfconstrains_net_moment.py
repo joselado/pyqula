@@ -111,7 +111,7 @@ def test_an_antiferromagnet_is_unchanged():
     field nor the loop that converges to it"""
     h = geometry.honeycomb_lattice().get_hamiltonian() # spinful
     kw = dict(U=3.0, filling=0.5, mf="antiferro", nk=6, mix=0.5,
-            maxerror=1e-8)
+            tol=1e-8)
     free = VJinteraction(h, **kw)
     assert free.converged
     B = _fields(free.mf[(0, 0, 0)])

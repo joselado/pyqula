@@ -18,7 +18,7 @@ def test_vjinteraction_kpm_holds_the_requested_filling_at_finite_T(
     h0 = geometry.chain().get_hamiltonian(has_spin=True)
     nk, T, filling = 30, 0.05, 0.1
     scf = VJinteraction(h0, U=0.2, filling=filling, T=T, nk=nk,
-            integration="kpm", npol=300, mix=0.5, maxite=100, verbose=0)
+            integration="kpm", npol=300, mix=0.5, maxiter=100, verbose=0)
     assert scf.converged
     dm = scf.hamiltonian.get_density_matrix(ds=[(0,0,0)], nk=nk, T=T)
     nelec = np.trace(dm[(0,0,0)]).real

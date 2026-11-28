@@ -9,7 +9,7 @@ def get(T):
     g = geometry.chain()
     h = g.get_hamiltonian() # create hamiltonian of the system
     h.turn_nambu()
-    h = h.get_mean_field_hamiltonian(U=-.6,nk=100,T=T,mf="random",maxerror=1e-6)
+    h = h.get_mean_field_hamiltonian(U=-.6,nk=100,T=T,mf="random",tol=1e-6)
     return h.get_gap()/2. # return the SC gap
     
 Tmax = get(0.) # maximum gap

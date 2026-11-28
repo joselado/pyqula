@@ -52,7 +52,7 @@ def _ferromagnet(nk, lam=0.15, B=3.0, U=8.0, imbalance=0.0):
     h.add_zeeman([0., 0., B])
     if imbalance != 0.: h.add_sublattice_imbalance(imbalance)
     return h.get_mean_field_hamiltonian(U=U, filling=0.5, mf="ferro",
-            nk=nk, maxerror=1e-10)
+            nk=nk, tol=1e-10)
 
 
 @functools.lru_cache(maxsize=None)
@@ -62,7 +62,7 @@ def _ferrimagnet(nk, lam=0.15):
     h.add_kane_mele(lam)
     h.add_zeeman([0., 0., 0.3])
     return h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="ferro",
-            nk=nk, maxerror=1e-10, mix=0.3, maxite=3000)
+            nk=nk, tol=1e-10, mix=0.3, maxiter=3000)
 
 
 @functools.lru_cache(maxsize=None)
@@ -70,7 +70,7 @@ def _antiferromagnet(nk):
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian(tij=[1.0, 0.3])
     return h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="antiferro",
-            nk=nk, maxerror=1e-10)
+            nk=nk, tol=1e-10)
 
 
 def _scrambled(seed):

@@ -21,7 +21,7 @@ from pyqula import meanfield
 hubbard = meanfield.hubbardscf
 filling = 0.5
 mf = meanfield.guess(h,mode="antiferro")
-scf = hubbard(h,nk=5,U=U,filling=filling,mf=mf,solver="plain",maxerror=1e-5,
+scf = hubbard(h,nk=5,U=U,filling=filling,mf=mf,solver="plain",tol=1e-5,
         verbose=1)
 #scf = hubbard(h,nk=10,U=U,filling=filling,mf=scf.mf,solver="broyden1")
 h = scf.hamiltonian # get the Hamiltonian

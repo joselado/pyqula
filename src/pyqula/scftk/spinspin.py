@@ -281,7 +281,7 @@ def _rotate_dict(dd, vector, angle):
 @exchange_names
 def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
         J1z=0.0, J2z=0.0, J3z=0.0, Jxr=None, Jyr=None, Jzr=None,
-        mf=None, filling=0.5, fermi=None, mix=0.3, nk=8, maxerror=1e-5, maxite=1000,
+        mf=None, filling=0.5, fermi=None, mix=0.3, nk=8, tol=1e-5, maxiter=1000,
         T=1e-7, verbose=0, constraints=[]):
     """Self-consistent anisotropic exchange mean field,
     H = sum Jx Sx_i Sx_j + Jy Sy_i Sy_j + Jz Sz_i Sz_j,
@@ -320,6 +320,7 @@ def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
     scf.total_energy subtracts the double counting of both the normal and
     the anomalous mean field (see _run_anisotropic_scf's total-energy
     tail), so it is the mean-field energy of a paired state too."""
+    maxerror = tol # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy
     h1 = h0.get_multicell().get_dense()
@@ -328,7 +329,7 @@ def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
     vx = _build_v(h1, J1x, J2x, J3x, Jxr, nd=nd)
     vy = _build_v(h1, J1y, J2y, J3y, Jyr, nd=nd)
     return _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
-            maxerror, maxite, T, verbose, constraints)
+            maxerror, maxiter, T, verbose, constraints)
 
 
 def _build_density_v(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None, nd=None,
@@ -374,8 +375,8 @@ def _build_density_v(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None, nd=None,
 # with "unset" (see the use_jax branch below)
 _T_UNSET = object()
 
-# the same for maxite: the numpy loop stops at 1000 iterations and the jax
-# engine at its own 2000, and maxite=None (no limit) must stay reachable
+# the same for maxiter: the numpy loop stops at 1000 iterations and the jax
+# engine at its own 2000, and maxiter=None (no limit) must stay reachable
 _MAXITE_UNSET = object()
 
 # the density-matrix backends of the numpy engine, integration=, and those
@@ -390,8 +391,8 @@ _SPARSE_ENGINE = ("kpm", "ultracell")
 @mean_field_names
 def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         J1=0.0, J2=0.0, J3=0.0, Jr=None, J1x=0.0, J1y=0.0, J1z=0.0,
-        mf=None, filling=0.5, fermi=None, mix=None, nk=8, maxerror=1e-5,
-        maxite=_MAXITE_UNSET, T=_T_UNSET, verbose=0, constraints=[],
+        mf=None, filling=0.5, fermi=None, mix=None, nk=8, tol=1e-5,
+        maxiter=_MAXITE_UNSET, T=_T_UNSET, verbose=0, constraints=[],
         integration="ed", scale=None, npol=None, ne=None, cores=None,
         kpm_prec=None, kpm_radius=None, use_jax=False, solver=None,
         gmres_tol=None, gmres_restart=None, kick_steps=None, rcut=None,
@@ -643,6 +644,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     matrices are the engine's own, sparse on the sparse KPM path. Not
     available with use_jax=True, for the same reason `constraints` is
     not."""
+    maxerror = tol # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy/non-jax below -- checked first so the NotImplemented-sentinel contract holds regardless of use_jax
@@ -683,12 +685,12 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         # needs finite smearing away from degeneracies); an explicitly
         # passed T (including literally 1e-7) is always forwarded as-is
         T_jax = None if T is _T_UNSET else T
-        maxite_jax = 2000 if maxite is None or maxite is _MAXITE_UNSET \
-                else maxite
+        maxite_jax = 2000 if maxiter is None or maxiter is _MAXITE_UNSET \
+                else maxiter
         return VJinteraction_jax(h0, V1=V1, V2=V2, V3=V3, U=U, Vr=Vr, rcut=rcut,
                 J1=J1, J2=J2, J3=J3, Jr=Jr, J1x=J1x, J1y=J1y, J1z=J1z,
-                mf=mf, filling=filling, fermi=mu, nk=nk, maxerror=maxerror,
-                maxite=maxite_jax, T=T_jax, mix=mix, verbose=verbose,
+                mf=mf, filling=filling, fermi=mu, nk=nk, tol=maxerror,
+                maxiter=maxite_jax, T=T_jax, mix=mix, verbose=verbose,
                 solver="newton" if solver is None else solver,
                 gmres_tol=1e-6 if gmres_tol is None else gmres_tol,
                 gmres_restart=20 if gmres_restart is None else gmres_restart,
@@ -715,7 +717,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
                 kpm_prec=kpm_prec, kpm_radius=kpm_radius), integration)
     T = 1e-7 if T is _T_UNSET else T
     mix = 0.3 if mix is None else mix # the plain-mixing factor
-    maxite = 1000 if maxite is _MAXITE_UNSET else maxite
+    maxiter = 1000 if maxiter is _MAXITE_UNSET else maxiter
     h1 = h0.get_multicell()
     if integration == "ultracell": h1.turn_sparse() # the sparse engine,
     # which a supercell solved in its ultracell states always takes
@@ -747,7 +749,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         vz = (MultiHopping(vz) + MultiHopping(vd)).get_dict()
         vd = None
     scf = _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
-            maxerror, maxite, T, verbose, constraints, vd=vd,
+            maxerror, maxiter, T, verbose, constraints, vd=vd,
             vz_exchange=vz_exchange, vd_reference=vd_reference,
             integration=integration, scale=scale, npol=npol, ne=ne,
             cores=cores, kpm_prec=kpm_prec, kpm_radius=kpm_radius,
@@ -941,7 +943,7 @@ def _rot_dm(dd, R):
 
 
 def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
-        maxerror, maxite, T, verbose, constraints, vd=None, vz_exchange=None,
+        maxerror, maxiter, T, verbose, constraints, vd=None, vz_exchange=None,
         vd_reference=None, integration="ed", scale=None, npol=None, ne=None, cores=None,
         kpm_prec=None, kpm_radius=None, callback_mf=None):
     """Shared SCF core for Jinteraction/VJinteraction: decouples the
@@ -1155,7 +1157,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # which previously recomputed R.conj().T -- once for the forward
         # rotation, again explicitly at each of that channel's two call
         # sites in compute_mf/the total-energy tail -- on every one of the
-        # maxite SCF iterations for a rotation that never changes)
+        # maxiter SCF iterations for a rotation that never changes)
         if vx_active:
             Rx = build_rotation_matrix(1, **_AXIS_ROTATION["x"]); Rxd = Rx.conj().T
         if vy_active:
@@ -1688,7 +1690,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 # lam_state[0] both already advanced (via the f() calls
                 # above), so this is exactly equivalent to just continuing
                 # the outer fixed-point loop for another iteration from
-                # here, bounded by the same maxite check below as always.
+                # here, bounded by the same maxiter check below as always.
             elif bdg_fermi is not None:
                 # the last call moved the offset one more step, so its
                 # charge is checked again, as for the array filling above
@@ -1698,9 +1700,9 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             else:
                 scf.converged = True
                 break
-        if maxite is not None and ite >= maxite:
+        if maxiter is not None and ite >= maxiter:
             scf.converged = False
-            print("No convergence has been reached in", maxite, "iterations, stopping")
+            print("No convergence has been reached in", maxiter, "iterations, stopping")
             break
         ite += 1
     scf.iterations, scf.residual = ite, diff # as reached, for the error

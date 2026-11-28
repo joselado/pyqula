@@ -98,7 +98,7 @@ def test_the_stored_mean_field_interaction_of_vr0_is_the_one_of_u():
     what h.get_bse() screens by default, so Vr(0) must be stored as U is,
     on the up-down entries of the site"""
     h = _gapped()
-    kw = dict(filling=0.5, nk=8, mf="ferro", maxerror=1e-10, verbose=0)
+    kw = dict(filling=0.5, nk=8, mf="ferro", tol=1e-10, verbose=0)
     a = h.get_mean_field_hamiltonian(U=2.0, **kw)
     b = h.get_mean_field_hamiltonian(Vr=_onsite(2.0), rcut=0.5, **kw)
     _same(a.V, b.V)

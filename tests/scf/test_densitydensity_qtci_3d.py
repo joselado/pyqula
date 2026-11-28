@@ -65,7 +65,7 @@ def test_qtci_scf_reaches_the_tetrahedron_state_of_the_cubic_ferromagnet():
         np.random.seed(1)
         out.append(Vinteraction(h.copy(), nk=8, integration=integration,
             U=10.0, filling=0.3, mf="ferro", T=1e-3,
-            solver="broyden_mixing", maxerror=1e-8, load_mf=False,
+            solver="broyden_mixing", tol=1e-8, load_mf=False,
             write=False, verbose=0))
     sq, st = out
     assert sq.converged and st.converged

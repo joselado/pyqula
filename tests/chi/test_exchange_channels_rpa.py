@@ -53,7 +53,7 @@ def _kernel_min_eigenvalue(h, nk=NK, delta=1e-4, q=(0., 0., 0.)):
 def _neel(nk=NK, **kw):
     g = geometry.honeycomb_lattice()
     scf = VJinteraction(g.get_hamiltonian(), filling=0.5, mf="antiferro",
-                         nk=nk, maxerror=1e-10, mix=0.3, maxite=3000, **kw)
+                         nk=nk, tol=1e-10, mix=0.3, maxiter=3000, **kw)
     return scf.hamiltonian
 
 

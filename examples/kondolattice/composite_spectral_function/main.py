@@ -38,7 +38,7 @@ Jp = 2.0 # J' of the paper, in units of the hopping
 # half filling is the Kondo insulator: the chemical potential and the
 # Lagrange multiplier are zero by particle-hole symmetry
 h2 = h.get_mean_field_hamiltonian(J=2*Jp, filling=0.5, nk=400,
-        mf=([Jp+0j], [0.0]), maxerror=1e-8)
+        mf=([Jp+0j], [0.0]), tol=1e-8)
 V = h2.hybridization[0].real
 
 # 1) the gap equation
@@ -74,7 +74,7 @@ print((2*V/(3*Jp))**2, np.trapezoid(A["FF"][0], es))
 
 # 3) strong coupling: the bands at eps_k = 0 are at +-V
 hs = h.get_mean_field_hamiltonian(J=2*10.0, filling=0.5, nk=200,
-        mf=([10.0+0j], [0.0]), maxerror=1e-8)
+        mf=([10.0+0j], [0.0]), tol=1e-8)
 print("V/J' at J' = 10 t (1 at strong coupling)")
 print(hs.hybridization[0].real/10.0)
 es = np.linspace(0., 20., 2001)

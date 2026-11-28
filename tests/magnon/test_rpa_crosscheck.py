@@ -43,7 +43,7 @@ def test_tdhf_and_rpa_magnons_agree_for_an_onsite_hubbard_antiferromagnet():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()
     hmf = h.get_mean_field_hamiltonian(U=3.0, filling=0.5, mf="antiferro",
-                                        nk=NK, maxerror=1e-10)
+                                        nk=NK, tol=1e-10)
     for q in ([0.1, 0., 0.], [0.2, 0., 0.]):
         tdhf = hmf.get_magnon_energies(nk=NK, Q=q, n=1)[0].real
         rpa = _rpa_acoustic_magnon(hmf, q)

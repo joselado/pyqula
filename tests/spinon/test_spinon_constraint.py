@@ -24,7 +24,7 @@ def test_local_occupation_is_one_everywhere_uniform_chain():
     g = geometry.chain()
     h = SpinonHamiltonian(g)
     h2 = h.get_mean_field_hamiltonian(J1=1.0, nk=24, mix=0.3,
-            maxerror=1e-5, maxite=2000)
+            tol=1e-5, maxiter=2000)
     assert h2 is not None, "SCF did not converge"
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3), h2.local_occupation
 
@@ -38,13 +38,13 @@ def test_local_occupation_is_one_everywhere_nonuniform_supercell():
     g = geometry.chain().get_supercell(2)
     h = SpinonHamiltonian(g)
     h2 = h.get_mean_field_hamiltonian(J1=1.0, nk=24, mix=0.3,
-            maxerror=1e-5, maxite=2000)
+            tol=1e-5, maxiter=2000)
     assert h2 is not None, "SCF did not converge"
     assert len(h2.local_occupation) == 2
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3), h2.local_occupation
 
 
-def _run_chain(seed, J1, maxerror=1e-6):
+def _run_chain(seed, J1, tol=1e-6):
     """Shared helper: converged (Hamiltonian, total_energy/site) for the
     1-site-unit-cell chain -- translationally uniform, so it has a unique
     self-consistent RVB solution (see test_energy_scales_linearly_with_J's
@@ -64,7 +64,7 @@ def _run_chain(seed, J1, maxerror=1e-6):
     # That is the mixing, not the physics -- the same seed converges to the
     # same energy as every other one at 0.1.
     h2, etot = h.get_mean_field_hamiltonian(J1=J1, nk=24, mix=0.1,
-            maxerror=maxerror, maxite=4000, return_total_energy=True)
+            tol=maxerror, maxiter=4000, return_total_energy=True)
     assert h2 is not None, "SCF did not converge"
     return h2, etot/len(g.r)
 

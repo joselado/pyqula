@@ -383,7 +383,7 @@ def write_magnetization(mag):
 #def selfconsistency(h,g=1.0,nkp = 100,filling=0.5,mix=0.2,
 #                  maxerror=1e-05,silent=False,mf=None,nk=None,
 #                  smearing=None,fermi_shift=0.0,save=True,
-#                  mode="Hubbard",energy_cutoff=None,maxite=1000,
+#                  mode="Hubbard",energy_cutoff=None,maxiter=1000,
 #                  broyden=False,callback=None,**kwargs):
 #  """ Solve a generalized selfcnsistent problem"""
 #  if nk is not None: nkp = nk # redefine
@@ -449,7 +449,7 @@ def write_magnetization(mag):
 #      print("Error in SCF =",scf.error)
 #      print("Fermi energy =",scf.fermi)
 #      print("Gap =",scf.gap)
-#    if scf.error<maxerror or os.path.exists("STOP") or scf.iteration==maxite: 
+#    if scf.error<maxerror or os.path.exists("STOP") or scf.iteration==maxiter: 
 #      stop_scf = True # stop the calculation after the next iteration
 #      scf.mixing = 1.0 # last iteration with mixing one
 #      scf.smearing = None # last iteration without smearing

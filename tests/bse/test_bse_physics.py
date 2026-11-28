@@ -69,7 +69,7 @@ def test_mean_field_hamiltonian_carries_its_own_interaction():
     h0 = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h0.add_sublattice_imbalance(0.6)
     h = h0.get_mean_field_hamiltonian(U=1.5, filling=0.5, mf="antiferro",
-                                      nk=6, maxerror=1e-6)
+                                      nk=6, tol=1e-6)
     es = h.get_exciton_energies(nk=4, n=4)
     assert len(es) == 4
     assert np.all(np.real(es) > 0.)

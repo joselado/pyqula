@@ -56,7 +56,7 @@ def _magnet(lam):
     h.add_kane_mele(lam)
     h.add_zeeman([0., 0., 3.0])
     hmf = h.get_mean_field_hamiltonian(U=8.0, filling=0.5, mf="ferro",
-            nk=NK, maxerror=1e-10)
+            nk=NK, tol=1e-10)
     assert np.allclose(np.real(hmf.get_vev("sz")), -1., atol=1e-8)
     return hmf
 
@@ -191,7 +191,7 @@ def test_route_3_selects_the_sector_of_a_ferrimagnet():
     h.add_kane_mele(0.15)
     h.add_zeeman([0., 0., 0.3])
     h = h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="ferro", nk=NK,
-            maxerror=1e-10, mix=0.3, maxite=3000)
+            tol=1e-10, mix=0.3, maxiter=3000)
     r0, r1 = [bt.magnon_chern(h, bands=[b], nq=NQ, shift=SHIFT, nk=NK,
               full_output=True) for b in (0, 1)]
     c1 = [round(r0.chern), round(r1.chern)]

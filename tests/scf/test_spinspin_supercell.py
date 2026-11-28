@@ -19,7 +19,7 @@ def test_szsz_supercell_matches_minimal_cell():
     nk0 = 60
 
     h1 = g.get_hamiltonian(has_spin=True)
-    scf1 = meanfield.SzSz(h1, J1=-2.0, mf="ferroZ", nk=nk0, maxerror=MAXERROR,
+    scf1 = meanfield.SzSz(h1, J1=-2.0, mf="ferroZ", nk=nk0, tol=MAXERROR,
             mix=0.3, filling=0.2)
     assert scf1.converged
     m1 = scf1.hamiltonian.get_magnetization()
@@ -28,7 +28,7 @@ def test_szsz_supercell_matches_minimal_cell():
         gn = g.get_supercell(n)
         hn = gn.get_hamiltonian(has_spin=True)
         scfn = meanfield.SzSz(hn, J1=-2.0, mf="ferroZ", nk=nk0//n,
-                maxerror=MAXERROR, mix=0.3, filling=0.2)
+                tol=MAXERROR, mix=0.3, filling=0.2)
         assert scfn.converged
         assert np.isclose(scf1.total_energy, scfn.total_energy/n, atol=1e-5), \
             (n, scf1.total_energy, scfn.total_energy/n)
@@ -46,14 +46,14 @@ def test_jinteraction_supercell_matches_minimal_cell():
 
     h1 = g.get_hamiltonian(has_spin=True)
     scf1 = meanfield.Jinteraction(h1, J1x=-2.0, J1y=-2.0, J1z=-2.0,
-            mf="ferroZ", nk=nk0, maxerror=MAXERROR, mix=0.2, maxite=300,
+            mf="ferroZ", nk=nk0, tol=MAXERROR, mix=0.2, maxiter=300,
             filling=0.2)
     assert scf1.converged
 
     g2 = g.get_supercell(2)
     h2 = g2.get_hamiltonian(has_spin=True)
     scf2 = meanfield.Jinteraction(h2, J1x=-2.0, J1y=-2.0, J1z=-2.0,
-            mf="ferroZ", nk=nk0//2, maxerror=MAXERROR, mix=0.2, maxite=300,
+            mf="ferroZ", nk=nk0//2, tol=MAXERROR, mix=0.2, maxiter=300,
             filling=0.2)
     assert scf2.converged
     assert np.isclose(scf1.total_energy, scf2.total_energy/2, atol=1e-5), \
@@ -84,7 +84,7 @@ def test_vjinteraction_nambu_supercell_consistency():
         h.add_exchange([0.3, 0., 0.])
         h.turn_nambu()
         return meanfield.VJinteraction(h, V1=-2.0, J1=-1.0, filling=0.3,
-                mf="random", nk=nk, maxerror=MAXERROR, mix=0.15, maxite=1000)
+                mf="random", nk=nk, tol=MAXERROR, mix=0.15, maxiter=1000)
 
     scf1 = run(g, nk0)
     assert scf1.converged

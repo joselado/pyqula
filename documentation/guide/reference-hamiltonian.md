@@ -1747,7 +1747,7 @@ and with `mode="finite_difference"`.
 Return the Berezinskii-Kosterlitz-Thouless temperature of a 2D BdG
 Hamiltonian, from the Nelson-Kosterlitz condition
 $T_{\rm BKT} = (\pi/8)D_s(T_{\rm BKT})$, with $|\Delta|$ kept fixed. Arguments
-`nk=20`, `tmax=None`, `tol=1e-6`, `maxite=60`, `maxexpand=20`, and `gauge`.
+`nk=20`, `tmax=None`, `tol=1e-6`, `maxiter=60`, `maxexpand=20`, and `gauge`.
 `tmax` is the upper end of the search, $(\pi/8)D_s(0)$ by default; it is
 doubled up to `maxexpand` times if needed, and if no crossing is found the
 method raises `ValueError`. Returns a number.
@@ -2194,7 +2194,7 @@ Optional arguments:
   `h.get_mean_field_hamiltonian()`; `Jr(0)` is an onsite term
   $J_r(0)S^z_iS^z_i/2$, so a coupling between bonds must be zero at zero
   distance
-- filling, mf, nk, maxerror, mix, constraints: as in
+- filling, mf, nk, tol, mix, constraints: as in
   `h.get_mean_field_hamiltonian()`
 - return_total_energy=False: also return the total energy
 
@@ -2217,7 +2217,7 @@ Optional arguments:
   neighbor couplings for each spin component
 - Jxr, Jyr, Jzr=None: couplings as a function of the distance, one per
   component
-- mf, filling, nk, maxerror, mix, constraints: as above
+- mf, filling, nk, tol, mix, constraints: as above
 
 It also works for BdG Hamiltonians, with the normal and the pairing
 channels. An exchange interaction can give superconductivity: for example
@@ -2249,7 +2249,7 @@ Optional arguments:
   `None` means 5 in a periodic system and all pairs in a finite one
 - J1x, J1y, J1z = 0.: anisotropic correction to $J_1$, only for first
   neighbors (the first-neighbor $J_z$ is $J_1+J_{1z}$)
-- mf, filling, nk, maxerror, mix, constraints: as above
+- mf, filling, nk, tol, mix, constraints: as above
 - integration="ed": the density matrix of each iteration is computed by
   exact diagonalization. `"kpm"` uses a Chebyshev (KPM) expansion instead,
   for systems too large to diagonalize. With `is_sparse=True` in
@@ -2266,7 +2266,7 @@ Optional arguments:
   (see [Kernel polynomial method](kpm.md))
 - `use_jax=True, solver=...`: find the self-consistent solution with a
   nonlinear solver instead of simple mixing. `"newton"` is the default and
-  `"error_gradient"` the most robust. They can stop before `maxerror`, and
+  `"error_gradient"` the most robust. They can stop before `tol`, and
   then the method raises an error as for any calculation that does not
   converge. Only for a normal (non-BdG) Hamiltonian, with exact
   diagonalization and without `constraints`:

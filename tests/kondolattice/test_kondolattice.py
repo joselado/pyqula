@@ -37,7 +37,7 @@ def test_v_zero_flat_f_band_is_self_consistent():
     an indexing bug that this catches for free)."""
     h = _chain()
     h2 = h.get_mean_field_hamiltonian(J=0.0, filling=0.5, nk=60, mix=0.5,
-            maxerror=1e-7, maxite=500)
+            tol=1e-7, maxiter=500)
     assert h2 is not None, "SCF did not converge"
     assert np.allclose(h2.hybridization, 0.0, atol=1e-8)
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3)
@@ -53,7 +53,7 @@ def test_v_zero_is_also_a_fixed_point_at_nonzero_J():
     find that other state, exactly as with BCS pairing."""
     h = _chain()
     h2 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=100, mix=0.3,
-            maxerror=1e-6, maxite=1000)
+            tol=1e-6, maxiter=1000)
     assert h2 is not None, "SCF did not converge"
     assert np.allclose(h2.hybridization, 0.0, atol=1e-6)
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3)
@@ -62,7 +62,7 @@ def test_v_zero_is_also_a_fixed_point_at_nonzero_J():
 def _hyb(h, J, filling=0.15, nk=150):
     seed = (np.array([0.3+0.0j]), np.array([0.0]))
     h2 = h.get_mean_field_hamiltonian(J=J, filling=filling, nk=nk, mf=seed,
-            mix=0.3, maxerror=1e-6, maxite=3000)
+            mix=0.3, tol=1e-6, maxiter=3000)
     assert h2 is not None, "SCF did not converge"
     return h2
 
@@ -98,7 +98,7 @@ def test_subcritical_J_does_not_falsely_converge():
         with pytest.raises(MeanFieldConvergenceError,
                 match="did not converge in 500 iterations"):
             h.get_mean_field_hamiltonian(J=0.9, filling=0.15, nk=100,
-                    mf=seed, mix=0.3, maxerror=maxerror, maxite=500)
+                    mf=seed, mix=0.3, tol=maxerror, maxiter=500)
 
 
 def test_local_occupation_is_one_nonuniform_supercell():
@@ -112,7 +112,7 @@ def test_local_occupation_is_one_nonuniform_supercell():
     h = KondoLatticeHamiltonian(hc)
     seed = (np.array([0.3+0.0j, 0.3+0.0j]), np.array([0.0, 0.0]))
     h2 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=100, mf=seed,
-            mix=0.3, maxerror=1e-6, maxite=3000)
+            mix=0.3, tol=1e-6, maxiter=3000)
     assert h2 is not None, "SCF did not converge"
     assert len(h2.local_occupation) == 2
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3), h2.local_occupation
@@ -133,7 +133,7 @@ def test_observables_read_the_occupations_of_the_loop():
     nk, T = 120, 0.02
     seed = (np.array([0.3+0.0j]), np.array([0.0]))
     h2 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=nk, T=T,
-            mf=seed, mix=0.3, maxerror=1e-10, maxite=5000)
+            mf=seed, mix=0.3, tol=1e-10, maxiter=5000)
     assert abs(h2.hybridization[0]) > 0.1 # the Kondo branch
     assert h2.temperature == T and h2.nk == nk
     (c, f) = h._kondo_pairs[0]
@@ -155,12 +155,12 @@ def test_kondo_branch_has_lower_energy_than_trivial_branch():
     grand potential is checked in test_kondolattice_energy.py."""
     h = _chain()
     h0, e0 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=150,
-            mix=0.3, maxerror=1e-6, maxite=1000, return_total_energy=True)
+            mix=0.3, tol=1e-6, maxiter=1000, return_total_energy=True)
     assert h0 is not None and np.allclose(h0.hybridization, 0.0, atol=1e-6)
     h1 = _hyb(h, 1.5)
     _, e1 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=150,
             mf=(h1.hybridization, h1.constraint_lambda), mix=0.3,
-            maxerror=1e-6, maxite=100, return_total_energy=True)
+            tol=1e-6, maxiter=100, return_total_energy=True)
     assert not np.allclose(h1.hybridization, 0.0, atol=1e-6) # still the Kondo branch
     assert e1 < e0, (e0, e1)
 

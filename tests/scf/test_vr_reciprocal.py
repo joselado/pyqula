@@ -158,7 +158,7 @@ def test_periodic_modulation_is_accepted(label):
     number per pair, and every route takes it. The routes with a
     self-consistent loop go into the loop, which is all that is asked of
     them here: two iterations, converged or not."""
-    name, call = _builder(label, maxite=2)
+    name, call = _builder(label, maxiter=2)
     try: call(periodic)
     except meanfield.MeanFieldConvergenceError: pass
 

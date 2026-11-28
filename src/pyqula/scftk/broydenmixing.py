@@ -100,7 +100,7 @@ from __future__ import annotations
 import numpy as np
 
 
-def broyden_mixing_solve(step_vec, x0, maxite=500, tol=1e-8, m=8,
+def broyden_mixing_solve(step_vec, x0, maxiter=500, tol=1e-8, m=8,
         alpha=1e-4, R=0.1, sigma_bar=0.15, sigma0=None, lam=0.5,
         warmup_tol=1e-2, restart=4., verbose=0):
     """Solve x = step_vec(x) with the regularized, limited-memory multisecant
@@ -111,7 +111,7 @@ def broyden_mixing_solve(step_vec, x0, maxite=500, tol=1e-8, m=8,
     on pyqula-sized problems). Returns (x, iterations, converged), matching
     the (x, ite, converged) convention of every other solver in
     densitydensity_jax.py; `iterations` counts step_vec evaluations across
-    BOTH phases (warm-up + multisecant), sharing a single `maxite` budget.
+    BOTH phases (warm-up + multisecant), sharing a single `maxiter` budget.
 
     step_vec(x) -> x_new is treated as the SCF map F; internally the residual
     is g(x) = step_vec(x) - x. x0 must be a flat real numpy array (or
@@ -159,7 +159,7 @@ def broyden_mixing_solve(step_vec, x0, maxite=500, tol=1e-8, m=8,
     # see the module docstring for why this was added (measured necessary
     # for reliable convergence on pyqula-sized problems)
     ite = 0
-    while gnorm > warmup_tol and ite < maxite:
+    while gnorm > warmup_tol and ite < maxiter:
         x = x + lam * g
         ite += 1
         g = np.asarray(step_vec(x), dtype=float) - x
@@ -168,7 +168,7 @@ def broyden_mixing_solve(step_vec, x0, maxite=500, tol=1e-8, m=8,
             print("broyden_mixing warmup iteration", ite, "residual", gnorm)
         if gnorm < tol:
             return x, ite, True
-    if ite >= maxite:
+    if ite >= maxiter:
         return x, ite, gnorm < tol
 
     # step 0 of the paper's Algorithm box: a single damped Pratt step,
@@ -180,7 +180,7 @@ def broyden_mixing_solve(step_vec, x0, maxite=500, tol=1e-8, m=8,
     sigma = sigma0
     gprev_norm = gnorm
 
-    while ite < maxite:
+    while ite < maxiter:
         g = np.asarray(step_vec(x), dtype=float) - x
         gnorm = float(np.linalg.norm(g))
         ite += 1

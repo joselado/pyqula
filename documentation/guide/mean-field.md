@@ -69,7 +69,7 @@ $$
 
 We start from an initial guess $|GS_0\rangle$, compute $H^{MF}_0$,
 diagonalize it to get a new ground state $|GS_1\rangle$, and so on. The loop
-stops when two successive mean fields differ by less than `maxerror`. Two
+stops when two successive mean fields differ by less than `tol`. Two
 things matter in practice:
 
 - The result can depend on the initial guess. If the energy has several
@@ -133,7 +133,7 @@ The main keywords are:
   as the starting point.
 - `nk`: the number of k-points per direction used to compute the expectation
   values. A metal needs more k-points than an insulator.
-- `maxerror`, `mix`: the convergence tolerance and the mixing.
+- `tol`, `mix`: the convergence tolerance and the mixing.
 - `constraints`: terms removed from the mean field at every iteration, by
   name. For example `["no_net_moment"]` removes the uniform exchange field,
   the average over the sites of the spin part, so the loop cannot fall to a
@@ -199,8 +199,8 @@ projection $\langle S_z\rangle$ of each state, so the bands can be colored by
 it.
 
 From a random guess this loop does not always converge. In 2 of 40 random
-seeds it stops after `maxite` iterations and raises an error. For both of them
-a larger mixing, `mix=0.5`, or more iterations, `maxite=5000`, gives a
+seeds it stops after `maxiter` iterations and raises an error. For both of them
+a larger mixing, `mix=0.5`, or more iterations, `maxiter=5000`, gives a
 converged state. Calling `np.random.seed()` before the calculation makes a
 run reproducible.
 

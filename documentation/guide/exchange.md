@@ -66,7 +66,7 @@ g = geometry.chain() # a chain, prone to ferromagnetic order away from half fill
 h = g.get_hamiltonian(has_spin=True)
 h = h.get_szsz_mean_field_hamiltonian(J1=-2.0,filling=0.2,
                                        mf="ferroZ", # ferromagnetic Sz-Sz coupling
-                                       nk=10,mix=0.3,maxite=300)
+                                       nk=10,mix=0.3,maxiter=300)
 m = h.get_magnetization() # uniform moment along z
 ```
 
@@ -92,7 +92,7 @@ exchange field is found by the calculation, it is not added by hand with
 All the mean-field methods of this page and of
 [Mean-field Hubbard models](mean-field.md) raise an error,
 `MeanFieldConvergenceError`, when the loop does not converge. Its message gives
-the number of iterations, the error reached and `maxerror`. In a sweep over a
+the number of iterations, the error reached and `tol`. In a sweep over a
 parameter, catch it with `try` and `except` to skip the points that do not
 converge. It is imported with
 `from pyqula.meanfield import MeanFieldConvergenceError`. The functions of
@@ -106,9 +106,9 @@ Four keywords control the convergence:
   expectation values.
 - `mix` (default 0.1): the fraction of the new mean field mixed into the old
   one at each iteration.
-- `maxite` (default 1000): the maximum number of iterations; `None` means no
+- `maxiter` (default 1000): the maximum number of iterations; `None` means no
   limit.
-- `maxerror` (default $10^{-5}$): the largest allowed change of the mean field
+- `tol` (default $10^{-5}$): the largest allowed change of the mean field
   between two iterations.
 
 The k-mesh is usually the problem. If the mesh does not resolve the Fermi
@@ -128,7 +128,7 @@ these two states, and the loop converges to the same state as at `nk=40`, with
 moment $-0.4$ and the same energy per site within $10^{-3}$. The same holds
 for `h.get_combined_mean_field_hamiltonian()`, for example with $U=5$ and
 $J_1=-1$ at `nk=40`. On a large
-system 1000 iterations take long, so a smaller `maxite` is useful while you
+system 1000 iterations take long, so a smaller `maxiter` is useful while you
 explore parameters.
 
 ### Anisotropic exchange
@@ -141,7 +141,7 @@ first neighbors:
 h = g.get_hamiltonian(has_spin=True)
 h = h.get_exchange_mean_field_hamiltonian(J1z=-1.0,J1x=-0.5,
                                             filling=0.2,mf="ferroZ",
-                                            nk=10,mix=0.3,maxite=300)
+                                            nk=10,mix=0.3,maxiter=300)
 ```
 
 As for $S^zS^z$ above, the moment of this chain is $-0.2$ with `nk=10` and
@@ -257,7 +257,7 @@ The same calculation can run on a GPU (see [GPU](gpu.md)). There `kpm_prec`
 sets the precision. Single precision, the default on the GPU, changes the
 density matrix by about $10^{-8}$, much less than a finite `npol` does, but
 the change of the mean field between iterations then stops at about
-$10^{-6}$. For a `maxerror` below this, use `kpm_prec="double"`.
+$10^{-6}$. For a `tol` below this, use `kpm_prec="double"`.
 
 ```python
 from pyqula import gpu
@@ -286,14 +286,14 @@ h = g.get_hamiltonian(has_spin=True,is_sparse=True) # keep the matrices sparse
 h.add_rashba(0.2) # spin-orbit coupling, so the moments are not collinear
 h = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="random",
                                   integration="kpm",npol=150,mix=0.5,
-                                  maxerror=1e-3)
+                                  tol=1e-3)
 ```
 
 The result is the same self-consistent Hamiltonian as with a dense matrix, and
 it is still sparse, so `h.extract("mx")` and similar read the exchange field
 site by site without any diagonalization. Some points to keep in mind:
 
-- `maxerror` is the change of the mean field per entry, for any size of the
+- `tol` is the change of the mean field per entry, for any size of the
   island. The direction of the moments, which the Rashba coupling selects
   only weakly, relaxes slowly. The snippet reaches a change of $10^{-3}$ in
   less than a hundred iterations, while $2\times10^{-4}$ takes about 400.
@@ -348,7 +348,7 @@ h = g.get_hamiltonian(has_spin=True,is_sparse=True) # the same island
 h.add_rashba(0.2)
 h = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="random",
                                   integration="kpm",npol=150,mix=0.5,
-                                  maxerror=1e-3,kpm_radius=8)
+                                  tol=1e-3,kpm_radius=8)
 ```
 
 The cost of an iteration is now linear in the number of sites. Converge $R$

@@ -57,8 +57,8 @@ def test_sparse_engine_follows_the_dense_one(case):
     density matrix from the same moments, so the mean field after several
     iterations is the dense engine's to roundoff, and the Hamiltonian stays
     sparse throughout"""
-    dense = _run(case, False, maxite=6)
-    sparse = _run(case, True, maxite=6)
+    dense = _run(case, False, maxiter=6)
+    sparse = _run(case, True, maxiter=6)
     assert issparse(sparse.hamiltonian.intra)
     for key in dense.mf:
         err = np.max(np.abs(_dense(dense.mf[key]) - _dense(sparse.mf[key])))
@@ -71,7 +71,7 @@ def test_sparse_interaction_is_the_dense_one():
     every pair, on a lattice whose shells sit within the two cells the
     dense builder looks at"""
     kw = dict(U=1.0, V1=0.4, V2=0.2, V3=0.1, Vr=lambda r1, r2:
-            0.3*np.exp(-np.linalg.norm(r1 - r2)), rcut=2.5, maxite=0)
+            0.3*np.exp(-np.linalg.norm(r1 - r2)), rcut=2.5, maxiter=0)
     v0 = _run("honeycomb with V1", False, **kw).v
     v1 = _run("honeycomb with V1", True, **kw).v
     assert sorted(v0) == sorted(v1)
@@ -86,7 +86,7 @@ def test_vr_on_an_island_needs_rcut():
     g.dimensionality = 0
     h = g.get_hamiltonian(has_spin=True, is_sparse=True)
     with pytest.raises(ValueError, match="rcut"):
-        Vinteraction_kpm(h, Vr=lambda r1, r2: 0.1, filling=0.5, maxite=0,
+        Vinteraction_kpm(h, Vr=lambda r1, r2: 0.1, filling=0.5, maxiter=0,
                 write=False)
 
 
@@ -118,10 +118,10 @@ def _iteration_peak(L):
     h.setup_nambu_spinor()
     tracemalloc.start()
     try:
-        # maxite=0 runs one iteration and stops, unconverged by design
+        # maxiter=0 runs one iteration and stops, unconverged by design
         with pytest.raises(MeanFieldConvergenceError):
             h.get_mean_field_hamiltonian_kpm(U=-2.0, filling=0.4,
-                    mf="swave", npol=10, maxite=0, verbose=0, write=False)
+                    mf="swave", npol=10, maxiter=0, verbose=0, write=False)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
@@ -169,7 +169,7 @@ def test_sparse_exchange_mean_field_follows_the_dense_one():
     path's to roundoff"""
     from pyqula.scftk.spinspin import VJinteraction
     kw = dict(U=1.0, J1=0.6, J1z=0.2, filling=0.5, nk=1, integration="kpm",
-            npol=60, maxite=6, mix=0.5, T=1e-2)
+            npol=60, maxiter=6, mix=0.5, T=1e-2)
     dense = VJinteraction(_vj_model(False, False), mf=_same_guess(False, False), **kw)
     sparse = VJinteraction(_vj_model(True, False), mf=_same_guess(False, True), **kw)
     assert issparse(sparse.hamiltonian.intra)
@@ -185,12 +185,12 @@ def test_sparse_exchange_mean_field_takes_nambu():
     from pyqula.scftk.spinspin import VJinteraction
     kw = dict(U=-4.0, nk=1, mix=0.5, T=5e-2)
     a = VJinteraction(_vj_model(True, True), mf=_same_guess(True, True),
-            filling=0.4, integration="kpm", npol=60, maxite=6, **kw)
+            filling=0.4, integration="kpm", npol=60, maxiter=6, **kw)
     b = Vinteraction_kpm(_vj_model(True, True), mf=_same_guess(True, True),
-            filling=0.4, npol=60, maxite=6, verbose=0, write=False, **kw)
+            filling=0.4, npol=60, maxiter=6, verbose=0, write=False, **kw)
     for key in b.mf:
         assert np.max(np.abs(_dense(a.mf[key]) - _dense(b.mf[key]))) < 1e-10
-    kw.update(J1=0.4, mu=-1.0, maxerror=1e-8, maxite=400)
+    kw.update(J1=0.4, mu=-1.0, tol=1e-8, maxiter=400)
     ed = VJinteraction(_vj_model(False, True), mf=_same_guess(True, False),
             integration="ed", **kw)
     from pyqula.superconductivity import get_eh_sector
@@ -242,10 +242,10 @@ def test_random_guess_of_the_sparse_engine(vj, nambu):
     np.random.seed(1)
     if vj:
         scf = VJinteraction(h, U=-2.0 if nambu else 2.0, J1=0.3,
-                filling=0.4, nk=1, integration="kpm", npol=40, maxite=2)
+                filling=0.4, nk=1, integration="kpm", npol=40, maxiter=2)
     else:
         scf = Vinteraction_kpm(h, U=2.0, V1=0.3, filling=0.4, nk=1,
-                npol=40, maxite=2, load_mf=False, write=False, verbose=0)
+                npol=40, maxiter=2, load_mf=False, write=False, verbose=0)
     assert issparse(scf.hamiltonian.intra)
     assert MultiHopping(scf.hamiltonian.get_dict()).is_hermitian()
 

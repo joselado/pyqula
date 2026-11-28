@@ -31,7 +31,7 @@ hc = gc.get_hamiltonian(has_spin=True) # conduction electrons, t=1 chain
 h = KondoLatticeHamiltonian(hc)
 J = 1.5
 h2 = h.get_mean_field_hamiltonian(J=J, filling=0.15, nk=200,
-        mf=([0.3+0j], [0.0]), mix=0.3, maxerror=1e-7, maxite=3000)
+        mf=([0.3+0j], [0.0]), mix=0.3, tol=1e-7, maxiter=3000)
 V = h2.hybridization[0].real
 # onsite energies of the converged Hamiltonian, measured from the chemical
 # potential: the conduction band center and the f level

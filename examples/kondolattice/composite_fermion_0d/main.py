@@ -23,7 +23,7 @@ h = KondoLatticeHamiltonian(hc)
 n = len(g.r)
 Jp = 2.0 # J' in units of the hopping
 h2 = h.get_mean_field_hamiltonian(J=2*Jp, filling=0.5,
-        mf=([Jp+0j]*n, [0.0]*n), maxerror=1e-7)
+        mf=([Jp+0j]*n, [0.0]*n), tol=1e-7)
 V = h2.hybridization.real
 print("number of Kondo sites:", n)
 print("hybridization V, smallest and largest (the edge is different)")

@@ -25,7 +25,7 @@ def test_local_hubbard_u_needs_spin():
     returned the bare Hamiltonian bit for bit."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
     with pytest.raises(ValueError):
-        h.get_mean_field_hamiltonian(U=50., filling=0.5, nk=6, maxite=2)
+        h.get_mean_field_hamiltonian(U=50., filling=0.5, nk=6, maxiter=2)
 
 
 def test_unknown_mean_field_guess_and_constrain_are_refused():
@@ -34,7 +34,7 @@ def test_unknown_mean_field_guess_and_constrain_are_refused():
         h.get_mean_field_hamiltonian(U=2.0, filling=0.5, mf="swaev", nk=6)
     with pytest.raises(ValueError):
         h.get_mean_field_hamiltonian(U=2.0, filling=0.5, mf="ferro", nk=6,
-                                     maxite=2, constraints=["no_magnetisms"])
+                                     maxiter=2, constraints=["no_magnetisms"])
 
 
 def test_misspelled_keyword_does_not_run_with_the_default():
@@ -42,7 +42,7 @@ def test_misspelled_keyword_does_not_run_with_the_default():
     chain and was dropped, so fillinng=0.9 silently ran at filling=0.5."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
     with pytest.raises(TypeError):
-        h.get_mean_field_hamiltonian(V1=1.0, fillinng=0.9, nk=6, maxite=2)
+        h.get_mean_field_hamiltonian(V1=1.0, fillinng=0.9, nk=6, maxiter=2)
 
 
 @pytest.mark.parametrize("filling", [-0.3, 1.5, 2.0])

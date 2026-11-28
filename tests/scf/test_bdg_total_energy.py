@@ -39,7 +39,7 @@ def test_nambu_scf_total_energy_matches_the_normal_state(tmp_path,
         if nambu: h.setup_nambu_spinor()
         h0 = h.copy()
         s = meanfield.Vinteraction(h, V1=1.0, filling=0.5, nk=20,
-                mf="ferroZ", mix=0.3, maxerror=1e-8, maxite=1000,
+                mf="ferroZ", mix=0.3, tol=1e-8, maxiter=1000,
                 load_mf=False, verbose=0)
         if nambu: # check the premise: the converged state has no pairing
             mfm = np.array(s.hamiltonian.intra) - np.array(h0.intra)
@@ -106,7 +106,7 @@ def test_attractive_hubbard_chain_gives_the_bcs_pairing_energy(tmp_path,
     h.add_onsite(0.3)
     h.setup_nambu_spinor()
     s = meanfield.Vinteraction(h, U=U, filling=0.4, nk=20, mf="swave",
-            mix=0.5, maxerror=1e-11, maxite=3000, load_mf=False, verbose=0)
+            mix=0.5, tol=1e-11, maxiter=3000, load_mf=False, verbose=0)
     hs = s.hamiltonian
     delta = np.abs(sc.get_eh_sector(np.array(hs.intra), i=0, j=1)).max()
     assert delta > 0.1  # the premise: a paired state
@@ -132,7 +132,7 @@ def test_paired_mean_field_energy_is_stationary(tmp_path, monkeypatch):
     h = _generic_nambu()
     h0 = h.copy()
     s = meanfield.Vinteraction(h, U=-2.5, V1=-0.8, filling=filling, nk=nk,
-            mf="swave", mix=0.5, maxerror=1e-12, maxite=5000,
+            mf="swave", mix=0.5, tol=1e-12, maxiter=5000,
             load_mf=False, verbose=0)
     hs = s.hamiltonian.get_multicell().get_dense()
     v, mu = s.v, s.hamiltonian.fermi
@@ -184,20 +184,20 @@ def test_exchange_pairing_energy_obeys_hellmann_feynman(tmp_path,
     h.turn_nambu()
     def run(lam, **kwargs):
         return meanfield.Jinteraction(h.copy(), J1x=2.0*lam, J1y=2.0*lam,
-                J1z=2.0*lam, nk=20, mix=0.15, maxite=20000, verbose=0,
+                J1z=2.0*lam, nk=20, mix=0.15, maxiter=20000, verbose=0,
                 **kwargs)
     guess = h.copy()
     guess.add_swave(0.1*np.exp(0.7j))
-    s = run(1.0, mf=guess, filling=0.3, maxerror=1e-9)
+    s = run(1.0, mf=guess, filling=0.3, tol=1e-9)
     hs, mu = s.hamiltonian, s.hamiltonian.fermi
-    s1 = run(1.0, mf=hs, mu=mu, maxerror=1e-12)
+    s1 = run(1.0, mf=hs, mu=mu, tol=1e-12)
     delta = np.abs(get_eh_sector(np.array(s1.hamiltonian.intra),
                                  i=0, j=1)).max()
     assert delta > 0.03  # the premise: exchange-driven pairing
     eint = s1.hamiltonian.get_total_energy(nk=20) - s1.total_energy
     eps = 1e-3
-    op = run(1.0+eps, mf=hs, mu=mu, maxerror=1e-12).total_energy
-    om = run(1.0-eps, mf=hs, mu=mu, maxerror=1e-12).total_energy
+    op = run(1.0+eps, mf=hs, mu=mu, tol=1e-12).total_energy
+    om = run(1.0-eps, mf=hs, mu=mu, tol=1e-12).total_energy
     assert abs((op-om)/(2*eps) - eint) < 1e-5
 
 
@@ -214,7 +214,7 @@ def test_kpm_density_matrix_carries_the_pairing_energy(tmp_path,
     h.add_onsite(0.2)
     h.setup_nambu_spinor()
     s = meanfield.Vinteraction_kpm(h, U=-2.5, V1=-0.8, filling=0.4, nk=10,
-            mf="swave", mix=0.5, maxerror=1e-5, maxite=500, verbose=0,
+            mf="swave", mix=0.5, tol=1e-5, maxiter=500, verbose=0,
             npol=200)
     full = s.hamiltonian.get_density_matrix(
             ds=[(0,0,0)] + list(s.v.keys()), nk=10)

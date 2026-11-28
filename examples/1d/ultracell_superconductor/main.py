@@ -23,7 +23,7 @@ n = 60 # period of the potential, in unit cells
 hs = h.get_supercell(n) # the ultracell, written as a supercell
 hs.add_onsite(lambda r: 0.4*np.cos(2*np.pi*r[0]/n)) # slow potential
 h.setup_nambu_spinor() ; hs.setup_nambu_spinor() # electrons and holes
-kw = dict(U=-2.,filling=0.3,mf="swave",nk=4,maxerror=1e-8) # nk=4 is converged
+kw = dict(U=-2.,filling=0.3,mf="swave",nk=4,tol=1e-8) # nk=4 is converged
 x = np.array(hs.geometry.r)[:,0] # position along the chain
 ds = [] # pairing on each site
 for emax in [None,3.,2.]: # None keeps every state

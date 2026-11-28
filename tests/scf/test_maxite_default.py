@@ -43,7 +43,7 @@ def test_a_mean_field_that_never_converges_raises_by_default(monkeypatch,
     calls = _count_iterations(monkeypatch)
     h = _chain()
     with pytest.raises(MeanFieldConvergenceError,
-            match=r"did not converge in 100[01] iterations.*maxerror=1\.0e-05"):
+            match=r"did not converge in 100[01] iterations.*tol=1\.0e-05"):
         getattr(h, route)(J1=-2.0, filling=0.2, mf="ferroZ", nk=8, mix=0.3)
     assert 1000 <= calls[0] <= 1001
 
@@ -56,17 +56,17 @@ def test_a_spinless_mean_field_that_never_converges_raises_by_default(
     calls = _count_iterations(monkeypatch)
     h = geometry.bichain().get_hamiltonian(has_spin=False)
     with pytest.raises(MeanFieldConvergenceError,
-            match=r"did not converge in 100[01] iterations.*larger maxite"):
+            match=r"did not converge in 100[01] iterations.*larger maxiter"):
         h.get_mean_field_hamiltonian(V1=3.0, mu=0.0, nk=6, mf="CDW")
     assert 1000 <= calls[0] <= 1001
 
 
 def test_maxite_none_still_means_no_limit(monkeypatch):
-    """maxite=None, given explicitly, keeps meaning no limit."""
+    """maxiter=None, given explicitly, keeps meaning no limit."""
     _count_iterations(monkeypatch)
     with pytest.raises(_TooManyIterations):
         _chain().get_mean_field_hamiltonian(J1=-2.0, filling=0.2,
-                mf="ferroZ", nk=8, mix=0.3, maxite=None)
+                mf="ferroZ", nk=8, mix=0.3, maxiter=None)
 
 
 def test_the_other_numpy_loops_default_to_the_same_limit():
@@ -77,4 +77,4 @@ def test_the_other_numpy_loops_default_to_the_same_limit():
     from pyqula.scftk.spinspin import Jinteraction
     for fun in (generic_densitydensity_kpm,
             generic_densitydensity, Jinteraction):
-        assert inspect.signature(fun).parameters["maxite"].default == 1000
+        assert inspect.signature(fun).parameters["maxiter"].default == 1000

@@ -15,7 +15,7 @@ from pyqula import meanfield
 g.write()
 
 mf = meanfield.guess(h,mode="ferro")
-scf = meanfield.Vinteraction(h,filling=0.5,U=3.0,V1=1.0,mf=mf,maxerror=1e-9)
+scf = meanfield.Vinteraction(h,filling=0.5,U=3.0,V1=1.0,mf=mf,tol=1e-9)
 scf.hamiltonian.write_hopping(spin_imbalance=True)
 scf.hamiltonian.write_magnetization()
 #scf.hamiltonian.get_bands()

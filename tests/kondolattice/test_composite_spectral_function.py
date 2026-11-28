@@ -26,7 +26,7 @@ def _chain_kondo(natoms=1):
 def _converge(h, jp, nk=200):
     n = len(h._kondo_pairs)
     return h.get_mean_field_hamiltonian(J=2*jp, filling=0.5, nk=nk,
-            mf=([jp+0j]*n, [0.0]*n), maxerror=1e-8, maxite=3000)
+            mf=([jp+0j]*n, [0.0]*n), tol=1e-8, maxiter=3000)
 
 
 @pytest.fixture(scope="module")

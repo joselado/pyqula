@@ -18,10 +18,11 @@ mf_file = "MF.pkl" # mean field file
 
 @mean_field_names
 def coulombscf(h,g=1.0,nkp = 100,filling=0.5,mix=0.9,
-                  maxerror=1e-05,silent=False,mf=None,
+                  tol=1e-05,silent=False,mf=None,
                   smearing=None,fermi_shift=0.0,
-                  maxite=1000,save=False,write=None,**kwargs):
+                  maxiter=1000,save=False,write=None,**kwargs):
   """ Solve a selfconsistent Hubbard mean field"""
+  maxerror = tol # the convergence threshold of the loop
   write = filewrite.resolve(write,True) # the call, else the global switch
   vc = coulomb_density_matrix(h.geometry,vc=2*g,**kwargs) # get the matrix
   mix = 1. - mix
@@ -91,7 +92,7 @@ def coulombscf(h,g=1.0,nkp = 100,filling=0.5,mix=0.9,
     old_mf = old_mf*mix + mf*(1.-mix) # mixing
     if error<maxerror or os.path.exists("STOP"): # if converged break
       break
-    if ite>=maxite: break # if too many iterations
+    if ite>=maxiter: break # if too many iterations
   file_etot.close() # close file
   file_error.close() # close file
   # output result

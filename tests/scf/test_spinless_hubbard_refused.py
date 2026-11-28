@@ -16,4 +16,4 @@ def _spinless_chain():
                                     meanfield.hubbardscf_kpm])
 def test_a_spinless_local_U_is_refused(engine):
     with pytest.raises(ValueError, match="requires the spin degree"):
-        engine(_spinless_chain(), U=2.0, nk=4, maxite=2, verbose=0)
+        engine(_spinless_chain(), U=2.0, nk=4, maxiter=2, verbose=0)

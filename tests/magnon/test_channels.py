@@ -34,7 +34,7 @@ def _neel_honeycomb():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()
     return h.get_mean_field_hamiltonian(U=3.0, filling=0.5, mf="antiferro",
-                                        nk=NK, maxerror=1e-10)
+                                        nk=NK, tol=1e-10)
 
 
 def test_restricted_spectrum_is_a_subset_for_an_antiferromagnet():
@@ -45,8 +45,8 @@ def test_restricted_spectrum_is_a_subset_for_an_antiferromagnet():
 def test_restricted_spectrum_is_a_subset_with_a_neighbor_shell_interaction():
     g = geometry.honeycomb_lattice()
     scf = VJinteraction(g.get_hamiltonian(), U=3.0, V1=0.5, filling=0.5,
-                         mf="antiferro", nk=NK, maxerror=1e-10, mix=0.3,
-                         maxite=2000)
+                         mf="antiferro", nk=NK, tol=1e-10, mix=0.3,
+                         maxiter=2000)
     _assert_subset(scf.hamiltonian, [0.1, 0., 0.])
 
 
@@ -64,7 +64,7 @@ def test_restricted_and_full_agree_for_a_saturated_ferromagnet():
     mf = h.copy()
     mf.add_exchange([0., 0., 3.0])
     hmf = h.get_mean_field_hamiltonian(U=10.0, filling=0.5, mf=mf, nk=NK,
-                                       maxerror=1e-10)
+                                       tol=1e-10)
     a, b = _assert_subset(hmf, [0.1, 0., 0.])
     assert len(a) == len(b)  # only one spin sector exists here
     assert np.min(a) < -1e-3  # unstable against a finite-Q spin wave
@@ -190,7 +190,7 @@ def test_magnons_of_a_ferrimagnet_with_an_odd_number_of_pairs():
     a broadcasting error"""
     g = geometry.lieb_lattice()
     scf = VJinteraction(g.get_hamiltonian(), filling=0.5, mf="ferro", nk=5,
-                        maxerror=1e-10, mix=0.3, maxite=3000, U=3.0,
+                        tol=1e-10, mix=0.3, maxiter=3000, U=3.0,
                         verbose=0)
     h = scf.hamiltonian
     Q = [0.2, 0.1, 0.]
@@ -213,7 +213,7 @@ def test_a_ferrimagnet_has_the_same_magnons_polarized_up_or_down():
     (0.906 at Q=0), since there the acoustic mode has negative norm"""
     g = geometry.lieb_lattice()
     scf = VJinteraction(g.get_hamiltonian(), filling=0.5, mf="ferro",
-                        nk=NK, maxerror=1e-10, mix=0.3, maxite=3000, U=3.0,
+                        nk=NK, tol=1e-10, mix=0.3, maxiter=3000, U=3.0,
                         verbose=0)
     h1 = scf.hamiltonian.get_multicell()
     n = h1.intra.shape[0]

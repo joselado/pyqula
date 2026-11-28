@@ -283,7 +283,7 @@ def test_window_mean_field_of_decoupled_legs_is_the_supercell(rebuild):
                 np.zeros((norb,norb),dtype=bool)
         if d==(0,0,0): mask = mask | np.identity(norb,dtype=bool)
         mf[d] = mf[d]*mask
-    kw = dict(V1=1.0,filling=17./24,nk=2,maxerror=1e-11,verbose=0,
+    kw = dict(V1=1.0,filling=17./24,nk=2,tol=1e-11,verbose=0,
             write=False)
     u = Ultracell(h,hs,window=(-3.,None))
     u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,
@@ -307,7 +307,7 @@ def test_window_uniform_mean_field_is_the_supercell():
     h = g.get_hamiltonian()
     hs = h.get_supercell([3,2])
     u = Ultracell(h,hs,window=(-2.,1.5))
-    kw = dict(U=3.0,filling=0.5,mf="antiferro",nk=2,maxerror=1e-11,verbose=0,
+    kw = dict(U=3.0,filling=0.5,mf="antiferro",nk=2,tol=1e-11,verbose=0,
             write=False)
     u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,**kw)
     h3,e3 = hs.get_mean_field_hamiltonian(return_total_energy=True,

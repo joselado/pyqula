@@ -19,7 +19,7 @@ def _converged_v1_chain():
     mf = h.copy()
     mf.add_exchange(0.5*v)
     scf = VJinteraction(h, V1=1.1, filling=0.1, mf=mf, nk=200, mix=0.2,
-                         maxerror=1e-8, maxite=1000)
+                         tol=1e-8, maxiter=1000)
     assert scf.converged
     assert len(scf.hamiltonian.V) > 1  # genuinely non-onsite
     return scf.hamiltonian

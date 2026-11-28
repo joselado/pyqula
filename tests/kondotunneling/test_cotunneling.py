@@ -27,7 +27,7 @@ def hchain():
     """Converged hybridized chain, primitive cell"""
     h = _chain_kondo()
     return h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=100,
-            mf=([0.3+0j], [0.0]), maxerror=1e-8, maxite=3000)
+            mf=([0.3+0j], [0.0]), tol=1e-8, maxiter=3000)
 
 
 def _onsites(h):
@@ -66,7 +66,7 @@ def test_no_hybridization_has_no_f_signal():
     and the f part is a Lorentzian line at the f level only"""
     h = _chain_kondo()
     h2 = h.get_mean_field_hamiltonian(J=0.0, filling=0.5, nk=40, mix=0.5,
-            maxerror=1e-7, maxite=500)
+            tol=1e-7, maxiter=500)
     assert np.allclose(h2.hybridization, 0.0, atol=1e-8)
     e, d, parts = h2.get_cotunneling_didv(tc=1.0, tf=0.5, nk=40,
             delta=DELTA, return_parts=True)
@@ -146,8 +146,8 @@ def test_supercell_gives_the_same_spectrum_per_site(hchain):
     """The two sites of a doubled cell, on the same k-mesh, give the
     spectrum of the primitive cell"""
     h2 = _chain_kondo(2).get_mean_field_hamiltonian(J=1.5, filling=0.15,
-            nk=50, mf=([0.3+0j, 0.3+0j], [0.0, 0.0]), maxerror=1e-8,
-            maxite=3000)
+            nk=50, mf=([0.3+0j, 0.3+0j], [0.0, 0.0]), tol=1e-8,
+            maxiter=3000)
     assert h2 is not None
     kw = dict(tc=1.0, tf=0.3, delta=DELTA, emax=4.0, ne=161)
     e, dp = hchain.get_cotunneling_didv(nk=100, **kw)
@@ -164,8 +164,8 @@ def hmod():
     gives each its own hybridization"""
     h = _chain_kondo(2, onsite=lambda r: 0.4*np.sin(np.pi*r[0]))
     return h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=NK_MOD,
-            T=T_MOD, mf=([0.3+0j, 0.3+0j], [0.0, 0.0]), maxerror=1e-7,
-            maxite=3000)
+            T=T_MOD, mf=([0.3+0j, 0.3+0j], [0.0, 0.0]), tol=1e-7,
+            maxiter=3000)
 
 
 def test_modulated_cell_has_inequivalent_sites(hmod):

@@ -27,7 +27,7 @@ def test_vjinteraction_per_site_filling_converges_to_nonuniform_local_targets():
     h = g.get_hamiltonian(has_spin=True)
     filling = np.array([0.3, 0.7])
     scf = meanfield.VJinteraction(h, V1=0.0, mf="ferroZ", nk=24,
-            maxerror=1e-5, mix=0.3, maxite=2000, filling=filling)
+            tol=1e-5, mix=0.3, maxiter=2000, filling=filling)
     assert scf.converged, "SCF did not converge"
     occ = scf.local_occupation
     assert np.allclose(occ, filling, atol=5e-3), (occ, filling)
@@ -49,13 +49,13 @@ def test_vjinteraction_uniform_array_filling_matches_scalar_filling():
 
     h_scalar = g.get_hamiltonian(has_spin=True)
     scf_scalar = meanfield.VJinteraction(h_scalar, V1=0.0, mf="ferroZ",
-            nk=24, maxerror=1e-6, mix=0.3, maxite=500, filling=0.5)
+            nk=24, tol=1e-6, mix=0.3, maxiter=500, filling=0.5)
     assert scf_scalar.converged
 
     h_array = g.get_hamiltonian(has_spin=True)
     filling = np.array([0.5, 0.5])
     scf_array = meanfield.VJinteraction(h_array, V1=0.0, mf="ferroZ",
-            nk=24, maxerror=1e-6, mix=0.3, maxite=500, filling=filling)
+            nk=24, tol=1e-6, mix=0.3, maxiter=500, filling=filling)
     assert scf_array.converged
     assert np.allclose(scf_array.local_occupation, 0.5, atol=5e-3)
     assert np.isclose(scf_scalar.total_energy, scf_array.total_energy,
@@ -95,7 +95,7 @@ def test_vjinteraction_converged_implies_occupation_within_tolerance():
         np.random.seed(seed)
         h = g.get_hamiltonian(has_spin=True, tij=[0.0])
         scf = meanfield.VJinteraction(h, J1=1.0, nk=24, mix=0.3,
-                maxerror=maxerror, maxite=1000, filling=filling, verbose=0,
+                tol=maxerror, maxiter=1000, filling=filling, verbose=0,
                 check_convergence=False)
         if scf.converged:
             err = np.max(np.abs(scf.local_occupation - filling))
@@ -111,15 +111,15 @@ def test_array_filling_partially_filled_kshell_matches_scalar_at_default_T():
     states, so the level at the Fermi energy (4 degenerate states) is half
     filled. The scalar path puts mu on that level; the array path used to
     step the total count with a fixed gain and, at the default T=1e-7,
-    overshot that level forever (with maxite=None it never returned). The
+    overshot that level forever (with maxiter=None it never returned). The
     array [0.3] must reproduce the scalar result, which is the free chain."""
     g = geometry.chain()
     res = []
     for filling in (0.3, np.array([0.3])):
         h = g.get_hamiltonian(has_spin=True)
         np.random.seed(0)
-        res.append(meanfield.VJinteraction(h, U=0.0, nk=20, maxerror=1e-5,
-                mix=0.1, maxite=200, filling=filling))
+        res.append(meanfield.VJinteraction(h, U=0.0, nk=20, tol=1e-5,
+                mix=0.1, maxiter=200, filling=filling))
     scalar, array = res
     assert scalar.converged and array.converged
     assert np.allclose(array.local_occupation, 0.3, atol=1e-8)
@@ -138,7 +138,7 @@ def test_uniform_array_filling_matches_scalar_off_commensurate_mesh():
         h = g.get_hamiltonian(has_spin=True)
         np.random.seed(1)
         res.append(meanfield.VJinteraction(h, U=1.0, mf="ferroZ", nk=8,
-                maxerror=1e-6, mix=0.3, maxite=300, filling=filling))
+                tol=1e-6, mix=0.3, maxiter=300, filling=filling))
     scalar, array = res
     assert scalar.converged and array.converged
     assert np.isclose(array.total_energy, scalar.total_energy, atol=1e-6)
@@ -155,7 +155,7 @@ def test_array_filling_converges_in_a_gapped_state():
     np.random.seed(3)
     filling = np.array([0.3, 0.7])
     scf = meanfield.VJinteraction(h, U=3.0, J1=0.5, mf="ferroZ",
-            filling=filling, nk=20, maxerror=1e-6, mix=0.3, maxite=600,
+            filling=filling, nk=20, tol=1e-6, mix=0.3, maxiter=600,
             T=0.05)
     assert scf.converged
     assert np.allclose(scf.local_occupation, filling, atol=1e-5)
@@ -175,7 +175,7 @@ def test_array_filling_through_kpm_matches_exact_diagonalization(sparse):
     g = geometry.chain().get_supercell(2)
     filling = np.array([0.3, 0.7])
     kw = dict(U=3.0, J1=0.5, mf="ferroZ", filling=filling, nk=20,
-            maxerror=1e-6, mix=0.3, maxite=1000, T=0.05)
+            tol=1e-6, mix=0.3, maxiter=1000, T=0.05)
     np.random.seed(3)
     ed = meanfield.VJinteraction(g.get_hamiltonian(has_spin=True), **kw)
     h = g.get_hamiltonian(has_spin=True)
@@ -197,10 +197,10 @@ def test_array_filling_is_validated_before_any_scf_work():
     g = geometry.chain().get_supercell(2)
     h = g.get_hamiltonian(has_spin=True)
     with pytest.raises(ValueError, match="one value per site"):
-        meanfield.VJinteraction(h, U=1.0, nk=4, maxite=5,
+        meanfield.VJinteraction(h, U=1.0, nk=4, maxiter=5,
                 filling=np.array([0.3, 0.7, 0.5]))
     with pytest.raises(ValueError, match=r"in \[0,1\]"):
-        meanfield.VJinteraction(h, U=1.0, nk=4, maxite=5,
+        meanfield.VJinteraction(h, U=1.0, nk=4, maxiter=5,
                 filling=np.array([1.3, -0.2]))
 
 
@@ -215,18 +215,18 @@ def test_array_filling_is_refused_by_routes_without_it():
     hs = g.get_hamiltonian(has_spin=False)
     with pytest.raises(ValueError, match="per-site .* needs a spinful"):
         hs.get_mean_field_hamiltonian(V1=1.0, filling=filling, nk=4,
-                maxite=5)
+                maxiter=5)
     with pytest.raises(ValueError, match="per-site .* needs a spinful"):
         hs.get_mean_field_hamiltonian(V1=1.0, filling=filling, nk=4,
-                maxite=5, integration="kpm")
+                maxiter=5, integration="kpm")
     hf = g.get_hamiltonian(has_spin=True)
     with pytest.raises(NotImplementedError, match="per-site"):
-        meanfield.Vinteraction(hf, U=1.0, filling=filling, nk=4, maxite=5)
+        meanfield.Vinteraction(hf, U=1.0, filling=filling, nk=4, maxiter=5)
     with pytest.raises(NotImplementedError, match="per-site"):
-        meanfield.Vinteraction(hs, V1=1.0, filling=filling, nk=4, maxite=5)
+        meanfield.Vinteraction(hs, V1=1.0, filling=filling, nk=4, maxiter=5)
     from pyqula.scftk.densitydensity_kpm import Vinteraction_kpm
     with pytest.raises(NotImplementedError, match="per-site"):
-        Vinteraction_kpm(hf, U=1.0, filling=filling, nk=4, maxite=5)
+        Vinteraction_kpm(hf, U=1.0, filling=filling, nk=4, maxiter=5)
     with pytest.raises(NotImplementedError, match="use_jax=True .* per-site"):
-        meanfield.VJinteraction(hf, U=1.0, filling=filling, nk=4, maxite=5,
+        meanfield.VJinteraction(hf, U=1.0, filling=filling, nk=4, maxiter=5,
                 use_jax=True)

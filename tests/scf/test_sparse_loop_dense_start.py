@@ -49,7 +49,7 @@ def _kpm(mf, **kw):
     """A few iterations at a fixed chemical potential, so that the residual
     is the change of the mean field alone"""
     return Vinteraction_kpm(_island(True), U=2.0, mu=0.0, nk=1, npol=60,
-            mix=0.5, T=1e-2, maxite=3, verbose=0, write=False, mf=mf, **kw)
+            mix=0.5, T=1e-2, maxiter=3, verbose=0, write=False, mf=mf, **kw)
 
 
 @pytest.mark.parametrize("source", ["mf", "MF.pkl"])
@@ -77,7 +77,7 @@ def test_a_dense_start_keeps_the_exchange_loop_sparse(monkeypatch, tmp_path):
     dense = _dense_guess()
     def vj(mf):
         return VJinteraction(_island(True), U=2.0, J1=0.3, mu=0.0, nk=1,
-                integration="kpm", npol=60, mix=0.5, T=1e-2, maxite=3,
+                integration="kpm", npol=60, mix=0.5, T=1e-2, maxiter=3,
                 mf=mf)
     reference = vj({d: csr_matrix(m) for (d, m) in dense.items()})
     calls = _spy(monkeypatch)

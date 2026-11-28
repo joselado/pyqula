@@ -55,7 +55,7 @@ def test_broyden_mixing_converges_on_sloshing_problem():
     on a problem that defeats any single fixed linear-mixing factor, and
     does so in a small number of iterations (no per-channel tuning)."""
     F, x0, xstar = _sloshing_problem()
-    x, ite, converged = broyden_mixing_solve(F, x0, maxite=100, tol=1e-8)
+    x, ite, converged = broyden_mixing_solve(F, x0, maxiter=100, tol=1e-8)
     assert converged
     assert ite < 50
     assert np.max(np.abs(x - xstar)) < 1e-6
@@ -73,7 +73,7 @@ def test_broyden_mixing_converges_on_well_conditioned_problem():
         return x - A @ (x - xstar)
 
     x0 = xstar + rng.uniform(-1, 1, size=n)
-    x, ite, converged = broyden_mixing_solve(F, x0, maxite=100, tol=1e-10)
+    x, ite, converged = broyden_mixing_solve(F, x0, maxiter=100, tol=1e-10)
     assert converged
     assert np.max(np.abs(x - xstar)) < 1e-8
 
@@ -82,7 +82,7 @@ def test_broyden_mixing_reports_converged_false_within_maxite():
     """A deliberately tiny maxite must stop early and report converged=False,
     not raise or silently return a bogus success flag."""
     F, x0, xstar = _sloshing_problem()
-    x, ite, converged = broyden_mixing_solve(F, x0, maxite=2, tol=1e-12)
+    x, ite, converged = broyden_mixing_solve(F, x0, maxiter=2, tol=1e-12)
     assert not converged
     assert ite == 2
 
@@ -90,7 +90,7 @@ def test_broyden_mixing_reports_converged_false_within_maxite():
 def test_broyden_mixing_returns_immediately_for_converged_initial_guess():
     """If x0 is already a fixed point, no Pratt step or iteration is needed."""
     F, x0, xstar = _sloshing_problem()
-    x, ite, converged = broyden_mixing_solve(F, xstar.copy(), maxite=100, tol=1e-8)
+    x, ite, converged = broyden_mixing_solve(F, xstar.copy(), maxiter=100, tol=1e-8)
     assert converged
     assert ite == 0
     assert np.max(np.abs(x - xstar)) < 1e-12
@@ -117,8 +117,8 @@ def test_broyden_mixing_converges_from_cold_start_on_small_hubbard_flake():
     for seed in range(3):
         np.random.seed(seed)
         scf = Vinteraction(h0.copy(), U=3.0, filling=0.5, nk=1, mf=None,
-                load_mf=False, solver="broyden_mixing", maxerror=1e-6,
-                maxite=1500, verbose=0)
+                load_mf=False, solver="broyden_mixing", tol=1e-6,
+                maxiter=1500, verbose=0)
         assert scf.converged, f"seed={seed} did not converge"
 
 
@@ -139,7 +139,7 @@ def _af_honeycomb_scf(**kwargs):
     from pyqula.scftk.densitydensity import Vinteraction
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     return Vinteraction(h, U=3.0, filling=0.5, nk=6, mf="antiferro",
-            load_mf=False, maxerror=1e-7, maxite=3000, verbose=0, **kwargs)
+            load_mf=False, tol=1e-7, maxiter=3000, verbose=0, **kwargs)
 
 
 def test_broyden_mixing_uses_mix_and_agrees_with_plain(monkeypatch):
@@ -199,7 +199,7 @@ def test_jax_broyden_mixing_uses_mix_on_both_routes():
             with warnings.catch_warnings():
                 warnings.simplefilter("error") # mix is read, so no warning
                 scf = fun(h.copy(), U=3.0, filling=0.5, nk=6,
-                        mf="antiferro", maxerror=1e-7, maxite=3000,
+                        mf="antiferro", tol=1e-7, maxiter=3000,
                         verbose=0, use_jax=True, solver="broyden_mixing",
                         **kwargs)
             assert scf.converged
@@ -218,7 +218,7 @@ def test_jax_mix_still_warns_for_a_solver_that_never_reads_it():
     from pyqula import geometry
     from pyqula.scftk.spinspin import VJinteraction
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-    kwargs = dict(U=3.0, filling=0.5, nk=6, mf="antiferro", maxerror=1e-7,
+    kwargs = dict(U=3.0, filling=0.5, nk=6, mf="antiferro", tol=1e-7,
             verbose=0, use_jax=True, solver="newton")
     with pytest.warns(UserWarning, match="no effect"):
         VJinteraction(h.copy(), mix=0.3, **kwargs)

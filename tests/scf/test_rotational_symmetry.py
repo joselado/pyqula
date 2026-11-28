@@ -13,7 +13,7 @@ def _total_energy_for_random_direction(h0):
     h1 = h0.copy()
     h1.add_exchange(.4 * v)  # add some bias
     h, etot = h1.get_mean_field_hamiltonian(nk=20, mf=mf, U=2.,
-                                             maxerror=SCF_MAXERROR,
+                                             tol=SCF_MAXERROR,
                                              return_total_energy=True)
     return etot
 

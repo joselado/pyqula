@@ -29,7 +29,7 @@ def _neel_chain(**kw):
     g = geometry.chain().get_supercell(2)
     g.get_sublattice()
     return VJinteraction(g.get_hamiltonian(), filling=0.5, mf="antiferro",
-                         nk=NK, maxerror=1e-11, mix=0.3, maxite=3000,
+                         nk=NK, tol=1e-11, mix=0.3, maxiter=3000,
                          **kw).hamiltonian
 
 

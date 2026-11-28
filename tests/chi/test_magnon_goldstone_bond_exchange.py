@@ -101,7 +101,7 @@ def test_goldstone_residual_shrinks_with_bond_exchange_in_saturated_limit():
         mf = h.copy()
         mf.add_exchange(0.5*v)
         scf = VJinteraction(h, J1=J1, mf=mf, nk=200, mix=0.2,
-                             maxerror=1e-8, maxite=1000, filling=0.5)
+                             tol=1e-8, maxiter=1000, filling=0.5)
         assert scf.converged
         return abs(_uniform_goldstone_kernel(scf.hamiltonian, nk=200))
 

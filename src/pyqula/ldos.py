@@ -513,7 +513,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       if ks is None:
         ks = klist.kmesh(h.dimensionality,nk=nk)
         if random: ks = [np.random.random(3) for k in ks] # random mesh
-      ts = timing.Testimator(title="LDOS",maxite=len(ks),silent=silent)
+      ts = timing.Testimator(title="LDOS",maxiter=len(ks),silent=silent)
       for k in ks: # loop over kpoints
         ts.iterate()
         hk = hkgen(k) # get Hamiltonian

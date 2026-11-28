@@ -22,13 +22,13 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 # looser KPM tolerance of the triplet case were chosen when the KPM loop
 # cycled at a floor falling as 1/npol, which turned out to be the Fermi
 # level pinned to the KPM energy grid (future_development/bug_audit_5.md);
-# with that fixed, both cases converge at maxerror=1e-4 with npol=600 and
+# with that fixed, both cases converge at tol=1e-4 with npol=600 and
 # npol=400, the gaps then about 9e-4 and 1.2e-2 from the exact ones.
 import time
 import numpy as np
 from pyqula import geometry
 
-common = dict(maxerror=1e-4, mix=0.5, maxite=150, verbose=0,
+common = dict(tol=1e-4, mix=0.5, maxiter=150, verbose=0,
               return_total_energy=True)
 # load_mf only exists in the KPM engine, which otherwise starts from a
 # stale MF.pkl left in the directory; the exact engine (VJinteraction)
@@ -48,7 +48,7 @@ def run_case(label, build_h, nk=8, npol=600, seed=None, kpm_maxerror=None,
     h_kpm = build_h()
     t0 = time.time()
     kpm = dict(common, **kpm_only)
-    if kpm_maxerror is not None: kpm["maxerror"] = kpm_maxerror
+    if kpm_maxerror is not None: kpm["tol"] = kpm_maxerror
     hkpm, ekpm = h_kpm.get_mean_field_hamiltonian_kpm(nk=nk, npol=npol,
             **kpm, **kwargs)
     t_kpm = time.time()-t0

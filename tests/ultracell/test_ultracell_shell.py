@@ -97,7 +97,7 @@ def test_gapless_state_with_every_state_kept_is_the_supercell(scfs,T,
     level are also compared with the loop of densitydensity, which adds it
     in a line of its own"""
     h,hs = zeeman_chain()
-    kw = dict(U=-1.,mf="swave",filling=FILLING,nk=NK,T=T,maxerror=1e-11,
+    kw = dict(U=-1.,mf="swave",filling=FILLING,nk=NK,T=T,tol=1e-11,
             verbose=0,write=False)
     u2,e2 = Ultracell(h,hs).get_mean_field_hamiltonian(
             return_total_energy=True,**kw)
@@ -133,7 +133,7 @@ def test_gapless_state_with_a_cut_holds_the_charge(scfs,T):
     keeps particle-hole symmetry"""
     h,hs = zeeman_chain()
     u2 = Ultracell(h,hs,emax=1.).get_mean_field_hamiltonian(U=-1.,
-            mf="swave",filling=FILLING,nk=NK,T=T,maxerror=1e-10,verbose=0,
+            mf="swave",filling=FILLING,nk=NK,T=T,tol=1e-10,verbose=0,
             write=False)
     scf = scfs[0]
     assert scf.converged
@@ -234,7 +234,7 @@ def test_a_state_whose_shell_is_not_filled_does_not_change(scfs,monkeypatch,
     def run():
         h,hs = model()
         return Ultracell(h,hs,emax=emax).get_mean_field_hamiltonian(
-                return_total_energy=True,mf="swave",nk=NK,maxerror=1e-7,
+                return_total_energy=True,mf="swave",nk=NK,tol=1e-7,
                 verbose=0,write=False,**kw)
     armed,fired = [],[]
     start,fill = superscf.ShellFilling.start,superscf.ShellFilling.fill

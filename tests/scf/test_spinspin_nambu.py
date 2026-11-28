@@ -26,7 +26,7 @@ def test_szsz_on_nambu_matches_normal_state_electron_sector():
 
     h_normal = g.get_hamiltonian(has_spin=True)
     scf_normal = meanfield.SzSz(h_normal, J1=-2.0, mf="ferroZ", nk=10,
-            maxerror=MAXERROR, mix=0.3, filling=0.2)
+            tol=MAXERROR, mix=0.3, filling=0.2)
     assert scf_normal.converged
     # mode="field": the Nambu side below extracts its z-magnetization
     # from the mean-field matrix itself, so this must be the same
@@ -36,7 +36,7 @@ def test_szsz_on_nambu_matches_normal_state_electron_sector():
     h_nambu = g.get_hamiltonian(has_spin=True)
     h_nambu.setup_nambu_spinor()
     scf_nambu = meanfield.SzSz(h_nambu, J1=-2.0, mf="ferroZ", nk=10,
-            maxerror=MAXERROR, mix=0.3, filling=0.2)
+            tol=MAXERROR, mix=0.3, filling=0.2)
     assert scf_nambu.converged
     mf_full = np.array(scf_nambu.hamiltonian.intra) - np.array(scf_nambu.hamiltonian0.intra)
     ee = get_eh_sector(mf_full, i=0, j=0)
@@ -63,7 +63,7 @@ def test_sxsx_sysy_szsz_on_nambu_are_rotations_of_each_other():
                              ("y", meanfield.SySy, "ferroY")]:
         h = g.get_hamiltonian(has_spin=True)
         h.setup_nambu_spinor()
-        scf = fn(h, J1=-2.0, mf=guess, nk=10, maxerror=MAXERROR, mix=0.3,
+        scf = fn(h, J1=-2.0, mf=guess, nk=10, tol=MAXERROR, mix=0.3,
                 filling=0.2)
         assert scf.converged, f"axis {axis} did not converge"
         mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
@@ -104,7 +104,7 @@ def test_jinteraction_isotropic_on_nambu_preserves_su2_symmetry():
         guess = h.copy()
         guess.add_exchange(0.1*v)
         scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0,
-                mf=guess, nk=10, maxerror=MAXERROR, mix=0.2, maxite=300,
+                mf=guess, nk=10, tol=MAXERROR, mix=0.2, maxiter=300,
                 filling=0.2)
         assert scf.converged
         mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
@@ -156,7 +156,7 @@ def test_jinteraction_afm_isotropic_induces_rvb_pairing():
         guess = h.copy()
         guess.add_swave(0.1*phase)
         scf = meanfield.Jinteraction(h, J1x=2.0, J1y=2.0, J1z=2.0,
-                mf=guess, nk=20, maxerror=MAXERROR, mix=0.15, maxite=3000,
+                mf=guess, nk=20, tol=MAXERROR, mix=0.15, maxiter=3000,
                 filling=0.3)
         assert scf.converged
         gaps.append(scf.hamiltonian.get_gap())
@@ -183,7 +183,7 @@ def test_jinteraction_fm_isotropic_stays_unpaired_even_with_random_seed():
         h = h0.copy()
         h.turn_nambu()
         scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0,
-                mf="random", nk=20, maxerror=MAXERROR, mix=0.15, maxite=3000,
+                mf="random", nk=20, tol=MAXERROR, mix=0.15, maxiter=3000,
                 filling=0.3)
         assert scf.converged
         mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
@@ -208,7 +208,7 @@ def test_jinteraction_anisotropic_magnetic_seed_no_spurious_pairing():
     h.add_exchange([0.3, 0., 0.])
     h.turn_nambu()
     scf = meanfield.Jinteraction(h, J1z=-2.0, mf=h.copy(), nk=20,
-            maxerror=MAXERROR, mix=0.2, maxite=1000, filling=0.3)
+            tol=MAXERROR, mix=0.2, maxiter=1000, filling=0.3)
     assert scf.converged
     mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
     eh = get_eh_sector(mf_full, i=0, j=1)
@@ -233,7 +233,7 @@ def test_vjinteraction_v_only_on_nambu_matches_vinteraction():
 
     From mf="random" at the default mix=0.1 the VJinteraction loop needs
     523 to 998 iterations (40 seeds, all to the same state), against the
-    maxite=1000 limit, so whether it converged depended on how many random
+    maxiter=1000 limit, so whether it converged depended on how many random
     numbers the tests before this one drew. At mix=0.5 the same 40 seeds
     converge in 110 to 196 iterations to energies within 7e-7 of each other,
     so the loop runs at mix=0.5; the seed only keeps the run reproducible."""
@@ -245,13 +245,13 @@ def test_vjinteraction_v_only_on_nambu_matches_vinteraction():
     h1.add_exchange([0.3, 0., 0.])
     h1.turn_nambu()
     scf_v = meanfield.Vinteraction(h1, V1=-2.0, filling=0.3, mf="random",
-            nk=20, maxerror=MAXERROR)
+            nk=20, tol=MAXERROR)
 
     h2 = h0.copy()
     h2.add_exchange([0.3, 0., 0.])
     h2.turn_nambu()
     scf_vj = meanfield.VJinteraction(h2, V1=-2.0, filling=0.3, mf="random",
-            nk=20, maxerror=MAXERROR, mix=0.5)
+            nk=20, tol=MAXERROR, mix=0.5)
 
     assert scf_v.converged and scf_vj.converged
     assert np.isclose(scf_v.hamiltonian.get_gap(), scf_vj.hamiltonian.get_gap(),
@@ -276,7 +276,7 @@ def test_vjinteraction_isotropic_J_and_V_on_nambu_preserves_su2_symmetry():
         h.add_exchange(0.3*v)
         h.turn_nambu()
         scf = meanfield.VJinteraction(h, V1=-1.0, J1=-0.3, filling=0.3,
-                mf="random", nk=20, maxerror=MAXERROR, mix=0.15, maxite=500)
+                mf="random", nk=20, tol=MAXERROR, mix=0.15, maxiter=500)
         assert scf.converged
         etots.append(scf.total_energy)
     etots = np.array(etots)
@@ -311,7 +311,7 @@ def test_vjinteraction_afm_and_fm_J_with_attractive_V_preserve_su2_symmetry():
         h.add_exchange(0.3*v) # fixed uniform field -> ferromagnetic order
         h.turn_nambu()
         scf = meanfield.VJinteraction(h, V1=-2.0, J1=-1.0, filling=0.3,
-                mf="random", nk=20, maxerror=MAXERROR, mix=0.15, maxite=2000)
+                mf="random", nk=20, tol=MAXERROR, mix=0.15, maxiter=2000)
         assert scf.converged
         etots_fm.append(scf.total_energy)
     etots_fm = np.array(etots_fm)
@@ -325,7 +325,7 @@ def test_vjinteraction_afm_and_fm_J_with_attractive_V_preserve_su2_symmetry():
         h.add_exchange([v*0.3, -v*0.3]) # fixed staggered field -> Neel order
         h.turn_nambu()
         scf = meanfield.VJinteraction(h, V1=-2.0, J1=1.0, filling=0.3,
-                mf="random", nk=20, maxerror=MAXERROR, mix=0.3, maxite=3000)
+                mf="random", nk=20, tol=MAXERROR, mix=0.3, maxiter=3000)
         assert scf.converged
         etots_afm.append(scf.total_energy)
     etots_afm = np.array(etots_afm)

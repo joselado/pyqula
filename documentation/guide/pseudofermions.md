@@ -50,7 +50,7 @@ from pyqula.spinon import SpinonHamiltonian
 
 g = geometry.triangular_lattice() # a canonical frustrated-Heisenberg lattice
 h = SpinonHamiltonian(g) # zero bare hopping, couplings come from J1/J2/...
-h2 = h.get_mean_field_hamiltonian(J1=1.0,nk=12,mix=0.1,maxerror=1e-4)
+h2 = h.get_mean_field_hamiltonian(J1=1.0,nk=12,mix=0.1,tol=1e-4)
 
 h2.local_occupation   # <n_i> per site, exactly 1.0 at convergence
 h2.constraint_lambda  # converged per-site Lagrange multiplier (local chemical potential)
@@ -77,7 +77,7 @@ around a plaquette, can exist at the same $J$, and a random guess can land on
 any of them. This is part of the physics of the mean-field ansatz, not a
 problem of the loop. On a chain with one site per unit cell there is no
 frustration and the solution is unique, so repeated runs agree within
-`maxerror`. On a frustrated lattice, give an explicit `mf` to choose the
+`tol`. On a frustrated lattice, give an explicit `mf` to choose the
 ansatz you want.
 
 A Zeeman field is already bilinear in $f$, so it enters exactly, without any

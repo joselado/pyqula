@@ -19,7 +19,7 @@ def hsquare():
     h = KondoLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
     n = len(h._kondo_pairs)
     return h.get_mean_field_hamiltonian(J=4.0, filling=0.5, nk=12,
-            mf=([2.0+0j]*n, [0.0]*n), maxerror=1e-7, maxite=2000)
+            mf=([2.0+0j]*n, [0.0]*n), tol=1e-7, maxiter=2000)
 
 
 def Uq(q):

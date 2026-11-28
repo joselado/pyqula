@@ -577,10 +577,10 @@ mf_file = "MF.pkl"
 
 @mean_field_names
 def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
-        maxerror=1e-5,callback_mf=None,callback_dm=None,
+        tol=1e-5,callback_mf=None,callback_dm=None,
         load_mf=True,compute_cross=True,compute_dd=True,verbose=1,
         compute_anomalous=True,compute_normal=True,info=False,
-        maxite=1000,
+        maxiter=1000,
         T=1e-7, # temperature
         integration="ed", # one of get_integration_names()
         tolerance=1e-6, # qtci-only: crossinterpolate2 convergence tolerance
@@ -609,6 +609,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     as the last entry of their vector, so their fixed point has the step
     at rest, and call fermi_level.step(x,dm,adaptive=False), a step that
     depends on x and dm alone, since they fit a model of that map."""
+    maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     reject_leftover_kwargs(kwargs)
     if verbose>1: info=True
@@ -736,11 +737,11 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
                 if write: inout.save(scf.mf,mf_file) # save the mean field
                 return scf
             x = scf.x_next
-        if maxite is not None: # maximum number of iterations reached
-            if ite>=maxite:
+        if maxiter is not None: # maximum number of iterations reached
+            if ite>=maxiter:
                 scf.converged = False # no convergence
                 scf.iterations, scf.residual = ite, diff # for the error
-                print("No convergence has been reached in",maxite,"iterations, stopping")
+                print("No convergence has been reached in",maxiter,"iterations, stopping")
                 return scf # return
         ite += 1 # increase number of iterations
     else: # use different solvers
@@ -818,7 +819,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
             from .broydenmixing import broyden_mixing_solve
             step_vec = lambda x: x - fsol(x)
             bm_kwargs = dict(tol=maxerror, verbose=verbose)
-            if maxite is not None: bm_kwargs["maxite"] = maxite
+            if maxiter is not None: bm_kwargs["maxiter"] = maxiter
             # mix is the linear-mixing factor, which for this solver is
             # the one of its warm-up phase
             if mix is not None: bm_kwargs["lam"] = mix
@@ -951,7 +952,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
             fermi_level=fermi_level,**kwargs)
     if fermi_level is not None: # the charge of the paired state, N-N0
         scf.charge_error = fermi_level.error
-        fermi_level.warn(kwargs.get("maxerror",1e-5),scf.converged)
+        fermi_level.warn(kwargs.get("tol",1e-5),scf.converged)
     # Now compute the total energy
     h = scf.hamiltonian
     # scf.dm is user-visible, while the loop above only ever computed the
@@ -1175,7 +1176,7 @@ def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
     solver=/compute_cross=/etc. below) at all -- call Vinteraction
     directly if you need them.
 
-    WARNING: if the SCF loop does not converge (e.g. maxite reached before
+    WARNING: if the SCF loop does not converge (e.g. maxiter reached before
     maxerror is met), the SCF object returned here has .converged=False,
     and its .hamiltonian and .total_energy are whatever was reached at that
     point, NOT a meaningful self-consistent answer. The Hamiltonian-level

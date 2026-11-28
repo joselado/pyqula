@@ -147,7 +147,7 @@ def _ferro(integration,nk,T,mf="ferro",seed=0,**kw):
     h = geometry.square_lattice().get_hamiltonian(has_spin=True)
     np.random.seed(seed)
     scf = Vinteraction(h,U=FERRO_U,filling=FERRO_FILLING,nk=nk,
-            integration=integration,T=T,mf=mf,maxerror=1e-9,maxite=500,
+            integration=integration,T=T,mf=mf,tol=1e-9,maxiter=500,
             solver="broyden_mixing",
             load_mf=False,write=False,verbose=0,**kw)
     assert scf.converged
@@ -209,7 +209,7 @@ def test_insulator_agrees_with_ed():
         h.add_sublattice_imbalance(0.5)
         np.random.seed(0)
         scf = Vinteraction(h,U=1.,filling=0.5,nk=12,integration=integration,
-                T=1e-7,mf="ferro",maxerror=1e-10,load_mf=False,write=False,
+                T=1e-7,mf="ferro",tol=1e-10,load_mf=False,write=False,
                 verbose=0)
         out.append(scf)
     for d in out[0].dm:
@@ -226,7 +226,7 @@ def test_bloechl_and_plain_reach_the_same_state(monkeypatch):
         h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
         np.random.seed(1)
         scf = Vinteraction(h,V1=1.5,filling=0.35,nk=nk,integration="triangle",
-                T=1e-3,mf="random",maxerror=1e-10,solver="broyden_mixing",
+                T=1e-3,mf="random",tol=1e-10,solver="broyden_mixing",
                 load_mf=False,write=False,verbose=0)
         return abs(scf.dm[(0,0,0)][0,1])
     b = {(nk,bl):bond(nk,bl) for nk in (32,64) for bl in (False,True)}

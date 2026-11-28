@@ -248,7 +248,7 @@ class KondoLatticeSCF():
 
 @mean_field_names
 def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
-        mf=None, nk=8, mix=0.3, maxerror=1e-5, maxite=2000, T=2e-2):
+        mf=None, nk=8, mix=0.3, tol=1e-5, maxiter=2000, T=2e-2):
     """Self-consistently solve the mean-field Hamiltonian above.
 
     h0: bare Hamiltonian (conduction dispersion + zero-hopping f-sites,
@@ -319,6 +319,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         (densitymatrix.default_smearing) and n_f read from it is the
         constrained one.
     """
+    maxerror = tol # the convergence threshold of the loop
     Q = 1.0 # target f-occupancy for a spin-1/2 (N=2) local moment
     bonds = kondo_bonds(h0, pairs, J, rcut=rcut)
     cb = np.array([b[0] for b in bonds], dtype=int) # conduction site
@@ -388,14 +389,14 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         # false convergence as soon as the still-decaying |V| itself
         # happens to be small (observed directly: at J values just below a
         # sharp hybridization threshold, this reported a converged but
-        # meaningless V~1e-6, changing with maxerror/maxite rather than
+        # meaningless V~1e-6, changing with maxerror/maxiter rather than
         # reflecting any actual fixed point). The relative version's
         # residual |c*V-V|/max(|V|,|c*V|) = |1-c|/max(1,|c|) stays constant
         # under this decay (V cancels out), so it only reports converged
         # when V has genuinely stopped moving relative to its own size --
-        # a decaying-to-zero trajectory instead correctly exhausts maxite
+        # a decaying-to-zero trajectory instead correctly exhausts maxiter
         # and reports non-convergence (the caller can re-run unseeded to
-        # get the exact V=0 answer directly, or increase maxite).
+        # get the exact V=0 answer directly, or increase maxiter).
         #
         # Each field is relative to its own size, down to a floor that
         # follows the largest field, for a field that vanishes by symmetry
@@ -422,7 +423,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
             scf.iterations, scf.residual, scf.tol = ite, err, maxerror
             return scf
         V, lam = Vnew, lamnew
-        if maxite is not None and ite >= maxite:
+        if maxiter is not None and ite >= maxiter:
             scf = pack(h, V, lam, nfocc, False)
             scf.iterations, scf.residual, scf.tol = ite, diff, maxerror
             return scf

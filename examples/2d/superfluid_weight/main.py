@@ -36,7 +36,7 @@ for U in Us:
     h.turn_nambu()               # BdG Hamiltonian, no pairing yet
     try:                         # the SCF raises an error if it does not converge
         h = h.get_mean_field_hamiltonian(U=-U, filling=0.2, mf="swave",
-                                         nk=10, mix=0.8, maxerror=1e-6)
+                                         nk=10, mix=0.8, tol=1e-6)
     except MeanFieldConvergenceError:
         print("U =", U, "did not converge") ; continue
     delta = np.abs(np.mean(h.extract("swave")))

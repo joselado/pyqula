@@ -15,10 +15,10 @@ def test_vjinteraction_reduces_to_jinteraction_with_only_J():
     g = geometry.chain()
     h1 = g.get_hamiltonian(has_spin=True)
     scf_j = meanfield.Jinteraction(h1, J1z=-2.0, mf="ferroZ", nk=10,
-            maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
+            tol=MAXERROR, mix=0.3, maxiter=300, filling=0.2)
     h2 = g.get_hamiltonian(has_spin=True)
     scf_vj = meanfield.VJinteraction(h2, J1z=-2.0, mf="ferroZ", nk=10,
-            maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
+            tol=MAXERROR, mix=0.3, maxiter=300, filling=0.2)
     assert scf_j.converged and scf_vj.converged
     assert np.isclose(scf_j.total_energy, scf_vj.total_energy, atol=1e-4), \
         (scf_j.total_energy, scf_vj.total_energy)
@@ -33,10 +33,10 @@ def test_vjinteraction_reduces_to_vinteraction_with_only_V():
     g = geometry.chain()
     h1 = g.get_hamiltonian(has_spin=True)
     scf_v = meanfield.Vinteraction(h1, U=10.0, mf="ferro", nk=10,
-            maxerror=MAXERROR, mix=0.3, filling=0.2)
+            tol=MAXERROR, mix=0.3, filling=0.2)
     h2 = g.get_hamiltonian(has_spin=True)
     scf_vj = meanfield.VJinteraction(h2, U=10.0, mf="ferro", nk=10,
-            maxerror=MAXERROR, mix=0.3, maxite=300, filling=0.2)
+            tol=MAXERROR, mix=0.3, maxiter=300, filling=0.2)
     assert scf_v.converged and scf_vj.converged
     assert np.isclose(scf_v.total_energy, scf_vj.total_energy, atol=1e-4), \
         (scf_v.total_energy, scf_vj.total_energy)
@@ -52,8 +52,8 @@ def test_vjinteraction_combined_U_and_J_reinforce_each_other():
     other, giving a larger z moment than either alone at the same
     strength."""
     g = geometry.chain()
-    params = dict(mf="ferroZ", nk=10, maxerror=MAXERROR, mix=0.2,
-            maxite=400, filling=0.2)
+    params = dict(mf="ferroZ", nk=10, tol=MAXERROR, mix=0.2,
+            maxiter=400, filling=0.2)
 
     h_u = g.get_hamiltonian(has_spin=True)
     scf_u = meanfield.VJinteraction(h_u, U=5.0, **params)
@@ -80,8 +80,8 @@ def test_vjinteraction_J1_matches_setting_J1x_J1y_J1z_equal():
     an isotropic Heisenberg coupling added identically to all three axes on
     the first-neighbor shell."""
     g = geometry.chain()
-    params = dict(mf="ferroZ", nk=10, maxerror=MAXERROR, mix=0.3,
-            maxite=300, filling=0.2)
+    params = dict(mf="ferroZ", nk=10, tol=MAXERROR, mix=0.3,
+            maxiter=300, filling=0.2)
     h1 = g.get_hamiltonian(has_spin=True)
     scf_j1 = meanfield.VJinteraction(h1, J1=-2.0, **params)
     h2 = g.get_hamiltonian(has_spin=True)
@@ -110,7 +110,7 @@ def test_vjinteraction_isotropic_combination_preserves_su2_symmetry():
         guess = h.copy()
         guess.add_exchange(0.1*v)
         scf = meanfield.VJinteraction(h, U=1.0, J1=-2.0,
-                mf=guess, nk=10, maxerror=MAXERROR, mix=0.2, maxite=300,
+                mf=guess, nk=10, tol=MAXERROR, mix=0.2, maxiter=300,
                 filling=0.2)
         assert scf.converged
         m = np.mean(scf.hamiltonian.get_magnetization(), axis=0)

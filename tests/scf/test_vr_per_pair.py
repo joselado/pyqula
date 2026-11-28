@@ -42,8 +42,8 @@ def test_vr_on_the_first_shell_is_v1_in_the_spinful_mean_field():
     drives and its Fock bond terms have to be the same whether the V comes
     as V1 or as a Vr restricted to the first shell"""
     g = geometry.honeycomb_lattice()
-    kw = dict(U=1.0, filling=0.5, mf="CDW", nk=6, maxerror=1e-11, mix=0.8,
-              maxite=3000)
+    kw = dict(U=1.0, filling=0.5, mf="CDW", nk=6, tol=1e-11, mix=0.8,
+              maxiter=3000)
     a = meanfield.VJinteraction(g.get_hamiltonian(), V1=2.0, **kw)
     b = meanfield.VJinteraction(g.get_hamiltonian(), Vr=_first_shell(2.0),
                                 rcut=1.5, **kw)
@@ -55,8 +55,8 @@ def test_vr_on_the_first_shell_is_v1_in_the_spinless_mean_field(tmp_path, monkey
     which builds its interaction separately"""
     monkeypatch.chdir(tmp_path) # the engine writes MF.pkl
     g = geometry.honeycomb_lattice()
-    kw = dict(filling=0.5, mf="CDW", nk=6, maxerror=1e-11, mix=0.8,
-              maxite=3000, verbose=0)
+    kw = dict(filling=0.5, mf="CDW", nk=6, tol=1e-11, mix=0.8,
+              maxiter=3000, verbose=0)
     h = g.get_hamiltonian(has_spin=False)
     a = meanfield.Vinteraction(h, V1=2.0, **kw)
     b = meanfield.Vinteraction(h, Vr=_first_shell(2.0), rcut=1.5, **kw)
@@ -69,8 +69,8 @@ def test_vr_on_the_first_shell_is_v1_in_the_kpm_mean_field(tmp_path, monkeypatch
     must agree to the tolerance of the loop"""
     monkeypatch.chdir(tmp_path) # the engine writes MF.pkl
     g = geometry.honeycomb_lattice()
-    kw = dict(filling=0.5, mf="CDW", nk=4, maxerror=1e-9, mix=0.8,
-              maxite=2000, npol=60, verbose=0)
+    kw = dict(filling=0.5, mf="CDW", nk=4, tol=1e-9, mix=0.8,
+              maxiter=2000, npol=60, verbose=0)
     h = g.get_hamiltonian(has_spin=False)
     a = meanfield.Vinteraction_kpm(h, V1=2.0, **kw)
     b = meanfield.Vinteraction_kpm(h, Vr=_first_shell(2.0), rcut=1.5, **kw)
@@ -81,8 +81,8 @@ def test_jr_on_the_first_shell_is_j1():
     """The exchange tail Jr follows the same convention as J1, which the
     ferromagnetic chain of VJinteraction checks in the same way"""
     g = geometry.chain()
-    kw = dict(filling=0.2, mf="ferroZ", nk=40, maxerror=1e-11, mix=0.3,
-              maxite=3000)
+    kw = dict(filling=0.2, mf="ferroZ", nk=40, tol=1e-11, mix=0.3,
+              maxiter=3000)
     a = meanfield.VJinteraction(g.get_hamiltonian(), U=1.0, J1=-1.5, **kw)
     b = meanfield.VJinteraction(g.get_hamiltonian(), U=1.0,
                                 Jr=_first_shell(-1.5), rcut=1.5, **kw)
@@ -128,8 +128,8 @@ def test_vr_and_jr_at_zero_distance_are_an_onsite_hubbard_term():
     tests/magnon/test_exchange_rung.py pins the same diagonal in the
     magnon kernel against a brute-force reference."""
     g = geometry.chain()
-    kw = dict(filling=0.2, mf="ferroZ", nk=40, maxerror=1e-11, mix=0.3,
-              maxite=3000)
+    kw = dict(filling=0.2, mf="ferroZ", nk=40, tol=1e-11, mix=0.3,
+              maxiter=3000)
     u = meanfield.VJinteraction(g.get_hamiltonian(), U=3.0, **kw)
     assert abs(u.hamiltonian.get_vev("sz")[0]) > 0.05
     v = meanfield.VJinteraction(g.get_hamiltonian(), Vr=_onsite(3.0),

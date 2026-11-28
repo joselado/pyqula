@@ -60,7 +60,7 @@ def _neel_exchange():
     carries the transverse rung through the recorded spin channels"""
     g = geometry.honeycomb_lattice()
     return VJinteraction(g.get_hamiltonian(), filling=0.5, mf="antiferro",
-                         nk=NK, maxerror=1e-9, mix=0.3, maxite=3000,
+                         nk=NK, tol=1e-9, mix=0.3, maxiter=3000,
                          J1=3.0).hamiltonian
 
 
@@ -71,7 +71,7 @@ def _doped_v1_chain():
     g = geometry.chain().get_supercell(2)
     g.get_sublattice()
     return VJinteraction(g.get_hamiltonian(), filling=0.3, mf="ferro",
-                         nk=NK, maxerror=1e-9, mix=0.3, maxite=3000,
+                         nk=NK, tol=1e-9, mix=0.3, maxiter=3000,
                          U=2.0, V1=0.5).hamiltonian
 
 

@@ -31,7 +31,7 @@ def _swave(zeeman=0., U=-2., nk=NK, **kw):
     U=-2 the pairing dies and the state is the normal one, with no gap"""
     np.random.seed(1)
     return Vinteraction(_h0(zeeman), U=U, filling=FILLING, mf="swave",
-            nk=nk, solver="broyden_mixing", maxerror=1e-10, load_mf=False,
+            nk=nk, solver="broyden_mixing", tol=1e-10, load_mf=False,
             write=False, verbose=0, **kw)
 
 
@@ -132,7 +132,7 @@ def test_the_energy_is_continuous_across_a_whole_charge(integration, T):
     for filling in (154./512., 154./512.-5e-8):
         np.random.seed(1)
         scf = Vinteraction(_h0(0.3), U=-2., filling=filling, mf="swave",
-                nk=NK, solver="broyden_mixing", maxerror=1e-10, T=T,
+                nk=NK, solver="broyden_mixing", tol=1e-10, T=T,
                 integration=integration, load_mf=False, write=False,
                 verbose=0)
         assert scf.converged and abs(scf.charge_error) < 1e-11
@@ -152,7 +152,7 @@ def test_the_gapless_state_converges_at_a_temperature_of_the_shell(
     star out of the window and the next one moved it back, and the loop
     did not converge in 1000 iterations. Now the shell is filled whenever
     it is armed and the charge is not held"""
-    scf = _swave(0.3, integration=integration, T=1.5e-3, maxite=300)
+    scf = _swave(0.3, integration=integration, T=1.5e-3, maxiter=300)
     assert scf.converged
     assert abs(scf.charge_error) < 1e-10
     assert superscf.pairing_amplitude(scf.hamiltonian) < 1e-8
@@ -205,7 +205,7 @@ def test_a_nambu_chain_that_holds_its_charge_is_the_normal_one(integration):
         h = geometry.chain().get_hamiltonian()
         if nambu: h.setup_nambu_spinor()
         scf = Vinteraction(h, V1=1.0, filling=0.5, nk=20, mf="ferroZ",
-                mix=0.3, maxerror=1e-8, maxite=1000, load_mf=False,
+                mix=0.3, tol=1e-8, maxiter=1000, load_mf=False,
                 write=False, verbose=0, integration=integration)
         assert scf.converged
         E.append(scf.total_energy)

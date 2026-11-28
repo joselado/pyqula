@@ -16,7 +16,7 @@ def _gap(T, nk):
     # write=False: no MF.pkl, so every temperature starts from the random
     # guess and not from the state converged at the previous one
     h = h.get_mean_field_hamiltonian(U=-.6, nk=nk, T=T, mf="random",
-                                     maxerror=1e-6, maxite=20000, write=False)
+                                     tol=1e-6, maxiter=20000, write=False)
     return h.get_gap() / 2.
 
 
@@ -54,7 +54,7 @@ def test_sc_gap_vs_temperature_is_bcs_like_and_mesh_independent(tmp_path,
       is not the weak-coupling flat-DOS limit in which 1.764 is exact, so
       asserting the number itself would not be honest.)
 
-    It was removed on 24 September 2026, when the default maxite=1000 cut
+    It was removed on 24 September 2026, when the default maxiter=1000 cut
     the loop at T = Delta(0)/2, and restored on 28 November 2026 with a
     bound of its own and a fixed seed: measured then, gap/Delta(0) was
     0.958, 0.078 and 3e-4 at nk=20 and 0.958, 0.109 and 9e-4 at nk=60."""

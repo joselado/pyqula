@@ -45,7 +45,7 @@ def chain_kondo(n=1):
 
 def converge(h, J, nk=NK, seed=0.3, **kwargs):
     kw = dict(J=J, filling=FILLING, nk=nk, T=T, mf=(seed, 0.0),
-            maxerror=1e-10, maxite=4000, return_total_energy=True)
+            tol=1e-10, maxiter=4000, return_total_energy=True)
     kw.update(kwargs)
     h2, e = h.get_mean_field_hamiltonian(**kw)
     assert h2 is not None, "the loop did not converge"
@@ -242,8 +242,8 @@ def test_a_bond_that_decays_does_not_stop_the_loop():
         d = np.linalg.norm(rc - rm)
         if d < 1e-6: return 4.0
         return 0.5 if abs(d - 1.0) < 1e-6 else 0.0
-    kw = dict(filling=0.5, nk=100, mf=(1.0, 0.0), maxerror=1e-5,
-            maxite=3000)
+    kw = dict(filling=0.5, nk=100, mf=(1.0, 0.0), tol=1e-5,
+            maxiter=3000)
     h1 = chain_kondo().get_mean_field_hamiltonian(J=J, **kw)
     h0 = chain_kondo().get_mean_field_hamiltonian(J=4.0, **kw)
     V0 = h0.hybridization[0]
@@ -295,7 +295,7 @@ def test_a_small_field_converges_to_a_tenth_of_maxerror_of_the_largest():
     one that has to converge, and it must come out within maxerror/10 of
     the onsite field, times a margin for the rate of the loop"""
     h = chain_kondo()
-    href, e = converge(h, weak_neighbor) # maxerror=1e-10
+    href, e = converge(h, weak_neighbor) # tol=1e-10
     assert href.kondo_bonds == [(0, 0, (0, 0, 0), J0),
             (0, 0, (1, 0, 0), J_SMALL)]
     Vref = href.hybridization
@@ -304,7 +304,7 @@ def test_a_small_field_converges_to_a_tenth_of_maxerror_of_the_largest():
     maxerror = 1e-4
     seed = (np.array([Vref[0], 0.0]), href.constraint_lambda)
     h2 = h.get_mean_field_hamiltonian(J=weak_neighbor, filling=FILLING,
-            nk=NK, T=T, mf=seed, maxerror=maxerror, maxite=4000)
+            nk=NK, T=T, mf=seed, tol=maxerror, maxiter=4000)
     err = abs(h2.hybridization[1] - Vref[1])/abs(Vref[0])
     assert err < 20*maxerror/10, (err, h2.hybridization, Vref)
 
@@ -372,7 +372,7 @@ def test_bonds_inside_a_finite_cluster():
     h = KondoLatticeHamiltonian(hc)
     J = by_distance([1.6, 0.5])
     h2 = h.get_mean_field_hamiltonian(J=J, filling=0.15, T=T,
-            mf=(0.3, 0.0), maxerror=1e-10, maxite=6000)
+            mf=(0.3, 0.0), tol=1e-10, maxiter=6000)
     assert h2 is not None
     bonds = h2.kondo_bonds
     assert len(bonds) == 6 + 2*5 # onsite, and the neighbors of the chain

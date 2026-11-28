@@ -25,13 +25,13 @@ NK = 6  # the mean field and the magnon problem MUST share this, see below
 TOL = 1e-6  # a real Goldstone mode lands 4 orders of magnitude below this
 
 
-def _neel_honeycomb(nk=NK, U=3.0, maxerror=1e-10):
+def _neel_honeycomb(nk=NK, U=3.0, tol=1e-10):
     """A Neel-ordered honeycomb Hubbard insulator, converged on the same
     mesh the magnon problem will use"""
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()
     return h.get_mean_field_hamiltonian(U=U, filling=0.5, mf="antiferro",
-                                        nk=nk, maxerror=maxerror)
+                                        nk=nk, tol=maxerror)
 
 
 def _saturated_ferromagnet(nk=NK, U=10.0):
@@ -51,7 +51,7 @@ def _saturated_ferromagnet(nk=NK, U=10.0):
     mf = h.copy()
     mf.add_exchange([0., 0., 3.0])
     return h.get_mean_field_hamiltonian(U=U, filling=0.5, mf=mf, nk=nk,
-                                        maxerror=1e-10)
+                                        tol=1e-10)
 
 
 def test_goldstone_of_a_hubbard_antiferromagnet():
@@ -70,7 +70,7 @@ def test_goldstone_with_a_neighbor_shell_density_density_interaction():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()
     scf = VJinteraction(h, U=3.0, V1=0.5, filling=0.5, mf="antiferro",
-                         nk=NK, maxerror=1e-10, mix=0.3, maxite=2000)
+                         nk=NK, tol=1e-10, mix=0.3, maxiter=2000)
     hmf = scf.hamiltonian
     assert len(hmf.V) > 1  # genuinely non-onsite
     assert abs(hmf.get_vev("sz")[0]) > 0.1
@@ -115,7 +115,7 @@ def test_goldstone_residual_tracks_the_scf_tolerance():
     contribute to the residual, so tightening the SCF has to tighten it
     proportionally. Measured: 1.8e-6, 1.8e-8, 1.8e-10 at maxerror 1e-6,
     1e-8, 1e-10."""
-    res = [_neel_honeycomb(maxerror=tol).get_goldstone_residual(nk=NK)
+    res = [_neel_honeycomb(tol=tol).get_goldstone_residual(nk=NK)
            for tol in (1e-6, 1e-8, 1e-10)]
     assert res[0] > res[1] > res[2]
     assert res[2] < res[0]/1e3  # four orders of SCF buys four of residual
@@ -157,7 +157,7 @@ def test_goldstone_of_a_spontaneously_non_collinear_magnet():
     mf.add_exchange(spiral)
     nk, tol = 3, 1e-9  # a 9-site cell: 729 pairs already at nk=3
     hmf = h.get_mean_field_hamiltonian(U=8.0, filling=0.5, mf=mf, nk=nk,
-                                        maxerror=tol, mix=0.2, maxite=3000)
+                                        tol=tol, mix=0.2, maxiter=3000)
     m = np.array([hmf.get_vev("sx"), hmf.get_vev("sy"), hmf.get_vev("sz")]).T
     n = m/np.linalg.norm(m, axis=1)[:, None]
     assert np.min(np.linalg.norm(m, axis=1)) > 0.5  # it ordered

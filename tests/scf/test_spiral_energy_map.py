@@ -34,7 +34,7 @@ def test_spiral_energy_map_triangular_lattice_matches_reference(tmp_path, monkey
     h0 = g.get_hamiltonian(has_spin=True)
     mf = scftypes.guess(h0, "ferro", fun=[1., 0., 0.])
     scf = scftypes.selfconsistency(h0, filling=0.5, nk=6, U=10.0,
-               mf=mf, mix=0.8, maxerror=1e-6)
+               mf=mf, mix=0.8, tol=1e-6)
     hscf = scf.hamiltonian
     # the oracle: the converged state is the one at the requested filling
     assert np.isclose(np.trace(np.array(scf.dm[(0, 0, 0)])).real, 1.0,

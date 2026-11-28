@@ -22,7 +22,7 @@ def _match(name):
 def test_exact_diagonalization_refuses_the_kpm_keywords(name):
     h = geometry.chain().get_hamiltonian() # spinful, VJinteraction
     with pytest.raises(TypeError, match=_match(name)):
-        h.get_mean_field_hamiltonian(U=2.0, filling=0.5, nk=4, maxite=2,
+        h.get_mean_field_hamiltonian(U=2.0, filling=0.5, nk=4, maxiter=2,
                 **{name: VALUES[name]})
 
 
@@ -38,13 +38,13 @@ def test_the_ultracell_refuses_the_kpm_keywords(name, spinful, monkeypatch,
     u = h.get_ultracell(h.get_supercell(4))
     interaction = dict(U=2.0) if spinful else dict(V1=1.5)
     with pytest.raises(TypeError, match=_match(name)):
-        u.get_mean_field_hamiltonian(filling=0.5, nk=2, maxite=2,
+        u.get_mean_field_hamiltonian(filling=0.5, nk=2, maxiter=2,
                 write=False, **interaction, **{name: VALUES[name]})
 
 
 def test_the_kpm_keywords_at_their_default_are_not_refused():
     from pyqula.scftk.spinspin import VJinteraction
     h = geometry.chain().get_hamiltonian()
-    scf = VJinteraction(h, U=2.0, filling=0.5, nk=4, maxite=2,
+    scf = VJinteraction(h, U=2.0, filling=0.5, nk=4, maxiter=2,
             **{name: None for name in KPM_KEYWORDS})
     assert scf.hamiltonian.has_spin

@@ -24,7 +24,7 @@ def _island(sparse):
 
 
 _KW = dict(U=2., filling=0.4, mf="ferro", npol=150, mix=0.5, T=1e-2,
-        maxerror=1e-6, maxite=200, verbose=0, write=False)
+        tol=1e-6, maxiter=200, verbose=0, write=False)
 
 
 def _searched_every_iteration(monkeypatch):

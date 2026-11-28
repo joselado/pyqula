@@ -571,7 +571,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     nt = nk*nk # total number of points
     ik = 0
     from . import parallel
-    if verbose>0: tr = timing.Testimator("BERRY CURVATURE",maxite=len(ks))
+    if verbose>0: tr = timing.Testimator("BERRY CURVATURE",maxiter=len(ks))
     if mode=="Green": # build the k -> curvature function once
         fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def fp(ki): # function to compute the Berry curvature
@@ -1114,7 +1114,7 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
             ks.append([x,y,0.])
   fdomega = dOmega_dE_generator(h,operator=get_operator(h,operator),
           delta=delta,dk=dk) # built once, not per k-point
-  tr = timing.Testimator("BERRY DENSITY",maxite=len(ks))
+  tr = timing.Testimator("BERRY DENSITY",maxiter=len(ks))
   def fp(ki): # function to compute the Berry curvature
       if parallel.cores == 1: tr.iterate()
       else: print("Doing",ki)
@@ -1162,7 +1162,7 @@ def chern_density(h,nk=10,operator=None,delta=0.02,dk=None,
   # docstring/comments -- and the exact, rather than averaged, Green's
   # function inverse)
   fdomega = dOmega_dE_generator(h,operator=operator,delta=delta,dk=dk)
-  tr = timing.Testimator("CHERN DENSITY",maxite=len(ks))
+  tr = timing.Testimator("CHERN DENSITY",maxiter=len(ks))
   from . import parallel
   def fp(k): # compute berry curvatures
     if parallel.cores==1: tr.iterate()

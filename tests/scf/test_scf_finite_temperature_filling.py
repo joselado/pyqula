@@ -6,7 +6,7 @@ from pyqula import geometry, meanfield
 def _converged_electrons(filling, T, nk=40):
     h = geometry.chain().get_hamiltonian()
     scf = meanfield.Vinteraction(h, U=1.0, filling=filling, T=T, nk=nk,
-            mf="ferroZ", mix=0.3, maxerror=1e-7, maxite=400,
+            mf="ferroZ", mix=0.3, tol=1e-7, maxiter=400,
             load_mf=False, verbose=0)
     return np.trace(np.array(scf.dm[(0, 0, 0)])).real
 

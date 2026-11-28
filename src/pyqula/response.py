@@ -22,7 +22,7 @@ def magnetic_response_map(h,nk=20,nq=20,j=[0.1,0.,0.],r=[0,0,1],
       for y in ys:
         qs.append(np.array([x,y,0.])) # store
   else: pass # qs provided on input
-  est = timing.Testimator(maxite=len(qs)) # initialize estimator
+  est = timing.Testimator(maxiter=len(qs)) # initialize estimator
   def fun(q0):
     q = k2K(q0) # put in reciprocal coordinates
     return energy_qvector(q=q)

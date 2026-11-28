@@ -31,7 +31,7 @@ TOL = 2e-3
 def _neel():
     g = geometry.honeycomb_lattice()
     return VJinteraction(g.get_hamiltonian(), U=3.0, V1=0.5, filling=0.5,
-                         mf="antiferro", nk=NK, maxerror=1e-10).hamiltonian
+                         mf="antiferro", nk=NK, tol=1e-10).hamiltonian
 
 
 def _sharp_poles(h, q, **kw):

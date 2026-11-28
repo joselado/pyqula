@@ -35,7 +35,7 @@ U = 2.0
 filling = 0.5 + 1./h.intra.shape[0] # plus two electrons
 nk = 1
 scf = meanfield.hubbardscf(h,nk=nk,filling=filling,U=U,
-                mix=0.9,mf=mf,maxite=1)
+                mix=0.9,mf=mf,maxiter=1)
 (k,e,c) = scf.hamiltonian.get_bands(num_bands=40,operator="sz")
 
 import matplotlib.pyplot as plt

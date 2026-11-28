@@ -34,9 +34,9 @@ def test_vjinteraction_jax_vu_only_matches_numpy_engine():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
     scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0)
+            tol=1e-6, verbose=0)
     scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton")
+            tol=1e-6, verbose=0, use_jax=True, solver="newton")
 
     assert scf_np.converged and scf_jax.converged
     assert abs(scf_np.total_energy - scf_jax.total_energy) < 1e-4
@@ -59,9 +59,9 @@ def test_vjinteraction_jax_fixed_nonzero_mu_matches_numpy_engine():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
     scf_np = VJinteraction(h1.copy(), nk=20, mu=0.3, U=2.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0)
+            tol=1e-6, verbose=0)
     scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.3, U=2.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton")
+            tol=1e-6, verbose=0, use_jax=True, solver="newton")
 
     assert scf_np.converged and scf_jax.converged
     assert abs(scf_np.total_energy - scf_jax.total_energy) < 1e-4
@@ -86,9 +86,9 @@ def test_vjinteraction_jax_isotropic_exchange_matches_numpy_engine():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=1)
 
     scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, J1=-1.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0)
+            tol=1e-6, verbose=0)
     scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.0, J1=-1.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton")
+            tol=1e-6, verbose=0, use_jax=True, solver="newton")
 
     assert scf_np.converged and scf_jax.converged
     assert abs(scf_np.total_energy - scf_jax.total_energy) < 1e-4
@@ -98,7 +98,7 @@ def test_vjinteraction_jax_isotropic_exchange_matches_numpy_engine():
 
 def _total_energy_isotropic_jax(h0, seed):
     h1, mf = _biased_hamiltonian_and_guess(h0, seed)
-    scf = VJinteraction(h1, nk=20, mu=0.0, J1=-1.0, mf=mf, maxerror=1e-7,
+    scf = VJinteraction(h1, nk=20, mu=0.0, J1=-1.0, mf=mf, tol=1e-7,
             verbose=0, use_jax=True, solver="newton")
     assert scf.converged
     return scf.total_energy
@@ -128,9 +128,9 @@ def test_vjinteraction_jax_combined_v_and_anisotropic_j_matches_numpy_engine():
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
     scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, **kwargs)
+            tol=1e-6, verbose=0, **kwargs)
     scf_jax = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
+            tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
 
     assert scf_np.converged and scf_jax.converged
     assert abs(scf_np.total_energy - scf_jax.total_energy) < 1e-4
@@ -148,7 +148,7 @@ def test_vjinteraction_jax_full_and_empty_filling_match_numpy_engine(filling):
     h0 = g.get_hamiltonian(has_spin=True)
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
     kw = dict(U=2.0, J1=-0.5, filling=filling, nk=4, T=1e-2,
-            maxerror=1e-10, verbose=0)
+            tol=1e-10, verbose=0)
     scf_np = VJinteraction(h1.copy(), mf=mf0.copy(), **kw)
     scf_jax = VJinteraction(h1.copy(), mf=mf0.copy(), use_jax=True,
             solver="newton", **kw)
@@ -185,10 +185,10 @@ def test_vjinteraction_jax_handles_filling():
 
     scf_np = VJinteraction(h.copy(), filling=0.5, U=U,
             mf={k: v.copy() for k, v in mf0.items()},
-            maxerror=1e-6, verbose=0)
+            tol=1e-6, verbose=0)
     scf_jax = VJinteraction(h.copy(), filling=0.5, U=U,
             mf={k: v.copy() for k, v in mf0.items()},
-            maxerror=1e-7, verbose=0, use_jax=True, solver="newton")
+            tol=1e-7, verbose=0, use_jax=True, solver="newton")
 
     assert scf_np.converged and scf_jax.converged
     assert abs(scf_np.total_energy - scf_jax.total_energy) < 1e-4
@@ -215,9 +215,9 @@ def test_vjinteraction_jax_filling_target_hamiltonian_matches_numpy_engine():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
     scf_np = VJinteraction(h1.copy(), U=4.0, J1=-0.5, filling=0.5, nk=6,
-            mf=mf0.copy(), maxerror=1e-6, verbose=0)
+            mf=mf0.copy(), tol=1e-6, verbose=0)
     scf_jax = VJinteraction(h1.copy(), U=4.0, J1=-0.5, filling=0.5, nk=6,
-            mf=mf0.copy(), maxerror=1e-6, verbose=0, use_jax=True,
+            mf=mf0.copy(), tol=1e-6, verbose=0, use_jax=True,
             solver="newton")
 
     assert scf_np.converged and scf_jax.converged
@@ -236,9 +236,9 @@ def test_vjinteraction_jax_newton_krylov_matches_newton():
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
     scf_newton = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
+            tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
     scf_nk = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton_krylov",
+            tol=1e-6, verbose=0, use_jax=True, solver="newton_krylov",
             **kwargs)
 
     assert scf_newton.converged and scf_nk.converged
@@ -259,9 +259,9 @@ def test_vjinteraction_jax_error_gradient_vu_only_matches_numpy_engine():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
     scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0)
+            tol=1e-6, verbose=0)
     scf_error_gradient = VJinteraction(h1.copy(), nk=20, mu=0.0, U=2.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="error_gradient")
+            tol=1e-6, verbose=0, use_jax=True, solver="error_gradient")
 
     assert scf_np.converged and scf_error_gradient.converged
     assert abs(scf_np.total_energy - scf_error_gradient.total_energy) < 1e-4
@@ -279,9 +279,9 @@ def test_vjinteraction_jax_error_gradient_combined_v_and_anisotropic_j_matches_n
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
     scf_np = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, **kwargs)
+            tol=1e-6, verbose=0, **kwargs)
     scf_error_gradient = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="error_gradient", **kwargs)
+            tol=1e-6, verbose=0, use_jax=True, solver="error_gradient", **kwargs)
 
     assert scf_np.converged and scf_error_gradient.converged
     assert abs(scf_np.total_energy - scf_error_gradient.total_energy) < 1e-4
@@ -300,9 +300,9 @@ def test_vjinteraction_jax_error_gradient_matches_newton():
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
     scf_newton = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
+            tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
     scf_error_gradient = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="error_gradient", **kwargs)
+            tol=1e-6, verbose=0, use_jax=True, solver="error_gradient", **kwargs)
 
     assert scf_newton.converged and scf_error_gradient.converged
     assert abs(scf_newton.total_energy - scf_error_gradient.total_energy) < 1e-6
@@ -321,9 +321,9 @@ def test_vjinteraction_jax_error_gradient_handles_filling():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
     scf_np = VJinteraction(h1.copy(), nk=20, filling=0.5, U=2.0,
-            mf=mf0.copy(), maxerror=1e-6, verbose=0)
+            mf=mf0.copy(), tol=1e-6, verbose=0)
     scf_error_gradient = VJinteraction(h1.copy(), nk=20, filling=0.5, U=2.0,
-            mf=mf0.copy(), maxerror=1e-6, verbose=0, use_jax=True,
+            mf=mf0.copy(), tol=1e-6, verbose=0, use_jax=True,
             solver="error_gradient")
 
     assert scf_np.converged and scf_error_gradient.converged
@@ -346,9 +346,9 @@ def test_vjinteraction_solver_broyden_mixing_matches_newton():
     kwargs = dict(U=1.5, J1=-0.7, J1x=0.2, J1y=-0.1, J1z=0.3)
 
     scf_newton = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
+            tol=1e-6, verbose=0, use_jax=True, solver="newton", **kwargs)
     scf_bm = VJinteraction(h1.copy(), nk=20, mu=0.0, mf=mf0.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="broyden_mixing",
+            tol=1e-6, verbose=0, use_jax=True, solver="broyden_mixing",
             **kwargs)
 
     assert scf_newton.converged and scf_bm.converged
@@ -430,8 +430,8 @@ def test_vjinteraction_jax_filling_holds_the_requested_electron_count():
     h = g.get_hamiltonian()
     filling = 4 / 144
     scf = VJinteraction(h.copy(), U=1e-10, nk=6, filling=filling,
-            mf={(0, 0, 0): np.zeros((4, 4), dtype=complex)}, maxerror=1e-12,
-            maxite=3, T=1e-4, use_jax=True, solver="linear_mixing")
+            mf={(0, 0, 0): np.zeros((4, 4), dtype=complex)}, tol=1e-12,
+            maxiter=3, T=1e-4, use_jax=True, solver="linear_mixing")
     count = np.trace(scf.dm[(0, 0, 0)]).real / 4
     assert abs(count - filling) < 1e-8
 
@@ -451,7 +451,7 @@ def test_vjinteraction_jax_newton_converges_at_fixed_filling(solver):
     for seed in [0, 1]:  # both stopped unconverged before
         np.random.seed(seed)
         scf = VJinteraction(h.copy(), U=3., nk=10, filling=0.5,
-                maxerror=1e-9, T=1e-4, use_jax=True, solver=solver)
+                tol=1e-9, T=1e-4, use_jax=True, solver=solver)
         assert scf.converged
         assert abs(scf.total_energy - (-1.459374)) < 1e-5
 
@@ -484,6 +484,6 @@ def test_vjinteraction_jax_fsolve_leaves_the_soft_mode_at_fixed_filling():
     for seed in [6, 7]:  # both stalled before
         np.random.seed(seed)
         scf = VJinteraction(h.copy(), U=3., nk=10, filling=0.5,
-                maxerror=1e-9, T=1e-4, use_jax=True, solver="fsolve")
+                tol=1e-9, T=1e-4, use_jax=True, solver="fsolve")
         assert scf.converged
         assert abs(scf.total_energy - (-1.459374)) < 1e-5

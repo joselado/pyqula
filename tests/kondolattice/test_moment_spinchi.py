@@ -28,7 +28,7 @@ def _chain_kondo(natoms=1):
 def _converge(h, jp, nk=200):
     n = len(h._kondo_pairs)
     return h.get_mean_field_hamiltonian(J=2*jp, filling=0.5, nk=nk,
-            mf=([jp+0j]*n, [0.0]*n), maxerror=1e-8, maxite=3000)
+            mf=([jp+0j]*n, [0.0]*n), tol=1e-8, maxiter=3000)
 
 
 @pytest.fixture(scope="module")
@@ -156,7 +156,7 @@ def test_free_moment_in_a_field_is_excited_by_s_plus():
     h = _chain_kondo()
     h.add_zeeman([0., 0., b])
     h2 = h.get_mean_field_hamiltonian(J=0.0, filling=0.5, nk=20,
-            maxerror=1e-7, maxite=500)
+            tol=1e-7, maxiter=500)
     # the levels of the f site, to know the splitting and its sign
     fup, fdn = h2.intra[2, 2].real, h2.intra[3, 3].real
     assert fup > fdn

@@ -339,7 +339,7 @@ def build_step_function_vj(hop0, vz, vx, vy, ks, dirs, dirs_all, T,
 @mean_field_names
 def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
         vz_exchange=None, vd_reference=None,
-        filling=None, T=None, mix=None, maxerror=1e-5, maxite=2000,
+        filling=None, T=None, mix=None, tol=1e-5, maxiter=2000,
         solver="newton", verbose=0, gmres_tol=1e-6, gmres_restart=20,
         kick_steps=60):
     """JAX-differentiable analogue of spinspin._run_anisotropic_scf,
@@ -354,6 +354,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     # error_gradient), so a caller-tuned mix (e.g. carried over from the
     # numpy engine, where it always matters) would otherwise be silently
     # ignored with no signal at all
+    maxerror = tol # the convergence threshold of the loop
     mu = fermi # the chemical potential, when filling is None
     warn_if_mix_unused(solver, mix)
     if T is None:
@@ -446,7 +447,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     # such hook at all), so solve_scf's NotImplementedError branch for it
     # never triggers here.
     x, final_mu, ite, converged, dm, es, occ, residual = solve_scf(step_jit, x0, mu,
-            dirs, n, solver, maxite, maxerror, mix, verbose, gmres_tol,
+            dirs, n, solver, maxiter, maxerror, mix, verbose, gmres_tol,
             gmres_restart, kick_steps=kick_steps)
     mf_final = unflatten_mf(x, dirs, n)
     dm_np = {d: np.asarray(dm[d]) for d in dirs}
@@ -525,9 +526,9 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     scf.converged = bool(converged)
     if not scf.converged:
         # unconditional (not gated on verbose), matching the numpy engine's
-        # own "No convergence has been reached..." print -- maxite here is
+        # own "No convergence has been reached..." print -- maxiter here is
         # 2000 by default under use_jax=True, and also when the caller
-        # passed maxite=None (no limit on the numpy engine), so this tells
+        # passed maxiter=None (no limit on the numpy engine), so this tells
         # a direct caller of the engine that the jax engine gave up early
         # (the get_*_mean_field_hamiltonian wrappers raise on top of it)
         print("No convergence has been reached in", ite,
@@ -548,7 +549,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
 @mean_field_names
 def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         J1=0.0, J2=0.0, J3=0.0, Jr=None, J1x=0.0, J1y=0.0, J1z=0.0,
-        mf=None, filling=0.5, fermi=None, nk=8, maxerror=1e-5, maxite=2000,
+        mf=None, filling=0.5, fermi=None, nk=8, tol=1e-5, maxiter=2000,
         T=None, mix=None, verbose=0, solver="newton",
         gmres_tol=1e-6, gmres_restart=20, kick_steps=60, rcut=None):
     """JAX drop-in for spinspin.VJinteraction (use_jax=True path) -- see the
@@ -565,6 +566,7 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     "solver='error_gradient'" section for why this (residual-norm
     minimization), and not minimizing the physical free energy directly, is
     what it does."""
+    maxerror = tol # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     if not h0.has_spin:
         return NotImplemented  # only for spinful systems, same as VJinteraction
@@ -588,7 +590,7 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     vd_reference = vd  # part, for h.Vchannels -- see generic_vjinteraction_jax
     vz = (MultiHopping(vz) + MultiHopping(vd)).get_dict()  # fold density-density in
 
-    kwargs = dict(mf=mf, nk=nk, T=T, mix=mix, maxerror=maxerror, maxite=maxite,
+    kwargs = dict(mf=mf, nk=nk, T=T, mix=mix, tol=maxerror, maxiter=maxiter,
             solver=solver, verbose=verbose, gmres_tol=gmres_tol,
             gmres_restart=gmres_restart, kick_steps=kick_steps,
             vz_exchange=vz_exchange, vd_reference=vd_reference)

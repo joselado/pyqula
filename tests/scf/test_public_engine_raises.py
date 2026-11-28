@@ -15,18 +15,18 @@ def test_public_engine_raises_when_not_converged():
     h.get_mean_field_hamiltonian, keeping the SCF object as err.scf"""
     with pytest.raises(MeanFieldConvergenceError) as err:
         meanfield.VJinteraction(_h(), U=3.0, filling=0.5, mf="antiferro",
-                                nk=6, maxite=3, maxerror=1e-12)
+                                nk=6, maxiter=3, tol=1e-12)
     assert err.value.scf.converged is False
 
 
 def test_public_engine_returns_the_scf_on_request():
     scf = meanfield.Vinteraction(_h(), U=3.0, filling=0.5, mf="antiferro",
-                                 nk=6, maxite=3, maxerror=1e-12,
+                                 nk=6, maxiter=3, tol=1e-12,
                                  check_convergence=False)
     assert scf.converged is False
 
 
 def test_converged_loop_is_returned():
     scf = meanfield.Vinteraction(_h(), U=3.0, filling=0.5, mf="antiferro",
-                                 nk=6, maxerror=1e-6)
+                                 nk=6, tol=1e-6)
     assert scf.converged

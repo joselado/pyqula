@@ -8,6 +8,8 @@ from .. import keywords
 
 mean_field_names = keywords.deprecated_keywords(
         constrains="constraints",
+        maxite="maxiter",
+        maxerror="tol",
         )
 
 # the anisotropic exchange of get_exchange_mean_field_hamiltonian, named

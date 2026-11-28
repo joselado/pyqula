@@ -179,7 +179,7 @@ def test_vinteraction_kpm_default_guess_does_not_blow_up():
     this must converge normally instead."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
     scf = meanfield.Vinteraction_kpm(h, V1=1.0, filling=0.3, nk=6, mix=0.3,
-            maxerror=1e-2, maxite=60, npol=200, load_mf=False, verbose=0)
+            tol=1e-2, maxiter=60, npol=200, load_mf=False, verbose=0)
     assert scf.converged
     for d, m in scf.mf.items():
         assert np.all(np.isfinite(m)), d
@@ -212,7 +212,7 @@ def test_stale_mf_pkl_shape_mismatch_is_discarded(tmp_path, monkeypatch):
 
     h = geometry.chain().get_hamiltonian(has_spin=False)  # (1,1) matrices
     scf = meanfield.Vinteraction_kpm(h, V1=1.0, filling=0.3, nk=6, mix=0.3,
-            maxerror=1e-2, maxite=60, npol=200, load_mf=True, verbose=0)
+            tol=1e-2, maxiter=60, npol=200, load_mf=True, verbose=0)
     assert scf.converged
     for d, m in scf.mf.items():
         assert m.shape == (1, 1), (d, m.shape)

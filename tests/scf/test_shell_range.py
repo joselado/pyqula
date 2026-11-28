@@ -73,7 +73,7 @@ def chain(spin=False, n=1):
     return g.get_hamiltonian(has_spin=spin)
 
 
-MF = dict(filling=0.5, T=0.05, maxerror=1e-9, mix=0.5)
+MF = dict(filling=0.5, T=0.05, tol=1e-9, mix=0.5)
 
 
 def energy(h, nk, **kw):
@@ -116,7 +116,7 @@ def test_shell_keyword_is_the_tail_on_that_shell(route):
 
 def test_shell_keyword_in_the_dense_kpm_mean_field():
     """The dense KPM mean field took the shells from the same builder"""
-    kw = dict(filling=0.5, T=0.05, maxerror=1e-4, mix=0.5, npol=200,
+    kw = dict(filling=0.5, T=0.05, tol=1e-4, mix=0.5, npol=200,
             nk=30, write=False, return_total_energy=True)
     h = chain()
     np.random.seed(1)
@@ -138,7 +138,7 @@ def test_shell_keyword_in_the_pairing_mean_field():
         h.setup_nambu_spinor()
         np.random.seed(1)
         out.append(h.get_mean_field_hamiltonian(nk=40, mf="swave", T=0.01,
-                maxerror=1e-8, mix=0.2, return_total_energy=True, **kw)[1])
+                tol=1e-8, mix=0.2, return_total_energy=True, **kw)[1])
     assert abs(out[0] - out[1]) < 1e-7, out
 
 
@@ -164,7 +164,7 @@ def test_shell_keyword_in_the_spin_rpa():
     out = []
     for kw in (dict(J3=-0.5), dict(Jr=shell(-0.5, 3.), rcut=3.5)):
         h = chain(True).get_mean_field_hamiltonian(U=5.0, filling=0.2,
-                mf="ferroZ", T=0.02, maxerror=1e-10, mix=0.5, nk=60, **kw)
+                mf="ferroZ", T=0.02, tol=1e-10, mix=0.5, nk=60, **kw)
         _, chi = h.get_spinchi_full(q=[0.31, 0., 0.], nk=60,
                 energies=np.array([0.15, 0.6]), delta=0.05, T=0.02)
         out.append(chi)
@@ -192,6 +192,6 @@ def test_shell_keyword_in_the_spinon_mean_field():
         ans = g.get_hamiltonian(tij=[1., 0., 1.], has_spin=True)
         np.random.seed(0)
         out.append(SpinonHamiltonian(g).get_mean_field_hamiltonian(nk=60,
-                J1=1.0, decoupling="bond", mix=0.5, maxerror=1e-6, T=0.05,
+                J1=1.0, decoupling="bond", mix=0.5, tol=1e-6, T=0.05,
                 ansatz=ans, return_total_energy=True, **kw)[1])
     assert abs(out[0] - out[1]) < 1e-8, out

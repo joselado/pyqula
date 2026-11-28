@@ -312,7 +312,7 @@ from pyqula.meanfield import VJinteraction
 nk = 24                                 # the SCF and the magnon share this mesh
 g = geometry.honeycomb_lattice()
 hmf = VJinteraction(g.get_hamiltonian(),U=3.0,V1=0.5,filling=0.5,
-                     mf="antiferro",nk=nk,mix=0.5,maxerror=1e-10).hamiltonian
+                     mf="antiferro",nk=nk,mix=0.5,tol=1e-10).hamiltonian
 qs,ws,gammas = hmf.get_magnon_bands(method="pair",nq=90,
                     energies=np.linspace(1e-3,3.,400),delta=1e-3,nk=nk)
 es,chi = hmf.get_transverse_spinchi(energies=np.linspace(0.,2.,300),
@@ -363,7 +363,7 @@ kernel goes through infinity, not through zero, so it is not listed.
 
 The mean field and the response use `nk=24`. For this state the error of the
 self-consistent loop goes down slowly with the default mixing `mix=0.3`, so we
-take `mix=0.5`. Then `maxerror=1e-10` is reached in about 200 iterations.
+take `mix=0.5`. Then `tol=1e-10` is reached in about 200 iterations.
 With `nk=18` the magnon moves by at most $0.015t$, near K, and with `nk=30` it is at $0.89t$ at K too. The coarse
 mesh `nk=6` gives a magnon that is wrong by up to $0.4t$ and a continuum of
 a few separate lines. The figure takes about five minutes.
@@ -395,7 +395,7 @@ from pyqula.meanfield import VJinteraction
 nk = 24                                 # the SCF and the magnon share this mesh
 g = geometry.honeycomb_lattice()
 scf = VJinteraction(g.get_hamiltonian(),U=3.0,V1=0.5,filling=0.5,
-                     mf="antiferro",nk=nk,mix=0.5,maxerror=1e-10)
+                     mf="antiferro",nk=nk,mix=0.5,tol=1e-10)
 hmf = scf.hamiltonian
 print(hmf.get_goldstone_residual(nk=nk))          # 3e-10: zero to the SCF tolerance
 qs,es = hmf.get_magnon_bands(method="tdhf",nk=nk,nq=90,n=2)
@@ -414,7 +414,7 @@ coupling breaks the spin-rotation symmetry, so a uniform rotation of all the
 spins costs no energy, and there is a magnon at exactly zero energy at $Q=0$.
 `h.get_goldstone_residual()` measures the distance from this. It is
 proportional to the tolerance of the mean-field calculation, about $3\times10^{-10}$
-for `maxerror=1e-10`, so check it before reading any dispersion. A small
+for `tol=1e-10`, so check it before reading any dispersion. A small
 imaginary part of the same size on the acoustic branch is expected.
 
 Three things matter:

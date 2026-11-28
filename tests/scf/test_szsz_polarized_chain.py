@@ -11,7 +11,7 @@ def _polarized_chain(nk, T):
     h = geometry.chain().get_hamiltonian(has_spin=True)
     mf = meanfield.guess(h, "ferroZ", fun=1.0)
     scf = spinspin.SzSz(h, J1=-6.0, filling=0.2, mf=mf, nk=nk, mix=0.3,
-            maxite=1000, T=T, verbose=0, write=False, load_mf=False)
+            maxiter=1000, T=T, verbose=0, write=False, load_mf=False)
     occ = np.diag(scf.dm[(0, 0, 0)]).real # n_up, n_down of the site
     return scf, occ
 

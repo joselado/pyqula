@@ -163,7 +163,7 @@ def magnet(kane_mele=0.15, imbalance=0.):
         h.add_zeeman([0., 0., 3.0])
         if imbalance != 0.: h.add_sublattice_imbalance(imbalance)
         hmf = h.get_mean_field_hamiltonian(U=8.0, filling=0.5, mf="ferro",
-                                           nk=8, maxerror=1e-10)
+                                           nk=8, tol=1e-10)
         assert np.allclose(hmf.get_vev("sz"), -1., atol=1e-8) # saturated
         _magnets[key] = hmf
     return _magnets[key]
@@ -272,7 +272,7 @@ def test_magnet_along_plus_z_has_its_magnons_in_the_lowering_channel():
     h.add_kane_mele(0.15)
     h.add_zeeman([0., 0., -3.0])
     hmf = h.get_mean_field_hamiltonian(U=8.0, filling=0.5, mf="ferro", nk=8,
-                                       maxerror=1e-10)
+                                       tol=1e-10)
     assert np.allclose(hmf.get_vev("sz"), 1., atol=1e-8)
     nk, nq = 6, 6
     Kl = kc.spin_rpa_kernel(hmf, nk=nk, T=1e-3, channel="lowering")
@@ -444,7 +444,7 @@ def test_antiferromagnet_zero_is_the_casida_mode():
     h.add_antiferromagnetism(0.3)
     h.add_sublattice_imbalance(0.4)
     hmf = h.get_mean_field_hamiltonian(U=6.0, filling=0.5, mf="antiferro",
-                                       nk=8, maxerror=1e-10)
+                                       nk=8, tol=1e-10)
     sz = hmf.get_vev("sz")
     assert abs(sz[0] + sz[1]) < 1e-8 and abs(sz[0]) > 0.5
     nk = 6
@@ -483,7 +483,7 @@ def kondo(t2):
         h = KondoLatticeHamiltonian(hc)
         n = len(h._kondo_pairs)
         _kondos[t2] = h.get_mean_field_hamiltonian(J=4.0, filling=0.5, nk=12,
-                mf=([1.0+0j]*n, [0.0]*n), maxerror=1e-8, maxite=4000)
+                mf=([1.0+0j]*n, [0.0]*n), tol=1e-8, maxiter=4000)
     return _kondos[t2]
 
 
@@ -620,7 +620,7 @@ def test_spinon_bond_kernel_is_get_spinchi_full():
     ansatz = g.get_hamiltonian(has_spin=True)
     ansatz.add_haldane(0.2) # holds imaginary second-neighbor hoppings
     h = SpinonHamiltonian(g).get_mean_field_hamiltonian(J1=1.0, J2=0.5,
-            decoupling="bond", ansatz=ansatz, mix=0.5, maxerror=1e-7,
+            decoupling="bond", ansatz=ansatz, mix=0.5, tol=1e-7,
             T=0.01, nk=12)
     nk = 12
     K = kc.spin_rpa_kernel(h, nk=nk, T=1e-3)

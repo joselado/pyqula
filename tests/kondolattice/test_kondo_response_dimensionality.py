@@ -35,7 +35,7 @@ def kondo(request):
     h = KondoLatticeHamiltonian(gen().get_hamiltonian(has_spin=True))
     n = len(h._kondo_pairs)
     h2 = h.get_mean_field_hamiltonian(J=2*JP, filling=filling, nk=nk,
-            mf=([1.0+0j]*n, [0.0]*n), maxerror=1e-7, maxite=4000)
+            mf=([1.0+0j]*n, [0.0]*n), tol=1e-7, maxiter=4000)
     assert np.min(np.abs(h2.hybridization)) > 0.3 # a hybridized state
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-5)
     return request.param, h2

@@ -33,7 +33,7 @@ def test_vjinteraction_v1_only_converges_ferromagnetic_at_low_filling():
     machinery at all."""
     h, mf = _seeded_chain(filling=0.1)
     scf = VJinteraction(h, V1=1.1, filling=0.1, mf=mf, nk=200, mix=0.2,
-                         maxerror=1e-8, maxite=1000)
+                         tol=1e-8, maxiter=1000)
     assert scf.converged
     hmf = scf.hamiltonian
     mz = hmf.get_vev("sz")
@@ -54,7 +54,7 @@ def test_magnon_bands_of_a_v1_only_ferromagnet_come_from_the_pair_basis():
     method="pair" returns with the same arguments."""
     h, mf = _seeded_chain(filling=0.1)
     scf = VJinteraction(h, V1=1.1, filling=0.1, mf=mf, nk=200, mix=0.2,
-                         maxerror=1e-8, maxite=1000)
+                         tol=1e-8, maxiter=1000)
     hmf = scf.hamiltonian
     kw = dict(nq=3, energies=np.linspace(0.01, 1.0, 40), delta=2e-2, nk=100)
     a = hmf.get_magnon_bands(**kw)
@@ -74,8 +74,8 @@ def test_vjinteraction_j1_ferromagnetic_moment_grows_with_coupling_strength():
 
     def mz(J1):
         h = g.get_hamiltonian(has_spin=True)
-        scf = VJinteraction(h, J1=J1, mf="ferroZ", nk=100, maxerror=1e-8,
-                             mix=0.3, maxite=500, filling=0.5)
+        scf = VJinteraction(h, J1=J1, mf="ferroZ", nk=100, tol=1e-8,
+                             mix=0.3, maxiter=500, filling=0.5)
         assert scf.converged
         # mode="field", i.e. the mean-field exchange term, is the
         # continuous order parameter of the loop. The moment itself (the
@@ -110,7 +110,7 @@ def test_vjinteraction_j1_antiferromagnetic_moment_grows_on_bichain():
     def moments(J1):
         h = g.get_hamiltonian()
         scf = VJinteraction(h, J1=J1, mf="antiferro", nk=100, mix=0.3,
-                             maxerror=1e-8, maxite=800, filling=0.5)
+                             tol=1e-8, maxiter=800, filling=0.5)
         assert scf.converged
         return scf.hamiltonian.get_magnetization()[:, 2], scf.hamiltonian
 

@@ -27,7 +27,7 @@ def test_scipy_solvers_converge_to_maxerror(solver):
     from pyqula.scftk.densitydensity import Vinteraction
     h = geometry.bichain().get_hamiltonian(has_spin=False)
     scf = Vinteraction(h, V1=2.0, filling=0.5, mf="CDW", nk=10,
-            solver=solver, maxerror=1e-8, load_mf=False, write=False)
+            solver=solver, tol=1e-8, load_mf=False, write=False)
     assert scf.converged
     assert scf.residual <= 1e-8
 
@@ -42,7 +42,7 @@ def test_a_gapped_bdg_state_under_anderson_holds_its_charge(capsys):
     h = geometry.square_lattice().get_hamiltonian(has_spin=True)
     h.setup_nambu_spinor()
     scf = Vinteraction(h, U=-2., filling=0.3, mf="swave", nk=8,
-            solver="anderson", maxerror=1e-8, load_mf=False, write=False)
+            solver="anderson", tol=1e-8, load_mf=False, write=False)
     assert scf.converged
     assert abs(superscf.get_charge_bdg(scf.dm) - 0.3*2) < 1e-6
     assert "no gap" not in capsys.readouterr().out

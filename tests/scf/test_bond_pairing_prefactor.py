@@ -90,7 +90,7 @@ def _check(guess, triplet, tmp_path, monkeypatch, filling=0.3):
     h = geometry.chain().get_hamiltonian()
     h.setup_nambu_spinor()
     s = meanfield.Vinteraction(h.copy(), V1=-2.5, filling=filling, nk=nk,
-            mf=guess, mix=0.5, maxerror=1e-12, maxite=5000, load_mf=False,
+            mf=guess, mix=0.5, tol=1e-12, maxiter=5000, load_mf=False,
             verbose=0)
     hs = s.hamiltonian.get_multicell().get_dense()
     mu = hs.fermi

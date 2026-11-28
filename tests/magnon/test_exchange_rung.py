@@ -49,8 +49,8 @@ def _chain_cell():
 def _neel_chain(**kw):
     """A Neel state of the two-site chain, gapped, converged on the N mesh"""
     return VJinteraction(_chain_cell().get_hamiltonian(), filling=0.5,
-                         mf="antiferro", nk=N, maxerror=1e-12, mix=0.3,
-                         maxite=3000, **kw).hamiltonian
+                         mf="antiferro", nk=N, tol=1e-12, mix=0.3,
+                         maxiter=3000, **kw).hamiltonian
 
 
 def _ring_hamiltonian(h):
@@ -177,8 +177,8 @@ def test_szsz_sxsx_sysy_record_their_channel_and_match_the_reference():
     is refused, since it is also what an isotropic exchange that lost its
     transverse part looks like."""
     from pyqula.meanfield import SxSx, SySy
-    kw = dict(J1=3.0, filling=0.5, nk=N, maxerror=1e-12, mix=0.3,
-              maxite=3000)
+    kw = dict(J1=3.0, filling=0.5, nk=N, tol=1e-12, mix=0.3,
+              maxiter=3000)
     h = SzSz(_chain_cell().get_hamiltonian(), mf="antiferro", **kw).hamiltonian
     assert abs(h.get_vev("sz")[0]) > 0.1
     with pytest.raises(ValueError, match="anisotropic"):
@@ -213,7 +213,7 @@ def test_goldstone_of_a_ferromagnet_seeded_along_a_generic_axis():
     mf = h.copy()
     mf.add_exchange(3.0*n/np.linalg.norm(n)) # seed the guess, never h
     hm = VJinteraction(h, U=10.0, J1=-1.0, filling=0.5, mf=mf, nk=N,
-                       maxerror=1e-12, mix=0.3, maxite=3000).hamiltonian
+                       tol=1e-12, mix=0.3, maxiter=3000).hamiltonian
     m = np.array([hm.get_vev(op)[0] for op in ("sx", "sy", "sz")])
     assert np.min(np.abs(m)) > 0.2*np.linalg.norm(m)  # no component small
     assert hm.get_goldstone_residual(nk=N) < 1e-10
@@ -224,7 +224,7 @@ def test_goldstone_of_a_ferromagnet_seeded_along_a_generic_axis():
 def _neel_honeycomb(**kw):
     g = geometry.honeycomb_lattice()
     return VJinteraction(g.get_hamiltonian(), filling=0.5, mf="antiferro",
-                         nk=N, maxerror=1e-10, mix=0.3, maxite=3000,
+                         nk=N, tol=1e-10, mix=0.3, maxiter=3000,
                          **kw).hamiltonian
 
 
@@ -255,7 +255,7 @@ def test_goldstone_of_an_itinerant_exchange_ferromagnet():
     mf.add_exchange([0.3, 0.4, 0.5])
     nk = 200
     hm = VJinteraction(h, U=3.0, J1=-1.0, filling=41/400., mf=mf, nk=nk,
-                       maxerror=1e-10, mix=0.2, maxite=3000).hamiltonian
+                       tol=1e-10, mix=0.2, maxiter=3000).hamiltonian
     assert abs(hm.get_gap()) < 1e-6
     assert abs(hm.get_vev("sx")[0]) > 0.05
     assert hm.get_goldstone_residual(nk=nk, metal=True) < 1e-8
@@ -277,7 +277,7 @@ def test_goldstone_of_a_non_collinear_exchange_magnet():
     mf.add_exchange(spiral)
     nk = 3
     hm = VJinteraction(h, U=6.0, J1=1.0, filling=0.5, mf=mf, nk=nk,
-                       maxerror=1e-10, mix=0.2, maxite=3000).hamiltonian
+                       tol=1e-10, mix=0.2, maxiter=3000).hamiltonian
     m = np.array([hm.get_vev("sx"), hm.get_vev("sy"), hm.get_vev("sz")]).T
     n = m/np.linalg.norm(m, axis=1)[:, None]
     assert 1 - np.min(np.abs(n@n[0])) > 0.4  # genuinely non-collinear

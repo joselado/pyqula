@@ -185,8 +185,8 @@ class Ultracell():
         computed in the ultracell states (integration="ultracell"). It takes
         the keywords of h.get_mean_field_hamiltonian(): U, V1, V2, V3, Vr,
         and for a spinful one the spin-spin exchange J1, J2, J3, Jr (J1x,
-        J1y, J1z), filling or mu, mf, nk (the mesh of the ultracell, 1 by
-        default), T, mix, maxerror, maxite, ...
+        J1y, J1z), filling or fermi, mf, nk (the mesh of the ultracell, 1 by
+        default), T, mix, tol, maxiter, ...
         Returns the Ultracell of the converged mean-field supercell, with
         the same window and the basis of the loop (rebuilt from the
         converged supercell with rebuild_basis=True, the clean one

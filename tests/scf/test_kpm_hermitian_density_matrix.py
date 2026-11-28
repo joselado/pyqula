@@ -46,10 +46,10 @@ def test_vinteraction_kpm_keeps_the_mean_field_hermitian(monkeypatch,
     h = _haldane(False)
     kw = dict(V1=1.5, V2=0.5, nk=8, filling=0.3, load_mf=False, verbose=0)
     ed = Vinteraction(h, mf={(0,0,0): np.diag([0.3,-0.3]).astype(complex)},
-            mix=0.5, maxite=600, maxerror=1e-9, **kw)
+            mix=0.5, maxiter=600, tol=1e-9, **kw)
     assert ed.converged
-    scf = Vinteraction_kpm(h, mf=_seed(ed.mf), mix=0.5, maxite=30,
-            maxerror=1e-15, npol=300, **kw) # maxerror: never stops early
+    scf = Vinteraction_kpm(h, mf=_seed(ed.mf), mix=0.5, maxiter=30,
+            tol=1e-15, npol=300, **kw) # maxerror: never stops early
     assert _antihermitian_part(scf.mf) < 1e-12, _antihermitian_part(scf.mf)
 
 
@@ -59,8 +59,8 @@ def test_vjinteraction_kpm_keeps_the_mean_field_hermitian(monkeypatch,
     h = _haldane(True)
     kw = dict(V1=1.5, V2=0.5, nk=8, filling=0.3, verbose=0)
     ed = VJinteraction(h, mf={(0,0,0): np.diag([0.3,0.3,-0.3,-0.3])
-            .astype(complex)}, mix=0.5, maxite=600, maxerror=1e-9, **kw)
+            .astype(complex)}, mix=0.5, maxiter=600, tol=1e-9, **kw)
     assert ed.converged
-    scf = VJinteraction(h, mf=_seed(ed.mf), mix=0.5, maxite=20,
-            maxerror=1e-15, integration="kpm", npol=300, **kw)
+    scf = VJinteraction(h, mf=_seed(ed.mf), mix=0.5, maxiter=20,
+            tol=1e-15, integration="kpm", npol=300, **kw)
     assert _antihermitian_part(scf.mf) < 1e-12, _antihermitian_part(scf.mf)

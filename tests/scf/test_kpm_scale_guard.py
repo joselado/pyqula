@@ -65,7 +65,7 @@ def test_vinteraction_kpm_refuses_a_scale_short_of_the_shifted_spectrum(
     h = geometry.chain().get_hamiltonian(has_spin=True)
     with pytest.raises(ValueError, match="does not cover the spectrum"):
         Vinteraction_kpm(h, U=1.0, filling=0.1, nk=10, npol=100, scale=2.5,
-                maxite=3, load_mf=False, verbose=0)
+                maxiter=3, load_mf=False, verbose=0)
 
 
 def test_vjinteraction_kpm_refuses_a_scale_short_of_the_shifted_spectrum(
@@ -74,7 +74,7 @@ def test_vjinteraction_kpm_refuses_a_scale_short_of_the_shifted_spectrum(
     h = geometry.chain().get_hamiltonian(has_spin=True)
     with pytest.raises(ValueError, match="does not cover the spectrum"):
         VJinteraction(h, U=1.0, filling=0.1, nk=10, npol=100, scale=2.5,
-                maxite=3, integration="kpm", verbose=0)
+                maxiter=3, integration="kpm", verbose=0)
 
 
 # The occupied window of the density matrix, and the cumulative density of

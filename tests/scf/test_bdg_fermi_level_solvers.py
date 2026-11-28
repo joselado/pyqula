@@ -37,7 +37,7 @@ def _dwave(**kw):
     """The d-wave state from V1=-2 with U=1 at filling 0.4"""
     np.random.seed(1)
     return Vinteraction(_h0(), V1=-2., U=1., filling=0.4, mf=_dwave_guess(),
-            nk=NK, solver="broyden_mixing", maxerror=1e-10, load_mf=False,
+            nk=NK, solver="broyden_mixing", tol=1e-10, load_mf=False,
             write=False, verbose=0, **kw)
 
 
@@ -105,7 +105,7 @@ def test_a_gapless_state_gives_the_same_result_with_the_solver_step(
     def run():
         np.random.seed(1)
         return Vinteraction(_h0(0.3), U=-2., filling=0.3, mf="swave",
-                nk=NK, solver="broyden_mixing", maxerror=1e-10,
+                nk=NK, solver="broyden_mixing", tol=1e-10,
                 load_mf=False, write=False, verbose=0)
     new = run()
     _adaptive_everywhere(monkeypatch)
@@ -135,7 +135,7 @@ def test_the_restart_of_broyden_mixing_on_a_jump(monkeypatch):
     def zeeman():
         np.random.seed(1)
         return Vinteraction(_h0(0.3), U=-2., filling=0.3, mf="swave",
-                nk=NK, solver="broyden_mixing", maxerror=1e-10,
+                nk=NK, solver="broyden_mixing", tol=1e-10,
                 load_mf=False, write=False, verbose=0)
     new = [zeeman(), _dwave()]
     _no_restart(monkeypatch)
@@ -152,7 +152,7 @@ def test_no_gap_warning_after_the_maxite_cut(capsys):
     """A loop stopped at maxite says nothing about the gap of its state,
     so the warning of a charge that is not held is not printed"""
     np.random.seed(1)
-    scf = Vinteraction(_h0(), V1=-1.5, filling=0.3, nk=8, maxite=10,
+    scf = Vinteraction(_h0(), V1=-1.5, filling=0.3, nk=8, maxiter=10,
             load_mf=False, write=False, verbose=0)
     assert not scf.converged
     assert "no gap" not in capsys.readouterr().out

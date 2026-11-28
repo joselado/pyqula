@@ -410,7 +410,7 @@ def reciprocal_map(h,f,nk=40,reciprocal=True,nsuper=1,
           ks.append([x,y,0.])
     ks = np.array(ks)
     tr = timing.Testimator(filename.replace(".OUT",""),
-                maxite=len(ks),silent=verbosity==0)
+                maxiter=len(ks),silent=verbosity==0)
     def fp(ki): # function to compute the quantity
         if parallel.cores == 1: tr.iterate()
         else: print("Doing",ki)

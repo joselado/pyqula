@@ -44,9 +44,9 @@ def test_densitydensity_jax_fixed_point_matches_numpy_engine():
     h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
 
     scf_old = Vinteraction(h1.copy(), nk=20, U=2., mf=mf0.copy(),
-            maxerror=1e-6, mix=0.8, T=T, verbose=0)
+            tol=1e-6, mix=0.8, T=T, verbose=0)
     scf_new = Vinteraction(h1.copy(), nk=20, U=2., mf=mf0.copy(),
-            maxerror=1e-6, mix=0.8, T=T, verbose=0,
+            tol=1e-6, mix=0.8, T=T, verbose=0,
             use_jax=True, solver="fixed_point")
 
     assert scf_old.converged and scf_new.converged
@@ -58,7 +58,7 @@ def test_densitydensity_jax_fixed_point_matches_numpy_engine():
 def _total_energy_newton_random_direction(h0, seed):
     h1, mf = _biased_hamiltonian_and_guess(h0, seed, bias=.8)
     scf = Vinteraction(h1, nk=20, mu=0.0, U=2., mf=mf,
-            maxerror=1e-8, verbose=0, use_jax=True, solver="newton")
+            tol=1e-8, verbose=0, use_jax=True, solver="newton")
     assert scf.converged
     return scf.total_energy
 
@@ -102,10 +102,10 @@ def test_densitydensity_jax_newton_handles_filling():
 
     scf_old = Vinteraction(h.copy(), filling=0.5, U=U,
             mf={k: v.copy() for k, v in mf0.items()},
-            maxerror=1e-6, verbose=0)
+            tol=1e-6, verbose=0)
     scf_newton = Vinteraction(h.copy(), filling=0.5, U=U,
             mf={k: v.copy() for k, v in mf0.items()},
-            maxerror=1e-7, verbose=0, use_jax=True, solver="newton")
+            tol=1e-7, verbose=0, use_jax=True, solver="newton")
 
     assert scf_old.converged and scf_newton.converged
     assert abs(scf_old.total_energy - scf_newton.total_energy) < 1e-4
@@ -122,9 +122,9 @@ def test_densitydensity_jax_fsolve_matches_newton():
     h1, mf = _biased_hamiltonian_and_guess(h0, seed=0, bias=.8)
 
     scf_newton = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-8, verbose=0, use_jax=True, solver="newton")
+            tol=1e-8, verbose=0, use_jax=True, solver="newton")
     scf_fsolve = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-8, verbose=0, use_jax=True, solver="fsolve")
+            tol=1e-8, verbose=0, use_jax=True, solver="fsolve")
 
     assert scf_newton.converged and scf_fsolve.converged
     assert abs(scf_newton.total_energy - scf_fsolve.total_energy) < 1e-6
@@ -152,9 +152,9 @@ def test_densitydensity_jax_newton_krylov_matches_newton():
     h1, mf = _biased_hamiltonian_and_guess(h0, seed=0, bias=1.2)
 
     scf_newton = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-8, verbose=0, use_jax=True, solver="newton")
+            tol=1e-8, verbose=0, use_jax=True, solver="newton")
     scf_nk = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-8, verbose=0, use_jax=True, solver="newton_krylov")
+            tol=1e-8, verbose=0, use_jax=True, solver="newton_krylov")
 
     assert scf_newton.converged and scf_nk.converged
     assert abs(scf_newton.total_energy - scf_nk.total_energy) < 1e-6
@@ -173,9 +173,9 @@ def test_densitydensity_jax_lbfgs_matches_newton():
     h1, mf = _biased_hamiltonian_and_guess(h0, seed=0, bias=.8)
 
     scf_newton = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton")
+            tol=1e-6, verbose=0, use_jax=True, solver="newton")
     scf_lbfgs = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="lbfgs")
+            tol=1e-6, verbose=0, use_jax=True, solver="lbfgs")
 
     assert scf_newton.converged and scf_lbfgs.converged
     assert abs(scf_newton.total_energy - scf_lbfgs.total_energy) < 1e-4
@@ -196,9 +196,9 @@ def test_densitydensity_jax_levenberg_marquardt_matches_newton():
     h1, mf = _biased_hamiltonian_and_guess(h0, seed=0, bias=.8)
 
     scf_newton = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="newton")
+            tol=1e-6, verbose=0, use_jax=True, solver="newton")
     scf_lm = Vinteraction(h1.copy(), nk=20, mu=0.0, U=2., mf=mf.copy(),
-            maxerror=1e-6, verbose=0, use_jax=True, solver="levenberg_marquardt")
+            tol=1e-6, verbose=0, use_jax=True, solver="levenberg_marquardt")
 
     assert scf_newton.converged and scf_lm.converged
     assert abs(scf_newton.total_energy - scf_lm.total_energy) < 1e-4
@@ -214,7 +214,7 @@ def test_densitydensity_jax_handles_mismatched_guess_directions():
     g = geometry.honeycomb_lattice().get_supercell(3)
     h = g.get_hamiltonian(has_spin=False)
     scf = Vinteraction(h, V1=6.0, mf="kekule", V2=4.0, nk=4, filling=0.5,
-            mix=0.3, maxerror=1e-4, maxite=50, verbose=0,
+            mix=0.3, tol=1e-4, maxiter=50, verbose=0,
             use_jax=True, solver="fixed_point", check_convergence=False)
     assert np.isfinite(scf.total_energy)
 
@@ -250,7 +250,7 @@ def test_densitydensity_jax_filling_holds_the_requested_electron_count(solver,
     filling = n_occ / 72
     mf0 = {(0, 0, 0): np.zeros((2, 2), dtype=complex)}
     scf = Vinteraction(h.copy(), V1=1e-10, nk=6, filling=filling, mf=mf0,
-            maxerror=1e-12, maxite=3, T=1e-4, use_jax=True, solver=solver,
+            tol=1e-12, maxiter=3, T=1e-4, use_jax=True, solver=solver,
             check_convergence=False)
     count = np.trace(scf.dm[(0, 0, 0)]).real / 2
     assert abs(count - filling) < 1e-8
@@ -268,7 +268,7 @@ def test_densitydensity_jax_full_and_empty_filling_match_numpy_engine(solver,
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian(has_spin=False)
     mf0 = {(0, 0, 0): np.zeros((2, 2), dtype=complex)}
-    kw = dict(V1=0.5, nk=4, filling=filling, maxerror=1e-12, T=1e-2)
+    kw = dict(V1=0.5, nk=4, filling=filling, tol=1e-12, T=1e-2)
     scf_jax = Vinteraction(h.copy(), mf=mf0, use_jax=True, solver=solver,
             **kw)
     scf_np = Vinteraction(h.copy(), mf=mf0, **kw)
@@ -335,7 +335,7 @@ def test_densitydensity_jax_returned_hamiltonian_matches_numpy_engine(target):
     out = []
     for extra in [dict(mix=0.5), dict(use_jax=True, solver="newton")]:
         hh, e = h.get_mean_field_hamiltonian(V1=3., nk=10, T=1e-4,
-                maxerror=1e-10, mf=mf, return_total_energy=True,
+                tol=1e-10, mf=mf, return_total_energy=True,
                 **target, **extra)
         out.append((hh, np.linalg.eigvalsh(hh.get_hk_gen()(k)), e))
     (h_np, b_np, e_np), (h_jax, b_jax, e_jax) = out
@@ -378,7 +378,7 @@ def test_jax_solver_names_come_from_one_registry_on_both_routes():
     e = {}
     for solver in ["linear_mixing", "fixed_point"]:
         scf = Vinteraction(hs.copy(), V1=3., mu=0., nk=10, mf=mf, T=1e-4,
-                mix=0.5, maxerror=1e-8, use_jax=True, solver=solver)
+                mix=0.5, tol=1e-8, use_jax=True, solver=solver)
         assert scf.converged
         e[solver] = scf.total_energy
     assert abs(e["linear_mixing"] - e["fixed_point"]) < 1e-10
@@ -406,6 +406,6 @@ def test_densitydensity_jax_fixed_point_converged_means_residual_below_maxerror(
     h1, mf = _biased_hamiltonian_and_guess(h0, seed=0, bias=0.8)
     for maxerror in [1e-2, 1e-6]:
         scf = Vinteraction(h1.copy(), nk=20, U=2., mf=mf.copy(), mu=0.0,
-                maxerror=maxerror, T=1e-4, use_jax=True, solver="fixed_point")
+                tol=maxerror, T=1e-4, use_jax=True, solver="fixed_point")
         assert scf.converged
         assert residual["max"] < maxerror

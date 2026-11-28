@@ -57,7 +57,7 @@ def test_selfconsistent_attractive_hubbard_has_a_positive_weight(
     h = geometry.square_lattice().get_hamiltonian()
     h.turn_nambu()
     h2 = h.get_mean_field_hamiltonian(U=-2.0, filling=0.35, mf="swave",
-                                      nk=8, mix=0.8, maxerror=1e-6)
+                                      nk=8, mix=0.8, tol=1e-6)
     assert h2 is not None, "the mean field did not converge"
     delta = abs(h2.extract("swave")[0])
     assert delta > 1e-2, delta

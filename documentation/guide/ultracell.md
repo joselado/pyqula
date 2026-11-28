@@ -462,7 +462,7 @@ locally, into a metal, the mesh along $\mathbf a_2$ has to be much finer.
 
 The keywords that change the result:
 
-- `U`, `V1`, `V2`, `V3`, `filling`, `mf`, `T`, `mix` and `maxerror`: as in
+- `U`, `V1`, `V2`, `V3`, `filling`, `mf`, `T`, `mix` and `tol`: as in
   `h.get_mean_field_hamiltonian()`, for a normal-state Hamiltonian
 - `J1`, `J2`, `J3` and `Jr`: the spin-spin exchange, as in
   `h.get_mean_field_hamiltonian()`, for a spinful Hamiltonian

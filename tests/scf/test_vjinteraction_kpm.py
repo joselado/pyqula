@@ -58,7 +58,7 @@ def test_vjinteraction_kpm_one_step_matches_ed_fixed_point():
     """Rather than running two independent (and independently noisy) SCF
     trajectories to convergence, seed the SCF loop directly at the already
     -converged ED fixed point and take a single step through the KPM
-    backend (maxite=0): the resulting mean field must reproduce that same
+    backend (maxiter=0): the resulting mean field must reproduce that same
     fixed point, isolating the KPM density-matrix backend's own correctness
     from SCF convergence-path sensitivity (same reasoning as
     test_kpm_density_matrix_matches_ed_sparse_at_requested_positions)."""
@@ -66,13 +66,13 @@ def test_vjinteraction_kpm_one_step_matches_ed_fixed_point():
     params = dict(mf="ferroZ", nk=10, mix=0.3, filling=0.2)
     h_ed = g.get_hamiltonian(has_spin=True)
     scf_ed = meanfield.VJinteraction(h_ed, U=5.0, J1z=-1.0,
-            maxerror=1e-6, maxite=300, **params)
+            tol=1e-6, maxiter=300, **params)
     assert scf_ed.converged
 
     h_kpm = g.get_hamiltonian(has_spin=True)
     scf_kpm = meanfield.VJinteraction(h_kpm, U=5.0, J1z=-1.0,
             mf=scf_ed.mf, nk=10, filling=0.2, mix=1.0,
-            maxerror=1.0, maxite=0, integration="kpm", npol=400)
+            tol=1.0, maxiter=0, integration="kpm", npol=400)
     for d in scf_ed.mf:
         diff = np.max(np.abs(scf_ed.mf[d] - scf_kpm.mf[d]))
         assert diff < 1e-2, (d, diff)
@@ -94,7 +94,7 @@ def test_vjinteraction_kpm_default_guess_is_hermitian_and_stable():
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=True)
     scf = meanfield.VJinteraction(h, U=5.0, J1z=-1.0, nk=10, filling=0.2,
-            mix=0.3, maxerror=1e-8, maxite=2, integration="kpm", npol=300,
+            mix=0.3, tol=1e-8, maxiter=2, integration="kpm", npol=300,
             check_convergence=False)
     for d, m in scf.mf.items():
         assert np.all(np.isfinite(m)), d
@@ -111,7 +111,7 @@ def test_dense_nambu_kpm_goes_through_the_sparse_engine():
     h = g.get_hamiltonian()
     h.add_onsite(0.3)
     h.setup_nambu_spinor()
-    kw = dict(U=-2.0, mf="swave", nk=6, mix=0.5, maxerror=1e-8)
+    kw = dict(U=-2.0, mf="swave", nk=6, mix=0.5, tol=1e-8)
     he = h.get_mean_field_hamiltonian(**kw)
     hk = h.get_mean_field_hamiltonian_kpm(npol=400, **kw)
     hv = h.get_mean_field_hamiltonian(integration="kpm", npol=400, **kw)
@@ -129,7 +129,7 @@ def test_vjinteraction_rejects_unknown_integration_value():
     h = g.get_hamiltonian(has_spin=True)
     with pytest.raises(ValueError):
         meanfield.VJinteraction(h, U=5.0, mf="ferroZ", nk=10,
-                maxerror=1e-6, mix=0.3, filling=0.2, integration="qtci")
+                tol=1e-6, mix=0.3, filling=0.2, integration="qtci")
 
 
 def test_get_mean_field_hamiltonian_kpm_matches_ed_for_spinful_hamiltonian():
@@ -147,16 +147,16 @@ def test_get_mean_field_hamiltonian_kpm_matches_ed_for_spinful_hamiltonian():
     a partially polarized state of higher energy, E=-0.564 against
     -0.606, which the KPM loop with its lagged Fermi level does not."""
     g = geometry.chain()
-    params = dict(mf="ferroZ", nk=10, mix=0.3, maxite=300, filling=0.15,
+    params = dict(mf="ferroZ", nk=10, mix=0.3, maxiter=300, filling=0.15,
             U=5.0, J1z=-1.0)
     h_ed = g.get_hamiltonian(has_spin=True)
     h_ed, e_ed = h_ed.get_mean_field_hamiltonian(return_total_energy=True,
-            maxerror=1e-6, integration="ed", **params)
+            tol=1e-6, integration="ed", **params)
     assert h_ed is not None
 
     h_kpm = g.get_hamiltonian(has_spin=True)
     h_kpm, e_kpm = h_kpm.get_mean_field_hamiltonian(return_total_energy=True,
-            maxerror=1e-3, integration="kpm", npol=400, **params)
+            tol=1e-3, integration="kpm", npol=400, **params)
     assert h_kpm is not None
     assert np.isclose(e_ed, e_kpm, atol=5e-2), (e_ed, e_kpm)
     m_ed = h_ed.get_magnetization()
@@ -181,7 +181,7 @@ def test_get_mean_field_hamiltonian_kpm_still_works_for_spinless_hamiltonian():
     g = geometry.chain()
     h = g.get_hamiltonian(has_spin=False)
     h_new = h.get_mean_field_hamiltonian(V1=1.0, filling=0.3, nk=6, mix=0.3,
-            maxerror=1e-2, maxite=100, integration="kpm", npol=200,
+            tol=1e-2, maxiter=100, integration="kpm", npol=200,
             load_mf=False, mf="random")
     assert h_new is not None
 
@@ -201,7 +201,7 @@ def test_vjinteraction_kpm_keeps_sparse_hamiltonian_sparse():
     assert h.is_sparse and sp.issparse(h.intra)
 
     scf = meanfield.VJinteraction(h, U=5.0, J1z=-1.0, mf="ferroZ", nk=6,
-            filling=0.2, mix=0.3, maxerror=1.0, maxite=2,
+            filling=0.2, mix=0.3, tol=1.0, maxiter=2,
             integration="kpm", npol=200)
     hres = scf.hamiltonian
     assert hres.is_sparse

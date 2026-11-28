@@ -45,7 +45,7 @@ def _open_chain(g, t_right, t_left, non_hermitian=True, onsite=None,
 
 def _scf(h, U, **kwargs):
     return h.get_mean_field_hamiltonian(U=U, filling=0.5, mf="antiferro",
-            maxerror=1e-10, mix=0.5, maxite=5000, verbose=0, **kwargs)
+            tol=1e-10, mix=0.5, maxiter=5000, verbose=0, **kwargs)
 
 
 def test_hatano_nelson_chain_is_the_gauge_transformed_hermitian_chain():
@@ -85,8 +85,8 @@ def test_hatano_nelson_chain_with_fock_terms(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path) # the density-density engine writes MF.pkl
     n, V1, t_right, t_left = 12, 2.5, 0.7, 1.3
     g = _open_geometry(n)
-    kw = dict(V1=V1, filling=0.5, mf="CDW", maxerror=1e-10, mix=0.5,
-              maxite=5000, verbose=0)
+    kw = dict(V1=V1, filling=0.5, mf="CDW", tol=1e-10, mix=0.5,
+              maxiter=5000, verbose=0)
     hnh = _open_chain(g, t_right, t_left, has_spin=False)
     hnh = hnh.get_mean_field_hamiltonian(**kw)
     t = np.sqrt(t_right*t_left)
@@ -167,7 +167,7 @@ def test_hermitian_matrix_flagged_non_hermitian_gives_the_hermitian_result():
     for nh in [False, True]:
         h = g.get_hamiltonian(non_hermitian=nh)
         (hs, etot) = h.get_mean_field_hamiltonian(U=3., V1=0.5, filling=0.5,
-                mf="antiferro", nk=6, maxerror=1e-11, mix=0.8, maxite=3000,
+                mf="antiferro", nk=6, tol=1e-11, mix=0.8, maxiter=3000,
                 verbose=0, return_total_energy=True)
         out.append((hs, etot))
     (h1, e1), (h2, e2) = out

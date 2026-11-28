@@ -12,12 +12,12 @@ def _system(nsuper=4):
     direction is genuinely sparse (below full_dm_accumulate_sparse's own
     dense_fraction), which is where the sparse kernel is actually used.
 
-    One SCF iteration (maxite=0) purely to get Vinteraction's own
+    One SCF iteration (maxiter=0) purely to get Vinteraction's own
     interaction dictionary and a Hamiltonian carrying a generic (random)
     mean field, rather than rebuilding either here."""
     g = geometry.honeycomb_lattice().supercell(nsuper)
     h = g.get_hamiltonian()
-    scf = Vinteraction(h, V1=1.0, U=1.0, filling=0.5, nk=2, maxite=0,
+    scf = Vinteraction(h, V1=1.0, U=1.0, filling=0.5, nk=2, maxiter=0,
             load_mf=False, verbose=0)
     return scf.hamiltonian, scf.v
 

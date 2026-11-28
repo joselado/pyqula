@@ -118,7 +118,7 @@ def test_the_simplices_passed_must_belong_to_the_mesh():
 
 
 def test_a_mean_field_iteration_diagonalizes_the_mesh_once(monkeypatch):
-    """One plain iteration of a triangle mean field (maxite=0) diagonalizes
+    """One plain iteration of a triangle mean field (maxiter=0) diagonalizes
     the mesh once and builds its simplices once"""
     count = {"diag": 0, "sim": 0}
     pd, pv, si = (eigenvectors.parallel_diagonalization,
@@ -137,7 +137,7 @@ def test_a_mean_field_iteration_diagonalizes_the_mesh_once(monkeypatch):
     monkeypatch.setattr(simplexdos, "simplices", sim)
     h = geometry.square_lattice().get_hamiltonian(has_spin=True)
     Vinteraction(h, U=6., filling=0.4, nk=NK, integration="triangle",
-            mf="ferro", maxite=0, load_mf=False, write=False, verbose=0)
+            mf="ferro", maxiter=0, load_mf=False, write=False, verbose=0)
     # one iteration of the loop (a search and a density matrix) and the
     # band energy at the end, where the iteration diagonalized and built
     # the simplices twice

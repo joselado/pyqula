@@ -22,7 +22,7 @@ h.add_rashba(0.2) # spin-orbit coupling, the moments are not collinear
 # the mean field, under a hundred iterations
 hmf = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="random",
         integration="kpm",npol=150,mix=0.5,
-        maxerror=1e-3) # the self-consistent Hamiltonian
+        tol=1e-3) # the self-consistent Hamiltonian
 m = np.array([hmf.extract(c) for c in ["mx","my","mz"]]).T # exchange field per site
 print("Antiferromagnet: mean |exchange field| =",np.mean(np.linalg.norm(m,axis=1)))
 print("                 sublattice-staggered field =",
@@ -35,7 +35,7 @@ print("                 sublattice-staggered field =",
 for radius in [4,8]:
     np.random.seed(1) # the same random guess for both radii
     hr = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="random",
-            integration="kpm",npol=150,mix=0.5,maxerror=1e-3,
+            integration="kpm",npol=150,mix=0.5,tol=1e-3,
             kpm_radius=radius) # truncated recursion
     mr = np.array([hr.extract(c) for c in ["mx","my","mz"]]).T
     print("  kpm_radius =",radius,": mean |exchange field| =",

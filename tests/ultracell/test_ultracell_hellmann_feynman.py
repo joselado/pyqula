@@ -34,7 +34,7 @@ def slope_and_interaction(u,kw,eps,**extra):
         for name in ("U","V1"):
             if name in k: k[name] = lam*k[name]
         return u.get_mean_field_hamiltonian(return_total_energy=True,
-                rebuild_basis=False,maxerror=1e-12,verbose=0,write=False,
+                rebuild_basis=False,tol=1e-12,verbose=0,write=False,
                 **extra,**k)
     u1,omega = run(1.)
     hc = u1.hs.copy()
@@ -78,7 +78,7 @@ def test_a_paired_nambu_ultracell_obeys_hellmann_feynman():
     u = Ultracell(h,hs)
     kw = dict(U=-2.0,mu=-0.8,nk=6)
     slope,eint,hc = slope_and_interaction(u,kw,3e-4,mf="swave",mix=0.5,
-            maxite=10000)
+            maxiter=10000)
     delta = np.abs(get_eh_sector(np.array(hc.intra.todense()),i=0,j=1)).max()
     assert delta>0.1 # the premise: a paired state
     assert abs(slope-eint)<1e-6

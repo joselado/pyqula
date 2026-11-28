@@ -32,7 +32,7 @@ for window in [None,(-2.,2.),(-1.5,1.5)]: # None keeps every state
     u = h.get_ultracell(hs,window=window)
     size = u.get_hk_gen()(np.array([0.1,0.2,0.])).shape[0] # states kept
     u2 = u.get_mean_field_hamiltonian(U=1.5,filling=0.5,mf="ferroZ",nk=nk,
-            maxerror=1e-8)
+            tol=1e-8)
     m = u2.get_vev(operator="sz",nk=nk) # induced moment on each site
     ms.append(m)
     print("window",window,"states kept",size,"largest error of the moment",

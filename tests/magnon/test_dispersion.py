@@ -16,7 +16,7 @@ def _neel_honeycomb(nk=NK):
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()
     return h.get_mean_field_hamiltonian(U=3.0, filling=0.5, mf="antiferro",
-                                        nk=nk, maxerror=1e-10)
+                                        nk=nk, tol=1e-10)
 
 
 def test_the_acoustic_branch_of_an_antiferromagnet_is_linear_in_q():

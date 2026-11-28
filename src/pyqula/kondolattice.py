@@ -139,7 +139,7 @@ class KondoLatticeHamiltonian(Hamiltonian):
     previous run's converged (or intermediate) `(h2.hybridization,
     h2.constraint_lambda)` pair instead of the default all-zero guess (see
     the module docstring for why a nonzero seed is generally needed at
-    all). `rcut=`, `nk=`, `mix=`, `maxerror=`, `maxite=`, `T=` are
+    all). `rcut=`, `nk=`, `mix=`, `tol=`, `maxiter=`, `T=` are
     forwarded to the SCF loop (scftk.kondolattice.kondo_lattice_mean_field)
     unchanged. With `return_total_energy=True` it also returns the grand
     potential per unit cell at the fixed chemical potential and at the

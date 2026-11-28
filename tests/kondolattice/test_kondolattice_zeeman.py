@@ -38,7 +38,7 @@ def test_zero_J_field_reproduces_bare_zeeman_on_both_sublattices():
     h = _chain()
     h.add_zeeman([0., 0., 0.3])
     h2 = h.get_mean_field_hamiltonian(J=0.0, filling=0.5, nk=60, mix=0.5,
-            maxerror=1e-7, maxite=500)
+            tol=1e-7, maxiter=500)
     assert h2 is not None, "SCF did not converge"
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3)
     assert np.allclose(h2.hybridization, 0.0, atol=1e-8)
@@ -63,7 +63,7 @@ def test_local_occupation_stays_one_under_a_field():
     h.add_zeeman([0., 0., 0.02])
     seed = (np.array([0.3+0.0j, 0.3+0.0j]), np.array([0.0, 0.0]))
     h2 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=100, mf=seed,
-            mix=0.3, maxerror=1e-6, maxite=3000)
+            mix=0.3, tol=1e-6, maxiter=3000)
     assert h2 is not None, "SCF did not converge"
     assert len(h2.local_occupation) == 2
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3), h2.local_occupation
@@ -81,7 +81,7 @@ def test_hybridization_is_suppressed_by_a_field():
         h = _chain()
         h.add_zeeman([0., 0., b])
         h2 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=150,
-                mf=seed, mix=0.3, maxerror=1e-6, maxite=3000)
+                mf=seed, mix=0.3, tol=1e-6, maxiter=3000)
         assert h2 is not None, "SCF did not converge for zeeman=%s" % b
         return abs(h2.hybridization[0])
 
@@ -108,7 +108,7 @@ def test_strong_field_destroys_the_kondo_state():
     with pytest.raises(MeanFieldConvergenceError,
             match="did not converge in 3000 iterations"):
         h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=150, mf=seed,
-                mix=0.3, maxerror=1e-6, maxite=3000)
+                mix=0.3, tol=1e-6, maxiter=3000)
 
 
 def test_add_exchange_matches_add_zeeman():
@@ -120,12 +120,12 @@ def test_add_exchange_matches_add_zeeman():
     h_zeeman = _chain()
     h_zeeman.add_zeeman([0., 0., 0.04])
     h2_zeeman = h_zeeman.get_mean_field_hamiltonian(J=1.5, filling=0.15,
-            nk=150, mf=seed, mix=0.3, maxerror=1e-6, maxite=3000)
+            nk=150, mf=seed, mix=0.3, tol=1e-6, maxiter=3000)
 
     h_exchange = _chain()
     h_exchange.add_exchange([0., 0., 0.04])
     h2_exchange = h_exchange.get_mean_field_hamiltonian(J=1.5, filling=0.15,
-            nk=150, mf=seed, mix=0.3, maxerror=1e-6, maxite=3000)
+            nk=150, mf=seed, mix=0.3, tol=1e-6, maxiter=3000)
 
     assert h2_zeeman is not None and h2_exchange is not None
     assert np.allclose(h2_zeeman.local_occupation, h2_exchange.local_occupation)

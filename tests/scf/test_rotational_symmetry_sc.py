@@ -12,7 +12,7 @@ def _mean_field_for_random_direction(h0, v):
     h1.turn_nambu()
     return h1.get_mean_field_hamiltonian(nk=20, mf="random", V1=-2.,
                                           filling=.3,
-                                          maxerror=SCF_MAXERROR,
+                                          tol=SCF_MAXERROR,
                                           return_total_energy=True)
 
 
@@ -64,7 +64,7 @@ def test_superconducting_energy_per_atom_matches_in_a_supercell(tmp_path,
         h.add_exchange([0.3, 0., 0.])
         h.turn_nambu()
         return h.get_mean_field_hamiltonian(V1=-2., filling=.3, mf="random",
-                nk=nk, maxerror=SCF_MAXERROR, return_total_energy=True)
+                nk=nk, tol=SCF_MAXERROR, return_total_energy=True)
 
     h1, etot1 = run(g, nk0)
     natoms1 = len(g.r)

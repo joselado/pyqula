@@ -42,7 +42,7 @@ def _converged_island():
     mf = h.copy()
     mf.add_exchange(0.5*v)  # initial guess
     hmf = h.get_mean_field_hamiltonian(U=3.0, filling=0.3, mf=mf,
-                                        maxerror=SCF_MAXERROR)
+                                        tol=SCF_MAXERROR)
     return hmf, v
 
 

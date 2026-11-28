@@ -33,7 +33,7 @@ fig,axs = plt.subplots(1,2,figsize=(10,4),sharey=True)
 for ax,(label,kw) in zip(axs,[("U = 3",dict(U=3.0)),
                               ("U = 3, V1 = 0.5",dict(U=3.0,V1=0.5))]):
     scf = VJinteraction(g.get_hamiltonian(),filling=0.5,mf="antiferro",
-                         nk=nk,maxerror=1e-10,mix=0.3,maxite=2000,**kw)
+                         nk=nk,tol=1e-10,mix=0.3,maxiter=2000,**kw)
     hmf = scf.hamiltonian # a Neel-ordered honeycomb insulator
     print(label,"| moment =",np.round(hmf.get_vev("sz"),4),
           "| interaction keys =",len(hmf.V))

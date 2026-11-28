@@ -36,7 +36,7 @@ for b in fields:
     h.add_zeeman([0., 0., b]) # coefficient of sigma, i.e. h=-2b in H=-h.S
     try:
         h2 = h.get_mean_field_hamiltonian(J1=J1, nk=24, mix=0.3,
-                maxerror=1e-6, maxite=2000)
+                tol=1e-6, maxiter=2000)
     except MeanFieldConvergenceError:
         # The SCF can fail to converge at a metamagnetic jump, where the
         # occupation of the spinon bands changes suddenly. We skip this

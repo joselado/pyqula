@@ -44,7 +44,7 @@ def _metallic_ferromagnet(nk=NK, filling=0.1, **kw):
     mf = h.copy()
     mf.add_exchange([0., 0., 0.5])
     scf = VJinteraction(h, filling=filling, mf=mf, nk=nk, mix=0.2,
-                         maxerror=1e-10, maxite=3000, **kw)
+                         tol=1e-10, maxiter=3000, **kw)
     return scf.hamiltonian
 
 
@@ -129,7 +129,7 @@ def test_metal_mode_changes_nothing_for_a_gapped_reference():
     g = geometry.honeycomb_lattice()
     nk = 6
     h = g.get_hamiltonian().get_mean_field_hamiltonian(
-            U=3.0, filling=0.5, mf="antiferro", nk=nk, maxerror=1e-10)
+            U=3.0, filling=0.5, mf="antiferro", nk=nk, tol=1e-10)
     out = []
     for metal in (False, True):
         p = spinflip.magnon_matrix(h, Q=[0., 0., 0.], nk=nk, metal=metal)

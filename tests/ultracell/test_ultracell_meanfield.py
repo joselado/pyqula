@@ -36,7 +36,7 @@ def test_hubbard_every_state_is_the_supercell(rebuild):
     x = fractional(hs.geometry)
     hs.add_onsite(lambda r: 0.2*np.cos(2*np.pi*x(r)[0]))
     u = h.get_ultracell(hs)
-    kw = dict(U=3.0,filling=0.5,mf="antiferro",nk=2,maxerror=1e-11,verbose=0,
+    kw = dict(U=3.0,filling=0.5,mf="antiferro",nk=2,tol=1e-11,verbose=0,
             write=False) # well below the 1e-8 the two engines are held to
     u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,
             rebuild_basis=rebuild,**kw)
@@ -65,7 +65,7 @@ def test_bond_interaction_every_state_is_the_supercell():
     np.random.seed(3)
     mf = random_hermitian_guess({(0,0,0):0,(1,0,0):0,(-1,0,0):0},
             hs.intra.shape,scale=0.3)
-    kw = dict(V1=1.5,filling=0.5,nk=4,maxerror=1e-11,verbose=0,write=False)
+    kw = dict(V1=1.5,filling=0.5,nk=4,tol=1e-11,verbose=0,write=False)
     u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,
             mf={d: csr_matrix(m) for d,m in mf.items()},**kw)
     h3,e3 = hs.get_mean_field_hamiltonian(return_total_energy=True,
@@ -102,7 +102,7 @@ def test_exchange_every_state_is_the_supercell():
     x = fractional(hs.geometry)
     hs.add_onsite(lambda r: 0.2*np.cos(2*np.pi*x(r)[0]))
     u = h.get_ultracell(hs)
-    kw = dict(U=2.5,J1=0.4,filling=0.5,nk=2,maxerror=1e-11,verbose=0,
+    kw = dict(U=2.5,J1=0.4,filling=0.5,nk=2,tol=1e-11,verbose=0,
             write=False)
     u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,
             mf=canted_guess(hs),**kw)
@@ -123,7 +123,7 @@ def test_exchange_cut_converges():
     hs = h.get_supercell([n,1])
     x = fractional(g)
     hs.add_onsite(lambda r: 0.3*np.cos(2*np.pi*x(r)[0]/n))
-    kw = dict(U=2.5,J1=0.4,filling=0.5,mf="antiferro",nk=2,maxerror=1e-8,
+    kw = dict(U=2.5,J1=0.4,filling=0.5,mf="antiferro",nk=2,tol=1e-8,
             verbose=0,return_total_energy=True,write=False)
     u0,e0 = h.get_ultracell(hs).get_mean_field_hamiltonian(**kw)
     err = []
@@ -157,7 +157,7 @@ def test_linear_response_is_the_rpa_about_the_mean_field():
             es,chis = chiAB_q(h,energies=[0.],q=[1./n,0.,0.],nk=n*nk,
                     delta=1e-7)
         else:
-            kw = dict(U=U,filling=0.5,nk=nk,maxerror=1e-12,verbose=0,
+            kw = dict(U=U,filling=0.5,nk=nk,tol=1e-12,verbose=0,
                     mf="random",write=False)
             np.random.seed(1)
             m1 = u1.get_mean_field_hamiltonian(**kw).get_vev(nk=nk)
@@ -166,7 +166,7 @@ def test_linear_response_is_the_rpa_about_the_mean_field():
             dn = m1 - m0
             np.random.seed(3)
             hmf = h.get_mean_field_hamiltonian(U=U,filling=0.5,nk=n*nk,
-                    maxerror=1e-12,verbose=0,mf="random",integration="ed",
+                    tol=1e-12,verbose=0,mf="random",integration="ed",
                     write=False)
             es,chis = densitychi_RPA(hmf,U=U,energies=[0.],q=[1./n,0.,0.],
                     nk=n*nk,delta=1e-7)
@@ -190,7 +190,7 @@ def test_cut_rebuilt_basis_converges():
     hs = h.get_supercell([n,1])
     x = fractional(g)
     hs.add_onsite(lambda r: 0.3*np.cos(2*np.pi*x(r)[0]/n))
-    kw = dict(U=3.0,filling=0.5,mf="antiferro",nk=2,maxerror=1e-8,verbose=0,
+    kw = dict(U=3.0,filling=0.5,mf="antiferro",nk=2,tol=1e-8,verbose=0,
             return_total_energy=True,write=False)
     u0,e0 = h.get_ultracell(hs).get_mean_field_hamiltonian(**kw)
     m0 = u0.get_vev(operator="sz",nk=2)
@@ -305,7 +305,7 @@ def test_nondiagonal_mean_field_every_state():
     np.random.seed(5)
     mf = random_hermitian_guess(hs.get_multihopping().get_dict(),
             hs.intra.shape,scale=0.3)
-    kw = dict(V1=2.0,filling=0.5,nk=3,maxerror=1e-11,verbose=0,write=False)
+    kw = dict(V1=2.0,filling=0.5,nk=3,tol=1e-11,verbose=0,write=False)
     u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,
             mf={d: csr_matrix(m) for d,m in mf.items()},**kw)
     h3,e3 = hs.get_mean_field_hamiltonian(return_total_energy=True,
@@ -338,7 +338,7 @@ def test_fixed_chemical_potential_every_state_is_the_supercell(spin):
         kw = dict(V1=1.5,mu=0.1,mf=mf)
     x = fractional(hs.geometry)
     hs.add_onsite(lambda r: 0.2*np.cos(2*np.pi*x(r)[0]))
-    kw.update(nk=3,maxerror=1e-11,verbose=0,write=False)
+    kw.update(nk=3,tol=1e-11,verbose=0,write=False)
     kw2 = dict(kw)
     if not spin: kw2["mf"] = {d: csr_matrix(m) for d,m in kw["mf"].items()}
     u2,e2 = h.get_ultracell(hs).get_mean_field_hamiltonian(

@@ -48,14 +48,14 @@ def _honeycomb_neel():
     """A gapped antiferromagnetic insulator"""
     h = geometry.honeycomb_lattice().get_hamiltonian()
     return h.get_mean_field_hamiltonian(U=3.0, filling=0.5, mf="antiferro",
-                                        nk=NK, maxerror=1e-8)
+                                        nk=NK, tol=1e-8)
 
 
 def _doped_ferro_chain():
     """A partially filled (metallic) ferromagnetic two-site chain"""
     h = geometry.chain().supercell(2).get_hamiltonian()
     return h.get_mean_field_hamiltonian(U=2.0, filling=0.3, mf="ferro",
-                                        nk=NK, maxerror=1e-8)
+                                        nk=NK, tol=1e-8)
 
 
 SYSTEMS = {"gapped": _honeycomb_neel, "metallic": _doped_ferro_chain}
