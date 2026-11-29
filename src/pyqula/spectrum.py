@@ -7,6 +7,7 @@ _TOTAL_ENERGY_MODES = ("mesh","random","integrate")
 import numpy as np
 import scipy.linalg as lg
 import scipy.sparse.linalg as slg
+from scipy.sparse import csr_matrix
 import os
 from .operators import operator2list
 from . import operators
@@ -247,6 +248,25 @@ def ev(h,operator=None,nk=30,**kwargs):
   out = np.array(out) # return the result
   out = out.reshape(out.shape[0]) # reshape in case there are indexes
   return out # return array
+
+
+
+def site_ev(h,operator=None,nk=30,**kwargs):
+  """Site-resolved expectation values of a list of operator matrices, one
+  array of length nsites per matrix, sharing one density matrix. On site i
+  this is <P_i A> = Tr(rho P_i A), with P_i the projector on the
+  components of site i, so it is the sum over the components a of site i
+  of sum_b A[a,b] dm[a,b], dm being the transpose of rho (see ev). That
+  is O(nnz(A)) per operator, instead of one N x N product per site. None
+  stands for the identity, the occupation of each site"""
+  dm = densitymatrix.full_dm(h,nk=nk,**kwargs)
+  if not isinstance(operator,list): operator = [operator]
+  out = []
+  for A in operator:
+    if A is None: rows = np.asarray(dm.diagonal()).ravel() # the identity
+    else: rows = np.asarray(csr_matrix(A).multiply(dm).sum(axis=1)).ravel()
+    out.append(h.full2profile(rows).real) # sum the components of each site
+  return out
 
 
 

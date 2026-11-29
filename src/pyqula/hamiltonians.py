@@ -1219,16 +1219,13 @@ class Hamiltonian():
             # one Brillouin-zone sweep for the three components, rather
             # than one per component: spectrum.ev takes a list of
             # operators and shares the diagonalization between them
-            nsites = len(self.geometry.r) # number of sites
-            idx = [operators.index(self,n=[i]) for i in range(nsites)]
             ops = []
             for name in ["sx","sy","sz"]:
                 op = self.get_operator(name) # spin operator
                 # counted once on a Nambu Hamiltonian, as in get_vev
                 op = operators.vev_operator(self,op)
-                ops += [(o*op).get_matrix() for o in idx]
-            out = spectrum.ev(self,operator=ops,**kwargs).real
-            mx,my,mz = out[:nsites],out[nsites:2*nsites],out[2*nsites:]
+                ops.append(op.get_matrix())
+            mx,my,mz = spectrum.site_ev(self,operator=ops,**kwargs)
         else:
             raise ValueError("unknown magnetization mode '"+str(mode)
               +"', expected 'field' (the magnetic term in the Hamiltonian) "
@@ -1251,7 +1248,6 @@ class Hamiltonian():
         share of get_single_vev("spair") on each site. The electron-sector
         restriction this used to apply made every pairing operator zero.
         """
-        n = len(self.geometry.r) # number of sites
         op = self.get_operator(operator) # get an operator
         op = operators.vev_operator(self,op) # counted once, see above
         if op is not None and op.matrix is None:
@@ -1262,12 +1258,8 @@ class Hamiltonian():
             # matrix (see vev.kresolved_orbital_vev)
             from .vev import kresolved_orbital_vev
             return self.full2profile(kresolved_orbital_vev(self,op,**kwargs))
-        ops = [operators.index(self,n=[i]) for i in range(n)]
-        if op is not None:
-          ops = [(o*op).get_matrix() for o in ops] # define operators
-        else:
-          ops = [o.get_matrix() for o in ops] # define operators
-        return spectrum.ev(self,operator=ops,**kwargs).real
+        if op is not None: op = op.get_matrix()
+        return spectrum.site_ev(self,operator=op,**kwargs)[0]
     # for backwards compatibility
     def compute_vev(self,operator=None,**kwargs):
         return self.get_vev(operator=operator,**kwargs)
