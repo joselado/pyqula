@@ -851,7 +851,15 @@ already reached once.
   engine), and the Kondo and spinon mean fields on the sparse KPM engine (a
   port). Each has what exists, the likely killer, the deciding measurement
   and a novelty label from eight web searches; the last section lists the
-  pairings left out and why.
+  pairings left out and why. The second one is built as the internal engine
+  `bsetk/realspace.py` and measured. Below the particle-hole gap the spin
+  response converges with the radius at about the error of the truncated
+  density matrix: on chains from 2 to 4 hops, on the honeycomb lattice from
+  7. Inside the continuum the error is set by the broadening. The
+  particle-hole projection is needed, costs 20 to 30 times the bare
+  operator, and still leaves small complex frequencies in 2D. The Goldstone
+  residual turned out not to decide anything. It has no Hamiltonian method
+  and no user documentation.
 
 Related, living elsewhere for historical reasons:
 `documentation/gpu_porting_plan.md` (jax/GPU roadmap).
