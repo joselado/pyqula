@@ -327,8 +327,8 @@ def _channel_blocks(pb, W, R, m1, m2):
     """The interaction part of the three masked Casida blocks for one
     density-density channel W acting in the spin frame R (None for the
     laboratory frame), see masked_blocks"""
-    from .kernel import (direct_block, exchange_block, interaction_tensor,
-                         nonzero_pattern, qdifference_map)
+    from .kernel import (direct_block_kpoints, exchange_block,
+                         interaction_tensor, nonzero_pattern, qdifference_map)
     from .interaction import interaction_at_q, rotate_spinors
     g = pb.geometry
     norm = 1.0/len(pb.kpoints) # 1/N, N the number of unit cells
@@ -355,15 +355,12 @@ def _channel_blocks(pb, W, R, m1, m2):
     Wqs = interaction_tensor(W, g, qs)
     rows, cols = nonzero_pattern(Wqs)
     k1, k2 = pb.kindex[m1], pb.kindex[m2]
-    iq11 = iqk[np.ix_(k1, k1)]
-    iq22 = iqk[np.ix_(k2, k2)]
-    iq12 = iqk[np.ix_(k1, k2)]
-    A = A - direct_block(el[m1], el[m1], ho[m1], ho[m1],
-                         Wqs, iq11, rows, cols, norm)
-    Abar = Abar - direct_block(elA[m2], elA[m2], hoA[m2], hoA[m2],
-                               Wqs, iq22, rows, cols, norm)
-    B = B - direct_block(el[m1], hoA[m2], elA[m2], ho[m1],
-                         Wqs, iq12, rows, cols, norm)
+    A = A - direct_block_kpoints(el[m1], el[m1], ho[m1], ho[m1],
+                                 Wqs, iqk, k1, k1, rows, cols, norm)
+    Abar = Abar - direct_block_kpoints(elA[m2], elA[m2], hoA[m2], hoA[m2],
+                                       Wqs, iqk, k2, k2, rows, cols, norm)
+    B = B - direct_block_kpoints(el[m1], hoA[m2], elA[m2], ho[m1],
+                                 Wqs, iqk, k1, k2, rows, cols, norm)
     return A, Abar, B
 
 

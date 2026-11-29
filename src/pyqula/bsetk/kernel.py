@@ -171,6 +171,72 @@ def direct_block(u1,u2,w1,w2,Wqs,iq,rows,cols,norm):
     return out
 
 
+# pairs per k-point of the rows from which direct_block_kpoints takes the
+# batched route. Measured on one core for a dense W (nnz=256) and for the
+# bare U+V1 of a magnon (nnz=112): 16 pairs per k-point give 2.6-3.2x over
+# the prange kernel, 8 give 1.5-2x, 6 give 1.2x and 4 give 0.9-1x, because
+# the batched route multiplies W(q) into the column factors once per row
+# k-point, which costs as much as the matrix product itself when a k-point
+# holds only a few pairs
+_BATCHED_MIN_PAIRS = 8
+
+
+def direct_block_kpoints(u1,u2,w1,w2,Wqs,iqk,k1,k2,rows,cols,norm):
+    """direct_block for pairs given by their k-points: k1[m] is the mesh
+    index of row pair m, k2[n] that of column pair n, and iqk the
+    difference map of qdifference_map, so that W(k1[m]-k2[n]) is
+    Wqs[iqk[k1[m],k2[n]]].
+
+    When the k-points of the rows hold enough pairs each, this is
+    direct_block_batched, otherwise the prange kernel of direct_block. The
+    two give the same block to round-off; tests/bse/test_direct_block_batched.py
+    checks it."""
+    nk1 = len(np.unique(k1))
+    if len(k1)>=_BATCHED_MIN_PAIRS*max(1,nk1):
+        return direct_block_batched(u1,u2,w1,w2,Wqs,iqk,k1,k2,rows,cols,norm)
+    iq = iqk[np.ix_(k1,k2)] # per-pair difference index
+    return direct_block(u1,u2,w1,w2,Wqs,iq,rows,cols,norm)
+
+
+def direct_block_batched(u1,u2,w1,w2,Wqs,iqk,k1,k2,rows,cols,norm):
+    """The block of direct_block as one matrix product per k-point of the
+    rows, see direct_block_kpoints for k1, k2 and iqk.
+
+    All the row pairs m of one k-point k see the column pair n through the
+    same W(k-k2[n]), so
+
+      out[m,n] = sum_t L[m,t] (Wv[iqk[k,k2[n]],t] R[n,t])
+
+    is, for all the rows of k at once, the product of their factors L with
+    the column factors R multiplied by W. The rows of a k-point need not be
+    contiguous, and every k-point can hold a different number of pairs (the
+    spin-flip and metallic masks of spinflip.py give that): each k-point is
+    its own product, so there is no padding to a common size. The columns
+    go in chunks, as in direct_block, so the column factors stay bounded;
+    the per-pair index iq of direct_block, an integer per matrix element, is
+    never built."""
+    parallel.set_num_threads() # honor parallel.py's thread configuration
+    n1,n2,nnz = u1.shape[0],u2.shape[0],len(rows)
+    out = np.zeros((n1,n2),dtype=np.complex128)
+    if n1==0 or n2==0: return out
+    Wv = np.complex128(norm)*Wqs[:,rows,cols] # (nq,nnz), the norm folded in
+    order = np.argsort(k1,kind="stable") # the rows grouped by k-point
+    ks,starts = np.unique(k1[order],return_index=True)
+    ends = np.append(starts[1:],n1)
+    groups = [(k,order[s:e]) for (k,s,e) in zip(ks,starts,ends)]
+    step = max(1,_CHUNK_ENTRIES//max(1,nnz))
+    for i in range(0,n2,step): # blocks of columns
+        R = u2[i:i+step][:,rows]*np.conj(w1[i:i+step][:,cols]) # (n,nnz)
+        RW = np.empty_like(R) # R times the W(q) of each column
+        kc = k2[i:i+step]
+        for k,m in groups: # one product per k-point of the rows
+            np.take(Wv,iqk[k,kc],axis=0,out=RW,mode="clip") # unbuffered
+            RW *= R
+            L = np.conj(u1[m][:,rows])*w2[m][:,cols] # (len(m),nnz)
+            out[m,i:i+step] = L@RW.T
+    return out
+
+
 def exchange_block(F1,F2,WQ,norm,conjugate=True):
     """Exchange (bare-interaction) block. Unlike the direct term this one
     factorizes: every exchange matrix element involves the interaction at
@@ -269,11 +335,12 @@ def build_blocks(pb,W,Wx=None,kernel="full",blocks=("A","Abar","B")):
         qs,iqk = qdifference_map(pb.kpoints)
         Wqs = interaction_tensor(W,g,qs)
         rows,cols = nonzero_pattern(Wqs)
-        iq = iqk[np.ix_(pb.kindex,pb.kindex)] # per-pair difference index
-        if want["A"]: A = A - direct_block(pb.el,pb.el,pb.ho,pb.ho,
-                                           Wqs,iq,rows,cols,norm)
-        if want["Abar"]: Abar = Abar - direct_block(pb.elA,pb.elA,
-                                    pb.hoA,pb.hoA,Wqs,iq,rows,cols,norm)
-        if want["B"]: B = B - direct_block(pb.el,pb.hoA,pb.elA,pb.ho,
-                                           Wqs,iq,rows,cols,norm)
+        k = pb.kindex # k-point of every pair
+        args = (Wqs,iqk,k,k,rows,cols,norm)
+        if want["A"]: A = A - direct_block_kpoints(pb.el,pb.el,pb.ho,pb.ho,
+                                                   *args)
+        if want["Abar"]: Abar = Abar - direct_block_kpoints(pb.elA,pb.elA,
+                                    pb.hoA,pb.hoA,*args)
+        if want["B"]: B = B - direct_block_kpoints(pb.el,pb.hoA,pb.elA,
+                                                   pb.ho,*args)
     return A,Abar,B
