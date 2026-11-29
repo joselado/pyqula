@@ -34,3 +34,19 @@ def test_series_near_zero_matches_the_closed_form():
                        for k in range(1, 6))
     ref = 0.5 + sinh_minus_x/(4*np.sinh(x/2)**2)
     assert np.max(np.abs(theta(x) - ref)) < 3e-16
+
+
+def test_closed_form_keeps_full_precision_just_above_the_series():
+    """Between 1e-4 and 1 the closed form lost 1e-12 to the cancellation in
+    sinh x - x; the step is now within rounding of the series reference
+    there, and continuous at |x| = 1 where the closed form takes over."""
+    x = np.concatenate([np.geomspace(1e-4, 1., 400), -np.geomspace(1e-4, 1., 400)])
+    sinh_minus_x = sum(x**(2*k + 1)/math.factorial(2*k + 1)
+                       for k in range(1, 14))
+    ref = 0.5 + sinh_minus_x/(4*np.sinh(x/2)**2)
+    assert np.max(np.abs(theta(x) - ref)) < 3e-16
+    # the slope at x = 1 is about 0.15, so no jump at the switch
+    eps = 1e-12
+    jump = theta(np.array([1. + eps]))[0] - theta(np.array([1.]))[0]
+    assert 0. <= jump < 0.2*eps
+    assert np.all(np.diff(theta(np.geomspace(1e-5, 40., 5000))) >= 0)

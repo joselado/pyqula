@@ -27,6 +27,18 @@ that reading and its checks; the numbers here agree with it)."""
 import numpy as np
 
 
+def _sinh_minus_x(x):
+    """sinh x - x from its power series, for |x| <= 1, where 12 terms
+    leave a remainder below 1e-20 relative"""
+    x2 = x*x
+    term = x*x2/6.0 # x^3/3!
+    out = term.copy()
+    for k in range(2, 13):
+        term = term*x2/((2*k)*(2*k + 1))
+        out = out + term
+    return out
+
+
 def theta(x):
     """Thermally broadened step at x = energy / T: 0 far below zero, 1/2
     at zero, 1 far above, and theta(x) + theta(-x) = 1."""
@@ -34,10 +46,16 @@ def theta(x):
     out = np.empty_like(x)
     small = np.abs(x) < 1e-4
     large = np.abs(x) > 40
-    mid = ~small & ~large
-    # 1/2 + x/6 - x^3/180 + O(x^5): the closed form loses digits to the
-    # cancellation in sinh x - x here
-    out[small] = 0.5 + x[small]/6.0 - x[small]**3/180.0
+    series = ~small & ~large & (np.abs(x) <= 1.)
+    mid = ~small & ~large & ~series
+    # 1/2 + x/6 - x^3/180 + x^5/5040 + O(x^7)
+    xs = x[small]
+    out[small] = 0.5 + xs/6.0 - xs**3/180.0 + xs**5/5040.0
+    # up to |x| = 1, sinh x - x loses digits to cancellation (2e-12 at
+    # x = 1e-4), so it is summed as its power series, and cosh x - 1 is
+    # written as 2 sinh^2(x/2)
+    xq = x[series]
+    out[series] = 0.5 + _sinh_minus_x(xq)/(4*np.sinh(xq/2)**2)
     xm = x[mid]
     out[mid] = 0.5 + (np.sinh(xm) - xm)/(2*(np.cosh(xm) - 1))
     # far from zero Theta(-|x|) = (|x| - 1) e^{-|x|} + O(|x| e^{-2|x|}),
