@@ -146,12 +146,22 @@ def tdos(m_in,scale=10.,npol=None,ne=500,kernel="jackson",
   kpm_prec) are forwarded to random_trace/get_moments_batch; the CPU/GPU
   backend is the package-wide switch of pyqula.gpu."""
   if npol is None: npol = ne
+  mus = tdos_moments(m_in,scale=scale,npol=npol,ntries=ntries,frand=frand,
+          operator=operator,**kwargs)
+  return moments_to_dos(mus,scale=scale,ne=ne,ewindow=ewindow,
+          kernel=kernel,x=x)
+
+
+def tdos_moments(m_in,scale=10.,npol=500,ntries=20,frand=None,
+        operator=None,**kwargs):
+  """The stochastic Chebyshev moments of m_in/scale behind tdos, checked
+  against the scale. The density is linear in them, so moments averaged
+  over k-points give the average density in one moments_to_dos"""
   mus = random_trace(m_in/scale,ntries=ntries,n=npol,fun=frand,
           operator=operator,**kwargs)
   check_scale(mus,scale,bound=operator_norm_bound(operator),
           kpm_prec=kwargs.get("kpm_prec","double"))
-  return moments_to_dos(mus,scale=scale,ne=ne,ewindow=ewindow,
-          kernel=kernel,x=x)
+  return mus
 
 
 def moments_to_dos(mus,scale=10.,ne=500,ewindow=None,kernel="jackson",
@@ -214,26 +224,32 @@ def factored_dos(m_in,U,scale=10.,npol=None,ne=500,kernel="jackson",
           kernel=kernel,x=x)
 
 
+def projected_generator(nd,P=None,frand=None):
+    """Generator of random unit vectors of dimension nd, drawn by frand
+    (randomwf by default) and projected onto the projector P when given"""
+    from .randomtk import randomwf
+    fun0 = frand if frand is not None else randomwf(nd) # generator
+    if P is None: return fun0 # original generator
+    from .operators import Operator
+    op = csc(Operator(P).get_matrix()) # the projector
+    def fun():
+        r = op@fun0()
+        return r/np.sqrt(np.abs(np.sum(np.conjugate(r)*r)))
+    return fun
+
+
 def pdos(m,P=None,**kwargs):
     """Compute the projected density of states, assuming the operator
     fufills P^2 = P"""
     frand = kwargs.pop("frand",None) # caller-provided random vector generator
-    from .randomtk import randomwf
-    fun0 = frand if frand is not None else randomwf(m.shape[0]) # generator
-    if P is not None: # operator provided
-        from .operators import Operator
-        op = Operator(P).get_matrix() # redefine
-        from scipy.sparse import csc_matrix
-        op = csc_matrix(op)
-        def fun():
-            r = fun0()
-            r = op@r
-            r = r/np.sqrt(np.abs(np.sum(np.conjugate(r)*r)))
-            return r
-#        print("aaa",fun0().shape,(op@fun0()).shape)
-#        fun = lambda : op@fun0() # define new generator
-    else: fun = fun0 # original generator
+    fun = projected_generator(m.shape[0],P=P,frand=frand)
     return tdos(m,frand=fun,**kwargs) # call TDOS with the generator
+
+
+def pdos_moments(m,P=None,frand=None,**kwargs):
+    """The Chebyshev moments behind pdos, see tdos_moments"""
+    fun = projected_generator(m.shape[0],P=P,frand=frand)
+    return tdos_moments(m,frand=fun,**kwargs)
 
 
 

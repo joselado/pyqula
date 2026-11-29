@@ -433,7 +433,6 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   hkgen = h.get_hk_gen() # get generator
   ks = kmesh(h.dimensionality,nk=nk) # klist
   if random: ks = [np.random.random(3) for k in ks]
-  ytot = np.zeros(ne) # initialize
   from .kpmtk.kernels import jackson_npol
   npol = int(jackson_npol(scale,delta)) # number of polynomials
   # dos_kpm's stochastic trace estimator (kpm.pdos) draws random vectors
@@ -461,31 +460,30 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   # via sparse.bmat) as well as a dense ndarray -- .diagonal().sum() works
   # for both, unlike np.trace which chokes on sparse input
   norm_dim = h.intra.shape[0] if op is None else np.real(op.diagonal().sum())
+  kernel = kwargs.pop("kernel","jackson") # damping, used by the profile
+  # the density is linear in the Chebyshev moments, so the moments are
+  # averaged over k and a single profile is built from them
   def f(k):
     if info: print("Doing",k)
     hk = hkgen(k) # get Hamiltonian
-    (x,y) = kpm.pdos(hk,scale=scale,npol=npol,ne=ne,operator=None,
-                   P = op,x=energies,
-                   ewindow=ewindow,**kwargs) # compute
-    return (x,y)
+    return kpm.pdos_moments(hk,scale=scale,npol=npol,P=op,**kwargs)
   from . import parallel
   numk = len(ks)
   if parallel.cores==1:
     if info: tr = timing.Testimator("DOS",maxiter=numk) # generate object
+    mus = 0.
     for ik in range(len(ks)): # loop over kpoints
       if info: tr.iterate()
-      k = ks[ik]
-      (x,y) = f(k) # compute
-      ytot += y # add contribution
-    ytot /= numk # normalize (numk = len(ks), not nk -- for 2D/3D
+      mus = mus + f(ks[ik]) # add contribution
+    mus = mus/numk # normalize (numk = len(ks), not nk -- for 2D/3D
     # lattices numk = nk**(dimensionality), so normalizing by nk alone
     # under-divides by a factor of nk per extra dimension)
   else: # parallel calculation
-    out = parallel.pcall(f,ks) # compute all
-    ytot = np.mean([out[i][1] for i in range(numk)],axis=0) # average DOS
-    x = out[0][0] # energies
-  # with energies given, x is already those energies: pdos evaluates the
-  # series there. It used to return ne=len(energies) points spread over
+    mus = np.mean(parallel.pcall(f,ks),axis=0) # average moments
+  (x,ytot) = kpm.moments_to_dos(mus,scale=scale,ne=ne,ewindow=ewindow,
+          kernel=kernel,x=energies)
+  # with energies given, x is already those energies: moments_to_dos
+  # evaluates the series there. It used to return ne=len(energies) points spread over
   # max|E| and interpolate from them, so one energy gave exactly zero and a
   # few energies gave a DOS several times too small
   ytot = ytot*norm_dim # by the (projected) dimension
