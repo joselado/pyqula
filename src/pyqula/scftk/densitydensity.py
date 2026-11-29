@@ -969,7 +969,9 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
             from ..dmtk import simplexdm
             return simplexdm.get_fermi4filling(h,filling,nk=h.nk,T=T,
                     keep_mesh=True)
-        else: return h.get_fermi4filling(filling,nk=h.nk,T=T)
+        # a filling between two whole numbers of states is held as a
+        # fractional charge (spectrum.get_fermi_energy_T); a Nambu h rounds
+        else: return h.get_fermi4filling(filling,nk=h.nk,T=T,fractional=True)
     # a Bogoliubov-de Gennes h at a filling: the Fermi level is found on
     # the charge of the paired state, as an offset from the one of the
     # normal state that the loop converges together with the mean field

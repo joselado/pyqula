@@ -27,6 +27,7 @@
 # the exact same per-k Bloch KPM engine (_dm_kpm_from_needed) once the
 # needed (direction,row,col) entries are known.
 from contextlib import contextmanager
+from functools import lru_cache
 import numpy as np
 from numba import jit
 from scipy.sparse import csr_matrix
@@ -220,6 +221,85 @@ def _numba_threads(cores):
 # is 1.1 times the Gershgorin bound and always leaves that margin; a scale
 # given by the caller is checked by _check_scale_margin
 _WINDOW = 0.99
+
+
+@lru_cache(maxsize=16)
+def _gauss_legendre(m):
+    """Gauss-Legendre nodes and weights on [-1,1], cached: numpy builds
+    them from an eigenvalue problem that costs m^3, and the Fermi search
+    asks for the same m at every step"""
+    return np.polynomial.legendre.leggauss(m)
+
+
+def _occupation_coefficients(n_moments, x0, Tr):
+    """The coefficients c_n of the occupied fraction in the Chebyshev
+    moments: for a density of states rho(x) on [-1,1] with moments mu_n,
+    the integral of rho(x) f((x-x0)/Tr), f the Fermi function, is
+    sum_n g_n c_n mu_n, with g_n the Jackson kernel. The same c_n give an
+    entry of the density matrix from the moments of that entry, so the
+    density matrix and the Fermi count use one rule.
+
+    With x = cos(theta) the Chebyshev weight 1/sqrt(1-x^2) is removed, and
+    the step part is a closed form, exact to rounding:
+    c_0 = (pi-theta0)/pi and c_n = -2 sin(n theta0)/(n pi), theta0 =
+    arccos(x0). A trapezoid rule on an energy grid, used before, lost half
+    a grid cell of the density of states at the Fermi level, which is large
+    when the Fermi level is in a level broadened by the kernel: 0.19
+    electrons of 66 on a honeycomb flake whose Fermi level is in a
+    degenerate shell, at npol=200 and at npol=3200 alike.
+
+    At a finite reduced temperature Tr the difference f - step is nonzero
+    only within 40 Tr of x0; it is integrated with Gauss-Legendre in theta,
+    on each side of x0, with about eight points per period of the highest
+    Chebyshev polynomial."""
+    n = np.arange(n_moments)
+    coef = np.ones(n_moments); coef[1:] = 2.0 # mu_0 has 1, mu_{n>=1} has 2
+    th0 = np.arccos(np.clip(x0, -1., 1.))
+    c = np.empty(n_moments)
+    c[0] = (np.pi - th0)/np.pi
+    c[1:] = -2.*np.sin(n[1:]*th0)/(n[1:]*np.pi)
+    if Tr is None or Tr <= 0.: return c
+    L = 40.*Tr # beyond it f and the step differ by less than 4e-18
+    for (a, b) in [(x0 - L, x0), (x0, x0 + L)]: # each side of the step
+        a, b = max(a, -1.), min(b, 1.)
+        if b <= a: continue
+        ta, tb = np.arccos(b), np.arccos(a) # theta decreases with x
+        m = 64 + 4*int(n_moments*(tb - ta)/np.pi)
+        m = 1 << int(np.ceil(np.log2(m))) # a power of 2, so the rule is reused
+        t, w = _gauss_legendre(m)
+        th = 0.5*(tb - ta)*t + 0.5*(tb + ta)
+        w = 0.5*(tb - ta)*w
+        x = np.cos(th)
+        dw = expit(-(x - x0)/Tr) - (x < x0) # f minus the step
+        c += coef*(np.cos(np.outer(n, th)) @ (w*dw))/np.pi
+    return c
+
+
+def _moment_count(scale, mus, T=0.):
+    """From the Chebyshev moments mus of the density of states per orbital
+    of an expansion with this scale, the occupied fraction at a chemical
+    potential, count(mu), mu in the energy units of H, and the Fermi level
+    of a filling, fermi(filling). The count uses the coefficients of the
+    density matrix (_occupation_coefficients), so a density matrix built
+    at the Fermi level fermi(f) has the trace f times the number of
+    orbitals, to the tolerance of the search, also when f is not a whole
+    number of states: a level at the Fermi energy is then partly occupied.
+    The Jackson kernel keeps the broadened density of states positive, so
+    the count is monotonic in mu and its inversion is bracketed."""
+    mus = np.asarray(mus).real
+    g = jackson_kernel(np.ones(len(mus)))
+    Tr = (abs(T) if T is not None else 0.)/scale
+    def nelec(x): return np.sum(g*_occupation_coefficients(len(mus), x, Tr)*mus)
+    def count(mu): return nelec(mu/scale)
+    lo, hi = -1. - 40.*Tr, 1. + 40.*Tr # nothing and everything occupied
+    def fermi(filling):
+        if filling <= nelec(lo): return scale*lo
+        if filling >= nelec(hi): return scale*hi
+        from scipy.optimize import brentq
+        # the count rises by about one state per kernel width pi/len(mus)
+        xtol = min(1e-14, 1e-10*Tr) if Tr > 0. else 1e-14
+        return scale*brentq(lambda x: nelec(x) - filling, lo, hi, xtol=xtol)
+    return count, fermi
 
 
 def _check_scale_margin(ms, scale, given):
@@ -447,28 +527,16 @@ def _kpm_pair_values(h, pairs, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
                 "(it vanishes at every k) -- cannot set a KPM energy "
                 "scale; check that this Hamiltonian actually has "
                 "hopping/onsite terms in this sector")
-    Tsafe = abs(T) if T != 0. else 1e-15
-    upper = min(_WINDOW*scale, 30.*Tsafe)
-    xin = np.linspace(-_WINDOW*scale, upper, ne)
-    weights = expit(-xin/Tsafe)  # Fermi-Dirac occupation at temperature T
-
     # 2*npol moments, the length kpmnumba's own moment routines return
     # for n=npol, which the tests and the rest of the module assume
     n_moments = 2*npol
-    xs_reduced = xin/scale
-    Tbasis = _chebyshev_basis(xs_reduced, n_moments)  # (n_moments, ne)
     jack_w = jackson_kernel(np.ones(n_moments))  # depends only on n_moments
-    coef = np.ones(n_moments); coef[1:] = 2.0  # mu_0 has coefficient 1, mu_{n>=1} has 2
-    denom = np.sqrt(1.-xs_reduced**2)*scale
-    # basis[n,:], dotted into a pair's real (or imaginary) moments and
-    # summed over n, reproduces exactly what
-    # generate_profile(mus,xs,kernel="jackson")/scale*np.pi used to (the pi
-    # from generate_profile's own normalization and dm_ij_energy's external
-    # *np.pi cancel, leaving the plain /scale here)
-    basis = (coef*jack_w)[:, None] * Tbasis / denom[None, :]  # (n_moments, ne)
-    # the entry of a pair is conj(sum_n cint[n]*mu_n) for real cint: the
-    # profile of its moments, weighted by the occupation and integrated
-    cint = np.trapezoid(basis*weights[None, :], x=xin, axis=1)/np.pi
+    # the entry of a pair is conj(sum_n cint[n]*mu_n) for real cint: its
+    # Jackson profile weighted by the Fermi function at T and integrated,
+    # in closed form (_occupation_coefficients), with the coefficients the
+    # Fermi count uses (_moment_count). T=0 is the step. ne, the energy
+    # grid of the former quadrature, no longer enters
+    cint = jack_w*_occupation_coefficients(n_moments, 0., abs(T)/scale)
 
     pair_values = _pair_values_of(h, radius)
     ms = [csr_matrix(hk_gen(k))/scale for k in ks]
@@ -648,69 +716,6 @@ def _kpm_dos_moments(h, nk, scale, npol, ne, cores, kpm_prec=None,
     return scale, xs, ys
 
 
-def _filling_count(scale, xs, ys, T=0.):
-    """From the density of states ys per orbital on the reduced-energy grid
-    xs of an expansion with this scale, the fraction of the states occupied
-    at a chemical potential, as a function count(mu) of mu in the energy
-    units of H, and the Fermi energy of a filling, as a function
-    fermi(filling). count(fermi(f)) is f, up to the grid.
-
-    The cumulative integral of the density of states gives the fraction of
-    orbitals occupied as a function of energy (0 at the sampled window's
-    bottom, 1 at its top), forced monotonic (np.maximum.accumulate) before
-    it is inverted: a finite-npol Jackson-kernel reconstruction is not
-    guaranteed nonnegative everywhere (Gibbs-type ringing near band
-    edges, gaps and van Hove singularities), which without this would make
-    the inversion via np.interp ill-defined.
-
-    At a finite T the count is the cumulative density of states convolved
-    with -df/dE, so that it holds as many electrons as the density matrix
-    built with Fermi-Dirac occupations at the same T (_dm_kpm_from_needed):
-    with a step count instead, the converged filling drifts away from the
-    requested one wherever the density of states is not symmetric about
-    mu, the defect repaired in spectrum.get_fermi_energy_T for the
-    exact-diagonalization path. The convolution is not sampled on the
-    energy grid: a Fermi-Dirac weight evaluated on the grid itself is a
-    step whenever T is below the grid spacing, as the mean field's default
-    T=1e-7 always is, which made the count a staircase in mu, pinned the
-    Fermi level to a grid point that jumped by a whole grid step as the
-    mean field moved, and made the KPM loop cycle at a floor instead of
-    converging. Nor is it sampled on a grid in units of T around mu: a
-    large npol resolves a level into a step narrower than such a grid's
-    spacing, and the quadrature then misses a fraction of a state. With
-    the cumulative density of states interpolated linearly the convolution
-    is a closed form, exact for that interpolation, continuous in mu at
-    any T, and equal to the T=0 count below the grid spacing. The count is
-    monotonic in mu, so its inversion brackets it on the sampled window
-    and bisects."""
-    cdf = _cumulative_trapz(ys, xs)
-    cdf = np.maximum.accumulate(cdf)  # enforce monotonicity, see above
-    cdf = cdf/cdf[-1]  # normalize exactly to 1 across the sampled window
-    if T is None or T<=0.: # the step count
-        def count(mu): return np.interp(mu/scale, xs, cdf)
-        def fermi(filling): return scale*np.interp(filling, cdf, xs)
-        return count, fermi
-    Tr = T/scale # the grid is in reduced energies, so the temperature is too
-    # the cumulative density of states is linear between grid points, so
-    # its convolution with -df/dx is a closed form, with no quadrature
-    # grid of its own: integrating by parts, the count is the sum over the
-    # segments of slope*int f(x'-x) dx', and int f(y) dy = -Tr*log(1+e^(-y/Tr)).
-    # A quadrature in units of T aliases the steps of a large npol, which
-    # are narrower than its spacing, into an error of a fraction of a state.
-    slope = np.diff(cdf)/np.diff(xs)
-    def nelec(x): # occupied fraction at the reduced chemical potential x
-        L = np.logaddexp(0., -(xs - x)/Tr)
-        return np.sum(slope*Tr*(L[:-1] - L[1:]))
-    def count(mu): return nelec(mu/scale)
-    lo,hi = xs[0]-40.*Tr, xs[-1]+40.*Tr # well outside the window at this T
-    def fermi(filling):
-        if nelec(lo)>filling or nelec(hi)<filling: # not bracketed, keep T=0
-            return scale*np.interp(filling, cdf, xs)
-        from scipy.optimize import brentq
-        return scale*brentq(lambda x: nelec(x)-filling,lo,hi,xtol=1e-12)
-    return count, fermi
-
-
 def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
         npol=DEFAULT_NPOL, ne=None, cores=None, T=0., kpm_prec=None,
         radius=None):
@@ -722,10 +727,10 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
     the Fermi level, even though the density matrix itself is computed via
     KPM.
 
-    Gets the k-averaged, Jackson-kernel-reconstructed density-of-states
-    profile from _kpm_dos_moments (see its docstring) and inverts its
-    cumulative integral at the filling, at the temperature T (see
-    _filling_count). radius truncates the recursion of the trace, see
+    Inverts the count of the k-averaged trace moments at the filling, at
+    the temperature T, with the coefficients of the density matrix
+    (_moment_count), so that a density matrix at this Fermi level holds
+    the filling, a fractional number of states included. radius truncates the recursion of the trace, see
     _kpm_pair_values.
 
     For BdG/Nambu Hamiltonians (h.has_eh), mirrors spectrum.
@@ -741,9 +746,9 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
         return get_fermi4filling_kpm(h0, filling, nk=nk, scale=scale,
                 npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
                 radius=radius)
-    scale, xs, ys = _kpm_dos_moments(h, nk, scale, npol, ne, cores,
-            kpm_prec=kpm_prec, radius=radius)
-    count, fermi = _filling_count(scale, xs, ys, T=T)
+    scale, mus = _kpm_trace(h, nk, scale, npol, cores, kpm_prec=kpm_prec,
+            radius=radius)
+    count, fermi = _moment_count(scale, mus, T=T)
     return fermi(filling)
 
 
@@ -812,8 +817,9 @@ class LaggedFermi:
             self.error = 0.
             return
         scale, mus = trace
-        xs, ys = _dos_profile(mus, self.ne)
-        count, fermi = _filling_count(scale, xs, ys, T=self.T)
+        # the coefficients of the density matrix itself, so error is the
+        # filling error of the trace of the density matrix
+        count, fermi = _moment_count(scale, mus, T=self.T)
         self.error = abs(count(0.) - self.filling)
         self.mu = self.mu + fermi(self.filling)
 

@@ -5,12 +5,12 @@ from pyqula import geometry, meanfield
 from pyqula.scftk import spinspin
 
 
-def _polarized_chain(nk, T):
+def _polarized_chain(nk, T, filling=0.2):
     """The fully polarized chain of the exchange guide page: J1=-6 at
     filling=0.2, from a guess with an exchange field of 1"""
     h = geometry.chain().get_hamiltonian(has_spin=True)
     mf = meanfield.guess(h, "ferroZ", fun=1.0)
-    scf = spinspin.SzSz(h, J1=-6.0, filling=0.2, mf=mf, nk=nk, mix=0.3,
+    scf = spinspin.SzSz(h, J1=-6.0, filling=filling, mf=mf, nk=nk, mix=0.3,
             maxiter=1000, T=T, verbose=0, write=False, load_mf=False)
     occ = np.diag(scf.dm[(0, 0, 0)]).real # n_up, n_down of the site
     return scf, occ
@@ -63,13 +63,15 @@ def test_polarized_chain_observables_read_at_the_loop_temperature(nk):
 
 
 def test_polarized_chain_non_degenerate_readout_unchanged():
-    """At nk=48 the polarized band holds 19 electrons, an odd number, so
-    no state sits at the Fermi level and the temperature of the readout
-    does not matter: the stored T=1e-2 gives the same moment and filling
-    as the old default smearing and the T=0 count"""
+    """At nk=48 and filling 19/96 the polarized band holds 19 electrons,
+    an odd number, so no state sits at the Fermi level and the temperature
+    of the readout does not matter: the stored T=1e-2 gives the same moment
+    and filling as the old default smearing and the T=0 count. At
+    filling=0.2 the band holds 19.2 electrons, a fraction, and the
+    states at the Fermi level are partly occupied"""
     from pyqula import densitymatrix
     nk = 48
-    scf, occ = _polarized_chain(nk, 1e-2)
+    scf, occ = _polarized_chain(nk, 1e-2, filling=19/96)
     h = scf.hamiltonian
     assert scf.converged
     mz = h.get_magnetization(nk=nk)[0, 2]

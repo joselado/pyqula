@@ -133,15 +133,28 @@ def test_get_dm_kpm_temperature_smearing_moves_toward_ed():
     """T is forwarded from the KPM SCF loop into get_dm_kpm for
     finite-temperature (Fermi-Dirac) smearing, matching what
     densitymatrix.py's full_dm(h,T=...) does for the exact-diagonalization
-    path -- it must not be silently ignored, so passing an explicit
-    (non-tiny) T has to actually change the resulting density matrix
-    relative to the effectively-zero-temperature default."""
+    path: every entry of the density matrix at T is the Fermi-Dirac one of
+    exact diagonalization, to the resolution of the expansion, and it moves
+    with T. The onsite energy and the exchange break the particle-hole
+    symmetry of the island, under which the diagonal at mu=0 is 1/2 at
+    every T and a test of the diagonal alone sees no T at all"""
+    from scipy.special import expit
     h = islands.get_geometry(name="honeycomb", n=2, nedges=3).get_hamiltonian()
-    v = {(0, 0, 0): np.eye(h.intra.shape[0], dtype=np.complex128)*0.5}
+    h.add_onsite(0.3)
+    h.add_exchange([0., 0., 0.2])
+    h = h.get_dense()
+    H = np.array(h.intra)
+    n = H.shape[0]
+    v = {(0, 0, 0): np.ones((n, n), dtype=np.complex128)} # every entry
+    e, U = np.linalg.eigh(H)
     dm_cold = get_dm_kpm(h, v, nk=1, npol=300, scale=None, T=1e-7)
     dm_warm = get_dm_kpm(h, v, nk=1, npol=300, scale=None, T=2.0)
     diff = np.max(np.abs(dm_cold[(0, 0, 0)] - dm_warm[(0, 0, 0)]))
-    assert diff > 1e-3, "changing T had no effect on get_dm_kpm's output"
+    assert diff > 1e-2, "changing T had no effect on get_dm_kpm's output"
+    for T, tol in [(2.0, 2e-5), (0.2, 5e-4)]:
+        ref = (U*expit(-e/T))@U.conj().T
+        dm = get_dm_kpm(h, v, nk=1, npol=300, scale=None, T=T)[(0, 0, 0)]
+        assert np.max(np.abs(dm - ref)) < tol, T
 
 
 # Regression coverage for two bugs found while adding VJinteraction's own
@@ -219,49 +232,43 @@ def test_stale_mf_pkl_shape_mismatch_is_discarded(tmp_path, monkeypatch):
 
 
 def test_dm_kpm_batched_reconstruction_matches_per_pair_reference():
-    """_dm_kpm_from_needed's batched profile reconstruction (a precomputed
-    Chebyshev basis + matrix multiplies, replacing a per-pair
-    kpm.dm_ij_energy+trapz loop -- see that function's docstring) must
-    reproduce the original per-pair formula to numerical precision. This
+    """_dm_kpm_from_needed (a precomputed set of occupation coefficients
+    contracted with the moments of every pair) must reproduce the same
+    truncated expansion computed another way to numerical precision. This
     is a much tighter check than the ~1e-2 KPM-vs-ED tolerance used
     elsewhere in this file: that tolerance is dominated by KPM's own
     Chebyshev-truncation approximation error relative to exact
-    diagonalization, a different question from whether this algebraic
-    reformulation of the SAME truncated expansion is correct. Isolates
-    the latter by reimplementing the old per-pair formula directly
-    (kpm.dm_ij_energy is still present/importable -- only
-    _dm_kpm_from_needed stopped calling it) and comparing at nk=1 (single
-    k-point, so there is no Bloch-phase summation to also reproduce) on a
-    small frozen Hamiltonian."""
+    diagonalization, a different question from whether the reformulation
+    of the SAME truncated expansion is correct. The reference diagonalizes
+    H and gives each eigenvalue e the Jackson-damped step
+    F(e) = sum_n g_n w_n T_n(e/s) (1/pi) int_{pi/2}^{pi} cos(n theta) dtheta,
+    with the integral done by a fine trapezoid rule in theta, so the
+    density matrix is U F(E) U^dag. Before, the reference rebuilt the
+    trapezoid rule on an energy grid that the code used, whose last cell
+    sits on the step and loses half of it."""
+    from pyqula.kpmtk.kernels import jackson_kernel
     h = islands.get_geometry(name="honeycomb", n=2, nedges=3).get_hamiltonian()
     h.add_sublattice_imbalance(0.3)  # nontrivial charge pattern
     n = h.intra.shape[0]
     needed = {((0, 0, 0), i, j) for i in range(n) for j in range(n)
             if (i + j) % 3 == 0}  # an arbitrary, non-trivial subset
-    npol, ne, T = 80, 320, 1e-6
-
-    dm = _dm_kpm_from_needed(h, needed, nk=1, npol=npol, ne=ne, scale=None, T=T)
-
-    # Reconstruct exactly what _dm_kpm_from_needed itself would have used
-    # for scale/xin/weights, to feed the reference per-pair computation
-    # the identical inputs.
-    hk_gen = h.get_hk_gen()
-    k = list(h.geometry.get_kmesh(nk=1)[0])
-    Hk = hk_gen(k)
-    used_scale = 1.1*estimate_bandwidth(Hk)
-    Tsafe = abs(T) if T != 0. else 1e-15
-    upper = min(0.99*used_scale, 30.*Tsafe)
-    xin = np.linspace(-0.99*used_scale, upper, ne)
-    weights = expit(-xin/Tsafe)
-
-    worst = 0.0
-    for (d, i, j) in needed:
-        (x, y) = kpm.dm_ij_energy(Hk, i=j, j=i, scale=used_scale, npol=npol,
-                ne=ne, x=xin)
-        ref = np.trapezoid(y*weights, x=x)/np.pi
-        diff = abs(dm[d][i, j] - ref)
-        worst = max(worst, diff)
-    assert worst < 1e-6, worst
+    npol = 80
+    for T in [0., 1e-6]: # 1e-6 is a step at this resolution
+        dm = _dm_kpm_from_needed(h, needed, nk=1, npol=npol, scale=None, T=T)
+        Hk = h.get_hk_gen()(list(h.geometry.get_kmesh(nk=1)[0]))
+        Hk = np.array(Hk.todense() if hasattr(Hk, "todense") else Hk)
+        scale = 1.1*estimate_bandwidth(Hk)
+        nm = 2*npol
+        g = jackson_kernel(np.ones(nm))
+        w = np.ones(nm); w[1:] = 2.
+        th = np.linspace(np.pi/2, np.pi, 200001)
+        c = np.trapezoid(np.cos(np.outer(np.arange(nm), th)), x=th, axis=1)/np.pi
+        e, U = np.linalg.eigh(Hk)
+        Tn = np.cos(np.outer(np.arange(nm), np.arccos(e/scale))) # T_n(e/s)
+        F = (g*w*c) @ Tn
+        ref = (U*F) @ U.conj().T
+        worst = max(abs(dm[d][i, j] - ref[i, j]) for (d, i, j) in needed)
+        assert worst < 1e-9, (T, worst)
 
 
 def test_get_total_energy_kpm_matches_exact_diagonalization():

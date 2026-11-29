@@ -1325,7 +1325,9 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             # T, because the density matrix is built with the Fermi-Dirac
             # weight at this same T -- see the identical comment in
             # densitydensity.densitydensity's own callback_h
-            fermi = hh.get_fermi4filling(filling, nk=hh.nk, T=T)
+            # a fractional charge, as densitydensity's callback_h holds it
+            fermi = hh.get_fermi4filling(filling, nk=hh.nk, T=T,
+                    fractional=True)
             hh.fermi = fermi
             hh.shift_fermi(-fermi)
         else:

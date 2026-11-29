@@ -83,7 +83,9 @@ def test_sparse_fermi_dedup_matches_two_diagonalization_reference():
     # T=1e-6, the same smearing the density matrix below is built with:
     # both sequences locate the Fermi level at the temperature its own
     # Fermi-Dirac occupations use, so the reference has to as well
-    fermi_ref = h1.get_fermi4filling(filling, nk=nk, T=1e-6)
+    # fractional=True: the charge the mean field holds, 940.8 of the 3136
+    # states of this mesh, not rounded
+    fermi_ref = h1.get_fermi4filling(filling, nk=nk, T=1e-6, fractional=True)
     h_shifted = h1.copy()
     h_shifted.shift_fermi(-fermi_ref)
     dm_ref = full_dm_accumulate_sparse(h_shifted, pairs, nk=nk, delta=1e-6)

@@ -492,7 +492,7 @@ from .filling import get_fermi_energy
 
 
 
-def get_fermi_energy_T(es,filling,T=0.):
+def get_fermi_energy_T(es,filling,T=0.,fractional=False):
     """Fermi energy of a set of eigenvalues at temperature T.
 
     filling.get_fermi_energy answers this at T=0, by sorting the
@@ -510,16 +510,29 @@ def get_fermi_energy_T(es,filling,T=0.):
     with the level spacing around it (the near-zero-T regime the SCF loops
     default to) -- so this is a refinement of that answer, not a
     replacement for it. Otherwise the electron count is monotonic in mu,
-    and the root is bracketed around the T=0 estimate and bisected."""
+    and the root is bracketed around the T=0 estimate and bisected.
+
+    fractional=False counts round(len(es)*filling) electrons, the whole
+    number of states the T=0 cut holds. fractional=True counts
+    len(es)*filling itself: between two whole numbers the Fermi level then
+    sits in a level, which the Fermi-Dirac weight occupies in part. The
+    normal-state mean-field loops ask for it (scftk.densitydensity,
+    scftk.spinspin), so that they hold the charge the KPM loop holds.
+    Levels degenerate up to the rounding of the energies, about 1e-14,
+    then get occupations that differ by that splitting times 1/(4T), 1e-8
+    at T=1e-7, unless the caller gives each multiplet its mean energy
+    first (densitymatrix.group_degenerate_levels, which
+    full_dm_accumulate_sparse_with_fermi does). T=0 always rounds, since a
+    step fills a level fully or not at all."""
     mu0 = get_fermi_energy(es,filling) # zero temperature count
     if T is None or T<=0.: return mu0 # zero temperature, nothing to refine
     es = np.array(es)
-    # the number of states the T=0 cut occupies, i.e. the same rounding
-    # get_fermi_energy itself applies: `filling` is a fraction of a discrete
-    # set of states, and asking for a fractional one of them back would mean
-    # pinning mu to a partially occupied level -- a different convention
-    # from the one the rest of the library uses, not a refinement of it
-    ntarget = int(round(len(es)*filling)) # number of electrons requested
+    # the number of electrons asked for: rounded to the whole states the
+    # T=0 cut holds, or with fractional=True not rounded, so that the level
+    # at the Fermi energy is partly occupied and the density matrix holds
+    # the fractional charge, as the KPM count does
+    # (kpmtk.densitymatrix_kpm._moment_count)
+    ntarget = len(es)*filling if fractional else int(round(len(es)*filling))
     # Full or empty: no finite mu holds exactly every state (or none) at
     # T>0, and the T=0 cut, 1e-5 above the top state, occupies that state
     # only by 1/(1+exp(-1e-5/T)), about 1/2 once T >> 1e-5. So mu goes 40 T
@@ -540,15 +553,23 @@ def get_fermi_energy_T(es,filling,T=0.):
               +" electrons at T="+str(T)+" for this spectrum")
         w *= 2.
     from scipy.optimize import brentq
-    return brentq(lambda mu: nelec(mu)-ntarget,mu0-w,mu0+w,xtol=1e-12)
+    # inside a level the count rises by a whole state over a few T, so the
+    # tolerance in mu scales with T: 1e-12 at T=1e-7 left 1e-6 of an
+    # electron, a noise in the mean field that kept the loop from going
+    # below 5e-6. The floor is then the rounding of mu itself
+    return brentq(lambda mu: nelec(mu)-ntarget,mu0-w,mu0+w,
+            xtol=1e-10*T,rtol=4*np.finfo(float).eps)
 
 
-def get_fermi4filling(h,filling,nk=8,T=None):
+def get_fermi4filling(h,filling,nk=8,T=None,fractional=False):
     """Return the fermi energy for a certain filling. T is the temperature
     of the count; None (the default) is temperaturetk.defaults.FERMI_SEA_T,
     T=0, the step. For a non-Hermitian
     Hamiltonian it cuts the real parts of the complex eigenvalues, which
-    is how the states are occupied in densitymatrix.biorthogonal_dm"""
+    is how the states are occupied in densitymatrix.biorthogonal_dm.
+    fractional, see get_fermi_energy_T; a Nambu h always rounds, since the
+    charge of its paired state is held by scftk.superscf.BdGFermiLevel and
+    the fill of its shell (ShellFilling)"""
     T = fermi_sea_temperature(T)
     if h.has_eh: # the normal state; a BdG mean field corrects it on the
         # charge of the paired state, see scftk.superscf.BdGFermiLevel
@@ -557,10 +578,10 @@ def get_fermi4filling(h,filling,nk=8,T=None):
         return get_fermi4filling(h0,filling,nk=nk,T=T) # workaround
     elif h.non_hermitian: # the real parts, see biorthogonal_dm
         es = densitymatrix.nonhermitian_eigenvalues(h,nk=nk).real
-        return get_fermi_energy_T(es,filling,T=T)
+        return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
     else:
         es = eigenvalues(h,nk=nk,notime=True)
-        return get_fermi_energy_T(es,filling,T=T)
+        return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
 
 def _occupations(es,T):
     """Occupations of the energies es at temperature T: a step at zero

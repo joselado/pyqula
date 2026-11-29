@@ -50,9 +50,13 @@ def test_the_returned_hamiltonian_is_at_the_requested_filling(sparse):
     scf = Vinteraction_kpm(_island(sparse), **_KW)
     assert scf.converged
     scale, mus = D._kpm_trace(scf.hamiltonian, 1, None, _KW["npol"], None)
-    xs, ys = D._dos_profile(mus, 4*_KW["npol"])
-    count, _ = D._filling_count(scale, xs, ys, T=_KW["T"])
+    count, _ = D._moment_count(scale, mus, T=_KW["T"])
     assert abs(count(0.) - _KW["filling"]) < 1e-5
+    # and the density matrix the loop returns holds that charge
+    n = scf.hamiltonian.intra.shape[0]
+    trace = np.trace(np.array(scf.dm[(0, 0, 0)].todense()
+            if hasattr(scf.dm[(0, 0, 0)], "todense") else scf.dm[(0, 0, 0)]))
+    assert abs(trace.real/n - _KW["filling"]) < 1e-5
 
 
 def test_the_lagged_fermi_level_reaches_the_state_of_a_search(monkeypatch):

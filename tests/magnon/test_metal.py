@@ -33,7 +33,7 @@ NK = 200  # a 1d Stoner instability at low filling needs a fine mesh
 NOCC = 41  # ODD, so the occupied set is symmetric under k -> -k. See below.
 
 
-def _metallic_ferromagnet(nk=NK, filling=0.1, **kw):
+def _metallic_ferromagnet(nk=NK, filling=0.1, current=0., **kw):
     """A partially polarized ferromagnetic chain. The exchange seed goes on
     the initial GUESS only and never on h itself: a persistent Zeeman term
     breaks SU(2) explicitly, and then there is no Goldstone mode to find
@@ -43,6 +43,12 @@ def _metallic_ferromagnet(nk=NK, filling=0.1, **kw):
     h = g.get_hamiltonian()
     mf = h.copy()
     mf.add_exchange([0., 0., 0.5])
+    if current: # an imaginary first-neighbor hopping on the guess, a current
+        from pyqula.multihopping import MultiHopping
+        md = mf.get_multihopping().get_dict()
+        md[(1, 0, 0)] = md[(1, 0, 0)] + 1j*current*np.eye(2)
+        md[(-1, 0, 0)] = md[(-1, 0, 0)] - 1j*current*np.eye(2)
+        mf.set_multihopping(MultiHopping(md))
     scf = VJinteraction(h, filling=filling, mf=mf, nk=nk, mix=0.2,
                          tol=1e-10, maxiter=3000, **kw)
     return scf.hamiltonian
@@ -145,8 +151,15 @@ def test_the_spectral_weight_is_what_finds_the_magnon_in_a_metal():
     inside the Stoner continuum, so it has to be found by how much of the
     spin generator it carries. At Q=0 that is all of it, and it drains
     away into the continuum as Q grows (Landau damping): measured 1.00,
-    0.96, 0.78, 0.44 at Q = 0, 0.02, 0.05, 0.1."""
-    h = _metallic_ferromagnet(V1=1.5)
+    0.96, 0.78, 0.44 at Q = 0, 0.02, 0.05, 0.1.
+
+    From the guess without a current the loop ends in a state whose two
+    levels at +-k_F are degenerate at the Fermi level, half occupied, which
+    the step occupations of the magnon basis cannot describe. The state
+    with a current, which splits them, is lower by 1.3e-5, and a current
+    of 1e-3 on the guess reaches it (it used to be reached through the
+    rounding noise of the degenerate pair)"""
+    h = _metallic_ferromagnet(V1=1.5, current=1e-3)
     es, w = spinflip.magnon_spectrum(h, Q=[0., 0., 0.], nk=NK, metal=True)
     i = np.argmax(w)
     assert w[i] > 0.99  # the Goldstone mode carries everything at Q=0

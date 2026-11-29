@@ -114,9 +114,8 @@ Four keywords control the convergence:
 The k-mesh is usually the problem. If the mesh does not resolve the Fermi
 surface, the occupied states change from one iteration to the next, and no
 mixing helps. The chain above at `filling=0.2` never converges with `nk=8`,
-and converges at once with `nk=10`. The reason is that it converges when the
-mesh holds a whole number of electrons, $0.4\,n_k$, as for `nk=10` and
-`nk=15`, and not for `nk=8` or `nk=12`. So `nk` is the first thing to change. A
+and converges at once with `nk=10`, `nk=12` or `nk=15`. So `nk` is the first
+thing to change. A
 smaller `mix` helps when the loop oscillates around a solution. A second
 problem appears when two states, at $k$ and $-k$, sit exactly at the Fermi
 level, as for the polarized chain at $J_1=-6$ with `nk=60` or `nk=100`. At the
@@ -302,10 +301,9 @@ site by site without any diagonalization. Some points to keep in mind:
   levels as `npol` grows.
 - On an island, `Vr` and `Jr` need an explicit `rcut`, otherwise every pair
   of sites interacts.
-- On a small island, if the filling times the number of states is not an
-  integer, KPM keeps the fractional number of electrons, while exact
-  diagonalization rounds it to whole states. So the two converge to slightly
-  different states.
+- On a small island the filling times the number of states may not be an
+  integer. Then KPM and exact diagonalization both keep the fractional number
+  of electrons, and the level at the Fermi energy is partly occupied.
 
 ![Length of the self-consistent magnetic moment on each site of a honeycomb island with Rashba coupling.](img/exchange_island.png#only-light)
 ![Length of the self-consistent magnetic moment on each site of a honeycomb island with Rashba coupling.](img/exchange_island-dark.png#only-dark)

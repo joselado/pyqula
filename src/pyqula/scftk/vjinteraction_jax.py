@@ -317,8 +317,8 @@ def build_step_function_vj(hop0, vz, vx, vy, ks, dirs, dirs_all, T,
     Ry_j = jnp.asarray(Ry, dtype=jnp.complex128) if Ry is not None else None
     T_arr = jnp.asarray(T, dtype=jnp.float64)
     has_filling_target = n_occ_total is not None
-    n_occ_arr = jnp.asarray(n_occ_total if has_filling_target else 0,
-            dtype=jnp.int64)
+    n_occ_arr = jnp.asarray(n_occ_total if has_filling_target else 0.,
+            dtype=jnp.float64)
     core = _get_step_core_vj(tuple(dirs), tuple(dirs_all), n, vz_active,
             vx_active, vy_active, has_filling_target)
 
@@ -424,8 +424,11 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     n_occ_total = None
     if filling is not None:
         n_tot = n * ks.shape[0]
-        n_occ_total = int(round(filling * n_tot))
-        n_occ_total = min(max(n_occ_total, 0), n_tot) # every state, or none
+        # not rounded: between two whole numbers of states the level at
+        # the Fermi energy is partly occupied, as in
+        # spectrum.get_fermi_energy_T
+        n_occ_total = float(filling * n_tot)
+        n_occ_total = min(max(n_occ_total, 0.), float(n_tot)) # every state, or none
 
     # not wrapped in an extra jax.jit: build_step_function_vj's returned
     # closure already dispatches into a cached, once-jitted core shared

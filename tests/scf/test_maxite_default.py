@@ -27,9 +27,17 @@ def _count_iterations(monkeypatch, cap=1100):
 
 
 def _chain():
-    # the user guide's example of a mean field that never converges: a
-    # ferromagnetic chain at filling 0.2 on an nk=8 mesh
+    # a ferromagnetic chain at filling 0.2 on an nk=8 mesh, with a tol
+    # (_NEVER) below what the loop can reach in double precision, so that it
+    # never converges. The chain itself, the user guide's example of a mean
+    # field that never converges, still does not through the density-density
+    # loop (SzSz), but it does through VJinteraction since its 3.2 electrons
+    # are held as a fraction and the degenerate levels at the Fermi energy
+    # share one occupation (densitymatrix.group_degenerate_levels)
     return geometry.chain().get_hamiltonian(has_spin=True)
+
+
+_NEVER = 1e-17
 
 
 @pytest.mark.parametrize("route", ["get_szsz_mean_field_hamiltonian",
@@ -43,8 +51,9 @@ def test_a_mean_field_that_never_converges_raises_by_default(monkeypatch,
     calls = _count_iterations(monkeypatch)
     h = _chain()
     with pytest.raises(MeanFieldConvergenceError,
-            match=r"did not converge in 100[01] iterations.*tol=1\.0e-05"):
-        getattr(h, route)(J1=-2.0, filling=0.2, mf="ferroZ", nk=8, mix=0.3)
+            match=r"did not converge in 100[01] iterations.*tol=1\.0e-17"):
+        getattr(h, route)(J1=-2.0, filling=0.2, mf="ferroZ", nk=8, mix=0.3,
+                tol=_NEVER)
     assert 1000 <= calls[0] <= 1001
 
 
@@ -66,7 +75,7 @@ def test_maxite_none_still_means_no_limit(monkeypatch):
     _count_iterations(monkeypatch)
     with pytest.raises(_TooManyIterations):
         _chain().get_mean_field_hamiltonian(J1=-2.0, filling=0.2,
-                mf="ferroZ", nk=8, mix=0.3, maxiter=None)
+                mf="ferroZ", nk=8, mix=0.3, maxiter=None, tol=_NEVER)
 
 
 def test_the_other_numpy_loops_default_to_the_same_limit():

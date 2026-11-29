@@ -690,7 +690,7 @@ and Kitaev's formula (cond-mat/0506438) would come almost for free.
   mean square displacement of a wavepacket gives the diffusion constant,
   a second route to the conductivity.
 
-## Open: a fractional electron number, found on 28 November 2026
+## A fractional electron number, found on 28 November 2026, closed on 29 November
 
 Found while making `examples/0d/kpm_scf_benchmark` converge, on the 33-site
 honeycomb flake `islands.get_geometry(name="honeycomb", n=2, nedges=3)`
@@ -730,3 +730,115 @@ The decision this needs: what a filling between two whole electron numbers
 means in a finite system (round, as the exact engine does, or a fractional
 charge at a smeared Fermi level, as the KPM does), and then that both
 engines and the total energy use the same rule.
+
+### Decided and closed on 29 November 2026
+
+The maintainer decided that both engines converge to the true fractional
+charge: the filling times the number of states, not rounded, with the level
+at the Fermi energy partly occupied. What changed, item by item:
+
+1. `spectrum.get_fermi_energy_T` takes `fractional=`: with True it
+   targets `len(es)*filling`, not its rounding, so at T>0 the Fermi level
+   sits in the level and the Fermi-Dirac weight fills it in part. Only the
+   normal-state mean-field loops ask for it: the search of
+   `scftk.densitydensity`, the `callback_h` of `scftk.spinspin` and
+   `densitymatrix.full_dm_accumulate_sparse_with_fermi`, and the jax
+   twins (`densitydensity_jax.mu_for_filling` and the `n_occ_total` of
+   both jax engines). Every other caller still rounds: a Nambu h, whose
+   charge `BdGFermiLevel` and `ShellFilling` hold (switching it too
+   pre-empted the shell, which then never fired, and left the charge 2e-9
+   off and the filled density matrix basis dependent at 4e-8), the
+   ultracell searches, TDHF and the readouts. A first version that made
+   the shared search fractional for every caller failed 13 BdG and
+   ultracell shell tests and a TDHF test. The brentq tolerance in mu is
+   now `1e-10*T`: the old 1e-12 left about 1e-6 of an electron at T=1e-7.
+   T=0 keeps the rounded cut of `filling.get_fermi_energy`, since a step
+   cannot hold a fraction. On the flake at filling 0.25 the exact engine
+   now holds 16.4999999993 electrons (16.0 before).
+   With the Fermi level in a level degenerate by symmetry, the rounding
+   splits of about 1e-14 became occupations differing by splitting/(4T),
+   1e-8 at T=1e-7: a VJinteraction on the spinful Haldane lattice at
+   filling 0.3, nk=8 (76.8 of 256 states) stalled at a residual of 8e-8,
+   where the rounded count converged to 8e-10. By the maintainer's
+   decision `densitymatrix.group_degenerate_levels` now gives every
+   multiplet within 50 T of the Fermi level (levels within 1e-12 of each
+   other, over the whole mesh) its mean energy before the weight, in
+   `full_dm_accumulate_sparse_with_fermi`, and the same case converges to
+   7.8e-10. `Vinteraction`, which finds the Fermi level and the density
+   matrix in two diagonalizations, converged at that filling without it
+   (1.0e-9, holding 76.8000000005 from a random guess); its
+   `full_dm_accumulate_sparse` is not grouped.
+   Side effects of the grouping, measured: the VJinteraction loop now
+   converges on cases that used to cycle, such as the chain of the exchange
+   guide page at filling 0.2, nk=8 (3.2 electrons) and the J1=-6 chain at
+   nk=60 (the SzSz loop, which is not grouped, still cycles on both, as the
+   guide says), so `tests/scf/test_maxite_default.py` reaches its
+   never-converging loop with a tol of 1e-17 instead. And a symmetry the
+   rounding noise used to break is now kept: the partly polarized chain of
+   `tests/magnon/test_metal.py` (V1=1.5, filling 0.1, nk=200) ends, from a
+   guess without a current, in a state whose two levels at +-k_F are
+   degenerate and half occupied, 1.3e-5 above the state with a current
+   (-0.3666647 against -0.3666777) that the noise used to pick. The step
+   occupations of the magnon basis cannot describe the half occupied pair
+   (the Goldstone mode moved to 1.1e-2); a current of 1e-3 on the guess
+   reaches the lower state exactly, and the test seeds it.
+2. The total energy adds `mu*N*filling`, which is now the charge held, so
+   item 2 is closed by item 1. The band energy is still the step sum of
+   the shifted levels; the partly occupied level lies a few T from the
+   Fermi energy, so this misses at most a few T per state of that level.
+3. The 0.16 electrons were not the lag of the Fermi level. The KPM density
+   matrix took its occupation coefficients from a trapezoid rule on an
+   energy grid whose last cell sits on the step at the Fermi level, which
+   drops half a cell of the density of states there. With the Fermi level
+   in a degenerate shell this is 0.19 electrons of 66, at npol=200 and at
+   npol=3200 alike, while the count of the Fermi search (the cumulative
+   integral of the reconstructed density of states, renormalized) agreed
+   with the analytic Jackson count. Now `_occupation_coefficients` gives
+   the coefficients in closed form in theta = arccos(x) for the step, plus
+   Gauss-Legendre for f minus the step at a finite T, and the density matrix
+   (`_kpm_pair_values`) and the Fermi count (`_moment_count`, used by
+   `get_fermi4filling_kpm` and `LaggedFermi.update`) use the same
+   coefficients: on one expansion the trace of the density matrix and the
+   count agree to 1e-9. `_filling_count` is deleted, and `ne` no longer
+   enters the density matrix. The loop also took its last density matrix,
+   that of the unmixed mean field, at the lagged Fermi level without
+   checking its charge (7.6e-5 per state off at tol=2e-5); it now takes one
+   more step on the same mean field when that charge misses the
+   tolerance. On the flake the KPM loop at npol=400 holds 16.5003 at
+   filling 0.25 and 16.001 at 16/66.
+4. Still open: the second KPM fixed point, a broadening artefact. At
+   npol=400 the KPM total energy is -25.574 at filling 0.25 against -25.632
+   for the exact engine, and -25.340 against -25.451 at 16/66.
+
+Also seen and not changed: the exact loop on this flake at mix=0.2 stalls
+at a residual of 5.0e-6 for both fillings, on the code before the change
+as well, so a tol of 1e-6 never converges there. The standalone
+`get_fermi4filling_kpm` expands the unshifted H, whose scale differs from
+the shifted one; with the Fermi level in a degenerate shell, the density
+matrix of the shifted H at that level is up to 0.5 electrons off. The loop
+does not see this, because LaggedFermi takes the level from the shifted
+expansion itself. A user who calls the function alone and builds a density
+matrix at its level does see it.
+
+A finite T costs more than before in the Fermi search, 2 to 4 s at T=0.05
+and npol=800 on one core, against nothing at the default T=1e-7.
+User-visible: every KPM density matrix moves by the quadrature error it
+had (largest when the Fermi level is in a peak of the density of states).
+A normal-state mean field at a filling that is not a whole number of
+states moves to the fractional charge, at order 1/(number of states). A
+state converged that way and read at T close to zero (a readout, TDHF at
+T=0) loses the fraction, since those round. The chain of the exchange page
+now converges at nk=12 as well (4.8 electrons), and nk=8 still does not.
+Tests: `tests/scf/test_fractional_filling.py`;
+`tests/scf/test_kpm_lagged_fermi.py` now also checks the trace of the
+returned density matrix. Changed on purpose: the finite-T test of
+`get_dm_kpm` (`test_densitydensity_kpm.py`) passed only through the
+quadrature error, since the diagonal of the honeycomb island at mu=0 is
+1/2 at every T by particle-hole symmetry; it now breaks the symmetry and
+checks every entry against Fermi-Dirac exact diagonalization (3e-6 at
+T=2, 9e-5 at T=0.2, npol=300). The per-pair reference of the same file
+rebuilt the old trapezoid rule; it is now the Jackson-damped step at the
+exact eigenvalues, with a fine quadrature in theta, agreeing to 1e-9.
+Two tests whose premise was the rounding now ask for a whole count: the
+polarized chain at nk=48 (filling 19/96, since 0.2 gives 19.2) and the
+T=0 projector of the magnetic ring (filling 5/24, since 0.2 gives 4.8).

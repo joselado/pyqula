@@ -147,7 +147,9 @@ def test_the_kpm_density_matrix_at_finite_temperature_is_the_exact_one():
 
 
 def test_zero_temperature_is_the_projector_on_the_occupied_states():
-    h = _magnetic_ring(T=1e-7)
+    # 5 electrons of 24 states, a whole number: at filling=0.2 the ring
+    # holds 4.8, and the level at the Fermi energy is partly occupied
+    h = _magnetic_ring(T=1e-7, filling=5/24)
     D = TruncatedTDHF(h)
     Z = TruncatedTDHF(h, T=0)
     e, C = np.linalg.eigh(D.H.toarray())

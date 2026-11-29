@@ -203,6 +203,13 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         if verbose>0: print("ERROR in the KPM SCF cycle",ite,diff)
         if diff<maxerror:
             scf = f(mfnew)
+            # the density matrix of the unmixed mean field was built at the
+            # Fermi level of the previous Hamiltonian; when that misses the
+            # filling, one more step on the same mean field takes the Fermi
+            # level of this Hamiltonian, so the returned density matrix
+            # holds the requested charge (7.6e-5 per state off before, at
+            # tol=2e-5 on a 66-state flake)
+            if fermi is not None and fermi.error>maxerror: scf = f(mfnew)
             scf.converged = True
             scf.iterations, scf.residual = ite, diff
             if write: inout.save(scf.mf, mf_file) # MF.pkl, unless write=False

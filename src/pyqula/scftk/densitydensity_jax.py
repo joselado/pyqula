@@ -171,7 +171,8 @@ _MU_BISECTION_STEPS = 100
 
 def mu_for_filling(es, n_occ, T):
     """Chemical potential holding n_occ electrons at temperature T in the
-    spectrum es (any shape), traceable and differentiable.
+    spectrum es (any shape), traceable and differentiable. n_occ may be
+    fractional: the level at the Fermi energy is then partly occupied.
 
     Mirrors spectrum.get_fermi_energy_T, which the numpy engine uses: the
     T=0 cut, midway between the n_occ-th and (n_occ+1)-th level, is kept
@@ -194,10 +195,13 @@ def mu_for_filling(es, n_occ, T):
         return jnp.sum(jax.nn.sigmoid(-(e - mu) / T))
 
     nlev = es_sorted.shape[0]
-    # the two levels either side of the cut, inside the spectrum at either
-    # end; the ends themselves are handled below
-    mu_mid = 0.5 * (es_sorted[jnp.clip(n_occ - 1, 0, nlev - 1)]
-            + es_sorted[jnp.clip(n_occ, 0, nlev - 1)])
+    # the two levels either side of the cut of the rounded count, inside
+    # the spectrum at either end; the ends themselves are handled below.
+    # n_occ need not be a whole number: then the midpoint does not hold it,
+    # and the count is solved, which puts mu in the partly occupied level
+    i_cut = jnp.round(ntarget).astype(jnp.int32)
+    mu_mid = 0.5 * (es_sorted[jnp.clip(i_cut - 1, 0, nlev - 1)]
+            + es_sorted[jnp.clip(i_cut, 0, nlev - 1)])
     exact = jnp.abs(count(mu_mid, es) - ntarget) < 1e-9 * ntarget
     # bisection, outside the derivative
     es_c = jax.lax.stop_gradient(es)
@@ -226,8 +230,8 @@ def mu_for_filling(es, n_occ, T):
     # in spectrum.get_fermi_energy_T; each level then misses exp(-40) of an
     # electron, and mu follows that level
     beyond = jnp.maximum(40. * T, 1e-5)
-    mu = jnp.where(n_occ >= nlev, es_sorted[nlev - 1] + beyond, mu)
-    return jnp.where(n_occ <= 0, es_sorted[0] - beyond, mu)
+    mu = jnp.where(ntarget >= nlev, es_sorted[nlev - 1] + beyond, mu)
+    return jnp.where(ntarget <= 0, es_sorted[0] - beyond, mu)
 
 
 def normal_term_ii_jax(v, dm):
@@ -365,8 +369,8 @@ def build_step_function(hop0, v, ks, dirs, dirs_all, T,
     v_jnp = {d: jnp.asarray(v[d], dtype=jnp.complex128) for d in v}
     T_arr = jnp.asarray(T, dtype=jnp.float64)
     has_filling_target = n_occ_total is not None
-    n_occ_arr = jnp.asarray(n_occ_total if has_filling_target else 0,
-            dtype=jnp.int64)
+    n_occ_arr = jnp.asarray(n_occ_total if has_filling_target else 0.,
+            dtype=jnp.float64)
     core = _get_step_core(tuple(dirs), tuple(dirs_all), n, compute_dd,
             compute_cross, add_dagger, has_filling_target)
 
@@ -1172,8 +1176,11 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     n_occ_total = None
     if filling is not None:
         n_tot = n * ks.shape[0]
-        n_occ_total = int(round(filling * n_tot))
-        n_occ_total = min(max(n_occ_total, 0), n_tot) # every state, or none
+        # not rounded: between two whole numbers of states the level at
+        # the Fermi energy is partly occupied, as in
+        # spectrum.get_fermi_energy_T
+        n_occ_total = float(filling * n_tot)
+        n_occ_total = min(max(n_occ_total, 0.), float(n_tot)) # every state, or none
     # not wrapped in an extra jax.jit: build_step_function's returned
     # closure already dispatches into a cached, once-jitted core shared
     # across every call with this same structural shape -- see
