@@ -209,8 +209,9 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
         """ Function to integrate """
         return green_kchain(h,k=[k,0.,0.],energy=energy,
                 delta=delta,error=error,only_bulk=False)[ig]
-      # eps is error, might work....
-      g = integration.integrate_matrix(fint,xlim=[0.,1.],eps=error)
+      # adaptive in k, started from panels so that a smooth integrand
+      # does not stop on 5 points (integration.integrate_matrix_panels)
+      g = integration.integrate_matrix_panels(fint,xlim=[0.,1.],eps=error)
         # chain in the y direction
     else:
       raise NotImplementedError("the adaptive selfenergy"+_only_1d_2d)

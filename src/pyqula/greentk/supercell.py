@@ -97,7 +97,8 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
             gm = sum(f(k) for k in ks)/len(ks)
         else: # adaptive integration, as the nsuper=1 route does
             from .. import integration
-            gm = integration.integrate_matrix(f,xlim=[0.,1.],eps=error)
+            gm = integration.integrate_matrix_panels(f,xlim=[0.,1.],
+                    eps=error)
     else:
         raise NotImplementedError("the supercell Green's function is only "
                 "implemented for 1d and 2d Hamiltonians")

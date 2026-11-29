@@ -19,6 +19,33 @@ def integrate_matrix(f,xlim=[0.,1.],eps=0.1,only_imag=False):
 
 
 
+def integrate_matrix_panels(f,xlim=[0.,1.],eps=0.1,npanels=32):
+  """Adaptive Simpson integral of a matrix, started from npanels equal
+  panels, each with the tolerance eps/npanels, so the error stays about
+  eps as for integrate_matrix.
+
+  Started from the whole interval, the first test compares Simpson on 3
+  and on 5 points. For a periodic integrand, as a Green's function over
+  the Brillouin zone, both estimates miss the harmonics of period 1/4 in
+  the same way and agree, and the recursion stops on 5 points: the local
+  Green's function of the square lattice at E=4.05, just above the band,
+  came out 2e-2 off where 100 uniform points were 2e-7 off. With 32
+  panels the first test sees 129 points, and only harmonics above 64
+  can hide, which a smooth integrand does not have."""
+  xs = np.linspace(xlim[0],xlim[1],npanels+1) # the edges of the panels
+  fs = [f(x) for x in xs] # shared by the two panels of each inner edge
+  out = 0.
+  for i in range(npanels):
+      a,b = xs[i],xs[i+1]
+      c = (a+b)/2.0
+      fm = f(c)
+      whole = (b-a)/6.0*(fs[i] + 4.0*fm + fs[i+1])
+      out = out + recursive_asr(f,a,b,eps/npanels,whole,
+                                fa=fs[i],fm=fm,fb=fs[i+1])
+  return out
+
+
+
 def integrate_matrix_2D(f,xlim=[0.,1.],ylim=[0.,1.],**kwargs):
     """Perform a 2D integral of a matrix"""
     def intx(x): # inegrate in the y axis
