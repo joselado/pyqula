@@ -163,20 +163,25 @@ class ConvolutionKernel():
 
 
 def _mesh_shape(kpoints,dim):
-    """The shape of the regular mesh the k-points come from, checking that
-    point i1*n+i2 sits at k_0 + (i1,i2)/n, which the cyclic convolution
-    needs"""
+    """The shape (n_1,...,n_dim) of the regular mesh the k-points come
+    from, checking that point i sits at k_0 + idx/n with idx the multi-index
+    np.unravel_index(i,shape), which the cyclic convolution needs. The
+    number of points per direction is read from the k-points, so a
+    rectangular mesh such as nk=[6,4] is one too; the convolution itself
+    never assumed the same number in every direction"""
+    kpoints = np.asarray(kpoints,dtype=np.float64)
     nk = len(kpoints)
-    n = int(round(nk**(1./dim)))
-    shape = (n,)*dim
-    ok = n**dim==nk # checked first, unravel_index needs it
+    dk = kpoints[:,:dim] - kpoints[0,:dim]
+    frac = np.round(dk - np.floor(dk + 1e-9),8) % 1.
+    shape = tuple(len(np.unique(frac[:,d])) for d in range(dim))
+    ok = int(np.prod(shape))==nk # checked first, unravel_index needs it
     if ok:
         idx = np.array(np.unravel_index(np.arange(nk),shape)).T # (nk,dim)
-        dk = (kpoints[:,:dim] - kpoints[0,:dim]) - idx/n
-        ok = np.max(np.abs(dk-np.round(dk)))<=1e-8
+        dev = dk - idx/np.array(shape)[None,:]
+        ok = np.max(np.abs(dev-np.round(dev)))<=1e-8
     if not ok:
         raise ValueError("the convolution apply needs the k-points of a "
-                "regular n^%d mesh in the order of geometry.get_kmesh"%dim)
+                "regular mesh in the order of geometry.get_kmesh")
     return shape
 
 

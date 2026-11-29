@@ -110,3 +110,27 @@ def test_convolution_takes_a_screened_interaction_at_finite_momentum():
     A = build_blocks(pb, W, Wx=Wx)[0]
     f = ConvolutionKernel(pb, W, Wx=Wx)
     assert np.max(np.abs(f.to_dense() - A)) / np.max(np.abs(A)) < 1e-13
+
+
+@pytest.mark.parametrize("Q", [None, [0.13, 0.07, 0.]])
+def test_convolution_on_a_rectangular_mesh(Q):
+    """A rectangular mesh, nk=[6,4], is a regular mesh too. The shape check
+    took one n for every direction and refused it, which made
+    solver='iterative' and the KPM exciton spectra crash there while the
+    dense solver worked"""
+    h = gapped_honeycomb(spinful=False)
+    W = bare_interaction(h, V=density_interaction(h, V1=0.6, V2=0.2))
+    pb = PairBasis(h, nk=[6, 4], Q=Q)
+    A = build_blocks(pb, W, Wx=W, kernel="full")[0]
+    f = ConvolutionKernel(pb, W, Wx=W, kernel="full")
+    assert f.nks == (6, 4)
+    assert np.max(np.abs(f.to_dense() - A)) / max(1., np.max(np.abs(A))) < 1e-13
+
+
+def test_the_iterative_solver_takes_a_rectangular_mesh():
+    h = gapped_honeycomb(spinful=False)
+    W = density_interaction(h, V1=0.5)
+    kw = dict(V=W, nk=[6, 4], kernel="full", tda=True)
+    ref = h.get_bse(**kw).get_energies(n=4).real
+    got = h.get_bse(solver="iterative", neig=4, **kw).get_energies().real
+    assert np.max(np.abs(np.sort(got) - ref)) < 1e-8
