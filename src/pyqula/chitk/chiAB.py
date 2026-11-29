@@ -143,7 +143,11 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     temp = kubo_temperature(T,delta) # T=None is T=delta
     hk = h.get_hk_gen() # get generator
     if pAs is None and pBs is None: # assume in put is A,B,projs
-        if A is None or B is None:
+        if (A is None)!=(B is None): # the identity silently replaced it
+            raise ValueError("chiAB_q needs both operators A and B, or "
+                    "neither (the density response); got A=%r and B=%r"
+                    %(A,B))
+        if A is None:
             A = np.identity(h.intra.shape[0],dtype=np.complex128)
             B = A # initial operator
         else: # generate the operators to be evaluated in the lattice points
