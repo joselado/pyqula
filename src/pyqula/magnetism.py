@@ -152,7 +152,7 @@ def compute_magnetization(h,**kwargs):
   from .densitymatrix import full_dm
   dm = full_dm(h,**kwargs) # compute density matrix
   n = dm.shape[0]//2 # number of orbitals
-  mz = np.array([dm[2*i,2*i] - dm[2*i+1,2*i+1] for i in range(n)])/2..real
+  mz = np.array([dm[2*i,2*i] - dm[2*i+1,2*i+1] for i in range(n)]).real/2.
   mx = np.array([dm[2*i,2*i+1].real for i in range(n)])
   my = np.array([dm[2*i,2*i+1].imag for i in range(n)])
   return (mx,my,mz)
