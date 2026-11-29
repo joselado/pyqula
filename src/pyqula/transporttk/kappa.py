@@ -87,8 +87,8 @@ def get_kappa(energy=0.0,energies=None,**kwargs):
 
 def _with_shared_selfenergy(ht,kwargs):
     """Return kwargs with a shared AAA self-energy interpolant added,
-    covering this call's single energy (get_kappa's `energy` kwarg,
-    defaulting to 0.0), if `ht` is Floquet-Keldysh-eligible and the
+    covering this call's `energies`, or its single `energy` (defaulting
+    to 0.0), if `ht` is Floquet-Keldysh-eligible and the
     caller hasn't already supplied their own selfenergy_qtci -- otherwise
     kwargs unchanged. Building it once here, instead of letting
     get_conductances's two-coupling probe (get_single, one didv() call
@@ -106,9 +106,14 @@ def _with_shared_selfenergy(ht,kwargs):
     from .didv import _both_leads_superconducting
     if not _both_leads_superconducting(ht): return kwargs
     from ..keldyshtk.current import build_shared_selfenergy
-    energy = kwargs.get("energy",0.0)
+    # the window covers every energy of the call: with energies=[...] it
+    # used to be sized from `energy`, 0 by default, and the fit was then
+    # extrapolated far outside it (bug_audit_10.md, finding 4)
+    energies = kwargs.get("energies")
+    if energies is None: energies = [kwargs.get("energy",0.0)]
+    emax = max(abs(e) for e in energies) if len(energies) else 0.
     nmax_max = kwargs.get("nmax_max",40)
-    shared = build_shared_selfenergy(ht,abs(energy),nmax_max=nmax_max,
+    shared = build_shared_selfenergy(ht,emax,nmax_max=nmax_max,
                         delta=kwargs.get("delta"),dv=kwargs.get("dv"))
     if shared is None: return kwargs
     return dict(kwargs,selfenergy_qtci=shared)
