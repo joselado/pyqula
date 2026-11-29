@@ -57,41 +57,33 @@ def dos_site_kpm(h,energies=np.linspace(-1.,1.,1000),
     h.turn_sparse()
     from .kpmtk.kernels import jackson_npol
     npol = jackson_npol(scale,delta) # number of polynomials
-    from . import kpm
-    def getm(m,j): # for the matrix
-      es,ds = kpm.ldos(m,i=j,scale=scale,npol=npol,ne=npol*5)
-      return es,ds # return
-    def get(j): # for the kpoint
-        ks = klist.kmesh(h.dimensionality,nk=nk)
-        hk = h.get_hk_gen() # get generator
-        out = [getm(hk(k),j) for k in ks] # compute all
-        ds = np.mean([o[1] for o in out],axis=0)
-        es = out[0][0]
-        return es,ds
-#        if h.dimensonality!=0: raise # not implemented
-#        return getm(h.intra)
-    from scipy.interpolate import interp1d
     if h.has_spin and h.has_eh: # spin with electron-hole
-        if sector is None:
-            (es,ds1) = get(4*i)
-            (es,ds2) = get(4*i+1)
-            (es,ds3) = get(4*i+2)
-            (es,ds4) = get(4*i+3)
-            ds = ds1+ds2+ds3+ds4
-        elif sector=="electron":
-            (es,ds1) = get(4*i)
-            (es,ds2) = get(4*i+1)
-            ds = ds1+ds2
+        if sector is None: orbitals = [4*i,4*i+1,4*i+2,4*i+3]
+        elif sector=="electron": orbitals = [4*i,4*i+1]
         else:
           raise ValueError("unknown sector for a Nambu Hamiltonian; the "
                   "accepted ones are None and 'electron'")
-    elif h.has_spin and not h.has_eh: # spinful
-        (es,ds1) = get(2*i)
-        (es,ds2) = get(2*i+1)
-        ds = ds1+ds2
-    elif not h.has_spin and not h.has_eh: # spinless
-        (es,ds) = get(i)
-    f = interp1d(es,ds.real,bounds_error=False,fill_value=0.0)
+    elif h.has_spin and not h.has_eh: orbitals = [2*i,2*i+1] # spinful
+    elif not h.has_spin and not h.has_eh: orbitals = [i] # spinless
+    from . import kpm
+    from .kpmtk.scaleguard import check_scale
+    from .kpmtk.momenttoprofile import generate_profile
+    # the profile is linear in the moments: average the moments over k and
+    # sum them over the orbitals of the site, then build a single profile
+    ks = klist.kmesh(h.dimensionality,nk=nk)
+    hk = h.get_hk_gen() # get generator
+    mus = 0.
+    for k in ks:
+        m = hk(k)/scale # spectrum inside [-1,1]
+        for j in orbitals:
+            mj = kpm.moments_local_dos(m,i=j,n=npol)
+            check_scale(mj,scale) # each set of moments on its own
+            mus = mus + mj
+    mus = mus/len(ks)
+    xs = np.linspace(-1.0,1.0,npol*5,endpoint=True)*0.99 # energies
+    ds = generate_profile(mus,xs).real/scale
+    from scipy.interpolate import interp1d
+    f = interp1d(scale*xs,ds,bounds_error=False,fill_value=0.0)
     return energies,f(energies)
 
 
