@@ -72,3 +72,33 @@ def test_sparse_pairs_cover_every_entry_the_mean_field_reads(tmp_path,
     out = get_mf(v, poked)
     for d in ref:
         assert np.max(np.abs(ref[d]-out[d])) < 1e-12, d
+
+
+def test_the_dense_density_matrix_lists_each_direction_once(monkeypatch):
+    """On the dense route of integration="ed" (here a Bogoliubov-de Gennes
+    h) the density matrix is asked for each direction of v once: v holds
+    (0,0,0) as well, which used to be listed twice, so the onsite matrix
+    was built twice. The result is the one of the onsite direction alone"""
+    from pyqula import hamiltonians
+    from pyqula.scftk.densitydensity import get_dm
+    h = geometry.square_lattice().get_supercell(2).get_hamiltonian(
+            has_spin=True)
+    h.setup_nambu_spinor()
+    h.add_swave(0.3)
+    h = h.get_multicell()
+    n = h.intra.shape[0]//2
+    v = {(0, 0, 0): np.zeros((n, n)), (1, 0, 0): np.zeros((n, n)),
+            (-1, 0, 0): np.zeros((n, n))}
+    asked = []
+    orig = hamiltonians.Hamiltonian.get_density_matrix
+    def recording(self, ds=None, **kwargs):
+        asked.append(list(ds))
+        return orig(self, ds=ds, **kwargs)
+    monkeypatch.setattr(hamiltonians.Hamiltonian, "get_density_matrix",
+            recording)
+    dm = get_dm(h, v, nk=4)
+    assert len(asked) == 1
+    assert sorted(asked[0]) == sorted(v)
+    ref = orig(h, ds=[(0, 0, 0), (1, 0, 0)], nk=4)
+    for d in ref:
+        assert np.max(np.abs(dm[d]-ref[d])) < 1e-12

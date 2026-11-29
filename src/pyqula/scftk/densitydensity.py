@@ -331,8 +331,9 @@ def require_hermitian(h,what):
 def _get_dm_ed(h,v,nk=None,tolerance=None,shell=None,**kwargs):
     """integration="ed": exact diagonalization on the uniform k-mesh"""
     if nk is None: nk = 1
-    ds = [(0,0,0)] # directions
-    for key in v: ds.append(key) # store the vector
+    # every direction once: v holds (0,0,0) too, and listing it twice built
+    # the onsite density matrix twice
+    ds = [(0,0,0)] + [d for d in v if tuple(d)!=(0,0,0)]
     # normal state, and v is the interaction dictionary (not just a
     # list of directions, which carries no pattern to build a mask
     # from -- scftk.spinspin's post-convergence recompute passes one,
