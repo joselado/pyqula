@@ -154,13 +154,22 @@ def remove_charge(h):
     else:
         return remove_spinless_sector(h,remove_onsite_spinless,alldirs=False)
 
+# a spinless Hamiltonian has no magnetism to remove; these raised the
+# NotImplementedError of remove_spinful_sector, which named neither the
+# constrain nor the missing spin
 def remove_magnetism(h):
+    from ..check import require_spin
+    require_spin(h,"the constrain 'no_magnetism'")
     return remove_spinful_sector(h,remove_magnetism_spinful)
 
 def remove_inplane_magnetism(h):
+    from ..check import require_spin
+    require_spin(h,"the constrain 'no_inplane_magnetism'")
     return remove_spinful_sector(h,remove_inplane_magnetism_spinful)
 
 def remove_offplane_magnetism(h):
+    from ..check import require_spin
+    require_spin(h,"the constrain 'no_offplane_magnetism'")
     return remove_spinful_sector(h,remove_offplane_magnetism_spinful)
 
 def remove_net_moment(h):
@@ -177,10 +186,8 @@ def remove_net_moment(h):
 
 
 def _no_normal_term(mf,h):
-    if not h.has_eh:
-        raise ValueError("constrain 'no_normal_term' only makes "
-          +"sense for a Hamiltonian with the electron-hole (Nambu) "
-          +"degree of freedom; this one has has_eh=False")
+    from ..check import require_nambu
+    require_nambu(h,"the constrain 'no_normal_term'")
     from ..sctk.extract import extract_anomalous_dict
     return extract_anomalous_dict(mf)
 
