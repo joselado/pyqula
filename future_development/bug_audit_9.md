@@ -854,7 +854,7 @@ spinchi_ladder accepts v= (documented by its signature as a direction) and silen
 
 ## 57. bug, low: `src/pyqula/chitk/static.py:30`
 
-Status: fixed in f977c684. Only static.szchi; the hand-written spin guard at chitk/chiAB.py:570 is still open.
+Status: fixed in f977c684. The hand-written spin guard of chitk/chiAB.py (chiAB_matrix_ksum) followed in ddf81b92.
 
 There are two spin guards that do not go through check.require_spin. First, static.szchi (static_sz_correlator) on a spinless Hamiltonian silently returns the charge correlator, with no /4 and no error; its siblings sxchi and sychi already raise there through rotate_spin.py:181 (require_spin). Second, chiAB.py:570, chiAB_matrix_ksum (ij_mode="accelerated"), has a hand-written guard `if not h.has_spin: raise NotImplementedError("Not implemented for spinless")`.
 
