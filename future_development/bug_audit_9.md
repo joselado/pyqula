@@ -1196,6 +1196,12 @@ NUMBA_NUM_THREADS=4 on one pinned core.
   the old k-sum at a 5x5 honeycomb.
 - 6: the cache of the BKT bisection holds about nk^2 x dim x (4N)^2 complex numbers, and
   there is no low-memory fallback.
+- `tests/bse/test_bse_qtt.py::test_qtt_diagonalizes_far_fewer_k_points_than_the_mesh` is
+  flaky, before this pass as after it. The global pivots of the vendored TCI draw from
+  Python's unseeded `random`, and ndiag at nk=65536 spreads over 6700 to 8500 against the
+  bound 65536/8 = 8192: 2 of 10 runs over it on the tree before the pass (0673b6d1), 2 of
+  10 with finding 39 reverted, 0 of 10 on master, means 7714, 7747 and 7531. Seeding
+  `random` in the test, or a bound with a margin, would make it deterministic.
 - 4 and 55 keep the open parts their statuses name (the relative sign of two parts bonded
   only across the boundary; `chargechi` ignoring `temp=`).
 

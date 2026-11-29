@@ -182,5 +182,10 @@ work. This file keeps what was fixed, what was measured, and what is still open.
 
 ## Open
 
-
-Nothing is open.
+- The three README figures of an impurity in an infinite system
+  (`images/single_vacancy.png`, `images/single_YSR.png`, `images/YSR.png`, from
+  `examples/readme_examples/`) were computed with `nsuper=19` and `nsuper=2`
+  before finding 78 of `bug_audit_9.md` (29 November 2026). That repair changed
+  the supercell Green's function of the embedding, which was a k-sum far from
+  converged at small delta, so these maps are stale and a regenerated figure
+  will look different. Not regenerated yet.
