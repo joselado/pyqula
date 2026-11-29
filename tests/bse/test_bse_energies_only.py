@@ -74,3 +74,16 @@ def test_tda_builds_the_same_resonant_block(screening):
     A, Abar, B = build_blocks(b.pairs, b.W, Wx=b.Wx)
     assert Abar is not None and B is not None
     assert np.max(np.abs(b.A - A)) == 0.
+
+
+def test_dense_window_of_the_qpath_maps_is_unchanged():
+    """The energy window of exciton_structure_factor with energies=None
+    comes from an energies-only BSE on the dense route, and is the one
+    the solver with eigenvectors gives"""
+    from pyqula.bsetk.spectral import _Dense
+    h, W = _system()
+    kw = dict(V=W)
+    for q in ([0., 0., 0.], [0.2, 0.1, 0.]):
+        b0 = _Dense(h, q, 4, None, kw).bounds()
+        b1 = _Dense.window(h, q, 4, None, kw)
+        assert np.max(np.abs(np.array(b0) - np.array(b1))) < 1e-11

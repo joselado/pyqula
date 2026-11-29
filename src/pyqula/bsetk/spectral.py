@@ -153,6 +153,13 @@ class _Dense():
         self.U = np.array(b.amplitudes.T) # (npair,nexc)
     def bounds(self):
         return np.min(self.E),np.max(self.E)
+    @staticmethod
+    def window(h,q,nk,W,kw):
+        """The bounds of the spectrum at q, from the energies alone"""
+        from .solve import BSE
+        E = np.real(BSE(h,Q=q,nk=nk,tda=True,solver="dense",screening=W,
+                vectors=False,**kw).energies)
+        return np.min(E),np.max(E)
     def trace(self,P,R,es,delta):
         """sum_i <P_i|A(w)|R_i>, A(w) = -Im G(w)/pi, with the weights of
         every exciton taken from its eigenvector"""
@@ -183,6 +190,10 @@ class _Chebyshev():
         self.c,self.s = chebyshev.spectral_bounds(self.f)
     def bounds(self):
         return self.c-self.s,self.c+self.s
+    @classmethod
+    def window(cls,h,q,nk,W,kw):
+        """The bounds of the spectrum at q"""
+        return cls(h,q,nk,W,kw).bounds()
     def trace(self,P,R,es,delta):
         """sum_i <P_i|A(w)|R_i>, from one Chebyshev recursion on R, the
         moments <P_i|T_n|R_i> taken on the vectors it already makes"""
@@ -262,7 +273,8 @@ def exciton_structure_factor(h,**kwargs):
     qpath/nq select the path as in get_exciton_bands. energies is the
     energy grid, by default 200 points over the spectrum of the BSE
     along the path, which builds the BSE at every q-point twice, once for
-    the window and once for the result. delta is the Lorentzian broadening, and the number of
+    the window (from the energies alone with method="dense") and once for
+    the result. delta is the Lorentzian broadening, and the number of
     Chebyshev moments grows as the spectral width over delta, about
     20 s/delta with s the half width. method="kpm" is the Chebyshev
     resolvent, method="dense" the eigenvectors of the dense BSE, both
@@ -314,7 +326,7 @@ def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
     if method=="kpm": kw.pop("channel",None) # only the screening uses it
     solver = _methods[method]
     if energies is None: # the window of the spectrum along the path
-        bs = np.array([solver(h,q,nk,W,kw).bounds() for q in qpath])
+        bs = np.array([solver.window(h,q,nk,W,kw) for q in qpath])
         energies = np.linspace(np.min(bs[:,0])-5*delta,
                 np.max(bs[:,1])+5*delta,200)
     es = np.asarray(energies,dtype=np.float64)
