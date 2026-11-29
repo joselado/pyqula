@@ -1,4 +1,4 @@
-__version__ = "0.0.97"
+__version__ = "0.0.98"
 
 # from . import geometry
 # from . import hamiltonians
