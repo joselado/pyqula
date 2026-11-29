@@ -375,6 +375,78 @@ The quantum geometric tensor stays in reduced coordinates, while the velocities
 and the optics are Cartesian. Both were chosen on purpose; what is left is that
 a user has to know which observable uses which frame.
 
+## The handedness of the built-in lattices
+
+Measured on 29 November 2026. The sign is that of $(a_1\times a_2)_z$ for a 2D
+lattice and of $a_1\cdot(a_2\times a_3)$ for a 3D one.
+
+Every factory of `geometrytk/lattices.py` with its default arguments is
+right-handed in 2D: `honeycomb_lattice`, its zigzag, armchair, C6 and square
+cells, `buckled_honeycomb_lattice`, `triangular_lattice` and its tripartite
+cell, `square_lattice` and its bipartite cell, `kagome_lattice`,
+`rectangular_kagome_lattice`, `lieb_lattice` and `tetrahedral_lattice`. The
+films of `films.geometry_film`, the multilayers of `specialgeometry.multilayer`
+and `multilayers.get_geometry` are right-handed as well. In 3D,
+`diamond_lattice` (the minimal cell, the default) and `pyrochlore_lattice` are
+left-handed; the cubic, cubic diamond, cubic Lieb, bipartite cubic and
+hyperhoneycomb lattices are right-handed. A film of diamond or pyrochlore is
+right-handed in the plane, since `sculpt.set_xy_plane` puts $a_1\times a_2$
+along $+z$.
+
+The left-handed 2D cells come from one routine, `supercell.target_angle_volume`.
+Its search fixes the angle, the lengths and the area of the new pair, but not
+its orientation, and the tie-break between candidates decides it. So:
+
+- `honeycomb_lattice(n)`, `triangular_lattice(n)` and `kagome_lattice(n)` are
+  right-handed for n=3 and 12, and left-handed for n=4, 7, 9 and 13. The other
+  n up to 13 raise, since no cell with that area has an angle of 60 degrees.
+- `g.get_supercell(np.sqrt(7))` is left-handed on the honeycomb, triangular,
+  kagome, square and Lieb lattices. `g.get_supercell(np.sqrt(3))` is
+  left-handed on the square and Lieb lattices, right-handed on the other
+  three. An integer `get_supercell(n)` keeps the orientation.
+- Every `specialgeometry.twisted_bilayer(m0)`, and so every twisted bilayer
+  graphene of `specialhamiltonian` with its default geometry, is left-handed: `twisted_multilayer` first
+  calls `target_angle_volume(g,angle=1./3.,volume=1)`, which returns the
+  primitive honeycomb cell with $(a_1\times a_2)_z=-2.598$.
+
+The sign split shows on these cells. The Haldane model with $t_2=0.1$, with
+`get_chern(nk=30)` and `get_anomalous_hall_conductivity(nk=30)`:
+
+| cell | $(a_1\times a_2)_z$ | `get_chern` | Hall conductivity | Bott index |
+|---|---|---|---|---|
+| `honeycomb_lattice()` | +2.60 | +1 | +1 | +1 |
+| `honeycomb_lattice(3)` | +7.79 | +1 | +1 | +1 |
+| `honeycomb_lattice(4)` | -10.39 | -1 | +1 | -1 |
+| `honeycomb_lattice().get_supercell(np.sqrt(7))` | -18.19 | -1 | +1 | -1 |
+| `honeycomb_lattice().get_supercell(2)` | +10.39 | +1 | +1 | +1 |
+| `specialgeometry.twisted_bilayer(1)`, decoupled layers | -18.19 | -2 | +2 | |
+
+The Hall conductivity is the same physical number in every cell, as it should
+be. `get_chern` and the Bott index change sign with the cell, as the decision of
+4 November 2026 says they do. So the same insulator gives $C=+1$ in its
+primitive cell and $C=-1$ in its $n=4$ cell, and a twisted bilayer reports the
+opposite Chern number of a Cartesian convention. The Berry-curvature maps of
+`examples/2d/berry_map_tbg` and `examples/2d/berry_valley_map_tbg` are on such
+cells; their sign was not measured.
+
+Open, for the maintainer, and not changed: whether `target_angle_volume` should
+return a right-handed pair, or whether this stays as it is and is documented.
+A right-handed search would flip the sign of `get_chern`, of the Bott index and
+of every reduced-coordinate curvature that users now get on `honeycomb_lattice(n)`
+for n=4, 7, 9, 13, on the non-integer supercells and on every twisted bilayer.
+`tests/geometry/test_lattice_handedness.py` pins the present state: the table of
+the factories (a new 2D or 3D factory fails until it is added), the cells of
+`target_angle_volume` above, and the Haldane check that `get_chern` equals the
+sign of $(a_1\times a_2)_z$ times the Hall conductivity, and the Bott index
+equals `get_chern`, on `honeycomb_lattice(1)` and (4).
+
+Found on the way, not repaired: `triangular_lattice_pentapartite()` always
+raises, since no cell of area 5 has an angle of 60 degrees;
+`sierpinski()` with its default `mode="triangle"` raises, since the accepted
+modes are "triangular", "square" and "honeycomb";
+`specialgeometry.twisted_trilayer()` raises a `TypeError`, since it passes the
+shifts as three numbers and `twisted_multilayer` wants one pair per layer.
+
 ## The KPM density of states, repaired
 
 The survey found two bugs in `dos.dos_kpm`, outside the consistency question,
@@ -406,9 +478,11 @@ same fixed mesh. With the repair, `tests/kpm`, `tests/dos`, `tests/kdos`,
 
 ## What was not checked
 
-We did not check whether every built-in lattice has a right-handed a1, a2, so
-we do not know whether the sign split of the last section ever appears in
-practice. The return shapes were read on about thirty methods, not all of
+The handedness of the 2D lattices is now measured (the section on the
+built-in lattices). In 3D it is not: `diamond_lattice` and
+`pyrochlore_lattice` are left-handed, but `get_chern` is 2D only, and the sign
+of `topology.chern_vector` against the 3D Hall conductivity on these two lattices
+was not compared. The return shapes were read on about thirty methods, not all of
 them. The case of the mode strings was compared by a grep of the `==`
 comparisons, not by calling every routine.
 

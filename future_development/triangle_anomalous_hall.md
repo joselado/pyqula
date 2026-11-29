@@ -254,8 +254,10 @@ no such cancellation.
   sigma_xy in e^2/hbar with sigma_xy 2 pi = -C, so the same quantity there
   is minus this divided by 2 pi. The curvature is Cartesian while
   `get_chern` works in the reduced coordinates, so for a left-handed
-  lattice basis we expect the two to differ by a sign. This is reasoned,
-  not tested.
+  lattice basis the two differ by a sign. This was measured on 29 November
+  2026: the Haldane model ($t_2=0.1$) on `honeycomb_lattice(4)` gives
+  `get_chern()=-1` and a conductivity of +1 (see the section on the
+  handedness of the built-in lattices in `internal_consistency.md`).
 
 ## What is left open
 

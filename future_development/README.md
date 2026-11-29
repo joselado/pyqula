@@ -803,7 +803,15 @@ already reached once.
   the KPM density of states found on the way: a value that depended on how
   many energies were asked, repaired, and an `npol=` that crashed, which
   is not an input any more (the number of polynomials follows from `scale`
-  and `delta`).
+  and `delta`). The handedness of the built-in lattices was measured on 29
+  November 2026: every default 2D factory is right-handed, `diamond_lattice`
+  and `pyrochlore_lattice` are left-handed in 3D, and
+  `supercell.target_angle_volume` returns left-handed cells
+  (`honeycomb_lattice(n)` for n=4, 7, 9, 13, `get_supercell(np.sqrt(7))`,
+  every twisted bilayer), where `get_chern` and the Bott index have the
+  opposite sign of the Cartesian Hall conductivity (Haldane: -1 against +1).
+  Open: whether that routine should return a right-handed pair; the 3D sign
+  was not compared.
 
 - [`internal_consistency.md`](internal_consistency.md), its last section --
   the decision of 28 November 2026 on the spellings: one helper,
