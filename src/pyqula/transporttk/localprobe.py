@@ -35,7 +35,7 @@ class LocalProbe():
         self.delta = delta
         self.mode = "bulk"
         self.reuse_gf = False # reuse the Green's function
-        self.gf = None
+        self.gf = None # dictionary (energy,delta) -> Green's function
         # Neither selfenergy (probe lead=0, sample lead=1) depends on the
         # probe-sample coupling self.T -- see get_central_gmatrix, where T
         # only scales the off-diagonal coupling block -- so callers that
@@ -129,7 +129,7 @@ class LocalProbe():
         # down, not on this one, so the copy must not share its entries,
         # and a reused Green's function was solved at the old bulk_delta
         out._selfenergy_cache = {}
-        out.gf = None
+        out.gf = None # energy-keyed cache of the Green's function
         return out
     def with_coupling(self,T):
         """Return a copy of this probe whose transparency is `T`, the
@@ -236,20 +236,25 @@ class LocalProbe():
 def generate_gf(self,energy=0.0,numba=None,**kwargs):
     """Generate the specific Green's function"""
     mode = self.mode
-    # just a trick to reuse the GF if needed
-    if self.reuse_gf and self.gf is not None: return self.gf
-    else:
-        # forward `numba` down to bloch_selfenergy's Sancho-Rubio call (see
-        # lead_selfenergy above for why: keldyshtk/current.py's
-        # _cached_selfenergy passes numba=True to route the many thousands
-        # of per-sideband calls in a Keldysh dc_current through the
-        # compiled kernel instead of the slow pure-Python default)
-        gf = self.H.get_gf(energy=energy,delta=self.bulk_delta,
-                             mode=gfmode,
-                             gtype=mode,
-                             numba=numba)
-        if self.reuse_gf: self.gf = gf # overwrite
-        return gf
+    # reuse the Green's function if needed: the cache is keyed on the
+    # energy and the broadening, so a sweep over energies (a dI/dV curve,
+    # the Fermi window of a finite temperature, the sidebands of Keldysh)
+    # never gets the Green's function of another energy
+    key = (energy,self.bulk_delta)
+    if self.reuse_gf:
+        if self.gf is None: self.gf = {}
+        if key in self.gf: return self.gf[key]
+    # forward `numba` down to bloch_selfenergy's Sancho-Rubio call (see
+    # lead_selfenergy above for why: keldyshtk/current.py's
+    # _cached_selfenergy passes numba=True to route the many thousands
+    # of per-sideband calls in a Keldysh dc_current through the
+    # compiled kernel instead of the slow pure-Python default)
+    gf = self.H.get_gf(energy=energy,delta=self.bulk_delta,
+                         mode=gfmode,
+                         gtype=mode,
+                         numba=numba)
+    if self.reuse_gf: self.gf[key] = gf # store
+    return gf
 
 
 def generate_gf_batch(self,energies,**kwargs):
@@ -257,12 +262,13 @@ def generate_gf_batch(self,energies,**kwargs):
     energy at once, as one (len(energies),n,n) array, through
     greentk.selfenergy.bloch_selfenergy_batch.
 
-    A reused Green's function (`reuse_gf`) is honoured on the way in, the
-    same energy-independent trick it is on the scalar path, but the batch
-    never fills that slot: there is no single energy it would belong to."""
-    if self.reuse_gf and self.gf is not None:
-        gf = np.asarray(self.gf)
-        return np.broadcast_to(gf,(len(energies),)+gf.shape)
+    With a reused Green's function (`reuse_gf`) the scalar path is called
+    energy by energy, so the energy-keyed cache is shared with it. This is
+    also the route Embedding takes, since it replaces self.H.get_gf by
+    the Green's function of the embedded system."""
+    if self.reuse_gf:
+        return np.array([generate_gf(self,energy=e,**kwargs)
+                             for e in energies])
     from ..greentk.selfenergy import bloch_selfenergy_batch
     return bloch_selfenergy_batch(self.H,energies,delta=self.bulk_delta,
                                    mode=gfmode,
