@@ -388,17 +388,12 @@ def supercell_selfenergy(h,e=0.0,delta=1e-3,nk=100,nsuper=[1,1],
               mode=gf_mode,gtype=gtype)
   if gtype!="bulk": raise NotImplementedError("supercell_selfenergy only implemented for gtype='bulk'")
   if h.dimensionality>2: raise NotImplementedError("supercell_selfenergy only implemented for dimensionality<=2")
-  try:   # if two number given
-    nsuper1 = nsuper[0]
-    nsuper2 = nsuper[1]
-  except: # if only one number given
-    nsuper1 = nsuper
-    nsuper2 = nsuper
-#  print("Supercell",nsuper1,"x",nsuper2)
   ez = e + 1j*delta # create complex energy
-  from . import dyson
-  g = dyson.dyson(h,[nsuper1,nsuper2],nk,ez)
-  g = np.array(g) # convert to array
+  # the decimation of the unit cell, propagated over the supercell, on the
+  # k-mesh of the single cell (greentk/supercell.py). The k-sum over the
+  # whole zone it replaces was far from converged at small delta
+  from .greentk.supercell import supercell_green
+  g = supercell_green(h,nsuper,energy=e,delta=delta,nk=nk,mode=gf_mode)
   # create hamiltonian of the supercell
   from .embedding import onsite_supercell
   intrasuper = onsite_supercell(h,nsuper)

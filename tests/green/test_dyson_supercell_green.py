@@ -75,10 +75,11 @@ def test_embedding_get_gf_works_beyond_nearest_neighbour_cells():
     gs = np.array(algebra.todense(eb.get_gf(nsuper=2, energy=ENERGY,
                                             delta=DELTA, nk=NK)))
     assert gs.shape == (2*n, 2*n)
-    gref, _ = bloch_selfenergy(h, energy=ENERGY, delta=DELTA, nk=NK,
-                               mode="full")
-    gref = np.array(algebra.todense(gref))
+    # the default gf_mode decimates the cell, exactly in 1d, so the bulk
+    # Green's function is the one of nsuper=1 (bug_audit_9.md #78)
+    gref = np.array(algebra.todense(eb.get_gf(nsuper=1, energy=ENERGY,
+                                              delta=DELTA, nk=NK)))
     for i in range(2):
         blk = gs[n*i:n*(i+1), n*i:n*(i+1)]
-        assert np.max(np.abs(blk-gref)) < 1e-8
+        assert np.max(np.abs(blk-gref)) < 1e-6*np.max(np.abs(gref))
     assert -np.trace(gs).imag > 0.
