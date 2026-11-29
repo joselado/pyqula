@@ -130,10 +130,9 @@ already reached once.
   `nsuper>1` embedding). A third pass the same day closed what the second
   left open and the defects the sweep saw but did not file (among them
   `Embedding.ldos` running at E=0 when given the old `e=`); its section lists
-  the six small things still open after it (the BKT budget keyword, the
-  corner wrap, the batched BSE block at many threads, deleting the legacy
-  loops that cannot run, the 2D embedding k-mesh at small delta, B(k)
-  computed twice).
+  the small things still open after it (the corner wrap, the batched BSE
+  block at many threads, B(k) computed twice). The legacy Hubbard and
+  Coulomb loops, which could not run, were deleted.
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
