@@ -296,8 +296,10 @@ def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
     if write: write_dos(energies,ys) # write in file
     return np.array(energies),np.array(ys)
   else: # do not use green function
-    kxs = np.linspace(0.,1.,nk)
-    kys = np.linspace(0.,1.,nk)
+    # a periodic mesh: with the endpoint, k=0 and k=1 (the same point)
+    # were both counted, an O(1/nk) bias in the zone average
+    kxs = np.linspace(0.,1.,nk,endpoint=False)
+    kys = np.linspace(0.,1.,nk,endpoint=False)
     hkgen= h.get_hk_gen() # get hamiltonian generator
     weight = 1./(nk*nk)
     from .htk.eigenvectors import peigvalsh_bloch
@@ -335,7 +337,7 @@ def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
     if write: write_dos(energies,ys) # write in file
     return np.array(energies),np.array(ys)
   else: # do not use green function
-    kxs = np.linspace(0.,1.,nk)
+    kxs = np.linspace(0.,1.,nk,endpoint=False) # periodic, k=1 is k=0
     hkgen= h.get_hk_gen() # get hamiltonian generator
     weight = 1./(nk)
     from .htk.eigenvectors import peigvalsh_bloch
@@ -625,7 +627,7 @@ def surface2bulk(h,n=50,nk=3000,delta=1e-3,e=0.0,**kwargs):
                 delta=delta,**kwargs)
         out = green.green_surface_cells(sf,hop,ons,delta=delta,e=e,n=n)
         return np.array([-algebra.trace(o).imag for o in out]) # DOS
-      ks = np.linspace(0.,1.,nk) # loop
+      ks = np.linspace(0.,1.,nk,endpoint=False) # periodic, k=1 is k=0
       out = np.mean([f(k) for k in ks],axis=0)
     else:
       raise NotImplementedError("surface2bulk is only implemented for 2d "
