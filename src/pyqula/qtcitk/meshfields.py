@@ -138,9 +138,13 @@ class _MeshCache():
         self.shift = shift
         self.scale = scale
     def ensure(self,lin):
-        u = np.unique(np.asarray(lin,dtype=np.int64).ravel())
-        new = u[self.slot[u]<0]
-        if len(new)==0: return
+        """evaluate the points of lin not yet in the cache, each once. Most
+        requests of the TCI are all hits, so the points are looked up
+        before the misses are sorted"""
+        lin = np.asarray(lin,dtype=np.int64).ravel()
+        miss = lin[self.slot[lin]<0]
+        if len(miss)==0: return
+        new = np.unique(miss)
         v = np.asarray(self.evaluate(self.layout.ks(new)))
         v = v.reshape(len(new),-1)
         if self.scale is not None: v = (v-self.shift)/self.scale
