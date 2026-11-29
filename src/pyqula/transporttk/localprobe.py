@@ -70,8 +70,8 @@ class LocalProbe():
             # every site instead of recomputing the same Sancho-Rubio
             # solve each time, without lead=1 entries from different sites
             # colliding in the cache.
-            key = (energy,lead,kwargs.get("delta"),kwargs.get("numba"))
-            if lead==1: key = key+(self.i,)
+            key = self.selfenergy_key(energy,lead=lead,
+                          delta=kwargs.get("delta"),numba=kwargs.get("numba"))
             if key in self._selfenergy_cache: return self._selfenergy_cache[key]
         if lead==0: # use the probe
             out = lead_selfenergy(self,energy=energy,**kwargs)
@@ -85,6 +85,15 @@ class LocalProbe():
                     "or 1")
         if self.reuse_selfenergy: self._selfenergy_cache[key] = out
         return out
+    def selfenergy_key(self,energy,lead=0,delta=None,numba=None):
+        """The key of a selfenergy in `_selfenergy_cache`, see
+        get_selfenergy. A caller that seeds the cache (kappa_jax) builds
+        its keys here, so that they cannot drift from the lookup: the
+        seeded key of the sample once missed self.i, and every lookup
+        solved the sample Green's function again."""
+        key = (energy,lead,delta,numba)
+        if lead==1: key = key+(self.i,)
+        return key
     def get_selfenergy_batch(self,energies,lead=0,**kwargs):
         """Batched twin of get_selfenergy: one lead, many energies at
         once, returned as one (len(energies),dim,dim) array. The

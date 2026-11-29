@@ -24,13 +24,19 @@ selfenergies) each time and raises if they disagree beyond
 `_reference_rtol`; get_kappa_ratio_jax turns that into a clean fallback
 rather than ever returning a silently-wrong value.
 
-Benchmarked on examples/transport/localprobe_kappa_1D (101-point energy
-sweep, T=0.2, delta=1e-3): ~1.25x faster than transporttk.kappa's existing
-get_kappa_ratio on this LocalProbe (after paying for the reference
-cross-check above), and matches it to within ~3e-3 out of O(1) values --
-that residual is the secant's own finite-difference curvature bias
-(confirmed by tightening the secant window), not error introduced here.
-See tests/transport/test_kappa_jax.py.
+Measured on one core, process time, interleaved runs, after the jit
+compilation (bug_audit_10.md, finding 6): an s-wave chain sample (Delta=0.1,
+T=0.2, delta=1e-3, 21 energies) takes 0.52 s against 0.74 s for the secant,
+1.4x; a 2D d-wave square-lattice sample (examples/transport/
+localprobe_kappa_2D with delta=1e-2, 2 energies) 0.56 s against 0.59 s,
+1.05x, since there the sample Green's function, solved once per branch on
+both paths, is nearly all of the cost. Both include the reference
+cross-check above, which reuses the solved selfenergies: before the key of
+the sample selfenergy was fixed it missed them, solved the sample twice per
+branch, and the 2D case took 1.1 s, slower than the secant. The two paths
+agree to about 3e-3 out of O(1) values -- that residual is the secant's
+own finite-difference bias (confirmed by tightening the secant window),
+not error introduced here. See tests/transport/test_kappa_jax.py.
 
 Not covered here (get_kappa_ratio_jax returns None so callers fall back to
 transporttk.kappa's numeric path): finite temperature
@@ -136,8 +142,8 @@ def _reference_G(ht, energy, T, delta, selfl, selfr):
     prev_flag, prev_cache = ht.reuse_selfenergy, ht._selfenergy_cache
     ht.reuse_selfenergy = True
     ht._selfenergy_cache = {
-        (energy, 0, delta, None): selfl,
-        (energy, 1, delta, None): selfr,
+        ht.selfenergy_key(energy, lead=0, delta=delta): selfl,
+        ht.selfenergy_key(energy, lead=1, delta=delta): selfr,
     }
     try:
         s = get_smatrix(ht, energy=energy, check=True)
