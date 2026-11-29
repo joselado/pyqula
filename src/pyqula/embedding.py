@@ -24,7 +24,10 @@ class Embedding():
         and an adaptive integral along the first), "triangle" in 3d (the
         tetrahedra on an nk^3 mesh). In 2d, "renormalization" takes a
         mesh of nk points along the first lattice vector instead, by
-        default tied to delta (resolve_nk)."""
+        default tied to delta (resolve_nk); nk is read only there and with
+        "full". The density matrix of the default 2d mode, a contour
+        integral at complex energies, takes a mesh tied to the distance of
+        each point to the real axis (ContourGreen)."""
     def __init__(self,h,m=None,nsuper=None,selfenergy=None):
         self.H = h.copy() # Pristine Hamiltonian
         self.geometry = self.H.geometry
@@ -94,14 +97,15 @@ class Embedding():
                     "cell is a contour integral at zero temperature, so it "
                     "takes no T=%g; use a temperature below 1e-4, as the "
                     "default T=1e-7 of the mean-field loops is"%T)
-        if ds is None: return get_dm(self,**kwargs)
+        source = contour_source(self) # the mesh of the contour in 2d
+        if ds is None: return get_dm(source,**kwargs)
         ds = [tuple(d) for d in ds]
         if any(d!=(0,0,0) for d in ds):
             raise NotImplementedError("an embedded cell has only the "
                     "density matrix of the cell itself, d=(0,0,0), so an "
                     "interaction between cells is not available; got "
                     "ds=%s"%(ds,))
-        return {(0,0,0): get_dm(self,**kwargs)}
+        return {(0,0,0): get_dm(source,**kwargs)}
     def get_ldos(self,**kwargs):
         return get_ldos(self,**kwargs)
     def ldos(self,**kwargs): 
@@ -444,19 +448,73 @@ def _dyson(ms,selfe,e,delta):
 nk_per_delta = 8.
 nk_floor = 100 # the old fixed default, so that delta>=0.08 does not move
 nk_triangle = 100 # the tetrahedra of 3d, whose error does not grow as delta drops
+# The contour of the density matrix of a 2d embedding (contour_mesh). Its
+# points are at complex energies, eta = |Im z + delta| between delta (the
+# end of the contour at the Fermi energy) and the radius of the contour, 5
+# by default. Most of them are far from the real axis, where 8/eta points
+# would be fewer than 20. The ones close to the axis carry a small arc of
+# the contour, so their mesh is capped: without a cap the end point takes
+# 8/delta points (800 at the default delta=1e-2, 8000 at 1e-3) and the cap
+# is what keeps a small delta affordable. Measured on the spinful
+# honeycomb, pristine and with an antiferromagnetic cell, against adaptive
+# at error=1e-9: floor 20 and cap 50 give the density matrix to 2.5e-5 at
+# delta=1e-2 and 3.6e-5 at 1e-3, below the 1e-4 tolerance of the contour
+# itself, at 1.6-1.8 s against 1.05 s for nk=20 everywhere (2e-4 off) and
+# 6.7 s for adaptive; cap 100 gives 4e-6 to 9e-6 at 2.6-2.9 s, and no cap
+# 1.6e-7 at 5.1 s (bug_audit_9.md #78).
+nk_contour_floor = 20
+nk_contour_cap = 50
 
 
-def k_mesh(delta,energy=0.):
+def k_mesh(delta,energy=0.,floor=None):
     """The default number of k-points per direction of a k-sum at the
     complex energy energy+1j*delta, nk_per_delta/eta with eta its distance
-    to the real axis, at least nk_floor. Converged to about 1e-3 relative
-    for hoppings of order one (see nk_per_delta)."""
+    to the real axis, at least floor (nk_floor by default). Converged to
+    about 1e-3 relative for hoppings of order one (see nk_per_delta)."""
+    if floor is None: floor = nk_floor
     eta = abs(np.imag(energy)+delta) # the distance to the real axis
     if eta==0.:
         raise ValueError("the default k-mesh resolves the broadening, "
                 "nk = %g/delta, and an energy on the real axis with "
                 "delta=0 has none; pass nk= or a delta>0"%nk_per_delta)
-    return max(nk_floor,int(np.ceil(nk_per_delta/eta)))
+    return max(floor,int(np.ceil(nk_per_delta/eta)))
+
+
+def contour_mesh(energy,delta):
+    """The k-mesh of a point energy+1j*delta of the contour of the density
+    matrix of a 2d embedding: nk_per_delta/eta, at least nk_contour_floor
+    and at most nk_contour_cap (see those)"""
+    return min(nk_contour_cap,k_mesh(delta,energy=energy,
+                                     floor=nk_contour_floor))
+
+
+class ContourGreen():
+    """The Green's function that the contour of the density matrix of a 2d
+    embedding in the default mode reads. The contour points sit at complex
+    energies, where the integrand over k is smooth, so a mesh tied to their
+    distance to the real axis (contour_mesh) replaces the adaptive integral
+    of the real axis, at a fraction of its cost. An nk of the caller is not
+    read, as in the adaptive mode: the mean-field loops always pass one"""
+    def __init__(self,eb):
+        from copy import copy
+        self.embedding = copy(eb) # shallow, only the mode differs
+        self.embedding.gf_mode = "renormalization"
+        self.selfenergy = eb.selfenergy # None, see contour_source
+    def get_gf(self,energy=0.,delta=1e-2,nk=None,**kwargs):
+        return self.embedding.get_gf(energy=energy,delta=delta,
+                nk=contour_mesh(energy,delta),**kwargs)
+
+
+def contour_source(self):
+    """The object whose get_gf the density matrix integrates: a
+    ContourGreen for a 2d embedding of a crystal in the default mode, and
+    the embedding itself otherwise"""
+    if self.selfenergy is not None or self.dimensionality!=2: return self
+    from .greentk.selfenergy import _selfenergy_modes
+    mode = self.gf_mode
+    if mode=="adaptative": mode = "adaptive"
+    if keywords.canonical(mode,_selfenergy_modes)!="adaptive": return self
+    return ContourGreen(self)
 
 
 def _reads_nk(self):

@@ -4,7 +4,9 @@ the first lattice vector, which on a square metal was 11% off at
 delta=1e-2 and 59% at 1e-3 (bug_audit_9.md #78). The default gf_mode of a
 2d crystal is the adaptive integral now, and a mode that sums over a mesh
 takes by default nk = 8/delta points, at least 100. An nk given by the
-caller is used as it is."""
+caller is used as it is. The contour of the density matrix, at complex
+energies, takes a mesh tied to the distance to the real axis, from 20 to
+50 points, in the default mode."""
 import functools
 
 import numpy as np
@@ -117,3 +119,49 @@ def test_the_central_cell_of_a_supercell_is_the_local_green_function():
     delta = 1e-2
     g = embedding.Embedding(h).get_gf(energy=ENERGY, delta=delta, nsuper=3)
     assert abs(g[4, 4] - _reference(h, delta)[0, 0]) < 1e-3*abs(g[4, 4])
+
+
+def _honeycomb_with_a_defect():
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    hv = h.copy()
+    hv.add_onsite(lambda r: 0.7 if np.sum(np.abs(r-h.geometry.r[0])) < 1e-6
+                  else 0.)
+    return embedding.Embedding(h, m=hv.intra)
+
+
+def test_the_contour_mesh_is_bounded():
+    """The contour of the density matrix reaches the real axis at its end,
+    eta=|delta|; the mesh there is capped, and far from the axis it takes
+    the floor"""
+    assert embedding.contour_mesh(0., 1e-6) == embedding.nk_contour_cap
+    assert embedding.contour_mesh(0., -1e-6) == embedding.nk_contour_cap
+    assert embedding.contour_mesh(-5.+5j, 1e-2) == embedding.nk_contour_floor
+    assert embedding.contour_mesh(-0.1-0.25j, -1e-2) == 31 # 8/0.26
+
+
+def test_the_density_matrix_of_the_contour_mesh_is_the_adaptive_one():
+    """The contour of the density matrix of a 2d embedding takes a mesh tied
+    to the distance of each point to the real axis, where the real-axis
+    Green's function stays adaptive; the two agree to the tolerance of the
+    contour, 1e-4"""
+    from pyqula.embeddingtk.embedded import get_dm
+    eb = _honeycomb_with_a_defect()
+    assert embedding.contour_source(eb) is not eb
+    dm = np.array(eb.get_density_matrix(delta=0.05))
+    ref = np.array(get_dm(eb, delta=0.05)) # the adaptive one of eb
+    assert np.max(np.abs(dm-ref)) < 1e-4
+    assert abs(dm[0, 0]-dm[1, 1]) > 1e-2 # the defect is seen
+    # the mean-field loops pass an nk, which the default mode does not read
+    again = np.array(eb.get_density_matrix(delta=0.05, nk=3))
+    assert np.max(np.abs(again-dm)) == 0.
+
+
+def test_the_contour_honours_the_mesh_of_an_explicit_mode():
+    """With gf_mode="renormalization" the density matrix is integrated on
+    the nk of the caller, as before"""
+    from pyqula.embeddingtk.embedded import get_dm
+    eb = _honeycomb_with_a_defect()
+    eb.gf_mode = "renormalization"
+    assert embedding.contour_source(eb) is eb
+    dm = np.array(eb.get_density_matrix(nk=20))
+    assert np.max(np.abs(dm-np.array(get_dm(eb, nk=20)))) == 0.
