@@ -314,14 +314,18 @@ def mesh_sum_index(kpoints,qs):
     if mesh is not None and np.allclose(np.asarray(kpoints)[0],0.):
         # integer arithmetic on the multi-indices of the mesh, instead of
         # nk*nq dictionary lookups (5.7 s at 1296 points)
-        n,dim = mesh
-        qn = np.asarray(qs,dtype=np.float64)*n
+        dim = len(mesh)
+        n = np.array(mesh) # points per direction
+        qs = np.asarray(qs,dtype=np.float64)
+        # q in units of the mesh spacing, and an integer beyond dim
+        qn = np.concatenate([qs[:,:dim]*n[None,:],qs[:,dim:]],axis=1)
         iqn = np.rint(qn)
         if np.max(np.abs(qn-iqn))<1e-6:
             idx = np.array(np.unravel_index(np.arange(len(kpoints)),
-                (n,)*dim)) # (dim,nk)
-            s = (idx[:,:,None] + iqn.T[:dim,None,:].astype(np.int64))%n
-            return np.ravel_multi_index(tuple(s),(n,)*dim).astype(np.int64)
+                mesh)) # (dim,nk)
+            s = (idx[:,:,None] + iqn.T[:dim,None,:].astype(np.int64)) \
+                    %n[:,None,None]
+            return np.ravel_multi_index(tuple(s),mesh).astype(np.int64)
     index = {qkey(k): i for i,k in enumerate(kpoints)}
     nk,nq = len(kpoints),len(qs)
     ikq = np.zeros((nk,nq),dtype=np.int64)

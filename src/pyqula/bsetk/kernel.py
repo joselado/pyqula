@@ -59,10 +59,10 @@ def qdifference_map(kpoints):
         # class is in row 0, so qs is exactly what the loop below gives,
         # at O(nk^2) integer work instead of nk^2 dictionary lookups (11.7
         # s at 1296 points)
-        n,dim = mesh
-        idx = np.array(np.unravel_index(np.arange(nk),(n,)*dim)) # (dim,nk)
+        n = np.array(mesh)[:,None,None] # points per direction
+        idx = np.array(np.unravel_index(np.arange(nk),mesh)) # (dim,nk)
         diff = (idx[:,None,:] - idx[:,:,None])%n # idx_j - idx_i
-        iq = np.ravel_multi_index(tuple(diff),(n,)*dim).astype(np.int64)
+        iq = np.ravel_multi_index(tuple(diff),mesh).astype(np.int64)
         return np.array(kpoints[0] - kpoints,dtype=np.float64),iq
     keys,qs = dict(),[]
     iq = np.zeros((nk,nk),dtype=np.int64)

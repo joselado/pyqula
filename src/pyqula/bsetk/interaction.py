@@ -200,24 +200,29 @@ def qkey(q):
 
 
 def regular_mesh(kpoints,tol=1e-8):
-    """(n,dim) when the k-points are those of a regular n^dim mesh
-    k_0 + (i_1,...,i_dim)/n in the order geometry.get_kmesh returns them,
-    point i at the multi-index np.unravel_index(i,(n,)*dim), and None
-    otherwise. On such a mesh a sum or a difference of two points is
-    integer arithmetic on the multi-indices, which is what replaces the
-    nk^2 dictionary lookups of qkey in kernel.qdifference_map and
-    screening.mesh_sum_index"""
+    """The shape (n_1,...,n_dim) when the k-points are those of a regular
+    mesh k_0 + (i_1/n_1,...,i_dim/n_dim) in the order geometry.get_kmesh
+    returns them, point i at the multi-index np.unravel_index(i,shape),
+    and None otherwise. The number of points may differ from one direction
+    to another, as for nk=[24,12]. On such a mesh a sum or a difference of
+    two points is integer arithmetic on the multi-indices, which is what
+    replaces the nk^2 dictionary lookups of qkey in
+    kernel.qdifference_map and screening.mesh_sum_index"""
     kpoints = np.asarray(kpoints,dtype=np.float64)
     nk = len(kpoints)
     for dim in (1,2,3):
-        n = int(round(nk**(1./dim)))
-        if n**dim!=nk: continue
-        idx = np.array(np.unravel_index(np.arange(nk),(n,)*dim)).T
-        dk = kpoints[:,:dim] - kpoints[0,:dim] - idx/n
-        if np.max(np.abs(dk-np.round(dk)))>tol: continue
+        dk = kpoints[:,:dim] - kpoints[0,:dim]
+        # the number of points per direction, from the distinct values of
+        # each fractional coordinate, then checked point by point below
+        frac = np.round(dk - np.floor(dk + 1e-9),8)%1.
+        shape = tuple(len(np.unique(frac[:,d])) for d in range(dim))
+        if int(np.prod(shape))!=nk: continue
+        idx = np.array(np.unravel_index(np.arange(nk),shape)).T # (nk,dim)
+        dev = dk - idx/np.array(shape)[None,:]
+        if np.max(np.abs(dev-np.round(dev)))>tol: continue
         rest = kpoints[:,dim:] - kpoints[0,dim:] # constant beyond dim
         if rest.size>0 and np.max(np.abs(rest-np.round(rest)))>tol: continue
-        return n,dim
+        return shape
     return None
 
 
