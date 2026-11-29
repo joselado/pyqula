@@ -21,7 +21,8 @@ def test_diamagnetic_term_equals_the_explicit_three_operand_contraction():
         nf = sfw._fermi(es, T)
         wsc = np.conjugate(ws)
         ref = np.sum(nf*np.einsum("ij,jk,ki->i", wsc.T, B, ws)).real
-        (para, dia) = sfw._superfluid_weight_at(es, ws, [B], {(0, 0): B}, T, 1)
+        (Arot, Bdiag) = sfw._eigenbasis_currents(ws, [B], {(0, 0): B})
+        (para, dia) = sfw._superfluid_weight_at(es, Arot, Bdiag, T, 1)
         assert abs(dia[0, 0] - ref) < 1e-12*max(1., abs(ref)), (T, dia, ref)
 
 

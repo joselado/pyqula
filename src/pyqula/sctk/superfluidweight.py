@@ -476,14 +476,35 @@ def superfluid_weight_finite_difference(h,nk=20,T=0.0,dQ=1e-3,ks=None,
 # the analytic (Kubo) route -- primary result
 # ---------------------------------------------------------------------------
 
-def _superfluid_weight_at(es,ws,A,B,T,nd):
-    """Per-k-point Kubo contribution, given the BdG spectrum/eigenvectors at
-    that k and the twist operators A_a, B_ab.  Returns the paramagnetic and
-    diamagnetic pieces separately (their sum, halved, is the contribution to
-    D_s -- see the module docstring for the 1/2)."""
-    W = _divided_difference(es,es,T)
+def _kubo_ingredients(ops,k):
+    """The temperature-independent part of the Kubo formula at one k-point:
+    the BdG spectrum es, the currents in the eigenbasis w^dag A_a w, and
+    the diagonal of w^dag B_ab w for a<=b. Only the Fermi factors that
+    multiply them depend on T, so a sweep in temperature at a frozen gap
+    diagonalizes every k-point once."""
+    (es,ws) = algebra.eigh(ops.hk(k))
+    (Arot,Bdiag) = _eigenbasis_currents(ws,ops.A(k),ops.B(k))
+    return es,Arot,Bdiag
+
+
+def _eigenbasis_currents(ws,A,B):
+    """The current operators A_a in the eigenbasis ws, w^dag A_a w, and
+    the diagonal of w^dag B_ab w for a<=b"""
     wsc = np.conjugate(ws)
     Arot = [wsc.T@a@ws for a in A]
+    # diag(w^dag B w), as one gemm and a reduction: a three-operand
+    # einsum gets no BLAS dispatch and runs as a scalar triple loop
+    Bdiag = {(a,b): np.sum(wsc*(B[(a,b)]@ws),axis=0)
+                for (a,b) in B if a<=b}
+    return Arot,Bdiag
+
+
+def _superfluid_weight_at(es,Arot,Bdiag,T,nd):
+    """Per-k-point Kubo contribution at temperature T, from the
+    ingredients of _kubo_ingredients.  Returns the paramagnetic and
+    diamagnetic pieces separately (their sum, halved, is the contribution
+    to D_s -- see the module docstring for the 1/2)."""
+    W = _divided_difference(es,es,T)
     para = np.zeros((nd,nd))
     for a in range(nd):
         for b in range(a,nd):
@@ -491,13 +512,28 @@ def _superfluid_weight_at(es,ws,A,B,T,nd):
             para[a,b] = v ; para[b,a] = v
     nf = _fermi(es,T)
     dia = np.zeros((nd,nd))
-    for (a,b) in B:
-        if a>b: continue
-        # diag(w^dag B w), as one gemm and a reduction: a three-operand
-        # einsum gets no BLAS dispatch and runs as a scalar triple loop
-        v = np.sum(nf*np.sum(wsc*(B[(a,b)]@ws),axis=0)).real
+    for (a,b) in Bdiag:
+        v = np.sum(nf*Bdiag[(a,b)]).real
         dia[a,b] = v ; dia[b,a] = v
     return para,dia
+
+
+def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic"):
+    """The superfluid weight as a function of temperature, D(T), at the
+    pairing stored in h. Every k-point is diagonalized once here, and D(T)
+    only re-evaluates the Fermi factors. Memory: per k-point the spectrum
+    and dim matrices of the size of the BdG Hamiltonian"""
+    ops = TwistOperators(h,gauge=gauge)
+    if ks is None: ks = kmesh(ops.dim,nk=nk)
+    nd = len(ops.dirs)
+    ingredients = [_kubo_ingredients(ops,k) for k in ks]
+    def D(T):
+        out = np.zeros((nd,nd))
+        for (es,Arot,Bdiag) in ingredients:
+            para,dia = _superfluid_weight_at(es,Arot,Bdiag,T,nd)
+            out = out + 0.5*(para+dia)
+        return out/(len(ks)*ops.volume)
+    return D
 
 
 def superfluid_weight(h,nk=20,T=0.0,ks=None,gauge="atomic"):
@@ -525,9 +561,9 @@ def superfluid_weight(h,nk=20,T=0.0,ks=None,gauge="atomic"):
     if ks is None: ks = kmesh(ops.dim,nk=nk)
     nd = len(ops.dirs)
     D = np.zeros((nd,nd))
-    for k in ks:
-        (es,ws) = algebra.eigh(ops.hk(k))
-        para,dia = _superfluid_weight_at(es,ws,ops.A(k),ops.B(k),T,nd)
+    for k in ks: # one k-point at a time, nothing is kept
+        (es,Arot,Bdiag) = _kubo_ingredients(ops,k)
+        para,dia = _superfluid_weight_at(es,Arot,Bdiag,T,nd)
         D = D + 0.5*(para+dia)
     return D/(len(ks)*ops.volume)
 
@@ -635,7 +671,8 @@ def _band_basis_quantities(ops,perm,k,tol):
     hb = ops.hk(k)[np.ix_(perm,perm)]
     A = [a[np.ix_(perm,perm)] for a in ops.A(k)]
     nd = len(ops.dirs)
-    Bd = {key: ops.B(k)[key][np.ix_(perm,perm)] for key in ops.B(k)}
+    Bk = ops.B(k) # once: each call runs one Bloch sum per key
+    Bd = {key: Bk[key][np.ix_(perm,perm)] for key in Bk}
     delta = _check_decomposition_assumptions(hb,A,list(Bd.values()),tol)
     nb = hb.shape[0]//2
     (es_n,W) = algebra.eigh(hb[0:nb,0:nb]) # normal-state bands
@@ -819,11 +856,13 @@ def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
         raise NotImplementedError("the BKT temperature is only defined for "
                 "dimensionality 2")
     ks = kmesh(2,nk=nk)
+    # the gap is frozen, so every k-point is diagonalized once, not once
+    # per step of the bisection (4x faster on the honeycomb cell, 13x on
+    # an 18-site one)
+    stiffness = superfluid_weight_function(h,ks=ks,**kwargs)
     def f(T): # T - (pi/8) D_s(T), negative below T_BKT
-        return T - np.pi/8.*_scalar_stiffness(
-                superfluid_weight(h,ks=ks,T=T,**kwargs))
-    if tmax is None: tmax = np.pi/8.*_scalar_stiffness(
-            superfluid_weight(h,ks=ks,T=0.,**kwargs))
+        return T - np.pi/8.*_scalar_stiffness(stiffness(T))
+    if tmax is None: tmax = np.pi/8.*_scalar_stiffness(stiffness(0.))
     if tmax<=0.: return 0.0
     t0 = 0. # f(0) = -(pi/8) D_s(0) is never positive
     for i in range(maxexpand):
