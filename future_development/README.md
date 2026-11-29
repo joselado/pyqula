@@ -131,7 +131,8 @@ already reached once.
   left open and the defects the sweep saw but did not file (among them
   `Embedding.ldos` running at E=0 when given the old `e=`); its section lists
   the small things still open after it (the corner wrap, the batched BSE
-  block at many threads, B(k) computed twice). The legacy Hubbard and
+  block at many threads, B(k) computed twice, the default nk of a 2D
+  embedding at small delta). The legacy Hubbard and
   Coulomb loops, which could not run, were deleted.
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
