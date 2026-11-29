@@ -1464,7 +1464,10 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     1e-5 was 4.5e-5, 7e-6 and 2e-7 on the normal-normal junction (126,
     210 and 336 nodes for the pair of currents) and 4.6e-5, 1.2e-6 and
     1.1e-6 on the STM tip of the user guide (1302, 1554 and 1848 nodes).
-    The SC-SC cases were already at 1e-6 or below at 1e-3.
+    The SC-SC cases were already at 1e-6 or below at 1e-3. The absolute
+    floor epsabs=1.49e-8 and the 50-panel limit do not follow `tol`, so
+    below tol of about 1.49e-8/|I| a tighter tol no longer changes the
+    integral.
 
     As with `"fixed"`, the `prange` parallelism inside the batched chain
     solver only delivers multi-threaded scaling in a single-process call:

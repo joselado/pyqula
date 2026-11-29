@@ -163,17 +163,35 @@ work. This file keeps what was fixed, what was measured, and what is still open.
   0.40 to 0.65 s for dI/dV on the normal-normal junction, 5439 to 6867
   nodes and 12.1 to 15.3 s on the second SC-SC case, 6909 to 6993 nodes on
   the first one, and 4725 to 5061 nodes and 6.3 to 7.3 s on the STM tip,
-  where dI/dV moves from 0.3191234 to 0.3191091. The converged nmax of the
-  current does not move in any of them. At the tol=5e-4 of the figure, dI/dV at
-  eV=0.2725 moves by 2e-7, so the figure was not regenerated.
-  The worst-case bound above (a 1e-3 error of I times Ip/(Ip-Im), about
-  4%) does not happen in these cases: at epsrel=1e-3 the real error of the
-  current is 1e-6 to 1e-8, far below the target, and dI/dV is within
-  5e-5. So `keldysh_didv` does not tighten the integral by the
-  amplification. That factor is about V/(2dv)=50 for the default dv and is
-  known before the call, and epsrel=tol/50 would cost 15% to 2.7 times more
-  nodes (the 1e-5 column), but it would change the default dI/dV by up to
-  5e-5 for no measured gain, so it was not built. Test:
+  where dI/dV moves from 0.3191234 to 0.3191091. The nmax at which the
+  current stops is the same under both rules (32 on the STM tip; the
+  other three stop at nmax_max, and the deep-subgap current at eV=0.031
+  warns that its sidebands did not converge by nmax_max=40, under both
+  rules). At the tol=5e-4 of the figure,
+  dI/dV moves by 2e-7, 2e-8 and 7e-7 relative at eV=0.2725, 0.1 and 0.2,
+  one point at a time with direct self-energies. The 51-point sweep of
+  the figure, with its shared fit, and `get_kappa` were not rerun, so the
+  figure was not regenerated.
+  The tolerance still has a floor that does not follow `tol`: the
+  absolute epsabs=1.49e-8 and the 50-panel cap. It is reached when epsrel*|I|
+  falls below epsabs: on the normal-normal junction dI/dV at tol=1e-7 and
+  1e-8 is the same number, equal to the reference to 1e-11. No call hit
+  the panel cap down to tol=1e-8 on the normal-normal and the first SC-SC
+  case (3.4 s and 30 s for dI/dV at fixed nmax, against 0.6 s and 23 s at
+  1e-3). `"adaptive_scipy"` at tol=1e-4 runs without a warning and agrees
+  with `"adaptive"` to 6e-6.
+  The formal bound on dI/dV is still `tol` times Ip/(Ip-Im), about 4% at
+  tol=1e-3 on the STM tip. It is not reached in these four cases: at
+  epsrel=1e-3 the real error of the current is 1e-6 to 1e-8, far below
+  the target, and dI/dV is within 5e-5, about 20 times inside `tol`. But
+  in none of them is the estimate fooled, and the failure that started
+  this item was one where it was. A `keldysh_didv` that tightens the
+  integral by the amplification was not built. The factor is about
+  V/(2dv)=50 for the default dv, so it is known before the call, and
+  epsrel=tol/50 would cost 15% to 2.7 times more nodes (the 1e-5 column)
+  and make dI/dV 40 to 200 times closer to the reference on the first two
+  cases. It would also move the default dI/dV by up to 5e-5, so it is a
+  decision for the maintainer, not made here. Test:
   `tests/keldysh/test_quadrature_follows_tol.py`, which fails with the old
   rule (dI/dV at tol=1e-5 is 4.5e-5 from the reference).
 
