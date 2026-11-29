@@ -142,6 +142,15 @@ def _bloch_data(h):
 _last_mesh = None # what the last Fermi search reconstructed, see _shift_from
 
 
+def forget_search():
+    """Drop the energies and eigenpairs the last Fermi search kept. The
+    mean-field loop calls it once its last density matrix and band energy
+    are done, so that the record, up to simplexdm.max_memory_gb, is not
+    held after the loop returns"""
+    global _last_mesh
+    _last_mesh = None
+
+
 def _shift_from(h,last,R,tolerance):
     """c when h is the Hamiltonian of the last Fermi search plus c times the
     identity, on the same mesh and at the same tolerance; None otherwise"""
@@ -181,8 +190,9 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
     the qtci density matrix: the triangle charge of the band energies
     reconstructed on the 2^R mesh, which is continuous in the Fermi
     level, so the filling is reached exactly on that mesh. The energies
-    and the eigenpairs are kept, so that the density matrix of h shifted
-    by this level does not diagonalize the same points again. For a
+    and the eigenpairs are kept, below simplexdm.max_memory_gb, until the
+    next search or forget_search(), so that the density matrix of h
+    shifted by this level does not diagonalize the same points again. For a
     Bogoliubov-de Gennes Hamiltonian the triangle weights are the step of
     exact diagonalization (see dmtk/simplexdm.py), so the count is the one
     of exact diagonalization on the normal state of the same 2^R x 2^R
@@ -191,7 +201,7 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
     keep_mesh=True also keeps the simplices of the mesh, for the one
     density matrix of h shifted by this level that follows (the loop of
     scftk.densitydensity passes it), so that they are built once per
-    iteration; the eigenpairs are kept in any case"""
+    iteration; the eigenpairs are kept with or without it"""
     global _last_mesh
     if h.has_eh:
         from ..spectrum import get_fermi4filling as get_fermi4filling_ed
@@ -213,6 +223,7 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
         _last_mesh = dict(R=R,tolerance=tolerance,es=es,eigen=eigen,
                 ranks=ranks,bloch=(data[0].copy(),data[1].copy()),
                 simplex_mesh=smesh if keep_mesh else None)
+    else: _last_mesh = None # nor the record of an earlier Hamiltonian
     return mu
 
 

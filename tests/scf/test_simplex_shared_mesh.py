@@ -181,3 +181,32 @@ def test_the_qtci_search_hands_its_simplices_to_one_density_matrix(
             counted=True)
     assert ndiag > 0
     assert dq._last_mesh["simplex_mesh"] is None
+
+
+def test_qtci_scf_does_not_hold_its_eigenpairs_after_it_returns():
+    """The eigenpairs the qtci Fermi search keeps for the density matrix
+    of the same iteration are dropped once the loop has its last density
+    matrix and band energy, as the triangle backend drops its own"""
+    from pyqula.qtcitk import densitymatrix_qtci as dq
+    from pyqula.scftk import densitydensity
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    np.random.seed(0)
+    scf = densitydensity.Vinteraction(h, U=2.0, filling=0.5, nk=8,
+            mf="antiferro", tol=1e-6, write=False, integration="qtci",
+            verbose=0)
+    assert scf.converged
+    assert dq._last_mesh is None
+
+
+def test_a_qtci_search_above_the_memory_cap_drops_an_earlier_record(
+        monkeypatch):
+    """A search whose eigenpairs are above simplexdm.max_memory_gb keeps
+    none, and does not leave the record of an earlier Hamiltonian alive"""
+    from pyqula.qtcitk import densitymatrix_qtci as dq
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    dq.get_fermi4filling_qtci(h, FILLING, nk=8)
+    assert dq._last_mesh is not None
+    monkeypatch.setattr(simplexdm, "max_memory_gb", 0.)
+    h.add_onsite(0.1)
+    dq.get_fermi4filling_qtci(h, FILLING, nk=8)
+    assert dq._last_mesh is None

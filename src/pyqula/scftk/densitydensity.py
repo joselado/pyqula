@@ -1032,6 +1032,10 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         from ..qtcitk.densitymatrix_qtci import band_energy_qtci
         etot = band_energy_qtci(h,nk=h.nk,
                 tolerance=kwargs.get("tolerance",1e-6))
+        # scf.dm above and this energy reused the eigenpairs of the last
+        # Fermi search, which are not needed past this point
+        from ..qtcitk.densitymatrix_qtci import forget_search
+        forget_search()
     elif integration=="triangle":
         # the band energy of the linear bands on the same simplices, with
         # the step at the Fermi level, as "ed" and "qtci" sum it
