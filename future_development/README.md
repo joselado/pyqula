@@ -137,6 +137,14 @@ already reached once.
   product and the precision of the thermal step were fixed, and the BSE
   string options were put on one registry each.
 
+- [`bug_audit_10.md`](bug_audit_10.md) -- the tenth sweep, 29 November 2026,
+  on the Andreev ratio kappa (`transporttk/kappa.py`, `kappa_jax.py` and their
+  callers), every finding run: 10 findings, none fixed yet. The two high ones:
+  `generate_HT` rebuilds a junction from its leads only, so the kappa of a
+  junction with a central region, a barrier or `extra_delta` is that of the bare
+  contact; and the jax path of `get_kappa_ratio` drops `delta=`, `temp=`,
+  `method=` and `component=`. It also lists what was checked and agreed.
+
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
   be made the other: three findings that are decisions rather than repairs (the
