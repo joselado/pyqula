@@ -222,7 +222,7 @@ def test_wrong_inputs_raise():
     with pytest.raises(ValueError,match="harmonic route"):
         h.get_ultracell(hs,onsite=0.1)
     with pytest.raises(ValueError,match="'ED', 'KPM'"):
-        u2.get_kdos_bands(kpath=[[0.,0.,0.]],mode="kpm",write=False)
+        u2.get_kdos_bands(kpath=[[0.,0.,0.]],mode="foo",write=False)
     with pytest.raises(NotImplementedError,match="supercell Hamiltonian"):
         u2.get_vev()
     with pytest.raises(NotImplementedError,match="supercell Hamiltonian"):

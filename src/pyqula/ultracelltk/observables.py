@@ -13,6 +13,7 @@ the expectation values are those of the supercell, site by site.
 import numpy as np
 
 from .. import filewrite
+from .. import keywords
 from ..dostk.eigtodos import calculate_dos
 from .basis import pad3
 from .matrix import (eigenstates, eigenvalues, nearest_eigenstates,
@@ -61,6 +62,7 @@ def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
     from ..kdos import write_kdos_bands
     write = filewrite.resolve(write,True) # the call, else the global switch
     check_delta(delta)
+    mode = keywords.canonical(mode,kdos_modes) # any case, as h.get_kdos_bands
     if mode not in kdos_modes:
         raise ValueError("unknown mode "+repr(mode)+" of the unfolded "
                 "spectral function of the ultracell; the accepted modes are "

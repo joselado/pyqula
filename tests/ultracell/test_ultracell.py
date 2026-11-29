@@ -570,3 +570,16 @@ def test_default_broadening_follows_the_folded_mesh():
         d1 = u.get_dos(energies=es,nk=nk,write=False)[1]
         d2 = u.get_dos(energies=es,nk=nk,delta=delta,write=False)[1]
         assert np.max(np.abs(d1-d2))<1e-12*np.max(d2)
+
+
+@pytest.mark.parametrize("mode",["ed","Kpm"])
+def test_kdos_bands_mode_in_any_case(mode):
+    """u.get_kdos_bands reads mode= in any case, as h.get_kdos_bands does"""
+    h,hs = modulated_honeycomb((4,3))
+    u = h.get_ultracell(hs)
+    p = np.array([0.13,0.29,0.])
+    es = np.linspace(-3.,3.,30)
+    kw = dict(kpath=[p],energies=es,delta=0.1,write=False)
+    a1 = u.get_kdos_bands(mode=mode,**kw)[2]
+    a2 = u.get_kdos_bands(mode=mode.upper(),**kw)[2]
+    assert np.allclose(a1,a2)
