@@ -407,7 +407,12 @@ def _sigma_jit(dE,ratio,vs,omegas,delta):
     The parallel loop runs over frequencies rather than over k-points so
     that each thread owns one output slice out[iw] -- no reduction and no
     race, and no (nk,nomega,3,3) temporary, which would dominate the
-    memory footprint on a fine mesh."""
+    memory footprint on a fine mesh.
+
+    This is the direct form of the sum, which redoes every product of
+    velocities at every frequency. The mesh sums use _sigma_sum, which
+    gives the same result faster; this one is kept as its reference in
+    tests/conductivity."""
     nk = dE.shape[0]
     n = dE.shape[1]
     nw = omegas.shape[0]
@@ -430,14 +435,87 @@ def _sigma_jit(dE,ratio,vs,omegas,delta):
     return 1j*out
 
 
+def _sigma_sum(dE,ratio,vs,omegas,delta):
+    """The same sum as _sigma_jit, with the same arguments and output,
+    but with the work that does not depend on the frequency done once.
+
+    The numerators M[p,ab] = ratio_nm v^a_nm v^b_mn are built a single
+    time, only for the band pairs p = (k,n,m) with ratio != 0 and only for
+    the Cartesian axes where the velocity is not identically zero (x and y
+    in a planar 2D cell, x in a straight chain). The loop over frequencies
+    is then a contiguous sum over p of M[p]/(w + i delta - dE[p])
+    (_sigma_pairs_jit). The components with an inactive axis are exactly
+    zero, as in _sigma_jit."""
+    nw = len(omegas)
+    act = [a for a in range(3) if np.any(vs[:,a]!=0.)] # nonzero velocities
+    comps = [(a,b) for a in act for b in act]
+    out = np.zeros((nw,3,3),dtype=np.complex128)
+    if not comps: return out
+    comps = np.array(comps,dtype=np.int64)
+    npair = np.count_nonzero(ratio) # the pairs that contribute
+    dEp,Mp = _numerators_jit(dE,ratio,vs,comps,npair)
+    s = _sigma_pairs_jit(dEp,Mp,np.asarray(omegas,dtype=np.float64),delta)
+    for (c,(a,b)) in enumerate(comps): out[:,a,b] = s[:,c]
+    return out
+
+
+@jit(nopython=True,cache=True)
+def _numerators_jit(dE,ratio,vs,comps,npair):
+    """The transition energies dEp[p] and the numerators Mp[p,c] =
+    ratio_nm v^a_nm v^b_mn, (a,b) = comps[c], of the npair band pairs
+    p = (k,n,m) with ratio != 0, in the order of the mesh, see _sigma_sum"""
+    nk = dE.shape[0]
+    n = dE.shape[1]
+    nc = comps.shape[0]
+    dEp = np.empty(npair,dtype=np.float64)
+    Mp = np.empty((npair,nc),dtype=np.complex128)
+    p = 0
+    for ik in range(nk): # loop over k-points
+        for i in range(n): # loop over bands
+            for j in range(n): # loop over bands
+                r = ratio[ik,i,j]
+                if r==0.: continue # switched off or unoccupied pair
+                dEp[p] = dE[ik,i,j]
+                for c in range(nc):
+                    Mp[p,c] = r*vs[ik,comps[c,0],i,j]*vs[ik,comps[c,1],j,i]
+                p += 1
+    return dEp,Mp
+
+
+@jit(nopython=True,parallel=True,cache=True)
+def _sigma_pairs_jit(dEp,Mp,omegas,delta):
+    """i sum_p Mp[p,c]/(w + i delta - dEp[p]) for every frequency w and
+    every column c, see _sigma_sum. The resolvent is written in real
+    arithmetic, (x - i delta)/(x^2 + delta^2) with x = w - dE, which
+    avoids a complex division per term. As in _sigma_jit the parallel loop
+    runs over frequencies, so each thread owns its output row."""
+    npair = dEp.shape[0]
+    nc = Mp.shape[1]
+    nw = omegas.shape[0]
+    d2 = delta*delta
+    out = np.zeros((nw,nc),dtype=np.complex128)
+    for iw in prange(nw): # parallel loop over frequencies
+        w = omegas[iw]
+        acc = np.zeros(nc,dtype=np.complex128)
+        for p in range(npair): # loop over the contributing band pairs
+            x = w - dEp[p]
+            inv = 1./(x*x + d2)
+            g = complex(x*inv,-delta*inv) # 1/(w + i delta - dE)
+            for c in range(nc): acc[c] += g*Mp[p,c]
+        out[iw] = acc
+    return 1j*out
+
+
 def _slab_size(n):
     """k-points per slab of the mesh sums with n bands: the velocities
-    (48 n^2 bytes per k-point) and the occupation weights with their
-    temporaries (about 41 n^2) of one slab fit in _slab_bytes, but a slab
-    is never smaller than one batch of the diagonalization, _kbatch, which
-    holds as much per k-point already and keeps the threads of the batched
-    eigh busy"""
-    return max(_kbatch,int(_slab_bytes//(100.*n*n)))
+    (48 n^2 bytes per k-point), the occupation weights with their
+    temporaries (about 41 n^2) and the numerators of _sigma_sum (up to
+    152 n^2, nine components in 3D) of one slab fit in _slab_bytes, with
+    a margin, but a slab is never
+    smaller than one batch of the diagonalization, _kbatch, which holds as
+    much per k-point already and keeps the threads of the batched eigh
+    busy"""
+    return max(_kbatch,int(_slab_bytes//(300.*n*n)))
 
 
 def _mesh_sum(h,ks,window,degeneracy_tol,term):
@@ -478,7 +556,7 @@ def _sigma_grid(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
         ratio,dE = _response_weights(es,T,degeneracy_tol*scale,
                 intraband=intraband,interband=interband)
         parallel.set_num_threads() # set the number of threads for numba
-        return _sigma_jit(dE,ratio,vs,energies,delta)
+        return _sigma_sum(dE,ratio,vs,energies,delta)
     sigma,cellvol = _mesh_sum(h,ks,window,degeneracy_tol,term)
     return sigma/(len(ks)*cellvol) # (1/V) sum_k, with V = N_k * V_cell
 
