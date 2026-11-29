@@ -131,7 +131,9 @@ already reached once.
   left open and the defects the sweep saw but did not file (among them
   `Embedding.ldos` running at E=0 when given the old `e=`); its section lists
   the small things still open after it (the corner wrap, the batched BSE
-  block at many threads, the default nk of a 2D embedding at small delta).
+  block at many threads). The default of a 2D embedding at small delta was
+  closed after it: adaptive by default, and a mesh tied to delta where one
+  is used.
   The legacy Hubbard and Coulomb loops, which could not run, were deleted.
   In the evening `Geometry.__radd__`, the absolute cutoff of a MultiHopping
   product and the precision of the thermal step were fixed, and the BSE
