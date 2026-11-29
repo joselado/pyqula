@@ -232,10 +232,10 @@ an entry says otherwise, so the ratios are what matters.
   `Embedding.multidos` and `embedding.dos_impurity` go through it: 1.2 to 1.3
   times faster on four-orbital diamond at `nk=40` and 2.6 to 2.7 times on a
   16-orbital cubic supercell with a modulation and a defect at `nk=24`
-  (`multildos` from 20.1 s to 7.7 s), the same maps to $10^{-15}$. Open: the
-  two-line edit of `get_dos(mode="Green", gmode="triangle")`, which waits
-  because `dos.py` holds other uncommitted work (it was checked on a copy, to
-  $7.6\times10^{-16}$), and the density-matrix contour of a triangle embedding,
+  (`multildos` from 20.1 s to 7.7 s), the same maps to $10^{-15}$. The
+  two-line edit of `get_dos(mode="Green", gmode="triangle")` landed in
+  ce62a2ca (`dos._mode_green` goes through `green.green_operator_batch`). Open:
+  the density-matrix contour of a triangle embedding,
   which evaluates complex energies on an adaptive contour and cannot use the
   triangle mode at all. Record in `qtci_dos_green.md`.
 - **The 3D triangle Green's function keeps every band projector of the mesh**

@@ -184,7 +184,9 @@ work. This file keeps what was fixed, what was measured, and what is still open.
 
 Nothing is open. The README impurity figures `images/single_vacancy.png` and
 `images/single_YSR.png` were regenerated on 29 November 2026 with
-`nk=400` (converged to 5e-7 at `delta=1e-3`). The vacancy map is hardly
+`nk=400`: the single-YSR map (gapped, `delta=1e-3`) is converged to 5e-7, and
+the vacancy map (a honeycomb metal at `delta=1e-2`) changes by 7e-4 of its
+maximum from nk=400 to nk=800. The vacancy map is hardly
 changed; the YSR map changed, because the old one was drawn at E=0 and not
 at the in-gap energy.
 

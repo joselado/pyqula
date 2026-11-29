@@ -1212,7 +1212,11 @@ realistic case, one core against the unchanged tree.
   at E=0. The vacancy and single-YSR figures were regenerated at nk=400 (5f8d6264);
   the YSR parity-switching section of the README was removed (4231e7e8).
 
-The unfiled defects of the section below were fixed too, each reproduced first:
+Five of the defects the section below names without filing were fixed, each
+reproduced first. Not taken: the absolute 1e-6 drop of
+multihopping.multiply_hopping_dict, Geometry.__radd__, the 'line of band touchings'
+error of superfluid_weight_decomposition on a 3x3 honeycomb supercell (a documented
+limit), and the items whose text the section cuts with [...].
 
 - magnetism.compute_magnetization returns a real mz (0f3fd0f2).
 - chitk/pmrkky.rkky_atom runs (8795408a): the guard read h for hin, and a dead loop
@@ -1230,6 +1234,22 @@ The unfiled defects of the section below were fixed too, each reproduced first:
   mesh, endpoint=False (ce028966). Their O(1/nk) bias is gone, so their results move
   at that order: each doubling of nk now shrinks the change by 20, 28 and 580 times,
   against 2 before.
+
+### Changes a user sees, third pass
+
+- `Embedding.ldos`, `get_ldos`, `dos` and `get_dos` refuse `e=` with a TypeError
+  naming `energy=`; before, they ran at energy 0.
+- `dos1d_ewindow`, `dos2d_ewindow` (use_green=False) and `surface2bulk` move at
+  O(1/nk), since k=0 is no longer counted twice.
+- `chi.chargechi` and its row and reciprocal forms honour `temp=`; a level at the
+  Fermi energy is half filled; `chargechi_reciprocal` orders the sites along x.
+- `get_sublattice` colours a cell whose parts are bonded only across the boundary
+  consistently, and colours a site bonded only to the next cells, where it raised.
+- `magnetism.compute_magnetization` returns a real mz; the quantics BSE takes
+  `nk=[n,n]`.
+- The README section on the YSR parity switching, `images/YSR.png` and
+  `examples/readme_examples/YSR/` are removed; the vacancy and single-YSR figures are
+  regenerated.
 
 ### Still open after the third pass
 
