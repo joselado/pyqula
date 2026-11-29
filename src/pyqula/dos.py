@@ -583,7 +583,11 @@ def autodos(h,auto=True,write=None,**kwargs):
 
 def bulkandsurface(h1,energies=np.linspace(-1.,1.,100),operator=None,
                     delta=0.01,hs=None,nk=30,write=None):
-  """Compute the DOS of the bulk and the surface"""
+  """DOS of the bulk and of the surface, averaged over nk random k-points.
+  Returns (energies, bulk DOS, surface DOS), in the same order as the
+  columns of DOS_BULK_SURFACE.OUT. operator is None for the trace of the
+  Green's function, a matrix A for -Im Tr(G A), or a callable
+  operator(g,k=k) returning the value for the Green's function g"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   tr = timing.Testimator("KDOS") # generate object
   ik = 0
@@ -596,20 +600,20 @@ def bulkandsurface(h1,energies=np.linspace(-1.,1.,100),operator=None,
     outs = green.surface_multienergy(h1,k=k,energies=energies,delta=delta,hs=hs)
     ie = 0
     for (energy,out) in zip(energies,outs): # loop over energies
-      # compute dos
-      ig = 0
-      for g in out: # loop
-        if operator is None: d = -np.trace(g).imag # only the trace 
+      # surface_multienergy gives the surface Green's function first
+      (gsurf,gbulk) = out
+      for (ig,g) in enumerate([gbulk,gsurf]): # bulk first, then surface
+        if operator is None: d = -np.trace(g).imag # only the trace
         elif callable(operator): d = operator(g,k=k) # call the operator
-        else:  d = -np.trace(g*operator).imag # assume it is a matrix
+        else: d = -np.trace(g@operator).imag # a matrix, -Im Tr(G A)
         dosout[ig,ie] += d # store
-        ig += 1 # increase site
       ie += 1 # increase energy
   # write in file
   dosout/=nk # normalize
+  (dosbulk,dossurf) = dosout
   if write:
-    np.savetxt("DOS_BULK_SURFACE.OUT",np.array([energies,dosout[0],dosout[1]]).T)
-  return energies,dosout[0],dosout[1]
+    np.savetxt("DOS_BULK_SURFACE.OUT",np.array([energies,dosbulk,dossurf]).T)
+  return energies,dosbulk,dossurf
 
 
 
