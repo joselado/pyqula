@@ -224,8 +224,16 @@ def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
                 "implemented in the Nambu basis")
     sx = H.get_operator("sx") # spin operator, eigen +-1
     sy = H.get_operator("sy") # spin operator, eigen +-1
-    sz = H.get_operator("sz") # spin operator, eigen +-1
-    v = np.array(v) # convert to array
+    # the ladder operators, and the transverse vertex of the RPA, are those
+    # of the z axis. v used to be taken and ignored, so v=[1,0,0] gave the
+    # response about z without a word
+    v = np.array(v,dtype=float) # convert to array
+    nv = np.sqrt(v.dot(v))
+    if nv==0. or np.max(np.abs(v/nv - np.array([0.,0.,1.])))>1e-10:
+        raise ValueError("spinchi_ladder gives the S+ S- response about "
+            "the z axis only, and got v="+str(list(v))+"; rotate the spin "
+            "of the Hamiltonian so that the axis is z, or use "
+            "get_spinchi_full for every spin component")
     # this is not finished yet
     sp = (sx + 1j*sy)/2. # ladder operator
     sm = (sx - 1j*sy)/2. # ladder operator
