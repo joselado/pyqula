@@ -1224,6 +1224,20 @@ _FIXED_QUAD_PANEL_WIDTH = 0.006
 _FIXED_QUAD_MIN_PANELS = 6
 _FIXED_QUAD_ORDER = 16
 
+# Relative tolerance of the adaptive quasienergy integral at the default
+# tol. A tighter tol of dc_current tightens it to tol, a looser one does
+# not loosen it (see `_quadrature_epsrel`).
+_QUAD_EPSREL = 1e-3
+
+
+def _quadrature_epsrel(tol):
+    """Relative tolerance of the adaptive quasienergy integral for a
+    dc_current called with `tol`: min(1e-3, tol). The default tol=1e-3
+    gives exactly the 1e-3 used before the two were tied, so the default
+    call is unchanged, and a loose tol (1e-2 or 5e-2, used for cheap
+    sweeps) keeps 1e-3 instead of an integral looser than before."""
+    return min(_QUAD_EPSREL, tol)
+
 
 @lru_cache(maxsize=8)
 def _gauss_legendre_rule(order):
@@ -1380,8 +1394,9 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     this automatic, single-call-sized default.
 
     `fixed_nmax`, if given, skips the adaptive nmax search entirely and
-    solves the chain once at exactly this nmax (nmax/nmax_max/tol/
-    min_consecutive/nmax_growth are all ignored). For sharing across a
+    solves the chain once at exactly this nmax (nmax/nmax_max/
+    min_consecutive/nmax_growth are ignored, and `tol` only sets the
+    tolerance of the quasienergy integral, see below). For sharing across a
     finite-difference pair (see transporttk.didv.keldysh_didv): the two
     biases differ by only `2*dv` (~1-2% of voltage), so their converged
     nmax is almost always identical, and same-nmax differencing also
@@ -1398,7 +1413,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     `keldyshtk.quadrature.adaptive_quad_batch`: the same 21-point
     Gauss-Kronrod rule with the same embedded QUADPACK error estimator
     `scipy.integrate.quad` uses, at the same tolerance (`limit=50,
-    epsrel=1e-3, epsabs=1.49e-8`), but with the refinement loop
+    epsrel=min(1e-3,tol), epsabs=1.49e-8`), but with the refinement loop
     restructured so that every panel awaiting evaluation in a round is
     evaluated in ONE batched `current_integrand_batch` call instead of one
     scalar Python callback per node. Its node set can differ across nmax
@@ -1436,6 +1451,20 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     (from 630), 5418 on the worst-accuracy case (from 3906) and 252 on the
     normal-normal junction (from 84), the currents moving by 7e-4, 5e-8
     and 2e-6 relative.
+
+    The relative tolerance of the quasienergy integral follows `tol`:
+    epsrel=min(1e-3,tol) (`_quadrature_epsrel`), for "adaptive" and
+    "adaptive_scipy" alike; "fixed" has no tolerance and ignores it. The
+    default tol=1e-3 gives the 1e-3 used before the two were tied, so the
+    default call returns the same numbers bit for bit, and a looser tol
+    keeps 1e-3. Before, the integral stayed at 1e-3 for any tol, and a
+    tight tol only tightened the sideband loop. Measured at fixed nmax
+    against a fine composite Gauss-Legendre reference, the error of the
+    finite-difference dI/dV of `keldysh_didv` at epsrel=1e-3, 1e-4 and
+    1e-5 was 4.5e-5, 7e-6 and 2e-7 on the normal-normal junction (126,
+    210 and 336 nodes for the pair of currents) and 4.6e-5, 1.2e-6 and
+    1.1e-6 on the STM tip of the user guide (1302, 1554 and 1848 nodes).
+    The SC-SC cases were already at 1e-6 or below at 1e-3.
 
     As with `"fixed"`, the `prange` parallelism inside the batched chain
     solver only delivers multi-threaded scaling in a single-process call:
@@ -1564,6 +1593,8 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
         raise ValueError("quadrature must be 'adaptive', 'fixed' or "
                           f"'adaptive_scipy', got {quadrature!r}")
 
+    epsrel = _quadrature_epsrel(tol)
+
     def integral(nmax):
         if quadrature == "fixed":
             nodes, weights = _fixed_quasienergy_nodes(
@@ -1584,7 +1615,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
             # so a near-zero current stops refining at the same absolute
             # floor the previous implementation did).
             val, _, info = adaptive_quad_batch(
-                fb, 0., abs(voltage), epsrel=1e-3, epsabs=1.49e-8, limit=50,
+                fb, 0., abs(voltage), epsrel=epsrel, epsabs=1.49e-8, limit=50,
                 full_output=True)
             if not info["converged"]:
                 # scipy.integrate.quad raised its own IntegrationWarning
@@ -1593,14 +1624,14 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
                 warnings.warn(
                     "keldysh.dc_current: the quasienergy quadrature hit its "
                     f"{info['npanels']}-panel limit without reaching "
-                    f"epsrel=1e-3 at voltage={voltage}, nmax={nmax}")
+                    f"epsrel={epsrel} at voltage={voltage}, nmax={nmax}")
             return val
         f = lambda e: current_integrand(ht, voltage, e, nmax, tauz,
                                          delta=delta, temperature=temperature,
                                          cache=cache, system=system,
                                          selfenergy_qtci=selfenergy_qtci,
                                          chain_consts=chain_consts)
-        val, _ = quad(f, 0., abs(voltage), limit=50, epsrel=1e-3)
+        val, _ = quad(f, 0., abs(voltage), limit=50, epsrel=epsrel)
         return val
 
     if fixed_nmax is not None:
