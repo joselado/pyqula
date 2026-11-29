@@ -137,7 +137,6 @@ def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     at every q of the mesh and averaged afterwards, see
     _local_rpa_response"""
     from ..chi import chiAB # get response function
-    nop = len(ops) # number of operators
     if V is not None and q is None: # the local dressed response
         if mode_rpa=="vectorized" and (pAs is None or pBs is None):
             pAs,pBs = build_ops_projectors(h,ops) # once, not at every q
@@ -145,6 +144,11 @@ def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
                     V=V,pAs=pAs,pBs=pBs,q=qi,**kw),**kwargs)
     # storage for the full response
     if mode_rpa=="sequential": # one by one
+        if ops is None:
+            raise ValueError("the sequential mode_rpa of chi_ops_RPA builds "
+                    "the response operator by operator, so it needs ops; "
+                    "pAs and pBs alone are only read by the vectorized one")
+        nop = len(ops) # number of operators
         chis = [[None for i in range(nop)] for j in range(nop)]
         for i in range(nop): # loop over first operator
             for j in range(nop): # loop over second operator
