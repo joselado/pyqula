@@ -493,11 +493,12 @@ that weight switched off:
 
 With the weight kept, the difference is largest at the lowest frequency, $\omega=0.1$, and
 is 4.6e-4 and 1.6e-3 above $\omega=1$ at $T=0.05$ and 0.1. In a non-collinear state
-$S^+$ has an element between a state and itself, which is how the weight enters. The
-Goldstone residual of the thermal operator is 1e-11 at every $T$.
-`rho="kpm"` at $T=0.1$ gives $\rho_0$ to 8.6e-4, 2.2e-4, 5.7e-5 and 1.4e-5 at npol 150,
+$S^+$ has an element between a state and itself, which is how the weight enters. On a
+collinear saturated ferromagnet (U=3, 40 sites at $T=0.05$ and 20 sites at $T=0.1$) the
+unchanged ladder agrees to 1.0e-9 and 1.2e-9. The Goldstone residual of the thermal operator is 1e-11 at every $T$.
+`rho="kpm"` at $T=0.1$, on the 12-site ring at 3 hops, gives $\rho_0$ to 8.6e-4, 2.2e-4, 5.7e-5 and 1.4e-5 at npol 150,
 300, 600 and 1200: the Jackson kernel smooths the Fermi function and the error falls as
-$1/n_{pol}^2$.
+$1/n_{pol}^2$. The response with `rho="kpm"` at $T>0$ was not measured.
 
 **Two metallic rings.** Both have a closed shell at $T=0$, so that $\rho_0$ is defined
 there. The momentum is $q=4\pi/N$, $\delta=0.1$ unless stated, the ferromagnet has its
@@ -534,12 +535,15 @@ to $T=0.1$), and from 8 hops on it falls as $e^{-R/\ell}$. The rate $1/\ell$, fr
 | $\delta=0.1$ | 0.20 | 0.30 | 0.43 | 0.70 |
 | $\delta=0.2$ | 0.48 | | 0.65 | |
 | $\pi T/v_F$ | 0 | 0.13 | 0.25 | 0.51 |
-| decay rate of $\rho_0$ | 0 | 0.10 | 0.24 | 0.42 |
+| decay rate of $\rho_0$ | 0.04 | 0.10 | 0.24 | 0.42 |
 
 So at $T=0$ the error does decay, but only through the broadening, as inside the
 continuum of the insulator. $T$ adds a rate close to $\pi T/v_F$, the decay rate of the
 thermal $\rho_0$: at $\delta=0.1$ the added rate is 0.10, 0.23 and 0.50 at $T=0.05$, 0.1
-and 0.2. The plan's "X decays at finite temperature" holds, with the length
+and 0.2. At $\delta=0.2$ it is 0.17 at $T=0.1$, the one point that fits $\pi T/v_F=0.25$
+poorly. These rates come from one ring and one $q$. On 40 sites ($q$ twice as large) the
+error at the same $T$, $\delta$ and radius is 3 to 8 times larger: 7.1e-2 at 9 hops,
+$T=0.2$ and $\delta=0.1$. The plan's "X decays at finite temperature" holds, with the length
 $v_F/(\pi T)$, 4 sites at $T=0.1$. At $\delta=0.05$ and $T=0.1$ the error is still 1.3e-2
 at 16 hops. The worst frequency is 0.05 to 0.2, at the continuum.
 
@@ -560,8 +564,22 @@ exponentially at $T=0$, at every frequency, although $\rho_0$ does not:
 
 The minority band is empty, so the spin-flip electron has no Fermi surface. A probable
 reason is that below the continuum it propagates at energies below its band, where its
-propagator decays exponentially. That is not derived. The ring at $T=0.05$ was not
-finished.
+propagator decays exponentially. That is not derived. The 40-site ring of the same model
+(9 electrons, $q=4\pi/40$) does not show it. Without the projection its error below the
+continuum is 0.22, diverges, 0.10 and 1.4e-2 at 2, 4, 6 and 8 hops at $T=0$, and at
+$T=0.05$ the recursion diverged at 4 hops too. Why the two rings differ is not known.
+The 100-site ring at $T=0.05$, without the projection, below the continuum:
+
+| radius (hops) | 2 | 4 | 6 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|
+| $\rho_0$ dropped | 9.5e-2 | 3.9e-2 | 3.9e-2 | 1.8e-2 | 1.2e-2 | 9.1e-3 |
+| below the continuum | 3.8e-3 | 4.6e-4 | 2.3e-5 | 2.7e-7 | 2.2e-9 | 1.0e-11 |
+| in the continuum | 1.3e-2 | 4.9e-3 | 9.7e-4 | 3.1e-4 | 2.2e-5 | 3.1e-6 |
+| largest Im | 5.5e-15 | 5.4e-2 | | | | |
+
+So at $T=0.05$ it converges as at $T=0$. At 4 hops its spectrum has Im 5.4e-2, as on the
+40-site ring, but here the response does not see it. So the complex modes are on both
+rings, and what differs is their weight in this response.
 
 **Complex frequencies.** The dense spectrum of the truncated $L$, on rings of 40 sites
 (the 80-site ring is too large for it), largest $|{\rm Im}\,\omega|$:
@@ -580,9 +598,9 @@ In the paramagnet the operator without the projection had complex frequencies on
 (6 hops at $T=0$), and none at $T=0.1$. In the ferromagnet it had them at 4 to 8 hops,
 at $T=0$ and at $T=0.05$, with Im up to 9.5e-2, about $\delta$. The projection lowers them
 to 1.5e-3 at $T=0$, but at $T>0$ it is refused, so a thermal ferromagnet keeps them: the
-recursion diverged at 4 hops, and at 6 and 8 hops it went through only because Im is
-below $\delta=0.1$. On the 100-site ring at $T=0$ none of the seven recursions
-without the projection diverged.
+recursion diverged at 4 hops on the 40-site ring, and at 6 and 8 hops it went through only
+because Im is below $\delta=0.1$. On the 100-site ring none of the recursions without the
+projection diverged, at $T=0$ or 0.05, although Im is 5.4e-2 at 4 hops there too.
 
 **Verdict.** Finite temperature works as the plan said, with the length $v_F/(\pi T)$,
 and with `project=False`, which is the only meaningful choice at $T>0$. At low

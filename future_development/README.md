@@ -877,7 +877,9 @@ already reached once.
   documentation. A finite temperature was added on 29 November
   (`T=`, with `project=False` only, since the projection needs an
   idempotent density matrix). It agrees with the thermal pair-basis ladder
-  to 1e-8, and in a metal the truncated response converges with a rate
+  to 1e-8 once the weight that ladder gives degenerate pairs is switched off
+  (with it, 5e-2 at T=0.1 on a spiral), and to 1e-9 as it is on a collinear
+  ferromagnet. In a metal the truncated response converges with a rate
   close to $\pi T/v_F$ plus a part set by the broadening. The projection
   fails in a metal, and a ferromagnet keeps complex frequencies of the order
   of the broadening without it.

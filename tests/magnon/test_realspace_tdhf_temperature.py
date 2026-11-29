@@ -9,7 +9,9 @@ idempotent rho0 and is refused at T>0. What is checked here:
 
   - with no truncation, the thermal response is the one of the pair-basis
     ladder of chitk/pairchi.py at the same temperature, which shares no
-    code with it, on a metallic ring with a non-collinear state;
+    code with it, on a metallic spiral (with the weight pairchi gives the
+    degenerate pairs switched off) and on a collinear ferromagnet (as it
+    is);
   - the error of the truncated response of a metal at T>0 falls with the
     radius;
   - a mean field converged at T has its Goldstone mode in the operator of
@@ -66,6 +68,30 @@ def test_the_thermal_operator_is_the_pair_basis_ladder(T, monkeypatch):
             lambda f, T: np.zeros(len(f)))
     Sm = np.array([[0., 0.], [1., 0.]], dtype=np.complex128)
     # pairchi puts the pole of a transition e_a - e_b at -w
+    _, R = pairchi.pair_chi_rpa(h, q=[0., 0., 0.], energies=-es, delta=0.1,
+            nk=1, T=T, ops=[Sm], opsB=[Sm.T.copy()])
+    ph = np.exp(1j*E.positions@np.array(q))
+    ref = np.einsum("i,wij,j->w", np.conj(ph), R, ph)
+    assert np.max(np.abs(chi - ref)) < 1e-6*np.max(np.abs(ref))
+
+
+def test_the_thermal_collinear_ferromagnet_is_the_unchanged_ladder():
+    """A saturated ferromagnetic ring, collinear along z. S^+ has no element
+    between a state and itself, so the i delta f' weight of pairchi does
+    not enter chi_{S^- S^+}, and the ladder is compared as it is (measured
+    1.2e-9 of the peak)"""
+    T = 0.1
+    g = geometry.chain().get_supercell(20)
+    h0 = g.get_hamiltonian()
+    mf = h0.copy()
+    mf.add_exchange([0., 0., 0.5]) # on the guess only
+    h = VJinteraction(h0, filling=5/40., mf=mf, nk=1, mix=0.3, tol=1e-11,
+            maxiter=5000, T=T, U=3.0).hamiltonian
+    E = TruncatedTDHF(h, project=False, T=T)
+    q = [2*np.pi*2/20, 0., 0.]
+    es = np.linspace(0.1, 3., 10)
+    chi = E.spin_response(q=q, energies=es, delta=0.1)
+    Sm = np.array([[0., 0.], [1., 0.]], dtype=np.complex128)
     _, R = pairchi.pair_chi_rpa(h, q=[0., 0., 0.], energies=-es, delta=0.1,
             nk=1, T=T, ops=[Sm], opsB=[Sm.T.copy()])
     ph = np.exp(1j*E.positions@np.array(q))
