@@ -156,8 +156,8 @@ def test_a_3d_embedding_takes_the_tetrahedra_by_default():
     dimension, which stops in 3d, so a 3d Embedding raised unless the mode
     was set by hand. A 3d crystal takes the tetrahedra by default: the
     density matrix of a pristine insulator, one band of two occupied, is
-    Hermitian with trace one up to the tails of the broadening, and a 2d
-    crystal keeps the renormalization"""
+    Hermitian with trace one up to the tails of the broadening. A 2d
+    crystal takes the adaptive integral (bug_audit_9.md #78)"""
     h = geometry.diamond_lattice_minimal().get_hamiltonian(has_spin=False)
     h.add_sublattice_imbalance(1.0)
     eb = embedding.Embedding(h)
@@ -166,4 +166,4 @@ def test_a_3d_embedding_takes_the_tetrahedra_by_default():
     assert np.max(np.abs(dm - dm.conj().T)) < 1e-8
     assert abs(np.trace(dm).real - 1.) < 1e-2
     h2 = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    assert embedding.Embedding(h2).gf_mode == "renormalization"
+    assert embedding.Embedding(h2).gf_mode == "adaptive"

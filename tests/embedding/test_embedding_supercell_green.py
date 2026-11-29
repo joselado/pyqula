@@ -79,7 +79,10 @@ def test_a_2d_supercell_matches_the_k_sum_at_a_large_delta(lattice):
 def test_the_local_green_function_does_not_depend_on_nsuper(lattice):
     """Every cell of a pristine supercell has the Green's function of the
     unit cell, and with a defect the defective cell has the same Green's
-    function for every nsuper, since the embedding is exact"""
+    function for every nsuper, since the embedding is exact. On the
+    k-mesh of gf_mode="renormalization" the two take the same mesh, so they
+    agree to round-off; the adaptive default of 2d agrees to its tolerance
+    (test_embedding_default_mesh.py)"""
     h = _complex(getattr(geometry, lattice)().get_hamiltonian())
     d = h.intra.shape[0]
     mv = np.array(h.get_dense().intra) # a potential on the first site
@@ -88,10 +91,11 @@ def test_the_local_green_function_does_not_depend_on_nsuper(lattice):
     local = [] # the nsuper=1 Green's function, pristine and defective
     for m in [None, mv]:
         eb = embedding.Embedding(h, m=m)
-        g1 = eb.get_gf(energy=0.4, delta=1e-3, nsuper=1)
+        eb.gf_mode = "renormalization" # the same mesh, nk=100, in 2d
+        g1 = eb.get_gf(energy=0.4, delta=1e-3, nsuper=1, nk=100)
         local.append(g1)
         for nsuper in [2, 3]:
-            g = eb.get_gf(energy=0.4, delta=1e-3, nsuper=nsuper)
+            g = eb.get_gf(energy=0.4, delta=1e-3, nsuper=nsuper, nk=100)
             n = nsuper**h.dimensionality # cells in the supercell
             if m is None: cells = range(n) # every cell
             else: # the defective one, see embedding.onsite_supercell
@@ -182,6 +186,7 @@ def test_with_longer_hoppings_the_defect_does_not_depend_on_nsuper(case):
     mv[0, 0] += 1.
     mv[1, 1] += 1.
     eb = embedding.Embedding(h, m=mv)
+    eb.gf_mode = "renormalization" # the mesh of nk=30, not the adaptive default
     g1 = eb.get_gf(energy=0.4, delta=1e-3, nsuper=1, nk=30)
     for nsuper in [2, 3]:
         g = eb.get_gf(energy=0.4, delta=1e-3, nsuper=nsuper, nk=30)

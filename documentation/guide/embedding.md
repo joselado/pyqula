@@ -57,10 +57,15 @@ system, a strong enough defect gives a bound state inside the gap, and its
 LDOS is localized around the defect.
 
 In one dimension the Green's function of the window is computed exactly, so
-the result does not depend on `nk`. In two dimensions `nk` is the number of
-k-points along one lattice vector, and it has to resolve the broadening. So
-when you make `delta` smaller, make `nk` larger, and compare two values of
-`nk`. The call also writes `LDOS.OUT`; pass `write=False` to avoid it.
+the result does not depend on `nk`. In two dimensions we sum over the
+momentum along one lattice vector. A small `delta` makes the Green's
+function sharp in momentum, so by default this sum is an adaptive
+integration, which puts more points where the function is sharp. You do not
+have to choose `nk` then. With `eb.gf_mode = "renormalization"` the sum is
+on a fixed mesh of `nk` points instead. By default the mesh has $8/\delta$
+points, and at least 100. For hoppings of order one this gives the Green's
+function to about $10^{-3}$, and a value of `nk` that you pass is used as it
+is. The call also writes `LDOS.OUT`; pass `write=False` to avoid it.
 
 ![Local density of states around a single onsite defect in an infinite chain, as a function of position and energy.](img/embedding_ldos.png#only-light)
 ![Local density of states around a single onsite defect in an infinite chain, as a function of position and energy.](img/embedding_ldos-dark.png#only-dark)
