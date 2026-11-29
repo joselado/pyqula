@@ -104,19 +104,14 @@ def chargechi_reciprocal(h,i=None,
         raise ValueError("the reciprocal-space charge susceptibility is only "
                 "implemented for 0d Hamiltonians")
     if i is None: i = h.geometry.get_central(1)[0]
-    # compute correlators
-    cs = chargechi_row(h,es=es,delta=delta,**kwargs) 
-    # get the distances
-    dx = np.abs(h.geometry.r[:,0] - h.geometry.r[i,0])
-    # now do the interpolation
-    from scipy.interpolate import interp1d
-    xs = np.linspace(0.,np.max(dx),len(dx))
-    cs = np.array([interp1d(xs,ic)(xs) for ic in cs.T]).T
-#    if len(cs)!=len(h.geometry.r[:,0]): raise
+    # the correlators of the site i with every site; i was resolved and
+    # then not passed, so this was the row of site 0 whatever i was. The
+    # interpolation that followed evaluated on the points it was built
+    # on, a no-op, and is gone: the transform runs over the site index
+    cs = chargechi_row(h,i=i,es=es,delta=delta,**kwargs)
     freq = np.fft.fftfreq(len(cs[:,0])) # get the frequencies
     # perform the fourier transform
     fcs = np.array([np.fft.fft(ic) for ic in cs.T])
-    print(fcs.shape,es.shape,freq.shape)
     if write:
       fo = open("CHIK.OUT","w")
       for i in range(len(freq)):
