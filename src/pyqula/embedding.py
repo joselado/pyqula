@@ -175,14 +175,18 @@ def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
 
   nk: the k-mesh of a mode that sums over one ("renormalization" in 2d,
       "full", the generator, the tetrahedra). By default k_mesh(delta)
-      per direction, and 50 for the tetrahedra of a 3d crystal; the
-      default mode, "adaptive", does not read it."""
+      per direction for "renormalization" and "full", and 50 for the
+      tetrahedra of a 3d crystal and for the generator, whose nk^2
+      eigenvectors are all kept; the default mode, "adaptive", does not
+      read it."""
   silent = not verbose # print the progress if verbose
   write = filewrite.resolve(write,True) # the call, else the global switch
+  from .greentk.selfenergy import _selfenergy_modes
+  if mode=="adaptative": mode = "adaptive" # as bloch_selfenergy reads it
+  mode = keywords.canonical(mode,_selfenergy_modes) # any case
   if nk is None: # tied to the broadening, see k_mesh
-      if mode=="triangle": nk = 50
-      elif use_generator or mode in ("renormalization","full"):
-          nk = k_mesh(delta)
+      if mode=="triangle" or use_generator: nk = 50 # as they were
+      elif mode in ("renormalization","full"): nk = k_mesh(delta)
       else: nk = nk_floor # not read by the adaptive integral
   if vc is None: vc = h.intra  # assume perfect
   iden = np.identity(h.intra.shape[0],dtype=np.complex128)
