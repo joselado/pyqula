@@ -795,15 +795,26 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         # scipy default (6e-6) and broyden1 and linear 100*maxerror, while
         # the loop was marked converged, so a BdG state stopped short of
         # its charge was told it had no gap
+        # the scipy solvers stop at maxiter iterations of their own, and
+        # raise NoConvergence there; the last iterate is kept, and the
+        # residual check below then says the loop did not converge, as it
+        # does for the plain loop and broyden_mixing. Without maxiter they
+        # ran up to scipy's 100*(x.size+1) iterations whatever was asked
+        sp_kwargs = dict(f_tol=maxerror)
+        if maxiter is not None: sp_kwargs["maxiter"] = maxiter
+        from scipy.optimize import NoConvergence
+        def run_scipy(solve,*args,**kwargs):
+            try: return solve(*args,**kwargs,**sp_kwargs)
+            except NoConvergence as e: return e.args[0]
         if solver=="krylov":
             from scipy.optimize import newton_krylov
-            x = newton_krylov(fsol,x0,rdiff=1e-3,f_tol=maxerror) # use the solver
+            x = run_scipy(newton_krylov,fsol,x0,rdiff=1e-3) # use the solver
         elif solver=="anderson":
             from scipy.optimize import anderson
-            x = anderson(fsol,x0,f_tol=maxerror) # use the solver
+            x = run_scipy(anderson,fsol,x0) # use the solver
         elif solver=="broyden1":
             from scipy.optimize import broyden1
-            x = broyden1(fsol,x0,f_tol=maxerror) # use the solver
+            x = run_scipy(broyden1,fsol,x0) # use the solver
         elif solver=="linear":
             # scipy's linearmixing steps x -> x - alpha*F(x) with the
             # Jacobian taken as -1/alpha, the convention of F(x)=g(x)-x.
@@ -813,7 +824,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
             # alpha=-mix makes the step x + mix*(g(x)-x), the plain loop
             from scipy.optimize import linearmixing
             if mix is None: mix = 0.3 # as the plain loop
-            x = linearmixing(fsol,x0,alpha=-mix,f_tol=maxerror)
+            x = run_scipy(linearmixing,fsol,x0,alpha=-mix)
         elif solver=="broyden_mixing":
             # regularized, limited-memory multisecant Broyden mixing
             # (arXiv:0801.3098) -- see scftk/broydenmixing.py's
@@ -840,7 +851,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
             scf.converged = converged # store convergence flag
             scf.iterations = ite
             scf.residual = np.max(np.abs(x - fnew(scf))) # reached error
-        else: # the scipy solvers raise NoConvergence when they fail
+        else: # the scipy solvers, stopped by maxiter or converged
             scf.residual = np.max(np.abs(x - fnew(scf))) # reached error
             # the residual of the last evaluation, at the tolerance the
             # solver was given (fsol of x is evaluated once more above)
