@@ -10,13 +10,12 @@ def add_peierls(h,mag_field,**kwargs):
 
 
 
+def _orbitals_per_site(h):
+    """Number of orbitals per site, and the charge sign of each orbital
 
-
-def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
-    """Add an in-plane magnetic field"""
-    if h.dimensionality>2:
-      raise NotImplementedError("an in-plane magnetic field is only "
-              "implemented for Hamiltonians up to 2d")
+    Returns nper and a function giving +1 on an electron orbital and -1 on
+    a hole one (+1 everywhere without Nambu), so that the hole block picks
+    up the conjugate Peierls phase."""
     # number of orbitals per site: this used to assume 2 for a spinful
     # Hamiltonian, which is wrong for a Nambu one (4 per site) and indexed
     # off the end of the position list
@@ -44,12 +43,49 @@ def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
         ehsign = lambda i: np.where((i%nper)<nper//2,1.0,-1.0)
     else:
         ehsign = lambda i: np.ones(len(i)) # no electron-hole degree of freedom
-    if not h.is_multicell: 
+    return nper,ehsign
+
+
+def _add_bond_phase(h,bond_phase):
+    """Multiply every hopping by exp(i*phase), in place
+
+    bond_phase(ri,rj,d) returns the phase, in radians, of the bonds from
+    the sites at rj, in the cell d, to the sites at ri, in the cell 0 (one
+    row per bond). It is the phase of the matrix element (i,j) of the
+    hopping to the cell d. The storage of every matrix is kept."""
+    nper,ehsign = _orbitals_per_site(h)
+    if not h.is_multicell:
         h.turn_multicell() # turn to multicell form
+    g = h.geometry # get geometry
+    def add_phase(m,r1,r2,d): # add the phase
+        mo = coo_matrix(m) # convert to coo matrix
+        si,sj = mo.row//nper,mo.col//nper # the site of each orbital
+        p = bond_phase(r1[si],r2[sj],d)
+        # the hole block carries the opposite charge, hence the
+        # conjugate phase; ehsign is 1 everywhere without Nambu
+        data = (mo.data+0.0j)*np.exp(1j*ehsign(mo.row)*p)
+        out = csc_matrix((data,(mo.row,mo.col)),shape=mo.shape)
+        # keep the storage of the input: a sparse Hamiltonian stays sparse
+        if issparse(m): return out
+        elif isinstance(m,np.matrix): return out.todense()
+        else: return out.toarray()
+    # now add the phase to the Hamiltonian
+    d0 = np.zeros(3,dtype=int) # the unit cell itself
+    h.intra = add_phase(h.intra,g.r,g.r,d0) # add the phase
+    for i in range(len(h.hopping)):
+        t = h.hopping[i]
+        h.hopping[i].m = add_phase(t.m,g.r,g.replicas(d=t.dir),t.dir)
+
+
+
+
+def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
+    """Add an in-plane magnetic field"""
+    if h.dimensionality>2:
+      raise NotImplementedError("an in-plane magnetic field is only "
+              "implemented for Hamiltonians up to 2d")
     cphi = np.cos(phi*np.pi)
     sphi = np.sin(phi*np.pi)
-    g = h.geometry # get geometry
-    r = g.r # get positions
     def get_phase(r,dr): # r and dr have one row per bond
         if mode=="inplane": return 2*r[:,2]*(dr[:,0]*sphi - dr[:,1]*cphi)
         elif mode=="offplane":
@@ -60,27 +96,64 @@ def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
                     +"', expected 'Landau' or 'symmetric'")
         else: raise ValueError("unknown mode '"+str(mode)
                 +"', expected 'inplane' or 'offplane'")
-    def add_phase(m,r1,r2): # add the phase
-        mo = coo_matrix(m) # convert to coo matrix
-        si,sj = mo.row//nper,mo.col//nper # the site of each orbital
-        r = (r1[si] + r2[sj])/2. # center of each bond
-        dr = r1[si] - r2[sj] # vector of each bond
-        p = get_phase(r,dr)
-        # the hole block carries the opposite charge, hence the
-        # conjugate phase; ehsign is 1 everywhere without Nambu
-        data = (mo.data+0.0j)*np.exp(1j*ehsign(mo.row)*b*p*2.*np.pi)
-        out = csc_matrix((data,(mo.row,mo.col)),shape=mo.shape)
-        # keep the storage of the input: a sparse Hamiltonian stays sparse
-        if issparse(m): return out
-        elif isinstance(m,np.matrix): return out.todense()
-        else: return out.toarray()
-    # now add the phase to the Hamiltonian
-    h.intra = add_phase(h.intra,r,r) # add the phase
-    for i in range(len(h.hopping)):
-        t = h.hopping[i]
-        h.hopping[i].m = add_phase(t.m,r,g.replicas(d=t.dir))
+    def bond_phase(ri,rj,d): # same phase in every cell
+        r = (ri + rj)/2. # center of each bond
+        dr = ri - rj # vector of each bond
+        return b*get_phase(r,dr)*2.*np.pi
+    _add_bond_phase(h,bond_phase)
     return h
 
 
 
 
+def add_periodic_peierls(h,nphi):
+    """Add a uniform out-of-plane field of nphi flux quanta through the
+    unit cell of a periodic two-dimensional Hamiltonian
+
+    The field is that of add_peierls(nphi/area), in the same direction for
+    nphi>0, but in a gauge that is periodic for any integer nphi and any
+    pair of lattice vectors. With r = s1 a1 + s2 a2 the fractional
+    coordinates in the cell, the phase of the element (i,j) of the hopping
+    to the cell (n1,n2) is
+
+        phi_ij = 2 pi N [ s2_c (s1_i - s1_j) + n2 s1_j ]
+
+    with N = nphi times the sign of a1 x a2, s1_i, s1_j, s2_c the
+    coordinates of the two ends of the bond and of its center, and the
+    site j taken in the cell (n1,n2). The first term is the Landau gauge
+    A = 2 pi N s2 grad(s1), uniform in the cell. The second term exists
+    only on the bonds that cross the boundary along a2: it is the gauge
+    transformation exp(2 pi i N s1) that the translation by a2 carries in
+    this gauge (the magnetic translation), so that the Bloch Hamiltonian is
+    Hermitian and every plaquette, at the boundary too, has its flux. The
+    two magnetic translations commute only for an integer nphi.
+    """
+    try: is_integer = float(nphi).is_integer()
+    except (TypeError,ValueError):
+        raise TypeError("the number of flux quanta nphi must be a number, "
+          +"and it is "+repr(nphi))
+    if not is_integer:
+        raise ValueError("a periodic gauge needs an integer number of flux "
+          +"quanta through the unit cell, and nphi="+str(nphi)+"; build a "
+          +"larger supercell, or use h.add_peierls() on a ribbon or an island")
+    if h.dimensionality!=2:
+        raise ValueError("a periodic orbital field needs a two-dimensional "
+          +"periodic Hamiltonian, and this one has dimensionality "
+          +str(h.dimensionality)+"; use h.add_peierls() for an island or a "
+          +"ribbon")
+    g = h.geometry
+    a = np.array([[g.a1[0],g.a2[0]],[g.a1[1],g.a2[1]]]) # columns a1, a2
+    omega = np.linalg.det(a) # signed area of the cell, a1 x a2
+    if abs(omega)<1e-10:
+        raise ValueError("the lattice vectors a1="+str(g.a1)+" and a2="
+          +str(g.a2)+" span no area in the xy plane, so there is no flux "
+          +"through the cell")
+    nflux = int(round(nphi))*np.sign(omega) # same field as add_peierls
+    ainv = np.linalg.inv(a)
+    frac = lambda r: r[:,0:2]@ainv.T # fractional coordinates s1, s2
+    def bond_phase(ri,rj,d):
+        si,sj = frac(ri),frac(rj) # both ends, j in the cell d
+        s2c = (si[:,1] + sj[:,1])/2. # center of the bond
+        p = s2c*(si[:,0] - sj[:,0]) + d[1]*sj[:,0] # bulk + boundary
+        return 2.*np.pi*nflux*p
+    _add_bond_phase(h,bond_phase)

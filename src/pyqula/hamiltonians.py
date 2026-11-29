@@ -1142,6 +1142,11 @@ class Hamiltonian():
         """
         from .peierls import add_peierls
         add_peierls(self,mag_field=mag_field,**kwargs)
+    def add_periodic_peierls(self,nphi):
+        """Add an out-of-plane field of nphi flux quanta through the unit
+        cell, in a gauge periodic for any integer nphi, see peierls.py"""
+        from .peierls import add_periodic_peierls
+        add_periodic_peierls(self,nphi)
     def add_orbital_magnetic_field(self,*args,**kwargs):
         self.add_peierls(*args,**kwargs)
     def add_inplane_bfield(self,**kwargs):
