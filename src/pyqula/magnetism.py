@@ -126,13 +126,17 @@ def add_frustrated_antiferromagnetism(h,m):
     raise NotImplementedError("frustrated antiferromagnetism is only "
             "implemented for lattices with three (kagome) or four "
             "(pyrochlore) sublattices")
+  # the direction of each sublattice is the position of that site in the
+  # reference cell, normalized so that the exchange field has magnitude m,
+  # as in the two-sublattice Neel pattern
   ms = []
   for i in range(len(h.geometry.r)): # loop
     ii = h.geometry.sublattice[i] # index of the sublattice
+    v = g.r[int(ii)]/np.linalg.norm(g.r[int(ii)]) # unit direction
     if callable(m):
-      ms.append(-g.r[int(ii)]*m(h.geometry.r[i])) # save this one
+      ms.append(-v*m(h.geometry.r[i])) # save this one
     else:
-      ms.append(-g.r[int(ii)]*m) # save this one
+      ms.append(-v*m) # save this one
   h.add_magnetism(ms) # add the magnetization
 
 
