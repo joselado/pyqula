@@ -1,0 +1,119 @@
+# What is still open, 29 November 2026
+
+One list of what the audit records and roadmaps leave open after the session of
+29 November 2026 (release 0.0.98), most important first. Every line points to the
+record that has the measurements; read that record before starting, since this list
+only says where to look. It was built by reading `bug_audit.md` to `bug_audit_10.md`,
+`audit_open_decisions.md` and the roadmaps they point to, and checking each item
+against the code.
+
+Closed in that session, so not repeated here: the fractional charge of a finite system
+(`sparse_kpm_mean_field.md`), the 2D embedding default and its k-mesh (finding 78 of
+`bug_audit_9.md`), and the ten kappa findings (`bug_audit_10.md`).
+
+## Wrong numbers a user can get
+
+1. `real_space_chern` on a Chern superconductor gives a bulk marker of 0.247
+   where the k-space Chern number is -2 (Rashba 0.3, exchange 0.6, onsite 0.3,
+   pairing 0.3), and 3.74 against 4 for the spinful Haldane model with s-wave
+   pairing on a 252-site island. Not explained; run a larger island first.
+   `bug_audit_6.md`, "Left for the next sweep". Also open there: what to compare
+   `real_space_chern(operator=)` against when the operator does not commute with H.
+2. The default SHG source kernel loses accuracy on nearly flat bands (5e-9 of the
+   peak at delta=1e-6, 2e-7 at 1e-7). The fix, porting the energy bins of
+   `kubosimplex.py`, waits for the maintainer's sign-off. `bug_audit_7.md`,
+   `qtci_shg.md`.
+3. The qtci mean-field density matrix interpolates the raw band energies
+   (`qtcitk/densitymatrix_qtci.py`, no `centred=` where `dostk/simplexdos.py` passes
+   one), so a constant onsite shift may loosen it, as it did the DOS. Read, never
+   run; measure first. `bug_audit_7.md`, `qtci_dos_green.md`.
+4. Found on 29 November and not fixed:
+   - `Heterostructure.copy()` of a 2D junction keeps a generator
+     (`builder.create_generator`) that reads the coupling of the original, so
+     `set_coupling` on the copy has no effect. `generate_HT` works around it.
+     `bug_audit_10.md`, finding 1.
+   - The kappa of the superconducting tip quoted in `documentation/guide/transport.md`
+     (from `documentation/figures/transport_stmtip.py`) was not recomputed after the
+     secant window was centred and can move in its second digit.
+     `bug_audit_10.md`, finding 8.
+   - The KPM mean field has a second fixed point, held by the Chebyshev broadening,
+     on the 66-state honeycomb flake (E=-25.340 against -25.451 for the exact engine
+     at 16 electrons). `sparse_kpm_mean_field.md`, item 4.
+   - `get_fermi4filling_kpm` called alone expands the unshifted H, whose scale
+     differs from the shifted one; with the Fermi level in a degenerate shell, the
+     density matrix of the shifted H at that level is up to 0.5 electrons off. The
+     mean-field loop does not see it. `sparse_kpm_mean_field.md`.
+5. The qtci LDOS with an operator takes 20% to 44% more points, the error this buys
+   is not measured, and the DOS weights that vanish up to rounding (sz without
+   magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
+
+## Performance
+
+6. The density-matrix contour of a 3D embedding diagonalizes the whole mesh once per
+   contour point (60 to 76 points), about 10 minutes at nk=100.
+   `bug_audit_7.md`, `qtci_dos_green.md`.
+7. `get_moment_spinchi` defaults to nk=60, about 6 hours in 2D with `q=None` by
+   extrapolation. Whether the default should be smaller is a pending decision.
+   `bug_audit_7.md`, `spinon_response.md`.
+8. The jax Newton solvers: `kick_steps=60` was tuned on one system, and
+   `newton_krylov` crawls on damped steps (24 to 365 outer iterations).
+   `bug_audit_3.md`.
+9. Timed on one core only, so a run at many threads decides them: the triangle
+   `get_dm` with several directions (`bug_audit_7.md`,
+   `tetrahedron_density_matrix.md`), and the batched BSE direct block, which threads
+   through BLAS alone and may lose to the prange kernel (`bug_audit_9.md`, #42).
+   The per-family scale of the qtci conductivity is not timed on an idle machine
+   (`bug_audit_7.md`).
+
+## Smaller items
+
+10. The wrap mod G of the Berry-curvature corners would halve the corners again on
+    the hexagonal windows; it needs every corner's occupied states at once.
+    `bug_audit_9.md`, #35.
+11. The Green's function cache of `LocalProbe`, keyed on energy and delta, grows with
+    every energy visited. `bug_audit_9.md`, #1.
+12. The patches to the vendored qutecipy must reach upstream before the next
+    re-vendor, or it undoes them. `bug_audit_9.md`, #12 and #39.
+13. The degeneracy tolerance of the projection gauge, 1e-8 in `bsetk/gauge.py`, is
+    not a keyword, while `bsetk/pairbasis.py` warns at 1e-6. `bug_audit_5.md`.
+14. The real-axis k-mesh rule of the embedding (`"renormalization"` and `"full"`,
+    nk = max(100, 8/eta)) has no cap and does not scale with the bandwidth;
+    `embedding.bulk_and_surface` keeps a fixed path of 100 points.
+    `bug_audit_9.md`, #78.
+15. The exact mean field on the 66-state flake (V1=1, mix=0.2) stalls at a residual
+    of 5e-6 with or without a fractional charge, as it did before.
+    `sparse_kpm_mean_field.md`.
+16. A fractional state converged by the normal-state mean field and read at T close
+    to zero (a readout, TDHF at T=0) loses the fraction, since those round. Whether
+    the readouts, `set_filling`, TDHF and the BdG start should also hold a fraction,
+    and what T=0 should do, is not decided. `sparse_kpm_mean_field.md`.
+
+## Checks never run
+
+17. From `bug_audit_6.md` (the BSE ones repeat `bug_audit_5.md`):
+    - the current and the velocity through `get_vev` in 2D and 3D, and the Nambu
+      ring entropies;
+    - the users of `get_dict` on an even mesh, and exciton bands at a Q off the mesh;
+    - `constrains=["no_magnetism"]` and its in-plane variants, a converged paired
+      KPM loop, and the jax density matrix in single precision;
+    - the printed numbers of `examples/1d/current_haldane`, `current_antihaldane`
+      and `ribbon_velocity`, against their comments;
+    - the embedding with Nambu, cRPA against an oracle, nkW>nk, the exciton
+      amplitudes, `exciton_bands` with cores>1 and in 3D, the quantics solver on a
+      spinful 2D model, the iterative solver near a degenerate cluster,
+      `gauge="projection"` with screening, and the GPU screening path.
+18. Areas no sweep has read: most of `keldyshtk/` (`boundary.py`, `current_jax.py`,
+    `floquet.py`, `quadrature.py`, the jitted RGF kernels), lines 1-800 of
+    `wanniertk/wannierize.py` and the vendored `wannierpy`, lines 1-230 of
+    `symmetrytk/pointgroup.py`, `chitk/simplexchi.py`, `chitk/responsewinding.py`,
+    and the GPU paths. `bug_audit_9.md`, "What the agents did not cover".
+
+## Pending decisions
+
+- The SHG kernel port (item 2).
+- The default nk of `get_moment_spinchi` (item 7).
+- What `real_space_chern(operator=)` is compared against (item 1).
+- Whether `align` and `generate_spin_spiral` check the recorded channels of the
+  magnons (`magnons_tdhf.md`), and whether the TDHF magnons should give the
+  gapped exchange mode of a ferrimagnet and accept Nambu Hamiltonians.
+- The reach of the fractional charge beyond the normal-state mean field (item 16).

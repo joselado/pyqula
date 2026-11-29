@@ -10,6 +10,12 @@ already measured or ruled out, and what the next decision point is, so that
 picking the work up again does not mean re-deriving conclusions that were
 already reached once.
 
+- [`open_items.md`](open_items.md) -- one list of everything the records below
+  leave open after the session of 29 November 2026 (release 0.0.98), most
+  important first: wrong numbers, performance, smaller items, checks never run
+  and pending decisions, each pointing to the record with the measurements.
+  Start here when choosing what to work on next.
+
 - [`bug_audit.md`](bug_audit.md) -- the standing list from the four-lens
   audit sweep: every finding with its reproduction, what has been fixed and
   in which commit, why the two items that were decisions rather than repairs
