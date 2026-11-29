@@ -98,19 +98,29 @@ def dos_site_kpm(h,energies=np.linspace(-1.,1.,1000),
 
 
 
+def dos_site_ed(h,i=0,energies=np.linspace(-1.,1.,500),**kwargs):
+    """DOS in a particular site, by exact diagonalization"""
+    if h.dimensionality!=0: # only for 0d
+      raise ValueError("the exact-diagonalization site DOS is only "
+              "implemented for 0d Hamiltonians")
+    out = []
+    for e in energies:
+        d = ldos0d(h,e=e,write=False,**kwargs)
+        out.append(d[i]) # store
+    return (energies,np.array(out)) # return result
+
+
+# the methods of dos_site, by the name its mode= selects
+dos_site_modes = {"ED": dos_site_ed, "KPM": dos_site_kpm}
+
+
 def dos_site(h,i=0,mode="ED",energies=np.linspace(-1.,1.,500),**kwargs):
     """DOS in a particular site for different energies"""
-    if mode=="ED":
-      if h.dimensionality!=0: # only for 0d
-        raise ValueError("the exact-diagonalization site DOS is only "
-                "implemented for 0d Hamiltonians")
-      out = []
-      for e in energies:
-          d = ldos0d(h,e=e,write=False,**kwargs)
-          out.append(d[i]) # store
-      return (energies,np.array(out)) # return result
-    elif mode=="KPM":
-        return dos_site_kpm(h,energies=energies,i=i,**kwargs)
+    mode = keywords.canonical(mode,dos_site_modes)
+    if mode not in dos_site_modes:
+        raise ValueError("unknown mode %r of dos_site; the accepted modes "
+                "are %s"%(mode,", ".join(repr(m) for m in dos_site_modes)))
+    return dos_site_modes[mode](h,energies=energies,i=i,**kwargs)
 
 
 
