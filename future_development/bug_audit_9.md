@@ -103,7 +103,7 @@ Limits: this holds for kmesh=None and the default dk. A k-dependent operator (th
 
 ## 6. optimization, high: `src/pyqula/sctk/superfluidweight.py:824`
 
-Status: done in f58a2f87. superfluid_weight_function diagonalizes each k once and keeps es, w^dag A w, diag(w^dag B w); bkt_temperature bisects on it: same T_BKT bit for bit, 4.7x (honeycomb nk=20) and 12.3x (18-site cell). The open low-memory fallback is in 6dd5ff0a: the cache holds at most superfluidweight._cache_bytes = 2e9 bytes (the 2 GB of the other whole-mesh budgets) and the k-points past it are re-diagonalized at each T, so T_BKT does not depend on the budget (bit for bit). 3x3 honeycomb, nk=30: whole cache 12.1 s (+159 MB), half 69.8 s (+84 MB), none 123.0 s (+9 MB), the old per-T recompute 139.2 s. Open: only the private constant raises the budget; a memory= keyword (in GB, as kpmkubo) is a proposal.
+Status: done in f58a2f87. superfluid_weight_function diagonalizes each k once and keeps es, w^dag A w, diag(w^dag B w); bkt_temperature bisects on it: same T_BKT bit for bit, 4.7x (honeycomb nk=20) and 12.3x (18-site cell). The open low-memory fallback is in 6dd5ff0a: the cache holds at most superfluidweight._cache_bytes = 2e9 bytes (the 2 GB of the other whole-mesh budgets) and the k-points past it are re-diagonalized at each T, so T_BKT does not depend on the budget (bit for bit). 3x3 honeycomb, nk=30: whole cache 12.1 s (+159 MB), half 69.8 s (+84 MB), none 123.0 s (+9 MB), the old per-T recompute 139.2 s. The budget is the memory= keyword (in GB, as kpmkubo) of h.get_bkt_temperature since 83045269, by the maintainer's decision; a negative or NaN value raises.
 
 bkt_temperature bisects T = (pi/8) D_s(T), and each evaluation of f(T) calls superfluid_weight(h, ks=ks, T=T) from scratch: it rebuilds TwistOperators and re-diagonalizes every k-point. The run takes about 20 to 60 evaluations (bracket plus bisection). |Delta| is frozen, so the BdG eigensystem, the rotated currents w^dag A_a w and diag(w^dag B_ab w) at each k do not depend on T. Only the Fermi factors and the divided difference W(T) change. Caching them once gives the identical T_BKT 4x faster on the 2-site honeycomb cell and 13x faster on an 18-site cell, and the gain grows with the cell size.
 
@@ -1253,8 +1253,6 @@ limit), and the items whose text the section cuts with [...].
 
 ### Still open after the third pass
 
-- 6: only the private superfluidweight._cache_bytes raises the 2 GB budget; a
-  memory= keyword is a proposal.
 - 35: the wrap mod G, which would halve the corners again on the hexagonal windows,
   needs every corner's occupied states at once.
 - 42: measured on one core only. The batched route threads through BLAS alone, so at

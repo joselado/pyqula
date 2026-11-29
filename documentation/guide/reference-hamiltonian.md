@@ -1759,10 +1759,13 @@ and with `mode="finite_difference"`.
 Return the Berezinskii-Kosterlitz-Thouless temperature of a 2D BdG
 Hamiltonian, from the Nelson-Kosterlitz condition
 $T_{\rm BKT} = (\pi/8)D_s(T_{\rm BKT})$, with $|\Delta|$ kept fixed. Arguments
-`nk=20`, `tmax=None`, `tol=1e-6`, `maxiter=60`, `maxexpand=20`, and `gauge`.
+`nk=20`, `tmax=None`, `tol=1e-6`, `maxiter=60`, `maxexpand=20`, `memory=2`
+and `gauge`.
 `tmax` is the upper end of the search, $(\pi/8)D_s(0)$ by default; it is
 doubled up to `maxexpand` times if needed, and if no crossing is found the
-method raises `ValueError`. Returns a number.
+method raises `ValueError`. `memory` is the memory in GB used to keep the
+k-points between temperatures. A smaller value gives the same result, only
+slower. Returns a number.
 
 ## h.get_nonlinear_drude_conductivity()
 Compute the $l$-th order nonlinear Drude conductivity
