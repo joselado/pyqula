@@ -158,7 +158,8 @@ def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
         chis = [] # empty list
         for i in range(len(es)): # loop over energies
             chi = chis_tmp[:,:,i,:,:] # get this one
-            chi = [[chi[i,j,:,:] for i in range(nop)] for j in range(nop)]
+            # row block i is the operator A_i, as in the vectorized route
+            chi = [[chi[i,j,:,:] for j in range(nop)] for i in range(nop)]
             chis.append(np.block(chi)) # store
     elif mode_rpa=="vectorized": # all at once
         es,chis = _chi_ops_matrix_vectorized(h,ops=ops,pAs=pAs,pBs=pBs,q=q,**kwargs)
