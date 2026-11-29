@@ -142,6 +142,7 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     cdtype = np.complex64 if chi_prec=="single" else np.complex128
     temp = kubo_temperature(T,delta) # T=None is T=delta
     hk = h.get_hk_gen() # get generator
+    site_orbitals = None # the default site projectors, as orbital lists
     if pAs is None and pBs is None: # assume in put is A,B,projs
         if (A is None)!=(B is None): # the identity silently replaced it
             raise ValueError("chiAB_q needs both operators A and B, or "
@@ -163,6 +164,7 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
         if projs is None:
             from .. import operators
             projs = [operators.index(h,n=[i]) for i in range(len(h.geometry.r))]
+            site_orbitals = _site_orbitals(projs) # their orbitals, or None
         else:
             ij_mode = "explicit" # do the loop explicitly
         pAs = np.array([pi@A for pi in projs]) # compute these projectors
@@ -216,6 +218,10 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
                                es2,energies,pAs_c,pBs_c,temp,delta,_fdeg)
             return np.array(out,dtype=np.complex128) # array of matrices
         elif mode=="trace": # return the trace
+            if site_orbitals is not None: # default projectors, see below
+                S = _site_average(ws1,ws2,A,B,site_orbitals)
+                return chiAB_weights_jit(es1,es2,energies,S,temp,delta,
+                        _fdeg)
             out = np.array([getAB(pi@A,pi@B) for pi in projs])
             return np.mean(out,axis=0) # sum over the first axis
         elif mode=="diagonal": # return the diagonal elements
@@ -455,6 +461,59 @@ def chiAB_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta,fdeg=1.0):
             if np.abs(fac)<cutoff: continue # skip contribution if too small
             fac *= np.sum(np.conjugate(ws1[i])*Aws2[j]) # add the factor
             fac *= np.sum(np.conjugate(ws2[j])*Bws1[i]) # add the factor
+            out = out + fac*(1./(de - omegas + 1j*delta))
+    return out
+
+
+def _site_orbitals(projs):
+    """The orbitals of every projector, when each one is a diagonal of
+    zeros and ones, as the site projectors of operators.index are; None
+    otherwise"""
+    out = []
+    for p in projs:
+        m = p.get_matrix() if hasattr(p,"get_matrix") else p
+        m = np.array(algebra.todense(m))
+        d = np.diag(m)
+        if np.any(m-np.diag(d)!=0.) or np.any((d!=0.)&(d!=1.)): return None
+        out.append(np.where(d==1.)[0])
+    return out
+
+
+def _site_average(ws1,ws2,A,B,orbitals):
+    """S[a,b] = mean_i <a|P_i A|b><b|P_i B|a>, P_i the projector on the
+    orbitals o_i, with a the states ws1 (at k) and b the states ws2 (at
+    k+q). The Lindhard sum is linear in the product of the two matrix
+    elements, and its factor does not depend on the projector, so the
+    trace mode contracts this average once instead of once per
+    projector: the transforms A@ws2.T and B@ws1.T are made once, and the
+    projected matrix elements are slices of them."""
+    Aw2 = A@ws2.T # (orbital, b)
+    Bw1 = B@ws1.T # (orbital, a)
+    cw1,cw2 = np.conj(ws1),np.conj(ws2)
+    S = np.zeros((ws1.shape[0],ws2.shape[0]),dtype=np.complex128)
+    for o in orbitals:
+        MA = cw1[:,o]@Aw2[o,:] # <a|P_i A|b>
+        MB = cw2[:,o]@Bw1[o,:] # <b|P_i B|a>
+        S += MA*MB.T
+    return S/len(orbitals)
+
+
+@jit(nopython=True,cache=True)
+def chiAB_weights_jit(es1,es2,omegas,S,T,delta,fdeg=1.0):
+    """The Lindhard sum of chiAB_jit with the product of the two matrix
+    elements of the pair (i,j) given as S[i,j]"""
+    cutoff = PAIR_TOL*delta # below it the pair contributes nothing
+    beta = 1./T # thermal broadening
+    out  = np.zeros(omegas.shape[0],dtype=np.complex128) # initialize
+    occs1 = 1./(1. + np.exp(beta*es1)) # occupations
+    occs2 = 1./(1. + np.exp(beta*es2)) # occupations
+    for i in range(len(es1)): # loop over wavefunctions
+        oi = occs1[i] # first occupation
+        for j in range(len(es2)): # loop over wavefunctions
+            oj = occs2[j] # second occupation
+            fac,de = lindhard_pair(es1[i],es2[j],oi,oj,beta,delta,fdeg)
+            if np.abs(fac)<cutoff: continue # skip contribution if too small
+            fac *= S[i,j]
             out = out + fac*(1./(de - omegas + 1j*delta))
     return out
 
