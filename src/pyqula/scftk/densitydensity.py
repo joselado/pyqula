@@ -578,6 +578,31 @@ from .mfconstrains import obj2mf
 
 mf_file = "MF.pkl" 
 
+stop_file = "STOP" # a file of this name in the working directory stops the loop
+
+
+class _ManualStop(Exception):
+    """A STOP file ended a solver of generic_densitydensity inside its own
+    iterations; scf is the iterate it was evaluating and residual its
+    error"""
+    def __init__(self,scf,residual):
+        super().__init__("the mean-field loop was stopped by a STOP file")
+        self.scf, self.residual = scf, residual
+
+
+def manual_stop(scf,ite,residual):
+    """The SCF object of a loop stopped by a STOP file in the working
+    directory: its current iterate, marked as not converged, as a loop
+    that reaches maxiter is, so that the public entry points raise
+    MeanFieldConvergenceError on it. Before, a STOP file put the incoming
+    guess back as the output of the iteration, so the loop saw no change
+    and reported convergence on an unconverged iterate"""
+    scf.converged = False # a manual stop is not convergence
+    scf.iterations, scf.residual = ite, residual # for the error
+    print("The loop was stopped by a STOP file, without convergence")
+    return scf
+
+
 @mean_field_names
 def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         tol=1e-5,callback_mf=None,callback_dm=None,
@@ -637,18 +662,11 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     else: pass # assume that it is a valid mf
     mf = obj2mf(mf) # convert to MF
     ii = 0
-    fs.rmfile("STOP") # remove stop file
+    fs.rmfile(stop_file) # remove stop file
     hop0 = hamiltonian2dict(h1) # create dictionary
     def f(mf,x=0.,h=h1):
       """Function to minimize; x is the unknown of fermi_level"""
 #      print("Iteration #",ii) # Iteration
-      # Shallow copy, not deepcopy: `mf0` exists only to restore the incoming
-      # guess in the STOP-file branch at the end of this function, and `mf` is
-      # never mutated here -- update_hamiltonian goes through
-      # multihopping.add_hopping_dict, which builds fresh dicts and .copy()s
-      # every matrix, and get_mf does not take `mf` at all. Deep-copying every
-      # mean-field matrix once per SCF iteration was 11.7% of a profiled run.
-      mf0 = dict(mf) if isinstance(mf,dict) else mf # preserve the guess
       # Shallow copy, not h1.copy() (== deepcopy): set_hoppings on the very
       # next line goes through multicell.set_dictionary, which REBINDS
       # h.intra and h.hopping to freshly .copy()d matrices -- so nothing
@@ -692,7 +710,6 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
 #      h.check() # check the Hamiltonian
       scf.hamiltonian0 = h0 # store
       scf.mf = mf # store mean field
-      if os.path.exists("STOP"): scf.mf = mf0 # use the guess
       scf.dm = dm # store density matrix
       scf.v = v # store interaction
       scf.tol = maxerror # maximum error
@@ -741,6 +758,8 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
                 if write: inout.save(scf.mf,mf_file) # save the mean field
                 return scf
             x = scf.x_next
+        if os.path.exists(stop_file): # stopped by hand, see manual_stop
+            return manual_stop(scf,ite,diff)
         if maxiter is not None: # maximum number of iterations reached
             if ite>=maxiter:
                 scf.converged = False # no convergence
@@ -770,6 +789,8 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
             if verbose>0:
                 print("ERROR",np.max(np.abs(diff)))
                 print()
+            if os.path.exists(stop_file): # stopped by hand, see manual_stop
+                raise _ManualStop(scf1,np.max(np.abs(diff)))
             return x - xn # return vector
         x0 = fnew(scf) # initial guess
         if mix is not None and solver not in ("broyden_mixing","linear"):
@@ -806,46 +827,49 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         def run_scipy(solve,*args,**kwargs):
             try: return solve(*args,**kwargs,**sp_kwargs)
             except NoConvergence as e: return e.args[0]
-        if solver=="krylov":
-            from scipy.optimize import newton_krylov
-            x = run_scipy(newton_krylov,fsol,x0,rdiff=1e-3) # use the solver
-        elif solver=="anderson":
-            from scipy.optimize import anderson
-            x = run_scipy(anderson,fsol,x0) # use the solver
-        elif solver=="broyden1":
-            from scipy.optimize import broyden1
-            x = run_scipy(broyden1,fsol,x0) # use the solver
-        elif solver=="linear":
-            # scipy's linearmixing steps x -> x - alpha*F(x) with the
-            # Jacobian taken as -1/alpha, the convention of F(x)=g(x)-x.
-            # fsol is x-g(x), whose Jacobian is close to +1, so with
-            # scipy's default (positive) alpha every step went away from
-            # the fixed point and the error grew until it overflowed.
-            # alpha=-mix makes the step x + mix*(g(x)-x), the plain loop
-            from scipy.optimize import linearmixing
-            if mix is None: mix = 0.3 # as the plain loop
-            x = run_scipy(linearmixing,fsol,x0,alpha=-mix)
-        elif solver=="broyden_mixing":
-            # regularized, limited-memory multisecant Broyden mixing
-            # (arXiv:0801.3098) -- see scftk/broydenmixing.py's
-            # module docstring for the algorithm. fsol(x)=x-F(x), so
-            # F(x)=x-fsol(x) recovers the step_vec(x)->x_new convention
-            # broyden_mixing_solve expects.
-            from .broydenmixing import broyden_mixing_solve
-            step_vec = lambda x: x - fsol(x)
-            bm_kwargs = dict(tol=maxerror, verbose=verbose)
-            if maxiter is not None: bm_kwargs["maxiter"] = maxiter
-            # mix is the linear-mixing factor, which for this solver is
-            # the one of its warm-up phase
-            if mix is not None: bm_kwargs["lam"] = mix
-            x, ite, converged = broyden_mixing_solve(step_vec, x0, **bm_kwargs)
-            if not converged:
-                print("No convergence has been reached in",ite,
-                        "iterations, stopping")
-        else: # unrecognised solver
-            raise ValueError("unknown solver; the accepted ones are 'plain', "
-                    "'krylov', 'anderson', 'broyden1', 'linear' and "
-                    "'broyden_mixing'")
+        try: # a STOP file ends the solver at the iterate it evaluates
+            if solver=="krylov":
+                from scipy.optimize import newton_krylov
+                x = run_scipy(newton_krylov,fsol,x0,rdiff=1e-3) # use the solver
+            elif solver=="anderson":
+                from scipy.optimize import anderson
+                x = run_scipy(anderson,fsol,x0) # use the solver
+            elif solver=="broyden1":
+                from scipy.optimize import broyden1
+                x = run_scipy(broyden1,fsol,x0) # use the solver
+            elif solver=="linear":
+                # scipy's linearmixing steps x -> x - alpha*F(x) with the
+                # Jacobian taken as -1/alpha, the convention of F(x)=g(x)-x.
+                # fsol is x-g(x), whose Jacobian is close to +1, so with
+                # scipy's default (positive) alpha every step went away from
+                # the fixed point and the error grew until it overflowed.
+                # alpha=-mix makes the step x + mix*(g(x)-x), the plain loop
+                from scipy.optimize import linearmixing
+                if mix is None: mix = 0.3 # as the plain loop
+                x = run_scipy(linearmixing,fsol,x0,alpha=-mix)
+            elif solver=="broyden_mixing":
+                # regularized, limited-memory multisecant Broyden mixing
+                # (arXiv:0801.3098) -- see scftk/broydenmixing.py's
+                # module docstring for the algorithm. fsol(x)=x-F(x), so
+                # F(x)=x-fsol(x) recovers the step_vec(x)->x_new convention
+                # broyden_mixing_solve expects.
+                from .broydenmixing import broyden_mixing_solve
+                step_vec = lambda x: x - fsol(x)
+                bm_kwargs = dict(tol=maxerror, verbose=verbose)
+                if maxiter is not None: bm_kwargs["maxiter"] = maxiter
+                # mix is the linear-mixing factor, which for this solver is
+                # the one of its warm-up phase
+                if mix is not None: bm_kwargs["lam"] = mix
+                x, ite, converged = broyden_mixing_solve(step_vec, x0, **bm_kwargs)
+                if not converged:
+                    print("No convergence has been reached in",ite,
+                            "iterations, stopping")
+            else: # unrecognised solver
+                raise ValueError("unknown solver; the accepted ones are 'plain', "
+                        "'krylov', 'anderson', 'broyden1', 'linear' and "
+                        "'broyden_mixing'")
+        except _ManualStop as stop:
+            return manual_stop(stop.scf,None,stop.residual)
         scf = fscf(x) # compute the SCF with the solution
         if solver=="broyden_mixing":
             scf.converged = converged # store convergence flag

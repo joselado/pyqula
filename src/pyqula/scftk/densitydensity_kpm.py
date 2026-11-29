@@ -89,7 +89,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .densitydensity import (get_mf, mix_mf, diff_mf, update_hamiltonian,
             hamiltonian2dict, set_hoppings, SCF, random_hermitian_guess,
-            mf_matches_hamiltonian, reject_leftover_kwargs)
+            mf_matches_hamiltonian, reject_leftover_kwargs, stop_file,
+            manual_stop)
     reject_leftover_kwargs(kwargs) # the end of the KPM call chain
     from .mfconstrains import obj2mf
     # a sparse Hamiltonian goes through the sparse counterparts of the
@@ -120,7 +121,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     else: pass
     mf = obj2mf(mf)
     if sparse: mf = sparsemeanfield.as_sparse(mf) # the loop stays sparse
-    fs.rmfile("STOP")
+    fs.rmfile(stop_file)
     hop0 = hamiltonian2dict(h1)
     if sparse: # the density-matrix entries the mean field reads, once
         norb = h1.intra.shape[0]
@@ -157,7 +158,6 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         # h.intra/h.hopping to fresh matrices on the next line, so nothing
         # deep-copied would have survived. Each iteration still gets a
         # distinct Hamiltonian object.
-        mf0 = dict(mf) if isinstance(mf,dict) else mf
         h = copy(h1)
         h.data = dict(h1.data)
         hop = update_hamiltonian(hop0, mf)
@@ -186,7 +186,6 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         scf.hamiltonian.V = v
         scf.hamiltonian0 = h0
         scf.mf = mf
-        if os.path.exists("STOP"): scf.mf = mf0
         scf.dm = dm
         scf.v = v
         scf.tol = maxerror
@@ -208,6 +207,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
             scf.iterations, scf.residual = ite, diff
             if write: inout.save(scf.mf, mf_file) # MF.pkl, unless write=False
             return scf
+        if os.path.exists(stop_file): # stopped by hand, not converged
+            return manual_stop(scf, ite, diff)
         if maxiter is not None and ite>=maxiter:
             scf.converged = False
             scf.iterations, scf.residual = ite, diff # for the error
