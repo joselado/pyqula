@@ -253,3 +253,20 @@ def test_the_default_hopping_of_a_sheared_cell_has_every_neighbor(name,z):
     assert np.all(_bonds(hs)==z)
     k = np.zeros(3)
     assert np.max(np.abs(bands(hs,k)-bands(h0,k)))<1e-10
+
+
+@pytest.mark.parametrize("name",["square_lattice","honeycomb_lattice",
+        "triangular_lattice"])
+def test_a_list_of_shells_on_a_sheared_cell_gives_the_same_bands(name):
+    """tij=[t1,t2,t3] was evaluated on a box of 2*len(ts)+1 cells, which on
+    the sheared cell a2' = a2 + 6 a1 misses neighbors. The cell is the same
+    lattice, so at the k-point k' = (k1, 6 k1 + k2) of the sheared cell the
+    bands are those of the reduced cell at k"""
+    g = getattr(geometry,name)()
+    ts = [1.,0.3,0.2]
+    h0 = g.get_hamiltonian(has_spin=False,tij=ts)
+    gs = g.get_supercell([[1,0,0],[6,1,0],[0,0,1]]) # the same lattice
+    hs = gs.get_hamiltonian(has_spin=False,tij=ts)
+    for k in [[0.1,0.2,0.],[0.37,0.11,0.],[0.,0.,0.]]:
+        ks = [k[0],6*k[0]+k[1],0.]
+        assert np.max(np.abs(bands(hs,ks)-bands(h0,k)))<1e-10

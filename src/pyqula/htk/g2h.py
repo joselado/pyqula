@@ -60,15 +60,21 @@ def get_hamiltonian(self,tij=None,has_spin=True,
     rcut = kwargs.pop("rcut",None) # the distance a hopping reaches
     ## in case tij is an iterable with hoppings
     from ..checkclass import is_iterable
+    shell_reach = None # the distance of the last shell of a list
     if is_iterable(tij): # tij is an iterable
         if rcut is not None:
             raise TypeError("got rcut and a list of shells tij=[t1,t2,...], "
                     "two ranges for the same hopping; a list reaches its "
                     "last shell, so pass only one of them")
         ts = tij # overwrite the 1st, 2nd etc hoppings
-        mgenerator = specialhopping.neighbor_hopping_matrix(self,ts)
+        ds = self.neighbor_distances(n=len(ts))[0:len(ts)] # the shells
+        mgenerator = specialhopping.distance_hopping_matrix(ts,ds)
         is_multicell = True # overwrite
-        nc = 2*len(ts) + 1 # overwrite
+        # the cells that hold a pair within the last shell: a box of
+        # 2*len(ts)+1 cells missed a first neighbor of a sheared cell and
+        # was far too large for a supercell
+        nc = None
+        shell_reach = float(ds[-1]) if len(ds)>0 else 0.
         tij = None # set tij to None
     if type(tij)==specialhopping.HoppingGenerator: # for hopping generator
         mgenerator = tij.f # store the function
@@ -105,8 +111,10 @@ def get_hamiltonian(self,tij=None,has_spin=True,
         box = nc is not None or "cutoff" in kwargs
         if rcut is not None: cut = float(rcut)
         elif box or self.dimensionality==0: cut = None
+        elif shell_reach is not None: cut = None # only the shells are set
         else: cut = 5.0
         reach = cut if cut is not None else 5.0 # the cells to evaluate
+        if shell_reach is not None: reach = shell_reach
         if tij is None and mgenerator is None: reach = 1.1 # first neighbors
         # a Hermitian Hamiltonian is evaluated on one cell of each pair R,
         # -R and the other is its adjoint; a non-Hermitian one on both
