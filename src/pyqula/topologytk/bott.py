@@ -18,8 +18,13 @@ U and V are written in the occupied states, a matrix of size N_occ, which
 gives the same B as the full matrices with the complement 1-P added
 (Huang and Liu), since that block only adds eigenvalues equal to one. Both
 are replaced by their unitary part, Z W^dag of the singular value
-decomposition Z S W^dag, which leaves B an integer whenever U and V are
-far from singular.
+decomposition Z S W^dag, as Huang and Liu do. B is an integer for any U
+and V, with or without that step: det(V U V^dag U^dag) = |det U|^2 |det V|^2
+is positive, so the phases of the eigenvalues add up to a multiple of 2 pi.
+An integer therefore does not say that the sample is large enough, and the
+smallest singular value of U and V does not tell a right integer from a
+wrong one (future_development/topological_invariants.md, measured on 29
+November 2026), so no guard on it is made.
 
 The sign follows the order of a1 and a2, as h.get_chern() does, so a lattice
 with the two vectors swapped gives -B, and B equals the Chern number of the
@@ -87,9 +92,10 @@ def bott_index(h,tol=1e-8):
 
     tol: the smallest distance of a level to zero energy that is accepted
 
-    Close to a transition, or in a sample smaller than the localization
-    length, U and V are close to singular and B is not an integer; an
-    integer B is the sign that the sample is large enough"""
+    The result is an integer for any sample, also one smaller than the
+    localization length or close to a transition, where it can be the
+    wrong integer; that it does not change with the size of the supercell
+    is the sign that the sample is large enough"""
     m = _gamma_matrix(h)
     w = _occupied(m,tol)
     (ex,ey) = _phases(h,m.shape[0])
@@ -127,8 +133,10 @@ def spin_bott_index(h,operator="sz",tol=1e-8):
     arXiv:1810.00081). It is the spin Chern number of a large enough
     sample, and with time reversal its parity is the Z2 invariant; it stays
     defined without spin conservation as long as P s_z P keeps a gap around
-    zero. Only an eigenvalue of P s_z P within tol of zero raises, so a
-    non-integer result is the sign that the two sectors are not separated.
+    zero. Only an eigenvalue of P s_z P within tol of zero raises. The
+    result is an integer or a half-integer, the latter when B_+ + B_- is
+    odd, which needs broken time reversal; it was found only in magnetic
+    samples with zero energy inside the bands in k-space.
 
     operator: the spin component, a name, a matrix or an Operator
     tol: the smallest accepted distance to zero of an energy level and of

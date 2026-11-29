@@ -1331,8 +1331,9 @@ $$B = \frac{1}{2\pi}\,{\rm Im}\,{\rm Tr}\log\left(VUV^\dagger U^\dagger\right),
 \qquad U = Pe^{2\pi iX}P,\quad V = Pe^{2\pi iY}P,$$
 
 with $X$ and $Y$ the fractional coordinates along the two lattice vectors.
-It is the Chern number of a disordered or amorphous sample, an integer when
-the supercell is larger than the localization length. Its sign follows the
+It is the Chern number of a disordered or amorphous sample when the
+supercell is larger than the localization length. It is an integer also for
+a too small supercell, so check that it does not change with the size. Its sign follows the
 order of the lattice vectors, as for `h.get_chern()`. See
 [Topology in real space](real-space-topology.md).
 
@@ -1423,8 +1424,8 @@ Optional arguments:
 
 It raises `ValueError` if the Hamiltonian is spinless, not two dimensional,
 or has a level at zero energy, or if an eigenvalue of $P s_z P$ is within
-`tol` of zero. A result that is not an integer means that $P s_z P$ is
-close to closing its gap.
+`tol` of zero. The result can be a half-integer when $B_++B_-$ is odd, which
+needs broken time reversal.
 
 ## h.get_mirror_chern()
 Return the mirror Chern number $(C_{+i}-C_{-i})/2$ of a two-dimensional

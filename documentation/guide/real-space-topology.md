@@ -363,7 +363,9 @@ add up to $2\pi C$. Before the trace $U$ and $V$ are replaced by their
 unitary part, which keeps $B$ an integer. The difference with the Chern
 number of the k-space routines is of order $1/L$, with $L$ the size of the
 supercell, so in practice they agree as soon as the supercell is larger
-than the localization length.
+than the localization length. Note that $B$ is an integer for any sample,
+also a too small one, so check that it does not change with the size of
+the supercell.
 
 ```python
 from pyqula import geometry
@@ -397,8 +399,8 @@ disordered sample. Its parity is the $Z_2$ invariant, so $B_s=1$ in a
 quantum spin Hall insulator. The spin $s_z$ does not have to be conserved.
 What matters is that the spectrum of $P s_z P$ keeps a gap around zero.
 `h.get_spin_bott_index()` raises only when an eigenvalue of $P s_z P$ is at
-zero, so a $B_s$ that is not an integer means that the two halves are not
-separated.
+zero. $B_s$ can be a half-integer when $B_++B_-$ is odd, and this needs
+broken time reversal.
 
 ```python
 from pyqula import geometry
