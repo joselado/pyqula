@@ -1,5 +1,6 @@
 from __future__ import print_function
 import numpy as np
+import numbers
 from copy import deepcopy
 from scipy.sparse import bmat
 from scipy.sparse import csc_matrix as csc
@@ -15,6 +16,9 @@ from .helptk import get_docstring
 
 class Geometry:
     """ Class for a geometry in a system """
+    # numpy defers v + g to Geometry.__radd__ instead of adding the
+    # geometry to each entry of the array v
+    __array_ufunc__ = None
     def __init__(self):
         self.data = dict() # empty dictionary with different data
         self.has_sublattice = False # has sublattice index
@@ -62,7 +66,10 @@ class Geometry:
     def __sub__(self,a):
         return self + (-1)*a
     def __radd__(self,g1):
-        return sum_geometries(self,g1)
+        # g1 is not a Geometry here, so it is a shift vector, which commutes,
+        # or the 0 that the builtin sum() starts from
+        if isinstance(g1,numbers.Number) and g1==0: return self.copy()
+        return self + g1
     def get_kmesh(self,**kwargs):
         """Return the k-mesh"""
         return klist.kmesh(self.dimensionality,**kwargs)
