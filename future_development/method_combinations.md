@@ -472,8 +472,9 @@ neither, so it changes the operator even with no truncation. Forced on the untru
 operator of the paramagnetic ring below, it gives an error of 0.72, 0.85 and 0.86 of the
 peak at $T=0.05$, 0.1 and 0.2. At $T>0$ the response space is spanned by $|a\rangle\langle
 b|$ with $f_a\neq f_b$. The drive $[B,\rho_0]$ lies in it and $L$ keeps it invariant, so
-with no truncation `project=False` is exact. `project=True` with $T>0$ raises a
-`ValueError` that names `project=False`. The exact projection on the range of
+with no truncation `project=False` is exact. The default, `project=None`, projects at
+$T=0$ and not at $T>0$; `project=True` with $T>0$ raises a `ValueError` that names
+`project=False`. The exact projection on the range of
 $[\cdot,\rho_0]$ needs a pseudo-inverse of that map, which is not local. It was not tried.
 
 **Validation against the pair-basis ladder.** A ring of 12 sites, U=3, filling 0.2, a

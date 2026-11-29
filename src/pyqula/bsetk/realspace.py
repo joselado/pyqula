@@ -182,8 +182,9 @@ def get_density_names():
 
 
 def check_temperature(T, project):
-    """The temperature T of rho0 as a float, refusing a negative one and
-    the particle-hole projection at T>0.
+    """The temperature T of rho0 as a float and whether to project,
+    refusing a negative temperature and the particle-hole projection at
+    T>0. project=None, the default, projects at T=0 only.
 
     At T>0 rho0 = f(H) is not idempotent, and P X Q + Q X P with P = rho0
     is then not a projection: in the eigenbasis of H it multiplies X_ab by
@@ -197,12 +198,13 @@ def check_temperature(T, project):
     if not T >= 0.:
         raise ValueError("the temperature T of the density matrix must be "
                 "zero or positive, got %r" % (T,))
+    if project is None: project = (T == 0.)
     if T > 0. and project:
         raise ValueError("the particle-hole projection P X Q + Q X P "
                 "(project=True) needs the idempotent density matrix of "
                 "T=0, and a thermal one at T=%g is not; at T>0 pass "
                 "project=False, or T=0 with project=True" % T)
-    return T
+    return T, bool(project)
 
 
 class TruncatedTDHF():
@@ -214,18 +216,19 @@ class TruncatedTDHF():
        is read as bsetk.interaction.interaction_channels reads it
     radius: the truncation in hops on the site graph of H, or None to keep
        every pair (the exact operator)
-    project: apply the particle-hole projection P X Q + Q X P
+    project: apply the particle-hole projection P X Q + Q X P. None, the
+       default, applies it at T=0 and not at T>0, where it is refused
     rho: "exact" (dense diagonalization) or "kpm" (the truncated Chebyshev
        density matrix of kpmtk, with npol and kpm_radius)
     T: the temperature of rho0 = f(H), the Fermi function at the Fermi
        level zero. T=0 is the projector on the states below zero energy.
        It has to be the temperature h was converged at, or rho0 is not the
-       density matrix of h and the Goldstone mode is lost. T>0 needs
-       project=False, see check_temperature
+       density matrix of h and the Goldstone mode is lost. T>0 runs
+       without the projection, see check_temperature
     """
-    def __init__(self, h, radius=None, project=True, rho="exact",
+    def __init__(self, h, radius=None, project=None, rho="exact",
             npol=200, kpm_radius=None, T=0.):
-        self.temperature = check_temperature(T, project)
+        self.temperature, project = check_temperature(T, project)
         from .. import check
         check.require_spin(h, "the real-space time-dependent Hartree-Fock")
         if h.has_eh:
@@ -418,7 +421,8 @@ class TruncatedTDHF():
                 raise ValueError("the Chebyshev recursion of the TDHF "
                         "operator grows (|T_%d(L) b| = %.1e |b|): its "
                         "spectrum is complex or wider than the scale %g. "
-                        "Increase the radius or keep project=True"
+                        "Increase the radius, or at T=0 keep the "
+                        "projection (project=True)"
                         % (n, np.linalg.norm(v)/nb, scale))
         g = chebyshev._series(r, q, np.arange(N))
         return (g.T@mus)/scale

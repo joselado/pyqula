@@ -163,6 +163,20 @@ def test_zero_temperature_is_the_projector_on_the_occupied_states():
 def test_the_projection_at_finite_temperature_is_refused():
     h = _magnetic_ring(T=0.1)
     with pytest.raises(ValueError, match="pass project=False"):
-        TruncatedTDHF(h, T=0.1)
+        TruncatedTDHF(h, T=0.1, project=True)
     with pytest.raises(ValueError, match="zero or positive"):
         TruncatedTDHF(h, project=False, T=-0.1)
+
+
+def test_the_default_projection_follows_the_temperature():
+    """project=None projects at T=0 and not at T>0, so a thermal operator
+    is built with the defaults; asking for the projection at T>0 is still
+    refused"""
+    g = geometry.chain().get_supercell(10)
+    g.get_sublattice()
+    h = VJinteraction(g.get_hamiltonian(), filling=0.5, mf="antiferro",
+            nk=1, tol=1e-12, mix=0.3, maxiter=3000, U=4.0).hamiltonian
+    assert TruncatedTDHF(h, radius=2).project
+    assert not TruncatedTDHF(h, radius=2, T=0.1).project
+    with pytest.raises(ValueError, match="project=False"):
+        TruncatedTDHF(h, radius=2, T=0.1, project=True)
