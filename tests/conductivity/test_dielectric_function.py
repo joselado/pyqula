@@ -193,3 +193,15 @@ def test_band_parts_from_one_diagonalization(window,monkeypatch):
     eps = conductivity.dielectric_function(h,energies=ws,thickness=2.,**kw)[1]
     assert np.max(np.abs(eps-ref)) < 1e-12*np.max(np.abs(ref))
     if window is None: assert sum(asked)==8*8 # one pass over the mesh
+
+
+def test_unknown_integration_lists_every_accepted_name():
+    """dielectric_function accepts every integration of
+    optical_conductivity, kpm included, and its error says so"""
+    from pyqula import conductivity
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    with pytest.raises(ValueError) as err:
+        conductivity.dielectric_function(h,thickness=1.,nk=2,
+                integration="foo")
+    for name in conductivity.get_integration_names():
+        assert name in str(err.value)

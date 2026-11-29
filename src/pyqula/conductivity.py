@@ -1262,15 +1262,17 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
         intra = kwargs.pop("intraband",True)
         inter = kwargs.pop("interband",True)
         eps = np.zeros((len(energies),3,3),dtype=np.complex128)
-        if inter and intra: # both parts from one diagonalization
+        # both parts from one diagonalization; an unknown integration
+        # name goes to optical_conductivity, which lists every accepted one
+        both = kwargs["integration"] in kubo.get_integration_names()
+        if inter and intra and both:
             s1,s0 = kubo.optical_conductivity_parts(h,energies=energies,
                     **kwargs)[1:]
-        elif inter:
-            s1 = optical_conductivity(h,energies=energies,intraband=False,
-                    interband=True,**kwargs)[1]
-        elif intra:
-            s0 = optical_conductivity(h,energies=energies,intraband=True,
-                    interband=False,**kwargs)[1]
+        else: # one part, or an unknown name
+            if inter: s1 = optical_conductivity(h,energies=energies,
+                    intraband=False,interband=True,**kwargs)[1]
+            if intra: s0 = optical_conductivity(h,energies=energies,
+                    intraband=True,interband=False,**kwargs)[1]
         if inter: eps = eps + 1j*fac*s1/z
         if intra:
             zero = energies==0.
