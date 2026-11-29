@@ -1216,7 +1216,8 @@ Five of the defects the section below names without filing were fixed, each
 reproduced first. Not taken: the absolute 1e-6 drop of
 multihopping.multiply_hopping_dict, Geometry.__radd__, the 'line of band touchings'
 error of superfluid_weight_decomposition on a 3x3 honeycomb supercell (a documented
-limit), and the items whose text the section cuts with [...].
+limit), and the items whose text the section cuts with [...]. The first two were
+closed later the same day (see "Closed in the evening of 29 November 2026").
 
 - magnetism.compute_magnetization returns a real mz (0f3fd0f2).
 - chitk/pmrkky.rkky_atom runs (8795408a): the guard read h for hin, and a dead loop
@@ -1229,7 +1230,8 @@ limit), and the items whose text the section cuts with [...].
   1-(x+1)e^{-x} (5% relative off on the negative side, about 1e-17 absolute), and the
   Taylor term near zero is x^3/180, not x^3/360 (2.7e-15 absolute at the switch). The
   commit body says both are below 1e-16; only the tail is. No kernel moves beyond
-  1.1e-16. Left: the closed form loses about 2.4e-12 just above its 1e-4 switch.
+  1.1e-16. The closed form lost about 1.3e-12 just above its 1e-4 switch; closed in
+  fb0e206e, see below.
 - dos1d_ewindow, dos2d_ewindow (use_green=False) and surface2bulk sample a periodic
   mesh, endpoint=False (ce028966). Their O(1/nk) bias is gone, so their results move
   at that order: each doubling of nk now shrinks the change by 20, 28 and 580 times,
@@ -1264,7 +1266,24 @@ limit), and the items whose text the section cuts with [...].
   many numba threads it may lose to the prange kernel; a run at N threads decides it.
 - 78: the default gf_mode="renormalization" of a 2D embedding is still off at
   small delta with the default nk=100; users pass nk or gf_mode="adaptive".
-- 6 (smaller): _band_basis_quantities calls ops.B(k) several times per k-point.
+- 6 (smaller): _band_basis_quantities called ops.B(k) several times per k-point.
+  This was already done in f58a2f87, which computes Bk once; the line above was stale.
+
+### Closed in the evening of 29 November 2026
+
+Three of the defects that the third pass did not take, fixed on master with a test each:
+
+- `Geometry.__radd__` called `sum_geometries`, which geometry.py never imports, so
+  `v + g` raised NameError, and numpy added the geometry to each entry of v first.
+  numpy now defers to `__radd__`, a shift commutes, and the 0 that `sum()` starts
+  from is the identity (25b6ac95).
+- `multihopping.multiply_hopping_dict` dropped every product block below an absolute
+  1e-6. The cutoff is now 1e-13 relative to the largest entries of the two factors
+  times their inner dimension, so `(1e-4*h)*(1e-4*h)` is `1e-8*(h*h)` (de79d3e3).
+- `kondotk/thermal.theta` lost up to 1.3e-12 just above its 1e-4 switch. Up to
+  |x| = 1, sinh x - x is now summed as its power series over 4 sinh^2(x/2): within
+  2.2e-16 of a 50-digit mpmath reference on the whole axis, antisymmetric and
+  monotone (fb0e206e).
 
 ## What the agents did not cover
 
