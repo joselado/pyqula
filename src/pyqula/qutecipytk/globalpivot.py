@@ -47,25 +47,52 @@ class DefaultGlobalPivotFinder(AbstractGlobalPivotFinder):
         self, input: GlobalPivotSearchInput, f: Callable, abstol: float,
         verbosity: int = 0, rng: _random.Random | None = None,
     ) -> list[tuple]:
+        """From each random point, a greedy scan of one site at a time (the
+        other sites held at the point) for the largest |f - tt|.
+
+        pyqula-local change (finding 39 of future_development/bug_audit_9.md):
+        the values of the train along the scan come from the products of the
+        site matrices of the point to the left and to the right of each site,
+        built once per point, and the exact values of one site come from one
+        batch evaluation of f, instead of one f call and one chain of L matrix
+        products per (site, value). The scan order and the strict ``>`` are
+        unchanged; the train values agree with the chain to rounding."""
+        from pyqula.qutecipytk.tci2 import filltensor  # local import: avoids a tci2<->globalpivot import cycle
+
         rng = rng if rng is not None else _random
         L = len(input.localdims)
+        localdims = list(input.localdims)
 
         initial_points = [[rng.randrange(input.localdims[p]) for p in range(L)] for _ in range(self.nsearch)]
 
+        # the site tensors as (left bond, local index, right bond)
+        tensors = [t.reshape(t.shape[0], -1, t.shape[-1]) for t in input.current_tt.sitetensors()]
+        dtype = tensors[0].dtype
+
         found_pivots: list[tuple] = []
         for point in initial_points:
-            current_point = list(point)
+            # lefts[p]: product of the site matrices of the point at the sites < p,
+            # rights[p]: the same at the sites >= p
+            lefts = [np.ones((1, 1), dtype=dtype)]
+            for p in range(L - 1):
+                lefts.append(lefts[-1] @ tensors[p][:, point[p], :])
+            rights = [None] * (L + 1)
+            rights[L] = np.ones((1, 1), dtype=dtype)
+            for p in range(L - 1, 0, -1):
+                rights[p] = tensors[p][:, point[p], :] @ rights[p + 1]
+
             best_error = 0.0
             best_point = list(point)
-
             for p in range(L):
-                for v in range(input.localdims[p]):
-                    current_point[p] = v
-                    error = abs(f(current_point) - input.current_tt(current_point))
-                    if error > best_error:
-                        best_error = error
-                        best_point = list(current_point)
-                current_point[p] = point[p]
+                exact = np.asarray(filltensor(
+                    dtype, f, localdims, [tuple(point[:p])], [tuple(point[p + 1:])], 1)).reshape(-1)
+                prediction = np.einsum("a,avb,b->v", lefts[p][0], tensors[p], rights[p + 1][:, 0])
+                errors = np.abs(exact - prediction)
+                for v in range(localdims[p]):
+                    if errors[v] > best_error:
+                        best_error = errors[v]
+                        best_point = list(point)
+                        best_point[p] = v
 
             if best_error > abstol * self.tolmarginglobalsearch:
                 found_pivots.append(tuple(best_point))

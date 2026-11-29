@@ -24,6 +24,9 @@ Local changes, to be ported upstream before the next re-vendor (findings of
 future_development/bug_audit_9.md, same results, faster):
 - matrix/_numba_kernels.py: the rrLU pivot scan fused into the rank-1 update,
   with a gate on |a|^2 (finding 12); tested in tests/qtci/test_rrlu_kernel.py.
+- globalpivot.py: DefaultGlobalPivotFinder with left and right environments of
+  the random point and one batch call of f per site (finding 39); tested in
+  tests/qtci/test_globalpivot_batched.py.
 
 Upstream's own 16 test files are vendored at tests/qutecipy/ (marked `slow`)
 and pass against this copy, so a re-vendor can be validated in one command.
