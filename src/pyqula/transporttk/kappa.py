@@ -145,8 +145,16 @@ def get_kappa_ratio(HT,**kwargs):
 
 
 def generate_HT(ht,SC=True,**kwargs):
-    """Given a heterostructure, generate a new one to compute kappa"""
-    # this is a workaround
+    """The superconducting (SC=True) or the normal (SC=False) branch of
+    the kappa of `ht`, an object of the same kind.
+
+    The superconducting branch is the junction itself, a copy. The normal
+    branch is the same junction with the pairing removed from every block
+    it holds, and nothing else changed. A junction whose pairing sits
+    somewhere this cannot reach raises instead of being replaced by a
+    simpler one (bug_audit_10.md, finding 1: the branches used to be
+    rebuilt from the two leads only, dropping the central region,
+    extra_delta_* and the central.py junction)."""
     from ..heterostructures import Heterostructure
     from .localprobe import LocalProbe
     from ..embeddingtk.kappa import DualLocalProbe
@@ -157,14 +165,16 @@ def generate_HT(ht,SC=True,**kwargs):
             h.setup_nambu_spinor()
         return h
     if type(ht)==Heterostructure: # heterostructure type
-        from ..heterostructures import build
-        Hr = f(ht.Hr)
-        Hl = f(ht.Hl)
-        hto = build(Hl,Hr) # create a new heterostructure
-        hto.delta = ht.delta
-        return hto
+        return _heterostructure_branch(ht,SC=SC)
     elif type(ht)==LocalProbe: # Localprobe type
         out = ht.copy() # make a copy
+        if not SC and "get_gf" in vars(out.H):
+            raise NotImplementedError("the normal branch of kappa needs the "
+                "sample without pairing, and the Green's function of this "
+                "probe's sample is a function set on its Hamiltonian "
+                "(H.get_gf), which the pairing cannot be removed from; use "
+                "a DualLocalProbe with the normal Green's function, as "
+                "Embedding.get_kappa does")
         out.H = f(out.H)
         out.lead = f(out.lead)
         out.normalize_lead() # f leaves the lead multicell, without inter
@@ -175,6 +185,79 @@ def generate_HT(ht,SC=True,**kwargs):
     else:
         raise TypeError("kappa takes a HTstructure, a LocalProbe or a "
                 "DualLocalProbe")
+
+
+# the matrices of a Heterostructure, every one a block of its Hamiltonian
+_junction_blocks = ("left_intra","left_inter","right_intra","right_inter",
+                    "left_coupling","right_coupling","central_intra")
+
+# methods that a builder can replace by a function on the object, so that
+# the matrices above no longer say everything about the junction
+_junction_methods = ("get_selfenergy","get_selfenergy_batch",
+                     "get_central_gmatrix")
+
+
+def _without_pairing(m):
+    """A block of a Nambu junction with its electron-hole entries set to
+    zero. Each site carries four Nambu components, up and down electron
+    then down and up hole, so an index is an electron one when it is 0 or
+    1 modulo 4; the blocks can be rectangular (the couplings of a
+    central.py junction), lists of lists of blocks with None between
+    distant cells (a central part of several cells), dense or sparse."""
+    if m is None: return None
+    if isinstance(m,list): return [_without_pairing(mi) for mi in m]
+    from scipy.sparse import issparse,csc_matrix
+    erow = np.arange(m.shape[0])%4<2 # electron rows
+    ecol = np.arange(m.shape[1])%4<2 # electron columns
+    if issparse(m):
+        c = m.tocoo()
+        keep = erow[c.row]==ecol[c.col]
+        return csc_matrix((c.data[keep],(c.row[keep],c.col[keep])),
+                          shape=m.shape)
+    out = m.copy()
+    out[np.not_equal.outer(erow,ecol)] = 0.
+    return out
+
+
+def _remove_junction_pairing(ht):
+    """Remove the pairing from every block of the Heterostructure ht, in
+    place: the leads, the central part and the couplings, and the lead
+    Hamiltonians Hl and Hr that tell whether the junction is a
+    Floquet-Keldysh one."""
+    for name in _junction_blocks:
+        if hasattr(ht,name): setattr(ht,name,_without_pairing(getattr(ht,name)))
+    for name in ("Hl","Hr"):
+        if hasattr(ht,name): getattr(ht,name).remove_pairing()
+    for name in ("heff","left_green","right_green"): # cached from the old blocks
+        if hasattr(ht,name): setattr(ht,name,None)
+
+
+def _heterostructure_branch(ht,SC=True):
+    """The superconducting or the normal branch of a Heterostructure, see
+    generate_HT"""
+    has_eh = getattr(ht,"has_eh",None)
+    if has_eh is None: has_eh = ht.Hr.has_eh # a 2D junction keeps only Hl/Hr
+    replaced = [name for name in _junction_methods if name in vars(ht)]
+    if not SC and has_eh and replaced:
+        raise NotImplementedError("the normal branch of kappa needs this "
+            "junction without pairing, and its "+", ".join(replaced)
+            +" is a function set on the object (heterostructures.build "
+            "does this for a 1d lead coupled to a 2d one), which the "
+            "pairing cannot be removed from; build the normal junction "
+            "yourself and take the ratio of the two get_power exponents")
+    out = ht.copy()
+    if hasattr(ht,"generate"): # 2D, the 1D junction at each k
+        # the generator of ht copies the coupling and the broadening of ht
+        # itself, not of the copy, so it is wrapped to read the copy's
+        kslice = ht.generate
+        def generate(k):
+            hk = kslice(k)
+            hk.delta,hk.scale_lc,hk.scale_rc = out.delta,out.scale_lc,out.scale_rc
+            if not SC and has_eh: _remove_junction_pairing(hk)
+            return hk
+        out.generate = generate
+    if not SC and has_eh: _remove_junction_pairing(out)
+    return out
 
 
 #### Finite-temperature kappa: same SC/normal power-law-ratio idea as
