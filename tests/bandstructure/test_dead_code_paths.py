@@ -11,7 +11,7 @@ four modules with no single matching topic directory.
 import numpy as np
 import pytest
 
-from pyqula import geometry, algebra, specialhamiltonian, unfolding, hamiltonians
+from pyqula import geometry, algebra, specialhamiltonian, unfolding
 from pyqula.energeticstk.alloytk import Alloy
 
 
@@ -60,24 +60,11 @@ def test_unfolded_bands_says_it_is_not_implemented():
         unfolding.unfolded_bands(hf, hp, [np.array([0.1, 0., 0.])])
 
 
-def test_triangular_pi_flux_reports_instead_of_exiting(monkeypatch, capsys):
-    """Two blockers. The time-reversal guard printed seven matrices to
-    stdout before raising, and past it sat a bare exit() that made the
-    `return h` unreachable, so no argument set could ever produce a
-    Hamiltonian. The guard must report the refusal in the exception, and
-    a Hamiltonian that passes it must come back."""
-    with pytest.raises(ValueError):
-        specialhamiltonian.triangular_pi_flux(has_spin=False)
-    # the matrices used to be dumped to stdout before the raise; the
-    # refusal belongs in the exception, not in the terminal
-    assert "[[" not in capsys.readouterr().out
-    # with the guard satisfied, the function must RETURN the Hamiltonian.
-    # Since 29 November 2026 add_peierls also refuses its field, whose gauge
-    # is not periodic on the two-site cell (the flux of this model is an open
-    # decision, bug_audit_2.md finding 24), so that check is bypassed too
-    from pyqula import peierls
-    monkeypatch.setattr(peierls, "_check_periodic_gauge", lambda h, f: None)
-    monkeypatch.setattr(hamiltonians.Hamiltonian,
-                        "has_time_reversal_symmetry", lambda self: True)
+def test_triangular_pi_flux_returns_without_printing(capsys):
+    """A bare exit() made the `return h` unreachable, and a guard printed
+    seven matrices to stdout. The function returns its Hamiltonian, and
+    prints nothing; its physics is tested in
+    tests/hopping/test_triangular_pi_flux.py"""
     h = specialhamiltonian.triangular_pi_flux(has_spin=False)
+    assert "[[" not in capsys.readouterr().out
     assert h.intra.shape[0] == 2  # the two-site pi-flux cell
