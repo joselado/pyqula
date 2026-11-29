@@ -47,8 +47,13 @@ that moved records the old and new value and why.
   hopping: on the diamond lattice 6 of the 12 second-neighbour bonds, so the
   spectrum was not cubic symmetric and $E(W)$ was $\pm0.33$ instead of
   $\pm0.53$ for `add_soc(0.1)`; a 3D stack of Haldane layers missed 2 of 6.
-  2D results are unchanged, and so are the $\mathbb Z_2$ indices of topology
-  10.
+  The $\mathbb Z_2$ indices of topology 10 are unchanged. The sentence
+  written here then, that 2D results are unchanged, was wrong (found on 29
+  November 2026 while re-running the Advanced Quantum Materials 2025
+  notebooks): on `geometry.honeycomb_lattice()` each site had 4 of its 6
+  Kane-Mele bonds before the fix and has 6 after it, so the bulk spin-orbit
+  mass of `add_soc(0.1)` went from 0.30 to 0.45, which is
+  $3\sqrt3\lambda_{SO}$ with $\lambda_{SO}=(\sqrt3/2)\,0.1$.
 - **Non-Hermitian mean field**: the density matrix went through `eigh`, which
   reads the lower triangle, so gain, loss and non-reciprocity were silently
   dropped. The SCF now uses the biorthogonal density matrix
@@ -125,8 +130,9 @@ that moved records the old and new value and why.
 - The charge RPA (`get_densitychi_RPA`, `get_plasmon_bands`) uses every
   neighbour shell at full strength, and every Lindhard response gets the
   static $-N(0)$ at $q=0$ from its degenerate pairs.
-- `add_soc`/`add_kane_mele`/`add_haldane` on 3D multicell lattices couple
-  every second-neighbour bond.
+- `add_soc`/`add_kane_mele`/`add_haldane` on multicell lattices couple
+  every second-neighbour bond: in 3D, and also on the 2D honeycomb lattice,
+  whose Kane-Mele mass for `add_soc(0.1)` moved from 0.30 to 0.45.
 - The real-space Chern marker is normalized by each site's Voronoi area.
 - Local-probe conductances inside a gap drop by about $10^{-11}$.
 - The superfluid-weight decomposition no longer raises when a band touching
