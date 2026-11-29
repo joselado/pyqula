@@ -66,8 +66,8 @@
 # Units and sign. The result is in units of e^2/h, and in a gap it is the
 # Chern number of h.get_chern() for a right-handed lattice basis (a1 x a2
 # along +z). The curvature here is Cartesian while get_chern works in the
-# reduced coordinates, so for a left-handed basis we expect the two to
-# differ by a sign (reasoned, not tested). conductivity.py and
+# reduced coordinates, so for a left-handed basis the two differ by a sign
+# (tests/geometry/test_lattice_handedness.py). conductivity.py and
 # conductivitytk/kpmkubo.py give sigma_xy in units of e^2/hbar with
 # sigma_xy 2 pi = -C, so the same physical quantity there is
 # -anomalous_hall_conductivity/(2 pi).
