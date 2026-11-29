@@ -15,7 +15,7 @@ commit has fixed it; an open entry is not a judgement that it should stay open.
 
 ## 0. bug, high: `src/pyqula/transporttk/didv.py:67`
 
-Status: open.
+Status: fixed in f2a69be4.
 
 Every dI/dV of a 2D junction crashes. heterostructures.build(h1,h2) on 2D leads sets ht.generate = create_generator(...).outf, which takes only k (transporttk/builder.py), but zero_T_didv_2D calls self.generate(k,self.scale_lc,self.scale_rc). So ht.didv(...) fails with a TypeError for every imode. examples/transport/N_TSC_2D and examples/transport/graphene both hit it. Two smaller defects in the same function: imode='grid' applies np.trapezoid(out,dx=1/nk) to an endpoint=False periodic mesh, which drops the last interval and halves the end points (the right estimate is np.mean(out)); and the error message lists 'mesh' although the code accepts 'grid'.
 
@@ -25,7 +25,7 @@ Every dI/dV of a 2D junction crashes. heterostructures.build(h1,h2) on 2D leads 
 
 ## 1. bug, high: `src/pyqula/embeddingtk/didv.py:17`
 
-Status: open.
+Status: fixed in 8d1923c8. The cache it adds is keyed on (energy, delta) and grows with every energy visited, which matters for a large embedding with many Keldysh sidebands.
 
 Embedding.get_didv and get_didv_all set lp.reuse_gf=True on the LocalProbe. generate_gf then returns the sample Green's function stored at the first energy, whatever energy is asked for later. Within one call, every energy after the first therefore uses the wrong Green's function. As a result Embedding.get_didv(energies=[...]) returns the same number for every energy, Embedding.get_didv(temp=...) ignores the temperature, and the Keldysh path (many sideband energies) is wrong too. embeddingtk/kappa.py:29 has the same pattern.
 
@@ -261,7 +261,7 @@ Operator check: script batch1.py, honeycomb, operator=[[0,1],[1,0]].
 
 ## 15. bug, medium: `src/pyqula/kpm.py:443`
 
-Status: open.
+Status: fixed in dfaee90d.
 
 kpm.edge_dos crashes on every input: ds = np.zeros(ne) is real, and ys from ldos0d (kpmtk/ldos.get_ldos) is the complex output of generate_profile, so the in-place ds += ys raises UFuncTypeError. Its live caller, the 2D branch of kdos.write_surface_kpm, crashes with it.
 
@@ -276,7 +276,7 @@ future_development/bug_audit_5.md:885-901 changed the normalization of this fami
 
 ## 16. bug, medium: `src/pyqula/transporttk/thermaldidv.py:92`
 
-Status: open.
+Status: fixed in 93bead1a. Every finite-temperature value this path returns moves slightly, which is the fix.
 
 The default finite-temperature dI/dV (thermalmode='adaptive', used by every non-Keldysh junction and by LocalProbe) does not use the kernel -df/dE. It uses [f(e-T)-f(e+T)]/(2T), a central difference whose step equals the temperature itself. That is -f' convolved with a box of half-width T, so the effective thermal broadening is about 5% wider and the curve is visibly off near any sharp feature.
 
@@ -286,7 +286,7 @@ The default finite-temperature dI/dV (thermalmode='adaptive', used by every non-
 
 ## 17. bug, medium: `src/pyqula/transporttk/localprobe.py:403`
 
-Status: open.
+Status: fixed in 57b3d9b6.
 
 LocalProbe.get_dos (get_dos_bulk) crashes on any sample whose unit cell has more than one site. g11 is the local block of the probed site (site dofs x site dofs), but the operator is built on the whole unit cell, O*get_operator('site',index=0). It also always uses site 0 instead of self.i, so after a shape fix it would project on the wrong site for i!=0.
 
@@ -296,7 +296,7 @@ LocalProbe.get_dos (get_dos_bulk) crashes on any sample whose unit cell has more
 
 ## 18. bug, medium: `src/pyqula/heterostructures.py:433`
 
-Status: open.
+Status: fixed in 9fb7b974.
 
 With exactly one central cell, create_leads_and_central_list returns create_leads_and_central(h_right,h_left,list_h_central[0]) early and drops scale_right_coupling, scale_left_coupling, right_coupling, left_coupling and coupling. So build(h,h,central=[hc],scale_left_coupling=0.3) silently gives the unscaled junction, while two central cells do honour the keyword. extra_delta_central is also ignored in this one-cell (block_diagonal=False) case, because only the block-diagonal branch of smatrix.get_central_gmatrix adds it.
 
@@ -306,7 +306,7 @@ With exactly one central cell, create_leads_and_central_list returns create_lead
 
 ## 19. bug, medium: `src/pyqula/transporttk/thermaldidv.py:78`
 
-Status: open.
+Status: fixed in d6902d7f. With two superconducting leads, method="smatrix" now raises its own ValueError (it needs a normal lead) instead of a TypeError.
 
 For a junction with two superconducting leads, any finite-temperature dI/dV that carries method= crashes. finite_T_didv's direct Keldysh branch forwards **kwargs, including method, to keldysh_didv and then to dc_current, which has no method parameter. didv_curve always injects method, so ht.didv_curve(energies,temp=T) on an SC-SC junction (or a superconducting LocalProbe) always fails, and so does ht.didv(temp=T,method='keldysh').
 
@@ -316,7 +316,7 @@ For a junction with two superconducting leads, any finite-temperature dI/dV that
 
 ## 20. bug, medium: `src/pyqula/topologytk/topologicalsector.py:82`
 
-Status: open.
+Status: fixed in 58f202ce.
 
 operator_gap builds the matrix of the complex conjugate of the operator. w holds conjugated states as rows (occupied_states), so np.conjugate(w)@o@w.T is psi_i^T O psi_j^* = conj(<psi_i|O*|psi_j>), whose spectrum is that of P O* P, not P O P. get_representation, split_bott and the actual sector filter (filter_state) all use P O P. So split_chern's gap guard checks a different operator from the one the states are split by. sz and the mirror are real operators, so the shipped callers are not affected. Any complex Hermitian operator= (for example n.sigma with a y component) gets the wrong guard.
 
@@ -344,7 +344,7 @@ nodal_fwave.py: 'honeycomb flake nodal_fwave nn=2 ValueError ... site 16 of the 
 
 ## 22. bug, medium: `src/pyqula/magnetism.py:135`
 
-Status: open.
+Status: open, a decision for the maintainer. The fix changes the exchange amplitude that `add_antiferromagnetism(m)` gives today on the kagome and pyrochlore lattices (by 1/0.577 and 1/0.612), so results of existing scripts on those lattices would move.
 
 h.add_antiferromagnetism(m) on a geometry with more than two sublattices goes through add_frustrated_antiferromagnetism. That routine uses -g.r[sublattice]*m, with g.r the unnormalized positions of a reference kagome or pyrochlore cell. The exchange field per site is therefore m*|r_ref| instead of m: m/sqrt(3) on the kagome lattice and 0.612*m on the pyrochlore. On a bipartite lattice the same call gives exactly m, so one amplitude means different exchange strengths depending on the lattice. The callable branch at line 133 has the same scaling.
 
@@ -359,7 +359,7 @@ The reference kagome positions have norm 0.5774. future_development/bug_audit.md
 
 ## 23. bug, medium: `src/pyqula/chitk/chiAB.py:146`
 
-Status: open.
+Status: fixed in dbf4c770.
 
 chiAB_q silently drops an operator when only one of A, B is given. `if A is None or B is None: A = identity; B = A` replaces a given A (or B) with the identity, so get_chi/chiAB_q(A="sx") returns the charge response with no warning.
 
@@ -373,7 +373,7 @@ identity  : [-0.34033574+0.00971175j]
 
 ## 24. bug, medium: `src/pyqula/chitk/rpa.py:161`
 
-Status: open.
+Status: fixed in 6e96f42d.
 
 In chi_ops_RPA with mode_rpa="sequential", the comprehension `[[chi[i,j] for i in range(nop)] for j in range(nop)]` makes j the outer (row) index, so np.block puts <<A_i;B_j>> in block (j,i). The full response is block-transposed relative to the vectorized route, and therefore so is its RPA dressing. tests/chi/test_acceleration.py compares only np.trace(c).imag, which cannot see this.
 
@@ -413,7 +413,7 @@ h.get_1dh() -> ValueError shapes (2,) and (1,) not aligned
 
 ## 27. bug, medium: `src/pyqula/bsetk/solve.py:288`
 
-Status: open.
+Status: fixed in 6293e696.
 
 get_direct_interaction crashes when nk is a numpy array or nkW/nk is a list. Any screened BSE hits this (screening='rpa'/'crpa' in BSE, exciton_bands, exciton_kdos_bands and exciton_structure_factor). `reuse = (nkW==nk)` becomes an array whose truth value is ambiguous, and `nkW%nk` fails on lists. This breaks the contract bug_audit_5 recorded: 'an nk given as a numpy array works wherever a list does'. The unscreened BSE accepts the same nk.
 
@@ -430,7 +430,7 @@ no screening, nk=np.array([6,6]) [1.48350313 ...]  (works)
 
 ## 28. bug, medium: `src/pyqula/bsetk/iterative.py:153`
 
-Status: open.
+Status: fixed in b9bf96a2.
 
 solver='iterative' crashes on a rectangular k-mesh such as nk=[6,4], which get_kmesh supports and the dense solver handles. resonant_block always builds ConvolutionKernel first, to compare costs. Its _mesh_shape (convolution.py:165-170) accepts only n^dim meshes and raises, even when the low-rank factorization would be chosen and is exact on that mesh. For the same reason the default method='kpm' of exciton_kdos_bands and exciton_structure_factor refuses every rectangular mesh. The convolution itself works with a per-direction shape.
 
@@ -445,7 +445,7 @@ rect_conv_patch.py: with _mesh_shape patched to return (6,4), ConvolutionKernel.
 
 ## 29. bug, medium: `src/pyqula/scftk/densitydensity.py:800`
 
-Status: open.
+Status: fixed in bcb1a484.
 
 maxiter is never passed to the scipy solvers (solver="krylov", "anderson", "broyden1", "linear") of generic_densitydensity, so Vinteraction/hubbard/SzSz/SxSx/SySy run them with no limit you can set. bug_audit_3 #19 bounded the plain loop and broyden_mixing at maxiter=1000 but missed these four. scipy's own default (nonlin_solve: maxiter=None means 100*(x.size+1)) is effectively unbounded for a mean-field vector. If it is ever reached, scipy raises a raw NoConvergence instead of returning converged=False.
 
@@ -773,7 +773,7 @@ There are no callers in src or examples.
 
 ## 50. bug, low: `src/pyqula/transporttk/didv.py:362`
 
-Status: open.
+Status: fixed in 3dd55987.
 
 Two input crashes in the 2D junction sweeps. ht.kdidv(energies=[...]) with a plain list fails at energies*0.+k, because didv_kmap lacks the np.array cast that transporttk/kdos.py has. ht.get_dos() on a 2D junction with the default energies=None fails, because the 2D branch of transporttk/dos.get_dos (line 21) never sets the default that the 1D branch sets. The same 2D get_dos also averages over np.linspace(0,1,nk), which counts k=0 and k=1 twice; the effect is a bias of order 1/nk, not shown cleanly at small nk.
 
