@@ -1241,7 +1241,11 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
     w = energies[:,None,None]
     z = w + 1j*delta
     err = None
-    if kwargs.get("integration","grid") in kpmkubo.get_integration_names():
+    # the name in any case, as optical_conductivity reads it, so that the
+    # branch below and the integration that runs are the same one
+    kwargs["integration"] = keywords.canonical(kwargs.get("integration",
+            "grid"),get_integration_names())
+    if kwargs["integration"] in kpmkubo.get_integration_names():
         if np.any(energies==0.): raise ValueError("w=0 is not accepted "
                 "with integration='kpm', whose conductivity is a function "
                 "of the real frequency, so i sigma/w is 0/0 there for an "
