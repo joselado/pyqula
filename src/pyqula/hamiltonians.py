@@ -1268,13 +1268,18 @@ class Hamiltonian():
     # for backwards compatibility
     def compute_vev(self,operator=None,**kwargs):
         return self.get_vev(operator=operator,**kwargs)
-    def get_1dh(self,k=[0.0]):
-        """Return a 1d Hamiltonian"""
+    def get_1dh(self,k=0.0):
+        """Return the 1d Hamiltonian along a2 at the momentum k along a1,
+        a number or a one-element list"""
         if self.is_multicell: # not implemented
             self = self.get_no_multicell() # return the no multicell Hamiltonian
         if not self.dimensionality==2:
             raise NotImplementedError("get_1dh takes a 2d Hamiltonian, and "
                     "returns the 1d one at a fixed transverse momentum")
+        # the momentum as a 3-vector, zero along the chain: a one-element
+        # list, the old default, did not reach the 2d Bloch phase
+        k = np.array(k,dtype=float).reshape(-1)
+        k = np.concatenate([k,np.zeros(max(3-len(k),0))])
         intra,inter = kchain(self,k=k) # generate intra and inter
         hout = self.copy() # copy the Hamiltonian
         hout.intra = intra # store
