@@ -43,16 +43,20 @@ def multilayer_graphene(l=[0],real=False,**kwargs):
 
 
 def flux2d(g,n=1,m=1):
-    """Return a Hamiltonian with a certain commensurate flux per unit cell"""
+    """Return a Hamiltonian with m flux quanta through a supercell of n
+    rectangular cells of the 2d lattice g, stacked along a2
+
+    The field is uniform and the Bloch Hamiltonian periodic for any integer
+    m (h.add_periodic_peierls). It used to pass B = 2 pi m/(a2)_y to
+    add_peierls, a field whose gauge is not periodic on the cell, so H(k)
+    was not Hermitian"""
     from . import sculpt
     from . import supercell
     g = supercell.target_angle(g,0.5) # target a orthogonal cell
     g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])) # set in the x direction
     g = g.supercell([1,n,1])
     h = g.get_hamiltonian(has_spin=False)
-    r = np.array([0.,1.,0.])
-    dr = g.a2.dot(r) # distance
-    h.add_peierls(m*2.*np.pi/dr)
+    h.add_periodic_peierls(m)
     return h
 
 

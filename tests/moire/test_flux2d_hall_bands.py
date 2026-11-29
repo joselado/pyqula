@@ -32,26 +32,38 @@ def test_flux2d_spectrum_is_chiral_and_time_reversal_symmetric(tmp_path,
     assert np.allclose(e, _flux_spectrum(n=4, m=-1), atol=1e-9)
 
 
-def test_flux2d_fragments_the_honeycomb_bands_into_hofstadter_subbands(tmp_path,
-                                                                       monkeypatch):
-    """With no field the supercell just refolds the pristine honeycomb
-    bands, whose exact half-bandwidth is 3t: the spectrum runs from -3 to 3
-    and is continuous apart from the single band-centre feature. Switching
-    on one flux quantum per four cells narrows the bandwidth and breaks the
-    two bands into Hofstadter sub-bands, opening four gaps wider than 0.1
-    along the k-path.
+def _hk(h, k):
+    m = h.get_hk_gen()(k)
+    return m.toarray() if hasattr(m, "toarray") else np.asarray(m)
 
-    The gap count is a recorded structural fingerprint of the flux 1/4
-    spectrum rather than a closed-form invariant -- a Hofstadter spectrum at
-    a given rational flux has no cheap analytic one -- but it is a
-    fingerprint of the *flux*: m=2 gives eight such gaps, m=3 gives six, and
-    flux 1/8 (n=8) gives two. The old sum(e) reference distinguished none of
-    them, being zero for all."""
-    monkeypatch.chdir(tmp_path)
-    e0 = _flux_spectrum(n=4, m=0)
-    assert np.isclose(np.max(np.abs(e0)), 3.0, atol=1e-6)  # pristine bandwidth
-    assert np.sum(np.diff(e0) > 0.1) <= 1
 
-    e = _flux_spectrum(n=4, m=1)
-    assert np.max(np.abs(e)) < 2.9  # the field narrows the bands
-    assert np.sum(np.diff(e) > 0.1) == 4
+def test_flux2d_is_a_uniform_field_periodic_on_the_cell():
+    """flux2d used to pass B = 2 pi m/(a2)_y to add_peierls, whose gauge is
+    not periodic on the cell, so H(k) was not Hermitian (max|H-H^dag| of
+    0.86 at n=4). Now H(k) is Hermitian, and the field is uniform on every
+    hexagon: the rectangular cell holds two hexagons, so m+2n flux quanta
+    put one more quantum through each hexagon of the supercell and leave
+    the spectrum unchanged."""
+    g = geometry.honeycomb_lattice()
+    for (n, m) in [(4, 1), (4, 2), (6, 1)]:
+        h = specialhamiltonian.flux2d(g, n=n, m=m)
+        h2 = specialhamiltonian.flux2d(g, n=n, m=m + 2*n)
+        for k in ([0.13, 0.37, 0.], [0.71, 0.29, 0.]):
+            hk = _hk(h, k)
+            assert np.max(np.abs(hk - hk.conj().T)) < 1e-12
+            assert np.allclose(np.linalg.eigvalsh(hk),
+                               np.linalg.eigvalsh(_hk(h2, k)), atol=1e-10)
+    # no field: the supercell refolds the pristine bands, of half-width 3t
+    e0 = np.linalg.eigvalsh(_hk(specialhamiltonian.flux2d(g, n=4, m=0),
+                                [0., 0., 0.]))
+    assert np.isclose(np.max(np.abs(e0)), 3.0, atol=1e-6)
+
+
+def test_flux2d_has_two_zero_modes_per_flux_quantum_at_low_flux():
+    """the n=0 Landau level of graphene holds one state per flux quantum
+    and valley"""
+    g = geometry.honeycomb_lattice()
+    h = specialhamiltonian.flux2d(g, n=40, m=1)
+    e = np.sort(np.abs(np.linalg.eigvalsh(_hk(h, [0.13, 0.37, 0.]))))
+    assert e[1] < 1e-6
+    assert e[2] > 0.2
