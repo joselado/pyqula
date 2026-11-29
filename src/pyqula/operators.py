@@ -324,9 +324,11 @@ def vev_operator(h,op):
 
 def get_bulk(h,fac=0.8):
     """Return the bulk operator"""
-    r = h.geometry.r # positions
-    g = h.geometry
-    g.center() # center the geometry
+    # the positions measured from their center, in a copy: centering the
+    # geometry in place moved the caller's sites, and the radii were taken
+    # from the positions read before it
+    r = np.array(h.geometry.r,dtype=float)
+    r = r - np.mean(r,axis=0)
     out = np.array([1. for ir in r]) # initialize
     if h.dimensionality==0:
         dr = r[:,0]**2 + r[:,1]**2 # radii
