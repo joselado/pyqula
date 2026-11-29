@@ -64,3 +64,18 @@ def test_peigvalsh_matches_parallel_diagonalization_eigenvalues():
     es_full, _ = parallel_diagonalization(mats)
     es_vals = peigvalsh(mats)
     assert np.max(np.abs(np.sort(es_full, axis=1) - np.sort(es_vals, axis=1))) < 1e-10
+
+
+def test_peigvalsh_keeps_the_ascending_order_of_eigh():
+    """peigvalsh runs eigvalsh, not eigh: the eigenvalues must come out
+    the same and in the same (ascending) order, without any sort, for
+    complex and for real input, on a band structure sized batch"""
+    for complex_valued in (True, False):
+        mats = _random_hermitian_batch(n=30, nh=20,
+                                       complex_valued=complex_valued)
+        es_full, _ = parallel_diagonalization(mats)
+        es_vals = peigvalsh(mats)
+        assert np.all(np.diff(es_vals, axis=1) >= 0.)
+        assert np.max(np.abs(es_full - es_vals)) < 1e-10
+        for i, m in enumerate(mats):
+            assert np.max(np.abs(es_vals[i] - np.linalg.eigvalsh(m))) < 1e-10
