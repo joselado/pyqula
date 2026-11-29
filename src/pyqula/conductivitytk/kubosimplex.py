@@ -122,8 +122,11 @@ def pair_fields(es,vs,T,tol,intraband,interband,axes=None,pairs=None):
 def _prune(pairs,dE,W,rtol=1e-12):
     """Drop the pairs whose weight vanishes everywhere, e.g. two occupied
     bands of an insulator, whose occupation factor is exponentially small"""
-    wmax = np.max(np.abs(W),axis=(0,2)) if W.size else np.zeros(0)
-    keep = wmax>rtol*max(np.max(wmax),1e-300)
+    # no weight at all (no pair, or no active Cartesian axis, as in a
+    # crystal without hopping) keeps no pair
+    if W.size==0: wmax = np.zeros(len(pairs))
+    else: wmax = np.max(np.abs(W),axis=(0,2))
+    keep = wmax>rtol*max(np.max(wmax,initial=0.),1e-300)
     return pairs[keep],dE[:,keep],W[:,keep]
 
 
@@ -1132,13 +1135,16 @@ def _sigma_from_fields(dim,nk,pairs,dE,W,comps,trans,energies,delta,cellvol,
     if kernel not in _kernels:
         raise ValueError("unknown simplex kernel "+repr(kernel)+
                 ", accepted values are "+", ".join(_kernels))
+    sigma = np.zeros((len(energies),3,3),dtype=np.complex128)
+    # no pair carries weight, or no Cartesian axis carries a current (a
+    # crystal without hopping): the conductivity is zero
+    if len(pairs)==0 or len(comps)==0: return sigma
     sim,frac = simplices(dim,nk)
     diag = np.array([p[0]==p[1] for p in pairs],dtype=np.bool_)
     parallel.set_num_threads() # set the number of threads for numba
     s = _kernels[kernel](sim,np.ascontiguousarray(dE),
             np.ascontiguousarray(W),trans,diag,
             np.asarray(energies,dtype=np.float64),delta)
-    sigma = np.zeros((len(energies),3,3),dtype=np.complex128)
     for c,(a,b) in enumerate(comps): sigma[:,a,b] = s[:,c]
     return 1j*sigma*frac/cellvol
 
@@ -1206,6 +1212,8 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
     pairs,dE0,W0,comps,trans = pair_fields(es0,vs0,T,tol,intraband,interband,
             axes=axes)
     pairs,dE0,W0 = _prune(pairs,dE0,W0)
+    if len(pairs)==0 or len(comps)==0: # no field to interpolate: zero
+        return np.zeros((len(energies),3,3),dtype=np.complex128)
     # the independent real fields: dE of the off-diagonal pairs, and the
     # real and imaginary parts of W for a <= b (W for (b,a) is its conjugate)
     fields = []

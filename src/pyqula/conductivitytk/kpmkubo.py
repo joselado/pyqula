@@ -378,6 +378,9 @@ def _vector_moments(H,vs,X,a,b,M,memory):
     array (nd,nd,M,M). The right set is streamed in blocks of B
     polynomials, and for each block the left set is run again"""
     nd = len(vs)
+    # no Cartesian direction carries a current (a crystal without
+    # hopping): there are no moments, and the conductivity is zero
+    if nd==0: return np.zeros((0,0,M,M),dtype=np.complex128)
     n,ncol = X.shape
     B = _block_size(n,ncol,nd,M,memory)
     mu = np.zeros((nd,nd,M,M),dtype=np.complex128)
