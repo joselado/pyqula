@@ -47,8 +47,10 @@ def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64):
     hkgen = h.get_hk_gen()
     ks = np.array(ks)
     nk = len(ks)
-    dx = np.array([dk,0.])
-    dy = np.array([0.,dk])
+    from ..topology import plaquette_sides
+    (dk1,dk2) = plaquette_sides(dk) # one number, or one per direction
+    dx = np.array([dk1,0.])
+    dy = np.array([0.,dk2])
     offsets = (-dx-dy,dx-dy,dx+dy,-dx+dy) # the four plaquette corners
     bs = np.zeros(nk)
     for i0 in range(0,nk,batch_size): # loop over batches of kpoints
@@ -71,7 +73,7 @@ def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64):
             wf1,wf2,wf3,wf4 = wfs
             m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
             d = lg.det(m)
-            bs[i0+j] = np.arctan2(d.imag,d.real)/(4.*dk*dk)
+            bs[i0+j] = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
     return bs
 
 

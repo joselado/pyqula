@@ -318,9 +318,10 @@ def berry_curvature(h,k,dk=0.01,window=None,max_waves=None):
   """
   if h.dimensionality != 2: # only for 2d
     raise ValueError("the Berry curvature is only defined for 2d Hamiltonians")
-  k = np.array([k[0],k[1]]) 
-  dx = np.array([dk,0.])
-  dy = np.array([0.,dk])
+  k = np.array([k[0],k[1]])
+  (dk1,dk2) = plaquette_sides(dk) # one number, or one per direction
+  dx = np.array([dk1,0.])
+  dy = np.array([0.,dk2])
 # get the function that returns the occ states
   occf = occ_states_generator(h,k,window=window,max_waves=max_waves)  
   # get the waves
@@ -341,8 +342,19 @@ def berry_curvature(h,k,dk=0.01,window=None,max_waves=None):
   # get the uij  
   m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
   d = lg.det(m) # calculate determinant
-  phi = np.arctan2(d.imag,d.real)/(4.*dk*dk)
+  phi = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
   return phi
+
+
+def plaquette_sides(dk):
+  """The half sides (dk1,dk2) of the Wilson plaquette, from one number or
+  one per direction"""
+  if np.ndim(dk)==0: return (float(dk),float(dk))
+  dk = np.ravel(dk)
+  if len(dk)!=2:
+      raise ValueError("dk is one number or one per direction of the 2d "
+        +"zone, got "+str(dk.tolist()))
+  return (float(dk[0]),float(dk[1]))
 
 
 from .topologytk.occstates import occ_states_generator
@@ -396,7 +408,8 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
 
 def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
         operator=None,kmesh=None,write=None):
-    """ Calculates the chern number of a 2d system. Unless write=False it
+    """ Calculates the chern number of a 2d system on a mesh of nk points
+    per direction, one number or [n1,n2]. Unless write=False it
     also writes the Berry curvature on the mesh to BERRY_CURVATURE.OUT and
     the Chern number to CHERN.OUT"""
     mode = keywords.canonical(mode,_BERRY_MODES) # any case
@@ -405,7 +418,14 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     ks = [] # array for kpoints
     bs = [] # array for berrys
     operator = get_operator(h,operator) # accept a name, matrix or callable
-    if dk<0: dk = 1./float(2*nk) # automatic dk
+    from .kpointstk.kmesh import nk_per_direction
+    nks = nk_per_direction(nk,2) # one number or one per direction
+    # automatic dk, half the mesh spacing in each direction: the plaquettes
+    # then close on the mesh and the sum is an integer (Fukui-Hatsugai-
+    # Suzuki); a square plaquette on a rectangular mesh is not
+    if np.ndim(dk)==0 and dk<0:
+        if nks[0]==nks[1]: dk = 1./float(2*nks[0])
+        else: dk = [1./float(2*nks[0]),1./float(2*nks[1])]
     if kmesh is not None: # infer the dk of the mesh
         dk = klist.infer_kmesh_dk(kmesh,d=2)
     if operator is not None and mode=="Wilson":
@@ -421,7 +441,7 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
          return fgreen([k[0],k[1],0.])
     ##################
     if kmesh is None: # no kmesh provided
-        ks = klist.kmesh(h.dimensionality,nk=nk) # get the mesh
+        ks = klist.kmesh(h.dimensionality,nk=nks) # get the mesh
     else: ks = kmesh # use the provided kmesh
     ik = 0
     from .topologytk.berry import use_berry_curvature_mesh
@@ -440,7 +460,7 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     ################
     c = np.sum(bs) # sum berry curvatures
     if kmesh is None: # no kmesh provided
-        c = c/(2.*np.pi*nk*nk) # normalize
+        c = c/(2.*np.pi*nks[0]*nks[1]) # normalize
     else: # kmesh is given
         den = klist.infer_kmesh_density(kmesh,d=2) # infer the volume
         c = den*c/(2.*np.pi) # normalize
@@ -487,6 +507,7 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
     Gauss-Kronrod order growing logarithmically with it:
     GKorder=4*bits+1 with bits=ceil(log2(nk)). If dk is not given
     explicitly it also sets the Wilson-loop plaquette size dk=1/(2*nk).
+    One nk per direction, [n1,n2], takes the larger of the two.
 
     See tests/topology/test_chern_qtci_accuracy.py, which pins the smooth
     case and records the sharp-case limitation."""
@@ -494,6 +515,8 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .qtcitk.gkintegrate import gkorder_from_nk, integrate_robust
     operator = get_operator(h,operator) # accept a name, matrix or callable
+    from .kpointstk.kmesh import nk_per_direction
+    nk = max(nk_per_direction(nk,2)) # one quadrature order, of the finer side
     if dk<0: dk = 1./float(2*nk) # automatic dk, tied to the quadrature resolution
     GKorder = gkorder_from_nk(nk)
     if operator is not None and mode=="Wilson":
