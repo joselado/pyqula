@@ -33,33 +33,89 @@ def _on_sublattice(H,mode,weightf):
     return weightf
 
 
-# mode -> builder(H,df,kwargs) -> weightf(r1,r2). The helpers the builders
-# call are defined further down the module; that is fine, every builder is
-# a lambda and resolves them when it is called, not when it is defined.
+def _shell(kw,mode):
+    """Square of the distance a pairing on the nn-th neighbor shell
+    reaches: pairing_generator puts it in dist2 for nn>1, and nn=1 is the
+    first neighbors at distance 1"""
+    nn = kw.get("nn",1)
+    if nn<1:
+        raise ValueError("the '"+mode+"' pairing needs a neighbor shell "
+          +"nn>=1, and got nn="+str(nn)+"; an onsite pairing is "
+          +"mode='swave' with nn=0")
+    return kw.get("dist2",1.0)
+
+
+def _swave(H,df,kw):
+    """Onsite s-wave for nn=0, the default, and the s-wave of the nn-th
+    neighbor shell otherwise"""
+    if kw.get("nn",0)==0 and "dist2" not in kw:
+        return lambda r1,r2: swave(r1,r2)
+    dist2 = _shell(kw,"swave")
+    return lambda r1,r2: get_singlet(r1,r2,L=0,dist2=dist2)
+
+
+# mode -> (builder(H,df,kwargs) -> weightf(r1,r2), the keywords it takes
+# besides delta, d and mode). pairing_generator refuses any other keyword
+# with a TypeError: swave, px, snn and C3nn used to drop the keyword bag,
+# so a typo such as detla=0.3 added no pairing, and px and C3nn kept their
+# d-vector along z whatever d was. nn selects the neighbor shell, dist2 is
+# its squared distance (pairing_generator sets it from nn); px, snn and
+# C3nn are first-neighbor pairings by their definition and take no nn,
+# and the sublattice modes are onsite. The helpers
+# the builders call are defined further down the module; that is fine,
+# every builder resolves them when it is called, not when it is defined.
+_SHELL = ("nn","dist2")
 _pairing_builders = {
-  "swave": lambda H,df,kw: lambda r1,r2: swave(r1,r2,H=H,**kw),
-  "extended_swave": lambda H,df,kw: lambda r1,r2: swave(r1,r2,H=H,nn=1,**kw),
-  "triplet": lambda H,df,kw: lambda r1,r2: pwave(r1,r2,df,**kw),
-  "pwave": lambda H,df,kw: lambda r1,r2: pwave(r1,r2,df,**kw),
-  "nodal_fwave": lambda H,df,kw: nodal_fwave_generator(df,H=H,**kw),
-  "chiral_pwave": lambda H,df,kw: lambda r1,r2: get_triplet(r1,r2,df,L=1,**kw),
-  "chiral_fwave": lambda H,df,kw: get_triplet_generator(df,L=3,H=H,**kw),
-  "chiral_dwave": lambda H,df,kw: lambda r1,r2: get_singlet(r1,r2,L=2,**kw),
-  "chiral_gwave": lambda H,df,kw: lambda r1,r2: get_singlet(r1,r2,L=4,**kw),
-  "px": lambda H,df,kw: lambda r1,r2: px(r1,r2),
-  "dpid": lambda H,df,kw: lambda r1,r2: dpid(r1,r2,**kw),
-  "swaveA": lambda H,df,kw: _on_sublattice(H,"swaveA",
-          lambda r1,r2: swaveA(H.geometry,r1,r2)),
-  "swaveB": lambda H,df,kw: _on_sublattice(H,"swaveB",
-          lambda r1,r2: swaveB(H.geometry,r1,r2)),
-  "swavesublattice": lambda H,df,kw: _on_sublattice(H,"swavesublattice",
+  "swave": (_swave, _SHELL),
+  "extended_swave": (lambda H,df,kw: lambda r1,r2: get_singlet(r1,r2,L=0,
+          dist2=_shell(kw,"extended_swave")), _SHELL),
+  "triplet": (lambda H,df,kw: lambda r1,r2: get_triplet(r1,r2,df,L=1,
+          dist2=_shell(kw,"triplet")), _SHELL),
+  "pwave": (lambda H,df,kw: lambda r1,r2: get_triplet(r1,r2,df,L=1,
+          dist2=_shell(kw,"pwave")), _SHELL),
+  "nodal_fwave": (lambda H,df,kw: nodal_fwave_generator(df,H=H,
+          dist2=_shell(kw,"nodal_fwave"),dphi=kw.get("dphi",0.)),
+          _SHELL+("dphi",)),
+  "chiral_pwave": (lambda H,df,kw: lambda r1,r2: get_triplet(r1,r2,df,L=1,
+          dist2=_shell(kw,"chiral_pwave")), _SHELL),
+  "chiral_fwave": (lambda H,df,kw: get_triplet_generator(df,L=3,H=H,
+          dist2=_shell(kw,"chiral_fwave")), _SHELL),
+  "chiral_dwave": (lambda H,df,kw: lambda r1,r2: get_singlet(r1,r2,L=2,
+          phi0=kw.get("phi0",0.),dist2=_shell(kw,"chiral_dwave")),
+          _SHELL+("phi0",)),
+  "chiral_gwave": (lambda H,df,kw: lambda r1,r2: get_singlet(r1,r2,L=4,
+          phi0=kw.get("phi0",0.),dist2=_shell(kw,"chiral_gwave")),
+          _SHELL+("phi0",)),
+  "px": (lambda H,df,kw: lambda r1,r2: px(r1,r2,df), ()),
+  "dpid": (lambda H,df,kw: lambda r1,r2: get_singlet(r1,r2,L=2,
+          phi0=kw.get("phi0",0.),dist2=_shell(kw,"dpid")),
+          _SHELL+("phi0",)),
+  "swaveA": (lambda H,df,kw: _on_sublattice(H,"swaveA",
+          lambda r1,r2: swaveA(H.geometry,r1,r2)), ()),
+  "swaveB": (lambda H,df,kw: _on_sublattice(H,"swaveB",
+          lambda r1,r2: swaveB(H.geometry,r1,r2)), ()),
+  "swavesublattice": (lambda H,df,kw: _on_sublattice(H,"swavesublattice",
           lambda r1,r2: swaveB(H.geometry,r1,r2) - swaveA(H.geometry,r1,r2)),
-  "dx2y2": lambda H,df,kw: lambda r1,r2: dx2y2(r1,r2,H=H,**kw),
-  "nodal_dwave": lambda H,df,kw: lambda r1,r2: dx2y2(r1,r2,H=H,**kw),
-  "dxy": lambda H,df,kw: lambda r1,r2: dxy(r1,r2,H=H,**kw),
-  "snn": lambda H,df,kw: lambda r1,r2: swavenn(r1,r2),
-  "C3nn": lambda H,df,kw: lambda r1,r2: C3nn(r1,r2),
+          ()),
+  "dx2y2": (lambda H,df,kw: lambda r1,r2: dx2y2(r1,r2,
+          phi0=kw.get("phi0",0.),dist2=_shell(kw,"dx2y2")),
+          _SHELL+("phi0",)),
+  "nodal_dwave": (lambda H,df,kw: lambda r1,r2: dx2y2(r1,r2,
+          phi0=kw.get("phi0",0.),dist2=_shell(kw,"nodal_dwave")),
+          _SHELL+("phi0",)),
+  "dxy": (lambda H,df,kw: lambda r1,r2: dxy(r1,r2,
+          phi0=kw.get("phi0",0.),dist2=_shell(kw,"dxy")),
+          _SHELL+("phi0",)),
+  # the first-neighbor s-wave; extended_swave is the one with a shell nn
+  "snn": (lambda H,df,kw: lambda r1,r2: swavenn(r1,r2), ()),
+  "C3nn": (lambda H,df,kw: lambda r1,r2: C3nn(r1,r2,df), ()),
   }
+
+
+def get_pairing_keywords(mode):
+    """The keywords the registered pairing mode takes besides delta, d
+    and mode"""
+    return _pairing_builders[mode][1]
 
 
 # derived from the dispatch, never a second list kept in sync by hand
@@ -93,12 +149,19 @@ def pairing_generator(self,delta=0.0,mode="swave",d=[0.,0.,1.],
               +str(mode)+"', two ranges for the same pairing; a registered "
               +"mode reaches its own distance (nn selects the shell), and "
               +"rcut is the range of a pairing given as a callable mode")
+        accepted = get_pairing_keywords(mode)
+        unknown = sorted(set(kwargs)-set(accepted))
+        if len(unknown)>0:
+            raise TypeError("the '"+str(mode)+"' pairing got unexpected "
+              +"keyword argument(s) "+str(unknown)+"; besides delta, d and "
+              +"mode it takes "+(str(list(accepted)) if len(accepted)>0
+                                  else "none"))
         if kwargs.get("nn",1)>1 and "dist2" not in kwargs:
             # the distance of the nn-th shell once, not once per pair
             nn = kwargs["nn"]
             kwargs = dict(kwargs) # leave the caller's dictionary alone
             kwargs["dist2"] = self.geometry.get_neighbor_distances(n=nn)[nn-1]**2
-        weightf = _pairing_builders[mode](self,df,kwargs)
+        weightf = _pairing_builders[mode][0](self,df,kwargs)
         rcut = _pairing_range(kwargs)
     matrixf = lambda r1,r2: deltaf((r1+r2)/2.)*weightf(r1,r2) 
     matrixf.rcut = rcut # read by add_pairing, to skip the distant pairs
@@ -281,14 +344,22 @@ def swave(r1,r2,nn=0,**kwargs):
     else: return get_singlet(r1,r2,L=0,nn=nn,**kwargs)
 
 
-def C3nn(r1,r2):
-    """Function with first neighbor C3 profile"""
+def _triplet_spin(df,r1,r2):
+    """The 2x2 spin matrix of the d-vector df at the bond center, tau_z
+    for d along z"""
+    delta = dvector2delta(df((r1+r2)/2.)) # the local deltas
+    ms = np.array([[delta[2],delta[0]],[delta[1],-delta[2]]])
+    return np.array(ms,dtype=np.complex128)
+
+
+def C3nn(r1,r2,df=lambda r: [0.,0.,1.]):
+    """Function with first neighbor C3 profile, exp(i phi) times the spin
+    matrix of the d-vector df"""
     dr = r1-r2
     dr2 = dr.dot(dr)
     if 0.99<dr2<1.001: # first neighbor
-#        return dr[0]
         phi = np.arctan2(dr[1],dr[0]) # angle
-        return 1.0*np.exp(1j*phi)*tauz
+        return 1.0*np.exp(1j*phi)*_triplet_spin(df,r1,r2)
     return 0.0*tauz
 
 
@@ -321,10 +392,11 @@ def swaveB(g,r1,r2):
     return 0.0*iden
 
 
-def px(r1,r2):
-    """Function with first neighbor px profile"""
+def px(r1,r2,df=lambda r: [0.,0.,1.]):
+    """Function with first neighbor px profile, dx times the spin matrix
+    of the d-vector df"""
     dr = r1-r2 ; dr2 = dr.dot(dr)
-    if 0.99<dr2<1.001: return dr[0]*tauz
+    if 0.99<dr2<1.001: return dr[0]*_triplet_spin(df,r1,r2)
     return 0.0*tauz
 
 
