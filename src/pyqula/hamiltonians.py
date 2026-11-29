@@ -1472,7 +1472,10 @@ def normalize_nsuper(h,nsuper):
                   "direction "+str(i)+", but this Hamiltonian is "
                   +str(h.dimensionality)+"-dimensional; only its first "
                   +str(h.dimensionality)+" components may differ from 1")
-  return ns
+  # a whole number given as a float, 7.0 or np.sqrt(49), is that integer;
+  # a non-integer factor, np.sqrt(7), is kept for the volume supercell
+  from .supercell import is_whole
+  return [int(round(n)) if is_whole(n) else n for n in ns]
 
 
 def print_hamiltonian(h):

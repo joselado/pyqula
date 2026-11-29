@@ -521,7 +521,9 @@ Arguments
   A 3x3 integer matrix $M$ gives a general supercell, with lattice vectors
   $\mathbf a'_i=\sum_j M_{ij}\mathbf a_j$, for example `[[2,1,0],[-1,1,0],[0,0,1]]`
   for the $\sqrt3\times\sqrt3$ cell of the honeycomb lattice. On a lattice of
-  dimension $d$ a $d\times d$ matrix is the same, `[[2,1],[-1,1]]` here
+  dimension $d$ a $d\times d$ matrix is the same, `[[2,1],[-1,1]]` here.
+  In 2D a non-integer number, `np.sqrt(7)`, gives the cell of 7 unit cells,
+  with the same lengths and angle as the cell of `g.get_supercell(np.sqrt(7))`
 
 At a momentum $\mathbf k_S$ of the supercell the bands are those of `h` at the
 $|\det M|$ momenta $M^{-1}(\mathbf k_S+\mathbf q)$ that fold onto it.

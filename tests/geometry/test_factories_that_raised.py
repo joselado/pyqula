@@ -195,7 +195,9 @@ def haldane_with_mass(g):
     return h
 
 
-@pytest.mark.parametrize("f", [np.sqrt(3), np.sqrt(7), np.sqrt(13)])
+# sqrt(52) and sqrt(53) need entries beyond the default search window of 5
+@pytest.mark.parametrize("f", [np.sqrt(3), np.sqrt(7), np.sqrt(13),
+                               np.sqrt(52), np.sqrt(53)])
 def test_hamiltonian_supercell_of_a_non_integer_factor(f):
     """h.get_supercell(np.sqrt(7)) has the cell of g.get_supercell(np.sqrt(7))
     in the frame of h, and its spectrum folds the one of the unit cell"""

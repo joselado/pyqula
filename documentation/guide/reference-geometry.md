@@ -66,7 +66,9 @@ Optional arguments
 
 For a 2D geometry, a non-integer `nsuper` gives a supercell whose area is
 `nsuper`$^2$ times the primitive one, so `np.sqrt(3)` gives the
-$\sqrt3\times\sqrt3$ cell.
+$\sqrt3\times\sqrt3$ cell. Such a cell exists for every whole number of
+unit cells, and `nsuper`$^2$ that is not a whole number raises a
+`ValueError`.
 
 Returns a new geometry
 

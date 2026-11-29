@@ -519,11 +519,28 @@ of what is built: the number of sites, the lattice vectors, the spectrum.
   where $E(k)\neq E(-k)$. Outside 2D a non-integer factor raises a
   `NotImplementedError`.
 
-Not done. `g.get_supercell(np.sqrt(n))` on a geometry keeps the default
-search window: on the honeycomb lattice n=31 works and n=52 says "increase
-n", which the caller cannot pass. And `g.get_supercell(np.sqrt(49))`, a
-factor of 7.0 as a float, raises a `TypeError` in the builder of
-repetitions.
+Two more, closed later the same day (29 November 2026):
+
+- `g.get_supercell(np.sqrt(n))` and `h.get_supercell(np.sqrt(n))` searched
+  the entries of M only from -5 to 5, so n=52 and 53 said "increase n",
+  which the caller cannot pass. With a volume and no angle, the search of
+  `supercell.target_angle_volume_matrix` is now widened to 2 sqrt(n)+1
+  when the default window finds nothing. That window always holds a cell,
+  [[m,1],[m^2-n,m]] with m the integer just above sqrt(n). The default
+  window still decides every cell it finds, so no cell that was built
+  before moves. The search runs over one value of the first entry at a
+  time, so the memory is (2w+1)^3 candidates for a window w. Measured on one core: n=52
+  in 0.24 s, n=101 in 0.9 s, n=200 in 3.2 s, with lattice vectors of 0.8
+  to 1.1 sqrt(n) primitive lengths on the honeycomb and square lattices. A
+  factor whose square is not whole (1.5) is refused with a `ValueError`
+  that says so, where it said "increase n".
+- A whole number given as a float, `7.0` or `np.sqrt(49)`, raised a
+  `TypeError` in the builder of repetitions, in 1D, 2D and 3D, on a
+  geometry and on a Hamiltonian. It is now that integer. In 1D a
+  non-integer factor raises a `NotImplementedError`, as in 3D.
+
+Tests: `tests/geometry/test_supercell_factor.py`, and the folding test of
+`test_factories_that_raised.py` at sqrt(52) and sqrt(53).
 
 ## The KPM density of states, repaired
 

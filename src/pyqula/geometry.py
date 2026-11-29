@@ -600,24 +600,29 @@ def get_supercell(self,nsuper,store_primal=False):
         return supercelltk.non_orthogonal_supercell(self,nsuper)
     if self.dimensionality==1:
         if checkclass.is_iterable(nsuper): nsuper = nsuper[0]
-        return supercell1d(self,nsuper)
+        if not supercelltk.is_whole(nsuper):
+          raise NotImplementedError("in 1d only integer supercells are "
+                  "implemented, nsuper must be a whole number; got "
+                  +str(nsuper))
+        return supercell1d(self,int(round(nsuper)))
     elif self.dimensionality==2:
         nsuper = number2array(nsuper,d=2) # get an array
-        nsuper1 = nsuper[0] 
-        nsuper2 = nsuper[1]
-        if np.max(np.abs(nsuper-np.round(nsuper)))>1e-5:
+        if not all(supercelltk.is_whole(n) for n in nsuper):
             return supercelltk.target_angle_volume(self,angle=None,
-                    volume=nsuper1*nsuper2)
-        else: return supercell2d(self,n1=nsuper1,n2=nsuper2)
+                    volume=nsuper[0]*nsuper[1])
+        # a whole number given as a float, 7.0 or np.sqrt(49), is that integer
+        nsuper1 = int(round(nsuper[0]))
+        nsuper2 = int(round(nsuper[1]))
+        return supercell2d(self,n1=nsuper1,n2=nsuper2)
     elif self.dimensionality==3:
         nsuper = number2array(nsuper,d=3)
-        if np.max(np.abs(nsuper-np.round(nsuper)))>1e-5: # not implementet
+        if not all(supercelltk.is_whole(n) for n in nsuper):
           raise NotImplementedError("in 3d only integer supercells are "
                   "implemented, nsuper must be a whole number in each "
-                  "direction")
-        nsuper1 = nsuper[0]
-        nsuper2 = nsuper[1]
-        nsuper3 = nsuper[2]
+                  "direction; got "+str(list(nsuper)))
+        nsuper1 = int(round(nsuper[0]))
+        nsuper2 = int(round(nsuper[1]))
+        nsuper3 = int(round(nsuper[2]))
         s = supercell3d(self,n1=nsuper1,n2=nsuper2,n3=nsuper3)
     else:
         raise NotImplementedError("a supercell is only implemented for "
