@@ -55,7 +55,7 @@ Running pairing_nn.py on a honeycomb 3x3 flake with nn=2:
 
 ## 3. bug, high: `src/pyqula/htk/g2h.py:71`
 
-Status: open.
+Status: fixed in 78c5347e.
 
 A hopping given as a list of shells, tij=[t1,t2,...], is evaluated only on the box of cells |n_k| <= 2*len(ts)+1, which has nothing to do with how far the shells reach. On a sheared cell a first neighbour lies outside that box and is dropped without a warning, so the bands are wrong. On a large supercell the same box is far too big (see the next finding).
 
@@ -70,7 +70,7 @@ The default first-neighbour builder finds the bond at (6,-1) (fixed in 932bafe f
 
 ## 4. bug, high: `src/pyqula/geometrytk/sublattice.py:5`
 
-Status: open.
+Status: fixed in c3aedbde. The global sign is now fixed (the first site of each connected part is +1, as the lattice builders do, so a one-site cell gives [1] where it gave [-1]); a site with no bond at distance 1 and an odd loop raise a ValueError. Open: two parts of the cell bonded only across its boundary get an arbitrary relative sign, which needs the lattice vectors to fix.
 
 get_sublattice() loops forever (`while True` with no exit) when a site has no partner at distance 1 +- 10% among the in-cell sites. That happens for a cell with two disconnected parts (a bilayer, a geometry with isolated sites) or any lattice whose bond length is not 1. On a non-bipartite lattice it returns an inconsistent two-colouring and no error. It is also O(n^2) pure Python per sweep. This is the routine the refusal messages of add_sublattice_imbalance, add_antiferromagnetism and check.require_sublattice tell the user to call.
 
@@ -169,7 +169,7 @@ Chunk the kept band pairs (as localspinchi._CHUNK_ENTRIES does) so that M stays 
 
 ## 10. optimization, high: `src/pyqula/htk/g2h.py:71`
 
-Status: open.
+Status: fixed in 78c5347e.
 
 The same over-sized box nc = 2*len(ts)+1 makes tij=[t1,t2,t3] on a supercell evaluate the dense N x N matrix generator on ~110 forward cells when only the 4 that can hold a pair within the last shell are needed. It costs 20 to 50x, with the same Hamiltonian.
 
@@ -388,7 +388,7 @@ trace diff (what test_acceleration compares): 0.0
 
 ## 25. bug, medium: `src/pyqula/operators.py:329`
 
-Status: open.
+Status: fixed in df7d7b0b.
 
 get_bulk (the 'bulk' and 'surface' operators, and bulk1d) reads r = h.geometry.r and then calls g.center(), which rebinds geometry.r to a new array. The 0d radial cut is therefore measured from the old, uncentred positions. The same call also moves the caller's geometry in place. Two consecutive calls on the same Hamiltonian give different operators, and the first call on an off-centre flake is wrong.
 
@@ -400,7 +400,7 @@ centred flake 120.0 vs the same flake shifted 108.0; 'h.geometry moved by get_bu
 
 ## 26. bug, medium: `src/pyqula/hamiltonians.py:1271`
 
-Status: open.
+Status: fixed in acdddbff. The default momentum is now 0.0 instead of [0.0].
 
 h.get_1dh() crashes with its own default k=[0.0] (and with any one-element list) on a 2d Hamiltonian. kchain_NN passes k to geometry.bloch_phase, which in 2d does ka[0:2] on a one-element array and then a dot product with the two-component direction. Only a bare scalar k works.
 
@@ -795,7 +795,7 @@ auto_split_clusters=True is silently ignored when trial_vectors= is given, and w
 
 ## 52. bug, low: `src/pyqula/topology.py:408`
 
-Status: open.
+Status: fixed in f11fee5a. berry_curvature and berry_curvature_mesh also take dk per direction.
 
 h.get_chern(nk=[n1,n2]) crashes with a TypeError. klist.kmesh and the other observables take nk as one number or one per direction, but mesh_chern computes dk=1./float(2*nk) and normalizes by nk*nk with nk assumed scalar. chern_qtci (line 497) has the same issue.
 
@@ -867,7 +867,7 @@ E: NotImplementedError Not implemented for spinless
 
 ## 58. bug, low: `src/pyqula/hamiltonians.py:937`
 
-Status: open.
+Status: fixed in 32310796.
 
 add_hopping_matrix (and add_kekule / add_chiral_kekule on periodic systems, which go through it) builds the extra term with get_hamiltonian's default sparsity rather than self.is_sparse. On a forced-sparse Hamiltonian below limits.densedimension, the merged MultiHopping holds a mix of csc_matrix and dense np.matrix blocks while is_sparse stays True.
 
@@ -877,7 +877,7 @@ add_hopping_matrix (and add_kekule / add_chiral_kekule on periodic systems, whic
 
 ## 59. bug, low: `src/pyqula/klist.py:42`
 
-Status: open.
+Status: fixed in ec43ae6a.
 
 get_klist writes wrong BANDLINES.OUT indices from the fourth label on. It does kinds.append(nki+sum(kinds)), which adds the running sum of cumulative indices rather than the previous cumulative index. It has no caller inside the package (a public helper).
 
