@@ -123,39 +123,23 @@ def braket_ww(w,wi):
 def disentangle_manifold(wfs,A):
     """
     Disentangles the wavefunctions of a degenerate manifold
-    by expressing them in terms of eigenvalues of an input operator
+    by expressing them in terms of eigenvalues of an input operator.
+    Returns the eigenvalues of the operator in the manifold, in ascending
+    order, and the list of the matching combinations of the wavefunctions
     """
-    ma = get_representation(wfs,A) # get the matrix form of the operator
-    wfsout = [] # empty list
-    evals,evecs = dlg.eigh(ma) # diagonalize
-    evecs = np.conjugate(evecs.T) # transpose eigenvectors
-#    print("Representation")
-#    print(np.round(ma,2))
-#    print("Eigenvectors")
-#    print(np.round(evecs,2))
-    for v in evecs: # loop over eigenvectors
-      wf = wfs[0]*0.0j
-      for (i,iv) in zip(range(len(v)),v): # loop over components
-        wf = wf + iv*wfs[i] # add contribution
-      wfsout.append(wf.copy()) # store wavefunction
-    return wfsout
+    W = np.array(wfs,dtype=np.complex128) # one wavefunction per row
+    evals,evecs = dlg.eigh(get_representation(W,A)) # diagonalize
+    return evals,list(np.conjugate(evecs.T)@W) # combinations of the rows
 
 
 
 def get_representation(wfs,A):
     """
-    Gets the matrix representation of a certain operator
+    Gets the matrix representation of a certain operator,
+    ma[i,j] = wfs[i] @ A @ conj(wfs[j])
     """
-    n = len(wfs) # number of eigenfunctions
-    ma = np.zeros((n,n),dtype=np.complex128) # representation of A
-    A = np.array(A)
-    for i in range(n):
-      vi = wfs[i] # first wavefunction
-      for j in range(n):
-        vj = np.conjugate(wfs[j]) # first wavefunction
-        data = vi@A@vj
-        ma[i,j] = data
-    return ma
+    W = np.array(wfs,dtype=np.complex128) # one wavefunction per row
+    return W@np.array(A)@np.conjugate(W.T)
 
 
 

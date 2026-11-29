@@ -110,10 +110,9 @@ def filter_state(opk,accept=lambda r: True, nmax = None):
        n = wfs[0].shape[0]
        iden = np.identity(n,dtype=np.complex128)
        op = opk(iden,k=k) # evaluate at a kpoint if needed
-       wfs = algebra.disentangle_manifold(wfs,op) # disentangle
-       ls = algebra.get_representation(wfs,op) # get their eigenvalue
-       _check_hermitian(ls)
-       ls = [ls[i,i].real for i in range(len(ls))]
+       # the matrix that eigh reads one triangle of, in disentangle_manifold
+       _check_hermitian(algebra.get_representation(wfs,op))
+       ls,wfs = algebra.disentangle_manifold(wfs,op) # eigenvalues and states
        out = []
        for (l,w) in zip(ls,wfs):
            if accept(l): 
@@ -169,9 +168,7 @@ def max_valence_states(h,n=2):
        ni = wfs[0].shape[0]
        iden = np.identity(ni,dtype=np.complex128)
        op = opk(iden,k=k) # evaluate at a kpoint if needed
-       wfs = algebra.disentangle_manifold(wfs,op) # disentangle
-       ls = algebra.get_representation(wfs,op) # get their eigenvalue
-       ls = [ls[i,i].real for i in range(len(ls))]
+       ls,wfs = algebra.disentangle_manifold(wfs,op) # eigenvalues and states
        out = negative_wf(ls,wfs) # stored wavefunctions
        if len(out)>=n: out = out[0:n,:]
        else:
