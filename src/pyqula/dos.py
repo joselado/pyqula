@@ -383,7 +383,9 @@ def convolve(x,y,delta=None):
   if delta is None: return y # do nothing
   delta = np.abs(delta) # absolute value
   xnew = np.linspace(-1.,1.,len(y)) # array
-  d2 = delta/(np.max(x) - np.min(x)) # effective broadening
+  # xnew spans 2 where x spans max(x)-min(x), so delta is rescaled by the
+  # ratio of the two spans
+  d2 = 2.*delta/(np.max(x) - np.min(x)) # effective broadening
   fconv = d2/(xnew**2 + d2**2) # convolving function
   yout = np.convolve(y,fconv,mode="same") # same size
   # ensure the normaliation is the same
