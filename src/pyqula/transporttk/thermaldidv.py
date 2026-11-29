@@ -63,7 +63,13 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
     if keldysh_thermal_mode not in ("direct", "convolution"):
         raise ValueError("keldysh_thermal_mode must be 'direct' or "
                           f"'convolution', got {keldysh_thermal_mode!r}")
-    if keldysh_thermal_mode == "direct" and _both_leads_superconducting(self):
+    # an explicit method="smatrix" asks for the scattering matrix, so the
+    # direct Keldysh evaluation does not apply and the convolution below
+    # is used; dc_current itself takes no method keyword
+    keldysh = (kwargs.get("method", "auto") != "smatrix"
+                   and _both_leads_superconducting(self))
+    if keldysh_thermal_mode == "direct" and keldysh:
+        kwargs.pop("method", None) # auto or keldysh, both are this branch
         delta = kwargs.pop("delta", None)
         if delta is None: delta = self.delta
         dv = kwargs.pop("dv", None)
@@ -79,7 +85,7 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
                              temperature=temp, **kwargs)
 
     if ("selfenergy_qtci" not in kwargs and kwargs.get("selfenergy_method") == "aaa"
-            and _both_leads_superconducting(self)):
+            and keldysh):
         from ..keldyshtk.current import build_shared_selfenergy
         nmax_max = kwargs.get("nmax_max", 40)
         shared = build_shared_selfenergy(self, abs(energy)+THERMAL_WINDOW*temp,
