@@ -64,17 +64,22 @@ def zero_T_didv_2D(self,energy=0.0,delta=None,nk=10,
         raise ValueError("zero_T_didv_2D is only for 2d junctions")
     # function to integrate
     print("Computing",energy)
-    f = lambda k: self.generate(k,self.scale_lc,self.scale_rc).didv(energy=energy,delta=delta,**kwargs)
+    # the generator already copies delta and the coupling scales
+    # (scale_lc, scale_rc) of this junction, see transporttk.builder
+    f = lambda k: self.generate(k).didv(energy=energy,delta=delta,**kwargs)
     if imode=="grid":
+        # periodic mesh without the endpoint, so the k-average is the mean
         out = pcall(f,np.linspace(0.,1.,nk,endpoint=False))
-        return np.trapezoid(out,dx=1./nk)
+        return np.mean(out)
     elif imode=="simpson":
         return simpson(f,eps=1e-4,xlim=[0.,1.])
     elif imode=="quad":
         return quad(f,0.,1.,epsrel=quadepsrel,limit=quadlimit)[0]
     else: 
         raise ValueError("unknown imode "+str(imode)+"; the accepted ones "
-                "are 'mesh', 'simpson' and 'quad'")
+                "are "+", ".join(map(repr,didv_2D_imodes)))
+
+didv_2D_imodes = ("grid","simpson","quad") # accepted by zero_T_didv_2D
 
 
 
