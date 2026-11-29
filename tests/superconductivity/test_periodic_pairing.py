@@ -54,3 +54,25 @@ def test_zero_dimensional_geometry_takes_any_function():
     h = g.get_hamiltonian()
     h.add_pairing(delta=0.3, mode="pwave", d=lambda r: [1., 1j*r[0], 0.])
     assert h.has_eh
+
+
+@pytest.mark.parametrize("case", [("square_lattice", "dxy", 1),
+                                  ("chain", "dxy", 1),
+                                  ("triangular_lattice", "nodal_fwave", 2),
+                                  ("honeycomb_lattice", "nodal_fwave", 2)])
+def test_pairing_that_vanishes_by_symmetry_is_accepted(case):
+    """dxy on the first shell of the square lattice (sin 2phi = 0) and the
+    nodal f-wave on the second shell of the triangular lattice (cos 3phi =
+    0) vanish by symmetry, and exp(i L phi) leaves them at the 1e-17
+    roundoff level. The check measured the deviation relative to that
+    roundoff and refused them as breaking Fermi antisymmetry. They are
+    accepted now, and the pairing they add is zero"""
+    lattice, mode, nn = case
+    h = getattr(geometry, lattice)().get_hamiltonian(has_spin=True)
+    h.add_pairing(delta=0.2, mode=mode, nn=nn)
+    for m in h.get_multihopping().get_dict().values():
+        m = np.array(m.todense()) if hasattr(m, "todense") else np.array(m)
+        n = m.shape[0]//4
+        ie = [4*i + s for i in range(n) for s in (0, 1)]
+        ih = [4*i + s for i in range(n) for s in (2, 3)]
+        assert np.max(np.abs(m[np.ix_(ie, ih)])) < 1e-12

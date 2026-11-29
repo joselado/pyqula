@@ -255,6 +255,9 @@ def check_fermi_antisymmetry(h,weightf,tol=1e-6,rcut=None):
                     "shows up in the BdG spectrum")
 
 
+_ROUNDOFF = 1e-10 # absolute floor of check_periodic_pairing
+
+
 def check_periodic_pairing(blocks,callables=(),tol=1e-6):
     """Raise unless the electron-hole blocks D_R that add_pairing built,
     between the cell and its replica at R (a dict R -> 2n x 2n block, R=0
@@ -276,13 +279,19 @@ def check_periodic_pairing(blocks,callables=(),tol=1e-6):
     n = blocks[(0,0,0)].shape[0]//2 # number of sites
     S = sp.kron(sp.identity(n),sy,format="csr")
     scale = max([abs(b).max() if b.nnz>0 else 0. for b in blocks.values()])
-    if scale==0.: return # no pairing at all
+    # a deviation below the absolute floor is roundoff. A pairing that
+    # vanishes by symmetry, as dxy on the first shell of the square
+    # lattice (sin 2phi = 0) or the nodal f-wave on the second shell of
+    # the triangular lattice (cos 3phi = 0), is left by exp(i L phi) at
+    # the 1e-17 level, and measured relative to that roundoff it was
+    # refused as breaking Fermi antisymmetry
+    floor = max(tol*scale,_ROUNDOFF)
     for R in blocks:
         mR = tuple(-np.array(R))
         dev = sp.coo_matrix(blocks[R] - S@blocks[mR].T@S)
         if dev.nnz==0: continue
         a = np.argmax(np.abs(dev.data))
-        if np.abs(dev.data[a])<=tol*scale: continue
+        if np.abs(dev.data[a])<=floor: continue
         i = dev.row[a]//2 ; j = dev.col[a]//2 # the two sites
         if len(callables)>0:
             given = " and ".join(callables)+(" was" if len(callables)==1
