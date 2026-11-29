@@ -35,7 +35,7 @@ Embedding.get_didv and get_didv_all set lp.reuse_gf=True on the LocalProbe. gene
 
 ## 2. bug, high: `src/pyqula/sctk/pairing.py:40`
 
-Status: open.
+Status: fixed in 1b11fffd. Open: a callable mode= still swallows unknown keywords.
 
 Several registered pairing builders drop the caller's keyword bag, so typos and d= are ignored without a warning. Others crash on a valid nn=. With swave at the default nn, the builder calls swave(r1,r2,H=H,**kw), and swave() returns at `if nn==0:` (line 280) without looking at kwargs. So add_pairing(mode='swave', detla=0.3) adds no pairing and raises nothing. The px, snn and C3nn builders (lines 49, 60, 61) call px(r1,r2), swavenn(r1,r2) and C3nn(r1,r2) and drop everything. px and C3nn always return a tau_z (d along z) triplet, so add_pairing(mode='px', d=[1,0,0]) silently gives d_z. nn=2 is also ignored by px, snn and C3nn (they stay on the first shell) and by swaveA, swaveB and swavesublattice (they stay onsite). Second symptom: with nn=2, extended_swave raises TypeError 'multiple values for keyword nn' (line 41 hard-codes nn=1 and also passes **kw). triplet, pwave and chiral_pwave raise TypeError 'get_triplet() got an unexpected keyword argument nn', because pairing_generator adds dist2 but leaves nn in kwargs. chiral_fwave, dx2y2 and dpid handle nn=2 correctly.
 
@@ -329,7 +329,7 @@ operator_gap builds the matrix of the complex conjugate of the operator. w holds
 
 ## 21. bug, medium: `src/pyqula/sctk/pairing.py:216`
 
-Status: open.
+Status: fixed in fbeeec7e.
 
 check_periodic_pairing measures the deviation relative to the largest pairing (tol*scale) and only returns early when scale is exactly 0. A pairing that vanishes by symmetry, but that exp(i L phi) leaves at the 1e-17 roundoff level, is therefore refused with a misleading 'the pairing breaks Fermi antisymmetry between unit cells ... differs by 0.0 (of a largest pairing 0.0)' ValueError. Two examples are dxy on the first shell of the square lattice or the chain (sin 2phi = 0) and nodal_fwave with nn=2 on the triangular or honeycomb lattice (cos 3phi = 0). This happens even on a zero-dimensional flake, where there are no other cells.
 
@@ -808,7 +808,7 @@ h.get_chern(nk=[n1,n2]) crashes with a TypeError. klist.kmesh and the other obse
 
 ## 53. bug, low: `src/pyqula/specialhamiltoniantk/decorated.py:13`
 
-Status: open.
+Status: fixed in 465b1d0c.
 
 decorated_triangular(mode=...) does not validate its string option. Any mode other than 'th' or 'tri' crashes with UnboundLocalError on 'pot' instead of a ValueError listing the accepted modes, which goes against the error conventions. It also prints g.a1 and g.a2 on every call (a leftover debug print at line 9).
 
@@ -831,7 +831,7 @@ chi_ops_RPA(h, pAs=..., pBs=..., V=..., q=...) without ops crashes. `nop = len(o
 
 ## 55. bug, low: `src/pyqula/chi.py:108`
 
-Status: open.
+Status: fixed in 88b5196e. Open: chargechi still ignores temp= (an API decision), and the sites are not reordered by distance.
 
 chargechi_reciprocal resolves the reference site i (default: the central site) but never passes it to chargechi_row, so the result is always that of site 0, whatever i is. Two more defects were found by reading the code and were not run. First, the interpolation `interp1d(xs,ic)(xs)` evaluates on the same points it was built on, so it is a no-op that never reorders the sites by their distance dx (dx is computed and unused). Second, the routine prints a debug line (line 119). Separately, chi.chargechi accepts temp= and ignores it: elementchi uses step occupations es<0. internal_consistency.md:361 records these old static routines as left at temp=1e-7, but not that the keyword is dropped.
 
@@ -844,7 +844,7 @@ C: chargechi temp=1e-7 vs temp=1.0, max diff 0.0
 
 ## 56. bug, low: `src/pyqula/chitk/spinchi.py:228`
 
-Status: open.
+Status: fixed in 6ddd9119. A v not along +z is refused rather than the frame rotated.
 
 spinchi_ladder accepts v= (documented by its signature as a direction) and silently ignores it: v is converted to an array and never used, so every v gives the S+/S- response about z.
 
@@ -854,7 +854,7 @@ spinchi_ladder accepts v= (documented by its signature as a direction) and silen
 
 ## 57. bug, low: `src/pyqula/chitk/static.py:30`
 
-Status: open.
+Status: fixed in f977c684. Only static.szchi; the hand-written spin guard at chitk/chiAB.py:570 is still open.
 
 There are two spin guards that do not go through check.require_spin. First, static.szchi (static_sz_correlator) on a spinless Hamiltonian silently returns the charge correlator, with no /4 and no error; its siblings sxchi and sychi already raise there through rotate_spin.py:181 (require_spin). Second, chiAB.py:570, chiAB_matrix_ksum (ij_mode="accelerated"), has a hand-written guard `if not h.has_spin: raise NotImplementedError("Not implemented for spinless")`.
 
@@ -947,7 +947,7 @@ No entry on STOP in future_development/.
 
 ## 64. bug, low: `src/pyqula/meanfield.py:317`
 
-Status: open.
+Status: fixed in 00f9e7b4 and 2fe21e9c. The signature default is now fun=None, with every mode keeping its old effective amplitude; these four modes refuse a function as fun.
 
 guess(h, mode, fun=) silently ignores fun for mode="CDW"/"Charge density wave" (always the +-1 sublattice), "random"/"Fully random", "randomXY"/"XY" (always unit moments) and "dimerization". Only the other builders scale with fun.
 
@@ -963,7 +963,7 @@ The causes are at lines 319 (add_onsite(h.geometry.sublattice)), 256 (m/|m|) and
 
 ## 65. bug, low: `src/pyqula/scftk/mfconstrains.py:143`
 
-Status: open.
+Status: fixed in 6ea0716b.
 
 The magnetic constraints ("no_magnetism", "no_inplane_magnetism", "no_offplane_magnetism") on a spinless Hamiltonian raise a generic NotImplementedError that names neither the constraint nor the missing spin. _no_normal_term (line 179) hand-writes its Nambu guard. Both should go through check.require_spin / check.require_nambu, as remove_net_moment already does at line 175 (error-conventions skill).
 
