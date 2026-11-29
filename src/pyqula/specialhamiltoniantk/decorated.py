@@ -2,17 +2,31 @@ import numpy as np
 from .. import geometry
 from .. import potentials
 
+
+def _center_th(g):
+    """Centered on a site, with the six-fold potential"""
+    g.shift(-g.r[2])
+    return 6
+
+def _center_tri(g):
+    """Centered on the cell, with the three-fold potential"""
+    g.center()
+    return 3
+
+# mode -> function that places the origin and returns the order n of the
+# commensurate potential
+_modes = {"th": _center_th, "tri": _center_tri}
+
+
 def decorated_triangular(t1=1.0,t2=1.0,mode="th",**kwargs):
     """Return the Hamiltonian of a decorated honeycomb lattice,
     namely a triangular lattice with sqrt(3) dimerization"""
+    if mode not in _modes:
+        raise ValueError("unknown mode '"+str(mode)+"'; decorated_triangular "
+          +"accepts "+", ".join("'"+m+"'" for m in _modes))
     g = geometry.triangular_lattice_tripartite()
-    print(g.a1,g.a2)
-    if mode=="th":
-        g.shift(-g.r[2])
-        pot = potentials.commensurate_potential(g,n=6,minmax=[-.2,1.])
-    elif mode=="tri":
-        g.center()
-        pot = potentials.commensurate_potential(g,n=3,minmax=[-.2,1.])
+    n = _modes[mode](g)
+    pot = potentials.commensurate_potential(g,n=n,minmax=[-.2,1.])
     g.get_fractional()
     h = g.get_hamiltonian(has_spin=False,**kwargs)
     pot = pot.redefine(lambda v: 1.*(v>0))
@@ -21,5 +35,3 @@ def decorated_triangular(t1=1.0,t2=1.0,mode="th",**kwargs):
     h.add_strain(pot,mode="scalar")
     h.add_onsite(pot)
     return h
-
-
