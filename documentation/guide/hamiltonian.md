@@ -287,7 +287,7 @@ each valley, and the $n=0$ level is at zero energy. Here there are four
 bands at zero energy, and the next level is at $0.38t$. The field has
 the direction of `h.add_peierls()` with $B=N_\phi/A$, with $A$ the area of
 the supercell. `h.add_peierls()` gives the right phase in a periodic cell
-only for some values of the field (see
+only for some values of the field, and raises an error for the others (see
 [the reference page](reference-hamiltonian.md)), while
 `h.add_periodic_peierls()` is right for any integer $N_\phi$. See
 `examples/2d/landau_levels_torus/main.py` for the Landau levels of graphene as

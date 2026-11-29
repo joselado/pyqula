@@ -100,8 +100,54 @@ def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
         r = (ri + rj)/2. # center of each bond
         dr = ri - rj # vector of each bond
         return b*get_phase(r,dr)*2.*np.pi
+    _check_periodic_gauge(h,bond_phase)
     _add_bond_phase(h,bond_phase)
     return h
+
+
+def _check_periodic_gauge(h,bond_phase,tol=1e-6):
+    """Refuse a field whose gauge is not periodic on the lattice of h.
+
+    The Hamiltonian stores the bonds of one cell, and the Bloch sum repeats
+    them in every cell with the same phase. The field is then the one asked
+    for only if the phase of every bond changes by a multiple of 2 pi when
+    the bond is translated by a lattice vector. In the Landau gauge this is
+    B (a_i)_y Delta x a whole number for every bond and lattice vector a_i.
+    When it fails the Bloch Hamiltonian is not Hermitian, or it is
+    Hermitian with the wrong flux through the plaquettes at the boundary
+    (future_development/chebyshev_methods.md)"""
+    if h.dimensionality==0: return # a finite system has no lattice vectors
+    nper = _orbitals_per_site(h)[0]
+    g = h.geometry
+    vectors = [g.a1,g.a2,g.a3][0:h.dimensionality]
+    if not h.is_multicell: h.turn_multicell()
+    d0 = np.zeros(3,dtype=int)
+    blocks = [(h.intra,g.r,d0)]
+    blocks += [(t.m,g.replicas(d=t.dir),t.dir) for t in h.hopping]
+    worst = (0.,None) # the largest distance to a whole number of quanta
+    for (m,rj,d) in blocks:
+        mo = coo_matrix(m)
+        keep = np.abs(mo.data)>0.
+        si,sj = mo.row[keep]//nper,mo.col[keep]//nper
+        if len(si)==0: continue
+        ri,rjj = g.r[si],rj[sj]
+        p0 = bond_phase(ri,rjj,d)
+        for (i,a) in enumerate(vectors):
+            dp = (bond_phase(ri+a,rjj+a,d) - p0)/(2.*np.pi) # in flux quanta
+            dist = np.abs(dp-np.round(dp))
+            if np.max(dist)>worst[0]: worst = (np.max(dist),i)
+    if worst[0]>tol:
+        i = worst[1]
+        raise ValueError("this orbital field is not periodic on the lattice "
+          "of the Hamiltonian: translating a bond by the lattice vector a"
+          +str(i+1)+" changes its Peierls phase by a fraction of a flux "
+          "quantum (off a whole number by "+str(round(worst[0],6))+"), so "
+          "the Bloch Hamiltonian would be non-Hermitian or carry the wrong "
+          "flux at the cell boundary. In the Landau gauge the field B must "
+          "make B (a_i)_y Delta x a whole number for every bond Delta x and "
+          "lattice vector a_i. On a 2d cell, h.add_periodic_peierls(nphi) "
+          "puts nphi flux quanta through the cell for any integer nphi; or "
+          "use a ribbon or a finite island")
 
 
 

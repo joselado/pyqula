@@ -24,7 +24,12 @@ def get_hamiltonians():
     h = g.get_hamiltonian(has_spin=True)
     hsc = g.get_hamiltonian(has_spin=True)
     hsc.setup_nambu_spinor() ; hsc.add_swave(0.1)
-    return [h,hsc]
+    # the angular momentum is the derivative of H in an orbital field, whose
+    # Landau gauge is not periodic on this cell, so it is built on a flake
+    gf = geometry.honeycomb_lattice().get_supercell(3)
+    gf.set_finite()
+    hf = gf.get_hamiltonian(has_spin=True)
+    return [h,hsc,hf]
 
 
 def test_every_registered_name_is_resolvable():

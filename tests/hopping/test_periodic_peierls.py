@@ -115,11 +115,11 @@ def test_graphene_on_a_torus_has_two_zero_modes_per_flux_quantum():
             e = np.sort(np.abs(_eig(h, k)))
             assert e[2*nphi-1] < 1e-5  # the n=0 Landau level
             assert e[2*nphi] > 0.2  # the n=1 level, 0.27t at nphi=1
-    # add_peierls(nphi/area) has no zero mode at all on this cell
+    # in the gauge of add_peierls the same field is not periodic on this
+    # cell (its H(k) was not Hermitian), so add_peierls refuses it
     h = g.get_hamiltonian(has_spin=False)
-    h.add_peierls(1./_area(g))
-    m = _hk(h, KS[0])
-    assert np.max(np.abs(m - m.conj().T)) > 1e-2
+    with pytest.raises(ValueError, match="not periodic"):
+        h.add_peierls(1./_area(g))
 
 
 def test_the_lowest_landau_level_of_the_square_lattice_holds_nphi_states():

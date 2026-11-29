@@ -1160,7 +1160,10 @@ class Hamiltonian():
         crystalfield.hartree(self,v=v,**kwargs) 
     def add_peierls(self,mag_field,**kwargs):
         """
-        Add magnetic field
+        Add an out-of-plane magnetic field, in flux quanta per unit area.
+        A field whose gauge is not periodic on the lattice of the
+        Hamiltonian raises ValueError; h.add_periodic_peierls(nphi) puts
+        any integer number of flux quanta through a periodic 2d cell
         """
         from .peierls import add_peierls
         add_peierls(self,mag_field=mag_field,**kwargs)

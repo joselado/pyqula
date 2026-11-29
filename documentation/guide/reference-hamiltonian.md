@@ -425,11 +425,12 @@ $\mathbf a$, for every bond and for both lattice vectors. This condition is
 stronger than an integer number of flux quanta through the cell. For an
 $L\times L$ supercell of the square lattice it means a total flux that is a
 multiple of $L$, and for an $N\times N$ supercell of the primitive honeycomb
-cell a multiple of $6N$. When the condition fails, no error is raised: the
-Bloch Hamiltonian is not Hermitian, or the plaquettes at the boundary of the
-cell have the wrong flux. Build the supercell first, and choose `mag_field`
-so that the condition holds, or use `h.add_periodic_peierls()`, which is
-right for any integer number of flux quanta through the cell.
+cell a multiple of $6N$. When the condition fails, the method raises a
+`ValueError`, because the Bloch Hamiltonian would not be Hermitian, or the
+plaquettes at the boundary of the cell would have the wrong flux. The same
+check is made in the symmetric gauge. Build the supercell first, and choose
+`mag_field` so that the condition holds, or use `h.add_periodic_peierls()`,
+which is right for any integer number of flux quanta through the cell.
 
 A Hamiltonian with pairing raises `NotImplementedError`: a Cooper pair has
 charge $2e$, so the pairing term picks up a different phase, and a field in
