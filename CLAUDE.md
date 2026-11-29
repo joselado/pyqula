@@ -103,7 +103,7 @@ agreeing to tolerance), not a recorded number. `pyproject.toml` puts `src` on
 output file left in the working directory can seed another test; build paths to repository
 files from `__file__`.
 
-The suite collects **4791 tests** (`pytest tests --collect-only -q`). The slowest
+The suite collects **4965 tests** (`pytest tests --collect-only -q`). The slowest
 individual tests (SCF and RPA, jax Newton solvers, Keldysh transport) run 10 to 25 s
 each. The last whole-suite measurement on an idle machine was 37:34 at 1966 tests; at
 4126 tests with numba and BLAS held to two threads it took 74 min, with `tests/scf`

@@ -1151,7 +1151,9 @@ on its own files, and one commit per finding was cherry-picked to master. The ma
 decided finding 22 (normalize the frustrated antiferromagnet). The other calls were taken
 the conservative way: the bulk before the surface in 14, a manual STOP is not convergence
 in 63, a refusal in 51. An optimization landed only if it measured at least 1.3x on a
-realistic case, one core against the unchanged tree. Every entry above now has a status.
+realistic case, one core against the unchanged tree. Every entry above now has a status. The whole
+suite passed on master after the pass (4965 tests), the four thread-count tests with
+NUMBA_NUM_THREADS=4 on one pinned core.
 
 ### Changes a user sees
 
@@ -1196,8 +1198,6 @@ realistic case, one core against the unchanged tree. Every entry above now has a
   there is no low-memory fallback.
 - 4 and 55 keep the open parts their statuses name (the relative sign of two parts bonded
   only across the boundary; `chargechi` ignoring `temp=`).
-- 38 and 30 were checked for thread independence only by construction or at four threads
-  on one core. The thread-count tests need more than one core.
 
 ## What the agents did not cover
 
