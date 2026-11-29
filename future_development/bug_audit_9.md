@@ -70,7 +70,7 @@ The default first-neighbour builder finds the bond at (6,-1) (fixed in 932bafe f
 
 ## 4. bug, high: `src/pyqula/geometrytk/sublattice.py:5`
 
-Status: fixed in c3aedbde. The global sign is now fixed (the first site of each connected part is +1, as the lattice builders do, so a one-site cell gives [1] where it gave [-1]); a site with no bond at distance 1 and an odd loop raise a ValueError. Open: two parts of the cell bonded only across its boundary get an arbitrary relative sign, which needs the lattice vectors to fix.
+Status: fixed in c3aedbde. The global sign is now fixed (the first site of each connected part is +1, as the lattice builders do, so a one-site cell gives [1] where it gave [-1]); a site with no bond at distance 1 and an odd loop raise a ValueError. The open part, two parts of the cell bonded only across its boundary getting an arbitrary relative sign, is closed in fef54a90: Geometry.get_sublattice passes the periodic lattice vectors, and when the cell has more than one part the bonds to the neighbouring cells fix the relative signs (a breadth-first search over the parts; the part with the lowest site keeps its sign). A group whose boundary bonds are frustrated (a supercell of odd period) keeps the in-cell colouring of today, and a connected cell never runs the search, so every builder array tested (14 cells) is unchanged. A site bonded only across the boundary is now coloured where it raised. Seen with it and fixed in 8021791d: non_orthogonal_supercell(mode="brute") recomputed the sublattice, so a kagome supercell raised the bipartite error; each site now keeps the sublattice of the site it replicates, as the fill mode does.
 
 get_sublattice() loops forever (`while True` with no exit) when a site has no partner at distance 1 +- 10% among the in-cell sites. That happens for a cell with two disconnected parts (a bilayer, a geometry with isolated sites) or any lattice whose bond length is not 1. On a non-bipartite lattice it returns an inconsistent two-colouring and no error. It is also O(n^2) pure Python per sweep. This is the routine the refusal messages of add_sublattice_imbalance, add_antiferromagnetism and check.require_sublattice tell the user to call.
 
@@ -103,7 +103,7 @@ Limits: this holds for kmesh=None and the default dk. A k-dependent operator (th
 
 ## 6. optimization, high: `src/pyqula/sctk/superfluidweight.py:824`
 
-Status: done in f58a2f87. superfluid_weight_function diagonalizes each k once and keeps es, w^dag A w, diag(w^dag B w); bkt_temperature bisects on it: same T_BKT bit for bit, 4.7x (honeycomb nk=20) and 12.3x (18-site cell). Open: no low-memory fallback for the cache (nk^2 x dim x (4N)^2).
+Status: done in f58a2f87. superfluid_weight_function diagonalizes each k once and keeps es, w^dag A w, diag(w^dag B w); bkt_temperature bisects on it: same T_BKT bit for bit, 4.7x (honeycomb nk=20) and 12.3x (18-site cell). The open low-memory fallback is in 6dd5ff0a: the cache holds at most superfluidweight._cache_bytes = 2e9 bytes (the 2 GB of the other whole-mesh budgets) and the k-points past it are re-diagonalized at each T, so T_BKT does not depend on the budget (bit for bit). 3x3 honeycomb, nk=30: whole cache 12.1 s (+159 MB), half 69.8 s (+84 MB), none 123.0 s (+9 MB), the old per-T recompute 139.2 s. Open: only the private constant raises the budget; a memory= keyword (in GB, as kpmkubo) is a proposal.
 
 bkt_temperature bisects T = (pi/8) D_s(T), and each evaluation of f(T) calls superfluid_weight(h, ks=ks, T=T) from scratch: it rebuilds TwistOperators and re-diagonalizes every k-point. The run takes about 20 to 60 evaluations (bracket plus bisection). |Delta| is frozen, so the BdG eigensystem, the rotated currents w^dag A_a w and diag(w^dag B_ab w) at each k do not depend on T. Only the Fermi factors and the divided difference W(T) change. Caching them once gives the identical T_BKT 4x faster on the 2-site honeycomb cell and 13x faster on an 18-site cell, and the gain grows with the cell size.
 
@@ -553,7 +553,7 @@ disentangle_manifold: build ma the same way, evals,evecs=eigh(ma), return list(e
 
 ## 35. optimization, medium: `src/pyqula/topology.py:430`
 
-Status: done for mesh_chern in 2db4f321. berry_curvature_shared_corners diagonalizes each of the (n1+1)(n2+1) corners once (no wrap, so no H(k+G)=H(k) assumption) on the default mesh and automatic dk; a user kmesh or dk keeps the 4-corner route: 2.9x at 36 orbitals, 1.9x at 4, fluxes to 3e-15. Open: get_berry_curvature_master shares corners only on its window mesh; using it needs a dedupe holding every occupied state (nk=100 default) or a wrap assuming H(k+G)=H(k).
+Status: done for mesh_chern in 2db4f321. berry_curvature_shared_corners diagonalizes each of the (n1+1)(n2+1) corners once (no wrap, so no H(k+G)=H(k) assumption) on the default mesh and automatic dk; a user kmesh or dk keeps the 4-corner route: 2.9x at 36 orbitals, 1.9x at 4, fluxes to 3e-15. The open get_berry_curvature_master part is in 186bd830: topologytk/berry.berry_curvature_distinct_corners keys the corners on the dk grid, diagonalizes each distinct one once and walks the plaquettes 256 at a time, dropping a corner's states after its last plaquette (at most 616 of 20200 corners alive at 36 orbitals), so it needs neither the dedupe of every state nor the wrap. 1.8-2.0x on a spinful 3x3 Haldane honeycomb (36 orbitals, nk=100, insulator and metal), 1.6x at 4 and 8 orbitals; curvature to 3e-11, Chern number to 1e-14, the same zeroed plaquettes. Momenta off the dk grid (a custom dk, a kpath, nsuper>1, reciprocal=False) keep berry_curvature_mesh. Open: the wrap mod G would halve the corners again on the hexagonal windows but needs every corner's states at once.
 
 mesh_chern (the default h.get_chern path) diagonalizes the 4 corners of every plaquette separately: berry_curvature_mesh does 4*nk^2 eighs. With the default kmesh and dk=1/(2nk), the corners (i +- 1/2)/nk are shared by 4 plaquettes, so nk^2 diagonalizations give the same per-plaquette numbers. The same sharing applies to get_berry_curvature_master when the window is one reduced zone.
 
@@ -657,7 +657,7 @@ The maintainer's 8-thread profile (bse_excitons.md ~1179) measured the full non-
 
 ## 42. optimization, medium: `src/pyqula/bsetk/kernel.py:108`
 
-Status: done in d5dcded0 with the precomputed factors (variant a): 2.2-3x for an RPA-screened W, 2.7x for onsite U, same to 5e-18. Open: the batched-matmul variant (b), measured 11x, needs the same number of pairs at every k-point, which the spinflip masks do not give.
+Status: done in d5dcded0 with the precomputed factors (variant a): 2.2-3x for an RPA-screened W, 2.7x for onsite U, same to 5e-18. Variant (b) is in 0f6c78f4 as one matrix product per row k-point rather than per q, which needs no padding for the spinflip and metallic masks: kernel.direct_block_kpoints routes to direct_block_batched when the rows hold at least 8 pairs per k-point on average, else to the prange kernel. build_blocks on a screened spinful 2x2 honeycomb (nv=nc=4) 2.5-3.2x on one core (nk 6 and 8, TDA and not), the whole solve 1.1-1.3x; magnons 1.5-2.3x; blocks to 1e-16, energies to 3e-15. The 11x was against the kernel before d5dcded0. Padded per-q products fell to 1.0-1.5x with masked pairs. Open: measured on one core only; the batched route threads through BLAS alone, so with many numba threads it may lose to the prange kernel.
 
 direct_block_jit, the ladder term for a tabulated (RPA-screened) W where nnz becomes norb^2, recomputes the 5-factor product conj(u1)u2 W conj(w1)w2 for every (m,n,t). Two equivalent forms are faster. (a) Precompute the pair factors L[m,t]=conj(u1[m,a_t])w2[m,b_t], R[n,t]=u2[n,a_t]conj(w1[n,b_t]) and Wv[q,t] once, so the prange inner loop does two multiplies: 3x on one core, and it stays a prange kernel, so the gain carries to N threads. (b) Group the pairs by k-point and do one batched matmul (L_ik*W_q)@R_jk^T per k-k' difference: 11x on one core. Both match the current kernel to 1e-17, the coupling block B included.
 
@@ -831,7 +831,7 @@ chi_ops_RPA(h, pAs=..., pBs=..., V=..., q=...) without ops crashes. `nop = len(o
 
 ## 55. bug, low: `src/pyqula/chi.py:108`
 
-Status: fixed in 88b5196e. Open: chargechi still ignores temp= (an API decision), and the sites are not reordered by distance.
+Status: fixed in 88b5196e. Both open parts are closed in 4aafba58: elementchi and elementchi_row take Fermi occupations at temp>0 (step at temp<=0), keeping the default temp=1e-7, so chargechi, chargechi_row and chargechi_reciprocal honour temp= (at 0.1 and 0.5 the old result missed a Fermi-Dirac Lindhard sum by 3e-3 and 6e-2); a level within about 1e-6 of the Fermi energy is now half filled. chargechi_reciprocal sorts the sites along x (keeping each site's orbitals together) before the transform, not by distance from site i, which is ill-defined for the two neighbours of the central site.
 
 chargechi_reciprocal resolves the reference site i (default: the central site) but never passes it to chargechi_row, so the result is always that of site 0, whatever i is. Two more defects were found by reading the code and were not run. First, the interpolation `interp1d(xs,ic)(xs)` evaluates on the same points it was built on, so it is a no-op that never reorders the sites by their distance dx (dx is computed and unused). Second, the routine prints a debug line (line 119). Separately, chi.chargechi accepts temp= and ignores it: elementchi uses step occupations es<0. internal_consistency.md:361 records these old static routines as left at temp=1e-7, but not that the keyword is dropped.
 
@@ -935,7 +935,7 @@ The qtci Fermi search leaves its eigenpair cache in the module global _last_mesh
 
 ## 63. bug, low: `src/pyqula/scftk/densitydensity.py:695`
 
-Status: fixed in 3e411855. A STOP file ends the loop with its current iterate and converged=False, so the public entry points raise MeanFieldConvergenceError; this covers the plain loop, the scipy solvers and broyden_mixing (through a private _ManualStop from fsol) and the KPM loop. A stopped loop writes no MF.pkl. The fs.rmfile("STOP") at the start is kept. Open: the legacy scftk/hubbard.py and coulomb.py loops still read STOP as convergence. Breaking: a STOP now raises.
+Status: fixed in 3e411855. A STOP file ends the loop with its current iterate and converged=False, so the public entry points raise MeanFieldConvergenceError; this covers the plain loop, the scipy solvers and broyden_mixing (through a private _ManualStop from fsol) and the KPM loop. A stopped loop writes no MF.pkl. The fs.rmfile("STOP") at the start is kept. Breaking: a STOP now raises. The legacy scftk/hubbard.py and coulomb.py loops were left alone: none of them runs at all (scftypes.hubbardscf raises NameError on get_udxc, hubbardscf_spinless refuses its own maxiter, coulombscf fails in Geometry.replicas), and the one example that names hubbardscf exits before calling it, so their STOP branch cannot be reached. Whether to delete them is the maintainer's call.
 
 A file named STOP in the working directory, created while the loop runs, sets scf.mf back to the incoming guess. The plain loop then sees diff=0 and returns converged=True on an unconverged iterate. This bypasses MeanFieldConvergenceError, and the energy is wrong. The KPM loop has the same branch (densitydensity_kpm.py:189); that one was read in the code, not run.
 
@@ -1131,7 +1131,7 @@ gap is not, and agrees with `LocalProbe.get_kappa` when the embedding has no def
 
 ## 78. bug, medium: `src/pyqula/embedding.py` (`Embedding.get_gf` with `nsuper>1`)
 
-Status: fixed in f93dba51. greentk/supercell.py decimates the unit cell as nsuper=1 does and propagates G_{m,0}=(g T^dag)^m G_00 over the supercell, on the nsuper=1 k-mesh in 2D; the local Green's function no longer depends on nsuper (and in 1D not on nk). get_kappa(nsuper=2) gives LocalProbe's 1.1066; cheaper per energy (square nsuper=19 2.06 s to 0.71 s). gf_mode is now honoured for nsuper>1 ("full" keeps the k-sum on the unit-cell mesh). Breaking: every nsuper>1 result moves (the guide's chain at nk=400 gave G00 -0.055-0.399i, now -0.506i). Open: the 2D k-mesh error at small delta, shared with nsuper=1; the fallback for hoppings beyond the next cell decimates the whole supercell, about 50x slower than the old k-sum at a 5x5 honeycomb. Found on 29 November 2026 while repairing finding 77, and reproduced by the repairing agent of the fix before it changed anything.
+Status: fixed in f93dba51. greentk/supercell.py decimates the unit cell as nsuper=1 does and propagates G_{m,0}=(g T^dag)^m G_00 over the supercell, on the nsuper=1 k-mesh in 2D; the local Green's function no longer depends on nsuper (and in 1D not on nk). get_kappa(nsuper=2) gives LocalProbe's 1.1066; cheaper per energy (square nsuper=19 2.06 s to 0.71 s). gf_mode is now honoured for nsuper>1 ("full" keeps the k-sum on the unit-cell mesh). Breaking: every nsuper>1 result moves (the guide's chain at nk=400 gave G00 -0.055-0.399i, now -0.506i). The fallback for hoppings beyond the next cell is replaced in cccd4e3b: the supercell of q cells along the chain (q the hopping range) is decimated and the unit-cell blocks read off it, on the fallback's own k-mesh so default results do not move (to 1e-15 at error=1e-10): 2.4x (honeycomb 4th neighbours 5x5) to 11.6x (spinful 5x5), 0.9-1.8x at nsuper 2-3 (0.15-0.25 s per call either way). The 2D k-mesh error at small delta stays open, measured: with the default nk=100 the local G of a square metal is up to 11% off at delta=1e-2 and 59% at 1e-3 (honeycomb 13% and 220% at E=1; a gapped s-wave 1e-6). A default nk tied to delta needs over 6400 points at 1e-3 (12 s per energy); gf_mode="adaptive" is 1e-5 to 1e-3 off on metals but converges falsely on smooth integrands (2e-2 just outside the band) and depends on nsuper at 1e-4, so neither became the default; an adaptive Simpson from 32 panels (worst 3.2e-4, 1.2-5x the cost) is a proposal. Users pass nk (about 400 at delta=1e-2). Found with it and fixed in 8d48ae60: Embedding.ldos/dos swallowed the old e= keyword in **kwargs and ran at E=0, which is what the README YSR examples passed; e= now raises a TypeError naming energy=. Found on 29 November 2026 while repairing finding 77, and reproduced by the repairing agent of the fix before it changed anything.
 
 With `nsuper>1` the Green's function of the embedding sums over k with the default `nk=100`,
 which at a small broadening is far too coarse: for a plain metallic chain at `delta=1e-3`
@@ -1184,26 +1184,67 @@ NUMBA_NUM_THREADS=4 on one pinned core.
 
 ### Still open
 
-- 35: `get_berry_curvature_master` shares corners only on its window mesh. Using them on
-  the plain reduced grid needs either a dedupe that holds every occupied state (the default
-  nk=100) or a wrap that assumes H(k+G)=H(k).
-- 42: the batched-matmul variant (measured 11x in the sweep) needs the same number of pairs
-  at every k-point, which the spinflip masks do not give.
-- 63: the legacy loops of `scftk/hubbard.py` and `scftk/coulomb.py` still read STOP as
-  convergence.
-- 78: in 2D the k-mesh at small delta is not converged at nk=100, as for nsuper=1. Hoppings
-  beyond the next cell fall back to decimating the whole supercell, about 50x slower than
-  the old k-sum at a 5x5 honeycomb.
-- 6: the cache of the BKT bisection holds about nk^2 x dim x (4N)^2 complex numbers, and
-  there is no low-memory fallback.
-- `tests/bse/test_bse_qtt.py::test_qtt_diagonalizes_far_fewer_k_points_than_the_mesh` is
-  flaky, before this pass as after it. The global pivots of the vendored TCI draw from
-  Python's unseeded `random`, and ndiag at nk=65536 spreads over 6700 to 8500 against the
-  bound 65536/8 = 8192: 2 of 10 runs over it on the tree before the pass (0673b6d1), 2 of
-  10 with finding 39 reverted, 0 of 10 on master, means 7714, 7747 and 7531. Seeding
-  `random` in the test, or a bound with a margin, would make it deterministic.
-- 4 and 55 keep the open parts their statuses name (the relative sign of two parts bonded
-  only across the boundary; `chargechi` ignoring `temp=`).
+Nothing from the list that stood here; see the third pass below for what each
+item became and what is left of it.
+
+## The third pass (29 November 2026)
+
+The items above that the second pass left open were taken up the same day, five
+of them by one agent each in a worktree of its own, one core each, cherry-picked to
+master one commit per finding. The same bar held: an optimization lands at 1.3x on a
+realistic case, one core against the unchanged tree.
+
+- 4: in fef54a90, and the brute-mode supercell in 8021791d (see its status).
+- 6: in 6dd5ff0a, a 2 GB ceiling on the BKT cache.
+- 35: in 186bd830, distinct corners in get_berry_curvature_master, 1.6-2.0x.
+- 42: in 0f6c78f4, the direct block as one product per k-point, 2.5-3.2x on one core.
+- 55: in 4aafba58, temp= honoured and the sites ordered along x.
+- 63: the legacy loops cannot run at all, so nothing was changed there.
+- 78: in cccd4e3b, the supercell chain for long hoppings; the 2D k-mesh error at
+  small delta is measured and left with users passing nk (see its status).
+- The flaky qtt test: f01a6f7e seeds Python's random in solve_qtt with seed=, as
+  numpy's already was, and gives the caller's state back. At nk=65536 ndiag is 7694
+  for seed=0 every time, and 8074, 8182 and 7943 for seed=1 to 3, so the bound is
+  nk/4 instead of nk/8.
+- Found on the way, 8d48ae60: Embedding.ldos/dos swallowed the old e= keyword
+  (energy= since 2022) in **kwargs and ran at E=0; it now raises a TypeError naming
+  energy=. The README examples of a magnetic impurity passed e=, so their maps were
+  at E=0. The vacancy and single-YSR figures were regenerated at nk=400 (5f8d6264);
+  the YSR parity-switching section of the README was removed (4231e7e8).
+
+The unfiled defects of the section below were fixed too, each reproduced first:
+
+- magnetism.compute_magnetization returns a real mz (0f3fd0f2).
+- chitk/pmrkky.rkky_atom runs (8795408a): the guard read h for hin, and a dead loop
+  over range(no/2) is gone. Its value, the unnormalised n(-delta)-n(+delta), is kept,
+  and it matches second-order perturbation theory over 2 delta to 5e-8.
+- The quantics BSE takes nk per direction when every entry is the same, and refuses
+  unequal ones with a ValueError, through oracle.quantics_nk (ea4abe93, 0f6ae9c7). A
+  rectangular quantics mesh is not built.
+- kondotk/thermal.theta (e0283f93): the large-x tail is 1-(x-1)e^{-x}, not
+  1-(x+1)e^{-x} (5% relative off on the negative side, about 1e-17 absolute), and the
+  Taylor term near zero is x^3/180, not x^3/360 (2.7e-15 absolute at the switch). The
+  commit body says both are below 1e-16; only the tail is. No kernel moves beyond
+  1.1e-16. Left: the closed form loses about 2.4e-12 just above its 1e-4 switch.
+- dos1d_ewindow, dos2d_ewindow (use_green=False) and surface2bulk sample a periodic
+  mesh, endpoint=False (ce028966). Their O(1/nk) bias is gone, so their results move
+  at that order: each doubling of nk now shrinks the change by 20, 28 and 580 times,
+  against 2 before.
+
+### Still open after the third pass
+
+- 6: only the private superfluidweight._cache_bytes raises the 2 GB budget; a
+  memory= keyword is a proposal.
+- 35: the wrap mod G, which would halve the corners again on the hexagonal windows,
+  needs every corner's occupied states at once.
+- 42: measured on one core only. The batched route threads through BLAS alone, so at
+  many numba threads it may lose to the prange kernel; a run at N threads decides it.
+- 63: whether to delete the legacy scftk/hubbard.py, coulomb.py and accelerate.py,
+  which cannot run.
+- 78: the 2D k-mesh at small delta; an adaptive Simpson from 32 panels for
+  gf_mode="adaptive" is a proposal. The long-hopping route keeps the fallback's
+  supercell mesh, so with long hoppings G still depends on nsuper at small delta.
+- 6 (smaller): _band_basis_quantities calls ops.B(k) several times per k-point.
 
 ## What the agents did not cover
 

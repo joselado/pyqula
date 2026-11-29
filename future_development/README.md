@@ -127,7 +127,13 @@ already reached once.
   dropped below 1.3x. Read its section on the second repair pass for the
   user-visible changes (four are breaking: the frustrated antiferromagnet
   amplitude, the order of `bulkandsurface`, a STOP file raising, the
-  `nsuper>1` embedding) and for the small things still open.
+  `nsuper>1` embedding). A third pass the same day closed what the second
+  left open and the defects the sweep saw but did not file (among them
+  `Embedding.ldos` running at E=0 when given the old `e=`); its section lists
+  the six small things still open after it (the BKT budget keyword, the
+  corner wrap, the batched BSE block at many threads, deleting the legacy
+  loops that cannot run, the 2D embedding k-mesh at small delta, B(k)
+  computed twice).
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
