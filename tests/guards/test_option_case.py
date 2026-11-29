@@ -25,7 +25,9 @@ def _registries():
     from pyqula.bsetk import solve as bsesolve
     from pyqula.bsetk import screening as bsescreening
     from pyqula.bsetk import spectral as bsespectral
+    from pyqula.bsetk import spinflip, thermalhall
     from pyqula.bsetk import topology as bsetopology
+    from pyqula import hamiltonians
     return [("dos modes",dos._dos_modes),
             ("dos integrations",dos._integrations),
             ("ldos integrations",ldos._integrations),
@@ -58,7 +60,11 @@ def _registries():
             ("BSE screening channels",bsescreening._channels),
             ("exciton map methods",bsespectral._methods),
             ("exciton map particles",bsespectral._particles),
-            ("collective-mode metrics",bsetopology._metrics)]
+            ("collective-mode metrics",bsetopology._metrics),
+            ("magnon channels",spinflip._magnon_channels),
+            ("magnon branch orders",spinflip._branch_orders),
+            ("magnon thermal Hall conventions",thermalhall._CONVENTIONS),
+            ("magnon band methods",hamiltonians._MAGNON_BAND_METHODS)]
 
 
 @pytest.mark.parametrize("label,names",_registries())

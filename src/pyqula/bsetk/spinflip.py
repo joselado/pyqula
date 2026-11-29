@@ -117,6 +117,32 @@ from ..check import require_spin
 from .. import keywords
 
 
+# channel= of magnon_matrix: which block of the pair basis is kept (see
+# its docstring)
+_magnon_channels = ("auto", "spinflip", "all")
+# by= of magnon_bands_tdhf: how the n branches kept at each q are chosen
+_branch_orders = ("energy", "weight")
+
+
+def get_channel_names():
+    """Every value channel= of magnon_matrix accepts"""
+    return sorted(_magnon_channels)
+
+
+def get_by_names():
+    """Every value by= of magnon_bands_tdhf accepts"""
+    return sorted(_branch_orders)
+
+
+def _check_option(value, names, what):
+    """Refuse a value of what= that is not in names, and return its
+    canonical spelling, in any case"""
+    value = keywords.canonical(value, names)
+    if value not in names:
+        raise ValueError("%s must be one of %s, got %r" % (what,
+            ", ".join(repr(n) for n in sorted(names)), value))
+    return value
+
 
 def band_sz(ck):
     """Return <Sz> of every Bloch band, in units where a spin eigenstate
@@ -626,9 +652,7 @@ def magnon_matrix(h, Q=None, nk=10, V=None, channel="auto", nv=None, nc=None,
     ferromagnet)."""
     require_spin(h,"magnons (there is no spin to flip in a spinless "
             "Hamiltonian)")
-    if channel not in ("auto", "spinflip", "all"):
-        raise ValueError("channel must be 'auto', 'spinflip' or 'all', "
-                "got %r"%(channel,))
+    channel = _check_option(channel, _magnon_channels, "channel")
     # bare interaction, i.e. TDHF, one density-density matrix per spin frame
     # the mean field was decoupled in (see interaction_channels)
     W = interaction_channels(h, V=V, transverse=transverse)
@@ -891,8 +915,7 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
         raise ValueError("magnon bands need a periodic Hamiltonian; a 0d "
                 "system has no momentum to disperse in. Use "
                 "magnon_energies for its discrete spin excitations")
-    if by not in ("energy", "weight"):
-        raise ValueError("by must be 'energy' or 'weight', got %r"%(by,))
+    by = _check_option(by, _branch_orders, "by")
     from ..klist import get_qpath
     qpath = get_qpath(h.geometry, qpath, nq, write=write) # the q-path
     def f(q):

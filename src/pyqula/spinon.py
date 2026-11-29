@@ -70,6 +70,7 @@ import numpy as np
 
 from . import algebra
 from .hamiltonians import Hamiltonian, _mean_field_scf_result
+from .hamiltonians import magnon_band_method
 from .meanfield import VJinteraction
 
 # factor of the exchange inside the Hartree-Fock loop for each decoupling:
@@ -582,6 +583,7 @@ class SpinonHamiltonian(Hamiltonian):
         return super().get_transverse_spinchi(**kwargs)
 
     def get_magnon_bands(self, method="rpa", **kwargs):
+        method = magnon_band_method(method) # any case
         if method in ("pair", "tdhf"):
             self._refuse_pair_ladder("get_magnon_bands(method=%r)" % method)
         return super().get_magnon_bands(method=method, **kwargs)

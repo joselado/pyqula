@@ -41,6 +41,30 @@ from .htk import symmetry
 
 optimal = False
 
+
+# method= of get_magnon_bands: name -> (module, function) that computes the
+# bands, imported only when the method is used
+_MAGNON_BAND_METHODS = {"rpa": ("chi","magnon_bands"),
+        "pair": ("chi","pair_magnon_bands"),
+        "tdhf": ("bse","magnon_bands_tdhf")}
+
+
+def get_magnon_band_methods():
+    """Every value method= of get_magnon_bands accepts"""
+    return sorted(_MAGNON_BAND_METHODS)
+
+
+def magnon_band_method(method):
+    """Refuse an unknown method= of get_magnon_bands and return its
+    canonical spelling, in any case"""
+    from . import keywords
+    method = keywords.canonical(method,_MAGNON_BAND_METHODS)
+    if method not in _MAGNON_BAND_METHODS:
+        raise ValueError("method must be one of %s, got %r"%(", ".join(
+            repr(m) for m in get_magnon_band_methods()),method))
+    return method
+
+
 def _mean_field_scf_result(scf,return_total_energy):
     """Shared tail for the get_*_mean_field_hamiltonian wrappers below:
     SzSz/SxSx/SySy return the NotImplemented sentinel (not an SCF object)
@@ -466,17 +490,10 @@ class Hamiltonian():
         the mean field was converged on, and by default a gapped reference -- pass metal=True for an
         itinerant magnet, which decides the occupied and empty sets per
         k-point instead. See bsetk.spinflip.magnon_bands_tdhf."""
-        if method=="tdhf":
-            from . import bse
-            return bse.magnon_bands_tdhf(self,**kwargs)
-        if method=="pair":
-            from . import chi
-            return chi.pair_magnon_bands(self,**kwargs)
-        if method!="rpa":
-            raise ValueError("method must be 'rpa', 'tdhf' or 'pair', got "
-                    "%r"%(method,))
-        from . import chi
-        return chi.magnon_bands(self,**kwargs)
+        import importlib
+        module,name = _MAGNON_BAND_METHODS[magnon_band_method(method)]
+        module = importlib.import_module("."+module,__package__)
+        return getattr(module,name)(self,**kwargs)
     def get_transverse_spinchi(self,**kwargs):
         """Transverse (S+/S-) spin response computed in the basis of the
         interaction's PAIR index rather than of sites, which is what lets

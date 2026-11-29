@@ -54,6 +54,7 @@ choice, the symmetric one, and not singled out by that limit."""
 import numpy as np
 
 from .. import parallel
+from .. import keywords
 from ..topologytk import plaquette
 from ..topologytk import thermalhall
 from . import topology
@@ -73,11 +74,14 @@ def get_convention_names():
 
 
 def _check_convention(convention):
+    """Refuse an unknown convention and return its canonical spelling, in
+    any case; its alpha is _CONVENTIONS[name]"""
+    convention = keywords.canonical(convention, _CONVENTIONS)
     if convention not in _CONVENTIONS:
         raise ValueError("unknown convention %r of the position of a pair; "
             "the accepted ones are %s"%(convention, ", ".join(repr(c) for c
             in get_convention_names())))
-    return _CONVENTIONS[convention]
+    return convention
 
 
 def orbital_positions(h):
@@ -197,7 +201,8 @@ def magnon_fluxes(h, bands=None, nq=24, shift=(0., 0.), metric="casida",
     solves."""
     plaquette.require_2d(h, "a magnon band")
     topology._check_metric(metric)
-    alphas = {c: _check_convention(c) for c in conventions}
+    names = [_check_convention(c) for c in conventions] # canonical
+    alphas = {c: _CONVENTIONS[c] for c in names}
     if bands is not None: bands = plaquette.check_bands(bands)
     qs = plaquette.mesh(nq, shift)
     nq = qs.shape[0]
@@ -292,7 +297,7 @@ def magnon_thermal_hall(h, T=1.0, bands=None, nq=24, shift=(0., 0.),
     Returns kappa_xy (a number for a number T), or the MagnonThermalHall
     record with full_output=True."""
     T = thermalhall.check_temperatures(T)
-    _check_convention(convention)
+    convention = _check_convention(convention) # any case
     r = magnon_fluxes(h, bands=bands, nq=nq, shift=shift, metric=metric,
             conventions=(convention,), **kwargs)
     scale = max(1., float(np.max(np.abs(r["energies"]))))
