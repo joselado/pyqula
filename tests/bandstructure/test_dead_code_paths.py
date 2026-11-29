@@ -71,7 +71,12 @@ def test_triangular_pi_flux_reports_instead_of_exiting(monkeypatch, capsys):
     # the matrices used to be dumped to stdout before the raise; the
     # refusal belongs in the exception, not in the terminal
     assert "[[" not in capsys.readouterr().out
-    # with the guard satisfied, the function must RETURN the Hamiltonian
+    # with the guard satisfied, the function must RETURN the Hamiltonian.
+    # Since 29 November 2026 add_peierls also refuses its field, whose gauge
+    # is not periodic on the two-site cell (the flux of this model is an open
+    # decision, bug_audit_2.md finding 24), so that check is bypassed too
+    from pyqula import peierls
+    monkeypatch.setattr(peierls, "_check_periodic_gauge", lambda h, f: None)
     monkeypatch.setattr(hamiltonians.Hamiltonian,
                         "has_time_reversal_symmetry", lambda self: True)
     h = specialhamiltonian.triangular_pi_flux(has_spin=False)
