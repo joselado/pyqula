@@ -289,11 +289,10 @@ a projection that does not form $\rho_0X\rho_0$ on three radii (for example a po
 purification of $\rho_0$ applied as an operator), and a measurement of Im on a 2D cell
 large enough to pass 8 hops.
 
-**Not done.** No `Hamiltonian` method, no user guide section, no example. Not tried: finite
-temperature (the projection needs an idempotent $\rho_0$, so at $T>0$ only `project=False`
-makes sense), metals, Nambu Hamiltonians (refused), the exciton response, and a system with
-more than 200 sites in 2D. The charge response and a non-collinear state were measured the
-next day, in the subsection below.
+**Not done.** No `Hamiltonian` method, no user guide section, no example. Not tried: Nambu
+Hamiltonians (refused), the exciton response, and a system with more than 200 sites in 2D.
+The charge response and a non-collinear state, and finite temperature and metals, were
+measured the next day, in the subsections below.
 
 ### Non-collinear states and the charge response
 
@@ -453,6 +452,148 @@ reference leaves out the projection, which with the exact $\rho_0$ changes the r
 the Casida matrix, its convergence with the radius on a tilted Neel ring and on the
 staggered one (24 sites, $\delta=0.2$, half the gap), the identity above, and the
 symmetric and the disordered rings of the last table.
+
+### Finite temperature and metals
+
+Measured on 29 November 2026. The scripts are not kept. The tests are
+`tests/magnon/test_realspace_tdhf_temperature.py`.
+
+**What was added.** A keyword `T` of `TruncatedTDHF`, default 0. At $T>0$ the density
+matrix is $\rho_0=f(H)$, with $f$ the Fermi function at the Fermi level zero, from the
+eigenvalues (`rho="exact"`) or from the KPM density matrix at the same $T$ (`rho="kpm"`,
+`get_dm_kpm_sparse(T=...)`). $T=0$ runs the code of before. $T$ has to be the
+temperature the mean field was converged at. On a ring converged at $T=0.1$ the
+Goldstone residual is 1.5e-11 with $\rho_0$ at $T=0.1$, and 2.2e-2 and 4.2e-2 with $\rho_0$ at
+0.05 and 0.2.
+
+**The projection is refused at $T>0$.** In the eigenbasis of $H$, $PXQ+QXP$ multiplies
+$X_{ab}$ by $f_a+f_b-2f_af_b$. At $T=0$ this is 0 or 1, a projector. At $T>0$ it is
+neither, so it changes the operator even with no truncation. Forced on the untruncated
+operator of the paramagnetic ring below, it gives an error of 0.72, 0.85 and 0.86 of the
+peak at $T=0.05$, 0.1 and 0.2. At $T>0$ the response space is spanned by $|a\rangle\langle
+b|$ with $f_a\neq f_b$. The drive $[B,\rho_0]$ lies in it and $L$ keeps it invariant, so
+with no truncation `project=False` is exact. `project=True` with $T>0$ raises a
+`ValueError` that names `project=False`. The exact projection on the range of
+$[\cdot,\rho_0]$ needs a pseudo-inverse of that map, which is not local. It was not tried.
+
+**Validation against the pair-basis ladder.** A ring of 12 sites, U=3, filling 0.2, a
+random onsite energy of 0.05 so that no two levels are degenerate, converged at $T$ from a
+ferromagnetic guess, and rotated. The loop ends in a spin spiral (site moments of 0.1, a
+total moment of 1e-2 at $T=0.1$), so the state is not collinear. $\chi_{S^-S^+}(q=4\pi/12,\omega)$ for $\omega$ from 0.1 to 3,
+$\delta=0.1$, against `pair_chi_rpa` at the same $T$ (whose pole of $e_a-e_b$ sits at
+$-\omega$). `pair_chi0` gives every degenerate pair, a state with itself among them, the
+weight $i\delta f'$. It stands for the intraband continuum of a k-mesh. The equation of
+motion of an isolated system has no such term: a diagonal $X_{aa}$ does not move. With
+that weight switched off:
+
+| $T$ | 0 | 0.02 | 0.05 | 0.1 |
+|---|---|---|---|---|
+| difference, relative to the peak | 7.9e-9 | 7.9e-9 | 2.2e-8 | 1.3e-8 |
+| with the $i\delta f'$ weight kept | 7.9e-9 | 3.9e-5 | 4.9e-3 | 4.8e-2 |
+
+With the weight kept, the difference is largest at the lowest frequency, $\omega=0.1$, and
+is 4.6e-4 and 1.6e-3 above $\omega=1$ at $T=0.05$ and 0.1. In a non-collinear state
+$S^+$ has an element between a state and itself, which is how the weight enters. The
+Goldstone residual of the thermal operator is 1e-11 at every $T$.
+`rho="kpm"` at $T=0.1$ gives $\rho_0$ to 8.6e-4, 2.2e-4, 5.7e-5 and 1.4e-5 at npol 150,
+300, 600 and 1200: the Jackson kernel smooths the Fermi function and the error falls as
+$1/n_{pol}^2$.
+
+**Two metallic rings.** Both have a closed shell at $T=0$, so that $\rho_0$ is defined
+there. The momentum is $q=4\pi/N$, $\delta=0.1$ unless stated, the ferromagnet has its
+moments along z, and the error is relative to the peak of the untruncated response at the same $T$. "Low
+$\omega$" is 0 to 0.5, which holds the continuum (around $v_Fq\approx0.19$ for the
+paramagnet, smeared by $T$), "high $\omega$" is above 0.55. The frequencies go from 0 to 4 in steps of 0.05. A finite
+ring has a level spacing at the Fermi level, 0.097 on the 80-site ring, so $T=0.05$ is
+below it and $T=0.1$ and 0.2 are above.
+
+The paramagnet: 80 sites, 34 electrons, U=2, $v_F=1.24$. $\rho_0$ decays as a power law at
+$T=0$ ("dropped" is the largest entry outside the pattern):
+
+| radius (hops) | 2 | 4 | 6 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|
+| $T=0$, $\rho_0$ dropped | 9.7e-2 | 4.6e-2 | 4.6e-2 | 2.7e-2 | 2.0e-2 | 1.9e-2 |
+| $T=0$, low $\omega$ | 0.62 | 7.6e-2 | 0.21 | 3.3e-2 | 2.0e-2 | 6.5e-3 |
+| $T=0$, high $\omega$ | 1.3e-2 | 2.5e-4 | 1.2e-4 | 2.8e-6 | 5.7e-8 | 6.4e-9 |
+| $T=0$, with the projection, low $\omega$ | 0.99 | 0.97 | diverges | 0.95 | 0.89 | 0.80 |
+| $T=0.05$, $\rho_0$ dropped | 9.4e-2 | 4.0e-2 | 4.0e-2 | 1.9e-2 | 1.1e-2 | 8.6e-3 |
+| $T=0.05$, low $\omega$ | 0.62 | 5.4e-2 | 0.18 | 3.3e-2 | 1.3e-2 | 3.1e-3 |
+| $T=0.1$, $\rho_0$ dropped | 8.6e-2 | 3.0e-2 | 2.8e-2 | 1.0e-2 | 3.6e-3 | 1.5e-3 |
+| $T=0.1$, low $\omega$ | 0.59 | 6.6e-2 | 0.13 | 2.0e-2 | 4.5e-3 | 6.7e-4 |
+| $T=0.2$, $\rho_0$ dropped | 6.2e-2 | 1.8e-2 | 1.0e-2 | 3.4e-3 | 6.3e-4 | 1.2e-4 |
+| $T=0.2$, low $\omega$ | 0.50 | 9.8e-2 | 5.8e-2 | 8.9e-3 | 5.5e-4 | 3.2e-5 |
+
+At high $\omega$ the error falls exponentially at every $T$, $T=0$ included, to 1e-10 at
+16 hops. At low $\omega$ it is not monotonic at small radius (6 hops is worse than 4 up
+to $T=0.1$), and from 8 hops on it falls as $e^{-R/\ell}$. The rate $1/\ell$, from 8 and
+16 hops:
+
+| | $T=0$ | $T=0.05$ | $T=0.1$ | $T=0.2$ |
+|---|---|---|---|---|
+| $\delta=0.05$ | | | 0.29 | |
+| $\delta=0.1$ | 0.20 | 0.30 | 0.43 | 0.70 |
+| $\delta=0.2$ | 0.48 | | 0.65 | |
+| $\pi T/v_F$ | 0 | 0.13 | 0.25 | 0.51 |
+| decay rate of $\rho_0$ | 0 | 0.10 | 0.24 | 0.42 |
+
+So at $T=0$ the error does decay, but only through the broadening, as inside the
+continuum of the insulator. $T$ adds a rate close to $\pi T/v_F$, the decay rate of the
+thermal $\rho_0$: at $\delta=0.1$ the added rate is 0.10, 0.23 and 0.50 at $T=0.05$, 0.1
+and 0.2. The plan's "X decays at finite temperature" holds, with the length
+$v_F/(\pi T)$, 4 sites at $T=0.1$. At $\delta=0.05$ and $T=0.1$ the error is still 1.3e-2
+at 16 hops. The worst frequency is 0.05 to 0.2, at the continuum.
+
+The projection does not work in a metal. At $T=0$ it gives errors of 0.8 to 1 at low
+$\omega$ and 7e-2 at high $\omega$ at every radius, and diverged at 6 hops, because the
+truncated $\rho_0$ is far from idempotent (it misses 2e-2 at 16 hops).
+
+The saturated ferromagnet: 100 sites, 21 electrons, all in the majority band, U=3,
+continuum from 0.495 to 0.790 at $T=0$. Without the projection the error falls
+exponentially at $T=0$, at every frequency, although $\rho_0$ does not:
+
+| radius (hops) | 2 | 4 | 6 | 8 | 12 | 16 | 20 |
+|---|---|---|---|---|---|---|---|
+| $\rho_0$ dropped | 9.8e-2 | 4.6e-2 | 4.6e-2 | 2.7e-2 | 1.9e-2 | 1.9e-2 | 1.6e-2 |
+| below the continuum | 3.5e-3 | 4.9e-4 | 3.0e-5 | 4.7e-7 | 6.9e-9 | 6.3e-11 | 7.1e-13 |
+| in the continuum | 1.3e-2 | 5.0e-3 | 9.7e-4 | 3.3e-4 | 2.9e-5 | 5.6e-6 | 1.1e-6 |
+| with the projection, below | 0.32 | 0.49 | 0.24 | 0.18 | 7.1e-2 | 8.7e-2 | 0.11 |
+
+The minority band is empty, so the spin-flip electron has no Fermi surface. A probable
+reason is that below the continuum it propagates at energies below its band, where its
+propagator decays exponentially. That is not derived. The ring at $T=0.05$ was not
+finished.
+
+**Complex frequencies.** The dense spectrum of the truncated $L$, on rings of 40 sites
+(the 80-site ring is too large for it), largest $|{\rm Im}\,\omega|$:
+
+| ring, $T$ | operator | 2 hops | 4 hops | 6 hops | 8 hops |
+|---|---|---|---|---|---|
+| paramagnet (18 electrons, U=2), $T=0$ | projected | 6.7e-4 | 4.2e-5 | 2.5e-15 | |
+| paramagnet, $T=0$ | not projected | 4.3e-15 | 3.0e-15 | 1.9e-2 | |
+| paramagnet, $T=0.1$ | not projected | 2.6e-15 | 3.4e-15 | 3.7e-15 | |
+| paramagnet, $T=0.1$ | projection forced (wrong, 0.78 off untruncated) | 1.1e-15 | 1.8e-15 | 3.6e-15 | |
+| saturated ferromagnet (9 electrons, U=3), $T=0$ | projected | 1.3e-15 | 5.6e-5 | 1.5e-3 | 5.7e-4 |
+| saturated ferromagnet, $T=0$ | not projected | 5.0e-8 | 4.7e-2, diverges | 9.5e-2 | 2.0e-2 |
+| saturated ferromagnet, $T=0.05$ | not projected | 2.9e-15 | 4.5e-2, diverges | 8.5e-2 | 1.2e-2 |
+
+In the paramagnet the operator without the projection had complex frequencies only once
+(6 hops at $T=0$), and none at $T=0.1$. In the ferromagnet it had them at 4 to 8 hops,
+at $T=0$ and at $T=0.05$, with Im up to 9.5e-2, about $\delta$. The projection lowers them
+to 1.5e-3 at $T=0$, but at $T>0$ it is refused, so a thermal ferromagnet keeps them: the
+recursion diverged at 4 hops, and at 6 and 8 hops it went through only because Im is
+below $\delta=0.1$. On the 100-site ring at $T=0$ none of the seven recursions
+without the projection diverged.
+
+**Verdict.** Finite temperature works as the plan said, with the length $v_F/(\pi T)$,
+and with `project=False`, which is the only meaningful choice at $T>0$. At low
+temperature that length is long: at $T=0.05$ and $\delta=0.1$ the error at low
+frequency is still 3e-3 at 16 hops. Far from the continuum the response of a metal
+converges with the radius even at $T=0$. The projection, which the insulators needed,
+fails in a metal. In a ferromagnet the operator without it has complex frequencies of the
+order of $\delta$ at 4 to 8 hops, at $T=0$ and at $T>0$, and at $T>0$ nothing removes
+them. Not tried: a partially polarized ferromagnet, a tilted state in the
+radius study (the validation is tilted), 2D metals, and the cost at $T>0$ (no projection,
+so it is the bare operator's 0.11 to 0.16 µs per entry).
 
 ## 3. Kondo and spinon mean fields on the sparse KPM engine
 

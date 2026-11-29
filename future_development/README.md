@@ -874,7 +874,13 @@ already reached once.
   charge response matches an independent Casida matrix and converges with
   the radius, but near the gap edge at small q only to 30 to 50 times the
   error of the density matrix. It has no Hamiltonian method and no user
-  documentation.
+  documentation. A finite temperature was added on 29 November
+  (`T=`, with `project=False` only, since the projection needs an
+  idempotent density matrix). It agrees with the thermal pair-basis ladder
+  to 1e-8, and in a metal the truncated response converges with a rate
+  close to $\pi T/v_F$ plus a part set by the broadening. The projection
+  fails in a metal, and a ferromagnet keeps complex frequencies of the order
+  of the broadening without it.
 
 - [`user_guide_pedagogy.md`](user_guide_pedagogy.md) -- the plan of 29
   November 2026 to give the website more pedagogical value, nothing built:

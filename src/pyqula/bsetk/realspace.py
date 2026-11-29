@@ -87,9 +87,19 @@ def pair_pattern(H, nsites, radius):
     return P
 
 
-def exact_density_matrix(H):
-    """rho0 of the states below zero energy, by dense diagonalization,
-    and the gap around zero energy"""
+def fermi_occupations(e, T=0.):
+    """The Fermi function at the Fermi level zero and temperature T, a
+    step for T=0. The tanh form does not overflow at low temperature, the
+    choice of chitk/pairchi.py, whose ladder is the reference of the
+    finite-temperature operator here"""
+    if T == 0.: return np.where(e < 0., 1., 0.)
+    return 0.5*(1. - np.tanh(0.5*e/T))
+
+
+def exact_density_matrix(H, T=0.):
+    """rho0 = f(H) by dense diagonalization, with f the Fermi function at
+    the Fermi level zero and temperature T (the projector on the states
+    below zero energy for T=0), and the gap around zero energy"""
     e, C = np.linalg.eigh(H.toarray())
     occ = e < 0.
     if np.all(occ) or not np.any(occ):
@@ -97,24 +107,29 @@ def exact_density_matrix(H):
                 "and empty states, but every state of this Hamiltonian is "
                 "%s zero energy" % ("below" if np.all(occ) else "above"))
     gap = np.min(e[~occ]) - np.max(e[occ])
-    Co = C[:, occ]
-    return Co@Co.conj().T, gap
+    if T == 0.:
+        Co = C[:, occ]
+        return Co@Co.conj().T, gap
+    f = fermi_occupations(e, T)
+    return (C*f)@C.conj().T, gap
 
 
-def _exact_rho(T, h, **kwargs):
+def _exact_rho(tdhf, h, temperature=0., **kwargs):
     """rho0 by dense diagonalization, restricted to the pattern"""
-    rho0, gap = exact_density_matrix(T.H)
-    return T.restrict(sp.csr_matrix(rho0)), gap
+    rho0, gap = exact_density_matrix(tdhf.H, T=temperature)
+    return tdhf.restrict(sp.csr_matrix(rho0)), gap
 
 
-def _kpm_rho(T, h, npol=200, kpm_radius=None, **kwargs):
+def _kpm_rho(tdhf, h, npol=200, kpm_radius=None, temperature=0.,
+        **kwargs):
     """rho0 on the pattern from the truncated Chebyshev density matrix of
-    the KPM mean field, which never forms a dense matrix"""
+    the KPM mean field, which never forms a dense matrix. Its Fermi
+    function at temperature T is the one of the KPM mean-field loop"""
     from ..kpmtk.densitymatrix_kpm import get_dm_kpm_sparse
-    r, c = T.pattern.nonzero()
+    r, c = tdhf.pattern.nonzero()
     dm = get_dm_kpm_sparse(h, {(0, 0, 0): (r, c)}, nk=1, npol=npol,
-            radius=kpm_radius)[(0, 0, 0)]
-    return T.restrict(sp.csr_matrix(dm.T)), None # dm is rho^T
+            radius=kpm_radius, T=temperature)[(0, 0, 0)]
+    return tdhf.restrict(sp.csr_matrix(dm.T)), None # dm is rho^T
 
 
 # the sources of the ground-state density matrix, rho=
@@ -124,6 +139,30 @@ _DENSITY = {"exact": _exact_rho, "kpm": _kpm_rho}
 def get_density_names():
     """The accepted values of rho="""
     return list(_DENSITY)
+
+
+def check_temperature(T, project):
+    """The temperature T of rho0 as a float, refusing a negative one and
+    the particle-hole projection at T>0.
+
+    At T>0 rho0 = f(H) is not idempotent, and P X Q + Q X P with P = rho0
+    is then not a projection: in the eigenbasis of H it multiplies X_ab by
+    f_a + f_b - 2 f_a f_b, which is not 0 or 1, so it changes the operator
+    even with no truncation. The response space is spanned by |a><b| with
+    f_a != f_b; the drive [B, rho0] lies in it and L keeps it invariant, so
+    with no truncation project=False is exact. With a truncation, the
+    measurements of future_development/method_combinations.md (candidate
+    2, "Finite temperature and metals") say how far project=False goes"""
+    T = float(T)
+    if not T >= 0.:
+        raise ValueError("the temperature T of the density matrix must be "
+                "zero or positive, got %r" % (T,))
+    if T > 0. and project:
+        raise ValueError("the particle-hole projection P X Q + Q X P "
+                "(project=True) needs the idempotent density matrix of "
+                "T=0, and a thermal one at T=%g is not; at T>0 pass "
+                "project=False, or T=0 with project=True" % T)
+    return T
 
 
 class TruncatedTDHF():
@@ -138,9 +177,15 @@ class TruncatedTDHF():
     project: apply the particle-hole projection P X Q + Q X P
     rho: "exact" (dense diagonalization) or "kpm" (the truncated Chebyshev
        density matrix of kpmtk, with npol and kpm_radius)
+    T: the temperature of rho0 = f(H), the Fermi function at the Fermi
+       level zero. T=0 is the projector on the states below zero energy.
+       It has to be the temperature h was converged at, or rho0 is not the
+       density matrix of h and the Goldstone mode is lost. T>0 needs
+       project=False, see check_temperature
     """
     def __init__(self, h, radius=None, project=True, rho="exact",
-            npol=200, kpm_radius=None):
+            npol=200, kpm_radius=None, T=0.):
+        self.temperature = check_temperature(T, project)
         from .. import check
         check.require_spin(h, "the real-space time-dependent Hartree-Fock")
         if h.has_eh:
@@ -170,7 +215,7 @@ class TruncatedTDHF():
             raise ValueError("rho must be one of %s, got %r"
                     % (", ".join(get_density_names()), rho))
         self.rho, self.gap = _DENSITY[name](self, h, npol=npol,
-                kpm_radius=kpm_radius)
+                kpm_radius=kpm_radius, temperature=self.temperature)
         self.Q = (sp.identity(self.n, dtype=np.complex128, format="csr")
                 - self.rho).tocsr()
         self.scale = None
