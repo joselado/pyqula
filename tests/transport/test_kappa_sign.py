@@ -22,3 +22,20 @@ def test_sign_change_raises_a_clear_error():
         get_power(ts, np.array([-0.0103, 0.0072]), energy=0.05)
     with pytest.raises(ValueError, match="one sign"):
         get_power(ts, np.array([0.0, 0.01]))
+
+
+def test_a_vanishing_conductance_is_not_blamed_on_the_sidebands():
+    """A conductance that is zero at both couplings is one the junction
+    does not carry, such as the Andreev part of the normal branch; the
+    error used to blame unconverged Floquet sidebands, also on the
+    scattering-matrix path (future_development/bug_audit_10.md, finding 10)"""
+    ts = np.array([0.27, 0.33])
+    with pytest.raises(ValueError, match="zero at both") as error:
+        get_power(ts, np.array([0., 0.]), energy=0.05)
+    assert "sidebands" not in str(error.value)
+    from pyqula import geometry
+    from pyqula.transporttk.localprobe import LocalProbe
+    h = geometry.chain().get_hamiltonian(); h.add_swave(0.1)
+    lp = LocalProbe(h, delta=1e-3, T=0.2)
+    with pytest.raises(ValueError, match="no Andreev reflection"):
+        lp.get_kappa(energy=0.05, component="hole")

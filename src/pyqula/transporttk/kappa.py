@@ -59,14 +59,25 @@ def get_power(ts,gs,energy=None):
     superconductors, and the power law holds for |G|, so conductances of
     one sign are fitted through their absolute value. Conductances that
     change sign or vanish across the coupling sweep have no power law,
-    which in practice means unconverged sidebands, and raise."""
+    and raise. A sign change happens only on the Floquet-Keldysh path,
+    where it means unconverged sidebands; a conductance that is zero at
+    both couplings is one that does not exist in that junction, for
+    instance the Andreev part (component="hole") of the normal branch,
+    which has no pairing."""
     gs = np.real(np.array(gs))
     if not (np.all(gs>0.) or np.all(gs<0.)):
         at = "" if energy is None else " at energy %g"%energy
+        got = "got G=%s%s for couplings %s"%(gs,at,np.array(ts))
+        if np.all(gs==0.):
+            raise ValueError("kappa needs a nonzero conductance, and it is "
+                +"zero at both couplings of the sweep ("+got+"), so the "
+                +"conductance asked for does not flow through this "
+                +"junction; with component='hole' (or 'Andreev') this is "
+                +"the normal branch of kappa, which has no pairing and so "
+                +"no Andreev reflection")
         raise ValueError("kappa needs a conductance of one sign at both "
-            +"couplings of the sweep, got G=%s%s for couplings %s; "%(
-                gs,at,np.array(ts))
-            +"this is usually unconverged Floquet sidebands, so use a "
+            +"couplings of the sweep, "+got+"; on the Floquet-Keldysh "
+            +"path this is unconverged Floquet sidebands, so use a "
             +"tighter tol or a larger nmax_max")
     p = np.polyfit(np.log(ts),np.log(np.abs(gs)),1)
     k = p[0]
