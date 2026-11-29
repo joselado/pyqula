@@ -92,6 +92,29 @@ import numpy as np
 
 from .interaction import bare_interaction, interaction_at_q
 from .oracle import PairOracle, quantics_nk
+from .. import keywords
+
+
+# unfolding= of solve_qtt, the order of the bits of the k index on the
+# tensor train. The grid also knows "fused", which puts several bits on one
+# site, and the reconstruction of the amplitudes (_site_to_variable_order)
+# does not support it
+_unfoldings = ("grouped","interleaved")
+
+
+def get_unfolding_names():
+    """Every value unfolding= of solve_qtt accepts"""
+    return sorted(_unfoldings)
+
+
+def check_unfolding(unfolding):
+    """Refuse an unknown unfolding= and return its canonical spelling, in
+    any case"""
+    unfolding = keywords.canonical(unfolding,_unfoldings)
+    if unfolding not in _unfoldings:
+        raise ValueError("unfolding must be one of %s, got %r"%(
+            ", ".join(repr(u) for u in get_unfolding_names()),unfolding))
+    return unfolding
 
 
 def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
@@ -117,6 +140,7 @@ def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
                 rule of thumb for multivariate quantics functions, so it
                 is a knob rather than a hard-coded choice.
     """
+    unfolding = check_unfolding(unfolding) # any case, before any work
     if screening is not None:
         raise ValueError("solver='qtt' takes a real-space interaction. A "
             "tabulated screened interaction (screening='rpa'/'crpa') has "

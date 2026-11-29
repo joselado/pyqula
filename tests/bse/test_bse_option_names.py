@@ -155,3 +155,29 @@ def test_the_exciton_chern_solver_and_metric_in_any_case():
     b = mode_states(h, "exciton", V=V, nk=4, tda=True, solver="Dense")
     assert np.allclose(a, b, atol=1e-10) # the same solve, the same states
     assert topology._check_metric("Casida") == "casida"
+
+
+def _spinless_chain():
+    """The gapped two-band chain of test_bse_qtt.py"""
+    from pyqula import geometry
+    h = geometry.chain().supercell(2).get_hamiltonian(has_spin=False)
+    h.add_onsite(lambda r: 0.9 * (-1) ** int(round(r[0] - 0.5)))
+    return h.get_multicell().get_dense()
+
+
+def test_an_unknown_unfolding_of_the_quantics_solver():
+    from pyqula.bsetk import qtt
+    h = _spinless_chain()
+    V = density_interaction(h, V1=0.8)
+    with pytest.raises(ValueError, match="unfolding must be one of") as err:
+        h.get_bse(V=V, nk=8, tda=True, solver="qtt", unfolding="fused")
+    _assert_lists(err, qtt.get_unfolding_names())
+
+
+def test_the_unfolding_and_the_solver_of_the_quantics_solver_in_any_case():
+    h = _spinless_chain()
+    V = density_interaction(h, V1=0.8)
+    kw = dict(V=V, nk=8, tda=True, tolerance=1e-10, coarse_nk=8)
+    a = h.get_bse(solver="qtt", unfolding="interleaved", **kw)
+    b = h.get_bse(solver="QTT", unfolding="Interleaved", **kw)
+    assert abs(a.get_energies()[0] - b.get_energies()[0]) < 1e-12

@@ -242,3 +242,16 @@ def test_guards():
         h.get_magnon_thermal_hall(T=-1., nq=4, nk=6)
     assert bth.get_convention_names() == ["cell", "center", "electron",
                                           "hole"]
+
+
+def test_the_convention_and_the_metric_in_any_case():
+    """The name of the convention keys the fluxes of magnon_fluxes, so it
+    is folded before the lookup, and full_output records it as the
+    registry spells it"""
+    h0, h = ferromagnet(8.)
+    kw = dict(T=1., bands=[0, 1], nq=4, shift=SHIFT, nk=6)
+    k0 = h.get_magnon_thermal_hall(convention="hole", metric="casida", **kw)
+    r = h.get_magnon_thermal_hall(convention="Hole", metric="Casida",
+            full_output=True, **kw)
+    assert r.convention == "hole"
+    assert abs(float(r.kappa[0]) - k0) < 1e-14

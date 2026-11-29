@@ -455,3 +455,11 @@ def test_the_method_and_the_general_function():
         mode_chern(h, mode="phonon", **kw)
     with pytest.raises(ValueError, match="'exciton', 'magnon'"):
         mode_states(h, "phonon", Q=[0.1, 0.2, 0.], bands=[0], V=W, nk=4)
+
+
+def test_the_metric_and_the_solver_in_any_case():
+    h, W = _frenkel(0.3)
+    kw = dict(bands=[0], nq=4, shift=SHIFT, V=W, nk=4, tda=True)
+    c0 = exciton_chern(h, metric="casida", **kw)
+    c1 = exciton_chern(h, metric="Casida", solver="Dense", **kw)
+    assert c0 == c1
