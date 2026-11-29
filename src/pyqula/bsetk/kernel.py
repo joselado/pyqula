@@ -104,8 +104,44 @@ def nonzero_pattern(Wqs,tol=1e-10):
     return np.array(rows,dtype=np.int64),np.array(cols,dtype=np.int64)
 
 
+# entries of the pair factors R[n,t] held at once by direct_block, which
+# bounds its memory to about 16 bytes times this
+_CHUNK_ENTRIES = 2**22
+
+
 @jit(nopython=True,parallel=True,cache=True)
-def direct_block_jit(u1,u2,w1,w2,Wqs,iq,rows,cols,norm):
+def direct_block_jit(u1,w2,R,Wv,iq,rows,cols,norm):
+    """Generic direct (screened-interaction) block, see direct_block,
+
+      out[m,n] = norm * sum_t L[m,t] Wv[iq[m,n],t] R[n,t]
+
+    with L[m,t] = conj(u1[m,a_t]) w2[m,b_t] built here, one row at a time,
+    and R and Wv built by the caller. The product L[m,t] Wv[q,t] is built
+    again only when q changes along the row, which is once per k-point of
+    the columns, since the pairs of one k-point come together."""
+    n1 = u1.shape[0]
+    n2 = R.shape[0]
+    nnz = rows.shape[0]
+    out = np.zeros((n1,n2),dtype=np.complex128)
+    for m in prange(n1): # loop over rows, in parallel
+        L = np.empty(nnz,dtype=np.complex128) # the factors of row m
+        for t in range(nnz):
+            L[t] = np.conj(u1[m,rows[t]])*w2[m,cols[t]]
+        LW = np.empty(nnz,dtype=np.complex128) # L times the W(q) in use
+        qold = -1
+        for n in range(n2): # loop over columns
+            q = iq[m,n] # which W(q) this matrix element needs
+            if q!=qold:
+                for t in range(nnz): LW[t] = L[t]*Wv[q,t]
+                qold = q
+            acc = 0.0+0.0j
+            for t in range(nnz): # loop over the non-zero entries of W
+                acc = acc + LW[t]*R[n,t]
+            out[m,n] = acc*norm
+    return out
+
+
+def direct_block(u1,u2,w1,w2,Wqs,iq,rows,cols,norm):
     """Generic direct (screened-interaction) block,
 
       out[m,n] = norm * sum_{ab} conj(u1[m,a]) u2[n,a] W_q(m,n)[a,b]
@@ -114,28 +150,25 @@ def direct_block_jit(u1,u2,w1,w2,Wqs,iq,rows,cols,norm):
     All three direct blocks of the BSE (resonant, antiresonant and the
     resonant-antiresonant coupling) have this shape and differ only in
     which electron/hole coefficient array is passed as u1,u2,w1,w2 -- see
-    build_blocks."""
-    n1 = u1.shape[0]
-    n2 = u2.shape[0]
-    nnz = rows.shape[0]
-    out = np.zeros((n1,n2),dtype=np.complex128)
-    for m in prange(n1): # loop over rows, in parallel
-        for n in range(n2): # loop over columns
-            iqmn = iq[m,n] # which W(q) this matrix element needs
-            acc = 0.0+0.0j
-            for t in range(nnz): # loop over the non-zero entries of W
-                a = rows[t]
-                b = cols[t]
-                acc = acc + (np.conj(u1[m,a])*u2[n,a]*Wqs[iqmn,a,b]
-                             *np.conj(w1[n,b])*w2[m,b])
-            out[m,n] = acc*norm
-    return out
+    build_blocks.
 
-
-def direct_block(u1,u2,w1,w2,Wqs,iq,rows,cols,norm):
-    """Wrapper of direct_block_jit that sets the thread count first"""
+    The sum runs over the non-zero entries t=(a_t,b_t) of W only, and the
+    five factors are grouped in three, conj(u1[m,a]) w2[m,b] of the row,
+    u2[n,a] conj(w1[n,b]) of the column and W_q[a,b], each built once
+    rather than once per matrix element, which is faster for an
+    RPA-screened W, where every entry is non-zero. The columns go in chunks, so that the
+    column factors stay bounded on a large pair basis."""
     parallel.set_num_threads() # honor parallel.py's thread configuration
-    return direct_block_jit(u1,u2,w1,w2,Wqs,iq,rows,cols,norm)
+    Wv = np.ascontiguousarray(Wqs[:,rows,cols]) # (nq,nnz)
+    u1,w2 = np.ascontiguousarray(u1),np.ascontiguousarray(w2)
+    n2 = u2.shape[0]
+    out = np.zeros((u1.shape[0],n2),dtype=np.complex128)
+    step = max(1,_CHUNK_ENTRIES//max(1,len(rows)))
+    for i in range(0,n2,step): # blocks of columns
+        R = u2[i:i+step][:,rows]*np.conj(w1[i:i+step][:,cols]) # (n,nnz)
+        out[:,i:i+step] = direct_block_jit(u1,w2,R,Wv,
+                np.ascontiguousarray(iq[:,i:i+step]),rows,cols,norm)
+    return out
 
 
 def exchange_block(F1,F2,WQ,norm,conjugate=True):
