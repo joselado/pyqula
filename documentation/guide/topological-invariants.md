@@ -474,6 +474,11 @@ line tells which. The keywords are `nk` momenta along the loop and `nt`
 pumping steps, 60 each by default. `h.add_soc()` is the same term as
 `h.add_kane_mele()`.
 
+The invariant is defined only for a gapped system. At a transition the gap
+closes at a point, but the flow still returns $+1$ or $-1$, so the routine
+warns when it finds a closing. Close to a transition the gap is small, and
+the centers move fast, so `nt` has to be larger.
+
 ![Flow of the hybrid Wannier centers over half of the Brillouin zone, for the Kane-Mele model and for a trivial insulator.](img/topology_z2.png#only-light)
 ![Flow of the hybrid Wannier centers over half of the Brillouin zone, for the Kane-Mele model and for a trivial insulator.](img/topology_z2-dark.png#only-dark)
 

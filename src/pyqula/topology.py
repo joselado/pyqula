@@ -852,9 +852,61 @@ def _largest_gap_center(thetas):
 def z2_wannier_winding(h,nk=100,nt=100,nocc=None,**kwargs):
     """Z2 invariant from the Wannier-center flow over half of the Brillouin
     zone: +1 trivial, -1 topological, the parity of wannier_winding with
-    full=False (loop, pump and kfix select the plane, as there)"""
+    full=False (loop, pump and kfix select the plane, as there)
+
+    The invariant is defined only when the occupied bands are separated
+    from the ones above by a gap everywhere in the plane. A gap that closes
+    at a point, as at a topological transition, leaves the number of
+    occupied states the same, so the flow still returns +1 or -1; a warning
+    says so (_warn_if_gap_closes)."""
+    _warn_if_gap_closes(h,nocc=nocc,loop=kwargs.get("loop",0),
+            pump=kwargs.get("pump",1),kfix=kwargs.get("kfix",0.))
     return 1 - 2*(wannier_winding(h,nk=nk,nt=nt,full=False,nocc=nocc,
                 **kwargs)%2)
+
+
+def _min_direct_gap(h,nocc=None,loop=0,pump=1,kfix=0.,n=25):
+    """Smallest direct gap between the occupied bands (the lowest nocc, or
+    the ones below zero energy) and the band above them, over the plane of
+    the Brillouin zone spanned by loop and pump, and the largest energy
+    on the mesh as the scale. The minimum on an n x n mesh is refined by a
+    local minimization from its four lowest points, so a closing between
+    the points of the mesh, as at the K point of a mesh of 25, is found"""
+    from scipy.optimize import minimize
+    dim = h.dimensionality
+    hkgen = h.get_hk_gen()
+    scale = [0.]
+    def gap(q): # q: the two momenta in the plane
+        kv = np.zeros(3)
+        if dim==3: kv[3-loop-pump] = kfix
+        kv[loop] = q[0] ; kv[pump] = q[1]
+        e = np.linalg.eigvalsh(np.array(algebra.todense(hkgen(kv))))
+        scale[0] = max(scale[0],np.max(np.abs(e)))
+        no = nocc if nocc is not None else int(np.sum(e<0.))
+        if no<=0 or no>=len(e): return np.inf # nothing to separate
+        return e[no] - e[no-1]
+    qs = [(a/n,b/n) for a in range(n) for b in range(n)]
+    gaps = np.array([gap(q) for q in qs])
+    out = np.min(gaps)
+    for i in np.argsort(gaps)[:4]:
+        r = minimize(gap,qs[i],method="Nelder-Mead",
+                options={"xatol":1e-10,"fatol":1e-14,"maxiter":400})
+        out = min(out,r.fun)
+    return out,scale[0]
+
+
+def _warn_if_gap_closes(h,tol=1e-6,**kwargs):
+    """Warn when the direct gap above the occupied bands closes somewhere
+    in the plane, to tol times the energy scale"""
+    if h.dimensionality not in (2,3): return # wannier_centers refuses it
+    g,scale = _min_direct_gap(h,**kwargs)
+    if g<tol*max(scale,1.):
+        import warnings
+        warnings.warn("the gap above the occupied bands closes in the "
+          +"Brillouin zone (the smallest direct gap is "+str(float(g))
+          +"), so the system is at a transition and its Z2 invariant is "
+          +"not defined; the value returned is not meaningful",
+          stacklevel=3)
 
 
 def z2_invariant_3d(h,nk=60,nt=60):
