@@ -1,5 +1,5 @@
 """superfluid_weight_function keeps the temperature-independent Kubo
-ingredients of the mesh only within the budget _cache_bytes, and
+ingredients of the mesh only within the budget memory= (GB), and
 recomputes the other k-points at each temperature. The budget is a
 memory choice, so D(T) and the BKT temperature must not depend on it."""
 import numpy as np
@@ -28,10 +28,10 @@ def _count_ingredients(monkeypatch):
     return calls
 
 
-def _budget(fraction, h, nk):
-    """A budget holding about this fraction of the nk x nk mesh"""
+def _memory(fraction, h, nk):
+    """A budget in GB holding about this fraction of the nk x nk mesh"""
     n = h.intra.shape[0] # the BdG dimension
-    return fraction*nk*nk*sw._ingredient_bytes(n, 2)
+    return fraction*nk*nk*sw._ingredient_bytes(n, 2)/1e9
 
 
 @pytest.mark.parametrize("fraction", [0.5, 0.])
@@ -43,9 +43,9 @@ def test_the_weight_does_not_depend_on_the_memory_budget(monkeypatch,
     calls = _count_ingredients(monkeypatch)
     D = sw.superfluid_weight_function(h, ks=ks)
     assert calls[0] == len(ks) # the whole mesh is cached
-    monkeypatch.setattr(sw, "_cache_bytes", _budget(fraction, h, nk))
     calls[0] = 0
-    Dlow = sw.superfluid_weight_function(h, ks=ks)
+    Dlow = sw.superfluid_weight_function(h, ks=ks,
+            memory=_memory(fraction, h, nk))
     ncache = calls[0]
     assert ncache < len(ks) # only part of the mesh, or none, is cached
     for T in [0., 0.02, 0.07, 0.3]:
@@ -58,12 +58,17 @@ def test_the_weight_does_not_depend_on_the_memory_budget(monkeypatch,
 @pytest.mark.parametrize("fraction", [0.5, 0.])
 def test_the_bkt_temperature_does_not_depend_on_the_memory_budget(
         monkeypatch, fraction):
+    """through the public method, which forwards memory= down"""
     h = _honeycomb_swave()
     nk = 6
-    tb = sw.bkt_temperature(h, nk=nk)
-    monkeypatch.setattr(sw, "_cache_bytes", _budget(fraction, h, nk))
+    tb = h.get_bkt_temperature(nk=nk)
     calls = _count_ingredients(monkeypatch)
-    tblow = sw.bkt_temperature(h, nk=nk)
+    tblow = h.get_bkt_temperature(nk=nk, memory=_memory(fraction, h, nk))
     assert calls[0] > nk*nk # the low-memory path did run
     assert tb > 0.
     assert abs(tblow-tb) < 1e-12*tb
+
+
+def test_a_negative_memory_budget_is_refused():
+    with pytest.raises(ValueError, match="memory"):
+        sw.superfluid_weight_function(_honeycomb_swave(), nk=2, memory=-1.)

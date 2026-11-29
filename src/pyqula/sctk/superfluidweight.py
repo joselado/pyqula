@@ -228,11 +228,6 @@ from .. import keywords
 from .. import algebra
 from ..kpointstk.kmesh import kmesh
 
-_cache_bytes = 2e9 # bytes of temperature-independent Kubo ingredients that
-                   # superfluid_weight_function keeps for the whole mesh;
-                   # the k-points beyond it are diagonalized again at every
-                   # temperature (same 2 GB as densitymatrix's max_memory_gb)
-
 
 # ---------------------------------------------------------------------------
 # Nambu bookkeeping
@@ -530,23 +525,25 @@ def _ingredient_bytes(n,nd):
     return 8.*n + 16.*nd*n*n + 16.*n*nd*(nd+1)/2
 
 
-def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic"):
+def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic",memory=2.):
     """The superfluid weight as a function of temperature, D(T), at the
     pairing stored in h. Every k-point is diagonalized once here, and D(T)
     only re-evaluates the Fermi factors.
 
     Memory: per k-point the spectrum and dim matrices of the size of the
     BdG Hamiltonian (_ingredient_bytes). Only the k-points that fit in
-    _cache_bytes are kept; the others are diagonalized again at every
-    call of D(T), as superfluid_weight does. The sum runs over ks in the
+    memory (GB) are kept; the others are diagonalized again at every
+    call of D(T), as superfluid_weight does, and memory=0 keeps none. The sum runs over ks in the
     same order either way, so the result does not depend on the budget.
     Keeping the eigenvectors alone would not bound the memory (in 2d they
     are half of the ingredients), so the rest is recomputed instead."""
+    if not memory>=0.: raise ValueError("memory is the budget in GB of the "
+            "cached k-points and cannot be negative, got "+str(memory))
     ops = TwistOperators(h,gauge=gauge)
     if ks is None: ks = kmesh(ops.dim,nk=nk)
     nd = len(ops.dirs)
     per_k = _ingredient_bytes(ops.h.intra.shape[0],nd)
-    ncache = min(len(ks),int(_cache_bytes//per_k)) # k-points kept
+    ncache = min(len(ks),int(memory*1e9//per_k)) # k-points kept
     ingredients = [_kubo_ingredients(ops,k) for k in ks[:ncache]]
     def D(T):
         out = np.zeros((nd,nd))
@@ -858,7 +855,7 @@ def _scalar_stiffness(D):
 
 @keywords.renamed_keywords(maxite='maxiter')
 def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
-        **kwargs):
+        memory=2.,**kwargs):
     """Berezinskii-Kosterlitz-Thouless temperature of a 2d BdG Hamiltonian,
     from the Nelson-Kosterlitz criterion
 
@@ -876,15 +873,22 @@ def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
     is still above the line at tmax (a tmax given too low, or a stiffness
     that rises with T on a coarse k-mesh) the bracket is doubled until it
     holds the crossing, rather than tmax being returned as if it were the
-    answer."""
+    answer.
+
+    memory is the budget in GB for the temperature-independent part of the
+    Kubo formula, kept for every k-point so that the bisection does not
+    diagonalize the mesh again at each temperature. The k-points that do
+    not fit are diagonalized again at every step: the result is the same,
+    only slower (about 10x with nothing kept). Per k-point the cache holds
+    about 32 n^2 bytes for an n x n BdG matrix."""
     if h.dimensionality!=2:
         raise NotImplementedError("the BKT temperature is only defined for "
                 "dimensionality 2")
     ks = kmesh(2,nk=nk)
     # the gap is frozen, so every k-point is diagonalized once, not once
     # per step of the bisection (4x faster on the honeycomb cell, 13x on
-    # an 18-site one), as long as the mesh fits in _cache_bytes
-    stiffness = superfluid_weight_function(h,ks=ks,**kwargs)
+    # an 18-site one), as long as the mesh fits in memory
+    stiffness = superfluid_weight_function(h,ks=ks,memory=memory,**kwargs)
     def f(T): # T - (pi/8) D_s(T), negative below T_BKT
         return T - np.pi/8.*_scalar_stiffness(stiffness(T))
     if tmax is None: tmax = np.pi/8.*_scalar_stiffness(stiffness(0.))

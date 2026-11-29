@@ -108,8 +108,10 @@ def bkt_temperature(h,**kwargs):
     """Berezinskii-Kosterlitz-Thouless temperature of a 2d BdG Hamiltonian
     from the Nelson-Kosterlitz criterion T_BKT = (pi/8) D_s(T_BKT), solved
     self-consistently by bisection at fixed |Delta|.  The temperature is
-    the unknown being solved for, so it cannot be passed in.  See
-    sctk/superfluidweight.bkt_temperature."""
+    the unknown being solved for, so it cannot be passed in.  memory= is
+    the budget in GB (default 2) for the k-points kept between the steps
+    of the bisection; a smaller value gives the same result, more slowly.
+    See sctk/superfluidweight.bkt_temperature."""
     if "T" in kwargs: raise TypeError("bkt_temperature solves for the "
             "temperature, so T cannot be given")
     return superfluidweight.bkt_temperature(h,**kwargs)

@@ -363,7 +363,8 @@ class Hamiltonian():
 
     def get_bkt_temperature(h,**kwargs):
         """Berezinskii-Kosterlitz-Thouless temperature of a 2d BdG
-        Hamiltonian, from the superfluid weight"""
+        Hamiltonian, from the superfluid weight. memory= is the budget in
+        GB (default 2) for the k-points kept during the bisection"""
         from . import superfluid
         return superfluid.bkt_temperature(h,**kwargs)
 
