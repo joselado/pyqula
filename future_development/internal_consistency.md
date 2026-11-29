@@ -415,7 +415,8 @@ candidates decides it. So:
   but through its first supercell matrix `[[-1,0,0],[0,1,0],[0,0,1]]`, of
   determinant -1, not through `target_angle_volume`.
 - `mismatched_lattice()` is right-handed. `generalized_twisted_multilayer()`
-  raises a `TypeError` with its defaults and was not measured.
+  raised a `TypeError` with its defaults and was not measured then; repaired
+  (next section), it is left-handed, through `twisted_supercell`.
 
 That `honeycomb_lattice(4)`, (7), (9) and (13) are left-handed, with
 `get_chern()=-1` for the Haldane model, was already in `bug_audit_7.md` and in
@@ -458,15 +459,70 @@ the factories (a new 2D or 3D factory fails until it is added), the cells of
 sign of $(a_1\times a_2)_z$ times the Hall conductivity, and the Bott index
 equals `get_chern`, on `honeycomb_lattice(1)` and (4).
 
-Found on the way, not repaired: `triangular_lattice_pentapartite()` always
-raises, since no pair of equal length at 60 degrees has area 5;
-`sierpinski()` with its default `mode="triangle"` raises, since the accepted
-modes are "triangular", "square" and "honeycomb";
-`specialgeometry.twisted_trilayer()` raises a `TypeError`, since it passes the
-shifts as three numbers and `twisted_multilayer` wants one pair per layer;
-`generalized_twisted_multilayer()` raises a `TypeError` with its defaults;
-`h.get_supercell(np.sqrt(7))` on a Hamiltonian raises a `TypeError`, while
-the geometry method accepts the same factor.
+Found on the way, and repaired the same day (next section): five factories
+that raised with their defaults, the hexagonal supercells of some n, and
+`h.get_supercell(np.sqrt(7))` on a Hamiltonian.
+
+## The factories that raised
+
+Repaired on 29 November 2026. A survey of the lattice factories found these
+raising with their own defaults or with reasonable inputs. The tests are in
+`tests/geometry/test_factories_that_raised.py`. Each one checks an invariant
+of what is built: the number of sites, the lattice vectors, the spectrum.
+
+- `geometry.sierpinski()`. The mode "triangle" was renamed "triangular" in
+  2022, and the default kept the old name. The default is now "triangular".
+  No alias for "triangle" was added. The error names the mode it got.
+- `geometry.triangular_lattice_pentapartite()`. It asked for two vectors of
+  equal length at 60 degrees spanning five cells. Such a pair spans
+  $i^2+ij+j^2$ cells, and 5 is not of that form, so it always raised. The
+  angle condition is dropped and the equal length kept. The cell has two
+  vectors of length $\sqrt{7}$ at 38.2 degrees, five sites, and is
+  right-handed. It is in the handedness table now.
+- `honeycomb_lattice(n)`, `triangular_lattice(n)` and `kagome_lattice(n)`.
+  Here n is the number of unit cells of the supercell, so 2n, n and 3n
+  sites. The cell has two vectors of equal length at 60 degrees, which
+  exists only for $n=i^2+ij+j^2$. For n=2, 5, 6, 8, 10, 11, ... the search
+  of `target_angle_volume` found nothing and said "increase n", which does
+  not help. These n now raise a `ValueError` naming the rule and the
+  accepted n. A second failure was found: the n of that form beyond 25
+  (27, 28, 31, ...) exist, but they are outside the default search window
+  (entries from -5 to 5). The window is now widened to the length of the
+  vectors, but only when the default window finds nothing. So the cell of
+  every n up to 25 is the one of before; this was compared site by site,
+  with the $\sqrt{3}$ and $\sqrt{7}$ supercells of five lattices. The
+  handedness of the new cells follows the same tie-break: n=27 and 75 are
+  right-handed, n=28, 49 and 100 left-handed. The search costs
+  $(2w+1)^4$ candidates for a window w; n=100 takes 0.2 s.
+- `specialgeometry.twisted_trilayer()`. It passed `shift=[-1.,0.,1.]`, three
+  numbers, where `twisted_multilayer` wants one pair per layer, and kept the
+  default four layers. This was already broken in 2021. It now builds what
+  `examples/2d/twisted_trilayer_graphene` builds by hand, `rot=[0,1,0]`: three
+  layers, the middle one rotated, in the cell of `twisted_bilayer(m0)`.
+- `specialgeometry.generalized_twisted_multilayer()`. The list of layer
+  geometries `gf` defaulted to None and was indexed at once. A missing `gf`
+  is now graphene in every layer, as `twisted_multilayer` does. A `gf` of
+  another length than `rot` raises a `ValueError` with both lengths.
+  `twisted_supercell` now works on a copy: before, it switched off the
+  sublattice of the geometry the caller passed.
+- `h.get_supercell(np.sqrt(7))` on a Hamiltonian. The geometry method sends a
+  non-integer factor to `target_angle_volume`, the Hamiltonian method sent it
+  to the builder of repetitions, which raised a `TypeError`. The search is now
+  `supercell.target_angle_volume_matrix`, which returns the integer matrix
+  M, and `htk.supercell.volume_supercell` builds the Hamiltonian with
+  `matrix_supercell(h,M)`. The cell has the lengths, the angle and the
+  handedness of `g.get_supercell(np.sqrt(7))`, but it is not rotated to put
+  $a_1$ along x, since a Rashba term or an in-plane field of h would then
+  point the wrong way. The spectrum at a generic k is the one of the unit
+  cell at the seven folded k, on a Haldane model with a sublattice mass,
+  where $E(k)\neq E(-k)$. Outside 2D a non-integer factor raises a
+  `NotImplementedError`.
+
+Not done. `g.get_supercell(np.sqrt(n))` on a geometry keeps the default
+search window: on the honeycomb lattice n=31 works and n=52 says "increase
+n", which the caller cannot pass. And `g.get_supercell(np.sqrt(49))`, a
+factor of 7.0 as a float, raises a `TypeError` in the builder of
+repetitions.
 
 ## The KPM density of states, repaired
 
