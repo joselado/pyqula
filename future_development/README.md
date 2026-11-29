@@ -486,8 +486,8 @@ already reached once.
   reactive part and the single-shot conductivity, measured in
   `kpm_optical_conductivity.md`, and `h.get_orbital_magnetization()`, with
   its Streda slope against the Chern number and the finding that its
-  stochastic trace does not self-average), and what is open (a periodic
-  orbital field, the Fourier-Chebyshev contraction, random twists for the
+  stochastic trace does not self-average), and what is open (the
+  Fourier-Chebyshev contraction, random twists for the
   KPM conductivity, an exact Lorentzian for the KPM DOS, the disorder
   self-energy). It also records a defect found on the way: `h.add_peierls()`
   on a periodic 2D supercell gives a non-Hermitian Bloch Hamiltonian, or the
@@ -496,8 +496,13 @@ already reached once.
   states, and it made a sparse Hamiltonian dense. On 28 November 2026 the
   storage was repaired (a sparse Hamiltonian stays sparse, the same matrices
   to the last bit), the guide states the right condition, and the Nambu test
-  that ran on a non-periodic flux moved to a ribbon; the periodic gauge
-  itself is not built.
+  that ran on a non-periodic flux moved to a ribbon. On 29 November 2026 the
+  periodic gauge was built as the opt-in `h.add_periodic_peierls(nphi)` (the
+  Landau gauge in cell coordinates plus the magnetic translation on the
+  bonds crossing $\mathbf a_2$), held to Hermiticity, the plaquette flux, the
+  Landau level counts, the Hofstadter spectrum and the TKNN Chern numbers;
+  open, as decisions: the default of `h.add_peierls()` on a periodic cell,
+  and `specialhamiltonian.flux2d`, whose $H(k)$ is not Hermitian.
 
 - [`qtci_dos_green.md`](qtci_dos_green.md) -- the triangle and tetrahedron
   integration of the DOS (`h.get_dos(integration="triangle")`, `"qtci"`)

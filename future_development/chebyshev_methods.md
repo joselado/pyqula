@@ -33,7 +33,8 @@ pyqula: the Kubo-Bastin and the absorptive conductivity of `kpm_optical_conducti
 Three items were built the same day, the reactive part of the optical conductivity, the
 single-shot conductivity and the orbital magnetization (see the last section). What
 remains worth taking is a periodic orbital field (the present one is wrong on a 2D
-supercell, see the section on the orbital field), the Fourier-Chebyshev contraction of the
+supercell, see the section on the orbital field; built as an opt-in on 29 November 2026,
+`h.add_periodic_peierls(nphi)`), the Fourier-Chebyshev contraction of the
 DC moments, random twists for the KPM conductivity, an exact Lorentzian line for the KPM
 DOS, the disorder self-energy, and the items already recorded as open elsewhere.
 
@@ -62,7 +63,8 @@ DOS, the disorder self-energy, and the items already recorded as open elsewhere.
   pyqula: transport with exact lead self-energies only. New, after the single-shot route.
 - A uniform out-of-plane field on a periodic supercell, needed for Landau levels and
   the Streda formula in a large disordered cell. pyqula: `h.add_peierls()`, wrong on a
-  periodic 2D supercell. New, and a defect.
+  periodic 2D supercell, a defect; `h.add_periodic_peierls(nphi)` since 29 November 2026,
+  right for any integer flux, opt-in.
 
 ## The orbital field on a periodic 2D supercell, a defect found on the way
 
@@ -153,6 +155,70 @@ now, and it fails with the hole phase not conjugated. Left open: the periodic ga
 and a guard; a guard was not added, since it refuses calls that run today, and on the square
 lattice a check of Hermiticity cannot see the wrong flux at the boundary.
 
+### The periodic gauge, built on 29 November 2026
+
+`h.add_periodic_peierls(nphi)` (`peierls.add_periodic_peierls`) puts $N_\phi$ flux quanta
+through the cell. With $\mathbf r=s_1\mathbf a_1+s_2\mathbf a_2$, true positions (the
+replica positions, not wrapped into the cell), and the row-minus-column convention of
+`add_bfield`, the phase of the element $(i,j)$ of the hopping to the cell $(n_1,n_2)$ is
+
+$$
+\phi_{ij}=2\pi N\left[\bar s_2\,(s_{1,i}-s_{1,j})+n_2\,s_{1,j}\right],
+\qquad N=N_\phi\,\mathrm{sign}(\mathbf a_1\times\mathbf a_2),
+$$
+
+with $j$ at its replica position and $\bar s_2$ the center of the bond. The derivation, so
+that nobody re-derives the signs. The first term is the line integral of
+$\mathbf A=2\pi N\,s_2\nabla s_1$, exact on a straight bond since $s_2$ is linear along it.
+Its curl is $-2\pi N/(\mathbf a_1\times\mathbf a_2)$, and the curl of the gauge of
+`add_peierls`, $\mathbf A=2\pi B\,y\,\hat x$, is $-2\pi B$, hence the sign of $N$ and the
+same field for $B=N_\phi/A$. On the infinite lattice this phase is invariant under $T_1$
+and under $T_2$ changes by $2\pi N\,\Delta s_1$, which is the gauge transformation
+$U=e^{2\pi iN s_1}$: $T_2HT_2^\dagger=U^\dagger HU$, so $M_2=UT_2$ and $M_1=T_1$ commute
+with $H$, and with each other only for integer $N$, since $T_1U=e^{-2\pi iN}UT_1$. The
+common eigenstates are $\psi(i,n_1,n_2)=e^{i(k_1n_1+k_2n_2)}e^{2\pi iNn_2s_{1,i}}c_i$, and
+inserting them in $H\psi$ gives the Bloch matrices above, the second term being the
+factor $e^{2\pi iNn_2s_{1,j}}$ of the column. Taking $s_{1,j}$ in the home cell instead
+of the replica changes the phase by $2\pi Nn_1n_2$, nothing. $T_{-R}=T_R^\dagger$ follows
+from the same algebra. The hole block takes the conjugate of the whole phase through the
+`ehsign` of `add_bfield`, which is right since it is $-H^*(-k)$. `add_bfield` and the new
+routine now share one loop, `_add_bond_phase`, which keeps the storage, and the matrices of
+`add_peierls` are the same to the last bit as before on a ribbon, a spinful ribbon, a
+sparse ribbon, a torus in the symmetric gauge, a Nambu supercell and an in-plane field.
+
+Measured at three generic k-points, all in `tests/hopping/test_periodic_peierls.py`:
+
+| check | cells | result |
+| --- | --- | --- |
+| $\max\lvert H-H^\dagger\rvert$ | honeycomb 4x4 and 6x6, rectangular honeycomb 2x3 and 2x10, sheared square $[[5,0],[2,4]]$, with second neighbors, $N_\phi=1,2,3,5,7,-2$ | $\leq4\times10^{-15}$ |
+| flux of every square and both its triangles, at the two boundaries and the corner, against $e^{-2\pi iN_\phi a/A}$ | square 5x5 with second neighbors, $a_1,a_2$ in both orders, $N_\phi=1,2,3,-1$ | $\leq1.2\times10^{-15}$; `add_peierls` at $N_\phi=L$: the same sign |
+| zero modes, $2N_\phi$ expected | honeycomb 12x12, $N_\phi=1,2,3,4$ | the $2N_\phi$-th is $3\times10^{-15}$, $3\times10^{-11}$, $9\times10^{-8}$, $5\times10^{-6}$; the next 0.273, 0.384, 0.467, 0.535 $t$ |
+| lowest level, $N_\phi$ states | square 24x24, $N_\phi=2,3,5$ | degenerate to $3\times10^{-14}$, gap 0.043, 0.065, 0.108 $t$, at $-3.97824t$ against $-4+2\pi B=-3.97818t$ for $N_\phi=2$ |
+| Hofstadter, Chambers: every coefficient of $\det(E-H(k))$ but the constant one equals that of an independent $q\times1$ Harper matrix | $q\times1$ cell, $N_\phi=1$, $q=3,4,5,7$ | $\leq8\times10^{-14}$ |
+| Hofstadter bands of a large torus: each Harper band holds $N_\phi$ states, none in a gap | $L\times L$, $N_\phi=L^2/q$: $(L,q)=(6,4),(6,9),(4,8)$, where $N_\phi/L$ is not an integer | exact counts; `add_peierls` is Hermitian there and wrong |
+| Chern number of the gaps $r=1..4$, `h.get_chern()` | $5\times1$, $N_\phi=1$ | $1,2,-2,-1$, the TKNN $t_r$ of $r=5s_r+t_r$; `add_peierls` on 5x5 at $N_\phi=5$ gives the same four |
+| spectrum against `add_peierls` where its gauge is periodic | sheared square $[[6,0],[1,6]]$ at $N_\phi=6$, honeycomb 4x4 at 24, rectangular 2x6 at 12 | matrices differ by up to 1.85, spectra by $\leq7.5\times10^{-15}$ at the same k |
+
+The test file sees a wrong boundary term: with its sign flipped 7 of the 11 tests fail,
+without it 9, with the bulk sign flipped 6, and without the handedness factor the plaquette
+test with $\mathbf a_1,\mathbf a_2$ swapped fails. A sparse Hamiltonian stays sparse with the
+same Bloch matrix to $10^{-14}$, the field commutes with `turn_spinful()` and with
+`turn_nambu()` to $10^{-12}$, a paired Hamiltonian is refused as by `add_peierls`, and a
+non-integer $N_\phi$ or a Hamiltonian that is not 2D raises `ValueError`.
+
+Open, a decision for the maintainer: the default of `h.add_peierls()` on a periodic 2D cell.
+It is unchanged. Where its condition holds the two gauges give the same spectrum at every
+k (the last row), and where it fails `add_peierls` is silently wrong, so routing it to the
+periodic gauge, when $BA$ is an integer, and refusing otherwise, would change no right
+result but would change the Bloch matrices, hence the eigenvectors, of calls that run
+today, and refuse calls that run today. Found on the way and also left as it is:
+`specialhamiltonian.flux2d`, used by `examples/2d/hall2d`, calls `add_peierls` with
+$B=2\pi m/(\mathbf a_2)_y$ on a rectangular honeycomb cell, a flux of $6\pi m$ through it,
+not an integer, and its $H(k)$ is not Hermitian ($\max\lvert H-H^\dagger\rvert=0.86$ at
+$n=4$ and $n=8$, 1.55 at $n=4$, $m=2$). Its test, `tests/moire/test_flux2d_hall_bands.py`,
+records gap counts of that spectrum, so moving it to `add_periodic_peierls(m)` changes what
+the test pins and is a decision too.
+
 This is the precondition for every calculation in a field on a periodic supercell, KPM or
 not: Landau levels in a disordered supercell of $10^5$ orbitals, the quantum Hall plateaus
 from `h.get_dc_conductivity()`, and the Streda formula, $C=(h/e)\,\partial N/\partial B$
@@ -193,7 +259,9 @@ for nphi in [2,3,L]:
 ### A periodic orbital field
 
 The construction of the previous section. It fixes a silent error and it opens the field
-to the KPM, so it comes first.
+to the KPM, so it comes first. Built on 29 November 2026 as `h.add_periodic_peierls(nphi)`;
+what is left is the default of `h.add_peierls()` on a periodic cell and `flux2d`, both
+decisions recorded at the end of that section.
 
 ### The Fourier-Chebyshev contraction of the DC moments
 
