@@ -247,8 +247,24 @@ branch) raises an error that blames unconverged Floquet sidebands.
   slower by up to 2x at the default one, with a tighter `tol` (3).
 - Every secant kappa moves by its first-order bias, at most about 1e-2 (8),
   and the BdG conductance by roundoff, visible only below G ~ 1e-13 (7).
+  The kappa values quoted in `documentation/guide/transport.md` for the
+  superconducting tip (from `documentation/figures/transport_stmtip.py`, a
+  Keldysh secant) were not recomputed and can move in their second digit;
+  the next refresh-docs pass regenerates them.
 
 ## Checked and consistent
+
+Checked at e778d439. After the fixes the Beenakker and above-the-gap
+limits, the jax.grad cross-check, the 2D N-S junction, the finite-T
+reference and the temp to 0 limit were run again and still hold, moved
+only by the secant bias of 8: the N-S Heterostructure is now within 7e-5,
+1.0e-3, 2.1e-3, 5.5e-4 of 4/(2-tau) at c=0.05 to 0.6; the 2D N-S kappa is
+2.008121 on every grid (2.008040 before); the finite-T LocalProbe kappa
+1.234095 equals the reference quadrature taken at the new couplings; the
+jax path is taken and agrees with Richardson to 1e-9 on the Rashba chain,
+the two-site cell at i=1 and the honeycomb sample, and in the deep gap at
+T=1e-3 it now agrees too (3.993282, where Richardson gave 3.967829 with the
+old G).
 
 - The Beenakker ratio 4/(2-tau), tau from the normal branch: LocalProbe on a
   bulk site (Delta=0.01, delta=1e-7, T 0.05 to 0.6) to 1e-4 for T >= 0.2;

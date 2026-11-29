@@ -53,3 +53,9 @@ def test_kappa_deep_in_the_gap_is_the_andreev_value():
                                       kmod.generate_HT(lp, SC=False),
                                       energy=0., T=1e-4)
     assert k is not None and abs(k-2.) < 1e-2
+
+
+def test_an_unknown_component_lists_the_accepted_ones():
+    lp = LocalProbe(_swave(0.1), delta=1e-6, T=0.3)
+    with pytest.raises(ValueError, match="'electron', 'hole', 'Andreev'"):
+        lp.didv(energy=0., component="holes")

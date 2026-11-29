@@ -390,8 +390,9 @@ def didv_BdG(ht,energy=0.0,delta=None,component=None,**kwargs):
     # could only be set through its attribute
     if component not in didv_BdG_components:
         raise ValueError("unknown component '"+str(component)+"' for the "
-                "BdG dIdV; the accepted ones are None (the full current), "
-                "'electron', and 'hole'/'Andreev'")
+                "BdG dIdV; the accepted ones are "
+                +", ".join(map(repr,didv_BdG_components))
+                +" (None is the full current)")
     s = get_smatrix(ht,energy=energy,delta=delta,check=True) # get the smatrix
     Reh,Te = btk_probabilities(ht,s)
     if component is None: return 2*Reh + Te # the full current
