@@ -349,7 +349,9 @@ must be.
 
 **The charge response, truncated.** Rings of 40 sites, $\delta=0.1$, the scale fixed, error
 relative to the peak of the exact response in each window. Below the gap the charge
-response has no pole, only the tail of the continuum, and near the gap edge that tail has a
+response has no pole: on a 16-site ring, for U, U+V1 and the staggered state, at two
+momenta, no mode below the gap carries a weight above 1e-6 of the largest (the magnons
+carry none). There is only the tail of the continuum, and near the gap edge that tail has a
 long-ranged $X$, as the spin response has inside the continuum. Small $q$ makes it worse:
 the response there is small, since it vanishes at $q=0$ where the density is conserved. So
 three windows are shown. The Neel ring (U=4, V1=0.5, tilted, gap 2.87):
@@ -409,6 +411,12 @@ the spin, so $m$ vanishes at every odd distance. Without $t_2$ the edge is at th
 $R$, and at an odd radius the $t_1$ term is $2t_1m$ at an even distance, which is not zero.
 That is the odd-radius failure on the bipartite chain.
 
+This takes the hopping $T$ for $H$. The bond part of $V_0$, the Fock term of V1 and J1, is
+spin independent on the Neel states (its spin part is 2e-16), so it only renormalizes
+$t_1$. On the state with a staggered potential and J1 it carries spin (1.1e-2), and the
+residual still vanishes. $H$ has the same translation and inversion as $\rho_0$, so the
+same argument should apply; that step was measured, not written out.
+
 On rings of 24 sites with $t_2=0.3$ and U=4, tilted off every axis, the residual without
 the projection (relative to the bandwidth) at 1 to 4 hops:
 
@@ -417,22 +425,31 @@ the projection (relative to the bandwidth) at 1 to 4 hops:
 | Neel | 8e-16 | 8e-16 | 7.5e-12 at every radius |
 | Neel, U+J1=1 | 6e-16 | 6e-16 | 5.6e-12 |
 | Neel, U+V1=0.5 | 4e-16 | 7e-16 | 8.1e-12 |
-| ferrimagnet, staggered potential $\pm0.5$ | 5.0e-2 | 8e-16 | 7.0e-12 |
+| Neel, staggered potential $\pm0.5$ | 5.0e-2 | 8e-16 | 7.0e-12 |
+| the same with J1=1 | | | 5.5e-12 |
 | dimerized $t_1$, $1\pm0.2$ | 6e-16 | 7e-16 | 8.4e-12 |
 | random potential in $[-0.3,0.3]$ | 2.8e-2 | 3.3e-2 | 1.2e-3, 3.0e-4, 6.4e-5, 1.1e-5 |
 | Neel without $t_2$ | 9e-16 | 1e-15 | 6.8e-2, 8e-12, 1.2e-2, 8e-12 |
 
-The ferrimagnet has spin at odd distances, but the site inversion makes it the same on both
-sublattices. The dimerized chain has no site inversion, but its bond inversions make the
-odd-distance spin vanish. Only the random potential, with no symmetry at all, gives a
-residual, and it falls with the radius as the error of $\rho_0$. So the vanishing residual
-says that the state is symmetric, not that the truncated operator is right, which is why it
-is not an acceptance test.
+The staggered potential puts spin at odd distances, but the site inversion makes it the
+same on both sublattices. Its moments stay equal on the two sublattices (0.75), so it is a
+Neel state, not a ferrimagnet. The dimerized chain has no site inversion, but its bond
+inversions make the odd-distance spin vanish. Only the random potential, with no symmetry
+at all, gives a residual, and it falls with the radius as the error of $\rho_0$. A
+non-collinear state breaks it too: on the 3x3 spiral at one hop the residual without the
+projection is 5.3e-2 (2.9e-2 with it). So the vanishing residual says that the state is
+symmetric, not that the truncated operator is right, which is why it is not an acceptance
+test.
 
-**Tests added.** Thirteen, in seven functions; the file now has 27. The spiral spectrum and
+**Not tried.** A true ferrimagnet (unequal sublattices), a doped state, the exciton
+response, and the spiral beyond two hops (the 9x9 cell did not converge).
+
+**Tests added.** Fourteen, in seven functions; the file now has 28. The spiral spectrum and
 its Goldstone mode (U and U+J1), the real spectrum of the projected spiral at one hop on the
 3x3 cell (Im 3e-15 with the projection, 0.30 without), the convergence of the spiral
-response from one to two hops on the 6x6 cell (marked slow), the charge response against
+response from one to two hops on the 6x6 cell (marked slow, 55 s on one core of a busy machine; its untruncated
+reference leaves out the projection, which with the exact $\rho_0$ changes the response by
+7e-15 and costs seven times more), the charge response against
 the Casida matrix, its convergence with the radius on a tilted Neel ring and on the
 staggered one (24 sites, $\delta=0.2$, half the gap), the identity above, and the
 symmetric and the disordered rings of the last table.

@@ -235,9 +235,11 @@ def _supercell_q(h):
 @pytest.mark.slow
 def test_the_truncated_spiral_response_converges_with_the_radius():
     """Below the gap, from one to two hops. On the 6x6 cell three hops
-    already hold every pair, so this cell cannot go further"""
+    already hold every pair, so this cell cannot go further. With the exact
+    rho0 the projection changes nothing (measured 7e-15), so the reference
+    leaves it out, which is seven times faster"""
     h = _spiral6()
-    E = TruncatedTDHF(h)
+    E = TruncatedTDHF(h, project=False)
     q = _supercell_q(h)
     scale = E.spectral_radius()
     es = np.linspace(0.05, E.gap - 0.6, 30)
@@ -356,8 +358,10 @@ def test_the_charge_response_is_the_one_of_an_independent_casida_matrix():
 @pytest.mark.parametrize("which", [1, 2])
 def test_the_truncated_charge_response_converges_with_the_radius(which):
     """Below the particle-hole gap, on the tilted Neel ring and on the
-    nonmagnetic staggered one. The charge response has no pole there, only
-    the tail of the continuum, whose X is long ranged near the gap edge, so
+    nonmagnetic staggered one. The charge response has no pole there (on a
+    16-site ring no mode below the gap carries a weight above 1e-6 of the
+    largest), only the tail of the continuum, whose X is long ranged near
+    the gap edge, so
     the frequencies stop at half the gap"""
     n = 24
     h = _ring_cases(n)[which][0]
@@ -422,7 +426,8 @@ def test_the_unprojected_goldstone_residual_is_the_dropped_edge():
 @pytest.mark.parametrize("kw,exact", [
     (dict(U=4.0), True), # Neel with t2
     (dict(U=4.0, J1=1.0), True),
-    (dict(U=4.0, stag=0.5), True), # a ferrimagnet: odd-distance spin
+    (dict(U=4.0, stag=0.5), True), # staggered potential: odd-distance spin
+    (dict(U=4.0, stag=0.5, J1=1.0), True), # and a spin-dependent t1 bond
     (dict(U=4.0, dimer=0.2), True), # no site inversion, bond inversion
     (dict(U=4.0, disorder=0.3), False), # no symmetry at all
 ])
