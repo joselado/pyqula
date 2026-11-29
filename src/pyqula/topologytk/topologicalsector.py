@@ -79,7 +79,10 @@ def operator_gap(H,operator=None,nk=40):
               +"separated by a gap and its Chern numbers are not defined")
         if len(w)==0: continue
         o = np.array(op(np.identity(n,dtype=complex),k=k))
-        m = np.conjugate(w)@o@w.T # P O P in the occupied states
+        # w holds the conjugated states as rows, so <psi_i|O|psi_j> is
+        # w O w^dag; conj(w) O w^T was the matrix of the conjugate of O,
+        # the same for sz and a mirror but not for a complex operator
+        m = w@o@np.conjugate(w).T # P O P in the occupied states
         gap = min(gap,np.min(np.abs(np.linalg.eigvalsh((m+m.conj().T)/2.))))
     return gap
 
