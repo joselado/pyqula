@@ -858,8 +858,15 @@ already reached once.
   7. Inside the continuum the error is set by the broadening. The
   particle-hole projection is needed, costs 20 to 30 times the bare
   operator, and still leaves small complex frequencies in 2D. The Goldstone
-  residual turned out not to decide anything. It has no Hamiltonian method
-  and no user documentation.
+  residual turned out not to decide anything: without the projection it
+  vanishes whenever a translation and an inversion of the state cancel the
+  edge of the ball, which is derived there. On the non-collinear
+  120-degree state of the triangular lattice the engine matches the pair
+  basis, and truncated it behaves like the honeycomb Neel state. The
+  charge response matches an independent Casida matrix and converges with
+  the radius, but near the gap edge at small q only to 30 to 50 times the
+  error of the density matrix. It has no Hamiltonian method and no user
+  documentation.
 
 - [`user_guide_pedagogy.md`](user_guide_pedagogy.md) -- the plan of 29
   November 2026 to give the website more pedagogical value, nothing built:

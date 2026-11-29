@@ -268,7 +268,10 @@ spin-independent hopping and $\rho_{\rm out}$ the entries dropped. On the bipart
 lattices at an even radius the dropped entries next to the edge connect the two
 sublattices and carry no spin, which is why the residual vanishes there. On the chain with
 $t_2$ the dropped entries between sites of the same sublattice do carry spin, and the
-residual still vanishes at every radius. That case is observed, not derived. With the projection the residual follows the error of $\rho_0$ (1.3e-3, 2.8e-4,
+residual still vanishes at every radius. This is a symmetry of the state: the translation by
+two sites and an inversion make the two dropped entries in each term of $[T,\rho_{\rm out}]$
+equal, so they cancel. The derivation, and a disordered ring where it fails, are in
+"Non-collinear states and the charge response" below. With the projection the residual follows the error of $\rho_0$ (1.3e-3, 2.8e-4,
 6.2e-5 and 7e-7 at 3, 4, 5 and 8 hops with $t_2$), which is honest but adds nothing to the
 response error. The test that decides is the response below the gap against the untruncated
 operator, together with the imaginary part of the spectrum.
@@ -288,9 +291,151 @@ large enough to pass 8 hops.
 
 **Not done.** No `Hamiltonian` method, no user guide section, no example. Not tried: finite
 temperature (the projection needs an idempotent $\rho_0$, so at $T>0$ only `project=False`
-makes sense), metals, Nambu Hamiltonians (refused), the charge and exciton responses (the
-engine takes any one-body $A$ and $B$, but only the spin response was measured), a
-non-collinear state, and a system with more than 200 sites in 2D.
+makes sense), metals, Nambu Hamiltonians (refused), the exciton response, and a system with
+more than 200 sites in 2D. The charge response and a non-collinear state were measured the
+next day, in the subsection below.
+
+### Non-collinear states and the charge response
+
+Measured on 29 November 2026. The tests are in `tests/magnon/test_realspace_tdhf.py`.
+
+**The 120-degree state, untruncated.** The triangular lattice at half filling, U=8, and
+also U=6 with J1=1. It is converged from a seeded spiral at the Gamma point of a 3x3 cell
+(nk=1), and then the plane of the spiral is tilted off every axis. No spin frame makes this
+state collinear. So every spin rotation moves it: the three Goldstone drives $[G,\rho_0]$
+have norms 1.49, 1.87 and 1.54, where on a collinear state one of them is zero.
+
+- The spectrum of $L$ is the one of `spinflip.magnon_energies(channel="all")` to 4e-14 for
+  U and to 1.1e-13 for U+J1. Both routes give 78 positive frequencies and three zero modes.
+- The Goldstone residual is 2.9e-11 (U) and 2.0e-11 (U+J1), with the SCF at tol 1e-11. On
+  a 6x6 cell converged at tol 1e-9 it is 1.0e-8. It sits at the SCF tolerance.
+
+**The 120-degree state, truncated.** The 6x6 cell, 36 sites, U=8, gap 3.09. The probe is
+the transverse spin response at the first reciprocal vector of the cell, $\delta=0.1$, with
+$\omega$ from 0.05 to 0.3 below the gap, and the scale of the expansion fixed to the one of
+the untruncated operator:
+
+| radius (hops) | 1 | 2 |
+|---|---|---|
+| sites in the ball | 7 | 19 |
+| error of $\rho_0$ | 1.6e-2 | 4.6e-3 |
+| with the projection, response below the gap | 0.43 | 2.2e-2 |
+| with the projection, largest Im of the spectrum | 2.6e-9 | 1.6e-5 |
+| without, response below the gap | diverges | 0.41 |
+| without, largest Im of the spectrum | 0.19 | 2.6e-2 |
+
+At three hops the ball (37 sites) already holds the whole cell. A 9x9 cell would reach four
+hops, but its mean field did not converge at nk=1 (the error stayed at 5e-5 after 3000
+iterations at mix 0.2). So the spiral behaves like the honeycomb Neel state: the projection
+is needed and it lowers Im by three to eight orders of magnitude, but two hops still leave
+an error of 2e-2.
+
+**The charge response, untruncated.** The response $\chi_{n(-q)n(q)}$, with
+$n(q)=\sum_i e^{iqr_i}n_i$. The reference shares no code with the engine. It is a
+four-index tensor of U and V1 written from scratch, first checked to give back the
+converged mean field (to 1e-11), then the Casida matrix $[[A,B],[-B^*,-A^*]]$ in the
+eigenbasis of $H$, solved at each frequency. On rings of 12 sites, $q=2\pi\cdot2/12$,
+$\delta=0.1$, $\omega$ from 0.05 to 6, relative to the peak:
+
+| state | gap | difference |
+|---|---|---|
+| Neel, U=4 | 3.08 | 9.5e-10 |
+| Neel, U=4, V1=0.5, along z | 2.87 | 8.7e-10 |
+| the same, tilted | 2.87 | 8.7e-10 |
+| nonmagnetic, staggered potential $\pm1$, U=2, V1=0.8 | 2.83 | 1.0e-9 |
+
+The density response of the Neel ring is the same with the moments along z and tilted, as it
+must be.
+
+**The charge response, truncated.** Rings of 40 sites, $\delta=0.1$, the scale fixed, error
+relative to the peak of the exact response in each window. Below the gap the charge
+response has no pole, only the tail of the continuum, and near the gap edge that tail has a
+long-ranged $X$, as the spin response has inside the continuum. Small $q$ makes it worse:
+the response there is small, since it vanishes at $q=0$ where the density is conserved. So
+three windows are shown. The Neel ring (U=4, V1=0.5, tilted, gap 2.87):
+
+| radius (hops) | 2 | 4 | 6 | 8 |
+|---|---|---|---|---|
+| error of $\rho_0$ | 3.3e-2 | 7.1e-3 | 1.7e-3 | 4.5e-4 |
+| $q=2\pi/20$, $\omega$ up to the gap minus 0.3 | 0.48 | 0.16 | 5.1e-2 | 1.5e-2 |
+| $q=2\pi/20$, $\omega$ up to half the gap | 0.23 | 3.4e-2 | 4.3e-3 | |
+| $q=\pi/2$, $\omega$ up to the gap minus 0.3 | 4.6e-2 | 3.5e-3 | 2.5e-4 | |
+| $q=\pi/2$, continuum (gap plus 0.3 to 2) | 0.93 | 0.30 | 5.0e-2 | |
+| without the projection, $q=2\pi/20$, up to half the gap | 12 | 2.0 | 0.77 | |
+
+The nonmagnetic ring (staggered potential $\pm1$, U=2, V1=0.8, gap 2.83):
+
+| radius (hops) | 2 | 4 | 6 | 8 |
+|---|---|---|---|---|
+| error of $\rho_0$ | 3.6e-2 | 8.6e-3 | 2.3e-3 | 6.5e-4 |
+| $q=2\pi/20$, $\omega$ up to the gap minus 0.3 | 0.68 | 0.28 | 9.9e-2 | 3.2e-2 |
+| $q=2\pi/20$, $\omega$ up to half the gap | 0.28 | 4.5e-2 | 6.3e-3 | |
+| $q=\pi/2$, $\omega$ up to the gap minus 0.3 | 7.4e-2 | 5.0e-3 | 5.4e-4 | |
+| $q=\pi/2$, continuum (gap plus 0.3 to 2) | 0.94 | 0.42 | 5.7e-2 | |
+| without the projection, $q=2\pi/20$, up to half the gap | 12 | 2.0 | 0.89 | |
+
+So the charge response converges with the radius, magnetic or not, but not as well as the
+spin response. Deep in the gap, or at a large $q$, the error falls by 7 to 14 per two hops,
+as fast as or faster than the error of $\rho_0$. Near the gap edge at small $q$ it falls by
+3, and at 8 hops it is still 1.5e-2 to 3e-2, 30 to 50 times the error of $\rho_0$, where
+the spin response was at 1.2 to 1.6 times. Without the projection the error is above 0.7 at
+6 hops. The magnon pole is what makes the spin response easy: its $X$ is a bound
+particle-hole pair. A charge probe without an exciton below the gap sees only the
+continuum.
+
+**The Goldstone residual without the projection, derived.** Write $R$ for the restriction
+to the pattern, $\rho_R=R(\rho_0)$ and $\rho_{\rm out}=\rho_0-\rho_R$. If the interaction
+reaches no farther than the pattern, $V[\rho_R]=V[\rho_0]=V_0$. The interaction has no
+spin-orbit coupling, so $V[[G,X]]=[G,V[X]]$ for a spin generator $G$, and $[H,G]=[V_0,G]$
+since the hopping $T$ is spin independent. With the Jacobi identity,
+
+$$L_R[[G,\rho_R]] = R\big([[H,G],\rho_R] + [G,[H,\rho_R]] + [[G,V_0],\rho_R]\big)
+= -[G, R([H,\rho_{\rm out}])] .$$
+
+This identity holds to 1e-11 on every state tried, with U, V1 and J1. $[G,\cdot]$ keeps only
+the spin part of $R([H,\rho_{\rm out}])$. On a chain with $t_1$ and $t_2$ the pattern of $R$
+hops holds the distances up to $2R$, and $R([T,\rho_{\rm out}])$ lives at the distances $2R$
+and $2R-1$. Write $m(a,b)$ for the spin part of $\rho_{ab}$. At the distance $2R$,
+
+$$t_1\,[m(i-1,i+2R)-m(i,i+2R+1)] + t_2\,[m(i-2,i+2R)-m(i,i+2R+2)] ,$$
+
+and at $2R-1$ the term $t_2\,[m(i-2,i+2R-1)-m(i,i+2R+1)]$. The $t_2$ terms are differences
+of two entries one magnetic cell apart, so the translation by two sites cancels them. The
+$t_1$ term is a difference of two entries at the odd distance $2R+1$ that start on the two
+sublattices. An inversion about a site, with Hermiticity and a real $m$ (a collinear state
+of a real Hamiltonian), maps one onto the other, so they are equal and cancel. In the Neel
+state there is more: the inversion about a bond centre exchanges the sublattices and flips
+the spin, so $m$ vanishes at every odd distance. Without $t_2$ the edge is at the distance
+$R$, and at an odd radius the $t_1$ term is $2t_1m$ at an even distance, which is not zero.
+That is the odd-radius failure on the bipartite chain.
+
+On rings of 24 sites with $t_2=0.3$ and U=4, tilted off every axis, the residual without
+the projection (relative to the bandwidth) at 1 to 4 hops:
+
+| state | spin part at odd distances | its difference between the sublattices | residual |
+|---|---|---|---|
+| Neel | 8e-16 | 8e-16 | 7.5e-12 at every radius |
+| Neel, U+J1=1 | 6e-16 | 6e-16 | 5.6e-12 |
+| Neel, U+V1=0.5 | 4e-16 | 7e-16 | 8.1e-12 |
+| ferrimagnet, staggered potential $\pm0.5$ | 5.0e-2 | 8e-16 | 7.0e-12 |
+| dimerized $t_1$, $1\pm0.2$ | 6e-16 | 7e-16 | 8.4e-12 |
+| random potential in $[-0.3,0.3]$ | 2.8e-2 | 3.3e-2 | 1.2e-3, 3.0e-4, 6.4e-5, 1.1e-5 |
+| Neel without $t_2$ | 9e-16 | 1e-15 | 6.8e-2, 8e-12, 1.2e-2, 8e-12 |
+
+The ferrimagnet has spin at odd distances, but the site inversion makes it the same on both
+sublattices. The dimerized chain has no site inversion, but its bond inversions make the
+odd-distance spin vanish. Only the random potential, with no symmetry at all, gives a
+residual, and it falls with the radius as the error of $\rho_0$. So the vanishing residual
+says that the state is symmetric, not that the truncated operator is right, which is why it
+is not an acceptance test.
+
+**Tests added.** Thirteen, in seven functions; the file now has 27. The spiral spectrum and
+its Goldstone mode (U and U+J1), the real spectrum of the projected spiral at one hop on the
+3x3 cell (Im 3e-15 with the projection, 0.30 without), the convergence of the spiral
+response from one to two hops on the 6x6 cell (marked slow), the charge response against
+the Casida matrix, its convergence with the radius on a tilted Neel ring and on the
+staggered one (24 sites, $\delta=0.2$, half the gap), the identity above, and the
+symmetric and the disordered rings of the last table.
 
 ## 3. Kondo and spinon mean fields on the sparse KPM engine
 
