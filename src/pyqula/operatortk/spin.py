@@ -1,5 +1,6 @@
 import numpy as np
-from ..spin import sx,sy,sz,bmat
+from ..spin import sx,sy,sz
+from scipy.sparse import kron,identity
 from ..superconductivity import build_eh
 from ..check import require_spin
 
@@ -19,10 +20,7 @@ def get_si(h,i=1):
             +", expected 1 (x), 2 (y) or 3 (z)")
     if h.has_eh: ndim = h.intra.shape[0]//4 # half the dimension
     else: ndim = h.intra.shape[0]//2 # dimension
-    if h.has_spin: # spinful system
-      op = [[None for i in range(ndim)] for j in range(ndim)] # initialize
-      for i in range(ndim): op[i][i] = si # store matrix
-      op = bmat(op) # create matrix
+    op = kron(identity(ndim),si,format="coo") # si on every site
     if h.has_eh: op = build_eh(op,is_sparse=True) # add electron and hole parts
     return op
 

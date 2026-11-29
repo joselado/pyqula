@@ -3,7 +3,7 @@ from __future__ import division
 import numpy as np
 from scipy.sparse import csc_matrix as csc
 from scipy.sparse import csc_matrix
-from scipy.sparse import bmat,diags
+from scipy.sparse import bmat,diags,kron
 from scipy.sparse import identity
 from .superconductivity import build_eh
 from scipy.sparse import issparse
@@ -236,9 +236,7 @@ def get_interface(h,fun=None):
   dind = 1 # index to which divide the positions
   if h.has_spin:  dind *= 2 # duplicate for spin
   if h.has_eh:  dind *= 2  # duplicate for eh
-  iden = csc(np.array(np.identity(dind,dtype=np.complex128))) # identity matrix
   r = h.geometry.r # positions
-  out = [[None for ri in r] for rj in r] # initialize
   if fun is None: # no input function
     cut = 2.0 # cutoff
     if h.dimensionality==1: index = 1
@@ -250,9 +248,8 @@ def get_interface(h,fun=None):
     def fun(ri): # define the function
       if np.abs(ri[index])<cut: return 1.0
       else: return 0.0
-  for i in range(len(r)): # loop over positions
-    out[i][i] = fun(r[i])*iden 
-  return bmat(out) # return matrix
+  weights = diags(np.array([fun(ri) for ri in r],dtype=np.complex128))
+  return kron(weights,identity(dind,dtype=np.complex128),format="coo")
 
 
 
@@ -267,35 +264,28 @@ def get_pairing(h,ptype="s"):
   else:
       raise ValueError("unknown pairing operator '"+str(ptype)
         +"', expected 's', 'deltax', 'deltay' or 'deltaz'")
-  r = h.geometry.r
-  out = [[None for ri in r] for rj in r]
-  for i in range(len(r)): # loop over positions
-    out[i][i] = op
-  return bmat(out) # return matrix
+  return _on_every_site(h,op)
 
 
 
 def get_electron(h):
   """Operator to project on the electron sector"""
   if not h.has_eh:
-      return np.identity(h.intra.shape[0])
-  op = superconductivity.proje
-  r = h.geometry.r
-  out = [[None for ri in r] for rj in r]
-  for i in range(len(r)): # loop over positions
-    out[i][i] = op
-  return bmat(out)
+      return identity(h.intra.shape[0],format="coo") # float, as before
+  return _on_every_site(h,superconductivity.proje)
 
 
 def get_hole(h):
   """Operator to project on the hole sector"""
   require_nambu(h,"the hole projector")
-  op = superconductivity.projh
-  r = h.geometry.r
-  out = [[None for ri in r] for rj in r]
-  for i in range(len(r)): # loop over positions
-    out[i][i] = op
-  return bmat(out)
+  return _on_every_site(h,superconductivity.projh)
+
+
+def _on_every_site(h,op):
+  """The block diagonal operator with the same block op on every site.
+  A kron, linear in the number of sites: bmat of a list of n x n blocks,
+  almost all None, was quadratic in time and memory"""
+  return kron(identity(len(h.geometry.r)),op,format="coo")
 
 
 def get_tauz(h):
