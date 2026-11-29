@@ -6,8 +6,8 @@ from ..checkclass import is_iterable
 def get_dos(self,energies=None,write=None,nk=20,**kwargs):
     """Compute density of states"""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    if energies is None: energies = np.linspace(-1.0,1.0,100)
     if self.dimensionality==1:
-        if energies is None: energies = np.linspace(-1.0,1.0,100)
         ds = [self.get_coupled_central_dos(energy=e,**kwargs) for e in energies]
         if write: np.savetxt("DOS.OUT",np.array([energies,ds]).T)
         return energies,np.array(ds)
@@ -16,7 +16,8 @@ def get_dos(self,energies=None,write=None,nk=20,**kwargs):
             if self.dimensionality==2: # 2D heterostructure
                 HT1 = self.generate(k) # generate heterostructure
                 return HT1.get_coupled_central_dos(energy=e,**kwargs)
-        ks = np.linspace(0.,1.,nk) # kpoints
+        # periodic mesh, k=0 and k=1 are the same point
+        ks = np.linspace(0.,1.,nk,endpoint=False) # kpoints
         ds = [] # empty list
         for e in energies:
             ds.append(np.mean([fun(k,e) for k in ks]))

@@ -360,6 +360,7 @@ def didv_kmap(self,kpath=None,energies=None,
                     "implemented for 2d junctions")
     if kpath is None: kpath = np.linspace(0.,1.,40)
     if energies is None: energies = np.linspace(-1.0,1.,40)
+    energies = np.array(energies) # a list is accepted too
     from ..parallel import pcall
     kout,eout,dout = [],[],[]
     ds = pcall(lambda k: [fun(k,e) for e in energies],kpath) # call in parallel
