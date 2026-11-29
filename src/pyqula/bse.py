@@ -74,6 +74,7 @@ def get_bse(h,**kwargs):
 
 def exciton_energies(h,n=None,**kwargs):
     """Return the exciton energies of a mean-field Hamiltonian"""
+    kwargs.setdefault("vectors",False) # only the energies are read
     return get_bse(h,**kwargs).get_energies(n=n)
 
 
@@ -91,6 +92,7 @@ def exciton_states(h,n=None,**kwargs):
 def exciton_binding_energies(h,n=None,**kwargs):
     """Return the exciton binding energies, i.e. how far below the lowest
     independent-particle transition each exciton lies. Positive is bound"""
+    kwargs.setdefault("vectors",False) # only the energies are read
     return get_bse(h,**kwargs).get_binding_energies(n=n)
 
 

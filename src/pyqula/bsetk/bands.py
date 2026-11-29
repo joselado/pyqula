@@ -63,6 +63,7 @@ def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
                 nk=nk,screening=screening,nkW=kwargs.get("nkW"),
                 kernel=kwargs.get("kernel","full"),
                 channel=kwargs.get("channel","charge"))
+    kwargs.setdefault("vectors",False) # only the energies are read
     def f(q):
         return BSE(h,Q=q,**kwargs).get_energies(n=n)
     outs = parallel.pcall(f,qpath) # solve one BSE per q-point

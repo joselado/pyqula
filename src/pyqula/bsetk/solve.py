@@ -71,6 +71,11 @@ class BSE():
     for a genuinely bare interaction, i.e. a long-range Coulomb tail from
     interaction.density_interaction(Vr=...).
 
+    vectors=False skips the eigenvectors of the dense solver: the
+    energies are the same to roundoff, about three times faster, and
+    amplitudes and amplitudesY are left as None. The other two solvers
+    return their amplitudes whatever it is set to.
+
     Attributes after solving:
       energies    exciton energies, the positive eigenvalues, sorted
       amplitudes  (nexciton,npair) resonant amplitudes A_{vc}(k)
@@ -87,7 +92,7 @@ class BSE():
     def __init__(self,h,V=None,Q=None,nk=10,nv=None,nc=None,
             kernel="full",tda=False,max_memory=2.0,
             screening=None,nkW=None,channel="charge",
-            solver="dense",neig=None,gauge="auto",**kwargs):
+            solver="dense",neig=None,gauge="auto",vectors=True,**kwargs):
         if solver not in ("dense","iterative","qtt"):
             raise ValueError("solver must be 'dense', 'iterative' or "
                     "'qtt', got %r"%(solver,))
@@ -160,6 +165,7 @@ class BSE():
         self.screening = screening
         self.kernel = kernel
         self.tda = tda
+        self.vectors = vectors
         if solver=="iterative":
             from .iterative import solve_iterative
             self.A = self.Abar = self.B = None
@@ -201,7 +207,13 @@ class BSE():
                          [-self.B.conj().T,-np.conj(self.Abar)]])
     def solve(self):
         """Diagonalize the BSE matrix and keep the positive branch"""
+        vectors = self.vectors
         if self.tda: # Tamm-Dancoff: the resonant block alone, Hermitian
+            if not vectors:
+                self.energies = lg.eigh(self.A,driver="evd",
+                        eigvals_only=True)
+                self.amplitudes = self.amplitudesY = None
+                return
             # divide and conquer, twice as fast as the default MRRR
             # driver on these blocks, with the same energies to 1e-14
             es,ws = lg.eigh(self.A,driver="evd")
@@ -210,7 +222,8 @@ class BSE():
             self.amplitudesY = np.zeros(self.amplitudes.shape,
                     dtype=np.complex128)
             return
-        es,ws = solve_pseudo_hermitian(self.get_matrix(),positive=True)
+        es,ws = solve_pseudo_hermitian(self.get_matrix(),positive=True,
+                vectors=vectors)
         np_ = self.pairs.npair
         # The spectrum comes in +-E pairs: +E are the excitons at +Q, -E
         # the ones at -Q. Keep the positive branch. An eigenvalue with a
@@ -219,11 +232,15 @@ class BSE():
         # the gap), which is physically meaningful, so it is reported
         # rather than discarded -- but it is sorted by its real part.
         keep = es.real>0.
-        es,ws = es[keep],ws[keep]
-        order = np.argsort(es.real)
-        es,ws = es[order],ws[order]
+        order = np.argsort(es[keep].real)
+        es = es[keep][order]
         if np.max(np.abs(es.imag))<1e-8*max(1.,np.max(np.abs(es.real))):
             es = es.real+0.0j # clean up numerical noise
+        if ws is None: # vectors=False
+            self.energies = es
+            self.amplitudes = self.amplitudesY = None
+            return
+        ws = ws[keep][order]
         X,Y = ws[:,0:np_],ws[:,np_:]
         norm = np.sum(np.abs(X)**2,axis=1)-np.sum(np.abs(Y)**2,axis=1)
         # X^dag X - Y^dag Y is the conserved norm of the linear-response
@@ -311,7 +328,7 @@ def get_direct_interaction(h,pb,V=None,nk=10,screening=None,nkW=None,
             ck=pb.ck if reuse else None)
 
 
-def solve_pseudo_hermitian(H,positive=False,n1=None):
+def solve_pseudo_hermitian(H,positive=False,n1=None,vectors=True):
     """Diagonalize the BSE matrix, exploiting its structure.
 
     H itself is not Hermitian, but S@H with S = diag(1,...,1,-1,...,-1) is
@@ -348,7 +365,10 @@ def solve_pseudo_hermitian(H,positive=False,n1=None):
     so by Sylvester's law of inertia exactly n1 of its eigenvalues are
     positive, the upper n1 of the sorted ones, and only their
     eigenvectors are taken back through the triangular solve. The
-    fallback returns every eigenpair either way."""
+    fallback returns every eigenpair either way.
+
+    vectors=False returns (energies,None): the same eigenvalues, without
+    the eigenvectors of eigh and without the triangular solve."""
     n1 = H.shape[0]//2 if n1 is None else int(n1)
     S = np.ones(H.shape[0])
     S[n1:] = -1.
@@ -357,12 +377,17 @@ def solve_pseudo_hermitian(H,positive=False,n1=None):
     try:
         L = lg.cholesky(K,lower=True)
     except lg.LinAlgError:
+        if not vectors: return lg.eigvals(H).astype(np.complex128),None
         es,ws = lg.eig(H)
         return es,np.array(ws.T,dtype=np.complex128)
     M = (L.conj().T*S[None,:])@L # L^dag @ S @ L, Hermitian (S is diagonal)
     M = (M+M.conj().T)/2.
     # divide and conquer: 1.2 to 1.3 times faster than the default MRRR
     # driver here, with the same energies to 1e-14
+    if not vectors:
+        es = lg.eigh(M,driver="evd",overwrite_a=True,eigvals_only=True)
+        if positive: es = es[H.shape[0]-n1:] # the upper n1, see above
+        return es.astype(np.complex128),None
     es,ys = lg.eigh(M,driver="evd",overwrite_a=True)
     if positive: # the upper n1, see above
         n2 = H.shape[0]-n1
