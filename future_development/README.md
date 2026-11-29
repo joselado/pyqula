@@ -861,5 +861,17 @@ already reached once.
   residual turned out not to decide anything. It has no Hamiltonian method
   and no user documentation.
 
+- [`user_guide_pedagogy.md`](user_guide_pedagogy.md) -- the plan of 29
+  November 2026 to give the website more pedagogical value, nothing built:
+  17 sketches (a lattice with its unit cell, the Brillouin zone and the
+  k-path, a junction with its leads, the self-consistent loop) drawn through
+  the existing `style.save()` PNG pipeline, with the cost of SVG in the PDF
+  build; four titled boxes (In short, Convention, Pitfall, Try it) and what
+  `build_guide_pdf.py` must change for them; a regrouping of the nav into
+  ten tabs with a path for a newcomer, by nav moves, two section moves and
+  three splits; nine missing topics ranked, first a page on geometries and
+  one on spin-orbit terms; and the order of work in twelve steps. Four
+  decisions are left to the maintainer.
+
 Related, living elsewhere for historical reasons:
 `documentation/gpu_porting_plan.md` (jax/GPU roadmap).
