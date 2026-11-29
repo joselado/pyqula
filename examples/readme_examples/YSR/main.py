@@ -22,7 +22,7 @@ for J in Js: # loop over exchange
     hv.add_exchange(lambda r: [0.,0.,(np.sum((r - g.r[0])**2)<1e-2)*J])
     eb = embedding.Embedding(h,m=hv) # create an embedding object
     energies = np.linspace(-0.4,0.4,100) # energies
-    d = [eb.dos(nsuper=2,delta=1e-2,e=ei) for ei in energies] # compute DOS
+    d = [eb.dos(nsuper=2,delta=1e-2,energy=ei) for ei in energies] # compute DOS
 
 
     print(J)

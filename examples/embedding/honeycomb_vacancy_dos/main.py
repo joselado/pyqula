@@ -22,7 +22,7 @@ plt.xlim([min(e0),max(e0)]) ; plt.ylim([0.,max(d0)])
 # create an embedding object (infinite pristine system with h, central impurity hv)
 plt.subplot(1,2,2) ; plt.title("With vacancy")
 eb = embedding.Embedding(h,m=hv.intra) 
-#d = [eb.get_dos(e=e,delta=3e-2) for e in energies]
+#d = [eb.get_dos(energy=e,delta=3e-2) for e in energies]
 (e,d) = eb.multidos(energies=energies,delta=3e-2) # compute LDOS
 plt.plot(e,d,c="black") ; plt.xlabel("Energy") ; plt.ylabel("DOS") # plot
 plt.fill_between(e, d, where=d>=d, interpolate=True, color='lightyellow') # add a background

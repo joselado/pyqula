@@ -1,4 +1,5 @@
 from .. import filewrite
+from .. import keywords
 import numpy as np
 from .. import filesystem as fs
 from .. import parallel
@@ -57,6 +58,7 @@ def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=100,operator=None,
 
 
 
+@keywords.renamed_keywords(e="energy")
 def get_ldos(self,energy=0.0,delta=1e-2,nsuper=1,nk=100,
                     write=None,return_rd = False,
                     operator=None,**kwargs):

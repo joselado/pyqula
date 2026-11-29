@@ -188,3 +188,18 @@ def test_with_longer_hoppings_the_defect_does_not_depend_on_nsuper(case):
         ic = n//2 # the defective cell, see embedding.onsite_supercell
         if h.dimensionality == 2 and nsuper % 2 == 0: ic -= nsuper//2
         assert np.max(np.abs(_block(g, ic, d)-g1)) < 1e-5
+
+
+def test_embedding_ldos_refuses_the_old_energy_keyword():
+    """e= was renamed energy= and get_ldos takes **kwargs, which swallowed
+    e= and computed the map at energy 0 without a word"""
+    import pytest
+    from pyqula import geometry, embedding
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    eb = embedding.Embedding(h, m=h.copy())
+    for f in (eb.ldos, eb.get_ldos, eb.dos, eb.get_dos):
+        with pytest.raises(TypeError, match="energy"):
+            f(e=0.3, write=False)
+    d0 = eb.dos(energy=0.0, write=False, delta=1e-2)
+    d1 = eb.dos(energy=1.5, write=False, delta=1e-2)
+    assert abs(d0 - d1) > 1e-3 # the energy reaches the map
