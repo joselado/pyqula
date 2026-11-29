@@ -831,11 +831,14 @@ def ldos_finite(h,e=0.0,n=10,nwf=4,delta=0.0001,write=None):
   dos = (wfs[0].real)*0.0 # calculate dos
   for (ie,f) in zip(ene,wfs): # loop over waves
     c = 1./(1.+((ie-e)/delta)**2) # calculate coefficient
-    dos += np.abs(f)*c # add contribution
-  odos = spatial_dos(h,dos) # get the spatial distribution
+    dos += (np.abs(f)**2)*c # add contribution, the weight is |psi|^2
+  # the profile has the orbitals of n cells, so it is resummed without the
+  # size check against the single cell h; the resummation only reads the
+  # spin and Nambu structure of h, which the n cells share
+  odos = spatial_dos(h,dos,check=False) # get the spatial distribution
   go = h.geometry.supercell(n) # get the supercell
   if write: write_ldos(go.x,go.y,odos) # write in a file
-  return dos # return the dos
+  return odos # return the dos per site
 
 
 
