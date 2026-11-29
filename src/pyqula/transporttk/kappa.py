@@ -212,6 +212,12 @@ def generate_HT(ht,SC=True,**kwargs):
         return _heterostructure_branch(ht,SC=SC)
     elif type(ht)==LocalProbe: # Localprobe type
         out = ht.copy() # make a copy
+        # the copy must not carry the Green's functions and selfenergies
+        # of the probe it was made from: with reuse_gf and a warm cache
+        # the normal branch reused the superconducting Green's function,
+        # and kappa came out exactly 1 (bug_audit_10.md, finding 5)
+        out.gf = None
+        out._selfenergy_cache = {}
         if not SC and "get_gf" in vars(out.H):
             raise NotImplementedError("the normal branch of kappa needs the "
                 "sample without pairing, and the Green's function of this "
