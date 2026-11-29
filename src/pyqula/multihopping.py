@@ -121,14 +121,28 @@ def dot_hopping_dict(hop1,hop2):
 
 
 
+def _max_abs(m):
+    """Largest absolute entry of a dense or sparse matrix"""
+    if issparse(m):
+        if m.nnz==0: return 0.
+        return np.max(np.abs(m.data))
+    m = np.asarray(m)
+    if m.size==0: return 0.
+    return np.max(np.abs(m))
+
+
 def multiply_hopping_dict(hop1,hop2):
     """Multiply two hopping dictionaries"""
     out = dict() # create dictionary
     for key1 in hop1:
         for key2 in hop2:
             key = tuple(np.array(key1) + np.array(key2))
-            m = hop1[key1]@hop2[key2] # multiply
-            if np.max(np.abs(m))>1e-6: # if non-zero
+            a,b = hop1[key1],hop2[key2]
+            m = a@b # multiply
+            # drop a product that is zero up to rounding, relative to the
+            # size of its factors, so that small hoppings are kept
+            scale = _max_abs(a)*_max_abs(b)*a.shape[1]
+            if _max_abs(m)>1e-13*scale: # if non-zero
                 if key in out: out[key] = out[key] + m # add
                 else: out[key] = m # store
     return out # return output
