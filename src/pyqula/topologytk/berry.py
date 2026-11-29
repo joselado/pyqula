@@ -127,6 +127,75 @@ def berry_curvature_shared_corners(h,nk):
     return bs
 
 
+def berry_curvature_distinct_corners(h,ks,dk=0.01,batch_size=256,tol=1e-10):
+    """The Berry curvature of berry_curvature_mesh at the reduced momenta
+    ks, with every distinct plaquette corner diagonalized once.
+
+    On the default map of get_berry_curvature_master the corners k +- dk
+    of neighbouring plaquettes coincide: four plaquettes share a corner on
+    a square window, two on the windows of the hexagonal lattices, whose
+    mesh is not along the reduced axes. The corners are then found on the
+    grid of spacing dk, and each one is diagonalized once. Nothing wraps
+    around the zone, so nothing assumes H(k+G) = H(k).
+
+    The plaquettes are taken in the order of ks, batch_size at a time,
+    and the occupied states of a corner are dropped after the last
+    plaquette that needs it, so on a mesh swept row by row only the corners
+    of a few rows are kept, not the whole map (616 of the 20200 distinct
+    corners at nk=100 on the honeycomb window).
+
+    When the momenta are not on the grid of dk (a custom dk, a k-path), or
+    when the distinct corners are more than three quarters of the four per
+    plaquette, this is berry_curvature_mesh itself. The determinant of the closed product of
+    overlaps does not depend on the basis of the occupied states at each
+    corner, so the curvature is the one of berry_curvature_mesh to
+    rounding, with the same two fallbacks: zero when the four corners have
+    different numbers of occupied states, or none."""
+    if h.dimensionality!=2: # berry_curvature_mesh refuses it
+        return berry_curvature_mesh(h,ks,dk=dk)
+    from ..topology import plaquette_sides
+    (dk1,dk2) = plaquette_sides(dk) # one number, or one per direction
+    ks = np.array(ks)
+    steps = ks[:,0:2]/np.array([dk1,dk2]) # momenta in units of dk
+    centers = np.round(steps)
+    if len(ks)==0 or np.max(np.abs(steps-centers))>tol: # not on the grid
+        return berry_curvature_mesh(h,ks,dk=dk)
+    # the four corners of every plaquette, as integer points of the grid,
+    # in the order of berry_curvature_mesh
+    offsets = np.array([[-1,-1],[1,-1],[1,1],[-1,1]])
+    keys = centers.astype(np.int64)[:,None,:] + offsets[None,:,:]
+    (corners,index) = np.unique(keys.reshape(-1,2),axis=0,
+                                  return_inverse=True)
+    index = index.reshape(len(ks),4) # which distinct corner, per plaquette
+    if len(corners)>3*len(ks): # too few shared to be worth it
+        return berry_curvature_mesh(h,ks,dk=dk)
+    uses = np.bincount(index.ravel(),minlength=len(corners)) # plaquettes left
+    hkgen = h.get_hk_gen()
+    occupied = dict() # occupied states of the corners still needed
+    bs = np.zeros(len(ks))
+    for i0 in range(0,len(ks),batch_size): # loop over batches of plaquettes
+        batch = index[i0:i0+batch_size]
+        new = [c for c in np.unique(batch) if c not in occupied]
+        if len(new)>0: # diagonalize the corners met for the first time
+            kc = [corners[c]*np.array([dk1,dk2]) for c in new]
+            es_all,vs_all = peigh_bloch(hkgen,kc)
+            for (c,es,vs) in zip(new,es_all,vs_all):
+                # rows are conjugated eigenvectors, as in berry_curvature_mesh
+                occupied[c] = np.conjugate(vs.T)[es<0.]
+        for (j,cs) in enumerate(batch):
+            wf1,wf2,wf3,wf4 = [occupied[c] for c in cs]
+            dims = [len(wf1),len(wf2),len(wf3),len(wf4)]
+            if max(dims)!=min(dims): continue # inconsistent occupied count, leave as 0.0
+            if max(dims)==0: continue # nothing occupied at this kpoint
+            m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
+            d = lg.det(m)
+            bs[i0+j] = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
+        for c in batch.ravel(): # drop the corners no plaquette needs any more
+            uses[c] -= 1
+            if uses[c]==0: del occupied[c]
+    return bs
+
+
 def whole_zone_window(g,maxint=10,tol=1e-8):
     """Window of the Berry curvature map of a 2d geometry, in the Cartesian
     momenta of the map (ki, with reduced momenta k = get_k2K() @ ki).

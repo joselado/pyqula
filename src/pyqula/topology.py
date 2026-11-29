@@ -622,9 +622,11 @@ def get_berry_curvature_master(h,dk=None,nk=100,
         return b
     from .topologytk.berry import use_berry_curvature_mesh
     if use_berry_curvature_mesh(h,mode=mode,window=window,max_waves=max_waves):
-        # batched, numba-parallel path -- no interprocess dispatch
-        from .topologytk.berry import berry_curvature_mesh
-        bs = berry_curvature_mesh(h,np.array([R@ki for ki in ks]),dk=dk)
+        # batched, numba-parallel path -- no interprocess dispatch; on the
+        # default map neighbouring plaquettes share corners, diagonalized once
+        from .topologytk.berry import berry_curvature_distinct_corners
+        bs = berry_curvature_distinct_corners(h,np.array([R@ki for ki in ks]),
+                                                dk=dk)
     else: # per-kpoint dispatch
         bs = parallel.pcall(fp,ks) # compute all the Berry curvatures
     if write: # write result in a file
