@@ -726,7 +726,7 @@ _sigma_jit, the Kubo sum that dominates the grid optical conductivity, redoes al
 
 ## 47. bug, low: `src/pyqula/ldos.py:824`
 
-Status: open.
+Status: fixed in a9899a9a. It now returns the per-site profile it writes; there are no callers.
 
 ldos.ldos_finite crashes for every n>1 on a plain single-cell 1d Hamiltonian. It calls spatial_dos(h, dos) with the unit-cell h and a profile of the n-cell supercell, and full2profile raises a size mismatch. Past that, each eigenstate is weighted with |psi| instead of |psi|^2, so the profile is not the LDOS.
 
@@ -745,7 +745,7 @@ hopping_range.md:40 lists ldos_finite only as failing on a multicell Hamiltonian
 
 ## 48. bug, low: `src/pyqula/ldos.py:112`
 
-Status: open.
+Status: fixed in e821957e.
 
 ldos.dos_site silently returns None for any mode other than "ED" or "KPM": the if/elif has no else branch. Every other string-selected option raises a ValueError that lists the accepted values, per error-conventions.
 
@@ -759,7 +759,7 @@ It is also case-sensitive: mode="kpm" returns None as well, where the rest of th
 
 ## 49. bug, low: `src/pyqula/dos.py:386`
 
-Status: open.
+Status: fixed in 17897041. There are no callers in src, examples, notebooks or tests.
 
 dos.convolve broadens with half the requested width. It maps x to linspace(-1,1), a span of 2, but rescales delta by (max(x)-min(x)) instead of (max(x)-min(x))/2.
 
@@ -821,7 +821,7 @@ Output:
 
 ## 54. bug, low: `src/pyqula/chitk/rpa.py:140`
 
-Status: open.
+Status: fixed in 2d5671be.
 
 chi_ops_RPA(h, pAs=..., pBs=..., V=..., q=...) without ops crashes. `nop = len(ops)` runs first, even though build_ops_projectors's docstring advertises passing pAs/pBs to chi_ops_RPA in place of ops. rpa_kernel_poles_ops accepts this call; chi_ops_RPA does not.
 
@@ -911,7 +911,7 @@ Build `out` only over the directions of `needed`. get_dm_qtci still adds its pla
 
 ## 61. bug, low: `src/pyqula/ultracelltk/observables.py:64`
 
-Status: open.
+Status: fixed in 22ddc8fa.
 
 u.get_kdos_bands(mode=...) is case-sensitive, while h.get_kdos_bands takes the mode in any case. The ultracell stage-3 commits (025e7dff, eb3a3c40) were made in parallel with f983ef6e 'Read the formalism names in any case' and do not descend from it, so the sweep missed this selector. mode='kpm' and mode='ed' raise ValueError on the ultracell and work on h. The error-conventions skill asks that a mode= selector go through keywords.canonical.
 
@@ -977,7 +977,7 @@ check.require_spin would say -> ValueError: the constrain 'no_magnetism' needs a
 
 ## 66. bug, low: `src/pyqula/conductivity.py:1244`
 
-Status: open.
+Status: fixed in abcc4135.
 
 dielectric_function picks the KPM branch with the raw string kwargs.get("integration","grid"), without keywords.canonical. integration="KPM" (any case other than "kpm") therefore takes the band branch, which calls optical_conductivity with intraband=False. optical_conductivity does canonicalize the name, sends the call to KPM, and the KPM path raises because it cannot split the two channels. With return_error=True the same call raises "return_error is only for integration='kpm'". optical_conductivity itself accepts "KPM".
 
@@ -991,7 +991,7 @@ dielectric_function picks the KPM branch with the raw string kwargs.get("integra
 
 ## 67. bug, low: `src/pyqula/conductivitytk/kubosimplex.py:126`
 
-Status: open.
+Status: fixed in 48d63292.
 
 A Hamiltonian whose velocity vanishes along every axis crashes in the triangle and KPM integrations instead of returning sigma=0. An atomic-limit crystal, with onsite terms only and no hopping, is the case; the grid integration handles it and returns zeros. Triangle: no axis is active, so W has size 0, wmax=np.zeros(0), and np.max(wmax) in _prune raises ValueError (zero-size array to reduction operation maximum). KPM: _Operators.dirs is empty, so nd=0 and _block_size (kpmkubo.py:371) divides memory*1e9 by per=0, raising ZeroDivisionError. The same ZeroDivisionError comes out of kpmkubo.dc_conductivity.
 
@@ -1108,7 +1108,7 @@ _bands_and_velocities builds and rotates all three Cartesian velocity operators,
 
 ## 77. bug, high: `src/pyqula/embeddingtk/kappa.py:36`
 
-Status: open. Found on 29 November 2026 after the sweep, while repairing finding 1.
+Status: fixed in 5e1b972d. The T of the call also never reached get_kappa_ratio, which used its own default of 1e-2, so results move for any other T. The s-wave chain now gives 1.10657, the value of LocalProbe.get_kappa, and a normal chain 1. Found on 29 November 2026 after the sweep, while repairing finding 1.
 
 `Embedding.get_kappa` returns exactly 1 for the ratio of the superconducting to the normal
 thermal conductance, whatever the state. `DualLocalProbe` makes its normal probe as a copy of
@@ -1128,6 +1128,22 @@ set to zero (or `m` rebuilt from the defective Hamiltonian with its pairing remo
 is at hand), and give the normal probe a `get_gf` bound to that embedding. A test: the ratio
 of a normal chain is 1, and that of a gapped superconductor at a temperature far below the
 gap is not, and agrees with `LocalProbe.get_kappa` when the embedding has no defect.
+
+## 78. bug, medium: `src/pyqula/embedding.py` (`Embedding.get_gf` with `nsuper>1`)
+
+Status: open. Found on 29 November 2026 while repairing finding 77, measured by the
+repairing agent and not reproduced by a second one.
+
+With `nsuper>1` the Green's function of the embedding sums over k with the default `nk=100`,
+which at a small broadening is far too coarse: for a plain metallic chain at `delta=1e-3`
+the local element is about $-20i$ instead of $-0.5i$, roughly $2/(n_k\delta)$. So
+`Embedding.get_kappa(nsuper=2)` on the s-wave chain gives 1.124 where `nsuper=1` and
+`LocalProbe.get_kappa` give 1.107.
+
+**Suggested fix.** Tie the default k-mesh of the supercell sum to the broadening (a few
+$W/\delta$ points), or compute the supercell Green's function from the same surface
+recursion as `nsuper=1`. A test: the local Green's function of a pristine chain does not
+depend on `nsuper`.
 
 ## What the agents did not cover
 
