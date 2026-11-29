@@ -77,6 +77,56 @@ def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64):
     return bs
 
 
+def berry_curvature_shared_corners(h,nk):
+    """The Berry curvature of berry_curvature_mesh on the default mesh of
+    mesh_chern, klist.kmesh(2,nk=nk), with its automatic plaquette, half
+    the mesh spacing in each direction.
+
+    nk: [n1,n2], the number of points along each direction.
+    Returns an array of n1*n2 Berry curvatures in the order of the mesh
+    (k1 slowest, k2 fastest).
+
+    The corners k +- 1/(2n) of a plaquette are then shared by its
+    neighbours, so the (n1+1) x (n2+1) corners are diagonalized once each,
+    instead of four times. The corner mesh does not wrap around the zone,
+    so nothing assumes H(k+G) = H(k). The corners are swept one row of k1
+    at a time, so only two rows of occupied states are kept. The
+    determinant of the closed product of overlaps does not depend on the
+    basis of the occupied states at each corner, so the curvature is the
+    one of berry_curvature_mesh, with the same two fallbacks: zero when the
+    four corners have different numbers of occupied states, or none."""
+    if h.dimensionality!=2: # only for 2d
+        raise NotImplementedError("the Berry curvature mesh is only "
+                "implemented for 2d Hamiltonians")
+    (n1,n2) = (int(nk[0]),int(nk[1]))
+    (dk1,dk2) = (1./(2*n1),1./(2*n2))
+    # the corners: every point of the mesh minus the half spacing, plus the
+    # last point plus the half spacing (the same floats as k +- dk)
+    k1s = np.linspace(0.,1.,n1,endpoint=False)
+    k2s = np.linspace(0.,1.,n2,endpoint=False)
+    c1 = np.append(k1s-dk1,k1s[-1]+dk1)
+    c2 = np.append(k2s-dk2,k2s[-1]+dk2)
+    hkgen = h.get_hk_gen()
+    def occupied_row(a): # occupied states at the corners (c1[a],c2[b])
+        es_all,vs_all = peigh_bloch(hkgen,[np.array([c1[a],k2]) for k2 in c2])
+        # rows are conjugated eigenvectors, as in berry_curvature_mesh
+        return [np.conjugate(vs.T)[es<0.] for (es,vs) in zip(es_all,vs_all)]
+    bs = np.zeros(n1*n2)
+    lower = occupied_row(0)
+    for i in range(n1):
+        upper = occupied_row(i+1)
+        for j in range(n2):
+            wf1,wf2,wf3,wf4 = lower[j],upper[j],upper[j+1],lower[j+1]
+            dims = [len(wf1),len(wf2),len(wf3),len(wf4)]
+            if max(dims)!=min(dims): continue # inconsistent occupied count, leave as 0.0
+            if max(dims)==0: continue # nothing occupied at this kpoint
+            m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
+            d = lg.det(m)
+            bs[i*n2+j] = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
+        lower = upper # the upper corners are the lower ones of the next row
+    return bs
+
+
 def whole_zone_window(g,maxint=10,tol=1e-8):
     """Window of the Berry curvature map of a 2d geometry, in the Cartesian
     momenta of the map (ki, with reduced momenta k = get_k2K() @ ki).

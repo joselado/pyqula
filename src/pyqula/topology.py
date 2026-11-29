@@ -423,7 +423,8 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     # automatic dk, half the mesh spacing in each direction: the plaquettes
     # then close on the mesh and the sum is an integer (Fukui-Hatsugai-
     # Suzuki); a square plaquette on a rectangular mesh is not
-    if np.ndim(dk)==0 and dk<0:
+    automatic_dk = np.ndim(dk)==0 and dk<0
+    if automatic_dk:
         if nks[0]==nks[1]: dk = 1./float(2*nks[0])
         else: dk = [1./float(2*nks[0]),1./float(2*nks[1])]
     if kmesh is not None: # infer the dk of the mesh
@@ -447,7 +448,10 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     from .topologytk.berry import use_berry_curvature_mesh
     if use_berry_curvature_mesh(h,mode=mode): # batched, numba-parallel path
         from .topologytk.berry import berry_curvature_mesh
-        bs = berry_curvature_mesh(h,ks,dk=dk)
+        from .topologytk.berry import berry_curvature_shared_corners
+        if kmesh is None and automatic_dk: # neighbours share their corners
+            bs = berry_curvature_shared_corners(h,nks)
+        else: bs = berry_curvature_mesh(h,ks,dk=dk)
     else: # per-kpoint dispatch
         bs = parallel.pcall(fberry,ks) # compute all the Berry curvatures
     if write: # write in file
