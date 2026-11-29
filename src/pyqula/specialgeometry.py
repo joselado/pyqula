@@ -98,6 +98,7 @@ def tdbg(m0,**kwargs):
 
 def twisted_supercell(g,m0=3,r=1):
   """Return the supercell for a twisted system"""
+  g = g.copy() # the geometry of the caller keeps its sublattice
   g.has_sublattice = False # no sublattice
   g = geometry.non_orthogonal_supercell(g,m=[[-1,0,0],[0,1,0],[0,0,1]])
   theta = np.arccos((3.*m0**2+3*m0*r+r**2/2.)/(3.*m0**2+3*m0*r+r**2))
@@ -174,7 +175,17 @@ def twisted_trilayer(m0=3,**kwargs):
 
 def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
   sublattice=True,r=1,rot=[1,1,0,0],gf=None,dz=3.0):
-  """Return the geometry for twisted bilayer graphene"""
+  """Return the geometry of a twisted multilayer with a different
+  geometry in every layer
+  - gf is the list of the unit cells of the layers, one per entry of rot,
+    the honeycomb lattice in every layer by default
+  - rot is 1 for a rotated layer and 0 for an unrotated one
+  """
+  if gf is None: # graphene in every layer
+      gf = [geometry.honeycomb_lattice() for i in rot]
+  if len(gf)!=len(rot):
+      raise ValueError("gf has "+str(len(gf))+" geometries and rot "
+              +str(len(rot))+" layers; give one geometry per layer")
   theta = np.arccos((3.*m0**2+3*m0*r+r**2/2.)/(3.*m0**2+3*m0*r+r**2))
   if rotate: # rotate one of the layers
     gs = [] # empty list with geometries
@@ -182,7 +193,6 @@ def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
     for i in rot: # loop
         g = gf[ii] # get the geometry
         g = twisted_supercell(g,m0=m0,r=r) # get the twisted supercell
-        print(i)
         if i!=0 and i!=1: # nope
             raise ValueError("the rotation list can only contain 0 for an "
                     "unrotated layer and 1 for a rotated one")

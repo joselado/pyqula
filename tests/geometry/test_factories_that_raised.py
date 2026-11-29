@@ -165,3 +165,30 @@ def test_twisted_trilayer_is_the_bilayer_cell_with_three_layers(m0):
     def xy(r): return np.round(r[np.lexsort(r[:, 0:2].T), 0:2], 6)
     assert np.allclose(xy(l3[0]), xy(l3[2]))  # the outer layers aligned
     assert not np.allclose(xy(l3[0]), xy(l3[1]))  # the middle one rotated
+
+
+def test_generalized_twisted_multilayer_defaults_to_graphene():
+    """with its defaults, four layers of graphene, two rotated, in the cell
+    of the twisted bilayer; a bilayer of two honeycomb layers has the cell
+    and the sites of twisted_bilayer"""
+    from pyqula import specialgeometry
+    m0 = 2
+    g2 = specialgeometry.twisted_bilayer(m0)
+    g4 = specialgeometry.generalized_twisted_multilayer(m0)
+    assert len(layers(g4)) == 4
+    assert len(g4.r) == 2 * len(g2.r)
+    assert np.allclose(g4.a1, g2.a1) and np.allclose(g4.a2, g2.a2)
+    g0 = geometry.honeycomb_lattice()
+    gb = specialgeometry.generalized_twisted_multilayer(m0, gf=[g0, g0],
+                                                        rot=[1, 0])
+    assert len(gb.r) == len(g2.r)
+    assert np.allclose(gb.a1, g2.a1) and np.allclose(gb.a2, g2.a2)
+    assert g0.has_sublattice  # the geometry passed in is not changed
+
+
+def test_generalized_twisted_multilayer_one_geometry_per_layer():
+    from pyqula import specialgeometry
+    g0 = geometry.honeycomb_lattice()
+    with pytest.raises(ValueError, match="one geometry per layer"):
+        specialgeometry.generalized_twisted_multilayer(2, gf=[g0],
+                                                       rot=[1, 0])
