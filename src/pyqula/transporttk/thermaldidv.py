@@ -87,16 +87,15 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
         if shared is not None:
             kwargs = dict(kwargs, selfenergy_qtci=shared)
     if thermalmode=="adaptive":
-        from .fermidirac import fermidirac as FD
+        # G(E,T) = int dE' G(E+E',0) (-df/dE'), with the exact kernel
+        # -df/dE = 1/(4T cosh^2(E/2T)); outside +-THERMAL_WINDOW*temp its
+        # weight is below 1e-8
+        from .fermidirac import dFDdT
         dt = THERMAL_WINDOW # max T range
-        de = temp # energy difference to compute the derivative
-        ### Use simpson integration
         def f(e):
             out = zero_T_didv(self,energy=energy+e,**kwargs)
-            out *= FD(e-de,temp=temp) - FD(e+de,temp=temp)
-            return out/de
-        from ..integration import peak_integrate
-        return quad(f,-dt*temp,dt*temp,epsrel=1e-4,limit=60)[0]/2.
+            return out*dFDdT(e,temp=temp)
+        return quad(f,-dt*temp,dt*temp,epsrel=1e-4,limit=60)[0]
     elif thermalmode=="pm": # poor's man mode
         from .fermidirac import dFDdT
         nT = 45
