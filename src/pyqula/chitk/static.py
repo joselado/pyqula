@@ -22,19 +22,20 @@ def chargechi(h,i=0,j=0):
 
 
 def szchi(h,i=0,j=0):
-    """Compute the charge correlator for a Hamiltonian"""
+    """Compute the Sz-Sz correlator for a Hamiltonian"""
     if h.has_eh:
         raise NotImplementedError("the static Sz correlator is not "
                 "implemented for Hamiltonians with the electron-hole (Nambu) "
                 "degree of freedom")
-    if not h.has_spin:
-        return single_chargechi(h,i=i,j=j)
-    else:
-        up = single_chargechi(h,i=2*i,j=2*j)
-        dn = single_chargechi(h,i=2*i+1,j=2*j+1)
-        ud = single_chargechi(h,i=2*i,j=2*j+1) 
-        du = single_chargechi(h,i=2*i+1,j=2*j) 
-        return (up + dn - ud -du)/4. # return both contributions
+    # a spinless Hamiltonian returned the charge correlator here, with no
+    # factor 1/4 and no error, while sxchi and sychi refused it
+    from ..check import require_spin
+    require_spin(h,"the static Sz correlator")
+    up = single_chargechi(h,i=2*i,j=2*j)
+    dn = single_chargechi(h,i=2*i+1,j=2*j+1)
+    ud = single_chargechi(h,i=2*i,j=2*j+1)
+    du = single_chargechi(h,i=2*i+1,j=2*j)
+    return (up + dn - ud -du)/4. # return both contributions
 
 
 def sxchi(H,**kwargs):
