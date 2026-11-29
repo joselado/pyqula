@@ -63,6 +63,8 @@ That is the correct behaviour and what the tests assert -- do not treat it as a 
 
 Disentanglement combined with `has_eh`, `symmetries=` or `auto_split_clusters` raises
 `NotImplementedError` naming the combination.
+`auto_split_clusters=True` also raises it together with `trial_vectors=` or for a
+`has_eh` Hamiltonian; it used to be skipped there without a word.
 
 ## The backend
 

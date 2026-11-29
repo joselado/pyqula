@@ -1306,7 +1306,9 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         PR discussion -- which is a much more expensive check than the
         sparse validation grid used here). Only turn this on for band
         groups you know decompose into topologically trivial pieces
-        (guaranteed always true in 1D, not in 2D/3D).
+        (guaranteed always true in 1D, not in 2D/3D). Not implemented
+        together with ``trial_vectors=``, for ``h.has_eh`` Hamiltonians,
+        or with disentanglement (each raises ``NotImplementedError``).
     cluster_rel_tol : float, optional
         Default 0.1. Split threshold for ``auto_split_clusters``: a gap
         between adjacent selected bands must exceed this fraction of the
@@ -1496,6 +1498,19 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
                 f"together with disentanglement (num_wann={num_wann} < the {num_selected} "
                 "bands selected) -- the gapped-cluster split assumes one Wannier function "
                 "per selected band; pass num_wann=None or auto_split_clusters=False")
+    if auto_split_clusters and h.has_eh:
+        raise NotImplementedError(
+            "get_wannier_hamiltonian: auto_split_clusters=True is not implemented for "
+            "Nambu/BdG Hamiltonians (h.has_eh=True) -- the electron-hole "
+            "post-processing needs one pair-closed band group, and a split at an "
+            "energy gap separates the bands at E from their partners at -E; pass "
+            "auto_split_clusters=False")
+    if auto_split_clusters and trial_vectors is not None:
+        raise NotImplementedError(
+            "get_wannier_hamiltonian: auto_split_clusters=True is not implemented "
+            "together with trial_vectors= -- each gapped cluster is seeded with its "
+            "own default trial vectors, so the given ones could not be used for the "
+            "split; pass trial_vectors=None or auto_split_clusters=False")
     if h.has_eh: # Nambu/BdG: band selection must be electron-hole-pair-closed
         _validate_eh_band_indices(band_indices, num_orbitals)
 
@@ -1519,7 +1534,6 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         # enforce symmetry below -- see _wannier_particle_hole_operator_from_gauge
         seed_particle_hole_perm = _wannier_particle_hole_permutation(band_indices, num_orbitals)
 
-    trial_vectors_given = trial_vectors is not None
     if trial_vectors is None:
         if h.has_eh and num_wann == num_orbitals:
             # Full manifold: identity trial vectors seed the CG at the
@@ -1593,7 +1607,7 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     wann_spreads = run_result.wann_spreads
     setup_results, run_results = setup_result, run_result
 
-    if auto_split_clusters and not h.has_eh and not trial_vectors_given:
+    if auto_split_clusters: # has_eh and trial_vectors= raised above
         clusters = _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices,
                                            rel_tol=cluster_rel_tol)
         if len(clusters) > 1:
