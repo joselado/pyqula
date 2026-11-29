@@ -935,7 +935,7 @@ The qtci Fermi search leaves its eigenpair cache in the module global _last_mesh
 
 ## 63. bug, low: `src/pyqula/scftk/densitydensity.py:695`
 
-Status: fixed in 3e411855. A STOP file ends the loop with its current iterate and converged=False, so the public entry points raise MeanFieldConvergenceError; this covers the plain loop, the scipy solvers and broyden_mixing (through a private _ManualStop from fsol) and the KPM loop. A stopped loop writes no MF.pkl. The fs.rmfile("STOP") at the start is kept. Breaking: a STOP now raises. The legacy scftk/hubbard.py and coulomb.py loops were left alone: none of them runs at all (scftypes.hubbardscf raises NameError on get_udxc, hubbardscf_spinless refuses its own maxiter, coulombscf fails in Geometry.replicas), and the one example that names hubbardscf exits before calling it, so their STOP branch cannot be reached. Whether to delete them is the maintainer's call.
+Status: fixed in 3e411855. A STOP file ends the loop with its current iterate and converged=False, so the public entry points raise MeanFieldConvergenceError; this covers the plain loop, the scipy solvers and broyden_mixing (through a private _ManualStop from fsol) and the KPM loop. A stopped loop writes no MF.pkl. The fs.rmfile("STOP") at the start is kept. Breaking: a STOP now raises. The legacy scftk/hubbard.py and coulomb.py loops were left alone: none of them runs at all (scftypes.hubbardscf raises NameError on get_udxc, hubbardscf_spinless refuses its own maxiter, coulombscf fails in Geometry.replicas), and the one example that names hubbardscf exits before calling it, so their STOP branch could not be reached. By the maintainer's decision they were deleted, with scftk/accelerate.py, on 29 November 2026; scftypes no longer exports hubbardscf, coulombscf or repulsive_hubbard, and examples/0d/scf runs the Hubbard mean field of h.get_mean_field_hamiltonian on a smaller island (576 sites).
 
 A file named STOP in the working directory, created while the loop runs, sets scf.mf back to the incoming guess. The plain loop then sees diff=0 and returns converged=True on an unconverged iterate. This bypasses MeanFieldConvergenceError, and the energy is wrong. The KPM loop has the same branch (densitydensity_kpm.py:189); that one was read in the code, not run.
 
@@ -1199,7 +1199,7 @@ realistic case, one core against the unchanged tree.
 - 35: in 186bd830, distinct corners in get_berry_curvature_master, 1.6-2.0x.
 - 42: in 0f6c78f4, the direct block as one product per k-point, 2.5-3.2x on one core.
 - 55: in 4aafba58, temp= honoured and the sites ordered along x.
-- 63: the legacy loops cannot run at all, so nothing was changed there.
+- 63: the legacy loops could not run at all; deleted by the maintainer's decision.
 - 78: in cccd4e3b, the supercell chain for long hoppings; the 2D k-mesh error at
   small delta is measured and left with users passing nk (see its status).
 - The flaky qtt test: f01a6f7e seeds Python's random in solve_qtt with seed=, as
@@ -1259,8 +1259,6 @@ limit), and the items whose text the section cuts with [...].
   needs every corner's occupied states at once.
 - 42: measured on one core only. The batched route threads through BLAS alone, so at
   many numba threads it may lose to the prange kernel; a run at N threads decides it.
-- 63: whether to delete the legacy scftk/hubbard.py, coulomb.py and accelerate.py,
-  which cannot run.
 - 78: the 2D k-mesh at small delta; an adaptive Simpson from 32 panels for
   gf_mode="adaptive" is a proposal. The long-hopping route keeps the fallback's
   supercell mesh, so with long hoppings G still depends on nsuper at small delta.

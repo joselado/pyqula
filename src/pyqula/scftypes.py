@@ -355,11 +355,7 @@ def get_gap(es,fermi):
 
 
 
-from .scftk.hubbard import hubbardscf
-from .scftk.coulomb import coulombscf
 from .scftk.densitydensity import densitydensity
-
-repulsive_hubbard = hubbardscf
 
 
 def write_magnetization(mag):

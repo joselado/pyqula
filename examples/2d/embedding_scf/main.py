@@ -23,7 +23,6 @@ mb = embedding.Embedding(h) # embedding object
 
 from pyqula import meanfield
 hubbard = meanfield.hubbardscf
-#hubbard = scftypes.hubbardscf
 filling = 0.5
 mf = meanfield.guess(h,mode="antiferro")
 scf = hubbard(mb,nk=20,U=U,mf=mf,fermi=0.0,verbose=1,
