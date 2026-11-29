@@ -195,16 +195,8 @@ class Heterostructure():
         convention as the zero-temperature path (returning a scalar);
         pass `energies=[...]` explicitly for the batched multi-energy
         result instead."""
-        if not temp:
-            from .transporttk.kappa import get_kappa_ratio
-            return get_kappa_ratio(self,**kwargs)
-        from .transporttk.kappa import get_kappa_finite_temperature_energies
-        single = "energies" not in kwargs
-        energy = kwargs.pop("energy",0.0) # always pop: an explicit energy
-        if single:                        # alongside energies must not be
-            kwargs["energies"] = [energy] # forwarded twice further down
-        out = get_kappa_finite_temperature_energies(self,temp=temp,**kwargs)
-        return out[0] if single else out
+        from .transporttk.kappa import get_kappa_ratio
+        return get_kappa_ratio(self,temp=temp,**kwargs)
     def get_dc_current(self,voltage,**kwargs):
         """Floquet-Keldysh DC current (MAR/AC-Josephson) at a given bias
         voltage, following San-Jose, Cayao, Prada, Aguado, NJP 15, 075019

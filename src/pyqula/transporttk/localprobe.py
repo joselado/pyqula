@@ -217,16 +217,8 @@ class LocalProbe():
         get_kappa_finite_temperature_energies instead (see
         Heterostructure.get_kappa's docstring for the same dispatch)."""
         if T is None: T = self.T
-        if not temp:
-            from .kappa import get_kappa_ratio
-            return get_kappa_ratio(self,T=T,**kwargs)
-        from .kappa import get_kappa_finite_temperature_energies
-        single = "energies" not in kwargs
-        energy = kwargs.pop("energy",0.0) # always pop: an explicit energy
-        if single:                        # alongside energies must not be
-            kwargs["energies"] = [energy] # forwarded twice further down
-        out = get_kappa_finite_temperature_energies(self,T=T,temp=temp,**kwargs)
-        return out[0] if single else out
+        from .kappa import get_kappa_ratio
+        return get_kappa_ratio(self,T=T,temp=temp,**kwargs)
     def get_dos(self,**kwargs):
         return get_dos_bulk(self,**kwargs)
 

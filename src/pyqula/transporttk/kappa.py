@@ -114,7 +114,15 @@ def _with_shared_selfenergy(ht,kwargs):
     return dict(kwargs,selfenergy_qtci=shared)
 
 
-def get_kappa_ratio(HT,**kwargs):
+def get_kappa_ratio(HT,temp=0.,**kwargs):
+    """Kappa of HT, the exponent of its conductance with the coupling T
+    divided by the same exponent with the pairing removed, at a single
+    `energy` (a number) or at each of `energies` (an array). A finite
+    `temp` averages every conductance over the Fermi window, see
+    get_kappa_finite_temperature_energies; it is dispatched here, so that
+    every caller (Heterostructure, LocalProbe, DualLocalProbe,
+    Embedding.get_kappa) gets it, rather than in each of them."""
+    if temp: return _finite_temperature_kappa(HT,temp,**kwargs)
     # SC branch only: the normal branch below never routes through Keldysh
     # (generate_HT(...,SC=False) strips pairing), so it has no self-energy
     # interpolant to share and must keep using the caller's own kwargs
@@ -129,19 +137,50 @@ def get_kappa_ratio(HT,**kwargs):
     # probe (transporttk.kappa_jax.applicable), that derivative can be
     # computed exactly with jax.grad instead, from a single selfenergy
     # solve per branch -- see kappa_jax's module docstring for the
-    # measured ~3.7x speedup and accuracy comparison. get_kappa_ratio_jax
+    # measured speedup and accuracy comparison. get_kappa_ratio_jax
     # returns None (jax unavailable, wrong case, or a solve failure) for
     # anything outside that scope, in which case the code below runs
     # exactly as before.
-    from .kappa_jax import get_kappa_ratio_jax
-    energy = kwargs.get("energy",0.0)
-    T = kwargs.get("T",1e-2)
-    if "energies" not in kwargs: # the fast path is one energy at a time
-        fast = get_kappa_ratio_jax(ht_sc,ht_normal,energy=energy,T=T)
+    if _jax_handles(kwargs):
+        from .kappa_jax import get_kappa_ratio_jax
+        delta = kwargs.get("delta")
+        if delta is not None: # as didv(delta=...) does, see get_smatrix
+            ht_sc,ht_normal = [h if delta==h.delta else h.with_delta(delta)
+                                 for h in (ht_sc,ht_normal)]
+        fast = get_kappa_ratio_jax(ht_sc,ht_normal,
+                  energy=kwargs.get("energy",0.0),T=kwargs.get("T",1e-2))
         if fast is not None: return fast
     ks1 = get_kappa(HT=ht_sc,**_with_shared_selfenergy(ht_sc,kwargs))
     ks2 = get_kappa(HT=ht_normal,**kwargs)
     return ks1/ks2
+
+
+def _jax_handles(kwargs):
+    """Whether the jax path computes what the secant path would for these
+    keywords: the full conductance of the scattering matrix at a single
+    energy, at the coupling T and the broadening delta. Anything else
+    (component=, method="keldysh", energies=, or any keyword it does not
+    know) goes to the secant, which honours it; the jax path used to drop
+    them in silence (bug_audit_10.md, finding 2)."""
+    if kwargs.get("component") is not None: return False
+    if kwargs.get("method","auto") not in ("auto","smatrix"): return False
+    known = ("energy","T","delta","component","method")
+    return all(name in known for name in kwargs)
+
+
+def _finite_temperature_kappa(HT,temp,**kwargs):
+    """get_kappa_finite_temperature_energies, with the convention of the
+    zero-temperature path: a single `energy` gives a number, an array of
+    `energies` an array"""
+    single = "energies" not in kwargs
+    energy = kwargs.pop("energy",0.0) # always pop: an explicit energy
+    if single:                        # alongside energies must not be
+        kwargs["energies"] = [energy] # forwarded twice further down
+    elif energy!=0.0:
+        raise ValueError("get_kappa takes either a single `energy` or "
+              +"an array of `energies`, not both")
+    out = get_kappa_finite_temperature_energies(HT,temp=temp,**kwargs)
+    return out[0] if single else out
 
 
 def generate_HT(ht,SC=True,**kwargs):
