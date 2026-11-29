@@ -1,7 +1,7 @@
-"""The jax/GPU pair-basis Lindhard kernel must reproduce the numba one.
+"""The jax/GPU pair-basis Lindhard kernel must reproduce the CPU one.
 
-chitk/pairchijax.py rewrites chitk/pairchi.py's `_accumulate` -- a
-four-fold loop over band pairs, pairs of pair operators and frequencies --
+chitk/pairchijax.py rewrites the band-pair sum of chitk/pairchi.py's
+`_accumulate` (a numba four-fold loop until finding 9 of bug_audit_9.md)
 as one GEMM per frequency over a *gathered* list of the band pairs that
 contribute, padded to a fixed length so that jax compiles the kernel once
 for a whole k-mesh rather than once per k-point. The gather and the

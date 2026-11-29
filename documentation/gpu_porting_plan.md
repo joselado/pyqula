@@ -386,7 +386,11 @@ process as the CPU perf plan.
   `chitk/pairchijax.py`), was ported afterwards and is section 12 of that plan: the same
   contraction with the site index replaced by the pair index, measured on the GTX 1060 at
   29x in double and 206x in single at 128 pairs, and *slower* than the CPU at 32, so the
-  crossover is in the size of the pair basis.
+  crossover is in the size of the pair basis. These ratios are against the CPU kernel
+  as it was then, a numba loop per band pair. Finding 9 of `future_development/bug_audit_9.md`
+  (29 November 2026) replaced it with one matrix product per block of frequencies, 13 to 15
+  times faster on one core at 128 pairs, so the GPU gain over the CPU is smaller by about that
+  factor and has to be measured again.
 - **The static polarizability behind the screened interaction**
   (`bsetk/screening.py::polarizability_jit` -> `bsetk/screeningjax.py`), which every
   `screening="rpa"/"crpa"` BSE pays for, is ported too; the write-up and its measurements

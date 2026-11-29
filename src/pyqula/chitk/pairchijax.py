@@ -1,7 +1,7 @@
 """jax/GPU implementation of the pair-basis Lindhard kernel.
 
-This is the device counterpart of chitk/pairchi.py's numba `_accumulate`,
-the four-fold loop behind every pair-basis entry point (pair_chi0,
+This is the device counterpart of chitk/pairchi.py's CPU `_accumulate`,
+the band-pair sum behind every pair-basis entry point (pair_chi0,
 pair_rpa_kernel, pair_chi_rpa, pair_rpa_poles, magnon_bands_pair, and the
 public spin response of any Hamiltonian whose interaction couples
 different sites, which chitk/spinchi.py reroutes here).
@@ -11,7 +11,7 @@ index of the site-basis route replaced by the interaction's pair index:
 
     chi0[P,P',w] += sum_nm (f_n-f_m) M_P conj(M_P')/(e1_n-e2_m-w+i*delta)
 
-(with the degenerate pair rule of the numba kernel, see below)
+(with the degenerate pair rule of the CPU kernel, see below)
 
 with M_P = conj(u1[n,iP]) u2[m,jP] phase_P. Flattening the band pair
 g=(n,m) and writing T[P,g] = M_P, D[g,w] = (f_n-f_m)/(e1_n-e2_m-w+i*delta),
@@ -29,7 +29,7 @@ with jax.lax.map rather than vmap, which would materialize one scaled copy
 of T per frequency at once.
 
 The selection of the band pairs is this module's own, the rule of the
-numba kernel: a degenerate pair, |e1_n - e2_m| < chiAB.DEGENERATE_TOL,
+CPU kernel: a degenerate pair, |e1_n - e2_m| < chiAB.DEGENERATE_TOL,
 carries i*delta*f'(e1_n) in place of f_n - f_m, as on the site-basis
 route, and a pair is skipped only when that factor is exactly zero, not
 on the site-basis rule `|fac| < chiAB.PAIR_TOL*delta`. Both build the
