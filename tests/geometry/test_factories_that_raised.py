@@ -142,3 +142,26 @@ def test_hexagonal_supercell_of_n_cells(name, n):
     area0 = np.linalg.norm(np.cross(g0.a1, g0.a2))
     assert abs(np.linalg.norm(np.cross(g.a1, g.a2)) - n * area0) < 1e-6
     assert distinct_sites(g) == len(g.r)
+
+
+def layers(g):
+    """the sites of g grouped by their height, bottom first"""
+    z = np.round(np.array(g.r)[:, 2], 6)
+    return [np.array(g.r)[z == zi] for zi in np.unique(z)]
+
+
+@pytest.mark.parametrize("m0", [1, 2])
+def test_twisted_trilayer_is_the_bilayer_cell_with_three_layers(m0):
+    """the cell of the twisted bilayer of the same m0, three layers of the
+    same number of sites, the outer two aligned and the middle one rotated"""
+    from pyqula import specialgeometry
+    g2 = specialgeometry.twisted_bilayer(m0)
+    g3 = specialgeometry.twisted_trilayer(m0)
+    assert np.allclose(g3.a1, g2.a1) and np.allclose(g3.a2, g2.a2)
+    assert 2 * len(g3.r) == 3 * len(g2.r)
+    l3 = layers(g3)
+    assert len(l3) == 3
+    assert len(l3[0]) == len(l3[1]) == len(l3[2])
+    def xy(r): return np.round(r[np.lexsort(r[:, 0:2].T), 0:2], 6)
+    assert np.allclose(xy(l3[0]), xy(l3[2]))  # the outer layers aligned
+    assert not np.allclose(xy(l3[0]), xy(l3[1]))  # the middle one rotated

@@ -165,8 +165,11 @@ def twisted_multilayer(m0=3,rotate=True,shift=None,
 
 
 
-def twisted_trilayer(m0=3):
-  return twisted_multilayer(m0=m0,shift=[-1.,0.,1.])
+def twisted_trilayer(m0=3,**kwargs):
+  """Geometry of a twisted trilayer, with the middle layer rotated
+  - m0 determines the supercell and twist, as in twisted_bilayer
+  """
+  return twisted_multilayer(m0=m0,rot=[0,1,0],**kwargs)
 
 
 def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
