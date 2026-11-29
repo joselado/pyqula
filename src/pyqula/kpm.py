@@ -439,11 +439,13 @@ def edge_dos(intra0,inter0,scale=4.,w=20,npol=300,ne=500,bulk=False,
   dsb = np.zeros(ne)
   norb = intra0.shape[0] # orbitals ina cell
   for i in range(norb):
+    # the profile of the moments is complex with a zero imaginary part,
+    # and adding it to a real array raised a casting error on every input
     (xs,ys) = ldos0d(h,i=i,scale=scale,npol=npol,ne=ne) 
-    ds += ys # store
+    ds += ys.real # store
     if bulk:
       (xs,zs) = ldos0d(h,i=w*norb//2 + i,scale=scale,npol=npol,ne=ne) 
-      dsb += zs # store
+      dsb += zs.real # store
   if not bulk: return (xs,ds/w)
   else: return (xs,ds/w,dsb/w)
 
