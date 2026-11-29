@@ -149,6 +149,9 @@ needed for it. If the residual falls exponentially with the radius, the method w
 
 ### Built and measured, 28 November 2026
 
+The measurements below can be repeated with
+[`realspace_tdhf_measure.py`](realspace_tdhf_measure.py) (`chain`, `honeycomb`, `cost`).
+
 **What was built.** `src/pyqula/bsetk/realspace.py`, class `TruncatedTDHF`, an internal
 engine with no `Hamiltonian` method and no user documentation yet. It takes a converged
 spinful mean field, 0D or a supercell converged at the Gamma point only, and stores $X$ and
