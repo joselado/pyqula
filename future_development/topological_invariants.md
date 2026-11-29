@@ -337,9 +337,9 @@ The guard on a non-integer result, a check that $U$ and $V$ are far from singula
 measured on 29 November 2026 and not built, because no threshold separates the good samples
 from the bad ones. First, `get_bott_index` cannot return a non-integer. The determinant of
 $VUV^\dagger U^\dagger$ is $|\det U|^2|\det V|^2$, a positive number, so the phases of its
-eigenvalues add up to a multiple of $2\pi$ for any $U$ and $V$, with or without the unitary
-part. In about 370 Haldane samples $B$ was an integer to $10^{-10}$, and without the unitary
-part to $10^{-14}$. What can be wrong is the integer itself. The table gives the smallest
+eigenvalues add up to a multiple of $2\pi$. With the unitary part this holds for any $U$ and
+$V$; without it, for any nonsingular ones. In about 370 Haldane samples $B$ was an integer to
+$10^{-10}$ with the unitary part and to $10^{-14}$ without it. What can be wrong is the integer itself. The table gives the smallest
 singular value $s_{min}$ of $W^\dagger e^{2\pi iX}W$ and $W^\dagger e^{2\pi iY}W$, before the
 unitary part is taken, against $B$ and the k-space Chern number $C$ (Haldane $t_2=0.1$ clean,
 $t_2=0.15$ disordered as in the tests; sizes are $n\times n$ supercells, four seeds per
@@ -352,7 +352,7 @@ disorder).
 | clean, $M=0.3$ (an existing test) | 4 | 0.5016 | 1 | 1 |
 | clean, $M=0.305$ to $0.40$ | 4 | 0.5000 to 0.5021 | 0 | 1 |
 | clean, $M=0.40$ | 7 | 0.5004 | 1 | 1 |
-| clean, $M=0.4025$ to $0.45$ | 7 | 0.5000 to 0.5033 | 0 | 1 |
+| clean, $M=0.4025$ to $0.4475$ | 7 | 0.5000 to 0.5029 | 0 | 1 |
 | clean, $M=0.42$ | 10, 12 | 0.501, 0.700 | 1 | 1 |
 | clean, $M=1$ | 2 to 12 | 0.69 to 0.93 | 0 | 0 |
 | disorder $W\le 2$ | 4 to 12 | 0.55 to 0.92 | 1 | |
@@ -368,7 +368,9 @@ can only jump when an eigenvalue of $VUV^\dagger U^\dagger$ crosses $-1$, and th
 singular $U$. Under disorder $s_{min}$ falls inside the transition window, but samples at 0.04
 and 0.08 still give 1 while others at 0.5 give 0. Following one $8\times8$ disorder pattern in
 steps of 0.1 in $W$, $B$ jumps three times between $W=4.4$ and 5.0 while $s_{min}$ of $V$ is
-between 0.08 and 0.13; its minimum, 0.026, comes at $W=5.1$, after the last jump. A threshold low enough to keep the existing
+between 0.049 and 0.143; its minimum, 0.026, comes at $W=5.1$, after the last jump. One of the
+three jumps, at $W=4.7$, comes with a level crossing zero; the other two do not. A threshold
+low enough to keep the existing
 $4\times4$ test keeps every wrong clean integer, and one high enough to refuse them refuses
 that test and most transition samples, which the guide figure averages over.
 
@@ -377,13 +379,16 @@ It came out $1/2$ only without time reversal, in Kane-Mele models with $\lambda_
 Rashba 0.3 or 0.5 and an exchange field 0.3 or 0.4, where zero energy lies in the bands in
 k-space (`get_chern` gives 0.59 and 1.28, not integers) while the $k=0$ supercell has no level
 near zero. At $n=4$ and 5 it comes with $s_{min}=0.50$ and 0.36, so the guard does not catch
-it. In these metals, and in a time-reversal one with Rashba 0.3 and mass 0.1, a supercell size
-that is a multiple of three (the K points on the mesh) makes the $U$ of one sector exactly
-singular, $s_{min}\approx10^{-16}$, and at $n=6$ the result of the two magnetic ones changes
-under an onsite noise of $10^{-6}$. A guard at
-$s_{min}<10^{-8}$ would refuse only those, fourteen orders of magnitude below the smallest value
-of an insulating sample (0.026), and was not built: it refuses a few of the metals and none of
-the half-integers. The measurement scripts were not kept in the repository.
+it. In these metals, and in two time-reversal ones (Rashba 0.3, mass 0 and 0.1), the number of
+states below zero changes over the Brillouin zone between one and two per cell, and a
+supercell size that is a multiple of three (the K points on the mesh) makes $U$ exactly
+singular, $s_{min}\approx10^{-16}$, both the total one of `get_bott_index` and the one of a
+sector. At $n=6$ the spin Bott index of the two magnetic ones changes under an onsite noise of
+$10^{-6}$. A guard at $s_{min}<10^{-8}$ would refuse those sizes, fourteen orders of magnitude
+below the smallest value of a gapped sample (0.026), including the half-integers at $n=3$, 9 and
+12, and keep the half-integers at $n=4$ and 5 and every other size of the same metals. It was not
+built, since it refuses a metal only at some sizes; what refuses them all is the gap check on a
+k-mesh of the supercell named above. The measurement scripts were not kept in the repository.
 
 ## The candidates at a glance
 

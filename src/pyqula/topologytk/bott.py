@@ -18,9 +18,10 @@ U and V are written in the occupied states, a matrix of size N_occ, which
 gives the same B as the full matrices with the complement 1-P added
 (Huang and Liu), since that block only adds eigenvalues equal to one. Both
 are replaced by their unitary part, Z W^dag of the singular value
-decomposition Z S W^dag, as Huang and Liu do. B is an integer for any U
-and V, with or without that step: det(V U V^dag U^dag) = |det U|^2 |det V|^2
-is positive, so the phases of the eigenvalues add up to a multiple of 2 pi.
+decomposition Z S W^dag, as Huang and Liu do. B is then an integer for any
+U and V (without that step, for any nonsingular ones): det(V U V^dag U^dag)
+= |det U|^2 |det V|^2 is positive, so the phases of the eigenvalues add up
+to a multiple of 2 pi.
 An integer therefore does not say that the sample is large enough, and the
 smallest singular value of U and V does not tell a right integer from a
 wrong one (future_development/topological_invariants.md, measured on 29
