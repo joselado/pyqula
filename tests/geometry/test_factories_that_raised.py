@@ -229,6 +229,20 @@ def test_hamiltonian_supercell_of_a_non_integer_factor(f):
                            folded_spectrum(h0, M, [-0.13, -0.31]), atol=1e-4)
 
 
+def test_folded_spectrum_tells_a_matrix_from_its_transpose():
+    """control of folded_spectrum on a supercell of a non-symmetric matrix,
+    since the matrix of the sqrt(7) cell happens to be symmetric"""
+    h0 = haldane_with_mass(geometry.honeycomb_lattice())
+    M = np.array([[2, 1], [0, 3]])
+    h = h0.get_supercell(M)
+    k = [0.13, 0.31]
+    hk = h.get_hk_gen()([k[0], k[1], 0.])
+    if hasattr(hk, "toarray"): hk = hk.toarray()
+    e = np.sort(np.linalg.eigvalsh(hk))
+    assert np.allclose(e, folded_spectrum(h0, M, k), atol=1e-8)
+    assert not np.allclose(e, folded_spectrum(h0, M.T, k), atol=1e-4)
+
+
 def test_hamiltonian_supercell_of_a_non_integer_factor_needs_2d():
     h = geometry.chain().get_hamiltonian(has_spin=False)
     with pytest.raises(NotImplementedError, match="only implemented in 2d"):

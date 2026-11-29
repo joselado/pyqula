@@ -459,7 +459,7 @@ the factories (a new 2D or 3D factory fails until it is added), the cells of
 sign of $(a_1\times a_2)_z$ times the Hall conductivity, and the Bott index
 equals `get_chern`, on `honeycomb_lattice(1)` and (4).
 
-Found on the way, and repaired the same day (next section): five factories
+Found on the way, and repaired the same day (next section): four factories
 that raised with their defaults, the hexagonal supercells of some n, and
 `h.get_supercell(np.sqrt(7))` on a Hamiltonian.
 
@@ -491,9 +491,10 @@ of what is built: the number of sites, the lattice vectors, the spectrum.
   vectors, but only when the default window finds nothing. So the cell of
   every n up to 25 is the one of before; this was compared site by site,
   with the $\sqrt{3}$ and $\sqrt{7}$ supercells of five lattices. The
-  handedness of the new cells follows the same tie-break: n=27 and 75 are
-  right-handed, n=28, 49 and 100 left-handed. The search costs
-  $(2w+1)^4$ candidates for a window w; n=100 takes 0.2 s.
+  handedness of the new cells follows the same tie-break. On
+  `honeycomb_lattice`, n=27 and 75 are right-handed, n=28, 49 and 100
+  left-handed; the other two lattices were not measured beyond 25. The
+  search costs $(2w+1)^4$ candidates for a window w; n=100 takes 0.2 s.
 - `specialgeometry.twisted_trilayer()`. It passed `shift=[-1.,0.,1.]`, three
   numbers, where `twisted_multilayer` wants one pair per layer, and kept the
   default four layers. This was already broken in 2021. It now builds what

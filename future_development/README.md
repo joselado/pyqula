@@ -816,7 +816,14 @@ already reached once.
   every twisted bilayer), where `get_chern` and the Bott index have the
   opposite sign of the Cartesian Hall conductivity (Haldane: -1 against +1).
   Open: whether that routine should return a right-handed pair; the 3D sign
-  was not compared.
+  was not compared. The factories that raised were repaired the same day:
+  `sierpinski()`, `triangular_lattice_pentapartite()` (now a rhombic cell of
+  five sites), `twisted_trilayer()`, `generalized_twisted_multilayer()`, the
+  hexagonal supercells `honeycomb_lattice(n)` and its two siblings (a clear
+  error when n is not $i^2+ij+j^2$, a wider search beyond n=25), and
+  `h.get_supercell(np.sqrt(7))` on a Hamiltonian, in the frame of h. Left
+  open: `g.get_supercell(np.sqrt(n))` keeps the default search window, and a
+  whole-number float factor such as `np.sqrt(49)` raises a `TypeError`.
 
 - [`internal_consistency.md`](internal_consistency.md), its last section --
   the decision of 28 November 2026 on the spellings: one helper,
