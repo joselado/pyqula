@@ -934,6 +934,9 @@ class Hamiltonian():
         if not self.is_multicell: 
             self.turn_multicell()
             #raise # this may not work for multicell
+        # the term in the sparsity of this Hamiltonian, unless asked: the
+        # builder's own default mixed dense blocks into a sparse one
+        kwargs.setdefault("is_sparse",self.is_sparse)
         h = self.geometry.get_hamiltonian(has_spin=self.has_spin,
                 is_multicell=self.is_multicell,
                 mgenerator=fm,**kwargs) # generate a new Hamiltonian
