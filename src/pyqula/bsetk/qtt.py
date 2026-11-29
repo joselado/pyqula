@@ -87,6 +87,7 @@ References:
   arXiv:2607.00991  quantics cross interpolation of tight-binding
                     Hamiltonians into MPOs
 """
+import random
 import numpy as np
 
 from .interaction import bare_interaction, interaction_at_q
@@ -150,9 +151,16 @@ def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
     W = Wx # the direct term takes the same interaction; see solve.py
     lk = LazyKernel(pb,W,Wx=Wx,kernel=kernel)
     grid = quantics_grid(pb,unfolding=unfolding)
-    dcores = _diagonal_cores(lk,grid,tolerance=tolerance)
-    kcores = _kernel_cores(lk,grid,tolerance=tolerance,
-            maxbonddim=maxbonddim)
+    # the global pivots of the cross interpolation draw from Python's
+    # random module, so it is seeded like the DMRG start below and given
+    # back afterwards: the same call visits the same k-points every time
+    state = random.getstate()
+    random.seed(seed)
+    try:
+        dcores = _diagonal_cores(lk,grid,tolerance=tolerance)
+        kcores = _kernel_cores(lk,grid,tolerance=tolerance,
+                maxbonddim=maxbonddim)
+    finally: random.setstate(state)
     mpo = _mpo_from_cores(grid,[dcores,kcores])
     es,ws = run_dmrg(mpo,grid,neig=neig,nsweep=nsweep,maxdim=maxdim,
             cutoff=cutoff,weight=weight,seed=seed)
