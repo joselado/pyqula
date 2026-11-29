@@ -182,20 +182,14 @@ work. This file keeps what was fixed, what was measured, and what is still open.
 
 ## Open
 
-- `images/YSR.png`, the parity switching of a magnetic impurity in an
-  infinite superconductor (`examples/readme_examples/YSR/`), is stale. It was
-  computed before finding 78 of `bug_audit_9.md`, and the example passed
-  `e=`, which `Embedding.dos` swallowed, so every energy of the map was E=0
-  (fixed in 8d48ae60; `e=` now raises). The example now passes `energy=` and
-  `nk=400`, which the embedding measurements give as converged to 0.04-0.17%
-  at `delta=1e-2` (nk=100 is 1-5% off). Its 10^4 calls take about 0.25 s
-  each on one idle core, longer on a loaded one; a run on 29 November 2026 was
-  stopped at about 6% after 10 minutes. `eb.gf_mode="adaptive"` is 0.04-0.08 s
-  per call with at most 0.4% error on this map, if a faster run is wanted.
-  Not regenerated yet.
-
-The other two README impurity figures, `images/single_vacancy.png` and
-`images/single_YSR.png`, were regenerated on 29 November 2026 with
+Nothing is open. The README impurity figures `images/single_vacancy.png` and
+`images/single_YSR.png` were regenerated on 29 November 2026 with
 `nk=400` (converged to 5e-7 at `delta=1e-3`). The vacancy map is hardly
 changed; the YSR map changed, because the old one was drawn at E=0 and not
 at the in-gap energy.
+
+The README section on the parity switching of a magnetic impurity
+(`images/YSR.png`, `examples/readme_examples/YSR/`) was removed the same day
+by the maintainer's decision rather than regenerated: it was stale since the
+nsuper>1 repair, it was drawn at E=0 (its e= was swallowed), and the
+converged map (nk=400, 10^4 calls) takes hours on one core.

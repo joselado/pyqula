@@ -684,8 +684,9 @@ already reached once.
   Hamiltonian is read, the dk of the Berry density, the q-paths filled
   with nq points, the Keldysh panel confirmation, the slow TDHF mean
   field), the S^zS^z chain that needs a small T, and the broadened Chern
-  density, now closed on the real axis with exact_at. Open: the three README
-  impurity figures, stale since the nsuper>1 embedding was repaired.
+  density, now closed on the real axis with exact_at. The README impurity
+  figures were regenerated after the nsuper>1 repair, and the stale YSR
+  parity-switching section removed; nothing is open.
 
 - [`spinon_response.md`](spinon_response.md) -- the dynamical spin response
   of the spinon mean field: the bond decoupling, the held ansatz (phases
