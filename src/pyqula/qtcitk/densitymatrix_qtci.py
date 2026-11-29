@@ -256,9 +256,12 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
         _multiplet_average(e,W,_degeneracy_tol(e))
         ph = np.exp(2j*np.pi*(np.asarray(ks)@dvecs.T)) # (k,entry)
         return (W*ph[:,None,:]).reshape(len(ks),nb*ne)
-    ds = sorted({tuple(int(x) for x in d) for (d,i,j) in needed}
-            |{tuple(int(x) for x in e[0]) for e in entries})
-    dm = {d: np.zeros((norb,norb),dtype=np.complex128) for d in ds}
+    # each interpolated entry fills (d,i,j) and its partner (-d,j,i), so
+    # the working matrices are those of the directions of the entries and
+    # of their opposites, whether or not the opposites were asked for
+    work = {e[0] for e in entries}
+    work |= {tuple(-x for x in d) for d in work}
+    dm = {d: np.zeros((norb,norb),dtype=np.complex128) for d in work}
     xranks = []
     if ne>0:
         X,ncalls,xranks = qtci_stacked_fields(evaluate,R,nb*ne,
@@ -275,8 +278,9 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
             if d==(0,0,0) and i==j: x = x.real
             dm[d][i,j] = x
             dm[tuple(-y for y in d)][j,i] = np.conj(x)
-    # only the entries asked for, as the other backends that compute a
-    # subset leave the rest at zero
+    # only the entries and the directions asked for, as the other
+    # backends that compute a subset leave the rest at zero
+    ds = sorted({tuple(int(x) for x in d) for (d,i,j) in needed})
     out = {d: np.zeros((norb,norb),dtype=np.complex128) for d in ds}
     for (d,i,j) in needed:
         d = tuple(int(x) for x in d)

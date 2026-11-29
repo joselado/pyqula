@@ -266,6 +266,24 @@ def test_full_dm_qtci_agrees_with_get_dm_qtci_and_fills_every_entry():
     assert np.max(np.abs(full[(0, 0, 0)]-ref)) < 1e-3
 
 
+@pytest.mark.parametrize("ds", [[(0, 0, 0), (1, 0, 0)],
+    [(0, 0, 0), (-1, 0, 0)], [(1, 0, 0), (0, 1, 0)]])
+def test_full_dm_qtci_takes_directions_without_their_opposites(ds):
+    """A set of directions that does not hold -d for each d gives the
+    density matrix of exactly those directions, the one of the triangle
+    integration on the same mesh. Before, [(0,0,0),(-1,0,0)] failed with a
+    KeyError on (1,0,0), and [(0,0,0),(1,0,0)] also returned (-1,0,0) as an
+    all-zero matrix"""
+    from pyqula.qtcitk.densitymatrix_qtci import full_dm_qtci
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(0.2)
+    dq = full_dm_qtci(h, ds, nk=8)
+    ref = simplexdm.get_dm(h, ds, nk=8)
+    assert sorted(dq) == sorted(ds)
+    for d in ds:
+        assert np.max(np.abs(dq[d]-ref[d])) < 1e-6
+
+
 @pytest.mark.slow
 def test_qtci_scf_dm_is_complete():
     """scf.dm under integration="qtci" must be the full density matrix, not
