@@ -91,7 +91,7 @@ import random
 import numpy as np
 
 from .interaction import bare_interaction, interaction_at_q
-from .oracle import PairOracle
+from .oracle import PairOracle, quantics_nk
 
 
 def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
@@ -126,7 +126,7 @@ def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
             "separately, truncate it with "
             "ScreenedInteraction.get_dict(tol=...), and pass the result "
             "as V=")
-    nk = int(nk)
+    nk = quantics_nk(nk,h.dimensionality) # one number, or one per direction
     if nk&(nk-1)!=0 or nk<2:
         raise ValueError("solver='qtt' needs nk to be a power of two "
             "(the k index is binary encoded, one tensor-train site per "

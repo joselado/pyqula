@@ -68,7 +68,7 @@ class PairOracle():
         self.dimensionality = h.geometry.dimensionality
         if Q is None: Q = [0.,0.,0.]
         self.Q = np.array(Q,dtype=np.float64)
-        self.nk = int(nk)
+        self.nk = quantics_nk(nk,self.dimensionality)
         self.hk = h.get_hk_gen()
         self.gauge = gauge
         self._cache = dict()
@@ -217,6 +217,21 @@ class PairOracle():
                             best,idx,moved = e,trial,True
             step //= 2
         return best
+
+
+def quantics_nk(nk,dimensionality):
+    """The one mesh size of the quantics k-grid, from nk given as one
+    number or one per direction. Every direction is encoded with the same
+    number of bits, so a rectangular mesh is refused rather than read as
+    its first entry."""
+    from ..kpointstk.kmesh import nk_per_direction
+    nks = nk_per_direction(nk,max(dimensionality,1))
+    if len(set(nks))!=1:
+        raise ValueError("solver='qtt' needs the same nk in every "
+            "direction, since the quantics grid gives each k-direction the "
+            "same number of bits; got nk = %s. Use one nk, or "
+            "solver='iterative' or 'dense' for a rectangular mesh"%(nk,))
+    return int(nks[0])
 
 
 def _mesh_points(nk,dim):
