@@ -42,18 +42,18 @@ def explicit_rkky(h,ri=None,rj=None,nk=10,dj=1e-1):
 # Poor man RKKY routines, using brute force energetics
 # mainly for 0d, yet it can apply to 2d with PBC
 
-def rkky_atom(hin,delta=0.001,i=None,filling=0.5):  
-  if h.dimensionality != 0: # only for 0d
+def rkky_atom(hin,delta=0.001,i=None,filling=0.5):
+  """Density response of every orbital to a local potential on site i:
+  the occupied density with the onsite energy of site i lowered by delta,
+  minus the one with it raised by delta. Divided by 2*delta it is row i
+  of the static charge susceptibility -dn_j/dV_i; divided by delta it is
+  the row rkky_atom_v1 returns for a spinless Hamiltonian."""
+  if hin.dimensionality != 0: # only for 0d
     raise ValueError("rkky_atom is only for 0d Hamiltonians")
   if i is None: # default value
     raise ValueError("rkky_atom needs the index of the site, pass it as i")
   else: r0 = hin.geometry.r[i]
   no = hin.intra.shape[0]
-  # unperturbed hamiltonian
-  (evals,evecs) = algebra.eigh(hin.intra)
-  den0 = evecs[0]*0.0 # initializa density
-  for i in range(no/2): # loop over sites
-    den0 += evecs[i]*np.conjugate(evecs[i]) # density
   def denshift(delta2):
     nfill = int(round(no*filling)) # filling
     def fermi(r):
