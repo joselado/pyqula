@@ -92,8 +92,9 @@ class rrLU:
     ) -> None:
         maxrank = min(maxrank if maxrank is not None else min(A.shape), A.shape[0], A.shape[1])
 
-        # numba path: same algorithm (identical argmax tie-breaking, identical stopping
-        # rule), just compiled -- see pyqula/qutecipytk/matrix/_numba_kernels.py. Falls back to the
+        # numba path: same pivots (identical argmax tie-breaking, identical stopping
+        # rule), compiled, with the argmax scan fused into the rank-1 update (a
+        # pyqula-local change) -- see pyqula/qutecipytk/matrix/_numba_kernels.py. Falls back to the
         # pure-Python loop below for dtypes numba can't safely handle here (e.g. integer,
         # which numpy's own in-place division would already reject) or if numba isn't
         # installed at all.

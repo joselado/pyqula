@@ -12,14 +12,24 @@ cannot touch anything that calls the user's arbitrary Python ``f`` (the
 ``_generic_batchevaluate`` loop, ``arrlu``'s lazy submatrix evaluation, etc.)
 -- those stay pure Python by necessity.
 
-The kernel below is a direct, tie-break-faithful port of
-``rrLU._optimize``/``_add_pivot``/``_swap_row``/``_swap_col``: the argmax
-scan is an explicit column-major linear scan (columns outer, rows inner) with
-strict ``>`` comparison, matching Julia's own ``submatrixargmax`` loop order
-(and, correspondingly, ``pyqula.qutecipytk.matrix.rrlu.submatrixargmax``'s transposed
-``np.argmax`` call) -- required so the numba path picks bit-for-bit the same
-pivots as the Python path on exact ties (verified by the full test suite
-passing identically with numba installed vs. not).
+The kernel below is a tie-break-faithful port of
+``rrLU._optimize``/``_add_pivot``/``_swap_row``/``_swap_col``: it picks
+bit-for-bit the same pivots as the Python path, also on exact ties. The
+argmax of |A[k:, k:]| takes, among equal maxima, the smallest column and then
+the smallest row (the first occurrence in a column-major scan with strict
+``>``, as Julia's ``submatrixargmax`` and, correspondingly,
+``pyqula.qutecipytk.matrix.rrlu.submatrixargmax``'s transposed ``np.argmax``).
+
+pyqula-local change (finding 12 of future_development/bug_audit_9.md, to be
+ported upstream before the next re-vendor): the scan of the next pivot is fused
+into the rank-1 update, in row-major order (the memory order of A) with the
+explicit tie-break ``v > best or (v == best and j < best_j)``, which selects
+the same entry as the column-major scan. The exact |a| (a hypot) is taken only
+when the cheap |a|^2 is within a relative 1e-13 of the running maximum, or
+when that maximum's square is not a normal finite number (underflow, overflow,
+NaN) and cannot be trusted. Entries skipped by the gate are strictly smaller
+than the running maximum, so the pivots do not change. This kernel was 42 to
+56% of a qtci mean field before; it is about 4.7x faster.
 """
 from __future__ import annotations
 
@@ -31,6 +41,25 @@ except ImportError:
 
 
 if HAVE_NUMBA:
+    # the squared modulus is trusted to rank an entry against the running
+    # maximum only when the maximum's square is in [_TINY2, _HUGE2], far from
+    # underflow and overflow; _GATE is a margin far above the few ulp by which
+    # |a|^2 and |b|^2 can differ when |a| == |b|
+    _TINY2 = 1e-290
+    _HUGE2 = 1e290
+    _GATE = 1.0 - 1e-13
+
+    @njit(cache=True, inline="always")
+    def _scan_entry(a, i, j, best_val, best2, best_i, best_j):
+        """Compare the entry a = A[i, j] against the running maximum, scanned in
+        row-major order with the column-major tie-break"""
+        v2 = a.real * a.real + a.imag * a.imag
+        if v2 >= best2 * _GATE or not (_TINY2 <= best2 <= _HUGE2) or v2 != v2:
+            v = abs(a)
+            if v > best_val or (v == best_val and j < best_j):
+                return v, v2, i, j
+        return best_val, best2, best_i, best_j
+
     @njit(cache=True)
     def _rrlu_pivot_kernel(A, rowperm, colperm, npivot, maxrank, reltol, abstol, leftorthogonal, error):
         # `error` is passed in (rather than reset to 0.0 here) so that, when the while
@@ -41,21 +70,17 @@ if HAVE_NUMBA:
         maxerror = 0.0
         nrows, ncols = A.shape
 
+        # argmax(|A[k:, k:]|) of the first pivot; the later ones are found
+        # inside the rank-1 update below
+        k = npivot
+        best_val, best2, best_i, best_j = -1.0, -1.0, k, k
+        for i in range(k, nrows):
+            for j in range(k, ncols):
+                best_val, best2, best_i, best_j = _scan_entry(
+                    A[i, j], i, j, best_val, best2, best_i, best_j)
+
         while npivot < maxrank:
             k = npivot
-
-            # argmax(|A[k:, k:]|), first-occurrence-in-column-major-order tie-break
-            # (columns outer, rows inner -- matches Julia's submatrixargmax).
-            best_val = -1.0
-            best_i = k
-            best_j = k
-            for j in range(k, ncols):
-                for i in range(k, nrows):
-                    v = abs(A[i, j])
-                    if v > best_val:
-                        best_val = v
-                        best_i = i
-                        best_j = j
 
             error = abs(A[best_i, best_j])
             if (error < reltol * maxerror or error < abstol) and npivot > 0:
@@ -90,10 +115,16 @@ if HAVE_NUMBA:
                 for j in range(k + 1, ncols):
                     A[k, j] = A[k, j] / pivotval
 
+            # rank-1 update of A[k+1:, k+1:], fused with the argmax of the
+            # updated entries, which is the next pivot
+            best_val, best2, best_i, best_j = -1.0, -1.0, k + 1, k + 1
             for i in range(k + 1, nrows):
                 xi = A[i, k]
                 for j in range(k + 1, ncols):
-                    A[i, j] = A[i, j] - xi * A[k, j]
+                    a = A[i, j] - xi * A[k, j]
+                    A[i, j] = a
+                    best_val, best2, best_i, best_j = _scan_entry(
+                        a, i, j, best_val, best2, best_i, best_j)
 
         return npivot, error, maxerror
 else:

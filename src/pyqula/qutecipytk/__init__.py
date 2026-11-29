@@ -14,10 +14,16 @@ License:   MIT (declared in upstream's pyproject.toml; upstream ships no
            it inside pyqula (GPLv3) is fine as long as this notice is kept.
 
 This is a VERBATIM vendor: the only edits are import-path rewrites
-(`qutecipy.` -> `pyqula.qutecipytk.`). Verified by diffing the whole tree
-against upstream at the commit above -- identical file set, and the only
-differing lines are those rewrites. Do not fix bugs here; fix them upstream
-and re-vendor, or the next re-vendor silently reverts the fix.
+(`qutecipy.` -> `pyqula.qutecipytk.`), apart from the local changes listed
+below. Verified by diffing the whole tree against upstream at the commit
+above -- identical file set, and the only differing lines are those rewrites.
+Do not fix bugs here; fix them upstream and re-vendor, or the next re-vendor
+silently reverts the fix.
+
+Local changes, to be ported upstream before the next re-vendor (findings of
+future_development/bug_audit_9.md, same results, faster):
+- matrix/_numba_kernels.py: the rrLU pivot scan fused into the rank-1 update,
+  with a gate on |a|^2 (finding 12); tested in tests/qtci/test_rrlu_kernel.py.
 
 Upstream's own 16 test files are vendored at tests/qutecipy/ (marked `slow`)
 and pass against this copy, so a re-vendor can be validated in one command.
