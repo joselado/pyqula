@@ -106,3 +106,39 @@ def test_pentapartite_bands_fold_the_triangular_band():
         assert np.allclose(hk, np.conj(hk).T)
         e = np.sort(np.linalg.eigvalsh(hk))
         assert np.allclose(e, folded_spectrum(h0, M, k), atol=1e-8)
+
+
+hexagonal = {"honeycomb_lattice": 2, "triangular_lattice": 1,
+             "kagome_lattice": 3}  # sites per primitive cell
+
+
+def loeschian(n):
+    return any(i * i + i * j + j * j == n
+               for i in range(n + 1) for j in range(n + 1))
+
+
+@pytest.mark.parametrize("name", sorted(hexagonal))
+@pytest.mark.parametrize("n", [2, 5, 6, 8, 10, 11, 14])
+def test_hexagonal_supercell_that_cannot_exist_is_refused(name, n):
+    """no pair of equal length at 60 degrees spans these n unit cells"""
+    assert not loeschian(n)
+    with pytest.raises(ValueError, match=r"i\^2\+ij\+j\^2"):
+        getattr(geometry, name)(n)
+
+
+@pytest.mark.parametrize("name", sorted(hexagonal))
+@pytest.mark.parametrize("n", [3, 7, 27, 28, 49])
+def test_hexagonal_supercell_of_n_cells(name, n):
+    """n unit cells (27 and beyond are outside the default search window of
+    target_angle_volume), with two lattice vectors of equal length at 60
+    degrees and the area of n primitive cells"""
+    assert loeschian(n)
+    g0 = getattr(geometry, name)()
+    g = getattr(geometry, name)(n)
+    assert len(g.r) == n * hexagonal[name]
+    l1, l2 = np.linalg.norm(g.a1), np.linalg.norm(g.a2)
+    assert abs(l1 - l2) < 1e-8
+    assert abs(g.a1 @ g.a2 / (l1 * l2) - 0.5) < 1e-8
+    area0 = np.linalg.norm(np.cross(g0.a1, g0.a2))
+    assert abs(np.linalg.norm(np.cross(g.a1, g.a2)) - n * area0) < 1e-6
+    assert distinct_sites(g) == len(g.r)

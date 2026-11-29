@@ -254,9 +254,46 @@ def honeycomb_lattice_armchair():
 ########### begin 2d geometries ################
 ################################################
 
+def _is_hexagonal_supercell_size(n):
+  """True when two vectors of equal length at 60 degrees of a hexagonal
+  lattice span n unit cells, which is when n=i^2+ij+j^2 for integers
+  i,j>=0 (1, 3, 4, 7, 9, 12, 13, ...)"""
+  n = int(n)
+  i = np.arange(int(np.sqrt(n))+1)
+  return bool(np.any(i[:,None]**2+i[:,None]*i[None,:]+i[None,:]**2==n))
+
+
+def _hexagonal_supercell(g,n,name):
+  """The supercell of n unit cells of the hexagonal lattice g, with two
+  lattice vectors of equal length at 60 degrees, as honeycomb_lattice(n),
+  triangular_lattice(n) and kagome_lattice(n) build it"""
+  n = int(n)
+  if not _is_hexagonal_supercell_size(n):
+      accepted = [m for m in range(1,max(n,25)+12)
+              if _is_hexagonal_supercell_size(m)]
+      raise ValueError(name+"(n) builds a cell of n unit cells with two "
+              "lattice vectors of equal length at 60 degrees, which exists "
+              "only for n=i^2+ij+j^2 with i,j integers: n="
+              +", ".join([str(m) for m in accepted])+", ...; got n="+str(n))
+  def build(**kwargs):
+      return supercelltk.target_angle_volume(g,angle=1./3.,volume=n,
+              same_length=True,**kwargs)
+  # the default search window holds every cell up to n=25. The window is
+  # widened only when it finds nothing, so that the cells of the smaller
+  # n, and their handedness (tests/geometry/test_lattice_handedness.py),
+  # stay the ones the default search picks
+  try: return build()
+  except ValueError: pass
+  # a vector of length sqrt(n) has components up to sqrt(4n/3) on the
+  # primitive vectors, which are at 60 or 120 degrees
+  return build(n=int(np.ceil(np.sqrt(4.*n/3.)))+1)
+
+
 def honeycomb_lattice(n=1):
   """
-  Create a honeycomb lattice
+  Create a honeycomb lattice. With n>1, a supercell of n unit cells with
+  two lattice vectors of equal length at 60 degrees, which exists for
+  n=i^2+ij+j^2 with i,j integers (n=3, 4, 7, 9, 12, 13, ...)
   """
   g = _Geometry() # create geometry
   g.x = np.array([-0.5,0.5])
@@ -271,8 +308,7 @@ def honeycomb_lattice(n=1):
   g.sublattice = [(-1.)**i for i in range(len(g.x))] # subattice number
   g.update_reciprocal() # update reciprocal lattice vectors
   g.get_fractional()
-  if n>1: return supercelltk.target_angle(g,angle=1./3.,volume=int(n),
-          same_length=True)
+  if n>1: return _hexagonal_supercell(g,n,"honeycomb_lattice")
   return g
 
 
@@ -289,7 +325,9 @@ def buckled_honeycomb_lattice(n=1):
 
 def triangular_lattice(n=1):
   """
-  Creates a triangular lattice
+  Creates a triangular lattice. With n>1, a supercell of n sites with two
+  lattice vectors of equal length at 60 degrees, which exists for
+  n=i^2+ij+j^2 with i,j integers (n=3, 4, 7, 9, 12, 13, ...)
   """
   g = _Geometry() # create geometry
   g.x = np.array([0.0])
@@ -301,8 +339,7 @@ def triangular_lattice(n=1):
   g.xyz2r() # create r coordinates
   g.has_sublattice = False # has sublattice index
   g.get_fractional() # update reciprocal lattice vectors
-  if n>1: return supercelltk.target_angle_volume(g,angle=1./3.,volume=int(n),
-          same_length=True)
+  if n>1: return _hexagonal_supercell(g,n,"triangular_lattice")
   g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.]))
   return g
 
@@ -500,7 +537,9 @@ def lieb_lattice():
 
 def kagome_lattice(n=1):
   """
-  Creates a Kagome lattice
+  Creates a Kagome lattice. With n>1, a supercell of n unit cells with two
+  lattice vectors of equal length at 60 degrees, which exists for
+  n=i^2+ij+j^2 with i,j integers (n=3, 4, 7, 9, 12, 13, ...)
   """
   g = _Geometry() # create geometry
   dx = 1./2.
@@ -516,8 +555,7 @@ def kagome_lattice(n=1):
   g.has_sublattice = True # does not have sublattice index
   g.sublattice_number = 3 # three sublattices
   g.sublattice = [0,1,2] # the three sublattices
-  if n>1: return supercelltk.target_angle(g,angle=1./3.,volume=int(n),
-          same_length=True)
+  if n>1: return _hexagonal_supercell(g,n,"kagome_lattice")
   g.update_reciprocal()
   g.get_fractional()
   return g
