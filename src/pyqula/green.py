@@ -197,6 +197,15 @@ def gauss_inverse(m,i=0,j=0,test=False):
 
 
 
+def diagonal_blocks(m):
+    """Every diagonal block of the inverse of the block-tridiagonal m, as a
+    list (algebratk.gaussinv.diagonal_blocks, two sweeps in all)"""
+    if mode_block_inverse=="gauss":
+        from .algebratk.gaussinv import diagonal_blocks as dblocks
+        return dblocks(m)
+    else: return [gauss_inverse(m,i=ii,j=ii) for ii in range(len(m))]
+
+
 def block_inverse(m,i=0,j=0):
     """ Calculate a certain element of the inverse of a block matrix
     using full inversion of the matrix. Very demanding for large systems."""

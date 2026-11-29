@@ -15,8 +15,11 @@ def ldos(ht,operator=None,write=None,nsuper=None,kpath=None,**kwargs):
             ls = [] # storage for LDOS
             if operator is not None:
                 op = ht.Hr.get_operator(operator) # redefine operator
-            for ic in range(nc): # loop
-                g = fullgreen.get_full_green(ht,mode="central",ic=ic,**kwargs)
+            # every cell from one call: the lead selfenergies and the
+            # sweeps over the cells are done once, not once per cell
+            gs = fullgreen.get_full_green(ht,mode="central",
+                                          ic=range(nc),**kwargs)
+            for g in gs: # loop over the cells
                 if operator is not None: g = op*g # redefine
                 d = [ -(g[i,i]).imag/np.pi for i in range(len(g))] # LDOS
                 d = spatial_dos(ht.Hr,d) # convert to spatial resolved DOS

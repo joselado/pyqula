@@ -34,6 +34,40 @@ def gauss_inverse(m,i=0,j=0,test=False):
 
 
 
+def _split_blocks(m):
+    """The diagonal, upper and lower blocks of a block-tridiagonal matrix
+    given as a list of lists of blocks"""
+    nb = len(m)
+    ca = [m[ii][ii] for ii in range(nb)] # diagonal
+    ua = [m[ii][ii+1] for ii in range(nb-1)] # upper, m[i][i+1]
+    da = [m[ii+1][ii] for ii in range(nb-1)] # lower, m[i+1][i]
+    return ca,ua,da
+
+
+def diagonal_blocks(m):
+    """Every diagonal block of the inverse of a block-tridiagonal matrix,
+    as a list, from one sweep from the left and one from the right. With
+    gl_i the inverse of the blocks 0..i alone and gr_i the one of the
+    blocks i..n-1 alone, both at their block i,
+
+        G_ii = (m_ii - m_{i,i-1} gl_{i-1} m_{i-1,i}
+                     - m_{i,i+1} gr_{i+1} m_{i+1,i})^-1.
+
+    It costs about three block inversions per block, where calling
+    gauss_inverse once per block costs a whole sweep per block"""
+    ca,ua,da = _split_blocks(m)
+    nb = len(ca)
+    sl = [np.zeros(ca[ii].shape,dtype=np.complex128) for ii in range(nb)]
+    sr = [np.zeros(ca[ii].shape,dtype=np.complex128) for ii in range(nb)]
+    for ii in range(1,nb): # selfenergy of the blocks on the left
+        gl = inverse(ca[ii-1] - sl[ii-1])
+        sl[ii] = da[ii-1]@gl@ua[ii-1]
+    for ii in range(nb-2,-1,-1): # selfenergy of the blocks on the right
+        gr = inverse(ca[ii+1] - sr[ii+1])
+        sr[ii] = ua[ii]@gr@da[ii]
+    return [inverse(ca[ii] - sl[ii] - sr[ii]) for ii in range(nb)]
+
+
 def inv_block(ca, da, ua, i, j):
     """Gauss inversion, adapted from the fortran function"""
     nm = len(ca)

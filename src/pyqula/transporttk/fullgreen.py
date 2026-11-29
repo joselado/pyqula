@@ -1,5 +1,6 @@
 import numpy as np
 from ..green import gauss_inverse # calculate the desired green functions
+from ..green import diagonal_blocks
 from ..algebra import dagger,sqrtm
 from .smatrix import enlarge_hlist,effective_tridiagonal_hamiltonian
 from .smatrix import build_effective_hlist
@@ -29,18 +30,13 @@ def get_full_green(ht,energy,mode="right",delta=None,ic=0):
     if mode=="left": g = gauss_inverse(gmatrix,0,0,test=test_gauss)
     elif mode=="right": g = gauss_inverse(gmatrix,-1,-1,test=test_gauss)
     elif mode=="central": 
+        # several cells: every diagonal block from one sweep from each
+        # side, where one gauss_inverse per cell is a whole sweep per cell
         if ic is None: # provide a list of all the Green's functions
-            out = [] # empty list
-            for ii in range(len(gmatrix)):
-              g = gauss_inverse(gmatrix,i=ii,j=ii,test=test_gauss)
-              out.append(g)
-            return out
+            return diagonal_blocks(gmatrix)
         elif is_iterable(ic): # an iterable  
-            out = [] # empty list
-            for ii in ic:
-              g = gauss_inverse(gmatrix,i=ii+1,j=ii+1,test=test_gauss)
-              out.append(g)
-            return out
+            gs = diagonal_blocks(gmatrix)
+            return [gs[ii+1] for ii in ic] # block 0 is the left lead cell
         else: # well implemented way, assume it is a number
           ii = 1+ic
           g = gauss_inverse(gmatrix,i=ii,j=ii,test=test_gauss)
