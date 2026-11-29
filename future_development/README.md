@@ -118,11 +118,11 @@ already reached once.
 
 - [`bug_audit_9.md`](bug_audit_9.md) -- the ninth sweep, 29 November 2026:
   ten areas reviewed by running, 77 findings, each shown by a reproduction
-  or a timing: 47 bugs (among them every dI/dV of a 2D junction crashing,
+  or a timing: 42 bugs (among them every dI/dV of a 2D junction crashing,
   the embedding dI/dV reusing the Green's function of its first energy,
   pairing builders that ignore their keywords, a shell hopping that misses
   bonds on a sheared cell, `get_sublattice` looping forever on a cell in
-  two parts) and 30 optimizations, with the status of each.
+  two parts) and 35 optimizations, with the status of each.
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
