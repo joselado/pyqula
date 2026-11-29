@@ -1,8 +1,11 @@
 # library for fractal geometries
 import numpy as np
 
-def sierpinski(n=4,mode="triangle"):
-    """Create a sierpinski geometry"""
+def sierpinski(n=4,mode="triangular"):
+    """Create a sierpinski geometry of n generations, a zero dimensional
+    cluster. mode is "triangular" (3**n sites, the Sierpinski gasket),
+    "square" (8**n sites, the Sierpinski carpet) or "honeycomb".
+    """
     from .. import supercell
     from ..geometry import triangular_lattice
     from .. import geometry
@@ -34,8 +37,8 @@ def sierpinski(n=4,mode="triangle"):
         vs = [a1,a2]
         inflate = lambda i: 2**i # inflate function
     else:
-        raise ValueError("unknown mode; sierpinski accepts 'triangular', "
-                "'square' and 'honeycomb'")
+        raise ValueError("unknown mode "+repr(mode)+"; sierpinski accepts "
+                "'triangular', 'square' and 'honeycomb'")
     for i in range(n): # loop over replicas
         r0 = r.copy() # copy
         for a in vs:

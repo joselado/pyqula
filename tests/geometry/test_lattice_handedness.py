@@ -50,8 +50,9 @@ handedness = {
 }
 
 # functions of lattices.py that build no geometry with their defaults:
-# get_geometry is a lookup, and the other two raise (29 November 2026)
-not_built = {"get_geometry", "sierpinski", "triangular_lattice_pentapartite"}
+# get_geometry is a lookup, and triangular_lattice_pentapartite raises
+# (29 November 2026). sierpinski builds a 0D cluster, which the table skips
+not_built = {"get_geometry", "triangular_lattice_pentapartite"}
 
 
 def orientation(g):
