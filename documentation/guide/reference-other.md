@@ -65,7 +65,8 @@ Optional arguments:
 - energies: array of energies instead (returns an array); do not give both
 - temp=0.: temperature. A finite value averages the conductances over the
   Fermi window
-- T=1e-2: coupling around which the exponent is computed
+- T: coupling around which the exponent is computed. By default the coupling
+  given to `HT.set_coupling(c)`, or 1e-2 if none was given
 
 Returns $\kappa$, a number or an array like `energies`
 

@@ -24,7 +24,7 @@ class Heterostructure():
       self.scale_lc = 1.0 # scale coupling to the left lead
       self.is_sparse = False
       self.dimensionality = 1 # default is one dimensional
-      self.transparency = 1.0 # reference transparency (for kappa)
+      self.coupling = None # the c of set_coupling, the default T of get_kappa
       self.delta = 1e-4
       self.extra_delta_central = 0. # additional delta in the central region
       self.extra_delta_right = 0. # additional delta in the right region
@@ -157,10 +157,13 @@ class Heterostructure():
        out = copy(self) # shallow, the matrices are shared
        out.delta = delta # the only thing that changes
        return out
-    def set_coupling(self,c): 
-       """Coupling for kappa functionality"""
+    def set_coupling(self,c):
+       """Scale the coupling between the leads and the central part by c,
+       the coupling of get_kappa. It is recorded, and get_kappa uses it
+       when it is given no T, as LocalProbe.get_kappa uses its own T."""
        self.scale_lc = np.sqrt(c)
        self.scale_rc = np.sqrt(c)
+       self.coupling = c
     def setup_selfenergy_interpolation(self,es=np.linspace(-4.0,4.0,100),
              delta=0.0001,pristine=False):
         """Create the functions that interpolate the selfenergy"""
@@ -194,8 +197,20 @@ class Heterostructure():
         rebuilding it call by call. Accepts the same single-`energy`
         convention as the zero-temperature path (returning a scalar);
         pass `energies=[...]` explicitly for the batched multi-energy
-        result instead."""
+        result instead.
+
+        `T` is the coupling the exponents are taken at. By default it is
+        the c of the last set_coupling(c), and 1e-2, the tunnelling
+        regime, on a junction that was never given one. It is not the
+        scale 1 such a junction is built with: at full coupling the
+        normal conductance saturates, its exponent goes to zero, and the
+        ratio is meaningless (2.000399 at T=1e-2 and 23.627934 at T=1 on
+        an N-S chain, Delta=0.1, bug_audit_10.md, finding 9). It used to
+        be 1e-2 whatever set_coupling gave."""
         from .transporttk.kappa import get_kappa_ratio
+        if "T" not in kwargs:
+            c = getattr(self,"coupling",None) # None, never set
+            kwargs["T"] = 1e-2 if c is None else c
         return get_kappa_ratio(self,temp=temp,**kwargs)
     def get_dc_current(self,voltage,**kwargs):
         """Floquet-Keldysh DC current (MAR/AC-Josephson) at a given bias
