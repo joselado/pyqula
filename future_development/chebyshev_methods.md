@@ -186,7 +186,10 @@ routine now share one loop, `_add_bond_phase`, which keeps the storage, and the 
 `add_peierls` are the same to the last bit as before on a ribbon, a spinful ribbon, a
 sparse ribbon, a torus in the symmetric gauge, a Nambu supercell and an in-plane field.
 
-Measured at three generic k-points, all in `tests/hopping/test_periodic_peierls.py`:
+Measured at generic k-points, three for the matrices and two for the level counts.
+`tests/hopping/test_periodic_peierls.py` asserts every row; the 6x6 and 2x10 honeycomb
+cells of the first row and the $N_\phi=4$ zero modes are one-off measurements of the same
+kind, not in the tests:
 
 | check | cells | result |
 | --- | --- | --- |
@@ -197,11 +200,12 @@ Measured at three generic k-points, all in `tests/hopping/test_periodic_peierls.
 | Hofstadter, Chambers: every coefficient of $\det(E-H(k))$ but the constant one equals that of an independent $q\times1$ Harper matrix | $q\times1$ cell, $N_\phi=1$, $q=3,4,5,7$ | $\leq8\times10^{-14}$ |
 | Hofstadter bands of a large torus: each Harper band holds $N_\phi$ states, none in a gap | $L\times L$, $N_\phi=L^2/q$: $(L,q)=(6,4),(6,9),(4,8)$, where $N_\phi/L$ is not an integer | exact counts; `add_peierls` is Hermitian there and wrong |
 | Chern number of the gaps $r=1..4$, `h.get_chern()` | $5\times1$, $N_\phi=1$ | $1,2,-2,-1$, the TKNN $t_r$ of $r=5s_r+t_r$; `add_peierls` on 5x5 at $N_\phi=5$ gives the same four |
-| spectrum against `add_peierls` where its gauge is periodic | sheared square $[[6,0],[1,6]]$ at $N_\phi=6$, honeycomb 4x4 at 24, rectangular 2x6 at 12 | matrices differ by up to 1.85, spectra by $\leq7.5\times10^{-15}$ at the same k |
+| spectrum against `add_peierls` where its gauge is periodic | sheared square $[[6,0],[1,6]]$ at $N_\phi=6$, honeycomb 4x4 at 24, rectangular 2x6 at 12 | matrices differ by 1.0 and 1.85 on the first two, spectra by $\leq7.5\times10^{-15}$ at the same k; on the axis-aligned 2x6 cell the matrices coincide ($7\times10^{-15}$), since there $e^{2\pi iNs_1}=1$ on every site |
 
 The test file sees a wrong boundary term: with its sign flipped 7 of the 11 tests fail,
 without it 9, with the bulk sign flipped 6, and without the handedness factor the plaquette
-test with $\mathbf a_1,\mathbf a_2$ swapped fails. A sparse Hamiltonian stays sparse with the
+test with $\mathbf a_1,\mathbf a_2$ swapped fails. With the hole sign forced to $+1$ the
+Nambu test fails. A sparse Hamiltonian stays sparse with the
 same Bloch matrix to $10^{-14}$, the field commutes with `turn_spinful()` and with
 `turn_nambu()` to $10^{-12}$, a paired Hamiltonian is refused as by `add_peierls`, and a
 non-integer $N_\phi$ or a Hamiltonian that is not 2D raises `ValueError`.

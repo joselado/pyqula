@@ -251,9 +251,10 @@ on a honeycomb ribbon.
 
 ### A field in a periodic two-dimensional cell
 
-A uniform field also fits in a periodic two-dimensional system, if the
-flux through the unit cell is an integer number $N_\phi$ of flux quanta. The
-unit cell is then a large supercell. We write a position as
+We will now see how to put a uniform field in a periodic two-dimensional
+system, with `h.add_periodic_peierls()`. This is possible if the flux
+through the unit cell is an integer number $N_\phi$ of flux quanta, so the
+unit cell is in general a large supercell. We write a position as
 $\mathbf r = s_1\mathbf a_1 + s_2\mathbf a_2$, with $\mathbf a_1$ and
 $\mathbf a_2$ the lattice vectors, and we use the Landau gauge in these
 coordinates. The phase of a hopping from site $j$ to site $i$ is
@@ -263,10 +264,13 @@ $$
 $$
 
 where $\bar s_2$ is the center of the bond, and $n_2$ is the number of
-cells along $\mathbf a_2$ that the bond crosses. The first term is a uniform
-field inside the cell. The second term exists only for the bonds that cross
-the boundary, and it gives the plaquettes at the boundary the same flux as
-the others. We add it with `h.add_periodic_peierls()`:
+cells along $\mathbf a_2$ that the bond crosses. This form is for
+$\mathbf a_1\times\mathbf a_2$ along $+z$; for the opposite orientation the
+sign of $N_\phi$ is changed, so that the field does not depend on the order
+of the lattice vectors. The first term is a uniform field inside the cell.
+The second term exists only for the bonds that cross the boundary, and it
+gives the plaquettes at the boundary the same flux as the others. We apply
+it to a supercell of graphene:
 
 ```python
 from pyqula import geometry
@@ -283,7 +287,8 @@ each valley, and the $n=0$ level is at zero energy. Here there are four
 bands at zero energy, and the next level is at $0.38t$. The field has
 the direction of `h.add_peierls()` with $B=N_\phi/A$, with $A$ the area of
 the supercell. `h.add_peierls()` gives the right phase in a periodic cell
-only for some values of the field (see the reference page), while
+only for some values of the field (see
+[the reference page](reference-hamiltonian.md)), while
 `h.add_periodic_peierls()` is right for any integer $N_\phi$. See
 `examples/2d/landau_levels_torus/main.py` for the Landau levels of graphene as
 a function of $N_\phi$.

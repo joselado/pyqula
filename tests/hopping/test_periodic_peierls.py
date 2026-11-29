@@ -37,7 +37,7 @@ def test_the_bloch_hamiltonian_is_hermitian_for_every_integer_flux():
              lattices.honeycomb_lattice_square_cell().get_supercell([2, 3]),
              geometry.square_lattice().get_supercell([[5, 0], [2, 4]])]
     for g in cells:
-        for nphi in [1, 2, 3, 5, -2]:
+        for nphi in [1, 2, 3, 5, 7, -2]:
             h = g.get_hamiltonian(has_spin=False, tij=[1., 0.4])
             h.add_periodic_peierls(nphi)
             for k in KS:
@@ -166,7 +166,7 @@ def test_the_hofstadter_bands_of_a_large_torus():
     """An LxL torus at nphi/L^2 = 1/q, with nphi/L not an integer: each of
     the q Harper bands holds nphi states, and none falls in a gap"""
     kk = np.linspace(0, 2*np.pi, 41)
-    for L, q in [(6, 4), (6, 9)]:
+    for L, q in [(6, 4), (6, 9), (4, 8)]:
         nphi = L*L//q
         bands = np.array([np.linalg.eigvalsh(_harper(q, kx/q, ky))
                           for kx in kk for ky in kk])
@@ -208,10 +208,9 @@ def test_the_chern_number_of_each_hofstadter_gap():
         hc.add_onsite(-eg)
         c = hc.get_chern(nk=20, write=False)
         assert abs(c - _tknn(r, q)) < 1e-6, (r, c)
-        if r <= 2:  # the same sign from add_peierls
-            hc = h0.copy()
-            hc.add_onsite(-eg)
-            assert abs(hc.get_chern(nk=8, write=False) - _tknn(r, q)) < 1e-6
+        hc = h0.copy()  # the same values from add_peierls
+        hc.add_onsite(-eg)
+        assert abs(hc.get_chern(nk=8, write=False) - _tknn(r, q)) < 1e-6
 
 
 def test_the_spectrum_of_add_peierls_where_its_gauge_is_periodic():
@@ -220,12 +219,14 @@ def test_the_spectrum_of_add_peierls_where_its_gauge_is_periodic():
     the same spectrum at every k"""
     gs = geometry.square_lattice().get_supercell([[6, 0], [1, 6]])
     gh = geometry.honeycomb_lattice().get_supercell(4)
-    for g, nphi in [(gs, 6), (gh, 24)]:
+    gr = lattices.honeycomb_lattice_square_cell().get_supercell([2, 6])
+    for g, nphi in [(gs, 6), (gh, 24), (gr, 12)]:
         h0 = g.get_hamiltonian(has_spin=False)
         h0.add_peierls(nphi/_area(g))
         h1 = g.get_hamiltonian(has_spin=False)
         h1.add_periodic_peierls(nphi)
-        assert np.max(np.abs(_hk(h0, KS[0]) - _hk(h1, KS[0]))) > 0.5
+        if g is not gr:  # on an axis-aligned cell the matrices coincide
+            assert np.max(np.abs(_hk(h0, KS[0]) - _hk(h1, KS[0]))) > 0.5
         for k in KS:
             assert np.max(np.abs(_eig(h0, k) - _eig(h1, k))) < 1e-10
 
