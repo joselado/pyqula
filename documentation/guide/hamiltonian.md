@@ -249,6 +249,45 @@ at one edge or the other, and moving in opposite directions.
 See `examples/1d/landau_levels_zigzag_ribbon/main.py` for a runnable script
 on a honeycomb ribbon.
 
+### A field in a periodic two-dimensional cell
+
+A uniform field also fits in a periodic two-dimensional system, if the
+flux through the unit cell is an integer number $N_\phi$ of flux quanta. The
+unit cell is then a large supercell. We write a position as
+$\mathbf r = s_1\mathbf a_1 + s_2\mathbf a_2$, with $\mathbf a_1$ and
+$\mathbf a_2$ the lattice vectors, and we use the Landau gauge in these
+coordinates. The phase of a hopping from site $j$ to site $i$ is
+
+$$
+\phi_{ij} = 2\pi N_\phi\left[\bar s_2\,(s_{1,i}-s_{1,j}) + n_2\,s_{1,j}\right],
+$$
+
+where $\bar s_2$ is the center of the bond, and $n_2$ is the number of
+cells along $\mathbf a_2$ that the bond crosses. The first term is a uniform
+field inside the cell. The second term exists only for the bonds that cross
+the boundary, and it gives the plaquettes at the boundary the same flux as
+the others. We add it with `h.add_periodic_peierls()`:
+
+```python
+from pyqula import geometry
+g = geometry.honeycomb_lattice().get_supercell(12) # 288 sites
+h = g.get_hamiltonian(has_spin=False) # generate the Hamiltonian
+h.add_periodic_peierls(2) # two flux quanta through the supercell
+(k,e) = h.get_bands() # compute the band structure
+```
+
+The bands are flat: they are the Landau levels, and in a periodic system
+there are no edge states. On the square lattice the lowest level holds
+$N_\phi$ states. In graphene each level holds $2N_\phi$ states, $N_\phi$ for
+each valley, and the $n=0$ level is at zero energy. Here there are four
+bands at zero energy, and the next level is at $0.38t$. The field has
+the direction of `h.add_peierls()` with $B=N_\phi/A$, with $A$ the area of
+the supercell. `h.add_peierls()` gives the right phase in a periodic cell
+only for some values of the field (see the reference page), while
+`h.add_periodic_peierls()` is right for any integer $N_\phi$. See
+`examples/2d/landau_levels_torus/main.py` for the Landau levels of graphene as
+a function of $N_\phi$.
+
 ## Filling
 
 The filling $\nu$ is the fraction of the states that are occupied,

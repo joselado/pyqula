@@ -428,12 +428,31 @@ multiple of $L$, and for an $N\times N$ supercell of the primitive honeycomb
 cell a multiple of $6N$. When the condition fails, no error is raised: the
 Bloch Hamiltonian is not Hermitian, or the plaquettes at the boundary of the
 cell have the wrong flux. Build the supercell first, and choose `mag_field`
-so that the condition holds.
+so that the condition holds, or use `h.add_periodic_peierls()`, which is
+right for any integer number of flux quanta through the cell.
 
 A Hamiltonian with pairing raises `NotImplementedError`: a Cooper pair has
 charge $2e$, so the pairing term picks up a different phase, and a field in
 a superconductor means vortices. Add the field to the normal Hamiltonian
 first, and then the pairing.
+
+## h.add_periodic_peierls()
+Add an out-of-plane magnetic field to a periodic two-dimensional
+Hamiltonian, with an integer number of flux quanta through the unit cell.
+The gauge is periodic for any pair of lattice vectors, so every plaquette
+has the same flux, also at the boundary of the cell (see
+[Building a Hamiltonian](hamiltonian.md)). The field points in the same
+direction as with `h.add_peierls(nphi/A)`, with $A$ the area of the cell.
+
+Arguments
+
+- nphi: the number of flux quanta $N_\phi$ through the unit cell, an
+  integer. A negative value is the opposite field
+
+A non-integer `nphi`, or a Hamiltonian that is not two-dimensional, raises
+`ValueError`. A Hamiltonian with pairing raises `NotImplementedError`, as for
+`h.add_peierls()`. A spinful, a Nambu or a sparse Hamiltonian works in the
+same way as with `h.add_peierls()`.
 
 ## h.add_inplane_bfield()
 Add an in-plane magnetic field, as a Peierls phase that depends on the
