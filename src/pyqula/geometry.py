@@ -163,12 +163,12 @@ class Geometry:
     def periodic_vector(self):
       return periodic_vector(self)
     def get_sublattice(self,**kwargs):
-      """Initialize the sublattice"""
-      if self.has_sublattice: 
-          self.sublattice = get_sublattice(self.r,**kwargs)
-      else: 
-          self.sublattice = get_sublattice(self.r,**kwargs)
-          self.has_sublattice = True
+      """Two-color the sites, storing +1 and -1 in self.sublattice. The
+      bonds to the neighboring cells fix the relative sign of parts of
+      the cell that no bond inside it joins"""
+      vectors = [self.a1,self.a2,self.a3][:self.dimensionality]
+      self.sublattice = get_sublattice(self.r,vectors=vectors,**kwargs)
+      self.has_sublattice = True
     def shift(self,r0):
       """Move the origin to r0, in place: every position r becomes r-r0,
       so the sites move by -r0. A periodic geometry then has its
