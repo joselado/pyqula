@@ -6,7 +6,7 @@ susceptibilities, the BSE, topology and Wannierization, KPM and densities of sta
 and embedding, the quantics codes, the core Hamiltonian and geometry code, and the model
 modules. Unlike the eighth sweep, every finding had to be shown by running something: a
 reproduction for a bug, a timing of a prototype for an optimization. All 77 findings below
-were. The agents changed no file. Their scripts were kept in a session scratch directory
+were, and a 78th entry (77) was found during the repairs. The agents changed no file. Their scripts were kept in a session scratch directory
 (written `<scratch>` below), which does not survive, so an entry gives enough of the case to
 redo it.
 
@@ -1105,6 +1105,29 @@ _bands_and_velocities builds and rotates all three Cartesian velocity operators,
 **Evidence.** <scratch>/sweep_conductivity/bench_rot.py. Model: spinful 4x4 honeycomb with Rashba, n=64, nk=24, one thread. _bands_and_velocities takes 1.11 s now and 0.87 s when only the axes with nonzero jac[:,a] or dr[a] are built and rotated (1.28x), with identical output (max|dv| 0, max|de| 0). drude_weight goes from 1.45 s to 1.24 s (1.17x), diff 0.0.
 
 **Suggested fix.** Work out act = [a for a in range(3) if np.any(jac[:,a]!=0) or np.any(dr[a]!=0)] once in _setup. In _bands_and_velocities and _velocities_batch, build and rotate only those axes and leave the others at zero.
+
+## 77. bug, high: `src/pyqula/embeddingtk/kappa.py:36`
+
+Status: open. Found on 29 November 2026 after the sweep, while repairing finding 1.
+
+`Embedding.get_kappa` returns exactly 1 for the ratio of the superconducting to the normal
+thermal conductance, whatever the state. `DualLocalProbe` makes its normal probe as a copy of
+the superconducting one and calls `remove_pairing` on it, but the sample Green's function of
+both copies is the lambda `lp.H.get_gf = lambda **kw: Hc.get_gf(...)` bound to the
+superconducting embedding `Hc`. A deep copy keeps a reference to a function, and
+`remove_pairing` changes the matrices of the probe, not what that lambda reads, so the
+"normal" probe sees the superconducting sample.
+
+**Evidence.** An s-wave chain ($\Delta=0.3$), `Embedding(h, m=h.copy())`, `get_kappa(T=0.02,
+delta=1e-3)`: the ratio is `[1.]`, while `LocalProbe(h, T=0.02, delta=1e-3).get_kappa()` on
+the same pristine chain gives 1.107.
+
+**Suggested fix.** Build a second, normal embedding before the probes are made: the pristine
+Hamiltonian with `remove_pairing()`, and the defect matrix `m` with its electron-hole blocks
+set to zero (or `m` rebuilt from the defective Hamiltonian with its pairing removed when one
+is at hand), and give the normal probe a `get_gf` bound to that embedding. A test: the ratio
+of a normal chain is 1, and that of a gapped superconductor at a temperature far below the
+gap is not, and agrees with `LocalProbe.get_kappa` when the embedding has no defect.
 
 ## What the agents did not cover
 
