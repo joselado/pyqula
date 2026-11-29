@@ -206,6 +206,16 @@ def diagonal_blocks(m):
     else: return [gauss_inverse(m,i=ii,j=ii) for ii in range(len(m))]
 
 
+def corner_blocks(m):
+    """(G_00, G_0N, G_N0, G_NN) of the inverse of the block-tridiagonal m
+    (algebratk.gaussinv.corner_blocks, one sweep in all)"""
+    if mode_block_inverse=="gauss":
+        from .algebratk.gaussinv import corner_blocks as cblocks
+        return cblocks(m)
+    else: return tuple(gauss_inverse(m,i=i,j=j)
+                       for (i,j) in [(0,0),(0,-1),(-1,0),(-1,-1)])
+
+
 def block_inverse(m,i=0,j=0):
     """ Calculate a certain element of the inverse of a block matrix
     using full inversion of the matrix. Very demanding for large systems."""

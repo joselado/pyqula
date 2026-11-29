@@ -1,5 +1,6 @@
 import numpy as np
 from ..green import gauss_inverse # calculate the desired green functions
+from ..green import corner_blocks
 from ..algebra import dagger,sqrtm
 
 delta_smatrix = 1e-12 # delta for the smatrix
@@ -77,15 +78,10 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     (equivalent condition, avoids an explicit matrix inverse on every call
     since check=True is the default).
 
-    Not done here, left as a follow-up: g11/g12/g21/g22 are each obtained
-    via an independent call to gauss_inverse, which internally redoes a
-    full forward or backward sweep over all blocks from scratch every time
-    -- for ht.block_diagonal=True (long/disordered central regions split
-    into many cells) that's ~4x more block inversions than a proper
-    single-pass recursive-Green's-function sweep needs. Not worth it for
-    the common 3-block (non-block_diagonal) case. No test currently
-    exercises get_smatrix with block_diagonal=True, so that rewrite would
-    need new correctness tests first."""
+    The four corner blocks g11/g12/g21/g22 of the central Green's
+    function come from one sweep over the blocks (green.corner_blocks),
+    where four calls of gauss_inverse made a whole sweep each
+    (bug_audit_9.md #69)."""
     # now do the Fisher Lee trick
     if delta is not None and delta!=ht.delta: # explicit, different delta
         ht = ht.with_delta(delta) # rebind it, see the docstring above
@@ -99,14 +95,11 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     gmatrix = ht.get_central_gmatrix(selfl=selfl,selfr=selfr,
                                    energy=energy)
     # gamma functions
-    test_gauss = True # gauss only works with square matrices
     gammar = 1j*(selfr-dagger(selfr))
     gammal = 1j*(selfl-dagger(selfl))
     # calculate the relevant terms of the Green function
-    g11 = gauss_inverse(gmatrix,0,0,test=test_gauss)
-    g12 = gauss_inverse(gmatrix,0,-1,test=test_gauss)
-    g21 = gauss_inverse(gmatrix,-1,0,test=test_gauss)
-    g22 = gauss_inverse(gmatrix,-1,-1,test=test_gauss)
+    # the four corner blocks from one sweep (green.corner_blocks)
+    (g11,g12,g21,g22) = corner_blocks(gmatrix)
     ######## now build up the s matrix with the fisher trick
     # left and right leads can have different dimensions, so each
     # diagonal block needs its own identity matrix

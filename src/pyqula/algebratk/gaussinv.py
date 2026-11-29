@@ -68,6 +68,35 @@ def diagonal_blocks(m):
     return [inverse(ca[ii] - sl[ii] - sr[ii]) for ii in range(nb)]
 
 
+def _left_sweep(ca,ua,da):
+    """G_NN and G_N0 of the inverse, adding one block at a time from the
+    left. Adding the block k to the blocks 0..k-1, whose inverse is G,
+
+        G_kk = (m_kk - m_{k,k-1} G_{k-1,k-1} m_{k-1,k})^-1,
+        G_k0 = -G_kk m_{k,k-1} G_{k-1,0}."""
+    gkk = inverse(ca[0]) # the block 0 alone
+    gk0 = gkk
+    for k in range(1,len(ca)): # add the block k
+        gkk = inverse(ca[k] - da[k-1]@gkk@ua[k-1])
+        gk0 = -gkk@da[k-1]@gk0
+    return gkk,gk0
+
+
+def corner_blocks(m):
+    """The four corner blocks (G_00, G_0N, G_N0, G_NN) of the inverse of a
+    block-tridiagonal matrix of blocks 0..N, from one sweep from the left
+    (G_NN, G_N0) and one from the right (G_00, G_0N). It is two block
+    inversions per block, where the four calls of gauss_inverse that it
+    replaces make eight. Each corner is the end of a plain Schur
+    recursion: on an ill-conditioned junction (a lead state at the energy,
+    a tiny broadening) a G_00 accumulated along the sweep from the left
+    came out wrong by 1e-7 on a conductance of 7e-10"""
+    ca,ua,da = _split_blocks(m)
+    gNN,gN0 = _left_sweep(ca,ua,da)
+    g00,g0N = _left_sweep(ca[::-1],da[::-1],ua[::-1]) # the mirror sweep
+    return g00,g0N,gN0,gNN
+
+
 def inv_block(ca, da, ua, i, j):
     """Gauss inversion, adapted from the fortran function"""
     nm = len(ca)

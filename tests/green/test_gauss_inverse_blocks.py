@@ -80,3 +80,20 @@ def test_diagonal_blocks_match_brute_force(sizes, seed):
         return np.max(np.abs(np.array(a)-b)) < 1e-9*max(1., np.max(np.abs(b)))
     for (i, g) in enumerate(diagonal_blocks(mat)):
         assert close(g, block_inverse(mat, i=i, j=i))
+
+
+@pytest.mark.parametrize("sizes", [[2, 2, 2], [2, 3, 2], [3, 1, 2, 4],
+                                   [1, 3, 1], [3], [2, 4]])
+@pytest.mark.parametrize("seed", [0, 4])
+def test_corner_blocks_match_brute_force(sizes, seed):
+    """corner_blocks (one sweep from the left) gives the four corner
+    blocks that the brute-force inversion gives"""
+    from pyqula.algebratk.gaussinv import corner_blocks
+    mat = block_tridiagonal(sizes, seed)
+    nb = len(sizes)
+    corners = corner_blocks(mat)
+    for (g, (i, j)) in zip(corners, [(0, 0), (0, nb-1), (nb-1, 0),
+                                     (nb-1, nb-1)]):
+        ref = np.array(block_inverse(mat, i=i, j=j))
+        assert np.array(g).shape == (sizes[i], sizes[j])
+        assert np.max(np.abs(np.array(g)-ref)) < 1e-9*max(1., np.max(np.abs(ref)))
