@@ -393,13 +393,15 @@ hyperhoneycomb lattices are right-handed. A film of diamond or pyrochlore is
 right-handed in the plane, since `sculpt.set_xy_plane` puts $a_1\times a_2$
 along $+z$.
 
-The left-handed 2D cells come from one routine, `supercell.target_angle_volume`.
-Its search fixes the angle, the lengths and the area of the new pair, but not
-its orientation, and the tie-break between candidates decides it. So:
+Every left-handed 2D cell found here but one comes from
+`supercell.target_angle_volume`. Its search fixes the angle, the lengths and
+the area of the new pair, but not its orientation, and the tie-break between
+candidates decides it. So:
 
 - `honeycomb_lattice(n)`, `triangular_lattice(n)` and `kagome_lattice(n)` are
   right-handed for n=3 and 12, and left-handed for n=4, 7, 9 and 13. The other
-  n up to 13 raise, since no cell with that area has an angle of 60 degrees.
+  n up to 13 raise, since no pair of equal length at 60 degrees has that area
+  (`same_length=True`; without it a cell of area 2 at 60 degrees exists).
 - `g.get_supercell(np.sqrt(7))` is left-handed on the honeycomb, triangular,
   kagome, square and Lieb lattices. `g.get_supercell(np.sqrt(3))` is
   left-handed on the square and Lieb lattices, right-handed on the other
@@ -407,10 +409,24 @@ its orientation, and the tie-break between candidates decides it. So:
 - Every `specialgeometry.twisted_bilayer(m0)`, and so every twisted bilayer
   graphene of `specialhamiltonian` with its default geometry, is left-handed: `twisted_multilayer` first
   calls `target_angle_volume(g,angle=1./3.,volume=1)`, which returns the
-  primitive honeycomb cell with $(a_1\times a_2)_z=-2.598$.
+  primitive honeycomb cell with $(a_1\times a_2)_z=-2.598$. The same holds for
+  `tdbg` and `twisted_multimultilayer`.
+- The one exception: `specialgeometry.twisted_supercell` is left-handed too,
+  but through its first supercell matrix `[[-1,0,0],[0,1,0],[0,0,1]]`, of
+  determinant -1, not through `target_angle_volume`.
+- `mismatched_lattice()` is right-handed. `generalized_twisted_multilayer()`
+  raises a `TypeError` with its defaults and was not measured.
+
+That `honeycomb_lattice(4)`, (7), (9) and (13) are left-handed, with
+`get_chern()=-1` for the Haldane model, was already in `bug_audit_7.md` and in
+`topological_invariants.md` (the repair of `chern_mod_n`). What is new here is
+the comparison with the Hall conductivity, the cause, the non-integer supercells
+and the twisted cells.
 
 The sign split shows on these cells. The Haldane model with $t_2=0.1$, with
-`get_chern(nk=30)` and `get_anomalous_hall_conductivity(nk=30)`:
+`get_chern(nk=30)` and `get_anomalous_hall_conductivity(nk=30)` (nk=20 for the
+twisted bilayer), and the Bott index of `h.get_supercell(4)` for the cells of
+fewer than 18 sites:
 
 | cell | $(a_1\times a_2)_z$ | `get_chern` | Hall conductivity | Bott index |
 |---|---|---|---|---|
@@ -434,6 +450,8 @@ return a right-handed pair, or whether this stays as it is and is documented.
 A right-handed search would flip the sign of `get_chern`, of the Bott index and
 of every reduced-coordinate curvature that users now get on `honeycomb_lattice(n)`
 for n=4, 7, 9, 13, on the non-integer supercells and on every twisted bilayer.
+The user guide says nowhere which cells are left-handed, so the second choice
+would need a sentence there.
 `tests/geometry/test_lattice_handedness.py` pins the present state: the table of
 the factories (a new 2D or 3D factory fails until it is added), the cells of
 `target_angle_volume` above, and the Haldane check that `get_chern` equals the
@@ -441,11 +459,14 @@ sign of $(a_1\times a_2)_z$ times the Hall conductivity, and the Bott index
 equals `get_chern`, on `honeycomb_lattice(1)` and (4).
 
 Found on the way, not repaired: `triangular_lattice_pentapartite()` always
-raises, since no cell of area 5 has an angle of 60 degrees;
+raises, since no pair of equal length at 60 degrees has area 5;
 `sierpinski()` with its default `mode="triangle"` raises, since the accepted
 modes are "triangular", "square" and "honeycomb";
 `specialgeometry.twisted_trilayer()` raises a `TypeError`, since it passes the
-shifts as three numbers and `twisted_multilayer` wants one pair per layer.
+shifts as three numbers and `twisted_multilayer` wants one pair per layer;
+`generalized_twisted_multilayer()` raises a `TypeError` with its defaults;
+`h.get_supercell(np.sqrt(7))` on a Hamiltonian raises a `TypeError`, while
+the geometry method accepts the same factor.
 
 ## The KPM density of states, repaired
 
@@ -478,11 +499,11 @@ same fixed mesh. With the repair, `tests/kpm`, `tests/dos`, `tests/kdos`,
 
 ## What was not checked
 
-The handedness of the 2D lattices is now measured (the section on the
-built-in lattices). In 3D it is not: `diamond_lattice` and
-`pyrochlore_lattice` are left-handed, but `get_chern` is 2D only, and the sign
-of `topology.chern_vector` against the 3D Hall conductivity on these two lattices
-was not compared. The return shapes were read on about thirty methods, not all of
+The handedness of the built-in lattices is now measured (the section on
+them), and the sign split is measured in 2D. In 3D it is not: `diamond_lattice`
+and `pyrochlore_lattice` are left-handed, but `get_chern` is 2D only, and the
+sign of `topology.chern_vector` against the 3D Hall conductivity on these two
+lattices was not compared. The return shapes were read on about thirty methods, not all of
 them. The case of the mode strings was compared by a grep of the `==`
 comparisons, not by calling every routine.
 
