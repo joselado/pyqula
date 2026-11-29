@@ -104,9 +104,87 @@ def test_the_local_green_function_does_not_depend_on_nsuper(lattice):
 
 
 def test_a_chain_with_second_neighbor_hopping_takes_the_supercell():
-    """With a hopping beyond the next cell the supercell is decimated as a
-    whole; at a large delta it agrees with the converged k-sum"""
+    """With a hopping beyond the next cell the chain of two-cell
+    supercells is decimated; at a large delta it agrees with the converged
+    k-sum"""
     h = geometry.chain().get_hamiltonian(tij=[1.0, 0.3], has_spin=False)
     g = green.supercell_selfenergy(h, e=0.4, delta=0.3, nsuper=3)[0]
     ref = np.array(dyson(h.get_dense(), [3, 1], 400, 0.4+0.3j))
     assert np.max(np.abs(g-ref)) < 1e-6*np.max(np.abs(ref))
+
+
+def _longer_hoppings():
+    """Hamiltonians with hoppings beyond the next cell, and supercells
+    whose size is not a multiple of the range of the hoppings"""
+    chain = geometry.chain()
+    square = geometry.square_lattice()
+    # the supercell along y makes the third neighbours along y first-cell
+    # ones, so only the range along x is longer
+    rectangle = geometry.square_lattice().get_supercell([1, 2])
+    honeycomb = geometry.honeycomb_lattice()
+    return [(chain.get_hamiltonian(tij=[1.0, 0.3]), 5), # range 2
+            (chain.get_hamiltonian(tij=[1.0, 0.3, 0.2]), 4), # range 3
+            (square.get_hamiltonian(tij=[1.0, 0.0, 0.2]), [3, 4]),
+            (square.get_hamiltonian(tij=[1.0, 0.0, 0.2]), [4, 3]),
+            (rectangle.get_hamiltonian(tij=[1.0, 0.0, 0.2]), [3, 2]),
+            (honeycomb.get_hamiltonian(tij=[1.0, 0.1, 0.1, 0.05]), [3, 2])]
+
+
+@pytest.mark.parametrize("case", range(6))
+def test_longer_hoppings_match_the_decimation_of_the_whole_supercell(case):
+    """With hoppings beyond the next cell, the chain of supercells of as
+    many cells as the range of the hoppings is decimated, and not the
+    whole supercell. On the same k-mesh, nk points in the zone of the
+    supercell, the two routes give the same matrix to round-off, also at a
+    complex energy below the real axis"""
+    from pyqula.htk.kchain import detect_longest_hopping
+    from pyqula.greentk.supercell import supercell_green
+    from pyqula.greentk.supercell import chain_range
+    (h, nsuper) = _longer_hoppings()[case]
+    h = _complex(h)
+    assert detect_longest_hopping(h) > 1
+    if case == 4: assert chain_range(h) == 1 # longer only along x
+    else: assert chain_range(h) > 1
+    for (e, delta) in [(0.4, 1e-2), (0.4-0.3j, 0.1)]:
+        g = supercell_green(h, nsuper, energy=e, delta=delta, nk=10,
+                            error=1e-10)
+        ref = bloch_selfenergy(h.get_supercell(nsuper), energy=e,
+                               delta=delta, nk=10, mode="renormalization",
+                               error=1e-10)[0]
+        assert np.max(np.abs(ref)) > 1e-1
+        assert np.max(np.abs(g-ref)) < 1e-10*np.max(np.abs(ref))
+
+
+def test_longer_hoppings_match_the_supercell_in_the_adaptive_mode():
+    """The adaptive integration over k of the two routes agrees to its
+    tolerance"""
+    from pyqula.greentk.supercell import supercell_green
+    (h, nsuper) = _longer_hoppings()[5] # the honeycomb
+    h = _complex(h)
+    g = supercell_green(h, nsuper, energy=0.4, delta=0.1, mode="adaptive",
+                        error=1e-6)
+    ref = bloch_selfenergy(h.get_supercell(nsuper), energy=0.4, delta=0.1,
+                           mode="adaptive", error=1e-6)[0]
+    assert np.max(np.abs(g-ref)) < 1e-4*np.max(np.abs(ref))
+
+
+@pytest.mark.parametrize("case", [0, 1, 2, 5])
+def test_with_longer_hoppings_the_defect_does_not_depend_on_nsuper(case):
+    """The Green's function of a defective cell is the same for every
+    nsuper: exactly in 1d, and in 2d at a delta where the k-mesh is
+    converged"""
+    (h, _) = _longer_hoppings()[case]
+    h = _complex(h)
+    d = h.intra.shape[0]
+    mv = np.array(h.get_dense().intra) # a potential on the first site
+    mv[0, 0] += 1.
+    mv[1, 1] += 1.
+    eb = embedding.Embedding(h, m=mv)
+    delta = 1e-3 if h.dimensionality == 1 else 0.3
+    g1 = eb.get_gf(energy=0.4, delta=delta, nsuper=1)
+    for nsuper in [2, 3]:
+        g = eb.get_gf(energy=0.4, delta=delta, nsuper=nsuper)
+        n = nsuper**h.dimensionality # cells in the supercell
+        ic = n//2 # the defective cell, see embedding.onsite_supercell
+        if h.dimensionality == 2 and nsuper % 2 == 0: ic -= nsuper//2
+        assert np.max(np.abs(_block(g, ic, d)-g1)) < 1e-5

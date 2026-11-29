@@ -16,7 +16,15 @@ size gives the same local Green's function as the unit cell. The k-sum
 over the whole Brillouin zone that this replaces needs about W/delta
 points per direction, and the default nk=100 at delta=1e-3 gave a local
 Green's function of -20i on a chain where the exact one is -0.5i
-(bug_audit_9.md #78)."""
+(bug_audit_9.md #78).
+
+With hoppings up to q cells along the chain, the chain of supercells of
+q cells has first-neighbour hoppings, and its blocks G_{M,0} hold the
+G_{Mq+s,0} of the unit cell. Along the first lattice vector of a 2d
+crystal any hopping range enters the Bloch phase at each k. This route
+keeps the k-mesh of the decimation of the whole supercell that it
+replaces, nk points in the zone of the supercell, nk*nx in the zone of
+the unit cell, at a cost of q^3 per k and not (number of cells)^3."""
 
 import numpy as np
 from .. import algebra
@@ -46,7 +54,9 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
     h.get_supercell), computed as the nsuper=1 Green's function of the
     same mode is. With mode "renormalization" or "adaptive" it is the
     decimation of the unit cell: in 1d it does not depend on nk, and in 2d
-    nk is the k-mesh along the first lattice vector. With mode "full" it
+    nk is the k-mesh along the first lattice vector, in the zone of the
+    unit cell, or of the supercell with hoppings beyond the next cell (the
+    mesh of the decimation of the whole supercell). With mode "full" it
     is the k-sum on the nk-mesh of the unit cell (dyson.dyson)."""
     from ..htk.kchain import detect_longest_hopping
     from .. import keywords
@@ -57,24 +67,39 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
     if mode=="full": # the k-sum of the nsuper=1 route, on the same mesh
         from ..dyson import dyson
         return np.array(dyson(h,[nx,ny],nk,energy+1j*delta))
-    if mode not in _decimation_modes or detect_longest_hopping(h)!=1:
-        # hoppings beyond the next cell, or a mode that integrates the
-        # Bloch Hamiltonian: the Bloch Green's function of the supercell,
-        # in the same mode, at a cost of (number of cells)^3
+    longest = detect_longest_hopping(h)
+    if longest>1: q = chain_range(h) # the hoppings along the chain
+    else: q = 1
+    if mode not in _decimation_modes or longest==0 or q==0:
+        # a mode that integrates the Bloch Hamiltonian, or cells that are
+        # not coupled along the chain: the Bloch Green's function of the
+        # supercell, in the same mode, at a cost of (number of cells)^3
         from .selfenergy import bloch_selfenergy
         hs = h.get_supercell([nx,ny] if h.dimensionality==2 else nx)
         return bloch_selfenergy(hs,energy=energy,delta=delta,nk=nk,
                 mode=mode,error=error)[0]
     h = h.get_dense().get_multicell() # converted once, not once per k
+    # hoppings up to q cells along the chain: the chain of supercells of q
+    # cells has first-neighbour hoppings only, and is decimated instead of
+    # the whole supercell, at a cost of q^3 and not (number of cells)^3
+    if q>1: # get_supercell returns sparse matrices, converted once
+        hc = h.get_supercell([1,q] if h.dimensionality==2 else q)
+        hc = hc.get_dense().get_multicell()
+    else: hc = h
+    # the k-mesh of the nsuper=1 route; with hoppings beyond the next cell
+    # the one of the decimation of the whole supercell that this replaces,
+    # nk points in the zone of the supercell, so its results are kept
+    if longest==1: nkx = nk
+    else: nkx = nk*nx
     if h.dimensionality==1: # the chain is the crystal, there is no k
-        gm = chain_blocks(h,0.,nx,energy,delta,error)[:,None,:,:]
+        gm = cell_blocks(hc,q,0.,nx,energy,delta,error)[:,None,:,:]
     elif h.dimensionality==2: # chain along y, momentum along x
         dxs = np.arange(-nx+1,nx) # the cell distances along x
         def f(k): # G(dx,dy) at this k, the phase of dx included
-            gy = chain_blocks(h,k,ny,energy,delta,error)
+            gy = cell_blocks(hc,q,k,ny,energy,delta,error)
             return np.exp(2j*np.pi*k*dxs)[:,None,None,None]*gy[None,:,:,:]
-        if mode=="renormalization": # the mesh of the nsuper=1 route
-            ks = np.linspace(0.,1.,nk,endpoint=False)
+        if mode=="renormalization": # the uniform mesh
+            ks = np.linspace(0.,1.,nkx,endpoint=False)
             gm = sum(f(k) for k in ks)/len(ks)
         else: # adaptive integration, as the nsuper=1 route does
             from .. import integration
@@ -83,6 +108,31 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
         raise NotImplementedError("the supercell Green's function is only "
                 "implemented for 1d and 2d Hamiltonians")
     return assemble(gm,nx,ny)
+
+
+def chain_range(h):
+    """The longest hopping along the last lattice vector, the direction of
+    the chain, in cells. Along the first lattice vector of a 2d crystal the
+    hoppings enter the Bloch phase of the chain at each k, and any range
+    is decimated as it is"""
+    if not h.is_multicell: h = h.get_multicell()
+    d = h.dimensionality-1 # the direction of the chain
+    return max([abs(int(t.dir[d])) for t in h.hopping
+                if np.max(np.abs(t.m))>1e-7],default=0)
+
+
+def cell_blocks(hc,q,k,n,energy,delta,error):
+    """chain_blocks of the unit cell, G_{m,0} for m = -n+1,...,n-1, from
+    the chain of the supercell hc of q unit cells along the chain, whose
+    blocks G_{M,0} hold G_{Mq+s,0} as their sub-block (s,0)"""
+    if q==1: return chain_blocks(hc,k,n,energy,delta,error)
+    nb = (n-1)//q + 2 # enough supercells to reach the distance n-1
+    big = chain_blocks(hc,k,nb,energy,delta,error)
+    dim = big.shape[-1]//q # the dimension of the unit cell
+    ms = np.arange(-n+1,n)
+    M,s = np.divmod(ms,q) # m = M q + s, with 0<=s<q
+    return np.array([big[Mi+nb-1,si*dim:(si+1)*dim,0:dim]
+                     for (Mi,si) in zip(M,s)])
 
 
 def chain_blocks(h,k,n,energy,delta,error):
