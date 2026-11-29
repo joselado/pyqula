@@ -360,12 +360,11 @@ In a trivial insulator the projected positions almost commute, $VUV^\dagger
 U^\dagger$ is close to the identity, and $B=0$. In a Chern insulator they
 cannot commute, and the phases of the eigenvalues of $VUV^\dagger U^\dagger$
 add up to $2\pi C$. Before the trace $U$ and $V$ are replaced by their
-unitary part, which keeps $B$ an integer. The difference with the Chern
-number of the k-space routines is of order $1/L$, with $L$ the size of the
-supercell, so in practice they agree as soon as the supercell is larger
-than the localization length. Note that $B$ is an integer for any sample,
-also a too small one, so check that it does not change with the size of
-the supercell.
+unitary part. $B$ is always an integer, because the determinant of
+$VUV^\dagger U^\dagger$ is real and positive. It is the Chern number when
+the supercell is larger than the localization length. In a smaller sample
+it can be a wrong integer, so check that it does not change with the size
+of the supercell.
 
 ```python
 from pyqula import geometry
