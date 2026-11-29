@@ -551,12 +551,26 @@ def _mesh_sum(h,ks,window,degeneracy_tol,term):
 def _sigma_grid(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
         tolerance=None,window=None):
     """Optical conductivity tensor as a plain sum over the uniform mesh"""
+    return _sigma_grid_channels(h,energies,nk,T,delta,
+            [(intraband,interband)],degeneracy_tol,window=window)[0]
+
+
+def _sigma_grid_channels(h,energies,nk,T,delta,channels,degeneracy_tol,
+        window=None):
+    """The grid conductivity for every (intraband,interband) switch pair of
+    channels, as an array (len(channels),len(energies),3,3). The channels
+    differ only in the occupation weights, so they share one
+    diagonalization of the mesh and one rotation of the velocities"""
     ks = _kmesh(h,nk)
-    def term(es,vs,scale): # the Kubo sum over the k-points of a slab
-        ratio,dE = _response_weights(es,T,degeneracy_tol*scale,
-                intraband=intraband,interband=interband)
+    def term(es,vs,scale): # the Kubo sums over the k-points of a slab
         parallel.set_num_threads() # set the number of threads for numba
-        return _sigma_sum(dE,ratio,vs,energies,delta)
+        out = []
+        for (intra,inter) in channels:
+            ratio,dE = _response_weights(es,T,degeneracy_tol*scale,
+                    intraband=intra,interband=inter)
+            out.append(_sigma_sum(dE,ratio,vs,energies,delta))
+            del ratio,dE # freed before the next channel
+        return np.array(out)
     sigma,cellvol = _mesh_sum(h,ks,window,degeneracy_tol,term)
     return sigma/(len(ks)*cellvol) # (1/V) sum_k, with V = N_k * V_cell
 
@@ -606,6 +620,18 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
         integration="grid",tolerance=1e-6,ewindow=None,nv=None,nc=None):
     """Kubo-Greenwood optical conductivity tensor, see
     conductivity.optical_conductivity for the documentation."""
+    window,integration,energies,T = _arguments(energies,T,delta,
+            integration,ewindow,nv,nc)
+    sigma = _integrations[integration](h,energies,nk,T,delta,intraband,
+            interband,degeneracy_tol,tolerance=tolerance,window=window)
+    if component is not None:
+        return energies,sigma[:,_index(component[0]),_index(component[1])]
+    return energies,sigma
+
+
+def _arguments(energies,T,delta,integration,ewindow,nv,nc):
+    """The band window, the integration name, the frequencies and the
+    temperature of optical_conductivity, checked and with their defaults"""
     from .kubowindow import get_window
     window = get_window(ewindow=ewindow,nv=nv,nc=nc)
     integration = keywords.canonical(integration,_integrations) # any case
@@ -616,11 +642,28 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     if energies is None: energies = np.linspace(0.,4.,100)
     energies = np.array(energies,dtype=np.float64)
     T = kubo_temperature(T,delta) # T=None is T=delta
-    sigma = _integrations[integration](h,energies,nk,T,delta,intraband,
-            interband,degeneracy_tol,tolerance=tolerance,window=window)
-    if component is not None:
-        return energies,sigma[:,_index(component[0]),_index(component[1])]
-    return energies,sigma
+    return window,integration,energies,T
+
+
+def optical_conductivity_parts(h,energies=None,nk=20,T=None,delta=0.1,
+        degeneracy_tol=1e-6,integration="grid",tolerance=1e-6,ewindow=None,
+        nv=None,nc=None):
+    """The interband and the intraband parts of optical_conductivity,
+    returned as (energies, sigma_inter, sigma_intra), each of shape
+    (len(energies),3,3), with the same keywords. With integration="grid"
+    both come from one diagonalization of the mesh; the other integrations
+    compute the two parts one after the other"""
+    window,integration,energies,T = _arguments(energies,T,delta,
+            integration,ewindow,nv,nc)
+    channels = [(False,True),(True,False)] # interband, intraband
+    if integration=="grid":
+        inter,intra = _sigma_grid_channels(h,energies,nk,T,delta,channels,
+                degeneracy_tol,window=window)
+    else:
+        inter,intra = [_integrations[integration](h,energies,nk,T,delta,
+                ia,ie,degeneracy_tol,tolerance=tolerance,window=window)
+                for (ia,ie) in channels]
+    return energies,inter,intra
 
 
 def _index(c):

@@ -1189,7 +1189,7 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
     would give an absorption growing as 1/w at w -> 0; divided by z it gives
     the static constant 1 + chi_0/epsilon_0, real at w = 0. So in the band
     modes the intraband part is divided by w and the interband part by
-    w + i delta (two calls of the conductivity, one per part). The KPM
+    w + i delta (the two parts come from the same bands). The KPM
     conductivity is a function of the real w, built by the Kramers-Kronig
     transform of the absorption, with no such real part, so it is divided by
     w, and w = 0 is not accepted there. In the band modes w = 0 gives the
@@ -1262,13 +1262,17 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
         intra = kwargs.pop("intraband",True)
         inter = kwargs.pop("interband",True)
         eps = np.zeros((len(energies),3,3),dtype=np.complex128)
-        if inter:
+        if inter and intra: # both parts from one diagonalization
+            s1,s0 = kubo.optical_conductivity_parts(h,energies=energies,
+                    **kwargs)[1:]
+        elif inter:
             s1 = optical_conductivity(h,energies=energies,intraband=False,
                     interband=True,**kwargs)[1]
-            eps = eps + 1j*fac*s1/z
-        if intra:
+        elif intra:
             s0 = optical_conductivity(h,energies=energies,intraband=True,
                     interband=False,**kwargs)[1]
+        if inter: eps = eps + 1j*fac*s1/z
+        if intra:
             zero = energies==0.
             if np.any(zero):
                 # sigma_intra(0) = D/delta, so fac sigma/delta is the size of

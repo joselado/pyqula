@@ -155,3 +155,41 @@ def test_dielectric_function_arguments_are_checked():
     h1 = geometry.chain().get_hamiltonian(has_spin=False)
     with pytest.raises(NotImplementedError,match="volume"):
         h1.get_dielectric_function(energies=[1.])
+
+
+@pytest.mark.parametrize("window",[None,dict(nv=2,nc=2)])
+def test_band_parts_from_one_diagonalization(window,monkeypatch):
+    """In the band modes the interband and intraband parts are divided by
+    different frequencies. They differ only in the occupation weights, so
+    the grid integration takes both from one diagonalization of the mesh:
+    epsilon is the same as built from two separate calls of
+    optical_conductivity, one per part, and without a band window the
+    bands of every k-point are asked for once only"""
+    from pyqula import conductivity
+    from pyqula.conductivitytk import kubo, shg
+    g = geometry.honeycomb_lattice().get_supercell(2)
+    h = g.get_hamiltonian(has_spin=True)
+    h.add_rashba(0.2)
+    h.add_exchange([0.,0.,0.3])
+    h.add_sublattice_imbalance(0.2)
+    h.shift_fermi(0.4) # a metal, so that the Drude part is finite
+    ws = np.array([0.5,1.,2.,3.])
+    kw = dict(nk=8,delta=0.1,T=0.1)
+    if window is not None: kw.update(window)
+    s1 = conductivity.optical_conductivity(h,energies=ws,intraband=False,
+            **kw)[1]
+    s0 = conductivity.optical_conductivity(h,energies=ws,interband=False,
+            **kw)[1]
+    assert np.max(np.abs(s0)) > 1e-3*np.max(np.abs(s1)) # both parts enter
+    fac = shg._e_over_eps0/(1e-10*1.)/2.
+    w = ws[:,None,None]
+    ref = np.eye(3) + 1j*fac*s1/(w+0.1j) + 1j*fac*s0/w
+    asked = [] # k-points of every call for bands and velocities
+    bands = kubo._bands_and_velocities
+    def recorded(h,ks,**kwargs):
+        asked.append(len(ks))
+        return bands(h,ks,**kwargs)
+    monkeypatch.setattr(kubo,"_bands_and_velocities",recorded)
+    eps = conductivity.dielectric_function(h,energies=ws,thickness=2.,**kw)[1]
+    assert np.max(np.abs(eps-ref)) < 1e-12*np.max(np.abs(ref))
+    if window is None: assert sum(asked)==8*8 # one pass over the mesh
