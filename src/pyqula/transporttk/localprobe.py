@@ -406,8 +406,9 @@ def get_dos_bulk(self,operator="electron",**kwargs):
     g11 = gauss_inverse(g,1,1)
     O = self.H.get_operator(operator)
     if O is not None:
-        O = O*self.H.get_operator("site",index=0) # on a single site
-        O = O.get_matrix() # get the matrix
+        # g11 is the block of the probed site self.i, so the operator is
+        # restricted to that same block of the unit cell
+        O = local_hamiltonian(self.H,O.get_matrix(),i=self.i)
         g11 = O@g11
     return -np.trace(g11.imag)/np.pi
 
