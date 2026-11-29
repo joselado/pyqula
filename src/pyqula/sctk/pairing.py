@@ -137,6 +137,11 @@ def pairing_generator(self,delta=0.0,mode="swave",d=[0.,0.,1.],
     deltaf = get_callable(delta) # callable for the amplitude
     df = get_callable(d) # callable for the d-vector
     if callable(mode):
+        if len(kwargs)>0:
+            raise TypeError("a pairing given as a callable mode got "
+              +"unexpected keyword argument(s) "+str(sorted(kwargs))+"; "
+              +"besides mode it takes delta and rcut, and the callable "
+              +"itself sets the symmetry and the range")
         weightf = mode # mode is a function returning a 2x2 pairing matrix
         rcut = callable_range(self,rcut) # every pair beyond it is zero
     else:
