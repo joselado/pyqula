@@ -613,6 +613,112 @@ them. Not tried: a partially polarized ferromagnet, a tilted state in the
 radius study (the validation is tilted), 2D metals, and the cost at $T>0$ (no projection,
 so it is the bare operator's 0.11 to 0.16 µs per entry).
 
+### The cost of the projection
+
+Measured on 29 November 2026, on the honeycomb Neel state of above (U=4), on one pinned
+core while other single-core jobs ran, so the times are upper bounds and only their ratios
+count. The responses are those of the tables above: $\delta=0.1$, the smallest $q$ of the
+cell, the error relative to the peak of the untruncated response, below the gap meaning
+$\omega$ up to three broadenings under it.
+
+**What was slow.** The code formed $PXQ+QXP$ with four sparse products. Two of them give
+$PXQ$ and $QXP$ on three radii, and only the pattern (one radius) was kept at the end.
+
+**What was tried.**
+
+- *Masked.* $f(X)=PX+XP-2PXP$, with $PX$ and $XP$ by scipy (two radii) and $PXP$ summed
+  only on the pattern by a numba loop. The same operator, to 5e-16.
+- *Kernel.* $f(X)=PX+(1-2P)XP$ in one numba loop over the rows: row $i$ of $PX$ goes into
+  a work array, and for each pattern entry $(i,j)$ one sum over the ball of $j$ gives
+  $((1-2P)XP)_{ij}$. No matrix on two or three radii is stored. The same operator, to
+  5e-16. It costs two multiplications per orbital of the ball, per stored entry.
+- *Truncated.* $PX$ cut to the pattern before the second product. Not the same operator
+  (6e-2 on a random vector).
+- *Once.* The projection after $L$ only, $f\circ L_0$ instead of $f\circ L_0\circ f$.
+- *Twice*, $f\circ f$ on each side, and the McWeeny polish $3f^2-2f^3$ of the
+  superoperator, to push $f$ nearer to a projector.
+
+Time of one application, in µs per stored entry:
+
+| cell, radius | 72, 4 | 200, 4 | 200, 6 | 200, 8 | 800, 4 | 800, 6 |
+|---|---|---|---|---|---|---|
+| stored entries | 8928 | 24800 | 51200 | 87200 | 99200 | 204800 |
+| explicit products (before) | 1.7 | 2.6 | 3.5 | 3.7 | 6.2 | 10.4 |
+| masked | 1.0 | 1.2 | 1.7 | 2.2 | 2.7 | 3.9 |
+| kernel | 0.68 | 0.69 | 1.2 | 3.5 | 0.87 | 2.9 |
+| kernel, once | 0.40 | 0.40 | 0.66 | 1.8 | 0.50 | 1.5 |
+| no projection | 0.15 | 0.12 | 0.11 | 0.19 | 0.27 | 0.25 |
+
+The explicit products grow with the three-radii ball, so they get worse as the cell grows:
+from 2.6 to 6.2 µs at 4 hops between 200 and 800 sites, where the kernel stays at 0.7 to
+0.9. On the 800-site cell the kernel is 7 times faster at 4 hops and 3.6 times at 6. At 8
+hops on the 200-site cell three radii already cover the whole cell, the explicit products
+are cheap there, and the kernel is not faster; that cell is too small to judge 8 hops. The
+kernel still costs 3 to 12 times the operator without the projection at 4 to 6 hops,
+since $PXP$ formed this way is $N b^2$ work for a ball of $b$ orbitals.
+
+A whole response on the 200-site cell with the kernel, against the times of the record.
+The rows of the explicit products and of no projection are from the run of 28 November,
+under another load; the table per application above is the comparison within one run.
+
+| radius (hops) | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|
+| explicit products (s) | 102 | 185 | 287 | 391 | 520 |
+| kernel (s) | 36 | 73 | 139 | 220 | 439 |
+| no projection (s) | 5 | 7 | 10 | 13 | 16 |
+| below the gap, kernel | 0.37 | 6.5e-2 | 4.4e-2 | 3.5e-3 | 4.6e-3 |
+
+So a whole response is 2 to 3 times faster at 4 to 7 hops on this cell, and 1.2 times at
+8, where three radii cover the cell. On a larger cell the gain is the one per application
+on 800 sites. The errors are those of the record to the digits shown, as they must be for
+the same operator. The untruncated reference does not need the projection: with an exact $\rho_0$
+the drive stays in the particle-hole space, and on the 72-site cell the two references
+agree to 3e-15. Without it the reference took 30 s on the 200-site cell, against 1213 s.
+
+**The approximate variants are not better.** On the 72-site cell (gap 2.69, below the gap
+means $\omega<2.38$), with the largest $|\mathrm{Im}\,\omega|$ of the dense spectrum at 2
+and 3 hops (a blank is not measured):
+
+| radius | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|
+| kernel (exact $f\circ L_0\circ f$), below the gap | 1.0 | 0.35 | 0.51 | 4.6e-3 |
+| Im | 1.2e-2 | 2.2e-3 | 5.5e-3 (record) | |
+| truncated, below the gap | 0.98 | 0.19 | 0.44 | 1.4e-2 |
+| Im | 4.2e-2 | 1.4e-2 | | |
+| once, below the gap | 1.0 | 0.40 | 0.36 | 8.1e-3 |
+| Im | 2.2e-2 | 1.5e-2 | | |
+| truncated and once, below the gap | 0.98 | 0.27 | 0.31 | 4.2e-3 |
+| Im | 3.9e-2 | 1.3e-2 | | |
+| no projection, below the gap | 0.99 | diverges | 5.6e-2 | 0.17 |
+| Im | 5e-15 | 0.13 | | |
+| twice, below the gap | diverges | 0.25 | | |
+| Im | 2.8e-2 | 4.9e-3 | | |
+| McWeeny polish, below the gap | 1.1 | 0.43 | | |
+| Im | 9.6e-3 | 1.6e-3 | | |
+
+The 72-site cell is too small for the error below the gap to be smooth in the radius (8
+hops would hold the whole cell), so the ranking of the errors means little below 5 hops.
+The imaginary parts are clearer: every approximation raises the largest Im by 2 to 7
+times, at the radii where the exact projection already has too much. Applying the
+projection once halves the cost and raises Im by 2 to 7 times. Applying it twice on each
+side makes Im worse too (2.8e-2 and 4.9e-3). The McWeeny polish $3f^2-2f^3$ is the only
+one that lowers Im, by 20 to 30 percent (9.6e-3 and 1.6e-3), at three times the cost of
+the projection, and the error below the gap does not improve. So the exact projection
+stays, now as the kernel, and no keyword was added.
+
+**A cheap probe of Im does not work.** The largest $\|T_n(L/s)b\|/\|b\|$ over 4000
+Chebyshev steps from the spin drive was 1.0 to 1.9 for every projected variant, also for
+the ones with Im 1.3e-2 to 4.2e-2, and $10^{29}$ without the projection at 3 hops (Im
+0.13). Presumably the drive has little weight on the complex modes. Either way, a bounded
+recursion does not prove a real spectrum. Im on the 200-site cell is still not measured; it needs a dense eig of
+36800 to 51200 entries, or a shift-and-invert Arnoldi.
+
+**Still open.** The kernel is serial; its rows are independent, so a numba `prange` over
+rows with a work array per thread is the obvious next step. A projection whose cost does
+not grow as $b^2$ per row would need a structure that the truncation keeps by itself, for
+example writing the truncated operator as $L=JK$ with $J$ the commutator with $\rho_0$ and
+$K$ Hermitian, which would also give a real spectrum whenever $K$ is positive. Not tried.
+
 ## 3. Kondo and spinon mean fields on the sparse KPM engine
 
 **Idea.** The Read-Newns mean field of the Kondo lattice is a quadratic Hamiltonian with

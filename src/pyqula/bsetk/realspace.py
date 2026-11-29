@@ -29,9 +29,18 @@
 # and after L. On Neel chains it removed every complex frequency and the
 # response converged exponentially with the radius; on a honeycomb Neel
 # state small complex frequencies remain (Im up to 1e-2 at 2 to 4 hops) and
-# the response below the gap reaches a few 1e-3 only from 7 hops on, at 20
-# to 30 times the cost of the operator without it. Inside the particle-hole
-# continuum X is not short ranged, and the error is set by the broadening. The measurements are in
+# the response below the gap reaches a few 1e-3 only from 7 hops on. Inside
+# the particle-hole continuum X is not short ranged, and the error is set by
+# the broadening.
+#
+# The cost of the projection. Written as f(X) = P X + (1 - 2P) X P, it needs
+# P X P only on the pattern. The kernel _particle_hole builds one row of
+# P X (two radii) at a time and sums only the pattern entries of the second
+# product, so the three-radii matrix P X P of the explicit sparse products
+# never forms. It costs two multiplications per orbital of the ball, per
+# stored entry: 3 to 12 times the operator without the projection at 4 to 6
+# hops in 2D, where the explicit products cost 20 to 40 times. The
+# measurements are in
 # future_development/method_combinations.md, candidate 2.
 #
 # The response to a probe B measured with A,
@@ -47,9 +56,40 @@
 # which is what a complex frequency would do.
 import numpy as np
 import scipy.sparse as sp
+from numba import njit
 
 from . import chebyshev
 from .interaction import interaction_channels, V2dict
+
+
+@njit(cache=True)
+def _particle_hole(ptr, ind, x, p, pt, n):
+    """f(X) = P X Q + Q X P = P X + (1 - 2P) X P on the pattern (ptr, ind),
+    with X, P and P^T given as their values on the pattern. Row i of P X
+    (two radii) is built in a work array and only the pattern entries of
+    the second product are summed, so P X P on three radii never forms.
+    P_kj is read from row j of P^T, so the pattern must be symmetric, which
+    a pattern of hops on the site graph is"""
+    out = np.zeros(len(ind), dtype=np.complex128)
+    px = np.zeros(n, dtype=np.complex128) # row i of P X
+    xr = np.zeros(n, dtype=np.complex128) # row i of X
+    for i in range(n):
+        for a in range(ptr[i], ptr[i+1]):
+            l = ind[a]
+            xr[l] = x[a]
+            for b in range(ptr[l], ptr[l+1]): px[ind[b]] += p[a]*x[b]
+        for a in range(ptr[i], ptr[i+1]):
+            j = ind[a]
+            s = 0j # ((1 - 2P) X P)_ij, P_kj read from row j of P^T
+            for b in range(ptr[j], ptr[j+1]):
+                k = ind[b]
+                s += (xr[k] - 2.*px[k])*pt[b]
+            out[a] = px[j] + s
+        for a in range(ptr[i], ptr[i+1]): # reset the work arrays
+            l = ind[a]
+            xr[l] = 0.
+            for b in range(ptr[l], ptr[l+1]): px[ind[b]] = 0.
+    return out
 
 
 def _fold(md):
@@ -218,6 +258,11 @@ class TruncatedTDHF():
                 kpm_radius=kpm_radius, temperature=self.temperature)
         self.Q = (sp.identity(self.n, dtype=np.complex128, format="csr")
                 - self.rho).tocsr()
+        # P and P^T as values on the pattern, for the projection kernel
+        self._ptr = self.indptr.astype(np.int64)
+        self._ind = self.indices.astype(np.int64)
+        self._p = self.vector(self.rho)
+        self._pt = self.vector(self.rho.T)
         self.scale = None
 
     # vectors on the pattern <-> sparse matrices
@@ -253,20 +298,27 @@ class TruncatedTDHF():
             out = out + Vc
         return out.tocsr()
 
+    def project_vector(self, x):
+        """The particle-hole part P X Q + Q X P of the X on the pattern
+        whose values are x, on the pattern"""
+        if not self.project: return x
+        return _particle_hole(self._ptr, self._ind, np.ascontiguousarray(x,
+                dtype=np.complex128), self._p, self._pt, self.n)
+
     def annihilate(self, X):
-        """The particle-hole part P X Q + Q X P, on the pattern"""
+        """The particle-hole part P X Q + Q X P of the pattern part of X"""
         if not self.project: return X
-        return self.restrict(self.rho@X@self.Q + self.Q@X@self.rho)
+        return self.matrix(self.project_vector(self.vector(X)))
 
     def apply_matrix(self, X):
-        X = self.annihilate(X)
-        V = self.mean_field(X)
-        Y = self.H@X - X@self.H + V@self.rho - self.rho@V
-        return self.annihilate(self.restrict(Y))
+        return self.matrix(self.apply(self.vector(X)))
 
     def apply(self, x):
         """L on a vector of values on the pattern"""
-        return self.vector(self.apply_matrix(self.matrix(x)))
+        X = self.matrix(self.project_vector(x))
+        V = self.mean_field(X)
+        Y = self.H@X - X@self.H + V@self.rho - self.rho@V
+        return self.project_vector(self.vector(Y))
 
     def dense(self):
         """The operator as a dense matrix on the pattern, for small systems"""

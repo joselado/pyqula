@@ -864,8 +864,13 @@ already reached once.
   response converges with the radius at about the error of the truncated
   density matrix: on chains from 2 to 4 hops, on the honeycomb lattice from
   7. Inside the continuum the error is set by the broadening. The
-  particle-hole projection is needed, costs 20 to 30 times the bare
-  operator, and still leaves small complex frequencies in 2D. The Goldstone
+  particle-hole projection is needed and still leaves small complex
+  frequencies in 2D. Formed with explicit sparse products it cost 20 to 30
+  times the bare operator; a numba kernel that sums only the pattern
+  entries of P X P gives the same operator at 2 to 7 times less (3 to 12
+  times the bare one), while the cheaper approximations tried (one
+  projection per application, P X cut to the pattern) raise the imaginary
+  parts and were not kept. The Goldstone
   residual turned out not to decide anything: without the projection it
   vanishes whenever a translation and an inversion of the state cancel the
   edge of the ball, which is derived there. On the non-collinear

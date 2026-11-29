@@ -27,7 +27,9 @@ checked here:
     a nonmagnetic one, and truncated it converges with the radius;
   - without the projection the Goldstone residual is the dropped edge of
     the ball, -[G, R([H, rho_out])], and it vanishes at every radius when a
-    translation and an inversion of the state cancel that edge.
+    translation and an inversion of the state cancel that edge;
+  - the projection kernel, which sums only the pattern entries of P X P,
+    gives the restriction of the explicit sparse products.
 """
 import numpy as np
 import pytest
@@ -444,3 +446,17 @@ def test_the_unprojected_goldstone_residual_vanishes_by_symmetry(kw, exact):
             for R in (1, 2, 3)]
     if exact: assert max(res) < 1e-9
     else: assert min(res) > 1e-6
+
+
+@pytest.mark.parametrize("radius", [3, None])
+def test_the_projection_kernel_is_the_explicit_product(radius):
+    """The kernel forms only the pattern entries of P X Q + Q X P; it must
+    give the restriction of the explicit sparse products, which reach three
+    radii. The state is tilted, so rho0 is not symmetric and a P read where
+    P^T is meant would show"""
+    T = TruncatedTDHF(_tilted(_neel(20, U=4.0, J1=1.0)), radius=radius)
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=T.size) + 1j*rng.normal(size=T.size)
+    X = T.matrix(x)
+    ref = T.vector(T.rho@X@T.Q + T.Q@X@T.rho)
+    assert np.max(np.abs(T.project_vector(x) - ref)) < 1e-12*np.max(np.abs(ref))
