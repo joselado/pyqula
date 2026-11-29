@@ -103,10 +103,11 @@ def _branch_arrays(ht, energy):
 
 
 def _logG(logt, A, D, C, gl, gr, R):
-    """log of didv_BdG's conductance formula (ree.shape[0]-Ree+Reh),
-    restricted to the T-dependent tail -- see this module's docstring
-    for why selfenergies (baked into A, D, gl, gr, all T-independent
-    constants here) don't need to be inside this traced function."""
+    """log of didv_BdG's conductance formula (2*Reh+Te, see
+    transporttk.didv.btk_probabilities), restricted to the T-dependent
+    tail -- see this module's docstring for why selfenergies (baked into
+    A, D, gl, gr, all T-independent constants here) don't need to be
+    inside this traced function."""
     n = A.shape[0]
     half = n//2
     iden_n = jnp.eye(n, dtype=jnp.complex128)
@@ -115,15 +116,18 @@ def _logG(logt, A, D, C, gl, gr, R):
     M = jnp.block([[A, off], [jnp.conj(off).T, D]])
     Minv = jnp.linalg.inv(M)
     g11 = Minv[:n, :n]
+    g12 = Minv[:n, n:]
     s00 = -iden_n + 1j*gl@g11@gl  # reflection block, Fisher-Lee
+    s01 = 1j*gl@g12@gr  # transmission into the probe, Fisher-Lee
     Rh = jnp.conj(R).T
     rr = R@s00@Rh  # reorder into (electron,hole) block form
-    ree = rr[0:half, 0:half]
     reh = rr[0:half, half:n]
-    Ree = jnp.trace(jnp.conj(ree).T@ree)
-    Reh = jnp.trace(jnp.conj(reh).T@reh)
-    G = (half - Ree + Reh).real
-    return jnp.log(G)
+    te = (R@s01)[0:half, :]  # electron rows of the transmission
+    # |z|^2 as Re(conj(z) z), whose gradient is finite at z=0, where the
+    # gradient of abs is not
+    Reh = jnp.sum(jnp.real(jnp.conj(reh)*reh))
+    Te = jnp.sum(jnp.real(jnp.conj(te)*te))
+    return jnp.log(2*Reh + Te)
 
 _grad_logG = jax.jit(jax.grad(_logG, argnums=0))
 _logG_jit = jax.jit(_logG)
@@ -150,12 +154,9 @@ def _reference_G(ht, energy, T, delta, selfl, selfr):
     finally:
         ht.reuse_selfenergy = prev_flag
         ht._selfenergy_cache = prev_cache
-    r = ht.get_reflection_normal_lead(s)
-    ree = ht.get_eh_sector(r, i=0, j=0)
-    reh = ht.get_eh_sector(r, i=0, j=1)
-    Ree = np.trace(dagger(ree)@ree)
-    Reh = np.trace(dagger(reh)@reh)
-    return (ree.shape[0] - Ree + Reh).real
+    from .didv import btk_probabilities
+    Reh, Te = btk_probabilities(ht, s)
+    return 2*Reh + Te
 
 
 def kappa_branch(ht, energy=0.0, T=None):
@@ -177,7 +178,9 @@ def kappa_branch(ht, energy=0.0, T=None):
 
     G_jax = float(jnp.exp(_logG_jit(logt, *args)))
     G_ref = _reference_G(ht, energy, T, delta, selfl, selfr)
-    if not np.isclose(G_jax, G_ref, rtol=_reference_rtol, atol=1e-10):
+    # relative only: with an absolute floor of 1e-10 the check passed
+    # anything once G < 1e-10, deep in a gap (bug_audit_10.md, finding 7)
+    if not np.isclose(G_jax, G_ref, rtol=_reference_rtol, atol=0.):
         raise RuntimeError(
             f"kappa_jax G(T)={G_jax} disagrees with reference get_smatrix "
             f"G(T)={G_ref} beyond rtol={_reference_rtol} -- likely "
