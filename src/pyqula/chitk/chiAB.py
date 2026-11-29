@@ -629,8 +629,11 @@ def chiAB_matrix_ksum(h,ks,q,omegas,A,B,T,delta):
     over kpoints"""
     # this function is currently only implemented for spinful
     # a spinless and Nmabu implementation needs to be done
-    if h.has_eh: raise NotImplementedError("Not implemented for Nambu")
-    if not h.has_spin: raise NotImplementedError("Not implemented for spinless")
+    if h.has_eh: raise NotImplementedError("the full-matrix response "
+            "chiAB_matrix_ksum is not implemented for a Nambu Hamiltonian "
+            "(h.has_eh)")
+    from .. import check
+    check.require_spin(h,"the full-matrix response chiAB_matrix_ksum")
     hk = h.get_hk_gen() # get generator
     n = h.intra.shape[0] # shape
     nk = len(ks) # number of kpoints

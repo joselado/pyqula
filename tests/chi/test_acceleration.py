@@ -49,3 +49,14 @@ def test_chi_with_a_single_operator_is_refused():
     h = geometry.chain().get_hamiltonian()
     with pytest.raises(ValueError, match="both operators"):
         chiAB_q(h, A="sx", energies=np.array([0.2]), nk=4, q=[0.1, 0., 0.])
+
+
+def test_the_accelerated_full_matrix_refuses_a_spinless_hamiltonian():
+    """The guard goes through check.require_spin, whose message names the
+    remedy, instead of a NotImplementedError saying only 'spinless'"""
+    import pytest
+    from pyqula.chitk.chiAB import chiAB_matrix_ksum
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    with pytest.raises(ValueError, match="spinful"):
+        chiAB_matrix_ksum(h, [[0., 0., 0.]], [0.1, 0., 0.],
+                np.array([0.1]), None, None, 0.01, 0.01)
