@@ -39,7 +39,7 @@ def get_klist(g,ns,nk=100,write=None):
         k0 = kv[i] # first vector
         knorm = np.sqrt(kn.dot(kn)) # norm
         nki = int(nk*knorm) # number of points
-        kinds.append(nki+sum(kinds)) # store
+        kinds.append(kinds[-1]+nki) # index of the next vertex
         dk = np.linspace(0.,1.,nki,endpoint=False) # create increment
         for ik in dk:
             ks.append(k0 + ik*kn) # new vector
