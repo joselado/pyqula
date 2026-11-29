@@ -136,13 +136,46 @@ work. This file keeps what was fixed, what was measured, and what is still open.
   and `test_one_coincidental_estimate_does_not_end_the_refinement` in
   `tests/keldysh/test_adaptive_quad_batch.py`. Left open: two levels can
   still agree by coincidence on a narrow enough peak, so this makes the
-  failure much rarer, not impossible; the epsrel=1e-3 of the quasienergy
-  integral is fixed inside `dc_current` and does not follow `tol`; and the
-  finite difference still amplifies a 1e-3 error of the current by Ip/(Ip-Im):
-  at this point a 1e-3 error of I=0.067 over 2dv=5.5e-3 is 1.2e-2 against
-  G=0.32, about 4%, so the tolerance bounds dI/dV to that, not to `tol`
-  (the measured gap between the loose and the tight setting is now 2e-4). The figure was not regenerated, since it already uses the tight
-  setting.
+  failure much rarer, not impossible. The figure was not regenerated, since
+  it already uses the tight setting.
+  Update, 29 November 2026: the relative tolerance of the quasienergy
+  integral now follows `tol`, as epsrel=min(1e-3,tol)
+  (`_quadrature_epsrel` in `keldyshtk/current.py`), for `"adaptive"` and
+  `"adaptive_scipy"`; `"fixed"` has no tolerance. Before, it was 1e-3 for
+  any `tol`. The default tol=1e-3 gives the same numbers bit for bit
+  (checked with `==` on the current and dI/dV of the four cases below),
+  and a looser tol keeps 1e-3. The error of dI/dV, measured at fixed nmax
+  against a fine composite Gauss-Legendre reference (panel width 1e-3, 24
+  points), with the nodes of the pair Ip, Im in brackets:
+
+  | case | Ip/(Ip-Im) | epsrel 1e-3 | 1e-4 | 1e-5 |
+  |---|---|---|---|---|
+  | normal-normal, T=0.6, eV=0.3, nmax=20 | 51 | 4.5e-5 (126) | 7.3e-6 (210) | 2.2e-7 (336) |
+  | STM tip, eV=0.2725, nmax=32 | 39 | 4.6e-5 (1302) | 1.2e-6 (1554) | 1.1e-6 (1848) |
+  | SC-SC, Delta=0.1, T=0.3, eV=0.15, nmax=40 | 27 | 1.3e-6 (1974) | 1.3e-6 (2058) | 1.8e-7 (2268) |
+  | SC-SC, Delta=0.3, T=0.5, eV=0.18, nmax=40 | 10 | 1.5e-8 (1554) | 6.5e-7 (1932) | 1.8e-7 (2184) |
+
+  The reference is good to 2e-7 on the first two cases (checked against
+  width 2e-3 and 16 points) and only to 3e-5 on the last one. On the third
+  one the coarser reference was 1.5e-3 off, and the fine one agrees with
+  the adaptive rule to 1e-6 but was not refined a third time. End to end,
+  with the adaptive sideband loop, tol=1e-4 costs 315 to 483 nodes and
+  0.40 to 0.65 s for dI/dV on the normal-normal junction, 5439 to 6867
+  nodes and 12.1 to 15.3 s on the second SC-SC case, 6909 to 6993 nodes on
+  the first one, and 4725 to 5061 nodes and 6.3 to 7.3 s on the STM tip,
+  where dI/dV moves from 0.3191234 to 0.3191091. The converged nmax of the
+  current does not move in any of them. At the tol=5e-4 of the figure, dI/dV at
+  eV=0.2725 moves by 2e-7, so the figure was not regenerated.
+  The worst-case bound above (a 1e-3 error of I times Ip/(Ip-Im), about
+  4%) does not happen in these cases: at epsrel=1e-3 the real error of the
+  current is 1e-6 to 1e-8, far below the target, and dI/dV is within
+  5e-5. So `keldysh_didv` does not tighten the integral by the
+  amplification. That factor is about V/(2dv)=50 for the default dv and is
+  known before the call, and epsrel=tol/50 would cost 15% to 2.7 times more
+  nodes (the 1e-5 column), but it would change the default dI/dV by up to
+  5e-5 for no measured gain, so it was not built. Test:
+  `tests/keldysh/test_quadrature_follows_tol.py`, which fails with the old
+  rule (dI/dV at tol=1e-5 is 4.5e-5 from the reference).
 
 - The Berry curvature density in energy (quantum-geometry page) reaches the
   Chern number only slowly as delta goes down. The first numbers (plateau

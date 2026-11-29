@@ -698,7 +698,8 @@ already reached once.
   error, the scipy solvers, the whole-zone Berry curvature window and the
   path method, the kappa sign guard, the temperature at which a mean-field
   Hamiltonian is read, the dk of the Berry density, the q-paths filled
-  with nq points, the Keldysh panel confirmation, the slow TDHF mean
+  with nq points, the Keldysh panel confirmation and the quasienergy
+  tolerance that follows tol, the slow TDHF mean
   field), the S^zS^z chain that needs a small T, and the broadened Chern
   density, now closed on the real axis with exact_at. The README impurity
   figures were regenerated after the nsuper>1 repair, and the stale YSR
