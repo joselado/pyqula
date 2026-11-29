@@ -85,7 +85,7 @@ Speed, $S/t_sublat_speed.py: honeycomb sites=200 0.26s vs 0.010s; sites=800 6.29
 
 ## 5. optimization, high: `src/pyqula/topologytk/topologicalsector.py:58`
 
-Status: open.
+Status: done in 63f1b793. 44 to 129 times faster on the default mesh; operator_gap and _check_insulator still diagonalize their own meshes.
 
 The split Chern numbers (h.get_spin_chern, h.get_mirror_chern, split_chern, get_chern_operator_sign_sector) cost about 100x more than they need to. Each sector goes through mesh_chern with an os_gen, which use_berry_curvature_mesh refuses, so every plaquette rediagonalizes its 4 corners (4*nk^2 full eighs per sector, twice). On top of that, each corner runs filter_state twice: one disentangle_manifold over the energy operator, which re-diagonalizes states that are already eigenstates, and one over the operator. Each of those calls algebra.get_representation, a Python double loop.
 
@@ -137,7 +137,7 @@ Output (square 30x30, Jij=[1,0.3], field, random angles):
 
 ## 8. optimization, high: `src/pyqula/chitk/chiAB.py:214`
 
-Status: open.
+Status: done in 10d153cd. 9 to 43 times faster with the default site projectors; a user projs= keeps the old loop. mode="diagonal" was not timed.
 
 chiAB_q(mode="trace"), which is the mode h.get_chi() uses, calls chiAB_jit once per site projector. Each call recomputes the O(n^3) transforms A@ws2.T and B@ws1.T and the O(n^3) matrix-element sums. With the default site projectors (projs=None), one transform per k-point is enough: the per-site elements come from slicing the orbitals of each site, and the site average can be taken on <a|P_iA|b><b|P_iB|a> before the Lindhard contraction, since the contraction is linear in it. The cost per k drops from O(N n^3 + N n^2 nw) to O(n^3 + n^2 nw). simplexchi already does this for integration="triangle" (bug_audit_7), but the default grid path never got it. mode="diagonal" (chiAB.py:217-218) has the same per-site transform and takes the same fix; that case was not timed.
 
@@ -225,7 +225,7 @@ All the qtci routes (density matrix, DOS, LDOS, conductivity, BSE qtt, Fermi sur
 
 ## 13. optimization, high: `src/pyqula/bsetk/solve.py:213`
 
-Status: open.
+Status: done in 2646e4c6. 2.4 to 2.6 times faster at 576 pairs; with vectors=False the amplitudes are None.
 
 BSE.solve always computes eigenvectors, and in the full problem it also runs the triangular back-solve, even when only energies are used. exciton_bands (bands.py:67, tda=False by default), exciton_energies, exciton_binding_energies and the bounds pass of _qpath_map read only get_energies. An energies-only path (eigh with eigvals_only=True after the same Cholesky, skipping solve_triangular) gives the same energies to 1e-13. It is 2.4 to 2.9 times faster on the full problem and 2 to 3.8 times on TDA, and the eigensolve is nearly the whole call.
 
@@ -645,7 +645,7 @@ The rest is unchanged.
 
 ## 41. optimization, medium: `src/pyqula/bsetk/solve.py:173`
 
-Status: open.
+Status: done in 222e3716. 2.1 to 2.7 times faster for a screened TDA at 576 pairs; under TDA b.Abar and b.B are now None.
 
 With tda=True the dense solver still builds all three blocks A, Abar and B through build_blocks, but solve() and get_matrix() use only A. The two extra blocks are pure wasted work, plus two extra npair^2 arrays of memory. The waste is largest with screening, where each block is the numba direct_block loop. Separately, at Q=0 Abar is identical to A (elA is el, and W(-0)=W(0) is real), so the full problem builds it twice.
 
@@ -1058,7 +1058,7 @@ get_vev and get_magnetization (line 1220) build one N x N sparse projector per s
 
 ## 72. optimization, low: `src/pyqula/bsetk/spectral.py:317`
 
-Status: open.
+Status: done in 5ca9aff5. 1.5 to 1.9 times faster over 3 q-points at 576 pairs.
 
 With energies=None, _qpath_map builds the full solver at every q-point twice: once for the bounds of the energy window and once for the probe. For method='dense' that is two complete BSE diagonalizations, eigenvectors included, per q-point. The docstring of exciton_structure_factor mentions this, but nothing requires it: the solver objects of the bounds pass can be kept and reused, or the bounds pass can use energies only.
 
