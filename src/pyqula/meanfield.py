@@ -305,7 +305,7 @@ def _random_on_pattern(h,m,key):
 
 
 def _guess_dimerization(h,h0,fun,mode):
-    return guess(h,mode="random",fun=fun)
+    return guess(h,mode="random",fun=_number(fun,mode))
 _guess_dimerization.default_fun = 1.0
 
 def _guess_kekule(h,h0,fun,mode):

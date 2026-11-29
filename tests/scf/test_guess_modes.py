@@ -119,6 +119,16 @@ def test_every_guess_scales_with_its_amplitude(mode):
         assert np.max(np.abs(b[d] - 2.*a[d])) < 1e-12, (mode, d)
 
 
+@pytest.mark.parametrize("mode", ["CDW", "random", "randomXY",
+                                  "dimerization"])
+def test_guesses_that_take_a_number_refuse_a_function(mode):
+    """These guesses scale a fixed pattern, so their amplitude is a number;
+    a function of position was ignored without a word"""
+    h = _hamiltonian_for(mode)
+    with pytest.raises(TypeError, match="'"+mode+"' guess takes a number"):
+        meanfield.guess(h, mode=mode, fun=lambda r: 0.1)
+
+
 @pytest.mark.parametrize("mode", ["CDW", "random", "randomXY"])
 def test_guesses_without_fun_keep_their_unit_amplitude(mode):
     """Without fun these guesses keep the amplitude one they always had,
