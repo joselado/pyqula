@@ -36,6 +36,7 @@ handedness = {
     "square_lattice_bipartite": +1,
     "tetrahedral_lattice": +1,
     "triangular_lattice": +1,
+    "triangular_lattice_pentapartite": +1,
     "triangular_lattice_tripartite": +1,
     # three dimensions
     "cubic_diamond_lattice": +1,
@@ -50,9 +51,9 @@ handedness = {
 }
 
 # functions of lattices.py that build no geometry with their defaults:
-# get_geometry is a lookup, and triangular_lattice_pentapartite raises
-# (29 November 2026). sierpinski builds a 0D cluster, which the table skips
-not_built = {"get_geometry", "triangular_lattice_pentapartite"}
+# get_geometry is a lookup. sierpinski builds a 0D cluster, which the table
+# skips anyway
+not_built = {"get_geometry"}
 
 
 def orientation(g):

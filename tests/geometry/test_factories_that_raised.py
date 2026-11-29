@@ -39,3 +39,70 @@ def test_sierpinski_default_equals_triangular_mode():
 def test_sierpinski_unknown_mode_names_it():
     with pytest.raises(ValueError, match="'triangle'"):
         geometry.sierpinski(mode="triangle")
+
+
+def test_pentapartite_cell_has_five_sites():
+    """five sites in a cell of five times the primitive area, two lattice
+    vectors of equal length, and the six first neighbors of the triangular
+    lattice around every site"""
+    g0 = geometry.triangular_lattice()
+    g = geometry.triangular_lattice_pentapartite()
+    assert len(g.r) == 5
+    area0 = np.linalg.norm(np.cross(g0.a1, g0.a2))
+    assert abs(np.linalg.norm(np.cross(g.a1, g.a2)) - 5 * area0) < 1e-8
+    assert abs(np.linalg.norm(g.a1) - np.linalg.norm(g.a2)) < 1e-8
+    # first neighbors, with the images in the neighboring cells
+    rs = [ri + i * g.a1 + j * g.a2 for ri in g.r
+          for i in range(-2, 3) for j in range(-2, 3)]
+    rs = np.array(rs)
+    for ri in g.r:
+        d = np.linalg.norm(rs - ri, axis=1)
+        assert np.sum(np.abs(d - 1.) < 1e-6) == 6
+
+
+def supercell_matrix_of(g, g0):
+    """the integer 2x2 matrix M with A_S = M A up to a rotation of the
+    plane, from the Gram matrices of the two pairs of lattice vectors"""
+    A = np.array([g0.a1, g0.a2])[:, 0:2]
+    S = np.array([g.a1, g.a2])[:, 0:2]
+    rng = range(-4, 5)
+    for m in np.array(np.meshgrid(rng, rng, rng, rng)).reshape(4, -1).T:
+        M = m.reshape(2, 2)
+        if np.allclose(M @ A @ A.T @ M.T, S @ S.T, atol=1e-8):
+            return M
+    raise AssertionError("no integer supercell matrix found")
+
+
+def folded_spectrum(h0, M, k):
+    """the eigenvalues of the unit cell h0 at the |det M| points of its
+    Brillouin zone that fold onto the point k (fractional, in the
+    reciprocal lattice of the supercell of matrix M)"""
+    Minv = np.linalg.inv(M.astype(float))
+    n = int(round(abs(np.linalg.det(M))))
+    ks = []
+    for G in np.array(np.meshgrid(range(-n, n + 1), range(-n, n + 1))
+                      ).reshape(2, -1).T:
+        kp = Minv @ (np.array(k[0:2]) + G)
+        kp = np.mod(np.round(kp, 10), 1.)
+        if not any(np.allclose(kp, q) for q in ks):
+            ks.append(kp)
+    assert len(ks) == n
+    hk = h0.get_hk_gen()
+    es = [np.linalg.eigvalsh(hk([q[0], q[1], 0.])) for q in ks]
+    return np.sort(np.concatenate(es))
+
+
+def test_pentapartite_bands_fold_the_triangular_band():
+    """the five bands of the supercell at a generic k are the triangular
+    band at the five k of the primitive zone that fold onto it"""
+    g0 = geometry.triangular_lattice()
+    g = geometry.triangular_lattice_pentapartite()
+    M = supercell_matrix_of(g, g0)
+    assert abs(round(np.linalg.det(M))) == 5
+    h0 = g0.get_hamiltonian(has_spin=False)
+    h = g.get_hamiltonian(has_spin=False)
+    for k in ([0., 0.], [0.13, 0.31], [0.5, 0.2]):
+        hk = h.get_hk_gen()([k[0], k[1], 0.])
+        assert np.allclose(hk, np.conj(hk).T)
+        e = np.sort(np.linalg.eigvalsh(hk))
+        assert np.allclose(e, folded_spectrum(h0, M, k), atol=1e-8)

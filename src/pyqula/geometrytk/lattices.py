@@ -335,10 +335,13 @@ def triangular_lattice_tripartite():
 
 def triangular_lattice_pentapartite():
   """
-  Creates a triangular lattice with five sites per unit cell
+  Creates a triangular lattice with five sites per unit cell.
+  The cell has two lattice vectors of equal length sqrt(7) at 38.2
+  degrees. No cell of five sites has its two vectors at 60 degrees,
+  since such a pair spans i^2+ij+j^2 unit cells.
   """
   g = triangular_lattice()
-  return supercelltk.target_angle(g,angle=1./3.,volume=5,same_length=True)
+  return supercelltk.target_angle(g,angle=None,volume=5,same_length=True)
 
 
 
