@@ -167,3 +167,30 @@ def test_nonzero_integrand_exits_the_scan_immediately():
     assert abs(got-1.5) < 1e-12
     k0 = gk_nodes(GKorder)[0]
     assert f.calls[0] == [k0,k0] # first candidate is the first diagonal node
+
+
+# --- one evaluation per node ----------------------------------------------
+
+def test_each_node_is_evaluated_once_and_the_value_is_unchanged():
+    """The cross interpolation comes back to the same nodes in its pivot
+    searches and sweeps, and integrate_robust caches f there. A peaked
+    integrand that needs a few sweeps is evaluated at most once per node,
+    and the integral is the one of the uncached integrate() with the same
+    seed for its random global pivots."""
+    import random
+    from pyqula.qutecipytk import integrate
+    GKorder = 21
+    nnodes = len(gk_nodes(GKorder))
+    g = lambda k: np.exp(-((k[0]-0.3)**2+(k[1]-0.6)**2)/0.02)*(1.+k[0]*k[1])
+    f = counted(g)
+    random.seed(3)
+    got = integrate_robust(np.float64,f,GKorder,1e-10)
+    keys = [(float(k[0]),float(k[1])) for k in f.calls]
+    assert len(keys) == len(set(keys)) # no node twice
+    assert len(keys) <= nnodes*nnodes
+    raw = counted(g)
+    random.seed(3)
+    ref = integrate(np.float64,raw,[0.,0.],[1.,1.],GKorder=GKorder,
+            tolerance=1e-10,initialpivots=[(0,0)])
+    assert len(raw.calls) > len(f.calls) # the uncached route repeats nodes
+    assert abs(got-ref) < 1e-12

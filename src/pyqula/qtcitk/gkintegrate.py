@@ -70,16 +70,26 @@ def integrate_robust(dtype,f,GKorder,tolerance,**kwargs):
     times an edge weight it underflows to exactly zero, and TensorCI2 then
     stopped with "maxsamplevalue is zero!". Such a node is skipped like a
     zero, and a field that is zero in this sense at every node integrates
-    to zero, which is again the exact value of the rule."""
+    to zero, which is again the exact value of the rule.
+
+    f is evaluated once per node: the cross interpolation does not cache,
+    and its pivot searches and sweeps come back to the same nodes many
+    times (13 to 17 calls per node for the Berry curvature of a Haldane
+    model). The nodes are fixed floats, so they are exact dictionary keys."""
     from ..qutecipytk import integrate
     from ..qutecipytk.gausskronrod import kronrod
     nodes1d,weights1d,_ = kronrod(GKorder//2,-1,1)
     knode = (nodes1d+1)/2 # map nodes from [-1,1] to the [0,1] domain
     w1 = weights1d/2 # the weights integrate() folds into its samples
     normalization = GKorder**2 # and its normalization, in 2D
+    cache = {} # f at the nodes already evaluated
+    def fcached(k):
+        key = (float(k[0]),float(k[1]))
+        if key not in cache: cache[key] = f(k)
+        return cache[key]
     for (i,j) in _pivot_candidates(len(nodes1d)):
         # the same product, in the same order, as integrate()'s F
-        if (w1[i]*w1[j])*f([knode[i],knode[j]])*normalization != 0:
-            return integrate(dtype,f,[0.,0.],[1.,1.],GKorder=GKorder,
+        if (w1[i]*w1[j])*fcached([knode[i],knode[j]])*normalization != 0:
+            return integrate(dtype,fcached,[0.,0.],[1.,1.],GKorder=GKorder,
                     tolerance=tolerance,initialpivots=[(i,j)],**kwargs)
     return dtype(0.0)
