@@ -502,9 +502,11 @@ already reached once.
   periodic gauge was built as the opt-in `h.add_periodic_peierls(nphi)` (the
   Landau gauge in cell coordinates plus the magnetic translation on the
   bonds crossing $\mathbf a_2$), held to Hermiticity, the plaquette flux, the
-  Landau level counts, the Hofstadter spectrum and the TKNN Chern numbers;
-  open, as decisions: the default of `h.add_peierls()` on a periodic cell,
-  and `specialhamiltonian.flux2d`, whose $H(k)$ is not Hermitian.
+  Landau level counts, the Hofstadter spectrum and the TKNN Chern numbers.
+  The same day the maintainer decided that `h.add_peierls()` refuses a
+  field whose gauge is not periodic on the lattice, with a `ValueError`;
+  `specialhamiltonian.flux2d`, whose $H(k)$ was not Hermitian, now uses
+  the periodic gauge.
 
 - [`qtci_dos_green.md`](qtci_dos_green.md) -- the triangle and tetrahedron
   integration of the DOS (`h.get_dos(integration="triangle")`, `"qtci"`)

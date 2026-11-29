@@ -190,8 +190,9 @@ work. This file keeps what was fixed, what was measured, and what is still open.
   V/(2dv)=50 for the default dv, so it is known before the call, and
   epsrel=tol/50 would cost 15% to 2.7 times more nodes (the 1e-5 column)
   and make dI/dV 40 to 200 times closer to the reference on the first two
-  cases. It would also move the default dI/dV by up to 5e-5, so it is a
-  decision for the maintainer, not made here. Test:
+  cases. It would also move the default dI/dV by up to 5e-5. The
+  maintainer decided on 29 November 2026 to leave it as it is: `tol`
+  bounds the current, and dI/dV inherits the amplification. Test:
   `tests/keldysh/test_quadrature_follows_tol.py`, which fails with the old
   rule (dI/dV at tol=1e-5 is 4.5e-5 from the reference).
 

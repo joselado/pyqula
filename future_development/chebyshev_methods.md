@@ -210,18 +210,31 @@ same Bloch matrix to $10^{-14}$, the field commutes with `turn_spinful()` and wi
 `turn_nambu()` to $10^{-12}$, a paired Hamiltonian is refused as by `add_peierls`, and a
 non-integer $N_\phi$ or a Hamiltonian that is not 2D raises `ValueError`.
 
-Open, a decision for the maintainer: the default of `h.add_peierls()` on a periodic 2D cell.
-It is unchanged. Where its condition holds the two gauges give the same spectrum at every
-k (the last row), and where it fails `add_peierls` is silently wrong, so routing it to the
-periodic gauge, when $BA$ is an integer, and refusing otherwise, would change no right
-result but would change the Bloch matrices, hence the eigenvectors, of calls that run
-today, and refuse calls that run today. Found on the way and also left as it is:
-`specialhamiltonian.flux2d`, used by `examples/2d/hall2d`, calls `add_peierls` with
-$B=2\pi m/(\mathbf a_2)_y$ on a rectangular honeycomb cell, a flux of $6\pi m$ through it,
-not an integer, and its $H(k)$ is not Hermitian ($\max\lvert H-H^\dagger\rvert=0.86$ at
-$n=4$ and $n=8$, 1.55 at $n=4$, $m=2$). Its test, `tests/moire/test_flux2d_hall_bands.py`,
-records gap counts of that spectrum, so moving it to `add_periodic_peierls(m)` changes what
-the test pins and is a decision too.
+Decided by the maintainer on 29 November 2026: `h.add_peierls()` refuses. Its default gauge
+is unchanged, and it now raises a `ValueError` when the gauge is not periodic on the lattice
+of the Hamiltonian (`peierls._check_periodic_gauge`). The check translates every stored bond
+by every lattice vector with the same phase function, and refuses when the phase changes by
+more than 1e-6 of a whole flux quantum, so it covers the Landau and the symmetric gauge and
+the 1D, 2D and 3D cases; an in-plane field on a flat lattice and a ribbon along x always
+pass. The error points to `h.add_periodic_peierls(nphi)`. Measured: the $L\times L$ square
+supercell is refused unless the flux is a multiple of $L$, and the $L\times L$ honeycomb
+one unless it is a multiple of $6L$, as the table above predicts; every example, notebook
+and guide snippet that uses `add_peierls` is a ribbon, an island or meets the condition
+(`square_2OTI` has $B(\mathbf a_2)_y\Delta x=1$). Tests:
+`tests/hopping/test_peierls_refuses_nonperiodic_gauge.py`.
+
+What the refusal moved. `specialhamiltonian.flux2d`, used by `examples/2d/hall2d`, passed
+$B=2\pi m/(\mathbf a_2)_y$, a flux of $6\pi m$ through its rectangular cell, and its $H(k)$
+was not Hermitian ($\max\lvert H-H^\dagger\rvert=0.86$ at $n=4$). It now calls
+`add_periodic_peierls(m)`, so it puts $m$ flux quanta through its supercell of $n$
+rectangular cells, which is what its test said it did. The gap counts that test recorded
+were those of the broken spectrum; it now asserts a Hermitian $H(k)$, the invariance of the
+spectrum under $m\to m+2n$ (one more quantum through each hexagon, to 1e-14), and two zero
+modes per flux quantum at low flux ($n=40$, $m=1$; 3e-15 at $n=80$). The angular momentum
+operator (`operators.get_angular_momenta`, the operator name `"angularmomenta"`), a finite
+difference of H in a field of $10^{-4}$, is refused on a periodic 2D cell with its own
+message, since it was built from a field with the wrong gauge there; it is unchanged on a
+flake and on a ribbon along x.
 
 This is the precondition for every calculation in a field on a periodic supercell, KPM or
 not: Landau levels in a disordered supercell of $10^5$ orbitals, the quantum Hall plateaus
@@ -264,8 +277,8 @@ for nphi in [2,3,L]:
 
 The construction of the previous section. It fixes a silent error and it opens the field
 to the KPM, so it comes first. Built on 29 November 2026 as `h.add_periodic_peierls(nphi)`;
-what is left is the default of `h.add_peierls()` on a periodic cell and `flux2d`, both
-decisions recorded at the end of that section.
+`h.add_peierls()` now refuses a field its gauge gets wrong, and `flux2d` uses the periodic
+gauge, both decided on 29 November 2026 and recorded at the end of that section.
 
 ### The Fourier-Chebyshev contraction of the DC moments
 
