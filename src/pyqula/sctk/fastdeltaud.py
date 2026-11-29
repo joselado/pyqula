@@ -8,18 +8,17 @@ from .. import algebra
 def updn_block(mud,mdu,tol=1e-6):
     """The 2n x 2n up-down pairing block of n sites, the 2x2 block
     [[mud_ij,0],[0,mdu_ij]] of each pair of sites with |mud_ij| or
-    |mdu_ij| at least tol, as a sparse matrix. It is built in one coo
-    construction from the nonzero pairs, the same values as the double
-    loop over the n x n pairs and the n x n list of blocks of bmat that
-    it replaces"""
-    mud,mdu = np.asarray(mud),np.asarray(mdu) # not an np.matrix
-    n = mud.shape[0] # number of sites
-    i,j = np.nonzero((np.abs(mud)>=tol) | (np.abs(mdu)>=tol)) # paired sites
-    rows = np.concatenate([2*i,2*i+1]) # up-dn, then dn-up
-    cols = np.concatenate([2*j,2*j+1])
-    data = np.concatenate([mud[i,j],mdu[i,j]])
-    return sp.coo_matrix((data,(rows,cols)),shape=(2*n,2*n),
-            dtype=np.complex128)
+    |mdu_ij| at least tol, as a sparse matrix. The two n x n blocks, dense
+    or sparse, stay sparse all along, so the cost follows the number of
+    paired sites and not n^2"""
+    mud = sp.csr_matrix(mud,dtype=np.complex128)
+    mdu = sp.csr_matrix(mdu,dtype=np.complex128)
+    keep = abs(mud).maximum(abs(mdu))>=tol # the paired sites
+    mud,mdu = mud.multiply(keep),mdu.multiply(keep)
+    pup = sp.csr_matrix([[1.,0.],[0.,0.]]) # up-dn entry of the 2x2 block
+    pdn = sp.csr_matrix([[0.,0.],[0.,1.]]) # dn-up entry of the 2x2 block
+    out = sp.kron(mud,pup) + sp.kron(mdu,pdn)
+    return sp.coo_matrix(out,dtype=np.complex128)
 
 
 def hopping2deltaud(H,T):
@@ -49,8 +48,8 @@ def hopping2deltaud(H,T):
     def neg(R): return tuple(-np.array(R,dtype=int))
     td = dict() # hoppings of T, R -> t_R
     for (R,m) in T.get_multihopping().get_dict().items():
-        td[tuple(np.array(R,dtype=int))] = algebra.todense(m)
-    zero = 0.*td[(0,0,0)]
+        td[tuple(np.array(R,dtype=int))] = sp.csr_matrix(m) # kept sparse
+    zero = sp.csr_matrix((n,n),dtype=np.complex128)
     # In the Nambu spinor (c_up, c_dn, c_dn^dag, -c_up^dag) the up-dn block
     # D00_R = t_R gives c^dag_{i,up} t c^dag_{j,dn}, while the dn-up block
     # gives D11_R[i,j] c^dag_{j,up} c^dag_{i,dn}, so the same operator needs
@@ -60,7 +59,7 @@ def hopping2deltaud(H,T):
     keys = set(td) | set(neg(R) for R in td)
     P = dict() # electron-hole blocks
     for R in keys:
-        P[R] = t2h(td.get(R,zero),np.transpose(td.get(neg(R),zero)))
+        P[R] = t2h(td.get(R,zero),td.get(neg(R),zero).T)
     out = dict() # electron-hole blocks plus their hole-electron partners
     for R in keys: out[R] = P[R] + algebra.dagger(P[neg(R)])
     from ..multihopping import MultiHopping

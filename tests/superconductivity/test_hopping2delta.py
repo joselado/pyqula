@@ -92,3 +92,27 @@ def test_updn_block_is_the_double_loop_over_the_pairs():
     assert np.array_equal(out, ref)
     assert out[0, 2] == 1e-8 # the pair (0,1) is kept
     assert out[4, 6] == 0. # the pair (2,3) is dropped
+
+
+def test_hopping2deltaud_with_sparse_matrices_gives_t_and_its_partner():
+    """With sparse H and T on a supercell the hoppings stay sparse; the
+    up-dn block in k-space must still be t(k) and the dn-up block t(-k)^T,
+    and the result must be a sparse matrix of the same entries as with
+    dense H and T"""
+    import numpy as np
+    from pyqula import algebra
+    from pyqula.superconductivity import get_eh_sector
+    g = geometry.honeycomb_lattice().get_supercell(3) # 18 sites
+    T = g.get_hamiltonian(has_spin=False, is_sparse=True)*0.2
+    T.add_haldane(0.15)
+    h = hopping2deltaud(g.get_hamiltonian(is_sparse=True), T)
+    hd = hopping2deltaud(g.get_hamiltonian(is_sparse=False), T.get_dense())
+    k = np.array([0.13, 0.29, 0.])
+    tk = np.array(algebra.todense(T.get_hk_gen()(k)))
+    tmk = np.array(algebra.todense(T.get_hk_gen()(-k)))
+    m = np.array(algebra.todense(h.get_hk_gen()(k)))
+    D = np.array(algebra.todense(get_eh_sector(m, i=0, j=1)))
+    assert np.allclose(D[0::2, 0::2], tk, atol=1e-12)
+    assert np.allclose(D[1::2, 1::2], tmk.T, atol=1e-12)
+    md = np.array(algebra.todense(hd.get_hk_gen()(k)))
+    assert np.max(np.abs(m - md)) < 1e-12
