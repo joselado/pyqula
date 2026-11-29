@@ -288,7 +288,8 @@ $W^\dagger e^{2\pi iX}W$ of size $N_{occ}$, which gives the same index as the fu
 $1-P$ added, since that block only adds eigenvalues equal to one; both are replaced by their
 unitary part $ZW^\dagger$ from the singular value decomposition, as Huang and Liu do, and $B$ is
 the sum of the phases of the eigenvalues of $VUV^\dagger U^\dagger$ over $2\pi$. The result is a
-float, not rounded, so a non-integer says the sample is too small. The spin Bott index
+float, not rounded, but it is always an integer, so an integer does not say that the sample
+is large enough (the measurement of 29 November 2026, at the end of this section). The spin Bott index
 diagonalizes $Ps_zP$ in the occupied states and takes the Bott index of each sign;
 `split_bott(h,operator=...)` is the general function and `spin_bott_index` the thin wrapper, as
 for `split_chern` and `spin_chern`.
@@ -328,8 +329,61 @@ reach is a few thousand orbitals.
 What is left: the external PyBott run; a sparse route for large samples (the occupied
 projector from a KPM or a shift-invert window, which `sparse_kpm_mean_field.md` would supply);
 the Bott index of an open flake, which the edge states spoil, and of the amorphous samples of
-`geometry.amorphous_lattice()`, which needs a periodic amorphous geometry first; and a check that
-$U$ and $V$ are far from singular, so that a non-integer result raises instead of returning.
+`geometry.amorphous_lattice()`, which needs a periodic amorphous geometry first; and a check
+that the Fermi energy is in a gap on a k-mesh of the supercell, not only at $k=0$, which is what
+would refuse the metals of the next paragraph.
+
+The guard on a non-integer result, a check that $U$ and $V$ are far from singular, was
+measured on 29 November 2026 and not built, because no threshold separates the good samples
+from the bad ones. First, `get_bott_index` cannot return a non-integer. The determinant of
+$VUV^\dagger U^\dagger$ is $|\det U|^2|\det V|^2$, a positive number, so the phases of its
+eigenvalues add up to a multiple of $2\pi$ for any $U$ and $V$, with or without the unitary
+part. In about 370 Haldane samples $B$ was an integer to $10^{-10}$, and without the unitary
+part to $10^{-14}$. What can be wrong is the integer itself. The table gives the smallest
+singular value $s_{min}$ of $W^\dagger e^{2\pi iX}W$ and $W^\dagger e^{2\pi iY}W$, before the
+unitary part is taken, against $B$ and the k-space Chern number $C$ (Haldane $t_2=0.1$ clean,
+$t_2=0.15$ disordered as in the tests; sizes are $n\times n$ supercells, four seeds per
+disorder).
+
+| Sample | $n$ | $s_{min}$ | $B$ | $C$ |
+|---|---|---|---|---|
+| clean, $M=0$ | 3 to 12 | 0.57 to 0.89 | 1 | 1 |
+| clean, $M=0$ | 2 | 0.500 | 0 | 1 |
+| clean, $M=0.3$ (an existing test) | 4 | 0.5016 | 1 | 1 |
+| clean, $M=0.305$ to $0.40$ | 4 | 0.5000 to 0.5021 | 0 | 1 |
+| clean, $M=0.40$ | 7 | 0.5004 | 1 | 1 |
+| clean, $M=0.4025$ to $0.45$ | 7 | 0.5000 to 0.5033 | 0 | 1 |
+| clean, $M=0.42$ | 10, 12 | 0.501, 0.700 | 1 | 1 |
+| clean, $M=1$ | 2 to 12 | 0.69 to 0.93 | 0 | 0 |
+| disorder $W\le 2$ | 4 to 12 | 0.55 to 0.92 | 1 | |
+| disorder $W=4$ to 8 | 4 to 12 | 0.04 to 0.74 | 0 or 1 | |
+| disorder $W\ge 10$ | 4 to 12 | 0.25 to 0.96 | 0 | |
+| Kane-Mele and Rashba, the spin tests | 4, 6 | 0.54 to 0.82 | $B_s=0$ or 1 | $C_s$ |
+| same, disorder up to 12 | 4 to 8 | 0.14 to 0.91 | $B_s=0$ or 1 | |
+
+In the clean supercell $s_{min}$ stays at 0.500 through the whole range where $B$ is wrong,
+and the existing test at $M=0.3$, $n=4$ sits at 0.5016, at the edge of that range: $M=0.305$
+gives $B=0$ at the same size. This is expected. With $U$ and $V$ unitary and continuous, $B$
+can only jump when an eigenvalue of $VUV^\dagger U^\dagger$ crosses $-1$, and that needs no
+singular $U$. Under disorder $s_{min}$ falls inside the transition window, but samples at 0.04
+and 0.08 still give 1 while others at 0.5 give 0. Following one $8\times8$ disorder pattern in
+steps of 0.1 in $W$, $B$ jumps three times between $W=4.4$ and 5.0 while $s_{min}$ of $V$ is
+between 0.08 and 0.13; its minimum, 0.026, comes at $W=5.1$, after the last jump. A threshold low enough to keep the existing
+$4\times4$ test keeps every wrong clean integer, and one high enough to refuse them refuses
+that test and most transition samples, which the guide figure averages over.
+
+The spin Bott index can be a half-integer, since $(B_+-B_-)/2$ is one when $B_++B_-$ is odd.
+It came out $1/2$ only without time reversal, in Kane-Mele models with $\lambda_{SO}=0.1$,
+Rashba 0.3 or 0.5 and an exchange field 0.3 or 0.4, where zero energy lies in the bands in
+k-space (`get_chern` gives 0.59 and 1.28, not integers) while the $k=0$ supercell has no level
+near zero. At $n=4$ and 5 it comes with $s_{min}=0.50$ and 0.36, so the guard does not catch
+it. In these metals, and in a time-reversal one with Rashba 0.3 and mass 0.1, a supercell size
+that is a multiple of three (the K points on the mesh) makes the $U$ of one sector exactly
+singular, $s_{min}\approx10^{-16}$, and at $n=6$ the result of the two magnetic ones changes
+under an onsite noise of $10^{-6}$. A guard at
+$s_{min}<10^{-8}$ would refuse only those, fourteen orders of magnitude below the smallest value
+of an insulating sample (0.026), and was not built: it refuses a few of the metals and none of
+the half-integers. The measurement scripts were not kept in the repository.
 
 ## The candidates at a glance
 

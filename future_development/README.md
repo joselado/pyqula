@@ -594,8 +594,11 @@ already reached once.
   indices of a disordered periodic supercell, the last of the first tier,
   are built too (4 November 2026), with their sign following the order of
   the lattice vectors as `h.get_chern()` does; left open there are the run
-  against PyBott, a sparse route for large samples and a guard on a
-  non-integer result. The symmetry eigenvalues of the occupied states, with
+  against PyBott, a sparse route for large samples and a gap check on a
+  k-mesh of the supercell. The guard on a non-integer result was measured
+  and dropped (29 November 2026): the Bott index is always an integer, and
+  the smallest singular value of $U$ and $V$ does not tell a right integer
+  from a wrong one. The symmetry eigenvalues of the occupied states, with
   the Chern number modulo $n$ and the parity $Z_2$, are built too
   (5 November 2026), and so is the corner charge for $C_2$, $C_4$ and $C_6$,
   checked against flakes, and the $Z_4$ indicator in three dimensions, the
