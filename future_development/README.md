@@ -122,7 +122,12 @@ already reached once.
   the embedding dI/dV reusing the Green's function of its first energy,
   pairing builders that ignore their keywords, a shell hopping that misses
   bonds on a sheared cell, `get_sublattice` looping forever on a cell in
-  two parts) and 35 optimizations, with the status of each.
+  two parts) and 35 optimizations, with the status of each. All of them were
+  closed on the same day: every bug fixed, 33 optimizations landed and 2
+  dropped below 1.3x. Read its section on the second repair pass for the
+  user-visible changes (four are breaking: the frustrated antiferromagnet
+  amplitude, the order of `bulkandsurface`, a STOP file raising, the
+  `nsuper>1` embedding) and for the small things still open.
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably

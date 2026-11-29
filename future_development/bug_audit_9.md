@@ -35,7 +35,7 @@ Embedding.get_didv and get_didv_all set lp.reuse_gf=True on the LocalProbe. gene
 
 ## 2. bug, high: `src/pyqula/sctk/pairing.py:40`
 
-Status: fixed in 1b11fffd. Open: a callable mode= still swallows unknown keywords.
+Status: fixed in 1b11fffd. A callable mode= refuses unknown keywords too since f7b05ff0.
 
 Several registered pairing builders drop the caller's keyword bag, so typos and d= are ignored without a warning. Others crash on a valid nn=. With swave at the default nn, the builder calls swave(r1,r2,H=H,**kw), and swave() returns at `if nn==0:` (line 280) without looking at kwargs. So add_pairing(mode='swave', detla=0.3) adds no pairing and raises nothing. The px, snn and C3nn builders (lines 49, 60, 61) call px(r1,r2), swavenn(r1,r2) and C3nn(r1,r2) and drop everything. px and C3nn always return a tau_z (d along z) triplet, so add_pairing(mode='px', d=[1,0,0]) silently gives d_z. nn=2 is also ignored by px, snn and C3nn (they stay on the first shell) and by swaveA, swaveB and swavesublattice (they stay onsite). Second symptom: with nn=2, extended_swave raises TypeError 'multiple values for keyword nn' (line 41 hard-codes nn=1 and also passes **kw). triplet, pwave and chiral_pwave raise TypeError 'get_triplet() got an unexpected keyword argument nn', because pairing_generator adds dist2 but leaves nn in kwargs. chiral_fwave, dx2y2 and dpid handle nn=2 correctly.
 
@@ -103,7 +103,7 @@ Limits: this holds for kmesh=None and the default dk. A k-dependent operator (th
 
 ## 6. optimization, high: `src/pyqula/sctk/superfluidweight.py:824`
 
-Status: open.
+Status: done in f58a2f87. superfluid_weight_function diagonalizes each k once and keeps es, w^dag A w, diag(w^dag B w); bkt_temperature bisects on it: same T_BKT bit for bit, 4.7x (honeycomb nk=20) and 12.3x (18-site cell). Open: no low-memory fallback for the cache (nk^2 x dim x (4N)^2).
 
 bkt_temperature bisects T = (pi/8) D_s(T), and each evaluation of f(T) calls superfluid_weight(h, ks=ks, T=T) from scratch: it rebuilds TwistOperators and re-diagonalizes every k-point. The run takes about 20 to 60 evaluations (bracket plus bisection). |Delta| is frozen, so the BdG eigensystem, the rotated currents w^dag A_a w and diag(w^dag B_ab w) at each k do not depend on T. Only the Fermi factors and the divided difference W(T) change. Caching them once gives the identical T_BKT 4x faster on the 2-site honeycomb cell and 13x faster on an 18-site cell, and the gain grows with the cell size.
 
@@ -120,7 +120,7 @@ All runs were single core, through the slot wrapper.
 
 ## 7. optimization, high: `src/pyqula/classicalspintk/localenergy.py:28`
 
-Status: open.
+Status: done in 2195f167. One numpy pass (einsum per pair, np.add.at half to each end): same to 2e-15, 237x at 100 sites, 3100x at 900.
 
 get_local_energy (SpinModel.get_local_energy) is O(N_sites x N_pairs) in pure Python. For every site it deep-copies the model, scans every pair, and calls the jax energy (one jit dispatch per site, recompiled when the pair-array shape changes). One vectorized pass gives identical local energies about 3600x faster on 900 sites: per-pair energies m_i.J.m_j with einsum, then half to each end with np.add.at (the whole pair for i==i, as the current rule does).
 
@@ -150,7 +150,7 @@ chiAB_q(mode="trace"), which is the mode h.get_chi() uses, calls chiAB_jit once 
 
 ## 9. optimization, high: `src/pyqula/chitk/pairchi.py:198`
 
-Status: open.
+Status: done in 664a8a56. The CPU pair_chi0 gathers the band pairs with a nonzero factor into M[(n,m),P] across k-points and adds (M^T D_w) conj(M) for a block of frequencies (no numba any more), same to 1.6e-15: 13-15x at 128 pairs (2x2 Rashba honeycomb), 10x Neel, 3.5x at 32 pairs; slower on tiny bases, 0.93x at 20 pairs and 0.75x on a 12-pair chain (0.08 s to 0.11 s). The GPU ratios of gpu_porting_plan.md were against the old kernel.
 
 The CPU kernel of the pair-basis response, pairchi._accumulate, which serves pair_chi0, pair_chi_rpa, pair_rpa_poles and magnon_bands_pair (every spin RPA whose interaction couples different sites), runs a scalar quadruple loop for each band pair: frequencies, then P, then P'. It accumulates into chi0[P,P',w], so the innermost index has a stride of nw*16 bytes and every band pair sweeps the whole npair^2*nw array. Gathering the band pairs with nonzero factor into M[(n,m),P] and doing one GEMM per frequency, acc[w] += (M.T*G[:,w]) @ conj(M), into a (w,P,P') accumulator that is transposed at the end, gives the same numbers. chitk/pairchijax.py already uses this form on the device; only the CPU path still has the scalar loop.
 
@@ -183,7 +183,7 @@ The profile in $S/p_build.txt (1800-site honeycomb, tij=[1,0.1]) is 18.0 s, of w
 
 ## 11. optimization, high: `src/pyqula/topology.py:508`
 
-Status: open.
+Status: done in 9733c962. integrate_robust caches f per node, one dict shared by the pivot scan and integrate(): 14.7x at nk=10, 13.6x at nk=40 (Haldane), same Chern number.
 
 chern(integration="qtci") computes the Berry curvature 13 to 17 times per distinct k-point. integrate_robust (qtcitk/gkintegrate.py:80-84) passes the bare curvature function to the vendored integrate(), and crossinterpolate2 does not cache. Every full pivot search, sweep and global pivot search therefore runs the Wilson-loop diagonalizations again at nodes it has already seen.
 
@@ -204,7 +204,7 @@ The Gauss-Kronrod nodes are fixed floats, so the key is exact.
 
 ## 12. optimization, high: `src/pyqula/qutecipytk/matrix/_numba_kernels.py:52`
 
-Status: open.
+Status: done in fe5771f3. The next pivot is found inside the rank-1 update in row-major order, with the old tie-break, and the exact |a| only near the running maximum or outside the safe range of |a|^2: the same pivots and factors bit for bit on the 636 matrices of an SCF iteration and on 1800 edge cases (exact ties, underflow, inf, NaN), 4.8x on those matrices. A qtci SCF (spinful Rashba honeycomb, nk=64) goes from 14.3 s to 4.3 s with 12, 39 and 40, the same mean field bit for bit. The same patch must reach the upstream qutecipy before the next re-vendor.
 
 The numba rrLU pivot kernel spends most of its time on the complex abs, a hypot, of every trailing entry at every pivot step. It also scans the C-ordered matrix column by column, against the memory order. It is 42 to 56% of a qtci mean field. A fused prototype gives the same pivots bit for bit and is 4.7x faster. In the prototype, the scan is done inside the rank-1 update, in row-major order with the column-major tie-break, and the exact abs is only taken when |a|^2 >= best^2*(1-1e-13) (or best^2<1e-290, or NaN).
 
@@ -240,7 +240,7 @@ Nothing in future_development records this; bse_excitons.md:1285 records only th
 
 ## 14. bug, medium: `src/pyqula/dos.py:610`
 
-Status: open.
+Status: fixed in 98505563. bulkandsurface returns (energies, bulk, surface), the file columns in the same order; a matrix operator is -Im Tr(G@A). Breaking: 2nd/3rd outputs and file columns swap. The one caller (examples/3d/surface_diamond) already read (bulk, surface).
 
 dos.bulkandsurface returns (energies, surface DOS, bulk DOS), but its name, its output file DOS_BULK_SURFACE.OUT and its example caller treat it as (bulk, surface). surface_multienergy returns [sf, gs], the surface Green's function first. Second, at line 602 a matrix operator is applied as -np.trace(g*operator) on numpy arrays, which is an elementwise product: only the diagonal of the operator counts, and an off-diagonal operator gives exactly 0.
 
@@ -344,7 +344,7 @@ nodal_fwave.py: 'honeycomb flake nodal_fwave nn=2 ValueError ... site 16 of the 
 
 ## 22. bug, medium: `src/pyqula/magnetism.py:135`
 
-Status: open, a decision for the maintainer. The fix changes the exchange amplitude that `add_antiferromagnetism(m)` gives today on the kagome and pyrochlore lattices (by 1/0.577 and 1/0.612), so results of existing scripts on those lattices would move.
+Status: fixed in 6185d743. The reference direction is normalized, so |exchange| = m on kagome and pyrochlore as on a bipartite lattice, for a number and a function. Breaking: results of kagome/pyrochlore scripts move (x1/0.577, x1/0.612).
 
 h.add_antiferromagnetism(m) on a geometry with more than two sublattices goes through add_frustrated_antiferromagnetism. That routine uses -g.r[sublattice]*m, with g.r the unnormalized positions of a reference kagome or pyrochlore cell. The exchange field per site is therefore m*|r_ref| instead of m: m/sqrt(3) on the kagome lattice and 0.612*m on the pyrochlore. On a bipartite lattice the same call gives exactly m, so one amplitude means different exchange strengths depending on the lattice. The callable branch at line 133 has the same scaling.
 
@@ -462,7 +462,7 @@ scipy.optimize._nonlin.nonlin_solve source: `if maxiter is None: ... maxiter = 1
 
 ## 30. optimization, medium: `src/pyqula/densitymatrix.py:181`
 
-Status: open.
+Status: done in d650fe5b. With two or more directions the projector of each k is built once (full_dm_batch_vectorized) and the phases summed with tensordot; one direction keeps its kernel: 1.47x at 3 directions, 2.6x at 9, 6.1x at 25 (196 orbitals, 36 k), same to 1.2e-16; a BdG U+V1 loop 1.31x. Thread-independent (1, 2 and 4 threads).
 
 When it gets ds, full_dm_accumulate runs one (n,n)@(n,n) product per hopping direction and per k-point: (conj(w)*occ*phase)@w.T. The phase is a scalar per k, so the k-resolved projector P_k can be built once per k-point and every direction becomes a cheap phase sum, dm_d = sum_k exp(2 pi i k.d) P_k. The dense branch of _accumulate_dm_batch (densitymatrix.py:268) has the same shape, one full_dm_batch_d_vectorized call per dense direction.
 
@@ -491,7 +491,7 @@ bug_audit_8.md:84 already records "one n^3 matmul per k-point per direction" [..
 
 ## 31. optimization, medium: `src/pyqula/ldos.py:41`
 
-Status: open.
+Status: done in f5530d3f. Moments averaged over k and summed over orbitals, one profile: 35x (10.28 s to 0.29 s, nk=5, spinful honeycomb), same to 1.6e-14.
 
 dos_site_kpm (ldos.dos_site(mode="KPM")) calls kpm.ldos once per k-point and per spin/Nambu orbital. Each call builds a full Chebyshev profile on 5*npol energies, with npol of about 1850 at the default scale=10 and delta=0.01. The profile is linear in the moments, so averaging the moments over k and summing them over the orbitals first, then one profile, gives the same curve.
 
@@ -509,7 +509,7 @@ Not recorded in future_development: sparse_kpm_mean_field.md:568 notes only that
 
 ## 32. optimization, medium: `src/pyqula/dos.py:398`
 
-Status: open.
+Status: done in 916b453e. Moments averaged over k in serial and pool branches, one moments_to_dos: 3.1x at nk=20, same to 1.6e-14.
 
 dos_kpm (h.get_dos(mode="KPM")) builds one full profile per k-point through kpm.pdos -> tdos -> moments_to_dos -> generate_profile, then averages the profiles. With 2*npol of about 3700 moments by default, the profile dominates for small cells. Averaging the moments over k first and building one profile gives the same result.
 
@@ -529,7 +529,7 @@ The prototype covered only operator=None, given energies, serial and random=Fals
 
 ## 33. optimization, medium: `src/pyqula/transporttk/ldos.py:18`
 
-Status: open.
+Status: done in 7c29844c. gaussinv.diagonal_blocks gives every cell from one sweep per side; ht.get_ldos 4.7x at 5 cells, 14x at 20, 33x at 60, to 1.6e-15.
 
 The junction LDOS (Heterostructure.get_ldos), and get_full_green(mode='central') with ic=None or an iterable ic, call get_full_green once per central cell. Each call recomputes both lead selfenergies, enlarge_hlist (including a deepcopy) and a full gauss_inverse sweep, so the cost is quadratic in the number of cells. One left recursive sweep and one right recursive sweep give every diagonal block in O(N) from a single gmatrix. This is not recorded in the code or in future_development/.
 
@@ -539,7 +539,7 @@ The junction LDOS (Heterostructure.get_ldos), and get_full_green(mode='central')
 
 ## 34. optimization, medium: `src/pyqula/topologytk/occstates.py:113`
 
-Status: open.
+Status: done in f85e01ca. get_representation is W A W^dag, disentangle_manifold a product with the eigenvectors and now returns (evals, states) for its two callers: get_chern_operator_sector 10x and the sign sector 20x at 36 orbitals, Chern numbers 1 to 1e-15. h.get_spin_chern no longer reaches this code (it goes through _sector_chern).
 
 filter_state (and max_valence_states at line 172) builds the operator matrix in the occupied states through algebra.get_representation (algebra.py:145) and algebra.disentangle_manifold (algebra.py:123). Both are Python double loops over pairs of states, doing vi@A@vj and wf += iv*wfs[i]. These are the only callers of the two functions. Also, ls = get_representation(...) right after disentangle_manifold recomputes a matrix that is already diagonal, since its eigenvalues are the evals just computed. Inside h.get_spin_chern, get_representation alone took 9.3 s of 15.4 s.
 
@@ -553,7 +553,7 @@ disentangle_manifold: build ma the same way, evals,evecs=eigh(ma), return list(e
 
 ## 35. optimization, medium: `src/pyqula/topology.py:430`
 
-Status: open.
+Status: done for mesh_chern in 2db4f321. berry_curvature_shared_corners diagonalizes each of the (n1+1)(n2+1) corners once (no wrap, so no H(k+G)=H(k) assumption) on the default mesh and automatic dk; a user kmesh or dk keeps the 4-corner route: 2.9x at 36 orbitals, 1.9x at 4, fluxes to 3e-15. Open: get_berry_curvature_master shares corners only on its window mesh; using it needs a dedupe holding every occupied state (nk=100 default) or a wrap assuming H(k+G)=H(k).
 
 mesh_chern (the default h.get_chern path) diagonalizes the 4 corners of every plaquette separately: berry_curvature_mesh does 4*nk^2 eighs. With the default kmesh and dk=1/(2nk), the corners (i +- 1/2)/nk are shared by 4 plaquettes, so nk^2 diagonalizations give the same per-plaquette numbers. The same sharing applies to get_berry_curvature_master when the window is one reduced zone.
 
@@ -566,7 +566,7 @@ mesh_chern (the default h.get_chern path) diagonalizes the 4 corners of every pl
 
 ## 36. optimization, medium: `src/pyqula/statphystk/correlator.py:20`
 
-Status: open.
+Status: done in d72d9f91. shell_correlators, one cKDTree search with the same 1e-3 binning: same to 7e-18, 14x at 400 sites, 57x at 1600 (triangular).
 
 get_nnc (used by LatticeGas.get_correlator and LatticeIsing.get_correlator) runs the numba double loop over every (site, replica site) pair once per neighbor shell: n_shells x N x 9N distance evaluations in 2d. A single KD-tree query of the pairs within the largest shell, followed by binning the pair distances into the shells with the same |d^2 - d_s^2| < 1e-3 rule, gives identical correlators about 60x faster at 1600 sites, and the cost becomes linear in N.
 
@@ -580,7 +580,7 @@ Output (triangular 40x40 = 1600 sites, n=20 shells, jit warmed first):
 
 ## 37. optimization, medium: `src/pyqula/operatortk/spin.py:25`
 
-Status: open.
+Status: done in a55a7441. scipy.sparse.kron for get_sx/sy/sz, get_electron/hole/pairing, get_interface: same entries, 330-480x at 900 sites. get_electron on a normal Hamiltonian is now a sparse identity instead of a dense one.
 
 The spin operators (get_sx/sy/sz) and the Nambu operators operators.get_electron, get_hole and get_pairing build an n x n Python list of None and pass it to scipy.sparse.bmat. That is quadratic in time and memory for an operator that is block diagonal. get_interface (operators.py:234) has the same pattern (by code reading only, not timed). These run on every get_vev('sz') and get_magnetization (three times), and vev_operator calls get_hole on every Nambu expectation value. The construction-path sweep in sparse_kpm_mean_field.md fixed this pattern in magnetism and superconductivity, but not here.
 
@@ -594,7 +594,7 @@ Nambu sites=900: get_electron 0.42s, get_pairing 0.42s, kron 0.0005s, all identi
 
 ## 38. optimization, medium: `src/pyqula/htk/eigenvectors.py:107`
 
-Status: open.
+Status: done in 94f2a1a6. nlg.eigvalsh in the prange kernel, same ascending eigenvalues to 1e-12: 2.1x (400 of 40) to 3.5x (50 of 400). The thread-count tests were not run with more than one thread.
 
 _peigvalsh_numba, the eigenvalue-only batched kernel behind peigvalsh/peigvalsh_bloch (31 call sites: bands, DOS, filling, Fermi surface...), calls nlg.eigh and throws away the eigenvectors. nlg.eigvalsh is supported by numba and gives the same eigenvalues 2 to 2.6x faster.
 
@@ -607,7 +607,7 @@ nh=50  n=400  eigh-based 5.204s  eigvalsh 1.992s  2.61x  maxdiff 1.0e-12
 
 ## 39. optimization, medium: `src/pyqula/qutecipytk/globalpivot.py:62`
 
-Status: open.
+Status: done in 0af4250b. Left and right environments of each random point and one batched filltensor per site: 3.6x on the 43 finder calls of an SCF; 42 of 43 pivot lists identical, one differs on a near-tie at 6e-12, the SCF mean field bitwise identical. The same patch must reach the upstream qutecipy.
 
 DefaultGlobalPivotFinder evaluates f and the full tensor-train chain once per (site, value) pair, in Python. That is O(L^2 chi^2 D) per random point plus about L*D Python calls into f. Left and right environments of the starting point and one batched filltensor call per site give the same pivots 5x faster. After the rrLU fix this step is about 30% of a qtci SCF iteration.
 
@@ -624,7 +624,7 @@ The prototype is in gp_batched.py.
 
 ## 40. optimization, medium: `src/pyqula/qtcitk/meshfields.py:141`
 
-Status: open.
+Status: done in 9cb02d44. ensure looks the points up first and runs np.unique only on the misses: 11x on the cache lookups, ensure from 8% to 3% of a qtci SCF, bitwise identical.
 
 _MeshCache.ensure runs np.unique (a sort or hash of every requested index) on every batch evaluation of the TCI. Almost all batches are cache hits after the first sweep. A fast path that first tests self.slot[lin]<0 and runs unique only on the misses cuts the cache cost by about 3x, with identical results.
 
@@ -657,7 +657,7 @@ The maintainer's 8-thread profile (bse_excitons.md ~1179) measured the full non-
 
 ## 42. optimization, medium: `src/pyqula/bsetk/kernel.py:108`
 
-Status: open.
+Status: done in d5dcded0 with the precomputed factors (variant a): 2.2-3x for an RPA-screened W, 2.7x for onsite U, same to 5e-18. Open: the batched-matmul variant (b), measured 11x, needs the same number of pairs at every k-point, which the spinflip masks do not give.
 
 direct_block_jit, the ladder term for a tabulated (RPA-screened) W where nnz becomes norb^2, recomputes the 5-factor product conj(u1)u2 W conj(w1)w2 for every (m,n,t). Two equivalent forms are faster. (a) Precompute the pair factors L[m,t]=conj(u1[m,a_t])w2[m,b_t], R[n,t]=u2[n,a_t]conj(w1[n,b_t]) and Wv[q,t] once, so the prange inner loop does two multiplies: 3x on one core, and it stays a prange kernel, so the gain carries to N threads. (b) Group the pairs by k-point and do one batched matmul (L_ik*W_q)@R_jk^T per k-k' difference: 11x on one core. Both match the current kernel to 1e-17, the coupling block B included.
 
@@ -671,7 +671,7 @@ The batched timing is a one-core comparison against a threaded kernel run on one
 
 ## 43. optimization, medium: `src/pyqula/bsetk/interaction.py:213`
 
-Status: open.
+Status: done in ab590b8f. regular_mesh reads the points per direction and returns the shape; both maps take the modulo per direction: qdifference_map 408-490x and mesh_sum_index 276-478x on [24,12] and [36,18], a screened TDA BSE at [24,12] 19x, arrays identical. mesh_sum_index now sends a q off the mesh to the dictionary route, which raises.
 
 regular_mesh recognizes only n^dim meshes (one n for every direction), so a rectangular mesh nk=[n1,n2] falls back to the O(nk^2) Python dictionary loops of qdifference_map (kernel.py:54) and mesh_sum_index (screening.py:313). The integer-index arithmetic already in both functions works unchanged with a per-direction shape. On such meshes the fallbacks dominate the screened BSE and every magnon call.
 
@@ -684,7 +684,7 @@ rect_e2e.py (cProfile): screened BSE(tda) nk=[24,12], spinless honeycomb: 4.08 s
 
 ## 44. optimization, medium: `src/pyqula/interactions/vijkl.py:43`
 
-Status: open.
+Status: done in f4466ed9. V = rho vs rho^T with rho_ij(a) = conj(w_i[a]) w_j[a], and the default Coulomb vs from the distance array (a user fv keeps the loop): 29x at N=73 numw=8, 160x at numw=16, 465x at N=130, same to 2.2e-15. get_vijkl_jit is replaced by get_vijkl.
 
 get_vijkl_jit (h.project_interactions) evaluates V_ijkl = sum_ab vs[a,b] w_i*[a] w_j[a] w_k*[b] w_l[b] as an O(n^4 N^2) nested loop. It factorizes: rho_ij(a) = conj(w_i[a]) w_j[a], then V = rho @ vs @ rho^T, which is O(n^2 N^2 + n^4 N) with BLAS. The Python N^2 list comprehension that builds vs (line 24) also vectorizes for the default Coulomb fv.
 
@@ -699,7 +699,7 @@ Building vs: Python 0.034s, vectorized 0.0001s, identical.
 
 ## 45. optimization, medium: `src/pyqula/conductivitytk/shg.py:399`
 
-Status: open.
+Status: done in 1176a3d6. kubo.flat_axes(h) (no lattice vector of a periodic direction and no intracell offset along the axis) and nonflat_components: shg_conductivity, nonlinear_response and injection_current return exact zeros for the components on a flat axis without computing them: 2.1x SHG grid, 3.3x third order, 2.3x rectified, 1.27x SHG triangle; differences 0. A call with every component pruned now returns zeros where it could raise inside the integration before. sigma2_length and sigma2_length_diagonal are not pruned.
 
 With the default components=None, a planar 2D cell runs the second- and higher-order recursions for every z component, and all of them are exactly zero. shg_conductivity, nonlinear_conductivity (nonlinearkernel.py:486), sum_frequency_conductivity, and rectified_conductivity / shift_current (photocurrent.py:261) all default to every 3^(n+1) component. Since the vertex pruning landed (bug_audit_7, qtci_shg.md), the z derivatives are left as exact zeros and never built. But the jit kernels still do the full commutator matmuls and traces for every pair (b,c) and every triplet that involves z, so 19 of 27 components (65 of 81 at third order) are computed only to give 0.0.
 
@@ -714,7 +714,7 @@ Every z component was exactly 0.0, and the in-plane values matched the default c
 
 ## 46. optimization, medium: `src/pyqula/conductivitytk/kubo.py:401`
 
-Status: open.
+Status: done in 774eaee8. kubo._sigma_sum: a jit pass builds ratio*v^a_nm*v^b_mn once for the pairs with ratio != 0 on the active axes, then a contiguous frequency sum; _sigma_jit kept as the test reference, same to 1e-12. Kernel 2.0-2.4x at nw=100 (Haldane, 3x3 Rashba), whole call 1.25-1.9x; about 1.0-1.2x in 3D and at a few frequencies. The per-k memory budget of _slab_size went from 100 to 300 n^2 bytes.
 
 _sigma_jit, the Kubo sum that dominates the grid optical conductivity, redoes all the frequency-independent work at every frequency. For every frequency it walks the whole (nk,n,n) mesh again, re-reads vs[ik,b,j,i] with a transposed stride, forms va*vb for 9 components, and does a complex division. One pass can instead precompute M[p,ab] = ratio*v^a_nm*v^b_mn, only for the pairs with ratio != 0 and only for the active Cartesian axes (4 of 9 components in a planar cell). The per-frequency loop then becomes a contiguous sum over p of M[p]/(w+i delta-dE[p]), with the resolvent in real arithmetic. On the 3x3 cell this kernel was about 90% of the whole call (5.7 s of 6.3 s at nw=200).
 
@@ -783,7 +783,7 @@ Two input crashes in the 2D junction sweeps. ht.kdidv(energies=[...]) with a pla
 
 ## 51. bug, low: `src/pyqula/wanniertk/wannierize.py:1596`
 
-Status: open.
+Status: fixed in 122c060a. auto_split_clusters with trial_vectors= or with a Nambu Hamiltonian raises NotImplementedError naming the combination, as the disentanglement case does; docstring and the wannierization skill say so.
 
 auto_split_clusters=True is silently ignored when trial_vectors= is given, and when h.has_eh: the condition is `auto_split_clusters and not h.has_eh and not trial_vectors_given`. The docstring mentions neither exception. The neighbouring unsupported combination, disentanglement with auto_split_clusters, raises NotImplementedError naming it.
 
@@ -887,7 +887,7 @@ get_klist writes wrong BANDLINES.OUT indices from the fourth label on. It does k
 
 ## 60. bug, low: `src/pyqula/qtcitk/densitymatrix_qtci.py:277`
 
-Status: open.
+Status: fixed in 5e9fd7e0. dm_entries_qtci allocates the interpolated directions and their opposites and returns only the requested ones; both cases agree with the triangle to 1e-16.
 
 dm_entries_qtci, and through it full_dm_qtci and get_dm_qtci, assumes that the set of directions is closed under d -> -d. _canonical_entries keeps min((d,i,j),(-d,j,i)), and the code then writes the conjugate into dm[-d], which is not allocated when neither -d nor the canonical entry is in the set. Two consequences:
 - full_dm_qtci(h,[(0,0,0),(-1,0,0)]) raises KeyError (1,0,0);
@@ -925,7 +925,7 @@ u.get_kdos_bands(mode=...) is case-sensitive, while h.get_kdos_bands takes the m
 
 ## 62. bug, low: `src/pyqula/qtcitk/densitymatrix_qtci.py:213`
 
-Status: open.
+Status: fixed in 889c5357. densitymatrix_qtci.forget_search(), called by the SCF after band_energy_qtci (so the post-loop full_dm_qtci and band energy still reuse the record); get_fermi4filling_qtci drops an earlier record when it keeps nothing. A loop that raises midway keeps its record until the next qtci search.
 
 The qtci Fermi search leaves its eigenpair cache in the module global _last_mesh after the mean field returns. The cache is never dropped; only the simplices are dropped after one call. The triangle backend's simplexdm._last_search is taken and cleared every iteration ('nothing is held past one iteration'). By reading, the only bound is simplexdm.max_memory_gb = 2 GB, checked against the size at search time, so a large 3D qtci SCF can leave up to about 2 GB alive after the call. Also, when a later search exceeds that cap, the stale record of an earlier Hamiltonian is not cleared.
 
@@ -935,7 +935,7 @@ The qtci Fermi search leaves its eigenpair cache in the module global _last_mesh
 
 ## 63. bug, low: `src/pyqula/scftk/densitydensity.py:695`
 
-Status: open.
+Status: fixed in 3e411855. A STOP file ends the loop with its current iterate and converged=False, so the public entry points raise MeanFieldConvergenceError; this covers the plain loop, the scipy solvers and broyden_mixing (through a private _ManualStop from fsol) and the KPM loop. A stopped loop writes no MF.pkl. The fs.rmfile("STOP") at the start is kept. Open: the legacy scftk/hubbard.py and coulomb.py loops still read STOP as convergence. Breaking: a STOP now raises.
 
 A file named STOP in the working directory, created while the loop runs, sets scf.mf back to the incoming guess. The plain loop then sees diff=0 and returns converged=True on an unconverged iterate. This bypasses MeanFieldConvergenceError, and the energy is wrong. The KPM loop has the same branch (densitydensity_kpm.py:189); that one was read in the code, not run.
 
@@ -1006,7 +1006,7 @@ A one-band chain with hopping works on every path, so the trigger is specificall
 
 ## 68. optimization, low: `src/pyqula/kpm.py:300`
 
-Status: open.
+Status: done in 37855612. full_trace_A chunks at _TRACE_CHUNK: peak memory 1728 MB to 806 MB at nd=6000, same time, same to 4e-14.
 
 kpm.full_trace_A still builds the full dense nd x nd block of site vectors, from a Python list, plus A@vs, so its memory is quadratic in the dimension. full_trace was changed to chunk at _TRACE_CHUNK entries for exactly this reason (2.6 TB at 4e5 orbitals).
 
@@ -1023,7 +1023,7 @@ full_trace_A is about 3 x 16 nd^2 bytes and grows as nd^2. That full_trace stays
 
 ## 69. optimization, low: `src/pyqula/transporttk/smatrix.py:106`
 
-Status: open.
+Status: done in 70976131. gaussinv.corner_blocks takes the corners from two mirror sweeps (a single sweep lost accuracy on an ill-conditioned lead): 1.34x at 60 cells, 1.02-1.09x at 0-5 cells, and closer to the brute-force inversion than the four calls (2e-14 against 1.8e-7).
 
 get_smatrix takes G11, G1N, GN1 and GNN from four independent gauss_inverse calls, each a full forward and backward sweep over all blocks. One forward sweep that carries gL_i, G^L_{1,i}, G^L_{i,1} and (A^-1)_11 gives all four corner blocks. Note that the get_smatrix docstring already records this as a follow-up, though future_development/ does not.
 
@@ -1033,7 +1033,7 @@ get_smatrix takes G11, G1N, GN1 and GNN from four independent gauss_inverse call
 
 ## 70. optimization, low: `src/pyqula/sctk/fastdeltaud.py:52`
 
-Status: open.
+Status: done in 40d81ab8. hopping2deltaud keeps csr hoppings, updn_block from a sparse mask with two krons: bit-identical, 2.7x at 512 sites, 30x at 2048.
 
 hopping2deltaud, whose docstring says it 'can be fast for very large systems', still converts every hopping of T to a dense n x n array (algebra.todense) and scans it with np.nonzero in updn_block. That is O(n^2) time and memory per lattice vector, even when H and T are sparse. bug_audit_8 replaced the earlier Python double loop but kept the dense matrices. Keeping the hoppings sparse (a mask from abs(mud).maximum(abs(mdu))>=tol, then kron with the two 2x2 projectors) gives a bit-identical result 23x faster at 2048 sites. Nothing in the package calls this routine (only tests), hence the low severity.
 
@@ -1048,7 +1048,7 @@ Output (honeycomb 32x32 = 2048 sites, sparse H and T):
 
 ## 71. optimization, low: `src/pyqula/hamiltonians.py:1262`
 
-Status: open.
+Status: done in cfaaa9b4. spectrum.site_ev, the row sums of A*dm then full2profile, one dm for the three spin components: get_magnetization 2.1x at 512 sites (1.8x at 288), bit-identical; get_vev alone about 1.4x, not resolved against the noise.
 
 get_vev and get_magnetization (line 1220) build one N x N sparse projector per site, multiply each by the operator, and spectrum.ev then computes np.trace(dmt@op) per site. Each of those is a dense-times-sparse product that allocates an N x N array. The site profile is just full2profile of the row sums of A.multiply(dm), which is O(nnz). The overhead is about 30% on top of the diagonalisation, growing as N^2.
 
@@ -1068,7 +1068,7 @@ With energies=None, _qpath_map builds the full solver at every q-point twice: on
 
 ## 73. optimization, low: `src/pyqula/scftk/densitydensity.py:335`
 
-Status: open.
+Status: done in c50a9fa6. Each direction once on the dense ed route: 1.12-1.20x on a BdG 64-orbital loop, below the 1.3x bar but landed as it only removes duplicated work.
 
 On every path that reaches the dense branch of _get_dm_ed (BdG Vinteraction/hubbard/SzSz, BdG VJinteraction through get_dm, an Embedding), ds = [(0,0,0)] + list(v) lists (0,0,0) twice, because v always holds (0,0,0). So full_dm_accumulate builds the onsite direction twice in every SCF iteration. _get_dm_triangle already removes the duplicate.
 
@@ -1078,7 +1078,7 @@ On every path that reaches the dense branch of _get_dm_ed (BdG Vinteraction/hubb
 
 ## 74. optimization, low: `src/pyqula/scftk/spinspin.py:907`
 
-Status: open.
+Status: dropped. 1.2-1.6x per call at n=36-200, none at 800, but 1.1x in a realistic VJinteraction loop (3x3 honeycomb, U+Vr+J1), below the 1.3x bar.
 
 _block_rotate (applied to every direction of the dm and of the mean field, for each active x/y exchange channel, every iteration) uses two einsum(..., optimize=True) calls. At small n the einsum_path search dominates its cost. Writing the 2x2 rotation out on the four spin slices is 1.5-2.3x faster for n=36-200, with the same result to 1e-15. The gain disappears by n=800.
 
@@ -1088,7 +1088,7 @@ _block_rotate (applied to every direction of the dm and of the mean field, for e
 
 ## 75. optimization, low: `src/pyqula/conductivity.py:1262`
 
-Status: open.
+Status: done in dbfcaeff and 75ef9ce2. kubo.optical_conductivity_parts returns both channels from one diagonalization and rotation on the grid (triangle and qtci still one after the other); dielectric_function uses it: 1.6-2.1x at 19 frequencies, same to 1e-12.
 
 In the band modes, dielectric_function calls optical_conductivity twice, once with intraband=False and once with interband=False. Each call diagonalizes and rotates the velocities on the whole mesh again, although the two channels differ only in the occupation weights (_response_weights). A single pass through kubo._bands_and_velocities, followed by the two weight/sum calls, gives the same tensor.
 
@@ -1098,7 +1098,7 @@ In the band modes, dielectric_function calls optical_conductivity twice, once wi
 
 ## 76. optimization, low: `src/pyqula/conductivitytk/kubo.py:352`
 
-Status: open.
+Status: dropped. Measured 1.27x on _bands_and_velocities, 1.12-1.21x on drude_weight, about 1.0x on optical_conductivity once 46 is in (spinful 4x4 Rashba honeycomb, n=64), below the 1.3x bar. The change (skip the axes where jac[:,a] and dr[a] vanish) is two small edits.
 
 _bands_and_velocities builds and rotates all three Cartesian velocity operators, wc@v@wb, which is two batched n^3 matmuls per axis. On a planar 2D cell v_z is identically zero, because jac[:,z]=0 and dr[z]=0, so a third of the rotation cost produces zeros. The same skip applies wherever this function is used: the grid optical conductivity, drude_weight, and the triangle and qtci fields.
 
@@ -1131,8 +1131,7 @@ gap is not, and agrees with `LocalProbe.get_kappa` when the embedding has no def
 
 ## 78. bug, medium: `src/pyqula/embedding.py` (`Embedding.get_gf` with `nsuper>1`)
 
-Status: open. Found on 29 November 2026 while repairing finding 77, measured by the
-repairing agent and not reproduced by a second one.
+Status: fixed in f93dba51. greentk/supercell.py decimates the unit cell as nsuper=1 does and propagates G_{m,0}=(g T^dag)^m G_00 over the supercell, on the nsuper=1 k-mesh in 2D; the local Green's function no longer depends on nsuper (and in 1D not on nk). get_kappa(nsuper=2) gives LocalProbe's 1.1066; cheaper per energy (square nsuper=19 2.06 s to 0.71 s). gf_mode is now honoured for nsuper>1 ("full" keeps the k-sum on the unit-cell mesh). Breaking: every nsuper>1 result moves (the guide's chain at nk=400 gave G00 -0.055-0.399i, now -0.506i). Open: the 2D k-mesh error at small delta, shared with nsuper=1; the fallback for hoppings beyond the next cell decimates the whole supercell, about 50x slower than the old k-sum at a 5x5 honeycomb. Found on 29 November 2026 while repairing finding 77, and reproduced by the repairing agent of the fix before it changed anything.
 
 With `nsuper>1` the Green's function of the embedding sums over k with the default `nk=100`,
 which at a small broadening is far too coarse: for a plain metallic chain at `delta=1e-3`
@@ -1144,6 +1143,61 @@ the local element is about $-20i$ instead of $-0.5i$, roughly $2/(n_k\delta)$. S
 $W/\delta$ points), or compute the supercell Green's function from the same surface
 recursion as `nsuper=1`. A test: the local Green's function of a pristine chain does not
 depend on `nsuper`.
+
+## The second repair pass, 29 November 2026
+
+In the afternoon, eight agents in separate worktrees took every entry still open, each group
+on its own files, and one commit per finding was cherry-picked to master. The maintainer
+decided finding 22 (normalize the frustrated antiferromagnet). The other calls were taken
+the conservative way: the bulk before the surface in 14, a manual STOP is not convergence
+in 63, a refusal in 51. An optimization landed only if it measured at least 1.3x on a
+realistic case, one core against the unchanged tree. Every entry above now has a status.
+
+### Changes a user sees
+
+- `h.add_antiferromagnetism(m)` on kagome and pyrochlore gives an exchange field of
+  magnitude m, not 0.577 m and 0.612 m (22). Results of those scripts move.
+- `dos.bulkandsurface` returns (energies, bulk, surface), and `DOS_BULK_SURFACE.OUT` has its
+  columns in that order. The two DOS were swapped before (14).
+- A STOP file stops a mean-field loop as not converged, so the public routines raise
+  `MeanFieldConvergenceError` (63).
+- `Embedding` with `nsuper>1` gives a different, now correct, Green's function, and `gf_mode`
+  is honoured there (78).
+- New refusals: `auto_split_clusters` with `trial_vectors=` or a Nambu Hamiltonian (51),
+  and a callable pairing `mode=` with keywords it does not use (2).
+- `operators.get_electron` on a normal Hamiltonian is a sparse identity (37).
+- A nonlinear conductivity whose every component lies along an axis with no bond returns
+  zeros without computing, where it could raise inside the integration before (45).
+
+### Decisions on the optimizations
+
+- 76 and 74 were dropped: they measured 1.0 to 1.2x in their real callers.
+- 73 was kept below the bar (1.12 to 1.2x) because it only removes duplicated work.
+- 9 is 13 to 15x at 128 pairs but slower on a tiny basis (0.75x on a 12-pair chain), and
+  the GPU ratios in `documentation/gpu_porting_plan.md` were measured against the old
+  kernel.
+- 12 and 39 change the vendored `qutecipytk`. The same patches have to reach the
+  upstream qutecipy before the next re-vendor, or it undoes them. The provenance note in
+  `qutecipytk/__init__.py` lists them.
+
+### Still open
+
+- 35: `get_berry_curvature_master` shares corners only on its window mesh. Using them on
+  the plain reduced grid needs either a dedupe that holds every occupied state (the default
+  nk=100) or a wrap that assumes H(k+G)=H(k).
+- 42: the batched-matmul variant (measured 11x in the sweep) needs the same number of pairs
+  at every k-point, which the spinflip masks do not give.
+- 63: the legacy loops of `scftk/hubbard.py` and `scftk/coulomb.py` still read STOP as
+  convergence.
+- 78: in 2D the k-mesh at small delta is not converged at nk=100, as for nsuper=1. Hoppings
+  beyond the next cell fall back to decimating the whole supercell, about 50x slower than
+  the old k-sum at a 5x5 honeycomb.
+- 6: the cache of the BKT bisection holds about nk^2 x dim x (4N)^2 complex numbers, and
+  there is no low-memory fallback.
+- 4 and 55 keep the open parts their statuses name (the relative sign of two parts bonded
+  only across the boundary; `chargechi` ignoring `temp=`).
+- 38 and 30 were checked for thread independence only by construction or at four threads
+  on one core. The thread-count tests need more than one core.
 
 ## What the agents did not cover
 
