@@ -134,9 +134,10 @@ def _longer_hoppings():
 def test_longer_hoppings_match_the_decimation_of_the_whole_supercell(case):
     """With hoppings beyond the next cell, the chain of supercells of as
     many cells as the range of the hoppings is decimated, and not the
-    whole supercell. On the same k-mesh, nk points in the zone of the
-    supercell, the two routes give the same matrix to round-off, also at a
-    complex energy below the real axis"""
+    whole supercell. The new route takes nk points in the zone of the unit
+    cell, so on the same k-mesh, nk points in the zone of the supercell
+    for the whole one, the two routes give the same matrix to round-off,
+    also at a complex energy below the real axis"""
     from pyqula.htk.kchain import detect_longest_hopping
     from pyqula.greentk.supercell import supercell_green
     from pyqula.greentk.supercell import chain_range
@@ -145,8 +146,9 @@ def test_longer_hoppings_match_the_decimation_of_the_whole_supercell(case):
     assert detect_longest_hopping(h) > 1
     if case == 4: assert chain_range(h) == 1 # longer only along x
     else: assert chain_range(h) > 1
+    nx = nsuper if h.dimensionality == 1 else nsuper[0]
     for (e, delta) in [(0.4, 1e-2), (0.4-0.3j, 0.1)]:
-        g = supercell_green(h, nsuper, energy=e, delta=delta, nk=10,
+        g = supercell_green(h, nsuper, energy=e, delta=delta, nk=10*nx,
                             error=1e-10)
         ref = bloch_selfenergy(h.get_supercell(nsuper), energy=e,
                                delta=delta, nk=10, mode="renormalization",
@@ -171,8 +173,8 @@ def test_longer_hoppings_match_the_supercell_in_the_adaptive_mode():
 @pytest.mark.parametrize("case", [0, 1, 2, 5])
 def test_with_longer_hoppings_the_defect_does_not_depend_on_nsuper(case):
     """The Green's function of a defective cell is the same for every
-    nsuper: exactly in 1d, and in 2d at a delta where the k-mesh is
-    converged"""
+    nsuper, also at a small delta in 2d, where the k-mesh is far from
+    converged: nsuper=1 and the supercell take the same mesh"""
     (h, _) = _longer_hoppings()[case]
     h = _complex(h)
     d = h.intra.shape[0]
@@ -180,10 +182,9 @@ def test_with_longer_hoppings_the_defect_does_not_depend_on_nsuper(case):
     mv[0, 0] += 1.
     mv[1, 1] += 1.
     eb = embedding.Embedding(h, m=mv)
-    delta = 1e-3 if h.dimensionality == 1 else 0.3
-    g1 = eb.get_gf(energy=0.4, delta=delta, nsuper=1)
+    g1 = eb.get_gf(energy=0.4, delta=1e-3, nsuper=1, nk=30)
     for nsuper in [2, 3]:
-        g = eb.get_gf(energy=0.4, delta=delta, nsuper=nsuper)
+        g = eb.get_gf(energy=0.4, delta=1e-3, nsuper=nsuper, nk=30)
         n = nsuper**h.dimensionality # cells in the supercell
         ic = n//2 # the defective cell, see embedding.onsite_supercell
         if h.dimensionality == 2 and nsuper % 2 == 0: ic -= nsuper//2

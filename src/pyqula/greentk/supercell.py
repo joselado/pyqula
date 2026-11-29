@@ -21,10 +21,10 @@ Green's function of -20i on a chain where the exact one is -0.5i
 With hoppings up to q cells along the chain, the chain of supercells of
 q cells has first-neighbour hoppings, and its blocks G_{M,0} hold the
 G_{Mq+s,0} of the unit cell. Along the first lattice vector of a 2d
-crystal any hopping range enters the Bloch phase at each k. This route
-keeps the k-mesh of the decimation of the whole supercell that it
-replaces, nk points in the zone of the supercell, nk*nx in the zone of
-the unit cell, at a cost of q^3 per k and not (number of cells)^3."""
+crystal any hopping range enters the Bloch phase at each k. The k-mesh
+is the one of the unit cell here too, at a cost of q^3 per k and not
+(number of cells)^3 as the decimation of the whole supercell, whose mesh
+was nk points in the zone of the supercell."""
 
 import numpy as np
 from .. import algebra
@@ -55,8 +55,7 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
     same mode is. With mode "renormalization" or "adaptive" it is the
     decimation of the unit cell: in 1d it does not depend on nk, and in 2d
     nk is the k-mesh along the first lattice vector, in the zone of the
-    unit cell, or of the supercell with hoppings beyond the next cell (the
-    mesh of the decimation of the whole supercell). With mode "full" it
+    unit cell. With mode "full" it
     is the k-sum on the nk-mesh of the unit cell (dyson.dyson)."""
     from ..htk.kchain import detect_longest_hopping
     from .. import keywords
@@ -86,11 +85,6 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
         hc = h.get_supercell([1,q] if h.dimensionality==2 else q)
         hc = hc.get_dense().get_multicell()
     else: hc = h
-    # the k-mesh of the nsuper=1 route; with hoppings beyond the next cell
-    # the one of the decimation of the whole supercell that this replaces,
-    # nk points in the zone of the supercell, so its results are kept
-    if longest==1: nkx = nk
-    else: nkx = nk*nx
     if h.dimensionality==1: # the chain is the crystal, there is no k
         gm = cell_blocks(hc,q,0.,nx,energy,delta,error)[:,None,:,:]
     elif h.dimensionality==2: # chain along y, momentum along x
@@ -98,8 +92,8 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
         def f(k): # G(dx,dy) at this k, the phase of dx included
             gy = cell_blocks(hc,q,k,ny,energy,delta,error)
             return np.exp(2j*np.pi*k*dxs)[:,None,None,None]*gy[None,:,:,:]
-        if mode=="renormalization": # the uniform mesh
-            ks = np.linspace(0.,1.,nkx,endpoint=False)
+        if mode=="renormalization": # the mesh of the nsuper=1 route
+            ks = np.linspace(0.,1.,nk,endpoint=False)
             gm = sum(f(k) for k in ks)/len(ks)
         else: # adaptive integration, as the nsuper=1 route does
             from .. import integration
