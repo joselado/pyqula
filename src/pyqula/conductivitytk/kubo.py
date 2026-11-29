@@ -81,6 +81,28 @@ def _cell_factors(h):
     return orders,np.array(avecs)/(2.*np.pi),cellvol
 
 
+def flat_axes(h):
+    """The Cartesian axes along which h has no bond: every lattice vector
+    of a periodic direction and every offset between two sites of the cell
+    have a zero component there (z in a planar 2D cell, y and z in a
+    straight chain). Every k-derivative of H along such an axis is exactly
+    zero, and so is every response with an index on it. A buckled or
+    multilayer cell has z offsets, so z is not flat there."""
+    jac = _cell_factors(h)[1]
+    r = np.array(h.geometry.r,dtype=np.float64)
+    return [a for a in range(3)
+            if not np.any(jac[:,a]!=0.) and not np.any(r[:,a]!=r[0,a])]
+
+
+def nonflat_components(h,labels):
+    """Positions in labels, a list of Cartesian index tuples such as
+    (0,1,1), of the components with no index on a flat axis of h
+    (flat_axes). The response of every other component is exactly zero"""
+    flat = flat_axes(h)
+    return [i for (i,lab) in enumerate(labels)
+            if not any(a in flat for a in lab)]
+
+
 def _bond_vectors(h,n):
     """Intracell bond vectors dr[alpha,i,j] = r_j[alpha] - r_i[alpha]
     between the orbitals of the unit cell, with r taken from the geometry

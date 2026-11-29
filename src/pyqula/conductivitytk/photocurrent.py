@@ -175,7 +175,13 @@ def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
     if components is None: components = _all_components()
     if single: components = [components]
     _check(h,delta,"the injection current")
-    triplets = _triplets(components)
+    alltrip = _triplets(components)
+    # a component with an index on an axis with no bond (z in a planar
+    # cell) is exactly zero, so only the others are computed
+    keep = kubo.nonflat_components(h,alltrip)
+    out = np.zeros((len(energies),len(alltrip)),dtype=np.complex128)
+    if not keep: return _out(energies,out,components,single)
+    triplets = [alltrip[i] for i in keep]
     tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
     ks = kubo._kmesh(h,nk)
     tol = degeneracy_tol*scale
@@ -187,8 +193,8 @@ def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
                 ks[i0:i0+nb],vertices=shg.vertex_keys(1)) # h1 only
         acc += injection_rate(es,h1,kubo._fermi(es,T),energies,delta,
                 triplets,tol)
-    acc = acc/(len(ks)*cellvol) # (1/V) sum_k, V = N_k V_cell
-    return _out(energies,acc,components,single)
+    out[:,keep] = acc/(len(ks)*cellvol) # (1/V) sum_k, V = N_k V_cell
+    return _out(energies,out,components,single)
 
 
 def sum_frequency_conductivity(h,multipliers=(1,1),energies=None,nk=20,

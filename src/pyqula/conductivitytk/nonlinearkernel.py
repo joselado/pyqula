@@ -414,6 +414,18 @@ def nonlinear_response(h,order,omegas,components,nk=20,T=0.1,
             "one there, and the float32 error grows as (t/|w|)^n")
     dtype = np.complex64 if prec=="single" else np.complex128
     labels = _labels(components,order)
+    # a component with an index on an axis with no bond (z in a planar
+    # cell) is exactly zero, so only the others go through the recursion
+    keep = kubo.nonflat_components(h,labels)
+    out = np.zeros((len(omegas),len(labels)),dtype=np.complex128)
+    if keep: out[:,keep] = _nonlinear_sum(h,order,omegas,
+            [labels[i] for i in keep],nk,T,prec,dtype)
+    return out
+
+
+def _nonlinear_sum(h,order,omegas,labels,nk,T,prec,dtype):
+    """The conductivity of nonlinear_response for the Cartesian index
+    tuples labels, an (nw,len(labels)) array"""
     terms,suffixes,vertices = _plan(labels,_frequency_classes(omegas))
     tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
     ks = kubo._kmesh(h,nk)

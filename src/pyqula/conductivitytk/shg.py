@@ -415,8 +415,12 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
             "conductivity is only implemented in the velocity gauge, got "
             "gauge="+repr(gauge))
     trip = _triplets(components)[0]
-    s = _integrations[integration](h,energies,nk,T,delta,trip,gauge,
-            degeneracy_tol,tolerance=tolerance)
+    # a component with an index on an axis with no bond is exactly zero,
+    # so only the others are computed
+    keep = kubo.nonflat_components(h,trip)
+    s = np.zeros((len(energies),len(trip)),dtype=np.complex128)
+    if keep: s[:,keep] = _integrations[integration](h,energies,nk,T,delta,
+            [trip[i] for i in keep],gauge,degeneracy_tol,tolerance=tolerance)
     out = {comp:s[:,i] for (i,comp) in enumerate(components)}
     if single: return energies,out[components[0]]
     return energies,out
