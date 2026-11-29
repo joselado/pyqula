@@ -154,7 +154,7 @@ def exchange_block(F1,F2,WQ,norm,conjugate=True):
     return norm*(F1@WQ@G)
 
 
-def build_blocks(pb,W,Wx=None,kernel="full"):
+def build_blocks(pb,W,Wx=None,kernel="full",blocks=("A","Abar","B")):
     """Return (A,Abar,B), the three blocks of the BSE matrix at pb.Q.
 
       A     resonant block,        A[m,m']    = dE_m delta + X - D
@@ -188,7 +188,11 @@ def build_blocks(pb,W,Wx=None,kernel="full"):
                  the screened interaction, so screening has no effect here
       "none"     no interaction: eigenvalues collapse onto the
                  independent-particle transition energies
+
+    blocks names the blocks that are built, the others come back as None:
+    the Tamm-Dancoff problem reads A alone and asks for ("A",).
     """
+    want = {b: (b in blocks) for b in ("A","Abar","B")}
     if Wx is None: Wx = W # exchange defaults to the direct interaction
     direct,exchange = kernel_terms(kernel)
     if not hasattr(Wx,"at") and not (direct and hasattr(W,"at")):
@@ -200,12 +204,14 @@ def build_blocks(pb,W,Wx=None,kernel="full"):
         # direct term; W does not enter without it
         from .factorize import KernelFactorization
         return tuple(KernelFactorization(pb,W,Wx=Wx,kernel=kernel,
-                block=b).to_dense() for b in ("A","Abar","B"))
+                block=b).to_dense() if want[b] else None
+                for b in ("A","Abar","B"))
     g = pb.geometry
     norm = 1.0/len(pb.kpoints) # 1/N, N the number of unit cells
-    A = np.diag(pb.dE).astype(np.complex128)
-    Abar = np.diag(pb.dEA).astype(np.complex128)
-    B = np.zeros((pb.npair,pb.npair),dtype=np.complex128)
+    A = np.diag(pb.dE).astype(np.complex128) if want["A"] else None
+    Abar = np.diag(pb.dEA).astype(np.complex128) if want["Abar"] else None
+    B = np.zeros((pb.npair,pb.npair),dtype=np.complex128) if want["B"] \
+            else None
     if exchange: # exchange (Hartree) term
         WQ = interaction_at_q(Wx,g,pb.Q) # W(+Q), the BARE interaction
         WmQ = np.conj(WQ) # W(-Q); W(d) is real, so this is the same as
@@ -223,17 +229,18 @@ def build_blocks(pb,W,Wx=None,kernel="full"):
         # extended (V1, V2, ... ) interaction while staying exactly right
         # for a purely onsite Hubbard U. tests/bse/test_bse_supercell.py
         # is what separates the two cases.
-        A = A + exchange_block(Fr,Fr,WQ,norm)
-        Abar = Abar + exchange_block(Fa,Fa,WmQ,norm)
-        B = B + exchange_block(Fr,Fa,WQ,norm,conjugate=False)
+        if want["A"]: A = A + exchange_block(Fr,Fr,WQ,norm)
+        if want["Abar"]: Abar = Abar + exchange_block(Fa,Fa,WmQ,norm)
+        if want["B"]: B = B + exchange_block(Fr,Fa,WQ,norm,conjugate=False)
     if direct: # direct (screened) term, W(k-k')
         qs,iqk = qdifference_map(pb.kpoints)
         Wqs = interaction_tensor(W,g,qs)
         rows,cols = nonzero_pattern(Wqs)
         iq = iqk[np.ix_(pb.kindex,pb.kindex)] # per-pair difference index
-        A = A - direct_block(pb.el,pb.el,pb.ho,pb.ho,Wqs,iq,rows,cols,norm)
-        Abar = Abar - direct_block(pb.elA,pb.elA,pb.hoA,pb.hoA,
-                                   Wqs,iq,rows,cols,norm)
-        B = B - direct_block(pb.el,pb.hoA,pb.elA,pb.ho,
-                             Wqs,iq,rows,cols,norm)
+        if want["A"]: A = A - direct_block(pb.el,pb.el,pb.ho,pb.ho,
+                                           Wqs,iq,rows,cols,norm)
+        if want["Abar"]: Abar = Abar - direct_block(pb.elA,pb.elA,
+                                    pb.hoA,pb.hoA,Wqs,iq,rows,cols,norm)
+        if want["B"]: B = B - direct_block(pb.el,pb.hoA,pb.elA,pb.ho,
+                                           Wqs,iq,rows,cols,norm)
     return A,Abar,B

@@ -59,3 +59,18 @@ def test_cholesky_fallback_gives_the_same_eigenvalues():
     dist = np.abs(e0[:, None] - e1[None, :])
     assert np.max(np.min(dist, axis=0)) < 1e-8
     assert np.max(np.min(dist, axis=1)) < 1e-8
+
+
+@pytest.mark.parametrize("screening", [None, "rpa"])
+def test_tda_builds_the_same_resonant_block(screening):
+    """Under the Tamm-Dancoff approximation only A is built, through the
+    factorized route of a real-space interaction and through the loop of
+    a tabulated screened one; it is the A of the full build"""
+    from pyqula.bsetk.kernel import build_blocks
+    h, W = _system()
+    Q = [0.1, 0.05, 0.]
+    b = BSE(h, V=W, nk=4, Q=Q, tda=True, screening=screening)
+    assert b.Abar is None and b.B is None
+    A, Abar, B = build_blocks(b.pairs, b.W, Wx=b.Wx)
+    assert Abar is not None and B is not None
+    assert np.max(np.abs(b.A - A)) == 0.

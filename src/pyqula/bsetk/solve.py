@@ -176,8 +176,10 @@ class BSE():
             self.amplitudesY = np.zeros(ws.shape,dtype=np.complex128)
             return
         check_memory(self.pairs.npair,tda=tda,max_memory=max_memory)
+        # the Tamm-Dancoff problem reads the resonant block alone
         self.A,self.Abar,self.B = build_blocks(self.pairs,self.W,
-                Wx=self.Wx,kernel=kernel)
+                Wx=self.Wx,kernel=kernel,
+                blocks=("A",) if tda else ("A","Abar","B"))
         self.solve()
     def _get_matrix(self):
         """Return the full BSE matrix that is diagonalized,
