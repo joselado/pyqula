@@ -249,13 +249,26 @@ def _guess_ferro_axis(axis):
         require_spin(h,mode) ; h0.add_zeeman(m) ; return h0.intra
     return f
 
+def _number(fun,mode):
+    """The amplitude fun of a guess that takes only a number"""
+    if callable(fun) or np.ndim(fun)!=0:
+        raise TypeError("the '"+str(mode)+"' guess takes a number as fun, "
+          "its amplitude, and got "+str(type(fun).__name__))
+    return fun
+
+
+# The guesses below have amplitude one when fun is not given, as before
+# they took fun at all (they ignored it, so fun=10 gave the same matrix as
+# fun=0.1); default_fun keeps that, and an explicit fun scales them.
 def _guess_randomXY(h,h0,fun,mode):
+    fun = _number(fun,mode)
     def f(r):
         m = [np.random.random()-0.5,np.random.random()-0.5,0.]
         m = np.array(m)
-        return m/np.sqrt(m.dot(m))
+        return fun*m/np.sqrt(m.dot(m))
     require_spin(h,mode) ; h0.add_zeeman(f)
     return h0.get_hopping_dict()
+_guess_randomXY.default_fun = 1.0
 
 def _guess_random(h,h0,fun,mode):
     """A fully random Hermitian guess, built from h itself rather than
@@ -264,6 +277,7 @@ def _guess_random(h,h0,fun,mode):
     and on the onsite block of every site (its spin, and its Nambu
     partners if any), so the guess stays sparse: a dense random matrix
     would make the first mean-field Hamiltonian of a large system dense"""
+    fun = _number(fun,mode)
     dd = h.get_dict()
     for key in dd:
         n = dd[key].shape[0]
@@ -272,7 +286,8 @@ def _guess_random(h,h0,fun,mode):
             dd[key] = np.random.random((n,n))-.5 + 1j*(np.random.random((n,n))-.5)
     dd = MultiHopping(dd)
     dd = dd + dd.get_dagger()
-    return dd.get_dict()
+    return (fun*dd).get_dict()
+_guess_random.default_fun = 1.0
 
 def _random_on_pattern(h,m,key):
     """Random complex entries on the nonzeros of the sparse matrix m, and,
@@ -291,6 +306,7 @@ def _random_on_pattern(h,m,key):
 
 def _guess_dimerization(h,h0,fun,mode):
     return guess(h,mode="random",fun=fun)
+_guess_dimerization.default_fun = 1.0
 
 def _guess_kekule(h,h0,fun,mode):
     h0.turn_multicell()
@@ -315,8 +331,10 @@ def _guess_antihaldane(h,h0,fun,mode):
     return h.get_hopping_dict()
 
 def _guess_CDW(h,h0,fun,mode):
+    fun = _number(fun,mode)
     require_sublattice(h,mode)
-    h0.add_onsite(h.geometry.sublattice) ; return h0.intra
+    h0.add_onsite(fun*np.array(h.geometry.sublattice)) ; return h0.intra
+_guess_CDW.default_fun = 1.0
 
 def _guess_potential(h,h0,fun,mode):
     h0.add_onsite(fun) ; return h0.intra
@@ -380,11 +398,14 @@ def get_guess_names():
     return list(_guesses)
 
 
-def guess(h,mode="ferro",fun=1e-1):
-  """Return a mean field matrix guess given a certain Hamiltonian"""
+def guess(h,mode="ferro",fun=None):
+  """Return a mean field matrix guess given a certain Hamiltonian. fun is
+  its amplitude, 0.1 when it is not given, or 1 for the CDW, random,
+  randomXY and dimerization guesses (the default_fun of their builder)"""
   if mode not in _guesses:
       raise ValueError("Unrecognized mean-field initialization '"+str(mode)
         +"'. Known modes: "+str(sorted(set(known_guesses))))
+  if fun is None: fun = getattr(_guesses[mode],"default_fun",1e-1)
   h0 = h.copy() # copy Hamiltonian
   h0 = h0.get_multicell() # multicell
   h0.clean() # clean the Hamiltonian

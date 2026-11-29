@@ -96,3 +96,37 @@ def test_a_sublattice_guess_without_a_sublattice_names_the_requirement():
         meanfield.guess(g.get_hamiltonian(), mode="CDW")
     msg = str(e.value)
     assert "CDW" in msg and "sublattice" in msg
+
+
+def _as_dict(out):
+    out = out if isinstance(out, dict) else {(0, 0, 0): out}
+    return {d: np.array(m.todense() if hasattr(m, "todense") else m)
+            for (d, m) in out.items()}
+
+
+@pytest.mark.parametrize("mode", meanfield.get_guess_names())
+def test_every_guess_scales_with_its_amplitude(mode):
+    """CDW, random, randomXY and dimerization ignored fun: fun=10 gave the
+    same matrix as fun=0.1. With the same random seed, doubling fun must
+    double every guess"""
+    h = _hamiltonian_for(mode)
+    np.random.seed(3)
+    a = _as_dict(meanfield.guess(h, mode=mode, fun=0.1))
+    np.random.seed(3)
+    b = _as_dict(meanfield.guess(h, mode=mode, fun=0.2))
+    assert max(np.max(np.abs(a[d])) for d in a) > 1e-3, mode
+    for d in a:
+        assert np.max(np.abs(b[d] - 2.*a[d])) < 1e-12, (mode, d)
+
+
+@pytest.mark.parametrize("mode", ["CDW", "random", "randomXY"])
+def test_guesses_without_fun_keep_their_unit_amplitude(mode):
+    """Without fun these guesses keep the amplitude one they always had,
+    so every mean-field loop starts from the same seed as before"""
+    h = _hamiltonian_for(mode)
+    np.random.seed(3)
+    a = _as_dict(meanfield.guess(h, mode=mode))
+    np.random.seed(3)
+    b = _as_dict(meanfield.guess(h, mode=mode, fun=1.0))
+    for d in a:
+        assert np.max(np.abs(b[d] - a[d])) < 1e-14, (mode, d)
