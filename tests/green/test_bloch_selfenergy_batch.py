@@ -228,8 +228,8 @@ def test_the_tetrahedra_refuse_the_real_axis():
 def test_the_modes_that_stop_in_3d_name_the_one_that_works(mode):
     """In 3d the tetrahedra are the only Bloch selfenergy. The other four
     modes stop there, and three of them did not say which mode to use;
-    "renormalization" is the default of an Embedding, so its message also
-    says how an Embedding takes the mode"""
+    "renormalization" and "adaptive" are the defaults of a 1d and a 2d
+    Embedding, so its message also says how an Embedding takes the mode"""
     h = _diamond()
     with pytest.raises(NotImplementedError, match="mode='triangle'") as info:
         bloch_selfenergy(h, energy=0.3, delta=0.05, mode=mode, nk=4)

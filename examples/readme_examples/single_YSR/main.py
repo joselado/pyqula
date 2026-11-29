@@ -15,7 +15,7 @@ hv = h.copy() # copy Hamiltonian to create a defective one
 hv.add_exchange(lambda r: [0.,0.,(np.sum((r - g.r[0])**2)<1e-2)*6.]) # add magnetic site
 eb = embedding.Embedding(h,m=hv) # create an embedding object
 ei = eb.get_energy_ingap_state() # get energy of the impurity state
-(x,y,d) = eb.ldos(nsuper=19,energy=ei,delta=1e-3,nk=400) # compute LDOS
+(x,y,d) = eb.ldos(nsuper=19,energy=ei,delta=1e-3) # compute LDOS
 
 np.savetxt("LDOS.OUT",np.array([x,y,d]).T)
 

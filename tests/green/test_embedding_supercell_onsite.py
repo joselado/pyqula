@@ -33,8 +33,8 @@ def test_supercell_onsite_matches_hand_built_supercell():
     eb_by_hand = embedding.Embedding(hs, m=ms_defective)
 
     for outer in [1, 2]:
-        d1 = eb_shortcut.get_dos(energy=0.2, delta=1e-2, nsuper=outer, nk=20)
-        d2 = eb_by_hand.get_dos(energy=0.2, delta=1e-2, nsuper=outer, nk=20)
+        d1 = eb_shortcut.get_dos(energy=0.2, delta=1e-2, nsuper=outer)
+        d2 = eb_by_hand.get_dos(energy=0.2, delta=1e-2, nsuper=outer)
         assert d1 == d2
 
 
@@ -43,9 +43,10 @@ def test_supercell_onsite_is_physically_consistent_with_plain_defect():
     with the periodic embedding built at nsuper=N, should describe the same
     physical system as giving that same defect pre-placed in the central
     cell of an N x N supercell onsite matrix and going through the
-    nsuper=N shortcut -- so the two must converge to the same DOS as nk
-    grows, even though they take different numerical code paths
-    (dyson zone-folding vs. direct renormalization)."""
+    nsuper=N shortcut -- so the two must give the same DOS, even though
+    they take different numerical code paths (the supercell Green's
+    function of the unit cell vs. the Green's function of the supercell),
+    both integrated over k adaptively, the default of a 2d embedding."""
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian(has_spin=False)
 
@@ -57,8 +58,7 @@ def test_supercell_onsite_is_physically_consistent_with_plain_defect():
     eb_ref = embedding.Embedding(h, m=defect)
     eb_new = embedding.Embedding(h, m=ms_defective, nsuper=nsuper)
 
-    nk = 160
-    dos_ref = eb_ref.get_dos(energy=0.3, delta=1e-2, nsuper=nsuper, nk=nk)
-    dos_new = eb_new.get_dos(energy=0.3, delta=1e-2, nsuper=1, nk=nk * nsuper)
+    dos_ref = eb_ref.get_dos(energy=0.3, delta=1e-2, nsuper=nsuper)
+    dos_new = eb_new.get_dos(energy=0.3, delta=1e-2, nsuper=1)
 
     assert np.isclose(dos_ref, dos_new, atol=2e-2)

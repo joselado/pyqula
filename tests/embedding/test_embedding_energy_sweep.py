@@ -104,7 +104,7 @@ def test_the_other_modes_are_unchanged():
     hv = _site_defect(h)
     eb = embedding.Embedding(h, m=hv.intra)
     for nsuper in [1, 2]:
-        kw = dict(delta=0.1, nk=6, nsuper=nsuper)
+        kw = dict(delta=0.1, nsuper=nsuper)
         (x, y, es, maps) = eb.multildos(es=ES[:3], write=False, **kw)
         ref = [eb.get_ldos(energy=e, write=False, **kw)[2] for e in ES[:3]]
         assert len(x) == len(ref[0]) == 2*nsuper**2
@@ -132,7 +132,7 @@ def test_the_sweeps_carry_the_operator_in_the_other_modes():
     h.add_exchange([0.1, 0.2, 0.3])
     eb = embedding.Embedding(h, m=_site_defect(h).intra)
     for nsuper in [1, 2]:
-        kw = dict(delta=0.1, nk=6, nsuper=nsuper)
+        kw = dict(delta=0.1, nsuper=nsuper)
         ops = ["sz", lambda r: 1.0 + 0.3*r[0] + 0.17*r[1],
                _bond(h.supercell(nsuper))]
         if nsuper == 1: ops.append(h.get_operator("sx"))

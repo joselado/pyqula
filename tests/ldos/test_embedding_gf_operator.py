@@ -23,7 +23,7 @@ from pyqula.increase_hilbert import full2profile
 # same crystal, which is the same k-sum when the embedding uses
 # gf_mode="full".
 
-ARGS = dict(energy=0.2, delta=0.1, nk=6)
+ARGS = dict(energy=0.2, delta=0.1) # the adaptive default of 2d, no nk
 
 
 def _defect(h):
@@ -147,7 +147,7 @@ def test_a_potential_is_built_on_the_supercell():
     cannot pass"""
     h = _pristine()[0]
     eb = embedding.Embedding(h, m=_defect(h).intra)
-    kw = dict(energy=E, delta=DELTA, nk=NK, nsuper=2, write=False)
+    kw = dict(energy=E, delta=DELTA, nsuper=2, write=False)
     x, y, plain = eb.get_ldos(**kw)
     x, y, got = eb.get_ldos(operator=lambda r: 1.0 + 0.3*r[0] + 0.17*r[1],
                             **kw)
@@ -193,7 +193,7 @@ def test_a_defect_given_in_a_supercell_takes_the_operator_of_the_supercell(
           "bond": _bond(hs)}[which]
     for nsuper in [1, 2]:
         if which == "bond" and nsuper == 2: continue # a matrix of 2x2 only
-        kw = dict(energy=E, delta=DELTA, nk=6, nsuper=nsuper, write=False)
+        kw = dict(energy=E, delta=DELTA, nsuper=nsuper, write=False)
         plain = eb1.get_ldos(**kw)[2]
         one = eb1.get_ldos(operator=op, **kw)[2]
         two = eb2.get_ldos(operator=op, **kw)[2]
