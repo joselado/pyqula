@@ -141,11 +141,16 @@ already reached once.
 
 - [`bug_audit_10.md`](bug_audit_10.md) -- the tenth sweep, 29 November 2026,
   on the Andreev ratio kappa (`transporttk/kappa.py`, `kappa_jax.py` and their
-  callers), every finding run: 10 findings, none fixed yet. The two high ones:
-  `generate_HT` rebuilds a junction from its leads only, so the kappa of a
-  junction with a central region, a barrier or `extra_delta` is that of the bare
-  contact; and the jax path of `get_kappa_ratio` drops `delta=`, `temp=`,
-  `method=` and `component=`. It also lists what was checked and agreed.
+  callers), every finding run: 10 findings, all fixed the same evening, one
+  commit each. The two high ones: `generate_HT` rebuilt a junction from its
+  leads only, so the kappa of a junction with a central region, a barrier or
+  `extra_delta` was that of the bare contact; and the jax path of
+  `get_kappa_ratio` dropped `delta=`, `temp=`, `method=` and `component=`.
+  The jax path stays the default where it applies (1.4x on a chain, 1.02x on
+  a 2D sample), and `Heterostructure.get_kappa()` takes its default `T` from
+  `set_coupling`, both by the maintainer's decision. It lists the
+  user-visible changes, what was checked and agreed, and one defect seen and
+  left: the copy of a 2D junction ignores `set_coupling`.
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
