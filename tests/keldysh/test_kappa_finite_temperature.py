@@ -116,7 +116,7 @@ def test_get_conductances_finite_temp_matches_direct_thermal_didv_calls():
     temp = 0.05
     ts, Gs = kappa_mod.get_conductances_finite_temp(
         HT=HT, energies=energies, temp=temp, T=c)
-    # get_conductances_finite_temp scans two couplings (0.9*T, 1.1*T)
+    # get_conductances_finite_temp scans two couplings (T*exp(-0.1), T*exp(0.1))
     # around its own reference T -- reproduce the exact same couplings
     # directly through HT.didv(temp=...) and compare there.
     for i, t in enumerate(ts):

@@ -34,11 +34,20 @@ def _selfenergy_cache_scope(ht):
         ht._selfenergy_cache = prev_cache
 
 
+def secant_couplings(T):
+    """The two couplings of the secant that estimates d log G / d log t
+    at t=T: T*exp(-0.1) and T*exp(+0.1), centred in log t, so the error
+    of the slope is of second order in the half width. The window was
+    [0.9T,1.1T], of the same width but not centred, whose first-order
+    error was up to 2e-2 on kappa (bug_audit_10.md, finding 8). The width
+    is kept: the Keldysh and finite-temperature paths amplify the
+    tolerance of their conductances by its inverse."""
+    return T*np.exp(np.array([-0.1,0.1]))
+
+
 def get_conductances(T=1e-2,**kwargs):
     """Compute Kappa by doing a log-log plot"""
-    cref = T
-    ts = np.exp(np.linspace(np.log(cref*0.9),np.log(cref*1.1),2)) # hoppings
-#    ts = [cref*0.9,cref*1.1]
+    ts = secant_couplings(T)
     with _selfenergy_cache_scope(kwargs.get("HT")):
         Gs = np.array([get_single(c=t,**kwargs) for t in ts]) # compute conductance
     return ts,Gs
@@ -332,8 +341,7 @@ def get_conductances_finite_temp(T=1e-2,temp=1e-2,**kwargs):
     caching them across the two-coupling sweep is exact here too -- and
     typically a bigger win, since the thermal quadrature revisits the
     same quasienergy grid ~147 times per coupling."""
-    cref = T
-    ts = np.exp(np.linspace(np.log(cref*0.9),np.log(cref*1.1),2)) # hoppings
+    ts = secant_couplings(T)
     with _selfenergy_cache_scope(kwargs.get("HT")):
         Gs = np.array([get_single(c=t,temp=temp,**kwargs) for t in ts]) # compute conductance
     return ts,Gs

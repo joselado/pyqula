@@ -60,8 +60,8 @@ def test_reuse_selfenergy_actually_skips_recomputation():
 
 
 def test_get_conductances_cache_scope_halves_selfenergy_calls():
-    """transporttk.kappa.get_conductances scans two couplings (0.9T,
-    1.1T) at fixed energy -- the whole point of _selfenergy_cache_scope is
+    """transporttk.kappa.get_conductances scans two couplings (T*exp(-0.1),
+    T*exp(0.1)) at fixed energy -- the whole point of _selfenergy_cache_scope is
     that this no longer means two independent selfenergy solves."""
     lp = _sc_localprobe()
 

@@ -15,7 +15,8 @@ library's own LocalProbe.get_selfenergy/get_central_gmatrix unchanged, and
 only the cheap T-dependent tail -- a small 2N x 2N complex matrix inverse
 plus a Fisher-Lee trace -- is re-expressed in jax.numpy so jax.grad can
 differentiate it exactly, instead of sampling G at two nearby couplings
-(the default 0.9T/1.1T window) and fitting a secant slope through them.
+(T*exp(-0.1) and T*exp(0.1), see transporttk.kappa.secant_couplings)
+and fitting a secant slope through them.
 
 Because that tail is a hand-reimplementation of transporttk.smatrix's
 formula (minus unitarize.check_and_fix's unitarity correction), kappa_branch cross-checks its own G(T) against
@@ -34,7 +35,8 @@ both paths, is nearly all of the cost. Both include the reference
 cross-check above, which reuses the solved selfenergies: before the key of
 the sample selfenergy was fixed it missed them, solved the sample twice per
 branch, and the 2D case took 1.1 s, slower than the secant. The two paths
-agree to about 3e-3 out of O(1) values -- that residual is the secant's
+agree to about 3e-4 out of O(1) values (3e-3 with the old window
+[0.9T,1.1T], not centred in log t) -- that residual is the secant's
 own finite-difference bias (confirmed by tightening the secant window),
 not error introduced here. See tests/transport/test_kappa_jax.py.
 
