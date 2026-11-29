@@ -56,10 +56,10 @@ depends on the corner chosen as the origin of x and y (a centered origin
 gives 0 in the topological phase of the BBH model). In the open flake
 |N_xy| zero modes sit at each corner, all on one sublattice: on A at the
 corners (0,0) and (L_x,L_y) when N_xy>0, and on B at the other two, so the
-flake has as many zero modes on A as on B. The sublattice labels of
-g.get_sublattice() start from a random site and have a random global sign,
-so with chiral=None (or "sublattice") the sign is pinned with the first
-orbital on A.
+flake has as many zero modes on A as on B. The global sign of a sublattice
+label is a convention (g.get_sublattice() puts the first site on A, a
+hand-written label may not), so with chiral=None (or "sublattice") the sign
+is pinned with the first orbital on A.
 """
 import numpy as np
 from .. import algebra
@@ -119,9 +119,8 @@ def _chiral_matrix(h,chiral):
         S = h.get_operator("sublattice").get_matrix()
     else: S = get_operator(h,chiral).get_matrix()
     S = np.array(algebra.todense(S),dtype=complex)
-    # g.get_sublattice() two-colors the lattice from a random site, so its
-    # global sign is random and with it the sign of N_xy; pin the first
-    # orbital on A
+    # the global sign of the sublattice label is a convention, and with it
+    # the sign of N_xy; pin the first orbital on A
     if default and S.shape==(n,n) and np.real(S[0,0])<0.: S = -S
     if S.shape!=(n,n):
         raise ValueError("the chiral operator has shape "+str(S.shape)

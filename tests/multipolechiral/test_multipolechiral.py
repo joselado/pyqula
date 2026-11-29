@@ -103,9 +103,9 @@ def test_stacked_pair():
 
 
 def test_default_chiral_has_a_fixed_sign():
-    """get_sublattice() two-colors from a random site, so its global sign
-    is random; chiral=None pins the first orbital on A and gives the same
-    number as the explicit operator, whatever the coloring"""
+    """The global sign of the sublattice label is a convention; chiral=None
+    pins the first orbital on A and gives the same number as the explicit
+    operator, whatever the coloring"""
     hs,S = sample(0.5,cells=(6,6))
     n0 = hs.get_multipole_chiral_number(cells=(6,6),chiral=S)
     assert abs(n0-1)<1e-8
