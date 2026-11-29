@@ -795,7 +795,9 @@ class Hamiltonian():
       number, or one per direction), or along the rows of an integer
       matrix M, A_supercell = M A, for any M (htk.supercell.matrix_supercell).
       M is 3x3, or dxd on a d-dimensional lattice, padded with 1 along
-      the missing directions"""
+      the missing directions. A non-integer factor in 2d, np.sqrt(7), is
+      the cell of that many unit cells that the geometry method picks
+      (htk.supercell.volume_supercell)"""
       # the contract is a new Hamiltonian, so the no-op cases return a copy
       # and never an alias of self, which the caller would then mutate
       if nsuper is None: return self.copy() # do nothing
@@ -816,6 +818,9 @@ class Hamiltonian():
       # dimensionality here: multicell.supercell_hamiltonian unpacks three
       # of them, while the geometry only reads the first `dimensionality`
       ns = normalize_nsuper(self,ns)
+      if np.max(np.abs(np.array(ns,dtype=float)-np.round(ns)))>1e-5:
+          from .htk.supercell import volume_supercell # e.g. np.sqrt(7)
+          return volume_supercell(self,ns,**kwargs)
       return multicell.supercell_hamiltonian(self,nsuper=ns,**kwargs)
     def supercell(self,*args,**kwargs):
       return self.get_supercell(*args,**kwargs)

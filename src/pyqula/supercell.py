@@ -234,8 +234,11 @@ def return_unique(rs1,rs2):
 
 
 
-def target_angle_volume(g,angle=None,n=5,volume=None,same_length=False):
-    """Return a supercell, targetting a certain new angle between vectors"""
+def target_angle_volume_matrix(g,angle=None,n=5,volume=None,
+        same_length=False):
+    """The integer matrix M of the supercell A_S = M A that
+    target_angle_volume builds, searched among the entries from -n to n,
+    or None when no candidate has the requested angle, length and volume"""
     if g.dimensionality!=2: # only for 2d
       raise ValueError("target_angle_volume is only implemented for 2d "
               "geometries")
@@ -294,7 +297,13 @@ def target_angle_volume(g,angle=None,n=5,volume=None,same_length=False):
                 int(I[i]),int(J[i]),int(K[i]),int(L[i]))
       i0 = min(idx,key=cellkey) # the best candidate
       return [[int(I[i0]),int(J[i0]),0],[int(K[i0]),int(L[i0]),0],[0,0,1]]
-    out = getm() # get rotation matrix
+    return getm()
+
+
+def target_angle_volume(g,angle=None,n=5,volume=None,same_length=False):
+    """Return a supercell, targetting a certain new angle between vectors"""
+    out = target_angle_volume_matrix(g,angle=angle,n=n,volume=volume,
+            same_length=same_length) # the supercell matrix
     if out is None: # no supercell found
       raise ValueError("no supercell with the requested angle or volume was "
               "found; increase n")

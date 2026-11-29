@@ -56,6 +56,31 @@ def matrix_supercell_geometry(g,M):
     return g.get_supercell(np.round(Mf).astype(int),store_primal=True)
 
 
+def volume_supercell(h,ns,**kwargs):
+    """The supercell Hamiltonian of a non-integer factor ns=(n1,n2,1), as
+    h.get_supercell(np.sqrt(7)) asks for it: in 2d the cell of n1*n2 unit
+    cells that Geometry.get_supercell picks for the same factor
+    (supercell.target_angle_volume), built with matrix_supercell.
+
+    The geometry has the lattice vectors of the geometry method, but it is
+    not rotated to put a1 along x: a term of h that depends on direction,
+    a Rashba coupling or an in-plane field, keeps its meaning only in the
+    frame of h"""
+    from ..supercell import target_angle_volume_matrix
+    if h.dimensionality!=2:
+        raise NotImplementedError("a supercell of a non-integer factor "
+                "("+str(list(ns))+") is only implemented in 2d, where it is "
+                "the cell of n1*n2 unit cells; this Hamiltonian is "
+                +str(h.dimensionality)+"-dimensional")
+    volume = ns[0]*ns[1]
+    M = target_angle_volume_matrix(h.geometry,angle=None,volume=volume)
+    if M is None:
+        raise ValueError("no supercell of "+str(volume)+" unit cells was "
+                "found; a supercell of factor "+str(list(ns[0:2]))+" needs "
+                "n1*n2 to be a whole number of unit cells")
+    return matrix_supercell(h,M,**kwargs)
+
+
 def matrix_supercell(hin,M,sparse=True,ncut=None):
     """The supercell Hamiltonian of h along an integer matrix M, with the
     lattice vectors A_S = M A (rows, M of shape 3x3, the identity beyond the

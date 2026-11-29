@@ -186,6 +186,55 @@ def test_generalized_twisted_multilayer_defaults_to_graphene():
     assert g0.has_sublattice  # the geometry passed in is not changed
 
 
+def haldane_with_mass(g):
+    """a Hamiltonian with E(k) != E(-k), so that a supercell built with the
+    transposed matrix, or folded with -k, would not pass"""
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_haldane(0.1)
+    h.add_sublattice_imbalance(0.2)
+    return h
+
+
+@pytest.mark.parametrize("f", [np.sqrt(3), np.sqrt(7), np.sqrt(13)])
+def test_hamiltonian_supercell_of_a_non_integer_factor(f):
+    """h.get_supercell(np.sqrt(7)) has the cell of g.get_supercell(np.sqrt(7))
+    in the frame of h, and its spectrum folds the one of the unit cell"""
+    g0 = geometry.honeycomb_lattice()
+    h0 = haldane_with_mass(g0)
+    h = h0.get_supercell(f)
+    gs = g0.get_supercell(f)
+    n = int(round(f * f))
+    assert len(h.geometry.r) == len(gs.r) == 2 * n
+    assert h.intra.shape[0] == 2 * n
+    for a, b in ((h.geometry.a1, gs.a1), (h.geometry.a2, gs.a2)):
+        assert abs(np.linalg.norm(a) - np.linalg.norm(b)) < 1e-8
+    assert abs(h.geometry.a1 @ h.geometry.a2 - gs.a1 @ gs.a2) < 1e-8
+    assert abs(np.cross(h.geometry.a1, h.geometry.a2)[2]
+               - np.cross(gs.a1, gs.a2)[2]) < 1e-8
+    # not rotated: A_S = M A with M integer, in the frame of h
+    A = np.array([g0.a1, g0.a2])[:, 0:2]
+    S = np.array([h.geometry.a1, h.geometry.a2])[:, 0:2]
+    M = S @ np.linalg.inv(A)
+    assert np.allclose(M, np.round(M), atol=1e-8)
+    M = np.round(M).astype(int)
+    assert abs(round(np.linalg.det(M))) == n
+    for k in ([0.13, 0.31], [-0.27, 0.08], [0.41, -0.36]):
+        hk = h.get_hk_gen()([k[0], k[1], 0.])
+        if hasattr(hk, "toarray"): hk = hk.toarray()  # sparse by default
+        assert np.allclose(hk, np.conj(hk).T)
+        e = np.sort(np.linalg.eigvalsh(hk))
+        assert np.allclose(e, folded_spectrum(h0, M, k), atol=1e-8)
+    # the folding test can tell k from -k on this Hamiltonian
+    assert not np.allclose(folded_spectrum(h0, M, [0.13, 0.31]),
+                           folded_spectrum(h0, M, [-0.13, -0.31]), atol=1e-4)
+
+
+def test_hamiltonian_supercell_of_a_non_integer_factor_needs_2d():
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    with pytest.raises(NotImplementedError, match="only implemented in 2d"):
+        h.get_supercell(np.sqrt(7))
+
+
 def test_generalized_twisted_multilayer_one_geometry_per_layer():
     from pyqula import specialgeometry
     g0 = geometry.honeycomb_lattice()
