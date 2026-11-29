@@ -154,3 +154,36 @@ def test_local_energies_add_up_with_pairs_of_a_site_with_its_images():
     sm.phi = np.random.random(sm.nspin)*2.*np.pi
     local = sm.get_local_energy()
     assert np.isclose(np.sum(local), sm.energy(), atol=1e-4)
+
+
+def _local_energy_from_the_total_energy(sm, ii):
+    """The local energy of site ii through the total energy of a copy that
+    keeps only the field on ii and the pairs touching ii, half of a bond
+    and the whole of a pair of ii with its own images"""
+    s = sm.copy()
+    pairs, js = [], []
+    for (p, j) in zip(sm.pairs, sm.j):
+        if ii in p:
+            pairs.append(p)
+            js.append(j if p[0] == p[1] else j/2.)
+    s.pairs = np.array(pairs).reshape((-1, 2))
+    s.j = np.array(js).reshape((-1, 3, 3))
+    s.b = sm.b*0.
+    s.b[ii] = sm.b[ii]
+    return s.get_energy()
+
+
+def test_local_energy_is_the_energy_of_the_pairs_of_each_site():
+    """The vectorized local energy against the total energy of the pairs of
+    each site, on a cell with pairs of a site with its own images, an
+    anisotropic exchange and a field, in a generic state"""
+    np.random.seed(5)
+    g = geometry.triangular_lattice().get_supercell(2) # 4 sites
+    sm = classicalspin.SpinModel(g)
+    sm.add_heisenberg(Jij=[1., 0.5, 0.2], Jm=[1., 0.7, 1.3])
+    sm.add_field([0.1, -0.2, 0.3])
+    sm.theta = np.random.random(sm.nspin)*np.pi
+    sm.phi = np.random.random(sm.nspin)*2.*np.pi
+    local = sm.get_local_energy()
+    ref = [_local_energy_from_the_total_energy(sm, i) for i in range(sm.nspin)]
+    assert np.max(np.abs(local-np.array(ref))) < 1e-5
