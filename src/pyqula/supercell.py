@@ -142,11 +142,26 @@ def non_orthogonal_supercell(gin,m,ncheck=2,mode="fill"):
       if len(rs1)==len(rs3): break
       rs3 = np.array(rs1) 
     go.r = np.array(rs1) # store new positions
-    if go.has_sublattice: go.get_sublattice()
+    # each site keeps the sublattice of the site it replicates, as in the
+    # fill mode; recomputing it with get_sublattice would refuse a lattice
+    # that is not bipartite (kagome) and lose a sublattice given by hand
+    if go.has_sublattice: go.sublattice = replica_sublattice(g,go.r)
   go.r2xyz() # update coordinates
   go.center()
   go.get_fractional()
   return go # return new geometry
+
+
+def replica_sublattice(g,rs):
+  """Sublattice of the positions rs, each one a replica of a site of g
+  shifted by a lattice vector of g"""
+  L = algebra.inv(np.array([g.a1,g.a2,g.a3]).T) # to fractional coordinates
+  d = (rs@L.T)[:,None,:] - (g.r@L.T)[None,:,:] # every pair of sites
+  same = np.all(np.abs(d-np.round(d))<1e-6,axis=2) # differ by a lattice vector
+  if not np.all(np.any(same,axis=1)):
+    raise ValueError("a site of the supercell is not a replica of a site "
+            "of the unit cell, so its sublattice is not defined")
+  return np.array(g.sublattice)[np.argmax(same,axis=1)]
 
 
 def search_box(g,m,d0,d1):
