@@ -22,6 +22,10 @@ def _registries():
     from pyqula.fermisurfacetk import singlefs
     from pyqula.bsetk import kernel as bsekernel
     from pyqula.bsetk import gauge as bsegauge
+    from pyqula.bsetk import solve as bsesolve
+    from pyqula.bsetk import screening as bsescreening
+    from pyqula.bsetk import spectral as bsespectral
+    from pyqula.bsetk import topology as bsetopology
     return [("dos modes",dos._dos_modes),
             ("dos integrations",dos._integrations),
             ("ldos integrations",ldos._integrations),
@@ -48,7 +52,13 @@ def _registries():
             ("Fermi surface backends",singlefs._FS_BACKENDS),
             ("total energy modes",spectrum._TOTAL_ENERGY_MODES),
             ("BSE kernels",bsekernel._kernel_terms),
-            ("BSE gauges",bsegauge._modes)]
+            ("BSE gauges",bsegauge._modes),
+            ("BSE solvers",bsesolve._solvers),
+            ("BSE screenings",bsescreening._screenings),
+            ("BSE screening channels",bsescreening._channels),
+            ("exciton map methods",bsespectral._methods),
+            ("exciton map particles",bsespectral._particles),
+            ("collective-mode metrics",bsetopology._metrics)]
 
 
 @pytest.mark.parametrize("label,names",_registries())

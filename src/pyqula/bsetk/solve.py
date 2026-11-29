@@ -3,6 +3,28 @@ import scipy.linalg as lg
 from .pairbasis import PairBasis
 from .interaction import bare_interaction
 from .kernel import build_blocks
+from .. import keywords
+
+
+# solver= of the BSE: the dense diagonalization, the iterative
+# (matrix-free) Tamm-Dancoff solver of iterative.py, and the quantics
+# tensor-train solver of qtt.py
+_solvers = ("dense","iterative","qtt")
+
+
+def get_solver_names():
+    """Every value solver= of the BSE accepts"""
+    return sorted(_solvers)
+
+
+def check_solver(solver):
+    """Refuse an unknown solver= and return its canonical spelling, in any
+    case"""
+    solver = keywords.canonical(solver,_solvers)
+    if solver not in _solvers:
+        raise ValueError("solver must be one of %s, got %r"%(
+            ", ".join(repr(s) for s in get_solver_names()),solver))
+    return solver
 
 
 class BSE():
@@ -93,9 +115,12 @@ class BSE():
             kernel="full",tda=False,max_memory=2.0,
             screening=None,nkW=None,channel="charge",
             solver="dense",neig=None,gauge="auto",vectors=True,**kwargs):
-        if solver not in ("dense","iterative","qtt"):
-            raise ValueError("solver must be 'dense', 'iterative' or "
-                    "'qtt', got %r"%(solver,))
+        from .gauge import check_gauge
+        solver = check_solver(solver) # any case
+        gauge = check_gauge(gauge,auto=True)
+        if isinstance(screening,str): # any case
+            from .screening import check_screening
+            screening = check_screening(screening)
         if solver!="dense" and not tda:
             # not a silent switch: the two answers differ, and which one
             # was computed has to be unambiguous
@@ -295,7 +320,8 @@ def get_direct_interaction(h,pb,V=None,nk=10,screening=None,nkW=None,
     import warnings
     if screening is None: return bare_interaction(h,V=V)
     if hasattr(screening,"at"): return screening # precomputed, reuse it
-    from .screening import screened_interaction
+    from .screening import screened_interaction,check_screening
+    screening = check_screening(screening) # any case, before "crpa" is read
     from .kernel import kernel_terms
     if not kernel_terms(kernel)[0]: # no direct term to screen
         warnings.warn("screening=%r has no effect with kernel=%r: the "

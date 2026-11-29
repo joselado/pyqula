@@ -79,13 +79,16 @@ def get_gauge_names():
     return sorted(m for m in _modes if m is not None)
 
 
-def check_gauge(mode):
+def check_gauge(mode,auto=False):
     """Refuse an unknown gauge before anything is diagonalized, and return
-    its canonical spelling"""
-    mode = keywords.canonical(mode,_modes) # any case
-    if mode not in _modes: raise ValueError("gauge must be one of %s or "
-            "None, got %r"%(", ".join(repr(m) for m in get_gauge_names()),
-                mode))
+    its canonical spelling. auto=True accepts "auto" as well, the default
+    of the BSE, which leaves the choice to the solver"""
+    modes = _modes+("auto",) if auto else _modes
+    mode = keywords.canonical(mode,modes) # any case
+    if mode not in modes:
+        names = sorted(m for m in modes if m is not None)
+        raise ValueError("gauge must be one of %s or None, got %r"%(
+            ", ".join(repr(m) for m in names),mode))
     return mode
 
 
@@ -108,6 +111,7 @@ def fix_gauge(ck,groups,mode="phase",trials=None,refs=None,ek=None):
     smoothed towards different references and the result is not a single
     smooth gauge. That is why bsetk/oracle.py fixes them once on a coarse
     submesh and reuses them for every k-point it later visits."""
+    mode = check_gauge(mode) # any case, and an unknown mode raises here
     if mode in (None,"none"): return np.array(ck,dtype=np.complex128)
     if mode=="phase":
         if refs is None: refs = default_refs(ck)
@@ -120,7 +124,6 @@ def fix_gauge(ck,groups,mode="phase",trials=None,refs=None,ek=None):
                 "the exciton spectrum")
         if trials is None: trials = default_trials(ck,groups)
         return _projection_gauge(ck,ek,groups,trials)
-    check_gauge(mode) # raises, every accepted mode returned above
 
 
 def _phase_gauge(ck,refs):

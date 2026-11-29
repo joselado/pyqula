@@ -45,12 +45,14 @@ def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
                 "system has no center-of-mass momentum to disperse in")
     from ..klist import get_qpath
     qpath = get_qpath(h.geometry,qpath,nq,write=write) # the q-path
-    if n is not None and kwargs.get("solver","dense")=="iterative":
+    from .solve import check_solver
+    solver = check_solver(kwargs.get("solver","dense")) # any case
+    if n is not None and solver=="iterative":
         # the iterative solver returns neig excitons, 4 by default, which
         # n would otherwise only truncate
         kwargs.setdefault("neig",n)
     screening = kwargs.get("screening")
-    if isinstance(screening,str) and kwargs.get("solver","dense")=="dense":
+    if isinstance(screening,str) and solver=="dense":
         # one W for the whole path, as spectral._qpath_map does; it used to
         # be rebuilt at every q-point. The other solvers refuse or handle
         # screening on their own, and keep doing so

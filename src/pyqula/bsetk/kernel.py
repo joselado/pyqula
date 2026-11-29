@@ -11,6 +11,10 @@ from .interaction import interaction_at_q,interaction_at_qs,qkey,regular_mesh
 _kernel_terms = {"full":(True,True),"direct":(True,False),
         "exchange":(False,True),"none":(False,False)}
 
+# The three blocks of the BSE matrix, resonant, antiresonant and coupling.
+# They are matrix symbols, so they stay case-sensitive
+_blocks = ("A","Abar","B")
+
 
 def get_kernel_names():
     """Every value kernel= accepts"""
@@ -291,7 +295,7 @@ def build_blocks(pb,W,Wx=None,kernel="full",blocks=("A","Abar","B")):
     blocks names the blocks that are built, the others come back as None:
     the Tamm-Dancoff problem reads A alone and asks for ("A",).
     """
-    want = {b: (b in blocks) for b in ("A","Abar","B")}
+    want = {b: (b in blocks) for b in _blocks}
     if Wx is None: Wx = W # exchange defaults to the direct interaction
     direct,exchange = kernel_terms(kernel)
     if not hasattr(Wx,"at") and not (direct and hasattr(W,"at")):
@@ -304,7 +308,7 @@ def build_blocks(pb,W,Wx=None,kernel="full",blocks=("A","Abar","B")):
         from .factorize import KernelFactorization
         return tuple(KernelFactorization(pb,W,Wx=Wx,kernel=kernel,
                 block=b).to_dense() if want[b] else None
-                for b in ("A","Abar","B"))
+                for b in _blocks)
     g = pb.geometry
     norm = 1.0/len(pb.kpoints) # 1/N, N the number of unit cells
     A = np.diag(pb.dE).astype(np.complex128) if want["A"] else None

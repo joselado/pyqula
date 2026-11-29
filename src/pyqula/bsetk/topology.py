@@ -195,6 +195,7 @@ def get_metric_names():
 
 def _check_metric(metric):
     if metric is None: return "euclidean"
+    metric = keywords.canonical(metric, _metrics) # any case
     if metric not in _metrics:
         raise ValueError("metric must be None or one of %s, got %r"%(
             ", ".join(repr(m) for m in get_metric_names()), metric))
@@ -326,8 +327,8 @@ def _group(es, bands, what, norms=None):
 
 def _exciton_modes(h, Q, bands, kwargs):
     """Solve the BSE at Q and lift the group of excitons"""
-    from .solve import BSE
-    solver = kwargs.get("solver", "dense")
+    from .solve import BSE, check_solver
+    solver = check_solver(kwargs.get("solver", "dense")) # any case
     if solver != "dense":
         raise NotImplementedError("the exciton Chern number is built on "
             "solver='dense' only, got solver=%r: the iterative solver gives "

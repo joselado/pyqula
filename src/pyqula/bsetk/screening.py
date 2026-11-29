@@ -118,9 +118,51 @@ from numba import jit,prange
 from .. import algebra
 from .. import parallel
 from .. import gpu
+from .. import keywords
 from .interaction import (bare_interaction,interaction_at_q,qkey,
         bloch_phases,regular_mesh)
 from .pairbasis import select_bands
+
+
+# screening= of screened_interaction: "rpa" lets every transition
+# polarize, "crpa" leaves out those of a band window
+_screenings = ("rpa","crpa")
+# channel=, where the dielectric matrix is built (see screened_interaction)
+_channels = ("charge","orbital")
+
+
+def get_screening_names():
+    """Every value screening= accepts as a string"""
+    return sorted(_screenings)
+
+
+def get_channel_names():
+    """Every value channel= of the screening accepts"""
+    return sorted(_channels)
+
+
+def _names(names):
+    return ", ".join(repr(n) for n in sorted(names))
+
+
+def check_screening(screening):
+    """Refuse an unknown screening= and return its canonical spelling,
+    in any case"""
+    screening = keywords.canonical(screening,_screenings)
+    if screening not in _screenings:
+        raise ValueError("screening must be one of %s, got %r"
+                %(_names(_screenings),screening))
+    return screening
+
+
+def check_channel(channel):
+    """Refuse an unknown channel= of the screening and return its
+    canonical spelling, in any case"""
+    channel = keywords.canonical(channel,_channels)
+    if channel not in _channels:
+        raise ValueError("channel must be one of %s, got %r"
+                %(_names(_channels),channel))
+    return channel
 
 
 def _chi_prec(chi_prec):
@@ -546,12 +588,8 @@ def screened_interaction(h,V=None,nk=10,screening="rpa",exclude=None,
     Raises if the RPA diverges, i.e. if an eigenvalue of eps(q) reaches
     zero at some q -- that is a charge instability of the mean field at
     that wavevector, and the screened interaction there is infinite."""
-    if channel not in ("charge","orbital"):
-        raise ValueError("channel must be 'charge' or 'orbital', got %r"
-                %(channel,))
-    if screening not in ("rpa","crpa"):
-        raise ValueError("screening must be 'rpa' or 'crpa', got %r"
-                %(screening,))
+    channel = check_channel(channel)
+    screening = check_screening(screening)
     if screening=="rpa": exclude = None
     elif exclude is None:
         raise ValueError("screening='crpa' needs the band window to "

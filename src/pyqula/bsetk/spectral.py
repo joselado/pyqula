@@ -59,8 +59,12 @@ def get_method_names():
 
 
 def _check_name(value,names,what):
+    """Refuse a value of what= that is not in names, and return its
+    canonical spelling, in any case"""
+    value = keywords.canonical(value,names)
     if value not in names: raise ValueError("%s must be one of %s, got %r"%(
         what,", ".join(repr(n) for n in sorted(names)),value))
+    return value
 
 
 def _band_matrix(op,C,ks):
@@ -244,7 +248,7 @@ def exciton_kdos_bands(h,operator=None,particle="electron",ntries=20,seed=0,
     recursion per pair, so that is for small pair bases, where
     method="dense" does the same. Every other keyword is the one of
     exciton_structure_factor"""
-    _check_name(particle,_particles,"particle")
+    particle = _check_name(particle,_particles,"particle")
     if int(ntries)<1: raise ValueError("ntries must be at least 1, got %r"
             %(ntries,))
     def probe(b,es,delta):
@@ -302,7 +306,7 @@ def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
     from ..klist import get_qpath
     from .solve import get_direct_interaction
     from .pairbasis import PairBasis
-    _check_name(method,_methods,"method")
+    method = _check_name(method,_methods,"method")
     bad = sorted(k for k in kwargs if k not in _keys)
     if bad: raise TypeError("%s got unexpected keyword argument(s) %s; "
             "besides its own it accepts %s"%(name,", ".join(bad),

@@ -51,13 +51,14 @@ class _ChebyshevResolvent():
         from ..bsetk.solve import get_direct_interaction
         from ..bsetk.convolution import ConvolutionKernel
         from ..bsetk import chebyshev
+        from ..bsetk.gauge import check_gauge
         bad = sorted(k for k in bse_kwargs if k not in self._keys)
         if bad: raise TypeError("method='kpm' got unexpected keyword "
                 "argument(s) %s; it accepts %s"%(", ".join(bad),
                     ", ".join(self._keys)))
         kw = dict(bse_kwargs)
         V,kernel = kw.get("V"),kw.get("kernel","full")
-        gauge = kw.get("gauge","auto")
+        gauge = check_gauge(kw.get("gauge","auto"),auto=True) # any case
         if gauge=="auto": gauge = None # as in BSE, the result is exact in any gauge
         self.pairs = PairBasis(h,nk=nk,nv=kw.get("nv"),nc=kw.get("nc"),
                 gauge=gauge)

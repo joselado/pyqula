@@ -59,7 +59,7 @@ Khoromskaia and Khoromskij, arXiv:1602.02646.
 import numpy as np
 
 from .interaction import interaction_at_q,bloch_phases
-from .kernel import kernel_terms
+from .kernel import kernel_terms,_blocks
 
 
 class KernelFactorization():
@@ -82,9 +82,9 @@ class KernelFactorization():
     def __init__(self,pb,W,Wx=None,kernel="full",block="A"):
         if Wx is None: Wx = W # exchange defaults to the direct interaction
         direct,exchange = kernel_terms(kernel)
-        if block not in ("A","Abar","B"):
-            raise ValueError("block must be 'A', 'Abar' or 'B', got %r"
-                    %(block,))
+        if block not in _blocks:
+            raise ValueError("block must be one of %s, got %r"%(
+                ", ".join(repr(b) for b in _blocks),block))
         self.pairs = pb
         self.block = block
         self.kernel = kernel
