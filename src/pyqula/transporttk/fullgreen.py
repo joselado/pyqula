@@ -20,7 +20,8 @@ def get_full_green(ht,energy,mode="right",delta=None,ic=0):
                                         delta=delta + ht.extra_delta_central)
     else: # not block diagonal
         gmatrix = build_effective_hlist(ht,energy=energy,
-                                          delta=delta,selfl=selfl,
+                                          delta=delta + ht.extra_delta_central,
+                                          selfl=selfl,
                                         selfr=selfr)
     test_gauss = False # test=True has no effect: green.gauss_inverse never
     # forwards it to algebratk.gaussinv.gauss_inverse, which itself hardcodes

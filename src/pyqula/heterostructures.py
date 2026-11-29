@@ -430,7 +430,14 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
     h_left = h_left.get_no_multicell()
     list_h_central = [h.get_no_multicell() for h in list_h_central]
     if len(list_h_central)==1: # only one central part
-      return create_leads_and_central(h_right,h_left,list_h_central[0])
+      ht = create_leads_and_central(h_right,h_left,list_h_central[0])
+      # the couplings to the leads, as in the case of several cells below
+      # (coupling only joins two central cells, so it plays no role here)
+      if right_coupling is not None: ht.right_coupling = right_coupling
+      if left_coupling is not None: ht.left_coupling = left_coupling
+      ht.right_coupling = ht.right_coupling*scale_right_coupling
+      ht.left_coupling = ht.left_coupling*scale_left_coupling
+      return ht
     ht = HTstructure(h_right) # create HTstructure
     ht.Hr = h_right.copy() # store
     ht.Hl = h_left.copy() # store

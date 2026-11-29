@@ -142,7 +142,8 @@ def get_central_gmatrix(ht,selfl=None,selfr=None,energy=0.0):
                                       energy=energy,
                                       delta=delta + ht.extra_delta_central)
     else: # not block diagonal
-        gmatrix = build_effective_hlist(ht,energy=energy,delta=delta,
+        gmatrix = build_effective_hlist(ht,energy=energy,
+                                       delta=delta + ht.extra_delta_central,
                                        selfl=selfl,
                                       selfr=selfr)
     return gmatrix
