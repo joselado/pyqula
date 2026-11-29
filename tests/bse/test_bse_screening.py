@@ -373,3 +373,24 @@ def test_an_unknown_channel_is_refused():
     with pytest.raises(ValueError, match="channel must be"):
         h.get_screened_interaction(V=density_interaction(h, U=1.0),
                                    nk=NK, channel="spin")
+
+
+def test_a_screened_bse_takes_nk_as_an_array_or_a_list():
+    """nk and nkW given as a numpy array or a list are the same mesh as the
+    number. The screened kernel compared them with ==, which for an array
+    has no truth value, and took nkW % nk, which a list does not have"""
+    import numpy as np
+    from testutils import gapped_honeycomb
+    from pyqula.bsetk.interaction import density_interaction
+    h = gapped_honeycomb(spinful=False)
+    W = density_interaction(h, V1=0.5, Vr=lambda r1, r2:
+            0.3/np.sqrt((r1-r2).dot(r1-r2)+1.0), rcut=3.)
+    def energies(**kw):
+        return h.get_bse(V=W, tda=True, screening="rpa",
+                **kw).get_energies(n=3).real
+    ref = energies(nk=6)
+    assert np.allclose(energies(nk=np.array([6, 6])), ref, atol=1e-10)
+    ref2 = energies(nk=6, nkW=12)
+    assert np.allclose(energies(nk=[6, 6], nkW=[12, 12]), ref2, atol=1e-10)
+    assert np.allclose(energies(nk=np.array([6, 6]), nkW=12), ref2,
+            atol=1e-10)

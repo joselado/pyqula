@@ -285,18 +285,24 @@ def get_direct_interaction(h,pb,V=None,nk=10,screening=None,nkW=None,
             "interaction. The result is the unscreened one"
             %(screening,kernel),stacklevel=3)
     nkW = nk if nkW is None else nkW
-    reuse = (nkW==nk) # can the pair basis's own eigenstates be reused?
+    # one entry per direction, so that a numpy array or a list compares
+    # and divides as a number does
+    from ..kpointstk.kmesh import nk_per_direction
+    dim = max(h.dimensionality,1)
+    nks,nkWs = nk_per_direction(nk,dim),nk_per_direction(nkW,dim)
+    reuse = (nkWs==nks) # can the pair basis's own eigenstates be reused?
     if not reuse:
         # A Gamma-centered mesh of m*nk points contains every point of the
         # nk one, so the q-points the direct term asks for are still
         # tabulated; any other ratio leaves holes and is refused rather
         # than interpolated over.
-        if nkW%nk!=0 or nkW<nk:
-            raise ValueError("nkW = %d must be a positive integer multiple "
-                "of nk = %d. The direct term needs W at the differences of "
-                "the BSE k-mesh, and only a mesh whose density is a "
-                "multiple of it contains those points; anything else would "
-                "have to be interpolated, which is not done here"%(nkW,nk))
+        if not all(w%n==0 and w>=n for w,n in zip(nkWs,nks)):
+            raise ValueError("nkW = %s must be a positive integer multiple "
+                "of nk = %s in every direction. The direct term needs W at "
+                "the differences of the BSE k-mesh, and only a mesh whose "
+                "density is a multiple of it contains those points; "
+                "anything else would have to be interpolated, which is not "
+                "done here"%(nkW,nk))
     exclude = (pb.vbands,pb.cbands) if screening=="crpa" else None
     return screened_interaction(h,V=V,nk=nkW,screening=screening,
             exclude=exclude,channel=channel,
