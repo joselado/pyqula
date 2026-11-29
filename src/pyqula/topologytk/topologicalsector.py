@@ -52,11 +52,65 @@ def get_chern_operator_sign_sector(H,operator=None,sign=1,nk=40,**kwargs):
     if sign not in (1,-1):
         raise ValueError("sign must be 1 or -1, got "+str(sign))
     op = _hermitian_operator(H,operator)
+    if set(kwargs)<=set(["write"]): # the default mesh, see _sector_chern
+        c = _sector_chern(H,op,sign,nk,write=kwargs.get("write"))
+        if c is not None: return c
     H = H.copy() # make a copy
     focc = filter_state(H.get_operator("energy"),accept=lambda e: e<0.)
     fop = filter_state(op,accept=lambda e: sign*e>0.)
     H.os_gen = states_generator(H,filt=fop*focc)
     return mesh_chern(H,nk=nk,**kwargs)
+
+
+def _sector_chern(H,op,sign,nk,write=None):
+    """The Chern number of get_chern_operator_sign_sector on the default
+    mesh of mesh_chern, every corner of the plaquettes diagonalized once.
+
+    mesh_chern takes the Berry curvature at k from the four corners
+    k +- 1/(2nk) of a plaquette, and with an os_gen it diagonalizes them
+    for every plaquette, four times each, and then filters the states
+    twice per corner. The corners are the nk x nk mesh shifted by
+    -1/(2nk), so here H(k) and P O P are diagonalized once per corner and
+    the fluxes of the same plaquettes are taken from those states (the
+    determinant of the product of the four overlaps is the product of
+    their determinants). The output files and the normalization are the
+    ones of mesh_chern. Returns None, for the general route, outside two
+    dimensions or below nk=2, and when the number of states of the sector
+    is zero or changes over the mesh, where berry_curvature puts a zero
+    in that plaquette instead"""
+    from .. import filewrite,klist
+    from . import plaquette
+    from .occstates import _check_hermitian
+    if H.dimensionality!=2 or nk<2: return None # the general route
+    # answers, or refuses, as it always did
+    write = filewrite.resolve(write,True) # as mesh_chern
+    hkgen = H.get_hk_gen()
+    iden = np.identity(H.intra.shape[0],dtype=np.complex128)
+    qs = plaquette.mesh(nk,shift=(-0.5/nk,-0.5/nk)) # the corners
+    V = [[None]*nk for i in range(nk)]
+    for i in range(nk):
+        for j in range(nk):
+            k = qs[i,j]
+            es,vs = algebra.eigh(algebra.todense(hkgen(k)))
+            w = vs[:,es<0.] # the occupied states, as columns
+            o = np.array(algebra.todense(op(iden,k=k)))
+            m = np.conjugate(w).T@o@w # P O P
+            _check_hermitian(m) # as filter_state
+            ls,cs = np.linalg.eigh((m+np.conjugate(m).T)/2.)
+            V[i][j] = (w@cs[:,sign*ls>0.]).T # one state per row
+    if len(set(v.shape for row in V for v in row))>1: return None
+    if V[0][0].shape[0]==0: return None
+    fluxes = plaquette.mesh_berry_fluxes(V)[0]
+    bs = (fluxes*nk*nk).reshape(-1) # flux/(2dk)^2, the curvature at k
+    if write: # as mesh_chern writes them
+        ks = klist.kmesh(2,nk=nk) # the centers of the plaquettes
+        fo = open("BERRY_CURVATURE.OUT","w")
+        for (k,b) in zip(ks,bs):
+            fo.write(str(k[0])+"   "+str(k[1])+"   "+str(b)+"\n")
+        fo.close()
+    c = np.sum(bs)/(2.*np.pi*nk*nk)
+    if write: open("CHERN.OUT","w").write(str(c)+"\n")
+    return c
 
 
 def operator_gap(H,operator=None,nk=40):
