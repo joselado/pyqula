@@ -78,3 +78,21 @@ def test_random_trace_A_and_full_trace_A_run_and_agree_with_direct_average():
     mus_direct = np.mean([kpm.get_momentsA(v, m, n=npol, A=A) for v in vs], axis=0)
     mus_full = kpm.full_trace_A(m, n=npol, A=A)
     assert np.max(np.abs(mus_direct - mus_full)) < 1e-8
+
+
+def test_full_trace_A_in_chunks_is_the_exact_trace(monkeypatch):
+    """full_trace_A sends the site vectors in chunks of at most
+    _TRACE_CHUNK entries, so that its memory is linear in the dimension.
+    With chunks of 4 vectors for 13 sites (the last chunk holds one), its
+    moments are still the exact Tr[T_i(m) A]/nd, here for an operator A
+    that is not Hermitian"""
+    n = 13
+    m, A = _random_hermitian_and_operator(n, seed=8)
+    A = A + 0.3j*np.triu(np.ones((n, n)))  # not Hermitian
+    npol = 9
+    ts = [np.identity(n), m]  # Chebyshev matrices T_i(m)
+    for i in range(2, npol): ts.append(2.*m@ts[-1] - ts[-2])
+    mus_exact = np.array([np.trace(t@A) for t in ts])/n
+    monkeypatch.setattr(kpm, "_TRACE_CHUNK", 4*n)  # 4 vectors per chunk
+    mus = kpm.full_trace_A(m, n=npol, A=A)
+    assert np.max(np.abs(mus - mus_exact)) < 1e-10

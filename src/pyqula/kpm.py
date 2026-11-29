@@ -309,13 +309,19 @@ def random_trace_A(m_in,ntries=20,n=200,A=None,**kwargs):
 
 def full_trace_A(m_in,n=200,A=None,**kwargs):
   """ Calculates full trace using the KPM, one site-basis vector per
-  numba thread (see get_moments_A_batch)"""
+  numba thread (see get_moments_A_batch). The vectors go in chunks of at
+  most _TRACE_CHUNK entries, as in full_trace, so that the memory is
+  linear in the dimension"""
   m = csc(m_in) # saprse matrix
   nd = m.shape[0] # length of the matrix
-  from .kpmtk.ldos import index2vector
-  vs = np.array([index2vector(i,nd) for i in range(nd)])
-  mus = get_moments_A_batch(vs,m,A,n=n,**kwargs) # (nd,n) moments, one row per site
-  return np.sum(mus,axis=0)/nd
+  chunk = max(1,min(nd,_TRACE_CHUNK//nd)) # vectors per batch
+  mus = 0.
+  for i0 in range(0,nd,chunk):
+      ii = np.arange(i0,min(nd,i0+chunk)) # the sites of this batch
+      vs = np.zeros((len(ii),nd),dtype=np.complex128)
+      vs[np.arange(len(ii)),ii] = 1. # one site-basis vector per row
+      mus = mus + np.sum(get_moments_A_batch(vs,m,A,n=n,**kwargs),axis=0)
+  return mus/nd
 
 
 
