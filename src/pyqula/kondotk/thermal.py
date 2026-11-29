@@ -35,11 +35,15 @@ def theta(x):
     small = np.abs(x) < 1e-4
     large = np.abs(x) > 40
     mid = ~small & ~large
-    out[small] = 0.5 + x[small]/6.0 - x[small]**3/360.0
+    # 1/2 + x/6 - x^3/180 + O(x^5): the closed form loses digits to the
+    # cancellation in sinh x - x here
+    out[small] = 0.5 + x[small]/6.0 - x[small]**3/180.0
     xm = x[mid]
     out[mid] = 0.5 + (np.sinh(xm) - xm)/(2*(np.cosh(xm) - 1))
+    # far from zero Theta(-|x|) = (|x| - 1) e^{-|x|} + O(|x| e^{-2|x|}),
+    # from sinh x - x and cosh x - 1 at large x
     xl = np.abs(x[large])
-    tail = (xl + 1)*np.exp(-xl)
+    tail = (xl - 1)*np.exp(-xl)
     out[large] = np.where(x[large] > 0, 1.0 - tail, tail)
     return out
 
