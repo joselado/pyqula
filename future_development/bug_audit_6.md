@@ -340,6 +340,47 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   onsite 0.3, pairing 0.3): the bulk marker of a small island was 0.247
   against $-2$ in k-space. The bulk gap was not computed and no larger island
   was run, so it is unexplained; a second parameter set (gap 0.25) gave $-2$.
+  Settled on 1 December 2026: it is the size of the island and the small
+  gap, not a bug, and no code changed. The gap quoted below is the
+  smallest $|E|$ of the BdG spectrum on the k-mesh, half the full gap. Both numbers come
+  from the same honeycomb island, `islands.get_geometry(name="honeycomb",
+  n=6, nedges=4)`, 252 sites, with the core mask of
+  `test_real_space_chern_island.py`: it gives 0.2469 for this model and
+  3.7367 for the Haldane superconductor below. In k-space the model has $C=-2$ on the square and the honeycomb lattice and $C=0$ on the
+  triangular one, at $n_k=30$ and 60. The gap is 0.141 on the square
+  lattice and 0.034 on the honeycomb one, both upper bounds from an
+  $80\times80$ mesh.
+  The bulk marker, the mean over the sites within a third of the radius of
+  an open $L\times L$ flake, and the value at its centre in brackets:
+
+  | lattice, model | $L=8$ | 12 | 16 | 20 | 24 | 30 | 36 |
+  |---|---|---|---|---|---|---|---|
+  | square, gap 0.141 | $-0.27$ (0.23) | $-0.69$ ($-0.59$) | $-1.50$ ($-1.79$) | $-1.61$ ($-1.52$) | $-1.48$ ($-1.67$) | $-1.76$ ($-1.90$) | $-1.87$ ($-1.94$) |
+  | square, Rashba 1, exchange 1, pairing 0.5, gap 0.417 (a $50\times50$ mesh) | $-0.81$ ($-0.67$) | $-1.14$ ($-1.34$) | $-1.55$ ($-1.59$) | $-1.70$ ($-1.80$) | $-1.77$ ($-1.88$) | $-1.91$ ($-1.97$) | |
+  | honeycomb, gap 0.034 | 0.58 (0.38) | 0.11 ($-0.04$) | $-0.22$ ($-0.30$) | $-0.34$ ($-0.40$) | | | |
+
+  The honeycomb flake of $L=26$ gives $-0.67$ ($-1.08$). The marker goes to
+  $-2$ with the sign of the k-space number, and it gets there at a smaller
+  $L$ when the gap is larger, which is what a finite size does. The first
+  row is not monotonic between $L=16$ and 24, an oscillation with the size
+  that the larger gap of the second row does not show; the flake has edge
+  levels down to $|E|=0.011$ at $L=16$ and 0.007 at $L=20$. On the
+  honeycomb lattice no dense flake under the memory cap converges, and a
+  small polygon island (`islands.get_geometry`, $n=3$ to 7, the core mask of
+  `test_real_space_chern_island.py`) gives anything from 1.25 to $-0.01$, so
+  0.247 is what a small island of this model gives. On the square lattice
+  the same islands give $-0.73$ to $-1.69$. Three checks rule out a bug in
+  the Nambu space. A plain numpy marker (`eigh`, the projector on the
+  states below zero, positions repeated on the four Nambu orbitals of each
+  site) agrees with `real_space_chern` to $10^{-12}$ on the square flakes
+  of $L=16$ and 20, with exactly half of the states occupied. The projector
+  of `occupied_projector` is idempotent to $10^{-14}$, since the edge levels
+  stay far above its smearing of $10^{-7}$. And with zero pairing in the
+  Nambu basis the spinful Haldane flake gives 3.913, 3.984 and 3.998 at its
+  centre for $L=8$, 12 and 16, exactly twice the 1.957, 1.992 and 1.999 of
+  the same flake without Nambu, so the hole block counts as the electron
+  one and there is no factor of 2 or sign to fix. Both routes count the
+  Chern number of all the negative BdG levels, with the same normalization.
 - `real_space_chern(operator=)` on a Nambu flake, against
   `topology.chern(operator=)`: checked on 28 November 2026 on the helical
   p-wave superconductor of the square lattice, whose spin sectors, labelled
@@ -357,9 +398,14 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   a theorem, and what to compare them against needs deciding first. On
   the way, without an operator, a different superconductor from the one of
   the first item, the spinful Haldane model with s-wave pairing ($t_2=0.1$,
-  $\Delta=0.2$, gap 0.5), gave a bulk marker of 3.74 against 4.0 in k-space
-  on a 252-site island. The Rashba and exchange model of the first item was
-  not run again, so its 0.247 is still unexplained.
+  $\Delta=0.2$, full gap 0.5, smallest $|E|$ 0.254), gave a bulk marker of 3.74 against 4.0 in k-space
+  on a 252-site island. This is the size of the island too (1 December
+  2026, see the first item): on open honeycomb flakes the marker at the
+  centre is 3.58, 3.91 and 3.977 for $L=8$, 12 and 16, and the mean within
+  a third of the radius 3.33, 3.75 and 3.91, so the deficit drops by
+  about four times at each step of 4 in $L$. The island of the first item
+  gives 3.7367, and the polygon islands of 216 and 294 sites give 3.47
+  and 3.86, so 3.74 sits on the same curve.
 - The current and velocity through `get_vev` in 2D and 3D, and the Nambu ring
   entropies.
 - The consumers of `get_dict` on an even mesh after #8,
