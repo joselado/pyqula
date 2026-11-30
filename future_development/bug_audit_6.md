@@ -440,6 +440,41 @@ recorded in `bug_audit_5.md`, under "The checks of 1 December 2026". The scripts
 lived in a session scratchpad; each entry says what was run and what it
 printed.
 
+### The velocity and the current through get_vev agree with the band speed
+
+What does `get_vev("velocity")` return in 2D and 3D? Not a signed current.
+The operator multiplies each eigenstate by its band speed
+$|\nabla_k E_n(k)|$, so the expectation value is the occupied sum of
+$|\nabla_k E_n|$ weighted by the orbital weight, and `"current"` is the
+same operator. So the test the item proposed, a sum that vanishes in
+equilibrium and not with a vector potential, does not apply in 2D and 3D,
+where the sum is positive by construction. A signed current in 2D and 3D
+would be a new feature. We compared instead with the band speed from a
+numpy Bloch Hamiltonian that we build from the positions (first
+neighbors, atomic gauge), or from finite differences of the eigenvalues
+of `h.get_hk_gen()` in Cartesian $k$, on the same `get_kmesh`, site by
+site:
+
+| model | $n_k$ | largest difference |
+|---|---|---|
+| square, spinless, onsite 0.37 | 24 | $6\times10^{-11}$ |
+| honeycomb, spinless, mass 0.4 (non-orthogonal cell, two sites) | 20, 31 | $3\times10^{-11}$ |
+| honeycomb, spinful, Rashba 0.3, exchange (0.2,0.1,0.3), mass 0.4, Haldane 0.05 | 20 | $6\times10^{-11}$ |
+| cubic, spinless, onsite 0.37 | 12 | $8\times10^{-11}$ |
+| diamond (fcc, two sites), spinless, mass 0.5 | 9 | $3\times10^{-11}$ |
+
+The difference is the error of the finite differences, and the two names
+give the same numbers. In 1D the current is signed, and we checked it
+with a uniform vector potential, a phase $\phi$ on every hopping of a
+spinless chain with onsite 0.21. On a mesh of $N=17$ points this is a ring
+of 17 sites threaded by a flux $17\phi$, which carries a persistent
+current: the occupied sum of $dE/dk$ is 0.0636465 at $\phi=0.1$, and
+`get_vev("current")` gives the same to $6\times10^{-11}$; at $\phi=0$
+both vanish. On a Nambu Hamiltonian the 2D and 3D velocity is refused,
+but the error named the optical conductivity, whose Kubo setup builds the
+operator, a routine the caller did not call. It now names the velocity
+(`tests/operators/test_velocity_nambu_refused.py`).
+
 ### The Nambu ring entropies agree with the exact ground state
 
 We compared `entanglement_entropy` of a Bogoliubov-de Gennes Hamiltonian
