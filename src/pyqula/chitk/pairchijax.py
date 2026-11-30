@@ -57,7 +57,7 @@ import jax.numpy as jnp
 # the precision table and the padding quantum are the site-basis kernel's,
 # deliberately shared: chi_prec means the same thing on both routes, and a
 # second copy of either would be free to drift
-from .chijax import _chi_dtypes, PAIR_PAD_QUANTUM
+from .chijax import _chi_dtypes, PAIR_PAD_QUANTUM, _HI
 
 
 def band_pair_plan(e1,e2,f1,f2,fp1,delta,pair_pad=None):
@@ -112,7 +112,7 @@ def _chi_from_tensor(T,facs,dE,energies,delta,cdt):
     Td = T.conj().T
     def one_frequency(w):
         D = (facs/(dE - w + 1j*delta)).astype(cdt) # (G,)
-        return (T*D)@Td # (npair,npair)
+        return jnp.matmul(T*D,Td,precision=_HI) # (npair,npair)
     return jax.lax.map(one_frequency,energies) # (nw,npair,npair)
 
 
