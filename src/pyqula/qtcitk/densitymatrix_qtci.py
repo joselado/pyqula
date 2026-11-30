@@ -178,9 +178,14 @@ def _energies(h,R,tolerance):
         _last_mesh["simplex_mesh"] = None # for the one next call are dropped
     eigen = _Eigen(h,R)
     nb = eigen.nb
+    # each band measured from the middle of its range and the bands scaled
+    # together, as in the qtci DOS and LDOS, so the tolerance is relative to
+    # the width of the bands and not to a constant added to the onsite
+    # energies (a shift of 100 loosened the density matrix 20 to 200 times)
+    bands = np.arange(nb)
     es,ncalls,ranks = qtci_stacked_fields(lambda ks: eigen(ks)[0],R,nb,
             tolerance=tolerance,dim=h.dimensionality,
-            maxbonddim=stacked_maxbonddim)
+            maxbonddim=stacked_maxbonddim,centred=bands,families=[bands])
     return np.ascontiguousarray(es),eigen,eigen.ndiag,ranks,None
 
 

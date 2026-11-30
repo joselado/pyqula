@@ -993,11 +993,14 @@ than the old one, not only with two.
   measured. An operator with a large norm loosens the energies of the LDOS, as it did
   before, since the weights are not divided by it. The weights of the DOS with an
   operator that vanish up to rounding (sz without magnetism) are still interpolated as
-  noise, one field at a time, as before; no case was measured. And
-  `qtcitk/densitymatrix_qtci.py` gives the
-  raw band energies to one stacked interpolation, so a constant shift of the onsite
-  energies should loosen the mean-field density matrix in the same way; this is read from
-  the code and not run.
+  noise, one field at a time, as before; no case was measured. The mean-field density
+  matrix of `qtcitk/densitymatrix_qtci.py` gave the raw band energies to one stacked
+  interpolation, and on 30 November 2026 this was measured: on two metals at 64x64
+  (square and honeycomb, Rashba 0.5, tilted exchange, filling 0.3) the error against the
+  triangle went from 1e-8 and 5.5e-9 at no shift to 2.3e-7 and 1.0e-6 with 100 added to
+  every onsite energy. The band energies are now centred and scaled as one family, as in
+  the LDOS, and the error stays at or below 1.5e-8 for every shift from 0 to 100, with
+  the same ranks (`tests/scf/test_densitydensity_qtci.py`, fails on the code before).
 - **The exact DOS of the interpolant at delta = 0 as a function.** The delta = 0 result is a
   piecewise-linear function in 2D (piecewise quadratic in 3D) with breakpoints at the vertex
   energies. Returning it as such, or its integral (the number of states below E, which gives

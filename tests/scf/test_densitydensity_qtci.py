@@ -404,3 +404,27 @@ def test_qtci_scf_matches_ed_in_an_insulator():
     sq, se = _scf_pair("insulator", 8, other="ed")
     assert abs(sq.total_energy-se.total_energy) < 1e-7
     assert np.max(np.abs(sq.dm[(0, 0, 0)]-se.dm[(0, 0, 0)])) < 1e-6
+
+
+def test_qtci_density_matrix_does_not_depend_on_a_constant_onsite_shift():
+    """The band energies are interpolated measured from the middle of each
+    band, so a constant added to every onsite energy does not loosen the
+    density matrix. Interpolated as they were, a shift of 100 took the
+    error against the triangle from 5e-9 to 1e-6 on this metal."""
+    from pyqula.qtcitk.densitymatrix_qtci import (get_fermi4filling_qtci,
+            dm_entries_qtci)
+    densitymatrix_qtci.forget_search()
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_rashba(0.5)
+    h.add_exchange([0.4, 0., 0.1])
+    h.add_sublattice_imbalance(0.3)
+    h.add_onsite(100.)
+    h = h.get_multicell()
+    h.shift_fermi(-get_fermi4filling_qtci(h, 0.3, nk=64, T=1e-3))
+    ds = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+    n = h.intra.shape[0]
+    needed = {(d, i, j) for d in ds for i in range(n) for j in range(n)}
+    dq = dm_entries_qtci(h, needed, nk=64, T=1e-3)
+    ref = simplexdm.get_dm(h, ds, nk=64, T=1e-3)
+    err = max(abs(dq[d][i, j]-ref[d][i, j]) for (d, i, j) in needed)
+    assert err < 1e-7
