@@ -486,6 +486,8 @@ def get_channel_names():
 
 
 def _channel(channel):
+    from .. import keywords
+    channel = keywords.canonical(channel, _CHANNELS) # any case
     if channel not in _CHANNELS:
         raise ValueError("unknown channel %r of the spin response; the "
                 "accepted ones are %s" % (channel,

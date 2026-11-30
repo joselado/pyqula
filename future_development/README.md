@@ -160,6 +160,21 @@ already reached once.
   repaired on 30 November, and the kappa of the superconducting tip in the
   guide was recomputed then and holds.
 
+- [`bug_audit_11.md`](bug_audit_11.md) -- the eleventh sweep, 30 November
+  2026, on the areas of item 19 of `open_items.md` that no sweep had read:
+  `chitk/simplexchi.py`, `chitk/responsewinding.py`, `keldyshtk/` and the
+  first 230 lines of `symmetrytk/pointgroup.py`, every finding run: six
+  findings. Fixed, one commit each: the broadening of every Floquet site was
+  an empty bath, so a normal Keldysh current changed with nmax and an
+  insulator carried a current against the bias (it now has its lesser part;
+  the superconducting tip of the guide moves, kappa 1.92 to 1.89 at
+  eV=0.1375, figure not recomputed); `chiAB_q` with a q of two components
+  crashed on the grid; `integration=` and the spin `channel=` read in one
+  case only. Decision: the Keldysh current is read one cell inside the left
+  lead, so with a superconducting left lead it misses the charge the
+  pairing takes there, 4.8% on an S-N chain at Delta=0.05 and 4.2% on an
+  SC-SC chain at Delta=0.1; a weak-link current is prototyped and measured.
+
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
   be made the other: three findings that are decisions rather than repairs (the

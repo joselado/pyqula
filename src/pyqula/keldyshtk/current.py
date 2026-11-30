@@ -31,7 +31,9 @@ from .quadrature import adaptive_quad_batch
 # site agrees to within an O(ht.delta) artifact that converges away linearly
 # with the broadening (9.4e-2 -> 9.5e-3 -> 9.5e-4 relative as ht.delta goes
 # 1e-3 -> 1e-4 -> 1e-5, at transparency 0.1, converged in nmax and in both
-# sides' quadrature). The reported signature is reproduced -- exactly, and
+# sides' quadrature; most of it was the empty bath of the comment
+# _sink_lesser below, and with its lesser part it is 2.8e-3 -> 2.8e-4 ->
+# 2.8e-5). The reported signature is reproduced -- exactly, and
 # only -- by detuning the central site as `hc.intra + eps*identity` instead
 # of `eps*tauz`: that is not particle-hole symmetric, so it is not a BdG
 # Hamiltonian and the BTK/scattering-matrix reference formula it was being
@@ -59,6 +61,23 @@ from .quadrature import adaptive_quad_batch
 # an O(ns^3) dense inversion. Both the chain decomposition and the RGF
 # sweep were validated against the dense construction to machine precision
 # before being wired in here (see the PR/commit description).
+#
+# _sink_lesser: the broadening of the Floquet sites. Every site of the
+# Floquet problem, a block at a sideband of energy e, carries (e+i*delta)
+# in its inverse Green's function, on top of the self-energies of the
+# leads. That i*delta is a retarded self-energy -i*delta, a bath coupled
+# to the site. Until 30 November 2026 it had no lesser part, so it was a
+# bath with no particles in it: occupied states leaked into it and the
+# current read at the left lead took that leak, at O(delta) per occupied
+# sideband. An insulating junction biased in its gap carried a current
+# of order delta against the bias, -1.1e-4 at V=+0.3 and delta=1e-4, and
+# the current of a normal junction changed with nmax although only one
+# sideband pair has different occupations. Now the bath has the lesser
+# part 2i*delta*f(e) of an equilibrium bath at the energy of the site, in
+# the gauge where the leads are at zero chemical potential: the
+# retarded Green's function does not change, the insulator carries
+# O(delta^2) with the sign of the bias, and a normal junction no longer
+# depends on nmax. See future_development/bug_audit_11.md.
 
 
 def _fermi_scalar(e, temperature=0.):
@@ -113,9 +132,11 @@ def _prepare_system_localprobe(lp):
     being probed (`lp.i` of `lp.H`), and the AC-carrying bond is the
     probe-sample tunneling link scaled by the transparency `lp.T` -- the
     same raw Hamiltonian block structure `localprobe.get_central_gmatrix`
-    dresses with self-energies for the smatrix method, at the bare energy:
-    that block carries no i*delta of its own, the only broadenings being
-    the probe lead's delta and the sample's bulk_delta in the selfenergies."""
+    dresses with self-energies for the smatrix method. Unlike the smatrix
+    path, the Floquet sites of both blocks carry the i*delta of every
+    Floquet site, with its lesser part (the comment _sink_lesser at the
+    top of this module), on top of the probe lead's delta and the
+    sample's bulk_delta in the selfenergies."""
     from ..htk.extract import local_hamiltonian
     from ..transporttk.localprobe import get_intra
     oi = algebra.todense(local_hamiltonian(lp.H, get_intra(lp.H), i=lp.i))
@@ -320,7 +341,9 @@ def _assemble_chain_jit(es, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
         else:
             f = 1.0/(1.0+np.exp(e/temperature))
         sl = -f*(sig_r - sig_r_dag)
-        SigLess[k] = sl
+        # the i*delta of Es is a bath at the occupation of the site, so
+        # it has the lesser part 2i*delta*f too (see _sink_lesser)
+        SigLess[k] = sl + (2j*delta*f)*iden
         if is_block0:
             sigL_less[k] = sl
             sigL_a[k] = sig_r_dag
@@ -571,6 +594,12 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
         sigL_a = np.empty((ns, dim, dim), dtype=np.complex128)
         for isb in range(ns):
             e = es2d[iq, isb]
+            # the lesser part of the i*delta of every block at this
+            # sideband, see _sink_lesser
+            fd = 2j*delta*_fermi_scalar(e, temperature)
+            for ib in range(nb):
+                o = (ib*ns+isb)*dim
+                SigLess[o:o+dim, o:o+dim] += fd*np.eye(dim)
             sl, sr = sigR0[iq, isb], sigR1[iq, isb]
             a, b = off0[isb], offR[isb]
             A[a:a+dim, a:a+dim] -= sl
@@ -689,7 +718,8 @@ def _assemble_chain_batch_jit(es2d, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
             else:
                 f = 1.0/(1.0+np.exp(e/temperature))
             sl = -f*(sig_r - sig_r_dag)
-            SigLess[iq, k] = sl
+            # the lesser part of the i*delta of Es, see _sink_lesser
+            SigLess[iq, k] = sl + (2j*delta*f)*iden
             if is_block0:
                 sigL_less[iq, k] = sl
                 sigL_a[iq, k] = sig_r_dag
@@ -1298,8 +1328,10 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     """Time-averaged (DC) current through a two-terminal junction under a
     bias `voltage`, computed with the Floquet-Keldysh formalism of
     San-Jose, Cayao, Prada, Aguado, NJP 15, 075019 (2013). The junction is
-    either a two-lead heterostructure with no explicit central region
-    (heterostructures.build(h1,h2)) or a LocalProbe (probe tip weakly
+    a two-lead heterostructure with one-dimensional Nambu leads, with or
+    without an explicit central region (heterostructures.build(h1,h2) or
+    build(h1,h2,central=[...]), the second solved by the dense Floquet
+    inversion), or a LocalProbe (probe tip weakly
     coupled to a single site of a bulk sample) whose probe and sample are
     both superconducting.
 
