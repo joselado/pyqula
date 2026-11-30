@@ -1008,6 +1008,22 @@ only its own options, so the pool is set with `parallel.set_cores`. And
 needs a `ScreenedInteraction` built with `chi_prec="double"` and passed as
 `screening=`.
 
+Two more checks of the list. The constrained RPA against a static
+polarizability written in plain numpy from the eigenvectors of
+`h.get_hk_gen()`, with the excluded transitions dropped by hand, on the
+spinful honeycomb with a mass 1, Rashba 0.2 and an exchange
+(0.1,0.05,0.15) at $n_k=6$: with `exclude` = ([1],[2]), ([1],[2,3]) and
+([0],[2]) the largest difference is $2.8\times10^{-17}$, on a $\chi_0$ of
+0.07 to 0.09, so the window removes exactly the transitions it names. A
+window of the whole spectrum is refused with a `ValueError`, as the code
+says. And `nkW>nk`: the coarse mesh points are points of the fine mesh,
+so the direct (ladder) kernel with `screening="rpa", nkW=2nk` must give
+what `V=W.get_dict()` of the fine $W$ gives. On the honeycomb with a mass 1
+($U=0.6$, $V_1=0.4$), at $n_k=4$ and 6 with $n_k^W=8$ and 12, at $Q=0$ and
+$Q=(0.13,0.07)$, the two agree to $10^{-14}$. The finer screening moves
+the lowest exciton by $2.7\times10^{-4}$ at $n_k=4$ and $3\times10^{-5}$ at
+$n_k=6$.
+
 ### Finding 1: the chunked restart of the iterative solver stalls on a dense cluster
 
 On the chain at $n_k=1024$ (4096 pairs) the lowest exciton is a 4-fold
