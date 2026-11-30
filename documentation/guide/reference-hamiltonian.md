@@ -17,6 +17,11 @@ Optional arguments:
 - kpath: the k-path, as a list of k-points in reduced coordinates or as a
   list of high-symmetry labels (`"G"`, `"M"`, `"K"`, `"X"`, `"Y"`, and in
   three dimensions `"Z"`, `"R"`, `"A"`, `"B"`)
+- num_bands=None: only the `num_bands` eigenvalues nearest to
+  `central_energy` at each k-point, found with a sparse diagonalization, for
+  large unit cells. A degenerate level counts once for each of its states.
+  `None` takes every band
+- central_energy=0.0: the energy around which `num_bands` are taken
 - ewindow: a function of the energy that says which bands to keep, for
   example `ewindow=lambda e: abs(e)<0.5`
 - eigmode="complex": non-Hermitian Hamiltonians only, which part of the

@@ -91,6 +91,15 @@ are computed, which is much faster than computing all of them:
 (k,e) = h.get_bands(num_bands=20) # only the 20 bands closest to central_energy
 ```
 
+These are the exact eigenvalues nearest to `central_energy` at each k-point.
+A degenerate level counts once for each of its states, so a spin-degenerate
+band takes two of the `num_bands`. If `num_bands` cuts a degenerate level,
+only part of its copies is returned. At each k-point pyqula checks that no
+state nearer to `central_energy` was missed, and raises a `RuntimeError` if
+it cannot find them. For a spectrum with no degenerate levels, the check can
+be switched off with `krylov.set_check(False)`, after
+`from pyqula.algebratk import krylov`, which makes each k-point faster.
+
 See `examples/2d/velocity_bands/main.py` and `examples/2d/strain_TBG/main.py`
 for runnable scripts, and
 `jupyter-notebooks/functionalities/single_particle_hamiltonians/04_state_resolved_bands.ipynb`

@@ -47,4 +47,5 @@ gives would have no meaning:
 - `h.get_dos()` of a non-Hermitian Hamiltonian only works with `mode="ED"`, since the other modes assume real energies (see [Non-Hermitian Hamiltonians](non-hermitian.md)).
 - `h.get_total_energy(fermi=...)` does not accept a Nambu Hamiltonian, because there a Fermi energy moves the electron and hole bands in opposite directions; use `h.shift_fermi(-mu)` on the Hamiltonian instead.
 - The surface density of states does not accept an operator that depends on momentum, such as `"valley"`, since the momentum is already integrated.
+- `h.get_bands(num_bands=...)` raises a `RuntimeError` when it cannot return the bands asked for, because a state nearer to `central_energy` was missed twice. The message gives the energy of that state. An LDOS with `num_bands` warns instead, and computes every state of a matrix that is not too large.
 - The lead Green's functions behind `HT.didv()`, `h.get_dos(mode="RG")` and `Embedding.get_gf()` raise an error for an energy exactly on a level of the lead with a broadening below about `1e-7`; use a larger `delta`.
