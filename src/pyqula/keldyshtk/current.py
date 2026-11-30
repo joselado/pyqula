@@ -1326,8 +1326,10 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     """Time-averaged (DC) current through a two-terminal junction under a
     bias `voltage`, computed with the Floquet-Keldysh formalism of
     San-Jose, Cayao, Prada, Aguado, NJP 15, 075019 (2013). The junction is
-    either a two-lead heterostructure with no explicit central region
-    (heterostructures.build(h1,h2)) or a LocalProbe (probe tip weakly
+    a two-lead heterostructure with one-dimensional Nambu leads, with or
+    without an explicit central region (heterostructures.build(h1,h2) or
+    build(h1,h2,central=[...]), the second solved by the dense Floquet
+    inversion), or a LocalProbe (probe tip weakly
     coupled to a single site of a bulk sample) whose probe and sample are
     both superconducting.
 
