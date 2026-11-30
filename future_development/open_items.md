@@ -139,6 +139,9 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
   measured on 30 November 2026, nothing built).
 - The SHG kernel port (item 2).
 - The default nk of `get_moment_spinchi` (item 7).
+- Whether the contour points of a 3D embedding far from the real axis may leave the
+  tetrahedra for the plain mean over the mesh, which changes the density matrix at the
+  level of the tetrahedron error (item 6, `qtci_dos_green.md`).
 - What `real_space_chern(operator=)` is compared against (item 1).
 - Whether `align` and `generate_spin_spiral` check the recorded channels of the
   magnons (`magnons_tdhf.md`), and whether the TDHF magnons should give the

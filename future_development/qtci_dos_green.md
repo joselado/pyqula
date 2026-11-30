@@ -989,7 +989,7 @@ than the old one, not only with two.
   Bloch matrices and nk, and the Green's function of every energy and broadening. This
   removes more than the diagonalization: the lower half of the contour asks for exactly the
   energies and broadenings of the upper half, since `_triangle_green` takes the conjugate,
-  so half of the calls were the same calls twice. The tetrahedron sums per contour point go
+  so half of the calls were the same calls twice. The tetrahedron sums of one contour go
   from 132 to 66 on four-orbital diamond, and the density matrix is the same bit for bit
   (the largest difference is 0, at nk = 12 and 40). On spinful diamond with a sublattice
   imbalance, a canted staggered field, a uniform exchange, Rashba coupling and a defect
@@ -1004,8 +1004,9 @@ than the old one, not only with two.
   points farther than eta_c from the real axis taking the plain mean of (z - H_k)^-1 over
   the same kept mesh: it moves the density matrix by 5e-4 to 1.1e-3 at nk = 20 and by
   1.4e-4 to 3.1e-4 at nk = 40 (eta_c from 2 to 0.5), the size of the difference between
-  the tetrahedra at nk = 20 and 40 (6.9e-4), and the first version, an einsum per point,
-  was not faster. It is not built, and whether a contour point may leave the tetrahedra is
+  the tetrahedra at nk = 20 and 40 (6.9e-4). The timing of its first version, an einsum per
+  point, is not conclusive: faster in three of six runs and slower in three, at a load of 9
+  to 10. It is not built, and whether a contour point may leave the tetrahedra is
   a decision of the maintainer.
 - **One normalization of the fields of the qtci DOS and LDOS (done, 14 November 2026).**
   Both routes measure each band energy from the middle of its own range, the LDOS divides
