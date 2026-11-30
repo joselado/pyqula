@@ -483,6 +483,27 @@ already reached once.
   item is the port of the energy bins and the Newton-table split of
   `kubosimplex.py`.
 
+- [`qtt_matrix_integration.md`](qtt_matrix_integration.md) -- whether the
+  quantics library should integrate matrices that are sharp in the zone or in
+  energy (the density matrix of a small gap, the Green's function of
+  transport), in particular on cells with many sites. Measured with
+  `qtt_matrix_integration_probe.py`: a stacked interpolation of the density
+  matrix itself, summed on the train, has a rank that grows like Delta^-0.5
+  when the gap follows a Fermi surface (the cap of 800 at Delta = 0.01 t). On
+  one band and a quantics mesh matched to the gap it needs 8 times more points
+  than the uniform mesh at Delta = 0.3 t and 3.4 times fewer at 0.01 t, and a
+  nested adaptive quadrature is ahead of it at every gap, by 1.5 to 4. On a
+  3x3 cell the uniform mesh, which converges exponentially with nk L Delta of
+  11 to 24 t, beats the nested rule by 20 at Delta = 0.1 t and by 3 to 12 at
+  0.03 t, and the interpolation by more. A gap at points keeps the rank near
+  100 but gains a factor 4 at most at the accuracy of a mean field. Nothing
+  was built. Its plan has three stages, each behind a measurement: the probes
+  on Nambu supercells and on cells with several sublattices, a nested adaptive
+  density matrix only where that map says it pays,
+  and the measurement for a quantics operator in real space (the Chebyshev
+  recursion on matrix product operators left open in `unfolding.md`). The
+  decisions for the maintainer are at its end.
+
 - [`kpm_optical_conductivity.md`](kpm_optical_conductivity.md) -- the
   Chebyshev (KPM) Kubo conductivity of `integration="kpm"` and
   `h.get_dc_conductivity()`: the double-moment formulas, the sign of the

@@ -122,6 +122,9 @@ Closed in that session, so not repeated here: the fractional charge of a finite 
 
 ## Pending decisions
 
+- Whether a nested adaptive density matrix for small gaps is wanted, and whether a
+  quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
+  measured on 30 November 2026, nothing built).
 - The SHG kernel port (item 2).
 - The default nk of `get_moment_spinchi` (item 7).
 - What `real_space_chern(operator=)` is compared against (item 1).
