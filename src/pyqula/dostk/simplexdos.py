@@ -706,8 +706,9 @@ def green_triangle(h,energies,nk=100,delta=1e-2):
     The mesh keeps the eigenvectors, n^2 numbers per k-point, and not the
     projectors, n^3. The sum over a multiplet M of A_n P_n, with P_n the
     projector averaged over M, is the sum of P_n times A_n averaged over
-    M, so the average is taken on the vertex resolvent A and the
-    projectors are built for one chunk of the mesh at a time.
+    M, so the average is taken on the vertex resolvent A, and the sum over
+    the mesh is one matrix product per energy (_green_from_mesh), without
+    the projectors.
 
     Inside a block "with keep_green_mesh():" the mesh and the Green's
     function of every energy are kept between the calls (see
@@ -748,22 +749,31 @@ class _GreenMesh():
 
 
 def _green_from_mesh(mesh,energies,delta):
-    """green_triangle at every energy of energies, on a diagonalized mesh"""
+    """green_triangle at every energy of energies, on a diagonalized mesh.
+
+    G = sum_(k,n) A[k,n] u_n(k) u_n(k)^dagger is one matrix product per
+    energy, (U A) U^dagger with U the eigenvectors of a chunk of the mesh
+    laid out as an (n, k-points times bands) matrix. Building the projectors
+    u u^dagger of every k-point first, n times more numbers than the
+    eigenvectors, took 85 to 90% of a point on a 32-orbital cell"""
     es,U,sim = mesh.es,mesh.U,mesh.sim
     nkp,n,nb = U.shape
-    g = np.zeros((len(energies),n*n),dtype=np.complex128)
-    chunk = max(1,_block//(nb*n*n)) # k-points per chunk of projectors
+    g = np.zeros((len(energies),n,n),dtype=np.complex128)
+    chunk = max(1,_block//(nb*n)) # k-points per chunk of eigenvectors
     parallel.set_num_threads()
     for b,A in _vertex_resolvent_blocks(sim,mesh.esT,energies,delta):
         A = np.ascontiguousarray(np.transpose(A,(2,0,1))) # A[k,n,ie]
         _multiplet_average(es,A,mesh.tol) # in place of averaging projectors
         for k0 in range(0,nkp,chunk):
-            Uc = U[k0:k0+chunk]
-            P = np.einsum("kin,kjn->knij",Uc,Uc.conj(),optimize=True)
-            g[b] += A[k0:k0+chunk].reshape(-1,A.shape[2]).T @ \
-                    P.reshape(-1,n*n)
+            # U[i,(k,n)] of this chunk, a copy of the chunk only
+            Ut = np.ascontiguousarray(np.transpose(U[k0:k0+chunk],
+                    (1,0,2))).reshape(n,-1)
+            Ud = Ut.conj().T
+            Ac = A[k0:k0+chunk].reshape(-1,A.shape[2]) # A[(k,n),ie]
+            for ie in range(Ac.shape[1]):
+                g[b.start+ie] += (Ut*Ac[:,ie]) @ Ud
     g *= mesh.frac/sim.shape[1]
-    return g.reshape(len(energies),n,n)
+    return g
 
 
 # The density-matrix contour of an embedding (embeddingtk/embedded.get_dm)
@@ -802,7 +812,10 @@ def _kept_green_mesh(h,nk):
     for mesh in _green_store:
         if mesh.nk==nk and mesh.dim==h.dimensionality and \
                 _same_bloch(mesh.bloch,h): return mesh
-    _green_store.clear() # the old mesh goes before the new one is built
+    # the old mesh goes before the new one is built: from the store, and
+    # from the name of the loop above, which still holds it
+    mesh = None
+    _green_store.clear()
     mesh = _GreenMesh(h,nk)
     if mesh.bloch is not None:
         mesh.bloch = (mesh.bloch[0].copy(),mesh.bloch[1].copy())

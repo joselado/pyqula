@@ -70,9 +70,14 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
 6. The density-matrix contour of a 3D embedding diagonalized the whole mesh once per
    contour point (60 to 76 points). Since 30 November (0922319b) the mesh is kept for the
    contour and the lower half reuses the upper one, same numbers bit for bit, 3.1 times
-   faster (60 s to 19 s at nk=40 on four threads of an i5-12600K). What is left is the simplex
-   sum per point, about 5 minutes at nk=100; going below it changes the numbers, which
-   is a decision. `bug_audit_7.md`, `qtci_dos_green.md`.
+   faster (60 s to 19 s at nk=40 on four threads of an i5-12600K). Since a9ef8020 the
+   mesh sum of a point is one product per energy, 6.7 times faster on a 32-orbital cell
+   (142 s to 21 s at nk=16). What is left on a small cell is the simplex sum per point,
+   about 5 minutes at nk=100. The plain mesh mean far from the axis
+   is fast and declined for the numbers: a contour that mixes it with the tetrahedra is not
+   the integral of one analytic function, so the cancellation around the contour is lost and
+   the 5e-4 to 1.1e-3 it moves becomes an error that depends on eta_c (Fable, 30 November).
+   `bug_audit_7.md`, `qtci_dos_green.md`.
 7. `get_moment_spinchi` defaults to nk=60, about 6 hours in 2D with `q=None` by
    extrapolation. Decided on 30 November 2026 to keep nk=60: it is the default of the
    whole spin-response family (`chiAB`, `spin_chi`, `bare_spin_chi`), which has the
@@ -144,9 +149,6 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
   quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
   measured on 30 November 2026, nothing built).
 - The SHG kernel port (item 2).
-- Whether the contour points of a 3D embedding far from the real axis may leave the
-  tetrahedra for the plain mean over the mesh, which changes the density matrix at the
-  level of the tetrahedron error (item 6, `qtci_dos_green.md`).
 - What `real_space_chern(operator=)` is compared against (item 1).
 - Whether `align` and `generate_spin_spiral` check the recorded channels of the
   magnons (`magnons_tdhf.md`), and whether the TDHF magnons should give the

@@ -1006,8 +1006,29 @@ than the old one, not only with two.
   1.4e-4 to 3.1e-4 at nk = 40 (eta_c from 2 to 0.5), the size of the difference between
   the tetrahedra at nk = 20 and 40 (6.9e-4). The timing of its first version, an einsum per
   point, is not conclusive: faster in three of six runs and slower in three, at a load of 9
-  to 10. It is not built, and whether a contour point may leave the tetrahedra is
-  a decision of the maintainer.
+  to 10. It is fast, and it is declined for the numbers (Fable, 30 November 2026): a
+  contour that mixes the tetrahedra and the mesh mean is not the integral of one analytic
+  function, so the cancellation around the contour is lost, and the 5e-4 to 1.1e-3 becomes
+  a new error that depends on eta_c. Not built.
+  **The mesh sum as one product per energy (30 November 2026, a9ef8020).** Fable
+  measured on the 32-orbital supercell that 85 to 90% of a point was not the simplex sum
+  but the build of the projectors u u^dagger of every band and k-point in
+  `_green_from_mesh` (0.58 s of 0.67 s at nk = 12). The sum is now one matrix product per
+  energy, (U A) U^dagger, with the eigenvectors of a chunk of the mesh laid out as an
+  (n, k-points times bands) matrix, a copy of the chunk only. The contraction alone goes
+  from 0.053 s to 0.021 s on the 4-orbital cell at nk = 40 and from 0.56 s to 0.029 s on
+  the 32-orbital cell at nk = 12, with the same result to 2e-12 on a random resolvent of
+  order one. The unused first evaluation of `complex128contour` (`y = fint(xmin)`) is gone
+  too (7ee14b0c), one simplex sum per contour, so a contour has 65 sums where it had 66.
+  Old (the kept mesh of 0922319b) against new, alternated in one job on four threads of
+  the i5-12600K at a load of 9 to 10: 58.4 s and 59.6 s against 10.3 s and 10.3 s on the
+  32-orbital cell at nk = 12, and 143.8 s and 141.7 s against 21.3 s and 21.2 s at nk = 16,
+  6.7 times faster. On the 4-orbital cell at nk = 40, where the simplex sum is most of a
+  point, five pairs gave 20.5 to 28.2 s before and 16.6 to 28.2 s after, so the load hides
+  the gain there; the fastest runs are 20.5 s and 16.6 s. The density matrix agrees to
+  1.3e-15 (4 orbitals) and 4.4e-16 (32 orbitals), with largest entries 0.70 and 0.73. Not
+  built: keeping the eigenvectors in the layout U[i,k,n], so that a chunk is a view and not
+  a copy, halves the contraction again (0.008 s and 0.013 s), a small part of a point.
 - **One normalization of the fields of the qtci DOS and LDOS (done, 14 November 2026).**
   Both routes measure each band energy from the middle of its own range, the LDOS divides
   the band energies by the largest of them, the weights enter as they are, and a flat band
