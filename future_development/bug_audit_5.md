@@ -1026,6 +1026,22 @@ the same preconditioner, reaches a residual of $1.8\times10^{-12}$ and an
 energy error of $4\times10^{-15}$ in the same 2.6 s. No level was missed
 or doubled anywhere.
 
+Repair: each chunk is twice as long as the one before, so the restarts
+become rare while the stop on the wanted residuals stays. On the chain
+the energies at `neig` 5, 8 and 9 are now $4\times10^{-15}$ to
+$8\times10^{-15}$ from the dense ones, with no warning, in 1.6 s instead
+of 2.7 s; `neig` 1, 4 and 17 and the honeycomb at $n_k=24$ do not change
+(at `neig=17` the error falls from $8.5\times10^{-13}$ to
+$3.3\times10^{-14}$, in 4.4 s instead of 3.7 s).
+`tests/bse/test_bse_iterative_dense_cluster.py` fails on `e2bb317d` with
+the stall warning,
+
+```
+UserWarning: LOBPCG stopped after 800 iterations with a residual 4.0e-06 on the 5 lowest excitons, above 1.0e-06: the energies are only accurate to about the residual squared over the level spacing. Raise maxiter
+```
+
+and passes after it.
+
 ### Finding 2: the single-precision screening on the card runs in TF32
 
 The product of `_chi0_one_q` (`bsetk/screeningjax.py`) asked for no
@@ -1040,4 +1056,22 @@ which failed on the card for this reason. `bsetk/chebyshevjax.py` and
 `Precision.HIGHEST`. The products of `chitk/chijax.py` and
 `chitk/pairchijax.py` ask for none either, and the single-precision tests
 of the spin response fail on the card too, so the same cause is likely
-there; it was not measured.
+there.
+
+Repair: the product of `_chi0_one_q` asks for `Precision.HIGHEST`, and so
+do the products of `dmtk/fulldmjax.py` (see `bug_audit_6.md`) and of
+`chitk/chijax.py` and `chitk/pairchijax.py`. On the card the
+single-precision tests of `tests/bse/test_screening_gpu.py` fail on
+`e2bb317d`,
+
+```
+AssertionError: relative error 0.0001356603952415574
+```
+
+and pass after it. Of `tests/chi/test_chi_gpu.py`,
+`test_pairchi_gpu.py`, `test_chi_backend_agreement.py` and
+`test_pair_basis_reroute.py`, 15 fail on the card on `e2bb317d` and 3
+after the change. The three left are the metallic case of the pair-basis
+kernel, one of them in double precision (an error of $6\times10^{-9}$
+against a tolerance of $9\times10^{-11}$), so TF32 is not their cause;
+they were not chased.
