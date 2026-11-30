@@ -294,12 +294,17 @@ def _remove_junction_pairing(ht):
     place: the leads, the central part and the couplings, and the lead
     Hamiltonians Hl and Hr that tell whether the junction is a
     Floquet-Keldysh one. A 2D junction builds its 1D junction at each k
-    from Hl, Hr and its central Hamiltonians, so these are enough there."""
+    from Hl, Hr, its central Hamiltonians and the coupling matrices given
+    to build, so these are enough there."""
     for name in _junction_blocks:
         if hasattr(ht,name): setattr(ht,name,_without_pairing(getattr(ht,name)))
     for name in ("Hl","Hr"):
         if hasattr(ht,name): getattr(ht,name).remove_pairing()
     for hc in getattr(ht,"central_hamiltonians",[]): hc.remove_pairing()
+    kwargs = getattr(ht,"build_kwargs",{}) # a 2D junction, see builder.build
+    for name in ("right_coupling","left_coupling"):
+        if kwargs.get(name) is not None:
+            kwargs[name] = _without_pairing(kwargs[name])
     for name in ("heff","left_green","right_green"): # cached from the old blocks
         if hasattr(ht,name): setattr(ht,name,None)
 

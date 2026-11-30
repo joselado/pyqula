@@ -69,11 +69,20 @@ def build(left=None,right=None,central=None,**kwargs):
 
 
 
+# the settings of a junction, set on the object after it is built, that the
+# selfenergies and the Green's functions of a 1D junction read
+slice_settings = ("delta","scale_lc","scale_rc",
+                  "extra_delta_left","extra_delta_right","extra_delta_central",
+                  "use_minimal_selfenergy","minimal_selfenergy_gamma",
+                  "interpolated_selfenergy","selfgen")
+
+
 def junction_at_k(HT,k):
     """The 1D junction at the momentum k along the interface of the 2D
     junction HT. It is built from the leads and the central part that HT
-    holds, and takes the broadening and the coupling scales of HT, so a
-    copy of HT, or HT after set_coupling, gives its own junctions."""
+    holds, and takes the settings of HT (slice_settings: the broadening,
+    the coupling scales, the extra broadenings, the model selfenergy), so
+    a copy of HT, or HT after set_coupling, gives its own junctions."""
     if HT.dimensionality!=2:
         raise ValueError("the junction at a momentum k is only defined for "
                 "a 2d junction, and this one has dimensionality "
@@ -82,9 +91,8 @@ def junction_at_k(HT,k):
     h2p = HT.Hr.get_1dh(k)
     centralp = [hc.get_1dh(k) for hc in HT.central_hamiltonians]
     out = create_leads_and_central_list(h2p,h1p,centralp,**HT.build_kwargs)
-    out.delta = HT.delta
-    out.scale_lc = HT.scale_lc
-    out.scale_rc = HT.scale_rc
+    for name in slice_settings:
+        if hasattr(HT,name): setattr(out,name,getattr(HT,name))
     return out # one dimensional heterostructure
 
 
