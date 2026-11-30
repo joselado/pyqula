@@ -10,12 +10,13 @@ defect seen only by reading is listed as a candidate. The scripts lived in the
 session scratchpad and are not kept, so each case is stated with its inputs.
 HEAD was 0d6dba4a when the sweep started.
 
-This record is written as the sweep goes; a section without a status is still
-being checked.
+The findings are numbered in the order they were found, not by severity:
+6, a decision, is the most serious one. Each has a status, a commit or
+"decision".
 
 ## 1. bug, medium: `keldyshtk/current.py` (the broadening of the Floquet sites is an empty bath)
 
-Status: fixed (commit below).
+Status: fixed in 647a7d28.
 
 Every Floquet site, a block at a sideband of energy e, carries (e + i delta)
 in its inverse Green's function, in the RGF chain (`_assemble_chain_jit`,
@@ -133,7 +134,7 @@ now give to the last bit. `tests/chi/test_spin_channel_names.py`.
 
 ## 5. documentation, low: two stale docstrings of the Keldysh code
 
-Status: fixed with 1. `Heterostructure.get_dc_current` said that only a
+Status: fixed in 647a7d28, with 1. `Heterostructure.get_dc_current` said that only a
 junction with no explicit central region is supported; the dense Floquet
 inversion has taken one since the central-region work recorded in
 `documentation/keldysh_sideband_decimation_plan.md`. The header of
@@ -142,6 +143,68 @@ inversion has taken one since the central-region work recorded in
 the package imports the module (checked with a search over `src/`: only
 `tests/keldysh/test_current_jax.py` and
 `examples/transport/keldysh_jax_benchmark` import it).
+
+## 6. bug, high: `keldyshtk/current.py` (the current is read inside a superconducting left lead)
+
+Status: decision. Not changed; a prototype is measured below.
+
+The current is the trace Re sum_n Tr{[G^r Sigma_L^< + G^< Sigma_L^a] tauz}
+of the left lead self-energy, so it is the current through the bond between
+the rest of the left lead and its last explicit cell L0, one cell before the
+weak link (and one more per central cell, which sits at the left potential).
+With a fixed pairing the charge of the BdG Hamiltonian is not conserved on a
+superconducting cell: the pairing takes part of the quasiparticle current
+into the condensate. So when the left lead is superconducting the current
+read there misses what the pairing of L0, and of every central cell, takes,
+while the current that the bias drives is the one at the weak link. A normal
+left lead has no such term, and the current is right there.
+
+Reproduction: N-S and S-N chains, Delta on the superconducting side,
+`set_coupling(0.3)`, delta=1e-5, the slope I/V at V=1e-3 (`fixed_nmax=8`,
+`quadrature="fixed"`), against the Andreev conductance `HT.didv(energy=1e-4)`
+of the same junction, which is the same for N-S and S-N by the mirror:
+
+| Delta | Andreev | N-S | S-N | S-N, one central cell copy of S |
+|---|---|---|---|---|
+| 0.1 | 0.1155716 | +5.7e-4 | -9.5e-2 | -1.8e-1 |
+| 0.05 | 0.1214024 | +1.2e-3 | -4.8e-2 | -9.4e-2 |
+| 0.025 | 0.1244285 | +2.6e-3 | -2.2e-2 | -4.6e-2 |
+
+The S-N to N-S ratio is exp(-(n+1) Delta/t) for n central cells to about
+1e-4 (0.95125, 0.90487, 0.86076 against 0.95123, 0.90484, 0.86071 at
+Delta=0.05), the decay of a quasiparticle current over n+1 cells of a
+superconductor of coherence length t/Delta. Above the gap, V=0.5, the two
+differ by 2.1e-3. On SC-SC chains (Delta=0.1, the right coupling 0.5,
+V=0.15, delta=1e-4, nmax=12) every superconducting cell added at the left
+lowers the current by 3.6%: 0.2101349, 0.2027396, 0.1952011 for 0, 1, 2
+central cells that are copies of the lead, a junction that does not change.
+
+Oracle: the current at the weak link itself, Tr{tauz (H_LR G^<_RL - G^<_LR
+H_RL)} summed over the sidebands of the blocks left of the AC bond, from the
+dense Floquet inversion. It is twice the code's integrand where the left
+lead is normal (0.24309 against 0.12154 at both nodes run), it is the same
+for N-S and S-N with any number of central cells (half of it 0.1215476 in
+all four cases, the mirror symmetry exact), and it equals the code's
+integrand minus half of sum_n Tr{tauz [h_ii, G^<_ii]} over the same blocks,
+the charge the pairing takes, to 6e-6 (the bath of 1).
+
+Options:
+- (a) read the current at the weak link: add -(1/2) sum_n Tr{tauz [h_00,
+  G^<_00(n)]} to the integrand of the chain kernels, whose diagonal G^< of
+  block 0 is already computed, and the same over every block left of the AC
+  bond in the dense inversion. The S-N, N-S and central-cell checks above
+  are the tests it would need.
+- (b) read the current at the normal lead when there is one; this leaves
+  SC-SC junctions and a superconducting tip as they are.
+- (c) keep the code and document that the current of a superconducting left
+  lead is the one one cell inside it.
+
+What moves with (a): every Keldysh current of a junction or LocalProbe whose
+left lead (the probe of a LocalProbe) is superconducting, by about Delta/t
+per superconducting cell, so the SC-SC MAR currents, `didv(temp=...)` on such
+junctions, the finite-temperature kappa, and the superconducting tip of
+`documentation/guide/transport.md`. `tests/keldysh` passes with a 5%
+tolerance in its Andreev checks, which is why it did not show.
 
 ## Checked and consistent
 
@@ -193,5 +256,5 @@ the fixes where it says so.
 
 The Wannier code and the GPU paths, as the task said. `floquet.py` was read
 and run only through the dense inversion. The finite-temperature Keldysh
-path was not run after the fix of 1. `kernelchern.py` beyond its channel
+path ran after the fix of 1 only through `tests/keldysh` (158 passed). `kernelchern.py` beyond its channel
 registry. `simplexchi` at T=0 and delta=0 in 3D off q=0.
