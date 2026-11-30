@@ -346,15 +346,15 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   record does not say on which lattice the 0.247 came from. In k-space the
   model has $C=-2$ on the square and the honeycomb lattice and $C=0$ on the
   triangular one, at $n_k=30$ and 60. The gap is 0.141 on the square
-  lattice and 0.034 on the honeycomb one (an upper bound from an $80\times80$
-  mesh), so the coherence length is many lattice constants.
+  lattice and 0.034 on the honeycomb one, both upper bounds from an
+  $80\times80$ mesh.
   The bulk marker, the mean over the sites within a third of the radius of
   an open $L\times L$ flake, and the value at its centre in brackets:
 
   | lattice, model | $L=8$ | 12 | 16 | 20 | 24 | 30 | 36 |
   |---|---|---|---|---|---|---|---|
   | square, gap 0.141 | $-0.27$ (0.23) | $-0.69$ ($-0.59$) | $-1.50$ ($-1.79$) | $-1.61$ ($-1.52$) | $-1.48$ ($-1.67$) | $-1.76$ ($-1.90$) | $-1.87$ ($-1.94$) |
-  | square, Rashba 1, exchange 1, pairing 0.5, gap 0.417 | $-0.81$ ($-0.67$) | $-1.14$ ($-1.34$) | $-1.55$ ($-1.59$) | $-1.70$ ($-1.80$) | $-1.77$ ($-1.88$) | $-1.91$ ($-1.97$) | |
+  | square, Rashba 1, exchange 1, pairing 0.5, gap 0.417 (a $50\times50$ mesh) | $-0.81$ ($-0.67$) | $-1.14$ ($-1.34$) | $-1.55$ ($-1.59$) | $-1.70$ ($-1.80$) | $-1.77$ ($-1.88$) | $-1.91$ ($-1.97$) | |
   | honeycomb, gap 0.034 | 0.58 (0.38) | 0.11 ($-0.04$) | $-0.22$ ($-0.30$) | $-0.34$ ($-0.40$) | | | |
 
   The honeycomb flake of $L=26$ gives $-0.67$ ($-1.08$). The marker goes to
@@ -396,12 +396,14 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   a theorem, and what to compare them against needs deciding first. On
   the way, without an operator, a different superconductor from the one of
   the first item, the spinful Haldane model with s-wave pairing ($t_2=0.1$,
-  $\Delta=0.2$, gap 0.5), gave a bulk marker of 3.74 against 4.0 in k-space
+  $\Delta=0.2$, full gap 0.5, smallest $|E|$ 0.254), gave a bulk marker of 3.74 against 4.0 in k-space
   on a 252-site island. This is the size of the island too (1 December
   2026, see the first item): on open honeycomb flakes the marker at the
   centre is 3.58, 3.91 and 3.977 for $L=8$, 12 and 16, and the mean within
   a third of the radius 3.33, 3.75 and 3.91, so the deficit drops by
-  about four times at each step of 4 in $L$.
+  about four times at each step of 4 in $L$. The polygon islands around
+  that size give 3.47 with 216 sites and 3.86 with 294, so 3.74 sits on
+  the same curve.
 - The current and velocity through `get_vev` in 2D and 3D, and the Nambu ring
   entropies.
 - The consumers of `get_dict` on an even mesh after #8,
