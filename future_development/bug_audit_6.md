@@ -430,3 +430,11 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   a degenerate cluster, `gauge="projection"` with screening, and the GPU
   screening path. The workstation for the heavy runs was not reachable, so
   these were not run.
+
+## The checks of 1 December 2026
+
+Item 18 of `open_items.md` lists the checks above that no sweep had run. On
+1 December 2026 we ran them on the workstation, each against an oracle that
+shares no code with what it checks, against `e2bb317d`. The BSE ones are
+recorded in `bug_audit_5.md`, under "The checks of 1 December 2026". This
+section is filled in as the runs come back.
