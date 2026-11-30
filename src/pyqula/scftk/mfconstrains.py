@@ -47,26 +47,49 @@ def remove_onsite_spinless(m):
     return _set_entries(m,i,i,np.zeros(len(i)))
 
 
+def _spin_conjugate(m,s):
+    """(1 x s) m (1 x s), with s a 2x2 Pauli matrix acting on the spin of
+    every orbital, for a dense or a sparse m"""
+    from scipy.sparse import identity,kron
+    S = kron(identity(m.shape[0]//2,format="csc"),csc_matrix(s),format="csc")
+    out = S @ m @ S
+    if issparse(m): return out.asformat(m.format)
+    return np.asarray(out)
+
+
+_PAULI = [np.array([[0.,1.],[1.,0.]]),np.array([[0.,-1j],[1j,0.]]),
+        np.array([[1.,0.],[0.,-1.]])]
+
+
+def _spin_components(m):
+    """The conjugations of m by the three Pauli matrices. Every 2x2 spin
+    block b of m, the onsite block of an orbital as well as the block
+    between two different orbitals or across a bond, is
+    b0 + bx sx + by sy + bz sz, and the conjugation by s_i keeps the sign
+    of b0 and b_i and flips the other two"""
+    return [_spin_conjugate(m,s) for s in _PAULI]
+
+
+# The removers act on every 2x2 spin block of a matrix, not only on the
+# block of an orbital with itself: the spin-dependent Fock term of an
+# intersite interaction sits on the block between two different orbitals,
+# and on a cell with more than one site (the A-B bond of honeycomb) a
+# remover of the diagonal blocks left it in place
 def remove_magnetism_spinful(m):
-    up,dn = _spin_indexes(m)
-    d = (_get_entries(m,up,up) + _get_entries(m,dn,dn))/2. # average charge
-    z = np.zeros(len(up))
-    return _set_entries(m,np.concatenate([up,dn,up,dn]),
-            np.concatenate([up,dn,dn,up]),np.concatenate([d,d,z,z]))
+    """Keep only b0 of every spin block"""
+    mx,my,mz = _spin_components(m)
+    return (m + mx + my + mz)/4.
 
 
 def remove_offplane_magnetism_spinful(m):
-    up,dn = _spin_indexes(m)
-    d = (_get_entries(m,up,up) + _get_entries(m,dn,dn))/2. # average charge
-    return _set_entries(m,np.concatenate([up,dn]),np.concatenate([up,dn]),
-            np.concatenate([d,d]))
+    """Remove bz of every spin block"""
+    mx,my,mz = _spin_components(m)
+    return (3.*m + mx + my - mz)/4.
 
 
 def remove_inplane_magnetism_spinful(m):
-    up,dn = _spin_indexes(m)
-    z = np.zeros(len(up))
-    return _set_entries(m,np.concatenate([up,dn]),np.concatenate([dn,up]),
-            np.concatenate([z,z]))
+    """Remove bx and by of every spin block"""
+    return (m + _spin_conjugate(m,_PAULI[2]))/2.
 
 
 def remove_net_moment_spinful(m):
