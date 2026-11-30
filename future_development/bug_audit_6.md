@@ -631,3 +631,68 @@ charge and 17% in the pairing, does not close with `npol`, and the KPM
 energy is lower by $10^{-3}$ because it is at another charge. Whether the
 KPM loop should hold the charge of the paired state too is the open
 question of that record; we only measured its size.
+
+### Finding: the exact paired mean field at a filling misses the charge on a coarse triangular mesh
+
+Not repaired; a decision. On the way to the KPM comparison the exact engine
+did not converge at `tol=1e-6` on the spinful triangular lattice with
+$U=-1.5$ at `filling=0.2` and $n_k=8$: the error sat at $1.77\times10^{-6}$
+for 4000 iterations. At `tol=5e-6`, and at the default tolerance, it does
+converge, and then prints
+
+```
+The paired state holds the requested charge to 1.2e-01 electrons per cell, not to the tolerance: its quasiparticle spectrum has no gap on this mesh, see scftk.superscf.BdGFermiLevel
+```
+
+while the smallest BdG level on that mesh is 0.328, a full gap. The state
+holds 0.5156 electrons per cell for a requested 0.4, 29% too many.
+
+The cause is the compressibility of `BdGFermiLevel`, $\kappa=dN/d\mu$ of
+the normal state, which sets the step of the offset of the chemical
+potential, $-\frac{1}{2}(N-N_0)/\kappa$. It is a finite difference of two
+Fermi searches at `filling` $\pm0.05$. On the triangular lattice at
+$n_k=8$ the level $E=-2$ (the Van Hove energy, hit by many points of an
+even mesh) holds every filling from below 0.1 to above 0.3, so both
+searches return $-2$, the difference is clipped to $10^{-6}$ and
+$\kappa=2\times10^5$ instead of about 1. The step is then $3\times10^{-7}$
+per iteration, so the offset crawls and the loop, which holds the size of
+the step and the change of the mean field to `tol`, reads the crawl as
+converged. The logged offset after 46 iterations, $-1.33\times10^{-5}$, is
+exactly 46 such steps. The give-up of the class never fires (no change of
+sign, gain 1, the window of $2\Delta=0.66$ never reached), and the warning
+blames a missing gap. So one cause has three faces: a wrong charge at the
+default `tol`, no convergence at a tight one, and a warning that says the
+opposite of what happened.
+
+| case | $n_k$ | charge, shipped | $\Delta$, shipped | charge, widened | $\Delta$, widened |
+|---|---|---|---|---|---|
+| triangular, $U=-1.5$, `filling=0.2` | 8 | 0.5156 | 0.3281 | 0.4000 | 0.3089 |
+| | 12 | 0.5061 | 0.2824 | 0.4000 | 0.2597 |
+| | 16 | 0.4000 | 0.2389 | the same | |
+| triangular, $U=-1$, `filling=0.05` | 8 | 0.0949 | 0.065014 | 0.1000 | 0.065003 |
+| | 12 | 0.1130 | 0.065521 | 0.1000 | 0.064325 |
+| square, $U=-2$, `filling=0.3` and 0.1 | 8, 12, 16 | $N_0$ | | bit for bit the same | |
+
+The "widened" column replaces the compressibility by the same finite
+difference with a window that doubles while the two searches land on the
+same level, up to the filling itself; there $\kappa=0.96$ at $n_k=8$. A
+mesh that resolves the level ($n_k=16$) and every square case give the
+same numbers bit for bit on both routes. The second row is the case of
+`examples/2d/kpm_scf_benchmark_SC`, whose exact half holds 0.0949
+electrons for 0.1; its pairing moves by only $10^{-5}$, so the numbers the
+example and `bug_audit_5.md` quote do not move at their precision. The
+random guess does not matter: seeds 1 and 2 give the same numbers, and so
+does a window of $20\Delta$ for the offset.
+
+The widened window is a partial repair. It is keyed on the same
+$10^{-6}$, so a shell split by $10^{-5}$ would still give
+$\kappa\approx2\times10^4$ and a step of $3\times10^{-6}$, below the
+default `tol`, and the same crawl. The complete repair is for the loop to
+hold the charge error $N-N_0$ itself, not only the size of the step, when
+the state is gapped; that changes when the gapless loops stop, which the
+safeguards of `tetrahedron_density_matrix.md` were tuned on, so it is a
+decision. The two options: (a) the widened window, which closes the
+exactly degenerate shell and touches nothing else measured; (b) a
+convergence test on $|N-N_0|$ for a gapped state, with the warning
+keyed on the measured gap rather than assumed. Whichever is taken, the
+warning should not say "no gap" without looking at the spectrum.

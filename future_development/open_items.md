@@ -68,6 +68,13 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
      differs from the shifted one; with the Fermi level in a degenerate shell, the
      density matrix of the shifted H at that level is up to 0.5 electrons off. The
      mean-field loop does not see it. `sparse_kpm_mean_field.md`.
+   - Found on 1 December: the exact paired mean field at a filling holds 0.516
+     electrons per cell for a requested 0.4 on the triangular lattice ($U=-1.5$,
+     $n_k=8$), a gapped state, and the warning it prints blames a missing gap. The
+     compressibility of `superscf.BdGFermiLevel` is a finite difference of two Fermi
+     searches that land on the same degenerate level of the coarse mesh, so the
+     offset crawls and the loop reads the crawl as converged. Two options measured,
+     not chosen. `bug_audit_6.md`, "The checks of 1 December 2026".
 5. The qtci LDOS with an operator takes 20% to 44% more points, the error this buys
    is not measured, and the DOS weights that vanish up to rounding (sz without
    magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
@@ -144,6 +151,19 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
       amplitudes, `exciton_bands` with cores>1 and in 3D, the quantics solver on a
       spinful 2D model, the iterative solver near a degenerate cluster,
       `gauge="projection"` with screening, and the GPU screening path.
+
+    Run on 1 December 2026 against independent oracles, recorded in
+    `bug_audit_6.md` and `bug_audit_5.md` under "The checks of 1 December
+    2026": the velocity and current in 1D, 2D and 3D, the Nambu ring
+    entropies, the users of `get_dict` on an even mesh and the exciton bands
+    off the mesh, a converged paired KPM loop against the exact engine, and
+    the jax density matrix in single precision. All agree; the velocity of a
+    Nambu Hamiltonian now refuses in its own name. Two decisions came out:
+    `get_mean_field_hamiltonian(V=W.get_dict())`, which three texts promise
+    and no route takes, and the charge of the exact paired mean field on a
+    coarse mesh (item 4). Still not run: `constrains=["no_magnetism"]`, the
+    printed numbers of the three 1D examples, the embedding with Nambu, cRPA
+    against an oracle and `nkW>nk`.
 19. Areas no sweep has read: most of `keldyshtk/` (`boundary.py`, `current_jax.py`,
     `floquet.py`, `quadrature.py`, the jitted RGF kernels), lines 1-800 of
     `wanniertk/wannierize.py` and the vendored `wannierpy`, lines 1-230 of
