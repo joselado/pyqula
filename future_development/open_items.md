@@ -74,7 +74,10 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
    sum per point, about 5 minutes at nk=100; going below it changes the numbers, which
    is a decision. `bug_audit_7.md`, `qtci_dos_green.md`.
 7. `get_moment_spinchi` defaults to nk=60, about 6 hours in 2D with `q=None` by
-   extrapolation. Whether the default should be smaller is a pending decision.
+   extrapolation. Decided on 30 November 2026 to keep nk=60: it is the default of the
+   whole spin-response family (`chiAB`, `spin_chi`, `bare_spin_chi`), which has the
+   same cost with `q=None`, and nk=20 would still take 5 minutes in 2D and about a
+   day in 3D. The repair is the binned local response, which waits for a case.
    `bug_audit_7.md`, `spinon_response.md`.
 8. The jax Newton solvers: `kick_steps=60` was tuned on one system, and
    `newton_krylov` crawls on damped steps (24 to 365 outer iterations).
@@ -141,7 +144,6 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
   quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
   measured on 30 November 2026, nothing built).
 - The SHG kernel port (item 2).
-- The default nk of `get_moment_spinchi` (item 7).
 - Whether the contour points of a 3D embedding far from the real axis may leave the
   tetrahedra for the plain mean over the mesh, which changes the density matrix at the
   level of the tetrahedron error (item 6, `qtci_dos_green.md`).
