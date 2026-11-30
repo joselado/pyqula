@@ -20,9 +20,11 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
    where the k-space Chern number is -2 (Rashba 0.3, exchange 0.6, onsite 0.3,
    pairing 0.3), and 3.74 against 4 for the spinful Haldane model with s-wave
    pairing on a 252-site island. Settled on 1 December: the size of the
-   island and a small gap (0.141 on the square lattice, 0.034 on the
-   honeycomb one), not a bug, no code change. Larger flakes go to -1.94 and
-   to 3.977, and an independent numpy marker and the Nambu flake at zero
+   island and a small gap, not a bug, no code change. Both numbers come from
+   the same honeycomb island (reproduced as 0.2469 and 3.7367), where the
+   gap of the first model is 0.034; on the square lattice it is 0.141.
+   Larger flakes go to -1.94 on the square lattice (L=36), to -1.08 at the
+   centre of a honeycomb one (L=26, still far), and to 3.977 for Haldane, and an independent numpy marker and the Nambu flake at zero
    pairing (exactly twice the normal one) rule out the Nambu doubling.
    `bug_audit_6.md`, "Left for the next sweep". Still open there: what to
    compare `real_space_chern(operator=)` against when the operator does not

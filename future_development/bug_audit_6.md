@@ -342,9 +342,11 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   was run, so it is unexplained; a second parameter set (gap 0.25) gave $-2$.
   Settled on 1 December 2026: it is the size of the island and the small
   gap, not a bug, and no code changed. The gap quoted below is the
-  smallest $|E|$ of the BdG spectrum on the k-mesh, half the full gap. The
-  record does not say on which lattice the 0.247 came from. In k-space the
-  model has $C=-2$ on the square and the honeycomb lattice and $C=0$ on the
+  smallest $|E|$ of the BdG spectrum on the k-mesh, half the full gap. Both numbers come
+  from the same honeycomb island, `islands.get_geometry(name="honeycomb",
+  n=6, nedges=4)`, 252 sites, with the core mask of
+  `test_real_space_chern_island.py`: it gives 0.2469 for this model and
+  3.7367 for the Haldane superconductor below. In k-space the model has $C=-2$ on the square and the honeycomb lattice and $C=0$ on the
   triangular one, at $n_k=30$ and 60. The gap is 0.141 on the square
   lattice and 0.034 on the honeycomb one, both upper bounds from an
   $80\times80$ mesh.
@@ -366,7 +368,7 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   honeycomb lattice no dense flake under the memory cap converges, and a
   small polygon island (`islands.get_geometry`, $n=3$ to 7, the core mask of
   `test_real_space_chern_island.py`) gives anything from 1.25 to $-0.01$, so
-  a value like 0.247 is what a small island of this model gives. On the square lattice
+  0.247 is what a small island of this model gives. On the square lattice
   the same islands give $-0.73$ to $-1.69$. Three checks rule out a bug in
   the Nambu space. A plain numpy marker (`eigh`, the projector on the
   states below zero, positions repeated on the four Nambu orbitals of each
@@ -401,9 +403,9 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   2026, see the first item): on open honeycomb flakes the marker at the
   centre is 3.58, 3.91 and 3.977 for $L=8$, 12 and 16, and the mean within
   a third of the radius 3.33, 3.75 and 3.91, so the deficit drops by
-  about four times at each step of 4 in $L$. The polygon islands around
-  that size give 3.47 with 216 sites and 3.86 with 294, so 3.74 sits on
-  the same curve.
+  about four times at each step of 4 in $L$. The island of the first item
+  gives 3.7367, and the polygon islands of 216 and 294 sites give 3.47
+  and 3.86, so 3.74 sits on the same curve.
 - The current and velocity through `get_vev` in 2D and 3D, and the Nambu ring
   entropies.
 - The consumers of `get_dict` on an even mesh after #8,
