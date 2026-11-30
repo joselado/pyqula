@@ -696,3 +696,14 @@ exactly degenerate shell and touches nothing else measured; (b) a
 convergence test on $|N-N_0|$ for a gapped state, with the warning
 keyed on the measured gap rather than assumed. Whichever is taken, the
 warning should not say "no gap" without looking at the spectrum.
+
+### The three 1D examples run, and quote no number
+
+`examples/1d/current_haldane`, `current_antihaldane` and `ribbon_velocity`
+run to the end on the current tree. None prints a number, and their
+comments quote none, so there is nothing that #11 could have made stale;
+only the scale of their colour bars grew by $|a_1|=\sqrt3$. The velocity
+of the Kane-Mele zigzag ribbon reaches 1.4796, just below the Dirac
+velocity of graphene, $\frac32 t a_{cc}=1.5$ in units where the
+first-neighbor distance is 1, which is what the Cartesian velocity of #11
+should give; per unit cell it would have been 0.854.
