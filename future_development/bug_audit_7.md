@@ -653,7 +653,9 @@ Each change of the code has a test that fails on `8518a8e`.
   and its lower half reuses the points of the upper half. Same density matrix
   bit for bit, 3.1 times faster on four-orbital diamond at `nk=40` (60 s to
   19 s on four threads of an i5-12600K) and 2.4 times on a 32-orbital supercell at `nk=12`.
-  The simplex sum of each point is still paid, about 5 minutes at `nk=100`;
+  Since a9ef8020 the mesh sum of a point is one product per energy, 6.7 times
+  faster on the 32-orbital supercell at `nk=16` (142 s to 21 s). The simplex sum
+  of each point is still paid, about 5 minutes at `nk=100` on four orbitals;
   record in `qtci_dos_green.md`.
 - A memory cap on the shell vectors of the BdG shell filling, and the projector
   route of the density matrix with several directions on many threads.
