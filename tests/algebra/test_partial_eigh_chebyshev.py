@@ -157,10 +157,8 @@ def test_the_probe_finds_a_state_removed_from_the_block(drop):
     E, U = np.linalg.eigh(m.toarray())
     a, b = chebfilter.interval(m)
     mhat = chebfilter.rescaled(m, a, b)
-    mu = chebfilter.moments(mhat, krylov.cheb_count_moments,
-                            krylov.cheb_count_vectors, 0)
     c, h = (a+b)/2., (b-a)/2.
-    count = lambda lo, hi: chebfilter.count(mu, m.shape[0], (lo-c)/h, (hi-c)/h)
+    count = krylov._ChebCount(mhat, c, h)
     d = np.abs(E-sigma)
     r = 0.5*(np.sort(d)[11]+np.sort(d)[12])
     plan = krylov._cheb_plan("nearest", sigma, r, 48, a, b, count, m.shape[0])
@@ -305,9 +303,8 @@ def test_the_filter_of_a_plan_holds_the_window():
     m = supercell("square_lattice", 10, [0.11, 0.23, 0.])
     a, b = chebfilter.interval(m)
     mhat = chebfilter.rescaled(m, a, b)
-    mu = chebfilter.moments(mhat, 2048, 8, 0)
     c, h = (a+b)/2., (b-a)/2.
-    count = lambda lo, hi: chebfilter.count(mu, m.shape[0], (lo-c)/h, (hi-c)/h)
+    count = krylov._ChebCount(mhat, c, h)
     plan = krylov._cheb_plan("nearest", 0.21, 0.3, 48, a, b, count, m.shape[0])
     x = np.linspace((plan.lo-c)/h, (plan.hi-c)/h, 2001)
     p = chebfilter.values(plan.coef, x)

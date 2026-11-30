@@ -572,7 +572,8 @@ cheb_maxprobe = 8
 cheb_probe_maxrestart = 10
 cheb_mindegree = 8
 cheb_maxdegree = 2**17
-cheb_count_moments = 2048 # KPM moments of the count of states
+cheb_count_moments = 2048 # KPM moments of the count of states, at first
+cheb_count_maxmoments = 2**15 # and at most, when the margin asks for more
 cheb_count_vectors = 8
 cheb_seed = 0
 _cheb_trace = None # a function called with the state of every pass, or None
@@ -619,6 +620,27 @@ def _bisect(f,lo,hi,steps=60):
     return hi
 
 
+class _ChebCount:
+    """The KPM count of the states in an energy interval, from the Jackson
+    moments of cheb_count_vectors random vectors; refine() doubles the
+    moments, for a finer resolution in the angle theta"""
+    def __init__(self,mhat,c,h):
+        self.mhat,self.c,self.h = mhat,c,h
+        self.nmom = cheb_count_moments // 2
+        self.refine()
+    def refine(self):
+        from . import chebfilter
+        self.nmom = 2*self.nmom
+        self.mu = chebfilter.moments(self.mhat,self.nmom,cheb_count_vectors,
+                cheb_seed)
+    def resolution(self): # the width of the Jackson kernel, in the angle
+        return np.pi/self.nmom
+    def __call__(self,lo,hi):
+        from . import chebfilter
+        return chebfilter.count(self.mu,self.mhat.shape[0],(lo-self.c)/self.h,
+                (hi-self.c)/self.h)
+
+
 class _ChebPlan:
     """The filter of one target window [lo,hi]: its coefficients and
     degree, the minimum bar_in of p in the window, and the maximum bar_out
@@ -648,19 +670,23 @@ def _cheb_plan(name,sigma,r,NS,a,b,count,n):
         t1 = tlo if edge_lo else min(np.pi,tlo+dt)
         t2 = thi if edge_hi else max(0.,thi-dt)
         return count(c+h*np.cos(t1),c+h*np.cos(t2))
-    # the block has to hold the window with room to spare; the rule is in
-    # states and not in the angle, since a window across a gap or from a
-    # loose bound of the spectrum is wide in angle and holds few states
-    nwin = count(lo,hi)
-    while nwin>0.5*cheb_fill*NS and NS<n: NS = int(np.ceil(1.5*NS))
-    if edge_lo and edge_hi: dt = np.pi # the window is the whole spectrum
-    elif widened(np.pi)<cheb_fill*NS: dt = np.pi
-    else: dt = _bisect(lambda t: widened(t)>=cheb_fill*NS,0.,np.pi)
-    # not below the resolution of the count: a level on the edge of the
-    # window, larger than the block, is counted smeared over this angle,
-    # and the margin would otherwise come from the smearing (a degree of
-    # 9404 for 4 copies of a 30-fold level, n=150)
-    dt = max(dt,2.*np.pi/cheb_count_moments)
+    while True:
+        # the block has to hold the window with room to spare; the rule is
+        # in states and not in the angle, since a window across a gap or
+        # from a loose bound of the spectrum is wide in angle and holds few
+        nwin = count(lo,hi)
+        while nwin>0.5*cheb_fill*NS and NS<n: NS = int(np.ceil(1.5*NS))
+        if edge_lo and edge_hi: dt = np.pi # the window is the whole spectrum
+        elif widened(np.pi)<cheb_fill*NS: dt = np.pi
+        else: dt = _bisect(lambda t: widened(t)>=cheb_fill*NS,0.,np.pi)
+        # the count has to resolve the margin: for 20 states of n=10648 in
+        # 3D, dt is 0.003, about the smearing of 2048 moments, and the block
+        # of 75 then held no Ritz value below a tenth of the window, the
+        # window converging 7 times per pass instead of 100
+        if dt<4.*count.resolution() and count.nmom<cheb_count_maxmoments:
+            count.refine() ; continue
+        break
+    dt = max(dt,count.resolution())
     t1 = tlo if edge_lo else min(np.pi,tlo+dt) # the search interval,
     t2 = thi if edge_hi else max(0.,thi-dt) # in the angle
     degree = max(cheb_mindegree,int(np.ceil(cheb_N0/max(dt,1e-300))))
@@ -731,8 +757,7 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
     prec0 = "double" if eigh_prec is None else gpu.resolve_prec(eigh_prec,
             "eigh_prec","the numba kernel of the Chebyshev filter")
     mhat = _cf.rescaled(m,a,b)
-    mu = _cf.moments(mhat,cheb_count_moments,cheb_count_vectors,cheb_seed)
-    count = lambda lo,hi: _cf.count(mu,n,xhat(lo),xhat(hi))
+    count = _ChebCount(mhat,c,h)
     rmax = _cheb_rmax(name,sigma,a,b)
     if not rmax>0.:
         raise PartialDiagonalizationError("there are no states "+name
@@ -812,8 +837,9 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
                 beyond = np.abs(pv)<cheb_cover*plan.bar_in
                 saturated = np.sum(beyond)<max(2.,X.shape[1]/16.)
                 hist.append(float(np.min(res[open_])) if np.any(open_) else 0.)
-                stalled = (len(hist)>=3 and hist[-1]>hist[-2]/3. and
-                        hist[-2]>hist[-3]/3.)
+                # one pass that gains less than 3 is a stall: in a block that
+                # is not saturated a state of the window gains at least 10
+                stalled = len(hist)>=2 and hist[-1]>hist[-2]/3.
                 if prec=="single" and (stalled or not np.any(open_)):
                     prec = "double" ; hist = [] ; continue # finish in double
                 if _cheb_trace is not None: # for the measurements of the record
