@@ -123,6 +123,11 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     # float, so a Python list (h.get_chi(energies=[0.])) failed to compile;
     # atleast_1d also takes a single frequency given as a number
     energies = np.atleast_1d(np.asarray(energies,dtype=np.float64))
+    # q as a vector of three components, the missing ones zero, as
+    # integration="triangle" reads it: the mesh points are 3-vectors, so a
+    # q of two components failed to broadcast in k+q, and a single number
+    # was added to every component of k
+    q = _q_vector(q)
     integration = keywords.canonical(integration,_integrations) # any case
     broadening = keywords.canonical(broadening,_broadenings)
     if broadening not in _broadenings:
@@ -285,6 +290,19 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
 
 
 
+
+
+def _q_vector(q):
+    """q in units of the reciprocal lattice vectors as an array of three
+    components, the components not given set to zero; None is q=0"""
+    qv = np.zeros(3)
+    if q is not None:
+        qa = np.array(q,dtype=np.float64).ravel()
+        if len(qa)>3:
+            raise ValueError("q must have at most three components, got "
+                    +str(len(qa)))
+        qv[:len(qa)] = qa
+    return qv
 
 
 def _chi_triangle(h,**kwargs):
