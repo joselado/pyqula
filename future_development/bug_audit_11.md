@@ -82,7 +82,14 @@ size of the broadening itself. The change of the numbers is of the order of
 delta times the number of occupied sidebands: at the default delta=1e-4 of a
 Heterostructure it is 3.3e-4 on the normal chain, 4e-4 on the N-S slope and
 1.4e-4 on the SC-SC chain, below the default `tol=1e-3`; at delta=1e-3 the
-SC-SC chain moves by 1.5e-3. The distance of the N-S slope from the Andreev
+SC-SC chain moves by 1.5e-3. The superconducting tip of
+`documentation/figures/transport_stmtip.py` (delta=1e-3, `nmax_max=60`,
+`tol=5e-4`) moves more, since deep below the gap the multiple Andreev
+reflections visit many sidebands: G and kappa at eV=0.1375 go from 0.092158
+and 1.918662 to 0.094505 and 1.891296, and at 2 Delta from 1.983448 and
+0.338837 to 1.992607 and 0.336464. The guide quotes kappa 1.92 at eV=0.1375,
+now 1.89, and 0.34 at 2 Delta, which holds; the figure was not recomputed
+(25 minutes on four cores, past the time of this sweep). The distance of the N-S slope from the Andreev
 conductance, 1.1e-2 at delta=1e-4 and 1.2e-3 at delta=1e-5, is the Dynes
 broadening of the leads and is the same for both.
 
@@ -178,6 +185,10 @@ differ by 2.1e-3. On SC-SC chains (Delta=0.1, the right coupling 0.5,
 V=0.15, delta=1e-4, nmax=12) every superconducting cell added at the left
 lowers the current by 3.6%: 0.2101349, 0.2027396, 0.1952011 for 0, 1, 2
 central cells that are copies of the lead, a junction that does not change.
+The current at the weak link (below) is 0.2190264 for all three, to every
+printed digit, so the default two-block junction is 4.2% low there. At
+0d6dba4a, before 1, S-N at Delta=0.05 was the same 4.77% low (0.1156128
+against N-S 0.1215410).
 
 Oracle: the current at the weak link itself, Tr{tauz (H_LR G^<_RL - G^<_LR
 H_RL)} summed over the sidebands of the blocks left of the AC bond, from the
@@ -205,6 +216,19 @@ per superconducting cell, so the SC-SC MAR currents, `didv(temp=...)` on such
 junctions, the finite-temperature kappa, and the superconducting tip of
 `documentation/guide/transport.md`. `tests/keldysh` passes with a 5%
 tolerance in its Andreev checks, which is why it did not show.
+
+## Seen and left
+
+Five tests of `tests/chi` fail on the workstation at 0d6dba4a as on the tree
+of the fixes, so none of them comes from this sweep: `test_magnon_bands.py::
+test_magnon_bands_matches_direct_kernel_poles` (get_magnon_bands finds 10
+poles on the island, the direct `rpa_kernel_poles_ops` call 4, which looks
+like the temperature of the mean field that `magnon_bands` passes and the
+test does not; not checked), three cases of `test_pairchi_gpu.py` (the jax
+kernel on the CPU against numba, 6e-9 to 8e-9 against a tolerance of 1e-10
+relative) and `test_spinchi_rotation.py::
+test_spinchi_full_is_rotationally_symmetric[True]` (1e-5 against its
+tolerance). Not investigated.
 
 ## Checked and consistent
 
