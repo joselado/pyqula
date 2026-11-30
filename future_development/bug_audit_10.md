@@ -31,11 +31,24 @@ A junction whose pairing sits in
 a function set on the object raises `NotImplementedError` on its normal
 branch: the `get_selfenergy` of the 1D-to-2D build, so its `get_kappa` now
 raises, and the `H.get_gf` of a `LocalProbe` used directly (a
-`DualLocalProbe` is how `Embedding.get_kappa` gives the normal one). Seen
-and not fixed: `Heterostructure.copy()` of a 2D junction keeps a generator
-(`transporttk/builder.py`, `create_generator`) that reads the coupling of
-the original, so `set_coupling` on the copy does nothing to its `didv`;
-`generate_HT` works around it, the copy itself is unchanged.
+`DualLocalProbe` is how `Embedding.get_kappa` gives the normal one).
+`Heterostructure.copy()` of a 2D junction kept a generator
+(`transporttk/builder.py`, `create_generator`) that read the coupling of
+the original, so `set_coupling` on the copy did nothing to its `didv`;
+fixed in c6311cb2. The generator was a closure over the junction it was
+built for, and a deepcopy keeps a function as it is, so the copy and
+`with_delta` shared it. `Heterostructure.generate(k)` is now a method,
+`builder.junction_at_k`, that builds the 1D junction from the `Hl`, `Hr`
+and `central_hamiltonians` of the object it is called on, with its
+`delta` and coupling scales. The wrapper in `generate_HT` is gone: the
+normal branch removes the pairing from those Hamiltonians of the copy.
+Square lattice, onsite 0.4 on the right lead, E=0.5, nk=4 grid: the copy
+set to c=0.2 gives 0.080363 (a fresh junction at 0.2), the original at
+0.7 keeps 0.571590; before, both gave 0.571590.
+`tests/transport/test_2d_junction_copy.py` fails on the old tree in all
+four tests. A 2D N-S junction with a central barrier (onsite 2.5) gives
+the didv of the same junction built without pairing on its normal branch
+at c=0.2 and 0.4, to every printed digit.
 
 `generate_HT` rebuilds the junction as `build(f(ht.Hl), f(ht.Hr))` and copies
 only `delta`. It drops the central region, `extra_delta_*`, the self-energy
@@ -195,7 +208,15 @@ Status: fixed in ca262ec7. Both secants take `secant_couplings(T)` =
 T*exp(+-0.1), the same width; the errors are the ones of the centred window
 quoted below. The jax and the secant kappa of a LocalProbe (Delta=0.1,
 T=0.2, E=0.05) now differ by 2.7e-4, against 2.8e-3. Every kappa from the
-secant moves by this bias, at most about 1e-2.
+secant moves by this bias, at most about 1e-2. The superconducting tip of
+`documentation/guide/transport.md` was recomputed in 64cd8ccf with
+`documentation/figures/transport_stmtip.py` (25 minutes on 4 cores). Every
+value the guide reads from the figure holds at its precision: kappa is
+1.9187 at eV=0.1375 (1.9186 at 0.13, quoted 1.92), 0.3388 at 2 Delta
+(quoted 0.34), and between 0.9916 and 1.0178 above eV=0.22 (quoted 0.99 to
+1.02); the conductance is 1.9827 at 2 Delta and 0.7512 at Delta. Only the
+two images changed. The convergence statements of that section (0.5%
+against tol=2e-3, 7% and kappa up to 6 at tol=5e-2) were not rerun.
 
 The window [0.9T,1.1T] is not centred in log T. Against Richardson and
 jax.grad: N-S c=0.6 -1.9e-2 (T e^(+-0.1): -9.1e-3), c=0.4 -5.2e-3 (7.7e-4),
@@ -248,9 +269,10 @@ branch) raises an error that blames unconverged Floquet sidebands.
 - Every secant kappa moves by its first-order bias, at most about 1e-2 (8),
   and the BdG conductance by roundoff, visible only below G ~ 1e-13 (7).
   The kappa values quoted in `documentation/guide/transport.md` for the
-  superconducting tip (from `documentation/figures/transport_stmtip.py`, a
-  Keldysh secant) were not recomputed and can move in their second digit;
-  the next refresh-docs pass regenerates them.
+  superconducting tip were recomputed and hold at their precision (8).
+- `set_coupling` on a copy of a 2D junction, and the `delta` of
+  `with_delta`, now reach its 1D junctions at each k; `generate` of a 1D
+  junction raises `ValueError` (1).
 
 ## Checked and consistent
 

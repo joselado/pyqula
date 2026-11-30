@@ -64,8 +64,8 @@ def zero_T_didv_2D(self,energy=0.0,delta=None,nk=10,
         raise ValueError("zero_T_didv_2D is only for 2d junctions")
     # function to integrate
     print("Computing",energy)
-    # the generator already copies delta and the coupling scales
-    # (scale_lc, scale_rc) of this junction, see transporttk.builder
+    # self.generate(k) takes the broadening and the coupling scales
+    # (scale_lc, scale_rc) of this junction, see builder.junction_at_k
     f = lambda k: self.generate(k).didv(energy=energy,delta=delta,**kwargs)
     if imode=="grid":
         # periodic mesh without the endpoint, so the k-average is the mean

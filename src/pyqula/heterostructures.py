@@ -157,6 +157,11 @@ class Heterostructure():
        out = copy(self) # shallow, the matrices are shared
        out.delta = delta # the only thing that changes
        return out
+    def generate(self,k):
+       """The 1D junction at the momentum k along the interface, for a 2D
+       junction, with the broadening and the coupling of this one"""
+       from .transporttk.builder import junction_at_k
+       return junction_at_k(self,k)
     def set_coupling(self,c):
        """Scale the coupling between the leads and the central part by c,
        the coupling of get_kappa. It is recorded, and get_kappa uses it

@@ -155,8 +155,10 @@ already reached once.
   The jax path stays the default where it applies (1.4x on a chain, 1.02x on
   a 2D sample), and `Heterostructure.get_kappa()` takes its default `T` from
   `set_coupling`, both by the maintainer's decision. It lists the
-  user-visible changes, what was checked and agreed, and one defect seen and
-  left: the copy of a 2D junction ignores `set_coupling`.
+  user-visible changes and what was checked and agreed. The one defect seen
+  and left at first, the copy of a 2D junction ignoring `set_coupling`, was
+  repaired on 30 November, and the kappa of the superconducting tip in the
+  guide was recomputed then and holds.
 
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably

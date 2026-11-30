@@ -23,8 +23,7 @@ def _chain(D=0., onsite=0.):
 
 
 def _didv(ht, c=C, e=E, **kwargs):
-    ht.set_coupling(c) # on the object: the copy of a 2D junction does not
-                       # carry its coupling to the k-slices
+    ht.set_coupling(c)
     return ht.didv(energy=e, **kwargs)
 
 
