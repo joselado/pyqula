@@ -130,13 +130,17 @@ class _MeshCache():
         self.count = 0
         self.shift = None # one number per field each, see set_map
         self.scale = None
-    def set_map(self,shift,scale):
+        self.keep = None
+    def set_map(self,shift,scale,keep=None):
         """From now on the cache holds (field - shift)/scale, with one
         shift and one scale per field: the values already stored, and
-        those still to be evaluated"""
+        those still to be evaluated. keep, one 0 or 1 per field, sets the
+        fields with 0 to zero, a flat band of qtci_stacked_fields"""
         self.vals[:self.count] = (self.vals[:self.count]-shift)/scale
+        if keep is not None: self.vals[:self.count] *= keep
         self.shift = shift
         self.scale = scale
+        self.keep = keep
     def ensure(self,lin):
         """evaluate the points of lin not yet in the cache, each once. Most
         requests of the TCI are all hits, so the points are looked up
@@ -148,6 +152,7 @@ class _MeshCache():
         v = np.asarray(self.evaluate(self.layout.ks(new)))
         v = v.reshape(len(new),-1)
         if self.scale is not None: v = (v-self.shift)/self.scale
+        if self.keep is not None: v = v*self.keep
         if self.vals is None:
             self.vals = np.zeros((max(len(new),1024),v.shape[1]),dtype=v.dtype)
         if self.count+len(new)>len(self.vals): # grow the storage
@@ -326,13 +331,23 @@ def qtci_stacked_fields(evaluate,R,nfield,tolerance=1e-6,maxbonddim=400,
         raw = np.abs(f0)
         shift = _midrange(f0,centred)
         f0 = f0-shift
+        # a centred field below 1e-12 of the largest centred field before
+        # the shift is a flat band, set to its middle as in qtci_fields:
+        # when every band is flat it would otherwise be the only thing
+        # left in the stack, rounding noise interpolated at high rank
+        keep = np.ones(nfield)
+        if centred is not None and len(centred):
+            c = np.asarray(centred,dtype=np.int64)
+            flat = np.max(np.abs(f0[:,c]),axis=0)<=_noise*np.max(raw[:,c])
+            keep[c[flat]] = 0.
+            f0 = f0*keep
         scale = np.ones(nfield)
         for family in ([] if families is None else families):
             family = np.asarray(family,dtype=np.int64)
             if len(family)==0: continue
             largest = np.max(np.abs(f0[:,family]))
             if largest>_noise*np.max(raw[:,family]): scale[family] = largest
-        cache.set_map(shift,scale)
+        cache.set_map(shift,scale,keep)
         f0 = f0/scale
     f0 = np.abs(f0)
     if np.max(f0)==0.:

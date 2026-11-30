@@ -60,21 +60,22 @@ def test_the_returned_hamiltonian_is_at_the_requested_filling(sparse):
 
 
 def test_the_lagged_fermi_level_reaches_the_state_of_a_search(monkeypatch):
-    """Against an exact search every iteration the converged mean field
-    moves by what the two estimates of the Fermi level differ by, which is
-    the KPM resolution of the Fermi level (2e-3 here, moving the mean field
-    by 1.5e-2) and not an error of either; a lag that settled in another
-    state would move it by the exchange splitting, U times the moment,
-    above 0.2 here"""
+    """Against an exact search every iteration the converged mean field is
+    the same: the search refines its level on the expansion of the shifted
+    Hamiltonian, which is the one the lag reads, so the two agree to 1.2e-7
+    in the Fermi level and 1.2e-6 in the mean field (8e-4 and 1.3e-2 when
+    the search read the unshifted expansion); a lag that settled in
+    another state would move it by the exchange splitting, U times the
+    moment, above 0.2 here"""
     np.random.seed(1)
     lagged = Vinteraction_kpm(_island(True), **_KW)
     _searched_every_iteration(monkeypatch)
     np.random.seed(1)
     searched = Vinteraction_kpm(_island(True), **_KW)
     assert lagged.converged and searched.converged
-    assert abs(lagged.hamiltonian.fermi - searched.hamiltonian.fermi) < 5e-3
+    assert abs(lagged.hamiltonian.fermi - searched.hamiltonian.fermi) < 1e-5
     diff = max(np.max(np.abs((lagged.mf[d] - searched.mf[d]).toarray()))
             for d in lagged.mf)
-    assert diff < 3e-2
+    assert diff < 1e-4
     m = np.real(lagged.dm[(0, 0, 0)].diagonal())
     assert np.max(np.abs(m[0::2] - m[1::2])) > 0.1 # the moment

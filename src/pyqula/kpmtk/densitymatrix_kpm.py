@@ -733,8 +733,9 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
     shifted Hamiltonian H - mu, the one a density matrix at this Fermi
     level is computed from, so that this density matrix holds the
     filling, a fractional number of states included. Each refinement step
-    costs one more trace, typically two or three. radius truncates the
-    recursion of the trace, see _kpm_pair_values.
+    costs one more trace, three to five in a metal and one to three in an
+    insulator. radius truncates the recursion of the trace, see
+    _kpm_pair_values.
 
     For BdG/Nambu Hamiltonians (h.has_eh), mirrors spectrum.
     get_fermi4filling's own workaround (an approximation, per that
@@ -742,34 +743,49 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
     electron-only spectrum, obtained here by projecting out the Nambu
     doubling via h.remove_nambu() before proceeding -- not by locating a
     zero-energy quasiparticle level, since there generally isn't a well
-    defined "filling" of a superconductor's own BdG spectrum."""
+    defined "filling" of a superconductor's own BdG spectrum. That level
+    is not refined: the density matrix expands the Nambu Hamiltonian,
+    not the shifted electron-only one, so a refinement would cost traces
+    and hold no charge."""
+    kw = dict(kpm_prec=kpm_prec, radius=radius)
     if h.has_eh:
         h0 = h.copy()
         h0.remove_nambu()
-        return get_fermi4filling_kpm(h0, filling, nk=nk, scale=scale,
-                npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
-                radius=radius)
-    kw = dict(kpm_prec=kpm_prec, radius=radius)
+        s, mus = _kpm_trace(h0, nk, scale, npol, cores, **kw)
+        return _moment_count(s, mus, T=T)[1](filling)
     s, mus = _kpm_trace(h, nk, scale, npol, cores, **kw)
     mu = _moment_count(s, mus, T=T)[1](filling)
     # A density matrix at this level is that of the shifted H - mu, whose
     # expansion (with its own scale) resolves a different count: on a
     # 66-site flake at npol=400 its charge was 0.2 to 0.5 electrons off.
     # Move mu by the Fermi level of the shifted expansion until that
-    # expansion holds the filling at zero energy, two or three steps
+    # expansion holds the filling at zero energy. Each step reduces the
+    # error by two orders of magnitude or more; a step that does not has
+    # reached the floor of the expansion (single precision), and the best
+    # level is kept. mu stays in the window of the first expansion, which
+    # holds the spectrum: at a filling of 0 or 1, or within the Jackson
+    # tail of a band edge, a step out of it grows the scale of the shifted
+    # H, and so its broadening and its tail, and mu walked away from the
+    # band step after step (to -+1586 on a chain at filling 0 or 1)
+    edge = _WINDOW*s
+    best, err0 = mu, np.inf
     for i in range(_FERMI_REFINE_STEPS):
         hs = h.copy()
         hs.shift_fermi(-mu)
         s, mus = _kpm_trace(hs, nk, scale, npol, cores, **kw)
         count, fermi = _moment_count(s, mus, T=T)
-        if abs(count(0.) - filling) <= _FERMI_REFINE_TOL: break
-        mu = mu + fermi(filling)
-    return mu
+        err = abs(count(0.) - filling)
+        if err > 0.1*err0: break # no longer converging: keep the best
+        best, err0 = mu, err
+        if err <= _FERMI_REFINE_TOL: break
+        mu = min(max(mu + fermi(filling), -edge), edge)
+        if mu == best: break # held at the edge of the window
+    return best
 
 
 # The refinement of get_fermi4filling_kpm stops when the filling error per
-# state of the shifted expansion is below _FERMI_REFINE_TOL; each step
-# reduces it by two to three orders of magnitude
+# state of the shifted expansion is below _FERMI_REFINE_TOL, or when a
+# step reduces it by less than a factor 10
 _FERMI_REFINE_TOL = 1e-9
 _FERMI_REFINE_STEPS = 8
 
@@ -797,11 +813,12 @@ class LaggedFermi:
 
     The Fermi level a converged loop ends at is the one whose filling, read
     from the trace of the expansion of the shifted Hamiltonian, is the
-    requested one to the tolerance. An exact search finds it from the
-    expansion of the unshifted Hamiltonian, whose scale is different, so
-    the two differ by what npol resolves, 2e-3 in the Fermi level of a
-    16-site Hubbard island at npol=150, which is not an error of either
-    but the KPM resolution of the Fermi level.
+    requested one to the tolerance. An exact search refines its level on
+    the same shifted expansion, so the two agree: on a 16-site Hubbard
+    island at npol=150 to 1.2e-7 in the Fermi level and 1.2e-6 in the mean
+    field. Before that refinement the search read the unshifted
+    expansion, whose scale is different, and they differed by 8e-4 and
+    1.3e-2.
 
     Use: shift(h) before the density matrix of h, which also sets h.fermi,
     then update(h, trace) with the trace moments of that same shifted h

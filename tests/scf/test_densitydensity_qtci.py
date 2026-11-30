@@ -410,7 +410,8 @@ def test_qtci_density_matrix_does_not_depend_on_a_constant_onsite_shift():
     """The band energies are interpolated measured from the middle of each
     band, so a constant added to every onsite energy does not loosen the
     density matrix. Interpolated as they were, a shift of 100 took the
-    error against the triangle from 5e-9 to 1e-6 on this metal."""
+    error against the triangle from 5e-9 to 4e-7 or 1e-6 on this metal
+    (it moves with the pivots)."""
     from pyqula.qtcitk.densitymatrix_qtci import (get_fermi4filling_qtci,
             dm_entries_qtci)
     densitymatrix_qtci.forget_search()
@@ -427,4 +428,25 @@ def test_qtci_density_matrix_does_not_depend_on_a_constant_onsite_shift():
     dq = dm_entries_qtci(h, needed, nk=64, T=1e-3)
     ref = simplexdm.get_dm(h, ds, nk=64, T=1e-3)
     err = max(abs(dq[d][i, j]-ref[d][i, j]) for (d, i, j) in needed)
-    assert err < 1e-7
+    assert err < 3e-8
+
+
+def test_qtci_energies_of_flat_bands_are_not_interpolated_as_noise():
+    """Isolated dimers through a bond to the cell (1,1,0): every band is
+    flat while H(k), and its rounding noise, depends on k. The centred
+    energies are then rounding noise as a whole, and they were interpolated
+    at rank 20 with 3054 diagonalizations at 64x64 (rank 1 before the
+    centring). A flat band is set to its middle, as in qtci_fields"""
+    from pyqula.multihopping import MultiHopping
+    densitymatrix_qtci.forget_search()
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h = h.get_multicell()
+    hop = h.get_multihopping().get_dict()
+    h.set_multihopping(MultiHopping({(0, 0, 0): 0.*hop[(0, 0, 0)],
+            (1, 1, 0): hop[(1, 0, 0)], (-1, -1, 0): hop[(-1, 0, 0)]}))
+    h.add_sublattice_imbalance(0.3)
+    es, eigen, ndiag, ranks, _ = densitymatrix_qtci._energies(h, 6, 1e-6)
+    exact = np.sqrt(1. + 0.3**2)
+    assert np.max(np.abs(es - np.array([-exact, exact]))) < 1e-12
+    assert max(ranks, default=0) <= 2
+    assert ndiag < 4**6/2
