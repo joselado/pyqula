@@ -293,6 +293,76 @@ only for some values of the field, and raises an error for the others (see
 `examples/2d/landau_levels_torus/main.py` for the Landau levels of graphene as
 a function of $N_\phi$.
 
+### A field that changes in space
+
+We will now see how to add a field $B(\mathbf r)$ that is not uniform, for
+example a field that changes sign along a line, a flux tube, or a field
+modulated with the period of a moiré pattern. We give the field to
+`h.add_peierls()` as a function of the position, and the vector potential is
+built for it. In an island and in a ribbon along $x$ it is the Landau gauge
+
+$$
+A_x(x,y) = -2\pi\int_0^y B(x,y')\,dy', \qquad A_y = 0,
+$$
+
+with $B$ in flux quanta per unit area, so that $\nabla\times\vec A = 2\pi B\hat z$
+and the phase around a loop is $2\pi$ times the flux through it. For a
+constant field this is the
+gauge of `h.add_peierls(B)`. A ribbon needs a field periodic along the
+ribbon, because every cell of the ribbon is the same. A periodic
+two-dimensional cell needs a field periodic in the cell, with an integer
+number $N_\phi$ of flux quanta through it. The uniform part $N_\phi/A$ is
+treated as in `h.add_periodic_peierls()`. The rest has no net flux, so it has
+a vector potential that is periodic in the cell. We take its mean to be zero,
+because a constant vector potential is the same as a shift of $k$. In this
+way the bands at a given $k$ do not depend on where the field sits in the
+cell.
+
+As an example we take a ribbon where the field changes sign along the line
+$y=y_0$, $B(y)=B_0\tanh[(y-y_0)/w]$:
+
+```python
+import numpy as np
+from pyqula import geometry
+g = geometry.square_ribbon(40) # square ribbon, 40 sites wide
+h = g.get_hamiltonian(has_spin=False) # generate the Hamiltonian
+B0,y0,w = 0.03,5.,1.5 # field, position of the reversal, its width
+h.add_peierls(lambda r: B0*np.tanh((r[1]-y0)/w)) # non-uniform field
+(k,e,y) = h.get_bands(operator="yposition") # bands and position of states
+```
+
+Far from the line the field is $\pm B_0$, so the bulk has the same Landau
+levels on both sides, the flat bands. In the gap above the level $n$ the Hall
+conductance is $n+1$ on one side and $-(n+1)$ on the other. So the line
+carries $2(n+1)$ chiral modes, the snake states, and each edge carries $n+1$
+modes that move in the opposite direction.
+
+![Bands of a square ribbon in a field that changes sign at y=5, colored by the position of each state across the ribbon.](img/hamiltonian_snake.png#only-light)
+![Bands of a square ribbon in a field that changes sign at y=5, colored by the position of each state across the ribbon.](img/hamiltonian_snake-dark.png#only-dark)
+
+The color is the position of each state across the ribbon, from the array
+`y`. The flat bands are the Landau levels, close to $-3.81$, $-3.46$ and
+$-3.12$. The pale states at $\langle y\rangle\approx 5$ are the snake states.
+They dip below each level and then cross the gaps. In the gap between the
+$n=0$ and the $n=1$ levels, at energy $-3.62$, two snake states cross with
+negative velocity, and one edge state at each edge, at $y=\pm 17.6$, crosses
+with positive velocity. In the next gap, at $-3.29$, there are four snake
+states and two edge states at each edge. See
+`examples/1d/snake_states/main.py` for a runnable script.
+
+??? example "Code of this figure (documentation/figures/hamiltonian_snake.py)"
+
+    ```python
+    --8<-- "hamiltonian_snake.py"
+    ```
+
+The integrals of $B$ are done on a grid of spacing `dr`, by default a tenth of
+the shortest bond. The flux through each plaquette is right up to corrections
+of order `dr` squared, so a field that changes on the scale of one bond needs
+a smaller `dr`. A field that is not periodic on the lattice, or a
+non-integer flux through a periodic two-dimensional cell, raises a
+`ValueError`.
+
 ## Filling
 
 The filling $\nu$ is the fraction of the states that are occupied,

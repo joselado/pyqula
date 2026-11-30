@@ -415,11 +415,22 @@ Arguments
 - mag_field: the field $B$, as the flux through a unit area in units of the
   flux quantum. In the Landau gauge the phase on a bond is
   $\phi_{ij}=2\pi B\,y\,\Delta x$, with $y$ the center of the bond and
-  $\Delta x$ its length along $x$
+  $\Delta x$ its length along $x$. It can also be a function of the
+  position, `lambda r: ...`, a non-uniform field $B(\mathbf r)$ for which
+  the vector potential is built (see
+  [Building a Hamiltonian](hamiltonian.md))
 
 Optional arguments
 
-- gauge="Landau": `"Landau"` or `"symmetric"`
+- gauge="Landau": `"Landau"` or `"symmetric"`, for a constant field only
+- dr=None: for a non-uniform field, the spacing of the grid on which $B$ is
+  integrated, by default a tenth of the shortest bond. The flux through a
+  plaquette is right up to corrections of order `dr` squared
+
+A non-uniform field is taken in the plane $z=0$ and acts in the same way on
+every layer. In a ribbon it must be periodic along the ribbon. In a periodic
+two-dimensional cell it must be periodic in the cell, with an integer number
+of flux quanta through the cell. Otherwise the method raises a `ValueError`.
 
 In the Landau gauge, the default, the phase is right for any field in an
 island and in a ribbon along $x$. In a periodic two-dimensional system the

@@ -1163,7 +1163,11 @@ class Hamiltonian():
         Add an out-of-plane magnetic field, in flux quanta per unit area.
         A field whose gauge is not periodic on the lattice of the
         Hamiltonian raises ValueError; h.add_periodic_peierls(nphi) puts
-        any integer number of flux quanta through a periodic 2d cell
+        any integer number of flux quanta through a periodic 2d cell.
+        mag_field can also be a callable r -> B(r), a non-uniform field
+        for which a gauge is built (peierls.add_nonuniform_peierls, with
+        the grid spacing dr=); on a ribbon or a 2d cell it must be periodic,
+        and on a 2d cell its flux through the cell an integer
         """
         from .peierls import add_peierls
         add_peierls(self,mag_field=mag_field,**kwargs)
