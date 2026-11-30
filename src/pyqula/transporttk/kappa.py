@@ -293,11 +293,13 @@ def _remove_junction_pairing(ht):
     """Remove the pairing from every block of the Heterostructure ht, in
     place: the leads, the central part and the couplings, and the lead
     Hamiltonians Hl and Hr that tell whether the junction is a
-    Floquet-Keldysh one."""
+    Floquet-Keldysh one. A 2D junction builds its 1D junction at each k
+    from Hl, Hr and its central Hamiltonians, so these are enough there."""
     for name in _junction_blocks:
         if hasattr(ht,name): setattr(ht,name,_without_pairing(getattr(ht,name)))
     for name in ("Hl","Hr"):
         if hasattr(ht,name): getattr(ht,name).remove_pairing()
+    for hc in getattr(ht,"central_hamiltonians",[]): hc.remove_pairing()
     for name in ("heff","left_green","right_green"): # cached from the old blocks
         if hasattr(ht,name): setattr(ht,name,None)
 
@@ -316,16 +318,6 @@ def _heterostructure_branch(ht,SC=True):
             "pairing cannot be removed from; build the normal junction "
             "yourself and take the ratio of the two get_power exponents")
     out = ht.copy()
-    if hasattr(ht,"generate"): # 2D, the 1D junction at each k
-        # the generator of ht copies the coupling and the broadening of ht
-        # itself, not of the copy, so it is wrapped to read the copy's
-        kslice = ht.generate
-        def generate(k):
-            hk = kslice(k)
-            hk.delta,hk.scale_lc,hk.scale_rc = out.delta,out.scale_lc,out.scale_rc
-            if not SC and has_eh: _remove_junction_pairing(hk)
-            return hk
-        out.generate = generate
     if not SC and has_eh: _remove_junction_pairing(out)
     return out
 
