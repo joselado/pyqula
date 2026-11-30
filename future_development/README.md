@@ -175,6 +175,15 @@ already reached once.
   pairing takes there, 4.8% on an S-N chain at Delta=0.05 and 4.2% on an
   SC-SC chain at Delta=0.1; a weak-link current is prototyped and measured.
 
+- [`overnight_2026_12_01.md`](overnight_2026_12_01.md) -- the night of 30
+  November to 1 December 2026 on `open_items.md`, with the decisions taken by
+  a Fable agent and a second reading of every physics change: the standalone
+  KPM Fermi level, the qtci density matrix under an onsite shift, the magnetic
+  constraints on a cell with more than one site and the copy of a 2D junction
+  repaired; the 3D embedding contour 2.5 to 13 times faster; the real-space
+  Chern marker of a superconductor and three 1D examples checked and found
+  right; why the magnetic constraints stay spin-blind.
+
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
   be made the other: three findings that are decisions rather than repairs (the
