@@ -376,6 +376,13 @@ process as the CPU perf plan.
   feasibility (item 3 above). Write up findings before proposing an implementation tier.
 - **The nonlinear response recursion** (item 7 above). **Done**, on the maintainer's
   go-ahead of 2026-11-07 for the nonlinear-response build.
+- **The Chebyshev filter of the partial diagonalization** (`algebratk/chebfilterjax.py`,
+  behind `solver="chebyshev"` of `algebra.partial_eigh`). **Done**, on the maintainer's
+  request of 2026-11-30. It is a sparse iterative solver, the shape this plan calls
+  unfavourable, and the measurement agrees. On an RTX A2000 the block recursion runs at
+  1.5 ns per row, column and step in double precision, the same as 12 CPU threads. Single
+  precision gains at most 1.2, since the passes finish in double. A data-centre card is not
+  measured. The numbers are in `future_development/krylov_eigensolver.md`, "Built: stage 4".
 - **The RPA response kernel** (`chitk/chiAB.py::chiAB_matrix`, the `N^4` Lindhard
   contraction behind every spin/charge RPA entry point) has its own plan and its own
   measurements in `future_development/gpu_rpa_spin_response.md`. It follows the conventions

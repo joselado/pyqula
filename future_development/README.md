@@ -991,7 +991,15 @@ already reached once.
   a shift on a level up to rounding (1e-15 off) broke ARPACK in 152 of 324
   runs. The shift is now always moved by 1e-12 of |m|, and all 324 pass.
   The block solver still raises in 33 of them, a known limit. The occupied states of the topology code
-  and the non-Hermitian `eigs` sites have the same wrong number.
+  and the non-Hermitian `eigs` sites have the same wrong number. Stage 4 was
+  then asked for and is built, opt-in: `solver="chebyshev"`, a Chebyshev
+  filter diagonalization with no factorization, with a jax kernel that
+  routes on `pyqula.gpu`. It gives exact levels on every case tested. On the
+  3D lattice ARPACK with the check is 2 to 10 times faster for 20 states,
+  and the filter is 1.2 to 1.9 times faster for 200. On a consumer card it
+  runs at the speed of 12 CPU threads in double precision. Seven defects
+  found by failure, the measurements, and what is not measured (the 1e5
+  case of memory, a data-centre card) are in its "Built: stage 4".
 
 Related, living elsewhere for historical reasons:
 `documentation/gpu_porting_plan.md` (jax/GPU roadmap).
