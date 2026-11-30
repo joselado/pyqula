@@ -107,7 +107,12 @@ sideband) and in the jax mirror `current_jax._current_integrand`.
 `boundary.py`, quarantined, is not touched. Choosing (b) instead is the
 maintainer's call; it moves the numbers by another O(delta).
 `tests/keldysh/test_floquet_broadening_lesser.py` checks the two exact
-statements on the chain path and on the dense path.
+statements on the chain path and on the dense path. On 0d6dba4a its four
+tests fail: the normal chain drifts from 0.46286 to 0.46211 over nmax 1 to
+12 against a bound of 1e-9 relative, the dense inversion with a detuned dot
+by 2.6e-4 between nmax 1 and 6, the insulator at V=+0.3 has I*V < 0, and at
+V=-0.3 the current falls only tenfold from delta=1e-3 to 1e-4 (-2.5e-3 to
+-2.5e-4), not by the factor of 33 the bound asks.
 
 ## 2. bug, low: `chitk/chiAB.py` (`chiAB_q` with a q of fewer than three components)
 
@@ -121,7 +126,9 @@ components as zero and returns -0.203219 at nk=20. A single number was added
 to every component of k, so `q=0.2` in 2D meant (0.2,0.2) on the grid and
 (0.2,0,0) in the triangle route. Oracle: the same call with q written with
 three components. `chiAB_q` now reads q as the triangle route does, and a q
-of more than three components raises. `tests/chi/test_chi_q_vector.py`.
+of more than three components raises. `tests/chi/test_chi_q_vector.py`
+fails on 0d6dba4a with the broadcast error and with a difference of 0.0616
+against a bound of 1e-14 of 0.232 for the scalar q.
 
 ## 3. optimization, low: `chitk/chiAB.py` (`chiAB` reads `integration=` in one case only)
 
@@ -130,9 +137,10 @@ Status: fixed in ee9fd8d6.
 `chiAB_q` reads `integration=` in any case, but `chiAB` with q=None compared
 it with `"triangle"` as written to decide whether the q of the mesh share one
 diagonalization (`MeshEigen`). With `integration="Triangle"` the local
-response was right (the same array to the last bit, square lattice, nk=6)
-and diagonalized the mesh twice per q instead of once in all.
-`tests/chi/test_chi_integration_case.py` counts the diagonalizations.
+response was right (the same array to the last bit, honeycomb, nk=6) and
+diagonalized the mesh twice per q instead of once in all.
+`tests/chi/test_chi_integration_case.py` counts the diagonalizations on a
+spinful square lattice at nk=4: 256 on 0d6dba4a, 16 now.
 
 ## 4. bug, low: `chitk/kernelchern.py` (`channel=` of the spin response kernels in one case only)
 
@@ -144,7 +152,8 @@ for `spin_rpa_kernel` and `moment_rpa_kernel`. The channel names are
 selectors of a formalism, as the `channel=` of the screening and of the
 magnons, which the ninth sweep put on `keywords.canonical`. Oracle: the
 kernel of `channel="raising"`, which `channel="Raising"` and `"RAISING"`
-now give to the last bit. `tests/chi/test_spin_channel_names.py`.
+now give to the last bit. `tests/chi/test_spin_channel_names.py` fails on
+0d6dba4a with `unknown channel 'Raising'`.
 
 ## 5. documentation, low: two stale docstrings of the Keldysh code
 
@@ -224,6 +233,37 @@ junctions, the finite-temperature kappa, and the superconducting tip of
 `documentation/guide/transport.md`. `tests/keldysh` passes with a 5%
 tolerance in its Andreev checks, which is why it did not show.
 
+## Candidates, seen by reading or run only in part
+
+- `symmetrytk/pointgroup.py:76` (`spin_matrix`): the spin rotation is built
+  from `as_rotvec`, whose angle is folded into [0, pi], so an operation of
+  angle above pi gets minus the spin matrix of the power it stands for.
+  Run: D(C3) = diag(0.5+0.866i, 0.5-0.866i), while D(C3)^2 =
+  diag(-0.5-0.866i, -0.5+0.866i). The same holds for C4^3, C6^4 and C6^5, which
+  `_candidate_operations` names that way. `compile_symmetry` and the
+  Wannier averaging do not see the sign (P H P^dagger), and `chern_mod_n`
+  builds only rotations of angle 2 pi/n. `symmetry_eigenvalues` and
+  `close_group` on such an operation were not run, so whether a user can
+  get a wrong eigenvalue from it is not shown.
+- Finding 6 was measured on Heterostructures only. A LocalProbe reads its
+  current at the probe, so a superconducting tip should have the same
+  defect, and the tip of the guide is an estimate, not a measurement.
+- `chitk/chiAB.py`, the grid route, `q=None` given to `chiAB_q` directly
+  crashed before 71a0dcc6 and is now q=0, as the triangle route already
+  read it.
+
+## The values of the guide on the superconducting tip
+
+`documentation/guide/transport.md`, the paragraph of
+`transport_stmtip.png`, after 647a7d28 (delta=1e-3, the snippet's
+settings): the largest conductance peak, 1.98 at eV=0.2, is 1.9926 and holds;
+kappa 1.92 at eV about 0.13 is 1.891 at eV=0.1375 and moved; kappa 0.34 at
+2 Delta is 0.3365 and holds. The peak 0.75 at eV=Delta, the range 0.07 to
+0.41 between the peaks, 0.26 at eV=0.4 and kappa 0.99 to 1.02 above
+eV=0.22 were not rerun. The figure is stale until
+`documentation/figures/transport_stmtip.py` is run again, and it moves
+again if 6 is repaired.
+
 ## Seen and left
 
 Five tests of `tests/chi` fail on the workstation at 0d6dba4a as on the tree
@@ -256,8 +296,8 @@ the fixes where it says so.
   delta=1e-4, nmax=16: relative errors 1.7e-9, 8.5e-9, 3.5e-7 for currents
   of 1.7e-5, 3.3e-6, 3.4e-6 (c=0.1 V=0.07, c=0.05 V=0.07, c=0.05 V=0.045).
   A current below about 1e-8 would be limited by the floor; none was run.
-  `quadrature="fixed"`, `"adaptive"` and `"adaptive_scipy"` agree to 2e-6 on
-  the normal chain at every nmax.
+  `quadrature="fixed"`, `"adaptive"` and `"adaptive_scipy"` agree to 1e-5 on
+  the two-site chain at every nmax.
 - `simplexchi`: the triangle against the converged grid on a spinful chain
   with Rashba and exchange, A="sx", B="sy", q=0.13, T=0.05, delta=0.1, in the
   modes matrix, diagonal and trace: 7.4e-5 at nk=300 against a largest entry
