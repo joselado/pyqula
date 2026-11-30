@@ -261,7 +261,10 @@ def generate_gf(self,energy=0.0,numba=None,**kwargs):
 # The Green's functions that a probe with reuse_gf keeps, at most this many
 # bytes, the 2 GB of the other caches (superfluidweight._cache_bytes). A
 # sweep of many energies (the sidebands of Keldysh, thousands per current)
-# made the cache grow without a limit (bug_audit_9.md #1).
+# made the cache grow without a limit (bug_audit_9.md #1). The limit counts
+# the bytes of the arrays only: for a cell of a few orbitals the Python
+# objects of each entry weigh more than its array, so the real ceiling is a
+# few times higher there, and close to the limit for a large cell.
 gf_cache_bytes = 2e9
 
 

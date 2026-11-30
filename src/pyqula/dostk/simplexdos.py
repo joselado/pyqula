@@ -802,6 +802,7 @@ def _kept_green_mesh(h,nk):
     for mesh in _green_store:
         if mesh.nk==nk and mesh.dim==h.dimensionality and \
                 _same_bloch(mesh.bloch,h): return mesh
+    _green_store.clear() # the old mesh goes before the new one is built
     mesh = _GreenMesh(h,nk)
     if mesh.bloch is not None:
         mesh.bloch = (mesh.bloch[0].copy(),mesh.bloch[1].copy())
