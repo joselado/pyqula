@@ -39,8 +39,11 @@ def interval(m):
 def rescaled(m,a,b):
     """mhat = (m-c)/h, whose spectrum is inside [-1,1]"""
     c = (a+b)/2. ; h = (b-a)/2.
-    m = sp.csr_matrix(m)
-    one = sp.identity(m.shape[0],dtype=m.dtype,format="csr")
+    # in double precision whatever m is: a single-precision mhat leaves a
+    # residual floor of 6e-8 of |m|, above the tolerance of the solver
+    dtype = np.complex128 if np.iscomplexobj(m.data if sp.issparse(m) else m) else np.float64
+    m = sp.csr_matrix(m,dtype=dtype)
+    one = sp.identity(m.shape[0],dtype=dtype,format="csr")
     mhat = sp.csr_matrix((m-c*one)/h)
     mhat.sort_indices()
     return mhat
@@ -158,7 +161,8 @@ class Filter:
         self.columns += X.shape[1]*(len(coef)-1)
         if self.device:
             Y = self.op(X,coef,prec)
-            if not np.iscomplexobj(X): Y = np.real(Y)
+            if not (np.iscomplexobj(X) or np.iscomplexobj(self.mhat.data)):
+                Y = np.real(Y) # a real matrix on a real block
             return np.asarray(Y,dtype=np.result_type(X.dtype,self.mhat.dtype))
         if prec!="double":
             raise NotImplementedError("the CPU kernel of the Chebyshev filter "

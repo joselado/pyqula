@@ -273,11 +273,9 @@ def _leading_outside(op,L,n,dtype,score,stop,small,seed,bounded=None,
     return out(th[0],napply,"unconverged",X)
 
 
-def _missing_state(m,es,vs,k,sel,sigma,lu,scale,seed,strict=False):
+def _missing_state(m,es,vs,k,sel,sigma,lu,scale,seed):
     """The energy of a state outside vs that is wanted before the k-th
-    state of es, or None if the check finds none. When the check does not
-    converge it warns and returns None, or with strict=True raises
-    PartialDiagonalizationError"""
+    state of es, or None if the check finds none"""
     span = 2.*scale # more than the width of the spectrum
     key = lambda e: sel.key(e,sigma,span)
     ek = es[np.argsort(-key(es),kind="stable")[k-1]] # the k-th wanted
@@ -316,10 +314,6 @@ def _missing_state(m,es,vs,k,sel,sigma,lu,scale,seed,strict=False):
             small,seed,bounded=bounded)
     _stats["check_applies"] += napply
     if status=="unconverged":
-        if strict:
-            raise PartialDiagonalizationError("the completeness check of a "
-                    "partial diagonalization did not converge in "
-                    +str(check_maxrestart)+" restarts")
         warnings.warn("the completeness check of a partial diagonalization "
                 "did not converge in "+str(check_maxrestart)+" restarts; "
                 "the states are returned unchecked")
@@ -567,11 +561,13 @@ cheb_ratio = 3 # search vectors per target state
 cheb_minblock = 24 # the fewest search vectors
 cheb_fill = 0.8 # the search interval holds this fraction of the block
 cheb_N0 = 6.23 # degree times the angular margin, Lanczos kernel with mu=2
+cheb_damping = 1e-2 # |p| outside the search interval, relative to the window
+cheb_cover = 0.1 # the block covers the window when Ritz values reach below this
 cheb_tol = 1e-10 # residual |m v - e v| of a converged pair, relative to |m|
-cheb_ghost = 1e-5 # a pair above this whose residual stalls is a ghost
-cheb_guard = 0.5 # the pairs with p above guard times its minimum in the window must converge
+cheb_ghost = 1e-5 # a pair of the window above this whose residual stalls is a ghost
 cheb_maxsweep = 12 # filter passes of one plan before the block is grown
 cheb_maxplan = 8
+cheb_maxgrow = 8 # growths of the block by 1.5
 cheb_maxprobe = 8
 cheb_probe_maxrestart = 10
 cheb_mindegree = 8
@@ -579,8 +575,9 @@ cheb_maxdegree = 2**17
 cheb_count_moments = 2048 # KPM moments of the count of states
 cheb_count_vectors = 8
 cheb_seed = 0
+_cheb_trace = None # a function called with the state of every pass, or None
 for _key in ("cheb_sweeps","cheb_single_sweeps","cheb_columns","cheb_plans",
-        "cheb_probe_found"): _stats[_key] = 0
+        "cheb_probe_found","cheb_dense"): _stats[_key] = 0
 _stats["cheb_residual"] = 0.
 
 
@@ -623,16 +620,23 @@ def _bisect(f,lo,hi,steps=60):
 
 
 class _ChebPlan:
-    """The filter of one target window: its coefficients and degree, the
-    minimum bar_in of p in the window, and bar_out = cheb_guard*bar_in"""
+    """The filter of one target window [lo,hi]: its coefficients and
+    degree, the minimum bar_in of p in the window, and the maximum bar_out
+    of |p| outside the search interval, at most cheb_damping*bar_in"""
 
 
 def _cheb_plan(name,sigma,r,NS,a,b,count,n):
     """The filter for the window of radius r and a block of NS vectors.
     The search interval, the window widened by an angle dt on each side
     that is not an edge of the spectrum, holds cheb_fill*NS states by the
-    count, and the degree is cheb_N0/dt, the rule of Pieper et al. written
-    in the angle theta = arccos(x), where it holds across the spectrum."""
+    count. The degree starts at cheb_N0/dt, the rule of Pieper et al.
+    written in the angle theta = arccos(x), and grows until |p| outside the
+    search interval is below cheb_damping times its minimum in the window,
+    their damping factor sigma. The rule alone fits a window about as wide
+    as the margin; for a window much narrower than it (a few states in a
+    dense spectrum, the filter close to a delta function) it gave a filter
+    15 times wider than the window, with 300 of 1000 states above half its
+    peak, and the block never covered them."""
     from . import chebfilter
     c = (a+b)/2. ; h = (b-a)/2.
     xhat = lambda e: (e-c)/h
@@ -640,24 +644,31 @@ def _cheb_plan(name,sigma,r,NS,a,b,count,n):
     tlo = float(np.arccos(np.clip(xhat(lo),-1.,1.)))
     thi = float(np.arccos(np.clip(xhat(hi),-1.,1.)))
     edge_lo = lo<=a ; edge_hi = hi>=b
-    def widened(dt):
+    def widened(dt): # the count takes energies, not rescaled ones
         t1 = tlo if edge_lo else min(np.pi,tlo+dt)
         t2 = thi if edge_hi else max(0.,thi-dt)
-        return count(np.cos(t1),np.cos(t2))
-    half = (tlo-thi)/2.
-    while True:
-        target = cheb_fill*NS
-        if widened(np.pi)<target: dt = np.pi
-        else: dt = _bisect(lambda t: widened(t)>=target,0.,np.pi)
-        if dt<0.5*half and NS<n: # a margin far thinner than the window
-            NS = int(np.ceil(1.5*NS)) ; continue
-        break
+        return count(c+h*np.cos(t1),c+h*np.cos(t2))
+    # the block has to hold the window with room to spare; the rule is in
+    # states and not in the angle, since a window across a gap or from a
+    # loose bound of the spectrum is wide in angle and holds few states
+    nwin = count(lo,hi)
+    while nwin>0.5*cheb_fill*NS and NS<n: NS = int(np.ceil(1.5*NS))
+    if edge_lo and edge_hi: dt = np.pi # the window is the whole spectrum
+    elif widened(np.pi)<cheb_fill*NS: dt = np.pi
+    else: dt = _bisect(lambda t: widened(t)>=cheb_fill*NS,0.,np.pi)
+    # not below the resolution of the count: a level on the edge of the
+    # window, larger than the block, is counted smeared over this angle,
+    # and the margin would otherwise come from the smearing (a degree of
+    # 9404 for 4 copies of a 30-fold level, n=150)
+    dt = max(dt,2.*np.pi/cheb_count_moments)
+    t1 = tlo if edge_lo else min(np.pi,tlo+dt) # the search interval,
+    t2 = thi if edge_hi else max(0.,thi-dt) # in the angle
     degree = max(cheb_mindegree,int(np.ceil(cheb_N0/max(dt,1e-300))))
-    for attempt in range(4):
+    while True:
         if degree>cheb_maxdegree:
             raise PartialDiagonalizationError("the Chebyshev filter of the "
-                    "window ["+str(lo)+","+str(hi)+"] needs a degree of "
-                    +str(degree)+", above cheb_maxdegree="+str(cheb_maxdegree))
+                    "window ["+str(lo)+","+str(hi)+"] needs a degree above "
+                    "cheb_maxdegree="+str(cheb_maxdegree))
         coef = (chebfilter.window_coefficients(xhat(lo),xhat(hi),degree)
                 *chebfilter.lanczos_kernel(degree))
         M = 2*max(512,4*(degree+1))
@@ -668,39 +679,32 @@ def _cheb_plan(name,sigma,r,NS,a,b,count,n):
         inwin = (phi>=thi)&(phi<=tlo)
         bar_in = float(np.min(exact))
         if np.any(inwin): bar_in = min(bar_in,float(np.min(p[inwin])))
-        bar_out = cheb_guard*bar_in
-        # {p >= bar_out} has to be one run of the grid, the window and its
-        # flanks, so that a Ritz value inside it is one near the window
-        idx = np.flatnonzero(p>=bar_out)
-        if bar_in>0. and len(idx)>0 and idx[-1]-idx[0]+1==len(idx): break
+        out = (phi<t2)|(phi>t1)
+        bar_out = float(np.max(np.abs(p[out]))) if np.any(out) else 0.
+        if bar_in>0. and bar_out<=cheb_damping*bar_in: break
         degree = int(np.ceil(1.25*degree))
-    else:
-        raise PartialDiagonalizationError("no Chebyshev filter of degree up "
-                "to "+str(degree)+" is one peak over the window ["+str(lo)
-                +","+str(hi)+"]")
     plan = _ChebPlan()
     plan.lo,plan.hi,plan.coef,plan.degree = lo,hi,coef,degree
     plan.bar_in,plan.bar_out,plan.NS = bar_in,bar_out,NS
     return plan
 
 
-def _cheb_probe(filt,plan,m,L,esL,k,sel,scale,dtype,seed):
-    """The completeness check of the filter solver. With a shift it is
-    the check of stage 1 on p(m) restricted to the space outside the
-    converged states L: a state of the window has p >= bar_in, everything
-    the passes left outside L has p below bar_out (half of it), so a
-    leading Ritz value that reaches bar_in is a missed state. For the edges
-    of the spectrum it is _missing_state itself, which needs no
-    factorization there. Returns whether nothing is missing, and the
-    leading Ritz vectors of the probe to add to the block when something is"""
-    n = m.shape[0]
-    if not sel.shift:
-        e = _missing_state(m,esL,L,k,sel,None,None,scale,seed,strict=True)
-        return e is None,np.zeros((n,0),dtype=dtype)
+def _cheb_probe(filt,plan,X,n,dtype,seed):
+    """The completeness check of the filter solver, the check of stage 1
+    on p(m) restricted to the space outside the whole block X. A state of
+    the window has p >= bar_in. Once the block covers the search interval,
+    what is outside it has |p| below bar_out, at most cheb_damping of
+    bar_in, so a leading Ritz value that reaches bar_in is a state of the
+    window that the block does not hold. The block and not only its
+    converged pairs: outside the converged pairs alone, the flanks of the
+    filter (states just outside the window, with p just below bar_in) leave
+    no gap to tell a missed state by. Returns whether nothing is missing,
+    and the leading Ritz vectors of the probe to add to the block when
+    something is"""
     mp = 1e-3*plan.bar_in
     op = lambda V: filt(V,plan.coef,"double")
-    th,napply,status,V = _leading_outside(op,L,n,dtype,lambda t: t,
-            lambda t: t>plan.bar_in+mp,lambda r,t: r<=mp,seed,
+    th,napply,status,V = _leading_outside(op,X,n,dtype,lambda t: t,
+            lambda t: t>=plan.bar_in-mp,lambda r,t: r<=mp,seed,
             bounded=lambda r,t: t+r<plan.bar_in-mp,block=4,
             maxrestart=cheb_probe_maxrestart,vectors=True)
     ok = status in ("bounded","empty") or (status=="converged" and
@@ -722,7 +726,6 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
     scale = _scale(m)
     dtype = np.complex128 if np.iscomplexobj(m.data) else np.float64
     a,b = _cf.interval(m)
-    if not b>a: return _dense(m,k,sel,sigma) # a multiple of the identity
     c = (a+b)/2. ; h = (b-a)/2.
     xhat = lambda e: (np.asarray(e,dtype=float)-c)/h
     prec0 = "double" if eigh_prec is None else gpu.resolve_prec(eigh_prec,
@@ -734,9 +737,18 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
     if not rmax>0.:
         raise PartialDiagonalizationError("there are no states "+name
                 +" the shift sigma="+str(sigma))
+    def dense(): # a block as large as the matrix: every state, if it is small
+        from .. import algebra
+        if n>algebra.maxsize:
+            raise PartialDiagonalizationError("the block of the Chebyshev "
+                    "filter solver reached the dimension "+str(n)+" of the "
+                    "matrix, above algebra.maxsize="+str(algebra.maxsize)
+                    +" for a dense diagonalization")
+        _stats["cheb_dense"] += 1
+        return _dense(m,k,sel,sigma)
     kT = k+max(4,k//4) # the states of the target window
     NS = max(cheb_ratio*kT,cheb_minblock)
-    if NS>=n: return _dense(m,k,sel,sigma)
+    if NS>=n: return dense()
     window = lambda r: _cheb_window(name,sigma,r,a,b)
     if count(*window(rmax))<kT: r = rmax
     else: r = _bisect(lambda x: count(*window(x))>=kT,0.,rmax)
@@ -758,7 +770,7 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
     def margin(d): # of the check, see _missing_state
         return check_tol*d+1e-10*scale if sel.shift else check_tol*scale
     tol = cheb_tol*scale
-    plan = None ; nplan = 0 ; nprobe = 0
+    plan = None ; nplan = 0 ; nprobe = 0 ; ngrow = 0
     try:
         while True:
             if plan is None:
@@ -770,7 +782,7 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
                             +" in "+str(cheb_maxplan)+" windows")
                 plan = _cheb_plan(name,sigma,r,NS,a,b,count,n)
                 NS = plan.NS ; _stats["cheb_plans"] += 1
-            if NS>=n: return _dense(m,k,sel,sigma)
+            if NS>=n: return dense()
             if X.shape[1]<NS: X = fill(X,NS)
             prec = prec0 ; hist = [] ; move = "saturated"
             for sweep in range(cheb_maxsweep):
@@ -784,15 +796,39 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
                 res = np.linalg.norm(HQ@S-X*es[None,:],axis=0)
                 pv = _cf.values(plan.coef,xhat(es))
                 conv = res<=tol
-                inside = pv>=plan.bar_out
-                open_ = inside&~conv
+                # the pairs of the window have to converge, as in ChebFD;
+                # those of the flanks converge slowly and need not
+                inwin = (es>=plan.lo)&(es<=plan.hi)
+                open_ = inwin&~conv
+                # saturated: too few Ritz values with |p| below cheb_cover
+                # of the window. Otherwise the block holds every state above
+                # that, and a state of the window converges at least by
+                # 1/cheb_cover per pass: it cannot stall, it cannot be
+                # partly outside the block once converged, and the probe
+                # outside the block sees any state of the window it lacks,
+                # with a gap of 1/cheb_cover. Not bar_out: the directions
+                # beyond the search interval mix the states just outside
+                # it, and their Ritz values sit at its edge
+                beyond = np.abs(pv)<cheb_cover*plan.bar_in
+                saturated = np.sum(beyond)<max(2.,X.shape[1]/16.)
                 hist.append(float(np.min(res[open_])) if np.any(open_) else 0.)
                 stalled = (len(hist)>=3 and hist[-1]>hist[-2]/3. and
                         hist[-2]>hist[-3]/3.)
                 if prec=="single" and (stalled or not np.any(open_)):
                     prec = "double" ; hist = [] ; continue # finish in double
-                pending = open_&~((res>cheb_ghost*scale)&stalled)
-                if np.any(pending): continue
+                if _cheb_trace is not None: # for the measurements of the record
+                    _cheb_trace(dict(sweep=sweep,NS=X.shape[1],degree=plan.degree,
+                            r=r,prec=prec,es=es,res=res/scale,pv=pv,
+                            bar_in=plan.bar_in,bar_out=plan.bar_out,
+                            lo=plan.lo,hi=plan.hi))
+                # a pair of the window whose residual stalls far above the
+                # tolerance is a ghost (a mixture of states far apart whose
+                # energy falls in the window), left out as ChebFD does, but
+                # only in a block that is not saturated, where a state of
+                # the window cannot stall; in a saturated one the block grows
+                ghost = stalled&(res>cheb_ghost*scale)
+                if np.any(open_&~ghost): continue
+                if np.any(open_) and saturated: move = "saturated" ; break
                 d = dist(es)
                 wanted = conv&(d>=0.)
                 nw = int(np.sum(wanted))
@@ -800,11 +836,10 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
                     dk = np.sort(d[wanted])[k-1]
                     move = "probe" if (dk+margin(dk)<=r or r>=rmax) else "few"
                 else: move = "probe" if r>=rmax else "few"
-                if move!="probe" and np.sum(~inside)<NS/4.: move = "saturated"
+                if saturated: move = "saturated" # the probe needs the cover
                 break
             if move=="probe":
-                ok,V = _cheb_probe(filt,plan,m,X[:,conv],es[conv],min(k,nw),
-                        sel,scale,dtype,seed=1+nprobe)
+                ok,V = _cheb_probe(filt,plan,X,n,dtype,seed=1+nprobe)
                 if ok:
                     if nw<k:
                         raise PartialDiagonalizationError("there are only "
@@ -831,7 +866,14 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
                 rn = 1.2*dkT
                 nin = np.sum((d>=0.)&(d<=r)) ; nrn = np.sum((d>=0.)&(d<=rn))
                 if rn<0.8*r and nrn<=0.5*nin: r = rn ; plan = None
-                else: NS = int(np.ceil(1.5*NS)) ; plan.NS = NS
+                else:
+                    ngrow += 1
+                    if ngrow>cheb_maxgrow:
+                        raise PartialDiagonalizationError("the block of the "
+                                "Chebyshev filter solver grew "+str(cheb_maxgrow)
+                                +" times, to "+str(NS)+" vectors, without "
+                                "converging the window")
+                    NS = int(np.ceil(1.5*NS)) ; plan.NS = NS
     finally:
         _stats["cheb_columns"] += filt.columns
 

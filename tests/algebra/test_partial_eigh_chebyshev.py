@@ -51,9 +51,13 @@ def device():
 
 
 def solve(m, k, which, sigma=None, **kw):
+    """One call of the filter solver, which has to end in the filter and
+    not in the dense diagonalization of a block grown to the dimension"""
+    sweeps, dense = krylov._stats["cheb_sweeps"], krylov._stats["cheb_dense"]
     e, v = algebra.partial_eigh(m, k, sigma=sigma, which=which,
                                 solver="chebyshev", **kw)
-    n = m.shape[0]
+    assert krylov._stats["cheb_dense"] == dense
+    assert krylov._stats["cheb_sweeps"] > sweeps
     assert np.allclose(v.conj().T@v, np.eye(k), atol=1e-9)
     assert np.all(np.diff(e) >= -1e-12)
     res = np.linalg.norm(m@v - v*e[None, :], axis=0)
@@ -110,13 +114,22 @@ def test_random_matrices_with_ties_and_the_shift_on_a_level(seed, which, stats):
     for sigma in levels[:3]: # on the 30-, 12- and 8-fold levels
         for k in (4, 14, 34):
             ref = reference(m, k, which, sigma)
-            if which == "nearest": # a larger k may end in a tie of two sides
+            if which == "nearest": # the cut may tie two levels at the
+                # same distance on both sides, where k has no single answer
                 es = np.linalg.eigvalsh(m.toarray())
-                d = np.sort(np.abs(es-sigma))
-                if k < len(d) and abs(d[k]-d[k-1]) < 1e-8: continue
+                i = np.argsort(np.abs(es-sigma), kind="stable")
+                d = np.abs(es[i]-sigma)
+                if (abs(d[k]-d[k-1]) < 1e-8 and
+                        abs(es[i[k]]-es[i[k-1]]) > 1e-8): continue
+            es = np.linalg.eigvalsh(m.toarray())
+            side = {"nearest": len(es), "below": np.sum(es <= sigma+1e-9),
+                    "above": np.sum(es >= sigma-1e-9)}[which]
+            if side < k: # the filter does not wrap around, it says so
+                with pytest.raises(krylov.PartialDiagonalizationError, match="only"):
+                    solve(m, k, which, sigma=sigma)
+                continue
             e = solve(m, k, which, sigma=sigma)
             assert np.allclose(e, ref, atol=1e-8)
-    assert stats["cheb_sweeps"] > 0
 
 
 def test_a_level_larger_than_the_block(stats, monkeypatch):
@@ -132,38 +145,41 @@ def test_a_level_larger_than_the_block(stats, monkeypatch):
 
 
 @pytest.mark.parametrize("drop", ["copy", "edge"])
-def test_the_probe_finds_a_state_removed_from_the_answer(drop):
+def test_the_probe_finds_a_state_removed_from_the_block(drop):
     """The probe is the only guard against a missed state, so remove one
-    converged state on purpose: a copy of a degenerate level, and the
-    state of the window farthest from the shift"""
+    state of the window on purpose from a converged block: a copy of a
+    degenerate level, and the state of the window farthest from the shift.
+    The block is made of the exact eigenvectors that the filter lets
+    through, |p| >= bar_out, which is what a converged block holds"""
     m = supercell("honeycomb_lattice", 9, [0., 0., 0.])
-    sel = krylov.selections["nearest"]
     scale = krylov._scale(m)
-    sigma = 0.+krylov.shift_move*scale
-    es, vs = krylov._chebyshev(m, 12, sel, sigma)
+    sigma = 0.37+krylov.shift_move*scale # on the 8-fold level
+    E, U = np.linalg.eigh(m.toarray())
     a, b = chebfilter.interval(m)
     mhat = chebfilter.rescaled(m, a, b)
     mu = chebfilter.moments(mhat, krylov.cheb_count_moments,
                             krylov.cheb_count_vectors, 0)
     c, h = (a+b)/2., (b-a)/2.
     count = lambda lo, hi: chebfilter.count(mu, m.shape[0], (lo-c)/h, (hi-c)/h)
-    d = np.abs(es-sigma)
-    r = 1.01*np.sort(d)[11]
+    d = np.abs(E-sigma)
+    r = 0.5*(np.sort(d)[11]+np.sort(d)[12])
     plan = krylov._cheb_plan("nearest", sigma, r, 48, a, b, count, m.shape[0])
-    if drop == "copy": # one copy of the 8-fold level nearest to the shift
-        i = np.argmin(d)
-    else:
-        inside = np.flatnonzero(chebfilter.values(plan.coef, (es-c)/h) >= plan.bar_in)
-        i = inside[np.argmax(d[inside])]
-    keep = np.arange(len(es)) != i
+    pv = chebfilter.values(plan.coef, (E-c)/h)
+    block = np.flatnonzero(np.abs(pv) >= plan.bar_out)
+    window = block[(E[block] >= plan.lo) & (E[block] <= plan.hi)]
+    assert len(window) >= 12
+    if drop == "copy": i = window[np.argmin(d[window])] # a copy of the level on the shift
+    else: i = window[np.argmax(d[window])]
     filt = chebfilter.Filter(mhat)
-    for seed in range(5):
-        ok, V = krylov._cheb_probe(filt, plan, m, vs[:, keep], es[keep], 11,
-                                   sel, scale, vs.dtype, seed=seed)
-        assert not ok
-    ok, V = krylov._cheb_probe(filt, plan, m, vs, es, 12, sel, scale,
-                               vs.dtype, seed=0)
+    X = U[:, block]
+    ok, V = krylov._cheb_probe(filt, plan, X, m.shape[0], X.dtype, seed=0)
     assert ok
+    X = U[:, block[block != i]]
+    for seed in range(5):
+        ok, V = krylov._cheb_probe(filt, plan, X, m.shape[0], X.dtype, seed=seed)
+        assert not ok
+        # and the probe hands back the missed state
+        assert np.linalg.norm(V.conj().T@U[:, i]) > 0.9
 
 
 @pytest.mark.parametrize("which", ["below", "above"])
@@ -297,5 +313,63 @@ def test_the_filter_of_a_plan_holds_the_window():
     p = chebfilter.values(plan.coef, x)
     assert np.min(p) >= plan.bar_in-1e-12
     xs = np.linspace(-1., 1., 20001)
-    assert np.max(chebfilter.values(plan.coef, xs)) <= 1.+1e-6
-    assert plan.bar_out == krylov.cheb_guard*plan.bar_in
+    # the maximum on a fine grid, against the coarser grid of the normalization
+    assert np.max(chebfilter.values(plan.coef, xs)) <= 1.+1e-3
+    assert plan.bar_out <= krylov.cheb_damping*plan.bar_in
+
+
+def test_the_scale_of_the_matrix_changes_nothing(stats):
+    """The filter works on the rescaled matrix, so m, m/100 and 100 m with
+    the shift scaled take the same passes"""
+    m = supercell("honeycomb_lattice", 9, [0., 0., 0.])
+    runs = []
+    for s in (1., 0.01, 100.):
+        for key in krylov._stats: krylov._stats[key] = 0
+        e = solve(s*m, 12, "nearest", sigma=0.)
+        assert np.allclose(e/s, reference(m, 12, "nearest", 0.), atol=1e-8)
+        runs.append((stats["cheb_plans"], stats["cheb_sweeps"]))
+    assert runs[0] == runs[1] == runs[2]
+
+
+def test_a_shift_in_a_gap(stats):
+    """A sublattice imbalance opens a gap of 1 around zero: the window
+    spans the gap and holds few states, so the block stays small"""
+    g = geometry.honeycomb_lattice().get_supercell(12)
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(0.5)
+    m = csc_matrix(h.get_hk_gen()([0.13, 0.31, 0.]))
+    sizes = []
+    orig = krylov._cheb_plan
+    def plan(*a, **kw):
+        p = orig(*a, **kw)
+        sizes.append(p.NS)
+        return p
+    krylov._cheb_plan = plan
+    try: e = solve(m, 12, "nearest", sigma=0.)
+    finally: krylov._cheb_plan = orig
+    assert np.allclose(e, reference(m, 12, "nearest", 0.), atol=1e-8)
+    assert max(sizes) <= 2*max(krylov.cheb_minblock, 3*16)
+
+
+def test_fewer_states_on_the_side_than_asked_for():
+    """The filter does not wrap around to the other side of the shift, as
+    the order of the dense path does; it says so"""
+    m = supercell("square_lattice", 8, [0.11, 0.23, 0.])
+    es = np.linalg.eigvalsh(m.toarray())
+    sigma = 0.5*(es[5]+es[6]) # six states below
+    with pytest.raises(krylov.PartialDiagonalizationError, match="only"):
+        algebra.partial_eigh(m, 10, sigma=sigma, which="below",
+                             solver="chebyshev")
+
+
+def test_the_column_chunks_of_the_jax_kernel(device, monkeypatch):
+    from pyqula.algebratk import chebfilterjax
+    m = supercell("honeycomb_lattice", 4, [0.1, 0.2, 0.])
+    a, b = chebfilter.interval(m)
+    mhat = chebfilter.rescaled(m, a, b)
+    X = np.random.RandomState(1).randn(m.shape[0], 21)+0j
+    coef = chebfilter.window_coefficients(-0.3, 0.2, 60)*chebfilter.lanczos_kernel(60)
+    cpu = chebfilter.apply_cpu(mhat, X, coef)
+    monkeypatch.setattr(chebfilterjax, "_MAX_BLOCK", 4*m.shape[0]*8) # chunks of 8
+    jx = chebfilter.Filter(mhat)(X, coef, "double")
+    assert np.max(np.abs(jx-cpu)) <= 1e-12*np.max(np.abs(X))
