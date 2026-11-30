@@ -729,9 +729,12 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
 
     Inverts the count of the k-averaged trace moments at the filling, at
     the temperature T, with the coefficients of the density matrix
-    (_moment_count), so that a density matrix at this Fermi level holds
-    the filling, a fractional number of states included. radius truncates the recursion of the trace, see
-    _kpm_pair_values.
+    (_moment_count), and then refines the level on the expansion of the
+    shifted Hamiltonian H - mu, the one a density matrix at this Fermi
+    level is computed from, so that this density matrix holds the
+    filling, a fractional number of states included. Each refinement step
+    costs one more trace, typically two or three. radius truncates the
+    recursion of the trace, see _kpm_pair_values.
 
     For BdG/Nambu Hamiltonians (h.has_eh), mirrors spectrum.
     get_fermi4filling's own workaround (an approximation, per that
@@ -746,10 +749,29 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
         return get_fermi4filling_kpm(h0, filling, nk=nk, scale=scale,
                 npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
                 radius=radius)
-    scale, mus = _kpm_trace(h, nk, scale, npol, cores, kpm_prec=kpm_prec,
-            radius=radius)
-    count, fermi = _moment_count(scale, mus, T=T)
-    return fermi(filling)
+    kw = dict(kpm_prec=kpm_prec, radius=radius)
+    s, mus = _kpm_trace(h, nk, scale, npol, cores, **kw)
+    mu = _moment_count(s, mus, T=T)[1](filling)
+    # A density matrix at this level is that of the shifted H - mu, whose
+    # expansion (with its own scale) resolves a different count: on a
+    # 66-site flake at npol=400 its charge was 0.2 to 0.5 electrons off.
+    # Move mu by the Fermi level of the shifted expansion until that
+    # expansion holds the filling at zero energy, two or three steps
+    for i in range(_FERMI_REFINE_STEPS):
+        hs = h.copy()
+        hs.shift_fermi(-mu)
+        s, mus = _kpm_trace(hs, nk, scale, npol, cores, **kw)
+        count, fermi = _moment_count(s, mus, T=T)
+        if abs(count(0.) - filling) <= _FERMI_REFINE_TOL: break
+        mu = mu + fermi(filling)
+    return mu
+
+
+# The refinement of get_fermi4filling_kpm stops when the filling error per
+# state of the shifted expansion is below _FERMI_REFINE_TOL; each step
+# reduces it by two to three orders of magnitude
+_FERMI_REFINE_TOL = 1e-9
+_FERMI_REFINE_STEPS = 8
 
 
 class LaggedFermi:
