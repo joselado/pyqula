@@ -472,3 +472,86 @@ are right, also when (k)\neq E(-k)1 The entropy at a single
 0k_\parallel on the square model it gives 1.3225672 at
 \parallel=0.25 at 0.75, the same number, as it should. No
 finding.
+
+### The exciton bands from W.get_dict() at a Q off an even mesh are right
+
+The question is whether the repair of #8 reaches the users of the
+dictionary. We took the honeycomb lattice with a sublattice mass of 1,
+spinless with $V_1=0.5$, $V_2=0.2$ and spinful with $U=0.6$, $V_1=0.4$
+(`density_interaction`), screened it on the even meshes $n_k=4$ and 6, and
+passed `W.get_dict()` back as `V=` to the BSE at $Q$ off the mesh,
+$Q=(0.13,0.07)$ and $Q=(1/2n_k,0)$ in reduced units.
+
+- The direct (ladder) kernel needs $W$ only at differences of mesh
+  points, even when $Q$ is off the mesh, so `V=W.get_dict()` with
+  `kernel="direct"` must give what `screening="rpa"` gives. It does, to
+  $9\times10^{-15}$, on both models and both meshes.
+- The full kernel reads $W(Q)$ from the dictionary off the mesh. With time
+  reversal $E(Q)=E(-Q)$, and the energies must be real. They are: $E(Q)$
+  and $E(-Q)$ agree to $1.6\times10^{-14}$ with and without the
+  Tamm-Dancoff approximation, the imaginary parts are exactly zero, and
+  $W(Q)$ is Hermitian to $3\times10^{-16}$.
+- `get_exciton_bands(V=W.get_dict())` along a path off the mesh gives the
+  energies of one BSE per point to $10^{-14}$.
+
+The dictionary keeps the lattice vectors of the mesh parallelogram, which
+on the honeycomb lattice is not $C_3$ symmetric, so $W(Q)$ off the mesh
+breaks $C_3$ by its truncation. The excitons at $Q$ and at its $C_3$
+partner differ by $8.7\times10^{-4}$ at $n_k=4$ and $1.1\times10^{-4}$ at
+$n_k=6$ (spinless), and $6.7\times10^{-3}$ and $3.7\times10^{-4}$
+(spinful), so the error falls fast with the mesh. This is the truncation
+the docstring of `get_dict` warns about, not a finding.
+
+### get_mean_field_hamiltonian(V=W.get_dict()) is refused, while three texts promise it
+
+The other user of the dictionary that the code advertises is the mean
+field. The docstring of `ScreenedInteraction.get_dict`
+(`bsetk/screening.py`), the module docstring of `pyqula/screening.py` and
+the exciton page of the guide (`documentation/guide/excitons.md`, after
+the snippet of `get_screened_interaction`) all say that `W.get_dict()` can
+be given to `h.get_mean_field_hamiltonian(V=...)` for a screened-exchange
+mean field. No mean-field route takes `V=`. On the models above the
+spinless route stops with
+
+```
+TypeError: unexpected keyword argument(s) ['V'] in the mean-field calculation; nothing in the call chain consumes them, so they would be ignored
+```
+
+and the spinful route, `VJinteraction`, with
+
+```
+TypeError: VJinteraction() got an unexpected keyword argument 'V'
+```
+
+So the refusal is clear and no number is wrong, but the promised use does
+not exist. This is a decision, so nothing changed. The two ways out are to
+drop the sentence from the three texts, or to give the mean field a `V=`
+that takes a real-space dictionary. The second needs a convention: the
+dictionary of `get_dict` is $W$ in the convention of
+`bsetk.interaction.bare_interaction`, while the mean field stores
+$v=W/2$, so a `V=` would have to halve it, as the BSE does in the other
+direction. A function `Vr` of two positions cannot carry a spin- or
+orbital-resolved $W$, so it is not a way around it.
+
+### The jax density matrix in single precision is accurate to float32
+
+`dmtk/fulldmjax.full_dm_gpu` with `prec="single"`, which no caller inside
+the package requests, against the same routine in double precision and
+against the numba route `full_dm`, on the k-mesh $n_k=24$, for the
+directions (0,0), (1,0), (0,1) and (1,-1), at $\delta=10^{-7}$ and
+$10^{-2}$. The models are a gapped spinful honeycomb (Rashba 0.3, exchange
+(0.2,0.1,0.3), mass 0.4), its $4\times4$ supercell (64 orbitals), the
+same without the mass and with the Fermi level at 0.37 (a metal), and a
+Nambu copy with s-wave 0.2. We ran it on the CPU and on the card.
+
+- Double precision agrees with `full_dm` to $4\times10^{-16}$ on both.
+- Single precision is off by $7\times10^{-8}$ to $2\times10^{-7}$ in the
+  largest entry, the size of the float32 rounding, on every model and at
+  both smearings. The trace moves by at most $2.4\times10^{-7}$ on 64
+  orbitals, and the density matrix stays Hermitian to $10^{-8}$.
+- On the metal at $\delta=10^{-7}$ no level of the mesh sits within the
+  float32 error of the Fermi level, so no occupation flips; a mesh that
+  puts a level there would flip it, which is what single precision means
+  at this smearing.
+
+No finding.
