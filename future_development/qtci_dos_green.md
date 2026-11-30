@@ -983,6 +983,30 @@ than the old one, not only with two.
   or the eigenpairs of the mesh kept between the calls of one contour. Not built: the
   diagonalization is the smaller part of a point on cells of a few orbitals (0.3 s of 1.33 s
   on four-orbital diamond at nk = 40), so it would pay on larger cells only.
+  **Done on 30 November 2026 (0922319b), with the eigenpairs kept.** Inside the block
+  `simplexdos.keep_green_mesh()`, which `embeddingtk.embedded.get_dm` opens around the two
+  halves of the contour, `green_triangle` keeps the mesh of a Hamiltonian, recognized on its
+  Bloch matrices and nk, and the Green's function of every energy and broadening. This
+  removes more than the diagonalization: the lower half of the contour asks for exactly the
+  energies and broadenings of the upper half, since `_triangle_green` takes the conjugate,
+  so half of the calls were the same calls twice. The tetrahedron sums per contour point go
+  from 132 to 66 on four-orbital diamond, and the density matrix is the same bit for bit
+  (the largest difference is 0, at nk = 12 and 40). On spinful diamond with a sublattice
+  imbalance, a canted staggered field, a uniform exchange, Rashba coupling and a defect
+  with an onsite and an exchange term, at delta = 1e-2, on four threads of an
+  i5-12600K workstation with other jobs running (load 7 to 10): 59.1 s and 60.2 s before against 18.9 s
+  and 18.9 s after at nk = 40 (4 orbitals), and 130.9 s and 127.5 s against 56.6 s and
+  52.1 s at nk = 12 on a 2x2x2 supercell with a random onsite modulation (32 orbitals, 86
+  points). What is left per point is the simplex sum itself, linear in the number of
+  energies, so batching the points would not reduce it. By the nk^3 scaling the contour of
+  the four-orbital cell takes about 5 minutes at nk = 100 on four threads, against about
+  15 before. A faster contour has to change the numbers. One option was measured, with the
+  points farther than eta_c from the real axis taking the plain mean of (z - H_k)^-1 over
+  the same kept mesh: it moves the density matrix by 5e-4 to 1.1e-3 at nk = 20 and by
+  1.4e-4 to 3.1e-4 at nk = 40 (eta_c from 2 to 0.5), the size of the difference between
+  the tetrahedra at nk = 20 and 40 (6.9e-4), and the first version, an einsum per point,
+  was not faster. It is not built, and whether a contour point may leave the tetrahedra is
+  a decision of the maintainer.
 - **One normalization of the fields of the qtci DOS and LDOS (done, 14 November 2026).**
   Both routes measure each band energy from the middle of its own range, the LDOS divides
   the band energies by the largest of them, the weights enter as they are, and a flat band

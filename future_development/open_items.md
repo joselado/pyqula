@@ -64,9 +64,12 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
 
 ## Performance
 
-6. The density-matrix contour of a 3D embedding diagonalizes the whole mesh once per
-   contour point (60 to 76 points), about 10 minutes at nk=100.
-   `bug_audit_7.md`, `qtci_dos_green.md`.
+6. The density-matrix contour of a 3D embedding diagonalized the whole mesh once per
+   contour point (60 to 76 points). Since 30 November (0922319b) the mesh is kept for the
+   contour and the lower half reuses the upper one, same numbers bit for bit, 3.1 times
+   faster (60 s to 19 s at nk=40 on four threads of an i5-12600K). What is left is the simplex
+   sum per point, about 5 minutes at nk=100; going below it changes the numbers, which
+   is a decision. `bug_audit_7.md`, `qtci_dos_green.md`.
 7. `get_moment_spinchi` defaults to nk=60, about 6 hours in 2D with `q=None` by
    extrapolation. Whether the default should be smaller is a pending decision.
    `bug_audit_7.md`, `spinon_response.md`.
@@ -85,8 +88,9 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
 10. The wrap mod G of the Berry-curvature corners would halve the corners again on
     the hexagonal windows; it needs every corner's occupied states at once.
     `bug_audit_9.md`, #35.
-11. The Green's function cache of `LocalProbe`, keyed on energy and delta, grows with
-    every energy visited. `bug_audit_9.md`, #1.
+11. The Green's function cache of `LocalProbe`, keyed on energy and delta, grew with
+    every energy visited. Bounded by `gf_cache_bytes` (2 GB) on 30 November (23caa13d).
+    `bug_audit_9.md`, #1.
 12. The patches to the vendored qutecipy must reach upstream before the next
     re-vendor, or it undoes them. `bug_audit_9.md`, #12 and #39.
 13. The degeneracy tolerance of the projection gauge, 1e-8 in `bsetk/gauge.py`, is
