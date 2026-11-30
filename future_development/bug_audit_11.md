@@ -89,7 +89,14 @@ reflections visit many sidebands: G and kappa at eV=0.1375 go from 0.092158
 and 1.918662 to 0.094505 and 1.891296, and at 2 Delta from 1.983448 and
 0.338837 to 1.992607 and 0.336464. The guide quotes kappa 1.92 at eV=0.1375,
 now 1.89, and 0.34 at 2 Delta, which holds; the figure was not recomputed
-(25 minutes on four cores, past the time of this sweep). The distance of the N-S slope from the Andreev
+(25 minutes on four cores, past the time of this sweep). This shift is
+inside the error of the method at that broadening: G(0.1375) at delta =
+1e-3, 3e-4, 1e-4 is 0.092150, 0.083763, 0.081168 before and 0.094498,
+0.084415, 0.081361 after, so both go to the same delta -> 0 limit, about
+0.080, from 15% (before) and 18% (after) above it at delta=1e-3, and the two
+differ by 2.3e-3, 6.5e-4, 1.9e-4, linear in delta. At this point the
+broadening of the leads dominates the error, and the repair does not reduce
+it; what it removes is the dependence on nmax and the wrong sign. The distance of the N-S slope from the Andreev
 conductance, 1.1e-2 at delta=1e-4 and 1.2e-3 at delta=1e-5, is the Dynes
 broadening of the leads and is the same for both.
 
