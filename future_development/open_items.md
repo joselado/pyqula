@@ -46,11 +46,14 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
    - `Heterostructure.copy()` of a 2D junction keeps a generator
      (`builder.create_generator`) that reads the coupling of the original, so
      `set_coupling` on the copy has no effect. `generate_HT` works around it.
-     `bug_audit_10.md`, finding 1.
+     `bug_audit_10.md`, finding 1. Repaired in c6311cb2 (30 November):
+     `Heterostructure.generate` is a method that builds the 1D junction at each k
+     from the object it is called on, and the workaround in `generate_HT` is gone.
    - The kappa of the superconducting tip quoted in `documentation/guide/transport.md`
      (from `documentation/figures/transport_stmtip.py`) was not recomputed after the
      secant window was centred and can move in its second digit.
-     `bug_audit_10.md`, finding 8.
+     `bug_audit_10.md`, finding 8. Recomputed in 64cd8ccf (30 November): every
+     quoted value holds at its precision, only the images changed.
    - The KPM mean field has a second fixed point, held by the Chebyshev broadening,
      on the 66-state honeycomb flake (E=-25.340 against -25.451 for the exact engine
      at 16 electrons). `sparse_kpm_mean_field.md`, item 4.
