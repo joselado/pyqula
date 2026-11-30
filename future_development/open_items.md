@@ -134,6 +134,8 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
     `wanniertk/wannierize.py` and the vendored `wannierpy`, lines 1-230 of
     `symmetrytk/pointgroup.py`, `chitk/simplexchi.py`, `chitk/responsewinding.py`,
     and the GPU paths. `bug_audit_9.md`, "What the agents did not cover".
+    The eleventh sweep took all of them but the Wannier code and the GPU paths,
+    `bug_audit_11.md`.
 
 ## Pending decisions
 

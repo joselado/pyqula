@@ -160,6 +160,12 @@ already reached once.
   repaired on 30 November, and the kappa of the superconducting tip in the
   guide was recomputed then and holds.
 
+- [`bug_audit_11.md`](bug_audit_11.md) -- the eleventh sweep, 30 November
+  2026, on the areas of item 19 of `open_items.md` that no sweep had read:
+  `chitk/simplexchi.py`, `chitk/responsewinding.py`, `keldyshtk/` and the
+  first 230 lines of `symmetrytk/pointgroup.py`, every finding run. In
+  progress.
+
 - [`audit_open_decisions.md`](audit_open_decisions.md) -- everything the second
   sweep did NOT fix, and the calls that were made one way and could reasonably
   be made the other: three findings that are decisions rather than repairs (the
