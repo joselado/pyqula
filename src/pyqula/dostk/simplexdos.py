@@ -43,6 +43,7 @@
 # in the projector u_n u_n^dagger, so its sum over a multiplet is a trace:
 # 1, <u_n|O|u_n>, the projector itself, and the site weight
 # Re<u_n|P_i O|u_n> (|u_n|^2 on the site without an operator).
+import contextlib
 import numpy as np
 from numba import jit, prange
 
@@ -706,7 +707,11 @@ def green_triangle(h,energies,nk=100,delta=1e-2):
     projectors, n^3. The sum over a multiplet M of A_n P_n, with P_n the
     projector averaged over M, is the sum of P_n times A_n averaged over
     M, so the average is taken on the vertex resolvent A and the
-    projectors are built for one chunk of the mesh at a time"""
+    projectors are built for one chunk of the mesh at a time.
+
+    Inside a block "with keep_green_mesh():" the mesh and the Green's
+    function of every energy are kept between the calls (see
+    _green_store)"""
     if not delta>0.:
         raise ValueError("the simplex Green's function needs a positive "
                 "broadening delta, got delta="+str(delta)+"; at delta=0 "
@@ -715,23 +720,101 @@ def green_triangle(h,energies,nk=100,delta=1e-2):
     if dim not in (1,2,3):
         raise ValueError("the simplex Green's function needs a periodic "
                 "Hamiltonian of dimensionality 1, 2 or 3, got "+str(dim))
-    fields = _Fields(h,kind="green")
-    es,U = fields(uniform_mesh(dim,nk)) # U[k,i,n]
-    nkp,n,nb = U.shape
-    sim,frac = simplices(dim,nk)
     energies = np.atleast_1d(np.asarray(energies,dtype=np.float64))
-    tol = _degeneracy_tol(es)
-    esT = np.ascontiguousarray(np.transpose(es)) # one row per band
+    if _green_store is None: # nothing is kept between calls
+        return _green_from_mesh(_GreenMesh(h,nk),energies,delta)
+    mesh = _kept_green_mesh(h,nk)
+    keys = [(float(e),float(delta)) for e in energies]
+    new = sorted(set(k for k in keys if k not in mesh.g))
+    if new: # one call of the kernel for the energies not seen yet
+        gs = _green_from_mesh(mesh,np.array([k[0] for k in new]),delta)
+        for k,gk in zip(new,gs): mesh.g[k] = gk
+    return np.array([mesh.g[k] for k in keys])
+
+
+class _GreenMesh():
+    """The mesh of green_triangle: band energies es[k,n], eigenvectors
+    U[k,i,n], the simplices and the volume of each one"""
+    def __init__(self,h,nk):
+        dim = h.dimensionality
+        self.nk,self.dim = nk,dim
+        fields = _Fields(h,kind="green")
+        self.bloch = getattr(fields.hkgen,"bloch_data",None)
+        self.es,self.U = fields(uniform_mesh(dim,nk)) # U[k,i,n]
+        self.sim,self.frac = simplices(dim,nk)
+        self.tol = _degeneracy_tol(self.es)
+        self.esT = np.ascontiguousarray(np.transpose(self.es)) # row per band
+        self.g = dict() # {(energy,delta): G}, filled inside keep_green_mesh
+
+
+def _green_from_mesh(mesh,energies,delta):
+    """green_triangle at every energy of energies, on a diagonalized mesh"""
+    es,U,sim = mesh.es,mesh.U,mesh.sim
+    nkp,n,nb = U.shape
     g = np.zeros((len(energies),n*n),dtype=np.complex128)
     chunk = max(1,_block//(nb*n*n)) # k-points per chunk of projectors
     parallel.set_num_threads()
-    for b,A in _vertex_resolvent_blocks(sim,esT,energies,delta):
+    for b,A in _vertex_resolvent_blocks(sim,mesh.esT,energies,delta):
         A = np.ascontiguousarray(np.transpose(A,(2,0,1))) # A[k,n,ie]
-        _multiplet_average(es,A,tol) # in place of averaging the projectors
+        _multiplet_average(es,A,mesh.tol) # in place of averaging projectors
         for k0 in range(0,nkp,chunk):
             Uc = U[k0:k0+chunk]
             P = np.einsum("kin,kjn->knij",Uc,Uc.conj(),optimize=True)
             g[b] += A[k0:k0+chunk].reshape(-1,A.shape[2]).T @ \
                     P.reshape(-1,n*n)
-    g *= frac/sim.shape[1]
+    g *= mesh.frac/sim.shape[1]
     return g.reshape(len(energies),n,n)
+
+
+# The density-matrix contour of an embedding (embeddingtk/embedded.get_dm)
+# calls green_triangle at 60 to 76 complex energies, one at a time, since
+# the adaptive contour picks each point after the last ones, and the lower
+# half of the contour asks for the same energies and broadenings as the
+# upper half (greentk/selfenergy._triangle_green takes the conjugate). Inside
+# a block "with keep_green_mesh():" the mesh of a Hamiltonian, recognized on
+# its Bloch matrices and nk, is diagonalized once and kept, and so is the
+# Green's function of every energy and broadening, so the lower half costs
+# nothing and every point of the upper half costs its simplex sum only. The
+# numbers are the ones of a call per point. One mesh is kept at a time, the
+# eigenvectors that a single call holds anyway, and all of it is dropped at
+# the end of the block.
+_green_store = None
+
+
+@contextlib.contextmanager
+def keep_green_mesh():
+    """Keep the mesh and the Green's functions of green_triangle between
+    its calls inside the block (see _green_store above)"""
+    global _green_store
+    if _green_store is not None: # an outer block keeps them already
+        yield
+        return
+    _green_store = []
+    try: yield
+    finally: _green_store = None
+
+
+def _kept_green_mesh(h,nk):
+    """the kept mesh of h on nk^d points, diagonalized now when there is
+    none or when the kept one belongs to another Hamiltonian or nk. A
+    Hamiltonian without Bloch matrices cannot be recognized, so its mesh is
+    built and not kept"""
+    for mesh in _green_store:
+        if mesh.nk==nk and mesh.dim==h.dimensionality and \
+                _same_bloch(mesh.bloch,h): return mesh
+    _green_store.clear() # the old mesh goes before the new one is built
+    mesh = _GreenMesh(h,nk)
+    if mesh.bloch is not None:
+        mesh.bloch = (mesh.bloch[0].copy(),mesh.bloch[1].copy())
+        _green_store[:] = [mesh] # one mesh at a time
+    return mesh
+
+
+def _same_bloch(data,h):
+    """whether the Bloch matrices and lattice vectors data are the ones of
+    h, exactly"""
+    if h.is_sparse: h = h.get_dense()
+    other = getattr(h.get_hk_gen(),"bloch_data",None)
+    if data is None or other is None: return False
+    return all(a.shape==b.shape and np.array_equal(a,b)
+               for (a,b) in zip(data,other))

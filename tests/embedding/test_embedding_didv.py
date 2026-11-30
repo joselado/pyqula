@@ -40,3 +40,24 @@ def test_finite_temperature_matches_localprobe():
     # and the temperature does change the result
     c = lp.didv(energy=e, delta=DELTA)
     assert abs(b - c) > 1e-3
+
+
+def test_the_kept_green_functions_stop_at_the_byte_limit(monkeypatch):
+    """The probe with reuse_gf kept the Green's function of every energy
+    it visited, without a limit (bug_audit_9.md #1). Past
+    localprobe.gf_cache_bytes it keeps nothing new, and a Green's function
+    that is not kept is computed again, so the answers do not move"""
+    from pyqula.transporttk import localprobe
+    h = _chain()
+    es = [1.6, 1.8, 2.0, 2.2]
+    lp = LocalProbe(h, T=T, delta=DELTA)
+    lp.reuse_gf = True
+    free = [lp.didv(energy=e) for e in es]
+    assert len(lp.gf) >= len(es) # one entry per energy at least
+    nbytes = next(iter(lp.gf.values())).nbytes
+    monkeypatch.setattr(localprobe, "gf_cache_bytes", 2*nbytes)
+    lp = LocalProbe(h, T=T, delta=DELTA)
+    lp.reuse_gf = True
+    capped = [lp.didv(energy=e) for e in es]
+    assert len(lp.gf) == 2
+    assert np.allclose(capped, free, rtol=1e-12, atol=0.)

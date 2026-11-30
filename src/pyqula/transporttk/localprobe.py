@@ -35,7 +35,7 @@ class LocalProbe():
         self.delta = delta
         self.mode = "bulk"
         self.reuse_gf = False # reuse the Green's function
-        self.gf = None # dictionary (energy,delta) -> Green's function
+        self.gf = None # {(energy,delta): Green's function}, see _keep_gf
         # Neither selfenergy (probe lead=0, sample lead=1) depends on the
         # probe-sample coupling self.T -- see get_central_gmatrix, where T
         # only scales the off-diagonal coupling block -- so callers that
@@ -254,8 +254,29 @@ def generate_gf(self,energy=0.0,numba=None,**kwargs):
                          mode=gfmode,
                          gtype=mode,
                          numba=numba)
-    if self.reuse_gf: self.gf[key] = gf # store
+    if self.reuse_gf: _keep_gf(self,key,gf)
     return gf
+
+
+# The Green's functions that a probe with reuse_gf keeps, at most this many
+# bytes, the 2 GB of the other caches (superfluidweight._cache_bytes). A
+# sweep of many energies (the sidebands of Keldysh, thousands per current)
+# made the cache grow without a limit (bug_audit_9.md #1). The limit counts
+# the bytes of the arrays only: for a cell of a few orbitals the Python
+# objects of each entry weigh more than its array, so the real ceiling is a
+# few times higher there, and close to the limit for a large cell.
+gf_cache_bytes = 2e9
+
+
+def _keep_gf(self,key,gf):
+    """keep gf under key while the kept ones fit in gf_cache_bytes. Past
+    the limit nothing new is kept and nothing is dropped: the per-site
+    loops of the embedding visit the same energies at every site, and an
+    eviction in that cycle would drop each entry just before it is asked
+    for again, while the entries kept first still serve every site"""
+    nbytes = getattr(gf,"nbytes",None)
+    if nbytes is None: nbytes = gf.data.nbytes # a sparse matrix
+    if (len(self.gf)+1)*nbytes<=gf_cache_bytes: self.gf[key] = gf
 
 
 def generate_gf_batch(self,energies,**kwargs):

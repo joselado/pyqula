@@ -110,9 +110,11 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     the tetrahedra are the only bulk Green's function there. They take the complex
     energy of each contour point as a real energy with a broadening. The
     contour took 60 and 76 points at the default eps on
-    the two diamond crystals that were measured, and each point
-    diagonalizes the nk^3 mesh again, so pass an nk that resolves the
-    bands, not the default of the real-axis sweeps
+    the two diamond crystals that were measured. The nk^3 mesh is
+    diagonalized once for the whole contour and the lower half reuses the
+    points of the upper half (dostk.simplexdos.keep_green_mesh), but each
+    point still pays a sum over the simplices of the mesh, so pass an nk
+    that resolves the bands, not the default of the real-axis sweeps
     (future_development/qtci_dos_green.md). In 2d, in the default
     gf_mode "adaptive", Embedding.get_density_matrix integrates
     embedding.ContourGreen instead: the contour points take a mesh tied to
@@ -132,8 +134,10 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     fa = lambda e: self.get_gf(energy=e,delta=delta,**kwargs) # advanced
     fr = lambda e: self.get_gf(energy=e,delta=-delta,**kwargs) # retarded
     from ..integration import complex128contour
-    Ra = complex128contour(fa,xmin=emin,xmax=0.,eps=eps,mode="upper") # return the integral
-    Rr = complex128contour(fr,xmin=emin,xmax=0.,eps=eps,mode="lower") # return the integral
+    from ..dostk.simplexdos import keep_green_mesh
+    with keep_green_mesh(): # one mesh of the tetrahedra for the contour
+        Ra = complex128contour(fa,xmin=emin,xmax=0.,eps=eps,mode="upper")
+        Rr = complex128contour(fr,xmin=emin,xmax=0.,eps=eps,mode="lower")
     rho = 1j*(Ra-Rr)/(2.*np.pi) # usual density matrix
     return np.transpose(rho) # full_dm convention
 

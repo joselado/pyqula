@@ -593,7 +593,7 @@ Each change of the code has a test that fails on `8518a8e`.
   default, by choice of the maintainer: its old default, `"renormalization"`,
   always raised in 3D. At `nk=100` this keeps the eigenvectors of $10^6$
   k-points. A mesh shared by the whole contour is open in
-  `qtci_dos_green.md`.
+  `qtci_dos_green.md` (built on 30 November 2026, see "What is left open").
 - **The single product of `get_dm` for one direction stays.** Both routes do the
   same number of multiplications there, and the single product is the one that
   BLAS threads. The projector route with several directions on many threads is
@@ -648,7 +648,13 @@ Each change of the code has a test that fails on `8518a8e`.
 - The port of the energy bins of `kubosimplex.py` to the default SHG source
   kernel, which waits for a sign-off (`qtci_shg.md`).
 - One diagonalization of the mesh for the whole density-matrix contour of a 3D
-  embedding, which now pays one per point.
+  embedding, which now pays one per point. Done on 30 November 2026 in
+  0922319b: the contour keeps the mesh and the Green's function of every point,
+  and its lower half reuses the points of the upper half. Same density matrix
+  bit for bit, 3.1 times faster on four-orbital diamond at `nk=40` (60 s to
+  19 s on four threads of an i5-12600K) and 2.4 times on a 32-orbital supercell at `nk=12`.
+  The simplex sum of each point is still paid, about 5 minutes at `nk=100`;
+  record in `qtci_dos_green.md`.
 - A memory cap on the shell vectors of the BdG shell filling, and the projector
   route of the density matrix with several directions on many threads.
 - The qtci LDOS with an operator takes 20% to 44% more points than before for
