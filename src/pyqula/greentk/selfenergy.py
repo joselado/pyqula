@@ -33,7 +33,9 @@ def _triangle_green(h,energies,nk=100,delta=1e-2,gtype="bulk"):
   the Bloch Hamiltonian is Hermitian. The tetrahedra take one broadening
   per call, so the energies are grouped by |Im z|: a sweep at real
   energies is one call and one diagonalization of the mesh, the same
-  numbers as before, and a contour pays one diagonalization per point.
+  numbers as before, and each point of a contour is its own call. The
+  density-matrix contour of an embedding keeps the mesh between those
+  calls (simplexdos.keep_green_mesh), so it diagonalizes the mesh once.
   On the real axis it raises a ValueError that names the energy and the
   delta that were passed: Im z = 0, or the few ulps that are left when the
   imaginary part of the energy cancels delta."""
