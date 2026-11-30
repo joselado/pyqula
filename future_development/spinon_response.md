@@ -545,9 +545,12 @@ and the new code back to back.
   case that needs it: the bare local response of a 2D or 3D lattice with a
   small cell on a mesh beyond about `nk=20`. What changed now is only the
   text: the docstrings and the guide say that the cost of `q=None` grows as
-  the square of the number of k-points. Whether the default `nk=60` of
-  `get_moment_spinchi` should be smaller when `q=None` in 2D is not
-  decided.
+  the square of the number of k-points. The default `nk=60` of
+  `get_moment_spinchi` stays (decided 30 November 2026): it is the default
+  of the whole spin-response family, whose `q=None` calls have the same
+  cost, a smaller one would change every call with a `q` and still cost
+  minutes in 2D and about a day in 3D, and the cause is the pair loop,
+  whose repair is the binned route above.
 - **The modulation of the 36-site example keeps its origin off the
   symmetry points.** The guide points to this example for a cell of 36
   inequivalent sites, and the numbers above belong to this origin. Run
