@@ -28,6 +28,18 @@ Closed in that session, so not repeated here: the fractional charge of a finite 
    one), so a constant onsite shift may loosen it, as it did the DOS. Read, never
    run; measure first. `bug_audit_7.md`, `qtci_dos_green.md`.
 4. Found on 29 November and not fixed:
+   - A partial diagonalization returns the wrong set of levels when a wanted level
+     is degenerate: ARPACK misses copies of it and returns levels further from the
+     shift in their place, with no error. `h.get_bands(num_bands=12)` on a spinful
+     honeycomb 9x9 supercell is 0.68 off at Gamma, and a spinful square 8x8
+     supercell is 0.16 off at a generic k. Every caller of `algebra.arpack_eigh`
+     and `algebra.smalleig` shares it, the occupied states of the sparse topology
+     routines and the non-Hermitian `eigs` calls included. Repaired by stage 1 of
+     `krylov_eigensolver.md` (29 November): every Hermitian site goes through
+     `algebra.partial_eigh`, at `tol=0` with `ncv=4k` and with a completeness check, and
+     the `eigs` sites through `krylov.eigs` with the same settings. Stage 2, an opt-in
+     block solver, is built; the check stays on and ARPACK stays the default
+     (decisions settled 30 November).
    - `Heterostructure.copy()` of a 2D junction keeps a generator
      (`builder.create_generator`) that reads the coupling of the original, so
      `set_coupling` on the copy has no effect. `generate_HT` works around it.

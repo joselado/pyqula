@@ -965,5 +965,33 @@ already reached once.
   one on spin-orbit terms; and the order of work in twelve steps. Four
   decisions are left to the maintainer.
 
+- [`krylov_eigensolver.md`](krylov_eigensolver.md) -- the reflection and
+  plan of 29 November 2026 on writing our own Krylov eigensolver instead of
+  calling ARPACK. Stages 0 to 2 are built. Stage 2 is `solver="block"`, a
+  thick-restart block Lanczos in numpy, opt-in: 0 wrong sets in 400 runs,
+  at 0.96 to 1.02 times the time of ARPACK with the check (N=45000 in 2D,
+  N=10648 in 3D). Stage 1 is `algebra.partial_eigh`, at `tol=0` with
+  `ncv=4k`, with a completeness check on by default (0 wrong sets in 400
+  runs; the check flagged 360 of 360 wrong sets and none of 239 right ones, at
+  32 to 49 solves); a partial diagonalization now takes about twice as long. It found a live wrong number: a partial
+  diagonalization misses copies of a degenerate level (40 of 40 start
+  vectors at `tol=1e-5`; `get_bands(num_bands=)` up to 1.0 t off on
+  symmetric supercells). ARPACK at `tol=0` with `ncv=4k` was right in every
+  case, up to N=3600, so stage 1 is one entry point, those settings and a
+  deflated check, with no new solver; the check flagged 76 of 76 wrong
+  results and no right one, and doubles the solves. Stage 2 is a Hermitian block thick-restart Lanczos
+  with locking and a probe, opt-in: a 70-line prototype was right wherever
+  ARPACK failed, at 0.8 to 2.3 times the solves and 1.5 to 3.5 times the
+  wall time. In 3D the LU is 75% of the time, so speed does not come from the
+  Krylov loop; a Chebyshev filter with no factorization is a later,
+  conditional stage. A warm start along a k-path gave nothing. It has the
+  classification of the ARPACK call sites and the arXiv references. The six
+  decisions are settled (30 November 2026): ARPACK with the check stays the
+  default, the block solver opt-in, stage 4 unbuilt. A later test found that
+  a shift on a level up to rounding (1e-15 off) broke ARPACK in 152 of 324
+  runs. The shift is now always moved by 1e-12 of |m|, and all 324 pass.
+  The block solver still raises in 33 of them, a known limit. The occupied states of the topology code
+  and the non-Hermitian `eigs` sites have the same wrong number.
+
 Related, living elsewhere for historical reasons:
 `documentation/gpu_porting_plan.md` (jax/GPU roadmap).

@@ -4,8 +4,6 @@ import scipy.sparse.linalg as slg
 from scipy.sparse import csc_matrix
 
 
-arpack_tol = algebra.arpack_tol
-arpack_maxiter = algebra.arpack_maxiter
 
 
 def states_generator(h,filt=None,max_waves=None):
@@ -15,9 +13,8 @@ def states_generator(h,filt=None,max_waves=None):
         if max_waves is None: 
             es,wfs = algebra.eigh(hk) # diagonalize all waves
         else:  
-            es,wfs = algebra.arpack_eigh(csc_matrix(hk),k=max_waves,
-                        which="SA",sigma=0.0,tol=arpack_tol,
-                        maxiter=arpack_maxiter) # orthonormal states
+            es,wfs = algebra.partial_eigh(csc_matrix(hk),max_waves,
+                        sigma=0.0,which="below") # orthonormal states
 #        es,wfs = algebra.eigh(hk) # diagonalize all waves
         wfs = np.conjugate(wfs).T
         # now filter positive and negative energies
@@ -58,9 +55,8 @@ def occupied_states(hkgen,k,window=None,max_waves=None,nocc=None):
     ones below zero energy, the ones inside window, or the lowest nocc"""
     hk = hkgen(k) # get hamiltonian
     if max_waves is None: es,wfs = algebra.eigh(hk) # diagonalize all waves
-    else:  es,wfs = algebra.arpack_eigh(csc_matrix(hk),k=max_waves,
-                        which="SA",sigma=0.0,tol=arpack_tol,
-                        maxiter=arpack_maxiter) # orthonormal states
+    else:  es,wfs = algebra.partial_eigh(csc_matrix(hk),max_waves,
+                        sigma=0.0,which="below") # orthonormal states
     wfs = np.conjugate(wfs.transpose()) # wavefunctions
     if nocc is not None: # the lowest nocc states, whatever their energy
         if not 0<nocc<=len(es):

@@ -12,8 +12,6 @@ from . import timing
 from . import algebra
 from . import filesystem as fs
 
-arpack_tol = 1e-5
-arpack_maxiter = 10000
 
 
 from numba import jit

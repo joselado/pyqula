@@ -10,12 +10,8 @@ from numba import jit
 from . import parallel
 
 
-arpack_tol = 1e-5
-arpack_maxiter = 10000
-
-
-
 import numbers
+import warnings
 def isnumber(s):
     return isinstance(s, numbers.Number)
 
@@ -249,7 +245,9 @@ def arpack_eigh(m,k=6,return_eigenvectors=True,v0=None,**kwargs):
 
     The starting vector is a seeded random one unless one is given, see
     smalleig for why neither an unseeded nor a structured one will do.
-    Every other keyword goes to scipy's eigsh."""
+    Every other keyword goes to scipy's eigsh. This is the ARPACK backend
+    of partial_eigh, which sets its tolerance and the size of its Krylov
+    space so that degenerate levels come back whole: call that instead."""
     if v0 is None: v0 = np.random.RandomState(0).randn(m.shape[0])
     if not return_eigenvectors:
         return slg.eigsh(m,k=k,v0=v0,return_eigenvectors=False,**kwargs)
@@ -281,42 +279,46 @@ def rayleigh_ritz(m,vs):
 
 
 
-def smalleig(m,numw=10,evecs=False,e0=0.,tol=arpack_tol):
+def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
+        return_eigenvectors=True,v0=None,check=None):
+    """The k eigenpairs of the Hermitian matrix m nearest to the shift
+    sigma (which="nearest"), just "below" or "above" it, or the "lowest" or
+    "highest" of the spectrum, with orthonormal eigenvectors as columns, in
+    ascending order of energy. Every partial diagonalization of a Hermitian
+    matrix goes through here, see algebratk/krylov.py for the settings and
+    the completeness check that make degenerate levels come back whole"""
+    from .algebratk import krylov
+    return krylov.partial_eigh(m,k,sigma=sigma,which=which,solver=solver,
+            return_eigenvectors=return_eigenvectors,v0=v0,check=check)
+
+
+def smalleig(m,numw=10,evecs=False,e0=0.):
     """
-    Return the smallest eigenvalues using arpack
+    The numw eigenvalues nearest to e0, and with evecs=True the
+    eigenvectors too, as rows
     """
+    # the start vector of ARPACK is a seeded random one (partial_eigh):
+    # an unseeded one makes the vectors returned when num_waves cuts a
+    # degenerate level, and so an LDOS built from them, vary from run to
+    # run; a structured one (all ones) is invariant under the symmetries of
+    # m, so the Krylov space never leaves that symmetry sector and whole
+    # eigenspaces are missed. partial_eigh also makes the vectors of a
+    # degenerate level orthonormal, which the eigs driver that eigsh uses
+    # for a complex matrix does not.
+    from .algebratk import krylov
     m = csc_matrix(m) # sparse matrix
-    # fixed-seed (but still random) starting vector: eigsh defaults to
-    # an unseeded random v0, which reproduces correctly-summed densities
-    # only when num_waves happens to span whole degenerate eigenspaces --
-    # whenever it cuts one in half (common on symmetric lattices), an
-    # unseeded v0 makes the specific eigenvectors returned, and hence
-    # e.g. LDOS built from them, vary run to run for identical input.
-    # A *structured* fixed vector (e.g. all-ones) is the wrong fix: it is
-    # invariant under any exchange/permutation symmetry of m (e.g. two
-    # translationally-equivalent replicas in a supercell), so Lanczos
-    # never leaves that symmetric sector and silently misses whole
-    # antisymmetric-sector eigenspaces -- deterministic but wrong. A
-    # seeded random vector keeps runs reproducible without that blind
-    # spot (probability zero of exact alignment with any symmetry
-    # subspace). That seeding fixes *which* subspace comes back when a
-    # level is cut; arpack_eigh, which puts the same seeded vector in
-    # place, also makes the vectors orthonormal *within* it, which the
-    # eigs driver that eigsh uses for a complex matrix does not.
+    numw = min(numw,m.shape[0]) # more than there are is every state
     try:
-        if not evecs: # eigenvalues only, nothing to orthonormalize
-            return arpack_eigh(m,k=numw,which="LM",sigma=e0,tol=tol,
-                                        return_eigenvectors=False)
-        eig,eigvec = arpack_eigh(m,k=numw,which="LM",sigma=e0,tol=tol)
-        return eig,eigvec.transpose()  # return eigenvectors
-    except:
-        print("Switch to dense")
+        out = partial_eigh(m,numw,sigma=e0,return_eigenvectors=evecs)
+    except (slg.ArpackError,krylov.PartialDiagonalizationError) as error:
         if m.shape[0]>maxsize: raise
-        else:
-            if not evecs: return eigvalsh(todense(m))
-            else:
-                eig,eigvec = eigh(todense(m))
-                return eig,eigvec.transpose() # match the ARPACK branch's convention
+        warnings.warn("the sparse diagonalization failed ("+str(error)+
+                "), so every state of the "+str(m.shape[0])+"-dimensional "
+                "matrix is computed instead")
+        out = partial_eigh(m,numw,sigma=e0,solver="dense",
+                return_eigenvectors=evecs)
+    if not evecs: return out
+    return out[0],out[1].transpose() # eigenvectors as rows
 
 
 
@@ -370,12 +372,14 @@ def sqrtm_rotated(M,positive=True):
 
 
 
-def spectrum_bottom(m,tol=arpack_tol):
+def spectrum_bottom(m,tol=1e-5):
     """
     Return the most negative energy state
     """
     if m.shape[0]>1000: # use arpack 
         m = csc_matrix(m) # sparse matrix
+        # a bound of the spectrum, which a degenerate edge does not change,
+        # so ARPACK directly and at a loose tolerance (not partial_eigh)
         eig,eigvec = slg.eigsh(m,k=3,which="SA",tol=tol)
         return np.min(eig)
     else:

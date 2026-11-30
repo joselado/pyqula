@@ -21,8 +21,7 @@ def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
   if numw is not None: sparse = True
   if h.dimensionality==0:
     if not sparse: vv = algebra.eigh(h.intra)
-    if sparse: vv = algebra.arpack_eigh(csc(h.intra),k=numw,
-            which="LM",sigma=energy,tol=1e-5)
+    if sparse: vv = algebra.partial_eigh(csc(h.intra),numw,sigma=energy)
     vecs = np.array([v for v in vv[1].transpose()])
     if kpoints: return vv[0],vecs,np.array([[0.,0.,0.] for e in vv[0]])
     else: return vv[0],vecs
@@ -49,8 +48,8 @@ def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
         return eigvals,eigvecs
     # sparse Hamiltonians, eigsh may return a different number of
     # eigenstates per k-point, so they are unpacked one by one
-    fk = lambda k: algebra.arpack_eigh(csc(f(k)),k=numw,which="LM",
-            sigma=energy,tol=1e-5) # orthonormal in degenerate levels
+    fk = lambda k: algebra.partial_eigh(csc(f(k)),numw,
+            sigma=energy) # orthonormal, whole degenerate levels
     vvs = parallel.pcall(fk,kp)
     nume = sum([len(v[0]) for v in vvs]) # number of eigenvalues calculated
     eigvecs = np.zeros((nume,h.intra.shape[0]),dtype=np.complex128) # eigenvectors

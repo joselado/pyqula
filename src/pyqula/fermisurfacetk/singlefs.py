@@ -9,8 +9,6 @@ from .. import algebra
 from .. import parallel
 import scipy.sparse.linalg as slg
 
-arpack_tol = 1e-5
-arpack_maxiter = 10000
 
 @keywords.renamed_keywords(info='verbose')
 def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
@@ -110,9 +108,8 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
                 # operator branch below, rather than raise inside scipy
                 es = algebra.eigvalsh(hk)
                 return np.sum(delta/((e-es)**2+delta**2)) # return weight
-            es,waves = slg.eigsh(hk,k=num_waves,sigma=e,
-                    tol=arpack_tol,which="LM",
-                              maxiter = arpack_maxiter)
+            es = algebra.partial_eigh(hk,num_waves,sigma=e,
+                    return_eigenvectors=False) # whole degenerate levels
             return np.sum(delta/((e-es)**2+delta**2)) # return weight
         else: # using an operator
             htmp = h.copy() # make a dummy copy

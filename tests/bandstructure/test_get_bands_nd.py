@@ -35,10 +35,10 @@ def _legacy_get_bands_nd(h, kpath=None, operator=None, num_bands=None,
         h.turn_sparse()
 
         def diagf(m):
-            eig, eigvec = slg.eigsh(m, k=num_bands, which="LM",
-                                     sigma=central_energy,
-                                     tol=bandstructure.arpack_tol,
-                                     maxiter=bandstructure.arpack_maxiter)
+            # the diagonalization of the library, so that the comparison
+            # is of the packing of the rows, not of two eigensolvers
+            eig, eigvec = algebra.partial_eigh(m, num_bands,
+                                               sigma=central_energy)
             if operator is None:
                 return eig
             else:

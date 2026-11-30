@@ -9,8 +9,6 @@ from ..algebra import braket_wAw
 
 # same values as in the Hermitian bandstructure.py, whose arpack branch
 # this one is a copy of
-arpack_tol = 1e-8
-arpack_maxiter = 10000
 
 
 @keywords.renamed_keywords(silent=keywords.silent_alias)
@@ -72,8 +70,8 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
       h = h.copy()
       h.turn_sparse() # sparse Hamiltonian
       def diagf(m):
-        eig,eigvec = slg.eigs(m,k=num_bands,which="LM",sigma=central_energy,
-                                    tol=arpack_tol,maxiter=arpack_maxiter)
+        from ..algebratk import krylov
+        eig,eigvec = krylov.eigs(m,num_bands,sigma=central_energy)
         if operator is None: return eig
         else: return (eig,eigvec)
     # open file and get generator

@@ -506,7 +506,8 @@ def eigenvalues(HT,numeig=10,effective=False,gf=None,full=False):
       effective_central_hamiltonian(HT,write=False)
     heff = HT.heff # store the list of list with central EFF ham
     import scipy.sparse.linalg as lg
-    eig,eigvec = lg.eigs(heff,k=numeig,which="LM",sigma=0.0)
+    from .algebratk import krylov
+    eig,eigvec = krylov.eigs(heff,numeig,sigma=0.0)
     return eig
 
   from scipy.sparse import csc_matrix,bmat
@@ -530,13 +531,16 @@ def eigenvalues(HT,numeig=10,effective=False,gf=None,full=False):
       intrasp[i+1][i] = intra[i+1][i]
   intrasp = bmat(intrasp) # create sparse matrix
   if effective:
-    evals,evecs = lg.eigs(intrasp,k=numeig,which="LM",sigma=0.0)
+    from .algebratk import krylov
+    evals,evecs = krylov.eigs(intrasp,numeig,sigma=0.0)
   if not effective:
     if full:  # full diagonalization
       from scipy.linalg import eigvalsh
       evals = eigvalsh(intrasp.todense())
     else:
-      evals,evecs = lg.eigsh(intrasp,k=numeig,which="LM",sigma=0.0)
+      from . import algebra
+      evals = algebra.partial_eigh(intrasp,numeig,sigma=0.0,
+              return_eigenvectors=False)
   return evals
 
 

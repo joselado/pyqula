@@ -22,8 +22,6 @@ from . import filesystem as fs
 from .fermisurface import multi_fermi_surface
 from .fermisurfacetk.singlefs import fermi_surface
 
-arpack_tol = 1e-5
-arpack_maxiter = 10000
 
 
 
@@ -116,9 +114,8 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
     es_batch,ws_batch = peigh(hks) # batched numba eigh
   for ik,(x,y) in enumerate(xys):
       if not h.is_sparse: evals,waves = es_batch[ik],ws_batch[ik] # eigenvalues
-      else: evals,waves = algebra.arpack_eigh(hk_gen(ks[ik]),
-              k=max(np.abs(nindex))*2,sigma=0.0,tol=arpack_tol,
-              which="LM") # orthonormal in degenerate levels
+      else: evals,waves = algebra.partial_eigh(hk_gen(ks[ik]),
+              max(np.abs(nindex))*2,sigma=0.0) # orthonormal, whole levels
       waves = waves.transpose() # transpose
       epos,wfpos = [],[] # positive
       eneg,wfneg = [],[] # negative
@@ -367,7 +364,8 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
     else: # conventional diagonalization
       if nbands is None: vv = algebra.eigvalsh(hk) # diagonalize k hamiltonian
       else: 
-          vv,aa = slg.eigsh(hk,k=4*nbands,which="LM",sigma=0.0) 
+          vv = algebra.partial_eigh(hk,min(4*nbands,hk.shape[0]),sigma=0.0,
+                  return_eigenvectors=False)
           vv = -np.sort(-(vv[vv<fermi])) # negative eigenvalues
           vv = vv[0:nbands] # get the negative eigenvlaues closest to EF
       return eh_energy(np.sum(vv[vv<fermi]),hk) # sum energies below fermi energy

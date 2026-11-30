@@ -104,7 +104,7 @@ def eigenvalues(u,kS):
 def nearest_eigenstates(u,kS,e,num_bands):
     """The num_bands eigenstates of the ultracell u at kS with energy
     nearest e, as eigenstates() returns them, from ARPACK in shift-invert
-    mode on u.matrix(sparse=True) through algebra.arpack_eigh, which makes
+    mode on u.matrix(sparse=True) through algebra.partial_eigh, which makes
     the vectors of a degenerate level orthonormal. When the cut of
     num_bands splits a degenerate level, the part of it that comes back is
     arbitrary. With num_bands at least the kept states minus one, more than
@@ -117,9 +117,7 @@ def nearest_eigenstates(u,kS,e,num_bands):
         near = np.sort(np.argsort(np.abs(es-e),kind="stable")[0:num_bands])
         return es[near],vs[:,near],U,valid
     H = u.matrix(kS,E,U,valid,sparse=True)
-    # to the precision of the machine, ARPACK's default, and not the looser
-    # algebra.arpack_tol of the band structures
-    es,vs = algebra.arpack_eigh(H,k=num_bands,sigma=e,which="LM")
+    es,vs = algebra.partial_eigh(H,num_bands,sigma=e)
     return es,vs,U,valid
 
 

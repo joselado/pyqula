@@ -21,7 +21,8 @@ def gap_line(h,kpgen,assume_eh = False,sparse=True,nocc=None):
     kp = kpgen(k) # get kpoint
     hk = hk_gen(kp) # generate hamiltonian
     if sparse: 
-      es,ew = lgs.eigsh(csc_matrix(hk),k=4,which="LM",sigma=0.0)
+      es = algebra.partial_eigh(csc_matrix(hk),4,sigma=0.0,
+              return_eigenvectors=False)
     else:
       es = lg.eigvalsh(hk) # get eigenvalues
     if assume_eh: g = np.min(es[es>0.])
@@ -43,7 +44,8 @@ def raw_gap(h,kpgen,sparse=True,nk=100):
     kp = kpgen(k)
     hk = hk_gen(kp) # generate hamiltonian
     if sparse: 
-      es,ew = lgs.eigsh(csc_matrix(hk),k=4,which="LM",sigma=0.0)
+      es = algebra.partial_eigh(csc_matrix(hk),4,sigma=0.0,
+              return_eigenvectors=False)
     else:
       es = lg.eigvalsh(hk) # get eigenvalues
     etot.append(es)

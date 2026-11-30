@@ -152,7 +152,7 @@ def calculate_dos_hkgen(hkgen,ks,ndos=100,delta=None,
     def fun(k): # function to execute
       if parallel.cores==1: tr.iterate() # print the info
       hk = hkgen(k) # Hamiltonian
-      return algebra.smalleig(hk,numw=numw,tol=delta/1e3) # eigenvalues
+      return algebra.smalleig(hk,numw=numw) # eigenvalues
     out = parallel.pcall(fun,ks) # launch all the processes
     es = [] # empty list
     for o in out:

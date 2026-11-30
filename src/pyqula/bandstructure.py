@@ -17,8 +17,6 @@ from .algebra import braket_wAw
 from . import algebra
 
 from .limits import densedimension as maxdim
-arpack_tol = 1e-8
-arpack_maxiter = 10000
 
 
 def berry_bands(h,klist=None,mode=None,operator=None,write=None):
@@ -145,11 +143,10 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
       h = h.copy()
       h.turn_sparse() # sparse Hamiltonian
       def diagf(m):
-        # arpack_eigh rather than eigsh: an operator weight summed over a
-        # degenerate level needs its eigenvectors orthonormal, and eigsh
-        # does not return them so for a complex H(k)
-        eig,eigvec = algebra.arpack_eigh(m,k=num_bands,which="LM",
-                sigma=central_energy,tol=arpack_tol,maxiter=arpack_maxiter)
+        # partial_eigh: the levels nearest to central_energy, whole when
+        # they are degenerate, with orthonormal eigenvectors, which an
+        # operator weight summed over a degenerate level needs
+        eig,eigvec = algebra.partial_eigh(m,num_bands,sigma=central_energy)
         if operator is None: return eig
         else: return (eig,eigvec)
     # open file and get generator
@@ -223,15 +220,10 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
 
 def smalleig(m,numw=10,evecs=False,e0=0.):
   """
-  Return the smallest eigenvalues using arpack
+  The numw eigenvalues nearest to e0, and with evecs=True the
+  eigenvectors as rows, as algebra.smalleig
   """
-  tol = arpack_tol
-  if not evecs: # eigenvalues only
-    return slg.eigsh(m,k=numw,which="LM",sigma=e0,tol=tol,
-                       maxiter=arpack_maxiter,return_eigenvectors=False)
-  eig,eigvec = algebra.arpack_eigh(m,k=numw,which="LM",sigma=e0,
-                                  tol=tol,maxiter=arpack_maxiter)
-  return eig,eigvec.transpose()  # return eigenvectors
+  return algebra.smalleig(m,numw=numw,evecs=evecs,e0=e0)
 
 
 @keywords.renamed_keywords(info='verbose')
@@ -252,8 +244,8 @@ def lowest_bands(h,nkpoints=100,nbands=10,operator = None,
   rows = [] # k index, energy and the operator if any
   if operator is None: # if there is not an operator
     if h.dimensionality==0:  # dot
-      eig,eigvec = algebra.arpack_eigh(csc_matrix(h.intra),k=nbands,
-              which="LM",sigma=0.0,tol=arpack_tol,maxiter=arpack_maxiter)
+      eig,eigvec = algebra.partial_eigh(csc_matrix(h.intra),nbands,
+              sigma=0.0)
       eigvec = eigvec.transpose() # transpose
       iw = 0
       for i in range(len(eig)):
@@ -267,8 +259,8 @@ def lowest_bands(h,nkpoints=100,nbands=10,operator = None,
       for (jk,ik) in enumerate(k):  # ribbon
         hk = hkgen(ik) # get hamiltonians
         gc.collect() # clean memory
-        eig,eigvec = slg.eigsh(hk,k=nbands,which="LM",sigma=0.0)
-        del eigvec # clean eigenvectors
+        eig = algebra.partial_eigh(hk,nbands,sigma=0.0,
+                return_eigenvectors=False)
         del hk # clean hk
         for e in eig: rows.append([jk,e]) # the index, the k-vector used to
                         # be written whole, brackets and all
@@ -281,7 +273,7 @@ def lowest_bands(h,nkpoints=100,nbands=10,operator = None,
       hkgen = h.get_hk_gen() # get generator
       for (jk,ik) in enumerate(k):
         hk = hkgen(ik) # get hamiltonians
-        eig,eigvec = algebra.arpack_eigh(hk,k=nbands,which="LM",sigma=0.0)
+        eig,eigvec = algebra.partial_eigh(hk,nbands,sigma=0.0)
         eigvec = eigvec.transpose() # tranpose the matrix
         if info:  print("Done",ik,end="\r")
         for (e,v) in zip(eig,eigvec): # loop over eigenvectors

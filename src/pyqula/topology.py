@@ -17,8 +17,6 @@ from . import algebra
 from . import parallel
 from numba import jit
 
-arpack_tol = algebra.arpack_tol
-arpack_maxiter = algebra.arpack_maxiter
 
 
 

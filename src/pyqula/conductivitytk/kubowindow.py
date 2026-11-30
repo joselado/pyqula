@@ -176,7 +176,7 @@ def _sparse_near_fermi(ws,k,nb,na):
     while True:
         if kk>=ws.n-1: # ARPACK cannot, all the bands instead
             e,U = dlg.eigh(m.toarray())
-        else: e,U = algebra.arpack_eigh(m,k=kk,which="LM",sigma=0.)
+        else: e,U = algebra.partial_eigh(m,kk,sigma=0.)
         below = np.nonzero(e<0.)[0]
         above = np.nonzero(e>=0.)[0]
         if (len(below)>=nb and len(above)>=na) or kk>=ws.n-1:
