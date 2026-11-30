@@ -34,6 +34,11 @@ import jax.numpy as jnp
 
 from ..htk import eigenvectorsjax as evjax
 
+# Every product asks for Precision.HIGHEST, as in bsetk/chebyshevjax.py:
+# without it jax runs a float32 product on an Ampere card in TF32, and the
+# density matrix in single precision came out 3e-5 off instead of 1e-7
+_HI = jax.lax.Precision.HIGHEST
+
 _DTYPES = {"single": np.complex64, "double": np.complex128}
 _REAL_DTYPES = {"single": np.float32, "double": np.float64}
 
@@ -47,17 +52,18 @@ def _dm_chunk(ms,dirs,kbloch,kfull,ds,fermi,delta):
     the Bloch sum uses; kfull keeps all three components, which is what the
     hopping-direction phases use -- exactly the split the numba kernels
     make between the generator and full_dm_batch_d_vectorized."""
-    phases = jnp.exp(1j*2*jnp.pi*(kbloch@dirs.T)) # (nk,nhop)
-    hk = jnp.einsum("kh,hij->kij",phases,ms) # the Bloch Hamiltonian
+    phases = jnp.exp(1j*2*jnp.pi*jnp.matmul(kbloch,dirs.T,precision=_HI)) # (nk,nhop)
+    hk = jnp.einsum("kh,hij->kij",phases,ms,precision=_HI) # the Bloch Hamiltonian
     es,ws = jnp.linalg.eigh(hk)
     # the Fermi function, written as a sigmoid so that a level far from
     # the Fermi energy saturates instead of overflowing: delta is ~1e-6 by
     # default, so es/delta reaches the exponential's limit routinely
     occ = jax.nn.sigmoid(-(es-fermi)/delta) # (nk,n)
     # the k-resolved density matrix, before the direction phases
-    dmk = jnp.einsum("kia,ka,kja->kij",jnp.conjugate(ws),occ.astype(ws.dtype),ws)
-    kd = jnp.exp(1j*2*jnp.pi*(kfull@ds.T)) # (nk,nd) hopping-direction phases
-    return jnp.einsum("kd,kij->dij",kd,dmk)
+    dmk = jnp.einsum("kia,ka,kja->kij",jnp.conjugate(ws),occ.astype(ws.dtype),ws,
+            precision=_HI)
+    kd = jnp.exp(1j*2*jnp.pi*jnp.matmul(kfull,ds.T,precision=_HI)) # (nk,nd) phases
+    return jnp.einsum("kd,kij->dij",kd,dmk,precision=_HI)
 
 
 def full_dm_gpu(ms,dirs,ks,ds,fermi=0.0,delta=1e-7,prec="double"):
