@@ -818,7 +818,13 @@ the shifted one; with the Fermi level in a degenerate shell, the density
 matrix of the shifted H at that level is up to 0.5 electrons off. The loop
 does not see this, because LaggedFermi takes the level from the shifted
 expansion itself. A user who calls the function alone and builds a density
-matrix at its level does see it.
+matrix at its level does see it. Repaired on 30 November 2026 (f2825722): the
+search now moves the level by the Fermi level of the shifted expansion until
+that expansion holds the filling to 1e-9 per state, two or three more traces.
+On the 66-site flake the miss was 0.40 and 0.51 electrons at filling 0.25
+(npol 200 and 400), 0.28 and 0.35 at 16/66 and about 0.2 at filling 0.3, away
+from a degenerate shell, and is now below 1e-6
+(`tests/scf/test_kpm_fermi_shifted_charge.py`).
 
 A finite T costs more than before in the Fermi search, 2 to 4 s at T=0.05
 and npol=800 on one core, against nothing at the default T=1e-7.
