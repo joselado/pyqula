@@ -152,7 +152,9 @@ class Heterostructure():
        get_tmatrix) is made to mean exactly what the attribute means.
        The copy is shallow: nothing downstream mutates the leads, and a
        deepcopy of them would cost more than the calculation it
-       precedes."""
+       precedes. So the copy shares its blocks, Hl, Hr, and for a 2D
+       junction central_hamiltonians and build_kwargs, with this junction,
+       and an in-place edit of them reaches both; use copy() to edit."""
        from copy import copy
        out = copy(self) # shallow, the matrices are shared
        out.delta = delta # the only thing that changes
