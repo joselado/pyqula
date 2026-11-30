@@ -31,7 +31,9 @@ from .quadrature import adaptive_quad_batch
 # site agrees to within an O(ht.delta) artifact that converges away linearly
 # with the broadening (9.4e-2 -> 9.5e-3 -> 9.5e-4 relative as ht.delta goes
 # 1e-3 -> 1e-4 -> 1e-5, at transparency 0.1, converged in nmax and in both
-# sides' quadrature). The reported signature is reproduced -- exactly, and
+# sides' quadrature; most of it was the empty bath of the comment
+# _sink_lesser below, and with its lesser part it is 2.8e-3 -> 2.8e-4 ->
+# 2.8e-5). The reported signature is reproduced -- exactly, and
 # only -- by detuning the central site as `hc.intra + eps*identity` instead
 # of `eps*tauz`: that is not particle-hole symmetric, so it is not a BdG
 # Hamiltonian and the BTK/scattering-matrix reference formula it was being

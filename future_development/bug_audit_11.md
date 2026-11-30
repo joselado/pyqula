@@ -96,7 +96,18 @@ inside the error of the method at that broadening: G(0.1375) at delta =
 0.080, from 15% (before) and 18% (after) above it at delta=1e-3, and the two
 differ by 2.3e-3, 6.5e-4, 1.9e-4, linear in delta. At this point the
 broadening of the leads dominates the error, and the repair does not reduce
-it; what it removes is the dependence on nmax and the wrong sign. The distance of the N-S slope from the Andreev
+it; what it removes is the dependence on nmax and the wrong sign. The kappa
+the guide quotes behaves the same way: at eV=0.1375 it is 1.918662, 2.002186,
+2.028345 before and 1.891296, 1.991627, 2.024909 after at delta = 1e-3, 3e-4,
+1e-4, so the shift of 0.027 at delta=1e-3 is a fifth of the change of kappa
+itself between delta=1e-3 and 1e-4, and both go to about 2.03, the Andreev
+value 2 within the error of the secant. The junction with a central region
+gains: a dot detuned by 0.5 tauz at transparency 0.1, V=0.3, against the
+static bias reference, is off by 2.84e-3, 2.85e-4, 2.85e-5 at delta = 1e-3,
+1e-4, 1e-5 after, against the 9.4e-2, 9.5e-3, 9.5e-4 recorded in
+`documentation/keldysh_sideband_decimation_plan.md` and the header of
+`current.py` before, so most of that "O(delta) artifact" was this sink. The
+header and the docstring of the scaling test now say so. The distance of the N-S slope from the Andreev
 conductance, 1.1e-2 at delta=1e-4 and 1.2e-3 at delta=1e-5, is the Dynes
 broadening of the leads and is the same for both.
 

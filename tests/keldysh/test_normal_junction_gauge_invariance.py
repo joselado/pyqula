@@ -161,7 +161,9 @@ def test_central_region_agreement_improves_with_smaller_broadening():
     systematic error" report that had this case rejected, so it is asserted
     rather than left as a comment: the disagreement must fall by at least
     ~5x for a 10x smaller broadening (measured: 9.4e-2 -> 9.5e-3 -> 9.5e-4
-    for delta = 1e-3, 1e-4, 1e-5 at transparency 0.1).
+    for delta = 1e-3, 1e-4, 1e-5 at transparency 0.1 before the broadening
+    of the Floquet sites got its lesser part, 2.8e-3 -> 2.8e-4 -> 2.8e-5
+    after).
 
     Deliberately run at low transparency, where the current is small and the
     same absolute artifact is largest in relative terms -- the regime the
