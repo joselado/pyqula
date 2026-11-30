@@ -901,8 +901,8 @@ at N=1e5: the memory and time of `splu` against the filter for 20 and for
    when the whole suite passes with it as the default, it agrees with an
    independent code, and it has been used on real workloads for a while.
 5. Whether a comparison against PRIMME or SLEPc may be written in a tracked
-   file, or stays internal. Settled with the same answer: internal, as the
-   comparison against KITE is, outside the tracked files.
+   file, or stays internal. Settled with the same answer: internal, outside the
+   tracked files.
 6. Stage 4 only on a concrete need. Settled with the same answer: not
    built. The time is in the solves and not in the loop (a block solver in
    numpy at 0.96 to 1.02 times ARPACK), so numba would make a second
