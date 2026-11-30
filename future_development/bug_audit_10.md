@@ -48,7 +48,39 @@ set to c=0.2 gives 0.080363 (a fresh junction at 0.2), the original at
 `tests/transport/test_2d_junction_copy.py` fails on the old tree in all
 four tests. A 2D N-S junction with a central barrier (onsite 2.5) gives
 the didv of the same junction built without pairing on its normal branch
-at c=0.2 and 0.4, to every printed digit.
+at c=0.2 and 0.4, to every printed digit. This changes one behaviour: an
+edit of `ht.Hl`, `ht.Hr` or `ht.central_hamiltonians` after `build` now
+reaches the k-slices, and an edit of the lead object passed to `build`
+does not, since `build` stores copies. `with_delta` stays a shallow copy,
+so it shares `Hl`, `Hr`, `central_hamiltonians`, `build_kwargs` and the
+1D blocks with the original, and an in-place edit of `with_delta(...).Hl`
+reaches the original. Its two callers do not edit: `kappa.py` calls it on
+the two branches, which are deep copies, and `smatrix.py` only reads. A
+deep copy there would copy the leads at every call with a new `delta`, so
+it is recorded in the docstring and not changed.
+
+A review of c6311cb2 found two more gaps, fixed in 142dc125. The normal
+branch removed the pairing from `Hl`, `Hr` and the central Hamiltonians
+but not from the coupling matrices given to `build` (`right_coupling=`,
+`left_coupling=`), which the deleted wrapper had cleaned with every block
+of the slice: a 2D N-S junction with a `right_coupling` with electron-hole
+entries gave a normal-branch dI/dV 0.29 off the junction built without
+pairing in the review's case, and 0.379693 against 0.371603 in the case
+of the test. `_remove_junction_pairing`
+now cleans them in `build_kwargs` too. And the slices carried only `delta`
+and the coupling scales, so `extra_delta_*` and the model selfenergy
+(`use_minimal_selfenergy`, `minimal_selfenergy_gamma`) set on a 2D junction
+did nothing; this predates c6311cb2. `builder.slice_settings` lists every
+setting of the object that the selfenergies and the Green's functions of a
+1D junction read, and `junction_at_k` copies them. The interpolated
+selfenergy is among them, and a slice with it raises as a 1D junction
+does ("not maintained anymore"). `tests/transport/test_2d_junction_slices.py`
+checks a 2D junction against the k-average of 1D junctions built by hand
+(central part with extra broadenings, the model selfenergy, two central
+cells with `coupling=` and `scale_left_coupling=`), the coupling matrix
+with pairing, and pairing only in the central part. The first three fail
+on the tree before 142dc125; the last two, coverage the review asked for,
+pass there too.
 
 `generate_HT` rebuilds the junction as `build(f(ht.Hl), f(ht.Hr))` and copies
 only `delta`. It drops the central region, `extra_delta_*`, the self-energy
@@ -272,7 +304,11 @@ branch) raises an error that blames unconverged Floquet sidebands.
   superconducting tip were recomputed and hold at their precision (8).
 - `set_coupling` on a copy of a 2D junction, and the `delta` of
   `with_delta`, now reach its 1D junctions at each k; `generate` of a 1D
-  junction raises `ValueError` (1).
+  junction raises `ValueError` (1). An edit of `ht.Hl`, `ht.Hr` or
+  `ht.central_hamiltonians` after `build` reaches the k-slices (1).
+- `extra_delta_*` and the model selfenergy set on a 2D junction reach its
+  k-slices, and the normal branch of kappa removes the pairing from the
+  coupling matrices given to `build` (1).
 
 ## Checked and consistent
 
