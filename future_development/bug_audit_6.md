@@ -590,3 +590,44 @@ Nambu copy with s-wave 0.2. We ran it on the CPU and on the card.
   at this smearing.
 
 No finding.
+
+### A converged paired KPM loop agrees with the exact engine at a fixed chemical potential
+
+We converged the same Nambu mean field with `get_mean_field_hamiltonian`
+(exact diagonalization, `tol=5e-6`) and with
+`get_mean_field_hamiltonian_kpm` (`tol=1e-5`) at `npol` 400, 800 and 1600,
+both on the mesh $n_k=8$ from the same s-wave guess, and compared the
+charge per cell, counted by hand from the eigenvectors of the converged
+Hamiltonian on that mesh, the pairing amplitude (the largest entry of the
+anomalous block) and the energy. The two models are the spinful
+triangular lattice with $U=-1.5$, and the square lattice with Rashba 0.3,
+an exchange (0.05,0.03,0.04) and $U=-2$, which mixes singlet and triplet
+pairing.
+
+At a fixed chemical potential (`fermi=-1.5` and $-1.3$) the KPM loop
+converges onto the exact one, and the difference closes with `npol`:
+
+| model | `npol` | $\Delta_{\rm KPM}-\Delta_{\rm exact}$ | charge | energy |
+|---|---|---|---|---|
+| triangular, $\Delta=0.1152$ | 400 | $-1.9\times10^{-4}$ | $5\times10^{-5}$ | $2.5\times10^{-7}$ |
+| | 800 | $-2.6\times10^{-5}$ | $7\times10^{-6}$ | $2.4\times10^{-7}$ |
+| | 1600 | $-1.6\times10^{-6}$ | $-2\times10^{-7}$ | $2.4\times10^{-7}$ |
+| square with Rashba, $\Delta=0.3147$ | 400 | $-1.1\times10^{-5}$ | $9\times10^{-7}$ | $3\times10^{-8}$ |
+| | 800 | $-2.6\times10^{-6}$ | $3\times10^{-7}$ | $3\times10^{-8}$ |
+| | 1600 | $-1.5\times10^{-6}$ | $3\times10^{-7}$ | $3\times10^{-8}$ |
+
+The last digits are at the tolerance of the two loops. So the paired KPM
+loop is right.
+
+At a filling the two engines hold different things, by design: the exact
+engine holds the charge of the paired state (`superscf.BdGFermiLevel`),
+while the KPM loop keeps the Fermi level of the normal state
+(`LaggedFermi.shift`), as `tetrahedron_density_matrix.md` records under
+"Not touched". On the square model with Rashba at `filling=0.3`, the
+exact state holds 0.6000 electrons per cell with $\Delta=0.2505$, and the
+KPM state 0.6402, 0.6418 and 0.6424 at the three `npol`, with
+$\Delta=0.2912$, 0.2925 and 0.2930. So the difference, 0.042 in the
+charge and 17% in the pairing, does not close with `npol`, and the KPM
+energy is lower by $10^{-3}$ because it is at another charge. Whether the
+KPM loop should hold the charge of the paired state too is the open
+question of that record; we only measured its size.
