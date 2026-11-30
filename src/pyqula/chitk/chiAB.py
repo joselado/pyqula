@@ -15,7 +15,8 @@ def chiAB(h,q=None,nk=60,**kwargs):
         return chiAB_q(h,q=q,nk=nk,**kwargs)
     else:
         qs = h.geometry.get_kmesh(nk=nk) # get the kmesh
-        if kwargs.get("integration","grid")=="triangle" and \
+        if keywords.canonical(kwargs.get("integration","grid"),
+                _integrations)=="triangle" and \
                 kwargs.get("eigen",None) is None:
             # every q of the mesh takes its bands at k+q from the same
             # diagonalization of the k-mesh, done once on first use
