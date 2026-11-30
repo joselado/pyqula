@@ -139,6 +139,9 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
 
 ## Pending decisions
 
+- Whether the Keldysh current is read at the weak link instead of one cell
+  inside the left lead, which moves every current with a superconducting
+  left lead by about Delta/t per cell (`bug_audit_11.md`, 6).
 - Whether a nested adaptive density matrix for small gaps is wanted, and whether a
   quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
   measured on 30 November 2026, nothing built).
