@@ -568,7 +568,7 @@ $v=W/2$, so a `V=` would have to halve it, as the BSE does in the other
 direction. A function `Vr` of two positions cannot carry a spin- or
 orbital-resolved $W$, so it is not a way around it.
 
-### The jax density matrix in single precision is accurate to float32
+### The jax density matrix in single precision ran in TF32 on the card (repaired)
 
 `dmtk/fulldmjax.full_dm_gpu` with `prec="single"`, which no caller inside
 the package requests, against the same routine in double precision and
@@ -577,19 +577,32 @@ directions (0,0), (1,0), (0,1) and (1,-1), at $\delta=10^{-7}$ and
 $10^{-2}$. The models are a gapped spinful honeycomb (Rashba 0.3, exchange
 (0.2,0.1,0.3), mass 0.4), its $4\times4$ supercell (64 orbitals), the
 same without the mass and with the Fermi level at 0.37 (a metal), and a
-Nambu copy with s-wave 0.2. We ran it on the CPU and on the card.
+Nambu copy with s-wave 0.2.
 
-- Double precision agrees with `full_dm` to $4\times10^{-16}$ on both.
-- Single precision is off by $7\times10^{-8}$ to $2\times10^{-7}$ in the
-  largest entry, the size of the float32 rounding, on every model and at
-  both smearings. The trace moves by at most $2.4\times10^{-7}$ on 64
-  orbitals, and the density matrix stays Hermitian to $10^{-8}$.
+- Double precision agrees with `full_dm` to $6\times10^{-16}$, on the CPU
+  and on the card.
+- On jax's CPU backend single precision is off by $7\times10^{-8}$ to
+  $2\times10^{-7}$ in the largest entry, the size of the float32 rounding,
+  and the trace moves by at most $2.4\times10^{-7}$ on 64 orbitals.
+- On the card, with `gpu.set_gpu(True)`, it was off by $1.9\times10^{-5}$
+  to $4.0\times10^{-5}$ on every model, and the trace of the supercell by
+  $10^{-4}$. A first run with the card visible but without the switch gave
+  the CPU numbers to the last digit, so it never ran on the device: the
+  switch is what moves jax there. With
+  `jax_default_matmul_precision="highest"` the error falls to
+  $1\times10^{-7}$ to $4\times10^{-7}$, so the cause is the TF32 that jax
+  uses for a float32 product on an Ampere card, the same as finding 2 of
+  the BSE checks in `bug_audit_5.md`.
 - On the metal at $\delta=10^{-7}$ no level of the mesh sits within the
   float32 error of the Fermi level, so no occupation flips; a mesh that
   puts a level there would flip it, which is what single precision means
   at this smearing.
 
-No finding.
+Repair: every product of `_dm_chunk`, the phases included, asks for
+`Precision.HIGHEST`, as `bsetk/chebyshevjax.py` does.
+`tests/densitymatrix/test_density_matrix_gpu_single.py` bounds the
+single-precision error by $2\times10^{-6}$; on the card it fails on
+`e2bb317d` and passes after the change.
 
 ### A converged paired KPM loop agrees with the exact engine at a fixed chemical potential
 
@@ -707,3 +720,37 @@ of the Kane-Mele zigzag ribbon reaches 1.4796, just below the Dirac
 velocity of graphene, $\frac32 t a_{cc}=1.5$ in units where the
 first-neighbor distance is 1, which is what the Cartesian velocity of #11
 should give; per unit cell it would have been 0.854.
+
+### constraints=["no_magnetism"] and its in-plane variants are right, where the mesh lets a paramagnet converge
+
+Without spin-orbit coupling the antiferromagnet of the Hubbard model has
+the same energy and moment along any axis, so the in-plane variants have
+an exact oracle in the free loop. On the spinful honeycomb lattice ($U=3$,
+half filling, $n_k=6$) and the $2\times2$ square lattice ($U=2.5$,
+$n_k=8$), from two random guesses:
+
+- `no_inplane_magnetism` gives $m_x=m_y=0$ to $10^{-17}$, the whole moment
+  along $z$, $|m|=0.449322$ (honeycomb) and 0.481822 (square), and
+  `no_offplane_magnetism` gives $m_z=0$ to $10^{-16}$ with the same $|m|$.
+  Both agree with the free loop in $|m|$ to $10^{-6}$ and in the energy to
+  $1.5\times10^{-6}$, which is the tolerance of the loop.
+- `no_magnetism` and the pair `["no_inplane_magnetism",
+  "no_offplane_magnetism"]` give the same energy to $10^{-15}$ and
+  $|m|<2\times10^{-16}$, on the honeycomb lattice at $n_k=7$ and 8. Below
+  the instability ($U=1.5$, $n_k=7$) the free loop finds the paramagnet
+  by itself, and `no_magnetism` gives its energy to $10^{-11}$.
+
+Where `no_magnetism` does not converge, the mesh is the cause. On the
+honeycomb lattice at $n_k=6$ the mesh holds the Dirac points, a
+degenerate level exactly at the Fermi energy, and the loop does not
+converge at any $U$ we tried, down to 0.5. The free loop on the same mesh
+converges, but only by breaking the spin symmetry on that level, to a
+moment of 0.065 at $U=0.5$ and 0.076 at $U=1$, far below the instability,
+which on $n_k=7$ gives a paramagnet to $10^{-6}$. The half-filled square
+lattice has its Fermi surface on the mesh at every $n_k$ we tried (5, 7,
+8), and `no_magnetism` does not converge there either. This is the
+partly filled shell of a metal at $T=10^{-7}$, the case
+`tetrahedron_density_matrix.md` and the record of the fractional charge
+describe, and not the constraint: the constraint only removes the one way
+the free loop has out of the shell. No finding; a mesh that avoids the
+level, or a temperature, is the way to run it.
