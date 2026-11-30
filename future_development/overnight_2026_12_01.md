@@ -1,0 +1,83 @@
+# The night of 30 November to 1 December 2026
+
+Work on `future_development/open_items.md` while the maintainer was away, on the branch
+`overnight-2026-11-30`. Every run went to the GPU workstation, at four threads, under the
+load of other jobs, so only ratios of times are meaningful. The design decisions were taken
+by a Fable agent, as the maintainer asked, and every physics change had a second reading by
+a Fable agent that was given the diff and not the conclusion. Each item below says what was
+measured, what changed and where the details are.
+
+## Wrong numbers that were repaired
+
+- **The standalone KPM Fermi level** (`get_fermi4filling_kpm`, item 4 of `open_items.md`).
+  It read the filling on the expansion of H, while a density matrix at that level is the one
+  of H - mu, whose expansion has its own scale. On the 66-site flake the charge of that
+  density matrix was 0.2 to 0.5 electrons off, also away from a degenerate shell. The level
+  is now refined on the expansion of the shifted H, to 1e-9 per state, in three to five more
+  traces. The second reading found that the refinement walked the level away at a filling of
+  0 or 1 (to -+1586 on a chain), ran out of steps in single precision, and refined a Nambu
+  level on a matrix the density matrix does not use. The level now stays in the window of
+  the first expansion, the loop stops when a step reduces the error by less than 10, and a
+  Nambu level is not refined. `sparse_kpm_mean_field.md` has the numbers.
+- **The qtci mean-field density matrix under a constant onsite shift** (item 3). It
+  interpolated the raw band energies, and a shift of 100 took its error against the
+  triangle from 1e-8 to 2.3e-7 on a square metal and from 5.5e-9 to 1.0e-6 on a honeycomb
+  one. The energies are now centred per band and scaled as one family, as in the qtci DOS,
+  and the error stays at or below 1.5e-8 for every shift. When every band is flat the
+  centred energies were then rounding noise, interpolated at rank 20 to 47; a flat band is
+  now set to its middle, as `qtci_fields` already did. `qtci_dos_green.md`.
+- **The magnetic mean-field constraints on a cell with more than one site.** `no_magnetism`,
+  `no_inplane_magnetism` and `no_offplane_magnetism` rewrote only the spin block of an
+  orbital with itself, so the spin-dependent Fock term of an intersite interaction on the
+  A-B bond of honeycomb stayed (1.2e-2 against 0.14 onsite, for V1=1 on a ferromagnet), and
+  with V1 alone the constraint did nothing. Every spin block is now projected, through
+  conjugation by the Pauli matrices.
+- **The copy of a 2D junction** (`bug_audit_10.md`, finding 1). The k-slices were built by
+  a closure over the junction it was built for, so a copy read the coupling of the original.
+  `Heterostructure.generate(k)` is now a method that builds the slice from the junction
+  itself, and the workaround in the kappa routine is gone. The kappa of the superconducting
+  tip of the transport page was recomputed and holds at the quoted digits.
+
+## Performance
+
+- **The density-matrix contour of a 3D embedding** (item 6). Each contour point diagonalized
+  the whole mesh again, and the lower half of the contour repeated the upper one. The mesh
+  of the tetrahedra is now kept for the contour, and the Green's function of each point is
+  one matrix product per energy. On a 32-orbital cell at nk=12 the contour went from 131 s
+  to 10 s, with the same density matrix to 4e-16; on a 4-orbital cell at nk=40 from 60 s to
+  about 19 s. A shortcut that leaves the tetrahedra for the plain mesh mean far from the
+  real axis was measured and declined: it changes the density matrix by the size of the
+  tetrahedron error, 1e-4 to 1e-3, and a contour that mixes two integrands loses the
+  cancellation around it. `qtci_dos_green.md`, `bug_audit_7.md`.
+- **The Green's function cache of `LocalProbe`** (item 11) is bounded at 2 GB of arrays.
+
+## Checked and found right
+
+- **The real-space Chern marker of a Chern superconductor** (item 1): 0.247 against -2 and
+  3.74 against 4 are the finite size of small islands with small gaps (0.034 for the first
+  model on honeycomb). An independent marker in plain numpy agrees to 1e-12, and the Nambu
+  marker of a normal state is exactly twice the normal one. `bug_audit_6.md`.
+- **The examples `examples/1d/current_haldane`, `current_antihaldane` and
+  `ribbon_velocity`** (item 18). They print no numbers, so they were checked against
+  invariants. The Haldane edge currents are opposite at the two edges and the antichiral
+  ones equal, exactly even across the ribbon (1e-16); the Haldane ones are odd only to 5%,
+  which is the noise of the random k-points of `integration="grid"`. The velocity operator
+  of the Kane-Mele ribbon equals dE/dk on every Kramers pair, with the ratio
+  sqrt(3)/(2 pi) = 0.2757 constant to 1e-6, so the velocity is Cartesian.
+
+## Decided
+
+- **The default nk=60 of `get_moment_spinchi`** stays: it is the default of the whole
+  spin-response family, a smaller one would still cost minutes in 2D and a day in 3D, and
+  the repair is the binned local response. `spinon_response.md`.
+- **What the magnetic constraints remove on a bond.** The constraints remove every spin part
+  of the mean field, the Fock renormalization of a spin-orbit hopping included. Keeping the
+  part that is even under time reversal, Im(b_i) of each spin component b_i (x) sigma_i, was
+  built and tried. On honeycomb with real hoppings, V1=3, filling 0.3, nk=12 and a
+  ferromagnetic guess, the run under that `no_magnetism` grew an imaginary spin-dependent
+  bond term of 1e-2 from nothing and ended with a moment of 2.78e-3 on both sites, which is
+  0.8/288, the fraction 0.8 of one level at the Fermi energy over the 288 sites. The split
+  is not a symmetry projection: it keeps the imaginary part of the charge component, which
+  is odd under time reversal, and a common phase of a bond turns a magnetic term into a part
+  the split keeps. The spin-blind constraint ends at a moment below 1e-6. Open, not built: a
+  full time-reversal projection, which also removes Im(b_0), under a name of its own.

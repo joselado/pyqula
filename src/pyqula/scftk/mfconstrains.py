@@ -74,7 +74,10 @@ def _spin_components(m):
 # block of an orbital with itself: the spin-dependent Fock term of an
 # intersite interaction sits on the block between two different orbitals,
 # and on a cell with more than one site (the A-B bond of honeycomb) a
-# remover of the diagonal blocks left it in place
+# remover of the diagonal blocks left it in place. They remove every spin
+# part of the mean field, the Fock renormalization of a spin-orbit hopping
+# included. Keeping the part even under time reversal was tried and lets a
+# moment survive (future_development/overnight_2026_12_01.md)
 def remove_magnetism_spinful(m):
     """Keep only b0 of every spin block"""
     mx,my,mz = _spin_components(m)
