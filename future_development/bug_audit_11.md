@@ -235,7 +235,7 @@ tolerance in its Andreev checks, which is why it did not show.
 
 ## Candidates, seen by reading or run only in part
 
-- `symmetrytk/pointgroup.py:76` (`spin_matrix`): the spin rotation is built
+- `symmetrytk/pointgroup.py:71` (`spin_matrix`): the spin rotation is built
   from `as_rotvec`, whose angle is folded into [0, pi], so an operation of
   angle above pi gets minus the spin matrix of the power it stands for.
   Run: D(C3) = diag(0.5+0.866i, 0.5-0.866i), while D(C3)^2 =

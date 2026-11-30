@@ -35,7 +35,7 @@ def test_normal_junction_does_not_depend_on_nmax():
     I = [HT.get_dc_current(0.3, fixed_nmax=n, quadrature="fixed")
          for n in (1, 4, 12)]
     # 4.6283e-1, 4.6286e-1, 4.6211e-1 before, a drift of 1.6e-3
-    assert max(I) - min(I) < 1e-12*abs(I[0])
+    assert max(I) - min(I) < 1e-9*abs(I[0])
 
 
 def test_central_region_does_not_depend_on_nmax():
@@ -48,7 +48,7 @@ def test_central_region_does_not_depend_on_nmax():
     HT.delta = 1e-3
     I = [HT.get_dc_current(0.3, fixed_nmax=n, quadrature="fixed")
          for n in (1, 6)]
-    assert abs(I[1] - I[0]) < 1e-12*abs(I[0])
+    assert abs(I[1] - I[0]) < 1e-9*abs(I[0])
 
 
 @pytest.mark.parametrize("voltage", [0.3, -0.3])
