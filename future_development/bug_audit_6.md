@@ -436,5 +436,39 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
 Item 18 of `open_items.md` lists the checks above that no sweep had run. On
 1 December 2026 we ran them on the workstation, each against an oracle that
 shares no code with what it checks, against `e2bb317d`. The BSE ones are
-recorded in `bug_audit_5.md`, under "The checks of 1 December 2026". This
-section is filled in as the runs come back.
+recorded in `bug_audit_5.md`, under "The checks of 1 December 2026". The scripts
+lived in a session scratchpad; each entry says what was run and what it
+printed.
+
+### The Nambu ring entropies agree with the exact ground state
+
+We compared `entanglement_entropy` of a Bogoliubov-de Gennes Hamiltonian
+with two oracles. The first is the exact many-body ground state of the same
+ring or torus in Fock space, built with a Jordan-Wigner string, with the
+reduced density matrix of region A taken by hand. The second is the
+Gaussian formula on a real-space BdG torus that we build from the normal
+hoppings of `h.get_dict()` and our own onsite singlet
+Delta c^\dagger_\uparrow c^\dagger_\downarrow+{\rm h.c.}1 Our Deltanreproduces the BdG spectrum of `add_swave` at a generic  ^{-15}1
+
+- A Rashba chain (Rashba 0.3, exchange (0.1,0.2,0.15), onsite 00.5
+  s-wave 0.3), rings of 4 and 5 cells, region of two cells: pyqula gives
+  1.5055958 and 1.6210633, the many-body state the same to ^{-15}1
+- A square lattice with Rashba 0.4 and an in-plane exchange
+  (0.12,0.05,0.06), so that (k)\neq E(-k) the parallel momentum
+  \parallel with 0k_\parallel a nontrivial way, onsite
+  00.4 s-wave 0.4. On tori of \times2 \times2 (12 and 16
+  modes, so ^{16}) the mean over \parallel 1.0449411
+  and 1.0264891 per parallel cell, and the many-body state the same to
+  \times10^{-15}1
+- The spinful Haldane model on the honeycomb lattice (=0.1 Rashba
+  0.2, exchange (0.1,0.05,0.08), onsite 0.3, s-wave 0.3), on tori of
+  \times6 \times8 against the Gaussian formula: 1.5285487
+  and 1.5421547, the same to \times10^{-14} with a smallest BdG level
+  of 0.037.
+
+So the halving of the Nambu entropy and the sum over the parallel momenta
+are right, also when (k)\neq E(-k)1 The entropy at a single
+\parallel not physical alone, since its hole block belongs to
+0k_\parallel on the square model it gives 1.3225672 at
+\parallel=0.25 at 0.75, the same number, as it should. No
+finding.
