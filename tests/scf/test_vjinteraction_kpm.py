@@ -171,10 +171,9 @@ def test_get_mean_field_hamiltonian_kpm_still_works_for_spinless_hamiltonian():
     combination fell through to Vinteraction(integration="kpm"), which
     does not accept "kpm" at all.
 
-    load_mf=False: Vinteraction_kpm's SCF loop otherwise tries to
-    warm-start from a cached MF.pkl in the cwd, which may be incompatible
-    (different shape) with this Hamiltonian if left over from an unrelated
-    run. mf="random" (meanfield.guess's Hermitian random mode) was chosen
+    load_mf=False: until 30 November 2026 Vinteraction_kpm's SCF loop
+    otherwise tried to warm-start from a cached MF.pkl in the cwd; it is
+    the default now, and is kept explicit. mf="random" (meanfield.guess's Hermitian random mode) was chosen
     when densitydensity_kpm.py's own mf=None guess was still non-Hermitian;
     that guess is random_hermitian_guess now, so it no longer matters for
     this dispatch-only test."""

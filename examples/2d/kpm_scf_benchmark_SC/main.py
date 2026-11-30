@@ -30,10 +30,6 @@ from pyqula import geometry
 
 common = dict(tol=1e-4, mix=0.5, maxiter=150, verbose=0,
               return_total_energy=True)
-# load_mf only exists in the KPM engine, which otherwise starts from a
-# stale MF.pkl left in the directory; the exact engine (VJinteraction)
-# never reads that file and refuses the keyword
-kpm_only = dict(load_mf=False)
 
 
 def run_case(label, build_h, nk=8, npol=600, seed=None, kpm_maxerror=None,
@@ -47,7 +43,7 @@ def run_case(label, build_h, nk=8, npol=600, seed=None, kpm_maxerror=None,
     if seed is not None: np.random.seed(seed)
     h_kpm = build_h()
     t0 = time.time()
-    kpm = dict(common, **kpm_only)
+    kpm = dict(common)
     if kpm_maxerror is not None: kpm["tol"] = kpm_maxerror
     hkpm, ekpm = h_kpm.get_mean_field_hamiltonian_kpm(nk=nk, npol=npol,
             **kpm, **kwargs)

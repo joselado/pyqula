@@ -7,12 +7,12 @@ keywords only. So both raised TypeError at the first cell, and their only
 caller, scfclass.setup_interaction(mode="Coulomb"), raised it too. The
 maintainer chose to delete them, with kanemele.add_kane_mele_old, which
 added the coupling only to the cells that already had a hopping. An
-interaction mode that is not there is now refused with the accepted ones.
+interaction mode was then refused with the accepted ones, and scfclass
+itself, with no caller left, was removed later.
 """
 
 import pytest
 
-from pyqula import geometry
 from pyqula import kanemele
 from pyqula import meanfield
 from pyqula import scftypes
@@ -29,11 +29,7 @@ def test_the_old_kane_mele_is_gone():
     assert not hasattr(kanemele, "add_kane_mele_old")
 
 
-@pytest.mark.parametrize("mode", ["Coulomb", "fastCoulomb"])
-def test_a_coulomb_mode_is_refused_with_the_accepted_ones(mode):
-    scf = scftypes.scfclass(geometry.chain().get_hamiltonian())
-    with pytest.raises(ValueError, match="accepted ones") as err:
-        scf.setup_interaction(mode=mode)
-    accepted = str(err.value).split("accepted ones")[1]
-    assert "Coulomb" not in accepted
-    assert "'V'" in accepted
+def test_the_old_scf_object_is_gone():
+    """scfclass, the only caller of the Coulomb modes, had no caller
+    left and was removed with scftk/updatescf.py"""
+    assert not hasattr(scftypes, "scfclass")

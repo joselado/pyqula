@@ -55,7 +55,10 @@ def _scf(integration, seed):
     is seeded too, for the same qtci run every time"""
     np.random.seed(seed)
     random.seed(seed)
-    scf = Vinteraction(_h0(), V1=-1.5, filling=0.3, nk=8, mf=None,
+    # tol is the old default 1e-5 per matrix entry, 16 times larger per
+    # site for the 4x4 Nambu mean field of one site: at the default 1e-5
+    # per site the slow tail of this loop needs 1083 iterations
+    scf = Vinteraction(_h0(), V1=-1.5, filling=0.3, nk=8, mf=None, tol=1.6e-4,
             integration=integration, load_mf=False, write=False, verbose=0)
     assert scf.converged
     return scf

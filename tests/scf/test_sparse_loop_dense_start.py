@@ -3,9 +3,10 @@ interaction, the density matrix and the mean field are csr matrices. A
 dense starting mean field, from an MF.pkl that a dense run left in the
 directory or from an mf= dictionary, used to stay dense: the mixing of a
 dense and a sparse matrix is dense, so the loop computed on dense matrices
-from then on, and the convergence check averaged the change over all n^2
-entries instead of the stored ones, which weakened maxerror by about
-nnz/n^2. The starting mean field is now made csr, so the loop is the one
+from then on, and the convergence check measured the change of a dense
+matrix and not the change per stored entry of the sparse loop (until 30
+November 2026 a mean over all n^2 entries, which weakened maxerror by about
+nnz/n^2). The starting mean field is now made csr, so the loop is the one
 it runs from the same guess given as csr."""
 import numpy as np
 import pytest
@@ -37,10 +38,10 @@ def _spy(monkeypatch):
     compares are both sparse"""
     calls = []
     diff_mf = densitydensity.diff_mf
-    def spy(a, b):
+    def spy(a, b, *args):
         calls.append(all(issparse(m) for m in list(a.values())
             + list(b.values())))
-        return diff_mf(a, b)
+        return diff_mf(a, b, *args)
     monkeypatch.setattr(densitydensity, "diff_mf", spy)
     return calls
 

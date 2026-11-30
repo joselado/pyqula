@@ -412,64 +412,6 @@ def guess(h,mode="ferro",fun=None):
   return _guesses[mode](h,h0,fun,mode)
 
 
-from .algebra import braket_wAw
-#from numba import jit
-
-#@jit
-def expectation_value(wfs,A,phis):
-  """Return the expectation value of a set of wavevectors"""
-  out = 0.0j
-  for (p,w) in zip(phis,wfs):
-    out += braket_wAw(w,A)*p
-  return np.conjugate(out) # return value
-
-
-
-
-def enforce_pwave(mf):
-  """Enforce pwave symmetry in a mean field Hamiltonian"""
-  for key in mf: mf[key] = np.array(mf[key]) # dense matrix
-  for key in mf:
-#    print(mf[key],type(mf[key]))
-    n = mf[key].shape[0]//4 # number of sites 
-    dm = tuple([-di for di in key]) # the opposite matrix
-    for i in range(n): # loop over positions
-      for j in range(n): # loop over positions
-        for (ii,jj) in [(1,2),(0,3),(2,1),(3,0)]:
-          mf[key][4*i+ii,4*j+jj] = (mf[key][4*i+ii,4*j+jj] - mf[dm][4*j+ii,4*i+jj])/2.
-  return mf
-
-
-def enforce_eh(h,mf):
-  """Enforce eh symmetry in a mean field Hamiltonian"""
-  from .superconductivity import eh_operator
-  eh = eh_operator(h.intra) # get the function
-  for key in mf: mf[key] = np.array(mf[key]) # dense matrix
-  mfout = dict()
-  for key in mf:
-    mkey = (-key[0],-key[1],-key[2])
-    mfout[key] = (mf[key] - eh(mf[mkey].conj().T))/2.
-  return mfout
-
-
-
-def broyden_solver(scf):
-    """Broyden solver for selfconsistency"""
-    scf.mixing = 1.0 # perfect mixing
-    scf.iterate() # do one iteration
-    x0 = scf.cij # get the array with expectation values
-    def fun(x): # function to solve
-        scf.cij = x # impose those expectation values
-        scf.cij2v() # update mean field
-        scf.iterate() # perform an iteration
-        return scf.cij - x # difference with respect to input
-    from scipy.optimize import broyden1,broyden2,anderson
-#    x = anderson(fun,x0)
-    x = broyden1(fun,x0,f_tol=1e-7) # broyden solver
-    scf.cij = x # impose those expectation values
-    scf.cij2v() # update mean field
-    scf.iterate() # perform an iteration
-    return scf # return scf
 
 
 

@@ -51,9 +51,10 @@ def test_superconducting_energy_per_atom_matches_in_a_supercell(tmp_path,
     Hamiltonian -- giving a total energy per atom that changed with the
     supercell size (caught via this exact check).
 
-    It runs in an empty directory with a fixed seed: the loop reads MF.pkl
-    from the working directory by default, and a stale one there is what
-    once made it pass from the repository root and fail elsewhere."""
+    It runs in an empty directory with a fixed seed: the loop read MF.pkl
+    from the working directory by default until 30 November 2026, and a
+    stale one there is what once made it pass from the repository root and
+    fail elsewhere."""
     monkeypatch.chdir(tmp_path)
     np.random.seed(0)
     g = geometry.bichain()

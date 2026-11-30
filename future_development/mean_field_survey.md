@@ -1,0 +1,241 @@
+# What can still be improved in the mean field, 30 November 2026
+
+The maintainer asked whether anything about the self-consistent mean field can be
+improved or fixed. In the following we first list what the audit records already
+leave open for the mean field, then what this survey found that no record has. The
+survey was made at `f55ca77`. It read the main loops of `scftk/densitydensity.py`
+and `scftk/spinspin.py`, the helpers of `meanfield.py` and `scftypes.py`, and ran
+one probe. The new findings were repaired the same day, at the maintainer's
+request; the section "Repaired" at the end says how, and what it measured.
+
+## Already recorded as open
+
+These are in `open_items.md` with the measurements in the record each one names.
+They are repeated here only as pointers, so that the mean field has one list.
+
+- The qtci density matrix of the mean field interpolates the raw band energies,
+  without the `centred=` that the qtci DOS needed. Read, never run
+  (`open_items.md` item 3).
+- The KPM mean field has a second fixed point held by the Chebyshev broadening, on
+  the 66-state honeycomb flake (`sparse_kpm_mean_field.md`, item 4).
+- `get_fermi4filling_kpm` called alone expands the unshifted Hamiltonian, so in a
+  degenerate shell its density matrix is up to 0.5 electrons off. The loop itself
+  does not see it (`sparse_kpm_mean_field.md`).
+- The jax Newton solvers: `kick_steps=60` was tuned on one system, and
+  `newton_krylov` crawls on damped steps (`bug_audit_3.md`).
+- The exact mean field on the 66-state flake stalls at a residual of 5e-6
+  (`sparse_kpm_mean_field.md`).
+- How far a fractional charge should reach beyond the normal-state mean field
+  (`sparse_kpm_mean_field.md`).
+- Never run: `constraints=["no_magnetism"]` and its in-plane variants, a converged
+  paired KPM loop, the jax density matrix in single precision (`bug_audit_6.md`).
+- A Broyden or Anderson step in `_run_anisotropic_scf` would remove the need to
+  tune `mix` by hand (`guide_figures_followups.md`).
+
+## The dense convergence check gets weaker as the system grows
+
+This is the one finding of the survey that gives wrong numbers. The plain loop of
+`generic_densitydensity` and the loop of `_run_anisotropic_scf` (every spinful
+`h.get_mean_field_hamiltonian()`) stop when `diff_mf` is below `tol`. For a dense
+mean field, `diff_mf` is the mean of the change over all $N^2$ entries of each
+matrix (`scftk/densitydensity.py`, `diff_mf`). A Hubbard $U$ mean field has about
+$2N$ nonzero entries, the onsite and the spin-flip ones, so the mean is diluted by
+roughly $N/2$, meaning that the change per entry allowed at `tol=1e-5` grows
+linearly with the number of orbitals.
+
+`mean_field_tolerance_probe.py` measures it on spinful honeycomb islands, with
+$U=2$ at half filling from an antiferromagnetic guess. It converges each island at
+`tol=1e-5` and at `tol=1e-10` and compares the local moments.
+
+| sites | iterations at 1e-5 | largest entry change at the stop | largest error of a moment |
+|---|---|---|---|
+| 36 | 35 | 1.0e-3 | 1.1e-3 |
+| 144 | 22 | 5.3e-3 | 4.6e-3 |
+| 324 | 16 | 1.8e-2 | 9.8e-3 |
+
+The number of iterations falls as the island grows, which is the dilution and not
+faster physics: at `tol=1e-10` the three islands take 125, 144 and 147
+iterations. A local moment of 0.75 is then wrong in its second digit at 324
+sites, and the loop reports `converged=True`.
+
+The shipped example `examples/0d/scf` (576 sites, $U=1$, ferromagnetic guess) is
+milder. At `tol=1e-5` its largest moment is 0.6637 and at `tol=1e-8` it is 0.6642,
+and the moments differ by at most 1.3e-3. The error depends on how slowly the
+loop approaches its fixed point, not only on the size, so a small error on one
+example does not bound it on another.
+
+The two earlier records that touch `diff_mf` do not cover this. The sparse branch
+was changed in `sparse_kpm_mean_field.md` to average over the stored entries,
+exactly because of this dilution, and kept the dense branch "as before" without
+measuring it. `tetrahedron_density_matrix.md` ("The norms of the solvers") calls
+the three norms of the solvers deliberate, but compares them on an 8 x 8 matrix at
+fixed size, so the growth with size was not part of that decision.
+
+What a repair could be, for the maintainer to choose:
+
+- Average a dense matrix over its nonzero pattern, as the sparse branch does, for
+  instance over the entries where either mean field is above a small fraction of
+  its largest entry. This keeps `tol` per entry, so the meaning of `tol` stays
+  what the sparse loop already uses.
+- Use the largest change of any entry, the max-norm that the scipy solvers and
+  `scf.residual` already report. This makes all loops hold the same number, at
+  the price of more iterations for a bulk mean field where many entries move.
+- Keep the check and scale the default `tol` with the size. This is a gate on the
+  system size, and the maintainer has rejected a measured size threshold
+  before in favour of fixing the slow operation itself, so it is listed only
+  for completeness.
+
+Any of the first two makes large dense loops take more iterations, so tests with
+a fixed `maxiter` and the timings in the guide may move.
+
+## A spinless and a spinful mean field treat MF.pkl differently
+
+`generic_densitydensity` (every spinless `h.get_mean_field_hamiltonian()`, and
+the qtci and triangle routes) has `load_mf=True` by default, so it starts from an
+`MF.pkl` left in the working directory by an earlier run of the same shape, and
+it writes one. `VJinteraction`, the spinful route, neither reads nor writes the
+file and refuses `load_mf=` with a `TypeError`. So the same call depends on the
+working directory for a spinless Hamiltonian and not for a spinful one. The write
+side is already recorded in `audit_open_decisions.md`; the read side is not. The
+choice is whether `load_mf` should default to `False` everywhere, or be accepted
+by `VJinteraction` too.
+
+## Code with no caller
+
+None of these is reached by a public call, and since 15 November 2026 the
+maintainer's rule is that such code can be deleted without a decision. They were
+not deleted here.
+
+- `scftk/mixing.py`, the class `Mixing`, whose only use is a commented line in
+  the plain loop of `generic_densitydensity`.
+- `meanfield.broyden_solver`, whose only use is a commented line in
+  `scftypes.py`. `solver="broyden_mixing"` is the working Broyden step.
+- `meanfield.enforce_pwave`, with no caller.
+- `scftypes.scfclass` and `scftk/updatescf.py`, the old SCF object. Its only
+  caller is `tests/scf/test_removed_coulomb_interaction.py`, which checks that
+  `setup_interaction` refuses a Coulomb mode. The class itself was not read or
+  run by this survey, so whether it still works is not known. `bug_audit_9.md`
+  lists `updatescf.py` as reached only from it.
+
+## Smaller items
+
+- The guess of `generic_densitydensity` loads `MF.pkl` inside a bare `except:`,
+  so a corrupt file falls back to a random guess, as intended, but so does a
+  `KeyboardInterrupt` during the load. `except Exception:` is enough.
+- `tests/scf/test_hubbardscf_collinear_constraint.py` still names the deleted
+  `scftypes.hubbardscf` in its docstring. The test itself calls
+  `meanfield.hubbardscf`, which exists.
+
+## Repaired
+
+The maintainer chose the repairs on 30 November 2026: "normalize to number of
+sites" for the check, then "fix also the other items", with `load_mf=False` as the
+default for `MF.pkl`.
+
+**The check per site.** For a dense matrix `diff_mf` now sums the modulus of the
+change over the entries and divides by the number of sites (`number_of_sites`, the
+electron states over the spin degeneracy), and the three loops that call it pass
+it. The sparse branch keeps its mean over the stored entries, which was already
+intensive and was measured against the floor of single precision of the KPM loop
+(`sparse_kpm_mean_field.md`); dividing it by the sites instead would make it
+stricter by the number of stored entries per site and could put the default `tol`
+at that floor. The same probe, on the repaired code:
+
+| sites | iterations at 1e-5 | largest entry change at the stop | largest error of a moment |
+|---|---|---|---|
+| 36 | 74 | 9.0e-6 | 8.5e-6 |
+| 144 | 85 | 9.9e-6 | 2.1e-5 |
+| 324 | 85 | 2.0e-5 | 4.8e-5 |
+
+The largest change of an entry at the stop is now `tol` at every size, and the
+number of iterations no longer falls as the island grows. The error of a moment
+still grows slowly, from 8.5e-6 to 4.8e-5, because the slowest mode of the map
+becomes slower in a larger island. This is the convergence rate and not the
+check. The price is more iterations at the default `tol`, 2 to 5 times more on
+these islands, and 1.3 to 1.7 times more at `tol=1e-10`.
+
+**MF.pkl.** `load_mf` defaults to `False` in `generic_densitydensity` and in
+`generic_densitydensity_kpm`, and `VJinteraction` accepts it (its jax route refuses
+it). One helper, `load_cached_mf`, reads the file, checks the shape and returns
+`None` when the file is missing, unreadable or of another shape, which replaces
+the two bare `except:` blocks. The spinful loop still writes no `MF.pkl`. The five
+KPM benchmark examples lost their `kpm_only = dict(load_mf=False)` workaround.
+
+**Code with no caller.** Deleted: `scftk/mixing.py`, `scftk/updatescf.py`,
+`scftypes.scfclass` with the helpers only it used, and `meanfield.expectation_value`,
+`enforce_pwave`, `enforce_eh` and `broyden_solver`. `scftypes.py` keeps
+`selfconsistency` and `guess`, which 18 examples call. The docstring of the test that
+named the deleted `scftypes.hubbardscf` was corrected.
+
+Tests: `tests/scf/test_mean_field_tolerance_per_site.py` (the check reads the same
+at 10, 100 and 1000 sites, and a 36-site island at the default `tol` is within 1e-4
+of the converged moments, 1.1e-3 before) and `tests/scf/test_load_mf_default.py`.
+
+## What the per-site check changed in the suite
+
+The check per site is stricter than the old mean by the matrix dimension squared over
+the number of sites, n²/N: 4N for a spinful mean field and 16N for a Nambu one. So
+the same `tol` is stricter also for a small cell, 4 times for one spinful site and 16
+times for one Nambu site, and not only for a large one. A `tol` set close to the floor
+of a loop can no longer be reached. Twelve tests that pass on HEAD failed on the
+working tree, and so did the new KPM `load_mf` test, whose parameters were wrong. We
+ran each case on both trees at the old `tol` and at the `tol`
+converted by n²/N, and they fall into three groups.
+
+**An early stop hid a different answer.** These tests passed because the loop stopped
+before it reached the state it was converging to.
+
+- `test_island_hubbard_scf`: the recorded -2.99749 was 2.5e-3 from the converged
+  moment, -2.9999999998, which both trees give at a tight `tol`. It is re-recorded.
+- `test_ansatz_holds_the_uniform_chain` (spinon): with `hold="phases"` the two-site
+  cell leaves the uniform chain, a saddle point, for the dimers at -J/4 per site.
+  HEAD does the same at `tol=1e-9`. The test passed because the loop stopped at
+  iteration 23, near the saddle. It now holds the uniform family with
+  `hold="pattern"`.
+- `test_polarized_chain_converges_with_a_small_temperature` (SzSz): its reference at
+  nk=40 has the same pair of states at the Fermi level as nk=60 and nk=100, and at
+  the default T it locks into a two-cycle from iteration 50 on, on HEAD as well. It
+  passed because the loop stopped at iteration 31. The reference is now taken at
+  T=1e-2 too.
+- `test_sc_gap_vs_temperature_is_bcs_like_and_mesh_independent`, now
+  `..._solves_the_gap_equation_on_every_mesh`: the gap equation
+  on the same mesh gives Tc = 0.5002 Delta(0) at nk=20, 60 and 200, so T=Delta(0)/2
+  is at Tc. The exact gap there is 0.031 (nk=20) and 0.037 (nk=60). The 0.078 and
+  0.109 measured before were stops in the critical slowing down, and the asserted
+  gap of more than 0.05 Delta(0) does not exist. The test now compares the loop with
+  the gap equation at T = Delta(0)/4, 0.4 Delta(0) and 3 Delta(0)/4. The curve is
+  mesh independent because two k-points sit exactly at the Fermi level on every one
+  of these meshes, so r = tanh(r Delta(0)/2T), a two-level gap equation and not the
+  flat-density BCS one. `bug_audit_2.md` and `bug_audit_4.md` still quote the old
+  numbers as they were measured then.
+
+**A `tol` set at an old floor.** We converted these by n²/N, so the loop stops where it
+stopped before: the spiral of `tests/magnon/test_realspace_tdhf.py` (factor 4L²), the
+Weiss field of `tests/spinon/test_spinon_bond_rpa.py` (8, a slow tail that falls like
+the iteration count to the power -1.5), `test_qtci_bdg_random_guess.py` (16, the slow tail
+needs 1083 iterations at the default) and the exact loop of
+`test_fractional_filling.py` (132).
+
+**The KPM loop shares its `tol` between two measures.** `generic_densitydensity_kpm`
+stops when both the change of the field and the filling error of its lagged Fermi
+level are below `tol`. On the 33-site flake of `test_fractional_filling.py` at 400
+polynomials, the field wanders between 1e-4 and 1e-2 per site and never settles,
+while the charge bound needs a filling error below 7.6e-5. HEAD stopped there after
+73 iterations, because its field change was diluted 132 times and the filling error
+was not. No single `tol` does both now, so the KPM half of that test runs a fixed 400
+iterations and asserts the charge. This is left open: a `tol` above the floor of the
+field also loosens the charge. No keyword was added for it.
+
+All five KPM benchmark examples run. `examples/2d/kpm_scf_benchmark` needed
+`maxiter=400` instead of 150: its exact loop on the spinful honeycomb, 8 times stricter
+per site, reached 1.15e-4 against `tol=1e-4` at the old cap. The U case there now
+agrees between the exact and the KPM loop to 6.9e-7 in energy, 9.5e-6 before.
+
+Of the other 20 examples that set `tol` or `maxiter` for a mean field, one failed:
+`examples/1d/spin_stiffness`, where the spiral at the smallest angle, 0.011, relaxes
+slowly and needs 1004 iterations at `tol=1e-4` per site, as many as HEAD needs at the
+equivalent 2.5e-5. Its `maxiter` is now 3000.
+The mean-field snippets of nine guide pages (mean field, exchange, pseudofermions,
+superconductivity, Hamiltonian, excitons, ultracell, topological invariants, spin
+response) were run in order. All run, except the first one in a field on the
+pseudofermion page, which also fails on HEAD from its random guess, as that page says.

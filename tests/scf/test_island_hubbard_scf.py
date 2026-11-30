@@ -25,6 +25,11 @@ def test_scf_graphene_island_antiferro_magnetization_matches_reference(tmp_path,
     Recorded a second time when get_magnetization's default changed from
     the mean-field exchange field to the moment it induces; the value here
     is now the summed moment, which points against the applied field.
+
+    Recorded a third time on 30 November 2026, when the convergence check
+    became per site: -2.99749 was an early stop of the loop, and both the
+    old and the new code give -2.9999999998 at a tight tol (1e-12 per
+    matrix entry, 1e-10 per site), and -2.99998 at the default.
     """
     monkeypatch.chdir(tmp_path)
     g = islands.get_geometry(name="honeycomb", n=2, nedges=3, rot=0.0)
@@ -36,4 +41,4 @@ def test_scf_graphene_island_antiferro_magnetization_matches_reference(tmp_path,
     # -3.0 along y, i.e. opposing the +0.4 y Zeeman field, as a moment
     # must. The field here is along y, the one component whose sign
     # spectrum.ev used to flip, so this doubles as a check on that
-    assert np.isclose(np.sum(m), -2.9974891228532368, atol=1e-4)
+    assert np.isclose(np.sum(m), -2.9999999997738223, atol=1e-4)

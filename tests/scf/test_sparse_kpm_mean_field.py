@@ -255,7 +255,8 @@ def test_the_change_of_a_sparse_mean_field_is_measured_per_stored_entry():
     it holds, so that the same change on every site reads the same at any
     size; averaged over all N^2 entries it shrank as 1/N, and at 10^5
     sites a loop stopped after its first iteration. A dense mean field is
-    averaged over every entry, as before"""
+    summed over its entries and divided by the number of sites, so it
+    reads the same at any size too"""
     from scipy.sparse import identity
     from pyqula.scftk.densitydensity import diff_mf
     def change(n, sparse):
@@ -263,7 +264,8 @@ def test_the_change_of_a_sparse_mean_field_is_measured_per_stored_entry():
         b = a.copy()
         b.setdiag(0.2)
         if not sparse: a, b = a.toarray(), b.toarray()
-        return diff_mf({(0, 0, 0): a}, {(0, 0, 0): b})
+        return diff_mf({(0, 0, 0): a}, {(0, 0, 0): b}, n) # n spinless sites
     assert abs(change(10, True) - 0.1) < 1e-12
     assert abs(change(10000, True) - 0.1) < 1e-12
-    assert abs(change(10, False) - 0.01) < 1e-12
+    assert abs(change(10, False) - 0.1) < 1e-12
+    assert abs(change(1000, False) - 0.1) < 1e-12

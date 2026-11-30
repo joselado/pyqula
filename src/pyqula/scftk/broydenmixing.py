@@ -4,8 +4,8 @@
 # Section III.E is the exact recipe implemented below).
 #
 # This is NOT the same thing as scipy's broyden1/broyden2 (already wired in
-# elsewhere in this package, e.g. densitydensity.py's solver="broyden1",
-# meanfield.py's broyden_solver): those are single-secant, full-memory,
+# elsewhere in this package as densitydensity.py's solver="broyden1"):
+# those are single-secant, full-memory,
 # unregularized root-finders on x-F(x)=0. This module instead treats the
 # last `m` SCF steps as SIMULTANEOUS secant conditions (a multisecant form of
 # Broyden's second/"bad" method, MSBB), Tikhonov-regularizes the resulting

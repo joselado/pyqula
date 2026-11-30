@@ -24,9 +24,15 @@ def test_polarized_chain_converges_with_a_small_temperature(nk):
     at T close to zero their occupations jump to 1 and 0, which feeds back
     the opposite current, so the plain loop oscillates forever at the
     default T. A small T smooths the occupations: the loop must converge
-    to the same fully polarized state as at nk=40, where the default T
-    converges, with the same moment and energy per site."""
-    ref, occ_ref = _polarized_chain(40, 1e-7)
+    to the same fully polarized state as at nk=40, with the same moment
+    and energy per site.
+
+    nk=40 has the same pair at the Fermi level (16 electrons), so its
+    reference is taken at the same T. Before 30 November 2026 it was
+    taken at the default T, and it passed only because the loop stopped
+    at iteration 31: at a tighter tol, the old code included, it locks
+    into the same two-cycle from iteration 50 on."""
+    ref, occ_ref = _polarized_chain(40, 1e-2)
     scf, occ = _polarized_chain(nk, 1e-2)
     assert ref.converged and scf.converged
     assert np.allclose(occ_ref, [0.0, 0.4], atol=1e-6) # fully polarized

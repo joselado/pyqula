@@ -8,9 +8,8 @@ from pyqula import meanfield
 @pytest.mark.slow
 def test_hubbardscf_no_inplane_magnetism_constrains_to_z(tmp_path, monkeypatch):
     """Regression check for the collinear-Hubbard examples migrated off
-    the legacy scftypes.hubbardscf (whose get_udxc step has an explicit
-    `raise # nor working anymore`, so it always crashed): the modern
-    meanfield.hubbardscf plus constraints=["no_inplane_magnetism"] is the
+    the legacy Hubbard loop of scftk/hubbard.py (since deleted, whose
+    get_udxc step always crashed): meanfield.hubbardscf plus constraints=["no_inplane_magnetism"] is the
     replacement for the old collinear=True kwarg. Check the constrained
     SCF actually keeps the mean-field magnetization along z (in-plane
     Mx, My close to zero) while the unconstrained run does not have to."""

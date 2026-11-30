@@ -384,8 +384,8 @@ def diff_mf_vec(x0, x1):
     """Largest entry of |x0-x1|: the SCF residual max|step(x)-x| every
     solver in solve_scf compares with maxerror. It used to be the mean,
     which let fixed_point report converged=True with a residual ~8x
-    maxerror. (The numpy engine's diff_mf is a sum over directions of
-    per-direction means, a different measure again)"""
+    maxerror. (The numpy engine's diff_mf is the change per site, or per
+    stored entry of a sparse matrix, summed over directions)"""
     return float(jnp.max(jnp.abs(x0 - x1)))
 
 

@@ -125,13 +125,30 @@ def mix_mf(mf,mf0,mix=0.8):
 
 
 
-def diff_mf(mf0,mf):
-    """Difference mean fields: the mean modulus of the change of each
-    matrix, summed over the directions. A dense matrix is averaged over
-    all its entries, and a sparse one over the entries the two mean fields
-    hold, so that a sparse mean field is measured per entry whatever its
-    size: averaged over all N^2 entries, most of them zero, a change of 0.1
-    on every diagonal entry of 20,000 orbitals reads 1e-5"""
+def number_of_sites(h):
+    """Number of sites of a Hamiltonian: its electron states (without the
+    Nambu doubling) over the spin degeneracy. Read once per loop, since
+    get_dict copies a Hamiltonian that is not multicell"""
+    n = h.get_dict()[(0,0,0)].shape[0] # an Embedding has no intra
+    if h.has_eh: n //= 2 # the Nambu doubling
+    return n//2 if h.has_spin else n
+
+
+def diff_mf(mf0,mf,nsites):
+    """Difference mean fields, summed over the directions. A dense matrix
+    is measured by the modulus of its change summed over its entries and
+    divided by nsites, the number of sites, and a sparse one by the mean
+    over the entries the two mean fields hold. When the mean field holds a
+    fixed number of entries per site, as a short-range interaction gives,
+    both stay finite as the system grows (a change on every one of the
+    N^2 entries, as a random guess or an all-pairs Vr has, reads N times
+    more). The mean over all N^2 entries of a dense matrix
+    did not: a Hubbard mean field holds about 2N of them, so tol was
+    loosened by about N/2, and at tol=1e-5 a spinful Hubbard island of
+    324 sites stopped with its local moments 1e-2 away from the fixed
+    point (future_development/mean_field_survey.md). Averaged over all
+    N^2 entries, a change of 0.1 on every diagonal entry of 20,000
+    orbitals read 1e-5"""
     from scipy.sparse import issparse
     out = 0.0 # initialize
     for key in mf: # loop
@@ -141,7 +158,7 @@ def diff_mf(mf0,mf):
             stored = abs(held[0])
             for m in held[1:]: stored = stored + abs(m) # either one holds
             out += abs(d).sum()/max(1, stored.nnz)
-        else: out += np.mean(np.abs(d)) # over every entry
+        else: out += np.sum(np.abs(d))/nsites # per site
     return out # return
 
 
@@ -196,6 +213,22 @@ def random_hermitian_guess(v,shape,scale=1.0):
     return mf
 
 
+def load_cached_mf(h0):
+    """The mean field stored in MF.pkl in the working directory, or None
+    when there is no such file, it cannot be read, or its matrices do not
+    have the shape of h0's. Read only with load_mf=True"""
+    if not os.path.exists(mf_file): return None
+    try: mf = inout.load(mf_file)
+    except Exception: return None # an unreadable file is no guess
+    if not isinstance(mf,dict) or not mf_matches_hamiltonian(h0,mf):
+        return None
+    from scipy.sparse import issparse
+    if not getattr(h0,"is_sparse",False): # a dense loop stays dense, also
+        # with a file that a sparse run wrote
+        mf = {d: m.toarray() if issparse(m) else m for (d,m) in mf.items()}
+    return mf
+
+
 def mf_matches_hamiltonian(h0,mf):
     """True if every matrix in a candidate mean-field dict has the shape
     h0's own hopping matrices do. Used to validate a mean field loaded
@@ -209,7 +242,7 @@ def mf_matches_hamiltonian(h0,mf):
     downstream with an opaque failure (an "inhomogeneous shape" error deep
     inside Bloch-matrix construction) far from the actual cause. Checking
     shapes directly instead is exact, not just "usually works"."""
-    n = h0.intra.shape[0]
+    n = h0.get_dict()[(0,0,0)].shape[0] # an Embedding has no intra
     for m in mf.values():
         if np.shape(m) != (n,n): return False
     return True
@@ -607,7 +640,7 @@ def manual_stop(scf,ite,residual):
 @mean_field_names
 def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         tol=1e-5,callback_mf=None,callback_dm=None,
-        load_mf=True,compute_cross=True,compute_dd=True,verbose=1,
+        load_mf=False,compute_cross=True,compute_dd=True,verbose=1,
         compute_anomalous=True,compute_normal=True,info=False,
         maxiter=1000,
         T=1e-7, # temperature
@@ -625,8 +658,9 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     given.
 
     write: False keeps the converged mean field out of MF.pkl in the
-    working directory. With load_mf=True an MF.pkl already there is still
-    read as the starting guess.
+    working directory. load_mf=True starts from an MF.pkl already there
+    when no mf is given and its shape fits; the default False never reads
+    it, so a result does not depend on the working directory.
 
     fermi_level: None, or an object that sets the chemical potential of
     each Hamiltonian from one extra unknown x of the loop, such as
@@ -649,14 +683,8 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     h1.nk = nk # store the number of kpoints
     h1.temperature = T # and the smearing, which observables read it at
     if mf is None: # no mean field given
-      try:
-          if load_mf:
-              mf = inout.load(mf_file) # load the file
-              if not mf_matches_hamiltonian(h0,mf): # see if compatible
-                  raise ValueError("cached MF.pkl shape does not match this Hamiltonian")
-          else: raise
-      except:
-          mf = random_hermitian_guess(v,h1.intra.shape)
+        if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
+        if mf is None: mf = random_hermitian_guess(v,h1.intra.shape)
     elif type(mf)==str:
         from ..meanfield import guess
         mf = guess(h0,mode=mf) # overwrite
@@ -725,20 +753,17 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     if solver=="plain":
       if mix is None: mix = 0.3 # default linear mixing
       do_scf = True
-#      from .mixing import Mixing
-#      Mxg = Mixing() # initialize
       ite = 0 # start counter
+      nsites = number_of_sites(h1) # the check is per site
       x = 0. # the unknown of fermi_level
       while do_scf:
         scf = f(mf,x) # new vector
         mfnew = scf.mf # new vector
         t0 = time.perf_counter() # time
-        diff = diff_mf(mfnew,mf) # mix mean field
+        diff = diff_mf(mfnew,mf,nsites) # change per site
         if fermi_level is not None: # the charge is held as well
             diff = max(diff,scf.fermi_residual)
             x = scf.x_next # an already damped step
-#        mix = Mxg.get_mix(diff) # add error
-#        print("Mixing",mix)
         mf = mix_mf(mfnew,mf,mix=mix) # mix mean field
         if callback_mf is not None: # redefine mean-field if necessary
             mf = callback_mf(mf) # callback for the mean field
@@ -746,7 +771,6 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         if verbose>1: print("Time in mixing",t1-t0)
         if verbose>0: 
             print("ERROR in the SCF cycle",ite,diff)
-        #print("Mixing",dmix)
         if diff<maxerror: 
             scf = f(mfnew,x) # last iteration, with the unmixed mean field
             # the charge of this last density matrix is checked again: it
@@ -805,13 +829,13 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         # when the largest entry of fsol is below f_tol (the max-norm over
         # the real and imaginary parts of every entry), broyden_mixing when
         # the L2 norm of the same vector is below tol, and the plain loop
-        # when diff_mf, the mean modulus of the change of each matrix
-        # summed over the directions, is below maxerror. So for one entry
-        # of an n x n matrix that changes by delta the plain loop reads
-        # delta/n^2 and the other two delta, and for every entry of nd
-        # directions changing by delta (real and imaginary) the plain loop
-        # reads nd sqrt(2) delta, scipy delta and broyden_mixing
-        # delta sqrt(2 nd) n. scf.converged says that the loop met maxerror
+        # when diff_mf, the modulus of the change summed over the entries
+        # and the directions and divided by the number of sites ns, is
+        # below maxerror. So for one entry of an n x n matrix that changes
+        # by delta the plain loop reads delta/ns and the other two delta,
+        # and for every entry of nd directions changing by delta (real and
+        # imaginary) the plain loop reads nd sqrt(2) delta n^2/ns, scipy
+        # delta and broyden_mixing delta sqrt(2 nd) n. scf.converged says that the loop met maxerror
         # in its own norm, and scf.residual below is the max-norm for both
         # broyden_mixing and scipy. Before, krylov and anderson used the
         # scipy default (6e-6) and broyden1 and linear 100*maxerror, while

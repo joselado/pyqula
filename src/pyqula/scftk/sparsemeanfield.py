@@ -327,8 +327,8 @@ def as_sparse(mf):
     one (an MF.pkl of a dense run, an mf= dictionary, a named guess) would
     otherwise stay dense in the sparse loop: the mixing of a dense and a
     sparse matrix is dense, and the convergence check (densitydensity.
-    diff_mf) then averages the change over all n^2 entries instead of over
-    the stored ones, which weakens maxerror by about nnz/n^2"""
+    diff_mf) then measures the change of a dense matrix per site instead
+    of per stored entry, a different number for the same change"""
     return {d: csr_matrix(m, dtype=np.complex128) for (d, m) in mf.items()}
 
 

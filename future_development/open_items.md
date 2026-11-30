@@ -9,7 +9,10 @@ against the code.
 
 Closed in that session, so not repeated here: the fractional charge of a finite system
 (`sparse_kpm_mean_field.md`), the 2D embedding default and its k-mesh (finding 78 of
-`bug_audit_9.md`), and the ten kappa findings (`bug_audit_10.md`).
+`bug_audit_9.md`), and the ten kappa findings (`bug_audit_10.md`). Closed on 30
+November: the convergence check of a dense mean field, which grew weaker with the
+size, the `MF.pkl` read by default, and the SCF code with no caller
+(`mean_field_survey.md`).
 
 ## Wrong numbers a user can get
 
@@ -93,16 +96,21 @@ Closed in that session, so not repeated here: the fractional charge of a finite 
     `embedding.bulk_and_surface` keeps a fixed path of 100 points.
     `bug_audit_9.md`, #78.
 15. The exact mean field on the 66-state flake (V1=1, mix=0.2) stalls at a residual
-    of 5e-6 with or without a fractional charge, as it did before.
+    of 5e-6 per matrix entry (6.6e-4 per site) with or without a fractional charge,
+    as it did before.
     `sparse_kpm_mean_field.md`.
 16. A fractional state converged by the normal-state mean field and read at T close
     to zero (a readout, TDHF at T=0) loses the fraction, since those round. Whether
     the readouts, `set_filling`, TDHF and the BdG start should also hold a fraction,
     and what T=0 should do, is not decided. `sparse_kpm_mean_field.md`.
+17. The KPM mean-field loop checks the change of its field and the filling error of
+    its lagged Fermi level against one `tol`. On the 33-site flake at 400
+    polynomials the field wanders at 1e-4 to 1e-2 per site, so a `tol` above it lets
+    the charge drift by up to `tol` times the number of states. `mean_field_survey.md`.
 
 ## Checks never run
 
-17. From `bug_audit_6.md` (the BSE ones repeat `bug_audit_5.md`):
+18. From `bug_audit_6.md` (the BSE ones repeat `bug_audit_5.md`):
     - the current and the velocity through `get_vev` in 2D and 3D, and the Nambu
       ring entropies;
     - the users of `get_dict` on an even mesh, and exciton bands at a Q off the mesh;
@@ -114,7 +122,7 @@ Closed in that session, so not repeated here: the fractional charge of a finite 
       amplitudes, `exciton_bands` with cores>1 and in 3D, the quantics solver on a
       spinful 2D model, the iterative solver near a degenerate cluster,
       `gauge="projection"` with screening, and the GPU screening path.
-18. Areas no sweep has read: most of `keldyshtk/` (`boundary.py`, `current_jax.py`,
+19. Areas no sweep has read: most of `keldyshtk/` (`boundary.py`, `current_jax.py`,
     `floquet.py`, `quadrature.py`, the jitted RGF kernels), lines 1-800 of
     `wanniertk/wannierize.py` and the vendored `wannierpy`, lines 1-230 of
     `symmetrytk/pointgroup.py`, `chitk/simplexchi.py`, `chitk/responsewinding.py`,

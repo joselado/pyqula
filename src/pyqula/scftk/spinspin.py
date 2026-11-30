@@ -396,7 +396,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         integration="ed", scale=None, npol=None, ne=None, cores=None,
         kpm_prec=None, kpm_radius=None, use_jax=False, solver=None,
         gmres_tol=None, gmres_restart=None, kick_steps=None, rcut=None,
-        write=None, callback_mf=None):
+        write=None, callback_mf=None, load_mf=False):
     """Self-consistent mean field combining density-density interactions
     (U onsite Hubbard, V1/V2/V3/Vr neighbor-shell -- same convention as
     Vinteraction) with spin-spin exchange in a single SCF loop. rcut is
@@ -632,6 +632,9 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     write is accepted so that every mean-field entry point takes it, as
     the spinless and KPM loops do (there it keeps the converged mean field
     out of MF.pkl); this loop writes no file whatever its value.
+    load_mf=True starts from an MF.pkl in the working directory, written
+    by one of those loops, when no mf is given and its shape fits; the
+    default False never reads it, as in the other loops.
 
     callback_mf, if given, is a function taking the mean-field dictionary
     {(n1,n2,n3): matrix} computed from the density matrix of one iteration
@@ -661,6 +664,10 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
                     "apply constraints (they need concrete numpy arrays each "
                     "iteration, incompatible with jax tracing); use the "
                     "default (numpy) engine instead")
+        if load_mf:
+            raise NotImplementedError("VJinteraction's use_jax=True cannot "
+                    "start from MF.pkl (load_mf=True); pass the mean field "
+                    "as mf= instead")
         if callback_mf is not None:
             raise NotImplementedError("VJinteraction's use_jax=True cannot "
                     "apply a callback_mf (it needs concrete numpy arrays "
@@ -748,6 +755,9 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     if not h1.has_eh: # normal-state: fold density-density directly into vz
         vz = (MultiHopping(vz) + MultiHopping(vd)).get_dict()
         vd = None
+    if mf is None and load_mf: # MF.pkl of an earlier run, if it fits
+        from .densitydensity import load_cached_mf
+        mf = load_cached_mf(h1)
     scf = _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             maxerror, maxiter, T, verbose, constraints, vd=vd,
             vz_exchange=vz_exchange, vd_reference=vd_reference,
@@ -1035,7 +1045,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     scftk/sparsemeanfield.py), which needs no sparse_pairs, maps the
     entries into the Nambu basis itself, and so takes a Nambu h1."""
     from .densitydensity import (get_dm, get_mf, get_mf_normal, mix_mf,
-            diff_mf, update_hamiltonian, set_hoppings, hamiltonian2dict,
+            diff_mf, number_of_sites, update_hamiltonian, set_hoppings,
+            hamiltonian2dict,
             get_dc_energy, SCF, random_hermitian_guess)
     from .mfconstrains import obj2mf
     has_eh = h1.has_eh
@@ -1625,14 +1636,15 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             mf = guess(h0_ref, mode=mf)
         mf = obj2mf(mf)
         # a dense start would keep the sparse loop dense, and its
-        # convergence check averaged over n^2 entries (as_sparse)
+        # convergence check would read a dense matrix (as_sparse)
         if sparse_engine: mf = sparsemeanfield.as_sparse(mf)
 
     ite = 0
+    nsites_check = number_of_sites(h1) # the check is per site
     while True:
         scf = f(mf)
         mfnew = scf.mf
-        diff = diff_mf(mfnew, mf)
+        diff = diff_mf(mfnew, mf, nsites_check)
         if array_filling:
             # fold the per-site occupation residual into the same
             # convergence check as mf's own diff -- a converged-looking mf

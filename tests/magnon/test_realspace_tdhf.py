@@ -169,7 +169,11 @@ def test_the_projection_removes_the_complex_frequencies_of_a_ring():
 
 def _spiral(L, tol=1e-11, **kw):
     """The 120-degree state of the triangular lattice on an L x L
-    supercell (L a multiple of 3), converged at the Gamma point only"""
+    supercell (L a multiple of 3), converged at the Gamma point only.
+    tol is the change per matrix entry. The loop checks the change per
+    site, which is 4*L*L times larger for the 2N x 2N mean field of N=L*L
+    sites, so the bound is converted: the loop stalls at 6e-12 per entry
+    for L=3, at 2.2e-10 per site"""
     g = geometry.triangular_lattice().get_supercell([L, L])
     h = g.get_hamiltonian()
 
@@ -179,7 +183,7 @@ def _spiral(L, tol=1e-11, **kw):
 
     mf = h.copy()
     mf.add_exchange(spiral)
-    return VJinteraction(h, filling=0.5, mf=mf, nk=1, tol=tol, mix=0.2,
+    return VJinteraction(h, filling=0.5, mf=mf, nk=1, tol=4*L*L*tol, mix=0.2,
             maxiter=3000, **kw).hamiltonian
 
 

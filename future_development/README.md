@@ -1022,5 +1022,18 @@ already reached once.
   found by failure, the measurements, and what is not measured (the 1e5
   case of memory, a data-centre card) are in its "Built: stage 4".
 
+- [`mean_field_survey.md`](mean_field_survey.md) -- a survey of the mean
+  field on 30 November 2026, and its repairs. It gathers what the audits
+  leave open for the mean field and adds what no record had: the convergence
+  check of a dense mean field averaged over all $N^2$ entries, so at the
+  default `tol` a 324-site spinful Hubbard island stopped with local moments
+  off by 1e-2 and reported convergence (`mean_field_tolerance_probe.py`).
+  The check is now per site, 4.8e-5 on the same island at 2 to 5 times the
+  iterations. No loop reads `MF.pkl` unless asked, and the SCF code
+  with no caller (`scfclass`, `updatescf.py`, `mixing.py` and four helpers
+  of `meanfield.py`) is deleted. The stricter check showed four tests that
+  passed only by an early stop of the loop. Left open: the KPM loop checks its
+  field and the filling error of its Fermi level against one `tol`.
+
 Related, living elsewhere for historical reasons:
 `documentation/gpu_porting_plan.md` (jax/GPU roadmap).

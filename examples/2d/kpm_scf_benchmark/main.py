@@ -19,12 +19,10 @@ from pyqula.scftk.densitydensity import get_dc_energy, get_mf
 
 # a small mix, because the V1 case at quarter filling is a metal, and there
 # the KPM loop does not converge with mix=0.5
-common = dict(tol=1e-4, mix=0.2, maxiter=150, verbose=0,
+# tol is per site, and the exact loop of the U case needs more than 150
+# iterations to reach it
+common = dict(tol=1e-4, mix=0.2, maxiter=400, verbose=0,
               return_total_energy=True)
-# load_mf only exists in the KPM engine, which otherwise starts from a
-# stale MF.pkl left in the directory; the exact engine (VJinteraction)
-# never reads that file and refuses the keyword
-kpm_only = dict(load_mf=False)
 
 
 def crosscheck(hed, nk_kpm, npol=150):
@@ -57,7 +55,7 @@ def run_case(label, build_h, nk_ed=9, nk_kpm=9, filling=0.5, **kwargs):
     h_kpm = build_h()
     t0 = time.time()
     hkpm, ekpm = h_kpm.get_mean_field_hamiltonian_kpm(nk=nk_kpm, npol=150,
-            filling=filling, **common, **kpm_only, **kwargs)
+            filling=filling, **common, **kwargs)
     t_kpm = time.time()-t0
 
     print(f"[2d:{label}] ED  (nk={nk_ed:3d}) energy={eed: .6f}  time={t_ed:6.2f}s")

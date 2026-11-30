@@ -69,8 +69,9 @@ $$
 
 We start from an initial guess $|GS_0\rangle$, compute $H^{MF}_0$,
 diagonalize it to get a new ground state $|GS_1\rangle$, and so on. The loop
-stops when two successive mean fields differ by less than `tol`. Two
-things matter in practice:
+stops when two successive mean fields differ by less than `tol`. The
+difference is measured per site, so the same `tol` gives roughly the same
+accuracy for a small and a large system. Two things matter in practice:
 
 - The result can depend on the initial guess. If the energy has several
   local minima, different guesses can converge to different states. Try
@@ -133,7 +134,7 @@ The main keywords are:
   as the starting point.
 - `nk`: the number of k-points per direction used to compute the expectation
   values. A metal needs more k-points than an insulator.
-- `tol`, `mix`: the convergence tolerance and the mixing.
+- `tol`, `mix`: the convergence tolerance, per site, and the mixing.
 - `constraints`: terms removed from the mean field at every iteration, by
   name. For example `["no_net_moment"]` removes the uniform exchange field,
   the average over the sites of the spin part, so the loop cannot fall to a

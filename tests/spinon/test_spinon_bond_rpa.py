@@ -118,11 +118,17 @@ def test_bond_decoupling_has_no_magnetic_channel():
 
 
 def test_ansatz_holds_the_uniform_chain():
-    """The same cell with the uniform pattern as ansatz keeps it, with the
-    hopping and the energy -2J/pi^2 per site of the one-site cell"""
+    """The same cell with the uniform pattern held by hold="pattern" keeps
+    it, with the hopping and the energy -2J/pi^2 per site of the one-site
+    cell. With hold="phases" the two bonds are free, and the loop leaves
+    the uniform chain, a saddle point, for the dimers at -J/4 per site:
+    it passed before 30 November 2026 only because the loop stopped at
+    iteration 23 near the saddle, at a tolerance per matrix entry, and
+    the old code goes to the dimers as well at tol=1e-9."""
     g = geometry.chain().get_supercell(2)
     h, e = bond_field(g, J1=1.0, nk=200, return_total_energy=True,
-                      ansatz=g.get_hamiltonian(has_spin=True))
+                      ansatz=g.get_hamiltonian(has_spin=True),
+                      hold="pattern")
     assert np.allclose(hoppings(h), 1./np.pi, atol=1e-3), hoppings(h)
     assert abs(e/2. + 2./np.pi**2) < 1e-4, e/2.
 
@@ -629,8 +635,11 @@ def test_weiss_field_without_zeeman_field_follows_the_stiffness(triangular):
         return out
     g = geometry.chain().get_supercell(2)
     a = g.get_hamiltonian(has_spin=True)
+    # the Neel state is reached slowly (the change falls roughly as the
+    # iteration count to the power -1.5), so tol is the old 1e-5 per entry,
+    # 4*4/2 = 8 times larger per site for this 4x4 mean field of 2 sites
     kw = dict(J1=1.0, ansatz=a, hold="pattern", nk=100, T=0.02,
-              tol=1e-5, maxiter=2000)
+              tol=8e-5, maxiter=2000)
     assert bond_field(g, **kw).get_rpa_stiffness([0., 0., 0.], nk=101,
                                                  T=0.02) < -0.5
     m = bond_field(g, mf=seeded(a.get_dict()), weiss=True,

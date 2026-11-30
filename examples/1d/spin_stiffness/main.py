@@ -19,8 +19,10 @@ for a in np.linspace(0.,.2,20): # loop over angles, in units of pi
   h = h0.copy()
   h.generate_spin_spiral(qspiral=[a,0.,0.],vector=[0.,1.,0.])
   mf = meanfield.guess(h,mode="ferroZ",fun=0.1) # initial guess
+  # close to q=0 the spiral relaxes slowly: at a=0.011 the loop needs
+  # about 1000 iterations to reach tol, so maxiter is raised
   scf = meanfield.hubbardscf(h,filling=0.1,nk=100,U=2.5,verbose=0,
-           mf=mf,mix=0.9,tol=1e-4)
+           mf=mf,mix=0.9,tol=1e-4,maxiter=3000)
   fo.write(str(a)+"    "+str(scf.total_energy)+"\n") # write
   print(a,scf.total_energy)
   angles.append(a)

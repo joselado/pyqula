@@ -64,7 +64,7 @@ def refuse_kpm_keywords(given, integration):
 
 @mean_field_names
 def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
-        tol=1e-5, callback_mf=None, callback_dm=None, load_mf=True,
+        tol=1e-5, callback_mf=None, callback_dm=None, load_mf=False,
         compute_cross=True, compute_dd=True, verbose=1,
         compute_anomalous=True, compute_normal=True, maxiter=1000,
         T=1e-7, callback_h=None,
@@ -89,7 +89,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .densitydensity import (get_mf, mix_mf, diff_mf, update_hamiltonian,
             hamiltonian2dict, set_hoppings, SCF, random_hermitian_guess,
-            mf_matches_hamiltonian, reject_leftover_kwargs, stop_file,
+            load_cached_mf, number_of_sites, reject_leftover_kwargs, stop_file,
             manual_stop)
     reject_leftover_kwargs(kwargs) # the end of the KPM call chain
     from .mfconstrains import obj2mf
@@ -106,13 +106,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
     if mf is None:
-        try:
-            if load_mf:
-                mf = inout.load(mf_file)
-                if not mf_matches_hamiltonian(h0,mf):
-                    raise ValueError("cached MF.pkl shape does not match this Hamiltonian")
-            else: raise
-        except:
+        if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
+        if mf is None:
             if sparse: mf = sparsemeanfield.random_guess(v,h1)
             else: mf = random_hermitian_guess(v,h1.intra.shape)
     elif type(mf) == str:
@@ -191,10 +186,11 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         scf.tol = maxerror
         return scf
     ite = 0
+    nsites = number_of_sites(h1) # the check is per site
     while True:
         scf = f(mf)
         mfnew = scf.mf
-        diff = diff_mf(mfnew, mf)
+        diff = diff_mf(mfnew, mf, nsites)
         # the iterates are at the requested filling only once the Fermi
         # level stops lagging behind the mean field, see LaggedFermi
         if fermi is not None: diff = max(diff, fermi.error)
