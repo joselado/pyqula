@@ -8,6 +8,7 @@ default delta drops below 1e-6 on the 1d systems and below 1e-4 on the 2d
 ones, where the mesh of the contour points near the real axis sets it.
 Each test failed before by more than its bound of 1e-4."""
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula import embedding
@@ -77,18 +78,26 @@ def test_a_gapped_honeycomb_against_the_k_mesh():
     assert np.max(np.abs(dm - ref)) < BOUND
 
 
-def test_a_square_metal_against_the_exact_density():
-    """Square lattice, onsite 0.37: at each kx the occupied fraction of
-    ky is 1 - arccos(c)/pi, with c = (-0.37 - 2cos kx)/2 clipped to
-    [-1,1], and the kx integral by the midpoint rule on 10^6 points is
-    good to 1e-9. The embedding is about 6e-5 off here, set by the meshes
-    of the contour points and not by the ends; other fillings are worse,
-    up to 6e-4 (future_development/bug_audit_6.md, the embedding entry)"""
-    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
-    h.add_onsite(0.37)
+def _square_density(onsite):
+    """at each kx the occupied fraction of ky is 1 - arccos(c)/pi, with
+    c = (-onsite - 2cos kx)/2 clipped to [-1,1], and the kx integral by
+    the midpoint rule on 10^6 points is good to 1e-9"""
     n = 10**6
     kx = np.pi*(np.arange(n) + 0.5)/n # [0,pi], by the symmetry kx -> -kx
-    c = np.clip((-0.37 - 2*np.cos(kx))/2., -1., 1.)
-    density = np.mean(1. - np.arccos(c)/np.pi)
+    c = np.clip((-onsite - 2*np.cos(kx))/2., -1., 1.)
+    return np.mean(1. - np.arccos(c)/np.pi)
+
+
+# onsite energy and bound, about twice the error of the default measured
+# on 1 December 2026: 1.6e-5, 5.8e-5 and 3.0e-4. The onsite energies -1.3
+# and 2.1 (5.6e-4 and 1.7e-4) take about 270 s each and are left out
+@pytest.mark.parametrize("onsite,bound", [(-0.6, 3e-5), (0.37, 1e-4),
+                                          (0.9, 5e-4)])
+def test_a_square_metal_against_the_exact_density(onsite, bound):
+    """Square lattice at three fillings. The error is set by the meshes of
+    the contour points and not by the ends, and it is far from 1e-6 in a
+    2d metal (future_development/bug_audit_6.md, the embedding entry)"""
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    h.add_onsite(onsite)
     dm = _dense(embedding.Embedding(h).get_density_matrix())
-    assert abs(dm[0, 0] - density) < BOUND
+    assert abs(dm[0, 0] - _square_density(onsite)) < bound

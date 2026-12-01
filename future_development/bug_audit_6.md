@@ -1146,6 +1146,62 @@ capped mesh near the real axis. Raising the cap is a separate cost
 question; `bug_audit_9.md` #78 measured no cap at about 3 times the time
 of cap 50 on the honeycomb lattice. Left open.
 
+**The 2D contour against the rule on defaults (1 December 2026).** The
+rule is that a default is converged to about $10^{-6}$, and an accurate
+route that costs at most about 3 times more becomes the default. We
+measured the committed default again on D22, one run each at four
+threads with the machine otherwise idle (load 0.1 to 1.2, the other runs
+of the day queued behind the same lock). The meshes of the contour are
+chosen by `embedding.contour_mesh`, $\max(20,\lceil 8/\eta\rceil)$ capped at
+`embedding.nk_contour_cap=50`, with $\eta=|\mathrm{Im}\,z+\delta|$, read by
+`embedding.ContourGreen`, which sums the 1D decimation along $k_y$ over
+$n_k$ points of $k_x$ ("renormalization" mode of `bloch_selfenergy`).
+
+| onsite | -1.3 | -0.6 | 0.37 | 0.9 | 2.1 |
+|---|---|---|---|---|---|
+| error against the exact density | $5.6\times10^{-4}$ | $1.6\times10^{-5}$ | $5.8\times10^{-5}$ | $3.0\times10^{-4}$ | $1.7\times10^{-4}$ |
+| time (s) | 266 | 10.4 | 2.4 | 6.5 | 264 |
+| contour points | 10398 | 478 | 110 | 302 | 10430 |
+| $\sum n_k$ over the points | 362118 | 15788 | 3598 | 9790 | 363238 |
+
+The errors are those of the midpoint row above, so the harness and the
+oracle agree with that table. Two things come out. The error roughly
+follows the velocity of the band edge of the $k_x$ chains at the Fermi
+energy, $2|\sin k_x^*|$ with $\cos k_x^*=(-\epsilon_0+2)/2$ for the onsite
+energy $\epsilon_0$, in units of the hopping: it is large at -1.3, 0.9 and
+2.1, where $|\sin k_x^*|$ is 0.94, 0.84 and 1.0, and small at 0.37 and
+-0.6, where it is 0.58 and 0.71, though not in strict order. This is what we expect from a
+trapezoid sum over $k_x$, whose error goes as $e^{-n_k d}$ with $d\approx
+\eta/v$ the distance of the branch point to the real $k_x$ axis, so the
+capped points close to the real axis set it. And the cost scatters by a
+factor 100 with the filling: at -1.3 and 2.1 the adaptive Simpson rule of
+the contour takes $10^4$ points instead of about 100. The likely reason,
+not checked, is that $\lceil 8/\eta\rceil$ changes by one point at a time
+between $\eta=0.16$ and 0.4, so the integrand has about 30 small jumps,
+and the tolerance of the rule, halved at each split, never accepts a
+jump. A profile at onsite 0.37 shows a second cost that does not depend
+on the mesh: three quarters of the 5.7 s go to `htk.kchain.kchain`,
+which builds the multicell copy of the Hamiltonian once per $k$-point and
+calls `get_no_multicell()` for a result it does not use.
+
+What was not measured. The candidates (the cap raised to 100, 200 or
+lifted, a mesh $16/\eta$ or $24/\eta$ without a cap, a mesh that doubles
+from 25 points, constant meshes, `eps=1e-6`) were queued and cancelled
+before they ran, so we have no candidate that reaches $10^{-6}$ at the
+five fillings and no timing of one. The timings go to Triton. The rule
+therefore keeps the default for now, and the `get_dm` docstring states
+the error of a 2D metal at the default, the cost scatter, and the module
+setting `embedding.nk_contour_cap` that lowers the error; the comment
+above `nk_contour_cap` says the same. The hoisting of the multicell copy
+out of the $k$ loop is exact and would lower the cost of every candidate,
+but it was not timed and is not in this change.
+
+Tests. `tests/embedding/test_embedding_contour_ends.py` checks the square
+metal at the onsite energies -0.6, 0.37 and 0.9 against the exact
+density, at $3\times10^{-5}$, $10^{-4}$ and $5\times10^{-4}$, about twice the
+error of the default. The onsite energies -1.3 and 2.1 take about 270 s
+each and are left out of the suite.
+
 Tests. `tests/embedding/test_embedding_selfenergy_density_matrix.py` now
 checks the constant boundary self-energy, the complex Hermitian matrix and
 an analytic callable at `delta=1e-2` against the exact oracle, with a

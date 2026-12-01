@@ -112,10 +112,24 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
         (future_development/bug_audit_6.md, the embedding entry); the
         ends to first order, at the height delta, gave 2e-5 to 3e-5 with
         a selfenergy and 2.5e-6 to 3.7e-6 on the 1d crystals. In 2d
-        the ends do not set the error: on a square metal it was 6e-6 to
-        6e-4 depending on the filling, with either rule, from the meshes
-        of the contour points (embedding.contour_mesh). The ends cost
-        four Green's functions
+        the ends do not set the error, the k-meshes of the contour
+        points do (embedding.contour_mesh). On the spinless square metal
+        at the default delta and eps, against the exact density, the
+        onsite energies -1.3, -0.6, 0.37, 0.9 and 2.1 give 5.6e-4,
+        1.6e-5, 5.8e-5, 3.0e-4 and 1.7e-4, so a 2d metal at the default
+        is good to about 1e-4 to 6e-4 and not to 1e-6. The cost scatters
+        too: 2 s at 0.37 and about 270 s at -1.3 and 2.1, where the
+        adaptive contour takes 10^4 points instead of about 100; the
+        likely reason, not checked yet, is that the mesh 8/eta changes by
+        one point at a time and the integrand jumps there
+        (bug_audit_6.md, the embedding entry). The mesh of
+        the points close to the real axis is the module setting
+        embedding.nk_contour_cap (50); raising it lowers the error, on
+        the honeycomb lattice to 4e-6 at cap 100 and 1.6e-7 with no cap
+        (embedding.nk_contour_cap = 10**9) at about three times the time
+        (bug_audit_9.md #78), and on the square metal this was not
+        measured yet. A gapped 2d crystal is good to about 3e-6 at the
+        default. The ends cost four Green's functions
 
     The integral runs on a contour of complex energies, which needs a
     selfenergy analytic in the upper half plane. A constant matrix is, and
