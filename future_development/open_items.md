@@ -242,13 +242,46 @@ Five more, taken the same day:
 - The TDHF magnons take `channel=`, `"acoustic"` by default, `"exchange"` for the gapped
   mode of a ferrimagnet and `"both"` (`magnons_tdhf.md`, "Still open").
 
+## The rules for what is still open, 1 December 2026
+
+The maintainer gave four rules, so that the remaining decisions follow from them and are
+not asked one by one. What matters is that results are physically correct and accurate,
+and that the interface behaves in a consistent and predictable way.
+
+- **Defaults are accurate.** A default should be converged to about 1e-6 of the result.
+  When the accurate route costs at most about 3 times more, it becomes the default; when
+  it costs more, the docstring states the error.
+- **A routine refuses a case it cannot do right.** It raises with a message that names
+  what it requires, and it does not return a number that may be wrong.
+- **A consumer of a converged state inherits from it.** Readouts, responses,
+  `set_filling` and the BdG start take the temperature and the occupations of the loop,
+  and a convention, such as the sign of a rotation by exactly pi, is deterministic.
+- **A new formalism is built when a calculation needs it.** Until then it is recorded
+  here and in its roadmap, measured and designed, and not built.
+
+What these rules settle:
+
+- `real_space_chern(operator=)` refuses an operator that does not commute with H, beyond a
+  tolerance (item 1).
+- `align` and `generate_spin_spiral` refuse a Hamiltonian with recorded exchange
+  channels, since a local rotation is not a symmetry of an exchange between sites.
+- The fractional charge reaches `set_filling` and the BdG start (item 16).
+- The sign of `pointgroup.spin_matrix` at exactly pi is fixed by a convention on the
+  axis, the first nonzero component positive.
+- The dressed spin response reads the occupations of the loop instead of recomputing them
+  from the energies, which removes the 1/T roundoff on a partly filled level.
+- The paired charge on a coarse mesh: a level that holds the widest window, and a shell
+  split by about 1e-5, raise with a message, and do not only warn (item 4).
+- The contour ends of the embedded density matrix with a self-energy (3e-5 at
+  delta=1e-2) get their second-order term if it costs at most 3 times more, otherwise the
+  docstring states the error.
+- Not built until a calculation needs them: the nested adaptive density matrix and the
+  quantics operator in real space (`qtt_matrix_integration.md`), the binned local spin
+  response (item 7) and the incremental sideband sum of `keldyshtk/boundary.py`.
+
 ## Pending decisions
 
-- Whether a nested adaptive density matrix for small gaps is wanted, and whether a
-  quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
-  measured on 30 November 2026, nothing built).
-- What `real_space_chern(operator=)` is compared against (item 1).
-- Whether `align` and `generate_spin_spiral` check the recorded channels of the
-  magnons (`magnons_tdhf.md`), and whether the TDHF magnons should give the
-  gapped exchange mode of a ferrimagnet and accept Nambu Hamiltonians.
-- The reach of the fractional charge to `set_filling` and the BdG start (item 16).
+None from this list. The last one, the magnons, is settled above: `align` and
+`generate_spin_spiral` refuse recorded channels, the exchange mode comes through
+`channel=`, and the TDHF magnons keep refusing a Nambu Hamiltonian, by the second rule.
+Pushing the qutecipy patches upstream (item 12) is the maintainer's to do.
