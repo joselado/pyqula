@@ -176,7 +176,10 @@ and the GPU switch test, whose fresh interpreter dropped the PYTHONPATH that hol
 dependencies on the workstation. After that, `tests/chi`, `tests/magnon` and
 `tests/classicalspin` pass in full, on the CPU and on the card. The one failure left there
 is the quantics BSE test, which needs dmrgpy. The whole suite at eb970792: 5396 passed,
-that one failed, 14 skipped, in 46 minutes.
+that one failed, 14 skipped, in 46 minutes. The suite runs on the CPU backend of jax;
+on the card, the tests named after the GPU or jax give 284 passed and 1 failed, the
+single-precision case of `test_excitonic_optics_gpu`, which fails in the same way where
+the night started and was not investigated.
 
 ## Open after the night
 
