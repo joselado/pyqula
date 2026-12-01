@@ -98,8 +98,18 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
     - nk = 10, number of kpoints in each direction
     - filling = 0.5, filling of the lattice
     - extrae = 0.0, number of extra electrons
+
+    A filling between two whole numbers of states (0.3 of 12 states)
+    puts the Fermi level on the level that holds the fraction, at the
+    temperature of the loop that produced h (h.temperature, a step for
+    any other Hamiltonian), and h keeps the filling (h.filling, on the
+    mesh h.filling_nk), so that the readouts fill that level in part:
+    h.get_filling() then gives 0.3 and not 4/12 (temperaturetk.occupations).
+    A whole count keeps the midpoint between the last full and the first
+    empty level. The KPM route keeps its interpolated cut and no filling
     """
-    if h.has_eh: # quick workaround
+    h.filling = h.filling_nk = None # set below, by the exact route
+    if h.has_eh: # the Fermi level of the normal state
         ef = h.get_fermi4filling(filling,nk=nk) # fermi energy
         h.add_onsite(-ef)
         return
@@ -121,11 +131,16 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
         efermi = f(fill) # get the fermi energy
     elif mode=="ED": # dense Hamiltonian, use ED
         es = eigenvalues(h,nk=nk,notime=True)
-        efermi = get_fermi_energy(es,fill)
+        # at the temperature of the loop, a step for any other h
+        from .temperaturetk.occupations import fermi_level
+        T = getattr(h,"temperature",0.)
+        efermi = fermi_level(es,fill,T=0. if T is None else T)
     else:
         raise ValueError("unknown mode; set_average_filling accepts 'KPM' and "
                 "'ED'")
     h.shift_fermi(-efermi) # shift the fermi energy
+    if mode=="ED" and not h.non_hermitian: # the filling it holds
+        h.filling,h.filling_nk = fill,nk
 
 
 
@@ -140,6 +155,7 @@ def set_individual_filling(h,filling=0.5,**kwargs):
     a scalar, the same on every site, or an array with one value per
     site."""
     check_filling(filling) # complain about a meaningless filling
+    h.filling = h.filling_nk = None # no one filling of the whole system
     # states per site, counting only the electron sector: the occupation
     # get_vev returns for a Nambu Hamiltonian is that of its electron
     # sector (operators.vev_operator)
