@@ -225,7 +225,10 @@ class Heterostructure():
         (2013) (arXiv:1301.4408). The leads are one-dimensional and in the
         Nambu basis; a junction with an explicit central region is solved
         by the dense Floquet inversion, and one without by the faster
-        chain of keldyshtk/current.py"""
+        chain of keldyshtk/current.py. The current is the charge leaving
+        the left side through the biased bond, the one next to the right
+        lead, so with a superconducting central cell under a normal left
+        lead it includes what the pairing of that cell takes"""
         from .keldysh import dc_current
         return dc_current(self,voltage,**kwargs)
     def get_iv_curve(self,voltages,**kwargs):

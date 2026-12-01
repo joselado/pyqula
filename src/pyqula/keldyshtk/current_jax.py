@@ -420,7 +420,17 @@ def _current_integrand(static, selfenergy_packed, voltage, quasienergy, delta):
     sigL_less = jnp.stack(sigL_less); sigL_a = jnp.stack(sigL_a)
     M = Gr00 @ sigL_less + Gless00 @ sigL_a
     tr = jnp.einsum('nij,ji->n', M, static["tauz"])
-    return jnp.sum(tr).real
+    # from the left lead to the biased bond, as
+    # keldyshtk.current._weak_link_terms_jit: the bath of block 0 and the
+    # charge its pairing takes
+    es = quasienergy + (jnp.arange(ns)-nmax)*voltage
+    f = jnp.where(es < 0, 1.0, jnp.where(es > 0, 0.0, 0.5))
+    bath = jnp.einsum('nij,ji->n', Gr00*(2j*delta*f)[:, None, None]
+                      + 1j*delta*Gless00, static["tauz"])
+    h0 = static["hii"][0]
+    pair = jnp.einsum('nij,ji->n', h0 @ Gless00 - Gless00 @ h0,
+                      static["tauz"])
+    return jnp.sum(tr).real + jnp.sum(bath).real - 0.5*jnp.sum(pair).real
 
 
 def _boundary_eps(voltage, delta):
