@@ -98,6 +98,9 @@ each item below says its own status.
      and a warning that says what held the offset. Still open: a shell split by
      about 1e-5, a level that holds the widest window, and option (b), holding
      the charge error itself. `bug_audit_6.md`, "The checks of 1 December 2026".
+     The repair acts only when the Fermi search runs below T of about 3e-7: its
+     threshold of 1e-6 is absolute, and at T=1e-6 the charge is again 0.5156
+     (`overnight_2026_12_01.md`, "Open after the night").
 5. The qtci LDOS with an operator takes 20% to 44% more points, the error this buys
    is not measured, and the DOS weights that vanish up to rounding (sz without
    magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
