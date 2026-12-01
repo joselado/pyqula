@@ -228,16 +228,17 @@ The keywords are:
   recursion, equal to `radius` by default.
 - operator=None: weight the marker with an operator, as for
   `topology.real_space_chern()`, for example `h.get_operator("sz")` for a
-  spinful flake. The two agree when the operator commutes with the
-  Hamiltonian. When it does not, as $s_z$ with Rashba coupling, the dense
-  marker depends on the origin of the positions, and this one takes each
-  site as its own origin.
+  spinful flake. The operator has to commute
+  with the Hamiltonian, so that the marker counts the Chern number of its
+  sectors. An operator that does not, as $s_z$ with Rashba coupling, is
+  refused.
 - scale=None: the bound $s$ of the spectrum, estimated if None. A given $s$
   has to exceed the spectral radius by more than 1%, because the occupied
   window stops at $-0.99s$.
 
-It raises `ValueError` if the Hamiltonian is not zero dimensional, or if a
-given `scale` is within 1% of the spectral radius.
+It raises `ValueError` if the Hamiltonian is not zero dimensional, if a
+given `scale` is within 1% of the spectral radius, or if the operator does
+not commute with the Hamiltonian.
 
 For a large flake, the Hamiltonian must be sparse. A dense matrix for
 $4\times10^4$ sites already takes 24 GB before any marker is computed.
