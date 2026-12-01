@@ -588,7 +588,7 @@ class SparseBackend():
         # the window widens while both levels are one, see there
         return finite_difference_compressibility(
                 lambda f: get_fermi_energy_T(es,f,T=self.delta),filling,
-                hn.intra.shape[0],df=df)
+                hn.intra.shape[0],df=df,T=self.delta)
 
 
 def require_kept_above(esk,n,delta,emax,what,nfrozen=0):

@@ -1329,7 +1329,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                     ultracell.normal_compressibility(hh, filling))
         else:
             bdg_fermi = BdGFermiLevel(h1, filling,
-                    lambda hh, f: hh.get_fermi4filling(f, nk=hh.nk, T=T))
+                    lambda hh, f: hh.get_fermi4filling(f, nk=hh.nk, T=T), T=T)
 
     def callback_h(hh):
         if mu is None:
