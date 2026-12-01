@@ -62,10 +62,16 @@ def test_polarized_chain_observables_read_at_the_loop_temperature(nk):
     assert abs(mz + 0.4) < 1e-6
     assert abs(h.get_vev("sz", nk=nk)[0] + 0.4) < 1e-6
     assert abs(h.get_filling(nk=nk) - 0.2) < 1e-6
-    # an explicit smearing still wins over the stored one, and at the old
-    # default the pair is counted twice again
+    # an explicit smearing still wins over the stored one, and since the
+    # readouts take the occupations of the loop (h.filling,
+    # temperaturetk.occupations) the pair keeps its one electron there
+    # too; a copy without the filling of the loop reads it at zero energy,
+    # where the pair is counted twice again
     mz_sharp = h.get_magnetization(nk=nk, T=1e-6)[0, 2]
-    assert mz_sharp < -0.4 - 1e-3 # -0.4024 at nk=60, -0.4100 at nk=100
+    assert abs(mz_sharp + 0.4) < 1e-6
+    hz = h.copy(); hz.filling = None
+    mz_zero = hz.get_magnetization(nk=nk, T=1e-6)[0, 2]
+    assert mz_zero < -0.4 - 1e-3 # -0.4024 at nk=60, -0.4100 at nk=100
 
 
 def test_polarized_chain_non_degenerate_readout_unchanged():
