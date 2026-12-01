@@ -88,7 +88,14 @@ def symmetry_eigenvalues(h, op, k, nocc=None, tol=1e-6):
 
     Returns a complex array sorted by phase. For a spinful Hamiltonian the
     rotation acts on the spin too, so a C_n has eigenvalues with
-    lambda^n=-1. Raises if the occupied states do not span a representation
+    lambda^n=-1. The operation is given by its 3x3 matrix, which fixes
+    the spin rotation only up to a sign, and the sign taken is that of the
+    rotation by an angle between -pi and pi: the matrix of a rotation by
+    4 pi/3 gives the eigenvalues of the rotation by -2 pi/3, minus the
+    squares of those of C3, and a rotation by exactly pi built with
+    roundoff (as C4^-2) can give the opposite pair. Use the rotations of
+    rotation_operation, of angle 2 pi/n, for labels with a fixed sign.
+    Raises if the occupied states do not span a representation
     of the operation, which happens when the gap closes at k or when nocc
     cuts through a degenerate multiplet."""
     c = compile_operation(h, op)

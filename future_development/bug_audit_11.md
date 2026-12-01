@@ -315,9 +315,30 @@ quadrature.
   diag(-0.5-0.866i, -0.5+0.866i). The same holds for C4^3, C6^4 and C6^5, which
   `_candidate_operations` names that way. `compile_symmetry` and the
   Wannier averaging do not see the sign (P H P^dagger), and `chern_mod_n`
-  builds only rotations of angle 2 pi/n. `symmetry_eigenvalues` and
-  `close_group` on such an operation were not run, so whether a user can
-  get a wrong eigenvalue from it is not shown.
+  builds only rotations of angle 2 pi/n. Run after the sweep, on a spinful
+  triangular lattice (Rashba 0.3, exchange 0.4 along z) and on a spinful
+  honeycomb lattice with Kane-Mele 0.05 added, C3 about a site, at Gamma,
+  K and K', nocc=1 and 2: for the operation of angle 2 pi/3,
+  `symmetry_eigenvalues` gives the eigenvalues of the explicit SU(2)
+  rotation exp(-i pi sz/3) to four digits everywhere, and the explicit P
+  commutes with H(k) to 1.5e-15. For the operation of angle 4 pi/3 it gives
+  the eigenvalues of the rotation by -2 pi/3, 0.5-0.866i at Gamma on the
+  triangular lattice where the explicit exp(-i 2 pi sz/3) gives
+  -0.5+0.866i, minus the square of the C3 eigenvalue 0.5+0.866i. That is
+  the other lift of the same 3x3 matrix, so it is a convention and not a
+  wrong value: an operation given as a matrix does not fix the sign. The
+  same run shows that at exactly pi the sign follows the roundoff of the
+  matrix: C2 built from the rotation vector, as diag(-1,-1,1), as C4 C4 or
+  as C6^3 gives D = diag(-i, i), as C6^-3 or C4^-2 gives diag(i, -i), so
+  the labels +i and -i of the bands swap. `close_group` of C3 closes to 3
+  elements on both lattices, and the spin matrices of the group close up
+  to a sign. No routine of the library is affected: `chern_mod_n` and the
+  parity use `rotation_operation`, of angle 2 pi/n, and the C2 product of
+  the Chern number modulo 2 does not see a sign common to all its momenta.
+  So nothing was changed in the code; the convention is now written in the
+  docstrings of `spin_matrix` and `symmetry_eigenvalues`, with the advice
+  to use the rotations of `rotation_operation` for labels with a fixed
+  sign.
 - Finding 6 was measured on Heterostructures only in this sweep; the Fable
   review then measured the identity on a LocalProbe with a superconducting
   tip (3e-15) and the shift of its conductance, see the next section.

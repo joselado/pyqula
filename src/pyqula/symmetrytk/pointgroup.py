@@ -73,7 +73,15 @@ class SymmetryOperation:
         on a spin-1/2 degree of freedom, built from the *proper*-rotation
         part only (``det(matrix)*matrix``) -- spin is a pseudovector and
         so is unaffected by the improper (mirror/inversion) part of the
-        operation."""
+        operation.
+
+        A 3x3 matrix fixes the SU(2) matrix only up to a sign, the
+        double-group ambiguity. The sign taken is that of the rotation by
+        an angle between -pi and pi (``as_rotvec``), so the matrix of a
+        rotation by 4 pi/3 gets the spin matrix of the rotation by
+        -2 pi/3, which is -D(C3)^2, and at an angle of exactly pi the sign
+        follows the roundoff of the matrix (C4^-2 gives -D(C2)). P H P^dagger
+        does not see the sign."""
         proper = np.linalg.det(self.matrix) * self.matrix
         rotvec = Rotation.from_matrix(proper).as_rotvec()
         angle = np.linalg.norm(rotvec)
