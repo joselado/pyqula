@@ -434,9 +434,16 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
 ## The checks of 1 December 2026
 
 Item 18 of `open_items.md` lists the checks above that no sweep had run. On
-1 December 2026 we ran them on the workstation, each against an oracle that
-shares no code with what it checks, against `e2bb317d`. The BSE ones are
-recorded in `bug_audit_5.md`, under "The checks of 1 December 2026". The scripts
+1 December 2026 we ran them on the workstation, against `e2bb317d`. The
+oracles are of four kinds, and each entry names its own: a construction
+in plain numpy (a Bloch Hamiltonian from the positions, a Fock-space ground
+state, a Gaussian state on a torus built by hand), a second route through
+pyqula (finite differences of the bands of `get_hk_gen`, a ring built with
+`get_supercell`, the exact engine for the KPM one), an exact symmetry
+(spin rotation, time reversal), or a mesh or a system large enough to
+converge. Only the first kind shares no code with what it checks. The BSE
+ones are recorded in `bug_audit_5.md`, under "The checks of 1 December
+2026". The scripts
 lived in a session scratchpad; each entry says what was run and what it
 printed.
 
@@ -692,8 +699,11 @@ same level, up to the filling itself; there $\kappa=0.96$ at $n_k=8$. A
 mesh that resolves the level ($n_k=16$) and every square case give the
 same numbers bit for bit on both routes. The second row is the case of
 `examples/2d/kpm_scf_benchmark_SC`, whose exact half holds 0.0949
-electrons for 0.1; its pairing moves by only $10^{-5}$, so the numbers the
-example and `bug_audit_5.md` quote do not move at their precision. The
+electrons for 0.1. Its pairing moves by only $10^{-5}$, but the smallest
+BdG level on the $n_k=8$ mesh moves from 0.065014 to 0.065100, so the
+exact gap the example and `bug_audit_5.md` quote, 0.13005 from
+`get_gap()`, which we did not recompute, would move in its fourth digit,
+by about $2\times10^{-4}$. The
 random guess does not matter: seeds 1 and 2 give the same numbers, and so
 does a window of $20\Delta$ for the offset.
 
@@ -753,7 +763,9 @@ partly filled shell of a metal at $T=10^{-7}$, the case
 `tetrahedron_density_matrix.md` and the record of the fractional charge
 describe, and not the constraint: the constraint only removes the one way
 the free loop has out of the shell. No finding; a mesh that avoids the
-level, or a temperature, is the way to run it.
+level, or a temperature, is the way to run it: on the honeycomb lattice at
+$n_k=6$ and $U=3$, `no_magnetism` converges at `T=0.01` and 0.05, with
+$|m|<3\times10^{-16}$ and energies 1.3e-9 apart.
 
 ### The embedding with Nambu agrees with a large ring, to an error set by delta
 

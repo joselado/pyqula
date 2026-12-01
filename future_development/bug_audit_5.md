@@ -975,8 +975,14 @@ run again on the last two commits.
 
 Item 18 of `open_items.md` repeats the BSE checks of "Left for the next
 sweep" above, and on 1 December 2026 we ran them on the workstation
-against `e2bb317d`, each against an oracle that shares no code with what
-it checks. The models are the spinful ionic chain (stagger 0.9) and the
+against `e2bb317d`. Each has an oracle of one of these kinds: a
+construction in plain numpy (the ring TDHF, the polarizability), the
+dense solver, an exact symmetry ($E(Q)=E(-Q)$, a decoupled stack), or the
+same call on another route (one core against four, the CPU against the
+card). Only the first kind shares no code with what it checks, and the
+table says which one each check used. The quantics runs imported a
+checkout of dmrgpy of unknown version, since the workstation has none
+installed. The models are the spinful ionic chain (stagger 0.9) and the
 spinful gapped honeycomb (mass 1), with `density_interaction(U=1, V1=0.5)`
 unless said otherwise. The rest of item 18 is in `bug_audit_6.md`, under
 the same heading.
@@ -1048,7 +1054,12 @@ the energies at `neig` 5, 8 and 9 are now $4\times10^{-15}$ to
 $8\times10^{-15}$ from the dense ones, with no warning, in 1.6 s instead
 of 2.7 s; `neig` 1, 4 and 17 and the honeycomb at $n_k=24$ do not change
 (at `neig=17` the error falls from $8.5\times10^{-13}$ to
-$3.3\times10^{-14}$, in 4.4 s instead of 3.7 s).
+$3.3\times10^{-14}$, in 4.4 s instead of 3.7 s). At $n_k=4096$, with no
+dense reference, the runs at `neig` 4, 5, 8 and 13 give no warning, agree
+on the bound level to $2.4\times10^{-15}$ and on the next one (`neig` 8
+against 13) to $8.5\times10^{-13}$, and the 4-fold level at 1.80000066
+comes out degenerate to $7\times10^{-13}$; before, it was split by
+$4\times10^{-8}$ and the runs differed by up to $1.5\times10^{-7}$.
 `tests/bse/test_bse_iterative_dense_cluster.py` fails on `e2bb317d` with
 the stall warning,
 
@@ -1091,4 +1102,18 @@ after the change. The three left are the metallic case of the pair-basis
 kernel, one of them in double precision (an error of $6\times10^{-9}$
 against a tolerance of $9\times10^{-11}$), so TF32 is not their cause.
 They fail on jax's CPU backend of the workstation too, on `e2bb317d` and
-after the change alike; they were not chased.
+after the change alike; they were not chased. On the CPU both trees pass
+every other test named here, since TF32 exists only on the card. The
+price of `HIGHEST`, timed on the card after a warm-up: the
+single-precision $\chi_0$ of the honeycomb $3\times3$ and $4\times4$
+supercells with a mass (36 and 64 orbitals, $n_k=12$) takes 0.270 s and
+0.992 s against 0.209 s and 0.889 s in TF32, 29% and 12% more, and stays
+9 and 12 times faster than double precision (2.35 s and 12.4 s); the
+single-precision density matrix of a 256-orbital supercell at $n_k=8$
+takes 0.077 s on both trees. Not surveyed for the same
+cause: the other jax modules that ask for no precision,
+`scftk/vjinteraction_jax.py`, `scftk/densitydensity_jax.py`,
+`kpmtk/kpmjax.py`, `kpmtk/pairmomentsjax.py`, `htk/eigenvectorsjax.py`,
+`algebratk/chebfilterjax.py`, `keldyshtk/current_jax.py` and
+`transporttk/kappa_jax.py`. Several run in double precision only, where
+TF32 does not apply, but none was checked.
