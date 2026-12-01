@@ -106,8 +106,8 @@ already reached once.
   matrix, which sets an error of about 0.2 `delta`, is measured and left.
   A third decision of that day hands a callable self-energy that does not
   name `delta` the energy $z+i\delta$, so its embedded density matrix is
-  exact in both embeddings; the default heights of
-  `Embedded_Hamiltonian.get_gf` and `get_kdos` without `delta=` are left.
+  exact in both embeddings, and a fourth puts the self-energy at the
+  height of the G0 it is added to, in `get_gf`, `get_ldos` and `get_kdos`.
 
 - [`bug_audit_7.md`](bug_audit_7.md) -- a second reading of the 178 commits
   of 4 to 13 November 2026, done by reading the code only: nine potential

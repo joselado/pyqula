@@ -135,6 +135,45 @@ def test_a_callable_of_the_energy_alone_equals_one_that_names_delta(delta):
     assert np.max(np.abs(dms[0] - dms[1])) < 1e-12
 
 
+def _by_hand_gf(h, e, d):
+    """(z - H - Sigma(z))^-1 at z = e + i d, with the selfenergy at the
+    same height as G0"""
+    z = e + 1j*d
+    sigma = _edges(6, 1.)*0.8/(z - P)
+    return np.linalg.inv(z*np.identity(6) - _dense(h.intra) - sigma)
+
+
+def test_the_selfenergy_sits_at_the_height_of_g0_at_real_energies():
+    """get_gf, get_ldos and get_kdos of embed_hamiltonian take the
+    selfenergy at the delta of the G0 it is added to: the default of
+    Hamiltonian.get_gf (1e-5), of get_A (1e-3) and of get_gk_gen (1e-3),
+    or the delta given. A callable of the energy alone and its twin that
+    names delta agree, and both equal the Green's function by hand"""
+    h = _finite_chain(6)
+    alone = lambda energy=0., **kwargs: _edges(6, 1.)*0.8/(energy - P)
+    named = lambda energy=0., delta=0., **kwargs: \
+            _edges(6, 1.)*0.8/(energy + 1j*delta - P)
+    ehs = [embed_hamiltonian(h, selfenergy=se) for se in [alone, named]]
+    for e in [-0.4, 0.3]:
+        for kw, d in [({}, 1e-5), ({"delta": 2e-2}, 2e-2)]:
+            gs = [_dense(eh.get_gf(energy=e, **kw)) for eh in ehs]
+            assert np.max(np.abs(gs[0] - gs[1])) < 1e-12
+            assert np.max(np.abs(gs[0] - _by_hand_gf(h, e, d))) < 1e-10
+        for kw, d in [({}, 1e-3), ({"delta": 2e-2}, 2e-2)]:
+            ls = [eh.get_ldos(energy=e, write=False, **kw)[1] for eh in ehs]
+            assert np.max(np.abs(ls[0] - ls[1])) < 1e-12
+            g = _by_hand_gf(h, e, d)
+            a = np.diag(1j*(g - g.conj().T)/(2*np.pi)).real
+            assert np.max(np.abs(ls[0] - a)) < 1e-10
+    es = np.array([-0.4, 0.3])
+    for kw, d in [({}, 1e-3), ({"delta": 2e-2}, 2e-2)]:
+        ks = [eh.get_kdos(energies=es, kpath=[[0., 0., 0.]], write=False,
+                          **kw)[2] for eh in ehs]
+        assert np.max(np.abs(ks[0] - ks[1])) < 1e-12
+        ref = [-np.trace(_by_hand_gf(h, e, d)).imag for e in es]
+        assert np.max(np.abs(ks[0] - ref)) < 1e-10
+
+
 class _CallableObject():
     def __call__(self, energy=0., **kwargs): return energy
 

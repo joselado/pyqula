@@ -91,7 +91,11 @@ combined tree; the whole suite was not run.
   chain); its Green's function and LDOS at real energies move by order
   `delta` too. A callable that names `delta` is handed `energy=z` and
   `delta=` as before; in `Embedding` it used to get no `delta` at all.
-  `Embedding.selfenergy` is now the wrapped callable.
+  `Embedding.selfenergy` is now the wrapped callable. In
+  `embed_hamiltonian`, `get_gf` and `get_kdos` hand the self-energy the
+  `delta` of their G0 (by default $10^{-5}$ and $10^{-3}$), not the
+  $10^{-4}$ the wrapper had, and the `delta=` of the constructor is the
+  default of the wrapper.
 
 ## Fixed
 
@@ -1220,14 +1224,19 @@ built from the leads at real energies with the `delta` of the lead solve,
 and `greenwinding.hamiltonian_ginv(selfenergy=)` takes a callable of
 $(z,q)$ that it calls at complex $z$, with no `delta`.
 
-What is left as it was. `Embedded_Hamiltonian.get_gf` without `delta=`
-evaluates the self-energy at the default of its wrapper, $10^{-4}$, and
-the Green's function at the default of `Hamiltonian.get_gf`, $10^{-5}$;
-`get_kdos` takes the $10^{-3}$ of `get_gk_gen`; and a `delta=` given to
-the constructor of `Embedded_Hamiltonian` does not reach the wrapper.
-For a callable of the energy alone these heights differ at real
-energies, by order $10^{-4}$. The density matrix always passes `delta`,
-so it is not affected.
+The heights at real energies. The wrapper had its own default, $10^{-4}$,
+while `Embedded_Hamiltonian.get_gf` without `delta=` took G0 at the
+$10^{-5}$ of `Hamiltonian.get_gf`, `get_kdos` took G0 at the $10^{-3}$ of
+`get_gk_gen`, and a `delta=` given to the constructor did not reach the
+wrapper. The maintainer chose the same day that the self-energy sits at
+the same height as the G0 it is added to. So `get_gf` and `get_kdos` now
+pass to the wrapper exactly the `delta` of their G0, the one given or the
+default of the routine that builds G0, read from its signature;
+`get_A` and `get_ldos` go through `get_gf` with their own `delta`. No
+height of G0 moves. The `delta=` of the constructor is now the default of
+the wrapper, which only a direct call of `eh.selfenergy` without `delta`
+still reads. The density matrix always passed `delta` and is not
+affected.
 
 Tests, in `tests/embedding/test_embedding_selfenergy_density_matrix.py`:
 a callable of the energy alone gives the exact density matrix at
@@ -1237,6 +1246,11 @@ boundary test now uses this exact oracle, and the real-axis oracle that
 shared the shift is gone; the two kinds of callable give the same density
 matrix at 5e-2, 1e-2 and 1e-3 to $10^{-12}$; which signatures name
 `delta`; the signature is read once per embedding, not at every energy;
-the semimetal selfenergy reads the real energy. All of them but the last
-fail on the source before, which already passed the real energy to the
-semimetal helper.
+the semimetal selfenergy reads the real energy; `get_gf`, `get_ldos` and
+`get_kdos` take the self-energy at the height of their G0, at the
+default heights and at a given `delta`, where a callable of the energy
+alone and its twin agree to $10^{-12}$ and both equal
+$(z-H-\Sigma(z))^{-1}$ built by hand to $10^{-10}$. All of them but the
+semimetal one fail on the source before, which already passed the real
+energy to the semimetal helper; the last one also fails on the first
+version of this change, where the wrapper kept its own default.

@@ -8,7 +8,9 @@ from .. import algebra
 class Embedded_Hamiltonian():
     def __init__(self,H,delta=1e-4,selfenergy=None):
         self.H = H.copy() # copy Hamiltonian
-        self.selfenergy = object2selfenergy(selfenergy,H)
+        # delta is the default height of the selfenergy wherever a routine
+        # has no G0 height of its own
+        self.selfenergy = object2selfenergy(selfenergy,H,delta=delta)
         self.delta = delta
     def get_density_matrix(self,delta=None,**kwargs):
         """Return the density matrix, in the index convention of
@@ -17,9 +19,13 @@ class Embedded_Hamiltonian():
         if delta is None: delta = self.delta # default broadening
         return get_dm(self,delta=delta,**kwargs)
     def get_gf(self,**kwargs):
-        # Green's function of the Hamiltonian
-        gf0 = self.H.get_gf(**kwargs) 
-        selfe = self.selfenergy(**kwargs) # store selfenergy
+        """Green's function with the selfenergy. The selfenergy is taken
+        at the height delta of G0, the default of Hamiltonian.get_gf when
+        delta= is not given"""
+        from ..htk.green import get_gf as h_get_gf
+        delta = kwargs.pop("delta",_default_delta(h_get_gf)) # height of G0
+        gf0 = self.H.get_gf(delta=delta,**kwargs)
+        selfe = self.selfenergy(delta=delta,**kwargs) # at the same height
         gf = algebra.inv(algebra.inv(gf0) - selfe) # full Green's function
         return gf # return full Green's function
     def set_multihopping(self,*args):
@@ -38,6 +44,13 @@ class Embedded_Hamiltonian():
         return self.H.geometry.r,r # return LDOS
     def get_kdos(self,**kwargs): return get_kdos(self,**kwargs)
 
+
+
+def _default_delta(f):
+    """The default delta of the routine f that builds a G0, so that the
+    selfenergy is added at the same height without a second copy of it"""
+    import inspect
+    return inspect.signature(f).parameters["delta"].default
 
 
 def _dagger(s):
@@ -196,11 +209,14 @@ def get_A(self,delta=1e-3,**kwargs):
 def get_kdos(self,energies=None,kpath=None,write=None,**kwargs):
     """Compute k-resolved DOS. Returns the k index, the energy and the
     k-resolved DOS as three columns, and writes them to KDOS.OUT unless
-    write=False"""
+    write=False. The selfenergy is taken at the height delta of G0, the
+    default of Hamiltonian.get_gk_gen when delta= is not given"""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    # the selfenergy at the height of G0, the default of get_gk_gen
+    delta = kwargs.pop("delta",_default_delta(self.H.get_gk_gen))
     def f(e,k): # function to evaluate
-        gf0 = self.H.get_gk_gen(**kwargs)(e=e,k=k) # get Green's function
-        selfe = self.selfenergy(energy=e,**kwargs) # selfenergy
+        gf0 = self.H.get_gk_gen(delta=delta,**kwargs)(e=e,k=k) # G0
+        selfe = self.selfenergy(energy=e,delta=delta,**kwargs) # selfenergy
         gf = algebra.inv(algebra.inv(gf0) - selfe) # full Green's function
         return -np.trace(gf).imag # return full Green's function
     if energies is None: energies = np.linspace(-1.0,1.0,100)
