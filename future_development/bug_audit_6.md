@@ -575,6 +575,16 @@ $v=W/2$, so a `V=` would have to halve it, as the BSE does in the other
 direction. A function `Vr` of two positions cannot carry a spin- or
 orbital-resolved $W$, so it is not a way around it.
 
+**Decided and closed on 1 December 2026: the promise is dropped, and no
+`V=` is added.** A screened-exchange mean field needs the bare interaction
+in its Hartree term and $W$ in its Fock term, two interactions in one
+loop, a new formalism that no case asks for. The two docstrings now name
+the use that was checked, `V=W.get_dict()` in the BSE at a $Q$ off the
+mesh, and say that the mean field takes no `V=`; the guide and the
+notebook `21_screened_interaction.ipynb` drop the clause; and
+`bse_excitons.md` records the screened-exchange mean field as
+deliberately not built, with what it would need.
+
 ### The jax density matrix in single precision ran in TF32 on the card (repaired)
 
 `dmtk/fulldmjax.full_dm_gpu` with `prec="single"`, which no caller inside
@@ -699,11 +709,12 @@ same level, up to the filling itself; there $\kappa=0.96$ at $n_k=8$. A
 mesh that resolves the level ($n_k=16$) and every square case give the
 same numbers bit for bit on both routes. The second row is the case of
 `examples/2d/kpm_scf_benchmark_SC`, whose exact half holds 0.0949
-electrons for 0.1. Its pairing moves by only $10^{-5}$, but the smallest
-BdG level on the $n_k=8$ mesh moves from 0.065014 to 0.065100, so the
-exact gap the example and `bug_audit_5.md` quote, 0.13005 from
-`get_gap()`, which we did not recompute, would move in its fourth digit,
-by about $2\times10^{-4}$. The
+electrons for 0.1. Its pairing moves by only $10^{-5}$, and the smallest
+BdG level on the $n_k=8$ mesh moves from 0.065014 to 0.065100. The
+example itself, rerun after the repair below with its own `tol=1e-4`,
+gives an exact gap from `get_gap()` of 0.130019 against 0.130042 before,
+so the 0.13005 that `bug_audit_5.md` quotes moves by $2\times10^{-5}$,
+less than the $2\times10^{-4}$ guessed here from the mesh. The
 random guess does not matter: seeds 1 and 2 give the same numbers, and so
 does a window of $20\Delta$ for the offset.
 
@@ -719,6 +730,71 @@ exactly degenerate shell and touches nothing else measured; (b) a
 convergence test on $|N-N_0|$ for a gapped state, with the warning
 keyed on the measured gap rather than assumed. Whichever is taken, the
 warning should not say "no gap" without looking at the spectrum.
+
+**Decided and repaired on 1 December 2026: option (a), with a warning
+that says what held the offset.** The widened finite difference is one
+function, `superscf.finite_difference_compressibility(mu_of, filling,
+nstates)`, exactly the one measured above: a window of
+`min(0.05, filling/2, (1-filling)/2)`, doubled while the difference is at
+most $10^{-6}$ and the window is below `0.99*min(filling, 1-filling)`,
+then the difference clipped at $10^{-6}$. `BdGFermiLevel.compressibility`
+calls it with its Fermi search, and
+`ultracelltk.meanfield.SparseBackend.normal_compressibility`, which had
+the same clip, with its `get_fermi_energy_T` on the folded mesh. Where the
+first difference is above $10^{-6}$ the number is the old one bit for
+bit. `BdGFermiLevel.step` now records in `held` what held the offset, in
+the plain loop and for the solvers: `"window"` (the plain loop clipped or
+gave up on its patience; for a solver the step was clipped or longer
+than the whole window), `"flips"` (the plain loop gave up on the changes
+of sign at the smallest gain) or `None`. `warn` keeps its condition and
+says which: held by the window of the pairing, with the bound; the
+charge error kept changing sign at the smallest step; or the offset was
+still moving by steps below the tolerance, with $\kappa$. None of the
+three states a missing gap as a fact.
+
+On the repaired tree, the triangular lattice at $n_k=8$ holds 0.4000005
+electrons per cell for 0.4 with $U=-1.5$ at the default tolerance, and
+0.40000004 at `tol=1e-6`, which converges now, where it sat at
+$1.77\times10^{-6}$ before; $U=-1$ at `filling=0.05` holds 0.1000001.
+`tests/scf/test_bdg_charge_coarse_mesh.py` asserts the charge counted by
+hand to $10^{-3}$, a gap above 0.2 and 0.05 and no warning, $\kappa<10$
+for the triangular lattice at $n_k=8$, and the square lattice at
+`filling=0.3` equal to the plain difference at `df=0.05` exactly. On
+`overnight-2026-11-30` three of its four tests fail:
+
+```
+assert np.float64(0.11562160773232089) < 0.001
+assert np.float64(0.005125283962444729) < 0.001
+assert 200000.00000000003 < 10.0
+```
+
+and the fourth, the bit-for-bit pin, passes on both. Two old assertions
+on the text of the warning moved: the gapless "no level" state of
+`tests/ultracell/test_ultracell_shell.py` takes the window branch (its
+pairing is zero, so the window is $7\times10^{-16}$), and
+`tests/scf/test_bdg_fermi_level_solvers.py` checks that the text does
+not say "no gap". The triangular examples at `filling=0.3` (the README,
+`superconductivity.md`, `mean-field.md`,
+`examples/readme_examples/scf_SC_triplet` at $n_k=40$ and
+`examples/2d/nonunitarity_triangular` at $n_k=30$) do not move: their two
+Fermi searches at 0.25 and 0.35 differ by 0.57, 1.79, 0.31 and 0.35, far
+above $10^{-6}$. In `examples/2d/kpm_scf_benchmark_SC` the s-wave exact
+gap moves from 0.130042 to 0.130019. Its triplet case, the ferromagnetic
+triangular lattice at `filling=0.3` and $n_k=8$, gives the same numbers
+on both trees (gap 0.147839) and on both prints a charge error of 0.07
+per cell; the warning now says the window of the pairing, $|x|\le0.103$,
+held the offset, where it used to say "no gap". The example ran while
+the whole suite ran on the same machine, so its timings, 11.9 s against
+0.28 s for the s-wave exact loop, are not a measurement.
+
+Still open. A shell split by about $10^{-5}$ gives $\kappa\approx2\times10^4$
+and the same crawl, since the widening is keyed on the same $10^{-6}$. A
+level that holds even the widest window still gives the clipped
+difference. And option (b), a convergence test on $|N-N_0|$ itself, waits:
+it would have to be written in three loops (`densitydensity`,
+`spinspin` and the ultracell), and it moves the point where the gapless
+loops stop, which the safeguards of `tetrahedron_density_matrix.md` were
+tuned on.
 
 ### The three 1D examples run, and quote no number
 

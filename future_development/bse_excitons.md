@@ -567,13 +567,22 @@ BSE matrix `solve.check_memory` already guards. A standalone
 `eps = 1 - v(q) chi0(q)` inline from the two arrays the
 `ScreenedInteraction` already exposes.
 
-Re-converging the mean field with the screened `W` (via
-`.get_dict()` into `get_mean_field_hamiltonian(V=...)`) gives a
-screened-exchange / static-COHSEX reference, and the BSE on top of *that*
-is once again exactly TDHF with a consistent interaction -- removing the
-GW-BSE inconsistency noted above. Whether to iterate the screening
-alongside it (recomputing `chi0` from the new bands) is the usual
-self-consistent-GW question and should not be entered into lightly.
+A mean field re-converged with the screened `W` (a screened-exchange or
+static-COHSEX reference, on which the BSE would again be exactly TDHF with
+a consistent interaction) is deliberately not built, and the mean field
+takes no `V=` for it. It is a formalism of its own, not a keyword: the
+Hartree term has to keep the bare interaction while the Fock term takes
+`W`, so the loop needs two interactions at once, and the dictionary of
+`W.get_dict()`, which is $W$ in the convention of `bare_interaction`, has
+to be halved to the $v=W/2$ the mean field stores. No case has asked for
+it. Until 1 December 2026 three texts (the docstring of `get_dict`, the
+module docstring of `screening.py` and the exciton page of the guide)
+said that `W.get_dict()` could be given to
+`get_mean_field_hamiltonian(V=...)`, which refuses `V=` on every route
+(`bug_audit_6.md`); they now say what was checked instead, `V=W.get_dict()`
+in the BSE at a $Q$ off the mesh. Whether to iterate the screening with
+such a mean field (recomputing `chi0` from the new bands) is the usual
+self-consistent-GW question.
 
 ## Phase 4 -- scaling (DONE)
 

@@ -235,10 +235,13 @@ class ScreenedInteraction():
         interaction.bare_interaction returns.
 
         This is the escape hatch from the mesh: the result can be
-        evaluated at any q, fed to get_mean_field_hamiltonian(V=...) to
-        re-converge the mean field with the screened interaction, or
-        simply inspected/plotted to see how far the screened interaction
-        reaches.
+        evaluated at any q, passed as V= to the BSE at a Q off the mesh
+        (on an even mesh too, checked against time reversal and against
+        screening="rpa" for the direct kernel, bug_audit_6.md), or simply
+        inspected/plotted to see how far the screened interaction
+        reaches. The mean field takes no V=: a screened-exchange mean
+        field needs the bare interaction in its Hartree term and W in its
+        Fock term, which is not built (future_development/bse_excitons.md).
 
         It is not free, though. W(q) on an nk-point mesh determines W(d)
         on exactly nk lattice vectors, so the tail beyond the mesh

@@ -866,7 +866,9 @@ each with a test that fails on the source before the change:
   inversion below the grid spacing
   (`tests/scf/test_kpm_fermi_temperature.py`, which fails on the source
   before the change). With it the s-wave case converges at `npol=600` to
-  1e-5 in 16 cycles, to a gap of 0.12919 against the exact 0.13005, and the
+  1e-5 in 16 cycles, to a gap of 0.12919 against the exact 0.13005 (0.13002
+  since the exact loop holds the charge on this mesh, 1 December 2026,
+  `bug_audit_6.md`; the example run gives 0.130019 against 0.130042 before), and the
   triplet case at `npol=400` to 1e-4 in 30 cycles, to a gap of 0.1359
   against 0.1477 and a non-unitarity of 2.421e-3 against 2.291e-3. The
   example's `npol=1500` therefore buys only the accuracy of the gap, and

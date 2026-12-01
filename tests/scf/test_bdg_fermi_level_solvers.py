@@ -148,20 +148,22 @@ def test_the_restart_of_broyden_mixing_on_a_jump(monkeypatch):
     assert abs(new[1].total_energy-old[1].total_energy) < 1e-12
 
 
-def test_no_gap_warning_after_the_maxite_cut(capsys):
+def test_no_charge_warning_after_the_maxite_cut(capsys):
     """A loop stopped at maxite says nothing about the gap of its state,
     so the warning of a charge that is not held is not printed"""
     np.random.seed(1)
     scf = Vinteraction(_h0(), V1=-1.5, filling=0.3, nk=8, maxiter=10,
             load_mf=False, write=False, verbose=0)
     assert not scf.converged
-    assert "no gap" not in capsys.readouterr().out
+    assert "holds the requested charge" not in capsys.readouterr().out
     fl = superscf.BdGFermiLevel(_h0(), 0.3, None)
     fl.error = 0.1
     fl.warn(1e-5, converged=False)
     assert capsys.readouterr().out == ""
     fl.warn(1e-5, converged=True)
-    assert "no gap" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "holds the requested charge" in out
+    assert "no gap" not in out # what held the offset, not a guess about the gap
 
 
 def test_pairing_amplitude_is_the_largest_anomalous_entry():

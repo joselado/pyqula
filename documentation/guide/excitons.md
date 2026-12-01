@@ -572,9 +572,8 @@ d = W.get_dict() # ... and back in real space, usable at any q
 
 $W(q)$ exists only on the q-points of the mesh where it was computed, which
 are the ones the kernel needs; asking for another $q$ raises an error.
-`W.get_dict()` gives $W$ in real space, which can be evaluated at any $q$,
-used to see how far the screened interaction reaches, or given to
-`h.get_mean_field_hamiltonian(V=...)` for a screened-exchange mean field.
+`W.get_dict()` gives $W$ in real space, which can be evaluated at any $q$
+and used to see how far the screened interaction reaches.
 `nkW` sets a finer mesh for the screening than for the exciton, and must be
 an integer multiple of `nk`.
 

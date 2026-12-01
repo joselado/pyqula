@@ -24,6 +24,8 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 # level pinned to the KPM energy grid (future_development/bug_audit_5.md);
 # with that fixed, both cases converge at tol=1e-4 with npol=600 and
 # npol=400, the gaps then about 9e-4 and 1.2e-2 from the exact ones.
+# With the settings below the exact gap of the swave case is 0.13002 and
+# the one of the triplet case 0.14784.
 import time
 import numpy as np
 from pyqula import geometry
