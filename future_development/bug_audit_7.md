@@ -156,7 +156,11 @@ The two of high severity first, then the medium ones.
   budget that cures the flat bands it costs 2.6 times at `delta=1e-3` for no
   gain there, so it was not shipped. The route to the root of it is the port of
   the energy bins and the Newton-table split of `kubosimplex.py`; the
-  alternatives are in `qtci_shg.md`.
+  alternatives are in `qtci_shg.md`. Ported on 1 December 2026, by decision
+  of the maintainer: on the same flat bands the default kernel is now at the
+  level of the direct sum (3e-14 of the peak at `delta=1e-6`, 6e-13 at
+  `delta=1e-7`), and the whole call takes 1.75 to 2.1 times as long.
+  `qtci_shg.md`, "The energy bins and the split along the Newton table".
 - **The k-batch of the nonlinear dc mesh loop has a floor of 64 points**
   (`conductivitytk/nonlineardc.py:327`, from `3b3f280`). `max(64, ...)` wins
   over the 2e8-byte budget above about 40 bands. Counted from the code, one
@@ -557,7 +561,8 @@ Each change of the code has a test that fails on `8518a8e`.
 - **The default SHG source kernel stays as it is.** The route of
   `kubosimplex.py` keeps a tuned budget and only makes it cheap with the energy
   bins, so the port is a rewrite of the default kernel and waits for a
-  sign-off. The reasons are in `qtci_shg.md`.
+  sign-off. The reasons are in `qtci_shg.md`. The sign-off came on 1 December
+  2026 and the port is built, with the numbers of `kubosimplex.py`.
 - **The first-order term for equal nodes stays.** It is the term the series of
   close nodes already keeps, and a test pins it in both kernels.
 - **The scale per family of the qtci conductivity stays.** Five seeds on the
@@ -646,7 +651,8 @@ Each change of the code has a test that fails on `8518a8e`.
 ## What is left open
 
 - The port of the energy bins of `kubosimplex.py` to the default SHG source
-  kernel, which waits for a sign-off (`qtci_shg.md`).
+  kernel. Built on 1 December 2026 (`qtci_shg.md`); its timing up to
+  `nk=1024` is not run.
 - One diagonalization of the mesh for the whole density-matrix contour of a 3D
   embedding, which now pays one per point. Done on 30 November 2026 in
   0922319b: the contour keeps the mesh and the Green's function of every point,

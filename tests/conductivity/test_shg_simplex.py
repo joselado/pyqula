@@ -116,10 +116,8 @@ def test_triangle_agrees_with_the_grid_for_three_bands():
     assert 3.<err[0]/err[1]<5.
 
 
-def test_triangle_agrees_with_the_grid_in_1d():
-    """In 1D the simplices are segments and the prism of a product is a
-    square cut into two triangles. A chain with three sites per cell and
-    no inversion"""
+def _three_site_chain():
+    """A chain with three sites per cell and no inversion"""
     g = geometry.chain()
     g.a1 = np.array([3.,0.,0.])
     g.x = np.array([0.0,1.0,2.1]) ; g.y = np.zeros(3) ; g.z = np.zeros(3)
@@ -131,6 +129,13 @@ def test_triangle_agrees_with_the_grid_in_1d():
         return -1. if 0.5<dr<1.2 else 0.
     h = g.get_hamiltonian(has_spin=False,tij=tij)
     h.add_onsite([-1.,0.3,1.2])
+    return h
+
+
+def test_triangle_agrees_with_the_grid_in_1d():
+    """In 1D the simplices are segments and the prism of a product is a
+    square cut into two triangles"""
+    h = _three_site_chain()
     ws = [0.8,1.4,2.2]
     kw = dict(energies=ws,T=1e-3,delta=0.05,components="xxx")
     _,ref = h.get_shg_conductivity(nk=4000,**kw)
@@ -219,25 +224,29 @@ def _kernels_on_the_same_fields(h,trip,nk,ws,delta):
 def test_source_kernel_equals_the_direct_sum():
     """The source kernel builds the coefficients of the simplex sum once
     and then sums them per frequency. It decides its Taylor branches on
-    delta and the direct sum per frequency, so at this broadening they
-    agree to the rounding loss of the source kernel far from resonance, a
-    few 1e-11, not to the discretization error. A two-band model (only
-    single resonances and the exact product cases) and a three-band one
-    (products of three different bands, with the prism pieces), at a
-    broadening below the energy spacing of the mesh, where many nodes fall
-    in the Taylor clusters"""
+    delta and the direct sum per frequency, but it keeps the rounding of
+    every simplex within 3e-11 of its peak over the window, with the
+    energy bins and the split along the Newton table, so the two agree to
+    1e-12 of the largest value (measured 1e-14 to 6e-14; 5e-11 before the
+    split), not to the discretization error. A two-band model (only
+    single resonances and the exact product cases), a three-band one
+    (products of three different bands, with the prism pieces) and a
+    three-band chain (segments), at a broadening below the energy spacing
+    of the mesh, where many nodes fall in the Taylor clusters"""
     cases = [(_gapped_honeycomb(),[(0,0,0)],40,[0.35,0.8,1.5,2.6]),
             (_triangular_three_sublattice(),[(0,0,0),(1,0,1)],24,
-                [1.2,2.0,3.0,4.5])]
+                [1.2,2.0,3.0,4.5]),
+            (_three_site_chain(),[(0,0,0)],300,[0.8,1.4,2.2])]
     for h,trip,nk,ws in cases:
         for delta in [1e-3,2e-2]:
             (new,old),terms = _kernels_on_the_same_fields(h,trip,nk,ws,delta)
             scale = np.max(np.abs(old))
             assert scale>0.
-            assert np.max(np.abs(new-old))<1e-9*scale
-    three = (terms[:,0]==shgsimplex._PRODUCT) & (terms[:,3]!=terms[:,4]) \
-            & ((terms[:,1]!=terms[:,3]) | (terms[:,2]!=terms[:,4]))
-    assert np.any(three) # products of three different bands are there
+            assert np.max(np.abs(new-old))<1e-12*scale
+        three = (terms[:,0]==shgsimplex._PRODUCT) & (terms[:,3]!=terms[:,4]) \
+                & ((terms[:,1]!=terms[:,3]) | (terms[:,2]!=terms[:,4]))
+        if len(h.geometry.r)==3: # products of three different bands
+            assert np.any(three)
     with pytest.raises(ValueError) as err:
         shgsimplex._sigma_from_fields(2,4,None,None,None,[1.],1e-2,1.,1e-6,
                 kernel="direct")
@@ -273,47 +282,79 @@ def test_nearly_flat_simplices_far_from_resonance():
                 assert abs(got-ref)<1e-11*abs(ref)
 
 
-def _nearly_flat_bands(r,delta):
-    """Three nearly flat bands of spread r delta on the 2x2 mesh, with a
-    single resonance, a resonance at 2w and a product of three bands whose
-    two energies differ by a constant (so that the prism average is
-    exact), at frequencies far from the bands and on them. Returns the
-    arguments of a simplex kernel and the sum over the triangles of the
-    quadrature of each one"""
+_flat_terms = { # the three kinds of terms of the module comment
+    "plain": [(shgsimplex._SINGLE,0,1,0,0),(shgsimplex._DOUBLE,0,2,0,0),
+              (shgsimplex._PRODUCT,0,1,0,2)],
+    # the two exact cases of a product, kept with a factor 1/z: B = 0 and
+    # B = A
+    "exact": [(shgsimplex._PRODUCT,0,1,0,0),(shgsimplex._PRODUCT,0,1,0,1)],
+}
+
+
+def _nearly_flat_bands(r,delta,terms="plain",ws=None):
+    """Three nearly flat bands of spread r delta on the 2x2 mesh. With
+    terms="plain", a single resonance, a resonance at 2w and a product of
+    three bands whose two energies differ by a constant (so that the prism
+    average is exact); with terms="exact", the products with B = 0 and
+    B = A. The frequencies ws are by default far from the bands and on
+    them. Returns the arguments of a simplex kernel and the sum over the
+    triangles of the quadrature of each one"""
     nk = 2
     sims,_ = shgsimplex.simplices(2,nk)
     f = np.array([0.,0.4,1.,0.7]) # a profile on the four mesh points
-    terms = np.array([(shgsimplex._SINGLE,0,1,0,0),
-                      (shgsimplex._DOUBLE,0,2,0,0),
-                      (shgsimplex._PRODUCT,0,1,0,2)],dtype=np.int64)
+    terms = np.array(_flat_terms[terms],dtype=np.int64)
     W = np.ones((nk*nk,len(terms),1),dtype=np.complex128)
     s = r*delta
     es = np.stack([0.*f,0.5+s*f,1.4+2.*s*f],axis=1) # C - A = 0.2
-    ws = np.array([0.,0.3,0.5+0.5*s,0.7+0.5*s,2.])
+    if ws is None: ws = [0.,0.3,0.5+0.5*s,0.7+0.5*s,2.]
+    ws = np.array(ws,dtype=np.float64)
     ref = np.zeros(len(ws),dtype=np.complex128)
+    def lin(e): return lambda u,v: e[0]+(e[1]-e[0])*u+(e[2]-e[0])*v
     for sim in sims:
-        A = es[sim,1] ; B = es[sim,2]
-        def lin(e): return lambda u,v: e[0]+(e[1]-e[0])*u+(e[2]-e[0])*v
-        EA,EB = lin(A),lin(B)
         for (i,w) in enumerate(ws):
             z = w+1j*delta
-            ref[i] += _quadrature(lambda u,v: 1./(z-EA(u,v))
-                    + 1./(2*z-EB(u,v))
-                    + 1./((z-EA(u,v))*(2*z-EB(u,v))))
+            for (kind,a0,a1,b0,b1) in terms:
+                EA = lin(es[sim,a1]-es[sim,a0])
+                EB = lin(es[sim,b1]-es[sim,b0])
+                if kind==shgsimplex._SINGLE: g = lambda u,v: 1./(z-EA(u,v))
+                elif kind==shgsimplex._DOUBLE:
+                    g = lambda u,v: 1./(2*z-EA(u,v))
+                else: g = lambda u,v: 1./((z-EA(u,v))*(2*z-EB(u,v)))
+                ref[i] += _quadrature(g)
     return (2,nk,es,terms,W,ws,delta,1e-12),ref
 
 
-def test_direct_sum_on_nearly_flat_bands():
+@pytest.mark.parametrize("kernel",["sources","simplices"])
+@pytest.mark.parametrize("delta",[1e-6,1e-7])
+def test_nearly_flat_bands(kernel,delta):
     """Three nearly flat bands on the 2x2 mesh against the quadrature of
-    every triangle: the direct sum, which decides its branches per
-    frequency, agrees with it to 1e-11 of the largest value over
-    frequencies far from the bands and on them. With the rule on delta
-    alone it lost 6e-10 to 2e-9. The source kernel keeps that rule and its
-    loss, 9e-10 to 5e-9 here (see the comment of its module)"""
-    for r in [0.45,1.,3.]:
-        args,ref = _nearly_flat_bands(r,1e-6)
-        got = shgsimplex._kernels["simplices"](*args)
+    every triangle, to 1e-11 of the largest value over frequencies far from
+    the bands and on them. The direct sum decides its branches per
+    frequency; with the rule on delta alone it lost 6e-10 to 2e-9 at
+    delta = 1e-6. The source kernel fixes its branches once, and the
+    triangles whose fixed branches cancel too much on the window have the
+    nodes of their Newton table that cancel evaluated per frequency; before
+    that it lost up to 5e-9 at delta = 1e-6 and 2e-7 at delta = 1e-7"""
+    for r in [0.45,1.,3.,10.]:
+        args,ref = _nearly_flat_bands(r,delta)
+        got = shgsimplex._kernels[kernel](*args)
         assert np.max(np.abs(got[:,0]-ref))<1e-11*np.max(np.abs(ref))
+
+
+@pytest.mark.parametrize("kernel",["sources","simplices"])
+def test_nearly_flat_bands_exact_products_and_far_window(kernel):
+    """The same for the products with B = 0 and B = A, which the source
+    kernel keeps with a factor 1/z (on a window without w = 0), and for
+    the plain terms on a window that lies wholly off the bands, where the
+    budget of every triangle is set at its distance to the window"""
+    delta = 1e-6
+    for r in [0.45,1.,3.]:
+        s = r*delta
+        for terms,ws in [("exact",[0.3,0.5+0.5*s,0.7+0.5*s,2.]),
+                ("plain",[2.,2.5,3.]),("plain",[-1.,-0.5])]:
+            args,ref = _nearly_flat_bands(r,delta,terms=terms,ws=ws)
+            got = shgsimplex._kernels[kernel](*args)
+            assert np.max(np.abs(got[:,0]-ref))<1e-11*np.max(np.abs(ref))
 
 
 @pytest.mark.parametrize("kernel",["sources","simplices"])
