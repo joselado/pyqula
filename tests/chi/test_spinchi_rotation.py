@@ -7,7 +7,7 @@ from testutils import assert_all_consistent, SCF_MAXERROR
 ENERGIES = np.linspace(-0.4, 0.4, 21)
 
 
-def _converged_island():
+def _converged_island(filling=1./3., seed=None):
     """A small zigzag-edged honeycomb island, converged from an explicit
     initial guess -- a copy of the bare Hamiltonian with an exchange field
     along a random direction v -- rather than the SCF's own mf="random"
@@ -36,23 +36,29 @@ def _converged_island():
     the test was written on: it used filling=0.3, which the loop rounded
     to 4 electrons until the normal-state mean field held a fractional
     charge (17743041). At 0.3 it now holds 3.6 electrons, a doublet at
-    the Fermi level filled to 0.8, and the RPA dressing at the loop
-    temperature T=1e-7 carries a Curie term beta*f*(1-f) of that level.
-    That response is conditioned as 1/T: shifting the converged h by 1e-15
-    times the identity changes the summed trace below by 5e-6, above the
-    1e-6 bound, while at 4 electrons the rotation changes it by 1e-11.
+    the Fermi level filled to 0.8, and the occupation of that level moves
+    by the rounding of H over the loop temperature T=1e-7: shifting the
+    converged h by 1e-15 times the identity changes the summed dressed
+    trace by 5e-6, above the 1e-6 bound of the test below, while at 4
+    electrons the rotation changes it by 1e-11. The filling=0.3 state has
+    its own test, test_dressed_spinchi_full_on_a_partly_filled_level, with
+    a bound set by that rounding.
+
+    seed fixes the random direction v; None draws it from the global
+    numpy generator.
 
     Returns the converged Hamiltonian together with v, so callers can
     check the converged magnetization direction matches the seed/initial-
     guess direction."""
     g = islands.get_geometry(name="honeycomb", n=1.2, nedges=3)  # 6 sites
     h = g.get_hamiltonian()
-    v = np.random.random(3) - .5  # random exchange direction
+    rng = np.random if seed is None else np.random.default_rng(seed)
+    v = rng.random(3) - .5  # random exchange direction
     v = v / np.sqrt(v.dot(v))  # normalize
     h.add_exchange(1e-2*v)
     mf = h.copy()
     mf.add_exchange(0.5*v)  # initial guess
-    hmf = h.get_mean_field_hamiltonian(U=3.0, filling=1./3., mf=mf,
+    hmf = h.get_mean_field_hamiltonian(U=3.0, filling=filling, mf=mf,
                                         tol=SCF_MAXERROR)
     return hmf, v
 
@@ -95,3 +101,50 @@ def test_spinchi_full_is_rotationally_symmetric(RPA):
 
     outs = [_trace_imag(hi, RPA=RPA) for hi in (h, h_axis, h_generic)]
     assert_all_consistent(outs, 1e-6, "spinchi_full trace under spin rotation")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed", [0, 1, 2, 3])
+def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
+    """The rotation check of the dressed response at filling 0.3, where the
+    loop holds 3.6 electrons and leaves a doublet at the Fermi level filled
+    to 0.8 each, read at the default temperature, the one of the loop.
+
+    The occupation 0.8 is stored in H as an energy offset of T*ln(4) from
+    the Fermi level, so a rounding of H of order eps moves the occupation
+    of the level by about eps/T, 1e-9 at T=1e-7, and the dressed trace
+    follows it. The bound is that rounding of H over T, the precision of
+    the occupation of the level, relative to the summed trace, with a
+    coefficient of 1e3: measured, the rotations move the summed trace,
+    107.32, by 4.5e-6 to 2.2e-5, which is 19 to 93 times eps/T relative,
+    for 8 seeds, against a bound of 2.4e-4. The response itself stays
+    finite: the summed trace is 107.32 for a loop at T=1e-7 and 107.78 at
+    1e-4, while the bare one reaches 3.8e5 at 1e-7."""
+    h, v = _converged_island(filling=0.3, seed=seed)
+
+    # exactly two levels partly filled, both to 0.8
+    es = np.linalg.eigvalsh(np.array(h.intra.todense()) if
+                            hasattr(h.intra, "todense") else h.intra)
+    f = 1./(1. + np.exp(np.clip(es/h.temperature, -700., 700.)))
+    partial = f[(f > 1e-6) & (f < 1. - 1e-6)]
+    assert len(partial) == 2, "levels partly filled: %s" % partial
+    assert np.max(np.abs(partial - 0.8)) < 1e-6
+
+    # a magnetic solution along the seed direction, as in the test above
+    # (the field is 2.46 here)
+    mtot = h.get_magnetization(mode="field").sum(axis=0)
+    assert np.linalg.norm(mtot) > 1.0, "converged to a non-magnetic solution"
+    assert abs(np.dot(mtot/np.linalg.norm(mtot), v) - 1.) < 1e-3
+
+    h_axis = h.copy()
+    h_axis.global_spin_rotation(vector=[0., 1., 0.], angle=0.5)
+    h_generic = h.copy()
+    h_generic.global_spin_rotation(vector=[0., 0., 1.], angle=0.17)
+    h_generic.global_spin_rotation(vector=[0., 1., 0.], angle=0.31)
+    h_generic.global_spin_rotation(vector=[1., 0., 0.], angle=0.08)
+
+    # T not given: the dressed response takes the temperature of the loop
+    outs = [_trace_imag(hi) for hi in (h, h_axis, h_generic)]
+    tol = 1e3*np.finfo(float).eps/h.temperature*np.sum(np.abs(outs[0]))
+    assert_all_consistent(outs, tol, "dressed spinchi_full trace on a "
+                          "partly filled level under spin rotation")
