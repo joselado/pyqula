@@ -94,7 +94,11 @@ def _fresh_interpreter(code):
     before anything else of jax or pyqula"""
     import subprocess, sys, os
     src = os.path.join(os.path.dirname(__file__), "..", "..", "src")
-    env = dict(os.environ, PYTHONPATH=os.path.abspath(src))
+    # src goes in front of the PYTHONPATH of the session, which may hold
+    # the dependencies of an install made with pip --target
+    path = [os.path.abspath(src)] + [p for p in
+            os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(path))
     out = subprocess.run([sys.executable, "-c", code], env=env,
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr[-2000:]
