@@ -107,6 +107,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     h1 = h0.copy()
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
+    h1.filling = h1.filling_nk = None # set by the caller at a held filling
     if mf is None:
         if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
         if mf is None:
@@ -288,6 +289,9 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
             cores=cores, kpm_prec=kpm_prec, kpm_radius=kpm_radius,
             backend=backend, **kwargs)
     h = scf.hamiltonian
+    if mu is None and backend is None and not h.has_eh: # the filling the
+        # loop held, read back by the readouts (temperaturetk.occupations)
+        h.filling,h.filling_nk = filling,h.nk
     if backend is not None: # the occupied ultracell levels, at T=0
         from . import sparsemeanfield as dc # its double countings, below
         etot = backend.band_energy(h)
