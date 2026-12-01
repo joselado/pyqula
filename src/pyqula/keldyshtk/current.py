@@ -32,12 +32,14 @@ from .quadrature import adaptive_quad_batch
 # with the broadening (9.4e-2 -> 9.5e-3 -> 9.5e-4 relative as ht.delta goes
 # 1e-3 -> 1e-4 -> 1e-5, at transparency 0.1, converged in nmax and in both
 # sides' quadrature; most of it was the empty bath of the comment
-# _sink_lesser below, and with its lesser part it is 2.8e-3 -> 2.8e-4 ->
-# 2.8e-5). The reported signature is reproduced -- exactly, and
-# only -- by detuning the central site as `hc.intra + eps*identity` instead
-# of `eps*tauz`: that is not particle-hole symmetric, so it is not a BdG
-# Hamiltonian and the BTK/scattering-matrix reference formula it was being
-# compared against does not apply to it (3.6% at transparency 1.0, 9.6% at
+# _sink_lesser below, then the bath on the central blocks, a third
+# terminal: with the bath on the two lead cells only, against the static
+# reference at delta=1e-8, it is 1.9e-3 -> 1.9e-4). The reported
+# signature is reproduced -- exactly, and only -- by detuning the central
+# site as `hc.intra + eps*identity` instead of `eps*tauz`: that is not
+# particle-hole symmetric, so it is not a BdG Hamiltonian, and the
+# BTK/scattering-matrix reference formula it was being compared against
+# does not apply to it (3.6% at transparency 1.0, 9.6% at
 # 0.6, 31% at 0.3, 98% at 0.1 -- the "few percent growing at low
 # transparency" shape). Detuning it correctly, with tauz or with pyqula's
 # own Hamiltonian.shift_fermi, agrees. See tests/keldysh/
@@ -78,6 +80,16 @@ from .quadrature import adaptive_quad_batch
 # retarded Green's function does not change, the insulator carries
 # O(delta^2) with the sign of the bias, and a normal junction no longer
 # depends on nmax. See future_development/bug_audit_11.md.
+#
+# The bath belongs on the two lead cells only. On a central block, which
+# sits at the potential of the left lead, it is a third terminal at that
+# potential, whose error grows as delta/c with the coupling c of the
+# contacts: a dot at c=0.02 read at the biased bond was off by +4.9e-2 at
+# delta=1e-3 with the bath on every block, and by -1.0e-3 with the bath on
+# the lead cells only. So the dense inversion puts no broadening at all on
+# the central blocks, neither i*delta nor its lesser part, as the S-matrix
+# path of a LocalProbe does. A central state coupled to nothing is then
+# singular where a quasienergy lands on its level.
 
 
 def _fermi_scalar(e, temperature=0.):
@@ -588,20 +600,21 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
     offR = ((nb-1)*ns + np.arange(ns))*dim
     out = np.empty(nq, dtype=np.float64)
     for iq in range(nq):
-        A = (quasienergies[iq]+1j*delta)*iden - H
+        # the central blocks carry no broadening: see _sink_lesser
+        A = quasienergies[iq]*iden - H
         SigLess = np.zeros((ntot, ntot), dtype=np.complex128)
         sigL_less = np.empty((ns, dim, dim), dtype=np.complex128)
         sigL_a = np.empty((ns, dim, dim), dtype=np.complex128)
         for isb in range(ns):
             e = es2d[iq, isb]
-            # the lesser part of the i*delta of every block at this
-            # sideband, see _sink_lesser
-            fd = 2j*delta*_fermi_scalar(e, temperature)
-            for ib in range(nb):
-                o = (ib*ns+isb)*dim
-                SigLess[o:o+dim, o:o+dim] += fd*np.eye(dim)
             sl, sr = sigR0[iq, isb], sigR1[iq, isb]
             a, b = off0[isb], offR[isb]
+            # the two lead cells carry the bath i*delta with its lesser
+            # part 2i*delta*f(e), as in the chain kernels (_sink_lesser)
+            fd = 2j*delta*_fermi_scalar(e, temperature)
+            for o in (a, b):
+                A[o:o+dim, o:o+dim] += 1j*delta*np.eye(dim)
+                SigLess[o:o+dim, o:o+dim] += fd*np.eye(dim)
             A[a:a+dim, a:a+dim] -= sl
             A[b:b+dim, b:b+dim] -= sr
             sl_less = lesser_from_retarded(sl, e, temperature=temperature)

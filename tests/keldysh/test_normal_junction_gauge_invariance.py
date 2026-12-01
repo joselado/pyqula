@@ -155,15 +155,16 @@ def test_block_diagonal_central_list_matches_static_bias_reference():
 def test_central_region_agreement_improves_with_smaller_broadening():
     """The residual Floquet-vs-reference difference for a central-region
     junction is an O(`HT.delta`) regularization artifact, not a systematic
-    error: the Floquet solve adds `i*delta` to every sideband of the whole
-    scattering region, which the static scattering-matrix reference does not
-    do the same way. Pinning this down is what closed out the "2-8%
-    systematic error" report that had this case rejected, so it is asserted
+    error: the Floquet solve adds `i*delta` with its lesser part to every
+    sideband of the two lead cells, which the static scattering-matrix
+    reference does not do the same way. Pinning this down is what closed
+    out the "2-8% systematic error" report that had this case rejected, so it is asserted
     rather than left as a comment: the disagreement must fall by at least
     ~5x for a 10x smaller broadening (measured: 9.4e-2 -> 9.5e-3 -> 9.5e-4
     for delta = 1e-3, 1e-4, 1e-5 at transparency 0.1 before the broadening
     of the Floquet sites got its lesser part, 2.8e-3 -> 2.8e-4 -> 2.8e-5
-    after).
+    after, and 1.9e-3 -> 1.9e-4 at delta = 1e-3, 1e-4 once the central
+    blocks carry no broadening at all).
 
     Deliberately run at low transparency, where the current is small and the
     same absolute artifact is largest in relative terms -- the regime the
@@ -176,7 +177,9 @@ def test_central_region_agreement_improves_with_smaller_broadening():
         HT = heterostructures.build(h1.copy(), h2.copy(), central=[hc.copy()])
         HT.set_coupling(0.1)
         HT.delta = delta
-        Icalc = HT.get_dc_current(0.3, nmax=4, nmax_max=16, tol=1e-3)
+        # a fixed quadrature and nmax: the residual is below the 1e-3 of
+        # the adaptive quadrature
+        Icalc = HT.get_dc_current(0.3, fixed_nmax=4, quadrature="fixed")
         Iref = _static_bias_current(h1, h2, 0.1, 0.3, delta, central=[hc])
         rels.append(abs(Icalc-Iref)/abs(Iref))
     assert rels[1] < rels[0]/5.
