@@ -1027,3 +1027,140 @@ metal, the Nambu chain against a ring of 80 cells, the honeycomb against
 `tests/embedding/test_embedding_selfenergy_density_matrix.py`, the
 real-axis integral at `delta=5e-2`, takes the same end term from the
 retarded function alone.
+
+**The ends to second order (1 December 2026).** The maintainer's rule:
+the ends get their second-order term if it costs at most about 3 times
+more, otherwise the docstring states the error. They are now added by the
+midpoint rule, at the height $\delta/2$:
+
+$$\rho \mathrel{+}= \frac{\delta}{2\pi}\left[G(i\delta/2)+G(-i\delta/2)-G(e_{min}+i\delta/2)-G(e_{min}-i\delta/2)\right].$$
+
+Why the first order was enough without a self-energy and not with one.
+Each end is $\frac{1}{2\pi}\int_0^\delta f(y)\,dy$ with
+$f(y)=G(E+iy)+G(E-iy)$, and the first order takes $\delta f(\delta)$, which
+is off by $-\frac{\delta^2}{2}f'(0)$ plus terms of order $\delta^3$. For a
+Hermitian $H$ the two halves are one function, $G(z)=(z-H)^{-1}$, so
+$f(y)$ is even in $y$ and $f'(0)=0$: the error is of order $\delta^3$.
+With a self-energy the upper half is the retarded function and the lower
+one the advanced one, two different functions. For $\Sigma=-i\Gamma$,
+$f(y)=F(y+\Gamma)$ with $F(s)=(is-H)^{-1}+(-is-H)^{-1}$, so $f'(0)=F'(\Gamma)$
+is not zero and the error is of order $\delta^2$. A Fermi surface of a
+crystal does the same in a weaker way: $f(y)$ gets a term linear in $|y|$,
+proportional to the slope of the density of states at the Fermi energy.
+On the 1D metal below, at `eps=1e-7`, the first order falls from
+$1.03\times10^{-4}$ at `delta=5e-2` to $4.1\times10^{-6}$ at 1e-2, a factor
+25, so it goes as $\delta^2$ there too, and the midpoint gives
+$7.8\times10^{-9}$ and $2.8\times10^{-9}$. The midpoint rule is exact for a linear $f$, so its error is of order
+$\delta^3$ in all these cases, and it costs the same four Green's
+functions as the first order.
+
+The oracle shares nothing with the contour. For a constant self-energy
+$G(E)=(E-A)^{-1}$ with $A=H+\Sigma$ a constant non-Hermitian matrix whose
+spectrum lies in the lower half plane, and
+$\int_{e_{min}}^0(E-A)^{-1}dE=\log(-A)-\log(e_{min}-A)$ exactly, with the
+matrix logarithm; no branch cut is crossed, since $E-A$ keeps its
+spectrum in the upper half plane. A self-energy $c/(E-p)$ with $p$ in the
+lower half plane is that of a level at $p$ coupled by $\sqrt{c}$, so the
+same formula holds for the matrix with that level added, projected on
+the system. The formula agrees with a composite Gauss-Legendre integral
+on the real axis at $y=0$, 1000 and 4000 panels of 20 points, to
+$3\times10^{-15}$ to $4\times10^{-15}$ on every case below.
+
+Largest error against that oracle, chain of 6 sites (4 for the complex
+Hermitian one), `emin=-10`, `eps=1e-4`:
+
+| Self-energy | first, 5e-2 | midpoint, 5e-2 | first, 1e-2 | midpoint, 1e-2 |
+|---|---|---|---|---|
+| $-0.5i$ on the two ends, `embed_hamiltonian` | $7.5\times10^{-4}$ | $4.1\times10^{-6}$ | $3.0\times10^{-5}$ | $1.9\times10^{-7}$ |
+| $\Lambda-i\Gamma$, $\Lambda$ complex Hermitian | $7.5\times10^{-4}$ | $9.3\times10^{-6}$ | $3.2\times10^{-5}$ | $1.6\times10^{-7}$ |
+| `Embedding(h, selfenergy=1.0)` | $5.5\times10^{-4}$ | $7.2\times10^{-6}$ | $2.4\times10^{-5}$ | $1.8\times10^{-7}$ |
+| $0.8/(E+i\delta-0.5+0.6i)$ on the two ends | $5.0\times10^{-4}$ | $2.0\times10^{-5}$ | $2.3\times10^{-5}$ | $2.6\times10^{-7}$ |
+
+At `eps=1e-7` the midpoint gives $4.0\times10^{-6}$ to $2.0\times10^{-5}$
+at 5e-2, $3.2\times10^{-8}$ to $2.3\times10^{-7}$ at 1e-2 and
+$1.0\times10^{-10}$ to $2.4\times10^{-10}$ at 1e-3: from 5e-2 to 1e-2 it
+falls by $125=5^3$ on the first case, so it goes as $\delta^3$, and at the
+default `eps` the contour itself adds about $10^{-7}$. A two-point Gauss rule on each segment gives $10^{-10}$, but
+its lower point sits at $0.21\delta$. An extrapolation from the heights
+$\delta$ and $2\delta$, $\delta[\frac32 f(\delta)-\frac12 f(2\delta)]$, also of
+second order, gave $4.6\times10^{-7}$ to $2.1\times10^{-6}$ at 1e-2 and
+$3.2\times10^{-6}$ on the Nambu chain, with four more Green's functions.
+
+Without a self-energy, at the default `delta=1e-2` and `eps`:
+
+| System, reference | first | midpoint | time, midpoint over first |
+|---|---|---|---|
+| 1D metal, exact | $3.75\times10^{-6}$ | $3.7\times10^{-7}$ | 1.00 |
+| 1D Nambu chain with the YSR impurity, ring of 160 cells | $2.5\times10^{-6}$ | $4.1\times10^{-7}$ | 1.00 |
+| 2D gapped honeycomb, `nk=80` | $3.1\times10^{-6}$ | $3.1\times10^{-6}$ | 1.00 |
+| 2D square metal, exact | $5.9\times10^{-6}$ | $5.8\times10^{-5}$ | 1.00 |
+| 3D cubic lattice with an onsite defect, `gf_mode="triangle"` | | $\lvert\Delta\rvert=6.5\times10^{-7}$ | 1.02 (10.8 s to 11.1 s) |
+
+The times compare the midpoint with the committed `get_density_matrix`
+of the first order, the better of two runs, at four threads; the 3D row
+has no reference, and $\lvert\Delta\rvert$ is the largest change between the
+two rules.
+
+The cost is the same: the same number of Green's functions, and in 3D
+two more simplex sums out of about 46, since the points at $\delta/2$
+are not on the semicircle. In 2D the end rule is not what sets the error.
+The exact density of the square metal is the integral over $k_x$ of the
+occupied fraction of $k_y$, $1-\arccos(c)/\pi$ with
+$c=(-0.37-2\cos k_x)/2$, good to $10^{-10}$. Taking the four end points on a
+mesh of $8/\eta$ points instead of the capped one
+(`embedding.nk_contour_cap=50`), every rule gives $4.4\times10^{-5}$ to
+$5.0\times10^{-5}$ at 1e-2, and the same at `eps=1e-6`, so the capped mesh
+of the contour points near the real axis sets about $5\times10^{-5}$. The
+$5.9\times10^{-6}$ of the first order was a cancellation of that error
+against the capped end point: at `delta=3e-3` the first order gives
+$5.5\times10^{-5}$. Other fillings of the same square lattice, at the
+default `delta`, against the exact density:
+
+| onsite | -1.3 | -0.6 | 0.37 | 0.9 | 2.1 |
+|---|---|---|---|---|---|
+| first order | $5.5\times10^{-4}$ | $1.8\times10^{-5}$ | $5.9\times10^{-6}$ | $2.7\times10^{-4}$ | $1.4\times10^{-4}$ |
+| midpoint | $5.6\times10^{-4}$ | $1.6\times10^{-5}$ | $5.8\times10^{-5}$ | $3.0\times10^{-4}$ | $1.7\times10^{-4}$ |
+
+The two rules scatter together, so the end rule does not set the 2D
+error, and at the default the 2D embedded density matrix of a metal is
+off by up to $6\times10^{-4}$, above the $10^{-4}$ of the test, which
+only covers the onsite 0.37. The cause is in the 2D contour and not
+isolated here; at onsite 0.37 the end points on a fine mesh point to the
+capped mesh near the real axis. Raising the cap is a separate cost
+question; `bug_audit_9.md` #78 measured no cap at about 3 times the time
+of cap 50 on the honeycomb lattice. Left open.
+
+Tests. `tests/embedding/test_embedding_selfenergy_density_matrix.py` now
+checks the constant boundary self-energy, the complex Hermitian matrix and
+an analytic callable at `delta=1e-2` against the exact oracle, with a
+bound of $10^{-6}$, which the first order misses by $2\times10^{-5}$ to
+$3\times10^{-5}$. The delta is passed explicitly, since
+`Embedded_Hamiltonian` has its own default, `delta=1e-4`, where the first
+order, going as $\delta^2$, is good to about $3\times10^{-9}$: on the code
+before, these two tests passed at that default.
+`tests/embedding/test_embedding_contour_ends.py` tightens the two 1D
+systems to $10^{-6}$ and compares the square metal with the exact density.
+`tests/embedding/test_embedding_contour_mesh.py` counts two more kernel
+calls in the kept block.
+
+**Open: a callable self-energy that reads the real energy alone.** The
+contour integrates $G(z+i\delta)$ on a semicircle through real points, which is
+exact only if the whole Green's function, the self-energy included, is
+one analytic function of $z+i\delta$. `object2selfenergy` hands a callable
+`energy=z` and `delta=`; a callable that reads `energy` alone returns
+$\Sigma(z)$ next to $G_0(z+i\delta)$. The contour then integrates
+$(E+i\delta-H-\Sigma(E))^{-1}$ on the real axis, a Lorentzian broadening on
+top of $\Sigma$, and the ends do not undo it, since
+$\frac{d}{dE}G=-G(1-\Sigma')G$ is not $-G^2$. The error goes as
+$\delta$, the same for every end rule: on the chain of 6 sites with
+$0.8/(E-0.5+0.6i)$ on its ends, $3.6\times10^{-3}$, $7.0\times10^{-4}$ and
+$6.9\times10^{-5}$ at `delta` 5e-2, 1e-2 and 1e-3, for
+`embed_hamiltonian` and for `Embedding(h, selfenergy=callable)` alike. The
+boundary embedding (`boundary_embedding_gf`) calls `selfenergy(energy)`
+and never passes `delta`, so a user cannot avoid it there. The repair
+would evaluate the callable at $z+i\delta$, which changes what a callable
+that reads `delta` receives, a change of the contract recorded in #13, so
+it is left to the maintainer. The `get_dm` docstring states the error, and
+the test of the boundary callable keeps an oracle that shares this shift:
+the object's own real-axis integral at the height `delta`, closed by
+Gauss-Legendre on the two vertical segments.
