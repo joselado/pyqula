@@ -226,6 +226,22 @@ The maintainer took these five, picked from a list:
 - The projection gauge of the BSE (item 13) groups degenerate bands at 1e-6, the tolerance
   at which `bsetk/pairbasis.py` warns, with no new keyword.
 
+Five more, taken the same day:
+
+- The KPM mean-field loop (item 17) checks the filling error of its lagged Fermi level
+  against `tol` over the number of states, so the charge stays within `tol` whatever the
+  floor of the field. No new keyword.
+- TF32 on an Ampere card: `gpu.py` sets `jax_default_matmul_precision="highest"` next to
+  `jax_enable_x64`, so every float32 product of the package is covered, and the explicit
+  `Precision.HIGHEST` of each module stays. It must be checked on the card that the option
+  reaches the products.
+- The real-axis k-mesh of a 2D embedding (item 14) stays as it is: `"adaptive"` is the
+  default, and the two mesh modes are opt-in.
+- The dense Floquet inversion adds a regulator i 1e-12 on the central blocks, so a central
+  state coupled to nothing is no longer singular.
+- The TDHF magnons take `channel=`, `"acoustic"` by default, `"exchange"` for the gapped
+  mode of a ferrimagnet and `"both"` (`magnons_tdhf.md`, "Still open").
+
 ## Pending decisions
 
 - Whether a nested adaptive density matrix for small gaps is wanted, and whether a
