@@ -179,7 +179,13 @@ temperature of the loop, these degenerate k-points give the longitudinal
 response $\chi_{zz}$ a term of order $1/T$, at $\mathbf q=0$ and at every
 momentum that joins two of them, for every frequency. The RPA then returns a
 constant, $1/(2U)$, in place of $\chi_{zz}$ at these momenta. For the
-longitudinal response of a metal, pass `T=delta` yourself. Without the RPA,
+longitudinal response of a metal, pass `T=delta` yourself. A finite system
+whose filling is not a whole number of electrons is the same case: the loop
+leaves a level at the Fermi energy partly filled. The dressed response stays
+finite, and at the default temperature it has about six digits. Here
+$T=\delta$ is not a remedy, because it changes the number of electrons of the
+bubble. When the state you want has a whole number of electrons, use a
+filling that gives it. Without the RPA,
 `RPA=False`, the response uses $T=\delta$.
 
 The Fermi-surface quantities have no broadening to follow, so they share one

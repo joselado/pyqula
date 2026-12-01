@@ -166,7 +166,8 @@ is the quantics BSE test, which needs dmrgpy.
   - The rotation test sums the change of Tr Im chi_RPA over 21 frequencies, against 1e-6.
     At 3.6 electrons the rotation gives 4.5e-6 to 2.2e-5. Rotating and rotating back, a
     state that differs from h by 2e-16, gives 1.2e-6 to 1.3e-5, and a shift of h by 1e-15
-    times the identity gives 5.4e-6, so this is rounding and not a broken symmetry. It
+    times the identity gives 5.4e-6, so this is the rounding of H over T in the occupation
+    of the level, and not a broken symmetry. It
     scales as 1/T: 1.4e-7, 1.4e-8 and 1.1e-10 at T=1e-5, 1e-4 and 1e-2. It comes from the
     occupations of the kernels of `chitk/chiAB.py` at beta=1e7, where `lindhard_pair` gives
     the doublet the weight fp=-beta*oa*(1-oa), a Curie term, and the bare trace at T=1e-7
@@ -177,12 +178,31 @@ is the quantics BSE test, which needs dmrgpy.
     the trace by 2.5e-12 to 1.1e-11 and the field is the 3.06 of before. With both
     changes, `tests/chi` and `tests/magnon` give 572 passed and the three
     `test_pairchi_gpu` cases of the next item failed.
-  - For the maintainer: the dressed spin response of a finite system with a partly filled
-    level at the Fermi energy is conditioned as 1/T at the loop temperature. Whether such a
-    state is dressed at the loop temperature, at T=delta, or refused is a decision. Until
-    then no test checks the spin rotation of the dressed response on a partly filled
-    level. Nothing in `src/` changed, and the other environment, where these tests may
-    have passed by the luck of the rounding, was not run.
+  - Decided by a Fable agent: the dressed spin response of a partly filled level keeps the
+    loop temperature, and nothing in `src/` changes. T=delta is wrong on this island: the
+    bubble then holds 3.00 electrons and not 3.6, and the smallest |eigenvalue| of
+    1 - U chi0 at q=0 and w=0 goes from 0.0273 to 0.125. At the loop temperature it is
+    0.0273 for every loop from T=1e-7 to 1e-2. Only the bare response grows as 1/T, to a
+    summed |Tr Im chi| of 3.8e5 at T=1e-7. The dressed one stays finite, 107.3206,
+    107.3247, 107.366 and 107.779 for loops at T=1e-7, 1e-6, 1e-5 and 1e-4. The 1/T is
+    in the occupation 0.8, which H stores as an energy offset of T ln 4 from the Fermi
+    level. A rounding of 1e-16 in H moves it by about 1e-9 at T=1e-7 (0.8e-9 to 1.7e-9
+    measured between h and its rotated copies), and the dressed trace follows it. The
+    rotation moves the dressed sum by 4.5e-6 to 2.2e-5 of 107.32, which is 19 to 93 times
+    eps/T relative for 8 seeds. The ratio of the dressed to the bare change is 4.54e-3 to
+    4.56e-3 for every seed and proportional to T, so one scalar, the occupation, drives
+    both. The result has about seven digits at the default temperature.
+    `test_spinchi_rotation.py` now has
+    `test_dressed_spinchi_full_on_a_partly_filled_level` at filling 0.3 and the default
+    temperature, for seeds 0 to 3. It checks the two levels at 0.8 and the field (2.46),
+    and bounds the rotation by 1e3*eps/T times the summed trace, 2.4e-4. With the seeds of
+    its helper the measured change is 8.4e-6 to 1.9e-5 for seeds 0 to 7, coefficients 35
+    to 81. The temperature paragraph of `documentation/guide/optical-conductivity.md` says
+    the same for the users. The other environment, where these tests may have passed by
+    the luck of the rounding, was not run.
+  - Deliberately unbuilt: a response that reads the occupations of the loop, and does not
+    recompute them from the energies, would remove the 1/T. This is the Fable agent's
+    inference from the constant ratio, not a measurement.
 - The three metallic `test_pairchi_gpu` cases were roundoff of the eigensolvers, made
   large by the temperature, and not a difference of the two kernels. The doped V1 chain
   of the test was converged at T=1e-7 on nk=4, so the Fermi level is pinned on a partly
