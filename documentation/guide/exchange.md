@@ -303,7 +303,9 @@ site by site without any diagonalization. Some points to keep in mind:
   of sites interacts.
 - On a small island the filling times the number of states may not be an
   integer. Then KPM and exact diagonalization both keep the fractional number
-  of electrons, and the level at the Fermi energy is partly occupied.
+  of electrons, and the level at the Fermi energy is partly occupied. The
+  density matrix, the filling and the magnetization of the converged
+  Hamiltonian keep this fraction at any temperature.
 
 ![Length of the self-consistent magnetic moment on each site of a honeycomb island with Rashba coupling.](img/exchange_island.png#only-light)
 ![Length of the self-consistent magnetic moment on each site of a honeycomb island with Rashba coupling.](img/exchange_island-dark.png#only-dark)

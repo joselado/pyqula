@@ -852,3 +852,104 @@ exact eigenvalues, with a fine quadrature in theta, agreeing to 1e-9.
 Two tests whose premise was the rounding now ask for a whole count: the
 polarized chain at nk=48 (filling 19/96, since 0.2 gives 19.2) and the
 T=0 projector of the magnetic ring (filling 5/24, since 0.2 gives 4.8).
+
+### The occupations of the loop, built on 1 December 2026
+
+Decided on 1 December (`open_items.md`, item 16 and the rule that a
+consumer of a converged state inherits from it): the readouts, the TDHF,
+`set_filling` and the BdG start keep the fraction of the loop. The
+mechanism: h carries the filling its loop held, one function rebuilds the
+occupations of the loop from it on the mesh of the loop, and every reader
+takes its occupations through that function, so a partly filled level
+follows the charge and not an energy offset.
+
+- `h.filling` and `h.filling_nk` are set by the normal-state loops at a
+  scalar filling with no fixed Fermi level and T>0 (`densitydensity`, the
+  two jax engines, the exchange loop of `spinspin` with its KPM route, and
+  `densitydensity_kpm`), and by the exact route of `set_filling`. Every
+  loop resets them on its start. A loop at T=0 keeps none, since its
+  search rounds the count: on the square-lattice Hubbard metal at filling
+  0.35 and nk=64 (2867.2 of 8192 states, a star of one spin at zero
+  energy) a first version kept the filling there, the last density matrix
+  then held 2867.2 while the loop had converged with 2869.536, and the
+  energy moved by 4e-4. A Nambu loop, a per-site filling, the ultracell and
+  the Kondo loop keep none either.
+- `temperaturetk/occupations.py`, `loop_occupations(h,T)`: one pass of
+  eigenvalues on `h.filling_nk`, the multiplets within max(50 T, 1e-10) of
+  zero grouped at 1e-12, a check that zero energy still holds the charge at
+  `h.temperature` (within 1e-12 in energy and 1e-8 electrons per state),
+  then the Fermi level of the charge at the T of the reader with three
+  Newton steps on the count, and at T=0 the closed form
+  theta = (N - N_below)/g. It returns None when nothing would change, so a
+  state with every level full or empty is read bit for bit as before.
+  After `shift_fermi(0.2)` or `add_onsite` the check fails and h is read at
+  zero energy as before.
+- The readouts (`full_dm`, `get_filling`) hold the charge at any T. On the
+  6-site island at 0.3 and on the 66-state flake at 0.25 the trace of the
+  density matrix is N to 1e-10 at the T of the loop, at 1e-10, at 0 and at
+  1e-3. Against the code before, a gapped island and a chain metal with a
+  whole count give the same density matrix bit for bit; a chain at 10.5 of
+  42 states held 0.476 at T=0 and 0.524 at T=1e-3, and holds 0.5. A
+  square-lattice metal with a whole count, 60 of 200 states at nk=10, has a
+  star partly filled at T=1e-7 and held 0.59911 at T=0; it holds 0.6 now,
+  so a metal with a whole count changes too when a level sits at the Fermi
+  energy, which the design did not expect.
+- The dressed spin response (`chitk/spinchi._site_route_kwargs`,
+  `chiAB_q`, `chijax`, `pairchi.pair_chi0`, `pairchijax`) takes the
+  occupations of the loop at T>0, the eigenvalues snapped to the
+  multiplets. On the island at 0.3, seeds 0 to 3, the summed |Tr Im chi| is
+  107.32056 at T=1e-7 and moves by 1.2e-8 to 6.5e-8 under two spin
+  rotations and under shifts of h by 1e-15 and 1e-13, 0.14 to 0.28 eps/T
+  relative (before: 19 to 93 eps/T, and 1.0e-3 for the shift by 1e-13). At
+  T=1e-5 the same changes are 1.6e-10 to 5.1e-10, 0.12 to 0.21 eps/T. The
+  bound of `tests/chi/test_spinchi_rotation.py` is now 10 eps/T relative,
+  2.4e-6. The floor of about 0.3 eps/T stays; the design reads it as the
+  rounding of the Curie term f(1-f)/T of the bare bubble, which the
+  dressing cancels, and it is not removed here (a new formalism). The bare
+  response (RPA=False) gets no reference and moves by 1e-12 to 4e-11. A T
+  given by hand through the public routes now holds the charge: on the
+  square Hubbard metal of `test_site_rpa_mean_field_temperature.py` the
+  magnon at T=delta=1e-4 is gapless (3.3e-8) where it had a gap.
+  `pair_chi0` at T=0 on a partly filled level raises.
+- The pair basis (`bsetk/pairbasis.py`, behind the TDHF magnons and the
+  excitons) takes step occupations, from the occupations of the loop at
+  T=0, and raises on a partly filled level. In `tests/magnon` and
+  `tests/bse` one such state is reached (the probe of the design found it
+  among 4390 pair bases),
+  `test_goldstone_of_a_metallic_ferromagnet` (U=3, 40 electrons on 400
+  states, the pair at +-k_F half filled). A current of 1e-3 on the guess,
+  which splits the pair in the V1 test, does not survive an onsite U (the
+  same half-filled pair). The test now runs at 41 electrons, where the
+  occupied set of each spin is closed, and checks the refusal at 40.
+  `magnon_bands_tdhf` builds the occupations once for every q.
+- The real-space TDHF (`TruncatedTDHF`) takes T=None as the temperature of
+  the loop, and the occupations of the loop with `rho="exact"`. It projects
+  when rho0 is a projector (every occupation within 1e-12 of 0 or 1), so a
+  gapped state gives the operator of before; on the island at 0.3 rho0
+  holds 3.6 at the T of the loop and at T=0 and runs without the
+  projection, and `project=True` raises. Its Goldstone check is the
+  precession in the seed field: L[[G,rho0]] = [[Hs,G],rho0] to 1e-6, at
+  both temperatures, and at filling 1/3 on the projector path.
+- `set_filling(0.3)` then `get_filling()` gives 0.3 on the island (4/12
+  before), and a whole count gives the cut of before bit for bit.
+- The BdG start, the has_eh branch of `spectrum.get_fermi4filling`,
+  clamps the rounded Fermi level of the normal state to within
+  max(20 T, 1e-12) of the level that holds the fraction. The Nambu island
+  with a dead pairing holds 3.6 (and 3.36 at 0.28) to 1e-10 with the
+  shell fired at T=1e-7, 1e-3 and 1e-2, where it held 4.0. The Nambu,
+  shell and ultracell tests of the design pass, the coarse-mesh cases of
+  the window of `BdGFermiLevel` among them; the hazard of a compressibility
+  whose two searches are clamped to the two sides of one multiplet did not
+  show there, and the `start=` fallback in `superscf.py` was not needed.
+- On the card, `pytest tests -k "gpu or jax"`: 287 passed, 2 skipped.
+
+Left as the design left them: a loop at T=0 keeps rounding; the readout
+of a Nambu state reads its filled shell at zero energy as half filled;
+the ultracell searches keep `int(round)`; `pmrkky`, `pmchi`,
+`total_energy` (the step band energy, off by at most a few T per state of
+the level), `simplexdm`, `qtci`, the triangle of `simplexchi` and
+`kernelchern` take no occupations of the loop; and the Curie term of the
+dressed response in closed form. Not measured: whether the three metallic
+cases of `test_pairchi_gpu` come closer to the CPU with the snap, and
+whether a Nambu loop started from the converged normal mean field stays
+on it.

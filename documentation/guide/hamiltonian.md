@@ -388,7 +388,12 @@ a k-mesh of `nk` points per direction, and then adds the onsite energy
 $-E_F$. After this, the Fermi energy is at zero, and every observable is
 computed at the filling you asked for. For a metal the k-mesh matters,
 because the filling changes continuously with $E_F$. For an insulator any
-$E_F$ inside the gap gives the same filling. The same keyword `filling`
+$E_F$ inside the gap gives the same filling. On a finite island, or on a
+coarse k-mesh, the filling times the number of states may not be a whole
+number, for example 0.3 of the 12 states of a small island, 3.6 electrons.
+Then $E_F$ sits on the level that holds the fraction, and the observables
+fill this level only in part, with the 0.6 electrons left. So
+`h.get_filling()` gives back 0.3, also at zero temperature. The same keyword `filling`
 appears again in `h.get_mean_field_hamiltonian()`, where the filling is kept
 fixed during the self-consistent loop (see
 [Mean-field Hubbard models](mean-field.md)).

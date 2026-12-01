@@ -181,12 +181,16 @@ momentum that joins two of them, for every frequency. The RPA then returns a
 constant, $1/(2U)$, in place of $\chi_{zz}$ at these momenta. For the
 longitudinal response of a metal, pass `T=delta` yourself. A finite system
 whose filling is not a whole number of electrons is the same case: the loop
-leaves a level at the Fermi energy partly filled. The dressed response stays
-finite, and at the default temperature it has about six digits. Here
-$T=\delta$ is not a remedy, because it changes the number of electrons of the
-bubble. When the state you want has a whole number of electrons, use a
-filling that gives it. Without the RPA,
-`RPA=False`, the response uses $T=\delta$.
+leaves a level at the Fermi energy partly filled, for example 0.6 electrons
+in a doublet of a small island at filling 0.3. The converged `h` remembers
+the filling of the loop, and the dressed response fills this level as the
+loop did, so it has about nine digits at the default temperature. At a
+temperature you give, the level is filled at that temperature with the same
+number of electrons. The magnons of `method="tdhf"` and the excitons take
+every level full or empty, so they refuse such a state: use the RPA routes,
+or a filling that gives a whole number of electrons. If you change `h` after
+the loop, for example with `h.shift_fermi()`, the occupations come again from
+the energies. Without the RPA, `RPA=False`, the response uses $T=\delta$.
 
 The Fermi-surface quantities have no broadening to follow, so they share one
 value. A mesh resolves them when its energy spacing is below $T$: for a lower

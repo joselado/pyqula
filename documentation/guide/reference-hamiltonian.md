@@ -117,7 +117,9 @@ $$\nu = \frac{1}{N N_k}\sum_{n,\mathbf k}\Theta(-\epsilon_n(\mathbf k)),$$
 
 with $N$ the number of states per unit cell. Half filling is 0.5. Use
 `h.set_filling(nu)` to fix a filling, and this method to check it (see
-[Building a Hamiltonian](hamiltonian.md)).
+[Building a Hamiltonian](hamiltonian.md)). A level that `h.set_filling()` or
+a mean-field calculation left partly filled keeps its occupation, so a
+filling of 0.3 of 12 states gives back 0.3, also with `T=0`.
 
 For a Nambu Hamiltonian the spectrum is particle-hole symmetric, so half of
 it is always below zero. There the filling is computed from the electron
