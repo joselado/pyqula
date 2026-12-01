@@ -81,10 +81,11 @@ def test_the_two_engines_hold_the_requested_charge(filling):
 
     The KPM loop checks the change of the field per site and the charge
     error of its lagged Fermi level, the filling error times the number of
-    states, against the same tol. Its field stops on the resolution floor
-    of 400 polynomials, between 1e-4 and 1e-5 per site here, so a tol
-    above that floor converges, and the charge of the returned density
-    matrix is then within tol in total. When the filling error alone was
+    states, against the same tol. Its field wanders on the resolution
+    floor of 400 polynomials and is still 1e-3 per site after 600
+    iterations at tol=1e-5, but it dips below 1e-3 within 80 iterations,
+    and the charge of the returned density matrix is then within tol in
+    total. When the filling error alone was
     held to tol, the loop stopped at tol=3e-2 with the charge 0.5 off. The
     total energies are not compared: the KPM loop has a second fixed point
     here, held by the Chebyshev broadening

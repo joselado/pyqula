@@ -309,8 +309,10 @@ npol=400, maxiter=600), the charge of the returned density matrix, before and af
 
 So the charge is now within `tol` at every `tol` that converges, at the price of up to 27%
 more iterations, and before it was off by up to 0.5 electrons at a loose `tol`. The field
-of this flake stops between 1e-4 and 1e-5 per site, at a residual of 1.2e-3 and 7.6e-4
-after 600 iterations at `tol=1e-5`, where the charge error was already below 1.2e-4.
+of this flake does not settle: at `tol=1e-5` its change per site is still 1.2e-3 and
+7.6e-4 after 600 iterations, while the charge error is already below 1.2e-4. So the
+loops down to `tol=1e-4` stop on an iteration where the change of the field dips below
+`tol`, and `tol=1e-3` sits at the level of the wander rather than clearly above it.
 Before, the loop stopped at `tol=3e-2` with the charge 0.5 off, since its filling error,
 7.5e-3 per state, was below `tol` and the extra step did not fire. The KPM half of
 `test_fractional_filling.py` now converges at `tol=3e-2` and `tol=1e-3` and asserts the
@@ -332,6 +334,8 @@ times 10^4 states the noise is above 1e-5 on most iterations, so the default `to
 the card in single precision would stop only by chance, and at 10^5 states not at all,
 while `kpm_prec="double"` or a `tol` above about 1e-8 times the number of states
 converges. This is not decided. The four rules point two ways, double precision as the
-accurate default (it took 1.7 times longer at 1600 states on the consumer card) or a
-refusal of a `tol` below the floor of single precision, and the choice is the
-maintainer's.
+accurate default or a refusal of a `tol` below the floor of single precision, and the
+choice is the maintainer's. Double precision took 1.7 times longer at 1600 states on
+the consumer card, but there the overhead dominates, and this card runs float64 at
+about 1/70 of float32, so at a large size the cost is far above the 3 times of the
+rule; it was not timed.
