@@ -56,7 +56,13 @@ def object2selfenergy(self,H,delta=1e-4,**kwargs):
     energies by the density matrix, so it has to be analytic in the upper
     half plane, as a causal selfenergy is; one that is not carries
     analytic=False (embeddingtk.selfenergies.semimetal) and get_dm refuses
-    it (bug_audit_6.md #13)"""
+    it (bug_audit_6.md #13).
+
+    A callable that names delta in its signature is handed energy=z and
+    delta=, and has to return Sigma(z + i delta) itself. Any other callable
+    is handed energy=z+i delta and no delta, so a function of the energy
+    alone gives the Sigma that goes with G(z + i delta)
+    (embeddingtk.selfenergies.names_delta)."""
     if self is None: # no selfenergy provided
         return lambda **kwargs: 0.
     elif algebra.ismatrix(self): # matrix provided
@@ -69,11 +75,16 @@ def object2selfenergy(self,H,delta=1e-4,**kwargs):
           raise ValueError("the selfenergy matrix does not have the same "
                   "dimension as the Hamiltonian")
     elif callable(self): # the retarded selfenergy as a function of energy
+        from .selfenergies import names_delta
+        if names_delta(self): # it adds i delta itself
+            retarded = lambda z,d,**kw: self(energy=z,delta=d,**kw)
+        else: # it is handed the complex energy z + i delta
+            retarded = lambda z,d,**kw: self(energy=z+1j*d if d!=0. else z,
+                                             **kw)
         def f(energy=0.,delta=delta,**kwargs):
             if delta<0.: # advanced, the continuation below the real axis
-                return _dagger(self(energy=np.conjugate(energy),
-                    delta=-delta,**kwargs))
-            return self(energy=energy,delta=delta,**kwargs)
+                return _dagger(retarded(np.conjugate(energy),-delta,**kwargs))
+            return retarded(energy,delta,**kwargs)
         f.analytic = getattr(self,"analytic",True)
         return f
     else: 
@@ -123,14 +134,13 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     semimetal selfenergy -i Gamma |E|, gave entries off by 0.3 against the
     real-axis integral, and is refused (bug_audit_6.md #13). This holds for
     Embedded_Hamiltonian and for the boundary embedding of Embedding.
-    A callable is handed energy= and delta= of each point, and the
-    contour is exact when it returns Sigma(energy + i delta). One that
-    reads energy= alone gives Sigma(energy) next to G(energy + i delta),
-    which is not one analytic function, and the error goes as delta, 7e-4
-    at delta=1e-2 on a chain with Sigma = 0.8/(E - 0.5 + 0.6i) on its two
-    ends; the boundary embedding of Embedding hands its callable the
-    energy alone, so it has this error (bug_audit_6.md, the embedding
-    entry).
+    A callable that names delta is handed energy=z and delta= and has to
+    return Sigma(z + i delta), and any other callable is handed the
+    energy z + i delta, so that the selfenergy and G(z + i delta) are one
+    analytic function, in both embeddings (object2selfenergy). Before, a
+    callable of the energy alone got z without the i delta, and the error went
+    as delta, 7e-4 at delta=1e-2 on a chain with Sigma = 0.8/(E - 0.5 +
+    0.6i) on its two ends (bug_audit_6.md, the embedding entry).
 
     An Embedding in a 3d crystal takes gf_mode="triangle" by default, since
     the tetrahedra are the only bulk Green's function there. They take the complex

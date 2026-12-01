@@ -47,25 +47,6 @@ def _with_levels(H, sites, c, p):
     return A
 
 
-def _realaxis_rho(g, delta, emin=EMIN, npanel=200, ng=16, nv=8):
-    """rho from the object's own Green's function g(E, y) at E + iy:
-    int_emin^0 dE i(G - G^dagger)/2pi at the height delta, plus the two
-    vertical segments 1/2pi int_0^delta dy (G + G^dagger), by
-    Gauss-Legendre on each segment, not by the rule of get_dm"""
-    x, w = np.polynomial.legendre.leggauss(ng)
-    edges = np.linspace(emin, 0., npanel+1)
-    rho = 0.
-    for a, b in zip(edges[:-1], edges[1:]):
-        for xi, wi in zip(0.5*(x+1.)*(b-a)+a, 0.5*w*(b-a)):
-            gi = np.array(g(xi, delta))
-            rho = rho + wi*1j*(gi - gi.conj().T)/(2*np.pi)
-    x, w = np.polynomial.legendre.leggauss(nv)
-    for yi, wi in zip(0.5*(x+1.)*delta, 0.5*w*delta):
-        g0, gm = np.array(g(0., yi)), np.array(g(emin, yi))
-        rho = rho + wi*((g0 + g0.conj().T) - (gm + gm.conj().T))/(2*np.pi)
-    return rho
-
-
 def _finite_chain(n):
     g = geometry.chain().get_supercell(n)
     g.dimensionality = 0
@@ -101,19 +82,99 @@ def test_boundary_constant_selfenergy_density_matrix_is_exact():
     assert np.max(np.abs(dm.T - exact)) < BOUND
 
 
-def test_boundary_callable_selfenergy_matches_the_real_axis():
-    """The boundary embedding with a retarded, energy-dependent selfenergy.
-    It evaluates the callable at the real part of the energy only, so the
-    exact oracle does not apply (future_development/bug_audit_6.md, the
-    embedding entry); the oracle is the object's own Green's function on
-    the real axis at the height delta, closed by Gauss-Legendre on the two
-    vertical segments, not by the rule of get_dm"""
+P = 0.5 - 0.6j # the pole of the callable selfenergies below
+
+
+def _chain_with_levels_rho():
+    """exact density matrix of the chain of 6 sites with a level at P
+    coupled by sqrt(0.8) to each end, so Sigma = 0.8/(E - P) on the ends"""
     h = _finite_chain(6)
-    eb = embedding.Embedding(h, selfenergy=lambda e: 1j*0.8/(e - 0.5 + 0.6j))
-    dm = np.array(eb.get_density_matrix(delta=DELTA, emin=EMIN))
-    rho = _realaxis_rho(lambda e, y: eb.get_gf(energy=e, delta=y), DELTA)
+    return h, _exact_rho(_with_levels(_dense(h.intra), [0, 5], 0.8, P), 6)
+
+
+def test_boundary_callable_of_the_energy_alone_is_exact():
+    """The boundary embedding with a retarded selfenergy of the energy
+    alone. It was called at the real part of each contour point, next to
+    G(z + i delta), and was off by 7e-4 at delta=1e-2; it is now called at
+    z + i delta and gives the exact density matrix"""
+    h, exact = _chain_with_levels_rho()
+    eb = embedding.Embedding(h, selfenergy=lambda e: 1j*0.8/(e - P))
+    dm = np.array(eb.get_density_matrix(delta=DEFAULT, emin=EMIN))
     assert np.max(np.abs(dm - dm.conj().T)) < 1e-6
-    assert np.max(np.abs(dm.T - rho)) < 1e-4
+    assert np.max(np.abs(dm.T - exact)) < BOUND
+
+
+def test_callable_of_the_energy_alone_is_exact_in_embed_hamiltonian():
+    """the same selfenergy as a matrix callable of energy= alone in
+    embed_hamiltonian; it was off by 7e-4 at delta=1e-2"""
+    h, exact = _chain_with_levels_rho()
+    se = lambda energy=0., **kwargs: _edges(6, 1.)*0.8/(energy - P)
+    eh = embed_hamiltonian(h, selfenergy=se)
+    dm = np.array(eh.get_density_matrix(delta=DEFAULT, emin=EMIN))
+    assert np.max(np.abs(dm - dm.conj().T)) < 1e-6
+    assert np.max(np.abs(dm.T - exact)) < BOUND
+
+
+@pytest.mark.parametrize("delta", [5e-2, 1e-2, 1e-3])
+def test_a_callable_of_the_energy_alone_equals_one_that_names_delta(delta):
+    """a callable of the energy alone is handed z + i delta, and one that
+    names delta is handed z and delta and adds i delta itself, so the two
+    give one density matrix at every delta, in both embeddings, whatever
+    the error of the ends of the contour"""
+    h = _finite_chain(6)
+    alone = lambda energy=0., **kwargs: _edges(6, 1.)*0.8/(energy - P)
+    named = lambda energy=0., delta=0., **kwargs: \
+            _edges(6, 1.)*0.8/(energy + 1j*delta - P)
+    dms = [np.array(embed_hamiltonian(h, selfenergy=se).get_density_matrix(
+            delta=delta, emin=EMIN)) for se in [alone, named]]
+    assert np.max(np.abs(dms[0] - dms[1])) < 1e-12
+    alone = lambda e: 1j*0.8/(e - P)
+    named = lambda e, delta=0.: 1j*0.8/(e + 1j*delta - P)
+    dms = [np.array(embedding.Embedding(h, selfenergy=se).get_density_matrix(
+            delta=delta, emin=EMIN)) for se in [alone, named]]
+    assert np.max(np.abs(dms[0] - dms[1])) < 1e-12
+
+
+class _CallableObject():
+    def __call__(self, energy=0., **kwargs): return energy
+
+
+def test_which_callables_name_delta():
+    """a parameter named delta, positional-or-keyword or keyword-only,
+    names it; a bare **kwargs, a positional-only delta, a callable object
+    without it and a signature that cannot be read do not"""
+    from pyqula.embeddingtk.selfenergies import names_delta
+    def keyword_only(energy=0., *, delta=0.): return energy
+    def positional_only(energy, delta, /): return energy
+    assert names_delta(lambda energy, delta: energy)
+    assert names_delta(keyword_only)
+    assert not names_delta(lambda energy=0., **kwargs: energy)
+    assert not names_delta(lambda e: e)
+    assert not names_delta(positional_only)
+    assert not names_delta(_CallableObject())
+    assert not names_delta(np.sin) # a ufunc, no readable signature
+
+
+def test_the_signature_is_read_once(monkeypatch):
+    """whether a callable names delta is read when it is wrapped, at the
+    construction of the embedding, not at every energy"""
+    from pyqula.embeddingtk import selfenergies
+    calls = []
+    original = selfenergies.names_delta
+    def counting(f):
+        calls.append(f)
+        return original(f)
+    monkeypatch.setattr(selfenergies, "names_delta", counting)
+    h = _finite_chain(6)
+    eh = embed_hamiltonian(h,
+            selfenergy=lambda energy=0., **kwargs: _edges(6, 1.)*0.8/(energy - P))
+    eb = embedding.Embedding(h, selfenergy=lambda e: 1j*0.8/(e - P))
+    assert len(calls) == 2
+    for e in [-0.3, 0.2]:
+        for d in [1e-2, -1e-2]:
+            eh.get_gf(energy=e, delta=d)
+            eb.get_gf(energy=e, delta=d)
+    assert len(calls) == 2
 
 
 def test_boundary_selfenergy_agrees_with_the_same_matrix_selfenergy():
@@ -186,6 +247,19 @@ def test_semimetal_spectral_function_with_broken_time_reversal():
         assert ref > 0.1
         assert abs(np.trace(A).real - ref) < 1e-10
         assert np.max(np.abs(A - np.conjugate(A.T))) < 1e-10
+
+
+def test_the_semimetal_selfenergy_reads_the_real_energy():
+    """the semimetal selfenergy -i Gamma |E| names delta, so it is handed
+    the real energy and not E + i delta, whose modulus would smooth it"""
+    from pyqula.embeddingtk.embedded import object2selfenergy
+    h, edge = _flake_without_time_reversal()
+    se = embedding.get_selfenergy_from_potential(h, edge, mode="semimetal")
+    metal = embedding.get_selfenergy_from_potential(h, edge, mode="metal")
+    f = object2selfenergy(se, h)
+    for e in [0.3, -0.7]:
+        assert np.max(np.abs(_dense(f(energy=e, delta=1e-2))
+                             - _dense(metal)*abs(e))) < 1e-14
 
 
 def test_density_matrix_refuses_the_non_analytic_semimetal_selfenergy():
