@@ -67,8 +67,22 @@ def _exact_saturated_magnon(q, nk=NK, nocc=NOCC, U=3.0, sign=1):
 
 @pytest.mark.slow
 def test_goldstone_of_a_metallic_ferromagnet():
-    h = _metallic_ferromagnet(U=3.0)
-    assert abs(h.get_gap()) < 1e-6  # genuinely gapless
+    """At 41 electrons, so that the occupied set of each spin is closed
+    under k -> -k. At 40 (filling 0.1) the loop ends with the two levels
+    at +-k_F, at -2e-16 and +2e-16, half occupied each, 39 states below
+    them. The step occupations of the pair basis took one of the two by
+    the sign of a rounding, and the residual was small only because the
+    two have the same density; the pair basis now refuses that state.
+    A current on the guess, which splits the pair in the V1 test below,
+    does not survive an onsite U, which has no bond term to hold it
+    (measured: the same half-filled pair). At 41 electrons zero energy
+    lies between two levels of the mesh, 5.4e-5 apart, so the metal is
+    gapless up to the spacing of the mesh and not to 1e-6 as at 40"""
+    with pytest.raises(ValueError, match="only in part"):
+        _metallic_ferromagnet(U=3.0).get_goldstone_residual(nk=NK,
+                metal=True)
+    h = _metallic_ferromagnet(U=3.0, filling=41/(2.0*NK))
+    assert abs(h.get_gap()) < 1e-3  # gapless, up to the mesh
     assert abs(h.get_vev("sz")[0]) > 0.05  # and genuinely magnetic
     assert h.get_goldstone_residual(nk=NK, metal=True) < 1e-10
 

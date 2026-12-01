@@ -136,40 +136,56 @@ def fermi_occupations(e, T=0.):
     return 0.5*(1. - np.tanh(0.5*e/T))
 
 
-def exact_density_matrix(H, T=0.):
+def exact_density_matrix(H, T=0., occupations=None):
     """rho0 = f(H) by dense diagonalization, with f the Fermi function at
     the Fermi level zero and temperature T (the projector on the states
-    below zero energy for T=0), and the gap around zero energy"""
+    below zero energy for T=0), and the gap around zero energy.
+
+    occupations: None, or the temperaturetk.occupations.LoopOccupations of
+    the mean-field loop of H at T, whose occupations replace f, so that a
+    level the loop filled in part keeps its fraction at any T.
+
+    Returns (rho0, gap, projector), projector telling whether every
+    occupation is within 1e-12 of 0 or 1; rho0 is then built as the
+    projector on the occupied states, as at T=0"""
     e, C = np.linalg.eigh(H.toarray())
-    occ = e < 0.
+    if occupations is not None: f = occupations.occupations(e)
+    else: f = fermi_occupations(e, T)
+    occ = f > 0.5 if occupations is not None else e < 0.
     if np.all(occ) or not np.any(occ):
         raise ValueError("time-dependent Hartree-Fock needs both occupied "
                 "and empty states, but every state of this Hamiltonian is "
                 "%s zero energy" % ("below" if np.all(occ) else "above"))
     gap = np.min(e[~occ]) - np.max(e[occ])
-    if T == 0.:
+    projector = bool(np.all((f < 1e-12) | (f > 1. - 1e-12)))
+    if T == 0. and occupations is None: projector = True # the step
+    if projector: # the projector on the occupied states, as at T=0
         Co = C[:, occ]
-        return Co@Co.conj().T, gap
-    f = fermi_occupations(e, T)
-    return (C*f)@C.conj().T, gap
+        return Co@Co.conj().T, gap, projector
+    return (C*f)@C.conj().T, gap, projector
 
 
-def _exact_rho(tdhf, h, temperature=0., **kwargs):
+def _exact_rho(tdhf, h, temperature=0., occupations=None, **kwargs):
     """rho0 by dense diagonalization, restricted to the pattern"""
-    rho0, gap = exact_density_matrix(tdhf.H, T=temperature)
-    return tdhf.restrict(sp.csr_matrix(rho0)), gap
+    rho0, gap, projector = exact_density_matrix(tdhf.H, T=temperature,
+            occupations=occupations)
+    return tdhf.restrict(sp.csr_matrix(rho0)), gap, projector
 
 
 def _kpm_rho(tdhf, h, npol=200, kpm_radius=None, temperature=0.,
         **kwargs):
     """rho0 on the pattern from the truncated Chebyshev density matrix of
     the KPM mean field, which never forms a dense matrix. Its Fermi
-    function at temperature T is the one of the KPM mean-field loop"""
+    function at temperature T is the one of the KPM mean-field loop. It
+    counts as a projector at T up to densitymatrix.delta_dm, and builds
+    no occupations of the loop, which would diagonalize"""
     from ..kpmtk.densitymatrix_kpm import get_dm_kpm_sparse
+    from ..densitymatrix import delta_dm
     r, c = tdhf.pattern.nonzero()
     dm = get_dm_kpm_sparse(h, {(0, 0, 0): (r, c)}, nk=1, npol=npol,
             radius=kpm_radius, T=temperature)[(0, 0, 0)]
-    return tdhf.restrict(sp.csr_matrix(dm.T)), None # dm is rho^T
+    return (tdhf.restrict(sp.csr_matrix(dm.T)), None, # dm is rho^T
+            temperature <= delta_dm)
 
 
 # the sources of the ground-state density matrix, rho=
@@ -181,30 +197,39 @@ def get_density_names():
     return list(_DENSITY)
 
 
-def check_temperature(T, project):
-    """The temperature T of rho0 as a float and whether to project,
-    refusing a negative temperature and the particle-hole projection at
-    T>0. project=None, the default, projects at T=0 only.
-
-    At T>0 rho0 = f(H) is not idempotent, and P X Q + Q X P with P = rho0
-    is then not a projection: in the eigenbasis of H it multiplies X_ab by
-    f_a + f_b - 2 f_a f_b, which is not 0 or 1, so it changes the operator
-    even with no truncation. The response space is spanned by |a><b| with
-    f_a != f_b; the drive [B, rho0] lies in it and L keeps it invariant, so
-    with no truncation project=False is exact. With a truncation, the
-    measurements of future_development/method_combinations.md (candidate
-    2, "Finite temperature and metals") say how far project=False goes"""
+def check_temperature(T):
+    """The temperature T of rho0 as a float, refusing a negative one"""
     T = float(T)
     if not T >= 0.:
         raise ValueError("the temperature T of the density matrix must be "
                 "zero or positive, got %r" % (T,))
-    if project is None: project = (T == 0.)
-    if T > 0. and project:
+    return T
+
+
+def check_projection(project, projector, T, occupations=None):
+    """Whether to apply the particle-hole projection. project=None, the
+    default, projects when rho0 is a projector, every occupation 0 or 1
+    to 1e-12, and project=True on a rho0 that is not one is refused.
+
+    A thermal rho0, or one whose loop left a level partly filled, is not
+    idempotent, and P X Q + Q X P with P = rho0 is then not a projection:
+    in the eigenbasis of H it multiplies X_ab by f_a + f_b - 2 f_a f_b,
+    which is not 0 or 1, so it changes the operator even with no
+    truncation. The response space is spanned by |a><b| with f_a != f_b;
+    the drive [B, rho0] lies in it and L keeps it invariant, so with no
+    truncation project=False is exact. With a truncation, the
+    measurements of future_development/method_combinations.md (candidate
+    2, "Finite temperature and metals") say how far project=False goes"""
+    if project is None: return bool(projector)
+    if project and not projector:
+        why = "a thermal one at T=%g is not" % T
+        if occupations is not None and occupations.partial:
+            why = ("this one is not, since the mean-field loop of h filled "
+                    "the level at E=%.3e only in part" % occupations.e_cut)
         raise ValueError("the particle-hole projection P X Q + Q X P "
-                "(project=True) needs the idempotent density matrix of "
-                "T=0, and a thermal one at T=%g is not; at T>0 pass "
-                "project=False, or T=0 with project=True" % T)
-    return T, bool(project)
+                "(project=True) needs an idempotent density matrix, and "
+                + why + "; pass project=False")
+    return bool(project)
 
 
 class TruncatedTDHF():
@@ -217,18 +242,27 @@ class TruncatedTDHF():
     radius: the truncation in hops on the site graph of H, or None to keep
        every pair (the exact operator)
     project: apply the particle-hole projection P X Q + Q X P. None, the
-       default, applies it at T=0 and not at T>0, where it is refused
+       default, applies it when rho0 is a projector, every occupation 0
+       or 1 to 1e-12, and True on a rho0 that is not one is refused, see
+       check_projection
     rho: "exact" (dense diagonalization) or "kpm" (the truncated Chebyshev
        density matrix of kpmtk, with npol and kpm_radius)
     T: the temperature of rho0 = f(H), the Fermi function at the Fermi
        level zero. T=0 is the projector on the states below zero energy.
        It has to be the temperature h was converged at, or rho0 is not the
-       density matrix of h and the Goldstone mode is lost. T>0 runs
-       without the projection, see check_temperature
+       density matrix of h and the Goldstone mode is lost, so T=None, the
+       default, is that temperature (h.temperature), and T=0 for a
+       Hamiltonian that does not come from a loop. With rho="exact" a loop
+       that held a filling between two whole numbers of states keeps its
+       occupations at any T (temperaturetk.occupations): its partly filled
+       level holds the fraction, at T=0 too, and the operator then runs
+       without the projection
     """
     def __init__(self, h, radius=None, project=None, rho="exact",
-            npol=200, kpm_radius=None, T=0.):
-        self.temperature, project = check_temperature(T, project)
+            npol=200, kpm_radius=None, T=None):
+        from ..temperaturetk.defaults import mean_field_temperature
+        self.temperature = check_temperature(mean_field_temperature(h, T,
+                0.))
         from .. import check
         check.require_spin(h, "the real-space time-dependent Hartree-Fock")
         if h.has_eh:
@@ -240,7 +274,6 @@ class TruncatedTDHF():
         self.nsites = len(h.geometry.r)
         self.positions = np.array(h.geometry.r)
         self.radius = radius
-        self.project = project
         self.pattern = pair_pattern(self.H, self.nsites, radius)
         self.indptr = self.pattern.indptr
         self.indices = self.pattern.indices
@@ -257,8 +290,16 @@ class TruncatedTDHF():
         if name not in _DENSITY:
             raise ValueError("rho must be one of %s, got %r"
                     % (", ".join(get_density_names()), rho))
-        self.rho, self.gap = _DENSITY[name](self, h, npol=npol,
-                kpm_radius=kpm_radius, temperature=self.temperature)
+        occupations = None # the occupations of the loop, see above
+        if name == "exact":
+            from ..temperaturetk.occupations import loop_occupations
+            occupations = loop_occupations(h, self.temperature)
+        self.occupations = occupations
+        self.rho, self.gap, projector = _DENSITY[name](self, h, npol=npol,
+                kpm_radius=kpm_radius, temperature=self.temperature,
+                occupations=occupations)
+        self.project = check_projection(project, projector,
+                self.temperature, occupations)
         self.Q = (sp.identity(self.n, dtype=np.complex128, format="csr")
                 - self.rho).tocsr()
         # P and P^T as values on the pattern, for the projection kernel
