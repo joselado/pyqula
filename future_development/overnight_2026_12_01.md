@@ -180,7 +180,9 @@ is the quantics BSE test, which needs dmrgpy. The whole suite at eb970792: 5396 
 that one failed, 14 skipped, in 46 minutes. The suite runs on the CPU backend of jax;
 on the card, the tests named after the GPU or jax give 284 passed and 1 failed, the
 single-precision case of `test_excitonic_optics_gpu`, which fails in the same way where
-the night started and was not investigated.
+the night started and was not investigated. Traced after the night: three products of
+`bsetk/chebyshevjax.resolvent_braket` ran in TF32, and with `Precision.HIGHEST` the case
+passes; `kpm_excitonic_optics.md` has the numbers.
 
 ## Open after the night
 

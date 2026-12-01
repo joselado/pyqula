@@ -34,8 +34,13 @@ def _model(spinful=False):
     return h,V
 
 
+# The single precision bound sits above the 4.6e-6 measured on an RTX A2000
+# and on jax's CPU backend, and below the 7.7e-5 and 1.25e-4 that the first
+# three products of resolvent_braket gave in TF32, the default of jax for
+# float32 on an Ampere card. It catches TF32 only on such a card, and it
+# holds for this model: the error grows as eps*s/delta
 @pytest.mark.parametrize("spinful",[False,True])
-@pytest.mark.parametrize("kpm_prec,tol",[("double",1e-8),("single",1e-4)])
+@pytest.mark.parametrize("kpm_prec,tol",[("double",1e-8),("single",3e-5)])
 def test_device_route_equals_the_cpu_one(kpm_prec,tol,spinful,monkeypatch):
     h,V = _model(spinful)
     kw = dict(energies=[0.,0.9225,1.845,2.5],nk=9 if spinful else 12,

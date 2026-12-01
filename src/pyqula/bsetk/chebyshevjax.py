@@ -106,7 +106,7 @@ def _lanczos_block(static,A,v,vm,b):
     def step(carry,_):
         v,vm,b = carry
         w = _mv(static,A,v[:,None])[:,0] - b*vm
-        a = jnp.real(jnp.vdot(v,w))
+        a = jnp.real(jnp.vdot(v,w,precision=_HI))
         w = w - a*v
         bn = jnp.linalg.norm(w)
         vn = jnp.where(bn>0.,w/jnp.where(bn>0.,bn,1.),0.)
@@ -225,11 +225,14 @@ def resolvent_braket(f,D,zs,c,s,kpm_prec="double"):
     cj,sj = rt(c),rt(s)
     Dj = jnp.asarray(D,dtype=ct)
     v = first(Dj,cj,sj)
-    mu0 = np.asarray(jnp.conj(Dj).T@Dj,dtype=np.complex128)
-    mu1 = np.asarray(jnp.conj(v).T@Dj,dtype=np.complex128) # <v_1|v_0>
+    mu0 = np.asarray(jnp.matmul(jnp.conj(Dj).T,Dj,precision=_HI),
+            dtype=np.complex128)
+    mu1 = np.asarray(jnp.matmul(jnp.conj(v).T,Dj,precision=_HI),
+            dtype=np.complex128) # <v_1|v_0>
     mus = np.zeros((2*M-1,ncol,ncol),dtype=np.complex128)
     mus[0],mus[1] = mu0,mu1
-    sq1 = np.asarray(jnp.conj(v).T@v,dtype=np.complex128)
+    sq1 = np.asarray(jnp.matmul(jnp.conj(v).T,v,precision=_HI),
+            dtype=np.complex128)
     mus[2] = 2.*sq1 - mu0
     vm = Dj
     for b in range(nblock):

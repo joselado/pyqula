@@ -126,6 +126,17 @@ Ampere or later card in TF32, with a ten-bit mantissa, and the single-precision 
 out 8e-4 away from the double one on the A2000 against 4e-6 on jax's CPU backend; with it, 3e-6.
 This holds for any float32 jax product in the package, not only this one.
 
+On 1 December 2026 the three products that start the moments of `resolvent_braket` (the
+first two moments and the norm of the first vector) were found still in TF32, written with
+`@`. They put the single-precision linear response 7.7e-5 (spinless) and 1.25e-4 (spinful)
+away from the CPU route on the A2000, while the SHG, which goes through `resolvent_apply`,
+stayed at 3e-6. With `Precision.HIGHEST` on them, and on the `vdot` of the Lanczos step, the
+linear response is 1.1e-6 to 4.6e-6 away on the card and 8e-7 to 1.9e-6 on jax's CPU backend,
+and the SHG 3e-6 to 4.5e-6 on both. The absorption errors of the table above (1.9e-5 to
+4.5e-5) and the 4e-5 below were measured with these three products in TF32, so they are
+upper bounds until measured again on the card; the guide quotes them as "up to 5e-5".
+The test bound of single precision went from 1e-4 to 3e-5, so a product left in TF32 fails it.
+
 ## What was measured
 
 The timings recorded here first (31 s at nk=36 and 104 s at nk=60 for the MoS2 SHG below) were
