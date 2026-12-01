@@ -19,17 +19,28 @@ def _converged_island():
     actually selects a magnetically ordered solution, along a definite
     (here: random, not fixed) direction.
 
-    filling=0.3 (not the more obvious 0.5, half-filling) is deliberate:
+    filling=1/3 (not the more obvious 0.5, half-filling) is deliberate:
     at exactly half-filling this system's density-density SCF never
     generates any interaction-driven magnetic correction at all (verified
     directly -- the converged Hamiltonian differs from the seeded input by
     less than 1e-13 regardless of U or seed strength), so the converged
     magnetization there is just the input seed field passed through
     unchanged, and a same-direction check wouldn't actually exercise the
-    SCF. At filling=0.3 the SCF does contribute substantially (the
+    SCF. At filling=1/3 the SCF does contribute substantially (the
     converged Hamiltonian differs from the seeded input by order 1), so
     checking its direction against v is a genuine test of self-consistent
     convergence, not just of the seed surviving unchanged.
+
+    1/3 is 4 of the 12 states, a whole number of electrons, and the
+    converged state is an insulator with a gap of 1.0. This is the state
+    the test was written on: it used filling=0.3, which the loop rounded
+    to 4 electrons until the normal-state mean field held a fractional
+    charge (17743041). At 0.3 it now holds 3.6 electrons, a doublet at
+    the Fermi level filled to 0.8, and the RPA dressing at the loop
+    temperature T=1e-7 carries a Curie term beta*f*(1-f) of that level.
+    That response is conditioned as 1/T: shifting the converged h by 1e-15
+    times the identity changes the summed trace below by 5e-6, above the
+    1e-6 bound, while at 4 electrons the rotation changes it by 1e-11.
 
     Returns the converged Hamiltonian together with v, so callers can
     check the converged magnetization direction matches the seed/initial-
@@ -41,7 +52,7 @@ def _converged_island():
     h.add_exchange(1e-2*v)
     mf = h.copy()
     mf.add_exchange(0.5*v)  # initial guess
-    hmf = h.get_mean_field_hamiltonian(U=3.0, filling=0.3, mf=mf,
+    hmf = h.get_mean_field_hamiltonian(U=3.0, filling=1./3., mf=mf,
                                         tol=SCF_MAXERROR)
     return hmf, v
 

@@ -127,7 +127,8 @@ dmrgpy, which is not installed there, the magnon poles test, three metallic case
 `test_pairchi_gpu` (also on the CPU backend of jax, 3e-9 to 3e-8 against a bound of
 1e-10), `spinchi_rotation[True]`, and the GPU switch of the classical spin minimizers.
 At d1f1bcd4, with every repair of the night: 5390 passed, the same 7 failed, 14 skipped, in
-52 minutes. The suite now collects 5414 tests.
+52 minutes. The suite now collects 5414 tests. The magnon poles test and
+`spinchi_rotation[True]` were then traced to the tests themselves, see the open items.
 
 ## Open after the night
 
@@ -136,7 +137,39 @@ At d1f1bcd4, with every repair of the night: 5390 passed, the same 7 failed, 14 
   whether the eigenvalue routines then return a wrong sign was not run.
 - A central state coupled to nothing is singular in the dense Floquet inversion when a
   quasienergy lands on its level, now that the central blocks carry no broadening.
-- The three metallic `test_pairchi_gpu` cases and the magnon poles test, failing before the
-  night, not investigated.
+- The three metallic `test_pairchi_gpu` cases, failing before the night, not investigated.
+- **The magnon poles test and `spinchi_rotation[True]` were not the environment.** On the
+  workstation both pass at the parent of 17743041 and fail at 17743041, and they fail for
+  every one of 8 seeds. That commit holds a fractional charge in the normal-state mean
+  field. The 6-site island of both tests, at filling 0.3, so holds 3.6 electrons and not 4:
+  a doublet at the Fermi level filled to 0.8, where the loop gave before an insulator with a
+  gap of 1.0 and a field of 3.06. Since 7dc3035d the dressed site-basis RPA takes the loop
+  temperature T=1e-7, so both tests now look at a partly filled level at T=1e-7.
+  - The magnon test compared `get_magnon_bands`, at T=1e-7, with `rpa_kernel_poles_ops`
+    called without T, which means T=delta=0.02. These are different responses, with 10 and
+    4 poles, as `bug_audit_11.md` guessed without checking ("Seen and left"). With
+    `T=h.temperature` in the direct call the poles and the gammas agree
+    exactly, a difference of 0 for 8 seeds. The test now passes it and keeps filling 0.3,
+    so it also checks that `get_magnon_bands` dresses at the loop temperature.
+  - The rotation test sums the change of Tr Im chi_RPA over 21 frequencies, against 1e-6.
+    At 3.6 electrons the rotation gives 4.5e-6 to 2.2e-5. Rotating and rotating back, a
+    state that differs from h by 2e-16, gives 1.2e-6 to 1.3e-5, and a shift of h by 1e-15
+    times the identity gives 5.4e-6, so this is rounding and not a broken symmetry. It
+    scales as 1/T: 1.4e-7, 1.4e-8 and 1.1e-10 at T=1e-5, 1e-4 and 1e-2. It comes from the
+    occupations of the kernels of `chitk/chiAB.py` at beta=1e7, where `lindhard_pair` gives
+    the doublet the weight fp=-beta*oa*(1-oa), a Curie term, and the bare trace at T=1e-7
+    reaches 6.3e4. The uniform shift moves the whole doublet against the Fermi level and
+    leaves its splitting alone, so the multiplet average of the mean-field loop
+    (`group_degenerate_levels`) would not remove it. The test now
+    uses filling 1/3, 4 electrons, the state it was written on, where the rotation changes
+    the trace by 2.5e-12 to 1.1e-11 and the field is the 3.06 of before. With both
+    changes, `tests/chi` and `tests/magnon` give 572 passed and the three
+    `test_pairchi_gpu` cases above failed.
+  - For the maintainer: the dressed spin response of a finite system with a partly filled
+    level at the Fermi energy is conditioned as 1/T at the loop temperature. Whether such a
+    state is dressed at the loop temperature, at T=delta, or refused is a decision. Until
+    then no test checks the spin rotation of the dressed response on a partly filled
+    level. Nothing in `src/` changed, and the other environment, where these tests may
+    have passed by the luck of the rounding, was not run.
 - The Chebyshev filter timings at L=30 to 46 on the card were not run: the workstation was
   shared with other jobs all night, so a timing there would mean little.
