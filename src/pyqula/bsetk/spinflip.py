@@ -712,6 +712,11 @@ def magnon_problems(h, Q=None, nk=10, V=None, channel="acoustic", nv=None,
     ferromagnet)."""
     require_spin(h,"magnons (there is no spin to flip in a spinless "
             "Hamiltonian)")
+    if h.has_eh: # before the interaction, whose shape it would not match
+        raise ValueError("the TDHF magnons are not implemented for a "
+            "Nambu/BdG Hamiltonian (h.has_eh): the electron-hole pair basis "
+            "has no anomalous pairs, so the pairing would be dropped from "
+            "the kernel. Use the normal-state mean field")
     channel = _check_channel(channel)
     # bare interaction, i.e. TDHF, one density-density matrix per spin frame
     # the mean field was decoupled in (see interaction_channels)
@@ -903,17 +908,33 @@ def magnon_spectrum(h, **kwargs):
     dispersion out of a metal.
 
     With channel='both' the two spin-flip channels come together, each
-    with the weight of its own generator (S^- or S^+) normalized to one
-    over its own branch, so the weights sum to two."""
+    mode with the weight of the generator of its own channel (S^- or S^+),
+    and the weights are normalized together, so they still sum to one and
+    say how the transverse spectral weight is shared between the modes of
+    the two channels.
+
+    A generator can have no weight at all in the excitation branch. At
+    Q=0 that is the case of the exchange channel: there the uniform
+    generator is the zero mode of negative Casida norm, and it is
+    orthogonal in the Casida metric to every excitation of nonzero energy,
+    so the exchange magnon carries none of it, as the uniform S^+ of a
+    magnet polarized up cannot create it. Its weights are then roundoff,
+    and they are returned as zero instead of being normalized into
+    numbers of order one."""
     out = [_channel_spectrum(p) for p in magnon_problems(h, **kwargs)]
-    es = np.concatenate([e for (e, _) in out])
-    ov = np.concatenate([w for (_, w) in out])
+    es = np.concatenate([e for (e, _, _) in out])
+    ov = np.concatenate([w for (_, w, _) in out])
+    scale = sum(v2 for (_, _, v2) in out) # |v|^2 of the generators
+    total = np.sum(ov)
+    if total > 1e-12*scale: ov = ov/total
+    else: ov = np.zeros(len(ov)) # no weight in the excitation branch
     order = np.argsort(es.real, kind="stable")
     return es[order], ov[order]
 
 
 def _channel_spectrum(p):
-    """(energies,weights) of one MagnonProblem, see magnon_spectrum"""
+    """(energies,weights,|v|^2) of one MagnonProblem, see magnon_spectrum,
+    with the weights not yet normalized"""
     if p.n2 == 0:
         es, ws = _solve_resonant(p.M)
         keep = np.arange(len(es))
@@ -935,10 +956,8 @@ def _channel_spectrum(p):
     # with a large de-excitation part, the Goldstone mode first (0.81
     # against 0.93 on the honeycomb Neel state at Q=0.05)
     ov = ov/np.maximum(np.abs(metric),1e-14)
-    denom = np.sum(ov)
-    if denom > 0: ov = ov/denom
     order = np.argsort(es.real)
-    return es[order], ov[order]
+    return es[order], ov[order], float(np.vdot(v, v).real)
 
 
 def goldstone_residual(h, nk=10, relative=True, **kwargs):
@@ -1009,7 +1028,10 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
     (the default) the one with the Goldstone mode, "exchange" the other
     one, with the gapped exchange mode of a ferrimagnet, "both" the two
     together, at each q the union of the two sets sorted by energy, from
-    which n keeps the n lowest, and "all" the whole pair basis.
+    which n keeps the n lowest, and "all" the whole pair basis. With
+    by="weight" the weight of the exchange channel is the one of its own
+    uniform generator, which at Q=0 carries none of the exchange magnon
+    (see magnon_spectrum), so there the lowest modes are kept.
 
     Returns (qs,es): qs is the integer index of the q-point along the path
     and es the magnon energy, both flat 1D arrays ready for a scatter
@@ -1034,7 +1056,9 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
     def f(q):
         if by == "energy": return magnon_energies(h, q=q, n=n, **kwargs)
         es, w = magnon_spectrum(h, Q=q, **kwargs)
-        keep = np.argsort(-w)[0:(len(es) if n is None else n)]
+        # stable, so that modes of equal weight (zero, for a generator
+        # with no weight, see magnon_spectrum) are kept from the lowest
+        keep = np.argsort(-w, kind="stable")[0:(len(es) if n is None else n)]
         return np.sort_complex(es[keep])
     outs = parallel.pcall(f, qpath) # one eigenproblem per q-point
     qs = np.concatenate([np.full(len(es), iq) for iq, es in enumerate(outs)])

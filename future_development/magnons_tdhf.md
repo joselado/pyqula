@@ -544,8 +544,25 @@ twice the size, the cost going as the cube of the size. So `magnon_matrix`, whic
 `"both"`, and with it `get_goldstone_residual`, `get_magnon_chern` and
 `get_magnon_thermal_hall`. `magnon_energies`, `magnon_spectrum` (and so
 `by="weight"`) and `magnon_bands_tdhf` take it. In `magnon_spectrum` each
-channel keeps the weight of its own generator normalized to one over its
-own branch, so the weights of `"both"` sum to two.
+mode has the weight of the generator of its own channel, and the weights
+of the two channels are normalized together, so they sum to one.
+
+The weight of the exchange channel needs care at Q=0. There its uniform
+generator is the zero mode of negative Casida norm, and it is orthogonal in
+the Casida metric to every excitation of nonzero energy, so the exchange
+magnon carries none of it (physically, the uniform S^+ of a magnet
+polarized up cannot create it). Normalized on its own, as the code did for
+one channel, that roundoff became weights of order one, and `by="weight"`
+picked a mode by the convergence error of the SCF. So a set of weights
+whose sum is below 1e-12 of |v|^2 is returned as zero, and `by="weight"`
+sorts stably, so equal weights keep the lowest modes. Normalized together,
+a channel with almost no weight does not compete with the Goldstone mode.
+Measured on the Lieb ferrimagnet below: the sum of the weights over |v|^2
+is 0.701 in the acoustic channel at Q=0 and 3.1e-21 in the exchange one,
+which normalized on its own gave 0.876 to the exchange magnon. At Q=(1/6,0)
+and (0.2,0.1) the exchange channel has 0.044 and 0.064, against 0.708 and
+0.705, and the exchange magnon takes 0.043 and 0.068 of the weight of
+`"both"`.
 
 Measured on the Lieb ferrimagnet, U=3 at half filling, nk=6, with a net
 spin 1/2 per cell (moments 0.44 on the corner site and -0.72 on the two

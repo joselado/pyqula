@@ -150,6 +150,36 @@ def test_both_is_the_union_of_the_two_channels(polarization):
         assert np.max(np.abs(eb[qs == iq] - u)) < 1e-12
 
 
+def test_the_weights_of_both_channels_are_normalized_together():
+    """At Q=0 the uniform generators are zero modes, so they are orthogonal
+    in the Casida metric to every excitation of nonzero energy: the
+    Goldstone mode holds all the weight, and the exchange channel holds
+    none, which comes back as zero and not as normalized roundoff. At a
+    generic Q both channels carry weight, and together it sums to one"""
+    h = _lieb("up")
+    es, w = spinflip.magnon_spectrum(h, Q=[0., 0., 0.], nk=NK, channel="both")
+    assert abs(np.sum(w) - 1.) < 1e-10 and np.min(w) > -1e-12
+    assert abs(es[0]) < 1e-4 and w[0] > 1. - 1e-6
+    es, w = spinflip.magnon_spectrum(h, Q=[0., 0., 0.], nk=NK,
+                                     channel="exchange")
+    assert np.max(np.abs(w)) == 0.
+    es, w = spinflip.magnon_spectrum(h, Q=QS[1], nk=NK, channel="both")
+    assert abs(np.sum(w) - 1.) < 1e-10 and np.min(w) > -1e-12
+    ee = h.get_magnon_energies(nk=NK, q=QS[1], channel="exchange")
+    i = np.argmin(np.abs(es - ee[0]))
+    assert w[i] > 1e-3 # the exchange magnon is seen by S^+ at finite Q
+
+
+def test_a_nambu_hamiltonian_is_refused():
+    """The pair basis has no electron-hole (Nambu) degree of freedom, and
+    the maintainer kept the refusal on 1 December 2026"""
+    h = _ferromagnet("up").copy()
+    h.setup_nambu_spinor()
+    for channel in ("acoustic", "both"):
+        with pytest.raises(ValueError, match="Nambu"):
+            h.get_magnon_energies(nk=NK, channel=channel)
+
+
 def test_a_ferrimagnet_has_the_same_channels_polarized_up_or_down():
     for Q in QS:
         for channel in ("acoustic", "exchange", "both"):
