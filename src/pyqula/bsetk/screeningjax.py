@@ -86,7 +86,11 @@ def _chi0_one_q(ck,ek,occ,jk,allowed,cdt):
     w = _weights(ek,occ,jk,allowed) # (nk,nb,nb), double precision
     # rho[k,n,m,a] = conj(ck[k,n,a]) ck[k+q,m,a], the density form factor
     rho = (jnp.conjugate(ck)[:,:,None,:]*ck[jk][:,None,:,:]).reshape(-1,norb)
-    return (rho.T*w.reshape(-1).astype(cdt))@jnp.conjugate(rho)
+    # HIGHEST, as in bsetk/chebyshevjax.py: without it jax runs a float32
+    # product on an Ampere card in TF32, and chi0 in single precision came
+    # out 3e-5 to 2e-4 off instead of the 1e-7 of float32
+    return jnp.matmul(rho.T*w.reshape(-1).astype(cdt),jnp.conjugate(rho),
+            precision=jax.lax.Precision.HIGHEST)
 
 
 @partial(jax.jit,static_argnums=(5,))

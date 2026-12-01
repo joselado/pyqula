@@ -72,7 +72,12 @@ already reached once.
   its fix pass left were closed (a numpy-array `nk`, the KPM benchmark
   examples, a spinless $U$ in the Hubbard wrappers, the `scale` of the KPM
   density of states). It also records what was checked and found right, and
-  where a sixth sweep should start.
+  where a sixth sweep should start. "The checks of 1 December 2026" runs
+  every BSE check that list left, against oracles: two repairs (the
+  iterative solver stalled on a dense cluster, and the single-precision
+  products on the card ran in TF32, in the screening, the jax density
+  matrix and the spin response); the quantics solver at $n_k=32$ on a
+  spinful 2D model did not fit in memory.
 
 - [`bug_audit_6.md`](bug_audit_6.md) -- the sixth sweep, on the list the
   fifth one left for the next sweep: thirteen findings, **all closed**, each with
@@ -88,8 +93,15 @@ already reached once.
   refused, and one contract for the callable self-energies of both
   embeddings, under which the non-analytic semimetal one gives the right
   LDOS and is refused by the density matrix); five of them were the
-  maintainer's decisions. Read its user-visible changes before upgrading. Most of the
-  embedding and BSE items were not reached and are listed for the next sweep.
+  maintainer's decisions. Read its user-visible changes before upgrading.
+  "The checks of 1 December 2026" runs the rest of its list against
+  oracles (item 18 of `open_items.md`): all agree, the 2D and 3D velocity
+  of a Nambu Hamiltonian now refuses in its own name, and three things are
+  left to the maintainer, `get_mean_field_hamiltonian(V=W.get_dict())`,
+  which three texts promise and no route takes, the charge of the exact
+  paired mean field on a coarse triangular mesh, which misses its filling
+  by 29% on a gapped state, and the default `delta` of the embedded
+  density matrix, which sets an error of about 0.2 `delta`.
 
 - [`bug_audit_7.md`](bug_audit_7.md) -- a second reading of the 178 commits
   of 4 to 13 November 2026, done by reading the code only: nine potential

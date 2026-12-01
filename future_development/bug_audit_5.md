@@ -970,3 +970,150 @@ run again on the last two commits.
   with the same numbers to the last bit; `spectrum.ev2d` is not Nambu-aware
   and does not go through `vev_operator`.
 - Nothing here ran on a GPU.
+
+## The checks of 1 December 2026
+
+Item 18 of `open_items.md` repeats the BSE checks of "Left for the next
+sweep" above, and on 1 December 2026 we ran them on the workstation
+against `e2bb317d`. Each has an oracle of one of these kinds: a
+construction in plain numpy (the ring TDHF, the polarizability), the
+dense solver, an exact symmetry ($E(Q)=E(-Q)$, a decoupled stack), or the
+same call on another route (one core against four, the CPU against the
+card). Only the first kind shares no code with what it checks, and the
+table says which one each check used. The quantics runs imported a
+checkout of dmrgpy of unknown version, since the workstation has none
+installed. The models are the spinful ionic chain (stagger 0.9) and the
+spinful gapped honeycomb (mass 1), with `density_interaction(U=1, V1=0.5)`
+unless said otherwise. The rest of item 18 is in `bug_audit_6.md`, under
+the same heading.
+
+| Check | Oracle | Largest difference | Verdict |
+|---|---|---|---|
+| `get_exciton_bands` with 4 cores, 1D and 2D, dense full and TDA, `screening="rpa"`, iterative, $Q$ off the mesh | the same with 1 core | $2.2\times10^{-14}$, bit for bit in 1D | agrees |
+| exciton bands of a stack of decoupled honeycomb layers, $n_k=[6,6,4]$ | the 2D BSE plus three copies of the 2D spectrum without kernel | $5.4\times10^{-14}$, flat in $q_z$ to 0 | agrees |
+| a coupled stack (interlayer hopping 0.2, a $1/r$ tail across the layers) | $E(Q)=E(-Q)$, $E(Q)=E(Q+G)$, `get_bse` at $Q=0$ | $8.1\times10^{-14}$ | agrees |
+| exciton amplitudes, full and TDA, $Q=0$ and off the mesh | residual against the BSE matrix, $\vert X\vert^2-\vert Y\vert^2=1$ | $2.1\times10^{-14}$, $6.7\times10^{-16}$ | agrees |
+| the same | a ring TDHF with Casida's A and B written from scratch, three chains, one with a generic exchange | energies $1.2\times10^{-14}$, transition densities equal as projectors on every multiplet (up to 6-fold) | agrees |
+| quantics solver, spinful honeycomb with and without Rashba 0.3 and exchange (0.1,0.05,0.15), $n_k=4$ to 16, also $Q=(0.13,0.07)$ | the dense solver | $8.3\times10^{-11}$ at $n_k=16$ | agrees; $n_k=32$ did not fit in 6 GB |
+| iterative solver near degenerate clusters, honeycomb at $n_k=24$ and 32 (multiplets of 8, 3, 4 and 28), `neig` inside and just above a cluster | the dense solver | $2.3\times10^{-14}$, no level missed or doubled | agrees |
+| the same on the chain at $n_k=1024$, `neig` 5 to 9 | the dense solver, and one unchunked LOBPCG | stalls at a residual $4\times10^{-6}$, energies off by up to $1.7\times10^{-8}$ | **finding 1** |
+| `gauge="projection"` with `screening="rpa"` and `"crpa"`, four models with degenerate windows | the raw gauge | $\chi_0$ $1.4\times10^{-16}$, $W$ $1.3\times10^{-15}$, energies $3.2\times10^{-14}$ | agrees |
+| GPU screening, double precision on the card | the numba kernel | $\chi_0$ $6\times10^{-15}$ relative, energies $4.4\times10^{-14}$ | agrees |
+| GPU screening, single precision on the card | the numba kernel | $\chi_0$ $3\times10^{-5}$ to $2\times10^{-4}$ relative | **finding 2** |
+
+So the projection gauge does not move the static polarizability, which
+answers the question #1 left reasoned and not run: with `nkW=nk` the
+screening reuses the gauged eigenvectors, and a polarizability is a sum
+over whole multiplets, so a rotation inside one does not change it. Two
+smaller observations. `get_exciton_bands` takes no `cores=`: the keyword
+is passed on to the BSE, which refuses it with a `TypeError` that names
+only its own options, so the pool is set with `parallel.set_cores`. And
+`get_bse` has no `chi_prec`, so with the GPU switch on,
+`get_bse(screening="rpa")` always screens in single precision, as
+`gpu.resolve_prec` decides; a double-precision screening on the card
+needs a `ScreenedInteraction` built with `chi_prec="double"` and passed as
+`screening=`.
+
+Two more checks of the list. The constrained RPA against a static
+polarizability written in plain numpy from the eigenvectors of
+`h.get_hk_gen()`, with the excluded transitions dropped by hand, on the
+spinful honeycomb with a mass 1, Rashba 0.2 and an exchange
+(0.1,0.05,0.15) at $n_k=6$: with `exclude` = ([1],[2]), ([1],[2,3]) and
+([0],[2]) the largest difference is $2.8\times10^{-17}$, on a $\chi_0$ of
+0.07 to 0.09, so the window removes exactly the transitions it names. A
+window of the whole spectrum is refused with a `ValueError`, as the code
+says. And `nkW>nk`: the coarse mesh points are points of the fine mesh,
+so the direct (ladder) kernel with `screening="rpa", nkW=2nk` must give
+what `V=W.get_dict()` of the fine $W$ gives. On the honeycomb with a mass 1
+($U=0.6$, $V_1=0.4$), at $n_k=4$ and 6 with $n_k^W=8$ and 12, at $Q=0$ and
+$Q=(0.13,0.07)$, the two agree to $10^{-14}$. The finer screening moves
+the lowest exciton by $2.7\times10^{-4}$ at $n_k=4$ and $3\times10^{-5}$ at
+$n_k=6$.
+
+### Finding 1: the chunked restart of the iterative solver stalls on a dense cluster
+
+On the chain at $n_k=1024$ (4096 pairs) the lowest exciton is a 4-fold
+bound level, and above it sits a quasi-continuum of 4-fold levels spaced
+by about $3\times10^{-5}$. With `neig` from 5 to 9 the block has 12
+columns and `_lobpcg_lowest` (`bsetk/iterative.py`) stops at a fixed
+residual, $4.0\times10^{-6}$ at `neig=5` and $5.8\times10^{-6}$ at
+`neig=8`. The energies are then $8.3\times10^{-9}$ and $1.7\times10^{-8}$
+off, and the 4-fold level comes back split. Raising `maxiter` from 800 to
+4000 gives the same residual, so the advice of the warning does not help.
+The cause is the restart: the solver runs LOBPCG in chunks of 20
+iterations, each started from the Ritz vectors of the last, so that it can
+stop on the residual of the wanted levels alone, and every restart throws
+away the search directions. One unchunked call from the same block, with
+the same preconditioner, reaches a residual of $1.8\times10^{-12}$ and an
+energy error of $4\times10^{-15}$ in the same 2.6 s. No level was missed
+or doubled anywhere.
+
+Repair: each chunk is twice as long as the one before, so the restarts
+become rare while the stop on the wanted residuals stays. On the chain
+the energies at `neig` 5, 8 and 9 are now $4\times10^{-15}$ to
+$8\times10^{-15}$ from the dense ones, with no warning, in 1.6 s instead
+of 2.7 s; `neig` 1, 4 and 17 and the honeycomb at $n_k=24$ do not change
+(at `neig=17` the error falls from $8.5\times10^{-13}$ to
+$3.3\times10^{-14}$, in 4.4 s instead of 3.7 s). At $n_k=4096$, with no
+dense reference, the runs at `neig` 4, 5, 8 and 13 give no warning, agree
+on the bound level to $2.4\times10^{-15}$ and on the next one (`neig` 8
+against 13) to $8.5\times10^{-13}$, and the 4-fold level at 1.80000066
+comes out degenerate to $7\times10^{-13}$; before, it was split by
+$4\times10^{-8}$ and the runs differed by up to $1.5\times10^{-7}$.
+`tests/bse/test_bse_iterative_dense_cluster.py` fails on `e2bb317d` with
+the stall warning,
+
+```
+UserWarning: LOBPCG stopped after 800 iterations with a residual 4.0e-06 on the 5 lowest excitons, above 1.0e-06: the energies are only accurate to about the residual squared over the level spacing. Raise maxiter
+```
+
+and passes after it.
+
+### Finding 2: the single-precision screening on the card runs in TF32
+
+The product of `_chi0_one_q` (`bsetk/screeningjax.py`) asked for no
+precision, and jax runs a float32 product on an Ampere card in TF32. With
+`jax_default_matmul_precision="highest"` the relative error of $\chi_0$
+falls from $1.97\times10^{-4}$, $1.27\times10^{-4}$ and
+$3.07\times10^{-5}$ (chain $n_k=16$, honeycomb $n_k=8$, its $2\times2$
+supercell) to $1.2\times10^{-7}$ to $2.3\times10^{-7}$, the same as jax on
+the CPU, and well inside the $10^{-5}$ of `tests/bse/test_screening_gpu.py`,
+which failed on the card for this reason. `bsetk/chebyshevjax.py` and
+`conductivitytk/nonlinearkernel.py` already ask for
+`Precision.HIGHEST`. The products of `chitk/chijax.py` and
+`chitk/pairchijax.py` ask for none either, and the single-precision tests
+of the spin response fail on the card too, so the same cause is likely
+there.
+
+Repair: the product of `_chi0_one_q` asks for `Precision.HIGHEST`, and so
+do the products of `dmtk/fulldmjax.py` (see `bug_audit_6.md`) and of
+`chitk/chijax.py` and `chitk/pairchijax.py`. On the card the
+single-precision tests of `tests/bse/test_screening_gpu.py` fail on
+`e2bb317d`,
+
+```
+AssertionError: relative error 0.0001356603952415574
+```
+
+and pass after it. Of `tests/chi/test_chi_gpu.py`,
+`test_pairchi_gpu.py`, `test_chi_backend_agreement.py` and
+`test_pair_basis_reroute.py`, 15 fail on the card on `e2bb317d` and 3
+after the change. The three left are the metallic case of the pair-basis
+kernel, one of them in double precision (an error of $6\times10^{-9}$
+against a tolerance of $9\times10^{-11}$), so TF32 is not their cause.
+They fail on jax's CPU backend of the workstation too, on `e2bb317d` and
+after the change alike; they were not chased. On the CPU both trees pass
+every other test named here, since TF32 exists only on the card. The
+price of `HIGHEST`, timed on the card after a warm-up: the
+single-precision $\chi_0$ of the honeycomb $3\times3$ and $4\times4$
+supercells with a mass (36 and 64 orbitals, $n_k=12$) takes 0.270 s and
+0.992 s against 0.209 s and 0.889 s in TF32, 29% and 12% more, and stays
+9 and 12 times faster than double precision (2.35 s and 12.4 s); the
+single-precision density matrix of a 256-orbital supercell at $n_k=8$
+takes 0.077 s on both trees. Not surveyed for the same
+cause: the other jax modules that ask for no precision,
+`scftk/vjinteraction_jax.py`, `scftk/densitydensity_jax.py`,
+`kpmtk/kpmjax.py`, `kpmtk/pairmomentsjax.py`, `htk/eigenvectorsjax.py`,
+`algebratk/chebfilterjax.py`, `keldyshtk/current_jax.py` and
+`transporttk/kappa_jax.py`. Several run in double precision only, where
+TF32 does not apply, but none was checked.

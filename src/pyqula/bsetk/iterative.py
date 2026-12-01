@@ -167,7 +167,12 @@ def _lobpcg_lowest(op,matvec,X,M,neig,tol,maxiter,chunk=20):
     same energies to 1e-15 on the spinful ionic chain). The block is
     therefore run in chunks, each restarted from the Ritz vectors of the
     previous one, until the residuals |A x - E x| of the wanted neig fall
-    below tol. An eigenvalue error is quadratic in the residual, so the
+    below tol. Each chunk is twice as long as the one before: a restart
+    throws away the search directions of LOBPCG, and with chunks of a
+    fixed 20 iterations the solver stalled for good on a dense cluster
+    (residual 4e-6 at any maxiter, energies 1.7e-8 off, on the spinful
+    ionic chain at nk=1024 with neig 5 to 9, where one long call reaches
+    1e-12). An eigenvalue error is quadratic in the residual, so the
     energies are still good to about tol when the residual only reaches
     sqrt(tol); above that the result is returned with a warning rather
     than as if it had converged"""
@@ -188,6 +193,7 @@ def _lobpcg_lowest(op,matvec,X,M,neig,tol,maxiter,chunk=20):
         res = np.max(res/np.linalg.norm(w,axis=0))
         if res<=tol or done>=maxiter: break
         X = ws
+        chunk = 2*chunk # fewer restarts, see the docstring
     if res>np.sqrt(tol): warnings.warn("LOBPCG stopped after %d iterations "
             "with a residual %.1e on the %d lowest excitons, above %.1e: "
             "the energies are only accurate to about the residual squared "

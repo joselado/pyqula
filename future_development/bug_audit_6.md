@@ -430,3 +430,371 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   a degenerate cluster, `gauge="projection"` with screening, and the GPU
   screening path. The workstation for the heavy runs was not reachable, so
   these were not run.
+
+## The checks of 1 December 2026
+
+Item 18 of `open_items.md` lists the checks above that no sweep had run. On
+1 December 2026 we ran them on the workstation, against `e2bb317d`. The
+oracles are of four kinds, and each entry names its own: a construction
+in plain numpy (a Bloch Hamiltonian from the positions, a Fock-space ground
+state, a Gaussian state on a torus built by hand), a second route through
+pyqula (finite differences of the bands of `get_hk_gen`, a ring built with
+`get_supercell`, the exact engine for the KPM one), an exact symmetry
+(spin rotation, time reversal), or a mesh or a system large enough to
+converge. Only the first kind shares no code with what it checks. The BSE
+ones are recorded in `bug_audit_5.md`, under "The checks of 1 December
+2026". The scripts
+lived in a session scratchpad; each entry says what was run and what it
+printed.
+
+### The velocity and the current through get_vev agree with the band speed
+
+What does `get_vev("velocity")` return in 2D and 3D? Not a signed current.
+The operator multiplies each eigenstate by its band speed
+$|\nabla_k E_n(k)|$, so the expectation value is the occupied sum of
+$|\nabla_k E_n|$ weighted by the orbital weight, and `"current"` is the
+same operator. So the test the item proposed, a sum that vanishes in
+equilibrium and not with a vector potential, does not apply in 2D and 3D,
+where the sum is positive by construction. A signed current in 2D and 3D
+would be a new feature. We compared instead with the band speed from a
+numpy Bloch Hamiltonian that we build from the positions (first
+neighbors, atomic gauge), or from finite differences of the eigenvalues
+of `h.get_hk_gen()` in Cartesian $k$, on the same `get_kmesh`, site by
+site:
+
+| model | $n_k$ | largest difference |
+|---|---|---|
+| square, spinless, onsite 0.37 | 24 | $6\times10^{-11}$ |
+| honeycomb, spinless, mass 0.4 (non-orthogonal cell, two sites) | 20, 31 | $3\times10^{-11}$ |
+| honeycomb, spinful, Rashba 0.3, exchange (0.2,0.1,0.3), mass 0.4, Haldane 0.05 | 20 | $6\times10^{-11}$ |
+| cubic, spinless, onsite 0.37 | 12 | $8\times10^{-11}$ |
+| diamond (fcc, two sites), spinless, mass 0.5 | 9 | $3\times10^{-11}$ |
+
+The difference is the error of the finite differences, and the two names
+give the same numbers. In 1D the current is signed, and we checked it
+with a uniform vector potential, a phase $\phi$ on every hopping of a
+spinless chain with onsite 0.21. On a mesh of $N=17$ points this is a ring
+of 17 sites threaded by a flux $17\phi$, which carries a persistent
+current: the occupied sum of $dE/dk$ is 0.0636465 at $\phi=0.1$, and
+`get_vev("current")` gives the same to $6\times10^{-11}$; at $\phi=0$
+both vanish. On a Nambu Hamiltonian the 2D and 3D velocity is refused,
+but the error named the optical conductivity, whose Kubo setup builds the
+operator, a routine the caller did not call. It now names the velocity
+(`tests/operators/test_velocity_nambu_refused.py`).
+
+### The Nambu ring entropies agree with the exact ground state
+
+We compared `entanglement_entropy` of a Bogoliubov-de Gennes Hamiltonian
+with two oracles. The first is the exact many-body ground state of the same
+ring or torus in Fock space, built with a Jordan-Wigner string, with the
+reduced density matrix of region A taken by hand. The second is the
+Gaussian formula on a real-space BdG torus that we build from the normal
+hoppings of `h.get_dict()` and our own onsite singlet
+Delta c^\dagger_\uparrow c^\dagger_\downarrow+{\rm h.c.}1 Our Deltanreproduces the BdG spectrum of `add_swave` at a generic  ^{-15}1
+
+- A Rashba chain (Rashba 0.3, exchange (0.1,0.2,0.15), onsite 00.5
+  s-wave 0.3), rings of 4 and 5 cells, region of two cells: pyqula gives
+  1.5055958 and 1.6210633, the many-body state the same to ^{-15}1
+- A square lattice with Rashba 0.4 and an in-plane exchange
+  (0.12,0.05,0.06), so that (k)\neq E(-k) the parallel momentum
+  \parallel with 0k_\parallel a nontrivial way, onsite
+  00.4 s-wave 0.4. On tori of \times2 \times2 (12 and 16
+  modes, so ^{16}) the mean over \parallel 1.0449411
+  and 1.0264891 per parallel cell, and the many-body state the same to
+  \times10^{-15}1
+- The spinful Haldane model on the honeycomb lattice (=0.1 Rashba
+  0.2, exchange (0.1,0.05,0.08), onsite 0.3, s-wave 0.3), on tori of
+  \times6 \times8 against the Gaussian formula: 1.5285487
+  and 1.5421547, the same to \times10^{-14} with a smallest BdG level
+  of 0.037.
+
+So the halving of the Nambu entropy and the sum over the parallel momenta
+are right, also when (k)\neq E(-k)1 The entropy at a single
+\parallel not physical alone, since its hole block belongs to
+0k_\parallel on the square model it gives 1.3225672 at
+\parallel=0.25 at 0.75, the same number, as it should. No
+finding.
+
+### The exciton bands from W.get_dict() at a Q off an even mesh are right
+
+The question is whether the repair of #8 reaches the users of the
+dictionary. We took the honeycomb lattice with a sublattice mass of 1,
+spinless with $V_1=0.5$, $V_2=0.2$ and spinful with $U=0.6$, $V_1=0.4$
+(`density_interaction`), screened it on the even meshes $n_k=4$ and 6, and
+passed `W.get_dict()` back as `V=` to the BSE at $Q$ off the mesh,
+$Q=(0.13,0.07)$ and $Q=(1/2n_k,0)$ in reduced units.
+
+- The direct (ladder) kernel needs $W$ only at differences of mesh
+  points, even when $Q$ is off the mesh, so `V=W.get_dict()` with
+  `kernel="direct"` must give what `screening="rpa"` gives. It does, to
+  $9\times10^{-15}$, on both models and both meshes.
+- The full kernel reads $W(Q)$ from the dictionary off the mesh. With time
+  reversal $E(Q)=E(-Q)$, and the energies must be real. They are: $E(Q)$
+  and $E(-Q)$ agree to $1.6\times10^{-14}$ with and without the
+  Tamm-Dancoff approximation, the imaginary parts are exactly zero, and
+  $W(Q)$ is Hermitian to $3\times10^{-16}$.
+- `get_exciton_bands(V=W.get_dict())` along a path off the mesh gives the
+  energies of one BSE per point to $10^{-14}$.
+
+The dictionary keeps the lattice vectors of the mesh parallelogram, which
+on the honeycomb lattice is not $C_3$ symmetric, so $W(Q)$ off the mesh
+breaks $C_3$ by its truncation. The excitons at $Q$ and at its $C_3$
+partner differ by $8.7\times10^{-4}$ at $n_k=4$ and $1.1\times10^{-4}$ at
+$n_k=6$ (spinless), and $6.7\times10^{-3}$ and $3.7\times10^{-4}$
+(spinful), so the error falls fast with the mesh. This is the truncation
+the docstring of `get_dict` warns about, not a finding.
+
+### get_mean_field_hamiltonian(V=W.get_dict()) is refused, while three texts promise it
+
+The other user of the dictionary that the code advertises is the mean
+field. The docstring of `ScreenedInteraction.get_dict`
+(`bsetk/screening.py`), the module docstring of `pyqula/screening.py` and
+the exciton page of the guide (`documentation/guide/excitons.md`, after
+the snippet of `get_screened_interaction`) all say that `W.get_dict()` can
+be given to `h.get_mean_field_hamiltonian(V=...)` for a screened-exchange
+mean field. No mean-field route takes `V=`. On the models above the
+spinless route stops with
+
+```
+TypeError: unexpected keyword argument(s) ['V'] in the mean-field calculation; nothing in the call chain consumes them, so they would be ignored
+```
+
+and the spinful route, `VJinteraction`, with
+
+```
+TypeError: VJinteraction() got an unexpected keyword argument 'V'
+```
+
+So the refusal is clear and no number is wrong, but the promised use does
+not exist. This is a decision, so nothing changed. The two ways out are to
+drop the sentence from the three texts, or to give the mean field a `V=`
+that takes a real-space dictionary. The second needs a convention: the
+dictionary of `get_dict` is $W$ in the convention of
+`bsetk.interaction.bare_interaction`, while the mean field stores
+$v=W/2$, so a `V=` would have to halve it, as the BSE does in the other
+direction. A function `Vr` of two positions cannot carry a spin- or
+orbital-resolved $W$, so it is not a way around it.
+
+### The jax density matrix in single precision ran in TF32 on the card (repaired)
+
+`dmtk/fulldmjax.full_dm_gpu` with `prec="single"`, which no caller inside
+the package requests, against the same routine in double precision and
+against the numba route `full_dm`, on the k-mesh $n_k=24$, for the
+directions (0,0), (1,0), (0,1) and (1,-1), at $\delta=10^{-7}$ and
+$10^{-2}$. The models are a gapped spinful honeycomb (Rashba 0.3, exchange
+(0.2,0.1,0.3), mass 0.4), its $4\times4$ supercell (64 orbitals), the
+same without the mass and with the Fermi level at 0.37 (a metal), and a
+Nambu copy with s-wave 0.2.
+
+- Double precision agrees with `full_dm` to $6\times10^{-16}$, on the CPU
+  and on the card.
+- On jax's CPU backend single precision is off by $7\times10^{-8}$ to
+  $2\times10^{-7}$ in the largest entry, the size of the float32 rounding,
+  and the trace moves by at most $2.4\times10^{-7}$ on 64 orbitals.
+- On the card, with `gpu.set_gpu(True)`, it was off by $1.9\times10^{-5}$
+  to $4.0\times10^{-5}$ on every model, and the trace of the supercell by
+  $10^{-4}$. A first run with the card visible but without the switch gave
+  the CPU numbers to the last digit, so it never ran on the device: the
+  switch is what moves jax there. With
+  `jax_default_matmul_precision="highest"` the error falls to
+  $1\times10^{-7}$ to $4\times10^{-7}$, so the cause is the TF32 that jax
+  uses for a float32 product on an Ampere card, the same as finding 2 of
+  the BSE checks in `bug_audit_5.md`.
+- On the metal at $\delta=10^{-7}$ no level of the mesh sits within the
+  float32 error of the Fermi level, so no occupation flips; a mesh that
+  puts a level there would flip it, which is what single precision means
+  at this smearing.
+
+Repair: every product of `_dm_chunk`, the phases included, asks for
+`Precision.HIGHEST`, as `bsetk/chebyshevjax.py` does.
+`tests/densitymatrix/test_density_matrix_gpu_single.py` bounds the
+single-precision error by $2\times10^{-6}$; on the card it fails on
+`e2bb317d` and passes after the change.
+
+### A converged paired KPM loop agrees with the exact engine at a fixed chemical potential
+
+We converged the same Nambu mean field with `get_mean_field_hamiltonian`
+(exact diagonalization, `tol=5e-6`) and with
+`get_mean_field_hamiltonian_kpm` (`tol=1e-5`) at `npol` 400, 800 and 1600,
+both on the mesh $n_k=8$ from the same s-wave guess, and compared the
+charge per cell, counted by hand from the eigenvectors of the converged
+Hamiltonian on that mesh, the pairing amplitude (the largest entry of the
+anomalous block) and the energy. The two models are the spinful
+triangular lattice with $U=-1.5$, and the square lattice with Rashba 0.3,
+an exchange (0.05,0.03,0.04) and $U=-2$, which mixes singlet and triplet
+pairing.
+
+At a fixed chemical potential (`fermi=-1.5` and $-1.3$) the KPM loop
+converges onto the exact one, and the difference closes with `npol`:
+
+| model | `npol` | $\Delta_{\rm KPM}-\Delta_{\rm exact}$ | charge | energy |
+|---|---|---|---|---|
+| triangular, $\Delta=0.1152$ | 400 | $-1.9\times10^{-4}$ | $5\times10^{-5}$ | $2.5\times10^{-7}$ |
+| | 800 | $-2.6\times10^{-5}$ | $7\times10^{-6}$ | $2.4\times10^{-7}$ |
+| | 1600 | $-1.6\times10^{-6}$ | $-2\times10^{-7}$ | $2.4\times10^{-7}$ |
+| square with Rashba, $\Delta=0.3147$ | 400 | $-1.1\times10^{-5}$ | $9\times10^{-7}$ | $3\times10^{-8}$ |
+| | 800 | $-2.6\times10^{-6}$ | $3\times10^{-7}$ | $3\times10^{-8}$ |
+| | 1600 | $-1.5\times10^{-6}$ | $3\times10^{-7}$ | $3\times10^{-8}$ |
+
+The last digits are at the tolerance of the two loops. So the paired KPM
+loop is right.
+
+At a filling the two engines hold different things, by design: the exact
+engine holds the charge of the paired state (`superscf.BdGFermiLevel`),
+while the KPM loop keeps the Fermi level of the normal state
+(`LaggedFermi.shift`), as `tetrahedron_density_matrix.md` records under
+"Not touched". On the square model with Rashba at `filling=0.3`, the
+exact state holds 0.6000 electrons per cell with $\Delta=0.2505$, and the
+KPM state 0.6402, 0.6418 and 0.6424 at the three `npol`, with
+$\Delta=0.2912$, 0.2925 and 0.2930. So the difference, 0.042 in the
+charge and 17% in the pairing, does not close with `npol`, and the KPM
+energy is lower by $10^{-3}$ because it is at another charge. Whether the
+KPM loop should hold the charge of the paired state too is the open
+question of that record; we only measured its size.
+
+### Finding: the exact paired mean field at a filling misses the charge on a coarse triangular mesh
+
+Not repaired; a decision. On the way to the KPM comparison the exact engine
+did not converge at `tol=1e-6` on the spinful triangular lattice with
+$U=-1.5$ at `filling=0.2` and $n_k=8$: the error sat at $1.77\times10^{-6}$
+for 4000 iterations. At `tol=5e-6`, and at the default tolerance, it does
+converge, and then prints
+
+```
+The paired state holds the requested charge to 1.2e-01 electrons per cell, not to the tolerance: its quasiparticle spectrum has no gap on this mesh, see scftk.superscf.BdGFermiLevel
+```
+
+while the smallest BdG level on that mesh is 0.328, a full gap. The state
+holds 0.5156 electrons per cell for a requested 0.4, 29% too many.
+
+The cause is the compressibility of `BdGFermiLevel`, $\kappa=dN/d\mu$ of
+the normal state, which sets the step of the offset of the chemical
+potential, $-\frac{1}{2}(N-N_0)/\kappa$. It is a finite difference of two
+Fermi searches at `filling` $\pm0.05$. On the triangular lattice at
+$n_k=8$ the level $E=-2$ (the Van Hove energy, hit by many points of an
+even mesh) holds every filling from below 0.1 to above 0.3, so both
+searches return $-2$, the difference is clipped to $10^{-6}$ and
+$\kappa=2\times10^5$ instead of about 1. The step is then $3\times10^{-7}$
+per iteration, so the offset crawls and the loop, which holds the size of
+the step and the change of the mean field to `tol`, reads the crawl as
+converged. The logged offset after 46 iterations, $-1.33\times10^{-5}$, is
+exactly 46 such steps. The give-up of the class never fires (no change of
+sign, gain 1, the window of $2\Delta=0.66$ never reached), and the warning
+blames a missing gap. So one cause has three faces: a wrong charge at the
+default `tol`, no convergence at a tight one, and a warning that says the
+opposite of what happened.
+
+| case | $n_k$ | charge, shipped | $\Delta$, shipped | charge, widened | $\Delta$, widened |
+|---|---|---|---|---|---|
+| triangular, $U=-1.5$, `filling=0.2` | 8 | 0.5156 | 0.3281 | 0.4000 | 0.3089 |
+| | 12 | 0.5061 | 0.2824 | 0.4000 | 0.2597 |
+| | 16 | 0.4000 | 0.2389 | the same | |
+| triangular, $U=-1$, `filling=0.05` | 8 | 0.0949 | 0.065014 | 0.1000 | 0.065003 |
+| | 12 | 0.1130 | 0.065521 | 0.1000 | 0.064325 |
+| square, $U=-2$, `filling=0.3` and 0.1 | 8, 12, 16 | $N_0$ | | bit for bit the same | |
+
+The "widened" column replaces the compressibility by the same finite
+difference with a window that doubles while the two searches land on the
+same level, up to the filling itself; there $\kappa=0.96$ at $n_k=8$. A
+mesh that resolves the level ($n_k=16$) and every square case give the
+same numbers bit for bit on both routes. The second row is the case of
+`examples/2d/kpm_scf_benchmark_SC`, whose exact half holds 0.0949
+electrons for 0.1. Its pairing moves by only $10^{-5}$, but the smallest
+BdG level on the $n_k=8$ mesh moves from 0.065014 to 0.065100, so the
+exact gap the example and `bug_audit_5.md` quote, 0.13005 from
+`get_gap()`, which we did not recompute, would move in its fourth digit,
+by about $2\times10^{-4}$. The
+random guess does not matter: seeds 1 and 2 give the same numbers, and so
+does a window of $20\Delta$ for the offset.
+
+The widened window is a partial repair. It is keyed on the same
+$10^{-6}$, so a shell split by $10^{-5}$ would still give
+$\kappa\approx2\times10^4$ and a step of $3\times10^{-6}$, below the
+default `tol`, and the same crawl. The complete repair is for the loop to
+hold the charge error $N-N_0$ itself, not only the size of the step, when
+the state is gapped; that changes when the gapless loops stop, which the
+safeguards of `tetrahedron_density_matrix.md` were tuned on, so it is a
+decision. The two options: (a) the widened window, which closes the
+exactly degenerate shell and touches nothing else measured; (b) a
+convergence test on $|N-N_0|$ for a gapped state, with the warning
+keyed on the measured gap rather than assumed. Whichever is taken, the
+warning should not say "no gap" without looking at the spectrum.
+
+### The three 1D examples run, and quote no number
+
+`examples/1d/current_haldane`, `current_antihaldane` and `ribbon_velocity`
+run to the end on the current tree. None prints a number, and their
+comments quote none, so there is nothing that #11 could have made stale;
+only the scale of their colour bars grew by $|a_1|=\sqrt3$. The velocity
+of the Kane-Mele zigzag ribbon reaches 1.4796, just below the Dirac
+velocity of graphene, $\frac32 t a_{cc}=1.5$ in units where the
+first-neighbor distance is 1, which is what the Cartesian velocity of #11
+should give; per unit cell it would have been 0.854.
+
+### constraints=["no_magnetism"] and its in-plane variants are right, where the mesh lets a paramagnet converge
+
+Without spin-orbit coupling the antiferromagnet of the Hubbard model has
+the same energy and moment along any axis, so the in-plane variants have
+an exact oracle in the free loop. On the spinful honeycomb lattice ($U=3$,
+half filling, $n_k=6$) and the $2\times2$ square lattice ($U=2.5$,
+$n_k=8$), from two random guesses:
+
+- `no_inplane_magnetism` gives $m_x=m_y=0$ to $10^{-17}$, the whole moment
+  along $z$, $|m|=0.449322$ (honeycomb) and 0.481822 (square), and
+  `no_offplane_magnetism` gives $m_z=0$ to $10^{-16}$ with the same $|m|$.
+  Both agree with the free loop in $|m|$ to $10^{-6}$ and in the energy to
+  $1.5\times10^{-6}$, which is the tolerance of the loop.
+- `no_magnetism` and the pair `["no_inplane_magnetism",
+  "no_offplane_magnetism"]` give the same energy to $10^{-15}$ and
+  $|m|<2\times10^{-16}$, on the honeycomb lattice at $n_k=7$ and 8. Below
+  the instability ($U=1.5$, $n_k=7$) the free loop finds the paramagnet
+  by itself, and `no_magnetism` gives its energy to $10^{-11}$.
+
+Where `no_magnetism` does not converge, the mesh is the cause. On the
+honeycomb lattice at $n_k=6$ the mesh holds the Dirac points, a
+degenerate level exactly at the Fermi energy, and the loop does not
+converge at any $U$ we tried, down to 0.5. The free loop on the same mesh
+converges, but only by breaking the spin symmetry on that level, to a
+moment of 0.065 at $U=0.5$ and 0.076 at $U=1$, far below the instability,
+which on $n_k=7$ gives a paramagnet to $10^{-6}$. The half-filled square
+lattice has its Fermi surface on the mesh at every $n_k$ we tried (5, 7,
+8), and `no_magnetism` does not converge there either. This is the
+partly filled shell of a metal at $T=10^{-7}$, the case
+`tetrahedron_density_matrix.md` and the record of the fractional charge
+describe, and not the constraint: the constraint only removes the one way
+the free loop has out of the shell. No finding; a mesh that avoids the
+level, or a temperature, is the way to run it: on the honeycomb lattice at
+$n_k=6$ and $U=3$, `no_magnetism` converges at `T=0.01` and 0.05, with
+$|m|<3\times10^{-16}$ and energies 1.3e-9 apart.
+
+### The embedding with Nambu agrees with a large ring, to an error set by delta
+
+`Embedding(h, m=defect).get_density_matrix()` of a Bogoliubov-de Gennes
+chain (Rashba 0.3, onsite $-1$, s-wave 0.3) with a magnetic impurity
+(exchange 0.8 along $z$ on one site, a Yu-Shiba-Rusinov level at 0.206),
+against the same cell in a periodic ring of 20, 40 and 80 cells
+diagonalized densely, whose density matrix has converged with the ring to
+$4\times10^{-5}$. The embedding is off by $2.1\times10^{-3}$ on entries of
+order 0.77, and the pristine chain by $1.7\times10^{-3}$ against `full_dm`
+at $n_k=400$, which agrees with the ring to $2\times10^{-8}$. The error is
+the broadening of the contour, `delta=1e-2` by default in
+`embeddingtk/embedded.get_dm`, and it goes linearly with it:
+
+| `delta` | 1e-2 (default) | 1e-4 | 1e-5 (`eps=1e-8`, `emin=-20`) |
+|---|---|---|---|
+| largest error | $2.1\times10^{-3}$ | $2.1\times10^{-5}$ | $2.1\times10^{-6}$ |
+
+`eps` does not move it. A normal gapped chain (stagger 0.9, Rashba 0.3,
+the same impurity) gives $2.5\times10^{-3}$ at the default and
+$2.5\times10^{-5}$ at `delta=1e-4`, so nothing here is specific to Nambu:
+the hole block and the anomalous block are right. In 2D, on the square
+lattice with the same terms, the embedding against tori of $10\times10$
+and $14\times14$ cells gives $1.4\times10^{-2}$ and $5.7\times10^{-3}$
+with the impurity, still falling with the torus, so the 2D number is
+bounded by the torus and not by the embedding.
+
+Whether the default `delta` of the embedded density matrix should be
+smaller is a decision, since it changes the numbers of every embedded
+mean field by up to 0.2 `delta`; the measurement is here. Finding 7 of
+`bug_audit_5.md` checked the same route at `delta=1e-3`, where the error
+is ten times smaller.

@@ -51,6 +51,11 @@ import jax
 import jax.numpy as jnp
 from functools import partial
 
+# every product asks for Precision.HIGHEST, as in bsetk/chebyshevjax.py:
+# without it jax runs a float32 product on an Ampere card in TF32, about
+# 1e-4 relative instead of the 1e-7 of float32 rounding
+_HI = jax.lax.Precision.HIGHEST
+
 
 # chi_prec -> (real, complex) dtype of the operator tensors and the GEMM
 _CHI_DTYPES = {"single": (np.float32, np.complex64),
@@ -140,8 +145,10 @@ def _gathered_operator_tensors(ws1,ws2,Ais,Bjs,idx_ab,idx_ba):
     ni = Ais.shape[0]
     nj = Bjs.shape[0]
     n = ws1.shape[0]
-    MA = jnp.conjugate(ws1)@(Ais@ws2.T) # (ni,n,n)
-    MB = jnp.conjugate(ws2)@(Bjs@ws1.T) # (nj,n,n)
+    MA = jnp.matmul(jnp.conjugate(ws1),jnp.matmul(Ais,ws2.T,precision=_HI),
+            precision=_HI) # (ni,n,n)
+    MB = jnp.matmul(jnp.conjugate(ws2),jnp.matmul(Bjs,ws1.T,precision=_HI),
+            precision=_HI) # (nj,n,n)
     TA = MA.reshape(ni,n*n)[:,idx_ab] # (ni,P)
     TB = MB.reshape(nj,n*n)[:,idx_ba] # (nj,P), note the (b,a) index list
     return TA,TB
@@ -151,7 +158,7 @@ def _chi_from_tensors(TA,TB,facs,dE,energies,delta):
     """out[w] = (TA*D[:,w]) @ TB.T, mapped over the frequency axis."""
     def one_frequency(w):
         D = facs/(dE - w + 1j*delta) # (P,)
-        return (TA*D)@TB.T # (ni,nj)
+        return jnp.matmul(TA*D,TB.T,precision=_HI) # (ni,nj)
     return jax.lax.map(one_frequency,energies) # (nw,ni,nj)
 
 

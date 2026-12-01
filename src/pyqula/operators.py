@@ -452,6 +452,13 @@ def get_velocity(h):
         return np.asarray(vk(k)@w).reshape(np.shape(w))
     return f
   elif h.dimensionality in (2,3):
+    if h.has_eh: # refused below by the Kubo setup, in the name of the
+        # optical conductivity, which is not what was asked for here
+        raise NotImplementedError("the velocity (and current) operator is "
+            "not implemented in 2D and 3D for a Nambu (BdG) Hamiltonian: "
+            "it is built from i[H,r], which is not the charge current of a "
+            "BdG Hamiltonian; use the Hamiltonian without "
+            "setup_nambu_spinor()")
     # the Cartesian band speed |<v>|, with v_alpha = i[H,r_alpha] built by
     # conductivitytk.kubo (the shared, benchmarked velocity: it applies
     # current.hk_derivative's 2*pi normalization, the reduced->Cartesian
