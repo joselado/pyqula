@@ -632,6 +632,7 @@ def manual_stop(scf,ite,residual):
     guess back as the output of the iteration, so the loop saw no change
     and reported convergence on an unconverged iterate"""
     scf.converged = False # a manual stop is not convergence
+    scf.held_by = "stop_file" # for the message of the error
     scf.iterations, scf.residual = ite, residual # for the error
     print("The loop was stopped by a STOP file, without convergence")
     return scf
@@ -749,7 +750,10 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
           scf.x = x
           scf.x_next = fermi_level.step(x,dm,adaptive=(solver=="plain"))
           scf.charge_error = fermi_level.error
-          scf.fermi_residual = fermi_level.residual
+          # the step and the charge itself, |N-N0|, are both held to
+          # maxerror (BdGFermiLevel.charge_miss)
+          scf.fermi_residual = max(fermi_level.residual,
+                  fermi_level.charge_miss(maxerror))
       return scf
     if solver=="plain":
       if mix is None: mix = 0.3 # default linear mixing
@@ -1021,7 +1025,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
             fermi_level=fermi_level,**kwargs)
     if fermi_level is not None: # the charge of the paired state, N-N0
         scf.charge_error = fermi_level.error
-        fermi_level.warn(kwargs.get("tol",1e-5),scf.converged)
+        scf.fermi_held = fermi_level.held # what held its offset, if any
     # Now compute the total energy
     h = scf.hamiltonian
     # scf.dm is user-visible, while the loop above only ever computed the
@@ -1048,6 +1052,18 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
                 tolerance=kwargs.get("tolerance",1e-6))
     # integration="triangle" already computed every entry of every
     # direction in the last iteration, on the same simplices
+    # the convergence contract: the returned density matrix holds the
+    # requested charge to tol in total, see scftk/convergence.py
+    from .convergence import record_charge, dm_charge, check_charge, mesh_size
+    record_charge(scf, dm_charge(scf.dm, has_eh=h.has_eh),
+            None if mu is not None else filling*electron_dimension(h),
+            T=T, nkpoints=mesh_size(h.nk,h.dimensionality),
+            engine="paired" if h.has_eh else
+            "exact" if integration=="ed" else integration)
+    if fermi_level is not None:
+        check_charge(scf, fermi_level.cause(kwargs.get("tol",1e-5)),
+                fermi_level.held_message())
+    else: check_charge(scf)
     # get_dc_energy assumes dm's shape matches v's, which is never
     # Nambu-doubled even when h (hence scf.dm) is BdG -- so the electron
     # sector must be extracted from scf.dm first for a BdG h, or this

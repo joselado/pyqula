@@ -215,7 +215,12 @@ def test_kpm_density_matrix_carries_the_pairing_energy(tmp_path,
     h.setup_nambu_spinor()
     s = meanfield.Vinteraction_kpm(h, U=-2.5, V1=-0.8, filling=0.4, nk=10,
             mf="swave", mix=0.5, tol=1e-5, maxiter=500, verbose=0,
-            npol=200)
+            npol=200, check_convergence=False)
+    # the KPM loop of a Nambu h at a filling keeps the Fermi level of the
+    # normal state, so it misses the charge of the paired state (0.772 for
+    # 0.8) and is not converged (scftk/convergence.py); its density matrix
+    # is still the one whose double counting this test reads
+    assert s.held_by == "kpm_nambu" and s.residual < 1e-5
     full = s.hamiltonian.get_density_matrix(
             ds=[(0,0,0)] + list(s.v.keys()), nk=10)
     sparse = get_dc_energy_anomalous(get_mf(s.v, s.dm, has_eh=True), s.dm)

@@ -1239,6 +1239,10 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     scf.mu = final_mu
     scf.iterations = ite
     scf.residual = residual
+    from .convergence import record_charge, dm_charge, check_charge
+    record_charge(scf, dm_charge(dm_np), None if n_occ_total is None
+            else filling*n, T=T, nkpoints=int(ks.shape[0]), engine="jax")
+    check_charge(scf) # the convergence contract, scftk/convergence.py
     if verbose > 1:
         print("##################")
         print("Total energy", etot)

@@ -148,22 +148,27 @@ def test_the_restart_of_broyden_mixing_on_a_jump(monkeypatch):
     assert abs(new[1].total_energy-old[1].total_energy) < 1e-12
 
 
-def test_no_charge_warning_after_the_maxite_cut(capsys):
-    """A loop stopped at maxite says nothing about the gap of its state,
-    so the warning of a charge that is not held is not printed"""
+def test_a_loop_cut_at_maxiter_is_held_by_its_field():
+    """A loop stopped at maxiter with nothing holding its offset is held by
+    the field, whose message asks for more iterations, and not by the
+    chemical potential: the charge is reported with it"""
+    from pyqula.scftk.convergence import (require_converged,
+            MeanFieldConvergenceError)
     np.random.seed(1)
     scf = Vinteraction(_h0(), V1=-1.5, filling=0.3, nk=8, maxiter=10,
             load_mf=False, write=False, verbose=0)
-    assert not scf.converged
-    assert "holds the requested charge" not in capsys.readouterr().out
+    assert not scf.converged and scf.held_by is None
+    with pytest.raises(MeanFieldConvergenceError,
+            match="did not converge in 10 iterations") as e:
+        require_converged(scf)
+    assert e.value.scf is scf
+    if scf.charge_residual >= scf.tol:
+        assert "electrons per unit cell" in str(e.value)
     fl = superscf.BdGFermiLevel(_h0(), 0.3, None)
-    fl.error = 0.1
-    fl.warn(1e-5, converged=False)
-    assert capsys.readouterr().out == ""
-    fl.warn(1e-5, converged=True)
-    out = capsys.readouterr().out
-    assert "holds the requested charge" in out
-    assert "no gap" not in out # what held the offset, not a guess about the gap
+    fl.kappa, fl.window, fl.error = 1., (0.05, 0.1, 1e-6), 0.1
+    fl.residual = 1e-3 # the offset still moving: more iterations
+    assert fl.cause(1e-5) == "charge"
+    assert "no gap" not in fl.held_message() # no guess about the gap
 
 
 def test_pairing_amplitude_is_the_largest_anomalous_entry():

@@ -224,18 +224,31 @@ UNFILLED = {
 
 @pytest.mark.parametrize("case",list(UNFILLED))
 def test_a_state_whose_shell_is_not_filled_does_not_change(scfs,monkeypatch,
-        capsys,case):
+        case):
     """A paired state, whose shell is asked at every density matrix and
     never armed, and a state with no pairing whose shell is armed and not
     filled, because the charge is held already or because no level sits at
     zero energy: the loop is, bit for bit, the one with the shell switched
-    off, with the same iterations, energy, Fermi level and Hamiltonian"""
+    off, with the same iterations, energy, Fermi level and Hamiltonian. The
+    state with no level misses the charge by 0.4 states, so the loop is not
+    converged (scftk/convergence.py) and says that the window of the
+    pairing held it; its last iterate is compared"""
+    from pyqula.scftk.convergence import MeanFieldConvergenceError
     model,kw,emax,ends_armed = UNFILLED[case]
     def run():
+        """the supercell Hamiltonian and the energy of the loop"""
         h,hs = model()
-        return Ultracell(h,hs,emax=emax).get_mean_field_hamiltonian(
-                return_total_energy=True,mf="swave",nk=NK,tol=1e-7,
+        u = Ultracell(h,hs,emax=emax)
+        kws = dict(return_total_energy=True,mf="swave",nk=NK,tol=1e-7,
                 verbose=0,write=False,**kw)
+        if not case.startswith("no level"):
+            u1,e1 = u.get_mean_field_hamiltonian(**kws)
+            return u1.hs,e1
+        with pytest.raises(MeanFieldConvergenceError,
+                match="window of the pairing") as err:
+            u.get_mean_field_hamiltonian(**kws)
+        assert err.value.scf.held_by=="paired"
+        return err.value.scf.hamiltonian,err.value.scf.total_energy
     armed,fired = [],[]
     start,fill = superscf.ShellFilling.start,superscf.ShellFilling.fill
     def counted_start(self,*args):
@@ -247,25 +260,24 @@ def test_a_state_whose_shell_is_not_filled_does_not_change(scfs,monkeypatch,
         return out
     monkeypatch.setattr(superscf.ShellFilling,"start",counted_start)
     monkeypatch.setattr(superscf.ShellFilling,"fill",counted_fill)
-    u1,e1 = run()
+    hs1,e1 = run()
     assert len(armed)>0 and armed[-1]==ends_armed # the shell was asked
     if not ends_armed: assert not any(armed)
     assert not any(fired) and not scfs[0].shell.fired
     assert scfs[0].shell.correction==0. and scfs[0].shell.mu==0.
-    paired = superscf.pairing_amplitude(u1.hs)>0.05
+    paired = superscf.pairing_amplitude(hs1)>0.05
     assert paired==(not ends_armed)
-    if case.startswith("no level"): # the loop says so
+    if case.startswith("no level"): # the charge the window held
         assert abs(abs(scfs[0].charge_error)-0.4/NK)<1e-9
-        assert "held by the window" in capsys.readouterr().out
-    else: assert abs(scfs[0].charge_error)<1e-5
+    else: assert abs(scfs[0].charge_error)<1e-7 # within tol
     def never(self,*args):
         start(self,*args)
         return False
     monkeypatch.setattr(superscf.ShellFilling,"start",never)
-    u2,e2 = run()
+    hs2,e2 = run()
     assert scfs[0].iterations==scfs[1].iterations
-    assert e1==e2 and u1.hs.fermi==u2.hs.fermi
-    d1 = u1.hs.get_multihopping().get_dict()
-    d2 = u2.hs.get_multihopping().get_dict()
+    assert e1==e2 and hs1.fermi==hs2.fermi
+    d1 = hs1.get_multihopping().get_dict()
+    d2 = hs2.get_multihopping().get_dict()
     assert sorted(d1)==sorted(d2)
     for d in d1: assert np.array_equal(dense(d1[d]),dense(d2[d]))
