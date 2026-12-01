@@ -65,9 +65,22 @@ def test_the_channel_in_any_case():
     a = h.get_magnon_energies(nk=NK, q=q, channel="all")
     b = h.get_magnon_energies(nk=NK, q=q, channel="ALL")
     assert np.allclose(a, b, atol=1e-12)
-    c = h.get_magnon_energies(nk=NK, q=q, channel="SpinFlip")
-    d = h.get_magnon_energies(nk=NK, q=q, channel="spinflip")
+    c = h.get_magnon_energies(nk=NK, q=q, channel="Acoustic")
+    d = h.get_magnon_energies(nk=NK, q=q, channel="acoustic")
     assert np.allclose(c, d, atol=1e-12)
+
+
+@pytest.mark.parametrize("old", ["auto", "spinflip", "SpinFlip"])
+def test_the_old_channel_names_are_refused_with_the_new_ones(old):
+    """channel= took "auto", "spinflip" and "all" before 1 December 2026,
+    when it became the spin-flip channel; the two old names say what
+    replaces them and list the accepted ones, before any work"""
+    h = geometry.chain().get_hamiltonian()
+    with pytest.raises(ValueError, match="acoustic") as err:
+        h.get_magnon_energies(nk=NK, channel=old)
+    _assert_lists(err, spinflip.get_channel_names())
+    assert spinflip.get_channel_names() == ["acoustic", "all", "both",
+                                            "exchange"]
 
 
 def test_the_method_and_by_of_the_bands_in_any_case():

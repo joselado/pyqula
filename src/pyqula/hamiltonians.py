@@ -489,7 +489,11 @@ class Hamiltonian():
         theirs, as an anisotropic exchange). "tdhf" needs the same k-mesh
         the mean field was converged on, and by default a gapped reference -- pass metal=True for an
         itinerant magnet, which decides the occupied and empty sets per
-        k-point instead. See bsetk.spinflip.magnon_bands_tdhf."""
+        k-point instead. For "tdhf", channel= picks the spin-flip channel:
+        "acoustic" (the default, with the Goldstone mode), "exchange" (the
+        other one, with the gapped exchange mode of a ferrimagnet), "both"
+        or "all" (the whole pair basis). See
+        bsetk.spinflip.magnon_bands_tdhf."""
         import importlib
         module,name = _MAGNON_BAND_METHODS[magnon_band_method(method)]
         module = importlib.import_module("."+module,__package__)
@@ -507,7 +511,8 @@ class Hamiltonian():
     def get_magnon_energies(self,**kwargs):
         """Return the magnon energies at a single momentum q, from the
         spin-flip channel of the Bethe-Salpeter equation, see
-        bsetk.spinflip.magnon_energies"""
+        bsetk.spinflip.magnon_energies; channel= as in
+        get_magnon_bands(method="tdhf")"""
         from . import bse
         return bse.magnon_energies(self,**kwargs)
     def get_magnon_chern(self,**kwargs):

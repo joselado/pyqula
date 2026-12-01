@@ -98,13 +98,15 @@ def exciton_binding_energies(h,n=None,**kwargs):
 
 def get_magnon_bands_tdhf(h,**kwargs):
     """Return the magnon bands of a mean-field Hamiltonian, from the
-    spin-flip channel of the BSE, see bsetk.spinflip.magnon_bands_tdhf"""
+    spin-flip channel of the BSE, see bsetk.spinflip.magnon_bands_tdhf.
+    channel= picks the spin-flip channel: "acoustic" (default),
+    "exchange", "both" or "all" (bsetk.spinflip.magnon_problems)"""
     return magnon_bands_tdhf(h,**kwargs)
 
 
 def get_magnon_energies(h,**kwargs):
     """Return the magnon energies at one momentum, see
-    bsetk.spinflip.magnon_energies"""
+    bsetk.spinflip.magnon_energies; channel= as in get_magnon_bands_tdhf"""
     return magnon_energies(h,**kwargs)
 
 
