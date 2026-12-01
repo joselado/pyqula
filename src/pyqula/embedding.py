@@ -29,10 +29,17 @@ class Embedding():
         integral at complex energies, takes a mesh tied to the distance of
         each point to the real axis (ContourGreen)."""
     def __init__(self,h,m=None,nsuper=None,selfenergy=None):
+        """selfenergy: None, or the retarded selfenergy -1j*selfenergy on
+        the edge sites of the finite system h, a number or a callable of
+        the energy (embeddingtk.boundaryembedding). A callable that names
+        delta is called as selfenergy(z, delta=delta) and has to return
+        its value at z + i delta, and any other callable is called as
+        selfenergy(z + i delta)."""
         self.H = h.copy() # Pristine Hamiltonian
         self.geometry = self.H.geometry
         self.dimensionality = self.H.dimensionality
-        self.selfenergy = selfenergy 
+        from .embeddingtk.boundaryembedding import boundary_selfenergy
+        self.selfenergy = boundary_selfenergy(selfenergy) # read once
         self.has_gf_generator = False
         self.has_spin = self.H.has_spin
         self.has_eh = self.H.has_eh

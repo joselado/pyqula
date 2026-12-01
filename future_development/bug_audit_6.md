@@ -84,6 +84,18 @@ combined tree; the whole suite was not run.
   advanced). The semimetal selfenergy gives the right LDOS, and the density
   matrix of either embedding refuses it with a `NotImplementedError`, since
   it is not analytic off the real axis.
+- A callable selfenergy that does not name `delta` in its signature, in
+  `embed_hamiltonian` and in `Embedding(h, selfenergy=...)`, is now handed
+  the complex energy $z+i\delta$ and no `delta`, so its density matrix is
+  exact (it was off by order `delta`, $6.8\times10^{-4}$ at 1e-2 on a
+  chain); its Green's function and LDOS at real energies move by order
+  `delta` too. A callable that names `delta` is handed `energy=z` and
+  `delta=` as before; in `Embedding` it used to get no `delta` at all.
+  `Embedding.selfenergy` is now the wrapped callable. In
+  `embed_hamiltonian`, `get_gf` and `get_kdos` hand the self-energy the
+  `delta` of their G0 (by default $10^{-5}$ and $10^{-3}$), not the
+  $10^{-4}$ the wrapper had, and the `delta=` of the constructor is the
+  default of the wrapper.
 
 ## Fixed
 
@@ -1159,24 +1171,86 @@ systems to $10^{-6}$ and compares the square metal with the exact density.
 `tests/embedding/test_embedding_contour_mesh.py` counts two more kernel
 calls in the kept block.
 
-**Open: a callable self-energy that reads the real energy alone.** The
+**A callable self-energy that reads the real energy alone.** The
 contour integrates $G(z+i\delta)$ on a semicircle through real points, which is
 exact only if the whole Green's function, the self-energy included, is
-one analytic function of $z+i\delta$. `object2selfenergy` hands a callable
-`energy=z` and `delta=`; a callable that reads `energy` alone returns
-$\Sigma(z)$ next to $G_0(z+i\delta)$. The contour then integrates
-$(E+i\delta-H-\Sigma(E))^{-1}$ on the real axis, a Lorentzian broadening on
-top of $\Sigma$, and the ends do not undo it, since
-$\frac{d}{dE}G=-G(1-\Sigma')G$ is not $-G^2$. The error goes as
-$\delta$, the same for every end rule: on the chain of 6 sites with
-$0.8/(E-0.5+0.6i)$ on its ends, $3.6\times10^{-3}$, $7.0\times10^{-4}$ and
-$6.9\times10^{-5}$ at `delta` 5e-2, 1e-2 and 1e-3, for
-`embed_hamiltonian` and for `Embedding(h, selfenergy=callable)` alike. The
-boundary embedding (`boundary_embedding_gf`) calls `selfenergy(energy)`
-and never passes `delta`, so a user cannot avoid it there. The repair
-would evaluate the callable at $z+i\delta$, which changes what a callable
-that reads `delta` receives, a change of the contract recorded in #13, so
-it is left to the maintainer. The `get_dm` docstring states the error, and
-the test of the boundary callable keeps an oracle that shares this shift:
-the object's own real-axis integral at the height `delta`, closed by
-Gauss-Legendre on the two vertical segments.
+one analytic function of $z+i\delta$. `object2selfenergy` handed a callable
+`energy=z` and `delta=`, so a callable that reads `energy` alone returned
+$\Sigma(z)$ next to $G_0(z+i\delta)$, a Lorentzian broadening on top of
+$\Sigma$ whose error goes as $\delta$; the boundary embedding called
+`selfenergy(energy)` and never passed `delta`, so a user could not avoid
+it there. The maintainer chose on 1 December 2026 "z+i delta if it lacks
+delta". A callable that names `delta` in its signature, as a
+positional-or-keyword or a keyword-only parameter, keeps the contract of
+#13: it is handed `energy=z` and `delta=` and returns
+$\Sigma(z+i\delta)$ itself. Any other callable, a bare `**kwargs`
+included, is handed `energy=z+i delta` and no `delta`, so that it cannot
+add the shift twice. The boundary embedding follows the same rule, with
+its positional call kept: `selfenergy(z, delta=delta)` or
+`selfenergy(z+i delta)`. The lower contour is still the continuation
+$\Sigma(z)=\Sigma(z^*)^\dagger$ for both kinds, and the `analytic`
+attribute and the refusal of a non-analytic callable stay.
+
+The signature is read once with `inspect.signature`, by
+`embeddingtk.selfenergies.names_delta`, when the callable is wrapped:
+`object2selfenergy` at the construction of `Embedded_Hamiltonian`, and
+`boundaryembedding.boundary_selfenergy` at the construction of
+`Embedding`, which now stores the wrapped callable, with its `analytic`
+attribute, as `selfenergy`. A signature that cannot be read counts as not
+naming `delta`. The semimetal helper of #13 now names `delta`, so it still
+reads the real energy and not $|E+i\delta|$; its Green's functions and
+spectral function are the same bit for bit.
+
+On the chain of 6 sites with $0.8/(E-0.5+0.6i)$ on its ends, against the
+matrix-logarithm oracle, a callable of the energy alone gave:
+
+| `delta` | 5e-2 | 1e-2 | 1e-3 |
+|---|---|---|---|
+| before, both embeddings | $3.2\times10^{-3}$ | $6.8\times10^{-4}$ | $6.9\times10^{-5}$ |
+| now, both embeddings | $2.0\times10^{-5}$ | $2.6\times10^{-7}$ | $1.8\times10^{-7}$ |
+
+The new numbers are the ones of a callable that names `delta`, which were
+already at the level of the oracle; at 5e-2 the $2\times10^{-5}$ is the
+$\delta^3$ of the midpoint ends, not the self-energy. A callable of the
+energy alone and its twin that names `delta` now give the same density
+matrix exactly, at the three `delta`, in both embeddings, and the density
+matrix of `embed_hamiltonian` with a callable that names `delta` is the
+same bit for bit as before. A boundary callable that names `delta` used
+to get its own default, since the routine passed the energy alone, and
+now gets the `delta` of each point, so its numbers moved, to the exact
+ones. Nothing else takes a user self-energy with a `delta`: the transport
+and Keldysh self-energies, `qtcitk/selfenergy_qtci.py` included, are
+built from the leads at real energies with the `delta` of the lead solve,
+and `greenwinding.hamiltonian_ginv(selfenergy=)` takes a callable of
+$(z,q)$ that it calls at complex $z$, with no `delta`.
+
+The heights at real energies. The wrapper had its own default, $10^{-4}$,
+while `Embedded_Hamiltonian.get_gf` without `delta=` took G0 at the
+$10^{-5}$ of `Hamiltonian.get_gf`, `get_kdos` took G0 at the $10^{-3}$ of
+`get_gk_gen`, and a `delta=` given to the constructor did not reach the
+wrapper. The maintainer chose the same day that the self-energy sits at
+the same height as the G0 it is added to. So `get_gf` and `get_kdos` now
+pass to the wrapper exactly the `delta` of their G0, the one given or the
+default of the routine that builds G0, read from its signature;
+`get_A` and `get_ldos` go through `get_gf` with their own `delta`. No
+height of G0 moves. The `delta=` of the constructor is now the default of
+the wrapper, which only a direct call of `eh.selfenergy` without `delta`
+still reads. The density matrix always passed `delta` and is not
+affected.
+
+Tests, in `tests/embedding/test_embedding_selfenergy_density_matrix.py`:
+a callable of the energy alone gives the exact density matrix at
+`delta=1e-2` through `embed_hamiltonian` and through
+`Embedding(h, selfenergy=callable)`, with the bound of $10^{-6}$; the
+boundary test now uses this exact oracle, and the real-axis oracle that
+shared the shift is gone; the two kinds of callable give the same density
+matrix at 5e-2, 1e-2 and 1e-3 to $10^{-12}$; which signatures name
+`delta`; the signature is read once per embedding, not at every energy;
+the semimetal selfenergy reads the real energy; `get_gf`, `get_ldos` and
+`get_kdos` take the self-energy at the height of their G0, at the
+default heights and at a given `delta`, where a callable of the energy
+alone and its twin agree to $10^{-12}$ and both equal
+$(z-H-\Sigma(z))^{-1}$ built by hand to $10^{-10}$. All of them but the
+semimetal one fail on the source before, which already passed the real
+energy to the semimetal helper; the last one also fails on the first
+version of this change, where the wrapper kept its own default.

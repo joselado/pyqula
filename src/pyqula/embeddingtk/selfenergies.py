@@ -1,4 +1,19 @@
+import inspect
 import numpy as np
+
+
+def names_delta(f):
+    """True when the callable selfenergy f names delta in its signature,
+    as a positional-or-keyword or a keyword-only parameter. Such a
+    callable is handed energy=z and delta= and returns Sigma(z + i delta)
+    itself; any other callable, a bare **kwargs included, is handed the
+    energy z + i delta and no delta. A callable whose signature cannot be
+    read counts as not naming it"""
+    try: params = inspect.signature(f).parameters
+    except (TypeError,ValueError): return False
+    p = params.get("delta")
+    return p is not None and p.kind in (p.POSITIONAL_OR_KEYWORD,
+                                        p.KEYWORD_ONLY)
 
 
 # routines to create selfenergies for different types of leads
@@ -34,9 +49,10 @@ def semimetal(*args,zero=0.):
     Kramers-Kronig real part), so it is marked analytic=False and the
     density matrices of the embeddings, contour integrals over complex
     energies, refuse it; the LDOS and the Green's function at real
-    energies are right"""
+    energies are right. It names delta, so it is handed the real energy
+    and not E + i delta (names_delta)"""
     selfe = metal(*args) # selfenergy of a metal
-    def f(energy=0.,**kwargs):
+    def f(energy=0.,delta=None,**kwargs):
         return selfe*np.abs(energy-zero) # retarded selfenergy of a semimetal
     f.analytic = False # see the docstring
     return f

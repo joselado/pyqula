@@ -8,7 +8,9 @@ from .. import algebra
 class Embedded_Hamiltonian():
     def __init__(self,H,delta=1e-4,selfenergy=None):
         self.H = H.copy() # copy Hamiltonian
-        self.selfenergy = object2selfenergy(selfenergy,H)
+        # delta is the default height of the selfenergy wherever a routine
+        # has no G0 height of its own
+        self.selfenergy = object2selfenergy(selfenergy,H,delta=delta)
         self.delta = delta
     def get_density_matrix(self,delta=None,**kwargs):
         """Return the density matrix, in the index convention of
@@ -17,9 +19,13 @@ class Embedded_Hamiltonian():
         if delta is None: delta = self.delta # default broadening
         return get_dm(self,delta=delta,**kwargs)
     def get_gf(self,**kwargs):
-        # Green's function of the Hamiltonian
-        gf0 = self.H.get_gf(**kwargs) 
-        selfe = self.selfenergy(**kwargs) # store selfenergy
+        """Green's function with the selfenergy. The selfenergy is taken
+        at the height delta of G0, the default of Hamiltonian.get_gf when
+        delta= is not given"""
+        from ..htk.green import get_gf as h_get_gf
+        delta = kwargs.pop("delta",_default_delta(h_get_gf)) # height of G0
+        gf0 = self.H.get_gf(delta=delta,**kwargs)
+        selfe = self.selfenergy(delta=delta,**kwargs) # at the same height
         gf = algebra.inv(algebra.inv(gf0) - selfe) # full Green's function
         return gf # return full Green's function
     def set_multihopping(self,*args):
@@ -40,6 +46,13 @@ class Embedded_Hamiltonian():
 
 
 
+def _default_delta(f):
+    """The default delta of the routine f that builds a G0, so that the
+    selfenergy is added at the same height without a second copy of it"""
+    import inspect
+    return inspect.signature(f).parameters["delta"].default
+
+
 def _dagger(s):
     """Hermitian conjugate of a matrix, sparse or dense, or of a number"""
     if np.isscalar(s): return np.conjugate(s)
@@ -56,7 +69,13 @@ def object2selfenergy(self,H,delta=1e-4,**kwargs):
     energies by the density matrix, so it has to be analytic in the upper
     half plane, as a causal selfenergy is; one that is not carries
     analytic=False (embeddingtk.selfenergies.semimetal) and get_dm refuses
-    it (bug_audit_6.md #13)"""
+    it (bug_audit_6.md #13).
+
+    A callable that names delta in its signature is handed energy=z and
+    delta=, and has to return Sigma(z + i delta) itself. Any other callable
+    is handed energy=z+i delta and no delta, so a function of the energy
+    alone gives the Sigma that goes with G(z + i delta)
+    (embeddingtk.selfenergies.names_delta)."""
     if self is None: # no selfenergy provided
         return lambda **kwargs: 0.
     elif algebra.ismatrix(self): # matrix provided
@@ -69,11 +88,16 @@ def object2selfenergy(self,H,delta=1e-4,**kwargs):
           raise ValueError("the selfenergy matrix does not have the same "
                   "dimension as the Hamiltonian")
     elif callable(self): # the retarded selfenergy as a function of energy
+        from .selfenergies import names_delta
+        if names_delta(self): # it adds i delta itself
+            retarded = lambda z,d,**kw: self(energy=z,delta=d,**kw)
+        else: # it is handed the complex energy z + i delta
+            retarded = lambda z,d,**kw: self(energy=z+1j*d if d!=0. else z,
+                                             **kw)
         def f(energy=0.,delta=delta,**kwargs):
             if delta<0.: # advanced, the continuation below the real axis
-                return _dagger(self(energy=np.conjugate(energy),
-                    delta=-delta,**kwargs))
-            return self(energy=energy,delta=delta,**kwargs)
+                return _dagger(retarded(np.conjugate(energy),-delta,**kwargs))
+            return retarded(energy,delta,**kwargs)
         f.analytic = getattr(self,"analytic",True)
         return f
     else: 
@@ -123,14 +147,13 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     semimetal selfenergy -i Gamma |E|, gave entries off by 0.3 against the
     real-axis integral, and is refused (bug_audit_6.md #13). This holds for
     Embedded_Hamiltonian and for the boundary embedding of Embedding.
-    A callable is handed energy= and delta= of each point, and the
-    contour is exact when it returns Sigma(energy + i delta). One that
-    reads energy= alone gives Sigma(energy) next to G(energy + i delta),
-    which is not one analytic function, and the error goes as delta, 7e-4
-    at delta=1e-2 on a chain with Sigma = 0.8/(E - 0.5 + 0.6i) on its two
-    ends; the boundary embedding of Embedding hands its callable the
-    energy alone, so it has this error (bug_audit_6.md, the embedding
-    entry).
+    A callable that names delta is handed energy=z and delta= and has to
+    return Sigma(z + i delta), and any other callable is handed the
+    energy z + i delta, so that the selfenergy and G(z + i delta) are one
+    analytic function, in both embeddings (object2selfenergy). Before, a
+    callable of the energy alone got z without the i delta, and the error went
+    as delta, 7e-4 at delta=1e-2 on a chain with Sigma = 0.8/(E - 0.5 +
+    0.6i) on its two ends (bug_audit_6.md, the embedding entry).
 
     An Embedding in a 3d crystal takes gf_mode="triangle" by default, since
     the tetrahedra are the only bulk Green's function there. They take the complex
@@ -186,11 +209,14 @@ def get_A(self,delta=1e-3,**kwargs):
 def get_kdos(self,energies=None,kpath=None,write=None,**kwargs):
     """Compute k-resolved DOS. Returns the k index, the energy and the
     k-resolved DOS as three columns, and writes them to KDOS.OUT unless
-    write=False"""
+    write=False. The selfenergy is taken at the height delta of G0, the
+    default of Hamiltonian.get_gk_gen when delta= is not given"""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    # the selfenergy at the height of G0, the default of get_gk_gen
+    delta = kwargs.pop("delta",_default_delta(self.H.get_gk_gen))
     def f(e,k): # function to evaluate
-        gf0 = self.H.get_gk_gen(**kwargs)(e=e,k=k) # get Green's function
-        selfe = self.selfenergy(energy=e,**kwargs) # selfenergy
+        gf0 = self.H.get_gk_gen(delta=delta,**kwargs)(e=e,k=k) # G0
+        selfe = self.selfenergy(energy=e,delta=delta,**kwargs) # selfenergy
         gf = algebra.inv(algebra.inv(gf0) - selfe) # full Green's function
         return -np.trace(gf).imag # return full Green's function
     if energies is None: energies = np.linspace(-1.0,1.0,100)
