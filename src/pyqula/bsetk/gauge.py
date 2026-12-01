@@ -73,6 +73,13 @@ import numpy as np
 # every gauge= mode fix_gauge accepts, None included
 _modes = (None,"none","phase","projection")
 
+# Bands closer than this in energy are one degenerate multiplet for the
+# projection gauge. It is the tolerance at which bsetk/pairbasis.py warns
+# that a band window cuts a multiplet, so the two agree on what a
+# multiplet is. A rotation that mixes two bands closer than this moves the
+# exciton energies by less than their splitting, so at most 1e-6.
+DEGENERACY_TOL = 1e-6
+
 
 def get_gauge_names():
     """Every string gauge= accepts, besides None"""
@@ -151,7 +158,7 @@ def default_refs(ck):
             for n in range(ck.shape[1])]
 
 
-def _projection_gauge(ck,ek,groups,trials,tol=1e-8):
+def _projection_gauge(ck,ek,groups,trials,tol=DEGENERACY_TOL):
     """Rotate each degenerate multiplet onto fixed trial orbitals.
 
     Per k-point, per group and per degenerate multiplet inside the group
@@ -208,7 +215,7 @@ def _projection_gauge(ck,ek,groups,trials,tol=1e-8):
     return out
 
 
-def degenerate_groups(es,tol=1e-8):
+def degenerate_groups(es,tol=DEGENERACY_TOL):
     """Group the indices of a sorted energy list into degenerate blocks"""
     groups,cur = [],[0]
     for i in range(1,len(es)):

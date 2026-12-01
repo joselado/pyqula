@@ -963,7 +963,16 @@ run again on the last two commits.
 - From the second pass: the degeneracy tolerance of the projection gauge is
   fixed at 1e-8 and not exposed, while `pairbasis` warns about a nearly
   degenerate window at 1e-6, and a pair split by less than the tolerance
-  moves the spectrum by at most its splitting; the quantics rank on
+  moves the spectrum by at most its splitting. Decided on 1 December 2026:
+  the projection gauge groups bands within 1e-6, the tolerance of the
+  warning (`gauge.DEGENERACY_TOL`, the default of `_projection_gauge` and
+  of `degenerate_groups`), with no new keyword. `spinflip.spin_diagonalize`
+  passes its own 1e-8 and does not change, and no other caller of
+  `degenerate_groups` relies on the default. A doublet of the spinful
+  ionic chain split by 2e-7 with an exchange along x is now one multiplet,
+  and its gauged states equal those of the unsplit chain with the same
+  trials, where at 1e-8 they stayed the Sx states, at a distance of order
+  one (`test_bse_gauge_multiplet.py`); the quantics rank on
   windows of non-degenerate bands grew (#1); the kernels of
   `kpmtk/density` were a dict of their own rather than one registry with
   `momenttoprofile` (#8), closed on 28 November 2026: the three damping
