@@ -182,11 +182,11 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
 ## Pending decisions
 
 - The superconducting tip of `documentation/guide/transport.md` is stale
-  after 647a7d28: kappa at eV=0.1375 is 1.89, the guide says 1.92
-  (`bug_audit_11.md`, "The values of the guide on the superconducting tip").
-- Whether the Keldysh current is read at the weak link instead of one cell
-  inside the left lead, which moves every current with a superconducting
-  left lead by about Delta/t per cell (`bug_audit_11.md`, 6).
+  after 647a7d28 and the read at the biased bond (`bug_audit_11.md`, 6):
+  its conductance moves by 3% to 7%; run
+  `documentation/figures/transport_stmtip.py` again and update the
+  paragraph (`bug_audit_11.md`, "The values of the guide on the
+  superconducting tip").
 - Whether a nested adaptive density matrix for small gaps is wanted, and whether a
   quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
   measured on 30 November 2026, nothing built).

@@ -180,7 +180,29 @@ the package imports the module (checked with a search over `src/`: only
 
 ## 6. bug, high: `keldyshtk/current.py` (the current is read inside a superconducting left lead)
 
-Status: decision. Not changed; a prototype is measured below.
+Status: fixed in db135626, by the decision of a Fable review on 1 December
+2026: option (a), the current is read at the biased bond. In the chain it
+is the read at the left lead plus two terms of block 0, its bath and the
+charge its pairing takes (`_weak_link_terms_jit`), an identity measured to
+3e-15 on S-N, N-S and S-S junctions with 0, 1, 2 central cells, at T=0 and
+T=0.03, and on a LocalProbe with a superconducting tip; the dense inversion
+reads the bond directly, Re Tr{tauz H_LR G^<_RL}; the jax mirror adds the
+same two terms. `tests/keldysh/test_floquet_weak_link.py`: N-S and S-N
+agree to 1e-10 at V = 0.07, -0.07, 0.12 (0.1065055642 and 0.1784771016;
+S-N was 0.10422 against 0.10649 at V=0.07), chain, dense and the scalar
+kernel agree to 1e-10 on the same two-block junction at T=0 and 0.03, the
+jax integrand agrees with numba to 1e-10 on the same AAA self-energies, the
+S-N slope is within 3e-3 of the Andreev conductance (0.1156382 against
+0.1155716 at Delta=0.1; 9.5% low before), and one or two central copies of
+the lead change S-S and S-N by less than 2e-4. At the base of the branch,
+66e059f4, six of its nine tests fail: the mirror at the three voltages
+(S-N 0.10422 against 0.10649 at V=0.07), the Andreev slope (9.5e-2 low),
+and the central copies (3.5e-2 for S-S, 4.9e-2 for S-N); the chain against
+the dense and the jax against numba agree there too, as the two routes of
+the same read. The superconducting tip of the guide moves by 3% to 7% (below),
+and with a superconducting central cell under a normal left lead the
+current now includes what the pairing of that cell takes. The text below
+is the record of the sweep, before the decision.
 
 The current is the trace Re sum_n Tr{[G^r Sigma_L^< + G^< Sigma_L^a] tauz}
 of the left lead self-energy, so it is the current through the bond between
@@ -244,6 +266,44 @@ junctions, the finite-temperature kappa, and the superconducting tip of
 `documentation/guide/transport.md`. `tests/keldysh` passes with a 5%
 tolerance in its Andreev checks, which is why it did not show.
 
+## 7. bug, medium: `keldyshtk/current.py` (`_dense_floquet_integrand`, the bath on the central blocks)
+
+Status: fixed in 0d065f37, found by the Fable review of 647a7d28.
+
+647a7d28 put the bath i*delta, with its lesser part 2i*delta*f(e), on every
+block of the dense inversion. On the two lead cells it stands for the
+leads, but a central block sits at the potential of the left lead, so there
+it is a third terminal at that potential, whose error grows as delta/c with
+the coupling c of the contacts. Now the central blocks carry no broadening,
+neither i*delta nor its lesser part, as the S-matrix path of a LocalProbe.
+
+Reproduction (Fable, `fable_runs/wl.py`, section 5): a dot detuned by
+eps*tauz between normal chains, V=0.3, nmax=3, against the static bias
+Landauer reference at delta=1e-8; relative errors with the bath on every
+block (647a7d28), on the lead cells only (this fix), and on none, read at
+the biased bond and, for the first two, at the left lead as the code did
+before 6:
+
+| eps | c | delta | every block, bond | every block, lead read | lead cells, bond | lead cells, lead read | none, bond |
+|---|---|---|---|---|---|---|---|
+| 0.5 | 0.1 | 1e-3 | +8.17e-3 | -2.84e-3 | -9.06e-4 | -1.91e-3 | +8.71e-4 |
+| 0.5 | 0.02 | 1e-3 | +4.89e-2 | -2.21e-3 | -9.98e-4 | -2.00e-3 | +9.66e-4 |
+| 0.05 | 0.1 | 1e-3 | +3.57e-3 | -7.39e-3 | -3.95e-4 | -1.40e-3 | +3.73e-4 |
+| 0.05 | 0.02 | 1e-3 | +4.11e-2 | -9.55e-3 | -8.33e-4 | -1.83e-3 | +7.74e-4 |
+
+Each error is linear in delta (the same at delta=1e-4 times 0.1). The bath of
+the central block alone, read at the bond, is 1e-2 of the current at c=0.1
+and 5e-2 at c=0.02, so delta/c. `tests/keldysh/test_floquet_central_
+broadening.py` (eps=0.05, c=0.1, delta=1e-3, within 2e-3 of the reference)
+fails at the base of the branch with 7.39e-3. The scaling test of
+`test_normal_junction_gauge_invariance.py` now runs with a fixed quadrature
+and nmax, since the residual, 1.9e-3 at delta=1e-3 read at the lead and
+9e-4 at the bond, is below the 1e-3 of the adaptive quadrature. Known and
+not tested: a central state coupled to nothing is now singular where a
+quasienergy lands on its level (`LinAlgError`, `fable_runs/wl4.py`), and an
+S-dot-S junction at c=0.02 is not converged in the panels of the fixed
+quadrature.
+
 ## Candidates, seen by reading or run only in part
 
 - `symmetrytk/pointgroup.py:71` (`spin_matrix`): the spin rotation is built
@@ -256,9 +316,9 @@ tolerance in its Andreev checks, which is why it did not show.
   builds only rotations of angle 2 pi/n. `symmetry_eigenvalues` and
   `close_group` on such an operation were not run, so whether a user can
   get a wrong eigenvalue from it is not shown.
-- Finding 6 was measured on Heterostructures only. A LocalProbe reads its
-  current at the probe, so a superconducting tip should have the same
-  defect, and the tip of the guide is an estimate, not a measurement.
+- Finding 6 was measured on Heterostructures only in this sweep; the Fable
+  review then measured the identity on a LocalProbe with a superconducting
+  tip (3e-15) and the shift of its conductance, see the next section.
 - `chitk/chiAB.py`, the grid route, `q=None` given to `chiAB_q` directly
   crashed before 71a0dcc6 and is now q=0, as the triangle route already
   read it.
@@ -271,9 +331,13 @@ settings): the largest conductance peak, 1.98 at eV=0.2, is 1.9926 and holds;
 kappa 1.92 at eV about 0.13 is 1.891 at eV=0.1375 and moved; kappa 0.34 at
 2 Delta is 0.3365 and holds. The peak 0.75 at eV=Delta, the range 0.07 to
 0.41 between the peaks, 0.26 at eV=0.4 and kappa 0.99 to 1.02 above
-eV=0.22 were not rerun. The figure is stale until
-`documentation/figures/transport_stmtip.py` is run again, and it moves
-again if 6 is repaired.
+eV=0.22 were not rerun. The repair of 6 moves the figure again: the Fable
+review measured the conductance of the tip (delta=1e-3, T=0.3, fixed nmax)
+read at the bond against the read at the lead, a ratio of 1.0730 at
+eV=0.1375, 1.0725 at 0.2, 1.0504 at 0.25 and 1.0261 at 0.4, so the peak of
+1.98 at 2 Delta is about 2.14 now. Every value of that paragraph is stale
+until `documentation/figures/transport_stmtip.py` is run again (25 minutes
+on four cores), which was not done tonight.
 
 ## Seen and left
 
