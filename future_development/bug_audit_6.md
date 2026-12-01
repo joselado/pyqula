@@ -575,6 +575,16 @@ $v=W/2$, so a `V=` would have to halve it, as the BSE does in the other
 direction. A function `Vr` of two positions cannot carry a spin- or
 orbital-resolved $W$, so it is not a way around it.
 
+**Decided and closed on 1 December 2026: the promise is dropped, and no
+`V=` is added.** A screened-exchange mean field needs the bare interaction
+in its Hartree term and $W$ in its Fock term, two interactions in one
+loop, a new formalism that no case asks for. The two docstrings now name
+the use that was checked, `V=W.get_dict()` in the BSE at a $Q$ off the
+mesh, and say that the mean field takes no `V=`; the guide and the
+notebook `21_screened_interaction.ipynb` drop the clause; and
+`bse_excitons.md` records the screened-exchange mean field as
+deliberately not built, with what it would need.
+
 ### The jax density matrix in single precision ran in TF32 on the card (repaired)
 
 `dmtk/fulldmjax.full_dm_gpu` with `prec="single"`, which no caller inside

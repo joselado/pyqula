@@ -18,8 +18,11 @@ GW-BSE-style one (h.get_bse(screening="rpa")).
 
 W is also useful on its own: .get_dict() returns it as a real-space
 interaction, which can be inspected to see how far the screened
-interaction actually reaches, or fed back into
-get_mean_field_hamiltonian(V=...) for a screened-exchange mean field.
+interaction actually reaches, or passed as V= to the BSE at a
+center-of-mass momentum Q off the mesh (h.get_bse(V=W.get_dict(),Q=...)).
+The mean field takes no such V=: a screened-exchange mean field would need
+the bare interaction in its Hartree term and W in its Fock term, which is
+not built (future_development/bse_excitons.md).
 
 READ THIS BEFORE USING IT. A Hubbard U fitted to reproduce a material is
 already an effective, screened interaction; screening it again is double
