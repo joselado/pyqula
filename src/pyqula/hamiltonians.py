@@ -1189,6 +1189,7 @@ class Hamiltonian():
                     "Hamiltonians with the electron-hole (Nambu) degree of "
                     "freedom")
         from .rotate_spin import align_magnetism as align
+        rotate_spin.require_no_local_rotation_channels(self,"align_magnetism")
         f = lambda m: align(m,vectors) # align the matrix
         if vectors is None: # get the magnetization
             mx = self.get_vev("mx")

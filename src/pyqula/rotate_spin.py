@@ -166,6 +166,48 @@ def _require_rotatable_channels(h,vector,angle,tol=1e-10):
             "affected"%(str(where),worst))
 
 
+def require_no_local_rotation_channels(h,what,tol=1e-10):
+    """Raise ValueError if a local spin rotation, one frame per site, would
+    leave the exchange interaction recorded in h.Vchannels in the wrong
+    frame. what names the routine, as "align_magnetism".
+
+    A global rotation keeps an isotropic exchange J S_i.S_j, but a rotation
+    by a different angle on each site does not: it turns S_i.S_j into
+    S_i.R_i^T R_j S_j, which is not of the x/y/z channel form for any
+    exchange between different sites. An onsite interaction is rotated by
+    the same R on both of its spins, so it is kept when it is isotropic, as
+    the channels of a Hubbard U are. The density channel "d" does not see
+    the spin and is not checked."""
+    ch = getattr(h,"Vchannels",None)
+    if ch is None: return
+    from .bsetk.interaction import V2dict
+    mats = [V2dict(ch[a]) if ch.get(a,None) is not None else dict()
+            for a in ("x","y","z")]
+    worst,where,kind = 0.,None,None
+    for d in set().union(*[set(m.keys()) for m in mats]):
+        shape = [np.shape(m[d]) for m in mats if d in m][0]
+        J = np.array([algebra.todense(m[d]) if d in m else np.zeros(shape)
+                      for m in mats],dtype=np.complex128) # (3,n,n)
+        bond = np.abs(J) # the couplings between different sites
+        if tuple(d)==(0,0,0): # every site with itself is onsite
+            for i in range(shape[0]//2): bond[:,2*i:2*i+2,2*i:2*i+2] = 0.
+        aniso = np.abs(J - J[0]) # the channels of an isotropic exchange agree
+        for (dev,name) in ((np.max(bond),"bond"),(np.max(aniso),"onsite")):
+            if dev>worst: worst,where,kind = dev,d,name
+    if worst>tol:
+        which = ("an exchange between different sites" if kind=="bond"
+                 else "an anisotropic onsite exchange")
+        raise ValueError("this Hamiltonian records %s in h.Vchannels (at "
+            "lattice vector %s, of size %g), and %s rotates the spin of each "
+            "site in a frame of its own, which is not a symmetry of it, "
+            "even of an isotropic exchange between sites, so the spin "
+            "responses would use the interaction of the unrotated problem. "
+            "If only the one-body Hamiltonian is needed, drop the "
+            "interaction first with h.V = None and h.Vchannels = None. An "
+            "isotropic onsite interaction, as a Hubbard U, is not "
+            "affected"%(which,str(where),worst,what))
+
+
 def hamiltonian_spin_rotation(self,vector=np.array([0.,0.,1.]),angle=0.):
     """ Perform a global spin rotation.
 
@@ -206,6 +248,7 @@ def generate_spin_spiral(self,vector=np.array([0.,0.,1.]),
     Generate a spin spiral antsaz in the Hamiltonian
     """
     require_spin(self,"a spin spiral")
+    require_no_local_rotation_channels(self,"generate_spin_spiral")
     qspiral = np.array(qspiral) # to array
     if qspiral.dot(qspiral)<1e-7: qspiral = np.array([0.,0.,0.])
     self.geometry.get_fractional()

@@ -483,11 +483,18 @@ agreement with TDHF, the SzSz refusal).
 - BdG (Nambu) Hamiltonians are refused by `PairBasis` as before, and now
   also by the spin response when the interaction couples different sites,
   where the site vertex used to give an approximate number.
-- The local rotations `align` and `generate_spin_spiral` do not check the
-  recorded channels. Unlike a global rotation they are not a symmetry of
-  even an isotropic exchange between different sites, so a check there
-  would refuse every neighbor-shell exchange; whether that is wanted is
-  open.
+- The local rotations `align_magnetism` and `generate_spin_spiral` did not
+  check the recorded channels. Unlike a global rotation they are not a
+  symmetry of even an isotropic exchange between different sites. Settled
+  on 1 December 2026: both refuse a Hamiltonian whose x, y or z channel
+  couples different sites, or whose onsite channels differ, with the same
+  shape of message and the same remedy as the global rotation
+  (`rotate_spin.require_no_local_rotation_channels`), and the Hamiltonian
+  is left untouched. An onsite isotropic interaction is rotated by the same
+  matrix on both of its spins, so it is kept. A Hubbard U is recorded only
+  in the density channel "d" (its x, y and z channels are zero matrices),
+  so `align_magnetism` and `generate_spin_spiral` on a Hubbard mean field
+  still run, and a V1 interaction too. `tests/chi/test_local_rotation_channels.py`.
 
 ### Closed on 5 October 2026
 
