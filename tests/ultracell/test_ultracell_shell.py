@@ -248,6 +248,7 @@ def test_a_state_whose_shell_is_not_filled_does_not_change(scfs,monkeypatch,
                 match="window of the pairing") as err:
             u.get_mean_field_hamiltonian(**kws)
         assert err.value.scf.held_by=="paired"
+        scfs.append(err.value.scf) # raised before the spy sees it
         return err.value.scf.hamiltonian,err.value.scf.total_energy
     armed,fired = [],[]
     start,fill = superscf.ShellFilling.start,superscf.ShellFilling.fill

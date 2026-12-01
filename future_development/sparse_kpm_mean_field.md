@@ -968,3 +968,28 @@ dressed response in closed form. Not measured: whether the three metallic
 cases of `test_pairchi_gpu` come closer to the CPU with the snap, and
 whether a Nambu loop started from the converged normal mean field stays
 on it.
+
+### Item 15 and a loop at T=0 under the convergence contract, 1 December 2026
+
+The convergence contract of `mean_field_survey.md` asks the density matrix of every
+loop to hold the requested charge to `tol` in total. Two items of this record end in it.
+
+The exact mean field on the 66-state flake (V1=1, mix=0.2, the guess with a sublattice
+imbalance of 0.2) still stalls, now measured per site: after 1000 iterations its change
+is 3.8e-4 per site at filling 0.25 and 3.0e-5 at 16/66, while its density matrix holds
+16.5 and 16.0 electrons exactly. So it raises `MeanFieldConvergenceError` at any `tol`
+below the stall, as a loop held by its field and not by the charge
+(`tests/scf/test_convergence_contract.py`).
+
+A loop at T=0 kept rounding, and now refuses. Its occupations are steps, so a requested
+charge that is not a whole number of states of the mesh is rounded, and with a whole
+number a level degenerate at the Fermi energy is split by the rounding of its energies.
+On the square lattice with U=2 and nk=8 the exact loops at T=0 hold 0.2909 (spinful
+engine) and 0.3066 (density-density engine) for 0.3 at filling 0.15, 19.2 electrons on
+the mesh, and 0.5035 and 0.4740 for 0.5 at filling 0.25, 32 electrons. Both are now not
+converged with `held_by="zero_temperature"`, and the message asks for T>0, at which the
+level is partly occupied and the charge is held (0.3 to 3e-11 at the default T=1e-7).
+The T=0 reference of `test_densitydensity_bdg_energy.py` is checked as such. The
+readouts at T=0 of a state converged at T>0 keep the occupations of the loop, as built
+the same day. Not run: the tests outside `tests/scf` and `tests/ultracell` that run a
+mean field at T=0.

@@ -925,6 +925,28 @@ the examples or the notebooks reads `.scf` of this error. No ultracell
 case where $T=\delta$ now widens the window, and no quasi-Newton solver on
 a crawl, was run.
 
+**Closed by the convergence contract, 1 December 2026.** The maintainer
+decided that a loop is converged only when its density matrix holds the
+requested charge to the tolerance in total (`mean_field_survey.md`, "The
+convergence contract"). So option (b) is built: the plain paired loops
+hold $|N-N_0|$ next to the step of the offset (`BdGFermiLevel.charge_miss`),
+except once the step gave up or crawls, and a loop that ends with the
+charge off is not converged, with `held_by="paired"` and the message of
+`BdGFermiLevel.held_message`. `warn` and its raise are gone: the one raise
+site is `convergence.require_converged`, the error keeps the SCF object,
+and `check_convergence=False` returns it. The window and the changes of
+sign, which only warned, now make the loop not converged too, and a loop
+cut at `maxiter` with nothing holding its offset and a $\kappa$ from the
+bands keeps the message of a slow loop. The message named `mu=`, which the
+loops refuse; it now names `fermi=`. The shell split by $10^{-4}$ at
+$T=10^{-7}$, `maxiter=300`, now raises with the shell: 0.5104 electrons per
+cell for 0.4, $\kappa=3.41\times10^3$, and the two Fermi levels of the
+finite difference $5.9\times10^{-5}$ apart. The split by $10^{-5}$ raises
+with 0.5153 for 0.4, $\kappa=3.4\times10^4$, levels $5.9\times10^{-6}$ apart.
+Still open: the quasi-Newton solvers take no charge term, so they can end
+with $|N-N_0|$ of about $\kappa$ times `tol` and the message of a slow
+loop; this was not measured.
+
 ### The three 1D examples run, and quote no number
 
 `examples/1d/current_haldane`, `current_antihaldane` and `ribbon_velocity`
