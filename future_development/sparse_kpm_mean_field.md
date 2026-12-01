@@ -950,7 +950,13 @@ follows the charge and not an energy offset.
   a live pairing at 153.6 and 158.72 of 512 states, kappa, charge and
   energy are the same with and without the clamp. The Nambu branch of
   `set_filling` uses the same start.
-- On the card, `pytest tests -k "gpu or jax"`: 287 passed, 2 skipped.
+- On the card, `pytest tests -k "gpu or jax"`: 287 passed, 2 skipped. On
+  the island at 0.3 the occupations of the loop reach the device routes
+  of the dressed response and of `pair_chi0` (checked), the summed trace
+  in double precision is 107.3205608891 there against 107.3205608862 on
+  the CPU, a rotation moves it by 2.5e-8 on the card, `pair_chi0` agrees
+  to 2e-11, and the density matrix, which takes the host route with the
+  occupations, holds 3.6 on both.
 
 Left as the design left them: a loop at T=0 keeps rounding; the readout
 of a Nambu state reads its filled shell at zero energy as half filled;
