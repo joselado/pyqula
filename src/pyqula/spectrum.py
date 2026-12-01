@@ -567,19 +567,45 @@ def get_fermi4filling(h,filling,nk=8,T=None,fractional=False):
     is how the states are occupied in densitymatrix.biorthogonal_dm.
     fractional, see get_fermi_energy_T; a Nambu h always rounds, since the
     charge of its paired state is held by scftk.superscf.BdGFermiLevel and
-    the fill of its shell (ShellFilling)"""
+    the fill of its shell (ShellFilling).
+
+    For a Nambu h at a count between two whole numbers of states the
+    rounded Fermi level can sit in a gap away from the level that holds
+    the fraction, and then the shell of ShellFilling, 40 T wide, does not
+    reach that level and the paired state with a dead pairing keeps the
+    rounded charge (4.0 electrons for 3.6 on a 12-state island). So the
+    rounded level is clamped to within max(20 T, 1e-12) of the level that
+    holds the fraction, sorted(es)[floor(N)]. Where it is already that
+    close the clamp returns it unchanged, bit for bit, and the count of the
+    search stays the rounded one, so the shell still fills the level"""
     T = fermi_sea_temperature(T)
     if h.has_eh: # the normal state; a BdG mean field corrects it on the
         # charge of the paired state, see scftk.superscf.BdGFermiLevel
         h0 = h.copy()
         h0.remove_nambu()
-        return get_fermi4filling(h0,filling,nk=nk,T=T) # workaround
+        if h0.non_hermitian: # the real parts, no clamp
+            return get_fermi4filling(h0,filling,nk=nk,T=T)
+        es = eigenvalues(h0,nk=nk,notime=True) # once, for both below
+        mu = get_fermi_energy_T(es,filling,T=T) # rounded, as before
+        return _clamp_to_fraction(mu,es,filling,T)
     elif h.non_hermitian: # the real parts, see biorthogonal_dm
         es = densitymatrix.nonhermitian_eigenvalues(h,nk=nk).real
         return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
     else:
         es = eigenvalues(h,nk=nk,notime=True)
         return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
+
+def _clamp_to_fraction(mu,es,filling,T):
+    """mu, clamped to within max(20 T, 1e-12) of the level that holds the
+    fraction of a count len(es)*filling between two whole numbers of
+    states, see get_fermi4filling; mu itself for a whole count. 20 T is
+    half the shell of scftk.superscf.ShellFilling"""
+    N = len(es)*filling
+    if abs(N-round(N))<1e-9 or N<=0. or N>=len(es): return mu
+    level = np.sort(es)[int(np.floor(N))] # the level that holds it
+    w = max(20.*(0. if T is None else T),1e-12)
+    return min(max(mu,level-w),level+w)
+
 
 def _occupations(es,T):
     """Occupations of the energies es at temperature T: a step at zero
