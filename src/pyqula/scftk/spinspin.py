@@ -1138,6 +1138,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 "default) for a per-site filling target")
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
+    h1.filling = h1.filling_nk = None # set after the loop at a held filling
     # union of the three exchange channels' bond directions (+ vd's, if
     # given): in general the neighbor-shell hopping-dict builder could
     # prune a channel's key set differently depending on which of its J's
@@ -1725,6 +1726,12 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         bdg_fermi.warn(maxerror, scf.converged)
         scf.shell = bdg_fermi.shell # its fill, fired, mu and correction
 
+    if mu is None and not array_filling and not has_eh and not use_ultracell:
+        # the filling the loop held, read back by the readouts
+        # (temperaturetk.occupations), before scf.dm. The ultracell keeps
+        # its rounded count, so it holds no fraction to read back
+        scf.hamiltonian.filling = filling
+        scf.hamiltonian.filling_nk = nk
     if use_sparse_dm and not use_kpm:
         # scf.dm is a public field (Vinteraction/SzSz/SxSx/SySy's SCF
         # objects always expose a fully dense one, via densitydensity.py's

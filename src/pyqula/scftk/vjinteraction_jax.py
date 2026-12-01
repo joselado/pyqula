@@ -371,6 +371,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     h1 = h1.get_dense()
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
+    h1.filling = h1.filling_nk = None # set below at a held filling
     hop0 = hamiltonian2dict(h1)  # numpy dict, bare hoppings
     n = hop0[(0, 0, 0)].shape[0]
 
@@ -486,6 +487,9 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     # test_vjinteraction_jax_fixed_nonzero_mu_matches_numpy_engine.
     if n_occ_total is not None:
         h_final.fermi = final_mu
+        # the filling the loop held, read back by the readouts
+        # (temperaturetk.occupations)
+        h_final.filling,h_final.filling_nk = filling,nk
     h_final.shift_fermi(-final_mu)
 
     # total energy: same h_final.get_total_energy() call (plus the identical

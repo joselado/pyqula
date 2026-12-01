@@ -682,6 +682,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     h1 = h1.get_dense()
     h1.nk = nk # store the number of kpoints
     h1.temperature = T # and the smearing, which observables read it at
+    h1.filling = h1.filling_nk = None # set by the caller at a held filling
     if mf is None: # no mean field given
         if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
         if mf is None: mf = random_hermitian_guess(v,h1.intra.shape)
@@ -1029,6 +1030,10 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     # loop; only for the paths that actually went sparse (a dense recompute
     # would defeat the point of any other integrator)
     ds = [(0,0,0)] + [d for d in scf.v if d!=(0,0,0)] # every direction
+    if mu is None and not h.has_eh: # the filling the loop held, read back
+        # by the readouts (temperaturetk.occupations), before scf.dm so
+        # that scf.dm is what h.get_density_matrix gives
+        h.filling,h.filling_nk = filling,h.nk
     if integration=="ed" and not h.has_eh:
         scf.dm = h.get_density_matrix(ds=ds,nk=h.nk,T=T)
     elif integration=="qtci":
