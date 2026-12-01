@@ -126,6 +126,8 @@ fail in the same way on f13cebd4, where the night started: a quantics BSE test t
 dmrgpy, which is not installed there, the magnon poles test, three metallic cases of
 `test_pairchi_gpu` (also on the CPU backend of jax, 3e-9 to 3e-8 against a bound of
 1e-10), `spinchi_rotation[True]`, and the GPU switch of the classical spin minimizers.
+At d1f1bcd4, with every repair of the night: 5390 passed, the same 7 failed, 14 skipped, in
+52 minutes. The suite now collects 5414 tests.
 
 ## Open after the night
 
