@@ -60,7 +60,12 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
      (from `documentation/figures/transport_stmtip.py`) was not recomputed after the
      secant window was centred and can move in its second digit.
      `bug_audit_10.md`, finding 8. Recomputed in 64cd8ccf (30 November): every
-     quoted value holds at its precision, only the images changed.
+     quoted value holds at its precision, only the images changed. The read of the
+     Keldysh current at the biased bond (`bug_audit_11.md`, 6 and 7) moved it again,
+     and it was recomputed on 1 December: the peak at 2 Delta is 2.14 (was 1.98),
+     kappa 1.88 (was 1.92) and 0.31 at 2 Delta (was 0.34), the paragraph and the
+     figure are updated (`bug_audit_11.md`, "The values of the guide on the
+     superconducting tip").
    - The KPM mean field has a second fixed point, held by the Chebyshev broadening,
      on the 66-state honeycomb flake (E=-25.340 against -25.451 for the exact engine
      at 16 electrons). `sparse_kpm_mean_field.md`, item 4.
@@ -181,12 +186,6 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
 
 ## Pending decisions
 
-- The superconducting tip of `documentation/guide/transport.md` is stale
-  after 647a7d28 and the read at the biased bond (`bug_audit_11.md`, 6):
-  its conductance moves by 3% to 7%; run
-  `documentation/figures/transport_stmtip.py` again and update the
-  paragraph (`bug_audit_11.md`, "The values of the guide on the
-  superconducting tip").
 - Whether a nested adaptive density matrix for small gaps is wanted, and whether a
   quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
   measured on 30 November 2026, nothing built).

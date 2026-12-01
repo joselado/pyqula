@@ -89,7 +89,9 @@ reflections visit many sidebands: G and kappa at eV=0.1375 go from 0.092158
 and 1.918662 to 0.094505 and 1.891296, and at 2 Delta from 1.983448 and
 0.338837 to 1.992607 and 0.336464. The guide quotes kappa 1.92 at eV=0.1375,
 now 1.89, and 0.34 at 2 Delta, which holds; the figure was not recomputed
-(25 minutes on four cores, past the time of this sweep). This shift is
+(25 minutes on four cores, past the time of this sweep). It was recomputed
+after the read at the biased bond, see "The values of the guide on the
+superconducting tip". This shift is
 inside the error of the method at that broadening: G(0.1375) at delta =
 1e-3, 3e-4, 1e-4 is 0.092150, 0.083763, 0.081168 before and 0.094498,
 0.084415, 0.081361 after, so both go to the same delta -> 0 limit, about
@@ -338,6 +340,36 @@ eV=0.1375, 1.0725 at 0.2, 1.0504 at 0.25 and 1.0261 at 0.4, so the peak of
 1.98 at 2 Delta is about 2.14 now. Every value of that paragraph is stale
 until `documentation/figures/transport_stmtip.py` is run again (25 minutes
 on four cores), which was not done tonight.
+
+Recomputed on 1 December at 94f15327, with the figure and the guide updated
+in the same commit. The script took 5.5 minutes on four cores, against 25
+the time before, and it no longer warns that the sidebands at eV=0.101 did
+not converge by `nmax_max=60`. Old and new values of the paragraph:
+
+| quoted | before | now |
+|---|---|---|
+| largest peak, eV=0.2 | 1.98 | 2.14 (2.136288) |
+| peak at eV=Delta | 0.75 | 0.83 (0.830486) |
+| between the peaks | 0.07 to 0.41 | 0.08 to 0.45 (0.076209 at 0.115, 0.446172 at 0.1825) |
+| at eV=0.4 | 0.26 | 0.27 (0.268919) |
+| half width of the peak | about 0.008 | about 0.008 (FWHM 0.0157) |
+| kappa above eV=0.22 | 0.99 to 1.02 | 0.99 to 1.02 (0.991299 to 1.018800) |
+| largest kappa below 2 Delta | 1.92 at eV about 0.13 | 1.88 (1.883512 at 0.1375, 1.881057 at 0.13) |
+| kappa at 2 Delta | 0.34 | 0.31 (0.309804) |
+| run time | about 20 minutes | about 5 minutes |
+
+The peak moved by 1.077, against the 1.0725 of the review at fixed nmax.
+The convergence sentences of the section were rerun on the same grid, one
+voltage per call. `tol=2e-3`, `nmax_max=40` differs from the figure by at
+most 0.11% in G (eV=0.204) and 0.02% in kappa (eV=0.34), so the guide now
+says less than 0.2%, where it said 0.5%. `tol=5e-2`, `nmax_max=12` gives
+exactly the values of `tol=2e-3` at every voltage and `get_kappa` never
+raised, so the old sentences (G 7% low at eV=0.25, kappa up to 6 in the
+gap, eV=0.2725 at half its value at `tol=2e-3`) no longer hold and are
+replaced by one that says so. A likely reason, not checked: since the
+quadrature tolerance is min(1e-3, tol), a loose `tol` changes only the
+sideband loop, and from Delta up it stops at the same nmax for both. "The
+snippet takes about a minute" was not rerun.
 
 ## Seen and left
 
