@@ -32,11 +32,38 @@ measured, what changed and where the details are.
   A-B bond of honeycomb stayed (1.2e-2 against 0.14 onsite, for V1=1 on a ferromagnet), and
   with V1 alone the constraint did nothing. Every spin block is now projected, through
   conjugation by the Pauli matrices.
+- **The Keldysh current with a superconducting left lead** (`bug_audit_11.md`, findings 6
+  and 7). The current was read at the left lead self-energy, one cell before the weak link
+  plus one per central cell, and with a fixed pairing the charge is not conserved on a
+  superconducting cell: an S-N chain was 9.5% below the Andreev conductance at Delta=0.1,
+  and an S-S chain 4.2% low, with a current that changed with the number of identical
+  central cells. It is now read at the biased bond, through an identity measured to 3e-15,
+  and N-S and S-N agree to 1e-10. The broadening bath of the Floquet sites got its lesser
+  part (it was an empty bath, so a normal current changed with nmax), on the two lead cells
+  only: on the central blocks it was a third terminal, with an error growing as delta over
+  the coupling. The superconducting tip of the transport page was recomputed: the
+  conductance peak goes from 1.98 to 2.14 and kappa at 2Delta from 0.34 to 0.31.
+- **The embedded density matrix** (item 18). The contour ran at a height delta above the
+  real axis and missed its two vertical ends, so the occupations had a Lorentzian tail and
+  the error was about 0.2 delta, 2e-3 at the default delta=1e-2. The two ends are added, and
+  the error is 2.5e-6 to 5.4e-6 on four systems. delta is now the height of the contour, a
+  regulator, and no longer a broadening of the levels.
+- **Single precision on the card** (item 18). The products of the screening, the density
+  matrix, the spin response and the Bloch sum ran in TF32, the default of jax on an Ampere
+  card, and broke the documented accuracy of single precision (1e-4 instead of 1e-7). They
+  now ask for the highest precision, which costs 12% to 29% on the single-precision
+  polarizability. 12 of the 15 failing GPU tests of the spin response pass on the card now.
+- **Smaller repairs of the sweep and the checks**: `chiAB_q` with a q of two components,
+  `channel=` and `integration=` read in one case only, the velocity of a Nambu Hamiltonian
+  in 2D and 3D refused in its own name, and the LOBPCG chunk of the iterative BSE solver,
+  which stalled near a degenerate cluster at nk=1024.
 - **The copy of a 2D junction** (`bug_audit_10.md`, finding 1). The k-slices were built by
   a closure over the junction it was built for, so a copy read the coupling of the original.
   `Heterostructure.generate(k)` is now a method that builds the slice from the junction
-  itself, and the workaround in the kappa routine is gone. The kappa of the superconducting
-  tip of the transport page was recomputed and holds at the quoted digits.
+  itself, and the workaround in the kappa routine is gone. A second reading found that the
+  normal branch of kappa kept pairing given in a coupling matrix, and that the extra
+  broadenings and the model self-energy of a 2D junction never reached its slices (also
+  before); both are repaired.
 
 ## Performance
 
@@ -81,3 +108,33 @@ measured, what changed and where the details are.
   is odd under time reversal, and a common phase of a bond turns a magnetic term into a part
   the split keeps. The spin-blind constraint ends at a moment below 1e-6. Open, not built: a
   full time-reversal projection, which also removes Im(b_0), under a name of its own.
+- **The Floquet broadening and the read of the Keldysh current** (`bug_audit_11.md`): the
+  bath on the lead cells kept, the bath on the central blocks removed, the current read at
+  the biased bond (option a of three). Reading at the normal lead when there is one would
+  be a conditional gate and leaves S-S and the tip 4% to 7% low.
+- **`get_mean_field_hamiltonian(V=W.get_dict())`**, promised in three docstrings and the
+  exciton page and taken by no mean-field route: the promise is dropped, since a
+  screened-exchange mean field needs a bare Hartree and a screened Fock term in one loop.
+- **The default delta=1e-2 of the embedded density matrix** stays, with the two ends of the
+  contour added.
+
+## The whole suite
+
+At 66e059f4 (before the Keldysh read, the checks of item 18 and the contour ends), on the
+workstation at four threads: 5364 passed, 7 failed, 14 skipped, in 48 minutes. The seven
+fail in the same way on f13cebd4, where the night started: a quantics BSE test that needs
+dmrgpy, which is not installed there, the magnon poles test, three metallic cases of
+`test_pairchi_gpu` (also on the CPU backend of jax, 3e-9 to 3e-8 against a bound of
+1e-10), `spinchi_rotation[True]`, and the GPU switch of the classical spin minimizers.
+
+## Open after the night
+
+- A full time-reversal projection of the mean field under a name of its own.
+- The spin sign of `pointgroup.spin_matrix` for an angle above pi, D(C3 C3) = -D(C3)^2:
+  whether the eigenvalue routines then return a wrong sign was not run.
+- A central state coupled to nothing is singular in the dense Floquet inversion when a
+  quasienergy lands on its level, now that the central blocks carry no broadening.
+- The three metallic `test_pairchi_gpu` cases and the magnon poles test, failing before the
+  night, not investigated.
+- The Chebyshev filter timings at L=30 to 46 on the card were not run: the workstation was
+  shared with other jobs all night, so a timing there would mean little.
