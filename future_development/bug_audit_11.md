@@ -418,7 +418,13 @@ test does not; not checked), three cases of `test_pairchi_gpu.py` (the jax
 kernel on the CPU against numba, 6e-9 to 8e-9 against a tolerance of 1e-10
 relative) and `test_spinchi_rotation.py::
 test_spinchi_full_is_rotationally_symmetric[True]` (1e-5 against its
-tolerance). Not investigated.
+tolerance). Not investigated in this sweep. Traced on 1 December 2026, with
+nothing in `src/` changed: all five come from the fractional charge of the
+normal-state mean field (17743041), which puts the island and the doped chain
+on a level partly filled at T=1e-7. The magnon test now passes the loop
+temperature to the direct call, the rotation test runs at filling 1/3, and the
+`test_pairchi_gpu` cases are bounded by the roundoff of the eigensolvers.
+`overnight_2026_12_01.md`, "Open after the night", has the numbers.
 
 ## Checked and consistent
 
