@@ -96,12 +96,14 @@ already reached once.
   maintainer's decisions. Read its user-visible changes before upgrading.
   "The checks of 1 December 2026" runs the rest of its list against
   oracles (item 18 of `open_items.md`): all agree, the 2D and 3D velocity
-  of a Nambu Hamiltonian now refuses in its own name, and three things are
-  left to the maintainer, `get_mean_field_hamiltonian(V=W.get_dict())`,
-  which three texts promise and no route takes, the charge of the exact
-  paired mean field on a coarse triangular mesh, which misses its filling
-  by 29% on a gapped state, and the default `delta` of the embedded
-  density matrix, which sets an error of about 0.2 `delta`.
+  of a Nambu Hamiltonian now refuses in its own name. Two decisions were
+  taken the same day: the promise of
+  `get_mean_field_hamiltonian(V=W.get_dict())` is dropped from the texts,
+  and the charge of the exact paired mean field on a coarse triangular
+  mesh, which missed its filling by 29% on a gapped state, is repaired by
+  a widened compressibility, with a split shell and a convergence test on
+  the charge itself left open. The default `delta` of the embedded density
+  matrix, which sets an error of about 0.2 `delta`, is measured and left.
 
 - [`bug_audit_7.md`](bug_audit_7.md) -- a second reading of the 178 commits
   of 4 to 13 November 2026, done by reading the code only: nine potential

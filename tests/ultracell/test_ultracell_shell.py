@@ -256,7 +256,7 @@ def test_a_state_whose_shell_is_not_filled_does_not_change(scfs,monkeypatch,
     assert paired==(not ends_armed)
     if case.startswith("no level"): # the loop says so
         assert abs(abs(scfs[0].charge_error)-0.4/NK)<1e-9
-        assert "no gap on this mesh" in capsys.readouterr().out
+        assert "held by the window" in capsys.readouterr().out
     else: assert abs(scfs[0].charge_error)<1e-5
     def never(self,*args):
         start(self,*args)

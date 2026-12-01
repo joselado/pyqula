@@ -73,8 +73,11 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
      $n_k=8$), a gapped state, and the warning it prints blames a missing gap. The
      compressibility of `superscf.BdGFermiLevel` is a finite difference of two Fermi
      searches that land on the same degenerate level of the coarse mesh, so the
-     offset crawls and the loop reads the crawl as converged. Two options measured,
-     not chosen. `bug_audit_6.md`, "The checks of 1 December 2026".
+     offset crawls and the loop reads the crawl as converged. Repaired on 1 December
+     by option (a), a window that widens while both searches land on one level,
+     and a warning that says what held the offset. Still open: a shell split by
+     about 1e-5, a level that holds the widest window, and option (b), holding
+     the charge error itself. `bug_audit_6.md`, "The checks of 1 December 2026".
 5. The qtci LDOS with an operator takes 20% to 44% more points, the error this buys
    is not measured, and the DOS weights that vanish up to rounding (sz without
    magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
@@ -164,10 +167,11 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
     LOBPCG restarts now double in length), the single-precision
     products on the card ran in TF32 (screening, density matrix and spin
     response now ask for `Precision.HIGHEST`), and the velocity of a Nambu
-    Hamiltonian now refuses in its own name. Two decisions came out:
-    `get_mean_field_hamiltonian(V=W.get_dict())`, which three texts promise
-    and no route takes, and the charge of the exact paired mean field on a
-    coarse mesh (item 4). The default `delta=1e-2` of the embedded density
+    Hamiltonian now refuses in its own name. Two decisions came out, both
+    taken on 1 December: the promise of
+    `get_mean_field_hamiltonian(V=W.get_dict())` is dropped from the texts,
+    and the charge of the exact paired mean field on a coarse mesh is
+    repaired (item 4). The default `delta=1e-2` of the embedded density
     matrix sets an error of about 0.2 `delta` (2e-3), measured and left as
     it is. Still not run: the quantics solver at $n_k=32$ on a spinful 2D
     model, which did not fit in 6 GB.

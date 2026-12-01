@@ -580,15 +580,15 @@ class SparseBackend():
         levels of the lattice-periodic part of the electrons on the folded
         mesh: the window of normal_fermi may not hold filling +- df"""
         from ..spectrum import get_fermi_energy_T
-        df = min(df,filling/2.,(1.-filling)/2.)
-        if df<=0.: return 1.0 # empty or full, nothing to hold
+        from ..scftk.superscf import finite_difference_compressibility
+        if min(df,filling/2.,(1.-filling)/2.)<=0.: return 1.0 # empty or full
         hn,b = self.electrons(h)
         hp = HoppingSum(b.periodic_hoppings(hn),b.norb,dim=b.dimensionality)
         es = mesh_levels(b,hp,np.array(hn.geometry.get_kmesh(nk=self.nk)))
-        dmu = get_fermi_energy_T(es,filling+df,T=self.delta) \
-                - get_fermi_energy_T(es,filling-df,T=self.delta)
-        dmu = max(dmu,1e-6) # a degenerate level: a small, safe step
-        return 2.*df*hn.intra.shape[0]/dmu
+        # the window widens while both levels are one, see there
+        return finite_difference_compressibility(
+                lambda f: get_fermi_energy_T(es,f,T=self.delta),filling,
+                hn.intra.shape[0],df=df)
 
 
 def require_kept_above(esk,n,delta,emax,what,nfrozen=0):

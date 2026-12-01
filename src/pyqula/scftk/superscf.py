@@ -503,6 +503,34 @@ class ShellFilling:
 
 
 
+def finite_difference_compressibility(mu_of,filling,nstates,df=0.05):
+    """dN/dmu of a normal state around filling, from two Fermi levels,
+    mu_of(filling+df) and mu_of(filling-df), with nstates electron states
+    per cell: 2*df*nstates/dmu.
+
+    On a coarse mesh one level can hold a wide range of fillings: on the
+    triangular lattice at nk=8 the level E=-2, hit by many points of an
+    even mesh, holds every filling from below 0.1 to above 0.3. Both
+    searches then return the same energy, and a difference clipped to
+    1e-6 gave kappa=2e5 instead of about 1, so the offset of
+    BdGFermiLevel moved by 3e-7 per iteration, the loop took that crawl
+    for convergence, and the paired state held 0.516 electrons per cell
+    for a requested 0.4 (bug_audit_6.md). So the window doubles while the
+    difference is at most 1e-6, up to 0.99*min(filling,1-filling). Where
+    the first difference is above 1e-6 the result is the one of a single
+    window of df, bit for bit. A level that holds even the widest window
+    still gives the clipped difference"""
+    dfmax = 0.99*min(filling,1.-filling) # filling +- df stays inside (0,1)
+    df = min(df,filling/2.,(1.-filling)/2.)
+    if df<=0.: return 1.0 # empty or full, nothing to hold
+    while True:
+        dmu = mu_of(filling+df) - mu_of(filling-df)
+        if dmu>1e-6 or df>=dfmax: break
+        df = min(2.*df,dfmax) # both on one level: a wider window
+    dmu = max(dmu,1e-6) # a level that holds the widest window too
+    return 2.*df*nstates/dmu
+
+
 class BdGFermiLevel:
     """The Fermi level of a Bogoliubov-de Gennes mean field at a fixed
     filling, found on the charge of the paired state itself.
@@ -521,8 +549,11 @@ class BdGFermiLevel:
     first Hamiltonian. This is one step per iteration and no extra density
     matrix; the loop holds the size of the step (residual) to its tolerance
     together with the change of the mean field, so at convergence a gapped
-    paired state holds N0. A mixing solver takes x as one more entry of its
-    vector.
+    paired state holds N0, as long as kappa is of the size the bands give:
+    a kappa far too large makes every step smaller than the tolerance, and
+    the loop stops on a crawl with the charge off (see
+    finite_difference_compressibility for the case that did this). A
+    mixing solver takes x as one more entry of its vector.
 
     Writing mu around mu_n rather than on its own keeps the uniform
     Hartree shift, which moves mu_n, out of the offset. The offset is also
@@ -549,7 +580,11 @@ class BdGFermiLevel:
     below flip_floor are not counted, they are the noise of the
     interpolation of qtci). A state with a gap settles long before. When
     the step gives up the loop converges with a charge error, which stays
-    in error, and warn says so.
+    in error, and warn says so and what held the offset, which step
+    records in held: "window" when the window held the step (or, for the
+    solvers below, the step was clipped or longer than the whole window),
+    "flips" when the plain loop gave up on the changes of sign, None when
+    nothing held it and the offset was only moving by small steps.
 
     The halving gain, the damping and the give-up are a history of the
     loop, so they belong to the plain loop only. A quasi-Newton solver
@@ -630,20 +665,21 @@ class BdGFermiLevel:
         self.residual = 0.
         self.gain, self.last = 1., None
         self.flips, self.clipped, self.frozen = 0, 0, False
+        # what held the offset at the last step, for warn: "window",
+        # "flips" or None, in the plain loop and for the solvers alike
+        self.held = None
         # the partly filled shell of a gapless state, which the density
         # matrices of "ed", "triangle" and the ultracell take as shell=
         self.shell = ShellFilling(self.charge0)
 
     def compressibility(self,h,df=0.05):
         """dN/dmu of the normal state of h around the requested filling,
-        from two Fermi searches: a finite difference of the charge over a
-        window of 2*df in filling, wide enough to span many levels of an
-        exact-diagonalization mesh, whose Fermi level is a staircase"""
-        df = min(df,self.filling/2.,(1.-self.filling)/2.)
-        if df<=0.: return 1.0 # empty or full, nothing to hold
-        dmu = self.search(h,self.filling+df) - self.search(h,self.filling-df)
-        dmu = max(dmu,1e-6) # a degenerate level: a small, safe step
-        return 2.*df*(h.intra.shape[0]//2)/dmu
+        from two Fermi searches, see finite_difference_compressibility:
+        a window of 2*df in filling, widened while both searches land on
+        the same level of the mesh"""
+        return finite_difference_compressibility(
+                lambda f: self.search(h,f),self.filling,
+                h.intra.shape[0]//2,df=df)
 
     def shift(self,h,x):
         """Shift h by the chemical potential mu_n + x, with x clipped to
@@ -674,8 +710,10 @@ class BdGFermiLevel:
             dx = -self.error/self.kappa # the Newton step of the offset
             # longer than the window: no offset in it holds the charge,
             # wherever x is, so the Fermi level of the normal state
-            if abs(dx)>2.*self.bound: xnew = 0.
-            else: xnew = float(np.clip(self.x+dx,-self.bound,self.bound))
+            if abs(dx)>2.*self.bound: xnew, self.held = 0., "window"
+            else:
+                xnew = float(np.clip(self.x+dx,-self.bound,self.bound))
+                self.held = "window" if abs(self.x+dx)>self.bound else None
             self.residual = abs(xnew-x)
             return xnew
         if self.last is not None: # halve on a change of sign, else grow
@@ -687,12 +725,14 @@ class BdGFermiLevel:
                 self.gain = max(self.gain_min,self.halve*self.gain)
             else: self.gain = min(1.,self.regain*self.gain)
         self.last = self.error
-        if self.flips>=self.flip_patience: self.frozen = True
+        if self.flips>=self.flip_patience and not self.frozen:
+            self.frozen, self.held = True, "flips" # given up on the signs
         if self.frozen: xnew = 0. # the Fermi level of the normal state
         else:
             xnew = self.x - self.gain*self.damping*self.error/self.kappa
             if abs(xnew)>self.bound: self.clipped += 1 # held by the window
             else: self.clipped = 0
+            self.held = "window" if self.clipped>0 else None
             xnew = float(np.clip(xnew,-self.bound,self.bound)) # the window
             if self.clipped>=self.patience: # the charge is out of reach
                 self.frozen, xnew = True, 0.
@@ -700,15 +740,34 @@ class BdGFermiLevel:
         return xnew
 
     def warn(self,maxerror,converged=True):
-        """Say so when a converged loop does not hold the charge, which is
-        the case of a state with no gap on the mesh. A loop stopped at
-        maxiter says nothing about the gap, so then nothing is printed"""
+        """Say so when a converged loop does not hold the charge, and what
+        held the offset (held, set by step): the window of the pairing,
+        the changes of sign of the charge error at the smallest gain, or
+        nothing, when the offset was still moving by steps the tolerance
+        took for convergence. A loop stopped at maxiter is not converged,
+        so then nothing is printed"""
         if not converged: return
         if abs(self.error)>100*maxerror:
-            print("The paired state holds the requested charge to %.1e "
-                    "electrons per cell, not to the tolerance: its "
-                    "quasiparticle spectrum has no gap on this mesh, see "
-                    "scftk.superscf.BdGFermiLevel"%abs(self.error))
+            what = ("The paired state holds the requested charge to %.1e "
+                    "electrons per cell, not to the tolerance: "
+                    %abs(self.error))
+            if self.held=="window":
+                what += ("the offset of the chemical potential was held by "
+                        "the window of the pairing amplitude, |x| <= %.3g"
+                        %self.bound)
+            elif self.held=="flips":
+                what += ("the charge error kept changing sign at the "
+                        "smallest step, which is what a charge with a jump "
+                        "at the requested filling does (a state with no "
+                        "gap on the mesh)")
+            else:
+                kappa = "%.3g"%self.kappa if self.kappa is not None \
+                        else "not computed" # no Hamiltonian was shifted
+                what += ("the offset of the chemical potential was still "
+                        "moving, by steps below the tolerance, with a "
+                        "compressibility kappa = %s electron states per "
+                        "unit energy"%kappa)
+            print(what+"; see scftk.superscf.BdGFermiLevel")
 
 
 
