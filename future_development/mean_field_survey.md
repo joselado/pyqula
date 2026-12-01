@@ -364,9 +364,14 @@ T>0, `fermi=`, a finer `nk`, `maxiter`) and keeps the SCF object as `.scf`, so
 `check_convergence=False` also returns the object of a paired loop that misses. The
 paired plain loops hold |N-N0| itself next to the step of the offset (option (b) of
 `bug_audit_6.md`), except once the step gave up or crawls, where the loop stops on its
-field and the final check names the cause. Both KPM loops now hold the charge in total,
-take the extra step on the same mean field, and give up after ten iterations in a row
-with the field below `tol` and the charge above it. The message of the paired loops
+field and the final check names the cause. Both KPM loops now hold the charge in total
+and take the extra step on the same mean field. In single precision they give up after
+ten iterations in a row with the field below `tol` and the charge above it. In double
+precision only the stops count, where the charge still misses after the extra step:
+counting every iteration stopped the 66-state flake of `test_fractional_filling.py` at
+`tol=3e-2` with the charge 3.6e-2 off, where the loop converges with 1.7e-4 a few
+iterations later, since a field that wanders below a loose `tol` leaves a lagged charge
+above it for a while. The message of the paired loops
 named `mu=`, which the loops refuse; it now names `fermi=`.
 
 **Dry run, before any raise.** We logged |N-N0| of every loop at the end of the loop,
@@ -395,7 +400,14 @@ double counting; the ultracell state with no level at zero energy is checked as 
 with the window of the pairing; the unit tests of `warn` became tests of `cause` and
 `held_message`. The two paired ultracell loops at a tight `tol` now converge, since the
 loop holds |N-N0| itself. `tests/scf/test_convergence_contract.py` checks the contract in
-each engine. Two reference tests trip and are not settled, see below.
+each engine. Two reference tests trip, see below. On the final tree `tests/scf` and
+`tests/ultracell` gave 882 passed and 4 failed (run `contract-suite2`): the two
+reference tests, repaired after that copy and passing in `contract-refs` (13 passed
+with the ultracell shell file), and the KPM half of `test_fractional_filling.py`, which
+the count of the double-precision loop above stopped. After that repair every test of
+`tests/scf` that matches kpm, fractional, contract, lagged and the two reference tests
+passes, 193 tests (run `contract-kpm`); the rest of `tests/scf` and `tests/ultracell`
+was not rerun on that last change, which touches only the KPM loops.
 
 **Measured.** At T=0 an exact loop misses also with a whole count: on the square
 lattice with U=2 at filling 0.25 (32 electrons on 64 k-points) it holds 0.5035 and

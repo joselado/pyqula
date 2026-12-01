@@ -1708,7 +1708,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             # times the number of states, held to tol in total as in
             # densitydensity_kpm (see LaggedFermi)
             if diff >= maxerror: misses = 0 # the field moves again
-            elif kpm_charge_error() >= maxerror: # the field at rest and
+            elif single and kpm_charge_error() >= maxerror: # the field at
+                # rest and, in single precision,
                 misses += 1 # the charge off, in a row (KPM_CHARGE_PATIENCE)
                 if misses >= KPM_CHARGE_PATIENCE:
                     kpm_charge_stop(scf, ite, kpm_charge_error(), single)

@@ -52,12 +52,15 @@ KPM_KEYWORDS = ("scale", "npol", "ne", "cores", "kpm_prec", "kpm_radius")
 
 # the number of iterations in a row a KPM loop may spend with its field at
 # rest (its change below tol) and the charge of its density matrix above
-# tol, before it gives up (kpm_charge_stop). In double precision the lagged
-# Fermi level settles a few iterations after the field; in single
-# precision the trace is noise of about 1e-8 per state, which at a few
-# times 1e4 states is above tol on most iterations, so without this the
-# loop ran to maxiter, or stopped only on a dip of the noise
-# (future_development/mean_field_survey.md)
+# tol, before it gives up (kpm_charge_stop). In single precision the trace
+# is noise of about 1e-8 per state, which at a few times 1e4 states is
+# above tol on most iterations, so without this the loop ran to maxiter,
+# or stopped only on a dip of the noise (future_development/
+# mean_field_survey.md). In double precision only the stops count, where
+# the charge still misses after the extra step: a field that wanders
+# below a loose tol leaves a lagged charge above it for a while (the
+# 66-state flake at tol=3e-2 stopped after ten such iterations, 3.6e-2 off,
+# where it converges with 1.7e-4 a few iterations later)
 KPM_CHARGE_PATIENCE = 10
 
 
@@ -237,7 +240,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         if callback_mf is not None: mf = callback_mf(mf)
         if verbose>0: print("ERROR in the KPM SCF cycle",ite,diff)
         if diff_field>=maxerror: misses = 0 # the field moves again
-        elif diff>=maxerror: # the field at rest and the charge off, in a
+        elif diff>=maxerror and single: # the field at rest and the charge
+            # off in single precision, in a
             misses += 1 # row, see KPM_CHARGE_PATIENCE
             if misses>=KPM_CHARGE_PATIENCE:
                 return kpm_charge_stop(scf, ite, diff, single)
