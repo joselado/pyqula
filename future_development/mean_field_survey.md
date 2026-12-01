@@ -239,3 +239,46 @@ The mean-field snippets of nine guide pages (mean field, exchange, pseudofermion
 superconductivity, Hamiltonian, excitons, ultracell, topological invariants, spin
 response) were run in order. All run, except the first one in a field on the
 pseudofermion page, which also fails on HEAD from its random guess, as that page says.
+
+## The time-reversal constraint, 1 December 2026
+
+The maintainer decided on 1 December a full time-reversal projection of the mean field,
+as a constraint of its own, `constraints=["time_reversal"]` (`open_items.md`, "Decided on
+1 December 2026, to build"). The split that kept Im(b_i) of every spin component in
+`no_magnetism` failed because it also kept Im(b_0), the imaginary spin-independent part of
+a bond, which is odd under time reversal (`overnight_2026_12_01.md`, "Decided").
+
+The constraint replaces the mean field at every lattice vector R by the average with its
+time-reversed copy. For a spinful mean field the time reversal is i s_y K on every
+orbital, so the block is (m + s_y m^* s_y)/2, meaning that of every spin block
+b_0 + b.s it keeps Re(b_0) and i Im(b) and removes Im(b_0) and Re(b). For a spinless one
+it is (m + m^*)/2. The map m -> s_y m^* s_y squares to one, so the average is a
+projection, and it keeps the hopping at -R the Hermitian conjugate of the one at R.
+
+With Nambu, in the spinor (c_up, c_dn, c_dn^dag, -c_up^dag) of each site, the anomalous
+block transforms with the same s_y (.)^* s_y as the electron block, so both anomalous
+blocks are projected in the same way and the hole block is rebuilt from the projected
+electron block. This fixes the gauge of the pairing: a real s-wave gap is kept, and of a
+complex one only the real part stays. A state with a common phase of its pairing is time
+reversal symmetric up to a gauge rotation, and the constraint turns it into the real
+gauge. We did not refuse Nambu for this, since the fixed points of a loop under the
+constraint are exactly the time-reversal symmetric states in that gauge.
+
+Measured, `tests/scf/test_mfconstrains_time_reversal.py`:
+
+- On a random spinful and spinless mean field, the projection applied twice equals the
+  projection to 1e-13, the pairing of R and -R holds to 1e-13, a sparse mean field gives
+  the dense result, and every spin block keeps exactly Re(b_0) and i Im(b).
+- An independent oracle: the Bloch matrix of the projected random mean field has
+  E(k) = E(-k) to 1e-12, and in the spinful case every level twice at k=0 and at
+  (1/2,0), where the random mean field differs by more than 1e-2. The same Kramers pairs
+  hold for the Bogoliubov-de Gennes matrix at k=0 of a Nambu mean field with Rashba,
+  an exchange field and an s-wave gap, whose hole block stays minus the time reversal of
+  the electron block.
+- The case of the record, honeycomb with real hoppings, V1=3, filling 0.3, nk=12 and a
+  ferromagnetic guess, ends under `["time_reversal"]` with a moment below 1e-6 and no
+  imaginary spin-independent term on any bond (below 1e-12). The unconstrained run is a
+  magnet, and the projection changes its mean field by more than 1e-3.
+- The Kane-Mele model with V1=1 and V2=0.5 at half filling, converged from a Kane-Mele
+  guess, is left unchanged to 1e-9. Its mean field holds the Fock renormalization of the
+  spin-orbit hopping, an imaginary bz above 1e-3, which `no_magnetism` removes.

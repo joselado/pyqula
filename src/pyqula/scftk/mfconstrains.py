@@ -76,8 +76,10 @@ def _spin_components(m):
 # and on a cell with more than one site (the A-B bond of honeycomb) a
 # remover of the diagonal blocks left it in place. They remove every spin
 # part of the mean field, the Fock renormalization of a spin-orbit hopping
-# included. Keeping the part even under time reversal was tried and lets a
-# moment survive (future_development/overnight_2026_12_01.md)
+# included. Keeping Im(b_i) of every spin component in no_magnetism was
+# tried and let a moment survive, since it also kept Im(b0), which is odd
+# under time reversal (future_development/overnight_2026_12_01.md); the
+# full time-reversal projection is the constraint "time_reversal" below
 def remove_magnetism_spinful(m):
     """Keep only b0 of every spin block"""
     mx,my,mz = _spin_components(m)
@@ -93,6 +95,20 @@ def remove_offplane_magnetism_spinful(m):
 def remove_inplane_magnetism_spinful(m):
     """Remove bx and by of every spin block"""
     return (m + _spin_conjugate(m,_PAULI[2]))/2.
+
+
+def time_reversal_spinful(m):
+    """The average of m with its time-reversed copy, (m + s_y m^* s_y)/2
+    with s_y on every orbital, the time reversal i s_y K. Of every spin
+    block b0 + b.s it keeps Re(b0) and i Im(b), the parts even under time
+    reversal, and removes Im(b0) and Re(b). The map m -> s_y m^* s_y is
+    an involution, so this is a projection"""
+    return (m + _spin_conjugate(m.conj(),_PAULI[1]))/2.
+
+
+def time_reversal_spinless(m):
+    """The average of m with its time-reversed copy, the real part"""
+    return (m + m.conj())/2.
 
 
 def remove_net_moment_spinful(m):
@@ -139,7 +155,7 @@ def remove_spinless_sector(h,removef,alldirs=True):
 
 
 
-def remove_spinful_sector(h,removef,alldirs=True):
+def remove_spinful_sector(h,removef,alldirs=True,anomalousf=None):
     """Remove total charge renormalization.
 
     alldirs: see remove_spinless_sector's docstring -- every direction of
@@ -150,7 +166,9 @@ def remove_spinful_sector(h,removef,alldirs=True):
     block at the SAME direction, which is the relation
     superconductivity.build_nambu_matrix already keeps at every
     direction (the hole Hamiltonian is -h*(-k), whose real-space hopping
-    at d is -conj(t_d), not -conj(t_-d))."""
+    at d is -conj(t_d), not -conj(t_-d)). anomalousf, for a Nambu
+    Hamiltonian, is applied to the two anomalous blocks, which are
+    otherwise kept as they are."""
     has_eh = h.has_eh
     has_spin = h.has_spin
     def f(dd): # create function
@@ -164,6 +182,8 @@ def remove_spinful_sector(h,removef,alldirs=True):
                 m10 = get_eh_sector(m,i=1,j=0) # anomalous part
                 m00 = get_eh_sector(m,i=0,j=0) # anomalous part
                 m00 = removef(m00) # remove the sector
+                if anomalousf is not None:
+                    m01,m10 = anomalousf(m01),anomalousf(m10)
                 m = build_nambu_matrix(m00,c12=m01,c21=m10) # rebuild the matrix
             else:
                 raise NotImplementedError("this Hilbert space is not "
@@ -211,6 +231,30 @@ def remove_net_moment(h):
     return remove_spinful_sector(h,remove_net_moment_spinful,alldirs=False)
 
 
+def project_time_reversal(h):
+    """The time-reversal symmetric part of the mean field, at every
+    direction: the average of the mean field with its time-reversed copy.
+    For a spinful h the time reversal is i s_y K on every orbital, so each
+    2x2 spin block keeps Re(b0) and i Im(b) (time_reversal_spinful), and
+    for a spinless h it is K, so the mean field keeps its real part. The
+    real-space matrix at a lattice vector R goes to itself, since the
+    positions do not change, and the projection keeps a hopping at -R the
+    Hermitian conjugate of the one at R.
+
+    With Nambu, in the spinor (c_up, c_dn, c_dn^dag, -c_up^dag) of each
+    site, the anomalous blocks transform with the same s_y (.)^* s_y as
+    the electron block, so they are projected in the same way, and the
+    hole block is rebuilt from the projected electron block. This fixes
+    the gauge of the pairing: a time-reversal symmetric state is the one
+    whose pairing is real in this gauge, such as a real s-wave gap, and
+    a common phase of the pairing is removed together with any part odd
+    under time reversal"""
+    if h.has_spin:
+        return remove_spinful_sector(h,time_reversal_spinful,
+                anomalousf=time_reversal_spinful)
+    return remove_spinless_sector(h,time_reversal_spinless)
+
+
 def _no_normal_term(mf,h):
     from ..check import require_nambu
     require_nambu(h,"the constrain 'no_normal_term'")
@@ -230,6 +274,7 @@ _CONSTRAINS = {
         "no_inplane_magnetism": lambda mf,h: remove_inplane_magnetism(h)(mf),
         "no_offplane_magnetism": lambda mf,h: remove_offplane_magnetism(h)(mf),
         "no_net_moment": lambda mf,h: remove_net_moment(h)(mf),
+        "time_reversal": lambda mf,h: project_time_reversal(h)(mf),
         "no_normal_term": _no_normal_term,
         "no_anomalous_term": _no_anomalous_term,
         "no_SC": _no_anomalous_term,
