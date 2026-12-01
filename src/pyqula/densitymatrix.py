@@ -74,22 +74,34 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
     # no smearing given: the T a self-consistent h was converged at, so the
     # observables read the occupations the loop converged, else delta_dm
     if T is None: T = default_smearing(h)
+    # the occupations of the loop that produced h, at this T, so that a
+    # level the loop filled in part keeps its fraction (see
+    # temperaturetk.occupations); before nonzero_smearing, so that T=0
+    # reaches the closed form of the step. Not with a Fermi level or a
+    # shell of the caller, which set the occupations themselves
+    occupations = None
+    if np.all(np.asarray(kwargs.get("fermi",0.))==0.) and \
+            kwargs.get("shell") is None:
+        from .temperaturetk.occupations import loop_occupations
+        occupations = loop_occupations(h,T)
     T = nonzero_smearing(T) # just very small
     if dm_mode=="accumulate":
-        return full_dm_accumulate(h,delta=T,**kwargs)
+        return full_dm_accumulate(h,delta=T,occupations=occupations,
+                **kwargs)
     elif dm_mode=="simultaneous":
         # the accumulate-only keywords (batch_size, dense_fraction, ...)
         # would otherwise fail inside full_dm_simultaneous, with a message
         # that names neither full_dm nor the dm_mode that rules them out
         import inspect
         accepted = [p for p in inspect.signature(full_dm_simultaneous).parameters
-                    if p not in ("h","delta")]
+                    if p not in ("h","delta","occupations")]
         extra = [k for k in kwargs if k not in accepted]
         if extra:
             raise TypeError("full_dm(dm_mode='simultaneous') does not take "
                 +", ".join(extra)+"; it accepts "+", ".join(accepted)
                 +", and the other keywords belong to dm_mode='accumulate'")
-        return full_dm_simultaneous(h,delta=T,**kwargs)
+        return full_dm_simultaneous(h,delta=T,occupations=occupations,
+                **kwargs)
     else:
         raise ValueError("unknown dm_mode; the density matrix accepts "
                 "'accumulate' and 'simultaneous'")
@@ -98,7 +110,7 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
 
 def full_dm_accumulate(h,nk=10,fermi=0.0,
         delta=delta_dm,
-        ds=None,batch_size=16,shell=None):
+        ds=None,batch_size=16,shell=None,occupations=None):
     """Compute the full density matrix by adding the
     contributions to the matrix kpoint by kpoint. K-points are processed
     in batches: each batch is diagonalized in parallel across numba
@@ -131,7 +143,13 @@ def full_dm_accumulate(h,nk=10,fermi=0.0,
     of the k-points with levels in it. On the device route the density
     matrix stays on the device, and when it misses the charge the shell
     finds its k-points from one more pass of eigenvalues there and
-    diagonalizes again only those, on the host."""
+    diagonalizes again only those, on the host.
+
+    occupations: None, or the temperaturetk.occupations.LoopOccupations
+    of the loop that produced h (full_dm passes it), whose energies()
+    replace es-fermi, so that a level the loop filled in part keeps its
+    occupation. It takes the host route, since the device route takes a
+    scalar Fermi level."""
     delta = nonzero_smearing(delta) # a level at the Fermi energy, see there
     if h.non_hermitian: # left and right eigenvectors, see biorthogonal_dm
         return biorthogonal_dm(h,ds=ds,nk=nk,fermi=fermi,delta=delta)
@@ -140,6 +158,7 @@ def full_dm_accumulate(h,nk=10,fermi=0.0,
     ks = np.array(h.geometry.get_kmesh(nk=nk)) # get the mesh
     fac = 1./len(ks) # normalization
     bloch = bloch_on_gpu(hk) # the device route, where it is worth taking
+    if occupations is not None: bloch = None # one readout, on the host
     if shell is not None and not shell.start(h,delta,len(ks)): shell = None
     if shell is not None: from scipy.special import expit
     if bloch is not None:
@@ -171,7 +190,8 @@ def full_dm_accumulate(h,nk=10,fermi=0.0,
         # array that the numba kernels below reject with an opaque
         # TypingError (this path diagonalizes fully anyway)
         es_batch,vs_batch = peigh_bloch(hk,kbatch) # diagonalize in parallel
-        es_batch = es_batch-fermi # substract fermi energy
+        if occupations is None: es_batch = es_batch-fermi # substract fermi energy
+        else: es_batch = occupations.energies(es_batch,delta) # of the loop
         if ds is None:
             contribs = full_dm_batch_vectorized(es_batch,vs_batch,delta=delta) # one per kpoint, in parallel
             batch_total = np.sum(contribs,axis=0) # pool the batch's contributions
@@ -550,12 +570,13 @@ def full_dm_accumulate_sparse_local_fermi(h,pairs,filling,lam,nk=10,
 
 def full_dm_simultaneous(h,nk=10,fermi=0.0,
         delta=delta_dm,
-        ds=None):
+        ds=None,occupations=None):
     """Compute the full density matrix by first computing all the
     eigenvectors, and after adding all the contributions together.
     This can become memore expesive for large kmesh and moderate
     matrices. A non-Hermitian Hamiltonian gets its biorthogonal density
-    matrix, see biorthogonal_dm, which already works this way"""
+    matrix, see biorthogonal_dm, which already works this way. occupations,
+    see full_dm_accumulate"""
     delta = nonzero_smearing(delta) # a level at the Fermi energy, see there
     if h.non_hermitian:
         return biorthogonal_dm(h,ds=ds,nk=nk,fermi=fermi,delta=delta)
@@ -565,12 +586,14 @@ def full_dm_simultaneous(h,nk=10,fermi=0.0,
     fac = 1./len(kmesh(h.dimensionality,nk=nk)) # normalization
     if ds is None: # no directions required
       es,vs = h.get_eigenvectors(nk=nk) # get eigenvectors
-      es = es - fermi # shift by the Fermi energy
+      es = es - fermi if occupations is None else \
+              occupations.energies(es,delta) # from the Fermi energy
       return np.array(full_dm_python(es,np.array(vs),
                              delta=delta))*fac # call the function
     else: # directions required
       es,vs,ks = h.get_eigenvectors(nk=nk,kpoints=True) # get eigenvectors
-      es = es - fermi # shift by the Fermi energy
+      es = es - fermi if occupations is None else \
+              occupations.energies(es,delta) # from the Fermi energy
       es = np.array(es,dtype=np.float64)
       vs = np.array(vs,dtype=np.complex128)
       ks = np.array(ks,dtype=np.float64) # to array

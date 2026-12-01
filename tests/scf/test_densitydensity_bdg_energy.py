@@ -138,8 +138,18 @@ def test_bdg_mean_field_without_pairing_keeps_the_normal_fermi_level(
         integration):
     """A Nambu Hamiltonian with a repulsive U converges to a state with no
     pairing, where the paired charge is the normal one: the Fermi level is
-    the one of the normal state, as before, and the energy is Omega at
-    that level plus mu N0, the same number a run at that fixed mu gives"""
+    the one of the normal state, and the energy is Omega at that level
+    plus mu N0, the same number a run at that fixed mu gives.
+
+    The count, 0.3 of 512 states, is 153.6, between two whole numbers.
+    The search of the normal state of a Nambu h rounds it, and the start
+    of the loop is now that level clamped to within 20 T of the level
+    that holds the fraction (spectrum.bdg_start),
+    so the shell of the paired state reaches that level and fills it to
+    the charge: the Fermi level is the start of the search plus the shift
+    of the fill, T ln 19 here, and the charge is exact. Before, the
+    rounded level sat in a gap, the shell did not fire and the state held
+    the rounded charge"""
     np.random.seed(1)
     kw = dict(U=2.0, mf="ferro", nk=NK, integration=integration,
             solver="broyden_mixing", tol=1e-10, load_mf=False,
@@ -156,7 +166,11 @@ def test_bdg_mean_field_without_pairing_keeps_the_normal_fermi_level(
         from pyqula.qtcitk.densitymatrix_qtci import get_fermi4filling_qtci
         mu0 = get_fermi4filling_qtci(hn, FILLING, nk=NK, T=1e-7)
     else: mu0 = hn.get_fermi4filling(FILLING, nk=NK, T=1e-7)
-    assert abs(h.fermi-mu0) < 1e-10
+    from pyqula.spectrum import bdg_start # the start of the loop
+    mu0 = bdg_start(mu0, hn, FILLING, nk=NK, T=1e-7)
+    assert abs(h.fermi-(mu0+scf.shell.mu)) < 1e-10
+    from pyqula.scftk.superscf import get_charge_bdg
+    assert abs(get_charge_bdg(scf.dm) - 2*FILLING) < 1e-9 # per cell
     fixed = Vinteraction(_h0(), filling=FILLING, fermi=h.fermi, mf=scf.mf, **{
         k: v for (k, v) in kw.items() if k!="mf"})
     assert abs(scf.total_energy-(fixed.total_energy+h.fermi*2*FILLING)) < 1e-9

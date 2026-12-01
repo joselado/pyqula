@@ -290,9 +290,25 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
     a consumer card's double precision is an order of magnitude slower, and
     to "double" on the CPU, whose kernel has no single precision path. The
     eigendecompositions and the occupations stay in double either way, and
-    the result is complex128 either way."""
+    the result is complex128 either way.
+
+    A loop at a filling between two whole numbers of states left a level
+    partly filled. At T>0 the occupations are then those of the loop
+    (temperaturetk.occupations.loop_occupations): the eigenvalues go
+    through its energies(), snapped to the multiplets of the loop, so the
+    rounding of H does not move the occupation of that level by 1e-15/T.
+    A step, T=0 or T=None without a loop temperature, cannot hold such a
+    level, whose Curie term f(1-f)/T it misses, and raises a ValueError."""
     chi_prec = _chi_prec(chi_prec)
     T = mean_field_temperature(h, T, None) # before the copies below
+    from ..temperaturetk.occupations import (loop_occupations,
+            refuse_partial_step)
+    if T is None or T == 0.: # a step holds no partly filled level
+        refuse_partial_step(h, "pair_chi0 at T=0", "Pass T>0, or leave "
+                "T=None on a Hamiltonian converged at a finite temperature, "
+                "which reads h.temperature.")
+        ref = None
+    else: ref = loop_occupations(h, T) # the occupations of the loop
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     if q is None: q = [0., 0., 0.]
@@ -319,7 +335,8 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
         phases = np.array([[g.bloch_phase(d, np.array(k, dtype=np.float64)+q)
                             for d in ds] for k in ks], dtype=np.complex128)
         return pair_chi0_kmesh_gpu(hks1, hks2, phases, iP, jP, energies, T,
-                                   delta, chi_prec=chi_prec)
+                                   delta, chi_prec=chi_prec,
+                                   occupations=ref)
     # the accumulator of the CPU path, allocated after the branch above
     # because it is the largest array here (npair^2 x nomega) and the
     # device path has no use for it
@@ -330,6 +347,8 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
         k = np.array(k, dtype=np.float64)
         e1, w1 = algebra.eigh(hk(k))
         e2, w2 = algebra.eigh(hk(k + q))
+        if ref is not None: # the levels of the loop
+            e1, e2 = ref.energies(e1, T), ref.energies(e2, T)
         u1 = np.array(w1.T, dtype=np.complex128)
         u2 = np.array(w2.T, dtype=np.complex128)
         # the pair operator carries exp(2 pi i (k+q).R), the same Bloch

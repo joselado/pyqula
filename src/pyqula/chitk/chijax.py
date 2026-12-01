@@ -186,9 +186,11 @@ def chiAB_matrix_gpu(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,
 
 
 def chi_matrix_kmesh_gpu(hks1,hks2,energies,Ais,Bjs,temp,delta,
-                         pair_pad=None,chi_prec="single"):
+                         pair_pad=None,chi_prec="single",occupations=None):
     """Full k-mesh response, averaged over k, without returning to the
-    host in between.
+    host in between. occupations: None, or the LoopOccupations of the
+    mean-field loop (see chitk.chiAB.chiAB_q), which corrects the host
+    copies of the eigenvalues the pair plan is built from.
 
     hks1[ik], hks2[ik] are H(k) and H(k+q) for every k of the mesh. The
     eigendecompositions are done once as a single batched eigh; the pair
@@ -207,6 +209,9 @@ def chi_matrix_kmesh_gpu(hks1,hks2,energies,Ais,Bjs,temp,delta,
     es2k,wsk2 = jnp.linalg.eigh(hks2)
     es1k_h = np.array(es1k) # occupations/pair selection are host-side
     es2k_h = np.array(es2k)
+    if occupations is not None: # the levels of the loop, see chiAB_q
+        es1k_h = occupations.energies(es1k_h,temp)
+        es2k_h = occupations.energies(es2k_h,temp)
     nk = hks1.shape[0]
     if pair_pad is None: # one padded length for the whole mesh
         n = hks1.shape[1]

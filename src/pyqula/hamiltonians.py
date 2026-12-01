@@ -641,6 +641,12 @@ class Hamiltonian():
         self.fermi_energy = 0.0 # fermi energy at zero
         self.dimensionality = 0 # dimensionality of the Hamiltonian
         self.temperature = 0.0 # temperature of the Hamiltonian
+        # the filling a normal-state mean-field loop (or set_filling) held,
+        # and the mesh it held it on, from which the readouts rebuild the
+        # occupations of the loop (temperaturetk.occupations); None for any
+        # other Hamiltonian
+        self.filling = None
+        self.filling_nk = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
         self.hopping_dict = {} # hopping dictonary

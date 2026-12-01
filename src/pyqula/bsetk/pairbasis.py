@@ -44,13 +44,27 @@ class PairBasis():
     gauge does not rotate a whole window). It exists for
     the quantics solver, whose tensor-train ranks are destroyed by the raw
     gauge, and it is applied here (rather than only there) so the dense
-    solver can be used to check that invariance directly."""
-    def __init__(self,h,Q=None,nk=10,nv=None,nc=None,gauge=None,metal=False):
+    solver can be used to check that invariance directly.
+
+    occupations: the occupations of the mean-field loop that produced h
+    at T=0 (temperaturetk.occupations.loop_occupations(h,T=0.)), which
+    decide the split into occupied and empty bands, or None for the step
+    at zero energy. The default "loop" builds them here; a caller that
+    builds many pair bases of one h passes them in. The pairs are built
+    from step occupations, every state full or empty, so a loop at a
+    filling between two whole numbers of states, which left a level
+    partly filled, raises a ValueError: a step cannot hold that charge,
+    and a thermal pair basis is a formalism not built here."""
+    def __init__(self,h,Q=None,nk=10,nv=None,nc=None,gauge=None,metal=False,
+            occupations="loop"):
         if h.has_eh:
             raise ValueError("BSE is not implemented for Nambu/BdG "
                 "Hamiltonians (h.has_eh): a superconducting mean field "
                 "needs a different two-particle structure, not the "
                 "electron-hole pair basis built here")
+        if isinstance(occupations,str) and occupations=="loop":
+            occupations = step_occupations(h)
+        self.occupations = occupations
         from .gauge import check_gauge
         gauge = check_gauge(gauge) # before the diagonalization of the whole mesh
         h = h.get_multicell().get_dense() # canonical form
@@ -78,14 +92,15 @@ class PairBasis():
             norb = self.ek.shape[1]
             self.vbands = self.cbands = list(range(norb))
         else:
-            self.vbands,self.cbands = select_bands(self.ek,nv=nv,nc=nc)
+            self.vbands,self.cbands = select_bands(self.ek,nv=nv,nc=nc,
+                    occupations=occupations)
         # occupation of every band at k and at k+Q. The Fermi energy is at
         # zero by pyqula convention (the same one chitk/chiAB.py's
         # occupations use). For a gapped reference these are constant over
         # the mesh and say nothing the band window does not already say;
         # for a metal they are what defines which pairs exist at all
-        self.occk = self.ek<0.
-        self.occkq = self.ekq<0.
+        self.occk = occupied(self.ek,occupations)
+        self.occkq = occupied(self.ekq,occupations)
         self.gauge = gauge
         if gauge not in (None,"none"): # smooth the eigenvector gauge
             from .gauge import fix_gauge,default_trials,default_refs
@@ -136,6 +151,28 @@ class PairBasis():
                 iv.reshape(-1).tolist(),ic.reshape(-1).tolist()))
 
 
+def step_occupations(h):
+    """The occupations of the mean-field loop of h at T=0, which the pair
+    basis takes, or None for the step at zero energy. Raises a ValueError
+    when the loop left a level partly filled, which a step cannot hold"""
+    from ..temperaturetk.occupations import refuse_partial_step
+    return refuse_partial_step(h,"The electron-hole pair basis (the TDHF "
+        "magnons and the excitons)","Converge a state with a whole "
+        "number of electrons in every multiplet (a filling that is a "
+        "whole number of states of the mesh), or use the RPA routes "
+        "(get_magnon_bands with method='pair' or 'rpa', get_spinchi_full), "
+        "which take thermal occupations.")
+
+
+def occupied(ek,occupations=None):
+    """Which states of the energies ek are occupied: below zero, or below
+    the Fermi level of the loop when occupations is given (see
+    step_occupations)"""
+    if occupations is None: return ek<0.
+    from ..densitymatrix import nonzero_smearing
+    return occupations.energies(ek,nonzero_smearing(0.))<0.
+
+
 def mesh_eigenstates(hk,kpoints):
     """Return (ek,ck), the energies (nk,norb) and the eigenvectors as rows
     (nk,norb,norb) of the Bloch Hamiltonian generator hk at every k-point,
@@ -171,7 +208,7 @@ def _eigh_serial(hks):
     return es,ws
 
 
-def select_bands(ek,nv=None,nc=None):
+def select_bands(ek,nv=None,nc=None,occupations=None):
     """Return the valence and conduction band indices to include.
 
     Bands are split at the Fermi energy, which pyqula fixes at zero (the
@@ -190,8 +227,9 @@ def select_bands(ek,nv=None,nc=None):
     the mesh rather than about the material.
 
     nv/nc restrict the window to the nv highest valence and nc lowest
-    conduction bands; None means take all of them."""
-    nocc = np.sum(ek<0.,axis=1) # number of occupied bands at each k
+    conduction bands; None means take all of them. occupations, see
+    PairBasis."""
+    nocc = np.sum(occupied(ek,occupations),axis=1) # occupied bands at each k
     if len(np.unique(nocc))!=1:
         raise ValueError("the number of occupied bands is not the same at "
             "every k-point (found %s), so this Hamiltonian has no gap at "

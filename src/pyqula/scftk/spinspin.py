@@ -1138,6 +1138,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 "default) for a per-site filling target")
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
+    h1.filling = h1.filling_nk = None # set after the loop at a held filling
     # union of the three exchange channels' bond directions (+ vd's, if
     # given): in general the neighbor-shell hopping-dict builder could
     # prune a channel's key set differently depending on which of its J's
@@ -1328,8 +1329,11 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                     compressibility=lambda hh:
                     ultracell.normal_compressibility(hh, filling))
         else:
-            bdg_fermi = BdGFermiLevel(h1, filling,
-                    lambda hh, f: hh.get_fermi4filling(f, nk=hh.nk, T=T), T=T)
+            from ..spectrum import bdg_start # clamped to a fraction
+            search = lambda hh, f: hh.get_fermi4filling(f, nk=hh.nk, T=T)
+            bdg_fermi = BdGFermiLevel(h1, filling, search, T=T,
+                    start=lambda hh, f: bdg_start(search(hh, f), hh, f,
+                    nk=hh.nk, T=T))
 
     def callback_h(hh):
         if mu is None:
@@ -1725,6 +1729,13 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         bdg_fermi.warn(maxerror, scf.converged)
         scf.shell = bdg_fermi.shell # its fill, fired, mu and correction
 
+    if mu is None and not array_filling and not has_eh and not use_ultracell \
+            and T is not None and T > 0.:
+        # the filling the loop held, read back by the readouts
+        # (temperaturetk.occupations), before scf.dm. The ultracell and a
+        # loop at T=0 keep the rounded count, so they hold no fraction
+        scf.hamiltonian.filling = filling
+        scf.hamiltonian.filling_nk = nk
     if use_sparse_dm and not use_kpm:
         # scf.dm is a public field (Vinteraction/SzSz/SxSx/SySy's SCF
         # objects always expose a fully dense one, via densitydensity.py's

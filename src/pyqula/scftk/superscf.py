@@ -669,6 +669,14 @@ class BdGFermiLevel:
     it from all the levels of the lattice-periodic part of the electrons
     (ultracelltk.meanfield.SparseBackend.normal_compressibility).
 
+    start, if given, is a function start(h,filling) that replaces search
+    for mu_n in shift, while the compressibility keeps search. The loops
+    pass spectrum.bdg_start, the search clamped to within 20 T of the
+    level that holds a fraction of an electron, so that the shell reaches
+    that level; clamping the search itself made one of the two searches
+    of the compressibility land 20 T from the other on one level, a kappa
+    far too large.
+
     Use: shift(h,x) on each Hamiltonian before its density matrix (it sets
     h.fermi), then step(x,dm) for the offset of the next iteration, which
     also leaves the charge error N-N0 in error and the size of the step in
@@ -688,9 +696,14 @@ class BdGFermiLevel:
     gain_min = 1./64. # the smallest gain
     flip_floor = 1e-6 # smaller errors are noise, and their signs not counted
 
-    def __init__(self,h,filling,search,compressibility=None,T=0.):
+    def __init__(self,h,filling,search,compressibility=None,T=0.,
+            start=None):
         self.filling = filling
         self.search = search # search(h,filling): Fermi level of the normal state
+        # start(h,filling): the mu_n that shift writes mu = mu_n + x from,
+        # the search when None; spectrum.bdg_start clamps it to the level
+        # that holds a fraction, and compressibility keeps the search
+        self.start = search if start is None else start
         self.T = T # the temperature of search
         # (df, dmu, resolved) of the finite difference of compressibility(),
         # for the message of warn; None when kappa came from kappa_of
@@ -728,7 +741,7 @@ class BdGFermiLevel:
     def shift(self,h,x):
         """Shift h by the chemical potential mu_n + x, with x clipped to
         the window of the pairing amplitude of h"""
-        mu = self.search(h,self.filling)
+        mu = self.start(h,self.filling)
         if self.kappa is None:
             if self.kappa_of is None: self.kappa = self.compressibility(h)
             else: self.kappa = self.kappa_of(h)

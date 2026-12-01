@@ -42,6 +42,13 @@ of documentation/guide/optical-conductivity.md):
   was converged at. That rule lives in densitymatrix.default_smearing,
   not here, since it needs the Hamiltonian.
 
+A loop at a filling between two whole numbers of states leaves a level
+partly filled. The density-matrix family, the dressed spin responses and
+the real-space TDHF then take the occupations of the loop at their T, from
+the filling the loop held (h.filling, temperaturetk.occupations), so the
+level keeps its fraction at any T. The pair bases of the TDHF magnons and
+of the excitons take step occupations and refuse such a state.
+
 This module imports nothing from pyqula, so any module can use it.
 """
 

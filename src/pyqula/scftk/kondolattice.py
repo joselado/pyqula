@@ -329,6 +329,9 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
     h1 = h0.get_dense()
     h1.nk = nk # the mesh and the smearing of the loop, which the
     h1.temperature = T # observables of the converged h read it at
+    # its mu is fixed once from the bare bands, which is not a held
+    # charge, so the readouts rebuild no occupations of the loop
+    h1.filling = h1.filling_nk = None
     hop0 = h1.get_dict()
     mu = h1.get_fermi4filling(filling, nk=nk) # fixed once, from the bare bands
     V, lam = _seed(mf, len(bonds), len(pairs))

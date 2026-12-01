@@ -637,7 +637,7 @@ def magnon_matrix(h, channel="acoustic", **kwargs):
 
 def magnon_problems(h, Q=None, nk=10, V=None, channel="acoustic", nv=None,
                     nc=None, max_memory=2.0, check_su2=True, metal=False,
-                    transverse=True):
+                    transverse=True, occupations="loop"):
     """Return the list of MagnonProblem that channel asks for: one, or for
     channel='both' the acoustic and the exchange one, on the same pair
     basis.
@@ -709,7 +709,12 @@ def magnon_problems(h, Q=None, nk=10, V=None, channel="acoustic", nv=None,
     Interpreting the returned M needs the masks: its first sum(m1) rows
     are the excitation half and the remaining sum(m2) the de-excitation
     one, and those two counts differ (m2 is empty for a saturated
-    ferromagnet)."""
+    ferromagnet).
+
+    occupations: the step occupations of the mean-field loop, see
+    bsetk.pairbasis.PairBasis. The default builds them from h, and raises
+    when the loop left a level partly filled; magnon_bands_tdhf builds
+    them once for every q."""
     require_spin(h,"magnons (there is no spin to flip in a spinless "
             "Hamiltonian)")
     if h.has_eh: # before the interaction, whose shape it would not match
@@ -735,7 +740,8 @@ def magnon_problems(h, Q=None, nk=10, V=None, channel="acoustic", nv=None,
                 "and there is no spin-flip block to restrict to. Use "
                 "channel='all'" % channel)
         channel = "all"
-    pb = PairBasis(h, Q=Q, nk=nk, nv=nv, nc=nc, metal=metal)
+    pb = PairBasis(h, Q=Q, nk=nk, nv=nv, nc=nc, metal=metal,
+                   occupations=occupations)
     blocks = [] # the (m1,m2,op) of each problem
     if channel != "all":
         spin_diagonalize(pb) # make the degenerate multiplets Sz eigenstates
@@ -1051,6 +1057,9 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
     by = _check_option(by, _branch_orders, "by")
     if "channel" in kwargs: # refused here, before any q-point is solved
         kwargs["channel"] = _check_channel(kwargs["channel"])
+    if "occupations" not in kwargs: # once for every q, see PairBasis
+        from .pairbasis import step_occupations
+        kwargs["occupations"] = step_occupations(h)
     from ..klist import get_qpath
     qpath = get_qpath(h.geometry, qpath, nq, write=write) # the q-path
     def f(q):

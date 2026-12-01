@@ -353,6 +353,26 @@ the occupied set per k-point with integer occupations, while the loop
 filled the shell at the Fermi level partly. On a mesh whose loop leaves a
 partly filled shell, the TDHF metal mode is not a reference.
 
+Changed on 1 December 2026, with the occupations of the loop
+(`temperaturetk/occupations.py`, `sparse_kpm_mean_field.md`, "The
+occupations of the loop"). The converged h keeps the filling of its loop,
+and the dressed site-basis responses read the occupations of the loop at
+their T, the shell snapped to one energy and the Fermi level solved on the
+charge of the loop. So a T given by hand through the public routes no
+longer changes the charge: on the square metal at nk=30 the lowest pole of
+`h.get_magnon_bands(T=1e-4)` at q=0 and delta=1e-4 is 3.3e-8, the same as
+at the T of the loop, where it was a gap. A direct call of the kernel
+(`chitk.rpa`, `chiAB_q`) with T given keeps the Fermi level at zero, and
+there the plateau |1 - m(T)/m| stays, 5.89e-2, with m(T) now the moment
+of a copy of h without the filling of the loop: `get_vev("sz",T=delta)` of
+h itself gives m to 3e-7. The TDHF metal mode on that state now refuses,
+with a ValueError that names the partly filled shell, instead of returning
+1.78e-2. On the 6-site island at filling 0.3 the summed trace of the
+dressed `get_spinchi_full` moves by 1.2e-8 to 6.5e-8 of 107.32 under two
+spin rotations and under shifts of h by 1e-15 and 1e-13, 0.14 to 0.28 eps/T
+relative at T=1e-7, against 19 to 93 eps/T and 1e-3 for the shift by
+1e-13 before. The floor of about 0.3 eps/T stays.
+
 What was not placed in a family, and was left as it is: the topological
 invariants of response kernels (`chitk/kernelchern.py`, T=0, and
 `chitk/responsewinding.py`, T=1e-3), the Kondo routines
