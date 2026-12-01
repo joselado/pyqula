@@ -630,12 +630,18 @@ def get_filling(h,T=None,**kwargs):
     T is the temperature of the count; None takes the one a
     self-consistent h was converged at (h.temperature), and a Hamiltonian
     not produced by a self-consistent loop is counted with a step at zero
-    energy"""
+    energy. A level the loop filled in part keeps the occupation the loop
+    gave it, at any T (temperaturetk.occupations), so a state converged
+    at filling 0.3 gives 0.3 also at T=0"""
     if h.check_mode("spinful_nambu"): # Nambu
         return get_filling_spinful_nambu(h,T=T,**kwargs)
     else:
         es = np.array(eigenvalues(h,**kwargs)) # eigenvalues
-        occ = _occupations(es,_filling_temperature(h,T)) # occupations
+        T = _filling_temperature(h,T)
+        from .temperaturetk.occupations import loop_occupations
+        ref = loop_occupations(h,T) # the occupations of the loop, if any
+        if ref is not None: occ = ref.occupations(es)
+        else: occ = _occupations(es,T) # occupations
         return float(np.sum(occ))/len(es) # return filling
 
 
