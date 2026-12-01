@@ -136,10 +136,15 @@ The main keywords are:
   values. A metal needs more k-points than an insulator.
 - `tol`, `mix`: the convergence tolerance, per site, and the mixing.
 - `constraints`: terms removed from the mean field at every iteration, by
-  name. For example `["no_net_moment"]` removes the uniform exchange field,
-  the average over the sites of the spin part, so the loop cannot fall to a
-  ferromagnet and a modulated or antiferromagnetic state is kept. An
-  unknown name raises an error with the list of accepted ones.
+  name. An unknown name raises an error with the list of accepted ones.
+  For example:
+    - `"no_net_moment"`: removes the uniform exchange field, so the loop
+      cannot fall to a ferromagnet and keeps an antiferromagnetic state.
+    - `"no_magnetism"`: removes every spin part of the mean field, on the
+      sites and on the bonds.
+    - `"time_reversal"`: keeps the part even under time reversal
+      $\Theta = i\sigma_y K$, so a magnet and a loop current are removed and
+      a Kane-Mele spin-orbit term is kept; of an s-wave pairing, the real part.
 
 If the loop does not converge, the method raises an error instead of
 returning a Hamiltonian. The page [Exchange interactions](exchange.md) discusses this

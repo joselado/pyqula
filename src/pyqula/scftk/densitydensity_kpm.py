@@ -79,8 +79,10 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     kpmtk.densitymatrix_kpm.resolve_kpm_prec). fermi is a
     kpmtk.densitymatrix_kpm.LaggedFermi that shifts every Hamiltonian by
     its Fermi level, after callback_h, and whose filling error enters the
-    convergence check. kpm_radius truncates the recursion of every
-    starting orbital to the sites within that many hops
+    convergence check as a charge, times the number of states, so the
+    returned density matrix holds the requested charge to tol in total
+    whatever the floor of the field. kpm_radius truncates the recursion of
+    every starting orbital to the sites within that many hops
     (kpmtk/truncation.py), None for the full recursion. backend, for a
     sparse h0, replaces the KPM density matrix by backend.dm(h,needed),
     the ultracell states of ultracelltk.meanfield.SparseBackend, which is
@@ -187,25 +189,30 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         return scf
     ite = 0
     nsites = number_of_sites(h1) # the check is per site
+    # the filling error is per state, so the charge error of the cell is
+    # that times the number of electron states, and it is held to tol in
+    # total whatever the floor of the field (mean_field_survey.md)
+    nstates = nsites*(2 if h1.has_spin else 1)
+    def charge_error(): return fermi.error*nstates
     while True:
         scf = f(mf)
         mfnew = scf.mf
         diff = diff_mf(mfnew, mf, nsites)
         # the iterates are at the requested filling only once the Fermi
         # level stops lagging behind the mean field, see LaggedFermi
-        if fermi is not None: diff = max(diff, fermi.error)
+        if fermi is not None: diff = max(diff, charge_error())
         mf = mix_mf(mfnew, mf, mix=mix)
         if callback_mf is not None: mf = callback_mf(mf)
         if verbose>0: print("ERROR in the KPM SCF cycle",ite,diff)
         if diff<maxerror:
             scf = f(mfnew)
             # the density matrix of the unmixed mean field was built at the
-            # Fermi level of the previous Hamiltonian; when that misses the
-            # filling, one more step on the same mean field takes the Fermi
-            # level of this Hamiltonian, so the returned density matrix
-            # holds the requested charge (7.6e-5 per state off before, at
-            # tol=2e-5 on a 66-state flake)
-            if fermi is not None and fermi.error>maxerror: scf = f(mfnew)
+            # Fermi level of the previous Hamiltonian; when its charge
+            # misses tol, one more step on the same mean field takes the
+            # Fermi level of this Hamiltonian, so the returned density
+            # matrix holds the requested charge (7.6e-5 per state off
+            # before, at tol=2e-5 on a 66-state flake)
+            if fermi is not None and charge_error()>maxerror: scf = f(mfnew)
             scf.converged = True
             scf.iterations, scf.residual = ite, diff
             if write: inout.save(scf.mf, mf_file) # MF.pkl, unless write=False
