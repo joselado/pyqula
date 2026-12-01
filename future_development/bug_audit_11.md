@@ -318,7 +318,7 @@ quadrature.
   builds only rotations of angle 2 pi/n. Run after the sweep, on a spinful
   triangular lattice (Rashba 0.3, exchange 0.4 along z) and on a spinful
   honeycomb lattice with Kane-Mele 0.05 added, C3 about a site, at Gamma,
-  K and K', nocc=1 and 2: for the operation of angle 2 pi/3,
+  K and K' (nocc=1 and 2 on the triangular lattice, 2 on the honeycomb): for the operation of angle 2 pi/3,
   `symmetry_eigenvalues` gives the eigenvalues of the explicit SU(2)
   rotation exp(-i pi sz/3) to four digits everywhere, and the explicit P
   commutes with H(k) to 1.5e-15. For the operation of angle 4 pi/3 it gives
@@ -330,15 +330,30 @@ quadrature.
   same run shows that at exactly pi the sign follows the roundoff of the
   matrix: C2 built from the rotation vector, as diag(-1,-1,1), as C4 C4 or
   as C6^3 gives D = diag(-i, i), as C6^-3 or C4^-2 gives diag(i, -i), so
-  the labels +i and -i of the bands swap. `close_group` of C3 closes to 3
+  the labels +i and -i of the bands would swap (seen on the spin matrix, not
+  run through `symmetry_eigenvalues`). `close_group` of C3 closes to 3
   elements on both lattices, and the spin matrices of the group close up
   to a sign. No routine of the library is affected: `chern_mod_n` and the
   parity use `rotation_operation`, of angle 2 pi/n, and the C2 product of
   the Chern number modulo 2 does not see a sign common to all its momenta.
-  So nothing was changed in the code; the convention is now written in the
-  docstrings of `spin_matrix` and `symmetry_eigenvalues`, with the advice
-  to use the rotations of `rotation_operation` for labels with a fixed
-  sign.
+  `rotation_operation(n)` gives D = exp(-i pi sz/n) for n = 2, 3, 4, 6 and
+  the inverse for -n, so its C2 is -i sz, stable. P enters linearly in two
+  places, both checked: the Wannier induced matrix D(R,k) = W^dagger P W is
+  used only as D H D^dagger, and `topologicalsector.mirror_operator` takes
+  the mirror z -> -z, whose proper part is the exact matrix diag(-1,-1,1),
+  a rotation by exactly pi. It gets -i sz on scipy 1.18, the sign its
+  docstring states, and `tests/topology/test_spin_mirror_chern.py` asserts
+  C_M = -C_s, so a change of the axis convention of `as_rotvec` would
+  show there. `tests/symmetry/test_pointgroup.py`,
+  `tests/topology/test_symmetry_eigenvalues.py`, `test_spin_mirror_chern.py`,
+  `test_z2_3d.py` and `tests/wannier/test_symmetry_wannierization.py`: 85
+  passed. So nothing was changed in the code; the convention is now written
+  in the docstrings of `spin_matrix` and `symmetry_eigenvalues`, with the
+  advice to use the rotations of `rotation_operation` for labels with a
+  fixed sign. Left to the maintainer: whether the sign at exactly pi should
+  be made deterministic (for instance the axis with a positive first
+  nonzero component), which would change nothing for the rotations the
+  library builds.
 - Finding 6 was measured on Heterostructures only in this sweep; the Fable
   review then measured the identity on a LocalProbe with a superconducting
   tip (3e-15) and the shift of its conductance, see the next section.

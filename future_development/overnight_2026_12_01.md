@@ -138,8 +138,9 @@ At d1f1bcd4, with every repair of the night: 5390 passed, the same 7 failed, 14 
   the rotation by 4 pi/3 gets the eigenvalues of the rotation by -2 pi/3, the other lift
   of the same matrix, and at exactly pi the sign follows the roundoff of the matrix (C4^-2
   swaps the C2 labels +i and -i). Every routine of the library builds rotations of angle
-  2 pi/n, and `close_group` closes, so only the docstrings changed; the numbers are in
-  `bug_audit_11.md`.
+  2 pi/n, the mirror gets the -i sz its test asserts, and `close_group` closes, so only
+  the docstrings changed; the numbers are in
+  `bug_audit_11.md`. Open: whether to make the sign at exactly pi deterministic.
 - A central state coupled to nothing is singular in the dense Floquet inversion when a
   quasienergy lands on its level, now that the central blocks carry no broadening.
 - The three metallic `test_pairchi_gpu` cases were roundoff of the eigensolvers, made
