@@ -1089,5 +1089,6 @@ and pass after it. Of `tests/chi/test_chi_gpu.py`,
 `test_pair_basis_reroute.py`, 15 fail on the card on `e2bb317d` and 3
 after the change. The three left are the metallic case of the pair-basis
 kernel, one of them in double precision (an error of $6\times10^{-9}$
-against a tolerance of $9\times10^{-11}$), so TF32 is not their cause;
-they were not chased.
+against a tolerance of $9\times10^{-11}$), so TF32 is not their cause.
+They fail on jax's CPU backend of the workstation too, on `e2bb317d` and
+after the change alike; they were not chased.

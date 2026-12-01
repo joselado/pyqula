@@ -754,3 +754,35 @@ partly filled shell of a metal at $T=10^{-7}$, the case
 describe, and not the constraint: the constraint only removes the one way
 the free loop has out of the shell. No finding; a mesh that avoids the
 level, or a temperature, is the way to run it.
+
+### The embedding with Nambu agrees with a large ring, to an error set by delta
+
+`Embedding(h, m=defect).get_density_matrix()` of a Bogoliubov-de Gennes
+chain (Rashba 0.3, onsite $-1$, s-wave 0.3) with a magnetic impurity
+(exchange 0.8 along $z$ on one site, a Yu-Shiba-Rusinov level at 0.206),
+against the same cell in a periodic ring of 20, 40 and 80 cells
+diagonalized densely, whose density matrix has converged with the ring to
+$4\times10^{-5}$. The embedding is off by $2.1\times10^{-3}$ on entries of
+order 0.77, and the pristine chain by $1.7\times10^{-3}$ against `full_dm`
+at $n_k=400$, which agrees with the ring to $2\times10^{-8}$. The error is
+the broadening of the contour, `delta=1e-2` by default in
+`embeddingtk/embedded.get_dm`, and it goes linearly with it:
+
+| `delta` | 1e-2 (default) | 1e-4 | 1e-5 (`eps=1e-8`, `emin=-20`) |
+|---|---|---|---|
+| largest error | $2.1\times10^{-3}$ | $2.1\times10^{-5}$ | $2.1\times10^{-6}$ |
+
+`eps` does not move it. A normal gapped chain (stagger 0.9, Rashba 0.3,
+the same impurity) gives $2.5\times10^{-3}$ at the default and
+$2.5\times10^{-5}$ at `delta=1e-4`, so nothing here is specific to Nambu:
+the hole block and the anomalous block are right. In 2D, on the square
+lattice with the same terms, the embedding against tori of $10\times10$
+and $14\times14$ cells gives $1.4\times10^{-2}$ and $5.7\times10^{-3}$
+with the impurity, still falling with the torus, so the 2D number is
+bounded by the torus and not by the embedding.
+
+Whether the default `delta` of the embedded density matrix should be
+smaller is a decision, since it changes the numbers of every embedded
+mean field by up to 0.2 `delta`; the measurement is here. Finding 7 of
+`bug_audit_5.md` checked the same route at `delta=1e-3`, where the error
+is ten times smaller.

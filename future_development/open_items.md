@@ -158,17 +158,19 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
     entropies, the users of `get_dict` on an even mesh and the exciton bands
     off the mesh, a converged paired KPM loop against the exact engine, the
     jax density matrix in single precision, `constraints=["no_magnetism"]`
-    and its in-plane variants, the three 1D examples, and every BSE check of
-    the list. Three repairs: the iterative BSE solver stalled on a dense
-    cluster (its LOBPCG restarts now double in length), the single-precision
+    and its in-plane variants, the three 1D examples, the embedding with
+    Nambu, and every BSE check of the list, cRPA and `nkW>nk` included.
+    Three repairs: the iterative BSE solver stalled on a dense cluster (its
+    LOBPCG restarts now double in length), the single-precision
     products on the card ran in TF32 (screening, density matrix and spin
     response now ask for `Precision.HIGHEST`), and the velocity of a Nambu
     Hamiltonian now refuses in its own name. Two decisions came out:
     `get_mean_field_hamiltonian(V=W.get_dict())`, which three texts promise
     and no route takes, and the charge of the exact paired mean field on a
-    coarse mesh (item 4). Still not run: the embedding with Nambu, cRPA
-    against an oracle, `nkW>nk`, and the quantics solver at $n_k=32$ on a
-    spinful 2D model, which did not fit in 6 GB.
+    coarse mesh (item 4). The default `delta=1e-2` of the embedded density
+    matrix sets an error of about 0.2 `delta` (2e-3), measured and left as
+    it is. Still not run: the quantics solver at $n_k=32$ on a spinful 2D
+    model, which did not fit in 6 GB.
 19. Areas no sweep has read: most of `keldyshtk/` (`boundary.py`, `current_jax.py`,
     `floquet.py`, `quadrature.py`, the jitted RGF kernels), lines 1-800 of
     `wanniertk/wannierize.py` and the vendored `wannierpy`, lines 1-230 of
