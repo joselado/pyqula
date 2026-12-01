@@ -353,7 +353,20 @@ quadrature.
   fixed sign. Left to the maintainer: whether the sign at exactly pi should
   be made deterministic (for instance the axis with a positive first
   nonzero component), which would change nothing for the rotations the
-  library builds.
+  library builds. Settled on 1 December 2026, by the rule that a
+  convention is deterministic: at an angle within 1e-6 of pi, the
+  orthogonality tolerance of `SymmetryOperation`, `spin_matrix` takes the
+  axis with its first nonzero component (above 1e-6) positive. Flipping
+  the axis alone is what changes the lift, -i n.sigma against +i n.sigma;
+  flipping the axis and the angle together gives the same SU(2) matrix. C2
+  about z now gives -i sz built as the rotation vector about z or about -z,
+  as diag(-1,-1,1), as C4 C4, C4^-2, C6^3 and C6^-3, where C4^-2 and
+  C6^-3 gave +i sz before; in-plane and tilted C2 axes give the same
+  matrix for both signs of the axis, and the mirror z -> -z keeps -i sz
+  (`tests/symmetry/test_spin_matrix_at_pi.py`). The only rotation of the
+  library that changes is `rotation_operation(-2)`, which gave +i sz and
+  now gives -i sz, the same matrix as `rotation_operation(2)`; no routine
+  builds it. Away from pi nothing changes.
 - Finding 6 was measured on Heterostructures only in this sweep; the Fable
   review then measured the identity on a LocalProbe with a superconducting
   tip (3e-15) and the shift of its conductance, see the next section.
