@@ -170,10 +170,13 @@ already reached once.
   the superconducting tip of the guide moves, kappa 1.92 to 1.89 at
   eV=0.1375, figure not recomputed); `chiAB_q` with a q of two components
   crashed on the grid; `integration=` and the spin `channel=` read in one
-  case only. Decision: the Keldysh current is read one cell inside the left
-  lead, so with a superconducting left lead it misses the charge the
-  pairing takes there, 4.8% on an S-N chain at Delta=0.05 and 4.2% on an
-  SC-SC chain at Delta=0.1; a weak-link current is prototyped and measured.
+  case only. The Keldysh current was read one cell inside the left lead,
+  so with a superconducting left lead it missed the charge the pairing takes
+  there, 4.8% on an S-N chain at Delta=0.05 and 4.2% on an SC-SC chain at
+  Delta=0.1; after a Fable review it is read at the biased bond since 1
+  December (db135626), and the central blocks of the dense inversion carry
+  no broadening (0d065f37). The superconducting tip of the guide is stale
+  until its figure is run again.
 
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md) -- the night of 30
   November to 1 December 2026 on `open_items.md`, with the decisions taken by
