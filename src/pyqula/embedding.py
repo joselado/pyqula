@@ -468,7 +468,11 @@ nk_triangle = 100 # the tetrahedra of 3d, whose error does not grow as delta dro
 # delta=1e-2 and 3.6e-5 at 1e-3, below the 1e-4 tolerance of the contour
 # itself, at 1.6-1.8 s against 1.05 s for nk=20 everywhere (2e-4 off) and
 # 6.7 s for adaptive; cap 100 gives 4e-6 to 9e-6 at 2.6-2.9 s, and no cap
-# 1.6e-7 at 5.1 s (bug_audit_9.md #78).
+# 1.6e-7 at 5.1 s (bug_audit_9.md #78). On the spinless square metal the
+# cap 50 leaves 1.6e-5 to 5.6e-4 against the exact density, depending on
+# the filling, and at two of five fillings the adaptive contour takes 10^4
+# points, about 270 s, likely (not checked) because 8/eta jumps by one
+# point between eta=0.16 and 0.4 (bug_audit_6.md, the embedding entry).
 nk_contour_floor = 20
 nk_contour_cap = 50
 
