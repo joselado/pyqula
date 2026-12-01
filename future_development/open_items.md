@@ -152,7 +152,9 @@ each item below says its own status.
     `bug_audit_9.md`, #78.
 15. The exact mean field on the 66-state flake (V1=1, mix=0.2) stalls at a residual
     of 5e-6 per matrix entry (6.6e-4 per site) with or without a fractional charge,
-    as it did before.
+    as it did before. Since the convergence contract (1 December) it holds 16.5 electrons
+    exactly and ends in the raise of a loop held by its field, 3.8e-4 per site after
+    1000 iterations; why the field stalls is still open.
     `sparse_kpm_mean_field.md`.
 16. A fractional state converged by the normal-state mean field and read at T close
     to zero (a readout, TDHF at T=0) loses the fraction, since those round. Whether
@@ -162,6 +164,8 @@ each item below says its own status.
     its lagged Fermi level against one `tol`. On the 33-site flake at 400
     polynomials the field wanders at 1e-4 to 1e-2 per site, so a `tol` above it lets
     the charge drift by up to `tol` times the number of states. `mean_field_survey.md`.
+    Closed: the KPM loop holds the charge to `tol` in total, and since the convergence
+    contract of 1 December so do the exact and paired engines.
 
 ## Checks never run
 
@@ -315,22 +319,29 @@ maintainer's choice. Each record named below has the measurements.
 
 ## Open after the build
 
-- The whole suite, and the acceptance numbers of the occupations work, which the builder
-  did not report before it was stopped: above all the shift of h by 1e-13 in the dressed
-  spin response.
-- The KPM loop in single precision on the card: the charge has a noise floor of about
-  1e-8 per state, so at a few times 10^4 states the default tol stops only by chance.
-  Double precision as the default or a refusal below the floor (`mean_field_survey.md`).
-- The pair-basis route of the magnons keeps its own `channel=`, whose "auto" keeps both
-  spin-flip channels, so `method="pair", channel="acoustic"` is refused
-  (`magnons_tdhf.md`).
-- A callable self-energy that reads only `energy=` is taken at E while G0 is taken at
-  E + i delta, an error of order delta (7e-4 at 1e-2); the boundary embedding has it on
-  every call. And the 2D embedded density matrix of a square metal scatters from 1.6e-5
-  to 5.6e-4 with the filling, set by the contour meshes (`bug_audit_6.md`).
-- The k-space `chern(operator=)` does not check that the operator commutes.
-- A paired shell split by about 1e-4 ends at maxiter with the generic message.
-- A loop at T=0 with a fractional count keeps rounding.
+Each line says how it was closed in the afternoon of 1 December 2026.
+
+- The acceptance numbers of the occupations work. Measured on the merged code: on the
+  island at filling 0.3, seeds 0 to 3, a shift of h by 1e-13 moves Tr Im chi by 5.5e-9 to
+  4.2e-8 at most over the energies, 0.02 to 0.17 eps/T relative to the summed trace
+  107.320561 (it was 1e-3 before the occupations work), and the two rotations and the
+  shift by 1e-15 by 0.02 to 0.12 eps/T (`sparse_kpm_mean_field.md`). The whole suite is
+  in "Built in the afternoon of 1 December 2026" below.
+- The KPM loop in single precision on the card. Closed by the convergence contract:
+  single precision stays the default, and a loop whose charge stays off while the field is
+  at rest for 10 iterations raises and names `kpm_prec="double"` (`mean_field_survey.md`).
+- The pair-basis route of the magnons and its own `channel=`. Built: the same four names
+  and the same default as the TDHF magnons (`magnons_tdhf.md`).
+- A callable self-energy that reads only `energy=`. Built: it gets z + i delta, at the
+  height of the G0 it is added to. The 2D embedded density matrix of a square metal: the
+  default stays and the docstring states the error, until the timing of the candidate
+  meshes decides the rule (`bug_audit_6.md`).
+- The k-space `chern(operator=)`. Decided: no check, the docstrings say what a
+  non-commuting operator gives (`bug_audit_6.md`).
+- A paired shell split by about 1e-4. Closed by the contract: it raises with the shell
+  named, 0.5104 for 0.4 (`bug_audit_6.md`).
+- A loop at T=0 with a fractional count. Closed by the contract: it raises and asks for
+  T>0.
 
 ## Decided on 1 December 2026, after the build
 
@@ -350,7 +361,77 @@ message naming what held it. This closes:
 - the exact and paired engines, which tested only the change of the field (item 17 was
   repaired in the KPM loop alone).
 
-Not built yet.
+Built in the afternoon of 1 December 2026, see below.
+
+## Decided on 1 December 2026, in the afternoon
+
+Three items of "Open after the build" did not follow from the rules alone, since each
+changes a default output or a contract. The maintainer picked:
+
+- The k-space `chern(operator=)` accepts any operator, and the docstring says what it
+  gives. An operator that does not commute with H gives the operator-weighted Berry
+  curvature, well defined but not quantized; the valley Chern number of
+  `examples/2d/valley_chern` is the case, since the valley operator commutes with the
+  first-neighbor H only at K and K'.
+- The pair basis takes the `channel=` names of the TDHF magnons, with "acoustic" as the
+  default, so the default output of `method="pair"` moves from both spin-flip sectors to
+  the acoustic one.
+- A callable self-energy that does not name `delta` gets energy=z+i delta; one that names
+  it keeps energy=z, delta=delta. The boundary embedding follows the same rule. It follows
+  from this that the self-energy sits at the height of the G0 it is added to, in every
+  routine that adds it at real energies.
+
+## Built in the afternoon of 1 December 2026
+
+The four pieces were built by one agent each, on the branch `closures-2026-12-01`, and
+merged. The measurements are in the records named.
+
+- The convergence contract (`mean_field_survey.md`, "The convergence contract, 1
+  December 2026"). A dry run that only recorded |N-N_0| found that the typical call holds
+  its charge to 1e-9, and that 7 of 309 tests of `tests/scf` and 3 of 65 elsewhere
+  missed it; each is repaired or now asserts the raise. Every engine records `.charge`,
+  `.charge_residual` and `.held_by` on its SCF object, and `require_converged` is the one
+  place that raises, with the cause and its remedy. A loop at T=0 that misses the charge
+  raises even with a whole count: on the square-lattice Hubbard model at filling 0.25 a
+  degenerate level split by rounding gives 0.5035 for 0.5. A KPM loop of a Nambu
+  Hamiltonian at a filling (2.8e-2 off on a test) raises and asks for `fermi=`. On the
+  card, single precision at tol=1e-5 converged at 1728 and 6164 states with |N-N_0| of
+  5.2e-6 and 6.5e-6.
+- The pair-basis `channel=` (`magnons_tdhf.md`). On the Lieb ferrimagnet polarized up and
+  down, the poles of "acoustic", "exchange" and "both" equal the TDHF energies below 2.
+- The self-energy at z + i delta (`bug_audit_6.md`). On the chain of 6 sites with
+  0.8/(E-0.5+0.6i) on its ends, the error of the density matrix goes from 3.2e-3, 6.8e-4
+  and 6.9e-5 at delta 5e-2, 1e-2 and 1e-3 to 2.0e-5, 2.6e-7 and 1.8e-7, the first set by
+  the ends of the contour. A callable that names `delta` gives the same density matrix
+  bit for bit.
+- The 2D embedded density matrix (`bug_audit_6.md`). The default stays and the `get_dm`
+  docstring gives the error of a square metal at five fillings, 1.6e-5 to 5.6e-4, and its
+  cost, 2.4 s to 266 s. The candidate meshes (the cap raised or lifted, 16/eta and 24/eta
+  with no cap, a doubling mesh) are being timed against the default on the same node; if
+  one reaches about 1e-6 at all five fillings at no more than 3 times the time, it
+  becomes the default.
+- The whole suite on the merged branch: started on the afternoon of 1 December, in three
+  chunks; the result goes here when it is read.
+
+## Open after the afternoon
+
+- The timing of the candidate contour meshes of the 2D embedded density matrix, above.
+  The profile found three quarters of the time in `htk.kchain.kchain`, which builds the
+  multicell form of H at every k-point; building it once before the loop gives the same
+  numbers and is not timed.
+- The default frequency grids of the pair route go below zero (-1 to 1 for
+  `pair_rpa_poles`, -3 to 3 for `method="rpa"`), so "acoustic" also shows the exchange
+  magnons of a ferrimagnet with a minus sign. The docstrings and the guide say it.
+- The new test of the two magnon routes on a saturated ferromagnet uses the U=10 chain at
+  half filling, which is not stable (a magnon at -0.39 at q=1/4); a stable ferromagnet
+  was not found in the time.
+- The quasi-Newton solvers of a paired loop have no charge term, so they can end with
+  |N-N_0| of about kappa times `tol` and the message of a slow loop. Not measured.
+- Not measured on the card: the single-precision KPM loop at 25,000 states, where the
+  noise floor should make it raise.
+- The reference of the nonunitarity test was re-recorded at nk=8, -0.00674967, far from
+  converged in the mesh (-0.00059 at nk=12); the test compares two seeds, not the
+  physics.
 
 ## Pending decisions
 

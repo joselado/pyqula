@@ -901,7 +901,11 @@ follows the charge and not an energy offset.
   107.32056 at T=1e-7 and moves by 1.2e-8 to 6.5e-8 under two spin
   rotations and under shifts of h by 1e-15 and 1e-13, 0.14 to 0.28 eps/T
   relative (before: 19 to 93 eps/T, and 1.0e-3 for the shift by 1e-13). At
-  T=1e-5 the same changes are 1.6e-10 to 5.1e-10, 0.12 to 0.21 eps/T. The
+  T=1e-5 the same changes are 1.6e-10 to 5.1e-10, 0.12 to 0.21 eps/T. Measured
+  again on the merged code in the afternoon of 1 December, as the largest change over
+  the energies and not the summed one: the shift by 1e-13 moves Tr Im chi by 5.5e-9 to
+  4.2e-8, 0.02 to 0.17 eps/T relative to 107.320561, and the two rotations and the
+  shift by 1e-15 by 0.02 to 0.12 eps/T, for seeds 0 to 3. The
   bound of `tests/chi/test_spinchi_rotation.py` is now 10 eps/T relative,
   2.4e-6. The floor of about 0.3 eps/T stays; the design reads it as the
   rounding of the Curie term f(1-f)/T of the bare bubble, which the
