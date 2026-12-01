@@ -105,10 +105,12 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
         first order, delta/2pi [G(i delta) + G(-i delta) - G(emin + i delta)
         - G(emin - i delta)]. Without them the occupations were a
         Lorentzian step with tails delta/E, 2e-3 off at delta=1e-2 next to
-        a gap or a Fermi surface; with them the tails go as (delta/E)^3,
-        and the error measured at delta=1e-2 was 2e-6 to 5e-6 on chains,
-        a gapped honeycomb and a square metal (future_development/
-        bug_audit_6.md, the embedding entry). The ends cost four Green's
+        a gap or a Fermi surface; with them the tails of an isolated level
+        go as (delta/E)^3, and the error measured at delta=1e-2 was 2e-6 to
+        5e-6 on chains, a gapped honeycomb and a square metal (future_
+        development/bug_audit_6.md, the embedding entry). With a
+        self-energy the error goes as delta^2, 3e-5 at delta=1e-2 on a
+        chain with a matrix self-energy. The ends cost four Green's
         functions at the points where the semicircles end
 
     The integral runs on a contour of complex energies, which needs a

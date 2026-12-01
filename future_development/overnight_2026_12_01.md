@@ -5,7 +5,8 @@ Work on `future_development/open_items.md` while the maintainer was away, on the
 load of other jobs, so only ratios of times are meaningful. The design decisions were taken
 by a Fable agent, as the maintainer asked, and the physics changes had a second reading by
 a Fable agent that was given the diff and not the conclusion (the last three builds, the
-Keldysh read, the contour ends and the paired charge, are read at the end of the night). Each item below says what was
+Keldysh read, the contour ends and the paired charge, were read at the end of the night:
+the first two are right, the third is right as written and incomplete, see below). Each item below says what was
 measured, what changed and where the details are.
 
 ## Wrong numbers that were repaired
@@ -182,6 +183,23 @@ single-precision case of `test_excitonic_optics_gpu`, which fails in the same wa
 the night started and was not investigated.
 
 ## Open after the night
+
+- **The paired charge on a coarse mesh is repaired only at a low temperature of the Fermi
+  search** (facc6589, found by the last second reading). The widened window stops when the
+  difference of the two Fermi levels passes 1e-6, an absolute threshold, while on a level
+  that holds the window the search at temperature T returns about 1.5 T. On the triangular
+  case at nk=8 the compressibility is 0.956 at T=0 and 1e-7, and 2.4e5, 1.3e5, 1.3e4, 132
+  and 13 at T=4e-7, 1e-6, 1e-5, 1e-3, 1e-2. With T=1e-6 passed to the loop the charge is
+  again 0.5156 for 0.4 (with the new warning, "still moving"), at 1e-4 and 1e-3 the loop
+  does not converge in 1000 iterations, and at 1e-2 it holds 0.400014. Not a regression:
+  above T of about 3e-7 the old and the new code take the same path. The default T=1e-7
+  passes with a margin below 4, and the ultracell searches at T=delta, so there the window
+  only acts below about 5e-7. A threshold that scales with T, or a compressibility from
+  the levels at T=0, would close it; not decided.
+- The ends of the contour of the embedded density matrix leave an error of order delta^2
+  with a self-energy (3e-5 at delta=1e-2), and the oracle of the self-energy test now adds
+  the same end term, so no test checks the end term on that path.
+- `keldyshtk/boundary.py`, quarantined, still reads the current at the lead.
 
 - A full time-reversal projection of the mean field under a name of its own.
 - The spin sign of `pointgroup.spin_matrix` for an angle above pi, D(C3 C3) = -D(C3)^2,
