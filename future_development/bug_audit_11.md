@@ -363,10 +363,17 @@ quadrature.
   as diag(-1,-1,1), as C4 C4, C4^-2, C6^3 and C6^-3, where C4^-2 and
   C6^-3 gave +i sz before; in-plane and tilted C2 axes give the same
   matrix for both signs of the axis, and the mirror z -> -z keeps -i sz
-  (`tests/symmetry/test_spin_matrix_at_pi.py`). The only rotation of the
-  library that changes is `rotation_operation(-2)`, which gave +i sz and
-  now gives -i sz, the same matrix as `rotation_operation(2)`; no routine
-  builds it. Away from pi nothing changes.
+  (`tests/symmetry/test_spin_matrix_at_pi.py`). Of the operations the
+  library builds, two change. `find_point_group` on the spinful
+  triangular lattice finds a C2 about the in-plane axis (-0.5, 0.866, 0),
+  which gave +i n.sigma and now gives -i n.sigma, with the axis
+  (0.5, -0.866, 0); its two `symmetry_eigenvalues` labels swap, and
+  P H P^dagger does not change. And `rotation_operation(-2)` gave +i sz
+  and now gives -i sz, the matrix of `rotation_operation(2)`; no routine
+  builds it. The 11 detected and 16 closed operations of the square
+  lattice, the 7 and 8 of the honeycomb lattice and the other 16 and 23 of
+  the triangular lattice keep their spin matrix, those at pi to 2e-16.
+  Away from pi nothing changes.
 - Finding 6 was measured on Heterostructures only in this sweep; the Fable
   review then measured the identity on a LocalProbe with a superconducting
   tip (3e-15) and the shift of its conductance, see the next section.
