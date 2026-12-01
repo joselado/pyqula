@@ -1,14 +1,22 @@
 """Density matrices of embedded systems with a given selfenergy.
 
 get_dm integrates the Green's function on two semicircles, the upper one
-with delta>0 and the lower one with delta<0. The lower one needs the
-advanced selfenergy, the Hermitian conjugate of the retarded one, or the
-poles of the lower function sit inside the lower contour. The oracle here
-is the real-axis integral of i(G - G^dagger)/2pi built from the object's
-own retarded Green's function, on the same energy window, which does not
-go through the lower branch at all."""
+with delta>0 and the lower one with delta<0, and closes them with two
+vertical segments at the Fermi energy and at emin. The lower semicircle
+needs the advanced selfenergy, the Hermitian conjugate of the retarded
+one, or the poles of the lower function sit inside the lower contour.
+
+The oracle shares nothing with the contour. For a constant selfenergy
+G(E) = (E - A)^-1 with A = H + Sigma a constant non-Hermitian matrix whose
+spectrum lies in the lower half plane, so the real-axis integral is exact,
+int_emin^0 (E - A)^-1 dE = log(-A) - log(emin - A), with no branch cut
+crossed since E - A keeps its spectrum in the upper half plane. A
+selfenergy c/(E - p) with p in the lower half plane is the one of a level
+at p coupled by sqrt(c), so the same formula holds for the larger matrix
+with that level, projected on the system."""
 import numpy as np
 import pytest
+import scipy.linalg as sla
 
 from pyqula import geometry
 from pyqula import embedding
@@ -18,22 +26,44 @@ DELTA = 5e-2
 EMIN = -10.
 
 
-def _realaxis_rho(gr, emin=EMIN, npanel=200, ng=16, delta=DELTA):
-    """rho = int_emin^0 dE i(G(E) - G(E)^dagger)/2pi, composite
-    Gauss-Legendre, from the retarded Green's function gr(E) at the height
-    delta, plus the two vertical ends that get_dm adds to close its
-    contour, delta/2pi [(G + G^dagger)(0) - (G + G^dagger)(emin)], also
-    from the retarded function alone"""
+def _exact_rho(A, n, emin=EMIN):
+    """rho = int_emin^0 dE i(G - G^dagger)/2pi on the first n indices,
+    G(E) = (E - A)^-1, from the matrix logarithm"""
+    assert np.max(np.linalg.eigvals(A).imag) < 0. # causal, see the docstring
+    iden = np.identity(A.shape[0])
+    r = (sla.logm(-A) - sla.logm(emin*iden - A))[:n, :n]
+    return 1j*(r - r.conj().T)/(2*np.pi)
+
+
+def _with_levels(H, sites, c, p):
+    """H with one level at the complex energy p on each of sites, coupled
+    by sqrt(c), so that the selfenergy on those sites is c/(E - p)"""
+    n, m = H.shape[0], len(sites)
+    A = np.zeros((n+m, n+m), dtype=np.complex128)
+    A[:n, :n] = H
+    for j, s in enumerate(sites):
+        A[s, n+j] = A[n+j, s] = np.sqrt(c)
+        A[n+j, n+j] = p
+    return A
+
+
+def _realaxis_rho(g, delta, emin=EMIN, npanel=200, ng=16, nv=8):
+    """rho from the object's own Green's function g(E, y) at E + iy:
+    int_emin^0 dE i(G - G^dagger)/2pi at the height delta, plus the two
+    vertical segments 1/2pi int_0^delta dy (G + G^dagger), by
+    Gauss-Legendre on each segment, not by the rule of get_dm"""
     x, w = np.polynomial.legendre.leggauss(ng)
     edges = np.linspace(emin, 0., npanel+1)
     rho = 0.
     for a, b in zip(edges[:-1], edges[1:]):
         for xi, wi in zip(0.5*(x+1.)*(b-a)+a, 0.5*w*(b-a)):
-            g = np.array(gr(xi))
-            rho = rho + wi*1j*(g - g.conj().T)/(2*np.pi)
-    g0, gm = np.array(gr(0.)), np.array(gr(emin))
-    ends = (g0 + g0.conj().T) - (gm + gm.conj().T)
-    return rho + delta/(2*np.pi)*ends
+            gi = np.array(g(xi, delta))
+            rho = rho + wi*1j*(gi - gi.conj().T)/(2*np.pi)
+    x, w = np.polynomial.legendre.leggauss(nv)
+    for yi, wi in zip(0.5*(x+1.)*delta, 0.5*w*delta):
+        g0, gm = np.array(g(0., yi)), np.array(g(emin, yi))
+        rho = rho + wi*((g0 + g0.conj().T) - (gm + gm.conj().T))/(2*np.pi)
+    return rho
 
 
 def _finite_chain(n):
@@ -48,20 +78,42 @@ def _dense(m):
     return np.array(m.todense()) if hasattr(m, "todense") else np.array(m)
 
 
-@pytest.mark.parametrize("selfenergy", [1.0,
-        lambda e: 1j*0.8/(e - 0.5 + 0.6j)], # a retarded, energy-dependent one
-        ids=["constant", "callable"])
-def test_boundary_selfenergy_density_matrix_matches_the_real_axis(selfenergy):
-    """Embedding(h, selfenergy=...) used the retarded boundary selfenergy
-    -i Gamma on the lower contour too, which made the diagonal of a 6-site
-    chain 0.603 instead of 0.508 at its ends. The contour result must agree
-    with the real-axis integral and be Hermitian."""
+def _edges(n, value):
+    """value on the two end sites of a chain of n sites"""
+    return np.diag([value] + [0.]*(n-2) + [value])
+
+
+DEFAULT = 1e-2 # the default delta of get_dm and Embedding (Embedded_Hamiltonian has 1e-4)
+BOUND = 1e-6 # at delta=1e-2; the ends to first order gave 2e-5 to 3e-5
+
+
+def test_boundary_constant_selfenergy_density_matrix_is_exact():
+    """Embedding(h, selfenergy=1.0) puts -1i on the two end sites. It used
+    the retarded selfenergy on the lower contour too, which made the
+    diagonal 0.603 instead of 0.508 at the ends of the chain, and with the
+    ends of the contour to first order it was 2.4e-5 off at the default
+    delta. It must be Hermitian and equal to the exact density matrix"""
     h = _finite_chain(6)
-    eb = embedding.Embedding(h, selfenergy=selfenergy)
-    dm = np.array(eb.get_density_matrix(delta=DELTA, emin=EMIN))
-    rho = _realaxis_rho(lambda e: eb.get_gf(energy=e, delta=DELTA))
+    eb = embedding.Embedding(h, selfenergy=1.0)
+    dm = np.array(eb.get_density_matrix(emin=EMIN))
+    exact = _exact_rho(_dense(h.intra) + _edges(6, -1j), 6)
     assert np.max(np.abs(dm - dm.conj().T)) < 1e-6
-    assert np.max(np.abs(dm.T - rho)) < 1e-3
+    assert np.max(np.abs(dm.T - exact)) < BOUND
+
+
+def test_boundary_callable_selfenergy_matches_the_real_axis():
+    """The boundary embedding with a retarded, energy-dependent selfenergy.
+    It evaluates the callable at the real part of the energy only, so the
+    exact oracle does not apply (future_development/bug_audit_6.md, the
+    embedding entry); the oracle is the object's own Green's function on
+    the real axis at the height delta, closed by Gauss-Legendre on the two
+    vertical segments, not by the rule of get_dm"""
+    h = _finite_chain(6)
+    eb = embedding.Embedding(h, selfenergy=lambda e: 1j*0.8/(e - 0.5 + 0.6j))
+    dm = np.array(eb.get_density_matrix(delta=DELTA, emin=EMIN))
+    rho = _realaxis_rho(lambda e, y: eb.get_gf(energy=e, delta=y), DELTA)
+    assert np.max(np.abs(dm - dm.conj().T)) < 1e-6
+    assert np.max(np.abs(dm.T - rho)) < 1e-4
 
 
 def test_boundary_selfenergy_agrees_with_the_same_matrix_selfenergy():
@@ -73,26 +125,25 @@ def test_boundary_selfenergy_agrees_with_the_same_matrix_selfenergy():
     sigma = 0.7*_dense(eb.boundary_embedding_generator) # -0.7i on the edges
     dm2 = np.array(embed_hamiltonian(h, selfenergy=sigma).get_density_matrix(
             delta=DELTA, emin=EMIN))
-    assert np.max(np.abs(dm1 - dm2)) < 1e-3
+    assert np.max(np.abs(dm1 - dm2)) < 1e-6
 
 
-def test_complex_hermitian_selfenergy_gives_a_hermitian_density_matrix():
+def test_complex_hermitian_selfenergy_gives_the_exact_density_matrix():
     """A matrix selfenergy Lam - i Gam with Lam complex Hermitian (the shape
     of a lead selfenergy with spin-orbit coupling or a flux) was conjugated
     element-wise on the lower contour instead of Hermitian conjugated, which
     left the density matrix non-Hermitian by 0.1. It must be Hermitian and
-    agree with the real-axis integral."""
+    equal to the exact density matrix at delta=1e-2"""
     h = _finite_chain(4)
-    n = _dense(h.intra).shape[0]
     rng = np.random.default_rng(1)
-    p = rng.random((n, n))
+    p = rng.random((4, 4))
     lam = 0.4j*(p - p.T) # Hermitian and purely imaginary, so conj(lam) = -lam
     sigma = lam - 1j*np.diag([0.5, 0., 0., 0.5])
     eh = embed_hamiltonian(h, selfenergy=sigma)
-    dm = np.array(eh.get_density_matrix(delta=DELTA, emin=EMIN))
-    rho = _realaxis_rho(lambda e: eh.get_gf(energy=e, delta=DELTA))
+    dm = np.array(eh.get_density_matrix(delta=DEFAULT, emin=EMIN))
+    exact = _exact_rho(_dense(h.intra) + sigma, 4)
     assert np.max(np.abs(dm - dm.conj().T)) < 1e-6
-    assert np.max(np.abs(dm.T - rho)) < 1e-3
+    assert np.max(np.abs(dm.T - exact)) < BOUND
 
 
 def test_a_defect_with_a_boundary_selfenergy_is_refused():
@@ -146,21 +197,23 @@ def test_density_matrix_refuses_the_non_analytic_semimetal_selfenergy():
         embed_hamiltonian(h, selfenergy=se).get_density_matrix()
 
 
-def test_analytic_callable_selfenergy_density_matrix_matches_the_real_axis():
+def test_analytic_callable_selfenergy_gives_the_exact_density_matrix():
     """a callable is the retarded selfenergy, continued below the real
     axis as Sigma(z^*)^dagger, the same contract as the boundary
     embedding; before, the retarded one was used on the lower contour.
     Here Sigma(z) = Gamma 0.8/(z - 0.5 + 0.6i), with its pole in the lower
-    half plane, so analytic above it"""
+    half plane, so analytic above it, taken at the complex energy
+    E + i delta of the Green's function. It is the selfenergy of a level
+    at 0.5 - 0.6i coupled by sqrt(0.8) to each end site"""
     h = _finite_chain(6)
-    n = _dense(h.intra).shape[0]
-    gam = np.diag([1.] + [0.]*(n-2) + [1.])
-    se = lambda energy=0., **kwargs: gam*0.8/(energy - 0.5 + 0.6j)
+    p = 0.5 - 0.6j
+    se = lambda energy=0., delta=0., **kwargs: \
+            _edges(6, 1.)*0.8/(energy + 1j*delta - p)
     eh = embed_hamiltonian(h, selfenergy=se)
-    dm = np.array(eh.get_density_matrix(delta=DELTA, emin=EMIN))
-    rho = _realaxis_rho(lambda e: eh.get_gf(energy=e, delta=DELTA))
+    dm = np.array(eh.get_density_matrix(delta=DEFAULT, emin=EMIN))
+    exact = _exact_rho(_with_levels(_dense(h.intra), [0, 5], 0.8, p), 6)
     assert np.max(np.abs(dm - dm.conj().T)) < 1e-6
-    assert np.max(np.abs(dm.T - rho)) < 1e-3
+    assert np.max(np.abs(dm.T - exact)) < BOUND
 
 
 def test_boundary_embedding_refuses_a_non_analytic_callable():

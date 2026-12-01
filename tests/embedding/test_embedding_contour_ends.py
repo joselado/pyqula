@@ -3,9 +3,10 @@ delta above and below the real axis. The two vertical segments that close
 the contour, at the Fermi energy and at emin, were missing, so the
 occupations were a Lorentzian step with tails delta/E: at the default
 delta=1e-2 the density matrix was 4e-4 to 2e-3 off next to a gap or a
-Fermi surface. get_dm adds them to first order in delta, and the error at
-the default delta drops below 1e-5 on these four systems. Each test failed
-before by more than its bound of 1e-4."""
+Fermi surface. get_dm adds them by the midpoint rule, and the error at the
+default delta drops below 1e-6 on the 1d systems and below 1e-4 on the 2d
+ones, where the mesh of the contour points near the real axis sets it.
+Each test failed before by more than its bound of 1e-4."""
 import numpy as np
 
 from pyqula import geometry
@@ -13,6 +14,7 @@ from pyqula import embedding
 
 
 BOUND = 1e-4
+BOUND_1D = 1e-6 # the ends to first order gave 3.7e-6 and 2.5e-6 here
 
 
 def _dense(m):
@@ -30,7 +32,7 @@ def test_a_1d_metal_against_the_exact_density_matrix():
     d, o = 1. - k0/np.pi, -np.sin(k0)/np.pi
     exact = np.array([[d, o], [o, d]])
     dm = _dense(embedding.Embedding(h).get_density_matrix())
-    assert np.max(np.abs(dm - exact)) < BOUND
+    assert np.max(np.abs(dm - exact)) < BOUND_1D
 
 
 def _nambu_chain(imp):
@@ -64,7 +66,7 @@ def test_a_nambu_chain_with_a_magnetic_impurity_against_a_ring():
     holds the same block to 2e-8"""
     h, hd = _nambu_chain(0.8)
     dm = _dense(embedding.Embedding(h, m=hd).get_density_matrix())
-    assert np.max(np.abs(dm - _ring_dm(h, hd, 80))) < BOUND
+    assert np.max(np.abs(dm - _ring_dm(h, hd, 80))) < BOUND_1D
 
 
 def test_a_gapped_honeycomb_against_the_k_mesh():
@@ -75,14 +77,18 @@ def test_a_gapped_honeycomb_against_the_k_mesh():
     assert np.max(np.abs(dm - ref)) < BOUND
 
 
-def test_a_square_metal_against_a_fine_mesh():
-    """Square lattice, onsite 0.37: the density is the fraction of a
-    3000^2 mesh below the Fermi energy, good to about 1e-5"""
+def test_a_square_metal_against_the_exact_density():
+    """Square lattice, onsite 0.37: at each kx the occupied fraction of
+    ky is 1 - arccos(c)/pi, with c = (-0.37 - 2cos kx)/2 clipped to
+    [-1,1], and the kx integral by the midpoint rule on 10^6 points is
+    good to 1e-9. The embedding is about 5e-5 off, set by the capped mesh
+    of the contour points near the real axis (embedding.nk_contour_cap),
+    not by the ends"""
     h = geometry.square_lattice().get_hamiltonian(has_spin=False)
     h.add_onsite(0.37)
-    n = 3000
-    k = 2*np.pi*(np.arange(n) + 0.5)/n
-    c = np.cos(k)
-    density = np.mean(0.37 + 2*c[:, None] + 2*c[None, :] < 0.)
+    n = 10**6
+    kx = np.pi*(np.arange(n) + 0.5)/n # [0,pi], by the symmetry kx -> -kx
+    c = np.clip((-0.37 - 2*np.cos(kx))/2., -1., 1.)
+    density = np.mean(1. - np.arccos(c)/np.pi)
     dm = _dense(embedding.Embedding(h).get_density_matrix())
     assert abs(dm[0, 0] - density) < BOUND

@@ -101,17 +101,20 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     delta: a regulator, the height of the contour above (and below) the
         real axis, and no longer the Lorentzian broadening of the levels.
         The two semicircles run from emin to the Fermi energy at a height
-        delta, and the two vertical segments that close them are added to
-        first order, delta/2pi [G(i delta) + G(-i delta) - G(emin + i delta)
-        - G(emin - i delta)]. Without them the occupations were a
-        Lorentzian step with tails delta/E, 2e-3 off at delta=1e-2 next to
-        a gap or a Fermi surface; with them the tails of an isolated level
-        go as (delta/E)^3, and the error measured at delta=1e-2 was 2e-6 to
-        5e-6 on chains, a gapped honeycomb and a square metal (future_
-        development/bug_audit_6.md, the embedding entry). With a
-        self-energy the error goes as delta^2, 3e-5 at delta=1e-2 on a
-        chain with a matrix self-energy. The ends cost four Green's
-        functions at the points where the semicircles end
+        delta, and the two vertical segments that close them are added by
+        the midpoint rule, delta/2pi [G(i delta/2) + G(-i delta/2)
+        - G(emin + i delta/2) - G(emin - i delta/2)], whose error goes as
+        delta^3. Without the segments the occupations were a Lorentzian
+        step with tails delta/E, 2e-3 off at delta=1e-2 next to a gap or a
+        Fermi surface. At the default delta=1e-2 and eps the error
+        measured against exact density matrices was 1.6e-7 to 2.6e-7 on
+        chains with a selfenergy and about 4e-7 on two 1d crystals
+        (future_development/bug_audit_6.md, the embedding entry); the
+        ends to first order, at the height delta, gave 2e-5 to 3e-5 with
+        a selfenergy and 2.5e-6 to 3.7e-6 on the 1d crystals. In 2d
+        the default mesh of the contour points near the real axis
+        (embedding.nk_contour_cap) sets the error instead, about 5e-5 on
+        a square metal. The ends cost four Green's functions
 
     The integral runs on a contour of complex energies, which needs a
     selfenergy analytic in the upper half plane. A constant matrix is, and
@@ -119,6 +122,14 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     semimetal selfenergy -i Gamma |E|, gave entries off by 0.3 against the
     real-axis integral, and is refused (bug_audit_6.md #13). This holds for
     Embedded_Hamiltonian and for the boundary embedding of Embedding.
+    A callable is handed energy= and delta= of each point, and has to
+    return Sigma(energy + i delta) for the contour to be exact. One that
+    reads energy= alone gives Sigma(energy) next to G(energy + i delta),
+    which is not one analytic function, and the error goes as delta, 7e-4
+    at delta=1e-2 on a chain with Sigma = 0.8/(E - 0.5 + 0.6i) on its two
+    ends; the boundary embedding of Embedding hands its callable the
+    energy alone, so it has this error (bug_audit_6.md, the embedding
+    entry).
 
     An Embedding in a 3d crystal takes gf_mode="triangle" by default, since
     the tetrahedra are the only bulk Green's function there. They take the complex
@@ -147,17 +158,17 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
                 "a selfenergy analytic in the upper half plane")
     fa = lambda e: self.get_gf(energy=e,delta=delta,**kwargs) # advanced
     fr = lambda e: self.get_gf(energy=e,delta=-delta,**kwargs) # retarded
-    from ..integration import complex128contour, contour_point
+    from ..integration import complex128contour
     from ..dostk.simplexdos import keep_green_mesh
     with keep_green_mesh(): # one mesh of the tetrahedra for the contour
         Ra = complex128contour(fa,xmin=emin,xmax=0.,eps=eps,mode="upper")
         Rr = complex128contour(fr,xmin=emin,xmax=0.,eps=eps,mode="lower")
         # the two vertical ends that close the contour, at the Fermi energy
-        # (x=1) and at emin (x=0), to first order in delta, at the points
-        # where the two semicircles end, so the kept mesh serves them
-        z = lambda x,mode: contour_point(x,emin,0.,mode)[1]
-        ends = (fa(z(1.,"upper")) + fr(z(1.,"lower"))
-                - fa(z(0.,"upper")) - fr(z(0.,"lower")))
+        # and at emin, int_0^delta dy [G(E+iy) + G(E-iy)], by the midpoint
+        # rule, delta [G(E+i delta/2) + G(E-i delta/2)]
+        f = lambda e: (self.get_gf(energy=e,delta=delta/2.,**kwargs)
+                       + self.get_gf(energy=e,delta=-delta/2.,**kwargs))
+        ends = f(0.) - f(emin)
     rho = 1j*(Ra-Rr)/(2.*np.pi) # usual density matrix
     rho = rho + delta/(2.*np.pi)*ends
     return np.transpose(rho) # full_dm convention
