@@ -209,7 +209,7 @@ each item below says its own status.
     The eleventh sweep took all of them but the Wannier code and the GPU paths,
     `bug_audit_11.md`.
 
-## Decided on 1 December 2026, to build
+## Decided on 1 December 2026, built the same day
 
 The maintainer took these five, picked from a list:
 
@@ -278,6 +278,59 @@ What these rules settle:
 - Not built until a calculation needs them: the nested adaptive density matrix and the
   quantics operator in real space (`qtt_matrix_integration.md`), the binned local spin
   response (item 7) and the incremental sideband sum of `keldyshtk/boundary.py`.
+
+## Built on 1 December 2026
+
+Every decision of the two lists above and every point the rules settle was built on the
+branch `decisions-2026-12-01`, by one agent per group of files, and merged. The tests of
+each group ran on the workstation; the whole suite was not run after the merge, by the
+maintainer's choice. Each record named below has the measurements.
+
+- The paired charge (`bug_audit_6.md`): the window widens to max(1e-6, 10 T), and the
+  triangular case holds 0.4 at every T from 1e-7 to 1e-2. A level that holds the widest
+  window and a shell split by about 1e-5 raise in the final check of the loop.
+- The SHG source kernel (`qtci_shg.md`): the bins and the split of `kubosimplex.py`, at
+  the level of the direct sum on flat bands, 1.75 to 2.1 times the old time, so the
+  default.
+- The occupations of the loop (`sparse_kpm_mean_field.md`): h keeps the filling of its
+  loop and the mesh of it, `temperaturetk/occupations.py` rebuilds the occupations, and
+  the readouts, `set_filling`, the dressed spin response, TDHF and the BdG start read
+  them. The TDHF pair basis refuses a partly filled level. The design measured that the
+  rotation change of the dressed response falls from 19 to 93 eps/T to about 0.3 eps/T,
+  so a floor of that size stays.
+- `"time_reversal"` (`mean_field_survey.md`), also on a Nambu mean field, where it keeps
+  the real part of the pairing.
+- The KPM loop holds the charge to `tol` in total (`mean_field_survey.md`).
+- The gauge of the BSE groups at 1e-6, `gpu.py` asks for the highest matmul precision
+  (checked on the card), the Floquet inversion has the regulator i 1e-12,
+  `real_space_chern(operator=)` refuses an operator that does not commute with H,
+  `align_magnetism` and `generate_spin_spiral` refuse intersite or anisotropic exchange
+  channels, and `spin_matrix` at pi takes the axis with its first nonzero component
+  positive.
+- The TDHF magnons take `channel=` "acoustic", "exchange", "both" and "all"; "auto" and
+  "spinflip" are refused with their replacement (`magnons_tdhf.md`).
+- The ends of the embedded density matrix are taken to second order at no extra cost:
+  1.6e-7 to 2.6e-7 with a self-energy, against a matrix-logarithm oracle
+  (`bug_audit_6.md`).
+
+## Open after the build
+
+- The whole suite, and the acceptance numbers of the occupations work, which the builder
+  did not report before it was stopped: above all the shift of h by 1e-13 in the dressed
+  spin response.
+- The KPM loop in single precision on the card: the charge has a noise floor of about
+  1e-8 per state, so at a few times 10^4 states the default tol stops only by chance.
+  Double precision as the default or a refusal below the floor (`mean_field_survey.md`).
+- The pair-basis route of the magnons keeps its own `channel=`, whose "auto" keeps both
+  spin-flip channels, so `method="pair", channel="acoustic"` is refused
+  (`magnons_tdhf.md`).
+- A callable self-energy that reads only `energy=` is taken at E while G0 is taken at
+  E + i delta, an error of order delta (7e-4 at 1e-2); the boundary embedding has it on
+  every call. And the 2D embedded density matrix of a square metal scatters from 1.6e-5
+  to 5.6e-4 with the filling, set by the contour meshes (`bug_audit_6.md`).
+- The k-space `chern(operator=)` does not check that the operator commutes.
+- A paired shell split by about 1e-4 ends at maxiter with the generic message.
+- A loop at T=0 with a fractional count keeps rounding.
 
 ## Pending decisions
 
