@@ -104,7 +104,9 @@ def test_single_precision_loses_about_six_digits():
     with gpu_backend():
         got = ev.peigvalsh_bloch(h.get_hk_gen(), ks, eigh_prec="single")
     err = np.max(np.abs(got - cpu))
-    assert 0. < err < 1e-4*np.max(np.abs(cpu))
+    # float32 with every product at full precision; with the TF32 of the
+    # card the Bloch sum alone was 1e-3 off on a 64-orbital cell
+    assert 0. < err < 1e-5*np.max(np.abs(cpu))
 
 
 def test_a_mesh_bigger_than_one_dispatch_still_agrees():

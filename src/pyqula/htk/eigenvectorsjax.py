@@ -91,8 +91,11 @@ _REAL_DTYPES = {"single": np.float32, "double": np.float64}
 @jax.jit
 def _bloch(ms,ds,ks):
     """The Bloch sum over a whole k-mesh at once, shape (nk,n,n)"""
-    phases = jnp.exp(1j*2*jnp.pi*(ks@ds.T)) # (nk,nhop)
-    return jnp.einsum("kh,hij->kij",phases,ms)
+    # HIGHEST, since the default precision of a product on the card is
+    # TF32, which left H(k) 1e-3 off in single precision
+    hi = jax.lax.Precision.HIGHEST
+    phases = jnp.exp(1j*2*jnp.pi*jnp.matmul(ks,ds.T,precision=hi)) # (nk,nhop)
+    return jnp.einsum("kh,hij->kij",phases,ms,precision=hi)
 
 
 @jax.jit
