@@ -836,6 +836,7 @@ class LaggedFermi:
         self.T = T
         self.mu = None # the Fermi level the next Hamiltonian is shifted by
         self.error = 0.
+        self.count = None # the filling read from the last trace, if any
 
     def wants_trace(self, h):
         return not h.has_eh
@@ -854,13 +855,14 @@ class LaggedFermi:
         records its filling error, and moves the Fermi level of the next
         iteration to the Fermi level of h"""
         if not self.wants_trace(h):
-            self.error = 0.
+            self.error, self.count = 0., None
             return
         scale, mus = trace
         # the coefficients of the density matrix itself, so error is the
         # filling error of the trace of the density matrix
         count, fermi = _moment_count(scale, mus, T=self.T)
-        self.error = abs(count(0.) - self.filling)
+        self.count = count(0.) # the filling of this density matrix
+        self.error = abs(self.count - self.filling)
         self.mu = self.mu + fermi(self.filling)
 
 

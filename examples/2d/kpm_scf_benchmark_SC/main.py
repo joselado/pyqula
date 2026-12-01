@@ -26,20 +26,39 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 # npol=400, the gaps then about 9e-4 and 1.2e-2 from the exact ones.
 # With the settings below the exact gap of the swave case is 0.13002 and
 # the one of the triplet case 0.14784.
+#
+# The two engines are compared at a fixed chemical potential, fermi=.
+# At a filling the exact engine holds the charge of the paired state.
+# The KPM loop uses the Fermi level of the normal state, so at a filling
+# it misses the charge of a paired state and raises an error.
+# The chemical potential of each case comes from an exact loop at the
+# filling of the case.
 import time
 import numpy as np
-from pyqula import geometry
+from pyqula import geometry, meanfield
 
 common = dict(tol=1e-4, mix=0.5, maxiter=150, verbose=0,
               return_total_energy=True)
 
 
-def run_case(label, build_h, nk=8, npol=600, seed=None, kpm_maxerror=None,
-             **kwargs):
+def chemical_potential(build_h, filling, nk=8, seed=None, **kwargs):
+    """The chemical potential of an exact loop at this filling. On this
+    coarse mesh the triplet case does not hold its charge, so we take the
+    last iteration of its loop"""
+    if seed is not None: np.random.seed(seed)
+    scf = meanfield.VJinteraction(build_h(), filling=filling, nk=nk,
+            tol=1e-4, mix=0.5, maxiter=150, check_convergence=False,
+            **kwargs)
+    return scf.hamiltonian.fermi
+
+
+def run_case(label, build_h, fermi, nk=8, npol=600, seed=None,
+             kpm_maxerror=None, **kwargs):
     if seed is not None: np.random.seed(seed)
     h_ed = build_h()
     t0 = time.time()
-    hed, eed = h_ed.get_mean_field_hamiltonian(nk=nk, **common, **kwargs)
+    hed, eed = h_ed.get_mean_field_hamiltonian(nk=nk, fermi=fermi,
+            **common, **kwargs)
     t_ed = time.time()-t0
 
     if seed is not None: np.random.seed(seed)
@@ -48,7 +67,7 @@ def run_case(label, build_h, nk=8, npol=600, seed=None, kpm_maxerror=None,
     kpm = dict(common)
     if kpm_maxerror is not None: kpm["tol"] = kpm_maxerror
     hkpm, ekpm = h_kpm.get_mean_field_hamiltonian_kpm(nk=nk, npol=npol,
-            **kpm, **kwargs)
+            fermi=fermi, **kpm, **kwargs)
     t_kpm = time.time()-t0
 
     print(f"[2d-SC:{label}] ED  gap={hed.get_gap(): .6f}  energy={eed: .6f}  time={t_ed:6.2f}s")
@@ -73,8 +92,10 @@ def triangular_triplet():
 
 # Case 1: onsite attractive Hubbard U, conventional (swave) singlet
 # pairing, dilute filling -- as in examples/readme_examples/scf_SC
-hed_u, hkpm_u = run_case("U-swave", triangular_swave, U=-1.0, filling=0.05, mf="swave",
-        npol=1500)
+mu_u = chemical_potential(triangular_swave, 0.05, U=-1.0, mf="swave")
+print(f"[2d-SC:U-swave] chemical potential {mu_u:.6f}")
+hed_u, hkpm_u = run_case("U-swave", triangular_swave, mu_u, U=-1.0,
+        mf="swave", npol=1500)
 
 # Case 2: attractive first-neighbor V1 with a ferromagnetic exchange field,
 # unconventional (odd-parity/triplet) pairing -- as in
@@ -83,8 +104,11 @@ hed_u, hkpm_u = run_case("U-swave", triangular_swave, U=-1.0, filling=0.05, mf="
 # gap/energy: it is nonzero only for a genuinely non-unitary triplet
 # state, so matching it confirms the KPM path reproduces the unconventional
 # character of the state, not just its overall energy scale.
-hed_t, hkpm_t = run_case("V1-triplet", triangular_triplet, V1=-1.0,
-        filling=0.3, mf="random", npol=1000, seed=2, kpm_maxerror=2e-3)
+mu_t = chemical_potential(triangular_triplet, 0.3, V1=-1.0, mf="random",
+        seed=2)
+print(f"[2d-SC:V1-triplet] chemical potential {mu_t:.6f}")
+hed_t, hkpm_t = run_case("V1-triplet", triangular_triplet, mu_t, V1=-1.0,
+        mf="random", npol=1000, seed=2, kpm_maxerror=2e-3)
 d_ed = hed_t.get_dvector_non_unitarity()
 d_kpm = hkpm_t.get_dvector_non_unitarity()
 print(f"[2d-SC:V1-triplet] ED  <|d-vector non-unitarity|>={np.mean(np.abs(d_ed)):.4e}")

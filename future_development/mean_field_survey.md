@@ -339,3 +339,111 @@ choice is the maintainer's. Double precision took 1.7 times longer at 1600 state
 the consumer card, but there the overhead dominates, and this card runs float64 at
 about 1/70 of float32, so at a large size the cost is far above the 3 times of the
 rule; it was not timed.
+
+## The convergence contract, 1 December 2026
+
+The maintainer decided on 1 December: a mean-field loop is converged when its field
+changes by less than `tol` and the density matrix it returns holds the requested charge
+to `tol` in total, |N-N0| < `tol` electrons per unit cell, in every engine. A loop that
+cannot reach both raises `MeanFieldConvergenceError` with a message that names what held
+it. This replaces the per-state check of the KPM loop of `VJinteraction`, the warning of
+the paired loops and their raise without an SCF object.
+
+**What we built.** Every engine records the charge of the density matrix it returns,
+`scf.charge`, `scf.charge0` (None at a fixed `fermi=`) and `scf.charge_residual`. The
+exact engines take the trace of `scf.dm[(0,0,0)]`, the KPM loops the trace moments of
+the last expansion, since they store only the entries the interaction reads.
+`scftk/convergence.py` holds the one predicate, `check_charge`: a miss makes the loop
+not converged and sets `scf.held_by` to what held it, `"zero_temperature"` (an exact
+loop at T=0), `"kpm_single"` (the noise of the trace in single precision), `"kpm_nambu"`
+(the KPM loop of a Nambu Hamiltonian at a filling, which takes the Fermi level of the
+normal state), `"paired"` (the chemical potential of a paired state, with the message of
+`BdGFermiLevel.held_message`), `"charge"` or `"stop_file"`; None is the field.
+`require_converged` is the one raise site, it writes the remedy (`kpm_prec="double"`,
+T>0, `fermi=`, a finer `nk`, `maxiter`) and keeps the SCF object as `.scf`, so
+`check_convergence=False` also returns the object of a paired loop that misses. The
+paired plain loops hold |N-N0| itself next to the step of the offset (option (b) of
+`bug_audit_6.md`), except once the step gave up or crawls, where the loop stops on its
+field and the final check names the cause. Both KPM loops now hold the charge in total
+and take the extra step on the same mean field. In single precision they give up after
+ten iterations in a row with the field below `tol` and the charge above it. In double
+precision only the stops count, where the charge still misses after the extra step:
+counting every iteration stopped the 66-state flake of `test_fractional_filling.py` at
+`tol=3e-2` with the charge 3.6e-2 off, where the loop converges with 1.7e-4 a few
+iterations later, since a field that wanders below a loose `tol` leaves a lagged charge
+above it for a while. The message of the paired loops
+named `mu=`, which the loops refuse; it now names `fermi=`.
+
+**Dry run, before any raise.** We logged |N-N0| of every loop at the end of the loop,
+with the final-check predicate, before option (b) went into the paired loops. The
+typical call, `get_mean_field_hamiltonian(U=2.0, filling=0.15, mf="ferro")` on five
+lattices at fillings 0.15, 0.3 and 0.5, holds the charge to 1.1e-9 or better.
+
+| run | loops | tests with a loop | converged, charge missed |
+|---|---|---|---|
+| `tests/scf`, 751 passed | 571 | 309 | 7 tests: 2 exact at T=0 (5.7e-4), 1 KPM Nambu (2.8e-2), 1 paired crawl (the flat band test, which raised already), 1 paired "flips" (0.1), 2 paired "window" (3.5e-3 at `tol=1e-10`, 0.15) |
+| `tests/ultracell`, `spinon`, `kondolattice`, 272 passed | 131 | 65 | 3 tests: 2 paired ultracell loops at a tight `tol` (2.7e-11 for 1e-11, 2.7e-7 for 1e-7), 1 ultracell held by the window (0.133) |
+| 19 examples | 46 | 19 | 1: `examples/2d/kpm_scf_benchmark_SC`, its KPM Nambu loop (4.4e-3) and its exact triplet loop held by the window (7.0e-2) |
+
+Loops already not converged that also missed: 16 KPM tests that stop after a few
+iterations, 2 paired and 1 exact. `examples/1d/zigzag_ribbon_SCF` already fails in its
+field (3.6e-5 against `tol=1e-5` at 1000 iterations), before any change, and
+`examples/2d/ultracell_meanfield` crashed in the logging hook of the dry run (a mesh
+given per direction), which is repaired.
+
+**What changed in the tests.** With the contract built, `tests/scf`, `tests/ultracell`,
+`tests/spinon` and `tests/kondolattice` gave 3 failures in 1032 (run `contract-suite1`).
+The T=0 reference of `test_densitydensity_bdg_energy.py` is now checked as not converged
+with `held_by="zero_temperature"`; the KPM Nambu loop of `test_bdg_total_energy.py`
+runs with `check_convergence=False` and checks `held_by="kpm_nambu"`, since it tests the
+double counting; the ultracell state with no level at zero energy is checked as raising
+with the window of the pairing; the unit tests of `warn` became tests of `cause` and
+`held_message`. The two paired ultracell loops at a tight `tol` now converge, since the
+loop holds |N-N0| itself. `tests/scf/test_convergence_contract.py` checks the contract in
+each engine. Two reference tests trip, see below. On the final tree `tests/scf` and
+`tests/ultracell` gave 882 passed and 4 failed (run `contract-suite2`): the two
+reference tests, repaired after that copy and passing in `contract-refs` (13 passed
+with the ultracell shell file), and the KPM half of `test_fractional_filling.py`, which
+the count of the double-precision loop above stopped. After that repair every test of
+`tests/scf` that matches kpm, fractional, contract, lagged and the two reference tests
+passes, 193 tests (run `contract-kpm`); the rest of `tests/scf` and `tests/ultracell`
+was not rerun on that last change, which touches only the KPM loops.
+
+**Measured.** At T=0 an exact loop misses also with a whole count: on the square
+lattice with U=2 at filling 0.25 (32 electrons on 64 k-points) it holds 0.5035 and
+0.4740 for 0.5 in the spinful and the density-density engines, since the steps split a
+level degenerate at the Fermi energy by the rounding of its energies; at filling 0.15
+(19.2 electrons) 0.2909 and 0.3066 for 0.3. So every miss of an exact loop at T=0 is
+named `"zero_temperature"`, with the message for a whole count or for a fraction. The KPM
+loops in double precision hold 33.6 electrons on an 84-state island to 9e-6 at
+`tol=1e-5` and to 9e-8 at `tol=1e-7`; on the CPU in single precision a 432-state island
+holds 5.4e-8 at `tol=1e-7`, so the floor is not reached there. On the card, in single
+precision (the default) at `tol=1e-5`, npol=200, spinful honeycomb islands with U=2 at
+filling 0.4: 1728 states converge in 138 iterations with |N-N0| = 5.2e-6, 6164 states in
+130 with 6.5e-6. The paired KPM chain at filling 0.4 holds 0.772 for 0.8 and raises
+`"kpm_nambu"`; at `fermi=-0.5` it converges. The exact paired triangular lattice
+(U=-1.5, filling 0.2, nk=8) holds 0.4000005 and converges.
+
+**Not checked.** The 25,000-state island on the card, where the noise of the trace is
+expected above `tol` on most iterations, was stopped by the end of the session, and the
+card run that did reach 6164 states used the code before the ten-iteration stop; so
+whether the card ends with `held_by="kpm_single"` there is not measured. That stop is
+checked only on the CPU, with a noise put in by hand. The double-precision island of
+the same size was not run. Two reference tests tripped the contract and now use a
+finer mesh: the ferromagnetic Nambu chain of
+`test_unconventional_superconductivity_ferro_chain_matches_reference` held 0.5 for 0.4
+at nk=6 (the changes of sign); at nk=20, its value before it was made coarse, it holds
+0.40000001 with the same symmetry breaking and band sums. The triplet triangular lattice
+of `test_triplet_scf_dvector_non_unitarity_matches_reference` held 0.75 for 0.6 at nk=4
+(the window); at nk=8 it holds 0.6, and the non-unitarity, re-recorded, is -0.00674967
+for seeds 0 and 1, parallel to the magnetization. It is far from converged in the mesh,
+-0.00059 at nk=12, so the test is a regression check and not a physical number. Not run
+on the built tree: the 2D `kpm_scf_benchmark_SC`, now
+compared at a fixed `fermi=` and whose header still quotes the gaps of the old run,
+`examples/0d/kpm_scf_sparse`, whose superconductor is a KPM Nambu loop at filling 0.3 and
+will raise, `examples/1d/unconventional_superconductivity`, the snippet of
+`documentation/guide/exchange.md` on superconductivity from exchange, the test files
+outside these suites that run a mean field at T=0 (in `tests/chi`, `tests/magnon`,
+`tests/embedding`, `tests/superfluid` and `tests/kondotunneling`), and the quasi-Newton
+solvers of a paired loop, which have no charge term and can end with |N-N0| of about
+kappa times `tol` and the message of a slow loop.

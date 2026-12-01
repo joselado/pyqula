@@ -105,7 +105,7 @@ def test_a_flat_band_that_holds_the_widest_window_is_refused_at_low_temperature(
     h.turn_nambu()
     np.random.seed(1)
     with pytest.raises(MeanFieldConvergenceError,
-                       match="One level of the mesh holds every filling"):
+                       match="one level of the mesh, which holds every filling"):
         h.copy().get_mean_field_hamiltonian(U=-1.5, filling=0.15,
                 mf="swave", nk=NK, T=1e-7)
     np.random.seed(1)
@@ -182,29 +182,34 @@ def _blind(window, held=None, gain=1., residual=1e-7):
     return fl
 
 
-@pytest.mark.parametrize("converged", [True, False])
-def test_a_charge_the_tolerance_cannot_see_is_refused(converged):
+def test_a_charge_the_tolerance_cannot_see_is_named():
     """the offset moved by less than tol while the charge stayed off, so
-    the step was set by a kappa far too large: refused, converged or not,
-    with what held the charge and what to do"""
-    from pyqula.scftk.convergence import MeanFieldConvergenceError
+    the step was set by a kappa far too large: the loop stops on its field
+    (charge_miss is zero), the charge makes it not converged, and the
+    message says what held the charge and what to do"""
     cases = {"a shell of levels": (0.05, 1e-5, 1e-6),
-             "One level of the mesh": (0.198, 0., 1e-6),
+             "one level of the mesh": (0.198, 0., 1e-6),
              "a larger smearing": None} # kappa given by the ultracell
     for text, window in cases.items():
-        with pytest.raises(MeanFieldConvergenceError, match=text) as e:
-            _blind(window).warn(1e-5, converged)
-        assert "nk=" in str(e.value) and "mu=" in str(e.value)
-    with pytest.raises(MeanFieldConvergenceError, match="by only 1.0e-05"):
-        _blind((0.05, 1e-5, 1e-6)).warn(1e-5, converged)
+        fl = _blind(window)
+        assert fl.blind(1e-5) and fl.charge_miss(1e-5) == 0.
+        assert fl.cause(1e-5) == "paired"
+        msg = fl.held_message()
+        assert text in msg and "nk=" in msg and "fermi=" in msg
+        assert "mu=" not in msg.replace("fermi=", "") # refused keyword
+    assert "by only 1.0e-05" in _blind((0.05, 1e-5, 1e-6)).held_message()
 
 
-def test_a_charge_held_by_something_else_still_only_warns(capsys):
-    """the window of the pairing, the changes of sign, and a step above
-    the tolerance do not come from a kappa too large"""
-    for kw in [dict(held="window"), dict(held="flips"), dict(gain=0.25),
-               dict(residual=1e-4)]:
-        _blind((0.05, 1e-5, 1e-6), **kw).warn(1e-5, True)
-        assert "holds the requested charge" in capsys.readouterr().out
-        _blind((0.05, 1e-5, 1e-6), **kw).warn(1e-5, False)
-        assert capsys.readouterr().out == ""
+def test_a_charge_held_by_something_else_is_named_too():
+    """the window of the pairing and the changes of sign hold the charge
+    whatever the loop does; a reduced gain or a step above the tolerance
+    is a loop that is still moving, whose charge the loop keeps holding"""
+    for kw, text in [(dict(held="window"), "window of the pairing"),
+                     (dict(held="flips"), "kept changing sign")]:
+        fl = _blind((0.05, 1e-5, 1e-6), **kw)
+        assert fl.cause(1e-5) == "paired" and text in fl.held_message()
+    for kw in [dict(gain=0.25), dict(residual=1e-4)]:
+        fl = _blind((0.05, 0.3, 1e-6), **kw) # the bands, not a shell
+        assert not fl.blind(1e-5) and fl.charge_miss(1e-5) == 0.115
+        assert fl.cause(1e-5) == "charge"
+        assert "larger maxiter" in fl.held_message()

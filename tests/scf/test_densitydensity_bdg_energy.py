@@ -260,7 +260,8 @@ def test_nambu_normal_state_has_the_magnetization_of_the_normal_state(
     whole charge difference sits in the spin of the star, which moves the
     magnetization by exactly that difference (mz=0.0022461 against
     0.0028164); the energy does not move, since the star is at zero
-    energy"""
+    energy. Since the convergence contract of 1 December 2026, the normal
+    loop at T=0 is not converged for that reason, and its field is"""
     nk = 64 # at nk=32 the normal state at T=0 does not converge
     out = []
     for nambu, integ in ((False, "ed"), (True, integration)):
@@ -271,7 +272,11 @@ def test_nambu_normal_state_has_the_magnetization_of_the_normal_state(
                 integration=integ, solver="broyden_mixing",
                 tol=1e-9 if integ!="qtci" else 1e-8,
                 load_mf=False, write=False, verbose=0)
-        assert scf.converged
+        if nambu: assert scf.converged
+        else: # a T=0 loop cannot hold the fraction of 2867.2 electrons, so
+            # it is not converged under the contract of scftk/convergence.py
+            assert not scf.converged and scf.held_by == "zero_temperature"
+            assert scf.residual < 1e-8 # the field itself converged
         out.append(scf)
     normal, nambu = out
     assert abs(nambu.charge_error) < 1e-10 # the charge is held

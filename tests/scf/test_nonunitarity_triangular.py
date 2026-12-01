@@ -37,9 +37,12 @@ def test_triplet_scf_dvector_non_unitarity_matches_reference(tmp_path, monkeypat
     h = g.get_hamiltonian()
     h.add_exchange([3., 3., 3.])
     h.setup_nambu_spinor()
-    h = h.get_mean_field_hamiltonian(V1=-1.0, filling=0.3, mf="random", nk=4)
+    # nk=8: at nk=4 the loop held 0.75 electrons for 0.6 (the window of
+    # the pairing), which the convergence contract refuses; the value
+    # below is re-recorded at nk=8, where both seeds 0 and 1 give it
+    h = h.get_mean_field_hamiltonian(V1=-1.0, filling=0.3, mf="random", nk=8)
     d = h.get_dvector_non_unitarity()
-    assert np.allclose(d, -0.02182528, atol=1e-4)
+    assert np.allclose(d, -0.00674967, atol=1e-4)
     # q is parallel (not antiparallel) to the magnetization
     m = np.array(h.get_magnetization())
     assert np.dot(d[0], m[0])/np.linalg.norm(d[0])/np.linalg.norm(m[0]) > 0.99

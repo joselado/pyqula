@@ -952,6 +952,27 @@ def _rot_dm(dd, R):
     return {k: np.conj(_block_rotate(np.conj(m), R)) for (k, m) in dd.items()}
 
 
+def _record_charge(scf, h, mu, filling, lagged, T, nk, engine):
+    """Record on scf the charge of the density matrix it returns, see
+    convergence.record_charge: from the trace moments of the last KPM
+    expansion when lagged read them, otherwise from the diagonal of
+    scf.dm when every electron entry of it was computed. A per-site
+    filling asks for its mean in total"""
+    from .convergence import (record_charge, dm_charge, has_full_diagonal,
+            mesh_size)
+    from .densitydensity import electron_dimension
+    nstates = electron_dimension(h)
+    count = getattr(lagged, "count", None)
+    if count is not None: charge, measure = count*nstates, "kpm"
+    elif has_full_diagonal(scf.dm, has_eh=h.has_eh):
+        charge, measure = dm_charge(scf.dm, has_eh=h.has_eh), "trace"
+    else: charge, measure = None, None
+    charge0 = None if mu is not None else float(np.mean(filling))*nstates
+    record_charge(scf, charge, charge0, T=T,
+            nkpoints=mesh_size(nk, h.dimensionality),
+            measure=measure, engine=engine)
+
+
 def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         maxerror, maxiter, T, verbose, constraints, vd=None, vz_exchange=None,
         vd_reference=None, integration="ed", scale=None, npol=None, ne=None, cores=None,
@@ -1645,6 +1666,24 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
 
     ite = 0
     nsites_check = number_of_sites(h1) # the check is per site
+    from .densitydensity import electron_dimension
+    nstates = electron_dimension(h1) # electron states per cell
+
+    def kpm_charge_error():
+        """|N-N0| per cell of the last KPM density matrix, from the trace
+        of its expansion"""
+        return lagged.error*nstates
+
+    def paired_residual():
+        """The step of the offset of the paired chemical potential and
+        |N-N0| itself, held to tol together (BdGFermiLevel.charge_miss)"""
+        return max(bdg_fermi.residual, bdg_fermi.charge_miss(maxerror))
+    kpm_lagged = use_kpm and lagged is not None
+    if kpm_lagged:
+        from .densitydensity_kpm import (kpm_single, kpm_charge_stop,
+                KPM_CHARGE_PATIENCE)
+        single = kpm_single(kpm_prec)
+    misses = 0 # KPM stops with the field at rest and the charge off
     while True:
         scf = f(mf)
         mfnew = scf.mf
@@ -1665,10 +1704,19 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                     filling_arr - scf.local_occupation)))
             diff = max(diff, occ_err)
         if use_kpm and lagged is not None:
-            # the filling error of the lagged Fermi level, see LaggedFermi
-            diff = max(diff, lagged.error)
+            # the charge error of the lagged Fermi level, its filling error
+            # times the number of states, held to tol in total as in
+            # densitydensity_kpm (see LaggedFermi)
+            if diff >= maxerror: misses = 0 # the field moves again
+            elif single and kpm_charge_error() >= maxerror: # the field at
+                # rest and, in single precision,
+                misses += 1 # the charge off, in a row (KPM_CHARGE_PATIENCE)
+                if misses >= KPM_CHARGE_PATIENCE:
+                    kpm_charge_stop(scf, ite, kpm_charge_error(), single)
+                    break
+            diff = max(diff, kpm_charge_error())
         if bdg_fermi is not None: # the charge of the paired state
-            diff = max(diff, bdg_fermi.residual)
+            diff = max(diff, paired_residual())
         mf = mix_mf(mfnew, mf, mix=mix)
         if callback_mf is not None: mf = callback_mf(mf)
         if verbose > 0: print("ERROR in the SCF cycle", ite, diff)
@@ -1712,12 +1760,24 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             elif bdg_fermi is not None:
                 # the last call moved the offset one more step, so its
                 # charge is checked again, as for the array filling above
-                if bdg_fermi.residual < maxerror:
+                if paired_residual() < maxerror:
                     scf.converged = True
                     break
             else:
-                scf.converged = True
-                break
+                # the KPM density matrix of the unmixed mean field took the
+                # Fermi level of the previous Hamiltonian; one more step on
+                # the same mean field takes that of this one, and a charge
+                # that still misses tol makes the loop go on, as in
+                # densitydensity_kpm.generic_densitydensity_kpm
+                if kpm_lagged and kpm_charge_error() > maxerror:
+                    scf = f(mfnew)
+                if not kpm_lagged or kpm_charge_error() < maxerror:
+                    scf.converged = True
+                    break
+                misses += 1
+                if misses >= KPM_CHARGE_PATIENCE:
+                    kpm_charge_stop(scf, ite, diff, single)
+                    break
         if maxiter is not None and ite >= maxiter:
             scf.converged = False
             print("No convergence has been reached in", maxiter, "iterations, stopping")
@@ -1726,7 +1786,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     scf.iterations, scf.residual = ite, diff # as reached, for the error
     if bdg_fermi is not None: # the charge of the paired state, N-N0
         scf.charge_error = bdg_fermi.error
-        bdg_fermi.warn(maxerror, scf.converged)
+        scf.fermi_held = bdg_fermi.held # what held its offset, if any
         scf.shell = bdg_fermi.shell # its fill, fired, mu and correction
 
     if mu is None and not array_filling and not has_eh and not use_ultracell \
@@ -1758,6 +1818,19 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # Vinteraction_kpm/densitydensity_kpm.py's scf.dm, which has the
         # same limitation for the same reason.
         scf.dm = get_dm(scf.hamiltonian, v_dirs, nk=nk, T=T, integration="ed")
+    _record_charge(scf, scf.hamiltonian, mu,
+            filling_arr if array_filling else filling,
+            lagged if use_kpm else None, T, nk,
+            "kpm" if use_kpm else "ultracell" if use_ultracell else
+            "paired" if bdg_fermi is not None else "exact")
+    # the convergence contract, see scftk/convergence.py: the charge of
+    # the returned density matrix is within tol of the requested one
+    from .convergence import check_charge
+    if bdg_fermi is not None:
+        check_charge(scf, bdg_fermi.cause(maxerror), bdg_fermi.held_message())
+    elif use_kpm and has_eh and mu is None: # the normal Fermi level
+        check_charge(scf, "kpm_nambu")
+    else: check_charge(scf)
 
     # total energy: sum of occupied energies plus the double-counting
     # correction for each of the three (independently-rotated) exchange
