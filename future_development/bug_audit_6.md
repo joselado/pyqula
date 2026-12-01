@@ -798,3 +798,43 @@ smaller is a decision, since it changes the numbers of every embedded
 mean field by up to 0.2 `delta`; the measurement is here. Finding 7 of
 `bug_audit_5.md` checked the same route at `delta=1e-3`, where the error
 is ten times smaller.
+
+**Decided on 1 December 2026 (Fable): keep `delta=1e-2`, and close the
+contour (43f4b217).** The error is not the broadening of the levels but
+the two vertical segments that close the contour, at the Fermi energy and
+at `emin`, which `get_dm` left out. Its two semicircles run at a height
+`delta` above and below the real axis, so the occupations were a
+Lorentzian step with tails $\delta/E$. To first order in `delta` the
+segments add
+
+$$\rho \mathrel{+}= \frac{\delta}{2\pi}\left[G(i\delta)+G(-i\delta)-G(e_{min}+i\delta)-G(e_{min}-i\delta)\right],$$
+
+and the tails go as $(\delta/E)^3$. The four Green's functions are taken at
+the points where the semicircles end, from the same closures as the
+contour, so in 3D the kept mesh serves them. `delta` is now a regulator,
+the height of the contour, and the docstring of `get_dm` says so. Measured
+by Fable, largest error of the density matrix:
+
+| System, reference | plain 1e-2 | plain 1e-3 | plain 1e-4 | ends 1e-2 | ends 1e-3 |
+|---|---|---|---|---|---|
+| 1D Nambu chain with the YSR impurity, ring of 160 cells | $2.1\times10^{-3}$ | $2.1\times10^{-4}$ | $2.1\times10^{-5}$ | $2.5\times10^{-6}$ | $1.0\times10^{-7}$ |
+| 1D metal (spinless, two sites, onsite 0.3), exact | $1.6\times10^{-3}$ | $1.6\times10^{-4}$ | $1.6\times10^{-5}$ | $3.7\times10^{-6}$ | $3.4\times10^{-7}$ |
+| the same with an onsite defect 0.7, extrapolated to $\delta=0$ | $1.4\times10^{-3}$ | $1.4\times10^{-4}$ | $1.3\times10^{-5}$ | $3.5\times10^{-6}$ | $2.1\times10^{-7}$ |
+| 2D honeycomb, mass 0.5, `get_density_matrix(nk=80)` | $1.3\times10^{-3}$ | $1.3\times10^{-4}$ | | $3.1\times10^{-6}$ | $3.1\times10^{-6}$ |
+| 2D square metal, onsite 0.37, a $3000^2$ mesh | $4.2\times10^{-4}$ | $9.2\times10^{-5}$ | | $5.4\times10^{-6}$ | $6.5\times10^{-5}$ |
+
+The square metal at `delta=1e-3` is a bound, not an error: the reference
+is good to about $10^{-5}$, and the capped mesh of the contour points close
+to the axis (`embedding.nk_contour_cap`) enters the end at the Fermi
+energy with the weight $\delta/2\pi$. The default of
+`Embedded_Hamiltonian`, `delta=1e-4`, stays. Tests:
+`tests/embedding/test_embedding_contour_ends.py`, four systems at the
+default `delta` with a bound of $10^{-4}$, which all fail on the code
+before with $1.6\times10^{-3}$, $2.1\times10^{-3}$, $1.3\times10^{-3}$ and
+$4.2\times10^{-4}$, and pass after with $3.7\times10^{-6}$,
+$2.5\times10^{-6}$, $3.1\times10^{-6}$ and $5.4\times10^{-6}$ (the 1D
+metal, the Nambu chain against a ring of 80 cells, the honeycomb against
+`nk=60`, the square metal); the oracle of
+`tests/embedding/test_embedding_selfenergy_density_matrix.py`, the
+real-axis integral at `delta=5e-2`, takes the same end term from the
+retarded function alone.
