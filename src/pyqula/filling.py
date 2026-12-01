@@ -25,11 +25,23 @@ def check_filling(filling):
 
 
 def get_fermi_energy(es,filling,fermi_shift=0.0,
-        e_reg = 1e-5 # energy regularization for fully filled/empty
-        ):
-  """Return the Fermi energy"""
+        e_reg = 1e-5, # energy regularization for fully filled/empty
+        fractional=False):
+  """Return the Fermi energy of the eigenvalues es at T=0.
+
+  fractional=False rounds the count len(es)*filling to a whole number of
+  states and cuts midway between the last full and the first empty one.
+  fractional=True keeps a count further than 1e-9 from a whole number:
+  the Fermi level is then the level that holds the fraction,
+  sorted(es)[floor(count)], which a reader fills in part
+  (temperaturetk.occupations). A whole count keeps the midpoint."""
   check_filling(filling) # complain about a meaningless filling
-  ne = len(es) ; ifermi = int(round(ne*filling)) # index for fermi
+  ne = len(es)
+  if fractional:
+      N = ne*filling
+      if abs(N-round(N))>1e-9 and 0<N<ne: # the level that holds it
+          return np.sort(es)[int(np.floor(N))] + fermi_shift
+  ifermi = int(round(ne*filling)) # index for fermi
   sorte = np.sort(es) # sorted eigenvalues
   if ifermi>=ne: return sorte[-1] + fermi_shift + e_reg
   elif ifermi==0: return sorte[0] + fermi_shift - e_reg
