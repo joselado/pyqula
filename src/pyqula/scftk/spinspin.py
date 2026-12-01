@@ -1726,10 +1726,11 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         bdg_fermi.warn(maxerror, scf.converged)
         scf.shell = bdg_fermi.shell # its fill, fired, mu and correction
 
-    if mu is None and not array_filling and not has_eh and not use_ultracell:
+    if mu is None and not array_filling and not has_eh and not use_ultracell \
+            and T is not None and T > 0.:
         # the filling the loop held, read back by the readouts
-        # (temperaturetk.occupations), before scf.dm. The ultracell keeps
-        # its rounded count, so it holds no fraction to read back
+        # (temperaturetk.occupations), before scf.dm. The ultracell and a
+        # loop at T=0 keep the rounded count, so they hold no fraction
         scf.hamiltonian.filling = filling
         scf.hamiltonian.filling_nk = nk
     if use_sparse_dm and not use_kpm:

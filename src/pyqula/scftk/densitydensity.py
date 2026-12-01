@@ -1030,9 +1030,11 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     # loop; only for the paths that actually went sparse (a dense recompute
     # would defeat the point of any other integrator)
     ds = [(0,0,0)] + [d for d in scf.v if d!=(0,0,0)] # every direction
-    if mu is None and not h.has_eh: # the filling the loop held, read back
-        # by the readouts (temperaturetk.occupations), before scf.dm so
-        # that scf.dm is what h.get_density_matrix gives
+    if mu is None and not h.has_eh and T is not None and T>0.:
+        # the filling the loop held, read back by the readouts
+        # (temperaturetk.occupations), before scf.dm so that scf.dm is what
+        # h.get_density_matrix gives. A loop at T=0 rounds the count, so it
+        # did not hold a fraction and keeps no filling
         h.filling,h.filling_nk = filling,h.nk
     if integration=="ed" and not h.has_eh:
         scf.dm = h.get_density_matrix(ds=ds,nk=h.nk,T=T)
