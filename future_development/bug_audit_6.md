@@ -395,7 +395,23 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   that does not commute with $H$ is still not compared: the two routes
   weight different objects there (the Berry curvature of the bands against
   a symmetrized product of projected positions), so their agreement is not
-  a theorem, and what to compare them against needs deciding first. On
+  a theorem, and what to compare them against needs deciding first.
+  Settled on 1 December 2026, by the rule that a routine refuses a case
+  it cannot do right: the dense and the KPM marker refuse an operator
+  whose commutator with $H$ is above $10^{-8}$ of
+  $\|H\|_F\|O\|_\infty$ (`realspace.require_commuting`). That ratio does
+  not grow with the flake and is at most 2. On a Kane-Mele flake
+  (`islands.get_geometry(name="honeycomb", n=4, nedges=4)`, $t_2=0.1$) it is exactly zero for $s_z$, $8\times10^{-16}$ for
+  $\tanh(H)$ built from the eigenvectors, and $2\times10^{-6}$,
+  $2\times10^{-4}$ and 0.20 for $s_z$ with a Rashba coupling of
+  $10^{-6}$, $10^{-4}$ and 0.1, so about twice the Rashba coupling. It is
+  0.40 for $s_z$ on the helical p-wave flake, whose real-space marker
+  weighted by $s_z$ is now refused, and zero for $\sigma_z\tau_z$ there
+  and for $s_z$ with a singlet pairing. Where it passes nothing changes:
+  the $s_z$ marker of the Kane-Mele flake is the marker of the up block
+  minus that of the down block, built with numpy from the two blocks, to
+  $8\times10^{-14}$ (`tests/topology/test_real_space_chern_commuting_operator.py`).
+  The k-space `topology.chern(operator=)` does not check. On
   the way, without an operator, a different superconductor from the one of
   the first item, the spinful Haldane model with s-wave pairing ($t_2=0.1$,
   $\Delta=0.2$, full gap 0.5, smallest $|E|$ 0.254), gave a bulk marker of 3.74 against 4.0 in k-space

@@ -49,11 +49,12 @@ The normalization, the sign and the operator= of real_space_chern are kept,
 and the value of each site is divided by its Voronoi area (site_areas).
 With the exact projector and balls that cover the flake the marker is the
 dense one to roundoff, for operator=None and for an operator that commutes
-with P. For one that does not, sz with Rashba coupling, the operator
-marker of real_space_chern itself depends on the origin of the positions,
-by terms like x0*Im(P op PYP - PYP op P)_aa, and this one takes each site
-as its origin: on a Kane-Mele flake of 104 sites with a Rashba coupling of
-0.1 the two differ by up to 0.27, against 2.6e-14 without it.
+with P. An operator that does not commute with H is refused by both
+(realspace.require_commuting): for sz with Rashba coupling the operator
+marker of real_space_chern depends on the origin of the positions, by
+terms like x0*Im(P op PYP - PYP op P)_aa, and this one takes each site as
+its origin, so on a Kane-Mele flake of 104 sites with a Rashba coupling of
+0.1 the two differed by up to 0.27, against 2.6e-14 without it.
 """
 import numpy as np
 from numba import jit
@@ -178,7 +179,7 @@ def kpm_chern_marker(h, radius=6, npol=None, kpm_radius=None,
     """
     from ..kpmtk import densitymatrix_kpm as dmk
     from ..kpmtk import truncation
-    from .realspace import site_areas
+    from .realspace import site_areas, require_commuting
     if h.dimensionality != 0:
         raise ValueError("the KPM Chern marker needs a finite (0d) "
                 "Hamiltonian, a flake, got dimensionality %r"
@@ -208,6 +209,7 @@ def kpm_chern_marker(h, radius=6, npol=None, kpm_radius=None,
     if op is not None and op.shape != h0.shape:
         raise ValueError("the operator is a %dx%d matrix and the "
                 "Hamiltonian has %d orbitals" % (op.shape + (h0.shape[0],)))
+    if op is not None: require_commuting(h0, op)
     ball = _reach(adj, radius)
     positions = np.array(h.geometry.r)[:, 0:2]
     C = np.zeros(nsites)

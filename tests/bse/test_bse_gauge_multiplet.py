@@ -86,6 +86,31 @@ def test_degenerate_window_is_still_rotated():
     assert mixed > 0.1, mixed  # a genuine rotation, not a phase
 
 
+def test_a_splitting_below_the_warning_tolerance_is_one_multiplet():
+    """Two bands closer than 1e-6, the tolerance at which pairbasis warns
+    that a window cuts a multiplet, are rotated as one multiplet. An
+    exchange of 1e-7 along x splits each doublet of the spinful chain by
+    2e-7 into Sx states, and commutes with the rest of H, so the doublet
+    spans the same space as without it: with the same trial orbitals the
+    gauged states are the same. A phase fix band by band would keep the
+    Sx states, at a distance of order one from the Sz ones."""
+    from pyqula.bsetk.gauge import fix_gauge
+    h0 = gapped_ionic_chain()
+    h1 = gapped_ionic_chain()
+    h1.add_exchange([1e-7, 0., 0.])
+    raw0, raw1 = PairBasis(h0, nk=8), PairBasis(h1, nk=8)
+    groups = [raw0.vbands, raw0.cbands]
+    vb = list(raw1.vbands)
+    split = np.abs(raw1.ek[:, vb[1]] - raw1.ek[:, vb[0]])
+    assert np.all(split > 1e-7) and np.all(split < 1e-6) # between 1e-8 and 1e-6
+    trials = default_trials(raw0.ck, groups)
+    w0 = fix_gauge(raw0.ck, groups, mode="projection", trials=trials,
+                   ek=raw0.ek)
+    w1 = fix_gauge(raw1.ck, groups, mode="projection", trials=trials,
+                   ek=raw1.ek)
+    assert np.max(np.abs(w1 - w0)) < 1e-8
+
+
 def test_qtt_default_gauge_matches_iterative():
     """solver="qtt" turns the projection gauge on by default, so on a
     model with non-degenerate bands in a window it returned a lowest

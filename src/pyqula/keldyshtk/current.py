@@ -88,10 +88,16 @@ from .quadrature import adaptive_quad_batch
 # delta=1e-3 with the bath on every block, and by -1.0e-3 with the bath on
 # the lead cells only. So the dense inversion puts no broadening at all on
 # the central blocks, neither i*delta nor its lesser part, as the S-matrix
-# path of a LocalProbe does. A central state coupled to nothing is then
-# singular where a quasienergy lands on its level. The current is read at
+# path of a LocalProbe does. Only a regulator i*_CENTRAL_REGULATOR stays
+# there, with no lesser part, so that a central state coupled to nothing
+# is not singular where a quasienergy lands on its level: its retarded
+# Green's function is then 1/(i*1e-12), and it carries no current, since
+# no lesser self-energy reaches it. On a state coupled to the leads it is
+# an empty bath of rate 1e-12, and it moves the current by about 1e-12
+# over the width the leads give the state. The current is read at
 # the biased bond (_weak_link_terms_jit), and the bath of block 0 is one of
 # the two terms that move the read of the left lead there.
+_CENTRAL_REGULATOR = 1e-12
 
 
 def _fermi_scalar(e, temperature=0.):
@@ -606,10 +612,14 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
     sL = slice((nb-2)*ns*dim, (nb-1)*ns*dim)
     sR = slice((nb-1)*ns*dim, nb*ns*dim)
     tauzs = np.kron(np.eye(ns), tauz)
+    # the rows of the central blocks, between the two lead cells
+    central = np.arange(ns*dim, (nb-1)*ns*dim)
     out = np.empty(nq, dtype=np.float64)
     for iq in range(nq):
-        # the central blocks carry no broadening: see _sink_lesser
+        # the central blocks carry no broadening, only a regulator with no
+        # lesser part: see _sink_lesser
         A = quasienergies[iq]*iden - H
+        A[central, central] += 1j*_CENTRAL_REGULATOR
         SigLess = np.zeros((ntot, ntot), dtype=np.complex128)
         for isb in range(ns):
             e = es2d[iq, isb]

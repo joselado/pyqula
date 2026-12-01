@@ -306,6 +306,25 @@ quasienergy lands on its level (`LinAlgError`, `fable_runs/wl4.py`), and an
 S-dot-S junction at c=0.02 is not converged in the panels of the fixed
 quadrature.
 
+Decided on 1 December 2026 for the first of the two: the dense inversion
+adds a regulator i 1e-12 on the central blocks (`_CENTRAL_REGULATOR`), with
+no lesser part. A state coupled to nothing then has a retarded Green's
+function of 1/(i 1e-12) on its level and no lesser one, so it carries no
+current; on a state coupled to the leads it is an empty bath of rate
+1e-12. `tests/keldysh/test_floquet_central_regulator.py` checks both. The
+spinful Nambu chain in the normal state splits into the two sectors
+(c_up, c^dag_dn) and (c_dn, -c^dag_up), related by the spin flip, so each
+carries half of the current. With the second sector of a dot at level
+0.05 cut from both leads, the integrand at the quasienergy 0.05, on the
+level of the cut sector, is finite and half of the integrand of the dot
+with both sectors coupled, to the last bit (0.5432 against 1.0864, and
+the same at 0.05+1e-13 and at 0.093); it raised `LinAlgError` before. The
+whole current with the cut sector is 0.5 of the full one. On the dot of
+`test_floquet_central_broadening.py` (c=0.1, delta=1e-3, V=0.3, fixed
+quadrature, nmax=3), the current with the regulator and with it set to
+zero is 0.318209496 in both, a relative difference of 7.1e-12. `tests/keldysh`:
+172 passed.
+
 ## Candidates, seen by reading or run only in part
 
 - `symmetrytk/pointgroup.py:71` (`spin_matrix`): the spin rotation is built
@@ -353,7 +372,27 @@ quadrature.
   fixed sign. Left to the maintainer: whether the sign at exactly pi should
   be made deterministic (for instance the axis with a positive first
   nonzero component), which would change nothing for the rotations the
-  library builds.
+  library builds. Settled on 1 December 2026, by the rule that a
+  convention is deterministic: at an angle within 1e-6 of pi, the
+  orthogonality tolerance of `SymmetryOperation`, `spin_matrix` takes the
+  axis with its first nonzero component (above 1e-6) positive. Flipping
+  the axis alone is what changes the lift, -i n.sigma against +i n.sigma;
+  flipping the axis and the angle together gives the same SU(2) matrix. C2
+  about z now gives -i sz built as the rotation vector about z or about -z,
+  as diag(-1,-1,1), as C4 C4, C4^-2, C6^3 and C6^-3, where C4^-2 and
+  C6^-3 gave +i sz before; in-plane and tilted C2 axes give the same
+  matrix for both signs of the axis, and the mirror z -> -z keeps -i sz
+  (`tests/symmetry/test_spin_matrix_at_pi.py`). Of the operations the
+  library builds, two change. `find_point_group` on the spinful
+  triangular lattice finds a C2 about the in-plane axis (-0.5, 0.866, 0),
+  which gave +i n.sigma and now gives -i n.sigma, with the axis
+  (0.5, -0.866, 0); its two `symmetry_eigenvalues` labels swap, and
+  P H P^dagger does not change. And `rotation_operation(-2)` gave +i sz
+  and now gives -i sz, the matrix of `rotation_operation(2)`; no routine
+  builds it. The 11 detected and 16 closed operations of the square
+  lattice, the 7 and 8 of the honeycomb lattice and the other 16 and 23 of
+  the triangular lattice keep their spin matrix, those at pi to 2e-16.
+  Away from pi nothing changes.
 - Finding 6 was measured on Heterostructures only in this sweep; the Fable
   review then measured the identity on a LocalProbe with a superconducting
   tip (3e-15) and the shift of its conductance, see the next section.

@@ -44,6 +44,14 @@ _PAULI = {
     "z": np.array([[1, 0], [0, -1]], dtype=complex),
 }
 
+# An angle within this of pi is a rotation by pi, and an axis component
+# below it is zero. It is the orthogonality tolerance of SymmetryOperation:
+# as_rotvec takes the angle from the largest quaternion component, so an
+# error of 1e-6 in the matrix moves the angle and the axis by about 1e-6,
+# while the operations of a point group are pi apart from any other angle
+# by at least pi/3.
+_PI_TOL = 1e-6
+
 
 class SymmetryOperation:
     """A single point-group operation: an orthogonal 3x3 Cartesian
@@ -79,15 +87,22 @@ class SymmetryOperation:
         double-group ambiguity. The sign taken is that of the rotation by
         an angle between -pi and pi (``as_rotvec``), so the matrix of a
         rotation by 4 pi/3 gets the spin matrix of the rotation by
-        -2 pi/3, which is -D(C3)^2, and at an angle of exactly pi the sign
-        follows the roundoff of the matrix (C4^-2 gives -D(C2)). P H P^dagger
-        does not see the sign."""
+        -2 pi/3, which is -D(C3)^2. A rotation by exactly pi about n and
+        about -n is the same 3x3 matrix with spin matrices -i n.sigma and
+        +i n.sigma, so there the axis is taken with its first nonzero
+        component positive: C2 about z gets -i sz however its matrix was
+        built (C4 C4, C4^-2, C6^3 or diag(-1,-1,1)), and so does the mirror
+        z -> -z. P H P^dagger does not see the sign."""
         proper = np.linalg.det(self.matrix) * self.matrix
         rotvec = Rotation.from_matrix(proper).as_rotvec()
         angle = np.linalg.norm(rotvec)
         if angle < 1e-10:
             return np.eye(2, dtype=complex)
         axis = rotvec / angle
+        if abs(angle - np.pi) < _PI_TOL: # the sign of the axis is free
+            angle = np.pi
+            first = axis[np.argmax(np.abs(axis) > _PI_TOL)]
+            if first < 0.: axis = -axis
         nsigma = axis[0] * _PAULI["x"] + axis[1] * _PAULI["y"] + axis[2] * _PAULI["z"]
         return np.cos(angle / 2) * np.eye(2, dtype=complex) - 1j * np.sin(angle / 2) * nsigma
 

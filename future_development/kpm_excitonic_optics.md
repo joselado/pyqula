@@ -137,6 +137,20 @@ and the SHG 3e-6 to 4.5e-6 on both. The absorption errors of the table above (1.
 upper bounds until measured again on the card; the guide quotes them as "up to 5e-5".
 The test bound of single precision went from 1e-4 to 3e-5, so a product left in TF32 fails it.
 
+Later the same day, decided by the maintainer: `gpu.py` sets
+`jax_default_matmul_precision="highest"` next to `jax_enable_x64`, so a float32 product
+written without `precision=` is in full float32 too, and the explicit `Precision.HIGHEST` of
+each module stays. Checked on the A2000 (jax 0.11.0) with a copy of the tree in which the three
+products above had their `precision=` removed. With the option the config reads back as
+"highest", the linear response is 4.6e-6 (spinless) and 1.2e-6 (spinful) away from the CPU
+route, the numbers of the explicit precision, and `test_excitonic_optics_gpu.py` passes, 7 of
+7. With the option removed as well it is 7.7e-5 and 1.25e-4 again, and the two
+single-precision cases of the test fail on their bound. On a 300x300 complex product on the
+card the complex64 error is 5.1e-7 with the option and 2.9e-4 with the default or with TF32,
+while the float64 product is the same to the last bit in the three settings (error 1.9e-15).
+The option is read when a function is traced, and every jax module of the package imports
+`gpu.py` before it traces anything.
+
 ## What was measured
 
 The timings recorded here first (31 s at nk=36 and 104 s at nk=60 for the MoS2 SHG below) were

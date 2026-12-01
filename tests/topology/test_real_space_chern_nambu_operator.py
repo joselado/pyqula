@@ -87,11 +87,13 @@ def test_the_spin_sector_marker_of_a_flake_matches_k_space(mu):
     assert abs(hk.get_chern(nk=20)) < 1e-6
     assert abs(hk.get_chern(operator="sz", nk=20)) < 1e-6
     (_, c0) = topology.real_space_chern(h, write=False)
-    (_, cs) = topology.real_space_chern(h, operator=h.get_operator("sz"),
-            write=False)
-    # on the flake they are zero up to its size, 1e-3 at L = 16
+    # on the flake it is zero up to its size, 1e-3 at L = 16
     assert abs(_bulk(h, c0, L)) < 1e-2
-    assert abs(_bulk(h, cs, L)) < 1e-2
+    # the equal-spin pairing does not conserve the physical spin, so the
+    # real-space marker refuses it
+    with pytest.raises(ValueError, match="does not commute"):
+        topology.real_space_chern(h, operator=h.get_operator("sz"),
+                write=False)
 
 
 def test_the_spin_sector_marker_vanishes_outside_the_band():

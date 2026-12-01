@@ -32,7 +32,9 @@ def real_space_chern(h,operator=None,write=None,mode="dense",**kwargs):
     of a region is the area-weighted average of the marker,
     sum_i c_i A_i / sum_i A_i, with A_i = site_areas(h.geometry).
 
-    - operator: restrict the marker to a subspace, as for h.get_chern()
+    - operator: restrict the marker to a subspace, as for h.get_chern();
+      it has to commute with the Hamiltonian, and one that does not is
+      refused (see require_commuting)
     - mode: "dense" diagonalizes the Hamiltonian, a cost that grows as the
       cube of the number of sites; "kpm" builds the marker of each site from
       the KPM projector around it, at a cost linear in the number of sites,
@@ -76,6 +78,7 @@ def _dense_chern(h,operator=None,**kwargs):
         C = _diagonal_of_product(A,B) - _diagonal_of_product(B,A)
     elif hasattr(operator,"get_matrix"): # restricted to a subspace
         op = operator.get_matrix()
+        require_commuting(m,op)
         C1 = A@op@B - B@A@op # compute the commutator
         C2 = A@B@op - B@op@A # compute the commutator
         C = np.diagonal((C1+C2)/2.) # average
@@ -95,6 +98,43 @@ _MODES = {"dense": _dense_chern, "kpm": _kpm_chern}
 def get_modes():
     """Names accepted as the mode of real_space_chern"""
     return list(_MODES)
+
+
+# The largest ||[H,O]||_F/(||H||_F ||O||_inf) accepted for the operator O of
+# the marker. An operator that commutes with H exactly gives zero, and one
+# built from H with roundoff, as tanh(H) from its eigenvectors, about 1e-15
+# on a flake of a few hundred orbitals, so it passes by six orders. A
+# Rashba coupling lambda_R breaks sz by about 2 lambda_R/t, and is refused
+# down to about 5e-9 t.
+COMMUTATOR_TOL = 1e-8
+
+
+def require_commuting(H,op,tol=COMMUTATOR_TOL):
+    """Raise ValueError if the operator op does not commute with the
+    matrix H of a flake, beyond tol.
+
+    The marker restricted to an operator is the Chern number of the
+    sectors of the operator, weighted by its eigenvalues, only when the
+    operator is conserved, so that the occupied states of H are eigenstates
+    of it. When it is not, as sz with a Rashba coupling, the marker depends
+    on the origin of the positions and is the Chern number of nothing.
+    The measure is ||[H,O]||_F/(||H||_F ||O||_inf), which does not grow
+    with the size of the flake and is at most 2 for a Hermitian O."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.linalg import norm
+    H,O = csr_matrix(H),csr_matrix(op)
+    scale = norm(H)*abs(O).sum(axis=1).max() # ||O||_inf, the largest row
+    if scale==0.: return # a zero operator or a zero Hamiltonian
+    ratio = norm(H@O - O@H)/scale
+    if ratio>tol:
+        raise ValueError("the operator of the Chern marker does not commute "
+            "with the Hamiltonian: ||[H,O]|| is %.1e of ||H|| ||O||, above "
+            "%.0e. The marker restricted to an operator is a Chern number "
+            "only when the operator is conserved; use one that commutes "
+            "with H, such as sz without in-plane spin terms (Rashba "
+            "coupling, an in-plane exchange), and on a Nambu Hamiltonian "
+            "sz for a singlet pairing or sigma_z tau_z for a helical "
+            "one"%(ratio,tol))
 
 
 def _diagonal_of_product(A,B):
