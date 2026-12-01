@@ -332,6 +332,26 @@ maintainer's choice. Each record named below has the measurements.
 - A paired shell split by about 1e-4 ends at maxiter with the generic message.
 - A loop at T=0 with a fractional count keeps rounding.
 
+## Decided on 1 December 2026, after the build
+
+One question closed four items of the list above. A mean-field loop is converged when
+its field changes by less than `tol` and the charge of the density matrix it returns
+is within `tol` of the requested one, $|N-N_0|<$ `tol` in total, in every engine: exact,
+KPM and paired. A loop that cannot reach both raises `MeanFieldConvergenceError` with a
+message naming what held it. This closes:
+
+- the paired shell split by about 1e-4, which ends at `maxiter` with the generic message
+  (option (b) of `bug_audit_6.md`, the test on $|N-N_0|$ itself);
+- the KPM loop in single precision on the card: single precision stays the default, and
+  a charge noise floor above `tol` raises and names `kpm_prec="double"`
+  (`mean_field_survey.md`);
+- a loop at T=0 with a fractional count: it raises and asks for T>0, instead of
+  rounding the fraction away;
+- the exact and paired engines, which tested only the change of the field (item 17 was
+  repaired in the KPM loop alone).
+
+Not built yet.
+
 ## Pending decisions
 
 None from this list. The last one, the magnons, is settled above: `align` and
