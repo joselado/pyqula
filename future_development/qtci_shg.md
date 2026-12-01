@@ -572,3 +572,107 @@ of 800 instead of 400.
   kernel on a public method for one corner. `_sigma_from_fields(kernel="simplices")` stays
   the exact reference. What would decide the port is a calculation that needs the response
   far from the resonances of nearly flat bands at a delta of 1e-6 or below.
+
+## The energy bins and the split along the Newton table (built, 1 December 2026)
+
+On 1 December 2026 the maintainer decided to port the cure of `kubosimplex.py` to the
+default source kernel. It is built, and the open item of the section above is closed.
+
+What does the kernel do now? Every term of a simplex is a sum of divided differences:
+one for a single resonance, two for the case B = A, and the pieces of the prism for a
+product (twelve on a triangle, four on a segment). Each one gets the treatment that a
+simplex gets in `kubosimplex.py`, with the numbers imported from there (`_tol = 3e-11`,
+`_budget = 1e-2`, `_rho = 0.5`, 512 energy bins, 60 moments):
+
+- A divided difference whose nodes lie within `_rho` of the distance from the center of
+  its energy bin to the frequency window goes whole to the moments of that bin.
+- For the others we bound the rounding error of the vertex form over the window. When
+  it is above `_tol` of a lower bound of the peak of the term, the nodes of the Newton
+  table that cancel too much are evaluated per frequency with the rule of the direct
+  sum (`_dd_psi`). They are chosen by `kubosimplex._split` with `_budget _tol` of that
+  peak.
+- These nodes form sets by energy bin, and far from a set they are summed through its
+  moments.
+
+The peak of a single resonance is pi/(s + pi delta), as in `kubosimplex.py`. For a
+product we take the peak of either resonance over 2 (G + s) + 4 delta, with G the
+largest distance between the two resonant energies, as in the cure of the section
+above, and every piece gets an equal share.
+
+Three helpers of `kubosimplex.py` are now shared. `_split` is the old `_decompose` for
+any number of nodes and any budget. `_add_node_moments` takes a highest order. And
+`_leaf_bound` now also bounds a cluster of order m >= K, which only the prism pieces
+have (four nodes for psi_2). For m = K and m = K+1 that bound uses the largest value
+m/S of the B-spline of the nodes, S their span. Without it a wide piece was bounded by
+1/delta, and at delta = 1e-5 64,000 whole pieces went to the sum per frequency. The
+output of `kubosimplex.py` is the same bit for bit before and after, on the Haldane
+model at nk = 96 and the layered Haldane model of the tetrahedron tests at nk = 16,
+both at delta = 1e-2 and 1e-5.
+
+The three nearly flat bands of the tests (2x2 mesh, spread r delta), relative to the
+largest value over the window, against the quadrature of every triangle. Next to it is
+the source kernel of `kubosimplex.py` on the same profile as one transition energy,
+which is the level we aimed at:
+
+| delta | spread | source kernel before | after | direct sum | kubosimplex |
+|---|---|---|---|---|---|
+| 1e-6 | 0.45 delta | 3.0e-9 | 1.4e-14 | 1.0e-14 | 8.3e-16 |
+| 1e-6 | 1 delta | 5.4e-9 | 2.1e-14 | 3.2e-15 | 3.8e-15 |
+| 1e-6 | 3 delta | 8.6e-10 | 3.0e-14 | 3.0e-14 | 2.8e-14 |
+| 1e-6 | 10 delta | 2.2e-10 | 1.8e-14 | 1.8e-14 | 1.7e-14 |
+| 1e-7 | 0.45 delta | 9.1e-8 | 2.0e-14 | 2.0e-14 | 3.7e-14 |
+| 1e-7 | 1 delta | 1.8e-7 | 5.7e-13 | 5.7e-13 | 5.7e-13 |
+| 1e-7 | 3 delta | 5.7e-9 | 6.1e-13 | 6.1e-13 | 6.2e-13 |
+| 1e-7 | 10 delta | 6.9e-10 | 1.0e-12 | 1.0e-12 | 1.0e-12 |
+
+So the default kernel is now at the level of the direct sum, and at delta = 1e-7 both are
+at the precision of the quadrature itself. On the models of the tests the source kernel
+is within 1e-14 to 2e-13 of the direct sum (two-band honeycomb at nk = 40, three-band
+triangular model at nk = 24), and 1.5e-12 on the three-site chain at nk = 300 and
+delta = 1e-5. It was 5e-11 before.
+
+The cost, as the time of `h.get_shg_conductivity(integration="triangle")` on the
+three-band model, components `xxx` and `yxy`, 66 frequencies on [0.5, 7] t, four
+threads. Old and new code ran alternately in one lock hold, and we quote the smallest
+of three calls:
+
+| nk | delta | old call (s) | new call (s) | ratio | old kernel (s) | new kernel (s) |
+|---|---|---|---|---|---|---|
+| 64 | 1e-3 | 0.125 | 0.219 | 1.75 | 0.070 | 0.167 |
+| 128 | 1e-3 | 0.478 | 0.984 | 2.06 | 0.269 | 0.769 |
+| 64 | 1e-5 | 0.111 | 0.214 | 1.93 | 0.056 | 0.159 |
+
+By the first rule of the open items (an accurate route that costs at most about 3 times
+more is the default) the new kernel is the default, and there is no switch. The time
+goes into the build: at nk = 64 the count takes 0.061 s and the write 0.052 s, against
+0.013 s and 0.015 s before. The sum per frequency is about the same as before, since the
+sets keep the nodes evaluated per frequency cheap far from them. The count decides every
+divided difference and keeps its decisions in two bytes per simplex and term (which
+pieces went to a bin, and whether the term has nodes evaluated per frequency). The write
+then decides again only the terms of the second kind, 19% of them at nk = 64 and
+delta = 1e-3. These two bytes cost about 100 MB for three bands at nk = 1024, less than
+the node coefficients.
+
+One thing about numba cost most of the time of the port. The first version did the
+decisions, the split and the walk of a divided difference in one function. It was 3.4
+to 4 times slower than the old kernel, and nothing done to the arithmetic changed that:
+a cheap bound in place of the exact one, bins as two numbers in place of an array, and a
+table walk in place of the tree. Early returns placed one after the other in a copy of
+the function showed that the code of the split alone, which the write did not even run,
+made every divided difference about 0.4 microseconds slower. The common path is now a
+few small functions called from the row loop, and the split has a function of its own
+(`_split_sources`), called only when the cheap bound fails. A separate measurement
+showed that a tuple of arrays passed to a function too large to inline costs about 1
+microsecond per call (1.63 s against 0.53 s for 2.4 million calls on four threads). The
+stacks of the walk are plain arrays for that reason, although removing the tuple alone
+did not change the time of this kernel.
+
+Four new tests check the kernels against an independent oracle, the quadrature of every
+triangle, to 1e-11 of the largest value. They cover both kernels at delta = 1e-6 and
+1e-7 and spreads from 0.45 to 10 delta; the products with B = 0 and B = A, which carry
+the factor 1/z; and windows that lie wholly off the bands. The comparison of the
+source kernel with the direct sum now covers a 1D chain as well, and its tolerance went
+from 1e-9 to 1e-12. On the old code every one of these fails for the source kernel, at
+both values of delta, and passes for the direct sum.
+
+Not done: timing tables up to nk = 1024, and a model with more bands than three.

@@ -359,9 +359,26 @@ def _sort_nodes(e,k,nv):
 @jit(nopython=True,cache=True)
 def _leaf_bound(e,lo,hi,K,harm,wlo,whi,delta):
     """m! times a bound of |psi_K[e_lo..e_hi]| over the frequencies
-    [wlo,whi], m = hi-lo < K: psi_(K-m) at the farthest frequency, and
-    -ln x at least at |x| = delta"""
+    [wlo,whi], m = hi-lo. For m < K it is psi_(K-m) at the farthest
+    frequency, and -ln x at least at |x| = delta. For m >= K, which only
+    the prism pieces of shgsimplex.py have (d+2 nodes for psi_d), m!
+    psi_K[e_lo..e_hi] is the average of psi_K^(m)(x) = (m-K)!/(z -
+    x)^(m-K+1) over a density of x on [e_lo,e_hi] (Hermite-Genocchi), a
+    B-spline whose largest value is m/S at most, S = e_hi - e_lo. With X
+    the smallest |x - z| over the window, at least delta, the average is
+    below (m-K)!/X^(m-K+1), and for m = K below (m/S) 2 ln(1 + S/X) and
+    for m = K+1 below (m/S) pi/X, the integrals of 1/|x - z| and
+    1/|x - z|^2 over the span"""
     m = hi-lo
+    if m>=K:
+        D = max(e[lo]-whi,wlo-e[hi],0.)
+        X = np.sqrt(D*D+delta*delta)
+        S = e[hi]-e[lo]
+        P = 1./X
+        for i in range(1,m-K+1): P *= i/X
+        if m==K and S>0.: P = min(P,2.*m*np.log1p(S/X)/S)
+        elif m==K+1 and S>0.: P = min(P,m*np.pi/(S*X))
+        return P
     X = max(abs(e[lo]-wlo),abs(e[hi]-whi),abs(e[lo]-whi),abs(e[hi]-wlo),
             delta)
     if m==K-1: return max(abs(np.log(X)),abs(np.log(delta)))+np.pi # -ln x
@@ -427,14 +444,25 @@ def _node_mean(e,lo,hi):
 @jit(nopython=True,cache=True)
 def _decompose(e,nv,tolc,fact,harm,wlo,whi,delta,btol,slo,shi,sco,sbu,sh,
         work):
-    """the nodes of the Newton table of K! psi_K[e], K = nv-1, that are
+    """_split of K! psi_K[e], K = nv-1, the Newton table of one simplex,
+    with btol of the peak pi/(s + pi delta) of the simplex as its budget"""
+    K = nv-1
+    return _split(e,K,K,fact[K],
+            btol*np.pi/(4.4e-16*(e[K]-e[0]+np.pi*delta)),tolc,fact,harm,
+            wlo,whi,delta,slo,shi,sco,sbu,sh,work)
+
+
+@jit(nopython=True,cache=True)
+def _split(e,n,K,f0,b0,tolc,fact,harm,wlo,whi,delta,slo,shi,sco,sbu,sh,
+        work):
+    """the nodes of the Newton table of f0 psi_K[e_0..e_n] that are
     evaluated per frequency, for a simplex whose vertex form loses more
     than _tol of its peak somewhere on [wlo,whi]. A node is numbered as in a
     binary heap, the whole simplex 1 and the children of node h, without
     its first node and without its last, 2h and 2h+1; the result has the
     bit h-1 set for every node evaluated per frequency. The rounding budget
-    of the simplex is btol of its peak, btol = _budget _tol by default,
-    in the units of _node_sum.
+    of the simplex is b0, in the units of _node_sum (_budget _tol of its
+    peak divided by eps, by default).
     Top down, a node whose vertex form stays within its budget is left in
     vertex form, a node whose two children, evaluated per frequency, would
     each stay within half of it is split with half of it for each child,
@@ -442,12 +470,11 @@ def _decompose(e,nv,tolc,fact,harm,wlo,whi,delta,btol,slo,shi,sco,sbu,sh,
     evaluated per frequency. Since the budgets of the leaves add up to that
     of the simplex, the vertex form of the rest and the rounding of the
     split nodes stay within it."""
-    K = nv-1
     top = 1
     slo[0] = 0
-    shi[0] = K
-    sco[0] = fact[K]
-    sbu[0] = btol*np.pi/(4.4e-16*(e[K]-e[0]+np.pi*delta))
+    shi[0] = n
+    sco[0] = f0
+    sbu[0] = b0
     sh[0] = 1
     code = 0
     while top>0:
@@ -682,14 +709,17 @@ def _add_moments(e,nv,C,wbar,M,j,fact,r):
 
 
 @jit(nopython=True,cache=True)
-def _add_node_moments(e,lo,hi,K,C,f,wbar,M,L,j,fact):
+def _add_node_moments(e,lo,hi,K,C,f,wbar,M,L,j,fact,korder):
     """add f psi_K[e_lo..e_hi] to the moments of bin j, of center C, to
-    the order of M, the rate _rho: with y = e - C, m = hi-lo and
+    the order of M, the rate _rho, or to korder if that is lower (the
+    moments k < korder): with y = e - C, m = hi-lo and
     u = 1/(z - C), psi_K[e_lo..e_hi] = sum_n psi_K^(m+n)(C) h_n(y)/(m+n)!,
     whose terms of order i = m+n < K are psi_(K-i)(C - z) h_n(y)/i!, kept
     in L[j,i], and of order i = K+k are k!/(k+K)! h_n(y) u^(k+1), kept in
     M[j,k]; for m = K these are the terms of _add_moments. A point source
-    has m >= 1 (a single node is a vertex source), so L[j,0] stays zero"""
+    has m >= 1 (a single node is a vertex source), so L[j,0] stays zero.
+    The recursion of k!/(k+K)! starts at k = 0 or 1, so m <= K+1, which
+    covers the prism pieces of shgsimplex.py (d+2 nodes for psi_d)"""
     m = hi-lo
     y0 = e[lo]-C
     y1 = e[lo+1]-C if m>0 else 0.
@@ -698,7 +728,7 @@ def _add_node_moments(e,lo,hi,K,C,f,wbar,M,L,j,fact):
     H0 = 1.; H1 = 1.; H2 = 1.; H3 = 1. # h_n(y_0..y_i), i = 0..3
     g = 1. # k!/(k+K)!
     for i in range(K): g /= (i+1)
-    kmax = M.shape[1]
+    kmax = min(M.shape[1],korder)
     for n in range(K-m+kmax):
         if n>0:
             H0 = y0*H0
@@ -984,7 +1014,8 @@ def _point_moments_jit(ep,tp,yp,ca,order,start,Cs,K,fact,Ms,Ls,Rs):
             i = order[q]
             m = tp[i]%_direct
             for v in range(m+1): e[v] = ep[i]+yp[i,v]
-            _add_node_moments(e,0,m,K,Cs[s],1.,ca[i],Ms,Ls,s,fact)
+            _add_node_moments(e,0,m,K,Cs[s],1.,ca[i],Ms,Ls,s,fact,
+                    Ms.shape[1])
             Rs[s] = max(Rs[s],abs(e[0]-Cs[s]),abs(e[m]-Cs[s]))
 
 

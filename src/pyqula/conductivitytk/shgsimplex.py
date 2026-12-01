@@ -96,7 +96,15 @@ from numba import jit, prange
 
 from . import kubo
 from . import shg
-from .kubosimplex import simplices
+from .kubosimplex import simplices, _merge
+# the rounding budget and the split along the Newton table of the source
+# kernel of the linear conductivity; numba's cache does not see edits in
+# another file: after a change there, clear __pycache__ or touch this file
+from .kubosimplex import _node_sum, _split, _tol, _budget
+from .kubosimplex import _add_node_moments, _orders, _bins_of, _sort_nodes
+from .kubosimplex import _point_moments_jit, _vertex_value_log
+from .kubosimplex import _rho, _nbins, _kmax
+from ..dostk.simplexdos import _fact, _harm
 from .. import parallel
 
 
@@ -423,31 +431,55 @@ def _shg_simplex_jit(sims,es,Wt,terms,omegas,delta,tol):
 #     psi_2, psi_1 and the powers of v = delta/(z - m).
 # We build the coefficients once. For one divided difference this is the
 # recursion of _dd_psi run backwards: the coefficient of the top entry
-# F[0,n] is pushed down the table to the entries it is made of, and it
-# ends either on a node, F[i,i], or on a cluster that _dd_psi does by its
-# Taylor series. The node coefficients are indexed by k-point and by node
-# type, so the simplices that share a vertex share one source, and sources
-# with exactly the same energy are merged. The terms of the cases B = 0 and
-# B = A carry a factor 1/z, kept as a second family of coefficients. Then
-# each frequency costs one sum over the sources. This is the same sum as
-# _shg_simplex_jit, term by term, with the additions in another order, the
-# pairs below in closed form, and the branch of a cluster decided on delta
-# and not per frequency.
+# F[0,n] is pushed down the Newton table to the entries it is made of
+# (_table_sources), and it ends either on a node, F[i,i], or on a cluster
+# that _dd_psi does by its Taylor series. The node coefficients
+# are indexed by k-point and by node type, so the simplices that share a
+# vertex share one source, and sources with exactly the same energy are
+# merged. The terms of the cases B = 0 and B = A carry a factor 1/z, kept
+# as a second family of coefficients. Then each frequency costs one sum
+# over the sources. This is the same sum as _shg_simplex_jit, term by
+# term, with the additions in another order, the pairs below in closed
+# form, and the branch of a cluster decided on delta and not per
+# frequency.
 #
-# That last difference costs precision, and it is not repaired here. A
-# cluster wider than _ratio delta goes to the recursion at every w, and far
-# from its mean, at a distance abs(x) much larger than its span s, the
-# recursion loses eps (abs(x)/s)^r in a divided difference of order r. At
-# the delta of an optical spectrum this is small: on the three-band model
-# of the tests at nk = 64 and delta = 1e-3 the sum is within 5e-11 of the
-# direct sum, which decides per frequency. It matters for nearly flat
-# bands at a small delta: three bands of spread delta on a 2x2 mesh at
-# delta = 1e-6 lose 9e-10 to 5e-9 of the largest value, which is 4e-4 to
-# all of the value off resonance. Summing the
-# simplices whose fixed branches cancel too much at every frequency cures
-# that, but it cost 2.6 times the old time at delta = 1e-3 for no gain
-# there, so it was not kept (future_development/qtci_shg.md). For a small
-# delta or flat bands, kernel="simplices" of _sigma_from_fields is exact.
+# That last difference costs precision. A cluster wider than _ratio delta
+# goes to the recursion, and far from its mean, at a distance abs(x) much
+# larger than its span s, the recursion loses eps (abs(x)/s)^r in a
+# divided difference of order r. For nearly flat bands at a small delta
+# this was the whole error of the kernel: three bands of spread delta on
+# a 2x2 mesh lost up to 5e-9 of the largest value at delta = 1e-6 and
+# 2e-7 at delta = 1e-7, which is 4e-4 to all of the value off resonance.
+# The cure is the one of the source kernel of kubosimplex.py, with its
+# numbers (_tol, _budget, _rho, _nbins, _kmax), applied to every divided
+# difference of a simplex and a term (one for a single resonance, two for
+# the case B = A, the pieces of the prism for a product):
+#   a divided difference whose nodes are within _rho of the distance from
+#     the center of its energy bin to the frequency window goes whole to
+#     the moments of that bin (_binned), whose expansion converges at
+#     every frequency of the window and cancels nothing;
+#   for the others we bound the rounding error of the vertex form over the
+#     window (kubosimplex._node_sum, first with no logarithm, _quick_sum),
+#     and when it is above _tol of the peak of the term, the nodes of the
+#     Newton table that cancel too much are evaluated per frequency with
+#     the rule of the direct sum, _dd_psi, chosen by kubosimplex._split
+#     with _budget _tol of that peak, and the rest of the table is read
+#     from the top as a binary tree, as in kubosimplex.py (_split_sources);
+#   the nodes evaluated per frequency form sets, by energy bin, with the
+#     moments of each set around its center, and far from a set its nodes
+#     are summed through these moments (kubosimplex._point_moments_jit).
+# The peak is a lower bound: pi/(s + pi delta) for a single resonance of
+# spread s, which the density of its energies reaches, and for a product
+# the peak of either resonance over 2 (G + s) + 4 delta, with G the
+# largest distance between the two resonant energies, shared by the
+# pieces. On the flat bands above the kernel is now within 3e-14 of the
+# largest value at delta = 1e-6 and 6e-13 at delta = 1e-7, as the direct
+# sum, and within 1e-14 to 2e-12 of the direct sum on the models of the
+# tests at delta from 1e-5 to 2e-2, where it was 5e-11. It costs about
+# twice the time of the kernel with the rule on delta alone for the whole
+# call (the three-band model of the tests, nk = 64 and 128, delta = 1e-3
+# and 1e-5, 66 frequencies): the count decides every divided difference,
+# and keeps its decisions for the write (future_development/qtci_shg.md).
 #
 # Most clusters are pairs, and their number grows as nk^3 at fixed delta
 # (the triangles times the chance that two nodes are closer than
@@ -461,6 +493,10 @@ def _shg_simplex_jit(sims,es,Wt,terms,omegas,delta,tol):
 _maxcluster = 80 # clusters of one simplex and one term: at most six per
                  # divided difference, twelve divided differences
 _maxbasis = 48 # psi_2, psi_1 and the powers of v of one Taylor cluster
+_maxdirect = 48 # nodes evaluated per frequency of one simplex and one
+                # term: at most four per divided difference (the edges of
+                # a prism piece), twelve divided differences
+_maxbinned = 16 # binned divided differences of one simplex and one term
 
 
 @jit(nopython=True,cache=True)
@@ -522,16 +558,92 @@ def _cluster_sources(x,i,j,d,delta,c,fam,cm,cf,cl,cc,ncl,hbuf):
 
 
 @jit(nopython=True,cache=True)
-def _dd_sources(x,lab,n,d,delta,s,fam,cn,cm,cf,cl,cc,ncl,C,hbuf):
-    """s times psi_d[x_0..x_n] as sources, with the branches on delta of
-    this kernel (_dd_psi decides per frequency instead):
-    the coefficient of psi_d at node q is added to cn[lab[q],fam], the
-    clusters are appended from index ncl on. Returns the new ncl"""
-    for i in range(1,n+1): # insertion sort, carrying the labels along
-        v = x[i] ; lv = lab[i] ; q = i-1
-        while q>=0 and x[q]>v:
-            x[q+1] = x[q] ; lab[q+1] = lab[q] ; q -= 1
-        x[q+1] = v ; lab[q+1] = lv
+def _direct_node(x,lo,hi,f,fam,dm,nd):
+    """f psi_d[x_lo..x_hi] as a node of the Newton table evaluated per
+    frequency, with the rule of the direct sum (_dd_psi). dm[q] keeps its
+    multiplier, its order, its family and its nodes; the same nodes met
+    again in this simplex and term add to its multiplier. Returns the new
+    number of such nodes"""
+    r = hi-lo
+    for q in range(nd):
+        if dm[q,1]!=r or dm[q,2]!=fam: continue
+        same = True
+        for t in range(r+1):
+            if dm[q,3+t]!=x[lo+t]: same = False
+        if same:
+            dm[q,0] += f
+            return nd
+    dm[nd,0] = f
+    dm[nd,1] = r
+    dm[nd,2] = fam
+    for t in range(4): dm[nd,3+t] = x[lo+t] if t<=r else 0.
+    return nd+1
+
+
+@jit(nopython=True,cache=True)
+def _split_sources(x,lab,n,d,delta,s,fam,peak,wlo,whi,cn,cm,cf,cl,cc,ncl,
+        dm,nd,write,slo,shi,sco,sbu,sh,w0,w1,w2,C,hbuf):
+    """s times psi_d[x_0..x_n], sorted, as sources, for a divided
+    difference whose bound with no logarithm (_quick_sum) is above its
+    budget. peak is its share of a lower bound of the peak of its term.
+    When the exact bound of the rounding error of its vertex form
+    (kubosimplex._node_sum) is above _tol of it too, the nodes of the
+    Newton table that cancel too much are evaluated per frequency, chosen
+    by kubosimplex._split with _budget _tol of it, as in kubosimplex.py,
+    and appended from index nd on (_direct_node); the rest of the table is
+    walked as a binary tree whose nodes carry the numbers of _split.
+    Otherwise it is all in vertex form (_table_sources). The functions of
+    the common case stay small and apart from this one: with this path and
+    the decisions in one function, numba made every divided difference
+    about 0.4 microseconds slower, whatever branch it took, which was most
+    of the time of the build. Returns the new ncl and nd"""
+    tolc = _ratio*delta
+    code = 0 # the nodes evaluated per frequency, see kubosimplex._split
+    err = _node_sum(x,0,n,s,d,tolc,_fact,_harm,wlo,whi,delta,slo,shi,sco)
+    if 4.4e-16*err>_tol*peak:
+        code = _split(x,n,d,s,_budget*_tol*peak/4.4e-16,tolc,_fact,_harm,
+                wlo,whi,delta,slo,shi,sco,sbu,sh,(w0,w1,w2))
+    if code==0: return _table_sources(x,lab,n,d,delta,s,fam,cn,cm,cf,cl,cc,
+            ncl,write,C,hbuf),nd
+    top = 1
+    slo[0] = 0 ; shi[0] = n ; sco[0] = s ; sh[0] = 1
+    while top>0:
+        top -= 1
+        lo = slo[top] ; hi = shi[top] ; f = sco[top] ; h = sh[top]
+        if lo==hi: # a node
+            cn[lab[lo],fam] += f
+            continue
+        sp = x[hi]-x[lo]
+        if sp<tolc: # a cluster, the rule on delta
+            ncl = _cluster_sources(x,lo,hi,d,delta,f,fam,cm,cf,cl,cc,ncl,
+                    hbuf)
+            continue
+        if h<=7 and (code>>(h-1))&1: # evaluated per frequency
+            nd = _direct_node(x,lo,hi,f,fam,dm,nd)
+            continue
+        g = f/sp # F[lo,hi] = (F[lo+1,hi]-F[lo,hi-1])/sp
+        slo[top] = lo+1 ; shi[top] = hi ; sco[top] = g ; sh[top] = 2*h
+        slo[top+1] = lo ; shi[top+1] = hi-1 ; sco[top+1] = -g
+        sh[top+1] = 2*h+1
+        top += 2
+    return ncl,nd
+
+
+@jit(nopython=True,cache=True)
+def _table_sources(x,lab,n,d,delta,s,fam,cn,cm,cf,cl,cc,ncl,write,C,hbuf):
+    """s times psi_d[x_0..x_n], sorted, all in vertex form: the coefficient
+    of the top entry F[0,n] of the Newton table is pushed down to the
+    entries it is made of, which merges the entries that two paths of the
+    tree share, and it ends on a node F[i,i] (added to cn[lab[i],fam]) or
+    on a cluster (appended from index ncl on). The count (write=False)
+    only needs the clusters, so a table without two nodes closer than
+    _ratio delta is not walked. Returns the new ncl"""
+    tolc = _ratio*delta
+    if not write:
+        close = False
+        for i in range(n):
+            if x[i+1]-x[i]<tolc: close = True
+        if not close: return ncl
     for i in range(n+1):
         for j in range(n+1): C[i,j] = 0.
     C[0,n] = s
@@ -541,7 +653,7 @@ def _dd_sources(x,lab,n,d,delta,s,fam,cn,cm,cf,cl,cc,ncl,C,hbuf):
             c = C[i,j]
             if c==0.: continue
             if r==0: cn[lab[i],fam] += c # a node
-            elif x[j]-x[i]<_ratio*delta: # a cluster, the rule on delta
+            elif x[j]-x[i]<tolc: # a cluster, the rule on delta
                 ncl = _cluster_sources(x,i,j,d,delta,c,fam,cm,cf,cl,cc,ncl,
                         hbuf)
             else: # F[i,j] = (F[i+1,j]-F[i,j-1])/(x_j-x_i)
@@ -552,108 +664,202 @@ def _dd_sources(x,lab,n,d,delta,s,fam,cn,cm,cf,cl,cc,ncl,C,hbuf):
 
 
 @jit(nopython=True,cache=True)
-def _piece_sources(ea,ec,i0,i1,i2,i3,na,nv,delta,s,cn,cm,cf,cl,cc,ncl,
-        x,lab,C,hbuf):
-    """sources of s times one piece of the prism, see _piece. Label v is
-    the bottom node of vertex v, label nv+v its top node"""
-    idx = (i0,i1,i2,i3)
-    n = 0
-    for q in range(4):
-        if idx[q]<0: break
-        if q<na:
-            x[q] = ea[idx[q]] ; lab[q] = idx[q]
-        else:
-            x[q] = ec[idx[q]] ; lab[q] = nv+idx[q]
-        n += 1
-    return _dd_sources(x,lab,n-1,n-2,delta,s,0,cn,cm,cf,cl,cc,ncl,C,hbuf)
+def _quick_sum(x,n,d,s,tolc,wlo,whi,delta,lg,slo,shi,sco):
+    """an upper bound of kubosimplex._node_sum of s psi_d[x_0..x_n] with no
+    logarithm, so that the exact one, with a logarithm per leaf of the
+    Newton table, is only needed when this one is above the budget. Every
+    leaf of order m < d is bounded as in kubosimplex._leaf_bound at the
+    largest distance Xg of the nodes to the window, with |ln X| + pi below
+    lg for every distance X of the whole call (see shg_sources), and a
+    leaf of order m >= d by (m-d)!/delta^(m-d+1)"""
+    Xg = max(abs(x[0]-wlo),abs(x[n]-whi),abs(x[0]-whi),abs(x[n]-wlo),delta)
+    top = 1
+    slo[0] = 0 ; shi[0] = n ; sco[0] = s
+    err = 0.
+    while top>0:
+        top -= 1
+        lo = slo[top] ; hi = shi[top] ; f = sco[top]
+        sp = x[hi]-x[lo]
+        if lo==hi or sp<tolc: # a leaf
+            m = hi-lo
+            if m>=d:
+                P = 1./delta
+                for i in range(1,m-d+1): P *= i/delta
+            else:
+                P = lg if m==d-1 else lg+_harm[d-m-1]
+                for i in range(d-m-1): P *= Xg/(i+1)
+            err += abs(f)*P/_fact[m]
+            continue
+        slo[top] = lo+1 ; shi[top] = hi ; sco[top] = f/sp
+        slo[top+1] = lo ; shi[top+1] = hi-1 ; sco[top+1] = -f/sp
+        top += 2
+    return err
 
 
 @jit(nopython=True,cache=True)
-def _term_sources(kind,ea,eb,ec,nv,tol,delta,cn,cm,cf,cl,cc,x,lab,C,hbuf):
-    """Sources of one simplex and one term, with the branches of
-    _shg_simplex_jit, for a unit weight. Node coefficients go to
-    cn[label,family] (family 0: plain, family 1: times 1/z), labels v and
-    nv+v are the full and the halved node of vertex v. Returns the number
-    of clusters and whether the halved nodes are those of B (True) or of
-    A (False)"""
-    for v in range(2*nv):
-        cn[v,0] = 0. ; cn[v,1] = 0.
+def _binned(x,n,s,fam,delta,wlo,whi,par,bm,nb):
+    """whether s psi_d[x_0..x_n] goes whole to its energy bin, as a
+    simplex of kubosimplex.py does: its nodes are within _rho of the
+    distance from the center C of the bin of their mean to the window, so
+    its expansion around C converges at a rate _rho or better at every
+    frequency of the window. If so, bm[nb] keeps its multiplier, its
+    order, its family, its bin, its own rate and its nodes. The bins have
+    the centers par[0] + (j+1/2) par[1]"""
+    cm = 0.
+    for i in range(n+1): cm += x[i]
+    j = min(max(int((cm/(n+1)-par[0])/par[1]),0),_nbins-1) # _bin_of
+    C = par[0]+(j+0.5)*par[1]
+    rad = max(abs(x[0]-C),abs(x[n]-C))
+    D = max(wlo-C,C-whi,0.)
+    if rad*rad>_rho*_rho*(D*D+delta*delta): return False
+    bm[nb,0] = s ; bm[nb,1] = n ; bm[nb,2] = fam ; bm[nb,3] = j
+    bm[nb,4] = rad/np.sqrt(D*D+delta*delta)
+    for t in range(4): bm[nb,5+t] = x[t] if t<=n else 0.
+    return True
+
+
+def _prism_pieces():
+    """The pieces of _product_average as rows (i0,i1,i2,i3,na) of _piece,
+    with their weights, in its order: the square of a segment and the
+    prism of a triangle"""
+    seg = [[0,1,0,-1,2],[1,0,1,-1,1],[1,0,1,-1,2],[0,0,1,-1,1]]
+    tri = [] ; wtri = []
+    for p in range(3): # pieces shared by two orderings each
+        tri += [[0,1,2,p,3],[p,0,1,2,1]] ; wtri += [2./6.,2./6.]
+    for p in range(3): # the middle piece of each of the six orderings
+        for q in range(3):
+            if q==p: continue
+            tri.append([q,3-p-q,p,q,2]) ; wtri.append(1./6.)
+    return (np.array(seg,dtype=np.int64),np.full(4,0.25),
+            np.array(tri,dtype=np.int64),np.array(wtri))
+
+
+_pieces1,_wpieces1,_pieces2,_wpieces2 = _prism_pieces()
+
+
+@jit(nopython=True,cache=True)
+def _spread(e,nv):
+    """largest minus smallest of e[0..nv-1]"""
+    lo = e[0] ; hi = e[0]
+    for v in range(1,nv):
+        lo = min(lo,e[v]) ; hi = max(hi,e[v])
+    return hi-lo
+
+
+@jit(nopython=True,cache=True)
+def _whole(tx,tl,tp,q,e,scale,lab0,nv,s,fam,peak):
+    """divided difference q of a term: s psi_d over the nodes scale e[v],
+    labels lab0+v, of family fam, with its share of the peak"""
+    for v in range(nv):
+        tx[q,v] = scale*e[v] ; tl[q,v] = lab0+v
+    tp[q,0] = nv-1 ; tp[q,1] = s ; tp[q,2] = fam ; tp[q,3] = peak
+
+
+@jit(nopython=True,cache=True)
+def _term_dds(kind,ea,eb,nv,tol,delta,tx,tl,tp):
+    """The divided differences of one simplex and one term, with the
+    branches of _shg_simplex_jit, for a unit weight: number q is tp[q,1]
+    times psi_d over the nodes tx[q,0..n], n = tp[q,0], with the labels
+    tl[q] (v for the full node of vertex v, nv+v for its halved node), of
+    family tp[q,2] (0: plain, 1: times 1/z), and tp[q,3] is its share of a
+    lower bound of the peak of the term, which sets its rounding budget.
+    That peak is pi/(s + pi delta) for a single resonance of spread s on
+    the simplex, which the density of its energies reaches (as in
+    kubosimplex.py), and for a product of two the peak of the resonance of
+    either energy over 2 (G + s) + 4 delta, with G the largest distance
+    between the two resonant energies, shared by its pieces. Returns their
+    number and whether the halved nodes are those of B (True) or of A"""
     d = nv-1
     fac = 1. if d==1 else 2.
     isb0 = True ; isba = True # B = 0, B = A at every vertex
     for v in range(nv):
         if abs(eb[v])>tol: isb0 = False
         if abs(eb[v]-ea[v])>tol: isba = False
-    ncl = 0
+    sa = _spread(ea,nv)
+    pa = np.pi/(sa+np.pi*delta) # peak of the simplex average of 1/(z-A)
+    pd = 0.5*np.pi/(0.5*sa+np.pi*delta) # and of 1/(2z-A)
     if kind==_SINGLE: # fac psi_d[A]
-        for v in range(nv):
-            x[v] = ea[v] ; lab[v] = v
-        ncl = _dd_sources(x,lab,d,d,delta,fac,0,cn,cm,cf,cl,cc,ncl,C,hbuf)
-        return ncl,False
+        _whole(tx,tl,tp,0,ea,1.,0,nv,fac,0,pa)
+        return 1,False
     if kind==_DOUBLE: # (1/2) fac psi_d[A/2]
-        for v in range(nv):
-            x[v] = 0.5*ea[v] ; lab[v] = nv+v
-        ncl = _dd_sources(x,lab,d,d,delta,0.5*fac,0,cn,cm,cf,cl,cc,ncl,C,
-                hbuf)
-        return ncl,False
-    if isb0 or isba: # (1/2z) fac psi_d[A], or (1/z) fac (psi_d[A] - ...
-        s = 0.5*fac if isb0 else fac
-        for v in range(nv):
-            x[v] = ea[v] ; lab[v] = v
-        ncl = _dd_sources(x,lab,d,d,delta,s,1,cn,cm,cf,cl,cc,ncl,C,hbuf)
-        if not isb0: # ... - (1/2) psi_d[A/2])
-            for v in range(nv):
-                x[v] = 0.5*ea[v] ; lab[v] = nv+v
-            ncl = _dd_sources(x,lab,d,d,delta,-0.5*fac,1,cn,cm,cf,cl,cc,ncl,
-                    C,hbuf)
-        return ncl,False
-    for v in range(nv): ec[v] = 0.5*eb[v]
-    if nv==2: # the pieces of _product_average
-        ncl = _piece_sources(ea,ec,0,1,0,-1,2,nv,delta,0.25,cn,cm,cf,cl,cc,
-                ncl,x,lab,C,hbuf)
-        ncl = _piece_sources(ea,ec,1,0,1,-1,1,nv,delta,0.25,cn,cm,cf,cl,cc,
-                ncl,x,lab,C,hbuf)
-        ncl = _piece_sources(ea,ec,1,0,1,-1,2,nv,delta,0.25,cn,cm,cf,cl,cc,
-                ncl,x,lab,C,hbuf)
-        ncl = _piece_sources(ea,ec,0,0,1,-1,1,nv,delta,0.25,cn,cm,cf,cl,cc,
-                ncl,x,lab,C,hbuf)
-        return ncl,True
-    for p in range(3):
-        ncl = _piece_sources(ea,ec,0,1,2,p,3,nv,delta,2./6.,cn,cm,cf,cl,cc,
-                ncl,x,lab,C,hbuf)
-        ncl = _piece_sources(ea,ec,p,0,1,2,1,nv,delta,2./6.,cn,cm,cf,cl,cc,
-                ncl,x,lab,C,hbuf)
-    for p in range(3):
-        for q in range(3):
-            if q==p: continue
-            r = 3-p-q
-            ncl = _piece_sources(ea,ec,q,r,p,q,2,nv,delta,1./6.,cn,cm,cf,
-                    cl,cc,ncl,x,lab,C,hbuf)
-    return ncl,True
+        _whole(tx,tl,tp,0,ea,0.5,nv,nv,0.5*fac,0,pd)
+        return 1,False
+    if isb0: # (1/2z) fac psi_d[A]
+        _whole(tx,tl,tp,0,ea,1.,0,nv,0.5*fac,1,0.5*pa)
+        return 1,False
+    if isba: # (1/z) fac (psi_d[A] - (1/2) psi_d[A/2])
+        _whole(tx,tl,tp,0,ea,1.,0,nv,fac,1,pa)
+        _whole(tx,tl,tp,1,ea,0.5,nv,nv,-0.5*fac,1,pd)
+        return 2,False
+    sc = 0.5*_spread(eb,nv) # the halved nodes C = B/2
+    G = 0. # the largest distance between the two resonant energies
+    for v in range(nv):
+        for q in range(nv): G = max(G,abs(ea[v]-0.5*eb[q]))
+    pk = max(pa,np.pi/(2.*sc+2.*np.pi*delta))/(2.*(G+max(sa,sc))+4.*delta)
+    pieces = _pieces1 if nv==2 else _pieces2
+    weights = _wpieces1 if nv==2 else _wpieces2
+    npc = pieces.shape[0]
+    for q in range(npc): # the pieces of _product_average, see _piece
+        n = 0
+        for t in range(4):
+            i = pieces[q,t]
+            if i<0: break
+            if t<pieces[q,4]: # a bottom node, A
+                tx[q,t] = ea[i] ; tl[q,t] = i
+            else: # a top node, C
+                tx[q,t] = 0.5*eb[i] ; tl[q,t] = nv+i
+            n += 1
+        tp[q,0] = n-1 ; tp[q,1] = weights[q] ; tp[q,2] = 0 ; tp[q,3] = pk/npc
+    return npc,True
 
 
 @jit(nopython=True,cache=True)
-def _row_sources(write,ir,rows,sims,es,W,terms,tslot,tol,delta,Av,
-        qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,oq,ot,oc):
+def _row_sources(write,ir,rows,sims,es,W,terms,tslot,tol,delta,wlo,whi,
+        par0,flag,M,R,Av,qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,dx,dn,df,dw,
+        oq,ot,oc,od):
     """Sources of all the simplices of one row of the mesh and all the
-    terms. With write=False it only counts the pairs, the Taylor clusters
-    and their coefficients; with write=True it adds the node coefficients
-    to Av, and writes the pairs (nodes qa, qa+qh, family qf, weights qw)
-    from index oq on and the Taylor clusters (energy ep, family pf,
-    coefficients cp[pstart:pstart+plen], weights pw) from index ot and
-    coefficient oc on. Returns the three counts"""
+    terms. With write=False it counts the pairs, the Taylor clusters, their
+    coefficients and the nodes evaluated per frequency, and adds the
+    divided differences that go to their energy bin to the moments M[j,k,c]
+    of the bins, with c = family*nt + t, and their distance from the
+    center to the largest one R[j] of their bin; with write=True it adds
+    the node coefficients to Av, and writes the pairs
+    (nodes qa, qa+qh, family qf, weights qw) from index oq on, the Taylor
+    clusters (energy ep, family pf, coefficients cp[pstart:pstart+plen],
+    weights pw) from index ot and coefficient oc on, and the nodes
+    evaluated per frequency (nodes dx[:dn+1], family df, weights dw) from
+    index od on. par0 holds the bins and the bound of the logarithms of
+    _quick_sum. The count keeps in flag[simplex,term] the decisions of the
+    term: bit i is set when its divided difference i went to its energy
+    bin, and bit 15 when some node of the term is evaluated per frequency.
+    The write takes the first ones from there and decides again only the
+    terms of the second kind. Returns the four counts"""
     nv = sims.shape[1]
     nterm = terms.shape[0]
     nt = W.shape[2]
+    par = par0.copy() # of this thread
+    d = nv-1 # psi_d, the order of the antiderivative
+    tolc = _ratio*delta
     cn = np.zeros((2*nv,2))
     cm = np.zeros((_maxcluster,7)) ; cf = np.zeros(_maxcluster,dtype=np.int64)
     cl = np.zeros(_maxcluster,dtype=np.int64)
     cc = np.zeros((_maxcluster,_maxbasis))
+    dm = np.zeros((_maxdirect,7))
+    bm = np.zeros((_maxbinned,9))
+    M0 = M[:,:,:nt] ; M1 = M[:,:,nt:] # the moments of the two families
+    L0 = np.zeros((1,1,1),dtype=np.complex128) # no logarithmic moment
     x = np.zeros(4) ; lab = np.zeros(4,dtype=np.int64)
-    C = np.zeros((4,4)) ; hbuf = np.zeros(_maxbasis)
-    ea = np.zeros(nv) ; eb = np.zeros(nv) ; ec = np.zeros(nv)
+    # the stacks of the Newton table and the table itself
+    slo = np.zeros(8,dtype=np.int64) ; shi = np.zeros(8,dtype=np.int64)
+    sco = np.zeros(8) ; sbu = np.zeros(8) ; sh = np.zeros(8,dtype=np.int64)
+    w0 = np.zeros(8,dtype=np.int64) ; w1 = np.zeros(8,dtype=np.int64)
+    w2 = np.zeros(8) ; C = np.zeros((4,4))
+    hbuf = np.zeros(_maxbasis)
+    ea = np.zeros(nv) ; eb = np.zeros(nv)
+    tx = np.zeros((12,4)) ; tl = np.zeros((12,4),dtype=np.int64)
+    tp = np.zeros((12,4)) # the divided differences of a term, _term_dds
     wbar = np.zeros(nt,dtype=np.complex128)
-    nq = 0 ; ntay = 0 ; nc = 0
+    nq = 0 ; ntay = 0 ; nc = 0 ; ndir = 0
     for s in range(rows.shape[1]): # loop over the simplices of the row
         it = rows[ir,s]
         for p in range(nterm): # loop over terms
@@ -663,18 +869,57 @@ def _row_sources(write,ir,rows,sims,es,W,terms,tslot,tol,delta,Av,
                 kv = sims[it,v]
                 ea[v] = es[kv,terms[p,2]] - es[kv,terms[p,1]]
                 eb[v] = es[kv,terms[p,4]] - es[kv,terms[p,3]]
-            ncl,useb = _term_sources(kind,ea,eb,ec,nv,tol,delta,cn,cm,cf,cl,
-                    cc,x,lab,C,hbuf)
+            # the write decides again only the terms with nodes evaluated
+            # per frequency, see above
+            check = (not write) or ((flag[it,p]>>15)&1)==1
+            mask = 0 # the divided differences that go to their bin
+            ndd,useb = _term_dds(kind,ea,eb,nv,tol,delta,tx,tl,tp)
+            for v in range(2*nv):
+                cn[v,0] = 0. ; cn[v,1] = 0.
+            ncl = 0 ; nd = 0 ; nb = 0
+            for q in range(ndd): # its divided differences, as sources
+                n = int(tp[q,0]) ; sq = tp[q,1] ; fam = int(tp[q,2])
+                for t in range(n+1):
+                    x[t] = tx[q,t] ; lab[t] = tl[q,t]
+                _sort_nodes(x,lab,n+1)
+                split = False # whether the vertex form may cancel too much
+                if check:
+                    if _binned(x,n,sq,fam,delta,wlo,whi,par,bm,nb):
+                        mask |= 1<<q ; nb += 1
+                        continue
+                    split = (x[n]-x[0]>=tolc and 4.4e-16*_quick_sum(x,n,d,
+                            sq,tolc,wlo,whi,delta,par[2],slo,shi,sco)
+                            >_tol*tp[q,3])
+                elif (flag[it,p]>>q)&1: continue # binned by the count
+                if split:
+                    ncl,nd = _split_sources(x,lab,n,d,delta,sq,fam,tp[q,3],
+                            wlo,whi,cn,cm,cf,cl,cc,ncl,dm,nd,write,slo,shi,
+                            sco,sbu,sh,w0,w1,w2,C,hbuf)
+                else:
+                    ncl = _table_sources(x,lab,n,d,delta,sq,fam,cn,cm,cf,cl,
+                            cc,ncl,write,C,hbuf)
+            if not write: flag[it,p] = mask|((1<<15) if nd>0 else 0)
+            for t in range(nt): wbar[t] = 0.
+            for v in range(nv):
+                for t in range(nt): wbar[t] += W[sims[it,v],p,t]
+            for t in range(nt): wbar[t] = wbar[t]/nv
             if not write:
                 for c in range(ncl):
                     if cl[c]==0: nq += 1
                     else:
                         ntay += 1 ; nc += cl[c]
+                ndir += nd
+                for c in range(nb): # the binned divided differences
+                    n = int(bm[c,1]) ; fam = int(bm[c,2]) ; j = int(bm[c,3])
+                    cb = par[0]+(j+0.5)*par[1]
+                    for t in range(4): x[t] = bm[c,5+t]
+                    # its own rate, one more order for a prism piece, whose
+                    # series starts at k = 1
+                    _add_node_moments(x,0,n,nv-1,cb,bm[c,0],wbar,
+                            M0 if fam==0 else M1,L0,j,_fact,
+                            _orders(bm[c,4],_kmax)+1)
+                    R[j] = max(R[j],abs(x[0]-cb),abs(x[n]-cb))
                 continue
-            for t in range(nt): wbar[t] = 0.
-            for v in range(nv):
-                for t in range(nt): wbar[t] += W[sims[it,v],p,t]
-            for t in range(nt): wbar[t] = wbar[t]/nv
             hs = tslot[p,2] if useb else tslot[p,1]
             for v in range(nv):
                 kv = sims[it,v]
@@ -698,35 +943,57 @@ def _row_sources(write,ir,rows,sims,es,W,terms,tslot,tol,delta,Av,
                     for b in range(cl[c]): cp[oc+nc+b] = cc[c,b]
                     for t in range(nt): pw[g,t] = cm[c,1]*wbar[t]
                     ntay += 1 ; nc += cl[c]
-    return nq,ntay,nc
+            for c in range(nd): # the nodes evaluated per frequency
+                g = od+ndir
+                dn[g] = int(dm[c,1]) ; df[g] = int(dm[c,2])
+                for t in range(4): dx[g,t] = dm[c,3+t]
+                for t in range(nt): dw[g,t] = dm[c,0]*wbar[t]
+                ndir += 1
+    return nq,ntay,nc,ndir
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def _count_sources_jit(rows,sims,es,W,terms,tslot,tol,delta):
-    """number of pairs, of Taylor clusters and of their coefficients, per
-    row of the mesh"""
+def _count_sources_jit(rows,sims,es,W,terms,tslot,tol,delta,wlo,whi,par,
+        flag,M,R):
+    """number of pairs, of Taylor clusters, of their coefficients and of
+    the nodes evaluated per frequency, per row of the mesh, and the moments
+    M[g] and radii R[g] of the energy bins of group g of the rows, in its
+    own copy. A fixed number of groups, so that the result does not depend
+    on the number of threads"""
     nrow = rows.shape[0]
-    counts = np.zeros((nrow,3),dtype=np.int64)
+    ng = M.shape[0]
+    counts = np.zeros((nrow,4),dtype=np.int64)
     A0 = np.zeros((1,1,2,1),dtype=np.complex128)
     e0 = np.zeros(1) ; i0 = np.zeros(1,dtype=np.int64)
-    c0 = np.zeros((1,1),dtype=np.complex128)
-    for ir in prange(nrow): # parallel loop over rows
-        a,b,c = _row_sources(False,ir,rows,sims,es,W,terms,tslot,tol,delta,
-                A0,e0,e0,i0,c0,e0,i0,i0,i0,e0,c0,0,0,0)
-        counts[ir,0] = a ; counts[ir,1] = b ; counts[ir,2] = c
+    c0 = np.zeros((1,1),dtype=np.complex128) ; x0 = np.zeros((1,4))
+    for g in prange(ng): # parallel loop over groups of rows
+        # moments of this group in an array of its own thread, copied out
+        # at the end: a view M[g] would share the reference count of M
+        Mg = np.zeros(M.shape[1:],dtype=np.complex128)
+        Rg = np.zeros(R.shape[1])
+        for ir in range((g*nrow)//ng,((g+1)*nrow)//ng):
+            a,b,c,d = _row_sources(False,ir,rows,sims,es,W,terms,tslot,tol,
+                    delta,wlo,whi,par,flag,Mg,Rg,A0,e0,e0,i0,c0,e0,i0,i0,i0,
+                    e0,c0,x0,i0,i0,c0,0,0,0,0)
+            counts[ir,0] = a ; counts[ir,1] = b ; counts[ir,2] = c
+            counts[ir,3] = d
+        M[g] = Mg ; R[g] = Rg
     return counts
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def _write_sources_jit(rowids,rows,sims,es,W,terms,tslot,tol,delta,Av,
-        qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,offsets):
+def _write_sources_jit(rowids,rows,sims,es,W,terms,tslot,tol,delta,wlo,whi,
+        par,flag,Av,qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,dx,dn,df,dw,
+        offsets):
     """write the sources of the rows rowids, which share no vertex, so that
     two threads never add to the same entry of Av"""
+    M0 = np.zeros((1,1,1),dtype=np.complex128) ; R0 = np.zeros(1)
     for q in prange(rowids.shape[0]): # parallel loop over rows
         ir = rowids[q]
-        _row_sources(True,ir,rows,sims,es,W,terms,tslot,tol,delta,Av,
-                qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,
-                offsets[ir,0],offsets[ir,1],offsets[ir,2])
+        _row_sources(True,ir,rows,sims,es,W,terms,tslot,tol,delta,wlo,whi,
+                par,flag,M0,R0,Av,qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,dx,dn,
+                df,dw,offsets[ir,0],offsets[ir,1],offsets[ir,2],
+                offsets[ir,3])
 
 
 def _mesh_rows(dim,nk):
@@ -761,41 +1028,67 @@ def _node_slots(terms):
     return np.array(list(slots),dtype=np.int64).reshape(-1,3),tslot
 
 
-def shg_sources(dim,nk,es,terms,W,delta,tol):
-    """All the sources of the simplex sum, see the comment above, as a
-    dict: nodes (energies ev, coefficients cv[i,family,t]), pairs (nodes qa
-    and qa+qh, families qf, weights qw), Taylor clusters (energies ep,
-    families pf, coefficients cp[pstart:pstart+plen], weights pw) and the
-    constant of the terms without resonance"""
-    from .kubosimplex import _merge
+def shg_sources(dim,nk,es,terms,W,delta,tol,window):
+    """All the sources of the simplex sum for the frequencies in
+    window = (wmin,wmax), see the comment above, as a dict: nodes
+    (energies ev, coefficients cv[i,family,t]), pairs (nodes qa and qa+qh,
+    families qf, weights qw), Taylor clusters (energies ep, families pf,
+    coefficients cp[pstart:pstart+plen], weights pw), the nodes of the
+    Newton tables evaluated per frequency (nodes dx[i,:dn[i]+1], families
+    df, weights dw) and the constant of the terms without resonance"""
     sims,_ = simplices(dim,nk)
     rows,phases = _mesh_rows(dim,nk)
     npts = es.shape[0]
     nt = W.shape[2]
     slots,tslot = _node_slots(terms)
     es = np.ascontiguousarray(es) ; W = np.ascontiguousarray(W)
+    wlo,whi = float(window[0]),float(window[1])
     const = np.zeros(nt,dtype=np.complex128)
     for p in np.nonzero(terms[:,0]==_FLAT)[0]: # sum of the vertex averages
         wt = np.zeros((len(sims),nt),dtype=np.complex128)
         for v in range(sims.shape[1]): wt += W[sims[:,v],p]
         const += np.sum(wt/sims.shape[1],axis=0)
+    # energy bins of the far divided differences, over the range of the
+    # node energies, and a fixed number of groups of rows with their own
+    # copy of the moments, at most 64 MB of them
+    emax = max(float(np.max(es)-np.min(es)) if es.size else 0.,1e-300)
+    bins = np.array([-emax,2.*emax/_nbins])
+    # every distance of a node to a frequency of the window is between
+    # delta and Xmax, so |ln X| + pi is below lg (_quick_sum)
+    Xmax = max(emax+max(abs(wlo),abs(whi)),delta)
+    lg = max(abs(np.log(Xmax)),abs(np.log(delta)))+np.pi
+    par = np.array([bins[0],bins[1],lg])
+    flag = np.zeros((len(sims),len(terms)),dtype=np.uint16)
+    ng = int(max(1,min(16,len(rows),2**26//(_nbins*_kmax*2*nt*16))))
+    M = np.zeros((ng,_nbins,_kmax,2*nt),dtype=np.complex128)
+    R = np.zeros((ng,_nbins))
     parallel.set_num_threads() # set the number of threads for numba
-    counts = _count_sources_jit(rows,sims,es,W,terms,tslot,tol,delta)
-    offsets = np.zeros((len(rows),3),dtype=np.int64)
+    counts = _count_sources_jit(rows,sims,es,W,terms,tslot,tol,delta,wlo,whi,
+            par,flag,M,R)
+    M = M.sum(axis=0) ; R = R.max(axis=0)
+    used = np.nonzero(np.any(M!=0.,axis=(1,2)))[0]
+    offsets = np.zeros((len(rows),4),dtype=np.int64)
     offsets[1:] = np.cumsum(counts,axis=0)[:-1]
-    nq,ntay,nc = np.sum(counts,axis=0)
+    nq,ntay,nc,nd = np.sum(counts,axis=0)
     Av = np.zeros((npts,len(slots),2,nt),dtype=np.complex128)
     s = dict(qa=np.zeros(nq),qh=np.zeros(nq),qf=np.zeros(nq,dtype=np.int64),
             qw=np.zeros((nq,nt),dtype=np.complex128),
             ep=np.zeros(ntay),pf=np.zeros(ntay,dtype=np.int64),
             pstart=np.zeros(ntay,dtype=np.int64),
             plen=np.zeros(ntay,dtype=np.int64),cp=np.zeros(nc),
-            pw=np.zeros((ntay,nt),dtype=np.complex128),const=const)
+            pw=np.zeros((ntay,nt),dtype=np.complex128),
+            dx=np.zeros((nd,4)),dn=np.zeros(nd,dtype=np.int64),
+            df=np.zeros(nd,dtype=np.int64),
+            dw=np.zeros((nd,nt),dtype=np.complex128),const=const,
+            Cb=bins[0]+(used+0.5)*bins[1],Mb=np.ascontiguousarray(M[used]),
+            Rb=R[used])
     for rowids in phases:
         if len(rowids)==0: continue
         _write_sources_jit(rowids.astype(np.int64),rows,sims,es,W,terms,
-                tslot,tol,delta,Av,s["qa"],s["qh"],s["qf"],s["qw"],s["ep"],
-                s["pf"],s["pstart"],s["plen"],s["cp"],s["pw"],offsets)
+                tslot,tol,delta,wlo,whi,par,flag,Av,s["qa"],s["qh"],s["qf"],
+                s["qw"],s["ep"],s["pf"],s["pstart"],s["plen"],s["cp"],
+                s["pw"],
+                s["dx"],s["dn"],s["df"],s["dw"],offsets)
     E = np.zeros((npts,len(slots))) # node energies, as in _shg_simplex_jit
     for q,(i,j,half) in enumerate(slots):
         E[:,q] = es[:,j]-es[:,i]
@@ -805,27 +1098,68 @@ def shg_sources(dim,nk,es,terms,W,delta,tol):
     ev,cv = _merge(E.ravel()[nz],Av[nz])
     del Av
     s["ev"] = ev ; s["cv"] = np.ascontiguousarray(cv.reshape(-1,2,nt))
+    # the nodes evaluated per frequency merge when their order, family and
+    # nodes coincide, as the edges and faces that neighboring simplices and
+    # the pieces of a prism share
+    keys,dw = _merge(np.concatenate([s["dn"][:,None].astype(np.float64),
+            s["df"][:,None].astype(np.float64),s["dx"]],axis=1),s["dw"])
+    dn = keys[:,0].astype(np.int64) ; df = keys[:,1].astype(np.int64)
+    dx = np.ascontiguousarray(keys[:,2:])
+    s["dn"] = dn ; s["df"] = df ; s["dx"] = dx ; s["dw"] = dw
+    # their sets, by energy bin of their mean, with the moments of each set
+    # around its center, as the point sources of kubosimplex.py: far from
+    # a set its nodes are summed through these moments (_evaluate_sources_jit)
+    nd = len(dn)
+    cen = np.zeros(nd) ; yp = np.zeros((nd,4))
+    for q in range(4): cen += np.where(q<=dn,dx[:,q],0.)
+    cen = cen/(dn+1)
+    for q in range(4): yp[:,q] = np.where(q<=dn,dx[:,q]-cen,0.)
+    ca = np.zeros((nd,2*nt),dtype=np.complex128) # the families side by side
+    for fam in range(2): ca[df==fam,fam*nt:(fam+1)*nt] = dw[df==fam]
+    sk,jp = np.unique(_bins_of(cen,bins,_nbins),return_inverse=True)
+    jp = jp.ravel().astype(np.int64)
+    order = np.argsort(jp,kind="stable")
+    start = np.searchsorted(jp[order],np.arange(len(sk)+1)).astype(np.int64)
+    K = sims.shape[1]-1
+    s["jp"] = jp ; s["Cs"] = bins[0]+(sk+0.5)*bins[1]
+    s["Ms"] = np.zeros((len(sk),_kmax,2*nt),dtype=np.complex128)
+    s["Ls"] = np.zeros((len(sk),K,2*nt),dtype=np.complex128)
+    s["Rs"] = np.zeros(len(sk))
+    _point_moments_jit(cen,dn,yp,ca,order,start,s["Cs"],K,_fact,s["Ms"],
+            s["Ls"],s["Rs"])
     return s
 
 
 @jit(nopython=True,parallel=True,cache=True)
 def _evaluate_sources_jit(ev,cv,vkind,qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,
-        const,omegas,delta,nchunk):
+        dx,dn,df,dw,Cb,Mb,Rb,jp,Cs,Ms,Ls,Rs,const,omegas,delta,nchunk):
     """Sum of all sources at every frequency, the output of
     _shg_simplex_jit. The parallel loop runs over (frequency, chunk of
     sources), each task writing its own partial sum, so the result does not
-    depend on the number of threads"""
+    depend on the number of threads. A node evaluated per frequency in the
+    set jp, of center Cs and radius Rs, is evaluated one by one near its
+    set, and through the moments (Ms,Ls) of the set where all of its nodes
+    converge at a rate _rho or better, (w - Cs)^2 + delta^2 >= (Rs/_rho)^2,
+    one decision per set and frequency, as in kubosimplex.py"""
     nw = omegas.shape[0]
     nt = cv.shape[2]
+    nset = Cs.shape[0]
     nvs = ev.shape[0]
     nqs = qa.shape[0]
     nps = ep.shape[0]
+    nds = dx.shape[0]
     part = np.zeros((nw,nchunk,2,nt),dtype=np.complex128)
     for task in prange(nw*nchunk): # parallel loop over frequency and chunk
         iw = task//nchunk
         ic = task%nchunk
         z = omegas[iw] + 1j*delta
         acc = np.zeros((2,nt),dtype=np.complex128)
+        xw = np.zeros(4) ; F = np.zeros((4,4),dtype=np.complex128)
+        hbuf = np.zeros(48)
+        far = np.zeros(nset,dtype=np.bool_) # one decision for both loops
+        for jb in range(nset):
+            dw0 = omegas[iw]-Cs[jb]
+            far[jb] = dw0*dw0+delta*delta>=(Rs[jb]/_rho)**2
         i0 = (ic*nvs)//nchunk
         i1 = ((ic+1)*nvs)//nchunk
         for i in range(i0,i1): # nodes
@@ -865,6 +1199,42 @@ def _evaluate_sources_jit(ev,cv,vkind,qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,
                 vq = vq*v
             fam = pf[i]
             for t in range(nt): acc[fam,t] += pw[i,t]*f
+        i0 = (ic*nds)//nchunk
+        i1 = ((ic+1)*nds)//nchunk
+        for i in range(i0,i1): # nodes evaluated per frequency
+            if far[jp[i]]: continue # in the moments of its set
+            n = dn[i]
+            for q in range(n+1): xw[q] = dx[i,q]
+            f = _dd_psi(xw,n,vkind,z,F,hbuf) # the rule of the direct sum
+            fam = df[i]
+            for t in range(nt): acc[fam,t] += dw[i,t]*f
+        if ic==0: # the bins, sum_k M_k u^(k+1) by Horner
+            for jb in range(Cb.shape[0]):
+                u = 1./(z-Cb[jb])
+                # one more order for the prism pieces, see _row_sources
+                kk = min(Mb.shape[1],_orders(Rb[jb]*abs(u),Mb.shape[1])+1)
+                for fam in range(2):
+                    for t in range(nt):
+                        hs = 0j
+                        for k in range(kk-1,-1,-1): hs = hs*u+Mb[jb,k,fam*nt+t]
+                        acc[fam,t] += hs*u
+            for jb in range(nset): # the nodes of the far sets
+                if not far[jb]: continue
+                u = 1./(z-Cs[jb])
+                kk = min(Ms.shape[1],_orders(Rs[jb]*abs(u),Ms.shape[1])+1)
+                x = Cs[jb]-z
+                lx = np.log(x)
+                for fam in range(2):
+                    for t in range(nt):
+                        c = fam*nt+t
+                        hs = 0j
+                        for k in range(kk-1,-1,-1): hs = hs*u+Ms[jb,k,c]
+                        acc[fam,t] += hs*u
+                        # the terms psi_(K-i)(Cs - z), i < K, of the nodes
+                        # of order below K (the pairs of a triangle)
+                        for i in range(1,Ls.shape[1]):
+                            acc[fam,t] += Ls[jb,i,c]*_vertex_value_log(
+                                    Ls.shape[1]-i,x,lx)
         for fam in range(2):
             for t in range(nt): part[iw,ic,fam,t] = acc[fam,t]
     out = np.zeros((nw,nt),dtype=np.complex128)
@@ -881,15 +1251,18 @@ def _evaluate_sources_jit(ev,cv,vkind,qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,
 def _sum_sources(dim,nk,es,terms,W,energies,delta,tol):
     """Same output as _sum_simplices, from the sources"""
     import numba
-    s = shg_sources(dim,nk,es,terms,W,delta,tol)
+    window = (np.min(energies),np.max(energies)) if len(energies) else (0.,0.)
+    s = shg_sources(dim,nk,es,terms,W,delta,tol,window)
     vkind = 2 if dim==2 else 1
     nw = len(energies)
-    nsrc = len(s["ev"])+len(s["qa"])+len(s["ep"])
+    nsrc = len(s["ev"])+len(s["qa"])+len(s["ep"])+len(s["dx"])
     # enough tasks to keep every thread busy when there are few frequencies
     nchunk = max(1,min(nsrc//1024,-(-4*numba.get_num_threads()//max(nw,1))))
     return _evaluate_sources_jit(s["ev"],s["cv"],vkind,s["qa"],s["qh"],
             s["qf"],s["qw"],s["ep"],s["pf"],s["pstart"],s["plen"],s["cp"],
-            s["pw"],s["const"],energies,delta,nchunk)
+            s["pw"],s["dx"],s["dn"],s["df"],s["dw"],s["Cb"],s["Mb"],s["Rb"],
+            s["jp"],s["Cs"],s["Ms"],s["Ls"],s["Rs"],s["const"],energies,delta,
+            nchunk)
 
 
 def _sum_simplices(dim,nk,es,terms,W,energies,delta,tol):
