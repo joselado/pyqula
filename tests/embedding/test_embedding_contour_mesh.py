@@ -108,7 +108,10 @@ def test_a_call_with_kept_and_new_energies(monkeypatch):
 def test_the_contour_in_the_block_is_the_contour_without_it(monkeypatch):
     """the kept mesh changes how the energies are batched and nothing
     else: the same density matrix, and half of the calls of the kernel,
-    since the lower half of the contour repeats the upper half"""
+    since the lower half of the contour repeats the upper half. The four
+    Green's functions of the vertical ends of the contour sit where the
+    semicircles end, so the block serves them, and without it they are
+    four more calls"""
     h = _crystal()
     hv = h.copy()
     hv.add_onsite(lambda r: 1.0 if np.sum(np.abs(r)) < 1e-6 else 0.)
@@ -123,5 +126,5 @@ def test_the_contour_in_the_block_is_the_contour_without_it(monkeypatch):
                         contextlib.nullcontext)
     del calls[:]
     free = np.array(eb.get_density_matrix(delta=1e-2, nk=NK))
-    assert len(calls) == 2*nkept
+    assert len(calls) == 2*nkept + 4
     assert np.max(np.abs(kept - free)) < 1e-13

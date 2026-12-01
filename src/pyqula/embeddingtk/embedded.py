@@ -98,6 +98,18 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
 
     eps: absolute tolerance of the adaptive contour integral, kept apart
         from the keywords that go to get_gf
+    delta: a regulator, the height of the contour above (and below) the
+        real axis, and no longer the Lorentzian broadening of the levels.
+        The two semicircles run from emin to the Fermi energy at a height
+        delta, and the two vertical segments that close them are added to
+        first order, delta/2pi [G(i delta) + G(-i delta) - G(emin + i delta)
+        - G(emin - i delta)]. Without them the occupations were a
+        Lorentzian step with tails delta/E, 2e-3 off at delta=1e-2 next to
+        a gap or a Fermi surface; with them the tails go as (delta/E)^3,
+        and the error measured at delta=1e-2 was 2e-6 to 5e-6 on chains,
+        a gapped honeycomb and a square metal (future_development/
+        bug_audit_6.md, the embedding entry). The ends cost four Green's
+        functions at the points where the semicircles end
 
     The integral runs on a contour of complex energies, which needs a
     selfenergy analytic in the upper half plane. A constant matrix is, and
@@ -133,12 +145,19 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
                 "a selfenergy analytic in the upper half plane")
     fa = lambda e: self.get_gf(energy=e,delta=delta,**kwargs) # advanced
     fr = lambda e: self.get_gf(energy=e,delta=-delta,**kwargs) # retarded
-    from ..integration import complex128contour
+    from ..integration import complex128contour, contour_point
     from ..dostk.simplexdos import keep_green_mesh
     with keep_green_mesh(): # one mesh of the tetrahedra for the contour
         Ra = complex128contour(fa,xmin=emin,xmax=0.,eps=eps,mode="upper")
         Rr = complex128contour(fr,xmin=emin,xmax=0.,eps=eps,mode="lower")
+        # the two vertical ends that close the contour, at the Fermi energy
+        # (x=1) and at emin (x=0), to first order in delta, at the points
+        # where the two semicircles end, so the kept mesh serves them
+        z = lambda x,mode: contour_point(x,emin,0.,mode)[1]
+        ends = (fa(z(1.,"upper")) + fr(z(1.,"lower"))
+                - fa(z(0.,"upper")) - fr(z(0.,"lower")))
     rho = 1j*(Ra-Rr)/(2.*np.pi) # usual density matrix
+    rho = rho + delta/(2.*np.pi)*ends
     return np.transpose(rho) # full_dm convention
 
 
