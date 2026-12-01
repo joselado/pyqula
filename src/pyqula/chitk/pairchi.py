@@ -596,7 +596,15 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     return energies, out
 
 
-PAIR_CHANNELS = ("auto", "spinflip", "all") # accepted channel= of the pole search
+def _check_channel(channel):
+    """Refuse an unknown or an old value of channel= and return its
+    canonical spelling. The names are those of the TDHF magnons, read from
+    the registry of bsetk.spinflip (get_channel_names), so that the two
+    routes accept the same values and refuse "auto" and "spinflip" with the
+    same message. Imported here, since bsetk.spinflip pulls in the numba
+    pair basis of the TDHF route."""
+    from ..bsetk.spinflip import _check_channel as check
+    return check(channel)
 
 
 def pair_sectors(pairs):
@@ -622,42 +630,109 @@ def _conserves_sz(h, tol=1e-10):
     return True
 
 
-def _channel_pairs(h, pairs, K, channel, tol=1e-10):
+def spin_flip_sectors(h, nk=20, T=None, tol=1e-6):
+    """Return (acoustic,exchange,has_exchange) for a mean field that
+    conserves Sz: the pair sectors (pair_sectors, -1 or +1) of the
+    acoustic and of the exchange channel, and whether the exchange
+    channel has an excitation at all. None if neither spin-flip channel
+    has one.
+
+    At positive frequency the poles of chi0 in the sector s are the
+    excitations A_P creates, so the sector -1 holds the S^- excitations
+    and +1 the S^+ ones. The acoustic channel is chosen as in
+    bsetk.spinflip.spinflip_channels: S^- when the total Sz of the
+    occupied states is positive or zero, S^+ when it is negative, since
+    the generator of the acoustic magnon has positive Casida norm, 2 Sz
+    for S^-. A channel has an excitation when there are occupied states
+    of the spin it removes and empty states of the spin it adds, so a
+    saturated ferromagnet has none in its exchange channel. When the
+    channel chosen by Sz has no excitation and the other one has, the two
+    are swapped, as in the TDHF route.
+
+    The occupations are those of the scan, on the same k-mesh and at the
+    temperature pair_chi0 uses, and the Hamiltonian is split into its up
+    and its down block, which needs _conserves_sz(h)."""
+    T = mean_field_temperature(h, T, None)
+    hk = h.get_multicell().get_dense().get_hk_gen()
+    ks = h.geometry.get_kmesh(nk=nk)
+    occ = {+1: 0., -1: 0.} # occupied states of each spin, +1 up
+    emp = {+1: 0., -1: 0.} # empty states of each spin
+    for k in ks:
+        m = algebra.todense(hk(np.array(k, dtype=np.float64)))
+        for spin, block in ((+1, m[0::2, 0::2]), (-1, m[1::2, 1::2])):
+            f = _occupations(np.linalg.eigvalsh(block), T)
+            occ[spin] += np.sum(f)
+            emp[spin] += np.sum(1. - f)
+    small = tol*len(ks) # the TDHF tolerance, which grows with the mesh
+    has = {-1: occ[+1] > small and emp[-1] > small, # S^-, up to down
+           +1: occ[-1] > small and emp[+1] > small} # S^+, down to up
+    sz = occ[+1] - occ[-1] # twice the total Sz
+    acoustic, exchange = (+1, -1) if sz < -small else (-1, +1)
+    if not has[acoustic]: # the acoustic channel is never left empty
+        acoustic, exchange = exchange, acoustic
+    if not has[acoustic]: return None # no spin-flip excitation at all
+    return acoustic, exchange, has[exchange]
+
+
+def _channel_pairs(h, pairs, K, channel, nk=20, T=None, tol=1e-10):
     """Return the indices of the pairs the pole search keeps.
 
     For a state that conserves Sz, with an interaction that conserves it
     too (K has no entry between different sectors), 1 + K chi0 is block
     diagonal in the change of Sz of the pairs, see pair_sectors. The
     sector with no change holds the charge and longitudinal spin excitons,
-    the two spin-flip sectors hold the magnons, so channel "auto" and
-    "spinflip" keep only the latter, as bsetk.spinflip.magnon_matrix does.
-    "auto" keeps every pair when there is no such block structure (a
-    canted or spiral state, spin-orbit coupling, an in-plane exchange
-    anisotropy), and "spinflip" raises then. "all" always keeps every
-    pair, so its poles include the Sz-conserving excitons."""
-    if channel not in PAIR_CHANNELS:
-        raise ValueError("channel must be one of %s, got %r"
-                         % (list(PAIR_CHANNELS), channel))
+    the two spin-flip sectors hold the magnons, one channel each at
+    positive frequency (spin_flip_sectors). channel has the names and the
+    meaning of the TDHF magnons (bsetk.spinflip.magnon_problems):
+
+      "acoustic"  the sector of the acoustic magnon, or every pair when
+                  there is no such block structure (a canted or spiral
+                  state, spin-orbit coupling, an in-plane exchange
+                  anisotropy)
+      "exchange"  the other spin-flip sector. Raises without the block
+                  structure, and for a state with no excitation in it,
+                  a saturated ferromagnet
+      "both"      the two spin-flip sectors. Raises without the block
+                  structure; for a saturated ferromagnet it is the
+                  acoustic sector alone
+      "all"       every pair, so the poles include the Sz-conserving
+                  excitons
+
+    nk and T are those of the scan, which decide the occupations and so
+    which sector is the acoustic one."""
+    channel = _check_channel(channel)
     every = np.arange(len(pairs))
     if channel == "all": return every
+    split = channel in ("exchange", "both") # needs the two sectors
     s = pair_sectors(pairs)
     blocks = _conserves_sz(h)
     if blocks:
         cross = s[:, None] != s[None, :]
         blocks = (not np.any(cross)) or np.max(np.abs(K[cross])) < tol
-    if not blocks:
-        if channel == "spinflip":
-            raise ValueError("channel='spinflip' needs a mean field and an "
-                "interaction that conserve Sz, so that the spin-flip pairs "
-                "are a block of 1 + K chi0; this one mixes the sectors (a "
-                "non-collinear state, spin-orbit coupling or an in-plane "
-                "exchange anisotropy). Use channel='auto' or 'all'")
-        return every
-    return every[s != 0]
+    sectors = spin_flip_sectors(h, nk=nk, T=T) if blocks else None
+    if sectors is None:
+        if split:
+            raise ValueError("channel=%r needs the spin-flip channels, and "
+                "this mean field has none: the state or the interaction "
+                "mixes the Sz sectors (a non-collinear state, spin-orbit "
+                "coupling or an in-plane exchange anisotropy), or there is "
+                "no spin-flip excitation at all. Use channel='all', which "
+                "keeps every pair and still contains the magnons" % channel)
+        return every # acoustic: the whole pair basis holds the magnon
+    acoustic, exchange, has_exchange = sectors
+    if channel == "exchange" and not has_exchange:
+        raise ValueError("channel='exchange' asks for the spin-flip channel "
+            "opposite to the acoustic magnon, and this mean field has no "
+            "excitation there (a saturated ferromagnet, whose minority "
+            "bands are empty), so it has no exchange mode. Use "
+            "channel='acoustic'")
+    keep = {"acoustic": [acoustic], "exchange": [exchange],
+            "both": [acoustic] + ([exchange] if has_exchange else [])}
+    return every[np.isin(s, keep[channel])]
 
 
 def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
-                   T=None, chi_prec=None, channel="auto"):
+                   T=None, chi_prec=None, channel="acoustic"):
     """Return the poles of the pair-basis ladder: the frequencies where an
     eigenvalue of 1 + K chi0 crosses zero, i.e. the magnons. Same
     (npoles,2) [frequency, residual imaginary part] convention as
@@ -667,15 +742,23 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     T is the temperature of the occupations, by default that of the
     mean-field loop of h (see pair_chi0).
 
-    channel selects the pairs, see _channel_pairs. By default ("auto") a
-    state that conserves Sz keeps only the spin-flip pairs, so the poles
-    are the magnons of bsetk.spinflip.magnon_energies; the pair basis
-    without that restriction also has the charge and longitudinal spin
+    channel selects the pairs, with the names and the meaning of the TDHF
+    magnons (bsetk.spinflip.magnon_problems), see _channel_pairs. By
+    default ("acoustic") a state that conserves Sz keeps only the
+    spin-flip sector of the acoustic magnon, so the poles at positive
+    frequency are the magnons of bsetk.spinflip.magnon_energies with its
+    default channel; "exchange" and "both" give the other sector and the
+    two together, and "all" also the charge and longitudinal spin
     excitons (measured on the U=3, V1=0.5 honeycomb Neel state at nk=6: a
     fourfold one at 0.96 at Q=0, which TDHF gives with channel="all" and
-    which has no weight in the transverse spin response). Both spin-flip
-    sectors are kept, so each magnon of an antiferromagnet, a Sz=+1 and
-    Sz=-1 doublet, appears twice.
+    which has no weight in the transverse spin response). Before 1
+    December 2026 the default kept both spin-flip sectors.
+
+    The names refer to positive frequencies. A sector also has poles at
+    negative frequency, minus the energies of the other channel, since
+    chi_{S^+S^-}(w) and chi_{S^-S^+}(-w) have the same poles. So on a grid
+    that goes below zero, as the default one, "acoustic" also returns the
+    exchange magnons of a ferrimagnet with a minus sign.
 
     Two features of the scan to keep in mind. A sign change of the real
     part through a pole of chi0, where the eigenvalue goes through
@@ -690,11 +773,12 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     above zero, w=0 is added to the scan, and the Goldstone mode is
     reported at about delta whenever the grid starts below that."""
     from .rpa import _track_eigenvalue_branches, _zero_crossings
+    channel = _check_channel(channel) # before any work
     if energies is None: energies = np.linspace(-1., 1., 100)
     es = np.array(energies, dtype=np.float64)
     if np.min(es) > 0.: es = np.concatenate([[0.], es])
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
-    keep = _channel_pairs(h, pairs, K, channel)
+    keep = _channel_pairs(h, pairs, K, channel, nk=nk, T=T)
     chi0 = pair_chi0(h, [pairs[i] for i in keep], q=q, energies=es,
                      delta=delta, nk=nk, T=T, chi_prec=chi_prec)
     K = K[np.ix_(keep, keep)]
@@ -718,14 +802,18 @@ def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
     by the broadening delta the way any frequency scan is.
 
     The keyword arguments are those of pair_rpa_poles, channel included:
-    for a state that conserves Sz only the spin-flip pairs are kept by
-    default, and channel="all" adds the charge and longitudinal excitons.
+    for a state that conserves Sz only the spin-flip sector of the
+    acoustic magnon is kept by default, "exchange" and "both" give the
+    other one and the two together, as for the TDHF magnons, and
+    channel="all" adds the charge and longitudinal excitons.
 
     Returns (qs,ws,gammas), the same flat-array convention as
     chitk.spinchi.magnon_bands: judge how well defined a mode is by
     abs(gammas), not by its sign."""
     from .spinchi import _map_over_q
     from ..klist import get_qpath
+    if "channel" in kwargs: # refused here, before any q-point is solved
+        kwargs["channel"] = _check_channel(kwargs["channel"])
     qpath = get_qpath(h.geometry, qpath, nq, write=write)
     def f(q): return pair_rpa_poles(h, q=q, **kwargs)
     # serially under pyqula.gpu.set_gpu(True): with a single device,

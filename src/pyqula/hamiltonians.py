@@ -153,9 +153,18 @@ class Hamiltonian():
         return full2profile(self,x,**kwargs)
 
     def get_chern(h,**kwargs):
+        """Chern number, see topology.chern. operator= is not checked to
+        commute with H: one that commutes gives the Chern number of each
+        of its sectors, weighted by its eigenvalue, one that does not the
+        integral of the operator-weighted Berry curvature, well defined
+        but not quantized (the valley Chern number of
+        examples/2d/valley_chern)"""
         return topology.chern(h,**kwargs)
 
     def get_berry_curvature(h,**kwargs):
+        """Berry curvature map, see topology.get_berry_curvature_master.
+        operator= gives the operator-weighted curvature and is not checked
+        to commute with H, see topology.chern"""
         return topology.get_berry_curvature(h,**kwargs)
 
     def get_anomalous_hall_conductivity(h,**kwargs):
@@ -489,11 +498,13 @@ class Hamiltonian():
         theirs, as an anisotropic exchange). "tdhf" needs the same k-mesh
         the mean field was converged on, and by default a gapped reference -- pass metal=True for an
         itinerant magnet, which decides the occupied and empty sets per
-        k-point instead. For "tdhf", channel= picks the spin-flip channel:
+        k-point instead. For "tdhf" and "pair", and for "rpa" with an
+        interaction between sites, channel= picks the spin-flip channel:
         "acoustic" (the default, with the Goldstone mode), "exchange" (the
         other one, with the gapped exchange mode of a ferrimagnet), "both"
-        or "all" (the whole pair basis). See
-        bsetk.spinflip.magnon_bands_tdhf."""
+        or "all" (the whole pair basis). The frequency scans of "pair" and
+        "rpa" read the names at positive frequency. See
+        bsetk.spinflip.magnon_bands_tdhf and chitk.pairchi.pair_rpa_poles."""
         import importlib
         module,name = _MAGNON_BAND_METHODS[magnon_band_method(method)]
         module = importlib.import_module("."+module,__package__)

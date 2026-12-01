@@ -83,6 +83,22 @@ def test_the_old_channel_names_are_refused_with_the_new_ones(old):
                                             "exchange"]
 
 
+@pytest.mark.parametrize("old", ["auto", "spinflip"])
+def test_the_pair_route_refuses_the_old_channel_names_too(old):
+    """The pair-basis ladder (method="pair") reads channel= from the same
+    registry as the TDHF magnons, so it refuses the old names with the
+    same message, before any work"""
+    from pyqula.chitk import pairchi
+    h = geometry.chain().get_hamiltonian()
+    for call in (lambda: h.get_magnon_bands(method="pair", channel=old),
+                 lambda: pairchi.pair_rpa_poles(h, channel=old)):
+        with pytest.raises(ValueError, match="acoustic") as err:
+            call()
+        _assert_lists(err, spinflip.get_channel_names())
+    with pytest.raises(ValueError, match="channel must be one of"):
+        pairchi.pair_rpa_poles(h, channel="sz")
+
+
 def test_the_method_and_by_of_the_bands_in_any_case():
     h = _ferromagnet()
     kw = dict(nk=NK, qpath=QPATH, n=1)

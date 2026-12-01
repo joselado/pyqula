@@ -114,8 +114,15 @@ def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
 
   operator, if given, is an already resolved operator (see
   topology.get_operator), applied as operator(omega,k=k) on the full
-  matrix before the trace. A sparse Hamiltonian is turned into a dense
-  copy, since the Green's function is dense anyway."""
+  matrix before the trace. It is not checked to commute with H. One that
+  commutes gives the curvature of each of its sectors, weighted by its
+  eigenvalue, so its integral is the Chern number of each sector. One that
+  does not gives the operator-weighted Berry curvature, the trace of the
+  operator against this Green-function curvature, which is well defined
+  but whose integral is not quantized: the valley operator of
+  examples/2d/valley_chern is tau_z times a function of k, and commutes
+  with the first-neighbor H only at K and K'. A sparse Hamiltonian is
+  turned into a dense copy, since the Green's function is dense anyway."""
   import scipy.integrate as integrate
   h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
           "mode='Wilson' without an operator for a large cell)")

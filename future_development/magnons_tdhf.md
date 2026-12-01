@@ -475,14 +475,13 @@ agreement with TDHF, the SzSz refusal).
 
 ### Still open
 
-- The two spin-flip channels: built on 1 December 2026, see "The acoustic
-  and the exchange channel" below. What stays open is the pair basis of
-  `chitk/pairchi.py`, whose `channel=` keeps the old values `"auto"`,
-  `"spinflip"` and `"all"`. Its `"auto"` keeps both spin-flip sectors, so it
-  is the `"both"` of the TDHF magnons and not their default, and
-  `get_magnon_bands(method="pair",channel="acoustic")` is refused with the
-  old list. Giving the pair basis the same four names is a change of its
-  default output, so it is left to the maintainer.
+- The two spin-flip channels: built on 1 December 2026 for the TDHF
+  magnons and, the same day, for the pair basis of `chitk/pairchi.py`, see
+  "The acoustic and the exchange channel" and "The channel of the pair
+  basis" below. One thing is left for the maintainer to confirm: the pair
+  basis reads the names at positive frequency, and on a grid that goes
+  below zero, as its default one, each channel also shows the modes of the
+  other one with a minus sign. We left the default grids as they are.
 - BdG (Nambu) Hamiltonians are refused by `PairBasis` as before, and now
   also by the spin response when the interaction couples different sites,
   where the site vertex used to give an approximate number. On 1 December
@@ -606,6 +605,104 @@ and the thermal Hall conductivity of the exchange channel run through the
 same `magnon_matrix`, but no test reads them.
 
 Tests: `tests/magnon/test_spin_flip_channels.py`, with the old names in
+`tests/magnon/test_magnon_option_names.py`.
+
+### The channel of the pair basis (1 December 2026)
+
+The maintainer picked "Same names, acoustic default": the pair basis of
+`chitk/pairchi.py`, behind `get_magnon_bands(method="pair")` and behind
+`method="rpa"` for an interaction between sites, takes the four values of
+the TDHF magnons with the same meaning and the same default. Before, it
+took `"auto"`, `"spinflip"` and `"all"`, and its `"auto"` kept both
+spin-flip sectors, so the default output changes: a collinear state now
+gives the poles of one sector. On the honeycomb Neel state with U=3 and
+V1=0.5 at Q=(0.05,0.05) and nk=6, `"both"` gives every sharp pole twice
+(0.5284, 1.2798, 1.533 and so on), and `"acoustic"` once.
+
+The names. `pairchi._check_channel` calls `_check_channel` of
+`bsetk/spinflip.py`, so the accepted list is the one registry
+`spinflip.get_channel_names()`, and `"auto"` and `"spinflip"` are refused
+with the same message. `pair_rpa_poles` and `magnon_bands_pair` check it
+first, before any work, and `PAIR_CHANNELS` is gone.
+`spinchi.magnon_bands` passed `channel="auto"` by default to the pair
+route; it now passes `channel=` only when it is given.
+
+Which sector is which. The pair operator c^dag_a c_b changes Sz by -1
+when a is down and b up, and at positive frequency the poles of chi0 in
+that sector are the excitations the operator creates, so the sector -1 holds
+the S^- channel and +1 the S^+ one. `pairchi.spin_flip_sectors` picks the
+acoustic sector with the rule of `spinflip.spinflip_channels`: S^- when
+the total Sz of the occupied states is positive or zero, S^+ when it is
+negative, the same tolerance, and the same swap when the chosen channel
+has no excitation. The total Sz is counted from the up and the down block
+of H(k), on the k-mesh and at the temperature of the scan. A channel has an
+excitation when there are occupied states of the spin it removes and empty
+states of the spin it adds. This costs 0.010 s at nk=20 on the honeycomb
+Neel state, against 0.121 s for one pole search. Without the block
+structure (a non-collinear state, spin-orbit coupling, an interaction that
+couples the sectors) `"acoustic"` keeps every pair, as `"auto"` did, and
+`"exchange"` and `"both"` raise. `"exchange"` raises for a saturated
+ferromagnet, and `"both"` is then the acoustic sector alone, as in TDHF.
+
+Measured on the Lieb ferrimagnet of the TDHF section, nk=6, delta=1e-3,
+polarized up and down, with the same numbers for the two polarizations:
+
+- On a grid from 1e-3 to 2, the sharp poles of `"acoustic"` are 0.0 and
+  0.7255 at Q=0 and 0.2281 and 0.7305 at Q=(0.2,0.1), those of
+  `"exchange"` 0.9065 and 1.6666, and 1.3741, and `"both"` is their union.
+  These are every TDHF energy of the channel below 2, the top of the grid,
+  to the printed digits, and 1.6666 is a state of the continuum of the
+  exchange channel on this mesh, which the scan finds too.
+- On a grid from -2 to 2 each sector also has minus the energies of the
+  other channel: at Q=0 `"acoustic"` gives -1.6666, -0.9065, 0.0 and
+  0.7255, and `"exchange"` -0.7255, -0.0, 0.9065 and 1.6666. So the
+  exchange sector has the image of the Goldstone zero at w=0 from below,
+  and on a grid that starts above zero it does not show.
+
+The names hold at positive frequency, and this is the point left for the
+maintainer to confirm: the default grids of `pair_rpa_poles` (-1 to 1) and
+of `method="rpa"` (-3 to 3) go below zero, so with the default
+`"acoustic"` a ferrimagnet also returns its exchange magnons with a minus
+sign, as the old `"auto"` returned every mode at plus and minus its
+energy. We left the grids as they are and wrote it in the docstrings and
+in the guide.
+
+The saturated Hubbard chain (U=10, nk=6), polarized up and down, has its
+Goldstone zero at Q=0 in both routes, and at q=1/4 a magnon at -0.3923 in
+both: at half filling the saturated state is not the mean-field ground
+state of the chain. Its exchange sector is empty, so on a grid from -1 to
+1 the acoustic sector has this pole alone. A stable gapped ferromagnet
+was not found in one try: `VJinteraction` with `mf="ferroZ"` and a
+ferromagnetic J1 (J1=-1 to -3, with U=6, 10 or none) converged on the
+chain at half filling to a state with no moment and no gap, which TDHF
+refuses. Not checked: the stable saturated metallic chain of
+`tests/chi/test_pair_basis_rpa.py` and `tests/magnon/test_metal.py` (U=3,
+41 electrons on nk=200), where both routes already reproduce the exact
+two-body magnon, with each channel name. That test (the pair scan above
+zero with `"acoustic"` and `"both"` against TDHF with `metal=True` at
+q=0.05, and `"exchange"` refused) was written but not run before the
+session closed, so it is not in the suite. The pair test of that chain in
+`test_pair_basis_rpa.py` passes with the new default.
+
+Not checked either: `tests/scf/test_rpa_nononsite_ferro_chain.py`,
+`tests/filewrite/test_qpath_write.py`, `tests/spinon/test_spinon_bond_rpa.py`
+and `tests/documentation`, which call the pair route or hold the guide
+snippets, were queued and cancelled at the end of the session. What ran
+on D22: `tests/chi` (469 passed), `tests/magnon` (163 passed) and
+`tests/topology` (467 passed).
+
+Tests that changed: none relied on the old default in a way that fails.
+The tests that compare `method="rpa"` with `method="pair"` (in
+`tests/chi/test_exchange_channels_rpa.py` and
+`tests/scf/test_rpa_nononsite_ferro_chain.py`) compare two calls with the
+same default. `tests/chi/test_pair_magnon_sectors.py` and
+`tests/chi/test_pair_basis_rpa.py` compare the pair poles with TDHF as
+sets, on antiferromagnets, whose acoustic sector holds every magnon once.
+The header of `tests/chi/test_pair_magnon_sectors.py` named the old
+`channel="spinflip"` of the TDHF route and was rewritten. New:
+`tests/chi/test_pair_tdhf_channels.py` (the two routes on the Lieb
+ferrimagnet and on the saturated chain at half filling, the refusal of
+`"exchange"` on the chain, the default) and the refusal of the old names by the pair route in
 `tests/magnon/test_magnon_option_names.py`.
 
 ### Closed on 5 October 2026

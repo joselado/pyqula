@@ -298,8 +298,9 @@ an energy equal to the broadening `delta`, because the broadening moves it
 there. The list of `"rpa"` also has poles of the longitudinal $S_z$ response,
 because it uses the full $(S_x,S_y,S_z)$ response. They are close to the ones
 that `"pair"` gives with `channel="all"`. For a
-collinear state `"pair"` keeps only the spin-flip pairs, so it gives the
-magnons and not the charge and longitudinal excitations. With
+collinear state `"pair"` keeps only the spin-flip pairs of the acoustic
+channel (see [Acoustic and exchange magnons](#acoustic-and-exchange-magnons)),
+so it gives the magnons and not the charge and longitudinal excitations. With
 `channel="all"` it keeps all the pairs and gives those excitations too.
 As an example, the honeycomb lattice with
 an onsite $U$ and a first-neighbor $V_1$, its magnons and its transverse
@@ -496,9 +497,12 @@ gapped at $Q=0$. Inelastic neutron scattering sees both, the exchange magnon as
 an optical branch. For a state polarized along $-z$ the two channels exchange
 their roles.
 
-With `method="tdhf"` the keyword `channel` selects them. `"acoustic"`, the
-default, is the channel with the Goldstone mode, `"exchange"` is the other
-one, and `"both"` gives the two together. As an example, the Lieb lattice at
+The keyword `channel` selects them, with the same names for
+`method="tdhf"` and `method="pair"`. `"acoustic"`, the default, is the
+channel with the Goldstone mode, `"exchange"` is the other one, and `"both"`
+gives the two together. `"pair"` scans a frequency grid, and the names hold
+for positive frequencies. On a grid that goes below zero, each channel also
+shows the modes of the other one with a minus sign. As an example, the Lieb lattice at
 half filling with a Hubbard $U$ is a ferrimagnet, with a net spin $1/2$ per
 unit cell:
 
@@ -520,7 +524,8 @@ starts at $0.91t$, the exchange magnon, below the spin-flip continuum of its
 channel at $1.32t$ on this mesh. `eb` holds the energies of the two channels
 together, sorted, so with `n` it keeps the lowest ones of both. With
 `get_magnon_bands(method="tdhf",channel=...)` it is the same at every point of
-the q-path.
+the q-path, and `get_magnon_bands(method="pair",channel=...)` gives the same
+modes as poles, with the frequency grid and the broadening of the scan.
 
 In an antiferromagnet the exchange channel has the second Goldstone branch,
 the image of the first one under a spin flip. A saturated ferromagnet has no

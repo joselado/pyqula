@@ -315,7 +315,11 @@ already reached once.
   onsite term, kept as the same convention as `Vr`, and the local
   `q=None` response of the site basis, now the average of the dressed
   response as in the pair basis), and what is still open (Nambu and the
-  local rotations). A section of 28 November 2026 records that the exact and the
+  local rotations). Two sections of 1 December 2026 record the acoustic
+  and the exchange channel of the TDHF magnons and the same `channel=`
+  names in the pair basis, measured on the Lieb ferrimagnet, with the
+  negative-frequency poles of the pair scan left for the maintainer to
+  confirm. A section of 28 November 2026 records that the exact and the
   KPM loops counted a fractional electron number of a finite system
   differently (16 against 16.35 electrons at filling 0.25 of a 66-state
   flake). It was closed on 29 November: both engines now hold the
