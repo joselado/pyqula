@@ -209,14 +209,30 @@ each item below says its own status.
     The eleventh sweep took all of them but the Wannier code and the GPU paths,
     `bug_audit_11.md`.
 
+## Decided on 1 December 2026, to build
+
+The maintainer took these five, picked from a list:
+
+- The paired charge on a coarse mesh (item 4): the window of the compressibility in
+  `superscf.BdGFermiLevel` widens until the two Fermi levels differ by max(1e-6, 10 T),
+  so the repair also acts above T of about 3e-7.
+- The SHG source kernel on nearly flat bands (item 2): port the energy bins and the split
+  along the Newton table of `kubosimplex.py`.
+- The fractional charge (item 16): the readouts and TDHF of a converged state keep the
+  occupations of the loop, so a fractional state keeps its fraction at T close to zero.
+  `set_filling` and the BdG start stay as they are.
+- A full time-reversal projection of the mean field, as a constraint of its own,
+  `"time_reversal"`, next to `no_magnetism` (`overnight_2026_12_01.md`, "Decided").
+- The projection gauge of the BSE (item 13) groups degenerate bands at 1e-6, the tolerance
+  at which `bsetk/pairbasis.py` warns, with no new keyword.
+
 ## Pending decisions
 
 - Whether a nested adaptive density matrix for small gaps is wanted, and whether a
   quantics operator in real space belongs in pyqula (`qtt_matrix_integration.md`,
   measured on 30 November 2026, nothing built).
-- The SHG kernel port (item 2).
 - What `real_space_chern(operator=)` is compared against (item 1).
 - Whether `align` and `generate_spin_spiral` check the recorded channels of the
   magnons (`magnons_tdhf.md`), and whether the TDHF magnons should give the
   gapped exchange mode of a ferrimagnet and accept Nambu Hamiltonians.
-- The reach of the fractional charge beyond the normal-state mean field (item 16).
+- The reach of the fractional charge to `set_filling` and the BdG start (item 16).
