@@ -599,10 +599,10 @@ product we take the peak of either resonance over 2 (G + s) + 4 delta, with G th
 largest distance between the two resonant energies, as in the cure of the section
 above, and every piece gets an equal share.
 
-Three helpers of `kubosimplex.py` are now shared. `_split` is the old `_decompose` for
-any number of nodes and any budget. `_add_node_moments` takes a highest order. And
-`_leaf_bound` now also bounds a cluster of order m >= K, which only the prism pieces
-have (four nodes for psi_2). For m = K and m = K+1 that bound uses the largest value
+The SHG kernel imports its numbers and helpers from `kubosimplex.py`, and three of
+these changed. `_split` is the old `_decompose` for any number of nodes and any budget.
+`_add_node_moments` takes a highest order. And `_leaf_bound` now also bounds a cluster
+of order m >= K, which only the prism pieces have (four nodes for psi_2). For m = K and m = K+1 that bound uses the largest value
 m/S of the B-spline of the nodes, S their span. Without it a wide piece was bounded by
 1/delta, and at delta = 1e-5 64,000 whole pieces went to the sum per frequency. The
 output of `kubosimplex.py` is the same bit for bit before and after, on the Haldane
@@ -658,19 +658,25 @@ decisions, the split and the walk of a divided difference in one function. It wa
 to 4 times slower than the old kernel, and nothing done to the arithmetic changed that:
 a cheap bound in place of the exact one, bins as two numbers in place of an array, and a
 table walk in place of the tree. Early returns placed one after the other in a copy of
-the function showed that the code of the split alone, which the write did not even run,
-made every divided difference about 0.4 microseconds slower. The common path is now a
-few small functions called from the row loop, and the split has a function of its own
-(`_split_sources`), called only when the cheap bound fails. A separate measurement
-showed that a tuple of arrays passed to a function too large to inline costs about 1
-microsecond per call (1.63 s against 0.53 s for 2.4 million calls on four threads). The
-stacks of the walk are plain arrays for that reason, although removing the tuple alone
-did not change the time of this kernel.
+the function showed where the time went. On one thread the write pass took 0.017 s
+with the function returning at once, 0.21 s after the sort, 0.55 s before the table
+walk and 0.56 s in full, so the code of the bound and the split, which the write runs
+only for the 19% of terms with nodes evaluated per frequency, cost about as much as
+everything else. The common path is now a few small functions called from the row
+loop, and the split has a function of its own (`_split_sources`), called only when the
+cheap bound fails. This brought the count pass from 0.605 s to 0.237 s on one thread,
+with the same decisions. A separate measurement of a function too large to inline gave
+1.63 s for 2.4 million calls with a tuple of arrays among the arguments, against 0.53 s
+without it, on four threads. The stacks of the walk are plain arrays for that reason,
+although removing the tuple alone did not change the time of this kernel.
 
-Four new tests check the kernels against an independent oracle, the quadrature of every
-triangle, to 1e-11 of the largest value. They cover both kernels at delta = 1e-6 and
-1e-7 and spreads from 0.45 to 10 delta; the products with B = 0 and B = A, which carry
-the factor 1/z; and windows that lie wholly off the bands. The comparison of the
+Two new tests, six cases with their parameters, check the kernels against an
+independent oracle, the quadrature of every triangle, to 1e-11 of the largest value.
+`test_nearly_flat_bands` takes both kernels at delta = 1e-6 and 1e-7 and spreads from
+0.45 to 10 delta; it replaces `test_direct_sum_on_nearly_flat_bands`, which took the
+direct sum alone at 1e-6. `test_nearly_flat_bands_exact_products_and_far_window` takes
+the products with B = 0 and B = A, which carry the factor 1/z, and windows that lie
+wholly off the bands. The comparison of the
 source kernel with the direct sum now covers a 1D chain as well, and its tolerance went
 from 1e-9 to 1e-12. On the old code every one of these fails for the source kernel, at
 both values of delta, and passes for the direct sum.
