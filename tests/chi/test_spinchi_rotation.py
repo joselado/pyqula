@@ -111,15 +111,21 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     to 0.8 each, read at the default temperature, the one of the loop.
 
     The occupation 0.8 is stored in H as an energy offset of T*ln(4) from
-    the Fermi level, so a rounding of H of order eps moves the occupation
-    of the level by about eps/T, 1e-9 at T=1e-7, and the dressed trace
-    follows it. The bound is that rounding of H over T, the precision of
-    the occupation of the level, relative to the summed trace, with a
-    coefficient of 1e3: measured, the rotations move the summed trace,
-    107.32, by 4.5e-6 to 2.2e-5, which is 19 to 93 times eps/T relative,
-    for 8 seeds, against a bound of 2.4e-4. The response itself stays
-    finite: the summed trace is 107.32 for a loop at T=1e-7 and 107.78 at
-    1e-4, while the bare one reaches 3.8e5 at 1e-7."""
+    the Fermi level, so when the response recomputed the occupations from
+    the energies, a rounding of H of order eps moved the occupation of the
+    level by about eps/T, 1e-9 at T=1e-7: the rotations moved the summed
+    trace, 107.32, by 19 to 93 times eps/T relative, and a shift of h by
+    1e-13 by 1e-3. The response now reads the occupations of the loop
+    (temperaturetk.occupations), the levels snapped to the multiplets of
+    the loop and the Fermi level solved on the charge, so the change no
+    longer depends on the size of the rounding: measured for seeds 0 to 3,
+    the two rotations and the shifts by 1e-15 and by 1e-13 move the summed
+    trace by 1.2e-8 to 6.5e-8, 0.14 to 0.28 times eps/T relative. The
+    bound is 10 eps/T relative, 2.4e-6. A floor of that size stays, which
+    the design reads as the rounding of the Curie term f(1-f)/T of the
+    bare bubble, 1.6e6 at T=1e-7, that the dressing cancels. The response
+    itself stays finite: the summed trace is 107.32056 for a loop at
+    T=1e-7 and 107.78 at 1e-4, while the bare one reaches 3.8e5 at 1e-7."""
     h, v = _converged_island(filling=0.3, seed=seed)
 
     # exactly two levels partly filled, both to 0.8
@@ -143,8 +149,28 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     h_generic.global_spin_rotation(vector=[0., 1., 0.], angle=0.31)
     h_generic.global_spin_rotation(vector=[1., 0., 0.], angle=0.08)
 
+    # a shift of h by a constant much smaller than T, which moves only the
+    # rounding of its energies; 1e-13 is the case that tells the
+    # occupations of the loop from luck, 1e-3 of the trace before
+    h_15 = h.copy(); h_15.shift_fermi(1e-15)
+    h_13 = h.copy(); h_13.shift_fermi(1e-13)
+
     # T not given: the dressed response takes the temperature of the loop
-    outs = [_trace_imag(hi) for hi in (h, h_axis, h_generic)]
-    tol = 1e3*np.finfo(float).eps/h.temperature*np.sum(np.abs(outs[0]))
+    outs = [_trace_imag(hi) for hi in (h, h_axis, h_generic, h_15, h_13)]
+    tol = 10*np.finfo(float).eps/h.temperature*np.sum(np.abs(outs[0]))
+    assert abs(np.sum(np.abs(outs[0])) - 107.32056) < 1e-4
     assert_all_consistent(outs, tol, "dressed spinchi_full trace on a "
                           "partly filled level under spin rotation")
+
+
+def test_pair_basis_bubble_refuses_a_step_on_a_partly_filled_level():
+    """pair_chi0 at T=0 takes step occupations, which cannot hold the
+    level the loop at filling 0.3 filled to 0.8, whose Curie term
+    f(1-f)/T a step misses; at the temperature of the loop it runs"""
+    from pyqula.chitk.pairchi import pair_chi0
+    h, v = _converged_island(filling=0.3, seed=0)
+    pairs = [(0, 0, (0, 0, 0))]
+    with pytest.raises(ValueError, match="only in part"):
+        pair_chi0(h, pairs, T=0., energies=[0.1])
+    chi = pair_chi0(h, pairs, energies=[0.1])
+    assert np.all(np.isfinite(chi))

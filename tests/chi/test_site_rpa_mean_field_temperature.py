@@ -55,15 +55,26 @@ def test_the_goldstone_zero_needs_the_temperature_of_the_loop(metal):
         # at the loop's T: the broadening alone, delta/(U m)
         r = _residual(hm, delta, hm.temperature)
         assert abs(r*U*m/delta - 1.) < 1e-3
-        # at T=delta: the change of the moment, for every delta
-        mT = abs(hm.get_vev("sz", nk=NK, T=delta)[0])
+        # at T=delta: the change of the moment, for every delta. A direct
+        # call of the kernel with T given has the Fermi level at zero, so
+        # its moment is the one of a copy of hm that does not carry the
+        # filling of the loop; hm itself holds the charge of the loop at
+        # T=delta, and its moment there is m to 3e-7
+        hz = hm.copy(); hz.filling = None
+        mT = abs(hz.get_vev("sz", nk=NK, T=delta)[0])
         assert abs(_residual(hm, delta, delta) - abs(1. - mT/m)) < 1e-3
         assert _residual(hm, delta, delta) > 10*r
 
 
 def test_the_magnon_is_gapless_at_the_default(metal):
     """The lowest pole of get_magnon_bands at q=0 goes to zero with delta
-    at T=None, while T=delta leaves a gap"""
+    at T=None. At T=delta given by hand it used to keep a gap, since the
+    Fermi-Dirac weight at zero energy filled the shell of the loop with
+    another charge and another moment. The response now takes the
+    occupations of the loop at that T, the shell filled with the charge of
+    the loop, so the magnon stays gapless (measured 3.3e-8 at delta=1e-4,
+    the same as at T=None); a copy of hm without the filling of the loop
+    keeps the old gap"""
     hm, m = metal
     es = np.linspace(0., 0.05, 51)
     def lowest(delta, **kw):
@@ -72,7 +83,11 @@ def test_the_magnon_is_gapless_at_the_default(metal):
         return np.min(ws)
     w3, w4 = lowest(1e-3), lowest(1e-4)
     assert w3 < 1e-4 and w4 < w3/50.
-    assert lowest(1e-4, T=1e-4) > 100*w4 # T=delta gaps it
+    assert lowest(1e-4, T=1e-4) < w3/50. # the charge of the loop
+    hz = hm.copy(); hz.filling = None # the occupations at zero energy
+    _, ws, _ = hz.get_magnon_bands(qpath=[[0., 0., 0.]], nk=NK, energies=es,
+                                   delta=1e-4, T=1e-4)
+    assert np.min(ws) > 100*w4 # T=delta at zero energy gaps it
 
 
 def test_t_none_is_the_temperature_of_the_loop(metal):

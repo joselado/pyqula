@@ -41,7 +41,9 @@ class LoopOccupations():
     at the cut. mu: the Fermi level that holds the charge at T, measured
     from e_cut. theta: at T=0, the occupation of the multiplet at the cut.
     partial: whether a multiplet is partly filled at T."""
-    def __init__(self,levels,e_cut,mu,T,theta=None,partial=True):
+    def __init__(self,levels,e_cut,mu,T,theta=None,partial=True,
+            degeneracy=None):
+        self.degeneracy = degeneracy # states of the multiplet at the cut
         self.levels = np.asarray(levels,dtype=float)
         self.e_cut = e_cut
         self.mu = mu
@@ -128,19 +130,21 @@ def build_occupations(es,filling,T_loop=0.,T=None):
             if not dn>0.: break
             mu = mu-(np.sum(occ)-N)/dn
         occ = expit(-((g-e_cut)-mu)/T)
-        theta = None
+        theta,degeneracy = None,None
     else: # the closed form of the step
         mu = 0.
         incut = g==e_cut
         nbelow = np.sum(g<e_cut)
-        theta = min(max((N-nbelow)/np.sum(incut),0.),1.)
+        degeneracy = int(np.sum(incut))
+        theta = min(max((N-nbelow)/degeneracy,0.),1.)
         occ = np.where(g<e_cut,1.,0.)
         occ[incut] = theta
     partial = bool(np.any((occ>PARTIAL_TOL)&(occ<1.-PARTIAL_TOL)))
     if not partial: # the occupations a reader computes alone
         occ0 = expit(-es/nonzero_smearing(T))
         if np.max(np.abs(occ-occ0))<PARTIAL_TOL: return None
-    return LoopOccupations(levels,e_cut,mu,T,theta=theta,partial=partial)
+    return LoopOccupations(levels,e_cut,mu,T,theta=theta,partial=partial,
+            degeneracy=degeneracy)
 
 
 def loop_occupations(h,T=None):
@@ -176,3 +180,18 @@ def fermi_level(es,filling,T=0.):
     if T is not None and T>0.:
         return get_fermi_energy_T(es,filling,T=T,fractional=True)
     return get_fermi_energy(es,filling,fractional=True)
+
+
+def refuse_partial_step(h,what,remedy,ref=None):
+    """Raise a ValueError when the occupations of the loop of h at T=0
+    fill a level in part, which a routine whose occupations are a step
+    cannot hold. what names the routine and remedy the ways out. ref is
+    loop_occupations(h,T=0.) when the caller has it already. Returns ref
+    otherwise"""
+    if ref is None: ref = loop_occupations(h,T=0.)
+    if ref is None or not ref.partial: return ref
+    raise ValueError(what+" takes step occupations, every level full or "
+        +"empty, and the mean-field loop of this Hamiltonian (filling "
+        +str(h.filling)+") filled the level at E=%.3e"%ref.e_cut+", "
+        +str(ref.degeneracy)+" states on its mesh, only in part, with "
+        +"occupation %.6f"%ref.theta+" each at T=0. "+remedy)
