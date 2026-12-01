@@ -127,8 +127,14 @@ dmrgpy, which is not installed there, the magnon poles test, three metallic case
 `test_pairchi_gpu` (also on the CPU backend of jax, 3e-9 to 3e-8 against a bound of
 1e-10), `spinchi_rotation[True]`, and the GPU switch of the classical spin minimizers.
 At d1f1bcd4, with every repair of the night: 5390 passed, the same 7 failed, 14 skipped, in
-52 minutes. The suite now collects 5414 tests. The magnon poles test and
-`spinchi_rotation[True]` were then traced to the tests themselves, see the open items.
+52 minutes. The suite now collects 5414 tests. Six of the seven were then traced and
+repaired in the tests, with nothing in `src/` changed: the magnon poles test,
+`spinchi_rotation[True]` and the three `test_pairchi_gpu` cases, all three put on a level
+partly filled at T=1e-7 by the fractional charge of the mean field (see the open items),
+and the GPU switch test, whose fresh interpreter dropped the PYTHONPATH that holds the
+dependencies on the workstation. After that, `tests/chi`, `tests/magnon` and
+`tests/classicalspin` pass in full, on the CPU and on the card. The one failure left there
+is the quantics BSE test, which needs dmrgpy.
 
 ## Open after the night
 
