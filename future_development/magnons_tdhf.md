@@ -672,10 +672,24 @@ Goldstone zero at Q=0 in both routes, and at q=1/4 a magnon at -0.3923 in
 both: at half filling the saturated state is not the mean-field ground
 state of the chain. Its exchange sector is empty, so on a grid from -1 to
 1 the acoustic sector has this pole alone. A stable gapped ferromagnet
-for the comparison was not found in one try: `VJinteraction` with
-`mf="ferroZ"` and a ferromagnetic J1 (J1=-1 to -3, with U=6, 10 or none)
-converged on the chain at half filling to a state with no moment and no
-gap, which TDHF refuses.
+was not found in one try: `VJinteraction` with `mf="ferroZ"` and a
+ferromagnetic J1 (J1=-1 to -3, with U=6, 10 or none) converged on the
+chain at half filling to a state with no moment and no gap, which TDHF
+refuses. Not checked: the stable saturated metallic chain of
+`tests/chi/test_pair_basis_rpa.py` and `tests/magnon/test_metal.py` (U=3,
+41 electrons on nk=200), where both routes already reproduce the exact
+two-body magnon, with each channel name. That test (the pair scan above
+zero with `"acoustic"` and `"both"` against TDHF with `metal=True` at
+q=0.05, and `"exchange"` refused) was written but not run before the
+session closed, so it is not in the suite. The pair test of that chain in
+`test_pair_basis_rpa.py` passes with the new default.
+
+Not checked either: `tests/scf/test_rpa_nononsite_ferro_chain.py`,
+`tests/filewrite/test_qpath_write.py`, `tests/spinon/test_spinon_bond_rpa.py`
+and `tests/documentation`, which call the pair route or hold the guide
+snippets, were queued and cancelled at the end of the session. What ran
+on D22: `tests/chi` (469 passed), `tests/magnon` (163 passed) and
+`tests/topology` (467 passed).
 
 Tests that changed: none relied on the old default in a way that fails.
 The tests that compare `method="rpa"` with `method="pair"` (in
@@ -687,8 +701,8 @@ sets, on antiferromagnets, whose acoustic sector holds every magnon once.
 The header of `tests/chi/test_pair_magnon_sectors.py` named the old
 `channel="spinflip"` of the TDHF route and was rewritten. New:
 `tests/chi/test_pair_tdhf_channels.py` (the two routes on the Lieb
-ferrimagnet and the saturated chain, the refusal of `"exchange"` on the
-chain, the default) and the refusal of the old names by the pair route in
+ferrimagnet and on the saturated chain at half filling, the refusal of
+`"exchange"` on the chain, the default) and the refusal of the old names by the pair route in
 `tests/magnon/test_magnon_option_names.py`.
 
 ### Closed on 5 October 2026

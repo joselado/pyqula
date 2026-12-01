@@ -872,12 +872,14 @@ Optional arguments:
 - nk, n, V: for `method="tdhf"`, the k-mesh (the same as in the
   mean-field calculation), the number of branches per q-point, and an
   interaction instead of `h.V`
-- channel="acoustic": for `method="tdhf"`, the spin-flip channel.
-  `"acoustic"` has the Goldstone mode, `"exchange"` is the other one, with
-  the gapped exchange mode of a ferrimagnet, `"both"` gives the two together,
-  sorted by energy at each q-point, and `"all"` keeps every electron-hole
-  pair. For a canted or spiral state `"acoustic"` keeps every pair, and
-  `"exchange"` and `"both"` raise `ValueError`
+- channel="acoustic": for `method="tdhf"` and `"pair"`, and for `"rpa"`
+  with an interaction between sites, the spin-flip channel. `"acoustic"`
+  has the Goldstone mode, `"exchange"` is the other one, with the gapped
+  exchange mode of a ferrimagnet, `"both"` gives the two together, sorted
+  by energy at each q-point, and `"all"` keeps every electron-hole pair. For
+  a canted or spiral state `"acoustic"` keeps every pair, and `"exchange"`
+  and `"both"` raise `ValueError`. With `"pair"` the names hold for positive
+  frequencies, and below zero each channel shows the other one with a minus sign
 
 Returns `(qs,ws,gammas)` for `method="rpa"`: the index of the q-point along
 the path, the frequency of the pole and its imaginary part. With
