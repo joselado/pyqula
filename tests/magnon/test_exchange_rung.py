@@ -162,7 +162,7 @@ def test_an_anisotropic_exchange_spectrum_matches_the_reference(kw, Jxyz):
     if Jxyz[0] != Jxyz[1]:
         with pytest.raises(ValueError, match="Sz"):
             spinflip.magnon_matrix(h, nk=N, check_su2=False,
-                                   channel="spinflip")
+                                   channel="exchange")
 
 
 def test_szsz_sxsx_sysy_record_their_channel_and_match_the_reference():

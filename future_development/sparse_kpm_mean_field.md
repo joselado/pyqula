@@ -388,7 +388,11 @@ and a dense one as before. Measured per entry, the change of the mean
 field in single precision stops at about 1e-6 (1e-6 to 3e-6 on the CPU,
 where the doubled moments are inner products of single-precision
 vectors, 8e-7 to 1e-6 on the card), which the diluted check hid, so a
-`maxerror` below that needs `kpm_prec="double"`. On a 16-site Hubbard
+`maxerror` below that needs `kpm_prec="double"`. Since 1 December the loop
+holds the charge, the filling error times the number of states, to `tol`,
+and in single precision on the card the lagged charge is noise of about
+1e-8 per state, so the default `tol` meets that floor at a few times 10^4
+states (`mean_field_survey.md`, "The charge of the KPM loop"). On a 16-site Hubbard
 island started from a uniform ferromagnet, the CPU run in single
 precision then left the state the double-precision run converges to (a
 net moment of 0.78, $E=-16.817$) for a less polarized one of lower energy

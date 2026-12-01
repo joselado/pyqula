@@ -224,7 +224,8 @@ while the charge bound needs a filling error below 7.6e-5. HEAD stopped there af
 73 iterations, because its field change was diluted 132 times and the filling error
 was not. No single `tol` does both now, so the KPM half of that test runs a fixed 400
 iterations and asserts the charge. This is left open: a `tol` above the floor of the
-field also loosens the charge. No keyword was added for it.
+field also loosens the charge. No keyword was added for it. Decided and built on 1
+December, see "The charge of the KPM loop, 1 December 2026" below.
 
 All five KPM benchmark examples run. `examples/2d/kpm_scf_benchmark` needed
 `maxiter=400` instead of 150: its exact loop on the spinful honeycomb, 8 times stricter
@@ -239,3 +240,102 @@ The mean-field snippets of nine guide pages (mean field, exchange, pseudofermion
 superconductivity, Hamiltonian, excitons, ultracell, topological invariants, spin
 response) were run in order. All run, except the first one in a field on the
 pseudofermion page, which also fails on HEAD from its random guess, as that page says.
+
+## The time-reversal constraint, 1 December 2026
+
+The maintainer decided on 1 December a full time-reversal projection of the mean field,
+as a constraint of its own, `constraints=["time_reversal"]` (`open_items.md`, "Decided on
+1 December 2026, to build"). The split that kept Im(b_i) of every spin component in
+`no_magnetism` failed because it also kept Im(b_0), the imaginary spin-independent part of
+a bond, which is odd under time reversal (`overnight_2026_12_01.md`, "Decided").
+
+The constraint replaces the mean field at every lattice vector R by the average with its
+time-reversed copy. For a spinful mean field the time reversal is i s_y K on every
+orbital, so the block is (m + s_y m^* s_y)/2, meaning that of every spin block
+b_0 + b.s it keeps Re(b_0) and i Im(b) and removes Im(b_0) and Re(b). For a spinless one
+it is (m + m^*)/2. The map m -> s_y m^* s_y squares to one, so the average is a
+projection, and it keeps the hopping at -R the Hermitian conjugate of the one at R.
+
+With Nambu, in the spinor (c_up, c_dn, c_dn^dag, -c_up^dag) of each site, the anomalous
+block transforms with the same s_y (.)^* s_y as the electron block, so both anomalous
+blocks are projected in the same way and the hole block is rebuilt from the projected
+electron block. This fixes the gauge of the pairing: a real s-wave gap is kept, and of a
+complex one only the real part stays. A state with a common phase of its pairing is time
+reversal symmetric up to a gauge rotation, and the constraint turns it into the real
+gauge. We did not refuse Nambu for this, since the fixed points of a loop under the
+constraint are exactly the time-reversal symmetric states in that gauge.
+
+Measured, `tests/scf/test_mfconstrains_time_reversal.py`:
+
+- On a random spinful and spinless mean field, the projection applied twice equals the
+  projection to 1e-13, the pairing of R and -R holds to 1e-13, a sparse mean field gives
+  the dense result, and every spin block keeps exactly Re(b_0) and i Im(b).
+- An independent oracle: the Bloch matrix of the projected random mean field has
+  E(k) = E(-k) to 1e-12, and in the spinful case every level twice at k=0 and at
+  (1/2,0), where the random mean field differs by more than 1e-2. The same Kramers pairs
+  hold for the Bogoliubov-de Gennes matrix at k=0 of a Nambu mean field with Rashba,
+  an exchange field and an s-wave gap, whose hole block stays minus the time reversal of
+  the electron block.
+- The case of the record, honeycomb with real hoppings, V1=3, filling 0.3, nk=12 and a
+  ferromagnetic guess, ends under `["time_reversal"]` with a moment below 1e-6 and no
+  imaginary spin-independent term on any bond (below 1e-12). The unconstrained run is a
+  magnet, and the projection changes its mean field by more than 1e-3.
+- The Kane-Mele model with V1=1 and V2=0.5 at half filling, converged from a Kane-Mele
+  guess, is left unchanged to 1e-9. Its mean field holds the Fock renormalization of the
+  spin-orbit hopping, an imaginary bz above 1e-3, which `no_magnetism` removes.
+
+## The charge of the KPM loop, 1 December 2026
+
+The maintainer decided on 1 December that the KPM loop checks the filling error of its
+lagged Fermi level against `tol` over the number of states, so that the charge stays
+within `tol` whatever the floor of the field, with no new keyword (`open_items.md`,
+item 17). `generic_densitydensity_kpm` now compares the charge error, the filling error
+times the number of electron states, with `tol`, both in the convergence check and in
+the extra step on the same mean field taken when the returned density matrix misses the
+charge. The change of the field is still measured per site, as before.
+
+On the 33-site flake of `test_fractional_filling.py` (66 states, V1=1, mix=0.2,
+npol=400, maxiter=600), the charge of the returned density matrix, before and after:
+
+| tol | filling 0.25, before | iterations | after | iterations | filling 16/66, before | after |
+|---|---|---|---|---|---|---|
+| 3e-2 | 0.50 | 41 | 1.7e-4 | 52 | 0.51 | 1.1e-6 |
+| 1e-2 | 0.16 | 50 | 5.6e-5 | 60 | 0.16 | 3.6e-7 |
+| 3e-3 | 2.3e-2 | 64 | 1.5e-5 | 68 | 3.5e-2 | 1.1e-7 |
+| 1e-3 | 3.2e-5 | 79 | 3.2e-5 | 79 | 6.3e-3 | 4.3e-8 |
+| 3e-4 | | | 2.0e-6 | 98 | | 4.8e-9 |
+| 1e-4 | | | 6.1e-7 | 122 | | 9.2e-9 |
+| 1e-5 | | | not converged | 600 | | not converged |
+
+So the charge is now within `tol` at every `tol` that converges, at the price of up to 27%
+more iterations, and before it was off by up to 0.5 electrons at a loose `tol`. The field
+of this flake does not settle: at `tol=1e-5` its change per site is still 1.2e-3 and
+7.6e-4 after 600 iterations, while the charge error is already below 1.2e-4. So the
+loops down to `tol=1e-4` stop on an iteration where the change of the field dips below
+`tol`, and `tol=1e-3` sits at the level of the wander rather than clearly above it.
+Before, the loop stopped at `tol=3e-2` with the charge 0.5 off, since its filling error,
+7.5e-3 per state, was below `tol` and the extra step did not fire. The KPM half of
+`test_fractional_filling.py` now converges at `tol=3e-2` and `tol=1e-3` and asserts the
+charge to `tol`, instead of running a fixed 400 iterations.
+
+The single precision of the card sets a floor on the charge itself. On the card, a
+spinful honeycomb island with U=2 at filling 0.4, npol=200 and the default `tol=1e-5`:
+
+| states | precision | iterations | charge error at the end | lagged charge, last 10 iterations |
+|---|---|---|---|---|
+| 1600 | double | 82 | 5.1e-7 | 9e-7 to 3e-7, falling smoothly |
+| 1600 | single | 82 | 5.6e-6 | 2e-7 to 2.8e-5, noisy |
+| 6400 (sparse) | single | 80 | 3.5e-6 | 3.5e-6 to 1.0e-4, noisy |
+
+Both converged in the same number of iterations as the field, but in single precision
+the lagged charge is noise of about 1e-8 per state, and the 6400-state loop stopped on
+an iteration where the noise dipped below `tol`. Extrapolated, not measured: at a few
+times 10^4 states the noise is above 1e-5 on most iterations, so the default `tol` on
+the card in single precision would stop only by chance, and at 10^5 states not at all,
+while `kpm_prec="double"` or a `tol` above about 1e-8 times the number of states
+converges. This is not decided. The four rules point two ways, double precision as the
+accurate default or a refusal of a `tol` below the floor of single precision, and the
+choice is the maintainer's. Double precision took 1.7 times longer at 1600 states on
+the consumer card, but there the overhead dominates, and this card runs float64 at
+about 1/70 of float32, so at a large size the cost is far above the 3 times of the
+rule; it was not timed.
