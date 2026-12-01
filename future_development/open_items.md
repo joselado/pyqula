@@ -173,8 +173,11 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
     `get_mean_field_hamiltonian(V=W.get_dict())`, which three texts promise
     and no route takes, and the charge of the exact paired mean field on a
     coarse mesh (item 4). The default `delta=1e-2` of the embedded density
-    matrix sets an error of about 0.2 `delta` (2e-3), measured and left as
-    it is. Still not run: the quantics solver at $n_k=32$ on a spinful 2D
+    matrix set an error of about 0.2 `delta` (2e-3). Decided by Fable on 1
+    December: the default stays, and `get_dm` adds the two vertical ends
+    of the contour to first order (43f4b217), which brings the error at
+    the default to 2e-6 to 5e-6 on chains, a gapped honeycomb and a square
+    metal; the table is in `bug_audit_6.md`. Still not run: the quantics solver at $n_k=32$ on a spinful 2D
     model, which did not fit in 6 GB.
 19. Areas no sweep has read: most of `keldyshtk/` (`boundary.py`, `current_jax.py`,
     `floquet.py`, `quadrature.py`, the jitted RGF kernels), lines 1-800 of

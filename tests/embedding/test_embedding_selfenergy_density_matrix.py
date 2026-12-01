@@ -18,9 +18,12 @@ DELTA = 5e-2
 EMIN = -10.
 
 
-def _realaxis_rho(gr, emin=EMIN, npanel=200, ng=16):
+def _realaxis_rho(gr, emin=EMIN, npanel=200, ng=16, delta=DELTA):
     """rho = int_emin^0 dE i(G(E) - G(E)^dagger)/2pi, composite
-    Gauss-Legendre, from the retarded Green's function gr(E)"""
+    Gauss-Legendre, from the retarded Green's function gr(E) at the height
+    delta, plus the two vertical ends that get_dm adds to close its
+    contour, delta/2pi [(G + G^dagger)(0) - (G + G^dagger)(emin)], also
+    from the retarded function alone"""
     x, w = np.polynomial.legendre.leggauss(ng)
     edges = np.linspace(emin, 0., npanel+1)
     rho = 0.
@@ -28,7 +31,9 @@ def _realaxis_rho(gr, emin=EMIN, npanel=200, ng=16):
         for xi, wi in zip(0.5*(x+1.)*(b-a)+a, 0.5*w*(b-a)):
             g = np.array(gr(xi))
             rho = rho + wi*1j*(g - g.conj().T)/(2*np.pi)
-    return rho
+    g0, gm = np.array(gr(0.)), np.array(gr(emin))
+    ends = (g0 + g0.conj().T) - (gm + gm.conj().T)
+    return rho + delta/(2*np.pi)*ends
 
 
 def _finite_chain(n):

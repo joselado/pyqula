@@ -155,18 +155,24 @@ def peak_integrate(f,x0,x1,xp=0.0,dp=1e-6,**kwargs):
 
 
 
+def contour_point(x,xmin,xmax,mode):
+    """The point of the semicircle of complex128contour at the parameter x
+    in [0,1], from xmin at x=0 to xmax at x=1, in the upper or the lower
+    half plane: (z - center, z)"""
+    sign = -1. if mode=="upper" else 1.
+    z0 = (xmin-xmax)*np.exp(sign*1j*x*np.pi)/2.
+    return z0,z0 + (xmin+xmax)/2.
+
+
 def complex128contour(f,xmin=-5,xmax=0,eps=1e-2,mode="upper",
                               **kwargs):
     """Perform an integral using a complex contour"""
 #    return integrate_matrix(f,xlim=[xmin,xmax],**kwargs) # integrate matrix
     def fint(x):
-        if mode=="upper": 
-            z0 = (xmin-xmax)*np.exp(-1j*x*np.pi)/2.
-            z = z0 + (xmin+xmax)/2.
+        z0,z = contour_point(x,xmin,xmax,mode)
+        if mode=="upper":
             return -1j*(f(z)*z0)*np.pi # integral after change of variables
-        elif mode=="lower": 
-            z0 = (xmin-xmax)*np.exp(1j*x*np.pi)/2.
-            z = z0 + (xmin+xmax)/2.
+        elif mode=="lower":
             return 1j*(f(z)*z0)*np.pi # integral after change of variables
     return integrate_matrix(fint,xlim=[0.,1.],eps=eps,**kwargs) # integrate matrix
 #    else:
