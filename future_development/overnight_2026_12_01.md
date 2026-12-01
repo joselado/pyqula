@@ -134,7 +134,8 @@ partly filled at T=1e-7 by the fractional charge of the mean field (see the open
 and the GPU switch test, whose fresh interpreter dropped the PYTHONPATH that holds the
 dependencies on the workstation. After that, `tests/chi`, `tests/magnon` and
 `tests/classicalspin` pass in full, on the CPU and on the card. The one failure left there
-is the quantics BSE test, which needs dmrgpy.
+is the quantics BSE test, which needs dmrgpy. The whole suite at eb970792: 5396 passed,
+that one failed, 14 skipped, in 46 minutes.
 
 ## Open after the night
 
