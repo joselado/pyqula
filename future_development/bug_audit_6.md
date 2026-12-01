@@ -880,6 +880,35 @@ not "above the splitting": the five levels span $4\times10^{-5}$ in all,
 so the wider window of fillings 0.1 and 0.3 reaches levels further apart
 than the first one did, and stops again on the shell.
 
+The "before" columns of the first table are the numbers of the overnight
+record, not rerun; the rest was run on the new code. The loops hold the
+step of the offset to the same raw `tol` that `warn` receives, so the
+condition of the raise is the one of the loop. The test file
+`tests/scf/test_bdg_charge_coarse_mesh.py` adds the charge at $T=10^{-6}$
+to $10^{-2}$, $\kappa$ at $T=10^{-6}$ to $10^{-4}$ against the one at
+$10^{-7}$, the clip at the widest window, the refusal on the split shell
+and on the flat band with the charge held at the higher $T$, and the
+warning that stays for the window, the changes of sign, a reduced gain
+and a step above the tolerance. All of `tests/scf` and `tests/ultracell`
+pass, 833 tests, with no existing test changed.
+`test_no_charge_warning_after_the_maxite_cut` keeps passing because its
+hand-built object has no $\kappa$, so it still takes the printed branch.
+`examples/2d/kpm_scf_benchmark_SC` runs to the end with the same numbers
+as after the first repair: the s-wave exact gap 0.130019, and the
+triplet case gap 0.147839 with its warning that the window of the
+pairing, $|x|\le0.103$, held the offset, a warning and not a raise.
+
+Still open. A shell split by $10^{-4}$ gives a step of $1.7\times10^{-5}$,
+above the tolerance, so the loop is not blind and it ends at `maxiter`
+with the generic message; with more iterations it would stop with an
+error of about $2\kappa\,\mathrm{tol}$, 0.07 electrons, and then raise.
+Option (b), a test on $|N-N_0|$ itself, would close both. The raise
+happens inside the engine, so `check_convergence=False` does not turn it
+off, and it carries no SCF object (`scf=None`); nothing in the package,
+the examples or the notebooks reads `.scf` of this error. No ultracell
+case where $T=\delta$ now widens the window, and no quasi-Newton solver on
+a crawl, was run.
+
 ### The three 1D examples run, and quote no number
 
 `examples/1d/current_haldane`, `current_antihaldane` and `ribbon_velocity`
