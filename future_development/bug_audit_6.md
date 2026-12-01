@@ -84,6 +84,14 @@ combined tree; the whole suite was not run.
   advanced). The semimetal selfenergy gives the right LDOS, and the density
   matrix of either embedding refuses it with a `NotImplementedError`, since
   it is not analytic off the real axis.
+- A callable selfenergy that does not name `delta` in its signature, in
+  `embed_hamiltonian` and in `Embedding(h, selfenergy=...)`, is now handed
+  the complex energy $z+i\delta$ and no `delta`, so its density matrix is
+  exact (it was off by order `delta`, $6.8\times10^{-4}$ at 1e-2 on a
+  chain); its Green's function and LDOS at real energies move by order
+  `delta` too. A callable that names `delta` is handed `energy=z` and
+  `delta=` as before; in `Embedding` it used to get no `delta` at all.
+  `Embedding.selfenergy` is now the wrapped callable.
 
 ## Fixed
 

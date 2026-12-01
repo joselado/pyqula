@@ -94,9 +94,9 @@ def _chain_with_levels_rho():
 
 def test_boundary_callable_of_the_energy_alone_is_exact():
     """The boundary embedding with a retarded selfenergy of the energy
-    alone. It was called at the real part of each contour point, next to
-    G(z + i delta), and was off by 7e-4 at delta=1e-2; it is now called at
-    z + i delta and gives the exact density matrix"""
+    alone. It was called at each contour point z without the i delta, next
+    to G(z + i delta), and was off by 7e-4 at delta=1e-2; it is now called
+    at z + i delta and gives the exact density matrix"""
     h, exact = _chain_with_levels_rho()
     eb = embedding.Embedding(h, selfenergy=lambda e: 1j*0.8/(e - P))
     dm = np.array(eb.get_density_matrix(delta=DEFAULT, emin=EMIN))
