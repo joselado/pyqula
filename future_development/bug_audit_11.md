@@ -306,6 +306,25 @@ quasienergy lands on its level (`LinAlgError`, `fable_runs/wl4.py`), and an
 S-dot-S junction at c=0.02 is not converged in the panels of the fixed
 quadrature.
 
+Decided on 1 December 2026 for the first of the two: the dense inversion
+adds a regulator i 1e-12 on the central blocks (`_CENTRAL_REGULATOR`), with
+no lesser part. A state coupled to nothing then has a retarded Green's
+function of 1/(i 1e-12) on its level and no lesser one, so it carries no
+current; on a state coupled to the leads it is an empty bath of rate
+1e-12. `tests/keldysh/test_floquet_central_regulator.py` checks both. The
+spinful Nambu chain in the normal state splits into the two sectors
+(c_up, c^dag_dn) and (c_dn, -c^dag_up), related by the spin flip, so each
+carries half of the current. With the second sector of a dot at level
+0.05 cut from both leads, the integrand at the quasienergy 0.05, on the
+level of the cut sector, is finite and half of the integrand of the dot
+with both sectors coupled, to the last bit (0.5432 against 1.0864, and
+the same at 0.05+1e-13 and at 0.093); it raised `LinAlgError` before. The
+whole current with the cut sector is 0.5 of the full one. On the dot of
+`test_floquet_central_broadening.py` (c=0.1, delta=1e-3, V=0.3, fixed
+quadrature, nmax=3), the current with the regulator and with it set to
+zero is 0.318209496 in both, a relative difference of 7.1e-12. `tests/keldysh`:
+172 passed.
+
 ## Candidates, seen by reading or run only in part
 
 - `symmetrytk/pointgroup.py:71` (`spin_matrix`): the spin rotation is built
