@@ -867,9 +867,15 @@ Optional arguments:
 - T=None: for `method="rpa"` and `"pair"`, the temperature of the
   occupations, by default the temperature of the mean-field calculation that
   gave `h`, as in `h.get_spinchi_ladder()`
-- nk, n, channel, V: for `method="tdhf"`, the k-mesh (the same as in the
-  mean-field calculation), the number of branches per q-point, the block
-  (`"auto"`, `"spinflip"`, `"all"`), and an interaction instead of `h.V`
+- nk, n, V: for `method="tdhf"`, the k-mesh (the same as in the
+  mean-field calculation), the number of branches per q-point, and an
+  interaction instead of `h.V`
+- channel="acoustic": for `method="tdhf"`, the spin-flip channel.
+  `"acoustic"` has the Goldstone mode, `"exchange"` is the other one, with
+  the gapped exchange mode of a ferrimagnet, `"both"` gives the two together,
+  sorted by energy at each q-point, and `"all"` keeps every electron-hole
+  pair. For a canted or spiral state `"acoustic"` keeps every pair, and
+  `"exchange"` and `"both"` raise `ValueError`
 
 Returns `(qs,ws,gammas)` for `method="rpa"`: the index of the q-point along
 the path, the frequency of the pole and its imaginary part. With
@@ -915,7 +921,8 @@ dispersion. It also detects a mean field converged on a different `nk`.
 
 Optional arguments:
 
-- nk=10, V=None, channel="auto": as in `h.get_magnon_energies()`
+- nk=10, V=None, channel="acoustic": as in `h.get_magnon_energies()`, one
+  channel at a time, so `"both"` raises `ValueError`
 - relative=True: divide by the largest transition energy, to compare models
   with different bandwidths
 
@@ -937,8 +944,9 @@ Optional arguments:
 - tol=1e-6: the smallest overlap of the states at two neighboring points of
   the mesh that is accepted
 - full_output=False: return the record below instead of the number
-- nk=10, V=None, channel="auto", nv, nc, check_su2, metal: as in
-  `h.get_magnon_energies()`
+- nk=10, V=None, channel="acoustic", nv, nc, check_su2, metal: as in
+  `h.get_magnon_energies()`, one channel at a time, so `"both"` raises
+  `ValueError`
 - metric=None: the inner product of the overlaps, `None` (Euclidean) or
   `"casida"`; the integer does not depend on it
 
@@ -984,7 +992,8 @@ Optional arguments:
 - tol=1e-6: the smallest overlap of the states at two neighboring points of
   the mesh that is accepted
 - full_output=False: return the record below instead of the numbers
-- nk=10, V=None, channel="auto": as in `h.get_magnon_energies()`
+- nk=10, V=None, channel="acoustic": as in `h.get_magnon_energies()`, one
+  channel at a time, so `"both"` raises `ValueError`
 
 Returns $\kappa_{xy}$, a float for one temperature and an array for a list.
 With `full_output=True` it returns a record with the fields `T`, `kappa`,

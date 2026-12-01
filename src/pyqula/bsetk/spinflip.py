@@ -117,16 +117,32 @@ from ..check import require_spin
 from .. import keywords
 
 
-# channel= of magnon_matrix: which block of the pair basis is kept (see
-# its docstring)
-_magnon_channels = ("auto", "spinflip", "all")
+# channel= of the magnons: which part of the pair basis is kept (see
+# magnon_problems)
+_magnon_channels = ("acoustic", "exchange", "both", "all")
+# the names channel= had before 1 December 2026, refused with what replaces
+# them
+_old_channel_names = {
+    "auto": "channel='auto' is now channel='acoustic', the default",
+    "spinflip": "channel='spinflip' was the acoustic spin-flip channel alone; "
+        "use channel='acoustic', or 'both' for the two spin-flip channels"}
 # by= of magnon_bands_tdhf: how the n branches kept at each q are chosen
 _branch_orders = ("energy", "weight")
 
 
 def get_channel_names():
-    """Every value channel= of magnon_matrix accepts"""
+    """Every value channel= of the magnons accepts"""
     return sorted(_magnon_channels)
+
+
+def _check_channel(channel):
+    """Refuse an unknown or an old value of channel=, and return its
+    canonical spelling, in any case"""
+    if isinstance(channel, str) and channel.casefold() in _old_channel_names:
+        raise ValueError("%s. channel must be one of %s" % (
+            _old_channel_names[channel.casefold()],
+            ", ".join(repr(n) for n in get_channel_names())))
+    return _check_option(channel, _magnon_channels, "channel")
 
 
 def get_by_names():
@@ -236,10 +252,11 @@ def occupancy_masks(pb):
     return o1, o2
 
 
-def spinflip_masks(pb, tol=1e-6):
-    """Return (m1,m2), the masks of the pairs that make up the magnon
-    block of the Casida matrix, or None if the mean field is not collinear
-    and no such block exists.
+def spinflip_channels(pb, tol=1e-6):
+    """Return (acoustic,exchange), the two spin-flip blocks of the Casida
+    matrix, each as (m1,m2,op): the masks of the pairs of its two halves
+    and the sign of its spin generator. None if the mean field is not
+    collinear and no such block exists, or if neither block has a pair.
 
     The two halves of the matrix need DIFFERENT subsets, which is the one
     thing about this restriction that is easy to get wrong. Written here
@@ -274,18 +291,27 @@ def spinflip_masks(pb, tol=1e-6):
     vector, X^dag X - Y^dag Y, is <[S^+,S^-]> = 2 Sz, so for a state
     polarized DOWN the acoustic magnon has negative norm, sits in the half
     magnon_energies discards, and what is kept is the gapped branch. The
-    channel is therefore chosen by the sign of the total Sz of the
-    occupied states: S^- when it is positive or zero (an antiferromagnet
-    has the Goldstone mode in both), S^+ when it is negative, the other
-    one only when the chosen one has no pair. Choosing S^- whenever it had
-    a pair, as this did before 30 October 2026, was right for a saturated
-    magnet, which has no S^- pair when polarized down, and wrong for a
-    ferrimagnet: the Lieb ferrimagnet polarized down gave 0.906 at Q=0
-    instead of the Goldstone zero of the same state polarized up.
-    The returned third element says which generator the block
-    belongs to, -1 for S^- and +1 for S^+, so goldstone_vector can build
-    the matching one. Both are equally physical -- they are each other's
-    image under a spin flip -- and an antiferromagnet has both."""
+    acoustic channel is therefore chosen by the sign of the total Sz of
+    the occupied states: S^- when it is positive or zero (an
+    antiferromagnet has the Goldstone mode in both), S^+ when it is
+    negative. Choosing S^- whenever it had a pair, as this did before 30
+    October 2026, was right for a saturated magnet, which has no S^- pair
+    when polarized down, and wrong for a ferrimagnet: the Lieb ferrimagnet
+    polarized down gave 0.906 at Q=0 instead of the Goldstone zero of the
+    same state polarized up.
+
+    The other block is the exchange channel. In a ferrimagnet it holds the
+    gapped exchange mode, the 0.906 above: the excitation that turns the
+    minority moments against the majority ones, which costs the exchange
+    energy between them. In an antiferromagnet it holds the second
+    Goldstone branch, the image of the first under a spin flip. In a
+    saturated ferromagnet it has no excitation at all (no minority
+    electron to promote), so its m1 is empty. When the block chosen by
+    Sz has no pair and the other one has, the two are swapped, so that the
+    acoustic block is never empty while a spin-flip pair exists.
+    The third element of each says which generator the block belongs to,
+    -1 for S^- and +1 for S^+, so goldstone_vector can build the matching
+    one."""
     o1, o2 = occupancy_masks(pb) # which pairs exist at all, see above
     szk = band_sz(pb.ck) # <Sz> at k
     szkq = band_sz(pb.ckq) # <Sz> at k+Q
@@ -309,11 +335,13 @@ def spinflip_masks(pb, tol=1e-6):
     # 2 Sz in the window, the norm of the Goldstone vector in the S^-
     # channel; it grows with the mesh, so the tolerance does too
     sz = np.sum(szk[pb.occk])
-    first, second = (splus, sminus) if sz < -tol*len(pb.kpoints) \
+    acoustic, exchange = (splus, sminus) if sz < -tol*len(pb.kpoints) \
             else (sminus, splus)
-    for (m1, m2, op) in (first, second):
-        if np.any(m1): return m1, m2, op
-    return None # no spin-flip pair at all, nothing to restrict to
+    if not np.any(acoustic[0]): # the acoustic block is never left empty
+        acoustic, exchange = exchange, acoustic
+    if not np.any(acoustic[0]):
+        return None # no spin-flip pair at all, nothing to restrict to
+    return acoustic, exchange
 
 
 def masked_blocks(pb, W, m1, m2):
@@ -586,17 +614,38 @@ class MagnonProblem():
         return iter((self.pb, self.M, self.m1, self.m2, self.op))
 
 
-def magnon_matrix(h, Q=None, nk=10, V=None, channel="auto", nv=None, nc=None,
-                  max_memory=2.0, check_su2=True, metal=False,
-                  transverse=True):
-    """Return (pb,M,m1,m2): the pair basis, the time-dependent
-    Hartree-Fock matrix whose eigenvalues are the magnon energies at Q,
-    and the resonant/antiresonant pair masks it was built from.
+def magnon_matrix(h, channel="acoustic", **kwargs):
+    """Return the MagnonProblem (pb,M,m1,m2,op) of one channel: the pair
+    basis, the time-dependent Hartree-Fock matrix whose eigenvalues are
+    the magnon energies at Q, the resonant/antiresonant pair masks it was
+    built from and the sign of its spin generator. The keywords are those
+    of magnon_problems.
+
+    channel='both' is two eigenproblems, one per spin-flip channel, so it
+    is refused here: magnon_energies, magnon_spectrum and
+    magnon_bands_tdhf take it, and solve the two channels one after the
+    other."""
+    channel = _check_channel(channel)
+    if channel == "both":
+        raise ValueError("channel='both' gives the magnons of the two "
+            "spin-flip channels, which are two separate eigenproblems; "
+            "this calculation needs one of them, channel='acoustic' or "
+            "'exchange'. The energies of both come from "
+            "get_magnon_energies or get_magnon_bands with channel='both'")
+    return magnon_problems(h, channel=channel, **kwargs)[0]
+
+
+def magnon_problems(h, Q=None, nk=10, V=None, channel="acoustic", nv=None,
+                    nc=None, max_memory=2.0, check_su2=True, metal=False,
+                    transverse=True):
+    """Return the list of MagnonProblem that channel asks for: one, or for
+    channel='both' the acoustic and the exchange one, on the same pair
+    basis.
 
     M is the Casida matrix [[A,B],[-B^dag,-conj(Abar)]] that
     bsetk/solve.py builds for excitons, with two differences: it is
-    restricted to the magnon block of the pair basis (channel, see
-    spinflip_masks), and the interaction is checked for spin-rotation
+    restricted to one spin-flip block of the pair basis (channel, see
+    spinflip_channels), and the interaction is checked for spin-rotation
     invariance first (check_su2), since without that there is no Goldstone
     mode to expect.
 
@@ -610,19 +659,30 @@ def magnon_matrix(h, Q=None, nk=10, V=None, channel="auto", nv=None, nc=None,
     out, which is only useful to see that. V= replaces the whole
     interaction by one laboratory-frame density-density matrix.
 
-    An exchange interaction whose Sx_i Sx_j and Sy_i Sy_j channels differ
-    does not conserve Sz, so the spin-flip block is not a block of its
-    kernel: channel='auto' then keeps the whole pair basis, and
-    channel='spinflip' raises.
+    An exchange interaction whose Sx_i Sx_j and Sy_i Sy_j exchange
+    channels differ does not conserve Sz, so the spin-flip blocks are not
+    blocks of its kernel: channel='acoustic' then keeps the whole pair
+    basis, and 'exchange' and 'both' raise.
 
     channel:
-      "auto" (default)  restrict to the magnon block when the mean field
-                        is collinear, keep the whole pair basis when it is
-                        not. The restriction is exact -- a spin-conserving
-                        interaction does not connect the blocks -- and
-                        cuts the matrix dimension by about two, so the
-                        dense solve by about eight.
-      "spinflip"        restrict, and raise if the state is not collinear
+      "acoustic" (default)  the spin-flip block that holds the acoustic
+                        magnon, the one whose generator has positive
+                        Casida norm (S^- for a state polarized up, S^+
+                        for one polarized down, see spinflip_channels),
+                        when the mean field is collinear; the whole pair
+                        basis when it is not, which still holds the
+                        acoustic magnon. The restriction is exact -- a
+                        spin-conserving interaction does not connect the
+                        blocks -- and cuts the matrix dimension by about
+                        two, so the dense solve by about eight.
+      "exchange"        the other spin-flip block, which holds the gapped
+                        exchange mode of a ferrimagnet (and the second
+                        Goldstone branch of an antiferromagnet). Raises
+                        if the state is not collinear, and if the block
+                        has no excitation, as for a saturated ferromagnet.
+      "both"            the two spin-flip blocks, as two problems. Raises
+                        if the state is not collinear; for a saturated
+                        ferromagnet it is the acoustic block alone.
       "all"             never restrict. The magnons are still in the
                         spectrum, mixed in with the charge excitons, and
                         every energy returned is a real excitation of the
@@ -652,7 +712,7 @@ def magnon_matrix(h, Q=None, nk=10, V=None, channel="auto", nv=None, nc=None,
     ferromagnet)."""
     require_spin(h,"magnons (there is no spin to flip in a spinless "
             "Hamiltonian)")
-    channel = _check_option(channel, _magnon_channels, "channel")
+    channel = _check_channel(channel)
     # bare interaction, i.e. TDHF, one density-density matrix per spin frame
     # the mean field was decoupled in (see interaction_channels)
     W = interaction_channels(h, V=V, transverse=transverse)
@@ -660,34 +720,50 @@ def magnon_matrix(h, Q=None, nk=10, V=None, channel="auto", nv=None, nc=None,
         recorded = (V is None and transverse
                     and getattr(h, "Vchannels", None) is not None)
         check_su2_interaction(W, recorded=recorded)
+    split = channel in ("exchange", "both") # needs the two spin-flip blocks
     if not conserves_sz(W): # an in-plane exchange anisotropy, x != y
-        if channel == "spinflip":
-            raise ValueError("this interaction does not conserve the total "
-                "Sz (its Sx_i Sx_j and Sy_i Sy_j exchange channels differ), "
-                "so the kernel couples the spin-lowering and spin-raising "
-                "pairs and there is no spin-flip block to restrict to. Use "
-                "channel='all'")
+        if split:
+            raise ValueError("channel=%r needs the spin-flip channels, and "
+                "this interaction does not conserve the total Sz (its "
+                "Sx_i Sx_j and Sy_i Sy_j exchange channels differ), so the "
+                "kernel couples the spin-lowering and spin-raising pairs "
+                "and there is no spin-flip block to restrict to. Use "
+                "channel='all'" % channel)
         channel = "all"
     pb = PairBasis(h, Q=Q, nk=nk, nv=nv, nc=nc, metal=metal)
-    masks = None
+    blocks = [] # the (m1,m2,op) of each problem
     if channel != "all":
         spin_diagonalize(pb) # make the degenerate multiplets Sz eigenstates
-        masks = spinflip_masks(pb)
-        if masks is None and channel == "spinflip":
-            raise ValueError("this mean field is not collinear (its bands "
-                "are not Sz eigenstates), so its pair basis has no "
-                "spin-flip block to restrict to. Use channel='all', which "
-                "keeps every pair and still contains the magnons")
-    if masks is None: # whole pair basis, both halves, both spin channels
+        channels = spinflip_channels(pb)
+        if channels is None and split:
+            raise ValueError("channel=%r needs the spin-flip channels, and "
+                "this mean field has none: it is not collinear (its bands "
+                "are not Sz eigenstates), or it has no spin-flip pair at "
+                "all. Use channel='all', which keeps every pair and still "
+                "contains the magnons" % channel)
+        if channels is not None:
+            acoustic, exchange = channels
+            if channel in ("acoustic", "both"): blocks.append(acoustic)
+            if channel in ("exchange", "both") and np.any(exchange[0]):
+                blocks.append(exchange)
+            if channel == "exchange" and not np.any(exchange[0]):
+                raise ValueError("channel='exchange' asks for the spin-flip "
+                    "channel opposite to the acoustic magnon, and this mean "
+                    "field has no excitation there (a saturated "
+                    "ferromagnet, whose minority bands are empty), so it "
+                    "has no exchange mode. Use channel='acoustic'")
+    if len(blocks) == 0: # whole pair basis, both halves, both spin channels
         m1, m2 = occupancy_masks(pb) # still only the pairs that exist
-        op = 0 # generator picked by weight, see goldstone_vector
-    else: m1, m2, op = masks
-    _check_memory(int(np.sum(m1)+np.sum(m2)), max_memory,
-                  full=bool(np.any(m2)))
-    A, Abar, B = masked_blocks(pb, W, m1, m2)
-    if Abar.shape[0] == 0: M = A # saturated: no de-excitation half at all
-    else: M = np.block([[A, B], [-B.conj().T, -np.conj(Abar)]])
-    return MagnonProblem(pb, M, m1, m2, op)
+        blocks = [(m1, m2, 0)] # generator picked by weight, goldstone_vector
+    problems = []
+    for (m1, m2, op) in blocks:
+        _check_memory(int(np.sum(m1)+np.sum(m2)), max_memory,
+                      full=bool(np.any(m2)))
+        A, Abar, B = masked_blocks(pb, W, m1, m2)
+        if Abar.shape[0] == 0: M = A # saturated: no de-excitation half
+        else: M = np.block([[A, B], [-B.conj().T, -np.conj(Abar)]])
+        problems.append(MagnonProblem(pb, M, m1, m2, op))
+    return problems
 
 
 @keywords.renamed_keywords(Q='q')
@@ -718,27 +794,37 @@ def magnon_energies(h, n=None, q=None, **kwargs):
 
     A sizable imaginary part on any energy means the mean-field reference
     is unstable against that excitation, and is returned rather than
-    dropped, exactly as in a BSE solve."""
-    p = magnon_matrix(h, Q=q, **kwargs)
-    if p.n2 == 0: # no de-excitation half at all, ordinary Hermitian problem
-        es, _ = _solve_resonant(p.M)
-        es = np.sort(es)
-    else:
-        es, ws = solve_pseudo_hermitian(p.M, n1=p.n1)
-        ws = ws/np.linalg.norm(ws, axis=1)[:, None]
-        norm = (np.sum(np.abs(ws[:, 0:p.n1])**2, axis=1)
-                - np.sum(np.abs(ws[:, p.n1:])**2, axis=1))
-        keep = np.argsort(-norm)[0:p.n1] # the excitation branch
-        es = np.sort_complex(es[keep])
+    dropped, exactly as in a BSE solve.
+
+    channel= (see magnon_problems) says which spin-flip channel: the
+    acoustic one by default, the exchange one, or both, whose energies
+    are the union of the two, sorted, so that n keeps the n lowest of
+    them."""
+    es = np.concatenate([_excitation_energies(p)
+                         for p in magnon_problems(h, Q=q, **kwargs)])
+    es = np.sort_complex(es)
     if np.max(np.abs(es.imag)) < 1e-10*max(1., np.max(np.abs(es.real))):
         es = es.real + 0.0j
     if n is not None: es = es[0:n]
     return es
 
 
+def _excitation_energies(p):
+    """The excitation branch of one MagnonProblem, see magnon_energies"""
+    if p.n2 == 0: # no de-excitation half at all, ordinary Hermitian problem
+        es, _ = _solve_resonant(p.M)
+        return es
+    es, ws = solve_pseudo_hermitian(p.M, n1=p.n1)
+    ws = ws/np.linalg.norm(ws, axis=1)[:, None]
+    norm = (np.sum(np.abs(ws[:, 0:p.n1])**2, axis=1)
+            - np.sum(np.abs(ws[:, p.n1:])**2, axis=1))
+    keep = np.argsort(-norm)[0:p.n1] # the excitation branch
+    return es[keep]
+
+
 def _solve_resonant(A):
     """Diagonalize a saturated-ferromagnet magnon problem, which has no
-    de-excitation half at all (see spinflip_masks) and is therefore an
+    de-excitation half at all (see spinflip_channels) and is therefore an
     ordinary Hermitian eigenproblem rather than a Casida one. Returned in
     the same (eigenvalues,eigenvectors-as-rows) shape as
     solve_pseudo_hermitian so the caller does not have to branch twice."""
@@ -814,8 +900,20 @@ def magnon_spectrum(h, **kwargs):
     linear-response problem, normalized to sum to one over the branch, so
     it is directly the fraction of the transverse spectral weight in each
     mode. Sorting by it, rather than by energy, is how to read a magnon
-    dispersion out of a metal."""
-    p = magnon_matrix(h, **kwargs)
+    dispersion out of a metal.
+
+    With channel='both' the two spin-flip channels come together, each
+    with the weight of its own generator (S^- or S^+) normalized to one
+    over its own branch, so the weights sum to two."""
+    out = [_channel_spectrum(p) for p in magnon_problems(h, **kwargs)]
+    es = np.concatenate([e for (e, _) in out])
+    ov = np.concatenate([w for (_, w) in out])
+    order = np.argsort(es.real, kind="stable")
+    return es[order], ov[order]
+
+
+def _channel_spectrum(p):
+    """(energies,weights) of one MagnonProblem, see magnon_spectrum"""
     if p.n2 == 0:
         es, ws = _solve_resonant(p.M)
         keep = np.arange(len(es))
@@ -866,7 +964,14 @@ def goldstone_residual(h, nk=10, relative=True, **kwargs):
     it only converges as the square root of the same error, and picking
     "the eigenvalue closest to zero" out of a spectrum that also contains
     the Stoner continuum is a much weaker statement than showing that the
-    generator itself is annihilated."""
+    generator itself is annihilated.
+
+    The generator is the one of the channel (channel=, one problem, so
+    'both' is refused): S^- or S^+, whichever the acoustic block belongs
+    to by default. Both commute with a spin-rotation invariant
+    Hamiltonian, so channel='exchange' measures the same convergence
+    through the other generator, whose Casida norm has the opposite
+    sign."""
     p = magnon_matrix(h, Q=[0., 0., 0.], nk=nk, **kwargs)
     v = goldstone_vector(p)
     nv = np.linalg.norm(v)
@@ -900,6 +1005,12 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
     q is a continuum state and the acoustic branch read off by energy is
     not the magnon at all. See magnon_spectrum.
 
+    channel= says which spin-flip channel (magnon_problems): "acoustic"
+    (the default) the one with the Goldstone mode, "exchange" the other
+    one, with the gapped exchange mode of a ferrimagnet, "both" the two
+    together, at each q the union of the two sets sorted by energy, from
+    which n keeps the n lowest, and "all" the whole pair basis.
+
     Returns (qs,es): qs is the integer index of the q-point along the path
     and es the magnon energy, both flat 1D arrays ready for a scatter
     plot, matching what chitk.spinchi.magnon_bands returns. es is complex
@@ -916,6 +1027,8 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
                 "system has no momentum to disperse in. Use "
                 "magnon_energies for its discrete spin excitations")
     by = _check_option(by, _branch_orders, "by")
+    if "channel" in kwargs: # refused here, before any q-point is solved
+        kwargs["channel"] = _check_channel(kwargs["channel"])
     from ..klist import get_qpath
     qpath = get_qpath(h.geometry, qpath, nq, write=write) # the q-path
     def f(q):

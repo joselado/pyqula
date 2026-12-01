@@ -22,7 +22,7 @@ NK = 6
 def _assert_subset(h, Q, tol=1e-10):
     """Every restricted magnon energy must appear in the unrestricted
     spectrum, and there must be fewer of them"""
-    a = np.sort(h.get_magnon_energies(nk=NK, q=Q, channel="auto").real)
+    a = np.sort(h.get_magnon_energies(nk=NK, q=Q, channel="acoustic").real)
     b = np.sort(h.get_magnon_energies(nk=NK, q=Q, channel="all").real)
     assert len(a) <= len(b)
     worst = max(np.min(np.abs(b - x)) for x in a)
@@ -70,15 +70,18 @@ def test_restricted_and_full_agree_for_a_saturated_ferromagnet():
     assert np.min(a) < -1e-3  # unstable against a finite-Q spin wave
 
 
-def test_spinflip_channel_is_refused_for_a_non_collinear_state():
+def test_spinflip_channels_are_refused_for_a_non_collinear_state():
     h = _neel_honeycomb()
     tilted = h.copy()
     tilted.global_spin_rotation(vector=[1., 0., 0.], angle=0.5)
-    with pytest.raises(ValueError):
-        spinflip.magnon_matrix(tilted, Q=[0., 0., 0.], nk=NK,
-                               channel="spinflip")
-    # ... while "auto" quietly keeps the whole basis instead of failing
-    p = spinflip.magnon_matrix(tilted, Q=[0., 0., 0.], nk=NK, channel="auto")
+    for channel in ("exchange", "both"):
+        with pytest.raises(ValueError, match="not collinear"):
+            tilted.get_magnon_energies(q=[0., 0., 0.], nk=NK,
+                                       channel=channel)
+    # ... while "acoustic" quietly keeps the whole basis, which holds the
+    # acoustic magnon, instead of failing
+    p = spinflip.magnon_matrix(tilted, Q=[0., 0., 0.], nk=NK,
+                               channel="acoustic")
     assert p.n1 == p.pb.npair
 
 
@@ -126,7 +129,7 @@ def test_restricted_spectrum_is_a_subset_when_band_spins_cross():
     h = _crossing_spin_bands()
     V = density_interaction(h, U=1.0)
     for Q in ([0.25, 0., 0.], [0.4, 0., 0.]):
-        a = np.sort(h.get_magnon_energies(nk=8, q=Q, V=V, channel="auto").real)
+        a = np.sort(h.get_magnon_energies(nk=8, q=Q, V=V, channel="acoustic").real)
         b = np.sort(h.get_magnon_energies(nk=8, q=Q, V=V, channel="all").real)
         assert len(a) < len(b)
         worst = max(np.min(np.abs(b - x)) for x in a)

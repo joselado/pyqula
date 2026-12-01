@@ -438,8 +438,8 @@ basis.
   the gap is real, and there is no Goldstone mode to measure.
   `check_su2=False` computes it. When the x and y channels differ, Sz is
   not conserved and the spin-flip block is not a block of the kernel, so
-  `channel="auto"` keeps the whole pair basis and `channel="spinflip"`
-  raises.
+  `channel="acoustic"` (the `"auto"` of before 1 December 2026) keeps the
+  whole pair basis, and `"exchange"` and `"both"` raise.
 - `transverse=False` on `magnon_matrix` drops the rotated channels. It is
   only there so the 1.89 gap stays pinned in
   `tests/magnon/test_interaction_guard.py`.
@@ -475,19 +475,114 @@ agreement with TDHF, the SzSz refusal).
 
 ### Still open
 
-- The TDHF magnons return one spin-flip channel, chosen since 30 October
-  2026 by the sign of the total Sz so that it holds the acoustic branch
-  (before, a ferrimagnet polarized down lost it; see the review of that
-  date at the end of `bse_excitons.md`). The other channel, the gapped
-  exchange mode of a ferrimagnet, cannot be asked for.
+- The two spin-flip channels: built on 1 December 2026, see "The acoustic
+  and the exchange channel" below. What stays open is the pair basis of
+  `chitk/pairchi.py`, whose `channel=` keeps the old values `"auto"`,
+  `"spinflip"` and `"all"`. Its `"auto"` keeps both spin-flip sectors, so it
+  is the `"both"` of the TDHF magnons and not their default, and
+  `get_magnon_bands(method="pair",channel="acoustic")` is refused with the
+  old list. Giving the pair basis the same four names is a change of its
+  default output, so it is left to the maintainer.
 - BdG (Nambu) Hamiltonians are refused by `PairBasis` as before, and now
   also by the spin response when the interaction couples different sites,
-  where the site vertex used to give an approximate number.
+  where the site vertex used to give an approximate number. On 1 December
+  2026 the maintainer kept this: a routine refuses a case it cannot do
+  right, so the TDHF magnons keep refusing a Nambu Hamiltonian.
 - The local rotations `align` and `generate_spin_spiral` do not check the
   recorded channels. Unlike a global rotation they are not a symmetry of
   even an isotropic exchange between different sites, so a check there
   would refuse every neighbor-shell exchange; whether that is wanted is
   open.
+
+### The acoustic and the exchange channel (1 December 2026)
+
+The maintainer decided that the TDHF magnons take `channel=`, with
+`"acoustic"` by default, `"exchange"` for the gapped mode of a ferrimagnet
+and `"both"`. Before, one spin-flip channel came back, the one picked by
+the sign of the total Sz, and the other one could not be asked for.
+
+The keyword. `channel=` already existed on `magnon_matrix`, with `"auto"`,
+`"spinflip"` and `"all"`, and it said which block of the pair basis is kept.
+The new values say the same thing, which spin-flip block is kept, so we
+kept one keyword with one registry, `("acoustic", "exchange", "both",
+"all")`, and renamed nothing. Three facts decided it against a second
+keyword such as `block=`. The two sets of values do not overlap, so no call
+is ambiguous. `"all"` is the same in the pair basis of `chitk/pairchi.py`
+(`tests/chi/test_pair_magnon_sectors.py` sends it to both routes, and
+through `method="rpa"`), so a rename would have spelled "every pair" in two
+ways inside `get_magnon_bands`. And `keywords.renamed_keywords` refuses a
+keyword by its name, which cannot work while `channel=` stays in use. The
+old values are refused: `"auto"` says that it is now `"acoustic"`, the
+default, and `"spinflip"` that it was the acoustic channel alone, both with
+the list of accepted values. The old `"spinflip"` was the acoustic block
+that raised for a non-collinear state; that strict form is gone, and
+`"exchange"` and `"both"` are the values that raise there.
+
+What each value does, in `spinflip.magnon_problems`:
+
+- `"acoustic"`: the block whose generator has positive Casida norm, S^-
+  for a state polarized up and S^+ for one polarized down, as since 30
+  October. For a non-collinear state, or an in-plane exchange anisotropy
+  that does not conserve Sz, it keeps the whole pair basis, as `"auto"` did.
+  So the default output is unchanged.
+- `"exchange"`: the other block. It raises for a non-collinear state and
+  for an interaction that does not conserve Sz, since there is no block to
+  select, and for a state with no excitation in it, a saturated
+  ferromagnet, which has no exchange mode.
+- `"both"`: the two blocks as two eigenproblems on the same pair basis, and
+  the union of their energies, sorted, from which `n` keeps the lowest. For
+  a saturated ferromagnet it is the acoustic block alone.
+- `"all"`: the whole pair basis, as before.
+
+`"both"` is two problems and not one Casida matrix on the union of the
+masks. The kernel conserves Sz, so the two give the same energies in
+principle, but at Q=0 the S^- and S^+ generators would be two zero modes of
+opposite Casida norm in one degenerate eigenspace, where the selection of
+the excitation branch by the norm is not defined (not measured, since it
+was not built). Two dense solves also cost about a quarter of one solve of
+twice the size, the cost going as the cube of the size. So `magnon_matrix`, which returns one problem, refuses
+`"both"`, and with it `get_goldstone_residual`, `get_magnon_chern` and
+`get_magnon_thermal_hall`. `magnon_energies`, `magnon_spectrum` (and so
+`by="weight"`) and `magnon_bands_tdhf` take it. In `magnon_spectrum` each
+channel keeps the weight of its own generator normalized to one over its
+own branch, so the weights of `"both"` sum to two.
+
+Measured on the Lieb ferrimagnet, U=3 at half filling, nk=6, with a net
+spin 1/2 per cell (moments 0.44 on the corner site and -0.72 on the two
+edge sites, in units of sigma_z), polarized up and down:
+
+- Q=0: acoustic 0 (the Goldstone mode) and 0.7255; exchange 0.9065, below
+  the spin-flip edge of its channel at 1.3198. Q=(0.2,0.1): acoustic 0.2281
+  and 0.7305, exchange 1.3741. The same numbers for the two polarizations,
+  where `op` and the RPA channel swap.
+- The zeros of the site-basis RPA kernel chi0^-1 - U
+  (`chitk.kernelchern.spin_rpa_kernel` with `kernel_modes`), in the circular
+  channel opposite to the acoustic one, are 0.90649122 and 1.37408383, and
+  in the acoustic one 0.72545952, then 0.22813458 and 0.73050188. TDHF gives
+  the same to the printed digits. The continuum edge of each kernel is the
+  smallest transition of the masks of the matching block.
+- At Q=0 the generator of each block is annihilated by its Casida matrix,
+  ||Mv||/||v|| = 5.5e-11 in both, since S^+ and S^- both commute with H.
+  What separates them is the Casida norm of the generator over |v|^2,
+  +0.701 in the acoustic block and -0.701 in the exchange one.
+- `"both"` is the sorted union of the two to 0, at every Q of the path.
+- The saturated Hubbard chain (U=10) gives the same acoustic magnons
+  polarized up and down, `"both"` is that set, and `"exchange"` raises.
+- The default output is the one of the code before, run on both: the six
+  lowest energies at Q=0 and Q=(0.2,0.1), the Goldstone residual and the
+  bands with `by="weight"`, on the Lieb ferrimagnet polarized up and down,
+  the Neel honeycomb (U=3) and the saturated chain, printed to eleven
+  digits, are the same text.
+
+Not tested: the sign of q. A collinear state with real hoppings has
+E(q)=E(-q) in each channel, and the Lieb lattice has inversion too; the
+acoustic channel at finite q is checked against the kernel with a
+sublattice imbalance in `tests/chi/test_kernel_chern.py`. The Chern number
+and the thermal Hall conductivity of the exchange channel run through the
+same `magnon_matrix`, but no test reads them.
+
+Tests: `tests/magnon/test_spin_flip_channels.py`, with the old names in
+`tests/magnon/test_magnon_option_names.py`.
 
 ### Closed on 5 October 2026
 

@@ -482,6 +482,54 @@ See `examples/2d/magnon_bands_tdhf/main.py` for a runnable script, and
 `jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/18_magnons_tdhf.ipynb`
 for an executed notebook.
 
+### Acoustic and exchange magnons
+
+A collinear magnet has two spin-flip channels. For a state polarized along
+$+z$, the operator $S^-$ lowers the total $S_z$ and $S^+$ raises it. The
+acoustic magnon is in the $S^-$ channel, and it has the Goldstone mode at
+$Q=0$. What is in the $S^+$ channel depends on the magnet. In a saturated
+ferromagnet there is nothing, because there is no minority electron to
+promote. In a ferrimagnet the two sublattices carry unequal moments, and the
+$S^+$ channel has the exchange magnon: the two sublattices precess against
+each other. This costs the exchange energy between them, so this mode is
+gapped at $Q=0$. Inelastic neutron scattering sees both, the exchange magnon as
+an optical branch. For a state polarized along $-z$ the two channels exchange
+their roles.
+
+With `method="tdhf"` the keyword `channel` selects them. `"acoustic"`, the
+default, is the channel with the Goldstone mode, `"exchange"` is the other
+one, and `"both"` gives the two together. As an example, the Lieb lattice at
+half filling with a Hubbard $U$ is a ferrimagnet, with a net spin $1/2$ per
+unit cell:
+
+```python
+from pyqula import geometry
+from pyqula.meanfield import VJinteraction
+nk = 6                                  # the SCF and the magnon share this mesh
+g = geometry.lieb_lattice()
+hmf = VJinteraction(g.get_hamiltonian(),U=3.0,filling=0.5,mf="ferro",
+                    nk=nk,mix=0.3,tol=1e-10).hamiltonian
+q = [0.,0.,0.]
+ea = hmf.get_magnon_energies(q=q,nk=nk,n=2)                    # acoustic
+ee = hmf.get_magnon_energies(q=q,nk=nk,n=2,channel="exchange") # exchange
+eb = hmf.get_magnon_energies(q=q,nk=nk,channel="both")         # both, sorted
+```
+
+The acoustic channel starts at zero, the Goldstone mode. The exchange channel
+starts at $0.91t$, the exchange magnon, below the spin-flip continuum of its
+channel at $1.32t$ on this mesh. `eb` holds the energies of the two channels
+together, sorted, so with `n` it keeps the lowest ones of both. With
+`get_magnon_bands(method="tdhf",channel=...)` it is the same at every point of
+the q-path.
+
+In an antiferromagnet the exchange channel has the second Goldstone branch,
+the image of the first one under a spin flip. A saturated ferromagnet has no
+exchange channel, so `channel="exchange"` raises `ValueError`, and `"both"`
+gives the acoustic magnons alone. A canted or spiral state has no separate
+spin-flip channels: `"acoustic"` then keeps all the pairs, and `"exchange"`
+and `"both"` raise `ValueError`. `channel="all"` keeps all the pairs for any
+state.
+
 ### Chern number of a magnon band
 
 We will now see how to compute the Chern number of a magnon band, with
