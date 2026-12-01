@@ -224,7 +224,8 @@ while the charge bound needs a filling error below 7.6e-5. HEAD stopped there af
 73 iterations, because its field change was diluted 132 times and the filling error
 was not. No single `tol` does both now, so the KPM half of that test runs a fixed 400
 iterations and asserts the charge. This is left open: a `tol` above the floor of the
-field also loosens the charge. No keyword was added for it.
+field also loosens the charge. No keyword was added for it. Decided and built on 1
+December, see "The charge of the KPM loop, 1 December 2026" below.
 
 All five KPM benchmark examples run. `examples/2d/kpm_scf_benchmark` needed
 `maxiter=400` instead of 150: its exact loop on the spinful honeycomb, 8 times stricter
@@ -282,3 +283,55 @@ Measured, `tests/scf/test_mfconstrains_time_reversal.py`:
 - The Kane-Mele model with V1=1 and V2=0.5 at half filling, converged from a Kane-Mele
   guess, is left unchanged to 1e-9. Its mean field holds the Fock renormalization of the
   spin-orbit hopping, an imaginary bz above 1e-3, which `no_magnetism` removes.
+
+## The charge of the KPM loop, 1 December 2026
+
+The maintainer decided on 1 December that the KPM loop checks the filling error of its
+lagged Fermi level against `tol` over the number of states, so that the charge stays
+within `tol` whatever the floor of the field, with no new keyword (`open_items.md`,
+item 17). `generic_densitydensity_kpm` now compares the charge error, the filling error
+times the number of electron states, with `tol`, both in the convergence check and in
+the extra step on the same mean field taken when the returned density matrix misses the
+charge. The change of the field is still measured per site, as before.
+
+On the 33-site flake of `test_fractional_filling.py` (66 states, V1=1, mix=0.2,
+npol=400, maxiter=600), the charge of the returned density matrix, before and after:
+
+| tol | filling 0.25, before | iterations | after | iterations | filling 16/66, before | after |
+|---|---|---|---|---|---|---|
+| 3e-2 | 0.50 | 41 | 1.7e-4 | 52 | 0.51 | 1.1e-6 |
+| 1e-2 | 0.16 | 50 | 5.6e-5 | 60 | 0.16 | 3.6e-7 |
+| 3e-3 | 2.3e-2 | 64 | 1.5e-5 | 68 | 3.5e-2 | 1.1e-7 |
+| 1e-3 | 3.2e-5 | 79 | 3.2e-5 | 79 | 6.3e-3 | 4.3e-8 |
+| 3e-4 | | | 2.0e-6 | 98 | | 4.8e-9 |
+| 1e-4 | | | 6.1e-7 | 122 | | 9.2e-9 |
+| 1e-5 | | | not converged | 600 | | not converged |
+
+So the charge is now within `tol` at every `tol` that converges, at the price of up to 27%
+more iterations, and before it was off by up to 0.5 electrons at a loose `tol`. The field
+of this flake stops between 1e-4 and 1e-5 per site, at a residual of 1.2e-3 and 7.6e-4
+after 600 iterations at `tol=1e-5`, where the charge error was already below 1.2e-4.
+Before, the loop stopped at `tol=3e-2` with the charge 0.5 off, since its filling error,
+7.5e-3 per state, was below `tol` and the extra step did not fire. The KPM half of
+`test_fractional_filling.py` now converges at `tol=3e-2` and `tol=1e-3` and asserts the
+charge to `tol`, instead of running a fixed 400 iterations.
+
+The single precision of the card sets a floor on the charge itself. On the card, a
+spinful honeycomb island with U=2 at filling 0.4, npol=200 and the default `tol=1e-5`:
+
+| states | precision | iterations | charge error at the end | lagged charge, last 10 iterations |
+|---|---|---|---|---|
+| 1600 | double | 82 | 5.1e-7 | 9e-7 to 3e-7, falling smoothly |
+| 1600 | single | 82 | 5.6e-6 | 2e-7 to 2.8e-5, noisy |
+| 6400 (sparse) | single | 80 | 3.5e-6 | 3.5e-6 to 1.0e-4, noisy |
+
+Both converged in the same number of iterations as the field, but in single precision
+the lagged charge is noise of about 1e-8 per state, and the 6400-state loop stopped on
+an iteration where the noise dipped below `tol`. Extrapolated, not measured: at a few
+times 10^4 states the noise is above 1e-5 on most iterations, so the default `tol` on
+the card in single precision would stop only by chance, and at 10^5 states not at all,
+while `kpm_prec="double"` or a `tol` above about 1e-8 times the number of states
+converges. This is not decided. The four rules point two ways, double precision as the
+accurate default (it took 1.7 times longer at 1600 states on the consumer card) or a
+refusal of a `tol` below the floor of single precision, and the choice is the
+maintainer's.

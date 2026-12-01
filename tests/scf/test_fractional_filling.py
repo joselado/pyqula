@@ -79,23 +79,27 @@ def test_the_two_engines_hold_the_requested_charge(filling):
     charge, and oscillates above it. tol is per site, so 2e-5 per entry is
     66*66/33 = 132 times larger, 2.6e-3.
 
-    The KPM loop checks the change of the field and the filling error of
-    its lagged Fermi level against the same tol. Its field wanders on the
-    resolution floor of 400 polynomials, 1e-4 to 1e-2 per site here, while
-    the charge bound wants a filling error below 7.6e-5, so no tol does
-    both. It runs a fixed 400 iterations instead, where the charge is off
-    by 4e-5 (filling 0.25) and 9e-7 (16/66). The total energies are not
-    compared: the KPM loop has a second fixed point here, held by the
-    Chebyshev broadening (future_development/sparse_kpm_mean_field.md)"""
+    The KPM loop checks the change of the field per site and the charge
+    error of its lagged Fermi level, the filling error times the number of
+    states, against the same tol. Its field stops on the resolution floor
+    of 400 polynomials, between 1e-4 and 1e-5 per site here, so a tol
+    above that floor converges, and the charge of the returned density
+    matrix is then within tol in total. When the filling error alone was
+    held to tol, the loop stopped at tol=3e-2 with the charge 0.5 off. The
+    total energies are not compared: the KPM loop has a second fixed point
+    here, held by the Chebyshev broadening
+    (future_development/sparse_kpm_mean_field.md)"""
     kw = dict(V1=1.0, filling=filling, mix=0.2, maxiter=400, verbose=0,
             load_mf=False, write=False)
     ed = meanfield.Vinteraction(_flake(), mf=_guess(), tol=2.6e-3, **kw)
-    kpm = meanfield.Vinteraction_kpm(_flake(), mf=_guess(), npol=400,
-            check_convergence=False, **kw)
     n = 66
     assert ed.converged
     assert abs(_trace(ed.dm) - filling*n) < 1e-6
-    assert abs(_trace(kpm.dm) - filling*n) < 5e-3
+    for tol in [3e-2, 1e-3]:
+        kpm = meanfield.Vinteraction_kpm(_flake(), mf=_guess(), npol=400,
+                tol=tol, **kw)
+        assert kpm.converged
+        assert abs(_trace(kpm.dm) - filling*n) < tol
 
 
 def test_a_degenerate_level_split_by_rounding_is_shared_equally():

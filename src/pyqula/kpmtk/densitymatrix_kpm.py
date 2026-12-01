@@ -801,8 +801,9 @@ class LaggedFermi:
     of the density matrix of iteration n is that of the Hamiltonian of
     iteration n-1, so the iterates are not at the requested filling
     until the mean field stops moving. The loop then reads the filling
-    error of every density matrix from the same trace, and holds it to
-    the convergence tolerance together with the change in the mean field.
+    error of every density matrix from the same trace, and holds the
+    charge error, the filling error times the number of states, to the
+    convergence tolerance together with the change in the mean field.
     At convergence the Hamiltonian no longer changes, and the Fermi level
     is the exact one.
 
