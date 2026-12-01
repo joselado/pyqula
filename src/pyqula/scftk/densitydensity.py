@@ -1004,7 +1004,9 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     fermi_level = None
     if mu is None and h.has_eh:
         from .superscf import BdGFermiLevel
-        fermi_level = BdGFermiLevel(h,filling,search,T=T)
+        from ..spectrum import bdg_start # clamped to a fraction, see there
+        fermi_level = BdGFermiLevel(h,filling,search,T=T,
+                start=lambda hh,f: bdg_start(search(hh,f),hh,f,nk=hh.nk,T=T))
     def callback_h(h):
         """Set the filling"""
         if fermi_level is not None: pass # shifted by fermi_level instead

@@ -932,15 +932,24 @@ follows the charge and not an energy offset.
   both temperatures, and at filling 1/3 on the projector path.
 - `set_filling(0.3)` then `get_filling()` gives 0.3 on the island (4/12
   before), and a whole count gives the cut of before bit for bit.
-- The BdG start, the has_eh branch of `spectrum.get_fermi4filling`,
-  clamps the rounded Fermi level of the normal state to within
-  max(20 T, 1e-12) of the level that holds the fraction. The Nambu island
-  with a dead pairing holds 3.6 (and 3.36 at 0.28) to 1e-10 with the
-  shell fired at T=1e-7, 1e-3 and 1e-2, where it held 4.0. The Nambu,
-  shell and ultracell tests of the design pass, the coarse-mesh cases of
-  the window of `BdGFermiLevel` among them; the hazard of a compressibility
-  whose two searches are clamped to the two sides of one multiplet did not
-  show there, and the `start=` fallback in `superscf.py` was not needed.
+- The BdG start clamps the rounded Fermi level of the normal state to
+  within max(20 T, 1e-12) of the level that holds the fraction
+  (`spectrum.bdg_start`). The design put the clamp in the has_eh branch
+  of `spectrum.get_fermi4filling`, and that form failed in the way the
+  design named, with one clamped side enough: on the Nambu island at
+  T=1e-7 the compressibility of `BdGFermiLevel` came out 6e5 in place of
+  2.3 at filling 0.28 and 3e5 in place of 1.2 at 0.25, since the search at
+  filling+df was clamped 20 T above the doublet that also held the one at
+  filling-df. The tests passed only because the pairing there is dead and
+  the window of the offset closes whatever kappa is. So the fallback of
+  the design is built: `BdGFermiLevel` takes `start=`, `shift` uses it,
+  and the search and the compressibility are the ones of before (kappa
+  2.3 and 1.2 again). The Nambu island with a dead pairing holds 3.6 (and
+  3.36 at 0.28) to 1e-10 with the shell fired at T=1e-7, 1e-3 and 1e-2;
+  at 0.3 and T=1e-3 it held 4.0 before. On the square lattice with U=-2,
+  a live pairing at 153.6 and 158.72 of 512 states, kappa, charge and
+  energy are the same with and without the clamp. The Nambu branch of
+  `set_filling` uses the same start.
 - On the card, `pytest tests -k "gpu or jax"`: 287 passed, 2 skipped.
 
 Left as the design left them: a loop at T=0 keeps rounding; the readout

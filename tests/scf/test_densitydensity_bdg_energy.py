@@ -142,8 +142,9 @@ def test_bdg_mean_field_without_pairing_keeps_the_normal_fermi_level(
     plus mu N0, the same number a run at that fixed mu gives.
 
     The count, 0.3 of 512 states, is 153.6, between two whole numbers.
-    The search of the normal state of a Nambu h rounds it, and its level
-    is now clamped to within 20 T of the level that holds the fraction,
+    The search of the normal state of a Nambu h rounds it, and the start
+    of the loop is now that level clamped to within 20 T of the level
+    that holds the fraction (spectrum.bdg_start),
     so the shell of the paired state reaches that level and fills it to
     the charge: the Fermi level is the start of the search plus the shift
     of the fill, T ln 19 here, and the charge is exact. Before, the
@@ -165,6 +166,8 @@ def test_bdg_mean_field_without_pairing_keeps_the_normal_fermi_level(
         from pyqula.qtcitk.densitymatrix_qtci import get_fermi4filling_qtci
         mu0 = get_fermi4filling_qtci(hn, FILLING, nk=NK, T=1e-7)
     else: mu0 = hn.get_fermi4filling(FILLING, nk=NK, T=1e-7)
+    from pyqula.spectrum import bdg_start # the start of the loop
+    mu0 = bdg_start(mu0, hn, FILLING, nk=NK, T=1e-7)
     assert abs(h.fermi-(mu0+scf.shell.mu)) < 1e-10
     from pyqula.scftk.superscf import get_charge_bdg
     assert abs(get_charge_bdg(scf.dm) - 2*FILLING) < 1e-9 # per cell

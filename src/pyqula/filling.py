@@ -109,8 +109,14 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
     empty level. The KPM route keeps its interpolated cut and no filling
     """
     h.filling = h.filling_nk = None # set below, by the exact route
-    if h.has_eh: # the Fermi level of the normal state
-        ef = h.get_fermi4filling(filling,nk=nk) # fermi energy
+    if h.has_eh: # the Fermi level of the normal state, as the start of
+        # a paired loop (spectrum.bdg_start): on the level that holds a
+        # fraction, a Nambu h keeps no filling
+        from .spectrum import bdg_start
+        T = getattr(h,"temperature",0.)
+        T = 0. if T is None else T
+        ef = bdg_start(h.get_fermi4filling(filling,nk=nk),h,filling,nk=nk,
+                T=T) # fermi energy
         h.add_onsite(-ef)
         return
     fill = filling + extrae/h.intra.shape[0] # filling
