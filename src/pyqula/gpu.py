@@ -32,7 +32,8 @@ on the device anyway (see documentation/gpu_porting_plan.md).
 Precision is a separate axis and stays a per-call argument (kpm_prec,
 chi_prec), since it changes the numbers rather than where they are
 computed. Importing this module switches jax to double precision for the
-whole process, see below.
+whole process, and float32 products to full float32 rather than TF32 on
+the card, see below.
 """
 
 import warnings
@@ -49,6 +50,15 @@ import jax
 # precision routes (kpm_prec, chi_prec, eigh_prec) ask for complex64
 # explicitly and are not affected.
 jax.config.update("jax_enable_x64",True)
+# On an Ampere or later card jax runs a float32 product in TF32 unless
+# told otherwise, with a ten-bit mantissa, an error of about 1e-4 instead
+# of the 1e-7 of single precision. The highest precision is asked for here,
+# for every product of the package, next to x64 and for the same reason:
+# a product written without precision= is then still in float32. The
+# explicit Precision.HIGHEST of each module stays. It is read when a
+# function is traced, and every jax module imports this one first. It does
+# not change a float64 product.
+jax.config.update("jax_default_matmul_precision","highest")
 
 _enabled = False # the CPU until asked otherwise
 _available = None # cached, since probing imports and initializes jax
