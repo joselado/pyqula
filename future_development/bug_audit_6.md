@@ -934,7 +934,10 @@ $f(y)=F(y+\Gamma)$ with $F(s)=(is-H)^{-1}+(-is-H)^{-1}$, so $f'(0)=F'(\Gamma)$
 is not zero and the error is of order $\delta^2$. A Fermi surface of a
 crystal does the same in a weaker way: $f(y)$ gets a term linear in $|y|$,
 proportional to the slope of the density of states at the Fermi energy.
-The midpoint rule is exact for a linear $f$, so its error is of order
+On the 1D metal below, at `eps=1e-7`, the first order falls from
+$1.03\times10^{-4}$ at `delta=5e-2` to $4.1\times10^{-6}$ at 1e-2, a factor
+25, so it goes as $\delta^2$ there too, and the midpoint gives
+$7.8\times10^{-9}$ and $2.8\times10^{-9}$. The midpoint rule is exact for a linear $f$, so its error is of order
 $\delta^3$ in all these cases, and it costs the same four Green's
 functions as the first order.
 
@@ -997,8 +1000,22 @@ $5.0\times10^{-5}$ at 1e-2, and the same at `eps=1e-6`, so the capped mesh
 of the contour points near the real axis sets about $5\times10^{-5}$. The
 $5.9\times10^{-6}$ of the first order was a cancellation of that error
 against the capped end point: at `delta=3e-3` the first order gives
-$5.5\times10^{-5}$. Raising the cap is a separate cost question;
-`bug_audit_9.md` #78 measured no cap at about 3 times the time of cap 50.
+$5.5\times10^{-5}$. Other fillings of the same square lattice, at the
+default `delta`, against the exact density:
+
+| onsite | -1.3 | -0.6 | 0.37 | 0.9 | 2.1 |
+|---|---|---|---|---|---|
+| first order | $5.5\times10^{-4}$ | $1.8\times10^{-5}$ | $5.9\times10^{-6}$ | $2.7\times10^{-4}$ | $1.4\times10^{-4}$ |
+| midpoint | $5.6\times10^{-4}$ | $1.6\times10^{-5}$ | $5.8\times10^{-5}$ | $3.0\times10^{-4}$ | $1.7\times10^{-4}$ |
+
+The two rules scatter together, so the end rule does not set the 2D
+error, and at the default the 2D embedded density matrix of a metal is
+off by up to $6\times10^{-4}$, above the $10^{-4}$ of the test, which
+only covers the onsite 0.37. The cause is in the 2D contour and not
+isolated here; at onsite 0.37 the end points on a fine mesh point to the
+capped mesh near the real axis. Raising the cap is a separate cost
+question; `bug_audit_9.md` #78 measured no cap at about 3 times the time
+of cap 50 on the honeycomb lattice. Left open.
 
 Tests. `tests/embedding/test_embedding_selfenergy_density_matrix.py` now
 checks the constant boundary self-energy, the complex Hermitian matrix and

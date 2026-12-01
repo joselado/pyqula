@@ -112,9 +112,10 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
         (future_development/bug_audit_6.md, the embedding entry); the
         ends to first order, at the height delta, gave 2e-5 to 3e-5 with
         a selfenergy and 2.5e-6 to 3.7e-6 on the 1d crystals. In 2d
-        the default mesh of the contour points near the real axis
-        (embedding.nk_contour_cap) sets the error instead, about 5e-5 on
-        a square metal. The ends cost four Green's functions
+        the ends do not set the error: on a square metal it was 6e-6 to
+        6e-4 depending on the filling, with either rule, from the meshes
+        of the contour points (embedding.contour_mesh). The ends cost
+        four Green's functions
 
     The integral runs on a contour of complex energies, which needs a
     selfenergy analytic in the upper half plane. A constant matrix is, and
@@ -122,8 +123,8 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     semimetal selfenergy -i Gamma |E|, gave entries off by 0.3 against the
     real-axis integral, and is refused (bug_audit_6.md #13). This holds for
     Embedded_Hamiltonian and for the boundary embedding of Embedding.
-    A callable is handed energy= and delta= of each point, and has to
-    return Sigma(energy + i delta) for the contour to be exact. One that
+    A callable is handed energy= and delta= of each point, and the
+    contour is exact when it returns Sigma(energy + i delta). One that
     reads energy= alone gives Sigma(energy) next to G(energy + i delta),
     which is not one analytic function, and the error goes as delta, 7e-4
     at delta=1e-2 on a chain with Sigma = 0.8/(E - 0.5 + 0.6i) on its two

@@ -81,9 +81,9 @@ def test_a_square_metal_against_the_exact_density():
     """Square lattice, onsite 0.37: at each kx the occupied fraction of
     ky is 1 - arccos(c)/pi, with c = (-0.37 - 2cos kx)/2 clipped to
     [-1,1], and the kx integral by the midpoint rule on 10^6 points is
-    good to 1e-9. The embedding is about 5e-5 off, set by the capped mesh
-    of the contour points near the real axis (embedding.nk_contour_cap),
-    not by the ends"""
+    good to 1e-9. The embedding is about 6e-5 off here, set by the meshes
+    of the contour points and not by the ends; other fillings are worse,
+    up to 6e-4 (future_development/bug_audit_6.md, the embedding entry)"""
     h = geometry.square_lattice().get_hamiltonian(has_spin=False)
     h.add_onsite(0.37)
     n = 10**6
