@@ -498,31 +498,30 @@ with a coarse energy grid and few sidebands, and the notebooks
 
 The figure repeats the snippet at 41 voltages from $\Delta=0.1$ to $0.4$,
 in steps of $0.0075$, and at 11 more voltages between $0.19$ and $0.21$,
-around the peak at $2\Delta$. It takes about 20 minutes. On the left, the
-conductance has its largest peak, $1.98\,e^2/h$, at $eV=0.2$, the sum of the
+around the peak at $2\Delta$. It takes about 5 minutes. On the left, the
+conductance has its largest peak, $2.14\,e^2/h$, at $eV=0.2$, the sum of the
 gaps of tip and sample, where the coherence peaks of the two densities of
 states meet. The peak is narrow, its half width is about $0.008$, so it
-needs the finer grid. A second peak, $0.75\,e^2/h$, is at $eV=\Delta$, the
+needs the finer grid. A second peak, $0.83\,e^2/h$, is at $eV=\Delta$, the
 voltage $2\Delta/2$ of the first Andreev reflection. Between the two the
-conductance is small, $0.07$ to $0.41\,e^2/h$. Above $2\Delta$ it goes down
-to $0.26\,e^2/h$ at $eV=0.4$, the tunneling between the two continua.
+conductance is small, $0.08$ to $0.45\,e^2/h$. Above $2\Delta$ it goes down
+to $0.27\,e^2/h$ at $eV=0.4$, the tunneling between the two continua.
 
 On the right, $\kappa$ is between $0.99$ and $1.02$ above $eV=0.22$, so a
 single quasiparticle carries the current there. Between $\Delta$ and
-$2\Delta$, $\kappa$ grows to $1.92$ at $eV\approx0.13$, close to 2: the
+$2\Delta$, $\kappa$ grows to $1.88$ at $eV\approx0.13$, close to 2: the
 current comes from Andreev reflection, which transfers two electrons. Near
-$2\Delta$ it drops, and at $2\Delta$ itself $\kappa=0.34$, below one,
+$2\Delta$ it drops, and at $2\Delta$ itself $\kappa=0.31$, below one,
 because the peak of the conductance there grows more slowly with $T$ than
 the normal conductance.
 
 These values need converged sidebands. With `tol=5e-4` and `nmax_max=60`,
-as in the snippet, the conductance and $\kappa$ change by less than $0.5\%$
-with respect to `tol=2e-3` and `nmax_max=40`. A looser tolerance is not
-enough: with `tol=5e-2` and `nmax_max=12` the conductance at $eV=0.25$ is
-7% too small, and inside the gap $\kappa$ comes out as large as $6$, while
-the converged value is below 2. With `tol=2e-3` one point, $eV=0.2725$,
-still came out at half its converged value. At a loose tolerance, `get_kappa`
-can also stop with an error, when the conductance changes sign between the
+as in the snippet, the conductance and $\kappa$ change by less than $0.2\%$
+with respect to `tol=2e-3` and `nmax_max=40`. From $\Delta$ up, a looser
+tolerance gives the same values: with `tol=5e-2` and `nmax_max=12` the
+conductance and $\kappa$ are the ones of `tol=2e-3` at every voltage of the
+figure. At a loose tolerance, `get_kappa` can still stop with an error,
+when the conductance changes sign between the
 two transparencies it needs, and the error asks for a tighter `tol` or a
 larger `nmax_max`. The figure starts at $\Delta$: below it
 the higher orders of multiple Andreev reflection need more sidebands, and we

@@ -187,8 +187,9 @@ already reached once.
   there, 4.8% on an S-N chain at Delta=0.05 and 4.2% on an SC-SC chain at
   Delta=0.1; after a Fable review it is read at the biased bond since 1
   December (db135626), and the central blocks of the dense inversion carry
-  no broadening (0d065f37). The superconducting tip of the guide is stale
-  until its figure is run again.
+  no broadening (0d065f37). The superconducting tip of the guide was
+  recomputed after both: its peak at 2 Delta is 2.14, no longer 1.98, kappa
+  1.88 and 0.31, and a loose tolerance now gives the converged values.
 
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md) -- the night of 30
   November to 1 December 2026 on `open_items.md`, with the decisions taken by
