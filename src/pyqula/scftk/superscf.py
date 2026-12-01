@@ -503,10 +503,11 @@ class ShellFilling:
 
 
 
-def finite_difference_compressibility(mu_of,filling,nstates,df=0.05):
+def finite_difference_compressibility(mu_of,filling,nstates,df=0.05,T=0.,
+        full=False):
     """dN/dmu of a normal state around filling, from two Fermi levels,
     mu_of(filling+df) and mu_of(filling-df), with nstates electron states
-    per cell: 2*df*nstates/dmu.
+    per cell: 2*df*nstates/dmu. T is the temperature of the search mu_of.
 
     On a coarse mesh one level can hold a wide range of fillings: on the
     triangular lattice at nk=8 the level E=-2, hit by many points of an
@@ -516,19 +517,33 @@ def finite_difference_compressibility(mu_of,filling,nstates,df=0.05):
     BdGFermiLevel moved by 3e-7 per iteration, the loop took that crawl
     for convergence, and the paired state held 0.516 electrons per cell
     for a requested 0.4 (bug_audit_6.md). So the window doubles while the
-    difference is at most 1e-6, up to 0.99*min(filling,1-filling). Where
-    the first difference is above 1e-6 the result is the one of a single
-    window of df, bit for bit. A level that holds even the widest window
-    still gives the clipped difference"""
+    difference is at most resolved = max(1e-6, 10*T), up to
+    0.99*min(filling,1-filling). The scale is 10*T and not 1e-6 alone
+    because the search at T does not return one energy for one level: it
+    returns the chemical potential that holds the filling with the
+    Fermi-Dirac weight, and two fillings inside one level are held by two
+    chemical potentials a few T apart (1.5 T on the case above). With
+    the threshold at 1e-6 the widening stopped above T of about 3e-7, and
+    the case above held 0.5156 electrons again at T=1e-6. Where the first
+    difference is above resolved the result is the one of a single window
+    of df, bit for bit. A level that holds even the widest window gives
+    the difference clipped to resolved.
+
+    full=True returns (kappa, df, dmu, resolved), with df the half-width
+    of the window that was used and dmu the difference of the two levels
+    before the clip, which BdGFermiLevel reads to say what held the charge
+    when the loop cannot hold it"""
+    resolved = max(1e-6,10.*T) if T is not None else 1e-6
     dfmax = 0.99*min(filling,1.-filling) # filling +- df stays inside (0,1)
     df = min(df,filling/2.,(1.-filling)/2.)
-    if df<=0.: return 1.0 # empty or full, nothing to hold
+    if df<=0.: # empty or full, nothing to hold
+        return (1.0,df,np.inf,resolved) if full else 1.0
     while True:
         dmu = mu_of(filling+df) - mu_of(filling-df)
-        if dmu>1e-6 or df>=dfmax: break
+        if dmu>resolved or df>=dfmax: break
         df = min(2.*df,dfmax) # both on one level: a wider window
-    dmu = max(dmu,1e-6) # a level that holds the widest window too
-    return 2.*df*nstates/dmu
+    kappa = 2.*df*nstates/max(dmu,resolved) # clipped: one level holds it all
+    return (kappa,df,dmu,resolved) if full else kappa
 
 
 class BdGFermiLevel:
@@ -626,6 +641,29 @@ class BdGFermiLevel:
     The step itself is unchanged: there N - N0 is zero, so the offset
     stays where it is.
 
+    A loop that cannot hold the charge because kappa is far too large is
+    refused. The step of the offset is about (N-N0)/(2 kappa), so a kappa
+    that comes from a few degenerate levels of the mesh, and not from the
+    bands, makes every step smaller than the tolerance while the charge
+    stays off. The loop then stops on that crawl as if converged, or
+    drifts until maxiter. Two cases give such a kappa on a coarse mesh:
+    one level that holds every filling of the widest window of
+    finite_difference_compressibility, and a shell of levels split by more
+    than its threshold but far less than the bands. On the triangular
+    lattice at nk=8 the level E=-2, split by 1e-5 with a hopping
+    anisotropy, gave kappa=3.4e4 and an offset that moved by 1.7e-6 per
+    iteration against a tolerance of 1e-5, with the charge 0.115
+    electrons per cell off after 300 iterations. So warn raises
+    MeanFieldConvergenceError when nothing held the offset, the gain is
+    whole, the charge is off by more than 100 times the tolerance and the
+    last step of the offset is below the tolerance, whether the loop
+    converged or not. The message says what held the charge and what the
+    user can do: a finer k-mesh, a temperature a few times the splitting
+    of the shell (with the split above, T=2e-6 still raises and T=1e-5
+    holds the charge, since the shell spans 4e-5 and the wider window
+    reaches more of it), or a fixed chemical potential. T is the temperature of search,
+    for the threshold of the finite difference.
+
     compressibility, if given, is a function kappa(h) that replaces the
     finite difference of compressibility() for kappa; the ultracell gives
     it from all the levels of the lattice-periodic part of the electrons
@@ -650,9 +688,13 @@ class BdGFermiLevel:
     gain_min = 1./64. # the smallest gain
     flip_floor = 1e-6 # smaller errors are noise, and their signs not counted
 
-    def __init__(self,h,filling,search,compressibility=None):
+    def __init__(self,h,filling,search,compressibility=None,T=0.):
         self.filling = filling
         self.search = search # search(h,filling): Fermi level of the normal state
+        self.T = T # the temperature of search
+        # (df, dmu, resolved) of the finite difference of compressibility(),
+        # for the message of warn; None when kappa came from kappa_of
+        self.window = None
         # kappa(h), dN/dmu of the normal state of h, when the integration
         # gives it itself (the ultracell, whose windowed search may not
         # reach filling +- df); otherwise compressibility() below
@@ -677,9 +719,11 @@ class BdGFermiLevel:
         from two Fermi searches, see finite_difference_compressibility:
         a window of 2*df in filling, widened while both searches land on
         the same level of the mesh"""
-        return finite_difference_compressibility(
+        kappa,df,dmu,resolved = finite_difference_compressibility(
                 lambda f: self.search(h,f),self.filling,
-                h.intra.shape[0]//2,df=df)
+                h.intra.shape[0]//2,df=df,T=self.T,full=True)
+        self.window = (df,dmu,resolved)
+        return kappa
 
     def shift(self,h,x):
         """Shift h by the chemical potential mu_n + x, with x clipped to
@@ -745,9 +789,19 @@ class BdGFermiLevel:
         the changes of sign of the charge error at the smallest gain, or
         nothing, when the offset was still moving by steps the tolerance
         took for convergence. A loop stopped at maxiter is not converged,
-        so then nothing is printed"""
+        so then nothing is printed.
+
+        The last case is raised instead, converged or not, when the gain
+        is whole and the last step was below the tolerance: then the step
+        was small because kappa is far too large, and the loop cannot hold
+        the charge (see the class docstring and blind_message)"""
+        off = abs(self.error)>100*maxerror
+        if off and self.held is None and self.kappa is not None \
+                and self.gain>=1. and self.residual<maxerror:
+            from .convergence import MeanFieldConvergenceError
+            raise MeanFieldConvergenceError(self.blind_message(maxerror))
         if not converged: return
-        if abs(self.error)>100*maxerror:
+        if off:
             what = ("The paired state holds the requested charge to %.1e "
                     "electrons per cell, not to the tolerance: "
                     %abs(self.error))
@@ -768,6 +822,34 @@ class BdGFermiLevel:
                         "compressibility kappa = %s electron states per "
                         "unit energy"%kappa)
             print(what+"; see scftk.superscf.BdGFermiLevel")
+
+    def blind_message(self,maxerror):
+        """The message of a loop whose tolerance cannot see the charge:
+        what held it (one level of the mesh across the widest window, or
+        a shell of levels split by the measured difference) and what the
+        user can do"""
+        what = ("the paired state holds %.6g electrons per cell for a "
+                "requested %.6g, and the loop cannot hold it: the offset of "
+                "the chemical potential moved by %.1e per iteration, below "
+                "tol=%.1e, because the compressibility of the normal state, "
+                "kappa = %.3g electron states per unit energy, comes from a "
+                "few degenerate levels of the k-mesh and not from the bands. "
+                %(self.charge0+self.error,self.charge0,self.residual,
+                  maxerror,self.kappa))
+        mu = "or a fixed chemical potential, mu= in place of filling="
+        if self.window is None: # kappa from the integration itself
+            return what+("Use a finer k-mesh (nk=), a larger smearing, "+mu)
+        df,dmu,resolved = self.window
+        f1,f2 = self.filling-df,self.filling+df
+        if dmu<=resolved: # one level across the widest window
+            return what+("One level of the mesh holds every filling from "
+                    "%.3g to %.3g. Use a finer k-mesh (nk=), "%(f1,f2)+mu)
+        return what+("The Fermi levels of the normal state at the fillings "
+                "%.3g and %.3g differ by only %.1e, a shell of levels of "
+                "the mesh split by about that much. Use a finer k-mesh "
+                "(nk=), a temperature T a few times larger than that "
+                "splitting, so that the finite difference widens past the "
+                "shell, "%(f1,f2,dmu)+mu)
 
 
 

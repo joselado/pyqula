@@ -796,6 +796,90 @@ it would have to be written in three loops (`densitydensity`,
 loops stop, which the safeguards of `tetrahedron_density_matrix.md` were
 tuned on.
 
+**Built on 1 December 2026: the threshold follows T, and a loop that
+cannot see the charge is refused.** These are the two decisions of that
+day on this item (`open_items.md`). The first one is in
+`finite_difference_compressibility`: the window now doubles while the two
+Fermi levels differ by at most max($10^{-6}$, $10T$), with $T$ the
+temperature of the Fermi search, and a level that holds the widest
+window gives the difference clipped at that same scale. The reason for
+$10T$ is that the search at $T$ does not return one energy for one level,
+it returns two chemical potentials a few $T$ apart. `densitydensity` and
+`spinspin` pass their `T` to `BdGFermiLevel(T=)`, and the ultracell passes
+its `delta`. Where the first difference is above the threshold the
+number is the old one, bit for bit. On the triangular case ($U=-1.5$,
+`filling=0.2`, so 0.4 electrons per cell, $n_k=8$, seed 1) the charge is
+counted by hand from the eigenvectors of the converged Hamiltonian:
+
+| $T$ | $\kappa$ before | charge before | $\kappa$ now | charge now |
+|---|---|---|---|---|
+| $10^{-7}$ | 0.956 | 0.4000005 | 0.956 | 0.4000005 |
+| $10^{-6}$ | $1.3\times10^5$ | 0.5156 | 0.956 | 0.4000005 |
+| $10^{-4}$ | | no convergence in 1000 | 0.951 | 0.4000005 |
+| $10^{-3}$ | 132 | no convergence in 1000 | 0.909 | 0.4000005 |
+| $10^{-2}$ | 13 | 0.400014 | 0.632 | 0.4000005 |
+
+The smallest BdG level is 0.329 in every row, so the count at $T=0$ is
+the count of the loop.
+
+The second decision asks what a shell split by about $10^{-5}$ does, so we
+built one. Scaling the hopping along $a_1$ by $1+10^{-5}$ splits the 42
+states of the level $E=-2$ into five levels between $-2.00002$ and
+$-1.99998$; a Zeeman field of $5\times10^{-6}$ splits them into two
+levels $10^{-5}$ apart. The two Fermi levels at fillings 0.15 and 0.25
+then differ by $5.9\times10^{-6}$ (anisotropy), and at 0.1 and 0.3 by
+$1.0\times10^{-5}$ (Zeeman), above the threshold of $10^{-6}$, so the window
+stops and $\kappa$ is $3.4\times10^4$ and $3.9\times10^4$. What happens
+next is not the crawl to a false convergence that the paragraph above
+guessed. The offset moves by $1.7\times10^{-6}$ per iteration, below the
+tolerance of $10^{-5}$, but the error of the loop stays at
+$1.7\times10^{-5}$ while the offset drifts, so the loop runs into
+`maxiter` with 0.514 electrons per cell for 0.4 and the generic message
+of a loop that does not converge (more iterations, another mix, another
+guess), none of which helps. The level that holds the widest window we
+reproduced on the flat band of the kagome lattice: at $n_k=8$ its level
+$E=-2$ holds every filling from 0 to 0.3385, and at `filling=0.15` with
+$U=-1.5$ and $T=10^{-7}$ the two Fermi levels across the widest window
+differ by $7\times10^{-7}$, $\kappa=1.8\times10^6$, and the loop converges
+on the crawl with 1.10 electrons per cell for 0.9.
+
+So the refusal is keyed on the loop, not on $\kappa$ alone.
+`BdGFermiLevel.warn` raises `MeanFieldConvergenceError` when nothing held
+the offset (`held` is `None`), the gain is whole, the charge is off by
+more than 100 times the tolerance and the last step of the offset is
+below the tolerance, whether the loop converged or not. Then the step
+was small only because $\kappa$ is far too large, and the tolerance cannot
+see the charge. A raise at the compressibility itself would refuse too
+much: it would refuse a Nambu Hamiltonian whose pairing dies, where the
+shell fill holds the charge with any $\kappa$, and at a finite $T$ the clip
+at $10T$ gives a $\kappa$ the loop can use (the kagome case at $T=10^{-2}$
+below). The window and the changes of sign keep their warning, since the
+decision names only these two cases. The message gives the charge, the
+step and $\kappa$, then what held the charge, read from the window of
+the finite difference: "One level of the mesh holds every filling from
+0.0015 to 0.298", or "The Fermi levels of the normal state at the fillings
+0.15 and 0.25 differ by only 5.9e-06, a shell of levels of the mesh split
+by about that much". It ends with what the user can do: a finer k-mesh,
+for a split shell a temperature a few times the splitting, and a fixed
+chemical potential with `mu=`. For the ultracell, whose $\kappa$ comes
+from its own levels, the message names a larger smearing.
+
+| case | $T$ | $\kappa$ | result |
+|---|---|---|---|
+| anisotropy $10^{-5}$ | $10^{-7}$ | $3.4\times10^4$ | raises, shell split by $5.9\times10^{-6}$ |
+| Zeeman $10^{-5}$ | $10^{-7}$ | $3.9\times10^4$ | raises, shell split by $1.0\times10^{-5}$ |
+| anisotropy $10^{-5}$ | $2\times10^{-6}$ | $1.7\times10^4$ | raises, the levels at 0.1 and 0.3 differ by $2.3\times10^{-5}$, above $20T$ |
+| anisotropy $10^{-5}$ | $10^{-5}$ | 0.956 | holds 0.4000005 |
+| anisotropy $10^{-4}$ | $10^{-7}$ | 3413 | no convergence in 1000, the generic message |
+| Zeeman $10^{-4}$ | $10^{-7}$ | 3993 | no convergence in 1000, the generic message |
+| kagome flat band, `filling=0.15` | $10^{-7}$ | $1.8\times10^6$ | raises, one level from 0.0015 to 0.298 |
+| kagome flat band, `filling=0.15` | $10^{-2}$ | 17.8 | holds 0.9000134 for 0.9 |
+
+The row at $T=2\times10^{-6}$ is why the message says "a few times" and
+not "above the splitting": the five levels span $4\times10^{-5}$ in all,
+so the wider window of fillings 0.1 and 0.3 reaches levels further apart
+than the first one did, and stops again on the shell.
+
 ### The three 1D examples run, and quote no number
 
 `examples/1d/current_haldane`, `current_antihaldane` and `ribbon_velocity`
