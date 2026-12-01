@@ -5,8 +5,10 @@ The pair basis of chitk/pairchi.py holds every spin combination, so the
 zeros of 1 + K chi0 include the Sz-conserving (charge and longitudinal
 spin) excitons as well as the spin-flip ones. For a state that conserves
 Sz the two sectors do not couple, and the magnons are the zeros of the
-spin-flip sectors alone, which is what bsetk/spinflip.py's default
-channel="spinflip" solves for. On the honeycomb U=3, V1=0.5 Neel state at
+spin-flip sectors alone. Both routes take the same channel= since 1
+December 2026, and by default ("acoustic") keep the sector of the acoustic
+magnon, which for this antiferromagnet holds every magnon once. On the
+honeycomb U=3, V1=0.5 Neel state at
 nk=6 the Sz-conserving sector adds a fourfold pole at 0.96 at Gamma and
 poles at 1.146 and 1.198 at (0.05,0.05), all of them eigenvalues of the
 TDHF problem with channel="all" and with no weight in the transverse

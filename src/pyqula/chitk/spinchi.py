@@ -559,7 +559,8 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     or exchange, is scanned with the pair-basis ladder instead
     (chitk.pairchi.magnon_bands_pair, see _use_pair_basis), with the
     energies/delta/nk/T defaults of this function, and channel= is passed
-    to its pole search (chitk.pairchi.pair_rpa_poles).
+    to its pole search (chitk.pairchi.pair_rpa_poles), with the names of
+    the TDHF magnons and "acoustic" by default.
 
     Returns (qs,ws,gammas): qs is the integer index of the q-point along
     the path (the same convention used by get_bands for the k-axis),
@@ -579,8 +580,8 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
         # passed here and not returned by _pair_route_kwargs, which the
         # response functions share
         kw = _pair_route_kwargs(H,kwargs,also=("channel",))
-        return magnon_bands_pair(H,qpath=qpath,nq=nq,write=write,
-                                 channel=kwargs.get("channel","auto"),**kw)
+        if "channel" in kwargs: kw["channel"] = kwargs["channel"]
+        return magnon_bands_pair(H,qpath=qpath,nq=nq,write=write,**kw)
     Ss = _full_spin_operators(H)
     U = _full_spin_U(H)
     if U is None: raise ValueError("Hamiltonian has no mean-field "

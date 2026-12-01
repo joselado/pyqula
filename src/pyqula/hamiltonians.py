@@ -498,11 +498,13 @@ class Hamiltonian():
         theirs, as an anisotropic exchange). "tdhf" needs the same k-mesh
         the mean field was converged on, and by default a gapped reference -- pass metal=True for an
         itinerant magnet, which decides the occupied and empty sets per
-        k-point instead. For "tdhf", channel= picks the spin-flip channel:
+        k-point instead. For "tdhf" and "pair", and for "rpa" with an
+        interaction between sites, channel= picks the spin-flip channel:
         "acoustic" (the default, with the Goldstone mode), "exchange" (the
         other one, with the gapped exchange mode of a ferrimagnet), "both"
-        or "all" (the whole pair basis). See
-        bsetk.spinflip.magnon_bands_tdhf."""
+        or "all" (the whole pair basis). The frequency scans of "pair" and
+        "rpa" read the names at positive frequency. See
+        bsetk.spinflip.magnon_bands_tdhf and chitk.pairchi.pair_rpa_poles."""
         import importlib
         module,name = _MAGNON_BAND_METHODS[magnon_band_method(method)]
         module = importlib.import_module("."+module,__package__)
