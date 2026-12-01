@@ -1,4 +1,4 @@
-# What is still open, 29 November 2026
+# What is still open, 29 November 2026, updated 1 December 2026
 
 One list of what the audit records and roadmaps leave open after the session of
 29 November 2026 (release 0.0.98), most important first. Every line points to the
@@ -12,7 +12,9 @@ Closed in that session, so not repeated here: the fractional charge of a finite 
 `bug_audit_9.md`), and the ten kappa findings (`bug_audit_10.md`). Closed on 30
 November: the convergence check of a dense mean field, which grew weaker with the
 size, the `MF.pkl` read by default, and the SCF code with no caller
-(`mean_field_survey.md`).
+(`mean_field_survey.md`). The night of 30 November to 1 December worked through this
+list; what it repaired, decided and left is summed up in `overnight_2026_12_01.md`, and
+each item below says its own status.
 
 ## Wrong numbers a user can get
 
@@ -35,8 +37,11 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
    `qtci_shg.md`.
 3. The qtci mean-field density matrix interpolates the raw band energies
    (`qtcitk/densitymatrix_qtci.py`, no `centred=` where `dostk/simplexdos.py` passes
-   one), so a constant onsite shift may loosen it, as it did the DOS. Read, never
-   run; measure first. `bug_audit_7.md`, `qtci_dos_green.md`.
+   one), so a constant onsite shift may loosen it, as it did the DOS. Measured and
+   repaired on 30 November (1948f978): a shift of 100 took the error against the
+   triangle from 1e-8 to 2.3e-7 and from 5.5e-9 to 1.0e-6 on two metals; the band
+   energies are now centred and scaled as one family, and flat bands are set to their
+   middle (fd1e8a2b). `bug_audit_7.md`, `qtci_dos_green.md`.
 4. Found on 29 November and not fixed:
    - A partial diagonalization returns the wrong set of levels when a wanted level
      is degenerate: ARPACK misses copies of it and returns levels further from the
@@ -72,7 +77,17 @@ size, the `MF.pkl` read by default, and the SCF code with no caller
    - `get_fermi4filling_kpm` called alone expands the unshifted H, whose scale
      differs from the shifted one; with the Fermi level in a degenerate shell, the
      density matrix of the shifted H at that level is up to 0.5 electrons off. The
-     mean-field loop does not see it. `sparse_kpm_mean_field.md`.
+     mean-field loop does not see it. Repaired on 30 November (f2825722, bounded in
+     fd1e8a2b): the level is refined on the expansion of the shifted H to 1e-9 per
+     state, stays in the window of the first expansion, and a Nambu level is not
+     refined. `sparse_kpm_mean_field.md`.
+   - Found on 30 November: `constraints=["no_magnetism"]` and its in-plane and
+     off-plane variants rewrote only the spin block of an orbital with itself, so on
+     a cell with more than one site the spin-dependent Fock term of an intersite
+     interaction stayed (honeycomb with V1 stayed magnetic). Repaired in 8f2ba936:
+     every spin block is projected. Keeping the part even under time reversal was
+     tried and let a moment survive, so the constraints remove every spin part.
+     `overnight_2026_12_01.md`.
    - Found on 1 December: the exact paired mean field at a filling holds 0.516
      electrons per cell for a requested 0.4 on the triangular lattice ($U=-1.5$,
      $n_k=8$), a gapped state, and the warning it prints blames a missing gap. The

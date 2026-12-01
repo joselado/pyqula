@@ -3,8 +3,9 @@
 Work on `future_development/open_items.md` while the maintainer was away, on the branch
 `overnight-2026-11-30`. Every run went to the GPU workstation, at four threads, under the
 load of other jobs, so only ratios of times are meaningful. The design decisions were taken
-by a Fable agent, as the maintainer asked, and every physics change had a second reading by
-a Fable agent that was given the diff and not the conclusion. Each item below says what was
+by a Fable agent, as the maintainer asked, and the physics changes had a second reading by
+a Fable agent that was given the diff and not the conclusion (the last three builds, the
+Keldysh read, the contour ends and the paired charge, are read at the end of the night). Each item below says what was
 measured, what changed and where the details are.
 
 ## Wrong numbers that were repaired
@@ -64,6 +65,46 @@ measured, what changed and where the details are.
   normal branch of kappa kept pairing given in a coupling matrix, and that the extra
   broadenings and the model self-energy of a 2D junction never reached its slices (also
   before); both are repaired.
+
+## What a user sees change
+
+Each of these moves numbers or behaviour, with the commit to drop it by.
+
+- The Keldysh current is read at the biased bond (db135626), and the central blocks of the
+  dense Floquet inversion carry no broadening (0d065f37): every current with a
+  superconducting left lead or tip grows by about Delta/t per superconducting cell (S-S
+  chain +4.2%, S-N +10.5% at Delta=0.1), central-region currents move by up to 2 delta over
+  the coupling. A central state coupled to nothing is now singular when a quasienergy lands
+  on its level.
+- The Floquet sites have the lesser part of their broadening (647a7d28): shifts of 1e-4 to
+  4e-4 at the default delta, and a normal current no longer depends on nmax.
+- The embedded density matrix closes its contour (43f4b217): delta is now its height, a
+  regulator, and every embedded density matrix and embedded mean field moves by up to
+  0.2 delta, 2e-3 at the default, toward the right value.
+- The paired mean field at a filling holds its charge on a coarse mesh (facc6589): 0.4 where
+  it held 0.516 on a triangular case, and the s-wave gap of
+  `examples/2d/kpm_scf_benchmark_SC` goes from 0.130042 to 0.130019. The warning text
+  changed.
+- `no_magnetism`, `no_inplane_magnetism` and `no_offplane_magnetism` remove the spin part of
+  every block of the mean field, bonds between different sites included (8f2ba936).
+- `get_fermi4filling_kpm` returns the level at which the expansion of the shifted H holds
+  the filling (f2825722, fd1e8a2b): up to 0.5 electrons of difference in the density
+  matrix, two to four more traces per search.
+- The qtci mean-field density matrix centres its band energies (1948f978, fd1e8a2b).
+- The k-slices of a 2D junction are built from the junction object (c6311cb2, 142dc125):
+  `set_coupling`, the extra broadenings and the model self-energy reach them, and so does
+  an edit of `ht.Hl`, `ht.Hr` or `ht.central_hamiltonians` after `build`. A 1D junction
+  refuses `generate` with a `ValueError`.
+- Single precision on the card asks for `Precision.HIGHEST` in the screening, the density
+  matrix, the spin response and the Bloch sum (500ada97, 2a12d25b, 718a901d): the documented
+  accuracy of single precision is back, at 12% to 29% more time for the single-precision
+  polarizability.
+- The 2D and 3D velocity of a Nambu Hamiltonian is refused in its own name (553d9bf7), the
+  LOBPCG chunk of the iterative BSE solver doubles at each restart (a6d79908), `chiAB_q`
+  reads q as a vector of three components (71a0dcc6), and `channel=` and `integration=` of
+  the spin response are read in any case (b175a580, ee9fd8d6).
+- The contour of a 3D embedding agrees with the old one to 1e-14 instead of bit for bit
+  (a9ef8020).
 
 ## Performance
 
