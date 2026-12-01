@@ -366,7 +366,13 @@ from .topologytk.overlap import uij
 def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
         nk=None,write=None):
     """ Calculates the chern number of a 2d system, and writes it to
-    CHERN.OUT unless write=False"""
+    CHERN.OUT unless write=False.
+
+    operator= needs mode="Green". It is not checked to commute with H: one
+    that commutes gives the Chern number of each of its sectors, weighted
+    by its eigenvalue, and one that does not gives the integral of the
+    operator-weighted Berry curvature, well defined but not quantized (the
+    valley operator of examples/2d/valley_chern), see chern"""
     mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     from scipy import integrate
@@ -409,7 +415,13 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     """ Calculates the chern number of a 2d system on a mesh of nk points
     per direction, one number or [n1,n2]. Unless write=False it
     also writes the Berry curvature on the mesh to BERRY_CURVATURE.OUT and
-    the Chern number to CHERN.OUT"""
+    the Chern number to CHERN.OUT.
+
+    operator= switches to mode="Green". It is not checked to commute with
+    H: one that commutes gives the Chern number of each of its sectors,
+    weighted by its eigenvalue, and one that does not gives the integral of
+    the operator-weighted Berry curvature, well defined but not quantized
+    (the valley operator of examples/2d/valley_chern), see chern"""
     mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     c = 0.0
@@ -511,6 +523,12 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
     explicitly it also sets the Wilson-loop plaquette size dk=1/(2*nk).
     One nk per direction, [n1,n2], takes the larger of the two.
 
+    operator= switches to mode="Green". It is not checked to commute with
+    H: one that commutes gives the Chern number of each of its sectors,
+    weighted by its eigenvalue, and one that does not gives the integral of
+    the operator-weighted Berry curvature, well defined but not quantized
+    (the valley operator of examples/2d/valley_chern), see chern.
+
     See tests/topology/test_chern_qtci_accuracy.py, which pins the smooth
     case and records the sharp-case limitation."""
     mode = keywords.canonical(mode,_BERRY_MODES) # any case
@@ -574,7 +592,16 @@ def get_berry_curvature_master(h,dk=None,nk=100,
 
     b is the curvature per unit area of the reduced zone, whose area is
     one, and for a 2d Hamiltonian the window is a union of whole zones, so the
-    Chern number of the occupied states is np.mean(b)/(2*np.pi)."""
+    Chern number of the occupied states is np.mean(b)/(2*np.pi).
+
+    operator= switches to mode="Green" and gives the operator-weighted
+    Berry curvature, the trace of the operator against the Green-function
+    Berry curvature (topologytk.green.berry_green_kfunction). The operator
+    is not checked to commute with H: one that commutes gives the
+    curvature of each of its sectors, weighted by its eigenvalue, and one
+    that does not gives a curvature that is well defined but whose integral
+    is not quantized (the valley operator of examples/2d/valley_chern), see
+    chern."""
     mode = keywords.canonical(mode,_BERRY_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator) # accept a name, matrix or callable
@@ -769,8 +796,20 @@ def chern(h,integration="grid",**kwargs):
     sampling instead of relying on a fixed mesh density. "wannier" counts
     the winding of the hybrid Wannier centers, see wannier_winding.
 
-    An operator= weights the Berry curvature by an operator, see
-    mesh_chern. On a Nambu Hamiltonian the name "sz" is the physical spin,
+    An operator= weights the Berry curvature by an operator, through the
+    Green's function (topologytk.green.berry_green_kfunction). The operator
+    is not checked to commute with H. One that commutes gives the Chern
+    number of each of its sectors, weighted by its eigenvalue. One that
+    does not gives the integral of the operator-weighted Berry curvature,
+    the trace of the operator against the Green-function Berry curvature,
+    which is well defined but not quantized. The valley Chern number of examples/2d/valley_chern is such
+    a case: the valley operator is tau_z times a function of k, and
+    commutes with the first-neighbor H only at K and K'. The real-space
+    marker (topologytk.realspace.real_space_chern) refuses such an
+    operator instead, since there the marker of a non-conserved operator
+    depends on the origin of the positions.
+
+    On a Nambu Hamiltonian the name "sz" is the physical spin,
     sigma_z tau_0 in the basis (c_up, c_dn, c^dag_dn, -c^dag_up), which an
     equal-spin pairing does not conserve: the two decoupled sectors of a
     helical p-wave superconductor are labelled by sigma_z tau_z,

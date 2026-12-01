@@ -411,7 +411,16 @@ Closed with the record: the error messages of `bsetk/factorize.py`,
   the $s_z$ marker of the Kane-Mele flake is the marker of the up block
   minus that of the down block, built with numpy from the two blocks, to
   $8\times10^{-14}$ (`tests/topology/test_real_space_chern_commuting_operator.py`).
-  The k-space `topology.chern(operator=)` does not check. On
+  The k-space `topology.chern(operator=)` does not check, and on 1
+  December 2026 the maintainer kept it so ("Accept, docstring says it"):
+  with an operator that does not commute it gives the integral of the
+  operator-weighted Berry curvature, the trace of the operator against the
+  Green-function Berry curvature, which is well defined but not quantized,
+  as the valley Chern number of `examples/2d/valley_chern`, whose valley
+  operator commutes with the first-neighbor $H$ only at K and K'. The
+  docstrings of `chern`, `mesh_chern`, `precise_chern`, `chern_qtci`,
+  `get_berry_curvature_master`, `h.get_chern`, `h.get_berry_curvature` and
+  `topologytk.green.berry_green_kfunction` say it. On
   the way, without an operator, a different superconductor from the one of
   the first item, the spinful Haldane model with s-wave pairing ($t_2=0.1$,
   $\Delta=0.2$, full gap 0.5, smallest $|E|$ 0.254), gave a bulk marker of 3.74 against 4.0 in k-space

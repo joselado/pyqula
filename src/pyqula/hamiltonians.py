@@ -153,9 +153,18 @@ class Hamiltonian():
         return full2profile(self,x,**kwargs)
 
     def get_chern(h,**kwargs):
+        """Chern number, see topology.chern. operator= is not checked to
+        commute with H: one that commutes gives the Chern number of each
+        of its sectors, weighted by its eigenvalue, one that does not the
+        integral of the operator-weighted Berry curvature, well defined
+        but not quantized (the valley Chern number of
+        examples/2d/valley_chern)"""
         return topology.chern(h,**kwargs)
 
     def get_berry_curvature(h,**kwargs):
+        """Berry curvature map, see topology.get_berry_curvature_master.
+        operator= gives the operator-weighted curvature and is not checked
+        to commute with H, see topology.chern"""
         return topology.get_berry_curvature(h,**kwargs)
 
     def get_anomalous_hall_conductivity(h,**kwargs):
