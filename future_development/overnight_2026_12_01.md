@@ -133,11 +133,17 @@ At d1f1bcd4, with every repair of the night: 5390 passed, the same 7 failed, 14 
 ## Open after the night
 
 - A full time-reversal projection of the mean field under a name of its own.
-- The spin sign of `pointgroup.spin_matrix` for an angle above pi, D(C3 C3) = -D(C3)^2:
-  whether the eigenvalue routines then return a wrong sign was not run.
+- The spin sign of `pointgroup.spin_matrix` for an angle above pi, D(C3 C3) = -D(C3)^2,
+  gives no wrong output. On spinful C3 lattices with SOC, `symmetry_eigenvalues` of the
+  rotation by 2 pi/3 matches the explicit SU(2) rotation at Gamma, K and K'. The matrix of
+  the rotation by 4 pi/3 gets the eigenvalues of the rotation by -2 pi/3, the other lift
+  of the same matrix, and at exactly pi the sign follows the roundoff of the matrix (C4^-2
+  swaps the C2 labels +i and -i). Every routine of the library builds rotations of angle
+  2 pi/n, the mirror gets the -i sz its test asserts, and `close_group` closes, so only
+  the docstrings changed; the numbers are in
+  `bug_audit_11.md`. Open: whether to make the sign at exactly pi deterministic.
 - A central state coupled to nothing is singular in the dense Floquet inversion when a
   quasienergy lands on its level, now that the central blocks carry no broadening.
-- The three metallic `test_pairchi_gpu` cases, failing before the night, not investigated.
 - **The magnon poles test and `spinchi_rotation[True]` were not the environment.** On the
   workstation both pass at the parent of 17743041 and fail at 17743041, and they fail for
   every one of 8 seeds. That commit holds a fractional charge in the normal-state mean
@@ -164,12 +170,33 @@ At d1f1bcd4, with every repair of the night: 5390 passed, the same 7 failed, 14 
     uses filling 1/3, 4 electrons, the state it was written on, where the rotation changes
     the trace by 2.5e-12 to 1.1e-11 and the field is the 3.06 of before. With both
     changes, `tests/chi` and `tests/magnon` give 572 passed and the three
-    `test_pairchi_gpu` cases above failed.
+    `test_pairchi_gpu` cases of the next item failed.
   - For the maintainer: the dressed spin response of a finite system with a partly filled
     level at the Fermi energy is conditioned as 1/T at the loop temperature. Whether such a
     state is dressed at the loop temperature, at T=delta, or refused is a decision. Until
     then no test checks the spin rotation of the dressed response on a partly filled
     level. Nothing in `src/` changed, and the other environment, where these tests may
     have passed by the luck of the rounding, was not run.
+- The three metallic `test_pairchi_gpu` cases were roundoff of the eigensolvers, made
+  large by the temperature, and not a difference of the two kernels. The doped V1 chain
+  of the test was converged at T=1e-7 on nk=4, so the Fermi level is pinned on a partly
+  filled level 4.05e-8 above it, with f=0.4 at k=1/4 and 3/4. LAPACK (scipy, through
+  `algebra.eigh`, which also splits the spin blocks) and the batched `jnp.linalg.eigh`
+  give levels that differ by 2.8e-15 at most, and the occupation moves by
+  delta_e/(4T), so the factors f1-f2 differ by 3e-9 to 5e-9 (and i*delta*f' of the
+  degenerate pairs at q=0 by 3e-4 on 1.2e5). The kernels themselves agree: the CPU loop
+  fed the jax eigenvalues matches the device to 1.5e-15 at q=0 and 1.1e-15 at q=(0.2,0.1),
+  while the jax eigenvectors alone change nothing (1.6e-15). The difference goes as 1/T at
+  q=(0.2,0.1) (6.7e-9, 7e-10, 7e-11 for T=1e-7, 1e-6, 1e-5) and as 1/T^2 at q=0, through
+  f' of the degenerate pairs (3.3e-9, 3.4e-11, 3.4e-13), down to 5e-14 at T=1e-4, and
+  it falls to 1e-14 once the levels are 20 to 50 T away from the Fermi level. A shift of
+  every level by eps changes chi0 by a relative 2.0e6*eps at q=0 and 3.4e6*eps at
+  q=(0.2,0.1), which with the 2.8e-15 predicts 6e-9 and 9e-9 against the measured
+  3.3e-9 and 6.7e-9; the dressing at q=(0.15,0) amplifies the 7.9e-9 of the bare
+  response into 3.4e-8. The test now bounds every comparison by its tolerance plus the
+  change of the CPU response under a shift of every level by 1e-14, measured by a finite
+  difference: 2.0e-8 and 3.4e-8 for the bare cases and 1.7e-7 dressed, five to six times
+  the measured error, while the gapped and the T=delta cases stay at 1e-10, the bound that
+  catches a wrong gather index.
 - The Chebyshev filter timings at L=30 to 46 on the card were not run: the workstation was
   shared with other jobs all night, so a timing there would mean little.
