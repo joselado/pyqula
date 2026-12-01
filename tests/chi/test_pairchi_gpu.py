@@ -49,6 +49,20 @@ DELTA = 0.05
 # formed, and the dressing amplifies that by the condition number of
 # 1 + K*chi0, which is large next to a Goldstone mode
 PRECISIONS = [("double", 1e-10, 1e-10), ("single", 1e-5, 1e-3)]
+# The two backends diagonalize H(k) with different eigensolvers (LAPACK
+# through scipy on the CPU, a batched jnp.linalg.eigh on the device), and
+# their levels differ by a few machine epsilon, 2.8e-15 at most on the
+# systems below. That is invisible unless a level sits within the
+# temperature of the Fermi energy, where the occupation moves by
+# delta_e/(4T). The metallic chain at T=None does exactly that: its mean
+# field was converged at T=1e-7 and nk=4, so the Fermi level is pinned on a
+# partly filled level 4e-8 above it (f=0.4), and the 2.8e-15 becomes a
+# relative 3e-9 to 7e-9 in chi0 and 3e-8 dressed, with both kernels fed the
+# same eigenvalues agreeing to 1e-15. So each comparison is bounded by its
+# own tolerance plus the change of the response under a shift of every
+# level by LEVEL_ROUNDOFF, measured on the CPU (see _level_roundoff), and
+# LEVEL_ROUNDOFF is the measured 2.8e-15 with a margin of three or so.
+LEVEL_ROUNDOFF = 1e-14
 
 
 # ---------------------------------------------------------------- systems
@@ -91,6 +105,19 @@ def _chi0(h, pairs, on_gpu, chi_prec=None, q=(0.2, 0.1, 0.), T=None):
                                  delta=DELTA, nk=NK, T=T, chi_prec=chi_prec)
 
 
+def _level_roundoff(response, h, ref):
+    """The relative change of response(h) when every level of h moves by
+    LEVEL_ROUNDOFF, measured by a finite difference: response is a CPU
+    call, ref its value on h. A gapped state or a temperature well above
+    the roundoff gives a negligible number here, so the bound of those
+    cases stays the tolerance itself"""
+    shift = 1e-12  # well inside the linear regime, down to T=1e-7
+    hs = h.copy()
+    hs.add_onsite(shift)
+    change = np.max(np.abs(response(hs) - ref))/np.max(np.abs(ref))
+    return change*LEVEL_ROUNDOFF/shift
+
+
 def _kmesh_input(h, pairs, q=(0.2, 0.1, 0.)):
     """Everything pair_chi0_kmesh_gpu takes, built the way pair_chi0 builds
     it -- for the tests that reach past pair_chi0 to pass a pair_pad, which
@@ -120,11 +147,13 @@ def _kmesh_input(h, pairs, q=(0.2, 0.1, 0.)):
 @pytest.mark.parametrize("T", [None, DELTA])
 def test_gpu_kernel_matches_the_numba_kernel(system, q, T):
     """The device path is a drop-in for the per-k loop over _accumulate:
-    same (npair,npair,nw) output, to the last bits of complex128.
+    same (npair,npair,nw) output, to 1e-10 plus the roundoff of the two
+    eigensolvers carried through the occupations (see LEVEL_ROUNDOFF).
 
-    T=None is the step occupations, where only occupied-empty band pairs
-    survive the gather; T=delta is the finite-temperature case, where
-    _accumulate keeps essentially all of them"""
+    T=None is the temperature of the mean field, 1e-7 here, nearly a step,
+    where only occupied-empty band pairs survive the gather in a gapped
+    state; T=delta is the finite-temperature case, where _accumulate
+    keeps essentially all of them"""
     pytest.importorskip("jax")
     h = SYSTEMS[system]()
     pairs = _pairs(h)
@@ -133,7 +162,9 @@ def test_gpu_kernel_matches_the_numba_kernel(system, q, T):
     assert got.shape == ref.shape
     assert got.dtype == np.complex128
     assert np.max(np.abs(ref)) > 1e-3, "this system has no response to check"
-    assert np.max(np.abs(ref - got)) < 1e-10*np.max(np.abs(ref))
+    tol = 1e-10 + _level_roundoff(lambda x: _chi0(x, pairs, False, q=q, T=T),
+                                  h, ref)
+    assert np.max(np.abs(ref - got)) < tol*np.max(np.abs(ref))
 
 
 @pytest.mark.parametrize("system", list(SYSTEMS))
@@ -254,7 +285,9 @@ def test_the_dressed_response_matches_the_cpu(system, chi_prec, tol_bare,
         _, got = pairchi.pair_chi_rpa(h, chi_prec=chi_prec, **kw)
     assert got.dtype == np.complex128
     assert np.max(np.abs(cpu)) > 1e-3
-    assert np.max(np.abs(cpu - got)) < tol_rpa*np.max(np.abs(cpu))
+    tol = tol_rpa + _level_roundoff(lambda x: pairchi.pair_chi_rpa(x, **kw)[1],
+                                    h, cpu)
+    assert np.max(np.abs(cpu - got)) < tol*np.max(np.abs(cpu))
 
 
 @pytest.mark.parametrize("chi_prec,tol_bare,tol_rpa", PRECISIONS)
