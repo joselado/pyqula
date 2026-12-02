@@ -52,7 +52,7 @@ here.
   `README.md`, the notebook prose and the physics comments of `examples/`. Simple English as
   a condensed matter physicist who is not a native speaker writes it: short sentences, the
   formula and the physical meaning before the code, no internals.
-  `documentation/VOICE.md` section 0 defines it and `documentation/guide/hamiltonian.md` is
+  `documentation/VOICE.md` defines it and `documentation/guide/hamiltonian.md` is
   the model page; load `user-guide-voice` before writing any of these texts.
 
 - Prioritize readability over cleverness, and ask before an architectural change.
@@ -64,8 +64,9 @@ here.
   `import pyqula` alone does not expose the submodules.
 - `update.py` and `pipupdate.sh` are the maintainer's personal git-push and PyPI-publish
   shortcuts, not part of the library and not something to run on the maintainer's behalf.
-- There is no lint config (no ruff, flake8 or black) and no GitHub Actions workflow. Do
-  not assume tooling that is not here.
+- There is no lint config (no ruff, flake8 or black), and no GitHub Actions workflow runs
+  the tests: the only workflow, `.github/workflows/guide.yml`, builds and publishes the
+  user guide. Do not assume tooling that is not here.
 - Check `future_development/README.md` before starting work in an area it covers: it
   indexes every roadmap and audit record with what each one settles and what it leaves
   open. When a piece of work leaves something deliberately unbuilt, write it up there
@@ -103,13 +104,13 @@ agreeing to tolerance), not a recorded number. `pyproject.toml` puts `src` on
 output file left in the working directory can seed another test; build paths to repository
 files from `__file__`.
 
-The suite collects **5416 tests** (`pytest tests --collect-only -q`). The slowest
+The suite collects **5957 tests** (`pytest tests --collect-only -q`). The slowest
 individual tests (SCF and RPA, jax Newton solvers, Keldysh transport) run 10 to 25 s
-each. The last whole-suite measurement on an idle machine was 37:34 at 1966 tests; at
-4126 tests with numba and BLAS held to two threads it took 74 min, with `tests/scf`
-alone about 13 min and `tests/keldysh` about 12 min. Under such a cap the four tests
-that compare thread counts fail with "The number of threads must be between 1 and 2",
-which is the cap and not the code. A timing taken while other jobs run is meaningless. When tailing a running suite,
+each. The whole suite takes about 50 minutes at four threads on a six-core workstation,
+the last measurement, taken on 1 December 2026; `tests/scf` and `tests/keldysh` are the
+two longest folders. `tests/examples`, added after that measurement, takes 12 more minutes. With numba held to two threads the four tests that compare thread
+counts fail with "The number of threads must be between 1 and 2", which is the cap and
+not the code. A timing taken while other jobs run is meaningless. When tailing a running suite,
 pytest writes its progress without a newline until a 72-character line fills, so
 `tail -c` on a redirected log shows the same stale chunk for minutes and a healthy run
 looks stalled.
@@ -118,6 +119,10 @@ looks stalled.
 organized by dimensionality (`0d/ 1d/ 2d/ 3d/`) and by topic (`transport/`,
 `embedding/`, `wannier/`, `classicalspin/`, `latticegas/`, `kondolattice/` and others).
 Grep there for an example of a feature before implementing anything from scratch.
+`tests/examples/test_examples_run.py` (marked `slow`) runs every example that
+`tests/examples/examples_status.tsv` lists as `run`, the ones that take under 5 s, and
+fails on an example with no row in that list; the rows `fails` are examples that raise
+today.
 
 ## Architecture
 

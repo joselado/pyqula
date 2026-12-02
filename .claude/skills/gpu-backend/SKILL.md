@@ -31,8 +31,14 @@ starting any GPU-related work in this repo.
 | --- | --- | --- |
 | 1 | The batched KPM GPU path (`kpmtk/kpmjax.py`, `kpmtk/kpmnumba.py`) | done |
 | 2 | Batched dense diagonalization (`htk/eigenvectorsjax.py`) | done |
+| 2b | The Bloch build fused into the device solve | done |
+| 2c | The density matrix kept on the device | done |
 | 3 | Scoping the forced-CPU jax modules | done |
 | 4 | Why sparse/ARPACK-based Green's-function work is harder and lower priority | not started |
+
+Two more pieces are done outside the tiers, each on the maintainer's word: the Chebyshev
+resolvent of the excitonic optics and the general nonlinear response recursion. The status
+line at the top of the plan is the authority when it and this table disagree.
 
 **Each tier wants explicit sign-off before it starts.** Propose, do not begin.
 

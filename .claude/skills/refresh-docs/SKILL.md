@@ -31,10 +31,9 @@ grep -rn "<old count>" --include='*.md' . | grep -v '\.git/'
 ```
 
 Today the count lives in `CLAUDE.md` only, but it has lived in more than one
-file before; grep so they move together. **Leave the 37:34 whole-suite
-runtime alone** unless you actually re-measured it on an idle machine -- that
-figure was measured three times (33:40, 34:18, 37:34) and re-deriving
-it costs more than half an hour of an idle machine.
+file before; grep so they move together. **Leave the whole-suite runtime of
+`CLAUDE.md` alone** unless you actually re-measured it on an idle machine:
+re-deriving it costs about an hour of an idle machine.
 
 ## 2. Recount anything else the docs assert
 

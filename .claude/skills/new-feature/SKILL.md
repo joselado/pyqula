@@ -70,8 +70,12 @@ correct:
 - **Test a generic direction**, never one axis. `full_dm` is the *transpose* of
   rho, and contracting it flips the sign of `sy`, valley and current operators
   -- an x-only test cannot see it.
-- SCF failure is a `None` return, not an exception, and `maxite` defaults to
-  `None` so a non-converging loop never returns.
+- A mean-field loop that does not converge raises `MeanFieldConvergenceError`
+  (`scftk/convergence.py`), in the change of its field or in the charge of its
+  density matrix; the unconverged SCF object is on the exception as `.scf`. A
+  test that wants the failed loop itself passes `check_convergence=False` to
+  the engines of `meanfield.py`. The keyword is `maxiter`; the old `maxite` is
+  refused with a `TypeError`.
 
 ## The five documentation surfaces
 
@@ -79,13 +83,16 @@ All of these, for a user-facing feature:
 
 1. The topic page under `documentation/guide/` -- a section with the
    formula, the physical meaning and a runnable snippet, in the voice of
-   `documentation/VOICE.md` section 0 (load `user-guide-voice`). A new page
+   `documentation/VOICE.md` (load `user-guide-voice`). A new page
    also gets a line in the `nav` of `mkdocs.yml`.
 2. The reference pages `documentation/guide/reference-*.md` -- an entry,
    for anything with a method on `Hamiltonian` or `Geometry`.
 3. `README.md`, the `# FUNCTIONALITIES #` list -- a bullet where relevant.
 4. `examples/<dimensionality>/<name>/main.py` -- a runnable script. These
    double as usage documentation and are where the next person will grep.
+   Add its row to `tests/examples/examples_status.tsv` (`run` when it takes a
+   few seconds, `slow` otherwise): `tests/examples/test_examples_run.py` runs
+   every `run` example and fails on an example with no row.
 5. `jupyter-notebooks/functionalities/` -- a notebook if the FUNCTIONALITIES
    bullet should link to one. The README's tutorial section states how many
    bullets currently do; if you add a notebook, that count moves with it.
