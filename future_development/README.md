@@ -93,8 +93,9 @@ already reached once.
 - [`nonlinear_response.md`](nonlinear_response.md): the nonlinear dc response, Berry curvature
   dipole, shift and injection currents. Built; open items listed, among them tau^2 terms.
 - [`long_scattering_regions.md`](long_scattering_regions.md): conductance linear in the length of
-  the scattering region, supercells cut into lead cells, the lead cache. Built. Open: supercell
-  leads are not reduced, the cache is per process.
+  the scattering region, supercells cut into lead cells, the lead cache and its eviction, what
+  the unitarity fix of the S-matrix buys, the E=0 failure on leads with an end state. Built.
+  Open: supercell leads are not reduced, the cache is per process, the 2D rebuild at each k.
 - [`nonlinear_spin_transport.md`](nonlinear_spin_transport.md): the X-wave nonlinear Drude spin
   conductivity. Built; the thermal channel is unbuilt on purpose, the paper does not reproduce.
 - [`qtci_optical_response.md`](qtci_optical_response.md): triangle, tetrahedron and qtci

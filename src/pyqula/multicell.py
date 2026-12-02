@@ -540,6 +540,30 @@ def close_enough_bruteforce(rs1,rs2,rcut=2.0):
 
 
 
+def no_multicell_mismatch(h,h1):
+  """Frobenius norm of the difference between the hoppings of the
+  multicell Hamiltonian h and the ones that its non-multicell form h1
+  stands for, the intracell block included. It is zero unless h has a
+  hopping that the non-multicell form cannot hold, for instance one whose
+  opposite direction is not its dagger. No matrix is copied besides the
+  daggers and the differences."""
+  from scipy.sparse import issparse
+  d0 = dict()
+  d0[(0,0,0)] = h.intra
+  for t in h.hopping: d0[tuple(int(x) for x in t.dir)] = t.m
+  d1 = {(0,0,0): h1.intra}
+  for (d,t) in unit_cell_hoppings(h1):
+    d1[tuple(d)] = t
+    d1[tuple(-x for x in d)] = dagger(t)
+  total = 0.
+  for key in set(d0)|set(d1):
+    if key in d0 and key in d1: m = d0[key] - d1[key]
+    else: m = d0[key] if key in d0 else d1[key]
+    if issparse(m): total += np.sum(np.abs(m.data)**2)
+    else: total += np.sum(np.abs(np.asarray(m))**2)
+  return np.sqrt(total)
+
+
 def turn_no_multicell(h,tol=1e-5):
   """Converts a Hamiltonian into the non multicell form"""
   from .htk.kchain import detect_longest_hopping

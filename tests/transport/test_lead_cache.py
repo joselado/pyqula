@@ -85,3 +85,78 @@ def test_turning_the_cache_off_empties_it():
     assert len(selfenergy._lead_cache) > 0
     selfenergy.set_lead_cache(False)
     assert len(selfenergy._lead_cache) == 0
+
+
+def _counting(monkeypatch):
+    """Count the decimations that surface_green runs"""
+    calls = []
+    real = selfenergy.green_renormalization
+    def counted(*args, **kwargs):
+        calls.append(kwargs.get("energy"))
+        return real(*args, **kwargs)
+    monkeypatch.setattr(selfenergy, "green_renormalization", counted)
+    return calls
+
+
+def _lead():
+    h = geometry.honeycomb_armchair_ribbon(3).get_hamiltonian(has_spin=True)
+    h = h.get_no_multicell()
+    return h.intra, h.inter
+
+
+def _cap(entries):
+    n = _lead()[0].shape[0]
+    selfenergy.set_lead_cache(True, max_bytes=(entries+0.5)*16*n*n)
+
+
+def test_a_loop_replaces_what_a_sweep_left(monkeypatch):
+    """Entries of a sweep that is not repeated are never hit, so a loop
+    that comes after it takes their place from its second pass on, and
+    from its third pass on it does not decimate"""
+    intra, inter = _lead()
+    _cap(3)
+    for e in [-1.5, -1.2, -0.9]: # a sweep, never repeated
+        selfenergy.surface_green(intra, inter, energy=e)
+    calls = _counting(monkeypatch)
+    loop = [0.1, 0.4, 0.7]
+    for p in range(3):
+        for e in loop:
+            selfenergy.surface_green(intra, inter, energy=e)
+    assert calls == loop + loop # the third pass is all hits
+    assert len(selfenergy._lead_cache) == 3
+
+
+def test_a_loop_bigger_than_the_cache_keeps_its_first_part(monkeypatch):
+    """Evicting the oldest entries would evict each one just before the
+    loop comes back to it. What is kept in the first pass stays, as long
+    as it is hit"""
+    intra, inter = _lead()
+    _cap(3)
+    calls = _counting(monkeypatch)
+    loop = [0.1, 0.3, 0.5, 0.7, 0.9]
+    for p in range(4):
+        for e in loop:
+            selfenergy.surface_green(intra, inter, energy=e)
+    assert calls == loop + 3*loop[3:]
+    assert selfenergy._lead_cache_nbytes[0] <= selfenergy.lead_cache_bytes
+
+
+def test_the_square_roots_of_gamma_are_reused(monkeypatch):
+    """A second junction with the same leads takes the square roots of the
+    two Gamma matrices from the cache, and gives the same didv bit for bit"""
+    from pyqula import algebra
+    calls = []
+    real = algebra.sqrtm
+    monkeypatch.setattr(algebra, "sqrtm", lambda m: calls.append(1) or real(m))
+    a = [_junction(1).didv(energy=e) for e in ENERGIES]
+    n = len(calls)
+    b = [_junction(2).didv(energy=e) for e in ENERGIES]
+    c = [_junction(1).didv(energy=e) for e in ENERGIES]
+    assert n == 2*len(ENERGIES)
+    assert len(calls) == n # no new square root
+    # kept apart from the lead Green's functions, with a budget of their own
+    assert len(selfenergy._sqrt_cache) == 2*len(ENERGIES)
+    assert all(len(k) == 5 for k in selfenergy._lead_cache)
+    assert a == c
+    selfenergy.set_lead_cache(False)
+    assert [_junction(1).didv(energy=e) for e in ENERGIES] == a

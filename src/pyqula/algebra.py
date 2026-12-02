@@ -365,9 +365,7 @@ def sqrtm_rotated(M,positive=True):
 #            print("Matrix is not positive defined",print(evals[evals<0.]))
             evals[evals<0.] = 0.
     evecs = dagger(np.array(evecs)) # change of basis
-    m2 = np.array([[0.0j for i in evals] for j in evals]) # create matrix
-    for i in range(len(evals)):
-        m2[i,i] = np.sqrt(np.abs(evals[i])) # square root
+    m2 = np.diag(np.sqrt(np.abs(evals))).astype(np.complex128) # square root
     return (m2,evecs) # return matrix
 
 

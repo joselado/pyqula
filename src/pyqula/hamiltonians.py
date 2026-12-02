@@ -1365,18 +1365,16 @@ class Hamiltonian():
     def get_no_multicell(self):
         """Return a multicell Hamiltonian"""
         h1 = multicell.turn_no_multicell(self)
-        h0 = h1.get_multicell() # turn multicell again
-        diff = (self.get_multihopping() - h0.get_multihopping()).norm()
-        if diff>1e-6: 
-            for t in self.hopping:
-                print(t.m)
-                print(t.dir)
-            for t in h0.hopping:
-                print(t.m)
-                print(t.dir)
+        if not self.is_multicell or self.dimensionality>2: return h1 # as is
+        # the hoppings h1 stands for against those of self, without
+        # building the multicell form of h1: on a dense supercell of
+        # dimension 2560 that round trip took 0.9 s, in copies
+        diff = multicell.no_multicell_mismatch(self,h1)
+        if diff>1e-6:
             raise ValueError("this Hamiltonian cannot be written in the "
-                    "non-multicell form, it couples cells beyond first "
-                    "neighbors")
+                    "non-multicell form: it couples cells beyond first "
+                    "neighbors, or a hopping is not the dagger of the one "
+                    "in the opposite direction (difference %.2e)"%diff)
         else: return h1 # return the Hamiltonian
     def clean(self):
         """Clean a Hamiltonian"""

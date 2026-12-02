@@ -92,3 +92,29 @@ def test_a_one_orbital_chain_never_needs_the_escalation():
         g = ht.didv(energy=0.0)
         assert not [w for w in caught if "delta" in str(w.message)]
     assert np.isfinite(g)
+
+
+@pytest.mark.parametrize("disorder", [False, True])
+@pytest.mark.parametrize("energy", [0.0, 1e-9])
+def test_an_end_state_of_the_lead_does_not_close_the_channel(disorder,
+                                                             energy):
+    """The semi-infinite lead of a metallic armchair ribbon has an end
+    state at E=0, a pole of its surface Green's function, so the lead is
+    not resolved at delta_smatrix there. The escalation stopped at
+    delta=1e-10, where the decimation passes its own check, but the
+    roundoff of the central Green's function, which cancels a selfenergy
+    of order 1/delta, closed the open channel: didv was 0 instead of 1.
+    The end state belongs to where the lead is cut, so the conductance is
+    continuous across E=0, and the reference is its mean at +-1e-5."""
+    h = geometry.honeycomb_armchair_ribbon(4).get_hamiltonian(has_spin=False)
+    hc = h.get_supercell(8)
+    if disorder:
+        hc.add_onsite(lambda r: 0.5*np.sin(7.3*r[0] + 3.1*r[1]))
+    ht = heterostructures.build(h, h, central=[hc])
+    ht.delta = 1e-6
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref = (ht.didv(energy=1e-5) + ht.didv(energy=-1e-5))/2.
+        g = ht.didv(energy=energy)
+    assert ref > 0.5 # an open channel
+    assert abs(g - ref) < 1e-4

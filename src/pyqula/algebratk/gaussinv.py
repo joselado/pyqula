@@ -164,5 +164,9 @@ def multiply(a, b):
     return a@b
 
 def inverse(a):
-    from scipy.linalg import inv
-    return inv(a)
+    # numpy's inverse (LU with the identity as right-hand side) and not
+    # scipy.linalg.inv (LU and getri, plus the finiteness scan of its
+    # input): the sweep of a junction with blocks of dimension 64 to 128
+    # went 19 to 30% faster at four threads, and as fast at one thread.
+    # The two differ in the last digits, 1e-17 on blocks of order one.
+    return np.linalg.inv(a)

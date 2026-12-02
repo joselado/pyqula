@@ -55,15 +55,111 @@ to 0.02 s with primitive leads. `landauer` agrees to 1e-13 between the two const
 because the S-matrix adds one lead cell with the broadening to the central region, a supercell
 in one case and a primitive cell in the other. Both converge to the same limit.
 
-The same junction on one core of a compute node, BLAS and numba at one thread, 51 energies,
-errors against `didv` at `delta=1e-7`: supercell leads 1.03 s per conductance; primitive leads
-0.032 s for `didv` and 0.022 s for `landauer` at `delta=1e-3`, with errors up to 0.40 and 0.46;
-0.040 s and 0.030 s at `delta=1e-6`, with errors 3.8e-4 and 5.5e-4. The numba decimation
-(`greentk.rg.use_numba`) gains 2 to 3% on a 64-dimensional lead. So the broadening, not the
-cost, is what limits a map at `delta=1e-3`, and a small delta is now affordable.
+The same junction on one core of a compute node, BLAS and numba at one thread, 51 energies:
+supercell leads 1.03 s per conductance; primitive leads 0.032 s for `didv` and 0.022 s for
+`landauer` at `delta=1e-3`, 0.040 s and 0.030 s at `delta=1e-6`. The numba decimation
+(`greentk.rg.use_numba`) gains 2 to 3% on a 64-dimensional lead. That timing also set
+`smatrix.delta_smatrix = delta`, which is not the default, and its errors (0.40 for `didv` at
+`delta=1e-3`, 3.8e-4 at 1e-6) belong to that setting: it puts the lead broadening at delta
+and the unitarity threshold at 100 delta, so the unitarization never acts. With the default
+`delta_smatrix=1e-12` the `didv` error on that junction is 1.4e-3 at `delta=1e-3`, 1.4e-7 at
+1e-5 and 6.5e-9 at 1e-6, see the next section.
 
 After the change the two lead selfenergies are 71% of a `didv` at L=10 and 23% at L=160, which
 is what the cache saves in a loop over disorder realizations.
+
+With the cache warm, the junction of the maps takes 7.7 ms per `didv` and 3.6 ms per
+`landauer` on four threads of the workstation. A `didv` splits into the recursive sweep (47%),
+the square roots of the two Gamma matrices (24%), the unitarity check and fix (14%) and the
+hash of the cache key (5%). Building the junction is 43 ms per flux.
+
+## The square roots of Gamma and the sweep
+
+The square roots of the two Gamma matrices depend only on the lead, the energy and the
+broadening, so they are now kept in a cache too (`selfenergy.cached_sqrtm`, keyed on the
+content of Gamma, with its own byte limit), and `algebra.sqrtm_rotated` builds its diagonal with numpy instead of a
+Python double loop. The result is the same bit for bit.
+
+The recursive sweep is at its arithmetic cost. On one core of a compute node, eight blocks of
+dimension 64 take 5.3 ms, against 4.2 ms predicted from the time of one 64x64 matrix product
+(36 us) and one inversion (120 us), each counted once. An inversion costs three products, so the
+inversion and not the call overhead dominates, and stacking the two sweeps or several energies
+into batched arrays gained nothing (4.9 ms), nor did replacing the inverse by LU solves (4.7
+ms). What did gain is numpy's inverse in place of `scipy.linalg.inv`: 4.4 ms at dimension 64,
+1.07 against 1.40 ms at 32, 24 against 29 ms for 40 blocks, and the same at 128. It changes
+the last digits, 1e-17 on blocks of order one. On four threads of the workstation it gained 19
+to 30%.
+
+Together, on one core of the compute node with the cache warm, a `didv` of the junction of the
+maps went from 15.9 to 11.6 ms (a repeat: 18.6 to 13.6 ms), and `landauer` stayed at 5 ms. The
+conductances of the two trees differ by at most 3.6e-14. With the cache warm, the sweep is then
+about 60% of a `didv`, and the hash of the cache keys (six per `didv`) about 8%.
+
+## The unitarity fix of the S-matrix
+
+The S-matrix is evaluated with the leads at `delta_smatrix=1e-12` and the central region, with
+the one lead cell added on each side, at the junction's `delta`. This broadening makes S lose
+unitarity linearly in delta: about 60 delta in the largest element of S S^dag - 1 on the
+junctions below. `unitarize.check_and_fix` replaces S by its polar factor when that error
+passes 100 times the lead broadening, so in practice at every energy with an open channel.
+Measured on six junctions (the spiral-magnet one, a clean and a disordered armchair ribbon,
+an NS chain, a spinful NS ribbon with Rashba and exchange, and a 2D square-lattice junction at
+one k), against the raw S-matrix at `delta=1e-10`: the fixed `didv` has errors of 1e-9 to 1e-7
+from `delta=1e-5` down, against 1e-4 to 1e-3 for the raw one; the raw Tr(t t^dag) and
+`landauer` are one to five times worse than the raw `didv`. (The armchair grids contained E=0,
+where the reference itself was wrong, see the next section; the errors quoted leave
+`landauer` on those two out.) At `delta=1e-3` the fix still
+gives 1.4e-3 on the spiral-magnet junction and 1e-4 on the NS chain. So the fix takes the error
+from linear to roughly quadratic in delta, and its 14% of the cost is not to be skipped. The
+one junction where it did worse is the disordered ribbon at `delta=1e-3` (0.46 against 0.29),
+where the broadening is no longer small against the level spacing of a 40-cell region.
+
+On one cluster build of scipy (OpenBLAS with LAPACK 3.9), the divide-and-conquer SVD (gesdd)
+of `make_unitary` refused a benign 128x128 S-matrix of the maps, with singular values between
+0.998 and 1, with "SVD did not converge". numpy's SVD failed on it as well. The same matrix passes on
+the workstation. `make_unitary` falls back to gesvd, which gives the same polar factor, so a
+result where gesdd converges does not change.
+
+## A state of the lead at the energy
+
+The semi-infinite lead of a metallic armchair ribbon has an end state at E=0, a pole of its
+surface Green's function. The decimation at `delta_smatrix=1e-12` diverges there, and
+`_lead_selfenergies` raised the lead broadening by factors of 100. At 1e-10 the decimation
+passes its own Dyson check, but the central Green's function has to cancel a selfenergy of
+order 1/delta, and the roundoff of that cancellation closed the open channel: `didv` gave 0
+instead of 1, at E=0 and at E=1e-9, on clean and disordered ribbons alike, while `landauer` at
+`delta=1e-6` gave 0.99998. The trace form Tr[Gamma_L G Gamma_R G^dag] and the square-root form
+gave the same 0, so the loss is in the Green's function, not in the square root. The error
+against the lead broadening is not monotonic: on the disordered ribbon it is 1.0 at 1e-10,
+5e-5 at 1e-9, 3e-2 at 1e-8, 1.2e-7 at 1e-7 and 2e-5 at 1e-6. From 1e-7 on it was below 2e-5 on
+every junction tried, so the escalation now goes straight to `delta_lead_state`, 10 times the
+square root of the machine epsilon (1.5e-7), bounded by the junction's delta. The end state
+belongs to where the lead is cut, so the conductance is continuous across it, and the test
+compares with the mean at +-1e-5. A lead whose decimation converges at 1e-12 never enters this
+path, so its results are bit-identical.
+
+## Smaller costs removed
+
+- `get_no_multicell` checked its result by building the multicell form again and subtracting
+  the two, 0.94 s on a dense supercell of dimension 2560, all in copies. It now compares the
+  hoppings directly (`multicell.no_multicell_mismatch`).
+- The slicing cut a sparse supercell with one sparse slice per block, 190 slices for 64 cells,
+  at every k of a 2D junction. It now reads the matrix once (`slicing._tridiagonal_blocks`),
+  with the same numbers bit for bit. On a spinful honeycomb junction with nk=20, the rebuild
+  of the 1D junction at each k (`generate`) went from 0.44 s to 0.25 s of 0.52 s and 0.33 s.
+  What is left of it is `get_1dh` and the deep copies of `Hamiltonian.copy`, 0.2 s, general
+  costs of the Hamiltonian object rather than of transport.
+
+## The eviction of the cache
+
+Past its limit the cache kept its first entries and nothing else. A sweep that is not repeated
+(a field sweep, where each flux is a new lead) filled it with entries never used again, and a
+later loop gained nothing. Evicting the oldest entries is worse: a loop over realizations visits
+the same points in the same order at each pass, so it evicts every entry just before it is
+asked for again. The cache now remembers the keys that did not fit, without their arrays. A key
+that misses a second time belongs to a loop, and it takes the place of the oldest entries never
+hit. A loop that comes after a sweep then replaces the sweep's entries from its second pass on,
+and a loop bigger than the cache keeps what it stored in its first pass.
 
 ## What is open
 
@@ -75,15 +171,24 @@ is what the cache saves in a loop over disorder realizations.
   configurations on the same energy grid.
 - `get_selfenergy_batch` (the Keldysh route) does not go through the cache; Keldysh has its
   own energy-keyed caches.
-- Past its limit the cache keeps its first entries. A sweep where the leads change at every
-  step (a field sweep, where each flux is a new lead) fills it once with entries that are never
-  used again, and a later loop in the same process gets no hits. An eviction by lead, or
-  clearing when the leads change, was not built.
 - A central Hamiltonian built from the geometry, `g.get_supercell(L).get_hamiltonian()`, is a
-  dense matrix below `limits.densedimension`, and `get_no_multicell` copies it several times
-  in its round-trip check: 1.4 s at L=80 (1280 sites), against 0.01 s for the sparse
-  `h.get_supercell(L)`. The guide tells the reader to use the second.
+  dense matrix below `limits.densedimension`. The round trip of `get_no_multicell` is gone, but
+  the dense matrices are still copied by `Hamiltonian.copy`. The guide tells the reader to use
+  the sparse `h.get_supercell(L)`.
 - `get_central_heterostructure` (a 0d central region with leads at sites i and j) is still one
   dense block.
-- A 2D junction rebuilds and reslices its 1D junction at every (k, E) through `generate(k)`.
-  This is linear in L, but its cost against the inversion was not timed.
+- A 2D junction rebuilds its 1D junction at every (k, E) through `generate(k)`, 65 to 80% of a
+  `didv` on a small spinful honeycomb junction. Most of that is now `get_1dh` and the deep
+  copies of the Hamiltonian, and building the 1D junctions once per k for all energies was not
+  tried.
+- The cache key hashes the lead matrices at every call. Remembering the hash per junction would
+  save about 8% of a warm-cache `didv`, but has to see a lead modified in place.
+- The Gamma square roots have a budget of their own, `sqrtm_cache_bytes = 1e8`, so they never
+  push out a lead Green's function, which costs a decimation where they cost an eigh. On the
+  grid of the maps (51 fluxes, 51 energies, two square roots per point, 340 MB) only the first
+  part of the grid keeps its square roots; `set_lead_cache(True, sqrtm_bytes=4e8)` keeps them
+  all.
+- Near a state of the lead the S-matrix is evaluated at a lead broadening of 1.5e-7, so the
+  conductance there carries an error of that order. Removing the pole of the end state from
+  the selfenergy, which belongs to the cut and not to the junction, would avoid it, and was not
+  tried.

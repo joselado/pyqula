@@ -5,6 +5,18 @@ from ..algebra import dagger,sqrtm
 
 delta_smatrix = 1e-12 # delta for the smatrix
 
+# The smallest lead broadening used once the lead could not be resolved at
+# delta_smatrix, meaning that the lead has a state within about delta of
+# the energy. Its surface Green's function, and the selfenergy, then grow
+# like 1/delta, and the central Green's function cancels them, so the
+# roundoff grows like eps/delta^2. On a metallic armchair ribbon at E=0,
+# whose semi-infinite lead has an end state there, the escalation used to
+# stop at delta=1e-10, where the decimation passes its own check, and the
+# conductance came out 0 instead of 1; at 1e-8 a disordered junction was
+# still off by 3e-2. From 1e-7 on the error was below 2e-5 on every
+# junction tried, so the escalation goes straight to 10 sqrt(eps).
+delta_lead_state = 10*np.sqrt(np.finfo(float).eps) # about 1.5e-7
+
 
 def _lead_selfenergies(ht,energy,delta_lead,delta_max):
     """The two lead selfenergies, at the smallest broadening that actually
@@ -41,7 +53,9 @@ def _lead_selfenergies(ht,energy,delta_lead,delta_max):
             selfr = ht.get_selfenergy(energy,delta=d,lead=1,pristine=True)
         except ValueError:
             if not d<delta_max: raise # nothing left to try, report it
-            d = min(d*100.,delta_max) # escalate, bounded by the junction's
+            # escalate, bounded by the junction's delta, and at least to
+            # delta_lead_state, see below
+            d = min(max(d*100.,delta_lead_state),delta_max)
             continue
         if d!=delta_lead: # tell the caller the S-matrix is less unitary
             warnings.warn("the lead selfenergies could not be resolved at "
@@ -105,8 +119,9 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     # diagonal block needs its own identity matrix
     iden11 = np.array(np.identity(g11.shape[0],dtype=complex)) # create identity
     iden22 = np.array(np.identity(g22.shape[0],dtype=complex)) # create identity
-    sqgl = sqrtm(gammal) # only need this once
-    sqgr = sqrtm(gammar) # only need this once
+    from .selfenergy import cached_sqrtm # a quarter of a didv otherwise
+    sqgl = cached_sqrtm(gammal) # only need this once
+    sqgr = cached_sqrtm(gammar) # only need this once
     smatrix[0][0] = -iden11 + 1j*sqgl@g11@sqgl # matrix
     smatrix[0][1] = 1j*sqgl@g12@sqgr # transmission matrix
     smatrix[1][0] = 1j*sqgr@g21@sqgl # transmission matrix

@@ -38,6 +38,30 @@ def _block(m,a,b,n):
     return np.array(out) # a copy, not a view of the whole matrix
 
 
+def _tridiagonal_blocks(m,n):
+    """The blocks (a,a), (a,a+1) and (a+1,a) of the slices of dimension n
+    of a square matrix, as three arrays of shape (slices,n,n),
+    (slices-1,n,n) and (slices-1,n,n). A sparse matrix is read once, entry
+    by entry, instead of being cut block by block, which cost a sparse
+    slice per block (190 of them for a 64-cell supercell, at every k of a
+    2D junction). The blocks hold the same numbers as _block."""
+    ns = m.shape[0]//n
+    if issparse(m):
+        c = m.tocsr().tocoo() # canonical: no duplicated entries
+        bi,bj = c.row//n,c.col//n # the slice of each entry
+        li,lj = c.row%n,c.col%n # its place in the block
+        out = []
+        for (sel,a,size) in [(bi==bj,bi,ns),(bj==bi+1,bi,ns-1),
+                             (bi==bj+1,bj,ns-1)]:
+            b = np.zeros((size,n,n),dtype=c.dtype)
+            b[a[sel],li[sel],lj[sel]] = c.data[sel]
+            out.append(b)
+        return tuple(out)
+    m4 = np.asarray(m).reshape(ns,n,ns,n)
+    i = np.arange(ns)
+    return (m4[i,:,i,:],m4[i[:-1],:,i[1:],:],m4[i[1:],:,i[:-1],:])
+
+
 def _check_band(m,n,maxdiff,what):
     """Raise if the matrix m couples slices of dimension n that are more
     than maxdiff slices apart (maxdiff=None checks the block (last,first)
@@ -80,13 +104,12 @@ def slice_central(h_right,h_left,list_h_central,coupling=lambda i,j: 1.0):
     diag,upper,lower = [],[],[] # the blocks (a,a), (a,a+1) and (a+1,a)
     nc = len(list_h_central)
     for (i,h) in enumerate(list_h_central):
-        intra = _rows(h.intra)
-        m = intra.shape[0]//n # number of slices of this cell
-        for a in range(m):
-            diag.append(_block(intra,a,a,n))
-            if a<m-1: # both blocks, so a non-Hermitian region stays exact
-                upper.append(_block(intra,a,a+1,n))
-                lower.append(_block(intra,a+1,a,n))
+        m = h.intra.shape[0]//n # number of slices of this cell
+        # both off-diagonal blocks, so a non-Hermitian region stays exact
+        (d,u,l) = _tridiagonal_blocks(h.intra,n)
+        diag += list(d)
+        upper += list(u)
+        lower += list(l)
         if i<nc-1: # hopping to the next central Hamiltonian
             h2 = list_h_central[i+1]
             if h.inter.shape!=h2.inter.shape:
