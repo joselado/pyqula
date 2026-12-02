@@ -241,6 +241,64 @@ Only finite (0d) scattering regions are possible for now. See
 `jupyter-notebooks/functionalities/quantum_transport/03_finite_central_region_two_leads.ipynb`
 for an executed notebook.
 
+## Long disordered regions and localization
+
+We will now see how the conductance of a disordered wire goes down with its
+length. The scattering region is a piece of the same ribbon as the leads,
+$L$ unit cells long. Every site gets a random onsite energy $\epsilon_i$,
+uniform in $[-W/2,W/2]$. This is the Anderson model of disorder. Each
+realization of the disorder gives a different conductance, so we average
+over realizations, as a measurement on many samples does.
+
+The way we do this is by building the scattering region as a supercell of
+the lead, with `h.get_supercell(L)`, and by giving the unit cell itself as
+the lead:
+
+```python
+from pyqula import geometry
+from pyqula import heterostructures
+import numpy as np
+g = geometry.honeycomb_armchair_ribbon(4) # the unit cell of the leads
+h = g.get_hamiltonian() # the leads, a clean ribbon
+W = 0.5 # strength of the disorder
+def conductance(L): # conductance of a disordered region of L cells
+    hc = h.get_supercell(L) # the scattering region, L cells of the lead
+    hc.add_onsite(lambda r: W*(np.random.random()-0.5)) # Anderson disorder
+    HT = heterostructures.build(h,h,central=[hc]) # the leads are the unit cell
+    return HT.didv(energy=0.3) # conductance at E=0.3
+Ls = [10,20,40,80,160,320,640] # lengths of the disordered region
+Gs = np.array([[conductance(L) for i in range(20)] for L in Ls]) # 20 realizations
+Gmean = np.mean(Gs,axis=1) # mean conductance
+Gtyp = np.exp(np.mean(np.log(Gs),axis=1)) # typical conductance
+```
+
+pyqula cuts the scattering region into slices of the unit cell of the lead.
+The Green's function from one end to the other is then built slice by
+slice, so the cost grows linearly with $L$. A region of 320 cells, 5120
+sites, takes 0.1 s per conductance. This needs the lead as the unit cell:
+with the supercell as the lead, the whole region is one block, and the cost
+grows as $L^3$. A list of $L$ Hamiltonians of the size of the lead cell,
+`central=[h1,h2,...]`, gives the same junction. Build the region with
+`h.get_supercell(L)` rather than from the geometry, because it stays a
+sparse matrix for thousands of sites.
+
+At $E=0.3$ the clean ribbon has one channel per spin, so $G=2$. `Gmean` is
+1.85 at $L=10$, 1.17 at $L=80$ and 0.13 at $L=640$. `Gtyp`, the typical
+conductance $\exp\langle\ln G\rangle$, goes from 1.85 to 0.24 at $L=320$ and
+0.02 at $L=640$. For a short region the electrons cross the region with a
+few scattering events, and the conductance goes down slowly. For a long
+region the typical conductance decays as $e^{-L/\xi}$, with $\xi$ the
+localization length, here roughly 150 cells. This is Anderson localization:
+in a wire with a few channels every state is localized by the disorder,
+regardless of how weak it is. The mean and the typical conductance separate
+at large $L$, because the distribution of $G$ becomes very broad and a few
+rare samples dominate the mean. With $W=1$ the typical conductance at
+$L=320$ is $5\times10^{-4}$ and $\xi$ is roughly 30 cells. So $\xi$ goes
+down about as $1/W^2$, as expected for weak disorder.
+
+See `examples/transport/disordered_ribbon_length/main.py` for a runnable
+version.
+
 ## Landauer transmission through a real-space device
 
 There is a second way to build a junction, with `multiterminal.Device`. Here

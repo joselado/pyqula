@@ -471,7 +471,8 @@ slow	6.0	transport/decay_constant
 run	2.4	transport/decay_constant_finite_temperature	
 slow	30.1	transport/decay_constant_keldysh	over the timeout of the measurement
 slow	6.1	transport/didv_kitaev	
-slow	11.6	transport/disordered_transport	
+slow	5.6	transport/disordered_ribbon_length
+slow	11.6	transport/disordered_transport
 run	4.2	transport/dos_localprobe	
 slow	30.1	transport/floquet_keldysh_mar	over the timeout of the measurement
 fails	1.5	transport/graphene	TypeError: unexpected keyword argument(s) ['error'] for didv with method='smatrix' on a normal (non-superconducting) heterostructure

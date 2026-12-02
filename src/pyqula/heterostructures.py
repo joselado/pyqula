@@ -447,7 +447,12 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
     h_right = h_right.get_no_multicell()
     h_left = h_left.get_no_multicell()
     list_h_central = [h.get_no_multicell() for h in list_h_central]
-    if len(list_h_central)==1: # only one central part
+    # a central Hamiltonian bigger than the lead cell (a supercell) is cut
+    # into slices of the lead cell, so the recursive sweep over the slices
+    # costs L*n^3 where one dense block of the whole supercell costs (L*n)^3
+    from .transporttk import slicing
+    sliced = slicing.needs_slicing(h_right,h_left,list_h_central)
+    if len(list_h_central)==1 and not sliced: # only one central part
       ht = create_leads_and_central(h_right,h_left,list_h_central[0])
       # the couplings to the leads, as in the case of several cells below
       # (coupling only joins two central cells, so it plays no role here)
@@ -471,17 +476,21 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
     from scipy.sparse import csc_matrix,bmat
     z = csc_matrix(h_right.intra*0.0j) # zero matrix
     num_central = len(list_h_central) # length of the central hamiltonian
-    # create list of lists for the central part
-    hc = [[None for i in range(num_central)] for j in range(num_central)]
-    # create elements of the central hamiltonian
-    for i in range(num_central):  # intra term of the central blocks
-      hc[i][i] = list_h_central[i].intra.copy()  # intra term of the iesim
-    for i in range(num_central-1):  # intra term of the central blocks
-      tr = list_h_central[i].inter + list_h_central[i+1].inter
-      tr = tr/2.*coupling(i,i+1)   # mean value of the hoppings
-      hc[i][i+1] = tr # inter term of the iesim
-      hc[i+1][i] = dagger(tr) # inter term of the iesim
-  
+    if sliced: # supercells, cut into slices of the lead cell
+      hc = slicing.slice_central(h_right,h_left,list_h_central,
+                                 coupling=coupling)
+    else: # every central Hamiltonian has the dimension of the lead cell
+      # create list of lists for the central part
+      hc = [[None]*num_central for j in range(num_central)]
+      # create elements of the central hamiltonian
+      for i in range(num_central):  # intra term of the central blocks
+        hc[i][i] = list_h_central[i].intra.copy()  # intra term of the iesim
+      for i in range(num_central-1):  # intra term of the central blocks
+        tr = list_h_central[i].inter + list_h_central[i+1].inter
+        tr = tr/2.*coupling(i,i+1)   # mean value of the hoppings
+        hc[i][i+1] = tr # inter term of the iesim
+        hc[i+1][i] = dagger(tr) # inter term of the iesim
+
     # hoppings to the leads
     tcr = h_right.inter.copy()    # this is a matrix
     tcl = dagger(h_left.inter).copy()   # this is a matrix

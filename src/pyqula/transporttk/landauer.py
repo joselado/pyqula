@@ -51,19 +51,12 @@ def landauer(HT,energy=0.0,delta=None,error=1e-9,**kwargs):
         return G
     # reduced matrix
     if HT.block_diagonal:
-        from copy import deepcopy
-        heff = deepcopy(intra)
-        heff[0][0] = intra[0][0] + selfl
-        heff[-1][-1] = intra[-1][-1] + selfr
-        for i in range(len(intra)):  # add the diagonal energy part
-          # each block gets its own identity, blocks can have different sizes
-          dd = (energy+1j*delta)*np.identity(intra[i][i].shape[0],dtype=complex)
-          heff[i][i] = heff[i][i] - dd  # this has the wrong sign!!
-       # now change the sign
-        for i in range(len(intra)):
-          for j in range(len(intra)):
-            if heff[i][j] is not None:
-              heff[i][j] = -heff[i][j]
+        # E - H - Sigma, block by block: only the three diagonals, so the
+        # cost is linear in the number of cells (a deepcopy and a double
+        # loop over the whole list of lists made it quadratic)
+        from .smatrix import effective_tridiagonal_hamiltonian
+        heff = effective_tridiagonal_hamiltonian(intra,selfl,selfr,
+                                                 energy=energy,delta=delta)
         # calculate green function
         gauss_inverse = green.gauss_inverse  # routine to invert the matrix
         # calculate only some elements of the central green function

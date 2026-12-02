@@ -92,6 +92,9 @@ already reached once.
   velocity gauge, and excitonic SHG. Open: TMD interlayer couplings, the triangle in 3D.
 - [`nonlinear_response.md`](nonlinear_response.md): the nonlinear dc response, Berry curvature
   dipole, shift and injection currents. Built; open items listed, among them tau^2 terms.
+- [`long_scattering_regions.md`](long_scattering_regions.md): conductance linear in the length of
+  the scattering region, supercells cut into lead cells, the lead cache. Built. Open: supercell
+  leads are not reduced, the cache is per process.
 - [`nonlinear_spin_transport.md`](nonlinear_spin_transport.md): the X-wave nonlinear Drude spin
   conductivity. Built; the thermal channel is unbuilt on purpose, the paper does not reproduce.
 - [`qtci_optical_response.md`](qtci_optical_response.md): triangle, tetrahedron and qtci

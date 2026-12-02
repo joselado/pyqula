@@ -151,7 +151,7 @@ def effective_tridiagonal_hamiltonian(intra,selfl,selfr,
         raise TypeError("the effective tridiagonal Hamiltonian takes the "
                 "central part as a list of blocks")
     n = len(intra) # number of blocks
-    iout = [[None for i in range(n)] for j in range(n)] # empty list
+    iout = [[None]*n for j in range(n)] # empty list
     ce = energy +1j*delta # complex energy
     for i in range(n):
       # each block gets its own identity, blocks can have different sizes
@@ -170,12 +170,15 @@ def effective_tridiagonal_hamiltonian(intra,selfl,selfr,
 
 def enlarge_hlist(ht):
     """Add a single cell of the leads to the central part"""
-    ho = ht.copy() # copy heterostructure
+    # a shallow copy: below only attributes are rebound, and a deepcopy of
+    # the whole junction took half of a didv on a 160-cell central region
+    from copy import copy
+    ho = copy(ht) # shares the leads and the blocks with ht
     if not ht.block_diagonal: # check that is in block diagonal form
         raise ValueError("enlarge_hlist needs a junction with a "
                 "block-diagonal central part")
     nc = len(ht.central_intra) # number of cells in the central
-    hcentral = [[None for i in range(nc+2)] for j in range(nc+2)]
+    hcentral = [[None]*(nc+2) for j in range(nc+2)]
     for i in range(nc): # intraterm
       hcentral[i+1][i+1] = ht.central_intra[i][i].copy() # common
     for i in range(nc-1): # interterm

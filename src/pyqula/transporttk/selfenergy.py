@@ -32,10 +32,77 @@ def get_selfenergy(self,energy,lead=0,delta=None,pristine=False,numba=None):
            deltal = delta + self.extra_delta_right # new delta right
        else:
            raise ValueError("a junction has two leads, so lead must be 0 or 1")
-       ggg,gr = green_renormalization(intra,inter,energy=energy,delta=deltal,
-                                       numba=numba)
+       gr = surface_green(intra,inter,energy=energy,delta=deltal,numba=numba)
        selfr = cou@gr@dagger(cou) # selfenergy
        return selfr # return selfenergy
+
+
+# The surface Green's functions of the leads are kept between calls, keyed
+# on the content of the lead matrices, the energy, the broadening and the
+# backend. A loop that changes only the central region (disorder
+# realizations, magnetic configurations) builds a new junction each time,
+# with the same leads, and then reuses their Green's functions. The key is
+# the content and not the object, so a lead modified in place, or a new
+# junction with equal leads, is handled right, and the result is the same
+# array the decimation gave.
+use_lead_cache = True # master switch, see set_lead_cache
+lead_cache_bytes = 1e9 # at most this many bytes of arrays are kept
+_lead_cache = {}
+_lead_cache_nbytes = [0]
+
+
+def set_lead_cache(enabled=True,max_bytes=None):
+    """Turn the cache of the lead surface Green's functions on or off, and
+    set the bytes it may keep. Turning it off also empties it."""
+    global use_lead_cache,lead_cache_bytes
+    use_lead_cache = bool(enabled)
+    if max_bytes is not None: lead_cache_bytes = float(max_bytes)
+    if not use_lead_cache: clear_lead_cache()
+
+
+def clear_lead_cache():
+    """Empty the cache of the lead surface Green's functions"""
+    _lead_cache.clear()
+    _lead_cache_nbytes[0] = 0
+
+
+def _digest(m):
+    """A hash of the content of a dense or sparse matrix"""
+    import hashlib
+    from scipy.sparse import issparse
+    d = hashlib.blake2b(digest_size=16)
+    if issparse(m):
+        m = m.tocsr(copy=True) # a copy, so the canonical form leaves m alone
+        m.sum_duplicates() # canonical form
+        d.update(b"sparse"+str(m.shape).encode())
+        for a in (m.data,m.indices,m.indptr):
+            d.update(np.ascontiguousarray(a).tobytes())
+    else:
+        a = np.ascontiguousarray(m)
+        d.update(b"dense"+str(a.shape).encode()+str(a.dtype).encode())
+        d.update(a.tobytes())
+    return d.hexdigest()
+
+
+def surface_green(intra,inter,energy=0.0,delta=1e-5,numba=None):
+    """The surface Green's function of a lead, from the decimation of
+    greentk.rg, through the cache of the lead Green's functions. Past
+    lead_cache_bytes nothing new is kept and nothing is dropped: a loop
+    over realizations visits the same energies each time, and an eviction
+    would drop each entry just before it is asked for again."""
+    if not use_lead_cache:
+        return green_renormalization(intra,inter,energy=energy,delta=delta,
+                                     numba=numba)[1]
+    key = (_digest(intra),_digest(inter),float(energy),float(delta),numba)
+    gr = _lead_cache.get(key)
+    if gr is not None: return gr
+    gr = green_renormalization(intra,inter,energy=energy,delta=delta,
+                               numba=numba)[1]
+    gr.flags.writeable = False # shared between calls, so never modified
+    if _lead_cache_nbytes[0] + gr.nbytes <= lead_cache_bytes:
+        _lead_cache[key] = gr
+        _lead_cache_nbytes[0] += gr.nbytes
+    return gr
 
 
 
