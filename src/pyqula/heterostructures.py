@@ -449,9 +449,12 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
     list_h_central = [h.get_no_multicell() for h in list_h_central]
     # a central Hamiltonian bigger than the lead cell (a supercell) is cut
     # into slices of the lead cell, so the recursive sweep over the slices
-    # costs L*n^3 where one dense block of the whole supercell costs (L*n)^3
+    # costs L*n^3 where one dense block of the whole supercell costs (L*n)^3.
+    # Explicit couplings to the leads are matrices of the size of the
+    # central region, so with them the region stays one block, as before
     from .transporttk import slicing
-    sliced = slicing.needs_slicing(h_right,h_left,list_h_central)
+    sliced = (right_coupling is None and left_coupling is None and
+              slicing.needs_slicing(h_right,h_left,list_h_central))
     if len(list_h_central)==1 and not sliced: # only one central part
       ht = create_leads_and_central(h_right,h_left,list_h_central[0])
       # the couplings to the leads, as in the case of several cells below

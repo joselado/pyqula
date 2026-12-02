@@ -77,14 +77,16 @@ def slice_central(h_right,h_left,list_h_central,coupling=lambda i,j: 1.0):
               +"into slices of the lead cell")
         _check_band(h.intra,n,1,"the onsite matrix of the central "
                     +"Hamiltonian "+str(i))
-    diag,upper = [],[] # the blocks (a,a) and (a,a+1)
+    diag,upper,lower = [],[],[] # the blocks (a,a), (a,a+1) and (a+1,a)
     nc = len(list_h_central)
     for (i,h) in enumerate(list_h_central):
         intra = _rows(h.intra)
         m = intra.shape[0]//n # number of slices of this cell
         for a in range(m):
             diag.append(_block(intra,a,a,n))
-            if a<m-1: upper.append(_block(intra,a,a+1,n))
+            if a<m-1: # both blocks, so a non-Hermitian region stays exact
+                upper.append(_block(intra,a,a+1,n))
+                lower.append(_block(intra,a+1,a,n))
         if i<nc-1: # hopping to the next central Hamiltonian
             h2 = list_h_central[i+1]
             if h.inter.shape!=h2.inter.shape:
@@ -96,11 +98,13 @@ def slice_central(h_right,h_left,list_h_central,coupling=lambda i,j: 1.0):
             tr = (h.inter + h2.inter)/2.*coupling(i,i+1)
             _check_band(tr,n,None,"the hopping between the central "
                         +"Hamiltonians "+str(i)+" and "+str(i+1))
-            upper.append(_block(_rows(tr),m-1,0,n)) # last slice to first
+            t = _block(_rows(tr),m-1,0,n) # last slice to first
+            upper.append(t)
+            lower.append(dagger(t)) # as for central cells of the lead size
     ns = len(diag) # total number of slices
     hc = [[None]*ns for j in range(ns)]
     for a in range(ns): hc[a][a] = diag[a]
     for a in range(ns-1):
         hc[a][a+1] = upper[a]
-        hc[a+1][a] = dagger(upper[a])
+        hc[a+1][a] = lower[a]
     return hc

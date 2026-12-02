@@ -120,6 +120,44 @@ def test_2d_supercell_across_the_junction_is_refused():
         a.didv(energy=0.3, imode="grid", nk=2)
 
 
+def test_the_slices_rebuild_a_non_hermitian_central_region():
+    """The blocks of the sliced region are the blocks of its matrix, the
+    ones below the diagonal included, so a non-reciprocal hopping inside
+    the supercell is kept exactly"""
+    from pyqula import algebra
+    g, h = _ribbon()
+    hc = _central(g).get_no_multicell()
+    m = algebra.todense(hc.intra).copy()
+    n = h.get_no_multicell().intra.shape[0]
+    m[n:2*n, :n] += 0.3*np.exp(0.7j)*np.identity(n) # only below the diagonal
+    hc.intra = m
+    ht = heterostructures.build(h, h, central=[hc])
+    blocks = [[np.zeros((n, n)) if b is None else b for b in row]
+              for row in ht.central_intra]
+    assert np.allclose(np.block(blocks), m, rtol=0, atol=1e-14)
+
+
+def test_explicit_couplings_keep_the_central_region_as_one_block():
+    """Couplings to the leads given as matrices of the size of the central
+    region keep it as one block, and that junction is the sliced one"""
+    from pyqula import algebra
+    g, h = _ribbon()
+    hc = _central(g)
+    hn = h.get_no_multicell()
+    n = hn.intra.shape[0]
+    t = algebra.todense(hn.inter)
+    lc = np.zeros((L*n, n), dtype=complex)
+    lc[:n, :] = algebra.dagger(t) # the first slice to the left lead
+    rc = np.zeros((L*n, n), dtype=complex)
+    rc[-n:, :] = t # the last slice to the right lead
+    dense = heterostructures.build(h, h, central=[hc], left_coupling=lc,
+                                   right_coupling=rc)
+    sliced = heterostructures.build(h, h, central=[hc])
+    assert not dense.block_diagonal
+    for e in ENERGIES:
+        assert np.isclose(dense.landauer(e), sliced.landauer(e), rtol=1e-9)
+
+
 def test_dimension_not_a_multiple_of_the_lead_cell_is_refused():
     g, h = _ribbon()
     gc = geometry.honeycomb_armchair_ribbon(4) # a wider ribbon

@@ -282,10 +282,11 @@ grows as $L^3$. A list of $L$ Hamiltonians of the size of the lead cell,
 `h.get_supercell(L)` rather than from the geometry, because it stays a
 sparse matrix for thousands of sites.
 
-At $E=0.3$ the clean ribbon has one channel per spin, so $G=2$. `Gmean` is
-1.85 at $L=10$, 1.17 at $L=80$ and 0.13 at $L=640$. `Gtyp`, the typical
-conductance $\exp\langle\ln G\rangle$, goes from 1.85 to 0.24 at $L=320$ and
-0.02 at $L=640$. For a short region the electrons cross the region with a
+At $E=0.3$ the clean ribbon has one channel per spin, so $G=2$. The disorder
+is random, so each run gives slightly different numbers. In one run, `Gmean`
+is about 1.85 at $L=10$, 1.2 at $L=80$ and 0.13 at $L=640$. `Gtyp`, the
+typical conductance $\exp\langle\ln G\rangle$, goes from about 1.85 to 0.24
+at $L=320$ and 0.02 at $L=640$. For a short region the electrons cross the region with a
 few scattering events, and the conductance goes down slowly. For a long
 region the typical conductance decays as $e^{-L/\xi}$, with $\xi$ the
 localization length, here roughly 150 cells. This is Anderson localization:

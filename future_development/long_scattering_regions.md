@@ -31,10 +31,14 @@ What was not linear before this change:
   `effective_tridiagonal_hamiltonian`; the lists of blocks are allocated in C.
 - `transporttk/selfenergy.surface_green`: the surface Green's functions of the leads are kept,
   keyed on a hash of the lead matrices, the energy, the broadening and the backend, up to
-  `lead_cache_bytes = 1e9`, on by default (`selfenergy.set_lead_cache(False)` turns it off).
+  `lead_cache_bytes = 2e8`, on by default (`selfenergy.set_lead_cache(False)` turns it off).
   Past the limit nothing new is kept and nothing is evicted, the policy of `localprobe._keep_gf`.
+- Explicit `left_coupling`/`right_coupling` are matrices of the size of the central region, so
+  with them a big central Hamiltonian stays one dense block, as before.
 
-Measured on a spinful armchair ribbon (lead dimension 32), one `didv` at E=0.3, four threads:
+Measured on a spinful armchair ribbon (lead dimension 32), one `didv` at E=0.3, four threads,
+on a shared workstation while other jobs ran. The scaling is reliable, the absolute numbers
+are not a clean timing:
 
 | L | list of cells, before | list of cells, after | one supercell, before (supercell leads) | one supercell, after (primitive leads) |
 |---|---|---|---|---|
@@ -64,3 +68,15 @@ is what the cache saves in a loop over disorder realizations.
   configurations on the same energy grid.
 - `get_selfenergy_batch` (the Keldysh route) does not go through the cache; Keldysh has its
   own energy-keyed caches.
+- Past its limit the cache keeps its first entries. A sweep where the leads change at every
+  step (a field sweep, where each flux is a new lead) fills it once with entries that are never
+  used again, and a later loop in the same process gets no hits. An eviction by lead, or
+  clearing when the leads change, was not built.
+- A central Hamiltonian built from the geometry, `g.get_supercell(L).get_hamiltonian()`, is a
+  dense matrix below `limits.densedimension`, and `get_no_multicell` copies it several times
+  in its round-trip check: 1.4 s at L=80 (1280 sites), against 0.01 s for the sparse
+  `h.get_supercell(L)`. The guide tells the reader to use the second.
+- `get_central_heterostructure` (a 0d central region with leads at sites i and j) is still one
+  dense block.
+- A 2D junction rebuilds and reslices its 1D junction at every (k, E) through `generate(k)`.
+  This is linear in L, but its cost against the inversion was not timed.

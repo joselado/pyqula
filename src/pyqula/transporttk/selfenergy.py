@@ -46,7 +46,11 @@ def get_selfenergy(self,energy,lead=0,delta=None,pristine=False,numba=None):
 # junction with equal leads, is handled right, and the result is the same
 # array the decimation gave.
 use_lead_cache = True # master switch, see set_lead_cache
-lead_cache_bytes = 1e9 # at most this many bytes of arrays are kept
+# At most this many bytes of arrays are kept: about 3000 surface Green's
+# functions of a lead cell of dimension 64, 80 of dimension 384. Past the
+# limit the first entries stay, so a sweep where every energy is new (each
+# flux of a field sweep changes the leads) fills it once and gains nothing.
+lead_cache_bytes = 2e8
 _lead_cache = {}
 _lead_cache_nbytes = [0]
 
@@ -93,7 +97,8 @@ def surface_green(intra,inter,energy=0.0,delta=1e-5,numba=None):
     if not use_lead_cache:
         return green_renormalization(intra,inter,energy=energy,delta=delta,
                                      numba=numba)[1]
-    key = (_digest(intra),_digest(inter),float(energy),float(delta),numba)
+    key = (_digest(intra),_digest(inter),complex(energy),complex(delta),
+           numba)
     gr = _lead_cache.get(key)
     if gr is not None: return gr
     gr = green_renormalization(intra,inter,energy=energy,delta=delta,
