@@ -4,7 +4,13 @@ from ..algebra import dagger
 
 def make_unitary(M):
     """Given a non-unitary matrix, make it unitary"""
-    (u,s,vh) = lg.svd(M) # perform the SVD
+    try: (u,s,vh) = lg.svd(M) # divide and conquer, the default
+    except np.linalg.LinAlgError:
+        # gesdd of some LAPACK builds (OpenBLAS 0.3 with LAPACK 3.9 on a
+        # cluster) fails to converge on benign matrices: an S-matrix with
+        # singular values between 0.998 and 1 was refused, which gesvd
+        # handles. The result is the same polar factor.
+        (u,s,vh) = lg.svd(M,lapack_driver="gesvd")
     s = s/np.abs(s) # normalize singular values
     M = u@np.diag(s)@vh # return the unitarized matrix
     return M
