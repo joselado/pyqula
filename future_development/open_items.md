@@ -108,7 +108,13 @@ the three decisions of the afternoon and the four pieces built on the branch
 by the maintainer's choice. On the second branch it is still to be read.
 
 - The whole suite on the merged branch: started on the afternoon of 1 December, in three
-  chunks; the result goes here when it is read.
+  chunks, and read on 2 December. The first chunk exited with 0. The second gave 1 failed
+  and 1069 passed; the failure is
+  `tests/chi/test_pair_basis_reroute.py::test_a_zero_dimensional_island_with_v1_is_not_site_local`,
+  which is not one of the known failures and was not investigated, so it is not known
+  whether it is the code or the load of the machine. The third gave 1 failed and 3338
+  passed; the failure is the quantics BSE test, which needs dmrgpy and is known. The first
+  thing to do is to run the test of the second chunk alone.
 
 ## Open after 1 December 2026
 
