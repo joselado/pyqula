@@ -126,6 +126,8 @@ already reached once.
   chain, arXiv:2302.09701. Built; holds the conventions. Open: the matrix product side.
 - [`kondo_bonds.md`](kondo_bonds.md): Kondo bonds between cells and the neighbor shells V1 to V3,
   J1 to J3. Built. Open: the composite fermion of a bond, the notebook.
+- [`paired_parton_vmc.md`](paired_parton_vmc.md): paired parton trial states of the bosonic
+  FCI, arXiv:2504.20139. Assessed, not built: the method is a VMC sampler.
 
 ## Hamiltonian terms, conventions and documentation
 
