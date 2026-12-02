@@ -3,7 +3,7 @@
 Plan of 29 November 2026. Nothing is built. The maintainer asked for more
 pedagogical value in the website: some sketches, some highlights, a better
 grouping of the topics, and the topics that are missing. Every text added by
-this plan follows `documentation/VOICE.md` section 0, with
+this plan follows `documentation/VOICE.md`, with
 `documentation/guide/hamiltonian.md` as the model page.
 
 ## What exists today

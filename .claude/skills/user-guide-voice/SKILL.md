@@ -1,16 +1,23 @@
 ---
 name: user-guide-voice
-description: The maintainer's locked writing voice for every text written for pyqula's users (the user guide, README.md, notebook prose, example comments) and in particular for the user guide, the website pages under documentation/guide/ -- simple English written by a condensed matter physicist, the formula and the physical meaning before the code, no internals; plus the older registers (chapter prose, section intros, catalogue bullets), the spelling decisions, what not to write, and which chapters are the maintainer's own prose to fix rather than rewrite. Load this before writing or rewriting a single sentence of the user guide pages, including when merely adding a section for a new feature, and before writing or changing any text in README.md, in a notebook of jupyter-notebooks/ or in the comments of examples/. Prose written without it reads like a language model wrote it, which is the exact failure this exists to prevent.
+description: The maintainer's locked writing voice for every text written for pyqula's users (the user guide, README.md, notebook prose, example comments) and in particular for the user guide, the website pages under documentation/guide/ -- simple English written by a condensed matter physicist, the formula and the physical meaning before the code, no internals; plus the spelling decisions, what not to write, and the checklist to run before finishing. Load this before writing or rewriting a single sentence of the user guide pages, including when merely adding a section for a new feature, and before writing or changing any text in README.md, in a notebook of jupyter-notebooks/ or in the comments of examples/. Prose written without it reads like a language model wrote it, which is the exact failure this exists to prevent.
 ---
 
 # Writing the pyqula user guide
 
-`documentation/VOICE.md` is the full reference and is the authority here. **Read it before
-writing** -- section 0 first, which sets the register of the website and wins over the
-rest (short sentences in simple English, the formula and the physics before the code, no
-internals, `documentation/guide/hamiltonian.md` as the model page), then sections 1 to 4, then sections 5 to 8 as a reference while writing, then
-run the checklist in section 10 before finishing. When something in it disagrees with a
-sentence the maintainer wrote in the guide, the maintainer's sentence wins.
+`documentation/VOICE.md` is the authority here, and it is short on purpose (about 200
+lines). **Read it in full before writing**: section 1 sets the register (short sentences in
+simple English, the formula and the physics before the code, no internals,
+`documentation/guide/hamiltonian.md` as the model page), section 2 has the words and the
+spellings, section 3 what not to write, and section 4 the checklist to run before
+finishing. When something in it disagrees with a sentence the maintainer wrote in the
+guide, the maintainer's sentence wins.
+
+`documentation/VOICE_lectures.md` is the older register, the long chained sentences of the
+lectures. It is a record and not a rule, split out on 2 December 2026, and it is not a
+required read. Open it for two things: its section 1 says which chapters of the guide are
+the maintainer's own prose (fix, do not rephrase), and its sections 4 and 5 show how a
+section is built and the rhetorical moves.
 
 ## When the guide has to change
 
@@ -39,20 +46,16 @@ keyword names ("Metal-superconductor transport", "Frequency resolved topological
 
 ## What VOICE.md covers, so you know what you are missing without it
 
-- **Who is speaking to whom**: the maintainer writing to a physicist who wants to compute
-  something, never reframing the reader as a beginner
-- **Three registers**, never mixed inside one paragraph: chapter prose (narrated build-up),
-  section intros ("We will now see how..."), and catalogue bullets (definition-first, no
-  narration). The typical failure is a catalogue bullet that grows a paragraph of narration,
-  or a chapter paragraph that reads like a docstring
-- **A calibration table** of phrases per 1000 words, including the ones to keep at zero:
-  "worth noting", "notably", "crucially", "importantly", "well-known", "textbook",
-  contractions, em-dashes, exclamation marks
+- **What a page contains**: what is computed, its formula and its physical meaning, then
+  the code, then what to look for in the arrays, then the keywords as one-line bullets
+- **How the sentences look**: short, mostly 10 to 20 words, one idea each, "we" for the
+  calculation and "you" for what the reader sees
+- **The lexicon**: the maintainer's words and the ones a model would reach for instead
 - **Spelling decisions**: onsite, mean-field, tight-binding, self-consistent, band structure
-- **Sentence length targets**, measured on the maintainer's own chapters
-- **How a chapter and a section are built**, as an eight-step shape
-- **Which chapters are the maintainer's own prose** -- fix, do not rephrase -- and which are
-  Claude-written and may be converted
+- **What not to do**, 21 numbered rules: the phrases to keep at zero ("worth noting",
+  "notably", "crucially", "well-known", "textbook", contractions, em-dashes), a catalogue
+  bullet that grows a paragraph, re-voicing the maintainer's own sentences, touching the
+  code inside a block during a prose pass
 
 ## Maintainer material stays out of the guide
 
