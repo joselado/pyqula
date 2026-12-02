@@ -1,0 +1,501 @@
+# status	seconds	example	note
+run	5.0	0d/AAH_AF_SC	
+slow	8.2	0d/AAH_model	
+slow	17.3	0d/SCF_graphene_island	
+run	1.6	0d/SC_AF	
+run	2.0	0d/SC_dimer	
+slow	5.3	0d/aahf	
+run	3.9	0d/cornermodes	
+slow	12.3	0d/density_matrix	
+run	3.3	0d/dos_in_site	
+run	4.4	0d/evolution_correlation	
+slow	8.0	0d/fractal	
+needs	0.0	0d/geometry_from_xyz	the input file structure.xyz, which is not in the repository
+run	1.7	0d/harper_correlator	
+slow	30.1	0d/harper_response	over the timeout of the measurement
+run	2.2	0d/hubbard_dimer	
+slow	26.6	0d/interacting_AAH_AF_SC	
+run	0.5	0d/island	
+run	3.1	0d/island_long_range_scf	
+fails	1.7	0d/kekule_scf	ValueError: the Berry curvature is only defined for 2d Hamiltonians
+run	4.3	0d/kpm_correlator	
+run	4.3	0d/kpm_density_matrix_ij	
+slow	14.9	0d/kpm_dos	
+slow	24.4	0d/kpm_ldos_map	
+run	2.3	0d/kpm_plain	
+slow	12.9	0d/kpm_scf_benchmark	
+slow	30.1	0d/kpm_scf_sparse	over the timeout of the measurement
+run	2.3	0d/ldosr	
+run	1.8	0d/local_operators	
+run	0.9	0d/locate_edge	
+slow	6.5	0d/magnetic_chi_map	
+run	3.5	0d/multildos	
+run	3.0	0d/non_hermitian_aah	
+run	4.1	0d/non_hermitian_aah_dos	
+run	1.8	0d/non_uniform_strain	
+run	1.6	0d/plot_hoppings	
+run	3.6	0d/project_interaction	
+run	2.4	0d/pseudocurrent	
+run	0.9	0d/read_image	
+run	3.5	0d/real_space_chern	
+fails	2.1	0d/rpa_finite_chain	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 3.30e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+slow	14.9	0d/rpa_island	
+slow	28.5	0d/scf	
+run	1.4	0d/spatial_correlator	
+run	1.6	0d/static_correlator	
+needs	0.0	0d/static_spin_correlator	dmrgpy, through the environment variable DMRGROOT
+run	1.6	0d/strain	
+run	2.3	0d/symmetry_island	
+slow	6.5	0d/timeevolution	
+slow	7.2	0d/unfolding	
+run	2.0	0d/valley_dos	
+run	1.8	0d/valley_texture	
+run	1.8	0d/valley_vortex_vacancy	
+run	2.1	1d/AF_SC_interface	
+run	2.3	1d/GS_density	
+run	3.0	1d/LL_KPM	
+run	4.0	1d/NH_ldos	
+run	2.0	1d/NNN_chain	
+run	1.6	1d/RKKY	
+run	1.9	1d/RPA	
+run	2.3	1d/anti_kane_mele	
+run	3.8	1d/armchair_ribbon	
+run	3.7	1d/artificial_TSC	
+run	1.7	1d/bearded_ribbon	
+run	1.7	1d/bilayer_graphene	
+run	2.1	1d/charge_response	
+fails	5.9	1d/chi_VS_pmchi	AttributeError: 'tuple' object has no attribute 'real'
+run	1.7	1d/chiral_ribbon	
+run	2.0	1d/current_antihaldane	
+run	3.6	1d/current_haldane	
+run	1.8	1d/current_ribbon	
+run	1.9	1d/dos_GF	
+run	4.8	1d/dvector_map	
+run	1.9	1d/edge_dos	
+slow	8.4	1d/edge_states_chern	
+run	2.0	1d/effective_mass	
+run	1.6	1d/entanglement_entropy_chain	
+needs	0.0	1d/exciton_qtt	dmrgpy
+run	1.7	1d/full_spiral	
+run	2.8	1d/haldane_armchair	
+run	0.7	1d/island2ribbon	
+slow	8.2	1d/kagome_frustration	
+slow	6.9	1d/kdos_armchair	
+run	1.9	1d/kitaev	
+slow	25.2	1d/kpm_charge_response	
+slow	10.0	1d/kpm_scf_benchmark	
+slow	8.3	1d/kpm_scf_benchmark_SC	
+run	1.9	1d/landau_levels_zigzag_ribbon	
+run	3.0	1d/ldos_atomic_orbitals	
+run	2.0	1d/ldosr	
+run	1.6	1d/linear_chain	
+run	1.8	1d/lutchin_wire	
+slow	13.3	1d/magnon_bands	
+run	2.0	1d/mermin_response	
+run	1.8	1d/modified_haldane_zigzag	
+run	1.4	1d/moire_TSC	
+run	4.6	1d/optical_conductivity_chain	
+run	1.9	1d/peierls_SCF	
+run	1.6	1d/peierls_chain	
+fails	5.9	1d/phase_diagram_lutchin_wire	ValueError: the number of occupied states changes along the k-path (3 at the first k-point, 4 at k=[0.025 0. 0. ]), so the occupied manifold is not separated by a gap and its Berry phase is not defined. Shift the Fermi energy into a gap, or pass an energy window
+slow	20.9	1d/phase_lutchin	
+run	1.7	1d/pwave_rotational_symmetry	
+run	1.3	1d/quantum_anomalous_hall_zigzag	
+run	2.6	1d/quantum_spin_hall_armchair	
+run	1.7	1d/rashba_interface	
+run	2.9	1d/real_space_GS_correlator	
+slow	5.3	1d/ribbon_velocity	
+slow	7.5	1d/rkky_minimal	
+run	3.4	1d/rpa	
+run	2.4	1d/rpa_chain	
+slow	11.1	1d/scf_SC_critical_T	
+run	3.9	1d/scf_superconductivity_rotational_symmetry	
+run	1.8	1d/snake_states	
+slow	5.4	1d/spin_stiffness	
+run	1.9	1d/spiral_bands	
+run	2.6	1d/square_ribbon_dwave	
+run	2.1	1d/strained_ribbon	
+run	4.1	1d/surface_kdos	
+run	1.6	1d/topological_heavy_fermion	
+slow	30.1	1d/topological_magnons	over the timeout of the measurement
+slow	12.7	1d/triplet_SC_rotational_symmetry	
+slow	30.1	1d/ultracell_superconductor	over the timeout of the measurement
+run	2.0	1d/unconventional_superconductivity	
+run	1.8	1d/unfolding	
+run	3.4	1d/unfolding_non_hermitian	
+run	1.8	1d/valley_operator	
+run	1.5	1d/winding_kitaev_ladder	
+run	1.4	1d/write_spiral	
+run	2.0	1d/z2_helical_wire	
+run	2.0	1d/zigzag_ribbon	
+slow	30.1	1d/zigzag_ribbon_SCF	over the timeout of the measurement
+run	1.6	2d/2dbands	
+run	1.5	2d/ABC_graphene	
+run	3.5	2d/AF_SC_junction	
+run	1.5	2d/BN	
+run	2.4	2d/FE_SC_moire	
+run	1.6	2d/FeSe	
+run	1.6	2d/MoS2	
+run	1.7	2d/QAH	
+run	3.0	2d/QSH3D_film	
+run	4.9	2d/SCF_pairing_bandstructure	
+slow	25.6	2d/SC_phase_diagram	
+slow	12.2	2d/SC_scf	
+run	1.9	2d/SC_symmetry	
+slow	29.1	2d/TBG_two_modes	
+run	2.2	2d/TaS2_SOC	
+run	2.5	2d/altermagnetism_density	
+slow	6.2	2d/anisotropy_kane_mele	
+slow	7.2	2d/anomalous_hall	
+run	1.7	2d/antihaldane	
+run	1.7	2d/artificial_topological_superconductor	
+run	1.9	2d/attractive_hubbard	
+run	1.6	2d/bands_corner2path	
+run	1.7	2d/berry_bands	
+run	1.9	2d/berry_curvature	
+run	1.9	2d/berry_curvature_disentangle	
+run	1.4	2d/berry_curvature_disentangle_strained	
+run	2.0	2d/berry_density	
+slow	6.6	2d/berry_density_kmap	
+run	1.9	2d/berry_green	
+run	3.2	2d/berry_map_buckling	
+run	2.6	2d/berry_map_haldane_superlattice	
+run	2.9	2d/berry_map_mass_island	
+run	2.6	2d/berry_map_skyrmion	
+slow	6.5	2d/berry_map_tbg	
+run	2.0	2d/berry_valley	
+fails	2.5	2d/berry_valley_map_tbg	TypeError: must be real number, not Operator
+run	2.1	2d/berry_valley_spin	
+run	2.5	2d/bilayer_inplane_bfield	
+run	1.8	2d/bott_index	
+run	2.0	2d/bulk2ribbon	
+run	1.2	2d/chern	
+slow	30.0	2d/chern_density	over the timeout of the measurement
+run	1.8	2d/chern_qtci	
+run	1.3	2d/chiral_dwave	
+run	1.6	2d/chiral_triangular	
+slow	6.5	2d/comparison_anisotropy_methods	
+run	3.5	2d/comparison_scf_swave	
+run	1.6	2d/comparison_swave	
+run	0.8	2d/create_kekule	
+slow	7.1	2d/custom_embedding	
+run	1.6	2d/custom_path	
+run	1.7	2d/decorated_triangular	
+run	1.7	2d/diamond_thin_film	
+run	1.6	2d/diamond_thin_film_inplane_bfield	
+run	4.5	2d/dielectric_function	
+run	2.3	2d/directional_strain	
+fails	3.0	2d/doped_ti_majorana	ValueError: the number of occupied states changes along the k-path (80 at the first k-point, 79 at k=[0.5 0. 0. ]), so the occupied manifold is not separated by a gap and its Berry phase is not defined. Shift the Fermi energy into a gap, or pass an energy window
+slow	17.7	2d/dos_graphene	
+slow	13.9	2d/dos_triangle	
+run	1.6	2d/dummy_hamiltonian	
+slow	10.6	2d/dwave	
+slow	26.6	2d/embedding_honeycomb_vacancy	
+slow	30.1	2d/embedding_scf	over the timeout of the measurement
+run	1.9	2d/entanglement_spectrum_haldane	
+run	2.9	2d/exciton_bands	
+run	1.6	2d/exciton_chern	
+slow	30.1	2d/exciton_kdos_bands	over the timeout of the measurement
+needs	0.0	2d/exciton_qtt	dmrgpy
+run	1.5	2d/excitonic_bilayer	
+run	3.5	2d/excitonic_optics	
+run	4.2	2d/excitonic_optics_kpm	
+run	3.8	2d/excitons_bse	
+slow	8.5	2d/fermi_surface	
+run	2.0	2d/fermi_surface_around_K	
+run	2.5	2d/fermi_surface_qtci	
+slow	20.6	2d/fermi_surface_swarm	
+slow	30.1	2d/fermi_surface_tbg	over the timeout of the measurement
+run	4.4	2d/find_symmetry	
+fails	10.9	2d/fit_bands	NameError: name 'TMDC_MX2' is not defined
+run	2.5	2d/frustrated_lattice	
+slow	5.3	2d/fwave	
+run	2.1	2d/gap	
+slow	21.7	2d/gaped_honeycomb	
+run	1.7	2d/graphene	
+slow	19.0	2d/graphene_BN	
+run	3.6	2d/graphene_coulomb_interaction	
+run	2.6	2d/graphene_relax	
+run	1.6	2d/green_function_chern	
+run	1.6	2d/haldane_model	
+run	3.9	2d/hall2d	
+run	2.1	2d/hall_conductivity	
+run	1.7	2d/hamiltonian_algebra	
+run	3.2	2d/heavy_fermion	
+run	1.9	2d/honeycomb_UV	
+run	2.8	2d/honeycomb_UV_nambu	
+slow	30.1	2d/honeycomb_kekule_SC	over the timeout of the measurement
+run	1.6	2d/honeycomb_quarter_filling_UV	
+run	1.8	2d/honeycomb_second_neighbor	
+fails	1.2	2d/hopping_renormalization_V1	TypeError: got rcut and a list of shells tij=[t1,t2,...], two ranges for the same hopping; a list reaches its last shell, so pass only one of them
+run	2.0	2d/hubbard_antikanemele	
+run	4.1	2d/hubbard_honeycomb	
+run	1.7	2d/hubbard_honeycomb_minimal	
+slow	19.6	2d/interface	
+run	1.8	2d/iwave_altermagnet_spin_current	
+run	1.6	2d/kagome	
+slow	17.2	2d/kdos_and_ribbon	
+slow	9.8	2d/kdos_edge	
+slow	10.7	2d/kdos_edge_TSC	
+slow	17.5	2d/kdos_long_range	
+slow	30.1	2d/kdos_tbg	over the timeout of the measurement
+run	1.6	2d/kekule_honeycomb	
+run	1.9	2d/kekule_honeycomb_bilayer	
+run	3.6	2d/kekule_honeycomb_scf	
+run	1.7	2d/kekule_hopping	
+slow	17.3	2d/kpm_chern_marker	
+slow	16.0	2d/kpm_conductivity	
+run	3.3	2d/kpm_orbital_magnetization	
+slow	6.3	2d/kpm_scf_benchmark	
+slow	7.1	2d/kpm_scf_benchmark_SC	
+run	1.6	2d/landau_levels_torus	
+run	4.8	2d/ldos_vacancy	
+run	1.6	2d/local_chern	
+run	2.4	2d/magnetic_exchange	
+slow	11.1	2d/magnetic_susceptibility	
+slow	6.5	2d/magnon_bands_tdhf	
+slow	15.6	2d/magnon_chern	
+run	4.5	2d/magnon_thermal_hall	
+slow	12.8	2d/mean_field_qtci	
+run	2.8	2d/meanfield_V1V2V3	
+run	1.5	2d/mirror_chern	
+run	2.1	2d/moire_impurity	
+run	1.9	2d/moire_potential	
+slow	25.7	2d/multifermisurface	
+run	1.6	2d/multildos	
+run	1.7	2d/multipole_chiral_number	
+slow	7.2	2d/multiqpi	
+slow	30.1	2d/multiqpi_unfold	over the timeout of the measurement
+run	1.5	2d/nodes	
+slow	5.8	2d/non_uniform_scf	
+run	4.2	2d/non_unitary_SC	
+slow	13.1	2d/nonlinear_hall	
+slow	8.0	2d/nonunitarity_triangular	
+run	1.7	2d/operator_dos	
+run	5.0	2d/operator_fermi_surface	
+run	1.9	2d/optical_conductivity	
+slow	29.7	2d/optical_conductivity_triangle	
+run	2.0	2d/pairing_honeycomb	
+run	1.9	2d/pairing_kmap	
+run	3.0	2d/parallel	
+run	3.7	2d/parallel_triton	
+slow	9.7	2d/phase_kane_mele	
+run	2.9	2d/pyrochlore_film	
+run	1.5	2d/pyrochlore_thin_film	
+run	4.4	2d/qpi_realspace_impurity	
+run	1.8	2d/qpi_tmatrix	
+run	3.7	2d/quadrupole	
+run	1.6	2d/quantum_geometric_tensor	
+run	2.2	2d/quantum_geometry	
+fails	25.7	2d/renormalized_AF_QAH	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 1.16e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+slow	6.2	2d/rpa_honeycomb	
+slow	8.4	2d/rpa_triangular	
+run	2.0	2d/save_and_load	
+run	1.6	2d/scf_no_charge	
+slow	30.1	2d/scf_twisted_bilayer_graphene	over the timeout of the measurement
+slow	6.3	2d/screened_bse	
+slow	8.8	2d/second_harmonic_generation	
+run	1.6	2d/set_fermi_energy	
+slow	5.9	2d/shift_current	
+run	2.3	2d/silicene_field	
+slow	6.3	2d/spin_mirror_chern	
+run	3.5	2d/spin_splitting_vs_energy	
+run	2.2	2d/spin_textured_flat_band	
+run	1.6	2d/spiral_bands	
+slow	6.8	2d/spiral_energy	
+run	2.5	2d/spiral_energy_ferro	
+run	3.4	2d/spiral_energy_map	
+run	1.5	2d/spiral_texture_reciprocal_space	
+run	1.8	2d/spiral_texture_reciprocal_space_determinant	
+run	2.8	2d/spontaneous_TS	
+run	2.7	2d/spontaneous_haldane	
+slow	30.1	2d/spontaneous_haldane_phase_diagram	over the timeout of the measurement
+run	3.7	2d/spontaneous_rashba	
+run	3.2	2d/square_altermagnet	
+run	0.9	2d/stacking	
+run	2.0	2d/stacking_potential	
+run	1.3	2d/stop_scf	
+slow	11.8	2d/strain_TBG	
+slow	20.2	2d/strained_honeycomb	
+run	1.9	2d/superconductivity_sid	
+slow	8.8	2d/superfluid_weight	
+run	1.5	2d/symmetry_indicators	
+run	4.5	2d/tbg_frustrated	
+slow	15.9	2d/tbg_inplane_b	
+fails	3.1	2d/tbg_kekule	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 1.75e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+slow	12.1	2d/tbg_modulated_interlayer	
+run	3.8	2d/third_harmonic	
+slow	9.4	2d/tmdc_multilayer_shg	
+run	2.0	2d/tmdc_three_band	
+needs	0.0	2d/topological_shiba_lattice	the environment variable PYQULAROOT
+run	0.8	2d/triangular_lattice_tripartite	
+run	2.2	2d/triangular_pi_flux	
+fails	4.3	2d/triangular_spiral_scf	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 1.48e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+run	0.9	2d/tripartite_triangular	
+run	1.6	2d/tunable_hoppings	
+run	2.4	2d/twisted_Janus_triangular	
+run	1.2	2d/twisted_bibilayer	
+slow	30.0	2d/twisted_bilayer_graphene	over the timeout of the measurement
+slow	11.6	2d/twisted_bilayer_hamiltonian	
+run	0.5	2d/twisted_hBN_structure	
+slow	30.1	2d/twisted_hybrid	over the timeout of the measurement
+slow	30.1	2d/twisted_trilayer_graphene	over the timeout of the measurement
+run	2.4	2d/ultracell	
+slow	30.1	2d/ultracell_harmonics	over the timeout of the measurement
+run	1.8	2d/ultracell_kekule	
+run	4.8	2d/ultracell_meanfield	
+slow	11.4	2d/ultracell_window	
+slow	9.8	2d/unconventional_superconductivity	
+run	1.8	2d/unfolding	
+run	1.8	2d/unfolding_nonorthogonal	
+run	1.7	2d/unfolding_sqrt3	
+run	1.6	2d/uniaxial_strain	
+run	1.2	2d/vacancy_honeycomb	
+run	1.8	2d/valley_bands	
+run	1.5	2d/valley_chern	
+run	1.6	2d/valley_vortex	
+run	1.6	2d/valley_zeeman	
+run	1.6	2d/velocity_bands	
+run	1.5	2d/vortex_lattice	
+run	1.9	2d/wannier	
+run	1.7	2d/wannier_centers	
+run	1.6	2d/write_spiral	
+run	3.7	2d/xwave_nonlinear_spin_current	
+slow	5.2	2d/z2_helical_superconductor	
+run	1.7	2d/z2_kane_mele	
+slow	10.7	2d/z2_transition	
+slow	13.7	3d/cubic	
+run	1.7	3d/diamond	
+slow	18.5	3d/diamond_AF	
+run	1.6	3d/hyperhoneycomb	
+run	1.5	3d/pyrochlore	
+slow	18.9	3d/semiinfinite-interface-AF-SC	
+slow	16.5	3d/semiinfinite-interface-AF-domain-wall	
+run	1.4	3d/spin_ice	
+slow	19.9	3d/surface_diamond	
+slow	11.6	3d/suurface_3D_TI	
+run	1.6	3d/unfolding	
+run	3.1	3d/z2_diamond	
+run	1.0	classicalspin/all_couplings	
+run	3.0	classicalspin/modulated_ladder	
+run	2.3	classicalspin/perpendicular	
+run	0.0	embedding	
+slow	30.1	embedding/YSR	over the timeout of the measurement
+slow	8.9	embedding/YSR_ingap	
+run	1.8	embedding/boundary_embedding	
+run	1.6	embedding/boundary_embedding_chain	
+slow	30.1	embedding/embedded_ribbon	over the timeout of the measurement
+run	1.5	embedding/honeycomb_supercell	
+slow	5.1	embedding/honeycomb_supercell_multildos	
+slow	8.5	embedding/honeycomb_vacancy	
+slow	11.2	embedding/honeycomb_vacancy_dos	
+slow	22.9	embedding/impurity_nodal_SC	
+slow	30.1	embedding/ingap_state	over the timeout of the measurement
+slow	8.4	embedding/ribbon_supercell_multildos	
+run	1.5	embedding/single_impurity_1D	
+run	1.8	kondolattice/chain	
+run	1.8	kondolattice/composite_fermion_0d	
+slow	14.4	kondolattice/composite_fermion_2d	
+run	1.9	kondolattice/composite_spectral_function	
+slow	5.8	kondolattice/cotunneling_didv	
+run	1.8	kondolattice/kondo_bonds	
+slow	6.9	kondolattice/moment_magnon_chern	
+slow	29.9	kondolattice/moment_spinchi	
+run	2.0	latticegas/energy_annealing	
+run	2.9	latticegas/grand_canonical	
+run	1.8	latticegas/local_energy	
+slow	6.2	latticegas/optimize	
+run	0.8	latticegas/single_correlator	
+run	2.5	latticeising/energy_annealing	
+run	2.3	latticeising/local_field	
+run	2.0	latticeising/temperature_scan	
+run	1.5	minimal/bandstructure_honeycomb_lattice	
+run	1.8	minimal/berry_curvature_haldane_model	
+run	1.7	minimal/berry_curvature_sublattice_imbalance	
+slow	13.1	readme_examples/3dTI	
+slow	10.3	readme_examples/AF_SC	
+slow	5.7	readme_examples/LL_Dirac	
+run	1.6	readme_examples/NbSe2	
+run	4.9	readme_examples/SC_chain	
+run	4.0	readme_examples/SC_chain_spatial	
+slow	30.1	readme_examples/chern_TSC	over the timeout of the measurement
+run	2.0	readme_examples/chern_number	
+slow	9.8	readme_examples/chern_surface_states	
+run	3.6	readme_examples/fermi_surface	
+slow	9.0	readme_examples/harper	
+slow	30.1	readme_examples/hofstadter	over the timeout of the measurement
+fails	0.0	readme_examples/impurity_surface_QSH	RuntimeError: No active exception to reraise
+run	2.0	readme_examples/island_TSC	
+run	1.6	readme_examples/kagome	
+run	2.4	readme_examples/ldos_island	
+run	3.9	readme_examples/moire_bands	
+run	1.6	readme_examples/nodal	
+slow	11.3	readme_examples/rpa_lieb_ferro	
+slow	10.2	readme_examples/rpa_square_af	
+slow	5.5	readme_examples/scf_SC	
+slow	16.6	readme_examples/scf_SC_triplet	
+run	1.8	readme_examples/scf_island	
+run	2.3	readme_examples/scf_square	
+slow	30.1	readme_examples/scf_square_vacancy	over the timeout of the measurement
+run	2.5	readme_examples/scf_zigzag	
+slow	6.8	readme_examples/single_YSR	
+run	1.8	readme_examples/single_impurity	
+slow	9.6	readme_examples/surface_2dTI	
+slow	30.1	readme_examples/tbg	over the timeout of the measurement
+slow	8.8	readme_examples/transport_TSC	
+run	1.3	readme_examples/triangular_t1t2	
+run	1.9	readme_examples/unfolding	
+run	4.6	readme_examples/unfolding_FS	
+run	2.5	readme_examples/unfolding_moire	
+slow	9.7	readme_examples/valley_supercell	
+slow	7.2	spinon/dirac_spin_liquid_rpa	
+run	1.4	spinon/heisenberg_chain	
+run	2.7	spinon/heisenberg_chain_zeeman_field	
+run	1.8	spinon/kondo_spectrum	
+run	4.8	spinon/spin_liquid_large_cell	
+run	1.5	transport/DOS	
+fails	1.7	transport/N_TSC	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-12 (best residual 8.21e-15, best causality violation 1.40e-11, both required below 1.0e-03). The lead has a state essentially at that energy, where the surface Green's fu
+slow	30.1	transport/N_TSC_2D	over the timeout of the measurement
+slow	30.1	transport/N_TSC_finite_T	over the timeout of the measurement
+run	2.9	transport/QSL_broken_TR	
+slow	8.1	transport/andreev_component	
+slow	12.0	transport/andreev_reflection	
+run	4.8	transport/bands_and_transport	
+fails	1.6	transport/bias_anomaly_2dTC	TypeError: create_leads_and_central_list() got an unexpected keyword argument 'lc'
+fails	1.8	transport/bias_anomaly_T_dependence	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-06 (best residual 1.55e-02, best causality violation 0.00e+00, both required below 1.0e-03). The lead has a state essentially at that energy, where the surface Green's fu
+run	2.3	transport/bias_anomaly_majorana	
+run	3.1	transport/central_region_ij	
+run	1.6	transport/chain	
+run	1.7	transport/dIdV_VS_z	
+slow	6.0	transport/decay_constant	
+run	2.4	transport/decay_constant_finite_temperature	
+slow	30.1	transport/decay_constant_keldysh	over the timeout of the measurement
+slow	6.1	transport/didv_kitaev	
+slow	11.6	transport/disordered_transport	
+run	4.2	transport/dos_localprobe	
+slow	30.1	transport/floquet_keldysh_mar	over the timeout of the measurement
+fails	1.5	transport/graphene	TypeError: unexpected keyword argument(s) ['error'] for didv with method='smatrix' on a normal (non-superconducting) heterostructure
+slow	6.9	transport/kdos	
+slow	30.1	transport/keldysh_jax_benchmark	over the timeout of the measurement
+slow	20.0	transport/kitaev_dimer_spinful	
+run	4.7	transport/kitaev_finite_VS_infinite	
+slow	8.1	transport/ldos	
+run	1.5	transport/ldos_andreev	
+run	2.2	transport/localprobe_1D	
+slow	7.3	transport/localprobe_2D	
+slow	17.9	transport/localprobe_embedding	
+run	4.6	transport/localprobe_kappa_1D	
+slow	30.1	transport/localprobe_kappa_2D	over the timeout of the measurement
+slow	10.3	transport/long_device	
+slow	30.1	transport/one2two	over the timeout of the measurement
+run	1.6	transport/ribbon	
+fails	1.5	transport/spin_conductance	TypeError: Heterostructure.didv() takes 1 positional argument but 2 were given
+run	1.6	wannier/custom_hamiltonian	
+run	3.4	wannier/get_wannier_hamiltonian	
+run	1.9	wannier/middle_band_range	
+run	1.7	wannier/rashba_exchange_chain	
+run	4.1	wannier/ribbon_wannier_functions	
+run	1.8	wannier/square_ribbon	
+run	2.3	wannier/square_ribbon_supercell_symmetric	
+run	1.7	wannier/superconducting_chain	
+run	4.9	wannier/symmetric_wannierization	
