@@ -15,7 +15,28 @@ delta_smatrix = 1e-12 # delta for the smatrix
 # conductance came out 0 instead of 1; at 1e-8 a disordered junction was
 # still off by 3e-2. From 1e-7 on the error was below 2e-5 on every
 # junction tried, so the escalation goes straight to 10 sqrt(eps).
+# The decimation does not always fail near such a state: at E=3e-10 and
+# 3e-9 it passed its check at 1e-12 and the conductance still came out 0.
+# So the escalation also starts when a selfenergy is that of a state
+# closer than delta_lead_state to the energy, larger than |t|^2 over
+# delta_lead_state, with t the largest hopping of the lead.
 delta_lead_state = 10*np.sqrt(np.finfo(float).eps) # about 1.5e-7
+
+
+def _max_abs(m):
+    from scipy.sparse import issparse
+    if issparse(m): return np.max(np.abs(m.data)) if m.nnz>0 else 0.
+    return np.max(np.abs(np.asarray(m)))
+
+
+def _near_lead_state(ht,selfl,selfr):
+    """Whether one of the lead selfenergies is that of a state of the lead
+    closer than delta_lead_state to the energy, see above. An object
+    without lead hoppings (a LocalProbe) is not checked."""
+    ts = [getattr(ht,name,None) for name in ("left_inter","right_inter")]
+    if any(t is None for t in ts): return False
+    t2 = max(_max_abs(t) for t in ts)**2
+    return max(_max_abs(selfl),_max_abs(selfr))*delta_lead_state > t2
 
 
 def _lead_selfenergies(ht,energy,delta_lead,delta_max):
@@ -54,11 +75,17 @@ def _lead_selfenergies(ht,energy,delta_lead,delta_max):
         except ValueError:
             if not d<delta_max: raise # nothing left to try, report it
             # escalate, bounded by the junction's delta, and at least to
-            # delta_lead_state, see below
+            # delta_lead_state, see above
             d = min(max(d*100.,delta_lead_state),delta_max)
             continue
+        if (d==delta_lead and d<delta_lead_state and d<delta_max
+                and _near_lead_state(ht,selfl,selfr)):
+            # resolved, but too close to a state of the lead, see above
+            d = min(delta_lead_state,delta_max)
+            continue
         if d!=delta_lead: # tell the caller the S-matrix is less unitary
-            warnings.warn("the lead selfenergies could not be resolved at "
+            warnings.warn("the lead selfenergies could not be resolved, or "
+                "a state of the lead is too close to the energy, at "
                 "delta=%g at energy %g, so the S-matrix was evaluated at "
                 "delta=%g instead (the junction's own delta is %g). The "
                 "Fisher-Lee S-matrix is only unitary in the limit of small "

@@ -61,7 +61,8 @@ supercell leads 1.03 s per conductance; primitive leads 0.032 s for `didv` and 0
 (`greentk.rg.use_numba`) gains 2 to 3% on a 64-dimensional lead. That timing also set
 `smatrix.delta_smatrix = delta`, which is not the default, and its errors (0.40 for `didv` at
 `delta=1e-3`, 3.8e-4 at 1e-6) belong to that setting: it puts the lead broadening at delta
-and the unitarity threshold at 100 delta, so the unitarization never acts. With the default
+and the unitarity threshold at 100 delta, so the unitarization acts only where the
+unitarity error passes 100 delta, at some energies of a map and not at others. With the default
 `delta_smatrix=1e-12` the `didv` error on that junction is 1.4e-3 at `delta=1e-3`, 1.4e-7 at
 1e-5 and 6.5e-9 at 1e-6, see the next section.
 
@@ -77,8 +78,8 @@ hash of the cache key (5%). Building the junction is 43 ms per flux.
 
 The square roots of the two Gamma matrices depend only on the lead, the energy and the
 broadening, so they are now kept in a cache too (`selfenergy.cached_sqrtm`, keyed on the
-content of Gamma, with its own byte limit), and `algebra.sqrtm_rotated` builds its diagonal with numpy instead of a
-Python double loop. The result is the same bit for bit.
+content of Gamma, with its own byte limit), and `algebra.sqrtm_rotated` builds its diagonal
+with numpy instead of a Python double loop. The result is the same bit for bit.
 
 The recursive sweep is at its arithmetic cost. On one core of a compute node, eight blocks of
 dimension 64 take 5.3 ms, against 4.2 ms predicted from the time of one 64x64 matrix product
@@ -135,8 +136,16 @@ against the lead broadening is not monotonic: on the disordered ribbon it is 1.0
 every junction tried, so the escalation now goes straight to `delta_lead_state`, 10 times the
 square root of the machine epsilon (1.5e-7), bounded by the junction's delta. The end state
 belongs to where the lead is cut, so the conductance is continuous across it, and the test
-compares with the mean at +-1e-5. A lead whose decimation converges at 1e-12 never enters this
-path, so its results are bit-identical.
+compares with the mean at +-1e-5.
+
+The decimation does not always fail near such a state. A scan of |E| from 1e-12 to 1e-6, on
+spinless and spinful, clean and disordered armchair ribbons, found `didv` wrong by the whole
+channel count at E=3e-10 and 3e-9 (spinless) and at +-1e-9 (spinful), where the decimation at
+1e-12 passes its check. So the escalation also starts when a lead selfenergy is larger than
+|t|^2/`delta_lead_state`, with t the largest hopping of the lead, meaning a state of the lead
+closer than about 1.5e-7 to the energy. After that, every point of the scan was within 5e-5
+of the reference. Away from a state of the lead neither trigger fires, and the S-matrix is
+evaluated at 1e-12 as before.
 
 ## Smaller costs removed
 
@@ -188,7 +197,9 @@ and a loop bigger than the cache keeps what it stored in its first pass.
   grid of the maps (51 fluxes, 51 energies, two square roots per point, 340 MB) only the first
   part of the grid keeps its square roots; `set_lead_cache(True, sqrtm_bytes=4e8)` keeps them
   all.
+- With a junction `delta` below 1.5e-7 the escalation stops at that delta, and near a state of
+  the lead the old wrong answer can come back.
 - Near a state of the lead the S-matrix is evaluated at a lead broadening of 1.5e-7, so the
-  conductance there carries an error of that order. Removing the pole of the end state from
+  conductance there carries an error of up to 5e-5. Removing the pole of the end state from
   the selfenergy, which belongs to the cut and not to the junction, would avoid it, and was not
   tried.

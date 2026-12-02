@@ -94,19 +94,21 @@ def test_a_one_orbital_chain_never_needs_the_escalation():
     assert np.isfinite(g)
 
 
+@pytest.mark.parametrize("spin", [False, True])
 @pytest.mark.parametrize("disorder", [False, True])
-@pytest.mark.parametrize("energy", [0.0, 1e-9])
+@pytest.mark.parametrize("energy", [0.0, 3e-10, 1e-9, -1e-9, 3e-9])
 def test_an_end_state_of_the_lead_does_not_close_the_channel(disorder,
-                                                             energy):
+                                                             energy, spin):
     """The semi-infinite lead of a metallic armchair ribbon has an end
-    state at E=0, a pole of its surface Green's function, so the lead is
-    not resolved at delta_smatrix there. The escalation stopped at
-    delta=1e-10, where the decimation passes its own check, but the
+    state at E=0, a pole of its surface Green's function. At E=0 the lead
+    is not resolved at delta_smatrix, and the escalation stopped at
+    delta=1e-10, where the decimation passes its own check. At E=3e-10 or
+    1e-9 the decimation passes at 1e-12 already. In both cases the
     roundoff of the central Green's function, which cancels a selfenergy
-    of order 1/delta, closed the open channel: didv was 0 instead of 1.
-    The end state belongs to where the lead is cut, so the conductance is
-    continuous across E=0, and the reference is its mean at +-1e-5."""
-    h = geometry.honeycomb_armchair_ribbon(4).get_hamiltonian(has_spin=False)
+    of order 1/|E|, closed the open channels: didv was 0 instead of 1 or
+    2. The end state belongs to where the lead is cut, so the conductance
+    is continuous across E=0, and the reference is its mean at +-1e-5."""
+    h = geometry.honeycomb_armchair_ribbon(4).get_hamiltonian(has_spin=spin)
     hc = h.get_supercell(8)
     if disorder:
         hc.add_onsite(lambda r: 0.5*np.sin(7.3*r[0] + 3.1*r[1]))
