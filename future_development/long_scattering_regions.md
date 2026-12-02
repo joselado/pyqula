@@ -55,6 +55,13 @@ to 0.02 s with primitive leads. `landauer` agrees to 1e-13 between the two const
 because the S-matrix adds one lead cell with the broadening to the central region, a supercell
 in one case and a primitive cell in the other. Both converge to the same limit.
 
+The same junction on one core of a compute node, BLAS and numba at one thread, 51 energies,
+errors against `didv` at `delta=1e-7`: supercell leads 1.03 s per conductance; primitive leads
+0.032 s for `didv` and 0.022 s for `landauer` at `delta=1e-3`, with errors up to 0.40 and 0.46;
+0.040 s and 0.030 s at `delta=1e-6`, with errors 3.8e-4 and 5.5e-4. The numba decimation
+(`greentk.rg.use_numba`) gains 2 to 3% on a 64-dimensional lead. So the broadening, not the
+cost, is what limits a map at `delta=1e-3`, and a small delta is now affordable.
+
 After the change the two lead selfenergies are 71% of a `didv` at L=10 and 23% at L=160, which
 is what the cache saves in a loop over disorder realizations.
 
