@@ -20,10 +20,9 @@ def chern_band(chirality=1.):
     """Haldane-like honeycomb band of Lu and Santos (arXiv:2406.03530),
     t1/|t0|=-0.2, t2/|t0|=0.1, theta=-2pi/3; the lower band has C=+1 for
     chirality=1 and C=-1 for chirality=-1"""
-    nnn = 0.2*np.exp(-2j*np.pi/3)
     g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False,tij=[1.,nnn.real,-0.1])
-    h.add_haldane(-chirality*nnn.imag)
+    h = g.get_hamiltonian(has_spin=False,tij=[1.,-0.1,-0.1])
+    h.add_haldane(chirality*0.2) # imaginary part 0.2*sin(2pi/3) on the honeycomb
     return h
 
 

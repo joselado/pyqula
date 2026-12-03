@@ -349,15 +349,15 @@ level. On a lattice the subbands are not Landau levels, so other values of
 $C$ also appear. They give fractional Chern insulators with
 $\sigma_{xy}\neq\nu$.
 
-For concreteness we take the honeycomb model of twisted MoTe$_2$ of Lu and
-Santos. It has a first-neighbor hopping $1$, a complex second-neighbor
-hopping $0.2\,e^{\pm 2\pi i/3}$ and a third-neighbor hopping $-0.1$. Its
-lower band has $C=1$, and we fill a fraction $\nu$ of it, so the filling
-of the two bands is $\nu/2$. The flux is attached to the particles of the
-lower band. Lu and Santos attach it to all the electrons of the two bands,
-$2-\nu$ per cell. At the mean-field level the two choices are different
-calculations. They give the same Hall conductivity at most fillings, but
-not the same gaps.
+For concreteness we take the honeycomb model of Lu and Santos for the two
+valence bands of twisted MoTe$_2$. It has a first-neighbor hopping $1$, a
+complex second-neighbor hopping $0.2\,e^{\pm 2\pi i/3}$ and a third-neighbor
+hopping $-0.1$. The gap between the two bands is $1.81$, at the K points.
+The upper band has $C=-1$, and it holds a fraction $\nu$ of holes. So the
+filling of the two bands is $1-\nu/2$, and the flux is attached to all the
+electrons, $2-\nu$ per cell. Note that on the honeycomb lattice
+`h.add_haldane(t)` gives an imaginary second-neighbor hopping $t\sqrt3/2$.
+So `add_haldane(0.2)` is the imaginary part of $0.2\,e^{\pm 2\pi i/3}$.
 
 ```python
 import numpy as np
@@ -365,9 +365,9 @@ from fractions import Fraction
 from pyqula import geometry
 g = geometry.honeycomb_lattice() # honeycomb lattice
 h = g.get_hamiltonian(has_spin=False,tij=[1.,-0.1,-0.1]) # up to third neighbors
-h.add_haldane(0.2*np.sin(2*np.pi/3)) # imaginary part of the second-neighbor hopping
+h.add_haldane(0.2) # imaginary second-neighbor hopping 0.2*sin(2pi/3)
 for nu in [Fraction(1,3),Fraction(2,5),Fraction(2,3),Fraction(1,5)]:
-    s = h.get_composite_fermion_hall(nu/2,nflux=2) # in units of e^2/h
+    s = h.get_composite_fermion_hall(1-nu/2,nflux=2) # in units of e^2/h
     print(nu,s)
 ```
 
@@ -376,7 +376,11 @@ $2/3$, the Jain states. At $\nu=1/5$ the composite fermions fill subbands
 with $C=-3$, and the result is $3/5$. This is a state of the fractal spectrum
 of the lattice, and it has no analog in a Landau level. When the gap of the
 composite fermions is closed, the state is compressible and the method
-returns `nan`. For this model it happens at $\nu=1/4$, $1/2$ and $3/4$.
+returns `nan`. For this model it happens at $\nu=1/6$, $1/4$, $1/2$, $3/4$
+and $5/6$. The largest gaps are at $\nu=1/3$ and $2/3$, $1.13$ and $0.84$
+in units of the hopping. As a reference, these Hall conductivities are the
+ones of Lu and Santos, and so are the second-neighbor hoppings where the
+state at $\nu=2/3$ changes from $2/3$ to $1/3$.
 
 `h.get_composite_fermion_hamiltonian()` returns the Hamiltonian of the
 composite fermions. It is defined on a supercell of $q$ cells, with $q$ the
@@ -398,9 +402,10 @@ Keywords:
   filled bands below included. Pass a `Fraction` for a denominator above
   1000.
 - `nflux`: the flux quanta attached to each electron, an even number, 2 by
-  default. Use `nflux=2` for a band with $C=1$ and `nflux=-2` for a band
-  with $C=-1$, so that the attached field opposes the Berry curvature. The
-  formula is then $C/(1+n_{\rm flux}C)$.
+  default. Use `nflux=2` when the carriers see a band with $C=1$, the
+  electrons of a $C=1$ band or, as above, the holes of a $C=-1$ band, and
+  `nflux=-2` in the opposite case. The formula is then
+  $C/(1+n_{\rm flux}C)$.
 - `nk`: the k-mesh of the supercell, `nk` x `nk`, 20 by default. It is
   used for the gap and for the Chern number.
 

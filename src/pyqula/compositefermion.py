@@ -2,9 +2,11 @@
 
 Chern-Simons flux attachment at mean-field level, with a uniform density,
 following Lu and Santos, arXiv:2406.03530 (Phys. Rev. Lett. 133, 186602).
-The flux goes to the electrons counted by the filling; Lu and Santos attach
-it to all the electrons of their two-band model, which here is the filling
-1-nu/2 of the particle-hole conjugate Hamiltonian. Each
+The flux goes to all the electrons counted by the filling. Their model of
+the two valence bands of twisted MoTe2, with nu holes in the upper band, is
+the filling 1-nu/2. On the honeycomb lattice add_haldane(t) gives an
+imaginary second-neighbor hopping t*sqrt(3)/2, so their hopping
+0.2*exp(2pi i/3) is tij=[1,-0.1,...] with add_haldane(0.2). Each
 electron carries nflux flux quanta (nflux even), so at a density of n
 electrons per unit cell the composite fermions see the tight-binding band
 in a uniform field of nflux*n flux quanta per cell. This is a Hofstadter

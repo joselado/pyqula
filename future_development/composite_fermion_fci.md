@@ -26,43 +26,42 @@ because the edges of the gap of 0.2 move across zero energy with the extra
 field.
 
 Comparison with Lu and Santos, on their model with $\tau_1=-0.2$,
-$\tau_2=0.1$, $\theta=-2\pi/3$ (in pyqula `tij=[1,-0.1,-0.1]` and
-`add_haldane(0.1732)`, lower band $C=+1$). Their quoted gap of 10.53 meV is
-the direct gap at K, $6\sqrt3\,0.2007\sin(2\pi/3)=1.806\,|t_0|$; the indirect
-gap is 1.579.
+$\tau_2=0.1$, $\theta=-2\pi/3$. On the honeycomb lattice `add_haldane(t)`
+gives an imaginary second-neighbor hopping $t\sqrt3/2$, since the sign
+factor of `kanemele.haldane` is the cross product of two first-neighbor unit
+vectors, $\sin120^\circ$. Their model is then `tij=[1,-0.1,-0.1]` and
+`add_haldane(0.2)`, lower band $C=+1$, upper band $C=-1$. Their gap of
+10.53 meV is the direct gap at K, $1.806\,|t_0|$, and pyqula gives 1.808
+for the gap between the two bands. Their calculation is the flux on all the
+electrons of the two bands, with $\nu$ holes in the upper band, so the
+filling is `1-nu/2` with `nflux=2`. A first version of this comparison used
+`add_haldane(0.2*sin(2pi/3))`, a band with an imaginary hopping smaller by
+$\sqrt3/2$, and a particle-hole conjugate route; it missed the closed form
+at $\nu_h=1/2$ by $0.6|\tau_1|$ and the state at $\nu=4/5$. With the
+correct amplitude everything below agrees.
 
-- With the flux attached to the particles of the partially filled band
-  (`filling=nu/2`, `nflux=2`), all nine Hall conductivities of their table
-  come out: 1/3, 2/5, 3/7, 2/3, 3/5 and the fractal 1/5, 2/7, 7/9, 4/5 with
-  3/5, 3/7, 5/9, 3/5. The compressible fillings are 1/4, 1/2 and 3/4, as in
-  their figure. At $\nu=1/3$ the state goes from $C=1$ to $C=-2$ at
+- Their closed form at $\nu_h=1/2$, flux $3\Phi_0$ per cell and $\tau_2=0$,
+  is reproduced to $10^{-15}$ by the band edges of the composite fermion
+  Hamiltonian.
+- All nine Hall conductivities of their table come out: 1/3, 2/5, 3/7,
+  2/3, 3/5 and the fractal 1/5, 2/7, 7/9, 4/5 with 3/5, 3/7, 5/9, 3/5. At
+  $\nu=1/5$ the composite fermions fill bands with $C=-3$. The compressible
+  fillings are 1/6, 1/4, 1/2, 3/4 and 5/6. The largest gaps are 1.13 at 1/3
+  and 0.84 at 2/3, the same at nk=20 and nk=40.
+- At $\nu=2/3$ and $\tau_2=0$, on a step of 0.02 in $\tau_1$, the state has
+  $\sigma_{xy}=2/3$ on $[-0.74,-0.10]$ and $1/3$ on $[-0.08,0.84]$, their
+  boundaries $-0.74$, $-0.08$ and $0.84$. At $\tau_2=0.1$ the boundaries move
+  to about $-0.70$ (4/9 below), $-0.66$ to $-0.02$ for 2/3, 0 to 0.80 for 1/3,
+  and 2/3 again from 0.82. Their caption does not state $\tau_2$, so from the
+  match their figure is most likely at $\tau_2=0$.
+- At $\nu=1/3$ the state goes from $C=1$ to $C=-2$, $\sigma_{xy}=2/3$, at
   $\tau_1\approx0.30$, their transition at the higher-order Van Hove
-  singularity ($\tau_1=1/3$).
-- Their choice is the flux on all the electrons, the density $2-\nu_h$ of
-  the two-band model: the text says so, and their closed form at
-  $\nu_h=1/2$ has $\Phi=3\Phi_0$ per cell, which is $2(2-\nu_h)$. Done that
-  way (the electron model, minus the conjugate of the hole model, at
-  `filling=1-nu/2`, `nflux=2`), the table comes out except $\nu=4/5$ (2/5
-  instead of 3/5), and there is no transition near $\tau_1=1/3$ at
-  $\nu=1/3$. Other things fit this choice better: at $\nu=2/3$ the gap
-  closes at $\tau_1=-0.70$ (theirs $-0.74$) and the switch to 1/3 is between
-  $-0.06$ and $-0.02$ (theirs $-0.08$), and at $\tau_1=-0.22$ the gaps are
-  0.47 at 2/3 and 0.38 at 1/3, the most prominent ones, as they report.
-  With the flux on the holes the gaps at $\tau_1=-0.2$ are 1.68 at 1/3, 0.86
-  at 2/5, 0.52 at 3/5 and 0.18 at 2/3; these are the same at nk=20 and
-  nk=40 to 0.008.
-- Neither choice gives the upper boundary at $\nu=2/3$, $\tau_1=0.84$: with
-  the flux on the holes the state turns to 4/9 near $\tau_1=0.4$, with the
-  flux on the electrons it stays 1/3 to $\tau_1=0.9$. Setting $\tau_2=0$
-  does not change this.
-- Their closed form at $\nu_h=1/2$, $\tau_2=0$, against the composite
-  fermion Hamiltonian at flux 3 per cell (band edges on shifted 60 x 60
-  meshes): equal at $\tau_1=0.3$, and the outer edges equal at $-0.2$ and
-  0.1, but the inner edges differ by $0.6|\tau_1|$ there (lower band top
-  $-0.479$ against $-0.6$ at $\tau_1=-0.2$). The phases of pyqula are the
-  straight-line integral of a uniform field. Whether the difference is in
-  their closed form or in the mapping of their model is not known; it
-  may also be what moves the boundaries above.
+  singularity.
+
+The amplitude convention of `add_haldane` was left as it is. Normalizing it to
+the imaginary hopping itself would change every existing calculation that
+uses it, the anomalous Hall section of the guide included, so the guide
+states the factor $\sqrt3/2$ where the composite fermions use it.
 
 ## The four papers
 
@@ -75,8 +74,7 @@ gap is 1.579.
   $K=\begin{pmatrix}-2p&1\\1&C\end{pmatrix}$ with $Q=(1,0)$. No loop and no
   fitted parameter. They treat a Haldane-like honeycomb model of tMoTe$_2$,
   $(t_0,t_1,t_2)=(-1,-0.2,0.1)$ in units of $|t_0|$, with the flux attached
-  to the electrons of the particle-hole transformed model,
-  $\Phi/\Phi_0=2(2-\nu_h)$. V(q) does not enter, so the method says which
+  to all the electrons of the two bands, $\Phi/\Phi_0=2(2-\nu_h)$. V(q) does not enter, so the method says which
   plateau appears and not how stable it is.
 - Hu, Ran and Xiao, arXiv:2508.03915. The preferred-charge CF Hamiltonian,
   $H=\varepsilon_k+H_0^P$ with

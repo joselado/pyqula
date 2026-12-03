@@ -349,8 +349,10 @@ insulator with $C=\pm1$ (see
 
 Arguments
 
-- t: the second-neighbor hopping $t$, a number or a function of the
-  position
+- t: the prefactor $t$ of the formula above, a number or a function of the
+  position. On the honeycomb lattice the imaginary second-neighbor hopping
+  is $t\sqrt3/2$, so a model with an imaginary hopping $t'$ takes
+  $t=2t'/\sqrt3$
 
 ## h.add_modified_haldane() / h.add_antihaldane()
 The same hopping as `h.add_haldane()`, but with an extra sign $\tau_i$
@@ -1612,8 +1614,9 @@ the composite fermions is closed. See
 Arguments:
 - filling: the fraction of all the states that is occupied, a number or a
   `Fraction`
-- nflux=2: the flux quanta attached to each electron, an even number; 2 for
-  a band with $C=1$ and $-2$ for a band with $C=-1$
+- nflux=2: the flux quanta attached to each electron, an even number; 2 when
+  the carriers see a band with $C=1$ (the electrons of a $C=1$ band, the
+  holes of a $C=-1$ band), $-2$ in the opposite case
 - nk=20: the k-mesh of the supercell of the composite fermions, `nk` x `nk`
 - gaptol=1e-6: the gap below which the state counts as gapless
 
