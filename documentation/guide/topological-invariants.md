@@ -318,6 +318,95 @@ In the three cases the integer is the Chern number only when the band is
 isolated from the other modes and from the electron-hole continuum over the
 whole Brillouin zone.
 
+### Fractional filling of a Chern band: composite fermions
+
+A Chern band at fractional filling $\nu$ is a metal for free electrons. With
+interactions it can become a fractional Chern insulator, the lattice
+version of the fractional quantum Hall state. Its Hall conductivity is a
+fraction of $e^2/h$. This is what transport measures in twisted MoTe$_2$ at
+$\nu=2/3$, without a magnetic field. The question is which fractions a
+given band allows.
+
+Let us see how flux attachment answers it at the mean-field level. We
+attach $2$ flux quanta to each electron. The new particle, the electron
+with its flux, is what is called a composite fermion. At a density of $n$
+electrons per unit cell, and with the density uniform, the composite
+fermions see the band in a uniform field of $2n$ flux quanta per cell. The
+attached field points against the Berry curvature of the band, so it
+partly cancels it. In this field the band splits into subbands, as in the
+Hofstadter problem. When the composite fermions fill an integer number of
+subbands, they form an insulator with a Chern number $C$. The electron
+density then follows from the Streda relation, $dn/d\phi=C$, together with
+the attached field. As a result the Hall conductivity of the electrons is
+
+$$
+\sigma_{xy} = \frac{e^2}{h}\,\frac{C}{1+2C}.
+$$
+
+For $C=1$ this gives $1/3$, for $C=2$ it gives $2/5$, and for $C=-2$ it gives
+$2/3$. These are the fractions of the Jain sequence, the same as in a Landau
+level. On a lattice the subbands are not Landau levels, so other values of
+$C$ also appear. They give fractional Chern insulators with
+$\sigma_{xy}\neq\nu$.
+
+For concreteness we take the honeycomb model of twisted MoTe$_2$ of Lu and
+Santos. It has a first-neighbor hopping $1$, a complex second-neighbor
+hopping $0.2\,e^{\pm 2\pi i/3}$ and a third-neighbor hopping $-0.1$. Its
+lower band has $C=1$, and we fill a fraction $\nu$ of it, so the filling
+of the two bands is $\nu/2$. The flux is attached to the particles of the
+lower band. Lu and Santos attach it to all the electrons of the two bands,
+$2-\nu$ per cell. At the mean-field level the two choices are different
+calculations. They give the same Hall conductivity at most fillings, but
+not the same gaps.
+
+```python
+import numpy as np
+from fractions import Fraction
+from pyqula import geometry
+g = geometry.honeycomb_lattice() # honeycomb lattice
+h = g.get_hamiltonian(has_spin=False,tij=[1.,-0.1,-0.1]) # up to third neighbors
+h.add_haldane(0.2*np.sin(2*np.pi/3)) # imaginary part of the second-neighbor hopping
+for nu in [Fraction(1,3),Fraction(2,5),Fraction(2,3),Fraction(1,5)]:
+    s = h.get_composite_fermion_hall(nu/2,nflux=2) # in units of e^2/h
+    print(nu,s)
+```
+
+The result is $\sigma_{xy}=1/3$, $2/5$ and $2/3$ at $\nu=1/3$, $2/5$ and
+$2/3$, the Jain states. At $\nu=1/5$ the composite fermions fill subbands
+with $C=-3$, and the result is $3/5$. This is a state of the fractal spectrum
+of the lattice, and it has no analog in a Landau level. When the gap of the
+composite fermions is closed, the state is compressible and the method
+returns `nan`. For this model it happens at $\nu=1/4$, $1/2$ and $3/4$.
+
+`h.get_composite_fermion_hamiltonian()` returns the Hamiltonian of the
+composite fermions. It is defined on a supercell of $q$ cells, with $q$ the
+denominator of the density, and the Fermi energy is in the middle of their
+gap. Its band structure is the Hofstadter spectrum of the composite
+fermions. Its gap, the energy to add one composite fermion, is the natural
+measure of how stable the state is in this picture.
+
+Note what this calculation leaves out. The density and the field are
+uniform, the fluctuations of the attached field are neglected, and the
+interaction strength does not enter. So it says which fractions a band
+allows, but not whether the interaction stabilizes them, and the gap of the
+composite fermions is in units of the hopping, not of the interaction.
+
+Keywords:
+
+- `filling`: the fraction of all the states that is occupied, as in
+  `h.set_filling()`. The flux is attached to all these electrons, those of
+  filled bands below included. Pass a `Fraction` for a denominator above
+  1000.
+- `nflux`: the flux quanta attached to each electron, an even number, 2 by
+  default. Use `nflux=2` for a band with $C=1$ and `nflux=-2` for a band
+  with $C=-1$, so that the attached field opposes the Berry curvature. The
+  formula is then $C/(1+n_{\rm flux}C)$.
+- `nk`: the k-mesh of the supercell, `nk` x `nk`, 20 by default. It is
+  used for the gap and for the Chern number.
+
+See `examples/2d/composite_fermion_fci/main.py` for a script that scans the
+filling and plots the gap of the composite fermions.
+
 ### Chern number from the Green's function
 
 With a self-energy there are no Bloch states, but the Chern number is still

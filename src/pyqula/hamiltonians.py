@@ -161,6 +161,26 @@ class Hamiltonian():
         examples/2d/valley_chern)"""
         return topology.chern(h,**kwargs)
 
+    def get_composite_fermion_hamiltonian(h,filling,**kwargs):
+        """Composite fermions of a fractional filling by flux attachment:
+        a magnetic supercell with the Fermi level in the gap above the
+        filled composite fermion bands, see compositefermion.py"""
+        from . import compositefermion
+        return compositefermion.composite_fermion_hamiltonian(h,filling,
+                **kwargs)
+
+    def get_composite_fermion_gap(h,filling,**kwargs):
+        """Gap of the composite fermions above their filled bands,
+        negative when the bands overlap, see compositefermion.py"""
+        from . import compositefermion
+        return compositefermion.composite_fermion_gap(h,filling,**kwargs)
+
+    def get_composite_fermion_hall(h,filling,**kwargs):
+        """Hall conductivity, in e^2/h, of the composite fermion state of a
+        fractional filling, C/(1+nflux*C), see compositefermion.py"""
+        from . import compositefermion
+        return compositefermion.composite_fermion_hall(h,filling,**kwargs)
+
     def get_berry_curvature(h,**kwargs):
         """Berry curvature map, see topology.get_berry_curvature_master.
         operator= gives the operator-weighted curvature and is not checked

@@ -151,6 +151,7 @@ From the [Jyvaskyla Summer School 2022](https://github.com/joselado/jyvaskyla_su
 - Thermal Hall conductivity of magnons [[notebook]](jupyter-notebooks/functionalities/topological_characterization/18_magnon_thermal_hall.ipynb)
 - Anomalous Hall conductivity of metals [[notebook]](jupyter-notebooks/functionalities/topological_characterization/16_anomalous_hall.ipynb)
 - Multipole chiral number of higher-order insulators [[notebook]](jupyter-notebooks/functionalities/topological_characterization/17_multipole_chiral_number.ipynb)
+- Fractional Chern insulators from composite fermions [[notebook]](jupyter-notebooks/functionalities/topological_characterization/19_composite_fermions.ipynb)
 
 ## Response functions ##
 - Optical conductivity from the Kubo-Greenwood formula [[notebook]](jupyter-notebooks/functionalities/response_functions/01_optical_conductivity.ipynb)

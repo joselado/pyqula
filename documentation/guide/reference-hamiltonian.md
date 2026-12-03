@@ -1600,6 +1600,39 @@ Optional arguments:
   midpoints of the first site and its images
 - nocc=None: as in `h.get_symmetry_eigenvalues()`
 
+## h.get_composite_fermion_hall()
+Return the Hall conductivity, in units of $e^2/h$, of the composite fermion
+state of a two-dimensional band at a fractional filling. Each electron
+carries `nflux` flux quanta, the composite fermions fill an integer number
+of the subbands of the band in this field, and with $C$ their Chern number
+the result is $\sigma_{xy}=C/(1+n_{\rm flux}C)$. It is `nan` when the gap of
+the composite fermions is closed. See
+[Fractional filling of a Chern band](topological-invariants.md#fractional-filling-of-a-chern-band-composite-fermions).
+
+Arguments:
+- filling: the fraction of all the states that is occupied, a number or a
+  `Fraction`
+- nflux=2: the flux quanta attached to each electron, an even number; 2 for
+  a band with $C=1$ and $-2$ for a band with $C=-1$
+- nk=20: the k-mesh of the supercell of the composite fermions, `nk` x `nk`
+- gaptol=1e-6: the gap below which the state counts as gapless
+
+## h.get_composite_fermion_gap()
+Return the gap of the composite fermions above their filled bands, in the
+energy units of the Hamiltonian, at the filling and `nflux` of
+`h.get_composite_fermion_hall()`. A negative value means that the bands
+overlap. In this mean-field picture it is the energy to add one composite
+fermion. Optional argument: nk=20, as above.
+
+## h.get_composite_fermion_hamiltonian()
+Return the Hamiltonian of the composite fermions at the filling and `nflux`
+of `h.get_composite_fermion_hall()`. It is a supercell of $q$ cells, $q$ the
+denominator of the number of electrons per cell, in a uniform field of
+$n_{\rm flux}$ flux quanta per electron. The Fermi energy is at zero, in the
+middle of the gap above the filled bands, so `get_bands()` gives their
+Hofstadter spectrum and `get_chern()` their Chern number. Optional argument:
+nk=20, the k-mesh on which the gap is located.
+
 ## h.get_chern()
 Return the Chern number of the occupied bands,
 

@@ -128,6 +128,8 @@ already reached once.
   J1 to J3. Built. Open: the composite fermion of a bond, the notebook.
 - [`paired_parton_vmc.md`](paired_parton_vmc.md): paired parton trial states of the bosonic
   FCI, arXiv:2504.20139. Assessed, not built: the method is a VMC sampler.
+- [`composite_fermion_fci.md`](composite_fermion_fci.md): composite fermions of an FCI, four
+  papers compared. Built: the lattice flux attachment. Open: the full-q CF Hamiltonian.
 
 ## Hamiltonian terms, conventions and documentation
 

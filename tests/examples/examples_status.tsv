@@ -177,6 +177,7 @@ run	1.6	2d/chiral_triangular
 slow	6.5	2d/comparison_anisotropy_methods	
 run	3.5	2d/comparison_scf_swave	
 run	1.6	2d/comparison_swave	
+slow	11.8	2d/composite_fermion_fci	
 run	0.8	2d/create_kekule	
 slow	7.1	2d/custom_embedding	
 run	1.6	2d/custom_path	
