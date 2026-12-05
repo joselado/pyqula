@@ -200,6 +200,10 @@ by the maintainer's choice. On the second branch it is still to be read.
     supercells of 18 to 1800 sites at this default agrees with the primitive cell to 2 to
     3% of its maximum, the noise of the comparison (1.7 to 3.6% at `nk=40`), and the
     1800-site cell takes 1 s instead of 44 s at `nk=40`. The default call took 44 minutes.
+    The same rule sets the default mesh of the KPM LDOS, base 10 for `h.get_ldos()` and
+    100 for `h.get_multildos()`. The maintainer left the KPM mean field out of the rule:
+    it keeps `nk=8` for every cell, and a coarser default there would change the converged
+    state of every supercell above 4 sites.
 
 ## Pending decisions
 

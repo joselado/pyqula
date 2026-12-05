@@ -56,3 +56,11 @@ def test_a_supercell_at_the_default_kmesh_gives_the_dos_per_site():
     y0 = y0/len(h.geometry.r) ; y = y/len(hs.geometry.r)
     # the stochastic trace of the two leaves a noise of a few percent
     assert np.max(np.abs(y-y0)) < 0.15*np.max(y0)
+
+
+def test_the_kpm_ldos_routes_scale_their_default_kmesh():
+    from pyqula.dos import default_kpm_nk
+    h = geometry.honeycomb_lattice().get_supercell(30).get_hamiltonian(has_spin=False)
+    assert default_kpm_nk(h, base=10) == 1 # ceil(10*sqrt(4/1800))
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    assert default_kpm_nk(h, base=10) == 10

@@ -428,7 +428,9 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         (200 when neither is given), and kpm_radius=, scale= and kpm_prec=
         are those of the KPM mean field: the map is exact for
         kpm_radius=None, and a smaller radius in hops keeps a finite
-        cluster around each site.
+        cluster around each site. Its k-mesh is nk=10 per direction for a
+        cell of up to 4 sites, and the same density of k-points per site
+        for a larger cell (dos.default_kpm_nk with base 10).
 
     operator: None, or an operator spec (a name, a matrix, an Operator).
         The LDOS is then resolved with that operator instead of being the
@@ -530,7 +532,9 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       from . import klist
       from .kpmtk.ldosmap import ldos_map
       if ks is None:
-        ks = klist.kmesh(h.dimensionality,nk=10 if nk is None else nk)
+        from .dos import default_kpm_nk # 10 up to 4 sites, then per site
+        if nk is None: nk = default_kpm_nk(h,base=10)
+        ks = klist.kmesh(h.dimensionality,nk=nk)
         if random: ks = [np.random.random(3) for k in ks] # random mesh
       kpm = {key:kwargs.pop(key) for key in ["npol","scale","kpm_radius",
           "kpm_prec"] if key in kwargs} # the options of the expansion
@@ -598,7 +602,7 @@ def multi_ldos(h,projection="TB",**kwargs):
 
 
 def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
-        nrep=3,nk=100,num_bands=20,
+        nrep=3,nk=None,num_bands=20,
         random=False,operator=None,write=None,mode="diagonalization",
         integration="grid",tolerance=1e-6,verbose=True,**kwargs):
   """Calculate many LDOS, by diagonalizing the Hamiltonian or from a
@@ -610,6 +614,9 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       recursion, in a time linear in the number of sites, with the
       options of get_ldos in that mode (delta or npol, kpm_radius, scale,
       kpm_prec).
+  nk: k-points per direction. None is 100, and for mode="KPM" 100 for a
+      cell of up to 4 sites and the same density of k-points per site for
+      a larger cell (dos.default_kpm_nk).
   operator: None, or an operator spec (a name, a matrix, an Operator).
       In every mode and integration the map is the local matrix element
       Re<psi|P_i A|psi> of each eigenstate on site i, Re(A rho)_ii summed
@@ -630,6 +637,9 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
   """
   mode = keywords.canonical(mode,_MULTI_LDOS_MODES) # any case
   write = filewrite.resolve(write,True) # the call, else the global switch
+  if nk is None: # 100, and for KPM the same density of k-points per site
+      from .dos import default_kpm_nk
+      nk = default_kpm_nk(h) if mode=="KPM" else 100
   integration = check_integration(integration)
   if operator is not None: operator = h.get_operator(operator) # resolve name
   if integration!="grid":

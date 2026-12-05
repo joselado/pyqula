@@ -403,17 +403,18 @@ def convolve(x,y,delta=None):
 
 
 @keywords.renamed_keywords(info='verbose')
-def default_kpm_nk(h):
-    """The default k-mesh of the KPM DOS, points per direction: 100 for a
+def default_kpm_nk(h,base=100):
+    """The default k-mesh of a KPM route, points per direction: base for a
     cell of up to 4 sites, and for a larger cell the same density of
-    k-points per site, ceil(100 (4/N)^(1/d)) for N sites in d dimensions,
+    k-points per site, ceil(base (4/N)^(1/d)) for N sites in d dimensions,
     since a supercell of N primitive cells folds N of their k-points onto
-    each of its own. An 1800-site cell in 2D gets 5 (25 k-points instead of
-    10000). A choice of the maintainer, 5 December 2026"""
+    each of its own. With base=100, the KPM DOS, an 1800-site cell in 2D
+    gets 5 (25 k-points instead of 10000). A choice of the maintainer,
+    5 December 2026, for the KPM DOS and the KPM LDOS"""
     n = len(h.geometry.r) # number of sites
     d = h.dimensionality
-    if n<=4 or d==0: return 100
-    return int(np.ceil(100.*(4./n)**(1./d)))
+    if n<=4 or d==0: return base
+    return int(np.ceil(base*(4./n)**(1./d)))
 
 
 def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,

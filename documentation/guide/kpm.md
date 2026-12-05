@@ -294,7 +294,7 @@ The keywords are:
 - `operator`: an operator $A$ independent of k, giving the local matrix element $\mathrm{Re}\,(A\rho)_{ii}$, for example `operator="sz"` for the spin-resolved map.
 - `scale`: half width $s$ of the energy window; estimated from the Hamiltonian if not given.
 - `kpm_prec`: precision, `"double"` on the CPU and `"single"` on the GPU by default.
-- `nk`: k-points per direction for a periodic Hamiltonian; the map is averaged over the Brillouin zone.
+- `nk`: k-points per direction for a periodic Hamiltonian; the map is averaged over the Brillouin zone. By default 100 for `h.get_multildos()` and 10 for `h.get_ldos()` in a cell of up to 4 sites, with fewer for a larger cell, as for the density of states.
 
 The same recursion is used by the KPM mean field of
 [Mean-field Hubbard models](mean-field.md), so a self-consistent state of
