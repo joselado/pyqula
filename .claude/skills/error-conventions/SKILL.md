@@ -88,6 +88,11 @@ routine grows its own:
   statically that no code in `src/`, `examples/`, the notebooks or the guide passes an
   old name.
 
+A new error, registry or renamed keyword gets no test of its own: the maintainer locked
+on 5 December 2026 that tests check physics correctness only (the Tests section of
+`CLAUDE.md`). A refusal that prevents a silently wrong number is the exception, with one
+case.
+
 ## Hilbert-space requirements
 
 These go through three shared guards in `check.py`:

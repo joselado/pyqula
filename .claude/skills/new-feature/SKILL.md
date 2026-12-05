@@ -52,7 +52,13 @@ rules itself, so this file is their only home.
 ## The test
 
 `tests/<topic>/test_*.py`, asserting a **physical or numerical invariant**, not
-a recorded number. The suite's standard shapes:
+a recorded number. Only tests of physics correctness are added: no test of an
+alias, a renamed keyword, option names in any case or the wording of an error
+message, and the whole suite stays under 30 minutes (the rule locked on
+5 December 2026, in the Tests section of `CLAUDE.md`). Use the cheapest system
+that shows the physics, and one case when a second only repeats it. When the
+new test also covers what an existing test checks, the old one can go. The
+suite's standard shapes:
 
 - a result must not depend on something it physically cannot depend on (the
   random seed of an SCF initial guess, the choice of unit cell);

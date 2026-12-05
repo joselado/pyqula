@@ -94,6 +94,23 @@ separately made an `unrecognized arguments` error, which ran no tests at all, al
 exit code 0. To post-process the output, `set -o pipefail` first, or redirect to a file
 in the session scratchpad and read that.
 
+**A new test checks the physics, and the whole suite stays under 30 minutes.** Locked by
+the maintainer on 5 December 2026: "for the future, we should only add tests that check
+the physics correctness for that they are meaningful, meaning that legacy things are not
+needed in the tests [...] it should not go to above 30 minutes". The suite was cut to about
+one fifth that day in this spirit (`future_development/test_suite_reduction.md`). In
+practice a new test checks an invariant, an analytic limit, a sum rule or two independent
+methods agreeing, on the cheapest system that shows it, and one case is enough when a
+second only repeats the same property. Tests of legacy behaviour, aliases, renamed
+keywords, option names in any case, the wording of an error message or a return shape are
+not added. A refusal that prevents a silently wrong number is physics and can have one
+case. When a measured whole-suite run at four threads gets close to 30 minutes, thin the
+redundant tests before adding new ones. The maintainer added the same day that a new test
+can replace an old one: "in certain cases it could even make sense to replace one test by
+a new one in case we do some development in which such a replacement would cover both
+things". So when a new test of a development also covers what an existing test checks, the old
+one can be removed.
+
 `tests/<topic>/test_*.py` asserts a physical or numerical invariant (a self-consistent
 result that does not depend on the random initial guess, two independent code paths
 agreeing to tolerance), not a recorded number. `pyproject.toml` puts `src` on
