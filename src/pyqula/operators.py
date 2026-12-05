@@ -120,10 +120,13 @@ class Operator():
         if type(a)==Operator:
             out = Operator(self)
             out.factor = None # nor a sum
-            out.m = lambda v,k=None: self.m(v,k=k) + a.m(v,k=k)
             if self.matrix is not None and a.matrix is not None:
                 out.matrix = self.matrix + a.matrix
-            else: out.matrix = None # not self's matrix, see __mul__
+                # one product with the summed matrix, not one per term
+                out.m = lambda v,k=None: out.matrix@v
+            else:
+                out.matrix = None # not self's matrix, see __mul__
+                out.m = lambda v,k=None: self.m(v,k=k) + a.m(v,k=k)
             out.linear = self.linear and a.linear
             return out
         else:
@@ -135,8 +138,19 @@ class Operator():
         """Negative operator"""
         return (-1)*self # return
     def __call__(self,v,k=None):
-        """Define the call method"""
-        return self.m(v,k=k) 
+        """Apply the operator to a state, or to the columns of a matrix"""
+        if not self.linear and np.ndim(v)==2 and np.shape(v)[1]>1:
+            # a non-linear operator ("ipr", the Berry operators, the 2d and
+            # 3d velocity) depends on the state it acts on, so applied to
+            # a matrix it mixes the columns: a Green's function times
+            # "ipr" gave a kdos 300 times too large, with no error
+            raise ValueError("this operator is not linear: it depends on "
+                    "the state it acts on, as \"ipr\", the Berry operators "
+                    "and the velocity in 2d and 3d do, so it is applied to "
+                    "one eigenstate at a time and not to a matrix such as a "
+                    "Green's function; use a method that diagonalizes H(k), "
+                    "such as mode=\"ED\" of h.get_kdos_bands()")
+        return self.m(v,k=k)
     def __matmul__(self,a): return self*a
     def get_matrix(self,k=None,required=True):
         """Return the matrix this operator acts with.
@@ -225,19 +239,25 @@ def operator2list(operator):
 
 
 
+def _site_diagonal(h,values):
+  """The diagonal operator with one value per site, repeated over the spin
+  and the electron-hole components of the site"""
+  rep = 1 # components per site
+  if h.has_spin: rep *= 2
+  if h.has_eh: rep *= 2
+  data = np.repeat(np.asarray(values,dtype=np.complex128),rep)
+  n = h.intra.shape[0] # dimension of the Hamiltonian
+  if len(data)!=n:
+      raise ValueError("the geometry has "+str(len(values))+" sites, "
+              "which with "+str(rep)+" components per site is not the "
+              "dimension "+str(n)+" of the Hamiltonian")
+  inds = np.arange(n)
+  return csc((data,(inds,inds)),shape=(n,n),dtype=np.complex128)
+
+
 def interface1d(h,cut = 3.):
-  dind = 1 # index to which divide the positions
-  if h.has_spin:  dind *= 2 # duplicate for spin
-  if h.has_eh:  dind *= 2  # duplicate for eh
-  n = h.intra.shape[0] # number of elments of the hamiltonian
-  data = [] # epmty list
-  for i in range(n): # loop over elements
-    y = h.geometry.y[i//dind]
-    if np.abs(y)<cut: data.append(1.) # if it belongs to the interface
-    else:  data.append(0.)  # otherwise
-  row, col = range(n),range(n)
-  m = csc((data,(row,col)),shape=(n,n),dtype=np.complex128)
-  return m # return the operator
+  y = np.asarray(h.geometry.y) # 1 on the sites of the interface
+  return _site_diagonal(h,(np.abs(y)<cut).astype(float))
 
 
 
@@ -318,6 +338,7 @@ def vev_operator(h,op):
   electron-electron block is the electron projector."""
   if not h.has_eh: return op # nothing to drop
   if op is None: return Operator(get_electron(h)) # the occupation
+  op = Operator(op) # a raw matrix as well: matrix - Operator has no meaning
   ph = Operator(get_hole(h)) # projector on the hole sector
   return op - ph*op*ph # works for an operator without a matrix as well
 
@@ -373,26 +394,13 @@ def get_zposition(h):  return get_position(h,mode="z")
 
 
 def get_position(h,mode="z"):
-  dind = 1
-  if h.has_spin:  dind *= 2 # duplicate for spin
-  if h.has_eh:  dind *= 2  # duplicate for eh
-  n = h.intra.shape[0] # number of elments of the hamiltonian
-  if len(h.geometry.z)!=n//dind: # dimensions do not match
-      raise ValueError("the geometry and the Hamiltonian have a different "
-              "number of sites")
-  data = [] # epmty list
   if mode=="x": pos = h.geometry.x
   elif mode=="y": pos = h.geometry.y
   elif mode=="z":  pos = h.geometry.z
   else:
       raise ValueError("unknown mode; the position operator accepts 'x', 'y' "
               "and 'z'")
-  for i in range(n): # loop over elements
-    z = pos[i//dind]
-    data.append(z)
-  row, col = range(n),range(n)
-  m = csc((data,(row,col)),shape=(n,n),dtype=np.complex128)
-  return m # return the operator
+  return _site_diagonal(h,pos)
 
 
 
@@ -411,17 +419,7 @@ from .operatortk.spin import get_sz
 
 def get_rop(h,fun):
   """Operator for the calculation of a position expectation value"""
-  rep = 1 # repetitions 
-  if h.has_spin: rep *= 2
-  if h.has_eh: rep *= 2
-  data = []
-  for ri in h.geometry.r: 
-    for i in range(rep): data.append(fun(ri)) # store
-  n = h.intra.shape[0]
-  row = range(n)
-  col = range(n)
-  m = csc((data,(row,col)),shape=(n,n),dtype=np.complex128)
-  return m
+  return _site_diagonal(h,[fun(ri) for ri in h.geometry.r]) # once per site
 
 
 
@@ -431,23 +429,14 @@ def get_sublattice(h,mode="both"):
   if not h.geometry.has_sublattice:
       raise ValueError("the sublattice operator needs a geometry with a "
               "sublattice index")
-  rep = 1 # repetitions 
-  if h.has_spin: rep *= 2
-  if h.has_eh: rep *= 2
-  data = []
-  for s in h.geometry.sublattice: 
-    for i in range(rep): 
-      if mode=="both": data.append(s) # store
-      elif mode=="A": data.append((s+1.)/2.) # store
-      elif mode=="B": data.append((-s+1.)/2.) # store
-      else:
-          raise ValueError("unknown mode; the sublattice operator accepts "
-                  "'both', 'A' and 'B'")
-  n = h.intra.shape[0]
-  row = range(n)
-  col = range(n)
-  m = csc((data,(row,col)),shape=(n,n),dtype=np.complex128)
-  return m
+  s = np.asarray(h.geometry.sublattice,dtype=float)
+  if mode=="both": data = s
+  elif mode=="A": data = (s+1.)/2.
+  elif mode=="B": data = (-s+1.)/2.
+  else:
+      raise ValueError("unknown mode "+repr(mode)+"; the sublattice "
+              "operator accepts 'both', 'A' and 'B'")
+  return _site_diagonal(h,data)
 
 
 def get_velocity(h):
@@ -493,7 +482,7 @@ def get_velocity(h):
       v = kept[1]
       vs =np.array([braket_wAw(w,v[a]).real for a in range(3)])
       return np.sqrt(vs.dot(vs))*w # return the modulus of the velocity
-    return Operator(f)
+    return Operator(f,linear=False) # |<v>| depends on the state
   else:
     raise NotImplementedError("the velocity operator is only implemented "
       +"for dimensionality 1, 2 and 3, got dimensionality "
@@ -503,30 +492,12 @@ def get_velocity(h):
 
 get_current = get_velocity
 
-def get_spin_current(h):
-  vk = current.current_operator(h)
-  sz = get_sz(h)
-  def f(w,k=[0.,0.,0.]):
-    return braket_wAw(w,vk(k)).real*braket_wAw(w,sz).real
-  return f
-
-
-
 from .operatortk.valley import get_valley
 from .operatortk.inplane_valley import get_valley_taux, get_valley_tauy, \
         get_inplane_valley
 
 
 
-
-
-def tofunction(A):
-    """Transform this object into a callable function"""
-    if A is None: return lambda x,k=0.0: 1.0
-    return Operator(A) # use operator
-#    if A is None: return lambda x,k=0.0: 1.0 # no input
-#    if callable(A): return A # if it is a function
-#    else: return lambda x,k=0.0: braket_wAw(x,A).real # if it is a matrix
 
 
 def ipr(w,k=None):
@@ -597,8 +568,9 @@ def get_operator(op,k=[0.,0.,0.],h=None):
 
 
 def get_berry(h,**kwargs):
-    """Return Berry operator"""
-    return topology.berry_operator(h,**kwargs)
+    """Return Berry operator. It reads the energy <w|H|w> of the state it
+    acts on, so it is not linear"""
+    return Operator(topology.berry_operator(h,**kwargs),linear=False)
 
 def get_valley_berry(h,**kwargs):
     """Return Valley Berry operator"""
@@ -608,7 +580,8 @@ def get_valley_berry(h,**kwargs):
 def get_operator_berry(h,name,**kwargs):
     """Return Valley Berry operator"""
     op = get_matrix_operator(h,name) # matrix operator (handles composite names)
-    return topology.berry_operator(h,operator=op,**kwargs)
+    return Operator(topology.berry_operator(h,operator=op,**kwargs),
+            linear=False) # not linear, see get_berry
 
 
 
@@ -620,11 +593,12 @@ def get_sz_berry(h,**kwargs):
 def get_matrix_operator(h,name,k=None,**kwargs):
     """Return a function that takes a matrix as input and returns another
     matrix"""
-    if name=="valley":
+    if name in ["valley","valley_spin","spin_valley","valley_sz","sz_valley"]:
         op = get_valley(h,projector=True) # valley operator
-        return op
-    elif name in ["valley_spin","spin_valley","valley_sz","sz_valley"]:
-        op = get_valley(h,projector=True) # valley operator
+        if algebra.ismatrix(op): # 0d: one matrix, and not a function of k
+            v = op
+            op = lambda m,k=None: v@m
+        if name=="valley": return op
         sz = get_sz(h) # sz matrix (not an Operator wrapper)
         return lambda m,k=None: op(m,k=k)@sz # return operator
     else:
@@ -654,8 +628,6 @@ def get_valley_layer(self,n=0,**kwargs):
     fac = bool_layer_array(self.geometry,n=n) # create array
     ht.geometry.sublattice = self.geometry.sublattice * fac
     return get_valley(ht,**kwargs) # return the valley operator
-
-operator_list = ["None","Sx","Sy","Sz","valley","sublattice","Berry","valleyberry","IPR","electron","hole","Bulk","Surface","xposition","yposition","zposition"]
 
 def get_layer(self,n=0):
    fac = bool_layer_array(self.geometry,n=n)
@@ -708,9 +680,9 @@ def get_site(H,index=0):
 def get_correlator_ij(H,i=0,j=0):
     """Return a projector for the correlator ij"""
     d = len(H.geometry.r)
-    m = np.zeros((d,d),dtype=np.complex128)
-    m[i,j] = 1.0 # set this to nonzero
-    # WARNING, this uses dense matrices
+    # one nonzero entry: sparse, a dense d x d matrix was 6 GB for 10^4
+    # spinful sites
+    m = csc(([1.0],([i],[j])),shape=(d,d),dtype=np.complex128)
     m = H.spinless2full(m) # as full matrix
     return Operator(m) # return operator
 

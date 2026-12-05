@@ -204,6 +204,19 @@ by the maintainer's choice. On the second branch it is still to be read.
     100 for `h.get_multildos()`. The maintainer left the KPM mean field out of the rule:
     it keeps `nk=8` for every cell, and a coarser default there would change the converged
     state of every supercell above 4 sites.
+23. (no old number, 5 December 2026) The operators that are not linear. "ipr", the Berry
+    operators and the velocity in 2D and 3D depend on the state they act on, and they were
+    built with `linear=True`. The Fermi surface in `mode="full"` and the kdos in
+    `mode="green"` applied them to the Green's function: on the honeycomb lattice "ipr"
+    gave 100487 against 51.5 with the eigenstates, and 1545 against 5.79 for the kdos. They
+    are now `linear=False`, the Fermi surface uses the eigenstates for them, and an
+    operator that is not linear raises when it is applied to a matrix of several columns.
+    Still open, found by reading and not run: `transporttk/dos.py` multiplies the operator
+    into the Green's function with `*`, which for an operator with no matrix ("unfold",
+    "ipr", the Berry operator) composes the two and returns an Operator, so the trace
+    after it cannot work. The LDOS routes, `green.py` and the BSE spectral weights were
+    not run with an operator that is not linear; the guard covers them only where they
+    call the operator on a matrix.
 
 ## Pending decisions
 

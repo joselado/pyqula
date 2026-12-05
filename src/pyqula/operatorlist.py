@@ -60,7 +60,8 @@ def _operators():
       "valley_y": lambda h,**kw: operators.get_valley_tauy(h,**kw),
       "valley_upper": lambda h,**kw: operators.get_valley_layer(h,n=-1),
       "valley_lower": lambda h,**kw: operators.get_valley_layer(h,n=0),
-      "ipr": lambda h,**kw: operators.ipr,
+      # sum |w|^4 times w depends on the state: not linear
+      "ipr": lambda h,**kw: operators.Operator(operators.ipr,linear=False),
       "potential": lambda h,**kw: operators.get_potential(h,**kw),
       # magnetization: the spin operator restricted to the electron sector
       "mx": lambda h,**kw: h.get_operator("sx")@h.get_operator("electron"),
@@ -110,6 +111,25 @@ def _singlet(h):
     return real_singlet(h)
 
 
+def _check_dimension(h,op,m):
+    """Return op, after checking that the matrix m it acts with has the
+    dimension of the Hamiltonian h. An operator built before
+    h.turn_spinful() or h.setup_nambu_spinor() keeps the old dimension,
+    and used to fail far away with a bare matmul dimension mismatch"""
+    intra = getattr(h,"intra",None)
+    if m is None or intra is None: return op # a function: nothing to check
+    n = intra.shape[0]
+    if tuple(m.shape)!=(n,n):
+        raise ValueError("the operator is a "+str(m.shape[0])+"x"+
+            str(m.shape[1])+" matrix, but the Hamiltonian has dimension "+
+            str(n)+" (has_spin="+str(h.has_spin)+", has_eh="+str(h.has_eh)+
+            "); an operator built before h.turn_spinful() or "
+            "h.setup_nambu_spinor() keeps the dimension of the Hamiltonian "
+            "it was built from, so build it again from the Hamiltonian as "
+            "it is now")
+    return op
+
+
 def get_operator_names():
     """Return the sorted list of the names accepted by get_operator"""
     return sorted(_operators())
@@ -120,15 +140,25 @@ def get_operator(self,name,**kwargs):
       from . import operators
       from . import potentials
       from .hamiltonians import Hamiltonian
-      if type(name) is operators.Operator: return name # return operator
+      if type(name) is operators.Operator: # return operator
+          return _check_dimension(self,name,name.matrix)
       if isinstance(name, Hamiltonian): # if input is an operator
+          _check_dimension(self,name,name.intra)
           return operators.Operator(name) # return operator
       if type(name) is potentials.Potential or callable(name):
           out = self.copy()*0. # initialize
-          out.add_onsite(name) # add onsite
+          try: out.add_onsite(name) # a function of the position
+          except Exception as e:
+              raise TypeError("a function passed as an operator is read as "
+                  "a function of the position, the onsite value at r, and "
+                  "calling it on the positions failed ("+type(e).__name__+
+                  ": "+str(e)+"); a function that acts on a wavefunction, "
+                  "f(w,k), has to be wrapped as operators.Operator(f)"
+                  ) from e
           return operators.Operator(out.intra,linear=True) # return operator
       from . import algebra
-      if algebra.ismatrix(name): return operators.Operator(name) # raw matrix
+      if algebra.ismatrix(name): # raw matrix
+          return operators.Operator(_check_dimension(self,name,name))
       if name is None: return None # return operator
       if name=="None": return None
       reg = _operators() # registry of named operators

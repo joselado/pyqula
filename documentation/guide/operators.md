@@ -84,7 +84,8 @@ for a spin-resolved spectral function.
 ## Listing the accepted names
 
 The `operator` argument accepts an operator object, a matrix, a Hamiltonian,
-a function of the position, or a name. Other arguments are also chosen by a
+a function of the position, or a name. A function that acts on the
+wavefunction, `f(w,k)`, is passed as `operators.Operator(f)`. Other arguments are also chosen by a
 name: the initial guess of a mean-field calculation (`mf=`), the pairing
 symmetry (`mode=` of `h.add_pairing()`), the labels of the high-symmetry
 k-points, and the quantities of `h.extract()`. If you do not remember a
@@ -489,6 +490,15 @@ and $0.05$, close to $1/40=0.025$, the value for a state spread over the
 close to $k=\pi$. Some points of this band have $0.5$ instead of $1$: the
 two edge states at the same energy are degenerate, and the
 diagonalization can mix them into a state that lives on both edges.
+
+Since the IPR is not linear, it acts on one eigenstate at a time. So it works
+with the methods that diagonalize $H(\mathbf k)$, such as `h.get_bands()`,
+`h.get_fermi_surface()` and `h.get_kdos_bands(mode="ED")`. A method that
+applies the operator to a Green's function instead, such as
+`h.get_kdos_bands(mode="green")`, raises a `ValueError`, because the IPR of
+a Green's function has no meaning. The same holds for the Berry curvature
+operator, which reads the energy of the state, and for the velocity in two
+and three dimensions, which is the modulus of $\langle \mathbf v\rangle$.
 
 ??? example "Code of this figure (documentation/figures/operators_ipr.py)"
 
