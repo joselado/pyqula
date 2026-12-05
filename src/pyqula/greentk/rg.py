@@ -235,6 +235,64 @@ def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e):
               dyson_tolerance))
 
 
+@jit(nopython=True, cache=True)
+def _positive_definite(m):
+    """Whether the Hermitian matrix m is positive definite: the Cholesky
+    factorization of m runs through, with every pivot positive, which is
+    the test np.linalg.cholesky makes in causality_ok"""
+    n = m.shape[0]
+    L = np.zeros((n,n),dtype=np.complex128)
+    for j in range(n):
+        d = m[j,j].real
+        for k in range(j): d -= (L[j,k]*np.conj(L[j,k])).real
+        if not d>0.: return False # also False for a NaN
+        L[j,j] = np.sqrt(d)
+        for i in range(j+1,n):
+            x = m[i,j]
+            for k in range(j): x -= L[i,k]*np.conj(L[j,k])
+            L[i,j] = x/L[j,j]
+    return True
+
+
+@jit(nopython=True, cache=True)
+def _causal_shifted(g,sign,tol):
+    """causality_ok of one matrix: sign*i(g - g^dag) + tol*scale is positive
+    definite"""
+    n = g.shape[0]
+    scale = max(np.max(np.abs(g)),1.)
+    m = sign*1j*(g-np.conj(g).T)
+    for i in range(n): m[i,i] += tol*scale
+    return _positive_definite(m)
+
+
+@jit(nopython=True, cache=True)
+def _accept_jit(g_bulk,g_surf,intra,inter,e,tol):
+    """The check of _fix_green_renormalization when it accepts, compiled:
+    True when the surface Dyson residual is below tol and both Green's
+    functions have the causality of their delta (none is asked when intra
+    is not Hermitian, _causal_sign). It only accepts: on False the Python
+    check runs, so the two can differ only by roundoff at the threshold.
+    For a small lead the Python check is some twenty numpy calls, which
+    cost more than the decimation itself"""
+    n = intra.shape[0]
+    m = e - intra - inter@g_surf@np.ascontiguousarray(np.conj(inter).T)
+    r = m@g_surf
+    for i in range(n): r[i,i] -= 1.
+    res = np.max(np.abs(r))
+    if not res<tol: return False
+    # _causal_sign: np.allclose(intra, intra^dag), its default tolerances
+    hermitian = True
+    for i in range(n):
+        for j in range(n):
+            b = np.conj(intra[j,i])
+            if not abs(intra[i,j]-b)<=1e-8+1e-5*abs(b): hermitian = False
+    if not hermitian: return True # no causality is required
+    d = e[0,0].imag
+    if d==0.: return True
+    sign = 1. if d>0. else -1.
+    return _causal_shifted(g_surf,sign,tol) and _causal_shifted(g_bulk,sign,tol)
+
+
 default_delta = 0.001 # the broadening of every backend when none is given
 
 
@@ -372,7 +430,10 @@ def green_renormalization_jit(intra,inter,energy=0.0,delta=default_delta,
     # so the check below decides; 2: nothing finite left. As the Python loop
     if status==2 or (status==1 and truncate): raise _diverged(ite,energy,delta)
     if truncate: return g_bulk,g_surf # deliberately unconverged, do not fix
-    # same validity check as the pure Python path, so the two agree
+    # the usual case, compiled; anything else goes through the same
+    # validity check as the pure Python path, so the two agree
+    if status==0 and _accept_jit(g_bulk,g_surf,intra,inter,e,dyson_tolerance):
+        return g_bulk,g_surf
     return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e)
 
 

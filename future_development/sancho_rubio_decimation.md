@@ -28,6 +28,15 @@ semi-infinite 1D lead. Transport, the embedding and every `green_kchain` call go
 - The causality check first tries a Cholesky factorization of i(g-g^dagger), shifted by the
   tolerance. The eigenvalues are computed only when the factorization fails, so the check
   is cheaper in the common case and gives the same verdict.
+- The numba backend checks its result with a compiled copy of that check (`_accept_jit`):
+  the same Dyson residual, the same Hermiticity test of the onsite block, and the
+  causality test through a Cholesky factorization written in the kernel. It only accepts.
+  When it does not accept, the Python check runs as before, so the two can differ only by
+  roundoff at the threshold. On 1512 decimations of random, advanced and non-Hermitian leads
+  the two gave the same decision every time. For a small lead the Python check was some
+  twenty numpy calls on 2x2 matrices, and cost more than the decimation itself.
+- `green_kchain` detects the range of the hoppings once and passes it to `kchain`, which
+  detected it a second time.
 
 ## What was measured
 
@@ -43,11 +52,19 @@ by 1.4e-11 on one node and by 0 on another, which is roundoff amplified by 1/del
 comparison of the old and new code over random leads, five broadenings and eight energies
 gave the same numbers bit for bit, except for the intended changes above.
 
+The compiled check and the single range detection were measured on another node of the
+same cluster, against the code before them, with the same results bit for bit. The embedded
+density matrix of the square metal at onsite 0.37 goes from 1.44 to 0.67 s, the Nambu
+square from 1.63 to 0.88 s, the gapped honeycomb from 0.92 to 0.42 s, and the honeycomb
+supercell with Rashba coupling from 2.7 to 1.7 s. A dI/dV sweep does not change, since the
+S-matrix does not go through this check.
+
 ## What is left
 
 - The first numba call in a fresh interpreter compiles the kernel. With the on-disk cache
-  (`cache=True`) it takes 0.14 s. On an install where the package folder is not writable
-  the cache cannot be written, and every new interpreter pays the full compile. This was
-  not measured.
+  (`cache=True`) it takes 0.14 s on the workstation and 0.6 s on a cluster node. With an
+  empty cache the first decimation takes 9.2 s on a cluster node, 1.1 s of it for the
+  compiled check. On an install where the package folder is not writable numba falls back
+  to a cache in the home folder; an install where neither is writable was not tried.
 - For leads of dimension 64 and above the time is in the dense products and solves, and
   numba does not help. A faster lead there needs a smaller lead cell, not a faster loop.

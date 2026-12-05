@@ -15,9 +15,10 @@ from ..geometrytk.bloch import bloch_phases
 #  return (ons,hop)
 
 
-def kchain(h,**kwargs):
-    """Return the onsite, t1 and t2"""
-    nn = detect_longest_hopping(h) # once, it reads every hopping
+def kchain(h,nn=None,**kwargs):
+    """Return the onsite, t1 and t2. nn is detect_longest_hopping(h), when
+    the caller already has it"""
+    if nn is None: nn = detect_longest_hopping(h) # once, it reads every hopping
     if nn==1:
         check_dagger_pairs(h) # what kchain_NN takes for granted
         return kchain_NN(h,**kwargs) # only NN coupling

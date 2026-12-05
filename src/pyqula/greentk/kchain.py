@@ -26,9 +26,9 @@ def green_kchain(h,**kwargs):
 #    return green_kchain_LR(h,**kwargs)  # return green function
     nn = detect_longest_hopping(h) # once, it reads every hopping
     if nn==1: # only NN
-        return green_kchain_NN(h,**kwargs)  # return green function
+        return green_kchain_NN(h,nn=nn,**kwargs)  # return green function
     elif nn==2: # up to NNN
-        return green_kchain_NNN(h,**kwargs)  # return green function
+        return green_kchain_NNN(h,nn=nn,**kwargs)  # return green function
     else: # generic case
         return green_kchain_LR(h,**kwargs)  # return green function
 
@@ -41,10 +41,11 @@ def resolve_hs(hs,k):
     else: return hs # a matrix, or None
 
 
-def green_kchain_NNN(H,k=[0.,0.,0.],hs=None,**kwargs):
+def green_kchain_NNN(H,k=[0.,0.,0.],hs=None,nn=None,**kwargs):
     """Return Green function when there is long range hopping"""
     from ..htk.kchain import detect_longest_hopping
-    if detect_longest_hopping(H)>2: raise NotImplementedError("Not implemented beyond next-nearest-neighbor hopping")
+    if nn is None: nn = detect_longest_hopping(H)
+    if nn>2: raise NotImplementedError("Not implemented beyond next-nearest-neighbor hopping")
     from ..htk.kchain import kchain_NNN # extract up to NNN
     (ons,t1,t2) = kchain_NNN(H,k=k) # return the three matrices
     from ..greentk.dyson import dysonNNN
