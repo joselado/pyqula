@@ -42,6 +42,10 @@ class Geometry:
         self.supercell_matrix = None # integer matrix M, if built via get_supercell(M)
         self.supercell_replica = None # per-atom replica vector n in Z^3, if built via get_supercell(M)
         self.supercell_primal_index = None # per-atom primal-cell atom index, if built via get_supercell(M)
+        # the same record with respect to the cells this one was built from
+        # in turn, a list of (M,replica,primal index), for a supercell of a
+        # supercell (supercell.compose_supercell_records)
+        self.supercell_ancestor_records = None
         self.lattice_name = "" # lattice name
         self.atoms_names = [] # no name for the atoms
         self.atoms_have_names = False # atoms do not have names
@@ -581,7 +585,25 @@ read_xyz = readgeometry.read_xyz
 
 
 def get_supercell(self,nsuper,store_primal=False):
-    """Creates a supercell"""
+    """Creates a supercell.
+
+    store_primal=True keeps the geometry asked about as the primal
+    geometry of the supercell, the cell an unfolding goes back to. A
+    geometry that is already a supercell with its primal geometry keeps
+    that one instead, so a supercell of a supercell unfolds to the first
+    cell: its record is composed through both steps, with M = M2 M1."""
+    from .unfolding import recorded_map
+    if store_primal and getattr(self,"primal_geometry",None) is not None:
+        if recorded_map(self,self.primal_geometry) is not None:
+            store_primal = False # the supercell inherits that primal cell
+    s = _get_supercell(self,nsuper,store_primal=store_primal)
+    if self.dimensionality>0: # the record of s through the cells of self
+        supercelltk.compose_supercell_records(self,s)
+    return s
+
+
+def _get_supercell(self,nsuper,store_primal=False):
+    """Creates a supercell, see get_supercell"""
     from .checkclass import number2array
     if store_primal: # store the primal geometry, on the supercell only
         # the builders below copy the geometry they are given, primal

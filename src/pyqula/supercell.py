@@ -204,6 +204,37 @@ def record_diagonal_supercell(go,nc,n1,n2,n3):
   go.supercell_primal_index = primal
 
 
+def compose_supercell_records(g,go):
+  """Given the supercell go built from the geometry g, record go with
+  respect to every cell that g is itself a supercell of. An atom of go is
+  a copy of the atom q of g in its cell m, with A_go = M2 A_g, and the atom
+  q of g a copy of the atom p of an earlier cell in its cell n, with
+  A_g = M1 A_0, so the atom of go is a copy of p in the cell n + m M1, and
+  A_go = M2 M1 A_0. Each record is checked against positions before it is
+  used (unfolding.describes_supercell), so a stale one costs nothing"""
+  M2 = getattr(go,"supercell_matrix",None)
+  m = getattr(go,"supercell_replica",None)
+  q = getattr(go,"supercell_primal_index",None)
+  go.supercell_ancestor_records = None
+  if M2 is None or m is None or q is None: return
+  parents = [] # the records of g, its own one first
+  rec = (getattr(g,"supercell_matrix",None),
+         getattr(g,"supercell_replica",None),
+         getattr(g,"supercell_primal_index",None))
+  if all(x is not None for x in rec): parents.append(rec)
+  parents += list(getattr(g,"supercell_ancestor_records",None) or [])
+  M2 = np.array(M2,dtype=int) ; m = np.array(m,dtype=int)
+  q = np.array(q,dtype=int)
+  out = []
+  for (M1,n1,p1) in parents:
+    M1 = np.array(M1,dtype=int) ; n1 = np.array(n1,dtype=int)
+    p1 = np.array(p1,dtype=int)
+    if len(n1)!=len(g.r) or len(p1)!=len(g.r): continue # describes others
+    out.append((M2@M1,n1[q] + m@M1,p1[q]))
+  if out: go.supercell_ancestor_records = out
+
+
+
 def replicate3d(rs,a1,a2,a3,n1,n2,n3):
     nc = len(rs)
     ro = np.zeros((n1*n2*n3*nc,3)) # allocate output array

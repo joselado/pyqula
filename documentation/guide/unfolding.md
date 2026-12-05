@@ -108,6 +108,23 @@ kpath = gs.get_unfolded_kpath(nk=200) # primitive k-path, in supercell coordinat
 (k,e,d) = h.get_kdos_bands(operator="unfold",delta=1e-1,kpath=kpath) # unfolded weight
 ```
 
+A supercell of a supercell unfolds to the first cell. The second supercell
+keeps the primitive geometry of the first one, and the matrices of the two
+steps multiply, $M=M_2M_1$:
+
+```python
+from pyqula import geometry
+g = geometry.honeycomb_lattice() # primitive geometry
+g1 = g.get_supercell(2,store_primal=True) # 2x2 supercell, keeping the primitive cell info
+g2 = g1.get_supercell([[2,1,0],[-1,2,0],[0,0,1]]) # supercell of the supercell, 20 primitive cells
+h = g2.get_hamiltonian() # Hamiltonian of the supercell
+kpath = g2.get_unfolded_kpath(nk=200) # primitive k-path, in supercell coordinates
+(k,e,d) = h.get_kdos_bands(operator="unfold",delta=1e-1,kpath=kpath) # unfolded weight
+```
+
+The unfolded weight is the same as for the primitive cell, with $N_c=20$.
+The same holds for `h.get_supercell(M)` of a supercell Hamiltonian.
+
 Nothing in the formula above depends on the dimension, so it works in the
 same way for a chain, a two-dimensional lattice and a three-dimensional
 crystal:
@@ -132,7 +149,10 @@ weight $8=N_c$: it goes from $6t$ at $\Gamma$ to $2t$ at X, $-2t$ at M, back
 to $6t$ at $\Gamma$ and to $-6t$ at R, which is the band
 $2t(\cos k_x+\cos k_y+\cos k_z)$ of the primitive cell. The other bands are
 the folded copies, with zero weight. Between X and M the band is degenerate
-with a folded copy, and the weight is shared between the two.
+with a folded copy. The weight is not shared between the two: the state with
+the momentum of the primitive cell takes the full weight 8, and the copy
+takes zero. Inside a degenerate level the states are the eigenstates of the
+operator, see [Operators](operators.md#operators-on-degenerate-states).
 
 ??? example "Code of this figure (documentation/figures/unfolding_general.py)"
 

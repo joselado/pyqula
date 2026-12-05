@@ -1,17 +1,19 @@
-"""Four public entry points that could not run at all: two that called
-exit() -- which kills the caller's interpreter with no traceback and no
-failing status, so a script simply stops -- and two that raised NameError
-on an undefined name before reaching anything they meant to do.
+"""Public entry points that could not run at all: two that called exit()
+-- which kills the caller's interpreter with no traceback and no failing
+status, so a script simply stops -- and one that raised NameError on an
+undefined name before reaching anything it meant to do. The fourth, the
+stub unfolding.unfolded_bands, was removed with the rest of the dead code
+of unfolding.py.
 
-These live here rather than in tests/algebra, tests/energetics or a
-tests/unfolding of their own because the code they cover is spread over
-four modules with no single matching topic directory.
+These live here rather than in tests/algebra or tests/energetics because
+the code they cover is spread over modules with no single matching topic
+directory.
 """
 
 import numpy as np
 import pytest
 
-from pyqula import geometry, algebra, specialhamiltonian, unfolding
+from pyqula import geometry, algebra, specialhamiltonian
 from pyqula.energeticstk.alloytk import Alloy
 
 
@@ -47,17 +49,6 @@ def test_spectral_gap_enlarges_the_window():
     # first pass finds no valence state and the fallback has to fire
     assert np.min(algebra.smalleig(m, numw=10)) > 0.
     assert abs(algebra.spectral_gap(m) - (80. + 1.)) < 1e-8
-
-
-def test_unfolded_bands_says_it_is_not_implemented():
-    """unfolded_bands is a stub, but line 13 read an unbound name, so it
-    raised NameError inside the k-loop instead of the NotImplementedError
-    it carries at the bottom."""
-    g = geometry.chain()
-    hp = g.get_hamiltonian(has_spin=False)
-    hf = g.supercell(3).get_hamiltonian(has_spin=False)
-    with pytest.raises(NotImplementedError):
-        unfolding.unfolded_bands(hf, hp, [np.array([0.1, 0., 0.])])
 
 
 def test_triangular_pi_flux_returns_without_printing(capsys):

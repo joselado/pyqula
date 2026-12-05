@@ -21,6 +21,11 @@ def keep_supercell_record(g,go,keep):
     drop_supercell_record(go) ; return
   go.supercell_replica = rep[keep]
   go.supercell_primal_index = pri[keep]
+  ancestors = [] # the records with respect to the earlier cells
+  for (M,arep,apri) in (getattr(g,"supercell_ancestor_records",None) or []):
+    if len(arep)==len(g.r) and len(apri)==len(g.r):
+      ancestors.append((M,np.array(arep)[keep],np.array(apri)[keep]))
+  go.supercell_ancestor_records = ancestors if ancestors else None
 
 
 def drop_supercell_record(go):
@@ -29,6 +34,7 @@ def drop_supercell_record(go):
   go.supercell_matrix = None
   go.supercell_replica = None
   go.supercell_primal_index = None
+  go.supercell_ancestor_records = None
 
 
 def remove(g,l):

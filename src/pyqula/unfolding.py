@@ -1,49 +1,7 @@
 # routines to perform unfolding of the Brillouin zone
 
 import numpy as np
-from scipy.linalg import eigh
-from .algebra import dagger, inv
-
-def unfolded_bands(hfol,hprim,kpath,inds_super=[]):
-  """ Save in file unfolded band structure"""
-  # the body of this stub read an unbound name in its first lines, so
-  # every call raised NameError inside the k-loop instead of this
-  raise NotImplementedError("unfolded_bands is not implemented; use the "
-          "unfold operator (see bloch_projector) instead")
-
-
-
-
-def perturb_bands(hprim,hper,kpath,inds_super=[]):
-  """ Save in file perturbed band structure"""
-  hkprim = hprim.get_hk_gen() # generator
-  for k in kpath: # loop over kpoints
-    kprim = k/3.
-    hp = hkprim(k) # get matrix
-    (ep,wfp) = eigh(hp) # eigenvalues and eigenvectors 
-    wfp = wfp.transpose() # transpose eigenvectors
-    # now calculate eigenfunctions in a supercell
-    wfs = [] # wavefunction of the supercell
-    for w in wfp: # loop over functions
-      wlist = [] # create empty list
-      for ix in range(inds_super[0]): # loop over ix
-        for iy in range(inds_super[1]):  # loop over iy
-          for iz in range(inds_super[2]):  # loop over iz
-            phi = k.dot(np.array([ix,iy,iz])) # phase
-            wj = w*np.exp(1j*np.pi*phi) # wavefunction
-            wlist.append(wj) # append to the list
-      wfs.append(np.concatenate(wlist)) # add this wave to the list
-   # now apply perturbation theory
-    vm = np.zeros((len(wfs),len(wfs)),dtype=np.complex128) # perturbation
-    for iw in wfs:
-      for jw in wfs:
-        iw = np.array(iw)
-        jw = dagger(np.array(jw))
-        vaw = iw@hper@jw # matrix element
-  
-    raise NotImplementedError("perturb_bands is not implemented")
-
-
+from .algebra import inv
 
 def bloch_projector(h,g0=None,envelope=None):
     """Given a certain Hamiltonian and minimal geometry, return
@@ -190,32 +148,132 @@ def get_supercell_map(g,g0):
     n in Z^3 and the index of the primal atom it is a copy of.
 
     Every supercell builder records this at construction time, which is
-    exact and costs nothing. The record is checked against g0 before it
-    is used, since it travels with the geometry through Geometry.copy()
-    and a geometry can be assembled in ways that leave it behind; when it
-    does not describe g in terms of *this* g0, the map is rebuilt by
-    matching positions instead.
+    exact and costs nothing, and a supercell of a supercell also keeps the
+    record with respect to the earlier cells (see recorded_map). A record
+    is checked against g0 before it is used, since it travels with the
+    geometry through Geometry.copy() and a geometry can be assembled in
+    ways that leave it behind; when none describes g in terms of *this*
+    g0, the map is read from the lattice vectors and the positions
+    instead, see get_lattice_map.
 
     A finite geometry (a flake) is not a supercell: M is the identity, and
     the map comes from the positions alone, see get_flake_map."""
     if g.dimensionality==0: # a flake cut from the primal lattice
         replicas,primal_indices = get_flake_map(g,g0)
         return np.identity(3,dtype=int),replicas,primal_indices
-    M = getattr(g,"supercell_matrix",None)
-    replicas = getattr(g,"supercell_replica",None)
-    primal_indices = getattr(g,"supercell_primal_index",None)
-    if M is not None and replicas is not None and primal_indices is not None:
+    out = recorded_map(g,g0)
+    if out is not None: return out
+    return get_lattice_map(g,g0) # no usable record
+
+
+
+def recorded_map(g,g0):
+    """The recorded (M,replicas,primal_indices) of g that describes it in
+    terms of g0, or None: the record of the last supercell step first,
+    then the ones composed through the earlier steps"""
+    records = [(getattr(g,"supercell_matrix",None),
+                getattr(g,"supercell_replica",None),
+                getattr(g,"supercell_primal_index",None))]
+    records += list(getattr(g,"supercell_ancestor_records",None) or [])
+    for (M,replicas,primal_indices) in records:
+        if M is None or replicas is None or primal_indices is None: continue
         M = np.array(M,dtype=int)
         replicas = np.array(replicas,dtype=int)
         primal_indices = np.array(primal_indices,dtype=int)
         if describes_supercell(g,g0,replicas,primal_indices):
             return M,replicas,primal_indices
-    # no usable record, fall back to matching positions against an ideal
-    # supercell of g0 (this also covers supercells with atoms removed)
-    from .supercell import infer_supercell
-    nsuper = infer_supercell(g,g0) # guess the diagonal supercell
-    replicas,primal_indices = get_replica_map(g,g0,nsuper)
-    return np.diag(nsuper),replicas,primal_indices
+    return None
+
+
+
+def get_lattice_map(g,g0):
+    """Given a periodic geometry g whose lattice vectors are integer
+    combinations of those of g0, A = M A0, return (M,replicas,
+    primal_indices) from the lattice vectors and the positions alone,
+    for a geometry that carries no record of how it was built. M can be
+    any integer matrix, diagonal or not, and atoms can be missing (a
+    vacancy), see match_lattice_sites"""
+    d = g0.dimensionality
+    if g.dimensionality!=d:
+        raise ValueError("unfolding: the geometry is "+str(g.dimensionality)
+                +"-dimensional and the primitive geometry g0 is "+str(d)
+                +"-dimensional; unfolding needs a supercell of g0")
+    A = np.array([g.a1,g.a2,g.a3]).real[:d] # lattice vectors, as rows
+    A0 = np.array([g0.a1,g0.a2,g0.a3]).real[:d]
+    Md = A@np.linalg.pinv(A0) # A = Md A0, if A is in the lattice of g0
+    tol = 1e-5*max(1.,np.max(np.abs(A0))) # relative to the cell size
+    if (np.max(np.abs(Md@A0 - A))>tol or
+            np.max(np.abs(Md - np.round(Md)))>1e-5 or
+            abs(np.linalg.det(np.round(Md)))<0.5):
+        raise ValueError("unfolding: the lattice vectors of the geometry, "
+                +str(np.round(A,6).tolist())+", are not integer "
+                "combinations of those of the primitive geometry g0, "
+                +str(np.round(A0,6).tolist())+", A = M A0 with M = "
+                +str(np.round(Md,6).tolist())+", so it is not a supercell "
+                "of g0")
+    M = np.identity(3,dtype=int)
+    M[:d,:d] = np.round(Md).astype(int)
+    out = match_lattice_sites(g.r,g0)
+    if out is None:
+        raise ValueError("unfolding: the sites of the geometry are not "
+                "copies of the sites of the primitive geometry g0 by a "
+                "lattice vector, up to one rigid shift; check that g0 is "
+                "the cell the supercell was built from, and that no site "
+                "was displaced (removed sites are fine)")
+    replicas,primal_indices = out
+    ncells = int(round(abs(np.linalg.det(M))))
+    # two sites that are copies of the same primal site in the same cell
+    # of the supercell, the replica taken modulo the supercell lattice
+    Md = M[:d,:d].astype(float)
+    f = replicas[:,:d]@np.linalg.inv(Md) # in units of the supercell
+    red = replicas[:,:d] - np.round(np.floor(f+1e-9)@Md).astype(int)
+    keys = np.concatenate([red,primal_indices[:,None]],axis=1)
+    if len(np.unique(keys,axis=0))!=len(keys) or \
+            len(g.r)>ncells*len(g0.r):
+        raise ValueError("unfolding: the geometry has "+str(len(g.r))+
+                " sites, and some of them are copies of the same site of "
+                "the primitive geometry g0 in the same cell, while a "
+                "supercell of M = "+str(M.tolist())+" holds at most "
+                +str(ncells*len(g0.r))+"; check for duplicated sites")
+    return M,replicas,primal_indices
+
+
+
+def match_lattice_sites(r,g0):
+    """Given positions r and a periodic geometry g0, return (replicas,
+    primal_indices) such that r_i = r0[primal_i] + n_i@A0 + s for one rigid
+    shift s shared by all the sites, or None if there is no such map. The
+    shift is unknown (a supercell or a flake is usually centered), so it
+    is fixed by the first site, trying each primal site for it until
+    every site finds its place. A replica vector is only defined up to a
+    global one, which changes the Bloch states by a global phase and
+    nothing else. The sites are matched in chunks, so the memory stays
+    bounded for a large supercell"""
+    d = g0.dimensionality
+    r = np.array(np.real(r),dtype=float) # positions to match
+    r0 = np.array(g0.r.real,dtype=float) # positions in the primal cell
+    A0 = np.array([g0.a1,g0.a2,g0.a3]).real[:d] # the real lattice vectors
+    pinv = np.linalg.pinv(A0) # x = n@A0, so n = x@pinv
+    tol = 1e-5*max(1.,np.max(np.abs(A0))) # relative to the cell size
+    if len(r)==0: return None
+    chunk = max(1,int(2e6)//max(1,len(r0))) # sites per chunk
+    for a0 in range(len(r0)): # primal site that the first site is a copy of
+        s = r[0] - r0[a0] # candidate rigid shift
+        replicas = np.zeros((len(r),3),dtype=int)
+        primal_indices = np.zeros(len(r),dtype=int)
+        found = True
+        for i0 in range(0,len(r),chunk):
+            x = r[i0:i0+chunk,None,:] - s - r0[None,:,:] # (site,primal,3)
+            n = np.round(x@pinv) # nearest lattice vector
+            res = np.max(np.abs(x - n@A0),axis=2) # distance to it
+            ok = res<tol # where the site can be this primal site
+            if not np.all(np.sum(ok,axis=1)==1): # not one single place
+                found = False ; break
+            p = np.argmax(ok,axis=1)
+            primal_indices[i0:i0+chunk] = p
+            replicas[i0:i0+chunk,:d] = n[np.arange(len(p)),p].astype(int)
+        if found: return replicas,primal_indices
+    return None
 
 
 
@@ -224,37 +282,19 @@ def get_flake_map(g,g0):
     primal geometry g0, return (replicas,primal_indices): per atom of g,
     the replica vector n in Z^3 and the index of the primal atom it is a
     copy of, so that r_i = r0[primal_i] + n_i@A0 + s for one rigid shift s
-    shared by all the atoms. The shift is unknown (a flake is usually
-    centered), so it is fixed by the first atom, trying each primal atom
-    for it until every atom of g finds its place. A replica vector is only
-    defined up to a global one, which changes the Bloch states by a global
-    phase and nothing else."""
-    d = g0.dimensionality
-    if d==0:
+    shared by all the atoms, see match_lattice_sites"""
+    if g0.dimensionality==0:
         raise ValueError("unfolding a finite system needs the periodic "
                 "primitive geometry g0 it was cut from, the one given is "
                 "itself finite")
-    r = np.array(g.r.real,dtype=float) # positions of the flake
-    r0 = np.array(g0.r.real,dtype=float) # positions in the primal cell
-    A0 = np.array([g0.a1,g0.a2,g0.a3]).real[:d] # the real lattice vectors
-    pinv = np.linalg.pinv(A0) # x = n@A0, so n = x@pinv
-    tol = 1e-5*max(1.,np.max(np.abs(A0))) # relative to the cell size
-    for a0 in range(len(r0)): # primal atom that the first atom is a copy of
-        s = r[0] - r0[a0] # candidate rigid shift
-        x = r[:,None,:] - s - r0[None,:,:] # (atom,primal atom,3)
-        n = np.round(x@pinv) # nearest lattice vector
-        res = np.max(np.abs(x - n@A0),axis=2) # distance to it
-        ok = res<tol # where the atom can be this primal atom
-        if np.all(np.sum(ok,axis=1)==1): # every atom finds a single place
-            primal_indices = np.argmax(ok,axis=1)
-            replicas = np.zeros((len(r),3),dtype=int)
-            replicas[:,:d] = n[np.arange(len(r)),primal_indices].astype(int)
-            return replicas,primal_indices
-    raise ValueError("unfolding: the sites of this finite system are not "
-            "copies of the sites of the primitive geometry g0 by a lattice "
-            "vector, up to one rigid shift; check that the flake was cut "
-            "from the lattice of g0 without being rotated, strained or "
-            "relaxed")
+    out = match_lattice_sites(g.r,g0)
+    if out is None:
+        raise ValueError("unfolding: the sites of this finite system are "
+                "not copies of the sites of the primitive geometry g0 by a "
+                "lattice vector, up to one rigid shift; check that the "
+                "flake was cut from the lattice of g0 without being "
+                "rotated, strained or relaxed")
+    return out
 
 
 
@@ -293,43 +333,6 @@ def decompose_supercell_index(inds,nc,nsuper):
     l = t%n3 ; t = t//n3 # replica along a3
     j = t%n2 ; i = t//n2 # replica along a2 and a1
     return np.stack([i,j,l],axis=-1),k
-
-
-
-def get_replica_map(g,g0,nsuper):
-    """Given a geometry g that is a supercell of the primal geometry g0
-    (possibly with some atoms removed), match every remaining atom to its
-    primal replica index (n1,n2,n3) and its primal atom index, by
-    comparing positions against an ideal, defect-free supercell built
-    with the same g0 and nsuper. This sidesteps having to invert
-    fractional coordinates (which would have to account for the arbitrary
-    centering shift that get_supercell applies), since the ideal
-    supercell is built with the exact same deterministic construction
-    routine, so atoms that survived removal keep bit-identical
-    positions."""
-    from scipy.spatial import cKDTree
-    nc = len(g0.r) # number of atoms in the primal cell
-    g_ideal = g0.get_supercell(nsuper) # ideal, defect-free supercell
-    tree = cKDTree(g_ideal.r.real)
-    dists,inds = tree.query(g.r.real) # match each atom
-    tol = 1e-6 # fallback tolerance, if there is no neighbor to scale it by
-    if len(g_ideal.r)>1: # scale the tolerance by the nearest-neighbor distance
-        dnn,_ = tree.query(g_ideal.r.real,k=2) # distances to self and to the NN
-        nn_dists = dnn[:,-1] # distance to the actual nearest neighbor
-        nn_dists = nn_dists[np.isfinite(nn_dists)&(nn_dists>0)]
-        if len(nn_dists)>0: tol = 0.1*np.min(nn_dists) # tolerance
-    if np.any(dists>tol):
-        raise ValueError("unfolding: could not match "+
-            str(int(np.sum(dists>tol)))+" supercell atom(s) to the "
-            "ideal primal supercell (tolerance "+str(tol)+"). Check "
-            "that g0 and the inferred supercell size correspond to "
-            "how this supercell was built, and that atoms were "
-            "removed (not displaced).")
-    if len(np.unique(inds))!=len(inds):
-        raise ValueError("unfolding: several supercell atoms matched "
-            "the same primal-cell replica site; check for duplicated "
-            "or coincident atom positions in the supercell geometry.")
-    return decompose_supercell_index(inds,nc,nsuper)
 
 
 

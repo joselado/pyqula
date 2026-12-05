@@ -62,7 +62,8 @@ Optional arguments
 
 - store_primal=False: keep the primitive geometry inside the supercell. It
   is needed to unfold the bands with `operator="unfold"` (see
-  [Band unfolding](unfolding.md))
+  [Band unfolding](unfolding.md)). A supercell of a supercell keeps the
+  primitive geometry of the first one, so it unfolds to the first cell
 
 For a 2D geometry, a non-integer `nsuper` gives a supercell whose area is
 `nsuper`$^2$ times the primitive one, so `np.sqrt(3)` gives the
