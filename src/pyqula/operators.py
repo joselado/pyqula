@@ -44,10 +44,18 @@ class Operator():
         # projector has one, see unfolding.bloch_projector). A copy keeps
         # it; a product or a sum, built out of a copy below, drops it
         self.factor = None
+        # whether the function, applied to an N x r block, acts on each of
+        # its columns, so that the expectation values of a whole set of
+        # eigenvectors take one call (expectation_columns). A function
+        # given by the user may be written for a single state, w*v with a
+        # vector w of site weights, which on a square block would scale
+        # the columns instead of the rows, so it is False for it
+        self.columns = False
         if algebra.ismatrix(m):
             self.m = lambda v,k=None: m@v # create dummy function
             self.matrix = m
             self.linear = True
+            self.columns = True
         elif type(m)==Operator: 
             self.m = m.m
             self.linear = m.linear
@@ -55,8 +63,10 @@ class Operator():
             self.level_basis = m.level_basis
             self.matrix = m.matrix
             self.factor = m.factor # the same operator, the same factor
+            self.columns = m.columns
         elif isinstance(m, numbers.Number): 
             self.m = lambda v,k=None: m*v
+            self.columns = True
         elif callable(m): 
             self.m = m # as function (assume k is a keyword)
         elif isinstance(m, Hamiltonian): # Hamiltonian type
@@ -73,6 +83,7 @@ class Operator():
                 return last[0][1]@v
             self.m = apply_hk
             self.linear = True
+            self.columns = True
         else: 
             raise TypeError("an Operator must be built from a matrix, another "
                     "Operator, a number, a callable, or a Hamiltonian, and "
@@ -98,6 +109,7 @@ class Operator():
                 out.m = lambda v,k=None,e=None: self._apply(
                         a._apply(v,k,e),k,e)
             out.linear = self.linear and a.linear
+            out.columns = self.columns and a.columns
             return out
         elif algebra.ismatrix(a): # matrix type
             if self.matrix is not None: # return a matrix
@@ -149,6 +161,7 @@ class Operator():
                 out.m = lambda v,k=None,e=None: (self._apply(v,k,e)
                         + a._apply(v,k,e))
             out.linear = self.linear and a.linear
+            out.columns = self.columns and a.columns
             return out
         else:
             return self + Operator(a) # convert to operator
@@ -218,6 +231,19 @@ class Operator():
         else:
             raise NotImplementedError("only a linear operator with a matrix "
                     "representation can be inverted")
+    def expectation_columns(self,W,k=None):
+        """Re <w|O|w> for every column w of W, the eigenvectors of one
+        kpoint. An operator with a matrix, or a linear one whose function
+        acts on the columns of a block (the unfolding projector), takes one
+        product for all of them; any other one, an energy-dependent or a
+        non-linear one, or a function given by the user, one state at a
+        time"""
+        W = np.asarray(W)
+        if self.matrix is not None: OW = self.matrix@W
+        elif self.linear and self.columns and not self.energy_dependent:
+            OW = self(W,k=k)
+        else: return np.array([np.real(self.braket(w,k=k)) for w in W.T])
+        return np.real(np.sum(np.conjugate(W)*np.asarray(OW),axis=0))
     def braket(self,w,**kwargs):
         """Compute an expectation value"""
         wi = self(w,**kwargs) # apply the operator

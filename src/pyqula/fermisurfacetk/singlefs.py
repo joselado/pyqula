@@ -148,17 +148,14 @@ def _lorentzian(es,energies,delta):
 
 def _eigen_batched(h,ks,energies,delta,operator):
     """mode="eigen": diagonalize H(k) in batches of kpoints with the numba
-    kernel, and weight every state with the operator. An operator with a
-    matrix is applied to the whole batch at once; any other one, the
-    unfolding projector or a non-linear operator, state by state with its
-    braket, as get_bands does"""
+    kernel, and weight every state with the operator, all the states of a
+    kpoint at once when the operator allows it (see
+    Operator.expectation_columns), as get_bands does"""
     from ..htk.eigenvectors import peigvalsh_bloch, peigh_bloch
     hk_gen = h.get_hk_gen() # gets the function to generate h(k)
     n = h.intra.shape[0] # dimension of H(k)
     # keep the eigenvectors of one batch near 1e7 complex numbers
     batch_size = max(1,min(64,int(1e7)//(n*n)))
-    matrix = None
-    if operator is not None: matrix = operator.get_matrix(required=False)
     kdos = np.zeros((len(ks),len(energies)),dtype=np.float64)
     for i0 in range(0,len(ks),batch_size): # loop over batches of kpoints
         kbatch = ks[i0:i0+batch_size]
@@ -171,15 +168,10 @@ def _eigen_batched(h,ks,energies,delta,operator):
             ws = np.zeros(es.shape)
             for ib in range(len(kbatch)):
                 v = vs[ib]
-                if matrix is not None: # the whole set of states at once
-                    ws[ib] = np.sum(np.conjugate(v)*(matrix@v),axis=0).real
-                else: # an operator known only by its action
-                    if not operator.linear: # see _weight_function
-                        v = degenerate.resolve([operator],es[ib],v,
-                                k=kbatch[ib])
-                    for j in range(n):
-                        ws[ib,j] = np.real(operator.braket(v[:,j],
-                                k=kbatch[ib]))
+                if not operator.linear: # see _weight_function
+                    v = degenerate.resolve([operator],es[ib],v,
+                            k=kbatch[ib])
+                ws[ib] = operator.expectation_columns(v,k=kbatch[ib])
         kdos[i0:i0+len(kbatch)] = np.einsum("bn,bne->be",ws,
                 _lorentzian(es,energies,delta))
     return kdos
@@ -204,8 +196,7 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
                 # operator is a trace, the same in any basis; the IPR
                 # needs the maximally localized one
                 vs = degenerate.resolve([operator],es,vs,k=k)
-            ws = np.array([np.real(operator.braket(vs[:,j],k=k))
-                    for j in range(len(es))])
+            ws = operator.expectation_columns(vs,k=k)
         return ws@_lorentzian(np.array(es),energies,delta)
     if mode=="eigen": # full diagonalization
         def f(k):

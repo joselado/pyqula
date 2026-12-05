@@ -112,6 +112,7 @@ def bloch_projector(h,g0=None,envelope=None):
         return Pd@(P@v) # O@v, for v a single state or a whole matrix
     from .operators import Operator
     op = Operator(fun,linear=True) # the operator
+    op.columns = True # fun acts on every column of a block at once
     # O = P^dagger P = U U^dagger with U = P^dagger, whose n0 columns are
     # the primal Bloch states (norm squared N_rep each): the KPM kdos takes
     # the unfolded weight from them, one Chebyshev expansion per column

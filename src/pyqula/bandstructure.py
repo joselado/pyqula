@@ -165,12 +165,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
     from .operatortk import degenerate
     def expectation(A,ws,k):
       """<w|A|w> for every eigenvector w, the columns of ws"""
-      if A.matrix is not None: # one product gives every state at once
-        return np.real(np.sum(np.conjugate(ws)*np.asarray(A.matrix@ws),
-            axis=0))
-      # an operator without a matrix (k-dependent, or only an action on a
-      # state) is applied to one state at a time
-      return np.array([A.braket(w,k=kpath[k]).real for w in ws.T])
+      return A.expectation_columns(ws,k=kpath[k])
     def operator_rows(k,es,ws):
       """Rows [k_index, energy, expectation values...] of a k-point, from
       its energies and its eigenvectors as columns"""

@@ -47,6 +47,8 @@ def split(values,tol):
 def _apply_columns(op,V,k,e):
     """O V, the operator applied to every column of V"""
     if op.matrix is not None: return np.asarray(op.matrix@V)
+    if op.columns and op.linear and not op.energy_dependent: # one call
+        return np.asarray(op(V,k=k)).reshape(V.shape)
     if op.energy_dependent: # one B(k,e) for the whole level
         return np.asarray(op(V,k=k,e=e)).reshape(V.shape)
     return np.column_stack([np.asarray(op(V[:,j],k=k)).reshape(-1)
