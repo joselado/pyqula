@@ -75,8 +75,11 @@ def test_a_zero_dimensional_island_with_v1_is_not_site_local():
     and a V1-ordered ferromagnet had no spin response dressing at all."""
     g = geometry.chain().get_supercell(6)
     g.dimensionality = 0
+    # tol=1e-8: the Fermi level of a finite temperature keeps the
+    # zero-temperature cut when it holds the charge to 1e-9 relative
+    # (spectrum.get_fermi_energy_T), so a charge tol of 1e-10 is refused
     h = g.get_hamiltonian().get_mean_field_hamiltonian(V1=1.5, filling=0.1,
-            mf="ferro", nk=1, tol=1e-10, mix=0.3, maxiter=3000)
+            mf="ferro", nk=1, tol=1e-8, mix=0.3, maxiter=3000)
     assert max(abs(h.get_vev("sz"))) > 0.1
     assert max(np.max(np.abs(m)) for m in
                spinchi._full_spin_U(h).values()) == 0.0
