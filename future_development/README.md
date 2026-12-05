@@ -66,6 +66,8 @@ already reached once.
   tetrahedron integration, `fermi_from_energies`, a safeguarded Newton step. Built.
 - [`ultra_long_range.md`](ultra_long_range.md): the ultracell, `h.get_ultracell()`, the method of
   arXiv:2008.12573. Roadmap, stages 1 to 3 built. Open: stage 4, a KPM LDOS, some cuts.
+- [`fermi_surface.md`](fermi_surface.md): the Fermi surface as one method, `fermi_weights`, with
+  a batched operator path and a list of energies. Built. Open: swarmfs, a 3D cut, sharp contours.
 - [`krylov_eigensolver.md`](krylov_eigensolver.md): the Krylov eigensolver and the check of
   `algebra.partial_eigh`. Stages 0 to 2 and 4 built; ARPACK with the check stays the default.
   Not measured: matrices above N=45000, the 1e5 case, a data-centre card.

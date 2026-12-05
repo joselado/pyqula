@@ -144,6 +144,20 @@ spin texture.
     --8<-- "spectral_fermi.py"
     ```
 
+The constant-energy contours change away from the Fermi energy, and a list
+of energies in `e` gives them all in one call. The Hamiltonian is
+diagonalized once at each k-point, and the weight comes back with one column
+per energy:
+
+```python
+import numpy as np
+(kx,ky,fs) = h.get_fermi_surface(e=np.linspace(-1,1,5),nk=50,delta=1e-1)
+```
+
+Here `fs` has shape `(2500,5)`, and `fs[:,i]` is the map at the energy of
+index `i`. With the NbSe2 model above, you see the pockets around K and K'
+shrink as the energy goes up, since they are hole pockets.
+
 `h.get_multi_fermi_surface()` computes the same map at many energies, and
 writes one file per energy to the folder `MULTIFERMISURFACE/`. This shows
 how the constant-energy contours change away from the Fermi energy:

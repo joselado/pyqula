@@ -1235,9 +1235,10 @@ energy. At $\omega=0$ it is the Fermi surface, as seen by ARPES. See
 
 Optional arguments:
 
-- e=0.0: the energy $\omega$
-- nk=50: k-points per direction
-- delta: broadening
+- e=0.0: the energy $\omega$, or a list of energies; with a list the weight
+  has one column per energy
+- nk=50: k-points per direction, or a pair `(nx,ny)`
+- delta: broadening, by default $6/n_k$ with $n_k$ the smaller of the two
 - operator=None: operator that weights the spectral function, for example
   `"sz"`, `"valley"` or `"unfold"`
 - primal_mesh=False: use the Brillouin zone of the primitive cell, for a
@@ -1248,12 +1249,15 @@ Returns kx, ky and the spectral weight
 
 ## h.get_multi_fermi_surface()
 Compute the Fermi surface at many energies, and write one file per energy in
-the folder `MULTIFERMISURFACE/`.
+the folder `MULTIFERMISURFACE/`, with the density of states in
+`MULTIFERMISURFACE/DOS.OUT`.
 
 Optional arguments:
 
 - energies=[0.0]: the energies
-- nk, delta, operator, primal_mesh: as in `h.get_fermi_surface()`
+- delta=1e-2: broadening
+- nk: k-points per direction, by default $6/\delta$
+- operator, primal_mesh: as in `h.get_fermi_surface()`
 
 ## h.get_surface_kdos()
 Compute the spectral function at the surface and in the bulk of a
