@@ -25,67 +25,6 @@ from .fermisurfacetk.singlefs import fermi_surface
 
 
 
-def boolean_fermi_surface(h,write=None,output_file="BOOL_FERMI_MAP.OUT",
-                    e=0.0,nk=50,nsuper=1,reciprocal=False,
-                    delta=None):
-    """Calculates the Fermi surface of a 2d system"""
-    write = filewrite.resolve(write,True) # the call, else the global switch
-    if h.dimensionality!=2: # continue if two dimensional
-        raise ValueError("the boolean Fermi surface is only defined for 2d "
-                "Hamiltonians")
-    hk_gen = h.get_hk_gen() # gets the function to generate h(k)
-    kxs = np.linspace(-nsuper,nsuper,nk)  # generate kx
-    kys = np.linspace(-nsuper,nsuper,nk)  # generate ky
-    kdos = [] # empty list
-    kxout = []
-    kyout = []
-    if reciprocal: R = h.geometry.get_k2K() # get matrix
-    # setup a reasonable value for delta
-    if delta is None:
-      delta = 8./np.max(np.abs(h.intra))/nk
-    rs = [] # real space vectors
-    for x in kxs:
-      for y in kys:
-        rs.append([x,y,0.])
-        kxout.append(x)
-        kyout.append(y)
-    rs = np.array(rs) # real space vectors
-    ks = np.array([R@r for r in rs]) # change of basis
-    from .htk.eigenvectors import peigvalsh_bloch
-    es_batch = peigvalsh_bloch(hk_gen,ks) # batched eigh, shape (nk*nk,n)
-    for evals in es_batch: # loop over kpoints
-      de = np.abs(evals - e) # difference with respect to fermi
-      de = de[de<delta] # energies close to fermi
-      if len(de)>0: kdos.append(1.0) # add to the list
-      else: kdos.append(0.0) # add to the list
-    if write:  # optionally, write in file
-      f = open(output_file,"w") 
-      for (x,y,d) in zip(kxout,kyout,kdos):
-        f.write(str(x)+ "   "+str(y)+"   "+str(d)+"\n")
-      f.close() # close the file
-    return (kxout,kyout,d) # return result
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from .bandstructure import braket_wAw
 
 
