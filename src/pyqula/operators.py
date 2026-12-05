@@ -21,10 +21,22 @@ isnumber = algebra.isnumber
 
 
 class Operator():
-    def __init__(self,m,linear=True):
-        """Initialization"""
+    def __init__(self,m,linear=True,energy_dependent=False):
+        """Initialization.
+
+        energy_dependent=True is an operator O(k,e) that is linear at a
+        fixed energy e, as the Berry curvature operator: its function takes
+        e as a keyword, and applied to one state without e it uses the
+        energy <w|H|w> of that state"""
         from .hamiltonians import Hamiltonian
         self.linear = linear
+        self.energy_dependent = energy_dependent
+        # None, or a function that takes the orthonormal columns V of a
+        # degenerate level and returns the basis of the level in which the
+        # operator is evaluated, for an operator that is not linear (the
+        # IPR localizes the level, see operatortk.degenerate). A linear
+        # operator needs none: it is diagonalized inside the level
+        self.level_basis = None
         self.matrix = None
         # None, or a function of the kpoint returning an N x r matrix U with
         # O(k) = U U^dagger, which lets a KPM expansion take the trace
@@ -39,6 +51,8 @@ class Operator():
         elif type(m)==Operator: 
             self.m = m.m
             self.linear = m.linear
+            self.energy_dependent = m.energy_dependent
+            self.level_basis = m.level_basis
             self.matrix = m.matrix
             self.factor = m.factor # the same operator, the same factor
         elif isinstance(m, numbers.Number): 
@@ -68,6 +82,8 @@ class Operator():
         if type(a)==Operator:
             out = Operator(self)
             out.factor = None # a product is not factored as self is
+            out.level_basis = None # nor localized as self is
+            out.energy_dependent = self.energy_dependent or a.energy_dependent
             if self.matrix is not None and a.matrix is not None:
                 out.matrix = self.get_matrix()@a.get_matrix()
                 out.m = lambda v,k=None: out.matrix@v # create dummy function
@@ -79,7 +95,8 @@ class Operator():
                 # was then silently dropped (h.get_vev with a matrix-less
                 # operator returned the same numbers as with no operator)
                 out.matrix = None
-                out.m = lambda v,k=None: self.m(a.m(v,k=k),k=k)
+                out.m = lambda v,k=None,e=None: self._apply(
+                        a._apply(v,k,e),k,e)
             out.linear = self.linear and a.linear
             return out
         elif algebra.ismatrix(a): # matrix type
@@ -90,11 +107,12 @@ class Operator():
         elif algebra.isnumber(a): # single number, just multiply
             out = Operator(self) # make a copy
             out.factor = None # nor a multiple
+            out.level_basis = None # a negative one would delocalize
             if self.matrix is not None:
                 out.matrix = self.get_matrix()*a # multiply
                 out.m = lambda v,k=None: out.matrix@v # create dummy function
             else: 
-                out.m = lambda v,k=None: a*self.m(v,k=k)
+                out.m = lambda v,k=None,e=None: a*self._apply(v,k,e)
             return out
         elif algebra.isvector(a): # array type, apply the operator to it
             return self(a)
@@ -120,13 +138,16 @@ class Operator():
         if type(a)==Operator:
             out = Operator(self)
             out.factor = None # nor a sum
+            out.level_basis = None
+            out.energy_dependent = self.energy_dependent or a.energy_dependent
             if self.matrix is not None and a.matrix is not None:
                 out.matrix = self.matrix + a.matrix
                 # one product with the summed matrix, not one per term
                 out.m = lambda v,k=None: out.matrix@v
             else:
                 out.matrix = None # not self's matrix, see __mul__
-                out.m = lambda v,k=None: self.m(v,k=k) + a.m(v,k=k)
+                out.m = lambda v,k=None,e=None: (self._apply(v,k,e)
+                        + a._apply(v,k,e))
             out.linear = self.linear and a.linear
             return out
         else:
@@ -137,20 +158,33 @@ class Operator():
     def __neg__(self):
         """Negative operator"""
         return (-1)*self # return
-    def __call__(self,v,k=None):
-        """Apply the operator to a state, or to the columns of a matrix"""
-        if not self.linear and np.ndim(v)==2 and np.shape(v)[1]>1:
-            # a non-linear operator ("ipr", the Berry operators, the 2d and
-            # 3d velocity) depends on the state it acts on, so applied to
+    def _apply(self,v,k=None,e=None):
+        """The function of the operator, with the energy only for an
+        operator that takes one (a function given by the user does not)"""
+        if self.energy_dependent: return self.m(v,k=k,e=e)
+        return self.m(v,k=k)
+    def __call__(self,v,k=None,e=None):
+        """Apply the operator to a state, or to the columns of a matrix.
+        e is the energy of an energy-dependent operator, and is ignored by
+        any other"""
+        columns = np.ndim(v)==2 and np.shape(v)[1]>1
+        if self.energy_dependent and columns and e is None:
+            raise ValueError("this operator depends on the energy, as the "
+                    "Berry curvature operator does, so applied to a matrix "
+                    "such as a Green's function it needs the energy e of "
+                    "that matrix")
+        if not self.linear and columns:
+            # a non-linear operator ("ipr", the velocity in 2d and 3d)
+            # depends on the state it acts on, so applied to
             # a matrix it mixes the columns: a Green's function times
             # "ipr" gave a kdos 300 times too large, with no error
             raise ValueError("this operator is not linear: it depends on "
-                    "the state it acts on, as \"ipr\", the Berry operators "
-                    "and the velocity in 2d and 3d do, so it is applied to "
+                    "the state it acts on, as \"ipr\" and the velocity in "
+                    "2d and 3d do, so it is applied to "
                     "one eigenstate at a time and not to a matrix such as a "
                     "Green's function; use a method that diagonalizes H(k), "
                     "such as mode=\"ED\" of h.get_kdos_bands()")
-        return self.m(v,k=k)
+        return self._apply(v,k,e)
     def __matmul__(self,a): return self*a
     def get_matrix(self,k=None,required=True):
         """Return the matrix this operator acts with.
@@ -351,21 +385,32 @@ def get_bulk(h,fac=0.8):
     r = np.array(h.geometry.r,dtype=float)
     r = r - np.mean(r,axis=0)
     out = np.array([1. for ir in r]) # initialize
+    # the coordinate that separates the edge from the bulk
+    across = {0:"the distance to the center",1:"the y coordinate, across the "
+            "ribbon",2:"the z coordinate, across the film"}
+    def to_unit_interval(dr):
+        """dr scaled to [0,1]; with no extent this divided by zero, and
+        every site became bulk (and the edge operator zero) silently"""
+        dr = dr - np.min(dr)
+        if np.max(dr)<1e-10:
+            raise ValueError("the bulk and edge operators of a "
+                +str(h.dimensionality)+"d system separate the sites by "
+                +across[h.dimensionality]+", and every site has the same "
+                "value, so there is no edge to tell apart; build a finite "
+                "flake, a ribbon or a film first")
+        return dr/np.max(dr) # to interval 0,1
     if h.dimensionality==0:
         dr = r[:,0]**2 + r[:,1]**2 # radii
-        dr = dr - np.min(dr)
-        dr = dr/np.max(dr) # to interval 0,1
+        dr = to_unit_interval(dr)
         out[fac<dr] = 0.0 # set to zero
     elif h.dimensionality==1:
         dr = r[:,1] # y positions
-        dr = dr - np.min(dr)
-        dr = dr/np.max(dr) # to interval 0,1
+        dr = to_unit_interval(dr)
         dr2 = dr - np.mean(dr) # minus the average
         out[fac/2.<np.abs(dr2)] = 0.0 # set to zero
     elif h.dimensionality==2:
         dr = r[:,2] # z positions
-        dr = dr - np.min(dr)
-        dr = dr/np.max(dr) # to interval 0,1
+        dr = to_unit_interval(dr)
         dr2 = dr - np.mean(dr) # minus the average
         out[fac/2.<np.abs(dr2)] = 0.0 # set to zero
     else: # unsupported dimensionality
@@ -505,6 +550,16 @@ def ipr(w,k=None):
     return np.sum(np.abs(w)**4)*w # return a vector
 
 
+def get_ipr(h=None):
+    """The IPR operator. It is not linear, so a degenerate level is first
+    rotated to its maximally localized basis, which does not depend on the
+    basis the diagonalization returned (operatortk.degenerate.localize)"""
+    from .operatortk.degenerate import localize
+    op = Operator(ipr,linear=False)
+    op.level_basis = localize
+    return op
+
+
 def get_envelop(h,sites=[],d=0.3):
     """
     Return a list of operators that project on the different
@@ -568,9 +623,10 @@ def get_operator(op,k=[0.,0.,0.],h=None):
 
 
 def get_berry(h,**kwargs):
-    """Return Berry operator. It reads the energy <w|H|w> of the state it
-    acts on, so it is not linear"""
-    return Operator(topology.berry_operator(h,**kwargs),linear=False)
+    """Return the Berry curvature operator, B(k,e) at the energy e. It is
+    linear at a fixed energy, and on one state it takes e=<w|H|w>"""
+    return Operator(topology.berry_operator(h,**kwargs),
+            energy_dependent=True)
 
 def get_valley_berry(h,**kwargs):
     """Return Valley Berry operator"""
@@ -581,7 +637,7 @@ def get_operator_berry(h,name,**kwargs):
     """Return Valley Berry operator"""
     op = get_matrix_operator(h,name) # matrix operator (handles composite names)
     return Operator(topology.berry_operator(h,operator=op,**kwargs),
-            linear=False) # not linear, see get_berry
+            energy_dependent=True) # see get_berry
 
 
 

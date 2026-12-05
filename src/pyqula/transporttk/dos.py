@@ -30,24 +30,39 @@ def get_dos(self,energies=None,write=None,nk=20,**kwargs):
 
 
 
+def device_operator(HT,operator,what):
+   """The matrix of the operator, in the unit cell of the lead, that a
+   device quantity applies to the Green's function of each cell; None for
+   no operator. Operator*g composed an operator with no matrix with g
+   instead of applying it, and the trace after it failed on an Operator"""
+   if operator is None: return None
+   m = HT.Hr.get_operator(operator).get_matrix(required=False)
+   if m is None:
+       raise NotImplementedError(what+" applies the operator as one matrix "
+               "of the unit cell of the lead, so it cannot take an operator "
+               "that is defined only by its action on a state (\"unfold\", "
+               "\"ipr\", \"energy\", the valley of a periodic lead); give a "
+               "matrix or a named operator with one, such as \"sz\"")
+   return m
+
+
 def device_dos(HT,energy=0.0,mode="central",
         operator=None,ic=0,**kwargs):
    """ Calculates the density of states 
        of a HTstructure by a  
        green function approach, input is a HTstructure class
    """
+   operator = device_operator(HT,operator,"the device DOS")
    g = fullgreen.get_full_green(HT,energy,mode=mode,ic=ic,**kwargs)
    if ic is None or is_iterable(ic): # all the cells
        g0 = 0. # initialize
        for i in range(len(g)): # loop
          gi = g[i]
-         if operator is not None:
-           gi = HT.Hr.get_operator(operator)*gi
+         if operator is not None: gi = operator@gi
          g0 = g0 + gi
        g = g0 # overwrite
    else: # specific cell, assume a single matrix has been returned
-     if operator is not None:
-       g = HT.Hr.get_operator(operator)*g
+     if operator is not None: g = operator@g
    d = -np.trace(g.imag)
    return d
 

@@ -22,13 +22,14 @@ Where a guard's message can name the offending value -- the mode string, the two
 mismatched sizes, the type that was passed -- it does, rather than printing it and
 raising separately.
 
-### The expected bare-`raise` count is six
+### The expected bare-`raise` count is seven
 
 The only bare `raise` left in `src/pyqula` is the jump-to-except idiom inside a `try`
-body (three sites), where it is control flow rather than an error report, plus three
+body (three sites), where it is control flow rather than an error report, plus four
 ordinary re-raises inside `except` handlers, which re-raise a live exception and are not
-the message-less form at all. An AST walk therefore finds six bare `raise` nodes in the
-package, counted on 2 December 2026 (it was nine before). Six is the expected count, and
+the message-less form at all. An AST walk therefore finds seven bare `raise` nodes in the
+package, counted on 5 December 2026 (six on 2 December; the seventh is the re-raise of
+`algebra.smalleig` for a matrix too large for the dense fallback). Seven is the expected count, and
 a lower one is not a regression; what matters is that each one sits inside a `try`:
 
 ```bash
@@ -56,7 +57,7 @@ from drifting, which is the failure this shape exists to prevent:
 
 | dispatch | registry | names |
 | --- | --- | --- |
-| named operators | `operatorlist.py` | `operatorlist.get_operator_names()` |
+| named operators | `operatortk/registry.py` | `registry.get_operator_names()` |
 | mean-field guesses (`mf=`) | `meanfield.py` | `meanfield.get_guess_names()` |
 | pairing symmetries (`mode=`) | `sctk/pairing.py` | `pairing.get_pairing_modes()` |
 | high-symmetry kpoint labels | `kpointstk/labels.py` | `labels.get_label_names()` |

@@ -3,10 +3,10 @@ import pytest
 
 from pyqula import algebra
 from pyqula import geometry
-from pyqula import operatorlist
+from pyqula.operatortk import registry
 
 # get_operator resolves named operators through a registry (name -> builder)
-# in operatorlist.py rather than an if/elif chain. These tests pin the two
+# in operatortk/registry.py rather than an if/elif chain. These tests pin the two
 # properties that made the registry worth having: every advertised name is
 # actually resolvable, and an unknown name fails loudly with the valid names
 # in the message instead of the bare `raise` the chain used to end with
@@ -36,7 +36,7 @@ def test_every_registered_name_is_resolvable():
     """Every name get_operator_names advertises builds in at least one of the
     Hilbert spaces, and none of them is reported as an unknown name"""
     hs = get_hamiltonians()
-    names = operatorlist.get_operator_names()
+    names = registry.get_operator_names()
     assert len(names)>40 # the registry is not accidentally empty
     for name in names:
         errors = []
@@ -64,13 +64,17 @@ def test_aliases_agree_with_their_canonical_name():
     Compared by their action on a vector rather than by their matrix, because
     some named operators (the bulk/edge projectors, for instance) are only
     defined as a function and have no matrix representation"""
-    h = get_hamiltonians()[0]
-    v = np.random.random(h.intra.shape[0]) + 1j*np.random.random(h.intra.shape[0])
-    for (alias,name) in [("Sz","sz"),("Sx","sx"),("Sy","sy"),("Berry","berry"),
+    hs = get_hamiltonians()
+    pairs = [("Sz","sz"),("Sx","sx"),("Sy","sy"),("Berry","berry"),
             ("Bulk","bulk"),("edge","surface"),("Edge","surface"),
             ("Surface","surface"),("electrons","electron"),("down","dn"),
             ("IPR","ipr"),
-            ("valley_top","valley_upper"),("valley_bottom","valley_lower")]:
+            ("valley_top","valley_upper"),("valley_bottom","valley_lower")]
+    # the bulk and the edge need an edge: the flake, not the monolayer
+    edged = ("bulk","surface")
+    for (alias,name) in pairs:
+        h = hs[2] if name in edged else hs[0]
+        v = np.random.random(h.intra.shape[0]) + 1j*np.random.random(h.intra.shape[0])
         oa = h.get_operator(alias).m(v,k=[0.,0.,0.])
         on = h.get_operator(name).m(v,k=[0.,0.,0.])
         assert np.max(np.abs(np.array(oa)-np.array(on)))<1e-10,alias

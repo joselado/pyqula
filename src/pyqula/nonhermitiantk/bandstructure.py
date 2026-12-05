@@ -4,6 +4,7 @@ import numpy as np
 import scipy.sparse.linalg as slg
 from .. import algebra,operators
 from ..algebra import braket_wAw
+from ..operatortk import degenerate
 
 # workaround for non hermitian Hamiltonians
 
@@ -89,12 +90,20 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         if callback is not None: callback(k,es) # call the function
       else:
         es,ws = diagf(hk)
+        ops = operator if isinstance(operator,(list,)) else [operator]
+        levels = None # the degenerate levels with orthonormal vectors
         if num_bands is None: # the dense eig, see orthonormal_levels
-            ws = orthonormal_levels(algebra.todense(hk),es,ws)
+            ws,levels = orthonormal_levels(algebra.todense(hk),es,ws,
+                    return_levels=True)
         if biorthogonal: # <L_n|A|R_n>, the left vectors the rows of R^-1
             rinv = algebra.inv(algebra.todense(ws)) # biorthonormal to R
-            ops = operator if isinstance(operator,(list,)) else [operator]
+            # every level in the basis that diagonalizes L A R, so that
+            # the weights do not depend on the basis eig returned
+            ws,rinv = degenerate.resolve_biorthogonal(ops,levels,ws,rinv,
+                    k=kpath[k],es=es)
             wlr = [biorthogonal_weights(A,ws,rinv,kpath[k]) for A in ops]
+        elif levels is not None: # <R|A|R> in the basis the operators fix
+            ws = degenerate.resolve(ops,es,ws,k=kpath[k],levels=levels)
         ws = ws.transpose() # transpose eigenvectors
         def evaluate(w,k,A): # evaluate the operator
             if type(A)==operators.Operator:
@@ -153,7 +162,7 @@ def biorthogonal_weights(A,R,rinv,k):
 
 
 
-def orthonormal_levels(m,es,vs,tol=1e-10):
+def orthonormal_levels(m,es,vs,tol=1e-10,return_levels=False):
     """Right eigenvectors that are orthonormal inside every degenerate
     level of m that has a basis of them.
 
@@ -171,6 +180,7 @@ def orthonormal_levels(m,es,vs,tol=1e-10):
     es = np.asarray(es) ; vs = np.array(vs)
     scale = max(1.,np.max(np.abs(es))) if len(es)>0 else 1.
     done = np.zeros(len(es),dtype=bool)
+    levels = [] # the levels made orthonormal, for return_levels
     for i in range(len(es)):
         if done[i]: continue
         level = np.where(np.abs(es-es[i])<tol*scale)[0] # this level
@@ -178,5 +188,8 @@ def orthonormal_levels(m,es,vs,tol=1e-10):
         if len(level)<2: continue # nothing to orthonormalize
         q = np.linalg.qr(vs[:,level])[0] # orthonormal basis of the span
         e0 = np.mean(es[level])
-        if np.max(np.abs(m@q - e0*q))<1e-8*scale: vs[:,level] = q
+        if np.max(np.abs(m@q - e0*q))<1e-8*scale:
+            vs[:,level] = q
+            levels.append(list(level))
+    if return_levels: return vs,levels
     return vs

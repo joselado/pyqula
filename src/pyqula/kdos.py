@@ -289,7 +289,7 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
       def pfun(k): # do it for this k-point
           def gfun(e):
               m = f(k=k,e=e) # Green's function
-              m = green.GtimesO(m,operator,k=k)
+              m = green.GtimesO(m,operator,k=k,e=e)
               return -algebra.trace(m).imag/np.pi # return DOS, same normalization as mode="ED"
           return energies,np.array([gfun(e) for e in energies])
       out = parallel.pcall(pfun,kpath) # compute all

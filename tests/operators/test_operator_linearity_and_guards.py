@@ -9,11 +9,19 @@ def _honeycomb(has_spin=False):
     return geometry.honeycomb_lattice().get_hamiltonian(has_spin=has_spin)
 
 
-@pytest.mark.parametrize("name", ["ipr", "velocity", "berry"])
+@pytest.mark.parametrize("name", ["ipr", "velocity"])
 def test_state_dependent_operators_are_not_linear(name):
-    """ipr, the 2d velocity |<v>| and the Berry operator (which reads
-    <w|H|w>) depend on the state they act on"""
+    """ipr and the 2d velocity |<v>| depend on the state they act on"""
     assert not _honeycomb().get_operator(name).linear
+
+
+def test_berry_operator_is_linear_at_fixed_energy():
+    """B(k,e) is linear at a fixed energy; applied to a matrix it needs e"""
+    h = _honeycomb()
+    op = h.get_operator("berry")
+    assert op.linear and op.energy_dependent
+    with pytest.raises(ValueError, match="energy"):
+        op(np.identity(h.intra.shape[0]), k=[0.1, 0.2, 0.])
 
 
 def test_velocity_1d_stays_linear():
@@ -130,3 +138,23 @@ def test_site_diagonal_operators(spin, nambu):
              (operators.interface1d(h, cut=1.), 1.*(np.abs(g.y) < 1.))]
     for (m, values) in cases:
         assert np.allclose(m.toarray(), ref(values))
+
+
+@pytest.mark.parametrize("g,coordinate", [
+    (geometry.honeycomb_lattice(), "z coordinate"),
+    (geometry.chain(), "y coordinate")])
+def test_bulk_of_a_system_with_no_width_raises(g, coordinate):
+    """A monolayer has no extent along z, a chain none along y: the bulk
+    operator divided by zero, made every site bulk and the edge zero"""
+    h = g.get_hamiltonian()
+    for name in ["bulk", "edge"]:
+        with pytest.raises(ValueError, match=coordinate):
+            h.get_operator(name)
+
+
+def test_bulk_and_edge_of_a_ribbon():
+    h = geometry.honeycomb_zigzag_ribbon(6).get_hamiltonian()
+    b = h.get_operator("bulk").get_matrix().toarray()
+    e = h.get_operator("edge").get_matrix().toarray()
+    assert np.allclose(b + e, np.identity(h.intra.shape[0]))
+    assert 0 < np.trace(e).real < h.intra.shape[0]

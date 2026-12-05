@@ -20,7 +20,7 @@ def _operators():
     """
     global _registry
     if _registry is not None: return _registry
-    from . import operators
+    from .. import operators
     reg = {
       "berry": lambda h,**kw: operators.get_berry(h,**kw),
       "site": lambda h,**kw: operators.get_site(h,**kw),
@@ -61,7 +61,7 @@ def _operators():
       "valley_upper": lambda h,**kw: operators.get_valley_layer(h,n=-1),
       "valley_lower": lambda h,**kw: operators.get_valley_layer(h,n=0),
       # sum |w|^4 times w depends on the state: not linear
-      "ipr": lambda h,**kw: operators.Operator(operators.ipr,linear=False),
+      "ipr": lambda h,**kw: operators.get_ipr(h),
       "potential": lambda h,**kw: operators.get_potential(h,**kw),
       # magnetization: the spin operator restricted to the electron sector
       "mx": lambda h,**kw: h.get_operator("sx")@h.get_operator("electron"),
@@ -92,22 +92,22 @@ _aliases = {
 
 
 def _mass(h,**kwargs):
-    from .mass import mass_operator
+    from ..mass import mass_operator
     return mass_operator(h,**kwargs)
 
 
 def _ldos(h,**kwargs):
-    from . import ldos
+    from .. import ldos
     return ldos.ldos_projector(h,**kwargs)
 
 
 def _unfold(h,**kwargs):
-    from .unfolding import bloch_projector
+    from ..unfolding import bloch_projector
     return bloch_projector(h,**kwargs)
 
 
 def _singlet(h):
-    from .sctk.operator import real_singlet
+    from ..sctk.operator import real_singlet
     return real_singlet(h)
 
 
@@ -137,9 +137,9 @@ def get_operator_names():
 
 def get_operator(self,name,**kwargs):
       """Return the conventional operator"""
-      from . import operators
-      from . import potentials
-      from .hamiltonians import Hamiltonian
+      from .. import operators
+      from .. import potentials
+      from ..hamiltonians import Hamiltonian
       if type(name) is operators.Operator: # return operator
           return _check_dimension(self,name,name.matrix)
       if isinstance(name, Hamiltonian): # if input is an operator
@@ -156,7 +156,7 @@ def get_operator(self,name,**kwargs):
                   "f(w,k), has to be wrapped as operators.Operator(f)"
                   ) from e
           return operators.Operator(out.intra,linear=True) # return operator
-      from . import algebra
+      from .. import algebra
       if algebra.ismatrix(name): # raw matrix
           return operators.Operator(_check_dimension(self,name,name))
       if name is None: return None # return operator
@@ -164,7 +164,7 @@ def get_operator(self,name,**kwargs):
       reg = _operators() # registry of named operators
       if name in reg: return reg[name](self,**kwargs) # build it
       if self.has_kondo: # heavy-fermion operators are named elsewhere
-          from .specialhamiltoniantk import heavyfermion
+          from ..specialhamiltoniantk import heavyfermion
           return heavyfermion.get_operator(self,name,**kwargs)
       raise ValueError("unknown operator "+str(name)+
               "; get_operator accepts an Operator, a Hamiltonian, a "

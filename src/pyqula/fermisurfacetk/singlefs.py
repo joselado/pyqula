@@ -7,6 +7,7 @@ _FS_BACKENDS = ("grid","qtci")
 import numpy as np
 from .. import algebra
 from .. import parallel
+from ..operatortk import degenerate
 
 
 @keywords.renamed_keywords(info='verbose')
@@ -173,6 +174,9 @@ def _eigen_batched(h,ks,energies,delta,operator):
                 if matrix is not None: # the whole set of states at once
                     ws[ib] = np.sum(np.conjugate(v)*(matrix@v),axis=0).real
                 else: # an operator known only by its action
+                    if not operator.linear: # see _weight_function
+                        v = degenerate.resolve([operator],es[ib],v,
+                                k=kbatch[ib])
                     for j in range(n):
                         ws[ib,j] = np.real(operator.braket(v[:,j],
                                 k=kbatch[ib]))
@@ -195,7 +199,12 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
     def weight_of_states(es,vs,k):
         """Weight of the states es, vs (columns) at every energy"""
         if operator is None: ws = np.ones(len(es))
-        else: ws = np.array([np.real(operator.braket(vs[:,j],k=k))
+        else:
+            if not operator.linear: # a sum over a level of a linear
+                # operator is a trace, the same in any basis; the IPR
+                # needs the maximally localized one
+                vs = degenerate.resolve([operator],es,vs,k=k)
+            ws = np.array([np.real(operator.braket(vs[:,j],k=k))
                     for j in range(len(es))])
         return ws@_lorentzian(np.array(es),energies,delta)
     if mode=="eigen": # full diagonalization
@@ -234,7 +243,7 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
                     ga = algebra.inv((energies[ie]-1j*delta)*iden - hk)
                 else: ga = np.conjugate(algebra.todense(gr)).T
                 gf = gr - ga
-                if callable(A): tdos = -(A(gf,k=k)).imag
+                if callable(A): tdos = -(A(gf,k=k,e=energies[ie])).imag
                 else: tdos = -(A@gf).imag
                 # G^R-G^A counts every pole twice
                 out[ie] = np.trace(tdos).real/2.

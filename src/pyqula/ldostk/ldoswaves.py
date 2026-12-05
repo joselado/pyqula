@@ -40,6 +40,13 @@ def ldos_waves_from_eigsystem(eig,eigvec,es,delta,operator=None,
       for i in range(len(weights)):
           e = eig[i]
           if not ewin[0]<e<ewin[1]: weights[i] = 0.0
+  if operator is not None and not getattr(operator,"linear",True):
+      # a non-linear operator (the IPR) depends on the basis of a
+      # degenerate level even in a sum over it, so every level is first
+      # rotated to the basis the operator fixes (operatortk.degenerate)
+      from ..operatortk import degenerate
+      eigvec = degenerate.resolve([operator],np.real(eig),
+              np.array(eigvec).T,k=k).T
   if operator is None: # square of the wavefunction
       v2s = [(np.conjugate(v)*v).real for v in eigvec]
   else: # local matrix element of the operator

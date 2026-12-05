@@ -13,14 +13,14 @@ def ldos(ht,operator=None,write=None,nsuper=None,kpath=None,**kwargs):
         if ht.block_diagonal:
             nc = len(ht.central_intra) # number of cells in the middle
             ls = [] # storage for LDOS
-            if operator is not None:
-                op = ht.Hr.get_operator(operator) # redefine operator
+            from .dos import device_operator
+            op = device_operator(ht,operator,"the junction LDOS")
             # every cell from one call: the lead selfenergies and the
             # sweeps over the cells are done once, not once per cell
             gs = fullgreen.get_full_green(ht,mode="central",
                                           ic=range(nc),**kwargs)
             for g in gs: # loop over the cells
-                if operator is not None: g = op*g # redefine
+                if op is not None: g = op@g # the operator times G
                 d = [ -(g[i,i]).imag/np.pi for i in range(len(g))] # LDOS
                 d = spatial_dos(ht.Hr,d) # convert to spatial resolved DOS
                 ls = np.concatenate([ls,d]) # store LDOS

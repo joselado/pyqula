@@ -162,6 +162,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
       out[:,1] = es
       return out
     oplist = operator if isinstance(operator,list) else [operator]
+    from .operatortk import degenerate
     def expectation(A,ws,k):
       """<w|A|w> for every eigenvector w, the columns of ws"""
       if A.matrix is not None: # one product gives every state at once
@@ -173,7 +174,9 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
     def operator_rows(k,es,ws):
       """Rows [k_index, energy, expectation values...] of a k-point, from
       its energies and its eigenvectors as columns"""
-      ws = np.asarray(ws)
+      # every degenerate level in the basis its operators fix, the same
+      # whatever basis the diagonalization returned inside the level
+      ws = degenerate.resolve(oplist,es,np.asarray(ws),k=kpath[k])
       if callback is not None: callback(k,es,ws.T) # the full set, as rows
       if callable(ewindow): # drop the bands outside the energy window
         keep = np.array([bool(ewindow(e)) for e in es],dtype=bool)

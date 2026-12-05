@@ -140,6 +140,10 @@ already reached once.
 
 - [`orbital_field_in_a_superconductor.md`](orbital_field_in_a_superconductor.md): why
   `add_peierls` refuses a paired Hamiltonian. Settled; vortices are not built.
+- [`degenerate_operators.md`](degenerate_operators.md): the value of an operator on the states
+  of a degenerate level, the same for any basis of the level; the Berry operator linear at a
+  fixed energy, the IPR in the maximally localized basis. Built, in the bands, the Fermi
+  surface, the LDOS and the non-Hermitian bands.
 - [`inplane_valley.md`](inplane_valley.md): `valley_x`, `valley_y`, `add_valley_exchange` as a
   closed form. Built. Open: a sublattice-diagonal operator.
 - [`hopping_range.md`](hopping_range.md): a hopping given as a function or a `HoppingGenerator`

@@ -1402,8 +1402,8 @@ class Hamiltonian():
         clean_hamiltonian(self)
     def get_operator(self,name,**kwargs):
         """Return a certain operator"""
-        from . import operatorlist
-        return operators.object2operator(operatorlist.get_operator(self,name,
+        from .operatortk import registry
+        return operators.object2operator(registry.get_operator(self,name,
             **kwargs))
     def extract(self,name,**kwargs): 
         """Extract something from the Hamiltonian"""

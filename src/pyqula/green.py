@@ -548,9 +548,13 @@ def green_operator_batch(h0,energies,operator=None,delta=1e-3,nk=100,
 
 
 
-def GtimesO(g,o,k=[0.,0.,0.]):
-    """Green function times operator"""
+def GtimesO(g,o,k=[0.,0.,0.],e=None):
+    """Green function times operator. e is the energy of the Green's
+    function, which an energy-dependent operator (the Berry curvature
+    operator) needs"""
     if o is None: return g # return Green function
+    from .operators import Operator
+    if isinstance(o,Operator): return o(g,k=k,e=e)
     # callables first: algebra.todense would have tried to build an array out
     # of the operator itself and raised, so this branch used to be unreachable
     if callable(o): return o(g,k=k) # call the operator

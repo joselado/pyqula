@@ -217,6 +217,8 @@ by the maintainer's choice. On the second branch it is still to be read.
     after it cannot work. The LDOS routes, `green.py` and the BSE spectral weights were
     not run with an operator that is not linear; the guard covers them only where they
     call the operator on a matrix.
+    Later the same day the Berry operator became linear at a fixed energy and works in the
+    Green's-function modes again (`degenerate_operators.md`).
 
 ## Pending decisions
 

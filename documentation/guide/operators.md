@@ -92,11 +92,12 @@ k-points, and the quantities of `h.extract()`. If you do not remember a
 name, you can print the list:
 
 ```python
-from pyqula import operatorlist, meanfield, extract
+from pyqula import meanfield, extract
+from pyqula.operatortk import registry
 from pyqula.sctk import pairing
 from pyqula.kpointstk import labels
 
-print(operatorlist.get_operator_names()) # every name h.get_operator accepts
+print(registry.get_operator_names()) # every name h.get_operator accepts
 print(meanfield.get_guess_names())    # every mf= mean-field initialization
 print(pairing.get_pairing_modes())    # every h.add_pairing(mode=...) symmetry
 print(labels.get_label_names())       # every high-symmetry kpoint label
@@ -447,6 +448,15 @@ the two bands.
     --8<-- "operators_berry.py"
     ```
 
+The operator is linear once the energy is fixed. It is the matrix
+$B(\mathbf k,\omega)$ built from the Green's function at the energy $\omega$,
+and on an eigenstate $\omega$ is the energy of the state. So it also works
+with the methods that use the Green's function, such as
+`h.get_kdos_bands(operator="berry",mode="green")`. There $\omega$ is the
+energy of the Green's function. The result agrees with `mode="ED"` when the
+broadening `delta` is small: at `delta=0.01` the two agree within $0.1\%$ at
+the peak of a band.
+
 ## Inverse participation ratio operator
 
 All the operators above are linear, meaning that
@@ -487,17 +497,18 @@ zone boundary the edge states live on a single site of the edge.
 The color scale is logarithmic. The bulk bands have an IPR between $0.02$
 and $0.05$, close to $1/40=0.025$, the value for a state spread over the
 40 sites of the ribbon. The flat edge band at $E=0.3$ goes up to $1.00$
-close to $k=\pi$. Some points of this band have $0.5$ instead of $1$: the
-two edge states at the same energy are degenerate, and the
-diagonalization can mix them into a state that lives on both edges.
+close to $k=\pi$. The states at the two edges have the same energy, so the
+diagonalization could return a mixture that lives on both edges, with half
+the IPR. The IPR of a degenerate level is taken in its most localized basis
+instead (see [Operators on degenerate states](#operators-on-degenerate-states)),
+so every state of the flat band gets the IPR of a state on one edge.
 
 Since the IPR is not linear, it acts on one eigenstate at a time. So it works
 with the methods that diagonalize $H(\mathbf k)$, such as `h.get_bands()`,
 `h.get_fermi_surface()` and `h.get_kdos_bands(mode="ED")`. A method that
 applies the operator to a Green's function instead, such as
 `h.get_kdos_bands(mode="green")`, raises a `ValueError`, because the IPR of
-a Green's function has no meaning. The same holds for the Berry curvature
-operator, which reads the energy of the state, and for the velocity in two
+a Green's function has no meaning. The same holds for the velocity in two
 and three dimensions, which is the modulus of $\langle \mathbf v\rangle$.
 
 ??? example "Code of this figure (documentation/figures/operators_ipr.py)"
@@ -505,3 +516,50 @@ and three dimensions, which is the modulus of $\langle \mathbf v\rangle$.
     ```python
     --8<-- "operators_ipr.py"
     ```
+
+## Operators on degenerate states
+
+What is the spin of a state when two states have the same energy? Any
+combination of the two is also an eigenstate, and the diagonalization
+returns one of them at random. So the value of an operator on each state is
+not fixed by the Hamiltonian alone. For the spin-degenerate bands of the
+honeycomb lattice, $\langle S_x\rangle$ could take any value between $-1$
+and $1$.
+
+The way we fix it is the choice of degenerate perturbation theory. Let $P$
+be the projector on a level of $d$ degenerate states. We diagonalize the
+operator inside the level, $P O P$, and take its eigenvectors as the states.
+The value of each state is then an eigenvalue of $P O P$, meaning that it
+is the value a small field coupled to $O$ would select. This depends only on
+$P$, so it is the same for any rotation of the $d$ states among themselves.
+A sum over the states of a level, as in the density of states, is the trace
+of $P O$ and does not change.
+
+```python
+from pyqula import geometry
+g = geometry.honeycomb_lattice() # honeycomb lattice
+h = g.get_hamiltonian(has_spin=True) # spin-degenerate bands
+(k,e,sx) = h.get_bands(operator="sx") # Sx of each state
+(k,e,sz,sx2) = h.get_bands(operator=["sz","sx"]) # states fixed by Sz
+```
+
+Here `sx` contains only $+1$ and $-1$: each spin doublet holds one state
+with the spin along $+x$ and one along $-x$. With a list of operators, the
+first one fixes the states and the next ones only split what is still
+degenerate. So with `["sz","sx"]` the states are the eigenstates of $S_z$,
+`sz` is $\pm1$ and `sx2` is $0$.
+
+The Berry curvature operator is linear at the energy of the level, so it is
+diagonalized in the same way. On the Kane-Mele model, every band is a Kramers
+doublet, and its two states get $+\Omega$ and $-\Omega$, the Berry curvature
+of each spin.
+
+The IPR is not linear, so it cannot be diagonalized inside a level. Instead
+we rotate the level to its most localized basis, the one with the largest
+sum of the IPR of its $d$ states. This basis also depends only on $P$. When
+the degenerate states live on different sites or have different spins, as
+the edge states of a zigzag ribbon, each state gets the IPR it has alone.
+When they overlap, each state gets the IPR of the most localized states the
+level can hold. If you prefer the states fixed by another operator, put it
+first: with `operator=["yposition","ipr"]` the IPR is taken on the
+eigenstates of the position across the ribbon.

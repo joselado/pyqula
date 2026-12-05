@@ -4,7 +4,7 @@ import pytest
 from pyqula import geometry
 from pyqula import ldos
 
-# 'ldos' is one of the names operatorlist.get_operator_names() advertises,
+# 'ldos' is one of the names registry.get_operator_names() advertises,
 # and the user guide promises that every routine taking an operator accepts
 # any registered name. The projector was built from get_ldos_tb's *written*
 # profile, which replicates the cell nrep times (nrep defaults to 5), so on

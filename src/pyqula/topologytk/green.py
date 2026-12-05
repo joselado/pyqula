@@ -181,9 +181,10 @@ def berry_operator(h,delta=1e-1,**kwargs):
         def bk(k):
             return berry_green_generator(gk,k=k,dk=delta/100,
                     full=True,gI=gI,**kwargs)
-        def outf(w,k=[0.,0.,0.]):
-            m = hk(k) # bloch Hamiltonian
-            e = algebra.braket_wAw(w,m) # energy
+        def outf(w,k=[0.,0.,0.],e=None):
+            # B(k,e) is linear at a fixed energy e; on one state without
+            # e, the energy of the state
+            if e is None: e = algebra.braket_wAw(w,hk(k)).real
             Be = bk(k)(e)
             Be = (Be + algebra.dagger(Be))/2. # Hermitian
             o = Be@(delta*w) # Berry curvature
@@ -193,9 +194,8 @@ def berry_operator(h,delta=1e-1,**kwargs):
         def gI(**kwargs): # workaround for inverse of Green's function
             return gk(**kwargs,inv=True) # make the inverse
         def bk(k): return berry_green_generator_sparse(gk,k=k,gI=gI,**kwargs)
-        def outf(w,k=[0.,0.,0.]):
-            m = hk(k) # bloch Hamiltonian
-            e = algebra.dot(w,m*w) # energy
+        def outf(w,k=[0.,0.,0.],e=None):
+            if e is None: e = algebra.dot(w,hk(k)@w).real # see above
             w2 = bk(k)(e)@(delta*w) # Operator times WF
             # to think, perhaps this should be <v|B|v>|v>
             # currently it is B|v>
