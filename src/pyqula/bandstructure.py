@@ -161,6 +161,28 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
       out[:,0] = k
       out[:,1] = es
       return out
+    oplist = operator if isinstance(operator,list) else [operator]
+    def expectation(A,ws,k):
+      """<w|A|w> for every eigenvector w, the columns of ws"""
+      if A.matrix is not None: # one product gives every state at once
+        return np.real(np.sum(np.conjugate(ws)*np.asarray(A.matrix@ws),
+            axis=0))
+      # an operator without a matrix (k-dependent, or only an action on a
+      # state) is applied to one state at a time
+      return np.array([A.braket(w,k=kpath[k]).real for w in ws.T])
+    def operator_rows(k,es,ws):
+      """Rows [k_index, energy, expectation values...] of a k-point, from
+      its energies and its eigenvectors as columns"""
+      ws = np.asarray(ws)
+      if callback is not None: callback(k,es,ws.T) # the full set, as rows
+      if callable(ewindow): # drop the bands outside the energy window
+        keep = np.array([bool(ewindow(e)) for e in es],dtype=bool)
+        es,ws = np.asarray(es)[keep],ws[:,keep]
+      out = np.empty((len(es),ncols))
+      out[:,0] = k
+      out[:,1] = es
+      for (i,A) in enumerate(oplist): out[:,2+i] = expectation(A,ws,k)
+      return out
     def getek(k):
       """Compute this k-point, returning a numpy array with one row per
       band: [k_index, energy, (operator expectation values...)]"""
@@ -172,42 +194,27 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         return kes2rows(k,es)
       else:
         es,ws = diagf(hk)
-        ws = ws.transpose() # transpose eigenvectors
-        def evaluate(w,k,A): # evaluate the operator
-            if type(A)==operators.Operator:
-                waw = A.braket(w,k=kpath[k]).real
-            elif callable(A):
-              try: waw = A(w,k=kpath[k]) # call the operator
-              except:
-                print("Check out the k optional argument in operator")
-                waw = A(w) # call the operator
-            else: waw = braket_wAw(w,A).real # calculate expectation value
-            return waw # return the result
-        rows = [] # rows for this k-point
-        for (e,w) in zip(es,ws):  # loop over waves
-          if callable(ewindow):
-              if not ewindow(e): continue # skip iteration
-          if isinstance(operator, (list,)): # input is a list
-              waws = [evaluate(w,k,A) for A in operator]
-          else: waws = [evaluate(w,k,operator)]
-          rows.append([k,e]+waws)
-        # callback function in each iteration
-        if callback is not None: callback(k,es,ws) # call the function
-        if len(rows)==0: return np.empty((0,ncols))
-        return np.array(rows)
+        return operator_rows(k,es,ws)
     ### Now evaluate the function
     from . import parallel
-    if num_bands is None and operator is None and not h.is_sparse:
-      # common case (plain diagonalization, no operator): batch every
-      # k-point's H(k) into one numba eigh call instead of pcall-ing
-      # algebra.eigvalsh per k-point
-      from .htk.eigenvectors import peigvalsh_bloch
-      es_batch = np.sort(peigvalsh_bloch(hkgen,kpath),axis=1) # (nk,n) sorted
-      esk = [] # list of per-k arrays, same shape as the old getek(k) output
-      for k in range(len(kpath)):
-        es = es_batch[k]
-        if callback is not None: callback(k,es) # call the function
-        esk.append(kes2rows(k,es))
+    if num_bands is None and not h.is_sparse:
+      # common case (every band of a dense Hamiltonian): batch the H(k)
+      # into numba eigh calls instead of pcall-ing a solver per k-point,
+      # one piece of the path at a time so that the stack of H(k) (and of
+      # eigenvectors) stays bounded however big the cell
+      from .htk.eigenvectors import peigvalsh_bloch,peigh_bloch,bloch_chunks
+      esk = [] # list of per-k arrays, one row per band
+      if operator is None:
+        es_batch = np.sort(peigvalsh_bloch(hkgen,kpath),axis=1) # (nk,n)
+        for k in range(len(kpath)):
+          es = es_batch[k]
+          if callback is not None: callback(k,es) # call the function
+          esk.append(kes2rows(k,es))
+      else:
+        for c in bloch_chunks(hkgen,kpath): # one piece of the path
+          es_batch,ws_batch = peigh_bloch(hkgen,kpath[c]) # ascending
+          for (j,k) in enumerate(range(len(kpath))[c]):
+            esk.append(operator_rows(k,es_batch[j],ws_batch[j]))
     else:
       esk = parallel.pcall(getek,range(len(kpath))) # compute all
     esk = np.concatenate(esk,axis=0) if len(esk)>0 else np.empty((0,ncols))
@@ -269,6 +276,11 @@ def lowest_bands(h,nkpoints=100,nbands=10,operator = None,
       raise ValueError("the Hamiltonian must have a non-negative "
               "dimensionality")
   else:  # if there is an operator
+    if h.dimensionality!=1: # it used to return an empty array silently
+      raise NotImplementedError("lowest_bands with an operator is only "
+              "implemented for 1d Hamiltonians, got dimensionality "
+              +str(h.dimensionality)+"; use h.get_bands(operator=..., "
+              "num_bands=...) instead")
     if h.dimensionality==1:
       hkgen = h.get_hk_gen() # get generator
       for (jk,ik) in enumerate(k):

@@ -47,7 +47,17 @@ class Operator():
             self.m = m # as function (assume k is a keyword)
         elif isinstance(m, Hamiltonian): # Hamiltonian type
             hkgen = m.get_hk_gen()
-            self.m = lambda v,k=None: hkgen(k)@v
+            # H(k) of the last kpoint: the consumers apply the operator to
+            # the states of one kpoint in turn (bandstructure.get_bands_nd),
+            # so it is built once per kpoint and not once per state
+            last = [None]
+            def apply_hk(v,k=None):
+                key = None if k is None else tuple(
+                        np.asarray(k,dtype=float).ravel())
+                if last[0] is None or last[0][0]!=key:
+                    last[0] = (key,hkgen(k)) # not the kpoint in hand
+                return last[0][1]@v
+            self.m = apply_hk
             self.linear = True
         else: 
             raise TypeError("an Operator must be built from a matrix, another "

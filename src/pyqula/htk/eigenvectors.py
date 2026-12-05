@@ -12,7 +12,35 @@ def hk_matrix_batch(f,ks):
   k-point Hamiltonians for parallel_diagonalization/peigvalsh should go
   through this, so a sparse Hamiltonian never reaches numba's dense eigh
   as a scipy sparse matrix (which numba cannot handle)."""
-  return np.array([algebra.todense(f(k)) for k in ks],dtype=np.complex128)
+  if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
+  if len(ks)==0: return np.array([],dtype=np.complex128) # nothing to stack
+  # filled in place: a list of the matrices copied by np.array held the
+  # whole stack twice
+  m0 = algebra.todense(f(ks[0])) # the first matrix gives the shape
+  out = np.empty((len(ks),)+np.shape(m0),dtype=np.complex128)
+  out[0] = m0
+  for i in range(1,len(ks)): out[i] = algebra.todense(f(ks[i]))
+  return out
+
+
+# Matrix entries of H(k) that the CPU route holds at once. The stack of
+# every H(k) of a k-mesh grows as nk*n*n complex entries of 16 bytes, which
+# is 6.4 GB for n=1000 at the nk=400 of a band structure, so the k-points
+# go through in pieces of at most this many entries (1 GB). Below the bound
+# the whole k-mesh is one piece, so nothing changes for small cells
+cpu_chunk_elements = 2**26
+
+
+def bloch_chunks(f,ks):
+  """Slices of the k-points ks, each holding at most cpu_chunk_elements
+  matrix entries of the generator f, for a loop that builds and
+  diagonalizes H(k) one piece at a time"""
+  if len(ks)==0: return []
+  data = getattr(f,"bloch_data",None) # the hoppings give n without a call
+  if data is not None: n = np.shape(data[0])[1]
+  else: n = np.shape(f(ks[0]))[0]
+  size = max(1,cpu_chunk_elements//(n*n)) # k-points per piece
+  return [slice(i,i+size) for i in range(0,len(ks),size)]
 
 
 def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
@@ -155,7 +183,8 @@ def peigvalsh(hks,eigh_prec="double"):
 #
 # The pair below replaces the `mats = hk_matrix_batch(f,ks)` followed by
 # `peigh(mats)` that every k-mesh call site used to write out by hand. On
-# the CPU it is exactly that, unchanged. On the GPU it hands the Bloch
+# the CPU it is exactly that, over pieces of the k-mesh of at most
+# cpu_chunk_elements matrix entries each. On the GPU it hands the Bloch
 # ingredients to the device instead of the finished stack, so the Bloch sum
 # is batched there rather than looped over on the host and only the
 # (nhop,n,n) hoppings cross the bus instead of the whole (nk,n,n) stack --
@@ -185,7 +214,20 @@ def peigh_bloch(f,ks,eigh_prec="double"):
     if data is not None:
         from .eigenvectorsjax import peigh_bloch_gpu
         return peigh_bloch_gpu(data[0],data[1],ks,prec=eigh_prec)
-    return parallel_diagonalization(hk_matrix_batch(f,ks),eigh_prec=eigh_prec)
+    if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
+    chunks = bloch_chunks(f,ks)
+    if len(chunks)<2: # the whole k-mesh in one piece
+        return parallel_diagonalization(hk_matrix_batch(f,ks),
+                eigh_prec=eigh_prec)
+    es,ws = None,None
+    for c in chunks: # one piece of the k-mesh at a time
+        e,w = parallel_diagonalization(hk_matrix_batch(f,ks[c]),
+                eigh_prec=eigh_prec)
+        if es is None: # the output, filled in place
+            es = np.empty((len(ks),)+e.shape[1:],dtype=e.dtype)
+            ws = np.empty((len(ks),)+w.shape[1:],dtype=w.dtype)
+        es[c],ws[c] = e,w
+    return es,ws
 
 
 def peigvalsh_bloch(f,ks,eigh_prec="double"):
@@ -195,4 +237,9 @@ def peigvalsh_bloch(f,ks,eigh_prec="double"):
     if data is not None:
         from .eigenvectorsjax import peigvalsh_bloch_gpu
         return peigvalsh_bloch_gpu(data[0],data[1],ks,prec=eigh_prec)
-    return peigvalsh(hk_matrix_batch(f,ks),eigh_prec=eigh_prec)
+    if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
+    chunks = bloch_chunks(f,ks)
+    if len(chunks)<2: # the whole k-mesh in one piece
+        return peigvalsh(hk_matrix_batch(f,ks),eigh_prec=eigh_prec)
+    return np.concatenate([peigvalsh(hk_matrix_batch(f,ks[c]),
+        eigh_prec=eigh_prec) for c in chunks]) # one piece at a time
