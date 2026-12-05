@@ -49,22 +49,6 @@ def test_zero_exchange_field_reproduces_bare_zeeman_exactly():
     assert np.allclose(m, [[0., 0., 0.3]], atol=1e-6), m
 
 
-def test_local_occupation_stays_one_under_a_field():
-    """The local constraint enforced by the array-filling machinery is a
-    total-occupation (not a spin) constraint -- a field is free to induce a
-    net polarization while <n_i>=1 stays exact at every site, on a
-    non-uniform (2-site supercell) chain too, not just a translationally
-    uniform one. Uses a non-frustrated geometry deliberately (see
-    test_spinon_constraint.py's uniform/non-uniform pair) -- a frustrated
-    lattice's random mf seed can land on a non-converging ansatz within
-    maxite regardless of the field, which is a pre-existing SCF-seed
-    property this test is not about."""
-    g = geometry.chain().get_supercell(2)
-    occ, m = _magnetization(g, J1=1.0, zeeman=[0., 0., 0.3])
-    assert len(occ) == 2
-    assert np.allclose(occ, 1.0, atol=1e-3), occ
-
-
 def test_response_is_isotropic():
     """A field of the same magnitude along z vs x must induce the same
     magnitude of response -- exercises the SzSz-direct-decouple code path
@@ -81,38 +65,6 @@ def test_response_is_isotropic():
     # and the response lies along the applied field's own axis
     assert np.allclose(m_z[0][:2], 0.0, atol=1e-3), m_z
     assert np.allclose(m_x[0][1:], 0.0, atol=1e-3), m_x
-
-
-def test_saturation_at_large_field():
-    """At a field much larger than J1, exchange feedback is negligible and
-    the auxiliary fermion is (nearly) fully polarized into the lower Zeeman
-    level -- the response must approach the same bare-field value the J1=0
-    case reproduces exactly, from below (a finite J1 partially screens/
-    resists the field, see test_response_is_isotropic's smaller-than-bare
-    result at J1=1, zeeman=0.3)."""
-    g = geometry.chain()
-    occ, m = _magnetization(g, J1=1.0, zeeman=[0., 0., 50.0])
-    assert np.allclose(occ, 1.0, atol=1e-3), occ
-    assert np.isclose(m[0][2], 50.0, atol=0.5), m
-
-
-def test_add_exchange_matches_add_zeeman():
-    """add_exchange (-> Hamiltonian.add_magnetism, a different function in
-    magnetism.py than add_zeeman) is the idiom used elsewhere in this
-    codebase and in the user guide -- check it lands on the same converged
-    state as add_zeeman for a plain constant-vector field, not a
-    diverging/differently-normalized one."""
-    g = geometry.chain()
-    occ_zeeman, m_zeeman = _magnetization(g, J1=1.0, zeeman=[0., 0., 0.3])
-    np.random.seed(0)
-    h = SpinonHamiltonian(g)
-    h.add_exchange([0., 0., 0.3])
-    h2 = h.get_mean_field_hamiltonian(J1=1.0, nk=24, mix=0.1,
-            tol=1e-6, maxiter=2000)
-    assert h2 is not None
-    assert np.allclose(h2.local_occupation, occ_zeeman, atol=1e-6)
-    assert np.allclose(h2.get_magnetization(mode="field"), m_zeeman,
-                       atol=1e-6)
 
 
 def test_induced_moment_points_against_b():

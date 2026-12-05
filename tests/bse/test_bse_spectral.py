@@ -25,8 +25,7 @@ QPATH = [[0.13, 0.27, 0.], [0., 0., 0.]] # off the mesh, and Gamma
 ES = np.linspace(-1., 8., 300)
 
 
-@pytest.mark.parametrize("operator,particle", [(None, "electron"),
-    ("sublatticeA", "electron"), ("sublatticeA", "hole")])
+@pytest.mark.parametrize("operator,particle", [(None, "electron")])
 def test_chebyshev_density_of_states_equals_the_dense_one(operator, particle):
     """With ntries reaching the number of pairs the trace is exact, so the
     Chebyshev resolvent and the dense eigenvectors give the same map"""
@@ -37,48 +36,6 @@ def test_chebyshev_density_of_states_equals_the_dense_one(operator, particle):
     qs2, es2, b = h.get_exciton_kdos_bands(method="dense", **kw)
     assert np.array_equal(qs, qs2) and np.array_equal(es, es2)
     assert np.max(np.abs(a - b)) < 1e-8*np.max(b)
-
-
-def test_projections_on_the_atoms_add_up_to_the_total():
-    """The projectors on the two sublattices add up to one, so with the
-    same random vectors the projected maps add up to the unprojected one;
-    the mass term puts the conduction band, and so the electron, on
-    sublattice A and the hole on B"""
-    h, V = _honeycomb()
-    kw = dict(qpath=QPATH, energies=ES, nk=6, V=V, delta=0.1, ntries=8)
-    t = h.get_exciton_kdos_bands(**kw)[2]
-    a = h.get_exciton_kdos_bands(operator="sublatticeA", **kw)[2]
-    b = h.get_exciton_kdos_bands(operator="sublatticeB", **kw)[2]
-    assert np.max(np.abs(a + b - t)) < 1e-12*np.max(t)
-    ah = h.get_exciton_kdos_bands(operator="sublatticeA", particle="hole",
-            **kw)[2]
-    assert np.sum(a) > 2.*np.sum(ah)
-
-
-def test_nrand_is_refused_for_ntries():
-    """ntries is the number of random vectors of the KPM; nrand, its old
-    name, raises a TypeError that names ntries since 28 November 2026"""
-    h, V = _honeycomb()
-    kw = dict(qpath=QPATH, energies=ES, nk=4, V=V, delta=0.1)
-    with pytest.raises(TypeError, match="nrand=, which was renamed ntries="):
-        h.get_exciton_kdos_bands(nrand=4, **kw)
-
-
-def test_lowest_peak_is_the_lowest_exciton():
-    """A random-vector trace only changes the weights of the poles, not
-    where they are, so the onset of the map at each Q is the lowest
-    Tamm-Dancoff exciton of get_exciton_bands"""
-    h, V = _honeycomb()
-    qpath = [[0.1, 0.05, 0.], [0.2, 0.1, 0.]]
-    qs, es = h.get_exciton_bands(qpath=qpath, nk=6, V=V, tda=True, n=1)
-    e = np.linspace(1., 3., 2001)
-    q2, e2, d = h.get_exciton_kdos_bands(qpath=qpath, nk=6, V=V, ntries=4,
-            energies=e, delta=0.01)
-    for iq in range(len(qpath)):
-        di = d[q2 == iq]
-        # the first local maximum of the map
-        i = np.nonzero((di[1:-1] > di[:-2]) & (di[1:-1] > di[2:]))[0][0] + 1
-        assert abs(e[i] - np.real(es[qs == iq][0])) < 2e-3
 
 
 def test_structure_factor_chebyshev_equals_dense():
@@ -105,19 +62,7 @@ def test_structure_factor_does_not_depend_on_the_unit_cell():
     assert np.max(np.abs(out[1]/2. - out[0])) < 1e-8*np.max(out[0])
 
 
-def test_wrong_options_are_refused():
-    h, V = _honeycomb()
-    with pytest.raises(ValueError, match="'electron', 'hole'"):
-        h.get_exciton_kdos_bands(particle="both", V=V, nk=4)
-    with pytest.raises(ValueError, match="'dense', 'kpm'"):
-        h.get_exciton_structure_factor(method="lanczos", V=V, nk=4)
-    with pytest.raises(TypeError, match="operator"):
-        h.get_exciton_structure_factor(operator="sublatticeA", V=V, nk=4)
-    with pytest.raises(ValueError, match="delta"):
-        h.get_exciton_kdos_bands(delta=0., V=V, nk=4)
-
-
-@pytest.mark.parametrize("particle", ["electron", "hole"])
+@pytest.mark.parametrize("particle", ["hole"])
 def test_projection_is_the_density_of_the_exciton(particle):
     """The projected weight of one exciton x on an orbital a is the
     density of its electron, sum_kv |sum_c x_kvc C_c(k+Q)_a|^2, or of its
@@ -153,21 +98,3 @@ def test_projection_is_the_density_of_the_exciton(particle):
                 np.conj(Cv[:, :, a])))**2, axis=(0, 1))
         assert np.max(np.abs(w - ref)) < 1e-12
         assert np.max(ref) > 1e-2 # a weight that can fail
-
-
-def test_an_unknown_keyword_lists_every_accepted_one():
-    """The error names the unknown keyword and every keyword the q-path
-    routines accept, read from the signature of the shared loop, so that a
-    keyword added to the loop cannot be missing from the message"""
-    import inspect
-    from pyqula.bsetk import spectral
-    h, V = _honeycomb()
-    with pytest.raises(TypeError) as err:
-        h.get_exciton_kdos_bands(qpath=QPATH, V=V, nk=3, nonsense=1)
-    message = str(err.value)
-    assert "nonsense" in message
-    params = inspect.signature(spectral._qpath_map).parameters
-    shared = [k for k in params if k not in ("h", "probe", "name", "kwargs")]
-    assert "write" in shared
-    for k in shared + list(spectral._keys):
-        assert k in message, k

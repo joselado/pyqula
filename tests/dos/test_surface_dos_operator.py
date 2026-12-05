@@ -50,25 +50,6 @@ def test_surface_dos_operator_resolves_into_the_spin_blocks_1d():
     assert np.max(np.abs(total - sz)) > 1e-2
 
 
-def test_surface_dos_operator_resolves_into_the_spin_blocks_2d():
-    """The 2d branch averages the surface Green's function over a chain
-    of kpoints, a separate call site from the 1d one. The tolerance here
-    is the renormalization solver's own, which stops at a finite residual
-    per kpoint rather than at machine precision."""
-    g = geometry.square_lattice()
-    energies = np.linspace(-.6, .6, 5)
-    kw = dict(energies=energies, delta=0.1,
-              klist=[[k, 0., 0.] for k in np.linspace(-.5, .5, 6)])
-    total = dos.surface_dos(_polarized(g), **kw)[1]
-    sz = dos.surface_dos(_polarized(g), operator="sz", **kw)[1]
-    (hup, hdn) = _spin_blocks(g)
-    up = dos.surface_dos(hup, **kw)[1]
-    dn = dos.surface_dos(hdn, **kw)[1]
-    assert np.max(np.abs(total - (up + dn))) < 1e-7
-    assert np.max(np.abs(sz - (up - dn))) < 1e-7
-    assert np.max(np.abs(total - sz)) > 1e-2
-
-
 def test_surface_dos_refuses_a_momentum_dependent_operator():
     """The Green's function is already summed over the transverse
     kpoints when the operator would be applied, so a k-dependent one

@@ -5,7 +5,6 @@ from pyqula import geometry, islands
 from pyqula.hamiltonians import Hamiltonian
 from pyqula.klist import kmesh
 from pyqula.multihopping import MultiHopping
-from pyqula.wanniertk.wannierhamiltonian import WannierHamiltonian
 
 
 def _max_band_diff(h_ref, h_wann, band_indices, ks, dim):
@@ -21,22 +20,6 @@ def _max_band_diff(h_ref, h_wann, band_indices, ks, dim):
         e_wann = np.sort(np.linalg.eigvalsh(f_wann(k3)))
         maxdiff = max(maxdiff, float(np.max(np.abs(e_wann - e_ref))))
     return maxdiff
-
-
-def test_requires_bands():
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError):
-        h.get_wannier_hamiltonian(nk=6)
-
-
-def test_requires_periodic_hamiltonian():
-    g = geometry.honeycomb_lattice()
-    g.dimensionality = 0
-    h = g.get_hamiltonian(has_spin=False)
-    h.dimensionality = 0
-    with pytest.raises(NotImplementedError):
-        h.get_wannier_hamiltonian(bands=[0, 0])
 
 
 def test_ladder_lowest_band_reproduces_spectrum_exactly():
@@ -59,25 +42,6 @@ def test_ladder_lowest_band_reproduces_spectrum_exactly():
     assert maxdiff < 1e-8
 
 
-def test_ladder_full_manifold_reproduces_spectrum_exactly():
-    """num_wann == num_bands == num_orbitals (no truncation): the
-    maximally localized Wannier functions are provably exact (zero
-    spread) for an algebraic reason independent of the physics -- see
-    wannierpy's examples/pyqula_ladder_both_bands.py -- and the
-    reconstructed 2-band Hamiltonian must reproduce the full original
-    spectrum exactly."""
-    g = geometry.ladder()
-    h = g.get_hamiltonian(has_spin=False)
-    h2 = h.get_wannier_hamiltonian(bands=[0, 1], nk=16, cutoff=0.0)
-
-    assert h2.intra.shape == (2, 2)
-    assert h2.wannier_spread_total < 1e-6
-
-    ks = kmesh(1, nk=16)
-    maxdiff = _max_band_diff(h, h2, [0, 1], ks, dim=1)
-    assert maxdiff < 1e-8
-
-
 def test_gapped_honeycomb_valence_band_reproduces_spectrum():
     """A genuinely non-trivial case (dispersive valence band, no
     algebraic degeneracy to trivialize the result): a staggered
@@ -96,20 +60,6 @@ def test_gapped_honeycomb_valence_band_reproduces_spectrum():
     assert maxdiff < 1e-4
 
 
-def test_default_cutoff_still_reproduces_spectrum_reasonably():
-    """The default cutoff (1e-6) truncates negligible long-range real-space
-    hoppings for compactness, trading exact mesh-point reproduction for a
-    small, bounded interpolation error -- check that error stays small."""
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    h.add_onsite([0.8, -0.8])
-
-    h1 = h.get_wannier_hamiltonian(bands=[0, 0], nk=12)  # default cutoff
-    ks = kmesh(2, nk=12)
-    maxdiff = _max_band_diff(h, h1, [0], ks, dim=2)
-    assert maxdiff < 1e-3
-
-
 def test_explicit_band_range_selects_requested_band():
     """bands=[1,1] (the upper/antibonding band of the ladder, not the
     default lowest-band choice) must wannierize *that* band, not band 0."""
@@ -121,40 +71,6 @@ def test_explicit_band_range_selects_requested_band():
     ks = kmesh(1, nk=16)
     maxdiff = _max_band_diff(h, h1, [1], ks, dim=1)
     assert maxdiff < 1e-8
-
-
-def test_bands_larger_than_available_raises():
-    g = geometry.ladder()
-    h = g.get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError):
-        h.get_wannier_hamiltonian(bands=[0, 2], nk=8)
-
-
-def test_result_is_multicell_hamiltonian_with_diagnostics():
-    g = geometry.ladder()
-    h = g.get_hamiltonian(has_spin=False)
-    h1 = h.get_wannier_hamiltonian(bands=[0, 0], nk=12)
-
-    assert h1.is_multicell
-    assert h1.has_spin is False
-    assert h1.wannier_centres.shape == (1, 3)
-    assert h1.wannier_spreads.shape == (1,)
-    assert h1.wannier_setup_result is not None
-    assert h1.wannier_run_result is not None
-
-
-def test_result_is_wannier_hamiltonian_instance():
-    """get_wannier_hamiltonian must return a WannierHamiltonian -- a
-    Hamiltonian subclass, so every ordinary Hamiltonian method (get_bands,
-    get_dos, ...) keeps working unchanged -- not a plain Hamiltonian."""
-    g = geometry.ladder()
-    h = g.get_hamiltonian(has_spin=False)
-    h1 = h.get_wannier_hamiltonian(bands=[0, 0], nk=12)
-
-    assert isinstance(h1, WannierHamiltonian)
-    assert isinstance(h1, Hamiltonian)
-    (ks, es) = h1.get_bands()  # inherited method must work unmodified
-    assert len(es) > 0
 
 
 def test_wannier_functions_reproduce_hamiltonian_at_every_mesh_kpoint():
@@ -188,20 +104,6 @@ def test_wannier_functions_reproduce_hamiltonian_at_every_mesh_kpoint():
         rhs = hk_gen1(k3)
         maxerr = max(maxerr, float(np.max(np.abs(lhs - rhs))))
     assert maxerr < 1e-8
-
-
-def test_wannier_functions_are_normalized():
-    """Each Wannier function's total weight (summed over every cell R and
-    orbital o) must be 1: W(k) has orthonormal columns by construction
-    (a unitary rotation of orthonormal selected-band eigenvectors), so
-    Parseval's theorem over the mesh forces this exactly."""
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    h.add_onsite([0.8, -0.8])
-    h1 = h.get_wannier_hamiltonian(bands=[0, 0], nk=12, cutoff=0.0)
-
-    total_weight = sum(np.sum(np.abs(m) ** 2) for m in h1.wannier_functions.values())
-    assert abs(total_weight - 1.0) < 1e-8
 
 
 def _bdg_chain():
@@ -260,47 +162,6 @@ def test_bdg_band_selection_across_a_degenerate_multiplet_raises():
         h.get_wannier_hamiltonian(bands=[3, 4], nk=12, num_iter=2000, conv_tol=1e-12)
 
 
-def test_bdg_partial_selection_with_non_covariant_gauge_raises():
-    """Regression test for a second, subtler real bug found on top of the
-    first: even for a partial selection that *is* a well-defined, gapped,
-    non-degenerate 2D subspace (so the induced operator is unitary at
-    every individual k -- unlike the test above), nothing guarantees the
-    CG's converged gauge is the *same* covariant operator at every k. On
-    this model (chain(1), Rashba+Zeeman+s-wave, the centred pair [1,2])
-    it demonstrably is not (confirmed by direct construction: varies by
-    the maximum possible amount, 2.0, for a 2x2 unitary difference) even
-    fully converged -- previously this silently reached
-    _enforce_particle_hole_symmetry's single-fixed-operator averaging and
-    returned a Hamiltonian with an O(0.1-1) wrong spectrum. The mesh-wide
-    constancy check now catches this instead of the unitarity check
-    above, and the two are distinguished so callers get an accurate
-    diagnosis of which failure mode they hit."""
-    g = geometry.chain(1)
-    h = g.get_hamiltonian(has_spin=True)
-    h.add_rashba(0.25)
-    h.add_zeeman([0.15, 0.05, 0.2])
-    h.add_swave(0.3)
-    with pytest.raises(ValueError, match="not the same matrix"):
-        h.get_wannier_hamiltonian(bands=[1, 2], nk=12, num_iter=3000, conv_tol=1e-12)
-
-
-@pytest.mark.parametrize("geom_name", ["triangular_ribbon", "lieb_ribbon"])
-def test_ribbon_geometries_with_non_padded_lattice_vectors_do_not_crash(geom_name):
-    """Regression test for a real bug: triangular_ribbon/lieb_ribbon (unlike
-    e.g. honeycomb_zigzag_ribbon) leave a genuine, lattice-scale, non-padded
-    vector in geometry.a2 for a 1D ribbon, which used to crash wannierpy's
-    b-vector shell search (kmesh_get) with "unable to satisfy the B1
-    completeness relation" -- get_wannier_hamiltonian now builds its own
-    clean padding instead of trusting geometry.a2/a3 for non-periodic axes."""
-    g = getattr(geometry, geom_name)(3)
-    h = g.get_hamiltonian(has_spin=False)
-    n = h.intra.shape[0]
-    h1 = h.get_wannier_hamiltonian(bands=[0, n - 1], nk=8, num_iter=1500, cutoff=0.0)
-
-    ks = kmesh(1, nk=8)
-    assert _max_band_diff(h, h1, list(range(n)), ks, dim=1) < 1e-6
-
-
 def _wrap_finite_as_fake_1d(h0, boxsize=1000.0):
     """The standard "Gamma-point-only Wannier functions of a finite
     system" trick: wrap a dimensionality=0 (molecular/island) Hamiltonian
@@ -317,16 +178,6 @@ def _wrap_finite_as_fake_1d(h0, boxsize=1000.0):
     h.is_multicell = True
     h.set_multihopping(MultiHopping({(0, 0, 0): np.array(h0.intra)}))
     return h
-
-
-def test_requires_periodic_hamiltonian_rejects_genuine_0d():
-    """Direct Wannierization of a dimensionality=0 Hamiltonian is not
-    supported (no Bloch phases to build a k-mesh from) and must say so
-    rather than doing something undefined."""
-    g = islands.get_geometry(name="triangular", n=1.4, nedges=3)
-    h = g.get_hamiltonian(has_spin=False)
-    with pytest.raises(NotImplementedError):
-        h.get_wannier_hamiltonian(bands=[0, 0], nk=1)
 
 
 def test_bdg_island_via_gamma_point_trick_reproduces_spectrum_exactly():

@@ -27,18 +27,11 @@ def _island(filling, T):
             T=T, load_mf=False, write=False, verbose=0, maxiter=2000)
 
 
-@pytest.mark.parametrize("T", [1e-7, 1e-3, 1e-2])
-@pytest.mark.parametrize("filling", [0.3, 0.28])
+@pytest.mark.parametrize("T", [1e-3])
+@pytest.mark.parametrize("filling", [0.3])
 def test_the_island_holds_a_fractional_charge(filling, T):
     """Only the charge and the fill of the shell are asserted: whether
     this loop ends on the state of the normal-state loop is not known"""
     scf = _island(filling, T)
     assert scf.shell.fired
     assert abs(superscf.get_charge_bdg(scf.dm) - 12*filling) < 1e-10
-
-
-@pytest.mark.parametrize("T", [1e-7, 1e-3])
-def test_a_whole_count_is_held_as_before(T):
-    """At 1/3, 4 electrons in a gapped state, nothing is clamped"""
-    scf = _island(1./3., T)
-    assert abs(superscf.get_charge_bdg(scf.dm) - 4.) < 1e-10

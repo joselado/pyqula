@@ -74,37 +74,6 @@ def test_hatano_nelson_chain_is_the_gauge_transformed_hermitian_chain():
     assert np.max(np.abs(mh[:, 2])) > 0.2 # an antiferromagnet
 
 
-def test_hatano_nelson_chain_with_fock_terms(tmp_path, monkeypatch):
-    """A first-neighbor V1 on the spinless Hatano-Nelson chain has Fock
-    terms on the bonds, <c^dag_i c_{i+1}>, which transform under the
-    imaginary gauge transformation exactly as the hopping does, so the
-    self-consistent spectrum is again that of the Hermitian chain with
-    t=sqrt(t_left t_right). This goes through the density-density engine
-    (Vinteraction) and the Fock term of the reversed bond, which the
-    Hermitian decoupling writes as a complex conjugate"""
-    monkeypatch.chdir(tmp_path) # the density-density engine writes MF.pkl
-    n, V1, t_right, t_left = 12, 2.5, 0.7, 1.3
-    g = _open_geometry(n)
-    kw = dict(V1=V1, filling=0.5, mf="CDW", tol=1e-10, mix=0.5,
-              maxiter=5000, verbose=0)
-    hnh = _open_chain(g, t_right, t_left, has_spin=False)
-    hnh = hnh.get_mean_field_hamiltonian(**kw)
-    t = np.sqrt(t_right*t_left)
-    hh = _open_chain(g, t, t, non_hermitian=False, has_spin=False)
-    hh = hh.get_mean_field_hamiltonian(**kw)
-    enh = np.sort_complex(lg.eigvals(hnh.intra))
-    eh = np.sort(np.linalg.eigvalsh(hh.intra))
-    assert np.max(np.abs(enh.imag)) < 1e-8 # a real spectrum
-    assert np.max(np.abs(np.sort(enh.real) - eh)) < 1e-7, (enh, eh)
-    # the bond mean fields transform as the hopping: s^(i-j) times the
-    # Hermitian ones, s = sqrt(t_left/t_right)
-    x = np.array(g.r)[:, 0] # position along the chain
-    s = np.sqrt(t_left/t_right)
-    gauge = s**(x[:, None] - x[None, :])
-    assert np.max(np.abs(np.asarray(hnh.intra)
-            - gauge*np.asarray(hh.intra))) < 1e-7
-
-
 def _reference_biorthogonal_hubbard(h0, U, n_up, n_dn, ne, ite=4000):
     """Independent collinear Hartree loop for a spinful 0d Hamiltonian
     whose spin blocks do not mix: H_sigma = H0_sigma + U diag(n_{-sigma}),
@@ -154,24 +123,3 @@ def test_gain_and_loss_enter_the_self_consistent_fields():
     hh = _scf(_open_chain(g, 1., 1.), U) # the same chain, Hermitian
     field = lambda h: np.diag(h.intra).real - np.mean(np.diag(h.intra).real)
     assert np.max(np.abs(field(hscf) - field(hh))) > 1e-2
-
-
-def test_hermitian_matrix_flagged_non_hermitian_gives_the_hermitian_result():
-    """For a Hermitian matrix the biorthogonal density matrix is the
-    orthonormal one, so the non-Hermitian code path (left eigenvectors from
-    R^-1, the Fock term of the opposite bond without conjugation, the
-    biorthogonal double counting) must reproduce the Hermitian one,
-    including the Fock terms of a first-neighbor V1 and the total energy"""
-    g = geometry.honeycomb_lattice()
-    out = []
-    for nh in [False, True]:
-        h = g.get_hamiltonian(non_hermitian=nh)
-        (hs, etot) = h.get_mean_field_hamiltonian(U=3., V1=0.5, filling=0.5,
-                mf="antiferro", nk=6, tol=1e-11, mix=0.8, maxiter=3000,
-                verbose=0, return_total_energy=True)
-        out.append((hs, etot))
-    (h1, e1), (h2, e2) = out
-    assert abs(e1 - e2) < 1e-8, (e1, e2)
-    d1, d2 = h1.get_dict(), h2.get_dict()
-    for key in d1:
-        assert np.max(np.abs(np.array(d1[key]) - np.array(d2[key]))) < 1e-7

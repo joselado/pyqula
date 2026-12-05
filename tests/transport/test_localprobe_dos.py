@@ -29,13 +29,8 @@ def _bare_ldos(h, i):
     return -np.trace(oi@gi).imag/np.pi
 
 
-@pytest.mark.parametrize("i", [0, 1])
+@pytest.mark.parametrize("i", [1])
 def test_weak_probe_gives_the_bare_ldos(i):
     h = _sample()
     lp = LocalProbe(h, i=i, T=1e-3, delta=DELTA)
     assert np.isclose(lp.get_dos(energy=E), _bare_ldos(h, i), rtol=1e-3)
-
-
-def test_the_two_sites_differ():
-    h = _sample()
-    assert abs(_bare_ldos(h, 0) - _bare_ldos(h, 1)) > 1e-2

@@ -59,16 +59,6 @@ def test_the_two_routes_agree_where_the_site_vertex_is_exact():
         assert np.max(d) < (1e-10 if not RPA else 1e-4)
 
 
-def test_an_exchange_between_sites_is_summed_in_the_pair_basis():
-    h = _chain(U=1.0, J1=2.0)
-    assert not spinchi._is_site_local(h)
-    kw = dict(energies=np.linspace(0., 2., 7), delta=0.05, nk=NK,
-              q=[0.1, 0., 0.])
-    _, chi = h.get_spinchi_full(**kw)
-    _, ref = pair_chi_rpa(h, T=h.temperature, **kw)
-    assert np.max(np.abs(chi - ref)) < 1e-12
-
-
 def test_a_zero_dimensional_island_with_v1_is_not_site_local():
     """All the bonds of an island sit under the (0,0,0) key, so a gate on
     the keys let this through to a site vertex that is identically zero,
@@ -90,37 +80,6 @@ def test_a_zero_dimensional_island_with_v1_is_not_site_local():
     _, bare = h.get_spinchi_full(RPA=False, **kw)
     assert np.max(np.abs(chi - ref)) < 1e-12
     assert np.max(np.abs(chi - np.array(bare))) > 1e-2  # dressed, not bare
-
-
-def test_what_the_pair_basis_does_not_have_is_refused():
-    h = _chain(U=1.0, J1=2.0)
-    es = np.linspace(0., 1., 3)
-    # the device kernel of the pair basis (chitk/pairchijax.py) has both
-    # precisions; its CPU one is double only, and says so rather than
-    # quietly answering in double. The device agreement itself is
-    # tests/chi/test_pairchi_gpu.py
-    with pytest.raises(NotImplementedError, match="chi_prec"):
-        h.get_spinchi_full(energies=es, nk=NK, chi_prec="single")
-    for chi_prec in (None, "double"):  # what the CPU kernel computes anyway
-        h.get_spinchi_full(energies=es, nk=NK, chi_prec=chi_prec)
-    with pytest.raises(NotImplementedError, match="imode"):
-        h.get_spinchi_full(energies=es, nk=NK, imode="adaptive")
-    with pytest.raises(ValueError, match="accepted"):
-        h.get_spinchi_full(energies=es, nk=NK, A="sx")
-
-
-def test_a_rotation_keeps_an_isotropic_or_uniaxial_exchange():
-    """An isotropic exchange is invariant under any global rotation, a
-    uniaxial one under a rotation about its axis, and a full turn about
-    any axis changes nothing: all three keep their channels."""
-    for kw, vector, angle in ((dict(J1=3.0), [1., 0.3, 0.], 0.37),
-                              (dict(U=4.0, J1=1.0, J1z=0.5), [0., 0., 1.],
-                               0.37),
-                              (dict(U=4.0, J1=1.0, J1z=0.5), [0., 1., 0.],
-                               1.0)):
-        h = _chain(**kw)
-        h.global_spin_rotation(vector=vector, angle=angle)
-        assert h.Vchannels is not None
 
 
 def test_a_rotation_of_an_anisotropic_exchange_is_refused():

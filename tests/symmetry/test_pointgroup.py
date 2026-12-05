@@ -22,26 +22,6 @@ def test_honeycomb_finds_c2_and_inversion_about_bond_midpoint():
     assert "C3" not in names
 
 
-def test_square_lattice_finds_c4():
-    g = geometry.square_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    found = pointgroup.find_point_group(g, h=h)
-    names = _names(found)
-    assert "C4" in names
-    assert "inversion" in names
-
-
-def test_hamiltonian_symmetries_are_a_subset_of_geometry_symmetries():
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    geometry_only = pointgroup.find_point_group(g)
-    hamiltonian_verified = pointgroup.find_point_group(g, h=h)
-    assert len(hamiltonian_verified) <= len(geometry_only)
-    geom_keys = {(o.name, tuple(o.center.tolist())) for o in geometry_only}
-    for c in hamiltonian_verified:
-        assert (c.op.name, tuple(c.op.center.tolist())) in geom_keys
-
-
 def test_sublattice_imbalance_breaks_the_swap_symmetry():
     # onsite energy that differs between the two honeycomb sublattices
     # breaks any operation that swaps them (inversion, in-plane C2 about
@@ -79,11 +59,3 @@ def test_close_group_produces_a_finite_group_containing_identity():
         for b in group:
             prod = a.op.matrix @ b.op.matrix
             assert _matrix_key(prod) in keyset
-
-
-def test_user_supplied_symmetry_not_present_is_rejected():
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    h.intra[0, 0] += 0.7  # breaks C2(z)/inversion, see above
-    c2z = pointgroup.SymmetryOperation(-np.eye(3), name="broken-inversion")
-    assert pointgroup.compile_symmetry(h, c2z) is None

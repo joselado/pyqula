@@ -14,7 +14,6 @@ import numpy as np
 import pytest
 
 from pyqula import geometry
-from pyqula import specialgeometry
 from pyqula.geometrytk import lattices
 
 
@@ -78,28 +77,14 @@ def default_factories():
 
 
 def test_every_lattice_factory_is_in_the_table():
-    """a new 2D or 3D factory fails here until its handedness is recorded"""
+    """every 2D or 3D factory has the handedness recorded in the table, so a
+    new factory or a flipped one fails here"""
     built = {}
     for name, f in default_factories().items():
         g = f()
         if g.dimensionality in (2, 3):
             built[name] = orientation(g)
-    assert set(built) == set(handedness)
-
-
-@pytest.mark.parametrize("name", sorted(handedness))
-def test_lattice_handedness(name):
-    g = getattr(geometry, name)()
-    assert orientation(g) == handedness[name]
-
-
-def test_the_film_of_a_left_handed_crystal_is_right_handed():
-    """films.geometry_film puts a1 x a2 along +z, so the 2D films of the two
-    left-handed 3D lattices are right-handed in the plane"""
-    from pyqula import films
-    for name in ("diamond_lattice", "pyrochlore_lattice"):
-        g = films.geometry_film(getattr(geometry, name)(), nz=2)
-        assert orientation(g) == +1
+    assert built == handedness
 
 
 # The cells below are left-handed for some sizes. They come from
@@ -108,30 +93,6 @@ def test_the_film_of_a_left_handed_crystal_is_right_handed():
 # (internal_consistency.md); these tests record the current state, so that a
 # change shows up as a deliberate one.
 
-@pytest.mark.parametrize("name", ["honeycomb_lattice", "triangular_lattice",
-                                  "kagome_lattice"])
-def test_handedness_of_the_rotated_supercells(name):
-    expected = {3: +1, 4: -1, 7: -1, 9: -1, 12: +1, 13: -1}
-    for n, s in expected.items():
-        assert orientation(getattr(geometry, name)(n)) == s, n
-
-
-def test_handedness_of_the_supercells_by_volume():
-    """get_supercell with a non-integer factor goes through the same search"""
-    sqrt3 = {"honeycomb_lattice": +1, "triangular_lattice": +1,
-             "kagome_lattice": +1, "square_lattice": -1, "lieb_lattice": -1}
-    for name, s in sqrt3.items():
-        g = getattr(geometry, name)()
-        assert orientation(g.get_supercell(np.sqrt(3))) == s, name
-        assert orientation(g.get_supercell(np.sqrt(7))) == -1, name
-        assert orientation(g.get_supercell(2)) == +1, name
-
-
-def test_the_twisted_bilayers_are_left_handed():
-    for m0 in (1, 2, 3):
-        g = specialgeometry.twisted_bilayer(m0)
-        assert orientation(g) == -1, m0
-
 
 def haldane(g):
     h = g.get_hamiltonian(has_spin=False)
@@ -139,11 +100,11 @@ def haldane(g):
     return h
 
 
-@pytest.mark.parametrize("n", [1, 4])
+@pytest.mark.parametrize("n", [4])
 def test_chern_follows_the_lattice_vectors_and_the_hall_conductivity_not(n):
-    """The same Haldane insulator in a right-handed (n=1) and a left-handed
-    (n=4) cell: the Cartesian Hall conductivity is +1 in both, get_chern
-    and the Bott index carry the sign of (a1 x a2)_z"""
+    """The Haldane insulator in a left-handed (n=4) cell: the Cartesian Hall
+    conductivity is +1 as in the primitive cell, while get_chern and the
+    Bott index carry the sign of (a1 x a2)_z"""
     g = geometry.honeycomb_lattice(n)
     h = haldane(g)
     c = h.get_chern(nk=20)

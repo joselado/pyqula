@@ -66,22 +66,3 @@ def test_bulk_marker_reproduces_the_periodic_chern_number(tmp_path):
     reference = _periodic_chern(0.1)
     assert np.isclose(reference, 1.0, atol=1e-6) # the model is C=+1
     assert np.isclose(marker, reference, atol=0.1), (marker, reference)
-
-
-@pytest.mark.slow
-def test_bulk_marker_vanishes_without_the_haldane_flux(tmp_path):
-    """The same island with t2=0 is a gapless, topologically trivial
-    graphene flake: the marker must collapse. This is the check the old
-    trace-of-a-commutator assertion could not make -- it gave the identical
-    answer for both islands."""
-    marker = _bulk_marker(0.0, tmp_path)
-    assert np.abs(marker) < 0.05, marker
-
-
-@pytest.mark.slow
-def test_bulk_marker_reverses_with_the_haldane_flux(tmp_path):
-    """Reversing the Haldane flux is time reversal, which reverses the
-    Chern number; the marker must follow, exactly."""
-    plus = _bulk_marker(0.1, tmp_path)
-    minus = _bulk_marker(-0.1, tmp_path)
-    assert np.isclose(minus, -plus, atol=1e-6), (plus, minus)

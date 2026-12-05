@@ -5,7 +5,6 @@ known exactly and cannot depend on how big a cell the same crystal is
 described in, and the collinearity guard that its sibling
 spin_splitting_vs_energy already refuses non-collinear Hamiltonians with."""
 
-import numpy as np
 import pytest
 
 from pyqula import geometry
@@ -24,24 +23,6 @@ def test_average_spin_splitting_is_intensive():
         h = g.get_hamiltonian()
         h.add_zeeman([0., 0., 0.3])
         assert abs(h.get_average_spin_splitting(nk=4) - 0.6) < 1e-8, ns
-
-
-def test_average_spin_splitting_matches_the_spectrum():
-    """Second oracle, independent of the field being uniform: the same
-    quantity read straight off the two spin-resolved spectra."""
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian()
-    h.add_zeeman([0., 0., 0.2])
-    h.add_sublattice_imbalance(0.3)
-    hup = h.copy() ; hup.remove_spin(channel="up")
-    hdn = h.copy() ; hdn.remove_spin(channel="dn")
-    from pyqula.klist import kmesh
-    ks = kmesh(h.geometry.dimensionality, nk=4)
-    ref = np.mean([np.mean(np.abs(
-        np.sort(np.linalg.eigvalsh(np.array(hup.get_hk_gen()(k))))
-        - np.sort(np.linalg.eigvalsh(np.array(hdn.get_hk_gen()(k))))))
-        for k in ks])
-    assert abs(h.get_average_spin_splitting(nk=4) - ref) < 1e-8
 
 
 def test_spin_splitting_refuses_a_non_collinear_hamiltonian():

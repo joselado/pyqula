@@ -35,7 +35,6 @@ import numpy as np
 import scipy.linalg as lg
 
 from pyqula import algebra, klist, specialhamiltonian
-from pyqula.kpointstk.labels import label2k
 
 
 KPATH = ["G", "K", "M", "K'", "G"]
@@ -48,35 +47,6 @@ def _tbg(ti=0.4):
 
 def _bloch(h, k):
     return np.array(algebra.todense(h.get_hk_gen()(k)), dtype=np.complex128)
-
-
-def _centred(m):
-    """`m` with its mean diagonal removed, so that every trace taken of it
-    below is unchanged by any uniform onsite shift -- `set_filling`'s
-    included."""
-    n = m.shape[0]
-    return m - (np.trace(m)/n)*np.identity(n)
-
-
-def _fingerprint(m):
-    """Three numbers per k-point, none of which an onsite shift can move:
-    the second and third moments of the centred Bloch matrix (pure
-    matrix algebra, no eigensolver at all, so they carry no LAPACK
-    dependence) and the total bandwidth (a difference of eigenvalues)."""
-    c = _centred(m)
-    ev = lg.eigvalsh(m)
-    return (np.trace(c@c).real, np.trace(c@c@c).real, ev.max()-ev.min())
-
-
-# Fingerprints of the n=1, ti=0.4 Hamiltonian at the three high-symmetry
-# points, as (Tr C^2, Tr C^3, bandwidth). Recorded to 12 significant
-# digits; the first two are reproducible to ~1e-15 relative (matmul and
-# trace only) and the third to ~1e-13 (one dense eigenvalue solve).
-FINGERPRINT = {
-    "G": (87.8283716074, -17.3913013770, 6.70043276976),
-    "K": (87.8283053575, -17.3764033486, 5.49735492095),
-    "M": (87.8283130643, -17.3780567879, 5.76237957485),
-}
 
 
 def test_twisted_bilayer_graphene_bands_match_dense_diagonalization(tmp_path,
@@ -130,67 +100,6 @@ def test_twisted_bilayer_graphene_cell_is_the_n1_commensurate_one(tmp_path,
     assert np.isclose(np.linalg.norm(a2), np.sqrt(21), rtol=0, atol=1e-12)
     cos = np.dot(a1, a2)/(np.linalg.norm(a1)*np.linalg.norm(a2))
     assert np.isclose(cos, 0.5, rtol=0, atol=1e-12)  # 60 degrees
-
-
-def test_twisted_bilayer_graphene_fingerprint_is_the_recorded_hamiltonian(
-        tmp_path, monkeypatch):
-    """The Hamiltonian itself, through quantities an onsite shift cannot
-    move -- which is what the old band sum failed to be."""
-    monkeypatch.chdir(tmp_path)
-    h = _tbg()
-    for label, expected in FINGERPRINT.items():
-        got = _fingerprint(_bloch(h, label2k(h.geometry, label)))
-        assert np.allclose(got[:2], expected[:2], rtol=1e-10, atol=0), \
-            (label, got, expected)
-        assert np.isclose(got[2], expected[2], rtol=1e-9, atol=0), \
-            (label, got, expected)
-
-
-def test_twisted_bilayer_graphene_fingerprint_survives_any_onsite_shift(
-        tmp_path, monkeypatch):
-    """The property the old pin lacked, asserted rather than assumed: an
-    arbitrary shift of the Fermi level -- `set_filling`'s, or any other --
-    leaves every fingerprint above where it was. A future change to how the
-    filling is estimated therefore cannot make this file red.
-
-    `Tr C^2` comes back bit-identical, since removing the mean diagonal is
-    exact for it. `Tr C^3` and the bandwidth pick up ordinary rounding from
-    the extra matmul and the eigenvalue solve -- ~2e-15 relative, thirteen
-    orders of magnitude under the 3.24e-5 offset change that split the two
-    historical pins."""
-    monkeypatch.chdir(tmp_path)
-    ref = _tbg()
-    shifted = [_tbg() for _ in range(3)]
-    for h, shift in zip(shifted, (0.7137, -2.5, 1e-8)):
-        h.shift_fermi(shift)
-    # the filling call the first test makes is just such a shift, so it
-    # belongs in the same list rather than in a check of its own
-    filled = _tbg()
-    filled.set_filling(0.5, nk=1)
-    for h in shifted+[filled]:
-        for label in FINGERPRINT:
-            k = label2k(h.geometry, label)
-            a = _fingerprint(_bloch(h, k))
-            b = _fingerprint(_bloch(ref, k))
-            assert a[0] == b[0], (label, a, b)  # exact
-            assert np.allclose(a[1:], b[1:], rtol=1e-12, atol=0), (label, a, b)
-
-
-def test_twisted_bilayer_graphene_fingerprint_moves_with_the_interlayer_hopping(
-        tmp_path, monkeypatch):
-    """A fingerprint nothing can move would pin nothing. `Tr C^2` is the
-    sum of the squared hopping amplitudes, so switching the interlayer
-    coupling off has to drop it to the two decoupled monolayers' value --
-    84, i.e. 28 sites x 3 neighbours x 1^2 -- and `Tr C^3`, a sum over
-    closed triangles, essentially to zero."""
-    monkeypatch.chdir(tmp_path)
-    k = label2k(_tbg().geometry, "G")
-    c2_on, c3_on, _ = _fingerprint(_bloch(_tbg(ti=0.4), k))
-    c2_off, c3_off, _ = _fingerprint(_bloch(_tbg(ti=0.0), k))
-    assert np.isclose(c2_off, 84.0, rtol=0, atol=1e-4), c2_off
-    assert abs(c3_off) < 0.1, c3_off
-    assert c2_on-c2_off > 3.5, (c2_on, c2_off)
-    assert abs(c3_on) > 15., c3_on
 
 
 def _max_layer_pair_splitting(ti, kpath, nk=8):

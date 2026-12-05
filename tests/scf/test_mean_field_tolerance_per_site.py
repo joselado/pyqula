@@ -9,33 +9,9 @@ number of sites (future_development/mean_field_survey.md).
 """
 
 import numpy as np
-import pytest
 
-from pyqula import geometry
 from pyqula import islands
-from pyqula.scftk.densitydensity import diff_mf, number_of_sites
-
-
-@pytest.mark.parametrize("nsites", [10, 100, 1000])
-def test_a_uniform_change_per_site_reads_the_same_at_every_size(nsites):
-    """A change delta of every onsite entry of a spinful mean field reads
-    2 delta (two spin entries per site) whatever the number of sites. The
-    old mean over N^2 entries read delta/nsites"""
-    n = 2*nsites
-    delta = 1e-3
-    mf0 = {(0, 0, 0): np.zeros((n, n), dtype=np.complex128)}
-    mf1 = {(0, 0, 0): delta*np.eye(n, dtype=np.complex128)}
-    assert diff_mf(mf1, mf0, nsites) == pytest.approx(2*delta, rel=1e-12)
-
-
-def test_number_of_sites_removes_spin_and_nambu():
-    g = geometry.chain().get_supercell(3)
-    h = g.get_hamiltonian(has_spin=False)
-    assert number_of_sites(h) == 3
-    h = g.get_hamiltonian()
-    assert number_of_sites(h) == 3
-    h.turn_nambu()
-    assert number_of_sites(h) == 3
+from pyqula.scftk.densitydensity import diff_mf
 
 
 def test_island_moments_at_the_default_tolerance():

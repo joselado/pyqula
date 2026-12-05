@@ -46,29 +46,16 @@ def _T(ht, e):
     return float(np.real(np.sum(ht.landauer(e))))
 
 
-def test_fixture_is_actually_non_hermitian_but_bloch_hamiltonian_is_hermitian():
-    """Guards the fixture itself: if a future edit makes `inter` Hermitian,
-    every test in this file silently loses its discriminating power."""
-    h = two_orbital_lead()
-    inter = np.asarray(h.inter)
-    assert not np.allclose(inter, inter.conj().T), "fixture is not discriminating"
-    assert inter.shape == (2, 2)
-    hk = h.get_hk_gen()
-    for k in [0.0, 0.13, 0.37, 0.5, 0.81]:
-        H = np.asarray(hk([k, 0., 0.]))
-        assert np.allclose(H, H.conj().T, atol=1e-12), (k, np.max(np.abs(H - H.conj().T)))
-
-
-@pytest.mark.parametrize("ncentral", [1, 2, 3])
+@pytest.mark.parametrize("ncentral", [2])
 def test_pristine_lead_as_central_region_gives_perfect_transmission(ncentral):
     """Gluing cells identical to the lead back between two copies of that lead
     must reproduce the pristine lead: transmission is exactly the number of
     open channels (1 here) inside the band, with no scattering.
 
     A daggered-the-wrong-way bond breaks the perfect continuation and shows up
-    immediately as T < 1. ncentral is parametrized because ncentral==1 and
-    ncentral>1 route through *different* assembly code
-    (create_leads_and_central vs the block-chain list path).
+    immediately as T < 1. ncentral=2 takes the block-chain list
+    path; ncentral=1, which goes through create_leads_and_central, is
+    compared with it in test_block_chain_and_single_block_paths_agree.
     """
     h = two_orbital_lead()
     with temporary_attr(parallel, "cores", 1):
@@ -133,30 +120,6 @@ def test_transmission_is_invariant_under_mirroring_the_whole_junction():
         for e in [0.3, 0.5, -0.4]:
             t, tm = _T(ht, e), _T(ht_m, e)
             assert np.isclose(t, tm, rtol=1e-9, atol=1e-12), (e, t, tm)
-
-
-def test_transmission_is_invariant_under_an_orbital_basis_rotation():
-    """Applying the same unitary to the orbital basis of every block is a
-    relabelling, not a physical change, so transmission must be unchanged.
-    This is convention-independent by construction: it cannot be satisfied by
-    accident by a code path that transposes instead of daggering, because the
-    rotation makes intra and inter both genuinely complex."""
-    th = 0.4
-    U = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]], dtype=complex)
-    U = U @ np.diag([1.0, np.exp(0.7j)])  # make it genuinely complex unitary
-    assert np.allclose(U.conj().T @ U, np.identity(2), atol=1e-12)
-
-    h = two_orbital_lead()
-    hrot = two_orbital_lead()
-    hrot.intra = U.conj().T @ np.asarray(h.intra) @ U
-    hrot.inter = U.conj().T @ np.asarray(h.inter) @ U
-
-    with temporary_attr(parallel, "cores", 1):
-        ht = heterostructures.build(left=h, right=h, central=[h, h])
-        ht_r = heterostructures.build(left=hrot, right=hrot, central=[hrot, hrot])
-        ht.delta = ht_r.delta = 1e-5
-        for e in [0.35, 0.45, -0.35]:
-            assert np.isclose(_T(ht, e), _T(ht_r, e), atol=1e-5), (e, _T(ht, e), _T(ht_r, e))
 
 
 def test_landauer_and_didv_agree_on_a_multiorbital_junction():

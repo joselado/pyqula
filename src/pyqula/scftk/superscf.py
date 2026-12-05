@@ -245,10 +245,9 @@ class ShellFilling:
     state (U=-2, B=0.3, nk=16) the paired charge jumps while the pairing
     is still about 1e-4. While the pairing lives, the offset of
     BdGFermiLevel is what holds the charge: filling the shell broke the
-    ferromagnetic triplet chain of
-    tests/scf/test_unconventional_superconductivity.py (nk=6,
-    Delta=1.73), whose level at the node k=1/2 converges to mu, since once
-    filled the mean field pushed it 0.18 away and the loop went round a
+    ferromagnetic triplet chain (nk=6, Delta=1.73), whose level at the
+    node k=1/2 converges to mu, since once filled the mean field pushed it
+    0.18 away and the loop went round a
     cycle of 22 iterations. The gate went through three versions before
     this one. The window alone, which closes as Delta^3, armed live
     states: against the shell, 40 T, the s-wave state with U=-1 at T=1e-2

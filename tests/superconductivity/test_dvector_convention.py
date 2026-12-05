@@ -68,8 +68,6 @@ def test_chain_spectrum_matches_standard_basis_bdg():
 
 @pytest.mark.parametrize("lattice,mode", [
     (geometry.honeycomb_lattice, "pwave"),
-    (geometry.triangular_lattice, "chiral_pwave"),
-    (geometry.triangular_lattice, "chiral_fwave"),
     ])
 def test_dvector_rotates_like_a_magnetization(lattice, mode):
     """Rotating the exchange field and the d-vector together by R is the

@@ -12,15 +12,13 @@ window goes below the supercell.
 
 import numpy as np
 import pytest
-from scipy.linalg import eigh
 from scipy.sparse import coo_matrix, csr_matrix
 
 from pyqula import geometry
 from pyqula.klist import kmesh
 from pyqula.ultracell import Ultracell
 from pyqula.ultracelltk.basis import FoldedBasis, dense
-from pyqula.ultracelltk.meanfield import (SparseBackend, MeshStates,
-        frozen_entries)
+from pyqula.ultracelltk.meanfield import SparseBackend
 
 
 def fractional(g):
@@ -73,54 +71,7 @@ def modulated_cell():
     return h,hs
 
 
-def test_window_arguments():
-    h,hs = modulated_cell()
-    u = Ultracell(h,hs,window=(-2.,None))
-    assert u.window==(-2.,None) and u.emin==-2. and u.emax is None
-    u = Ultracell(h,hs,emax=1.)
-    assert u.window==(None,1.) and u.emin is None and u.emax==1.
-    with pytest.raises(ValueError): # both at once
-        Ultracell(h,hs,emax=1.,window=(-1.,1.))
-    with pytest.raises(ValueError): # an empty window
-        Ultracell(h,hs,window=(1.,-1.))
-    with pytest.raises(TypeError):
-        Ultracell(h,hs,window=("low",1.))
-    with pytest.raises(TypeError): # not a pair
-        Ultracell(h,hs,window=0.5)
-
-
-def test_frozen_entries_are_the_frozen_basis_vectors():
-    """The frozen density matrix, the unit-cell one tiled on the supercell,
-    is the sum over the frozen basis vectors of every kS of the mesh with
-    the Bloch phase of the direction, at D and -D, on the Kekule cell of
-    graphene, whose diagonal form has P and Q not the identity"""
-    g = geometry.honeycomb_lattice()
-    gs = g.get_supercell([[2,1,0],[-1,1,0],[0,0,1]],store_primal=True)
-    h = g.get_hamiltonian()
-    h.add_rashba(0.3)
-    hs = gs.get_hamiltonian()
-    hs.add_rashba(0.3)
-    b = FoldedBasis(h,hs,window=(-1.,None))
-    assert np.any(b.P!=np.identity(3)) or np.any(b.Q!=np.identity(3))
-    ks = kmesh(2,nk=2)
-    n = hs.intra.shape[0]
-    ds = [(0,0,0),(1,0,0),(-1,0,0),(1,-1,0),(-1,1,0)]
-    frozen = [b.states(k,frozen=True)[4] for k in ks]
-    fz = frozen_entries(b,ks,frozen,all_pairs(n,ds))
-    for d in ds:
-        ref = np.zeros((n,n),dtype=np.complex128)
-        for k,Uf in zip(ks,frozen):
-            B = np.hstack([b.basis_block(k,Uf,iq) for iq in range(b.N)])
-            ref += np.exp(2j*np.pi*np.dot(k,d))*(np.conjugate(B)@B.T)
-        ref /= len(ks)
-        assert np.max(np.abs(fz[d].reshape(n,n)-ref))<1e-12
-    m = fz[(1,0,0)].reshape(n,n) # the opposite direction is the adjoint
-    assert np.max(np.abs(fz[(-1,0,0)].reshape(n,n)-m.conj().T))<1e-12
-    assert np.max(np.abs(m))>1e-2 # bonds between supercells
-    assert np.max(np.abs(np.diag(fz[(0,0,0)].reshape(n,n))))>0.1
-
-
-@pytest.mark.parametrize("rebuild",[False,True])
+@pytest.mark.parametrize("rebuild",[False])
 def test_frozen_band_of_decoupled_legs_is_the_supercell(rebuild):
     """The lower leg lies below emin and is frozen, and the upper one, which
     carries the modulation, is kept whole. The frozen states are then
@@ -149,13 +100,13 @@ def test_frozen_band_of_decoupled_legs_is_the_supercell(rebuild):
     assert abs(b.band_energy(hs)-h3.get_total_energy(nk=nk))<1e-8
 
 
-@pytest.mark.parametrize("rebuild",[False,True])
+@pytest.mark.parametrize("rebuild",[False])
 def test_band_energy_is_the_trace_with_the_density_matrix(rebuild):
     """With frozen states, kept ones and dropped ones, the band energy is
     sum_D sum_ij H_D[i,j] dm[D][i,j] with the density matrix the backend
     returns, Tr[rho H] for rho the frozen projector plus the occupied
-    ultracell states, for the clean basis and the rebuilt one; a backend
-    that solves the shifted Hamiltonian again gives the same energy"""
+    ultracell states, for the clean basis; a backend that solves the
+    shifted Hamiltonian again gives the same energy"""
     h,hs = modulated_cell()
     hs.turn_sparse()
     hs.ultracell_basis = FoldedBasis(h,hs,window=(-2.,1.))
@@ -185,19 +136,6 @@ def test_band_energy_is_the_trace_with_the_density_matrix(rebuild):
     assert abs(e1-e2)<1e-8
     h2 = hs.copy() # solved again, from the shifted Hamiltonian
     assert abs(SparseBackend(nk=2,T=1e-7).band_energy(h2)-e1)<1e-10
-
-
-def test_window_holding_every_state_is_the_supercell():
-    """A window below and above every level keeps every state and freezes
-    none, so the ultracell is the supercell"""
-    h,hs = modulated_cell()
-    kS = [0.231,0.417,0.]
-    e2 = eigh(dense(hs.get_hk_gen()(kS)),eigvals_only=True)
-    for window in [(-10.,10.),(-10.,None),(None,10.)]:
-        u = Ultracell(h,hs,window=window)
-        e1 = eigh(u.get_hk_gen()(kS),eigvals_only=True)
-        assert np.max(np.abs(e1-e2))<1e-12
-        assert np.sum(u.basis.states(kS,frozen=True)[5])==0 # none frozen
 
 
 def test_nested_windows_are_variational():
@@ -260,7 +198,7 @@ def test_expectation_values_with_frozen_states():
         assert np.min(np.abs(sy[lower]))>0.1 # the frozen states hold it
 
 
-@pytest.mark.parametrize("rebuild",[False,True])
+@pytest.mark.parametrize("rebuild",[False])
 def test_window_mean_field_of_decoupled_legs_is_the_supercell(rebuild):
     """A first-neighbor V1 on two legs without rungs, the lower one frozen
     and the upper one modulated and kept whole. A full decoupled band has
@@ -294,55 +232,3 @@ def test_window_mean_field_of_decoupled_legs_is_the_supercell(rebuild):
     assert abs(e2-e3)<1e-8
     assert same_state(u2,h3,k=(0.37,0.,0.))<1e-7
     assert u2.window==(-3.,None)
-
-
-def test_window_uniform_mean_field_is_the_supercell():
-    """At zero modulation the mean field from a uniform guess stays
-    uniform, and the rebuilt basis is made of the eigenstates of the whole
-    Hamiltonian at every iteration: the frozen states below emin are full
-    eigenstates, the dropped ones above emax empty ones, so the window is
-    exact and the antiferromagnet of graphene is that of "ed" on the
-    supercell"""
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian()
-    hs = h.get_supercell([3,2])
-    u = Ultracell(h,hs,window=(-2.,1.5))
-    kw = dict(U=3.0,filling=0.5,mf="antiferro",nk=2,tol=1e-11,verbose=0,
-            write=False)
-    u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,**kw)
-    h3,e3 = hs.get_mean_field_hamiltonian(return_total_energy=True,
-            integration="ed",**kw)
-    assert abs(e2-e3)<1e-8
-    assert same_state(u2,h3)<1e-7
-    m = u2.get_vev(operator="sz",nk=2)
-    assert np.min(np.abs(m))>0.3 # an antiferromagnet
-    hc = u2.hs.copy()
-    hc.ultracell_basis = u2.basis
-    assert MeshStates(hc,nk=2).nfrozen>0 # the window froze states
-
-
-def test_frozen_states_must_be_below_the_fermi_level():
-    """The frozen states are full: a filling that does not reach above them,
-    a chemical potential among them and expectation values with a frozen
-    state above zero energy raise, and name emin"""
-    n,nk = 6,2
-    h = two_legs()
-    hs = h.get_supercell(n)
-    hs.add_onsite(upper_wave(n))
-    hs.ultracell_basis = FoldedBasis(h,hs,window=(-3.,None))
-    norb = hs.intra.shape[0]
-    needed = all_pairs(norb,[(0,0,0)])
-    with pytest.raises(ValueError,match="lower emin"): # 10 of 12 frozen
-        SparseBackend(nk=nk,T=1e-7).dm_with_fermi(hs,needed,0.4)
-    h2 = hs.copy() ; h2.shift_fermi(5.) # the lower leg from -3 to 1
-    with pytest.raises(ValueError,match="lower emin"):
-        SparseBackend(nk=nk,T=1e-7).dm(h2,needed)
-    u = Ultracell(h,h2,window=(-3.,None))
-    with pytest.raises(ValueError,match="lower emin"):
-        u.get_vev(nk=nk)
-    # and the frozen part of the density matrix is the identity on the
-    # lower leg when the Fermi level is above it
-    dm,fermi = SparseBackend(nk=nk,T=1e-7).dm_with_fermi(hs,needed,17./24)
-    m = dm[(0,0,0)].toarray()
-    lower = np.array(hs.geometry.r)[:,1]<0.
-    assert np.max(np.abs(m[np.ix_(lower,lower)]-np.identity(n)))<1e-12

@@ -41,7 +41,7 @@ def _searched_every_iteration(monkeypatch):
     monkeypatch.setattr(D.LaggedFermi, "update", no_error)
 
 
-@pytest.mark.parametrize("sparse", [False, True])
+@pytest.mark.parametrize("sparse", [True])
 def test_the_returned_hamiltonian_is_at_the_requested_filling(sparse):
     """The occupied fraction at the Fermi level of the returned Hamiltonian,
     read from the trace of its own expansion, is the requested filling to

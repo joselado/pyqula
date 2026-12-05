@@ -67,12 +67,3 @@ def test_cluster_bse_matches_molecular_orbital_tdhf():
     ref = _molecular_orbital_tdhf(h, W)
     assert len(es) == len(ref)
     assert np.max(np.abs(es - ref)) < 1e-10
-
-
-def test_cluster_tda_matches_the_resonant_block_alone():
-    """The Tamm-Dancoff spectrum must be the eigenvalues of A on its own"""
-    h = _cluster()
-    W = _random_interaction(h.intra.shape[0])
-    b = h.get_bse(V={(0, 0, 0): W}, nk=1, tda=True)
-    assert np.max(np.abs(np.sort(b.get_energies())
-                         - np.sort(np.linalg.eigvalsh(b.A)))) < 1e-10

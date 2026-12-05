@@ -48,32 +48,3 @@ def test_chern_insulator_entanglement_spectrum_counts_two_per_chern(
         # the mid-gap levels are at xi=0, the next ones are far away
         assert midgap[2 * expected_chern - 1] < 1e-6
         assert midgap[2 * expected_chern] > 3.0
-
-
-def test_trivial_insulator_has_a_gapped_entanglement_spectrum():
-    """With no Haldane flux and a sublattice mass the Chern number is
-    zero, and no entanglement level comes anywhere near xi=0 anywhere in
-    the Brillouin zone."""
-    h = _haldane(t2=0.0, mass=0.4)
-    ks, xis = h.get_entanglement_spectrum(nsuper=8, nk=41)
-    assert np.min(np.abs(xis)) > 0.5
-    assert all(_midgap_count(xi) == 0 for xi in xis)
-
-
-def test_entanglement_spectrum_flows_across_zero(tmp_path, monkeypatch):
-    """The mid-gap branches are not flat: they sweep from the top to the
-    bottom of the entanglement spectrum across the Brillouin zone, which
-    is the spectral flow that mirrors the chiral edge dispersion. Away
-    from the crossing the entanglement spectrum is gapped."""
-    monkeypatch.chdir(tmp_path)
-    h = _haldane()
-    ks, xis = h.get_entanglement_spectrum(nsuper=8, nk=41)
-    gaps = np.min(np.abs(xis), axis=1)  # entanglement gap at each momentum
-    assert np.min(gaps) < 1e-6  # closes at the crossing
-    assert np.max(gaps) > 3.0  # wide open away from it
-    # the two branches span the whole entanglement spectrum: the smallest
-    # positive level goes from ~0 at the crossing to a large value at the
-    # zone center, monotonically in between
-    positive = np.array([np.min(np.abs(xi)) for xi in xis])
-    i0 = int(np.argmin(np.abs(ks - 0.5)))
-    assert positive[0] > positive[i0 // 2] > positive[i0]

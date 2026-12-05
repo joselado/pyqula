@@ -44,10 +44,9 @@ def _maps(h, nk, monkeypatch):
     return old, new, count[0]
 
 
-@pytest.mark.parametrize("lattice,shared",
-        [("honeycomb_lattice", 2), ("honeycomb_lattice_square_cell", 4)])
-@pytest.mark.parametrize("nk", [9, 10])
-@pytest.mark.parametrize("onsite", [0., 0.8])
+@pytest.mark.parametrize("lattice,shared", [("honeycomb_lattice_square_cell", 4)])
+@pytest.mark.parametrize("nk", [9])
+@pytest.mark.parametrize("onsite", [0.8])
 def test_same_map_and_chern_number(lattice, shared, nk, onsite, monkeypatch):
     h = _haldane(lattice, onsite)
     old, new, ndiag = _maps(h, nk, monkeypatch)
@@ -60,13 +59,3 @@ def test_same_map_and_chern_number(lattice, shared, nk, onsite, monkeypatch):
     assert abs(np.mean(old) - np.mean(new))/(2*np.pi) < 1e-12 # Chern number
     assert np.array_equal(old == 0., new == 0.) # the same zeroed plaquettes
     if onsite != 0.: assert np.sum(old == 0.) > 0 # the metal does zero some
-
-
-def test_off_grid_momenta_take_the_four_corner_route():
-    """A dk that does not close the plaquettes on the mesh leaves no corner
-    shared, and the result is berry_curvature_mesh itself"""
-    h = _haldane("honeycomb_lattice", 0.)
-    ks = np.random.default_rng(3).random((20, 3))
-    a = berry_curvature_distinct_corners(h, ks, dk=0.013)
-    b = berry_curvature_mesh(h, ks, dk=0.013)
-    assert np.array_equal(a, b)

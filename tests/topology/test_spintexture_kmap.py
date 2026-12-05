@@ -32,14 +32,6 @@ def _fun(hk):
     return algebra.todense(hk)[0, 1]
 
 
-def test_k0_shifts_the_two_axes_independently():
-    h = _hamiltonian()
-    kx0, ky0, _ = spintexture.kfun_map(h, nk=4, operator=_fun, k0=[0., 0.])
-    kx1, ky1, _ = spintexture.kfun_map(h, nk=4, operator=_fun, k0=[0.3, 0.5])
-    assert np.allclose(np.array(kx1), np.array(kx0) + 0.3)
-    assert np.allclose(np.array(ky1), np.array(ky0) + 0.5)
-
-
 def test_the_values_belong_to_the_k_points_reported():
     h = _hamiltonian()
     hk_gen = h.get_hk_gen()

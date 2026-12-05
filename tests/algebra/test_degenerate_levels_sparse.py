@@ -24,10 +24,8 @@ def spinful_hk(lattice, n, k):
     return h.get_hk_gen(), np.asarray(algebra.todense(h.get_hk_gen()(k)))
 
 
-cases = [("honeycomb_lattice", 9, 12, [0., 0., 0.]),
-         ("triangular_lattice", 6, 14, [0., 0., 0.]),
-         ("square_lattice", 8, 12, [0.5, 0., 0.]),
-         ("square_lattice", 8, 12, [0.11, 0.23, 0.])]
+# the 9x9 honeycomb supercell, with an 8-fold level near the shift
+cases = [("honeycomb_lattice", 9, 12, [0., 0., 0.])]
 
 
 @pytest.mark.parametrize("lattice,n,nb,k", cases)

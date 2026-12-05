@@ -16,7 +16,7 @@ from pyqula import densitymatrix as dmm
 from pyqula.spectrum import get_fermi_energy_T
 
 
-@pytest.mark.parametrize("T", [1e-2, 0.3])
+@pytest.mark.parametrize("T", [0.3])
 def test_fermi_level_holds_every_state_or_none(T):
     """The Fermi-Dirac count at the Fermi level of filling 1 is the number
     of states, and at filling 0 it is zero, to 1e-9 of an electron"""

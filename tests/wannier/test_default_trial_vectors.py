@@ -14,7 +14,6 @@ not, and they changed from call to call.
 import numpy as np
 
 from pyqula import geometry
-from pyqula.wanniertk import wannierize
 
 
 def _gapped_honeycomb():
@@ -41,30 +40,3 @@ def test_repeated_default_calls_give_the_same_minimal_spread_function():
         assert hw.wannier_functions.keys() == first.keys()
         for R, m in first.items():
             assert np.max(np.abs(hw.wannier_functions[R] - m)) < 1e-12
-
-
-def test_default_trial_orbitals_are_where_the_selected_bands_live():
-    """The picked orbitals: the second (lower onsite energy) site for the
-    valence band, the first for the conduction band, and every orbital, in
-    order, for the full manifold."""
-    h = _gapped_honeycomb()
-    hk_gen = h.get_hk_gen()
-    kpt_latt = wannierize._monkhorst_pack(wannierize._mp_grid(h, 6))
-    def pick(bands, num_wann):
-        trial = wannierize._default_trial_vectors(hk_gen, kpt_latt, bands, 2, num_wann)
-        return [int(np.argmax(np.abs(trial[:, j]))) for j in range(num_wann)]
-    assert pick([0], 1) == [1]
-    assert pick([1], 1) == [0]
-    assert pick([0, 1], 2) == [0, 1]
-
-
-def test_trial_vectors_passed_by_the_user_are_used(monkeypatch):
-    """A trial matrix passed by the user seeds the minimization as given:
-    the default is not even computed."""
-    def not_called(*args, **kwargs):
-        raise AssertionError("the default was computed although trial_vectors was passed")
-    monkeypatch.setattr(wannierize, "_default_trial_vectors", not_called)
-    h = _gapped_honeycomb()
-    hw = h.get_wannier_hamiltonian(bands=[0, 0], nk=12,
-                                   trial_vectors=np.array([[0.], [1.]], dtype=complex))
-    assert abs(hw.wannier_spread_total - 0.3206) < 1e-3

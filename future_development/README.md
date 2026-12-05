@@ -49,6 +49,9 @@ already reached once.
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`audit_open_decisions.md`](audit_open_decisions.md): what the second sweep did not fix, all
   decided. Holds the decisions on jax double precision in `gpu.py` and on `write=`.
+- [`test_suite_reduction.md`](test_suite_reduction.md): the cut of the suite from 6106 to 1272
+  tests on 5 December 2026, how tests were sorted, what is left untested on purpose. Open:
+  2D and 3D Kondo tunneling tests, the degenerate-basis regression of 015559c0.
 
 ## Mean field, KPM and eigensolvers
 

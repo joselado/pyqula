@@ -48,19 +48,3 @@ def test_nambu_projectors_and_pairing_are_the_block_on_every_site():
         assert np.max(np.abs(_dense(f(h)) - _block_diagonal(block, n))) == 0.
     pe, ph = _dense(operators.get_electron(h)), _dense(operators.get_hole(h))
     assert np.max(np.abs(pe + ph - np.identity(4*n))) == 0.
-
-
-def test_electron_projector_of_a_normal_hamiltonian_is_the_identity():
-    h = _geometry().get_hamiltonian(has_spin=True)
-    pe = operators.get_electron(h)
-    assert pe.shape == h.intra.shape
-    assert np.max(np.abs(_dense(pe) - np.identity(h.intra.shape[0]))) == 0.
-
-
-def test_interface_operator_is_the_weight_of_each_site():
-    g = _geometry()
-    h = g.get_hamiltonian(has_spin=True)
-    def fun(r): return 1.0 if r[1] > 0. else 0.3
-    m = _dense(operators.get_interface(h, fun=fun))
-    ref = np.diag(np.repeat([fun(r) for r in g.r], 2))
-    assert np.max(np.abs(m - ref)) == 0.

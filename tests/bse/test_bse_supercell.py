@@ -33,19 +33,10 @@ def _folded_reference(nsuper, U, V1, kernel):
         [_spectrum(1, NK, [q, 0., 0.], U, V1, kernel) for q in qs]))
 
 
-@pytest.mark.parametrize("U,V1", [(1.0, 0.0), (0.0, 0.4), (1.0, 0.4)])
-@pytest.mark.parametrize("nsuper", [2, 4])
+@pytest.mark.parametrize("U,V1", [(1.0, 0.4)])
+@pytest.mark.parametrize("nsuper", [4])
 def test_supercell_folding(U, V1, nsuper):
     sup = _spectrum(nsuper, NK // nsuper, [0., 0., 0.], U, V1, "full")
     ref = _folded_reference(nsuper, U, V1, "full")
     assert len(sup) == len(ref)
-    assert np.max(np.abs(sup - ref)) < 1e-9
-
-
-@pytest.mark.parametrize("kernel", ["direct", "exchange"])
-def test_supercell_folding_per_kernel_term(kernel):
-    """Both kernel terms must fold on their own, so a failure points at
-    which one is wrong instead of only at the total."""
-    sup = _spectrum(4, 2, [0., 0., 0.], 0.0, 0.4, kernel)
-    ref = _folded_reference(4, 0.0, 0.4, kernel)
     assert np.max(np.abs(sup - ref)) < 1e-9

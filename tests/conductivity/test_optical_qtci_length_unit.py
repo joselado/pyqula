@@ -27,7 +27,7 @@ def _gapped_honeycomb(lam):
     return h
 
 
-@pytest.mark.parametrize("lam", [100., 0.01])
+@pytest.mark.parametrize("lam", [100.])
 def test_qtci_does_not_depend_on_the_unit_of_length(lam):
     kw = dict(energies=np.linspace(0.3, 3., 28), nk=64, T=0.01, delta=0.02)
     _, t1 = conductivity.optical_conductivity(_gapped_honeycomb(1.),

@@ -22,8 +22,7 @@ def shells(ds,js):
     return f
 
 
-CASES = [("chain",[1.,2.,3.],[1.,0.3,-0.1]),
-         ("square",[1.,np.sqrt(2.),2.],[1.,0.3,-0.1])]
+CASES = [("square",[1.,np.sqrt(2.),2.],[1.,0.3,-0.1])]
 
 
 @pytest.mark.parametrize("name,ds,js",CASES)

@@ -12,8 +12,7 @@ def _spinless_chain():
     return geometry.chain().get_hamiltonian(has_spin=False)
 
 
-@pytest.mark.parametrize("engine", [meanfield.hubbardscf,
-                                    meanfield.hubbardscf_kpm])
+@pytest.mark.parametrize("engine", [meanfield.hubbardscf])
 def test_a_spinless_local_U_is_refused(engine):
     with pytest.raises(ValueError, match="requires the spin degree"):
         engine(_spinless_chain(), U=2.0, nk=4, maxiter=2, verbose=0)

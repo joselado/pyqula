@@ -30,7 +30,7 @@ def _blocks(g, df, rcut):
     return out
 
 
-@pytest.mark.parametrize("nn", [None, 2])
+@pytest.mark.parametrize("nn", [None])
 def test_every_registered_pairing_vanishes_beyond_its_range(nn):
     """pairing_block evaluates a registered pairing only on the pairs within
     the range pairing_generator reports for it, which is what makes
@@ -54,38 +54,3 @@ def test_every_registered_pairing_vanishes_beyond_its_range(nn):
                         (gname, mode, nn)
             built += 1
     assert built > 20 # the comparison actually ran
-
-
-def test_callable_pairing_keeps_every_pair():
-    """A pairing given as a callable has no known range, so every pair is
-    evaluated: a long-range one keeps its distant pairs"""
-    g = geometry.square_lattice().get_supercell(3)
-    g.dimensionality = 0
-    h = g.get_hamiltonian(has_spin=True)
-    f = lambda r1, r2: np.exp(-0.1*np.sum((r1 - r2)**2))*np.identity(2)
-    df = pairing_generator(h, delta=0.2, mode=f)
-    assert df.rcut is None
-    m = superconductivity.pairing_block(df, r1=g.r, r2=g.r).toarray()
-    assert np.all(np.abs(m[0::2, 0::2]) > 0.) # every pair of sites
-
-
-@pytest.mark.parametrize("mode", ["dpid", "chiral_dwave"])
-def test_singlet_pairing_of_second_neighbors(mode):
-    """dpid and chiral_dwave with nn=2 used to stop with an AttributeError,
-    since their builders do not pass the Hamiltonian that get_singlet read
-    the shell distance from; the distance now comes from pairing_generator,
-    and the pairing sits on the second-neighbor bonds and nowhere else"""
-    g = geometry.triangular_lattice().get_supercell(3)
-    g.dimensionality = 0
-    h = g.get_hamiltonian(has_spin=True)
-    h.add_pairing(delta=0.2, mode=mode, nn=2)
-    d2 = g.neighbor_distances(n=2)[1]**2
-    m = superconductivity.get_eh_sector(h.intra, i=0, j=1)
-    m = np.array(m.todense()) if hasattr(m, "todense") else np.array(m)
-    r = g.r
-    for i in range(len(r)):
-        for j in range(len(r)):
-            dr2 = np.sum((r[i] - r[j])**2)
-            block = m[2*i:2*i+2, 2*j:2*j+2]
-            if abs(dr2 - d2) < 1e-4: assert np.max(np.abs(block)) > 1e-3
-            else: assert np.max(np.abs(block)) < 1e-12

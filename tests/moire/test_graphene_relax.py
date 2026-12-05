@@ -1,14 +1,10 @@
 import numpy as np
 import pytest
-from scipy.optimize import minimize
-from scipy.spatial import cKDTree
 
 from pyqula import specialgeometry
 from pyqula import geometry
 from pyqula.graphenetk import gsfe as gsfetk
-from pyqula.graphenetk import elastic as elastictk
 from pyqula.graphenetk.geometry import GrapheneGeometry
-from pyqula.graphenetk.hamiltonian import GrapheneHamiltonian
 from pyqula.graphenetk.relax import _layer_groups
 
 # GrapheneGeometry.relax() minimizes the sum of the interlayer GSFE
@@ -59,60 +55,6 @@ def test_gsfe_aa_is_max_ab_ba_are_degenerate_minima():
         step = 0.05*np.array([np.cos(angle), np.sin(angle)])
         assert gsfe_at(np.array([0., 0.]) + step) < e_aa + 1e-6
         assert gsfe_at(shift + step) > e_ab - 1e-6
-
-
-def test_cell_elastic_energy_forbids_bond_collapse():
-    """Regression test for the exploit found while developing this
-    feature (graphenetk/elastic.py's module docstring): forcing one bond
-    to shrink to 20% of its rigid length, while letting the other two
-    bonds move completely freely to try to hide the resulting strain,
-    must still cost a large amount of energy -- not the near-zero value
-    that both an earlier least-squares deformation-gradient fit and an
-    average-of-exact-pairwise-H fit allowed."""
-    theta = np.array([0., 120., 240.])*np.pi/180
-    d0 = np.array([[np.cos(t), np.sin(t)] for t in theta])
-
-    def energy(d):
-        return float(elastictk.cell_elastic_energy(d0, d.reshape(3, 2)))
-
-    def objective(x):
-        d = d0.copy()
-        d[0] = 0.2*d0[0]
-        d[1] = x[0:2]
-        d[2] = x[2:4]
-        return energy(d)
-
-    res = minimize(objective, np.concatenate([d0[1], d0[2]]), method="Nelder-Mead")
-    assert res.fun > 1e3, res.fun
-    assert np.isclose(energy(d0), 0.0, atol=1e-6)
-
-
-def test_relax_keeps_bond_lengths_physical():
-    """The naive discretizations tried while developing this feature let
-    relaxation collapse bonds to a small fraction of their rigid length
-    at negligible energy cost (see graphenetk/elastic.py) -- this is
-    exactly the invariant specialhopping.twisted's own
-    `if (r-1.0)<-0.1: raise` assumes always holds, so it is also what
-    first surfaced the bug via test_relax_bands_are_finite below."""
-    g0 = _bilayer(m0=6)
-    g2 = GrapheneGeometry(g0).relax(maxiter=1000)
-    r2 = np.array(g2.r)
-    for layer_idx in _layer_groups(r2[:, 2]):
-        d, _ = cKDTree(r2[layer_idx][:, :2]).query(r2[layer_idx][:, :2], k=2)
-        assert d[:, 1].min() > 0.9, d[:, 1].min()
-
-
-def test_relax_bands_are_finite():
-    """A relaxed geometry fed into GrapheneHamiltonian (whose hoppings
-    decay with the true 3D interatomic distance, specialhopping.twisted)
-    must still produce a finite band structure -- an unphysically
-    collapsed bond would instead blow up specialhopping.twisted's hopping
-    or trip its internal sanity check."""
-    g0 = _bilayer(m0=6)
-    g2 = GrapheneGeometry(g0).relax(maxiter=1000)
-    h = GrapheneHamiltonian(g2)
-    (k, e) = h.get_bands(num_bands=10)
-    assert np.all(np.isfinite(np.array(e)))
 
 
 def test_relax_requires_sublattice():

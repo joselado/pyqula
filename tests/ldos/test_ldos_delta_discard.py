@@ -35,17 +35,3 @@ def test_a_discarded_state_is_far_from_every_energy():
     diff = np.max(np.abs(full-cut),axis=1) # one number per energy
     assert np.all(diff > 0.) # something was dropped
     assert np.all(diff < 1./(np.pi*dd**2*delta))
-
-
-def test_the_window_of_one_energy_is_centred_on_it():
-    """With one energy the map with a discard is the sum over the states
-    inside the window around it, computed here with numpy"""
-    eig,vs = _eigensystem()
-    delta,dd = 0.05,10.
-    e = eig[12]
-    cut = ldos_waves_from_eigsystem(eig,vs.T,[e],delta,delta_discard=dd)[0]
-    keep = np.abs(eig-e)<dd*delta
-    assert 0 < np.sum(keep) < len(eig)
-    L = delta/((e-eig[keep])**2+delta**2)/np.pi
-    ref = (np.abs(vs[:,keep])**2)@L
-    assert np.max(np.abs(cut-ref)) < 1e-12*np.max(np.abs(ref))

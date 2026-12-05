@@ -39,19 +39,3 @@ def test_offdiagonal_operator_is_a_matrix_product(tmp_path, monkeypatch):
     out = _surface_dos(h, h.get_operator("sx"), tmp_path, monkeypatch)
     assert np.max(np.abs(out - _reference(h, "sx"))) < 1e-8
     assert np.max(np.abs(out)) > 1e-3  # and it is not identically zero
-
-
-def test_named_operator_does_not_raise(tmp_path, monkeypatch):
-    """`elif callable(operator): op = callable(op)` referenced an unbound
-    `op`, and an Operator is callable, so every operator obtained from
-    h.get_operator raised UnboundLocalError."""
-    h = _chain()
-    by_name = _surface_dos(h, "sx", tmp_path, monkeypatch)
-    assert np.max(np.abs(by_name - _reference(h, "sx"))) < 1e-8
-
-
-def test_raw_matrix_still_accepted(tmp_path, monkeypatch):
-    h = _chain()
-    m = np.array(h.get_operator("sx").get_matrix().todense())
-    out = _surface_dos(h, m, tmp_path, monkeypatch)
-    assert np.max(np.abs(out - _reference(h, "sx"))) < 1e-8

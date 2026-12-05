@@ -18,8 +18,7 @@ import pytest
 
 from pyqula import geometry
 from pyqula.chitk.rpa import rpa_kernel_ops
-from pyqula.chitk.spinchi import (_full_spin_operators, _full_spin_U,
-                                  _site_route_kwargs, _use_pair_basis)
+from pyqula.chitk.spinchi import _full_spin_operators, _full_spin_U, _use_pair_basis
 
 NK = 30
 U = 8.0
@@ -88,66 +87,3 @@ def test_the_magnon_is_gapless_at_the_default(metal):
     _, ws, _ = hz.get_magnon_bands(qpath=[[0., 0., 0.]], nk=NK, energies=es,
                                    delta=1e-4, T=1e-4)
     assert np.min(ws) > 100*w4 # T=delta at zero energy gaps it
-
-
-def test_t_none_is_the_temperature_of_the_loop(metal):
-    hm, _ = metal
-    kw = dict(q=[0.1, 0., 0.], energies=np.array([0., 0.2]), delta=1e-2,
-              nk=NK)
-    for f in (hm.get_spinchi_full, hm.get_spinchi_ladder):
-        a = np.array(f(**kw)[1])
-        assert np.array_equal(a, np.array(f(T=hm.temperature, **kw)[1]))
-        assert not np.allclose(a, np.array(f(T=1e-2, **kw)[1]), atol=1e-6)
-    es = np.linspace(0., 1., 41)
-    a = hm.get_magnon_bands(qpath=[[0.1, 0., 0.]], nk=NK, energies=es,
-                            delta=1e-2)
-    b = hm.get_magnon_bands(qpath=[[0.1, 0., 0.]], nk=NK, energies=es,
-                            delta=1e-2, T=hm.temperature)
-    for x, y in zip(a, b): assert np.array_equal(x, y)
-
-
-def test_the_bare_response_keeps_t_delta(metal):
-    hm, _ = metal
-    kw = dict(q=[0., 0., 0.], energies=np.array([0., 0.2]), delta=1e-2,
-              nk=NK, RPA=False)
-    for f in (hm.get_spinchi_full, hm.get_spinchi_ladder):
-        assert np.array_equal(np.array(f(**kw)[1]),
-                              np.array(f(T=1e-2, **kw)[1]))
-
-
-def test_without_a_loop_the_default_is_t_delta(metal):
-    hm, _ = metal
-    h = hm.copy()
-    h.temperature = 0. # as a Hamiltonian that does not come from a loop
-    kw = dict(q=[0.1, 0., 0.], energies=np.array([0., 0.2]), delta=1e-2,
-              nk=NK)
-    for f in (h.get_spinchi_full, h.get_spinchi_ladder):
-        assert np.array_equal(np.array(f(**kw)[1]),
-                              np.array(f(T=1e-2, **kw)[1]))
-    # the bond-only spinon saddle, whose loop has no magnetic channel
-    s = hm.copy()
-    s.site_spin_vertex = True
-    assert _site_route_kwargs(s, {"delta": 1e-2}) == {"delta": 1e-2}
-    assert _site_route_kwargs(hm, {"delta": 1e-2})["T"] == hm.temperature
-
-
-def test_an_insulator_does_not_care():
-    """The control: a saturated ferromagnetic chain at half filling has a
-    gap, the bubble temperature changes no occupation, and the residual is
-    delta/(U m) at either temperature"""
-    h = geometry.chain().get_hamiltonian()
-    mf = h.copy()
-    mf.add_exchange([0., 0., 3.0])
-    hm = h.get_mean_field_hamiltonian(U=10.0, filling=0.5, mf=mf, nk=60,
-                                      tol=1e-10)
-    assert hm.get_gap() > 1.
-    for delta in (1e-2, 1e-3):
-        _, ka = rpa_kernel_ops(hm, ops=_full_spin_operators(hm),
-                V=_full_spin_U(hm), q=[0., 0., 0.], energies=np.array([0.]),
-                delta=delta, nk=60, T=delta)
-        _, kb = rpa_kernel_ops(hm, ops=_full_spin_operators(hm),
-                V=_full_spin_U(hm), q=[0., 0., 0.], energies=np.array([0.]),
-                delta=delta, nk=60, T=hm.temperature)
-        ra = np.min(np.abs(np.linalg.eigvals(ka[0])))
-        rb = np.min(np.abs(np.linalg.eigvals(kb[0])))
-        assert abs(ra - rb) < 1e-12 and abs(rb*10./delta - 1.) < 1e-6

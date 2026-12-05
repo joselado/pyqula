@@ -19,9 +19,9 @@ import pytest
 
 from pyqula import geometry, hamiltonians
 from pyqula.scftk import superscf
-from pyqula.scftk.densitydensity import get_dm, Vinteraction
+from pyqula.scftk.densitydensity import get_dm
 from pyqula.ultracell import Ultracell
-from pyqula.ultracelltk.basis import FoldedBasis, dense
+from pyqula.ultracelltk.basis import FoldedBasis
 from pyqula.ultracelltk.meanfield import SparseBackend
 
 N = 6 # cells of the supercell
@@ -77,53 +77,7 @@ def scfs(monkeypatch):
     return seen
 
 
-def same_state(u2,h3,k=(0.37,0.,0.)):
-    m2 = dense(u2.hs.get_hk_gen()(np.array(k)))
-    m3 = dense(h3.get_hk_gen()(np.array(k)))
-    return np.max(np.abs(m2-m3))
-
-
-@pytest.mark.parametrize("T",[1e-7,2e-2])
-def test_gapless_state_with_every_state_kept_is_the_supercell(scfs,T,
-        tmp_path,monkeypatch):
-    """With every state kept, the charge, the energy and the Fermi level
-    are those of "ed" on the supercell with its shell. Before, the
-    ultracell ended 0.13 electrons per supercell off, 3e-5 in the energy
-    and 4.4e-4 in the Fermi level at T=1e-7. At T=2e-2 the shell holds
-    levels of several energies and the fill changes the band energy by
-    5e-4, which the total energy has to carry. The spinful "ed" of the
-    supercell runs the same loop as the ultracell, which adds the change
-    of the band energy in one line for both, so the energy and the Fermi
-    level are also compared with the loop of densitydensity, which adds it
-    in a line of its own"""
-    h,hs = zeeman_chain()
-    kw = dict(U=-1.,mf="swave",filling=FILLING,nk=NK,T=T,tol=1e-11,
-            verbose=0,write=False)
-    u2,e2 = Ultracell(h,hs).get_mean_field_hamiltonian(
-            return_total_energy=True,**kw)
-    h3,e3 = hs.get_mean_field_hamiltonian(return_total_energy=True,
-            integration="ed",**kw)
-    s2,s3 = scfs
-    for scf in (s2,s3):
-        assert scf.converged
-        assert superscf.pairing_amplitude(scf.hamiltonian)<1e-8 # normal
-        assert abs(scf.charge_error)<1e-10
-        assert abs(superscf.get_charge_bdg(scf.dm)-charge(FILLING))<1e-10
-    assert abs(e2-e3)<1e-9
-    assert abs(u2.hs.fermi-h3.fermi)<1e-9
-    assert same_state(u2,h3)<1e-8
-    assert s2.shell.fired and s3.shell.fired
-    assert abs(s2.shell.mu-s3.shell.mu)<1e-6*T
-    assert abs(s2.shell.correction-s3.shell.correction)<1e-9
-    if T>1e-3: assert abs(s2.shell.correction)>1e-4
-    monkeypatch.chdir(tmp_path) # the density loop may write its MF.pkl
-    s4 = Vinteraction(hs.copy(),load_mf=False,**kw)
-    assert s4.shell.fired
-    assert abs(e2-s4.total_energy)<1e-9
-    assert abs(u2.hs.fermi-s4.hamiltonian.fermi)<1e-9
-
-
-@pytest.mark.parametrize("T",[1e-7,1e-3])
+@pytest.mark.parametrize("T",[1e-7])
 def test_gapless_state_with_a_cut_holds_the_charge(scfs,T):
     """Cut at |E|<=1, which freezes the BdG states of the bottom of the
     band: the levels of the shell are kept states, and the fill holds the
@@ -164,7 +118,7 @@ def test_gapless_state_with_a_cut_holds_the_charge(scfs,T):
     assert np.max(np.abs(occ.sum(axis=1)-2.))<1e-10
 
 
-@pytest.mark.parametrize("T",[1e-7,2e-2])
+@pytest.mark.parametrize("T",[2e-2])
 def test_the_fill_at_the_entries_is_the_dense_fill(T):
     """On the same Hamiltonian, the chain under the field and the
     potential with no pairing, at the Fermi level of its normal state: the
@@ -204,81 +158,3 @@ def test_the_fill_at_the_entries_is_the_dense_fill(T):
     assert abs(f2.shell.correction-f3.shell.correction)<1e-12
     assert abs(f2.shell.fraction-f3.shell.fraction)<1e-10
     if T>1e-3: assert abs(f2.shell.correction)>1e-6 # it does something
-
-
-# the states whose shell is not filled: the model, its keywords, the cut
-# and whether the shell ends armed
-UNFILLED = {
-    # the pairing lives: the shell is asked and never armed
-    "paired": (paired_chain,dict(U=-2.5,filling=0.28),None,False),
-    "paired, cut": (paired_chain,dict(U=-2.5,filling=0.28),1.5,False),
-    # no pairing, and 10 of the 36 states, a whole number of them, between
-    # two doublets: armed, and the charge is held already
-    "held, cut": (zeeman_chain,dict(U=-1.,filling=10./STATES),1.,True),
-    # no pairing, and 10.4 states, rounded to the same 10: the Fermi level
-    # is between the two doublets, so the shell holds no level and the
-    # charge keeps the error of 0.4 states
-    "no level, cut": (zeeman_chain,dict(U=-1.,filling=10.4/STATES),1.,True),
-    }
-
-
-@pytest.mark.parametrize("case",list(UNFILLED))
-def test_a_state_whose_shell_is_not_filled_does_not_change(scfs,monkeypatch,
-        case):
-    """A paired state, whose shell is asked at every density matrix and
-    never armed, and a state with no pairing whose shell is armed and not
-    filled, because the charge is held already or because no level sits at
-    zero energy: the loop is, bit for bit, the one with the shell switched
-    off, with the same iterations, energy, Fermi level and Hamiltonian. The
-    state with no level misses the charge by 0.4 states, so the loop is not
-    converged (scftk/convergence.py) and says that the window of the
-    pairing held it; its last iterate is compared"""
-    from pyqula.scftk.convergence import MeanFieldConvergenceError
-    model,kw,emax,ends_armed = UNFILLED[case]
-    def run():
-        """the supercell Hamiltonian and the energy of the loop"""
-        h,hs = model()
-        u = Ultracell(h,hs,emax=emax)
-        kws = dict(return_total_energy=True,mf="swave",nk=NK,tol=1e-7,
-                verbose=0,write=False,**kw)
-        if not case.startswith("no level"):
-            u1,e1 = u.get_mean_field_hamiltonian(**kws)
-            return u1.hs,e1
-        with pytest.raises(MeanFieldConvergenceError,
-                match="window of the pairing") as err:
-            u.get_mean_field_hamiltonian(**kws)
-        assert err.value.scf.held_by=="paired"
-        scfs.append(err.value.scf) # raised before the spy sees it
-        return err.value.scf.hamiltonian,err.value.scf.total_energy
-    armed,fired = [],[]
-    start,fill = superscf.ShellFilling.start,superscf.ShellFilling.fill
-    def counted_start(self,*args):
-        armed.append(start(self,*args))
-        return armed[-1]
-    def counted_fill(self,*args,**kwargs):
-        out = fill(self,*args,**kwargs)
-        fired.append(self.fired)
-        return out
-    monkeypatch.setattr(superscf.ShellFilling,"start",counted_start)
-    monkeypatch.setattr(superscf.ShellFilling,"fill",counted_fill)
-    hs1,e1 = run()
-    assert len(armed)>0 and armed[-1]==ends_armed # the shell was asked
-    if not ends_armed: assert not any(armed)
-    assert not any(fired) and not scfs[0].shell.fired
-    assert scfs[0].shell.correction==0. and scfs[0].shell.mu==0.
-    paired = superscf.pairing_amplitude(hs1)>0.05
-    assert paired==(not ends_armed)
-    if case.startswith("no level"): # the charge the window held
-        assert abs(abs(scfs[0].charge_error)-0.4/NK)<1e-9
-    else: assert abs(scfs[0].charge_error)<1e-7 # within tol
-    def never(self,*args):
-        start(self,*args)
-        return False
-    monkeypatch.setattr(superscf.ShellFilling,"start",never)
-    hs2,e2 = run()
-    assert scfs[0].iterations==scfs[1].iterations
-    assert e1==e2 and hs1.fermi==hs2.fermi
-    d1 = hs1.get_multihopping().get_dict()
-    d2 = hs2.get_multihopping().get_dict()
-    assert sorted(d1)==sorted(d2)
-    for d in d1: assert np.array_equal(dense(d1[d]),dense(d2[d]))

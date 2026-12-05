@@ -46,26 +46,3 @@ def test_backends_agree_on_a_truncated_decimation():
     trunc = green_renormalization_python(intra, inter, energy=energy,
                                          delta=delta, nite=1)
     assert _agree(conv, trunc) > 1e-2
-
-
-def test_backends_agree_on_a_loose_convergence_threshold():
-    intra, inter = _lead(seed=1)
-    energy, delta = 0.1, 1e-2
-    for error in [1e-2, 1e-4]:
-        gp = green_renormalization_python(intra, inter, energy=energy,
-                                          delta=delta, error=error)
-        gj = green_renormalization_jit(intra, inter, energy=energy,
-                                       delta=delta, error=error)
-        assert _agree(gp, gj) < 1e-12
-
-
-def test_defaults_are_unchanged():
-    """Omitting both arguments must give what the backends gave before."""
-    intra, inter = _lead(seed=2)
-    energy, delta = 0.4, 1e-2
-    gp = green_renormalization_python(intra, inter, energy=energy, delta=delta)
-    gj = green_renormalization_jit(intra, inter, energy=energy, delta=delta)
-    gb = green_renormalization_jit_batch(intra, inter, np.array([energy]),
-                                         delta=delta)
-    assert _agree(gp, gj) < 1e-10
-    assert _agree(gp, (gb[0][0], gb[1][0])) < 1e-10

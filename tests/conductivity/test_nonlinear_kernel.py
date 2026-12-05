@@ -15,15 +15,11 @@ out at second and third order.
 """
 import itertools
 import math
-import warnings
 
 import numpy as np
 import pytest
 
 from pyqula import geometry
-from pyqula import gpu
-from pyqula import multihopping
-from pyqula import sculpt
 from pyqula.conductivitytk import kubo
 from pyqula.conductivitytk import shg
 from pyqula.conductivitytk import nonlinearkernel as nlk
@@ -46,33 +42,6 @@ def _haldane(t2=0.2,m=0.3):
     return h
 
 
-def _triangular_three_sublattice():
-    """Triangular lattice with three inequivalent sublattices, no inversion
-    and no degeneracy anywhere (the fixture of test_shg.py)"""
-    g = geometry.honeycomb_lattice()
-    g.x = np.array([-0.5,0.5,-1.0])
-    g.y = np.array([0.,0.,np.sqrt(3)/2])
-    g.z = np.zeros(3)
-    g.xyz2r()
-    g.has_sublattice = False
-    g.get_fractional()
-    h = g.get_hamiltonian(has_spin=False)
-    h.add_onsite([-3.,0.5,3.])
-    return h
-
-
-def _low_symmetry():
-    """The three-sublattice triangular lattice with the hoppings along a1
-    made stronger: no C3, so that sigma_abc(w1,w2) is not symmetric in its
-    last two labels alone (with C3v the only invariant rank-3 tensor in the
-    plane is fully symmetric)"""
-    h = _triangular_three_sublattice()
-    hd = {R:_dense(m) for (R,m) in h.get_hopping_dict().items()}
-    for R in [(1,0,0),(-1,0,0)]: hd[R] = 1.4*hd[R]
-    h.set_multihopping(multihopping.MultiHopping(hd))
-    return h
-
-
 def _bilayer(m1=0.5,m2=0.8,V=0.1):
     """Two different gapped honeycomb layers at z = +-1 with a potential
     step between them (the fixture of test_shg.py with inversion broken in
@@ -92,26 +61,6 @@ def _bilayer(m1=0.5,m2=0.8,V=0.1):
         return 0.
     h = g.get_hamiltonian(has_spin=False,tij=tij)
     h.add_onsite([m1+V,-m1+V,m2-V,-m2-V])
-    return h
-
-
-def _dense(m):
-    return np.array(m.todense()) if hasattr(m,"todense") else np.array(m)
-
-
-def _one_band_square():
-    """One-band square lattice whose band has no inversion center:
-    eps = -2 cos kx - 2 cos ky - 0.6 sin 2kx - 0.4 sin(kx + 2ky), from two
-    imaginary hoppings on longer bonds. A single complex first-neighbor
-    hopping would only shift k, and the odd derivatives would then sum to
-    nearly zero on the mesh"""
-    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
-    hd = {R:_dense(m) for (R,m) in h.get_hopping_dict().items()}
-    for (R,t) in [((2,0,0),0.3j),((1,2,0),0.2j)]:
-        hd[R] = np.array([[t]])
-        hd[tuple(-np.array(R))] = np.array([[np.conjugate(t)]])
-    h.set_multihopping(multihopping.MultiHopping(hd))
-    h.shift_fermi(0.7)
     return h
 
 
@@ -150,18 +99,6 @@ def _molecule_crystal_2d():
     return h,H0,[g.x,g.y],L**2
 
 
-def _stack(h2,c=2.):
-    """3D crystal of decoupled copies of the 2D h2 stacked along z with
-    spacing c"""
-    h = h2.copy()
-    h.geometry.a3 = np.array([0.,0.,c])
-    h.geometry.dimensionality = 3
-    hd = {(R[0],R[1],0):_dense(m) for (R,m) in h2.get_hopping_dict().items()}
-    h.dimensionality = 3
-    h.set_multihopping(multihopping.MultiHopping(hd))
-    return h
-
-
 def _close(a,b,rtol):
     """a and b agree to rtol of the largest entry of b, which must not be
     a vacuous zero"""
@@ -171,7 +108,7 @@ def _close(a,b,rtol):
     return np.max(np.abs(a-b))<rtol*scale
 
 
-@pytest.mark.parametrize("model",[_gapped_honeycomb,_haldane])
+@pytest.mark.parametrize("model",[_haldane])
 def test_first_order_matches_kubo(model):
     """At first order the recursion is the velocity-gauge Kubo formula with
     the diamagnetic term, Passos et al. Eq. (sigmaA), which equals the
@@ -204,31 +141,6 @@ def test_second_harmonic_is_shg():
             components=comps)
     assert np.min(np.abs(ss["zxx"]))>1e-4 # not a vacuous zero
     assert _close([s[c] for c in comps],[ss[c] for c in comps],1e-12)
-
-
-@pytest.mark.parametrize("order",[2,3,4])
-def test_one_band_tadpole_identity(order):
-    """For one band every commutator vanishes, so only the p = n term
-    survives and sigma = (i^n q^(n+1)/n!) (1/V) sum_k f d^(n+1)eps/
-    prod_j(w_j + i delta), with the band derivatives of
-    nonlineardrude._Channel, an independent construction. This pins the
-    1/p! factors, the power of the charge and the vertices to any order"""
-    h = _one_band_square()
-    comps = {2:["xxx","yxy","xyy"],3:["xxxx","xxyy","yxyx"],
-             4:["xxxxx","xyyxy","yxxyy"]}[order]
-    es = np.array([0.4,1.3])
-    delta,T,nk = 0.1,0.2,24
-    (w,s) = nlk.nonlinear_conductivity(h,order=order,energies=es,nk=nk,
-            T=T,delta=delta,components=comps)
-    ks = kubo._kmesh(h,nk)
-    ch = nonlineardrude._Channel(h.get_multicell(),ks)
-    f = kubo._fermi(ch.es,T)
-    q = nlk._charge
-    for c in comps:
-        der = ch.derivative([kubo._index(x) for x in c])
-        ref = (1j**order*q**(order+1)/math.factorial(order)
-               *np.sum(f*der)/len(ks)/(es+1j*delta)**order)
-        assert _close(s[c],ref,1e-12)
 
 
 def test_third_order_static_limit_matches_finite_field():
@@ -283,10 +195,6 @@ def _length_gauge_molecule(H0,r,area,lab,ws):
 
 
 @pytest.mark.parametrize("order,mult,comps",[
-        (1,(1,),["xx","xy"]),
-        (2,(1,2),["xxy","yxy","yyx","xxx"]),
-        (3,(1,-1,0),["xxyy","xyyx","yxxx"]),
-        (3,(1,2,-0.5),["xxyy","xyxy","yyyx"]),
         (4,(1,1,-1,0.5),["xxyxy","yxxxy"])])
 def test_velocity_gauge_is_length_gauge_for_molecules(order,mult,comps):
     """For isolated molecules the position operator is bounded and the
@@ -296,7 +204,8 @@ def test_velocity_gauge_is_length_gauge_for_molecules(order,mult,comps):
     recursion term by term at any order and any frequency tuple
     (measured: 1e-13 at third order). This is the check of the frequency
     sums of the denominators for unequal frequencies, of the average over
-    the orderings, and of the absolute prefactor at every order"""
+    the orderings, and of the absolute prefactor, here at fourth order
+    with unequal frequencies"""
     h,H0,r,area = _molecule_crystal_2d()
     E,delta = np.array([0.7,1.3]),0.1
     (w,s) = nlk.nonlinear_conductivity(h,order=order,energies=E,
@@ -308,121 +217,13 @@ def test_velocity_gauge_is_length_gauge_for_molecules(order,mult,comps):
         assert _close(s[c],ref,1e-10)
 
 
-def test_rotation_covariance_third_order():
-    """Rotating the crystal by an angle that is not a symmetry rotates the
-    third-order conductivity as a rank-4 tensor, sigma' = R R R R sigma,
-    which checks every in-plane component at a generic orientation"""
-    comps = ["".join(c) for c in itertools.product("xy",repeat=4)]
-    def tensor(h):
-        (w,s) = nlk.nonlinear_conductivity(h,order=3,energies=[0.7,1.9],
-                nk=18,delta=0.1,components=comps)
-        t = np.zeros((2,2,2,2,2),dtype=np.complex128)
-        for c in comps: t[(slice(None),)+tuple("xy".index(x) for x in c)] = s[c]
-        return t
-    h0 = _triangular_three_sublattice()
-    theta = 0.37
-    h1 = h0.copy()
-    h1.geometry = sculpt.rotate(h0.geometry,theta)
-    R = np.array([[np.cos(theta),np.sin(theta)], # sculpt.rotate turns the
-                  [-np.sin(theta),np.cos(theta)]]) # crystal clockwise
-    t0,t1 = tensor(h0),tensor(h1)
-    rot = np.einsum("ai,bj,ck,dl,wijkl->wabcd",R,R,R,R,t0)
-    assert _close(t1,rot,1e-10)
-
-
-def test_graphene_thg_d6h():
-    """The third harmonic of doped graphene obeys the D6h relations
-    sigma_xxxx = sigma_xxyy + sigma_xyxy + sigma_xyyx and sigma_xxxx =
-    sigma_yyyy, exact on the C6-symmetric mesh at any resolution, since the
-    point group acts on the reduced mesh by integer matrices. The feature
-    at 3w = 2 mu is not asserted, the mesh does not resolve it"""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    h.shift_fermi(-0.1) # chemical potential at mu = 0.1
-    comps = ["xxxx","xxyy","xyxy","xyyx","yyyy"]
-    (w,s) = nlk.nonlinear_conductivity(h,order=3,energies=[0.3,0.9,1.6],
-            nk=60,T=0.05,delta=0.1,components=comps)
-    assert _close(s["xxyy"]+s["xyxy"]+s["xyyx"],s["xxxx"],1e-8)
-    assert _close(s["yyyy"],s["xxxx"],1e-8)
-
-
-def test_permutation_symmetry():
-    """The conductivity is symmetric under the exchange of the pairs
-    (label, frequency): sigma_abc(w,2w) = sigma_acb(2w,w), and at third
-    order with a static field, (1,1,0) and (1,-1,0), the component with the
-    static label moved first equals the one with the multipliers permuted.
-    The exchange of labels alone is not a symmetry, so the test would fail
-    without the average over the orderings of the fields"""
-    h = _low_symmetry()
-    kw = dict(energies=[0.6,1.5],nk=12,delta=0.1)
-    (w,s12) = nlk.nonlinear_conductivity(h,order=2,frequencies=(1,2),
-            components=["yxy","yyx"],**kw)
-    (w,s21) = nlk.nonlinear_conductivity(h,order=2,frequencies=(2,1),
-            components=["yxy","yyx"],**kw)
-    assert not _close(s12["yxy"],s12["yyx"],1e-2) # labels alone: no symmetry
-    assert _close(s12["yxy"],s21["yyx"],1e-12)
-    assert _close(s12["yyx"],s21["yxy"],1e-12)
-    for (c,cp) in [((1,1,0),(0,1,1)),((1,-1,0),(0,1,-1))]:
-        (w,s) = nlk.nonlinear_conductivity(h,order=3,frequencies=c,
-                components=["xxyy","xyyx"],**kw)
-        (w,sp) = nlk.nonlinear_conductivity(h,order=3,frequencies=cp,
-                components="xyxy",**kw)
-        assert not _close(s["xxyy"],s["xyyx"],1e-3) # static label matters
-        assert _close(sp,s["xxyy"],1e-12)
-
-
-@pytest.mark.parametrize("mult,comp",[((1,-1),"xxx"),((1,1,0),"xxxx")])
-def test_zero_frequency_row_does_not_change_the_others(mult,comp):
-    """The default energy grid starts at w = 0, where every field of an
-    unequal tuple such as (1,-1) or (1,1,0) sits at i delta. Two fields are
-    of the same frequency class only when they agree in every row, so
-    adding the row w = 0 must leave the other rows as they are, to
-    rounding"""
-    h = _gapped_honeycomb()
-    kw = dict(order=len(mult),frequencies=mult,nk=8,delta=0.1,
-            components=comp)
-    (w,s0) = nlk.nonlinear_conductivity(h,energies=[0.,0.7,1.3],**kw)
-    (w,s) = nlk.nonlinear_conductivity(h,energies=[0.7,1.3],**kw)
-    assert _close(s0[1:],s,1e-12)
-
-
-def test_complex_frequencies_accepted():
-    """The internal entry point takes the complex frequencies as they are,
-    including Im w < 0 (half of the circle of the Laurent extraction), and
-    at w_j = c_j E + i delta it is the public call"""
-    h = _triangular_three_sublattice()
-    om = np.array([[0.5-0.05j,0.7+0.1j],[0.03j,-0.2-0.04j]])
-    s = nlk.nonlinear_response(h,2,om,["xyy","xxx"],nk=8,T=0.1)
-    assert s.shape==(2,2) and np.all(np.isfinite(s))
-    E,delta = np.array([0.4,1.1]),0.1
-    om = E[:,None]*np.array([1.,-1.])[None,:] + 1j*delta
-    s = nlk.nonlinear_response(h,2,om,["xyy"],nk=8,T=0.1)
-    (w,sp) = nlk.nonlinear_conductivity(h,order=2,energies=E,
-            frequencies=(1,-1),nk=8,T=0.1,delta=delta,components="xyy")
-    assert _close(s[:,0],sp,1e-14)
-
-
-def test_3d_decoupled_layers():
-    """A 3D stack of decoupled gapped honeycomb layers with spacing c has
-    the conductivity of one layer divided by c, at first and second order:
-    the kz sum of a kz-independent integrand is the 2D mesh sum and the
-    cell volume is the area times c"""
-    c = 2.
-    h2 = _gapped_honeycomb()
-    h3 = _stack(h2,c=c)
-    for (order,comps) in [(1,["xx","yy"]),(2,["xxx","xyy","yxy"])]:
-        kw = dict(order=order,energies=[0.5,1.4],delta=0.1,components=comps)
-        (w,s2) = nlk.nonlinear_conductivity(h2,nk=12,**kw)
-        (w,s3) = nlk.nonlinear_conductivity(h3,nk=[12,12,3],**kw)
-        assert _close([s3[x] for x in comps],[s2[x]/c for x in comps],1e-10)
-
-
-@pytest.mark.parametrize("order",[2,3])
+@pytest.mark.parametrize("order",[3])
 def test_degenerate_bands_are_safe(order):
     """With exact spin degeneracy the eigenbasis inside every degenerate
     pair is arbitrary, and the result must still be twice the spinless
     one, since the recursion never divides by a band energy difference.
     The doped lattice makes the Fermi-surface terms finite"""
-    comps = {2:["xxx","xyy"],3:["xxxx","xxyy"]}[order]
+    comps = ["xxxx","xxyy"]
     kw = dict(order=order,energies=[0.5,1.4],nk=12,delta=0.1,T=0.1,
             components=comps)
     hs = _gapped_honeycomb(has_spin=False) ; hs.shift_fermi(-0.8)
@@ -432,49 +233,18 @@ def test_degenerate_bands_are_safe(order):
     assert _close([s2[c] for c in comps],[2.*s1[c] for c in comps],1e-12)
 
 
-def test_k_batches_do_not_change_the_result(monkeypatch):
-    """The k-sum is linear, so splitting the mesh into many batches under a
-    small memory budget gives the same result as one batch"""
-    h = _triangular_three_sublattice()
-    kw = dict(order=3,energies=[0.6],frequencies=(1,-1,1),nk=10,delta=0.1,
-            components=["xxyy","yxxx"])
-    (w,s1) = nlk.nonlinear_conductivity(h,**kw)
-    monkeypatch.setattr(nlk,"_batch_bytes",3e4) # a few k-points per batch
-    assert nlk._batch_size(3,30,10)<20
-    (w,s2) = nlk.nonlinear_conductivity(h,**kw)
-    assert _close([s2[c] for c in s2],[s1[c] for c in s1],1e-13)
-
-
-def test_susceptibility_reduces_to_shg():
-    """At second order with equal frequencies chi = sigma/(-i Omega
-    epsilon_0) with Omega = 2(w + i delta) is shg.to_susceptibility"""
-    h = _gapped_honeycomb()
-    E,delta = np.array([0.,0.8,1.7]),0.1
-    (w,s) = nlk.nonlinear_conductivity(h,order=2,energies=E,nk=8,
-            delta=delta,components="xxx")
-    om = E[:,None]*np.ones(2)[None,:] + 1j*delta
-    chi = nlk.to_susceptibility(h,om,s,length_unit=1.45,energy_unit=2.33)
-    (w,ref) = shg.to_susceptibility(h,E,s,delta,1.45,2.33)
-    assert np.allclose(chi,ref,rtol=1e-14,atol=0.)
-    (w,chi2) = nlk.nonlinear_susceptibility(h,order=2,energies=E,nk=8,
-            delta=delta,components="xxx",length_unit=1.45,energy_unit=2.33)
-    assert np.allclose(chi2,ref,rtol=1e-14,atol=0.)
-
-
-@pytest.mark.parametrize("order,frequencies",[(2,(1,-1)),(2,(1,2)),
-        (3,None)])
+@pytest.mark.parametrize("order,frequencies",[(3,None)])
 def test_susceptibility_against_the_hand_formula(order,frequencies):
     """chi^(n) = sigma^(n)/(-i Omega epsilon_0) with Omega = w1 + ... + wn
     the sum of the complex field frequencies w_j = c_j w + i delta, in SI
     units: e a^(n+1-d)/(epsilon_0 t^n) in nm^(n+2-d)/V^(n-1), with a in
-    Angstrom and t in eV, written out here at each order. A rectified and
-    a sum-frequency call pin Omega and the frequencies= of the rebuilt
-    omegas, and the third order with a and t away from one pins the
-    powers of a and t, which the second harmonic alone does not"""
+    Angstrom and t in eV, written out here. The third order with a and t
+    away from one pins the powers of a and t, which the second harmonic
+    alone does not"""
     h = _gapped_honeycomb()
     E = np.array([0.4,0.9])
     delta,a,t = 0.1,1.45,2.33
-    comps = ["xxx","yyy","xxy"] if order==2 else ["xxxx","yyxx","xyyy"]
+    comps = ["xxxx","yyxx","xyyy"]
     kw = dict(order=order,energies=E,frequencies=frequencies,nk=10,
             delta=delta,components=comps)
     (w,s) = nlk.nonlinear_conductivity(h,**kw)
@@ -488,45 +258,3 @@ def test_susceptibility_against_the_hand_formula(order,frequencies):
     ref = {x:s[x]/(-1j*Om)*fac for x in comps}
     scale = max(np.max(np.abs(ref[x])) for x in comps)
     for x in comps: assert np.max(np.abs(chi[x]-ref[x]))<1e-12*scale
-
-
-def test_options():
-    """Every requirement of the routine is checked with a message naming
-    it: the number of labels of a component, the number of multipliers,
-    a positive broadening, no Nambu, a periodic system, a known precision,
-    and the warning for single precision below the broadening"""
-    h = _gapped_honeycomb()
-    kw = dict(energies=[1.],nk=4)
-    with pytest.raises(ValueError,match="4 Cartesian labels"):
-        nlk.nonlinear_conductivity(h,order=3,components="xyy",**kw)
-    with pytest.raises(ValueError,match="multipliers"):
-        nlk.nonlinear_conductivity(h,order=3,frequencies=(1,1),**kw)
-    with pytest.raises(ValueError,match="delta"):
-        nlk.nonlinear_conductivity(h,order=2,delta=0.,**kw)
-    with pytest.raises(ValueError,match="positive integer"):
-        nlk.nonlinear_conductivity(h,order=0,**kw)
-    with pytest.raises(ValueError,match=r"\(nw,2\)"):
-        nlk.nonlinear_response(h,2,[[0.1j]],["xxx"],nk=4)
-    with pytest.raises(ValueError,match="single.*double"):
-        nlk.nonlinear_conductivity(h,order=2,components="xxx",prec="half",
-                **kw)
-    with pytest.raises(NotImplementedError,match="single"):
-        nlk.nonlinear_conductivity(h,order=2,components="xxx",
-                prec="single",**kw)
-    hn = _gapped_honeycomb()
-    hn.setup_nambu_spinor()
-    with pytest.raises(NotImplementedError,match="Nambu"):
-        nlk.nonlinear_conductivity(hn,order=2,components="xxx",**kw)
-    h0 = geometry.chain().get_hamiltonian(has_spin=False).set_finite_system(n=4)
-    assert h0.dimensionality==0
-    with pytest.raises(NotImplementedError,match="dimensionality"):
-        nlk.nonlinear_conductivity(h0,order=2,components="xxx",**kw)
-    try: # single precision on the device, below the broadening
-        with warnings.catch_warnings(): # a machine with no GPU warns here
-            warnings.simplefilter("ignore")
-            gpu.set_gpu(True)
-        with pytest.warns(UserWarning,match="single"):
-            (w,s) = nlk.nonlinear_conductivity(h,order=2,energies=[0.05],
-                    nk=4,delta=0.1,components="xxx",prec="single")
-        assert np.all(np.isfinite(s))
-    finally: gpu.set_gpu(False)

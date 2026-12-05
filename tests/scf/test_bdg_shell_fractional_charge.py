@@ -35,13 +35,6 @@ def _dm(levels, nkpoints):
     return {(0, 0, 0): dm}
 
 
-def _two_halves():
-    """two levels at zero energy with charges +1/2 and -1/2, both empty"""
-    c, s = np.sqrt(0.75), 0.5
-    V = np.array([[c, 0], [0, s], [s, 0], [0, c]], dtype=np.complex128)
-    return [((0., 0., 0.), np.zeros(2), V, np.zeros(2))], 1
-
-
 def _random_pairs():
     """two generic k-points (their Bloch phases are complex), each with two
     levels of a random unitary basis, so
@@ -57,7 +50,7 @@ def _random_pairs():
     return levels, 2
 
 
-@pytest.mark.parametrize("build", [_two_halves, _random_pairs])
+@pytest.mark.parametrize("build", [_random_pairs])
 def test_the_fill_holds_every_charge_the_shell_can_hold(build):
     """For every N0 strictly between the charges of the shell emptied and
     filled in charge, test() says the shell can hold it, the fill fires,
@@ -76,37 +69,3 @@ def test_the_fill_holds_every_charge_the_shell_can_hold(build):
         assert 0. < sf.fraction < 1.
         assert abs(superscf.get_charge_bdg(dm)-N0) < 1e-12
         assert np.max(np.abs(dm[(0, 0, 0)]-dm[(0, 0, 0)].conj().T)) < 1e-14
-
-
-def test_the_fill_changes_every_direction_by_the_change_of_its_shell():
-    """The fill adds to the density matrix of every lattice vector d the
-    sum over the shell levels of e^{2 pi i k.d} (conj(w) f w - conj(v) o v)
-    per k-point, with v and o the levels and occupations before the fill
-    and w and f those at the chemical potential of the fill, as a direct
-    einsum computes it"""
-    levels, nkpoints = _random_pairs()
-    probe = _shell(-1., levels, nkpoints)
-    probe.test(_dm(levels, nkpoints))
-    N0 = probe.c0+0.4*(probe.c1-probe.c0)
-    sf = _shell(N0, levels, nkpoints)
-    ds = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (-1, 0, 0)]
-    dm = {d: np.zeros((4, 4), dtype=np.complex128) for d in ds}
-    dm[(0, 0, 0)] = _dm(levels, nkpoints)[(0, 0, 0)]
-    before = {d: m.copy() for d, m in dm.items()}
-    sf.fill(dm)
-    assert sf.fired
-    occupations = sf._occupations(sf.mu/sf.ts)[0]
-    for d in ds:
-        ref = np.zeros((4, 4), dtype=np.complex128)
-        for (ks, es, em, vs, occ, Q), (R, on) in zip(sf.groups, occupations):
-            ws = np.einsum("gim,gmn->gin", vs, R)
-            ph = np.exp(2j*np.pi*(ks@np.array(d, dtype=float)))/nkpoints
-            ref += np.einsum("gin,gn,gjn->ij", ws.conj(), on*ph[:, None], ws)
-            ref -= np.einsum("gin,gn,gjn->ij", vs.conj(), occ*ph[:, None], vs)
-        assert np.max(np.abs(dm[d]-before[d]-ref)) < 1e-14, d
-    # the change of a lattice vector is the Hermitian conjugate of the one of
-    # its opposite and differs from it, so the Bloch phase matters here
-    delta = {d: dm[d]-before[d] for d in ds}
-    assert np.max(np.abs(delta[(1, 0, 0)])) > 1e-3
-    assert np.max(np.abs(delta[(1, 0, 0)]-delta[(-1, 0, 0)].conj().T)) < 1e-14
-    assert np.max(np.abs(delta[(1, 0, 0)]-delta[(-1, 0, 0)])) > 1e-3

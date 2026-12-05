@@ -33,16 +33,3 @@ def test_precise_chern_refuses_an_operator_it_would_have_ignored(tmp_path,
     # without an operator the Wilson mode is untouched, and still right
     c = topology.precise_chern(_haldane())
     assert abs(abs(c) - 1.0) < 0.1
-
-
-def test_precise_chern_says_why_it_has_no_nk(tmp_path, monkeypatch):
-    """Every sibling Chern path takes nk; these two integrate adaptively
-    and cannot. They used to answer with a bare
-    `TypeError: unexpected keyword argument 'nk'`, which names the keyword
-    but not the reason or the alternative."""
-    monkeypatch.chdir(tmp_path)
-    h = _haldane()
-    with pytest.raises(ValueError, match="adaptively"):
-        topology.precise_chern(h, nk=10)
-    with pytest.raises(ValueError, match="adaptively"):
-        topology.precise_spin_chern(h, nk=10)

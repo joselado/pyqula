@@ -26,17 +26,8 @@ def _square():
     return geometry.square_lattice().get_hamiltonian(has_spin=False)
 
 
-def _swave():
-    h = geometry.square_lattice().get_hamiltonian()
-    h.add_onsite(3.0)
-    h.add_swave(0.2)
-    return h
-
-
 @pytest.mark.parametrize("case", [
     (_square, 4.05, 1e-3, 100), # above the band
-    (_swave, 0.0, 1e-3, 100), # in the superconducting gap
-    (_square, 0.5, 1e-2, 1600), # in the band
     ])
 def test_the_adaptive_selfenergy_matches_a_converged_mesh(case):
     (build, energy, delta, nk) = case

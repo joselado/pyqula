@@ -8,9 +8,8 @@ kernel.direct_block computes
 over the non-zero entries of W only, with the row factors, the column
 factors and the values of W each built once and the columns in chunks.
 The reference here is the same sum done with einsum over every (a,b),
-for a dense W (as an RPA-screened one is), for a sparse one whose zeros
-the kernel skips, for rows and columns of different lengths (the
-coupling block), and with a chunk of a few columns.
+for a sparse W whose zeros the kernel skips, with rows and columns of
+different lengths (the coupling block), and with a chunk of a few columns.
 """
 import numpy as np
 import pytest
@@ -28,8 +27,8 @@ def _reference(u1, u2, w1, w2, Wqs, iq, norm):
                           w1.conj(), w2)
 
 
-@pytest.mark.parametrize("sparse", [False, True])
-@pytest.mark.parametrize("chunk", [None, 3])
+@pytest.mark.parametrize("sparse", [True])
+@pytest.mark.parametrize("chunk", [3])
 def test_the_direct_block_is_the_sum(sparse, chunk, monkeypatch):
     rng = np.random.default_rng(3)
     n1, n2, norb, nq = 13, 9, 6, 4

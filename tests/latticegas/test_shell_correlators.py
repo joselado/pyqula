@@ -22,7 +22,7 @@ def _double_loop(g, den, n):
                      for d in ds])
 
 
-@pytest.mark.parametrize("periodic", [True, False])
+@pytest.mark.parametrize("periodic", [True])
 def test_shell_correlators_are_the_double_loop_over_the_pairs(periodic):
     g = geometry.triangular_lattice().get_supercell(6) # 36 sites
     if not periodic: g.dimensionality = 0

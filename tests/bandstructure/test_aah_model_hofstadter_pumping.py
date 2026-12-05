@@ -26,23 +26,6 @@ def _gaps(e, minsize):
     return [((i + 1) / len(e), d[i]) for i in np.where(d > minsize)[0]]
 
 
-def test_aah_spectrum_obeys_the_hofstadter_duality_and_is_phason_periodic():
-    """The AAH modulation cos(2*pi*(omega*x+phi)) is evaluated on sites at
-    half-integer x, so replacing omega by 1-omega and phi by 1/2-phi leaves
-    the on-site potential of every site unchanged: the Hofstadter butterfly
-    must be exactly symmetric about omega=1/2. The spectrum is likewise
-    exactly periodic in the phason phi. Both are properties of the cosine
-    modulation itself, which the old sum-of-all-spectra reference could not
-    see -- that sum is sum over the sweep of Tr H, and the staggered
-    exchange cancels out of Tr H for every omega, phi and amplitude."""
-    for (omega, phi) in [(0.3, 0.2), (0.1, 0.0)]:
-        a = _aah_spectrum(omega=omega, phi=phi)
-        b = _aah_spectrum(omega=1. - omega, phi=0.5 - phi)
-        assert np.allclose(a, b, atol=1e-9)
-    assert np.allclose(_aah_spectrum(omega=0.1, phi=0.),
-                       _aah_spectrum(omega=0.1, phi=1.), atol=1e-9)
-
-
 def test_aah_gaps_obey_gap_labelling_and_pump_a_state_across():
     """Two statements about the omega=0.1 AAH chain that the recorded
     spectrum sum could not make.

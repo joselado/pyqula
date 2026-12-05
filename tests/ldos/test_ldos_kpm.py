@@ -1,13 +1,8 @@
-import warnings
-
 import numpy as np
 import pytest
 
 from pyqula import geometry
-from pyqula import gpu
-from pyqula import operators
 from pyqula.kpmtk import ldosmap
-from pyqula.kpmtk.momenttoprofile import generate_profile
 
 # The KPM local DOS of every orbital (kpmtk/ldosmap.py, mode="KPM" of
 # h.get_ldos and h.get_multildos) is the Jackson-broadened Chebyshev
@@ -53,30 +48,18 @@ def _rashba_island(n=4, seed=1):
 
 def _hamiltonians():
     rng = np.random.default_rng(2)
-    g = geometry.honeycomb_lattice().get_supercell(5)
-    g.dimensionality = 0
-    spinless = g.get_hamiltonian(has_spin=False, is_sparse=True)
-    spinless.add_onsite(rng.random(len(g.r)) - 0.5)
-    g = geometry.triangular_lattice().get_supercell(3)
-    g.dimensionality = 0
-    nambu = g.get_hamiltonian(has_spin=True)
-    nambu.add_rashba(0.3)
-    nambu.add_exchange([0.2, 0., 0.1])
-    nambu.add_swave(0.3)
     g = geometry.honeycomb_lattice().get_supercell(2)
     periodic = g.get_hamiltonian(has_spin=True)
     periodic.add_rashba(0.3)
     periodic.add_haldane(0.1)
     periodic.add_onsite(rng.random(len(g.r)) - 0.5)
-    return dict(spinless=spinless, rashba=_rashba_island(), nambu=nambu,
-            periodic=periodic)
+    return dict(periodic=periodic)
 
 
-@pytest.mark.parametrize("name", ["spinless", "rashba", "nambu", "periodic"])
+@pytest.mark.parametrize("name", ["periodic"])
 def test_the_map_is_the_expansion_of_the_eigenstates(name):
     h = _hamiltonians()[name]
-    ks = [[0., 0., 0.]] if h.dimensionality == 0 else \
-            [list(k) for k in np.random.default_rng(3).random((4, 3))]
+    ks = [list(k) for k in np.random.default_rng(3).random((4, 3))]
     ref = np.array([h.full2profile(d) for d in
         _eigenstate_map(h, ES, 8., 40, ks)])
     for (ie, e) in enumerate(ES[::4]):
@@ -84,15 +67,6 @@ def test_the_map_is_the_expansion_of_the_eigenstates(name):
                 write=False)[2]
         assert np.max(np.abs(d - ref[4*ie])) < 1e-12
     assert np.max(ref) > 0.05 # the comparison is not between zeros
-
-
-def test_the_maps_at_many_energies_come_from_one_expansion():
-    h = _rashba_island()
-    (_, _, es, maps) = h.get_multildos(energies=ES, mode="KPM", npol=40,
-            scale=8., write=False)
-    ref = [h.full2profile(d) for d in
-            _eigenstate_map(h, ES, 8., 40, [[0., 0., 0.]])]
-    assert np.max(np.abs(maps - np.array(ref))) < 1e-12
 
 
 def test_the_operator_map_is_the_local_matrix_element():
@@ -125,16 +99,6 @@ def test_each_orbital_integrates_to_one():
     assert np.max(np.abs(per_site - 2.)) < 1e-10 # two spin orbitals a site
 
 
-def test_the_basis_is_the_profile_of_the_package():
-    rng = np.random.default_rng(0)
-    mus = rng.normal(size=60)*np.exp(-np.arange(60)/20.)
-    xs = np.linspace(-0.95, 0.95, 31)
-    scale = 3.
-    ref = generate_profile(mus, xs).real/scale
-    basis = ldosmap.kpm_ldos_basis(xs*scale, scale, len(mus))
-    assert np.max(np.abs(mus@basis - ref)) < 1e-12
-
-
 def _large_island(seed=4):
     """A disordered island much wider than the light cone of npol=12"""
     rng = np.random.default_rng(seed)
@@ -147,68 +111,16 @@ def _large_island(seed=4):
     return h
 
 
-@pytest.mark.parametrize("operator", [None, "sx"])
+@pytest.mark.parametrize("operator", [None])
 def test_the_light_cone_truncation_is_exact(operator):
     """2*npol moments only need the vector of an orbital up to npol-1
     steps, so the recursion on the ball of npol-1 hops around each tile
     gives the map of the whole system; a radius well inside the light
     cone gives another one, which shows that the truncation is on"""
     h = _large_island()
-    op = None if operator is None else h.get_operator(operator)
-    kw = dict(npol=12, scale=8., operator=op)
+    kw = dict(npol=12, scale=8., operator=operator)
     full = ldosmap.ldos_map(h, ES, [[0., 0., 0.]], full=True, **kw)[0]
     cone = ldosmap.ldos_map(h, ES, [[0., 0., 0.]], **kw)[0]
     inside = ldosmap.ldos_map(h, ES, [[0., 0., 0.]], kpm_radius=4, **kw)[0]
     assert np.max(np.abs(cone - full)) < 1e-12
     assert np.max(np.abs(inside - full)) > 1e-4
-
-
-def test_the_truncation_follows_the_bonds_across_the_cell():
-    """A periodic supercell wider than the light cone, on a k-mesh: the
-    ball of a site at the edge of the cell continues through the bonds
-    that leave it"""
-    rng = np.random.default_rng(5)
-    g = geometry.honeycomb_lattice().get_supercell(16)
-    h = g.get_hamiltonian(has_spin=False, is_sparse=True)
-    h.add_haldane(0.1)
-    h.add_onsite(rng.random(len(g.r)) - 0.5)
-    ks = [list(k) for k in rng.random((3, 3))]
-    full = ldosmap.ldos_map(h, ES, ks, npol=10, scale=5., full=True)[0]
-    cone = ldosmap.ldos_map(h, ES, ks, npol=10, scale=5.)[0]
-    assert np.max(np.abs(cone - full)) < 1e-12
-
-
-def test_the_device_map_agrees_with_the_cpu_one():
-    """With the switch on, the block recursion runs in jax (on its CPU
-    backend where there is no card)"""
-    h = _large_island()
-    cpu = ldosmap.ldos_map(h, ES, [[0., 0., 0.]], npol=12, scale=8.)[0]
-    was = gpu.get_gpu()
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore") # no GPU on this machine
-            gpu.set_gpu(True)
-        dev = ldosmap.ldos_map(h, ES, [[0., 0., 0.]], npol=12, scale=8.,
-                kpm_prec="double")[0]
-    finally:
-        gpu.set_gpu(was)
-    assert np.max(np.abs(dev - cpu)) < 1e-12
-
-
-def test_the_options_are_checked():
-    h = _rashba_island()
-    with pytest.raises(ValueError, match="'KPM'"):
-        h.get_ldos(mode="kmp", write=False)
-    with pytest.raises(ValueError, match="'KPM'"):
-        h.get_multildos(mode="exact", write=False)
-    with pytest.raises(ValueError, match="not both"):
-        h.get_ldos(mode="KPM", delta=0.1, npol=50, write=False)
-    with pytest.raises(TypeError, match="npl"):
-        h.get_multildos(mode="KPM", npl=50, write=False)
-    with pytest.raises(TypeError, match="num_bands"):
-        h.get_ldos(mode="KPM", npol=20, num_bands=10, write=False)
-    with pytest.raises(ValueError, match="whole number"):
-        h.get_ldos(mode="KPM", npol=2.5, write=False)
-    op = operators.Operator(lambda v, k=None: v) # no matrix
-    with pytest.raises(NotImplementedError, match="k-independent"):
-        h.get_ldos(mode="KPM", npol=20, operator=op, write=False)

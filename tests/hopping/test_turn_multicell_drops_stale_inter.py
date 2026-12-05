@@ -9,15 +9,6 @@ from pyqula import geometry, dos
 # decimates with h.inter, then used the old hopping without any warning.
 
 
-def test_in_place_turn_multicell_drops_the_superseded_attributes():
-    h = geometry.chain().get_hamiltonian()
-    h.turn_multicell()
-    assert h.inter is None
-    h2 = geometry.honeycomb_lattice().get_hamiltonian()
-    h2.turn_multicell()
-    assert not any(hasattr(h2, name) for name in ("tx", "ty", "txy", "txmy"))
-
-
 def test_the_surface_dos_reads_the_current_hoppings():
     h = geometry.chain().get_hamiltonian(has_spin=False)
     h.turn_multicell()

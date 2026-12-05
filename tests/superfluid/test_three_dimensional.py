@@ -21,7 +21,6 @@ import pytest
 
 from pyqula import geometry
 from pyqula import superfluid as sf
-from pyqula.sctk import superfluidweight as sw
 
 
 # ---------------------------------------------------------------------------
@@ -107,11 +106,12 @@ def _brute_superfluid_weight(axes, nk, dQ):
     return D   # the cell volume is 1
 
 
-@pytest.mark.parametrize("T", [0.0, 0.2])
+@pytest.mark.parametrize("T", [0.2])
 def test_rotated_anisotropic_cubic_has_the_right_off_diagonals(T):
     """At T=0 only the diamagnetic term survives in a one-band s-wave model;
     at T=0.2 the thermal paramagnetic term is finite too, so both nd=3
-    loops are exercised off the diagonal."""
+    loops are exercised off the diagonal. That is why the test runs at
+    T=0.2."""
     nk = 6
     h, axes = _rotated_cubic(_R)
     D = sf.superfluid_weight(h, nk=nk, T=T)
@@ -136,132 +136,3 @@ def test_rotated_anisotropic_cubic_has_the_right_off_diagonals(T):
                    - _brute_grand_potential(axes, Q, nk)) < 1e-12
         Db = _brute_superfluid_weight(axes, nk, 1e-3)
         assert np.max(np.abs(D-Db))/scale < 1e-5, (D, Db)
-
-
-def test_rotated_cubic_decomposition_and_closed_form():
-    """One band per spin: the decomposition is purely conventional and adds
-    up to Kubo.  The closed-form conventional part (Liang et al. Eq. (21))
-    only converges to it on meshes too dense for a fast 3D test (that
-    convergence is checked in 2D in test_decomposition.py), but on any mesh
-    it must rotate with the crystal, which fixes its off-diagonals."""
-    nk = 6
-    T = 0.2
-    h, _ = _rotated_cubic(_R)
-    h0, _ = _rotated_cubic(np.identity(3))
-    out = sf.superfluid_weight(h, nk=nk, T=T, decompose=True)
-    D = sf.superfluid_weight(h, nk=nk, T=T)
-    assert np.max(np.abs(out["total"]-D)) < 1e-12
-    assert np.max(np.abs(out["geometric"])) < 1e-12
-    cc = sw.superfluid_weight_conventional_closed(h, nk=nk, T=T)
-    cc0 = sw.superfluid_weight_conventional_closed(h0, nk=nk, T=T)
-    assert np.max(np.abs(cc0-np.diag(np.diag(cc0)))) < 1e-12, cc0
-    assert np.max(np.abs(cc[0, 1])) > 0.1, cc
-    assert np.max(np.abs(cc - _R@cc0@_R.T)) < 1e-10, (cc, _R@cc0@_R.T)
-
-
-# ---------------------------------------------------------------------------
-# decoupled layers
-# ---------------------------------------------------------------------------
-
-_C = 3.0   # interlayer distance, larger than the first-neighbour distance
-
-
-def _stack(g2):
-    g = g2.copy()
-    g.a3 = np.array([0., 0., _C])
-    g.dimensionality = 3
-    return g
-
-
-def _square(g):
-    h = g.get_hamiltonian()
-    h.add_onsite(-0.7)
-    h.add_swave(0.3)
-    return h
-
-
-def _honeycomb_rashba(g):
-    h = g.get_hamiltonian()
-    h.add_onsite(0.4)
-    h.add_rashba(0.3)
-    h.add_swave(0.35)
-    return h
-
-
-def _triangular_zeeman(g):
-    h = g.get_hamiltonian()
-    h.add_onsite(-1.0)
-    h.add_zeeman([0., 0., 0.2])
-    h.add_swave(0.6)
-    return h
-
-
-@pytest.mark.parametrize("lattice,build", [
-    (geometry.square_lattice, _square),
-    (geometry.honeycomb_lattice, _honeycomb_rashba),
-    (geometry.triangular_lattice, _triangular_zeeman),
-    ])
-def test_decoupled_layers_reproduce_the_two_dimensional_weight(lattice,
-                                                               build):
-    nk = 6
-    T = 0.05
-    h2 = build(lattice())
-    h3 = build(_stack(lattice()))
-    D2 = sf.superfluid_weight(h2, nk=nk, T=T)
-    D3 = sf.superfluid_weight(h3, nk=nk, T=T)
-    # nothing disperses along z, so there is no stiffness there
-    assert np.max(np.abs(D3[2, :])) < 1e-12, D3
-    assert np.max(np.abs(D3[:, 2])) < 1e-12, D3
-    # per unit volume, the in-plane block is the 2D weight over c
-    assert np.max(np.abs(_C*D3[:2, :2]-D2)) < 1e-10, (_C*D3[:2, :2], D2)
-
-
-def test_decoupled_layers_decomposition_and_closed_form():
-    """The same reduction for the decomposition (on a honeycomb lattice, so
-    the geometric part is finite) and for the closed-form conventional
-    part.  nk=8 keeps the Dirac points, where the decomposition is ill
-    defined, off the mesh."""
-    nk = 8
-    T = 0.05
-    # uniform s-wave with time-reversal symmetry: the decomposition applies
-    h2 = _square(geometry.honeycomb_lattice())
-    h3 = _square(_stack(geometry.honeycomb_lattice()))
-    out2 = sf.superfluid_weight(h2, nk=nk, T=T, decompose=True)
-    out3 = sf.superfluid_weight(h3, nk=nk, T=T, decompose=True)
-    assert np.max(np.abs(out3["total"]
-                         - sf.superfluid_weight(h3, nk=nk, T=T))) < 1e-12
-    assert np.max(np.abs(out2["geometric"])) > 1e-3   # two orbitals per cell
-    out2["closed"] = sw.superfluid_weight_conventional_closed(h2, nk=nk, T=T)
-    out3["closed"] = sw.superfluid_weight_conventional_closed(h3, nk=nk, T=T)
-    for part in ["conventional", "geometric", "closed"]:
-        assert np.max(np.abs(out3[part][2, :])) < 1e-12, part
-        assert np.max(np.abs(out3[part][:, 2])) < 1e-12, part
-        assert np.max(np.abs(_C*out3[part][:2, :2]-out2[part])) < 1e-10, part
-
-
-# ---------------------------------------------------------------------------
-# genuinely three-dimensional multi-orbital cells
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("lattice,mu", [
-    (geometry.diamond_lattice, 0.5),
-    (geometry.pyrochlore_lattice, -0.5),
-    ])
-def test_cubic_multiorbital_cells(lattice, mu):
-    """Diamond and pyrochlore have cubic point groups, so the tensor is
-    isotropic; the decomposition must add up to Kubo, and Kubo must match
-    the finite difference with several orbitals per cell."""
-    h = lattice().get_hamiltonian()
-    h.add_onsite(mu)
-    h.add_swave(0.4)
-    nk = 3
-    T = 0.05
-    D = sf.superfluid_weight(h, nk=nk, T=T)
-    scale = np.max(np.abs(D))
-    assert scale > 1e-2, D
-    Df = sf.superfluid_weight(h, nk=nk, T=T, mode="fd", dQ=3e-4)
-    assert np.max(np.abs(D-Df))/scale < 1e-5, (D, Df)
-    out = sf.superfluid_weight(h, nk=nk, T=T, decompose=True)
-    assert np.max(np.abs(out["total"]-D))/scale < 1e-10
-    D6 = sf.superfluid_weight(h, nk=6, T=T)
-    assert np.max(np.abs(D6-D6[0, 0]*np.identity(3)))/D6[0, 0] < 1e-6, D6

@@ -1,5 +1,5 @@
 """The brute-force supercell keeps the sublattice of each replicated site,
-as the fill mode does, also for a lattice that is not bipartite"""
+also for a lattice that is not bipartite, the kagome lattice"""
 import itertools
 import numpy as np
 import pytest
@@ -17,9 +17,7 @@ def first_neighbor_bonds(g):
             if np.linalg.norm(g.r[i] - images[j]) > 0.99]
 
 
-@pytest.mark.parametrize("builder,nsub", [(geometry.kagome_lattice, 3),
-                                          (geometry.honeycomb_lattice, 2)])
-@pytest.mark.parametrize("mode", ["fill", "brute"])
+@pytest.mark.parametrize("builder,nsub,mode", [(geometry.kagome_lattice, 3, "brute")])
 def test_supercell_sublattice_follows_the_lattice(builder, nsub, mode):
     g = builder()
     m = [[1, 0, 0], [1, 2, 0], [0, 0, 1]]
@@ -28,7 +26,7 @@ def test_supercell_sublattice_follows_the_lattice(builder, nsub, mode):
     assert len(sl) == 2*len(g.r)
     # the same number of sites on each sublattice, as in the unit cell
     assert np.unique(sl, return_counts=True)[1].tolist() == [2]*nsub
-    # on both lattices a first-neighbor bond joins two sublattices
+    # on the kagome lattice a first-neighbor bond joins two sublattices
     bonds = first_neighbor_bonds(gs)
     assert len(bonds) == 2*len(g.r)*(4 if nsub == 3 else 3)
     assert all(sl[i] != sl[j] for (i, j) in bonds)

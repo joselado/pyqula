@@ -10,7 +10,8 @@ test_examples_run.py reads. Run it from the repository root.
         example that exits with 0 in under RUN_BELOW seconds, `slow` for a
         longer one or a timeout, `fails` for one that raises. The `needs`
         rows of the present list are kept, since a missing dependency looks
-        like a failure to this script."""
+        like a failure to this script. A `smoke` example that still runs
+        in under RUN_BELOW seconds keeps its status."""
 import json
 import os
 import subprocess
@@ -52,7 +53,7 @@ def measure(chunk, nchunks, tmax, out):
 
 
 def status(files):
-    old = {} # the present list, for its `needs` rows
+    old = {} # the present list, for its `needs` and `smoke` rows
     path = os.path.join(HERE, "examples_status.tsv")
     if os.path.exists(path):
         for line in open(path):
@@ -75,6 +76,7 @@ def status(files):
         note = " ".join(r["error"].split())
         if r["exit"] == 0:
             s = "run" if r["seconds"] < RUN_BELOW else "slow"
+            if s == "run" and name in old and old[name][0] == "smoke": s = "smoke"
         elif r["exit"] == "timeout": s, note = "slow", "over the timeout of the measurement"
         else: s = "fails"
         print("%s\t%.1f\t%s\t%s" % (s, r["seconds"], name, note))

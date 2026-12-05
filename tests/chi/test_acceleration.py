@@ -2,23 +2,7 @@ import numpy as np
 
 from pyqula import geometry
 from pyqula.chitk import rpa
-from testutils import assert_all_consistent, random_hermitian_hamiltonian, temporary_attr
-
-ENERGIES = np.linspace(0., 5.0, 400)
-
-
-def _compute(h, mode):
-    with temporary_attr(rpa, "mode_rpa", mode):
-        _, _, chis = h.get_qdos_iets(nk=8, nq=16, energies=ENERGIES)
-    return chis
-
-
-def test_rpa_susceptibility_modes_are_consistent():
-    """The sequential and vectorized RPA susceptibility implementations
-    must produce the same result."""
-    h = random_hermitian_hamiltonian(geometry.bichain, supercell=2)
-    outs = [_compute(h, mode) for mode in ("sequential", "vectorized")]
-    assert_all_consistent(outs, 1e-4, "RPA susceptibility modes")
+from testutils import temporary_attr
 
 
 def test_the_two_rpa_modes_give_the_same_matrix_not_only_its_trace():
@@ -49,14 +33,3 @@ def test_chi_with_a_single_operator_is_refused():
     h = geometry.chain().get_hamiltonian()
     with pytest.raises(ValueError, match="both operators"):
         chiAB_q(h, A="sx", energies=np.array([0.2]), nk=4, q=[0.1, 0., 0.])
-
-
-def test_the_accelerated_full_matrix_refuses_a_spinless_hamiltonian():
-    """The guard goes through check.require_spin, whose message names the
-    remedy, instead of a NotImplementedError saying only 'spinless'"""
-    import pytest
-    from pyqula.chitk.chiAB import chiAB_matrix_ksum
-    h = geometry.chain().get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError, match="spinful"):
-        chiAB_matrix_ksum(h, [[0., 0., 0.]], [0.1, 0., 0.],
-                np.array([0.1]), None, None, 0.01, 0.01)

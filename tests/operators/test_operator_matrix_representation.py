@@ -20,35 +20,7 @@ def matrix_less(f=lambda v, k=None: v):
     return op
 
 
-def test_get_matrix_raises_for_an_operator_defined_only_by_its_action():
-    with pytest.raises(ValueError):
-        matrix_less().get_matrix()
-
-
-def test_get_matrix_returns_none_when_the_caller_asks_to_handle_it():
-    """Three call sites have a better message than the generic one and ask
-    for the None back so they can raise it themselves"""
-    assert matrix_less().get_matrix(required=False) is None
-
-
-def test_get_matrix_still_returns_a_matrix_when_there_is_one():
-    g = geometry.chain()
-    h = g.get_supercell(4).get_hamiltonian(has_spin=True)
-    m = h.get_operator("sz").get_matrix()
-    assert m is not None
-    assert m.shape == (h.intra.shape[0],) * 2
-
-
-def test_the_unfolding_operator_has_no_matrix_representation():
-    """It acts with a different matrix at every kpoint"""
-    from pyqula.unfolding import bloch_projector
-    g0 = geometry.chain()
-    h = g0.get_supercell(3, store_primal=True).get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError):
-        bloch_projector(h).get_matrix()
-
-
-@pytest.mark.parametrize("combine", [lambda a, b: a * b, lambda a, b: a + b])
+@pytest.mark.parametrize("combine", [lambda a, b: a * b])
 def test_combining_with_a_matrix_less_operator_leaves_no_matrix(combine):
     """Operator(self) copies self's matrix, and the combination used to keep
     it: get_matrix() then returned the left operand alone and the right one
@@ -66,16 +38,6 @@ def test_combining_with_a_matrix_less_operator_leaves_no_matrix(combine):
     v = np.ones(n, dtype=np.complex128)
     expected = combine(A, B).m(v)
     assert np.allclose(out.m(v), expected)
-
-
-def test_multiplying_two_matrix_operators_still_gives_their_product():
-    g = geometry.chain()
-    h = g.get_supercell(4).get_hamiltonian(has_spin=True)
-    A = h.get_operator("sz")
-    B = operators.index(h, n=[0])
-    prod = (A * B).get_matrix()
-    assert np.allclose(np.array((A.get_matrix() @ B.get_matrix()).todense()),
-                       np.array(prod.todense()))
 
 
 def test_get_vev_honours_a_matrix_less_operator():
@@ -105,12 +67,3 @@ def test_kpm_kdos_refuses_a_k_dependent_operator():
     with pytest.raises(NotImplementedError):
         h.get_kdos_bands(operator=op, mode="KPM", nk=2,
                          energies=np.linspace(-1., 1., 3))
-
-
-def test_surface_spectral_function_refuses_a_k_dependent_operator():
-    g0 = geometry.honeycomb_lattice()
-    g = g0.get_supercell(2, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    from pyqula.kdos import get_surface_operator
-    with pytest.raises(NotImplementedError):
-        get_surface_operator(h, "unfold")

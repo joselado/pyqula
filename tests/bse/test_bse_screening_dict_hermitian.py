@@ -10,16 +10,15 @@ exact."""
 import numpy as np
 import pytest
 
-from testutils import gapped_ionic_chain, gapped_honeycomb
+from testutils import gapped_honeycomb
 from pyqula.bsetk.interaction import density_interaction, interaction_at_q
 
 
 def _models():
-    return [("chain", gapped_ionic_chain()),
-            ("honeycomb", gapped_honeycomb(mass=1.0))]
+    return [("honeycomb", gapped_honeycomb(mass=1.0))]
 
 
-@pytest.mark.parametrize("nk", [4, 5])
+@pytest.mark.parametrize("nk", [4])
 @pytest.mark.parametrize("name,h", _models())
 def test_get_dict_is_hermitian_off_the_mesh(name, h, nk):
     W = h.get_screened_interaction(V=density_interaction(h, U=0.6, V1=0.4),

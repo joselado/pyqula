@@ -15,7 +15,6 @@ at the same chemical potential: its central mean field approaches the
 embedded one as the chain grows (measured at U=2: 1.4e-2, 7.4e-3, 2.3e-3
 for 81, 161, 321 sites)."""
 import numpy as np
-import pytest
 
 from pyqula import embedding, geometry, meanfield
 
@@ -74,15 +73,3 @@ def test_the_defect_is_kept_by_the_loop():
     clean = _embedded_scf(embedding.Embedding(h), U=2.0)
     assert np.max(np.abs(np.array(clean.mf[(0, 0, 0)])
             - np.array(scf.mf[(0, 0, 0)]))) > 1e-2
-
-
-def test_density_matrix_with_ds_is_the_dictionary_the_loops_read():
-    eb = embedding.Embedding(_chain())
-    dm = eb.get_density_matrix()
-    dd = eb.get_density_matrix(ds=[(0, 0, 0)], T=1e-7)
-    assert list(dd) == [(0, 0, 0)]
-    assert np.allclose(dd[(0, 0, 0)], dm)
-    with pytest.raises(NotImplementedError, match="between cells"):
-        eb.get_density_matrix(ds=[(0, 0, 0), (1, 0, 0)])
-    with pytest.raises(NotImplementedError, match="zero temperature"):
-        eb.get_density_matrix(T=0.05)

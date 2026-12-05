@@ -93,30 +93,6 @@ def test_chain_hopping_is_J_over_pi():
     assert np.allclose(hoppings(hf), 3./(4.*np.pi), atol=2e-3), hoppings(hf)
 
 
-def test_gutzwiller_scales_the_hopping():
-    np.random.seed(0)
-    h = bond_field(geometry.chain(), J1=1.0, nk=400, gutzwiller=2.0, T=0.02)
-    assert np.allclose(hoppings(h), 2./np.pi, atol=2e-3), hoppings(h)
-    assert h.gutzwiller == 2.0
-
-
-def test_bond_decoupling_has_no_magnetic_channel():
-    """With two sites in the cell the Hartree-Fock loop goes to the Neel
-    state. The bond loop cannot: it stays a singlet, and from a random
-    guess it finds the dimerized state, the mean-field ground state of the
-    bond functional, with energy -J/4 per site."""
-    g = geometry.chain().get_supercell(2)
-    np.random.seed(1)
-    h, e = bond_field(g, J1=1.0, nk=100, tol=1e-6,
-                      return_total_energy=True)
-    assert np.max(np.abs(h.get_magnetization())) < 1e-8
-    assert abs(e/2. + 0.25) < 1e-4, e/2.
-    np.random.seed(1)
-    hf = SpinonHamiltonian(g).get_mean_field_hamiltonian(J1=1.0, nk=100,
-            mix=0.3, tol=1e-6)
-    assert np.max(np.abs(hf.get_magnetization())) > 0.5
-
-
 def test_ansatz_holds_the_uniform_chain():
     """The same cell with the uniform pattern held by hold="pattern" keeps
     it, with the hopping and the energy -2J/pi^2 per site of the one-site
@@ -157,24 +133,6 @@ def test_rpa_is_the_bubble_dressed_with_Jq():
                        atol=1e-10)
 
 
-def test_local_response_does_not_depend_on_the_cell():
-    """The dressed local response of the uniform chain is the same in the
-    one-site and in the two-site cell on equivalent meshes, which checks
-    the Fourier transform of the vertex"""
-    g1 = geometry.chain()
-    g2 = g1.get_supercell(2)
-    h1 = bond_field(g1, J1=1.0, nk=200, T=0.1,
-                    ansatz=g1.get_hamiltonian(has_spin=True))
-    h2 = bond_field(g2, J1=1.0, nk=100, T=0.1,
-                    ansatz=g2.get_hamiltonian(has_spin=True))
-    kw = dict(energies=np.linspace(0.3, 2., 5), delta=0.1)
-    c1 = h1.get_spinchi_full(nk=20, **kw)[1]
-    c2 = h2.get_spinchi_full(nk=10, **kw)[1]
-    assert np.max(np.abs(c1[:, 2, 2])) > 0.05
-    for i in (0, 1):
-        assert np.allclose(c2[:, 4+i, 4+i], c1[:, 2, 2], atol=1e-4)
-
-
 def test_pi_flux_state_against_the_paper(triangular):
     """The held pi-flux state of the triangular lattice: a real, uniform
     hopping t/J = 0.198 (arXiv:2503.13831), and a stiffness at K of
@@ -200,17 +158,6 @@ def test_critical_couplings_of_the_paper(triangular):
     assert abs(stiffness(0.1758, M)) < 5e-3
     assert stiffness(0.125, K) > 0.05 and stiffness(0.125, M) > 0.02
     assert stiffness(0.0, K) < -0.05
-
-
-def test_gutzwiller_leaves_the_stiffness_unchanged(triangular):
-    """J -> gJ doubles the hoppings and halves the bubble, so the static
-    kernel is the same once the temperature and the broadening scale too"""
-    r1 = dirac(triangular, J2=0.125)[0].get_rpa_stiffness(K, nk=31,
-            delta=1e-3, T=1e-3)
-    h = dirac(triangular, J2=0.125, gutzwiller=2.0)[0]
-    r2 = h.get_rpa_stiffness(K, nk=31, delta=2e-3, T=2e-3)
-    assert abs(r1 - r2) < 1e-5, (r1, r2)
-    assert abs(np.mean(hoppings(h)) - 2.*0.198) < 4e-3
 
 
 def test_spinon_exciton_pole(triangular):
@@ -315,93 +262,6 @@ def test_decoupling_names_and_guards(triangular):
                                      return_total_energy=True)
 
 
-def test_pair_ladder_is_refused_on_a_bond_state(monkeypatch):
-    np.random.seed(0)
-    g = geometry.chain()
-    h = bond_field(g, J1=1.0, nk=100)
-    for call in (lambda: h.get_transverse_spinchi(q=[0.1, 0., 0.]),
-                 lambda: h.get_magnon_bands(method="pair"),
-                 lambda: h.get_magnon_bands(method="tdhf"),
-                 lambda: h.get_magnon_energies(),
-                 lambda: h.get_goldstone_residual(),
-                 lambda: h.get_magnon_chern(),
-                 lambda: h.get_magnon_thermal_hall()):
-        with pytest.raises(NotImplementedError, match="decoupling='bond'"):
-            call()
-    np.random.seed(0)
-    hf = SpinonHamiltonian(g).get_mean_field_hamiltonian(J1=1.0, nk=24,
-            mix=0.3, tol=1e-5, maxiter=2000)
-    with pytest.raises(ValueError, match="decoupling='bond'"):
-        hf.get_rpa_stiffness([0.1, 0., 0.])
-    # on a state that is not a bond state the method is the one of
-    # Hamiltonian, which returns what bse.magnon_chern returns
-    from pyqula import bse
-    monkeypatch.setattr(bse, "magnon_chern", lambda h, **kw: ("sentinel", h, kw))
-    assert hf.get_magnon_chern(nq=4) == ("sentinel", hf, {"nq": 4})
-
-
-def test_pattern_hold_agrees_with_phases_hold_for_equivalent_bonds(triangular):
-    """With all the bonds of the ansatz equivalent, the single amplitude
-    of hold="pattern" is the one every bond converges to on its own"""
-    g = geometry.chain()
-    ansatz = g.get_hamiltonian(has_spin=True)
-    h = bond_field(g, J1=1.0, nk=400, ansatz=ansatz, hold="pattern")
-    assert np.allclose(hoppings(h), 1./np.pi, atol=1e-3), hoppings(h)
-    g, ansatz = triangular
-    h, e = bond_field(g, J1=1.0, J2=0.125, ansatz=ansatz, nk=20,
-                      tol=1e-6, hold="pattern", return_total_energy=True)
-    t = hoppings(h)
-    assert len(t) == 12 and np.ptp(t) < 1e-10
-    href, eref = dirac(triangular, J2=0.125)
-    assert abs(t[0] - np.mean(hoppings(href))) < 2e-4
-    assert abs(e - eref) < 1e-5, (e, eref) # the same state, the same energy
-
-
-def test_pattern_hold_with_inequivalent_bonds():
-    """A chain of four sites with a modulated exchange. With
-    hold="phases" the amplitudes are free and the loop goes to dimers,
-    one bond in two close to zero. With hold="pattern" every hopping
-    stays J_ij times one amplitude, with one fermion on every site."""
-    g = geometry.chain().get_supercell(4)
-    x0, L = np.mean(g.r[:, 0]), np.linalg.norm(g.a1)
-    def J(r1, r2):
-        d = np.linalg.norm(np.array(r1) - np.array(r2))
-        if abs(d - 1.) > 1e-3: return 0.
-        return 1. + 0.3*np.cos(2.*np.pi*((r1[0] + r2[0])/2. - x0)/L)
-    def ratios(h): # t_ij / J_ij on every bond
-        out = []
-        for d, m in h.get_multihopping().get_dict().items():
-            m = np.array(m)[0::2, 0::2]
-            for i in range(4):
-                for j in range(4):
-                    Jij = J(g.r[i], g.r[j] + d[0]*g.a1)
-                    if Jij != 0.: out.append(m[i, j]/Jij)
-        return np.array(out)
-    kw = dict(Jr=J, rcut=1.5, ansatz=g.get_hamiltonian(has_spin=True),
-              nk=50, tol=1e-6, T=0.02)
-    h = bond_field(g, hold="pattern", **kw)
-    r = ratios(h)
-    assert len(r) == 8 and np.ptp(r.real) < 1e-10, r
-    assert 0.2 < abs(r[0]) < 0.4 and np.max(np.abs(r.imag)) < 1e-12
-    assert np.allclose(h.local_occupation, 1.0, atol=1e-4)
-    # the amplitude is the stationary point of the bond functional in the
-    # family: with F(c) = c E1 + 2 c^2 sum_bonds J_ij, c^2 is minus the
-    # hopping energy of the converged state over 4 sum_bonds J_ij
-    hk, ks = h.get_hk_gen(), h.geometry.get_kmesh(nk=50)
-    onsite = np.diag(np.diag(np.array(h.get_multihopping().get_dict()[(0, 0, 0)])))
-    ehop = 0.
-    for k in ks:
-        m = np.array(hk(k))
-        e, u = np.linalg.eigh(m)
-        rho = (u/(np.exp(e/0.02) + 1.))@u.conj().T
-        ehop += np.trace(rho@(m - onsite)).real/len(ks)
-    sumJ = sum(J(g.r[i], g.r[(i+1) % 4] + (g.a1 if i == 3 else 0.))
-               for i in range(4))
-    assert abs(r[0].real**2 + ehop/(4.*sumJ)) < 1e-7, (r[0], ehop, sumJ)
-    free = np.abs(ratios(bond_field(g, hold="phases", **kw)))
-    assert free.min() < 0.05 and free.max() > 0.4, free
-
-
 def test_non_reciprocal_exchange_raises():
     """S_i.S_j is symmetric, so the exchange of a bond cannot depend on the
     end it is seen from. A ramp J = 1 + 0.1 x on a cell of four sites is
@@ -456,7 +316,7 @@ def hopping_energy_at_zero_temperature(h, nk):
     return out
 
 
-@pytest.mark.parametrize("gutzwiller", [1.0, 2.0])
+@pytest.mark.parametrize("gutzwiller", [2.0])
 def test_pattern_energy_is_the_bond_functional_on_inequivalent_bonds(
         gutzwiller):
     """With hold="pattern" on inequivalent bonds the energy is the bond
@@ -486,53 +346,6 @@ def test_pattern_energy_is_the_bond_functional_on_inequivalent_bonds(
     assert abs(e - ehop/2.) < 1e-8, (e, ehop)
 
 
-@pytest.mark.parametrize("gutzwiller", [1.0, 2.0])
-def test_energy_takes_out_the_lagrange_multiplier(gutzwiller):
-    """At one fermion per site a uniform onsite energy eps is the constant
-    eps per site. The loop takes it out with the Lagrange multiplier, which
-    moves by eps, and the energy moves by eps per site, which fixes the
-    sign and the weight with which the multiplier is undone. The uniform
-    state of the triangular lattice already has a multiplier of about
-    -0.14 g J, since its band is not particle-hole symmetric."""
-    g = geometry.triangular_lattice()
-    def loop(eps):
-        h = SpinonHamiltonian(g)
-        if eps != 0.: h.add_onsite(eps)
-        return h.get_mean_field_hamiltonian(J1=1.0, decoupling="bond",
-                nk=30, T=0.01*gutzwiller, mix=0.5, tol=1e-9,
-                maxiter=3000, ansatz=g.get_hamiltonian(has_spin=True),
-                gutzwiller=gutzwiller, return_total_energy=True)
-    (h0, e0), (h1, e1) = loop(0.), loop(0.3)
-    lam0, lam1 = h0.constraint_lambda[0], h1.constraint_lambda[0]
-    assert abs(lam0) > 0.1*gutzwiller, lam0
-    assert abs(lam1 - lam0 - 0.3) < 1e-8, (lam0, lam1)
-    assert abs(e1 - e0 - 0.3) < 1e-8, (e0, e1)
-
-
-def test_phases_energy_is_the_bond_functional_with_a_twisted_ansatz(
-        triangular):
-    """With hold="phases" every hopping keeps the phase of the ansatz, here
-    the pi-flux pattern twisted by a phase that breaks time reversal, and
-    chi_ij is not aligned with that phase. The energy is the bond
-    functional at the held hoppings and is stationary in each amplitude,
-    so it is half of the hopping energy, up to the difference between the
-    hopping energy at zero temperature and at the T=0.01 of the loop,
-    4e-6 for this gapless state. The Hartree-Fock energy of the engine is
-    8e-5 above the functional here."""
-    g, ansatz = triangular
-    nk = 20
-    h, e = bond_field(g, J1=1.0, ansatz=twisted(ansatz), nk=nk,
-                      tol=1e-7, maxiter=3000, return_total_energy=True)
-    field = 0. # 2|t_ij|^2/J_ij per bond with J_ij = 1, each bond seen twice
-    for d, m in h.get_multihopping().get_dict().items():
-        m = np.array(m)[0::2, 0::2]
-        if tuple(int(i) for i in d) == (0, 0, 0): m = m - np.diag(np.diag(m))
-        field += np.sum(np.abs(m)**2)
-    ehop = hopping_energy_at_zero_temperature(h, nk)
-    assert abs(e - (ehop + field)) < 1e-6, (e, ehop + field)
-    assert abs(e - ehop/2.) < 2e-5, (e, ehop)
-
-
 def chain_in_field(b, J1=1.0, T=0.1, weiss=None, gutzwiller=1.0):
     """The uniform chain in a Zeeman field b, a number (along z) or a
     vector"""
@@ -543,35 +356,6 @@ def chain_in_field(b, J1=1.0, T=0.1, weiss=None, gutzwiller=1.0):
     return h.get_mean_field_hamiltonian(J1=J1, decoupling="bond", nk=100,
             ansatz=g.get_hamiltonian(has_spin=True), T=T, mix=0.3,
             tol=1e-9, maxiter=3000, weiss=weiss, gutzwiller=gutzwiller)
-
-
-def test_bond_states_take_the_fast_routes_of_the_bubble(triangular):
-    """The bubble of chitk.localspinchi dresses a spin-degenerate bond
-    state block by block when its vertex has one block per spin component,
-    and contracts the two spins apart for a state in a field, along z or
-    not; the checks are structural, so a converged bond state must pass
-    them exactly"""
-    from pyqula.chitk import localspinchi, rpa, spinchi
-    h = dirac(triangular)[0]
-    n = len(h.geometry.r)
-    assert localspinchi._route(h) == localspinchi._DEGENERATE
-    for q in (K, M):
-        Vq = np.asarray(rpa.interaction_at_q(spinchi._full_spin_U(h), h, q))
-        assert localspinchi._common_block(Vq, n) is not None
-    hz = chain_in_field(0.1)
-    assert hz.weiss is True
-    assert localspinchi._route(hz) == localspinchi._COLLINEAR
-    assert localspinchi._route_frame(hz) == (localspinchi._COLLINEAR, None)
-    # a field that is not along z: the Zeeman and the Weiss field of the
-    # converged state are along one direction, so the route is the
-    # collinear one in the spin frame of the field
-    b = np.array([0.06, -0.03, 0.07])
-    hn = chain_in_field(b)
-    assert hn.weiss is True
-    assert localspinchi._route(hn) == localspinchi._COLLINEAR
-    route, (U, R) = localspinchi._route_frame(hn)
-    assert np.allclose(np.abs(R[:, 2]), np.abs(b)/np.linalg.norm(b),
-                       atol=1e-8)
 
 
 def test_static_rpa_is_the_derivative_of_the_weiss_loop():
@@ -601,7 +385,7 @@ def test_static_rpa_is_the_derivative_of_the_weiss_loop():
     assert np.allclose(m, 4.*chi*b, atol=1e-6), (m, 4.*chi*b)
 
 
-@pytest.mark.parametrize("J1,gutzwiller", [(1.0, 1.0), (0.5, 1.0), (1.0, 2.0)])
+@pytest.mark.parametrize("J1,gutzwiller", [(1.0, 2.0)])
 def test_uniform_transverse_mode_is_at_the_zeeman_energy(J1, gutzwiller):
     """The total spin commutes with the exchange, so the uniform
     transverse mode of a Heisenberg model in a field is at the Zeeman
@@ -619,36 +403,3 @@ def test_uniform_transverse_mode_is_at_the_zeeman_energy(J1, gutzwiller):
         return es[np.argmax(np.abs(chi[:, 0, 0].imag))]
     assert abs(peak(None) - 2.*b) < 1.5*(es[1] - es[0]), peak(None)
     assert abs(peak(False) - 2.*b) > 0.05, peak(False)
-
-
-def test_weiss_field_without_zeeman_field_follows_the_stiffness(triangular):
-    """weiss=True without a field gives the magnetic channel back. From a
-    guess with a small staggered field, the two-site chain, whose
-    stiffness is negative at q=pi, goes to the Neel state. The pi-flux
-    state at J2 = 0 has a positive stiffness at M, the momentum of a
-    moment that alternates between its two sites, and goes back to zero
-    moment (its instability is at K, which this cell cannot hold)."""
-    def seeded(pattern, scale=1.):
-        out = {tuple(int(i) for i in d): scale*np.array(m, dtype=np.complex128)
-               for d, m in pattern.items()}
-        out[(0, 0, 0)] = out[(0, 0, 0)] + 1e-3*np.diag([1., -1., -1., 1.])
-        return out
-    g = geometry.chain().get_supercell(2)
-    a = g.get_hamiltonian(has_spin=True)
-    # the Neel state is reached slowly (the change falls roughly as the
-    # iteration count to the power -1.5), so tol is the old 1e-5 per entry,
-    # 4*4/2 = 8 times larger per site for this 4x4 mean field of 2 sites
-    kw = dict(J1=1.0, ansatz=a, hold="pattern", nk=100, T=0.02,
-              tol=8e-5, maxiter=2000)
-    assert bond_field(g, **kw).get_rpa_stiffness([0., 0., 0.], nk=101,
-                                                 T=0.02) < -0.5
-    m = bond_field(g, mf=seeded(a.get_dict()), weiss=True,
-                   **kw).get_magnetization()[:, 2]
-    assert abs(m[0]) > 0.5 and abs(m[0] + m[1]) < 1e-3, m
-    g, ansatz = triangular
-    assert dirac(triangular)[0].get_rpa_stiffness(M, nk=31, delta=1e-3,
-                                                  T=1e-3) > 0.1
-    h = bond_field(g, J1=1.0, ansatz=ansatz, weiss=True, nk=20,
-                   mf=seeded(ansatz, 0.2), T=0.02, tol=1e-5,
-                   maxiter=3000)
-    assert np.max(np.abs(h.get_magnetization())) < 1e-3

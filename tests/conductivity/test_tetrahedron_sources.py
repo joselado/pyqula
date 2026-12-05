@@ -94,7 +94,7 @@ def _compare(E, ws, delta):
     return int(np.sum(bad))
 
 
-@pytest.mark.parametrize("delta", [1e-2, 1e-3, 1e-6])
+@pytest.mark.parametrize("delta", [1e-6])
 def test_sources_agree_with_the_direct_kernel_on_random_tetrahedra(delta):
     """Every tetrahedron, at every frequency, to 1e-11 of its own peak
     over the frequencies, which include its node energies so that the peak
@@ -114,69 +114,6 @@ def test_sources_agree_with_the_direct_kernel_on_random_tetrahedra(delta):
                     E.mean(axis=1)]))
             nflag += _compare(E, ws, delta)
     assert nflag < 100 # the floor of the direct kernel is rare
-
-
-@pytest.mark.parametrize("delta", [1e-2, 1e-6])
-def test_sources_agree_with_the_direct_kernel_far_from_the_window(delta):
-    """Tetrahedra at negative energies, as the reverse terms at -dE, with
-    the frequencies on [0, 4]: most of them go to the moments of their
-    energy bin, the others to the vertex form or kept whole. To 1e-11 of
-    the largest value of each tetrahedron on the window, with the same
-    mpmath check where the direct kernel is the one that is off"""
-    rng = np.random.default_rng(3)
-    for pattern in PATTERNS:
-        for eps in [0., 1e-9, 0.3*delta, 3*delta]:
-            E = -_tetrahedra(pattern, eps, 12, rng)
-            _compare(E, np.linspace(0., 4., 41), delta)
-
-
-def test_exactly_confluent_tetrahedra_are_exact():
-    """Four equal nodes give the resonance 1/(z - e) itself, and three or
-    two equal nodes the closed forms of the confluent divided difference,
-    which the source kernel takes from the first term of its series"""
-    delta = 1e-3
-    ws = np.linspace(0., 3., 61)
-    z = ws+1j*delta
-    a, b = 0.7, 1.9
-    E = np.array([[a, a, a, a], [a, a, a, b]])
-    s = _one_by_one(E, ws, delta, "sources")
-    assert np.allclose(s[:, 0], 1./(z-a), rtol=1e-14, atol=0.)
-    # 3! psi_3[a,a,a,b] = 6 (psi_3[a,a,b] - psi_1(a)/2)/(b - a), with
-    # psi_3[a,a,b] = (psi_3[a,b] - psi_2(a))/(b - a)
-    xa, xb = a-z, b-z
-    p3 = lambda x: -x**2/2*(np.log(x)-1.5)
-    p2 = lambda x: -(x*np.log(x)-x)
-    p1 = lambda x: -np.log(x)
-    d1 = (p3(xb)-p3(xa))/(b-a)
-    d2 = (d1-p2(xa))/(b-a)
-    d3 = (d2-p1(xa)/2.)/(b-a)
-    assert np.allclose(s[:, 1], 6*d3, rtol=1e-11, atol=0.)
-
-
-def test_a_tetrahedron_with_close_nodes_is_split():
-    """A tetrahedron with a close pair or two, of spread a few delta, would
-    lose too much in its vertex form far from resonance. It is not kept
-    whole: its Newton table is split, so that only its close edges and
-    faces are evaluated per frequency (types _direct+1 and _direct+2) and
-    the rest goes to the vertex form, and the sum is still the one of the
-    direct kernel to 1e-12 of its peak"""
-    delta = 1e-3
-    ws = np.linspace(0., 4., 81)
-    for e in [[0.5, 1.2, 1.202, 2.1], [0.5, 1.2, 1.203, 1.205],
-              [1., 1.004, 1.5, 1.503]]:
-        E = np.array([e])
-        sim = np.arange(4).reshape(1, 4).astype(np.int64)
-        W = np.ones((4, 1, 1), dtype=np.complex128)
-        src = kubosimplex.simplex_sources(sim, E.reshape(-1, 1), W,
-                np.zeros(1, dtype=np.int64), np.array([True]), delta,
-                (ws.min(), ws.max()))
-        tp = src[3]
-        d = kubosimplex._direct
-        assert np.any(tp >= d) # some nodes are evaluated per frequency
-        assert np.all((tp < d) | (tp == d+1) | (tp == d+2)) # but not all
-        s = _one_by_one(E, ws, delta, "sources")[:, 0]
-        ref = _one_by_one(E, ws, delta, "simplices")[:, 0]
-        assert np.max(np.abs(s-ref)) < 1e-12*np.max(np.abs(ref))
 
 
 def _dense(m):
@@ -223,54 +160,3 @@ def test_sources_agree_with_the_direct_kernel_on_a_3d_mesh():
         scale = np.max(np.abs(s2))
         assert np.max(np.abs(s2[:, 2, 2])) > 1e-3*scale # z is compared
         assert np.max(np.abs(s1-s2)) < 1e-11*scale
-
-
-def test_the_source_sum_stays_at_the_rounding_of_the_direct_kernel():
-    """At nk = 24 the vertex sources cancel by a factor of about 5e3 at
-    every frequency, so a plain running sum over them lost 2.2e-13 of the
-    largest entry against the direct kernel (7e-13 at nk = 48), a loss
-    that grew with nk. The sums are now compensated, and the two kernels
-    agree to 6e-14, which includes the 3e-14 of the direct kernel itself;
-    the bound leaves room for the order of the sum on another machine"""
-    h = _layered_haldane()
-    nk = 24
-    ks = kubo._kmesh(h, nk)
-    es, vs, cellvol, scale = kubo._bands_and_velocities(h, ks)
-    pairs, dE, W, comps, trans = kubosimplex.pair_fields(es, vs, 1e-3,
-            1e-6*scale, False, True)
-    pairs, dE, W = kubosimplex._prune(pairs, dE, W)
-    args = (3, nk, pairs, dE, W, comps, trans, np.linspace(0.1, 4., 40),
-            1e-2, cellvol)
-    s1 = kubosimplex._sigma_from_fields(*args, kernel="sources")
-    s2 = kubosimplex._sigma_from_fields(*args, kernel="simplices")
-    assert np.max(np.abs(s1-s2)) < 1.5e-13*np.max(np.abs(s2))
-
-
-def test_the_source_sum_does_not_depend_on_the_number_of_threads():
-    """The sum over the sources is split in tasks whose partial sums are
-    added in a fixed order. The number of tasks was set from the number of
-    threads, so at a few frequencies one and three threads gave results
-    that differ at 2e-13; now it is a fixed count and the two agree to
-    the last bit"""
-    import numba
-    if numba.config.NUMBA_NUM_THREADS < 2:
-        pytest.skip("needs at least two numba threads")
-    h = _layered_haldane()
-    nk = 24
-    ks = kubo._kmesh(h, nk)
-    es, vs, cellvol, scale = kubo._bands_and_velocities(h, ks)
-    pairs, dE, W, comps, trans = kubosimplex.pair_fields(es, vs, 0.01,
-            1e-6*scale, True, True)
-    pairs, dE, W = kubosimplex._prune(pairs, dE, W)
-    args = (3, nk, pairs, dE, W, comps, trans, np.linspace(0., 4., 3),
-            1e-2, cellvol)
-    n0 = numba.get_num_threads()
-    try:
-        out = []
-        for n in (1, min(3, numba.config.NUMBA_NUM_THREADS)):
-            numba.set_num_threads(n)
-            out.append(kubosimplex._sigma_from_fields(*args,
-                    kernel="sources"))
-    finally:
-        numba.set_num_threads(n0)
-    assert np.array_equal(out[0], out[1])

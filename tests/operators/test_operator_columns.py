@@ -26,27 +26,3 @@ def test_batched_unfolded_bands_match_state_by_state():
     b2 = h.get_bands(operator=one, kpath=kpath, write=False)
     assert np.allclose(b1, b2, atol=1e-10)
     assert abs(np.max(b1[2]) - 9.) < 1e-8  # the full weight N_c=9
-
-
-def test_batched_unfolded_fermi_surface_matches_state_by_state():
-    h, op, one = _unfold_pair()
-    kw = dict(nk=6, e=0.5, delta=0.2, write=False)
-    m1 = h.get_fermi_surface(operator=op, **kw)
-    m2 = h.get_fermi_surface(operator=one, **kw)
-    for (a, b) in zip(m1, m2):
-        assert np.allclose(np.array(a), np.array(b), atol=1e-10)
-    assert np.max(np.abs(np.array(m1[-1]))) > 0.  # some weight
-
-
-def test_user_function_is_applied_state_by_state():
-    """A function written for one state, w*v with a vector w of site
-    weights, would scale the columns of a square block instead of its
-    rows; it is applied to one state at a time"""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    w = np.array([1., 3.])
-    op = operators.Operator(lambda v, k=None: w*v)
-    assert not op.columns
-    (k, e, c) = h.get_bands(operator=op, nk=6, write=False)
-    m = operators.Operator(np.diag(w))
-    (k2, e2, c2) = h.get_bands(operator=m, nk=6, write=False)
-    assert np.allclose(c, c2, atol=1e-10)

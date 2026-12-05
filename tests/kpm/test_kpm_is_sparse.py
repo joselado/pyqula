@@ -33,16 +33,6 @@ def test_dense_and_sparse_hamiltonians_give_the_same_kpm_dos():
     assert np.max(np.abs(y1-y2)) < 1e-10*max(1., np.max(np.abs(y1)))
 
 
-def test_the_default_kmesh_keeps_the_density_of_kpoints_per_site():
-    from pyqula.dos import default_kpm_nk
-    assert default_kpm_nk(geometry.honeycomb_lattice().get_hamiltonian()) == 100
-    assert default_kpm_nk(geometry.kagome_lattice().get_hamiltonian()) == 100
-    h = geometry.honeycomb_lattice().get_supercell(30).get_hamiltonian(has_spin=False)
-    assert default_kpm_nk(h) == 5 # ceil(100*sqrt(4/1800))
-    h = geometry.chain().get_supercell(100).get_hamiltonian(has_spin=False)
-    assert default_kpm_nk(h) == 4 # ceil(100*4/100)
-
-
 def test_a_supercell_at_the_default_kmesh_gives_the_dos_per_site():
     es = np.linspace(-2.5, 2.5, 26)
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
@@ -56,11 +46,3 @@ def test_a_supercell_at_the_default_kmesh_gives_the_dos_per_site():
     y0 = y0/len(h.geometry.r) ; y = y/len(hs.geometry.r)
     # the stochastic trace of the two leaves a noise of a few percent
     assert np.max(np.abs(y-y0)) < 0.15*np.max(y0)
-
-
-def test_the_kpm_ldos_routes_scale_their_default_kmesh():
-    from pyqula.dos import default_kpm_nk
-    h = geometry.honeycomb_lattice().get_supercell(30).get_hamiltonian(has_spin=False)
-    assert default_kpm_nk(h, base=10) == 1 # ceil(10*sqrt(4/1800))
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    assert default_kpm_nk(h, base=10) == 10

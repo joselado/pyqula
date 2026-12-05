@@ -169,18 +169,3 @@ def test_cpge_trace_is_quantized():
     # both nodes absorb: the two Berry fluxes cancel
     S2 = _hann_mean(h,_two_nodes,60,_delta)
     assert abs(S2)<0.02*abs(quantum)
-
-
-@pytest.mark.slow
-def test_cpge_vanishes_with_inversion():
-    """With an inversion-even eps every component of eta, linear and
-    circular, vanishes to rounding on the inversion-symmetric mesh, while
-    the inversion-broken model gives a window-averaged trace of the size
-    of the quantum on the same mesh, so the zero is the symmetry and not a
-    dead code path"""
-    ws = np.linspace(0.3,0.7,5)
-    (w,eta) = photocurrent.injection_current(_weyl(inversion=True),
-            energies=ws,nk=20,delta=0.05)
-    assert max(np.abs(v).max() for v in eta.values())<1e-10
-    S = _hann_mean(_weyl(),_one_node,20,_delta)
-    assert 16.*np.pi*abs(S)>0.5

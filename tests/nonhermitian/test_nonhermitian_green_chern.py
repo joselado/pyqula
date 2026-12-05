@@ -34,10 +34,11 @@ def _model(loss, nonreciprocal):
     return h
 
 
-@pytest.mark.parametrize("loss", [0.3, -0.3])
+@pytest.mark.parametrize("loss", [0.3])
 def test_green_chern_without_conjugation_symmetry_equals_the_winding(loss):
     """Measured at nk=nq=12: 1.001023 (Green's function) and 1.001130
-    (winding), for both signs of the loss; the winding is 0.9999997 at
+    (winding), for both signs of the loss, and this test runs at loss
+    0.3; the winding is 0.9999997 at
     nq=24, the Chern number of the Hermitian limit. The largest |Im E| is
     0.58, and the spectrum differs from its conjugate by up to 1.17."""
     h = _model(loss, 0.2)

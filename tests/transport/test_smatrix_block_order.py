@@ -36,14 +36,3 @@ def test_unitarization_preserves_the_block_order():
         for j in range(2):
             d = np.max(np.abs(np.array(checked[i][j]) - np.array(raw[i][j])))
             assert d < 1e-2 * asymmetry, (i, j, d)
-
-
-def test_the_checked_smatrix_is_unitary():
-    """What check_and_fix is for, and the property the reassembly must not
-    destroy."""
-    ht = _asymmetric_junction()
-    s = heterostructures.get_smatrix(ht, energy=ENERGY, check=True)
-    m = np.block([[np.array(s[0][0]), np.array(s[0][1])],
-                  [np.array(s[1][0]), np.array(s[1][1])]])
-    n = m.shape[0]
-    assert np.max(np.abs(m @ np.conjugate(m).T - np.identity(n))) < 1e-10

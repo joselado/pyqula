@@ -1,7 +1,7 @@
 import numpy as np
 
-from pyqula import geometry, algebra, embedding
-from pyqula.dyson import dyson, dyson1d, dyson1d_hkgen
+from pyqula import geometry, algebra
+from pyqula.dyson import dyson
 from pyqula.greentk.selfenergy import bloch_selfenergy
 
 # pyqula.dyson builds the Green's function of an nsuper-cell supercell of a
@@ -16,26 +16,6 @@ from pyqula.greentk.selfenergy import bloch_selfenergy
 # Hamiltonian with beyond-nearest-cell hopping.
 
 ENERGY, DELTA, NK = 0.3, 0.1, 30
-
-
-def test_generator_and_matrix_paths_agree_on_a_nearest_neighbour_chain():
-    """On a Hamiltonian both routes can handle, they must return the same
-    supercell Green's function, entry by entry. The cell here has two
-    inequivalent sites, so the intercell hopping is not symmetric and the
-    (0,1) and (1,0) blocks of the answer differ -- a k-convention mismatch
-    between the two routes would swap them rather than cancel out."""
-    g = geometry.chain().get_supercell(2)
-    h = g.get_hamiltonian().get_no_multicell().get_dense()
-    intra = algebra.todense(h.intra)
-    inter = algebra.todense(h.inter)
-    assert np.max(np.abs(inter-algebra.dagger(inter))) > 0.1 # not symmetric
-    hkgen = h.get_hk_gen()
-    ez = ENERGY + 1j*DELTA
-    for nsuper in [1, 2, 3]:
-        gm = dyson1d(intra, inter, nsuper, NK, ez)
-        gg = dyson1d_hkgen(hkgen, nsuper, NK, ez)
-        assert np.array(gg).shape == np.array(gm).shape
-        assert np.max(np.abs(np.array(gg)-np.array(gm))) < 1e-10
 
 
 def long_range_chain():
@@ -62,24 +42,3 @@ def test_long_range_1d_diagonal_blocks_are_the_bulk_green_function():
         for i in range(nsuper):
             blk = gs[n*i:n*(i+1), n*i:n*(i+1)]
             assert np.max(np.abs(blk-gref)) < 1e-10
-
-
-def test_embedding_get_gf_works_beyond_nearest_neighbour_cells():
-    """The public path the missing arguments crashed. The embedded
-    Green's function of a *defect-free* embedding is the clean one, so it
-    must reproduce the same bulk Green's function on its diagonal blocks
-    and give a positive local density of states."""
-    h = long_range_chain()
-    n = h.intra.shape[0]
-    eb = embedding.Embedding(h)
-    gs = np.array(algebra.todense(eb.get_gf(nsuper=2, energy=ENERGY,
-                                            delta=DELTA, nk=NK)))
-    assert gs.shape == (2*n, 2*n)
-    # the default gf_mode decimates the cell, exactly in 1d, so the bulk
-    # Green's function is the one of nsuper=1 (bug_audit_9.md #78)
-    gref = np.array(algebra.todense(eb.get_gf(nsuper=1, energy=ENERGY,
-                                              delta=DELTA, nk=NK)))
-    for i in range(2):
-        blk = gs[n*i:n*(i+1), n*i:n*(i+1)]
-        assert np.max(np.abs(blk-gref)) < 1e-6*np.max(np.abs(gref))
-    assert -np.trace(gs).imag > 0.

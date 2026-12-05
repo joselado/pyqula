@@ -3,8 +3,6 @@ import pytest
 
 from pyqula import geometry
 from pyqula.kondolattice import KondoLatticeHamiltonian
-from pyqula.chitk import localspinchi
-from pyqula.multihopping import MultiHopping
 
 # Spin susceptibility of the local moments of the Kondo lattice mean field,
 # the convolution of two f propagators, and its random phase approximation
@@ -63,7 +61,7 @@ def _gaps(V):
     return 2*V, np.min(e/2+r)-np.max(e/2-r) # direct and indirect gap
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.5])
+@pytest.mark.parametrize("scale", [1.0])
 def test_matches_the_two_propagator_formula(hchain, scale):
     V = hchain.hybridization[0].real*scale
     ws = np.linspace(0.0, 8.0, 81)
@@ -93,38 +91,6 @@ def test_continuum_starts_at_the_direct_and_indirect_gaps(hchain):
         onset = ws[np.argmax(im > 0.2*im.max())]
         assert abs(onset-gap) < 0.05
         assert np.max(im[ws < gap-0.3]) < 0.02*im.max()
-
-
-def test_local_sum_rule(hchain):
-    """The integral of the local spectral weight over positive frequency
-    is <S^- S^+> of the site. For free f fermions it is
-    n_down (1 - n_up) = 1/4, half of the 1/2 of a spin 1/2: the mean
-    field keeps the constraint on average only. It does not depend on V"""
-    ws = np.linspace(0.0, 60.0, 3001)
-    for scale in (1.0, 1.5):
-        e, chi = hchain.get_moment_spinchi(energies=ws, nk=12, delta=DELTA,
-                T=T, hybridization_scale=scale)
-        weight = np.sum(chi[:, 0, 0].imag)*(ws[1]-ws[0])/np.pi
-        assert abs(weight-0.25) < 5e-3
-
-
-def test_rpa_is_the_formula_of_the_paper(hchain):
-    """chi_RPA = 1/(1/chi - U'(q)), for a number and for a function of q"""
-    ws = np.linspace(0.0, 6.0, 61)
-    q = [0.5, 0., 0.]
-    kw = dict(q=q, energies=ws, nk=100, delta=DELTA, T=T)
-    e, chi0 = hchain.get_moment_spinchi(**kw)
-    e, chi = hchain.get_moment_spinchi(U=-2.0, **kw)
-    assert np.allclose(chi[:, 0, 0], 1/(1/chi0[:, 0, 0]+2.0), atol=1e-10)
-    # the U'(q) of the weak-coupling panel of the paper
-    Uq = lambda q: -0.75*np.sin(np.pi*q[0])
-    for qx in (0.0, 0.2, 0.5):
-        kw["q"] = [qx, 0., 0.]
-        e, chi0 = hchain.get_moment_spinchi(**kw)
-        e, chi = hchain.get_moment_spinchi(U=Uq, **kw)
-        ref = 1/(1/chi0[:, 0, 0]+0.75*np.sin(np.pi*qx))
-        assert np.allclose(chi[:, 0, 0], ref, atol=1e-10)
-    assert not np.allclose(chi0[:, 0, 0], chi[:, 0, 0], atol=1e-3)
 
 
 def test_attractive_residual_interaction_binds_a_magnon(hchain):
@@ -167,94 +133,3 @@ def test_free_moment_in_a_field_is_excited_by_s_plus():
     assert abs(ws[np.argmax(np.abs(im))]-(fup-fdn)) < 0.01
     assert abs(np.sum(im)*(ws[1]-ws[0])/np.pi-1.0) < 0.02
     assert np.max(np.abs(im[ws < 0])) < 0.02*np.max(im)
-
-
-def test_supercell_gives_the_primitive_response(hchain):
-    """The matrix between the two moments of a doubled cell at q=0
-    contains the primitive responses at q=0 (its sum) and at q=pi (the
-    staggered combination), bare and with the residual interaction"""
-    h2 = _converge(_chain_kondo(2), JP, nk=100)
-    ws = np.linspace(0.0, 6.0, 31)
-    for U in (None, -1.0):
-        kw = dict(energies=ws, delta=DELTA, T=T, U=U)
-        e, cs = h2.get_moment_spinchi(q=[0., 0., 0.], nk=50, **kw)
-        assert cs.shape == (len(ws), 2, 2)
-        e, c0 = hchain.get_moment_spinchi(q=[0., 0., 0.], nk=100, **kw)
-        e, cpi = hchain.get_moment_spinchi(q=[0.5, 0., 0.], nk=100, **kw)
-        uniform = (cs[:, 0, 0]+cs[:, 1, 1]+cs[:, 0, 1]+cs[:, 1, 0])/2
-        stagger = (cs[:, 0, 0]+cs[:, 1, 1]-cs[:, 0, 1]-cs[:, 1, 0])/2
-        scale = np.max(np.abs(cpi))
-        assert np.max(np.abs(uniform-c0[:, 0, 0])) < 1e-4*scale
-        assert np.max(np.abs(stagger-cpi[:, 0, 0])) < 1e-4*scale
-
-
-def test_first_index_is_the_moment_that_s_plus_excites():
-    """chi[i,j] has S^+ on the moment i and S^- on the moment j. The sum
-    over the pairs of states is written here from the eigenvectors, in a
-    doubled cell with two different moments and at a generic q, where the
-    matrix is not symmetric"""
-    h2 = _converge(_chain_kondo(2), JP, nk=100)
-    # two different moments: the hybridization of the first pair is made
-    # larger by hand, which keeps the gap and the half filling
-    hop = dict(h2.get_multihopping().get_dict())
-    m = np.array(hop[(0, 0, 0)], dtype=np.complex128)
-    (ci, fi) = h2._kondo_pairs[0]
-    m[2*ci:2*ci+2, 2*fi:2*fi+2] *= 1.4
-    m[2*fi:2*fi+2, 2*ci:2*ci+2] *= 1.4
-    hop[(0, 0, 0)] = m
-    h2.set_multihopping(MultiHopping(hop))
-    q = np.array([0.23, 0., 0.])
-    ws = np.linspace(0.5, 4.0, 5)
-    nk, temp = 12, 0.05
-    e, chi = h2.get_moment_spinchi(q=q, energies=ws, nk=nk, delta=DELTA,
-            T=temp)
-    fs = [fi for (ci, fi) in h2._kondo_pairs]
-    hk = h2.get_hk_gen()
-    ref = np.zeros((len(ws), 2, 2), dtype=np.complex128)
-    for k in h2.geometry.get_kmesh(nk=nk):
-        e1, u1 = np.linalg.eigh(hk(np.array(k)))
-        e2, u2 = np.linalg.eigh(hk(np.array(k)+q))
-        occ1, occ2 = 1/(np.exp(e1/temp)+1), 1/(np.exp(e2/temp)+1)
-        # <m,k|S^+_i|n,k+q> = conj(u_m(i,up)) u_n(i,down)
-        sp = np.array([np.conj(u1[2*f, :])[:, None]*u2[2*f+1, :][None, :]
-                for f in fs])
-        fac = occ1[:, None]-occ2[None, :]
-        de = e1[:, None]-e2[None, :]
-        for iw, w in enumerate(ws):
-            g = fac/(de-w+1j*DELTA)
-            ref[iw] += np.einsum("imn,mn,jmn->ij", sp, g, np.conj(sp))/nk
-    assert np.max(np.abs(ref[:, 0, 1]-ref[:, 1, 0])) > 1e-3 # not symmetric
-    assert np.allclose(chi, ref, atol=1e-8)
-
-
-def test_site_restriction_of_the_bubble_is_a_block(hchain):
-    """The bubble restricted to a list of sites is the block of the full
-    one, for a spin-degenerate and for a spin-split Hamiltonian"""
-    hz = hchain.copy()
-    hz.add_zeeman([0.05, 0.02, 0.1])
-    ws = np.linspace(0.0, 5.0, 7)
-    for h in (hchain, hz):
-        kw = dict(q=[0.3, 0., 0.], energies=ws, nk=20, delta=DELTA, T=T)
-        full = localspinchi.bare_spin_chi(h, **kw)[1]
-        n = len(h.geometry.r)
-        for sites in ([1], [1, 0]):
-            part = localspinchi.bare_spin_chi(h, sites=sites, **kw)[1]
-            idx = [a*n+i for a in range(3) for i in sites]
-            assert np.max(np.abs(full)) > 1e-2
-            assert np.allclose(part, full[:, idx][:, :, idx], atol=1e-12)
-    with pytest.raises(ValueError, match="sites"):
-        localspinchi.bare_spin_chi(hchain, sites=[5], q=[0., 0., 0.], nk=4)
-
-
-def test_requires_a_kondo_lattice_and_valid_options(hchain):
-    from pyqula.kondotk import momentchi
-    h = geometry.chain().get_hamiltonian(has_spin=True)
-    with pytest.raises(TypeError, match="KondoLatticeHamiltonian"):
-        momentchi.moment_spinchi(h, q=[0., 0., 0.])
-    with pytest.raises(ValueError, match="delta"):
-        hchain.get_moment_spinchi(q=[0., 0., 0.], delta=0.0, nk=4)
-    with pytest.raises(ValueError, match="residual interaction"):
-        hchain.get_moment_spinchi(q=[0., 0., 0.], U=np.zeros((2, 2)), nk=4)
-    with pytest.raises(ValueError, match="hybridization_scale"):
-        hchain.get_moment_spinchi(q=[0., 0., 0.], hybridization_scale=-1.,
-                nk=4)

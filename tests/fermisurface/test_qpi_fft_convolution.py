@@ -2,21 +2,7 @@ import os
 
 import numpy as np
 
-from pyqula import convolution, geometry, interpolation
-from pyqula.fermisurface import fermi_surface_generator
-
-
-def test_selfconvolve_fft_matches_brute_force_on_random_arrays():
-    """selfconvolve_fft (Wiener-Khinchin, O(n^2 log n)) must reproduce
-    selfconvolve_jit (the O(n^4) reference double loop) exactly, up to
-    float roundoff, for arbitrary periodic 2d data."""
-    rng = np.random.default_rng(0)
-    for n in [5, 6, 7, 8, 16]:
-        ds = rng.standard_normal((n, n))
-        ref = convolution.selfconvolve_jit(ds, ds * 0.0)
-        fft = convolution.selfconvolve_fft(ds)
-        rel = np.max(np.abs(ref - fft)) / np.max(np.abs(ref))
-        assert rel < 1e-8, n
+from pyqula import convolution, geometry
 
 
 def _honeycomb_cases():
@@ -37,27 +23,6 @@ def _honeycomb_cases():
     h = gk.get_hamiltonian(); h.add_soc(0.1)
     cases["soc_kagome"] = h
     return cases
-
-
-def test_selfconvolve_fft_matches_brute_force_on_physical_dos_grids():
-    """Run the same DOS(k)-on-a-grid pipeline poor_man_qpi_convolve uses
-    (fermi_surface_generator + periodic 2d interpolation) for Hamiltonians
-    with SOC, exchange, and both combined, and check the FFT convolution
-    agrees with the brute-force reference on that real data."""
-    nk, nq = 12, 10
-    for name, h in _honeycomb_cases().items():
-        es, ks, ds = fermi_surface_generator(h, reciprocal=False,
-                energies=[0.1], delta=0.15, full_bz=True, nsuper=1, nk=nk)
-        d = ds[:, 0]
-        grid_kx, grid_ky = np.mgrid[0:1:nq * 1j, 0:1:nq * 1j]
-        f = interpolation.interpolator2d(ks[:, 0], ks[:, 1], d,
-                mode="periodic")
-        ksg = np.array([grid_kx, grid_ky]).reshape((2, nq * nq)).T
-        dsg = f(ksg).reshape((nq, nq))
-        ref = convolution.selfconvolve_jit(dsg, dsg * 0.0)
-        fft = convolution.selfconvolve_fft(dsg)
-        rel = np.max(np.abs(ref - fft)) / np.max(np.abs(ref))
-        assert rel < 1e-8, name
 
 
 def _run_get_qpi(h, use_fft):

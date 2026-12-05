@@ -25,19 +25,3 @@ def test_v2u_matrix_extracts_cross_orbital_terms():
 
     expected = np.array([[2*A, C], [C, 2*B]], dtype=np.complex128)
     assert np.allclose(U, expected)
-
-
-def test_v2u_matrix_reduces_to_diagonal_for_onsite_only_matrix():
-    """When the input only ever has i==j (same-orbital) up-down/down-up
-    entries populated (the onsite Hubbard U case), V2U_matrix must give
-    exactly the old diagonal-only result -- the generalization must not
-    change behavior for the case it already worked correctly for."""
-    N = 3
-    V = np.zeros((2*N, 2*N), dtype=np.complex128)
-    diag_vals = [0.5, 1.5, -0.7]
-    for i, u in enumerate(diag_vals):
-        V[2*i, 2*i+1] = u/2.
-        V[2*i+1, 2*i] = u/2.
-
-    U = V2U_matrix(V)
-    assert np.allclose(U, np.diag(diag_vals))

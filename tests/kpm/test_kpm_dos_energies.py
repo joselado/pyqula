@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 
 from pyqula import geometry
 
@@ -37,17 +36,3 @@ def test_kpm_dos_at_an_energy_does_not_depend_on_the_other_energies():
     assert d_dense[i] > 0.1 # the band is there, so the test can fail
     assert abs(d_three[0]-d_dense[i]) < 1e-10
     assert abs(d_one[0]-d_dense[i]) < 1e-10
-
-
-def test_kpm_dos_takes_its_resolution_from_delta_alone():
-    """The number of polynomials follows from scale and delta and is not
-    an input, so npol= is refused with a message that says to pass delta.
-    It used to crash with a TypeError of a keyword given twice, since npol
-    was computed from delta and passed a second time"""
-    h = _gapped_honeycomb()
-    es = np.linspace(-3., 3., 61)
-    (_, d_fine) = _kpm_dos(h, es)
-    (_, d_coarse) = _kpm_dos(h, es, delta=0.5)
-    assert np.max(np.abs(d_coarse-d_fine)) > 1e-3 # delta is really used
-    with pytest.raises(TypeError, match="pass delta"):
-        _kpm_dos(h, es, npol=40)

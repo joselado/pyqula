@@ -18,22 +18,6 @@ def _rate(f, nks):
     return np.max(np.abs(y[0] - y[1]))/np.max(np.abs(y[1] - y[2]))
 
 
-def test_dos1d_ewindow_converges_faster_than_one_over_nk():
-    h = geometry.chain().get_hamiltonian(has_spin=False)
-    es = np.linspace(-3., 3., 61)
-    f = lambda nk: dos.dos1d_ewindow(h, energies=es, delta=0.3,
-            use_green=False, nk=nk, write=False)[1]
-    assert _rate(f, [20, 40, 80]) > 8.
-
-
-def test_dos2d_ewindow_converges_faster_than_one_over_nk():
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    es = np.linspace(-3., 3., 61)
-    f = lambda nk: dos.dos2d_ewindow(h, energies=es, delta=0.3,
-            use_green=False, nk=nk, write=False)[1]
-    assert _rate(f, [10, 20, 40]) > 8.
-
-
 def test_surface2bulk_converges_faster_than_one_over_nk():
     """In the gap of a gapped honeycomb the integrand is smooth in k"""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)

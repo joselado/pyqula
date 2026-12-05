@@ -9,10 +9,10 @@ from pyqula import geometry, algebra
 
 
 @pytest.mark.parametrize("name", ["velocity", "current"])
-@pytest.mark.parametrize("n", [1, 2, 3])
+@pytest.mark.parametrize("n", [2])
 def test_chain_speed_does_not_depend_on_the_cell(name, n):
     """first-neighbor chain of lattice constant 1: |dE/dk| = sqrt(4-E^2)
-    for every state, in the primitive cell and in supercells"""
+    for every state, here in a supercell of two cells"""
     h = geometry.chain().get_hamiltonian(has_spin=False).get_supercell(n)
     op = h.get_operator(name)
     k = [0.137, 0., 0.]

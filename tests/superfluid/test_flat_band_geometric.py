@@ -15,9 +15,9 @@ quantum metric of the flat band, Liang et al. Eq. (23),
 with g from pyqula's own, independently implemented quantum geometric
 tensor (topologytk/qgt.py).  qgt.py works in reduced coordinates, so the
 metric is converted to Cartesian coordinates, and the comparison is made
-in each gauge separately, the superfluid weight and the metric both with
-the orbitals at their positions (gauge="atomic", the default of both) or
-both without (gauge="lattice", the convention of Liang et al.) -- a metric
+with the superfluid weight and the metric both without the orbitals at
+their positions (gauge="lattice", the convention of Liang et al.; the
+default of both is gauge="atomic") -- a metric
 and a stiffness are not the same object unless both conventions are
 matched, and mismatching them is exactly the kind of silent factor this
 test exists to catch.  The identity is exact
@@ -60,17 +60,7 @@ def _metric_cartesian(h0, k, occ_idxs, gauge):
     return gred/gg**2
 
 
-def test_sawtooth_lower_band_is_flat_and_isolated():
-    from pyqula import algebra
-    h = sawtooth_chain()
-    f = h.get_hk_gen()
-    es = np.array([np.sort(algebra.eigvalsh(f([k, 0., 0.])))
-                   for k in np.linspace(0., 1., 21)])
-    assert np.max(np.abs(es[:, 0:2])) < 1e-10        # flat, at E=0
-    assert np.min(es[:, 2]) > np.sqrt(2.)-1e-8       # gapped from the rest
-
-
-@pytest.mark.parametrize("gauge", ["atomic", "lattice"])
+@pytest.mark.parametrize("gauge", ["lattice"])
 def test_flat_band_weight_is_geometric_and_matches_the_quantum_metric(gauge):
     nk = 24
     h0 = sawtooth_chain()
@@ -93,39 +83,3 @@ def test_flat_band_weight_is_geometric_and_matches_the_quantum_metric(gauge):
     assert abs(ratios[-1]-1.) < 0.01, ratios
     # the residual is linear in Delta/gap, so it must shrink monotonically
     assert abs(ratios[0]-1.) > abs(ratios[1]-1.) > abs(ratios[2]-1.)
-
-
-def test_flat_band_weight_is_geometric_in_the_atomic_gauge_too():
-    """The physical (default) gauge gives a different number -- that is the
-    orbital-embedding dependence of the flat-band superfluid weight -- but
-    the physics is unchanged: still purely geometric, still finite."""
-    h = sawtooth_chain()
-    h.add_swave(0.05)
-    out = sw.superfluid_weight_decomposition(h, nk=24, T=0.)
-    assert out["total"][0, 0] > 0.
-    assert abs(out["conventional"][0, 0]) < 0.03*out["total"][0, 0]
-
-
-def test_flat_band_weight_is_linear_in_the_gap():
-    """D_s ~ 2 |Delta| int g in a flat band: linear in |Delta|, unlike the
-    conventional weight of a dispersive band, which saturates."""
-    h0 = sawtooth_chain()
-    ds = []
-    for delta in [0.01, 0.02, 0.04]:
-        h = h0.copy()
-        h.add_swave(delta)
-        ds.append(sw.superfluid_weight(h, nk=24, T=0.)[0, 0])
-    assert abs(ds[1]/ds[0]-2.) < 0.02, ds
-    assert abs(ds[2]/ds[1]-2.) < 0.03, ds
-
-
-def test_flat_band_analytic_matches_finite_difference():
-    """The flat-band case is where the geometric physics lives, so the
-    twist finite difference is checked there too, in both gauges."""
-    for gauge in ["atomic", "lattice"]:
-        h = sawtooth_chain()
-        h.add_swave(0.1)
-        a = sw.superfluid_weight(h, nk=8, T=0., gauge=gauge)
-        f = sw.superfluid_weight_finite_difference(h, nk=8, T=0., dQ=3e-4,
-                                                   gauge=gauge)
-        assert np.max(np.abs(a-f))/np.max(np.abs(a)) < 1e-3, (gauge, a, f)

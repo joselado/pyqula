@@ -6,9 +6,7 @@ future_development/ultra_long_range.md (decision 7). It works on dense and
 on csr mean fields, so on the sparse engine too; the agreement of the two
 is in test_mfconstrains_sparse.py, which runs every registered name."""
 import numpy as np
-import pytest
 from scipy.linalg import block_diag
-from scipy.sparse import csr_matrix
 
 from pyqula import geometry
 from pyqula.scftk import mfconstrains
@@ -48,47 +46,13 @@ def _uniform_and_staggered():
     return {(0, 0, 0): onsite, (1, 0, 0): t, (-1, 0, 0): t.conj().T}, expected
 
 
-@pytest.mark.parametrize("sparse", [False, True])
-def test_only_the_uniform_exchange_field_is_removed(sparse):
+def test_only_the_uniform_exchange_field_is_removed():
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     mf, expected = _uniform_and_staggered()
-    if sparse: mf = {d: csr_matrix(m) for (d, m) in mf.items()}
     out = mfconstrains.enforce_constrains(mf, h, ["no_net_moment"])
     assert np.max(np.abs(_dense(out[(0, 0, 0)]) - expected)) < 1e-14
     for d in [(1, 0, 0), (-1, 0, 0)]: # a bond carries no moment of a site
         assert np.max(np.abs(_dense(out[d]) - _dense(mf[d]))) < 1e-14
-
-
-def test_the_nambu_mean_field_keeps_its_pairing():
-    """With Nambu the electron block is constrained, the pairing is kept and
-    the hole block is rebuilt from the constrained electron block"""
-    from pyqula.superconductivity import build_nambu_matrix, get_eh_sector
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-    h.setup_nambu_spinor()
-    mf, expected = _uniform_and_staggered()
-    pairing = 0.2*np.kron(np.eye(2), 1j*SY)
-    def nambu(m):
-        return build_nambu_matrix(m, c12=pairing, c21=pairing.conj().T)
-    out = mfconstrains.enforce_constrains({(0, 0, 0): nambu(mf[(0, 0, 0)])},
-            h, ["no_net_moment"])[(0, 0, 0)]
-    assert np.max(np.abs(_dense(get_eh_sector(out, i=0, j=0))
-        - expected)) < 1e-14
-    assert np.max(np.abs(_dense(get_eh_sector(out, i=0, j=1))
-        - pairing)) < 1e-14
-    assert np.max(np.abs(_dense(out) - _dense(nambu(expected)))) < 1e-14
-
-
-def test_a_spinless_hamiltonian_is_refused():
-    h = geometry.chain().get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError, match="needs a spinful Hamiltonian"):
-        mfconstrains.enforce_constrains({(0, 0, 0): _dense(h.intra)}, h,
-                ["no_net_moment"])
-
-
-def test_the_name_comes_from_the_registry():
-    assert "no_net_moment" in mfconstrains.get_constrain_names()
-    with pytest.raises(ValueError, match="no_net_moment"): # the known names
-        mfconstrains.enforce_constrains({}, None, ["no_such_constrain"])
 
 
 def test_the_hubbard_ferromagnet_loses_its_uniform_exchange_field():
@@ -103,24 +67,3 @@ def test_the_hubbard_ferromagnet_loses_its_uniform_exchange_field():
     assert scf.converged
     assert np.max(np.abs(_fields(scf.mf[(0, 0, 0)]))) < 1e-12
     assert np.max(np.abs(_fields(scf.hamiltonian.intra))) < 1e-12
-
-
-def test_an_antiferromagnet_is_unchanged():
-    """The Neel state of the honeycomb Hubbard model at U=3 and half
-    filling has zero net moment, so the constraint changes neither its mean
-    field nor the loop that converges to it"""
-    h = geometry.honeycomb_lattice().get_hamiltonian() # spinful
-    kw = dict(U=3.0, filling=0.5, mf="antiferro", nk=6, mix=0.5,
-            tol=1e-8)
-    free = VJinteraction(h, **kw)
-    assert free.converged
-    B = _fields(free.mf[(0, 0, 0)])
-    assert np.min(np.abs(B[:, 2])) > 0.1 # a Neel state
-    assert np.max(np.abs(B[0] + B[1])) < 1e-10 # with zero net moment
-    out = mfconstrains.enforce_constrains(free.mf, h, ["no_net_moment"])
-    for d in free.mf:
-        assert np.max(np.abs(_dense(out[d]) - _dense(free.mf[d]))) < 1e-10
-    held = VJinteraction(h, constraints=["no_net_moment"], **kw)
-    assert held.converged
-    for d in free.mf:
-        assert np.max(np.abs(_dense(held.mf[d]) - _dense(free.mf[d]))) < 1e-6

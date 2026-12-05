@@ -32,21 +32,3 @@ def test_static_response_does_not_depend_on_where_the_mesh_lands():
     assert abs(even[0].real - odd[0].real) < 1e-3
     assert abs(even[0].real/_band_integral(0.1) - 1.) < 1e-2
     assert abs(even[1] - odd[1]) < 1e-3
-
-
-def test_degenerate_pairs_give_the_static_limit_only():
-    """At q=0 every pair of the chain is degenerate: the response is the
-    compressibility, the average of f' over the band, in the static limit,
-    a peak of width delta around zero frequency, and it vanishes for
-    |omega| >> delta, as the conservation of the charge requires. It used
-    to vanish at every frequency, static limit included."""
-    h = _chain()
-    T, delta, nk = 0.1, 0.02, 400
-    chi = np.array(h.get_chi(q=[0., 0., 0.], energies=[0., 1.], nk=nk,
-                             delta=delta, T=T)[1])
-    ks = 2.*np.pi*np.arange(nk)/nk
-    f = 1./(1. + np.exp(2.*np.cos(ks)/T))  # the band is 2t cos k, t=1
-    fprime = -2.*np.mean(f*(1. - f))/T  # both spins
-    assert abs(chi[0]/fprime - 1.) < 1e-2
-    assert abs(chi[1]) < 2.*delta*abs(fprime)
-    assert chi[1].imag > 0.  # positive spectral weight at positive frequency

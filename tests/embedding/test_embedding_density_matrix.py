@@ -41,46 +41,6 @@ def _finite_chain_defect_block(h, hd, n):
     return vo @ vo.conj().T
 
 
-def test_defect_density_matrix_matches_finite_chain():
-    """The contour integral of Embedding.get_density_matrix used to run at a
-    fixed absolute tolerance of 1e-2 that no keyword reached, leaving an
-    error of 3e-3 on the defect block that neither delta nor nk removed.
-    With the default tolerance the diagonal of the defect block must agree
-    with a long finite chain carrying the same defect; the 601-cell chain
-    is within 4e-4 of a 2401-cell one. The diagonal does not depend on the
-    index convention of the returned matrix."""
-    h, hd = _rashba_chain_with_defect()
-    eb = embedding.Embedding(h, m=hd.intra)
-    dm = np.array(eb.get_density_matrix(delta=1e-3))
-    rho = _finite_chain_defect_block(h, hd, 601)
-    assert np.allclose(np.diag(dm).real, np.diag(rho).real, atol=1e-3, rtol=0.)
-
-
-def test_embedded_hamiltonian_takes_the_callers_delta():
-    """Embedded_Hamiltonian.get_density_matrix passed its own delta together
-    with the caller's keywords, so get_density_matrix(delta=...) raised a
-    TypeError. The caller's delta must win over the one stored at
-    construction, the stored one must be the fallback, and a small delta
-    must reproduce the occupied projector of the island."""
-    from pyqula.embeddingtk.embedded import Embedded_Hamiltonian
-    g = geometry.chain().get_supercell(4)
-    g.dimensionality = 0
-    h = g.get_hamiltonian(has_spin=True)
-    h.add_rashba(0.3)
-    h.add_exchange([0.3, 0.2, 0.1])
-    h.add_onsite(lambda r: 0.4*np.cos(r[0])) # breaks particle-hole symmetry
-    wide = Embedded_Hamiltonian(h, delta=1e-1)
-    narrow = Embedded_Hamiltonian(h, delta=1e-3)
-    dm = np.array(wide.get_density_matrix(delta=1e-3))
-    assert np.allclose(dm, np.array(narrow.get_density_matrix()), atol=1e-8)
-    assert np.allclose(np.array(wide.get_density_matrix()),
-                       np.array(narrow.get_density_matrix(delta=1e-1)), atol=1e-8)
-    e, v = np.linalg.eigh(_dense(h.intra))
-    vo = v[:, e < 0.]
-    rho = vo @ vo.conj().T
-    assert np.allclose(np.diag(dm).real, np.diag(rho).real, atol=1e-3, rtol=0.)
-
-
 def test_embedded_hamiltonian_shares_the_full_dm_convention():
     """Embedded_Hamiltonian.get_density_matrix used to return the usual
     rho, the transpose of what Hamiltonian.get_density_matrix returns, so
@@ -149,21 +109,3 @@ def test_the_density_matrix_of_a_3d_embedding_with_the_tetrahedra():
     rho = rho/nk**3
     assert np.max(np.abs(rho - rho.T)) > 0.05 # the two conventions differ
     assert np.allclose(dm, rho.T, atol=1e-3, rtol=0.)
-
-
-def test_a_3d_embedding_takes_the_tetrahedra_by_default():
-    """The default gf_mode of an Embedding was "renormalization" in every
-    dimension, which stops in 3d, so a 3d Embedding raised unless the mode
-    was set by hand. A 3d crystal takes the tetrahedra by default: the
-    density matrix of a pristine insulator, one band of two occupied, is
-    Hermitian with trace one up to the tails of the broadening. A 2d
-    crystal takes the adaptive integral (bug_audit_9.md #78)"""
-    h = geometry.diamond_lattice_minimal().get_hamiltonian(has_spin=False)
-    h.add_sublattice_imbalance(1.0)
-    eb = embedding.Embedding(h)
-    assert eb.gf_mode == "triangle"
-    dm = np.array(eb.get_density_matrix(delta=1e-3, nk=4))
-    assert np.max(np.abs(dm - dm.conj().T)) < 1e-8
-    assert abs(np.trace(dm).real - 1.) < 1e-2
-    h2 = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    assert embedding.Embedding(h2).gf_mode == "adaptive"

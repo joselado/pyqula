@@ -15,7 +15,7 @@ run	1.7	0d/harper_correlator
 slow	30.1	0d/harper_response	over the timeout of the measurement
 run	2.2	0d/hubbard_dimer	
 slow	26.6	0d/interacting_AAH_AF_SC	
-run	0.5	0d/island	
+smoke	0.5	0d/island	
 run	3.1	0d/island_long_range_scf	
 fails	1.7	0d/kekule_scf	ValueError: the Berry curvature is only defined for 2d Hamiltonians
 run	4.3	0d/kpm_correlator	
@@ -88,7 +88,7 @@ slow	8.3	1d/kpm_scf_benchmark_SC
 run	1.9	1d/landau_levels_zigzag_ribbon	
 run	3.0	1d/ldos_atomic_orbitals	
 run	2.0	1d/ldosr	
-run	1.6	1d/linear_chain	
+smoke	1.6	1d/linear_chain	
 run	1.8	1d/lutchin_wire	
 slow	13.3	1d/magnon_bands	
 run	2.0	1d/mermin_response	
@@ -169,7 +169,7 @@ run	2.1	2d/berry_valley_spin
 run	2.5	2d/bilayer_inplane_bfield	
 run	1.8	2d/bott_index	
 run	2.0	2d/bulk2ribbon	
-run	1.2	2d/chern	
+smoke	1.2	2d/chern	
 slow	30.0	2d/chern_density	over the timeout of the measurement
 run	1.8	2d/chern_qtci	
 run	1.3	2d/chiral_dwave	
@@ -376,8 +376,8 @@ run	1.4	3d/spin_ice
 slow	19.9	3d/surface_diamond	
 slow	11.6	3d/suurface_3D_TI	
 run	1.6	3d/unfolding	
-run	3.1	3d/z2_diamond	
-run	1.0	classicalspin/all_couplings	
+smoke	3.1	3d/z2_diamond	
+smoke	1.0	classicalspin/all_couplings	
 run	3.0	classicalspin/modulated_ladder	
 run	2.3	classicalspin/perpendicular	
 run	0.0	embedding	
@@ -393,9 +393,9 @@ slow	11.2	embedding/honeycomb_vacancy_dos
 slow	22.9	embedding/impurity_nodal_SC	
 slow	30.1	embedding/ingap_state	over the timeout of the measurement
 slow	8.4	embedding/ribbon_supercell_multildos	
-run	1.5	embedding/single_impurity_1D	
-run	1.8	kondolattice/chain	
-run	1.8	kondolattice/composite_fermion_0d	
+smoke	1.5	embedding/single_impurity_1D	
+smoke	1.8	kondolattice/chain	
+smoke	1.8	kondolattice/composite_fermion_0d	
 slow	14.4	kondolattice/composite_fermion_2d	
 run	1.9	kondolattice/composite_spectral_function	
 slow	5.8	kondolattice/cotunneling_didv	
@@ -406,11 +406,11 @@ run	2.0	latticegas/energy_annealing
 run	2.9	latticegas/grand_canonical	
 run	1.8	latticegas/local_energy	
 slow	6.2	latticegas/optimize	
-run	0.8	latticegas/single_correlator	
+smoke	0.8	latticegas/single_correlator	
 run	2.5	latticeising/energy_annealing	
 run	2.3	latticeising/local_field	
-run	2.0	latticeising/temperature_scan	
-run	1.5	minimal/bandstructure_honeycomb_lattice	
+smoke	2.0	latticeising/temperature_scan	
+smoke	1.5	minimal/bandstructure_honeycomb_lattice	
 run	1.8	minimal/berry_curvature_haldane_model	
 run	1.7	minimal/berry_curvature_sublattice_imbalance	
 slow	13.1	readme_examples/3dTI	
@@ -436,7 +436,7 @@ slow	10.2	readme_examples/rpa_square_af
 slow	5.5	readme_examples/scf_SC	
 slow	16.6	readme_examples/scf_SC_triplet	
 run	1.8	readme_examples/scf_island	
-run	2.3	readme_examples/scf_square	
+smoke	2.3	readme_examples/scf_square	
 slow	30.1	readme_examples/scf_square_vacancy	over the timeout of the measurement
 run	2.5	readme_examples/scf_zigzag	
 slow	6.8	readme_examples/single_YSR	
@@ -450,7 +450,7 @@ run	4.6	readme_examples/unfolding_FS
 run	2.5	readme_examples/unfolding_moire	
 slow	9.7	readme_examples/valley_supercell	
 slow	7.2	spinon/dirac_spin_liquid_rpa	
-run	1.4	spinon/heisenberg_chain	
+smoke	1.4	spinon/heisenberg_chain	
 run	2.7	spinon/heisenberg_chain_zeeman_field	
 run	1.8	spinon/kondo_spectrum	
 run	4.8	spinon/spin_liquid_large_cell	
@@ -466,7 +466,7 @@ fails	1.6	transport/bias_anomaly_2dTC	TypeError: create_leads_and_central_list()
 fails	1.8	transport/bias_anomaly_T_dependence	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-06 (best residual 1.55e-02, best causality violation 0.00e+00, both required below 1.0e-03). The lead has a state essentially at that energy, where the surface Green's fu
 run	2.3	transport/bias_anomaly_majorana	
 run	3.1	transport/central_region_ij	
-run	1.6	transport/chain	
+smoke	1.6	transport/chain	
 run	1.7	transport/dIdV_VS_z	
 slow	6.0	transport/decay_constant	
 run	2.4	transport/decay_constant_finite_temperature	
@@ -492,7 +492,7 @@ slow	10.3	transport/long_device
 slow	30.1	transport/one2two	over the timeout of the measurement
 run	1.6	transport/ribbon	
 fails	1.5	transport/spin_conductance	TypeError: Heterostructure.didv() takes 1 positional argument but 2 were given
-run	1.6	wannier/custom_hamiltonian	
+smoke	1.6	wannier/custom_hamiltonian	
 run	3.4	wannier/get_wannier_hamiltonian	
 run	1.9	wannier/middle_band_range	
 run	1.7	wannier/rashba_exchange_chain	

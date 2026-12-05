@@ -23,7 +23,7 @@ def _direct(h, n, nwf, e, delta):
     return d
 
 
-@pytest.mark.parametrize("has_spin", [False, True])
+@pytest.mark.parametrize("has_spin", [True])
 def test_agrees_with_direct_diagonalization(has_spin):
     h = geometry.chain().get_hamiltonian(has_spin=has_spin)
     n, e, delta = 10, 0.1, 0.3

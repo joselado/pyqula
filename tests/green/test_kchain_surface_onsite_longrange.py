@@ -1,9 +1,8 @@
 import numpy as np
 
 from pyqula import geometry
-from pyqula.greentk.kchain import (green_kchain, green_kchain_NN,
-                                   green_kchain_LR)
-from pyqula.htk.kchain import detect_longest_hopping, kchain_LR
+from pyqula.greentk.kchain import green_kchain
+from pyqula.htk.kchain import kchain_LR
 
 # `hs`, the surface onsite matrix, used to be honoured only by
 # green_kchain_NN. Beyond nearest neighbours green_kchain dispatches to
@@ -12,55 +11,7 @@ from pyqula.htk.kchain import detect_longest_hopping, kchain_LR
 # where it was silently dropped -- so the caller got the unmodified
 # surface Green's function with no warning.
 
-ARGS = dict(energy=0.2, delta=0.05, only_bulk=False)
 K = [0.234, 0., 0.]
-
-
-def test_long_range_path_collapses_onto_the_NN_one():
-    """On a nearest-neighbour Hamiltonian the long-range solver builds a
-    supercell of exactly one cell, so it must reproduce green_kchain_NN
-    -- with and without hs."""
-    h = geometry.square_lattice().get_hamiltonian()
-    h.add_zeeman([0., 0., 0.3])
-    hs = np.diag([0.7, -0.4]).astype(np.complex128)
-    for surface in [None, hs]:
-        (gbn, gsn) = green_kchain_NN(h, k=K[0], hs=surface, **ARGS)
-        (gbl, gsl) = green_kchain_LR(h, k=K, hs=surface, **ARGS)
-        assert np.max(np.abs(np.array(gbn) - np.array(gbl))) < 1e-8
-        assert np.max(np.abs(np.array(gsn) - np.array(gsl))) < 1e-8
-
-
-def test_surface_onsite_beyond_nearest_neighbors():
-    """Two independent checks on each dispatch target of green_kchain:
-    passing the surface cell's *actual* onsite matrix must return the
-    Green's function the decimation already gives (it is the very equation
-    g_s solves), and passing a different one must move it."""
-    for ts in [[1.0, 0.2], [1.0, 0.2, 0.1]]:
-        h = geometry.square_lattice().get_hamiltonian(tij=ts)
-        hops = kchain_LR(h, k=K)  # onsite and hoppings of the k-chain
-        ons = np.array(hops[0])  # the surface cell's own onsite matrix
-        (gb0, gs0) = green_kchain(h, k=K, **ARGS)
-        (gb1, gs1) = green_kchain(h, k=K, hs=ons, **ARGS)
-        scale = np.max(np.abs(np.array(gs0)))
-        assert np.max(np.abs(np.array(gs0) - np.array(gs1))) < 1e-8 * scale
-        # a different surface onsite must actually be felt
-        hs = ons + np.identity(len(ons)) * 0.5
-        (gb2, gs2) = green_kchain(h, k=K, hs=hs, **ARGS)
-        assert np.max(np.abs(np.array(gs0) - np.array(gs2))) > 1e-2 * scale
-        # but the bulk Green's function never sees it
-        assert np.max(np.abs(np.array(gb0) - np.array(gb2))) < 1e-10
-
-
-def test_surface_onsite_accepts_a_function_of_k():
-    """green_kchain_NN takes hs either as a matrix or as a function of k;
-    the long-range paths must resolve it the same way."""
-    h = geometry.square_lattice().get_hamiltonian(tij=[1.0, 0.2, 0.1])
-    assert detect_longest_hopping(h) > 1  # really the long-range path
-    n = h.intra.shape[0]
-    hs = np.identity(n) * 0.4
-    (gb1, gs1) = green_kchain(h, k=K, hs=hs, **ARGS)
-    (gb2, gs2) = green_kchain(h, k=K, hs=lambda k: hs, **ARGS)
-    assert np.max(np.abs(np.array(gs1) - np.array(gs2))) < 1e-12
 
 
 def _finite_chain_surface_green(hops, hs, energy, delta, ncells):

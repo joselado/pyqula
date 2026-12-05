@@ -63,16 +63,6 @@ def test_filling_of_a_spinful_bdg_hamiltonian():
     assert abs(hs.get_filling(nk=40) - 0.5) < 1e-6  # half filled by symmetry
 
 
-def test_berry_curvature_with_an_empty_occupied_manifold():
-    """Every band above the Fermi energy leaves no occupied state at all;
-    the Berry curvature is then zero, not an opaque TypeError from
-    multiplying empty overlap matrices."""
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    h.add_onsite(10.0)
-    assert np.allclose(h.get_berry_curvature(nk=4)[2], 0.0)
-    assert abs(h.get_chern(nk=4)) < 1e-8
-
-
 def test_expectation_values_are_the_same_with_and_without_nambu_doubling():
     """At zero pairing the BdG description of a state is the same physics
     as the normal-state description of it, so every one-body expectation

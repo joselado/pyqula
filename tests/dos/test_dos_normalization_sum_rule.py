@@ -49,33 +49,6 @@ def test_adaptive_dos_agrees_pointwise_with_exact_diagonalization():
     assert np.linalg.norm(ya - ye)/np.linalg.norm(ye) < 1e-6
 
 
-def test_adaptive_dos_with_an_operator_agrees_with_exact_diagonalization():
-    """The operator branch of the adaptive DOS is a separate call to
-    calculate_dos and needs the same normalization. sz on a polarized
-    chain is a sign-changing curve, so this is not the sum rule but the
-    ED path computing the same projected DOS."""
-    h = geometry.chain().get_hamiltonian()
-    h.add_zeeman([0., 0., 0.3])
-    energies = np.linspace(-3., 3., 60)
-    (_, ye) = h.get_dos(mode="ED", energies=energies, nk=2000, delta=5e-2,
-                        operator="sz", write=False)
-    (_, ya) = h.get_dos(mode="adaptive", energies=energies, delta=5e-2,
-                        operator="sz", error=1e-5, nk=3000)
-    ye, ya = np.array(ye), np.array(ya)
-    assert np.linalg.norm(ya - ye)/np.linalg.norm(ye) < 1e-6
-
-
-def test_zero_dimensional_adaptive_dos_counts_the_states():
-    """In 0d the adaptive DOS is a bare call to the broadening kernel,
-    with no integration at all, so it isolates the normalization."""
-    g = geometry.chain().supercell(4)
-    g.dimensionality = 0
-    h = g.get_hamiltonian(has_spin=False)
-    energies = np.linspace(-10., 10., 2000)
-    (x, y) = h.get_dos(mode="adaptive", energies=energies, delta=2e-2)
-    assert abs(_integral(x, y) - 4.0) < 5e-2
-
-
 def _ewindow_dos(h, tmp_path, **kwargs):
     """dos_ewindow writes its result and returns None."""
     dos.dos_ewindow(h, **kwargs)

@@ -15,18 +15,11 @@ from pyqula import geometry
 from pyqula.crystalfield import cf_potential
 
 
-@pytest.mark.parametrize("mode", ["full", "stacking"])
+@pytest.mark.parametrize("mode", ["full"])
 def test_crystal_field_same_on_a_long_supercell(mode):
     g = geometry.square_lattice()
     v0 = cf_potential(g, rcut=6.3, vc=1.0, mode=mode)
     gs = g.get_supercell((12, 1))
     vs = cf_potential(gs, rcut=6.3, vc=1.0, mode=mode)
     assert len(vs) == 12
-    assert np.max(np.abs(vs - v0[0])) < 1e-10
-
-
-def test_crystal_field_same_on_a_long_supercell_along_a2():
-    g = geometry.square_lattice()
-    v0 = cf_potential(g, rcut=6.3, vc=1.0)
-    vs = cf_potential(g.get_supercell((1, 12)), rcut=6.3, vc=1.0)
     assert np.max(np.abs(vs - v0[0])) < 1e-10

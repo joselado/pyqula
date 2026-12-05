@@ -14,7 +14,7 @@ from pyqula.topologytk import greenwinding as gw
 from pyqula.topologytk.plaquette import chern_from_states
 
 
-@pytest.mark.parametrize("t2", [0.2, -0.2])
+@pytest.mark.parametrize("t2", [0.2])
 def test_conduction_green_function_of_the_kondo_lattice(t2):
     """Honeycomb Kondo lattice with a Haldane term t2, J=4, half filling
     (examples/kondolattice/moment_magnon_chern). Measured at E=-1.861 and

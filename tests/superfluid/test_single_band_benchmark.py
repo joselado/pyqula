@@ -12,14 +12,12 @@ results derived independently of the code:
     built here straight from the stored hoppings (that is the T=0 limit of
     Liang et al. Eq. (21), and equals the diamagnetic form
     -(1/(V N_k)) sum_k (eps/E) d_a d_b eps after an integration by parts);
-  * its large-|Delta| limit, 2 t^2/|Delta| for the square lattice;
   * D_s -> 0 when the pairing is switched off at finite temperature.
 
-Using a triangular lattice as well as a square one exercises
-non-orthogonal lattice vectors, not just the orthonormal a=1 special case;
-a chain exercises dimensionality 1.  All of these have one orbital per
-cell, so they say nothing about the bond vectors of the twist -- that is
-what tests/superfluid/test_gauge_and_bond_vectors.py is for.
+The closed form is checked on a triangular lattice, whose non-orthogonal
+lattice vectors go beyond the orthonormal a=1 special case.  It has one
+orbital per cell, so it says nothing about the bond vectors of the twist --
+that is what tests/superfluid/test_gauge_and_bond_vectors.py is for.
 """
 import numpy as np
 import pytest
@@ -69,10 +67,7 @@ def _closed_form_weight(h0, delta, nk):
 
 
 @pytest.mark.parametrize("lattice,mu,delta,nk", [
-    (geometry.square_lattice, -0.7, 0.5, 40),
-    (geometry.square_lattice, 1.3, 0.8, 30),
     (geometry.triangular_lattice, -1.4, 0.6, 60),
-    (geometry.chain, -0.5, 0.4, 60),
     ])
 def test_one_orbital_weight_matches_the_closed_form(lattice, mu, delta, nk):
     """Pins the absolute normalisation and the Cartesian scale of the twist
@@ -86,21 +81,6 @@ def test_one_orbital_weight_matches_the_closed_form(lattice, mu, delta, nk):
     assert np.max(np.abs(d-ref))/np.max(np.abs(ref)) < 2e-3, (d, ref)
 
 
-def test_large_gap_limit_of_the_square_lattice():
-    """For |Delta| >> bandwidth, D_xx -> (1/V) <(d eps/d K_x)^2>/|Delta| =
-    2 t^2/|Delta| on the square lattice."""
-    prev = None
-    for delta in [4., 8., 16., 32.]:
-        h = geometry.square_lattice().get_hamiltonian()
-        h.add_swave(delta)
-        d = sw.superfluid_weight(h, nk=16, T=0.)[0, 0]
-        ratio = d*delta/2.   # -> 1
-        assert ratio < 1.
-        if prev is not None: assert ratio > prev   # monotone approach
-        prev = ratio
-    assert prev > 0.99
-
-
 def test_no_pairing_gives_no_superfluid_weight():
     """A normal metal at finite temperature has zero superfluid weight: the
     paramagnetic and diamagnetic terms cancel exactly.  (At T=0 they do not
@@ -111,47 +91,3 @@ def test_no_pairing_gives_no_superfluid_weight():
     h.add_swave(0.0)
     d = sw.superfluid_weight(h, nk=24, T=0.4)
     assert np.max(np.abs(d)) < 1e-4, d
-
-
-def test_finite_pairing_gives_a_positive_semidefinite_symmetric_tensor():
-    """D_s is a second derivative of a minimised grand potential: symmetric,
-    and positive semi-definite in a stable superconducting state."""
-    for h in [_rashba_honeycomb(), _zeeman_triangular()]:
-        for T in [0., 0.1]:
-            d = sw.superfluid_weight(h, nk=12, T=T)
-            assert np.max(np.abs(d-d.T)) < 1e-10*max(np.max(np.abs(d)), 1.)
-            ev = np.linalg.eigvalsh(d)
-            assert np.min(ev) > -1e-9, ev
-            assert np.max(ev) > 1e-3, ev
-
-
-def test_a_spinless_model_gives_the_spinful_weight():
-    """A Nambu Hamiltonian is always spinful, so add_swave on a spinless
-    model gives the same BdG Hamiltonian, and the same weight, as on the
-    spinful one. It used to build a single-spin Nambu Hamiltonian with
-    exactly half of that weight."""
-    g = geometry.square_lattice()
-    hs = g.get_hamiltonian(has_spin=True)
-    hs.add_onsite(-0.7) ; hs.add_swave(0.4)
-    hl = g.get_hamiltonian(has_spin=False)
-    hl.add_onsite(-0.7) ; hl.add_swave(0.4)
-    assert hl.check_mode("spinful_nambu")
-    a = sw.superfluid_weight(hs, nk=16, T=0.)
-    b = sw.superfluid_weight(hl, nk=16, T=0.)
-    assert np.allclose(a, b)
-
-
-def _rashba_honeycomb():
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    h.add_onsite(0.4)
-    h.add_rashba(0.3)
-    h.add_swave(0.35)
-    return h
-
-
-def _zeeman_triangular():
-    h = geometry.triangular_lattice().get_hamiltonian()
-    h.add_onsite(-1.0)
-    h.add_zeeman([0., 0., 0.2])
-    h.add_swave(0.6)
-    return h

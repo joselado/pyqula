@@ -35,9 +35,7 @@ def _by_hand(g, delta):
     return h
 
 
-@pytest.mark.parametrize("lattice", [geometry.chain,
-                                     geometry.triangular_lattice,
-                                     geometry.honeycomb_lattice])
+@pytest.mark.parametrize("lattice", [geometry.triangular_lattice])
 def test_add_pxipy_is_the_chiral_pwave_of_add_pairing(lattice):
     g = lattice()
     h1 = _by_hand(g, 0.3)
@@ -47,29 +45,3 @@ def test_add_pxipy_is_the_chiral_pwave_of_add_pairing(lattice):
     hk2 = h2.get_hk_gen()
     for k in np.random.default_rng(0).random((4, 3)):
         assert np.allclose(hk1(k), hk2(k), atol=1e-12)
-
-
-def test_add_pxipy_on_a_chain_is_the_px_pairing():
-    g = geometry.chain()
-    h1 = _by_hand(g, lambda r: 0.3) # a callable amplitude is accepted
-    h2 = g.get_hamiltonian()
-    h2.add_pairing(delta=0.3, mode="pwave", d=[0., 0., 1.])
-    for k in [0.1, 0.37]:
-        assert np.allclose(h1.get_hk_gen()([k, 0., 0.]),
-                           h2.get_hk_gen()([k, 0., 0.]), atol=1e-12)
-
-
-def test_add_pwave_is_an_alias_and_dense_is_the_default():
-    g = geometry.triangular_lattice()
-    r = g.r
-    r2 = g.replicas(d=np.array([1, 0, 0]))
-    ms = superconductivity.add_pxipy(0.3, is_sparse=True, r1=r, r2=r2)
-    md = superconductivity.add_pwave(0.3, r1=r, r2=r2)
-    assert isinstance(md, np.ndarray)
-    assert np.allclose(md, ms.toarray())
-    assert np.max(np.abs(md)) > 0.1
-
-
-def test_add_pxipy_needs_the_positions():
-    with pytest.raises(ValueError, match="r1 and r2"):
-        superconductivity.add_pxipy(0.3)

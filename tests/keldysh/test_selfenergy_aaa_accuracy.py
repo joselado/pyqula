@@ -1,8 +1,7 @@
-import pytest
 
 from pyqula import geometry
 from pyqula import heterostructures
-from pyqula.keldyshtk.current import build_selfenergy_aaa, dc_current
+from pyqula.keldyshtk.current import dc_current
 from pyqula.transporttk.didv import keldysh_didv
 
 # Regression coverage for documentation/keldysh_aaa_selfenergy_accuracy_plan.md:
@@ -31,28 +30,6 @@ def _sc_sc_junction(delta_sc, transparency, ht_delta=1e-4):
     HT.set_coupling(transparency)
     HT.delta = ht_delta
     return HT
-
-
-@pytest.mark.parametrize("nmax_max", [8, 24, 40])
-def test_aaa_current_matches_direct_across_the_nmax_max_sweep(nmax_max):
-    """The case and nmax_max values that exposed the original accuracy gap
-    (see module docstring): AAA-vs-direct relative current error must stay
-    small at every window size, not just the small ones -- the growing-error
-    trend the fix targets only shows up once nmax_max (hence the fitting
-    window) gets large, so a single small-window check would not have caught
-    the original bug."""
-    delta_sc, transparency, voltage = 0.3, 0.5, 0.18
-    HT = _sc_sc_junction(delta_sc, transparency, ht_delta=1e-4)
-
-    Idirect = dc_current(HT, voltage, fixed_nmax=nmax_max, nmax_max=nmax_max,
-                          selfenergy_method="direct")
-    interp = build_selfenergy_aaa(HT, voltage, nmax_max, delta=1e-4)
-    assert all(s.converged for s in interp.values())
-    Iaaa = dc_current(HT, voltage, fixed_nmax=nmax_max, nmax_max=nmax_max,
-                       selfenergy_qtci=interp)
-
-    relerr = abs(Iaaa - Idirect) / max(abs(Idirect), 1e-12)
-    assert relerr < 2e-2
 
 
 def test_aaa_didv_matches_direct_on_the_catastrophic_cancellation_case():

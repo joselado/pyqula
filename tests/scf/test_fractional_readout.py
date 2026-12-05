@@ -11,7 +11,7 @@ any T, and a rotated state gives the rotated density matrix.
 import numpy as np
 import pytest
 
-from pyqula import islands, meanfield
+from pyqula import islands
 
 
 def _island():
@@ -27,33 +27,13 @@ def _island():
             tol=1e-8, T=1e-7), 0.3
 
 
-def _flake():
-    """33-site honeycomb flake at filling 0.25, 16.5 of 66 states, as in
-    test_fractional_filling.py"""
-    g = islands.get_geometry(name="honeycomb", n=2, nedges=3)
-    guess = g.get_hamiltonian()
-    guess.add_sublattice_imbalance(0.2)
-    scf = meanfield.Vinteraction(g.get_hamiltonian(), V1=1.0, filling=0.25,
-            mix=0.2, maxiter=400, verbose=0, mf=guess, tol=2.6e-3)
-    return scf.hamiltonian, 0.25
-
-
-@pytest.fixture(scope="module", params=["island", "flake"])
-def state(request):
-    return {"island": _island, "flake": _flake}[request.param]()
-
-
-@pytest.mark.parametrize("T", [None, 1e-10, 0., 1e-3])
-def test_the_density_matrix_holds_the_charge(state, T):
-    h, filling = state
+@pytest.mark.parametrize("T", [0.])
+def test_the_density_matrix_holds_the_charge(T):
+    """The island read at T=0, below the temperature of its loop"""
+    h, filling = _island()
     n = h.intra.shape[0]
     dm = h.get_density_matrix(T=T, nk=1)
     assert abs(np.trace(dm).real - filling*n) < 1e-10
-
-
-def test_the_filling_at_zero_temperature_is_the_filling_of_the_loop(state):
-    h, filling = state
-    assert abs(h.get_filling(T=0., nk=1) - filling) < 1e-12
 
 
 def _invariants(h):

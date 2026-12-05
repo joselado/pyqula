@@ -11,7 +11,6 @@ same time.
 import numpy as np
 
 from pyqula import geometry
-from pyqula import conductivity
 from pyqula.multihopping import MultiHopping
 from pyqula.conductivitytk import nonlineardc
 
@@ -54,16 +53,3 @@ def test_supercell_gives_the_same_drude_term_in_3d():
     for x in ["zzzz","xxzz","yyzz","xzzz","xyzz"]:
         assert abs(a[x])>1e-3*big,(x,a[x])
     for x in LAB4: assert abs(a[x]-b[x])<1e-12*big,(x,a[x],b[x])
-
-
-def test_spinful_drude_conductivity_in_3d():
-    """nonlinear_drude_conductivity runs in 3D, and its charge channel of
-    the spinful model is twice the dc Drude term of the spinless one"""
-    h = _cubic_metal()
-    hs = _cubic_metal(has_spin=True)
-    d = nonlineardc.nonlinear_dc_conductivity(h,order=3,term="drude",nk=12,
-            T=0.1,components=["zzzz","xxzz"])
-    for (f,b,x) in [("zzz","z","zzzz"),("xzz","x","xxzz")]:
-        s = conductivity.nonlinear_drude_conductivity(hs,field=f,current=b,
-                channel="charge",nk=12,T=0.1)
-        assert abs(s-2.*d[x])<1e-12*abs(d[x]),(x,s,d[x])

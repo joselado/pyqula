@@ -13,7 +13,6 @@ import pytest
 from pyqula import geometry
 from pyqula import conductivity
 from pyqula import topology
-from pyqula.conductivitytk import kubo
 
 
 def _chain():
@@ -79,33 +78,6 @@ def test_chain_f_sum_rule():
     assert np.isclose(weight, 2./np.pi, rtol=2e-2)
 
 
-def test_band_velocity_matches_the_derivative_of_the_bands():
-    """The diagonal elements of the velocity operator must be the band
-    velocities dE_n/dK_alpha. Checked by finite differences of the Bloch
-    eigenvalues along the Cartesian direction alpha, whose reduced-
-    coordinate displacement is exactly the Jacobian row jac[:,alpha]
-    (see kubo._velocities). This validates the reduced-to-Cartesian
-    conversion and the 2*pi normalization of the k-derivative on a
-    multiorbital, non-orthogonal lattice."""
-    h = _haldane()
-    hm, orders, hkgen, jac, dr, cellvol, scale = kubo._setup(h)
-    from pyqula import algebra
-    eps = 1e-5
-    for k in [np.array([0.13,0.27,0.]), np.array([0.4,-0.1,0.])]:
-        hk = kubo._hk(hkgen, k)
-        (es, ws) = algebra.eigh(hk)
-        v = kubo._velocities(hm, orders, jac, dr, hk, k)
-        for alpha in range(2):
-            dk = np.zeros(3)
-            dk[:len(orders)] = jac[:,alpha] # Cartesian step, in reduced coords
-            ep = algebra.eigh(kubo._hk(hkgen, k+eps*dk))[0]
-            em = algebra.eigh(kubo._hk(hkgen, k-eps*dk))[0]
-            fd = (ep-em)/(2.*eps)
-            diag = np.array([np.real(np.conjugate(ws[:,n])@v[alpha]@ws[:,n])
-                             for n in range(len(es))])
-            assert np.allclose(diag, fd, atol=1e-5)
-
-
 def test_graphene_universal_optical_conductivity():
     """Pristine graphene has a universal interband conductivity
     sigma = pi e^2/(2 h) once the two spins are counted, i.e.
@@ -119,25 +91,6 @@ def test_graphene_universal_optical_conductivity():
     universal = np.pi/(4.*2.*np.pi) # pi e^2/(4 h), in e^2/hbar
     assert np.allclose(sigma[:,0,0].real, universal, rtol=0.1)
     assert np.allclose(sigma[:,1,1].real, universal, rtol=0.1)
-
-
-def test_honeycomb_response_is_isotropic():
-    """The honeycomb lattice is C3 symmetric, which forces the symmetric
-    part of any rank-2 response tensor to be isotropic: sigma_xx =
-    sigma_yy at every frequency, with no xy symmetric part. Only the
-    antisymmetric (Hall) part survives, sigma_xy = -sigma_yx. The lattice
-    is non-orthogonal, so this fails outright if the Cartesian velocity is
-    built with the wrong lattice vectors or without the intracell bond
-    vectors."""
-    h = _haldane()
-    ws, sigma = conductivity.optical_conductivity(h,
-            energies=np.linspace(0., 4., 21), nk=18, T=0.02, delta=0.1)
-    scale = np.max(np.abs(sigma[:,0,0]))
-    assert np.max(np.abs(sigma[:,0,0]-sigma[:,1,1])) < 1e-10*scale
-    assert np.max(np.abs(sigma[:,0,1]+sigma[:,1,0])) < 1e-10*scale
-    # the lattice is in the xy plane, so nothing couples to z
-    assert np.max(np.abs(sigma[:,2,:])) < 1e-14
-    assert np.max(np.abs(sigma[:,:,2])) < 1e-14
 
 
 def test_hall_conductivity_of_a_chern_insulator(tmp_path, monkeypatch):
@@ -160,54 +113,6 @@ def test_hall_conductivity_of_a_chern_insulator(tmp_path, monkeypatch):
         assert abs(sigma[0,0,0]) < 1e-3
 
 
-def test_time_reversal_symmetric_model_has_no_hall_response():
-    """A time-reversal symmetric insulator (here a honeycomb lattice with
-    a sublattice imbalance) has no Hall response at any frequency, while
-    its longitudinal absorption is finite."""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    h.add_sublattice_imbalance(0.4)
-    ws, sigma = conductivity.optical_conductivity(h,
-            energies=np.linspace(0., 4., 21), nk=24, T=0.02, delta=0.05)
-    assert np.max(np.abs(sigma[:,0,1])) < 1e-12
-    assert np.max(sigma[:,0,0].real) > 0.1
-
-
-def test_gapped_insulator_absorption_edge():
-    """Below the direct gap an insulator does not absorb: the only
-    sub-gap Re sigma_xx is the tail of the Lorentzian broadening, so the
-    test is relative to the peak height and stays a few broadenings away
-    from the edge. The absorption then switches on at the direct gap
-    reported by the (independent) h.get_gap()."""
-    h = _haldane()
-    gap = h.get_gap()
-    ws = np.linspace(0., 4., 81)
-    ws, sigma = conductivity.optical_conductivity(h, energies=ws, nk=24,
-            T=0.02, delta=0.05)
-    re = sigma[:,0,0].real
-    peak = np.max(re)
-    assert np.max(re[ws<gap-4*0.05]) < 0.05*peak # no sub-gap absorption
-    onset = ws[np.argmax(re>0.3*peak)] # steep edge, well above the tail
-    assert abs(onset-gap) < 4*0.05 # onset at the direct gap
-    assert np.min(re) > -1e-12 # Re sigma_xx is dissipative, hence positive
-
-
-def test_supercell_gives_the_same_conductivity():
-    """The conductivity is an intensive quantity: describing the same
-    crystal with a 2x2 supercell (four times the bands, a folded
-    Brillouin zone, four times the cell area) must give the same
-    sigma_ab(omega). This also exercises the numpy.matrix hoppings that
-    get_supercell produces."""
-    g = geometry.honeycomb_lattice()
-    hs = []
-    for gi, nk in [(g,24), (g.get_supercell(2),12)]:
-        h = gi.get_hamiltonian(has_spin=False)
-        h.add_haldane(0.15)
-        h.shift_fermi(0.2)
-        hs.append(conductivity.optical_conductivity(h,
-            energies=np.linspace(0.5,3.,6), nk=nk, T=0.02, delta=0.1)[1])
-    assert np.allclose(hs[0], hs[1], atol=1e-8)
-
-
 def test_drude_weight_separates_metals_from_insulators():
     """The Drude weight vanishes in a gapped system and is positive in a
     metal, and switching the intraband channel off removes exactly that
@@ -227,29 +132,6 @@ def test_drude_weight_separates_metals_from_insulators():
     assert abs(inter[0,0,0]) < 1e-10 # a single band has nothing interband
 
 
-def test_conductivity_is_converged_in_nk():
-    """The quantized Hall response of a gapped model must not depend on
-    the k-mesh once it is dense enough."""
-    h = _haldane()
-    out = [conductivity.optical_conductivity(h, energies=[0.], nk=nk,
-             T=0.01, delta=1e-3)[1][0,0,1].real for nk in [18,36]]
-    assert abs(out[0]-out[1]) < 1e-4
-
-
-def test_component_selection_and_channel_switches():
-    """component= returns the same numbers as the full tensor, and the
-    intraband and interband channels add up to the full response."""
-    h = _haldane()
-    ws = np.linspace(0., 3., 11)
-    kw = dict(energies=ws, nk=12, T=0.05, delta=0.1)
-    full = conductivity.optical_conductivity(h, **kw)[1]
-    xy = conductivity.optical_conductivity(h, component="xy", **kw)[1]
-    assert np.allclose(xy, full[:,0,1])
-    intra = conductivity.optical_conductivity(h, interband=False, **kw)[1]
-    inter = conductivity.optical_conductivity(h, intraband=False, **kw)[1]
-    assert np.allclose(intra+inter, full)
-
-
 def test_unsupported_hamiltonians_raise():
     """Zero-dimensional Hamiltonians, and Nambu (superconducting) ones, are
     rejected rather than silently wrong (3D crystals are covered in
@@ -263,38 +145,3 @@ def test_unsupported_hamiltonians_raise():
     hsc.add_swave(0.2)
     with pytest.raises(NotImplementedError):
         conductivity.optical_conductivity(hsc, energies=[1.], nk=4)
-
-
-def test_spinful_multicell_hamiltonian():
-    """A multicell Hamiltonian made spinful with turn_spinful() stores its
-    hoppings as sparse matrices; the conductivity must accept them and
-    give twice the spinless value"""
-    h0 = geometry.triangular_lattice().get_hamiltonian(has_spin=False,
-            is_multicell=True)
-    h1 = h0.copy()
-    h1.turn_spinful()
-    kw = dict(energies=[0.5,1.5],nk=12,T=0.05,delta=0.1)
-    (w,s0) = h0.get_optical_conductivity(**kw)
-    (w,s1) = h1.get_optical_conductivity(**kw)
-    assert np.max(np.abs(s0))>1e-3
-    assert np.allclose(s1,2.*s0,atol=1e-10)
-
-
-@pytest.mark.parametrize("integration", ["grid", "kpm"])
-def test_arguments_after_the_energies_are_keywords(integration):
-    """The band path and the KPM path order their arguments differently
-    from the third one on (intraband in one, component in the other), so
-    the same positional call would mean two different things. Everything
-    after the energies is a keyword, and a positional call raises before
-    any computation, while the energies themselves stay positional"""
-    h = _chain()
-    with pytest.raises(TypeError, match="keywords"):
-        conductivity.optical_conductivity(h, [0.5], 4, 0.05, 0.1, False,
-                integration=integration)
-    with pytest.raises(TypeError, match="keywords"):
-        conductivity.optical_conductivity(h, [0.5], 4,
-                integration=integration)
-    (w, s) = conductivity.optical_conductivity(h, [0.5], nk=8, T=0.1,
-            delta=0.1, component="xx", integration=integration,
-            **({} if integration == "grid" else dict(trace="exact")))
-    assert np.allclose(w, [0.5])

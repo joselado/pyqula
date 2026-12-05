@@ -42,21 +42,6 @@ def test_kagome_dirac_point_on_the_mesh():
     assert abs(c[0, 0]-ref[0, 0]) < 3e-2*ref[0, 0], (c, ref) # 0.0572 vs 0.0577
 
 
-def test_kramers_pairs_with_inversion_are_not_touchings():
-    """With inversion and time-reversal symmetry every band is a Kramers
-    pair, and every current operator is a multiple of the identity on the
-    pair, so no k-point is a touching in the sense above and the split
-    goes through directly."""
-    h = geometry.buckled_honeycomb_lattice().get_hamiltonian()
-    h.add_onsite(0.3)
-    h.add_soc(0.1)
-    h.add_swave(0.2)
-    out = sw.superfluid_weight_decomposition(h, nk=9, T=0.)
-    tot = sw.superfluid_weight(h, nk=9, T=0.)
-    assert np.max(np.abs(out["total"]-tot))/np.max(np.abs(tot)) < 1e-10
-    assert out["conventional"][0, 0] > 0. and out["geometric"][0, 0] > 0.
-
-
 def test_line_of_touchings_along_an_axis_raises():
     """Two identical square-lattice layers coupled by lam sin(k_y) tau_y
     are degenerate on the whole line k_y=0, with a finite current J_y

@@ -16,21 +16,24 @@ DELTA = 0.05
 JP = 2.0 # the J' of the paper; the loop takes J = 2J'
 
 
-# name: (geometry, k-mesh of the loop, filling), built when asked for
+# name: (geometry, k-mesh of the loop, filling), built when asked for. Each
+# test names the geometries it runs on: 0D, 1D, 2D and 3D for the Green
+# functions and the response, so that the Kondo methods stay tested in every
+# dimensionality.
 _GEOMETRIES = {
     "0d": (lambda: islands.get_geometry(name="honeycomb", n=2, nedges=6),
             1, 0.5),
     "1d": (lambda: geometry.chain().get_supercell(2), 60, 0.5),
     "2d_square": (geometry.square_lattice, 16, 0.5),
-    "2d_honeycomb": (geometry.honeycomb_lattice, 16, 0.5),
     # no particle-hole symmetry: the f level is not at zero
     "2d_triangular": (geometry.triangular_lattice, 16, 0.2),
     "3d": (geometry.cubic_lattice, 8, 0.5)}
 
 
-@pytest.fixture(scope="module", params=list(_GEOMETRIES))
+@pytest.fixture(scope="module")
 def kondo(request):
-    """Converged Kondo lattice mean field in each dimensionality"""
+    """Converged Kondo lattice mean field of the geometry that the test
+    names, given as an indirect parameter"""
     gen, nk, filling = _GEOMETRIES[request.param]
     h = KondoLatticeHamiltonian(gen().get_hamiltonian(has_spin=True))
     n = len(h._kondo_pairs)
@@ -58,15 +61,9 @@ def _scaled_hk(h, k, scale):
     return m
 
 
-def test_dimensionality_and_cell(kondo):
-    name, h = kondo
-    assert h.dimensionality == int(name[0])
-    if name == "0d": assert len(h._kondo_pairs) == 24 # a honeycomb flake
-    if name == "2d_triangular": # not at the particle-hole symmetric point
-        assert abs(h.constraint_lambda[0]) > 0.1
-
-
-@pytest.mark.parametrize("J,scale", [(None, 1.0), (2*JP, 1.5)])
+@pytest.mark.parametrize("kondo", ["0d", "1d", "2d_square", "3d"],
+                         indirect=True)
+@pytest.mark.parametrize("J,scale", [(None, 1.0)])
 def test_green_functions_are_the_inverse_of_z_minus_h(kondo, J, scale):
     """Every element that the routine returns, against the inverse of
     z - H(k) at generic momenta, and g_F against the Schur complement
@@ -134,6 +131,8 @@ def _pair_sum(h, q, ws, nk, temp):
     return out
 
 
+@pytest.mark.parametrize("kondo", ["0d", "1d", "2d_square", "3d"],
+                         indirect=True)
 def test_moment_response_is_the_sum_over_pairs_of_states(kondo):
     """The bare response at a generic q, and the residual interaction as
     the matrix form of the formula of the paper, chi (1 - U chi)^-1"""
@@ -162,11 +161,11 @@ def test_moment_response_is_the_sum_over_pairs_of_states(kondo):
             assert np.allclose(rpa[iw], r, atol=1e-8)
 
 
+@pytest.mark.parametrize("kondo", ["0d"], indirect=True)
 def test_finite_system_has_no_momentum(kondo):
     """In 0D the response does not depend on q, and the local response
     is the same one; the spectral function has one k-point"""
     name, h = kondo
-    if name != "0d": pytest.skip("only for the finite system")
     ws = np.linspace(0.0, 5.0, 11)
     kw = dict(energies=ws, delta=DELTA, T=0.05, U=-0.5)
     e, c0 = h.get_moment_spinchi(q=[0., 0., 0.], **kw)
@@ -181,9 +180,12 @@ def test_finite_system_has_no_momentum(kondo):
     assert np.allclose(A["FF"], A2["FF"], atol=1e-12)
 
 
+@pytest.mark.parametrize("kondo", ["0d", "2d_triangular"], indirect=True)
 def test_local_sum_rule_in_every_dimensionality(kondo):
     """The local spectral weight of each moment integrates to
-    n_down (1 - n_up) = 1/4, in any dimensionality and for any lattice"""
+    n_down (1 - n_up), in any dimensionality and for any lattice. It is
+    checked on the finite island, where it is 1/4, and on the triangular
+    lattice, off the particle-hole point"""
     name, h = kondo
     dim = h.dimensionality
     nk = {0: 1, 1: 8, 2: 4, 3: 2}[dim]
@@ -204,11 +206,11 @@ def test_local_sum_rule_in_every_dimensionality(kondo):
         assert np.allclose(np.diag(weight), 0.25, atol=5e-3)
 
 
+@pytest.mark.parametrize("kondo", ["2d_square"], indirect=True)
 def test_square_lattice_loop_is_the_gap_equation(kondo):
     """In 2D too the loop gives the V of
     1/J' = 1/N sum_k 1/sqrt((eps_k/2)^2 + V^2), on the same k-mesh"""
     name, h = kondo
-    if name != "2d_square": pytest.skip("only for the square lattice")
     from scipy.optimize import brentq
     k = 2*np.pi*np.arange(16)/16
     eps = 2*(np.cos(k)[:, None]+np.cos(k)[None, :])

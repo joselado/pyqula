@@ -13,19 +13,16 @@ def _round_trip(h, h1):
     return (h.get_multihopping() - h1.get_multicell().get_multihopping()).norm()
 
 
-def _hamiltonians():
+def _ribbon_supercell():
+    """a spinful ribbon with Rashba and exchange, in a supercell of three
+    cells, which is sparse"""
     h = geometry.honeycomb_armchair_ribbon(3).get_hamiltonian(has_spin=True)
     h.add_rashba(0.2)
     h.add_exchange([0.1, 0.2, 0.3])
-    yield h # dense, 1d
-    yield h.get_supercell(3) # sparse, 1d
-    h2 = geometry.triangular_lattice().get_hamiltonian()
-    h2.add_onsite(lambda r: 0.3*np.sin(r[0]))
-    yield h2 # 2d
-    yield geometry.chain().get_hamiltonian().get_supercell(1) # one orbital
+    return h.get_supercell(3)
 
 
-@pytest.mark.parametrize("h", list(_hamiltonians()))
+@pytest.mark.parametrize("h", [_ribbon_supercell()])
 def test_the_mismatch_is_zero_and_the_bands_are_kept(h):
     h = h.get_multicell()
     h1 = h.get_no_multicell()

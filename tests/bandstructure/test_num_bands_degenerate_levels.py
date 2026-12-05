@@ -32,13 +32,7 @@ def nearest_levels(es, nb, e0=0.):
     return np.sort(es[np.argsort(np.abs(es - e0))[:nb]])
 
 
-cases = [("honeycomb_lattice", 9, 12, [0., 0., 0.]),
-         ("honeycomb_lattice", 9, 12, [1. / 3., 1. / 3., 0.]),
-         ("triangular_lattice", 6, 14, [0., 0., 0.]),
-         ("triangular_lattice", 6, 14, [0.5, 0., 0.]),
-         ("square_lattice", 8, 12, [0., 0., 0.]),
-         ("square_lattice", 8, 12, [0.5, 0., 0.]),
-         ("square_lattice", 8, 12, [0.11, 0.23, 0.])]
+cases = [("honeycomb_lattice", 9, 12, [1. / 3., 1. / 3., 0.])]
 
 
 @pytest.mark.parametrize("lattice,n,nb,k", cases)

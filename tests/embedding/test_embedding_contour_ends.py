@@ -14,7 +14,6 @@ from pyqula import geometry
 from pyqula import embedding
 
 
-BOUND = 1e-4
 BOUND_1D = 1e-6 # the ends to first order gave 3.7e-6 and 2.5e-6 here
 
 
@@ -70,14 +69,6 @@ def test_a_nambu_chain_with_a_magnetic_impurity_against_a_ring():
     assert np.max(np.abs(dm - _ring_dm(h, hd, 80))) < BOUND_1D
 
 
-def test_a_gapped_honeycomb_against_the_k_mesh():
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    h.add_sublattice_imbalance(0.5)
-    ref = _dense(h.get_density_matrix(nk=60))
-    dm = _dense(embedding.Embedding(h).get_density_matrix())
-    assert np.max(np.abs(dm - ref)) < BOUND
-
-
 def _square_density(onsite):
     """at each kx the occupied fraction of ky is 1 - arccos(c)/pi, with
     c = (-onsite - 2cos kx)/2 clipped to [-1,1], and the kx integral by
@@ -89,12 +80,12 @@ def _square_density(onsite):
 
 
 # onsite energy and bound, about twice the error of the default measured
-# on 1 December 2026: 1.6e-5, 5.8e-5 and 3.0e-4. The onsite energies -1.3
-# and 2.1 (5.6e-4 and 1.7e-4) take about 270 s each and are left out
-@pytest.mark.parametrize("onsite,bound", [(-0.6, 3e-5), (0.37, 1e-4),
-                                          (0.9, 5e-4)])
+# on 1 December 2026, 1.6e-5. The onsite energies 0.37 and 0.9 gave 5.8e-5
+# and 3.0e-4, and -1.3 and 2.1 gave 5.6e-4 and 1.7e-4 in about 270 s each;
+# they are left out
+@pytest.mark.parametrize("onsite,bound", [(-0.6, 3e-5)])
 def test_a_square_metal_against_the_exact_density(onsite, bound):
-    """Square lattice at three fillings. The error is set by the meshes of
+    """Square lattice at one filling. The error is set by the meshes of
     the contour points and not by the ends, and it is far from 1e-6 in a
     2d metal (future_development/bug_audit_6.md, the embedding entry)"""
     h = geometry.square_lattice().get_hamiltonian(has_spin=False)

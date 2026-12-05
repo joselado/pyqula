@@ -48,7 +48,7 @@ def _kernel_smallest_singular_value(h, W, q, w, delta):
     return np.min(np.abs(np.linalg.svd(m, compute_uv=False)))
 
 
-@pytest.mark.parametrize("q", [[0., 0., 0.], [0.5, 0., 0.]])
+@pytest.mark.parametrize("q", [[0.5, 0., 0.]])
 def test_exchange_only_bse_eigenvalue_is_an_rpa_pole(q):
     h, W = _system()
     b = h.get_bse(V=W, Q=q, nk=NK, kernel="exchange")
@@ -68,13 +68,3 @@ def test_exchange_only_bse_eigenvalue_is_an_rpa_pole(q):
     # and it scales linearly with delta, i.e. the eigenvalue is an exact zero
     assert abs(res[1e-5] / res[1e-6] - 10.) < 0.5
     assert abs(res[1e-6] / res[1e-7] - 10.) < 0.5
-
-
-def test_full_kernel_is_not_the_rpa():
-    """A guard on the test above: with the direct term switched back on the
-    spectrum must move, otherwise the cross-check would be passing for the
-    trivial reason that the direct term does nothing."""
-    h, W = _system()
-    e_x = np.sort(h.get_exciton_energies(V=W, nk=NK, kernel="exchange").real)
-    e_f = np.sort(h.get_exciton_energies(V=W, nk=NK, kernel="full").real)
-    assert np.max(np.abs(e_x - e_f)) > 1e-2

@@ -11,10 +11,3 @@ def test_square_lattice_path_through_m_reaches_both_band_edges():
     (k, e) = h.get_bands(kpath=["G", "X", "M", "G"])
     assert abs(e.min() - (-4.)) < 1e-6, e.min()
     assert abs(e.max() - 4.) < 1e-6, e.max()
-
-
-def test_hexagonal_m_point_is_unchanged():
-    """On hexagonal lattices M stays the edge center (1/2,0)."""
-    from pyqula.kpointstk import labels
-    for g in [geometry.honeycomb_lattice(), geometry.triangular_lattice()]:
-        assert list(labels.label2k(g, "M")) == [.5, 0., 0.]

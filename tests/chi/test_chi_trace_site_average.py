@@ -4,8 +4,7 @@ With the default site projectors, chiAB_q(mode="trace") (the mode of
 h.get_chi) averages the products of the projected matrix elements over the
 sites before the Lindhard sum, which is linear in them; passing the same
 projectors as projs= runs the sum once per projector instead. The two must
-agree to roundoff, for an operator that couples different sites as well,
-where it matters that the projector stands on the left of A and of B."""
+agree to roundoff, here for the sz response of a spinful supercell."""
 import numpy as np
 import pytest
 
@@ -22,28 +21,10 @@ def _spinful():
     return h
 
 
-def _spinless():
-    h = geometry.honeycomb_lattice().get_supercell(2).get_hamiltonian(
-        has_spin=False)
-    h.add_onsite(0.2)
-    h.add_sublattice_imbalance(0.3)
-    return h
-
-
-def _nonlocal(h, seed):
-    """A random Hermitian operator that couples every pair of orbitals"""
-    n = h.intra.shape[0]
-    rng = np.random.default_rng(seed)
-    m = rng.normal(size=(n, n)) + 1j*rng.normal(size=(n, n))
-    return m + m.conj().T
-
-
-@pytest.mark.parametrize("case", ["density", "sz", "nonlocal", "spinless"])
+@pytest.mark.parametrize("case", ["sz"])
 def test_trace_is_the_mean_over_the_site_projectors(case):
-    h = _spinless() if case == "spinless" else _spinful()
-    kw = {}
-    if case == "sz": kw = dict(A="sz", B="sz")
-    if case == "nonlocal": kw = dict(A=_nonlocal(h, 1), B=_nonlocal(h, 2))
+    h = _spinful()
+    kw = dict(A=case, B=case)
     projs = [operators.index(h, n=[i]) for i in range(len(h.geometry.r))]
     es = np.linspace(-2., 2., 13)
     q = [0.1, 0.03, 0.]

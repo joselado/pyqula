@@ -60,11 +60,10 @@ Miyake and Aryasetiawan, arXiv:0710.4013, for the same object in the
 screened-interaction context this package already cites.
 
 THE GAUGE HAS NO PHYSICAL CONTENT. Applying it must leave every exciton
-energy unchanged, and tests/bse/test_bse_gauge.py and
-test_bse_gauge_multiplet.py assert exactly that against the dense solver,
-the second on windows of non-degenerate bands. If a gauge choice ever
-changes a spectrum, it is a bug in the gauge code, not a modelling
-decision.
+energy unchanged, and tests/bse/test_bse_gauge_multiplet.py asserts
+exactly that against the dense solver, on windows of non-degenerate bands.
+If a gauge choice ever changes a spectrum, it is a bug in the gauge code,
+not a modelling decision.
 """
 from .. import keywords
 import numpy as np

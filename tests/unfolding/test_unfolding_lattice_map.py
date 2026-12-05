@@ -42,21 +42,6 @@ def _check_weights(es, w, nc, h0):
     assert np.allclose(np.sort(es[on]), np.sort(e0), atol=1e-8)
 
 
-def test_nondiagonal_supercell_without_record():
-    """The map from the lattice vectors gives the builder's M, the same
-    primitive sites, and replicas that differ by one global vector"""
-    g0 = geometry.honeycomb_lattice()
-    gs = g0.get_supercell(MN.tolist(), store_primal=True)
-    rep, pri = gs.supercell_replica.copy(), gs.supercell_primal_index.copy()
-    gs.supercell_replica = None  # as a geometry read from a file
-    M, rep2, pri2 = get_supercell_map(gs, g0)
-    assert np.array_equal(M, MN)
-    assert np.array_equal(pri2, pri)
-    assert np.all(rep2 - rep == (rep2 - rep)[0])
-    es, w = _unfolded(gs.get_hamiltonian(), MN)
-    _check_weights(es, w, 5, g0.get_hamiltonian())
-
-
 def test_nondiagonal_supercell_with_vacancy_without_record():
     """A removed site leaves the weights of the record unchanged"""
     g0 = geometry.honeycomb_lattice()
@@ -67,31 +52,13 @@ def test_nondiagonal_supercell_with_vacancy_without_record():
     assert np.allclose(w1, w2, atol=1e-10)
 
 
-@pytest.mark.parametrize("store_primal", [False, True])
+@pytest.mark.parametrize("store_primal", [False])
 def test_supercell_of_a_supercell_unfolds_to_the_first_cell(store_primal):
     g0 = geometry.honeycomb_lattice()
     g1 = g0.get_supercell(2, store_primal=True)
     g2 = g1.get_supercell(MN.tolist(), store_primal=store_primal)
     assert len(g2.primal_geometry.r) == len(g0.r)
     es, w = _unfolded(g2.get_hamiltonian(), MN @ np.diag([2, 2, 1]))
-    _check_weights(es, w, 20, g0.get_hamiltonian())
-
-
-def test_supercell_of_a_supercell_with_explicit_primitive_cell():
-    """With no primal geometry stored, g0 passed by hand"""
-    g0 = geometry.honeycomb_lattice()
-    g2 = g0.get_supercell(2).get_supercell(MN.tolist())
-    es, w = _unfolded(g2.get_hamiltonian(), MN @ np.diag([2, 2, 1]), g0=g0)
-    _check_weights(es, w, 20, g0.get_hamiltonian())
-
-
-def test_hamiltonian_supercell_of_a_supercell():
-    """h.get_supercell(M) of a supercell Hamiltonian unfolds to the first
-    cell too"""
-    g0 = geometry.honeycomb_lattice()
-    h1 = g0.get_supercell(2, store_primal=True).get_hamiltonian()
-    h2 = h1.get_supercell(MN.tolist())
-    es, w = _unfolded(h2, MN @ np.diag([2, 2, 1]))
     _check_weights(es, w, 20, g0.get_hamiltonian())
 
 

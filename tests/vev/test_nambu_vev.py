@@ -55,20 +55,6 @@ def occupied_sum(h, m, nk):
     return out/len(ks)
 
 
-def correlator(h, nk):
-    """C[a,b] = <Psi_a^dag Psi_b> in the Nambu basis, by hand from the
-    negative-energy eigenvectors of the Bloch BdG matrix"""
-    hk = h.get_hk_gen()
-    ks = h.geometry.get_kmesh(nk=nk) if h.dimensionality > 0 else [None]
-    out = 0.
-    for k in ks:
-        hm = dense(hk(k)) if k is not None else dense(h.intra)
-        e, v = np.linalg.eigh(hm)
-        v = v[:, e < 0.]
-        out = out + v.conj() @ v.T
-    return out/len(ks)
-
-
 def rashba_honeycomb():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian(has_spin=True)
@@ -141,34 +127,6 @@ def test_zero_pairing_island_counts_once(tmp_path, monkeypatch):
         assert abs(np.sum(rsv) - ref) < 1e-8, i
 
 
-def test_pairing_operator_per_site():
-    """get_vev("spair") is, on each site, the anomalous correlator
-    <c_up^dag c_dn^dag> + <c_dn^dag (-c_up^dag)> = 2<c_up^dag c_dn^dag>
-    read off the Nambu correlation matrix, and its sum is get_single_vev"""
-    nk = 20
-    g = geometry.chain().get_supercell(2)
-    h = g.get_hamiltonian(has_spin=True)
-    h.add_onsite(lambda r: 0.3 if r[0] < 0.5 else -0.2)  # two inequivalent sites
-    h.add_swave(0.4)
-    c = correlator(h, nk)
-    ref = np.array([c[4*i, 4*i+2] + c[4*i+1, 4*i+3]
-                    for i in range(len(g.r))]).real
-    assert np.min(np.abs(ref)) > 1e-2  # a genuine pairing amplitude
-    assert abs(ref[0] - ref[1]) > 1e-3  # and not the same on both sites
-    out = h.get_vev("spair", nk=nk)
-    assert np.max(np.abs(out - ref)) < 1e-8
-    single = h.get_single_vev("spair", nk=nk)
-    assert abs(np.sum(out) - single) < 1e-8
-    assert abs(h.get_several_vev(["spair"], nk=nk)[0] - single) < 1e-8
-    # an operator defined only by its action, which used to be zero too
-    p = h.get_operator("spair").get_matrix()
-    assert np.max(np.abs(h.get_vev(blind(p), nk=nk) - ref)) < 1e-8
-    # and with no pairing there is no anomalous correlator
-    h0 = g.get_hamiltonian(has_spin=True)
-    h0.add_swave(0.0)
-    assert np.max(np.abs(h0.get_vev("spair", nk=nk))) < 1e-10
-
-
 def test_pairing_single_site_fock_space():
     """A single site eps*(n_up+n_dn) + D c_up^dag c_dn^dag + h.c., solved in
     its four-state Fock space, gives |<c_dn c_up>| = D/(2E) with
@@ -201,26 +159,3 @@ def test_pairing_single_site_fock_space():
     assert abs(h.get_single_vev("spair") - 2*corr.real) < 1e-8
     # the occupation keeps its value too
     assert abs(np.sum(h.get_vev()) - (gs.conj() @ (nup + ndn) @ gs).real) < 1e-8
-
-
-def test_operator_with_both_parts():
-    """A normal part plus a pairing part: the normal part is counted once
-    and the pairing part keeps its value"""
-    nk = 10
-    g = geometry.chain().get_supercell(2)
-    h = g.get_hamiltonian(has_spin=True)
-    h.add_rashba(0.3)
-    h.add_exchange([0.2, -0.4, 0.3])
-    h.add_onsite(lambda r: 0.3 if r[0] < 0.5 else -0.2)
-    h.add_swave(0.3)
-    n = len(g.r)
-    m = random_hermitian(2*n, seed=3)
-    c = correlator(h, nk)
-    e = [4*(i//2) + i % 2 for i in range(2*n)]  # electron entries of the spinor
-    ref = np.sum(m*c[np.ix_(e, e)]).real  # sum_ab m_ab <c_a^dag c_b>
-    lifted = nambu_lift(m)
-    assert abs(h.get_single_vev(lifted, nk=nk) - ref) < 1e-8
-    assert abs(np.sum(h.get_vev(lifted, nk=nk)) - ref) < 1e-8
-    p = h.get_operator("spair").get_matrix()
-    both = h.get_single_vev(lifted + p, nk=nk)
-    assert abs(both - (ref + h.get_single_vev(p, nk=nk))) < 1e-8

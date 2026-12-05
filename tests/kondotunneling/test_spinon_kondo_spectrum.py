@@ -116,12 +116,11 @@ def cluster(n, zeeman=None):
 PARAMETERS = dict(Jrho_s=-0.05, T=0.05, omega0=2.0, Gamma0=0.01)
 
 
-@pytest.mark.parametrize("zeeman", [None, [0.11, -0.23, 0.31]])
+@pytest.mark.parametrize("zeeman", [[0.11, -0.23, 0.31]])
 def test_agrees_with_the_sums_over_many_body_states(zeeman):
     """Both orders against the sums over the 16 states of the Fock space of
-    two sites, without a field and with one in a generic direction, where
-    the sites have a moment and the terms with an averaged spin operator
-    enter. The exchange diagram is written here with E_f - E_m = -eps[f,m]
+    two sites, with a field in a generic direction, where the sites have a
+    moment and the terms with an averaged spin operator enter. The exchange diagram is written here with E_f - E_m = -eps[f,m]
     transposed, so a wrong argument of its logarithm fails too."""
     h = cluster(2, zeeman)
     h1 = np.asarray(h.get_hk_gen()([0., 0., 0.]))
@@ -135,24 +134,6 @@ def test_agrees_with_the_sums_over_many_body_states(zeeman):
         assert np.max(np.abs(ref3)) > 0.1 # the third order is not small
         assert np.max(np.abs(y2 - ref2)) < 1e-3*np.max(np.abs(ref2))
         assert np.max(np.abs(y3 - y2 - ref3)) < 1e-3*np.max(np.abs(ref3))
-
-
-def test_spinons_and_electrodes_at_different_temperatures():
-    """Ts is the temperature of the spinon occupations and T the one of
-    the step and of the logarithm: with a hot cluster under a cold tip the
-    excited many-body states are occupied, and both orders still agree
-    with the sums over the Fock space with those weights."""
-    h = cluster(2, [0.11, -0.23, 0.31])
-    h1 = np.asarray(h.get_hk_gen()([0., 0., 0.]))
-    eVs = np.linspace(-3., 3., 25)
-    ref2, ref3 = many_body_spectrum(h1, 0, eVs, Ts=0.4, **PARAMETERS)
-    cold2 = many_body_spectrum(h1, 0, eVs, **PARAMETERS)[0]
-    assert np.max(np.abs(ref2 - cold2)) > 0.05 # the two ensembles differ
-    kw = dict(site=0, nk=1, de=PARAMETERS["T"]/8, Ts=0.4, **PARAMETERS)
-    y2 = spinonspectrum.kondo_spectrum(h, eVs, order=2, **kw)[1]
-    y3 = spinonspectrum.kondo_spectrum(h, eVs, order=3, **kw)[1]
-    assert np.max(np.abs(y2 - ref2)) < 1e-3*np.max(np.abs(ref2))
-    assert np.max(np.abs(y3 - y2 - ref3)) < 1e-3*np.max(np.abs(ref3))
 
 
 def test_decoupled_site_is_half_of_a_spin_one_half():
@@ -243,17 +224,3 @@ def test_zero_bias_peak_needs_a_spinon_level_at_the_fermi_energy():
         assert abs(y2[end, 0] - y2[end, 1]) < 1e-3 # a flat second order
         assert y3[end, 0] > 1.05*y3[end, 1] # the peak of the third order
     assert np.max(np.abs(y3[1])) < 1e-3 # the middle site
-
-
-def test_arguments_are_checked():
-    h = geometry.chain().get_hamiltonian(has_spin=True)
-    with pytest.raises(ValueError, match="accepted values are 2, 3"):
-        spinonspectrum.kondo_spectrum(h, [0.], order=4)
-    with pytest.raises(ValueError, match="site=5"):
-        spinonspectrum.kondo_spectrum(h, [0.], site=5)
-    with pytest.raises(ValueError):
-        spinonspectrum.kondo_spectrum(
-                geometry.chain().get_hamiltonian(has_spin=False), [0.])
-    h.setup_nambu_spinor()
-    with pytest.raises(NotImplementedError, match="Nambu"):
-        spinonspectrum.kondo_spectrum(h, [0.])

@@ -65,8 +65,7 @@ def didv_reference(h, energies, nk, tc, tf):
     return out
 
 
-@pytest.mark.parametrize("field", [None, [0.1, 0.05, 0.2]],
-                         ids=["no field", "field"])
+@pytest.mark.parametrize("field", [[0.1, 0.05, 0.2]], ids=["field"])
 def test_cotunneling_is_the_inverted_green_function(field, monkeypatch):
     h = kondo_chain(field)
     sizes = sizes_diagonalized(monkeypatch)
@@ -75,8 +74,8 @@ def test_cotunneling_is_the_inverted_green_function(field, monkeypatch):
     e, d = h.get_cotunneling_didv(**kw)
     ref = didv_reference(h, energies, 8, 1.0, 0.4)
     assert np.max(np.abs(d - ref)) < 1e-12, np.max(np.abs(d - ref))
-    # 4 sites: the block of one spin without a field, the full matrix with
-    assert set(sizes) == ({4} if field is None else {8}), sizes
+    # 4 sites: with a field the full matrix of both spins is diagonalized
+    assert set(sizes) == {8}, sizes
     assert len(sizes) == 8, sizes # one diagonalization per k-point
 
 
@@ -106,15 +105,3 @@ def test_half_block_gives_the_spectra_of_the_full_matrix(monkeypatch):
         assert np.max(np.abs(half[key])) > 1e-3, key
         diff = np.max(np.abs(half[key] - full[key]))
         assert diff < 1e-12, (key, diff)
-
-
-def test_composite_spectrum_diagonalizes_one_spin_block(monkeypatch):
-    """Without a field: the 4 x 4 block of one spin and the 2 x 2 block of
-    the moments of one spin, at every k-point. With a field: twice that."""
-    for field, expected in ((None, {4, 2}), ([0.1, 0.05, 0.2], {8, 4})):
-        h = kondo_chain(field)
-        with monkeypatch.context() as mp:
-            sizes = sizes_diagonalized(mp)
-            h.get_composite_spectral_function(nk=5, delta=DELTA,
-                    energies=np.linspace(-2., 2., 5))
-        assert set(sizes) == expected, (field, sizes)

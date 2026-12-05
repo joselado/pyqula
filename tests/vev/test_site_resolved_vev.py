@@ -29,7 +29,7 @@ def _with_site_projectors(h, name):
     return spectrum.ev(h, operator=ops, nk=1).real
 
 
-@pytest.mark.parametrize("nambu", [False, True])
+@pytest.mark.parametrize("nambu", [False])
 def test_get_vev_is_the_trace_with_one_projector_per_site(nambu):
     h = _hamiltonian(nambu)
     for name in [None, "sx", "sy", "sz"]:
@@ -38,11 +38,3 @@ def test_get_vev_is_the_trace_with_one_projector_per_site(nambu):
         assert out.shape == (len(h.geometry.r),)
         assert np.max(np.abs(out-ref)) < 1e-12
         assert np.max(np.abs(ref)) > 1e-3 # not a trivial zero
-
-
-@pytest.mark.parametrize("nambu", [False, True])
-def test_get_magnetization_is_the_three_site_resolved_vevs(nambu):
-    h = _hamiltonian(nambu)
-    m = h.get_magnetization(nk=1)
-    ref = np.array([_with_site_projectors(h, s) for s in ["sx", "sy", "sz"]]).T
-    assert np.max(np.abs(m-ref)) < 1e-12

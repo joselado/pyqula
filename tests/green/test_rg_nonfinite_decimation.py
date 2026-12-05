@@ -43,8 +43,7 @@ def _blocks(h):
     return d[(0, 0, 0)], inter
 
 
-@pytest.mark.parametrize("backend", [green_renormalization_python,
-                                     green_renormalization_jit])
+@pytest.mark.parametrize("backend", [green_renormalization_python])
 def test_a_diverging_decimation_is_judged_by_its_dyson_equation(backend):
     intra, inter = _blocks(_wire())
     intra, inter = algebra.todense(intra), algebra.todense(inter)
@@ -60,8 +59,7 @@ def test_a_diverging_decimation_is_judged_by_its_dyson_equation(backend):
     assert np.max(np.abs(gs8-gs)) < 1e-6
 
 
-@pytest.mark.parametrize("backend", [green_renormalization_python,
-                                     green_renormalization_jit])
+@pytest.mark.parametrize("backend", [green_renormalization_python])
 def test_a_truncated_diverging_decimation_still_raises(backend):
     intra, inter = _blocks(_wire())
     with warnings.catch_warnings():

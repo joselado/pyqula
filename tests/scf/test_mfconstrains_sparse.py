@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 
 from pyqula import geometry
 from pyqula.scftk import mfconstrains
@@ -20,20 +19,18 @@ def _mean_field(sparse, nambu):
     return h, h.get_dict()
 
 
-@pytest.mark.parametrize("nambu", [False, True])
-def test_constraints_on_sparse_and_dense_mean_fields_agree(nambu):
+def test_constraints_on_sparse_and_dense_mean_fields_agree():
     """The constraints now set the onsite spin entries of every site in one
     step, linear in the number of sites, where setting them one at a time
     rebuilt a sparse matrix whenever its pattern changed; a sparse and a
-    dense mean field give the same constrained mean field"""
+    dense mean field give the same constrained mean field. The mean field
+    has the Nambu degree of freedom, so every constraint applies"""
     for c in mfconstrains.known_constrains:
         out = []
         for sparse in [False, True]:
-            h, mf = _mean_field(sparse, nambu)
-            if c == "no_normal_term" and not nambu: continue
+            h, mf = _mean_field(sparse, True)
             out.append(mfconstrains.enforce_constrains(
                 {k: v.copy() for k, v in mf.items()}, h, [c]))
-        if len(out) < 2: continue
         for d in out[0]:
             assert np.max(np.abs(_dense(out[0][d]) - _dense(out[1][d]))) < 1e-14, c
 

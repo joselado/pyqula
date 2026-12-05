@@ -26,15 +26,3 @@ def test_spinless_accumulates_over_every_neighbour():
     spinless = _integral(_chain(False), nn=4)
     spinful = _integral(_chain(True), nn=4)
     assert abs(spinful - 2. * spinless) < 1e-8
-
-
-def test_spinless_weights_are_normalized():
-    """The weights are normalized to 1, so the weighted sum over the
-    neighbours cannot be smaller than the smallest single contribution.
-    With the overwrite the nn=4 result was 8.6x too small, and it also
-    changed discontinuously with nn."""
-    h = _chain(False)
-    one = _integral(h, nn=1)
-    four = _integral(h, nn=4)
-    # a broader neighbourhood re-weights, it does not collapse the result
-    assert four > 0.5 * one

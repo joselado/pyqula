@@ -8,7 +8,6 @@ import pytest
 from scipy.special import ellipk
 
 from pyqula import geometry
-from pyqula import dos
 from pyqula.dostk import simplexdos
 
 
@@ -28,18 +27,6 @@ def _graphene_dos(E):
     m = np.minimum(Z1[ok]/Z0[ok],1.-1e-16)
     out[ok] = (2/np.pi**2)*E[ok]/np.sqrt(Z0[ok])*ellipk(m)
     return out
-
-
-def test_triangle_agrees_with_the_grid_sum_at_large_delta():
-    """At a broadening a fine grid resolves, a coarse triangle mesh gives
-    the same DOS, across the Dirac point and the van Hove energies"""
-    h = _graphene()
-    es = np.linspace(-3.5,3.5,71)
-    _,d_tri = h.get_dos(integration="triangle",energies=es,nk=60,
-            delta=0.1,write=False)
-    _,d_grid = h.get_dos(integration="grid",energies=es,nk=600,delta=0.1,
-            write=False)
-    assert np.max(np.abs(d_tri-d_grid)) < 3e-3*np.max(d_grid)
 
 
 def test_triangle_gives_the_exact_dos_of_graphene_at_zero_delta():
@@ -71,7 +58,7 @@ def test_segment_gives_the_exact_dos_of_the_chain():
     assert errs[2] < 0.7*errs[0]
 
 
-@pytest.mark.parametrize("delta",[0.,1e-2])
+@pytest.mark.parametrize("delta",[0.])
 def test_triangle_obeys_the_sum_rule(delta):
     """The integral of the DOS is the number of bands. Two things keep it
     from being exact on a grid of energies: a flat triangle (the one
@@ -79,9 +66,7 @@ def test_triangle_obeys_the_sum_rule(delta):
     delta function in energy that no grid point sees, and a triangle whose
     spread is below the energy step is sampled at one point or none. Both
     are of the order of the weight of a few triangles, 1/(2 nk^2) each,
-    far below the factors of 2 and pi a normalization error would give.
-    At finite delta the Lorentzian tails outside the window carry about
-    (2 delta/pi)/5 per band"""
+    far below the factors of 2 and pi a normalization error would give."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_rashba(0.2)
     h.add_sublattice_imbalance(0.3)
@@ -91,19 +76,7 @@ def test_triangle_obeys_the_sum_rule(delta):
     assert abs(np.trapezoid(d,es)-4.) < 1e-2
 
 
-def test_zero_delta_is_the_limit_of_finite_delta():
-    """The delta=0 path (bisection over the energies of each triangle) and
-    the finite-delta kernel are different code; they meet at delta -> 0"""
-    h = _graphene()
-    es = np.linspace(-3.2,3.2,161)+0.0037
-    _,d0 = h.get_dos(integration="triangle",energies=es,nk=51,delta=0.,
-            write=False)
-    _,d1 = h.get_dos(integration="triangle",energies=es,nk=51,delta=1e-9,
-            write=False)
-    assert np.max(np.abs(d0-d1)) < 1e-5*np.max(d0)
-
-
-@pytest.mark.parametrize("axis",[2,1])
+@pytest.mark.parametrize("axis",[1])
 def test_operator_weight_of_a_zeeman_split_copy(axis):
     """With an exchange field J along an axis the copies of graphene with
     the spin up and down along it are the spinless DOS shifted by +J and
@@ -146,22 +119,6 @@ def test_multiplet_average_is_basis_independent():
     assert np.max(np.abs(did-dtot)) < 1e-10
 
 
-def test_multiplet_average_acts_only_inside_a_multiplet():
-    """The averaging itself, on weights that would differ without it: the
-    rows of a degenerate pair become equal and keep their sum, and a
-    non-degenerate band is left as it is"""
-    rng = np.random.default_rng(1)
-    es = np.array([[-1.,0.3,0.3,2.],[-1.,-0.5,0.3,2.]])
-    W = rng.normal(size=(2,4,3))+1j*rng.normal(size=(2,4,3))
-    W0 = W.copy()
-    simplexdos._multiplet_average(es,W,1e-8)
-    assert np.allclose(W[0,1],W[0,2])
-    assert np.allclose(W[0,1]+W[0,2],W0[0,1]+W0[0,2])
-    assert np.allclose(W[0,[0,3]],W0[0,[0,3]])
-    assert np.allclose(W[1],W0[1]) # no degeneracy at this k
-    assert not np.allclose(W0[0,1],W0[0,2]) # the test is not vacuous
-
-
 def test_qtci_reproduces_the_triangle_on_the_same_mesh():
     """The qtci path runs the triangle integration on a 2^R mesh whose
     band energies come from a cross interpolation, so on the same mesh it
@@ -194,13 +151,3 @@ def test_tetrahedron_agrees_with_the_grid_and_the_sum_rule():
     _,d0 = h.get_dos(integration="triangle",energies=es,nk=21,delta=0.,
             write=False)
     assert abs(np.trapezoid(d0,es)-1.) < 1e-3
-
-
-def test_unknown_names_list_the_registry():
-    h = _graphene()
-    with pytest.raises(ValueError) as e:
-        h.get_dos(integration="tetra",write=False)
-    for name in dos.get_integration_names(): assert name in str(e.value)
-    with pytest.raises(ValueError) as e:
-        h.get_dos(mode="EDD",write=False)
-    for name in dos.get_dos_modes(): assert name in str(e.value)

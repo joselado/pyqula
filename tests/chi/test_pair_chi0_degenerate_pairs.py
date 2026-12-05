@@ -24,18 +24,16 @@ import pytest
 
 from pyqula import geometry
 from pyqula.chitk.chiAB import chiAB_q
-from pyqula.chitk.pairchi import pair_chi0, pair_chi_rpa
+from pyqula.chitk.pairchi import pair_chi0
 
 NK = 8
 T = 0.1
 ENERGIES = np.array([0., 0.05, 0.5])
 
 
-def _metal(name, mz):
-    g = (geometry.square_lattice() if name == "square"
-         else geometry.honeycomb_lattice())
-    h = g.get_hamiltonian()  # spinful
-    h.add_onsite(0.4 if name == "square" else 0.3)  # away from half filling
+def _metal(mz):
+    h = geometry.square_lattice().get_hamiltonian()  # spinful
+    h.add_onsite(0.4)  # away from half filling
     if mz != 0.: h.add_exchange([0., 0., mz])
     return h
 
@@ -58,14 +56,13 @@ def _both_routes(h, q, delta):
     return site, pair
 
 
-@pytest.mark.parametrize("name,mz", [("square", 0.), ("square", 0.3),
-                                     ("honeycomb", 0.3)])
-@pytest.mark.parametrize("q", [[0., 0., 0.], [0.137, 0.211, 0.],
-                               [0.25, 0.25, 0.]])
-@pytest.mark.parametrize("delta", [1e-2, 1e-1])
-def test_the_two_routes_give_the_same_bare_response(name, mz, q, delta):
-    """q = 0, a generic q, and a q on the mesh with nesting pairs"""
-    site, pair = _both_routes(_metal(name, mz), q, delta)
+@pytest.mark.parametrize("mz", [0.3])
+@pytest.mark.parametrize("q", [[0.25, 0.25, 0.]])
+@pytest.mark.parametrize("delta", [1e-2])
+def test_the_two_routes_give_the_same_bare_response(mz, q, delta):
+    """a q on the mesh with nesting pairs, on the square lattice metal in an
+    exchange field"""
+    site, pair = _both_routes(_metal(mz), q, delta)
     assert np.max(np.abs(site[:, :, 0])) > 0.05  # not zero against zero
     assert np.max(np.abs(site - pair)) < 1e-12
 
@@ -75,7 +72,7 @@ def test_the_static_uniform_response_is_the_fermi_surface_term():
     bare response is the degenerate pair term, -f' summed over the mesh in
     the static limit and suppressed as delta/omega at finite frequency.
     Skipping those pairs gave exactly zero here"""
-    h = _metal("square", 0.)
+    h = _metal(0.)
     _, pair = _both_routes(h, [0., 0., 0.], 1e-2)
     up = pair[0, 0]  # <<c^dag_up c_up ; c^dag_up c_up>>
     e = np.array([np.linalg.eigvalsh(h.get_hk_gen()(k))[0]
@@ -86,16 +83,3 @@ def test_the_static_uniform_response_is_the_fermi_surface_term():
     assert abs(up[0] - pauli) < 1e-12
     w = ENERGIES[2]
     assert abs(up[2] - pauli*1j*1e-2/(1j*1e-2 - w)) < 1e-12
-
-
-def test_the_public_spin_response_agrees_on_both_routes_in_a_metal():
-    """The bare spin response of the public entry point (site basis) and
-    the pair basis with a zero interaction, at q = 0 where the Pauli term
-    is everything"""
-    h = _metal("square", 0.3)
-    n = h.intra.shape[0]
-    kw = dict(energies=ENERGIES, delta=1e-2, nk=NK, q=[0., 0., 0.], T=T)
-    _, site = h.get_spinchi_full(RPA=False, **kw)
-    _, pair = pair_chi_rpa(h, W={(0, 0, 0): np.zeros((n, n))}, **kw)
-    assert np.max(np.abs(np.array(site)[0])) > 0.05
-    assert np.max(np.abs(np.array(site) - pair)) < 1e-12

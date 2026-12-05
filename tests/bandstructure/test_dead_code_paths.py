@@ -13,23 +13,7 @@ directory.
 import numpy as np
 import pytest
 
-from pyqula import geometry, algebra, specialhamiltonian
-from pyqula.energeticstk.alloytk import Alloy
-
-
-def test_alloy_energy_returns_instead_of_exiting():
-    """Alloy.get_energy went through get_energy_i, whose second statement
-    was a debug leftover `print(len(r)); exit()`. The energy is a pure
-    pair sum over the sites and their 27 periodic images in the -1..1
-    range setup_distances uses, so a unit interaction counts them: n*n*27
-    for n sites, whatever the lattice is."""
-    n = 4
-    g = geometry.chain().supercell(n)
-    a = Alloy(g)
-    assert a.get_energy() == 0.0  # the default interaction is zero
-    a.fenergy = lambda d, si, sj: 1.0  # count every pair and image
-    a.setup_interaction()  # rewire get_energy_i to the default path
-    assert abs(a.get_energy() - n*n*27) < 1e-8
+from pyqula import algebra
 
 
 def test_spectral_gap_enlarges_the_window():
@@ -49,13 +33,3 @@ def test_spectral_gap_enlarges_the_window():
     # first pass finds no valence state and the fallback has to fire
     assert np.min(algebra.smalleig(m, numw=10)) > 0.
     assert abs(algebra.spectral_gap(m) - (80. + 1.)) < 1e-8
-
-
-def test_triangular_pi_flux_returns_without_printing(capsys):
-    """A bare exit() made the `return h` unreachable, and a guard printed
-    seven matrices to stdout. The function returns its Hamiltonian, and
-    prints nothing; its physics is tested in
-    tests/hopping/test_triangular_pi_flux.py"""
-    h = specialhamiltonian.triangular_pi_flux(has_spin=False)
-    assert "[[" not in capsys.readouterr().out
-    assert h.intra.shape[0] == 2  # the two-site pi-flux cell

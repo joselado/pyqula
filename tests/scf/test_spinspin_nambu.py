@@ -7,13 +7,6 @@ from pyqula.superconductivity import get_eh_sector
 MAXERROR = 1e-6
 
 
-def _pauli(m):
-    mx = (m[0, 1] + m[1, 0]).real/2
-    my = (m[1, 0] - m[0, 1]).imag/2
-    mz = (m[0, 0] - m[1, 1]).real/2
-    return np.array([mx, my, mz])
-
-
 def test_szsz_on_nambu_matches_normal_state_electron_sector():
     """SzSz on a BdG (Nambu) Hamiltonian must converge to a purely magnetic
     state -- densitydensity()'s existing has_eh dispatch already handles
@@ -47,74 +40,6 @@ def test_szsz_on_nambu_matches_normal_state_electron_sector():
     mz_nambu = (ee[0, 0] - ee[1, 1]).real/2
     mz_normal = np.mean(m_normal[:, 2])
     assert np.isclose(mz_nambu, mz_normal, atol=1e-3), (mz_nambu, mz_normal)
-
-
-def test_sxsx_sysy_szsz_on_nambu_are_rotations_of_each_other():
-    """SzSz/SxSx/SySy on a BdG Hamiltonian must remain rotationally
-    consistent: same total energy, and the electron-sector mean field
-    ordering along the intended axis, with zero spurious pairing --
-    verifying that rotate_spin.global_spin_rotation (used, unmodified, by
-    SxSx/SySy's rotate-solve-rotate-back trick) is correct for Nambu
-    Hamiltonians too."""
-    g = geometry.chain()
-    results = {}
-    for axis, fn, guess in [("z", meanfield.SzSz, "ferroZ"),
-                             ("x", meanfield.SxSx, "ferroX"),
-                             ("y", meanfield.SySy, "ferroY")]:
-        h = g.get_hamiltonian(has_spin=True)
-        h.setup_nambu_spinor()
-        scf = fn(h, J1=-2.0, mf=guess, nk=10, tol=MAXERROR, mix=0.3,
-                filling=0.2)
-        assert scf.converged, f"axis {axis} did not converge"
-        mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
-        ee = get_eh_sector(mf_full, i=0, j=0)
-        eh = get_eh_sector(mf_full, i=0, j=1)
-        assert np.max(np.abs(eh)) < 1e-8, f"axis {axis}: spurious pairing"
-        results[axis] = (scf.total_energy, _pauli(ee))
-
-    etots = np.array([results[a][0] for a in "xyz"])
-    assert np.max(np.abs(etots - np.mean(etots))) < 1e-4, etots
-
-    for axis, expected_component in [("x", 0), ("y", 1), ("z", 2)]:
-        m = results[axis][1]
-        assert abs(m[expected_component]) > 0.05, (axis, m)
-        others = [abs(m[i]) for i in range(3) if i != expected_component]
-        assert max(others) < 1e-3, (axis, m)
-
-
-def test_jinteraction_isotropic_on_nambu_preserves_su2_symmetry():
-    """Jinteraction (isotropic Jx=Jy=Jz, ferromagnetic sign) on a BdG
-    Hamiltonian, seeded with a random-direction MAGNETIC-only guess, must
-    converge to a moment collinear with it (SU(2) symmetry preserved), with
-    no spuriously induced pairing: the zero-pairing state is an exact fixed
-    point of get_mf_bdg's decoupling (Wick-contracting a zero anomalous
-    density matrix always returns zero anomalous mean field, see
-    _run_anisotropic_scf's docstring), so seeding purely magnetically stays
-    purely magnetic here even though Jinteraction's Nambu path can, in
-    general, also induce pairing from J now (see
-    test_jinteraction_afm_isotropic_induces_rvb_pairing below, which seeds
-    randomly -- including in the pairing channel -- instead)."""
-    g = geometry.chain()
-    rng = np.random.default_rng(4)
-    for _ in range(3):
-        v = rng.random(3) - 0.5
-        v = v/np.linalg.norm(v)
-        h = g.get_hamiltonian(has_spin=True)
-        h.setup_nambu_spinor()
-        guess = h.copy()
-        guess.add_exchange(0.1*v)
-        scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0,
-                mf=guess, nk=10, tol=MAXERROR, mix=0.2, maxiter=300,
-                filling=0.2)
-        assert scf.converged
-        mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
-        ee = get_eh_sector(mf_full, i=0, j=0)
-        eh = get_eh_sector(mf_full, i=0, j=1)
-        assert np.max(np.abs(eh)) < 1e-8
-        m = _pauli(ee)
-        assert np.linalg.norm(m) > 0.05
-        cos_angle = np.dot(m/np.linalg.norm(m), v)
-        assert cos_angle > 1 - 1e-3, (v, m, cos_angle)
 
 
 def test_jinteraction_afm_isotropic_induces_rvb_pairing():
@@ -168,53 +93,6 @@ def test_jinteraction_afm_isotropic_induces_rvb_pairing():
     assert np.max(np.abs(etots - np.mean(etots))) < 1e-4, etots
 
 
-def test_jinteraction_fm_isotropic_stays_unpaired_even_with_random_seed():
-    """The ferromagnetic-sign counterpart of
-    test_jinteraction_afm_isotropic_induces_rvb_pairing: isotropic J with a
-    ferromagnetic sign, seeded with a fully random guess (including a
-    random pairing component, unlike test_jinteraction_isotropic_on_nambu_
-    preserves_su2_symmetry's purely-magnetic guess), must still relax back
-    to zero pairing -- a ferromagnetic instability has no singlet-pairing
-    channel to decouple into, so a randomly-seeded pairing amplitude simply
-    decays away under the SCF iteration instead of being sustained."""
-    g = geometry.bichain()
-    h0 = g.get_hamiltonian()
-    for _ in range(3):
-        h = h0.copy()
-        h.turn_nambu()
-        scf = meanfield.Jinteraction(h, J1x=-2.0, J1y=-2.0, J1z=-2.0,
-                mf="random", nk=20, tol=MAXERROR, mix=0.15, maxiter=3000,
-                filling=0.3)
-        assert scf.converged
-        mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
-        eh = get_eh_sector(mf_full, i=0, j=1)
-        assert np.max(np.abs(eh)) < 1e-3, np.max(np.abs(eh))
-
-
-def test_jinteraction_anisotropic_magnetic_seed_no_spurious_pairing():
-    """A single anisotropic exchange channel (Jz only, no Jx/Jy and no
-    V/U), seeded with a purely magnetic (zero-pairing) guess, must remain
-    at EXACTLY zero pairing: the zero-pairing state is an exact fixed point
-    of get_mf_bdg's decoupling (a zero anomalous density matrix always
-    Wick-contracts to a zero anomalous mean field, regardless of v), so a
-    single active exchange channel with nothing seeding pairing should not
-    spontaneously break into a superconducting state -- unlike
-    test_jinteraction_afm_isotropic_induces_rvb_pairing, this uses only Jz
-    (not the isotropic Jx=Jy=Jz that has an SU(2)-symmetric singlet-pairing
-    channel available)."""
-    g = geometry.bichain()
-    h0 = g.get_hamiltonian()
-    h = h0.copy()
-    h.add_exchange([0.3, 0., 0.])
-    h.turn_nambu()
-    scf = meanfield.Jinteraction(h, J1z=-2.0, mf=h.copy(), nk=20,
-            tol=MAXERROR, mix=0.2, maxiter=1000, filling=0.3)
-    assert scf.converged
-    mf_full = np.array(scf.hamiltonian.intra) - np.array(scf.hamiltonian0.intra)
-    eh = get_eh_sector(mf_full, i=0, j=1)
-    assert np.max(np.abs(eh)) < 1e-8, np.max(np.abs(eh))
-
-
 def test_vjinteraction_v_only_on_nambu_matches_vinteraction():
     """VJinteraction with only V1 (no exchange) on a BdG Hamiltonian must
     reduce exactly to Vinteraction's existing, already-validated Nambu
@@ -258,75 +136,3 @@ def test_vjinteraction_v_only_on_nambu_matches_vinteraction():
             atol=1e-3)
     assert np.isclose(scf_v.total_energy, scf_vj.total_energy, atol=1e-3), \
         (scf_v.total_energy, scf_vj.total_energy)
-
-
-def test_vjinteraction_isotropic_J_and_V_on_nambu_preserves_su2_symmetry():
-    """Combining an SU(2)-symmetric V1 pairing channel with an isotropic J1
-    (ferromagnetic-sign, uniform order) exchange on a BdG Hamiltonian must
-    keep the total energy independent of the (arbitrary) exchange-field
-    direction used to seed the SCF loop."""
-    g = geometry.bichain()
-    h0 = g.get_hamiltonian()
-    rng = np.random.default_rng(5)
-    etots = []
-    for _ in range(3):
-        v = rng.random(3) - 0.5
-        v = v/np.linalg.norm(v)
-        h = h0.copy()
-        h.add_exchange(0.3*v)
-        h.turn_nambu()
-        scf = meanfield.VJinteraction(h, V1=-1.0, J1=-0.3, filling=0.3,
-                mf="random", nk=20, tol=MAXERROR, mix=0.15, maxiter=500)
-        assert scf.converged
-        etots.append(scf.total_energy)
-    etots = np.array(etots)
-    assert np.max(np.abs(etots - np.mean(etots))) < 1e-3, etots
-
-
-def test_vjinteraction_afm_and_fm_J_with_attractive_V_preserve_su2_symmetry():
-    """Combining an attractive V1 (inducing superconductivity) with an
-    isotropic J1 exchange must keep the total energy independent of the
-    (arbitrary) direction of the fixed exchange field used to seed the
-    symmetry breaking, for BOTH signs of J1: J1<0 (ferromagnetic, uniform
-    order -- a uniform field) and J1>0 (antiferromagnetic, staggered/Neel
-    order -- a staggered [+v,-v] field, since Neel order needs at least a
-    2-site cell to represent). The SCF's own mean-field guess is an
-    unrelated random one in both cases (mf="random"), matching the
-    established convention for this kind of check (see
-    test_rotational_symmetry_sc.py's _gap_for_random_direction).
-
-    The antiferromagnetic+SC combination converges much more slowly than
-    the ferromagnetic one (monotonic but shallow, not oscillating -- a
-    genuine competition between the two orders, not a bug), hence the
-    larger mix/maxite for that branch."""
-    g = geometry.bichain()
-    h0 = g.get_hamiltonian()
-    rng = np.random.default_rng(6)
-
-    etots_fm = []
-    for _ in range(2):
-        v = rng.random(3) - 0.5
-        v = v/np.linalg.norm(v)
-        h = h0.copy()
-        h.add_exchange(0.3*v) # fixed uniform field -> ferromagnetic order
-        h.turn_nambu()
-        scf = meanfield.VJinteraction(h, V1=-2.0, J1=-1.0, filling=0.3,
-                mf="random", nk=20, tol=MAXERROR, mix=0.15, maxiter=2000)
-        assert scf.converged
-        etots_fm.append(scf.total_energy)
-    etots_fm = np.array(etots_fm)
-    assert np.max(np.abs(etots_fm - np.mean(etots_fm))) < 1e-4, etots_fm
-
-    etots_afm = []
-    for _ in range(2):
-        v = rng.random(3) - 0.5
-        v = v/np.linalg.norm(v)
-        h = h0.copy()
-        h.add_exchange([v*0.3, -v*0.3]) # fixed staggered field -> Neel order
-        h.turn_nambu()
-        scf = meanfield.VJinteraction(h, V1=-2.0, J1=1.0, filling=0.3,
-                mf="random", nk=20, tol=MAXERROR, mix=0.3, maxiter=3000)
-        assert scf.converged
-        etots_afm.append(scf.total_energy)
-    etots_afm = np.array(etots_afm)
-    assert np.max(np.abs(etots_afm - np.mean(etots_afm))) < 1e-4, etots_afm

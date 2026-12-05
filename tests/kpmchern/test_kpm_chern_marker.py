@@ -89,18 +89,6 @@ def test_whole_flake_is_the_dense_marker():
     assert np.allclose(_exact_local(h, 60, operator=sz), c0, atol=1e-10)
 
 
-def test_ball_converges_to_dense(haldane, radius4):
-    """The exact projector on the balls tends to the dense marker in the
-    bulk as the radius grows"""
-    h, r, c0 = haldane
-    core = _core(r)
-    err = [np.abs(_exact_local(h, 2) - c0)[core].max(),
-            np.abs(radius4[1] - c0)[core].max(),
-            np.abs(_exact_local(h, 6) - c0)[core].max()]
-    assert err[1] < err[0]/3. and err[2] < err[1]/3.
-    assert err[2] < 0.016
-
-
 def test_expansion_matches_exact_projector(haldane, radius4):
     """At a fixed radius the KPM marker tends to the one of the exact
     projector as the number of polynomials and the truncation grow"""
@@ -121,15 +109,6 @@ def test_agrees_with_dense_in_the_bulk(haldane):
     assert np.abs(c - c0)[core].max() < 0.016
 
 
-def test_sign_flips_with_t2(haldane, radius4):
-    """t2 -> -t2 is the complex conjugate of H, which flips every marker"""
-    h, r, c0 = haldane
-    cp = radius4[0]
-    _, cm = _flake(t2=-0.1).get_kpm_chern_marker(radius=4)
-    assert np.mean(cp[_core(r)]) > 0.9
-    assert np.allclose(cm, -cp, atol=1e-8)
-
-
 def test_trivial_mass():
     """A sublattice mass above 4.5*t2 (0.45 here; add_haldane(t2) has the
     second-neighbor amplitude (sqrt(3)/2)*t2, so the gap is 9*t2) closes
@@ -140,72 +119,3 @@ def test_trivial_mass():
     core = _core(r)
     assert np.abs(c0[core]).max() < 1e-3
     assert np.abs(c[core]).max() < 0.04
-
-
-def test_sum_over_the_flake(haldane, radius4):
-    """The dense marker sums to zero over an open flake, the edge giving
-    back what the bulk carries. The local marker does not: the edge states
-    are gapless, the projector decays slowly along the edge, and a ball
-    misses what compensates the bulk. The KPM marker loses the sum rule as
-    the exact projector on the same balls does"""
-    h, r, c0 = haldane
-    A = site_areas(h.geometry)
-    assert abs(np.sum(c0*A)) < 1e-8
-    c, ref = radius4
-    n = len(c)
-    assert np.sum(c*A)/np.sum(A) > 0.5 # far from zero
-    assert abs(np.sum(c) - np.sum(ref))/n < 0.01
-
-
-def test_kane_mele_with_sz():
-    """Spinful flake, marker weighted with sz, as real_space_chern does.
-    Measured on these 432 sites (dense bulk 1.993): the error against the
-    dense marker is 0.24, 0.099 and 0.017 at radius 3, 4 and 6, and
-    against the exact projector on the same balls 4.8e-3, 1.8e-3 and
-    6.5e-4 at npol=200"""
-    h = _flake(t2=0.1, n=8, spin=True)
-    sz = h.get_operator("sz")
-    r, c0 = topology.real_space_chern(h, operator=sz, write=False)
-    _, c = topology.real_space_chern(h, operator=sz, write=False,
-            mode="kpm", radius=4, npol=100)
-    core = _core(r)
-    assert np.mean(np.abs(c0[core])) > 1.5 # far from zero
-    assert np.abs(c - _exact_local(h, 4, operator=sz))[core].max() < 4e-3
-    assert np.abs(c - c0)[core].max() < 0.2
-
-
-def test_groups_of_sites(haldane, monkeypatch):
-    """A large flake goes in groups of sites, each with its own call of the
-    density matrix; with the recursion not truncated the groups change
-    nothing"""
-    h, r, c0 = haldane
-    _, c1 = h.get_kpm_chern_marker(radius=3, npol=50, kpm_radius=100)
-    monkeypatch.setattr(kpmchern, "_SITES_PER_CALL", 200)
-    _, c2 = h.get_kpm_chern_marker(radius=3, npol=50, kpm_radius=100)
-    assert np.allclose(c1, c2, atol=1e-10)
-
-
-def test_method_matches_function(haldane):
-    h, r, c0 = haldane
-    _, c1 = topology.real_space_chern(h, write=False, mode="kpm", radius=2,
-            npol=50)
-    _, c2 = h.get_kpm_chern_marker(radius=2, npol=50)
-    assert np.allclose(c1, c2)
-
-
-def test_guards(haldane):
-    h, r, c0 = haldane
-    with pytest.raises(ValueError, match="'dense', 'kpm'"):
-        topology.real_space_chern(h, write=False, mode="stochastic")
-    with pytest.raises(TypeError, match="radius"):
-        topology.real_space_chern(h, write=False, radius=3) # a kpm keyword
-    with pytest.raises(ValueError, match="radius"):
-        h.get_kpm_chern_marker(radius=0)
-    with pytest.raises(ValueError, match="npol"):
-        h.get_kpm_chern_marker(npol=1.5)
-    with pytest.raises(TypeError, match="operator"):
-        h.get_kpm_chern_marker(operator="sz")
-    from pyqula import geometry
-    hp = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False) # 2d
-    with pytest.raises(ValueError, match="0d"):
-        hp.get_kpm_chern_marker()

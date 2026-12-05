@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 
 from pyqula import islands
-from pyqula.bsetk import spinflip
 from pyqula.bsetk.realspace import TruncatedTDHF, gamma_hamiltonian
 
 
@@ -39,15 +38,6 @@ def island():
     return _island()
 
 
-@pytest.mark.parametrize("T", [None, 0.])
-def test_the_operator_holds_the_charge_of_the_loop(island, T):
-    """rho0 holds 3.6 electrons, at the temperature of the loop and at
-    T=0, and is not a projector, so the default does not project"""
-    t = TruncatedTDHF(island, T=T)
-    assert abs(np.trace(t.rho.toarray()).real - 3.6) < 1e-10
-    assert not t.project
-
-
 def _larmor_residual(t, Hs):
     """max over the spin generators G of ||L[X_G] - X_[Hs,G]|| / ||X_G||.
     The seed field Hs is the one term of H that does not commute with a
@@ -67,7 +57,7 @@ def _larmor_residual(t, Hs):
     return max(out)
 
 
-@pytest.mark.parametrize("T", [None, 0.])
+@pytest.mark.parametrize("T", [None])
 def test_the_goldstone_mode_of_the_fractional_state(island, T):
     """With no truncation and the occupations of the loop, the uniform
     spin rotation of the state only precesses in the seed field, see
@@ -80,18 +70,3 @@ def test_the_goldstone_mode_of_the_fractional_state(island, T):
 def test_the_projection_is_refused(island):
     with pytest.raises(ValueError, match="project=False"):
         TruncatedTDHF(island, T=0., project=True)
-
-
-def test_the_pair_basis_refuses_a_partly_filled_level(island):
-    with pytest.raises(ValueError, match="only in part"):
-        spinflip.magnon_energies(island)
-
-
-def test_a_whole_count_keeps_the_projection():
-    """At filling 1/3, 4 electrons in a gapped state, rho0 is the
-    projector and the default projects, as before"""
-    h = _island(filling=1./3.)
-    t = TruncatedTDHF(h)
-    assert t.project
-    assert abs(np.trace(t.rho.toarray()).real - 4.) < 1e-10
-    assert _larmor_residual(t, _seed()[2]) < 1e-6

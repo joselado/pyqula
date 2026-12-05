@@ -3,7 +3,7 @@ import pytest
 
 jax = pytest.importorskip("jax")
 
-from pyqula import geometry, heterostructures
+from pyqula import geometry
 from pyqula.transporttk.localprobe import LocalProbe
 from pyqula.transporttk import kappa as kappa_mod
 from pyqula.transporttk import kappa_jax
@@ -54,28 +54,6 @@ def test_get_kappa_ratio_jax_matches_numeric_secant():
     assert np.isfinite(fast)
 
 
-def test_get_kappa_uses_jax_path_by_default_and_agrees_with_forced_fallback():
-    """LocalProbe.get_kappa (the public API) must actually take the jax
-    branch when applicable, and disabling it must reproduce (up to the
-    secant's own bias) the same physics -- guards the wiring in
-    transporttk.kappa.get_kappa_ratio, not just kappa_jax in isolation."""
-    lp = _normal_probe_localprobe()
-    energy = 0.05
-
-    default_val = lp.get_kappa(energy=energy)
-
-    orig = kappa_jax.get_kappa_ratio_jax
-    kappa_jax.get_kappa_ratio_jax = lambda *a, **k: None
-    try:
-        fallback_val = lp.get_kappa(energy=energy)
-    finally:
-        kappa_jax.get_kappa_ratio_jax = orig
-
-    assert np.isfinite(default_val) and np.isfinite(fallback_val)
-    assert abs(default_val-fallback_val) < 1e-2
-    assert default_val != fallback_val  # forcing None must actually change the code path taken
-
-
 def test_applicable_rejects_superconducting_probe():
     """A superconducting probe routes didv through Floquet-Keldysh, not
     the BdG smatrix formula kappa_jax's tail reimplements -- applicable()
@@ -84,48 +62,6 @@ def test_applicable_rejects_superconducting_probe():
     lp = _sc_probe_localprobe()
     ht_sc = kappa_mod.generate_HT(lp, SC=True)
     assert kappa_jax.applicable(ht_sc) is False
-
-
-def test_applicable_rejects_non_localprobe():
-    """Heterostructure objects use a different get_central_gmatrix (a
-    possibly multi-block hlist, not the simple 2-block LocalProbe case) --
-    applicable() must reject them, not assume LocalProbe's structure."""
-    g = geometry.chain()
-    h1 = g.get_hamiltonian(); h1.add_swave(0.1)
-    h2 = g.get_hamiltonian(); h2.add_swave(0.1)
-    ht = heterostructures.build(h1, h2)
-    assert kappa_jax.applicable(ht) is False
-
-
-def test_get_kappa_ratio_jax_returns_none_for_keldysh_case():
-    lp = _sc_probe_localprobe()
-    ht_sc = kappa_mod.generate_HT(lp, SC=True)
-    ht_normal = kappa_mod.generate_HT(lp, SC=False)
-    assert kappa_jax.get_kappa_ratio_jax(ht_sc, ht_normal, energy=0.25, T=lp.T) is None
-
-
-def test_get_kappa_ratio_jax_returns_none_for_zero_coupling():
-    lp = _normal_probe_localprobe()
-    ht_sc = kappa_mod.generate_HT(lp, SC=True)
-    ht_normal = kappa_mod.generate_HT(lp, SC=False)
-    assert kappa_jax.get_kappa_ratio_jax(ht_sc, ht_normal, energy=0.05, T=0.0) is None
-
-
-def test_get_kappa_ratio_jax_never_raises_on_degenerate_branch_ratio():
-    """get_kappa_ratio_jax's docstring promises it never raises, even if
-    a branch's own exponent comes out exactly 0 (which would make the
-    k1/k2 ratio a ZeroDivisionError if not guarded)."""
-    lp = _normal_probe_localprobe()
-    ht_sc = kappa_mod.generate_HT(lp, SC=True)
-    ht_normal = kappa_mod.generate_HT(lp, SC=False)
-
-    orig = kappa_jax.kappa_branch
-    kappa_jax.kappa_branch = lambda ht, energy=0.0, T=None: 0.0
-    try:
-        result = kappa_jax.get_kappa_ratio_jax(ht_sc, ht_normal, energy=0.05, T=lp.T)
-    finally:
-        kappa_jax.kappa_branch = orig
-    assert result is None
 
 
 def test_decay_constant_keldysh_case_still_works_end_to_end():

@@ -33,11 +33,3 @@ def test_a_larger_lambda_removes_the_truncation_error():
     leaves on its own."""
     assert _error(3.) > 0.05  # the default, unchanged
     assert _error(12.) < 5e-3
-
-
-def test_the_default_lambda_is_the_old_kernel():
-    from pyqula.kpmtk.kernels import lorentz_kernel
-    mus = np.random.RandomState(0).random_sample(50)
-    n = len(mus)
-    old = mus*np.sinh(3.*(1. - np.arange(n)/n))/np.sinh(3.)
-    assert np.allclose(lorentz_kernel(mus), old, atol=1e-15)

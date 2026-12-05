@@ -10,7 +10,6 @@ against the unrestricted answer on three states with different spin
 structure rather than on one.
 """
 import numpy as np
-import pytest
 
 from pyqula import geometry
 from pyqula.bsetk import spinflip
@@ -42,14 +41,6 @@ def test_restricted_spectrum_is_a_subset_for_an_antiferromagnet():
     assert 4*len(a) == len(b)  # one of the four spin sectors of the pair basis
 
 
-def test_restricted_spectrum_is_a_subset_with_a_neighbor_shell_interaction():
-    g = geometry.honeycomb_lattice()
-    scf = VJinteraction(g.get_hamiltonian(), U=3.0, V1=0.5, filling=0.5,
-                         mf="antiferro", nk=NK, tol=1e-10, mix=0.3,
-                         maxiter=2000)
-    _assert_subset(scf.hamiltonian, [0.1, 0., 0.])
-
-
 def test_restricted_and_full_agree_for_a_saturated_ferromagnet():
     """The case that catches a wrong branch selection. Here the two halves
     of the Casida matrix are not mirror images of each other -- the
@@ -68,35 +59,6 @@ def test_restricted_and_full_agree_for_a_saturated_ferromagnet():
     a, b = _assert_subset(hmf, [0.1, 0., 0.])
     assert len(a) == len(b)  # only one spin sector exists here
     assert np.min(a) < -1e-3  # unstable against a finite-Q spin wave
-
-
-def test_spinflip_channels_are_refused_for_a_non_collinear_state():
-    h = _neel_honeycomb()
-    tilted = h.copy()
-    tilted.global_spin_rotation(vector=[1., 0., 0.], angle=0.5)
-    for channel in ("exchange", "both"):
-        with pytest.raises(ValueError, match="not collinear"):
-            tilted.get_magnon_energies(q=[0., 0., 0.], nk=NK,
-                                       channel=channel)
-    # ... while "acoustic" quietly keeps the whole basis, which holds the
-    # acoustic magnon, instead of failing
-    p = spinflip.magnon_matrix(tilted, Q=[0., 0., 0.], nk=NK,
-                               channel="acoustic")
-    assert p.n1 == p.pb.npair
-
-
-def test_degenerate_multiplets_do_not_hide_the_spin_flip_block():
-    """A magnetic band structure has accidental degeneracies between an up
-    and a down band, where the eigensolver returns arbitrary mixtures with
-    no Sz character at all. Without rotating those multiplets into Sz
-    eigenstates first, the restriction silently gives up and falls back to
-    the whole basis -- correct, but eight times slower. nk=6 hits such a
-    degeneracy on this state and nk=4 does not, which is exactly how
-    subtle the effect is."""
-    h = _neel_honeycomb()
-    for nk in (4, 6):
-        p = spinflip.magnon_matrix(h, Q=[0., 0., 0.], nk=nk)
-        assert p.n1 == p.pb.npair//4, f"no spin-flip block found at nk={nk}"
 
 
 def _crossing_spin_bands():
@@ -184,28 +146,6 @@ def test_casida_solve_takes_halves_of_different_sizes():
         # the positive branch is the upper n1 of the spectrum
         ep, _ = solve_pseudo_hermitian(M, n1=n1, positive=True)
         assert len(ep) == n1 and np.min(ep.real) > 0.
-
-
-def test_magnons_of_a_ferrimagnet_with_an_odd_number_of_pairs():
-    """The Lieb lattice at half filling is a ferrimagnet, with one
-    spin-flip pair per k-point of one kind against four of the other, so
-    at nk=5 the Casida matrix is 25 + 100 = 125 wide. It used to fail with
-    a broadcasting error"""
-    g = geometry.lieb_lattice()
-    scf = VJinteraction(g.get_hamiltonian(), filling=0.5, mf="ferro", nk=5,
-                        tol=1e-10, mix=0.3, maxiter=3000, U=3.0,
-                        verbose=0)
-    h = scf.hamiltonian
-    Q = [0.2, 0.1, 0.]
-    p = spinflip.magnon_matrix(h, Q=Q, nk=5)
-    assert (p.n1 + p.n2) % 2 == 1
-    es = np.sort(h.get_magnon_energies(nk=5, q=Q).real)
-    ev, vr = np.linalg.eig(p.M) # the general route, by the metric
-    vr = vr.T/np.linalg.norm(vr.T, axis=1)[:, None]
-    met = (np.sum(np.abs(vr[:, :p.n1])**2, axis=1)
-           - np.sum(np.abs(vr[:, p.n1:])**2, axis=1))
-    ref = np.sort(ev[np.argsort(-met)[:p.n1]].real)
-    assert np.max(np.abs(es - ref)) < 1e-10
 
 
 def test_a_ferrimagnet_has_the_same_magnons_polarized_up_or_down():

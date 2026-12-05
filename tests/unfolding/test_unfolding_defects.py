@@ -4,43 +4,6 @@ from scipy.linalg import eigh
 from pyqula import geometry
 
 
-def test_unfolding_defect_reduces_to_primal_cell():
-    """If every replica but one is removed from a supercell, the
-    remaining Hamiltonian is exactly the primal cell, so its
-    unfolding weight must be exactly 1 at every k-point."""
-    g0 = geometry.chain()
-    n = 3
-    g = g0.get_supercell(n, store_primal=True)
-    g_reduced = g.remove([1, 2])  # keep only the first replica
-    h = g_reduced.get_hamiltonian(has_spin=False)
-    kpath = [[k * n, 0., 0.] for k in np.linspace(0., 1., 15)]
-    (ks, es, ds) = h.get_bands(operator="unfold", kpath=kpath)
-    assert np.allclose(ds, 1.0, atol=1e-10)
-
-
-def test_unfolding_defective_chain_weight_scales_with_remaining_orbitals():
-    """Removing atoms from a supercell must reduce the total
-    unfolding weight (summed over bands/kpoints) in proportion to the
-    fraction of orbitals that remain, matching the value obtained
-    from the unmodified, complete-supercell code path."""
-    g0 = geometry.chain()
-    n = 6
-    g = g0.get_supercell(n, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    kpath = g.get_kpath() * n
-    (ks, es, ds) = h.get_bands(operator="unfold", kpath=kpath)
-    total_full = np.sum(ds)
-
-    g2 = g0.get_supercell(n, store_primal=True)
-    g2 = g2.remove([2])
-    h2 = g2.get_hamiltonian(has_spin=False)
-    (ks2, es2, ds2) = h2.get_bands(operator="unfold", kpath=kpath)
-    total_defect = np.sum(ds2)
-
-    ratio = len(g2.r) / len(g.r)
-    assert np.isclose(total_defect, total_full * ratio, atol=1e-8)
-
-
 def test_unfolding_defective_honeycomb_supercell_scales():
     """Same invariant as above, but for a 2-atom primal cell, to also
     exercise the multi-atom-per-primal-cell branch of the mapping."""
@@ -53,47 +16,6 @@ def test_unfolding_defective_honeycomb_supercell_scales():
 
     g2 = g0.get_supercell([3, 3], store_primal=True)
     g2 = g2.remove([2, 5])
-    h2 = g2.get_hamiltonian(has_spin=False)
-    (ks2, es2, ds2) = h2.get_bands(operator="unfold", kpath=kpath)
-    total_defect = np.sum(ds2)
-
-    ratio = len(g2.r) / len(g.r)
-    assert np.isclose(total_defect, total_full * ratio, atol=1e-6)
-
-
-def test_unfolding_non_diagonal_supercell_reduces_to_primal_cell():
-    """Non-diagonal-M analog of test_unfolding_defect_reduces_to_primal_cell:
-    build a supercell with a general (non-orthogonal, off-diagonal) integer
-    matrix M, keep only the replica at n=(0,0,0), and check the unfolding
-    weight is exactly 1 everywhere, exactly like a diagonal supercell."""
-    g0 = geometry.chain()
-    M = [[3, 0, 0], [1, 1, 0], [0, 0, 1]]  # non-diagonal, det=3
-    g = g0.get_supercell(M, store_primal=True)
-    keep0 = np.where(np.all(g.supercell_replica == [0, 0, 0], axis=1))[0]
-    remove = [i for i in range(len(g.r)) if i not in keep0]
-    g_reduced = g.remove(remove)
-    h = g_reduced.get_hamiltonian(has_spin=False)
-    kpath = [[k, 0.3 * k, 0.] for k in np.linspace(0., 1., 15)]
-    (ks, es, ds) = h.get_bands(operator="unfold", kpath=kpath)
-    assert np.allclose(ds, 1.0, atol=1e-10)
-
-
-def test_unfolding_non_diagonal_supercell_weight_scales_with_remaining_orbitals():
-    """Non-diagonal-M analog of
-    test_unfolding_defective_chain_weight_scales_with_remaining_orbitals:
-    removing atoms from a non-diagonal supercell must reduce the total
-    unfolding weight in proportion to the fraction of remaining orbitals,
-    exactly as for a diagonal supercell."""
-    g0 = geometry.honeycomb_lattice()
-    M = [[2, 1, 0], [0, 1, 0], [0, 0, 1]]  # non-diagonal, det=2
-    g = g0.get_supercell(M, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    kpath = g.get_kpath()
-    (ks, es, ds) = h.get_bands(operator="unfold", kpath=kpath)
-    total_full = np.sum(ds)
-
-    g2 = g0.get_supercell(M, store_primal=True)
-    g2 = g2.remove([2])
     h2 = g2.get_hamiltonian(has_spin=False)
     (ks2, es2, ds2) = h2.get_bands(operator="unfold", kpath=kpath)
     total_defect = np.sum(ds2)

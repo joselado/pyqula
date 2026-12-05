@@ -21,24 +21,18 @@ def _exchange_per_site(h):
     return np.array(out)
 
 
-def _builder(name):
-    g = getattr(geometry, name)()
-    if name == "pyrochlore_lattice": g.center()
-    return g
-
-
-@pytest.mark.parametrize("name", ["kagome_lattice", "pyrochlore_lattice"])
+@pytest.mark.parametrize("name", ["kagome_lattice"])
 def test_frustrated_exchange_has_the_bipartite_amplitude(name):
     m = 0.3
     hb = geometry.honeycomb_lattice().get_hamiltonian()
     hb.add_antiferromagnetism(m)
     ref = _exchange_per_site(hb)
     assert np.allclose(ref, m)  # the Neel pattern writes m on each site
-    h = _builder(name).get_hamiltonian()
+    h = getattr(geometry, name)().get_hamiltonian()
     assert h.geometry.sublattice_number > 2
     h.add_antiferromagnetism(m)
     assert np.allclose(_exchange_per_site(h), m), _exchange_per_site(h)
     # a function of the position gives the same field when it is constant
-    h2 = _builder(name).get_hamiltonian()
+    h2 = getattr(geometry, name)().get_hamiltonian()
     h2.add_antiferromagnetism(lambda r: m)
     assert np.allclose(_exchange_per_site(h2), m)

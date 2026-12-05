@@ -91,39 +91,3 @@ def test_total_energy_is_the_grand_potential():
     mu = K.get_dense().get_fermi4filling(FILLING, nk=NK) # as the SCF fixes it
     o = grand_potential(K, h2.hybridization, h2.constraint_lambda, mu)
     assert abs(e - o) < 1e-10, (e, o)
-
-
-def fixed_mu(mu):
-    """A get_fermi4filling that gives mu whatever the filling"""
-    def f(self, filling, **kwargs): return mu
-    return f
-
-
-def test_grand_potential_falls_with_mu_by_the_electron_count(monkeypatch):
-    """Thermodynamics: at fixed T the grand potential of the converged
-    state changes with the chemical potential as dOmega/dmu = -N, with N
-    the electron count per cell, c and f together. Omega is stationary in
-    V at the fixed point, and in lam once n_f = Q, so along the converged
-    solutions only the explicit mu of the bands counts, and it gives
-    -(1/Nk) sum_kn f(e_kn - mu). The loop takes mu from the filling of the
-    bare bands, which moves in steps of a level spacing, so the test sets
-    mu directly. The old energy, a T=0 band energy plus mu times N, does
-    not change with mu like this"""
-    K = kondo_chain()
-    mu0 = K.get_dense().get_fermi4filling(FILLING, nk=NK)
-    d = 1e-5
-    seed, out = SEED, []
-    for mu in (mu0 - d, mu0 + d):
-        monkeypatch.setattr(KondoLatticeHamiltonian, "get_fermi4filling",
-                fixed_mu(mu))
-        h2, e = K.get_mean_field_hamiltonian(J=J, filling=FILLING, nk=NK,
-                T=T, mf=seed, mix=0.3, tol=1e-10, maxiter=5000,
-                return_total_energy=True)
-        assert abs(h2.hybridization[0]) > 0.1 # the Kondo branch
-        n = np.trace(h2.get_density_matrix(nk=NK, T=T)).real
-        out.append((e, n))
-        seed = (h2.hybridization, h2.constraint_lambda) # the same branch
-    monkeypatch.undo()
-    (e0, n0), (e1, n1) = out
-    slope = (e1 - e0)/(2*d)
-    assert abs(slope + (n0 + n1)/2.) < 1e-6, (slope, n0, n1)

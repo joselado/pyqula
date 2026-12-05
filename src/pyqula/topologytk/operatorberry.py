@@ -71,9 +71,9 @@ def _berry_curvature_bands(dhdx, dhdy, waves, es, operator, delta):
     # (see its SIGN CONVENTION docstring), so with the sign as written here
     # operator_berry tracks it pointwise, which is what makes
     # topology.spin_chern and bandstructure.berry_bands consistent with
-    # h.get_chern(). tests/topology/test_operator_berry_spin_blocks.py pins
-    # the sign AND the absolute normalization against the Wilson-loop
-    # curvature of each spin block of a Kane-Mele Hamiltonian.
+    # h.get_chern(). tests/topology/test_operator_berry_oracle.py pins the
+    # sign AND the absolute normalization against the analytic Chern number
+    # and the quantized spin Chern number of a Kane-Mele Hamiltonian.
     return -np.sum(contribution,axis=1) # sum over jj, one value per band
 
 

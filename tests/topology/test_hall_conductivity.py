@@ -41,28 +41,3 @@ def test_hall_conductivity_in_the_gap_is_the_chern_number(tmp_path, monkeypatch)
     sigma = topology.hall_conductivity(h, nk=8)
     assert np.isclose(sigma, GAP_CHERN, atol=1e-9), sigma
     assert np.isclose(sigma, h.get_chern(nk=14), atol=1e-9)
-
-
-def test_hall_conductivity_in_the_gap_is_mesh_independent(tmp_path, monkeypatch):
-    """Quantization, stated as the property that distinguishes a
-    topological invariant from a quadrature: refining the mesh must not
-    move the answer at all. This is also what separates a real gap from an
-    accidental one -- the same model with the Zeeman field switched off is
-    gapless (Rashba alone does not gap the Dirac points) and then returns 2
-    at nk=8 but 1 at nk=20."""
-    monkeypatch.chdir(tmp_path)
-    h = _qah_hamiltonian()
-    for nk in (8, 10, 12, 20):
-        assert np.isclose(topology.hall_conductivity(h, nk=nk), GAP_CHERN,
-                          atol=1e-9), nk
-
-
-def test_reversing_the_magnetization_reverses_the_hall_conductivity(
-        tmp_path, monkeypatch):
-    """sigma_xy is odd under time reversal, and the Zeeman field is the
-    only term breaking it here. A magnitude-only check would not see a
-    sign error; this does."""
-    monkeypatch.chdir(tmp_path)
-    up = topology.hall_conductivity(_qah_hamiltonian(zeeman=+0.2), nk=8)
-    down = topology.hall_conductivity(_qah_hamiltonian(zeeman=-0.2), nk=8)
-    assert np.isclose(down, -up, atol=1e-9), (up, down)

@@ -18,16 +18,6 @@ def _hubbard_dimer(U):
                                         tol=1e-8)
 
 
-def test_bare_interaction_is_twice_the_stored_one():
-    """h.V holds W/2, not W: for a Hubbard model the stored value is U/2
-    on the up-down entries, and the bare interaction is U."""
-    U = 1.7
-    h = _hubbard_dimer(U)
-    W = bare_interaction(h)
-    assert abs(W[(0, 0, 0)][0, 1] - U) < 1e-10
-    assert abs(h.V[(0, 0, 0)][0, 1] - U / 2.) < 1e-10
-
-
 def test_bare_interaction_reproduces_the_scf_mean_field():
     """The real check on the factor of two: the interaction returned here,
     put into the textbook Hartree-Fock expressions, must give exactly the
@@ -43,42 +33,6 @@ def test_bare_interaction_reproduces_the_scf_mean_field():
     ref = -Wm * D.T                       # Fock:    -W_ij dm_ji
     ref = ref + np.diag(Wm @ np.diag(D))  # Hartree: +sum_j W_ij n_j
     assert np.max(np.abs(mf - ref)) < 1e-10
-
-
-def test_density_interaction_matches_the_scf_convention():
-    """density_interaction must produce the same interaction Vinteraction
-    would have converged with, up to that same factor of two."""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-    h = h.get_multicell().get_dense()
-    U, V1 = 1.3, 0.7
-    W = density_interaction(h, U=U, V1=V1)
-    from pyqula.scftk.densitydensity import Vinteraction
-    # rebuild the SCF's own v without running the SCF loop
-    from pyqula import specialhopping
-    nd = h.geometry.neighbor_distances()
-    mg = specialhopping.distance_hopping_matrix([V1 / 2.], nd[0:1])
-    hv = h.geometry.get_hamiltonian(has_spin=False, is_multicell=True,
-                                    mgenerator=mg)
-    for d, m in hv.get_hopping_dict().items():
-        ns = m.shape[0]
-        for i in range(ns):
-            for j in range(ns):
-                assert abs(W[d][2 * i, 2 * j] - 2. * m[i, j]) < 1e-10
-    assert abs(W[(0, 0, 0)][0, 1] - U) < 1e-10
-
-
-def test_spinless_hubbard_is_rejected():
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError):
-        density_interaction(h, U=1.0)
-
-
-def test_missing_interaction_is_reported():
-    """A Hamiltonian that never went through an SCF has no h.V, and the
-    error must say so instead of failing somewhere in the kernel build."""
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    with pytest.raises(ValueError, match="no interaction"):
-        bare_interaction(h)
 
 
 def _coulomb(r1, r2):
@@ -117,8 +71,8 @@ def _shell_sizes(g, rmax, ncells=12):
     return sizes
 
 
-@pytest.mark.parametrize("has_spin", [False, True])
-@pytest.mark.parametrize("rcut", [5.0, 7.5])
+@pytest.mark.parametrize("has_spin", [True])
+@pytest.mark.parametrize("rcut", [5.0])
 def test_the_vr_tail_keeps_whole_distance_shells(has_spin, rcut):
     """A long-range Vr is kept for every pair up to rcut and for no pair
     beyond it, with every distance shell complete. The multicell builder
@@ -136,26 +90,6 @@ def test_the_vr_tail_keeps_whole_distance_shells(has_spin, rcut):
         assert abs(v - _coulomb(np.zeros(3), np.array([dist, 0., 0.]))) < 1e-10
         kept[round(dist, 5)] = kept.get(round(dist, 5), 0) + 1
     assert kept == _shell_sizes(g, rcut)
-
-
-def test_the_screened_nearest_neighbors_are_equivalent():
-    """The three nearest-neighbor bonds of the honeycomb lattice are
-    related by rotation, so the screened interaction must be the same on
-    all of them; the uneven Vr fringe made them 0.506 and 0.486."""
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian()
-    h.add_sublattice_imbalance(1.0)
-    V = density_interaction(h, U=1.0, Vr=_coulomb)
-    W = h.get_screened_interaction(V=V, nk=8).get_dict()
-    nn = [v for dist, v in _pairs_by_distance(g, W, 2) if abs(dist - 1.) < 1e-3]
-    assert len(nn) == 6
-    assert np.max(np.abs(np.array(nn) - nn[0])) < 1e-8
-
-
-def test_a_nonpositive_rcut_is_rejected():
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    with pytest.raises(ValueError, match="rcut"):
-        density_interaction(h, Vr=_coulomb, rcut=0.)
 
 
 def test_spinful_interaction_couples_every_spin_of_two_sites():

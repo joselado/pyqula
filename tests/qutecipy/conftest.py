@@ -19,19 +19,51 @@ convergence tests.
 
     python -m pytest tests/qutecipy          # run them
     python -m pytest tests -m "not slow"     # skip them (and the rest of the slow suite)
+
+By default only the cases in KEEP run: the parts of the port that pyqula calls
+(crossinterpolate, integrate, the Gauss-Kronrod nodes, the quantics grids, the
+rank-revealing LU inside TCI2). The rest is deselected here, so the 16 files
+stay verbatim. The whole upstream suite runs with PYQULA_FULL_SUITE=1, the
+sweep to do after a re-vendor or before a release.
 """
+import os
 import pathlib
 
 import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
+FULL_SUITE = os.environ.get("PYQULA_FULL_SUITE", "") == "1"
+KEEP = {  # (file, test name with its parameter id, if any)
+    ("test_cachedfunction.py", "test_cache"),
+    ("test_gausskronrod.py", "test_exact_for_polynomials_up_to_degree"),
+    ("test_integration.py", "test_integrate_real_polynomials"),
+    ("test_integration.py", "test_integrate_complex_polynomials"),
+    ("test_matrixlu.py", "test_rrlu_exact_low_rank"),
+    ("test_matrixluci.py", "test_luci_exact_low_rank"),
+    ("test_quantics.py", "test_2d_roundtrip_all_unfolding_schemes[grouped]"),
+    ("test_quantics.py", "test_discretized_grid_unit_interval"),
+    ("test_quantics.py", "test_quantics_function_adapter"),
+    ("test_tensorci2.py", "test_lorentz_mps"),
+    ("test_tensorci2.py", "test_sum_matches_true_value"),
+    ("test_tensortrain.py", "test_compress_svd"),
+}
 
 
-def pytest_collection_modifyitems(items):
-    """Mark every test in this directory `slow`. The hook receives the items
-    of the whole session, not only the ones of this directory, so the test
-    path is checked: marking them all made `pytest tests -m "not slow"`
-    deselect the whole suite."""
+def pytest_collection_modifyitems(config, items):
+    """Mark every test in this directory `slow`, and deselect the ones not in
+    KEEP unless PYQULA_FULL_SUITE=1. The hook receives the items of the whole
+    session, not only the ones of this directory, so the test path is
+    checked: marking them all made `pytest tests -m "not slow"` deselect the
+    whole suite."""
+    selected, deselected = [], []
     for item in items:
-        if HERE in pathlib.Path(item.path).resolve().parents:
+        path = pathlib.Path(item.path).resolve()
+        if HERE in path.parents:
             item.add_marker(pytest.mark.slow)
+            if not FULL_SUITE and (path.name, item.name) not in KEEP:
+                deselected.append(item)
+                continue
+        selected.append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected

@@ -98,7 +98,8 @@ All of these, for a user-facing feature:
    double as usage documentation and are where the next person will grep.
    Add its row to `tests/examples/examples_status.tsv` (`run` when it takes a
    few seconds, `slow` otherwise): `tests/examples/test_examples_run.py` runs
-   every `run` example and fails on an example with no row.
+   the `smoke` rows in every suite run, the `run` rows too with
+   `PYQULA_FULL_SUITE=1`, and fails on an example with no row.
 5. `jupyter-notebooks/functionalities/` -- a notebook if the FUNCTIONALITIES
    bullet should link to one. The README's tutorial section states how many
    bullets currently do; if you add a notebook, that count moves with it.

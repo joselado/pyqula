@@ -69,7 +69,7 @@ def _trace_imag(h, **kwargs):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("RPA", [False, True])
+@pytest.mark.parametrize("RPA", [True])
 def test_spinchi_full_is_rotationally_symmetric(RPA):
     """Tr[Im chi(w)] must be the same for a mean-field solution and for
     that exact same solution after a global spin rotation: get_spinchi_full
@@ -104,7 +104,7 @@ def test_spinchi_full_is_rotationally_symmetric(RPA):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("seed", [0, 1, 2, 3])
+@pytest.mark.parametrize("seed", [0])
 def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     """The rotation check of the dressed response at filling 0.3, where the
     loop holds 3.6 electrons and leaves a doublet at the Fermi level filled

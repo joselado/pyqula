@@ -11,27 +11,6 @@ def _ribbon(bfield=0.0):
     return h
 
 
-def test_ground_state_current_is_zero_without_a_field(tmp_path, monkeypatch):
-    """current.gs_current and its two siblings were dead on arrival, with
-    four independent defects stacked on one another: a call to ket_Aw,
-    which is defined in bandstructure.py and was never imported here
-    (NameError on every call); a bare float k reaching htk.bloch's
-    generator, where it is indexed as an array (the class already repaired
-    in dos1d_ewindow and current_bands); an elementwise product against an
-    np.matrix, which silently becomes a matrix product and fails on any
-    Hamiltonian with more than one orbital; and the computed current never
-    being returned to the caller.
-
-    With time-reversal symmetry every occupied state at +k is matched by
-    one at -k with the opposite velocity, so the current density vanishes
-    site by site, not merely in total."""
-    monkeypatch.chdir(tmp_path)
-    j = current.gs_current(_ribbon(), nk=400)
-    assert j is not None  # it used to return None whatever it computed
-    assert len(j) == 24
-    assert np.max(np.abs(j)) < 1e-12
-
-
 def test_orbital_field_gives_counterpropagating_edge_currents(tmp_path,
                                                               monkeypatch):
     """An orbital field drives equilibrium edge currents that run opposite

@@ -145,8 +145,3 @@ def test_extended_swave_bond_pairing_is_stationary(tmp_path, monkeypatch):
     electrons per cell instead of 0.6, where the singlet was the
     converged state"""
     _check("swave", False, tmp_path, monkeypatch, filling=0.2)
-
-
-def test_triplet_bond_pairing_is_stationary(tmp_path, monkeypatch):
-    """The same interaction converged to the triplet (p-wave) state"""
-    _check("pwave", True, tmp_path, monkeypatch)

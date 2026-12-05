@@ -65,33 +65,3 @@ def test_rashba_matrix_matches_dense_reference():
         got = _dense(rashba_matrix(r1, r2=r2, c=0.3, d=d, is_sparse=True))
         ref = _dense_reference_rashba(r1, r2, 0.3, d=d)
         assert np.max(np.abs(got - ref)) < 1e-10, (name, "custom_d")
-
-
-def test_rashba_matrix_edge_localized_profile_matches_dense_reference():
-    """A common physical use case: Rashba coupling confined to an edge or
-    interface, i.e. c(r) is exactly zero over most of the flake. This
-    specifically exercises the `data!=0.0` zero-filtering in the
-    vectorized bond construction, not just a smooth nonzero profile."""
-    g = geometry.honeycomb_lattice().get_supercell(6)
-    r1 = g.r
-    profile = lambda p: 0.4 if p[0] > 3.0 else 0.0
-    got = _dense(rashba_matrix(r1, r2=r1, c=profile, is_sparse=True))
-    ref = _dense_reference_rashba(r1, r1, profile)
-    assert np.max(np.abs(got - ref)) < 1e-10
-    assert 0 < np.count_nonzero(got) < got.size  # neither all-zero nor all-nonzero
-
-
-def test_add_rashba_produces_finite_sparse_hamiltonian():
-    """End-to-end add_rashba, including on top of SOC and exchange terms,
-    must stay finite and sparse."""
-    g = geometry.honeycomb_lattice().get_supercell(4)
-    g.dimensionality = 0
-    for setup in ["plain", "soc", "exchange", "soc_exchange"]:
-        h = g.get_hamiltonian(is_sparse=True)
-        if setup in ("soc", "soc_exchange"): h.add_soc(0.1)
-        if setup in ("exchange", "soc_exchange"): h.add_exchange([0.1, 0., 0.15])
-        h.add_rashba(0.2)
-        m = h.intra
-        assert h.is_sparse
-        md = np.asarray(m.todense()) if hasattr(m, "todense") else np.asarray(m)
-        assert np.all(np.isfinite(md)), setup

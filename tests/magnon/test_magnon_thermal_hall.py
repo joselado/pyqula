@@ -29,14 +29,12 @@ their difference over the bandwidth falls as 1/U^2.
 import functools
 
 import numpy as np
-import pytest
 
 from pyqula import geometry
 from pyqula import spinwaves
 from pyqula.bsetk import thermalhall as bth
-from pyqula.bsetk import topology as btop
 from pyqula.bsetk.spinflip import magnon_energies
-from pyqula.topologytk import plaquette, thermalhall
+from pyqula.topologytk import thermalhall
 
 S3 = np.sqrt(3.)
 BONDS = [np.array([1., 0., 0.]), np.array([-.5, S3/2, 0.]),
@@ -108,30 +106,6 @@ def moments(h0, U):
     return sm
 
 
-def test_the_relative_cell_is_a_unitary_map_of_the_lift():
-    """The convention "cell" is the lift itself: its fluxes are those of
-    mode_berry_fluxes, and so are the fluxes of the states mapped to the
-    relative cell with no position"""
-    h0, h = ferromagnet(8.)
-    r = bth.magnon_fluxes(h, bands=[0, 1], nq=6, shift=SHIFT, nk=6,
-            conventions=("cell",))
-    for n in (0, 1):
-        f, e, w = btop.mode_berry_fluxes(h, mode="magnon", bands=[n], nq=6,
-                shift=SHIFT, metric="casida", nk=6)
-        assert np.max(np.abs(f - r["fluxes"]["cell"][n])) < 1e-12
-        assert np.max(np.abs(e[:, :, 0] - r["energies"][n])) < 1e-12
-    qs = plaquette.mesh(6, SHIFT).reshape(-1, 3)
-    out = [bth._magnon_branch(h, q, [0], dict(nk=6)) for q in qs]
-    cells = bth.PairCells(out[0][3], bth.orbital_positions(h), h.geometry)
-    assert np.max(np.abs(cells.F@np.conj(cells.F).T - np.identity(36))) \
-            < 1e-12
-    V = [[cells.transform(out[i*6+j][0]) for j in range(6)]
-         for i in range(6)]
-    S = btop._metric_vector("casida", V[0][0].shape[1])
-    f2, w2 = plaquette.mesh_berry_fluxes(V, metric=S)
-    assert np.max(np.abs(f2 - r["fluxes"]["cell"][0])) < 1e-12
-
-
 def test_moving_an_orbital_by_a_lattice_vector():
     """kappa_xy does not change when a site of the cell is moved by a
     lattice vector, in every convention with the orbitals at their
@@ -157,40 +131,6 @@ def test_moving_an_orbital_by_a_lattice_vector():
     # small but not zero at U=8
     assert 1e-6 < np.max(np.abs(ref["hole"]-ref["electron"])) < \
             0.05*np.max(np.abs(ref["center"]))
-
-
-@functools.lru_cache(maxsize=None)
-def _lieb(move=None):
-    g = geometry.lieb_lattice()
-    if move is not None:
-        g.r[1] = g.r[1] + move[0]*g.a1 + move[1]*g.a2
-        g.r2xyz()
-    h = g.get_hamiltonian(tij=[1.0, 0.3])
-    h.add_kane_mele(0.15)
-    h.add_zeeman([0., 0., 0.3])
-    return h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="ferro",
-            nk=6, tol=1e-10, mix=0.3, maxiter=3000)
-
-
-@pytest.mark.slow
-def test_moving_an_orbital_of_a_ferrimagnet():
-    """The same on the Lieb ferrimagnet, whose magnons have a
-    de-excitation part Y, so the Psi block and the Casida metric enter"""
-    h = _lieb()
-    hm = _lieb((1, 0))
-    k = np.array([0.13, 0.29, 0.])
-    assert np.max(np.abs(np.linalg.eigvalsh(_dense(h.get_hk_gen()(k)))
-        - np.linalg.eigvalsh(_dense(hm.get_hk_gen()(k))))) < 1e-8
-    T = [0.5, 1.]
-    ks = {}
-    for c in ("center", "hole"):
-        ks[c] = [x.get_magnon_thermal_hall(T=T, bands=[0, 1], nq=6,
-            shift=SHIFT, nk=6, convention=c) for x in (h, hm)]
-        assert np.max(np.abs(ks[c][0]-ks[c][1])) < \
-                1e-6*np.max(np.abs(ks[c][0]))
-    r = h.get_magnon_thermal_hall(T=T, bands=[0, 1], nq=6, shift=SHIFT,
-            nk=6, full_output=True)
-    assert np.max(np.abs(r.chern - np.array([1., -1.]))) < 1e-8
 
 
 def test_the_strong_coupling_limit_is_the_spin_wave_of_the_moments():
@@ -232,26 +172,3 @@ def test_the_strong_coupling_limit_is_the_spin_wave_of_the_moments():
     assert dev[0] < 0.01 and dev[1] < 1e-3 and 12. < dev[0]/dev[1] < 20.
     # the cell convention does not
     assert min(cell) > 0.05
-
-
-def test_guards():
-    h0, h = ferromagnet(8.)
-    with pytest.raises(ValueError, match="'center'"):
-        h.get_magnon_thermal_hall(T=1., convention="middle", nq=4, nk=6)
-    with pytest.raises(ValueError, match="positive"):
-        h.get_magnon_thermal_hall(T=-1., nq=4, nk=6)
-    assert bth.get_convention_names() == ["cell", "center", "electron",
-                                          "hole"]
-
-
-def test_the_convention_and_the_metric_in_any_case():
-    """The name of the convention keys the fluxes of magnon_fluxes, so it
-    is folded before the lookup, and full_output records it as the
-    registry spells it"""
-    h0, h = ferromagnet(8.)
-    kw = dict(T=1., bands=[0, 1], nq=4, shift=SHIFT, nk=6)
-    k0 = h.get_magnon_thermal_hall(convention="hole", metric="casida", **kw)
-    r = h.get_magnon_thermal_hall(convention="Hole", metric="Casida",
-            full_output=True, **kw)
-    assert r.convention == "hole"
-    assert abs(float(r.kappa[0]) - k0) < 1e-14

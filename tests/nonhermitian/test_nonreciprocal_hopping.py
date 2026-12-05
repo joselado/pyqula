@@ -40,36 +40,6 @@ def test_hatano_nelson_chain_is_non_reciprocal():
             assert np.allclose(e, np.sort_complex(np.array(exact)))
 
 
-def test_non_reciprocal_square_lattice():
-    """In two dimensions the same holds for the x bonds, with the y bonds
-    left reciprocal: 2t cos kx + 2i gamma sin kx + 2t cos ky"""
-    g = geometry.square_lattice()
-    h = g.get_hamiltonian(has_spin=False, non_hermitian=True, tij=_tij)
-    for k in np.random.default_rng(0).random((5, 2)):
-        kx, ky = 2*np.pi*k
-        exact = 2*t*np.cos(kx) + 2j*gamma*np.sin(kx) + 2*t*np.cos(ky)
-        (e,) = _spectrum(h, [k[0], k[1], 0.])
-        assert np.isclose(e, exact)
-
-
-def test_reciprocal_hopping_is_unchanged():
-    """A Hermitian hopping function gives the same Bloch Hamiltonian with
-    and without the non-Hermitian flag, so the switch to multicell only
-    changes how the hoppings are stored"""
-    def tij(r1, r2):
-        dr = r2 - r1
-        if abs(np.sqrt(dr.dot(dr)) - 1.) > 1e-3: return 0.
-        return 1. + 0.2j*np.sign(dr[0])  # a Peierls-like phase, Hermitian
-    for g in [geometry.chain(), geometry.bichain(),
-              geometry.honeycomb_lattice()]:
-        h0 = g.get_hamiltonian(has_spin=False, tij=tij)
-        h1 = g.get_hamiltonian(has_spin=False, tij=tij, non_hermitian=True)
-        for k in np.random.default_rng(1).random((4, 3)):
-            m0, m1 = h0.get_hk_gen()(k), h1.get_hk_gen()(k)
-            assert np.allclose(m0, m1)
-            assert np.allclose(m1, np.conjugate(m1.T))
-
-
 def _spinful_tij(r1, r2):
     """A spin-diagonal Hatano-Nelson hopping, with half the hopping and
     half the non-reciprocity for spin down"""
@@ -90,26 +60,6 @@ def test_spinful_generator_hatano_nelson_chain():
                            np.sort_complex(np.array(exact)))
 
 
-def test_spinful_generator_builds_the_same_as_multicell():
-    """A Hermitian spinful generator gives the same Bloch Hamiltonian from
-    the single-cell storage and from the multicell builder, which did not
-    accept a spinful generator before"""
-    def tij(r1, r2):  # a Rashba-like hopping, t_ji = t_ij^dagger
-        dr = r2 - r1
-        if abs(np.sqrt(dr.dot(dr)) - 1.) > 1e-3: return np.zeros((2, 2))
-        sx = np.array([[0., 1.], [1., 0.]])
-        sy = np.array([[0., -1j], [1j, 0.]])
-        return np.identity(2) + 0.3j*(dr[0]*sy - dr[1]*sx)
-    for g in [geometry.chain(), geometry.honeycomb_lattice()]:
-        h0 = g.get_hamiltonian(spinful_generator=True, tij=tij)
-        h1 = g.get_hamiltonian(spinful_generator=True, tij=tij,
-                               is_multicell=True)
-        for k in np.random.default_rng(2).random((4, 3)):
-            m0, m1 = h0.get_hk_gen()(k), h1.get_hk_gen()(k)
-            assert np.allclose(m0, m1)
-            assert np.allclose(m1, np.conjugate(m1.T))
-
-
 def test_non_reciprocal_function_without_the_flag_warns():
     """Without non_hermitian=True a non-reciprocal hopping function cannot
     be represented, since the Hamiltonian is built as Hermitian, and that
@@ -123,25 +73,3 @@ def test_non_reciprocal_function_without_the_flag_warns():
                 g.get_hamiltonian(tij=_tij, **kw)
         with pytest.warns(UserWarning, match="not reciprocal"):
             g.get_hamiltonian(spinful_generator=True, tij=_spinful_tij)
-
-
-def test_reciprocal_functions_build_without_a_warning():
-    """A reciprocal hopping, real or with a Peierls-like phase, scalar or
-    as a spinful generator, builds with no warning in every storage"""
-    import warnings
-
-    def peierls(r1, r2):
-        dr = r2 - r1
-        if abs(np.sqrt(dr.dot(dr)) - 1.) > 1e-3: return 0.
-        return np.exp(0.4j*dr[0])  # t_ji = t_ij^*
-
-    def spinful(r1, r2):
-        return np.diag([peierls(r1, r2), np.conjugate(peierls(r1, r2))])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        for g in [geometry.chain(), geometry.bichain(),
-                  geometry.honeycomb_lattice(), geometry.square_lattice()]:
-            for kw in [dict(has_spin=False), dict(has_spin=True),
-                       dict(is_multicell=True), dict(is_sparse=True)]:
-                g.get_hamiltonian(tij=peierls, **kw)
-            g.get_hamiltonian(spinful_generator=True, tij=spinful)

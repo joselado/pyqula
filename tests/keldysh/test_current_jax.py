@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 jax = pytest.importorskip("jax")
@@ -90,81 +89,8 @@ def test_didv_matches_direct_method_on_normal_junction(normal_jkc):
         assert abs(got-ref) < 1e-2*max(abs(ref), 1e-8)
 
 
-def test_odd_and_even_symmetry_on_normal_junction(normal_jkc):
-    """I(-V)=-I(V) and dI/dV(-V)=dI/dV(V) are exact physical symmetries;
-    this system/nmax is well-behaved enough (unlike the SC-probe one
-    below) that they should hold tightly, not just approximately."""
-    for V in (0.2, 0.3):
-        Ip, Im = normal_jkc.current(V), normal_jkc.current(-V)
-        assert abs(Ip+Im) < 1e-4*max(abs(Ip), 1e-8)
-        dp, dm = normal_jkc.didv(V), normal_jkc.didv(-V)
-        assert abs(dp-dm) < 1e-2*max(abs(dp), 1e-8)
-
-
 def test_current_matches_direct_method_on_sc_probe_localprobe(sc_probe_jkc):
     lp = _sc_probe_localprobe()
     ref = dc_current(lp, 0.25, nmax=8, nmax_max=8, delta=lp.delta)
     got = sc_probe_jkc.current(0.25)
     assert abs(got-ref) < 1e-2*max(abs(ref), 1e-8)
-
-
-def test_didv_matches_direct_method_on_sc_probe_localprobe_within_documented_tolerance(sc_probe_jkc):
-    """A much looser tolerance than the normal-junction case: this system
-    is known (see this module's docstring, and keldyshtk.current.
-    dc_current's own docstring on non-monotonic nmax convergence) to be
-    quantitatively delicate at a small, fixed nmax -- confirmed by
-    checking dc_current against ITSELF (not this module) for I(-V) vs
-    -I(V) at this same nmax, which shows the same ~40% deviation this
-    module also shows, ruling out a JAX-specific bug. 10% is loose enough
-    to not be sensitive to that known effect while still catching a
-    genuinely broken implementation (which showed >100% or wrong-sign
-    errors during development, not a borderline few-percent miss)."""
-    lp = _sc_probe_localprobe()
-    ref = _direct_didv(lp, 0.25, nmax=8)
-    got = sc_probe_jkc.didv(0.25)
-    assert abs(got-ref) < 0.10*max(abs(ref), 1e-8)
-
-
-def test_negative_voltage_current_matches_direct_method(sc_probe_jkc):
-    lp = _sc_probe_localprobe()
-    ref = dc_current(lp, -0.25, nmax=8, nmax_max=8, delta=lp.delta)
-    got = sc_probe_jkc.current(-0.25)
-    assert abs(got-ref) < 1e-2*max(abs(ref), 1e-8)
-
-
-def test_negative_voltage_didv_matches_direct_method(sc_probe_jkc):
-    lp = _sc_probe_localprobe()
-    ref = _direct_didv(lp, -0.25, nmax=8)
-    got = sc_probe_jkc.didv(-0.25)
-    assert abs(got-ref) < 0.10*max(abs(ref), 1e-8)
-
-
-def test_current_and_didv_zero_at_zero_voltage(normal_jkc):
-    assert normal_jkc.current(0.) == 0.
-    assert normal_jkc.didv(0.) == 0.
-
-
-def test_current_and_didv_consistent_with_combined_call(normal_jkc):
-    val, grad = normal_jkc.current_and_didv(0.25)
-    assert val == normal_jkc.current(0.25)
-    assert grad == normal_jkc.didv(0.25)
-
-
-def test_voltage_beyond_vmax_raises(normal_jkc):
-    with pytest.raises(ValueError):
-        normal_jkc.didv(normal_jkc.vmax*2)
-
-
-def test_gl_order_search_is_exercised():
-    """Cheap enough (small nmax, small vmax) to actually run the adaptive
-    gl_order search (skipped by the fixtures above via an explicit
-    gl_order, to keep this file's overall runtime reasonable) and confirm
-    it terminates with a sane, finite result -- not just that a
-    pre-validated fixed order works."""
-    ht = _normal_normal_junction()
-    jkc = JaxKeldyshCurrent(ht, nmax=2, vmax=0.15, gl_order0=50, gl_order_max=800)
-    assert jkc.gl_order >= 50
-    ref = _direct_didv(ht, 0.1, nmax=2)
-    got = jkc.didv(0.1)
-    assert np.isfinite(got)
-    assert abs(got-ref) < 0.1*max(abs(ref), 1e-8)

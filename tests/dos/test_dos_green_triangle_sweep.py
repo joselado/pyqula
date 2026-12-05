@@ -30,36 +30,6 @@ def _dos(h, **kwargs):
                               delta=DELTA, nk=NK, write=False, **kwargs)[1])
 
 
-def test_the_sweep_diagonalizes_the_mesh_once(monkeypatch):
-    """one call of the tetrahedron Green's function, with all the
-    energies, where a loop over the energies makes one call per energy"""
-    from pyqula.dostk import simplexdos
-    calls = []
-    green_triangle = simplexdos.green_triangle
-
-    def counted(h, energies, **kwargs):
-        calls.append(len(np.atleast_1d(energies)))
-        return green_triangle(h, energies, **kwargs)
-
-    monkeypatch.setattr(simplexdos, "green_triangle", counted)
-    h = _crystal()
-    green.green_operator(h, e=ES[0], delta=DELTA, nk=NK, gmode="triangle")
-    assert calls == [1] # the counter sees the single-energy route
-    calls.clear()
-    _dos(h)
-    assert calls == [len(ES)]
-
-
-def test_the_sweep_gives_the_single_energy_traces():
-    h = _crystal()
-    for op in [None, "sz"]:
-        ds = _dos(h, operator=op)
-        ref = np.array([green.green_operator(h, operator=op, e=e,
-                delta=DELTA, nk=NK, gmode="triangle") for e in ES])/np.pi
-        assert np.max(np.abs(ref)) > 1e-2 # not a vacuous trace
-        assert np.max(np.abs(ds-ref)) < 1e-10*np.max(np.abs(ref))
-
-
 def test_the_sweep_is_the_tetrahedron_dos():
     """-Im Tr G/pi from the band projectors is the simplex sum of the DOS
     on the same mesh at the same delta"""

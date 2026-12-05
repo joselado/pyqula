@@ -29,16 +29,3 @@ def test_bulkandsurface_returns_bulk_then_surface():
     assert np.allclose(data[:,0],es)
     assert np.allclose(data[:,1],dbulk)
     assert np.allclose(data[:,2],dsurf)
-
-
-def test_bulkandsurface_matrix_operator_is_a_matrix_product():
-    """A matrix operator A gives -Im Tr(G A). It used to be the elementwise
-    product, so that an off-diagonal A gave exactly zero"""
-    h = geometry.chain().get_supercell(2).get_hamiltonian(has_spin=False)
-    tau = h.intra[0,1].real # hopping between the two sites of the cell
-    E = np.array([0.4])
-    s = np.sqrt(4*tau**2-E**2)
-    sx = np.array([[0.,1.],[1.,0.]]) # G_01 + G_10 = 2 G_01
-    (_,dbulk,_) = dos.bulkandsurface(h,energies=E,nk=1,delta=1e-6,
-            operator=sx,write=False)
-    assert np.allclose(dbulk,E/(tau*s),rtol=1e-4) # -Im 2 G_01

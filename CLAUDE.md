@@ -108,8 +108,8 @@ case. When a measured whole-suite run at four threads gets close to 30 minutes, 
 redundant tests before adding new ones. The maintainer added the same day that a new test
 can replace an old one: "in certain cases it could even make sense to replace one test by
 a new one in case we do some development in which such a replacement would cover both
-things". So when a new test of a development also covers what an existing test checks, the old
-one can be removed.
+things". So when a new test of a development also covers what an existing test checks,
+the old one can be removed.
 
 `tests/<topic>/test_*.py` asserts a physical or numerical invariant (a self-consistent
 result that does not depend on the random initial guess, two independent code paths
@@ -121,12 +121,13 @@ agreeing to tolerance), not a recorded number. `pyproject.toml` puts `src` on
 output file left in the working directory can seed another test; build paths to repository
 files from `__file__`.
 
-The suite collects **6106 tests** (`pytest tests --collect-only -q`). The slowest
-individual tests (SCF and RPA, jax Newton solvers, Keldysh transport) run 10 to 25 s
-each. The whole suite takes about 50 minutes at four threads on a six-core workstation,
-the last measurement, taken on 1 December 2026; `tests/scf` and `tests/keldysh` are the
-two longest folders. `tests/examples`, added after that measurement, takes 12 more minutes. With numba held to two threads the four tests that compare thread
-counts fail with "The number of threads must be between 1 and 2", which is the cap and
+The suite collects **1272 tests** (`pytest tests --collect-only -q`, which also reports the
+88 vendored qutecipy cases its conftest deselects). The slowest individual tests (chi on
+the simplex mesh, the KPM Fermi level, the triangle SHG, the KPM array filling) run 40 to
+65 s each. The whole suite takes about 18 minutes at four threads on a six-core
+workstation, measured on an idle machine on 5 December 2026 after the reduction;
+`tests/scf`, `tests/chi` and `tests/keldysh` are the longest folders. With numba held to
+two threads the tests that compare thread counts fail with "The number of threads must be between 1 and 2", which is the cap and
 not the code. A timing taken while other jobs run is meaningless. When tailing a running suite,
 pytest writes its progress without a newline until a 72-character line fills, so
 `tail -c` on a redirected log shows the same stale chunk for minutes and a healthy run
@@ -136,10 +137,12 @@ looks stalled.
 organized by dimensionality (`0d/ 1d/ 2d/ 3d/`) and by topic (`transport/`,
 `embedding/`, `wannier/`, `classicalspin/`, `latticegas/`, `kondolattice/` and others).
 Grep there for an example of a feature before implementing anything from scratch.
-`tests/examples/test_examples_run.py` (marked `slow`) runs every example that
-`tests/examples/examples_status.tsv` lists as `run`, the ones that take under 5 s, and
-fails on an example with no row in that list; the rows `fails` are examples that raise
-today.
+`tests/examples/test_examples_run.py` (marked `slow`) runs the 15 examples that
+`tests/examples/examples_status.tsv` lists as `smoke`, one or two per topic folder, and
+fails on an example with no row in that list. With `PYQULA_FULL_SUITE=1` it also runs the
+rows `run`, every example that takes under 5 s, which is the sweep to do before a release;
+the same switch runs the whole vendored suite of `tests/qutecipy`. The rows `fails` are
+examples that raise today.
 
 ## Architecture
 

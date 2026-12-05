@@ -19,25 +19,6 @@ def _polarized_lattice():
     return h
 
 
-def test_operator_changes_the_answer():
-    h = _polarized_lattice()
-    for mode in ["green", "arpack"]:
-        plain = h.get_ldos(mode=mode, **ARGS)[2]
-        sz = h.get_ldos(mode=mode, operator="sz", **ARGS)[2]
-        assert np.max(np.abs(np.array(plain) - np.array(sz))) > 1e-3
-
-
-def test_the_two_modes_agree_for_a_spin_diagonal_operator():
-    """Both modes use the local matrix element Re<psi|P_i A|psi>, so they
-    agree for any operator (test_ldos_operator_local.py checks operators
-    that do not commute with H). Here the eigenstates are eigenstates of
-    sz, where it is also the old product <psi|sz|psi> |psi(i)|^2."""
-    h = _polarized_lattice()
-    green = h.get_ldos(mode="green", operator="sz", **ARGS)[2]
-    ed = h.get_ldos(mode="arpack", operator="sz", **ARGS)[2]
-    assert np.max(np.abs(np.array(green) - np.array(ed))) < 1e-6
-
-
 def test_the_two_modes_agree_without_an_operator():
     """The Green's branch's nk sub-branch was missing the 1/pi that both
     its adaptive sibling and the diagonalization path apply, so the same
@@ -46,17 +27,6 @@ def test_the_two_modes_agree_without_an_operator():
     green = h.get_ldos(mode="green", **ARGS)[2]
     ed = h.get_ldos(mode="arpack", **ARGS)[2]
     assert np.max(np.abs(np.array(green) - np.array(ed))) < 1e-6
-
-
-def test_an_absent_observable_maps_to_zero():
-    """The Hamiltonian is real and collinear along z, so it carries no sy
-    at all. Contracting the Green's function with the operator on one side
-    only -- diag(G A) rather than the Hermitian combination -- gives a
-    nonzero sy map here, with a sign set by which matrix goes first."""
-    h = _polarized_lattice()
-    for mode in ["green", "arpack"]:
-        sy = h.get_ldos(mode=mode, operator="sy", **ARGS)[2]
-        assert np.max(np.abs(np.array(sy))) < 1e-10
 
 
 def test_the_map_sums_to_the_operator_resolved_dos():

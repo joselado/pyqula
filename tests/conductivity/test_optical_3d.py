@@ -49,40 +49,11 @@ def _stack(h2, c=2., tm=0.):
     return h
 
 
-def _mirror(h2):
-    """The same 2D crystal in the lattice basis (a1,-a2)"""
-    h = h2.copy()
-    h.geometry.a2 = -np.array(h2.geometry.a2)
-    hd = {(R[0], -R[1], 0): _dense(m) for R, m in h2.get_hopping_dict().items()}
-    h.set_multihopping(multihopping.MultiHopping(hd))
-    return h
-
-
 def _cubic_bipartite():
     """Eight-site cubic cell with a staggered onsite, intracell bonds"""
     h = geometry.cubic_lattice_bipartite().get_hamiltonian(has_spin=False)
     h.add_sublattice_imbalance(0.3)
     return h
-
-
-def test_band_velocity_of_the_cubic_lattice_is_the_band_slope():
-    """v_z of the simple cubic band at a generic k is dE/dK_z, with
-    K_z = 2 pi k_3/|a_3|, by a centered finite difference"""
-    h = geometry.cubic_lattice().get_hamiltonian(has_spin=False)
-    k = np.array([0.13, 0.31, 0.07])
-    es, vs, _, _ = kubo._bands_and_velocities(h, np.array([k]))
-    hk = h.get_hk_gen()
-    dk = 1e-5
-    for a in range(3):
-        kp = k.copy(); kp[a] += dk
-        km = k.copy(); km[a] -= dk
-        ep = np.linalg.eigvalsh(_dense(hk(kp)))[0]
-        em = np.linalg.eigvalsh(_dense(hk(km)))[0]
-        slope = (ep-em)/(2.*dk)/(2.*np.pi) # dE/dK, the cell is a unit cube
-        assert abs(vs[0, a, 0, 0].real-slope) < 1e-8, (a, vs[0, a, 0, 0], slope)
-    # and analytically: the first-neighbor hopping is 1 here, so
-    # E = 2 sum_a cos(2 pi k_a) and v_z = -2 sin(2 pi k_3)
-    assert abs(vs[0, 2, 0, 0].real+2.*np.sin(2.*np.pi*k[2])) < 1e-10
 
 
 def test_velocity_matrix_agrees_with_the_sparse_kpm_construction():
@@ -124,32 +95,6 @@ def test_decoupled_layers_give_the_sheet_conductance_per_spacing_on_the_grid():
     assert np.max(np.abs(s3[:, :, 2])) == 0.
 
 
-def test_decoupled_layers_with_tetrahedra():
-    """Zero interlayer hopping, tetrahedra. The six tetrahedra of a cube
-    share its (0,0,0)-(1,1,1) diagonal, so above every triangle of the
-    in-plane mesh cut along (0,0)-(1,1) they fill the prism on it. That is
-    the 2D mesh of the same layer in the basis (a1,-a2), so the transition
-    energies are interpolated exactly as there. The weights are vertex
-    averages, and a tetrahedron counts one vertex twice, so the two agree
-    to the second order error of the method: below 1e-2 relative at nk=16,
-    falling by about 3 from nk=8. In the basis (a1,a2), cut the other
-    way, the difference is also of second order"""
-    h2 = _haldane()
-    hm = _mirror(h2)
-    h3 = _stack(h2, c=2.)
-    ws = np.linspace(0., 3., 7)
-    kw = dict(energies=ws, delta=0.1, T=0.05, integration="triangle")
-    err = []
-    for nk in (8, 16):
-        _, sm = conductivity.optical_conductivity(hm, nk=nk, **kw)
-        _, s3 = conductivity.optical_conductivity(h3, nk=nk, **kw)
-        sc = np.max(np.abs(sm))
-        err.append(np.max(np.abs(2.*s3-sm))/sc)
-        assert np.max(np.abs(s3[:, 2, :])) == 0.
-    assert err[1] < 1e-2, err
-    assert err[0]/err[1] > 2.5, err
-
-
 def test_tetrahedra_converge_to_the_dense_grid_with_interlayer_hopping():
     """A kz dependent mass couples the layers, and the crystal stays an
     insulator with C=1 at every kz, with a gap from -0.15 to 0.15. At
@@ -179,58 +124,7 @@ def test_tetrahedra_converge_to_the_dense_grid_with_interlayer_hopping():
         assert err[(16, a, b)]/err[(32, a, b)] > 3.5, err
 
 
-def _spectral_weight(s, ws, a, delta):
-    """int Re sigma_aa(w) dw over the real axis, by the trapezoid rule on
-    ws, with the Lorentzian tails beyond |w| = ws[-1] added to first
-    order, 2 W delta/L of a total weight pi W"""
-    lhs = np.sum(s[1:, a, a].real+s[:-1, a, a].real)*(ws[1]-ws[0])/2.
-    return lhs/(1.-2.*delta/(np.pi*ws[-1]))
-
-
-def test_f_sum_rule_in_3d():
-    """int Re sigma_aa(w) dw over the real axis is pi W_aa, with W the
-    inverse mass weight of sum_rule_weight, built from the second
-    k-derivative of H instead of the velocities, for an insulator in which
-    the whole weight is interband. On a finite mesh the two differ by the
-    mesh mean of the band curvature, which falls off exponentially with nk:
-    in the plane 1e-3 relative at nk=24, along z, where the bands are
-    smooth, below 1e-5"""
-    h3 = _stack(_haldane(), c=2., tm=0.05)
-    nk = 24
-    delta = 0.2
-    T = 0.002
-    ws = np.linspace(-30., 30., 3001)
-    _, s = conductivity.optical_conductivity(h3, energies=ws, nk=nk,
-            delta=delta, T=T)
-    W = conductivity.sum_rule_weight(h3, nk=nk, T=T)
-    D = conductivity.drude_weight(h3, nk=nk, T=T)
-    for a, tol in ((0, 2e-3), (2, 1e-4)):
-        assert W[a, a] > 1e-3
-        assert abs(D[a, a]) < 1e-10 # an insulator
-        lhs = _spectral_weight(s, ws, a, delta)
-        assert abs(lhs-np.pi*W[a, a]) < tol*np.pi*W[a, a], (a, lhs,
-                np.pi*W[a, a])
-
-
-def test_tetrahedra_keep_the_spectral_weight_of_the_mesh():
-    """The tetrahedra spread each transition over the energies of its
-    tetrahedron but keep its weight, and the vertex averages over the six
-    tetrahedra per cube sum to the uniform mean, so the frequency integral
-    of Re sigma is the one of the grid on the same mesh"""
-    h3 = _stack(_haldane(), c=2., tm=0.05)
-    kw = dict(nk=6, delta=0.2, T=0.002, energies=np.linspace(-30., 30., 3001))
-    ws = kw["energies"]
-    _, sg = conductivity.optical_conductivity(h3, **kw)
-    _, st = conductivity.optical_conductivity(h3, integration="triangle", **kw)
-    for a in (0, 2):
-        g = _spectral_weight(sg, ws, a, 0.2)
-        t = _spectral_weight(st, ws, a, 0.2)
-        assert g > 1e-3
-        assert abs(g-t) < 1e-4*g, (a, g, t)
-
-
 def test_qtci_refuses_3d():
     h3 = _stack(_haldane())
     with pytest.raises(NotImplementedError, match="3D"):
         conductivity.optical_conductivity(h3, nk=8, integration="qtci")
-

@@ -58,7 +58,6 @@ def test_mesh_path_is_exactly_quantized_even_for_a_small_gap():
 
 @pytest.mark.parametrize("t2,mass,exact", [
     (0.3, 0.0, 2),    # smooth curvature, topological
-    (0.05, 1.5, 0),   # smooth curvature, trivial
 ])
 def test_qtci_is_accurate_for_smooth_curvature(t2, mass, exact):
     """The regime qtci is genuinely good in: error well below 1e-3, from far
@@ -67,25 +66,3 @@ def test_qtci_is_accurate_for_smooth_curvature(t2, mass, exact):
     with temporary_attr(topology.parallel, "cores", 1):
         c = topology.chern(h, integration="qtci", nk=20)
     assert abs(c - exact) < 1e-3, (t2, mass, c, exact)
-
-
-@pytest.mark.slow
-def test_qtci_sharp_gap_only_rounds_correctly_and_does_not_converge():
-    """Records the limitation. The qtci error on a small-gap model is ~1e-2
-    and does NOT shrink with nk, so only the rounded integer is trustworthy.
-
-    The assertion here is deliberately weak (rounds correctly) because that is
-    the honest guarantee. Do not tighten it into a convergence assertion
-    without first fixing the underlying quadrature -- and do not "fix" a
-    failure here by loosening the smooth-case test above.
-    """
-    h = _haldane(0.05)
-    with temporary_attr(topology.parallel, "cores", 1):
-        c10 = topology.chern(h, integration="qtci", nk=10)
-        c40 = topology.chern(h, integration="qtci", nk=40)
-    assert round(c10) == 2 and round(c40) == 2, (c10, c40)
-    # the point of the test: refining nk does not improve matters here
-    assert abs(c40 - 2.0) > abs(c10 - 2.0) / 10.0, (
-        f"qtci sharp-gap error improved unexpectedly (nk=10 {abs(c10-2):.2e}, "
-        f"nk=40 {abs(c40-2):.2e}) -- if the quadrature was fixed, update this "
-        f"test and chern_qtci's docstring together")

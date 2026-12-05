@@ -14,11 +14,6 @@ import pytest
 
 from pyqula import geometry
 from pyqula import heterostructures
-from pyqula.operators import get_electron, get_hole
-
-
-def _tauz(h):
-    return np.array((get_electron(h) - get_hole(h)).todense())
 
 
 def _normal_chain():
@@ -38,20 +33,7 @@ def test_normal_junction_does_not_depend_on_nmax():
     assert max(I) - min(I) < 1e-9*abs(I[0])
 
 
-def test_central_region_does_not_depend_on_nmax():
-    """the dense Floquet inversion of a junction with a detuned dot"""
-    h = _normal_chain()
-    hc = h.copy()
-    hc.intra = hc.intra + 0.5*_tauz(h)
-    HT = heterostructures.build(h.copy(), h.copy(), central=[hc])
-    HT.set_coupling(0.6)
-    HT.delta = 1e-3
-    I = [HT.get_dc_current(0.3, fixed_nmax=n, quadrature="fixed")
-         for n in (1, 6)]
-    assert abs(I[1] - I[0]) < 1e-9*abs(I[0])
-
-
-@pytest.mark.parametrize("voltage", [0.3, -0.3])
+@pytest.mark.parametrize("voltage", [0.3])
 def test_insulating_junction_has_no_current_against_the_bias(voltage):
     """two-site cell with onsite +-0.3, a gap of 0.6 around zero, biased
     by 0.3 inside it"""

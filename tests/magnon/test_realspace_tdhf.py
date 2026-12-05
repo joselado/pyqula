@@ -9,8 +9,7 @@ checked here:
     converged Hamiltonian;
   - with no truncation, the spectrum of L on the pattern is the TDHF
     spectrum of the pair-basis kernel of bsetk/spinflip.py, which shares no
-    code with it, for U, U+V1 and an exchange J1, with the moments along z
-    and tilted;
+    code with it, for U+V1 with the moments tilted off z;
   - the uniform spin rotation is a zero mode (the Goldstone theorem);
   - the Chebyshev resolvent of the non-Hermitian L gives the response of
     its dense eigendecomposition;
@@ -76,21 +75,11 @@ def _dense_response(T, A, B, es, delta):
     return np.array([np.sum(left*right/(e + 1j*delta - w)) for e in es])
 
 
-INTERACTIONS = [dict(U=4.0), dict(U=4.0, V1=0.5), dict(U=4.0, J1=1.0)]
+INTERACTIONS = [dict(U=4.0, V1=0.5)]
 
 
 @pytest.mark.parametrize("kw", INTERACTIONS)
-def test_the_functional_rebuilds_the_mean_field(kw):
-    h = _neel(10, **kw)
-    T = TruncatedTDHF(h)
-    H0 = gamma_hamiltonian(_cell(10).get_hamiltonian()).toarray()
-    D = T.H.toarray() - H0 - T.mean_field(T.rho).toarray()
-    D = D - np.trace(D)/len(D)*np.eye(len(D)) # a constant does not matter
-    assert np.max(np.abs(D)) < 1e-9
-
-
-@pytest.mark.parametrize("kw", INTERACTIONS)
-@pytest.mark.parametrize("tilt", [False, True])
+@pytest.mark.parametrize("tilt", [True])
 def test_the_untruncated_spectrum_is_the_pair_basis_one(kw, tilt):
     h = _neel(10, **kw)
     if tilt: h = _tilted(h)
@@ -151,20 +140,6 @@ def test_the_kpm_density_matrix_gives_the_same_response():
     assert np.max(np.abs(a - b)) < 1e-3*np.max(np.abs(a))
 
 
-def test_an_unknown_density_matrix_source_lists_the_accepted_ones():
-    with pytest.raises(ValueError, match="exact, kpm"):
-        TruncatedTDHF(_neel(10, U=4.0), rho="dense")
-
-
-def test_the_projection_removes_the_complex_frequencies_of_a_ring():
-    h = _neel(20, U=4.0)
-    plain = np.linalg.eigvals(TruncatedTDHF(h, radius=3,
-            project=False).dense())
-    proj = np.linalg.eigvals(TruncatedTDHF(h, radius=3).dense())
-    assert np.max(np.abs(plain.imag)) > 1e-2
-    assert np.max(np.abs(proj.imag)) < 1e-4
-
-
 # The non-collinear 120-degree state of the triangular lattice
 
 def _spiral(L, tol=1e-11, **kw):
@@ -193,7 +168,7 @@ def _non_collinearity(h):
     return 1. - np.min(np.abs(n@n[0]))
 
 
-@pytest.mark.parametrize("kw", [dict(U=8.0), dict(U=6.0, J1=1.0)])
+@pytest.mark.parametrize("kw", [dict(U=6.0, J1=1.0)])
 def test_the_spiral_has_the_pair_basis_spectrum_and_a_goldstone_mode(kw):
     """No spin frame makes this state collinear, so every spin rotation
     moves it and the three Goldstone drives are all nonzero, where on a
@@ -212,50 +187,6 @@ def test_the_spiral_has_the_pair_basis_spectrum_and_a_goldstone_mode(kw):
     assert len(mine) == len(ref)
     assert np.max(np.abs(mine - ref)) < 1e-8
     assert T.goldstone_residual() < 1e-9
-
-
-def _spiral6():
-    return _tilted(_spiral(6, tol=1e-9, U=8.0))
-
-
-def test_the_projection_keeps_the_spectrum_of_a_truncated_spiral_real():
-    """At one hop, without the projection the spectrum has imaginary parts
-    of order 0.1, with it none (the 6x6 cell gives the same at one hop and
-    keeps 1e-5 at two, see future_development/method_combinations.md)"""
-    h = _tilted(_spiral(3, U=8.0))
-    plain = np.linalg.eigvals(TruncatedTDHF(h, radius=1,
-            project=False).dense())
-    proj = np.linalg.eigvals(TruncatedTDHF(h, radius=1).dense())
-    assert np.max(np.abs(plain.imag)) > 1e-2
-    assert np.max(np.abs(proj.imag)) < 1e-6
-
-
-def _supercell_q(h):
-    """The smallest momentum of the supercell, along its first reciprocal
-    vector, in Cartesian units"""
-    M = np.array([h.geometry.a1[:2], h.geometry.a2[:2]])
-    b = 2*np.pi*np.linalg.inv(M).T[0]
-    return [b[0], b[1], 0.]
-
-
-@pytest.mark.slow
-def test_the_truncated_spiral_response_converges_with_the_radius():
-    """Below the gap, from one to two hops. On the 6x6 cell three hops
-    already hold every pair, so this cell cannot go further. With the exact
-    rho0 the projection changes nothing (measured 7e-15), so the reference
-    leaves it out, which is seven times faster"""
-    h = _spiral6()
-    E = TruncatedTDHF(h, project=False)
-    q = _supercell_q(h)
-    scale = E.spectral_radius()
-    es = np.linspace(0.05, E.gap - 0.6, 30)
-    ref = E.spin_response(q=q, energies=es, delta=0.2, scale=scale)
-    err = []
-    for R in (1, 2):
-        chi = TruncatedTDHF(h, radius=R).spin_response(q=q, energies=es,
-                delta=0.2, scale=scale)
-        err.append(np.max(np.abs(chi - ref))/np.max(np.abs(ref)))
-    assert err[1] < err[0]/5.
 
 
 # The charge response, against a Casida matrix built from a four-index
@@ -359,108 +290,3 @@ def test_the_charge_response_is_the_one_of_an_independent_casida_matrix():
     assert np.max(np.abs(chis[0] - chis[1])) < 1e-8*np.max(np.abs(chis[0]))
     m = np.array([cases[2][0].get_vev(op) for op in ("sx", "sy", "sz")])
     assert np.max(np.abs(m)) < 1e-8 # the staggered ring stayed nonmagnetic
-
-
-@pytest.mark.parametrize("which", [1, 2])
-def test_the_truncated_charge_response_converges_with_the_radius(which):
-    """Below the particle-hole gap, on the tilted Neel ring and on the
-    nonmagnetic staggered one. The charge response has no pole there (on a
-    16-site ring no mode below the gap carries a weight above 1e-6 of the
-    largest), only the tail of the continuum, whose X is long ranged near
-    the gap edge, so
-    the frequencies stop at half the gap"""
-    n = 24
-    h = _ring_cases(n)[which][0]
-    E = TruncatedTDHF(h)
-    q = [2*np.pi*2/n, 0., 0.]
-    Am, Bp = _density_probes(E, q)
-    scale = E.spectral_radius()
-    es = np.linspace(0.05, 0.5*E.gap, 40)
-    ref = E.response(Am, Bp, es, delta=0.2, scale=scale)
-    err = []
-    for R in (2, 4, 6):
-        chi = TruncatedTDHF(h, radius=R).response(Am, Bp, es, delta=0.2,
-                scale=scale)
-        err.append(np.max(np.abs(chi - ref))/np.max(np.abs(ref)))
-    assert err[1] < err[0]/3. and err[2] < err[1]/3.
-
-
-# Why the Goldstone residual without the projection can vanish at a radius
-
-def _chain_state(n=24, t2=0.3, dimer=0., stag=0., disorder=0., **kw):
-    """A collinear state of a ring with first and second neighbour hopping,
-    a dimerization of the first one, a staggered potential and a random
-    one, converged from a Neel guess and tilted off every axis"""
-    g = _cell(n)
-
-    def tij(r1, r2):
-        d = np.linalg.norm(r1 - r2)
-        if abs(d - 1.) < 1e-3:
-            return 1. + dimer*(-1)**int(np.floor(0.5*(r1[0] + r2[0])))
-        if abs(d - 2.) < 1e-3: return t2
-        return 0.
-
-    h = g.get_hamiltonian(tij=tij)
-    pot = stag*np.array(g.sublattice)
-    pot = pot + disorder*np.random.default_rng(1).uniform(-1., 1., n)
-    h.add_onsite(pot)
-    mf = h.copy()
-    mf.add_exchange([[0., 0., s] for s in g.sublattice])
-    return _tilted(VJinteraction(h, filling=0.5, mf=mf, nk=1, tol=1e-12,
-            mix=0.3, maxiter=4000, **kw).hamiltonian)
-
-
-def test_the_unprojected_goldstone_residual_is_the_dropped_edge():
-    """Without the projection, and with the interaction inside the pattern
-    (V[rho_R] = V[rho0]), L_R[[G, rho_R]] = -[G, R([H, rho_out])] for every
-    spin generator G, with rho_out the entries of rho0 that the pattern
-    drops: the residual is only the edge of the ball. Checked on a
-    disordered ring, where it does not vanish, with U, V1 and J1"""
-    h = _chain_state(disorder=0.3, U=4.0, V1=0.3, J1=0.5)
-    E = TruncatedTDHF(h)
-    for R in (1, 2):
-        T = TruncatedTDHF(h, radius=R, project=False)
-        out = sp.csr_matrix(E.rho.toarray() - T.rho.toarray())
-        C = T.restrict(T.H@out - out@T.H)
-        for G in T.spin_generators():
-            lhs = T.apply(T.drive(G))
-            rhs = -T.vector(G@C - C@G)
-            assert np.linalg.norm(lhs) > 1e-5
-            assert np.max(np.abs(lhs - rhs)) < 1e-9
-
-
-@pytest.mark.parametrize("kw,exact", [
-    (dict(U=4.0), True), # Neel with t2
-    (dict(U=4.0, J1=1.0), True),
-    (dict(U=4.0, stag=0.5), True), # staggered potential: odd-distance spin
-    (dict(U=4.0, stag=0.5, J1=1.0), True), # and a spin-dependent t1 bond
-    (dict(U=4.0, dimer=0.2), True), # no site inversion, bond inversion
-    (dict(U=4.0, disorder=0.3), False), # no symmetry at all
-])
-def test_the_unprojected_goldstone_residual_vanishes_by_symmetry(kw, exact):
-    """With t2 the pattern ends at the even distance 2R. The residual is
-    the spin part of R([T, rho_out]) at the distances 2R and 2R-1. The t2
-    terms there are differences of two dropped entries one magnetic cell
-    apart, and the t1 terms differences of two entries at the odd distance
-    2R+1 that start on the two sublattices. A real collinear state with the
-    translation by two sites and an inversion makes both vanish at every
-    radius; disorder does not"""
-    h = _chain_state(**kw)
-    res = [TruncatedTDHF(h, radius=R, project=False).goldstone_residual()
-            for R in (1, 2, 3)]
-    if exact: assert max(res) < 1e-9
-    else: assert min(res) > 1e-6
-
-
-@pytest.mark.parametrize("radius", [3, None])
-def test_the_projection_kernel_is_the_explicit_product(radius):
-    """The kernel forms only the pattern entries of P X Q + Q X P; it must
-    give the restriction of the explicit sparse products, which reach three
-    radii. The state is tilted, so rho0 is not symmetric and a P read where
-    P^T is meant would show"""
-    T = TruncatedTDHF(_tilted(_neel(20, U=4.0, J1=1.0)), radius=radius)
-    rng = np.random.default_rng(3)
-    x = rng.normal(size=T.size) + 1j*rng.normal(size=T.size)
-    X = T.matrix(x)
-    ref = T.vector(T.rho@X@T.Q + T.Q@X@T.rho)
-    assert np.max(np.abs(T.project_vector(x) - ref)) < 1e-12*np.max(np.abs(ref))

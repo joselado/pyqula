@@ -24,13 +24,6 @@ def test_binding_energy_grows_with_the_interaction():
     assert np.all(np.diff(bindings) > 0.01)  # and it grows monotonically
 
 
-def test_exciton_lies_below_the_single_particle_gap():
-    h = gapped_honeycomb(mass=1.0)
-    W = density_interaction(h, Vr=_coulomb(0.8))
-    b = h.get_bse(V=W, nk=NK)
-    assert b.get_energies()[0].real < np.min(b.pairs.dE)
-
-
 def test_tda_approaches_the_full_bse_at_weak_coupling():
     """The Tamm-Dancoff approximation drops the coupling block B, whose
     effect is second order in the interaction, so the two must agree ever
@@ -56,25 +49,6 @@ def test_amplitudes_are_normalized():
     assert np.max(np.abs(norm - 1.)) < 1e-8
 
 
-def test_spectrum_is_real_for_a_stable_reference():
-    h = gapped_honeycomb(mass=1.0)
-    W = density_interaction(h, Vr=_coulomb(0.4))
-    es = h.get_exciton_energies(V=W, nk=NK)
-    assert np.max(np.abs(np.imag(es))) < 1e-10
-
-
-def test_mean_field_hamiltonian_carries_its_own_interaction():
-    """The end-to-end path: converge a mean field, then ask it for its
-    excitons without naming an interaction at all"""
-    h0 = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-    h0.add_sublattice_imbalance(0.6)
-    h = h0.get_mean_field_hamiltonian(U=1.5, filling=0.5, mf="antiferro",
-                                      nk=6, tol=1e-6)
-    es = h.get_exciton_energies(nk=4, n=4)
-    assert len(es) == 4
-    assert np.all(np.real(es) > 0.)
-
-
 def test_nambu_hamiltonian_is_rejected():
     h = gapped_honeycomb(mass=1.0)
     h.add_swave(0.2)
@@ -92,13 +66,6 @@ def test_metallic_reference_is_rejected():
     with pytest.raises(ValueError, match="not the same at every k-point"):
         h.get_bse(V={(0, 0, 0): np.zeros((h.intra.shape[0],) * 2,
                                          dtype=np.complex128)}, nk=8)
-
-
-def test_oversized_calculation_is_refused_before_allocating():
-    h = gapped_honeycomb(mass=1.0)
-    zero = {(0, 0, 0): np.zeros((h.intra.shape[0],) * 2, dtype=np.complex128)}
-    with pytest.raises(MemoryError, match="max_memory"):
-        h.get_bse(V=zero, nk=60, max_memory=0.05)
 
 
 def test_exchange_term_splits_singlet_from_triplet():

@@ -31,11 +31,3 @@ def test_dos_is_the_periodic_k_average():
     ref = np.mean([ht.generate(k).get_coupled_central_dos(energy=0.3)
                        for k in ks])
     assert np.isclose(ds[0], ref, rtol=1e-10)
-
-
-def test_dos_default_energies_are_those_of_a_1d_junction():
-    h = geometry.chain().get_hamiltonian(has_spin=False)
-    (e1, _) = heterostructures.build(h, h).get_dos(write=False)
-    (e2, ds) = _junction().get_dos(nk=1, write=False)
-    assert np.allclose(e1, e2)
-    assert len(ds) == len(e2)

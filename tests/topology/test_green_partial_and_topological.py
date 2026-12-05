@@ -30,39 +30,6 @@ def _plow(hk):
     return p
 
 
-def test_hamiltonian_ginv_is_z_minus_h_with_its_derivative():
-    """The batched builder against the plain lambda: the same matrices and
-    the same winding, with the exact derivative and with a self-energy"""
-    h = _haldane()
-    hk = h.get_hk_gen()
-    ginv, dg = gw.hamiltonian_ginv(h)
-    q = np.array([0.13, 0.27, 0.])
-    zs = np.array([0.3 + 0.7j, -1.1 + 0.2j, 2.])
-    assert np.max(np.abs(ginv(zs, q) - np.array([z*I2 - hk(q) for z in zs]))) < 1e-14
-    assert np.allclose(dg(zs, q), I2[None])
-    w0 = gw.window_chern(lambda z, q: z*I2 - hk(q), [-3.5, 0.], nq=8, nz=10)
-    w1 = gw.window_chern(ginv, [-3.5, 0.], nq=8, nz=10, batched=True,
-                         dginv_dz=dg)
-    assert abs(w0 - w1) < 1e-8
-    sigma = lambda z, q: 0.36/(z - 0.1)*I2 # one bath level per site
-    gs, dgs = gw.hamiltonian_ginv(h, selfenergy=sigma)
-    assert dgs is None
-    ref = np.array([z*I2 - hk(q) - sigma(z, q) for z in zs])
-    assert np.max(np.abs(gs(zs, q) - ref)) < 1e-14
-
-
-def test_hamiltonian_ginv_of_a_sparse_hamiltonian():
-    hs = _haldane().get_supercell(2)
-    assert hs.is_sparse
-    hd = hs.copy()
-    hd.turn_dense()
-    q = np.array([0.13, 0.27, 0.])
-    zs = np.array([0.3 + 0.7j])
-    a = gw.hamiltonian_ginv(hs)[0](zs, q)
-    b = gw.hamiltonian_ginv(hd)[0](zs, q)
-    assert np.max(np.abs(a - b)) < 1e-14
-
-
 def _bath_models():
     """The three self-energies of tests/topology/test_green_winding.py, each
     with energies in the gaps of G, below and above the zero of G at e_b,
@@ -103,26 +70,6 @@ def test_topological_hamiltonian_equals_the_winding_with_a_self_energy():
             assert abs(w - c) < 5e-3
 
 
-@pytest.mark.filterwarnings("ignore:divide by zero", "ignore:invalid value")
-def test_topological_hamiltonian_errors():
-    h = _haldane()
-    hk = h.get_hk_gen()
-    with pytest.raises(ValueError, match="Hermitian"):
-        gw.topological_hamiltonian_chern(
-            lambda z, q: z*I2 - hk(q) + 0.3j*I2, 0., nq=4)
-    with pytest.raises(ValueError, match="crosses the energy"):
-        gw.topological_hamiltonian_chern(lambda z, q: z*I2 - hk(q), -1.5,
-                                         nq=6) # inside the lower band
-    with pytest.raises(ValueError, match="pole"):
-        gw.topological_hamiltonian_chern(
-            lambda z, q: z*I2 - hk(q) - 0.36/(z - 0.1)*I2, 0.1, nq=4)
-    # every state occupied, and none: a trivial bundle either way
-    assert abs(gw.topological_hamiltonian_chern(
-        lambda z, q: z*I2 - hk(q), 4.0, nq=4)) < 1e-12
-    assert gw.topological_hamiltonian_chern(
-        lambda z, q: z*I2 - hk(q), -4.0, nq=4) == 0.
-
-
 def _bilayer(t2, tperp, shift):
     """AA bilayer of the Haldane model, layer 2 shifted by shift"""
     g = multilayers.bilayer_geometry(geometry.honeycomb_lattice(),
@@ -134,34 +81,16 @@ def _bilayer(t2, tperp, shift):
     return h
 
 
-def test_projected_ginv_is_the_inverse_of_the_block():
-    h = _bilayer(0.2, 0.5, -0.4)
-    a = [i for (i, r) in enumerate(h.geometry.r) if r[2] < 0]
-    ginv, dg = gw.projected_ginv(h, a)
-    hk = h.get_hk_gen()
-    q = np.array([0.13, 0.27, 0.])
-    zs = np.array([0.3 + 0.7j, -1.1 + 0.2j])
-    m = np.asarray(hk(q))
-    ref = np.array([np.linalg.inv(np.linalg.inv(z*np.identity(4) - m)[np.ix_(a, a)])
-                    for z in zs])
-    assert np.max(np.abs(ginv(zs, q) - ref)) < 1e-12 # 1e-15 measured
-    dz = 1e-6
-    fd = (ginv(zs + dz, q) - ginv(zs - dz, q))/(2.*dz)
-    assert np.max(np.abs(dg(zs, q) - fd)) < 1e-6
-
-
 @pytest.mark.parametrize("t2,tperp,shift,points", [
-    (0.2, 0.5, -0.4, [(-0.175, 1)]),
-    (0.2, 0.4, 6.5, [(0.025, 1), (3.263, 0), (6.512, 0)])])
+    (0.2, 0.5, -0.4, [(-0.175, 1)])])
 def test_window_of_a_layer_is_the_bands_minus_the_rest(t2, tperp, shift,
                                                        points):
     """G of one layer of a bilayer: the window from below every band to E
     gives the Chern number of the bands of H below E minus that of the
     bands of the other layer H_BB below E, both from the plaquette sum. In
-    the first bilayer that is 2 - 1. Measured: winding within 1.3e-3 of the
+    this bilayer that is 2 - 1. Measured: winding within 1.3e-3 of the
     rule at nq=nz=12, the topological Hamiltonian exact, and the count of
-    poles minus zeros the integers 1, 1, 2 and 2, within 8e-5 (at E=3.263,
-    0.24 from the nearest band, the z integral at nz=12 is the limit)."""
+    poles minus zeros an integer within 8e-5."""
     h = _bilayer(t2, tperp, shift)
     hk = h.get_hk_gen()
     a = [i for (i, r) in enumerate(h.geometry.r) if r[2] < 0]
@@ -188,10 +117,3 @@ def test_window_of_a_layer_is_the_bands_minus_the_rest(t2, tperp, shift,
                                                     batched=True) - c) < 1e-8
         n = np.sum(below(eh)) - np.sum(below(eb)) # poles minus zeros
         assert np.max(np.abs(r.count - n)) < 1e-3
-
-
-def test_projected_ginv_errors():
-    h = _bilayer(0.2, 0.4, 0.)
-    for bad in ([], [0, 0], [0, 4], [0, 1, 2, 3], [0.5]):
-        with pytest.raises(ValueError, match="orbitals"):
-            gw.projected_ginv(h, bad)

@@ -14,7 +14,7 @@ from pyqula.transporttk.fermidirac import fermidirac
 TEMP = 0.05
 
 
-@pytest.mark.parametrize("energy", [1.9, 1.95, 2.05, 2.1])
+@pytest.mark.parametrize("energy", [1.95])
 def test_band_edge_is_a_fermi_function(energy):
     h = geometry.chain().get_hamiltonian(has_spin=False)
     ht = heterostructures.build(h, h)

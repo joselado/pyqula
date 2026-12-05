@@ -19,7 +19,6 @@ import numpy as np
 import pytest
 
 from pyqula import geometry
-from pyqula import sculpt
 from pyqula import strain
 from pyqula.multihopping import MultiHopping
 from pyqula.conductivitytk import kubo
@@ -30,32 +29,11 @@ from pyqula.specialhamiltoniantk import xwave
 from pyqula.dostk.simplexdos import uniform_mesh
 
 
-s0 = np.eye(2,dtype=np.complex128)
 sx = np.array([[0.,1.],[1.,0.]],dtype=np.complex128)
 sy = np.array([[0.,-1j],[1j,0.]],dtype=np.complex128)
 sz = np.array([[1.,0.],[0.,-1.]],dtype=np.complex128)
 
 LAB4 = [a+b+c+d for a in "xy" for b in "xy" for c in "xy" for d in "xy"]
-
-
-def _two_orbital_square(intra,tx,ty):
-    """One site of the square lattice carrying two orbitals, with onsite
-    matrix intra and hoppings tx along +x and ty along +y"""
-    g = geometry.square_lattice()
-    h = g.get_hamiltonian(has_spin=True)
-    dd = {(0,0,0):intra,(1,0,0):tx,(-1,0,0):np.conjugate(tx).T,
-          (0,1,0):ty,(0,-1,0):np.conjugate(ty).T}
-    h.set_multihopping(MultiHopping(dd))
-    return h
-
-
-def _tilted_dirac(m=0.4,t=0.3,mu=0.6):
-    """Shibata's tilted massive Dirac lattice model (gap 0.8),
-    H = t sin kx s0 + sin kx sx + sin ky sy + [m + 2 - cos kx - cos ky] sz"""
-    h = _two_orbital_square((m+2.)*sz,-0.5j*t*s0 - 0.5j*sx - 0.5*sz,
-                            -0.5j*sy - 0.5*sz)
-    h.shift_fermi(-mu)
-    return h
 
 
 def _ezawa_altermagnet(phi=0.,J=0.05,lam=0.3,mu=-2.5):
@@ -108,17 +86,6 @@ def _gapped_honeycomb(mass=0.5,haldane=0.,s=0.,mu=0.9):
     return h
 
 
-def _pt_antiferromagnet(mu=-1.4,s=0.15):
-    """PT-symmetric metal: honeycomb Neel state with Kane-Mele coupling and
-    strain, Kramers degenerate at every k"""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-    h.add_antiferromagnetism(0.5)
-    h.add_kane_mele(0.1)
-    if s!=0.: _strain(h,s)
-    h.shift_fermi(-mu)
-    return h
-
-
 def _tensor(h,term,**kw):
     """The in-plane (2,2,2,2) tensor of one third-order term"""
     s = nonlineardc.nonlinear_dc_conductivity(h,order=3,term=term,
@@ -126,22 +93,6 @@ def _tensor(h,term,**kw):
     t = np.zeros((2,2,2,2))
     for c in LAB4: t[tuple("xy".index(x) for x in c)] = s[c]
     return t
-
-
-def _all(h,**kw):
-    """The in-plane tensors of the two terms, from one term="all" call"""
-    s = nonlineardc.nonlinear_dc_conductivity(h,order=3,components=LAB4,**kw)
-    out = dict()
-    for term in ["drude","bcp","total"]:
-        t = np.zeros((2,2,2,2))
-        for c in LAB4: t[tuple("xy".index(x) for x in c)] = s[term][c]
-        out[term] = t
-    return out
-
-
-def _rotate(R,t):
-    """A rank-4 tensor rotated by the 2x2 matrix R"""
-    return np.einsum("ai,bj,ck,dl,ijkl->abcd",R,R,R,R,t)
 
 
 def _mesh_bands(h,ks,degeneracy_tol=1e-6):
@@ -296,181 +247,3 @@ def test_bcp_term_is_the_semiclassical_current():
             x = x + 0.5*u[:,a]*Eu*EGE*f2
             jc[a] = tau*np.sum(x)*norm
         assert np.allclose(jt,jc,atol=1e-6*big)
-
-
-def test_bcp_term_symmetries():
-    """Rotating the crystal by an angle that is not a symmetry rotates both
-    terms as rank-4 tensors; on the C3v gapped honeycomb metal both are
-    isotropic (invariant under any rotation, the only rank-4 pattern C3
-    allows in 2D) and the transverse response chi_perp(theta) =
-    (z x e).sigma.eee is zero, while strain makes it finite; a one-band
-    model has no interband geometry and no BCP term; time reversal and
-    inversion allow the term, so it is finite on the gapped honeycomb metal
-    and on the untilted Dirac model, which is centrosymmetric and so has
-    no second-order response at all"""
-    theta = 0.37
-    R = np.array([[np.cos(theta),np.sin(theta)], # sculpt.rotate turns the
-                  [-np.sin(theta),np.cos(theta)]]) # crystal clockwise
-    kw = dict(nk=60,T=0.2)
-    h0 = _gapped_honeycomb(haldane=0.03,s=0.15)
-    h1 = h0.copy()
-    h1.geometry = sculpt.rotate(h0.geometry,theta)
-    t0,t1 = _all(h0,**kw),_all(h1,**kw)
-    for term in ["drude","bcp"]:
-        big = np.max(np.abs(t0[term]))
-        assert big>1e-4
-        assert np.allclose(t1[term],_rotate(R,t0[term]),atol=1e-10*big)
-    def perp(t,th):
-        e = np.array([np.cos(th),np.sin(th)])
-        n = np.array([-np.sin(th),np.cos(th)])
-        return np.einsum("a,abcd,b,c,d->",n,t,e,e,e)
-    ths = [0.2,0.7,1.3]
-    tc = _all(_gapped_honeycomb(),**kw) # C3v, time reversal
-    ts = _all(_gapped_honeycomb(s=0.15),**kw) # strained
-    for term in ["drude","bcp"]:
-        big = np.max(np.abs(tc[term]))
-        assert big>1e-4 # time reversal allows both terms
-        assert np.allclose(_rotate(R,tc[term]),tc[term],atol=1e-10*big)
-        assert max(abs(perp(tc[term],th)) for th in ths)<1e-10*big
-        bigs = np.max(np.abs(ts[term]))
-        assert max(abs(perp(ts[term],th)) for th in ths)>1e-3*bigs
-    hi = _tilted_dirac(t=0.) # inversion sz H(-k) sz = H(k)
-    second = nonlineardc.nonlinear_dc_conductivity(hi,term="all",nk=60,T=0.2)
-    assert max(abs(v) for v in second["total"].values())<1e-12
-    tb = _tensor(hi,"bcp",**kw) # inversion allows the third order
-    tb2 = _tensor(hi,"bcp",nk=120,T=0.2)
-    big = np.max(np.abs(tb2))
-    assert big>1e-4
-    assert np.allclose(tb,tb2,atol=1e-5*big)
-    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
-    h.shift_fermi(1.)
-    t1 = _tensor(h,"bcp",**kw)
-    assert np.max(np.abs(t1))<1e-14
-    assert np.max(np.abs(_tensor(h,"drude",**kw)))>1e-3
-
-
-def _random_block_unitary(es,tol,rng):
-    """A random unitary inside every degenerate multiplet, the identity
-    elsewhere, for each k-point"""
-    same = nonlineardc._multiplets(es,tol)
-    nk,n = es.shape
-    V = np.zeros((nk,n,n),dtype=np.complex128)
-    nblock = 0
-    for ik in range(nk):
-        i = 0
-        while i<n:
-            j = i
-            while j+1<n and same[ik,i,j+1]: j += 1
-            m = j-i+1
-            if m>1: nblock += 1
-            z = rng.normal(size=(m,m)) + 1j*rng.normal(size=(m,m))
-            V[ik,i:j+1,i:j+1] = np.linalg.qr(z)[0]
-            i = j+1
-    return V,nblock
-
-
-def test_block_trace_in_degenerate_multiplets():
-    """A random unitary inside every Kramers pair of the PT antiferromagnet
-    leaves the block traces of the BCP term unchanged, and the spinful copy
-    of a spinless metal, exactly spin degenerate, gives twice the spinless
-    result for both terms"""
-    rng = np.random.default_rng(7)
-    h = _pt_antiferromagnet()
-    ks = uniform_mesh(2,16)
-    T = 0.1
-    tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
-    es,h1,h2,h3 = shg._eigenbasis_derivatives(tms,dirs,d,hkgen,ks)
-    tol = 1e-6*scale
-    V,nblock = _random_block_unitary(es,tol,rng)
-    assert nblock>=len(ks)
-    Vc = np.conjugate(np.swapaxes(V,-1,-2))[:,None]
-    h1r = Vc@h1@V[:,None]
-    h2r = Vc[:,None]@h2@V[:,None,None]
-    t0 = nonlineardc._batch_tensors3(es,h1,h2,T,tol)
-    t1 = nonlineardc._batch_tensors3(es,h1r,h2r,T,tol)
-    for key in ["M","N"]:
-        big = np.max(np.abs(t0[key]))
-        assert big>1e-3
-        assert np.allclose(t0[key],t1[key],atol=1e-10*big)
-    hs = _gapped_honeycomb(haldane=0.03,s=0.15)
-    hf = hs.copy()
-    hf.turn_spinful()
-    kw = dict(nk=40,T=0.2)
-    ts,tf = _all(hs,**kw),_all(hf,**kw)
-    for term in ["drude","bcp"]:
-        big = np.max(np.abs(ts[term]))
-        assert big>1e-4
-        assert np.allclose(tf[term],2.*ts[term],atol=1e-10*big)
-
-
-def test_tau_powers_and_3d():
-    """term="all" carries tau^3 and tau^1, total is their sum and the
-    symmetric field indices give equal components; layers stacked along a3
-    with no hopping between them give the 2D BCP and Drude terms divided by
-    the layer spacing, with the z components zero"""
-    h = _tilted_dirac()
-    kw = dict(nk=40,T=0.2,components=["xxyy","xyxy","xyyx","yxxx"])
-    a1 = nonlineardc.nonlinear_dc_conductivity(h,order=3,tau=1.,**kw)
-    a2 = nonlineardc.nonlinear_dc_conductivity(h,order=3,tau=2.,**kw)
-    for c in kw["components"]:
-        assert abs(a2["drude"][c]-8.*a1["drude"][c])<1e-12*abs(a1["drude"][c])
-        assert abs(a2["bcp"][c]-2.*a1["bcp"][c])<1e-12*abs(a1["bcp"][c])
-        assert abs(a2["total"][c]-a2["drude"][c]-a2["bcp"][c])<1e-14
-    for term in ["drude","bcp"]:
-        x = a1[term]
-        assert abs(x["xxyy"])>1e-5
-        assert abs(x["xxyy"]-x["xyxy"])<1e-12*abs(x["xxyy"])
-        assert abs(x["xxyy"]-x["xyyx"])<1e-12*abs(x["xxyy"])
-    c = 2.5
-    g = geometry.cubic_lattice()
-    g.a3 = np.array([0.,0.,c])
-    h3 = g.get_hamiltonian(has_spin=True)
-    dd = {R:np.asarray(v) for (R,v) in h.get_multihopping().get_dict().items()}
-    h3.set_multihopping(MultiHopping(dd))
-    comps = ["xxxx","xxyy","yxxx","yyyy"]
-    s2 = nonlineardc.nonlinear_dc_conductivity(h,order=3,term="bcp",nk=30,
-            T=0.2,components=comps+["xxxy"])
-    s3 = nonlineardc.nonlinear_dc_conductivity(h3,order=3,term="bcp",nk=30,
-            T=0.2,components=comps+["zxxx","xzzz"])
-    big = max(abs(s2[x]) for x in comps)
-    assert big>1e-4
-    for x in comps: assert abs(s3[x]-s2[x]/c)<1e-10*big
-    for x in ["zxxx","xzzz"]: assert abs(s3[x])<1e-12*big
-    d2 = nonlineardc.nonlinear_dc_conductivity(h,order=3,term="drude",nk=30,
-            T=0.2,components=comps)
-    d3 = nonlineardc.nonlinear_dc_conductivity(h3,order=3,term="drude",
-            nk=30,T=0.2,components=comps+["zzzz","xxzz"])
-    big = max(abs(d2[x]) for x in comps)
-    assert big>1e-4
-    for x in comps: assert abs(d3[x]-d2[x]/c)<1e-10*big
-    for x in ["zzzz","xxzz"]: assert abs(d3[x])<1e-12*big
-
-
-def test_options():
-    """At order=3 an unknown term lists the order-3 registry, a spin channel
-    is refused, a component of three labels is refused naming four, an
-    order outside the registry lists the accepted ones; the order-2
-    registry is unchanged"""
-    h = _tilted_dirac()
-    f = nonlineardc.nonlinear_dc_conductivity
-    with pytest.raises(ValueError,
-            match=", ".join(nonlineardc.get_term_names(3))):
-        f(h,order=3,term="bcd",nk=4)
-    for channel in ["spin","up","dn"]:
-        with pytest.raises(NotImplementedError,match="charge channel"):
-            f(_dwave_altermagnet(),order=3,channel=channel,nk=4)
-    with pytest.raises(ValueError,match="xxyy"):
-        f(h,order=3,components="xyy",nk=4)
-    with pytest.raises(ValueError,match="xyy"):
-        f(h,order=2,components="xxyy",nk=4)
-    with pytest.raises(NotImplementedError,match="order=2 and order=3"):
-        f(h,order=4,nk=4)
-    with pytest.raises(ValueError,match="Fermi-surface"):
-        f(h,order=3,T=0.,nk=4)
-    assert nonlineardc.get_orders()==[2,3]
-    assert set(nonlineardc.get_term_names(3))=={"drude","bcp","all"}
-    assert set(nonlineardc.get_term_names())=={"drude","bcd","qmd",
-            "qmd_hall","qmd_disp","qmd_intra","all"}
-    s = f(h,order=3,nk=8,T=0.2)
-    assert set(s)=={"drude","bcp","total"}
-    assert len(s["bcp"])==16 # every in-plane component

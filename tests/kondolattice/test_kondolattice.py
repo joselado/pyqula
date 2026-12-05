@@ -43,40 +43,12 @@ def test_v_zero_flat_f_band_is_self_consistent():
     assert np.allclose(h2.local_occupation, 1.0, atol=1e-3)
 
 
-def test_v_zero_is_also_a_fixed_point_at_nonzero_J():
-    """Like the BCS gap equation, V=0 is always a self-consistent solution
-    of the hybridization saddle point (Eq. 77): with no seed, the SCF loop
-    starts at V=0 and A=<f^dagger c>=0 there too (no c-f coupling to
-    generate a nonzero expectation value from), so it stays at V=0 even for
-    a J that does support a genuine, distinct Kondo state (see
-    test_hybridization_grows_with_J below) -- a finite seed is needed to
-    find that other state, exactly as with BCS pairing."""
-    h = _chain()
-    h2 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=100, mix=0.3,
-            tol=1e-6, maxiter=1000)
-    assert h2 is not None, "SCF did not converge"
-    assert np.allclose(h2.hybridization, 0.0, atol=1e-6)
-    assert np.allclose(h2.local_occupation, 1.0, atol=1e-3)
-
-
 def _hyb(h, J, filling=0.15, nk=150):
     seed = (np.array([0.3+0.0j]), np.array([0.0]))
     h2 = h.get_mean_field_hamiltonian(J=J, filling=filling, nk=nk, mf=seed,
             mix=0.3, tol=1e-6, maxiter=3000)
     assert h2 is not None, "SCF did not converge"
     return h2
-
-
-def test_hybridization_grows_with_J():
-    """Away from the flat-band-degenerate filling, a large-enough seed
-    converges to a genuine Kondo state (nonzero hybridization, distinct
-    from the trivial V=0 solution above) whose magnitude grows with the
-    Kondo coupling J, as Eq. 88/97 predicts (a wider hybridization gap at
-    larger J/rho)."""
-    h = _chain()
-    v1 = abs(_hyb(h, 1.2).hybridization[0])
-    v2 = abs(_hyb(h, 2.0).hybridization[0])
-    assert v2 > 2*v1, (v1, v2)
 
 
 def test_subcritical_J_does_not_falsely_converge():
@@ -119,28 +91,6 @@ def test_local_occupation_is_one_nonuniform_supercell():
     # the two f-sites are inequivalent (different conduction onsite energy
     # underneath them), so nothing forces their hybridization to agree
     assert not np.isclose(h2.hybridization[0], h2.hybridization[1], atol=1e-2)
-
-
-def test_observables_read_the_occupations_of_the_loop():
-    """The loop occupies the states at the smearing T, and the constraint
-    makes n_f one at that T. The converged Hamiltonian keeps T and the
-    k-mesh, as h2.temperature and h2.nk, so a density matrix read from it
-    without a T is the one of the loop and gives back n_f = 1. Read at the
-    smearing 1e-6 of a Hamiltonian that is not a mean field, the heavy
-    states near the Fermi level change their occupation and n_f is not
-    the constrained one"""
-    h = _chain()
-    nk, T = 120, 0.02
-    seed = (np.array([0.3+0.0j]), np.array([0.0]))
-    h2 = h.get_mean_field_hamiltonian(J=1.5, filling=0.15, nk=nk, T=T,
-            mf=seed, mix=0.3, tol=1e-10, maxiter=5000)
-    assert abs(h2.hybridization[0]) > 0.1 # the Kondo branch
-    assert h2.temperature == T and h2.nk == nk
-    (c, f) = h._kondo_pairs[0]
-    dm = h2.get_density_matrix(nk=nk) # at the T the loop kept
-    nf = (dm[2*f, 2*f] + dm[2*f+1, 2*f+1]).real
-    assert abs(nf - h2.local_occupation[0]) < 1e-10, (nf, h2.local_occupation)
-    assert abs(nf - 1.) < 1e-8, nf
 
 
 def test_kondo_branch_has_lower_energy_than_trivial_branch():

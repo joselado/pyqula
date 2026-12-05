@@ -14,7 +14,7 @@ def _onsite_spin_term(g, ms):
     return out
 
 
-@pytest.mark.parametrize("sparse", [False, True])
+@pytest.mark.parametrize("sparse", [True])
 def test_exchange_is_the_local_field_on_each_spin_block(sparse):
     """add_exchange, add_zeeman and add_antiferromagnetism build their
     block-diagonal term from coordinates in one pass, linear in the number
@@ -36,12 +36,3 @@ def test_exchange_is_the_local_field_on_each_spin_block(sparse):
     h = h0.copy(); h.add_antiferromagnetism(0.3)
     expected = _onsite_spin_term(g, [[0., 0., 0.3*s] for s in g.sublattice])
     assert np.max(np.abs(term(h) - expected)) < 1e-14
-
-
-def test_exchange_with_the_wrong_number_of_components_is_refused():
-    """A field with two components per site used to stop on an IndexError
-    inside the loop over sites; reshaped into a block-diagonal build it
-    could be read as a different field, so it is refused by name"""
-    from pyqula.magnetism import exchange_matrix
-    with pytest.raises(ValueError, match="three components"):
-        exchange_matrix(np.ones((3, 2)))

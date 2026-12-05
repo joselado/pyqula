@@ -54,26 +54,3 @@ def test_batch_kernel_survives_concurrent_calls_from_many_threads():
     for o in outs:
         arr = np.asarray(o[0] if isinstance(o, tuple) else o)
         assert np.all(np.isfinite(arr))
-
-
-def test_concurrent_results_match_the_serial_ones():
-    """The lock must serialize, not perturb: concurrent calls have to return
-    exactly what a plain serial call returns."""
-    intra, inter = _lead_matrices()
-    energies = np.linspace(-1.0, 1.0, 32)
-    delta = 1e-2
-
-    ref = green_renormalization_jit_batch(intra, inter, energies=energies,
-                                          delta=delta)
-    ref0 = np.asarray(ref[0] if isinstance(ref, tuple) else ref)
-
-    def call(_):
-        out = green_renormalization_jit_batch(intra, inter, energies=energies,
-                                              delta=delta)
-        return np.asarray(out[0] if isinstance(out, tuple) else out)
-
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        outs = list(ex.map(call, range(12)))
-
-    for o in outs:
-        assert np.allclose(o, ref0, rtol=0, atol=0), "concurrent result differs"

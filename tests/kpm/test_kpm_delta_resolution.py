@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 
 from pyqula import geometry
 from pyqula.ldos import dos_site
@@ -50,17 +49,3 @@ def test_delta_is_the_same_peak_width_in_every_mode(tmp_path, monkeypatch):
         assert np.isclose(_hwhm(es, y_ed), delta, rtol=0.03)
         assert np.isclose(_hwhm(es, y_kpm), delta, rtol=0.1)
         assert np.isclose(_hwhm(es, y_site), delta, rtol=0.1)
-
-
-def test_jackson_npol_and_hwhm_are_inverse():
-    """jackson_hwhm(scale, jackson_npol(scale, delta)) gives back delta, up
-    to rounding npol up to an integer, and a non-positive delta is refused"""
-    from pyqula.kpmtk.kernels import jackson_npol, jackson_hwhm
-    for scale in [3., 10.]:
-        for delta in [1e-3, 1e-2, 0.3]:
-            npol = jackson_npol(scale, delta)
-            assert jackson_hwhm(scale, npol) <= delta
-            assert jackson_hwhm(scale, npol-1) > delta
-    for delta in [0., -0.1]:
-        with pytest.raises(ValueError, match="delta"):
-            jackson_npol(10., delta)

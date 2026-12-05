@@ -65,14 +65,8 @@ def _bulk(h, c, L):
     return np.mean(np.array(c)[core])
 
 
-def test_the_operator_is_sigma_z_tau_z_in_the_unit_cell():
-    h = _helical_pwave(geometry.square_lattice(), -2.)
-    m = np.asarray(_sz_tz(h).get_matrix())
-    assert np.allclose(m, np.diag([1., -1., -1., 1.]))
-
-
 @pytest.mark.slow
-@pytest.mark.parametrize("mu", [-2., 2.])
+@pytest.mark.parametrize("mu", [-2.])
 def test_the_spin_sector_marker_of_a_flake_matches_k_space(mu):
     hk = _helical_pwave(geometry.square_lattice(), mu)
     ck = hk.get_chern(operator=_sz_tz(hk), nk=20)
@@ -94,13 +88,3 @@ def test_the_spin_sector_marker_of_a_flake_matches_k_space(mu):
     with pytest.raises(ValueError, match="does not commute"):
         topology.real_space_chern(h, operator=h.get_operator("sz"),
                 write=False)
-
-
-def test_the_spin_sector_marker_vanishes_outside_the_band():
-    """mu = -5 is below the band, a trivial superconductor in both routes"""
-    hk = _helical_pwave(geometry.square_lattice(), -5.)
-    assert abs(hk.get_chern(operator=_sz_tz(hk), nk=20)) < 1e-5
-    L = 12
-    h = _flake(L, -5.)
-    (_, c) = topology.real_space_chern(h, operator=_sz_tz(h), write=False)
-    assert abs(_bulk(h, c, L)) < 1e-3 # 4e-5 at L = 12

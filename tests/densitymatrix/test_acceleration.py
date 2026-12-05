@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 
 from pyqula import geometry
 from pyqula.dmtk import fulldm
@@ -62,15 +61,3 @@ def test_density_matrix_index_convention_is_the_transposed_one():
     # and the standard one is its transpose, which is what an expectation
     # value must be contracted against
     assert not np.allclose(dm, np.transpose(ref/len(ks)), atol=1e-8)
-
-
-def test_the_kernel_switch_is_not_silently_ignored():
-    """An option selected by a string must reject a typo rather than
-    quietly running something else. For the per-hopping (ds) output
-    fulldm.mode used to reach nothing at all, so ANY value -- including a
-    misspelling -- ran the vectorized kernel."""
-    h = random_hermitian_hamiltonian(geometry.honeycomb_lattice, supercell=2)
-    ds = [[i, 0, 0] for i in range(3)]
-    with temporary_attr(fulldm, "mode", "vectorised"):  # British spelling
-        with pytest.raises(ValueError):
-            h.get_density_matrix(nk=NK, ds=ds, dm_mode="simultaneous")

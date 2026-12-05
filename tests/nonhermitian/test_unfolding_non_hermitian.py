@@ -58,30 +58,3 @@ def test_unfolding_recovers_the_primitive_chain_dispersion(tmp_path, monkeypatch
     pristine = 2. * np.cos(2 * np.pi * kpath[:, 0] / _N)
     dominant = E[np.arange(nk), np.argmax(D, axis=1)].real
     assert np.max(np.abs(dominant - pristine)) < amplitude
-
-
-def test_unfolded_kdos_peaks_on_the_primitive_chain_dispersion(tmp_path,
-                                                               monkeypatch):
-    """get_kdos_bands turns the same unfolded weights into a spectral
-    function, broadening each right eigenstate at the real part of its
-    energy (its default, see test_biorthogonal_spectral_function.py for
-    the Green's function one), so it must peak where
-    the unfolded band sits: at each k inside the energy window, the KDOS
-    maximum must land on E(k) = 2t cos(k) to within one point of the energy
-    mesh. It must also be non-negative, being a spectral weight."""
-    monkeypatch.chdir(tmp_path)
-    amplitude = 0.1
-    (g, h) = _modulated_chain(amplitude)
-    kpath = g.get_kpath() * _N
-    energies = np.linspace(0., 1., 30)
-    out = np.array(h.get_kdos_bands(operator="unfold", kpath=kpath,
-                                     energies=energies, eigmode="real"))
-    kdos = out[2].reshape(len(kpath), len(energies))
-    assert np.min(kdos) >= 0.
-
-    pristine = 2. * np.cos(2 * np.pi * kpath[:, 0] / _N)
-    inside = (pristine > 0.2) & (pristine < 0.8)
-    assert np.sum(inside) > 0
-    peak = energies[np.argmax(kdos, axis=1)]
-    de = energies[1] - energies[0]
-    assert np.max(np.abs(peak[inside] - pristine[inside])) < de

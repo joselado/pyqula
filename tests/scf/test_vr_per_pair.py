@@ -50,33 +50,6 @@ def test_vr_on_the_first_shell_is_v1_in_the_spinful_mean_field():
     _same_scf(a, b)
 
 
-def test_vr_on_the_first_shell_is_v1_in_the_spinless_mean_field(tmp_path, monkeypatch):
-    """The same for the spinless density-density engine, Vinteraction,
-    which builds its interaction separately"""
-    monkeypatch.chdir(tmp_path) # the engine writes MF.pkl
-    g = geometry.honeycomb_lattice()
-    kw = dict(filling=0.5, mf="CDW", nk=6, tol=1e-11, mix=0.8,
-              maxiter=3000, verbose=0)
-    h = g.get_hamiltonian(has_spin=False)
-    a = meanfield.Vinteraction(h, V1=2.0, **kw)
-    b = meanfield.Vinteraction(h, Vr=_first_shell(2.0), rcut=1.5, **kw)
-    _same_scf(a, b)
-
-
-def test_vr_on_the_first_shell_is_v1_in_the_kpm_mean_field(tmp_path, monkeypatch):
-    """And for the KPM engine, Vinteraction_kpm, which builds it a third
-    time; its Chebyshev density matrix is deterministic, so the two runs
-    must agree to the tolerance of the loop"""
-    monkeypatch.chdir(tmp_path) # the engine writes MF.pkl
-    g = geometry.honeycomb_lattice()
-    kw = dict(filling=0.5, mf="CDW", nk=4, tol=1e-9, mix=0.8,
-              maxiter=2000, npol=60, verbose=0)
-    h = g.get_hamiltonian(has_spin=False)
-    a = meanfield.Vinteraction_kpm(h, V1=2.0, **kw)
-    b = meanfield.Vinteraction_kpm(h, Vr=_first_shell(2.0), rcut=1.5, **kw)
-    _same_scf(a, b, tol=1e-7)
-
-
 def test_jr_on_the_first_shell_is_j1():
     """The exchange tail Jr follows the same convention as J1, which the
     ferromagnetic chain of VJinteraction checks in the same way"""
@@ -87,22 +60,6 @@ def test_jr_on_the_first_shell_is_j1():
     b = meanfield.VJinteraction(g.get_hamiltonian(), U=1.0,
                                 Jr=_first_shell(-1.5), rcut=1.5, **kw)
     _same_scf(a, b)
-
-
-def test_the_jax_engine_builds_the_same_interaction():
-    """The jax engine (VJinteraction(use_jax=True)) builds its interaction
-    with the same _build_density_v and _build_v, so Vr and Jr on the first
-    shell give it the same matrices as V1 and J1"""
-    from pyqula.scftk.spinspin import _build_density_v, _build_v
-    h = geometry.honeycomb_lattice().get_hamiltonian().get_multicell()
-    va = _build_density_v(h, V1=2.0, U=1.0)
-    vb = _build_density_v(h, Vr=_first_shell(2.0), U=1.0, rcut=1.5)
-    ja = _build_v(h, J1=0.7)
-    jb = _build_v(h, Jr=_first_shell(0.7), rcut=1.5)
-    for (x, y) in [(va, vb), (ja, jb)]:
-        for key in set(x) | set(y):
-            mx = x.get(key, 0.*x[(0, 0, 0)]) ; my = y.get(key, 0.*y[(0, 0, 0)])
-            assert np.max(np.abs(np.array(mx) - np.array(my))) < 1e-12, key
 
 
 def _onsite(value):

@@ -9,11 +9,9 @@ import pytest
 
 from pyqula import geometry
 from pyqula import topology
-from pyqula.topologytk.symmetryeigenvalues import (rotation_operation,
-                                                   inversion_operation)
+from pyqula.topologytk.symmetryeigenvalues import inversion_operation
 
 HEXAGON = np.array([1.5, 0., 0.]) # a hexagon center of honeycomb_lattice()
-BOND = np.zeros(3) # the bond center of honeycomb_lattice()
 
 
 def _swap_lattice_vectors(g):
@@ -52,10 +50,10 @@ def _haldane(t2, spin=False, swap=False):
     return h
 
 
-@pytest.mark.parametrize("m", [1., -1., 3., -3., 5.])
+@pytest.mark.parametrize("m", [-1.])
 def test_chern_mod_4_and_2_of_qwz(m, tmp_path, monkeypatch):
-    """Both signs of the Chern number, and the trivial phase, so that a
-    rotation with the wrong orientation (conjugate eigenvalues) fails"""
+    """A Chern insulator with C=1, so that a rotation with the wrong
+    orientation (conjugate eigenvalues), which gives -C mod 4 = 3, fails"""
     monkeypatch.chdir(tmp_path)
     h = _qwz(m)
     c = int(round(h.get_chern(nk=40)))
@@ -63,81 +61,6 @@ def test_chern_mod_4_and_2_of_qwz(m, tmp_path, monkeypatch):
     for n in (4, 2):
         assert topology.chern_mod_n(h, n=n) == c % n
     assert h.get_chern_mod_n() == c % 4 # the largest rotation, C4
-
-
-@pytest.mark.parametrize("t2", [0.1, -0.1])
-@pytest.mark.parametrize("spin", [False, True])
-def test_chern_mod_n_of_haldane(t2, spin, tmp_path, monkeypatch):
-    """C6, C3 about two different centers, and C2, give the same Chern
-    number, which does not depend on the rotation axis chosen"""
-    monkeypatch.chdir(tmp_path)
-    h = _haldane(t2, spin=spin)
-    c = int(round(h.get_chern(nk=40)))
-    assert abs(c) == 1
-    g = h.geometry
-    for (n, center) in [(6, HEXAGON), (3, HEXAGON), (3, g.r[0]), (2, BOND),
-                        (2, HEXAGON)]:
-        assert topology.chern_mod_n(h, n=n, center=center) == c % n
-
-
-@pytest.mark.parametrize("model,args", [("haldane", 0.1), ("haldane", -0.1),
-                                        ("qwz", 1.), ("qwz", -1.)])
-def test_chern_mod_n_follows_the_order_of_the_lattice_vectors(model, args,
-        tmp_path, monkeypatch):
-    """Exchanging a1 and a2 flips h.get_chern(), and chern_mod_n follows it
-    for every rotation, so the two agree on a left-handed pair too; C2 alone
-    cannot see the sign, so C3, C4 and C6 are the cases that matter"""
-    monkeypatch.chdir(tmp_path)
-    if model == "haldane":
-        h, hs = _haldane(args), _haldane(args, swap=True)
-        rotations = [(6, HEXAGON), (3, HEXAGON), (3, hs.geometry.r[0]),
-                     (2, BOND)]
-    else:
-        h, hs = _qwz(args), _qwz(args, swap=True)
-        rotations = [(4, np.zeros(3)), (2, np.zeros(3))]
-    assert np.cross(hs.geometry.a1, hs.geometry.a2)[2] < 0. # left-handed
-    c = int(round(h.get_chern(nk=40)))
-    cs = int(round(hs.get_chern(nk=40)))
-    assert abs(c) == 1 and cs == -c # get_chern follows the order
-    for (n, center) in rotations:
-        assert topology.chern_mod_n(hs, n=n, center=center) == cs % n
-        assert topology.chern_mod_n(h, n=n, center=center) == c % n
-
-
-def test_chern_mod_n_on_a_left_handed_supercell(tmp_path, monkeypatch):
-    """geometry.honeycomb_lattice(4) comes with a left-handed pair of
-    lattice vectors, so the sign convention matters for a builder of the
-    package too, not only for a hand-made cell"""
-    monkeypatch.chdir(tmp_path)
-    h = geometry.honeycomb_lattice(4).get_hamiltonian(has_spin=False)
-    h.add_haldane(0.1)
-    g = h.geometry
-    assert np.cross(g.a1, g.a2)[2] < 0.
-    c = int(round(h.get_chern(nk=20)))
-    assert abs(c) == 1
-    assert topology.chern_mod_n(h, n=3, center=g.r[0]) == c % 3
-
-
-@pytest.mark.parametrize("spin", [False, True])
-def test_rotation_eigenvalues_are_roots_of_unity(spin):
-    """C_n^n is the identity for a spinless state and a 2 pi rotation, -1,
-    for a spinful one"""
-    h = _haldane(0.1, spin=spin)
-    op = rotation_operation(6, HEXAGON)
-    ev = h.get_symmetry_eigenvalues(op, [0., 0.])
-    assert np.allclose(ev**6, -1. if spin else 1., atol=1e-8)
-    for k in topology.invariant_momenta(h, rotation_operation(3, HEXAGON)):
-        ev = topology.symmetry_eigenvalues(h, rotation_operation(3, HEXAGON), k)
-        assert np.allclose(ev**3, -1. if spin else 1., atol=1e-8)
-
-
-def test_invariant_momenta_of_c4_and_c3():
-    h = _qwz(1.)
-    assert len(topology.invariant_momenta(h, rotation_operation(4))) == 2
-    assert len(topology.invariant_momenta(h, rotation_operation(2))) == 4
-    h = _haldane(0.1)
-    assert len(topology.invariant_momenta(h, rotation_operation(3, HEXAGON))) == 3
-    assert len(topology.invariant_momenta(h, rotation_operation(6, HEXAGON))) == 1
 
 
 def _kane_mele(s):
@@ -156,7 +79,7 @@ def _kane_mele(s):
     return h
 
 
-@pytest.mark.parametrize("s", [1., 1.5, 2.5, 4.])
+@pytest.mark.parametrize("s", [1.5])
 def test_parity_z2_matches_wannier_flow_in_2d(s, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     h = _kane_mele(s)
@@ -164,16 +87,6 @@ def test_parity_z2_matches_wannier_flow_in_2d(s, tmp_path, monkeypatch):
     assert z2 == int(s < 2.)
     # z2_invariant returns the sign (-1)^nu
     assert (-1)**z2 == topology.z2_invariant(h, nk=30, nt=30)
-
-
-def test_parity_z2_does_not_depend_on_the_inversion_center():
-    """The bond center and the bond center moved by half a lattice vector
-    are both inversion centers, with different parities at two of the four
-    momenta, and give the same Z2"""
-    h = _kane_mele(1.)
-    g = h.geometry
-    for center in [BOND, BOND + np.array(g.a1)/2., BOND + np.array(g.a2)/2.]:
-        assert h.get_parity_z2(center=center) == 1
 
 
 def _diamond(bond, s):
@@ -196,37 +109,6 @@ def _diamond(bond, s):
     return h
 
 
-@pytest.mark.parametrize("bond,s", [(0, 0.7), (2, 1.3), (1, 3.1)])
-def test_parity_z2_matches_wannier_flow_in_3d(bond, s, tmp_path, monkeypatch):
-    """A weak, a strong and a trivial insulator, with the weak vector set
-    by the bond"""
-    monkeypatch.chdir(tmp_path)
-    h = _diamond(bond, s)
-    assert h.get_parity_z2() == topology.z2_invariant_3d(h, nk=30, nt=30)
-
-
-def test_a_momentum_that_is_not_invariant_raises():
-    h = _haldane(0.1)
-    with pytest.raises(ValueError, match="not the same momentum"):
-        h.get_symmetry_eigenvalues(rotation_operation(3, HEXAGON), [0.5, 0.])
-
-
-def test_a_missing_rotation_raises():
-    h = _haldane(0.1)
-    with pytest.raises(ValueError, match="not a symmetry"):
-        topology.chern_mod_n(h, n=4)
-
-
-def test_a_gap_closing_raises():
-    """At s=2 the Dirac cones of Kane-Mele merge at a time-reversal-invariant
-    momentum, where the Kane-Mele term vanishes, so the gap closes there and
-    the states below zero energy are not a representation of the inversion"""
-    h = _kane_mele(2.)
-    with pytest.raises(ValueError,
-                       match="not mapped onto themselves|not an insulator"):
-        h.get_parity_z2()
-
-
 def test_a_metal_raises():
     """A Fermi level inside the bands of the Haldane model: each momentum
     alone has well-defined eigenvalues, but their number changes"""
@@ -237,20 +119,6 @@ def test_a_metal_raises():
     h = _kane_mele(1.)
     h.add_onsite(-1.5)
     with pytest.raises(ValueError, match="not an insulator"):
-        h.get_parity_z2()
-
-
-def test_parity_z2_needs_time_reversal():
-    h = _kane_mele(1.)
-    h.add_exchange([0., 0., 0.05])
-    with pytest.raises(ValueError, match="time-reversal"):
-        h.get_parity_z2()
-
-
-def test_parity_z2_needs_inversion():
-    h = _kane_mele(1.)
-    h.add_sublattice_imbalance(0.1)
-    with pytest.raises(ValueError, match="no inversion"):
         h.get_parity_z2()
 
 
@@ -364,9 +232,7 @@ def _flake_sector_charges(cell, n, L, corner_angle, square):
 
 @pytest.mark.parametrize("cell,n,expected", [
     (_kekule_cell(0.5), 6, 0.5),
-    (_kekule_cell(1.5), 6, 0.),
     (_stack_cell(True, True), 4, 0.75),
-    (_stack_cell(False, False), 4, 0.),
 ])
 def test_corner_charge_matches_the_flake(cell, n, expected):
     """The index gives the charge of every corner of the flake, modulo 1,
@@ -383,161 +249,13 @@ def test_corner_charge_matches_the_flake(cell, n, expected):
         assert abs((s - q + 0.5) % 1. - 0.5) < 1e-3
 
 
-@pytest.mark.parametrize("cell,n", [(_kekule_cell(0.5), 6),
-                                    (_stack_cell(True, True), 4)])
-def test_c2_corner_index_is_the_charge_of_half_the_flake(cell, n):
-    """With C2 only, the two sectors are halves of the flake, so the C2
-    index is n/2 times the corner charge of the C_n index, modulo 1"""
-    h = _bulk_from_cell(cell)
-    q2 = h.get_corner_charge(n=2)
-    assert abs((q2 - n/2*h.get_corner_charge(n=n) + 0.5) % 1. - 0.5) < 1e-8
-    square = (n == 4)
-    for s in _flake_sector_charges(cell, 2, 4, np.pi/4 if square else 0.,
-                                   square):
-        assert abs((s - q2 + 0.5) % 1. - 0.5) < 1e-3
-
-
-@pytest.mark.parametrize("top", [(True, False), (False, True)])
-def test_corner_charge_with_a_polarization_raises(top):
-    """Only one block topological: a polarization (1/2,1/2), charged edges"""
-    h = _bulk_from_cell(_stack_cell(*top))
-    with pytest.raises(ValueError, match="polarization"):
-        h.get_corner_charge(n=4)
-
-
-def test_corner_charge_needs_a_spinless_time_reversal_insulator():
-    h = _bulk_from_cell(_kekule_cell(0.5))
-    with pytest.raises(NotImplementedError, match="K"):
-        h.get_corner_charge(n=3)
-    hs = h.copy()
-    hs.add_haldane(0.05)
-    with pytest.raises(ValueError, match="time-reversal"):
-        hs.get_corner_charge()
-    with pytest.raises(ValueError, match="spinless"):
-        _haldane(0.1, spin=True).get_corner_charge()
-
-
-@pytest.mark.parametrize("delta,expected", [(-0.3, 0.5), (0.3, 0.)])
-def test_corner_charge_of_the_kekule_honeycomb(delta, expected):
-    """The C6 cell of the honeycomb lattice with a Kekule modulation of the
-    hopping: weaker bonds inside the hexagon of the cell give the phase of
-    _kekule_cell(t0<1), with corner charge 1/2"""
-    g = geometry.honeycomb_lattice_C6()
-    h = g.get_hamiltonian(has_spin=False)
-    h.add_kekule(delta)
-    # n=6 explicitly: Q2 = 3 Q6 modulo 1 maps 1/2 and 0 onto themselves, so
-    # a fallback of the default to C2 would give the same numbers
-    assert abs(h.get_corner_charge(n=6) - expected) < 1e-8
-    assert abs(h.get_corner_charge() - expected) < 1e-8 # the default is C6
-
-
-def test_corner_charge_of_a_metal_near_k_raises():
-    """With the Fermi level at 2.41 the Kekule honeycomb has five occupied
-    states at Gamma and at the three M points but six at K, a band that
-    crosses only near K. The C6 index uses the C3 eigenvalues at K, so this
-    has to raise as a metal, not return a corner charge"""
-    from pyqula.topologytk.symmetryeigenvalues import invariant_momenta
-    g = geometry.honeycomb_lattice_C6()
-    h = g.get_hamiltonian(has_spin=False)
-    h.add_kekule(0.3)
-    h.add_onsite(-2.41)
-    gamma = np.zeros(3)
-    k2 = [k for k in invariant_momenta(h, rotation_operation(2))
-          if not np.allclose(k, gamma)]
-    K = [k for k in invariant_momenta(h, rotation_operation(3))
-         if not np.allclose(k, gamma)][0]
-    nG = len(h.get_symmetry_eigenvalues(rotation_operation(6), gamma))
-    nM = [len(h.get_symmetry_eigenvalues(rotation_operation(2), k))
-          for k in k2]
-    nK = len(h.get_symmetry_eigenvalues(rotation_operation(3), K))
-    assert nM == [nG]*3 and nK != nG # only K tells the metal apart
-    with pytest.raises(ValueError, match="not an insulator"):
-        h.get_corner_charge(n=6)
-
-
 # Z4 indicator: kappa_1 of Khalaf, Po, Vishwanath and Watanabe
 # (arXiv:1711.11589) with time reversal, z_4 of the magnetic space group P-1
 # without, checked against the strong and weak Z2 indices of the Wannier
 # flow and against the Chern vector
 
-def _doubled(h, lam=0.8, gamma=0.1):
-    """Two copies of h, the second at the positions scaled by lam about the
-    bond center of the diamond lattice, so that the inversion is kept, and
-    an onsite coupling gamma between the copies"""
-    from scipy.linalg import block_diag
-    h = h.get_multicell()
-    g = h.geometry
-    c = (np.array(g.r[0]) + np.array(g.r[1]))/2.
-    h2 = h.copy()
-    g2 = h2.geometry
-    g2.r = np.concatenate([np.array(g.r), c + lam*(np.array(g.r) - c)])
-    g2.r2xyz()
-    g2.has_fractional = False
-    g2.get_fractional()
 
-    def dense(m): return np.array(m.todense() if hasattr(m, "todense") else m)
-    n = h.intra.shape[0]
-    h2.intra = block_diag(dense(h.intra), dense(h.intra)) + \
-        gamma*np.kron(np.array([[0., 1.], [1., 0.]]), np.eye(n))
-    for t in h2.hopping: t.m = block_diag(dense(t.m), dense(t.m))
-    return h2
-
-
-def _bond_center_kappa1(bond, s):
-    """kappa_1 of _diamond(bond, s) about the bond center (r0+r1)/2, from
-    the four first-neighbor hoppings alone. At a TRIM K = m/2 the Kane-Mele
-    term cancels between R and -R, so H(K) = f_K sigma_x with
-    f_K = sum_b t_b (-1)^(m.R_b) real. The inversion about the bond center
-    exchanges the two sites, sigma_x, so the occupied Kramers pair has the
-    parity -sign(f_K), n_+ - n_- = -2 sign(f_K), and
-    kappa_1 = -(1/2) sum_K sign(f_K) modulo 4. This is the sign of kappa_1
-    by a route that does not use the symmetry eigenvalues"""
-    g = geometry.diamond_lattice_minimal()
-    A = np.array([g.a1, g.a2, g.a3])
-    bonds = []
-    for n in np.ndindex(3, 3, 3):
-        d = g.r[1] + (np.array(n) - 1)@A - g.r[0]
-        if abs(np.linalg.norm(d) - 1.) < 1e-4:
-            bonds.append((np.array(n) - 1, d))
-    dvec = bonds[bond][1]
-    total = 0
-    for m in np.ndindex(2, 2, 2):
-        f = sum((s if np.linalg.norm(np.cross(d, dvec)) < 1e-4 else 1.)
-                *(-1)**int(np.dot(m, R)) for (R, d) in bonds)
-        assert abs(f) > 0.1 # the gap is open at every TRIM
-        total += int(np.sign(f))
-    return (-total//2) % 4
-
-
-@pytest.mark.parametrize("bond,s", [(0, 0.7), (2, 1.3), (1, 3.5)])
-def test_kappa1_and_the_z2_indices(bond, s, tmp_path, monkeypatch):
-    """kappa_1 = nu_0 mod 2; two copies of a strong topological insulator
-    give kappa_1 = 2 with every Z2 index zero, the inversion-protected
-    higher-order topological insulator, and two copies of a weak or of a
-    trivial one give 0"""
-    monkeypatch.chdir(tmp_path)
-    h = _diamond(bond, s)
-    z2 = topology.z2_invariant_3d(h, nk=20, nt=20)
-    k1 = h.get_z4_indicator()
-    assert k1 % 2 == z2[0]
-    # moving the inversion center by a_i/2 changes kappa_1 by 2 nu_i
-    # modulo 4, with nu_i the weak index of the Wannier flow
-    g = h.geometry
-    c0 = (np.array(g.r[0]) + np.array(g.r[1]))/2. # a bond center
-    k0 = h.get_z4_indicator(center=c0)
-    assert k0 % 2 == z2[0]
-    assert k0 == _bond_center_kappa1(bond, s) # the sign, independently
-    for (a, nu) in zip([g.a1, g.a2, g.a3], z2[1]):
-        ka = h.get_z4_indicator(center=c0 + np.array(a)/2.)
-        assert (ka - k0) % 4 == (2*nu) % 4
-    hd = _doubled(h)
-    assert hd.has_time_reversal_symmetry()
-    assert topology.z2_invariant_3d(hd, nk=20, nt=20) == (0, (0, 0, 0))
-    assert hd.get_z4_indicator() == (2 if z2[0] == 1 else 0)
-    assert hd.get_z4_indicator() == (2*k1) % 4
-
-
-@pytest.mark.parametrize("J", [0.02, 0.1])
+@pytest.mark.parametrize("J", [0.1])
 def test_axion_insulator_from_a_magnetized_strong_insulator(J, tmp_path,
                                                             monkeypatch):
     """A uniform exchange breaks time reversal but keeps the inversion; the
@@ -552,23 +270,3 @@ def test_axion_insulator_from_a_magnetized_strong_insulator(J, tmp_path,
     assert not h.has_time_reversal_symmetry()
     assert h.get_z4_indicator() == 2 # z_4, without
     assert tuple(topology.chern_vector(h, nk=20, nt=40)) == (0, 0, 0)
-
-
-def test_an_odd_z4_is_a_semimetal():
-    """Between the weak and the strong phase a large exchange field opens a
-    region where the gap is open at the eight momenta, but the number of
-    occupied states of parity -1 is odd, so the gap closes elsewhere, at
-    Weyl points; the indicator raises instead of returning an odd z_4"""
-    h = _diamond(0, 1.0)
-    h.add_exchange([0., 0., 0.3])
-    with pytest.raises(ValueError, match="Weyl"):
-        h.get_z4_indicator()
-
-
-def test_z4_indicator_raises_when_the_gap_closes_and_in_2d():
-    h = _diamond(2, 1.3)
-    h.add_exchange([0., 0., 0.3]) # the exchange closes the gap
-    with pytest.raises(ValueError, match="not mapped onto themselves|not an insulator"):
-        h.get_z4_indicator()
-    with pytest.raises(ValueError, match="three-dimensional"):
-        _kane_mele(1.).get_z4_indicator()

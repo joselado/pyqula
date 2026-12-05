@@ -35,29 +35,3 @@ def test_the_triangle_selfenergy_sweep_matches_one_energy_at_a_time():
                                             nsuper=1, gf_mode="triangle")
         assert np.max(np.abs(g1)) > 1e-2
         assert _close(g, g1) and _close(s, s1)
-
-
-def test_the_triangle_operator_trace_sweep_matches_one_energy_at_a_time():
-    h = _crystal()
-    for op in [None, "sz"]:
-        got = green.green_operator_batch(h, ES, operator=op, delta=DELTA,
-                                         nk=NK, gmode="triangle")
-        ref = [green.green_operator(h, operator=op, e=e, delta=DELTA, nk=NK,
-                                    gmode="triangle") for e in ES]
-        assert np.max(np.abs(ref)) > 1e-2 # not a vacuous trace
-        assert _close(got, ref)
-
-
-def test_the_other_modes_are_unchanged():
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    gs, ss = green.supercell_selfenergy_batch(h, ES[:3], delta=0.1, nk=6,
-                                              nsuper=2)
-    for (e, g, s) in zip(ES[:3], gs, ss):
-        g1, s1 = green.supercell_selfenergy(h, e=e, delta=0.1, nk=6,
-                                            nsuper=2)
-        assert np.max(np.abs(g-g1)) == 0. and np.max(np.abs(s-s1)) == 0.
-    got = green.green_operator_batch(h, ES[:3], delta=0.1, nk=6, gmode="full")
-    ref = [green.green_operator(h, e=e, delta=0.1, nk=6, gmode="full")
-           for e in ES[:3]]
-    assert np.max(np.abs(ref)) > 1e-2
-    assert np.max(np.abs(got-np.array(ref))) == 0.

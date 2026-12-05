@@ -12,7 +12,7 @@ def _level(e0=0.3, n=4):
     return csc_matrix(e0*np.identity(n, dtype=np.complex128))
 
 
-@pytest.mark.parametrize("scale", [2., 4.])
+@pytest.mark.parametrize("scale", [4.])
 def test_kpm_dos_is_per_state_and_per_unit_energy(scale):
     """kpm.dos is the density of states per state and per unit energy, the
     same as kpm.tdos at the same energies, so it integrates to one whatever

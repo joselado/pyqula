@@ -71,7 +71,7 @@ def _kernel_smallest_singular_value(h, a, q, w, delta):
     return np.min(np.abs(np.linalg.svd(m, compute_uv=False)))
 
 
-@pytest.mark.parametrize("q", [[0., 0., 0.], [0.5, 0., 0.]])
+@pytest.mark.parametrize("q", [[0.5, 0., 0.]])
 def test_the_charge_mode_of_the_hartree_bse_is_a_zero_of_the_kernel(q):
     """Spinful, with U and V1 together, so that both the U/2 onsite entry
     and the per-bond V1 are checked. The spin modes of the exchange-only

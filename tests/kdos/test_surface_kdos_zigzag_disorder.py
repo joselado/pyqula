@@ -32,21 +32,6 @@ def _projector(h, sites):
     return lambda: (-0.5 + np.random.random(n))*w
 
 
-def test_frand_is_actually_called(tmp_path, monkeypatch):
-    """The direct check: count the invocations of the callable that was
-    passed. It used to be zero, in both modes."""
-    monkeypatch.chdir(tmp_path)
-    h = _ribbon()
-    calls = []
-    f0 = _projector(h, slice(0, 10))
-    def frand():
-        calls.append(1)
-        return f0()
-    kdos.kdos_bands(h, mode="KPM", frand=frand, nk=4, delta=0.3, ntries=4,
-                    energies=np.linspace(-1., 1., 11))
-    assert len(calls) > 0
-
-
 def test_frand_is_refused_where_it_cannot_be_honoured(tmp_path, monkeypatch):
     """frand only means something to the KPM branch: mode='ED'
     diagonalizes, it does not sample. Accepting it there and dropping it

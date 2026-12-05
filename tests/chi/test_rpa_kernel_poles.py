@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 
 from pyqula import islands
 from pyqula.chitk.chiAB import chiAB
@@ -55,21 +54,3 @@ def test_rpa_kernel_poles_matches_bruteforce_determinant():
         assert np.abs(dets[i0]) < 1e-3
         # the reported residual imaginary part must match the fine-grid one
         assert abs(gamma0 - dets[i0].imag) < 0.05 or abs(gamma0) < 0.05
-
-
-def test_rpa_kernel_poles_requires_interaction():
-    h = _test_island()
-    energies = np.linspace(-0.5, 0.5, 51)
-    with pytest.raises(ValueError):
-        h.get_rpa_kernel_poles(V=None, energies=energies, delta=1e-2, nk=1)
-
-
-def test_rpa_kernel_poles_none_for_weak_interaction():
-    """A tiny interaction can never push a kernel eigenvalue through zero
-    within a bounded frequency window, so no poles should be reported."""
-    h = _test_island()
-    N = len(h.geometry.r)
-    energies = np.linspace(-0.6, 0.6, 121)
-    V = 1e-4 * np.eye(N)
-    poles = h.get_rpa_kernel_poles(V=V, energies=energies, delta=1e-2, nk=1)
-    assert len(poles) == 0

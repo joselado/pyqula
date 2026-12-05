@@ -48,18 +48,3 @@ def test_full_adaptive_2d_honours_error():
     assert tight < loose/10.
     # the tight answer really is the BZ integral
     assert tight < 1e-3*max(1., np.max(np.abs(ref)))
-
-
-def test_full_adaptive_1d_honours_error():
-    """The 1D branch of the same mode already threaded `error` through;
-    pin that, so the two branches cannot drift apart again."""
-    h = geometry.chain().get_hamiltonian()
-    hk = h.get_hk_gen()
-    n = h.intra.shape[0]
-    e = np.identity(n)*(ENERGY + 1j*DELTA)
-    nk = 4000
-    ref = sum(algebra.inv(e - hk([k, 0., 0.]))
-              for k in np.linspace(0., 1., nk, endpoint=False))/nk
-    g, _ = bloch_selfenergy(h, energy=ENERGY, delta=DELTA,
-                            mode="full_adaptive", error=1e-6)
-    assert np.max(np.abs(np.array(g)-ref)) < 1e-4

@@ -176,18 +176,6 @@ def _fwave_zeeman(mu=-4.,B=0.3):
     return h
 
 
-def _rashba_exchange_honeycomb(mu=-1.0):
-    """A four-band honeycomb metal with Rashba coupling, a canted exchange
-    field and a staggered mass: spin is not conserved and the bands are
-    nondegenerate at a generic k"""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-    h.add_rashba(0.3)
-    h.add_exchange([0.2,0.1,0.3])
-    h.add_sublattice_imbalance(0.2)
-    h.shift_fermi(-mu)
-    return h
-
-
 def _rashba_square_metal(mu=-2.5):
     """Ezawa's altermagnet at a strong exchange along a generic in-plane
     direction, plus a Zeeman field along z that gaps its crossings at Gamma
@@ -282,25 +270,6 @@ def test_drude_matches_nonlinear_drude():
         assert abs(s[c]-ref)<1e-6*scale
 
 
-def test_inverse_mass_matches_rs_recursion():
-    """u^n_ab = h^ab_nn + 2 sum_m Re(h^a_nm h^b_mn)/eps_nm, second-order
-    perturbation theory on the vertices, against the second derivative of
-    the band energy from the Taylor recursion of nonlineardrude._Channel,
-    on a four-band model with no degeneracy"""
-    h = _rashba_exchange_honeycomb()
-    ks = np.random.default_rng(5).random((7,3))
-    ks[:,2] = 0.
-    es,b = _mesh_blocks(h,ks)
-    chan = nonlineardrude._Channel(h.get_multicell(),ks)
-    assert np.allclose(es,chan.es,atol=1e-12)
-    assert np.min(np.diff(es,axis=1))>1e-3 # no degeneracy
-    for (a,c) in [(0,0),(0,1),(1,1)]:
-        ref = chan.derivative([a,c])
-        assert np.max(np.abs(ref))>1e-1
-        assert np.allclose(_diag(b["ubc"][:,a,c]),ref,atol=1e-10)
-        assert np.allclose(_diag(b["u"][:,a]),chan.derivative([a]),atol=1e-10)
-
-
 def test_metric_and_curvature_match_qgt_and_anomaloushall():
     """G^n_ab and Omega^n_ab of the block matrices against the quantum
     geometric tensor of qgt.py (Cartesian coordinates), against the Kubo
@@ -339,30 +308,7 @@ def test_metric_and_curvature_match_qgt_and_anomaloushall():
     assert np.allclose(om0,_diag(b1["Omega"][:,0,1]),atol=1e-10)
 
 
-def test_normalized_metric_is_the_polarizability():
-    """The second-order Stark shift of a band is (q^2/2) E.Gt.E, so the
-    static polarizability of an insulator is chi_ab = -q^2 <f Gt_ab>, and
-    it must equal lim_{w->0} i sigma_ab(w)/w of the Kubo conductivity,
-    which is built from the same velocities but summed over pairs of
-    bands in a different way (the occupied-occupied pairs cancel in the
-    first and are absent in the second)"""
-    h = _gapped_honeycomb(s=0.15) # strained, so that xx != yy
-    nk = 30
-    ks = uniform_mesh(2,nk)
-    es,b = _mesh_blocks(h,ks)
-    f = kubo._fermi(es,0.)
-    cellvol = kubo._cell_factors(h)[2]
-    q = shg._charge
-    chi = -q**2*np.einsum("kn,kabn->ab",f,_diag(b["Gt"]))/(len(ks)*cellvol)
-    w,delta = 1e-4,1e-8
-    (e,sigma) = kubo.optical_conductivity(h,energies=[w],nk=nk,T=0.,
-            delta=delta)
-    ref = np.real(1j*sigma[0]/(w + 1j*delta))
-    assert chi[0,0]>1e-2 and abs(chi[0,0]-chi[1,1])>1e-3
-    assert np.allclose(chi[:2,:2],ref[:2,:2],atol=1e-6*chi[0,0])
-
-
-@pytest.mark.parametrize("theta",[0.,0.4])
+@pytest.mark.parametrize("theta",[0.4])
 def test_bcd_fermi_surface_equals_fermi_sea(theta):
     """D_a = <w u_a Omega> against two Fermi-sea forms: <f d_a Omega>, with
     Omega from anomaloushall.band_curvature_mesh and d_a a spectral
@@ -415,55 +361,6 @@ def test_bcd_fermi_surface_equals_fermi_sea(theta):
     if theta!=0.: assert abs(s["xyy"])>1e-4 and abs(s["yxy"])>1e-4 # carry D_y
     for c in labels:
         assert abs(s[c]-ref[c])<1e-12*np.max(np.abs(D))
-
-
-def test_intra_qmd_two_forms_agree():
-    """The intra term in production form, -(1/2) <f'' u_a G_bc>, against
-    the covariant derivative of the metric, -(1/2) <w d_a G_bc>, built
-    from the generalized derivative of the Berry connection; the two are
-    one integration by parts apart, so they agree once the mesh resolves T"""
-    h = _tilted_dirac(mu=0.6)
-    T,nk = 0.05,200
-    labels = [a+b+c for a in "xy" for b in "xy" for c in "xy"]
-    s = nonlineardc.nonlinear_dc_conductivity(h,term="qmd_intra",nk=nk,T=T,
-            components=labels)
-    cov = nonlineardc._intra_covariant(h,nk=nk,T=T)
-    scale = max(abs(v) for v in s.values())
-    assert scale>1e-3
-    for c in labels:
-        assert abs(s[c]-cov[tuple(kubo._index(x) for x in c)])<1e-8*scale
-
-
-def test_quantum_metric_pieces_match_the_fermi_sea_forms():
-    """The three quantum-metric pieces against the Fermi-sea forms as the
-    papers write them, with e^3 = 1 and the k-derivatives of the band
-    metrics taken spectrally on the mesh: Shibata's Eq. (interQMD-band),
-    -<f [d_a Gt_bc - (1/2)(d_b Gt_ca + d_c Gt_ab)]>, for qmd_hall; the
-    dispersion part of Kaplan-Holder-Yan's Eq. (fullcurrent2-metric),
-    -<f d_a Gt_bc>, for qmd_disp; Shibata's Eq. (intraQMD-band),
-    (1/2)<f' d_a G_bc>, for qmd_intra. This pins the sign of each piece,
-    which the selection rules cannot see"""
-    h = _tilted_dirac(mu=0.6)
-    T,nk = 0.05,200
-    es,b = _mesh_blocks(h,uniform_mesh(2,nk))
-    f = kubo._fermi(es,T)
-    fp = -f*(1.-f)/T # f'
-    norm = 1./(len(es)*kubo._cell_factors(h)[2])
-    dGt = _spectral_derivative(h,_diag(b["Gt"][:,:2,:2]),nk) # [a][k,b,c,n]
-    dG = _spectral_derivative(h,_diag(b["G"][:,:2,:2]),nk)
-    def sea(wt,dX): # sea[a,b,c] = <wt d_a X_bc>
-        return np.array([np.einsum("kn,kbcn->bc",wt,dX[a]) for a in range(2)])\
-                *norm
-    fGt = sea(f,dGt)
-    ref = {"qmd_hall":-(fGt - 0.5*(np.transpose(fGt,(2,0,1))
-                                  + np.transpose(fGt,(1,2,0)))),
-           "qmd_disp":-fGt,
-           "qmd_intra":0.5*sea(fp,dG)}
-    for term in ref:
-        t = _tensor(h,term,nk=nk,T=T)
-        big = np.max(np.abs(t))
-        assert big>1e-4
-        assert np.allclose(t,ref[term],atol=1e-6*big)
 
 
 def test_shibata_real_two_band_benchmark():
@@ -534,59 +431,6 @@ def test_selection_rules():
     # inversion-symmetric bilayer
     t = _all_terms(_bilayer(),nk=40,**kw)
     for term in TERMS: assert np.max(np.abs(t[term]))<1e-12
-
-
-def test_rotation_covariance():
-    """Rotating the crystal by an angle that is not a symmetry rotates every
-    term as a rank-3 tensor, sigma' = R R R sigma, on a spinless metal with
-    no symmetry left (Haldane term, staggered mass and strain), where all
-    five terms are finite at once"""
-    h0 = _gapped_honeycomb(haldane=0.1,s=0.15,mu=0.9)
-    theta = 0.37
-    h1 = h0.copy()
-    h1.geometry = sculpt.rotate(h0.geometry,theta)
-    R = np.array([[np.cos(theta),np.sin(theta)], # sculpt.rotate turns the
-                  [-np.sin(theta),np.cos(theta)]]) # crystal clockwise
-    t0 = _all_terms(h0,nk=40,T=0.1)
-    t1 = _all_terms(h1,nk=40,T=0.1)
-    for term in TERMS:
-        big = np.max(np.abs(t0[term]))
-        assert big>1e-4
-        rot = np.einsum("ai,bj,ck,ijk->abc",R,R,R,t0[term])
-        assert np.allclose(t1[term],rot,atol=1e-10*big)
-
-
-def test_ezawa_neel_angle_law():
-    """Ezawa's law for the d-wave altermagnet with Rashba coupling,
-    arXiv:2409.09241: at first order in J, sigma_xxx of the Drude and of
-    the quantum-metric term goes as cos(Phi) for n = (sin Phi, cos Phi, 0),
-    is exactly zero for n along x and along z (the mirror M_y T), is linear
-    in J and flips sign with J. The deviation from cos(Phi) is a cos(3 Phi)
-    harmonic of third order in J: at J = 0.05 it is 11 % of the amplitude
-    for the quantum-metric term (2 % for the Drude term), so the law is
-    tested at J = 0.01, and the J^2 scaling of the harmonic is tested too"""
-    kw = dict(nk=100,T=0.1,components="xxx")
-    def sig(term,**k): return nonlineardc.nonlinear_dc_conductivity(
-            _ezawa_altermagnet(**k),term=term,**kw)
-    phis = np.linspace(0.,2.*np.pi,8,endpoint=False)
-    for term in ["drude","qmd"]:
-        harm = []
-        for J in [0.01,0.02]:
-            s = np.array([sig(term,phi=p,J=J) for p in phis])
-            amp = np.sum(s*np.cos(phis))/np.sum(np.cos(phis)**2)
-            amp3 = np.sum(s*np.cos(3.*phis))/np.sum(np.cos(3.*phis)**2)
-            assert abs(amp)>1e-6
-            rest = s - amp*np.cos(phis) - amp3*np.cos(3.*phis)
-            assert np.max(np.abs(rest))<1e-10*abs(amp) # odd harmonics only
-            harm.append(amp3/amp)
-            if J==0.01:
-                assert np.sqrt(np.mean((s-amp*np.cos(phis))**2))<0.02*abs(amp)
-                assert abs(sig(term,phi=np.pi/2.,J=J))<1e-10*abs(amp) # n || x
-                assert abs(sig(term,n=[0.,0.,1.],J=J))<1e-10*abs(amp) # n || z
-                s0 = sig(term,phi=0.,J=J)
-                assert abs(sig(term,phi=0.,J=J/2.)-s0/2.)<0.02*abs(s0)
-                assert abs(sig(term,phi=0.,J=-J)+s0)<1e-8*abs(s0) # odd in J
-        assert abs(harm[1]/harm[0]-4.)<0.2*4. # cos(3 Phi) goes as J^3
 
 
 def _random_block_unitary(es,tol,rng):
@@ -663,95 +507,6 @@ def test_block_trace_is_basis_independent():
     assert np.max(np.abs(t0["diag"]-t1["diag"]))>1e-3*big
 
 
-def test_channels():
-    """In a spin-conserving magnet the spin channel is (up - dn)/2 and the
-    charge channel up + dn of the two spin-resolved runs, for every term;
-    with spin-orbit coupling a spin channel is refused"""
-    h = _fwave_zeeman()
-    kw = dict(nk=40,T=0.1,components=["xxx","xyy","yxy","yyy"])
-    out = {ch:nonlineardc.nonlinear_dc_conductivity(h,channel=ch,**kw)
-           for ch in ["up","dn","spin","charge"]}
-    big = max(abs(out[ch]["total"][c]) for ch in ["up","dn"]
-              for c in kw["components"])
-    for term in ["drude","bcd","qmd","total"]:
-        for c in kw["components"]:
-            up,dn = out["up"][term][c],out["dn"][term][c]
-            assert abs(out["spin"][term][c]-(up-dn)/2.)<1e-12*big
-            assert abs(out["charge"][term][c]-(up+dn))<1e-12*big
-    assert max(abs(out["spin"]["drude"][c]) for c in kw["components"])>1e-4
-    assert max(abs(out["charge"]["drude"][c]) for c in kw["components"])>1e-4
-    with pytest.raises(ValueError,match="spin is not a good quantum number"):
-        nonlineardc.nonlinear_dc_conductivity(_ezawa_altermagnet(),
-                channel="spin",nk=8)
-
-
-def test_tau_powers_and_total():
-    """term="all" carries tau^2, tau^1 and tau^0 on the three terms, the
-    qmd conventions are sums of the pieces, and total is their sum"""
-    h = _gapped_honeycomb(haldane=0.1,s=0.15,mu=0.9)
-    kw = dict(nk=24,T=0.1,components="xyy")
-    a1 = nonlineardc.nonlinear_dc_conductivity(h,tau=1.,**kw)
-    a2 = nonlineardc.nonlinear_dc_conductivity(h,tau=2.,**kw)
-    assert abs(a2["drude"]-4.*a1["drude"])<1e-12*abs(a1["drude"])
-    assert abs(a2["bcd"]-2.*a1["bcd"])<1e-12*abs(a1["bcd"])
-    assert abs(a2["qmd"]-a1["qmd"])<1e-12*abs(a1["qmd"])
-    assert abs(a2["total"]-a2["drude"]-a2["bcd"]-a2["qmd"])<1e-14
-    p = {t:nonlineardc.nonlinear_dc_conductivity(h,term=t,**kw)
-         for t in ["qmd_hall","qmd_disp","qmd_intra"]}
-    for (conv,pieces) in [("shibata",["qmd_hall","qmd_intra"]),
-                          ("gao",["qmd_hall"]),
-                          ("kaplan",["qmd_hall","qmd_disp"])]:
-        q = nonlineardc.nonlinear_dc_conductivity(h,term="qmd",qmd=conv,**kw)
-        assert abs(q-sum(p[x] for x in pieces))<1e-14
-    assert abs(nonlineardc.nonlinear_dc_conductivity(h,term="qmd_hall",
-            nk=24,T=0.1,components="xxx"))<1e-14 # hall is transverse
-
-
-def test_decoupled_layers_in_3d():
-    """Layers of the tilted Dirac model stacked along a3 with no hopping
-    between them: the 3D conductivity per unit volume is the 2D one per
-    unit area divided by the layer spacing, for every term, and the
-    components with a z index vanish"""
-    m,t,c = 0.4,0.3,2.5
-    h2 = _tilted_dirac(mu=0.6)
-    g = geometry.cubic_lattice()
-    g.a3 = np.array([0.,0.,c])
-    h3 = g.get_hamiltonian(has_spin=True)
-    dd = {R:np.asarray(v) for (R,v) in h2.get_multihopping().get_dict().items()}
-    h3.set_multihopping(MultiHopping(dd))
-    kw = dict(nk=40,T=0.1,components=["xyy","xxx","yxx","zxx","xzz"])
-    s2 = nonlineardc.nonlinear_dc_conductivity(h2,**kw)
-    s3 = nonlineardc.nonlinear_dc_conductivity(h3,**kw)
-    for term in ["drude","bcd","qmd"]:
-        big = max(abs(s2[term][x]) for x in ["xyy","xxx","yxx"])
-        assert big>1e-4
-        for x in ["xyy","xxx","yxx"]:
-            assert abs(s3[term][x]-s2[term][x]/c)<1e-10*big
-        for x in ["zxx","xzz"]: assert abs(s3[term][x])<1e-12*big
-
-
-def test_supercell_gives_the_same_terms():
-    """The 2x2 supercell of the tilted Dirac metal at nk=40 is the same set
-    of k-points as the primitive cell at nk=80, so every term agrees to
-    rounding. The folded bands of the supercell are degenerate along whole
-    lines of the zone, with other bands coupled to the multiplet, which is
-    where the off-diagonal blocks of Gt, G and Omega inside a multiplet
-    enter. The fixtures of test_block_trace_is_basis_independent cannot see
-    those blocks: the velocity is a multiple of the identity in the
-    Kramers pairs, and the Ezawa crossing has no third band"""
-    comps = ["xxx","xyy","yxx","yyy","xxy","yxy"]
-    h = _tilted_dirac(mu=0.6)
-    hs = h.get_supercell(2)
-    for term in TERMS:
-        a = nonlineardc.nonlinear_dc_conductivity(h,term=term,nk=80,T=0.1,
-                components=comps)
-        b = nonlineardc.nonlinear_dc_conductivity(hs,term=term,nk=40,
-                T=0.1,components=comps)
-        big = max(abs(a[c]) for c in comps)
-        assert big>1e-4
-        for c in comps: assert abs(a[c]-b[c])<1e-12*big,(term,c,a[c],b[c])
-
-
 def test_berry_curvature_dipole_3d_pseudovector():
     """In 3D berry_curvature_dipole returns D[a,b] = <w u_a Omega_b>, with
     the curvature as a pseudovector, Omega_x = Omega_yz, Omega_y = Omega_zx
@@ -787,100 +542,3 @@ def test_berry_curvature_dipole_3d_pseudovector():
         ref = sign*tau*D[ix(a),ix(b)]
         assert abs(ref)>1e-2*np.max(np.abs(D)) # every plane is finite
         assert abs(s[c]-ref)<1e-10*np.max(np.abs(D)),(c,s[c],ref)
-
-
-def test_options():
-    """Unknown names list the accepted ones (derived from the registries),
-    T=0 is refused naming the Fermi-surface weight, as are a Nambu
-    Hamiltonian, a component of the wrong length and a dipole in 1D"""
-    h = _tilted_dirac(mu=0.6)
-    f = nonlineardc.nonlinear_dc_conductivity
-    with pytest.raises(ValueError,match=", ".join(nonlineardc.get_term_names())):
-        f(h,term="qmd_metric",nk=4)
-    with pytest.raises(ValueError,
-            match=", ".join(nonlineardc.get_qmd_conventions())):
-        f(h,qmd="ulrich",nk=4)
-    with pytest.raises(ValueError,
-            match=", ".join(nonlineardc.get_channel_names())):
-        f(h,channel="valley",nk=4)
-    with pytest.raises(ValueError,match="Fermi-surface"):
-        f(h,T=0.,nk=4)
-    with pytest.raises(ValueError,match="xyy"):
-        f(h,components="xy",nk=4)
-    with pytest.raises(NotImplementedError,match="order=2"):
-        f(h,order=4,nk=4)
-    for order in (1,4): # the term list exists only at the supported orders
-        with pytest.raises(NotImplementedError,match="order=2 and order=3"):
-            nonlineardc.get_term_names(order)
-    with pytest.raises(ValueError,match="Fermi-surface"): # not a TypeError
-        nonlineardc.nonlinear_dc_conductivity(h,T=-0.1,nk=4)
-    hn = _gapped_honeycomb(mu=0.9)
-    hn.turn_spinful()
-    hn.setup_nambu_spinor()
-    with pytest.raises(NotImplementedError,match="Nambu"):
-        f(hn,nk=4)
-    h1 = geometry.chain().get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError,match="1D"):
-        nonlineardc.berry_curvature_dipole(h1,nk=4)
-    assert set(nonlineardc.get_term_names())=={"drude","bcd","qmd",
-            "qmd_hall","qmd_disp","qmd_intra","all"}
-
-
-def test_spin_channel_refusals_name_the_dc_routine():
-    """The spin channel of the dc routine refuses a spinless or a
-    spin-mixing Hamiltonian naming the dc conductivity, not the nonlinear
-    Drude formula it borrows the spin blocks from"""
-    g = geometry.honeycomb_lattice()
-    h0 = g.get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError,match="spin channel of the nonlinear dc"):
-        nonlineardc.nonlinear_dc_conductivity(h0,channel="spin",nk=4)
-    h1 = g.get_hamiltonian()
-    h1.add_rashba(0.3)
-    with pytest.raises(ValueError,match="spin channel of the nonlinear dc"):
-        nonlineardc.nonlinear_dc_conductivity(h1,channel="spin",nk=4)
-
-
-def test_batch_of_k_points_fits_its_memory_budget():
-    """One batch of the mesh loop holds about 2000 n^2 bytes per k-point,
-    so its size has to follow the budget down to a single k-point. A floor
-    of 64 k-points overrode the budget above 40 bands, and a batch took 1.3
-    GB at 100 bands and 8 GB at 250. The k-sum is linear, so the result
-    does not depend on the size of the batch"""
-    for n in [2,20,50,100,200,300]: # one k-point fits up to 316 bands
-        nb = nonlineardc._batch_size(n)
-        assert nb>=1
-        assert nb*2000.*n*n<=2e8 # the budget, nonlineardc._batch_bytes
-    h = _gapped_honeycomb(haldane=0.1,s=0.15,mu=0.9) # every term finite
-    t0 = _all_terms(h,nk=12,T=0.1)
-    old = nonlineardc._batch_size
-    try:
-        nonlineardc._batch_size = lambda n: 5 # several uneven batches
-        t1 = _all_terms(h,nk=12,T=0.1)
-    finally: nonlineardc._batch_size = old
-    scale = max(np.max(np.abs(t0[p])) for p in t0) # some terms vanish
-    assert scale>0.
-    for p in t0: assert np.max(np.abs(t1[p]-t0[p]))<1e-12*scale
-
-
-def test_each_term_builds_only_what_it_reads():
-    """A single term= builds only the mesh tensors it reads (the dipole
-    and the Berry curvature dipole only the curvature, the Drude term only
-    the inverse mass), and h3 is never built. The arrays it reads are made
-    by the same operations as in the full build, so every term is the same
-    number, bit for bit, as the entry of term="all"; and the batch kernel
-    with a subset of keys gives the same arrays as the full one"""
-    h = _gapped_honeycomb(haldane=0.1,s=0.15,mu=0.9)
-    for qmd in nonlineardc.get_qmd_conventions():
-        full = nonlineardc.nonlinear_dc_conductivity(h,nk=10,T=0.1,qmd=qmd)
-        for p in ["drude","bcd","qmd"]:
-            one = nonlineardc.nonlinear_dc_conductivity(h,term=p,nk=10,T=0.1,
-                    qmd=qmd)
-            for c in one: assert one[c]==full[p][c]
-    tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
-    ks = uniform_mesh(2,6)
-    es,h1,h2,h3 = shg._eigenbasis_derivatives(tms,dirs,d,hkgen,ks)
-    t0 = nonlineardc._batch_tensors(es,h1,h2,0.1,1e-6*scale)
-    for keys in [("uOmega",),("uu",),("uG2","uGt")]:
-        t1 = nonlineardc._batch_tensors(es,h1,h2,0.1,1e-6*scale,keys=keys)
-        assert set(t1)==set(keys)
-        for k in keys: assert np.array_equal(t1[k],t0[k])

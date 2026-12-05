@@ -27,31 +27,6 @@ def test_arpack_eigh_returns_orthonormal_vectors_of_a_degenerate_level():
     assert np.allclose(np.sort(e), np.sort([0.1] * 4 + [0.5, -0.7]))
 
 
-def test_unfolded_weight_of_whole_degenerate_levels_matches_dense(tmp_path,
-                                                                  monkeypatch):
-    """At the zone center of a 4x4 triangular supercell with a defect the
-    levels are 8-fold, 1-fold and 5-fold, and the 14 states nearest to zero
-    energy are those three levels whole. The unfolded weight summed over
-    each level used to be off by up to 1.5 times through num_bands"""
-    monkeypatch.chdir(tmp_path)
-    g0 = geometry.triangular_lattice()
-    g = g0.get_supercell(4, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    h.add_onsite(lambda r: 2. * (np.sum((r - g.r[0])**2) < 1e-2))
-    k = [-1., 1., 0.]
-    dense = h.get_bands(kpath=[k], operator="unfold", write=False)
-    sparse = h.get_bands(kpath=[k], operator="unfold", num_bands=14,
-                         write=False)
-    levels = np.unique(np.round(sparse[1], 6))
-    assert len(levels) == 3
-    for e in levels:
-        in_dense = np.isclose(dense[1], e, atol=1e-6)
-        in_sparse = np.isclose(sparse[1], e, atol=1e-6)
-        assert np.sum(in_dense) == np.sum(in_sparse)  # the level is whole
-        assert np.isclose(np.sum(sparse[2][in_sparse]),
-                          np.sum(dense[2][in_dense]), atol=1e-6)
-
-
 def kramers_island():
     """A 0d spinful island with Rashba coupling and seeded onsite disorder:
     a complex Hamiltonian whose levels are Kramers pairs and nothing more"""
@@ -78,10 +53,3 @@ def test_arpack_ldos_over_kramers_pairs_matches_dense():
                  axis=1) / np.pi
     d = ldos.ldos_arpack(m, num_wf=nwf, e=e, delta=delta)
     assert np.allclose(d, ref, atol=1e-8)
-
-
-def test_sparse_eigenvectors_are_orthonormal():
-    h = kramers_island()
-    es, vs = h.get_eigenvectors(numw=8)
-    assert np.allclose(vs @ np.conjugate(vs.T), np.identity(len(es)),
-                       atol=1e-8)

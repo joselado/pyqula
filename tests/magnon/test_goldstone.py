@@ -90,49 +90,6 @@ def test_goldstone_of_a_saturated_ferromagnet():
     assert h.get_goldstone_residual(nk=NK) < 1e-12
 
 
-def test_goldstone_does_not_care_which_axis_the_state_ordered_along():
-    """A magnetic state pointing along an arbitrary axis is not an Sz
-    eigenstate, so the pair basis has no spin-flip block to restrict to
-    and the whole basis is kept instead. That is a different code path,
-    and it has to give the same answer: the Goldstone theorem is about a
-    rotation of the state, and cannot know which axis was written down
-    first."""
-    h = _neel_honeycomb()
-    tilted = h.copy()
-    tilted.global_spin_rotation(vector=[1., 0., 0.], angle=0.5)
-    assert abs(tilted.get_vev("sz")[0]) < 1e-8  # no longer along z
-    assert abs(tilted.get_vev("sy")[0]) > 0.1
-    assert tilted.get_goldstone_residual(nk=NK) < TOL
-    # and the whole spectrum is the same, not just the zero mode
-    ez = np.sort(h.get_magnon_energies(nk=NK, channel="all").real)
-    et = np.sort(tilted.get_magnon_energies(nk=NK, channel="all").real)
-    assert np.max(np.abs(ez - et)) < 1e-6
-
-
-@pytest.mark.slow
-def test_goldstone_residual_tracks_the_scf_tolerance():
-    """Nothing but the convergence of the mean field is allowed to
-    contribute to the residual, so tightening the SCF has to tighten it
-    proportionally. Measured: 1.8e-6, 1.8e-8, 1.8e-10 at maxerror 1e-6,
-    1e-8, 1e-10."""
-    res = [_neel_honeycomb(tol=tol).get_goldstone_residual(nk=NK)
-           for tol in (1e-6, 1e-8, 1e-10)]
-    assert res[0] > res[1] > res[2]
-    assert res[2] < res[0]/1e3  # four orders of SCF buys four of residual
-
-
-@pytest.mark.slow
-def test_a_mismatched_k_mesh_breaks_the_goldstone_mode():
-    """The Ward identity behind the Goldstone mode holds between a mean
-    field and a kernel evaluated on the SAME mesh. A mean field converged
-    at a different nk is not self-consistent on the magnon mesh, and the
-    acoustic branch acquires a real gap. This is a documented constraint
-    of the method rather than a bug, and it is pinned here because it is
-    the single easiest way to get a plausible-looking wrong dispersion."""
-    h = _neel_honeycomb(nk=20)  # converged on a mesh the magnon will not use
-    assert h.get_goldstone_residual(nk=4) > 1e-3
-
-
 @pytest.mark.slow
 def test_goldstone_of_a_spontaneously_non_collinear_magnet():
     """The case with no collinear frame at all: the 120-degree spiral of

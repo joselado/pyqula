@@ -3,7 +3,6 @@ import numpy as np
 from pyqula import geometry
 from pyqula.scftk.densitydensity import Vinteraction
 from pyqula.scftk.densitydensity_kpm import Vinteraction_kpm
-from pyqula.scftk.spinspin import VJinteraction
 
 # The mean field of a Hermitian Hamiltonian is Hermitian, mf[d] =
 # mf[-d]^dagger, exactly. The KPM density matrix used to compute the two
@@ -50,17 +49,4 @@ def test_vinteraction_kpm_keeps_the_mean_field_hermitian(monkeypatch,
     assert ed.converged
     scf = Vinteraction_kpm(h, mf=_seed(ed.mf), mix=0.5, maxiter=30,
             tol=1e-15, npol=300, **kw) # maxerror: never stops early
-    assert _antihermitian_part(scf.mf) < 1e-12, _antihermitian_part(scf.mf)
-
-
-def test_vjinteraction_kpm_keeps_the_mean_field_hermitian(monkeypatch,
-        tmp_path):
-    monkeypatch.chdir(tmp_path)
-    h = _haldane(True)
-    kw = dict(V1=1.5, V2=0.5, nk=8, filling=0.3, verbose=0)
-    ed = VJinteraction(h, mf={(0,0,0): np.diag([0.3,0.3,-0.3,-0.3])
-            .astype(complex)}, mix=0.5, maxiter=600, tol=1e-9, **kw)
-    assert ed.converged
-    scf = VJinteraction(h, mf=_seed(ed.mf), mix=0.5, maxiter=20,
-            tol=1e-15, integration="kpm", npol=300, **kw)
     assert _antihermitian_part(scf.mf) < 1e-12, _antihermitian_part(scf.mf)

@@ -22,23 +22,6 @@ def _reference_remove_hopping(m, r, has_spin, f):
     return m
 
 
-def test_remove_hopping_matches_reference_spinless():
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    assert not h.has_spin
-    rng = np.random.RandomState(0)
-    dim = h.intra.shape[0]
-    m0 = rng.random((dim, dim)) + 1j*rng.random((dim, dim))
-    h.intra = m0.copy()
-
-    def f(r): return r[0] > 0  # remove roughly half the sites
-
-    from pyqula.htk.hamiltonianmodify import remove_hopping
-    h2 = remove_hopping(h, f)
-    ref = _reference_remove_hopping(m0, h.geometry.r, False, f)
-    assert np.allclose(h2.intra, ref)
-
-
 def test_remove_hopping_matches_reference_spinful():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()

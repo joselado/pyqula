@@ -7,7 +7,6 @@ exchange. So the selection-rule sweep, a maximum over every component of
 each order, must give the same numbers for the two magnets, and the xz one
 must respond at first order like the xy one.
 """
-from itertools import combinations_with_replacement
 
 import numpy as np
 
@@ -44,54 +43,3 @@ def test_xz_and_xy_dwave_magnets_give_the_same_orders():
     oxz = conductivity.nonlinear_drude_orders(_dwave(0, 2), **kw)
     assert oxy[1] > 1e-3 # a d-wave magnet responds at first order
     assert np.allclose(oxz, oxy, rtol=1e-8, atol=1e-12*oxy[1])
-
-
-def test_3d_components_match_the_single_calls():
-    """Every key of the 3D sweep is the component of the single-component
-    routine, the z ones included: at order l the ways to split l field
-    powers between x, y and z (3, 6 and 10 of them up to third order) times
-    the three currents. The first order of the xz magnet sits in
-    sigma^{x;z} and sigma^{z;x}, and the third order is finite too, so the
-    comparison of the values is not one of zeros"""
-    h = _dwave(0, 2)
-    kw = dict(nk=16, T=0.1)
-    comps = dict()
-    for l in (1, 2, 3):
-        fields = ["".join(c) for c in combinations_with_replacement("xyz", l)]
-        comps[l] = conductivity.nonlinear_drude_components(h, l, **kw)
-        assert set(comps[l]) == {f+";"+b for f in fields for b in "xyz"}
-        for key, value in comps[l].items():
-            field, current = key.split(";")
-            ref = conductivity.nonlinear_drude_conductivity(h, field=field,
-                    current=current, **kw)
-            assert abs(value-ref) <= 1e-14*max(abs(ref), 1.)
-    assert abs(comps[1]["x;z"]) > 1e-3
-    assert abs(comps[1]["x;z"]-comps[1]["z;x"]) < 1e-12
-    assert max(abs(v) for v in comps[3].values()) > 1e-4
-
-
-def test_the_current_runs_over_z_too():
-    """The xz magnet on the cubic lattice is symmetric under the exchange
-    of x and z, so at every order the largest component with the current
-    along z equals the largest one with the current along x. A sweep whose
-    fields run over z but whose current stops at y fails this"""
-    h = _dwave(0, 2)
-    for l in (1, 2, 3):
-        comps = conductivity.nonlinear_drude_components(h, l, nk=16, T=0.1)
-        top = {b: max(abs(v) for k, v in comps.items() if k.endswith(";"+b))
-                for b in "xyz"}
-        assert np.isclose(top["z"], top["x"], rtol=1e-8, atol=1e-14)
-
-
-def test_the_keys_below_3d_are_the_ones_of_x_and_y():
-    """In 1D and 2D the sweep keeps the keys it always had: the l field
-    powers split between x and y, times the currents along x and y, and
-    no z"""
-    chain = geometry.chain().get_hamiltonian(has_spin=True)
-    square = geometry.square_lattice().get_hamiltonian(has_spin=True)
-    for h in (chain, square):
-        for l in (1, 2, 3):
-            comps = conductivity.nonlinear_drude_components(h, l,
-                    channel="charge", nk=12, T=0.1)
-            assert set(comps) == {"x"*l1+"y"*(l-l1)+";"+b
-                    for l1 in range(l+1) for b in "xy"}

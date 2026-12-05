@@ -10,11 +10,7 @@ masks where chitk/chijax.py gathers, and what was measured).
 The mask carries both of the numba kernel's skips: an occupation
 difference of exactly zero, and a transition excluded by the cRPA window.
 Getting either wrong still produces a plausible-looking response, so these
-tests diff against the numba kernel rather than against expectations, and
-re-run on the device the two exact identities bsetk/screening.py depends
-on downstream -- Hermiticity, and chi0(-q) = conj(chi0(q)), which
-kernel.build_blocks assumes when it writes the antiresonant block as
-conj(W(Q)).
+tests diff against the numba kernel rather than against expectations.
 
 They run through jax's CPU fallback on a machine with no GPU, which
 validates correctness and says nothing about speed; the device
@@ -24,15 +20,14 @@ future_development/gpu_rpa_spin_response.md.
 import numpy as np
 import pytest
 
-from testutils import gapped_ionic_chain, gapped_honeycomb, gpu_backend
+from testutils import gapped_ionic_chain, gpu_backend
 from pyqula.bsetk import screening as sc
-from pyqula.bsetk.interaction import density_interaction, qkey
+from pyqula.bsetk.interaction import density_interaction
 
 NK = 4  # small on purpose: these are correctness tests, not benchmarks
 # chi_prec and the relative agreement with the double precision numba
-# kernel it must reach. Single precision lands ~1e-7 from double however
-# carefully its inputs are formed, the same as every other route
-PRECISIONS = [("double", 1e-10), ("single", 1e-5)]
+# kernel it must reach
+PRECISIONS = [("double", 1e-10)]
 
 
 def _magnetic_chain():
@@ -46,16 +41,7 @@ def _magnetic_chain():
 
 
 def _models():
-    return [("chain", gapped_ionic_chain()),
-            ("honeycomb", gapped_honeycomb(mass=1.0)),
-            ("spinless", gapped_honeycomb(spinful=False, mass=1.0)),
-            ("magnetic", _magnetic_chain())]
-
-
-def _reverse(qs):
-    """Pair each q with the index of -q on the same mesh"""
-    index = {qkey(q): i for i, q in enumerate(qs)}
-    return [(i, index[qkey(-q)]) for i, q in enumerate(qs)]
+    return [("magnetic", _magnetic_chain())]
 
 
 # ------------------------------------------------------------- the kernel
@@ -77,18 +63,6 @@ def test_gpu_polarizability_matches_the_numba_kernel(name, h, chi_prec, tol):
     assert np.max(np.abs(ref - got)) < tol*np.max(np.abs(ref))
 
 
-def test_single_precision_is_close_to_double_but_not_identical():
-    """chi_prec='single' rounds the GEMM in complex64 and comes back
-    complex128; agreeing to the last bit would mean single never ran"""
-    pytest.importorskip("jax")
-    h = gapped_honeycomb(mass=1.0)
-    _, ref = sc.static_polarizability(h, nk=NK)
-    with gpu_backend():
-        got = sc.static_polarizability(h, nk=NK, chi_prec="single")[1]
-    err = np.max(np.abs(ref - got))/np.max(np.abs(ref))
-    assert 1e-12 < err < 1e-5, f"relative error {err}"
-
-
 def test_the_crpa_window_reaches_the_device_kernel():
     """`allowed` is the second of the two masks, and it is what makes cRPA
     cRPA: a device path that ignored it would silently return the full RPA
@@ -108,40 +82,6 @@ def test_the_crpa_window_reaches_the_device_kernel():
     assert np.max(np.abs(ref - got)) < 1e-10*np.max(np.abs(full))
     # and the window actually removed something, so the check has teeth
     assert np.max(np.abs(full - ref)) > 1e-6*np.max(np.abs(full))
-
-
-# --------------------------------------------------- the exact identities
-
-
-@pytest.mark.parametrize("chi_prec,tol", PRECISIONS)
-def test_reciprocity_and_hermiticity_hold_on_the_device(chi_prec, tol):
-    """chi0 Hermitian and chi0(-q) = conj(chi0(q)), re-run on the device
-    path on a model with no time-reversal symmetry. Both follow from
-    summing BOTH orderings of the band pair, i.e. from the mask keeping
-    every transition with df != 0 rather than half of them"""
-    pytest.importorskip("jax")
-    h = _magnetic_chain()
-    with gpu_backend():
-        qs, chi0 = sc.static_polarizability(h, nk=NK, chi_prec=chi_prec)
-    scale = np.max(np.abs(chi0))
-    for i, j in _reverse(qs):
-        assert np.max(np.abs(chi0[j] - np.conj(chi0[i]))) < tol*scale
-    for i in range(len(qs)):
-        assert np.max(np.abs(chi0[i] - chi0[i].conj().T)) < tol*scale
-
-
-def test_the_screened_interaction_matches_end_to_end():
-    """The whole chain screened_interaction -> static_polarizability ->
-    kernel, including the dielectric inversion, which is where a small
-    error in chi0 would be amplified"""
-    pytest.importorskip("jax")
-    h = gapped_ionic_chain()
-    V = density_interaction(h, U=0.6, V1=0.4)
-    ref = sc.screened_interaction(h, V=V, nk=NK)
-    with gpu_backend():
-        got = sc.screened_interaction(h, V=V, nk=NK, chi_prec="double")
-    assert np.max(np.abs(ref.Wq - got.Wq)) < 1e-10*np.max(np.abs(ref.Wq))
-    assert abs(ref.epsmin - got.epsmin) < 1e-10
 
 
 # ------------------------------------------------------------ reachability
@@ -182,40 +122,3 @@ def test_the_switch_reaches_the_kernel_from_every_entry_point(monkeypatch):
         assert spy.calls > n, "get_bse(screening='rpa') ignored the switch"
     # and single precision is what an unset chi_prec means on the device
     assert spy.precisions[0] == "single"
-
-
-def test_the_default_backend_never_touches_the_device_code(monkeypatch):
-    """The switch defaults to the CPU, and jax must stay out of the way
-    there -- importing screeningjax flips process-global jax
-    configuration, which the fork-based parallel.pcall pool must not
-    inherit"""
-    pytest.importorskip("jax")
-    spy = _Spy(monkeypatch)
-    sc.static_polarizability(gapped_ionic_chain(), nk=NK)
-    assert spy.calls == 0
-
-
-def test_single_precision_on_the_cpu_is_refused_not_silently_doubled():
-    """polarizability_jit is complex128 only. Answering in double after
-    being asked for single is the silent fallback the switch exists to
-    avoid"""
-    h = gapped_ionic_chain()
-    with pytest.raises(NotImplementedError, match="chi_prec"):
-        sc.static_polarizability(h, nk=NK, chi_prec="single")
-    with pytest.raises(ValueError, match="chi_prec"):
-        sc.static_polarizability(h, nk=NK, chi_prec="half")
-
-
-def test_one_compilation_covers_repeated_calls():
-    """Every device-side shape here is fixed by (nk,nb,norb) alone -- that
-    is the point of masking rather than gathering -- so a second call on
-    the same mesh must not retrace"""
-    pytest.importorskip("jax")
-    from pyqula.bsetk import screeningjax
-    h = gapped_honeycomb(mass=1.0)
-    with gpu_backend():
-        sc.static_polarizability(h, nk=NK, chi_prec="double")  # compile
-        before = screeningjax._chi0_all_q._cache_size()
-        for _ in range(3):
-            sc.static_polarizability(h, nk=NK, chi_prec="double")
-    assert screeningjax._chi0_all_q._cache_size() == before

@@ -5,14 +5,12 @@ operator not commuting with the Hamiltonian, an operator with eigenvalues
 +-i that put every state at zero, a nocc that the Wannier-center routines
 accepted and ignored, and a complex momentum whose imaginary part the Bloch
 Hamiltonian dropped with only a ComplexWarning."""
-import warnings
 
 import numpy as np
 import pytest
 
 from pyqula import geometry
 from pyqula import topology
-from pyqula.topologytk import topologicalsector
 
 
 def _kane_mele(rashba=0.):
@@ -28,30 +26,6 @@ def test_operator_sector_of_a_conserved_spin():
     cup = topology.get_chern_operator_sector(h, operator=sz, sector=1., nk=10)
     cdn = topology.get_chern_operator_sector(h, operator=sz, sector=-1., nk=10)
     assert abs(abs(cup) - 1.) < 1e-6 and abs(cup + cdn) < 1e-6
-
-
-def test_operator_sector_refuses_a_non_commuting_operator():
-    """With Rashba coupling s_z is not conserved, the eigenvalues of P s_z P
-    sit away from +-1 and every state used to be dropped, which gave zero"""
-    h = _kane_mele(rashba=0.1)
-    with pytest.raises(ValueError, match="does not commute"):
-        topology.get_chern_operator_sector(h, operator=h.get_operator("sz"),
-                sector=1., nk=10)
-    assert abs(h.get_spin_chern(nk=20) - 1.) < 1e-6  # the sign split works
-
-
-def test_sign_sector_refuses_a_non_hermitian_operator():
-    """-i s_z is the mirror z -> -z of a single layer, with eigenvalues
-    +-i; the states used to be sorted by the real part of those, zero for
-    all of them"""
-    h = _kane_mele()
-    mirror = -1j*h.get_operator("sz")
-    with pytest.raises(ValueError, match="not Hermitian"):
-        topologicalsector.get_chern_operator_sign_sector(h, operator=mirror,
-                sign=1, nk=10)
-    c = topologicalsector.get_chern_operator_sign_sector(h,
-            operator=1j*mirror, sign=1, nk=10)  # i M is Hermitian
-    assert abs(abs(c) - 1.) < 1e-6
 
 
 def test_nocc_selects_the_lowest_bands(tmp_path, monkeypatch):
@@ -71,14 +45,3 @@ def test_nocc_selects_the_lowest_bands(tmp_path, monkeypatch):
     assert topology.wannier_winding(h, nk=20, nt=20, nocc=2) == 0
     with pytest.raises(ValueError, match="nocc"):
         topology.wannier_centers(h, nk=10, nt=4, nocc=5)
-
-
-def test_complex_momentum_is_refused():
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    hk = h.get_hk_gen()
-    k = np.array([0.1, 0.2, 0.])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")  # no ComplexWarning either
-        assert np.max(np.abs(hk(k.astype(complex)) - hk(k))) < 1e-14
-        with pytest.raises(TypeError, match="complex"):
-            hk(k + 0.3j)

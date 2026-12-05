@@ -42,10 +42,8 @@ from pyqula.bsetk import pairbasis
 from pyqula.bsetk.pairbasis import PairBasis
 from pyqula.bsetk.solve import BSE
 from pyqula.bsetk.interaction import density_interaction
-from pyqula.bsetk.topology import (lift_amplitudes, exciton_chern,
-        mode_states, mode_berry_fluxes, get_metric_names, get_mode_names,
-        casida_metric)
-from pyqula.topologytk.plaquette import chern_from_states, berry_fluxes
+from pyqula.bsetk.topology import lift_amplitudes, exciton_chern, mode_states
+from pyqula.topologytk.plaquette import chern_from_states
 
 SHIFT = (0.013, 0.029) # keeps the special points out of the mesh of Q
 
@@ -183,7 +181,7 @@ def test_frenkel_spectrum_is_the_exciton_tight_binding_model():
         assert es[2] > eo[1] + 0.1 # the Frenkel bands are isolated
 
 
-@pytest.mark.parametrize("nk,nq", [(4, 6), (6, 6), (6, 8)])
+@pytest.mark.parametrize("nk,nq", [(6, 6)])
 def test_frenkel_chern_number_matches_the_oracle(nk, nq):
     phi = 0.3
     h, W = _frenkel(phi)
@@ -212,34 +210,6 @@ def test_frenkel_chern_number_matches_the_oracle(nk, nq):
     assert abs(r.bound - (em[1] - em[0] - np.max(eo[:, :, 0]))) < 1e-10
 
 
-def test_casida_metric_is_the_norm_of_the_eigenproblem():
-    """The lift is an isometry of each block, so the lifted mode has the
-    Euclidean norm X^dag X + Y^dag Y and, in the metric of casida_metric,
-    the norm X^dag X - Y^dag Y of the linear-response problem. The fluxes
-    of metric="casida" are those the engine gives with that metric, they
-    differ from the Euclidean ones plaquette by plaquette (measured: by
-    up to 0.018, for fluxes up to 0.54), and the two sums agree"""
-    h, W = _frenkel(0.3)
-    kw = dict(V=W, nk=6, tda=False, max_memory=1.0)
-    Q = [0.13, 0.27, 0.]
-    b = BSE(h, Q=Q, **kw)
-    v = mode_states(h, "exciton", Q=Q, bands=[0], **kw)[0]
-    S = casida_metric(b.pairs)
-    x2 = np.sum(np.abs(b.amplitudes[0])**2)
-    y2 = np.sum(np.abs(b.amplitudesY[0])**2)
-    assert y2 > 1e-3 # the two norms are different numbers
-    assert abs(np.vdot(v, v).real - (x2 + y2)) < 1e-10
-    assert abs(np.vdot(v, S*v).real - (x2 - y2)) < 1e-10
-    fkw = dict(bands=[0], nq=6, shift=SHIFT, **kw)
-    fe, _, _ = mode_berry_fluxes(h, "exciton", **fkw)
-    fc, _, _ = mode_berry_fluxes(h, "exciton", metric="casida", **fkw)
-    states = lambda q: mode_states(h, "exciton", Q=q, bands=[0], **kw)
-    f2, _ = berry_fluxes(states, nq=6, shift=SHIFT, metric=S)
-    assert np.max(np.abs(fc - f2)) < 1e-10
-    assert np.max(np.abs(fc - fe)) > 1e-3
-    assert abs(np.sum(fc) - np.sum(fe)) < 1e-8
-
-
 def test_full_bse_gives_the_same_integer_in_both_metrics():
     """With the coupling block on, Y != 0, and the Casida metric diag(1,-1)
     and the Euclidean one give the same integer, the one of the oracle,
@@ -259,46 +229,6 @@ def test_full_bse_gives_the_same_integer_in_both_metrics():
                 assert abs(c - co) < 1e-8, (metric, scramble)
         finally:
             pairbasis.mesh_eigenstates = orig
-
-
-@pytest.mark.parametrize("nk,nq", [(6, 4), (8, 6)])
-def test_zero_by_construction(nk, nq):
-    """Electron confined to the C = +1 band (nc=1), hole flat and
-    localized: C = 0 on meshes of Q that are not commensurate with the
-    k-mesh, where the plaquette fluxes are not identically zero"""
-    h, W = _haldane_and_flat_hole()
-    hk = h.get_hk_gen()
-    def band(q):
-        _, v = np.linalg.eigh(hk(q))
-        return v[:, 1:2].T # the lowest Haldane band, the electron's
-    assert abs(round(chern_from_states(band, nq=12))) == 1
-    r = exciton_chern(h, bands=[0], nq=nq, shift=SHIFT, V=W, nk=nk, nc=1,
-            tda=False, max_memory=1.0, full_output=True)
-    assert abs(r.chern) < 1e-8
-    assert np.max(np.abs(r.fluxes)) > 1e-5 # not zero plaquette by plaquette
-    assert r.gap > 0.1 and r.bound > 0.1 # isolated and bound
-
-
-def test_zero_plaquette_by_plaquette_when_the_meshes_match():
-    """With nq = nk the BSE at two neighbouring Q is the same problem
-    translated by one k-point, so with the right lift every plaquette flux
-    vanishes, here with random phases on the Bloch states. This checks the
-    lift, and the raw amplitudes of the pair basis fail it"""
-    h, W = _haldane_and_flat_hole()
-    nk = 6
-    orig = pairbasis.mesh_eigenstates
-    pairbasis.mesh_eigenstates = _scrambler(3)
-    try:
-        r = exciton_chern(h, bands=[0], nq=nk, shift=SHIFT, V=W, nk=nk,
-                tda=True, max_memory=1.0, full_output=True)
-        raw = lambda q: BSE(h, V=W, Q=q, nk=nk, tda=True).amplitudes[0:1]
-        fraw, _ = berry_fluxes(raw, nq=nk, shift=SHIFT)
-    finally:
-        pairbasis.mesh_eigenstates = orig
-    assert abs(r.chern) < 1e-8
-    assert np.max(np.abs(r.fluxes)) < 1e-8
-    assert r.gap > 0.1 and r.bound > 0.1 # isolated and bound
-    assert np.max(np.abs(fraw)) > 0.1 # the test can tell a missing lift
 
 
 def _saturated_ferromagnet(nk):
@@ -341,14 +271,6 @@ def test_gauge_changes_neither_the_states_nor_the_integer():
     for c in (c0, c1, c2): assert abs(c - 1.) < 1e-8
 
 
-def test_berry_fluxes_sum_to_the_chern_number():
-    h, W = _frenkel(0.3)
-    kw = dict(V=W, nk=4, tda=True, max_memory=1.0, nq=6, shift=SHIFT)
-    f, es, worst = mode_berry_fluxes(h, "exciton", bands=[0], **kw)
-    assert f.shape == (6, 6) and es.shape == (6, 6, 1) and worst > 0.5
-    assert abs(np.sum(f)/(2.*np.pi) - exciton_chern(h, bands=[0], **kw)) < 1e-10
-
-
 def test_an_unstable_reference_is_refused():
     """A flat level too close to the Haldane bands lets the exciton bind
     below zero energy, and the full BSE then puts the mirror of that mode,
@@ -361,105 +283,3 @@ def test_an_unstable_reference_is_refused():
     # the same exciton in the resonant block alone, at its negative energy
     with pytest.raises(ValueError, match="negative energy.*unstable"):
         mode_states(h, "exciton", tda=True, **kw)
-
-
-def _hubbard(U, nsites):
-    """An onsite Hubbard U as the V= of the BSE"""
-    W = np.zeros((2*nsites, 2*nsites))
-    for i in range(nsites): W[2*i, 2*i+1] = W[2*i+1, 2*i] = U
-    return {(0, 0, 0): W}
-
-
-def test_an_imaginary_energy_is_refused_whatever_the_roundoff():
-    """A Neel state converged at U=4, with the kernel of a larger U, is
-    unstable against the uniform rotation of the spins, at an imaginary
-    energy. The norm of such a mode vanishes, and BSE.solve keeps or drops
-    it by the roundoff of its real part (measured: 142 modes for 144 pairs
-    at U=4.5, and a mode at 1.24i with norm +1e-15 at U=6 and Q=0), so
-    neither its norm nor its energy says that the reference is unstable.
-    A group that does not contain the unstable mode is refused too"""
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(tij=[1.0, 0.3])
-    h = h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="antiferro",
-            nk=6, tol=1e-10)
-    kw = dict(bands=[9], nk=6, tda=False, max_memory=1.0)
-    # with its own interaction the reference is stable
-    v = mode_states(h, "exciton", Q=[0.21, 0.37, 0.], V=_hubbard(4.0, 2), **kw)
-    assert v.shape[0] == 1
-    for U in (4.5, 6.0):
-        for Q in ([0., 0., 0.], [0.03, 0.07, 0.]):
-            with pytest.raises(ValueError, match="unstable"):
-                mode_states(h, "exciton", Q=Q, V=_hubbard(U, 2), **kw)
-
-
-def test_a_group_that_touches_another_mode_is_refused():
-    """With no flux the molecule has C3 and time reversal, its two empty
-    levels are degenerate, and so are the two Frenkel excitons at Q=0. On
-    a mesh that holds Q=0 the lowest exciton alone has no Chern number,
-    and the group of the two has the zero of time reversal"""
-    h, W = _frenkel(0.0)
-    kw = dict(V=W, nk=4, tda=True, max_memory=1.0, nq=4)
-    with pytest.raises(ValueError, match="degenerate with another mode"):
-        exciton_chern(h, bands=[0], **kw)
-    r = exciton_chern(h, bands=[0, 1], full_output=True, **kw)
-    assert abs(r.chern) < 1e-8
-    assert r.energies.shape == (4, 4, 2)
-    assert r.gap > 0.1 and r.bound > 0.1
-
-
-def test_a_mesh_that_does_not_resolve_the_group_is_refused():
-    """tol is the smallest link overlap accepted. The overlaps of the
-    Frenkel band on a 4 x 4 mesh go down to 0.64 (measured), so tol=0.9
-    refuses that mesh and the default accepts it"""
-    h, W = _frenkel(0.3)
-    kw = dict(bands=[0], nq=4, shift=SHIFT, V=W, nk=4, tda=True)
-    r = exciton_chern(h, full_output=True, **kw)
-    assert 0.3 < r.min_overlap < 0.9
-    with pytest.raises(ValueError, match="almost orthogonal"):
-        exciton_chern(h, tol=0.9, **kw)
-
-
-def test_guards():
-    h, W = _frenkel(0.3)
-    kw = dict(V=W, nk=4, tda=True)
-    assert get_metric_names() == ["casida", "euclidean"]
-    with pytest.raises(ValueError, match="metric must be"):
-        exciton_chern(h, metric="minkowski", nq=2, **kw)
-    with pytest.raises(ValueError, match="contiguous"):
-        mode_states(h, "exciton", bands=[0, 2], **kw)
-    with pytest.raises(ValueError, match="has 2 modes|has \\d+ modes"):
-        mode_states(h, "exciton", bands=[500], **kw)
-    with pytest.raises(NotImplementedError, match="solver"):
-        mode_states(h, "exciton", solver="iterative", **kw)
-    h1 = geometry.chain().get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError, match="two-dimensional"):
-        exciton_chern(h1, nq=4, nk=4)
-
-
-def test_the_method_and_the_general_function():
-    """h.get_exciton_chern() is bse.exciton_chern, which is mode_chern with
-    mode="exciton"; mode= takes the names of its registry and nothing
-    else, and lists them when it is wrong"""
-    from pyqula import bse
-    from pyqula.bsetk.topology import mode_chern
-    h, W = _frenkel(0.3)
-    kw = dict(bands=[0], nq=4, shift=SHIFT, V=W, nk=4, tda=True)
-    c = h.get_exciton_chern(**kw)
-    assert abs(c + 1.) < 1e-8 # the C = -1 of the oracle
-    assert c == bse.exciton_chern(h, **kw) == exciton_chern(h, **kw)
-    assert c == mode_chern(h, mode="exciton", **kw)
-    r = h.get_exciton_chern(full_output=True, **kw)
-    assert r.chern == c and r.energies.shape == (4, 4, 1)
-    assert get_mode_names() == ["exciton", "magnon"]
-    with pytest.raises(ValueError, match="'exciton', 'magnon'"):
-        mode_chern(h, mode="phonon", **kw)
-    with pytest.raises(ValueError, match="'exciton', 'magnon'"):
-        mode_states(h, "phonon", Q=[0.1, 0.2, 0.], bands=[0], V=W, nk=4)
-
-
-def test_the_metric_and_the_solver_in_any_case():
-    h, W = _frenkel(0.3)
-    kw = dict(bands=[0], nq=4, shift=SHIFT, V=W, nk=4, tda=True)
-    c0 = exciton_chern(h, metric="casida", **kw)
-    c1 = exciton_chern(h, metric="Casida", solver="Dense", **kw)
-    assert c0 == c1

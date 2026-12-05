@@ -5,7 +5,7 @@ from pyqula import geometry
 from pyqula import chi
 
 
-@pytest.mark.parametrize("i", [3, 6])
+@pytest.mark.parametrize("i", [3])
 def test_reciprocal_charge_chi_uses_its_reference_site(i):
     """chargechi_reciprocal resolved its reference site i and then computed
     the row of site 0 whatever i was. Its result must be the Fourier

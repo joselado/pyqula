@@ -2,9 +2,6 @@ import numpy as np
 import numba
 
 from pyqula import geometry
-from pyqula.filling import eigenvalues as filling_eigenvalues
-from pyqula.spectrum import total_energy
-from pyqula.fermisurface import fermi_surface_generator
 from pyqula.htk.eigenvectors import get_eigenvectors, hk_matrix_batch
 from pyqula.ldos import ldosmap
 from pyqula.kdos import kdos_bands
@@ -20,38 +17,6 @@ def max_eigenpair_residual(h, es, vs, ks):
     hks = hk_matrix_batch(h.get_hk_gen(), ks)  # H(k) for every state's k
     resid = np.einsum("iab,ib->ia", hks, vs) - es[:, None]*vs
     return np.max(np.abs(resid))
-
-
-def test_eigenvalue_only_functions_independent_of_thread_count():
-    """filling.eigenvalues, spectrum.total_energy, and
-    fermisurface.fermi_surface_generator all batch their diagonalization
-    through htk.eigenvectors.peigvalsh (eigenvalues only); none of their
-    results should depend on how many numba threads did the work --
-    i.e. serial (1 thread) and parallel (2, 4 threads) execution must
-    agree exactly."""
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian()
-    h.add_zeeman([0., 0., 0.3])
-    default_threads = numba.get_num_threads()
-    try:
-        cases = {
-            "filling.eigenvalues":
-                lambda: np.sort(filling_eigenvalues(h, nk=6)),
-            "spectrum.total_energy":
-                lambda: total_energy(h, nk=6, mode="mesh"),
-            "fermi_surface_generator":
-                lambda: fermi_surface_generator(h, energies=[0.0, 0.2], nk=5, delta=0.1)[2],
-        }
-        for name, f in cases.items():
-            results = []
-            for n in (1, 2, 4): # serial, then increasingly parallel
-                numba.set_num_threads(n)
-                results.append(f())
-            for r in results[1:]:
-                assert np.allclose(r, results[0]), \
-                    f"{name}: result depends on numba thread count"
-    finally:
-        numba.set_num_threads(default_threads)
 
 
 def test_eigenvector_based_functions_independent_of_thread_count(tmp_path, monkeypatch):

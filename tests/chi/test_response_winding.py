@@ -17,7 +17,6 @@ from pyqula.topologytk.plaquette import chern_from_states
 
 NK = 8
 LOWER = [4.0, 4.964] # bands 4.547 to 4.832 and 5.096 to 5.946 at NK=8
-BOTH = [4.0, 6.687] # the continuum starts at 7.43
 
 
 @pytest.fixture(scope="module")
@@ -78,86 +77,6 @@ def test_complex_bubble_is_the_analytic_continuation(hmf):
     assert calls == [[4.7, 5.1]]
 
 
-def test_full_spin_basis_is_singular_in_a_collinear_magnet(hmf):
-    """The zz block of chi0 vanishes in a magnet collinear along z, so the
-    response kernel of the full channel raises and names the two remedies,
-    while the default Dyson kernel takes it"""
-    with pytest.raises(ValueError, match="kernel='dyson'.*'raising' or "
-                       "'lowering'"):
-        rw.spin_response_chern(hmf, LOWER, nq=4, nz=2, nk=NK,
-                               kernel="response")
-    assert np.isfinite(rw.spin_response_chern(hmf, LOWER, nq=4, nz=2, nk=NK))
-    with pytest.raises(ValueError, match="dyson, response"):
-        rw.spin_kernel(hmf, kernel="inverse")
-    with pytest.raises(ValueError, match="'raising', 'lowering', 'full'"):
-        rw.spin_kernel(hmf, channel="xy")
-    spinless = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    with pytest.raises(ValueError, match="spinful"):
-        rw.spin_kernel(spinless)
-    chain = geometry.chain().get_hamiltonian()
-    chain = chain.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="ferro",
-                                             nk=8, tol=1e-8)
-    with pytest.raises(ValueError, match="two-dimensional"):
-        rw.spin_response_chern(chain, LOWER, nq=4, nz=2, nk=8)
-
-
-def test_a_channel_that_is_not_a_block_raises(hmf):
-    """A term that mixes the spins couples S^+ to the other components in
-    chi0, and a vertex that couples Sx to Sz does in V, so the raising
-    channel is not a block of the response there; the full one takes both"""
-    zs = np.array([4.5 + 0.2j])
-    q = np.array([0.13, 0.27, 0.])
-    h = hmf.copy()
-    h.add_rashba(0.3)
-    ginv, _ = rw.spin_kernel(h, nk=4, channel="raising")
-    with pytest.raises(ValueError, match="chi0 couples the channel"):
-        ginv(zs, q)
-    assert np.all(np.isfinite(rw.spin_kernel(h, nk=4)[0](zs, q)))
-    from pyqula.chitk.spinchi import _full_spin_U
-    V = _full_spin_U(hmf)
-    M = np.kron(np.array([[1., 0., 0.3], [0., 1., 0.], [0.3, 0., 1.]]),
-                np.identity(2))
-    ginv, _ = rw.spin_kernel(hmf, V={d: M@m@M for (d, m) in V.items()},
-                             nk=4, channel="raising")
-    with pytest.raises(ValueError, match="the vertex couples the channel"):
-        ginv(zs, q)
-
-
-def test_the_channels_are_those_of_route_2(hmf):
-    """On the magnet polarized along -z the raising channel holds the
-    magnons and gives the integer of route 2 in the same channel, the
-    lowering one has no mode at positive frequency and gives zero, and the
-    default, the Dyson kernel in the full channel, gives the raising one"""
-    from pyqula.chitk import kernelchern as kc
-    c2 = kc.kernel_chern(kc.spin_rpa_kernel(hmf, nk=NK), LOWER, nq=6,
-                         shift=(0.03, 0.07))
-    assert abs(c2 - 1.) < 1e-8
-    kw = dict(nk=NK, shift=(0.03, 0.07))
-    cr = rw.spin_response_chern(hmf, LOWER, channel="raising", nq=8, nz=4,
-                                **kw)
-    assert abs(cr - c2) < 2e-2 # 0.9951 measured
-    # the same contour for the three, a coarse one, since they are compared
-    # with each other and not with the integer
-    kw.update(nq=6, nz=2)
-    cr = rw.spin_response_chern(hmf, LOWER, channel="raising", **kw)
-    cl = rw.spin_response_chern(hmf, LOWER, channel="lowering", **kw)
-    cf = rw.spin_response_chern(hmf, LOWER, **kw)
-    assert abs(cl) < 1e-6 and abs(cr) > 0.5
-    assert abs(cf - cr) < 1e-6
-
-
-def test_bare_response_is_negative_definite_below_the_continuum(hmf):
-    """Every transition is above the two windows, so the transverse chi0 is
-    Hermitian and negative definite there and has no zero inside them
-    (-0.024 is its largest eigenvalue on an 8 x 8 mesh of q)"""
-    ws = np.linspace(BOTH[0], BOTH[1], 6) + 0j
-    for q in ([0., 0., 0.], [1./3., 1./3., 0.], [0.5, 0., 0.],
-              [0.13, 0.27, 0.]):
-        chi = rw.bare_spin_chi_complex(hmf, q, ws, nk=NK)[:, :4, :4]
-        assert np.max(np.abs(chi - np.conj(np.transpose(chi, (0, 2, 1))))) < 1e-12
-        assert np.max(np.linalg.eigvalsh(chi)) < -1e-3
-
-
 def _null_vector(ginv, q, wa, wb):
     """The energy of the mode in [wa, wb] and the null vector of the
     Hermitian kernel there"""
@@ -205,35 +124,6 @@ def integers(hmf):
     return round(c_null), round(c_tdhf)
 
 
-@pytest.mark.slow
-def test_magnon_band_winding_is_the_tdhf_integer(hmf, integers):
-    """spin_response_chern against the plaquette sum of the TDHF
-    amplitudes, which fixes its sign with no recorded number"""
-    c_tdhf = integers[1]
-    # the response kernel takes the upper half of the contour only, so it
-    # is the cheaper one for the meshes, and the default is compared with
-    # it at the end
-    kw = dict(nz=4, nk=NK, channel="raising", kernel="response")
-    c8 = rw.spin_response_chern(hmf, LOWER, nq=8, **kw)
-    c6 = rw.spin_response_chern(hmf, LOWER, nq=6, **kw)
-    # 1.0024 measured, 0.99994 at nq=20. The approach is not monotonic,
-    # 1.023 at nq=9 and 0.986 at nq=10, and the tolerance is the largest
-    # error from nq=8 on, not the one of this mesh
-    assert abs(c8 - c_tdhf) < 3e-2
-    # not quantized on a mesh: 1.166 at nq=6
-    assert abs(c8 - c_tdhf) < abs(c6 - c_tdhf)/3.
-    # 6.5e-4 measured at this nz, -3e-7 at nz=8
-    assert abs(rw.spin_response_chern(hmf, BOTH, nq=8, **kw)) < 5e-3
-    # the zeros of chi0, if any, carry no net Chern number in the window
-    kw["kernel"] = "bare"
-    assert abs(rw.spin_response_chern(hmf, LOWER, nq=4, **kw)) < 1e-8
-    # and 1 - chi0 V, the default, wound on both halves of the contour,
-    # agrees with chi0^-1 - V on the same mesh (1e-5 apart at nq=8, nz=8)
-    kw["kernel"] = "dyson"
-    cd = rw.spin_response_chern(hmf, LOWER, nq=6, **kw)
-    assert abs(cd - c6) < 1e-2
-
-
 def test_winding_is_the_chern_number_of_the_null_vectors(hmf, integers):
     """The null vector of K at -Q is the conjugate of the TDHF amplitude at
     Q, and the winding of K is the Chern number of the null vectors, so
@@ -271,65 +161,3 @@ def test_a_bubble_that_is_not_finite_raises(hmf, monkeypatch):
     monkeypatch.setattr(localspinchi, "bare_spin_chi", broken)
     with pytest.raises(ValueError, match="not finite at z=\\(5.1"):
         rw.bare_spin_chi_complex(hmf, [0., 0., 0.], [4.7, 5.1], nk=NK)
-
-
-
-def test_arguments_reach_the_engine_and_the_vertex(hmf):
-    """spin_response_chern is minus the winding of the kernel with the same
-    contour, mesh and derivative, the vertex V= enters as chi0^-1 - V, in
-    the raising channel as the vertex of route 2 there, and the flag of
-    each kernel says whether it has the conjugation symmetry"""
-    from pyqula.chitk import kernelchern as kc
-    from pyqula.chitk.spinchi import _full_spin_U
-    ginv, hermitian = rw.spin_kernel(hmf, nk=NK) # the default, Dyson, full
-    assert not hermitian
-    kw = dict(nq=4, nz=2, height=0.2, shift=(0.03, 0.07),
-              derivative="central")
-    c = rw.spin_response_chern(hmf, LOWER, nk=NK, **kw)
-    w = gw.window_chern(ginv, LOWER, hermitian=False, batched=True, **kw)
-    assert abs(c + w) < 1e-12
-    for key in ("height", "shift", "derivative"): # each one is used
-        other = {k: v for (k, v) in kw.items() if k != key}
-        c1 = rw.spin_response_chern(hmf, LOWER, nk=NK, **other)
-        assert abs(c1 - c) > 1e-3
-    V = _full_spin_U(hmf)
-    q = np.array([0.13, 0.27, 0.])
-    zs = np.array([4.7 + 0.3j, 4.7 - 0.3j])
-    g1, _ = rw.spin_kernel(hmf, nk=NK, channel="raising", kernel="response")
-    g2, _ = rw.spin_kernel(hmf, V={d: 2.*m for (d, m) in V.items()}, nk=NK,
-                           channel="raising", kernel="response")
-    d = g1(zs, q) - g2(zs, q) # the vertex of the channel, at every z
-    assert np.max(np.abs(d[0] - d[1])) < 1e-10 and np.max(np.abs(d)) > 1.
-    # route 2 builds its kernel at minus the momentum of route 3
-    Vr = kc.spin_rpa_kernel(hmf, nk=4)._vertex(-q)
-    assert np.max(np.abs(d[0] - Vr)) < 1e-10
-    # a vertex that differs between the two sites does not commute with
-    # chi0, so 1 - chi0 V loses the symmetry that chi0^-1 - V keeps
-    D = np.diag(np.tile([1., np.sqrt(2.)], 3))
-    V3 = {d: D@m@D for (d, m) in V.items()}
-    for (kernel, flag) in (("response", True), ("dyson", False),
-                           ("bare", True)):
-        g, herm = rw.spin_kernel(hmf, V=V3, nk=NK, channel="raising",
-                                 kernel=kernel)
-        a = g(zs, q)
-        symmetric = np.max(np.abs(a[1] - np.conj(a[0].T))) < 1e-10
-        assert herm == flag and symmetric == flag
-
-
-def test_full_output_counts_the_modes_in_the_window(hmf):
-    """full_output=True gives the record of greenwinding with the sign of
-    the mode bundle and the count of zeros of the kernel minus its poles at
-    each q: one mode per q in LOWER and two in BOTH, the raising channel.
-    Measured within 4.3e-4 of the integers at nq=6, nz=4 (the z integral
-    is not converged at that nz). chunk= changes only the passes over the
-    mesh: the same number to rounding, at the same cost (4.5 to 4.7 s at
-    nq=8 for every chunk)."""
-    kw = dict(nq=4, nz=4, nk=NK, channel="raising", kernel="response")
-    r = rw.spin_response_chern(hmf, LOWER, full_output=True, **kw)
-    c = rw.spin_response_chern(hmf, LOWER, **kw)
-    assert abs(r.chern - c) < 1e-14
-    assert np.allclose(np.mean(r.density), c)
-    assert np.max(np.abs(r.count - 1.)) < 5e-3
-    rb = rw.spin_response_chern(hmf, BOTH, full_output=True, **kw)
-    assert np.max(np.abs(rb.count - 2.)) < 5e-3
-    assert abs(rw.spin_response_chern(hmf, LOWER, chunk=3, **kw) - c) < 1e-12

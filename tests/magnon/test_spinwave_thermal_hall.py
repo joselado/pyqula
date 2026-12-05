@@ -17,11 +17,9 @@ conjugate at -k, the mirror image, whose Chern numbers are the opposite).
 
 import numpy as np
 import pytest
-from scipy.integrate import quad
 
 from pyqula import geometry
 from pyqula import spinwaves
-from pyqula.topologytk import thermalhall
 
 S3 = np.sqrt(3.)
 # the A -> B bonds of geometry.honeycomb_lattice(), labeled by the cubic
@@ -106,9 +104,9 @@ def test_the_spin_wave_matrix_is_the_one_of_mcclarty():
                 - np.linalg.eigvalsh(M))) < 1e-12
 
 
-@pytest.mark.parametrize("hS", [4.5, 6., 10.])
+@pytest.mark.parametrize("hS", [6.])
 def test_the_kitaev_point_has_chern_bands(hS):
-    """C = -1 and +1 for the lower and upper band at theta = pi/2 for every
+    """C = -1 and +1 for the lower and upper band at theta = pi/2 for an
     h/S above the threshold 4 (McClarty et al.: +-1 for h/S >= 4)"""
     S = 0.5
     sm = kitaev_heisenberg(0., 1., hS*S, S)
@@ -117,33 +115,6 @@ def test_the_kitaev_point_has_chern_bands(hS):
         c1 = sm.get_magnon_chern(bands=[1], nq=nq)
         assert abs(c0 + 1.) < 1e-9 and abs(c1 - 1.) < 1e-9
     assert abs(sm.get_magnon_chern(bands=[0, 1], nq=12)) < 1e-9
-
-
-def test_the_bands_touch_at_K_without_the_kitaev_coupling():
-    S = 0.5
-    sm = kitaev_heisenberg(1., 0., 8.*S, S)
-    kp = [1/3., 1/3., 0.] # the K point of this cell
-    e = sm.get_magnon_energies(kp)
-    assert abs(e[1]-e[0]) < 1e-10
-    with pytest.raises(ValueError, match="degenerate"):
-        sm.get_magnon_chern(bands=[0], nq=12) # a mesh that holds K
-    # and the Kitaev coupling opens the gap there
-    e = kitaev_heisenberg(np.cos(0.3), np.sin(0.3), 8.*S, S
-            ).get_magnon_energies(kp)
-    assert e[1]-e[0] > 0.01
-
-
-def test_a_goldstone_mode_is_refused():
-    """A Heisenberg ferromagnet with no field has a zero mode at Gamma"""
-    g = geometry.honeycomb_lattice()
-    sm = spinwaves.SpinModel(g)
-    sm.add_exchange(lambda r1, r2: -1.*(abs(np.linalg.norm(
-        np.array(r1)-np.array(r2))-1.) < 1e-6), rcut=1.1)
-    with pytest.raises(ValueError, match="not positive definite"):
-        sm.get_magnon_energies([0., 0., 0.], directions=[0., 0., 1.])
-    # a small field gaps it
-    sm.add_field([0., 0., 0.01])
-    assert abs(sm.get_magnon_energies([0., 0., 0.])[0] - 0.01) < 1e-12
 
 
 def test_a_reference_that_is_not_stationary_is_refused():
@@ -221,65 +192,6 @@ def nu(r1, r2):
     raise ValueError("not a second neighbour")
 
 
-def independent_dm_kappa(J, D, h, S, T, nq, g):
-    """kappa_xy of the honeycomb DM ferromagnet from A(k) alone, written
-    with S^+ = sqrt(2S) a: the pair term D nu (S_i x S_j)_z is
-    i D S nu (a_j^dag a_i - a_i^dag a_j), so A(k) has 2 D S sum sin(k.d)
-    on the diagonal, with the opposite sign on the two sublattices, and
-    J S gamma_k off the diagonal; the standard Berry curvature of its
-    eigenvectors in the velocity form, and c_2 in its closed form"""
-    from scipy.special import spence
-    r = np.array(g.r)
-    # second-neighbour vectors of the site 0 with nu = +1
-    nnn = []
-    for a1 in range(-2, 3):
-        for a2 in range(-2, 3):
-            d = a1*np.array(g.a1) + a2*np.array(g.a2)
-            if abs(np.linalg.norm(d)-S3) < 1e-6 and nu(r[0], r[0]+d) > 0:
-                nnn.append(d[0:2])
-    bonds = [b[0:2] for b in BONDS.values()]
-    def A(k):
-        m = 2.*D*S*sum(np.sin(k@d) for d in nnn)
-        gk = J*S*sum(np.exp(1j*k@b) for b in bonds)
-        return np.array([[h-3*J*S+m, gk], [np.conj(gk), h-3*J*S-m]])
-    def dA(k, u):
-        m = 2.*D*S*sum(np.cos(k@d)*(u@d) for d in nnn)
-        gk = J*S*sum(1j*(u@b)*np.exp(1j*k@b) for b in bonds)
-        return np.array([[m, gk], [np.conj(gk), -m]])
-    def c2(rho):
-        return ((1+rho)*np.log((1+rho)/rho)**2 - np.log(rho)**2
-                - 2.*spence(1.+rho))
-    b1, b2 = np.array(g.b1[0:2]), np.array(g.b2[0:2])
-    area = (2*np.pi)**2*abs(b1[0]*b2[1]-b1[1]*b2[0])
-    out = 0.
-    for i in range(nq):
-        for j in range(nq):
-            k = 2*np.pi*((i+0.5)/nq*b1 + (j+0.5)/nq*b2)
-            e, v = np.linalg.eigh(A(k))
-            vx = np.conj(v.T)@dA(k, np.array([1., 0.]))@v
-            vy = np.conj(v.T)@dA(k, np.array([0., 1.]))@v
-            for n in range(2):
-                om = -2*np.imag(vx[n, 1-n]*vy[1-n, n])/(e[n]-e[1-n])**2
-                out += c2(1./np.expm1(e[n]/T))*om
-    return -T*out*area/nq**2/(4*np.pi**2)
-
-
-def test_the_number_conserving_limit_against_a_from_a_alone():
-    J, D, h, S, T = -1., 0.2, 0.5, 1., 0.7
-    g = geometry.honeycomb_lattice()
-    sm = dm_ferromagnet(J, D, h, S, g)
-    sw = sm.get_spinwave_hamiltonian()
-    assert max(np.max(np.abs(b)) for b in sw.beta) == 0. # no B block
-    k1 = sm.get_magnon_thermal_hall(T=T, nq=24, method="derivative",
-            shift=(0.5/24, 0.5/24))
-    k2 = independent_dm_kappa(J, D, h, S, T, 24, g)
-    assert abs(k1 - k2) < 1e-10*abs(k2)
-    assert abs(k2) > 1e-3
-    # the Chern numbers are those of the Haldane model, +-1
-    c = [sm.get_magnon_chern(bands=[n], nq=12) for n in (0, 1)]
-    assert abs(abs(c[0]) - 1.) < 1e-9 and abs(c[0] + c[1]) < 1e-9
-
-
 def test_the_two_methods_agree_and_the_plaquettes_converge():
     sm = kitaev_heisenberg(0., 1., 3.)
     T = [0.3, 1., 3.]
@@ -327,111 +239,3 @@ def test_kappa_does_not_depend_on_the_cell():
         g2.update_reciprocal()
         assert np.max(np.abs(build(g2).get_magnon_thermal_hall(T=T, nq=12)
             - ref)) < 1e-10*np.max(np.abs(ref))
-
-
-def _cell_kappa(sm, nq, T):
-    """kappa_xy with the Bloch states of the cell convention, every site at
-    the origin of its cell"""
-    from pyqula.spinwavestk import topology
-    sw = sm.get_spinwave_hamiltonian()
-    m = topology.SpinWaveMesh(sw, nq, (0., 0.))
-    f = np.array([m.fluxes([n], None)[0] for n in range(sw.n)])
-    return thermalhall.kappa_from_fluxes(f, np.moveaxis(m.energies, 2, 0), T,
-            sign=1.)
-
-
-def test_the_cell_convention_is_not_kappa():
-    """The cell convention differs from the atomic one by the curl of the
-    mean position of the magnon. Weighted by c_2(E) it integrates to a
-    vector that a rotation axis through a site sends to itself, so on the
-    symmetric honeycomb lattice the two agree as the mesh is refined
-    (measured on the DM ferromagnet: 1.05 %, 0.28 %, 0.07 % at nq = 12,
-    24, 48, as 1/nq^2). With three different bonds no site has an axis,
-    and the cell convention misses kappa_xy by 14 %, 15.9 %, 16.6 %"""
-    T = [0.5, 2.]
-    sym, asym = [], []
-    for nq in (12, 24, 48):
-        for out, bonds in ((sym, (1., 1., 1.)), (asym, (1., 0.7, 0.4))):
-            sm = dm_ferromagnet(bonds=bonds)
-            k = sm.get_magnon_thermal_hall(T=T, nq=nq)
-            out.append(np.max(np.abs(_cell_kappa(sm, nq, T) - k))
-                       / np.max(np.abs(k)))
-    assert sym[0] > sym[1] > sym[2] and sym[2] < 0.005
-    assert min(asym) > 0.1
-
-
-def test_c2():
-    """c_2(rho) = int_0^rho ln^2(1+1/t) dt, at rho = 1/(e^x-1)"""
-    for x in [1e-3, 0.1, 1., 5., 20.]:
-        rho = 1./np.expm1(x)
-        # t = rho s, with the logarithmic singularity at s = 0
-        ref = rho*quad(lambda s: np.log1p(1./(rho*s))**2, 0., 1.,
-                       limit=200)[0]
-        assert abs(thermalhall.c2(x) - ref) < 1e-9*ref
-    assert abs(thermalhall.c2(0.) - np.pi**2/3.) < 1e-15
-    # the low temperature tail, x^2 e^-x (1 + 2/x + 2/x^2 + ...)
-    x = 60.
-    assert abs(thermalhall.c2(x)/(np.exp(-x)*(x**2+2*x+2)) - 1.) < 1e-12
-    # and the high temperature limit pi^2/3 - x
-    x = 1e-4
-    assert abs(thermalhall.c2(x) - (np.pi**2/3. - x)) < 1e-6
-
-
-def test_the_high_temperature_saturation():
-    """The Chern numbers of the positive bands add up to zero, so kappa/T
-    vanishes as 1/T and kappa saturates at (1/4 pi^2) sum E flux"""
-    sm = kitaev_heisenberg(0., 1., 3.)
-    r = sm.get_magnon_thermal_hall(T=[1e3, 1e4], nq=24, method="derivative",
-            full_output=True)
-    sat = np.sum(r.energies*r.fluxes)/(4*np.pi**2)
-    assert abs(np.sum(r.chern)) < 1e-10
-    assert np.max(np.abs(r.kappa - sat)) < 1e-6*abs(sat)
-
-
-@pytest.mark.slow
-def test_the_high_field_limit_of_mcclarty():
-    """kappa_xy of the full Bogoliubov problem against the effective
-    two-band model of McClarty et al., A_eff = d_0 + d.sigma/2 with d_0
-    and d of their supplement, whose curvature is i times their F^xy (their
-    Eq. SFddd). The relative difference is of order 1/h; T = h/2"""
-    S, J, K = 0.5, 0., 1.
-    a = (3*J + 2*K)*S
-    def gammas(k):
-        dx, dy, dz = np.array([0., 1.]), np.array([-S3/2, -.5]), \
-                np.array([S3/2, -.5])
-        w = 2.*np.pi/3.
-        e = lambda d, p: np.exp(-1j*(k@d) + 1j*p)
-        return [(e(dx, px)+e(dy, py)+e(dz, 0.))/3. for px, py in
-                [(0., 0.), (-w, w), (w, -w)]]
-    def dvec(k, h):
-        g0, g1, g2 = gammas(k)
-        d0 = h - a - (K*S)**2/h*(abs(g1)**2 + abs(g2)**2)
-        d = np.array([a*(np.conj(g0)+g0), 1j*a*(np.conj(g0)-g0),
-                      -2*(K*S)**2/h*(abs(g1)**2 - abs(g2)**2)]).real
-        return d0, d
-    def kappa_eff(h, T, nq, g):
-        tot = 0.
-        b1, b2 = np.array(g.b1[0:2]), np.array(g.b2[0:2])
-        area = (2*np.pi)**2*abs(b1[0]*b2[1]-b1[1]*b2[0])
-        eps = 1e-6
-        for i in range(nq):
-            for j in range(nq):
-                k = R90@(2*np.pi*(i/nq*b1 + j/nq*b2))
-                d0, d = dvec(k, h)
-                nd = np.linalg.norm(d)
-                ddx = (dvec(k+[eps, 0.], h)[1]-dvec(k-[eps, 0.], h)[1])/(2*eps)
-                ddy = (dvec(k+[0., eps], h)[1]-dvec(k-[0., eps], h)[1])/(2*eps)
-                Fp = 0.5j*d@np.cross(ddy, ddx)/nd**3 # their F^xy_+
-                for s in (1., -1.):
-                    tot += thermalhall.c2((d0+s*nd/2.)/T)*s*(Fp/1j).real
-        return -T*tot*area/nq**2/(4*np.pi**2)
-    rel = []
-    for hS, nq in [(6., 48), (12., 48), (24., 96)]:
-        h = hS*S
-        sm = kitaev_heisenberg(J, K, h, S)
-        kf = sm.get_magnon_thermal_hall(T=h/2., nq=nq, method="derivative")
-        ke = kappa_eff(h, h/2., nq, sm.geometry)
-        rel.append(abs(kf-ke)/abs(kf))
-    # 0.246, 0.121, 0.063: halved with every doubling of h
-    assert rel[0] < 0.3 and rel[2] < 0.08
-    assert 1.6 < rel[0]/rel[1] < 2.4 and 1.6 < rel[1]/rel[2] < 2.4

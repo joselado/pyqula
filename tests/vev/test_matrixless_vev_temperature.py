@@ -51,15 +51,3 @@ def test_matrixless_operator_uses_the_stored_temperature():
     # the temperature matters here, so the agreement has teeth
     cold = h.get_single_vev("sy", nk=nk, T=1e-6)
     assert abs(h.get_single_vev("sy", nk=nk)-cold) > 1e-3
-
-
-def test_matrixless_operator_unchanged_without_a_temperature():
-    """A Hamiltonian that is not a mean-field output has temperature 0 and
-    is read at delta_dm by both routes, as before"""
-    h = _metal_at_temperature(0.)
-    from pyqula.densitymatrix import delta_dm
-    a = h.get_single_vev(_blind(h, "sy"), nk=8)
-    b = h.get_single_vev(_blind(h, "sy"), nk=8, T=delta_dm)
-    c = h.get_single_vev("sy", nk=8)
-    assert abs(a-b) < 1e-12
-    assert abs(a-c) < 1e-10

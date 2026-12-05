@@ -26,10 +26,8 @@ def _normal_sc_junction(delta, transparency, rashba=0., zeeman=None):
     return HT
 
 
-@pytest.mark.parametrize("transparency", [0.3, 0.7, 1.0])
+@pytest.mark.parametrize("transparency", [0.7])
 @pytest.mark.parametrize("delta,rashba,zeeman", [
-    (0.3, 0., None),               # plain Andreev reflection (moderate gap)
-    (0.05, 0., None),               # small gap
     (0.02, 0.4, [0.3, 0., 0.]),     # small gap + spin-orbit + Zeeman
 ])
 def test_floquet_keldysh_linear_response_matches_equilibrium_andreev(

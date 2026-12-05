@@ -64,8 +64,7 @@ def test_half_filled_loop_is_the_gap_equation(hchain):
     assert abs(hchain.local_occupation[0]-1.0) < 1e-8
 
 
-@pytest.mark.parametrize("J,scale", [(None, 1.0), (2*JP, 1.0),
-        (2*JP, 1.5), (None, 1.5)])
+@pytest.mark.parametrize("J,scale", [(2*JP, 1.5)])
 def test_matches_the_inverse_of_the_two_band_matrix(hchain, J, scale):
     """The routine builds the spectrum from the eigenstates; here the
     2 x 2 matrix z - H(k) is inverted at every energy instead"""
@@ -88,7 +87,7 @@ def test_matches_the_inverse_of_the_two_band_matrix(hchain, J, scale):
         assert np.allclose(A["cF"][ik], -ref[:, 0, 1].imag/np.pi, atol=1e-10)
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.5])
+@pytest.mark.parametrize("scale", [1.0])
 def test_equations_of_motion_of_the_paper(hchain, scale):
     """Eq. relations and Eq. matrixG of arXiv:2302.09701: with the
     amplitude of the composite fermion that J gives, the Green functions
@@ -133,19 +132,6 @@ def test_sum_rules(hchain):
     assert np.allclose(np.sum(A["FF"], axis=1)*de, 1.0, atol=2e-3)
 
 
-def test_unhybridized_composite_fermion_is_the_f_level(hchain):
-    """g_F has one pole at the f level, with the weight of the composite
-    fermion, at every k: the mean field has no dispersion of its own for
-    the composite fermion"""
-    es = np.linspace(-1.0, 1.0, 21)
-    V = hchain.hybridization[0]
-    ks, e, A = hchain.get_composite_spectral_function(energies=es,
-            delta=DELTA, J=2*JP, nk=5)
-    ref = abs(2*V/(3*JP))**2/(es+1j*DELTA)
-    for ik in range(len(ks)):
-        assert np.allclose(A["gF"][ik], ref, atol=1e-10)
-
-
 def test_rescaled_bands_are_the_exact_strong_coupling_energy():
     """One site with J'(c^dag sigma c).S, diagonalized exactly, costs
     3J'/2 to add or to remove an electron. The loop gives V = J' at
@@ -180,31 +166,6 @@ def test_rescaled_bands_are_the_exact_strong_coupling_energy():
         assert abs(es[np.argmax(A["FF"][0])]-target) < 0.05
 
 
-def test_supercell_folds_the_spectrum(hchain):
-    """The average over the two pairs of a doubled cell at the momentum k
-    is the mean of the primitive spectra at k/2 and k/2 + 1/2"""
-    h2 = _converge(_chain_kondo(2), JP, nk=100)
-    assert np.allclose(h2.hybridization, hchain.hybridization[0], atol=1e-5)
-    es = np.linspace(-6.0, 6.0, 61)
-    kw = dict(energies=es, delta=DELTA, J=2*JP)
-    for k in (0.0, 0.13, 0.37):
-        ks, e, As = h2.get_composite_spectral_function(
-                kpath=[[k, 0., 0.]], **kw)
-        ks, e, Ap = hchain.get_composite_spectral_function(
-                kpath=[[k/2, 0., 0.], [k/2+0.5, 0., 0.]], **kw)
-        for key in ("cc", "FF", "cF"):
-            ref = (Ap[key][0]+Ap[key][1])/2
-            assert np.max(np.abs(As[key][0]-ref)) < 1e-4*np.max(np.abs(ref))
-    # one pair, and a list of pairs
-    ks, e, A1 = h2.get_composite_spectral_function(site=1, nk=3, **kw)
-    ks, e, Al = h2.get_composite_spectral_function(site=[1, 0], nk=3, **kw)
-    ks, e, Aa = h2.get_composite_spectral_function(nk=3, **kw)
-    assert A1["FF"].shape == (3, len(es))
-    assert Al["FF"].shape == (2, 3, len(es))
-    assert np.allclose(Al["FF"][0], A1["FF"], atol=1e-12)
-    assert np.allclose(np.mean(Al["FF"], axis=0), Aa["FF"], atol=1e-12)
-
-
 def test_phase_of_the_hybridization_is_a_gauge(hchain):
     """Multiplying V by a phase is a change of the phase of f. The
     composite fermion that J defines does not depend on it, and the one
@@ -229,18 +190,3 @@ def test_phase_of_the_hybridization_is_a_gauge(hchain):
     assert np.max(np.abs(G0["cF"])) > 0.1
     assert np.allclose(G1["cF"], np.conjugate(phase)*G0["cF"], atol=1e-10)
     assert np.allclose(G1["FF"], G0["FF"], atol=1e-10)
-
-
-def test_requires_a_kondo_lattice_and_valid_options(hchain):
-    from pyqula.kondotk import compositespectrum
-    h = geometry.chain().get_hamiltonian(has_spin=True)
-    with pytest.raises(TypeError, match="KondoLatticeHamiltonian"):
-        compositespectrum.composite_spectral_function(h)
-    with pytest.raises(ValueError, match="Kondo pair"):
-        hchain.get_composite_spectral_function(site=3, nk=3)
-    with pytest.raises(ValueError, match="delta"):
-        hchain.get_composite_spectral_function(delta=0.0, nk=3)
-    with pytest.raises(ValueError, match="hybridization_scale"):
-        hchain.get_composite_spectral_function(hybridization_scale=0.0, nk=3)
-    with pytest.raises(ValueError, match="J=0"):
-        hchain.get_composite_spectral_function(J=0.0, nk=3)

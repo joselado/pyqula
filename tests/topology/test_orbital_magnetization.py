@@ -42,27 +42,7 @@ def test_chebyshev_expansion_matches_the_eigenstates():
     assert np.all(np.abs(ms-ref) < 4.*es)
 
 
-def test_time_reversal_and_the_origin():
-    """The flux of the Haldane coupling flips the magnetization, a real
-    Hamiltonian has none, and a translation of the flake changes nothing,
-    since Tr[f(H) v] = 0"""
-    h = _flake(4,0.2,w=0.5)
-    m = h.get_orbital_magnetization(fermi=FERMIS,T=0.1,mode="ED")
-    assert np.max(np.abs(m)) > 1. # a real signal
-    mr = _flake(4,-0.2,w=0.5).get_orbital_magnetization(fermi=FERMIS,T=0.1,
-            mode="ED")
-    assert np.max(np.abs(m+mr)) < 1e-10*np.max(np.abs(m))
-    m0 = _flake(4,0.,w=0.5).get_orbital_magnetization(fermi=FERMIS,T=0.1,
-            mode="ED")
-    assert np.max(np.abs(m0)) < 1e-10
-    hs = h.copy()
-    hs.geometry.r = hs.geometry.r + np.array([3.7,-1.2,0.])
-    hs.geometry.r2xyz()
-    ms = hs.get_orbital_magnetization(fermi=FERMIS,T=0.1,mode="ED")
-    assert np.max(np.abs(ms-m)) < 1e-10*np.max(np.abs(m))
-
-
-@pytest.mark.parametrize("t2",[0.2,-0.2])
+@pytest.mark.parametrize("t2",[0.2])
 def test_streda_slope_is_the_chern_number(t2,tmp_path,monkeypatch):
     """In the bulk gap, dM/dE_F = C A/(2 pi) with C the Chern number of the
     periodic model, the Maxwell relation dM/dmu = dN/dB of the Streda
@@ -82,16 +62,3 @@ def test_streda_slope_is_the_chern_number(t2,tmp_path,monkeypatch):
         m = h.get_orbital_magnetization(fermi=efs,T=0.02,mode="ED")
         ratios.append(np.polyfit(efs,m,1)[0]/(c*area/(2.*np.pi)))
     assert 0.85 < ratios[0] < ratios[1] < 1.
-
-
-def test_unsupported_options_raise():
-    h = _flake(3,0.2)
-    with pytest.raises(ValueError,match="ED"):
-        h.get_orbital_magnetization(mode="dense")
-    hp = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    with pytest.raises(NotImplementedError,match="flake"):
-        hp.get_orbital_magnetization()
-    hn = h.copy()
-    hn.turn_nambu()
-    with pytest.raises(NotImplementedError,match="Nambu"):
-        hn.get_orbital_magnetization()

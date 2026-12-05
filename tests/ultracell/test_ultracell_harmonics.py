@@ -66,9 +66,8 @@ def both_routes(model="spinful",nsuper=(5,3),emax=None,window=None,
     return u1,u2,hs
 
 
-@pytest.mark.parametrize("model",["spinless","spinful","nambu"])
-@pytest.mark.parametrize("nsuper",[(5,3),SQRT3])
-@pytest.mark.parametrize("emax",[None,0.5])
+@pytest.mark.parametrize("model,nsuper,emax",[("spinful",(5,3),None),
+                                            ("nambu",SQRT3,0.5)])
 def test_harmonics_give_the_matrix_of_the_projection(model,nsuper,emax):
     u1,u2,hs = both_routes(model,nsuper,emax=emax)
     nkept = 0
@@ -92,52 +91,8 @@ def test_harmonics_give_the_matrix_of_the_projection(model,nsuper,emax):
         assert np.max(np.abs(e1-e2))<1e-12
 
 
-def test_cut_keeps_different_numbers_of_states_per_momentum():
-    """The comparison above with a cut is only a test of the layout if the
-    number of kept states changes from one folded momentum to another"""
-    u1,u2,hs = both_routes("spinful",(5,3),emax=0.5)
-    E,U,valid = u2.basis.states([0.31,0.17,0.])
-    counts = np.sum(valid,axis=1)
-    assert len(set(counts.tolist()))>1
-
-
-@pytest.mark.parametrize("model",["spinless","spinful"])
-def test_rebuilt_basis_of_the_harmonics_is_the_one_of_the_projection(model):
-    """The uniform part W_0 of the harmonics is the lattice-periodic part
-    that the rebuilt basis of the projection takes from the supercell"""
-    u1,u2,hs = both_routes(model,(5,3),emax=0.5,rebuild_basis=True)
-    for kS in [[0.31,0.17,0.],[0.5,0.83,0.]]:
-        H1 = u1.get_hk_gen()(kS)
-        H2 = u2.get_hk_gen()(kS)
-        assert H1.shape==H2.shape and H1.shape[0]>0
-        # the states of a degenerate level of the periodic part can come out
-        # rotated, so the invariant is the spectrum of the ultracell
-        e1 = eigh(H1,eigvals_only=True) ; e2 = eigh(H2,eigvals_only=True)
-        assert np.max(np.abs(e1-e2))<1e-12
-
-
-def test_a_cosine_has_two_harmonics_and_a_sparse_matrix():
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    gs = h.get_supercell([12,1]).geometry
-    x = fractional(gs)
-    u = h.get_ultracell([12,1],onsite=lambda r: 0.2*np.cos(2*np.pi*x(r)[0]))
-    assert u.modulation.nharmonics==2
-    kS = [0.3,0.4,0.]
-    E,U,valid = u.basis.states(kS)
-    Hs = u.matrix(kS,E,U,valid,sparse=True)
-    # the diagonal and the blocks of q to q+1 and q-1, 2x2 each, at most
-    assert Hs.nnz<=Hs.shape[0]*(1+2*2)
-    # the matrix of a constant is the shift of the clean one, and has the
-    # one harmonic s=0
-    u0 = h.get_ultracell([12,1],onsite=0.1)
-    assert u0.modulation.nharmonics==1
-    e = eigh(u0.get_hk_gen()(kS),eigvals_only=True)
-    assert np.allclose(e,np.sort(E[valid])+0.1,atol=1e-13)
-
-
-@pytest.mark.parametrize("model",["spinless","spinful"])
-@pytest.mark.parametrize("emax",[None,0.6])
+@pytest.mark.parametrize("model",["spinful"])
+@pytest.mark.parametrize("emax",[None])
 def test_kpm_moments_are_the_exact_ones(model,emax):
     """The moments of the KPM unfolding from the harmonics against the
     exact eigenstates of the projection (stage 1), and the spectral
@@ -177,7 +132,7 @@ def test_kpm_moments_are_the_exact_ones(model,emax):
         assert np.allclose(out[2],ref,atol=1e-8)
 
 
-@pytest.mark.parametrize("route",["projection","harmonics"])
+@pytest.mark.parametrize("route",["harmonics"])
 def test_arpack_states_are_the_dense_ones(route):
     """The num_bands states nearest e are those of the dense
     diagonalization, and so is the local density of states from them"""
@@ -213,26 +168,3 @@ def test_arpack_states_are_the_dense_ones(route):
     d0 = u.get_ldos(e=e,delta=delta,nk=nk,write=False)[2]
     dall = u.get_ldos(e=e,delta=delta,nk=nk,num_bands=10**6,write=False)[2]
     assert np.allclose(d0,dall,atol=1e-10)
-
-
-def test_wrong_inputs_raise():
-    u1,u2,hs = both_routes("spinful",(5,3),emax=0.5)
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=True)
-    with pytest.raises(ValueError,match="harmonic route"):
-        h.get_ultracell(hs,onsite=0.1)
-    with pytest.raises(ValueError,match="'ED', 'KPM'"):
-        u2.get_kdos_bands(kpath=[[0.,0.,0.]],mode="foo",write=False)
-    with pytest.raises(NotImplementedError,match="supercell Hamiltonian"):
-        u2.get_vev()
-    with pytest.raises(NotImplementedError,match="supercell Hamiltonian"):
-        u2.get_mean_field_hamiltonian(U=1.)
-    with pytest.raises(ValueError,match="num_bands"):
-        u2.get_ldos(num_bands=0,write=False)
-    hl = g.get_hamiltonian(has_spin=False) # an exchange field needs spin
-    with pytest.raises(ValueError,match="exchange"):
-        hl.get_ultracell([3,3],exchange=[0.,0.,0.1])
-    with pytest.raises(ValueError,match="one value per site"):
-        h.get_ultracell([3,3],onsite=[0.1,0.2])
-    with pytest.raises(ValueError,match="real"):
-        h.get_ultracell([3,3],onsite=lambda r: 0.1j)

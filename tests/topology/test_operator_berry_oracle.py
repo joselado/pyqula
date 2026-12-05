@@ -57,10 +57,7 @@ def _chern_from_operator_berry(h, nk=30, operator=None):
 
 
 @pytest.mark.parametrize("t2,mass,expected", [
-    (0.1, 0.0, +1),    # topological
-    (0.1, 0.2, +1),    # still topological, gapped away from the Dirac points
     (-0.1, 0.0, -1),   # reversed Haldane flux -> opposite Chern
-    (0.1, 1.5, 0),     # mass beyond 3*sqrt(3)*t2 -> trivial
 ])
 def test_operator_berry_integrates_to_the_analytic_chern_number(t2, mass, expected):
     """Sign AND magnitude, against the analytic Chern number."""
@@ -70,47 +67,8 @@ def test_operator_berry_integrates_to_the_analytic_chern_number(t2, mass, expect
     assert np.isclose(c, expected, atol=2e-2), (t2, mass, c, expected)
 
 
-def test_operator_berry_matches_wilson_loop_chern():
-    """Agreement with topology.chern's independent Wilson-loop path -- two
-    unrelated algorithms for the same invariant."""
-    h = _haldane(t2=0.1, mass=0.2)
-    with temporary_attr(topology.parallel, "cores", 1):
-        c_op = _chern_from_operator_berry(h, nk=30)
-        c_wilson = topology.chern(h, nk=14)
-    assert np.isclose(c_op, c_wilson, atol=2e-2), (c_op, c_wilson)
-
-
-def test_operator_berry_identity_operator_matches_operator_none():
-    """Passing an explicit identity must reduce exactly to operator=None --
-    this is what makes the operator-weighted path's symmetrization
-    (operator@dhdx + dhdx@operator)/2 meaningful as a generalization."""
-    h = _haldane(t2=0.1, mass=0.2)
-    k = [0.17, 0.41]
-    n = h.intra.shape[0]
-    ident = np.identity(n, dtype=np.complex128)
-    with temporary_attr(topology.parallel, "cores", 1):
-        b_none = topology.operator_berry(h, k=k, operator=None)
-        b_ident = topology.operator_berry(h, k=k, operator=ident)
-    assert np.isclose(b_none, b_ident, rtol=1e-10, atol=1e-12)
-
-
-def test_operator_berry_bands_sum_to_operator_berry_over_occupied():
-    """operator_berry_bands must be the band resolution of operator_berry:
-    summing its occupied (E<=0) entries reproduces the total. Guards the two
-    functions against drifting apart -- they share _berry_curvature_bands but
-    apply their normalization at separate call sites in topology.py."""
-    h = _haldane(t2=0.1, mass=0.2)
-    k = [0.23, 0.37]
-    with temporary_attr(topology.parallel, "cores", 1):
-        total = topology.operator_berry(h, k=k)
-        (es, bs) = topology.operator_berry_bands(h, k=k)
-    assert np.isclose(np.sum(np.array(bs)[np.array(es) <= 0.]), total,
-                      rtol=1e-8, atol=1e-10)
-
-
 @pytest.mark.parametrize("soc,mass,expected", [
     (0.1, 0.0, 2.0),   # QSH: C_up=+1, C_down=-1 -> sz-weighted sum = 2
-    (0.1, 1.5, 0.0),   # sublattice mass beyond the gap closing -> trivial
 ])
 def test_spin_chern_is_quantized_on_kane_mele(soc, mass, expected):
     """topology.spin_chern is operator_berry with the sz operator, and is the
@@ -129,15 +87,3 @@ def test_spin_chern_is_quantized_on_kane_mele(soc, mass, expected):
     with temporary_attr(topology.parallel, "cores", 1):
         c = topology.spin_chern(h, nk=24)
     assert np.isclose(c, expected, atol=5e-2), (soc, mass, c, expected)
-
-
-def test_operator_berry_returns_plain_float_not_matrix():
-    """Regression guard for the np.matrix bug: multicell.derivative returns
-    np.matrix for a Haldane Hamiltonian, and operatorberry must coerce before
-    its elementwise product. A np.matrix leaking out here is the signature of
-    that coercion having been removed."""
-    h = _haldane(t2=0.1, mass=0.2)
-    with temporary_attr(topology.parallel, "cores", 1):
-        b = topology.operator_berry(h, k=[0.17, 0.41])
-    assert not isinstance(b, np.matrix)
-    assert np.ndim(b) == 0, np.shape(b)

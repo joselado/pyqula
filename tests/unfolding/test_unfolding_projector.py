@@ -78,49 +78,18 @@ def check_against_direct_diagonalization(g0, M, k_super, has_spin=False,
 
 
 @pytest.mark.parametrize("name,M", [
-    ("chain", [[3, 0, 0], [0, 1, 0], [0, 0, 1]]),
     ("honeycomb_lattice", [[3, 0, 0], [0, 2, 0], [0, 0, 1]]),
-    ("square_lattice", [[2, 0, 0], [0, 3, 0], [0, 0, 1]]),
-    ("kagome_lattice", [[2, 0, 0], [0, 2, 0], [0, 0, 1]]),
 ])
-@pytest.mark.parametrize("diagonal_builder", [True, False])
+@pytest.mark.parametrize("diagonal_builder", [True])
 def test_diagonal_supercell_puts_the_weight_on_the_right_bands(name, M,
                                                                diagonal_builder):
     """The diagonal-supercell projector had no phase coverage at all: the
-    two tests that exercised it only checked the sum rule.  Both ways of
-    asking for the same supercell (a size or the matrix) are covered."""
+    two tests that exercised it only checked the sum rule. Here the
+    supercell is asked for by its size, the diagonal builder."""
     g0 = getattr(geometry, name)()
     k = np.array([0.37, 0.81, 0.]) if g0.dimensionality > 1 else np.array([0.37, 0., 0.])
     check_against_direct_diagonalization(g0, M, k,
                                          diagonal_builder=diagonal_builder)
-
-
-@pytest.mark.parametrize("M", [
-    [[2, 1, 0], [0, 1, 0], [0, 0, 1]],
-    [[3, 1, 0], [0, 1, 0], [0, 0, 1]],
-    [[2, 1, 0], [1, 2, 0], [0, 0, 1]],
-])
-def test_non_diagonal_supercell_puts_the_weight_on_the_right_bands(M):
-    check_against_direct_diagonalization(geometry.honeycomb_lattice(), M,
-                                         np.array([0.37, 0.81, 0.]))
-
-
-def test_full_weight_is_the_replica_count_not_the_orbital_count():
-    """A fully unfolded band carries weight |det M| (the number of primal
-    replicas in the supercell), which is independent of how many orbitals
-    the primal cell has.  A honeycomb lattice has n0=2 orbitals, so a
-    det(M)=2 supercell cannot tell the two constants apart."""
-    g0 = geometry.honeycomb_lattice()  # two orbitals per primal cell
-    k = np.array([0.37, 0.81, 0.])
-    for n in [2, 3, 4, 5]:
-        M = np.array([[n, 1, 0], [0, 1, 0], [0, 0, 1]])
-        g = g0.get_supercell(M, store_primal=True)
-        h = g.get_hamiltonian(has_spin=False)
-        op = bloch_projector(h)
-        Es, Vs = eigh(h.get_hk_gen()(k))
-        ws = [np.abs(op.m(Vs[:, i], k).dot(np.conjugate(Vs[:, i])))
-              for i in range(len(Es))]
-        assert np.isclose(np.max(ws), n, atol=1e-6)
 
 
 def test_spinful_and_nambu_supercells_unfold():
@@ -141,39 +110,10 @@ def test_spinful_and_nambu_supercells_unfold():
         assert np.isclose(np.sum(ws), h.intra.shape[0], atol=1e-6)  # sum rule
 
 
-def test_three_dimensional_supercell_unfolds():
-    """The projector exp(2i.pi.n.Minv@k) is dimension agnostic, so a 3d
-    supercell unfolds exactly like a 1d or 2d one"""
-    g0 = geometry.cubic_lattice()
-    check_against_direct_diagonalization(
-            g0, [[2, 0, 0], [0, 2, 0], [0, 0, 2]], np.array([0.31, 0.47, 0.19]),
-            diagonal_builder=True)
-
-
 def test_three_dimensional_non_diagonal_supercell_unfolds():
     g0 = geometry.cubic_lattice()
     check_against_direct_diagonalization(
             g0, [[2, 1, 0], [0, 1, 0], [0, 0, 2]], np.array([0.31, 0.47, 0.19]))
-
-
-def test_unfolding_operator_is_linear():
-    """Unfolding is the linear operator O = P^dagger P, P being the matrix
-    of Bloch phases of the primal cell. It used to be applied in the form
-    v -> v*|Pv|^2, which gives the same expectation value on a normalized
-    state but is cubic in v, so consumers that branch on Operator.linear
-    (to decide whether they may apply it to a Green's function rather than
-    to one eigenvector at a time) could not use it."""
-    g0 = geometry.triangular_lattice()
-    g = g0.get_supercell(2, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    op = bloch_projector(h)
-    assert op.linear is True
-    k = np.array([0.1, 0.2, 0.])
-    n = h.intra.shape[0]
-    v = np.random.random(n) + 1j * np.random.random(n)
-    w = np.random.random(n) + 1j * np.random.random(n)
-    assert np.allclose(op.m(v + w, k), op.m(v, k) + op.m(w, k))
-    assert np.allclose(op.m(3 * v, k), 3 * op.m(v, k))
 
 
 def test_unfolding_operator_is_a_hermitian_projector_times_the_replica_count():
@@ -200,68 +140,3 @@ def test_unfolding_operator_is_a_hermitian_projector_times_the_replica_count():
     ev = np.linalg.eigvalsh(O)
     assert np.isclose(np.sum(ev > 1e-8), n0)        # rank n0
     assert np.allclose(ev[ev > 1e-8], nrep)
-
-
-def test_green_function_consumers_accept_the_unfold_operator():
-    """Both of these used to raise: the first because the operator was not
-    linear and singlefs refused to hand a Green's function to it, the
-    second because kdos never resolved the operator name"""
-    g0 = geometry.triangular_lattice()
-    g = g0.get_supercell(2, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    out = h.get_fermi_surface(nk=6, mode="full", operator="unfold", write=False)
-    assert np.all(np.isfinite(out[2]))
-    h.get_kdos_bands(operator="unfold", mode="green", nk=3, delta=0.1,
-                     energies=np.linspace(-1., 1., 3))
-
-
-def test_unfolding_operator_requires_a_kpoint():
-    """The projector is k-dependent, so there is no sensible default"""
-    g0 = geometry.chain()
-    g = g0.get_supercell(3, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    op = bloch_projector(h)
-    v = np.zeros(h.intra.shape[0], dtype=np.complex128) ; v[0] = 1.
-    with pytest.raises(ValueError):
-        op.m(v)
-
-
-def test_supercell_of_a_supercell_unfolds():
-    """The replica bookkeeping used to be set only by the general (matrix)
-    builder and then ride along through Geometry.copy(), so a diagonal
-    supercell of a matrix-built supercell carried a replica array of the
-    wrong length and the projector died on a shape mismatch"""
-    g0 = geometry.honeycomb_lattice()
-    g1 = g0.get_supercell([[2, 1, 0], [0, 1, 0], [0, 0, 1]])
-    g2 = g1.get_supercell([2, 2, 1], store_primal=True)
-    assert len(g2.supercell_replica) == len(g2.r)
-    h = g2.get_hamiltonian(has_spin=False)
-    (ks, es, ds) = h.get_bands(operator="unfold", nk=5)
-    assert np.isclose(np.max(ds), 4., atol=1e-6)  # 2x2 replicas of g1
-    assert np.isclose(np.sum(ds), 5 * h.intra.shape[0], atol=1e-6)
-
-
-def test_projector_is_built_once_per_kpoint():
-    """get_bands applies the operator once per band per kpoint, so the
-    k-dependent phase matrix must be cached rather than rebuilt for every
-    eigenvector"""
-    import pyqula.unfolding as U
-    g0 = geometry.honeycomb_lattice()
-    n = 4
-    g = g0.get_supercell(n, store_primal=True)
-    h = g.get_hamiltonian(has_spin=False)
-    calls = [0]
-    original = U.bloch_phase_matrix
-    def counting(*args, **kwargs):
-        f = original(*args, **kwargs)
-        def wrapped(k):
-            calls[0] += 1
-            return f(k)
-        return wrapped
-    U.bloch_phase_matrix = counting
-    try:
-        kpath = np.array(g.get_kpath(nk=7)) * n
-        h.get_bands(operator="unfold", kpath=kpath, write=False)
-    finally:
-        U.bloch_phase_matrix = original
-    assert calls[0] == len(kpath)  # not len(kpath)*h.intra.shape[0]

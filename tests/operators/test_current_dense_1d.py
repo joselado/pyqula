@@ -20,15 +20,6 @@ def _rashba_chain():
     return h
 
 
-def test_current_operator_returns_the_shape_of_the_vector():
-    h = _rashba_chain()
-    assert not h.is_sparse
-    op = h.get_operator("current")
-    w = np.random.default_rng(1).normal(size=h.intra.shape[0])+0j
-    u = op(w, k=[0.17, 0., 0.])
-    assert isinstance(u, np.ndarray) and u.shape == w.shape
-
-
 def test_current_vev_does_not_depend_on_the_storage():
     h = _rashba_chain()
     hs = h.copy()

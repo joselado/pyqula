@@ -10,31 +10,6 @@ def _finite_chain(n, has_spin=True):
     return g.get_hamiltonian(has_spin=has_spin)
 
 
-def test_central_heterostructure_matches_build_for_ns_junction():
-    """A one-site-wide central region attached to a normal lead on one
-    side and a superconducting lead (add_swave) on the other must
-    reproduce heterostructures.build(h_normal, h_sc)'s own Andreev
-    conductance -- both describe the exact same physical NS junction
-    through two independent code paths (build's own two-lead constructor
-    vs. get_central_heterostructure's bare-Heterostructure-plus-coupling
-    construction)."""
-    g = geometry.chain()
-    h_normal = g.get_hamiltonian()
-    h_sc = g.get_hamiltonian()
-    h_sc.add_swave(0.3)
-
-    HTref = heterostructures.build(h_normal, h_sc)
-    HTref.delta = 1e-4
-
-    hc = _finite_chain(1)
-    ht = hc.get_central_heterostructure(0, 0, left=h_normal, right=h_sc)
-    ht.delta = 1e-4
-
-    assert ht.has_eh
-    for e in [1e-4, 0.1, 0.5]:
-        assert abs(ht.didv(energy=e)-HTref.didv(energy=e)) < 1e-3
-
-
 def test_central_heterostructure_matches_build_with_multisite_center():
     """Same cross-check, but with a genuine multi-site central region (the
     normal lead attaches at site 0, the superconducting lead at the last

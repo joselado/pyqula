@@ -24,8 +24,6 @@ import ast
 import builtins
 import re
 
-import pytest
-
 from pyqula import geometry
 
 GUIDE = "documentation/guide"
@@ -178,17 +176,18 @@ def test_every_referenced_method_exists():
                      + "\n".join(bad))
 
 
-@pytest.mark.parametrize("name", ["get_gap", "get_bandwidth", "get_filling",
-                                  "get_total_energy", "get_density_matrix",
-                                  "get_ipr", "get_vev", "get_single_vev",
-                                  "get_several_vev", "get_berry_curvature",
-                                  "get_berry_curvature_path"])
-def test_reference_chapter_documents_these_methods(name):
+def test_reference_chapter_documents_these_methods():
     """These were public and undocumented until the reference chapter grew
     entries for them; keep the entries from being dropped silently. Some
     share one heading (the get_vev family), so match the method name in any
     heading of the reference pages rather than requiring an entry of its own."""
+    names = ["get_gap", "get_bandwidth", "get_filling", "get_total_energy",
+             "get_density_matrix", "get_ipr", "get_vev", "get_single_vev",
+             "get_several_vev", "get_berry_curvature",
+             "get_berry_curvature_path"]
     headings = [l for page, n, l in _read_guide()
                 if page.startswith(REFERENCE_PREFIX) and l.startswith("#")]
-    documented = any("h.%s(" % name in l for l in headings)
-    assert documented, "no reference entry for h.%s in the user guide" % name
+    missing = [name for name in names
+               if not any("h.%s(" % name in l for l in headings)]
+    assert not missing, "no reference entry in the user guide for " + \
+        ", ".join("h.%s" % name for name in missing)

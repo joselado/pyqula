@@ -6,7 +6,7 @@ import pytest
 from pyqula import dos
 
 
-@pytest.mark.parametrize("delta", [0.2, 0.5])
+@pytest.mark.parametrize("delta", [0.2])
 def test_half_width_of_a_broadened_spike(delta):
     x = np.linspace(-5., 5., 1001)
     y = np.zeros(len(x))

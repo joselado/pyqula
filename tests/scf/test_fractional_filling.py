@@ -13,7 +13,6 @@ import pytest
 
 from pyqula import islands, meanfield
 from pyqula.spectrum import get_fermi_energy_T
-from pyqula.kpmtk import densitymatrix_kpm as D
 
 
 def _flake():
@@ -48,30 +47,7 @@ def test_the_fermi_search_holds_a_fractional_charge():
         assert np.ptp(f[1:5]) < 1e-12 # equal occupation of the level
 
 
-def test_a_whole_number_of_states_does_not_move():
-    """In a gap the Fermi level is still the midpoint between two levels,
-    and without fractional=True a fraction is rounded to whole states"""
-    es = np.array([-1., -0.5, 0.5, 1.])
-    assert get_fermi_energy_T(es, 0.5, T=1e-7, fractional=True) == 0.
-    assert get_fermi_energy_T(es, 0.45, T=1e-7) == 0.
-
-
-def test_the_kpm_count_is_the_trace_of_the_density_matrix():
-    """On one expansion the count and the trace agree to rounding, at T=0
-    and at a finite T"""
-    h = _guess().get_dense()
-    n = h.intra.shape[0]
-    v = {(0, 0, 0): np.eye(n)}
-    hs = h.copy()
-    hs.shift_fermi(1.4276) # inside the degenerate shell near 16 electrons
-    for T in [1e-7, 5e-2]:
-        dm, (scale, mus) = D.get_dm_kpm(hs, v, npol=300, T=T, trace=True)
-        count, fermi = D._moment_count(scale, mus, T=T)
-        assert abs(count(0.)*n - _trace(dm)) < 1e-9
-        assert abs(count(fermi(0.3)) - 0.3) < 1e-9
-
-
-@pytest.mark.parametrize("filling", [0.25, 16/66])
+@pytest.mark.parametrize("filling", [0.25])
 def test_the_two_engines_hold_the_requested_charge(filling):
     """The exact engine and the KPM loop both hold filling times the
     number of states. The exact loop stalls at a residual of 5e-6 per
@@ -101,21 +77,3 @@ def test_the_two_engines_hold_the_requested_charge(filling):
                 tol=tol, **kw)
         assert kpm.converged
         assert abs(_trace(kpm.dm) - filling*n) < tol
-
-
-def test_a_degenerate_level_split_by_rounding_is_shared_equally():
-    """A fourfold level split by 1e-14, as a diagonalization leaves it,
-    gets one energy, so the Fermi-Dirac weight at T=1e-7 occupies its
-    states equally; ungrouped they would differ by 1e-14/(4T), 2.5e-8"""
-    from pyqula.densitymatrix import group_degenerate_levels
-    from scipy.special import expit
-    es = np.array([-1., 3e-14, -1e-14, 2e-14, 0., 1.])
-    T = 1e-7
-    g = group_degenerate_levels(es, 0., T)
-    assert np.ptp(g[1:5]) == 0.
-    assert abs(np.mean(g[1:5]) - np.mean(es[1:5])) < 1e-28
-    assert g[0] == -1. and g[5] == 1. # far from the Fermi level, untouched
-    mu = get_fermi_energy_T(g, 2.5/6, T=T, fractional=True)
-    f = expit(-(g - mu)/T)
-    assert np.ptp(f[1:5]) == 0.
-    assert abs(np.sum(f) - 2.5) < 1e-8

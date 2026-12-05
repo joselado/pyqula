@@ -7,23 +7,6 @@ import numpy as np
 from pyqula import classicalspin, geometry
 
 
-def test_write_then_load_restores_the_configuration(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)  # write() drops its files in the cwd
-    g = geometry.chain().get_supercell(4)
-    g.dimensionality = 0
-    sm = classicalspin.SpinModel(g)
-    sm.add_heisenberg()
-    sm.minimize_energy()
-    before = np.array(sm.get_magnetization())
-    assert np.max(np.abs(before)) > 1e-6  # a nontrivial configuration
-    sm.write()
-    other = classicalspin.SpinModel(g)
-    other.add_heisenberg()
-    other.load_magnetism()
-    after = np.array(other.get_magnetization())
-    assert np.allclose(before, after, atol=1e-10), (before, after)
-
-
 def test_xyz_generating_function_takes_a_plain_anisotropy_vector():
     """The XYZ branch passed the difference *vector* to the cutoff function
     fc, which takes a distance, so any non-callable v raised "truth value of

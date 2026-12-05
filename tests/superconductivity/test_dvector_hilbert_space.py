@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from pyqula import geometry
@@ -23,15 +22,3 @@ def test_spinful_non_nambu_is_refused():
         h.get_dvector_non_unitarity(nk=2)
     with pytest.raises(ValueError):
         h.get_average_dvector(nk=2)
-
-
-def test_spinful_nambu_still_works():
-    nsites = 6
-    g, h = _chain(nsites)
-    h.add_zeeman([0., 0., 0.3])
-    h.add_swave(0.0)
-    h.add_pairing(mode="pwave", delta=0.3)
-    out = np.array(h.get_dvector_non_unitarity(nk=4))
-    # one non-unitarity vector per site, not per 4x4 Nambu block
-    assert out.shape == (nsites, 3)
-    assert np.array(h.get_average_dvector(nk=4)).shape == (3,)

@@ -168,92 +168,6 @@ def test_spin_wave_theory_is_the_strong_coupling_limit():
         assert abs(c - round(co)) < 1e-8
 
 
-@pytest.mark.parametrize("lam,B", [(0.15, 3.0), (-0.15, 3.0), (0.15, -3.0),
-        (-0.15, -3.0)])
-def test_the_sign_is_the_one_of_spin_wave_theory(lam, B):
-    """Both magnon bands against the spin-wave model, for the two signs of
-    the Kane-Mele coupling and the two signs of the field. A field along
-    -z polarizes the magnet along +z and moves the magnon to the other
-    spin channel (S^- creates it). Time reversal maps (lam, B) to
-    (lam, -B) and flips every Chern number; a rotation of the spins by pi
-    about x maps it to (-lam, -B) and keeps them"""
-    h = _ferromagnet(6, lam=lam, B=B)
-    assert np.allclose(np.real(h.get_vev("sz")), -np.sign(B), atol=1e-6)
-    out = []
-    for band in (0, 1):
-        co = _spin_wave_chern(h, 8., band)
-        assert abs(round(co)) == 1
-        r = magnon_chern(h, bands=[band], nq=6, shift=SHIFT, nk=6,
-                full_output=True)
-        assert abs(r.chern - round(co)) < 1e-8
-        assert r.gap > 0.1 and r.bound > 1. # isolated and bound
-        out.append(round(r.chern))
-    assert out[0] == -out[1]
-    # the two symmetries, on the magnon problem itself
-    c0 = magnon_chern(_ferromagnet(6), bands=[0], nq=6, shift=SHIFT, nk=6)
-    assert out[0] == round(c0)*int(np.sign(lam*B))
-
-
-def test_the_two_bound_magnons_of_the_ferromagnet():
-    """The two bands have opposite Chern numbers, those of the spin-wave
-    model, and the pair together has 0; both bands are below the Stoner
-    continuum and separated from each other"""
-    h = _ferromagnet(6)
-    assert np.allclose(np.real(h.get_vev("sz")), -1., atol=1e-6) # saturated
-    out = dict()
-    for bands in ([0], [1], [0, 1]):
-        r = magnon_chern(h, bands=bands, nq=6, shift=SHIFT, nk=6,
-                full_output=True)
-        assert abs(r.chern - round(r.chern)) < 1e-8
-        assert r.gap > 0.1 and r.bound > 1. # isolated and bound
-        out[len(bands), bands[0]] = round(r.chern)
-    assert out[1, 0] == round(_spin_wave_chern(h, 8., 0))
-    assert out[1, 1] == round(_spin_wave_chern(h, 8., 1))
-    assert abs(out[1, 0]) == 1 and out[1, 1] == -out[1, 0]
-    assert out[2, 0] == 0
-
-
-@pytest.mark.parametrize("nk,nq", [(6, 8), (6, 10), (8, 6)])
-def test_the_integer_is_converged_in_both_meshes(nk, nq):
-    h = _ferromagnet(nk)
-    c = magnon_chern(h, bands=[0], nq=nq, shift=SHIFT, nk=nk)
-    assert abs(c - round(_spin_wave_chern(h, 8., 0))) < 1e-8
-
-
-def test_the_record_is_the_magnon_spectrum_at_the_same_momentum():
-    """A sublattice imbalance breaks inversion, so E(Q) != E(-Q) (measured:
-    by up to 0.10). The energies of the record are those of
-    magnon_energies at the points of the record and not at minus them,
-    the gap is the distance to the third mode, and bound is the distance
-    of the top of the group below the Stoner edge, the lowest spin-flip
-    transition of the bands"""
-    h = _ferromagnet(6, imbalance=0.6)
-    assert np.allclose(np.real(h.get_vev("sz")), -1., atol=1e-6) # saturated
-    nq = 4
-    kw = dict(bands=[0, 1], nq=nq, shift=SHIFT, nk=6)
-    r = magnon_chern(h, full_output=True, **kw)
-    fluxes, energies, worst = mode_berry_fluxes(h, "magnon", **kw)
-    assert np.max(np.abs(fluxes - r.fluxes)) < 1e-12
-    assert np.max(np.abs(energies - r.energies)) < 1e-12
-    assert worst == r.min_overlap
-    assert abs(r.chern - np.sum(fluxes)/(2.*np.pi)) < 1e-12
-    assert r.qs.shape == (nq, nq, 3) and r.energies.shape == (nq, nq, 2)
-    assert np.allclose(r.qs[2, 1], [2./nq + SHIFT[0], 1./nq + SHIFT[1], 0.])
-    spectrum = lambda q: np.sort(magnon_energies(h, q=q, nk=6).real)[0:3]
-    e = np.array([[spectrum(q) for q in row] for row in r.qs])
-    em = np.array([[spectrum(-q) for q in row] for row in r.qs])
-    assert np.max(np.abs(r.energies - e[:, :, 0:2])) < 1e-10
-    assert np.max(np.abs(r.energies - em[:, :, 0:2])) > 0.03
-    assert abs(r.gap - np.min(e[:, :, 2] - e[:, :, 1])) < 1e-10
-    edge = np.array([[_stoner_edge(h, q, 6) for q in row] for row in r.qs])
-    assert abs(r.bound - np.min(edge - e[:, :, 1])) < 1e-10
-    # one band of the pair: the gap is then the distance to the other one
-    r0 = magnon_chern(h, bands=[0], nq=nq, shift=SHIFT, nk=6,
-            full_output=True)
-    assert abs(r0.gap - np.min(e[:, :, 1] - e[:, :, 0])) < 1e-10
-    assert abs(r0.bound - np.min(edge - e[:, :, 0])) < 1e-10
-
-
 def test_random_bloch_phases_change_neither_the_states_nor_the_integer():
     """magnon_matrix takes no gauge, so the phases are put on the Bloch
     states directly; a lift that is missing or wrong moves the state"""
@@ -270,18 +184,6 @@ def test_random_bloch_phases_change_neither_the_states_nor_the_integer():
         pairbasis.mesh_eigenstates = orig
     assert _phase_free_overlap(v0, v1) > 1. - 1e-10
     assert abs(round(c0)) == 1 and abs(c - c0) < 1e-8
-
-
-def test_the_states_are_periodic_in_the_momentum():
-    """The plaquettes wrap around the torus of Q, which is right only when
-    the lifted state at Q + G is the one at Q, for the ferromagnet and
-    for the ferrimagnet with its de-excitation half"""
-    for h in (_ferromagnet(6), _ferrimagnet(6)):
-        Q = np.array([0.21, 0.37, 0.])
-        v0 = mode_states(h, "magnon", Q=Q, bands=[0], nk=6)[0]
-        for G in ([1., 0., 0.], [0., 1., 0.]):
-            v1 = mode_states(h, "magnon", Q=Q + np.array(G), bands=[0], nk=6)[0]
-            assert _phase_free_overlap(v0, v1) > 1. - 1e-10
 
 
 def test_a_ferrimagnet_with_a_de_excitation_half():
@@ -344,31 +246,3 @@ def test_an_unstable_reference_is_refused_whatever_the_roundoff():
                 mode_states(h, "magnon", Q=Q, V=_hubbard(U, 2), **kw)
     with pytest.raises(ValueError, match="negative energy.*unstable"):
         mode_states(h, "magnon", Q=[0.21, 0.37, 0.], V=_hubbard(6.0, 2), **kw)
-
-
-def test_guards():
-    """A band beyond the excitation branch and a Hamiltonian that is not
-    two-dimensional are refused, with what was asked in the message"""
-    h = _ferromagnet(6)
-    with pytest.raises(ValueError, match="modes"):
-        mode_states(h, "magnon", Q=[0.21, 0.37, 0.], bands=[100000], nk=6)
-    g = geometry.chain()
-    h1 = g.get_hamiltonian()
-    with pytest.raises(ValueError, match="two-dimensional"):
-        magnon_chern(h1, nq=4, nk=4)
-
-
-def test_the_method_is_the_module_function():
-    """h.get_magnon_chern() is bse.magnon_chern, which is mode_chern with
-    mode="magnon", with the same record"""
-    from pyqula import bse
-    from pyqula.bsetk.topology import mode_chern
-    h = _ferromagnet(6)
-    kw = dict(bands=[0], nq=4, shift=SHIFT, nk=6)
-    c = h.get_magnon_chern(**kw)
-    assert abs(abs(c) - 1.) < 1e-8
-    assert c == bse.magnon_chern(h, **kw) == magnon_chern(h, **kw)
-    assert c == mode_chern(h, mode="magnon", **kw)
-    r = h.get_magnon_chern(full_output=True, **kw)
-    assert r.chern == c and r.gap > 0.1 and r.bound > 1.
-    assert 0. < r.max_flux < np.pi

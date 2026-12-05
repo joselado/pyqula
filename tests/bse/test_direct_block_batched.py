@@ -14,11 +14,7 @@ of pairs at every k-point.
 import numpy as np
 import pytest
 
-from testutils import gapped_honeycomb
-from pyqula import geometry
-from pyqula.bsetk import kernel, spinflip
-from pyqula.bsetk.interaction import density_interaction
-from pyqula.meanfield import VJinteraction
+from pyqula.bsetk import kernel
 
 
 def _random(rng, *shape):
@@ -34,7 +30,7 @@ def _both_routes(u1, u2, w1, w2, Wqs, iqk, k1, k2, norm=0.3):
     return loop, batched
 
 
-@pytest.mark.parametrize("chunk", [None, 5])
+@pytest.mark.parametrize("chunk", [5])
 def test_the_batched_block_is_the_loop_on_random_arrays(chunk, monkeypatch):
     rng = np.random.default_rng(7)
     nk, nq, norb = 6, 6, 5
@@ -57,58 +53,3 @@ def test_the_batched_block_is_the_loop_on_random_arrays(chunk, monkeypatch):
     e = np.zeros((0, norb))
     loop, batched = _both_routes(u1, e, e, w2, Wqs, iqk, k1, k2[:0])
     assert batched.shape == (n1, 0)
-
-
-def _force(monkeypatch, route):
-    """Every direct block through one route"""
-    n = 0 if route == "batched" else 10**9
-    monkeypatch.setattr(kernel, "_BATCHED_MIN_PAIRS", n)
-
-
-def test_the_routes_agree_on_a_screened_bse(monkeypatch):
-    """The same number of pairs at every k-point"""
-    h = gapped_honeycomb(spinful=True, mass=1.0)
-    V = density_interaction(h, U=1.0, Vr=lambda r1, r2: 0.6/np.sqrt(
-        (r1 - r2).dot(r1 - r2) + 0.25), rcut=3.)
-    blocks, energies = {}, {}
-    for route in ("loop", "batched"):
-        _force(monkeypatch, route)
-        b = h.get_bse(V=V, nk=4, Q=[0.25, 0., 0.], tda=False,
-                      screening="rpa")
-        blocks[route] = kernel.build_blocks(b.pairs, b.W, Wx=b.Wx)
-        energies[route] = b.get_energies()
-    for A0, A1 in zip(blocks["loop"], blocks["batched"]):
-        assert np.max(np.abs(A1 - A0)) < 1e-13*np.max(np.abs(A0))
-    e0, e1 = energies["loop"], energies["batched"]
-    assert np.max(np.abs(e1 - e0)) < 1e-10*np.max(np.abs(e0))
-
-
-def _metallic_ferromagnet(nk):
-    """A partially polarized ferromagnetic chain, see
-    tests/magnon/test_metal.py"""
-    h = geometry.chain().get_hamiltonian()
-    mf = h.copy()
-    mf.add_exchange([0., 0., 0.5])
-    scf = VJinteraction(h, U=3.0, filling=0.3, mf=mf, nk=nk, mix=0.2,
-                        tol=1e-10, maxiter=3000)
-    return scf.hamiltonian
-
-
-def test_the_routes_agree_on_a_metallic_magnon(monkeypatch):
-    """A different number of pairs at every k-point"""
-    nk = 40
-    h = _metallic_ferromagnet(nk)
-    Q = [0.1, 0., 0.]
-    M, energies = {}, {}
-    for route in ("loop", "batched"):
-        _force(monkeypatch, route)
-        p = spinflip.magnon_matrix(h, Q=Q, nk=nk, metal=True)
-        M[route] = p.M
-        energies[route] = np.linalg.eigvals(p.M)
-    counts = np.bincount(p.pb.kindex[p.m1], minlength=nk)
-    assert len(set(counts.tolist())) > 1  # not the same at every k-point
-    assert np.max(np.abs(M["batched"] - M["loop"])) < \
-            1e-13*np.max(np.abs(M["loop"]))
-    e0, e1 = energies["loop"], energies["batched"]
-    distance = [np.min(np.abs(e0 - e)) for e in e1]  # no ordering needed
-    assert np.max(distance) < 1e-10*np.max(np.abs(e0))

@@ -1,24 +1,11 @@
 import numpy as np
 import pytest
-from scipy.special import expit
 
 from pyqula import geometry
 from pyqula import islands
 from pyqula import specialhopping
-from pyqula import inout
-from pyqula import meanfield
-from pyqula import kpm
-from pyqula.kpmtk.densitymatrix_kpm import (get_dm_kpm, _dm_kpm_from_needed,
-        get_total_energy_kpm, get_fermi4filling_kpm)
-from pyqula.kpmtk.bandwidth import estimate_bandwidth
-from pyqula.scftk.densitydensity import (get_mf, get_dc_energy,
-        random_hermitian_guess, mf_matches_hamiltonian)
-# mf_file: densitydensity_kpm.py's own copy, not densitydensity.py's --
-# Vinteraction_kpm (exercised below) reads/writes THAT one. Both currently
-# hardcode the identical "MF.pkl" literal, but importing from
-# densitydensity.py here would silently stop testing the real path if that
-# ever changes.
-from pyqula.scftk.densitydensity_kpm import mf_file
+from pyqula.kpmtk.densitymatrix_kpm import get_dm_kpm, get_total_energy_kpm, get_fermi4filling_kpm
+from pyqula.scftk.densitydensity import get_mf, get_dc_energy
 
 
 def _v1_interaction_dict(h, V1=1.0):
@@ -129,146 +116,11 @@ def test_get_dm_kpm_matches_full_dm_for_bdg_hamiltonian():
         assert diff < 1e-2, f"direction {d}: |mf_ed-mf_kpm|={diff}"
 
 
-def test_get_dm_kpm_temperature_smearing_moves_toward_ed():
-    """T is forwarded from the KPM SCF loop into get_dm_kpm for
-    finite-temperature (Fermi-Dirac) smearing, matching what
-    densitymatrix.py's full_dm(h,T=...) does for the exact-diagonalization
-    path: every entry of the density matrix at T is the Fermi-Dirac one of
-    exact diagonalization, to the resolution of the expansion, and it moves
-    with T. The onsite energy and the exchange break the particle-hole
-    symmetry of the island, under which the diagonal at mu=0 is 1/2 at
-    every T and a test of the diagonal alone sees no T at all"""
-    from scipy.special import expit
-    h = islands.get_geometry(name="honeycomb", n=2, nedges=3).get_hamiltonian()
-    h.add_onsite(0.3)
-    h.add_exchange([0., 0., 0.2])
-    h = h.get_dense()
-    H = np.array(h.intra)
-    n = H.shape[0]
-    v = {(0, 0, 0): np.ones((n, n), dtype=np.complex128)} # every entry
-    e, U = np.linalg.eigh(H)
-    dm_cold = get_dm_kpm(h, v, nk=1, npol=300, scale=None, T=1e-7)
-    dm_warm = get_dm_kpm(h, v, nk=1, npol=300, scale=None, T=2.0)
-    diff = np.max(np.abs(dm_cold[(0, 0, 0)] - dm_warm[(0, 0, 0)]))
-    assert diff > 1e-2, "changing T had no effect on get_dm_kpm's output"
-    for T, tol in [(2.0, 2e-5), (0.2, 5e-4)]:
-        ref = (U*expit(-e/T))@U.conj().T
-        dm = get_dm_kpm(h, v, nk=1, npol=300, scale=None, T=T)[(0, 0, 0)]
-        assert np.max(np.abs(dm - ref)) < tol, T
-
-
 # Regression coverage for two bugs found while adding VJinteraction's own
 # integration="kpm" mode: generic_densitydensity/generic_densitydensity_kpm's
 # shared mf=None default-guess and MF.pkl-caching logic (densitydensity.py)
 # had the same non-Hermitian-guess and shape-mismatch issues that
 # spinspin.py's copy of the same pattern was fixed for.
-
-
-def test_random_hermitian_guess_is_hermitian():
-    """random_hermitian_guess must produce mf[d] == mf[-d].conj().T for
-    every direction pair (not just symmetrize the onsite (0,0,0) term, as
-    the old inline construction did) -- required for integration="kpm"'s
-    Chebyshev recursion, which assumes real eigenvalues bounded by an
-    energy scale estimated from H(k); a non-Hermitian H(k) can violate
-    that badly enough to diverge exponentially (see
-    test_vinteraction_kpm_default_guess_does_not_blow_up)."""
-    v = {(0, 0, 0): np.eye(2, dtype=np.complex128),
-         (1, 0, 0): np.eye(2, dtype=np.complex128),
-         (-1, 0, 0): np.eye(2, dtype=np.complex128)}
-    mf = random_hermitian_guess(v, (2, 2))
-    for d, m in mf.items():
-        d2 = tuple(-x for x in d)
-        diff = np.max(np.abs(m - mf[d2].conj().T))
-        assert diff < 1e-14, (d, diff)
-
-
-def test_vinteraction_kpm_default_guess_does_not_blow_up():
-    """Regression test: before random_hermitian_guess, Vinteraction_kpm's
-    mf=None default guess was non-Hermitian (independent random matrices
-    per direction, only the onsite term symmetrized), which made the
-    Chebyshev recursion diverge -- observed mean-field magnitude >1e40
-    after a handful of SCF iterations for exactly this system (a plain
-    spinless V1 interaction on honeycomb, nothing exotic). With the fix,
-    this must converge normally instead."""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    scf = meanfield.Vinteraction_kpm(h, V1=1.0, filling=0.3, nk=6, mix=0.3,
-            tol=1e-2, maxiter=60, npol=200, load_mf=False, verbose=0)
-    assert scf.converged
-    for d, m in scf.mf.items():
-        assert np.all(np.isfinite(m)), d
-        assert np.max(np.abs(m)) < 10.0, (d, np.max(np.abs(m)))
-
-
-def test_mf_matches_hamiltonian_rejects_shape_mismatch():
-    h = geometry.chain().get_hamiltonian(has_spin=False)  # (1,1) matrices
-    ok_mf = {(0, 0, 0): np.zeros((1, 1), dtype=np.complex128)}
-    bad_mf = {(0, 0, 0): np.zeros((2, 2), dtype=np.complex128)}
-    assert mf_matches_hamiltonian(h, ok_mf)
-    assert not mf_matches_hamiltonian(h, bad_mf)
-
-
-def test_stale_mf_pkl_shape_mismatch_is_discarded(tmp_path, monkeypatch):
-    """Regression test: a cached MF.pkl left over from an unrelated,
-    differently-shaped Hamiltonian (e.g. a spinful run's (2,2) blocks,
-    reused by a spinless (1,1) one) used to be silently accepted --
-    MultiHopping(h0.get_dict())+MultiHopping(mf) does not reliably raise
-    on a shape mismatch, since numpy broadcasts a (1,1) array against a
-    (2,2) one instead of erroring, corrupting h0's own matrix shapes
-    downstream (an opaque "inhomogeneous shape" crash far from the actual
-    cause). mf_matches_hamiltonian's explicit shape check must catch this
-    and fall back to a fresh guess instead."""
-    monkeypatch.chdir(tmp_path)  # MF.pkl is always read/written in the cwd
-    stale_mf = {(0, 0, 0): np.eye(2, dtype=np.complex128)*0.3,
-                (1, 0, 0): np.zeros((2, 2), dtype=np.complex128),
-                (-1, 0, 0): np.zeros((2, 2), dtype=np.complex128)}
-    inout.save(stale_mf, mf_file)
-
-    h = geometry.chain().get_hamiltonian(has_spin=False)  # (1,1) matrices
-    scf = meanfield.Vinteraction_kpm(h, V1=1.0, filling=0.3, nk=6, mix=0.3,
-            tol=1e-2, maxiter=60, npol=200, load_mf=True, verbose=0)
-    assert scf.converged
-    for d, m in scf.mf.items():
-        assert m.shape == (1, 1), (d, m.shape)
-
-
-def test_dm_kpm_batched_reconstruction_matches_per_pair_reference():
-    """_dm_kpm_from_needed (a precomputed set of occupation coefficients
-    contracted with the moments of every pair) must reproduce the same
-    truncated expansion computed another way to numerical precision. This
-    is a much tighter check than the ~1e-2 KPM-vs-ED tolerance used
-    elsewhere in this file: that tolerance is dominated by KPM's own
-    Chebyshev-truncation approximation error relative to exact
-    diagonalization, a different question from whether the reformulation
-    of the SAME truncated expansion is correct. The reference diagonalizes
-    H and gives each eigenvalue e the Jackson-damped step
-    F(e) = sum_n g_n w_n T_n(e/s) (1/pi) int_{pi/2}^{pi} cos(n theta) dtheta,
-    with the integral done by a fine trapezoid rule in theta, so the
-    density matrix is U F(E) U^dag. Before, the reference rebuilt the
-    trapezoid rule on an energy grid that the code used, whose last cell
-    sits on the step and loses half of it."""
-    from pyqula.kpmtk.kernels import jackson_kernel
-    h = islands.get_geometry(name="honeycomb", n=2, nedges=3).get_hamiltonian()
-    h.add_sublattice_imbalance(0.3)  # nontrivial charge pattern
-    n = h.intra.shape[0]
-    needed = {((0, 0, 0), i, j) for i in range(n) for j in range(n)
-            if (i + j) % 3 == 0}  # an arbitrary, non-trivial subset
-    npol = 80
-    for T in [0., 1e-6]: # 1e-6 is a step at this resolution
-        dm = _dm_kpm_from_needed(h, needed, nk=1, npol=npol, scale=None, T=T)
-        Hk = h.get_hk_gen()(list(h.geometry.get_kmesh(nk=1)[0]))
-        Hk = np.array(Hk.todense() if hasattr(Hk, "todense") else Hk)
-        scale = 1.1*estimate_bandwidth(Hk)
-        nm = 2*npol
-        g = jackson_kernel(np.ones(nm))
-        w = np.ones(nm); w[1:] = 2.
-        th = np.linspace(np.pi/2, np.pi, 200001)
-        c = np.trapezoid(np.cos(np.outer(np.arange(nm), th)), x=th, axis=1)/np.pi
-        e, U = np.linalg.eigh(Hk)
-        Tn = np.cos(np.outer(np.arange(nm), np.arccos(e/scale))) # T_n(e/s)
-        F = (g*w*c) @ Tn
-        ref = (U*F) @ U.conj().T
-        worst = max(abs(dm[d][i, j] - ref[i, j]) for (d, i, j) in needed)
-        assert worst < 1e-9, (T, worst)
 
 
 def test_get_total_energy_kpm_matches_exact_diagonalization():

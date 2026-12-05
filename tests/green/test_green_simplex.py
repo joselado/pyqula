@@ -28,20 +28,6 @@ def test_triangle_green_agrees_with_adaptive():
         assert np.max(np.abs(g-ga)) < 2e-3*np.max(np.abs(ga))
 
 
-def test_trace_of_the_green_function_is_the_dos():
-    """-Im Tr G/pi is the DOS, the weights being the band projectors in one
-    case and one in the other; the multiplet-averaged projectors have
-    trace one, so the two agree to rounding on the same mesh"""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-    h.add_rashba(0.2)
-    es = np.linspace(-3.,3.,13)+0.0037
-    g = simplexdos.green_triangle(h,es,nk=31,delta=1e-2)
-    _,d = h.get_dos(integration="triangle",energies=es,nk=31,delta=1e-2,
-            write=False)
-    trace = -np.trace(g,axis1=1,axis2=2).imag/np.pi
-    assert np.max(np.abs(trace-d)) < 1e-10
-
-
 def _diamond():
     h = geometry.diamond_lattice_minimal().get_hamiltonian(has_spin=False)
     h.add_sublattice_imbalance(0.3)
@@ -74,12 +60,3 @@ def test_triangle_selfenergy_in_3d_converges_to_a_direct_k_sum():
             assert np.allclose(np.linalg.inv(z-hc-s),g)
         assert err[1] < 2e-2
         assert err[0]/err[1] > 2.5
-
-
-def test_triangle_selfenergy_is_3d_only():
-    import pytest
-    h = _gapped_haldane()
-    with pytest.raises(ValueError,match="only for 3d"):
-        bloch_selfenergy(h,energy=0.1,mode="triangle")
-    with pytest.raises(ValueError,match="accepted values"):
-        bloch_selfenergy(h,energy=0.1,mode="trianlge")

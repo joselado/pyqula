@@ -38,20 +38,6 @@ def test_critical_chain_follows_the_c1_logarithmic_law():
     assert abs(central_charge - 1.0) < 0.05
 
 
-def test_logarithmic_law_holds_at_fixed_size_versus_region_length():
-    """Same law seen the other way round: at fixed ring size, sweeping the
-    length l of the region must trace out the chord function
-    ln[(L/pi) sin(pi l/L)] with the same slope c/3."""
-    L = 62
-    h = geometry.chain().get_hamiltonian(has_spin=False)
-    ls = [8, 12, 16, 20, 24, 28, 31]
-    y = [h.get_entanglement_entropy(nsuper=L, region=list(range(l)))
-         for l in ls]
-    x = [np.log(L / np.pi * np.sin(np.pi * l / L)) for l in ls]
-    slope = np.polyfit(x, y, 1)[0]
-    assert abs(3 * slope - 1.0) < 0.05
-
-
 def test_gapped_two_dimensional_insulator_obeys_the_area_law():
     """Entropy per parallel unit cell of a gapped honeycomb insulator,
     for regions of increasing depth. A volume law would grow linearly with

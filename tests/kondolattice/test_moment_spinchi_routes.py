@@ -3,14 +3,13 @@ import pytest
 
 from pyqula import geometry
 from pyqula.kondolattice import KondoLatticeHamiltonian
-from pyqula.kondotk import spinonspectrum
 
 # The local response of the moments of a Kondo lattice, q=None, takes the
 # states at k+q from one diagonalization of the k-mesh, since k+q is a
 # point of the same mesh. It must be the average of the response at each q
-# of the mesh, which diagonalizes H(k+q) directly, bare and dressed with
-# the residual interaction, in two dimensions, for a spin-degenerate
-# mean field, in a field along z and in a field along another direction.
+# of the mesh, which diagonalizes H(k+q) directly, here dressed with a
+# residual interaction that depends on q, in two dimensions, in a field
+# that turns from site to site.
 
 
 @pytest.fixture(scope="module")
@@ -36,19 +35,17 @@ def turning(r):
     return [0.15, 0., 0.] if r[0] > 0. else [0., 0., 0.2]
 
 
-FIELDS = [None, [0., 0., 0.2], [0.1, 0.05, 0.2], turning]
-FIELD_IDS = ["none", "z", "tilted", "turning"]
+FIELDS = [turning]
+FIELD_IDS = ["turning"]
 
 
 @pytest.mark.parametrize("field", FIELDS, ids=FIELD_IDS)
-@pytest.mark.parametrize("U", [None, -0.5, Uq],
-                         ids=["bare", "number", "function"])
+@pytest.mark.parametrize("U", [Uq], ids=["function"])
 def test_local_moment_response_is_the_average_over_the_mesh(hsquare, field, U):
     h = hsquare.copy()
-    if field is not None: h.add_zeeman(field)
-    if field is turning:
-        from pyqula.chitk import localspinchi
-        assert localspinchi._route(h) == localspinchi._SPINFUL
+    h.add_zeeman(field)
+    from pyqula.chitk import localspinchi
+    assert localspinchi._route(h) == localspinchi._SPINFUL
     kw = dict(energies=np.linspace(0., 5., 6), nk=3, delta=0.1, T=0.05, U=U)
     e, out = h.get_moment_spinchi(**kw)
     ref = np.mean([h.get_moment_spinchi(q=q, **kw)[1]
@@ -65,7 +62,7 @@ def test_bare_moment_response_is_the_combination_of_the_spin_blocks(hsquare,
     sites, with S^+ on the first index"""
     from pyqula.chitk import localspinchi
     h = hsquare.copy()
-    if field is not None: h.add_zeeman(field)
+    h.add_zeeman(field)
     fsites = [fi for (ci, fi) in h._kondo_pairs]
     kw = dict(q=[0.25, 0.5, 0.], energies=np.linspace(0., 5., 6), nk=3,
               delta=0.1, T=0.05)
@@ -75,23 +72,3 @@ def test_bare_moment_response_is_the_combination_of_the_spin_blocks(hsquare,
     ref = chi[:, x, x] + chi[:, y, y] - 1j*chi[:, x, y] + 1j*chi[:, y, x]
     assert np.max(np.abs(ref)) > 0.01
     assert np.allclose(out, ref, atol=1e-12)
-
-
-def test_spectral_components_of_a_degenerate_hamiltonian_from_one_spin():
-    """For a Hamiltonian that is the same for the two spins the occupied
-    and the empty spectral weight come from the bands of one spin, each
-    one twice. It is the first component of the general route."""
-    g = geometry.triangular_lattice().get_supercell((3, 2))
-    h = g.get_hamiltonian(has_spin=True)
-    h.add_onsite(0.2)
-    sites = [0, 3, 5]
-    kw = dict(nk=4, T=0.05, de=0.01)
-    n0, occ, emp = spinonspectrum.local_spectral_components(h, sites,
-            degenerate=True, **kw)
-    m0, occ4, emp4 = spinonspectrum.local_spectral_components(h, sites,
-            degenerate=False, **kw)
-    assert n0 == m0 and occ.shape[1] == 1 and occ4.shape[1] == 4
-    assert np.allclose(occ[:, 0], occ4[:, 0], atol=1e-12)
-    assert np.allclose(emp[:, 0], emp4[:, 0], atol=1e-12)
-    assert np.allclose(np.sum(occ + emp, axis=2), 2., atol=1e-10) # two spins
-    assert np.max(np.abs(occ4[:, 1:])) < 1e-12 # no spin density

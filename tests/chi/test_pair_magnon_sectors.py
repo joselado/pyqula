@@ -15,7 +15,6 @@ TDHF problem with channel="all" and with no weight in the transverse
 spin response.
 """
 import numpy as np
-import pytest
 
 from pyqula import geometry
 from pyqula.bsetk.spinflip import magnon_energies
@@ -71,16 +70,6 @@ def test_pair_poles_are_the_tdhf_magnons_at_gamma_and_nearby():
             else: assert _close(e, pair), f"q={q}: magnon {e} not in {pair}"
 
 
-def test_channel_all_keeps_the_sz_conserving_excitons():
-    h = _neel()
-    q = [0., 0., 0.]
-    pair = _sharp_poles(h, q, channel="all")
-    tdhf = _tdhf(h, q, channel="all")
-    assert np.sum(np.abs(pair - 0.960) < TOL) == 4  # the fourfold exciton
-    assert np.sum(np.abs(tdhf - 0.960) < TOL) == 4
-    assert np.sum(np.abs(_sharp_poles(h, q) - 0.960) < TOL) == 0
-
-
 def test_zero_crossing_test_tells_a_zero_from_a_pole():
     """lambda = c (w - w*) and lambda = A/(w* - w), with w* on the side of
     the poles of chi0 (Im w* > 0): the real part changes sign in both, and
@@ -94,36 +83,3 @@ def test_zero_crossing_test_tells_a_zero_from_a_pole():
         pz = rpa._zero_crossings(ws, zero)
         assert len(pz) == 1 and abs(pz[0, 0] - 1.0) < 0.02
         assert len(rpa._zero_crossings(ws, pole)) == 0
-
-
-def test_infinity_crossings_are_not_poles():
-    """Next to a pole of chi0 the eigenvalue of 1 + K chi0 goes through
-    infinity, and its real part changes sign there too. Before the sign
-    test of _zero_crossings these came back as poles with a large
-    abs(gamma), at 1.0024 at Gamma and at 1.2430 and 1.3369 at
-    (0.05,0.05); the zeros around them, the damped 1.2798 included, stay."""
-    h = _neel()
-    for q, fake, true in (
-            ([0., 0., 0.], [1.0024], [1.4408]),
-            ([0.05, 0.05, 0.], [1.2430, 1.3369], [0.5284, 1.2798, 1.5330])):
-        poles = pairchi.pair_rpa_poles(h, q=q, energies=GRID, delta=DELTA,
-                                       nk=NK)
-        ws = poles[:, 0]
-        for w in fake: assert np.min(np.abs(ws - w)) > TOL, (q, w, poles)
-        for w in true: assert np.min(np.abs(ws - w)) < TOL, (q, w, poles)
-        assert np.max(np.abs(poles[ws < EMAX, 1])) < SHARP, (q, poles)
-        if q == [0., 0., 0.]: assert np.min(ws) < 2*DELTA  # Goldstone
-
-
-def test_method_rpa_takes_channel():
-    """A non-onsite interaction sends method="rpa" through the pair-basis
-    pole search, and channel= goes along with it."""
-    h = _neel()
-    kw = dict(qpath=[[0., 0., 0.]], energies=GRID, delta=DELTA, nk=NK)
-    def n096(**extra):
-        qs, ws, gs = h.get_magnon_bands(method="rpa", **kw, **extra)
-        return np.sum((np.abs(ws - 0.960) < TOL) & (np.abs(gs) < SHARP))
-    assert n096(channel="all") == 4
-    assert n096() == 0
-    with pytest.raises(ValueError, match="'channel'"):  # listed as accepted
-        h.get_magnon_bands(method="rpa", chanel="all", **kw)

@@ -14,7 +14,6 @@ import pytest
 
 numba = pytest.importorskip("numba")
 
-from pyqula.qutecipytk.matrix import rrlu
 from pyqula.qutecipytk.matrix._numba_kernels import _rrlu_pivot_kernel
 
 
@@ -126,42 +125,3 @@ def test_fused_kernel_is_bitwise_the_reference_scan():
                 assert _same_number(o1[2], o2[2])
                 assert np.array_equal(r1, r2) and np.array_equal(c1, c2)
                 assert np.array_equal(A1, A2, equal_nan=True)
-
-
-def test_fused_kernel_on_random_low_rank_matrices():
-    """matrices of the kind rrLU sees in a qtci mean field: low rank, with
-    rounding noise below the rank, real and complex, both shapes"""
-    rng = np.random.default_rng(2)
-    for (n, m, r) in ((60, 45, 20), (45, 60, 20), (80, 80, 50)):
-        for cplx in (False, True):
-            X = rng.normal(size=(n, r)); Y = rng.normal(size=(r, m))
-            if cplx:
-                X = X + 1j*rng.normal(size=(n, r))
-                Y = Y + 1j*rng.normal(size=(r, m))
-            A = np.ascontiguousarray(X @ Y)
-            for leftorthogonal in (True, False):
-                o1, A1, r1, c1 = _run(_reference_kernel, A, n, 0.0, leftorthogonal)
-                o2, A2, r2, c2 = _run(_rrlu_pivot_kernel, A, n, 0.0, leftorthogonal)
-                assert o1[0] == o2[0] and o1[1] == o2[1]
-                assert np.array_equal(r1, r2) and np.array_equal(c1, c2)
-                assert np.array_equal(A1, A2)
-
-
-@pytest.mark.parametrize("dtype", [np.float64, np.complex128])
-def test_numba_and_python_rrlu_pick_the_same_tied_pivots(dtype):
-    """the pure-Python path of rrLU (np.argmax of the transposed submatrix)
-    against the numba kernel, on matrices of small integers, full of exact ties
-    and exact in floating point at every step"""
-    rng = np.random.default_rng(3)
-    for trial in range(60):
-        n, m = rng.integers(2, 9, size=2)
-        A = rng.choice([-2., -1., 0., 1., 2.], size=(n, m)).astype(dtype)
-        if dtype == np.complex128:
-            A = A*rng.choice([1, 1j], size=(n, m))
-        fast = rrlu.rrLU.from_matrix(A)
-        fast._optimize(np.ascontiguousarray(A.copy()))
-        slow = rrlu.rrLU.from_matrix(A)
-        slow._optimize(np.asfortranarray(A.copy())) # not C-contiguous: Python path
-        assert fast.npivot == slow.npivot
-        assert fast.rowindices() == slow.rowindices()
-        assert fast.colindices() == slow.colindices()

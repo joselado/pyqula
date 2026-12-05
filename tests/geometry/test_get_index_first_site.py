@@ -5,17 +5,6 @@ import numpy as np
 from pyqula import geometry
 
 
-def test_every_site_of_the_cell_has_an_index():
-    """get_index_jit signals "not here" with -1, so 0 is a valid answer.
-    The caller tested `out>0`, so the first site always came back None."""
-    for g in [geometry.honeycomb_lattice(), geometry.kagome_lattice(),
-              geometry.chain().get_supercell(3)]:
-        idx = [g.get_index(r, replicas=True) for r in g.r]
-        assert idx == list(range(len(g.r))), idx
-        idx = [g.get_index(r, replicas=False) for r in g.r]
-        assert idx == list(range(len(g.r))), idx
-
-
 def test_sublattice_resolved_pairing_covers_both_sublattices():
     """swaveA/swaveB place an s-wave amplitude on one sublattice only. They
     resolve the site through get_index, so the site at index 0 was read as

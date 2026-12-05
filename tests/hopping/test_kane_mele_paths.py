@@ -76,29 +76,12 @@ def added(h, add, k):
     return dense(h1.get_hk_gen()(k)) - dense(h.get_hk_gen()(k))
 
 
-LATTICES = {"honeycomb": geometry.honeycomb_lattice,
-            "kagome": geometry.kagome_lattice,
-            "triangular": geometry.triangular_lattice}
-
 K = np.array([0.13, 0.29, 0.])
 
 
-@pytest.mark.parametrize("name", list(LATTICES))
-def test_kane_mele_is_the_average_over_the_paths(name):
-    g = LATTICES[name]()
-    h = g.get_hamiltonian(has_spin=True)
-    dk = added(h, lambda x: x.add_kane_mele(0.1), K)
-    H, most = reference(g, 0.1, K, spinful=True)
-    if name == "triangular": assert most == 2 # two opposite paths
-    else: assert most == 1 # one path, so as before the average
-    e = eigh(dk, eigvals_only=True)
-    e0 = eigh(H, eigvals_only=True)
-    assert np.max(np.abs(e - e0)) < 1e-10
-
-
-@pytest.mark.parametrize("name", list(LATTICES))
+@pytest.mark.parametrize("name", ["kagome_lattice"])
 def test_haldane_is_the_average_over_the_paths(name):
-    g = LATTICES[name]()
+    g = getattr(geometry, name)()
     h = g.get_hamiltonian(has_spin=False)
     dk = added(h, lambda x: x.add_haldane(0.1), K)
     H, most = reference(g, 0.1, K, spinful=False)
@@ -107,27 +90,9 @@ def test_haldane_is_the_average_over_the_paths(name):
     assert np.max(np.abs(e - e0)) < 1e-10
 
 
-@pytest.mark.parametrize("add", [lambda x: x.add_kane_mele(0.1),
-                                 lambda x: x.add_haldane(0.1)])
+@pytest.mark.parametrize("add", [lambda x: x.add_kane_mele(0.1)])
 def test_no_coupling_on_the_triangular_lattice(add):
     """The two paths of every bond cancel, so nothing is added. Before, the
     first path found was kept, and the coupling was there"""
     h = geometry.triangular_lattice().get_hamiltonian()
     assert np.max(np.abs(added(h, add, K))) < 1e-12
-
-
-def test_triangular_supercell_is_the_unit_cell():
-    """The supercell of two cells along a1 has, at kS, the spectrum of the
-    unit cell at the two momenta that fold onto it, whatever the order of
-    the candidates for the intermediate site is"""
-    M = [[2, 0, 0], [0, 1, 0], [0, 0, 1]]
-    h0 = geometry.triangular_lattice().get_hamiltonian()
-    hs = h0.get_supercell(M)
-    h0.add_kane_mele(0.1)
-    hs.add_kane_mele(0.1)
-    kS = np.array([0.37, 0.21, 0.])
-    es = eigh(dense(hs.get_hk_gen()(kS)), eigvals_only=True)
-    e0 = np.sort(np.concatenate([eigh(dense(h0.get_hk_gen()(
-        [(kS[0] + j)/2., kS[1], 0.])), eigvals_only=True) for j in range(2)]))
-    assert len(es) == len(e0)
-    assert np.max(np.abs(es - e0)) < 1e-10
