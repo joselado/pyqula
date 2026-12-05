@@ -70,16 +70,21 @@ def local_frame(n):
 
 
 def coupling_tensor(J, where):
-    """The coupling J of a pair as a real 3x3 tensor"""
+    """The coupling J of a pair as a real 3x3 tensor. where names the pair
+    in the error, a string or a function that returns one, so that it is
+    written only when there is an error"""
     J = np.array(J)
     if J.ndim == 0: J = float(np.real(J))*np.identity(3)
     if J.shape != (3, 3):
         raise ValueError("the coupling of a pair must be a number or a 3x3 "
-            "tensor, got shape %s at %s"%(str(J.shape), where))
+            "tensor, got shape %s at %s"%(str(J.shape), _where(where)))
     if np.max(np.abs(np.imag(J))) > 0.:
         raise ValueError("the exchange tensor of a spin model is real, got a "
-            "complex one at %s"%where)
+            "complex one at %s"%_where(where))
     return np.array(np.real(J), dtype=np.float64)
+
+
+def _where(where): return where() if callable(where) else where
 
 
 def fractional_positions(g):
@@ -241,22 +246,27 @@ def spinwave_hamiltonian(sm, directions=None):
     for (fun, rcut) in sm.couplings:
         for R in cells_within(g, rcut):
             dR = R[0]*np.array(g.a1) + R[1]*np.array(g.a2)
-            for a in range(ns):
-                for b in range(ns):
-                    if a == b and not np.any(R): continue
-                    r2 = r[b] + dR
-                    if np.linalg.norm(r2-r[a]) > rcut + 1e-7: continue
-                    J = coupling_tensor(fun(r[a], r2), "the pair of %s and "
-                            "%s"%(str(r[a]), str(r2)))
-                    if np.max(np.abs(J)) == 0.: continue
-                    Jt = coupling_tensor(fun(r2, r[a]), "the pair of %s and "
-                            "%s"%(str(r2), str(r[a])))
-                    if np.max(np.abs(Jt-J.T)) > 1e-10*max(1., np.max(np.abs(J))):
-                        raise ValueError("the coupling function must give "
-                            "J(r_j, r_i) = J(r_i, r_j)^T, which is what makes "
-                            "the energy a sum over bonds; it does not for "
-                            "the pair of %s and %s"%(str(r[a]), str(r2)))
-                    pairs.setdefault(tuple(R), []).append((a, b, J))
+            # the candidate pairs in one array operation, with a margin, and
+            # the exact test below on those only: the same pairs, in the
+            # same order, as the loop over all ns^2 pairs of every cell,
+            # which took 6 s at 196 sites
+            dist = np.linalg.norm(r[None, :, :] + dR - r[:, None, :], axis=2)
+            for (a, b) in np.argwhere(dist <= rcut + 1e-6):
+                a, b = int(a), int(b)
+                if a == b and not np.any(R): continue
+                r2 = r[b] + dR
+                if np.linalg.norm(r2-r[a]) > rcut + 1e-7: continue
+                J = coupling_tensor(fun(r[a], r2), lambda: "the pair of %s "
+                        "and %s"%(str(r[a]), str(r2)))
+                if np.max(np.abs(J)) == 0.: continue
+                Jt = coupling_tensor(fun(r2, r[a]), lambda: "the pair of %s "
+                        "and %s"%(str(r2), str(r[a])))
+                if np.max(np.abs(Jt-J.T)) > 1e-10*max(1., np.max(np.abs(J))):
+                    raise ValueError("the coupling function must give "
+                        "J(r_j, r_i) = J(r_i, r_j)^T, which is what makes "
+                        "the energy a sum over bonds; it does not for "
+                        "the pair of %s and %s"%(str(r[a]), str(r2)))
+                pairs.setdefault(tuple(R), []).append((a, b, J))
     keys = sorted(set(list(pairs.keys()) + [(0, 0, 0)]))
     keys = sorted(set(keys + [tuple(-np.array(k)) for k in keys]))
     index = {k: i for i, k in enumerate(keys)}

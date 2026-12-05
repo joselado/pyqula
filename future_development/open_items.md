@@ -174,6 +174,16 @@ by the maintainer's choice. On the second branch it is still to be read.
     on arrays of pairs, instead of one Python call per pair, would change the shape of the
     registry in `sctk/pairing.py`, so it waits for the maintainer.
 
+21. (no old number, 5 December 2026) The setup of the spin models. `spinwave_hamiltonian`
+    (`spinwavestk/lsw.py`) tested the distance of every pair of sites in every nearby cell
+    in Python. It now does it in one array operation, and calls the coupling function only
+    on the pairs in range, with the same Hamiltonian bit for bit. On one cluster node the
+    build for a triangular supercell of 196 spins went from 8.8 to 0.15 s. Left out: the
+    classical `add_tensor` and `add_tensor_2d` (`classicalspin.py`) take no cutoff, so they
+    have to call the function of the user on every pair, N^2 times per cell. On 196 spins
+    `add_tensor_2d` takes 3 s, half of it in the function itself. Skipping pairs needs a
+    cutoff argument, which is a change of the interface.
+
 ## Pending decisions
 
 One: the default frequency grids of the pair route that go below zero (entry 14), which
