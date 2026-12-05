@@ -157,11 +157,13 @@ def write_surface_2d(h,energies=None,klist=None,delta=0.01,
   if energies is None: energies = np.linspace(-.5,.5,50)
   op = get_surface_operator(h,operator) # projection matrix, once
   fo  = open("KDOS.OUT","w") # open file
+  from .htk.kchain import prepare_kchain
+  prepared = prepare_kchain(h) # once for every k-point and energy
   for k in klist:
     print("Doing k-point",k)
     for energy in energies:
       gs,sf = green.green_kchain(h,k=k,energy=energy,delta=delta,
-                       only_bulk=False,hs=hs) # surface green function 
+                       only_bulk=False,hs=hs,prepared=prepared) # surface green function 
       # see write_surface_1d: `*` was an elementwise product here too
       db = -algebra.trace(gs@op).imag # bulk
       ds = -algebra.trace(sf@op).imag # surface

@@ -35,8 +35,12 @@ semi-infinite 1D lead. Transport, the embedding and every `green_kchain` call go
   roundoff at the threshold. On 1512 decimations of random, advanced and non-Hermitian leads
   the two gave the same decision every time. For a small lead the Python check was some
   twenty numpy calls on 2x2 matrices, and cost more than the decimation itself.
-- `green_kchain` detects the range of the hoppings once and passes it to `kchain`, which
-  detected it a second time.
+- What `kchain` reads from the Hamiltonian and does not depend on k (the range of the
+  hoppings, the dagger check of a multicell Hamiltonian, the list of cell hoppings) is
+  prepared once per loop over k-points and energies (`htk.kchain.prepare_kchain`) and passed
+  down through `green_kchain(..., prepared=)`. The self-energy of the embedding in its two
+  modes, the surface DOS and the surface kdos use it. Before, it was redone at every
+  k-point and energy, the range twice.
 
 ## What was measured
 
@@ -57,7 +61,11 @@ same cluster, against the code before them, with the same results bit for bit. T
 density matrix of the square metal at onsite 0.37 goes from 1.44 to 0.67 s, the Nambu
 square from 1.63 to 0.88 s, the gapped honeycomb from 0.92 to 0.42 s, and the honeycomb
 supercell with Rashba coupling from 2.7 to 1.7 s. A dI/dV sweep does not change, since the
-S-matrix does not go through this check.
+S-matrix does not go through this check. Preparing the chain once per k-loop then gave,
+on a faster node of the same cluster and again bit for bit, 0.46 to 0.38 s for the square
+metal, 0.52 to 0.29 s for the Nambu square, 0.29 to 0.20 s for the gapped honeycomb and
+0.99 to 0.80 s for the honeycomb supercell. The square metal took 3.2 s on that node class
+before the `kchain` change of the same day.
 
 ## What is left
 

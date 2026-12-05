@@ -136,7 +136,8 @@ by the maintainer's choice. On the second branch it is still to be read.
     numbers bit for bit, and the onsite 0.37 case takes 1.5 s instead of 3.2 s on one
     node. Most of what is left is the decimation itself, numba by default since the same
     day, which brings that case to 1.3 s on a slower node. The check after each
-    decimation is compiled since then too, which gives 0.67 s on that node. `bug_audit_6.md`,
+    decimation is compiled since then too, which gives 0.67 s on that node, and the
+    chain is prepared once per k-loop, 0.38 s on a faster node where it took 3.2 s before. `bug_audit_6.md`,
     `sancho_rubio_decimation.md`.
 14. (no old number) The default frequency grids of the pair route go below zero (-1 to
     1 for `pair_rpa_poles`, -3 to 3 for `method="rpa"`), so "acoustic" also shows the

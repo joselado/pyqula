@@ -181,10 +181,12 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       ks = [[k,0.,0.] for k in np.linspace(0.,1.,nk,endpoint=False)]
 #      from ..multicell import rotate90
 #      h90 = rotate90(h) # rotated Hamiltonian
+      from ..htk.kchain import prepare_kchain
+      prepared = prepare_kchain(h) # once for the whole k-loop
       for k in ks:  # loop over k in y direction
  # add contribution to green function
         g += green_kchain(h,k=k,energy=energy,delta=delta,
-                error=error,only_bulk=True)
+                error=error,only_bulk=True,prepared=prepared)
 #        g += green_kchain(h90,k=k,energy=energy,delta=delta,error=error)
       g = g/len(ks)
     else:
@@ -207,10 +209,13 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       else:
         raise ValueError("unknown gtype; the accepted ones are 'surface' and "
                 "'bulk'")
+      from ..htk.kchain import prepare_kchain
+      prepared = prepare_kchain(h) # once for the whole integration
       def fint(k):
         """ Function to integrate """
         return green_kchain(h,k=[k,0.,0.],energy=energy,
-                delta=delta,error=error,only_bulk=False)[ig]
+                delta=delta,error=error,only_bulk=False,
+                prepared=prepared)[ig]
       # adaptive in k, started from panels so that a smooth integrand
       # does not stop on 5 points (integration.integrate_matrix_panels)
       g = integration.integrate_matrix_panels(fint,xlim=[0.,1.],eps=error)

@@ -21,12 +21,16 @@ def green_kchain_NN(h,k=0.,energy=0.,delta=0.01,only_bulk=True,
     return gr(ons,hop)  # return green function
 
 
-def green_kchain(h,**kwargs):
-    from ..htk.kchain import detect_longest_hopping
+def green_kchain(h,prepared=None,**kwargs):
+    """The Green's function of the 1D chain of h at the transverse k.
+    prepared is htk.kchain.prepare_kchain(h), which a loop over k-points
+    and energies on one Hamiltonian makes once"""
+    from ..htk.kchain import prepare_kchain
 #    return green_kchain_LR(h,**kwargs)  # return green function
-    nn = detect_longest_hopping(h) # once, it reads every hopping
+    if prepared is None: prepared = prepare_kchain(h)
+    nn = prepared.nn
     if nn==1: # only NN
-        return green_kchain_NN(h,nn=nn,**kwargs)  # return green function
+        return green_kchain_NN(h,prepared=prepared,**kwargs)  # return green function
     elif nn==2: # up to NNN
         return green_kchain_NNN(h,nn=nn,**kwargs)  # return green function
     else: # generic case

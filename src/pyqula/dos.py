@@ -657,6 +657,9 @@ def surface_dos(h,energies=None,klist=None,delta=0.01,
                 +str(operator)+" is not implemented")
     from .kdos import get_surface_operator
     op = get_surface_operator(h,operator) # projection matrix, once
+    if h.dimensionality==2:
+        from .htk.kchain import prepare_kchain
+        prepared = prepare_kchain(h) # once for every k-point and energy
     def sdos(energy):
         if h.dimensionality==1:
             gs,sf = green.green_renormalization(h.intra,h.inter,
@@ -666,7 +669,7 @@ def surface_dos(h,energies=None,klist=None,delta=0.01,
             out = 0.0
             for k in klist: # loop over kpoints
                 gs,sf = green.green_kchain(h,k=k,energy=energy,delta=delta,
-                         only_bulk=False) # surface green function
+                         only_bulk=False,prepared=prepared) # surface green function
                 out += -np.trace(sf@op).imag
             return out/len(klist)
         else:

@@ -15,13 +15,31 @@ from ..geometrytk.bloch import bloch_phases
 #  return (ons,hop)
 
 
-def kchain(h,nn=None,**kwargs):
-    """Return the onsite, t1 and t2. nn is detect_longest_hopping(h), when
+class PreparedChain():
+    """What kchain reads from h that does not depend on k: the range of
+    the hoppings (detect_longest_hopping), and for a first-neighbor range
+    the checked hoppings (check_dagger_pairs, cell_hoppings). A loop over
+    k-points and energies on one Hamiltonian prepares it once
+    (prepare_kchain) instead of at every call. It holds the matrices of h,
+    not copies, so it is valid only while h is not changed"""
+    def __init__(self,h):
+        self.nn = detect_longest_hopping(h) # it reads every hopping
+        self.cell = None
+        if self.nn==1:
+            check_dagger_pairs(h) # what kchain_NN takes for granted
+            self.cell = cell_hoppings(h)
+
+
+def prepare_kchain(h): return PreparedChain(h)
+
+
+def kchain(h,prepared=None,**kwargs):
+    """Return the onsite, t1 and t2. prepared is prepare_kchain(h), when
     the caller already has it"""
-    if nn is None: nn = detect_longest_hopping(h) # once, it reads every hopping
+    if prepared is None: prepared = PreparedChain(h)
+    nn = prepared.nn
     if nn==1:
-        check_dagger_pairs(h) # what kchain_NN takes for granted
-        return kchain_NN(h,**kwargs) # only NN coupling
+        return kchain_NN(h,cell=prepared.cell,**kwargs) # only NN coupling
     elif nn==2:
         print("WARNING, NNN in kchain")
         return kchain_NNN(h,**kwargs) # include NNN
@@ -113,9 +131,11 @@ def kchain_NNN(h,k=[0.,0.,0.]):
                 "dimensionality")
 
 
-def kchain_NN(h,k=[0.,0.,0.]):
-    """Return the onsite and hopping for a particular k"""
-    h_intra,hops = cell_hoppings(h) # no copy of h
+def kchain_NN(h,k=[0.,0.,0.],cell=None):
+    """Return the onsite and hopping for a particular k. cell is
+    cell_hoppings(h), when the caller already has it"""
+    if cell is None: cell = cell_hoppings(h) # no copy of h
+    h_intra,hops = cell
     dim = h.dimensionality # dimensionality
     if dim==1: # 1D
         for (d,m) in hops:

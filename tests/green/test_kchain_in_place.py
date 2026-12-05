@@ -62,3 +62,24 @@ def test_a_backward_hopping_that_is_not_the_dagger_is_refused():
         if tuple(t.dir) == (-1, 0, 0): t.m = 1.5*t.m
     with pytest.raises(ValueError, match="not the dagger"):
         kchain(h, k=[0.2, 0., 0.])
+
+
+@pytest.mark.parametrize("h", list(_hamiltonians()))
+def test_a_prepared_chain_gives_the_same_chain(h):
+    from pyqula.htk.kchain import prepare_kchain
+    for hi in (h, h.get_multicell()):
+        if hi.dimensionality > 2: continue
+        prepared = prepare_kchain(hi)
+        for k in ([0.31, 0.17, 0.], [0.7, 0.4, 0.]):
+            a = kchain(hi, k=k)
+            b = kchain(hi, k=k, prepared=prepared)
+            for (x, y) in zip(a, b): assert np.array_equal(_dense(x), _dense(y))
+
+
+def test_preparing_a_chain_refuses_a_backward_hopping_that_is_not_the_dagger():
+    from pyqula.htk.kchain import prepare_kchain
+    h = geometry.square_lattice().get_hamiltonian().get_multicell()
+    for t in h.hopping:
+        if tuple(t.dir) == (-1, 0, 0): t.m = 1.5*t.m
+    with pytest.raises(ValueError, match="not the dagger"):
+        prepare_kchain(h)
