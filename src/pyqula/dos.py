@@ -61,7 +61,8 @@ def dos0d_kpm(h,use_kpm=True,scale=10,npol=100,ntries=100,fun=None,write=None):
   if not use_kpm: # only using KPM
     raise ValueError("dos0d_kpm only implements the KPM, so use_kpm cannot be "
             "switched off")
-  h.turn_sparse() # turn the hamiltonian sparse
+  if not h.is_sparse: # KPM is always sparse, on a copy: the Hamiltonian
+      h = h.copy() ; h.turn_sparse() # of the caller is left as it was
   mus = np.array([0.0j for i in range(2*npol)]) # initialize polynomials
   mus = kpm.random_trace(h.intra/scale,ntries=ntries,n=npol,fun=fun)
   kpm.check_scale(mus,scale)
@@ -76,7 +77,8 @@ def dos0d_sites(h,sites=[0],scale=10.,npol=500,ewindow=None,refine_e=1.0,write=N
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=0: # only for 1d
     raise ValueError("dos0d_sites is only for 0d Hamiltonians")
-  h.turn_sparse() # turn the hamiltonian sparse
+  if not h.is_sparse: # KPM is always sparse, on a copy: the Hamiltonian
+      h = h.copy() ; h.turn_sparse() # of the caller is left as it was
   mus = np.array([0.0j for i in range(2*npol)]) # initialize polynomials
   hk = h.intra # hamiltonian
   for isite in sites:
@@ -118,7 +120,8 @@ def dos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,verbose=False,ewindow=None
   if h.dimensionality!=1: # only for 1d
     raise ValueError("dos1d_sites is only for 1d Hamiltonians")
   ks = np.linspace(0.,1.,nk,endpoint=False) # number of kpoints
-  h.turn_sparse() # turn the hamiltonian sparse
+  if not h.is_sparse: # KPM is always sparse, on a copy: the Hamiltonian
+      h = h.copy() ; h.turn_sparse() # of the caller is left as it was
   hkgen = h.get_hk_gen() # get generator
   mus = np.array([0.0j for i in range(2*npol)]) # initialize polynomials
   for k in ks: # loop over kpoints
@@ -432,6 +435,12 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
       emax = np.max(np.abs(energies)) # largest energy asked for
       if scale<emax: scale = emax*2 # redefine
       ne = len(energies) # one value per energy asked for
+  if not h.is_sparse: # KPM is always sparse, a choice of the maintainer:
+      # the moments act on a sparse matrix (kpm.random_trace), so the Bloch
+      # matrix is built sparse, rather than dense at every k-point and then
+      # sparse again. For an 1800-site supercell the dense build was half of
+      # a 44 minute default call
+      h = h.copy() ; h.turn_sparse()
   hkgen = h.get_hk_gen() # get generator
   ks = kmesh(h.dimensionality,nk=nk) # klist
   if random: ks = [np.random.random(3) for k in ks]

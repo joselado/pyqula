@@ -31,6 +31,16 @@ from functools import lru_cache
 import numpy as np
 from numba import jit
 from scipy.sparse import csr_matrix
+
+
+def sparse_hk_gen(h):
+    """The Bloch generator of h, with H(k) built sparse. KPM is always
+    sparse, a choice of the maintainer: the recursion acts on a sparse
+    matrix, and building H(k) dense at every k-point to convert it after
+    was half of the time of a KPM DOS on an 1800-site supercell"""
+    if not h.is_sparse:
+        h = h.copy() ; h.turn_sparse()
+    return h.get_hk_gen()
 from scipy.special import expit
 
 from .. import parallel
@@ -513,7 +523,7 @@ def _kpm_pair_values(h, pairs, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
     kpm_prec = resolve_kpm_prec(kpm_prec)
     if ne is None: ne = npol*4
     ks = [list(k) for k in h.geometry.get_kmesh(nk=nk)]
-    hk_gen = h.get_hk_gen()
+    hk_gen = sparse_hk_gen(h)
     pairs = np.asarray(pairs, dtype=np.int64).reshape(-1, 2)
     diagonal = pairs[:, 0] == pairs[:, 1]
 
@@ -668,7 +678,7 @@ def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None):
     kpm_prec is its precision, see resolve_kpm_prec, and radius truncates
     it, see _kpm_pair_values."""
     ks = [list(k) for k in h.geometry.get_kmesh(nk=nk)]
-    hk_gen = h.get_hk_gen()
+    hk_gen = sparse_hk_gen(h)
     given = scale is not None # see _check_scale_covers_spectrum
     if scale is None:
         scale = _estimate_kpm_scale(hk_gen, ks)

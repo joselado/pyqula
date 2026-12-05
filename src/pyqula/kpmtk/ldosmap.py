@@ -105,7 +105,7 @@ def ldos_map(h, energies, ks, delta=None, npol=None, scale=None,
     from . import densitymatrix_kpm as dmk
     from . import truncation
     kpm_prec = dmk.resolve_kpm_prec(kpm_prec)
-    hk_gen = h.get_hk_gen()
+    hk_gen = dmk.sparse_hk_gen(h) # KPM is always sparse
     ks = [np.array(k, dtype=float) for k in ks]
     given = scale is not None
     if scale is None: scale = dmk._estimate_kpm_scale(hk_gen, ks)

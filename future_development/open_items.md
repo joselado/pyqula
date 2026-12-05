@@ -185,6 +185,19 @@ by the maintainer's choice. On the second branch it is still to be read.
     `add_tensor_2d` takes 3 s, half of it in the function itself. Skipping pairs needs a
     cutoff argument, which is a change of the interface.
 
+22. (no old number, 5 December 2026) KPM is always sparse, a choice of the maintainer. The
+    KPM DOS, the KPM density matrix and band energy (`kpmtk/densitymatrix_kpm.py`), the KPM
+    LDOS map and the 0D and 1D site DOS build H(k) from a sparse copy of the Hamiltonian.
+    Before, they built it dense at every k-point and converted it, and three routines of
+    `dos.py` turned the Hamiltonian of the caller sparse in place. The results are the same
+    bit for bit, except roundoff of 5e-15 where overlapping hoppings add in another order.
+    On one cluster node the KPM DOS of an 1800-site honeycomb supercell at `nk=10` went from
+    82 to 45 s. A 2-site cell at the default `nk=100` is about 20% slower (10.5 to 12.7 s on
+    the workstation). What is left is the default `nk=100` itself: in 2D it is 10000
+    k-points, which a large supercell does not need. In the profile of the default KPM DOS
+    of the 1800-site cell, the moments alone took 18 of the 44 minutes, and they stay.
+    Changing `nk` is a change of a default.
+
 ## Pending decisions
 
 One: the default frequency grids of the pair route that go below zero (entry 14), which
