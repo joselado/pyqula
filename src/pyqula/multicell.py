@@ -9,9 +9,13 @@ def collect_hopping(h):
     """Collect the hoppings in a new list"""
     td = dict() # dictionary
     zero = h.intra*0.0 # initialize
-    for t in h.hopping: td[tuple(t.dir)] = zero.copy() # initialize
-    for t in h.hopping: 
-        td[tuple(t.dir)] += t.m # add
+    # zero + m starts each direction, as zero.copy() += m did, but without
+    # a copy of zero per hopping: on a dense Nambu supercell those copies
+    # were most of the time of add_pairing
+    for t in h.hopping:
+        key = tuple(t.dir)
+        if key in td: td[key] += t.m # add
+        else: td[key] = zero + t.m # first one
     ts = [] # empty list
     for key in td:
         if np.max(np.abs(td[key]))>1e-6:

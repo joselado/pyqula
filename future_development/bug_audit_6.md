@@ -1239,6 +1239,20 @@ above `nk_contour_cap` says the same. The hoisting of the multicell copy
 out of the $k$ loop is exact and would lower the cost of every candidate,
 but it was not timed and is not in this change.
 
+Added on 5 December 2026. The copy is now gone instead of hoisted.
+`htk.kchain` reads the hoppings of the Hamiltonian in place
+(`cell_hoppings`), finds the range of the hoppings once, and checks that
+each backward hopping is the dagger of the forward one directly on the
+hoppings (`check_dagger_pairs`), which is what the call to
+`get_no_multicell()`, whose result was discarded, did as a side effect. The Bloch phases read $k$ once
+per call. The numbers are the same bit for bit, on 1D, 2D and 3D cases,
+spinful ones with Rashba coupling, sparse and multicell inputs, and
+second-neighbor and long-range hoppings. On one cluster node, the onsite
+0.37 case went from 3.2 s to 1.5 s, the Nambu square from 2.1 s to 1.35 s,
+and 300 $k$-points of `kchain` on a 200-site honeycomb supercell from
+17 s to 3.5 s. What is left of the 1.5 s is mostly the Sancho-Rubio
+decimation, which runs in pure Python by default.
+
 Tests. `tests/embedding/test_embedding_contour_ends.py` checks the square
 metal at the onsite energies -0.6, 0.37 and 0.9 against the exact
 density, at $3\times10^{-5}$, $10^{-4}$ and $5\times10^{-4}$, about twice the

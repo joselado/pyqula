@@ -26,15 +26,17 @@ from .. import parallel
 # GIL and are unaffected by this lock.
 _batch_lock = threading.Lock()
 
-use_numba = False # default backend for green_renormalization
+# default backend for green_renormalization. The compiled loop is about 3
+# times faster on leads of dimension up to 8, 1.35 times at 16, and the same
+# from 64 on, where LAPACK dominates (one cluster node, 5 December 2026). The two
+# backends differ by roundoff amplified by 1/delta: 0 on the workstation,
+# 1.4e-11 at delta=1e-4 on a 1x1 lead of a compute node
+use_numba = True
 
 def green_renormalization(intra,inter,numba=None,**kwargs):
     """Dispatch to the numba-jitted or pure-Python Sancho-Rubio iteration.
     `numba` overrides the module-level default (`greentk.rg.use_numba`) for
-    this call only -- callers that need the numba path for a hot loop (e.g.
-    keldyshtk/current.py, which recomputes lead selfenergies many thousands
-    of times) can opt in without changing the default used by every other
-    DOS/LDOS/transport call in the library."""
+    this call only."""
     if numba is None: numba = use_numba
     if numba:
       return green_renormalization_jit(intra,inter,**kwargs)
@@ -99,6 +101,23 @@ def causality_violation(g,sign=1.):
     emin = np.min(np.linalg.eigvalsh(sign*1j*(g-gd)),axis=-1)
     scale = np.maximum(np.max(np.abs(g),axis=(-2,-1)),1.)
     return np.maximum(-emin,0.)/scale
+
+
+def causality_ok(g,sign):
+    """Whether causality_violation(g,sign) is below dyson_tolerance, one
+    matrix or a batch: it is when sign*i(g - g^dag) + tol*scale is positive
+    definite, which one Cholesky factorization tells at about a quarter of
+    the cost of the eigenvalues. Those are computed only if it fails"""
+    gd = np.conjugate(np.swapaxes(g,-1,-2))
+    m = sign*1j*(g-gd) # Hermitian
+    scale = np.maximum(np.max(np.abs(g),axis=(-2,-1)),1.)
+    n = g.shape[-1]
+    m[...,np.arange(n),np.arange(n)] += dyson_tolerance*np.asarray(scale)[...,None]
+    try:
+        np.linalg.cholesky(m)
+        return np.ones(g.shape[:-2],dtype=bool) if g.ndim>2 else True
+    except np.linalg.LinAlgError: # at least one is not, find which
+        return causality_violation(g,sign)<dyson_tolerance
 
 
 def _causal_sign(intra,delta):
@@ -187,10 +206,11 @@ def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e):
     res = surface_dyson_residual(g_surf,intra,inter,e)
     sign = _causal_sign(intra,e[0,0].imag) # retarded, advanced or neither
     causal = sign!=0.
+    if res<dyson_tolerance and (not causal or (causality_ok(g_surf,sign)
+                                and causality_ok(g_bulk,sign))):
+        return g_bulk,g_surf # the decimation is fine
     bad = max(causality_violation(g_surf,sign),
               causality_violation(g_bulk,sign)) if causal else 0.
-    if res<dyson_tolerance and bad<dyson_tolerance:
-        return g_bulk,g_surf # the decimation is fine
     gsr = surface_green_dyson(intra,inter,e) # this side
     res2 = surface_dyson_residual(gsr,intra,inter,e)
     bad2 = causality_violation(gsr,sign) if causal else 0.
@@ -215,8 +235,58 @@ def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e):
               dyson_tolerance))
 
 
+default_delta = 0.001 # the broadening of every backend when none is given
+
+
+def decimation_limits(delta,nite=None,error=None):
+    """The stopping rule shared by the three backends: whether the
+    decimation is truncated (nite given), the most iterations it may take,
+    and the threshold on the decimated couplings below which it stops,
+    |delta|*1e-6 unless error is given. At delta=0 there is no default
+    threshold, since the couplings decay only inside a gap and to no scale
+    set by delta: the threshold of 0 made the Python loop run forever and
+    the numba one raise an OverflowError, so this asks for error= or nite=
+    instead."""
+    if nite is not None: # truncated, error is not used then
+        if error is None: error = np.abs(delta)*1e-6
+        return True,int(nite),error
+    if error is None:
+        if delta==0:
+            raise ValueError("the decimation needs a nonzero delta, which "
+                "sets when it stops (|delta|*1e-6 on the decimated "
+                "couplings); at delta=0 pass error=, which only converges "
+                "inside a gap of the lead, or nite= for a truncated "
+                "decimation")
+        error = np.abs(delta)*1e-6 # default threshold
+    if delta==0: nmax = 100000
+    else: nmax = max(int(100/np.abs(delta)),100000) # max iterations
+    return False,nmax,error
+
+
+def _finite_selfenergies(epsilon,epsilon_s):
+    """Whether a decimation whose couplings diverged still has finite
+    onsite matrices. The couplings alpha and beta can blow up after the
+    onsite matrices have converged, at a tiny delta: on a random 24-orbital
+    lead at E=-0.5 and delta=1e-12 they reached 4e13 and then NaN at the
+    51st iteration, while the Green's function built from the onsite
+    matrices solved its Dyson equation to 1e-10. So a diverged decimation
+    with finite onsite matrices goes through the same Dyson and causality
+    check as a converged one, which accepts it, replaces it by the fixed
+    point, or raises"""
+    return bool(np.all(np.isfinite(epsilon)) and np.all(np.isfinite(epsilon_s)))
+
+
+def _diverged(ite,energy,delta):
+    """The error of a decimation whose couplings stopped being finite"""
+    return ValueError("the decimation of this lead diverged (non-finite "
+            "couplings after %d iterations) at energy %g and delta %g; the "
+            "lead has a state essentially at that energy, use a larger "
+            "delta, or evaluate away from that energy."
+            %(ite,np.real(energy),delta))
+
+
 def green_renormalization_python(intra,inter,energy=0.0,nite=None,
-                            info=False,delta=0.001,error=None,
+                            info=False,delta=default_delta,error=None,
                             **kwargs):
     """ Calculates bulk and surface Green function by a renormalization
     algorithm, as described in I. Phys. F: Met. Phys. 15 (1985) 851-858
@@ -230,7 +300,7 @@ def green_renormalization_python(intra,inter,energy=0.0,nite=None,
     meant to be unconverged."""
     intra = algebra.todense(intra)
     inter = algebra.todense(inter)
-    if error is None: error = np.abs(delta)*1e-6 # default threshold
+    truncate,nmax,error = decimation_limits(delta,nite,error)
     n = intra.shape[0]
     e = np.identity(n,dtype=np.complex128) * (energy + 1j*delta)
     ite = 0
@@ -242,6 +312,7 @@ def green_renormalization_python(intra,inter,energy=0.0,nite=None,
     # {alpha,beta}, so solve the two right-hand-sides at once with a single
     # LU factorization instead of forming the explicit inverse each iteration.
     rhs = np.empty((n,2*n),dtype=np.complex128)
+    diverged = 0 # the iteration where the couplings stopped being finite
     while True: # implementation of Eq 11
       rhs[:,:n] = beta
       rhs[:,n:] = alpha
@@ -258,26 +329,31 @@ def green_renormalization_python(intra,inter,energy=0.0,nite=None,
       # lets callers such as transporttk.smatrix escalate the broadening,
       # and matches the numba twin, whose solve refuses a non-finite matrix
       if not (np.all(np.isfinite(alpha)) and np.all(np.isfinite(beta))):
-        raise ValueError("the decimation of this lead diverged (non-finite "
-            "couplings after %d iterations) at energy %g and delta %g; the "
-            "lead has a state essentially at that energy, use a larger "
-            "delta, or evaluate away from that energy."
-            %(ite,np.real(energy),delta))
-      # stop conditions
-      if not nite is None:
-        if ite > nite:  break
+        diverged = ite # the check below decides, see _after_divergence
+        break
+      # stop conditions, the same as those of the numba twins
+      if truncate:
+        if ite > nmax:  break
       else:
         if np.max(np.abs(alpha))<error and np.max(np.abs(beta))<error: break
+        if ite >= nmax: break # the Dyson check below judges the result
     if info:
       print("Converged in ",ite,"iterations")
+    if diverged:
+        if truncate or not _finite_selfenergies(epsilon,epsilon_s):
+            raise _diverged(diverged,energy,delta)
     identity = np.identity(n,dtype=np.complex128)
-    g_surf = np.linalg.solve(e - epsilon_s, identity) # surface green function
-    g_bulk = np.linalg.solve(e - epsilon, identity)  # bulk green function
-    if nite is not None: return g_bulk,g_surf # deliberately truncated
+    try:
+        g_surf = np.linalg.solve(e - epsilon_s, identity) # surface green function
+        g_bulk = np.linalg.solve(e - epsilon, identity)  # bulk green function
+    except np.linalg.LinAlgError:
+        if diverged: raise _diverged(diverged,energy,delta)
+        raise
+    if truncate: return g_bulk,g_surf # deliberately truncated
     # the decimation is not unconditionally accurate, check it
     return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e)
 
-def green_renormalization_jit(intra,inter,energy=0.0,delta=1e-4,
+def green_renormalization_jit(intra,inter,energy=0.0,delta=default_delta,
                               nite=None,error=None,**kwargs):
     """Numba-compiled twin of green_renormalization_python. `nite` and
     `error` mean exactly what they mean there -- a truncated decimation and
@@ -285,15 +361,16 @@ def green_renormalization_jit(intra,inter,energy=0.0,delta=1e-4,
     being honoured, so the two backends answered different questions."""
     intra = algebra.todense(intra)*(1.0+0j)
     inter = algebra.todense(inter)*(1.0+0j)
-    truncate = nite is not None # caller asked for a truncated decimation
     # same convergence criterion as green_renormalization_python, so this
-    # path only changes speed (compiled loop), never the numerical result
-    if nite is None: nite = max(int(100/np.abs(delta)),100000) # max iterations
-    if error is None: error = np.abs(delta)*1e-6 # default threshold
+    # path only changes speed (compiled loop), not the stopping point
+    truncate,nite,error = decimation_limits(delta,nite,error)
     energyz = energy + 1j*delta
     e = np.array(np.identity(intra.shape[0]),dtype=np.complex128) * energyz
-    g_bulk,g_surf = green_renormalization_jit_core(intra,inter,e,nite,error,
-                                                   truncate)
+    g_bulk,g_surf,ite,status = green_renormalization_jit_core(intra,inter,e,
+                                                       nite,error,truncate)
+    # status 1: the couplings diverged but the onsite matrices are finite,
+    # so the check below decides; 2: nothing finite left. As the Python loop
+    if status==2 or (status==1 and truncate): raise _diverged(ite,energy,delta)
     if truncate: return g_bulk,g_surf # deliberately unconverged, do not fix
     # same validity check as the pure Python path, so the two agree
     return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e)
@@ -319,6 +396,7 @@ def green_renormalization_jit_core(intra, inter, e, nite, error, truncate):
     # Pre‑allocate buffers for the stacked RHS and solution
     RHS = np.empty((n, 2 * n), dtype=alpha.dtype)
     ZY = np.empty((n, 2 * n), dtype=alpha.dtype)
+    status = 0 # 1: couplings diverged, onsite matrices finite
     while True:
         A = e - epsilon
         # Solve A @ [Z | Y] = [beta | alpha]
@@ -343,6 +421,14 @@ def green_renormalization_jit_core(intra, inter, e, nite, error, truncate):
         alpha = alphaY.copy()
         beta = betaZ.copy()
         ite += 1
+        # a non-finite coupling stops here, as in the Python loop, and the
+        # caller raises its error; the next solve used to refuse it with
+        # numba's bare "Array must not contain infs or NaNs"
+        if not (np.all(np.isfinite(alpha)) and np.all(np.isfinite(beta))):
+            if np.all(np.isfinite(epsilon)) and np.all(np.isfinite(epsilon_s)):
+                status = 1
+                break
+            return epsilon, epsilon_s, ite, 2
         if truncate: # fixed iteration count, no convergence test
             if ite > nite:
                 break
@@ -356,10 +442,10 @@ def green_renormalization_jit_core(intra, inter, e, nite, error, truncate):
     g_surf = np.linalg.solve(e - epsilon_s, I)
     g_bulk = np.linalg.solve(e - epsilon, I)
 
-    return g_bulk, g_surf
+    return g_bulk, g_surf, ite, status
 
 
-def green_renormalization_jit_batch(intra,inter,energies,delta=1e-4,
+def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
                                     nite=None,error=None,**kwargs):
     """Batched version of green_renormalization_jit: same lead (intra,
     inter fixed), many energies at once. The Sancho-Rubio iteration is
@@ -374,14 +460,15 @@ def green_renormalization_jit_batch(intra,inter,energies,delta=1e-4,
     intra = algebra.todense(intra)*(1.0+0j)
     inter = algebra.todense(inter)*(1.0+0j)
     energies = np.asarray(energies,dtype=np.float64)
-    truncate = nite is not None # caller asked for a truncated decimation
     # same convergence criterion as green_renormalization_python/_jit, so
-    # this path only changes speed, never the numerical result
-    if nite is None: nite = max(int(100/np.abs(delta)),100000) # max iterations
-    if error is None: error = np.abs(delta)*1e-6 # default threshold
+    # this path only changes speed, not the stopping point
+    truncate,nite,error = decimation_limits(delta,nite,error)
     with _batch_lock: # workqueue is not threadsafe -- see _batch_lock above
-        g_bulk,g_surf = green_renormalization_jit_batch_core(intra,inter,
-                energies,delta,nite,error,truncate)
+        g_bulk,g_surf,ites,status = green_renormalization_jit_batch_core(
+                intra,inter,energies,delta,nite,error,truncate)
+    for k in range(len(energies)): # the first energy with nothing finite
+        if status[k]==2 or (status[k]==1 and truncate):
+            raise _diverged(ites[k],energies[k],delta)
     if truncate: return g_bulk,g_surf # deliberately unconverged, do not fix
     # same validity check as the single-energy paths; the residuals for
     # the whole batch come from one set of broadcast matrix products, and
@@ -389,11 +476,12 @@ def green_renormalization_jit_batch(intra,inter,energies,delta=1e-4,
     # fixed-point fallback
     res = surface_dyson_residual_batch(g_surf,intra,inter,energies,delta)
     sign = _causal_sign(intra,delta) # retarded, advanced or neither
-    if sign!=0.:
-        bad = np.maximum(causality_violation(g_surf,sign),
-                         causality_violation(g_bulk,sign))
-    else: bad = np.zeros(len(energies))
-    for k in np.where((res>=dyson_tolerance) | (bad>=dyson_tolerance))[0]:
+    if sign!=0.: # the eigenvalues only where Cholesky fails
+        ok = causality_ok(g_surf,sign) & causality_ok(g_bulk,sign)
+    else: ok = np.ones(len(energies),dtype=bool)
+    # an energy whose couplings diverged is checked by _fix_green_renormalization
+    # in any case, as the single-energy paths do
+    for k in np.where((res>=dyson_tolerance) | ~ok | (status==1))[0]:
         e = np.identity(intra.shape[0],dtype=np.complex128)*(energies[k]+1j*delta)
         gb,gs = _fix_green_renormalization(g_bulk[k],g_surf[k],intra,inter,e)
         g_bulk[k],g_surf[k] = gb,gs
@@ -407,6 +495,8 @@ def green_renormalization_jit_batch_core(intra,inter,energies,delta,nite,
     n = intra.shape[0]
     g_bulk = np.empty((nE,n,n),dtype=np.complex128)
     g_surf = np.empty((nE,n,n),dtype=np.complex128)
+    ites = np.zeros(nE,dtype=np.int64) # iterations
+    status = np.zeros(nE,dtype=np.int64) # 1: couplings diverged, 2: all
     for k in prange(nE): # sidebands/energies are independent -> parallel
         e = np.eye(n,dtype=np.complex128)*(energies[k]+1j*delta)
         ite = 0
@@ -434,6 +524,11 @@ def green_renormalization_jit_batch_core(intra,inter,energies,delta,nite,
             alpha = alphaY.copy()
             beta = betaZ.copy()
             ite += 1
+            if not (np.all(np.isfinite(alpha)) and np.all(np.isfinite(beta))):
+                if np.all(np.isfinite(epsilon)) and np.all(np.isfinite(epsilon_s)):
+                    status[k] = 1 # the caller checks it
+                else: status[k] = 2 # the caller raises
+                break
             if truncate: # fixed iteration count, no convergence test
                 if ite > nite:
                     break
@@ -442,9 +537,11 @@ def green_renormalization_jit_batch_core(intra,inter,energies,delta,nite,
                     break
                 if ite >= nite:
                     break
+        ites[k] = ite
+        if status[k]==2: continue # no Green's function to build
         I = np.eye(n, dtype=epsilon.dtype)
         g_surf[k] = np.linalg.solve(e - epsilon_s, I)
         g_bulk[k] = np.linalg.solve(e - epsilon, I)
-    return g_bulk, g_surf
+    return g_bulk, g_surf, ites, status
 
 

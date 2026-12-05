@@ -17,7 +17,10 @@ def multireplicas(self,n):
 
 def replicas(self,d=[0.,0.,0.]):
     """Return replicas of the atoms in the unit cell"""
-    return np.array([ri + self.a1*d[0] + self.a2*d[1] + self.a3*d[2] for ri in self.r])
+    r = np.asarray(self.r)
+    if len(r)==0: return np.array([]) # as the loop over sites gave
+    # the same sums, in the same order, as the loop over sites it replaces
+    return r + self.a1*d[0] + self.a2*d[1] + self.a3*d[2]
 
 
 def replicate_site(self,ri,n=2):

@@ -24,9 +24,10 @@ def green_kchain_NN(h,k=0.,energy=0.,delta=0.01,only_bulk=True,
 def green_kchain(h,**kwargs):
     from ..htk.kchain import detect_longest_hopping
 #    return green_kchain_LR(h,**kwargs)  # return green function
-    if detect_longest_hopping(h)==1: # only NN
+    nn = detect_longest_hopping(h) # once, it reads every hopping
+    if nn==1: # only NN
         return green_kchain_NN(h,**kwargs)  # return green function
-    elif detect_longest_hopping(h)==2: # up to NNN
+    elif nn==2: # up to NNN
         return green_kchain_NNN(h,**kwargs)  # return green function
     else: # generic case
         return green_kchain_LR(h,**kwargs)  # return green function

@@ -58,7 +58,8 @@ in one case and a primitive cell in the other. Both converge to the same limit.
 The same junction on one core of a compute node, BLAS and numba at one thread, 51 energies:
 supercell leads 1.03 s per conductance; primitive leads 0.032 s for `didv` and 0.022 s for
 `landauer` at `delta=1e-3`, 0.040 s and 0.030 s at `delta=1e-6`. The numba decimation
-(`greentk.rg.use_numba`) gains 2 to 3% on a 64-dimensional lead. That timing also set
+(`greentk.rg.use_numba`) gains 2 to 3% on a 64-dimensional lead; it is the default since 5 December 2026, see
+`sancho_rubio_decimation.md`. That timing also set
 `smatrix.delta_smatrix = delta`, which is not the default, and its errors (0.40 for `didv` at
 `delta=1e-3`, 3.8e-4 at 1e-6) belong to that setting: it puts the lead broadening at delta
 and the unitarity threshold at 100 delta, so the unitarization acts only where the
@@ -189,7 +190,8 @@ and a loop bigger than the cache keeps what it stored in its first pass.
 - A 2D junction rebuilds its 1D junction at every (k, E) through `generate(k)`, 65 to 80% of a
   `didv` on a small spinful honeycomb junction. Most of that is now `get_1dh` and the deep
   copies of the Hamiltonian, and building the 1D junctions once per k for all energies was not
-  tried.
+  tried. Since 5 December 2026 the `kchain` inside `get_1dh` no longer copies the Hamiltonian,
+  but `get_1dh` itself still copies it once per call. The `didv` was not timed again.
 - The cache key hashes the lead matrices at every call. Remembering the hash per junction would
   save about 8% of a warm-cache `didv`, but has to see a lead modified in place.
 - The Gamma square roots have a budget of their own, `sqrtm_cache_bytes = 1e8`, so they never

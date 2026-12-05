@@ -115,6 +115,13 @@ by the maintainer's choice. On the second branch it is still to be read.
   whether it is the code or the load of the machine. The third gave 1 failed and 3338
   passed; the failure is the quantics BSE test, which needs dmrgpy and is known. The first
   thing to do is to run the test of the second chunk alone.
+  Done on 5 December 2026: alone on the workstation, at ffedcc19, it still fails, so it is the code and
+  not the load. The mean field raises `MeanFieldConvergenceError`, with |N-N0| = 5.6e-10
+  above `tol=1e-10` after 75 iterations. Not investigated further.
+  On the same day, also at ffedcc19 and alone on the workstation,
+  `tests/scf/test_densitydensity_bdg_energy.py::test_triangle_and_qtci_bdg_keep_the_pairing_of_ed`
+  fails at `assert scf.converged`. Not investigated. In the run of the whole suite on the code of 5 December it
+  passed, so this failure is not deterministic. The chi island test failed again there.
 
 ## Open after 1 December 2026
 
@@ -124,8 +131,12 @@ by the maintainer's choice. On the second branch it is still to be read.
     square metal at no more than 3 times the time, it becomes the default. Until then the
     default stays, and the `get_dm` docstring gives its error, 1.6e-5 to 5.6e-4, and its
     cost, 2.4 s to 266 s. The profile found three quarters of the time in
-    `htk.kchain.kchain`, which builds the multicell form of H at every k-point. Building
-    it once before the loop gives the same numbers and is not timed. `bug_audit_6.md`.
+    `htk.kchain.kchain`, which built the multicell form of H at every k-point. Since
+    5 December 2026 `kchain` reads the hoppings of H without copying it, with the same
+    numbers bit for bit, and the onsite 0.37 case takes 1.5 s instead of 3.2 s on one
+    node. Most of what is left is the decimation itself, numba by default since the same
+    day, which brings that case to 1.3 s on a slower node. `bug_audit_6.md`,
+    `sancho_rubio_decimation.md`.
 14. (no old number) The default frequency grids of the pair route go below zero (-1 to
     1 for `pair_rpa_poles`, -3 to 3 for `method="rpa"`), so "acoustic" also shows the
     exchange magnons of a ferrimagnet with a minus sign. The docstrings and the guide
@@ -150,6 +161,17 @@ by the maintainer's choice. On the second branch it is still to be read.
     last line of its error. The smoke test `tests/examples/test_examples_run.py` runs
     the 321 examples that take under 5 s. No test runs the 157 slower ones, and 5 need
     dmrgpy, an environment variable or an input file.
+
+20. (no old number, 5 December 2026) The superconducting builders. `geometry.replicas` is
+    one array sum, `collect_hopping` adds no zero matrix per hopping, and the antisymmetry
+    check of a callable pairing compares all pairs of a cell at once, with the same first
+    error. On one cluster node, `add_pairing` on 3200 sparse sites went from 0.32 to 0.19 s
+    (s-wave) and from 0.66 to 0.32 s (callable), and on 800 dense sites from 2.0 to 1.8 s.
+    Two things were left out. A dense Nambu doubling by index arithmetic was measured and
+    dropped: `setup_nambu_spinor` on 800 dense sites took 1.97 s against 0.86 s, since the
+    sparse route touches only the nonzero entries. Evaluating the registered pairing modes
+    on arrays of pairs, instead of one Python call per pair, would change the shape of the
+    registry in `sctk/pairing.py`, so it waits for the maintainer.
 
 ## Pending decisions
 

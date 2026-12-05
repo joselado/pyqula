@@ -236,28 +236,47 @@ def check_fermi_antisymmetry(h,weightf,tol=1e-6,rcut=None):
     g = h.geometry
     r = np.array(g.r)
     rcut = callable_range(h,rcut) # the range add_pairing uses
+    def raise_antisymmetry(r1i,r2j,dev):
+        raise ValueError("the pairing callable breaks Fermi "
+            "antisymmetry, which needs D(r1,r2) = "
+            "sigma_y D(r2,r1)^T sigma_y (the singlet part even "
+            "under r1 <-> r2 and the d-vector odd): at r1="
+            +str(np.round(r1i,4))+", r2="+str(np.round(r2j,4))
+            +" the two sides differ by "+str(dev)+". The part "
+            "that breaks it is not a pairing, it only adds a "
+            "constant to the many-body Hamiltonian, and yet it "
+            "shows up in the BdG spectrum")
+    def check_batch(pairs,w12s,w21s):
+        """The comparison of the pairs gathered so far, all at once, and
+        the error at the first one that breaks it, as the loop pair by pair
+        gave"""
+        if len(pairs)==0: return
+        w12s,w21s = np.array(w12s),np.array(w21s)
+        dev = np.max(np.abs(w12s - sy@np.transpose(w21s,(0,2,1))@sy),axis=(1,2))
+        bad = np.nonzero(dev>tol)[0]
+        if len(bad)>0:
+            (r1i,r2j) = pairs[bad[0]]
+            raise_antisymmetry(r1i,r2j,dev[bad[0]])
     for d in pairing_cells(h,rcut):
         r2 = r if d==(0,0,0) else g.replicas(d=d)
         ii,jj = pairs_within(r,r2,rcut)
+        pairs,w12s,w21s = [],[],[] # the weights are gathered per cell
         for (i,j) in zip(ii,jj):
             r1i,r2j = r[i],r2[j]
             w12 = np.array(weightf(r1i,r2j),dtype=np.complex128)
             w21 = np.array(weightf(r2j,r1i),dtype=np.complex128)
-            if w12.shape!=(2,2):
-                raise ValueError("a pairing callable must return the "
-                    "2x2 pairing matrix, and this one returned shape "
-                    +str(w12.shape))
-            dev = np.max(np.abs(w12 - sy@w21.T@sy))
-            if dev>tol:
-                raise ValueError("the pairing callable breaks Fermi "
-                    "antisymmetry, which needs D(r1,r2) = "
-                    "sigma_y D(r2,r1)^T sigma_y (the singlet part even "
-                    "under r1 <-> r2 and the d-vector odd): at r1="
-                    +str(np.round(r1i,4))+", r2="+str(np.round(r2j,4))
-                    +" the two sides differ by "+str(dev)+". The part "
-                    "that breaks it is not a pairing, it only adds a "
-                    "constant to the many-body Hamiltonian, and yet it "
-                    "shows up in the BdG spectrum")
+            if w12.shape!=(2,2) or w21.shape!=(2,2):
+                check_batch(pairs,w12s,w21s) # an earlier pair goes first
+                pairs,w12s,w21s = [],[],[] # those passed
+                if w12.shape!=(2,2):
+                    raise ValueError("a pairing callable must return the "
+                        "2x2 pairing matrix, and this one returned shape "
+                        +str(w12.shape))
+                dev = np.max(np.abs(w12 - sy@w21.T@sy)) # as it always did
+                if dev>tol: raise_antisymmetry(r1i,r2j,dev)
+                continue
+            pairs.append((r1i,r2j)); w12s.append(w12); w21s.append(w21)
+        check_batch(pairs,w12s,w21s)
 
 
 _ROUNDOFF = 1e-10 # absolute floor of check_periodic_pairing
