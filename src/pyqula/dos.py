@@ -403,13 +403,29 @@ def convolve(x,y,delta=None):
 
 
 @keywords.renamed_keywords(info='verbose')
+def default_kpm_nk(h):
+    """The default k-mesh of the KPM DOS, points per direction: 100 for a
+    cell of up to 4 sites, and for a larger cell the same density of
+    k-points per site, ceil(100 (4/N)^(1/d)) for N sites in d dimensions,
+    since a supercell of N primitive cells folds N of their k-points onto
+    each of its own. An 1800-site cell in 2D gets 5 (25 k-points instead of
+    10000). A choice of the maintainer, 5 December 2026"""
+    n = len(h.geometry.r) # number of sites
+    d = h.dimensionality
+    if n<=4 or d==0: return 100
+    return int(np.ceil(100.*(4./n)**(1./d)))
+
+
 def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
-        delta=0.01,nk=100,operator=None,
+        delta=0.01,nk=None,operator=None,
         random=True,energies=None,verbose=False,write=None,
         **kwargs):
   """Density of states from a stochastic Chebyshev expansion, averaged
   over an nk k-mesh (random k-points if random=True), optionally projected
   onto a projector operator.
+
+  nk: k-points per direction. None is 100 for a cell of up to 4 sites, and
+  the same density of k-points per site for a larger cell (default_kpm_nk)
 
   delta: energy resolution, the half width at half maximum of the peak a
   single level gives, as the Lorentzian of mode="ED" (see
@@ -442,6 +458,7 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
       # a 44 minute default call
       h = h.copy() ; h.turn_sparse()
   hkgen = h.get_hk_gen() # get generator
+  if nk is None: nk = default_kpm_nk(h)
   ks = kmesh(h.dimensionality,nk=nk) # klist
   if random: ks = [np.random.random(3) for k in ks]
   from .kpmtk.kernels import jackson_npol

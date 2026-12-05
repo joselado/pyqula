@@ -93,7 +93,7 @@ sites or more random vectors. Only a smaller `delta` helps: with
     --8<-- "kpm_dos.py"
     ```
 
-Two numbers control the result:
+Three numbers control the result:
 
 - `delta`: the energy resolution, the half width at half maximum of the peak
   of a single level. It is the same width that `delta` gives as a Lorentzian
@@ -103,6 +103,11 @@ Two numbers control the result:
   taller than the Lorentzian and without its long tails.
 - `ntries`: the number of random vectors $R$. The noise in `y` goes as
   $1/\sqrt R$.
+- `nk`: for a periodic Hamiltonian, the k-points per direction of the k-mesh
+  that the density of states is averaged over. The default is 100 for a cell
+  of up to 4 sites, and $\lceil 100\,(4/N)^{1/d}\rceil$ for a cell of $N$
+  sites in $d$ dimensions, since a supercell folds the bands of its primitive
+  cells and needs fewer k-points: 5 for 1800 sites in two dimensions.
 
 `delta` must be larger than the distance between levels, here
 $2\pi t/N\approx 6\times10^{-5}$ in the middle of the band, otherwise `y` shows the

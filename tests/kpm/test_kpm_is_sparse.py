@@ -31,3 +31,28 @@ def test_dense_and_sparse_hamiltonians_give_the_same_kpm_dos():
     np.random.seed(1)
     (x2, y2) = hs.get_dos(mode="KPM", nk=3, energies=es, write=False)
     assert np.max(np.abs(y1-y2)) < 1e-10*max(1., np.max(np.abs(y1)))
+
+
+def test_the_default_kmesh_keeps_the_density_of_kpoints_per_site():
+    from pyqula.dos import default_kpm_nk
+    assert default_kpm_nk(geometry.honeycomb_lattice().get_hamiltonian()) == 100
+    assert default_kpm_nk(geometry.kagome_lattice().get_hamiltonian()) == 100
+    h = geometry.honeycomb_lattice().get_supercell(30).get_hamiltonian(has_spin=False)
+    assert default_kpm_nk(h) == 5 # ceil(100*sqrt(4/1800))
+    h = geometry.chain().get_supercell(100).get_hamiltonian(has_spin=False)
+    assert default_kpm_nk(h) == 4 # ceil(100*4/100)
+
+
+def test_a_supercell_at_the_default_kmesh_gives_the_dos_per_site():
+    es = np.linspace(-2.5, 2.5, 26)
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(0.3)
+    np.random.seed(1)
+    (x, y0) = h.get_dos(mode="KPM", energies=es, delta=0.05, nk=40, write=False)
+    hs = geometry.honeycomb_lattice().get_supercell(6).get_hamiltonian(has_spin=False)
+    hs.add_sublattice_imbalance(0.3)
+    np.random.seed(2)
+    (x, y) = hs.get_dos(mode="KPM", energies=es, delta=0.05, write=False)
+    y0 = y0/len(h.geometry.r) ; y = y/len(hs.geometry.r)
+    # the stochastic trace of the two leaves a noise of a few percent
+    assert np.max(np.abs(y-y0)) < 0.15*np.max(y0)

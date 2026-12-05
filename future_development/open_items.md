@@ -193,10 +193,13 @@ by the maintainer's choice. On the second branch it is still to be read.
     bit for bit, except roundoff of 5e-15 where overlapping hoppings add in another order.
     On one cluster node the KPM DOS of an 1800-site honeycomb supercell at `nk=10` went from
     82 to 45 s. A 2-site cell at the default `nk=100` is about 20% slower (10.5 to 12.7 s on
-    the workstation). What is left is the default `nk=100` itself: in 2D it is 10000
-    k-points, which a large supercell does not need. In the profile of the default KPM DOS
-    of the 1800-site cell, the moments alone took 18 of the 44 minutes, and they stay.
-    Changing `nk` is a change of a default.
+    the workstation). The default `nk` of the KPM DOS then followed, also a choice of the
+    maintainer: 100 for a cell of up to 4 sites, and ceil(100 (4/N)^(1/d)) for N sites,
+    the same density of k-points per site (`dos.default_kpm_nk`). An 1800-site honeycomb
+    cell gets 25 k-points instead of 10000. On the workstation the DOS per site of
+    supercells of 18 to 1800 sites at this default agrees with the primitive cell to 2 to
+    3% of its maximum, the noise of the comparison (1.7 to 3.6% at `nk=40`), and the
+    1800-site cell takes 1 s instead of 44 s at `nk=40`. The default call took 44 minutes.
 
 ## Pending decisions
 
