@@ -5,7 +5,7 @@ from pyqula.meanfield import VJinteraction
 nk = 24                                 # the SCF and the magnon share this mesh
 g = geometry.honeycomb_lattice()
 scf = VJinteraction(g.get_hamiltonian(),U=3.0,V1=0.5,filling=0.5,
-                     mf="antiferro",nk=nk,mix=0.5,maxerror=1e-10)
+                     mf="antiferro",nk=nk,mix=0.5,tol=1e-10)
 hmf = scf.hamiltonian
 print(hmf.get_goldstone_residual(nk=nk))          # 3e-10: zero to the SCF tolerance
 qs,es = hmf.get_magnon_bands(method="tdhf",nk=nk,nq=90,n=2)

@@ -1,5 +1,5 @@
 """No code written for the users, and no call inside the package, passes a
-keyword that was renamed: since 28 November 2026 the old names raise a
+keyword that was renamed (the guide figures included): since 28 November 2026 the old names raise a
 TypeError (keywords.renamed_keywords,
 future_development/internal_consistency.md), so an old name left in a
 notebook or a guide snippet would fail when it is run.
@@ -65,6 +65,9 @@ def _sources():
         if "qutecipytk" in p.parts or "wannierpy" in p.parts: continue
         out.append((str(p.relative_to(ROOT)),p.read_text()))
     for p in sorted((ROOT/"examples").rglob("*.py")):
+        out.append((str(p.relative_to(ROOT)),p.read_text()))
+    # the scripts of the guide figures, shown on the website under each one
+    for p in sorted((ROOT/"documentation"/"figures").glob("*.py")):
         out.append((str(p.relative_to(ROOT)),p.read_text()))
     for p in sorted((ROOT/"jupyter-notebooks").rglob("*.ipynb")):
         cells = json.loads(p.read_text())["cells"]

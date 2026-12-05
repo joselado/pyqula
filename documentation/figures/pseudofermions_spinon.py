@@ -3,12 +3,13 @@ import style
 from pyqula import geometry
 from pyqula.spinon import SpinonHamiltonian
 
-np.random.seed(1) # fix the random guess, so that the figure is reproducible
+np.random.seed(0) # fix the random guess, so that the figure is reproducible
 g = geometry.triangular_lattice() # a canonical frustrated-Heisenberg lattice
 h = SpinonHamiltonian(g) # zero bare hopping, couplings come from J1/J2/...
-h2 = h.get_mean_field_hamiltonian(J1=1.0,nk=12,mix=0.1,maxerror=1e-4)
+h2 = h.get_mean_field_hamiltonian(J1=1.0,nk=12,mix=0.1,tol=1e-4)
 (k,e) = h2.get_bands() # spinon dispersion
 
+np.random.seed(3) # in a field only some guesses converge, this one does
 h = SpinonHamiltonian(g)
 h.add_zeeman([0., 0., 0.3])            # or h.add_exchange([0.,0.,0.3])
 h2 = h.get_mean_field_hamiltonian(J1=1.0, nk=12)

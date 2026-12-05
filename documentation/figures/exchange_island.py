@@ -8,7 +8,7 @@ h = g.get_hamiltonian(has_spin=True,is_sparse=True) # keep the matrices sparse
 h.add_rashba(0.2) # spin-orbit coupling, so the moments are not collinear
 h = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="random",
                                   integration="kpm",npol=150,mix=0.5,
-                                  maxerror=1e-3)
+                                  tol=1e-3)
 m = np.linalg.norm(h.get_magnetization(),axis=1) # length of the moment of each site
 
 def draw(ax, c):
