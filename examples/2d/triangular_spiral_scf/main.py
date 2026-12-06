@@ -28,6 +28,10 @@ h.turn_spinful()
 # let us do now a mean field calculation
 from pyqula import meanfield
 
+import numpy as np
+# the loop converges from about half of the random guesses, the others
+# keep turning slowly in the plane, so we fix the seed of the guess
+np.random.seed(0)
 mf = meanfield.guess(h,"randomXY") # random initial guess in XY plane
 # if you want to restart a calculation, just uncomment the mf=None line
 # that will force the code to pick the latest mean field from a file
