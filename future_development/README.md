@@ -100,7 +100,8 @@ already reached once.
 - [`long_scattering_regions.md`](long_scattering_regions.md): conductance linear in the length of
   the scattering region, supercells cut into lead cells, the lead cache and its eviction, what
   the unitarity fix of the S-matrix buys, the E=0 failure on leads with an end state. Built.
-  Open: supercell leads are not reduced, the cache is per process, the 2D rebuild at each k.
+  Open: supercell leads are not reduced, the cache is per process, the fixed point at the gap
+  edge of a superconducting lead.
 - [`sancho_rubio_decimation.md`](sancho_rubio_decimation.md): the decimation of a 1D lead, numba
   by default, one default broadening, divergence judged by the Dyson check. Built. Open: the
   compile cost on a read-only install, leads of dimension 64 and above.

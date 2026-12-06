@@ -160,6 +160,55 @@ evaluated at 1e-12 as before.
   What is left of it is `get_1dh` and the deep copies of `Hamiltonian.copy`, 0.2 s, general
   costs of the Hamiltonian object rather than of transport.
 
+## The pass of 6 December 2026
+
+The assembly with `np.block` and the dropped copies cannot change a number. The compiled fixed
+point does its products with numba and not with numpy, so it could differ in the last digits,
+and it gave the same numbers on every case tried. These were checked on
+D22 against HEAD (d7af2b8d) on a spinful triangular ribbon with a spiral (51 energies,
+`delta_smatrix` 1e-12 and 1e-6, lead cache on and off), a BdG N-S ribbon through its gap
+edges, and a 2D junction with `quad`, `grid` and `kdidv`, in the normal and in the Nambu
+basis.
+
+Timed on one core of a compute node (Xeon Gold 6248, BLAS and numba at one thread), second of
+two repetitions, old against new:
+
+- the junction of the maps (16-site triangular ribbon, 6-cell supercell, three fluxes, 51
+  energies, `delta=1e-6`), per `didv`: 53.0 and 51.5 ms with the lead cache cold, 12.4 and
+  11.4 ms warm; with `delta_smatrix=1e-6`, 33.8 and 32.7 ms cold, 9.6 and 8.0 ms warm. With
+  the cache cold the decimation of the leads dominates and this pass does not touch it;
+- a BdG N-S ribbon, 21 energies through both gap edges: 5.90 and 2.04 s;
+- a 2D square-lattice junction with `quad`, 5 energies: 7.69 and 4.03 s;
+- a 2D spinful honeycomb junction, `grid` with nk=20, 2 energies: 0.82 and 0.37 s.
+
+What changed is the following.
+
+- `unitarize.check_and_fix` assembled the S-matrix from its four dense blocks with
+  `csc_matrix` and `bmat`. With the lead cache warm that sparse assembly was half of a `didv`
+  on a lead of dimension 12. It uses `np.block` now. The polar factor still acts at every
+  energy with an open channel when the junction `delta` is above `delta_smatrix`, which is the
+  decision of "The unitarity fix of the S-matrix".
+- At E = Delta of a superconducting lead the decimation gives a surface Green's function that
+  fails its own Dyson equation: a residual of 0.2 to 0.3 at delta = 1.5e-7 and 1.7e-3 at
+  delta = 1e-6, against 1e-8 at 1e-4 and 1e-14 at E = Delta/2. So the check is right to
+  refuse it. The fixed point of the Dyson equation that replaces it (`rg.surface_green_dyson`)
+  was a Python loop of up to 20000 steps. It is compiled now, with the same steps and the
+  same stopping rule, and the Python loop stays as `surface_green_dyson_python`. A
+  decimation called with `numba=False` keeps its fixed point in Python too.
+- `zero_T_didv_2D` and `didv_kmap` build the k-independent part of the slices once per call
+  (`builder.PreparedSlices`): the non-multicell form of each 2D Hamiltonian, its prepared
+  chain and a 1D template. A slice at k is a shallow copy of the template with the `kchain`
+  matrices at k. They also decide `method="auto"` once when the two 2D leads are not both
+  superconducting, since then no slice is, instead of extracting the pairing at every k.
+- `create_leads_and_central_list` no longer copies the central Hamiltonians that are already
+  non-multicell, since it only reads them, and stores the leads it gets from
+  `get_no_multicell` without a second copy.
+- `get_tmatrix` refused a block-diagonal central part, which is what `build` gives for two
+  or more central cells. `get_smatrix` handles both forms, so the refusal is gone, and a test
+  checks Tr(t t^dag) against `landauer`.
+- `build_effective_hlist` called `get_surface_selfenergies` without importing it. The branch
+  is reached only without selfenergies, which no caller does, so it never fired.
+
 ## The eviction of the cache
 
 Past its limit the cache kept its first entries and nothing else. A sweep that is not repeated
@@ -187,11 +236,17 @@ and a loop bigger than the cache keeps what it stored in its first pass.
   the sparse `h.get_supercell(L)`.
 - `get_central_heterostructure` (a 0d central region with leads at sites i and j) is still one
   dense block.
-- A 2D junction rebuilds its 1D junction at every (k, E) through `generate(k)`, 65 to 80% of a
-  `didv` on a small spinful honeycomb junction. Most of that is now `get_1dh` and the deep
-  copies of the Hamiltonian, and building the 1D junctions once per k for all energies was not
-  tried. Since 5 December 2026 the `kchain` inside `get_1dh` no longer copies the Hamiltonian,
-  but `get_1dh` itself still copies it once per call. The `didv` was not timed again.
+- A 2D junction still builds its 1D junction at every (k, E). Since 6 December 2026 the
+  slices come from `builder.PreparedSlices`, see "The pass of 6 December 2026", so the
+  rebuild is two copies of a lead Hamiltonian per slice and no longer fourteen. Building the
+  1D junctions once per k for all energies was not tried: `quad` picks its k-points per
+  energy, so only `imode="grid"` and `kdidv` could share them.
+- At an energy exactly on a gap edge of a superconducting lead (E = Delta) the decimation is
+  inaccurate, see "The pass of 6 December 2026", and the fixed point that replaces it runs all
+  of its 20000 steps, three times per energy. It is compiled now, but it is still most of the
+  cost of a BdG sweep whose grid contains the gap edges. A stop when the fixed point stagnates,
+  or a looser tolerance, would remove most of it, and both change the numbers at those
+  energies, so neither was done.
 - The cache key hashes the lead matrices at every call. Remembering the hash per junction would
   save about 8% of a warm-cache `didv`, but has to see a lead modified in place.
 - The Gamma square roots have a budget of their own, `sqrtm_cache_bytes = 1e8`, so they never

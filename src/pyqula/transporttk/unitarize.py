@@ -1,5 +1,4 @@
 import numpy as np
-from scipy.sparse import bmat,csc_matrix
 from ..algebratk.unitary import make_unitary
 
 
@@ -11,8 +10,12 @@ def check_and_fix(smatrix,error=1e-7):
     # sets its own size
     n0 = smatrix[0][0].shape[0] # dimension of the first lead
     n1 = smatrix[1][1].shape[0] # dimension of the second lead
-    smatrix2 = [[csc_matrix(smatrix[i][j]) for j in range(2)] for i in range(2)]
-    smatrix2 = bmat(smatrix2).todense()
+    # the four blocks are dense, so they are placed with np.block: going
+    # through csc_matrix and bmat gave the same numbers, and was half the
+    # cost of a didv on a lead of dimension 12 once the lead Green's
+    # functions were cached
+    smatrix2 = np.block([[np.asarray(smatrix[i][j]) for j in range(2)]
+                         for i in range(2)])
     sH = np.conjugate(smatrix2).T
     # S is unitary iff S^-1 == S^H, equivalently S@S^H == I; the latter
     # avoids an explicit matrix inverse (cheaper, better conditioned)

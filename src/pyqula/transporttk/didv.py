@@ -65,8 +65,18 @@ def zero_T_didv_2D(self,energy=0.0,delta=None,nk=10,
     # function to integrate
     print("Computing",energy)
     # self.generate(k) takes the broadening and the coupling scales
-    # (scale_lc, scale_rc) of this junction, see builder.junction_at_k
-    f = lambda k: self.generate(k).didv(energy=energy,delta=delta,**kwargs)
+    # (scale_lc, scale_rc) of this junction, see builder.junction_at_k.
+    # The k-independent parts of the slices are prepared once for the
+    # whole integral, and when the two 2D leads are not both
+    # superconducting no slice is either, so method="auto" is "smatrix" at
+    # every k, decided here once instead of reading the pairing at each k
+    from .builder import PreparedSlices
+    prepared = PreparedSlices(self)
+    if (kwargs.get("method","auto")=="auto" and
+            not _both_leads_superconducting(self)):
+        kwargs["method"] = "smatrix"
+    f = lambda k: self.generate(k,prepared=prepared).didv(energy=energy,
+                                                   delta=delta,**kwargs)
     if imode=="grid":
         # periodic mesh without the endpoint, so the k-average is the mean
         out = pcall(f,np.linspace(0.,1.,nk,endpoint=False))
@@ -351,13 +361,17 @@ def didv_kmap(self,kpath=None,energies=None,
            write=None,**kwargs):
     """Compute the momentum-resolved dIdV"""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    if self.dimensionality!=2:
+        raise NotImplementedError("the k-resolved dIdV is only "
+                "implemented for 2d junctions")
+    from .builder import PreparedSlices
+    prepared = PreparedSlices(self) # the k-independent part, built once
+    if (kwargs.get("method","auto")=="auto" and
+            not _both_leads_superconducting(self)):
+        kwargs["method"] = "smatrix" # as auto picks at every k
     def fun(k,e):
-        if self.dimensionality==2: # 2D heterostructure
-            HT1 = self.generate(k) # generate heterostructure
-            return HT1.didv(energy=e,**kwargs)
-        else:
-            raise NotImplementedError("the k-resolved dIdV is only "
-                    "implemented for 2d junctions")
+        HT1 = self.generate(k,prepared=prepared) # generate heterostructure
+        return HT1.didv(energy=e,**kwargs)
     if kpath is None: kpath = np.linspace(0.,1.,40)
     if energies is None: energies = np.linspace(-1.0,1.,40)
     energies = np.array(energies) # a list is accepted too

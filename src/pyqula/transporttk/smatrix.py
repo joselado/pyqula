@@ -157,9 +157,8 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
         from .unitarize import check_and_fix
         smatrix = check_and_fix(smatrix,error=100*delta_lead)
     if as_matrix:
-      from scipy.sparse import bmat,csc_matrix
-      smatrix2 = [[csc_matrix(smatrix[i][j]) for j in range(2)] for i in range(2)]
-      smatrix = bmat(smatrix2).todense()
+      smatrix = np.matrix(np.block([[np.asarray(smatrix[i][j])
+                    for j in range(2)] for i in range(2)]))
     return smatrix
 
 
@@ -273,6 +272,7 @@ def enlarge_hlist(ht):
 def build_effective_hlist(ht,energy=0.0,delta=0.0001,selfl=None,selfr=None):
     """ Calculate list of effective Hamiltonian which will be inverted"""
     if (selfl is None) or (selfr is None):
+        from ..heterostructures import get_surface_selfenergies
         (selfl,selfr) = get_surface_selfenergies(ht,energy=energy,delta=delta,
                         pristine=True)
     intra = ht.central_intra # central intracell hamiltonian

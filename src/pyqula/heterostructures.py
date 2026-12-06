@@ -159,11 +159,13 @@ class Heterostructure():
        out = copy(self) # shallow, the matrices are shared
        out.delta = delta # the only thing that changes
        return out
-    def generate(self,k):
+    def generate(self,k,prepared=None):
        """The 1D junction at the momentum k along the interface, for a 2D
-       junction, with the broadening and the coupling of this one"""
+       junction, with the broadening and the coupling of this one.
+       prepared is transporttk.builder.PreparedSlices(self), for a loop
+       over k that does not change the junction"""
        from .transporttk.builder import junction_at_k
-       return junction_at_k(self,k)
+       return junction_at_k(self,k,prepared=prepared)
     def set_coupling(self,c):
        """Scale the coupling between the leads and the central part by c,
        the coupling of get_kappa. It is recorded, and get_kappa uses it
@@ -444,9 +446,13 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
   #  h_right.check()
   #  h_left.check()
     # convert to the classical way
-    h_right = h_right.get_no_multicell()
+    h_right = h_right.get_no_multicell() # new objects, stored as Hr, Hl
     h_left = h_left.get_no_multicell()
-    list_h_central = [h.get_no_multicell() for h in list_h_central]
+    # the central Hamiltonians are only read below, so one that is already
+    # in the non-multicell form is not copied: a 2D junction builds this at
+    # every k, and the copies were most of the cost of a slice
+    list_h_central = [h.get_no_multicell() if h.is_multicell else h
+                      for h in list_h_central]
     # a central Hamiltonian bigger than the lead cell (a supercell) is cut
     # into slices of the lead cell, so the recursive sweep over the slices
     # costs L*n^3 where one dense block of the whole supercell costs (L*n)^3.
@@ -465,8 +471,8 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
       ht.left_coupling = ht.left_coupling*scale_left_coupling
       return ht
     ht = HTstructure(h_right) # create HTstructure
-    ht.Hr = h_right.copy() # store
-    ht.Hl = h_left.copy() # store
+    ht.Hr = h_right # store, already a copy from get_no_multicell
+    ht.Hl = h_left # store
     # assign matrices of the leads
     ht.right_intra = h_right.intra.copy() 
     ht.right_inter = h_right.inter.copy()  
@@ -629,13 +635,14 @@ def effective_central_hamiltonian(HT,energy=0.0,delta=0.0001,write=None):
 
 
 def get_tmatrix(ht,energy=0.0,delta=None):
-  """Calculate the S-matrix of an HTstructure.
+  """The transmission block s[0][1] of the S-matrix of an HTstructure,
+  the amplitudes from the right lead into the left one, so Tr(t t^dag) is
+  the conductance of a normal junction.
 
   `delta` defaults to the junction's own attribute, and used to be
-  declared here and never forwarded, so it had no effect."""
-  if ht.block_diagonal:
-    raise NotImplementedError("the transmission matrix needs a junction whose "
-            "central part is not block diagonal")
+  declared here and never forwarded, so it had no effect. It used to
+  refuse a block-diagonal central part, which is what build gives for two
+  or more central cells, although get_smatrix handles both forms."""
   smatrix = get_smatrix(ht,energy=energy,delta=delta)
   return smatrix[0][1]
 

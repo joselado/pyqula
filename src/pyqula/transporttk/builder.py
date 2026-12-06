@@ -77,19 +77,56 @@ slice_settings = ("delta","scale_lc","scale_rc",
                   "interpolated_selfenergy","selfgen")
 
 
-def junction_at_k(HT,k):
+class PreparedSlices():
+    """What the k-slices of a 2D junction share at every k, built once:
+    for each of the 2D Hamiltonians (left lead, right lead, central ones)
+    its non-multicell form, its prepared chain (htk.kchain.prepare_kchain)
+    and a 1D template, h.get_1dh(0.). The slice at k is then a shallow
+    copy of the template with the intra and inter of kchain at k, the
+    same matrices h.get_1dh(k) gives, without the copy of the whole
+    Hamiltonian that get_1dh makes. It holds the matrices of the
+    Hamiltonians, so it is valid only while they are not changed: it is
+    built inside one call (a didv, a k-map) and dropped after it."""
+    def __init__(self,HT):
+        from ..htk.kchain import prepare_kchain
+        def entry(h):
+            if h.is_multicell: h = h.get_no_multicell()
+            return (h,prepare_kchain(h),h.get_1dh(0.))
+        self.left = entry(HT.Hl)
+        self.right = entry(HT.Hr)
+        self.central = [entry(hc) for hc in HT.central_hamiltonians]
+    def slice(self,which,k):
+        """The 1D Hamiltonian at k of one entry, read only"""
+        from copy import copy
+        from ..htk.kchain import kchain
+        (h,prepared,template) = which
+        k = np.array(k,dtype=float).reshape(-1) # as get_1dh reads it
+        k = np.concatenate([k,np.zeros(max(3-len(k),0))])
+        out = copy(template) # shares everything but intra and inter
+        out.intra,out.inter = kchain(h,prepared=prepared,k=k)
+        return out
+
+
+def junction_at_k(HT,k,prepared=None):
     """The 1D junction at the momentum k along the interface of the 2D
     junction HT. It is built from the leads and the central part that HT
     holds, and takes the settings of HT (slice_settings: the broadening,
     the coupling scales, the extra broadenings, the model selfenergy), so
-    a copy of HT, or HT after set_coupling, gives its own junctions."""
+    a copy of HT, or HT after set_coupling, gives its own junctions.
+    prepared is PreparedSlices(HT), when the caller builds many slices of
+    a junction it does not change in between."""
     if HT.dimensionality!=2:
         raise ValueError("the junction at a momentum k is only defined for "
                 "a 2d junction, and this one has dimensionality "
                 +str(HT.dimensionality))
-    h1p = HT.Hl.get_1dh(k)
-    h2p = HT.Hr.get_1dh(k)
-    centralp = [hc.get_1dh(k) for hc in HT.central_hamiltonians]
+    if prepared is None: # one slice, the plain way
+        h1p = HT.Hl.get_1dh(k)
+        h2p = HT.Hr.get_1dh(k)
+        centralp = [hc.get_1dh(k) for hc in HT.central_hamiltonians]
+    else:
+        h1p = prepared.slice(prepared.left,k)
+        h2p = prepared.slice(prepared.right,k)
+        centralp = [prepared.slice(c,k) for c in prepared.central]
     out = create_leads_and_central_list(h2p,h1p,centralp,**HT.build_kwargs)
     for name in slice_settings:
         if hasattr(HT,name): setattr(out,name,getattr(HT,name))

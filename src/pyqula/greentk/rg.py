@@ -147,7 +147,43 @@ def surface_dyson_residual_batch(g_surf,intra,inter,energies,delta):
     return np.max(np.abs(r),axis=(1,2))
 
 
-def surface_green_dyson(intra,inter,e,mix=0.5,nite=20000,tol=1e-14):
+def surface_green_dyson(intra,inter,e,mix=0.5,nite=20000,tol=1e-14,
+                        numba=None):
+    """The fixed point of surface_green_dyson_python, compiled when numba
+    is True (the default, greentk.rg.use_numba). It runs where the
+    decimation fails, at an energy on a state of the lead such as the gap
+    edge of a superconducting lead, and there it often takes all of its
+    nite steps: on a Nambu lead of dimension 12 that was 0.7 s per call in
+    Python, three calls per energy at a gap edge. Same steps and the same
+    stopping rule in both backends"""
+    if numba is None: numba = use_numba
+    if not numba:
+        return surface_green_dyson_python(intra,inter,e,mix=mix,nite=nite,
+                                          tol=tol)
+    c = lambda m: np.ascontiguousarray(algebra.todense(m),dtype=np.complex128)
+    return _surface_green_dyson_jit(c(intra),c(inter),c(e),float(mix),
+                                    int(nite),float(tol))
+
+
+@jit(nopython=True, cache=True)
+def _surface_green_dyson_jit(intra,inter,e,mix,nite,tol):
+    """The loop of surface_green_dyson_python, compiled"""
+    n = intra.shape[0]
+    g = np.zeros((n,n),dtype=np.complex128)
+    iden = np.eye(n).astype(np.complex128)
+    interd = np.ascontiguousarray(np.conj(inter).T)
+    for i in range(nite):
+        try:
+            gn = np.linalg.solve(e - intra - inter@g@interd,iden)
+        except Exception: return g # no meaningful step left
+        gn = mix*gn + (1.-mix)*g # damping
+        scale = max(np.max(np.abs(gn)),1.) # the iterate can be huge
+        if np.max(np.abs(gn-g))<tol*scale: return gn
+        g = gn
+    return g
+
+
+def surface_green_dyson_python(intra,inter,e,mix=0.5,nite=20000,tol=1e-14):
     """Surface Green's function from a damped fixed point iteration of the
     Dyson equation g = (e - intra - inter g inter^dag)^(-1), starting from
     g = 0.
@@ -181,7 +217,7 @@ def surface_green_dyson(intra,inter,e,mix=0.5,nite=20000,tol=1e-14):
     return g
 
 
-def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e):
+def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e,numba=None):
     """Accept the decimation's Green's functions, or replace them by the
     fixed-point ones if they fail their own Dyson equation.
 
@@ -202,7 +238,10 @@ def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e):
 
     Solving the Dyson equation is not enough on its own: the retarded and
     the advanced Green's functions both solve it, so the answer must also
-    have the causality its delta asks for, see causality_violation."""
+    have the causality its delta asks for, see causality_violation.
+
+    numba is the backend of the fixed point, the one of the decimation
+    that calls this, so a numba=False call stays in Python throughout."""
     res = surface_dyson_residual(g_surf,intra,inter,e)
     sign = _causal_sign(intra,e[0,0].imag) # retarded, advanced or neither
     causal = sign!=0.
@@ -211,12 +250,12 @@ def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e):
         return g_bulk,g_surf # the decimation is fine
     bad = max(causality_violation(g_surf,sign),
               causality_violation(g_bulk,sign)) if causal else 0.
-    gsr = surface_green_dyson(intra,inter,e) # this side
+    gsr = surface_green_dyson(intra,inter,e,numba=numba) # this side
     res2 = surface_dyson_residual(gsr,intra,inter,e)
     bad2 = causality_violation(gsr,sign) if causal else 0.
     if res2<dyson_tolerance and bad2<dyson_tolerance:
         dag = algebra.dagger
-        gsl = surface_green_dyson(intra,dag(inter),e) # the opposite side
+        gsl = surface_green_dyson(intra,dag(inter),e,numba=numba) # the opposite side
         n = intra.shape[0]
         iden = np.identity(n,dtype=np.complex128)
         gb = np.linalg.solve(e - intra - inter@gsr@dag(inter)
@@ -409,7 +448,8 @@ def green_renormalization_python(intra,inter,energy=0.0,nite=None,
         raise
     if truncate: return g_bulk,g_surf # deliberately truncated
     # the decimation is not unconditionally accurate, check it
-    return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e)
+    return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e,
+                                      numba=False)
 
 def green_renormalization_jit(intra,inter,energy=0.0,delta=default_delta,
                               nite=None,error=None,**kwargs):
@@ -434,7 +474,8 @@ def green_renormalization_jit(intra,inter,energy=0.0,delta=default_delta,
     # validity check as the pure Python path, so the two agree
     if status==0 and _accept_jit(g_bulk,g_surf,intra,inter,e,dyson_tolerance):
         return g_bulk,g_surf
-    return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e)
+    return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e,
+                                      numba=True)
 
 
 
