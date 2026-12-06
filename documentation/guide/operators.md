@@ -585,6 +585,23 @@ first one fixes the states and the next ones only split what is still
 degenerate. So with `["sz","sx"]` the states are the eigenstates of $S_z$,
 `sz` is $\pm1$ and `sx2` is $0$.
 
+Every operator of the list is evaluated on these same states. This is not
+true for two separate calls. Each call fixes the states with its own first
+operator, so `sx` above and `sx2` are measured on different states. Inside a
+degenerate level, state $i$ of one call is not state $i$ of the other. So
+when you combine two quantities state by state, give them in one list.
+
+For concreteness, take a zigzag ribbon with the Kane-Mele coupling, a
+quantum spin Hall insulator. Its edge bands are degenerate in pairs, with
+one state on each edge and opposite spins. With
+`h.get_bands(operator=["yposition","sz","velocity"])` the position fixes
+the edge states, and the spin and the velocity are measured on them. The
+product of the three has the same sign for every edge state, meaning that
+at each edge the spin is locked to the direction of motion. These are the
+helical edge states, and the sign changes with the sign of the coupling.
+With three separate calls the spin of one edge can be paired with the position
+of the other, and the product then takes both signs.
+
 The Berry curvature operator is linear at the energy of the level, so it is
 diagonalized in the same way. On the Kane-Mele model, every band is a Kramers
 doublet, and its two states get $+\Omega$ and $-\Omega$, the Berry curvature

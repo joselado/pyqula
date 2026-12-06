@@ -13,7 +13,8 @@ Optional arguments:
 - nk=400: number of k-points along the path
 - operator: an operator, or a list of operators. For each eigenstate the
   expectation value $\langle \Psi_n(\mathbf k)|A|\Psi_n(\mathbf k)\rangle$ is
-  also returned
+  also returned. A list evaluates every operator on the same states, the ones
+  its first operator fixes inside a degenerate level
 - kpath: the k-path, as a list of k-points in reduced coordinates or as a
   list of high-symmetry labels (`"G"`, `"M"`, `"K"`, `"X"`, `"Y"`, and in
   three dimensions `"Z"`, `"R"`, `"A"`, `"B"`)

@@ -5,13 +5,14 @@ from pyqula import geometry
 
 def _resolved_bands(h, nk):
     """Band energies together with the <y>, <sz> and <velocity> expectation
-    values. get_bands resolves one operator per call, so this makes three
-    passes over the same k-path; the (k, band) ordering of the returned flat
-    arrays is identical, which the caller asserts."""
-    (k, e, y) = h.get_bands(nk=nk, operator="yposition")
-    (k2, e2, sz) = h.get_bands(nk=nk, operator="sz")
-    (k3, e3, v) = h.get_bands(nk=nk, operator=h.get_operator("velocity"))
-    assert np.allclose(e, e2) and np.allclose(e, e3)
+    values of the same states. The three operators go in one call: inside a
+    degenerate level (here the twofold levels of the edge bands, one state on
+    each edge) each call fixes the basis with its first operator, so three
+    separate calls would give y, sz and v on three different bases and pair
+    them state by state at random. In one call yposition fixes the states,
+    the edge states, and sz and v are measured on them."""
+    (k, e, y, sz, v) = h.get_bands(nk=nk,
+                                   operator=["yposition", "sz", "velocity"])
     return np.array(e), np.array(y), np.array(sz), np.array(v)
 
 

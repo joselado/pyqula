@@ -113,7 +113,12 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         callable, exactly as accepted for a single operator). If a list is
         given, the expectation value of every operator is computed for each
         eigenstate, and the returned array gains one extra row per operator
-        (k, e, c1, c2, ...) instead of just (k, e, c).
+        (k, e, c1, c2, ...) instead of just (k, e, c). Inside a degenerate
+        level the first operator fixes the basis and the next ones split
+        what it leaves degenerate (operatortk.degenerate.resolve), and every
+        operator is evaluated on that one basis. Two separate calls fix the
+        basis each with their own operator, so their values cannot be
+        paired state by state inside a level: give the operators as a list.
 
     ewindow: None, or a callable taking an energy and returning whether to
         keep that band. Applied on every code path (with and without an

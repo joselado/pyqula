@@ -68,3 +68,44 @@ trace, so it is skipped there).
   of a state does not need it, since Re<w|B|w> is <w|(B+B^dagger)/2|w>, and the projection on a
   level takes the Hermitian part of the d x d matrix. Only the local weights of the LDOS,
   Re[conj(w_a) (B w)_a] on each orbital a, see the non-Hermitian part.
+
+## Two tests that failed after the change, 6 December 2026
+
+Two tests failed on master after 015559c0, for two different reasons. A third one, the helical
+edge states of a Kane-Mele armchair ribbon, failed too, but it had already been removed in the
+suite reduction.
+
+The helical ribbon tests took y, sz and the velocity from three separate calls of
+`h.get_bands(operator=...)` and multiplied them state by state. The edge bands of a Kane-Mele
+ribbon are degenerate in pairs, with one state on each edge and opposite spins. Each call now
+fixes the basis of the pair with its own operator and sorts the pair by its eigenvalue, so the
+y call orders the pair (bottom, top) and the sz call orders it (down, up). When the bottom edge
+carries spin up, the two arrays pair the spin of one edge with the position of the other. On the
+zigzag ribbon of the test (width 4, lambda=0.2) the product sign(v y sz) came out with both
+signs. Before the change the three calls shared the one basis that eigh returned, so the
+pairing was consistent and the test passed. On the armchair ribbon (width 8,
+lambda=+-0.1) three calls give 4 positive and 4 negative signs among the 8 edge states, and one
+call gives 8 of one sign that flips with lambda.
+
+The fix uses what the list form already does. `get_bands_nd` rotates each level once, with the
+first operator of the list fixing the basis and the next ones splitting what is left, and
+evaluates every operator on the rotated states. The test now asks for
+`operator=["yposition","sz","velocity"]` in one call, and keeps its assertion that the sign of
+v y sz is the same for all the edge states and flips with the coupling. The public semantics did
+not change. What changed is the documentation: the guide (Operators on degenerate states, the
+list paragraph of Band structures and DOS), the reference entry of `operator` and the docstring
+of `get_bands_nd` now say that values from separate calls cannot be paired state by state
+inside a degenerate level, and that a list can.
+
+The twisted bilayer test (in-plane field, interlayer hopping off) has a single operator, so it
+is not the same cause. The k-path crosses two valleys of the moire Brillouin zone, and the top
+layer has a Dirac node in each (k index 66 and 133 at b=0, 80 and 147 at b=0.01, 94 and 161 at
+b=0.02 with nk=201). The test took the one k of smallest |e| among the top-layer states. At b=0
+the two nodes have the same |e| to 1e-15, so the choice was made by rounding: before the change
+it gave 133, after it 66, because the rotation inside the fourfold node level changed which
+rounded energy goes with the top-layer label. The physics was right either way, both nodes
+shift by 14 points per 0.01 of field. The test now finds both nodes, as local minima of the
+smallest top-layer |e| along the path, and asserts that both shift linearly with the field. The
+layer polarization at b=0, which the test needs to find the top layer, is now guaranteed, since
+zposition is diagonalized inside each doublet. Before it came from the basis eigh happened to
+return.

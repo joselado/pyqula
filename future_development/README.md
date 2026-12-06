@@ -156,7 +156,8 @@ already reached once.
 - [`degenerate_operators.md`](degenerate_operators.md): the value of an operator on the states
   of a degenerate level, the same for any basis of the level; the Berry operator linear at a
   fixed energy, the IPR in the maximally localized basis. Built, in the bands, the Fermi
-  surface, the LDOS and the non-Hermitian bands.
+  surface, the LDOS and the non-Hermitian bands. Also the two tests it broke: values of
+  separate calls do not pair inside a level, so the operators go in one list.
 - [`inplane_valley.md`](inplane_valley.md): `valley_x`, `valley_y`, `add_valley_exchange` as a
   closed form. Built. Open: a sublattice-diagonal operator.
 - [`hopping_range.md`](hopping_range.md): a hopping given as a function or a `HoppingGenerator`

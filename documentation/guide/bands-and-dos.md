@@ -81,6 +81,11 @@ With a list of operators, the output has one extra array per operator,
 (k,e,c_sz,c_site) = h.get_bands(operator=["sz","site"]) # two operators at once
 ```
 
+All the operators of the list are evaluated on the same states. Inside a
+degenerate level the first operator fixes these states (see
+[Operators](operators.md)), so the arrays of one call can be combined state
+by state, while the arrays of two separate calls cannot.
+
 The available operators are described in [Operators](operators.md).
 
 For a very large unit cell, for example a moire supercell, we usually only

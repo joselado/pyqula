@@ -29,11 +29,19 @@ def _tbg_inplane(b, phi=0.828, nk=201, num_bands=4):
             np.take_along_axis(c.reshape(nk, nb), sel, 1))
 
 
-def _dirac_node_index(e, c):
-    """k-index at which the top layer's Dirac node sits."""
-    top = c > 0.5
-    ik = np.indices(e.shape)[0]
-    return ik[top][np.argmin(np.abs(e[top]))]
+def _dirac_node_indices(e, c):
+    """k-indices of the two Dirac nodes of the top layer on the k-path, in
+    increasing order. The path crosses two valleys of the moire Brillouin
+    zone, and by symmetry their nodes are equally close to zero energy (at
+    b=0 the two |e| agree to 1e-15), so taking the single k of smallest |e|
+    would pick one of the two valleys by rounding. Each node is a local
+    minimum of the smallest |e| of the top-layer states along the path."""
+    emin = np.where(c > 0.5, np.abs(e), np.inf).min(axis=1)
+    inner = np.arange(1, len(emin) - 1)
+    nodes = inner[(emin[inner] <= emin[inner - 1])
+                  & (emin[inner] <= emin[inner + 1]) & (emin[inner] < 0.05)]
+    assert len(nodes) == 2
+    return nodes
 
 
 def test_inplane_field_polarises_the_layers_and_shifts_them_in_momentum(
@@ -44,13 +52,15 @@ def test_inplane_field_polarises_the_layers_and_shifts_them_in_momentum(
     Three consequences, none of which the old references could see:
 
     * with no field the two decoupled layers are identical, so every band is
-      exactly twofold degenerate;
+      exactly twofold degenerate; zposition, diagonalized inside each
+      doublet, takes the state of each layer, which is how the top layer is
+      found at b=0;
     * with the field on, the degeneracy is lifted and every state becomes
       fully layer-polarised (|<zposition>| = 1.5), because the field cannot
       hybridise layers that do not hop into each other;
-    * the momentum shift is linear in the field, so the Dirac node of the
-      top layer travels twice as far along the k-path at b=0.02 as at
-      b=0.01.
+    * the momentum shift is linear in the field, so each of the two Dirac
+      nodes of the top layer on the k-path travels twice as far at b=0.02
+      as at b=0.01.
 
     The old sum(c) reference was nk*Tr(zposition) restricted to the selected
     bands, which the layer symmetry sends to zero at b=0.02 just as it does
@@ -68,8 +78,9 @@ def test_inplane_field_polarises_the_layers_and_shifts_them_in_momentum(
     assert np.max(p[:, 1] - p[:, 0]) > 0.05  # degeneracy lifted
     assert np.allclose(np.abs(c1), 1.5, atol=1e-6)  # and fully layer-polarised
 
-    # the shift of the Dirac node is linear in the field
-    n0 = _dirac_node_index(e0, c0)
+    # the shift of the Dirac node is linear in the field, in both valleys
+    n0 = _dirac_node_indices(e0, c0)
     (eh, ch) = _tbg_inplane(b / 2.)
-    assert abs((_dirac_node_index(e1, c1) - n0)
-               - 2 * (_dirac_node_index(eh, ch) - n0)) <= 1
+    n1, nh = _dirac_node_indices(e1, c1), _dirac_node_indices(eh, ch)
+    assert np.all(n1 != n0)  # the field moves the nodes
+    assert np.all(np.abs((n1 - n0) - 2 * (nh - n0)) <= 1)
