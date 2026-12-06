@@ -194,6 +194,14 @@ bands are dark, with weights below $0.30$. The edge sites are $20\%$ of the
 ribbon, so a state spread over the whole ribbon has a weight close to
 $0.2$, and this is the typical value of the bulk bands.
 
+Note that a system with only two positions across it has no bulk. This is
+the case of bilayer graphene, or of a ribbon two rows wide: every site sits
+at one of the two edges. For such a system `h.get_operator("bulk")` raises a
+`ValueError`, which says how many distinct positions the sites take, instead
+of giving a bulk weight of zero for every state. The edge operator is then
+every site, so its weight is 1 for every state. A ribbon three rows wide
+already has a bulk, its middle row.
+
 ??? example "Code of this figure (documentation/figures/operators_edge.py)"
 
     ```python
@@ -410,6 +418,34 @@ the band is steep where it crosses the Fermi energy.
     ```python
     --8<-- "operators_nambu.py"
     ```
+
+The same question comes back for the projector on one site. In the Nambu
+basis a site has four components, an electron and a hole for each spin. The
+operator `"site"` projects on all four, so the weight of a quasiparticle on
+site $i$ is $|u_i|^2+|v_i|^2$. Summed over the sites these projectors give
+the identity, so the DOS projected on each site adds up to the total DOS.
+With `sector="electron"` the operator keeps only the electron part of the
+site, with weight $|u_i|^2$. Summed over the sites it gives the `"electron"`
+operator above.
+
+```python
+from pyqula import geometry
+g = geometry.triangular_lattice() # get the geometry
+h = g.get_hamiltonian()  # get the Hamiltonian
+h.add_swave(0.2) # add pairing, doubling the basis into Nambu space
+site = h.get_operator("site",index=0) # electrons and holes of site 0
+site_e = h.get_operator("site",index=0,sector="electron") # electrons only
+(k,e,c) = h.get_bands(operator=site_e) # electron weight on site 0
+```
+
+With a single site in the unit cell, `site` gives a weight of 1 for every
+band, and `site_e` gives the same colors as the `"electron"` operator. In a
+cell with several sites the weights are split between them. Note that the
+bands of a spinful superconductor are spin degenerate, and inside a degenerate
+level the weights are those of the basis that diagonalizes each operator (see
+[Operators on degenerate states](#operators-on-degenerate-states)). So on
+the honeycomb lattice the weights on its two sites, summed over a level,
+give the number of states in it, while band by band they do not add to 1.
 
 ## Berry curvature operator
 
