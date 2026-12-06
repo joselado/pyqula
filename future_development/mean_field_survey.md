@@ -636,7 +636,7 @@ supercell, within 10%):
 | zigzag ribbon of 10, U=2, nk=40 | 40 | 21.6 | 16.2 | 1.3 |
 | 3x3 honeycomb, U=2, V1=1, nk=8 | 36 | 15.5 | 10.7 | 1.5 |
 | 6x6 honeycomb, U=3, nk=4 | 144 | 42.5 | 34.0 | 1.25 |
-| 648-site island, U=2 | 1296 | 192.5 | 192.9 | 1.0 |
+| honeycomb island of 324 sites, U=2 | 648 | 192.5 | 192.9 | 1.0 |
 
 So the gain is large where calls dominated, the small cells with many k-points, and small
 where the diagonalization itself dominates. On the island and the large supercells the
@@ -736,9 +736,23 @@ already with the real driver, the median of three runs of 11 iterations minus on
 | honeycomb island of 324 sites, U=2 | 648 | 52.1 | 35.1 | 1.5 |
 | honeycomb island of 648 sites, U=2 | 1296 | 315.7 | 174.0 | 1.8 |
 
-The timing for the record is still to be taken on one compute node. On the large island
-the real eigh goes from 133 to 47 ms, so about 100 ms of the 174 are now outside the
-diagonalization and the density matrix.
+On the large island the real eigh goes from 133 to 47 ms, so about 100 ms of the 174 are
+now outside the diagonalization and the density matrix.
+
+The timing for the record, on one compute node with numba at 4 threads and BLAS at 1, the
+tree before the real driver (c03e0b39) and the tree with both, back to back, mean of two
+passes that agree within 2%:
+
+| loop | states | before the real driver (ms) | real driver (ms) | real driver and collinear=True (ms) |
+|---|---|---|---|---|
+| honeycomb island of 288 sites, U=2 | 576 | 150.4 | 94.8 | 55.0 |
+| honeycomb island of 324 sites, U=2 | 648 | 202.6 | 123.5 | 70.4 |
+| 6x6 honeycomb, U=3, nk=4 | 144 | 28.5 | 29.7 | 22.0 |
+
+So on an island the real driver alone gives 1.6, and the blocks another 1.7, together 2.8
+to 2.9. The 6x6 cell is complex at most k-points, so the real driver does nothing there,
+and the blocks give 1.35 on the node against 2.0 on the shared workstation, where BLAS also
+had four threads.
 
 Before the real driver the complex eigh of 1296 states took 4.8 times longer than its two
 blocks, and the density-matrix call of the island was 4.2 times cheaper with the blocks

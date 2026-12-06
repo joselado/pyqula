@@ -257,8 +257,8 @@ m = hc.get_magnetization() # get the magnetization
 The moments in `m` point along $z$, $+0.44$ on one sublattice and $-0.44$ on
 the other, and their $x$ and $y$ components vanish. Without `collinear=True`
 the same guess gives the same state, because this antiferromagnet is
-collinear. What changes is the time: for this cell, and for an island of 648
-sites, each iteration takes about half the time.
+collinear. What changes is the time: for this cell an iteration is about 1.3
+times faster, and for an island of 300 sites about 1.7 times faster.
 
 What matters is that this is a restricted calculation. The loop cannot leave
 the collinear states, so it cannot find a canted state, a spin flop or a
