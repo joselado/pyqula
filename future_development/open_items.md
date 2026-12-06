@@ -35,7 +35,8 @@ sums up what it repaired, decided and left.
    the default of the whole spin-response family (`chiAB`, `spin_chi`, `bare_spin_chi`),
    and nk=20 would still take 5 minutes in 2D and about a day in 3D. The repair is the
    binned local response, not built until a calculation needs it. `bug_audit_7.md`,
-   `spinon_response.md`.
+   `spinon_response.md`. A form in time without bins, which also covers the dressed
+   response, is planned in `qtci_response_functions.md`, stages 1 and 2.
 5. (was item 8) The jax Newton solvers: `kick_steps=60` was tuned on one system, and
    `newton_krylov` crawls on damped steps (24 to 365 outer iterations).
    `bug_audit_3.md`.

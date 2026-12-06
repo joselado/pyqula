@@ -431,8 +431,10 @@ we could not verify one today.
 
 - Iterated adaptive integration of Green's functions over the Brillouin zone,
   with a cost that grows like a power of $\log(1/\eta)$ in the broadening.
+  Identified on 6 December 2026 as arXiv:2211.12959.
 - The tetrahedron integration of the gap equation in density functional theory
-  for superconductors.
+  for superconductors. The best candidate found on 6 December 2026 is
+  arXiv:1610.07329, which is not certain.
 - Tensor networks for spectroscopy of super-moiré systems: arXiv:2512.18397.
 - Quantics cross interpolation of tight-binding Hamiltonians into matrix
   product operators: arXiv:2607.00991.

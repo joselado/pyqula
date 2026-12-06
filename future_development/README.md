@@ -124,6 +124,11 @@ already reached once.
   metals, `h.get_anomalous_hall_conductivity()`. Built. Open: band crossings and qtci.
 - [`chi_grid_kernel.md`](chi_grid_kernel.md): review of chi and the RPA, and the batched grid
   kernel with the shared mesh under a 2 GB budget. Built. Open: the pair-basis k loop, the GPU path.
+- [`qtci_response_functions.md`](qtci_response_functions.md): quantics trains of the
+  response in $(\omega,k,q)$, in one train and in patches, measured and closed
+  (`qtci_response_probe.py`). Holds the plan
+  of the dense route in real space and time: the local response without pairs of k-points,
+  every $q$ of the mesh at once. Nothing built.
 - [`tetrahedron_susceptibility.md`](tetrahedron_susceptibility.md): the triangle susceptibility
   of `chiAB_q` and the RPA. Built. Open: a high-T hybrid, the pair-basis route.
   `chi_simplex_basis.py` is the prototype of a basis per simplex for crossing bands.
