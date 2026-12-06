@@ -439,6 +439,11 @@ class SpinonHamiltonian(Hamiltonian):
                 kw["mf"] = {d: np.array(algebra.todense(m),
                         dtype=np.complex128)
                         for d, m in obj2mf(ansatz).items()}
+        # the spinon loop keeps the mixing factor 0.3 when none is given:
+        # in a Zeeman field it converged from 2 of 5 random guesses at 0.3
+        # and from none at 0.6, the default of VJinteraction
+        # (future_development/mean_field_survey.md)
+        if kw.get("mix", None) is None: kw["mix"] = 0.3
         n = len(self.geometry.r)
         filling = np.full(n, 0.5)
         scf = VJinteraction(self, filling=filling, **kw)

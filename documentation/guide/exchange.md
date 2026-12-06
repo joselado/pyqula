@@ -104,7 +104,7 @@ Four keywords control the convergence:
 
 - `nk` (default 8): the number of k-points per direction used to compute the
   expectation values.
-- `mix` (default 0.1): the fraction of the new mean field mixed into the old
+- `mix` (default 0.6): the fraction of the new mean field mixed into the old
   one at each iteration.
 - `maxiter` (default 1000): the maximum number of iterations; `None` means no
   limit.
@@ -168,10 +168,12 @@ h = h.get_combined_mean_field_hamiltonian(U=5.0,J1=-1.0,
                                             filling=0.2,mf="ferroZ")
 ```
 
-This snippet runs with the default `nk=8` and gives a moment of $-0.375$, and
-with `nk=40` it gives $-0.05$, again $2/n_k$. So on this chain it shows how to
-call the method, not a converged ordered state. With `nk=100`, or with $U=10$
-or $J_1=-3$ at `nk=40`, the loop does not converge.
+This snippet runs with the default `nk=8` and gives a moment of $-0.4$, the
+fully polarized value at this filling. With `nk=40` it gives only $-0.05$,
+again $2/n_k$, and with `nk=100` it gives $-0.4$ again. With $U=10$ or
+$J_1=-3$ at `nk=40` the moment is also $-0.4$. So on this chain the result
+jumps with the k-mesh, and the snippet shows how to call the method, not a
+converged ordered state.
 
 ### Superconductivity from exchange
 
@@ -197,11 +199,10 @@ h = h.get_combined_mean_field_hamiltonian(V1=-1.0,J1z=-0.3,
                                             filling=0.3,mf="random")
 ```
 
-With the default `nk=8` this result is not converged in the k-mesh: one run
-gave a gap of only 0.02 in the BdG bands, and another run did not converge.
-With `nk=20` and `nk=40` the gap is 0.14 and 0.15, and the moment is $-0.14$
-and $-0.15$, so here a k-mesh of at least `nk=20` gives a state with both
-magnetic and superconducting order.
+With the default `nk=8` this result is not converged in the k-mesh: the loop
+converges, but the BdG bands have no gap. With `nk=20` and `nk=40` the gap is
+0.16 and 0.14, and the moment is $-0.14$ and $-0.15$, so here a k-mesh of at
+least `nk=20` gives a state with both magnetic and superconducting order.
 
 With `return_total_energy=True` the method also returns the mean-field total
 energy, with the double counting of both the normal and the pairing mean

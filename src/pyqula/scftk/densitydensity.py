@@ -651,7 +651,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     """Perform the SCF mean field
 
     mix: the linear-mixing factor. solver="plain" and solver="linear"
-    (scipy's linearmixing, the same step) mix with it (0.3 when not
+    (scipy's linearmixing, the same step) mix with it (0.6 when not
     given), and solver="broyden_mixing" uses it as the mixing factor
     of its linear warm-up phase (broyden_mixing_solve's lam, whose own
     default applies when not given). The other scipy solvers ("krylov",
@@ -756,7 +756,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
                   fermi_level.charge_miss(maxerror))
       return scf
     if solver=="plain":
-      if mix is None: mix = 0.3 # default linear mixing
+      if mix is None: mix = 0.6 # default linear mixing, see mean_field_survey.md
       do_scf = True
       ite = 0 # start counter
       nsites = number_of_sites(h1) # the check is per site
@@ -875,7 +875,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
                 # the fixed point and the error grew until it overflowed.
                 # alpha=-mix makes the step x + mix*(g(x)-x), the plain loop
                 from scipy.optimize import linearmixing
-                if mix is None: mix = 0.3 # as the plain loop
+                if mix is None: mix = 0.6 # as the plain loop
                 x = run_scipy(linearmixing,fsol,x0,alpha=-mix)
             elif solver=="broyden_mixing":
                 # regularized, limited-memory multisecant Broyden mixing

@@ -61,7 +61,9 @@ already reached once.
   number of sites, to 10^5 sites, with the KPM LDOS and Chern marker. All four steps built.
   Open: a truncation error estimate, single-precision doubling, the second KPM fixed point.
 - [`mean_field_survey.md`](mean_field_survey.md): the convergence check of the mean field, now
-  per site (`mean_field_tolerance_probe.py`). Open: the one `tol` of the KPM loop.
+  per site (`mean_field_tolerance_probe.py`), and the speed of the loops: the default `mix`
+  against the iteration count, why Anderson mixing finds the nonmagnetic saddle, and the
+  soft modes behind the examples that do not converge. Open: the one `tol` of the KPM loop.
 - [`tetrahedron_density_matrix.md`](tetrahedron_density_matrix.md): the triangle and tetrahedron
   density matrix, and the qtci mean field on its weights. Built, BdG included.
   Open: the finite-T Fermi target, VJinteraction with the triangle, gapless paired shells.

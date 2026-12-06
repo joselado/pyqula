@@ -30,7 +30,8 @@ mf = meanfield.guess(h,"kanemele")
 #mf = meanfield.guess(h,"random")
 h.add_kane_mele(0.01)
 mf = None
-scf = meanfield.Vinteraction(h,V1=3.0,U=0.0,mf=mf,V2=3.0,V3=0.0,nk=20,filling=0.5,mix=0.2,compute_dd=False)
+scf = meanfield.Vinteraction(h,V1=3.0,U=0.0,mf=mf,V2=3.0,V3=0.0,nk=20,filling=0.5,compute_dd=False,
+                             solver="broyden_mixing") # the spin direction relaxes slowly
 mix0 = h.extract("spin_mixing")
 print("Mixing in original Hamiltonian",h.extract("spin_mixing"))
 h = scf.hamiltonian

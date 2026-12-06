@@ -204,11 +204,9 @@ The third array `c` returned by `h.get_bands(operator="sz")` is the spin
 projection $\langle S_z\rangle$ of each state, so the bands can be colored by
 it.
 
-From a random guess this loop does not always converge. In 2 of 40 random
-seeds it stops after `maxiter` iterations and raises an error. For both of them
-a larger mixing, `mix=0.5`, or more iterations, `maxiter=5000`, gives a
-converged state. Calling `np.random.seed()` before the calculation makes a
-run reproducible.
+From a random guess this loop converged for each of the 40 random seeds that
+we tried. A random guess still gives a different path for each run, and
+calling `np.random.seed()` before the calculation makes a run reproducible.
 
 ![Bands of the canted antiferromagnet colored by the spin of each state, and the moments of the four sites.](img/meanfield_noncollinear.png#only-light)
 ![Bands of the canted antiferromagnet colored by the spin of each state, and the moments of the four sites.](img/meanfield_noncollinear-dark.png#only-dark)

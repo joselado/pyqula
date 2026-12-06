@@ -33,7 +33,7 @@ mf = meanfield.guess(h,"randomXY") # random initial guess in XY plane
 # that will force the code to pick the latest mean field from a file
 #mf = None
 scf = meanfield.hubbardscf(h,U=6.0,mf=mf,
-        verbose=1,filling=0.5,nk=6,mix=0.5) # perform SCF calculation 
+        verbose=1,filling=0.5,nk=6,solver="broyden_mixing") # perform SCF calculation
 # this will write the magnetization to MAGNETISM.OUT
 scf.hamiltonian.write_magnetization(nrep=2) # write magnetization in a file
 

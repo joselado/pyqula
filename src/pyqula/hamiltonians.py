@@ -1606,6 +1606,15 @@ def shift_fermi(h,fermi):
       else:
           raise ValueError("a site-dependent Fermi energy needs one value per "
                   "site")
+    elif not callable(fermi) and not h.has_eh:
+      # the same shift on every orbital, the sum spinless2full gives for a
+      # normal Hamiltonian. A sparse identity keeps the result of the sum
+      # as before, a numpy.matrix for a dense intra and a sparse matrix for
+      # a sparse one, without building the spinful matrix each time; this
+      # runs once per iteration of a mean-field loop
+      from scipy.sparse import identity
+      h.intra = h.intra + fermi*identity(h.intra.shape[0],format="csc")
+      return
     else:
       rc = [i for i in range(n)]  # index
       datatmp = [] # data

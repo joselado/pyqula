@@ -447,3 +447,142 @@ outside these suites that run a mean field at T=0 (in `tests/chi`, `tests/magnon
 `tests/embedding`, `tests/superfluid` and `tests/kondotunneling`), and the quasi-Newton
 solvers of a paired loop, which have no charge term and can end with |N-N0| of about
 kappa times `tol` and the message of a slow loop.
+
+## The speed of the loops, 6 December 2026
+
+The maintainer asked to optimize and debug the mean field. We first asked where the time
+of a loop goes, then how many iterations it takes, and then why four examples do not
+converge. Every number below is a count of density-matrix evaluations. A count does not
+depend on the machine, and the cost of one evaluation does not depend on `mix`, so a ratio
+of counts is a ratio of times. No wall-clock timing was taken for the record.
+
+**Where the time goes.** cProfile on five typical calls (spinful honeycomb with U, with U
+and V1, a 3x3 supercell, a spinless V1, a 648-state island) shows that an iteration is
+almost only the diagonalization and the density matrix. On the island, half of an
+iteration is `parallel_diagonalization` and a third is the accumulation of the density
+matrix. The loop around them is lean. The one overhead was the scalar `shift_fermi`, which
+built a sparse matrix of the sites and expanded it through `spinless2full` at every
+iteration, 23% of the loop on the 36-state supercell. A scalar shift of a normal
+Hamiltonian now adds a sparse identity, which gives the same matrix and the same type
+(`numpy.matrix` for a dense `intra`, sparse for a sparse one). The first call in a fresh
+copy of the tree spends most of its time compiling numba kernels. 256 of the 260 jits have
+`cache=True`, so in principle a user pays this once, but that a second process loads the
+cache was not checked.
+
+**The number of iterations is the lever.** Both plain loops, `generic_densitydensity` and
+`_run_anisotropic_scf`, mix linearly with `mix=0.3` by default. The counts at `tol=1e-5`:
+
+| case | states | 0.3 | 0.5 | 0.6 | 0.8 | 1.0 |
+|---|---|---|---|---|---|---|
+| honeycomb, U=3, half filling, AF guess, nk=20 | 4 | 131 | 77 | 64 | 47 | 37 |
+| Kane-Mele with U=2, V1=1, random guess | 4 | 160 | 96 | 80 | 60 | 50 |
+| spinless honeycomb, V1=2, half filling (CDW) | 2 | 109 | 61 | 49 | 35 | 26 |
+| spinless honeycomb, V1=2, filling 0.3 | 2 | 58 | 35 | 34 | 28 | 24 |
+| spinless triangular 3x3, V1=3, filling 1/3 | 9 | 84 | 51 | 43 | 36 | 24 |
+| square s-wave, U=-2, V1=0.5, filling 0.3 | 4 | 105 | 62 | 51 | 38 | 29 |
+| square s-wave, U=-2, filling 0.3 | 4 | 113 | 66 | 55 | 40 | 31 |
+| triangular 3x3, U=6, random guess (120 degrees) | 18 | 980 | 617 | 499 | 403 | no |
+| zigzag ribbon, U=2, ferro guess, nk=40 | 80 | 120 | 71 | 59 | 44 | 34 |
+| honeycomb island, U=2, AF guess | 648 | 85 | 50 | 41 | 30 | 24 |
+
+Every converged entry of a row is the same state, and the energies agree to 1e-5 or
+better. At `mix=1.0` the frustrated triangle does not converge in 1000 iterations. The
+branches of `_run_anisotropic_scf` that the table does not reach behave the same at half
+filling: dense KPM 134 to 53 evaluations (0.3 to 0.8), sparse KPM on a 4x4 supercell 124
+to 48, the ultracell 31 to 8, the per-site filling 219 to 80.
+
+The limit is set by the loops with an extra unknown. On the 84-state island of
+`test_convergence_contract.py` at filling 0.4 (U=2, `tol=1e-7`) the KPM loop takes 145,
+109, 87 and 71 evaluations at 0.3 to 0.6, and from 0.7 on it diverges with the charge 2.4
+electrons off. The exact loop on the same island takes 92 to 37 from 0.3 to 0.7, and 650 at
+0.8. The paired bichain of `test_rotational_symmetry_sc.py` (V1=-2, exchange 0.3 along x,
+filling 0.3) converges at every factor when each guess is reseeded, 489 at 0.3 and 177 at
+0.8, but the second random guess of the test diverges at 0.8 to a residual of 12. With the
+default at 0.8 the folders that run a mean field (`scf`, `chi`, `magnon`, `kondolattice`,
+`ultracell`, `spinon`, `bse`, `kondotunneling`, `nonhermitian`, `embedding`) gave these
+2 failures in 480. With the default at 0.6 all 480 pass. So 0.6 is the largest factor with
+a margin on every case measured, and it halves the iterations.
+
+**Anderson mixing finds the saddle point.** We tried an Anderson (Pulay) step on the mean
+field, with real coefficients so that the mixed mean field stays Hermitian, a memory of 5
+and a reset when the residual grows by a factor 4. It was put in from outside, in place of
+`mix_mf`, without changing the library. Where it reaches the state of plain mixing it is
+fast: 13 evaluations for the s-wave (113 at 0.3), 16 for the zigzag ribbon (120), 4 for a
+square-lattice ferromagnet (36). But on the honeycomb with U=3 it converges in 8
+evaluations to the nonmagnetic state, E=-1.64930 and m=0, while plain mixing finds the
+antiferromagnet, E=-1.68132 and m=0.444. The 3x3 supercell goes to m=0.006 in 469
+evaluations, the Kane-Mele case also ends in another state, and the frustrated triangle
+does not converge. The reason for this is that the nonmagnetic state is an unstable fixed
+point of the map, with an eigenvalue of the Jacobian above 1. Linear mixing is repelled by
+it at any `mix`, while a quasi-Newton step converges to any fixed point. scipy's
+`solver="anderson"` in `generic_densitydensity` ends in a different state on the spinless
+CDW, 2.15 away in the largest entry of the mean field; its energy was not compared.
+
+A warm-up of linear mixing before the first Anderson step, as `broydenmixing.py` does,
+avoids the saddle when it lasts long enough. With the switch at a per-site residual of
+1e-2 every case above ends in the state of plain mixing. With the switch at 1e-1 the
+honeycomb goes to the nonmagnetic state again. So the safety margin is one decade, and
+where the warm-up is safe it takes most of the evaluations: 39 for the honeycomb against
+47 at plain 0.8, 40 against 35 for the CDW. This is the conclusion `broydenmixing.py`
+already records for its own solver, about as fast as well-tuned linear mixing.
+
+**The examples that do not converge are soft modes.** `examples_status.tsv` lists four
+mean-field examples as failing and one over the timeout. None of them is a bug of the code.
+
+- `0d/rpa_finite_chain`, a 16-site bichain with U=3, an exchange field 0.01 along y and a
+  random guess. The residual is flat at 3.20e-4 from iteration 1300 to 3000. Consecutive
+  steps of the mean field are parallel (cos=1.000) and of equal size, so the loop drifts at
+  a constant speed: the canted antiferromagnet rotates slowly, along a direction where the
+  energy barely changes. The gap is 1.93, so the Fermi level plays no role. From an
+  antiferromagnetic guess it converges, 1156 evaluations at 0.3 and 580 at 0.6, to
+  E=-8.9831832. The warm-up Anderson step converges from the random guess in 436
+  evaluations to the same energy, and a random kick of 1e-4 relaxes back to it in 14 to 17
+  plain steps, so that state is a minimum. jax `solver="broyden_mixing"` does not converge
+  in 4000.
+- `2d/tbg_kekule` (spinless, V1=2, V2=1, Kekule guess) and `2d/renormalized_AF_QAH`
+  (V1=V2=3 with a Kane-Mele term 0.01) reach about 5e-5 and creep back up, at 0.3 and at
+  0.8. The phase of the Kekule order, and the spin direction pinned only by the Kane-Mele
+  term, are soft modes of the same kind. `solver="broyden_mixing"` of
+  `generic_densitydensity` converges both. Whether it reaches the lowest state was not
+  checked, since the energy of an unconverged loop cannot be compared with it.
+- `2d/triangular_spiral_scf` (3x3 triangle, U=6, random XY guess, nk=6) is only slow: at
+  `mix=0.8` it converges in 1939 iterations, and `solver="broyden_mixing"` converges too.
+- `1d/zigzag_ribbon_SCF` (U=1, nk=100, random guess) is only slow: 1420 evaluations at 0.3
+  and 708 at 0.6, to the state with antiparallel edges, E=-52.24463. A ferromagnetic guess
+  converges in 37, but to the state with parallel edges, E=-52.24403.
+
+The scripts (the profile, the sweep of `mix`, the Anderson prototype with and without
+warm-up, the kick test, the branch test, the residual histories of the examples) were run
+from the session scratchpad and are not kept.
+
+**Decided the same day.** The maintainer chose `mix=0.6` as the default of both plain
+loops and of `Jinteraction`. The KPM loops keep 0.3: the one of
+`generic_densitydensity_kpm`, and `integration="kpm"` of `VJinteraction`, whose default is
+chosen by the integration. The Kondo lattice and the jax solvers keep their own 0.3 too. Anderson mixing is recorded here and not
+built. The five examples got a better guess or the Broyden solver that already exists:
+`mf="antiferro"` for the chain and the zigzag ribbon, `solver="broyden_mixing"` for
+`tbg_kekule`, `renormalized_AF_QAH` and `triangular_spiral_scf`. All five run now (3.7 to
+20.6 s), and the ribbon from the antiferromagnetic guess ends with edge moments of +-0.275
+at E=-52.2446323, the state the random guess reached in 1420 iterations. The snippet of
+the canted antiferromagnet in `mean-field.md`, where 2 of 40 random seeds did not
+converge at 0.3, converges for all 40 at 0.6.
+
+The guide was checked for sentences that state how a loop converges at the default. The
+spinon loop in a Zeeman field (`pseudofermions.md`, triangular lattice, J1=1, field 0.3,
+nk=12) converged from 2 of 5 random seeds at 0.3 and from none at 0.6, so the maintainer
+chose that `SpinonHamiltonian.get_mean_field_hamiltonian` keeps 0.3 when no `mix` is
+given; the page said 1 of 5 and now says 2 of 5. Two passages of `exchange.md` were
+already stale before this change, since they give the same numbers at 0.3 and at 0.6,
+and were rewritten to them. The combined U=5, J1=-1 chain at filling 0.2 gives a moment
+of -0.4 at nk=8 and nk=100 and -0.05 at nk=40 (the page said -0.375, and no convergence
+at nk=100, U=10 or J1=-3, which all converge now to -0.4). The magnetic superconductor
+converges at nk=8 with no gap, and its gap is 0.163 and 0.144 at nk=20 and nk=40 (the
+page said 0.14 and 0.15). Of the 54 examples that run a mean field without `mix=`, 53 run
+at 0.6; the one that fails, `0d/kekule_scf`, already failed for a reason outside the mean
+field.
+
+Open: the default `mix` was chosen on counts of evaluations, and no wall-clock timing on
+Triton was taken. `integration="kpm"` of `VJinteraction` stays at 0.3, although at half
+filling its dense and sparse loops converge at 0.8 and the island at filling 0.4 up to 0.6,
+one step below its divergence at 0.7. Single precision on the card and the large sparse
+loop were not run above 0.3.

@@ -100,8 +100,8 @@ occupation, not the spin, so it stays exact in a field, and
 $\langle \vec S_i\rangle$ grows with the field until it saturates when the
 field is large compared with $J$.
 
-In a field the loop is fragile. With the snippet above, only 1 of 5 random
-seeds converges, and the converged state has a different bond order
+In a field the loop is fragile. With the snippet above, only 2 of 5 random
+seeds converge, and the converged state has a different bond order
 $\chi_{ij}$ from the state without field, so its spinon band has another
 shape.
 

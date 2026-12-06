@@ -38,7 +38,7 @@ run	3.6	0d/project_interaction
 run	2.4	0d/pseudocurrent	
 run	0.9	0d/read_image	
 run	3.5	0d/real_space_chern	
-fails	2.1	0d/rpa_finite_chain	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 3.30e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+slow	20.6	0d/rpa_finite_chain	
 slow	14.9	0d/rpa_island	
 slow	28.5	0d/scf	
 run	1.4	0d/spatial_correlator	
@@ -128,7 +128,7 @@ run	1.5	1d/winding_kitaev_ladder
 run	1.4	1d/write_spiral	
 run	2.0	1d/z2_helical_wire	
 run	2.0	1d/zigzag_ribbon	
-slow	30.1	1d/zigzag_ribbon_SCF	over the timeout of the measurement
+run	3.7	1d/zigzag_ribbon_SCF	
 run	1.6	2d/2dbands	
 run	1.5	2d/ABC_graphene	
 run	3.5	2d/AF_SC_junction	
@@ -288,7 +288,7 @@ run	1.8	2d/qpi_tmatrix
 run	3.7	2d/quadrupole	
 run	1.6	2d/quantum_geometric_tensor	
 run	2.2	2d/quantum_geometry	
-fails	25.7	2d/renormalized_AF_QAH	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 1.16e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+slow	14.7	2d/renormalized_AF_QAH	
 slow	6.2	2d/rpa_honeycomb	
 slow	8.4	2d/rpa_triangular	
 run	2.0	2d/save_and_load	
@@ -323,7 +323,7 @@ slow	8.8	2d/superfluid_weight
 run	1.5	2d/symmetry_indicators	
 run	4.5	2d/tbg_frustrated	
 slow	15.9	2d/tbg_inplane_b	
-fails	3.1	2d/tbg_kekule	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 1.75e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+slow	10.9	2d/tbg_kekule	
 slow	12.1	2d/tbg_modulated_interlayer	
 run	3.8	2d/third_harmonic	
 slow	9.4	2d/tmdc_multilayer_shg	
@@ -331,7 +331,7 @@ run	2.0	2d/tmdc_three_band
 needs	0.0	2d/topological_shiba_lattice	the environment variable PYQULAROOT
 run	0.8	2d/triangular_lattice_tripartite	
 run	2.2	2d/triangular_pi_flux	
-fails	4.3	2d/triangular_spiral_scf	pyqula.scftk.convergence.MeanFieldConvergenceError: the mean field did not converge in 1000 iterations: the error reached 1.48e-04, above tol=1.0e-05. Try a larger maxiter, a smaller mix (or a larger one, if the loop is only slow), another initial guess mf=, or fix the random seed with np.random.see
+run	4.8	2d/triangular_spiral_scf	
 run	0.9	2d/tripartite_triangular	
 run	1.6	2d/tunable_hoppings	
 run	2.4	2d/twisted_Janus_triangular	

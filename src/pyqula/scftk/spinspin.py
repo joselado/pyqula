@@ -281,7 +281,7 @@ def _rotate_dict(dd, vector, angle):
 @exchange_names
 def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
         J1z=0.0, J2z=0.0, J3z=0.0, Jxr=None, Jyr=None, Jzr=None,
-        mf=None, filling=0.5, fermi=None, mix=0.3, nk=8, tol=1e-5, maxiter=1000,
+        mf=None, filling=0.5, fermi=None, mix=0.6, nk=8, tol=1e-5, maxiter=1000,
         T=1e-7, verbose=0, constraints=[]):
     """Self-consistent anisotropic exchange mean field,
     H = sum Jx Sx_i Sx_j + Jy Sy_i Sy_j + Jz Sz_i Sz_j,
@@ -723,7 +723,10 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         refuse_kpm_keywords(dict(scale=scale, npol=npol, ne=ne, cores=cores,
                 kpm_prec=kpm_prec, kpm_radius=kpm_radius), integration)
     T = 1e-7 if T is _T_UNSET else T
-    mix = 0.3 if mix is None else mix # the plain-mixing factor
+    # the plain-mixing factor: 0.6 halves the iterations of the exact loops,
+    # while the KPM loop, whose Fermi level lags one iteration, keeps 0.3
+    # (it diverged from 0.7 on, see future_development/mean_field_survey.md)
+    if mix is None: mix = 0.3 if integration == "kpm" else 0.6
     maxiter = 1000 if maxiter is _MAXITE_UNSET else maxiter
     h1 = h0.get_multicell()
     if integration == "ultracell": h1.turn_sparse() # the sparse engine,
