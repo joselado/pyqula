@@ -71,9 +71,9 @@ already reached once.
   soft modes behind the examples that do not converge, and the cost of one iteration (4 to
   14 times cheaper on small cells), and `collinear=True`, which diagonalizes each spin
   alone and cannot leave the collinear states, and the sparse storage of the exact loop
-  from 256 states on (1.5 to 2.4 times cheaper on islands). Open: the one `tol` of the KPM
-  loop, the collinear route and the sparse storage for a Nambu state, a stability test at
-  the end of a collinear loop.
+  from 256 states on (1.5 to 2.4 times cheaper on islands). Recorded as options, not built:
+  the collinear route and the sparse storage for a Nambu state, a stability test at the end
+  of a collinear loop, a collinear state along another axis.
 - [`tetrahedron_density_matrix.md`](tetrahedron_density_matrix.md): the triangle and tetrahedron
   density matrix, and the qtci mean field on its weights. Built, BdG included.
   Open: the finite-T Fermi target, VJinteraction with the triangle, gapless paired shells.

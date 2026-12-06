@@ -585,7 +585,8 @@ Open: the default `mix` was chosen on counts of evaluations, and no wall-clock t
 Triton was taken. `integration="kpm"` of `VJinteraction` stays at 0.3, although at half
 filling its dense and sparse loops converge at 0.8 and the island at filling 0.4 up to 0.6,
 one step below its divergence at 0.7. Single precision on the card and the large sparse
-loop were not run above 0.3.
+loop were not run above 0.3. Closed on 6 December 2026 by the choice of the maintainer: the
+KPM loops keep 0.3, and these runs are not needed.
 
 ## The cost of one iteration, 6 December 2026
 
@@ -775,6 +776,9 @@ numba `prange` kernel. `evr` for all eigenvectors was 1.5 times slower than `evd
   1296-state island was outside the density matrix (the mean field, the hoppings and the
   mixing on dense matrices). It was profiled, and from 256 states on the loop keeps these
   matrices sparse.
+The three items below are options. On 6 December 2026 the maintainer chose to record them
+and build none of them now.
+
 - A Nambu Hamiltonian. In the Nambu order of pyqula (4i up electron, 4i+1 down electron,
   4i+2 down hole, 4i+3 up hole) a singlet state with collinear z has the same even-odd
   pattern, and the two blocks are particle-hole partners, so one eigh of half the size
@@ -920,8 +924,25 @@ iterations minus one of 1, mean of two passes:
 | the same with `collinear=True` | 144 | 11.9 | 11.9 | 1.0 |
 
 The two passes agree within 3%, except the collinear island of 1296 states, 65 and 77 ms.
-The 6x6 supercell is below the threshold and does not change. The timing for the record
-on a compute node is not taken yet.
+The 6x6 supercell is below the threshold and does not change.
+
+The timing for the record, on one compute node with numba at 4 threads and BLAS at 1, the
+tree before the sparse storage (ff8eaf35) and the tree with it, back to back, mean of two
+passes that agree within 10%, in ms per iteration:
+
+| loop | states | default before | default after | collinear before | collinear after |
+|---|---|---|---|---|---|
+| honeycomb island of 648 sites, U=2 | 1296 | 692 | 514 | 347 | 157 |
+| honeycomb island of 324 sites, U=2 | 648 | 122 | 80 | 74 | 31 |
+| honeycomb island of 288 sites, U=2 | 576 | 95 | 62 | 59 | 26 |
+| 6x6 honeycomb, U=3, nk=4 | 144 | 29 | 30 | 23 | 22 |
+
+So the sparse storage gives 1.3 to 1.5 on the default loop and 2.2 to 2.4 with
+`collinear=True` on the islands, and nothing below the threshold. On the node the
+1296-state island is slower than on the workstation (692 against 303 ms before), since
+BLAS has one thread there, but the gains agree. With the sparse storage, `collinear=True`
+is 2.6 times faster than the default loop on the 324-site island and 3.3 times on the
+648-site one.
 
 **What is left of an iteration.** A profile of the collinear island of 1296 states after
 the change, about 89 ms per iteration under the profiler, a development number:
