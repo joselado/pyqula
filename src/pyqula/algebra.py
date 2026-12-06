@@ -308,7 +308,8 @@ def smalleig(m,numw=10,evecs=False,e0=0.):
     # for a complex matrix does not.
     from .algebratk import krylov
     m = csc_matrix(m) # sparse matrix
-    numw = min(numw,m.shape[0]) # more than there are is every state
+    # None, or more than there are, is every state, as in the dense path
+    numw = m.shape[0] if numw is None else min(numw,m.shape[0])
     try:
         out = partial_eigh(m,numw,sigma=e0,return_eigenvectors=evecs)
     except (slg.ArpackError,krylov.PartialDiagonalizationError) as error:

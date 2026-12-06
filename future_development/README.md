@@ -52,6 +52,11 @@ already reached once.
 - [`test_suite_reduction.md`](test_suite_reduction.md): the cut of the suite from 6106 to 1272
   tests on 5 December 2026, how tests were sorted, what is left untested on purpose. Open:
   2D and 3D Kondo tunneling tests, the degenerate-basis regression of 015559c0.
+- [`bugs_from_quantum_lattice.md`](bugs_from_quantum_lattice.md): seven bugs a click sweep of
+  the Quantum Lattice interface found on 6 December 2026 (NbSe2 with a CDW, the KPM DOS on a
+  sparse or zero operator, the empty bulk of two layers, Berry-colored bands on a degenerate
+  spectrum, the Nambu site operator, the sparse multildos). All fixed on 6 December 2026,
+  none stays open; `quantum_lattice_repros.py` reproduces the old failures and now passes.
 
 ## Mean field, KPM and eigensolvers
 

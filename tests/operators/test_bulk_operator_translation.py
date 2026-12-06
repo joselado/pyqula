@@ -33,3 +33,17 @@ def test_the_bulk_of_a_flake_does_not_depend_on_where_it_sits():
         assert np.max(np.abs(np.array(h.geometry.r)-r))==0. # not moved
         assert np.max(np.abs(b1-b0))<1e-12
         assert np.max(np.abs(b2-b0))<1e-12
+
+
+def test_a_ribbon_two_rows_wide_has_no_bulk():
+    """Both rows sit at an edge, so the bulk projector would be on no state
+    and its DOS silently zero; it is refused, and the surface operator is
+    every site"""
+    import pytest
+    from pyqula import ribbon
+    g = ribbon.bulk2ribbon(geometry.square_lattice(), n=2)
+    h = g.get_hamiltonian(has_spin=False)
+    with pytest.raises(ValueError):
+        h.get_operator("bulk")
+    s = np.real(algebra.todense(h.get_operator("surface").get_matrix()))
+    assert np.allclose(s, np.identity(s.shape[0]))

@@ -196,7 +196,10 @@ def berry_operator(h,delta=1e-1,**kwargs):
         def bk(k): return berry_green_generator_sparse(gk,k=k,gI=gI,**kwargs)
         def outf(w,k=[0.,0.,0.],e=None):
             if e is None: e = algebra.dot(w,hk(k)@w).real # see above
-            w2 = bk(k)(e)@(delta*w) # Operator times WF
+            # B(k,e) is an Operator with no matrix, applied by calling it:
+            # with @ a block of columns (a degenerate level) became the
+            # product Operator instead of the vectors B w
+            w2 = bk(k)(e)(delta*w) # Operator times WF
             # to think, perhaps this should be <v|B|v>|v>
             # currently it is B|v>
             # (this does not change the expectation value though)

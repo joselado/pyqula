@@ -355,3 +355,22 @@ record that holds the details. The old item number is given where there was one.
 - A loop at T=0 with a fractional count: closed by the convergence contract on
   1 December 2026, it raises and asks for T>0. `sparse_kpm_mean_field.md`,
   `mean_field_survey.md`.
+- (was item 24) `specialhamiltonian.NbSe2(cdw=...)` passing `angle=` to `cnpot()`: fixed on
+  6 December 2026, `k=1` and no rotation give the CDW of July 2021 to 6e-15. Item 1 of
+  `bugs_from_quantum_lattice.md`.
+- (was item 25) The KPM DOS projector check on a `dia_matrix`: fixed on 6 December 2026,
+  a sparse operator goes through csr. Item 2 of `bugs_from_quantum_lattice.md`.
+- (was item 26) The KPM DOS of the zero operator reported a scale failure: fixed on
+  6 December 2026, it is zero, as with ED. Item 3 of `bugs_from_quantum_lattice.md`.
+- (was item 27) The empty bulk projector of two layers or two rows: refused since
+  6 December 2026, by the choice of the maintainer; the surface operator stays every site.
+  Item 3b of `bugs_from_quantum_lattice.md`.
+- (was item 28) Bands colored by the Berry operator on a degenerate level: fixed on
+  6 December 2026 in the sparse Berry operator, which returned an `Operator` for a block of
+  columns. Item 4 of `bugs_from_quantum_lattice.md`.
+- (was item 29) The site operator of a Nambu Hamiltonian: the projector on the whole site
+  since 6 December 2026, by the choice of the maintainer, with `sector="electron"`. Item 6
+  of `bugs_from_quantum_lattice.md`.
+- (was item 30) The refusal of the Green-function DOS of a 0d island names ED and KPM, and
+  the sparse multildos takes `num_bands=None`: fixed on 6 December 2026. Items 5 and 7 of
+  `bugs_from_quantum_lattice.md`.

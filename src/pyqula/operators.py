@@ -404,7 +404,38 @@ def vev_operator(h,op):
 
 
 def get_bulk(h,fac=0.8):
-    """Return the bulk operator"""
+    """Return the bulk operator, the projector on the sites away from the
+    edges (see _bulk_sites). A system with no such site, two layers or a
+    ribbon two rows wide, has no bulk, and is refused rather than given a
+    projector on no state, whose DOS would be zero"""
+    out,dr,coordinate = _bulk_sites(h,fac=fac)
+    if np.max(out)==0.:
+        nd = len(np.unique(np.round(dr,8))) # distinct values across
+        if h.dimensionality==0: window = " is at most fac="+str(fac)
+        else: window = " lies within fac/2="+str(fac/2.)+" of its mean"
+        raise ValueError("this "+str(h.dimensionality)+"d system has no "
+            "bulk sites: the bulk operator measures "+coordinate+", on the "
+            "scale where the edges are at 0 and 1, and keeps the sites where "
+            "it"+window+". The "
+            +str(len(dr))+" sites take only "+str(nd)+" distinct values of "
+            "it, none of them inside that window. A ribbon or a film with "
+            "at least three rows or layers has a bulk, and a larger fac "
+            "keeps more sites")
+    return _bulk_matrix(h,out)
+
+
+def _bulk_matrix(h,out):
+    """The projector with the site weights out (0 or 1)"""
+    from scipy.sparse import diags
+    n = len(out) # number of sites
+    out = diags([out],offsets=[0],shape=(n,n),dtype=np.complex128) # create matrix
+    m = h.spinless2full(out) # return this matrix
+    return m@m # return the square
+
+
+def _bulk_sites(h,fac=0.8):
+    """1 on the bulk sites and 0 on the edge ones, the coordinate that
+    separates them, scaled to [0,1], and the name of that coordinate"""
     # the positions measured from their center, in a copy: centering the
     # geometry in place moved the caller's sites, and the radii were taken
     # from the positions read before it
@@ -442,15 +473,13 @@ def get_bulk(h,fac=0.8):
     else: # unsupported dimensionality
         raise NotImplementedError("the bulk operator is only implemented for "
                 "Hamiltonians up to 2d")
-    from scipy.sparse import diags
-    n = len(r) # number of sites
-    out = diags([out],offsets=[0],shape=(n,n),dtype=np.complex128) # create matrix
-    m = h.spinless2full(out) # return this matrix
-    return m@m # return the square
+    return out,dr,across[h.dimensionality]
 
 
 def get_surface(self,**kwargs):
-    m = get_bulk(self,**kwargs)
+    """The projector on the edge sites, the complement of get_bulk. With
+    no bulk sites (two layers) every site is at the edge"""
+    m = _bulk_matrix(self,_bulk_sites(self,**kwargs)[0])
     return identity(m.shape[0]) - m 
 
 
@@ -750,8 +779,31 @@ def get_location(self,r=[0.,0.,0.]):
     return index(self,n=[ir])
 
 
-def get_site(H,index=0):
-    """Return a projector operator in site number index"""
+_site_sectors = (None,"electron") # the sector= of get_site
+
+
+def get_site(H,index=0,sector=None):
+    """Return the projector on the site number index, every orbital of it.
+
+    For a Nambu Hamiltonian it is the projector on the whole site,
+    electrons and holes, so that summed over the sites it is the identity
+    and its DOS the quasiparticle LDOS, as ldos.dos_site_kpm gives; with
+    sector="electron" only the electron part of the site, the projector
+    that summed over the sites is get_electron. An onsite energy of 1, as
+    built before, is -1 on the holes, and its DOS the difference of the two
+    sectors, zero for a particle-hole symmetric spectrum"""
+    if sector not in _site_sectors:
+        raise ValueError("unknown sector="+repr(sector)+" of the site "
+                "operator; the accepted ones are "
+                +", ".join(repr(s) for s in _site_sectors))
+    if H.has_eh:
+        num = len(H.geometry.r)
+        m = csc(([1.],([index],[index])),shape=(num,num),dtype=np.complex128)
+        m = H.spinless2full(m) # +1 on the electrons, -1 on the holes
+        m = m@m # +1 on all four components of the site
+        if sector=="electron": m = get_electron(H)@m
+        return Operator(csc(m))
+    # a normal Hamiltonian is all electrons, so sector does not change it
     from . import potentials
     Hp = H*0. # make a dummy copy of the Hamiltonian
     f = potentials.impurity(H.geometry.r[index],v=1.0) # create a local pot

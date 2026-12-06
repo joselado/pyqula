@@ -231,8 +231,13 @@ def TMDC_MX2(soc=0.0,cdw=0.0,g=None,tij=[1.0],
         g0 = geometry.triangular_lattice()  # triangular lattice
         g0 = g0.supercell(3) # create a supercell
         from . import potentials
-        f0 = potentials.commensurate_potential(g0,n=6,angle=np.pi/6.,
-                k=1./np.sqrt(3)*2.)
+        # the six wave vectors are the shortest reciprocal vectors of the
+        # 3x3 cell, b1 of g0 rotated by multiples of 60 degrees. When this
+        # was written cnpot took a modulus, 2/sqrt(3) times 2pi/|a1|, and
+        # angle=pi/6 turned the star onto the reciprocal vectors; cnpot now
+        # takes the vector k*b1 itself, so k=1 and no rotation give the same
+        # potential
+        f0 = potentials.commensurate_potential(g0,n=6,k=1.)
         f0 = f0.normalize()*cdw
         f0 = f0.set_average(0.)
         rc = np.mean(h.geometry.get_closest_position([.1,.1,0.],n=3),axis=0)

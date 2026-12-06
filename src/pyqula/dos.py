@@ -481,10 +481,26 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
       if op is None:
         raise NotImplementedError("the KPM DOS needs an operator with a "
                 "matrix representation, and only a projector at that")
-      # this currently only works for projector operators
-      if np.max(np.abs(op - op@op))>1e-4:
+      # this currently only works for projector operators. In csr every
+      # format reduces to a number: np.max on a dia_matrix returned a
+      # sparse matrix, and a dia_matrix has no max at all
+      from scipy.sparse import issparse,csr_matrix
+      def maxabs(m):
+          if issparse(m): return abs(csr_matrix(m)).max()
+          return np.max(np.abs(m))
+      if maxabs(op - op@op)>1e-4:
         raise NotImplementedError("the KPM DOS only accepts projector "
                 "operators, and this one is not idempotent")
+      if maxabs(op)==0.: # the projector on no state at all
+        # Tr[P delta(E-H)] is exactly zero, as mode="ED" gives; the random
+        # vectors confined to its subspace would be zero vectors, and the
+        # NaN moments they give were reported as a scale failure
+        kernel = kwargs.pop("kernel","jackson")
+        (x,y) = kpm.moments_to_dos(np.zeros(npol),scale=scale,ne=ne,
+                ewindow=ewindow,kernel=kernel,x=energies)
+        y = 0.*y
+        if write: np.savetxt("DOS.OUT",np.array([x,y]).T) # save in file
+        return (x,y)
   # op can be a scipy.sparse matrix (e.g. get_electron/get_hole build it
   # via sparse.bmat) as well as a dense ndarray -- .diagonal().sum() works
   # for both, unlike np.trace which chokes on sparse input

@@ -62,14 +62,23 @@ def test_sum_over_a_level_is_unchanged():
 
 def test_berry_on_kramers_doublets():
     """On Kane-Mele the Berry curvature of a Kramers doublet is +-Omega,
-    the spin-resolved one, in any basis"""
+    the spin-resolved one, in any basis, and the sparse Hamiltonian, whose
+    Berry operator is built from inverse Green's functions without a
+    matrix, gives the same values as the dense one"""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_kane_mele(0.1)
-    es, a, b = _values(h, ["berry"], [0.3, 0.3, 0.])
+    k = [0.3, 0.3, 0.]
+    es, a, b = _values(h, ["berry"], k)
     assert np.allclose(a, b, atol=1e-6)
     for l in degenerate.split(es, degenerate.level_tolerance(es)):
         assert np.isclose(np.sum(a[0][l]), 0., atol=1e-6)
         assert np.abs(a[0][l[0]]) > 1.
+    hs = h.copy()
+    hs.turn_sparse()
+    ess, sa, sb = _values(hs, ["berry"], k)
+    assert np.allclose(sa, sb, atol=1e-6)
+    # the two finite differences in k differ by about 3e-3 relative
+    assert np.allclose(sa, a, rtol=1e-2, atol=1e-3)
 
 
 def test_ipr_of_the_zigzag_edge_states():

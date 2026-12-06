@@ -10,10 +10,14 @@ from .kchain import green_kchain
 
 _selfenergy_modes = ("adaptive","renormalization","full","full_adaptive",
         "triangle")
-# the tail of the refusal of the four modes that stop at two dimensions
-_only_1d_2d = (" is only implemented for 1d and 2d Hamiltonians; for a 3d "
-        "crystal use mode='triangle', which an Embedding takes as "
-        "eb.gf_mode='triangle'")
+def _only_1d_2d(d):
+    """The tail of the refusal of the four modes that stop at two
+    dimensions, with the remedy for the dimensionality d at hand"""
+    out = " is only implemented for 1d and 2d Hamiltonians"
+    if d==0: return out+(", and a 0d system has no momentum to integrate "
+        "over; for the DOS of an island use mode='ED' or mode='KPM'")
+    return out+("; for a 3d crystal use mode='triangle', which an Embedding "
+        "takes as eb.gf_mode='triangle'")
 
 
 def _triangle_green(h,energies,nk=100,delta=1e-2,gtype="bulk"):
@@ -168,7 +172,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       ks = np.array(ks)  # all the kpoints
     else: # raise error
       raise NotImplementedError("the full-integration selfenergy"
-              +_only_1d_2d)
+              +_only_1d_2d(d))
     for k in ks:  # loop in BZ
       g += algebra.inv(e - hk_gen(k))  # add green function  
     g = g/len(ks)  # normalize
@@ -191,7 +195,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       g = g/len(ks)
     else:
       raise NotImplementedError("the renormalization selfenergy"
-              +_only_1d_2d)
+              +_only_1d_2d(d))
   #####################################################
   #####################################################
   elif mode=="adaptive":
@@ -221,7 +225,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       g = integration.integrate_matrix_panels(fint,xlim=[0.,1.],eps=error)
         # chain in the y direction
     else:
-      raise NotImplementedError("the adaptive selfenergy"+_only_1d_2d)
+      raise NotImplementedError("the adaptive selfenergy"+_only_1d_2d(d))
   elif mode=="full_adaptive":
     fint = lambda k: algebra.inv(e - hk_gen(k))  # green's function
     if d==1: # adaptive 1D
@@ -234,7 +238,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
               eps=error)
     else:
       raise NotImplementedError("the fully adaptive selfenergy"
-              +_only_1d_2d)
+              +_only_1d_2d(d))
   # now calculate selfenergy
   selfenergy = e - h.intra - algebra.inv(g)
   return g,selfenergy
