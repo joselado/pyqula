@@ -147,6 +147,19 @@ def surface_dyson_residual_batch(g_surf,intra,inter,energies,delta):
     return np.max(np.abs(r),axis=(1,2))
 
 
+# The fixed point below stops when its step has not halved over
+# stall_window steps. At the gap edge of a superconducting lead the step
+# drops to a plateau within about 100 steps and then falls by a factor of
+# about 5 in the next 19900, while the Dyson residual goes from 1.7e-6 to
+# 3.3e-7 (delta=1.5e-7), and at delta=1e-12 it never comes below the
+# acceptance of 1e-3. Those 19900 steps were most of the cost of a BdG
+# sweep through the gap edges. A fixed point that converges, such as the
+# one at the end state of a metallic armchair ribbon, halves its step much
+# faster than this and is not affected.
+stall_window = 200
+stall_factor = 0.5
+
+
 def surface_green_dyson(intra,inter,e,mix=0.5,nite=20000,tol=1e-14,
                         numba=None):
     """The fixed point of surface_green_dyson_python, compiled when numba
@@ -155,31 +168,38 @@ def surface_green_dyson(intra,inter,e,mix=0.5,nite=20000,tol=1e-14,
     edge of a superconducting lead, and there it often takes all of its
     nite steps: on a Nambu lead of dimension 12 that was 0.7 s per call in
     Python, three calls per energy at a gap edge. Same steps and the same
-    stopping rule in both backends"""
+    stopping rule in both backends, which includes the stop of a stalled
+    iteration, see stall_window"""
     if numba is None: numba = use_numba
     if not numba:
         return surface_green_dyson_python(intra,inter,e,mix=mix,nite=nite,
                                           tol=tol)
     c = lambda m: np.ascontiguousarray(algebra.todense(m),dtype=np.complex128)
     return _surface_green_dyson_jit(c(intra),c(inter),c(e),float(mix),
-                                    int(nite),float(tol))
+                                    int(nite),float(tol),int(stall_window),
+                                    float(stall_factor))
 
 
 @jit(nopython=True, cache=True)
-def _surface_green_dyson_jit(intra,inter,e,mix,nite,tol):
+def _surface_green_dyson_jit(intra,inter,e,mix,nite,tol,window,factor):
     """The loop of surface_green_dyson_python, compiled"""
     n = intra.shape[0]
     g = np.zeros((n,n),dtype=np.complex128)
     iden = np.eye(n).astype(np.complex128)
     interd = np.ascontiguousarray(np.conj(inter).T)
+    last = np.inf # the relative step at the last check of a stall
     for i in range(nite):
         try:
             gn = np.linalg.solve(e - intra - inter@g@interd,iden)
         except Exception: return g # no meaningful step left
         gn = mix*gn + (1.-mix)*g # damping
         scale = max(np.max(np.abs(gn)),1.) # the iterate can be huge
-        if np.max(np.abs(gn-g))<tol*scale: return gn
+        step = np.max(np.abs(gn-g))/scale
+        if step<tol: return gn
         g = gn
+        if (i+1)%window==0: # stalled, see stall_window
+            if step>factor*last: return g
+            last = step
     return g
 
 
@@ -205,6 +225,7 @@ def surface_green_dyson_python(intra,inter,e,mix=0.5,nite=20000,tol=1e-14):
     n = intra.shape[0]
     g = np.zeros((n,n),dtype=np.complex128)
     iden = np.identity(n,dtype=np.complex128)
+    last = np.inf # the relative step at the last check of a stall
     for i in range(nite):
         try:
             gn = np.linalg.solve(e - intra - inter@g@algebra.dagger(inter),
@@ -212,8 +233,12 @@ def surface_green_dyson_python(intra,inter,e,mix=0.5,nite=20000,tol=1e-14):
         except np.linalg.LinAlgError: return g # no meaningful step left
         gn = mix*gn + (1.-mix)*g # damping
         scale = max(np.max(np.abs(gn)),1.) # the iterate can be huge
-        if np.max(np.abs(gn-g))<tol*scale: return gn
+        step = np.max(np.abs(gn-g))/scale
+        if step<tol: return gn
         g = gn
+        if (i+1)%stall_window==0: # stalled, see stall_window
+            if step>stall_factor*last: return g
+            last = step
     return g
 
 

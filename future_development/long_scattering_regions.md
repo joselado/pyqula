@@ -195,6 +195,17 @@ What changed is the following.
   was a Python loop of up to 20000 steps. It is compiled now, with the same steps and the
   same stopping rule, and the Python loop stays as `surface_green_dyson_python`. A
   decimation called with `numba=False` keeps its fixed point in Python too.
+- At the gap edge the fixed point also ran all of its 20000 steps. Its step drops to a plateau
+  within about 100 steps and then falls by a factor of about 5 in the next 19900, while the
+  Dyson residual goes from 1.7e-6 to 3.3e-7 at delta = 1.5e-7; at delta = 1e-12 the residual
+  never comes below the acceptance of 1e-3. So the fixed point now stops when its step has not
+  halved over 200 steps (`rg.stall_window`, `rg.stall_factor`), a choice of the maintainer.
+  The fixed points that converge, such as the one at the end state of a metallic armchair
+  ribbon (about 150 steps), are not affected. This one does change numbers: on the BdG N-S
+  ribbon the conductance at E = -Delta moved by 3.6e-7 at `delta=1e-6` and 3.5e-6 at
+  `delta=1e-8`, out of 11.9, below the error of up to 5e-5 that the lead broadening of 1.5e-7
+  already gives there. Every other energy and every other junction gave the same numbers bit
+  for bit. The 21-energy sweep went from 1.02 to 0.23 s on D22.
 - `zero_T_didv_2D` and `didv_kmap` build the k-independent part of the slices once per call
   (`builder.PreparedSlices`): the non-multicell form of each 2D Hamiltonian, its prepared
   chain and a 1D template. A slice at k is a shallow copy of the template with the `kchain`
@@ -241,12 +252,6 @@ and a loop bigger than the cache keeps what it stored in its first pass.
   rebuild is two copies of a lead Hamiltonian per slice and no longer fourteen. Building the
   1D junctions once per k for all energies was not tried: `quad` picks its k-points per
   energy, so only `imode="grid"` and `kdidv` could share them.
-- At an energy exactly on a gap edge of a superconducting lead (E = Delta) the decimation is
-  inaccurate, see "The pass of 6 December 2026", and the fixed point that replaces it runs all
-  of its 20000 steps, three times per energy. It is compiled now, but it is still most of the
-  cost of a BdG sweep whose grid contains the gap edges. A stop when the fixed point stagnates,
-  or a looser tolerance, would remove most of it, and both change the numbers at those
-  energies, so neither was done.
 - The cache key hashes the lead matrices at every call. Remembering the hash per junction would
   save about 8% of a warm-cache `didv`, but has to see a lead modified in place.
 - The Gamma square roots have a budget of their own, `sqrtm_cache_bytes = 1e8`, so they never
