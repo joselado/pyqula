@@ -768,11 +768,13 @@ numba `prange` kernel. `evr` for all eigenvectors was 1.5 times slower than `evd
 
 **Open.**
 
-- The tail of a call still diagonalizes the full H(k) twice, for the dense `scf.dm` and
-  for the total energy. It is once per call and not per iteration.
-- After the blocks, about 100 ms of an iteration of the 1296-state island is outside the
-  density matrix (the mean field, the hoppings and the mixing on dense matrices). It was
-  not profiled, and it is the next cost there.
+- Done, see "The sparse storage of the exact loop, 6 December 2026" below: the tail of a
+  call diagonalized the full H(k) twice, for the dense `scf.dm` and for the total energy.
+  With `collinear=True` both now come from the levels of each spin.
+- Done, see the same section: after the blocks, about 100 ms of an iteration of the
+  1296-state island was outside the density matrix (the mean field, the hoppings and the
+  mixing on dense matrices). It was profiled, and from 256 states on the loop keeps these
+  matrices sparse.
 - A Nambu Hamiltonian. In the Nambu order of pyqula (4i up electron, 4i+1 down electron,
   4i+2 down hole, 4i+3 up hole) a singlet state with collinear z has the same even-odd
   pattern, and the two blocks are particle-hole partners, so one eigh of half the size
@@ -782,3 +784,175 @@ numba `prange` kernel. `evr` for all eigenvectors was 1.5 times slower than `evd
   would be safe, and it would also answer the objection to Anderson mixing.
 - A collinear state along an axis other than z, as a random guess of a spin-isotropic
   model gives, would need a global rotation first.
+
+## The sparse storage of the exact loop, 6 December 2026
+
+After the spin blocks, where does an iteration of a large island go? We profiled the
+1296-state island of the section above (648 sites, U=2, `mf="antiferro"`,
+`collinear=True`), 208 ms per iteration. About 100 ms were outside the density matrix:
+
+| call | ms per iteration |
+|---|---|
+| `get_mf_normal_core`, the numba loops over all n^2 entries of v | 52 |
+| `mix_mf` | 25 |
+| `MultiHopping.add_hopping_dict`, the mean field added to the hoppings | 22 |
+| `numpy.array` and `ndarray.copy` | 27 |
+| `numpy.matrix.__rmul__` | 11 |
+| `diff_mf` | 6.5 |
+
+All of these walk dense n x n matrices. An onsite U fills 4 entries per site of the mean
+field, and a short-range V or J a few more per bond. The KPM loop already stores only
+those (`scftk/sparsemeanfield.py`).
+
+**Decided.** The maintainer chose to keep the interaction, the density matrix and the mean
+field sparse on the coupled pairs in the exact loop too, above a size, with the functions
+of `sparsemeanfield.py`. The Hamiltonian and H(k) stay dense, since the diagonalization
+needs them dense.
+
+**What is built.** In `_run_anisotropic_scf` the flag `sparse_ed` is true for
+`integration="ed"` on a normal Hermitian Hamiltonian of dimension
+`limits.sparse_mean_field_dimension` or more. Then:
+
+- The channels are converted once to csr matrices, and the decoupling is
+  `sparsemeanfield.get_mf`. The Hamiltonian keeps the dense `h.V` and `h.Vchannels`.
+- The density matrix is asked at the same pairs as before (`_build_sparse_pairs`), from the
+  same kernels, with `sparse_output=True` of `full_dm_accumulate_sparse_with_fermi`,
+  `full_dm_accumulate_sparse` and the per-site one. The container is
+  `densitymatrix.PairAccumulator`. It keeps one value per pair and returns csr matrices,
+  so no n x n matrix is allocated. The entries are the same bit for bit. A direction above
+  `dense_fraction` still takes the dense kernel: its n x n matrix is computed whole and
+  read at the pairs. With `collinear=True` the entries between the two spins are not
+  stored.
+- The mean field is added to the hoppings by `sparsemeanfield.update_dense_hamiltonian`:
+  one copy of each dense hopping matrix, and the stored entries added in place.
+- The mixing and the constraints work on the csr matrices as they are.
+- `scf.mf` is handed back dense. `scf.dm` is the dense matrix of the last Hamiltonian, as
+  before.
+
+**The convergence check.** `diff_mf` measures a sparse mean field by the mean of its
+change over the stored entries, which is another number than the summed change per site
+of the dense loop. A Hubbard mean field stores 4 entries per site, so the mean is 4 times
+smaller. So the exact loop does not use it. `diff_mf` has `per_site=True`, the summed
+modulus over the number of sites for sparse matrices as well. An entry that is not stored
+is zero, so this is the number of the dense loop, and `tol` means the same in both
+storages. The KPM loop keeps its own measure.
+
+**The random start.** Without `mf` the dense loop draws random numbers on all n^2 entries
+of every direction. We first drew the guess on the coupled pairs, as the KPM loop does.
+This is another guess, and it matters: on a 324-state island with `collinear=True` the
+local guess ran into a cycle with a residual of 4e-2 in 2 of 3 seeds, in the dense storage
+as well, where the full guess converged in 62 to 168 iterations. So the start is kept as it
+was. Plain mixing never reads the entries away from the coupled pairs, it only multiplies
+them by 1-mix per iteration. The iterate of the dense loop is S + c G, with G the start, c
+= (1-mix)^k and S the part that lives on the coupled pairs. `sparsemeanfield.DenseStart`
+holds G once as dense matrices with the number c. It adds c G to the hoppings, adds its
+part to the convergence check, and takes the constraints, which are real-linear
+maps. When c is below 1e-20 it is dropped, after 51 iterations at `mix=0.6`. What
+this hides: the dense loop keeps entries of 1e-21 and smaller there, below the rounding of
+the diagonalization.
+
+**What keeps the dense storage.** A Nambu Hamiltonian, whose exact density matrix is the
+full one and not built on pairs. A non-Hermitian Hamiltonian. A `callback_mf` of the
+caller, which was written for dense matrices, so the bond loop of the spinons stays dense.
+A starting mean field that fills more than a tenth of a matrix (`_is_dense_guess`), since
+mixing never empties an entry. KPM, the ultracell, jax and qtci are not touched.
+
+**The tail of a collinear call.** With `collinear=True` the dense `scf.dm` now comes from
+`full_dm_accumulate_sparse(..., collinear=True)` and the band energy from the eigenvalues
+of each spin (`htk.eigenvectors.peigvalsh_bloch_spin_blocks`). `scf.dm` has the same type
+and the same content to 4e-15, with exact zeros between the two spins, and the energy
+agrees to 2e-13 on -162.
+
+**The threshold.** `limits.sparse_mean_field_dimension = 256`. It is the measured
+crossover of the cost of one iteration, dense storage over sparse storage, both in one
+process, on honeycomb islands and on honeycomb supercells at nk=4, from `mf="antiferro"`:
+
+| loop | 100 | 144 | 196 | 256 | 400 | 576 | 1296 |
+|---|---|---|---|---|---|---|---|
+| island, U=2 | 0.54 | 1.0 | 0.92 | 1.08 | 1.18 | 1.33 | 1.34 |
+| island, U=2, `collinear=True` | 0.64 | 0.83 | | 1.47 | 1.66 | 2.05 | 2.03 |
+| island, U=2, J1=0.5 | 0.55 | 0.79 | 0.80 | 1.30 | 1.57 | 1.80 | |
+| island, U=2, V1=0.5 | | 0.85 | 1.03 | 1.23 | 1.38 | | |
+| supercell, U=2, nk=4 | 0.83 | 1.01 | 1.0 | 1.01 | 1.05 | | |
+| supercell, U=2, nk=4, `collinear=True` | 0.97 | 0.94 | 1.03 | 0.99 | 1.02 | | |
+| supercell, U=2, J1=0.5, nk=4 | 0.67 | 0.84 | 1.03 | 1.17 | 1.20 | | |
+
+The columns are the number of states, and a number above 1 means that the sparse storage
+is faster. At 196 states it loses up to 20% on the islands, and at 256 states it wins in
+every island and is even on the supercells. Below 100 states it is 2 times slower, 0.6
+to 1 ms of sparse algebra per iteration. On a supercell with a k-mesh the diagonalization of
+16 k-points dominates, so the storage changes little there at any size. Two numbers of
+the table are rounded to 1.0 because their two passes disagreed by more than 20%.
+
+**Equivalence.** 27 loops were run for 10 iterations from the same seed on the parent
+commit and on the new tree, and the final Hamiltonian, `scf.mf`, `scf.dm` and the energy
+were compared: the ten loops of the check of the sections above, and islands of 648 and
+1296 states and the 6x6 supercell with U, with J1, with V1, with a fixed chemical
+potential, with a per-site filling, with a constraint, with a Kane-Mele term, with
+`collinear=True`, and from a random start.
+
+- With the dense storage forced, every loop gives the Hamiltonian and the mean field of
+  the parent commit bit for bit. `scf.dm` and the energy differ only with
+  `collinear=True`, from the tail above.
+- With the default threshold, the loops below 256 states are bit for bit. Above it, the
+  loops with U alone and with V1 are bit for bit, the one with J1 agrees to 2e-15, and the
+  two random starts to 4e-14 and 1e-13.
+- With the sparse storage forced on every size, a given guess agrees to 3e-15 and a random
+  start to 1e-13. The 3x3 supercell at filling 0.3 is a metal: its Hamiltonian agrees to
+  1e-15 and its dense `scf.dm` to 5e-12, from the levels at the Fermi energy.
+
+On a 324-state island with U=2 the two storages converge in the same number of iterations
+and to the same energy to 1e-10: 48 from `mf="antiferro"`, 94 at `tol=1e-8`, 729 from a
+random start, 65 from a random start with `collinear=True`, 764 with J1=0.3 from a random
+start, 558 with a per-site filling.
+
+**The cost of one iteration.** Development numbers on a shared workstation at four
+threads, the parent commit and the new tree back to back, the median of three runs of 11
+iterations minus one of 1, mean of two passes:
+
+| loop | states | before (ms) | after (ms) | gain |
+|---|---|---|---|---|
+| honeycomb island of 648 sites, U=2 | 1296 | 303 | 204 | 1.5 |
+| the same with `collinear=True` | 1296 | 168 | 71 | 2.4 |
+| honeycomb island of 324 sites, U=2 | 648 | 51.3 | 33.5 | 1.5 |
+| the same with `collinear=True` | 648 | 33.6 | 15.7 | 2.1 |
+| 6x6 honeycomb, U=3, nk=4 | 144 | 23.7 | 24.4 | 1.0 |
+| the same with `collinear=True` | 144 | 11.9 | 11.9 | 1.0 |
+
+The two passes agree within 3%, except the collinear island of 1296 states, 65 and 77 ms.
+The 6x6 supercell is below the threshold and does not change. The timing for the record
+on a compute node is not taken yet.
+
+**What is left of an iteration.** A profile of the collinear island of 1296 states after
+the change, about 89 ms per iteration under the profiler, a development number:
+
+| call | ms per iteration |
+|---|---|
+| the two eigh of the spin blocks | 45 |
+| building H(k) and its stack (`get_hk_gen`, `hk_matrix_batch`) | 15 |
+| the check of the spin-flip entries (`spin_flip_norm`) | 9 |
+| the density-matrix kernels | 8 |
+| `shift_fermi`, a sparse diagonal added to the dense matrix, which copies it | 9 |
+| the hoppings with the mean field (`update_dense_hamiltonian`, `set_dictionary`) | 5 |
+| the sparse decoupling, the mixing and the convergence check | 1 |
+
+So about 15 ms are now outside the density matrix, where 100 ms were. What is left
+outside the eigh, about 35 ms, is passes over the dense Hamiltonian.
+
+**Open.**
+
+- The passes over the dense Hamiltonian of the table above: `shift_fermi` copies the
+  matrix to shift its diagonal, H(k) is copied when its generator is built and again into
+  the stack, and the spin-flip check walks it once more. They were not touched, since
+  they are shared with the loops below the threshold and with the rest of the library.
+- A Nambu Hamiltonian keeps the dense storage. `sparsemeanfield.py` has the decoupling of
+  the paired state, so what is missing is the exact density matrix on the pairs and a
+  shell filling that reads it.
+- A `callback_mf` of the caller keeps the dense storage. The bond projection of the
+  spinons turns every matrix dense itself, so it would need its own sparse form first.
+- The interaction is still built dense, n x n per direction, once per call (`_build_v`,
+  `_build_density_v` and the masks of `_build_sparse_pairs`). `sparsemeanfield.interaction`
+  builds it from a KD-tree, but then `h.V` and `h.Vchannels` would be sparse matrices.
+- The user guide says that `collinear=True` makes an iteration about 1.7 times faster on an
+  island of 300 sites. With the sparse storage the development number is 2.1. The guide
+  number waits for the timing on a compute node.

@@ -8,6 +8,10 @@
 # here and a dense one to the dense functions, which stay as they are; each
 # function below names the dense one it mirrors, and
 # tests/scf/test_sparse_kpm_mean_field.py holds the two to each other.
+# The exact loop of scftk/spinspin.py uses the same storage from
+# limits.sparse_mean_field_dimension states on, with a dense Hamiltonian:
+# update_dense_hamiltonian and DenseStart are its two own pieces, and
+# tests/scf/test_sparse_storage_exact_loop.py holds it to the dense loop.
 import itertools
 
 import numpy as np
@@ -322,6 +326,29 @@ def get_dc_energy_anomalous(mf, dm):
     return -np.real(out)/2.
 
 
+def update_dense_hamiltonian(tdict, mf):
+    """Counterpart of densitydensity.update_hamiltonian for dense
+    hoppings tdict and a sparse mean field mf: each hopping matrix is
+    copied once and the stored entries of the mean field are added to the
+    copy in place. The dense sum goes through MultiHopping, which walks
+    all n^2 entries of every direction five times (two sums and three
+    copies). The entries are the same bit for bit, since an entry the
+    mean field does not store adds zero. A direction that only the mean
+    field has comes out dense as well"""
+    out = dict()
+    mf = {tuple(d): m for (d, m) in mf.items()}
+    tdict = {tuple(d): m for (d, m) in tdict.items()}
+    for d in list(tdict) + [d for d in mf if d not in tdict]:
+        if d in tdict: m = np.array(tdict[d], dtype=np.complex128) # a copy
+        else: m = np.zeros(mf[d].shape, dtype=np.complex128)
+        if d in mf:
+            c = coo_matrix(mf[d])
+            c.sum_duplicates() # each entry once, for the indexed sum
+            m[c.row, c.col] += c.data
+        out[d] = m
+    return out
+
+
 def as_sparse(mf):
     """A starting mean field {direction: matrix} as csr matrices. A dense
     one (an MF.pkl of a dense run, an mf= dictionary, a named guess) would
@@ -330,6 +357,60 @@ def as_sparse(mf):
     diff_mf) then measures the change of a dense matrix per site instead
     of per stored entry, a different number for the same change"""
     return {d: csr_matrix(m, dtype=np.complex128) for (d, m) in mf.items()}
+
+
+class DenseStart():
+    """The random start of a dense loop, for a loop that stores its mean
+    field sparse and has to stay on the same iterates (the exact loop of
+    scftk.spinspin, sparse_ed).
+
+    The dense loop starts from random numbers on all n^2 entries of every
+    direction (densitydensity.random_hermitian_guess). Plain mixing never
+    reads those entries. It only multiplies them by 1-mix at every
+    iteration, so the iterate of the dense loop is S + c G, with G the
+    start, c = (1-mix)^k and S the part that the loop builds, which lives
+    on the coupled pairs. Here G is kept once as dense matrices with the
+    number c, and the loop mixes S alone as sparse matrices. The start
+    enters in two places, the Hamiltonian (add_to) and the convergence
+    check (diff_correction). Once c is below DROP the start moves no
+    level by more than the rounding of the diagonalization, and alive()
+    tells the loop to forget it."""
+    DROP = 1e-20
+    def __init__(self, G):
+        self.G, self.c = G, 1.
+        self._norms()
+    def _norms(self):
+        self.norm = {d: np.sum(np.abs(m)) for (d, m) in self.G.items()}
+    def alive(self): return self.c > self.DROP
+    def add_to(self, hop):
+        """Add c G in place to the dense hoppings hop"""
+        for (d, m) in self.G.items(): hop[d] += self.c*m
+        return hop
+    def mix(self, mix, callback=None):
+        """One mixing step: c is multiplied by 1-mix. callback is the
+        constraint of the loop on the mixed mean field. The named
+        constraints are real-linear maps P, so P(S + c G) = P(S) + c P(G):
+        the loop applies P to S, and here it is applied to G"""
+        self.c *= 1. - mix
+        if callback is not None:
+            self.G = {d: np.asarray(m) for (d, m) in callback(self.G).items()}
+            self._norms()
+    def diff_correction(self, mfnew, mf):
+        """What the start adds to the summed modulus of mfnew - mf over
+        all entries, where mf stands for the sparse part S of the iterate
+        S + c G: the sum of |mfnew - S - c G| minus the sum of
+        |mfnew - S|. Away from the entries that mfnew - S stores it is
+        c times the sum of |G|"""
+        out = 0.
+        for (d, g) in self.G.items():
+            out += self.c*self.norm[d]
+            if d not in mf: continue
+            delta = coo_matrix(mfnew[d] - mf[d] if d in mfnew else -mf[d])
+            delta.sum_duplicates() # each entry once
+            x = self.c*g[delta.row, delta.col]
+            out += np.sum(np.abs(delta.data - x) - np.abs(delta.data)
+                    - np.abs(x))
+        return out
 
 
 def random_guess(v, h, scale=1.0):

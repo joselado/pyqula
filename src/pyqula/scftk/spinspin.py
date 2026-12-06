@@ -520,6 +520,12 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     use -- never diagonalizing H(k), and finds the Fermi energy (when
     fermi=None) the same diagonalization-free way, from the trace of the
     previous iteration's recursion (kpmtk.densitymatrix_kpm.LaggedFermi).
+    From limits.sparse_mean_field_dimension states on, the "ed" loop of a
+    normal-state Hamiltonian also keeps the interaction, the density
+    matrix and the mean field as sparse matrices on the coupled pairs,
+    while H(k) stays dense for the diagonalization. This changes the cost
+    of an iteration and not its result, the guess, the convergence check
+    or the type of anything returned (see _run_anisotropic_scf).
 
     Performance: integration="kpm" shares Vinteraction_kpm's engine, one
     block Chebyshev recursion over every orbital and k-point, with numba
@@ -1007,6 +1013,33 @@ def _require_spin_diagonal(dd, what):
         require_spin_blocks(np.asarray(algebra.todense(m))[None], what)
 
 
+def _is_dense_guess(mf, fraction=0.1):
+    """True when a starting mean field given as matrices fills more than
+    fraction of the entries of one of them, as the mean field of a dense
+    loop that started from a random guess does. The mixing never empties
+    an entry, so such a start keeps the dense storage: sparse matrices
+    that hold most of their entries cost more than dense ones"""
+    if mf is None or isinstance(mf, str): return False
+    from scipy.sparse import issparse
+    from .mfconstrains import obj2mf
+    for m in obj2mf(mf).values():
+        nnz = m.count_nonzero() if issparse(m) else np.count_nonzero(m)
+        if nnz > fraction*m.shape[0]*m.shape[1]: return True
+    return False
+
+
+def _collinear_band_energy(h):
+    """The sum of the levels of h below zero per k-point, as
+    h.get_total_energy(nk=h.nk) gives it, from the eigenvalues of each
+    spin alone: the spectrum of a collinear H(k) is the union of the two
+    (htk.eigenvectors.peigvalsh_bloch_spin_blocks)"""
+    from ..htk.eigenvectors import peigvalsh_bloch_spin_blocks
+    from ..klist import kmesh
+    ks = kmesh(h.dimensionality, nk=h.nk)
+    es = peigvalsh_bloch_spin_blocks(h.get_hk_gen(), ks) # (2,nk,N)
+    return np.sum(es[es < 0.])/es.shape[1]
+
+
 def _record_charge(scf, h, mu, filling, lagged, T, nk, engine):
     """Record on scf the charge of the density matrix it returns, see
     convergence.record_charge: from the trace moments of the last KPM
@@ -1128,7 +1161,46 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     Fock term of an x or y exchange between collinear spins is a hopping
     that keeps the spin. So only the Hamiltonian, the guess and the
     callbacks are checked, here before the loop and at every
-    diagonalization (htk.eigenvectors.require_spin_blocks)."""
+    diagonalization (htk.eigenvectors.require_spin_blocks). At the end of
+    the call the dense scf.dm and the band energy come from the levels of
+    each spin as well.
+
+    The storage of the exact loop. integration="ed" on a normal Hermitian
+    h1 of dimension limits.sparse_mean_field_dimension or more keeps the
+    channels, the density matrix and the mean field as csr matrices on the
+    coupled pairs (sparse_ed below), with the functions of
+    scftk/sparsemeanfield.py that the KPM loop uses. The dense loop walks
+    all n^2 entries of every direction several times per iteration: the
+    numba loops of the decoupling, the mixing and the sum with the
+    hoppings. An onsite U or a short-range V and J fills a few entries
+    per site. h1 and H(k) stay dense, since the diagonalization needs them
+    dense. Only the storage changes:
+    - the density matrix is asked at the same pairs (_build_sparse_pairs)
+      from the same kernels, with sparse_output=True
+      (densitymatrix.PairAccumulator), so its entries are the same bit for
+      bit;
+    - the mean field is added to a copy of the dense hoppings at its stored
+      entries (sparsemeanfield.update_dense_hamiltonian);
+    - the convergence check is the summed change over the number of sites,
+      as for dense matrices (diff_mf with per_site=True), so tol means the
+      same. The mean over the stored entries that the KPM loop uses is a
+      different number and is not used here;
+    - scf.mf is handed back dense, scf.dm is the dense matrix of the last
+      Hamiltonian as before, and h.V and h.Vchannels keep the dense
+      matrices of the caller.
+    - without mf the random start is the one of the dense storage, drawn
+      on all n^2 entries. Plain mixing only scales those entries by 1-mix
+      per iteration, so the start is kept once as dense matrices with a
+      number, next to the sparse mean field, and dropped when the number
+      is below 1e-20 (sparsemeanfield.DenseStart). The KPM loop draws its
+      random guess on the coupled pairs instead, which is another guess.
+    From the same guess the two storages give the same Hamiltonian after
+    10 iterations, bit for bit for U alone and to 3e-15 with V1 or J1
+    (future_development/mean_field_survey.md). Three cases keep the dense
+    storage at any size: a Nambu or a non-Hermitian h1, whose density
+    matrix is not built on the pairs; a callback_mf of the caller, which
+    was written for dense matrices; and a starting mean field that is
+    itself dense (_is_dense_guess)."""
     from .densitydensity import (get_dm, get_mf, get_mf_normal, mix_mf,
             diff_mf, number_of_sites, update_hamiltonian, set_hoppings,
             hamiltonian2dict,
@@ -1178,6 +1250,19 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 "Hamiltonian is only implemented for a normal-state "
                 "(non-Nambu) one")
     if collinear: _require_collinear_loop(h1, integration)
+    # from limits.sparse_mean_field_dimension on, the exact loop of a
+    # normal Hermitian h1 keeps the interaction, the density matrix and the
+    # mean field sparse too, on the coupled pairs, while h1 and H(k) stay
+    # dense (sparse_ed). sparse_mf is that storage, whichever engine has
+    # it. A callback_mf of the caller keeps the dense storage, since it
+    # was written for the dense matrices of this route
+    from .. import limits
+    sparse_ed = (integration == "ed" and not has_eh and not non_hermitian
+            and not h1.is_sparse and callback_mf is None
+            and h1.intra.shape[0] >= limits.sparse_mean_field_dimension
+            and not _is_dense_guess(mf))
+    sparse_mf = sparse_engine or sparse_ed
+    if sparse_mf: from . import sparsemeanfield
     # per-site (array) filling -- see the array-filling branch of f() below
     # (near densitymatrix.full_dm_accumulate_sparse_local_fermi) for the
     # implementation and its normalization convention. Two combinations are
@@ -1248,6 +1333,12 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     vy_active = not _channel_is_zero(vy)
     vz_active = not _channel_is_zero(vz)
     vd_active = vd is not None and not _channel_is_zero(vd)
+    # the channels as the loop decouples them: the matrices of the caller,
+    # or their sparse copies when only the storage of the loop is sparse
+    lz, lx, ly, ld = vz, vx, vy, vd
+    if sparse_ed:
+        lz, lx, ly = [sparsemeanfield.as_sparse(v) for v in (vz, vx, vy)]
+        if vd is not None: ld = sparsemeanfield.as_sparse(vd)
     Rx = Ry = Rxd = Ryd = None
     if vx_active or vy_active:
         from ..rotate_spin import build_rotation_matrix
@@ -1293,7 +1384,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             from ..densitymatrix import full_dm_accumulate_sparse
             delta = T if T != 0. else 1e-15 # see densitymatrix.full_dm's own T==0 guard
             return full_dm_accumulate_sparse(h, sparse_pairs, nk=nk,
-                    delta=delta, collinear=collinear)
+                    delta=delta, collinear=collinear,
+                    sparse_output=sparse_ed)
         return get_dm(h, v_dirs, nk=nk, T=T, integration="ed", shell=shell)
 
     # KPM density-matrix path (integration="kpm", only reached when
@@ -1308,7 +1400,6 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     # silently densifying it again.
     keep_sparse = sparse_engine
     if sparse_engine: # the entries every channel reads, computed once
-        from . import sparsemeanfield
         from scipy.sparse import csr_matrix
         n_dm = h1.intra.shape[0]
         channels = [v for (v, active) in [(vz, vz_active), (vx, vx_active),
@@ -1460,7 +1551,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         new has_eh-dependent kwarg) only needs updating in one place. See
         compute_mf's docstring for why vz/vx/vy (and, below, vd) now all go
         through this."""
-        if sparse_engine: return sparsemeanfield.get_mf(v, dm, has_eh=has_eh)
+        if sparse_mf: return sparsemeanfield.get_mf(v, dm, has_eh=has_eh)
         return get_mf(v, dm, has_eh=has_eh, non_hermitian=non_hermitian)
 
     def compute_mf(dm_lab):
@@ -1487,25 +1578,27 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         gives exactly the same electron-sector contribution as the old
         extract-then-rotate order, plus the new anomalous one for free."""
         if vz_active:
-            mf = _decouple(vz, dm_lab)
+            mf = _decouple(lz, dm_lab)
         else: # vz identically zero -- skip the O(n^2) pass, same reasoning
               # as vx_active/vy_active (see _channel_is_zero)
             zero = dm_lab[(0, 0, 0)]*0.0
-            mf = {d: zero.copy() for d in vz}
+            mf = {d: zero.copy() for d in lz}
         if vx_active:
             dm_x = _rot_dm(dm_lab, Rx) # dm needs the conjugated rotation
-            mf_x = _rot_dict(_decouple(vx, dm_x), Rxd) # mf does not
+            mf_x = _rot_dict(_decouple(lx, dm_x), Rxd) # mf does not
             mf = (MultiHopping(mf) + MultiHopping(mf_x)).get_dict()
         if vy_active:
             dm_y = _rot_dm(dm_lab, Ry)
-            mf_y = _rot_dict(_decouple(vy, dm_y), Ryd)
+            mf_y = _rot_dict(_decouple(ly, dm_y), Ryd)
             mf = (MultiHopping(mf) + MultiHopping(mf_y)).get_dict()
         if vd_active: # density-density: full normal+anomalous treatment
-            mf_d = _decouple(vd, dm_lab) # vd is only ever given for has_eh=True h1
+            mf_d = _decouple(ld, dm_lab) # vd is only ever given for has_eh=True h1
             mf = (MultiHopping(mf) + MultiHopping(mf_d)).get_dict()
         return mf
 
-    def f(mf):
+    def f(mf, start=None):
+        # start: the dense random start of a sparse_ed loop, added to the
+        # hoppings next to the sparse mean field (sparsemeanfield.DenseStart)
         # Shallow copy, not h1.copy() (== deepcopy) -- see the same change in
         # scftk/densitydensity.py's generic_densitydensity for the reasoning:
         # set_hoppings below goes through multicell.set_dictionary, which
@@ -1517,7 +1610,10 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         from copy import copy as _shallowcopy
         h = _shallowcopy(h1)
         h.data = dict(h1.data)
-        hop = update_hamiltonian(hop0, mf)
+        if sparse_ed: # the stored entries, added to a dense copy
+            hop = sparsemeanfield.update_dense_hamiltonian(hop0, mf)
+            if start is not None: start.add_to(hop)
+        else: hop = update_hamiltonian(hop0, mf)
         if keep_sparse:
             # update_hamiltonian adds the (always dense, see get_mf_normal)
             # mean field mf on top of h1's own (sparse) hoppings; scipy's
@@ -1630,7 +1726,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             lam_used = lam_state[0] # mean-free, see the step below
             dm_lab, occ, mu_used = full_dm_accumulate_sparse_local_fermi(
                     h, sparse_pairs, filling_arr, lam_used, nk=nk, delta=delta,
-                    collinear=collinear)
+                    collinear=collinear, sparse_output=sparse_ed)
             lam_total = lam_used + mu_used
             h.fermi = lam_total # per-site array -- see Hamiltonian.shift_fermi
             h.shift_fermi(-lam_total) # matches the shift dm_lab was computed at
@@ -1647,7 +1743,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             delta = T if T != 0. else 1e-15 # see densitymatrix.full_dm's own T==0 guard
             dm_lab, fermi = full_dm_accumulate_sparse_with_fermi(
                     h, sparse_pairs, filling, nk=nk, delta=delta,
-                    collinear=collinear)
+                    collinear=collinear, sparse_output=sparse_ed)
             h.fermi = fermi
             h.shift_fermi(-fermi) # cheap (adds a constant to the diagonal);
                                    # the eigenvectors above are unaffected by it
@@ -1701,6 +1797,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             scf.lam = h.fermi
         return scf
 
+    dense_start = None # the random start of a sparse_ed loop, see below
     if mf is None:
         # seed over v_dirs (the vz/vx/vy key union), not just vz's own keys:
         # a channel with only its own neighbor shells (e.g. J1x nonzero,
@@ -1726,6 +1823,14 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         else: mf = random_hermitian_guess(v_dirs, h1.intra.shape, scale=1e-1)
         if collinear: # the same random numbers, with no spin-flip entry
             for m in mf.values(): m[0::2, 1::2] = m[1::2, 0::2] = 0.
+        if sparse_ed:
+            # the same dense start as the dense storage, kept apart from
+            # the sparse mean field, which starts empty: plain mixing only
+            # scales the start down (sparsemeanfield.DenseStart)
+            from scipy.sparse import csr_matrix
+            dense_start = sparsemeanfield.DenseStart(mf)
+            mf = {d: csr_matrix(m.shape, dtype=np.complex128)
+                    for (d, m) in mf.items()}
     else:
         if isinstance(mf, str):
             from ..meanfield import guess
@@ -1734,7 +1839,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         if collinear: _require_spin_diagonal(mf, "the initial guess mf")
         # a dense start would keep the sparse loop dense, and its
         # convergence check would read a dense matrix (as_sparse)
-        if sparse_engine: mf = sparsemeanfield.as_sparse(mf)
+        if sparse_mf: mf = sparsemeanfield.as_sparse(mf)
 
     ite = 0
     nsites_check = number_of_sites(h1) # the check is per site
@@ -1757,9 +1862,13 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         single = kpm_single(kpm_prec)
     misses = 0 # KPM stops with the field at rest and the charge off
     while True:
-        scf = f(mf)
+        scf = f(mf, dense_start)
         mfnew = scf.mf
-        diff = diff_mf(mfnew, mf, nsites_check)
+        # sparse_ed only changes the storage, so its tol stays the summed
+        # change per site of the dense matrices (diff_mf, per_site)
+        diff = diff_mf(mfnew, mf, nsites_check, per_site=sparse_ed)
+        if dense_start is not None: # the dense start is in the iterate
+            diff += dense_start.diff_correction(mfnew, mf)/nsites_check
         if array_filling:
             # fold the per-site occupation residual into the same
             # convergence check as mf's own diff -- a converged-looking mf
@@ -1791,6 +1900,9 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             diff = max(diff, paired_residual())
         mf = mix_mf(mfnew, mf, mix=mix)
         if callback_mf is not None: mf = callback_mf(mf)
+        if dense_start is not None: # scaled by 1-mix, and constrained
+            dense_start.mix(mix, callback_mf)
+            if not dense_start.alive(): dense_start = None
         if verbose > 0: print("ERROR in the SCF cycle", ite, diff)
         if diff < maxerror:
             scf = f(mfnew) # last iteration, with the unmixed mean field
@@ -1856,6 +1968,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             break
         ite += 1
     scf.iterations, scf.residual = ite, diff # as reached, for the error
+    if sparse_ed: # handed back dense, as the dense storage gives it
+        scf.mf = {d: m.toarray() for (d, m) in scf.mf.items()}
     if bdg_fermi is not None: # the charge of the paired state, N-N0
         scf.charge_error = bdg_fermi.error
         scf.fermi_held = bdg_fermi.held # what held its offset, if any
@@ -1889,7 +2003,12 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # the SCF loop needed -- see VJinteraction's docstring, and
         # Vinteraction_kpm/densitydensity_kpm.py's scf.dm, which has the
         # same limitation for the same reason.
-        scf.dm = get_dm(scf.hamiltonian, v_dirs, nk=nk, T=T, integration="ed")
+        #
+        # With collinear=True each spin is diagonalized alone here too,
+        # and the entries between the two spins are exactly zero, where
+        # the full diagonalization leaves a rounding of 1e-16.
+        scf.dm = get_dm(scf.hamiltonian, v_dirs, nk=nk, T=T, integration="ed",
+                collinear=collinear)
     _record_charge(scf, scf.hamiltonian, mu,
             filling_arr if array_filling else filling,
             lagged if use_kpm else None, T, nk,
@@ -1945,6 +2064,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         etot = get_total_energy_kpm(h, fermi=0.0, nk=nk, scale=scale,
                 npol=npol, ne=ne, cores=cores, kpm_prec=kpm_prec,
                 radius=kpm_radius)
+    elif collinear: # the occupied levels of each spin
+        etot = _collinear_band_energy(h)
     else:
         etot = h.get_total_energy(nk=h.nk)
     if bdg_fermi is not None:

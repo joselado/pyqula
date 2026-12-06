@@ -121,7 +121,7 @@ agreeing to tolerance), not a recorded number. `pyproject.toml` puts `src` on
 output file left in the working directory can seed another test; build paths to repository
 files from `__file__`.
 
-The suite collects **1277 tests** (`pytest tests --collect-only -q`, which also reports the
+The suite collects **1278 tests** (`pytest tests --collect-only -q`, which also reports the
 88 vendored qutecipy cases its conftest deselects). The slowest individual tests (chi on
 the simplex mesh, the KPM Fermi level, the triangle SHG, the KPM array filling) run 40 to
 65 s each. The whole suite takes about 18 minutes at four threads on a six-core

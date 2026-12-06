@@ -367,6 +367,24 @@ def peigh_bloch_spin_blocks(f,ks,what="the Hamiltonian with its mean field"):
     return es,ws
 
 
+def peigvalsh_bloch_spin_blocks(f,ks,
+        what="the Hamiltonian with its mean field"):
+    """Eigenvalues of each spin of the Bloch Hamiltonian f at every k in
+    ks, of shape (2,nk,N), the eigenvector-free counterpart of
+    peigh_bloch_spin_blocks. Pooled, they are the spectrum of H(k)"""
+    if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
+    es = []
+    for c in bloch_chunks(f,ks): # one piece of the k-mesh at a time
+        hks = np.asarray(hk_matrix_batch(f,ks[c]))
+        require_spin_blocks(hks,what)
+        nk,n = hks.shape[0],hks.shape[1]
+        blocks = np.empty((2*nk,n//2,n//2),dtype=hks.dtype)
+        blocks[:nk] = hks[:,0::2,0::2] # spin up
+        blocks[nk:] = hks[:,1::2,1::2] # spin down
+        es.append(np.asarray(peigvalsh(blocks)).reshape(2,nk,n//2))
+    return np.concatenate(es,axis=1)
+
+
 def peigvalsh_bloch(f,ks,eigh_prec="double"):
     """Eigenvalues of the Bloch Hamiltonian f at every k in ks, the
     eigenvector-free counterpart of peigh_bloch"""

@@ -134,11 +134,16 @@ def number_of_sites(h):
     return n//2 if h.has_spin else n
 
 
-def diff_mf(mf0,mf,nsites):
+def diff_mf(mf0,mf,nsites,per_site=False):
     """Difference mean fields, summed over the directions. A dense matrix
     is measured by the modulus of its change summed over its entries and
     divided by nsites, the number of sites, and a sparse one by the mean
-    over the entries the two mean fields hold. When the mean field holds a
+    over the entries the two mean fields hold. per_site=True measures a
+    sparse one as a dense one, the summed modulus over nsites: an entry
+    that is not stored is zero, so it is the same number as for the dense
+    matrices, and a loop that only changes its storage keeps the meaning
+    of its tolerance (the exact loop of scftk.spinspin above
+    limits.sparse_mean_field_dimension). When the mean field holds a
     fixed number of entries per site, as a short-range interaction gives,
     both stay finite as the system grows (a change on every one of the
     N^2 entries, as a random guess or an all-pairs Vr has, reads N times
@@ -154,7 +159,8 @@ def diff_mf(mf0,mf,nsites):
     for key in mf: # loop
         if key not in mf0: d, held = mf[key], [mf[key]]
         else: d, held = mf0[key] - mf[key], [mf0[key], mf[key]]
-        if all(issparse(m) for m in held):
+        if per_site and issparse(d): out += abs(d).sum()/nsites
+        elif all(issparse(m) for m in held):
             stored = abs(held[0])
             for m in held[1:]: stored = stored + abs(m) # either one holds
             out += abs(d).sum()/max(1, stored.nnz)
