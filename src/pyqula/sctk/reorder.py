@@ -49,7 +49,34 @@ def block2nambu_matrix_dense(m):
   return R
 
 
+def nambu_indexes(n):
+    """The rows of block2nambu_matrix_sparse for a matrix of dimension n:
+    the slot of the block form (electrons, then holes) that each slot of
+    the Nambu form takes"""
+    nr = n//4 # number of positions
+    i = np.arange(nr)
+    out = np.empty(n,dtype=np.int64)
+    out[4*i] = 2*i # up electron
+    out[4*i+1] = 2*i+1 # down electron
+    out[4*i+2] = 2*i+2*nr # down hole
+    out[4*i+3] = 2*i+1+2*nr # up hole
+    return out
+
+
+def _is_dense_square(m):
+    """A dense square matrix of a dimension a multiple of 4, which the two
+    reorderings below permute by indexes. A permutation moves entries and
+    does no arithmetic, so the result is the product with the permutation
+    matrix exactly, at a fraction of its cost: the product was a third of
+    an iteration of a superconducting mean field on a small cell"""
+    return (isinstance(m,np.ndarray) and m.ndim==2
+            and m.shape[0]==m.shape[1] and m.shape[0]%4==0)
+
+
 def block2nambu(m):
+    if _is_dense_square(m): # as Rh@m@R, a complex array of the same type
+        p = nambu_indexes(m.shape[0])
+        return m[np.ix_(p,p)].astype(np.complex128,copy=False)
     R = block2nambu_matrix(m)
     Rh = np.conjugate(R.T)
     return Rh@m@R
@@ -57,8 +84,9 @@ def block2nambu(m):
 reorder = block2nambu
 
 def nambu2block(m):
+    if _is_dense_square(m): # as R@m@Rh, a complex array of the same type
+        p = np.argsort(nambu_indexes(m.shape[0])) # the inverse permutation
+        return m[np.ix_(p,p)].astype(np.complex128,copy=False)
     R = block2nambu_matrix(m)
     Rh = np.conjugate(R.T)
     return R@m@Rh
-
-

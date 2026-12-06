@@ -14,6 +14,8 @@ def hk_matrix_batch(f,ks):
   as a scipy sparse matrix (which numba cannot handle)."""
   if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
   if len(ks)==0: return np.array([],dtype=np.complex128) # nothing to stack
+  out = bloch_sum_batch(f,ks)
+  if out is not None: return out
   # filled in place: a list of the matrices copied by np.array held the
   # whole stack twice
   m0 = algebra.todense(f(ks[0])) # the first matrix gives the shape
@@ -21,6 +23,28 @@ def hk_matrix_batch(f,ks):
   out[0] = m0
   for i in range(1,len(ks)): out[i] = algebra.todense(f(ks[i]))
   return out
+
+
+def bloch_sum_batch(f,ks):
+  """H(k) at every k of ks as one product, sum_d exp(2 pi i k.d) M_d, for
+  a generator that carries its hopping matrices M_d and vectors d
+  (htk.bloch.bloch_matrix_generator sets f.bloch_data). Calling f once
+  per k costs a Python call and a numba call per point, which was 40% of
+  building and diagonalizing H(k) of a honeycomb cell, where each
+  diagonalization is cheap. None when f carries no hoppings, or ks is
+  not a real array of points with at least the coordinates f uses, so
+  the caller goes through f point by point"""
+  data = getattr(f,"bloch_data",None)
+  if data is None: return None
+  ms,ds = data
+  ks = np.asarray(ks)
+  if ks.ndim!=2 or np.iscomplexobj(ks) or ks.shape[1]<ds.shape[1]:
+      return None # f itself handles (or refuses) these
+  ks = np.asarray(ks[:,0:ds.shape[1]],dtype=np.float64)
+  phases = np.exp(2j*np.pi*(ks@ds.T)) # (nk,nd)
+  n = ms.shape[1]
+  out = phases@ms.reshape(len(ms),n*n) # one matrix product
+  return out.reshape(len(ks),n,n)
 
 
 # Matrix entries of H(k) that the CPU route holds at once. The stack of

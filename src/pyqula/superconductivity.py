@@ -199,6 +199,8 @@ def build_eh(hin,coupling=None,is_sparse=True):
 
 
 def build_nambu_matrix(hin,c12=None,c21=None,is_sparse=True):
+    if not issparse(hin) and hin.shape[0]%2==0: # dense, see below
+        return build_nambu_matrix_dense(hin,c12=c12,c21=c21)
     n = hin.shape[0]  # dimension of input
     bout = [[None,None],[None,None]] # initialize None matrix
     bout[0][0] = csc_matrix(hin) # electron part
@@ -211,6 +213,32 @@ def build_nambu_matrix(hin,c12=None,c21=None,is_sparse=True):
     out = reorder(bout) # reorder matrix
     if issparse(hin): return out
     else: return out.todense()
+
+
+def time_reversal_dense(m):
+    """time_reversal of a dense matrix, sy conj(m) sy in every pair of
+    spin blocks, as an array, written with the 2x2 blocks instead of a
+    product with the block-diagonal sy"""
+    sy = np.array([[0.,-1j],[1j,0.]]) # hamiltonians.sy, as an array
+    m = np.conjugate(np.asarray(m,dtype=np.complex128))
+    n = m.shape[0]//2 # number of spinful blocks
+    m4 = m.reshape(n,2,n,2)
+    return np.einsum("su,aubv,vt->asbt",sy,m4,sy).reshape(2*n,2*n)
+
+
+def build_nambu_matrix_dense(hin,c12=None,c21=None):
+    """build_nambu_matrix of a dense hin, as the numpy.matrix it gives, put
+    together as one dense array and reordered by indexes. Each entry is
+    the same number the sparse route gives; the sparse route was a third
+    of an iteration of a superconducting mean field on a small cell"""
+    h = np.asarray(algebra.todense(hin),dtype=np.complex128)
+    n = h.shape[0]
+    out = np.zeros((2*n,2*n),dtype=np.complex128)
+    out[0:n,0:n] = h # electron part
+    out[n:2*n,n:2*n] = -time_reversal_dense(h) # hole part
+    if c12 is not None: out[0:n,n:2*n] = algebra.todense(c12) # pairing
+    if c21 is not None: out[n:2*n,0:n] = algebra.todense(c21) # pairing
+    return np.matrix(reorder(out))
 
 
 

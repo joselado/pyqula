@@ -647,7 +647,8 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         T=1e-7, # temperature
         integration="ed", # one of get_integration_names()
         tolerance=1e-6, # qtci-only: crossinterpolate2 convergence tolerance
-        callback_h=None,fermi_level=None,write=None,**kwargs):
+        callback_h=None,fermi_level=None,dm_and_fermi=None,write=None,
+        **kwargs):
     """Perform the SCF mean field
 
     mix: the linear-mixing factor. solver="plain" and solver="linear"
@@ -672,7 +673,14 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     together with the change of the mean field; the other solvers take x
     as the last entry of their vector, so their fixed point has the step
     at rest, and call fermi_level.step(x,dm,adaptive=False), a step that
-    depends on x and dm alone, since they fit a model of that map."""
+    depends on x and dm alone, since they fit a model of that map.
+
+    dm_and_fermi: None, or a function of (h,v) that gives the density
+    matrix and the Fermi level of h from one diagonalization, see
+    densitydensity. The Hamiltonian of the iteration is then shifted by
+    that Fermi level after the density matrix, which is the same as
+    shifting it before, since a constant shift moves the eigenvalues and
+    keeps the eigenvectors."""
     integration = keywords.canonical(integration,dm_integrations) # any case
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
@@ -719,10 +727,17 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
           h = callback_h(h) # callback for the Hamiltonian
       if fermi_level is not None: h = fermi_level.shift(h,x)
       t0 = time.perf_counter() # time
-      # get_dm itself decides which kwargs (e.g. tolerance) are safe to
-      # forward to which backend, so this call never needs to know that
-      dm = get_dm(h,v,nk=nk,T=T,integration=integration,tolerance=tolerance,
-              shell=getattr(fermi_level,"shell",None)) # see BdGFermiLevel
+      if dm_and_fermi is not None: # one diagonalization for both
+          dm,fermi = dm_and_fermi(h,v)
+          if verbose>1: print("Fermi energy",fermi)
+          h.fermi = fermi
+          h.shift_fermi(-fermi) # the Hamiltonian at its Fermi level
+      else:
+          # get_dm itself decides which kwargs (e.g. tolerance) are safe
+          # to forward to which backend, so this call never needs to know
+          dm = get_dm(h,v,nk=nk,T=T,integration=integration,
+                  tolerance=tolerance,
+                  shell=getattr(fermi_level,"shell",None)) # see BdGFermiLevel
       if callback_dm is not None:
           dm = callback_dm(dm) # callback for the density matrix
       t1 = time.perf_counter() # time
@@ -1011,9 +1026,25 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         from ..spectrum import bdg_start # clamped to a fraction, see there
         fermi_level = BdGFermiLevel(h,filling,search,T=T,
                 start=lambda hh,f: bdg_start(search(hh,f),hh,f,nk=hh.nk,T=T))
+    # a normal Hamiltonian at a filling, with the density matrix of
+    # exact diagonalization: the eigenvalues that give the density matrix
+    # give the Fermi level too, so each iteration diagonalizes once and not
+    # twice (the search, then the density matrix of the shifted h). The
+    # spinful loop does the same, see scftk.spinspin
+    dm_and_fermi = None
+    if (mu is None and not h.has_eh and integration=="ed"
+            and isinstance(kwargs.get("v",None),dict)):
+        from ..densitymatrix import full_dm_accumulate_sparse_with_fermi
+        def dm_and_fermi(h,v):
+            ds = [(0,0,0)] + [d for d in v if tuple(d)!=(0,0,0)]
+            pairs = dm_sparse_pairs(v,ds,h.intra.shape[0],
+                    has_spin=h.has_spin)
+            return full_dm_accumulate_sparse_with_fermi(h,pairs,filling,
+                    nk=h.nk,delta=T,search_T=T)
     def callback_h(h):
         """Set the filling"""
         if fermi_level is not None: pass # shifted by fermi_level instead
+        elif dm_and_fermi is not None: pass # shifted after its density matrix
         elif mu is None:
           fermi = search(h,filling)
           if verbose>1: print("Fermi energy",fermi)
@@ -1022,7 +1053,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         else: h.shift_fermi(-mu) # shift by mu
         return h
     scf = generic_densitydensity(h,callback_h=callback_h,verbose=verbose,
-            fermi_level=fermi_level,**kwargs)
+            fermi_level=fermi_level,dm_and_fermi=dm_and_fermi,**kwargs)
     if fermi_level is not None: # the charge of the paired state, N-N0
         scf.charge_error = fermi_level.error
         scf.fermi_held = fermi_level.held # what held its offset, if any

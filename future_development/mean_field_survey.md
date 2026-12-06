@@ -586,3 +586,61 @@ Triton was taken. `integration="kpm"` of `VJinteraction` stays at 0.3, although 
 filling its dense and sparse loops converge at 0.8 and the island at filling 0.4 up to 0.6,
 one step below its divergence at 0.7. Single precision on the card and the large sparse
 loop were not run above 0.3.
+
+## The cost of one iteration, 6 December 2026
+
+A tricky system can need a small `mix`, and then the count of iterations cannot go down,
+so we made each iteration cheaper. A profile of ten loops showed that small cells spend
+most of an iteration on calls, not on arithmetic. These are the changes:
+
+- H(k) is built for a whole batch of k-points as one product, the sum over d of
+  exp(2 pi i k.d) times M_d (`htk.eigenvectors.bloch_sum_batch`). Before, it was one Python
+  call and one numba call per k-point, 44% of building and diagonalizing a honeycomb cell
+  even without a profiler.
+- The 2D k-mesh is built with `meshgrid` and not point by point.
+- The density-density loop at a filling (`Vinteraction`, `hubbard` and the SzSz family,
+  spinless or spinful, a normal Hamiltonian with `integration="ed"`) diagonalizes once per
+  iteration. The same eigenvalues give the Fermi level and the density matrix
+  (`full_dm_accumulate_sparse_with_fermi`, as the loop of `VJinteraction` does). Before, it
+  ran one sweep for the Fermi search and one for the density matrix. This holds the
+  eigenvectors of the whole k-mesh at once, where the old route held one batch: above
+  `max_memory_gb=2.0` it goes back to the two sweeps. The search keeps its own temperature (`search_T`), so a loop at T=0 still
+  rounds the count. The multiplets at the Fermi level get one occupation each
+  (`group_degenerate_levels`), as in the spinful loop.
+- The Nambu reordering of a dense matrix is an index permutation (`sctk/reorder.py`), and
+  `build_nambu_matrix` of a dense matrix is put together densely. The products with the
+  sparse permutation matrix were a third of an iteration of a superconducting loop.
+- The k-points are diagonalized in batches sized to the matrix (`kpoint_batch`, 2^18
+  entries and at least 16), not in batches of 16. A 4x4 cell at nk=20 made 25 calls per
+  iteration, each mostly overhead.
+
+The check: each loop was run for 10 iterations from the same seed with the old and the new
+code, and the final Hamiltonians were compared. Nine of ten agree to 2e-15. The spinless
+cubic lattice at filling 0.4 differs by 2e-12, from the grouping of the degenerate levels
+at the Fermi energy. The Nambu helpers give the old entries bit for bit on random
+matrices. The whole suite passes, apart from the two failures of 015559c0 that also fail
+on the old tree.
+
+Cost of one iteration, one compute node, numba at 4 threads and BLAS at 1, old and new
+code back to back, mean of two passes (each within 5% of the other except the 6x6
+supercell, within 10%):
+
+| loop | states | old (ms) | new (ms) | gain |
+|---|---|---|---|---|
+| honeycomb, U=3, nk=20, spinful | 4 | 10.0 | 1.9 | 5.2 |
+| honeycomb, spinless V1=2, filling 0.3, nk=40 (Vinteraction) | 2 | 56.3 | 4.0 | 14 |
+| the same at T=0, nk=12 | 2 | 6.6 | 1.6 | 4.2 |
+| cubic, spinless V1=1, filling 0.4, nk=8 | 1 | 16.5 | 2.6 | 6.3 |
+| square BdG, U=-2, V1=0.5, nk=20 | 4 | 34.2 | 7.1 | 4.8 |
+| chain of 4, spinless, fixed mu, nk=30 | 4 | 1.5 | 1.1 | 1.4 |
+| zigzag ribbon of 10, U=2, nk=40 | 40 | 21.6 | 16.2 | 1.3 |
+| 3x3 honeycomb, U=2, V1=1, nk=8 | 36 | 15.5 | 10.7 | 1.5 |
+| 6x6 honeycomb, U=3, nk=4 | 144 | 42.5 | 34.0 | 1.25 |
+| 648-site island, U=2 | 1296 | 192.5 | 192.9 | 1.0 |
+
+So the gain is large where calls dominated, the small cells with many k-points, and small
+where the diagonalization itself dominates. On the island and the large supercells the
+iteration is now eigh plus the density matrix, and only a cheaper diagonalization helps
+there. Open: a collinear state is block diagonal in spin, and two blocks of dimension N
+cost about a quarter of one of dimension 2N. The design of that route was asked of Fable
+and is not built.

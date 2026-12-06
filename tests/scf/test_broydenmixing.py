@@ -34,14 +34,20 @@ def test_broyden_mixing_converges_on_sloshing_problem():
 
 
 def _count_dm_calls(monkeypatch):
-    """Count density-matrix evaluations of the numpy SCF loop."""
+    """Count density-matrix evaluations of the numpy SCF loop: get_dm, or
+    at a filling the routine that gives the density matrix and the Fermi
+    level from one diagonalization."""
     from pyqula.scftk import densitydensity as dd
+    from pyqula import densitymatrix
     calls = [0]
-    orig = dd.get_dm
-    def counting(*args, **kwargs):
-        calls[0] += 1
-        return orig(*args, **kwargs)
-    monkeypatch.setattr(dd, "get_dm", counting)
+    def counted(orig):
+        def counting(*args, **kwargs):
+            calls[0] += 1
+            return orig(*args, **kwargs)
+        return counting
+    monkeypatch.setattr(dd, "get_dm", counted(dd.get_dm))
+    monkeypatch.setattr(densitymatrix, "full_dm_accumulate_sparse_with_fermi",
+            counted(densitymatrix.full_dm_accumulate_sparse_with_fermi))
     return calls
 
 

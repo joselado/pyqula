@@ -108,9 +108,20 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
 
 # it may be worth to implement some adaptive integration with quad_vec
 
+def kpoint_batch(n,batch_size=None):
+    """The number of k-points diagonalized together for a Hamiltonian of
+    dimension n: batch_size when given, else as many as fit 2^18 matrix
+    entries (4 MB of H(k)), and at least 16. Each batch is one call to the
+    parallel diagonalization and one to the density-matrix kernels, whose
+    overhead dominated a small cell: 25 batches of 16 4x4 matrices were
+    half of an iteration of the honeycomb mean field at nk=20"""
+    if batch_size is not None: return batch_size
+    return max(16,2**18//max(n*n,1))
+
+
 def full_dm_accumulate(h,nk=10,fermi=0.0,
         delta=delta_dm,
-        ds=None,batch_size=16,shell=None,occupations=None):
+        ds=None,batch_size=None,shell=None,occupations=None):
     """Compute the full density matrix by adding the
     contributions to the matrix kpoint by kpoint. K-points are processed
     in batches: each batch is diagonalized in parallel across numba
@@ -122,7 +133,7 @@ def full_dm_accumulate(h,nk=10,fermi=0.0,
     of threads instead of being dominated by IPC overhead. batch_size
     bounds how many k-points' eigenvectors are held in memory at once,
     keeping the memory footprint low regardless of how dense the k-mesh
-    is.
+    is; None sizes it to the matrix, see kpoint_batch.
 
     Under pyqula.gpu.set_gpu(True) this instead goes to dmtk/fulldmjax.py,
     which keeps the whole calculation on the device: the eigenvectors are
@@ -183,6 +194,7 @@ def full_dm_accumulate(h,nk=10,fermi=0.0,
         if ds is None: return outd[(0.,0.,0.)] # the single array
         return outd
     dm = None # accumulator, one slot per batch
+    batch_size = kpoint_batch(h.intra.shape[0],batch_size)
     for i0 in range(0,len(ks),batch_size): # loop over batches of kpoints
         kbatch = ks[i0:i0+batch_size]
         # peigh_bloch densifies every H(k): hk(k) is sparse for an
@@ -218,7 +230,7 @@ def full_dm_accumulate(h,nk=10,fermi=0.0,
 
 
 def full_dm_accumulate_sparse(h,pairs,nk=10,fermi=0.0,
-        delta=delta_dm,batch_size=16,dense_fraction=0.01):
+        delta=delta_dm,batch_size=None,dense_fraction=0.01):
     """Sparse-position counterpart of full_dm_accumulate: for each
     direction, only computes the (row,col) entries listed in pairs[d]
     instead of the full (n,n) matrix (see dmtk.fulldm.full_dm_batch_d_sparse
@@ -264,6 +276,7 @@ def full_dm_accumulate_sparse(h,pairs,nk=10,fermi=0.0,
     n = h.intra.shape[0]
     threshold = dense_fraction*n*n
     outd = {d: np.zeros((n,n),dtype=np.complex128) for d in pairs}
+    batch_size = kpoint_batch(h.intra.shape[0],batch_size)
     for i0 in range(0,len(ks),batch_size): # loop over batches of kpoints
         kbatch = ks[i0:i0+batch_size]
         # peigh_bloch densifies every H(k): hk(k) is sparse for an
@@ -354,7 +367,8 @@ def group_degenerate_levels(es,center,T,tol=1e-12):
 
 
 def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
-        delta=delta_dm,batch_size=16,dense_fraction=0.01,max_memory_gb=2.0):
+        delta=delta_dm,batch_size=None,dense_fraction=0.01,max_memory_gb=2.0,
+        search_T=None):
     """Like full_dm_accumulate_sparse, but also determines and returns the
     Fermi energy for `filling` from the SAME diagonalization used to build
     the density matrix, instead of paying for a second, independent
@@ -386,9 +400,9 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
     full_dm_accumulate_sparse on a shifted copy -- trading back the
     dedup for a bounded memory footprint only in that regime.
 
-    Used only by scftk.spinspin._run_anisotropic_scf for the
-    normal-state (has_eh=False) case with mu=None (a Fermi-level search is
-    actually needed) -- see that function's docstring for why the Nambu
+    Used by scftk.spinspin._run_anisotropic_scf and by
+    scftk.densitydensity.densitydensity for the normal-state (has_eh=False)
+    case with mu=None (a Fermi-level search is actually needed) -- see that function's docstring for why the Nambu
     case is out of scope: BdG's own get_fermi4filling diagonalizes an
     entirely different (de-paired) Hamiltonian, not just a shifted copy of
     the one the density matrix comes from, so this trick does not apply
@@ -397,7 +411,13 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
     A non-Hermitian Hamiltonian takes the same route with its complex
     eigenvalues and left and right eigenvectors: the Fermi energy cuts the
     real parts of the eigenvalues, and the density matrix is the
-    biorthogonal one (see biorthogonal_dm)."""
+    biorthogonal one (see biorthogonal_dm).
+
+    search_T: the temperature of the Fermi search, delta when None. The
+    density-density loop (scftk.densitydensity) searches at its own T,
+    which may be 0, where the count rounds to whole states, while the
+    occupations of the density matrix take the nonzero smearing."""
+    if search_T is None: search_T = nonzero_smearing(delta)
     delta = nonzero_smearing(delta) # a level at the Fermi energy, see there
     from .htk.eigenvectors import peigh_bloch
     # fractional=True: the charge of the normal-state mean field, a filling
@@ -409,7 +429,7 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
     from .spectrum import get_fermi_energy_T
     if h.non_hermitian: # one diagonalization for both, as below
         eigs = biorthogonal_eigenstates(h,nk=nk)
-        fermi = get_fermi_energy_T(eigs[0].real.ravel(),filling,T=delta,
+        fermi = get_fermi_energy_T(eigs[0].real.ravel(),filling,T=search_T,
                 fractional=True)
         dm = biorthogonal_dm(h,ds=list(pairs),nk=nk,fermi=fermi,delta=delta,
                 eigs=eigs)
@@ -417,7 +437,7 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
     ks = np.array(h.geometry.get_kmesh(nk=nk)) # get the mesh
     n = h.intra.shape[0]
     if len(ks)*n*n*16 > max_memory_gb*1e9: # see max_memory_gb's docstring
-        fermi = h.get_fermi4filling(filling,nk=nk,T=delta,fractional=True)
+        fermi = h.get_fermi4filling(filling,nk=nk,T=search_T,fractional=True)
         h_shifted = h.copy()
         h_shifted.shift_fermi(-fermi)
         dm = full_dm_accumulate_sparse(h_shifted,pairs,nk=nk,delta=delta,
@@ -428,6 +448,7 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
     threshold = dense_fraction*n*n
     batches = [] # (es_batch, vs_batch, kbatch) for the whole mesh
     all_es = []
+    batch_size = kpoint_batch(h.intra.shape[0],batch_size)
     for i0 in range(0,len(ks),batch_size): # loop over batches of kpoints
         kbatch = ks[i0:i0+batch_size]
         # peigh_bloch densifies every H(k): hk(k) is sparse for an
@@ -438,13 +459,13 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
         batches.append((es_batch,vs_batch,kbatch))
         all_es.append(es_batch.ravel())
     all_es = np.concatenate(all_es)
-    fermi = get_fermi_energy_T(all_es,filling,T=delta,fractional=True)
+    fermi = get_fermi_energy_T(all_es,filling,T=search_T,fractional=True)
     # the multiplets at the Fermi level share one occupation, see
     # group_degenerate_levels, and the Fermi level is found again on the
     # grouped energies, so the density matrix holds the filling exactly
     grouped = group_degenerate_levels(all_es,fermi,delta)
     if not np.array_equal(grouped,all_es):
-        fermi = get_fermi_energy_T(grouped,filling,T=delta,fractional=True)
+        fermi = get_fermi_energy_T(grouped,filling,T=search_T,fractional=True)
     outd = {d: np.zeros((n,n),dtype=np.complex128) for d in pairs}
     i0 = 0
     for es_batch,vs_batch,kbatch in batches:
@@ -456,7 +477,7 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
 
 
 def full_dm_accumulate_sparse_local_fermi(h,pairs,filling,lam,nk=10,
-        delta=delta_dm,batch_size=16,dense_fraction=0.01):
+        delta=delta_dm,batch_size=None,dense_fraction=0.01):
     """Sparse density matrix under a per-site local chemical potential
     (Lagrange multiplier) `lam`, for the Abrikosov-pseudofermion / hard
     local-occupation-constraint case (Savary & Balents, "Quantum Spin

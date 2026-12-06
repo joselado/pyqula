@@ -68,7 +68,9 @@ already reached once.
 - [`mean_field_survey.md`](mean_field_survey.md): the convergence check of the mean field, now
   per site (`mean_field_tolerance_probe.py`), and the speed of the loops: the default `mix`
   against the iteration count, why Anderson mixing finds the nonmagnetic saddle, and the
-  soft modes behind the examples that do not converge. Open: the one `tol` of the KPM loop.
+  soft modes behind the examples that do not converge, and the cost of one iteration (4 to
+  14 times cheaper on small cells). Open: the one `tol` of the KPM loop, the spin-block
+  diagonalization of a collinear state.
 - [`tetrahedron_density_matrix.md`](tetrahedron_density_matrix.md): the triangle and tetrahedron
   density matrix, and the qtci mean field on its weights. Built, BdG included.
   Open: the finite-T Fermi target, VJinteraction with the triangle, gapless paired shells.
