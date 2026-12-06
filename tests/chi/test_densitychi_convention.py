@@ -71,10 +71,13 @@ def _kernel_smallest_singular_value(h, a, q, w, delta):
     return np.min(np.abs(np.linalg.svd(m, compute_uv=False)))
 
 
-@pytest.mark.parametrize("q", [[0.5, 0., 0.]])
+@pytest.mark.parametrize("q", [[0.5, 0., 0.], [1./3., 0., 0.]])
 def test_the_charge_mode_of_the_hartree_bse_is_a_zero_of_the_kernel(q):
     """Spinful, with U and V1 together, so that both the U/2 onsite entry
-    and the per-bond V1 are checked. The spin modes of the exchange-only
+    and the per-bond V1 are checked. At q=1/2 every Bloch phase is real, so
+    V(q) = V(-q) and the sign of the phase of interaction_at_q is
+    invisible; at q=1/3 V(q) and V(-q) differ by 0.87 and only V(q) gives
+    the zero (with V(-q) the smallest singular value stays at 4e-2). The spin modes of the exchange-only
     BSE feel only -U/2 and stay close to the bare transitions for a small
     U, while the charge kernel U/2 + V(q) is large in the staggered channel,
     so the eigenvalue furthest from every bare transition is the charge

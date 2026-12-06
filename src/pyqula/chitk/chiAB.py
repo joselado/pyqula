@@ -10,21 +10,52 @@ from ..temperaturetk.defaults import kubo_temperature
 
 
 def chiAB(h,q=None,nk=60,**kwargs):
-    """Return the generalized response"""
+    """Return the generalized response at q, or for q=None the local one,
+    the mean over the q of the k-mesh"""
     if q is not None: # q point is provided
         return chiAB_q(h,q=q,nk=nk,**kwargs)
     else:
         qs = h.geometry.get_kmesh(nk=nk) # get the kmesh
-        if keywords.canonical(kwargs.get("integration","grid"),
-                _integrations)=="triangle" and \
-                kwargs.get("eigen",None) is None:
-            # every q of the mesh takes its bands at k+q from the same
-            # diagonalization of the k-mesh, done once on first use
-            from .simplexchi import MeshEigen
-            kwargs = dict(kwargs,eigen=MeshEigen(h,nk))
+        # every q of the mesh takes its bands at k+q from the same
+        # diagonalization of the k-mesh, done once on first use
+        kwargs = share_mesh_eigen(h,nk,kwargs)
         out = [chiAB_q(h,q=q,nk=nk,
                        **kwargs) for q in qs] # get all the k kpoints
         return out[0][0],np.mean([o[1] for o in out],axis=0)
+
+
+def takes_mesh_eigen(h,nk,kwargs):
+    """Whether chiAB_q with these keyword arguments takes eigen, a
+    chitk.simplexchi.MeshEigen of h and nk: integration="triangle", or the
+    grid sum on the CPU (imode="mesh", ij_mode="explicit", the Lorentzian
+    or the Mermin broadening), with nk one number"""
+    from .gridchi import scalar_nk
+    if scalar_nk(nk) is None: return False
+    if keywords.canonical(kwargs.get("integration","grid"),
+            _integrations)=="triangle": return True
+    if gpu.get_gpu(): return False
+    if kwargs.get("imode","mesh")!="mesh": return False
+    explicit = kwargs.get("pAs",None) is not None or \
+            kwargs.get("pBs",None) is not None or \
+            kwargs.get("projs",None) is not None or \
+            kwargs.get("ij_mode","explicit")=="explicit"
+    return explicit
+
+
+def share_mesh_eigen(h,nk,kwargs):
+    """kwargs with eigen, one MeshEigen of h and nk for every call that
+    shares it, when chiAB_q takes one (takes_mesh_eigen) and kwargs has
+    none yet; kwargs unchanged otherwise"""
+    if kwargs.get("eigen",None) is not None: return kwargs
+    if not takes_mesh_eigen(h,nk,kwargs): return kwargs
+    from .simplexchi import MeshEigen
+    from .gridchi import scalar_nk, cache_fits
+    triangle = keywords.canonical(kwargs.get("integration","grid"),
+            _integrations)=="triangle"
+    # the grid sum streams the mesh batch by batch when the cache of the
+    # whole mesh does not fit the memory budget (gridchi.cache_fits)
+    if not triangle and not cache_fits(h,nk): return kwargs
+    return dict(kwargs,eigen=MeshEigen(h,scalar_nk(nk)))
 
 
 def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
@@ -46,7 +77,9 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
        - nk: number of k-points for the integration
        - delta: imaginary part
        - T: temperature of the occupations, equal to delta when None
-         (the Kubo family of temperaturetk/defaults.py)
+         (the Kubo family of temperaturetk/defaults.py). T=0 takes step
+         occupations, so a degenerate pair has f'=0 and a metal at q=0
+         loses its Pauli term
        - A: first operator
        - B: second operator
        - projs: local projection operators
@@ -75,12 +108,14 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
          "double" on the CPU. The eigendecompositions stay in double
          either way, and the result is complex128 either way
        - eigen: a chitk.simplexchi.MeshEigen of h and nk, the
-         diagonalization of the k-mesh shared by the q on the mesh, which
-         chiAB and the local RPA response (chitk.rpa._local_rpa_response)
-         pass to every q of the local response (q=None) with
-         integration="triangle". Only integration="triangle" takes it, and
-         only a MeshEigen of this same h object, unchanged since it
-         diagonalized the mesh
+         diagonalization of the k-mesh shared by several q, which chiAB
+         and the local RPA response (chitk.rpa._local_rpa_response) pass
+         to every q of the local response (q=None), and the scans over a
+         q-path to every q of the path. The bands at k come from it, and
+         for a q on the mesh those at k+q too. integration="triangle"
+         takes it, and so does the grid sum on the CPU (imode="mesh",
+         ij_mode="explicit", nk one number); only a MeshEigen of this same
+         h object, unchanged since it diagonalized the mesh
        - occupations: None, or the temperaturetk.occupations.LoopOccupations
          of the mean-field loop that produced h, at T (the dressed spin
          responses of chitk.spinchi pass it). The eigenvalues at k and k+q
@@ -140,6 +175,13 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     q = _q_vector(q)
     integration = keywords.canonical(integration,_integrations) # any case
     broadening = keywords.canonical(broadening,_broadenings)
+    mode = keywords.canonical(mode,_modes)
+    if mode not in _modes:
+        raise ValueError("unknown mode '"+str(mode)+"' of the response "
+                "function; it must be one of "+str(get_mode_names()))
+    if T is not None and not T>=0.:
+        raise ValueError("the temperature T of the response function must "
+                "be zero (step occupations) or positive, got T="+str(T))
     if broadening not in _broadenings:
         raise ValueError("unknown broadening '"+str(broadening)+"' of the "
                 "response function; it must be one of "
@@ -156,6 +198,11 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
         raise ValueError("chi_prec must be 'single' or 'double', got "+repr(chi_prec))
     cdtype = np.complex64 if chi_prec=="single" else np.complex128
     temp = kubo_temperature(T,delta) # T=None is T=delta
+    if ij_mode=="accelerated" and mode!="matrix" and pAs is None and \
+            pBs is None and projs is None:
+        raise NotImplementedError("ij_mode='accelerated' gives the full "
+                "matrix of the 2x2 site blocks only, mode='matrix', got "
+                "mode='"+str(mode)+"'")
     hk = h.get_hk_gen() # get generator
     site_orbitals = None # the default site projectors, as orbital lists
     if pAs is None and pBs is None: # assume in put is A,B,projs
@@ -202,10 +249,13 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
                     "pyqula.gpu.set_gpu(False) and leave chi_prec unset")
         return _integrations[integration](h,q=q,energies=energies,nk=nk,
                 pAs=pAs,pBs=pBs,delta=delta,T=temp,mode=mode,eigen=eigen)
-    if eigen is not None:
+    if eigen is not None and (use_gpu or imode!="mesh" or
+            ij_mode!="explicit"):
         raise NotImplementedError("eigen, the shared diagonalization of "
-                "the mesh, is only taken by integration='triangle', got "
-                "integration='"+str(integration)+"'")
+                "the mesh, is taken by integration='triangle' and by the "
+                "grid sum on the CPU with imode='mesh' and "
+                "ij_mode='explicit', got imode='"+str(imode)+"', ij_mode='"
+                +str(ij_mode)+"'"+(" on the GPU" if use_gpu else ""))
     if chi_prec=="single" and not use_gpu and (mode!="matrix"
             or ij_mode!="explicit"): # (the GPU path has its own guard)
         raise NotImplementedError("chi_prec='single' is only implemented "
@@ -246,9 +296,8 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
             out = np.array([getAB(pi@A,pi@B) for pi in projs])
             return np.transpose(out,(1,0)) # return, first energy, then i
         else:
-            raise ValueError("unknown mode; the response function accepts "
-                    "'full', 'trace' and 'diagonal'")
-    ks = h.geometry.get_kmesh(nk=nk) # get the kmesh
+            raise ValueError("unknown mode '"+str(mode)+"' of the response "
+                    "function; it must be one of "+str(get_mode_names()))
     # call in parallel
     if imode=="mesh": # do a mesh
         if use_gpu: # device path, whole kmesh at once
@@ -266,6 +315,7 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
             # of those gives a dtype=object array that jax rejects, so
             # densify -- the same thing hk_matrix_batch does for the
             # numba paths
+            ks = h.geometry.get_kmesh(nk=nk) # get the kmesh
             hks1 = np.array([algebra.todense(hk(k)) for k in ks],
                     dtype=np.complex128) # H(k) over the mesh
             hks2 = np.array([algebra.todense(hk(np.array(k)+qv)) for k in ks],
@@ -276,11 +326,16 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
                                        occupations=occupations)
         elif ij_mode=="accelerated": # (maybe?) accelerated function
             parallel.set_num_threads() # set the number of threads
+            ks = h.geometry.get_kmesh(nk=nk) # get the kmesh
             out = chiAB_matrix_ksum(h,ks,q,energies,A,B,temp,delta,
                     occupations=occupations)
         elif ij_mode=="explicit": # explicit function, this is preferred
-            out = [getk(k) for k in ks] # call
-            out = np.mean(out,axis=0) # sum over kpoints
+            # the batched sum of chitk/gridchi.py, its bands from one
+            # diagonalization of the mesh (eigen, shared between calls)
+            from .gridchi import chi_grid
+            _,out = chi_grid(h,q,energies,nk,pAs,pBs,temp,delta,mode=mode,
+                    fdeg=_fdeg,cdtype=cdtype,occupations=occupations,
+                    eigen=eigen)
         else:
             raise ValueError("unknown ij_mode; the accepted ones are "
                     "'accelerated' and 'explicit'")
@@ -334,7 +389,7 @@ def _mermin(h,energies,q,nk,pAs,pBs,delta,T,A,B,projs,imode,ij_mode,
     """The Mermin response of chiAB_q(broadening="mermin"), see there"""
     from .. import gpu
     if integration!="grid" or imode!="mesh" or ij_mode!="explicit" or \
-            eigen is not None or gpu.get_gpu() or chi_prec not in [None,"double"]:
+            gpu.get_gpu() or chi_prec not in [None,"double"]:
         raise NotImplementedError("broadening='mermin' is built for "
                 "integration='grid', imode='mesh', ij_mode='explicit' in "
                 "double precision on the CPU, got integration='"
@@ -344,16 +399,13 @@ def _mermin(h,energies,q,nk,pAs,pBs,delta,T,A,B,projs,imode,ij_mode,
         raise NotImplementedError("broadening='mermin' takes the local "
                 "densities of the sites; pAs, pBs and projs are not "
                 "implemented with it")
-    if mode not in ["matrix","trace","diagonal"]:
-        raise ValueError("unknown mode '"+str(mode)+"'; the response "
-                "function accepts 'matrix', 'trace' and 'diagonal'")
     if not delta>0.:
         raise ValueError("broadening='mermin' needs a relaxation rate "
                 "delta>0, got delta="+str(delta))
     _require_conserved_density(h,A,B)
     T = kubo_temperature(T,delta) # as the Lorentzian response
     kw = dict(q=q,nk=nk,T=T,A=A,B=B,mode="matrix",chi_prec="double",
-            occupations=occupations)
+            occupations=occupations,eigen=eigen) # one mesh for both
     # the Lorentzian response at z = w - i*delta, degenerate pairs at zero
     (_,chiz) = chiAB_q(h,energies=energies,delta=delta,_fdeg=0.,**kw)
     # the exact static response: a delta far below every energy difference
@@ -406,6 +458,14 @@ _broadenings = {"lorentzian":None, # the Lindhard sum of chiAB_q itself
                 "mermin":_mermin}
 
 
+_modes = ("matrix","trace","diagonal") # what chiAB_q returns
+
+
+def get_mode_names():
+    """Accepted values of mode= of the response functions"""
+    return list(_modes)
+
+
 def get_broadening_names():
     """Accepted values of broadening= of the response functions"""
     return list(_broadenings)
@@ -431,6 +491,27 @@ PAIR_TOL = 1e-14 # a pair is skipped when |fac| < PAIR_TOL*delta, see below
 # the contribution: it dropped every degenerate pair with |f'| < 1e-2 at
 # any delta, and at delta = 0.1 every pair with |f_a - f_b| < 1e-3, which
 # biased the response of metals at T = 0.05 to 0.1 by up to 2e-3.
+
+
+@jit(nopython=True,cache=True)
+def fermi_jit(es,T):
+    """Fermi-Dirac occupations at temperature T in the tanh form, which
+    does not overflow at low temperature, and a step at zero energy for
+    T=0, the occupations of chitk/gridchi.py"""
+    out = np.zeros(es.shape[0])
+    for i in range(es.shape[0]):
+        if T<=0.:
+            if es[i]<0.: out[i] = 1.0
+        else: out[i] = 0.5*(1. - np.tanh(0.5*es[i]/T))
+    return out
+
+
+@jit(nopython=True,cache=True)
+def inverse_temperature(T):
+    """1/T, and zero for T=0: with step occupations every f(1-f) of
+    lindhard_pair is zero, so f' = 0 there"""
+    if T<=0.: return 0.
+    return 1./T
 
 
 @jit(nopython=True,cache=True)
@@ -480,13 +561,13 @@ def chiAB_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta,fdeg=1.0):
     """Compute the response function for a single (A,B) operator pair.
     A and B are expected to be local operators, like Sz in site 0"""
     cutoff = PAIR_TOL*delta # below it the pair contributes nothing
-    beta = 1./T # thermal broadening
+    beta = inverse_temperature(T) # thermal broadening
     out  = np.zeros(omegas.shape[0],dtype=np.complex128) # initialize
     n = len(ws1) # number of wavefunctions
     Aws2 = (A@ws2.T).T #[A@w for w in ws2] # compute all matrix elements
     Bws1 = (B@ws1.T).T #[B@w for w in ws1] # compute all matrix elements
-    occs1 = 1./(1. + np.exp(beta*es1)) # occupations
-    occs2 = 1./(1. + np.exp(beta*es2)) # occupations
+    occs1 = fermi_jit(es1,T) # occupations
+    occs2 = fermi_jit(es2,T) # occupations
     for i in range(n): # loop over wavefunctions
         oi = occs1[i] # first occupation
         for j in range(n): # loop over wavefunctions
@@ -537,10 +618,10 @@ def chiAB_weights_jit(es1,es2,omegas,S,T,delta,fdeg=1.0):
     """The Lindhard sum of chiAB_jit with the product of the two matrix
     elements of the pair (i,j) given as S[i,j]"""
     cutoff = PAIR_TOL*delta # below it the pair contributes nothing
-    beta = 1./T # thermal broadening
+    beta = inverse_temperature(T) # thermal broadening
     out  = np.zeros(omegas.shape[0],dtype=np.complex128) # initialize
-    occs1 = 1./(1. + np.exp(beta*es1)) # occupations
-    occs2 = 1./(1. + np.exp(beta*es2)) # occupations
+    occs1 = fermi_jit(es1,T) # occupations
+    occs2 = fermi_jit(es2,T) # occupations
     for i in range(len(es1)): # loop over wavefunctions
         oi = occs1[i] # first occupation
         for j in range(len(es2)): # loop over wavefunctions
@@ -552,50 +633,26 @@ def chiAB_weights_jit(es1,es2,omegas,S,T,delta,fdeg=1.0):
     return out
 
 
-@jit(nopython=True,parallel=True,cache=True)
 def chiAB_matrix(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,fdeg=1.0):
-    """Compute the full ChiAB matrix.
-    A naive implementation calls chiAB_jit once per (i,j) pair of
-    operators, which recomputes the O(n^3) Ai@ws2.T/Bj@ws1.T transforms
-    from scratch for every pair even though the former only depends on i
-    and the latter only on j. Precomputing those transforms once per row
-    and once per column operator (instead of once per pair) turns this
-    from an O(ni*nj*n^3) computation into O((ni+nj)*n^3 + ni*nj*n^2).
-
-    The precision of the contraction follows ws1/Ais (complex64 or
-    complex128, all three must match). The energy denominators are formed
-    in double precision and only then rounded, since es1-es2-omega is a
-    near-cancellation right where the response is large."""
-    ni = len(Ais) # number of row operators
-    nj = len(Bjs) # number of column operators
-    n = len(ws1) # number of wavefunctions
-    cutoff = PAIR_TOL*delta # below it the pair contributes nothing
-    beta = 1./temp # thermal broadening
-    occs1 = 1./(1. + np.exp(beta*es1)) # occupations
-    occs2 = 1./(1. + np.exp(beta*es2)) # occupations
-    cws1 = np.conjugate(ws1)
-    cws2 = np.conjugate(ws2)
-    ws1T = ws1.T
-    ws2T = ws2.T
-    MA = np.zeros((ni,n,n),dtype=ws1.dtype) # <a|Ai|b>, per row operator
-    for i in prange(ni):
-        MA[i] = cws1@(Ais[i]@ws2T)
-    MB = np.zeros((nj,n,n),dtype=ws1.dtype) # <b|Bj|a>, per column operator
-    for j in prange(nj):
-        MB[j] = cws2@(Bjs[j]@ws1T)
-    out = np.zeros((ni,nj,len(energies)),dtype=ws1.dtype) # initialize
-    for i in prange(ni): # loop over rows of the matrix
-        for a in range(n): # loop over wavefunctions of ws1
-            oa = occs1[a] # first occupation
-            for b in range(n): # loop over wavefunctions of ws2
-                fac0,de = lindhard_pair(es1[a],es2[b],oa,occs2[b],beta,delta,fdeg)
-                if np.abs(fac0)<cutoff: continue # skip contribution if too small
-                denom = (fac0*(1./(de - energies + 1j*delta))
-                         ).astype(ws1.dtype)
-                MAiab = MA[i,a,b]
-                for j in range(nj): # loop over columns of the matrix
-                    out[i,j,:] += MAiab*MB[j,b,a]*denom
-    return np.transpose(out,(2,0,1)) # return transposed, first energy, then ij
+    """The full chiAB matrix at one k-point, (nomega,ni,nj): the Lindhard
+    sum of the states ws1 (at k, as rows, energies es1) and ws2 (at k+q)
+    for the operators Ais[i] and Bjs[j]. The batched sum of
+    chitk/gridchi.py over a single k-point, which chiAB_q runs over the
+    whole mesh at once. The precision of the contraction follows ws1
+    (complex64 or complex128); the energy denominators are formed in double
+    precision and only then rounded, since es1-es2-omega is a
+    near-cancellation right where the response is large"""
+    from . import gridchi
+    cdtype = np.complex64 if np.asarray(ws1).dtype==np.complex64 \
+            else np.complex128
+    U1 = np.asarray(ws1,dtype=np.complex128).T[None] # columns
+    U2 = np.asarray(ws2,dtype=np.complex128).T[None]
+    E1 = np.asarray(es1,dtype=np.float64)[None]
+    E2 = np.asarray(es2,dtype=np.float64)[None]
+    out = gridchi.kernel(U1,E1,U2,E2,np.asarray(energies,dtype=np.float64),
+            gridchi.operator_rows(Ais),gridchi.operator_rows(Bjs),
+            temp,delta,fdeg=fdeg,cdtype=cdtype)
+    return out.astype(cdtype)
 
 
 @jit(nopython=True,cache=True)
@@ -611,7 +668,7 @@ def chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta):
     outm = np.zeros((ni,nj,len(omegas)),dtype=np.complex128) # initialize
     # now do the loop over wavefunctions
     cutoff = PAIR_TOL*delta # below it the pair contributes nothing
-    beta = 1./T # thermal broadening
+    beta = inverse_temperature(T) # thermal broadening
     n = len(ws1) # number of wavefunctions
     Aws2 = (A@ws2.T).T # compute all the applied wavefunctions
     Bws1 = (B@ws1.T).T # compute all the applied wavefunctions 
@@ -621,8 +678,8 @@ def chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta):
     # than 1/(1+exp(beta*E)), which chiAB_jit uses) is kept because it does
     # not overflow at low temperature -- chitk/chijax._occupations writes
     # the same expression.
-    occs1 = 0.5*(1. - np.tanh(0.5*beta*es1)) # occupations
-    occs2 = 0.5*(1. - np.tanh(0.5*beta*es2)) # occupations
+    occs1 = fermi_jit(es1,T) # occupations, a step at T=0
+    occs2 = fermi_jit(es2,T) # occupations
     for i in range(n): # loop over wavefunctions
         oi = occs1[i] # first occupation
         for j in range(n): # loop over wavefunctions

@@ -25,9 +25,11 @@ def interaction_at_q(V,h,q):
     point (q=0), under which every dict reduces to the plain sum of its
     matrices. The RPA response functions (chi_AB_RPA, chi_ops_RPA) never
     reach here with q=None: their local response dresses every q of the
-    mesh on its own, see _local_rpa_response. The pole finders below do,
-    and a pole is a per-q quantity, so q=None there is the kernel of the
-    averaged bare response at the Gamma point, as it always was."""
+    mesh on its own, see _local_rpa_response. The pole finders below do:
+    with q=None their kernel is 1 - V(Gamma) chi0_loc, with chi0_loc the
+    bare response averaged over the q of the k-mesh, as it always was.
+    That is not the kernel of the Gamma point, chi0(q=0) differs from
+    chi0_loc, so pass q=[0,0,0] for the modes at Gamma."""
     if V is None: return None
     if isinstance(V,MultiHopping): V = V.get_dict()
     if isinstance(V,dict):
@@ -59,15 +61,14 @@ def _local_rpa_response(h,f,**kwargs):
     nk=1 have a single q-point and are unchanged.
 
     f is called as f(q, **kw), with kw the keyword arguments of the bare
-    response. With integration="triangle" kw carries one
-    chitk.simplexchi.MeshEigen, so every q of the mesh takes its bands
-    from a single diagonalization of the k-mesh, as in chiAB."""
+    response. kw carries one chitk.simplexchi.MeshEigen whenever the bare
+    response takes it (chiAB.share_mesh_eigen), so every q of the mesh
+    takes its bands from a single diagonalization of the k-mesh, as in
+    chiAB."""
+    from .chiAB import share_mesh_eigen
     nk = kwargs.get("nk",60)
     qs = h.geometry.get_kmesh(nk=nk) # chiAB's own mesh
-    if kwargs.get("integration","grid")=="triangle" and \
-            kwargs.get("eigen",None) is None:
-        from .simplexchi import MeshEigen
-        kwargs = dict(kwargs,eigen=MeshEigen(h,nk))
+    kwargs = share_mesh_eigen(h,nk,kwargs)
     out = [f(q,**kwargs) for q in qs] # dressed at every q
     return out[0][0],np.mean([o[1] for o in out],axis=0)
 
@@ -178,12 +179,6 @@ def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     return es,np.array(chis_rpa)
 
 
-
-
-def chi_AB_RPA_scf(scf):
-    """Return the RPA response function for an SCF object"""
-    return chi_AB_RPA(scf.hamiltonian,scf.v) # scf.v is a hopping dict,
-                                              # Fourier transformed by chi_AB_RPA
 
 
 def _track_eigenvalue_branches(eigs):
@@ -304,8 +299,12 @@ def rpa_kernel_poles(h,V=None,q=None,**kwargs):
     """Return the poles of the generic RPA kernel 1 - V(q)*chi(q,omega), i.e.
     the frequencies at which chi_RPA = chi@(1-V*chi)^-1 diverges (collective
     modes/instabilities). A and B are forwarded through kwargs exactly
-    as in chi_AB_RPA (defaulting to the charge channel and q=0 if not
-    given). V can be a plain matrix (q-independent, onsite-only) or a
+    as in chi_AB_RPA (defaulting to the charge channel if not given).
+    q=None is not the Gamma point: the kernel is then 1 - V(Gamma) chi0_loc,
+    chi0_loc the bare response averaged over the q of the k-mesh (on a
+    gapped two-site chain at nk=20 the off-diagonal entry of chi0 at w=0
+    is 0.057 there and 0.155 at Gamma), so pass q=[0,0,0] for the modes at
+    Gamma; for a 0d Hamiltonian, or nk=1, the two are the same. V can be a plain matrix (q-independent, onsite-only) or a
     real-space hopping dict/MultiHopping with support beyond (0,0,0) --
     see interaction_at_q for how the latter is turned into V(q) at this
     same q. Returns an (npoles,2) array: [frequency, residual imaginary
@@ -325,7 +324,9 @@ def rpa_kernel_poles_ops(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     passed in (see build_ops_projectors) to reuse a q-independent operator
     tensor across many calls at different q, instead of rebuilding it from
     ops every time. As in rpa_kernel_poles, w=0 is added to a grid that
-    starts above zero, so the Goldstone mode is found at about delta."""
+    starts above zero, so the Goldstone mode is found at about delta, and
+    q=None is the averaged bare response with V(Gamma), not the Gamma
+    point; pass q=[0,0,0] for that."""
     es,chis = _chi_ops_matrix_vectorized(h,ops=ops,pAs=pAs,pBs=pBs,q=q,
                                          **_scan_from_zero(kwargs))
     Vq = interaction_at_q(V,h,q) if V is not None else None
@@ -339,7 +340,8 @@ def rpa_kernel_ops(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     rather than only the interpolated pole locations
     _poles_from_chi_matrix extracts from them. Useful e.g. to inspect
     np.linalg.eigvals(kernels[i]) directly at a single frequency, instead
-    of scanning a frequency grid for zero crossings."""
+    of scanning a frequency grid for zero crossings. q=None is the
+    averaged bare response with V(Gamma), as in rpa_kernel_poles."""
     es,chis = _chi_ops_matrix_vectorized(h,ops=ops,pAs=pAs,pBs=pBs,q=q,**kwargs)
     Vq = interaction_at_q(V,h,q) if V is not None else None
     if Vq is None: raise ValueError("V (interaction matrix) is required "

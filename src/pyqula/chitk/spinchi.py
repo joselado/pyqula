@@ -166,6 +166,11 @@ def _pair_route_response(H,ops,opsB,**kwargs):
     if q is not None:
         return pair_chi_rpa(H,q=q,ops=ops,opsB=opsB,**kw)
     qs = H.geometry.get_kmesh(nk=kw["nk"])
+    # one diagonalization of the mesh for every q, all of them on the mesh
+    from .gridchi import scalar_nk, cache_fits
+    if cache_fits(H,kw["nk"]) and not gpu.get_gpu(): # within the budget
+        from .simplexchi import MeshEigen
+        kw = dict(kw,eigen=MeshEigen(H,scalar_nk(kw["nk"])))
     chis = [pair_chi_rpa(H,q=qi,ops=ops,opsB=opsB,**kw)[1] for qi in qs]
     return np.array(kw["energies"],dtype=np.float64),np.mean(chis,axis=0)
 
@@ -544,6 +549,20 @@ def _map_over_q(f,qpath,**kwargs):
     return parallel.pcall(f,qpath) # CPU path, as before
 
 
+def _path_kwargs(H,kwargs):
+    """kwargs of a scan over a q-path of the site-basis response, with
+    eigen, one diagonalization of the k-mesh for the k side of every q
+    (chitk.gridchi.path_eigen), when the response takes it"""
+    from .chiAB import takes_mesh_eigen
+    from .gridchi import path_eigen
+    if kwargs.get("eigen",None) is not None: return kwargs
+    nk = kwargs.get("nk",60)
+    if not takes_mesh_eigen(H,nk,kwargs): return kwargs
+    eigen = path_eigen(H,nk)
+    if eigen is None: return kwargs
+    return dict(kwargs,eigen=eigen)
+
+
 def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     """Return the magnon bands: the poles of the full spin RPA kernel
     (the same Sx,Sy,Sz channel used by spinchi_full/get_iets_ldos), scanned
@@ -593,6 +612,7 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     pAs,pBs = build_ops_projectors(H,Ss)
     from ..klist import get_qpath
     qpath = get_qpath(H.geometry,qpath,nq,write=write) # the q-path
+    kwargs = _path_kwargs(H,kwargs) # the bands at k, once for the path
     def f(q):
         return rpa_kernel_poles_ops(H,V=U,pAs=pAs,pBs=pBs,q=q,**kwargs)
     outs = _map_over_q(f,qpath,**kwargs) # compute the poles at every q
@@ -636,6 +656,9 @@ def get_qdos_iets(H,energies=np.linspace(0.,1.,100),
                   qpath=None,nq=None,
                   nk=10,delta=1e-2,write=None,**kwargs):
     """Return the momentum-resolved spin respose function"""
+    if not (kwargs.get("RPA",True) and _use_pair_basis(H)): # site basis
+        kwargs = _path_kwargs(H,dict(kwargs,nk=nk)) # bands at k, once
+        kwargs.pop("nk")
     def f(q):
         return H.get_spinchi_full(q=q,nk=nk,energies=energies,
                                 delta=delta,**kwargs)

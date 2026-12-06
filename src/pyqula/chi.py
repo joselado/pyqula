@@ -112,7 +112,10 @@ def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7):
 
 def chargechi_reciprocal(h,i=None,
         es=np.linspace(-4.,4.,200),delta=1e-3,write=None,**kwargs):
-    """Return the charge susceptibility in reciprocal space"""
+    """Return the charge susceptibility in reciprocal space: the response
+    of the density of every site to the density of the site i (the
+    central one when None), all the orbitals of a site summed (both spins
+    of a spinful Hamiltonian), Fourier transformed along x"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=0:
         raise ValueError("the reciprocal-space charge susceptibility is only "
@@ -121,14 +124,22 @@ def chargechi_reciprocal(h,i=None,
     # the correlators of the site i with every site; i was resolved and
     # then not passed, so this was the row of site 0 whatever i was. The
     # interpolation that followed evaluated on the points it was built
-    # on, a no-op, and is gone. The transform runs along x, so the sites
-    # are put in the order of their x coordinate first (a chain whose
-    # sites are already in that order is unchanged), keeping the orbitals
-    # of each site together; it assumes evenly spaced sites, as in a chain
-    cs = chargechi_row(h,i=i,es=es,delta=delta,**kwargs)
-    norb = len(cs)//len(h.geometry.r) # orbitals per site
+    # on, a no-op, and is gone. i is a site, and chargechi_row takes an
+    # orbital, so the rows of the orbitals of site i are summed, and so
+    # are the orbitals of every other site: a spinful chain used the site
+    # index as an orbital one, and transformed over its 2N orbitals as if
+    # they were 2N positions. The transform runs along x, so the sites are
+    # put in the order of their x coordinate first (a chain whose sites
+    # are already in that order is unchanged); it assumes evenly spaced
+    # sites, as in a chain
+    nsite = len(h.geometry.r)
+    norb = h.intra.shape[0]//nsite # orbitals per site
+    cs = 0.
+    for o in range(norb): # the density of site i, every orbital of it
+        cs = cs + chargechi_row(h,i=norb*i+o,es=es,delta=delta,**kwargs)
+    cs = cs.reshape(nsite,norb,-1).sum(axis=1) # the density of every site
     sites = np.argsort(h.geometry.r[:,0],kind="stable")
-    cs = cs[(norb*sites[:,None] + np.arange(norb)[None,:]).reshape(-1)]
+    cs = cs[sites]
     freq = np.fft.fftfreq(len(cs[:,0])) # get the frequencies
     # perform the fourier transform
     fcs = np.array([np.fft.fft(ic) for ic in cs.T])
@@ -151,13 +162,6 @@ def chiAB_trace(h,**kwargs):
     return chiAB(h,mode="trace",**kwargs)
 
 
-
-
-def chiABmap(h,energies=np.linspace(-3.0,3.0,100),nq=30,
-                qpath=None,**kwargs):
-    """Return the map for the response function"""
-    if qpath is None: qpath = h.geometry.get_default_kpath(nk=nq)
-    return None
 
 
 # accelerated function to compute AB response

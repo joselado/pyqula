@@ -75,11 +75,11 @@ PAIR_PAD_QUANTUM = 2048 # pad the gathered pair list up to a multiple of
 
 
 def _occupations(es,temp):
-    """Fermi occupations, mathematically identical to chiAB.chiAB_matrix's
-    1/(1+exp(beta*e)) but written with tanh, which does not overflow at low
-    temperature (chiAB_full_matrix_jit already uses the tanh form)."""
-    beta = 1./temp
-    return 0.5*(1. - np.tanh(0.5*beta*np.asarray(es)))
+    """Fermi occupations in the tanh form, which does not overflow at low
+    temperature, and a step at zero energy for temp=0, the occupations of
+    chitk/gridchi.py"""
+    from .gridchi import occupations
+    return occupations(es,temp)
 
 
 def _pair_factors(es1,es2,temp,delta):
@@ -95,7 +95,8 @@ def _pair_factors(es1,es2,temp,delta):
     fac = (o1[:,None] - o2[None,:]).astype(np.complex128) # (n,n)
     dE = np.asarray(es1)[:,None] - np.asarray(es2)[None,:] # (n,n)
     deg = np.abs(dE) < DEGENERATE_TOL # degenerate pairs
-    fprime = -(1./temp)*o1*(1.-o1) # derivative of the Fermi function
+    # derivative of the Fermi function, zero for the step of temp=0
+    fprime = -o1*(1.-o1)/temp if temp>0. else np.zeros(o1.shape)
     fac[deg] = (1j*delta*np.broadcast_to(fprime[:,None],fac.shape))[deg]
     dE[deg] = 0.
     return fac,dE

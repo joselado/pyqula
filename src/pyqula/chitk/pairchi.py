@@ -263,7 +263,7 @@ def pair_factors(e1, e2, f1, f2, fp1, delta):
 
 
 def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
-              chi_prec=None):
+              chi_prec=None, eigen=None):
     """Return the non-interacting response in the pair basis, shape
     (npair,npair,nomega), chi0_{P,P'} = <<A_P ; A_P'^dag>>. T is the
     temperature of the occupations. T=None is the temperature the
@@ -298,7 +298,14 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
     through its energies(), snapped to the multiplets of the loop, so the
     rounding of H does not move the occupation of that level by 1e-15/T.
     A step, T=0 or T=None without a loop temperature, cannot hold such a
-    level, whose Curie term f(1-f)/T it misses, and raises a ValueError."""
+    level, whose Curie term f(1-f)/T it misses, and raises a ValueError.
+
+    eigen is a chitk.simplexchi.MeshEigen of h and nk, the diagonalization
+    of the k-mesh that several q share (the local response, a q-path), as
+    in chitk.chiAB.chiAB_q. The bands at k come from it, and for a q on
+    the mesh those at k+q too. When None, one is built for this call, so a
+    q on the mesh still diagonalizes the mesh once. The device path does
+    not take it."""
     chi_prec = _chi_prec(chi_prec)
     T = mean_field_temperature(h, T, None) # before the copies below
     from ..temperaturetk.occupations import (loop_occupations,
@@ -313,6 +320,8 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
     energies = np.array(energies, dtype=np.float64)
     if q is None: q = [0., 0., 0.]
     q = np.array(q, dtype=np.float64)
+    q = np.concatenate([q.ravel(), np.zeros(3)])[:3] # three components
+    h0 = h # the object a MeshEigen belongs to
     h = h.get_multicell().get_dense()
     hk = h.get_hk_gen()
     g = h.geometry
@@ -343,30 +352,35 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
     acc = np.zeros((len(energies), len(pairs), len(pairs)),
                    dtype=np.complex128) # (w,P,P'), see _accumulate
     terms, size = [], 0 # band pairs gathered, from one or more k-points
-    for k in ks:
-        k = np.array(k, dtype=np.float64)
-        e1, w1 = algebra.eigh(hk(k))
-        e2, w2 = algebra.eigh(hk(k + q))
+    # the bands at k from one diagonalization of the mesh, shared through
+    # eigen, and at k+q from the same one for a q on the mesh
+    from .gridchi import mesh_bands, mesh_points
+    ks = mesh_points(h0, nk)
+    nkp, batches = mesh_bands(h0, q, nk, eigen=eigen)
+    for i0, E1, U1, E2, U2 in batches():
         if ref is not None: # the levels of the loop
-            e1, e2 = ref.energies(e1, T), ref.energies(e2, T)
-        u1 = np.array(w1.T, dtype=np.complex128)
-        u2 = np.array(w2.T, dtype=np.complex128)
-        # the pair operator carries exp(2 pi i (k+q).R), the same Bloch
-        # convention the Hamiltonian's own hoppings use
-        phase = np.array([g.bloch_phase(d, k + q) for d in ds],
-                         dtype=np.complex128)
-        f1 = _occupations(e1, T)
-        for t in _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta, f1,
-                                  _occupations(e2, T),
-                                  _fermi_derivative(f1, T)):
-            terms.append(t)
-            size += len(t[0])
-            if size >= _chunk_size(len(pairs)): # enough for one call
-                _accumulate(acc, terms, energies, delta)
-                terms, size = [], 0
+            E1, E2 = ref.energies(E1, T), ref.energies(E2, T)
+        for c in range(len(U1)):
+            k = ks[i0 + c]
+            e1, e2 = E1[c], E2[c]
+            u1 = np.array(np.transpose(U1[c]), dtype=np.complex128)
+            u2 = np.array(np.transpose(U2[c]), dtype=np.complex128)
+            # the pair operator carries exp(2 pi i (k+q).R), the same Bloch
+            # convention the Hamiltonian's own hoppings use
+            phase = np.array([g.bloch_phase(d, k + q) for d in ds],
+                             dtype=np.complex128)
+            f1 = _occupations(e1, T)
+            for t in _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta,
+                                      f1, _occupations(e2, T),
+                                      _fermi_derivative(f1, T)):
+                terms.append(t)
+                size += len(t[0])
+                if size >= _chunk_size(len(pairs)): # enough for one call
+                    _accumulate(acc, terms, energies, delta)
+                    terms, size = [], 0
     if terms: _accumulate(acc, terms, energies, delta)
     # back to the (P,P',w) order of the return value
-    acc /= len(ks) # in place, the accumulator is the largest array here
+    acc /= nkp # in place, the accumulator is the largest array here
     return np.ascontiguousarray(acc.transpose(1, 2, 0))
 
 
@@ -520,7 +534,7 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
 
 def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
                  component=None, T=None, ops=None, opsB=None,
-                 chi_prec=None):
+                 chi_prec=None, eigen=None):
     """Return (energies,chi): the RPA-dressed SPIN response, one 3N x 3N
     tensor per frequency in the (Sx,Sy,Sz) x site convention
     chitk.spinchi.spinchi_full uses, so the two are directly comparable.
@@ -545,7 +559,8 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     W defaults to the interaction the mean field was converged with
     (bsetk.interaction's bare_interaction, factor of two included), so
     this is time-dependent Hartree-Fock on top of Hartree-Fock -- the same
-    self-consistent choice bsetk/spinflip.py makes."""
+    self-consistent choice bsetk/spinflip.py makes. eigen, the
+    diagonalization of the mesh shared between calls, as in pair_chi0."""
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     if ops is None:
@@ -574,7 +589,7 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
         K = K2
         index = {p: n for n, p in enumerate(pairs)}
     chi0 = pair_chi0(h, pairs, q=q, energies=energies, delta=delta, nk=nk,
-                     T=T, chi_prec=chi_prec)
+                     T=T, chi_prec=chi_prec, eigen=eigen)
     iden = np.identity(len(pairs), dtype=np.complex128)
     nop = len(ops)
     L = np.zeros((nop*nsite, len(pairs)), dtype=np.complex128)
@@ -732,7 +747,7 @@ def _channel_pairs(h, pairs, K, channel, nk=20, T=None, tol=1e-10):
 
 
 def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
-                   T=None, chi_prec=None, channel="acoustic"):
+                   T=None, chi_prec=None, channel="acoustic", eigen=None):
     """Return the poles of the pair-basis ladder: the frequencies where an
     eigenvalue of 1 + K chi0 crosses zero, i.e. the magnons. Same
     (npoles,2) [frequency, residual imaginary part] convention as
@@ -771,7 +786,9 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     state at Q=(0.01,0.01), 0.11730 against 0.11728 at delta=1e-2, where
     TDHF gives 0.11685). So when the grid starts
     above zero, w=0 is added to the scan, and the Goldstone mode is
-    reported at about delta whenever the grid starts below that."""
+    reported at about delta whenever the grid starts below that. eigen,
+    the diagonalization of the mesh shared between calls, as in
+    pair_chi0."""
     from .rpa import _track_eigenvalue_branches, _zero_crossings
     channel = _check_channel(channel) # before any work
     if energies is None: energies = np.linspace(-1., 1., 100)
@@ -780,7 +797,7 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
     keep = _channel_pairs(h, pairs, K, channel, nk=nk, T=T)
     chi0 = pair_chi0(h, [pairs[i] for i in keep], q=q, energies=es,
-                     delta=delta, nk=nk, T=T, chi_prec=chi_prec)
+                     delta=delta, nk=nk, T=T, chi_prec=chi_prec, eigen=eigen)
     K = K[np.ix_(keep, keep)]
     iden = np.identity(len(keep), dtype=np.complex128)
     raw = np.array([np.linalg.eigvals(iden + K@chi0[:, :, w])
@@ -815,6 +832,10 @@ def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
     if "channel" in kwargs: # refused here, before any q-point is solved
         kwargs["channel"] = _check_channel(kwargs["channel"])
     qpath = get_qpath(h.geometry, qpath, nq, write=write)
+    # the bands at k are the same at every q of the path, diagonalized once
+    from .gridchi import path_eigen
+    if kwargs.get("eigen", None) is None:
+        kwargs = dict(kwargs, eigen=path_eigen(h, kwargs.get("nk", 20)))
     def f(q): return pair_rpa_poles(h, q=q, **kwargs)
     # serially under pyqula.gpu.set_gpu(True): with a single device,
     # pcall's worker processes are contention rather than parallelism

@@ -107,11 +107,12 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,qpath=None,nq=None,
     have different numbers of poles, so all three are flat 1D arrays. rcut
     is the range of Vr, as in Vinteraction."""
     from .rpa import rpa_kernel_poles
-    from .spinchi import _map_over_q
+    from .spinchi import _map_over_q, _path_kwargs
     h1 = h.get_multicell().get_dense()
     v = _density_v(h1,V1,V2,V3,U,Vr,rcut=rcut)
     from ..klist import get_qpath
     qpath = get_qpath(h1.geometry,qpath,nq,write=write) # the q-path
+    kwargs = _path_kwargs(h1,kwargs) # the bands at k, once for the path
     def f(q):
         return rpa_kernel_poles(h1,V=v,q=q,**kwargs)
     outs = _map_over_q(f,qpath,**kwargs) # compute the poles at every q
