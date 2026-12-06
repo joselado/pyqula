@@ -641,6 +641,130 @@ supercell, within 10%):
 So the gain is large where calls dominated, the small cells with many k-points, and small
 where the diagonalization itself dominates. On the island and the large supercells the
 iteration is now eigh plus the density matrix, and only a cheaper diagonalization helps
-there. Open: a collinear state is block diagonal in spin, and two blocks of dimension N
-cost about a quarter of one of dimension 2N. The design of that route was asked of Fable
-and is not built.
+there. A collinear state is block diagonal in spin, and two blocks of dimension N cost
+about a quarter of one of dimension 2N. This is built as `collinear=True`, see the next
+section.
+
+## The collinear loop, 6 December 2026
+
+In a spinful loop H(k) has dimension 2N, with the index 2i+s. When every spin is along z
+and nothing flips a spin, H(k) has no entry between an even and an odd index, so it is one
+matrix per spin. We asked whether the loop should use this, and how.
+
+**The prototype.** The route was first put in from outside the library, in place of
+`peigh_bloch` and of `full_dm_accumulate_sparse_with_fermi`, with an automatic rule: take
+the blocks when the spin-flip block of H(k) is below 1e-12. On the same Hamiltonian the
+block density matrix is the full one to 1e-15 to 3e-15, on islands of 64, 144 and 1296
+states at half filling, at one electron less, at 0.37 electron less and at filling 0.3.
+With one electron less the Fermi level sits in a level that is degenerate between up and
+down. The full diagonalization mixes the two spins inside such pairs completely, an
+eigenvector has 0.49 of its weight on the other spin, and the density matrix is still the
+same, because `group_degenerate_levels` gives the pair one occupation. The Fermi level
+agrees to 9e-16: the spectrum of H(k) is the union of the two blocks, and the search only
+sorts and sums the pooled energies. A loop that stays collinear gives the same mean field
+to 4e-15 in the same number of iterations (79 on the 1296-state island, 100 on the 6x6
+supercell, 65 with V1=0.5, 73 with J1=1).
+
+**The dynamics is what differs.** The block density matrix has exactly no entry between
+the spins, so a collinear guess can never leave the collinear states. The full route
+leaves a rounding of 1e-16 there, and an unstable collinear state amplifies it.
+
+- Honeycomb cell, U=3, a field 0.6 along z, `mf="antiferro"`, nk=10. At `tol=1e-8` the
+  full route goes in 289 iterations to moments of 0.55 in the plane, canted by 0.30 along
+  the field, E=-1.82764. The block route stops in 201 at a state with no antiferromagnetic
+  order and a moment of 0.12 per site, E=-1.69632. At the default `tol=1e-5` both stop at
+  this second state after 107 iterations, so the escape of the full route is not reliable
+  either. In a field of 0.3 both stay collinear down to `tol=1e-8`.
+- Islands at filling 0.3 from `mf="antiferro"`, U=2: after 60 iterations the full route
+  has a spin-flip density matrix of 5e-2 on 144 states and 4e-3 on 1296.
+- A 72-state island with one electron less than half filling, `tol=1e-8`: the full route
+  does not converge in 1000 iterations, and the block route converges in 384, 4e-9 lower
+  in energy.
+
+From a random guess the automatic rule never fires. With U alone the moment ends along a
+random axis (the spin-flip block of H is 0.4 at convergence), with a Kane-Mele term in the
+plane (0.9), in a field along z it flops (1.0), and with an Ising J1z=1 the block decays
+only to 1.7e-9 when the loop stops at `tol=1e-5`. Along a collinear loop of the full route
+the block is exactly zero only at the first call, and 5e-17 to 2e-15 after it (2e-15 with
+J1, from the x and y rotations), so an exact-zero rule would not work. With the automatic
+rule patched in, the 183 tests of `tests/scf`, `tests/magnon`, `tests/ultracell` and
+`tests/kondolattice` that use no KPM, jax, qtci or simplex all pass, so the suite does not
+see the change of the dynamics.
+
+**Decided.** The block route can converge to a state that plain mixing leaves, which is
+the objection to Anderson mixing above. So the maintainer chose a declared restriction:
+`collinear=True` on `get_mean_field_hamiltonian` (the `VJinteraction` engine), default
+off. The automatic rule is not built.
+
+**What is built.** `htk/eigenvectors.py` has `spin_flip_norm`, `require_spin_blocks`,
+`peigh_spin_blocks` and `peigh_bloch_spin_blocks`. The two spins go through
+`parallel_diagonalization` as one stack of 2nk matrices, so an exactly real H(k) takes the
+real driver too. `full_dm_accumulate_sparse_with_fermi`, `full_dm_accumulate_sparse` and
+the per-site one take `collinear=`. They pool the energies of the two spins for the Fermi
+search and for the grouping, and run the density-matrix kernels once per spin on the views
+`outd[d][s::2,s::2]`, with the pairs of that spin. `_run_anisotropic_scf` hands the keyword
+down, checks the Hamiltonian and the guess before the loop, and draws the random guess with
+no spin-flip entry. A Nambu or non-Hermitian Hamiltonian, `"kpm"`, `"ultracell"`,
+`use_jax=True` and the device raise `NotImplementedError`. `Vinteraction` does not take the
+keyword: a spinful Hamiltonian with `integration="ed"` always goes to `VJinteraction`, and
+its other integrations do not diagonalize H(k) as a stack.
+
+The threshold is `limits.degeneracy_tolerance`, 1e-12, the same number that
+`group_degenerate_levels` uses. The test is the Frobenius norm of the spin-flip entries of
+H(k), the largest over the k-points, against 1e-12 times max(1, largest |entry|). The
+Frobenius norm bounds the spectral norm, so by Weyl a block below the threshold moves no
+level by more than the threshold. Above it the loop raises a `ValueError`, at every
+diagonalization, so a callback or a constraint that brings a spin-flip entry is caught
+too. What the threshold hides: with an up and a down level both within T of the Fermi
+level, a dropped block of 1e-12 can move the density matrix by 1e-12/(4T), 2.5e-6 at
+T=1e-7. The mean field of a block density matrix has no spin-flip entry in any channel,
+also for an x or y exchange, whose Fock term between collinear spins keeps the spin; what
+is left is the rounding of the x and y rotations, 2e-15.
+
+**Measured on the built code.** With the keyword off, the ten loops of the equivalence
+check of the section above give the Hamiltonian of the parent commit bit for bit after 10
+iterations. With the keyword on, eight loops (U, U with J1, U with V1 at filling 0.4, a
+fixed chemical potential, a field along z, the 6x6 supercell, a per-site filling, the
+1296-state island) give the mean field of the default loop to 4e-15 or better in the same
+number of iterations; the one at a fixed chemical potential converges in neither. Cost of
+one iteration, development numbers on a shared workstation at four threads, both loops
+already with the real driver, the median of three runs of 11 iterations minus one of 1:
+
+| loop | states | default (ms) | collinear (ms) | gain |
+|---|---|---|---|---|
+| 6x6 honeycomb, U=3, nk=4 | 144 | 25.0 | 12.6 | 2.0 |
+| honeycomb island of 324 sites, U=2 | 648 | 52.1 | 35.1 | 1.5 |
+| honeycomb island of 648 sites, U=2 | 1296 | 315.7 | 174.0 | 1.8 |
+
+The timing for the record is still to be taken on one compute node. On the large island
+the real eigh goes from 133 to 47 ms, so about 100 ms of the 174 are now outside the
+diagonalization and the density matrix.
+
+Before the real driver the complex eigh of 1296 states took 4.8 times longer than its two
+blocks, and the density-matrix call of the island was 4.2 times cheaper with the blocks
+(2.7 times with the block eigenvectors embedded in full arrays, which is why the kernels
+run per spin). Below about 64 states the two blocks gain 1.1 to 1.3 on the eigh and
+nothing on the call.
+
+**Alternatives that were measured and not built.** A partial solver for the occupied
+states: LAPACK `evr` for the lower half of 1296 complex states took 0.61 of the time of
+all eigenvectors with `evd`, and for a real matrix it was slower than `evd` for all of
+them. It also needs the Fermi level before the eigenvectors and cannot be called from the
+numba `prange` kernel. `evr` for all eigenvectors was 1.5 times slower than `evd`.
+
+**Open.**
+
+- The tail of a call still diagonalizes the full H(k) twice, for the dense `scf.dm` and
+  for the total energy. It is once per call and not per iteration.
+- After the blocks, about 100 ms of an iteration of the 1296-state island is outside the
+  density matrix (the mean field, the hoppings and the mixing on dense matrices). It was
+  not profiled, and it is the next cost there.
+- A Nambu Hamiltonian. In the Nambu order of pyqula (4i up electron, 4i+1 down electron,
+  4i+2 down hole, 4i+3 up hole) a singlet state with collinear z has the same even-odd
+  pattern, and the two blocks are particle-hole partners, so one eigh of half the size
+  would do. The shell filling and the Fermi level of the paired state were not examined.
+- A stability test at the end of a collinear loop: a small spin-flip kick and a few full
+  iterations would say whether the collinear state is a minimum. With it an automatic rule
+  would be safe, and it would also answer the objection to Anderson mixing.
+- A collinear state along an axis other than z, as a random guess of a spin-isotropic
+  model gives, would need a global rotation first.

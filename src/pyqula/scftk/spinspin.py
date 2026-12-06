@@ -396,7 +396,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         integration="ed", scale=None, npol=None, ne=None, cores=None,
         kpm_prec=None, kpm_radius=None, use_jax=False, solver=None,
         gmres_tol=None, gmres_restart=None, kick_steps=None, rcut=None,
-        write=None, callback_mf=None, load_mf=False):
+        write=None, callback_mf=None, load_mf=False, collinear=False):
     """Self-consistent mean field combining density-density interactions
     (U onsite Hubbard, V1/V2/V3/Vr neighbor-shell -- same convention as
     Vinteraction) with spin-spin exchange in a single SCF loop. rcut is
@@ -636,6 +636,26 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     by one of those loops, when no mf is given and its shape fits; the
     default False never reads it, as in the other loops.
 
+    collinear=True declares that every spin is along z: the Hamiltonian
+    and the mean field have no entry between spin up and spin down, so
+    H(k) is one matrix per spin and each is diagonalized alone, with one
+    Fermi level for both (densitymatrix.
+    full_dm_accumulate_sparse_with_fermi). Two diagonalizations of half
+    the size cost about a quarter of one, which made an iteration of a
+    Hubbard loop about 2 times cheaper, on 144 states at 16 k-points and
+    on a 1296-state island. It is a restricted calculation: the loop
+    cannot leave
+    the collinear states, so it cannot find a spin flop, a canted or a
+    spiral state, and it converges to the collinear state also where that
+    one is unstable (an antiferromagnet along z in a field along z). The
+    default loop leaves such a state through the rounding of its
+    diagonalization, when it runs long enough. Without mf the random guess
+    is drawn with no spin-flip entry. A Hamiltonian, a guess or a
+    callback that couples the two spins above limits.degeneracy_tolerance
+    raises a ValueError. Built for integration="ed" on a normal-state
+    Hermitian Hamiltonian on the CPU; a Nambu or non-Hermitian one, "kpm",
+    "ultracell", use_jax=True and the device raise NotImplementedError.
+
     callback_mf, if given, is a function taking the mean-field dictionary
     {(n1,n2,n3): matrix} computed from the density matrix of one iteration
     and returning the one the loop should use instead, applied after
@@ -673,6 +693,11 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
                     "apply a callback_mf (it needs concrete numpy arrays "
                     "each iteration, incompatible with jax tracing); use "
                     "the default (numpy) engine instead")
+        if collinear:
+            raise NotImplementedError("collinear=True is not built for "
+                    "use_jax=True, whose engine diagonalizes the full "
+                    "H(k); use the default (numpy) engine, or drop "
+                    "collinear=True")
         if is_iterable(filling):
             raise NotImplementedError("VJinteraction's use_jax=True does "
                     "not support a per-site (array) filling, got %r; use "
@@ -766,7 +791,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
             vz_exchange=vz_exchange, vd_reference=vd_reference,
             integration=integration, scale=scale, npol=npol, ne=ne,
             cores=cores, kpm_prec=kpm_prec, kpm_radius=kpm_radius,
-            callback_mf=callback_mf)
+            callback_mf=callback_mf, collinear=collinear)
     if dense_nambu_kpm: scf.hamiltonian.turn_dense() # in place, so V,
     # Vchannels and fermi stay on it
     return scf
@@ -955,6 +980,33 @@ def _rot_dm(dd, R):
     return {k: np.conj(_block_rotate(np.conj(m), R)) for (k, m) in dd.items()}
 
 
+def _require_collinear_loop(h1, integration):
+    """Refuse collinear=True where the loop does not diagonalize H(k) spin
+    by spin: a Nambu or non-Hermitian Hamiltonian, the engines that do not
+    diagonalize the cell, and the device"""
+    if h1.has_eh:
+        raise NotImplementedError("collinear=True is not built for a "
+                "Nambu (Bogoliubov-de Gennes) Hamiltonian, whose loop "
+                "diagonalizes the full electron-hole matrix; drop "
+                "collinear=True")
+    if integration != "ed":
+        raise NotImplementedError("collinear=True is only built for "
+                "integration=\"ed\", which diagonalizes H(k); "
+                "integration=%r takes its density matrix another way and "
+                "would gain nothing. Drop collinear=True" % (integration,))
+    from ..densitymatrix import _require_collinear_route
+    _require_collinear_route(h1) # non-Hermitian, or on the device
+
+
+def _require_spin_diagonal(dd, what):
+    """Raise unless no matrix of the dictionary dd couples spin up with
+    spin down, see htk.eigenvectors.require_spin_blocks"""
+    from ..htk.eigenvectors import require_spin_blocks
+    from .. import algebra
+    for m in dd.values():
+        require_spin_blocks(np.asarray(algebra.todense(m))[None], what)
+
+
 def _record_charge(scf, h, mu, filling, lagged, T, nk, engine):
     """Record on scf the charge of the density matrix it returns, see
     convergence.record_charge: from the trace moments of the last KPM
@@ -979,7 +1031,7 @@ def _record_charge(scf, h, mu, filling, lagged, T, nk, engine):
 def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         maxerror, maxiter, T, verbose, constraints, vd=None, vz_exchange=None,
         vd_reference=None, integration="ed", scale=None, npol=None, ne=None, cores=None,
-        kpm_prec=None, kpm_radius=None, callback_mf=None):
+        kpm_prec=None, kpm_radius=None, callback_mf=None, collinear=False):
     """Shared SCF core for Jinteraction/VJinteraction: decouples the
     z-channel matrix `vz` directly (Hartree-Fock density-density in the
     lab/computational spin basis) and the x/y-channel matrices `vx`/`vy`
@@ -1067,7 +1119,16 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     falling back to ED or misreading vd's differently-indexed Nambu basis.
     A sparse h1 goes through the sparse engine instead (sparse_kpm below,
     scftk/sparsemeanfield.py), which needs no sparse_pairs, maps the
-    entries into the Nambu basis itself, and so takes a Nambu h1."""
+    entries into the Nambu basis itself, and so takes a Nambu h1.
+
+    collinear=True (see VJinteraction's docstring) hands the keyword to
+    the three density-matrix routines of the "ed" loop, which then
+    diagonalize each spin alone. The mean field of a density matrix with
+    no entry between the spins has none either, in every channel: the
+    Fock term of an x or y exchange between collinear spins is a hopping
+    that keeps the spin. So only the Hamiltonian, the guess and the
+    callbacks are checked, here before the loop and at every
+    diagonalization (htk.eigenvectors.require_spin_blocks)."""
     from .densitydensity import (get_dm, get_mf, get_mf_normal, mix_mf,
             diff_mf, number_of_sites, update_hamiltonian, set_hoppings,
             hamiltonian2dict,
@@ -1116,6 +1177,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         raise NotImplementedError("the mean field of a non-Hermitian "
                 "Hamiltonian is only implemented for a normal-state "
                 "(non-Nambu) one")
+    if collinear: _require_collinear_loop(h1, integration)
     # per-site (array) filling -- see the array-filling branch of f() below
     # (near densitymatrix.full_dm_accumulate_sparse_local_fermi) for the
     # implementation and its normalization convention. Two combinations are
@@ -1230,7 +1292,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         if use_sparse_dm:
             from ..densitymatrix import full_dm_accumulate_sparse
             delta = T if T != 0. else 1e-15 # see densitymatrix.full_dm's own T==0 guard
-            return full_dm_accumulate_sparse(h, sparse_pairs, nk=nk, delta=delta)
+            return full_dm_accumulate_sparse(h, sparse_pairs, nk=nk,
+                    delta=delta, collinear=collinear)
         return get_dm(h, v_dirs, nk=nk, T=T, integration="ed", shell=shell)
 
     # KPM density-matrix path (integration="kpm", only reached when
@@ -1374,6 +1437,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         return hh
 
     hop0 = hamiltonian2dict(h1)
+    if collinear: _require_spin_diagonal(hop0, "the Hamiltonian")
     h0_ref = h1.copy() # reference Hamiltonian before the mean field is added
                         # (sparse-backed when keep_sparse is, like h1 itself)
 
@@ -1565,7 +1629,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             # forever near T=0 and crawls inside a gap at finite T.
             lam_used = lam_state[0] # mean-free, see the step below
             dm_lab, occ, mu_used = full_dm_accumulate_sparse_local_fermi(
-                    h, sparse_pairs, filling_arr, lam_used, nk=nk, delta=delta)
+                    h, sparse_pairs, filling_arr, lam_used, nk=nk, delta=delta,
+                    collinear=collinear)
             lam_total = lam_used + mu_used
             h.fermi = lam_total # per-site array -- see Hamiltonian.shift_fermi
             h.shift_fermi(-lam_total) # matches the shift dm_lab was computed at
@@ -1581,7 +1646,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             from ..densitymatrix import full_dm_accumulate_sparse_with_fermi
             delta = T if T != 0. else 1e-15 # see densitymatrix.full_dm's own T==0 guard
             dm_lab, fermi = full_dm_accumulate_sparse_with_fermi(
-                    h, sparse_pairs, filling, nk=nk, delta=delta)
+                    h, sparse_pairs, filling, nk=nk, delta=delta,
+                    collinear=collinear)
             h.fermi = fermi
             h.shift_fermi(-fermi) # cheap (adds a constant to the diagonal);
                                    # the eigenvectors above are unaffected by it
@@ -1658,11 +1724,14 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 _MH({(0, 0, 0): abs(vz[(0, 0, 0)])*0.}))
             mf = sparsemeanfield.random_guess(union.get_dict(), h1, scale=1e-1)
         else: mf = random_hermitian_guess(v_dirs, h1.intra.shape, scale=1e-1)
+        if collinear: # the same random numbers, with no spin-flip entry
+            for m in mf.values(): m[0::2, 1::2] = m[1::2, 0::2] = 0.
     else:
         if isinstance(mf, str):
             from ..meanfield import guess
             mf = guess(h0_ref, mode=mf)
         mf = obj2mf(mf)
+        if collinear: _require_spin_diagonal(mf, "the initial guess mf")
         # a dense start would keep the sparse loop dense, and its
         # convergence check would read a dense matrix (as_sparse)
         if sparse_engine: mf = sparsemeanfield.as_sparse(mf)

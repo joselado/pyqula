@@ -230,7 +230,7 @@ def full_dm_accumulate(h,nk=10,fermi=0.0,
 
 
 def full_dm_accumulate_sparse(h,pairs,nk=10,fermi=0.0,
-        delta=delta_dm,batch_size=None,dense_fraction=0.01):
+        delta=delta_dm,batch_size=None,dense_fraction=0.01,collinear=False):
     """Sparse-position counterpart of full_dm_accumulate: for each
     direction, only computes the (row,col) entries listed in pairs[d]
     instead of the full (n,n) matrix (see dmtk.fulldm.full_dm_batch_d_sparse
@@ -264,12 +264,16 @@ def full_dm_accumulate_sparse(h,pairs,nk=10,fermi=0.0,
     and, past the crossover, cheaper too.
 
     A non-Hermitian Hamiltonian gets the full biorthogonal density matrix
-    of every direction in pairs, see biorthogonal_dm."""
+    of every direction in pairs, see biorthogonal_dm.
+
+    collinear: diagonalize each spin alone, see
+    full_dm_accumulate_sparse_with_fermi."""
     delta = nonzero_smearing(delta) # a level at the Fermi energy, see there
+    if collinear: _require_collinear_route(h)
     if h.non_hermitian: # every entry, which is more than was asked for
         return biorthogonal_dm(h,ds=list(pairs),nk=nk,fermi=fermi,
                 delta=delta)
-    from .htk.eigenvectors import peigh_bloch
+    from .htk.eigenvectors import peigh_bloch,peigh_bloch_spin_blocks
     hk = h.get_hk_gen() # get the Hamiltonian generator
     ks = np.array(h.geometry.get_kmesh(nk=nk)) # get the mesh
     fac = 1./len(ks) # normalization
@@ -277,8 +281,14 @@ def full_dm_accumulate_sparse(h,pairs,nk=10,fermi=0.0,
     threshold = dense_fraction*n*n
     outd = {d: np.zeros((n,n),dtype=np.complex128) for d in pairs}
     batch_size = kpoint_batch(h.intra.shape[0],batch_size)
+    if collinear: spin_pairs = _spin_pairs(pairs) # the pairs of each spin
     for i0 in range(0,len(ks),batch_size): # loop over batches of kpoints
         kbatch = ks[i0:i0+batch_size]
+        if collinear: # each spin alone, see _accumulate_dm_spin_blocks
+            es_batch,vs_batch = peigh_bloch_spin_blocks(hk,kbatch)
+            _accumulate_dm_spin_blocks(outd,spin_pairs,dense_fraction,
+                    es_batch-fermi,vs_batch,kbatch,delta)
+            continue
         # peigh_bloch densifies every H(k): hk(k) is sparse for an
         # is_sparse Hamiltonian, and np.array of those gives an object
         # array that the numba kernels below reject with an opaque
@@ -288,6 +298,57 @@ def full_dm_accumulate_sparse(h,pairs,nk=10,fermi=0.0,
         _accumulate_dm_batch(outd,pairs,threshold,es_batch,vs_batch,kbatch,delta)
     for d in outd: outd[d] *= fac # renormalize
     return outd
+
+
+def _require_collinear_route(h):
+    """Refuse collinear=True where the density matrix is not built from
+    the eigenvectors of each spin: a non-Hermitian Hamiltonian, whose
+    density matrix is the biorthogonal one, and the device, which takes
+    the hoppings and not H(k)"""
+    from . import gpu
+    if h.non_hermitian:
+        raise NotImplementedError("collinear=True is not built for a "
+            "non-Hermitian Hamiltonian, whose density matrix comes from "
+            "the left and right eigenvectors of the full matrix; drop "
+            "collinear=True")
+    if gpu.get_gpu():
+        raise NotImplementedError("collinear=True is not built on the "
+            "device: under pyqula.gpu.set_gpu(True) the full H(k) is "
+            "diagonalized there; drop collinear=True, or call "
+            "pyqula.gpu.set_gpu(False)")
+
+
+def _spin_pairs(pairs):
+    """The entries of pairs that stay within one spin, for each spin. pairs
+    is {direction: (rows,cols)} in the spinful index 2i+s. The output is a
+    list of two such dictionaries, one per spin s, with the indices of the
+    orbitals, i. An entry between spin up and spin down is in neither: in
+    a collinear state it is exactly zero"""
+    out = []
+    for s in (0,1):
+        ps = dict()
+        for d,(rows,cols) in pairs.items():
+            sel = (rows%2==s)&(cols%2==s)
+            ps[d] = (rows[sel]//2,cols[sel]//2)
+        out.append(ps)
+    return out
+
+
+def _accumulate_dm_spin_blocks(outd,spin_pairs,dense_fraction,es,vs,kbatch,
+        delta):
+    """_accumulate_dm_batch for the eigenstates of each spin alone, as
+    htk.eigenvectors.peigh_spin_blocks returns them: es of shape (2,nb,N)
+    and vs of shape (2,nb,N,N). The density matrix of spin s goes into the
+    entries of outd with both indices of that spin, outd[d][s::2,s::2],
+    and the entries between the two spins are left at zero. Each kernel
+    then works on matrices of half the size: on 1296 states the
+    accumulation of a Hubbard mean field was 4 times cheaper than with the
+    eigenvectors of H(k)"""
+    N = es.shape[-1]
+    for s in (0,1):
+        sub = {d: outd[d][s::2,s::2] for d in outd} # views, filled in place
+        _accumulate_dm_batch(sub,spin_pairs[s],dense_fraction*N*N,es[s],
+                vs[s],kbatch,delta)
 
 
 def _phase_sum(es_batch,vs_batch,kbatch,ds,delta):
@@ -331,7 +392,7 @@ def _accumulate_dm_batch(outd,pairs,threshold,es_batch,vs_batch,kbatch,delta):
             outd[d][rows,cols] += np.sum(contribs,axis=0) # pool the batch
 
 
-def group_degenerate_levels(es,center,T,tol=1e-12):
+def group_degenerate_levels(es,center,T,tol=None):
     """The energies es (any shape), with every multiplet near center
     given its mean energy. A multiplet is a run of sorted energies, over the
     whole k-mesh, each within tol of the next; only the energies within
@@ -349,7 +410,15 @@ def group_degenerate_levels(es,center,T,tol=1e-12):
     has the same occupation, and the density matrix of the multiplet is
     its projector times that occupation, whatever basis the
     diagonalization picked inside it. scftk.superscf.ShellFilling does the
-    same for the shell of a Bogoliubov-de Gennes state."""
+    same for the shell of a Bogoliubov-de Gennes state.
+
+    tol is limits.degeneracy_tolerance when not given. The energies of the
+    two spins of a collinear state come here pooled (collinear=True of
+    full_dm_accumulate_sparse_with_fermi), so an up and a down level at
+    the same energy are one multiplet, as they are for the eigenvalues of
+    the full H(k)."""
+    if tol is None:
+        from .limits import degeneracy_tolerance as tol
     es = np.array(es,dtype=float)
     flat = es.reshape(-1)
     near = np.where(np.abs(flat-center)<50.*max(T,0.))[0]
@@ -368,7 +437,7 @@ def group_degenerate_levels(es,center,T,tol=1e-12):
 
 def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
         delta=delta_dm,batch_size=None,dense_fraction=0.01,max_memory_gb=2.0,
-        search_T=None):
+        search_T=None,collinear=False):
     """Like full_dm_accumulate_sparse, but also determines and returns the
     Fermi energy for `filling` from the SAME diagonalization used to build
     the density matrix, instead of paying for a second, independent
@@ -416,10 +485,27 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
     search_T: the temperature of the Fermi search, delta when None. The
     density-density loop (scftk.densitydensity) searches at its own T,
     which may be 0, where the count rounds to whole states, while the
-    occupations of the density matrix take the nonzero smearing."""
+    occupations of the density matrix take the nonzero smearing.
+
+    collinear: every spin is along z and nothing flips a spin, so H(k) is
+    one matrix per spin, and each is diagonalized alone
+    (htk.eigenvectors.peigh_bloch_spin_blocks, which raises when H(k)
+    couples the two spins above limits.degeneracy_tolerance). The
+    eigenvalues of the two spins are pooled before the Fermi search and
+    the grouping of the degenerate levels: the spectrum of H(k) is the
+    union of the two, so the Fermi level is the same, with one chemical
+    potential for both spins and the magnetization free. The density
+    matrix of each spin is then built on its own entries
+    (_accumulate_dm_spin_blocks). On the same Hamiltonian it is the
+    density matrix of the full diagonalization to 1e-15, also with the
+    Fermi level inside a level degenerate between up and down, since that
+    level gets one occupation. It has exactly no entry between the two
+    spins, where the full diagonalization leaves a rounding of 1e-16, so
+    a loop built on it cannot leave the collinear states."""
     if search_T is None: search_T = nonzero_smearing(delta)
     delta = nonzero_smearing(delta) # a level at the Fermi energy, see there
-    from .htk.eigenvectors import peigh_bloch
+    if collinear: _require_collinear_route(h)
+    from .htk.eigenvectors import peigh_bloch,peigh_bloch_spin_blocks
     # fractional=True: the charge of the normal-state mean field, a filling
     # between two whole numbers of states held as a fraction, as in
     # spinspin's callback_h (spectrum.get_fermi_energy_T)
@@ -441,7 +527,8 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
         h_shifted = h.copy()
         h_shifted.shift_fermi(-fermi)
         dm = full_dm_accumulate_sparse(h_shifted,pairs,nk=nk,delta=delta,
-                batch_size=batch_size,dense_fraction=dense_fraction)
+                batch_size=batch_size,dense_fraction=dense_fraction,
+                collinear=collinear)
         return dm,fermi
     hk = h.get_hk_gen() # get the Hamiltonian generator
     fac = 1./len(ks) # normalization
@@ -455,9 +542,12 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
         # is_sparse Hamiltonian, and np.array of those gives an object
         # array that the numba kernels below reject with an opaque
         # TypingError (this path diagonalizes fully anyway)
-        es_batch,vs_batch = peigh_bloch(hk,kbatch) # diagonalize in parallel
+        if collinear: # each spin alone: (2,nb,N) and (2,nb,N,N)
+            es_batch,vs_batch = peigh_bloch_spin_blocks(hk,kbatch)
+        else:
+            es_batch,vs_batch = peigh_bloch(hk,kbatch) # in parallel
         batches.append((es_batch,vs_batch,kbatch))
-        all_es.append(es_batch.ravel())
+        all_es.append(es_batch.ravel()) # both spins pooled
     all_es = np.concatenate(all_es)
     fermi = get_fermi_energy_T(all_es,filling,T=search_T,fractional=True)
     # the multiplets at the Fermi level share one occupation, see
@@ -467,17 +557,22 @@ def full_dm_accumulate_sparse_with_fermi(h,pairs,filling,nk=10,
     if not np.array_equal(grouped,all_es):
         fermi = get_fermi_energy_T(grouped,filling,T=search_T,fractional=True)
     outd = {d: np.zeros((n,n),dtype=np.complex128) for d in pairs}
+    if collinear: spin_pairs = _spin_pairs(pairs) # the pairs of each spin
     i0 = 0
     for es_batch,vs_batch,kbatch in batches:
         es_g = grouped[i0:i0+es_batch.size].reshape(es_batch.shape)
         i0 += es_batch.size
+        if collinear:
+            _accumulate_dm_spin_blocks(outd,spin_pairs,dense_fraction,
+                    es_g-fermi,vs_batch,kbatch,delta)
+            continue
         _accumulate_dm_batch(outd,pairs,threshold,es_g-fermi,vs_batch,kbatch,delta)
     for d in outd: outd[d] *= fac # renormalize
     return outd,fermi
 
 
 def full_dm_accumulate_sparse_local_fermi(h,pairs,filling,lam,nk=10,
-        delta=delta_dm,batch_size=None,dense_fraction=0.01):
+        delta=delta_dm,batch_size=None,dense_fraction=0.01,collinear=False):
     """Sparse density matrix under a per-site local chemical potential
     (Lagrange multiplier) `lam`, for the Abrikosov-pseudofermion / hard
     local-occupation-constraint case (Savary & Balents, "Quantum Spin
@@ -583,7 +678,8 @@ def full_dm_accumulate_sparse_local_fermi(h,pairs,filling,lam,nk=10,
     # the eigenvectors, so this costs no extra diagonalization
     dm,mu = full_dm_accumulate_sparse_with_fermi(h_shifted,pairs,
             float(np.mean(filling)),nk=nk,delta=delta,
-            batch_size=batch_size,dense_fraction=dense_fraction)
+            batch_size=batch_size,dense_fraction=dense_fraction,
+            collinear=collinear) # a shift per site flips no spin
     diag = np.real(np.diag(dm[(0,0,0)]))
     occ = (diag[0::2] + diag[1::2])/2.0 # (n_up+n_down)/2 per site, a fraction in [0,1]
     return dm,occ,mu

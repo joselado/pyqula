@@ -230,6 +230,57 @@ See `examples/readme_examples/scf_square/main.py` for this calculation with a
 plot of the bands and of the moments, and the notebook
 `02_collinear_noncollinear.ipynb` in the folder above.
 
+## Restricting the loop to collinear states
+
+When every moment points along $z$ and no term of the Hamiltonian flips a
+spin, the spin-flip term above vanishes. The mean-field Hamiltonian is then
+the sum of one Hamiltonian for each spin,
+
+$$
+H^{MF} = H_\uparrow + H_\downarrow ,
+$$
+
+and the two share only the Fermi energy. With `collinear=True` the loop uses
+this, and diagonalizes each spin alone. A matrix of half the size is much
+cheaper to diagonalize, so this pays for a large unit cell or a large island:
+
+```python
+from pyqula import geometry
+g = geometry.honeycomb_lattice() # honeycomb lattice
+g = g.get_supercell(6) # a cell with 72 sites
+h = g.get_hamiltonian() # create hamiltonian of the system
+hc = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="antiferro",
+                           nk=4,collinear=True) # collinear SCF
+m = hc.get_magnetization() # get the magnetization
+```
+
+The moments in `m` point along $z$, $+0.44$ on one sublattice and $-0.44$ on
+the other, and their $x$ and $y$ components vanish. Without `collinear=True`
+the same guess gives the same state, because this antiferromagnet is
+collinear. What changes is the time: for this cell, and for an island of 648
+sites, each iteration takes about half the time.
+
+What matters is that this is a restricted calculation. The loop cannot leave
+the collinear states, so it cannot find a canted state, a spin flop or a
+spiral. Take the honeycomb lattice with $U=3$ and a Zeeman field $0.6$ along
+$z$. From a random guess the default loop finds antiferromagnetic moments of
+$0.55$ in the plane, canted along the field, with an energy of $-1.83$ per
+unit cell. With `collinear=True` the loop converges to a state with no
+antiferromagnetic order, a moment of $0.12$ on every site and an energy of
+$-1.70$. This state is a solution of the mean-field equations, but it is not
+the ground state. So use `collinear=True` when you know that the state is
+collinear, and compare the total energy with the one of the default loop
+when you do not.
+
+- `collinear`: `True` takes every spin along $z$ and diagonalizes each spin
+  alone; the default is `False`.
+- `mf`: without it the random guess has no spin-flip part. A guess with
+  moments away from $z$ raises `ValueError`.
+- A Rashba term, or a Zeeman or exchange field away from $z$, raises
+  `ValueError`, because it couples the two spins.
+- It is available for a normal Hamiltonian with the default
+  `integration="ed"`. A Nambu Hamiltonian raises `NotImplementedError`.
+
 ## Superconducting mean field
 
 A local interaction can also break a different symmetry, the U(1) gauge

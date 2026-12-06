@@ -69,8 +69,9 @@ already reached once.
   per site (`mean_field_tolerance_probe.py`), and the speed of the loops: the default `mix`
   against the iteration count, why Anderson mixing finds the nonmagnetic saddle, and the
   soft modes behind the examples that do not converge, and the cost of one iteration (4 to
-  14 times cheaper on small cells). Open: the one `tol` of the KPM loop, the spin-block
-  diagonalization of a collinear state.
+  14 times cheaper on small cells), and `collinear=True`, which diagonalizes each spin
+  alone and cannot leave the collinear states. Open: the one `tol` of the KPM loop, the
+  collinear route for a Nambu state, a stability test at the end of a collinear loop.
 - [`tetrahedron_density_matrix.md`](tetrahedron_density_matrix.md): the triangle and tetrahedron
   density matrix, and the qtci mean field on its weights. Built, BdG included.
   Open: the finite-T Fermi target, VJinteraction with the triangle, gapless paired shells.

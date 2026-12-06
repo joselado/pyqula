@@ -5,6 +5,7 @@ slow	17.3	0d/SCF_graphene_island
 run	1.6	0d/SC_AF	
 run	2.0	0d/SC_dimer	
 slow	5.3	0d/aahf	
+run	1.4	0d/collinear_scf	
 run	3.9	0d/cornermodes	
 slow	12.3	0d/density_matrix	
 run	3.3	0d/dos_in_site	

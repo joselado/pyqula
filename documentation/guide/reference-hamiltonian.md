@@ -2371,6 +2371,11 @@ Optional arguments:
   system). A finite `kpm_radius` makes the time linear in the number of
   sites, and it is accurate for a gapped state or at finite temperature
   (see [Kernel polynomial method](kpm.md))
+- collinear=False: with `True` every spin is taken along $z$ and each spin
+  is diagonalized alone, which is faster for a large cell. The loop then
+  cannot find a canted or a spin-flop state, and a term that flips the spin
+  raises `ValueError`. Only for a normal (non-BdG) Hamiltonian with
+  `integration="ed"` (see [Mean-field Hubbard models](mean-field.md))
 - `use_jax=True, solver=...`: find the self-consistent solution with a
   nonlinear solver instead of simple mixing. `"newton"` is the default and
   `"error_gradient"` the most robust. They can stop before `tol`, and
