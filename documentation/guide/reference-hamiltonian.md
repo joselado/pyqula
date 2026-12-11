@@ -2480,7 +2480,7 @@ Fermi liquid) state. See [Pseudofermion mean field](pseudofermions.md).
 It is imported with `from pyqula.kondolattice import KondoLatticeHamiltonian`,
 and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
 
-- `h.get_mean_field_hamiltonian(J=...,filling=...,mf=(V,lam),nk=...,rcut=None,form_factor=None,fermi=None,...)`:
+- `h.get_mean_field_hamiltonian(J=...,filling=...,mf=(V,lam),nk=...,rcut=None,form_factor=None,fermi=None,conduction_electrons=None,...)`:
   finds the hybridization and the Lagrange multiplier of the constraint
   self-consistently. `J` is a number for an onsite coupling, or a function
   `J(rc,rm)` of the position of a conduction site and of the site of a
@@ -2489,8 +2489,11 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   each moment is coupled to one combination $\psi=\sum\phi\,c$ of
   conduction orbitals with one field, and `J` is the coupling of that
   channel. `fermi` is a chemical potential held fixed in the loop, instead
-  of the one that `filling` gives. Returns the self-consistent Hamiltonian
-  (it raises an error if the loop does not converge), with six more
+  of the one that `filling` gives. `conduction_electrons` is a number of
+  conduction electrons per unit cell (of the whole system if it is finite)
+  held in the loop, which then finds the chemical potential; it needs
+  `T>0` and cannot go with `fermi`. Returns the self-consistent Hamiltonian
+  (it raises an error if the loop does not converge), with these
   attributes:
   - `h2.local_occupation`: $\langle n_f\rangle$ on each localized site (it
     should be 1.0)
@@ -2502,6 +2505,8 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   - `h2.kondo_form_factor`: the amplitude $\phi$ of each bond with a form
     factor, in the order of `h2.kondo_bonds`, and `None` without one
   - `h2.conduction_occupation`: number of conduction electrons on each site
+  - `h2.conduction_electrons`, `h2.fermi`: the number of conduction
+    electrons per unit cell, and the chemical potential of the loop
   - `h2.constraint_lambda`: the Lagrange multiplier of each site
 - `h2.get_cotunneling_didv(energies=None,tc=1.0,tf=1.0,J=None,nk=20,delta=1e-2,T=0.0,site=None,return_parts=False)`:
   tunneling spectrum $t_c^2N_{cc}+t_f^2N_{ff}+2t_ct_fN_{cf}$ of a tip that
@@ -2515,8 +2520,11 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   together with a spin flip, arXiv:2302.09701. Returns `(ks,energies,A)`,
   where `A` is a dictionary with `"cc"`, `"FF"`, `"cF"` and the Green
   function `"gF"` of the composite fermion without hybridization. In the
-  mean field $F$ is the f fermion, or $(4V^*/3J)f$ with `J`, with the
-  onsite bond of the site.
+  mean field $F$ is the f fermion, or with `J` the composite of the
+  conduction site, $\tfrac{4}{3J_c}\sum_b V_b^*e^{-ikR_b}f_b$, summed over
+  the bonds of the site with $J_c=(\sum_bJ_b^2)^{1/2}$, which is
+  $(4V^*/3J)f$ for an onsite coupling. The index of `"FF"` and `"cF"` is
+  then a conduction site; for a tip above a moment use `J=None`.
   `hybridization_scale` multiplies $V$ of every bond, 1.5 in that work.
   With a form factor $F=\tfrac23(\vec\sigma\cdot\vec S)\psi$, with
   the field and the coupling of the channel. `gamma_c` and `gamma_f` are

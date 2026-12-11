@@ -153,9 +153,10 @@ already reached once.
 - [`kondo_composite_fermion.md`](kondo_composite_fermion.md): the composite fermion of the Kondo
   chain, arXiv:2302.09701. Built; holds the conventions. Open: the matrix product side.
 - [`kondo_bonds.md`](kondo_bonds.md): Kondo bonds between cells and the neighbor shells V1 to V3,
-  J1 to J3, and the form factor (one channel per moment), the fixed chemical potential and
-  the orbital width of 11 December 2026. Built. Open: the composite fermion of an
-  independent bond, the width in the loop, doping by electron number, the notebook.
+  J1 to J3, and the form factor (one channel per moment), the fixed chemical potential, the
+  orbital width, the composite fermion of a site and the held number of electrons of
+  11 December 2026. Built. Open: the width in the loop, the Newton search for `fermi=`, the held
+  chemical potential with a free moment in a gap.
 - [`paired_parton_vmc.md`](paired_parton_vmc.md): paired parton trial states of the bosonic
   FCI, arXiv:2504.20139. Assessed, not built: the method is a VMC sampler.
 - [`composite_fermion_fci.md`](composite_fermion_fci.md): composite fermions of an FCI, four

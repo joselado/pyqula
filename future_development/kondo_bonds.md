@@ -201,33 +201,184 @@ matrix). The guide has the section "Kondo coupling with a form factor" on
 the pseudofermion page, with a figure, and the example is
 `examples/kondolattice/pwave_open_chain`.
 
+## The composite fermion of a site and the held number of electrons (11 December 2026)
+
+The maintainer asked for three of the items that were left: the composite
+fermion with bonds, doping by electron number, and the notebook. The
+design of the held number was Fable's decision; each commit was read by a
+second agent that had the code and not the conclusion, and its findings
+were repaired before the commit of the documentation.
+
+**The composite fermion of a site.** With independent bonds, `J=` of
+`get_composite_spectral_function` gives the composite of the conduction
+site $c$ of the pair, $F_c=\tfrac23\sum_b(J_b/J_c)(\vec\sigma\cdot\vec
+S_{m_b})c$, the bonds that touch $c$ weighted by their couplings, and $c$
+couples to it with $v=3J_c/4$. In the mean field
+$vF_c=\sum_mH(k)[c,f_m]f_m$, read from the Bloch matrix, so the Bloch phase
+of every bond enters by itself. A per-bond spectrum would add nothing (the
+same curve times $|z_b|^2$), and a composite of the moment, the sum of its
+fields, vanishes on the odd chain of the guide. The equation of motion
+fixes only the product $vF_c$, so the norm is a convention. The first
+version took $J_c=\sum_bJ_b$, and the review showed that it made the weight
+depend on bonds that do nothing: on the half-filled chain with onsite
+$J=4$ and a neighbor coupling $J_n$ whose field vanishes by symmetry, the
+integral of $A_{FF}$ at $k=0.2$ was 0.391 at $J_n=0$, 0.250 at 0.5, 0.695
+at $-0.5$, 15642 at $-1.99$ and a ValueError at $-2$. It is now
+$J_c=(\sum_bJ_b^2)^{1/2}$, which is $J$ for one bond and does not depend on
+the signs: 0.391, 0.379, 0.379, 0.262 and 0.261, exactly
+$16/(16+2J_n^2)$ times the onsite weight, with $A_{cc}$ unchanged. For a
+single bond with $J<0$ the norm is $|J|$, so $F$ and $cF$ change sign
+against the code before; a negative onsite $J$ gives $V=0$ in the loop
+anyway. With `h.kondo_bonds` the bonds of a site are those of the loop (a
+number `J` raises if one of them is not onsite, a function `J` that is zero
+on a bond of the loop raises); the test on nonzero c-f elements is kept for
+a Hamiltonian built by hand. The index of `"FF"` and `"cF"` is a conduction
+site, and the object is the part of the Green function of that electron
+that goes through the moments (its T-matrix); a tip above a moment sees
+$f$, so `J=None` or the tunneling spectrum is the one for it. The
+cotunneling amplitude still takes the onsite bond, since the tip's virtual
+tunneling into the moment does not fix the conduction orbital of a bond.
+
+What was measured. On a chain with $J_{+1}=2.4$ and $J_{-1}=1.6$ and no
+onsite coupling the loop gives $V_{-1}=0.100i$ and $V_{+1}=-0.984i$. On a
+cell of two sites with couplings that depend on the moment and are
+asymmetric in $R$, random complex fields, two bonds with zero field in one
+direction only, widths, `hybridization_scale=1.5` and a Zeeman field along
+$z$ and $xz$, $cc$, $FF$, $cF$, $Fc$ and $g_F$ agree with the inverse of
+$z-H(k)+i\Gamma$, with $v$ written by hand, to $8\times10^{-13}$. The onsite
+and form-factor numbers agree with the code before to $2\times10^{-15}$.
+Ten mutants (R against $-R$, the moment against the site, J at $+d$, the
+conj, a factor 2, the sign, the old norm, the sum of $|J_b|$, a zero-field
+bond dropped, no conj on $F^\dagger$) all fail the tests
+(`tests/kondolattice/test_composite_fermion_bonds.py`). Not run: $J=$ with
+bonds in 2D and 3D, and cells with several conduction sites there.
+
+**The held number of conduction electrons.** `conduction_electrons=` of
+the loop holds the number of conduction electrons per unit cell (of the
+whole system if it is finite) and finds the chemical potential. The f
+fermions are not counted, since the constraint holds one on every moment.
+For the fields $V$ of one iteration the Hamiltonian is a free one, so the
+$\lambda_m$ and $\mu$ are the maximum of the concave function
+$G=\Omega_{\rm band}-Q\sum_m\lambda_m+\mu N$, whose gradient is the
+occupations minus their targets and whose Hessian is the static response
+of the occupations. A damped Newton iteration finds them for every $V$, and
+$V$ alone is iterated, so every iterate holds the number. This is a
+gradient descent of the free energy at fixed number in $V$, and an outer
+search over `fermi=` runs was not built: $N(\mu)$ of the converged states
+has two values in places, the loop at a fixed $\mu$ does not converge at
+some $\mu$, and it would cost 10 or more loops where this costs 0.5 to 3.
+The result carries `h2.fermi` and `h2.conduction_electrons`, and the total
+energy is the free energy $\Omega+\mu N$. It refuses `fermi=` together
+with it, $T\le0$ and a number outside the reachable range.
+
+What was measured. The state is the one of `fermi=` at the $\mu$ found:
+$\mu$ to $6\times10^{-12}$ and $V$ to $5\times10^{-10}$ at `tol=1e-9` on the
+open p-wave chain of 6 moments ($J'=1.5$, $T=0.02$), and to the tolerance
+on chains of 10 and 40 moments, a chain with `nk=150`, a square lattice
+with a tilted field and a honeycomb 2x2 cell. Seeded with the held state
+the `fermi=` loop stops at iteration 0. $dF/dN=-1.325430$ against
+$\mu=-1.325416$ on the periodic chain. The gradient and the Hessian agree
+with finite differences to $10^{-8}$, also with Kramers pairs and a
+degenerate flat block. The time is 0.5 to 3 times that of one loop at a
+fixed $\mu$ (228 against 1236 iterations and 0.60 s against 1.09 s on 6
+moments, 166 against 930 iterations and 10.2 s against 4.5 s on 40).
+
+Three findings. On the weak chain of 10 moments ($J'=0.285$, $T=0.02$)
+the fields live at 9 and 9.5 electrons ($V=0.156$ on the second moment from
+each end) and all decay to zero at 8 and 10; this decay is why `fermi=0`
+at $T=0.02$ and `fermi=-0.45` did not converge in the section above (max
+$|V|$ of $10^{-22}$ after 1000 iterations, a relative residual of order
+one). On the chain of 6 moments $\mu$ goes down with the number between
+3.9 and 4.02 electrons ($-1.385$, $-1.410$ at 4.0, $-1.428$). The held
+state at 4 electrons (end field 0.173) is a minimum of the free energy at
+fixed number (Hessian in the fields 0.068 to 1.10), while `fermi=-1.4100`
+gives 4.07 electrons with no end field and a lower grand potential (6.16643
+against 6.16740); in a lattice this is phase separation, and the held
+state is the solution constrained to the cell. And on the periodic chain
+(onsite $J=3$, $T=0.02$, 0.7 electrons) $\mu$ grows with the number, but
+the `fermi=` loop at that $\mu$ does not converge in 10000 iterations: the
+held state is a fixed point of it, and the loop leaves it and cycles with
+$n_f$ off by 0.15 to 0.4, from the relaxation of $\lambda$. The oscillation
+recorded for a $\mu$ re-solved at every iteration was not reproduced: an
+emulation converged slowly, in 1600 to 2800 iterations.
+
+The review of the held number found no wrong number, and six fixes went
+into one commit. The first one is $\mu$ inside a gap. On a finite system a
+whole number of electrons puts $\mu$ in a gap of the levels, where the
+count changes only by tails of order $e^{-\Delta/T}$, so it is held to tol
+in a whole window of $\mu$. On the open chain of 6 moments (onsite $J=3$,
+6 electrons) the seeds $\lambda=0,\pm1$ gave $\mu=0,\pm0.057$ at $T=0.02$
+and $0,\pm0.348$ at $T=0.005$ (tol $10^{-6}$). Now, once the multipliers
+hold the occupations, $\mu$ is placed at the exact root of the count at
+fixed $\lambda$, with no new diagonalization. The count is the whole number
+of levels below $\mu$ plus the tail of the particles above minus the tail
+of the holes below, and the two tails are balanced through their
+logarithms, so nothing underflows. The spread over the three seeds is
+then $6\times10^{-11}$ and $1.6\times10^{-9}$ at $T=0.02$ and $0.005$
+(tol $10^{-6}$), and below $4\times10^{-11}$ at tol $10^{-8}$, in the
+middle of the gap. What is left is the error of the occupations, below
+$10^{-2}$ tol, which moves the levels.
+
+One case still depends on the path of the search. A free moment, whose
+field has decayed to zero, has its level pinned at $\mu$, and the two move
+together across a gap of the other levels, fixed only by the tails. On
+the open p-wave chain of 10 at 8 electrons and $T=2\times10^{-4}$ three
+seeds give $\mu$ within $3\times10^{-8}$, and a different order of the
+Newton steps moved it by $10^{-5}$. An exact placement needs a rule for
+which moments count as free. Not built.
+
+The other fixes. The docstrings no longer say that the loop at `fermi=`
+gives the held state wherever $\mu$ grows with the number, since on the
+periodic chain above it does not converge. The Hessian of the multipliers
+is built only at an accepted point that is not converged, and the Bloch
+matrices go through in chunks: 7.7 s to 4.7 s for an open p-wave chain of
+40 moments, 8.2 s to 7.4 s for a $2\times2$ square cell with 400 k-points,
+148 s to 99 s for a $4\times4$ cell, where 171 Hessians became 106 and
+still take most of the time. Keeping the Hessian from one iteration of the
+loop to the next gave 145 s to 39 s on the $4\times4$ cell, but it moved
+the free-moment $\mu$ above by $10^{-5}$, so it was left out. A Newton
+search that cannot hold the occupations now stops the loop with the
+reason `held_by="multipliers"`, and the message names the cap of Newton
+steps, $T$ against the level spacing and the seed. The test adds the
+periodic chain (the count from the bands of the returned Hamiltonian, and
+$dF/dN=\mu$ to $10^{-4}$, measured $1.4\times10^{-5}$) and the same $\mu$
+from two seeds of $\lambda$ inside the gap, which the code before the fix
+fails ($0.324$). The loops at `filling=` and `fermi=` are unchanged to the
+last digit.
+
+Tests: `tests/kondolattice/test_kondolattice_conduction_electrons.py`.
+The guide has the held number in the section "Kondo coupling with a form
+factor" and the composite of a site in "Kondo coupling between different
+sites", and the notebook `14_kondo_lattice.ipynb` has the section "Doping
+an open Kondo chain with a form factor": at half filling of the open
+p-wave chain of 10 sites ($J'=1.5$, $T=0.01$) the composite fermion has no
+weight on the free end moments and a gap of $\pm0.16$; with one hole
+$\mu=-0.680$, the hole spreads (0.91 to 0.87 conduction electrons per
+site), and a resonance at the chemical potential holds it, with a weight
+of 0.09 next to the ends to 0.22 in the center.
+
 ## What is left
 
-- The composite fermion of a bond, $F_{ij}=\tfrac23(\vec\sigma\cdot\vec
-  S_j)c_i$, is the operator a non-onsite coupling creates in the equation
-  of motion of $c_i$. For independent bonds only the composite of the site
-  is built, so a moment with no onsite coupling has no amplitude with
-  `J=`. The mean-field estimate of $F_{ij}$ is
-  $-\tfrac23\sum_s\langle f^\dagger_{js}c_{is}\rangle f_j$ for any pair,
-  coupled or not, which would be the way to build it. With a form factor
-  the composite of the channel is built (the section above).
 - The width of the orbitals is not in the loop. A width of the f orbital
   in the self-consistency would need the occupations from the Green
   function of the open system, and it competes with the Kondo field. Not
   built; the maintainer chose the width in the spectrum alone.
-- A filling that dopes a finite Kondo system by electron number. The loop
-  takes the chemical potential (`fermi=`) and reports the number of
-  conduction electrons; a search of the chemical potential for a given
-  number, in a finite system where the number moves in steps at low $T$,
-  is not built.
+- The `fermi=` loop relaxes $\lambda$ with its T-scaled step and does not
+  converge at some $\mu$ (the periodic chain above, `fermi=-1.5` on the
+  chain of 6 moments, where a mode odd under the mirror grows). The Newton
+  search of the held number, on $\lambda$ alone at a fixed $\mu$, would
+  cure it. Not built.
+- The chemical potential of a held number with a free moment inside a gap
+  depends on the path of the search, at the level of $10^{-5}$ (see the
+  held number above). Not built.
+- `filling=` is ignored next to `fermi=` and next to
+  `conduction_electrons=`, without a notice.
 - The moment susceptibility and the cotunneling spectrum take a mean field
   with a form factor as it is, through its Bloch Hamiltonian, but no test
   pins them on such a state. The cotunneling amplitude of the f channel
   uses the field of the channel; a tip that tunnels into one conduction
   site and into the channel of a neighboring moment (the interference of
   $c_i$ with $\psi_m$) is not built.
-- No README bullet and no notebook: the bullet of the Kondo lattice covers
-  it, and the notebook `14_kondo_lattice.ipynb` could take a section.
 - The Kondo-Heisenberg model is still out of scope, as before.
 
 ## The electronic side: the third shell was dropped on small cells

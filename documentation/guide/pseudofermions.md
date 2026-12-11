@@ -1175,11 +1175,37 @@ The keywords are:
 The spectral functions, the tunneling spectrum and the susceptibility of the
 moments of the sections above take this Hamiltonian as it is, since they
 use its Bloch Hamiltonian with all the bonds. `hybridization_scale`
-multiplies the field of every bond. Their own `J=`, which sets the
-amplitude of the composite fermion of a site, takes the same number or
-function, and uses the onsite bond of each moment. A moment without an
-onsite coupling has no such amplitude, so pass `J=None` there. See
+multiplies the field of every bond. See
 `examples/kondolattice/kondo_bonds/main.py` for a runnable version.
+
+The composite fermion needs one more step with bonds. In the equation of
+motion of the conduction electron $c_i$, every bond that touches the site
+gives a term with $\tfrac23(\vec\sigma\cdot\vec S_j)c_i$, so the electron
+sees all the moments it is coupled to. The composite fermion of the site
+is their sum, weighted by the couplings,
+
+$$
+F_i=\frac23\sum_j\frac{J_{ij}}{J_i}(\vec\sigma\cdot\vec S_j)\,c_i ,
+\qquad J_i=\Big(\sum_jJ_{ij}^2\Big)^{1/2} ,
+$$
+
+and $c_i$ couples to it with $3J_i/4$, as to the onsite composite with an
+onsite coupling $J$. The equation of motion fixes only this product. The
+norm $J_i$ is our choice: it is $J$ for a single bond, it does not depend
+on the signs of the couplings, and it keeps $F_i$ of order one. In the mean
+field it is $F_i=\tfrac{4}{3J_i}\sum_jV_{ij}^*f_j$, with the Bloch phase of
+each bond. This is what `J=` of `h2.get_composite_spectral_function()`
+gives, with the same number or function as the loop, and for an onsite
+coupling it is the composite of the previous sections. Note that the index
+of `A["FF"]` is then a conduction site: this composite fermion is the part
+of the Green function of $c_i$ that goes through the moments. In the chain
+above the amplitude of $f$ is proportional to $V(k)^*$, so the weight of
+the composite fermion follows $|V(k)|^2\propto\sin^2k$ and vanishes at
+$k=0$ and $k=\pi$, while the f-level itself reaches the chemical potential
+there. A tip above a moment sees the f fermion and not this sum, so for it
+use `J=None`, or the tunneling spectrum `h2.get_cotunneling_didv()`, which
+takes the onsite bond of each moment with `J=` and needs `J=None` for a
+moment without an onsite coupling.
 
 ## Kondo coupling with a form factor
 
@@ -1256,6 +1282,33 @@ $\mu$ moves the conduction band only. Here $\mu=-0.6$ leaves $9.17$
 conduction electrons in the 10 sites, which you read from
 `h2.conduction_occupation`.
 
+Often we know the number of electrons and not the chemical potential. With
+`conduction_electrons` we give the number, and the loop finds $\mu$. At
+each step it fixes $\mu$ and the $\lambda$ of every moment so that the
+chain has that number of conduction electrons and one f fermion on every
+moment. The f fermions are not counted, so 10 is half filling of the 10
+sites, and 9 is one hole:
+
+```python
+h2 = h.get_mean_field_hamiltonian(J=2*Jp, form_factor=form_factor,
+        conduction_electrons=9, mf=(1.0, 0.0), T=1e-2, tol=1e-7)
+h2.fermi                 # the chemical potential found
+h2.conduction_electrons  # 9
+```
+
+Here $\mu=-0.680$. The fields are $1.37$, $1.25$, $1.13$ and $1.17$ from
+the second moment to the center, and zero on the two end moments, as with
+`fermi` above. The number does not have to be an integer, and it is per
+unit cell in a periodic system. With `return_total_energy=True` the energy
+is then the free energy $F=\Omega+\mu N$, whose derivative in the number
+is $\mu$. Two more things matter. At low temperature an integer number
+puts $\mu$ inside a gap, at the point where the thermal tails of the two
+edges of the gap hold the number, which is the middle of the gap for a
+symmetric spectrum. And where $\mu$ goes down when the number goes up, the
+loop with `fermi` at the same $\mu$ gives another state, with a lower grand
+potential. In a lattice this means phase separation, and the state at the
+held number is then the solution constrained to the unit cell.
+
 The third one is `gamma_f`, a width of the f orbitals in the spectral
 function. The Green function is then
 $G(\omega)=[\omega+i\delta-H+i\Gamma]^{-1}$ with $\Gamma$ diagonal, meaning
@@ -1306,6 +1359,9 @@ The keywords are:
 - `rcut`: largest distance of a site of the channel, as for the bonds.
 - `fermi`: the chemical potential, held fixed in the loop. Without it,
   `filling` fixes it from the bands without hybridization.
+- `conduction_electrons`: the number of conduction electrons, per unit
+  cell or in the whole finite system, held in the loop, which finds $\mu$.
+  It needs `T>0`, and it cannot go together with `fermi`.
 - `mf`: the initial $(V,\lambda)$, with one $V$ and one $\lambda$ for each
   moment, or a number for all of them.
 - `gamma_c`, `gamma_f`: widths of the conduction and of the f orbitals in
