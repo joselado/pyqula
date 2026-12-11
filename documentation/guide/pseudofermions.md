@@ -1482,11 +1482,11 @@ the spectral function still integrates to one, with tails outside the
 band. A width `gamma_f` of the f orbital, a metallic substrate under it,
 gives the heavy band the width $Z\gamma_f$ and the Hubbard bands
 $2\gamma_f$, for the same reason. The conduction electron does not see the
-Hubbard bands at this level, since it couples only to the spinons. And as for the Kondo lattice, there is a
-threshold at finite temperature: at large $U$ and small $t$ the Kondo
-temperature falls below `T`, $X$ decays to zero and the loop raises an
-error. With `mf=(0., 0.)` the loop gives that atomic state directly, with
-the Hubbard bands and no heavy band.
+Hubbard bands at this level, since it couples only to the spinons. And as
+for the Kondo lattice, there is a threshold at finite temperature: at
+large $U$ and small $t$ the Kondo temperature falls below `T`, $X$ decays
+to zero and the loop raises an error. With `mf=(0., 0.)` the loop gives
+that atomic state directly, with the Hubbard bands and no heavy band.
 
 The keywords are:
 
@@ -1525,5 +1525,6 @@ field on the f orbitals goes to the spinons as it is. Other terms of the f
 orbitals come only through `V` and `tff`: a hopping of an f orbital written
 in the Hamiltonian before the loop raises an error, since a term added on
 the whole geometry, such as a Rashba coupling, also reaches the f orbitals.
-A term for the conduction electrons goes into `hc`. See `examples/kondolattice/anderson_hubbard_bands/main.py`
-for a runnable version.
+A term for the conduction electrons goes into `hc`. See
+`examples/kondolattice/anderson_hubbard_bands/main.py` for a runnable
+version.
