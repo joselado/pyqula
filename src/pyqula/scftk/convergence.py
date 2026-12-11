@@ -222,16 +222,18 @@ def _held_message(scf):
         return ("the paired mean field does not hold its charge: %s. %s"
                 % (_charge_sentence(scf), extra))
     if held=="multipliers":
+        miss = _fmt(getattr(scf, "multipliers_error", None), ".2e")
         return ("the mean field stopped after %s iterations: the multipliers "
                 "of the constraint, the level lam of every moment, and the "
                 "chemical potential could not hold one fermion on every "
                 "moment and the requested number of conduction electrons "
-                "for the fields of that iteration, and the error reached %s, "
-                "above tol=%s. %s. It fails when T is far below the spacing "
-                "of the levels near the chemical potential, where the "
-                "occupations are close to steps, or from a seed mf= far "
-                "from the solution; use a larger T, a seed closer to the "
-                "solution, or a larger cap of Newton steps" % (ite, res, tol,
+                "for the fields of that iteration, and the error of those "
+                "occupations reached %s, above tol=%s. %s. It fails when T "
+                "is far below the spacing of the levels near the chemical "
+                "potential, where the occupations are close to steps, or "
+                "from a seed mf= far from the solution; use a larger T, a "
+                "seed closer to the solution, or a larger cap of Newton "
+                "steps" % (ite, miss, tol,
                 "The search on them ran out of steps" if extra is None
                 else extra))
     if held=="stop_file":

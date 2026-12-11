@@ -325,7 +325,8 @@ together across a gap of the other levels, fixed only by the tails. On
 the open p-wave chain of 10 at 8 electrons and $T=2\times10^{-4}$ three
 seeds give $\mu$ within $3\times10^{-8}$, and a different order of the
 Newton steps moved it by $10^{-5}$. An exact placement needs a rule for
-which moments count as free. Not built.
+which moments count as free. It was not built in that commit, and the
+second review below built it.
 
 The other fixes. The docstrings no longer say that the loop at `fermi=`
 gives the held state wherever $\mu$ grows with the number, since on the
@@ -345,6 +346,122 @@ $dF/dN=\mu$ to $10^{-4}$, measured $1.4\times10^{-5}$) and the same $\mu$
 from two seeds of $\lambda$ inside the gap, which the code before the fix
 fails ($0.324$). The loops at `filling=` and `fermi=` are unchanged to the
 last digit.
+
+**The second review of the held number.** A second agent read the commit
+of the exact $\mu$ and the one of the count per moment, with the code and
+not the conclusion. It found one wrong number, with free moments, and
+holes in the tests. The fixes went into one commit.
+
+The wrong number. When every field of a moment vanishes, its f level
+decouples, sits at $\mu$ and holds one fermion at any $\mu$. Inside a gap
+of the other levels $\mu$ and that level move together, the function of
+the multipliers changes along that direction only by the tails, and the
+search stops where it starts. On the open chain of 6 with 6 electrons and
+every field zero (tol $10^{-8}$) the seeds $\lambda=\pm1$ gave
+$\mu=\pm0.0028$ at $T=0.02$, $\pm0.330$ at $T=0.005$ and $\mp0.275$ at
+$T=2\times10^{-4}$, all returned as converged, where the solution is
+$\mu=0$. The exact root at fixed $\lambda$ does not help, since the level
+of the free moment is in that count. Now the placement takes the levels of
+the free moments out of the count: $\mu$ is the exact root of the count of
+the other levels, with one fermion per free moment taken out of the number,
+and the $\lambda$ of the free moments go to the exact root of their own
+count at that $\mu$, which is $\lambda=\mu$, or the balance of the two
+tails for a level split by a Zeeman field.
+
+The criterion of a free moment has two steps. A moment is tried as free
+when its largest hopping $|V_b\phi_b|$ is zero or below $\sqrt{\epsilon}$
+times the largest one of all the moments, with $\epsilon=10^{-2}$ tol the
+tolerance of the search, since a hopping $V$ to a level at a distance $d$
+moves a weight $(V/d)^2$ in and out of the moment. The placement is then
+kept only when the occupations are held to $\epsilon$ at the new point
+with the fields as they are, and otherwise the code does what it did
+before. A threshold on $V$ alone does not know $d$, and the test on the
+occupations is the one that matters. A rule on the eigenvectors alone was
+measured and dropped: with a level of the rest within $10^{-12}$ of the
+free level the diagonalization mixes the two, even for a field that is
+exactly zero. The change is in the placement and not in the Newton search,
+so a case without a free moment runs the same statements as before.
+
+What was measured. The chain of 6 with every field zero gives $\mu=0$ to
+$2\times10^{-16}$ from the seeds $\lambda=0,\pm1$ at the three temperatures, and
+with a Zeeman field of 0.2 on every site too, where it gave $\pm0.072$
+with $\lambda-\mu=\pm0.018$. The unseeded chain of 6 at 4 electrons gives
+$-0.84601$, the middle of the gap of the bare chain, where it gave
+$-1.0000$, and an unseeded periodic chain gives the $\mu$ of the bare band
+to 13 digits with the mesh in one piece or in pieces. On the open p-wave
+chain of 10 at 8 electrons and $T=2\times10^{-4}$ the end fields decay to
+$4\times10^{-9}$ at tol $10^{-8}$ ($4\times10^{-7}$ and $4\times10^{-6}$
+at tol $10^{-6}$ and $10^{-5}$), the placement is kept, and three seeds
+give $\mu=-1.0989178359249$ with the same 13 digits, where they gave
+$-1.08727734$ with a spread of $10^{-8}$; the three tols agree to
+$6\times10^{-11}$. Against the commit before, 12 cases at `filling=` and
+`fermi=` are the same to the last bit. Of 40 held cases seeded with a
+field, 37 are the same to the last bit, also the ones where the placement
+was tried and dropped. The other 3 are open p-wave chains of 6 with
+decayed end fields ($4\times10^{-9}$ and $10^{-8}$), where it was kept,
+and $\mu$ moves by $4\times10^{-12}$ or less.
+
+What is left of it. For a small field that is not zero the exact solution
+is another point of the gap, the one at which the weights that the field
+moves in and out of the moment balance. It is not the limit of zero field,
+and it is fixed by terms of order $V^2$, which the search resolves only
+far above its tolerance. With the end fields of that chain set by hand and
+$\epsilon=10^{-10}$, a field of $10^{-7}$ or less is placed as free
+(spread of $10^{-15}$ over three seeds), and fields of $10^{-6}$,
+$10^{-5}$, $10^{-4}$, $10^{-3}$ and $10^{-2}$ give a spread of 0.1 (the
+gap is 0.14), 0.08, $9\times10^{-4}$, $2\times10^{-6}$ and
+$2\times10^{-9}$, as before the fix. A field in that window that does not
+decay needs fine tuning. A decaying one stops at about 0.4 tol
+($4\times10^{-9}$ to $4\times10^{-5}$ for tol $10^{-8}$ to $10^{-4}$), so
+the weight that it moves grows as tol squared and $\epsilon$ as tol, and
+the room shrinks for a loose tol. At the last search of the loop the
+error of the occupations at the placed point is $10^{-12}$ against
+$\epsilon=10^{-10}$ at tol $10^{-8}$, $5\times10^{-10}$ to
+$5\times10^{-9}$ against $10^{-7}$ at tol $10^{-5}$ (mix 0.3 to 0.03), and
+$4\times10^{-9}$ against $10^{-6}$ at tol $10^{-4}$, and three seeds agree
+to $10^{-12}$ or better in all of them. At tol $10^{-3}$ it is
+$1.2\times10^{-5}$ against $10^{-5}$, the placement is dropped, and $\mu$
+is $-1.0872773$, the point of the search.
+
+The $\lambda$ of free moments split by a Zeeman field far above $T$ are
+fixed one by one only inside the window of the splitting. The placement
+moves them by one common shift, so $\mu$ is the same from every seed and
+each $\lambda$ follows its seed: on the chain of 6 with every field zero
+and a Zeeman field of 0.2, a seed of $\lambda$ that is not uniform leaves
+$\lambda-\mu$ up to 0.17 at $T=2\times10^{-4}$, with one fermion on every
+moment.
+
+The other fixes. A search that runs out of steps is now judged by its own
+error, the error of the occupations that it reached: below tol the loop
+goes on, and at tol or above the loop stops with `held_by="multipliers"`.
+The message prints that error (`multipliers_error`) and no longer the
+residual of the loop, which could be below tol. On that exit $\mu$ is
+still placed at the exact root of the count. The docstrings say that a
+number of electrons whole to $10^{-12}$ is taken as whole, and that a
+number off by $\delta$ has $\mu$ about $T\ln(g/\delta)$ from the edge of
+the gap, so $\mu$ as a function of the number is a step at low $T$.
+
+The tests. The gap test was particle-hole symmetric at a temperature where
+the tails do not underflow, so a placement from the nearest level alone
+and one without the logarithms passed it. It is replaced by a plaquette
+with 2 electrons at $T=10^{-4}$, whose gap has four states below and two
+above: $\mu$ is $(T/2)\ln2$ above the middle, held to $10^{-9}$ (measured
+$10^{-14}$). Four tests are new: a periodic insulator with the mesh in one
+piece and in pieces (a placement from the first piece alone gives 0.0911
+in place of 0.0379), the free chain of 6 from two seeds, the Hessian
+against finite differences of the gradient (bound $10^{-6}$, measured
+$3\times10^{-9}$ with a row of $\mu$ of 1.2 to 7.0), and a search capped
+at one step, which must be refused with `held_by="multipliers"`. Of 19
+mutants, 18 fail the file: the count
+(nearest level, no logarithms, a tail twice, no placement), the pieces of
+the mesh (three), the Hessian (the row of $\mu$ dropped, the $\mu\mu$
+term times 2, a sign, the diagonal), the free placement (never tried,
+$\lambda$ not moved or moved with $\mu$ alone, the number not reduced) and
+the refusal (three). One survives, the free placement kept without the
+test of the occupations: no test has a moment that is tried and dropped,
+and the occupations of such a state are still inside the tol of the loop,
+which stops on a larger error. The file takes 28 s on one thread from a
+cold start, most of it compilation, and 7 s after it.
 
 Tests: `tests/kondolattice/test_kondolattice_conduction_electrons.py`.
 The guide has the held number in the section "Kondo coupling with a form
@@ -369,8 +486,20 @@ of 0.09 next to the ends to 0.22 in the center.
   search of the held number, on $\lambda$ alone at a fixed $\mu$, would
   cure it. Not built.
 - The chemical potential of a held number with a free moment inside a gap
-  depends on the path of the search, at the level of $10^{-5}$ (see the
-  held number above). Not built.
+  is fixed since the second review above. What is left is a moment with a
+  small field that does not decay and moves a weight above the tolerance
+  of the search: inside a gap at low $T$ its $\mu$ depends on the seed, up
+  to the width of the gap. A search that resolves terms of order $V^2$
+  would need a tolerance far below the one of the loop. A decaying field
+  is in that window when tol is loose ($10^{-3}$ on the open p-wave chain
+  of 10). Not built.
+- The $\lambda$ of each free moment split by a Zeeman field far above $T$
+  follows its seed inside the window of the splitting; only their common
+  shift is placed. A placement of each one needs the levels of each
+  moment told apart when they are degenerate. Not built.
+- No test has a moment that is tried as free and dropped, so the test of
+  the occupations after the free placement is not pinned (one mutant
+  survives).
 - `filling=` is ignored next to `fermi=` and next to
   `conduction_electrons=`, without a notice.
 - The moment susceptibility and the cotunneling spectrum take a mean field

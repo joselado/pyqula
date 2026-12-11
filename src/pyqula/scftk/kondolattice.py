@@ -278,7 +278,14 @@ def count_balance(es, mu, T, nfill):
     ln P - ln H, from the logarithms of the tails, which keeps its sign
     when the tails are below the smallest number of the floating point
     (at T=2e-4 and a gap of 1 they are of order exp(-2500)). Otherwise it
-    is N(mu) - nfill itself."""
+    is N(mu) - nfill itself.
+
+    A number of fermions that is whole to 1e-12 is taken as whole, and
+    its root is the balance of the tails, close to the middle of the gap.
+    A number off a whole one by delta has its root where the tail of the
+    nearest edge, of degeneracy g, is delta, about T ln(g/delta) from
+    that edge. So at low T the chemical potential as a function of the
+    number is a step at every whole number that fills a gap."""
     from scipy.special import expit, logsumexp
     x = (es - mu)/T
     below = x < 0.0
@@ -323,7 +330,73 @@ def exact_chemical_potential(es, mu, T, nfill):
     return mu
 
 
-def hold_occupations(f, ks, forb, lam, mu, T, Q, ntot, tol):
+def free_moments(hop, tol):
+    """The moments that the placement of the chemical potential first
+    takes as free, from the largest hopping hop of every moment (the
+    largest |V_b phi_b| of its bonds): those with hop = 0, and those with
+    hop below sqrt(tol) times the largest hop of all the moments.
+
+    A hopping V between the f level and a level at a distance d moves a
+    weight (V/d)**2 in and out of the moment, so a hopping below
+    sqrt(tol) times the scale of the others moves less than tol, the
+    tolerance to which the occupations are held. The rule only says
+    which moments are tried: free_placement is kept when the occupations
+    are held to tol with the real fields, and dropped otherwise."""
+    hop = np.asarray(hop, dtype=np.float64)
+    return hop <= np.sqrt(tol)*np.max(hop)
+
+
+def free_placement(f, ks, forb, levels, free, lam, mu, T, Q, ntot):
+    """The chemical potential and the levels lam with the moments free
+    taken as decoupled, from a point (lam, mu) that holds the occupations
+    and its levels.
+
+    The two f levels of a decoupled moment hold Q fermions at a fixed
+    lam_m - mu, whatever mu is, so they say nothing about mu, which the
+    other levels fix: they hold the number of the mesh minus Q per free
+    moment and k-point. The levels of the free moments (those with more
+    than half of their weight on the f orbitals of the free moments, two
+    per free moment at every k) are taken out of the count, and mu is
+    the exact solution of the count of the others
+    (exact_chemical_potential). The lam of the free moments then move
+    together, to where their own levels hold Q fermions per moment at
+    that mu, which is the exact solution of their count: lam = mu for a
+    level that is not split, and the point at which the two tails
+    balance for one split by a Zeeman field. They move by one common
+    shift, which fixes the sum of their occupations and leaves the lam
+    of one against another as the search found them. For levels that
+    are not split that is the solution. For levels split by a field far
+    above T every lam is fixed only inside the window of the splitting,
+    as mu is inside a gap, so there mu is the same from every seed and
+    each lam follows its seed (measured on the open chain of 6 with
+    every field zero and a Zeeman field of 0.2 at T=2e-4 and 5e-3:
+    mu = 0 to 1e-16, and lam - mu up to 0.17 from a seed of lam that is
+    not uniform, 0 from a uniform one).
+
+    Returns lam, mu, the levels, the value and the gradient of
+    constraint_function at the new point, computed with the fields as
+    they are, for the caller to accept or not. Returns None when the
+    levels of the free moments cannot be told apart (one of them is
+    degenerate with a level of the rest, which then fixes mu itself)."""
+    nfree = np.count_nonzero(free)
+    rest, own = [], []
+    for (es, wf) in levels: # one piece of the k-mesh at a time
+        mine = _f_weight(wf)[:, free, :].sum(axis=1) > 0.5
+        if np.any(np.count_nonzero(mine, axis=1) != 2*nfree): return None
+        rest.append(es[~mine])
+        own.append(es[mine])
+    new = exact_chemical_potential(rest, mu, T, (ntot - Q*nfree)*len(ks))
+    # the chemical potential at which the free moments hold their number
+    # with the lam they have: they are moved by the difference
+    mine = exact_chemical_potential(own, mu, T, Q*nfree*len(ks))
+    lam = lam.copy()
+    lam[free] += new - mine
+    levels = constraint_levels(f, ks, forb, lam)
+    value, grad = constraint_function(levels, lam, new, T, Q, ntot)
+    return lam, new, levels, value, grad
+
+
+def hold_occupations(f, ks, forb, lam, mu, T, Q, ntot, tol, free=None):
     """The levels lam of the moments and the chemical potential mu at
     which every moment holds Q fermions and the unit cell holds ntot
     fermions in total, for fixed fields: the maximum of the concave
@@ -352,33 +425,78 @@ def hold_occupations(f, ks, forb, lam, mu, T, Q, ntot, tol):
     1e-2 tol, moves the levels: on an open chain of 6 moments at 6
     electrons, three seeds of lam gave the same mu to 2e-9 at tol=1e-6
     and to 4e-11 at tol=1e-8, where they gave mu = 0 and +-0.35 before.
-    This does not hold for a moment whose field has decayed to zero, a
-    free moment: its level is then pinned at mu, and mu and that level
-    move together inside a gap of the other levels, which only the tails
-    exp(-gap/T) of those levels fix, below what the search resolves.
-    mu is then a point of the gap that depends on the path of the search:
-    on the open p-wave chain of 10 moments at 8 electrons and T=2e-4,
-    whose end moments are free, three seeds of lam at tol=1e-6 and 1e-8
-    gave mu within 3e-8, and another order of the Newton steps moved it
-    by 1e-5.
+
+    A free moment, one whose fields vanish, needs more than this. Its
+    level is pinned at mu, the two move together, and inside a gap of
+    the other levels the function changes along that direction only by
+    the tails exp(-gap/T) of those levels, below what the search
+    resolves, so the search stops at a point of the gap that depends on
+    its path (mu = +-0.330 from the seeds lam = +-1 on the open chain of
+    6 with every field zero at T=5e-3, where the solution is mu = 0).
+    The exact solution at fixed lam does not move it, since the level of
+    the free moment is in that count. So the moments of the mask free
+    (the candidates of free_moments) are placed by free_placement: their
+    levels are taken out of the count, mu is the exact solution of the
+    count of the other levels, and their lam go to the exact solution of
+    their own count at that mu. This is kept when the occupations are
+    held to tol at the new point, with the fields as they are, and
+    otherwise the placement is the one at fixed lam, as without free
+    moments. For fields that are exactly zero it is the solution. For
+    fields that are small and not zero it is the convention among the
+    points that hold the occupations: the solution of the state without
+    those fields, which is the state that a decaying field goes to. The
+    exact solution with a small field V is another point, the one at
+    which the weights (V/d)**2 that the field moves in and out of the
+    moment balance, but it is fixed by terms of order V**2, which the
+    search resolves only when they are far above tol. In between mu
+    depends on the seed, as it did before for every free moment.
+    Measured on the open p-wave chain of 10 moments at 8
+    electrons and T=2e-4 (a gap of 0.14 of the other levels), with the
+    field of the two end moments set by hand and tol=1e-10: a field of
+    1e-7 or less is placed as free and three seeds give the same mu to
+    1e-15, and fields of 1e-6, 1e-5, 1e-4, 1e-3 and 1e-2 (weights of
+    1e-10 to 1e-2) give a mu that depends on the seed by 0.1, 0.08,
+    9e-4, 2e-6 and 2e-9. A field that decays in the loop stops at about
+    0.4 times the tol of the loop (4e-9 on those end moments at
+    tol=1e-8, which is this tol=1e-10, to 4e-5 at tol=1e-4), and the
+    weight that it moves grows as that tol squared, while the tol of the
+    search grows as it. So the room shrinks for a loose tol: the
+    placement is kept at the last search for a tol of the loop from 1e-8
+    to 1e-4, and at 1e-3 the field left, 4e-4, leaves an error of the
+    occupations of 1.2e-5 at the placed point, above this tol=1e-5, so
+    the placement is dropped and mu is the point at which the search
+    stops.
 
     Measured on an open chain of 10 moments from a seed far from the
     solution: 4 to 40 steps at T=0.02, and up to 260 at T=2e-4, far
     below the level spacing of 0.5, where the function is close to
     piecewise linear (by ten in both directions it took up to 1100).
 
-    Returns lam, mu and whether every occupation is held to tol."""
+    free: which moments are tried as free (a mask, see free_moments), or
+        None for no one.
+
+    Returns lam, mu and the largest error of the occupations, which is
+    below tol when the search held them. When it runs out of
+    NEWTON_STEPS steps mu is still placed at the exact solution of the
+    count for the last lam, and the error is the one at that point."""
     lam, mu = np.array(lam, dtype=np.float64), float(mu)
     nfill = ntot*len(ks) # the fermions of the whole k-mesh
     levels = constraint_levels(f, ks, forb, lam)
     value, grad = constraint_function(levels, lam, mu, T, Q, ntot)
     hess, damp = None, DAMP_MIN
-    for step in range(NEWTON_STEPS):
-        if np.max(np.abs(grad)) < tol: # held: place mu exactly
+    for step in range(NEWTON_STEPS + 1):
+        held = np.max(np.abs(grad)) < tol
+        if held or step == NEWTON_STEPS: # held, or out of steps: place mu
+            if held and free is not None and np.any(free):
+                trial = free_placement(f, ks, forb, levels, free, lam, mu,
+                        T, Q, ntot)
+                if trial is not None and np.max(np.abs(trial[4])) < tol:
+                    lam, mu, levels, value, grad = trial
+                    break
             mu = exact_chemical_potential([e for (e, w) in levels], mu, T,
                     nfill)
             value, grad = constraint_function(levels, lam, mu, T, Q, ntot)
-            if np.max(np.abs(grad)) < tol: break
+            if np.max(np.abs(grad)) < tol or step == NEWTON_STEPS: break
             hess = None # the new mu moved an occupation, go on
         if hess is None: hess = constraint_hessian(levels, mu, T)
         dx = np.linalg.solve(damp/T*np.identity(len(grad)) - hess, grad)
@@ -391,7 +509,7 @@ def hold_occupations(f, ks, forb, lam, mu, T, Q, ntot, tol):
             value, grad, hess = new_value, new_grad, None
             damp = max(damp/3., DAMP_MIN)
         else: damp = damp*10.
-    return lam, mu, bool(np.max(np.abs(grad)) < tol)
+    return lam, mu, float(np.max(np.abs(grad)))
 
 
 def onsite_bonds(pairs, J):
@@ -686,9 +804,35 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         (exact_chemical_potential), close to the middle of the gap, so
         the same state gives the same mu whatever the seed, up to what
         the error of the occupations moves the levels (2e-9 at tol=1e-6
-        on an open chain of 6 moments, see hold_occupations), except
-        with a free moment, whose level is pinned at mu and moves with
-        it inside the gap.
+        on an open chain of 6 moments, see hold_occupations). A number
+        that is whole to 1e-12 is taken as whole. A number off a whole
+        one by delta has mu about T ln(g/delta) from the edge of the gap
+        (g is the degeneracy of the edge), so at low T mu as a function
+        of the number is a step there.
+
+        A free moment, whose fields are zero, has its level at mu, and
+        its two spin states hold one fermion at any mu, so it says
+        nothing about mu. The other levels fix it: mu is the exact
+        solution of their count, with one fermion per free moment taken
+        out of the number, and the lam of the free moment follows it. A
+        moment whose fields have decayed to below sqrt(1e-2 tol) times
+        the largest one is placed the same way when this holds the
+        occupations with the fields as they are (free_moments and
+        free_placement), so a state with free moments has the same mu
+        from every seed: 0 to 1e-15 on the open chain of 6 with every
+        field zero, where the search alone gave +-0.330 at T=5e-3, and
+        the same 13 digits from three seeds on the open p-wave chain of
+        10 at 8 electrons and T=2e-4, whose end fields decay, for a tol
+        from 1e-8 to 1e-4. A decaying field stops at about 0.4 tol, and
+        at tol=1e-3 it is too large to be placed as free on that chain,
+        so a state with decaying fields wants tol=1e-4 or below. What
+        is left is a field that is small, not decaying, and moves a
+        weight above the tolerance of the search: at low T inside a gap
+        its mu is fixed by terms of the order of that weight, and it
+        depends on the seed, up to the width of the gap when the weight
+        is at that tolerance, 1e-2 tol (the numbers are in
+        hold_occupations).
+
         As at a fixed mu, fields that all decay to zero
         (free moments at this T and number) do not converge, and the
         unseeded loop gives that state with its number held. The total
@@ -696,9 +840,12 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         of fermions, which is stationary in the fields and in the
         multipliers, so two states with the same number compare by it
         and its derivative in the number is mu. It requires T > 0, and
-        it cannot be given together with fermi. When the multipliers
-        are not found in NEWTON_STEPS steps the loop stops, is not
-        converged, and says so with held_by="multipliers".
+        it cannot be given together with fermi. The search holds the
+        occupations to 1e-2 tol. When it runs out of NEWTON_STEPS steps
+        with an error of the occupations still below tol, the loop goes
+        on with those multipliers; with an error of tol or more the loop
+        stops, is not converged, and says so with held_by="multipliers"
+        and the error in multipliers_error.
     mf: seed (V, lam), with one V per bond (in the order of kondo_bonds),
         or one V per moment with a form factor, and one lam per moment, or
         a number for all of them.
@@ -787,6 +934,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     nfield = len(Jg)
     cb = np.array([b[0] for b in bonds], dtype=int) # conduction site
     fb = np.array([pairs[b[1]][1] for b in bonds], dtype=int) # its f site
+    mb = np.array([fsites.index(fi) for fi in fb], dtype=int) # its moment
     Rb = [tuple(int(x) for x in b[2]) for b in bonds] # cell of the c site
     h1 = h0.get_dense()
     h1.nk = nk # the mesh and the smearing of the loop, which the
@@ -897,22 +1045,27 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         return out
 
     def multipliers(V, lam, mu):
-        """lam and mu of the fields V, and whether they hold what they
-        have to. At a fixed chemical potential they are the ones given,
-        and lam moves with the fields in the loop below. With a held
-        number of electrons they are the ones that hold it, and one
-        fermion on every moment, for these fields (hold_occupations)."""
-        if nc0 is None: return lam, mu, True
+        """lam and mu of the fields V, and the largest error of the
+        occupations that they hold. At a fixed chemical potential they
+        are the ones given, and lam moves with the fields in the loop
+        below. With a held number of electrons they are the ones that
+        hold it, and one fermion on every moment, for these fields
+        (hold_occupations)."""
+        if nc0 is None: return lam, mu, 0.0
         h = h1.copy()
         h.set_multihopping(MultiHopping(hop0)
                 + MultiHopping(build_extra(V, np.zeros(len(fsites)))))
+        hop = np.zeros(len(fsites)) # the largest hopping of every moment
+        np.maximum.at(hop, mb, np.abs(V[chan]*amp))
+        tol = max(1e-2*maxerror, 1e-12) # inside the tol of the loop
         return hold_occupations(h.get_hk_gen(), ks, forb, lam, mu, T, Q,
-                ntot, max(1e-2*maxerror, 1e-12)) # inside the tol of the loop
+                ntot, tol, free=free_moments(hop, tol))
 
-    def pack(h, V, lam, mu, nfocc, converged, ite, err, held=True):
+    def pack(h, V, lam, mu, nfocc, converged, ite, err, miss=0.0):
         scf = _pack(h, V, lam, nfocc[0], 2.0*Jg, Q, nk, T, converged)
-        if not held: # the multipliers were not found, see HELD_BY
+        if not miss < maxerror: # the multipliers were not found, see HELD_BY
             scf.held_by = "multipliers"
+            scf.multipliers_error = miss # of the occupations they hold
             scf.held_message = ("The Newton search on them stops at its "
                     "cap of %d steps (scftk.kondolattice.NEWTON_STEPS)"
                     % NEWTON_STEPS)
@@ -929,25 +1082,27 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
                 engine="exact")
         return check_charge(scf)
 
+    # the multipliers hold the occupations when the error that their
+    # search reached, miss, is below the tol of the loop
     ite = 0
     while True:
-        lam, mu, held = multipliers(V, lam, mu)
+        lam, mu, miss = multipliers(V, lam, mu)
         h, A, nfocc = evaluate(V, lam, mu)
         diff = residual(V, A, nfocc)
         Vnew = (1 - mix)*V + mix*(-Jg*A)
         lamnew = lam + 4*mix*T*(nfocc[0] - Q) # see T's docstring above
         if diff < maxerror:
             V, lam = Vnew, lamnew
-            lam, mu, held = multipliers(V, lam, mu)
+            lam, mu, miss = multipliers(V, lam, mu)
             h, A, nfocc = evaluate(V, lam, mu)
             err = residual(V, A, nfocc)
-            return pack(h, V, lam, mu, nfocc, held and err < maxerror, ite,
-                    err, held)
+            return pack(h, V, lam, mu, nfocc, miss < maxerror
+                    and err < maxerror, ite, err, miss)
         V, lam = Vnew, lamnew
         # without the multipliers that hold the number there is no state
         # to iterate on
-        if not held or (maxiter is not None and ite >= maxiter):
-            return pack(h, V, lam, mu, nfocc, False, ite, diff, held)
+        if not miss < maxerror or (maxiter is not None and ite >= maxiter):
+            return pack(h, V, lam, mu, nfocc, False, ite, diff, miss)
         ite += 1
 
 
