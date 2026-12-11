@@ -1180,3 +1180,137 @@ amplitude of the composite fermion of a site, takes the same number or
 function, and uses the onsite bond of each moment. A moment without an
 onsite coupling has no such amplitude, so pass `J=None` there. See
 `examples/kondolattice/kondo_bonds/main.py` for a runnable version.
+
+## Kondo coupling with a form factor
+
+We will now see how to couple each moment to one combination of conduction
+orbitals. In the previous section each bond was decoupled on its own, so a
+moment with two bonds had two independent fields. An f orbital that
+hybridizes with several conduction sites gives a different model. When the
+hybridization is integrated out, the moment is coupled to one orbital only,
+
+$$
+H_K=\sum_j\frac{J_j}{N}\sum_{ab}S_{ab}(j)\,\psi^\dagger_{jb}\psi_{ja},
+\qquad
+\psi_{ja}=\sum_i\phi_{ji}\,c_{ia} ,
+$$
+
+where the amplitudes $\phi_{ji}$ are the form factor, proportional to the
+hoppings of the f orbital $j$ to the conduction sites $i$. The coupling
+between two conduction sites $i$ and $i'$ through the moment is
+$J_j\phi^*_{ji}\phi_{ji'}$, meaning that an electron can also hop from one
+neighbor to the other while it flips the moment. This model has one
+hybridization field for each moment,
+
+$$
+V_j=-\frac{J_j}{2}\sum_a\langle\psi^\dagger_{ja}f_{ja}\rangle ,
+$$
+
+which enters the Hamiltonian as $V_jf^\dagger_j\psi_j+\mathrm{h.c.}$. So the
+hopping between the moment $j$ and the conduction site $i$ is
+$V_j\phi_{ji}$: the form factor fixes the relative amplitudes of the bonds,
+and the loop finds one number for each moment. The way we give it is a
+function `form_factor(rc, rm)` of the position `rc` of a conduction site
+and the position `rm` of the site that holds the moment.
+
+For concreteness we take the p-wave Kondo chain of arXiv:1403.6819, where
+each moment is coupled to its two neighbors with opposite signs,
+$\psi_j=(c_{j+1}-c_{j-1})/\sqrt2$. In the infinite chain the hybridization
+is $V\phi(k)$ with $\phi(k)=i\sqrt2\sin k$, odd in $k$. Let us take an open
+chain of 10 sites with holes:
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.kondolattice import KondoLatticeHamiltonian
+
+g = geometry.chain().get_supercell(10)
+g.dimensionality = 0 # a finite chain
+hc = g.get_hamiltonian(has_spin=True) # conduction electrons
+h = KondoLatticeHamiltonian(hc)
+
+def form_factor(rc, rm): # the two first neighbors, with opposite signs
+    d = rc[0] - rm[0]
+    if abs(abs(d) - 1.0) < 1e-6: return np.sign(d)/np.sqrt(2.)
+    return 0.0
+
+Jp = 1.5 # J' of the Kondo term J'(psi^dag sigma psi).S, in units of t
+h2 = h.get_mean_field_hamiltonian(J=2*Jp, form_factor=form_factor,
+        fermi=-0.6, mf=(1.0, 0.0), T=1e-2, tol=1e-7, maxiter=40000)
+h2.hybridization          # one field per moment
+h2.conduction_occupation  # conduction electrons on each site
+(ks, es, A) = h2.get_composite_spectral_function(
+        energies=np.linspace(-1.5, 1.5, 601), delta=0.02, J=2*Jp,
+        gamma_f=0.05, site=list(range(10)))
+```
+
+Three keywords are new here. The first one is `form_factor`. With it `J`
+is the coupling of the channel of each moment, and `h2.hybridization` has
+one field for each moment. The second one is `fermi`, the chemical
+potential $\mu$. So far `filling` fixed the chemical potential once, from
+the bands without hybridization. In a finite system that chemical
+potential stays at the level of the f sites for any filling close to one
+half, so `filling` cannot dope the chain. With `fermi` we give $\mu$
+directly. The level of the f fermions follows $\mu$ through $\lambda$, so
+$\mu$ moves the conduction band only. Here $\mu=-0.6$ leaves $9.17$
+conduction electrons in the 10 sites, which you read from
+`h2.conduction_occupation`.
+
+The third one is `gamma_f`, a width of the f orbitals in the spectral
+function. The Green function is then
+$G(\omega)=[\omega+i\delta-H+i\Gamma]^{-1}$ with $\Gamma$ diagonal, meaning
+that the orbital leaks into a bath with a flat density of states, as a
+metallic substrate under the chain. `gamma_c` does the same for the
+conduction orbitals. The width enters the spectral function only, and the
+self-consistent loop does not know about it.
+
+The composite fermion of this model is the one of the channel,
+$F_j=\tfrac23(\vec\sigma\cdot\vec S_j)\psi_j$, an electron of $\psi_j$
+together with a spin flip of the moment. In the mean field it is
+$(4V_j^*/3J_j)f_j$, as in the onsite model, with the field and the coupling
+of the channel. This is the amplitude that `J=` gives to `A["FF"]`, which
+is what STM sees when the electron tunnels through the moment.
+
+![Local spectral function of the composite fermion on each site of an open p-wave Kondo chain with holes, with the same coupling on every moment and with twice the coupling on the two end moments.](img/pseudofermions_kondoformfactor.png#only-light)
+![Local spectral function of the composite fermion on each site of an open p-wave Kondo chain with holes, with the same coupling on every moment and with twice the coupling on the two end moments.](img/pseudofermions_kondoformfactor-dark.png#only-dark)
+
+The left panel is the calculation above. Inside the chain the loop gives
+$V$ between $1.14$ and $1.38$, and the composite fermion has a weight
+$|4V/3J|^2$ between $0.26$ and $0.38$. The two end moments are different:
+their field is zero, so they have no weight at all. The reason for this is
+that an end moment has one neighbor only. Its Kondo temperature is lower,
+and at the temperature of the loop, `T=1e-2`, it is not screened. It stays
+as a free spin, and a tunneling electron does not see it through the
+composite fermion. In the right panel the coupling of the two end moments
+is twice the one of the others, which we give with a function `J` that is
+read at the site of the moment. Now the end moments are screened, with
+$V=1.16$ and a weight of $0.07$, and a resonance appears at the chemical
+potential on the two end sites. A lower temperature also screens the end
+moments: with `T=2e-3` and the same coupling everywhere the end field is
+$0.15$.
+
+??? example "Code of this figure (documentation/figures/pseudofermions_kondoformfactor.py)"
+
+    ```python
+    --8<-- "pseudofermions_kondoformfactor.py"
+    ```
+
+The keywords are:
+
+- `form_factor`: a function `form_factor(rc, rm)` that returns the
+  amplitude of the conduction site at `rc` in the channel of the moment at
+  `rm`. It can be complex, and its scale counts: the coupling between two
+  sites is $J\phi^*\phi'$.
+- `J`: with a form factor, the coupling of the channel. A number, or a
+  function that is read at the site of the moment, `J(rm, rm)`.
+- `rcut`: largest distance of a site of the channel, as for the bonds.
+- `fermi`: the chemical potential, held fixed in the loop. Without it,
+  `filling` fixes it from the bands without hybridization.
+- `mf`: the initial $(V,\lambda)$, with one $V$ and one $\lambda$ for each
+  moment, or a number for all of them.
+- `gamma_c`, `gamma_f`: widths of the conduction and of the f orbitals in
+  `h2.get_composite_spectral_function()`, a number or one for each site.
+
+The tunneling spectrum and the susceptibility of the moments take this
+Hamiltonian as it is. See `examples/kondolattice/pwave_open_chain/main.py`
+for a runnable version.

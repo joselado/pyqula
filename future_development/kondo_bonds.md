@@ -115,14 +115,117 @@ the chemical potential: no full gap. A real symmetric seed (an even V(k),
 which vanishes at the crossing) relaxes to this odd one, so the even
 solution is unstable there; its energy was not compared.
 
+## The form factor, the fixed chemical potential and the width (11 December 2026)
+
+A calculation of an open Kondo chain whose moments couple only to the two
+neighboring conduction sites, with opposite signs and with holes, needed
+three things that the bonds above do not give. The maintainer chose the
+three options from a pick list on 11 December 2026.
+
+What was measured first, with independent bonds on an open chain of 10
+pairs ($J=2$ on each neighbor bond, $T=0.01$). The two fields of a moment
+are independent, with a ratio between $-0.35$ and $-2.9$ along the chain,
+so the loop does not hold the odd combination: an odd and an even seed end
+in the same state. `filling` cannot dope a finite chain: 0.5, 0.475 and
+0.45 give the same state, since the chemical potential of the bands
+without hybridization is pinned at the flat f level. And at half filling
+the field of the end bonds goes to zero.
+
+- **`form_factor=`** of the loop, a function $\phi(r_c,r_m)$. Each moment
+  is coupled to one orbital $\psi_m=\sum_b\phi_bc_b$, as an f orbital with
+  hoppings $\propto\phi_b$ gives after the Schrieffer-Wolff transformation
+  (the p-wave Kondo chain of Alexandrov and Coleman, arXiv:1403.6819, is
+  $\psi_m=c_{m+1}-c_{m-1}$). One field per moment,
+  $V_m=-(J_m/2)\sum_b\phi^*_b\sum_s\langle c^\dagger_bf_m\rangle$, the
+  hopping $V_m\phi_b$ on each bond and the constant $2|V_m|^2/J_m$. `J`
+  is then the coupling of the channel, a number or a function read at the
+  site of the moment. The scale of $\phi$ counts, since the coupling
+  between two sites is $J\phi^*\phi'$. `h2.kondo_form_factor` holds
+  $\phi_b$ in the order of `h2.kondo_bonds`, and `h2.hybridization` one
+  field per moment. A number `J` without a form factor is the same loop as
+  before, to the last digit (1.338448 on the chain with both).
+- **`fermi=`** of the loop, a chemical potential held fixed, in place of
+  the one of `filling`. The pick list said `mu=`, and the package refuses
+  that name for a fixed chemical potential (`scftk/oldnames.py`), so it is
+  `fermi=`. The f level follows it through $\lambda$, so it moves the
+  conduction band alone. `h2.conduction_occupation` counts the conduction
+  electrons of each site.
+- **`gamma_c=`, `gamma_f=`** of `get_composite_spectral_function`, a width
+  of the orbitals, $G=[z-H(k)+i\Gamma]^{-1}$, from the modes of the
+  non-Hermitian matrix (`pairs.open_components`). Not in the loop.
+- **The composite fermion of the channel.** With a form factor the
+  amplitude of `J=` is $4V_m^*/(3J_m)$ with the field and the coupling of
+  the channel (`pairs.pair_hybridization` projects the bond elements on
+  $\phi$), and the relation of the equation of motion is
+  $G_{cc}=g_c+g_c|\phi(k)|^2(3J'/2)^2G_{FF}g_c$.
+
+What was measured with them. The loop against the gap equation of the
+channel at half filling,
+$1/J'=\frac1{N_k}\sum_k|\phi(k)|^2/\sqrt{(\epsilon_k/2)^2+V^2|\phi(k)|^2}$:
+1.177292 against 1.177342 for the p-wave chain at $J'=1.5$, $T=0.002$,
+`nk=400`, the difference being the temperature. The relation of the
+equation of motion holds to $10^{-10}$, and the Green functions with a
+width agree with the inverse of the matrix to $10^{-13}$. On the open
+p-wave chain of 10 sites ($J'=1.5$, $T=0.01$) the field of the two end
+moments is zero at half filling and at `fermi=-0.6` (9.17 conduction
+electrons), so the end moment is a free spin and its composite fermion has
+no weight. Inside the chain $V$ is 1.14 to 1.38 and the weight
+$|4V/3J|^2$ is 0.26 to 0.38. The end moment is screened at a lower
+temperature (end $V=0.15$ at $T=0.002$) or with twice the coupling on the
+two ends ($V=1.16$, weight 0.07). Since the loop is at the smearing $T$,
+this is the mean-field version of a Kondo temperature of the end moment
+below $T$; it is physics of the model, and a reader of a spectrum has to
+know which of the two cases the loop is in.
+
+At weak coupling the finite chain is in another regime, measured at
+$J'=0.285$ (the 73 meV over 256 meV of the calculation that asked for
+this, with $\phi=\pm1/\sqrt2$). The levels of the open chain of 10 sites
+are 0.55 apart around zero, more than the Kondo scale. The loop then
+gives a field on some moments only: at $T=0.005$ and half filling
+$V=0.165$ on the second moment from each end and zero on the others, and
+at `fermi=-0.3` (9.03 conduction electrons) $V=0.166$ there and 0.074 on
+the two central moments. More moments get a field as $T$ goes down
+(0.02 to 0.09 at $T=0.001$). At $T=0.02$ with `fermi=0` and at
+`fermi=-0.45` for every $T$ tried the loop did not converge in $10^5$
+iterations with `mix=0.3`; the cause was not searched. So at these
+parameters the mean field of the finite chain is a set of moments that
+are screened one by one, the answer depends on the smearing, and a
+spectrum from it has to be read with that in mind. This was a probe of a
+few minutes, not a study.
+
+Tests: `tests/kondolattice/test_kondolattice_form_factor.py` (the gap
+equation and the grand potential, the equation of motion of the channel,
+the derivative of the grand potential with `fermi` against the number of
+electrons on a doped open chain, the width against the inverse of the
+matrix). The guide has the section "Kondo coupling with a form factor" on
+the pseudofermion page, with a figure, and the example is
+`examples/kondolattice/pwave_open_chain`.
+
 ## What is left
 
 - The composite fermion of a bond, $F_{ij}=\tfrac23(\vec\sigma\cdot\vec
   S_j)c_i$, is the operator a non-onsite coupling creates in the equation
-  of motion of $c_i$. Only the composite of the site is built, so a moment
-  with no onsite coupling has no amplitude with `J=`. The mean-field
-  estimate of $F_{ij}$ is $-\tfrac23\sum_s\langle f^\dagger_{js}c_{is}\rangle
-  f_j$ for any pair, coupled or not, which would be the way to build it.
+  of motion of $c_i$. For independent bonds only the composite of the site
+  is built, so a moment with no onsite coupling has no amplitude with
+  `J=`. The mean-field estimate of $F_{ij}$ is
+  $-\tfrac23\sum_s\langle f^\dagger_{js}c_{is}\rangle f_j$ for any pair,
+  coupled or not, which would be the way to build it. With a form factor
+  the composite of the channel is built (the section above).
+- The width of the orbitals is not in the loop. A width of the f orbital
+  in the self-consistency would need the occupations from the Green
+  function of the open system, and it competes with the Kondo field. Not
+  built; the maintainer chose the width in the spectrum alone.
+- A filling that dopes a finite Kondo system by electron number. The loop
+  takes the chemical potential (`fermi=`) and reports the number of
+  conduction electrons; a search of the chemical potential for a given
+  number, in a finite system where the number moves in steps at low $T$,
+  is not built.
+- The moment susceptibility and the cotunneling spectrum take a mean field
+  with a form factor as it is, through its Bloch Hamiltonian, but no test
+  pins them on such a state. The cotunneling amplitude of the f channel
+  uses the field of the channel; a tip that tunnels into one conduction
+  site and into the channel of a neighboring moment (the interference of
+  $c_i$ with $\psi_m$) is not built.
 - No README bullet and no notebook: the bullet of the Kondo lattice covers
   it, and the notebook `14_kondo_lattice.ipynb` could take a section.
 - The Kondo-Heisenberg model is still out of scope, as before.

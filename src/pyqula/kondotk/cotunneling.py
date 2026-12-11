@@ -67,7 +67,10 @@ def _tf_per_site(tf, J, h, sites):
     The tip is above one site, so V_j and J are those of the onsite bond of
     the moment, read from the Hamiltonian (pairs.pair_hybridization) and
     from J (a number, or the function J(rc, rm) of the loop at rc = rm),
-    also when the moment is coupled to other sites."""
+    also when the moment is coupled to other sites. For a mean field with
+    a form factor they are the field and the coupling of the channel of
+    the moment (pairs.pair_hybridization), and the spin-flip operator is
+    (sigma.S) psi with psi the conduction orbital of the channel."""
     tfs = np.full(len(sites), tf, dtype=np.complex128)
     if J is None: return tfs
     if not callable(J) and J == 0.0:

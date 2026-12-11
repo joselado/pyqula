@@ -127,6 +127,30 @@ class KondoLatticeHamiltonian(Hamiltonian):
     The seed mf=(V, lam) takes one V per bond and one lam per moment, or a
     number for all of them.
 
+    With `form_factor=`, a function phi(rc, rm), each moment is coupled to
+    one combination of conduction orbitals, psi_m = sum phi c, instead of
+    one independent channel per bond (the p-wave Kondo chain of
+    arXiv:1403.6819 is psi_m = c_{m+1} - c_{m-1}; see
+    scftk/kondolattice.py)::
+
+        def phi(rc, rm): # the two first neighbors, with opposite signs
+            d = rc[0] - rm[0]
+            return np.sign(d)/np.sqrt(2.) if abs(abs(d)-1.0) < 1e-6 else 0.0
+        h2 = h.get_mean_field_hamiltonian(J=3.0, form_factor=phi,
+                                          filling=0.5, nk=200, mf=(1.0, 0.0))
+        h2.hybridization      # one V per moment, the hopping of a bond is
+                              # V times h2.kondo_form_factor of the bond
+
+    J is then the coupling of the channel, a number or a function read at
+    the site of the moment, and the seed takes one V per moment.
+
+    `fermi=` holds a chemical potential fixed in the loop, in place of the
+    one that `filling` gives. The f level follows it through lam, so it
+    is the chemical potential of the conduction electrons, and the way to
+    dope a finite system, where the one of `filling` is pinned at the flat
+    f level. `h2.conduction_occupation` is the number of conduction
+    electrons on the site of each moment.
+
     `filling` sets a lattice-wide chemical potential ONCE, from the bare
     (V=0, lam=0) conduction+f bands, and holds it fixed through the SCF
     loop (Hamiltonian.get_fermi4filling's usual fraction-of-all-spin-
@@ -210,6 +234,8 @@ class KondoLatticeHamiltonian(Hamiltonian):
             scf.hamiltonian.local_occupation = scf.local_occupation
             scf.hamiltonian.hybridization = scf.hybridization
             scf.hamiltonian.kondo_bonds = scf.kondo_bonds
+            scf.hamiltonian.kondo_form_factor = scf.form_factor
+            scf.hamiltonian.conduction_occupation = scf.conduction_occupation
             scf.hamiltonian.constraint_lambda = scf.constraint_lambda
         return _mean_field_scf_result(scf, return_total_energy)
 
@@ -237,7 +263,7 @@ class KondoLatticeHamiltonian(Hamiltonian):
         dictionary with "cc", "FF", "cF" and "gF"; see
         kondotk.compositespectrum.composite_spectral_function for the
         keywords (kpath, energies, delta, J, hybridization_scale, site,
-        nk)."""
+        nk, and gamma_c and gamma_f for a width of the orbitals)."""
         from .kondotk import compositespectrum
         return compositespectrum.composite_spectral_function(self, **kwargs)
 

@@ -17,7 +17,15 @@ The hybridization is read from the matrix elements of the Hamiltonian, not
 from the `hybridization` attribute of a converged loop, so a Hamiltonian
 whose V_j was set by hand works too. The mean-field term is
 V_j f^dag_j c_j + h.c., so V_j is the element [f_j, c_j] of the intracell
-matrix."""
+matrix.
+
+A loop with a form factor (form_factor= of scftk.kondolattice) couples the
+moment to one combination of conduction orbitals, psi_j = sum_b phi_b c_b,
+with one field, V_j f^dag_j psi_j + h.c. The Hamiltonian then carries its
+bonds and their amplitudes (kondo_bonds, kondo_form_factor), the element
+of the bond b is V_j phi_b, and V_j is read as the projection of those
+elements on phi. It is the field of the channel of the moment, the one
+that takes the place of the onsite V_j in every amplitude."""
 import numpy as np
 from scipy import linalg
 
@@ -62,10 +70,24 @@ def _intra(h):
 def pair_hybridization(h, pairs):
     """Hybridization V_j of the onsite bond of every Kondo pair, read from
     the Hamiltonian: the average over the two spins of the element
-    [f_j, c_j] of the intracell matrix."""
-    m = _intra(h)
-    return np.array([(m[2*fi, 2*ci] + m[2*fi+1, 2*ci+1])/2.
-            for (ci, fi) in pairs])
+    [f_j, c_j] of the intracell matrix. For a Hamiltonian with a form
+    factor it is the field of the channel of the moment, the projection
+    sum_b conj(phi_b) m_b / sum_b |phi_b|^2 of the elements m_b = V_j phi_b
+    of its bonds."""
+    phi = getattr(h, "kondo_form_factor", None)
+    if phi is None:
+        m = _intra(h)
+        return np.array([(m[2*fi, 2*ci] + m[2*fi+1, 2*ci+1])/2.
+                for (ci, fi) in pairs])
+    hop = h.get_multihopping().get_dict()
+    num = np.zeros(len(pairs), dtype=np.complex128)
+    den = np.zeros(len(pairs))
+    for (c, j, R, Jb), a in zip(h.kondo_bonds, phi):
+        m, fi = hop[tuple(int(x) for x in R)], pairs[j][1]
+        num[j] += np.conjugate(a)*(m[2*fi, 2*c] + m[2*fi+1, 2*c+1])/2.
+        den[j] += abs(a)**2
+    # a moment whose form factor has no bond has no field
+    return np.divide(num, den, out=np.zeros_like(num), where=den > 0.)
 
 
 def onsite_coupling(J, h, pairs, sites=None):
@@ -168,3 +190,48 @@ def pair_weights(m, ci, fi, degenerate):
     wff = mult*sum(np.abs(u[fi, :])**2 for u in comps)
     wcf = mult*sum(u[ci, :]*np.conjugate(u[fi, :]) for u in comps)
     return es, wcc, wff, wcf
+
+
+def orbital_widths(h, pairs, gamma_c, gamma_f):
+    """The width of every spin orbital of the cell, from the width gamma_c
+    of the conduction orbitals and gamma_f of the f orbitals of the Kondo
+    pairs, each a number or one number per pair. None when both vanish."""
+    width = np.zeros(h.intra.shape[0])
+    for name, gamma, col in (("gamma_c", gamma_c, 0), ("gamma_f", gamma_f, 1)):
+        g = np.asarray(gamma, dtype=np.float64)
+        if g.ndim == 0: g = np.full(len(pairs), float(g))
+        if g.shape != (len(pairs),) or not np.all(np.isfinite(g)) \
+                or np.any(g < 0.0):
+            raise ValueError(name+", the width of an orbital, must be a "
+                    "number that is not negative, or one per Kondo pair (%d "
+                    "here); got %s" % (len(pairs), gamma))
+        for j, pair in enumerate(pairs):
+            width[[2*pair[col], 2*pair[col]+1]] = g[j]
+    return width if np.any(width > 0.0) else None
+
+
+def open_components(m, width, degenerate):
+    """Eigenmodes of the spinful matrix m with a width on its orbitals,
+    m - i diag(width), which is not Hermitian: (energies, right, left,
+    multiplicity), with complex energies, right[s][site, mode] the
+    amplitude of the mode on the spin component s and left[s][mode, site]
+    the one of its left vector, so that the Green function is
+    sum_n right_n left_n/(z - e_n). The spin components kept and the
+    multiplicity are those of spin_components."""
+    eff = np.array(m, dtype=np.complex128) - 1j*np.diag(width)
+    if degenerate:
+        es, R = linalg.eig(eff[0::2, 0::2])
+        return es, [R], [linalg.inv(R)], 2.
+    es, R = linalg.eig(eff)
+    L = linalg.inv(R)
+    return es, [R[0::2, :], R[1::2, :]], [L[:, 0::2], L[:, 1::2]], 1.
+
+
+def pair_weights_open(m, ci, fi, degenerate, width):
+    """The weights of pair_weights for a Bloch matrix with a width on its
+    orbitals (see open_components): (energies, wcc, wff, wcf, wfc), with
+    complex energies in the lower half plane and complex weights, the
+    residues of G_cc, G_ff, G_cf and G_fc at every mode."""
+    es, right, left, mult = open_components(m, width, degenerate)
+    w = lambda a, b: mult*sum(R[a, :]*L[:, b].T for R, L in zip(right, left))
+    return es, w(ci, ci), w(fi, fi), w(ci, fi), w(fi, ci)

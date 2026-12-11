@@ -69,6 +69,19 @@ for the sum over k. So no matrix is inverted per energy and a cell of a
 few hundred Kondo pairs is affordable. Energies are measured from the
 chemical potential of the self-consistent loop.
 
+Two extensions beyond the paper. With a form factor in the loop
+(scftk/kondolattice.py) the moment is coupled to one orbital
+psi_j = sum_i phi_ji c_i, the composite fermion is the one of that channel,
+F_j = (2/3)(sigma.S_j) psi_j = z_j f_j with the field and the coupling of
+the channel, and the first relation reads, for one moment per cell,
+G_cc = g_c + g_c |phi(k)|^2 (3J'/2)^2 G_FF g_c. And gamma_c, gamma_f give
+the orbitals a width, G = [z - H(k) + i Gamma]^-1 with Gamma diagonal, the
+wide-band limit of a bath under the orbital (a metallic substrate); the
+Green functions are then built from the modes of the non-Hermitian matrix
+H(k) - i Gamma (pairs.open_components), still without an inverse per
+energy. The width is in the spectral function alone: the self-consistent
+loop does not know about it.
+
 Nothing here is specific to the chain of the paper. The Hamiltonian can
 have any dimensionality, 0D (a finite cluster, one k-point), 1D, 2D or 3D,
 and any number of Kondo pairs per unit cell. With several pairs the matrix
@@ -92,7 +105,15 @@ def composite_amplitude(h, pairs, J, sites=None):
     of the site, (2/3)(sigma.S_j)c_j, so only the onsite bond enters even
     when the moment is coupled to other sites too, and a moment without an
     onsite coupling has no amplitude here (the other moments of the cell
-    do not need one)."""
+    do not need one).
+
+    For a mean field with a form factor the moment has one channel,
+    psi_j = sum_b phi_b c_b, and the composite fermion is the one of the
+    channel, F_j = (2/3)(sigma.S_j) psi_j, the operator that the Kondo term
+    gives in the equation of motion of every conduction site of the
+    channel, i d/dt c_b = ... + conj(phi_b) (3J'/2) F_j. Its amplitude is
+    the same formula with the field V_j and the coupling J_j of the
+    channel."""
     sites = list(range(len(pairs))) if sites is None else list(sites)
     if J is None: return np.ones(len(sites), dtype=np.complex128)
     if not callable(J) and J == 0.0:
@@ -114,7 +135,7 @@ def _default_energies(es, delta, ne, emax):
 
 def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
         J=None, hybridization_scale=1.0, site=None, green=False, nk=100,
-        ne=400, emax=None):
+        ne=400, emax=None, gamma_c=0.0, gamma_f=0.0):
     """Spectral functions of the conduction electron c and the composite
     fermion F of a Kondo lattice mean field along a k-path, and the
     propagator g_F of the composite fermion without its hybridization
@@ -148,6 +169,16 @@ def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
     green: if True, return the retarded Green functions G(k, w + i delta)
         themselves, complex, instead of their spectral functions, together
         with "Fc", so that the 2 x 2 matrix can be inverted as in the paper.
+    gamma_c, gamma_f: width of the conduction orbitals and of the f
+        orbitals, a number for all the Kondo pairs or one per pair, zero by
+        default. With a width the Green function is
+        [w + i delta - H(k) + i Gamma]^-1 with Gamma diagonal: the orbital
+        leaks into a bath with a flat density of states, as a metallic
+        substrate under the sample, and its levels are Lorentzians of that
+        width whatever delta is. It enters these spectral functions only.
+        The self-consistent loop does not know about it, so it is right
+        for a width that is small against the scales of the mean field.
+        g_F takes the width of the f orbitals.
 
     Returns (ks, energies, out). ks are the k-points, an array of shape
     (number of k-points, 3). out is a dictionary of arrays of shape (number
@@ -173,6 +204,7 @@ def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
                 "levels; got "+str(delta))
     h = pairstk.scale_hybridization(h, hybridization_scale, pairs)
     z = composite_amplitude(h, pairs, J, sites)
+    width = pairstk.orbital_widths(h, pairs, gamma_c, gamma_f)
     ci = np.array([pairs[s][0] for s in sites])
     fi = np.array([pairs[s][1] for s in sites])
     # spin orbitals of every f site of the cell, and where the selected
@@ -193,10 +225,15 @@ def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
         hk = np.asarray(algebra.todense(hkgen(k)))
         # weights of every eigenstate on c and f of each pair, over spin,
         # from one diagonalization
-        es, wcc, wff, wcf = pairstk.pair_weights(hk, ci, fi, degenerate)
+        if width is None:
+            es, wcc, wff, wcf = pairstk.pair_weights(hk, ci, fi, degenerate)
+            wfc = np.conjugate(wcf)
+        else: # modes of H(k) - i Gamma, with complex energies and weights
+            es, wcc, wff, wcf, wfc = pairstk.pair_weights_open(hk, ci, fi,
+                    degenerate, width)
         if out is None:
             if energies is None:
-                energies = _default_energies(es, delta, ne, emax)
+                energies = _default_energies(es.real, delta, ne, emax)
             energies = np.atleast_1d(np.asarray(energies, dtype=float))
             shape = (nsel, len(kpath), len(energies))
             out = {key: np.zeros(shape, dtype=np.complex128)
@@ -206,11 +243,17 @@ def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
         out["cc"][:, ik, :] = wcc@pole.T
         out["FF"][:, ik, :] = (np.abs(z)**2)[:, None]*(wff@pole.T)
         out["cF"][:, ik, :] = np.conjugate(z)[:, None]*(wcf@pole.T)
-        out["Fc"][:, ik, :] = z[:, None]*(np.conjugate(wcf)@pole.T)
+        out["Fc"][:, ik, :] = z[:, None]*(wfc@pole.T)
         # the f block alone: the composite fermion without hybridization
-        ef, comps, mult = pairstk.spin_components(hk[np.ix_(forb, forb)],
-                degenerate)
-        wf = mult*sum(np.abs(u[fpos, :])**2 for u in comps)
+        if width is None:
+            ef, comps, mult = pairstk.spin_components(
+                    hk[np.ix_(forb, forb)], degenerate)
+            wf = mult*sum(np.abs(u[fpos, :])**2 for u in comps)
+        else:
+            ef, right, left, mult = pairstk.open_components(
+                    hk[np.ix_(forb, forb)], width[forb], degenerate)
+            wf = mult*sum(R[fpos, :]*L[:, fpos].T
+                          for R, L in zip(right, left))
         pole = 0.5/(energies[:, None] + 1j*delta - ef[None, :])
         out["gF"][:, ik, :] = (np.abs(z)**2)[:, None]*(wf@pole.T)
     if not green: # the spectral functions

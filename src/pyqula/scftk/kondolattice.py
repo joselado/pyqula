@@ -46,6 +46,31 @@ coupling J_ij s_i.S_j between every pair of sites, one channel per pair
 (not the model with a hybridization form factor, in which one field per
 moment multiplies a fixed pattern of neighbors).
 
+That other model is the one with form_factor=. There the moment m is
+coupled to one combination of conduction orbitals,
+
+    psi_m = sum_b phi_b c_{c_b,R_b} ,
+
+with the amplitudes phi_b of a form factor, and the interaction is
+(J_m/N) S_ab(m) psi^dagger_{m,b} psi_{m,a}: the coupling between the pair of
+conduction sites b and b' through the moment is J_m conj(phi_b) phi_b', the
+cross terms included. This is what one localized orbital that hybridizes
+with several conduction sites gives after the Schrieffer-Wolff step, with
+phi_b proportional to its hybridization amplitudes, and with
+psi_m = c_{m+1} - c_{m-1} it is the p-wave Kondo chain of Alexandrov and
+Coleman, arXiv:1403.6819. It has one channel per moment, so one field per
+moment,
+
+    V_m = -(J_m/N) sum_a <psi^dagger_{m,a} f_{m,a}>
+        = -(J_m/N) sum_b conj(phi_b) sum_a <c^dagger_{c_b,R_b,a} f_{m,a}> ,
+
+the term V_m f^dagger_m psi_m + h.c. in the Hamiltonian, a hopping
+V_m phi_b on every bond of the moment, and the constant N|V_m|^2/J_m (Eq.
+mf_hamiltonian and Eq. self_cons of that paper, whose J_K is J_m/N here and
+whose form factor is not normalized). The relative amplitudes of the bonds
+of a moment are fixed by phi, and the loop finds one number per moment. The
+independent bonds are the case of one bond per channel with phi_b = 1.
+
 This is deliberately NOT routed through scftk.spinspin's
 VJinteraction/_run_anisotropic_scf (the engine SpinonHamiltonian reuses for
 the analogous Heisenberg-model RVB decoupling): that machinery's per-site
@@ -59,7 +84,7 @@ construction (Eq. 83 is a grand-canonical Hamiltonian at fixed mu, with the
 total electron density left to float -- and indeed expand, Eq. 91-92 -- as
 hybridization turns on; lam_j alone enforces the local f-constraint)."""
 import numpy as np
-from .oldnames import mean_field_names
+from .oldnames import mean_field_names, chemical_potential_names
 
 from ..multihopping import MultiHopping
 
@@ -131,7 +156,7 @@ def onsite_bonds(pairs, J):
     return [(ci, m, (0, 0, 0), float(J)) for m, (ci, fi) in enumerate(pairs)]
 
 
-def function_bonds(pairs, r, cells, J, rcut=None):
+def function_bonds(pairs, r, cells, J, rcut=None, amplitude=False):
     """The bonds (c, m, R, J_b) of a coupling J(rc, rm) that depends on the
     position rc of the conduction site, in the cell R, and on the position
     rm of the site that holds the moment m, in the cell 0.
@@ -149,8 +174,17 @@ def function_bonds(pairs, r, cells, J, rcut=None):
     The two ends of a bond are different particles, so J(rc, rm) does not
     have to be the same as J(rm, rc). A bond with J_b=0 is dropped. They
     are sorted by moment, then by distance, so the onsite bond of a moment
-    comes first."""
+    comes first.
+
+    With amplitude=True the function is a form factor phi(rc, rm), the
+    amplitude of the conduction site in the channel of the moment, which
+    can be complex, and the bonds are (c, m, R, phi_b)."""
+    name = "the form factor phi(rc, rm)" if amplitude else \
+            "the Kondo coupling J(rc, rm)"
     if not callable(J):
+        if amplitude:
+            raise TypeError("form_factor must be a function phi(rc, rm) of "
+                    "two positions; got "+type(J).__name__)
         raise TypeError("J must be a number or a function J(rc, rm) of two "
                 "positions; got "+type(J).__name__)
     r = np.array(r, dtype=np.float64)
@@ -181,11 +215,11 @@ def function_bonds(pairs, r, cells, J, rcut=None):
                 dist <= rcut + tol
         for c, m in zip(*np.nonzero(keep)): # J only where a bond can be
             Jb = J(rc[c], rm[m])
-            if not np.isfinite(Jb) or np.imag(Jb) != 0.0:
-                raise ValueError("the Kondo coupling J(rc, rm) must be a "
-                        "real and finite number; got %s for rc=%s, rm=%s"
-                        % (Jb, rc[c], rm[m]))
-            Jb = float(np.real(Jb))
+            if not np.isfinite(Jb) or not (amplitude or np.imag(Jb) == 0.0):
+                raise ValueError(name+" must be a "
+                        +("" if amplitude else "real and ")+"finite number; "
+                        "got %s for rc=%s, rm=%s" % (Jb, rc[c], rm[m]))
+            Jb = complex(Jb) if amplitude else float(np.real(Jb))
             if Jb != 0.0: out.append((dist[c, m], int(m), int(c), R, Jb))
     out.sort(key=lambda b: (b[1], round(b[0], 8), b[2], b[3]))
     return [(c, m, R, Jb) for (dist, m, c, R, Jb) in out]
@@ -194,14 +228,16 @@ def function_bonds(pairs, r, cells, J, rcut=None):
 def _minus(R): return tuple(-int(x) for x in R)
 
 
-def _seed(mf, nb, npairs):
-    """The starting V (one per bond) and lam (one per moment). A number is
-    the same value on every bond or every moment."""
+def _seed(mf, nb, npairs, per_moment=False):
+    """The starting V (one per bond, or one per moment with a form factor)
+    and lam (one per moment). A number is the same value on every bond or
+    every moment."""
     if mf is None:
         return np.zeros(nb, dtype=np.complex128), np.zeros(npairs)
     V, lam = mf
     out = []
-    for (x, n, name, what, dtype) in ((V, nb, "V", "bond", np.complex128),
+    owner = "moment (the model with a form factor)" if per_moment else "bond"
+    for (x, n, name, what, dtype) in ((V, nb, "V", owner, np.complex128),
             (lam, npairs, "lam", "moment", np.float64)):
         x = np.asarray(x, dtype=dtype)
         if x.ndim == 0: x = np.full(n, x, dtype=dtype)
@@ -213,13 +249,15 @@ def _seed(mf, nb, npairs):
     return tuple(out)
 
 
-def kondo_bonds(h0, pairs, J, rcut=None):
+def kondo_bonds(h0, pairs, J, rcut=None, amplitude=False):
     """The Kondo bonds (c, m, R, J_b) of a coupling J: a number is the
     onsite coupling of every moment (onsite_bonds), and a function J(rc, rm)
     of the position of the conduction site and of the site that holds the
     moment gives every bond up to rcut (function_bonds). c is a conduction
-    site of h0, m the index of a Kondo pair, R the cell of c."""
-    if not callable(J):
+    site of h0, m the index of a Kondo pair, R the cell of c. With
+    amplitude=True, J is a form factor phi(rc, rm) and the bonds are
+    (c, m, R, phi_b)."""
+    if not callable(J) and not amplitude:
         if rcut is not None:
             raise ValueError("rcut is the range of a Kondo coupling given as "
                     "a function J(rc, rm); with a number J the coupling is "
@@ -232,23 +270,48 @@ def kondo_bonds(h0, pairs, J, rcut=None):
     where = {c: i for i, c in enumerate(cs)}
     local = [(where[ci], fi) for (ci, fi) in pairs]
     cells = [g.a1, g.a2, g.a3][:g.dimensionality]
-    bonds = function_bonds(local, np.array(g.r)[cs], cells, J, rcut=rcut)
+    bonds = function_bonds(local, np.array(g.r)[cs], cells, J, rcut=rcut,
+            amplitude=amplitude)
     return [(cs[c], m, R, Jb) for (c, m, R, Jb) in bonds]
+
+
+def channel_couplings(h0, pairs, J):
+    """The coupling J_m of the channel of every moment, for the model with
+    a form factor: a number for all of them, or the function J(rc, rm) read
+    at the site of the moment, rc = rm."""
+    if not callable(J):
+        if not np.isfinite(J) or np.imag(J) != 0.0:
+            raise ValueError("the Kondo coupling J must be a real and "
+                    "finite number; got "+str(J))
+        return np.full(len(pairs), float(np.real(J)))
+    r = np.array(h0.geometry.r)
+    out = []
+    for m, (ci, fi) in enumerate(pairs):
+        Jm = J(r[ci], r[ci])
+        if not np.isfinite(Jm) or np.imag(Jm) != 0.0:
+            raise ValueError("the Kondo coupling J(rc, rm) must be a real "
+                    "and finite number; got %s at the moment %d" % (Jm, m))
+        out.append(float(np.real(Jm)))
+    return np.array(out)
 
 
 class KondoLatticeSCF():
     """Result of kondo_lattice_mean_field: .hamiltonian, .converged,
     .total_energy (the grand potential per unit cell at the fixed mu and
     at the smearing T, see _pack), .hybridization (V_b, one per bond of
-    .kondo_bonds),
-    .kondo_bonds (the bonds (c, m, R, J_b)), .local_occupation (<n_f,j>,
-    one per f-site), .constraint_lambda (lam_j, one per f-site)."""
+    .kondo_bonds, or V_m, one per moment, with a form factor),
+    .kondo_bonds (the bonds (c, m, R, J_b)), .form_factor (the amplitude
+    phi_b of each bond, or None without a form factor), .local_occupation
+    (<n_f,j>, one per f-site), .conduction_occupation (<n_c,j>, one per
+    Kondo pair), .constraint_lambda (lam_j, one per f-site)."""
     pass
 
 
 @mean_field_names
-def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
-        mf=None, nk=8, mix=0.3, tol=1e-5, maxiter=2000, T=2e-2):
+@chemical_potential_names
+def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
+        filling=0.5, fermi=None, mf=None, nk=8, mix=0.3, tol=1e-5,
+        maxiter=2000, T=2e-2):
     """Self-consistently solve the mean-field Hamiltonian above.
 
     h0: bare Hamiltonian (conduction dispersion + zero-hopping f-sites,
@@ -264,10 +327,31 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         that holds a moment is the coupling of that bond, for every bond
         up to the distance rcut, in this cell or in any other (see
         kondo_bonds and the module docstring).
-    rcut: range of a J given as a function; None keeps every pair of a
-        finite system and means 5.0 for a periodic one.
-    mf: seed (V, lam), with one V per bond (in the order of kondo_bonds)
-        and one lam per moment, or a number for all of them.
+    rcut: range of a J given as a function, or of the form factor; None
+        keeps every pair of a finite system and means 5.0 for a periodic
+        one.
+    form_factor: None, and every bond of J is a channel of its own with its
+        own field. Or a function phi(rc, rm) of the position rc of a
+        conduction site and the position rm of the site that holds a
+        moment, the amplitude (it can be complex) of that conduction
+        orbital in the one combination psi_m = sum phi c that the moment
+        is coupled to, for every site up to rcut (see the module
+        docstring). J is then the coupling of that channel: a number, or a
+        function read at the site of the moment, J(rm, rm). There is one
+        field V_m per moment, the hopping of a bond is V_m phi_b, and the
+        coupling between two conduction sites through the moment is
+        J conj(phi_b) phi_b', so the scale of phi counts: an onsite
+        phi = 1 is the onsite model with J.
+    fermi: chemical potential, in the energies of h0, held fixed in the
+        loop instead of the one that filling gives from the bare bands.
+        The level of the f fermions follows it through lam, so it is the
+        chemical potential of the conduction electrons, and it is the way
+        to dope a finite system, where the one of filling stays pinned at
+        the flat f level. The number of conduction electrons that comes
+        out is conduction_occupation.
+    mf: seed (V, lam), with one V per bond (in the order of kondo_bonds),
+        or one V per moment with a form factor, and one lam per moment, or
+        a number for all of them.
     filling: filling of the BARE (V=0, lam=0) conduction+f system
         (Hamiltonian.get_fermi4filling's convention: fraction of all
         spin-orbitals occupied), used ONCE to fix a lattice-wide chemical
@@ -321,11 +405,27 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
     """
     maxerror = tol # the convergence threshold of the loop
     Q = 1.0 # target f-occupancy for a spin-1/2 (N=2) local moment
-    bonds = kondo_bonds(h0, pairs, J, rcut=rcut)
+    if form_factor is None: # every bond is a channel, with its own field
+        bonds = kondo_bonds(h0, pairs, J, rcut=rcut)
+        chan = np.arange(len(bonds)) # the field of each bond
+        amp = np.ones(len(bonds), dtype=np.complex128) # and its amplitude
+        Jg = np.array([b[3] for b in bonds], dtype=np.float64)/2.0 # J/N, N=2
+    else: # one channel per moment, a combination of conduction orbitals
+        fbonds = kondo_bonds(h0, pairs, form_factor, rcut=rcut,
+                amplitude=True)
+        Jm = channel_couplings(h0, pairs, J)
+        if np.any(Jm == 0.0):
+            raise ValueError("with form_factor every moment has one channel "
+                    "and J is its coupling, which must not vanish; it is "
+                    "J=0 at the moment %d" % int(np.nonzero(Jm == 0.0)[0][0]))
+        chan = np.array([b[1] for b in fbonds], dtype=int)
+        amp = np.array([b[3] for b in fbonds], dtype=np.complex128)
+        bonds = [(c, m, R, Jm[m]) for (c, m, R, phi) in fbonds]
+        Jg = Jm/2.0 # J/N, N=2
+    nfield = len(Jg)
     cb = np.array([b[0] for b in bonds], dtype=int) # conduction site
     fb = np.array([pairs[b[1]][1] for b in bonds], dtype=int) # its f site
     Rb = [tuple(int(x) for x in b[2]) for b in bonds] # cell of the c site
-    Jg = np.array([b[3] for b in bonds], dtype=np.float64)/2.0 # J/N, N=2
     h1 = h0.get_dense()
     h1.nk = nk # the mesh and the smearing of the loop, which the
     h1.temperature = T # observables of the converged h read it at
@@ -333,8 +433,17 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
     # charge, so the readouts rebuild no occupations of the loop
     h1.filling = h1.filling_nk = None
     hop0 = h1.get_dict()
-    mu = h1.get_fermi4filling(filling, nk=nk) # fixed once, from the bare bands
-    V, lam = _seed(mf, len(bonds), len(pairs))
+    if fermi is None: # fixed once, from the bare bands
+        mu = h1.get_fermi4filling(filling, nk=nk)
+    else:
+        if np.ndim(fermi) != 0 or not np.isfinite(fermi) \
+                or np.imag(fermi) != 0.0:
+            raise ValueError("fermi, the chemical potential held fixed in "
+                    "the loop, must be a real number; got "+repr(fermi))
+        mu = float(np.real(fermi))
+    V, lam = _seed(mf, nfield, len(pairs), form_factor is not None)
+    if form_factor is not None: # a moment without bonds has no field
+        V[np.bincount(chan, minlength=nfield) == 0] = 0.0
     # the density matrix of direction -R holds the bond of the cell R
     ds = [(0, 0, 0)] + sorted({_minus(R) for R in Rb} - {(0, 0, 0)})
 
@@ -354,8 +463,8 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         for b in range(len(bonds)):
             for s in (0, 1): # spin components
                 cc, ff = 2*cb[b] + s, 2*fb[b] + s
-                out[Rb[b]][ff, cc] += V[b]
-                out[_minus(Rb[b])][cc, ff] += np.conjugate(V[b])
+                out[Rb[b]][ff, cc] += V[chan[b]]*amp[b]
+                out[_minus(Rb[b])][cc, ff] += np.conjugate(V[chan[b]]*amp[b])
         return out
 
     def evaluate(V, lam):
@@ -368,6 +477,8 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         dm = dms[(0, 0, 0)]
         nfocc = np.array([(dm[2*fi, 2*fi] + dm[2*fi+1, 2*fi+1]).real
                 for (ci, fi) in pairs])
+        ncocc = np.array([(dm[2*ci, 2*ci] + dm[2*ci+1, 2*ci+1]).real
+                for (ci, fi) in pairs])
         # sum_s <c^dagger_{c,R,s} f_{f,0,s}>: get_density_matrix returns
         # the transpose of the density matrix, dm[d][i,j] =
         # <c^dagger_{i,0} c_{j,d}>, and the bond is
@@ -378,10 +489,14 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         # relaxes a complex seed to a real one, and is not a solution when
         # the phases of V cannot be removed (a complex hopping between the
         # moments)
-        A = np.array([dms[_minus(Rb[b])][2*cb[b], 2*fb[b]]
+        Ab = np.array([dms[_minus(Rb[b])][2*cb[b], 2*fb[b]]
                 + dms[_minus(Rb[b])][2*cb[b]+1, 2*fb[b]+1]
                 for b in range(len(bonds))], dtype=np.complex128)
-        return h, A, nfocc
+        # the order parameter of a channel, sum_s <psi^dagger_s f_s> with
+        # psi = sum_b phi_b c_b: the bonds of the field with conj(phi_b)
+        A = np.zeros(nfield, dtype=np.complex128)
+        np.add.at(A, chan, np.conjugate(amp)*Ab)
+        return h, A, (nfocc, ncocc)
 
     def residual(V, A, nfocc):
         # V's residual is RELATIVE (to max(|V|,|target|), not an absolute
@@ -405,11 +520,13 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         # follows the largest field, for a field that vanishes by symmetry
         # (see field_residual)
         v_resid = field_residual(V, -Jg*A)
-        return max(v_resid, np.max(np.abs(nfocc - Q)))
+        return max(v_resid, np.max(np.abs(nfocc[0] - Q)))
 
     def pack(h, V, lam, nfocc, converged):
-        scf = _pack(h, V, lam, nfocc, 2.0*Jg, Q, nk, T, converged)
+        scf = _pack(h, V, lam, nfocc[0], 2.0*Jg, Q, nk, T, converged)
+        scf.conduction_occupation = nfocc[1]
         scf.kondo_bonds = list(bonds)
+        scf.form_factor = None if form_factor is None else amp.copy()
         return scf
 
     ite = 0
@@ -417,7 +534,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, filling=0.5,
         h, A, nfocc = evaluate(V, lam)
         diff = residual(V, A, nfocc)
         Vnew = (1 - mix)*V + mix*(-Jg*A)
-        lamnew = lam + 4*mix*T*(nfocc - Q) # see T's docstring above
+        lamnew = lam + 4*mix*T*(nfocc[0] - Q) # see T's docstring above
         if diff < maxerror:
             V, lam = Vnew, lamnew
             h, A, nfocc = evaluate(V, lam)

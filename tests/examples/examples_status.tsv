@@ -403,6 +403,7 @@ slow	5.8	kondolattice/cotunneling_didv
 run	1.8	kondolattice/kondo_bonds	
 slow	6.9	kondolattice/moment_magnon_chern	
 slow	29.9	kondolattice/moment_spinchi	
+slow	6.9	kondolattice/pwave_open_chain	
 run	2.0	latticegas/energy_annealing	
 run	2.9	latticegas/grand_canonical	
 run	1.8	latticegas/local_energy	
