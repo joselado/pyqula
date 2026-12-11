@@ -85,6 +85,16 @@ def test_bond_to_another_cell_is_the_onsite_model_relabeled(onsite, R):
         for key in ("cc", "FF", "gF"):
             assert np.max(np.abs(a1[key] - a0[key])) < 1e-7, (key, scale)
         assert np.max(a0["FF"]) > 0.1 # not vacuous
+        # with J= the composite fermion of the conduction site under the
+        # bond, (2/3)(sigma.S_{j-R})c_j, is the one of the onsite model
+        # relabeled, with its phase, so G_cF agrees too
+        k, e, a0 = h0.get_composite_spectral_function(J=J0,
+                hybridization_scale=scale, **kw)
+        k, e, a1 = h1.get_composite_spectral_function(J=displaced(R),
+                hybridization_scale=scale, **kw)
+        for key in ("cc", "FF", "cF", "gF"):
+            assert np.max(np.abs(a1[key] - a0[key])) < 1e-7, (key, scale)
+        assert np.max(np.abs(a0["cF"])) > 1e-2
         kw2 = dict(q=[0.37, 0., 0.], energies=np.linspace(0.2, 3., 8),
                 nk=40, delta=0.05, U=-0.5, hybridization_scale=scale)
         e, c0 = h0.get_moment_spinchi(**kw2)
@@ -260,6 +270,15 @@ def test_doubled_cell_gives_the_same_bonds():
             kpath=[[K/2, 0., 0.], [K/2 + 0.5, 0., 0.]], **kw)
     for key in ("cc", "FF"):
         assert np.max(np.abs(a2[key][0] - np.mean(a1[key], axis=0))) < 1e-7
+    # the composite fermion of a site with J=: the onsite bond, the bond
+    # inside the doubled cell and the one that crosses to the next cell
+    kw["J"] = J
+    k, e, a2 = h2.get_composite_spectral_function(kpath=[[K, 0., 0.]], **kw)
+    k, e, a1 = h1.get_composite_spectral_function(
+            kpath=[[K/2, 0., 0.], [K/2 + 0.5, 0., 0.]], **kw)
+    for key in ("cc", "FF", "cF"):
+        assert np.max(np.abs(a2[key][0] - np.mean(a1[key], axis=0))) < 1e-7
+    assert np.max(np.abs(a1["cF"])) > 1e-2
     # sum over the moments of the doubled cell, with and without the sign
     # of the zone boundary, against the primitive cell at q=0 and q=1/2
     kw = dict(q=[0., 0., 0.], energies=np.linspace(0.3, 3., 6), delta=0.05,
@@ -301,22 +320,17 @@ def test_bonds_inside_a_finite_cluster():
         assert abs((rho[2*f, 2*f] + rho[2*f+1, 2*f+1]).real - 1.) < 1e-6
 
 
-def test_amplitudes_take_the_onsite_bond(asym):
-    """With J= the composite fermion and the cotunneling amplitude are
-    those of the site, 4 conj(V)/(3J) and 2 tf conj(V)/J with the onsite
-    bond, also when the moment is coupled to its neighbors; a coupling to
-    other sites only has no such amplitude, and says so"""
-    from pyqula.kondotk import cotunneling, compositespectrum
+def test_cotunneling_amplitude_takes_the_onsite_bond(asym):
+    """With J= the cotunneling amplitude is the one of the site,
+    2 tf conj(V)/J with the onsite bond, also when the moment is coupled to
+    its neighbors; a coupling to other sites only has no such amplitude,
+    and says so"""
+    from pyqula.kondotk import cotunneling
     h2, e, mu = asym
-    pairs = h2._kondo_pairs
     V0 = h2.hybridization[0] # the onsite bond comes first
     assert h2.kondo_bonds[0][2] == (0, 0, 0)
-    z = compositespectrum.composite_amplitude(h2, pairs, asymmetric)
-    assert abs(z[0] - 4*np.conj(V0)/(3*ASYMMETRIC[0])) < 1e-12
     amp = cotunneling._tf_per_site(0.7, asymmetric, h2, [0])
     assert abs(amp[0] - 2*0.7*np.conj(V0)/ASYMMETRIC[0]) < 1e-12
     h1, e1 = converge(chain_kondo(), displaced((1, 0, 0)))
-    with pytest.raises(ValueError, match="onsite Kondo coupling"):
-        h1.get_composite_spectral_function(J=displaced((1, 0, 0)), nk=4)
     with pytest.raises(ValueError, match="onsite Kondo coupling"):
         h1.get_cotunneling_didv(J=displaced((1, 0, 0)), nk=4)

@@ -11,7 +11,9 @@ the moment, the tip of a cotunneling spectrum and the composite fermion
 are all at one site. What depends on the bonds is read from the
 Hamiltonian: the hybridization of the onsite bond is the element
 [f_j, c_j] of the intracell matrix, and every other bond is an element
-between a c and an f orbital of some direction.
+between a c and an f orbital of some direction. site_bonds lists the
+bonds that touch the conduction site of a pair, which the composite
+fermion of that site is made of.
 
 The hybridization is read from the matrix elements of the Hamiltonian, not
 from the `hybridization` attribute of a converged loop, so a Hamiltonian
@@ -108,6 +110,98 @@ def onsite_coupling(J, h, pairs, sites=None):
                     "and finite number; got %s at the moment %d" % (Jm, m))
         out.append(float(np.real(Jm)))
     return np.array(out)
+
+
+def site_bonds(J, h, pairs, sites=None):
+    """The Kondo bonds that touch the conduction site c_j of each pair j in
+    `sites` (indices into pairs, every pair by default), with their
+    coupling from the J= of a routine.
+
+    A bond couples a moment m of the cell d to c_j of the cell 0, the
+    element [c_j, f_m] of the hopping of direction d. It is the bond
+    (c_j, m, R=-d) of the self-consistent loop, so a function J(rc, rm) is
+    evaluated as the loop does, at the conduction site in the cell R and at
+    the site of the moment in the cell 0. The bonds are those of the model,
+    not of the fields, since a field can be zero (the trivial solution, or
+    a bond that vanishes by symmetry) and its coupling still counts:
+
+    - A number J is the onsite coupling, the one bond of the moment of the
+      pair itself in the same cell.
+    - A function J takes the bonds of the loop, h.kondo_bonds, together with
+      every nonzero element [c_j, f_m] of the Hamiltonian. A Hamiltonian
+      built by hand, without kondo_bonds, has the nonzero elements only.
+
+    Returns one list per site of (m, d, J_b), with J_b nonzero. A nonzero
+    element whose coupling is zero raises, since it means that J is not the
+    one of the loop."""
+    sites = list(range(len(pairs))) if sites is None else list(sites)
+    g = h.geometry
+    r = np.array(g.r)
+    cells = np.array([g.a1, g.a2, g.a3][:g.dimensionality], dtype=float)
+    hop = {tuple(int(x) for x in d): algebra.todense(m)
+            for d, m in h.get_multihopping().get_dict().items()}
+    loop = getattr(h, "kondo_bonds", None) or []
+    out = []
+    for j in sites:
+        cj = pairs[j][0]
+        # every (m, d) with a nonzero element, and the bonds of the loop
+        elements = set()
+        for d, m in hop.items():
+            for im, (cm, fm) in enumerate(pairs):
+                if np.any(np.array(m[2*cj:2*cj+2, 2*fm:2*fm+2]) != 0.0):
+                    elements.add((im, d))
+        candidates = set(elements)
+        if callable(J):
+            candidates |= {(int(m), tuple(-int(x) for x in R))
+                    for (c, m, R, Jb) in loop if c == cj}
+        else: candidates.add((j, (0, 0, 0)))
+        bonds = []
+        for (im, d) in sorted(candidates):
+            cm = pairs[im][0]
+            if not callable(J):
+                Jb = float(J) if (cm == cj and d == (0, 0, 0)) else 0.0
+            else:
+                shift = -np.array(d[:len(cells)], dtype=float)@cells \
+                        if len(cells) > 0 else np.zeros(3)
+                Jb = J(r[cj] + shift, r[cm])
+                if not np.isfinite(Jb) or np.imag(Jb) != 0.0:
+                    raise ValueError("the Kondo coupling J(rc, rm) must "
+                            "be a real and finite number; got %s for "
+                            "the conduction site of the pair %d and "
+                            "the moment %d of the cell %s"
+                            % (Jb, j, im, d))
+                Jb = float(np.real(Jb))
+            if Jb == 0.0:
+                if (im, d) in elements:
+                    raise ValueError("the Hamiltonian couples the conduction "
+                            "site of the pair %d to the moment %d of the "
+                            "cell %s, and J= is zero for that bond; pass the "
+                            "J of the self-consistent loop (a function "
+                            "J(rc, rm) when the coupling is not onsite)"
+                            % (j, im, d))
+                continue
+            bonds.append((im, d, Jb))
+        out.append(bonds)
+    return out
+
+
+def site_coupling(J, h, pairs, sites=None):
+    """The total Kondo coupling J_j of the conduction site of each pair in
+    `sites`, the sum of the couplings of the bonds that touch it
+    (site_bonds). It is the J of the onsite bond for the onsite model.
+    Raises if it is zero, since the composite fermion of the site is
+    normalized by it."""
+    sites = list(range(len(pairs))) if sites is None else list(sites)
+    out = np.array([sum(b[2] for b in bonds)
+            for bonds in site_bonds(J, h, pairs, sites)], dtype=float)
+    bad = np.nonzero(out == 0.0)[0]
+    if len(bad) > 0:
+        raise ValueError("the composite fermion of a site with J= is "
+                "(2/3)(sigma.S)c with S the moments coupled to the site, "
+                "weighted by their couplings, and the couplings of the "
+                "conduction site of the pair %d sum to zero (or it has no "
+                "Kondo bond); pass J=None for F=f" % sites[bad[0]])
+    return out
 
 
 def require_onsite_coupling(Jm, what, sites=None):
@@ -225,13 +319,3 @@ def open_components(m, width, degenerate):
     es, R = linalg.eig(eff)
     L = linalg.inv(R)
     return es, [R[0::2, :], R[1::2, :]], [L[:, 0::2], L[:, 1::2]], 1.
-
-
-def pair_weights_open(m, ci, fi, degenerate, width):
-    """The weights of pair_weights for a Bloch matrix with a width on its
-    orbitals (see open_components): (energies, wcc, wff, wcf, wfc), with
-    complex energies in the lower half plane and complex weights, the
-    residues of G_cc, G_ff, G_cf and G_fc at every mode."""
-    es, right, left, mult = open_components(m, width, degenerate)
-    w = lambda a, b: mult*sum(R[a, :]*L[:, b].T for R, L in zip(right, left))
-    return es, w(ci, ci), w(fi, fi), w(ci, fi), w(fi, ci)

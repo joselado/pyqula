@@ -202,8 +202,9 @@ class KondoLatticeHamiltonian(Hamiltonian):
     The routines below work with any of these couplings, since they take
     the Bloch Hamiltonian of the converged mean field with all its bonds.
     Their own `J=` keyword, which sets the amplitude of the composite
-    fermion of a site, takes the same number or function and uses the
-    onsite bond of each moment.
+    fermion of a site, takes the same number or function. The composite
+    spectral function uses every bond that touches the conduction site,
+    and the cotunneling spectrum the onsite bond of each moment.
 
     An external Zeeman/magnetic field couples EXACTLY to both fermion
     species here (the conduction electron and the localized moment
@@ -294,7 +295,11 @@ class KondoLatticeHamiltonian(Hamiltonian):
         dictionary with "cc", "FF", "cF" and "gF"; see
         kondotk.compositespectrum.composite_spectral_function for the
         keywords (kpath, energies, delta, J, hybridization_scale, site,
-        nk, and gamma_c and gamma_f for a width of the orbitals)."""
+        nk, and gamma_c and gamma_f for a width of the orbitals). With
+        J= and a coupling to other sites, F is the composite fermion of
+        the conduction site of the pair, the sum of the composite fermions
+        of the bonds that touch it weighted by their couplings, which is
+        the operator that enters its equation of motion."""
         from .kondotk import compositespectrum
         return compositespectrum.composite_spectral_function(self, **kwargs)
 
