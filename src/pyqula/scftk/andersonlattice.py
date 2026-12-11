@@ -116,27 +116,32 @@ class FieldAcceleration():
     is unstable, and a secant step can land on it: from a seed X = 1 the
     first iterates fall fast towards a small Z, and their line crosses
     zero. A step can also turn the phase of X, which is a gauge, so that a
-    seed would not keep its phase. So a step that moves X of a moment away
-    from the linear mixing x + mix g by more than half of the size of the
-    latter is replaced by the linear mixing, and the past is dropped: the
-    step keeps at least half of the size of the linear one and turns its
-    phase by less than 30 degrees. A field that decays towards X = 0 then
-    decays as with linear mixing, and the loop reports it (see DECAY)."""
+    seed would not keep its phase. So for a moment whose X moves away from
+    the linear mixing x + mix g by more than half of the size of the
+    latter, X and A take the linear mixing, and the other moments keep the
+    accelerated step: every X keeps at least half of the size of its
+    linear step and turns its phase by less than 30 degrees. A field that
+    decays towards X = 0 then decays as with linear mixing, and the loop
+    reports it (see DECAY), while the moments that do not decay are still
+    accelerated (an open chain where some orbitals decouple).
+
+    parts: for every moment of X, the indices of its components in the
+    vector, the two of X and the two of A."""
     RESTART = 4.0
 
-    def __init__(self, mix, scale, rotors=None):
+    def __init__(self, mix, scale, parts=None):
         self.mix, self.scale = mix, scale
-        self.rotors = rotors # the complex X of every moment of a vector
+        self.parts = parts
         self.xs, self.gs = [], []
 
     def __call__(self, x, fx):
         new = self.step(x, fx)
-        if self.rotors is not None:
+        if self.parts is not None and len(self.parts):
             linear = x + self.mix*(fx - x)
-            Xl = self.rotors(linear)
-            if np.any(np.abs(self.rotors(new) - Xl) > 0.5*np.abs(Xl)):
-                self.xs, self.gs = [], []
-                return linear
+            X = lambda v: v[self.parts[:, 0]] + 1j*v[self.parts[:, 1]]
+            far = np.abs(X(new) - X(linear)) > 0.5*np.abs(X(linear))
+            out = self.parts[far].ravel()
+            new[out] = linear[out]
         return new
 
     def step(self, x, fx):
@@ -650,8 +655,9 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     scale = np.concatenate([np.ones(2*np.count_nonzero(sel)),
         np.full(2*nm, amax if amax > 0.0 else 1.0)])
     nsel = np.count_nonzero(sel)
-    accelerate = FieldAcceleration(mix, scale,
-            rotors=lambda x: x[:nsel] + 1j*x[nsel:2*nsel])
+    accelerate = FieldAcceleration(mix, scale, parts=np.array([[i, nsel+i,
+        2*nsel+m, 2*nsel+nm+m] for (i, m) in enumerate(np.nonzero(sel)[0])],
+        dtype=int).reshape(-1, 4))
     largest = np.max(np.abs(X[sel]), initial=0.0) # the largest size of X
     while True:
         gen = build(X, np.zeros(nm)).get_hk_gen()

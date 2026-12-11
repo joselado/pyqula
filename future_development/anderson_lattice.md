@@ -142,19 +142,23 @@ orbitals, nk=100, U=4, V=0.8, two holes per cell), and on 10 smaller cases:
   potential, to 1e-14 in the energy. Two guards: a secant step can land on X=0, the
   trivial fixed point, which happened on that chain at T=1e-2, where without
   the guard the loop "converged" to X=0; and it can turn the phase of X, a gauge, which
-  happened on the doped chain (X = -0.329 from the seed X=1). So a step that moves X of a
-  moment away from the linear one by more than half of its size is replaced by the
-  linear step. A decaying field then decays as before and is reported.
+  happened on the doped chain (X = -0.329 from the seed X=1). So for a moment whose X
+  moves away from the linear step by more than half of its size, X and A of that moment
+  take the linear step, and the other moments keep the accelerated one. A decaying field
+  then decays as before and is reported. The guard is per moment because a first version
+  that fell back to linear mixing for the whole vector took 632 iterations on an open chain of 10 cells with an odd hybridization, where six of
+  ten orbitals decouple; per moment it takes 151.
 - The Hessian of the multipliers was 70% of the time, in two einsum calls of
   `scftk.kondolattice.constraint_hessian`, the helper of the Kondo loop too. They are
   matrix products now, and the same to 2e-13 on random levels with a degeneracy. The
   search of the multipliers keeps the last Hessian from one iteration of the loop to the
   next and builds it again only when the error does not fall by half: 14 Hessians in
   place of 113 on the ribbon.
-- The ribbon: 240 s (profiled) and 343 s before, 46 s now. What is left is the
-  diagonalization of the k-mesh at every Newton point, 626 of them, 25 s.
-- The open p-wave chain of 10, whose end orbitals decay, went from 2.7 s to 6.6 s: more
-  Newton steps with the kept Hessian. It is the one case that got slower.
+- The ribbon: 240 s (profiled) and 343 s before, 35 s now, in 43 iterations. What is left
+  is the diagonalization of the k-mesh at every Newton point, about 600 of them.
+- The open p-wave chain of 10, whose end orbitals decay, takes 3.2 s against 2.7 s with
+  linear mixing, in 68 iterations against 69: the decay of the end orbitals sets the
+  count, and the kept Hessian costs a few more Newton steps.
 
 ## The chemical potential with decoupled orbitals
 
@@ -164,10 +168,11 @@ count, mu is the exact solution of the count of the other levels with the charge
 1 + <L> of the free moments, and their lam moves to where their own levels hold it. It is
 kept when it holds the constraints to the tol of the search. On the open p-wave chain
 with 19 electrons (end orbitals with X = 1e-11) and on an open chain with half of the
-orbitals without V, four seeds of lam give the same mu to 1e-10, at T=1e-2 and 2e-3; the
-version before the change did so too on these cases, so the placement is a guard for the
-gapped case of the record and not a repair of a measured failure. The test is the open
-chain of 6 with V=0 and 12 electrons, where mu=0 and lam=mu from the seeds lam=+-1.
+orbitals without V, four seeds of lam give the same mu to 1e-10, at T=1e-2 and 2e-3, as
+the version before the change did. The gapped case of the record is the open chain of 6
+with V=0 and 12 electrons at T=5e-3, where the conduction electrons put mu in the middle
+of their gap, mu=0, and lam=mu: the version before gave mu=0.332 from the seed lam=1,
+and the placement gives 0 to 1e-9 from lam=+-1. That is the test.
 
 ## What is left
 
