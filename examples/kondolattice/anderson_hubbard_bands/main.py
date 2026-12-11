@@ -60,16 +60,18 @@ print("f weight below and above the Fermi level:", np.sum(loc[es < 0])*de,
         np.sum(loc[es > 0])*de)
 
 # 4) an odd hybridization, t (c_{j+1} - c_{j-1}), vanishes at k=0 and k=pi, so
-#    there the heavy band has no gap. A hopping tff between the f orbitals opens
-#    it, but the spinons hop with Z tff, so the gap is of order Z tff and not tff.
+#    there the heavy band has no gap. A hopping tff between the f orbitals, of the
+#    sign opposite to the conduction hopping, opens it, but the spinons hop with
+#    Z tff, so the gap is 4 Z |tff| and not 4 |tff|.
 def odd(rc, rm):
     d = rc[0] - rm[0]
     if abs(abs(d) - 1.) < 1e-3: return 0.8*np.sign(d)
     return 0.0
-for tff in (0.0, 0.2):
+for tff in (0.0, -0.2):
     h2 = h.get_mean_field_hamiltonian(U=4.0, V=odd, tff=tff, rcut=1.1, nk=60,
             T=1e-2)
     Z = h2.quasiparticle_weight[0]
-    e0 = np.min(np.abs(np.linalg.eigvalsh(h2.get_hk_gen()([0., 0., 0.]))))
-    print("odd hybridization, tff =", tff, " Z =", Z, " Z tff =", Z*tff,
-            " lowest |E| at k=0:", e0)
+    es = np.array([np.linalg.eigvalsh(h2.get_hk_gen()([k, 0., 0.]))
+        for k in np.linspace(0., 1., 401)]) # two bands below, two above
+    print("odd hybridization, tff =", tff, " Z =", Z, " 4 Z |tff| =",
+            4*Z*abs(tff), " gap:", np.min(es[:, 2]) - np.max(es[:, 1]))
