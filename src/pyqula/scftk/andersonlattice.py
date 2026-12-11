@@ -92,6 +92,7 @@ from ..kondotk.rotor import rotor_state
 from ..multihopping import MultiHopping
 
 
+SEARCH_START = 1e-4 # the largest tol of the search of the multipliers
 DECAY = 1e-2 # a loop that stops with every X below DECAY times the largest
            # X of the loop reports a field that decays
 ACCELERATION_DEPTH = 5 # the past iterations of the Anderson acceleration of
@@ -659,13 +660,18 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         2*nsel+m, 2*nsel+nm+m] for (i, m) in enumerate(np.nonzero(sel)[0])],
         dtype=int).reshape(-1, 4))
     largest = np.max(np.abs(X[sel]), initial=0.0) # the largest size of X
+    # the multipliers are held to 1e-2 times the error of the last
+    # iteration, and to 1e-2 tol at the end: far from the fixed point a
+    # tighter search only costs Newton steps (an inexact Newton method)
+    search, diff = SEARCH_START, np.inf
     while True:
+        search = max(inner, min(search, 1e-2*diff))
         gen = build(X, np.zeros(nm)).get_hk_gen()
         free = None
         if ntot is not None: # the moments whose spinon is decoupled
             free = active & free_moments(spinon_hops(X), inner)
         lam, mu, miss = hold_constraint(gen, ks, forb, active, lam, mu, T,
-                ntot, rotors_at(A), inner, free=free, cache=hessians)
+                ntot, rotors_at(A), search, free=free, cache=hessians)
         h, An, ns, ntotal = evaluate(X, lam, mu)
         Xn, L = fields(An, lam)
         diff = max(field_residual(X[active & bonded],
@@ -674,7 +680,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
                 np.max(np.abs((ns - 1.0 - L)[active]), initial=0.0))
         if ntot is not None: diff = max(diff, abs(ntotal - ntot))
         done = diff < tol
-        stop = done or not miss < tol or \
+        stop = done or not miss < search or \
                 (maxiter is not None and ite >= maxiter)
         if stop:
             break
@@ -691,7 +697,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         ite += 1
     scf = AndersonLatticeSCF()
     scf.hamiltonian = h
-    scf.converged = bool(done and miss < tol)
+    scf.converged = bool(done and miss < search)
     scf.iterations, scf.residual, scf.tol = ite, diff, tol
     # the fields of h: X, and the coupling A that h gives, whose rotor
     # gives X back to tol
@@ -717,7 +723,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     if ntot is not None: etot += mu*ntot
     scf.total_energy = float(etot)
     size = np.max(np.abs(X[sel]), initial=0.0)
-    if not done and miss < tol and size < DECAY*largest:
+    if not done and miss < search and size < DECAY*largest:
         scf.held_by = "decaying"
         scf.held_message = ("The rotor fields X fell from %.2e to %.2e: the "
                 "hybridized state does not exist at this temperature, or not "
@@ -727,7 +733,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
                 "larger hybridization or a smaller U gives the hybridized one, "
                 "and in a finite system the spacing of the levels near the "
                 "Fermi energy must be below the Kondo scale" % (largest, size))
-    if not miss < tol:
+    if not miss < search:
         scf.held_by = "multipliers"
         scf.multipliers_error = miss
         scf.held_message = ("The Newton search on them stops at its cap of "

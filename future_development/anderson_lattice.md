@@ -154,8 +154,11 @@ orbitals, nk=100, U=4, V=0.8, two holes per cell), and on 10 smaller cases:
   search of the multipliers keeps the last Hessian from one iteration of the loop to the
   next and builds it again only when the error does not fall by half: 14 Hessians in
   place of 113 on the ribbon.
-- The ribbon: 240 s (profiled) and 343 s before, 35 s now, in 43 iterations. What is left
-  is the diagonalization of the k-mesh at every Newton point, about 600 of them.
+- The search of the multipliers holds them to 1e-2 times the error of the last iteration
+  of the loop, from 1e-4 down to 1e-2 tol at the end, in place of 1e-2 tol from the
+  start: 467 diagonalizations of the k-mesh on the ribbon in place of about 600, and that open chain of 10 in 11.5 s in place of 19 s, to the same states.
+- The ribbon: 240 s (profiled) and 343 s before, 36 s now, in 46 iterations. What is left
+  is the diagonalization of the k-mesh at every Newton point, 18 s, and 14 Hessians, 6 s.
 - The open p-wave chain of 10, whose end orbitals decay, takes 3.2 s against 2.7 s with
   linear mixing, in 68 iterations against 69: the decay of the end orbitals sets the
   count, and the kept Hessian costs a few more Newton steps.
