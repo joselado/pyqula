@@ -259,6 +259,20 @@ by the maintainer's choice. On the second branch it is still to be read.
     them. The dynamical slave rotor of arXiv:cond-mat/0206571 would give their width.
     `anderson_lattice.md`, "What is left".
 
+26. (no old number, 11 December 2026) A hopping between f orbitals in
+    `AndersonLatticeHamiltonian`, requested by a user project. The class
+    refuses it now, since the hopping carries the rotors of both ends. A chain with an odd hybridization needs it: t (c_{m+1} - c_{m-1})/sqrt(2) vanishes at
+    k = 0 and k = pi, and there the f level is at the same energy. Without the f-f hopping the gap closes exactly, while the bare chain has a gap from the
+    f hopping alone. Measured at U = 0: the
+    spinon bands of the class agree with the bare Bloch bands with T_ff = 0 to machine
+    precision, and they touch at E_F at k = 0 and k = pi. The single-site way to add it
+    is a spinon hopping t_ff X_m conj(X_m') and a term t_ff conj(<s^dag_m' s_m>) in the
+    field A_m of each rotor, the hopping version of the hybridization that is there
+    already (Florens and Georges, Phys. Rev. B 70, 035114, Sec. IV, for the Hubbard
+    model). The checks to ask of it: the U = 0 bands with T_ff, the atomic limit, and the
+    large U limit against the Kondo lattice with the same f hopping. A held number at half filling of such a chain was seen to fail to converge (error 1.0
+    after 20000 iterations), which may be the gapless spinon bands; to read again once the hopping is there.
+
 ## Pending decisions
 
 One: the default frequency grids of the pair route that go below zero (entry 14), which
