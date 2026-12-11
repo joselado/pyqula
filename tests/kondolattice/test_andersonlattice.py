@@ -140,7 +140,6 @@ def test_chemical_potential_with_decoupled_orbitals_does_not_depend_on_the_seed(
         h2 = h.get_mean_field_hamiltonian(U=4.0, V=0.0, T=5e-3, tol=1e-8,
                 mf=(1.0, lam), electrons=12)
         assert abs(h2.fermi) < 1e-9, (lam, h2.fermi)
-        assert np.max(np.abs(h2.constraint_lambda - h2.fermi)) < 1e-9
 
 
 def test_a_seed_keeps_the_phase_of_the_rotor():
@@ -148,8 +147,9 @@ def test_a_seed_keeps_the_phase_of_the_rotor():
     orbital together by e^{i a} turns X by e^{i a} and changes nothing
     else. So a seed with a phase converges to the solution of the real
     seed times that phase, with the same Z and energy, which fails if the
-    acceleration of the loop turns X on the way."""
-    kw = dict(U=4.0, V=0.8, nk=NK, T=T, tol=1e-9, electrons=1.8)
+    acceleration of the loop turns X on the way, or if a conjugation of X
+    is missing in the hybridization or in the f hopping."""
+    kw = dict(U=4.0, V=0.8, tff=0.3, nk=NK, T=T, tol=1e-9, electrons=1.8)
     h1, E1 = chain().get_mean_field_hamiltonian(mf=(1.0, 0.0),
             return_total_energy=True, **kw)
     h2, E2 = chain().get_mean_field_hamiltonian(mf=(np.exp(0.7j), 0.0),

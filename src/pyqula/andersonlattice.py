@@ -65,8 +65,10 @@ class AndersonLatticeHamiltonian(Hamiltonian):
     moments or a function tff(ra, rb) of two positions; the spinons hop
     with tff conj(X_a) X_b, so at large U the f hopping is suppressed by Z.
     A Zeeman field, or another onsite term, is added to this Hamiltonian
-    before the loop, as for KondoLatticeHamiltonian; a hopping of an f
-    orbital written there carries the rotors as tff does. See
+    before the loop, as for KondoLatticeHamiltonian. A hopping of an f
+    orbital written there is refused, since on the fused geometry a term
+    such as a Rashba coupling reaches the f orbitals too; a term for the
+    conduction electrons goes into hc. See
     scftk.andersonlattice.anderson_lattice_mean_field for the keywords
     (U, V, ef, tff, rcut, fermi, electrons, mf, nk, mix, tol, maxiter,
     T)."""

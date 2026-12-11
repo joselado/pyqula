@@ -1506,8 +1506,10 @@ $t^{ff}_{ij}X_i^*X_j$. So the f hopping of the bands is $Zt^{ff}$, and it
 goes to zero at large $U$, where the f orbitals keep only their spin. This
 is the single-site rotor of the Hubbard model: with $t^{ff}=1$ on a chain
 and no hybridization, $Z$ vanishes at the Mott transition, $U_c=16/\pi$,
-four times the kinetic energy per site of the half-filled chain. A hopping
-of an f orbital written by hand in the Hamiltonian before the loop is
-taken in the same way, and a Zeeman field on the f orbitals goes to the
-spinons as it is. See `examples/kondolattice/anderson_hubbard_bands/main.py`
+four times the kinetic energy per site of the half-filled chain. A Zeeman
+field on the f orbitals goes to the spinons as it is. Other terms of the f
+orbitals come only through `V` and `tff`: a hopping of an f orbital written
+in the Hamiltonian before the loop raises an error, since a term added on
+the whole geometry, such as a Rashba coupling, also reaches the f orbitals.
+A term for the conduction electrons goes into `hc`. See `examples/kondolattice/anderson_hubbard_bands/main.py`
 for a runnable version.

@@ -78,8 +78,7 @@ the constants of the grand potential are right. What it found, and what was done
   spinon takes the width Z gamma_f, Gamma_eff = Z Gamma of the paper. gamma_f=0.1 keeps the
   sum rule to the Lorentzian tails.
 - A hopping of an f orbital in the Hamiltonian before the loop (a Rashba term on the
-  fused geometry) was taken bare. It was refused, and since the night of the same day it
-  carries the rotors of its ends (see "The f hopping").
+  fused geometry) was taken bare. It is refused (see "The second read of the night").
 - Z of the subtraction came from h.rotor, the mixed X, not from the rotor of the
   transitions; it is |X|^2 of that rotor now.
 - The Kondo docs said that the Coqblin-Schrieffer J is not the J of J S.s. For N=2 it is,
@@ -90,8 +89,7 @@ the constants of the grand potential are right. What it found, and what was done
 Entry 26 of `open_items.md`, from a user project: a chain with an odd hybridization,
 which vanishes at k = 0 and k = pi, has a gap there that comes from the f hopping alone. Built the same night as
 the keyword `tff=`, a number for the moments at the smallest distance or a function
-tff(ra, rb), Hermitian, and a hopping of an f orbital written in the Hamiltonian before
-the loop is taken the same way. The single-site decoupling of f^dag_i f_j =
+tff(ra, rb), Hermitian. The single-site decoupling of f^dag_i f_j =
 s^dag_i s_j e^{i theta_i} e^{-i theta_j} gives the spinons tff conj(X_i) X_j and each
 rotor a field from the other end. In general every hopping a^dag_i a_j that touches an f
 orbital is renormalized by conj(phi_i) phi_j, with phi = X on f and 1 on c, the field of
@@ -106,8 +104,9 @@ grand potential did not change form. Measured:
   field of the rotors.
 - U=0: the bands with tff are the bare ones to 0. dOmega/dmu = -N to 6e-8, and
   dOmega/dtff is the expectation value of the hopping, 2 Re Z <s^dag_0 s_1>, to 3e-9,
-  which tests the constant. A hopping written by hand gives the same X to 0, a function
-  that is not Hermitian is refused.
+  which tests the constant. A hopping written by hand in the Hamiltonian gave the same X
+  to 0 in a first version that took it (now refused, see below), and a function that is
+  not Hermitian is refused.
 - At large U with tff=0.3, t|X| goes to the Kondo V with J = 8 t^2/U as before (-0.172,
   -0.097, -0.052 at U = 20, 40, 80), and the f hopping of the spinons, Z tff, falls as 1/U.
   So a Kondo lattice with a bare spinon hopping is not the large-U limit of this model: there the f hopping is suppressed, and what
@@ -162,6 +161,37 @@ orbitals, nk=100, U=4, V=0.8, two holes per cell), and on 10 smaller cases:
 - The open p-wave chain of 10, whose end orbitals decay, takes 3.2 s against 2.7 s with
   linear mixing, in 68 iterations against 69: the decay of the end orbitals sets the
   count, and the kept Hessian costs a few more Newton steps.
+
+## The second read of the night
+
+A reviewer on Fable read the commit of the f hopping, the acceleration and the Hessian
+without running anything, and re-derived the decoupling: the renormalization
+conj(phi_i) phi_j, the direction of the density matrix in A_m, the constant -2 Re(A X)
+also with a U=0 neighbor, the kept Hessian (any negative semidefinite matrix gives an
+ascent step, so the search reaches the same maximum) and the guards of the acceleration
+are right. What it found, and what was done:
+
+- The first version took a hopping of an f orbital written in the Hamiltonian through the
+  rotors, in place of the refusal. Then `h.add_rashba(0.2)` on the fused geometry, where
+  the f layer is a copy of the lattice at a distance 1, gave the f orbitals a Rashba
+  hopping and a vertical hybridization without notice. The refusal is back, with a
+  message that names `V`, `tff` and hc; the f hopping comes only through `tff`.
+- The Hessian held the <a|n_f,m|b> of all the moments of a block of k-points, about 6 GB
+  for 200 moments of a flake. It is now blocked over moments too, three blocks of at most
+  2^22 entries, the same to 3e-13 for every size of the blocks.
+- A function tff(ra, rb) of a periodic system that is not the same in every cell (it
+  passes the check tff(rb, ra) = conj(tff(ra, rb))) gave hoppings of the directions d
+  and -d that are not adjoint, and eigh reads one triangle. The loop now checks that the
+  hopping of -d is the adjoint of the one of d, and raises otherwise.
+- The first neighbors of a number tff were searched in the cells -1, 0, 1, which misses
+  them in a skewed cell; the search now covers every cell within the shortest lattice
+  vector.
+- The message of a decaying field fired on a loop that is only slow towards a small X
+  and stops at maxiter. It now also needs an error that did not fall by half in the last
+  10 iterations, which holds for a decaying field, whose error relative to the field is
+  constant.
+- The test of the phase now has an f hopping, so it tests the conjugation of X in the
+  field of the f hopping too.
 
 ## The chemical potential with decoupled orbitals
 

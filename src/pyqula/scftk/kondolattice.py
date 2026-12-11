@@ -156,8 +156,8 @@ def band_grand_potential(es, T):
 DAMP_MIN = 1e-10 # smallest damping of the Newton step of hold_occupations,
            # in units of 1/T, the largest response of one level
 NEWTON_STEPS = 1000 # most steps of hold_occupations for one set of fields
-HESSIAN_ELEMENTS = 2**22 # most entries <a|n_f,m|b> held at once by
-           # constraint_hessian, 64 MB, besides one block of k-points
+HESSIAN_ELEMENTS = 2**22 # most entries <a|n_f,m|b> of one block of
+           # constraint_hessian, 64 MB; it holds three blocks at once
 
 
 def constraint_levels(f, ks, forb, lam):
@@ -255,17 +255,25 @@ def constraint_hessian(levels, mu, T):
         k, a, b = np.nonzero(same)
         L[k, a, b] = 0.5*(docc[k, a] + docc[k, b])
         # the response of the moment m' to the level of m,
-        # sum_ab L_ab <a|n_f,m|b> <b|n_f,m'|a>, for every pair at once: one
-        # matrix product of the <a|n_f,m|b> of all the moments, a few
-        # k-points at a time so that they hold at most HESSIAN_ELEMENTS
+        # sum_ab L_ab <a|n_f,m|b> <b|n_f,m'|a>, as matrix products of the
+        # <a|n_f,m|b> of blocks of moments and k-points, each block holding
+        # at most HESSIAN_ELEMENTS of them
         n = wf.shape[2]
         w = wf.reshape(len(es), nm, 2, n)
-        step = max(1, HESSIAN_ELEMENTS//(nm*n*n)) # k-points per block
-        for k0 in range(0, len(es), step):
-            wk = np.swapaxes(w[k0:k0+step], 0, 1) # (moment, k, spin, level)
-            P = np.swapaxes(wk.conj(), 2, 3)@wk # <a|n_f,m|b>
-            Q = (L[k0:k0+step][None]*P).reshape(nm, -1)
-            hess[:nm, :nm] += (P.reshape(nm, -1).conj()@Q.T).real
+        mb = max(1, min(nm, HESSIAN_ELEMENTS//(n*n))) # moments per block
+        kb = max(1, HESSIAN_ELEMENTS//(mb*n*n)) # k-points per block
+        def proj(k0, m0): # <a|n_f,m|b> of a block, (moment, k, a, b)
+            wk = np.swapaxes(w[k0:k0+kb, m0:m0+mb], 0, 1)
+            return np.swapaxes(wk.conj(), 2, 3)@wk
+        for k0 in range(0, len(es), kb):
+            Lk = L[k0:k0+kb][None]
+            for m0 in range(0, nm, mb):
+                P = proj(k0, m0)
+                Q = (Lk*P).reshape(len(P), -1)
+                for m1 in range(0, nm, mb):
+                    P1 = P if m1 == m0 else proj(k0, m1)
+                    hess[m1:m1+len(P1), m0:m0+len(P)] += \
+                            (P1.reshape(len(P1), -1).conj()@Q.T).real
         hess[:nm, nm] -= np.einsum("kma,ka->m", _f_weight(wf), docc)
         hess[nm, nm] += np.sum(docc)
     hess /= nk

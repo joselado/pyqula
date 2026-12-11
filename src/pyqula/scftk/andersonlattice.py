@@ -94,7 +94,8 @@ from ..multihopping import MultiHopping
 
 SEARCH_START = 1e-4 # the largest tol of the search of the multipliers
 DECAY = 1e-2 # a loop that stops with every X below DECAY times the largest
-           # X of the loop reports a field that decays
+           # X of the loop, and an error that did not fall by half in its
+           # last 10 iterations, reports a field that decays
 ACCELERATION_DEPTH = 5 # the past iterations of the Anderson acceleration of
            # the fields X and A, 0 for plain linear mixing
 
@@ -229,10 +230,18 @@ def f_hoppings(h0, pairs, tff, rcut=None):
                     "function tff(ra, rb) of two positions; got "+repr(tff))
         if tff == 0.0 or len(pairs) == 0: return []
         # the smallest distance between two moments, in neighboring cells too
+        # every cell within the length of the shortest lattice vector, an
+        # upper bound of that distance, also for a skewed cell
         shifts = [np.zeros(3)]
-        for n in np.ndindex(*([3]*len(cells))):
-            if len(cells) == 0: continue
-            shifts.append((np.array(n) - 1)@np.array(cells, dtype=float))
+        if len(cells):
+            A = np.array(cells, dtype=float)
+            span = np.max(np.linalg.norm(r[:, None, :] - r[None, :, :],
+                axis=2))
+            reach = np.min(np.linalg.norm(A, axis=1)) + span
+            nc = int(np.ceil(reach*np.max(np.linalg.norm(np.linalg.pinv(A),
+                axis=0)))) + 1
+            for n in np.ndindex(*([2*nc + 1]*len(cells))):
+                shifts.append((np.array(n) - nc)@A)
         dist = [np.linalg.norm(r[:, None, :] + R - r[None, :, :], axis=2)
                 for R in shifts]
         dist = np.concatenate([d.ravel() for d in dist])
@@ -299,7 +308,8 @@ def split_f_hoppings(hop, forb):
     in another cell, whose rotor is another one.
 
     Returns two dictionaries of matrices with the keys of hop: the rest,
-    and the hoppings of the f orbitals."""
+    and the hoppings of the f orbitals, which the loop refuses (they come
+    through V and tff instead)."""
     norb = np.asarray(hop[(0, 0, 0)]).shape[0]
     moment = np.full(norb, -1) # the moment of every spin orbital, -1 for c
     for m, pair in enumerate(forb): moment[pair] = m
@@ -478,7 +488,9 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         of the positions of two moments, the amplitude of f^dag(ra) f(rb),
         Hermitian, for every pair up to rcut. Each end carries its rotor,
         so the spinons hop with tff conj(X_a) X_b. A hopping of an f
-        orbital written in h0 is taken in the same way.
+        orbital written in h0 is refused: on the fused geometry a term
+        such as a Rashba coupling reaches the f orbitals too, and it
+        would be taken as a hybridization and an f hopping.
     rcut: range of a V or a tff given as a function; None keeps every pair
         of a finite system and means 5.0 for a periodic one.
     fermi: chemical potential held fixed in the loop, 0 by default.
@@ -529,6 +541,19 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     # element [c, f] of direction -R, as for the Kondo bonds of
     # scftk/kondolattice.py
     hop0, rot = split_f_hoppings(h1.get_dict(), forb)
+    for d, M in rot.items():
+        if np.any(np.abs(M) > 1e-12):
+            pair = np.nonzero(np.abs(M) > 1e-12)
+            raise ValueError("an f orbital has a hopping in the Hamiltonian "
+                    "before the loop (the element %s of the direction %s), "
+                    "which the slave-rotor mean field would take with the "
+                    "rotors of its ends. Give the hybridization with V and "
+                    "the hopping between f orbitals with tff, and add only "
+                    "onsite terms to the f orbitals: a term for the "
+                    "conduction electrons, such as a Rashba coupling, goes "
+                    "into hc before AndersonLatticeHamiltonian(hc), since on "
+                    "the fused geometry it also couples the f orbitals"
+                    % ((int(pair[0][0]), int(pair[1][0])), d))
     for (c, m, R, t) in bonds:
         R = tuple(int(x) for x in R)
         for d in (R, _minus(R)):
@@ -544,6 +569,15 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         for s in (0, 1):
             rot[R][2*fsites[m]+s, 2*fsites[mp]+s] += t
     rot = {d: M for (d, M) in rot.items() if np.any(M != 0.0)}
+    for d, M in rot.items(): # the hopping of -d is the adjoint of the one of d
+        back = rot.get(_minus(d), np.zeros_like(M))
+        if np.max(np.abs(M - np.conjugate(back).T)) > 1e-10*(1. +
+                np.max(np.abs(M))):
+            raise ValueError("the hoppings of V and tff are not Hermitian "
+                    "between the directions %s and %s: a function V(rc, rm) "
+                    "or tff(ra, rb) of a periodic system must depend only on "
+                    "the positions relative to the lattice, the same in every "
+                    "cell" % (d, _minus(d)))
     # the moments with a rotor whose X is a field of the loop: a moment
     # without hoppings has A = 0, and X = 0 exactly, the atomic limit
     bonded = np.array([any(np.any(M[pair, :] != 0.0) or
@@ -664,6 +698,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     # iteration, and to 1e-2 tol at the end: far from the fixed point a
     # tighter search only costs Newton steps (an inexact Newton method)
     search, diff = SEARCH_START, np.inf
+    errors = [] # the error of every iteration
     while True:
         search = max(inner, min(search, 1e-2*diff))
         gen = build(X, np.zeros(nm)).get_hk_gen()
@@ -679,6 +714,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
                 field_residual(A, An),
                 np.max(np.abs((ns - 1.0 - L)[active]), initial=0.0))
         if ntot is not None: diff = max(diff, abs(ntotal - ntot))
+        errors.append(diff)
         done = diff < tol
         stop = done or not miss < search or \
                 (maxiter is not None and ite >= maxiter)
@@ -722,8 +758,11 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         etot += st.free_energy - lam[m] - 2.0*np.real(An[m]*X[m])
     if ntot is not None: etot += mu*ntot
     scf.total_energy = float(etot)
+    # a field that decays has an error relative to the field that does not
+    # fall, while a loop slow towards a small X has one that falls
     size = np.max(np.abs(X[sel]), initial=0.0)
-    if not done and miss < search and size < DECAY*largest:
+    stuck = len(errors) > 10 and errors[-1] > 0.5*errors[-11]
+    if not done and miss < search and size < DECAY*largest and stuck:
         scf.held_by = "decaying"
         scf.held_message = ("The rotor fields X fell from %.2e to %.2e: the "
                 "hybridized state does not exist at this temperature, or not "
