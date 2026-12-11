@@ -210,7 +210,7 @@ uniform k-mesh doubled until Gamma, smoothed by a Gaussian of width delta, chang
 less than 1e-3 of its integral. A pole outside the band gets zero, and a finite system
 gets zero unless `gamma_c` broadens its conduction electrons; then the width is the exact
 resolvent -sum_s Im v^dag (E - H_c + i W_c)^-1 v at each pole. The first version sampled
-the bands with a Gaussian of width delta on the mesh: a first second read on Opus found that
+the bands with a Gaussian of width delta on the mesh: a review on Opus found that
 in 2D and 3D it never converges at the default delta=0.02 (the cap of 2^17 points was
 hit on the square and honeycomb lattices), and the tetrahedron method converges in 0.6 s
 there. The smoothing is needed because the logarithmic van Hove peak of a 2D band moves
