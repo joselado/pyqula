@@ -65,3 +65,16 @@ print("A_FF at the chemical potential on each site")
 print(np.round(A["FF"][:, 0, len(energies)//2], 3))
 print("A_cc at the chemical potential on each site")
 print(np.round(A["cc"][:, 0, len(energies)//2], 3))
+
+# The same chain with a number of conduction electrons in place of the
+# chemical potential: one hole, 9 electrons on 10 sites. The loop finds the
+# chemical potential that holds this number, and the energy is then the free
+# energy F = Omega + mu N, whose derivative in the number is mu.
+h3 = h.get_mean_field_hamiltonian(J=2*Jp, form_factor=form_factor,
+        conduction_electrons=9, mf=(1.0, 0.0), T=1e-2, tol=1e-7)
+print("chemical potential that holds 9 conduction electrons")
+print(np.round(h3.fermi, 4))
+print("hybridization of each moment at 9 electrons")
+print(np.round(np.abs(h3.hybridization), 3))
+print("conduction electrons on each site, the hole spreads over the chain")
+print(np.round(h3.conduction_occupation, 3))
