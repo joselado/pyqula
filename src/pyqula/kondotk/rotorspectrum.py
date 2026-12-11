@@ -32,9 +32,12 @@ heavy band keeps Z and the Hubbard bands the rest. The Hubbard bands of
 this mean field have the shape of the local spinon spectrum, so their
 width is the one of the heavy band and not the one of the bare
 hybridization, which is the known limit of the single-site rotor (Sec.
-III.A of the paper). A width gamma_f of the f orbital, a bath under it,
-gives the spinon the width Z gamma_f, the width of the heavy band, and the
-Hubbard bands are broadened by gamma_f by hand (see
+III.A of the paper). Their poles are then given the width of the golden
+rule, the decay of an empty or doubly occupied orbital into the
+conduction electrons at the energy of the pole (hubbard_widths), which
+is zero outside the conduction band. A width gamma_f of the f orbital, a
+bath under it, gives the spinon the width Z gamma_f, the width of the
+heavy band, and the Hubbard poles 2 gamma_f (see
 rotor_spectral_function).
 
 The conduction electrons couple only to the spinons in the mean field, so
@@ -75,7 +78,121 @@ def _weights(R, L, mult, i, j):
     return mult*sum(r[i, :]*l[:, j].T for r, l in zip(R, L))
 
 
-def incoherent_poles(h, pairs, sites, degenerate, gamma):
+HUBBARD_MESH_CAP = 2**17 # most k-points of the mesh of hubbard_widths
+
+
+def _profile(x, sigma, gamma):
+    """A Gaussian of width sigma convolved with a Lorentzian of half width
+    gamma (a Voigt profile), either of them zero, at the energies x"""
+    if sigma > 0.0:
+        from scipy.special import wofz
+        z = (x + 1j*gamma)/(sigma*np.sqrt(2.))
+        return wofz(z).real/(sigma*np.sqrt(2.*np.pi))
+    return gamma/np.pi/(x**2 + gamma**2)
+
+
+def hubbard_widths(h, pairs, sites, delta, gamma_c):
+    """The width of the Hubbard poles of every selected moment from the
+    golden rule: an empty or doubly occupied orbital decays into the
+    conduction electrons, of either spin, through the hybridization, so a
+    pole at the energy E has the half width
+
+        Gamma_m(E) = sum_s (pi/Nk) sum_{k,n} |<n k|v_ms(k)>|^2 P(E - e_nk) ,
+
+    with e_nk and |n k> the bands of the conduction electrons alone (the
+    conduction block of h, measured from mu), v_ms(k) the column of the
+    hybridization of the orbital m of spin s with them at X = 1 (from
+    h.anderson_bonds, the form factor included), and P a delta function.
+    This is pi times the local density of states of the channel
+    sum_b t_b c_b of the moment, summed over the spin, the width of the
+    peaks of an atomic orbital in a bath (Gamma = N pi rho t^2 with N = 2
+    for the onsite hybridization of a flat band). A pole outside the
+    conduction band has no width, and an f hopping gives none, since it is
+    not a continuum. It holds when Gamma is small against U and smooth on
+    its scale, and it is the width of one moment in the bare band: the
+    hybridization of the other moments with the band is left out.
+
+    In a periodic system P is a Gaussian of width delta and the k-mesh is
+    doubled until Gamma does not change, to 1e-3 of its largest value. A
+    finite system has no continuum, so without gamma_c its Hubbard poles
+    have no width from it. gamma_c[j], the width of the conduction orbital
+    of the pair of the moment, a bath under it, convolves P with a
+    Lorentzian of that half width.
+
+    Returns one function of the energies for every selected moment."""
+    hop = {}
+    fsites = [p[1] for p in pairs]
+    norb = h.intra.shape[0]
+    for (c, m, R, t) in h.anderson_bonds:
+        R = tuple(int(x) for x in R)
+        mR = tuple(-x for x in R)
+        for d in (R, mR, (0, 0, 0)):
+            hop.setdefault(d, np.zeros((norb, norb), dtype=np.complex128))
+        for sp in (0, 1):
+            hop[R][2*fsites[m]+sp, 2*c+sp] += t
+            hop[mR][2*c+sp, 2*fsites[m]+sp] += np.conjugate(t)
+    fset = set(fsites)
+    corb = np.array([i for i in range(norb) if i//2 not in fset], dtype=int)
+    fcol = [[2*fsites[s], 2*fsites[s]+1] for s in sites]
+    if len(hop) == 0 or len(corb) == 0: # no hybridization, no width
+        return [lambda e: np.zeros(np.shape(e)) for s in sites]
+    from ..multihopping import MultiHopping
+    hb = h.copy()
+    hb.set_multihopping(MultiHopping(hop))
+    hgen, vgen = h.get_hk_gen(), hb.get_hk_gen()
+
+    def modes(nk):
+        """Bands of the conduction block and the weights of the channel of
+        every selected moment, summed over the spin"""
+        if h.dimensionality == 0: ks = np.zeros((1, 3))
+        else: ks = np.array(h.geometry.get_kmesh(nk=nk))
+        es, ws = [], []
+        for k in ks:
+            hk = np.asarray(algebra.todense(hgen(k)))[np.ix_(corb, corb)]
+            vk = np.asarray(algebra.todense(vgen(k)))
+            e, u = np.linalg.eigh(hk)
+            es.append(e)
+            ws.append(np.array([np.sum(np.abs(np.conjugate(u).T@
+                vk[np.ix_(corb, cols)])**2, axis=1) for cols in fcol]))
+        return np.concatenate(es), np.concatenate(ws, axis=1)/len(ks)
+
+    def width(es, ws, energies):
+        out = np.zeros((len(sites), len(energies)))
+        sigma = 0.0 if h.dimensionality == 0 else delta
+        for j in range(len(sites)):
+            if sigma == 0.0 and gamma_c[j] == 0.0: continue
+            for c in range(0, len(energies), 256): # pieces of the energies
+                x = energies[c:c+256, None] - es[None, :]
+                out[j, c:c+256] = np.pi*(_profile(x, sigma, gamma_c[j])
+                        @ws[j])
+        return out
+
+    # the widths on a grid of energies over the bands and their tails,
+    # interpolated at the poles
+    es, ws = modes(h.nk)
+    tail = 10.*(delta + np.max(gamma_c, initial=0.0))
+    grid = np.linspace(np.min(es) - tail, np.max(es) + tail,
+            int((np.ptp(es) + 2*tail)/(0.25*delta)) + 2)
+    out = width(es, ws, grid)
+    nk = h.nk
+    while h.dimensionality > 0: # the k-mesh until Gamma does not change
+        nk = 2*nk
+        if nk**h.dimensionality > HUBBARD_MESH_CAP:
+            raise ValueError("the width of the Hubbard poles does not "
+                    "converge on a k-mesh of %d points with the broadening "
+                    "delta=%g: use a larger delta, the width of the Gaussian "
+                    "that samples the conduction bands" % (HUBBARD_MESH_CAP,
+                        delta))
+        es, ws = modes(nk)
+        new = width(es, ws, grid)
+        done = np.max(np.abs(new - out)) <= 1e-3*np.max(np.abs(new)) + 1e-12
+        out = new
+        if done: break
+    return [(lambda e, g=g: np.interp(e, grid, g, left=0.0, right=0.0))
+            for g in out]
+
+
+def incoherent_poles(h, pairs, sites, degenerate, gamma, widths=None):
     """The poles of G_inc of every selected moment: a list, one per site,
     of (energies, residues), from the local spinon levels of the k-mesh of
     the loop and the transitions of the rotor (see the module docstring),
@@ -84,7 +201,9 @@ def incoherent_poles(h, pairs, sites, degenerate, gamma):
     their occupations are exact, and gamma[j], the width of the f orbital
     of the site, is the imaginary part of every pole. Z is the one of the
     rotor that gives the transitions, so the part with dE = 0 is not
-    negative."""
+    negative. widths: one function of the energy per site, the width of
+    a pole at that energy from the conduction electrons (hubbard_widths),
+    added to gamma[j]."""
     from scipy.special import expit
     T = h.temperature
     ks = np.array(h.geometry.get_kmesh(nk=h.nk))
@@ -114,7 +233,11 @@ def incoherent_poles(h, pairs, sites, degenerate, gamma):
         # the coherent part, Z G_s, is in the k-resolved term
         trans = [(dE, a - Z, r - Z) if dE == 0.0 else (dE, a, r)
                 for (dE, a, r) in trans]
-        poles = [es + dE - 1j*gamma[j] for (dE, a, r) in trans]
+        if widths is None:
+            poles = [es + dE - 1j*gamma[j] for (dE, a, r) in trans]
+        else:
+            poles = [es + dE - 1j*(gamma[j] + widths[j](es + dE))
+                    for (dE, a, r) in trans]
         res = [w*(a*(1.0 - occ) + r*occ) for (dE, a, r) in trans]
         out.append((np.concatenate(poles), np.concatenate(res)))
     return out
@@ -150,11 +273,13 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
         loop does not know about it. A bath coupled to f = s e^{-i theta}
         gives the spinon the width Z gamma_f, so the heavy band has the
         width Z gamma_f, as Gamma_eff = Z Gamma of the paper. The Hubbard
-        bands, the excitations of the bare orbital, take gamma_f: every
-        pole of G_inc gets it as its imaginary part, on top of delta. This
-        last step is a choice, the single-site rotor does not give the
-        width of the Hubbard bands (see the module docstring). gamma_c
-        enters the coherent part only.
+        bands, the excitations of the bare orbital, take the width of the
+        golden rule, which the single-site rotor does not give: an empty
+        or a doubly occupied orbital decays through either spin, so every
+        pole of G_inc has the half width 2 gamma_f plus the width from the
+        conduction electrons at its energy (hubbard_widths), on top of
+        delta. gamma_c broadens the conduction electrons of the coherent
+        part, and the bath of that width.
 
     Returns (ks, energies, out), out a dictionary of arrays of shape
     (number of k-points, number of energies), one more leading index when
@@ -179,8 +304,9 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
     fi = np.array([pairs[s][1] for s in sites])
     X = np.asarray(h.rotor)[sites]
     gamma = np.zeros(len(sites)) # the width of the f orbital of each site
+    gc = np.zeros(len(sites)) # and of the conduction orbital of its pair
     if width is not None:
-        gamma = width[2*fi]
+        gamma, gc = width[2*fi], width[2*ci]
         # a bath coupled to f = s e^{-i theta} gives the spinon the width
         # Z gamma_f, the width of the heavy band
         width = width.copy()
@@ -191,7 +317,11 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
     else:
         kpath = np.asarray(h.geometry.get_kpath(kpath, nk=nk, write=False),
                 dtype=float)
-    inc = incoherent_poles(h, pairs, sites, degenerate, gamma)
+    # the Hubbard poles take 2 gamma_f from the bath under the orbital, an
+    # empty or a doubly occupied orbital decaying through either spin, and
+    # the width from the conduction electrons (hubbard_widths)
+    inc = incoherent_poles(h, pairs, sites, degenerate, 2.0*gamma,
+            widths=hubbard_widths(h, pairs, sites, delta, gc))
     hkgen = h.get_hk_gen()
     out = None
     for ik, k in enumerate(kpath):

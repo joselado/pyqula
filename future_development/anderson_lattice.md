@@ -193,6 +193,54 @@ are right. What it found, and what was done:
 - The test of the phase now has an f hopping, so it tests the conjugation of X in the
   field of the f hopping too.
 
+## The width of the Hubbard bands from the golden rule
+
+After the dynamical rotor, the decision went to Fable: build the width of the golden rule
+for the Hubbard poles, and not the Hubbard bands in c. Built the same night in
+`kondotk/rotorspectrum.py`, `hubbard_widths`. An empty or doubly occupied orbital decays
+into the conduction electrons of either spin, so a pole of G_inc at the energy E gets the
+half width
+
+    Gamma_m(E) = sum_s (pi/Nk) sum_{k,n} |<n k|v_ms(k)>|^2 P(E - e_nk) ,
+
+with e_nk the bands of the conduction electrons alone (from mu), v_ms(k) the column of
+the bare hybridization of the orbital (`h.anderson_bonds`, the form factor included), and
+P a Gaussian of width delta on a k-mesh doubled until Gamma changes by less than 1e-3 of
+its largest value. A pole outside the band gets zero, and a finite system gets zero unless
+`gamma_c` broadens its conduction electrons, which convolves P with a Lorentzian. The bath
+of `gamma_f` gives the Hubbard poles 2 gamma_f (it was gamma_f by hand), for the same
+reason. No keyword: the width has no parameter. Z, the heavy band, "cc", "cf" and the
+coherent part of "ff" do not change.
+
+Measured: on the chain with hopping 1 and t=0.8, Gamma = 0.640, 0.661, 0.739, 0.968 at
+E = 0, 0.5, 1, 1.5 against 2t^2/sqrt(4 - E^2) = 0.640, 0.661, 0.739, 0.968 (2.083 against
+2.050 at E=1.9, next to the van Hove singularity, where the Gaussian smooths it), and
+1.280, 1.239, 1.108, 0.846 against 2t^2 sqrt(1 - E^2/4) for t (c_{j+1} - c_{j-1})/sqrt(2);
+zero at E=2.5; a supercell of 2 gives the same. The atomic orbital with gamma_f=0.1 and
+delta=0.01 has peaks of half width 0.21. An open chain has no width with gamma_c=0. Where the Hubbard bands sit inside the conduction band, the width can be comparable to their
+distance from the heavy band. In the example of the guide
+the Hubbard bands at +-2.14 are outside the band (+-2), and at 0.2 holes the lower one,
+at -1.68 from mu, is below the bottom of the band at -1.47 from mu, so the figure does not
+change; in the notebook they are broad below U=2, where they sit inside the band.
+
+What it is not: the width of the peaks of one orbital in the bare band, the
+strong-coupling limit of the impurity, valid when Gamma is small against U and smooth
+around the pole. The lattice changes the bath at the pole by tens of percent (an
+estimate of the decision, not measured), and the shift of the peaks is not in it. Each
+pole is a Lorentzian of the width at its center, so the f spectral function integrates
+to one with tails outside the band: 0.980 in a window of +-30 at U=2.5, V=1, where the
+peaks are at the edge of the band and their widths large.
+
+The Hubbard bands in c, not built: with a local f propagator, the coherent pole plus the
+Hubbard poles with positive weights, G_cc = [w - H_c(k) - T_k^dag gtilde_f T_k]^-1 is
+causal and normalized by construction, and with no Hubbard weight it is the mean field.
+But any Hubbard weight gives c a self-energy |t_k|^2 R(0) at low energy, which moves the
+heavy band and costs the constraint, and the exact relation then fixes G_ff too, where
+the Hubbard levels anticross with the conduction band by 2|t_k| sqrt(r_p), about 1 in
+the chain. So it is a different approximation for the whole spectral function, Hubbard-I
+plus the coherent pole, and its numbers move with the choices: the peak from 2.575 to
+2.30 and the f weight at |w| < 0.5 from 0.094 to 0.127 against Z=0.101 in a one-run check.
+
 ## The chemical potential with decoupled orbitals
 
 `free_placement` of the Kondo loop is carried over: with a held number, the moments
@@ -253,11 +301,11 @@ and a local f propagator that gives the Hubbard bands to c; see "What is left".
   their width is of order pi rho t^2. The paper says so (end of Sec. III.A). The dynamical
   slave rotor gives it but loses the heavy band (see "The dynamical slave rotor, tried
   and not built"); the spatial rotor correlations of Sec. IV of arXiv:cond-mat/0404334
-  are not tried. A width of the Hubbard poles from the golden rule, of order
-  N pi t^2 rho_c(E) at the energy E of the pole, would replace `gamma_f` by hand there.
-- The conduction electron does not see the Hubbard bands. A local f propagator with the
-  Hubbard poles inside G_cc = 1/(w - eps_k - t^2 g_f) gave them to c with a positive weight
-  in one run of the prototype, untested beyond that.
+  are not tried. The poles now take the width of the golden rule (see "The width of the
+  Hubbard bands from the golden rule"), which is the one of an orbital in the bare band
+  and has no shift of the peaks.
+- The conduction electron does not see the Hubbard bands; the local f propagator that
+  would give them is recorded above and not built.
 - The grand potential of a decoupled orbital carries T ln 2 of entropy too much, since
   the spinon has four states for a doublet. This is the mean field, not the code.
 - A Zeeman field enters only through the spinons, since the rotor carries the charge; it

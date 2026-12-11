@@ -1461,16 +1461,28 @@ level any more.
     --8<-- "pseudofermions_anderson.py"
     ```
 
-What this mean field leaves out matters for a comparison with STM. The
-Hubbard bands have the shape of the local spinon spectrum, so they are as
-narrow as the heavy band. In the real Anderson model their width is of
-the order of the bare hybridization $\pi\rho t^2$, which is much larger.
-Their position and weight are right, their width is not. A width
-`gamma_f` of the f orbital, a metallic substrate under it, gives the heavy
-band the width $Z\gamma_f$, and we give the Hubbard bands the width
-$\gamma_f$ by hand, since this mean field does not fix it. The
-conduction electron does not see the Hubbard bands at this level, since it
-couples only to the spinons. And as for the Kondo lattice, there is a
+What this mean field leaves out matters for a comparison with STM. In the
+mean field the Hubbard bands have the shape of the local spinon spectrum,
+so they would be as narrow as the heavy band. In the Anderson model an
+empty or a doubly occupied orbital decays into the conduction electrons,
+of either spin, so we give every Hubbard pole at the energy $E$ the half
+width of the golden rule,
+
+$$
+\Gamma(E)=2\pi\sum_k|t_k|^2\delta(E-\epsilon_k) ,
+$$
+
+two times $\pi t^2$ times the density of states of the conduction
+electrons that the orbital couples to, at the energy of the pole. A
+Hubbard band outside the conduction band stays sharp, and in a finite
+system, which has no continuum, so does every Hubbard band. This holds
+when $\Gamma$ is small against $U$, and it leaves out how the other
+orbitals change the conduction electrons. Each pole is a Lorentzian, so
+the spectral function still integrates to one, with tails outside the
+band. A width `gamma_f` of the f orbital, a metallic substrate under it,
+gives the heavy band the width $Z\gamma_f$ and the Hubbard bands
+$2\gamma_f$, for the same reason. The conduction electron does not see the
+Hubbard bands at this level, since it couples only to the spinons. And as for the Kondo lattice, there is a
 threshold at finite temperature: at large $U$ and small $t$ the Kondo
 temperature falls below `T`, $X$ decays to zero and the loop raises an
 error. With `mf=(0., 0.)` the loop gives that atomic state directly, with
@@ -1498,7 +1510,9 @@ The keywords are:
   all, $(1,0)$ by default, the state without interaction.
 - `gamma_c`, `gamma_f`: widths of the conduction and of the f orbitals in
   `h2.get_composite_spectral_function()`. The heavy band takes $Z\gamma_f$
-  and the Hubbard bands $\gamma_f$.
+  and the Hubbard bands $2\gamma_f$, on top of their width $\Gamma(E)$.
+  `gamma_c` also broadens the conduction electrons that give $\Gamma(E)$,
+  which is how a finite system gets a width of its Hubbard bands.
 
 An f electron that hops from site $i$ to site $j$ moves the charge of both
 orbitals, so the hopping carries the two rotors, and the spinons hop with
