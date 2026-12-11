@@ -253,6 +253,28 @@ by the maintainer's choice. On the second branch it is still to be read.
     same chemical potential, energy, fields and f occupations at 4.5 electrons, which
     covers the test the report proposed. Reported by a user project.
 
+25. (no old number, 11 December 2026) A Kondo or Anderson lattice with Hubbard bands. The
+    mean field of `kondo_lattice_mean_field` holds one f fermion per moment exactly, so it
+    has no charge fluctuations of the f orbital and no Hubbard bands: the f weight sits
+    only on the hybridized heavy bands near the Fermi level. A user project needs the band structure of a doped chain with the lower and upper
+    Hubbard bands next to the heavy band.
+
+    The candidate is the slave-rotor mean field of Florens and Georges for an Anderson
+    lattice with a finite U_f (Phys. Rev. B 66, 165111 and 70, 035114; check against
+    Crossref before citing). It writes the f electron as a spinon times a rotor, so the f
+    Green function is a convolution of a spinon band, which hybridizes with c into the
+    heavy band, and a rotor that carries the charge gap. It gives the heavy band with a
+    weight Z and the Hubbard bands at about +-U_f/2. A Kotliar-Ruckenstein slave-boson
+    saddle point gives the heavy band but no Hubbard bands, and Hubbard-I gives the Hubbard
+    bands without a Kondo resonance, so neither covers both.
+
+    Checks to ask of an implementation: U_f = 0 gives the bands of the bare Hamiltonian;
+    without hybridization, the f spectrum has poles at -+U_f/2 at half filling; at large
+    U_f the low-energy bands go to those of the Kondo lattice mean field with
+    J = 4 t_cf^2/U_f, up to the weight Z. Same interface as the Kondo lattice: a held
+    number of electrons, a form factor, `get_composite_spectral_function` with orbital
+    widths. Requested by a user project; not started.
+
 ## Pending decisions
 
 One: the default frequency grids of the pair route that go below zero (entry 14), which
