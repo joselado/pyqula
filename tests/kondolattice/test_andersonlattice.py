@@ -79,23 +79,81 @@ def test_large_u_goes_to_the_kondo_lattice_with_j_8t2_over_u():
     assert 0.4 < err[1]/err[0] < 0.6
 
 
-def test_held_number_and_the_free_energy():
+def test_held_number_and_the_free_energy_with_an_f_hopping():
     """The loop that holds a number of electrons and the loop at the
     chemical potential that it finds give the same state, and the grand
     potential at a fixed chemical potential is stationary in every field
     and multiplier, so its derivative in mu is minus the number of
-    electrons."""
+    electrons. An f hopping tff enters the spinons and the rotors of both
+    of its ends, and the derivative of the grand potential in tff is the
+    expectation value of the hopping, 2 Re Z <s^dag_0 s_1> summed over the
+    spin, which fails if the rotors or the constant of the decoupling miss
+    the f hopping."""
     h = chain()
-    kw = dict(U=4.0, V=0.8, nk=NK, T=T, tol=1e-9)
+    kw = dict(U=4.0, V=0.8, tff=0.3, nk=NK, T=T, tol=1e-9)
     N = 1.8 # electrons per cell, c and f, below half filling
     hN = h.get_mean_field_hamiltonian(electrons=N, **kw)
     mu = hN.fermi
     h0 = h.get_mean_field_hamiltonian(fermi=mu, **kw)
     assert abs(h0.electrons - N) < 1e-6
     assert np.allclose(h0.rotor, hN.rotor, atol=1e-6)
+    def omega(**change):
+        return h.get_mean_field_hamiltonian(return_total_energy=True,
+                **{**kw, "fermi": mu, **change})[1]
     eps = 1e-3
-    Ep = h.get_mean_field_hamiltonian(fermi=mu+eps, return_total_energy=True,
-            **kw)[1]
-    Em = h.get_mean_field_hamiltonian(fermi=mu-eps, return_total_energy=True,
-            **kw)[1]
-    assert abs((Ep - Em)/(2*eps) + N) < 1e-4
+    assert abs((omega(fermi=mu+eps) - omega(fermi=mu-eps))/(2*eps) + N) < 1e-4
+    dm = h0.get_density_matrix(nk=NK, T=T, ds=[(1, 0, 0)])[(1, 0, 0)]
+    hop = 2*np.real(abs(h0.rotor[0])**2*(dm[2, 2] + dm[3, 3])) # f of site 1
+    eps = 1e-4
+    assert abs((omega(tff=0.3+eps) - omega(tff=0.3-eps))/(2*eps) - hop) < 1e-6
+
+
+def test_mott_transition_of_the_f_hubbard_chain():
+    """Without hybridization and with an f hopping 1 the f orbitals are a
+    Hubbard chain, and the single-site rotor gives its Mott transition
+    where X vanishes. At T = 0 the field of a uniform rotor is
+    A = e_kin conj(X), with e_kin = -4/pi the kinetic energy per site of
+    the half-filled chain, and the perturbative rotor X = -4 conj(A)/U
+    gives U_c = 4 |e_kin| = 16/pi. Z goes to zero linearly at U_c, so the
+    line through two points close to it crosses zero there."""
+    Uc, us = 16/np.pi, (0.9, 0.95)
+    Z = [chain().get_mean_field_hamiltonian(U=x*Uc, V=0.0, tff=1.0, nk=400,
+        T=1e-3, tol=1e-9).quasiparticle_weight[0] for x in us]
+    zero = us[0] - Z[0]*(us[1] - us[0])/(Z[1] - Z[0])
+    assert 0.03 < Z[1] < Z[0] < 0.2
+    assert abs(zero - 1.0) < 0.01, zero
+
+
+def test_chemical_potential_with_decoupled_orbitals_does_not_depend_on_the_seed():
+    """Without hybridization every spinon is decoupled: its level sits at
+    the chemical potential and holds one fermion there, wherever that is,
+    up to the tails exp(-U/2T) of the rotor, so the orbitals say nothing
+    about it and the conduction electrons fix it. Twelve electrons on the
+    open chain of six sites put six of them in the chain, whose gap is
+    particle-hole symmetric, so the chemical potential is the middle of
+    the gap, zero, from any seed of lam, and the Hubbard poles at
+    ef + lam - mu +- U/2 are at +-U/2."""
+    g = geometry.chain().get_supercell(6)
+    g.dimensionality = 0
+    h = AndersonLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
+    for lam in (1.0, -1.0):
+        h2 = h.get_mean_field_hamiltonian(U=4.0, V=0.0, T=5e-3, tol=1e-8,
+                mf=(1.0, lam), electrons=12)
+        assert abs(h2.fermi) < 1e-9, (lam, h2.fermi)
+        assert np.max(np.abs(h2.constraint_lambda - h2.fermi)) < 1e-9
+
+
+def test_a_seed_keeps_the_phase_of_the_rotor():
+    """The phase of X is a gauge: turning the spinon and the rotor of an
+    orbital together by e^{i a} turns X by e^{i a} and changes nothing
+    else. So a seed with a phase converges to the solution of the real
+    seed times that phase, with the same Z and energy, which fails if the
+    acceleration of the loop turns X on the way."""
+    kw = dict(U=4.0, V=0.8, nk=NK, T=T, tol=1e-9, electrons=1.8)
+    h1, E1 = chain().get_mean_field_hamiltonian(mf=(1.0, 0.0),
+            return_total_energy=True, **kw)
+    h2, E2 = chain().get_mean_field_hamiltonian(mf=(np.exp(0.7j), 0.0),
+            return_total_energy=True, **kw)
+    assert h1.rotor[0].real > 0.0 and abs(h1.rotor[0].imag) < 1e-9
+    assert abs(h2.rotor[0] - np.exp(0.7j)*h1.rotor[0]) < 1e-6
+    assert abs(E1 - E2) < 1e-9

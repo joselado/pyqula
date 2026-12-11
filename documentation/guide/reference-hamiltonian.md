@@ -2551,11 +2551,13 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
 [Pseudofermion mean field](pseudofermions.md). It is imported with
 `from pyqula.andersonlattice import AndersonLatticeHamiltonian`.
 
-- `h.get_mean_field_hamiltonian(U=1.0,V=1.0,ef=0.0,rcut=None,fermi=None,electrons=None,mf=None,nk=8,mix=0.5,tol=1e-6,maxiter=1000,T=1e-2)`:
+- `h.get_mean_field_hamiltonian(U=1.0,V=1.0,ef=0.0,tff=0.0,rcut=None,fermi=None,electrons=None,mf=None,nk=8,mix=0.5,tol=1e-6,maxiter=1000,T=1e-2)`:
   solves the spinons and the rotors self-consistently. The interaction is
   $\epsilon_fn_f+\frac U2(n_f-1)^2$, so `ef=0` is particle-hole symmetric.
   `V` is a number for the onsite hybridization, or a function `V(rc,rm)`
   of the position of a conduction site and of the orbital, up to `rcut`.
+  `tff` is the hopping between f orbitals, a number for first neighbors or
+  a function `tff(ra,rb)`; the spinons hop with $Zt^{ff}$.
   `fermi` holds the chemical potential (zero by default), and `electrons`
   the number of electrons per unit cell, conduction and f together.
   Returns the self-consistent Hamiltonian (it raises an error if the loop

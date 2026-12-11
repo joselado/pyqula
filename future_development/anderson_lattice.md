@@ -78,11 +78,96 @@ the constants of the grand potential are right. What it found, and what was done
   spinon takes the width Z gamma_f, Gamma_eff = Z Gamma of the paper. gamma_f=0.1 keeps the
   sum rule to the Lorentzian tails.
 - A hopping of an f orbital in the Hamiltonian before the loop (a Rashba term on the
-  fused geometry) was taken bare. It is refused now.
+  fused geometry) was taken bare. It was refused, and since the night of the same day it
+  carries the rotors of its ends (see "The f hopping").
 - Z of the subtraction came from h.rotor, the mixed X, not from the rotor of the
   transitions; it is |X|^2 of that rotor now.
 - The Kondo docs said that the Coqblin-Schrieffer J is not the J of J S.s. For N=2 it is,
   since sum_ab S_ab c^dag_b c_a = 2 S.s; the docstrings and the guide say so now.
+
+## The f hopping
+
+Entry 26 of `open_items.md`, from a user project: a chain with an odd hybridization,
+which vanishes at k = 0 and k = pi, has a gap there that comes from the f hopping alone. Built the same night as
+the keyword `tff=`, a number for the moments at the smallest distance or a function
+tff(ra, rb), Hermitian, and a hopping of an f orbital written in the Hamiltonian before
+the loop is taken the same way. The single-site decoupling of f^dag_i f_j =
+s^dag_i s_j e^{i theta_i} e^{-i theta_j} gives the spinons tff conj(X_i) X_j and each
+rotor a field from the other end. In general every hopping a^dag_i a_j that touches an f
+orbital is renormalized by conj(phi_i) phi_j, with phi = X on f and 1 on c, the field of
+the rotor m is A_m = sum t_ij <a^dag_i a_j> conj(phi_i) over the hoppings into m, and the
+constant -2 Re(A_m X_m) per moment counts every hopping once per rotor at its ends, so the
+grand potential did not change form. Measured:
+
+- V=0 and tff=1 on the chain is the single-site rotor of the Hubbard model. At T=0 the
+  field of a uniform rotor is A = e_kin conj(X), e_kin = -4/pi, so U_c = 4|e_kin| = 16/pi.
+  Z at U/U_c = 0.8, 0.85, 0.9 and 0.95 (nk=400, T=1e-3) is 0.210, 0.161, 0.109 and 0.056,
+  and the line through the last two crosses zero at U_c to 0.2%. This is the test of the
+  field of the rotors.
+- U=0: the bands with tff are the bare ones to 0. dOmega/dmu = -N to 6e-8, and
+  dOmega/dtff is the expectation value of the hopping, 2 Re Z <s^dag_0 s_1>, to 3e-9,
+  which tests the constant. A hopping written by hand gives the same X to 0, a function
+  that is not Hermitian is refused.
+- At large U with tff=0.3, t|X| goes to the Kondo V with J = 8 t^2/U as before (-0.172,
+  -0.097, -0.052 at U = 20, 40, 80), and the f hopping of the spinons, Z tff, falls as 1/U.
+  So a Kondo lattice with a bare spinon hopping is not the large-U limit of this model: there the f hopping is suppressed, and what
+  survives is the superexchange 4 tff^2/U, which the single-site rotor does not have.
+- In the example, an odd hybridization 0.8 at U=4 with tff=-0.2 opens a gap of
+  0.2726 = 4 Z |tff| exactly, with Z=0.341: the splitting is of order Z tff, not tff.
+  The sign matters: the gap needs the f hopping opposite to the conduction hopping,
+  and with tff=+0.2 the chain is a semimetal, the f level at k=0 above the Fermi
+  level and at k=pi below it.
+
+## A field that decays
+
+A loop at half filling and low temperature was seen to stop with the error 1.0 after
+20000 iterations. On a periodic chain this happens when T is above the Kondo
+threshold: the field decays to X=0 and the error relative to the field goes to 1.
+In a finite system the same happens when the spacing of the levels near the Fermi
+energy is above the Kondo scale. The loop now names it:
+when it stops with every X below DECAY=1e-2 times the largest X of the loop, the error is
+held_by "decaying", with a message that says that the hybridized state does not exist at
+this T or from this seed, that the loop goes to the atomic limit, which `mf=(0, 0)`
+gives, and that a finite system needs its level spacing below the Kondo scale.
+
+## The speed of the loop
+
+Measured on a zigzag ribbon of width 6 with an orbital on every site (24 moments, 96 spin
+orbitals, nk=100, U=4, V=0.8, two holes per cell), and on 10 smaller cases:
+
+- The fields X and A were mixed linearly, and the ribbon took 212 to 316 iterations.
+  They now go through Anderson acceleration (Walker and Ni), depth 5, with `mix` as its
+  damping: 49 iterations, and 10 to 21 for the chains (82, 63, 53, 48, 89 and 635 before;
+  635 is a chain with an odd hybridization at mix 0.2). Every case gives the same Z and grand
+  potential, to 1e-14 in the energy. Two guards: a secant step can land on X=0, the
+  trivial fixed point, which happened on that chain at T=1e-2, where without
+  the guard the loop "converged" to X=0; and it can turn the phase of X, a gauge, which
+  happened on the doped chain (X = -0.329 from the seed X=1). So a step that moves X of a
+  moment away from the linear one by more than half of its size is replaced by the
+  linear step. A decaying field then decays as before and is reported.
+- The Hessian of the multipliers was 70% of the time, in two einsum calls of
+  `scftk.kondolattice.constraint_hessian`, the helper of the Kondo loop too. They are
+  matrix products now, and the same to 2e-13 on random levels with a degeneracy. The
+  search of the multipliers keeps the last Hessian from one iteration of the loop to the
+  next and builds it again only when the error does not fall by half: 14 Hessians in
+  place of 113 on the ribbon.
+- The ribbon: 240 s (profiled) and 343 s before, 46 s now. What is left is the
+  diagonalization of the k-mesh at every Newton point, 626 of them, 25 s.
+- The open p-wave chain of 10, whose end orbitals decay, went from 2.7 s to 6.6 s: more
+  Newton steps with the kept Hessian. It is the one case that got slower.
+
+## The chemical potential with decoupled orbitals
+
+`free_placement` of the Kondo loop is carried over: with a held number, the moments
+whose spinon hops by less than sqrt(tol) times the largest hopping are taken out of the
+count, mu is the exact solution of the count of the other levels with the charge
+1 + <L> of the free moments, and their lam moves to where their own levels hold it. It is
+kept when it holds the constraints to the tol of the search. On the open p-wave chain
+with 19 electrons (end orbitals with X = 1e-11) and on an open chain with half of the
+orbitals without V, four seeds of lam give the same mu to 1e-10, at T=1e-2 and 2e-3; the
+version before the change did so too on these cases, so the placement is a guard for the
+gapped case of the record and not a repair of a measured failure. The test is the open
+chain of 6 with V=0 and 12 electrons, where mu=0 and lam=mu from the seeds lam=+-1.
 
 ## What is left
 
@@ -96,11 +181,6 @@ the constants of the grand potential are right. What it found, and what was done
 - The conduction electron does not see the Hubbard bands. A local f self-energy fitted to
   the rotor G_f (a DMFT-like inversion per energy) would give them to c with a positive
   spectral weight; not built.
-- `electrons=` with an orbital that has no hybridization, in a finite system with a
-  gap: the direction (lam + x, mu + x) is flat up to exp(-U/2T) and the band tails, so mu
-  inside the gap depends on the start, and the Hubbard poles of that orbital, at
-  ef - mu +- U/2, move with it. The free-moment placement of the Kondo loop
-  (`scftk/kondolattice.py`, `free_placement`) is the model for a repair; not carried over.
 - The grand potential of a decoupled orbital carries T ln 2 of entropy too much, since
   the spinon has four states for a doublet. This is the mean field, not the code.
 - A Zeeman field enters only through the spinons, since the rotor carries the charge; it

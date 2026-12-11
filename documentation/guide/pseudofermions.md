@@ -1386,11 +1386,13 @@ let us take the Anderson lattice,
 $$
 H=\sum_k\epsilon_k c^\dagger_kc_k
 +\sum_j\left[\epsilon_f n_{f,j}+\frac{U}{2}\left(n_{f,j}-1\right)^2\right]
-+\sum_{ij}\left(t_{ij}f^\dagger_jc_i+\mathrm{h.c.}\right) ,
++\sum_{ij}\left(t_{ij}f^\dagger_jc_i+\mathrm{h.c.}\right)
++\sum_{ij}t^{ff}_{ij}f^\dagger_if_j ,
 $$
 
-with one spinful f orbital on every site, its level $\epsilon_f$ and its
-hybridization $t_{ij}$ with the conduction electrons. The interaction is
+with one spinful f orbital on every site, its level $\epsilon_f$, its
+hybridization $t_{ij}$ with the conduction electrons and a hopping
+$t^{ff}_{ij}$ between the f orbitals, which can be zero. The interaction is
 written around one electron in the orbital, so $\epsilon_f=0$ is the point
 of particle-hole symmetry. With the form $\epsilon_d n_f+Un_\uparrow
 n_\downarrow$ it is $\epsilon_f=\epsilon_d+U/2$.
@@ -1484,6 +1486,8 @@ The keywords are:
   complex.
 - `ef`: the level $\epsilon_f$ of the f orbitals, measured from the point
   of particle-hole symmetry.
+- `tff`: the hopping $t^{ff}$ between the f orbitals, a number for first
+  neighbors or a function `tff(ra, rb)` of two positions, up to `rcut`.
 - `fermi`: the chemical potential, held fixed in the loop, zero by default.
 - `electrons`: the number of electrons, conduction and f together, per unit
   cell or in the whole finite system, held in the loop, which finds the
@@ -1496,8 +1500,14 @@ The keywords are:
   `h2.get_composite_spectral_function()`. The heavy band takes $Z\gamma_f$
   and the Hubbard bands $\gamma_f$.
 
-The f orbitals take only onsite terms before the loop, a level or a Zeeman
-field. A hopping of an f orbital, for example from a Rashba term on the whole
-geometry, raises an error, since it would carry the rotor. See
-`examples/kondolattice/anderson_hubbard_bands/main.py` for a runnable
-version.
+An f electron that hops from site $i$ to site $j$ moves the charge of both
+orbitals, so the hopping carries the two rotors, and the spinons hop with
+$t^{ff}_{ij}X_i^*X_j$. So the f hopping of the bands is $Zt^{ff}$, and it
+goes to zero at large $U$, where the f orbitals keep only their spin. This
+is the single-site rotor of the Hubbard model: with $t^{ff}=1$ on a chain
+and no hybridization, $Z$ vanishes at the Mott transition, $U_c=16/\pi$,
+four times the kinetic energy per site of the half-filled chain. A hopping
+of an f orbital written by hand in the Hamiltonian before the loop is
+taken in the same way, and a Zeeman field on the f orbitals goes to the
+spinons as it is. See `examples/kondolattice/anderson_hubbard_bands/main.py`
+for a runnable version.

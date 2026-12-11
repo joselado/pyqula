@@ -61,11 +61,15 @@ class AndersonLatticeHamiltonian(Hamiltonian):
         h2 = h.get_mean_field_hamiltonian(U=4.0, V=0.8, electrons=19)
         h2.fermi    # the chemical potential found
 
+    A hopping between the f orbitals is `tff=`, a number for first-neighbor
+    moments or a function tff(ra, rb) of two positions; the spinons hop
+    with tff conj(X_a) X_b, so at large U the f hopping is suppressed by Z.
     A Zeeman field, or another onsite term, is added to this Hamiltonian
-    before the loop, as for KondoLatticeHamiltonian. A hopping of an f
-    orbital is refused, since it would carry the rotor. See
+    before the loop, as for KondoLatticeHamiltonian; a hopping of an f
+    orbital written there carries the rotors as tff does. See
     scftk.andersonlattice.anderson_lattice_mean_field for the keywords
-    (U, V, ef, rcut, fermi, electrons, mf, nk, mix, tol, maxiter, T)."""
+    (U, V, ef, tff, rcut, fermi, electrons, mf, nk, mix, tol, maxiter,
+    T)."""
 
     def __init__(self, hc=None):
         super().__init__(None)

@@ -156,6 +156,8 @@ def band_grand_potential(es, T):
 DAMP_MIN = 1e-10 # smallest damping of the Newton step of hold_occupations,
            # in units of 1/T, the largest response of one level
 NEWTON_STEPS = 1000 # most steps of hold_occupations for one set of fields
+HESSIAN_ELEMENTS = 2**22 # most entries <a|n_f,m|b> held at once by
+           # constraint_hessian, 64 MB, besides one block of k-points
 
 
 def constraint_levels(f, ks, forb, lam):
@@ -252,11 +254,18 @@ def constraint_hessian(levels, mu, T):
         del de
         k, a, b = np.nonzero(same)
         L[k, a, b] = 0.5*(docc[k, a] + docc[k, b])
-        for m in range(nm): # the response of every moment to the level of m
-            wm = wf[:, 2*m:2*m+2, :]
-            pm = np.einsum("ksa,ksb->kab", wm.conj(), wm) # <a|n_f,m|b>
-            resp = np.einsum("kfa,kfa->kf", wf@(L*pm), wf.conj()).real
-            hess[:nm, m] += resp.reshape(len(es), nm, 2).sum(axis=(0, 2))
+        # the response of the moment m' to the level of m,
+        # sum_ab L_ab <a|n_f,m|b> <b|n_f,m'|a>, for every pair at once: one
+        # matrix product of the <a|n_f,m|b> of all the moments, a few
+        # k-points at a time so that they hold at most HESSIAN_ELEMENTS
+        n = wf.shape[2]
+        w = wf.reshape(len(es), nm, 2, n)
+        step = max(1, HESSIAN_ELEMENTS//(nm*n*n)) # k-points per block
+        for k0 in range(0, len(es), step):
+            wk = np.swapaxes(w[k0:k0+step], 0, 1) # (moment, k, spin, level)
+            P = np.swapaxes(wk.conj(), 2, 3)@wk # <a|n_f,m|b>
+            Q = (L[k0:k0+step][None]*P).reshape(nm, -1)
+            hess[:nm, :nm] += (P.reshape(nm, -1).conj()@Q.T).real
         hess[:nm, nm] -= np.einsum("kma,ka->m", _f_weight(wf), docc)
         hess[nm, nm] += np.sum(docc)
     hess /= nk

@@ -47,6 +47,7 @@ HELD_BY = ("charge", # the field converged, the charge did not
         "stop_file", # a STOP file in the working directory
         "multipliers", # the Lagrange multipliers and the chemical potential
                 # that hold the occupations of the Kondo lattice were not found
+        "decaying", # the field decays towards the trivial solution zero
         )
 
 # the causes that hold the charge whatever the loop does, so that they are
@@ -236,6 +237,11 @@ def _held_message(scf):
                 "steps" % (ite, miss, tol,
                 "The search on them ran out of steps" if extra is None
                 else extra))
+    if held=="decaying":
+        return ("the mean field did not converge in %s iterations: its "
+                "field decays towards zero at every iteration, so the "
+                "error relative to the field stays at %s, above tol=%s. %s"
+                % (ite, res, tol, extra))
     if held=="stop_file":
         return ("the mean field did not converge: a STOP file in the "
                 "working directory stopped it after %s iterations" % ite)
