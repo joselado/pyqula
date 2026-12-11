@@ -18,13 +18,12 @@ spin-flip", Eq. 100-102) plus a Lagrange multiplier lam_j enforcing
 <f_j^dagger f_j> = 1 -- see scftk/kondolattice.py for the SCF
 loop and the exact equations it implements.
 
-IMPORTANT normalization caveat: J here is Coleman's Coqblin-Schrieffer
-coupling (Eq. 73, entering the interaction as J/N with N=2), not the
-coefficient of a bare Heisenberg-form J S_j.s_j Kondo coupling -- the two
-differ by an N-dependent numerical factor that Eq. 73-78 already fixes
-unambiguously, so this class follows the paper's own convention exactly
-rather than converting to a different one and risking a silent
-normalization error.
+Normalization: J here is Coleman's Coqblin-Schrieffer coupling (Eq. 73,
+entering the interaction as J/N). For N=2 it is the coefficient of a Kondo
+term written as J S_j.s_j, with s_j = (1/2) c^dag sigma c, since
+sum_ab S_ab c^dagger_b c_a = 2 S.s; it is twice the J' of a term written as
+J' (c^dag sigma c).S. The Schrieffer-Wolff transformation of the symmetric
+Anderson model gives J = 8 t^2/U in this convention (andersonlattice.py).
 
 Physically, the T=0 large-N theory predicts the textbook heavy-fermion band
 structure: an indirect hybridization gap of width ~ T_K = D*exp(-1/(J*rho))
@@ -242,28 +241,7 @@ class KondoLatticeHamiltonian(Hamiltonian):
     def __init__(self, hc=None):
         super().__init__(None)
         if hc is None: return
-        if hc.has_eh:
-            raise ValueError("KondoLatticeHamiltonian does not support a "
-                    "BdG (Nambu) conduction-electron Hamiltonian")
-        hc = hc.copy()
-        hc.turn_spinful()
-        hc = hc.get_dense()
-        nc = len(hc.geometry.r)
-        gf = hc.geometry.copy()
-        gf.r = gf.r.copy()
-        gf.r[:, 2] += 1.0 # offset only so the two sublattices do not overlap
-        gf.r2xyz()
-        hf = gf.get_hamiltonian(has_spin=True, tij=[0.0]) # localized, no bare hopping
-        h0 = fusion.hamiltonian_fusion(hc, hf)
-        # re-run the base __init__ against the fused geometry -- the first
-        # call above (geometry=None, before h0 existed) left
-        # dimensionality/num_orbitals at their geometry=None defaults (0),
-        # which silently collapses get_fermi4filling/eigenvalues etc. to a
-        # single (Gamma-point-only) k-point for any dimensionality>0 system
-        super().__init__(h0.geometry)
-        self.set_multihopping(h0.get_multihopping())
-        self.is_multicell = h0.is_multicell
-        self._kondo_pairs = [(i, nc + i) for i in range(nc)]
+        fuse_localized_orbitals(self, hc, "KondoLatticeHamiltonian")
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
         scf = kondo_lattice_mean_field(self, self._kondo_pairs, **kwargs)
@@ -336,3 +314,33 @@ class KondoLatticeHamiltonian(Hamiltonian):
         hybridization_scale, shift, tol, full_output)."""
         from .chitk import kernelchern
         return kernelchern.moment_rpa_chern(self, window, **kwargs)
+
+
+def fuse_localized_orbitals(self, hc, name):
+    """Build in self the conduction electrons of hc with a second, initially
+    decoupled sublattice of localized f-sites on top, one per site of hc's
+    geometry, offset in z purely so that the two sublattices do not
+    spatially overlap, with zero bare hopping; self._kondo_pairs are the
+    (c, f) site pairs. name is the class, for the error message."""
+    if hc.has_eh:
+        raise ValueError(name+" does not support a "
+                "BdG (Nambu) conduction-electron Hamiltonian")
+    hc = hc.copy()
+    hc.turn_spinful()
+    hc = hc.get_dense()
+    nc = len(hc.geometry.r)
+    gf = hc.geometry.copy()
+    gf.r = gf.r.copy()
+    gf.r[:, 2] += 1.0 # offset only so the two sublattices do not overlap
+    gf.r2xyz()
+    hf = gf.get_hamiltonian(has_spin=True, tij=[0.0]) # localized, no bare hopping
+    h0 = fusion.hamiltonian_fusion(hc, hf)
+    # re-run the base __init__ against the fused geometry -- the first
+    # call (geometry=None, before h0 existed) left
+    # dimensionality/num_orbitals at their geometry=None defaults (0),
+    # which silently collapses get_fermi4filling/eigenvalues etc. to a
+    # single (Gamma-point-only) k-point for any dimensionality>0 system
+    Hamiltonian.__init__(self, h0.geometry)
+    self.set_multihopping(h0.get_multihopping())
+    self.is_multicell = h0.is_multicell
+    self._kondo_pairs = [(i, nc + i) for i in range(nc)]

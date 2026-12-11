@@ -720,9 +720,9 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         in the order in which the f sites first appear in pairs. With a
         form factor every pair is the one channel of its moment, so an f
         site can appear only once.
-    J: Coqblin-Schrieffer coupling (Eq. 73's J, entering as J/N with N=2 --
-        NOT the same normalization as a bare J S_j.s_j Heisenberg-form
-        Kondo coupling, see kondolattice.py's module docstring). A number
+    J: Coqblin-Schrieffer coupling (Eq. 73's J, entering as J/N with N=2,
+        which for N=2 is the J of J S_j.s_j, see kondolattice.py's module
+        docstring). A number
         is the onsite coupling of every moment. A function J(rc, rm) of the
         position rc of a conduction site and the position rm of the site
         that holds a moment is the coupling of that bond, for every bond

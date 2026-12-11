@@ -1,0 +1,98 @@
+"""AndersonLatticeHamiltonian: the slave-rotor mean field of an Anderson
+(periodic Anderson) lattice with a finite Hubbard repulsion of the
+localized orbitals, which gives the heavy bands and the Hubbard bands
+together.
+
+The Kondo lattice mean field (kondolattice.py) holds exactly one fermion
+on every localized orbital, so it has no charge fluctuations of the
+orbital and no Hubbard bands: the weight of f is only in the hybridized
+heavy bands near the Fermi level. Here the orbital has a finite U, and its
+electron is written as a spinon times a rotor, f = s e^{-i theta}, with
+the charge of the orbital carried by the angular momentum of the rotor
+(Florens and Georges, arXiv:cond-mat/0404334). In the simplest mean field
+the spinons hybridize with the conduction electrons into the heavy bands,
+with a hybridization renormalized by X = <e^{-i theta}>, and each rotor
+carries the charge gap. The f spectral function is then the heavy band
+with a weight Z = |X|^2 plus two Hubbard bands at about -U/2 and +U/2 from
+the level of the orbital, with the rest of the weight. At large U the
+spinon bands go to those of the Kondo lattice mean field with
+J = 8 t^2/U, and in the atomic limit the spectrum is the exact one. A
+slave-boson saddle point of Kotliar and Ruckenstein gives the heavy band
+but no Hubbard bands, and the Hubbard-I approximation gives the Hubbard
+bands without a Kondo resonance; this mean field has both, at the cost of
+Hubbard bands whose width is the one of the heavy band (see
+kondotk/rotorspectrum.py). See scftk/andersonlattice.py for the equations
+of the loop."""
+import numpy as np
+
+from .hamiltonians import Hamiltonian, _mean_field_scf_result
+from .kondolattice import fuse_localized_orbitals
+from .scftk.andersonlattice import anderson_lattice_mean_field
+
+
+class AndersonLatticeHamiltonian(Hamiltonian):
+    """An Anderson lattice built from a conduction-electron Hamiltonian hc,
+    with one localized spinful orbital f on top of every site of hc, in
+    the slave-rotor mean field (see the module docstring).
+
+        from pyqula import geometry
+        from pyqula.andersonlattice import AndersonLatticeHamiltonian
+        hc = geometry.chain().get_hamiltonian(has_spin=True)
+        h = AndersonLatticeHamiltonian(hc)
+        h2 = h.get_mean_field_hamiltonian(U=4.0, V=0.8, nk=100)
+        h2.quasiparticle_weight   # Z = |<e^{-i theta}>|^2 per orbital
+        h2.f_occupation           # <n_f> per orbital
+        (ks, es, A) = h2.get_composite_spectral_function(nk=100)
+        A["ff"]                   # heavy band with weight Z and Hubbard bands
+
+    The interaction is ef n_f + (U/2)(n_f - 1)^2 on every orbital, so ef=0
+    is particle-hole symmetric; ef = eps_d + U/2 for the form
+    eps_d n_f + U n_up n_dn. The hybridization V is a number, the onsite
+    one t f^dag c, or a function V(rc, rm) of the position of a conduction
+    site and of the orbital, the form factor of the orbital, for every bond
+    up to rcut. `fermi=` holds the chemical potential (0 by default), and
+    `electrons=` the number of electrons, conduction and f together, per
+    unit cell or in the whole of a finite system, and the loop finds the
+    chemical potential. For an open chain of 10 sites with one hole::
+
+        g = geometry.chain().get_supercell(10)
+        g.dimensionality = 0
+        h = AndersonLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
+        h2 = h.get_mean_field_hamiltonian(U=4.0, V=0.8, electrons=19)
+        h2.fermi    # the chemical potential found
+
+    A Zeeman field, or another onsite term, is added to this Hamiltonian
+    before the loop, as for KondoLatticeHamiltonian. A hopping of an f
+    orbital is refused, since it would carry the rotor. See
+    scftk.andersonlattice.anderson_lattice_mean_field for the keywords
+    (U, V, ef, rcut, fermi, electrons, mf, nk, mix, tol, maxiter, T)."""
+
+    def __init__(self, hc=None):
+        super().__init__(None)
+        if hc is None: return
+        fuse_localized_orbitals(self, hc, "AndersonLatticeHamiltonian")
+
+    def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
+        scf = anderson_lattice_mean_field(self, self._kondo_pairs, **kwargs)
+        if scf.converged:
+            h = scf.hamiltonian
+            for name in ("rotor", "quasiparticle_weight", "rotor_coupling",
+                    "f_occupation", "constraint_lambda", "hubbard_U",
+                    "f_level", "anderson_bonds", "electrons",
+                    "conduction_electrons"):
+                setattr(h, name, getattr(scf, name))
+        return _mean_field_scf_result(scf, return_total_energy)
+
+    def get_composite_spectral_function(self, **kwargs):
+        """Momentum-resolved spectral functions of the conduction electron
+        and of the f electron, f = s e^{-i theta}, a spinon times a rotor,
+        of a converged slave-rotor mean field: the heavy bands with the
+        weight Z and the Hubbard bands, which do not depend on k in this
+        mean field. Call it on the Hamiltonian returned by
+        get_mean_field_hamiltonian. Returns (ks, energies, out) with out a
+        dictionary with "cc", "ff", "ff_incoherent" and "cf"; see
+        kondotk.rotorspectrum.rotor_spectral_function for the keywords
+        (kpath, energies, delta, site, nk, and gamma_c and gamma_f for a
+        width of the orbitals)."""
+        from .kondotk import rotorspectrum
+        return rotorspectrum.rotor_spectral_function(self, **kwargs)

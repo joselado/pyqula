@@ -468,8 +468,9 @@ $$
 
 with $N=2$ for a spin one half, $a,b$ the spin indices, and $\epsilon_k$ the
 conduction band. Note that $J$ here is the Coqblin-Schrieffer coupling, which
-enters as $J/N$; it is not the coefficient of a Kondo term written as
-$J\vec S_j\cdot\vec s_j$, and the two differ by a numerical factor. The moments
+enters as $J/N$. For $N=2$ it is the same as the coefficient of a Kondo term
+written as $J\vec S_j\cdot\vec s_j$, with $\vec s_j$ the spin of the
+conduction electron, because $\sum_{ab}S_{ab}c^\dagger_bc_a=2\vec S\cdot\vec s$. The moments
 are written with pseudofermions as before, and the exchange is decoupled into
 a hybridization field
 
@@ -1370,3 +1371,133 @@ The keywords are:
 The tunneling spectrum and the susceptibility of the moments take this
 Hamiltonian as it is. See `examples/kondolattice/pwave_open_chain/main.py`
 for a runnable version.
+
+## Anderson lattice with Hubbard bands
+
+We will now see how to keep the charge of the localized orbital. The Kondo
+lattice above holds exactly one f fermion on every site. So the f orbital
+has no charge fluctuations, and its whole weight is in the heavy bands
+close to the Fermi level. A real orbital with a finite repulsion $U$ has
+more: it can be emptied or doubly occupied, at an energy of about $U/2$,
+and these two processes give the lower and the upper Hubbard bands. STM on
+the localized orbital sees both, the heavy band and the Hubbard bands. So
+let us take the Anderson lattice,
+
+$$
+H=\sum_k\epsilon_k c^\dagger_kc_k
++\sum_j\left[\epsilon_f n_{f,j}+\frac{U}{2}\left(n_{f,j}-1\right)^2\right]
++\sum_{ij}\left(t_{ij}f^\dagger_jc_i+\mathrm{h.c.}\right) ,
+$$
+
+with one spinful f orbital on every site, its level $\epsilon_f$ and its
+hybridization $t_{ij}$ with the conduction electrons. The interaction is
+written around one electron in the orbital, so $\epsilon_f=0$ is the point
+of particle-hole symmetry. With the form $\epsilon_d n_f+Un_\uparrow
+n_\downarrow$ it is $\epsilon_f=\epsilon_d+U/2$.
+
+The way we solve it is the slave-rotor mean field of arXiv:cond-mat/0404334.
+The f electron is written as a spinon times a rotor,
+$f_s=s_s\,e^{-i\theta}$. The spinon $s$ carries the spin. The rotor is an
+angle $\theta$, and its angular momentum $L$ counts the charge of the
+orbital, $L=n_f-1$. So the quartic term becomes the kinetic energy of the
+rotor, $\frac U2L^2$. In the mean field the spinons and the rotors are
+independent. The spinons hybridize with the conduction electrons with
+$t\,X^*$, where $X=\langle e^{-i\theta}\rangle$. This gives the heavy
+bands. The rotor of each site feels the hybridization through
+$\langle c^\dagger s\rangle$, and the constraint $\langle n_s\rangle=1+\langle
+L\rangle$ is held on average with a Lagrange multiplier. Both problems are
+solved self-consistently. You can think of $X$ as the amplitude for an
+electron to enter the orbital without paying the energy $U$.
+
+The f electron is then a product of the two. Its spectral function is the
+heavy band with the weight $Z=|X|^2$, the quasiparticle weight, plus two
+Hubbard bands with the weight $1-Z$. The Hubbard bands come from the
+excited states of the rotor, so they do not depend on $k$ in this mean
+field. Two limits fix the conventions. Without hybridization the f
+spectrum has two peaks at $\pm U/2$ with weight one half each, the exact
+atomic one. At large $U$ the spinon bands go to those of the Kondo lattice
+above with $J=8t^2/U$, and the f electron keeps a weight $Z$ of them.
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.andersonlattice import AndersonLatticeHamiltonian
+
+hc = geometry.chain().get_hamiltonian(has_spin=True) # conduction electrons
+h = AndersonLatticeHamiltonian(hc) # one f orbital on every site
+h2 = h.get_mean_field_hamiltonian(U=4.0, V=0.8, nk=60, T=1e-2)
+h2.quasiparticle_weight  # Z of every f orbital
+h2.f_occupation          # electrons in every f orbital
+(ks, es, A) = h2.get_composite_spectral_function(nk=101,
+        energies=np.linspace(-4., 4., 801), delta=0.03)
+A["ff"]                  # the f electron, heavy band and Hubbard bands
+A["ff_incoherent"]       # the Hubbard bands alone
+```
+
+At half filling the loop gives $Z=0.101$ and one electron in the orbital.
+`A["ff"]` integrates to one at every k-point. `A["ff_incoherent"]` holds
+$0.899=1-Z$, in two peaks at $\pm2.14$. This is a bit above $U/2$, because
+the hybridization makes the charge gap of the rotor larger. `A["cc"]` is the
+conduction electron, and `A["cf"]` the mixed spectral function.
+
+![Spectral function of the f electron of the Anderson chain with U=4 and V=0.8, at half filling and with 0.2 holes per cell.](img/pseudofermions_anderson.png#only-light)
+![Spectral function of the f electron of the Anderson chain with U=4 and V=0.8, at half filling and with 0.2 holes per cell.](img/pseudofermions_anderson-dark.png#only-dark)
+
+The left panel is the calculation above. The heavy band is flat close to
+the Fermi level, with a hybridization gap at $k=\pi/2$, and it is faint
+because it has $Z=0.10$ of the weight. The two Hubbard bands are the
+bright lines at $\pm2.14$. In the right panel we hold 1.8 electrons per
+cell with `electrons=1.8`, conduction and f electrons together. The
+chemical potential goes down to $-0.53$, and the orbital loses part of
+the hole, $n_f=0.972$. The lower Hubbard band comes up to $-1.68$ and the
+upper one goes to $2.73$, so the two are not symmetric around the Fermi
+level any more.
+
+??? example "Code of this figure (documentation/figures/pseudofermions_anderson.py)"
+
+    ```python
+    --8<-- "pseudofermions_anderson.py"
+    ```
+
+What this mean field leaves out matters for a comparison with STM. The
+Hubbard bands have the shape of the local spinon spectrum, so they are as
+narrow as the heavy band. In the real Anderson model their width is of
+the order of the bare hybridization $\pi\rho t^2$, which is much larger.
+Their position and weight are right, their width is not. A width
+`gamma_f` of the f orbital, a metallic substrate under it, gives the heavy
+band the width $Z\gamma_f$, and we give the Hubbard bands the width
+$\gamma_f$ by hand, since this mean field does not fix it. The
+conduction electron does not see the Hubbard bands at this level, since it
+couples only to the spinons. And as for the Kondo lattice, there is a
+threshold at finite temperature: at large $U$ and small $t$ the Kondo
+temperature falls below `T`, $X$ decays to zero and the loop raises an
+error. With `mf=(0., 0.)` the loop gives that atomic state directly, with
+the Hubbard bands and no heavy band.
+
+The keywords are:
+
+- `U`: the repulsion of the f orbitals, a number or one for each orbital.
+  `U=0` is the Anderson lattice without interaction.
+- `V`: the hybridization, a number for the onsite one, or a function
+  `V(rc, rm)` of the position of a conduction site and of the orbital, the
+  form factor of the orbital, for every bond up to `rcut`. It can be
+  complex.
+- `ef`: the level $\epsilon_f$ of the f orbitals, measured from the point
+  of particle-hole symmetry.
+- `fermi`: the chemical potential, held fixed in the loop, zero by default.
+- `electrons`: the number of electrons, conduction and f together, per unit
+  cell or in the whole finite system, held in the loop, which finds the
+  chemical potential. It cannot go together with `fermi`.
+- `T`: the temperature of the Fermi functions and of the rotors, which
+  has to be positive.
+- `mf`: the initial $(X,\lambda)$, one for each orbital or a number for
+  all, $(1,0)$ by default, the state without interaction.
+- `gamma_c`, `gamma_f`: widths of the conduction and of the f orbitals in
+  `h2.get_composite_spectral_function()`. The heavy band takes $Z\gamma_f$
+  and the Hubbard bands $\gamma_f$.
+
+The f orbitals take only onsite terms before the loop, a level or a Zeeman
+field. A hopping of an f orbital, for example from a Rashba term on the whole
+geometry, raises an error, since it would carry the rotor. See
+`examples/kondolattice/anderson_hubbard_bands/main.py` for a runnable
+version.

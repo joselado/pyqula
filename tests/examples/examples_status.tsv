@@ -395,6 +395,7 @@ slow	22.9	embedding/impurity_nodal_SC
 slow	30.1	embedding/ingap_state	over the timeout of the measurement
 slow	8.4	embedding/ribbon_supercell_multildos	
 smoke	1.5	embedding/single_impurity_1D	
+slow	12.0	kondolattice/anderson_hubbard_bands	
 smoke	1.8	kondolattice/chain	
 smoke	1.8	kondolattice/composite_fermion_0d	
 slow	14.4	kondolattice/composite_fermion_2d	

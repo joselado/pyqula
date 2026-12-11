@@ -2541,6 +2541,40 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   positive frequency is the imaginary part. It works in any
   dimensionality; a finite system ignores `q`
 
+## AndersonLatticeHamiltonian(hc)
+Slave-rotor mean-field Hamiltonian of an Anderson lattice with a finite
+repulsion $U$ on the localized orbitals, built from the conduction-electron
+Hamiltonian `hc` with one f orbital on every site. The f electron is a
+spinon times a rotor, $f=s\,e^{-i\theta}$, arXiv:cond-mat/0404334, so the f
+spectral function has the heavy band with the weight $Z=|\langle
+e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
+[Pseudofermion mean field](pseudofermions.md). It is imported with
+`from pyqula.andersonlattice import AndersonLatticeHamiltonian`.
+
+- `h.get_mean_field_hamiltonian(U=1.0,V=1.0,ef=0.0,rcut=None,fermi=None,electrons=None,mf=None,nk=8,mix=0.5,tol=1e-6,maxiter=1000,T=1e-2)`:
+  solves the spinons and the rotors self-consistently. The interaction is
+  $\epsilon_fn_f+\frac U2(n_f-1)^2$, so `ef=0` is particle-hole symmetric.
+  `V` is a number for the onsite hybridization, or a function `V(rc,rm)`
+  of the position of a conduction site and of the orbital, up to `rcut`.
+  `fermi` holds the chemical potential (zero by default), and `electrons`
+  the number of electrons per unit cell, conduction and f together.
+  Returns the self-consistent Hamiltonian (it raises an error if the loop
+  does not converge), with these attributes:
+  - `h2.rotor`: $X=\langle e^{-i\theta}\rangle$ of every f orbital
+  - `h2.quasiparticle_weight`: $Z=|X|^2$ of every f orbital
+  - `h2.f_occupation`: the electrons in every f orbital
+  - `h2.electrons`, `h2.conduction_electrons`, `h2.fermi`: the electrons
+    per unit cell with and without the f ones, and the chemical potential
+  - `h2.constraint_lambda`, `h2.rotor_coupling`: the Lagrange multiplier
+    and the coupling of the rotor of every orbital
+  - `h2.anderson_bonds`: the hybridization bonds `(c,m,R,t)`
+- `h2.get_composite_spectral_function(kpath=None,energies=None,delta=2e-2,site=None,green=False,nk=100,gamma_c=0.0,gamma_f=0.0)`:
+  spectral functions along a k-path. Returns `(ks,energies,A)`, where `A`
+  is a dictionary with `"cc"` for the conduction electron, `"ff"` for the
+  f electron, `"ff_incoherent"` for its Hubbard bands, the same at every
+  k, and `"cf"`. It works in any dimensionality; a finite system has one
+  k-point
+
 ## GrapheneGeometry(g)
 A `Geometry` for graphene multilayers `g` (bilayer, twisted bilayer,
 twisted trilayer...), with a method `.relax()` (see

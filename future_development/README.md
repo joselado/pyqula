@@ -157,6 +157,9 @@ already reached once.
   orbital width, the composite fermion of a site and the held number of electrons of
   11 December 2026. Built. Open: the width in the loop, the Newton search for `fermi=`, the held
   chemical potential with a small field that does not decay in a gap.
+- [`anderson_lattice.md`](anderson_lattice.md): the Anderson lattice with Hubbard bands, the
+  single-site slave rotor of arXiv:cond-mat/0404334, 11 December 2026. Built; holds J = 8t^2/U.
+  Open: the width of the Hubbard bands, the Hubbard bands in the conduction electron.
 - [`paired_parton_vmc.md`](paired_parton_vmc.md): paired parton trial states of the bosonic
   FCI, arXiv:2504.20139. Assessed, not built: the method is a VMC sampler.
 - [`composite_fermion_fci.md`](composite_fermion_fci.md): composite fermions of an FCI, four
