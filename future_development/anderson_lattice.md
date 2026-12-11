@@ -205,18 +205,29 @@ half width
 
 with e_nk the bands of the conduction electrons alone (from mu), v_ms(k) the column of
 the bare hybridization of the orbital (`h.anderson_bonds`, the form factor included), and
-P a Gaussian of width delta on a k-mesh doubled until Gamma changes by less than 1e-3 of
-its largest value. A pole outside the band gets zero, and a finite system gets zero unless
-`gamma_c` broadens its conduction electrons, which convolves P with a Lorentzian. The bath
+P the delta function of the linear tetrahedron method of `dostk/simplexdos.py`, on a
+uniform k-mesh doubled until Gamma, smoothed by a Gaussian of width delta, changes by
+less than 1e-3 of its integral. A pole outside the band gets zero, and a finite system
+gets zero unless `gamma_c` broadens its conduction electrons; then the width is the exact
+resolvent -sum_s Im v^dag (E - H_c + i W_c)^-1 v at each pole. The first version sampled
+the bands with a Gaussian of width delta on the mesh: a second read on Opus found that
+in 2D and 3D it never converges at the default delta=0.02 (the cap of 2^17 points was
+hit on the square and honeycomb lattices), and the tetrahedron method converges in 0.6 s
+there. The smoothing is needed because the logarithmic van Hove peak of a 2D band moves
+with the mesh (0.757, 0.839, 0.757, 0.779, 0.789 at nk = 20 to 320). The bath
 of `gamma_f` gives the Hubbard poles 2 gamma_f (it was gamma_f by hand), for the same
 reason. No keyword: the width has no parameter. Z, the heavy band, "cc", "cf" and the
 coherent part of "ff" do not change.
 
 Measured: on the chain with hopping 1 and t=0.8, Gamma = 0.640, 0.661, 0.739, 0.968 at
-E = 0, 0.5, 1, 1.5 against 2t^2/sqrt(4 - E^2) = 0.640, 0.661, 0.739, 0.968 (2.083 against
-2.050 at E=1.9, next to the van Hove singularity, where the Gaussian smooths it), and
-1.280, 1.239, 1.108, 0.846 against 2t^2 sqrt(1 - E^2/4) for t (c_{j+1} - c_{j-1})/sqrt(2);
-zero at E=2.5; a supercell of 2 gives the same. The atomic orbital with gamma_f=0.1 and
+E = 0, 0.5, 1, 1.5 against 2t^2/sqrt(4 - E^2) = 0.640, 0.661, 0.739, 0.968 (2.086 against
+2.050 at E=1.9, next to the van Hove singularity, where the smoothing acts), and
+1.280, 1.239, 1.108, 0.847 against 2t^2 sqrt(1 - E^2/4) for t (c_{j+1} - c_{j-1})/sqrt(2);
+zero at E=2.5; a supercell of 2 gives the same. The test takes a chain with a Peierls
+phase and the form factor t0 + i t1 (c_{j+1} - c_{j-1})/sqrt(2), where the two k-points of
+the shell have different weights, so that a swap of the directions R and -R fails it, as
+the second read asked; the transitions with dE = 0, which are not Hubbard excitations,
+take no width. The atomic orbital with gamma_f=0.1 and
 delta=0.01 has peaks of half width 0.21. An open chain has no width with gamma_c=0. Where the Hubbard bands sit inside the conduction band, the width can be comparable to their
 distance from the heavy band. In the example of the guide
 the Hubbard bands at +-2.14 are outside the band (+-2), and at 0.2 holes the lower one,

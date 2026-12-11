@@ -162,19 +162,34 @@ def test_a_seed_keeps_the_phase_of_the_rotor():
 def test_width_of_the_hubbard_poles_is_the_golden_rule():
     """An empty or doubly occupied orbital decays into the conduction
     electrons of either spin, so a Hubbard pole at the energy E has the
-    half width 2 pi t^2 rho_c(E) of the channel of the orbital: on the
-    chain with hopping 1, 2t^2/sqrt(4 - E^2) for an onsite hybridization
-    and 2t^2 sqrt(1 - E^2/4) for t (c_{j+1} - c_{j-1})/sqrt(2), and zero
-    outside the band."""
+    half width Gamma(E) = 2 pi sum_k |v_k|^2 delta(E - e_k) of the channel
+    of the orbital, and zero outside the band. On the chain with a Peierls
+    phase p, e_k = 2 cos(k + p), and the hybridization
+    t0 + i t1 (c_{j+1} - c_{j-1})/sqrt(2), v_k = t0 - sqrt(2) t1 sin k, so
+    Gamma(E) = sum_{k = +-a - p} v_k^2/(2 sin a) with 2 cos a = E. The two
+    k-points of the shell have different weights, which fails if the
+    directions R and -R of the bonds are swapped."""
     from pyqula.kondotk.rotorspectrum import hubbard_widths
-    t, E = 0.8, np.array([0.0, 0.5, 1.0, 1.5, 2.5])
-    inside = np.abs(E) < 2.0
-    def pwave(rc, rm):
+    from pyqula.multihopping import MultiHopping
+    p, t0, t1 = 0.3, 0.5, 0.6
+    hc = geometry.chain().get_hamiltonian(has_spin=True)
+    m = hc.get_dict()
+    hc.set_multihopping(MultiHopping({(0, 0, 0): m[(0, 0, 0)],
+        (1, 0, 0): m[(1, 0, 0)]*np.exp(1j*p),
+        (-1, 0, 0): m[(-1, 0, 0)]*np.exp(-1j*p)}))
+    assert abs(hc.get_hk_gen()([0.1, 0., 0.])[0, 0] - 2*np.cos(0.2*np.pi + p)) \
+            < 1e-12 # the band e_k = 2 cos(k + p)
+    def V(rc, rm):
         d = rc[0] - rm[0]
-        return t*np.sign(d)/np.sqrt(2) if abs(abs(d) - 1) < 1e-3 else 0.0
-    for V, kw, exact in ((t, {}, 2*t**2/np.sqrt(4 - E[inside]**2)),
-            (pwave, dict(rcut=1.1), 2*t**2*np.sqrt(1 - E[inside]**2/4))):
-        h2 = chain().get_mean_field_hamiltonian(U=4.0, V=V, nk=NK, T=T, **kw)
-        G = hubbard_widths(h2, h2._kondo_pairs, [0], 0.02, np.zeros(1))[0](E)
-        assert np.allclose(G[inside], exact, rtol=2e-3), (G, exact)
-        assert np.all(G[~inside] < 1e-8)
+        if abs(d) < 1e-3: return t0
+        return 1j*t1*np.sign(d)/np.sqrt(2) if abs(abs(d) - 1) < 1e-3 else 0.0
+    h2 = AndersonLatticeHamiltonian(hc).get_mean_field_hamiltonian(U=4.0, V=V,
+            rcut=1.1, nk=NK, T=T)
+    E = np.array([-1.5, -0.5, 0.5, 1.5, 2.5])
+    G = hubbard_widths(h2, h2._kondo_pairs, [0], 0.02, np.zeros(1))[0](
+            E - h2.fermi) # the bands of h2 are measured from mu
+    a = np.arccos(E[:4]/2)
+    v2 = lambda k: (t0 - np.sqrt(2)*t1*np.sin(k))**2
+    exact = (v2(a - p) + v2(-a - p))/(2*np.sin(a))
+    assert np.allclose(G[:4], exact, rtol=2e-3), (G, exact)
+    assert G[4] < 1e-8 # outside the band

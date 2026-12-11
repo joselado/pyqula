@@ -81,16 +81,6 @@ def _weights(R, L, mult, i, j):
 HUBBARD_MESH_CAP = 2**17 # most k-points of the mesh of hubbard_widths
 
 
-def _profile(x, sigma, gamma):
-    """A Gaussian of width sigma convolved with a Lorentzian of half width
-    gamma (a Voigt profile), either of them zero, at the energies x"""
-    if sigma > 0.0:
-        from scipy.special import wofz
-        z = (x + 1j*gamma)/(sigma*np.sqrt(2.))
-        return wofz(z).real/(sigma*np.sqrt(2.*np.pi))
-    return gamma/np.pi/(x**2 + gamma**2)
-
-
 def hubbard_widths(h, pairs, sites, delta, gamma_c):
     """The width of the Hubbard poles of every selected moment from the
     golden rule: an empty or doubly occupied orbital decays into the
@@ -112,14 +102,29 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c):
     its scale, and it is the width of one moment in the bare band: the
     hybridization of the other moments with the band is left out.
 
-    In a periodic system P is a Gaussian of width delta and the k-mesh is
-    doubled until Gamma does not change, to 1e-3 of its largest value. A
-    finite system has no continuum, so without gamma_c its Hubbard poles
-    have no width from it. gamma_c[j], the width of the conduction orbital
-    of the pair of the moment, a bath under it, convolves P with a
-    Lorentzian of that half width.
+    In a periodic system the density of states of the channel is the one
+    of the linear tetrahedron method (dostk/simplexdos.py, triangles in
+    2D), exact for bands and weights linear in each simplex, on a uniform
+    k-mesh doubled until Gamma changes by less than 1e-3 of its integral,
+    so the mesh resolves the bands and not a broadening. Gamma is
+    smoothed by a Gaussian of width delta, the broadening of the poles,
+    since a structure finer than delta does not show in the spectrum,
+    while the peak of a logarithmic van Hove singularity of a 2D band
+    converges only slowly with the mesh. gamma_c, one per
+    pair, is the width of the conduction orbital of the pair, a bath under
+    it, and that of the pair of the moment broadens those bands into Lorentzians of that half width,
+    exactly when every conduction orbital has the same width. delta sets
+    the spacing of the energies, a quarter of it, at which Gamma is
+    computed and then interpolated.
+
+    A finite system has no continuum, so without gamma_c its Hubbard poles
+    have no width from it. With gamma_c the width is exact, the resolvent
+    of the conduction block with the widths of the conduction orbitals,
+    Gamma_m(E) = -sum_s Im v_ms^dag (E - H_c + i W_c)^-1 v_ms, at the
+    energy of each pole.
 
     Returns one function of the energies for every selected moment."""
+    from ..dostk import simplexdos
     hop = {}
     fsites = [p[1] for p in pairs]
     norb = h.intra.shape[0]
@@ -133,8 +138,14 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c):
             hop[mR][2*c+sp, 2*fsites[m]+sp] += np.conjugate(t)
     fset = set(fsites)
     corb = np.array([i for i in range(norb) if i//2 not in fset], dtype=int)
-    fcol = [[2*fsites[s], 2*fsites[s]+1] for s in sites]
-    if len(hop) == 0 or len(corb) == 0: # no hybridization, no width
+    fcol = np.array([[2*fsites[s], 2*fsites[s]+1] for s in sites], dtype=int)
+    gamma_c = np.asarray(gamma_c, dtype=np.float64) # one per pair
+    dim = h.dimensionality
+    if dim == 0 and np.any(gamma_c > 0.0):
+        return _finite_widths(h, pairs, sites, fcol, corb, gamma_c)
+    gamma_c = gamma_c[sites] # the bath of each selected moment
+    if len(hop) == 0 or len(corb) == 0 or (dim == 0 and
+            not np.any(gamma_c > 0.0)): # no continuum, no width
         return [lambda e: np.zeros(np.shape(e)) for s in sites]
     from ..multihopping import MultiHopping
     hb = h.copy()
@@ -142,54 +153,89 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c):
     hgen, vgen = h.get_hk_gen(), hb.get_hk_gen()
 
     def modes(nk):
-        """Bands of the conduction block and the weights of the channel of
-        every selected moment, summed over the spin"""
-        if h.dimensionality == 0: ks = np.zeros((1, 3))
-        else: ks = np.array(h.geometry.get_kmesh(nk=nk))
-        es, ws = [], []
-        for k in ks:
-            hk = np.asarray(algebra.todense(hgen(k)))[np.ix_(corb, corb)]
-            vk = np.asarray(algebra.todense(vgen(k)))
+        """Bands e[k, n] of the conduction block on the uniform mesh and
+        the weights W[k, n, j] of the channel of every selected moment,
+        summed over the spin and averaged over degenerate multiplets"""
+        ks = np.zeros((1, 3)) if dim == 0 else simplexdos.uniform_mesh(dim,
+                nk)
+        es, W = [], []
+        for c in range(0, len(ks), 4096): # pieces of the mesh
+            hk = simplexdos._hk_batch(hgen, ks[c:c+4096])[:, corb][:, :, corb]
+            vk = simplexdos._hk_batch(vgen, ks[c:c+4096])[:, corb]
             e, u = np.linalg.eigh(hk)
+            proj = np.swapaxes(u.conj(), 1, 2)@vk # <n|v> for every column
             es.append(e)
-            ws.append(np.array([np.sum(np.abs(np.conjugate(u).T@
-                vk[np.ix_(corb, cols)])**2, axis=1) for cols in fcol]))
-        return np.concatenate(es), np.concatenate(ws, axis=1)/len(ks)
+            W.append(np.stack([np.sum(np.abs(proj[:, :, cols])**2, axis=2)
+                for cols in fcol], axis=2))
+        es = np.ascontiguousarray(np.concatenate(es))
+        W = np.ascontiguousarray(np.concatenate(W).astype(np.complex128))
+        simplexdos._multiplet_average(es, W, simplexdos._degeneracy_tol(es))
+        return es, W
 
-    def width(es, ws, energies):
+    def smooth(g, de):
+        """g on the grid of spacing de, convolved with a Gaussian of
+        width delta"""
+        x = np.arange(-int(4*delta/de) - 1, int(4*delta/de) + 2)*de
+        kernel = np.exp(-0.5*(x/delta)**2)
+        return np.convolve(g, kernel/np.sum(kernel), mode="same")
+
+    def width(nk, es, W, energies):
         out = np.zeros((len(sites), len(energies)))
-        sigma = 0.0 if h.dimensionality == 0 else delta
-        for j in range(len(sites)):
-            if sigma == 0.0 and gamma_c[j] == 0.0: continue
-            for c in range(0, len(energies), 256): # pieces of the energies
-                x = energies[c:c+256, None] - es[None, :]
-                out[j, c:c+256] = np.pi*(_profile(x, sigma, gamma_c[j])
-                        @ws[j])
-        return out
+        for g in np.unique(gamma_c): # the sites with the same bath
+            sel = np.nonzero(gamma_c == g)[0]
+            rho = simplexdos.simplex_channels_from_fields(dim, nk, es,
+                    W[:, :, sel], energies, g)
+            out[sel] = np.pi*np.asarray(rho).T
+        de = energies[1] - energies[0]
+        return np.array([smooth(g, de) for g in out])
 
     # the widths on a grid of energies over the bands and their tails,
     # interpolated at the poles
-    es, ws = modes(h.nk)
-    tail = 10.*(delta + np.max(gamma_c, initial=0.0))
+    nk = max(int(h.nk), 8)
+    es, W = modes(nk)
+    # past the band the width falls as the tail of a Lorentzian of gamma_c,
+    # below 1e-4 of its peak at 100 gamma_c
+    tail = 10.*delta + 100.*np.max(gamma_c, initial=0.0)
     grid = np.linspace(np.min(es) - tail, np.max(es) + tail,
             int((np.ptp(es) + 2*tail)/(0.25*delta)) + 2)
-    out = width(es, ws, grid)
-    nk = h.nk
-    while h.dimensionality > 0: # the k-mesh until Gamma does not change
+    out = width(nk, es, W, grid)
+    while dim > 0: # the k-mesh until Gamma does not change
         nk = 2*nk
-        if nk**h.dimensionality > HUBBARD_MESH_CAP:
+        if nk**dim > HUBBARD_MESH_CAP:
             raise ValueError("the width of the Hubbard poles does not "
-                    "converge on a k-mesh of %d points with the broadening "
-                    "delta=%g: use a larger delta, the width of the Gaussian "
-                    "that samples the conduction bands" % (HUBBARD_MESH_CAP,
-                        delta))
-        es, ws = modes(nk)
-        new = width(es, ws, grid)
-        done = np.max(np.abs(new - out)) <= 1e-3*np.max(np.abs(new)) + 1e-12
+                    "converge on a k-mesh of %d points" % HUBBARD_MESH_CAP)
+        es, W = modes(nk)
+        new = width(nk, es, W, grid)
+        done = np.sum(np.abs(new - out)) <= 1e-3*np.sum(np.abs(new)) + 1e-12
         out = new
         if done: break
     return [(lambda e, g=g: np.interp(e, grid, g, left=0.0, right=0.0))
             for g in out]
+
+
+def _finite_widths(h, pairs, sites, fcol, corb, gamma_c):
+    """hubbard_widths of a finite system with widths of the conduction
+    orbitals: -sum_s Im v_s^dag (E - H_c + i W_c)^-1 v_s, through the modes
+    of the non-Hermitian H_c - i W_c, exact at every energy"""
+    norb = h.intra.shape[0]
+    width = np.zeros(norb) # the width of every conduction orbital
+    for j, (c, f) in enumerate(pairs): width[[2*c, 2*c+1]] = gamma_c[j]
+    H = np.asarray(algebra.todense(h.get_hk_gen()(np.zeros(3))))
+    Hc = H[np.ix_(corb, corb)] - 1j*np.diag(width[corb])
+    lam, R = np.linalg.eig(Hc)
+    L = np.linalg.inv(R)
+    hop = np.zeros((norb, norb), dtype=np.complex128)
+    fsites = [p[1] for p in pairs]
+    for (c, m, Rv, t) in h.anderson_bonds:
+        for sp in (0, 1):
+            hop[2*c+sp, 2*fsites[m]+sp] += np.conjugate(t) # the column [c, f]
+    out = []
+    for cols in fcol:
+        v = hop[np.ix_(corb, cols)]
+        res = np.sum((np.conjugate(v).T@R)*(L@v).T, axis=0) # v^dag R_n L_n v
+        out.append(lambda e, res=res: -np.imag(np.sum(res[None, :]/(
+            np.asarray(e)[..., None] - lam[None, :]), axis=-1)))
+    return out
 
 
 def incoherent_poles(h, pairs, sites, degenerate, gamma, widths=None):
@@ -236,8 +282,9 @@ def incoherent_poles(h, pairs, sites, degenerate, gamma, widths=None):
         if widths is None:
             poles = [es + dE - 1j*gamma[j] for (dE, a, r) in trans]
         else:
-            poles = [es + dE - 1j*(gamma[j] + widths[j](es + dE))
-                    for (dE, a, r) in trans]
+            # the transitions with dE = 0 are not Hubbard excitations
+            poles = [es + dE - 1j*(gamma[j] + (widths[j](es + dE)
+                if dE != 0.0 else 0.0)) for (dE, a, r) in trans]
         res = [w*(a*(1.0 - occ) + r*occ) for (dE, a, r) in trans]
         out.append((np.concatenate(poles), np.concatenate(res)))
     return out
@@ -304,9 +351,10 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
     fi = np.array([pairs[s][1] for s in sites])
     X = np.asarray(h.rotor)[sites]
     gamma = np.zeros(len(sites)) # the width of the f orbital of each site
-    gc = np.zeros(len(sites)) # and of the conduction orbital of its pair
+    gc = np.zeros(len(pairs)) # and of the conduction orbital of every pair
     if width is not None:
-        gamma, gc = width[2*fi], width[2*ci]
+        gamma = width[2*fi]
+        gc = width[[2*c for (c, f) in pairs]]
         # a bath coupled to f = s e^{-i theta} gives the spinon the width
         # Z gamma_f, the width of the heavy band
         width = width.copy()
