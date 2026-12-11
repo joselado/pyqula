@@ -405,7 +405,8 @@ def function_bonds(pairs, r, cells, J, rcut=None, amplitude=False):
     position rc of the conduction site, in the cell R, and on the position
     rm of the site that holds the moment m, in the cell 0.
 
-    pairs: the Kondo pairs (c_m, f_m), one per moment.
+    pairs: the Kondo pairs (c_m, f_m), usually one per moment; m is the
+        index of the pair, and rm the position of its conduction site.
     r: positions of the conduction sites (the geometry of the conduction
         electrons, where the moment m sits on the site c_m).
     cells: the lattice vectors of the periodic directions (an empty list
@@ -496,17 +497,17 @@ def _held_number(conduction_electrons, fermi, T, norb):
     return float(np.real(n))
 
 
-def _seed(mf, nb, npairs, per_moment=False):
+def _seed(mf, nb, nmoments, per_moment=False):
     """The starting V (one per bond, or one per moment with a form factor)
     and lam (one per moment). A number is the same value on every bond or
     every moment."""
     if mf is None:
-        return np.zeros(nb, dtype=np.complex128), np.zeros(npairs)
+        return np.zeros(nb, dtype=np.complex128), np.zeros(nmoments)
     V, lam = mf
     out = []
     owner = "moment (the model with a form factor)" if per_moment else "bond"
     for (x, n, name, what, dtype) in ((V, nb, "V", owner, np.complex128),
-            (lam, npairs, "lam", "moment", np.float64)):
+            (lam, nmoments, "lam", "moment", np.float64)):
         x = np.asarray(x, dtype=dtype)
         if x.ndim == 0: x = np.full(n, x, dtype=dtype)
         if x.shape != (n,):
@@ -591,8 +592,16 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     h0: bare Hamiltonian (conduction dispersion + zero-hopping f-sites,
         has_spin=True, dense).
     pairs: list of (c_index, f_index) geometry-site pairs (0-indexed, not
-        spin-orbital indices), one per moment: the f site and the
-        conduction site it sits on.
+        spin-orbital indices), usually one per moment: the f site and the
+        conduction site it sits on. An f site can appear in several pairs,
+        (c1, f) and (c2, f), when a coupling J(rc, rm) is easier to write
+        from more than one conduction site: every pair gives its own bonds,
+        with the position of its conduction site as rm, and every bond its
+        own field, while the moment is still one. The constraint, lam and
+        the occupation of the f fermions are then one per distinct f site,
+        in the order in which the f sites first appear in pairs. With a
+        form factor every pair is the one channel of its moment, so an f
+        site can appear only once.
     J: Coqblin-Schrieffer coupling (Eq. 73's J, entering as J/N with N=2 --
         NOT the same normalization as a bare J S_j.s_j Heisenberg-form
         Kondo coupling, see kondolattice.py's module docstring). A number
@@ -746,12 +755,24 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     """
     maxerror = tol # the convergence threshold of the loop
     Q = 1.0 # target f-occupancy for a spin-1/2 (N=2) local moment
+    # the moments: the distinct f sites, in the order they first appear.
+    # The constraint, lam and the occupation of the f fermions are one per
+    # moment, whatever the number of pairs that share its f site
+    fsites = list(dict.fromkeys(int(fi) for (ci, fi) in pairs))
     if form_factor is None: # every bond is a channel, with its own field
         bonds = kondo_bonds(h0, pairs, J, rcut=rcut)
         chan = np.arange(len(bonds)) # the field of each bond
         amp = np.ones(len(bonds), dtype=np.complex128) # and its amplitude
         Jg = np.array([b[3] for b in bonds], dtype=np.float64)/2.0 # J/N, N=2
     else: # one channel per moment, a combination of conduction orbitals
+        npf = [sum(int(p[1]) == fi for p in pairs) for fi in fsites]
+        if max(npf) > 1:
+            fi = fsites[int(np.argmax(npf))]
+            raise ValueError("with form_factor every Kondo pair is the one "
+                    "channel of its moment, so an f site can appear in "
+                    "only one pair; the f site %d appears in %d pairs. Put "
+                    "the conduction sites of the moment in its form factor "
+                    "instead" % (fi, max(npf)))
         fbonds = kondo_bonds(h0, pairs, form_factor, rcut=rcut,
                 amplitude=True)
         Jm = channel_couplings(h0, pairs, J)
@@ -774,12 +795,12 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     # charge, so the readouts rebuild no occupations of the loop
     h1.filling = h1.filling_nk = None
     hop0 = h1.get_dict()
-    forb = np.array([[2*fi, 2*fi+1] for (ci, fi) in pairs], dtype=int)
+    forb = np.array([[2*fi, 2*fi+1] for fi in fsites], dtype=int)
     nc0 = None # conduction electrons per cell, when their number is held
     if conduction_electrons is not None:
         nc0 = _held_number(conduction_electrons, fermi, T,
                 h1.intra.shape[0] - forb.size)
-        ntot = nc0 + Q*len(pairs) # with the f fermions, what mu counts
+        ntot = nc0 + Q*len(fsites) # with the f fermions, what mu counts
         # the start of the search, from the bare bands with that number
         mu = h1.get_fermi4filling(ntot/h1.intra.shape[0], nk=nk)
     elif fermi is None: # fixed once, from the bare bands
@@ -790,7 +811,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
             raise ValueError("fermi, the chemical potential held fixed in "
                     "the loop, must be a real number; got "+repr(fermi))
         mu = float(np.real(fermi))
-    V, lam = _seed(mf, nfield, len(pairs), form_factor is not None)
+    V, lam = _seed(mf, nfield, len(fsites), form_factor is not None)
     if form_factor is not None: # a moment without bonds has no field
         V[np.bincount(chan, minlength=nfield) == 0] = 0.0
     # the density matrix of direction -R holds the bond of the cell R
@@ -800,7 +821,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     def build_extra(V, lam):
         out = {d: np.zeros(h1.intra.shape, dtype=np.complex128)
                 for d in set(ds) | set(Rb)}
-        for idx, (ci, fi) in enumerate(pairs):
+        for idx, fi in enumerate(fsites):
             for s in (0, 1): # the constraint, on the two spin components
                 out[(0, 0, 0)][2*fi+s, 2*fi+s] += lam[idx]
         # V_b f^dagger_{f,0} c_{c,R} is the element [f, c] of the hopping
@@ -826,7 +847,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         dms = h.get_density_matrix(nk=nk, T=T, ds=ds)
         dm = dms[(0, 0, 0)]
         nfocc = np.array([(dm[2*fi, 2*fi] + dm[2*fi+1, 2*fi+1]).real
-                for (ci, fi) in pairs])
+                for fi in fsites])
         ncocc = np.array([(dm[2*ci, 2*ci] + dm[2*ci+1, 2*ci+1]).real
                 for (ci, fi) in pairs])
         # sum_s <c^dagger_{c,R,s} f_{f,0,s}>: get_density_matrix returns
@@ -884,7 +905,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         if nc0 is None: return lam, mu, True
         h = h1.copy()
         h.set_multihopping(MultiHopping(hop0)
-                + MultiHopping(build_extra(V, np.zeros(len(pairs)))))
+                + MultiHopping(build_extra(V, np.zeros(len(fsites)))))
         return hold_occupations(h.get_hk_gen(), ks, forb, lam, mu, T, Q,
                 ntot, max(1e-2*maxerror, 1e-12)) # inside the tol of the loop
 

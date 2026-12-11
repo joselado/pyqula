@@ -222,19 +222,36 @@ by the maintainer's choice. On the second branch it is still to be read.
     call the operator on a matrix.
     Later the same day the Berry operator became linear at a fixed energy and works in the
     Green's-function modes again (`degenerate_operators.md`).
-24. (no old number, 11 December 2026) `kondo_lattice_mean_field` with
-    `conduction_electrons=` refuses a valid system on the bond route when a moment has more
-    than one Kondo bond. The number of conduction spin orbitals is computed as
-    `h1.intra.shape[0] - forb.size`, with
-    `forb = [[2*fi, 2*fi+1] for (ci, fi) in pairs]`, so an f orbital that appears in two
-    pairs is subtracted twice. Found on a ring of N moments with the two bonds (c_{m+1}, f_m) and (c_{m-1}, f_m) per
-    moment: 4N spin orbitals, 2N pairs, so the count is 4N - 4N = 0 and the loop raises
-    "between 0 and the 0 conduction spin orbitals".
-    The fix is to count each f orbital once, `np.unique(forb).size`, in that call and
-    wherever else `forb` counts orbitals. A test: the same ring at
-    `conduction_electrons=N` (half filling) must give the saddle point of `filling=0.5`,
-    and at `N(1-x)` it must hold the number. The form-factor route has one pair per moment
-    and is not affected. Reported by a user project; not fixed.
+24. (no old number, 11 December 2026) Fixed the same day. `kondo_lattice_mean_field`
+    with `conduction_electrons=` refused a valid system on the bond route when an f site
+    appears in more than one Kondo pair. The number of conduction spin orbitals was
+    `h1.intra.shape[0] - forb.size`, with one row of `forb` per pair, so an f orbital in
+    two pairs was subtracted twice. Found on a ring of N moments with the two pairs (c_{m+1}, f_m) and (c_{m-1}, f_m) per
+    moment: 4N spin orbitals and 2N pairs, so the count was 4N - 4N = 0 and the loop raised
+    "between 0 and the 0 conduction spin orbitals". The bonds and their fields were already right, since every bond reads
+    the f site of its own pair.
+
+    The one-line fix of the report, `np.unique(forb).size`, would have let the loop run
+    and given a wrong number without notice. The constraint was held per pair, so the
+    loop added two multipliers lam on the same f orbital, the Newton search on the
+    multipliers got two identical rows (a singular Hessian), and the f fermions were
+    counted as Q times the number of pairs. On that ring the loop would have held
+    nc0 + 2N fermions instead of nc0 + N, so N extra electrons in the conduction band,
+    and the conduction count subtracted the f occupation of each moment twice. The fix
+    puts the constraint on the moments, the distinct f sites in the order they first
+    appear in `pairs`: lam, the occupation of the f fermions, the residual, the held total
+    `ntot = nc0 + Q (number of moments)`, `forb`, the seed of lam and the result
+    (`.local_occupation` and `.constraint_lambda`, one per moment) count each f site once,
+    while `.conduction_occupation` and the fields stay one per pair and per bond. The
+    form-factor route has one channel per moment by construction, so a repeated f site
+    there is refused with a `ValueError`. With one pair per moment the result is the same
+    bit for bit as before, checked on the periodic chain with an onsite J, the open chain
+    with J on the two neighbors and the open p-wave chain, at `filling=`, `fermi=` and
+    `conduction_electrons=`. The test `tests/kondolattice/test_kondolattice_shared_f_site.py`
+    writes a ring of 6 moments in the two ways, one pair per moment with J on the two
+    neighbors and two pairs per moment with J at the site of each pair, and asserts the
+    same chemical potential, energy, fields and f occupations at 4.5 electrons, which
+    covers the test the report proposed. Reported by a user project.
 
 ## Pending decisions
 
