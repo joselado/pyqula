@@ -207,18 +207,57 @@ with V=0 and 12 electrons at T=5e-3, where the conduction electrons put mu in th
 of their gap, mu=0, and lam=mu: the version before gave mu=0.332 from the seed lam=1,
 and the placement gives 0 to 1e-9 from lam=+-1. That is the test.
 
+## The dynamical slave rotor, tried and not built
+
+On the night of 11 December 2026 a prototype on Fable (outside the repository) took the
+dynamical slave rotor of arXiv:cond-mat/0206571 (Phys. Rev. B 66, 165111), the large-N,M
+integral equations of its Sec. "Integral equations" in real frequency, as the impurity
+solver of a DMFT loop for the Anderson chain, with the hybridization onsite, t=0.8, U=4,
+T=0.01. The equations, re-derived from the TeX: three points where the appendix differs
+from the main text were found, a sign convention of the rotor (the Green function of X^*),
+a misprint in the real-frequency spinon self-energy whose first term has a positive
+imaginary part, and a charge constraint that misses the first moment of rho_X, so that it
+gives n_f = 1/2 + 1/cN in the atomic limit.
+
+What it gave:
+- The impurity passes its gates: U -> 0 linearly, the atomic limit (peaks at +-1.998 with
+  weight 0.499, and at -1.498 and 2.498 for eps0 = 0.5), the sum rule to 1e-4, the Friedel
+  value of the paper (0.9459 against (pi/8) tan(3 pi/8) = 0.9481 for cN=3), and the Mott
+  transition of the Bethe lattice between U=2 and U=3.
+- On the lattice the Hubbard bands get a width and the conduction electron sees them:
+  bands at +-2.71 with FWHM 0.32 for cN=3, +-2.42 for cN=2, about cN Gamma in a flat band,
+  and A_cc at k=pi/2 has 0.042 of weight on each side at +-2.70.
+- The heavy band is out of reach. The DSR G_d is a convolution of the spinon and rotor
+  spectra, so it cannot follow a structure of Delta sharper than the low-energy rotor
+  weight, and Sigma_d = w - Delta - 1/G_d inherits the pole of Delta at the hybridization
+  gap with the wrong sign: Im Sigma_d > 0 as soon as the gap starts to form. A bath with
+  a pole, given once to the solver, gives Im Sigma_d(0) = +1.1 at U=2 to 4. The lattice
+  converges and is causal only while the broadening eta keeps the f electron incoherent
+  (eta >= 0.02 for cN=3), and A_ff(0) and Im Sigma_d(0) move with eta in every run. The
+  same failure at U=2, where the Kondo scale is far above T, shows that it is the method.
+- Off half filling at small U the impurity itself is not causal (max Im Sigma_d = +0.004
+  to +0.056 at U = 0.5 to 1).
+- The cost on a ribbon with 50 f orbitals is the inversion per (k, w), 3 to 17 hours per
+  chemical potential on one core.
+
+So it was not integrated: the use case needs the heavy band and the Hubbard bands in one
+picture, and the method loses causality where the heavy band forms, with cN moving the
+Hubbard bands by 0.3. Two cheaper things for the static code came out of it, the width of
+the Hubbard poles from the conduction density of states at their energy (golden rule)
+and a local f propagator that gives the Hubbard bands to c; see "What is left".
+
 ## What is left
 
 - The width of the Hubbard bands. In this mean field they have the shape of the local
   spinon spectrum, so they are as narrow as the heavy band, while in the Anderson model
-  their width is of order pi rho t^2. The paper says so (end of Sec. III.A). The cure is the
-  dynamical slave rotor of arXiv:cond-mat/0206571 (Phys. Rev. B 66, 165111), the large-M
-  sigma model with integral equations for G_f and G_X in real frequency, or the spatial
-  rotor correlations of Sec. IV of arXiv:cond-mat/0404334. Neither is built. The next decision is whether the width matters for a comparison with experiment, where `gamma_f`
-  broadens every f level by hand.
-- The conduction electron does not see the Hubbard bands. A local f self-energy fitted to
-  the rotor G_f (a DMFT-like inversion per energy) would give them to c with a positive
-  spectral weight; not built.
+  their width is of order pi rho t^2. The paper says so (end of Sec. III.A). The dynamical
+  slave rotor gives it but loses the heavy band (see "The dynamical slave rotor, tried
+  and not built"); the spatial rotor correlations of Sec. IV of arXiv:cond-mat/0404334
+  are not tried. A width of the Hubbard poles from the golden rule, of order
+  N pi t^2 rho_c(E) at the energy E of the pole, would replace `gamma_f` by hand there.
+- The conduction electron does not see the Hubbard bands. A local f propagator with the
+  Hubbard poles inside G_cc = 1/(w - eps_k - t^2 g_f) gave them to c with a positive weight
+  in one run of the prototype, untested beyond that.
 - The grand potential of a decoupled orbital carries T ln 2 of entropy too much, since
   the spinon has four states for a doublet. This is the mean field, not the code.
 - A Zeeman field enters only through the spinons, since the rotor carries the charge; it

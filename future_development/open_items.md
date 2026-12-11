@@ -256,8 +256,10 @@ by the maintainer's choice. On the second branch it is still to be read.
 25. (no old number, 11 December 2026) The Hubbard bands of the Anderson lattice
     (`AndersonLatticeHamiltonian`, built the same day) are as narrow as the heavy band,
     the limit of the single-site slave rotor, and the conduction electron does not see
-    them. The dynamical slave rotor of arXiv:cond-mat/0206571 would give their width.
-    `anderson_lattice.md`, "What is left".
+    them. The dynamical slave rotor of arXiv:cond-mat/0206571, tried as a DMFT solver on
+    the night of 11 December 2026, gives their width and shows them in c but loses the
+    heavy band, so it was not built. `anderson_lattice.md`, "The dynamical slave rotor,
+    tried and not built" and "What is left".
 
 ## Pending decisions
 
