@@ -85,8 +85,10 @@ total electron density left to float -- and indeed expand, Eq. 91-92 -- as
 hybridization turns on; lam_j alone enforces the local f-constraint)."""
 import numpy as np
 from .oldnames import mean_field_names, chemical_potential_names
+from .convergence import record_charge, check_charge, dm_charge
 
 from ..multihopping import MultiHopping
+from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
 
 N_SPIN = 2 # N in the large-N Coqblin-Schrieffer coupling J/N: the number of
            # spin components of a spin-1/2 (Q=1) local moment
@@ -148,6 +150,106 @@ def band_grand_potential(es, T):
     es = np.asarray(es, dtype=np.float64)
     if T <= 0.0: return np.sum(np.minimum(es, 0.0))
     return -T*np.sum(np.logaddexp(0.0, -es/T))
+
+
+DAMP_MIN = 1e-10 # smallest damping of the Newton step of hold_occupations,
+           # in units of 1/T, the largest response of one level
+NEWTON_STEPS = 1000 # most steps of hold_occupations for one set of fields
+
+
+def constraint_function(hks, forb, lam, mu, T, Q, ntot):
+    """The function of the multipliers whose maximum holds the occupations,
+    with its gradient and its Hessian.
+
+    For fixed fields V the mean-field Hamiltonian is a free one, and the
+    levels lam_m of the moments and the chemical potential mu enter it
+    linearly, K = H(V) + sum_m lam_m n_f,m - mu N. The grand potential of
+    its bands is then a concave function of (lam, mu), and so is
+
+        G(lam, mu) = Omega_band(lam, mu) - Q sum_m lam_m + mu ntot ,
+
+    whose derivatives are n_f,m - Q in lam_m and ntot - N in mu. Its
+    maximum is the point where every moment holds Q fermions and the cell
+    holds ntot fermions in total, and at T > 0 there is only one.
+
+    hks: the stack (nk, n, n) of Bloch matrices of H(V), without lam and
+        without mu.
+    forb: the two spin orbitals of each moment, of shape (moments, 2).
+
+    Returns G per unit cell, its gradient (n_f,m - Q for every moment,
+    then ntot - N) and its Hessian. The Hessian is the static response of
+    the occupations of a free system, sum_ab L_ab <a|A|b><b|B|a> over the
+    levels of each k, with L_ab = (f_a - f_b)/(e_a - e_b) and the
+    derivative of the Fermi function for a = b and for degenerate levels.
+    It is negative, and it is small in a direction in which the
+    occupations do not move: the chemical potential inside a gap of a
+    finite system at low T."""
+    from scipy.special import expit
+    nk, n = hks.shape[0], hks.shape[1]
+    nm = len(forb)
+    hks = hks.copy()
+    hks[:, forb, forb] += np.asarray(lam)[:, None] # the levels of the moments
+    es, ws = parallel_diagonalization(hks)
+    es = np.asarray(es) - mu # measured from the chemical potential
+    occ = expit(-es/T) # Fermi-Dirac
+    docc = -occ*(1. - occ)/T # and its derivative in the energy
+    de = es[:, :, None] - es[:, None, :]
+    same = np.abs(de) < 1e-6*T # degenerate on the scale of T
+    L = 0.5*(docc[:, :, None] + docc[:, None, :])
+    np.divide(occ[:, :, None] - occ[:, None, :], de, out=L, where=~same)
+    wf = np.asarray(ws)[:, forb.ravel(), :] # the f orbitals in each level
+    weight = (np.abs(wf)**2).reshape(nk, nm, 2, n).sum(axis=2) # <a|n_f,m|a>
+    nf = np.einsum("kma,ka->m", weight, occ)/nk
+    grad = np.append(nf - Q, ntot - np.sum(occ)/nk)
+    hess = np.zeros((nm+1, nm+1))
+    for m in range(nm): # the response of every moment to the level of m
+        wm = wf[:, 2*m:2*m+2, :]
+        pm = np.einsum("ksa,ksb->kab", wm.conj(), wm) # <a|n_f,m|b>
+        resp = np.einsum("kfa,kfa->kf", wf@(L*pm), wf.conj()).real
+        hess[:nm, m] = resp.reshape(nk, nm, 2).sum(axis=(0, 2))/nk
+    hess[:nm, nm] = hess[nm, :nm] = -np.einsum("kma,ka->m", weight, docc)/nk
+    hess[nm, nm] = np.sum(docc)/nk
+    value = band_grand_potential(es, T)/nk - Q*np.sum(lam) + mu*ntot
+    return value, grad, hess
+
+
+def hold_occupations(hks, forb, lam, mu, T, Q, ntot, tol):
+    """The levels lam of the moments and the chemical potential mu at
+    which every moment holds Q fermions and the unit cell holds ntot
+    fermions in total, for fixed fields: the maximum of the concave
+    function of constraint_function, by a damped Newton iteration that
+    starts from (lam, mu).
+
+    A step solves (damping/T - Hessian) dx = gradient and is taken when
+    the function does not decrease; if it does, the damping grows by ten,
+    and after a step that is taken it goes down by three. Without damping
+    this is the Newton step, which converges in one or two steps from a
+    nearby point, the case of the iterations of the loop once the fields
+    move little. The damping is what moves the chemical potential across
+    a gap of a finite system, where the Hessian is exponentially small
+    and the Newton step has no meaning, and the function, which is linear
+    in mu there, says how far to go.
+
+    Measured on an open chain of 10 moments from a seed far from the
+    solution: 4 to 40 steps at T=0.02, and up to 260 at T=2e-4, far
+    below the level spacing of 0.5, where the function is close to
+    piecewise linear (by ten in both directions it took up to 1100).
+
+    Returns lam, mu and whether every occupation is held to tol."""
+    x = np.append(np.asarray(lam, dtype=np.float64), mu)
+    def function(x): return constraint_function(hks, forb, x[:-1], x[-1],
+            T, Q, ntot)
+    value, grad, hess = function(x)
+    damp = DAMP_MIN
+    for step in range(NEWTON_STEPS):
+        if np.max(np.abs(grad)) < tol: break
+        dx = np.linalg.solve(damp/T*np.identity(len(x)) - hess, grad)
+        new = function(x + dx)
+        if new[0] >= value - 1e-12*(1. + abs(value)): # not a decrease
+            x, (value, grad, hess) = x + dx, new
+            damp = max(damp/3., DAMP_MIN)
+        else: damp = damp*10.
+    return x[:-1], x[-1], bool(np.max(np.abs(grad)) < tol)
 
 
 def onsite_bonds(pairs, J):
@@ -228,6 +330,30 @@ def function_bonds(pairs, r, cells, J, rcut=None, amplitude=False):
 def _minus(R): return tuple(-int(x) for x in R)
 
 
+def _held_number(conduction_electrons, fermi, T, norb):
+    """The number of conduction electrons per unit cell that the loop
+    holds, as a float, once it is one that the loop can hold: norb is the
+    number of conduction spin orbitals of the cell"""
+    n = conduction_electrons
+    if fermi is not None:
+        raise ValueError("conduction_electrons holds the number of "
+                "conduction electrons and finds the chemical potential, "
+                "and fermi holds the chemical potential, so only one of "
+                "the two can be given; got conduction_electrons=%r and "
+                "fermi=%r" % (n, fermi))
+    if np.ndim(n) != 0 or not np.isfinite(n) or np.imag(n) != 0.0 \
+            or not 0.0 < np.real(n) < norb:
+        raise ValueError("conduction_electrons, the number of conduction "
+                "electrons per unit cell held in the loop, must be a number "
+                "between 0 and the %d conduction spin orbitals of the cell, "
+                "both excluded; got %r" % (norb, n))
+    if not T > 0.0:
+        raise ValueError("holding conduction_electrons requires a "
+                "temperature T > 0, at which the occupations are smooth "
+                "functions of the chemical potential; got T=%r" % (T,))
+    return float(np.real(n))
+
+
 def _seed(mf, nb, npairs, per_moment=False):
     """The starting V (one per bond, or one per moment with a form factor)
     and lam (one per moment). A number is the same value on every bond or
@@ -298,20 +424,26 @@ def channel_couplings(h0, pairs, J):
 class KondoLatticeSCF():
     """Result of kondo_lattice_mean_field: .hamiltonian, .converged,
     .total_energy (the grand potential per unit cell at the fixed mu and
-    at the smearing T, see _pack), .hybridization (V_b, one per bond of
+    at the smearing T, see _pack, or the free energy Omega + mu N with a
+    held number of electrons), .hybridization (V_b, one per bond of
     .kondo_bonds, or V_m, one per moment, with a form factor),
     .kondo_bonds (the bonds (c, m, R, J_b)), .form_factor (the amplitude
     phi_b of each bond, or None without a form factor), .local_occupation
     (<n_f,j>, one per f-site), .conduction_occupation (<n_c,j>, one per
-    Kondo pair), .constraint_lambda (lam_j, one per f-site)."""
+    Kondo pair), .conduction_electrons (the number of conduction electrons
+    per unit cell, on every site that is not an f-site),
+    .constraint_lambda (lam_j, one per f-site). The chemical potential of
+    the loop is .hamiltonian.fermi. The charge of the convergence contract
+    (.charge, .charge0, see convergence.record_charge) is the number of
+    conduction electrons per cell, without the f fermions."""
     pass
 
 
 @mean_field_names
 @chemical_potential_names
 def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
-        filling=0.5, fermi=None, mf=None, nk=8, mix=0.3, tol=1e-5,
-        maxiter=2000, T=2e-2):
+        filling=0.5, fermi=None, conduction_electrons=None, mf=None, nk=8,
+        mix=0.3, tol=1e-5, maxiter=2000, T=2e-2):
     """Self-consistently solve the mean-field Hamiltonian above.
 
     h0: bare Hamiltonian (conduction dispersion + zero-hopping f-sites,
@@ -348,7 +480,62 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         chemical potential of the conduction electrons, and it is the way
         to dope a finite system, where the one of filling stays pinned at
         the flat f level. The number of conduction electrons that comes
-        out is conduction_occupation.
+        out is conduction_electrons of the result, and
+        conduction_occupation on the site of each moment.
+    conduction_electrons: number of conduction electrons per unit cell
+        (of the whole system, for a finite one) that the loop holds, in
+        place of a chemical potential: the way to dope by a number of
+        electrons. It does not have to be a whole number. The f fermions
+        are not counted, since the constraint already holds one on every
+        moment, so the total number of fermions of the cell is this
+        number plus the number of moments, and conduction_electrons=n on
+        n conduction sites is half filling.
+
+        The chemical potential is then a multiplier like lam, and it is
+        not relaxed with the fields. For the fields V of each iteration
+        the mean-field Hamiltonian is a free one, and the loop finds the
+        lam of every moment and the mu at which every moment holds one
+        fermion and the cell holds the number (hold_occupations, a
+        Newton iteration on a concave function, with one solution), and
+        V alone is iterated. So every iterate holds the number, the
+        result holds it to better than tol, and filling and the seed of
+        lam are not used: the state follows from the seed of V alone.
+        This replaces a search of mu at every iteration with lam
+        relaxing behind it, in which mu and lam move the level of the f
+        fermions together (see filling for the oscillation recorded
+        when the loop was built; emulated on open chains of 6 and 10
+        moments it converged in 1600 to 2800 iterations, or not in
+        4000, where this loop takes 200 to 500).
+
+        The mu found is the fermi of the returned Hamiltonian, and
+        conduction_electrons of the result is the number. The state is
+        a solution of the mean-field equations at that mu, and it is
+        the one that fermi= with that value gives from the same seed
+        where mu grows with the number. Where mu decreases with the
+        number the loop at a fixed mu jumps over that range of numbers,
+        between two branches, and the state held here is the solution
+        in between, which that loop leaves: the open p-wave chain of 6
+        moments (J=3, T=0.02) holds 4 electrons at mu=-1.4100 with a
+        field of 0.17 on the end moments, while fermi=-1.4100 gives
+        4.07 electrons with no field there, and mu goes down from
+        -1.385 at 3.9 electrons to -1.428 at 4.02. So compare mu at two
+        numbers before reading such a state as the one of a system in
+        contact with a reservoir.
+
+        In a finite system at low T a whole number of electrons can
+        leave mu free inside a gap of the levels, and the one returned
+        is then a point of that gap at which the tails of the Fermi
+        function hold the number, which depends on the seed, and not
+        its center. As at a fixed mu, fields that all decay to zero
+        (free moments at this T and number) do not converge, and the
+        unseeded loop gives that state with its number held. The total
+        energy is the free energy Omega + mu N, with N the total number
+        of fermions, which is stationary in the fields and in the
+        multipliers, so two states with the same number compare by it
+        and its derivative in the number is mu. It requires T > 0, and
+        it cannot be given together with fermi. When the multipliers
+        are not found in NEWTON_STEPS steps the loop stops and is not
+        converged.
     mf: seed (V, lam), with one V per bond (in the order of kondo_bonds),
         or one V per moment with a form factor, and one lam per moment, or
         a number for all of them.
@@ -433,7 +620,15 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     # charge, so the readouts rebuild no occupations of the loop
     h1.filling = h1.filling_nk = None
     hop0 = h1.get_dict()
-    if fermi is None: # fixed once, from the bare bands
+    forb = np.array([[2*fi, 2*fi+1] for (ci, fi) in pairs], dtype=int)
+    nc0 = None # conduction electrons per cell, when their number is held
+    if conduction_electrons is not None:
+        nc0 = _held_number(conduction_electrons, fermi, T,
+                h1.intra.shape[0] - forb.size)
+        ntot = nc0 + Q*len(pairs) # with the f fermions, what mu counts
+        # the start of the search, from the bare bands with that number
+        mu = h1.get_fermi4filling(ntot/h1.intra.shape[0], nk=nk)
+    elif fermi is None: # fixed once, from the bare bands
         mu = h1.get_fermi4filling(filling, nk=nk)
     else:
         if np.ndim(fermi) != 0 or not np.isfinite(fermi) \
@@ -446,6 +641,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         V[np.bincount(chan, minlength=nfield) == 0] = 0.0
     # the density matrix of direction -R holds the bond of the cell R
     ds = [(0, 0, 0)] + sorted({_minus(R) for R in Rb} - {(0, 0, 0)})
+    ks = np.array(h1.geometry.get_kmesh(nk=nk)) # the mesh of the loop
 
     def build_extra(V, lam):
         out = {d: np.zeros(h1.intra.shape, dtype=np.complex128)
@@ -467,7 +663,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
                 out[_minus(Rb[b])][cc, ff] += np.conjugate(V[chan[b]]*amp[b])
         return out
 
-    def evaluate(V, lam):
+    def evaluate(V, lam, mu):
         hop = MultiHopping(hop0) + MultiHopping(build_extra(V, lam))
         h = h1.copy()
         h.set_multihopping(hop)
@@ -496,7 +692,8 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         # psi = sum_b phi_b c_b: the bonds of the field with conj(phi_b)
         A = np.zeros(nfield, dtype=np.complex128)
         np.add.at(A, chan, np.conjugate(amp)*Ab)
-        return h, A, (nfocc, ncocc)
+        # the conduction electrons of the cell: every fermion but the f ones
+        return h, A, (nfocc, ncocc, dm_charge(dms) - np.sum(nfocc))
 
     def residual(V, A, nfocc):
         # V's residual is RELATIVE (to max(|V|,|target|), not an absolute
@@ -520,33 +717,57 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         # follows the largest field, for a field that vanishes by symmetry
         # (see field_residual)
         v_resid = field_residual(V, -Jg*A)
-        return max(v_resid, np.max(np.abs(nfocc[0] - Q)))
+        out = max(v_resid, np.max(np.abs(nfocc[0] - Q)))
+        if nc0 is not None: out = max(out, abs(nfocc[2] - nc0))
+        return out
 
-    def pack(h, V, lam, nfocc, converged):
+    def multipliers(V, lam, mu):
+        """lam and mu of the fields V, and whether they hold what they
+        have to. At a fixed chemical potential they are the ones given,
+        and lam moves with the fields in the loop below. With a held
+        number of electrons they are the ones that hold it, and one
+        fermion on every moment, for these fields (hold_occupations)."""
+        if nc0 is None: return lam, mu, True
+        h = h1.copy()
+        h.set_multihopping(MultiHopping(hop0)
+                + MultiHopping(build_extra(V, np.zeros(len(pairs)))))
+        hks = hk_matrix_batch(h.get_hk_gen(), ks)
+        return hold_occupations(hks, forb, lam, mu, T, Q, ntot,
+                max(1e-2*maxerror, 1e-12)) # well inside the tol of the loop
+
+    def pack(h, V, lam, mu, nfocc, converged, ite, err):
         scf = _pack(h, V, lam, nfocc[0], 2.0*Jg, Q, nk, T, converged)
+        # at a held number, the free energy Omega + mu N (see _pack)
+        if nc0 is not None: scf.total_energy += mu*ntot
         scf.conduction_occupation = nfocc[1]
+        scf.conduction_electrons = nfocc[2]
         scf.kondo_bonds = list(bonds)
         scf.form_factor = None if form_factor is None else amp.copy()
-        return scf
+        scf.iterations, scf.residual, scf.tol = ite, err, maxerror
+        # the charge of the convergence contract is the one of the
+        # conduction electrons: the f fermions are held by the constraint
+        record_charge(scf, nfocc[2], nc0, T=T, nkpoints=len(ks),
+                engine="exact")
+        return check_charge(scf)
 
     ite = 0
     while True:
-        h, A, nfocc = evaluate(V, lam)
+        lam, mu, held = multipliers(V, lam, mu)
+        h, A, nfocc = evaluate(V, lam, mu)
         diff = residual(V, A, nfocc)
         Vnew = (1 - mix)*V + mix*(-Jg*A)
         lamnew = lam + 4*mix*T*(nfocc[0] - Q) # see T's docstring above
         if diff < maxerror:
             V, lam = Vnew, lamnew
-            h, A, nfocc = evaluate(V, lam)
+            lam, mu, held = multipliers(V, lam, mu)
+            h, A, nfocc = evaluate(V, lam, mu)
             err = residual(V, A, nfocc)
-            scf = pack(h, V, lam, nfocc, err < maxerror)
-            scf.iterations, scf.residual, scf.tol = ite, err, maxerror
-            return scf
+            return pack(h, V, lam, mu, nfocc, err < maxerror, ite, err)
         V, lam = Vnew, lamnew
-        if maxiter is not None and ite >= maxiter:
-            scf = pack(h, V, lam, nfocc, False)
-            scf.iterations, scf.residual, scf.tol = ite, diff, maxerror
-            return scf
+        # without the multipliers that hold the number there is no state
+        # to iterate on
+        if not held or (maxiter is not None and ite >= maxiter):
+            return pack(h, V, lam, mu, nfocc, False, ite, diff)
         ite += 1
 
 
@@ -569,7 +790,13 @@ def _pack(h, V, lam, nfocc, J, Q, nk, T, converged):
     # same weighted <dH/dV_b>, so Omega is stationary in every V_b at the
     # fixed point, and in lam_j once n_f = Q. As a result its derivative
     # in mu along the converged solutions is minus the electron count,
-    # and two solutions at the same mu and T compare by it. The constants
+    # and two solutions at the same mu and T compare by it. (With a held
+    # number of electrons the loop adds mu N to it, with N the total
+    # number of fermions per cell: the free energy, which is the maximum
+    # in lam and mu of constraint_function plus the constant of the
+    # fields, so it is stationary in mu too, two solutions with the same
+    # number compare by it, and its derivative in the number is mu.) The
+    # constants
     # are those of Eq. 83: N|V|^2/J from the Hubbard-Stratonovich
     # transform, Eq. 78 (see hs_constant for why the N is there), and
     # -lam Q from lam (n_f - Q), Eq. 81. They multiply the identity, so

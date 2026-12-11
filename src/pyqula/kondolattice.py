@@ -149,7 +149,37 @@ class KondoLatticeHamiltonian(Hamiltonian):
     is the chemical potential of the conduction electrons, and the way to
     dope a finite system, where the one of `filling` is pinned at the flat
     f level. `h2.conduction_occupation` is the number of conduction
-    electrons on the site of each moment.
+    electrons on the site of each moment, and `h2.conduction_electrons`
+    their number in the unit cell.
+
+    `conduction_electrons=` holds that number instead, per unit cell or in
+    the whole of a finite system, and the loop finds the chemical
+    potential, which comes back as `h2.fermi`. For an open chain of 10
+    sites with one hole, with the form factor above::
+
+        g = geometry.chain().get_supercell(10)
+        g.dimensionality = 0 # a finite chain
+        h = KondoLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
+        h2 = h.get_mean_field_hamiltonian(J=3.0, form_factor=phi,
+                conduction_electrons=9, mf=(1.0, 0.0), T=1e-2, tol=1e-7)
+        h2.fermi                 # the chemical potential found, -0.6798
+        h2.conduction_electrons  # 9, to better than tol
+
+    The f fermions are not counted, the constraint holds one on every
+    moment. For the fields of each iteration the loop finds the lam of
+    every moment and the chemical potential that hold the occupations,
+    so every iterate has the number (see
+    scftk.kondolattice.kondo_lattice_mean_field for the method and for
+    what was measured). The number does not have to be whole, it needs
+    T > 0, and it cannot be given together with `fermi`; `filling` is
+    then not used. With `return_total_energy=True` the energy is the free
+    energy, the grand potential plus the chemical potential times the
+    total number of fermions, so two states with the same number compare
+    by it. The state is a solution of the mean-field equations at
+    `h2.fermi`. Where the chemical potential decreases with the number,
+    the loop with `fermi=` jumps between two branches and does not give
+    this state, so compare `h2.fermi` at two numbers before reading it as
+    the state at that chemical potential.
 
     `filling` sets a lattice-wide chemical potential ONCE, from the bare
     (V=0, lam=0) conduction+f bands, and holds it fixed through the SCF
@@ -236,6 +266,7 @@ class KondoLatticeHamiltonian(Hamiltonian):
             scf.hamiltonian.kondo_bonds = scf.kondo_bonds
             scf.hamiltonian.kondo_form_factor = scf.form_factor
             scf.hamiltonian.conduction_occupation = scf.conduction_occupation
+            scf.hamiltonian.conduction_electrons = scf.conduction_electrons
             scf.hamiltonian.constraint_lambda = scf.constraint_lambda
         return _mean_field_scf_result(scf, return_total_energy)
 
