@@ -222,6 +222,19 @@ by the maintainer's choice. On the second branch it is still to be read.
     call the operator on a matrix.
     Later the same day the Berry operator became linear at a fixed energy and works in the
     Green's-function modes again (`degenerate_operators.md`).
+24. (no old number, 11 December 2026) `kondo_lattice_mean_field` with
+    `conduction_electrons=` refuses a valid system on the bond route when a moment has more
+    than one Kondo bond. The number of conduction spin orbitals is computed as
+    `h1.intra.shape[0] - forb.size`, with
+    `forb = [[2*fi, 2*fi+1] for (ci, fi) in pairs]`, so an f orbital that appears in two
+    pairs is subtracted twice. Found on a ring of N moments with the two bonds (c_{m+1}, f_m) and (c_{m-1}, f_m) per
+    moment: 4N spin orbitals, 2N pairs, so the count is 4N - 4N = 0 and the loop raises
+    "between 0 and the 0 conduction spin orbitals".
+    The fix is to count each f orbital once, `np.unique(forb).size`, in that call and
+    wherever else `forb` counts orbitals. A test: the same ring at
+    `conduction_electrons=N` (half filling) must give the saddle point of `filling=0.5`,
+    and at `N(1-x)` it must hold the number. The form-factor route has one pair per moment
+    and is not affected. Reported by a user project; not fixed.
 
 ## Pending decisions
 
