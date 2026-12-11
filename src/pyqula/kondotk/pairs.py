@@ -125,41 +125,50 @@ def site_bonds(J, h, pairs, sites=None):
     not of the fields, since a field can be zero (the trivial solution, or
     a bond that vanishes by symmetry) and its coupling still counts:
 
-    - A number J is the onsite coupling, the one bond of the moment of the
-      pair itself in the same cell.
-    - A function J takes the bonds of the loop, h.kondo_bonds, together with
-      every nonzero element [c_j, f_m] of the Hamiltonian. A Hamiltonian
-      built by hand, without kondo_bonds, has the nonzero elements only.
+    - A Hamiltonian of the loop carries its bonds, h.kondo_bonds, and the
+      bonds of c_j are exactly those with c = c_j. A number J is the onsite
+      model, so it raises if one of them is not onsite. A function J is
+      evaluated at each of them, and raises if it is zero there, since
+      then it is not the J of the loop.
+    - A Hamiltonian built by hand, without kondo_bonds, has the bonds of
+      its nonzero elements [c_j, f_m], and a number J adds the onsite one.
+      A nonzero element whose coupling is zero raises, since it means that
+      J is not the one of the model.
 
-    Returns one list per site of (m, d, J_b), with J_b nonzero. A nonzero
-    element whose coupling is zero raises, since it means that J is not the
-    one of the loop."""
+    Returns one list per site of (m, d, J_b), with J_b nonzero."""
     sites = list(range(len(pairs))) if sites is None else list(sites)
     g = h.geometry
     r = np.array(g.r)
     cells = np.array([g.a1, g.a2, g.a3][:g.dimensionality], dtype=float)
-    hop = {tuple(int(x) for x in d): algebra.todense(m)
-            for d, m in h.get_multihopping().get_dict().items()}
-    loop = getattr(h, "kondo_bonds", None) or []
+    loop = getattr(h, "kondo_bonds", None)
+    if loop is None: # built by hand: the nonzero elements
+        hop = {tuple(int(x) for x in d): algebra.todense(m)
+                for d, m in h.get_multihopping().get_dict().items()}
+    onsite = (0, 0, 0)
     out = []
     for j in sites:
         cj = pairs[j][0]
-        # every (m, d) with a nonzero element, and the bonds of the loop
-        elements = set()
-        for d, m in hop.items():
-            for im, (cm, fm) in enumerate(pairs):
-                if np.any(np.array(m[2*cj:2*cj+2, 2*fm:2*fm+2]) != 0.0):
-                    elements.add((im, d))
-        candidates = set(elements)
-        if callable(J):
-            candidates |= {(int(m), tuple(-int(x) for x in R))
+        if loop is not None:
+            candidates = {(int(m), tuple(-int(x) for x in R))
                     for (c, m, R, Jb) in loop if c == cj}
-        else: candidates.add((j, (0, 0, 0)))
+        else:
+            candidates = set()
+            for d, m in hop.items():
+                for im, (cm, fm) in enumerate(pairs):
+                    if np.any(np.array(m[2*cj:2*cj+2, 2*fm:2*fm+2]) != 0.0):
+                        candidates.add((im, d))
+            if not callable(J): candidates.add((j, onsite))
         bonds = []
         for (im, d) in sorted(candidates):
             cm = pairs[im][0]
             if not callable(J):
-                Jb = float(J) if (cm == cj and d == (0, 0, 0)) else 0.0
+                if not (cm == cj and d == onsite):
+                    raise ValueError("a number J is the onsite Kondo "
+                            "coupling, and the conduction site of the pair "
+                            "%d is coupled to the moment %d of the cell %s; "
+                            "pass the function J(rc, rm) of the "
+                            "self-consistent loop" % (j, im, d))
+                Jb = float(J)
             else:
                 shift = -np.array(d[:len(cells)], dtype=float)@cells \
                         if len(cells) > 0 else np.zeros(3)
@@ -172,36 +181,35 @@ def site_bonds(J, h, pairs, sites=None):
                             % (Jb, j, im, d))
                 Jb = float(np.real(Jb))
             if Jb == 0.0:
-                if (im, d) in elements:
-                    raise ValueError("the Hamiltonian couples the conduction "
-                            "site of the pair %d to the moment %d of the "
-                            "cell %s, and J= is zero for that bond; pass the "
-                            "J of the self-consistent loop (a function "
-                            "J(rc, rm) when the coupling is not onsite)"
-                            % (j, im, d))
-                continue
+                raise ValueError("the conduction site of the pair %d is "
+                        "coupled to the moment %d of the cell %s, and J= "
+                        "is zero for that bond; pass the J of the "
+                        "self-consistent loop (a function J(rc, rm) when "
+                        "the coupling is not onsite)" % (j, im, d))
             bonds.append((im, d, Jb))
         out.append(bonds)
     return out
 
 
 def site_coupling(J, h, pairs, sites=None):
-    """The total Kondo coupling J_j of the conduction site of each pair in
-    `sites`, the sum of the couplings of the bonds that touch it
-    (site_bonds). It is the J of the onsite bond for the onsite model.
-    Raises if it is zero, since the composite fermion of the site is
-    normalized by it."""
+    """The coupling J_j that normalizes the composite fermion of the
+    conduction site of each pair in `sites`, the root of the sum of the
+    squares of the couplings of the bonds that touch it (site_bonds),
+    J_j = sqrt(sum_b J_b^2). The equation of motion fixes only the product
+    v F_j with v = 3J_j/4, so the norm is a convention, and this one is
+    |J_b| for one bond, is zero only for a site without bonds, does not
+    depend on the signs of the couplings, and keeps the weight of F_j of
+    order one when the moments are independent. Raises for a site without
+    bonds, which has no composite fermion."""
     sites = list(range(len(pairs))) if sites is None else list(sites)
-    out = np.array([sum(b[2] for b in bonds)
-            for bonds in site_bonds(J, h, pairs, sites)], dtype=float)
-    bad = np.nonzero(out == 0.0)[0]
-    if len(bad) > 0:
-        raise ValueError("the composite fermion of a site with J= is "
-                "(2/3)(sigma.S)c with S the moments coupled to the site, "
-                "weighted by their couplings, and the couplings of the "
-                "conduction site of the pair %d sum to zero (or it has no "
-                "Kondo bond); pass J=None for F=f" % sites[bad[0]])
-    return out
+    bonds = site_bonds(J, h, pairs, sites)
+    for j, b in zip(sites, bonds):
+        if len(b) == 0:
+            raise ValueError("the conduction site of the pair %d has no "
+                    "Kondo bond, so it has no composite fermion with J=; "
+                    "pass J=None for F=f" % j)
+    return np.array([np.sqrt(sum(Jb**2 for (m, d, Jb) in b))
+            for b in bonds], dtype=float)
 
 
 def require_onsite_coupling(Jm, what, sites=None):
@@ -213,9 +221,11 @@ def require_onsite_coupling(Jm, what, sites=None):
         m = int(bad[0]) if sites is None else int(list(sites)[bad[0]])
         raise ValueError(what+" with J= needs the onsite Kondo coupling of "
                 "the moment, J(rm, rm), and it is J=0 at the moment %d; the "
-                "amplitude 4V/(3J) of the composite fermion of a site is "
-                "fixed by its onsite bond, so with a coupling to other "
-                "sites only pass J=None for an amplitude of 1" % m)
+                "amplitude of the f fermion in the spin-flip operator of "
+                "the moment, (sigma.S)c of its own site or (sigma.S)psi of "
+                "its channel with a form factor, is divided by it, so with "
+                "a coupling to other sites only pass J=None for an "
+                "amplitude of 1" % m)
 
 
 def scale_hybridization(h, scale, pairs):

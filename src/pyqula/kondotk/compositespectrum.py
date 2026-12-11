@@ -74,14 +74,22 @@ Three extensions beyond the paper. With Kondo bonds to other sites
 V_b), the equation of motion of the conduction site c_j reads
 i d/dt c_j = eps c_j + sum_b (3J'_b/2) F_b, with F_b = (2/3)(sigma.S_m) c_j
 the composite fermion of the bond. The composite fermion of the site is
-their sum weighted by the couplings, F_j = sum_b (J_b/J_j) F_b with
-J_j = sum_b J_b, which is (2/3)(sigma.S)c_j with S the moments seen by
-c_j, so that i d/dt c_j = eps c_j + (3J'_j/2) F_j as for an onsite
-coupling J_j. In the mean field F_b = (4 conj(V_b)/(3J_b)) f_m, and
+their sum weighted by the couplings,
+F_j = sum_b (J_b/J_j) F_b = (2/3) sum_b (J_b/J_j)(sigma.S_m) c_j, so that
+i d/dt c_j = eps c_j + (3J'_j/2) F_j as for an onsite coupling J_j. The
+equation of motion fixes only the product J_j F_j, so the norm J_j is a
+convention; we take J_j = sqrt(sum_b J_b^2), which is |J_b| for one bond,
+is zero only for a site without bonds, does not depend on the signs of
+the couplings, and keeps {F_j, F_j^dag} of order one when the moments are
+independent, since the cross terms between different moments average
+out. In the mean field F_b = (4 conj(V_b)/(3J_b)) f_m, and
 F_j = (4/(3J_j)) sum_m H(k)[c_j, f_m] f_m: the f fermions of every moment
 coupled to c_j, with the Bloch phase of each bond. The three relations
-above then hold with v = 3J'_j/2, and the onsite model is the case of one
-bond. With a form factor in the loop
+above then hold with v = 3J'_j/2 = 3J_j/4, and the onsite model is the
+case of one bond. F_j belongs to the conduction site: it is what enters
+the Green function of c_j, its T-matrix, and not the operator that a tip
+above one moment couples to, which is the cotunneling spectrum of
+kondotk.cotunneling. With a form factor in the loop
 (scftk/kondolattice.py) the moment is coupled to one orbital
 psi_j = sum_i phi_ji c_i, the composite fermion is the one of that channel,
 F_j = (2/3)(sigma.S_j) psi_j = z_j f_j with the field and the coupling of
@@ -127,14 +135,13 @@ def composite_amplitudes(h, pairs, J, sites=None):
       J'_b (sigma.S_m)c_j = (3J'_b/2) F_b in the equation of motion of c_j,
       with F_b = (2/3)(sigma.S_m)c_j its own composite and J' = J/2. The
       composite of the site is their sum weighted by the couplings,
-      F_j = sum_b (J_b/J_j) F_b = (2/3)(sigma.S)c_j, with S the average of
-      the moments that couple to c_j weighted by J_b/J_j and J_j = sum_b J_b
+      F_j = sum_b (J_b/J_j) F_b with J_j = sqrt(sum_b J_b^2)
       (pairs.site_coupling). So i d/dt c_j = ... + (3J'_j/2) F_j, the
-      equation of motion of the onsite model with the total coupling of
-      the site. In the mean field (3J'_b/2) F_b is the term of the bond,
-      the element [c_j, f_m] of the Bloch matrix times f_m, so
+      equation of motion of the onsite model with the coupling J_j. In
+      the mean field (3J'_b/2) F_b is the term of the bond, the element
+      [c_j, f_m] of the Bloch matrix times f_m, so
       A[j, m] = 4 H(k)[c_j, f_m]/(3J_j), with the Bloch phase of every
-      bond in it. For the onsite model this is 4 conj(V_j)/(3J) on the f
+      bond in it. For the onsite model this is 4 conj(V_j)/(3|J|) on the f
       of the pair, the amplitude of the site."""
     sites = list(range(len(pairs))) if sites is None else list(sites)
     A0 = np.zeros((len(sites), len(pairs)), dtype=np.complex128)
@@ -166,7 +173,7 @@ def composite_amplitude(h, pairs, J, sites=None):
     """Amplitude z_j of the composite fermion F_j = z_j f_j of the Kondo
     pairs `sites`, for a composite that is the f fermion of its own pair
     times a number: J=None (z_j = 1), the onsite model or a site whose
-    only bond is the onsite one (z_j = 4 conj(V_j)/(3J)), and a mean field
+    only bond is the onsite one (z_j = 4 conj(V_j)/(3|J|)), and a mean field
     with a form factor (the channel). A site that is coupled to other
     moments or to other cells has a composite made of several f fermions
     with Bloch phases; it raises here, and composite_amplitudes gives it."""
@@ -245,13 +252,16 @@ def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
         (4 conj(V)/(3J)) f, the amplitude that the equation of motion of c
         gives, so that A_FF integrates to |4V/(3J)|^2. With a coupling to
         other sites, pass the same function J(rc, rm) as to the loop. F is
-        then the composite fermion of the conduction site of the pair,
-        sum_b (J_b/J_j) F_b over the bonds b that touch it, with
-        J_j = sum_b J_b, and in the mean field
-        (4/(3J_j)) sum_m H(k)[c, f_m] f_m (composite_amplitudes), so that
-        G_cc = g_c + g_c (3J_j/4)^2 G_FF g_c and G_cF = g_c (3J_j/4) G_FF
-        hold as for an onsite coupling. A site whose couplings sum to
-        zero raises. With a form factor F is the composite fermion of the
+        then the composite fermion of the conduction site c of the pair,
+        sum_b (J_b/J_c) F_b over the bonds b that touch it, with
+        J_c = sqrt(sum_b J_b^2), and in the mean field
+        (4/(3J_c)) sum_m H(k)[c, f_m] f_m (composite_amplitudes), so that
+        G_cc = g_c + g_c (3J_c/4)^2 G_FF g_c and G_cF = g_c (3J_c/4) G_FF
+        hold as for an onsite coupling. So the index of FF and cF is a
+        conduction site, and F is what enters the Green function of that
+        conduction electron, its T-matrix. For a tip above one moment use
+        J=None (F=f) or get_cotunneling_didv. A site without a Kondo bond
+        raises. With a form factor F is the composite fermion of the
         channel of the moment.
     hybridization_scale: factor that multiplies the hybridization V of the
         mean field before the spectrum is computed. The paper uses 1.5 to

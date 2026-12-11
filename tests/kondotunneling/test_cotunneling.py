@@ -93,10 +93,11 @@ def test_J_gives_the_amplitude_of_the_spin_flip_operator(hmod):
     exchange H_I = (J/2) S.(c^dag sigma c) (J = 2J', fixed by the gap
     equation and by the exact atom in test_composite_spectral_function), so
     [c, H_I] = (J/2) (sigma.S)c, and in the mean field [c, H_I] is the c-f
-    element of the Hamiltonian times f. So (sigma.S)c = (2/J) H_cf f. The
-    composite fermion F = (2/3) (sigma.S)c of compositespectrum is the same
-    operator by an independent route. The two sites have different V, so
-    each one has to take its own"""
+    element of the Hamiltonian times f. So (sigma.S)c = (2/J) H_cf f. In
+    this onsite model the composite fermion F = (2/3) (sigma.S)c of
+    compositespectrum is the same operator by an independent route; with
+    bonds to other sites it would be the one of the conduction site. The
+    two sites have different V, so each one has to take its own"""
     from pyqula.kondotk import cotunneling, compositespectrum
     J = 1.5
     pairs = hmod._kondo_pairs

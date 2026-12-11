@@ -297,9 +297,12 @@ class KondoLatticeHamiltonian(Hamiltonian):
         keywords (kpath, energies, delta, J, hybridization_scale, site,
         nk, and gamma_c and gamma_f for a width of the orbitals). With
         J= and a coupling to other sites, F is the composite fermion of
-        the conduction site of the pair, the sum of the composite fermions
-        of the bonds that touch it weighted by their couplings, which is
-        the operator that enters its equation of motion."""
+        the conduction site c of the pair, the sum of the composite
+        fermions of the bonds that touch it weighted by their couplings,
+        normalized by J_c = sqrt(sum_b J_b^2). So the index of "FF" and
+        "cF" is a conduction site, and F is what enters the Green function
+        of that conduction electron, its T-matrix. For a tip above one
+        moment use J=None (F=f) or get_cotunneling_didv."""
         from .kondotk import compositespectrum
         return compositespectrum.composite_spectral_function(self, **kwargs)
 

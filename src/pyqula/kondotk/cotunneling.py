@@ -61,8 +61,12 @@ def _tf_per_site(tf, J, h, sites):
     coupling J' of the paper, and [c, H_I] = (J/2) (sigma.S)c. In the mean
     field [c, H_I] is conj(V) f (V_j enters the Hamiltonian as
     V_j f^dag c + h.c.), so (sigma.S)c is 2 conj(V)/J f and the amplitude
-    into the f fermion is 2 tf conj(V_j)/J, the one that
-    compositespectrum.composite_amplitude uses for the same operator.
+    into the f fermion is 2 tf conj(V_j)/J. For the onsite model
+    (sigma.S)c is (3/2) F, with F the composite fermion of
+    compositespectrum.composite_amplitude, so this amplitude is 3/2 tf
+    times its one. With bonds to other sites the two differ: the composite
+    fermion there belongs to the conduction site and holds every moment
+    coupled to it, while the tip here is above one moment.
 
     The tip is above one site, so V_j and J are those of the onsite bond of
     the moment, read from the Hamiltonian (pairs.pair_hybridization) and
