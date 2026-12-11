@@ -163,7 +163,7 @@ class KondoLatticeHamiltonian(Hamiltonian):
         h2 = h.get_mean_field_hamiltonian(J=3.0, form_factor=phi,
                 conduction_electrons=9, mf=(1.0, 0.0), T=1e-2, tol=1e-7)
         h2.fermi                 # the chemical potential found, -0.6798
-        h2.conduction_electrons  # 9, to better than tol
+        h2.conduction_electrons  # 9, to tol
 
     The f fermions are not counted, the constraint holds one on every
     moment. For the fields of each iteration the loop finds the lam of
@@ -176,10 +176,16 @@ class KondoLatticeHamiltonian(Hamiltonian):
     energy, the grand potential plus the chemical potential times the
     total number of fermions, so two states with the same number compare
     by it. The state is a solution of the mean-field equations at
-    `h2.fermi`. Where the chemical potential decreases with the number,
-    the loop with `fermi=` jumps between two branches and does not give
-    this state, so compare `h2.fermi` at two numbers before reading it as
-    the state at that chemical potential.
+    `h2.fermi`, and where the loop with `fermi=` at that value converges
+    it gives the same state; it does not always converge to it. Where the
+    chemical potential goes down with the number, the loop with `fermi=`
+    gives another state with a lower grand potential, which in a periodic
+    cell is phase separation, and the held state is the solution
+    constrained to the cell. A whole number of electrons in a finite
+    system can put the chemical potential inside a gap of the levels, and
+    then `h2.fermi` is the exact solution at `T`, where the tails of the
+    Fermi function balance, close to the middle of the gap and the same
+    for every seed up to the error of the occupations.
 
     `filling` sets a lattice-wide chemical potential ONCE, from the bare
     (V=0, lam=0) conduction+f bands, and holds it fixed through the SCF

@@ -88,7 +88,8 @@ from .oldnames import mean_field_names, chemical_potential_names
 from .convergence import record_charge, check_charge, dm_charge
 
 from ..multihopping import MultiHopping
-from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
+from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization, \
+        bloch_chunks
 
 N_SPIN = 2 # N in the large-N Coqblin-Schrieffer coupling J/N: the number of
            # spin components of a spin-1/2 (Q=1) local moment
@@ -157,9 +158,41 @@ DAMP_MIN = 1e-10 # smallest damping of the Newton step of hold_occupations,
 NEWTON_STEPS = 1000 # most steps of hold_occupations for one set of fields
 
 
-def constraint_function(hks, forb, lam, mu, T, Q, ntot):
+def constraint_levels(f, ks, forb, lam):
+    """The levels of H(V) + sum_m lam_m n_f,m at every k of ks, one piece
+    of the k-mesh at a time (htk.eigenvectors.bloch_chunks), so that no
+    more than one piece of the stack of Bloch matrices is held at once.
+    The f rows of the eigenvectors are kept for the whole mesh, a fraction
+    2 moments/n of that stack, since the Hessian is built from them.
+
+    f: the Bloch generator of H(V), without lam and without mu.
+    forb: the two spin orbitals of each moment, of shape (moments, 2).
+
+    Returns a list with one (energies, f rows of the eigenvectors) per
+    piece, of shapes (nk, n) and (nk, 2 moments, n): what the value, the
+    gradient and the Hessian of constraint_function need. The chemical
+    potential only shifts the energies, so they are the levels at every
+    mu."""
+    out = []
+    for c in bloch_chunks(f, ks): # one piece of the k-mesh at a time
+        hks = hk_matrix_batch(f, ks[c])
+        hks[:, forb, forb] += np.asarray(lam)[:, None] # the moments
+        es, ws = parallel_diagonalization(hks)
+        del hks
+        out.append((np.asarray(es), np.asarray(ws)[:, forb.ravel(), :]))
+    return out
+
+
+def _f_weight(wf):
+    """<a|n_f,m|a> of every level a, of shape (nk, moments, n), from the f
+    rows of the eigenvectors"""
+    nk, n = wf.shape[0], wf.shape[2]
+    return (np.abs(wf)**2).reshape(nk, wf.shape[1]//2, 2, n).sum(axis=2)
+
+
+def constraint_function(levels, lam, mu, T, Q, ntot):
     """The function of the multipliers whose maximum holds the occupations,
-    with its gradient and its Hessian.
+    and its gradient.
 
     For fixed fields V the mean-field Hamiltonian is a free one, and the
     levels lam_m of the moments and the chemical potential mu enter it
@@ -172,63 +205,162 @@ def constraint_function(hks, forb, lam, mu, T, Q, ntot):
     maximum is the point where every moment holds Q fermions and the cell
     holds ntot fermions in total, and at T > 0 there is only one.
 
-    hks: the stack (nk, n, n) of Bloch matrices of H(V), without lam and
-        without mu.
-    forb: the two spin orbitals of each moment, of shape (moments, 2).
+    levels: the levels of H(V) at these lam, from constraint_levels.
 
-    Returns G per unit cell, its gradient (n_f,m - Q for every moment,
-    then ntot - N) and its Hessian. The Hessian is the static response of
-    the occupations of a free system, sum_ab L_ab <a|A|b><b|B|a> over the
-    levels of each k, with L_ab = (f_a - f_b)/(e_a - e_b) and the
-    derivative of the Fermi function for a = b and for degenerate levels.
-    It is negative, and it is small in a direction in which the
-    occupations do not move: the chemical potential inside a gap of a
-    finite system at low T."""
+    Returns G per unit cell and its gradient (n_f,m - Q for every moment,
+    then ntot - N). The Hessian is constraint_hessian, built apart since
+    it costs many times the rest."""
     from scipy.special import expit
-    nk, n = hks.shape[0], hks.shape[1]
-    nm = len(forb)
-    hks = hks.copy()
-    hks[:, forb, forb] += np.asarray(lam)[:, None] # the levels of the moments
-    es, ws = parallel_diagonalization(hks)
-    es = np.asarray(es) - mu # measured from the chemical potential
-    occ = expit(-es/T) # Fermi-Dirac
-    docc = -occ*(1. - occ)/T # and its derivative in the energy
-    de = es[:, :, None] - es[:, None, :]
-    same = np.abs(de) < 1e-6*T # degenerate on the scale of T
-    L = 0.5*(docc[:, :, None] + docc[:, None, :])
-    np.divide(occ[:, :, None] - occ[:, None, :], de, out=L, where=~same)
-    wf = np.asarray(ws)[:, forb.ravel(), :] # the f orbitals in each level
-    weight = (np.abs(wf)**2).reshape(nk, nm, 2, n).sum(axis=2) # <a|n_f,m|a>
-    nf = np.einsum("kma,ka->m", weight, occ)/nk
-    grad = np.append(nf - Q, ntot - np.sum(occ)/nk)
+    nk = sum(len(es) for (es, wf) in levels)
+    value, nf, n = 0.0, np.zeros(len(lam)), 0.0
+    for (es, wf) in levels: # one piece of the k-mesh at a time
+        es = es - mu # measured from the chemical potential
+        occ = expit(-es/T) # Fermi-Dirac
+        nf += np.einsum("kma,ka->m", _f_weight(wf), occ)
+        n += np.sum(occ)
+        value += band_grand_potential(es, T)
+    grad = np.append(nf/nk - Q, ntot - n/nk)
+    return value/nk - Q*np.sum(lam) + mu*ntot, grad
+
+
+def constraint_hessian(levels, mu, T):
+    """The Hessian of constraint_function in (lam, mu), at the levels of
+    constraint_levels. It is the static response of the occupations of a
+    free system, sum_ab L_ab <a|A|b><b|B|a> over the levels of each k, with
+    L_ab = (f_a - f_b)/(e_a - e_b) and the derivative of the Fermi
+    function for a = b and for levels degenerate on the scale of T. It is
+    negative, and it is small in a direction in which the occupations do
+    not move: the chemical potential inside a gap of a finite system at
+    low T. The occupations of the levels below mu are written through
+    their holes 1 - f, so that those tails are not lost to the rounding of
+    f close to 1."""
+    from scipy.special import expit
+    nk = sum(len(es) for (es, wf) in levels)
+    nm = levels[0][1].shape[1]//2
     hess = np.zeros((nm+1, nm+1))
-    for m in range(nm): # the response of every moment to the level of m
-        wm = wf[:, 2*m:2*m+2, :]
-        pm = np.einsum("ksa,ksb->kab", wm.conj(), wm) # <a|n_f,m|b>
-        resp = np.einsum("kfa,kfa->kf", wf@(L*pm), wf.conj()).real
-        hess[:nm, m] = resp.reshape(nk, nm, 2).sum(axis=(0, 2))/nk
-    hess[:nm, nm] = hess[nm, :nm] = -np.einsum("kma,ka->m", weight, docc)/nk
-    hess[nm, nm] = np.sum(docc)/nk
-    value = band_grand_potential(es, T)/nk - Q*np.sum(lam) + mu*ntot
-    return value, grad, hess
+    for (es, wf) in levels: # one piece of the k-mesh at a time
+        x = (es - mu)/T
+        occ, hole = expit(-x), expit(x) # f and 1 - f, each one accurate
+        docc = -occ*hole/T # the derivative of f in the energy
+        # f_a - f_b, through the holes when both levels are below mu
+        L = occ[:, :, None] - occ[:, None, :]
+        np.subtract(hole[:, None, :], hole[:, :, None], out=L,
+                where=(x[:, :, None] + x[:, None, :]) < 0.0)
+        de = es[:, :, None] - es[:, None, :]
+        same = np.abs(de) < 1e-6*T # degenerate on the scale of T
+        np.divide(L, de, out=L, where=~same)
+        del de
+        k, a, b = np.nonzero(same)
+        L[k, a, b] = 0.5*(docc[k, a] + docc[k, b])
+        for m in range(nm): # the response of every moment to the level of m
+            wm = wf[:, 2*m:2*m+2, :]
+            pm = np.einsum("ksa,ksb->kab", wm.conj(), wm) # <a|n_f,m|b>
+            resp = np.einsum("kfa,kfa->kf", wf@(L*pm), wf.conj()).real
+            hess[:nm, m] += resp.reshape(len(es), nm, 2).sum(axis=(0, 2))
+        hess[:nm, nm] -= np.einsum("kma,ka->m", _f_weight(wf), docc)
+        hess[nm, nm] += np.sum(docc)
+    hess /= nk
+    hess[nm, :nm] = hess[:nm, nm]
+    return hess
 
 
-def hold_occupations(hks, forb, lam, mu, T, Q, ntot, tol):
+def count_balance(es, mu, T, nfill):
+    """A function of the chemical potential mu with the sign of
+    N(mu) - nfill, the number of fermions in the levels es (all the
+    k-points together) at the temperature T minus the one asked for, and
+    its derivative in mu, written without cancellation.
+
+    N(mu) - nfill = (n_below - nfill) + P - H, with n_below the number of
+    levels below mu, P = sum_{e >= mu} f(e) the tail of the particles
+    above mu and H = sum_{e < mu} (1 - f(e)) the tail of the holes below
+    it, each one a sum of small positive numbers. When n_below is the
+    number asked for, a whole number with mu inside a gap, the function is
+    ln P - ln H, from the logarithms of the tails, which keeps its sign
+    when the tails are below the smallest number of the floating point
+    (at T=2e-4 and a gap of 1 they are of order exp(-2500)). Otherwise it
+    is N(mu) - nfill itself."""
+    from scipy.special import expit, logsumexp
+    x = (es - mu)/T
+    below = x < 0.0
+    xp, xh = x[~below], x[below]
+    c = np.count_nonzero(below) - nfill
+    if abs(c) <= 1e-12*max(1.0, abs(nfill)): # a whole number in a gap
+        if len(xp) == 0: return -1.0, 0.0 # only holes, N - nfill = -H
+        if len(xh) == 0: return 1.0, 0.0 # only particles, N - nfill = P
+        lp = -np.logaddexp(0.0, xp) # ln f of the particles
+        lh = -np.logaddexp(0.0, -xh) # ln (1 - f) of the holes
+        LP, LH = logsumexp(lp), logsumexp(lh)
+        dLP = np.sum(np.exp(lp - LP)*expit(xp))/T # d ln P/dmu
+        dLH = -np.sum(np.exp(lh - LH)*expit(-xh))/T # d ln H/dmu
+        return LP - LH, dLP - dLH
+    p, h = expit(-xp), expit(xh)
+    return c + np.sum(p) - np.sum(h), \
+            (np.sum(p*expit(xp)) + np.sum(h*expit(-xh)))/T
+
+
+def exact_chemical_potential(es, mu, T, nfill):
+    """The chemical potential at which the levels es (all the k-points
+    together) hold nfill fermions at the temperature T > 0. N(mu) grows
+    strictly with mu, so there is one, and it is found from the start mu
+    by Newton steps on count_balance kept inside a bracket of the root,
+    bisected when a step leaves it. Inside a gap with a whole number of
+    fermions it is the point at which the tails of the particles above
+    and of the holes below balance, which a count to a tolerance does not
+    resolve (the count changes by exp(-gap/T) across the gap), so the same
+    levels give the same mu whatever the start and the tolerance."""
+    es = np.concatenate([np.ravel(e) for e in es])
+    lo, hi = np.min(es) - 50.*T, np.max(es) + 50.*T # N < nfill, N > nfill
+    mu = min(max(float(mu), lo), hi)
+    for i in range(200):
+        g, dg = count_balance(es, mu, T, nfill)
+        if g == 0.0: return mu
+        if g < 0.0: lo = mu
+        else: hi = mu
+        new = mu - g/dg if dg > 0.0 and np.isfinite(g) else np.nan
+        if not lo < new < hi: new = 0.5*(lo + hi) # bisect
+        if abs(new - mu) <= 1e-14*max(1.0, abs(mu)): return new
+        mu = new
+    return mu
+
+
+def hold_occupations(f, ks, forb, lam, mu, T, Q, ntot, tol):
     """The levels lam of the moments and the chemical potential mu at
     which every moment holds Q fermions and the unit cell holds ntot
     fermions in total, for fixed fields: the maximum of the concave
     function of constraint_function, by a damped Newton iteration that
-    starts from (lam, mu).
+    starts from (lam, mu). f is the Bloch generator of H(V), without lam
+    and without mu, and ks the k-points.
 
     A step solves (damping/T - Hessian) dx = gradient and is taken when
     the function does not decrease; if it does, the damping grows by ten,
-    and after a step that is taken it goes down by three. Without damping
-    this is the Newton step, which converges in one or two steps from a
-    nearby point, the case of the iterations of the loop once the fields
-    move little. The damping is what moves the chemical potential across
-    a gap of a finite system, where the Hessian is exponentially small
-    and the Newton step has no meaning, and the function, which is linear
-    in mu there, says how far to go.
+    and after a step that is taken it goes down by three. The Hessian is
+    built only at a point that is taken and not yet converged. Without
+    damping this is the Newton step, which converges in one or two steps
+    from a nearby point, the case of the iterations of the loop once the
+    fields move little. The damping is what moves the chemical potential
+    across a gap of a finite system, where the Hessian is exponentially
+    small and the Newton step has no meaning, and the function, which is
+    linear in mu there, says how far to go.
+
+    Once every occupation is held to tol, mu is placed at the exact
+    solution of the count for these levels (exact_chemical_potential),
+    which moves it by less than tol over the response in mu, except
+    inside a gap, where the count is held to tol in a whole window of mu
+    and the exact solution is the point at which the tails of the Fermi
+    function balance. So the same state gives the same mu, whatever the
+    seed and the tol, up to what the error of the occupations, below
+    1e-2 tol, moves the levels: on an open chain of 6 moments at 6
+    electrons, three seeds of lam gave the same mu to 2e-9 at tol=1e-6
+    and to 4e-11 at tol=1e-8, where they gave mu = 0 and +-0.35 before.
+    This does not hold for a moment whose field has decayed to zero, a
+    free moment: its level is then pinned at mu, and mu and that level
+    move together inside a gap of the other levels, which only the tails
+    exp(-gap/T) of those levels fix, below what the search resolves.
+    mu is then a point of the gap that depends on the path of the search:
+    on the open p-wave chain of 10 moments at 8 electrons and T=2e-4,
+    whose end moments are free, three seeds of lam at tol=1e-6 and 1e-8
+    gave mu within 3e-8, and another order of the Newton steps moved it
+    by 1e-5.
 
     Measured on an open chain of 10 moments from a seed far from the
     solution: 4 to 40 steps at T=0.02, and up to 260 at T=2e-4, far
@@ -236,20 +368,30 @@ def hold_occupations(hks, forb, lam, mu, T, Q, ntot, tol):
     piecewise linear (by ten in both directions it took up to 1100).
 
     Returns lam, mu and whether every occupation is held to tol."""
-    x = np.append(np.asarray(lam, dtype=np.float64), mu)
-    def function(x): return constraint_function(hks, forb, x[:-1], x[-1],
-            T, Q, ntot)
-    value, grad, hess = function(x)
-    damp = DAMP_MIN
+    lam, mu = np.array(lam, dtype=np.float64), float(mu)
+    nfill = ntot*len(ks) # the fermions of the whole k-mesh
+    levels = constraint_levels(f, ks, forb, lam)
+    value, grad = constraint_function(levels, lam, mu, T, Q, ntot)
+    hess, damp = None, DAMP_MIN
     for step in range(NEWTON_STEPS):
-        if np.max(np.abs(grad)) < tol: break
-        dx = np.linalg.solve(damp/T*np.identity(len(x)) - hess, grad)
-        new = function(x + dx)
-        if new[0] >= value - 1e-12*(1. + abs(value)): # not a decrease
-            x, (value, grad, hess) = x + dx, new
+        if np.max(np.abs(grad)) < tol: # held: place mu exactly
+            mu = exact_chemical_potential([e for (e, w) in levels], mu, T,
+                    nfill)
+            value, grad = constraint_function(levels, lam, mu, T, Q, ntot)
+            if np.max(np.abs(grad)) < tol: break
+            hess = None # the new mu moved an occupation, go on
+        if hess is None: hess = constraint_hessian(levels, mu, T)
+        dx = np.linalg.solve(damp/T*np.identity(len(grad)) - hess, grad)
+        new = (lam + dx[:-1], mu + dx[-1])
+        new_levels = constraint_levels(f, ks, forb, new[0])
+        new_value, new_grad = constraint_function(new_levels, new[0], new[1],
+                T, Q, ntot)
+        if new_value >= value - 1e-12*(1. + abs(value)): # not a decrease
+            (lam, mu), levels = new, new_levels
+            value, grad, hess = new_value, new_grad, None
             damp = max(damp/3., DAMP_MIN)
         else: damp = damp*10.
-    return x[:-1], x[-1], bool(np.max(np.abs(grad)) < tol)
+    return lam, mu, bool(np.max(np.abs(grad)) < tol)
 
 
 def onsite_bonds(pairs, J):
@@ -498,35 +640,47 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         fermion and the cell holds the number (hold_occupations, a
         Newton iteration on a concave function, with one solution), and
         V alone is iterated. So every iterate holds the number, the
-        result holds it to better than tol, and filling and the seed of
-        lam are not used: the state follows from the seed of V alone.
-        This replaces a search of mu at every iteration with lam
-        relaxing behind it, in which mu and lam move the level of the f
-        fermions together (see filling for the oscillation recorded
-        when the loop was built; emulated on open chains of 6 and 10
-        moments it converged in 1600 to 2800 iterations, or not in
-        4000, where this loop takes 200 to 500).
+        result holds it to tol, and filling and the seed of lam are not
+        used: the state follows from the seed of V alone. This replaces
+        a search of mu at every iteration with lam relaxing behind it,
+        in which mu and lam move the level of the f fermions together
+        (see filling for the oscillation recorded when the loop was
+        built; emulated on open chains of 6 and 10 moments it converged
+        in 1600 to 2800 iterations, or not in 4000, where this loop
+        takes 200 to 500).
 
         The mu found is the fermi of the returned Hamiltonian, and
         conduction_electrons of the result is the number. The state is
-        a solution of the mean-field equations at that mu, and it is
-        the one that fermi= with that value gives from the same seed
-        where mu grows with the number. Where mu decreases with the
-        number the loop at a fixed mu jumps over that range of numbers,
-        between two branches, and the state held here is the solution
-        in between, which that loop leaves: the open p-wave chain of 6
+        a solution of the mean-field equations at that mu, and where
+        the loop with fermi= at that mu converges it gives the same
+        state. That loop does not always converge to it, even where mu
+        grows with the number: on the periodic chain with an onsite J=3
+        (T=0.02, nk=40) and 0.7 electrons, the loop at fermi= leaves the
+        held state, which is a fixed point of it, and cycles for 10000
+        iterations, driven by the relaxation of lam. Where mu goes down
+        with the number, the loop at fermi= at that mu gives another
+        state with a lower grand potential: the open p-wave chain of 6
         moments (J=3, T=0.02) holds 4 electrons at mu=-1.4100 with a
-        field of 0.17 on the end moments, while fermi=-1.4100 gives
-        4.07 electrons with no field there, and mu goes down from
-        -1.385 at 3.9 electrons to -1.428 at 4.02. So compare mu at two
-        numbers before reading such a state as the one of a system in
-        contact with a reservoir.
+        field of 0.17 on the end moments, while fermi=-1.4100 gives 4.07
+        electrons with no field there, and mu goes down from -1.385 at
+        3.9 electrons to -1.428 at 4.02. In a periodic cell this is
+        phase separation, and the held state is the solution
+        constrained to the cell, not the state of a system in contact
+        with a reservoir at that mu.
 
-        In a finite system at low T a whole number of electrons can
-        leave mu free inside a gap of the levels, and the one returned
-        is then a point of that gap at which the tails of the Fermi
-        function hold the number, which depends on the seed, and not
-        its center. As at a fixed mu, fields that all decay to zero
+        In a finite system at low T a whole number of electrons can put
+        mu inside a gap of the levels, where the count changes only by
+        the tails exp(-gap/T) of the Fermi function, so it is held to
+        tol in a whole window of mu. The mu returned is the exact
+        solution at T, the point at which the tails of the particles
+        above it and of the holes below it balance
+        (exact_chemical_potential), close to the middle of the gap, so
+        the same state gives the same mu whatever the seed, up to what
+        the error of the occupations moves the levels (2e-9 at tol=1e-6
+        on an open chain of 6 moments, see hold_occupations), except
+        with a free moment, whose level is pinned at mu and moves with
+        it inside the gap.
+        As at a fixed mu, fields that all decay to zero
         (free moments at this T and number) do not converge, and the
         unseeded loop gives that state with its number held. The total
         energy is the free energy Omega + mu N, with N the total number
@@ -534,8 +688,8 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         multipliers, so two states with the same number compare by it
         and its derivative in the number is mu. It requires T > 0, and
         it cannot be given together with fermi. When the multipliers
-        are not found in NEWTON_STEPS steps the loop stops and is not
-        converged.
+        are not found in NEWTON_STEPS steps the loop stops, is not
+        converged, and says so with held_by="multipliers".
     mf: seed (V, lam), with one V per bond (in the order of kondo_bonds),
         or one V per moment with a form factor, and one lam per moment, or
         a number for all of them.
@@ -731,12 +885,16 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         h = h1.copy()
         h.set_multihopping(MultiHopping(hop0)
                 + MultiHopping(build_extra(V, np.zeros(len(pairs)))))
-        hks = hk_matrix_batch(h.get_hk_gen(), ks)
-        return hold_occupations(hks, forb, lam, mu, T, Q, ntot,
-                max(1e-2*maxerror, 1e-12)) # well inside the tol of the loop
+        return hold_occupations(h.get_hk_gen(), ks, forb, lam, mu, T, Q,
+                ntot, max(1e-2*maxerror, 1e-12)) # inside the tol of the loop
 
-    def pack(h, V, lam, mu, nfocc, converged, ite, err):
+    def pack(h, V, lam, mu, nfocc, converged, ite, err, held=True):
         scf = _pack(h, V, lam, nfocc[0], 2.0*Jg, Q, nk, T, converged)
+        if not held: # the multipliers were not found, see HELD_BY
+            scf.held_by = "multipliers"
+            scf.held_message = ("The Newton search on them stops at its "
+                    "cap of %d steps (scftk.kondolattice.NEWTON_STEPS)"
+                    % NEWTON_STEPS)
         # at a held number, the free energy Omega + mu N (see _pack)
         if nc0 is not None: scf.total_energy += mu*ntot
         scf.conduction_occupation = nfocc[1]
@@ -762,12 +920,13 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
             lam, mu, held = multipliers(V, lam, mu)
             h, A, nfocc = evaluate(V, lam, mu)
             err = residual(V, A, nfocc)
-            return pack(h, V, lam, mu, nfocc, err < maxerror, ite, err)
+            return pack(h, V, lam, mu, nfocc, held and err < maxerror, ite,
+                    err, held)
         V, lam = Vnew, lamnew
         # without the multipliers that hold the number there is no state
         # to iterate on
         if not held or (maxiter is not None and ite >= maxiter):
-            return pack(h, V, lam, mu, nfocc, False, ite, diff)
+            return pack(h, V, lam, mu, nfocc, False, ite, diff, held)
         ite += 1
 
 
