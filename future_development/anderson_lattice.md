@@ -210,11 +210,24 @@ uniform k-mesh doubled until Gamma, smoothed by a Gaussian of width delta, chang
 less than 1e-3 of its integral. A pole outside the band gets zero, and a finite system
 gets zero unless `gamma_c` broadens its conduction electrons; then the width is the exact
 resolvent -sum_s Im v^dag (E - H_c + i W_c)^-1 v at each pole. The first version sampled
-the bands with a Gaussian of width delta on the mesh: a second read on Opus found that
+the bands with a Gaussian of width delta on the mesh: a first second read on Opus found that
 in 2D and 3D it never converges at the default delta=0.02 (the cap of 2^17 points was
 hit on the square and honeycomb lattices), and the tetrahedron method converges in 0.6 s
 there. The smoothing is needed because the logarithmic van Hove peak of a 2D band moves
-with the mesh (0.757, 0.839, 0.757, 0.779, 0.789 at nk = 20 to 320). The bath
+with the mesh (0.757, 0.839, 0.757, 0.779, 0.789 at nk = 20 to 320). A second read of the
+tetrahedron version found that the density at zero width was sampled at the grid points,
+so an exactly flat band, or one narrower than the spacing of the grid, gave no width; it
+is now the count of states in a bin around each energy, from the closed-form occupied
+fraction of each simplex (`dmtk.simplexdm._step_fraction`), so a flat band is a step,
+whole in one bin. The same read found that the mesh started at the nk of the loop and
+could reach the cap before any comparison (3D at nk=30), so it starts at 8 per direction;
+that the tail of a Lorentzian of gamma_c was cut at 100 gamma_c, so the grid now covers
+every pole; and that a finite system diagonalized the two spins together, with exact
+doublets in a matrix that is not normal, so it takes one spin block when the spins are
+the same. Two tests were added with it: the sum rule, the integral of Gamma is 2 pi
+(t0^2 + t1^2) on the chain with the mixed form factor, to 1e-3, and the middle of an
+open chain of 200 sites with gamma_c = 0.2 against the periodic chain with the same
+gamma_c, the finite resolvent against the tetrahedra, to 2e-3. The bath
 of `gamma_f` gives the Hubbard poles 2 gamma_f (it was gamma_f by hand), for the same
 reason. No keyword: the width has no parameter. Z, the heavy band, "cc", "cf" and the
 coherent part of "ff" do not change.

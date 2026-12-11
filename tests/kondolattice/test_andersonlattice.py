@@ -193,3 +193,28 @@ def test_width_of_the_hubbard_poles_is_the_golden_rule():
     exact = (v2(a - p) + v2(-a - p))/(2*np.sin(a))
     assert np.allclose(G[:4], exact, rtol=2e-3), (G, exact)
     assert G[4] < 1e-8 # outside the band
+    # the sum rule: the integral of Gamma is pi times the norm of the
+    # channel, 2 pi (t0^2 + t1^2) with the two spins
+    Es = np.linspace(-2.5, 2.5, 5001)
+    G = hubbard_widths(h2, h2._kondo_pairs, [0], 0.02, np.zeros(1),
+            span=(-2.5, 2.5))[0](Es - h2.fermi)
+    assert abs(np.sum(G)*(Es[1] - Es[0])/(2*np.pi*(t0**2 + t1**2)) - 1) < 1e-3
+
+
+def test_width_of_the_hubbard_poles_of_a_finite_system():
+    """A finite system has no continuum, so a width gamma_c of its
+    conduction orbitals, a substrate, is what gives the Hubbard poles a
+    width, from the resolvent of the conduction electrons. In the middle
+    of a long open chain it is the one of the periodic chain with the same
+    gamma_c, since the ends are many decay lengths v/gamma_c away."""
+    from pyqula.kondotk.rotorspectrum import hubbard_widths
+    t, gc, E = 0.8, 0.2, np.array([-1.0, 0.0, 0.7, 2.5])
+    g = geometry.chain().get_supercell(200)
+    g.dimensionality = 0
+    open_chain = AndersonLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
+    h0 = open_chain.get_mean_field_hamiltonian(U=0.0, V=t, T=T)
+    G0 = hubbard_widths(h0, h0._kondo_pairs, [100], 0.02, np.full(200, gc))[0]
+    h1 = chain().get_mean_field_hamiltonian(U=0.0, V=t, nk=NK, T=T)
+    G1 = hubbard_widths(h1, h1._kondo_pairs, [0], 0.005, np.full(1, gc),
+            span=(-3., 3.))[0]
+    assert np.allclose(G0(E), G1(E), rtol=2e-3), (G0(E), G1(E))
