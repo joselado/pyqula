@@ -530,11 +530,46 @@ and the new code back to back.
   and `tests/kondolattice/test_moment_spinchi_routes.py`. They have a
   fourth case now, a field that turns from site to site, which is on the
   general route (7 more tests).
+- **The pair sum is batched (11 December 2026).** The kernel of
+  `chitk/localspinchi.py` had been left out of the batched grid kernel of
+  `chi_grid_kernel.md`. It ran one Python loop over the energies for every
+  pair of a $k$ and a $k+q$, about 2 ms per pair of k-points whatever the
+  cell, which was 85% of the time of a small cell. Now the k-points are
+  diagonalized in batches with one `eigh` call, and for few operators
+  ($M^2\le4n_\omega$, with $M$ the columns of the response) the sum over
+  the pairs of states is one matrix product, $D^TY$ with
+  $D_{pw}=f_p/(d_p-\omega_w+i\delta)$ and $Y_{p,(ij)}=X_{pi}X^*_{pj}$, for
+  a whole batch of k-points. A large cell goes one k-point at a time, as
+  before, since there the sum over the pairs is the cost. The mesh of
+  `q=None` finds $k+q$ with an integer table instead of a search. And the
+  dressed moment response dresses the block $\chi^{+-}$ alone when $S_z$
+  is conserved (a degenerate state, or a field along $z$): the isotropic
+  vertex $2U$ between the three components acts on it as $U$, so the
+  $3N\times3N$ matrix and its four collinear blocks are not built. A
+  state that mixes the spins keeps the $3N$ route. Measured on one node,
+  one BLAS thread, 200 energies, before and after, in seconds: the Kondo
+  chain local at `nk=60` 5.80 and 0.03; the square lattice at one $q$,
+  `nk=40`, 2.69 and 0.04, and 10.32 and 0.04 in a field along $z$ with
+  $U'$; the square lattice local at `nk=20` 246 and 0.96, and 249 and 1.66
+  with $U'$; local at the default `nk=60` 139 after, and 153 with $U'$
+  (before: 81 times the `nk=20`, about 5.5 hours, not run); the cubic
+  lattice local at `nk=10` with $U'$ 10.1 after. A cell of 36 moments at
+  one $q$ (`nk=2`, 100 energies) 0.52 and 0.71, and 100 moments 28.6 and
+  29.6, so a large cell gains nothing and loses nothing beyond the noise
+  of the node: its cost is the product of the pairs with the operators,
+  which was already one BLAS call per energy. The numbers agree with the
+  old kernel to $3\times10^{-13}$ on these cases and to $3\times10^{-14}$
+  on 33 cases of every route (degenerate, field along $z$, tilted field,
+  Rashba, finite temperature, a 24-site flake). The test of the block
+  dressing against the $3N$ route, with a $U'(q)$ that is a complex
+  Hermitian matrix, is in `tests/kondolattice/test_moment_spinchi_routes.py`.
 - **The binned local response of `q=None` is not built.** The local
   response contracts every pair of a $k$ and a $q$ of the mesh at every
-  energy, so its cost grows as $n_k^{2d}$. From the 7.4 s at `nk=8` on the
-  square Kondo lattice (200 energies) this is about 5 minutes at `nk=20`
-  and about 6 hours at the default `nk=60` (extrapolated, not run). A route
+  energy, so its cost grows as $n_k^{2d}$. With the batched pair sum of
+  the entry above the square Kondo lattice (200 energies) takes 1 s at
+  `nk=20` and 2.3 minutes at the default `nk=60`, where it took 4 minutes
+  and about 5.5 hours. The cubic lattice takes 10 s at `nk=10`, so about
+  11 minutes at `nk=20` and days at `nk=60` (extrapolated, not run). A route
   through the local spectral matrices on an energy grid scales as $n_k^d$,
   but it is not the same calculation with a faster loop. It covers only
   the bare response, since the dressed one needs every $q$ on its own. It
@@ -543,14 +578,14 @@ and the new code back to back.
   2 x 2 in spin, per pair of sites and per bin, which is 5 GB for 200
   moments and 2000 bins. So it is a new option of the public calls, and it waits for a
   case that needs it: the bare local response of a 2D or 3D lattice with a
-  small cell on a mesh beyond about `nk=20`. What changed now is only the
-  text: the docstrings and the guide say that the cost of `q=None` grows as
-  the square of the number of k-points. The default `nk=60` of
-  `get_moment_spinchi` stays (decided 30 November 2026): it is the default
-  of the whole spin-response family, whose `q=None` calls have the same
-  cost, a smaller one would change every call with a `q` and still cost
-  minutes in 2D and about a day in 3D, and the cause is the pair loop,
-  whose repair is the binned route above.
+  small cell on a mesh beyond about `nk=60` in 2D and `nk=20` in 3D, since
+  the batched pair sum. The docstrings and the guide say that the cost of
+  `q=None` grows as the square of the number of k-points. The default
+  `nk=60` of `get_moment_spinchi` stays (decided 30 November 2026): it is
+  the default of the whole spin-response family, whose `q=None` calls have
+  the same cost. In 2D it is now minutes; in 3D it is still out of reach,
+  and the repair there is the binned route above or the time route of
+  `qtci_response_functions.md`.
 - **The modulation of the 36-site example keeps its origin off the
   symmetry points.** The guide points to this example for a cell of 36
   inequivalent sites, and the numbers above belong to this origin. Run

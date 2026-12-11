@@ -72,3 +72,29 @@ def test_bare_moment_response_is_the_combination_of_the_spin_blocks(hsquare,
     ref = chi[:, x, x] + chi[:, y, y] - 1j*chi[:, x, y] + 1j*chi[:, y, x]
     assert np.max(np.abs(ref)) > 0.01
     assert np.allclose(out, ref, atol=1e-12)
+
+
+def test_transverse_block_is_dressed_alone_when_sz_is_conserved(hsquare):
+    """In a field along z the Hamiltonian conserves S_z, so chi^{+-} is a
+    block of the response on its own and the exchange 2U between the spin
+    components dresses it as U, one 2 x 2 matrix per energy. It must be
+    the S^+ S^- part of the response of the three components of the two
+    moments dressed with 2U, here with a residual interaction that is a
+    matrix between the moments and depends on q."""
+    from pyqula.chitk import localspinchi
+    from pyqula.kondotk import momentchi
+    h = hsquare.copy()
+    h.add_zeeman([0., 0., 0.2])
+    assert localspinchi.raising_channel_closes(h)
+    def U(q):
+        t = 0.3*np.exp(2j*np.pi*q[0])
+        return -0.8*np.array([[1.0, t], [np.conj(t), 0.6]])
+    fsites = [fi for (ci, fi) in h._kondo_pairs]
+    q = [0.25, 0.5, 0.]
+    kw = dict(q=q, energies=np.linspace(0., 5., 6), nk=3, delta=0.1, T=0.05)
+    out = h.get_moment_spinchi(U=U, **kw)[1]
+    chi = localspinchi.bare_spin_chi(h, sites=fsites, **kw)[1]
+    ref = momentchi._moment_response(chi, q, U, 2)
+    bare = h.get_moment_spinchi(**kw)[1]
+    assert np.max(np.abs(ref - bare)) > 0.01 # the dressing does something
+    assert np.allclose(out, ref, atol=1e-12)

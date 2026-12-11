@@ -80,6 +80,8 @@ from .chiAB import DEGENERATE_TOL, PAIR_TOL
 # entries of the matrix elements held at once, which bounds the memory of
 # the contraction to about 16 bytes times this
 _CHUNK_ENTRIES = 2**24
+# entries of the Bloch matrices diagonalized in one call, about 64 MB
+_BATCH_ENTRIES = 2**22
 
 
 def is_spin_degenerate(h, tol=1e-10):
@@ -119,35 +121,73 @@ def _site_list(sites, n):
 def _pair_factors(e1, e2, T, delta):
     """The Lindhard factor and energy difference of every pair of a state
     of energy e1 (at k) and one of energy e2 (at k+q), as
-    chitk.chiAB.lindhard_pair gives them for one pair."""
+    chitk.chiAB.lindhard_pair gives them for one pair. e1 and e2 hold the
+    states in their last index, and a batch of k-points before it."""
     beta = 1./T
     o1, o2 = expit(-beta*e1), expit(-beta*e2) # Fermi occupations
-    de = e1[:, None] - e2[None, :]
-    fac = (o1[:, None] - o2[None, :]) + 0j
+    de = e1[..., :, None] - e2[..., None, :]
+    fac = (o1[..., :, None] - o2[..., None, :]) + 0j
     degenerate = np.abs(de) < DEGENERATE_TOL
     fp = -beta*o1*(1. - o1) # derivative of the Fermi function
-    fac = np.where(degenerate, 1j*delta*fp[:, None], fac)
+    fac = np.where(degenerate, 1j*delta*fp[..., :, None], fac)
     de = np.where(degenerate, 0., de)
     return fac, de
 
 
 def _accumulate(out, X, fac, de, energies, delta, scale=1.):
     """Add to out[w] the contraction of the matrix elements X, of shape
-    (n1,n2,M), over the pairs whose factor is not negligible. A pair whose
+    (...,M) with one entry of fac and de for each of the leading indices,
+    over the pairs whose factor is not negligible. A pair whose
     factor is exactly zero (two states with the same occupation, or a
     degenerate pair, whose factor i delta f'(e) vanishes at delta=0)
     contributes nothing at any delta, so it is dropped also at delta=0,
     where a frequency equal to its energy difference would otherwise give
-    0/0."""
+    0/0.
+
+    With few operators, M^2 up to a few times the number of energies, the
+    products X_i X_j^* of every pair are formed once and every energy
+    comes from one matrix product, as in chitk.gridchi. A loop over the
+    energies would spend its time in the calls and not in the sum there:
+    2 ms per k-point for 200 energies on a cell of one site. With many
+    operators that array would be the large one, and each energy is one
+    matrix product of the pairs instead."""
     # as the kernels of chitk.chiAB, plus the pairs of zero factor
     keep = (np.abs(fac) >= PAIR_TOL*delta) & (fac != 0)
     if not np.any(keep): return
     Xs = X[keep] # (pairs, M)
     Xc = Xs.conj()
-    XT = Xs.T
     f, d = scale*fac[keep], de[keep]
-    for w in range(len(energies)):
+    m, nw = Xs.shape[1], len(energies)
+    if m*m <= 4*nw: # few operators
+        step = max(1, _CHUNK_ENTRIES//max(nw, m*m))
+        for p in range(0, len(f), step):
+            sl = slice(p, p + step)
+            D = f[sl, None]/(d[sl, None] - energies[None, :] + 1j*delta)
+            Y = (Xs[sl, :, None]*Xc[sl, None, :]).reshape(-1, m*m)
+            out += (D.T@Y).reshape(nw, m, m)
+        return
+    XT = Xs.T
+    for w in range(nw):
         out[w] += (XT*(f/(d - energies[w] + 1j*delta)))@Xc
+
+
+def _pair_chunks(nk, n1, entries):
+    """Slices (of the k-points, of the states at k) that cover the pairs
+    of a batch of nk k-points with n1 states at k, where one state at k
+    brings `entries` matrix elements: whole k-points, as many as fit
+    _BATCH_ENTRIES and at least one, while a k-point fits _CHUNK_ENTRIES,
+    and blocks of the states of one k-point when it does not. So a small
+    cell goes many k-points at a time, and a large one a k-point at a
+    time, since there the sum over the pairs is the cost and a larger
+    batch only takes more memory"""
+    rows = max(1, _CHUNK_ENTRIES//entries)
+    if rows >= n1:
+        step = max(1, (_BATCH_ENTRIES//entries)//n1)
+        for i in range(0, nk, step): yield slice(i, i + step), slice(None)
+    else:
+        for k in range(nk):
+            for i in range(0, n1, rows):
+                yield slice(k, k + 1), slice(i, i + rows)
 
 
 def _conserves_sz(h, tol=1e-10):
@@ -227,10 +267,12 @@ def _route(h): return _route_frame(h)[0]
 
 
 def _to_frame(m, U):
-    """The matrix m with the spin of every site in the frame of U"""
-    n = m.shape[0]//2
-    return np.einsum("sa,iajb,bt->isjt", U.conj().T, m.reshape(n, 2, n, 2),
-                     U).reshape(2*n, 2*n)
+    """The matrix m, or a batch of them, with the spin of every site in
+    the frame of U"""
+    n = m.shape[-1]//2
+    return np.einsum("sa,...iajb,bt->...isjt", U.conj().T,
+                     m.reshape(m.shape[:-2] + (n, 2, n, 2)), U
+                     ).reshape(m.shape)
 
 
 def _to_lab(chi, R):
@@ -250,63 +292,74 @@ def _raising_part(chi):
     return chi[:, x, x] + chi[:, y, y] - 1j*chi[:, x, y] + 1j*chi[:, y, x]
 
 
-def _bands(hk, k, route, sites, frame=None):
-    """The Bloch states at k that a route needs, as a list of (energies,
-    amplitudes on the given sites): the bands of one spin for the
-    degenerate route and of the up and the down spin for the collinear
-    one, with amplitudes of shape (state, site), and the full states for
-    the spinful one, with amplitudes of shape (state, site, spin). With a
-    frame (see _frame) the Bloch matrix is taken to it first."""
-    m = np.asarray(algebra.todense(hk(k)))
+def _k_step(h):
+    """k-points whose Bloch matrices are diagonalized in one call"""
+    return max(1, _BATCH_ENTRIES//h.intra.shape[0]**2)
+
+
+def _bands(hk, ks, route, sites, frame=None):
+    """The Bloch states at the k-points ks that a route needs, as a list
+    of (energies, amplitudes on the given sites), with the k-point as the
+    first index of both: the bands of one spin for the degenerate route
+    and of the up and the down spin for the collinear one, with amplitudes
+    of shape (k, state, site), and the full states for the spinful one,
+    with amplitudes of shape (k, state, site, spin). With a frame (see
+    _frame) the Bloch matrices are taken to it first. The k-points are
+    diagonalized in one call."""
+    m = np.array([np.asarray(algebra.todense(hk(k))) for k in ks],
+                 dtype=np.complex128)
     if frame is not None: m = _to_frame(m, frame[0])
     if route == _SPINFUL:
-        e, u = algebra.eigh(m)
-        n = m.shape[0]//2
-        return [(e, np.asarray(u).T.reshape(2*n, n, 2)[:, sites])]
-    if route == _DEGENERATE: blocks = [m[0::2, 0::2]]
-    else: blocks = [m[0::2, 0::2], m[1::2, 1::2]]
+        e, u = np.linalg.eigh(m)
+        n = m.shape[-1]//2
+        u = np.swapaxes(u, 1, 2).reshape(len(m), 2*n, n, 2)
+        return [(e, u[:, :, sites])]
+    if route == _DEGENERATE: blocks = [m[:, 0::2, 0::2]]
+    else: blocks = [m[:, 0::2, 0::2], m[:, 1::2, 1::2]]
     out = []
     for b in blocks:
-        e, u = algebra.eigh(b)
-        out.append((e, np.asarray(u).T[:, sites]))
+        e, u = np.linalg.eigh(b)
+        out.append((e, np.swapaxes(u, 1, 2)[:, :, sites]))
     return out
 
 
 def _add_product(out, b1, b2, energies, delta, T, scale):
     """Add to out[w] the contraction of X = conj(u1(i)) u2(i), site by
     site, over the pairs of a state of b1 = (e1, u1) at k and a state of
-    b2 = (e2, u2) at k+q, with amplitudes of shape (state, site)"""
+    b2 = (e2, u2) at k+q, for a batch of k-points, with amplitudes of
+    shape (k, state, site)"""
     (e1, u1), (e2, u2) = b1, b2
     fac, de = _pair_factors(e1, e2, T, delta)
     u1c = np.conj(u1)
-    step = max(1, _CHUNK_ENTRIES//(len(e2)*u1.shape[1]))
-    for i in range(0, len(e1), step): # blocks of the states at k
-        X = u1c[i:i+step, None, :]*u2[None, :, :]
-        _accumulate(out, X, fac[i:i+step], de[i:i+step], energies, delta,
+    for sk, s1 in _pair_chunks(u1.shape[0], u1.shape[1],
+                               u2.shape[1]*u1.shape[2]):
+        X = u1c[sk, s1][:, :, None, :]*u2[sk][:, None, :, :]
+        _accumulate(out, X, fac[sk, s1], de[sk, s1], energies, delta,
                     scale=scale)
 
 
 def _add_spinful(out, b1, b2, energies, delta, T, raising=False):
     """Add to out[w] the full (Sx,Sy,Sz) contraction over the pairs of a
-    state of b1 at k and a state of b2 at k+q, with amplitudes of shape
-    (state, site, spin), or with raising=True the contraction of
-    S^+ = Sx + i Sy alone, whose matrix element is conj(u_up) u_down"""
+    state of b1 at k and a state of b2 at k+q, for a batch of k-points,
+    with amplitudes of shape (k, state, site, spin), or with raising=True
+    the contraction of S^+ = Sx + i Sy alone, whose matrix element is
+    conj(u_up) u_down"""
     (e1, u1), (e2, u2) = b1, b2
     fac, de = _pair_factors(e1, e2, T, delta)
     u1c = np.conj(u1)
     ncol = 1 if raising else 3
-    step = max(1, _CHUNK_ENTRIES//(len(e2)*ncol*u1.shape[1]))
-    for i in range(0, len(e1), step): # blocks of the states at k
-        c = u1c[i:i+step]
-        ud = c[:, None, :, 0]*u2[None, :, :, 1]
+    for sk, s1 in _pair_chunks(u1.shape[0], u1.shape[1],
+                               u2.shape[1]*ncol*u1.shape[2]):
+        c, v = u1c[sk, s1][:, :, None], u2[sk][:, None]
+        ud = c[..., 0]*v[..., 1]
         if raising: X = ud # S^+ of every site
         else:
-            uu = c[:, None, :, 0]*u2[None, :, :, 0]
-            du = c[:, None, :, 1]*u2[None, :, :, 0]
-            dd = c[:, None, :, 1]*u2[None, :, :, 1]
+            uu = c[..., 0]*v[..., 0]
+            du = c[..., 1]*v[..., 0]
+            dd = c[..., 1]*v[..., 1]
             X = np.concatenate([(ud + du)/2., 1j*(du - ud)/2.,
-                                (uu - dd)/2.], axis=2) # Sx, Sy, Sz
-        _accumulate(out, X, fac[i:i+step], de[i:i+step], energies, delta)
+                                (uu - dd)/2.], axis=-1) # Sx, Sy, Sz
+        _accumulate(out, X, fac[sk, s1], de[sk, s1], energies, delta)
 
 
 def _zeros(route, ne, m, raising=False):
@@ -323,7 +376,8 @@ def _zeros(route, ne, m, raising=False):
 
 def _add_k(acc, route, b1, b2, energies, delta, T, raising=False):
     """Add to the bubble acc of a route the pairs of the states b1 at k
-    and b2 at k+q, see _bands. With raising=True only chi^{+-} is built:
+    and b2 at k+q, for a batch of k-points, see _bands. With raising=True
+    only chi^{+-} is built:
     twice chi^zz on the degenerate route and C^ud on the collinear one."""
     if route == _DEGENERATE:
         # two spin species, each with (1/2)^2 from the two spin operators
@@ -365,14 +419,16 @@ def _spin_matrix(route, acc, m, frame=None):
 def _bubble_at_q(h, route, q, energies, nk, delta, T, sites, raising=False,
                  frame=None):
     """The bubble of a route at the momentum q, a running sum over the
-    k-mesh, see _zeros, in the spin frame given (see _frame)"""
+    k-mesh, batch by batch, see _zeros, in the spin frame given (see
+    _frame)"""
     hk = h.get_hk_gen()
-    ks = h.geometry.get_kmesh(nk=nk)
+    ks = np.array(h.geometry.get_kmesh(nk=nk), dtype=np.float64)
     acc = _zeros(route, len(energies), len(sites), raising)
-    for k in ks:
-        k = np.array(k)
-        _add_k(acc, route, _bands(hk, k, route, sites, frame),
-               _bands(hk, k + q, route, sites, frame), energies, delta, T,
+    step = _k_step(h)
+    for i in range(0, len(ks), step):
+        kb = ks[i:i+step]
+        _add_k(acc, route, _bands(hk, kb, route, sites, frame),
+               _bands(hk, kb + q, route, sites, frame), energies, delta, T,
                raising)
     acc /= len(ks)
     return acc
@@ -389,15 +445,22 @@ def _bubbles_on_mesh(h, route, energies, nk, delta, T, sites,
     ks = np.array(h.geometry.get_kmesh(nk=nk), dtype=np.float64)
     N = np.ones(3, dtype=int) # points of the mesh in each direction
     dim = h.geometry.dimensionality
-    if dim > 0: N[:dim] = nk_per_direction(nk, dim)
-    def point(k): return tuple(np.round(k*N).astype(int) % N)
-    index = {point(k): i for i, k in enumerate(ks)}
-    bands = [_bands(hk, k, route, sites, frame) for k in ks]
-    for q in ks:
+    if dim > 0 and len(ks) > 1: N[:dim] = nk_per_direction(nk, dim)
+    # the mesh is k = n/N, and its point n is found from one integer
+    n = np.round(ks*N).astype(int) % N
+    def key(n): return (n[:, 0]*N[1] + n[:, 1])*N[2] + n[:, 2]
+    index = np.empty(len(ks), dtype=int)
+    index[key(n)] = np.arange(len(ks))
+    step = _k_step(h)
+    parts = [_bands(hk, ks[i:i+step], route, sites, frame)
+             for i in range(0, len(ks), step)]
+    bands = [tuple(np.concatenate([p[b][c] for p in parts]) for c in (0, 1))
+             for b in range(len(parts[0]))]
+    for iq, q in enumerate(ks):
+        kq = index[key((n + n[iq]) % N)] # the point of the mesh that k+q is
         acc = _zeros(route, len(energies), len(sites), raising)
-        for (k, b1) in zip(ks, bands):
-            _add_k(acc, route, b1, bands[index[point(k + q)]], energies,
-                   delta, T, raising)
+        _add_k(acc, route, bands, [(e[kq], u[kq]) for (e, u) in bands],
+               energies, delta, T, raising)
         acc /= len(ks)
         yield q, acc
 
@@ -462,6 +525,35 @@ def bare_spin_chi_on_mesh(h, energies=np.linspace(-3.0, 3.0, 100), nk=60,
         yield q, _spin_matrix(route, acc, len(sites), frame)
 
 
+def raising_channel_closes(h):
+    """True if h conserves S_z in the basis it is written in: it is the
+    same for the two spins, or it depends on the spin along z alone. Then
+    S^+ takes an up state to a down one and nothing else, so chi^{+-} is a
+    block of the response on its own, and a vertex W that is the same for
+    the three spin components and has nothing between them dresses that
+    block alone, as W/2: with S^+ = Sx + i Sy the operators (S^+, S^-) are
+    T (Sx, Sy) with T T^dag = 2, so the vertex between them is W/2."""
+    route, frame = _route_frame(h)
+    return route != _SPINFUL and frame is None
+
+
+def bare_raising_chi_on_mesh(h, energies=np.linspace(-3.0, 3.0, 100), nk=60,
+                             delta=0.1, T=None, sites=None):
+    """Yield (q, chi^{+-}) for every q of the k-mesh, with chi^{+-} the bare
+    transverse response of bare_raising_chi at q, for a caller that dresses
+    each q on its own before the average of the local response. Every point
+    of the mesh is diagonalized once (module docstring). The arguments are
+    those of bare_spin_chi."""
+    energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
+    raising = frame is None
+    for q, acc in _bubbles_on_mesh(h, route, energies, nk, delta, T, sites,
+                                   raising=raising, frame=frame):
+        if raising: yield q, acc
+        else:
+            yield q, _raising_part(_spin_matrix(route, acc, len(sites),
+                                                frame))
+
+
 def bare_raising_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
                      delta=0.1, T=None, sites=None):
     """Return (energies,chi): the bare transverse response
@@ -473,18 +565,17 @@ def bare_raising_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
     bare_spin_chi. In a rotated spin frame (see _frame) S^+ of the lab is
     not the matrix element of one pair of spins, so the four blocks of the
     collinear route are built and combined after the rotation back."""
-    energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
-    raising = frame is None
     if q is None: # the local response
         acc, nq = 0., 0
-        for qi, a in _bubbles_on_mesh(h, route, energies, nk, delta, T,
-                                      sites, raising=raising, frame=frame):
+        for qi, a in bare_raising_chi_on_mesh(h, energies=energies, nk=nk,
+                                              delta=delta, T=T, sites=sites):
             acc = acc + a
             nq += 1
-        acc = acc/nq
-    else:
-        acc = _bubble_at_q(h, route, np.array(q, dtype=np.float64), energies,
-                           nk, delta, T, sites, raising=raising, frame=frame)
+        return np.atleast_1d(np.asarray(energies, dtype=np.float64)), acc/nq
+    energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
+    raising = frame is None
+    acc = _bubble_at_q(h, route, np.array(q, dtype=np.float64), energies,
+                       nk, delta, T, sites, raising=raising, frame=frame)
     if raising: return energies, acc
     return energies, _raising_part(_spin_matrix(route, acc, len(sites),
                                                 frame))

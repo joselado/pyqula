@@ -145,7 +145,8 @@ already reached once.
 - [`unfolding.md`](unfolding.md): `operator="unfold"` in every mode, and the KPM unfolding.
   Repaired. Open: an MPO route on 10^7 sites. Read its user-visible changes.
 - [`spinon_response.md`](spinon_response.md): the dynamical spin response of the spinon mean
-  field, for about 200 sites. Open: the default `nk=60` with `q=None` in 2D, and the
+  field, for about 200 sites, and the batched pair sum of 11 December 2026 (the local
+  response of a small cell 100 to 250 times faster). Open: `q=None` in 3D, and the
   extensions in "Not built" (constraint projection, Z2 ansatz, Schwinger bosons).
 - [`kondo_tunneling.md`](kondo_tunneling.md): tunneling spectra with a Kondo peak, spinon and
   Kondo lattice. Built. Open: the spinon Kondo-Heisenberg loop, the potential term.

@@ -121,16 +121,29 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
     if U is None: # the bare response needs the matrix elements of S^+ alone
         return localspinchi.bare_raising_chi(h, q=q, energies=energies,
                 nk=nk, delta=delta, T=T, sites=fsites)
-    if q is None: # the local response, every q dressed on its own
-        out, nq = 0., 0
-        for qi, chi in localspinchi.bare_spin_chi_on_mesh(h,
-                energies=energies, nk=nk, delta=delta, T=T, sites=fsites):
-            out = out + _moment_response(chi, qi, U, len(fsites))
-            nq += 1
-        return energies, out/nq
-    chi = localspinchi.bare_spin_chi(h, q=q, energies=energies, nk=nk,
-            delta=delta, T=T, sites=fsites)[1] # (energies, 3nf, 3nf)
-    return energies, _moment_response(chi, q, U, len(fsites))
+    nf = len(fsites)
+    args = dict(energies=energies, nk=nk, delta=delta, T=T, sites=fsites)
+    if localspinchi.raising_channel_closes(h):
+        # S_z is conserved, so chi^{+-} is a block of the response on its
+        # own, and the exchange 2U between the spin components dresses it
+        # as U: one nf x nf matrix per energy instead of a 3nf x 3nf one
+        def dress(chi, qi):
+            return localspinchi._dyson(chi, _residual_at_q(U, qi, nf))
+        if q is not None:
+            return energies, dress(localspinchi.bare_raising_chi(h, q=q,
+                    **args)[1], q)
+        bubbles = localspinchi.bare_raising_chi_on_mesh(h, **args)
+    else: # the three spin components of every moment
+        def dress(chi, qi): return _moment_response(chi, qi, U, nf)
+        if q is not None:
+            return energies, dress(localspinchi.bare_spin_chi(h, q=q,
+                    **args)[1], q)
+        bubbles = localspinchi.bare_spin_chi_on_mesh(h, **args)
+    out, nq = 0., 0 # the local response, every q dressed on its own
+    for qi, chi in bubbles:
+        out = out + dress(chi, qi)
+        nq += 1
+    return energies, out/nq
 
 
 def _moment_response(chi, q, U, nf):

@@ -30,10 +30,12 @@ sums up what it repaired, decided and left.
    product per energy (a9ef8020), and the plain mesh mean far from the axis was measured
    and declined (Fable, 30 November), since a contour that mixes it with the tetrahedra
    loses the cancellation around the contour. `bug_audit_7.md`, `qtci_dos_green.md`.
-4. (was item 7) `get_moment_spinchi` at its default nk=60 with `q=None` takes about 6
-   hours in 2D, by extrapolation. The default stays, decided on 30 November 2026: it is
-   the default of the whole spin-response family (`chiAB`, `spin_chi`, `bare_spin_chi`),
-   and nk=20 would still take 5 minutes in 2D and about a day in 3D. The repair is the
+4. (was item 7) `get_moment_spinchi` at its default nk=60 with `q=None` took about 6
+   hours in 2D, by extrapolation. Since the batched pair sum of 11 December 2026 it takes
+   2.3 minutes there (measured, square Kondo lattice, 200 energies), and 1 s at nk=20.
+   What is left is 3D: 10 s at nk=10, so about 11 minutes at nk=20 and days at nk=60. The
+   default stays, decided on 30 November 2026: it is the default of the whole
+   spin-response family (`chiAB`, `spin_chi`, `bare_spin_chi`). The repair in 3D is the
    binned local response, not built until a calculation needs it. `bug_audit_7.md`,
    `spinon_response.md`. A form in time without bins, which also covers the dressed
    response, is planned in `qtci_response_functions.md`, stages 1 and 2.
