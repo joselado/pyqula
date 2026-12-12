@@ -160,7 +160,8 @@ NEWTON_STEPS = 1000 # most steps of hold_occupations for one set of fields
 ACCELERATION_DEPTH = 5 # the past iterations of the Anderson acceleration of
            # the fields V and lam, 0 for plain linear mixing
 HESSIAN_ELEMENTS = 2**22 # most entries <a|n_f,m|b> of one block of
-           # constraint_hessian, 64 MB; it holds three blocks at once
+           # constraint_hessian, 64 MB; it holds two blocks at once, the
+           # block and its product with the f rows, which is not larger
 
 
 def constraint_levels(f, ks, forb, lam):
@@ -258,28 +259,35 @@ def constraint_hessian(levels, mu, T):
         k, a, b = np.nonzero(same)
         L[k, a, b] = 0.5*(docc[k, a] + docc[k, b])
         # the response of the moment m' to the level of m,
-        # sum_ab L_ab <a|n_f,m|b> <b|n_f,m'|a>, as matrix products of the
-        # <a|n_f,m|b> of blocks of moments and k-points, each block holding
-        # at most HESSIAN_ELEMENTS of them
+        # sum_ab L_ab <a|n_f,m|b> <b|n_f,m'|a>. With W_m the two f rows of
+        # the eigenvectors on the moment m, <a|n_f,m|b> = (W_m^dag W_m)_ab,
+        # so the sum is the trace of W_m' (L o <n_f,m>) W_m'^dag. The
+        # matrix L o <a|n_f,m|b> of a block of moments and k-points, at
+        # most HESSIAN_ELEMENTS entries, is built once, multiplied by the f
+        # rows of every moment m' from the block on (the Hessian is
+        # symmetric) and contracted row by row with them
         n = wf.shape[2]
-        w = wf.reshape(len(es), nm, 2, n)
         mb = max(1, min(nm, HESSIAN_ELEMENTS//(n*n))) # moments per block
         kb = max(1, HESSIAN_ELEMENTS//(mb*n*n)) # k-points per block
-        def proj(k0, m0): # <a|n_f,m|b> of a block, (moment, k, a, b)
-            wk = np.swapaxes(w[k0:k0+kb, m0:m0+mb], 0, 1)
-            return np.swapaxes(wk.conj(), 2, 3)@wk
         for k0 in range(0, len(es), kb):
-            Lk = L[k0:k0+kb][None]
+            R = wf[k0:k0+kb] # the f rows, (k, 2 moments, n)
+            Rc = R.conj()
+            Lk = L[k0:k0+kb]
             for m0 in range(0, nm, mb):
-                P = proj(k0, m0)
-                Q = (Lk*P).reshape(len(P), -1)
-                for m1 in range(0, nm, mb):
-                    P1 = P if m1 == m0 else proj(k0, m1)
-                    hess[m1:m1+len(P1), m0:m0+len(P)] += \
-                            (P1.reshape(len(P1), -1).conj()@Q.T).real
+                W = R[:, 2*m0:2*(m0+mb)] # this block, (moment, k, 2, n)
+                W = np.swapaxes(W.reshape(len(R), -1, 2, n), 0, 1)
+                Q = np.swapaxes(W.conj(), 2, 3)@W # <a|n_f,m|b>
+                Q *= Lk
+                G = R[:, 2*m0:]@Q # (moment, k, f rows from m0, n)
+                g = np.einsum("mkrb,krb->mr", G, Rc[:, 2*m0:])
+                del G, Q
+                g = g.real.reshape(len(W), nm - m0, 2).sum(axis=2)
+                hess[m0:nm, m0:m0+len(W)] += g.T
         hess[:nm, nm] -= np.einsum("kma,ka->m", _f_weight(wf), docc)
         hess[nm, nm] += np.sum(docc)
     hess /= nk
+    # the moments below the diagonal were built, the ones above it mirror them
+    hess[:nm, :nm] = np.tril(hess[:nm, :nm]) + np.tril(hess[:nm, :nm], -1).T
     hess[nm, :nm] = hess[:nm, nm]
     return hess
 
