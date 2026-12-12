@@ -265,6 +265,33 @@ by the maintainer's choice. On the second branch it is still to be read.
     bands from the golden rule", "The dynamical slave rotor, tried and not built" and
     "What is left".
 
+27. (no old number, 12 December 2026, requested by a user project) A dispersive Hubbard
+    band in `AndersonLatticeHamiltonian`. The symptom, measured by the user project on an
+    open Anderson chain with an odd hybridization, U of a few times the hybridization and
+    one hole: in matrix-product states the removal weight of an interior f orbital is
+    one broad band that starts just below the Fermi level and runs down past -U/2, with
+    a third to a half of it within a fraction of the hybridization of E_F. The
+    single-site rotor puts the same weight in one hump at about -U/3, plus the
+    quasiparticle peak at E_F, and the centroids of the two agree within about 20%. So
+    the centroid is roughly right and the width is missing: `ff_incoherent` does not
+    depend on k, meaning that an empty or doubly occupied f orbital does not propagate,
+    and the golden-rule width of entry 25 broadens it in place without moving its top
+    edge. What is asked: the spatial rotor correlations of Sec. IV of
+    arXiv:cond-mat/0404334 (to be checked against the TeX), a rotor propagator
+    G_X(k, i nu) with a dispersion, and the f Green function as the convolution
+    G_f(k, w) = sum_q G_s(k - q) G_X(q) instead of the local product. In an Anderson
+    lattice the rotor dispersion comes from two terms: the f hopping (`tff`), which gives
+    a rotor hopping of order tff <s^dag s>, and the hybridization, which gives none at
+    first order but a nonlocal rotor self-energy at second order through the conduction
+    electrons, of order t^2 G_c G_s between two f orbitals. When tff is small the second
+    is the one that matters, so the item is not done with the first alone. Gates: U = 0,
+    the atomic limit, the sum rule of A_ff, the present result when the rotor dispersion
+    is switched off, and the Hubbard model limit of the paper. The benchmark is an open
+    Anderson chain against matrix-product states (dmrgpy, `submode="TASK"` or the sector
+    spectral function) at two values of U: the top edge, the centroid and the width of
+    the lower Hubbard band of an interior orbital, in real space and, on a ring, in k.
+    The user project gives no parameters on purpose; the benchmark is generic.
+
 ## Pending decisions
 
 One: the default frequency grids of the pair route that go below zero (entry 14), which
