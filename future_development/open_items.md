@@ -254,12 +254,16 @@ by the maintainer's choice. On the second branch it is still to be read.
     covers the test the report proposed. Reported by a user project.
 
 25. (no old number, 11 December 2026) The Hubbard bands of the Anderson lattice
-    (`AndersonLatticeHamiltonian`, built the same day) are as narrow as the heavy band,
-    the limit of the single-site slave rotor, and the conduction electron does not see
-    them. The dynamical slave rotor of arXiv:cond-mat/0206571, tried as a DMFT solver on
-    the night of 11 December 2026, gives their width and shows them in c but loses the
-    heavy band, so it was not built. `anderson_lattice.md`, "The dynamical slave rotor,
-    tried and not built" and "What is left".
+    (`AndersonLatticeHamiltonian`, built the same day): the single-site slave rotor makes
+    them as narrow as the heavy band, so since the night of the same day every Hubbard
+    pole takes the width of the golden rule at its energy, the decay into the conduction
+    electrons, a Lorentzian whose tails cross the Fermi level. What is left: the width
+    is that of one orbital in the bare band, with no shift of the peaks, and the
+    conduction electron does not see the Hubbard bands. The dynamical slave rotor of
+    arXiv:cond-mat/0206571, tried as a DMFT solver the same night, gives both but loses
+    the heavy band, so it was not built. `anderson_lattice.md`, "The width of the Hubbard
+    bands from the golden rule", "The dynamical slave rotor, tried and not built" and
+    "What is left".
 
 ## Pending decisions
 

@@ -19,8 +19,10 @@ spinon bands go to those of the Kondo lattice mean field with
 J = 8 t^2/U, and in the atomic limit the spectrum is the exact one. A
 slave-boson saddle point of Kotliar and Ruckenstein gives the heavy band
 but no Hubbard bands, and the Hubbard-I approximation gives the Hubbard
-bands without a Kondo resonance; this mean field has both, at the cost of
-Hubbard bands whose width is the one of the heavy band (see
+bands without a Kondo resonance; this mean field has both. Its Hubbard
+bands alone would be as narrow as the heavy band, so the spectral
+function gives every Hubbard pole the width of the golden rule, the decay
+of an empty or doubly occupied orbital into the conduction electrons (see
 kondotk/rotorspectrum.py). See scftk/andersonlattice.py for the equations
 of the loop."""
 import numpy as np
