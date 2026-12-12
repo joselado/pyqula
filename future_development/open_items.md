@@ -291,6 +291,30 @@ by the maintainer's choice. On the second branch it is still to be read.
     spectral function) at two values of U: the top edge, the centroid and the width of
     the lower Hubbard band of an interior orbital, in real space and, on a ring, in k.
     The user project gives no parameters on purpose; the benchmark is generic.
+    Tried on 12 December 2026 as a prototype and not built. The rotor propagator
+    G = [D^-1 - lam' - K(z)]^-1, with D the local propagator of the exact rotor, K the
+    coupling of the f hopping and the Lindhard function of second order, and lam' the
+    multiplier of the sum rule, passes the gates (it is Eq. GX of the paper for free
+    rotors). It was run against exact diagonalization of rings of 6 and open chains of 6
+    and 7, with the onsite and the odd hybridization. In k on a ring of 6 at half filling
+    the static couplings give a dispersion of the right sign. They recover 6 to 21% of what
+    the centroid misses between k=0 and k=pi, tff chi alone 58% and 38%, and the full K(z)
+    19 to 48%. The centroid at each k gets closer only at U=5. In the spectrum of one
+    orbital, which is the symptom, the static couplings change the width by under 0.01,
+    since they are at most 0.04 to 0.21 against a line width of 1.3 to 1.8. The nonlocal
+    K(z) alone is not causal. The full K(z) changes one orbital only through its local
+    blocks, the dynamical rotor of entry 25 with a constraint. It is closer in the top
+    edge and farther in the width. The symptom is there on the generic chain. At U=3 the
+    exact weight is one band from -0.45 down. At U=5 it has a peak of 25% at -0.43, 21%
+    between -0.5 and -2.7, and 52% below -3. The mean field has little between its
+    quasiparticle and its Hubbard band, at most 7% at U=5. What could be built is the
+    static form as a keyword of the spectral function, for the dispersion in k; its
+    periodic form was not prototyped. The reference with
+    matrix-product states (dmrgpy, `submode="TASK"`, its pure Python backend) was run
+    on open chains of 10 and 12 sites: at half filling the exact top edge, centroid and
+    width of the chain of 7 are those of the longer chains to 0.01. Open: that reference
+    with one hole at U=5, which is not converged at bond dimension 96. `anderson_lattice.md`, "The
+    dispersive Hubbard band, tried and not built".
 
 28. (no old number, 12 December 2026, requested by a user project) The dynamical spin
     correlator of the slave-rotor Anderson lattice. `AndersonLatticeHamiltonian` has only
@@ -319,6 +343,22 @@ by the maintainer's choice. On the second branch it is still to be read.
     S_zz(i, w) of an open Anderson chain with one hole against matrix-product states
     (dmrgpy `submode="TASK"`), in particular the zero-energy weight of each site and the
     first spin excitation. As in entry 27, no parameters of the user project are given.
+    Built on 12 December 2026 as `h2.get_moment_spinchi()` of `AndersonLatticeHamiltonian`
+    (`kondotk/spinonchi.py`): chi^zz and chi^{+-} of the f orbitals, the conduction
+    orbitals and the cross terms, chi_ii(w) of a cluster and chi(q, w) in 1D to 3D, the
+    widths with Z gamma_f on the spinon (exact for a flat bath, with digamma functions),
+    the Curie weight apart, and the RPA dressing of chi^{+-} of the f orbitals through
+    `momentchi`. The J of the large-U limit is 8t^2/U in the convention of the Kondo loop,
+    as the entry says. The gates of U=0, of the trend 1/U at large U and of the sum rule
+    pass. The atomic limit does not give a free spin 1/2: it gives the Curie weight 1/8
+    and not 1/4, a property of the mean field, whose constraint holds on average, so the
+    spinon level has the four states of two independent spins. Against exact
+    diagonalization of open chains of 4 to 7 sites with one hole the mean field is off in
+    three ways: the local moment of an f orbital is 0.125 against 0.19 to 0.22; the exact free moment of the hole sits in the middle of the chain, the mean
+    field puts it nearer the ends with 4 times less weight; and the first spin excitation
+    is about half of the exact one. What is left: longer chains, since dmrgpy agrees with
+    the exact result at 6 sites but took 8.5 minutes per orbital on this machine.
+    `anderson_lattice.md`, "The spin susceptibility".
 
 ## Pending decisions
 

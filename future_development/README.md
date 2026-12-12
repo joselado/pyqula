@@ -158,11 +158,16 @@ already reached once.
   11 December 2026. Built. Open: the width in the loop, the Newton search for `fermi=`, the held
   chemical potential with a small field that does not decay in a gap.
 - [`anderson_lattice.md`](anderson_lattice.md): the Anderson lattice with Hubbard bands, the
-  single-site slave rotor of arXiv:cond-mat/0404334, 11 December 2026. Built; holds J = 8t^2/U,
-  the f hopping, the golden-rule width of the Hubbard bands, the speed of the loop and the
-  acceleration of the Kondo loop, shared with it. Tried
-  and not built: the dynamical slave rotor. Open: the shift of the Hubbard bands by the
-  lattice, the Hubbard bands in the conduction electron.
+  single-site slave rotor of arXiv:cond-mat/0404334, 11 December 2026. Built; holds J =
+  8t^2/U, the f hopping, the golden-rule width of the Hubbard bands, the speed of the loop and
+  the acceleration of the Kondo loop, shared with it, and the dynamical spin correlator of the
+  spinons (12 December 2026). Tried and not built: the dynamical slave rotor, and the
+  dispersive Hubbard band from a rotor propagator with couplings between the orbitals (12
+  December 2026, against exact diagonalization: 6 to 21% of the missing dispersion in k on a
+  ring of 6, nothing in the spectrum of one orbital). Open: the shift of the Hubbard bands by the lattice, the Hubbard
+  bands in the conduction electron, the weight between the quasiparticle and the Hubbard band,
+  which the exact spectrum of a chain has, and the factor 2 of the local moment and of the
+  Curie weight, lost by the constraint on average.
 - [`paired_parton_vmc.md`](paired_parton_vmc.md): paired parton trial states of the bosonic
   FCI, arXiv:2504.20139. Assessed, not built: the method is a VMC sampler.
 - [`composite_fermion_fci.md`](composite_fermion_fci.md): composite fermions of an FCI, four

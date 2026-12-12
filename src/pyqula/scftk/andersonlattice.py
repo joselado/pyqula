@@ -707,9 +707,11 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
                 "from this seed, and the loop goes to X = 0, the atomic limit, "
                 "the state of free moments with only the Hubbard bands. That "
                 "state is the solution of the seed mf=(0, 0); a lower T, a "
-                "larger hybridization or a smaller U gives the hybridized one, "
-                "and in a finite system the spacing of the levels near the "
-                "Fermi energy must be below the Kondo scale" % (largest, size))
+                "larger hybridization or a smaller U gives the hybridized one. "
+                "A finite system with one orbital per conduction site decays "
+                "at about the same T as the periodic one, even with a level spacing "
+                "far above T, so the periodic system at the same T tells "
+                "whether the field should survive" % (largest, size))
     if not miss < search:
         scf.held_by = "multipliers"
         scf.multipliers_error = miss

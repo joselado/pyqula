@@ -384,8 +384,11 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
         or a doubly occupied orbital decays through either spin, so every
         pole of G_inc has the half width 2 gamma_f plus the width from the
         conduction electrons at its energy (hubbard_widths), on top of
-        delta. gamma_c broadens the conduction electrons of the coherent
-        part, and the bath of that width.
+        delta. This is the half width 2 Gamma of the atomic peaks of the
+        Anderson impurity, Gamma = pi rho V^2 the half width at U=0
+        (arXiv:1302.3334, Sec. on the single-impurity problem). gamma_c
+        broadens the conduction electrons of the coherent part, and the
+        bath of that width.
 
     Returns (ks, energies, out), out a dictionary of arrays of shape
     (number of k-points, number of energies), one more leading index when
@@ -426,7 +429,9 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
                 dtype=float)
     # the Hubbard poles take 2 gamma_f from the bath under the orbital, an
     # empty or a doubly occupied orbital decaying through either spin, and
-    # the width from the conduction electrons (hubbard_widths)
+    # the width from the conduction electrons (hubbard_widths); an exact
+    # diagonalization of one orbital in a bath gives the ratio 2.02 to the
+    # width at U=0
     inc = incoherent_poles(h, pairs, sites, degenerate, 2.0*gamma,
             delta=delta, gamma_c=gc)
     hkgen = h.get_hk_gen()
