@@ -302,7 +302,17 @@ same V to 1e-8, energies to 1e-11 (3.5e-7 on a square lattice that did not conve
 763 -> 18 with a complex seed, 62 -> 10 with a form factor, 74 -> 9 on the doped open
 chain, 223 -> 139 on the open p-wave chain, 206 -> 16 on a field that decays to a small
 value, 7212 -> 138 on the ring (100 s -> about 2 s) and 89 -> 4 on the ring with a held
-number. All 70 tests of `tests/kondolattice` pass.
+number. All 70 tests of `tests/kondolattice` pass. A second read on Opus found the
+logic right (convergence is judged on the returned state, so no false fixed point is
+reported, and depth 0 is the old update bit for bit) and three things that were changed:
+the one more step that the loop takes once converged is the linear one again, since an
+accelerated step there could lose the convergence; with a held number lam takes its
+linear step, which leaves it where the Newton search put it; and the comments. Since
+Anderson acceleration converges also to fixed points that are unstable for linear
+mixing, the two states of the docstring were run again with and without it: the
+periodic chain with J=3 and 0.7 electrons held (mu = -1.325416, the same energy to
+1e-10, 65 -> 10 iterations) and the open p-wave chain of 6 at 4 electrons (mu = -1.4100,
+a field of 0.173 on the end moments, 982 -> 19 iterations), the same states.
 
 ## The chemical potential with decoupled orbitals
 

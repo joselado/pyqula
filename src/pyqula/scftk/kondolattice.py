@@ -794,7 +794,8 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         (see filling for the oscillation recorded when the loop was
         built; emulated on open chains of 6 and 10 moments it converged
         in 1600 to 2800 iterations, or not in 4000, where this loop
-        takes 200 to 500).
+        took 200 to 500 with linear mixing of V, and takes 9 to 140 with
+        the acceleration of the fields).
 
         The mu found is the fermi of the returned Hamiltonian, and
         conduction_electrons of the result is the number. The state is
@@ -914,7 +915,9 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         every iteration, never approaching 1, when T=1e-7 was tried here.
         Scaling the step by T below keeps the effective gain ~mix
         regardless of T, restoring the stability the plain update has in
-        the RVB case. The converged Hamiltonian keeps T and nk, as
+        the RVB case. The step is then accelerated with the fields
+        (scftk/fieldacceleration.py), with lam kept within T of its
+        linear step. The converged Hamiltonian keeps T and nk, as
         h.temperature and h.nk like the other mean-field loops, so its
         density matrix and its filling are read at the T of the loop
         (densitymatrix.default_smearing) and n_f read from it is the
@@ -1105,20 +1108,24 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     # The update is linear mixing of x = (V, lam) towards
     # F(x) = (-J A, lam + 4 T (n_f - Q)) (see T's docstring above), and it
     # goes through the Anderson acceleration of scftk/fieldacceleration.py
-    # with mix as its damping, with each field V kept within half of its
-    # linear step, so that a seed keeps its phase and a field that decays
-    # decays as before, and each lam within T of its linear step, the
-    # window where n_f responds to it. With a held number lam comes from
-    # the search of the multipliers, n_f = Q, and only V is accelerated.
+    # with mix as its damping: each field V stays within half of the size
+    # of its linearly mixed value, so that a seed keeps its phase and a
+    # field that decays still decays, and each lam within T of its linear
+    # step, the window where n_f responds to it at a fixed chemical
+    # potential. With a held number lam comes from the search of the
+    # multipliers, n_f = Q, so it takes the linear step, which leaves it
+    # where the search put it, and only V is accelerated.
     nv = len(V)
     accelerate = FieldAcceleration(mix, np.ones(2*nv + len(lam)),
             ACCELERATION_DEPTH, parts=[[i, nv + i] for i in range(nv)],
             bounds=np.concatenate([np.full(2*nv, np.inf),
-                np.full(len(lam), T)])) # lam within T of its linear step
+                np.full(len(lam), T if nc0 is None else 0.0)]))
+
+    def linear(V, lam, A, nfocc):
+        return (1 - mix)*V + mix*(-Jg*A), lam + 4*mix*T*(nfocc[0] - Q)
 
     def update(V, lam, A, nfocc):
-        if ACCELERATION_DEPTH == 0:
-            return (1 - mix)*V + mix*(-Jg*A), lam + 4*mix*T*(nfocc[0] - Q)
+        if ACCELERATION_DEPTH == 0: return linear(V, lam, A, nfocc)
         target = -Jg*A
         x = accelerate(np.concatenate([V.real, V.imag, lam]),
                 np.concatenate([target.real, target.imag,
@@ -1132,15 +1139,14 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         lam, mu, miss = multipliers(V, lam, mu)
         h, A, nfocc = evaluate(V, lam, mu)
         diff = residual(V, A, nfocc)
-        Vnew, lamnew = update(V, lam, A, nfocc)
-        if diff < maxerror:
-            V, lam = Vnew, lamnew
+        if diff < maxerror: # one more step, the linear one, as it was
+            V, lam = linear(V, lam, A, nfocc)
             lam, mu, miss = multipliers(V, lam, mu)
             h, A, nfocc = evaluate(V, lam, mu)
             err = residual(V, A, nfocc)
             return pack(h, V, lam, mu, nfocc, miss < maxerror
                     and err < maxerror, ite, err, miss)
-        V, lam = Vnew, lamnew
+        V, lam = update(V, lam, A, nfocc)
         # without the multipliers that hold the number there is no state
         # to iterate on
         if not miss < maxerror or (maxiter is not None and ite >= maxiter):
