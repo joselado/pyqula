@@ -104,3 +104,19 @@ class AndersonLatticeHamiltonian(Hamiltonian):
         width of the orbitals)."""
         from .kondotk import rotorspectrum
         return rotorspectrum.rotor_spectral_function(self, **kwargs)
+
+    def get_moment_spinchi(self, **kwargs):
+        """Dynamical spin susceptibility of a converged slave-rotor mean
+        field, the bubble of the spinons and the conduction electrons:
+        the spin of the f orbital is the one of its spinon, so it is not
+        suppressed by Z. Call it on the Hamiltonian returned by
+        get_mean_field_hamiltonian. Returns (energies, chi): chi^{+-} or
+        chi^zz between the f orbitals, the conduction orbitals or both,
+        one matrix per energy, with the zero-frequency weight of a free
+        moment as a Lorentzian of width delta; curie=True returns
+        (energies, chi, C), with that Curie weight C apart. T is the one of
+        the loop by default. See kondotk.spinonchi.spinon_spinchi for the
+        keywords (q, energies, component, orbitals, site, U, nk, delta, T,
+        gamma_c, gamma_f, curie)."""
+        from .kondotk import spinonchi
+        return spinonchi.spinon_spinchi(self, **kwargs)

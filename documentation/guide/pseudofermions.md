@@ -1533,3 +1533,97 @@ the whole geometry, such as a Rashba coupling, also reaches the f orbitals.
 A term for the conduction electrons goes into `hc`. See
 `examples/kondolattice/anderson_hubbard_bands/main.py` for a runnable
 version.
+
+### Spin susceptibility of the Anderson lattice
+
+We will now see the spin response of the Anderson lattice, which inelastic
+neutron scattering and spin-polarized STM measure. The rotor carries only
+the charge, and the spin is carried by the spinon,
+
+$$
+\vec S_f=\tfrac12 f^\dagger\vec\sigma f=\tfrac12 s^\dagger\vec\sigma s ,
+$$
+
+since $e^{i\theta}e^{-i\theta}=1$. So the spin susceptibility is the bubble
+of the spinons and the conduction electrons of the mean field, the same
+bubble as for the Kondo lattice above, with the hybridization $tX^*$ already
+in the bands. It has no factor $Z$. This is the difference with the f
+spectral function: an orbital with $Z=0$ has no heavy band, but it keeps
+its spin, a free moment.
+
+A free moment has its weight at zero frequency. With an odd number of
+electrons in a finite system, one spinon level holds one fermion, and its
+two spin states are degenerate. `h2.get_moment_spinchi()` puts this
+weight in $\chi$ as a peak of width `delta` at zero frequency, so $\chi(0)$
+is the isothermal static response. With `curie=True` it returns the weight
+apart, as the Curie weight $C$, the weight of a $\delta(\omega)$ in the spin
+correlation function, and $\chi$ does not hold it. The isothermal static
+response is then $\chi(0)-C/T$, the Curie term of the moment, and $C$ is
+the weight that a metallic substrate would screen. Two levels of the same
+momentum closer than the smaller of `delta` and `T` count as degenerate,
+for instance all the levels of a finite system. $C$ is the weight of a
+free moment in a finite system, and at $q=0$ the one of the total spin. In
+the local response of a periodic metal it is a weight of order $1/N_k$
+from the k-mesh, not a free moment, and that response is the isothermal
+one only with `delta` well below `T` and `nk` large enough that the
+spacing of the levels at the Fermi level is below `delta`.
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.andersonlattice import AndersonLatticeHamiltonian
+
+g = geometry.chain().get_supercell(6) # an open chain of 6 sites
+g.dimensionality = 0
+h = AndersonLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
+h2 = h.get_mean_field_hamiltonian(U=4.0, V=1.0, electrons=11, T=5e-3)
+(es, chi, curie) = h2.get_moment_spinchi(component="zz", orbitals="f",
+        energies=np.linspace(0., 3., 601), delta=0.02, curie=True)
+np.diag(curie)       # the Curie weight of every f orbital
+chi[:, 2, 2].imag/np.pi   # S_zz(w) of the third f orbital, w > 0
+```
+
+With one hole the Curie weight is $0.001$ on the two end orbitals, $0.0074$
+on the next ones and $0.0046$ in the middle. So in the mean field the free
+moment of the hole sits mostly on the second and fifth orbitals. In the
+exact ground state of this chain it sits in the middle, with the weight
+$0.047$ on the third and fourth orbitals and $0.004$ on the second and
+fifth. The inelastic weight of each
+orbital below $\omega=3$ is between $0.10$ and $0.12$, in the spin flips
+between the spinon levels. `component="+-"` gives the transverse response, with
+$S^+$ on the first index as in the Kondo lattice, which is twice `"zz"`
+without a magnetic field. `orbitals="c"` gives the conduction orbitals,
+and `orbitals="both"` gives both, the f orbitals first, so the cross terms
+are the blocks between them.
+
+Two things of the mean field matter for a comparison. The constraint of
+the spinons holds on average, so a free orbital has the four states of two
+independent spins. Its Curie weight is $1/8$ for $S_{zz}$, half of the
+$1/4$ of a free spin one half. And the spinon can be doubly occupied, so the
+local moment $\langle S_z^2\rangle$ is about $1/8$ also with a
+hybridization, while the exact one is about $0.2$ at $U=4$ and goes to
+$1/4$ at large $U$. The lowest spin excitation of the exact chain is also
+about twice the spacing of the spinon levels at the Fermi level.
+
+The keywords are `q`, `energies`, `nk` and `delta` as for
+`get_moment_spinchi` of the Kondo lattice, without `hybridization_scale`,
+since here the hybridization comes from the rotor, plus:
+
+- `component`: `"+-"` or `"zz"`.
+- `orbitals`: `"f"`, `"c"` or `"both"`.
+- `site`: one moment or a list of them, all by default.
+- `T`: the temperature of the occupations, the one of the loop by default
+  (in the Kondo lattice it is `delta` by default).
+- `gamma_c`, `gamma_f`: the widths of the conduction and of the f
+  orbitals, as in `h2.get_composite_spectral_function()`. The spinon takes
+  $Z\gamma_f$. A width below the smaller of `delta` and `T` is not
+  resolved, and the level counts as without width. A larger width has no
+  Curie weight: its moment becomes a peak of width about $Z\gamma_f$ at
+  zero frequency, which needs `delta` well below $Z\gamma_f$.
+- `curie`: return the Curie weight apart, `False` by default.
+- `U`: the residual interaction $U'(q)$ of the Kondo lattice, for
+  `component="+-"` and `orbitals="f"`, without widths. It raises an error
+  when $1-U\chi(q,0)$ is not positive, where the mean field is unstable.
+
+See `examples/kondolattice/anderson_spinchi/main.py` for a runnable
+version.

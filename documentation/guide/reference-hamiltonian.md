@@ -2576,6 +2576,24 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
   f electron, `"ff_incoherent"` for its Hubbard bands, the same at every
   k, and `"cf"`. It works in any dimensionality; a finite system has one
   k-point
+- `h2.get_moment_spinchi(q=None,energies=...,component="+-",orbitals="f",site=None,U=None,nk=60,delta=0.05,T=None,gamma_c=0.0,gamma_f=0.0,curie=False)`:
+  dynamical spin susceptibility, the bubble of the spinons and the
+  conduction electrons. The spin of the f orbital is the spin of its
+  spinon, so it is not suppressed by $Z$. `component` is `"+-"`, with
+  $S^+$ on the first index as in the Kondo lattice, or `"zz"`; `orbitals`
+  is `"f"`, `"c"` or `"both"`, the f orbitals first. `T` is the
+  temperature of the loop by default, not `delta` as in the Kondo
+  lattice, and there is no `hybridization_scale`. `gamma_c`, `gamma_f`
+  are the widths of `get_composite_spectral_function`, the spinon taking
+  $Z\gamma_f$. `U` is the residual interaction of the Kondo lattice, for
+  `"+-"` of the f orbitals only, and it raises an error where
+  $1-U\chi(q,0)$ is not positive. Returns `(energies,chi)`, one matrix per
+  energy, with the zero-frequency weight of a free moment as a peak of
+  width `delta`, so $\chi(0)$ is the isothermal static response. With
+  `curie=True` it returns `(energies,chi,C)`, the Curie weight $C$ apart;
+  the isothermal static response is then $\chi(0)-C/T$. Levels of one
+  momentum closer than the smaller of `delta` and `T` count as degenerate. It works in any
+  dimensionality; a finite system ignores `q`
 
 ## GrapheneGeometry(g)
 A `Geometry` for graphene multilayers `g` (bilayer, twisted bilayer,
