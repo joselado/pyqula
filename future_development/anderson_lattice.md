@@ -255,6 +255,26 @@ pole is a Lorentzian of the width at its center, so the f spectral function inte
 to one with tails outside the band: 0.980 in a window of +-30 at U=2.5, V=1, where the
 peaks are at the edge of the band and their widths large.
 
+The tails cross the Fermi level. On a chain with a small Z the integral of A_ff below mu falls a few percent below n_f/2
+with the width, and the incoherent f weight near the Fermi level becomes larger than the
+one of the heavy band. The
+decision went to Fable again, which kept the full Lorentzians: the phase-space argument
+gives the decay rate at the pole and not the weight at w, and the tail of the lower
+Hubbard band above E_F is addition weight, the admixture of the empty orbital and a
+conduction electron in the ground state. To second order in the hybridization
+A_f(w) = (Gamma(w)/2 pi)(a^2 + b^2 + ab), a = 1/(w - E_LHB), b = 1/(E_UHB - w), continuous
+at E_F. An exact diagonalization of one orbital in a bath of six levels, with Gamma about 0.15 U,
+gives the f weight at the two bath levels next to the Fermi level: a^2 + b^2 + ab matches
+it to 1% at small v, the two full Lorentzians of the code are 17 and 32% below it, and a
+line cut at E_F makes a step of a factor 4 at the Fermi level. So the cut is worse, and the full Lorentzians are 20 to 30% off with no
+step. What is given up: the occupied weight of the broadened spectrum is not n_f/2. In
+the exact check the true n_f/2 is 0.4893 against 0.4805 of the two Lorentzians, so about half of the occupied weight that the chain loses is real, the valence admixture that the mean
+field does not have, and half is the overshoot of the Lorentzians. The tail near E_F is a smooth background, a few times below the peak of the heavy band,
+so a comparison near E_F reads heights at the heavy band, not window integrals.  The identity that the poles keep at any
+width, sum res = 2(1 - Z) and sum res n_F(E) = (1 - Z) n_f, holds to 1e-7 and is the test. Open: poles in the hybridization function of the bare band, sum_p res_p/(z - E_p -
+Delta(z)), whose sum rules are exact and whose tails follow Gamma(w), but whose real part
+moves the poles and makes bound states at 1D band edges, of order 1 in the example.
+
 The Hubbard bands in c, not built: with a local f propagator, the coherent pole plus the
 Hubbard poles with positive weights, G_cc = [w - H_c(k) - T_k^dag gtilde_f T_k]^-1 is
 causal and normalized by construction, and with no Hubbard weight it is the mean field.

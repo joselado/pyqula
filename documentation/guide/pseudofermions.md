@@ -1478,15 +1478,20 @@ Hubbard band outside the conduction band stays sharp, and in a finite
 system, which has no continuum, so does every Hubbard band. This holds
 when $\Gamma$ is small against $U$, and it leaves out how the other
 orbitals change the conduction electrons. Each pole is a Lorentzian, so
-the spectral function still integrates to one, with tails outside the
-band. A width `gamma_f` of the f orbital, a metallic substrate under it,
-gives the heavy band the width $Z\gamma_f$ and the Hubbard bands
-$2\gamma_f$, for the same reason. The conduction electron does not see the
-Hubbard bands at this level, since it couples only to the spinons. And as
-for the Kondo lattice, there is a threshold at finite temperature: at
-large $U$ and small $t$ the Kondo temperature falls below `T`, $X$ decays
-to zero and the loop raises an error. With `mf=(0., 0.)` the loop gives
-that atomic state directly, with the Hubbard bands and no heavy band.
+the spectral function still integrates to one, with tails outside the band
+and across the Fermi level. The tail of the lower Hubbard band above the
+Fermi level is real, an empty orbital with a conduction electron mixed
+into the ground state, so the f weight below the Fermi level is a bit less
+than $n_f/2$, and close to the Fermi level the heavy band sits on a smooth
+background of the Hubbard bands. A width `gamma_f` of the f orbital, a
+metallic substrate under it, gives the heavy band the width $Z\gamma_f$
+and the Hubbard bands $2\gamma_f$, for the same reason. The conduction
+electron does not see the Hubbard bands at this level, since it couples
+only to the spinons. And as for the Kondo lattice, there is a threshold at
+finite temperature: at large $U$ and small $t$ the Kondo temperature falls
+below `T`, $X$ decays to zero and the loop raises an error. With `mf=(0.,
+0.)` the loop gives that atomic state directly, with the Hubbard bands and
+no heavy band.
 
 The keywords are:
 

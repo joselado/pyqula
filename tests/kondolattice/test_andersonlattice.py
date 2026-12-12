@@ -218,3 +218,20 @@ def test_width_of_the_hubbard_poles_of_a_finite_system():
     G1 = hubbard_widths(h1, h1._kondo_pairs, [0], 0.005, np.full(1, gc),
             span=(-3., 3.))[0]
     assert np.allclose(G0(E), G1(E), rtol=2e-3), (G0(E), G1(E))
+
+
+def test_residues_of_the_hubbard_poles():
+    """The poles of the Hubbard bands carry the weight of the f electron
+    that is not in the heavy band, 1 - Z per spin, and their occupied part,
+    the removal of an electron with its spinon below the Fermi level, is
+    (1 - Z) n_f: an identity of the residues that holds at any T and does
+    not depend on the width of the poles."""
+    from scipy.special import expit
+    from pyqula.kondotk.rotorspectrum import incoherent_poles
+    h2 = chain().get_mean_field_hamiltonian(U=4.0, V=0.8, nk=40, T=0.02,
+            electrons=1.9, tol=1e-10) # Z of the poles is the one to tol
+    p, r = incoherent_poles(h2, h2._kondo_pairs, [0], True, np.zeros(1))[0]
+    Z, nf = h2.quasiparticle_weight[0], h2.f_occupation[0]
+    assert abs(np.sum(r.real) - 2*(1 - Z)) < 1e-8
+    assert abs(np.sum(r.real*expit(-p.real/h2.temperature)) - (1 - Z)*nf) \
+            < 1e-8
