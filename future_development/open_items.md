@@ -292,6 +292,34 @@ by the maintainer's choice. On the second branch it is still to be read.
     the lower Hubbard band of an interior orbital, in real space and, on a ring, in k.
     The user project gives no parameters on purpose; the benchmark is generic.
 
+28. (no old number, 12 December 2026, requested by a user project) The dynamical spin
+    correlator of the slave-rotor Anderson lattice. `AndersonLatticeHamiltonian` has only
+    the spectral function; `KondoLatticeHamiltonian.get_moment_spinchi()` is the
+    pseudofermion version and has no counterpart here. In the slave rotor the spin is
+    carried by the spinons alone, S_f = s^dag sigma s / 2, since the rotor carries the
+    charge, so the spin response of the f orbitals is the bubble of the spinon
+    propagators of the converged mean field, with the hopping and hybridization already
+    renormalized by X. It is not suppressed by Z, unlike A_ff: a decoupled orbital (Z = 0)
+    keeps a free moment. What is asked:
+    - `get_spinchi()` (or a name that follows `get_moment_spinchi`) for the f orbitals,
+      the conduction orbitals and the cross terms, chi^{zz} and chi^{-+}, in the sign
+      convention of the spin responses of the library.
+    - The site-resolved local response chi_ii(w) of a finite cluster (0D, an open chain),
+      which is the use case, as well as chi(q, w) in 1D to 3D.
+    - The widths `gamma_c` and `gamma_f` of `rotor_spectral_function`, the spinon taking
+      Z gamma_f, so that a response with a bath is consistent with the spectral function.
+    - The zero-frequency weight of a degenerate spinon level (an odd number of electrons,
+      a decoupled orbital), returned apart as a Curie weight rather than hidden in delta,
+      since that weight is the free moment a substrate would screen.
+    - The RPA dressing with a residual interaction U'(q), as in `momentchi.py`, optional.
+    Gates: U = 0, where X = 1 and the result must equal `chitk.localspinchi` of the bare
+    Hamiltonian; large U, where the spinon bands go to those of the Kondo lattice mean
+    field with J = 8t^2/U and the response must go to `get_moment_spinchi()`; the atomic
+    limit, a free spin 1/2; the local sum rule. Benchmark: the site-resolved
+    S_zz(i, w) of an open Anderson chain with one hole against matrix-product states
+    (dmrgpy `submode="TASK"`), in particular the zero-energy weight of each site and the
+    first spin excitation. As in entry 27, no parameters of the user project are given.
+
 ## Pending decisions
 
 One: the default frequency grids of the pair route that go below zero (entry 14), which
