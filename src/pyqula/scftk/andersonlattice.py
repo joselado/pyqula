@@ -89,6 +89,7 @@ from .kondolattice import field_residual, constraint_levels, \
         band_grand_potential, onsite_bonds, function_bonds, _minus, \
         free_moments, _f_weight, DAMP_MIN, NEWTON_STEPS
 from ..kondotk.rotor import rotor_state
+from .fieldacceleration import FieldAcceleration
 from ..multihopping import MultiHopping
 
 
@@ -98,70 +99,6 @@ DECAY = 1e-2 # a loop that stops with every X below DECAY times the largest
            # last 10 iterations, reports a field that decays
 ACCELERATION_DEPTH = 5 # the past iterations of the Anderson acceleration of
            # the fields X and A, 0 for plain linear mixing
-
-
-class FieldAcceleration():
-    """Anderson acceleration (Walker and Ni, SIAM J. Numer. Anal. 49, 1715)
-    of the fixed point x = F(x) of the fields, with the depth of the module
-    constant ACCELERATION_DEPTH and the linear mixing mix as its damping:
-
-        x' = x + mix g - (dX + mix dG) gamma ,  g = F(x) - x ,
-
-    with dX and dG the differences of the last iterates and residuals, and
-    gamma the least squares solution of dG gamma = g. With no past iterates
-    it is linear mixing. The past is dropped when the residual grows by more
-    than RESTART, since the secants taken across a jump fit neither side.
-    scale divides every component, so that X and A count the same in the
-    least squares.
-
-    X = 0 is a fixed point of every moment, the atomic limit, also where it
-    is unstable, and a secant step can land on it: from a seed X = 1 the
-    first iterates fall fast towards a small Z, and their line crosses
-    zero. A step can also turn the phase of X, which is a gauge, so that a
-    seed would not keep its phase. So for a moment whose X moves away from
-    the linear mixing x + mix g by more than half of the size of the
-    latter, X and A take the linear mixing, and the other moments keep the
-    accelerated step: every X keeps at least half of the size of its
-    linear step and turns its phase by less than 30 degrees. A field that
-    decays towards X = 0 then decays as with linear mixing, and the loop
-    reports it (see DECAY), while the moments that do not decay are still
-    accelerated (an open chain where some orbitals decouple).
-
-    parts: for every moment of X, the indices of its components in the
-    vector, the two of X and the two of A."""
-    RESTART = 4.0
-
-    def __init__(self, mix, scale, parts=None):
-        self.mix, self.scale = mix, scale
-        self.parts = parts
-        self.xs, self.gs = [], []
-
-    def __call__(self, x, fx):
-        new = self.step(x, fx)
-        if self.parts is not None and len(self.parts):
-            linear = x + self.mix*(fx - x)
-            X = lambda v: v[self.parts[:, 0]] + 1j*v[self.parts[:, 1]]
-            far = np.abs(X(new) - X(linear)) > 0.5*np.abs(X(linear))
-            out = self.parts[far].ravel()
-            new[out] = linear[out]
-        return new
-
-    def step(self, x, fx):
-        x, g = x/self.scale, (fx - x)/self.scale
-        if len(self.gs) and np.linalg.norm(g) > \
-                self.RESTART*np.linalg.norm(self.gs[-1]):
-            self.xs, self.gs = [], []
-        self.xs.append(x)
-        self.gs.append(g)
-        self.xs = self.xs[-(ACCELERATION_DEPTH + 1):]
-        self.gs = self.gs[-(ACCELERATION_DEPTH + 1):]
-        new = x + self.mix*g
-        if len(self.gs) > 1:
-            dX = np.diff(np.array(self.xs), axis=0).T
-            dG = np.diff(np.array(self.gs), axis=0).T
-            gamma = np.linalg.lstsq(dG, g, rcond=1e-10)[0]
-            new = new - (dX + self.mix*dG)@gamma
-        return new*self.scale
 
 
 class AndersonLatticeSCF():
@@ -690,7 +627,8 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     scale = np.concatenate([np.ones(2*np.count_nonzero(sel)),
         np.full(2*nm, amax if amax > 0.0 else 1.0)])
     nsel = np.count_nonzero(sel)
-    accelerate = FieldAcceleration(mix, scale, parts=np.array([[i, nsel+i,
+    accelerate = FieldAcceleration(mix, scale, ACCELERATION_DEPTH,
+            parts=np.array([[i, nsel+i,
         2*nsel+m, 2*nsel+nm+m] for (i, m) in enumerate(np.nonzero(sel)[0])],
         dtype=int).reshape(-1, 4))
     largest = np.max(np.abs(X[sel]), initial=0.0) # the largest size of X

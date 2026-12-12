@@ -159,7 +159,8 @@ already reached once.
   chemical potential with a small field that does not decay in a gap.
 - [`anderson_lattice.md`](anderson_lattice.md): the Anderson lattice with Hubbard bands, the
   single-site slave rotor of arXiv:cond-mat/0404334, 11 December 2026. Built; holds J = 8t^2/U,
-  the f hopping, the golden-rule width of the Hubbard bands and the speed of the loop. Tried
+  the f hopping, the golden-rule width of the Hubbard bands, the speed of the loop and the
+  acceleration of the Kondo loop, shared with it. Tried
   and not built: the dynamical slave rotor. Open: the shift of the Hubbard bands by the
   lattice, the Hubbard bands in the conduction electron.
 - [`paired_parton_vmc.md`](paired_parton_vmc.md): paired parton trial states of the bosonic

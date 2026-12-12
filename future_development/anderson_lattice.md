@@ -285,6 +285,25 @@ the chain. So it is a different approximation for the whole spectral function, H
 plus the coherent pole, and its numbers move with the choices: the peak from 2.575 to
 2.30 and the f weight at |w| < 0.5 from 0.094 to 0.127 against Z=0.101 in a one-run check.
 
+## The Kondo loop, accelerated the same way
+
+A finite ring with two Kondo bonds per moment in the Kondo lattice mean field
+(`kondo_lattice_mean_field`, filling 0.5, T = 2e-3, mix 0.15) took 7212 iterations, 100 s, and 2161 at mix 0.5. Its
+update is linear mixing of x = (V, lam) towards F = (-J A, lam + 4 T (n_f - Q)), so the
+acceleration of the slave-rotor loop fits it, and the class moved to
+`scftk/fieldacceleration.py`, shared by the two loops. A first version took 5 iterations
+on the ring, but 8 tests of `tests/kondolattice` stopped at an error of 1: at a fixed
+chemical potential n_f is a Fermi function of lam, which saturates a few T away, and a
+secant step out of that window sees no slope and stays at n_f = 0 or 2. So each lam is
+kept within T of its linear step (a trust region, `bounds`), and each V within half of
+its linear step as in the slave-rotor loop. Against the version before, on 11 cases: the
+same V to 1e-8, energies to 1e-11 (3.5e-7 on a square lattice that did not converge in
+2000 iterations before and converges in 682 now), and iterations 80 -> 9 on the chain,
+763 -> 18 with a complex seed, 62 -> 10 with a form factor, 74 -> 9 on the doped open
+chain, 223 -> 139 on the open p-wave chain, 206 -> 16 on a field that decays to a small
+value, 7212 -> 138 on the ring (100 s -> about 2 s) and 89 -> 4 on the ring with a held
+number. All 70 tests of `tests/kondolattice` pass.
+
 ## The chemical potential with decoupled orbitals
 
 `free_placement` of the Kondo loop is carried over: with a held number, the moments

@@ -88,6 +88,7 @@ from .oldnames import mean_field_names, chemical_potential_names
 from .convergence import record_charge, check_charge, dm_charge
 
 from ..multihopping import MultiHopping
+from .fieldacceleration import FieldAcceleration
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization, \
         bloch_chunks
 
@@ -156,6 +157,8 @@ def band_grand_potential(es, T):
 DAMP_MIN = 1e-10 # smallest damping of the Newton step of hold_occupations,
            # in units of 1/T, the largest response of one level
 NEWTON_STEPS = 1000 # most steps of hold_occupations for one set of fields
+ACCELERATION_DEPTH = 5 # the past iterations of the Anderson acceleration of
+           # the fields V and lam, 0 for plain linear mixing
 HESSIAN_ELEMENTS = 2**22 # most entries <a|n_f,m|b> of one block of
            # constraint_hessian, 64 MB; it holds three blocks at once
 
@@ -1099,6 +1102,29 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
                 engine="exact")
         return check_charge(scf)
 
+    # The update is linear mixing of x = (V, lam) towards
+    # F(x) = (-J A, lam + 4 T (n_f - Q)) (see T's docstring above), and it
+    # goes through the Anderson acceleration of scftk/fieldacceleration.py
+    # with mix as its damping, with each field V kept within half of its
+    # linear step, so that a seed keeps its phase and a field that decays
+    # decays as before, and each lam within T of its linear step, the
+    # window where n_f responds to it. With a held number lam comes from
+    # the search of the multipliers, n_f = Q, and only V is accelerated.
+    nv = len(V)
+    accelerate = FieldAcceleration(mix, np.ones(2*nv + len(lam)),
+            ACCELERATION_DEPTH, parts=[[i, nv + i] for i in range(nv)],
+            bounds=np.concatenate([np.full(2*nv, np.inf),
+                np.full(len(lam), T)])) # lam within T of its linear step
+
+    def update(V, lam, A, nfocc):
+        if ACCELERATION_DEPTH == 0:
+            return (1 - mix)*V + mix*(-Jg*A), lam + 4*mix*T*(nfocc[0] - Q)
+        target = -Jg*A
+        x = accelerate(np.concatenate([V.real, V.imag, lam]),
+                np.concatenate([target.real, target.imag,
+                    lam + 4*T*(nfocc[0] - Q)]))
+        return x[:nv] + 1j*x[nv:2*nv], x[2*nv:]
+
     # the multipliers hold the occupations when the error that their
     # search reached, miss, is below the tol of the loop
     ite = 0
@@ -1106,8 +1132,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         lam, mu, miss = multipliers(V, lam, mu)
         h, A, nfocc = evaluate(V, lam, mu)
         diff = residual(V, A, nfocc)
-        Vnew = (1 - mix)*V + mix*(-Jg*A)
-        lamnew = lam + 4*mix*T*(nfocc[0] - Q) # see T's docstring above
+        Vnew, lamnew = update(V, lam, A, nfocc)
         if diff < maxerror:
             V, lam = Vnew, lamnew
             lam, mu, miss = multipliers(V, lam, mu)
