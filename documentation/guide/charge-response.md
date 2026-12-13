@@ -168,7 +168,11 @@ es = np.linspace(0.,2.,401)
 (es,chi) = h.get_chi(A=sx,B=sx,q=[0.02,0.,0.],energies=es,nk=2001,delta=0.02)
 ```
 
-By default $A=B$ is the identity, which gives the charge response above. Any
+By default $A=B$ is the identity, which gives the charge response above. For
+a Nambu Hamiltonian the charge is $\tau_z$ and not the identity, so there the
+default is $\tau_z$. Every response of a Nambu Hamiltonian comes with a
+factor $1/2$, because the sum over the Bogoliubov-de Gennes states counts
+each transition twice, once as an electron and once as a hole. Any
 operator of the [Operators](operators.md) page (spin, valley, sublattice,
 position, Nambu) can be used, which gives the corresponding susceptibility.
 Note that the operator `"sx"` is the Pauli matrix $\sigma_x$, without the

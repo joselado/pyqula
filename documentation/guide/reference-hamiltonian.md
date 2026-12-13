@@ -765,8 +765,8 @@ Optional arguments:
 - q=None: the momentum transfer. With `None` the response is averaged over
   all $\mathbf q$ of the mesh, the local response; use `q=[0.,0.,0.]` for
   the uniform response
-- A=None, B=None: the two operators (by default the identity, the charge
-  response)
+- A=None, B=None: the two operators (by default the charge response: the
+  identity, or $\tau_z$ with a factor $1/2$ for a Nambu Hamiltonian)
 - energies, delta, nk: energies, broadening (0.1 by default) and k-points
   per direction (60 by default)
 - broadening="lorentzian": `"lorentzian"` puts $\omega-i\delta$ in every

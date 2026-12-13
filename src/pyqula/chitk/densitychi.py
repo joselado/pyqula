@@ -2,12 +2,16 @@ import numpy as np
 
 # density (charge) RPA response functions, the density-density analog of
 # spinchi.py's spin-channel functions. The charge channel needs no special
-# operator: chi_AB_RPA's default (A=B=None -> identity, i.e. the per-site
-# total-number operator via chiAB's own site projectors, which sum both
-# spins -- see operators.index) already is the density-density response,
-# an N-dimensional (one entry per site) matrix -- NOT the 2N spin-orbital
-# one scftk.spinspin._build_density_v returns for Hartree-Fock
-# decoupling, so that helper cannot be reused as-is here; _density_v below
+# operator: chi_AB_RPA's default, A=B=None, already is the density-density
+# response. For a normal Hamiltonian chiAB_q takes the identity, i.e. the
+# per-site total-number operator via chiAB's own site projectors, which
+# sum both spins (see operators.index). For a Nambu Hamiltonian it takes
+# tau_z with a factor 1/2 (chiAB._nambu_factor), the charge of the BdG
+# basis; the RPA here then has no vertex for the pairing fluctuations, so
+# the dressed charge response of a superconductor is not conserving.
+# Either way the result is an N-dimensional (one entry per site) matrix,
+# NOT the 2N spin-orbital one scftk.spinspin._build_density_v returns for
+# Hartree-Fock decoupling, so that helper cannot be reused as-is here; _density_v below
 # builds the N-dimensional interaction the charge channel actually needs.
 
 
