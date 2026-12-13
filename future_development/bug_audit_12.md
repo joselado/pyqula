@@ -1896,8 +1896,17 @@ What each repair measured after the change:
   call with U=-2 given gives -0.65005. `get_spinchi_full` dresses with the recorded U on both
   sides. The maintainer decided on 13 December 2026 that the repair of the normal state comes
   next, with one vertex builder and the interaction read from the state.
-- `partial_eigh(k=1, which="nearest")` does not converge on a level split into copies 3e-8
-  apart, and `which="above"` with k=4 can raise on a metal; `get_gap` goes around both.
+- Fixed in 5b4bbc0f: `partial_eigh(k=1, which="nearest")` did not converge on a level split
+  into copies 3e-8 apart. The Krylov space of ARPACK had 4 vectors for one state, and a k that
+  cuts close copies leaves ARPACK at its machine precision without convergence. The space now has
+  at least 20 vectors, and ARPACK that does not converge in 300 restarts gets twice the states, up
+  to three times. Part of `which="above"` with k=4 is fixed in the same commit: a level just
+  below the shift, 1e-13 to 3e-10 of |m| away, made the check warn and return the states
+  unchecked, and the check now runs outside such levels. The raise of the record ("missed the
+  state at 1.80 twice") was not reproduced from the walk of `get_gap`; it came back only with a
+  level within 1e-15 of |m| of the moved shift, where rounding decides its side, and that limit
+  stays open (`krylov_eigensolver.md`, "Repaired after bug audit 12"). `get_gap` keeps its walk
+  of the shift.
 - Refreshed in a5e665d4 to d8d8a892: the guide and the notebooks quoted numbers the repairs move: the Berry values and figures of
   `documentation/guide/operators.md`, the default density of `get_chi` in
   `charge-response.md` and `reference-hamiltonian.md`, the warning of the disentanglement in

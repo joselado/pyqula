@@ -73,7 +73,9 @@ What went in, against the plan below.
   `k>=n-1` goes to the dense diagonalization.
 - **The settings.** ARPACK runs at `tol=0`, with `ncv=min(n,max(4k,2k+1))`
   (not `n-1`: at `k=n-2` that gives `ncv=k+1`, which `eigs` refuses) and
-  `maxiter=max(10000,10n)`. The factorization is ours, handed to ARPACK as
+  `maxiter=max(10000,10n)`. Since bug audit 12 the space has at least 20
+  vectors, and ARPACK that does not converge gets more states first (see
+  "Repaired after bug audit 12" below). The factorization is ours, handed to ARPACK as
   `OPinv`, and the check reuses it. A shift exactly on a level (a zero
   pivot, `RuntimeError: Factor is exactly singular`) is moved by `1e-12`
   and then `1e-9` times the norm, and only then raises. The zero level of
@@ -530,6 +532,82 @@ split was not measured.
 - The split of the time between the filter, the count and the host work
   after the refinement of the count.
 - Any comparison with EVSL or ChASE.
+
+## Repaired after bug audit 12: split levels and a level across the shift
+
+Bug audit 12 left two failures of the default path open (`leaves-3`): with
+k=1, "nearest" did not converge on a level split into copies 3e-8 apart,
+and "above" with k=4 raised on a metal. Both came from the honeycomb 3x3
+supercell with an onsite 0.3, spinless, n=18, during the walk of `get_gap`.
+
+- **A split level cut by k.** Near a point of symmetry, for instance a
+  k-point 1e-9 away from Gamma of a supercell, a level splits into copies
+  1e-8 apart. When k cuts the copies, ARPACK at `tol=0` must resolve one
+  copy from the others to machine precision, and a Krylov space grown from
+  one vector does that only after thousands of restarts, or never. Two
+  things made it worse. First, `ncv=max(4k,2k+1)` gave 4 vectors for one
+  state, below the floor of scipy itself (its `choose_ncv` is
+  `max(2k+1,20)`), and with 4 vectors the six copies of the case never
+  converged, while 6 vectors or more took 20 to 30 solves. Second, with
+  thirty copies (the triangular 6x6 supercell, spinful, 1e-9 away from
+  Gamma) a space of 20 vectors did not converge either, while a request of
+  4 or more states converged in 70 to 170 solves. Even the exact 8-fold
+  level of the honeycomb 9x9 supercell at Gamma with an onsite 0.37 did not
+  converge for k=1 before. So the repair has two parts. The space has at
+  least 20 vectors (`arpack_minncv`). ARPACK that does not converge in 300
+  restarts (`arpack_budget`) is run again with twice the states, at most
+  three times (`arpack_doublings`), the last time with its full
+  `maxiter`, and the selection keeps the k wanted. If that fails too it
+  raises `PartialDiagonalizationError` with what to do, which `smalleig`
+  catches as before. A healthy solve took about 1 to 10 restarts in the
+  cases measured, and the slowest that converged with k alone about 80.
+- **A level just across the shift, for "below" and "above".** The states
+  on the side not asked for are not among the states returned, so the
+  check works with them in its operator. A state d below the shift of
+  "above" has `theta=1/(e-sigma)` of about -1/d, and the rounding of the
+  solve along it, eps/d, is the size of the margin of the check for d up
+  to about 3e-10 of |m|. On three matrices of the Fermi line of the metal,
+  with a level placed d from 1e-13 to 3e-10 below the shift, the check then
+  did not converge in its 200 restarts and returned the states unchecked
+  with a warning, in 0 to 17 of 99 calls for each k from 1 to 5. The
+  states themselves were right. Now a short block iteration (2
+  vectors, 4 steps, 8 solves) first finds the states on that side whose
+  `|theta|` is more than `1e-3*check_tol/eps` times that of the k-th
+  state, and the check runs outside them too. They are not wanted, so this
+  cannot hide a missed state. With it the same scan gave no warning.
+- **What was not reproduced.** The raise of the record ("missed the state
+  at 1.80 twice") did not come back in about 40000 calls along the walk
+  of `get_gap`, at random k-points and on the Fermi line. A raise of that
+  kind appeared only with a level placed within 1e-15 of |m| of the moved
+  shift, where its side is decided by rounding: there ARPACK missed it, or
+  the check found states that are not there, and the dense reference
+  cannot tell the side either. This is the case of "A level on the shift
+  up to rounding" again, now at the moved shift, and it is left as a
+  limit.
+- **What the margin still allows.** Copies split by less than the margin
+  of the check (1e-6 of the distance to the shift) tie by the decision of
+  stage 1. On the honeycomb 9x9 supercell 1e-9 away from Gamma, k=2 and
+  k=4 returned a copy 2e-10 and 1.4e-9 away from the one of the dense
+  diagonalization. That is unchanged.
+
+Measurements, on the laptop with two threads, solves of the factorization
+counted (ARPACK and the check):
+
+- On the near-degenerate cases (triangular 6x6 and honeycomb 9x9, spinful,
+  1e-9 from Gamma, and the honeycomb 9x9 at Gamma), k=1, 2, 3, 4 and 8,
+  "nearest", "below" and "above". Before, 28 of 72 calls with k from 1 to
+  4 and three shifts raised on the first two, and a call on the honeycomb
+  took 1.4 to 3 s on average at n=324. After, none of 150 calls raised or
+  warned, and a call took 0.02 to 0.7 s on average.
+- On matrices without such levels (the honeycomb 30x30 at a generic k,
+  n=1800, the spinful square 40x40, n=3200, and the honeycomb 9x9 at Gamma
+  with an onsite 0.37), k=1, 4 and 12, the three selections: the same
+  states, and the solves changed by -50% to +15%.
+
+The test `test_a_level_split_into_close_copies_and_a_level_across_the_shift`
+in `tests/algebra/test_partial_eigh.py` has the six copies, the thirty
+copies and four distances across the shift, and each of the six cases fails
+on the source before the repair.
 
 ## Why "Arnoldi" becomes "block Lanczos" here
 
