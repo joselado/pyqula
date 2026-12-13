@@ -51,3 +51,42 @@ def test_charge_response_is_the_compressibility():
     (_,chi) = h.get_chi(q=[0.],energies=[0.],nk=NK,delta=1e-9,T=T)
     assert dndv < -0.1 # a finite compressibility
     assert abs(chi[0].real-dndv) < 1e-6*abs(dndv)
+
+
+def test_spin_response_is_the_yosida_value():
+    """chi_zz(q=0,w=0) of a gapped singlet superconductor equals the
+    derivative of the magnetization in a Zeeman field at fixed pairing, the
+    Yosida value, which the gap suppresses"""
+    T,db = 0.1,1e-5
+    h = _superconducting_chain()
+    sz = _matrix(h,"sz")@_matrix(h,"electron")/2. # Sz of the electrons
+    mv = [_expectation(_superconducting_chain(bz=s*db),sz,T)
+            for s in (1.,-1.)]
+    dmdb = (mv[0]-mv[1])/(2*2*db) # add_exchange(bz) adds 2 bz Sz
+    (_,chi) = h.get_spinchi_full(RPA=False,q=[0.],energies=[0.],nk=NK,
+            delta=1e-9,T=T)
+    assert dmdb < -0.01 # thermal quasiparticles at T = gap/3
+    for i in range(3): # xx, yy and zz, by spin rotation invariance
+        assert abs(chi[0][i,i].real-dmdb) < 1e-6*abs(dmdb)
+
+
+def test_dressed_spin_response_is_the_mean_field_derivative():
+    """The RPA dressing takes the bare response of a Nambu Hamiltonian with
+    its factor 1/2: with a repulsive U=0.8 on the superconducting chain the
+    dressed chi_zz(q=0,w=0) equals the derivative of the magnetization of
+    the self-consistent mean field in a Zeeman field. The first order
+    change of the singlet pairing vanishes by symmetry, so the spin vertex
+    alone is exact here"""
+    T,db = 0.1,1e-4
+    def mf(bz):
+        return _superconducting_chain(bz=bz).get_mean_field_hamiltonian(
+                U=0.8,mf="ferro",nk=NK,T=T,tol=1e-12)
+    h = mf(0.)
+    sz = _matrix(h,"sz")@_matrix(h,"electron")/2.
+    mv = [_expectation(mf(s*db),sz,T) for s in (1.,-1.)]
+    dmdb = (mv[0]-mv[1])/(2*2*db)
+    (_,chi) = h.get_spinchi_full(q=[0.],energies=[0.],nk=NK,delta=1e-9)
+    (_,chi0) = h.get_spinchi_full(RPA=False,q=[0.],energies=[0.],nk=NK,
+            delta=1e-9,T=T)
+    assert abs(chi0[0][2,2].real-dmdb) > 1e-2*abs(dmdb) # U matters
+    assert abs(chi[0][2,2].real-dmdb) < 1e-5*abs(dmdb)

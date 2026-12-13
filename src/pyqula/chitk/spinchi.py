@@ -506,19 +506,18 @@ def _full_spin_U(H):
 
 
 def _full_spin_operators(H):
-    """Return the (Sx,Sy,Sz)/2 operators used by spinchi_full/magnon_bands,
-    projected onto the electron subspace for Nambu Hamiltonians."""
+    """Return the (Sx,Sy,Sz)/2 operators used by spinchi_full/magnon_bands.
+
+    For a Nambu Hamiltonian they are the operators on the whole Nambu
+    space, sigma/2 on the electron block and on the hole block alike, and
+    chitk.chiAB.chiAB_q halves the Lindhard sum over every BdG state, so
+    the bare response is the physical one before the RPA dressing. A
+    projection on the electrons does not commute with the BdG Hamiltonian
+    and gave a gapped singlet superconductor a finite static spin
+    susceptibility far below the gap, where the Yosida value is zero."""
     sx = H.get_operator("sx") # spin operator, eigen +-1
     sy = H.get_operator("sy") # spin operator, eigen +-1
     sz = H.get_operator("sz") # spin operator, eigen +-1
-    # this is technically not correct, as it will ignore e-h components
-    # of the response. Nevertheless, it can be good enough as starting
-    # point
-    if H.has_eh: # for Nambu basis, quick workaround
-        el = H.get_operator("electron")
-        sx = sx@el
-        sy = sy@el
-        sz = sz@el
     return [sx/2.,sy/2.,sz/2.] # pauli matrices, with eigen +-1/2
 
 
