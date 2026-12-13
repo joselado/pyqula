@@ -1907,9 +1907,13 @@ What each repair measured after the change:
   wrong set with no error; such a level now moves the shift once more. A level 1e-15 below the
   moved shift at a Fermi point of the metal gave the message of the record, "above", k=4,
   "missed the state at energy 1.254 twice". The raise did not come back along the walk of
-  `get_gap` itself, so that the walk met this case is likely but not shown. A level of 12 or 30 copies 1e-11 below the shift still makes the check
-  warn (`krylov_eigensolver.md`, "Repaired after bug audit 12"). `get_gap` keeps its walk of
-  the shift.
+  `get_gap` itself, so that the walk met this case is likely but not shown. A level of many copies 1e-11 below the shift can still make the check
+  warn: on the triangular 6x6 supercell the 30-fold level in 5 of 6 calls, the three 12-fold
+  levels in 1, 4 and 0 of 6 (`krylov_eigensolver.md`, "Repaired after bug audit 12"). After a
+  review, a862f80b makes the Chebyshev filter select with the same moved shift as the dense path
+  and the factorization, and gives a real matrix to ARPACK and the block solver as a complex one:
+  the real driver of ARPACK raised in 45 of 162 calls with the shift on a level of 4 or more
+  copies. `get_gap` keeps its walk of the shift.
 - Refreshed in a5e665d4 to d8d8a892: the guide and the notebooks quoted numbers the repairs move: the Berry values and figures of
   `documentation/guide/operators.md`, the default density of `get_chi` in
   `charge-response.md` and `reference-hamiltonian.md`, the warning of the disentanglement in

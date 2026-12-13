@@ -597,20 +597,64 @@ n=18, during the walk of `get_gap`. Three causes were found, each repaired.
   within 1e-13 of |m| (`shift_round`) moves the shift once more, to 2e-12
   of |m|. The level is then on the side asked for, as a level on the
   original shift is. The dense path applies the same rule with its exact
-  levels, so that both select the same way. A zero pivot at both moves
-  still goes to 1e-9 of |m|, as before. The Chebyshev filter keeps the
-  move of 1e-12 alone.
+  levels. A zero pivot at both moves still goes to 1e-9 of |m|, as before.
+  The Chebyshev filter applies the same rule to its converged levels: its
+  window for "below" and "above" reaches 1e-13 of |m| past the first moved
+  shift, so that a level on it is among them, and when the rule moves the
+  shift the filter runs once more at the new shift, whose window holds
+  every copy of that level. Before, on random matrices with a level of 1
+  or 3 copies within 3e-14 of |m| of the first moved shift, the filter
+  matched neither the dense set nor the old rule in 42 of 360 calls (it
+  split the 3-fold level by rounding), and the old rule but not the dense
+  set in 136; now all 360 match the dense set. The test
+  `test_a_level_on_the_moved_shift_selects_as_the_dense_path` in
+  `tests/algebra/test_partial_eigh_chebyshev.py` holds it. The estimate of the
+  factorization and the exact levels of the dense path can still disagree
+  for a level within a factor of about two of 1e-13 of |m| from the moved
+  shift. That level is then 1.1e-12 of |m| from the shift given, and each
+  answer counts it on one side of it.
+- **A real symmetric matrix.** scipy hands a real matrix to the real
+  symmetric driver of ARPACK. With a level of 4 or more copies on the shift,
+  or 1e-14 to 2e-12 of |m| from it, that driver raised `ValueError` ("do
+  not span an invariant subspace"), which `smalleig` does not catch, or
+  returned eigenvalues off by up to 5e-5 with no warning. The complex
+  driver has neither problem, and every Hamiltonian of pyqula is complex,
+  so this reached only a matrix of the user. So ARPACK and the block solver
+  now take a real matrix as a complex one, and the real and imaginary parts
+  of the vectors give real orthonormal eigenvectors again, level by level.
+  On the real part of the spinless honeycomb 6x6, triangular 4x4 and
+  square 6x6 supercells at Gamma, with the shift on each level of 4 or
+  more copies, `nearest`, `below` and `above` and k from one less to one
+  more than the copies, 45 of 162 calls raised before and none now, with
+  the same differences from the dense set as the complex matrix gives on
+  the source before the repairs (ties of "nearest", and precision, see
+  below). On random real matrices with a level of 1 to 6 copies placed
+  around the moved shift (12 matrices, levels from 1e-16 to 1e-12 of |m|
+  away), ARPACK went from 426 raises and 212 wrong or imprecise sets in
+  2112 calls to no raise and 77; 71 of the 77 have the level at 1e-13 of
+  |m|, the threshold above, and the 6 others, at 5e-13, are of the
+  precision kind.
+  The block solver went from 120 raises and 95 mismatches to 127 and 90.
+  It costs 1.0 to 2.5 times the time of the real driver on matrices of
+  n=1600 to 22500, and once 15 times: k=1 at Gamma of the honeycomb 30x30,
+  which cuts an exact 6-fold level, where the complex driver needs the
+  larger request and the real one does not. That is the cost every
+  Hamiltonian of pyqula pays there.
 - **What the margin still allows.** Copies split by less than the margin
   of the check (1e-6 of the distance to the shift) tie by the decision of
   stage 1. On the honeycomb 9x9 supercell 1e-9 away from Gamma, k=2 and
   k=4 returned a copy 2e-10 and 1.4e-9 away from the one of the dense
   diagonalization. That is unchanged.
-- **What is left.** A level of many copies just across the shift still
-  makes the check warn: the 12-fold and 30-fold levels of the triangular
-  6x6 supercell at Gamma placed 1e-11 below the shift of "above" warned in
-  5 of 6 calls, and at 1e-10 and 1e-8 none did. The states returned were
-  right to 1e-10. Larger blocks and more rounds of the block iteration
-  removed only some of these.
+- **What is left.** A level of many copies just across the shift can still
+  make the check warn. On the triangular 6x6 supercell at Gamma, spinful,
+  with the level placed 1e-11 below the shift of "above" and k from 1 to
+  6, the 30-fold level warned in 5 of 6 calls, and the three 12-fold
+  levels in 1, 4 and 0 of 6. At 1e-10 and 1e-8 none warned. The states
+  returned were right to 1e-10. Larger blocks and more rounds of the block
+  iteration removed only some of these. With the shift on a level of many
+  copies, the other levels lose precision: the shift on the 9-fold level
+  of the triangular 4x4 supercell at Gamma gave the tenth state off by 8e-8
+  from the dense one, the same as on the source before the repairs.
 
 Measurements, on a laptop with two threads, solves of the factorization
 counted (ARPACK, the check and the new steps):
@@ -637,11 +681,13 @@ counted (ARPACK, the check and the new steps):
 No wall time was taken above n=20000. The test
 `test_a_level_split_into_close_copies_and_a_level_across_the_shift` in
 `tests/algebra/test_partial_eigh.py` has the six copies, the thirty copies,
-four distances across the shift and two levels just below the moved shift
-of "above" at the Fermi point. On the source before the repair all eight
-fail (the first two and the last two raise, the four across the shift
-warn). On the commit before the second move of the shift the last two
-fail (one raises, one warns) and the other six pass.
+four distances across the shift, two levels just below the moved shift
+of "above" at the Fermi point, and the real square 6x6 supercell at Gamma
+with the shift on a 4-fold level. On the source before the repair all nine
+fail (the two split levels, the two at the Fermi point and the real
+matrix raise, the four across the shift warn). On the commit before the second move of the shift the two at the Fermi
+point fail (one raises, one warns) and the six before them pass. The real
+matrix raised `ValueError` on every commit before the cast to complex.
 
 ## Why "Arnoldi" becomes "block Lanczos" here
 
