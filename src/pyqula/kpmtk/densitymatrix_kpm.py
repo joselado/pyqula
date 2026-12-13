@@ -624,7 +624,7 @@ def get_dm_kpm_sparse(h, needed, nk=DEFAULT_NK, scale=None,
 
 def get_dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
                cores=None, T=0.0, kpm_prec=None, trace=False, radius=None,
-               **kwargs):
+               onsite_blocks=False, **kwargs):
     """KPM-based analogue of scftk.densitydensity.get_dm: return
     a dictionary {direction: matrix} with the density matrix, but computing
     only the entries that v actually requires, each one through a sparse
@@ -638,12 +638,21 @@ def get_dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
     engine, _dm_kpm_from_needed. kpm_prec is the precision of its
     Chebyshev recursion, see resolve_kpm_prec. trace=True also returns the
     trace moments of H(k), see _kpm_pair_values, as (dm, trace), and radius
-    truncates the recursion, see there too."""
+    truncates the recursion, see there too. onsite_blocks=True adds the
+    onsite spin block of every orbital (scftk.mfconstrains.
+    onsite_spin_entries), which the projection of the density matrix of
+    no_net_moment reads."""
     ds = [(0, 0, 0)] + [d for d in v if d != (0, 0, 0)]
-    if getattr(h, "has_eh", False):
+    has_eh = getattr(h, "has_eh", False)
+    if has_eh:
         needed = required_elements_eh(v)
     else:
         needed = required_elements(v)
+    if onsite_blocks:
+        from ..scftk.mfconstrains import onsite_spin_entries
+        rows, cols = onsite_spin_entries(h.intra.shape[0], has_eh=has_eh)
+        needed = set(needed) | {((0, 0, 0), int(i), int(j))
+                for (i, j) in zip(rows, cols)}
     out = _dm_kpm_from_needed(h, needed, nk=nk, scale=scale, npol=npol,
             ne=ne, cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
             radius=radius)

@@ -117,6 +117,16 @@ def remove_net_moment_spinful(m):
     (a-b)/2 is the exchange field along z and c, c' its in-plane part; the
     charge (a+b)/2 and every site-resolved part are kept"""
     up,dn = _spin_indexes(m)
+    return _remove_net_moment(m,up,dn)
+
+
+def _remove_net_moment(m,up,dn):
+    """remove_net_moment_spinful on the onsite blocks of the orbitals with
+    indexes up and dn. In the space of the four onsite entries of every
+    orbital it subtracts the mean over the orbitals of a-b (split between
+    a and b) and of c and c' separately, so it is a symmetric projection
+    in the pairing sum_ij x_ij y_ij, and it acts in the same way on m and
+    on its transpose"""
     a,b = _get_entries(m,up,up),_get_entries(m,dn,dn)
     c,cp = _get_entries(m,up,dn),_get_entries(m,dn,up)
     z = np.mean(a-b)/2. # the uniform field along z
@@ -225,10 +235,87 @@ def remove_net_moment(h):
     uniform moment itself, and the two agree for a uniform U and in linear
     response (future_development/ultra_long_range.md, decision 7). Only
     the onsite (0,0,0) block, alldirs=False, since a bond carries no
-    moment of a site"""
+    moment of a site. The loops also remove the net moment of the density
+    matrix before they build the mean field, see dm_projection, so that
+    the energy is that of a functional for a U or a J that is not the same
+    on every site"""
     from ..check import require_spin
     require_spin(h,"the constrain 'no_net_moment'")
     return remove_spinful_sector(h,remove_net_moment_spinful,alldirs=False)
+
+
+def remove_net_moment_dm(dm,has_eh=False):
+    """The density matrix with the net moment of its onsite blocks
+    removed, a new dictionary; the charge, every site-resolved moment and
+    every other entry are kept. With Nambu only the electron block is
+    projected, at the indexes 4i and 4i+1 of the up and down electron of
+    orbital i (sctk/reorder.py), since the mean field reads the electron
+    and the anomalous blocks only (superscf.get_mf_bdg)"""
+    m = dm[(0,0,0)]
+    if has_eh:
+        i = np.arange(m.shape[0]//4)
+        up,dn = 4*i,4*i+1
+    else: up,dn = _spin_indexes(m)
+    out = dict(dm)
+    m = m.copy() # _set_entries writes a dense matrix in place
+    out[(0,0,0)] = _remove_net_moment(m,up,dn)
+    return out
+
+
+# The named constraints project the mean field, mf = P(K rho), with K the
+# linear map from the density matrix to the mean field. That is the
+# derivative of the interaction energy E_int[rho] = <K rho,rho>/2 at the
+# projected point only when P and K commute. For no_net_moment they do
+# not as soon as the onsite exchange coupling changes from site to site
+# (a U that depends on the site, or a J whose sum over the neighbours
+# does: an open chain, a flake), and the converged state was then the
+# stationary point of no functional. So for no_net_moment the net moment
+# is also removed from the density matrix before the mean field is built,
+# mf = P K P rho. P is a symmetric projection in the pairing
+# <MF> = sum_ij mf_ij dm_ij that the energy uses (_remove_net_moment), so
+# this is the derivative of E_int[P rho], and the energy E_band - <MF>/2
+# obeys Hellmann-Feynman. For a uniform coupling K P = P K, and the mean
+# field is the one of before exactly. The other constraints project on
+# channels the decoupling does not mix, they commute with K and need no
+# projection of the density matrix
+_DM_PROJECTIONS = {
+        "no_net_moment": remove_net_moment_dm,
+        }
+
+
+def dm_projection(h,constraints):
+    """The projection of the density matrix that goes with constraints,
+    applied to the density matrix only where the mean field is built from
+    it (never to the density matrix the loop returns), or None when no
+    constraint of the list needs one. The density matrix it acts on has
+    to hold the onsite block of every site, see onsite_spin_entries"""
+    names = [c for c in constraints if c in _DM_PROJECTIONS]
+    if not names: return None
+    from ..check import require_spin
+    require_spin(h,"the constrain '"+names[0]+"'")
+    has_eh = h.has_eh
+    def f(dm):
+        for c in names: dm = _DM_PROJECTIONS[c](dm,has_eh=has_eh)
+        return dm
+    return f
+
+
+def onsite_spin_entries(n,has_eh=False):
+    """The (rows, cols) of the 2x2 onsite spin block of every orbital of a
+    density matrix of dimension n (with Nambu, of its electrons). An
+    engine that computes only the entries the mean field reads adds these
+    when a dm_projection is on: the projection takes the mean over every
+    site, also over the sites whose block the interaction does not read
+    (a U that vanishes on some sites)"""
+    if has_eh:
+        i = np.arange(n//4)
+        up,dn = 4*i,4*i+1
+    else:
+        i = np.arange(n//2)
+        up,dn = 2*i,2*i+1
+    rows = np.concatenate([up,up,dn,dn]).astype(np.int64)
+    cols = np.concatenate([up,dn,up,dn]).astype(np.int64)
+    return rows,cols
 
 
 def project_time_reversal(h):

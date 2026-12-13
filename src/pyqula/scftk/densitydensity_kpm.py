@@ -101,7 +101,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         compute_anomalous=True, compute_normal=True, maxiter=1000,
         T=1e-7, callback_h=None,
         scale=None, npol=DEFAULT_NPOL, ne=None, cores=None, write=None,
-        kpm_prec=None, fermi=None, kpm_radius=None, backend=None, **kwargs):
+        kpm_prec=None, fermi=None, kpm_radius=None, backend=None,
+        project_dm=None, **kwargs):
     """KPM analogue of scftk.densitydensity.generic_densitydensity.
     Only the "plain" mixing solver is implemented (the alternate
     root-finding solvers there are not KPM-specific and are not needed for
@@ -118,7 +119,11 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     (kpmtk/truncation.py), None for the full recursion. backend, for a
     sparse h0, replaces the KPM density matrix by backend.dm(h,needed),
     the ultracell states of ultracelltk.meanfield.SparseBackend, which is
-    then also the fermi object when a filling is held."""
+    then also the fermi object when a filling is held. project_dm is the
+    projection of the density matrix of the constraints, applied before
+    the mean field is built and only there, as in
+    densitydensity.generic_densitydensity; the onsite block of every site
+    is then computed too, since the projection reads it."""
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .densitydensity import (get_mf, mix_mf, diff_mf, update_hamiltonian,
@@ -155,7 +160,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     hop0 = hamiltonian2dict(h1)
     if sparse: # the density-matrix entries the mean field reads, once
         norb = h1.intra.shape[0]
-        needed = sparsemeanfield.needed_entries(v,norb,has_eh=h0.has_eh)
+        needed = sparsemeanfield.needed_entries(v,norb,has_eh=h0.has_eh,
+                onsite_blocks=project_dm is not None)
         def get_dm(h, trace=False):
             if backend is not None: # no trace: its Fermi level is exact
                 out = backend.dm(h, needed)
@@ -175,7 +181,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         def get_dm(h, trace=False):
             return get_dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne,
                     cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
-                    radius=kpm_radius)
+                    radius=kpm_radius, onsite_blocks=project_dm is not None)
         def mf_from_dm(dm):
             return get_mf(v, dm, compute_cross=compute_cross,
                     compute_dd=compute_dd, has_eh=h0.has_eh,
@@ -205,7 +211,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
             if fermi is not None: fermi.update(h, None)
         if callback_dm is not None: dm = callback_dm(dm)
         t1 = time.perf_counter()
-        mf = mf_from_dm(dm)
+        mf = mf_from_dm(dm if project_dm is None else project_dm(dm))
         if callback_mf is not None: mf = callback_mf(mf)
         t2 = time.perf_counter()
         if verbose>1:
@@ -423,7 +429,8 @@ def hubbard_kpm(h, U=1.0, constraints=[], **kwargs):
     v[(0,0,0)] = zero
     callback_mf = _constrains_callback(h, constraints)
     if h.has_spin:
-        return densitydensity_kpm(h, v=v, callback_mf=callback_mf, **kwargs)
+        return densitydensity_kpm(h, v=v, callback_mf=callback_mf,
+                project_dm=_dm_projection(h, constraints), **kwargs)
     else:
         return densitydensity_kpm(h, v=v, compute_cross=False,
                 callback_mf=callback_mf, **kwargs)
@@ -480,7 +487,8 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
         reject_spinless_U(h, U)
         v = interaction(h, V1=V1, V2=V2, V3=V3, U=U, Vr=Vr, rcut=rcut)
         return densitydensity_kpm(h, v=v,
-                callback_mf=_constrains_callback(h, constraints), **kwargs)
+                callback_mf=_constrains_callback(h, constraints),
+                project_dm=_dm_projection(h, constraints), **kwargs)
     h = h.get_dense()
     nd = h.geometry.neighbor_distances()
     from .. import specialhopping
@@ -502,7 +510,15 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
             v[(0,0,0)][2*i,2*i+1] += U[i]/2.
             v[(0,0,0)][2*i+1,2*i] += U[i]/2.
     return densitydensity_kpm(h, v=v,
-            callback_mf=_constrains_callback(h, constraints), **kwargs)
+            callback_mf=_constrains_callback(h, constraints),
+            project_dm=_dm_projection(h, constraints), **kwargs)
+
+
+def _dm_projection(h, constraints):
+    """The projection of the density matrix that goes with the
+    constraints, or None (mfconstrains.dm_projection)"""
+    from . import mfconstrains
+    return mfconstrains.dm_projection(h, constraints)
 
 
 def _constrains_callback(h, constraints):

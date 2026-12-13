@@ -120,3 +120,23 @@ def test_no_sc_with_pairing_in_h0_obeys_hellmann_feynman(engine):
                 maxiter=20000, mix=0.5, verbose=0, write=False)
     slope, hf = _hellmann_feynman(run)
     assert abs(slope-hf) < 1e-6
+
+
+@pytest.mark.parametrize("engine", ["Vinteraction", "VJinteraction"])
+def test_no_net_moment_with_a_site_dependent_u_obeys_hellmann_feynman(engine):
+    """no_net_moment with a U that changes from site to site, in a Zeeman
+    field of 1: the net moment is removed from the density matrix before
+    the mean field is built, as well as from the mean field, so the loop
+    finds the stationary point of the interaction energy of the projected
+    density matrix and its slope in the onsite scale is <dH0/dlam>. When
+    only the mean field was projected, the slope missed by 1.9e-3"""
+    g = geometry.chain().get_supercell(6)
+    x0 = g.r[0][0]
+    u = np.array([2.0, 1.2, 2.6, 1.5, 2.2, 1.0])
+    def run(lam):
+        return getattr(meanfield, engine)(_chain(lam, field=1.0),
+                U=lambda r: u[int(round(r[0]-x0))],
+                constraints=["no_net_moment"], filling=0.5, nk=1,
+                tol=1e-11, maxiter=20000, mf="ferro", verbose=0, write=False)
+    slope, hf = _hellmann_feynman(run)
+    assert abs(slope-hf) < 1e-6

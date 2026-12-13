@@ -135,16 +135,24 @@ def SzSz(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, constraints=[], callback_mf=None,
     (densitydensity.get_dc_energy_mf): the energy of the decoupling for
     the named constraints, and for a callback_mf only when it is a
     projection on channels the decoupling does not mix or a rescaling of
-    one, see VJinteraction. The exception is no_net_moment when the sum
-    of J over the neighbours changes from site to site (an open chain, a
-    flake): this energy then fails Hellmann-Feynman, by 3e-4 for J1=0.8
-    on an open 6-site chain against 3e-9 on the 6-site ring."""
+    one, see VJinteraction. With no_net_moment the net moment is also
+    removed from the density matrix before the mean field is built, which
+    matters when the sum of J over the neighbours changes from site to
+    site (an open chain, a flake), see densitydensity.get_dc_energy_mf.
+    For J1=0.8 on an open 6-site chain in a Zeeman field of 0.5 the
+    Hellmann-Feynman slope missed by 7.5e-5 when only the mean field was
+    projected, and misses by 1e-10 now, in SzSz and in SxSx."""
     from .densitydensity import densitydensity
     if not h.has_spin: return NotImplemented # only for spinful systems
     h = h.get_multicell().get_dense()
     v = _build_v(h, J1, J2, J3, Jr)
     constrain_cb = _callback_mf_constrains(h, constraints)
     callback_mf = _compose_callbacks(constrain_cb, callback_mf)
+    # the projection of the density matrix that no_net_moment needs, unless
+    # SxSx/SySy pass the one of their own constraints
+    from . import mfconstrains
+    project_dm = mfconstrains.dm_projection(h, constraints)
+    if project_dm is not None: kwargs["project_dm"] = project_dm
     scf = densitydensity(h, v=v, callback_mf=callback_mf, **kwargs)
     if getattr(scf, "hamiltonian", None) is not None:
         _record_ising_channels(scf.hamiltonian, v, "z")
@@ -236,6 +244,11 @@ def _rotated_axis_exchange(h, axis, J1, J2, J3, Jr, constraints, **kwargs):
     mf_rot = _rotate_mf_guess(h0, axis, mf0, **fwd)
     callback_mf = _rotated_constrains_callback(h0, constraints, fwd, bwd,
             callback_mf=kwargs.pop("callback_mf", None))
+    # the projection of the density matrix of no_net_moment removes the
+    # net moment in every direction, so it is the same in the rotated frame
+    from . import mfconstrains
+    project_dm = mfconstrains.dm_projection(h0, constraints)
+    if project_dm is not None: kwargs["project_dm"] = project_dm
     scf = SzSz(hr, J1, J2, J3, Jr, mf=mf_rot, callback_mf=callback_mf, **kwargs)
     if scf.hamiltonian is not None:
         v = scf.hamiltonian.V # the Ising matrix, in the rotated frame
@@ -505,11 +518,13 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     project on channels the decoupling does not mix, this is the energy
     of the constrained decoupling at the converged density matrix, also
     when h0 keeps what a constraint removes (a Zeeman field with
-    no_magnetism, a pairing with no_SC). The exception is no_net_moment
-    whenever the onsite exchange coupling is not the same on every site,
-    a U that changes from site to site or a J whose sum over the
-    neighbours changes from site to site (an open chain, a flake), see
-    densitydensity.get_dc_energy_mf. With a callback_mf of the caller
+    no_magnetism, a pairing with no_SC). This holds for no_net_moment too
+    when the onsite exchange coupling is not the same on every site, a U
+    that changes from site to site or a J whose sum over the neighbours
+    changes from site to site (an open chain, a flake), since the net
+    moment is also removed from the density matrix before the mean field
+    is built, in every integration, see densitydensity.get_dc_energy_mf.
+    With a callback_mf of the caller
     it is the energy of a decoupling only when the callback is a linear
     map of that kind, a projection on some channels or a rescaling of
     one; for any other map it is the energy of no functional, and the
@@ -1232,7 +1247,16 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             diff_mf, number_of_sites, update_hamiltonian, set_hoppings,
             hamiltonian2dict, SCF, random_hermitian_guess)
     from .mfconstrains import obj2mf
+    from . import mfconstrains
     has_eh = h1.has_eh
+    # the projection of the density matrix that no_net_moment needs, before
+    # the mean field is built (mfconstrains.dm_projection). It removes the
+    # net moment in every direction, so it commutes with the rotations of
+    # the x and y channels and is applied once, in the lab frame. It reads
+    # the onsite block of every site, which the dense and the sparse_ed
+    # density matrices hold (_build_sparse_pairs) and the sparse engine
+    # computes when asked
+    project_dm = mfconstrains.dm_projection(h1, constraints)
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if integration not in _INTEGRATIONS:
         raise ValueError("unknown integration %r for the spin-spin mean "
@@ -1431,7 +1455,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # on whole 2x2 blocks when a channel is decoupled in a rotated
         # frame (see needed_entries)
         sparse_needed = sparsemeanfield.needed_entries(channels, n_dm,
-                has_eh=has_eh, blocks=vx_active or vy_active)
+                has_eh=has_eh, blocks=vx_active or vy_active,
+                onsite_blocks=project_dm is not None)
         if array_filling: # the per-site occupation reads every diagonal
             r0, c0 = sparse_needed.get((0, 0, 0), (np.zeros(0, int),)*2)
             key = np.unique(np.concatenate([r0*n_dm + c0,
@@ -1591,6 +1616,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         matrix and then extracting a sector (as get_mf_bdg does internally)
         gives exactly the same electron-sector contribution as the old
         extract-then-rotate order, plus the new anomalous one for free."""
+        if project_dm is not None: dm_lab = project_dm(dm_lab)
         if vz_active:
             mf = _decouple(lz, dm_lab)
         else: # vz identically zero -- skip the O(n^2) pass, same reasoning

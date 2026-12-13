@@ -306,7 +306,7 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
 
 
 def get_dm_qtci(h,v,nk=None,fermi=0.0,T=1e-7,tolerance=1e-6,bloechl=None,
-        counted=False):
+        counted=False,onsite_blocks=False):
     """qtci analogue of scftk.densitydensity.get_dm: a dictionary
     {direction: matrix} with the density matrix of h at zero chemical
     potential (fermi shifts it), computing only the entries the interaction
@@ -333,7 +333,9 @@ def get_dm_qtci(h,v,nk=None,fermi=0.0,T=1e-7,tolerance=1e-6,bloechl=None,
     weights are those of the quasiparticle bands at zero energy.
     bloechl=None takes dmtk.simplexdm.bloechl_default. With counted=True
     also returns the number of diagonalizations and the bond dimensions of
-    the cross interpolations"""
+    the cross interpolations. onsite_blocks=True adds the onsite spin
+    block of every orbital (scftk.mfconstrains.onsite_spin_entries), which
+    the projection of the density matrix of no_net_moment reads"""
     if h.has_eh:
         # and the diagonal of the onsite matrix, whose electron block is
         # the charge a Bogoliubov-de Gennes mean field holds at a filling
@@ -341,6 +343,11 @@ def get_dm_qtci(h,v,nk=None,fermi=0.0,T=1e-7,tolerance=1e-6,bloechl=None,
         needed = set(required_elements_eh(v))
         needed |= {((0,0,0),i,i) for i in range(h.intra.shape[0])}
     else: needed = required_elements(v)
+    if onsite_blocks:
+        from ..scftk.mfconstrains import onsite_spin_entries
+        rows,cols = onsite_spin_entries(h.intra.shape[0],has_eh=h.has_eh)
+        needed = set(needed) | {((0,0,0),int(i),int(j))
+                for (i,j) in zip(rows,cols)}
     if fermi!=0.:
         h = h.copy()
         h.shift_fermi(-fermi)

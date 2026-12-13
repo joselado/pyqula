@@ -634,19 +634,21 @@ def get_dc_energy_mf(mf,dm,has_eh=False):
     compute_normal, compute_anomalous) and for a named constraint, a
     projection on channels that the decoupling does not mix, so that the
     projected mean field is the derivative of the interaction energy of
-    the projected density matrix. The exception is no_net_moment whenever
-    the onsite exchange coupling is not the same on every site: a U that
-    changes from site to site, or an exchange J whose sum over the
-    neighbours changes from site to site (an open chain or a flake, a
-    cell with sites of different coordination). The uniform part of the
-    exchange field is then not the field of the uniform part of the
-    moments, the converged state is the stationary point of no
-    functional, and this energy fails Hellmann-Feynman: by 2e-3 for a U
-    that changes from site to site on a 6-site chain in a Zeeman field
-    of 1, and by 6e-4 for a uniform U=2 with J1=0.4 on an open 6-site
-    chain, against 1e-9 for the same U and J on the 6-site ring, where
-    every site has the same sum of J over its neighbours. For the full
-    decoupling it equals get_dc_energy (plus superscf.get_dc_energy_anomalous for a Nambu dm).
+    the projected density matrix. no_net_moment does not commute with the
+    decoupling when the onsite exchange coupling is not the same on every
+    site: a U that changes from site to site, or an exchange J whose sum
+    over the neighbours changes from site to site (an open chain or a
+    flake). So the loops also remove the net moment from the density
+    matrix before they build the mean field (mfconstrains.dm_projection),
+    and the mean field is the derivative of the interaction energy of the
+    projected density matrix in that case too. Before, only the mean field
+    was projected, the converged state was the stationary point of no
+    functional, and this energy failed Hellmann-Feynman by 1.9e-3 for a U
+    that changes from site to site on a 6-site chain in a Zeeman field of
+    1, and by 5.8e-4 for U=2 with J1=0.4 on an open 6-site chain. Now the
+    two miss by 1e-10 and 5e-9, the size of the finite difference. For
+    the full decoupling it equals get_dc_energy (plus
+    superscf.get_dc_energy_anomalous for a Nambu dm).
 
     For a Nambu (has_eh) dm the normal part is read from the electron
     block and the pairing part from the (0,1) block, as get_dc_energy and
@@ -715,7 +717,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         integration="ed", # one of get_integration_names()
         tolerance=1e-6, # qtci-only: crossinterpolate2 convergence tolerance
         callback_h=None,fermi_level=None,dm_and_fermi=None,write=None,
-        **kwargs):
+        project_dm=None,**kwargs):
     """Perform the SCF mean field
 
     mix: the linear-mixing factor. solver="plain" and solver="linear"
@@ -747,7 +749,12 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     densitydensity. The Hamiltonian of the iteration is then shifted by
     that Fermi level after the density matrix, which is the same as
     shifting it before, since a constant shift moves the eigenvalues and
-    keeps the eigenvectors."""
+    keeps the eigenvectors.
+
+    project_dm: None, or the projection of the density matrix that goes
+    with the constraints of the caller (mfconstrains.dm_projection),
+    applied to the density matrix before the mean field is built from it,
+    and only there: scf.dm stays the density matrix of the Hamiltonian."""
     integration = keywords.canonical(integration,dm_integrations) # any case
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
@@ -770,6 +777,12 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     ii = 0
     fs.rmfile(stop_file) # remove stop file
     hop0 = hamiltonian2dict(h1) # create dictionary
+    # the projection of the density matrix takes the mean over every site,
+    # and "qtci" computes only the entries the mean field reads; the other
+    # backends compute the onsite block of every site anyway
+    qtci_onsite = dict()
+    if project_dm is not None and integration=="qtci":
+        qtci_onsite = dict(onsite_blocks=True)
     def f(mf,x=0.,h=h1):
       """Function to minimize; x is the unknown of fermi_level"""
 #      print("Iteration #",ii) # Iteration
@@ -804,12 +817,15 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
           # to forward to which backend, so this call never needs to know
           dm = get_dm(h,v,nk=nk,T=T,integration=integration,
                   tolerance=tolerance,
-                  shell=getattr(fermi_level,"shell",None)) # see BdGFermiLevel
+                  shell=getattr(fermi_level,"shell",None),
+                  **qtci_onsite) # see BdGFermiLevel
       if callback_dm is not None:
           dm = callback_dm(dm) # callback for the density matrix
       t1 = time.perf_counter() # time
-      # return the mean field
-      mf = get_mf(v,dm,compute_cross=compute_cross,compute_dd=compute_dd,
+      # return the mean field, of the projected density matrix if the
+      # constraints ask for it (mfconstrains.dm_projection)
+      dm_mf = dm if project_dm is None else project_dm(dm)
+      mf = get_mf(v,dm_mf,compute_cross=compute_cross,compute_dd=compute_dd,
               has_eh=h0.has_eh,compute_anomalous=compute_anomalous,
               compute_normal=compute_normal,non_hermitian=h0.non_hermitian)
       if callback_mf is not None:
@@ -1248,14 +1264,16 @@ def hubbard(h,U=1.0,constraints=[],**kwargs):
     v = dict() # dictionary
     v[(0,0,0)] = zero 
     callback_mf = None
+    from . import mfconstrains
     if constraints:
-        from . import mfconstrains
         def callback_mf(mf):
             """Put the constraints in the mean field if necessary"""
             mf = mfconstrains.enforce_constrains(mf,h,constraints)
             return mf
     if h.has_spin:
-      return densitydensity(h,v=v,callback_mf=callback_mf,**kwargs)
+      # and the projection of the density matrix that no_net_moment needs
+      return densitydensity(h,v=v,callback_mf=callback_mf,
+              project_dm=mfconstrains.dm_projection(h,constraints),**kwargs)
     else:
       return densitydensity(h,v=v,compute_cross=False,
               callback_mf=callback_mf,**kwargs)
@@ -1403,13 +1421,15 @@ def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
             v[(0,0,0)][2*i+1,2*i] += U[i]/2. # add
     # Now put the constraints if necessary
     callback_mf = None
+    from . import mfconstrains
     if constraints:
-        from . import mfconstrains
         def callback_mf(mf):
             """Put the constraints in the mean field if necessary"""
             mf = mfconstrains.enforce_constrains(mf,h,constraints)
             return mf
-    return densitydensity(h,v=v,callback_mf=callback_mf,**kwargs)
+    # and the projection of the density matrix that no_net_moment needs
+    return densitydensity(h,v=v,callback_mf=callback_mf,
+            project_dm=mfconstrains.dm_projection(h,constraints),**kwargs)
 
 
 

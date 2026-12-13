@@ -1095,13 +1095,39 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
     return x, final_mu, ite, bool(converged), dm, es, occ, residual
 
 
+def _projected_step(step_jit, v, dirs, n, project_dm, compute_dd,
+        compute_cross, add_dagger):
+    """step_jit with the mean field built from the projected density
+    matrix, mfconstrains.dm_projection, as the numpy engine builds it. The
+    mean field is linear in the density matrix, so the one of the
+    projected dm is the one step_jit gives minus the one of the part the
+    projection removes, which is computed in numpy on concrete arrays. So
+    this step cannot be traced, which only the "fixed_point" solver allows,
+    the same as for callback_mf"""
+    from .densitydensity import get_mf_normal
+    v_np = {d: np.asarray(v[d]) for d in v}
+    zero = np.zeros((n, n), dtype=np.complex128)
+    def step(x, mu):
+        xnew, dm, es, occ, mu_eff = step_jit(x, mu)
+        dm_np = {d: np.asarray(dm[d]) for d in dirs}
+        pdm = project_dm(dm_np)
+        removed = {d: dm_np[d] - pdm[d] for d in dirs}
+        mf = get_mf_normal(v_np, removed, compute_dd=compute_dd,
+                add_dagger=add_dagger, compute_cross=compute_cross)
+        xr = flatten_mf({d: jnp.asarray(mf.get(d, zero),
+                dtype=jnp.complex128) for d in dirs}, dirs)
+        return xnew - xr, dm, es, occ, mu_eff
+    return step
+
+
 @chemical_potential_names
 @mean_field_names
 def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
         filling=None, T=None, mix=None, tol=1e-5, maxiter=2000,
         solver="newton", compute_dd=True, compute_cross=True,
         add_dagger=True, verbose=0, callback_mf=None,
-        gmres_tol=1e-6, gmres_restart=20, kick_steps=60, **kwargs):
+        gmres_tol=1e-6, gmres_restart=20, kick_steps=60, project_dm=None,
+        **kwargs):
     """JAX-differentiable analogue of densitydensity.generic_densitydensity.
     maxiter defaults to 2000 (the numpy engine's is 1000) since
     plain linear mixing from a cold/random start can need many hundreds of
@@ -1115,7 +1141,9 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     generic machinery used here). solver="broyden_mixing" is a black-box
     mixing scheme (regularized, limited-memory multisecant Broyden mixing,
     arXiv:0801.3098) rather than a root-finder/gradient method -- see
-    broydenmixing.py's module docstring."""
+    broydenmixing.py's module docstring. project_dm is the projection
+    of the density matrix of the constraints, see _projected_step; it
+    comes with a callback_mf, so only solver="fixed_point" takes it."""
     # the end of the use_jax=True call chain: a keyword nothing consumed
     # used to be dropped here in silence, so a misspelled kick_steps ran
     # with the default. integration="ed" is what the spinless
@@ -1188,6 +1216,9 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     # build_step_function/_get_step_core's docstrings
     step_jit = build_step_function(hop0, v, ks, dirs, dirs_all, T,
             compute_dd, compute_cross, add_dagger, n_occ_total=n_occ_total)
+    if project_dm is not None: # the mean field of the projected dm
+        step_jit = _projected_step(step_jit, v, dirs, n, project_dm,
+                compute_dd, compute_cross, add_dagger)
     x, final_mu, ite, converged, dm, es, occ, residual = solve_scf(step_jit, x0, mu,
             dirs, n, solver, maxiter, maxerror, mix, verbose, gmres_tol,
             gmres_restart, callback_mf=callback_mf, kick_steps=kick_steps)

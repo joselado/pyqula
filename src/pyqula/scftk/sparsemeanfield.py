@@ -163,7 +163,8 @@ def interaction(h, V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None, rcut=None,
     return v
 
 
-def needed_entries(v, n, has_eh=False, blocks=False, tol=1e-10):
+def needed_entries(v, n, has_eh=False, blocks=False, tol=1e-10,
+        onsite_blocks=False):
     """Sparse counterpart of densitymatrix_kpm.required_elements (and
     required_elements_eh for a Nambu density matrix of dimension n): the
     entries of the density matrix the mean field and its double counting
@@ -182,7 +183,10 @@ def needed_entries(v, n, has_eh=False, blocks=False, tol=1e-10):
     the spin of a site (or, with Nambu, its electrons and its holes), which
     a channel decoupled in a rotated spin frame needs: the rotation mixes
     the two indexes of every such block (spinspin._block_rotate), so a
-    rotated entry is exact only where its whole block was computed."""
+    rotated entry is exact only where its whole block was computed.
+    onsite_blocks=True adds the onsite spin block of every orbital
+    (mfconstrains.onsite_spin_entries), which the projection of the
+    density matrix of no_net_moment reads."""
     if isinstance(v, dict): v = [v]
     out = dict()
     def add(d, r, c): out.setdefault(d, []).append((r, c))
@@ -200,6 +204,9 @@ def needed_entries(v, n, has_eh=False, blocks=False, tol=1e-10):
         add((0, 0, 0), e(a), e(a))
         add((0, 0, 0), e(b), e(b))
         if has_eh: add(_minus(d), e(b ^ 1), hole(a))
+    if onsite_blocks:
+        from .mfconstrains import onsite_spin_entries
+        add((0, 0, 0), *onsite_spin_entries(n, has_eh=has_eh))
     needed = dict()
     for d, lists in out.items():
         r = np.concatenate([r for (r, c) in lists])
