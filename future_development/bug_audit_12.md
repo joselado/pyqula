@@ -18,20 +18,22 @@ already recorded. The verifiers of the first four groups ran on Fable, the fifth
 that `backends-2` and `chi-3` are the same defect, `imode="adaptive"`, found by two agents. The
 findings are numbered with the confirmed ones first, and inside each set the bugs come before the
 optimizations, the most serious first. The id of each finding, which the verifier summaries and
-the timing table cite, is on its Status line.
+the timing table cite, is on its Status line. The 25 wrong numbers were
+repaired the same day, and "Repairs", after the findings, gives what each repair measured,
+the changes users will see and what the repairs left open.
 
 Every optimization is a candidate until it is timed. Its finder wrote a script that times the
 current path against a prototype of the proposed path, written inside the script, and prints
 the largest difference between the two results. The scripts written before 08:16 ran on a
 cluster node at 4 threads with BLAS at one thread; the table in "Timings" gives the numbers.
-Eight of those scripts were corrected by a verifier after the run, and the table marks them, so
-their numbers are those of the script before the correction. A script written after 08:16 is
-not timed yet: `chi_5.py`, `chi_6.py` and every script of the fifth group.
+Eight of those scripts were corrected by a verifier after the run. They ran again in a second
+job, with every script written later and the two that had hit the time cap, against the same
+source (that of 1cbbc80a, before the repairs); the second table gives those numbers.
 
 
 ## 1. bug, wrong number: `scftk/densitydensity.py` (total_energy subtracts the full Hartree+Fock double counting when compute_cross, compute_dd or compute_normal switch part of the decoupling off)
 
-Status (`scf-core-1`): confirmed by the verifier; the finder marked it reproduced. Area `scf-core`, line 1161, `densitydensity`.
+Status (`scf-core-1`): confirmed by the verifier, fixed in 4b576c06 and 997a0d61 (see "Repairs"); the finder marked it reproduced. Area `scf-core`, line 1161, `densitydensity`.
 
 The energy tail of densitydensity.densitydensity adds get_dc_energy(scf.v, dm), which is the double counting of the whole Hartree and Fock decoupling, whatever compute_cross, compute_dd and compute_normal did in the loop. Only compute_anomalous is honoured, at line 1162. So when the loop leaves out the Fock term (compute_cross=False), the Hartree term (compute_dd=False) or the whole normal part of a BdG decoupling (compute_normal=False), the reported energy is <H> minus twice the term that was removed. The state itself is right: it is a stationary point of the functional of the decoupling that was used, with slopes of 3e-10 or less, and only the number is wrong. The KPM tail at densitydensity_kpm.py:400 has the same pattern; it was read and not run. The flags are public keywords of Vinteraction, hubbard and Vinteraction_kpm, and examples/2d/renormalized_AF_QAH, honeycomb_kekule_SC and spontaneous_TS use compute_dd=False.
 
@@ -47,7 +49,7 @@ Repair proposed: Take the double counting from the mean field that the loop used
 
 ## 2. bug, wrong number: `scftk/spinspin.py` (constraints= leave the double counting of the unconstrained decoupling, so total_energy is wrong when h0 keeps what the constraint removes)
 
-Status (`scf-core-2`): confirmed by the verifier; the finder marked it reproduced. Area `scf-core`, line 2093, `_run_anisotropic_scf (energy tail); also densitydensity.densitydensity lines 1161-1167`.
+Status (`scf-core-2`): confirmed by the verifier, fixed in 4b576c06 and 997a0d61 (see "Repairs"); the finder marked it reproduced. Area `scf-core`, line 2093, `_run_anisotropic_scf (energy tail); also densitydensity.densitydensity lines 1161-1167`.
 
 The constraints (no_magnetism, no_SC and the others) project the mean field. The energy tails still subtract the double counting of the full decoupling of the density matrix. In spinspin these are get_dc_energy per channel and get_dc_energy_anomalous(compute_mf(scf.dm)), recomputed without the constraint. In densitydensity they are get_dc_energy and get_mf(scf.v, scf.dm). When h0 itself has the part that the constraint removes (a Zeeman field with no_magnetism, a pairing with no_SC), the density matrix keeps that part. The reported energy is then 2*E_c - <H>, which is neither the energy of the constrained decoupling E_c nor the full expectation value <H> of the state. Two routes to the same state give two energies: no_SC and compute_anomalous=False converge to the same Hamiltonian, and only the second gives the right energy. This matters for the main use of a constraint, which is to compare the energy of a constrained (paramagnetic, normal) state with the unconstrained one, here in a field or with proximity pairing. When h0 is symmetric the density matrix satisfies the constraint and the energy is right. A callback_mf of the caller in VJinteraction has the same problem, by reading.
 
@@ -63,7 +65,7 @@ Repair proposed: The fix of scf-core-1 covers this case too: E = E_band - <MF>/2
 
 ## 3. bug, wrong number: `multicell.py` (The repetition supercell drops every hopping that lands more than 3 supercells away (default ncut=3))
 
-Status (`core-hamiltonian-1`): confirmed by the verifier; the finder marked it reproduced. Area `core-hamiltonian`, line 275, `supercell_hamiltonian`.
+Status (`core-hamiltonian-1`): confirmed by the verifier, fixed in 7cef46e5 (see "Repairs"); the finder marked it reproduced. Area `core-hamiltonian`, line 275, `supercell_hamiltonian`.
 
 multicell.supercell_hamiltonian, which h.get_supercell(n) calls for every repetition (a number or a vector), has the default ncut=3 and skips without a word every hopping whose image lands more than 3 supercells away. A hopping given as a function reaches every cell within rcut=5.0 by default (specialhopping.cells_within, the repair recorded in hopping_range.md), so on a lattice of spacing 1 the unit cell holds hoppings up to |n|=5. Along any direction with n_i=1, and with n_i=2 for |n|>=7, the supercell then loses those hoppings and its bands are not the folded bands of the unit cell. bulk2ribbon ([1,n,1]) and bulk2film ([1,1,n]) are always in that case, and films.py passes ncut=3 explicitly. A Wannier Hamiltonian with R up to 6 is affected the same way. matrix_supercell has no cut, so a matrix supercell of the same Hamiltonian is right while a repetition is wrong.
 
@@ -81,7 +83,7 @@ Related record: none. Adjacent only: bug_audit_8.md item on htk/supercell.py:45 
 
 ## 4. bug, wrong number: `hamiltonians.py` (get_supercell keeps the unit-cell interaction h.V and h.Vchannels, so the BSE of a supercell of a mean field is silently wrong)
 
-Status (`core-hamiltonian-2`): confirmed by the verifier; the finder marked it reproduced. Area `core-hamiltonian`, line 835, `Hamiltonian.get_supercell (multicell.supercell_hamiltonian line 245, htk.supercell.matrix_supercell line 164)`.
+Status (`core-hamiltonian-2`): confirmed by the verifier, fixed in 640b0cc3 (see "Repairs"); the finder marked it reproduced. Area `core-hamiltonian`, line 835, `Hamiltonian.get_supercell (multicell.supercell_hamiltonian line 245, htk.supercell.matrix_supercell line 164)`.
 
 Both supercell builders start from h.copy() and replace the geometry and the hopping matrices, but h.V (the interaction a mean field converged with, a dictionary of orbital-basis matrices keyed by cell) and h.Vchannels keep the shape of the unit cell. The consumers that read the interaction off the Hamiltonian (bsetk.interaction.bare_interaction for get_exciton_energies and get_bse, the TDHF and pair-basis magnons, screening) take it as the interaction of the supercell with no shape check and no error. A supercell of a converged mean field is a natural input (a folded charge order, a cross-check by folding), and the result is a different spectrum with nothing said. set_finite_system with n>1 goes through get_supercell and keeps V the same way.
 
@@ -99,7 +101,7 @@ Related record: none (bse_excitons.md tests supercell folding only for a superce
 
 ## 5. bug, wrong number: `chitk/chiAB.py` (get_chi of a Nambu Hamiltonian takes the identity as the density, so a superconductor has no static charge response)
 
-Status (`chi-1`): confirmed by the verifier; the finder marked it reproduced. Area `chi`, line 214, `chiAB_q`.
+Status (`chi-1`): confirmed by the verifier, fixed in 37326c2c (see "Repairs"); the finder marked it reproduced. Area `chi`, line 214, `chiAB_q`.
 
 chiAB_q reads A=B=None as the density response and uses the identity of the whole Hilbert space. For a Hamiltonian with the electron-hole degree of freedom the identity is not the density. In the Nambu basis (c_up, c_dn, c^dag_dn, -c^dag_up) the density is tau_z/2 plus a constant, and the Lindhard sum over every BdG state counts each transition twice, so the physical response is (1/2) chi(tau_z P_i, tau_z P_j). With the identity, two different BdG states at the same k have no matrix element, so at q=0 only the f'(E) of each state survives, and in a gapped superconductor the static response goes to zero while the compressibility stays finite. In the normal state written in the Nambu basis the result is exactly twice the density response at w=0, and chi(w)+conj(chi(-w)) at finite w. There is no guard, unlike kpm_chi and chiAB_matrix_ksum, which refuse has_eh. h.get_chi, chiAB, chi_AB_RPA with the default operators, densitychi_RPA, plasmon_bands and rpa_kernel_poles all inherit it.
 
@@ -115,7 +117,7 @@ Repair proposed: In chiAB_q, when h.has_eh and A=B=None, take A=B=tau_z (the 'el
 
 ## 6. bug, wrong number: `chitk/spinchi.py` (The spin response of a Nambu Hamiltonian projects on the electrons and is wrong in the superconducting state)
 
-Status (`chi-2`): confirmed by the verifier; the finder marked it reproduced. Area `chi`, line 517, `_full_spin_operators`.
+Status (`chi-2`): confirmed by the verifier, fixed in e31aec0c (see "Repairs"); the finder marked it reproduced. Area `chi`, line 517, `_full_spin_operators`.
 
 _full_spin_operators multiplies sx, sy and sz by the electron projector when h.has_eh. The comment above it calls this a workaround that ignores the electron-hole components. In the superconducting state the error is the size of the answer. In the Nambu basis of the package the spin operator acts as sigma/2 on the electron block and on the hole block alike (the diagonal of h.get_operator('sz')/2 is 0.5, -0.5, 0.5, -0.5), so the physical response is (1/2) chi of the operator on the whole space. The electron projection does not commute with the BdG Hamiltonian, so it adds interband BdG pairs with no physical meaning: a fully gapped singlet superconductor at T far below the gap gets a finite static spin susceptibility where the Yosida value is zero. The same operators feed get_spinchi_full, get_iets_ldos, get_qdos_iets and magnon_bands on a Nambu Hamiltonian, with and without RPA. In the normal state the projection is exact, which is why nothing caught it.
 
@@ -133,7 +135,7 @@ Related record: none in the records; the code comment at spinchi.py:514 calls th
 
 ## 7. bug, wrong number: `topologytk/green.py` (The Berry curvature operator has the opposite sign of h.get_chern(), and its step dk=delta/100 leaves an error that does not shrink with delta)
 
-Status (`topology-1`): confirmed by the verifier; the finder marked it reproduced. Area `topology`, line 188, `berry_operator`.
+Status (`topology-1`): confirmed by the verifier, fixed in 366c10b6 (see "Repairs"); the finder marked it reproduced. Area `topology`, line 188, `berry_operator`.
 
 The operator of h.get_operator("berry") (and of "valleyberry" and "szvalleyberry", through operators.get_operator_berry) is built from the raw real-axis integrand fint(e) of berry_green_generator. dOmega_dE_generator multiplies that same integrand by -1, and its comment says the raw one has the opposite sign of the Wilson-loop curvature. berry_operator does not. As a result delta*Re<n|B(k,E_n)|n> tends to -Omega_n/(2 pi), with Omega_n the curvature of topology.berry_curvature and of operator_berry_bands, and the Brillouin-zone integral of the operator over the occupied states is -C where h.get_chern() gives +C. The guide (operators.md) says that this integral is the Chern number. The second part is the step. The derivative is a finite difference of G with dk=delta/100, and G changes on the scale delta/v, so the relative error goes as (v dk/delta)^2 and stays the same as delta goes to zero. At a point of small curvature it gives the wrong sign, even after the sign is fixed. The sparse branch (berry_green_generator_sparse) has the same formula. The agent read it and did not run it, and test_berry_on_kramers_doublets asserts that it equals the dense one.
 
@@ -151,7 +153,7 @@ Related record: none. degenerate_operators.md records the operator on degenerate
 
 ## 8. bug, wrong number: `topologytk/green.py` (spatial_berry_density (integral=False) has the opposite sign of dOmega_dE)
 
-Status (`topology-2`): confirmed by the verifier; the finder marked it reproduced. Area `topology`, line 343, `berry_green_rmap_kpoint`.
+Status (`topology-2`): confirmed by the verifier, fixed in 1fff91a4 (see "Repairs"); the finder marked it reproduced. Area `topology`, line 343, `berry_green_rmap_kpoint`.
 
 With integral=False, the route of topology.spatial_berry_density and of Omega_rmap(integral=False), berry_green_rmap_kpoint returns Re of the diagonal of the raw real-axis integrand of berry_green_generator. This is the same raw quantity whose sign dOmega_dE_generator flips, so the sum over the orbitals is minus dOmega_dE at the same k, energy and broadening. Both use canonical_phase=True. The integral=True branch is right: its sum is 5.900 against the atomic-gauge curvature 5.911 of the quantum geometric tensor at k=(0.31,0.17) on the Haldane model with t2=0.15 and a mass 0.1. It has the same root as topology-1. tests/strain/test_berry_map_buckling.py pins the value of this branch (with operator="valley"), so the fix flips that pinned number.
 
@@ -167,7 +169,7 @@ Repair proposed: Return -(1j*fint(energy)).imag, minus Re of the diagonal, in th
 
 ## 9. bug, wrong number: `topology.py` (h.get_chern(kmesh=...) is wrong on a mesh with a different number of points along each direction)
 
-Status (`topology-3`): confirmed by the verifier; the finder marked it reproduced. Area `topology`, line 479, `mesh_chern`.
+Status (`topology-3`): confirmed by the verifier, fixed in 68a71c14 (see "Repairs"); the finder marked it reproduced. Area `topology`, line 479, `mesh_chern`.
 
 With kmesh given, mesh_chern normalizes the sum with klist.infer_kmesh_density and sets the plaquette with klist.infer_kmesh_dk (klist.py, lines 334 to 349). Both assume a square mesh: they take nk=round(sqrt(len(kmesh))) for the two directions. For n1 x n2 points with n1 different from n2 the density is wrong, and the single dk does not close the plaquettes on the mesh. With 96 points (12x8) nk becomes 10, the density 0.009902 against 1/96, a ratio of 0.9506. The Green mode has no plaquette and shows that ratio exactly. A dk given by the caller is also overwritten when kmesh is given (line 441). Since bug_audit_9 #52 mesh_chern takes nk=[n1,n2], so klist.kmesh(2,nk=[n1,n2]) is the natural mesh to pass. The fix touches klist.py.
 
@@ -185,7 +187,7 @@ Related record: none. bug_audit_2_reproductions.md runs mesh_chern with an offse
 
 ## 10. bug, wrong number: `wanniertk/wannierize.py` (Padded non-periodic directions give heavy self-neighbour b-vectors that damp the disentanglement about 30 times in 1D and 2D)
 
-Status (`wannier-1`): confirmed by the verifier; the finder marked it reproduced. Area `wannier`, line 1176, `_wannierize_one_group (with _real_lattice and the engine's kmesh_get and dis_main)`.
+Status (`wannier-1`): confirmed by the verifier, fixed in 6bb88ed4 (see "Repairs"); the finder marked it reproduced. Area `wannier`, line 1176, `_wannierize_one_group (with _real_lattice and the engine's kmesh_get and dis_main)`.
 
 In 1D and 2D, _real_lattice pads the non-periodic directions with vectors of length 100. kmesh_get then picks the padded reciprocal vectors as the first shells, with weight wb=1/(2|2pi/100|^2)=126.65 each. With one k-point along a padded direction, these b-vectors connect every k to itself (nnlist[k,b]=k), and _build_overlaps masks their G phase, so M(k,b) is the identity in the band basis. They add nothing to Omega or to its gradient. They do enter the Souza-Marzari-Vanderbilt Z matrix of disentangle._zmatrix as wb times the projector on the current subspace, so every update of the subspace is damped by roughly wbtot/wbtot_real. That ratio is 260.6/7.3 for graphene and 521.2/14.6 for a chain. At the default dis_num_iter=200 the disentanglement stops far from its fixed point. The engine does warn that it did not converge, and the warning asks for thousands of iterations, which is this damping and not the physics. The docstring of dis_num_iter quotes 2000 to 4800 iterations for graphene; The agent measure 4799 and 3067 as is, and 106 and 167 once the self-neighbour weight is set to zero, both converging to the same Omega_I. The weight scales with the padding length squared: padding 25 converges in 462 iterations and padding 400 gives Omega_I=0.767 at 200 iterations, so the result depends on an arbitrary internal number. On gapped groups without disentanglement the conjugate gradient reaches the same spread either way, with 20 to 40 percent more iterations as is (honeycomb 2x2 valence manifold: 37 against 27 at nk=6, 54 against 42 at nk=9).
 
@@ -203,7 +205,7 @@ Timing script: `wannier_1.py` (checked by the verifier: true).
 
 ## 11. bug, wrong number: `wanniertk/wannierize.py` (Wannier centres along the non-periodic directions are always zero, so the returned Hamiltonian puts its orbitals at the wrong positions)
 
-Status (`wannier-2`): confirmed by the verifier; the finder marked it reproduced. Area `wannier`, line 881, `_build_overlaps (G_mask) and get_wannier_hamiltonian (g2.r = wann_centres)`.
+Status (`wannier-2`): confirmed by the verifier, fixed in e7e8e784 (see "Repairs"); the finder marked it reproduced. Area `wannier`, line 881, `_build_overlaps (G_mask) and get_wannier_hamiltonian (g2.r = wann_centres)`.
 
 The centres come from the Marzari-Vanderbilt formula r_n = -(1/N) sum_kb w_b b Im ln M_nn(k,b). Along a padded non-periodic direction the only b-vectors are self-neighbours whose wrap phase is masked (G_mask), so M_nn=1 and that centre component is exactly 0 for every Wannier function, whatever the geometry. The guide defines the centre as <w_n0|r|w_n0>. get_wannier_hamiltonian then uses these centres as g2.r, so in a ribbon all Wannier orbitals collapse onto the line y=0, and in a 2D cell with z structure onto z=0. Every position-dependent quantity of the returned Hamiltonian is then wrong: a transverse electric field added with add_onsite does nothing, and a yposition or layer operator gives zero. The spreads also leave out the transverse width. The wannier_functions themselves are right, and their centroid is the oracle.
 
@@ -219,7 +221,7 @@ Repair proposed: For the components along non-periodic directions, take the cent
 
 ## 12. bug, wrong number: `dos.py` (surface_dos default k-list counts the zone boundary k=-0.5 and k=0.5 twice)
 
-Status (`kpm-dos-ldos-6`): confirmed by the verifier; the finder marked it reproduced. Area `kpm-dos-ldos`, line 690, `surface_dos`.
+Status (`kpm-dos-ldos-6`): confirmed by the verifier, fixed in 92c23c9c (see "Repairs"); the finder marked it reproduced. Area `kpm-dos-ldos`, line 690, `surface_dos`.
 
 The default klist of dos.surface_dos, used for a 2D Hamiltonian, is [[k,0,0] for k in np.linspace(-.5,.5,50)]. It includes both endpoints, which are the same k-point, so k=0.5 gets double weight and the average is divided by 50 instead of 49. This gives a bias of order 1/nk with a definite sign, not a convergence error. It is large when the surface weight sits near the zone boundary. Its three siblings (dos1d_ewindow, dos2d_ewindow, surface2bulk) were made periodic in ce028966 for the same defect, and surface_dos was left out. heterostructure.surface_dos (transporttk/sdos.py) also reaches it for 2D leads.
 
@@ -237,7 +239,7 @@ Related record: none for surface_dos; bug_audit_9.md, closing section (ce028966)
 
 ## 13. bug, wrong number: `embeddingtk/embedded.py` (The embedded density matrix drops every state below emin=-10)
 
-Status (`green-embedding-transport-1`): confirmed by the verifier; the finder marked it reproduced. Area `green-embedding-transport`, line 114, `get_dm`.
+Status (`green-embedding-transport-1`): confirmed by the verifier, fixed in bd63b0ed (see "Repairs"); the finder marked it reproduced. Area `green-embedding-transport`, line 114, `get_dm`.
 
 get_dm integrates the contour from a fixed emin=-10 to the Fermi energy. Nothing checks that the spectrum of the embedded system lies above emin. A level or a band below -10 is left out of the density matrix without a warning, and the vertical end at emin then cuts through the band. Embedding.get_density_matrix, Embedded_Hamiltonian.get_density_matrix and every embedded mean-field loop call it with this default. A deep impurity level or a band wider than 20 is a valid input.
 
@@ -255,7 +257,7 @@ Related record: bug_audit_5.md finding 7 mentions the hardcoded emin=-10 only as
 
 ## 14. bug, wrong number: `transporttk/builder.py` (A junction with a p-wave lead on the left takes that lead as the normal one)
 
-Status (`green-embedding-transport-2`): confirmed by the verifier; the finder marked it reproduced. Area `green-embedding-transport`, line 148, `get_reflection_normal_lead`.
+Status (`green-embedding-transport-2`): confirmed by the verifier, fixed in 62de7312 (see "Repairs"); the finder marked it reproduced. Area `green-embedding-transport`, line 148, `get_reflection_normal_lead`.
 
 get_reflection_normal_lead decides which lead is normal from the electron-hole block of left_intra alone. A superconductor whose pairing lives on the bonds (px, any p-wave, d-wave or extended pairing) has no onsite pairing, so when it is the left lead it is taken as normal. didv_BdG then computes the BTK conductance from the reflection of the superconducting lead. With the same leads in the other order the result is right. didv._lead_is_superconducting, which reads every hopping through get_anomalous_hamiltonian, does say that the left lead is superconducting. The absolute threshold of 1e-4 on the sum of the onsite pairing also takes a weak s-wave lead as normal.
 
@@ -273,7 +275,7 @@ Related record: none. bug_audit_10.md finding 7 changed btk_probabilities, which
 
 ## 15. bug, wrong number: `transporttk/dos.py` (The junction DOS and dos_impurity are pi times the DOS of the rest of the package)
 
-Status (`green-embedding-transport-3`): confirmed by the verifier; the finder marked it reproduced. Area `green-embedding-transport`, line 66, `device_dos (and embedding.dos_impurity, src/pyqula/embedding.py lines 216-217)`.
+Status (`green-embedding-transport-3`): confirmed by the verifier, fixed in efd59d07 (see "Repairs"); the finder marked it reproduced. Area `green-embedding-transport`, line 66, `device_dos (and embedding.dos_impurity, src/pyqula/embedding.py lines 216-217)`.
 
 device_dos returns -Im Tr G without the 1/pi, so Heterostructure.get_dos, get_coupled_central_dos, get_coupled_left_dos, get_coupled_right_dos and the junction kdos are pi times the density of states. The LDOS of the same junction, Heterostructure.get_ldos, divides by pi, so the sum of the LDOS of a cell is the DOS of that cell over pi. embedding.dos_impurity returns -Im Tr G for the pristine and for the defective cell, while Embedding.get_dos and Embedding.multidos sum the LDOS, which has the 1/pi. So two routines of one object differ by exactly pi. bug_audit_2.md made -Im Tr G/pi the DOS of h.get_dos and of the LDOS routes, and dos.py divides the raw trace of green.green_operator by pi; these two routes were left out of that sweep.
 
@@ -291,7 +293,7 @@ Related record: none. bug_audit_2.md swept the 1/pi of h.get_dos and of the LDOS
 
 ## 16. bug, wrong number: `operators.py` (The layer operator and a function-of-position operator are -1 on the holes of a Nambu Hamiltonian)
 
-Status (`operators-spectra-1`): confirmed by the verifier; the finder marked it reproduced. Area `operators-spectra`, line 743, `get_layer, and the callable branch of operatortk/registry.py get_operator (line 148)`.
+Status (`operators-spectra-1`): confirmed by the verifier, fixed in 0902b6a7 (see "Repairs"); the finder marked it reproduced. Area `operators-spectra`, line 743, `get_layer, and the callable branch of operatortk/registry.py get_operator (line 148)`.
 
 get_layer builds its diagonal with h.spinless2full. For a Nambu Hamiltonian that is the Nambu lift of an onsite energy, +1 on the electron and -1 on the hole components. Unlike get_bulk and index, it does not square the matrix. The callable and Potential branch of registry.get_operator builds the operator as an onsite energy, with add_onsite on a copy of h, so it has the same lift. As the weight of a state the operator then gives sum_i f_i (|u_i|^2 - |v_i|^2) instead of sum_i f_i (|u_i|^2 + |v_i|^2). This enters the bands, the kdos, the DOS and the Fermi surface with operator=, and the projected DOS can be negative. The vev is right by reading, since vev_operator drops the hole-hole block. The site operator had the same defect and was repaired on 6 December 2026, with +1 on the four Nambu components. The operators sublatticeA/B, x/y/zposition, bulk and location are already +1 on the holes, so h.get_operator(lambda r: r[1]) and h.get_operator("yposition") disagree on a Nambu Hamiltonian. operators.rfunction2operator and operators.density2operator have the same defect, and no caller.
 
@@ -309,7 +311,7 @@ Related record: none. Item 6 of bugs_from_quantum_lattice.md (item 29 of open_it
 
 ## 17. bug, wrong number: `spectrum.py` (total_energy(mode="integrate") is 2^d times the mesh energy in 2D and raises in 1D)
 
-Status (`operators-spectra-2`): confirmed by the verifier; the finder marked it reproduced. Area `operators-spectra`, line 335, `total_energy`.
+Status (`operators-spectra-2`): confirmed by the verifier, fixed in 8ed89b57 (see "Repairs"); the finder marked it reproduced. Area `operators-spectra`, line 335, `total_energy`.
 
 mode="integrate" integrates the energy per kpoint over k in [-1,1] in 1D and [-1,1]^2 in 2D. That is two Brillouin zones per direction, and the result is never divided by the volume 2^d of the domain. The mesh and random modes return the mean over one Brillouin zone. In 2D the result is 4 times the mesh value. In 1D quad hands enek a float, which reaches the Bloch generator as a 0-d array and raises IndexError. So the factor of 2 in 1D is seen by reading only. The same function also accepts kp= and overwrites it in every mode, and response.energy_qvector_generator passes it.
 
@@ -327,7 +329,7 @@ Related record: none (internal_consistency.md lists the three modes but not this
 
 ## 18. bug, wrong number: `geometrytk/lattices.py` (square_lattice_bipartite has a sublattice that is not bipartite: a stripe, not a Neel pattern)
 
-Status (`geometry-builders-1`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 424.
+Status (`geometry-builders-1`): confirmed by the verifier, fixed in ef977725 (see "Repairs"); the finder marked it reproduced. Area `geometry-builders`, line 424.
 
 square_lattice_bipartite puts its four sites at (-0.5,-0.5), (0.5,-0.5), (0.5,0.5), (-0.5,0.5) and sets sublattice=[-1,1,1,-1]. The sites 1 and 2 are first neighbors and both have +1, and the sites 0 and 3 are first neighbors and both have -1. So the sign depends only on x, which is a stripe. Every routine that reads g.sublattice then gets the stripe instead of the two sublattices of the square lattice: add_sublattice_imbalance gives a stripe potential and no staggered gap, add_antiferromagnetism and the mean-field guess mf="antiferro" seed a stripe magnet instead of the Neel state, and the sublattice operator is wrong. bisquare_ribbon is built from this cell and inherits it, and examples/readme_examples/rpa_square_af uses bisquare_ribbon with mf="antiferro". The geometry itself is right: g.get_sublattice() on the same positions gives the correct coloring.
 
@@ -343,7 +345,7 @@ Repair proposed: Set g.sublattice = [1,-1,1,-1] (alternating around the plaquett
 
 ## 19. bug, wrong number: `neighbor.py` (A sparse Hamiltonian from a hopping function drops every hopping with |t| <= 1e-3; the dense one keeps it)
 
-Status (`geometry-builders-2`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 157.
+Status (`geometry-builders-2`): confirmed by the verifier, fixed in d3030fc7 (see "Repairs"); the finder marked it reproduced. Area `geometry-builders`, line 157.
 
 neighbor.parametric_hopping, the builder behind g.get_hamiltonian(tij=function) in the multicell branch, keeps a hopping in its sparse branch only if abs(val) > minimum_hopping = 1e-3, an absolute threshold. The dense branch keeps every value. So the same function gives two different Hamiltonians depending on is_sparse, and a sparse Hamiltonian is chosen by default when the cell has more orbitals than limits.densedimension. A weak second-neighbor hopping, a weak interlayer tail or a small perturbation written as a function disappears without a warning. This is the same class of absolute threshold that bug_audit_8.md recorded and repaired in _has_entries, but this second one in parametric_hopping was left. By reading, the same builder is behind distance_cut_interaction (_interaction_matrices calls get_hamiltonian(tij=Vr) with is_sparse=None), so a Vr entry below 1e-3 on a cell of more than 10000 sites is also dropped.
 
@@ -361,7 +363,7 @@ Related record: bug_audit_8.md records the absolute threshold of _has_entries in
 
 ## 20. bug, wrong number: `specialhopping.py` (phase_C3 multiplies by t only three of the six bond directions, so valence_TMDC(t=...) has a wrong bandwidth)
 
-Status (`geometry-builders-3`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 129.
+Status (`geometry-builders-3`): confirmed by the verifier, fixed in 0028e83d (see "Repairs"); the finder marked it reproduced. Area `geometry-builders`, line 129.
 
 phase_C3(g,phi,t) returns t*exp(i phi pi) when the bond is along one of three directions 120 degrees apart, and in the for-else branch it returns exp(-i phi pi) without t for the three opposite directions. With t=1 (the default) the hopping is Hermitian, but with any other t the bond and its reverse have different magnitudes. The Hermitian builder evaluates one direction of each bond and takes its adjoint, so the stored hopping is t on some bond directions and 1 on others, depending on which cell is forward. valence_TMDC and SOC_TMDC pass their keywords to phase_C3, so valence_TMDC(t=2) is affected. It is not fully silent: get_hamiltonian warns that the function is not reciprocal.
 
@@ -379,7 +381,7 @@ Related record: none (bug_audit_2.md treats SOC_TMDC ignoring soc, a different d
 
 ## 21. bug, wrong number: `geometrytk/lattices.py` (square_zigzag_ribbon never sets its lattice vector, so the ribbon is a set of isolated cells with flat bands)
 
-Status (`geometry-builders-4`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 173.
+Status (`geometry-builders-4`): confirmed by the verifier, fixed in 90da77d5 (see "Repairs"); the finder marked it reproduced. Area `geometry-builders`, line 173.
 
 square_zigzag_ribbon sets g.celldis = sqrt(2) but not g.a1, so a1 stays at the default [100,0,0] of Geometry. The Hamiltonian then has no hopping between cells: the ribbon is a finite cluster repeated every 100 length units, its bands do not depend on k, and the end sites have one neighbor where they should have three. Nothing in the repository calls it, but it is a public factory.
 
@@ -395,7 +397,7 @@ Repair proposed: Add g.a1 = np.array([s2,0.,0.]) next to g.celldis, and call g.g
 
 ## 22. bug, wrong number: `gap.py` (get_gap on a sparse Hamiltonian returns a fraction of the gap)
 
-Status (`leaves-3`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 156, `optimize_energy (h.get_gap)`.
+Status (`leaves-3`): confirmed by the verifier, fixed in 89c49986 and 1ae0c1b8 (see "Repairs"); the finder marked it reproduced. Area `leaves`, line 156, `optimize_energy (h.get_gap)`.
 
 On a sparse h, optimize_energy diagonalizes each H(k) with algebra.smalleig(hk,numw=3), the three eigenvalues nearest zero. At a k where all three sit on one side of zero, func or funv finds no state on the other side, and the bare except returns 0.0. The optimizer takes that 0.0 as the band edge, so the gap loses the conduction or the valence part. optimize_energy turns h sparse by itself when h.intra.shape[0] > 2000, so every large supercell of an insulator whose Fermi level is not in the middle of the gap is affected. A metal is not affected: dense and sparse both give 0.
 
@@ -413,7 +415,7 @@ Related record: none (bug_audit_2.md lists only the dead helpers gap2d, raw_gap,
 
 ## 23. bug, wrong number: `qpitk/fourier.py` (QPI q-mesh and commensurate potential read stale reciprocal vectors g.b1, g.b2)
 
-Status (`leaves-4`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 60, `commensurate_qmesh (get_qpi_impurity); also potentials.commensurate_potential at potentials.py:96`.
+Status (`leaves-4`): confirmed by the verifier, fixed in 42fb9288 and 8f0ab19d (see "Repairs"); the finder marked it reproduced. Area `leaves`, line 60, `commensurate_qmesh (get_qpi_impurity); also potentials.commensurate_potential at potentials.py:96`.
 
 commensurate_qmesh builds the q-mesh of get_qpi_impurity from g.b1 and g.b2, and potentials.commensurate_potential builds its wave vector from k*g.b1. These attributes are only refreshed by g.update_reciprocal() or g.get_fractional(). lieb_lattice and honeycomb_lattice_zigzag never call either and keep the default b1=[1,0,0], b2=[0,1,0]. rectangular_kagome_lattice keeps the b1 of the hexagonal kagome cell it starts from. Supercells and the other common lattices are fine, since they call get_fractional. On the Lieb lattice the mesh spans two zones at half the resolution and contains the Bragg point 2 pi b1. On the zigzag honeycomb cell the q are incommensurate with the supercell, which gives the finite-size leakage the docstring warns about. On the rectangular kagome cell the mesh is skewed (a2.b1 = -0.5 instead of 0). commensurate_potential on the Lieb lattice gives a potential constant on the sites, and enforce_amplitude divides by zero, so every onsite value is NaN.
 
@@ -431,7 +433,7 @@ Related record: none (bugs_from_quantum_lattice.md item 1 is the angle keyword o
 
 ## 24. bug, wrong number: `spinwaves.py` (Holstein-Primakoff magnons wrong for spin length S != 1, Goldstone mode lost)
 
-Status (`leaves-5`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 167, `sites2coupling (SpinModel.hp_heisenberg, szsz)`.
+Status (`leaves-5`): confirmed by the verifier, fixed in 006bd11d (see "Repairs"); the finder marked it reproduced. Area `leaves`, line 167, `sites2coupling (SpinModel.hp_heisenberg, szsz)`.
 
 sites2coupling adds cij[2,2] to the onsite term of site i without the spin length S_j, while the hopping carries sqrt(S_i S_j). The magnon of a ferromagnetic chain is then E(k) = J (2 - 2 S cos 2 pi k) and not 2 J S (1 - cos 2 pi k), so the Goldstone mode at k=0 is at 2J(1-S), negative for S > 1. sm.spins is a public attribute of SpinModel, documented as the spin lengths. The test tests/magnon/test_holstein_primakoff.py uses S=1 only, where the two agree. szsz goes through the same function.
 
@@ -449,7 +451,7 @@ Related record: none (unreferenced_modules.md keeps spinwaves.py and notes only 
 
 ## 25. bug, wrong number: `chitk/chijax.py` (The site-basis device Lindhard kernel forms the energy denominator in single precision, so its default error grows as 1/delta)
 
-Status (`backends-1`): confirmed by the verifier; the finder marked it reproduced. Area `backends`, line 161, `_chi_from_tensors (called by chiAB_matrix_gpu and chi_matrix_kmesh_gpu)`.
+Status (`backends-1`): confirmed by the verifier, fixed in 9d55d1d2 and ed44e14b (see "Repairs"); the finder marked it reproduced. Area `backends`, line 161, `_chi_from_tensors (called by chiAB_matrix_gpu and chi_matrix_kmesh_gpu)`.
 
 Under pyqula.gpu.set_gpu(True), chi_prec=None resolves to "single" in chiAB_q. chiAB_matrix_gpu and chi_matrix_kmesh_gpu then cast dE and the frequencies to float32 and facs to complex64 before _chi_from_tensors forms D = facs/(dE - w + i delta). So the near cancellation dE - w is done in float32, and the error of D is about 6e-8 times max|dE|/delta, while the CPU single kernel (chiAB_matrix) and the pair-basis device kernel (pairchijax._chi_from_tensor) form D in double and round it after the division. The k-sum of chi_matrix_kmesh_gpu is also accumulated in the precision of the kernel (out = out + chik with chik complex64), which pairchijax avoids by casting each chik to complex128. The casts came with chi_prec itself (ebc9612b), so this is not a regression: the code never did what the record says.
 
@@ -1699,6 +1701,112 @@ Related record: aaatk/selfenergy_aaa.py's header records the earlier full_matric
 
 Timing script: `backends_6.py` (checked by the verifier: true).
 
+## Repairs, 13 December 2026
+
+The 25 confirmed wrong numbers were repaired the same day, on the branch `audit12-fixes`, one
+commit per finding. Each repair was written by one agent in its own worktree, test first (the
+new test failed on the unrepaired code), and read by a second agent that rebuilt the case on the
+repaired code with its own oracle. Every review approved, the one of `scf-core-1` and
+`scf-core-2` after a change to two docstrings, which was not reviewed again. The four items the
+geometry and leaves repairs left open were then fixed on the same branch (8f0ab19d, 1ae0c1b8,
+ed44e14b). The crashes, the silent misuses, the minor items and the optimizations are not
+repaired. The whole suite on the branch, run on a cluster node at 4 threads with `--run-slow`, gave 1364 passed and 18 failed in 23 minutes, against 1286 passed and 19 failed on 04574753. The 18 failures are the same on both trees and come from the staging, which copied `src`, `tests` and `pyproject.toml` only, so the tests of the examples and of the guide found neither; `tests/documentation` passes on the branch locally. The nineteenth failure of the baseline, `test_half_block_gives_the_spectra_of_the_full_matrix`, missed its bound of 1e-12 by 1.5e-14 on an AMD node and passed on the Intel node of the second run, so that bound sits at the rounding of the machine.
+
+What each repair measured after the change:
+
+- `topology-1`, fixed in 366c10b6. B(k,e) is built from G at k alone, with dG = G dH G, in the dense and the sparse branch. No Green's function is differenced, and the step no longer scales with delta. The sign is decided by the Chern test. After the repair, on Haldane t2=0.1: (a) the mean of the occupied operator on 24x24 at delta=0.02 is +0.99979 against get_chern +1.00000, and with a1 and a2 exchanged it is -0.99979 against -1.00000. (b) At K with the default delta=0.1 it is +13.272 on the occupied band. At delta=0.01 it is 13.434, against the Wilson value 13.436. The difference at delta=0.1 is the broadening factor gap^2/(gap^2+delta^2) = 0.988. (c) At k=(0.31,0.17) it gives 0.005240 at delta=0.1, 0.0052495 at delta=0.02 and 0.0052498 at delta=0.01, against Wilson/2pi 0.0052500. The dense and the sparse branch agree to 1e-9. szberry on Kane-Mele 0.1 at (0.3,0.3) gives [4.467,4.467,-4.467,-4.467], the opposite sign of the old dense values.
+- `topology-2`, fixed in 1fff91a4. integral=False now returns minus Re of the raw integrand. On the case of the finding (Haldane 0.1, mass 0.05, k=(0.3,0.3), delta=0.05), the sum is -1081.168 against dOmega_dE -1081.178 at e=-0.6, and +1948.346 against +1948.318 at e=-0.5. On the buckling supercell with the valley operator, the sum equals dOmega/dE to 2e-7 relative.
+- `topology-3`, fixed in 68a71c14. The spacing of each direction is taken from the distinct reduced coordinates. A kmesh that is not an evenly spaced product grid is refused with a ValueError, and a dk of the caller is kept. On Haldane 0.15 with mass 0.1: kmesh 12x8 gives 1.0000000, 16x6 gives 1.0000000 and 12x12 gives 1.0000000, against nk=[n1,n2] 1.0. The Green mode gives 1.0016808 with the 12x8 kmesh and with nk=[12,8], a ratio of 1. A shuffled 12x8 kmesh also gives 1.0. The density of partial_kmesh(2,nk=20,f=0.5) is unchanged at 6.25e-4.
+- `chi-1`, fixed in 37326c2c. On a Nambu Hamiltonian chiAB_q takes A=B=tau_z for A=B=None and halves every response. Case at nk=400, delta=1e-9, T=0.02: get_chi at q=0 is -0.3317826327346945, where it was -1.979e-6; the oracle dn/dV is -0.33178263273469. At q=0.17 it is -0.3688755551368072, where it was -0.59101; the BCS value is -0.36887555513681. Modes matrix, trace and diagonal give the same number. integration='triangle' gives -0.368863. Normal state with the Nambu doubling: when q is on the mesh, it equals the plain chain to 5e-16 at w=0 and w=+-0.3, for the charge and for A=B='sz'. At q=0.17 with nk=40 the two differ by 4e-4, because the hole sector samples k-q off the mesh; at nk=400 the difference is 4e-16. Mermin on the superconductor now raises ValueError. On the normal Nambu chain Mermin agrees with the plain chain to 3e-5, the same mesh effect.
+- `chi-2`, fixed in e31aec0c. The spin operators act on the whole Nambu space, and the 1/2 of chiAB_q applies to the bare response before the RPA dressing. Case at nk=400, delta=1e-9: at T=0.1, q=0, xx=yy=zz = -0.018467958803, where it was -0.050737; the Yosida value is -0.01846795880342. At T=0.005, q=0, the response is -3.2e-35, where it was -0.041473; the oracle is about 0. At T=0.1, q=0.17, zz = -0.07468993495, where it was -0.083499; the BCS value is -0.07468992. Dressing check that separates the repair from the old code: the same chain with U=0.8, the mean field at T=0.1, nk=200. The dressed zz is -0.0379782862 and the finite difference of the self-consistent magnetization is -0.0379782903 (relative 1e-7). The bare zz is -0.0358027. The projected operators gave -0.030521 at nk=300. Second check: a Goldstone residual ||M v|| on a ferromagnetic chain with the Nambu doubling (U=6, filling 0.3, no pairing) is 4.62e-6 with and without Nambu. The dressed responses at q=0.2 agree to 6e-17. This check does not separate the repair from the old code, because the old projection is also exact in the normal state.
+- `core-hamiltonian-1`, fixed in 7cef46e5. The repetition supercell keeps every hopping: ncut=None means no cut, a block is dropped only when it has no entry at all, and the ncut=3 of films.py is gone. On the audit case (square lattice, exp(-r) hopping, [2,1] supercell, K=(0.13,0.29)) the gap to the folded unit-cell bands goes from 0.0603 to 3.6e-16.
+- `core-hamiltonian-2`, fixed in 640b0cc3. V and Vchannels are scattered like the hoppings in both builders. The supercell V equals key by key (difference 0.0) the V of the mean field run on the supercell itself, for U+J1 on the chain (V and all four channels) and for a Nambu swave state on honeycomb (block 16 next to a 32x32 Hamiltonian). Magnons of the Neel chain with U=1 and J1=1: before, a crash with a shape error; after, equal to the folded unit-cell magnons at Q=0 and Q=1/2 to 1.2e-10 (repetition) and 1.0e-10 (matrix). The Goldstone mode at 1e-10 is the largest difference. Excitons of the same chain agree exactly. On the audit's honeycomb case the lowest excitons are 0.401273, 0.401273, 1.402098 for both builders, equal to the unit cell. The 1.328 before the repair is the audit's measurement; The author did not rerun it. The other basis changes are also handled: ribbon, film and finite cluster cut V, remove_sites crops it, and remove_spin and spinless-to-spinful drop it.
+- `scf-core-1`, fixed in 4b576c06 and 997a0d61. The double counting is now -<MF>/2 of the mean field after the flags, in the ED tail and the KPM tail. On the 6-site chain at a fixed mu=0.05, U=2 and V1=0.8 with compute_dd=False: before, -15.310 in ED and in KPM. After, -8.2334882 in both, 6e-12 apart, and the Hellmann-Feynman slope matches <dH0/dlam> within 1e-6 (it was 0.0764 off). The pairing-only dimer at U=-3 (compute_normal=False) now gives -2.1666667 = -|U|/2 - 2/|U|; before it was -0.6667. In the audit's case at filling 0.5, compute_dd=False went from -15.0103 to -7.9334882, the hand functional. For the full decoupling nothing moves beyond 1e-11.
+- `scf-core-2`, fixed in 4b576c06 and 997a0d61. The double counting now uses the mean field after the constraints, also in spinspin._run_anisotropic_scf. no_magnetism with a field of 0.5 in h0, U=2, filling 0.5: before, -3.5451275 in Vinteraction and in VJinteraction. After, -3.9732493 in both, equal to <H0> + U sum_i (n_i/2)^2 from the eigenvectors within 1e-8. no_SC with a pairing of 0.3 in h0, U=-1, fermi=-0.6: the slope in the onsite scale was 0.0020 against 0.0095, and now matches within 1e-6 in both engines. One case is still open: no_net_moment with a U that changes from site to site, see unresolved.
+- `wannier-1`, fixed in 6bb88ed4. In 1D and 2D the self-neighbour b-vectors along the padded directions now have zero weight. The author checked the selector: on chain nk=12, honeycomb nk=6 and honeycomb nk=[6,1] only the padded entries are flagged. On square_lattice nk=[1,6] (with search_shells=400, because setup refuses that mesh at the default) the entries with a periodic G and one k-point keep their weight. After the repair, at the default dis_num_iter=200, chain(2) tij=[1.0,0.3], num_wann=1, nk=12 converges to Omega_I=0.488681 (before: 0.559431, unconverged, with a warning), which is the oracle. Graphene with dis_froz_max=-1 converges to Omega_I=0.448608 at nk=6, 0.486154 at nk=8 and 0.526295 at nk=12, all oracle values. The author's runs bracket the iteration counts: chain between 60 and 80, graphene nk=8 between 100 and 120, nk=12 between 120 and 200. The docstring quotes the record's 90 to 170 and about 80, which its brackets agree with. The author did not re-measure the off-mesh error inside the frozen window.
+- `wannier-2`, fixed in e7e8e784. Along the non-periodic directions the centres now come from the Wannier functions, and they are written into wannier_centres and g2.r. Ladder square_ribbon(2) with onsite 1 on one leg, bands=[0,1], nk=8: centres y go from [0,0] to [-0.5,0.5], and with a field 0.2*y the bands of hw differ from those of h by 1.0e-15 (before: 0.0482). Buckled honeycomb with sublattice imbalance 0.4, nk=6: full manifold z=+0.1667,-0.1667, and bands=[0,0] gives z=-0.0515, equal to the centroid computed from hw.wannier_functions (the oracle). The in-plane components do not change (-0.2357,0.4082). A spinful ladder and a disentangled three-leg ribbon also give their centres at the legs.
+- `operators-spectra-1`, fixed in 0902b6a7. The layer projector and the callable/Potential operator are now +1 on electrons and holes, through _site_diagonal. On the audit case (multilayer_graphene(l=[0,0]), spinful, onsite 0.4, s-wave 0.2, k=[0.13,0.31,0]): - The weights of P0 now lie in [0,1], and max|w0+w1-1| = 1.2e-15 (it was 1.993). - The callable that is 1 on the top layer equals the layer-1 operator exactly. - The kdos of P0 plus P1 at E=-2..2 is [1.815, 10.695, 0.361, 10.695, 1.815]. This equals the total kdos, the oracle (it was [-1.558, 9.946, 0, -9.946, 1.558]). - lambda r: r[2] and "zposition" now give the same matrix (difference 0). - For a normal (non-Nambu) heavy-fermion Hamiltonian from H2HFH, the kondo_sites and dispersive_electrons operators are identical to the old add_onsite construction (difference 0). - rfunction2operator and density2operator had no caller and are deleted.
+- `operators-spectra-2`, fixed in 8ed89b57. The integration now runs over one Brillouin zone, and the k-point is passed as a 3-vector. - Spinful square lattice with onsite 0.3 (the audit case): integrate (tol=1e-4) gives -1.346118 against mesh nk=100 -1.346155. The oracle 600x600 is -1.346113. Before the repair the integrate result was -5.3829. - Chain: integrate gives -1.2732395, equal to the analytic -4/pi to 1e-15. Before, it raised IndexError. - kp= is now honoured as the list of k-points of the mesh and random modes, and refused with integrate.
+- `kpm-dos-ldos-6`, fixed in 92c23c9c. Spinless square lattice, delta=0.05: - E=0.4: 0.611937 against the converged oracle 0.61216. It was 0.60012. - E=-3.5: 0.123517 against 0.12372. It was 0.13397. - E=-3.8: 0.056446 against 0.05645. It was 0.06365. - The surface DOS at E and -E now agree to 1e-6. Before, they differed by 15% at |E|=3.8.
+- `green-embedding-transport-1`, fixed in bd63b0ed. The default contour start is now emin=None: the Gershgorin lower bound of the spectrum, minus a margin, and -10 when that is lower. An explicit emin above the bound raises. The record's cases after the repair: (a) the hopping-6 chain gives 0.5000003 at half filling, against 0.5 (it was 0.313569). (b) The chain with an onsite -15 defect gives 0.995611, against 0.995614 (it was 0.004384). The new test (chain hopping 6 with an impurity -15) gives 0.8904346, against 0.8904354 extrapolated from finite chains of 401 and 801 sites (it was 0.098). A dissipative boundary selfenergy (Embedding(h, selfenergy=1.0), 6-site chain) keeps its old value 0.468062 at the default, because the start never rises above -10. An Embedded_Hamiltonian with a selfenergy of real part -15 on one site moves the start to -21.62 and matches the matrix-logarithm oracle to 2.6e-6.
+- `green-embedding-transport-2`, fixed in 62de7312. The normal lead is chosen with didv._lead_is_superconducting on ht.Hl and ht.Hr. Without them it falls back to the electron-hole blocks of the intra and inter matrices, with a threshold of 1e-10 relative to the largest entry of the lead matrices. The author checked the fallback by hand: px gives True, a normal Nambu lead gives False, s-wave 2e-5 gives True. After the repair, the record's case build(P,N).didv at E=0.05 gives 3.999993, the value of build(N,P) (it was 6.6e-12). A weak s-wave lead (2e-5) next to an s-wave lead of 0.2 now counts as superconducting. With both leads superconducting, didv takes the Floquet-Keldysh route, so it no longer gives the BTK value 3.948. The author did not check that Keldysh value.
+- `green-embedding-transport-3`, fixed in efd59d07. device_dos and dos_impurity divide by pi, and the surface family is untouched. After the repair, the record's 2-site cell at E=0.4: ht.get_coupled_central_dos gives 0.3248737, against the analytic 0.3248737 (it was 1.020621). dos_impurity gives 0.3248689, equal to Embedding.get_dos 0.3248689 (it was 1.020606). In the new test, the clean chain at delta=0.05 gives the same 0.1623774 from the junction get_dos, from dos_impurity and from h.get_dos with nk=2000.
+- `backends-1`, fixed in 9d55d1d2 and ed44e14b. In chitk/chijax.py the energy denominators D are now formed in double precision and cast to the GEMM precision just before the product, the same way as in pairchijax. The k-sum of chi_matrix_kmesh_gpu now adds up in complex128. The case of the record (spinful honeycomb with add_rashba(0.2), add_exchange([0.1,0,0.3]), add_onsite(0.4), chiAB_q at q=(0.2,0.1), nk=6, T=0.05, 30 energies in [0.05,2.5], device default chi_prec=single, compared with CPU double) gives 6.0e-8, 1.1e-7 and 1.3e-7 relative at delta=1e-2, 1e-3 and 1e-4. Before, it gave 4.2e-6, 3.6e-5 and 5.5e-5; The author measured the last one myself as 5.49e-5. The error is now at the float32 rounding of the contraction and no longer grows as 1/delta. The new test is tests/chi/test_chi_gpu.py::test_single_precision_does_not_grow_with_small_delta, with a bound of 1e-6.
+- `geometry-builders-1`, fixed in ef977725. The sublattice is [-1,1,-1,1] and alternates around the plaquette. The case after the repair: the largest s_i*s_j over the first-neighbor bonds, images included, is -1 for both the cell and bisquare_ribbon(2). The add_sublattice_imbalance(0.3) gap on a 12x12 mesh is 0.600 (it was 0.0447), which is the oracle 2m.
+- `geometry-builders-2`, fixed in d3030fc7. The sparse branch keeps val != 0, and minimum_hopping is removed. The case after the repair: the sparse function build gives E(Gamma) shifted by 6*t2 = 0.003 and E(K) by -3*t2 = -0.0015. This equals the dense build and the analytic shifts to 1e-12.
+- `geometry-builders-3`, fixed in 0028e83d. The else branch is t*exp(-1j*phi*pi). The case after the repair: the valence_TMDC(soc=0) bandwidth is 9.0 at t=1 and 18.0 at t=2 (it was 16.0), with no non-reciprocity warning. At soc=0.3 the bands at t=2 equal 2 times the bands at t=1 to 1e-12 at four k-points.
+- `geometry-builders-4`, fixed in 90da77d5. a1=(sqrt2,0,0) is set and get_fractional() is called. The case after the repair: npairs=2 gives [-3.236,-1.236,1.236,3.236] at k=0 and 0 at k=0.5, which is the record's oracle. The test checks E_m(k)=4cos(pi k)cos(pi m/(2*npairs+1)) for npairs=3 at four k to 1e-12.
+- `leaves-4`, fixed in 42fb9288 and 8f0ab19d. Factories: all ten with stale b now refresh it, and a_i.b_j=delta_ij holds to 1e-12 for every default factory and six ribbons. Consumers: commensurate_qmesh and commensurate_potential compute b from a1, a2, a3. The case after the repair: Lieb b=[[0.5,0],[0,0.5]] with leak 2e-16; zigzag honeycomb [[0.577,0],[0,0.333]] with leak 3e-16; rectangular kagome [[0.25,0],[0,0.289]], whose q.(4a)/2pi are integers to 4e-16. commensurate_potential(lieb_lattice()) now gives [0.333,-0.667,0.333]. Correction to the record: that 'after' oracle is normalized roundoff, not a potential. With the correct b1 the default C4 harmonic (cos pi x + cos pi y)/2 vanishes on all three Lieb sites (about 1e-16), and enforce_amplitude divides by that spread. So the value is not periodic and does not belong in the record as an oracle. The test uses r0=(1/2,1/2) instead, where the analytic potential is [-1/2,0,1/2] and periodic under a1 and a2. The repair turns this Lieb default from NaN into finite noise; see unresolved.
+- `leaves-3`, fixed in 89c49986 and 1ae0c1b8. On the sparse path each edge comes from a walk of the shift, using smalleig with numw=4 and its dense fallback. The brief's method, partial_eigh with which=below/above, was not used, because the author measured it failing on a sparse metal: honeycomb 3x3 supercell with onsite 0.3. With k=1, ARPACK did not converge in 10000 iterations during the optimization. With k=4, krylov raised PartialDiagonalizationError (it missed the state at 1.80 twice). The case of the record: sparse get_gap was 0.2 and is now 1.0, equal to the dense path and to the analytic 1.0. Sparse conduction 0.8 and valence 0.2 now match the oracle.
+- `leaves-5`, fixed in 006bd11d. The case of the record, the ferromagnetic chain with S=2, gave -2, 2, 6 at k=0, 0.25, 0.5 and now gives 0, 4, 8, which is 2JS(1-cos 2pi k). sqrt(S_i) is a zero mode of H(k=0) to 1e-12 for S=2 and for the cell with S=1 and 2.5, and it is the lowest mode. The bandwidth E(1/2)-E(0) is already 8 = 4JS before the repair, since the whole band is shifted by 2J(1-S). The bandwidth test fails on the old code only through its E(0)=0 line.
+
+### Changes users will see
+
+- `total_energy` of a mean field moves when part of the decoupling is off (`compute_cross`,
+  `compute_dd`, `compute_normal`) or when a constraint removes a channel that h0 keeps; for the
+  full decoupling it does not move beyond 1e-11.
+- A supercell by repetition keeps every hopping, however long its range, and `get_supercell`
+  carries the interaction `h.V` and `h.Vchannels` into the new basis. After `remove_spin` or
+  `turn_spinful` from spinless, the interaction is dropped, and the BSE and the magnons refuse.
+- `get_chi` of a Nambu Hamiltonian uses tau_z with a factor 1/2 as the density, and the spin
+  response of a Nambu Hamiltonian uses the spin operators of the whole Nambu space with 1/2.
+- The Berry curvature operator and `spatial_berry_density(integral=False)` change sign, so the
+  colors of the Berry-colored bands flip; `h.get_chern(kmesh=...)` takes the spacing of each
+  direction, and refuses a k-mesh that is not a product grid.
+- The Wannier disentanglement in 1D and 2D converges in the default number of iterations, and the
+  Wannier centres along a non-periodic direction are the centres of the Wannier functions.
+- The embedded density matrix starts its contour below the spectrum, `emin=None` by default, and
+  refuses an explicit `emin` above the lower bound of the spectrum.
+- The junction DOS, its kdos and `dos_impurity` are divided by pi, as every other DOS of the
+  package. Plots of `examples/transport/DOS`, `examples/transport/kdos` and of the embedding
+  examples change scale.
+- A junction picks the normal lead from every hopping of the leads, so a p-wave lead on the left
+  is no longer taken as the normal one.
+- The layer operator and an operator from a function of the position are +1 on the holes of a
+  Nambu Hamiltonian; `total_energy(mode="integrate")` integrates over one zone; `surface_dos`
+  counts the zone boundary once.
+- `square_lattice_bipartite` and `bisquare_ribbon` have a Neel sublattice, so
+  `mf="antiferro"`, `add_antiferromagnetism` and `add_sublattice_imbalance` change on them.
+- A sparse Hamiltonian from a hopping function keeps hoppings below 1e-3; `valence_TMDC(t=...)`
+  scales with t; `square_zigzag_ribbon` is periodic.
+- The reciprocal vectors of ten lattice factories are no longer stale, which moves the k-path
+  labels, the QPI q-mesh and the commensurate potential on them. The default rotation of a
+  commensurate potential is the highest one the lattice allows (a C2 harmonic on a rectangular
+  cell); an explicit n that is not periodic, a non-integer k in 2D, and a potential that is the
+  same on every site are refused.
+- `get_gap` refuses, on both paths, when no state lies on one side of zero at any k.
+- The Holstein-Primakoff magnons of a spin model with spin length S different from 1, or with
+  unequal spins, have their Goldstone mode at k=0.
+- The single-precision device response forms its energy denominators in double precision, so
+  its error no longer grows as 1/delta.
+
+### Left open by the repairs
+
+- The jax mean-field engine, `scftk/densitydensity_jax.py`, still subtracts the double counting
+  of the full decoupling, so `Vinteraction(use_jax=True)` with `compute_dd=False`,
+  `compute_cross=False` or `no_magnetism` differs from the numpy engine.
+- With `no_net_moment` and a U that changes from site to site, the total energy is the energy of
+  no functional (the Hellmann-Feynman slope misses by 2e-3 on a 6-site chain in a field of 1);
+  the docstrings say so, and a refusal is a choice left open.
+- `ribbon.hamiltonian_ribbon` drops the hoppings across the ribbon but not the matching cells of
+  `h.V`; `bsetk/interaction.bare_interaction` does not check the shape of `h.V` and does not read
+  a sparse `h.V` (`bse-2`).
+- The RPA spin susceptibility treats `h.V=None` as no interaction and returns the bare response
+  with no message, which now happens after `remove_spin`.
+- `sculpt.set_xy_plane` rotates the lattice vectors and leaves the reciprocal ones stale.
+- The sparse `szberry`, `valleyberry` and `szvalleyberry` still raise (`operators-spectra-3`).
+- The dressed spin response of a magnetized or triplet superconductor, and the charge RPA of a
+  superconductor, have no vertex for the pairing fluctuations and are not conserving.
+- `partial_eigh(k=1, which="nearest")` does not converge on a level split into copies 3e-8
+  apart, and `which="above"` with k=4 can raise on a metal; `get_gap` goes around both.
+- The guide and the notebooks quote numbers the repairs move: the Berry values and figures of
+  `documentation/guide/operators.md`, the default density of `get_chi` in
+  `charge-response.md` and `reference-hamiltonian.md`, the warning of the disentanglement in
+  `wannierization.md` and its notebook, and the suite count of `CLAUDE.md`, which grows by the new
+  test files. A refresh of the docs is due.
+- Dead code found on the way: `sparsemeanfield.get_dc_energy` and `get_dc_energy_anomalous`,
+  `multicell.basis_change`.
+
 ## Refuted or already recorded
 
 - `topology-4`, The Berry curvature map and path are in the lattice gauge, not point-group symmetric, while the QGT defaults to the atomic gauge (`topology.py`): known. The numbers reproduce: the Wilson map is the lattice-gauge curvature and is not C3 symmetric. It is recorded as an open inconsistency: notebook_physics_review.md, 'What is still open', says 'Conventions still inconsistent: get_berry_curvature returns the lattice-gauge curvature (topology 07 explains it)'. audit_open_decisions.md records the decision of 25 September 2026 for the quantum geometric tensor only (gauge='atomic' as the default, 'lattice' kept), and the module comment of topologytk/qgt.py states that the lattice-gauge curvature is not C3 symmetric. What is still missing is the decision for the map and the path, and a sentence in their docstrings and in topological-invariants.md, which do not name the gauge.
@@ -1890,34 +1998,64 @@ of the linear optics hit the cap of 180 s and gave no number.
 | `bse_4.py` | bse-4 | 2.3798 | 2.0381 | 1.2 | 0.000e+00 |
 | `chi_1.py` | chi-opt-1 | 3.5785 | 0.3918 | 9.1 | 7.694e-15 |
 | `chi_2.py` | chi-opt-2 | 4.5790 | 0.5638 | 8.1 | 0.000e+00 |
-| `core-hamiltonian_1.py` (corrected after the run) | core-hamiltonian-5 | 4.0027 | 0.2245 | 17.8 | 0.000e+00 |
-| `core-hamiltonian_2.py` (corrected after the run) | core-hamiltonian-3 | 0.2198 | 0.0008 | 274.8 | 0.000e+00 |
+| `core-hamiltonian_1.py` (corrected, see the second table) | core-hamiltonian-5 | 4.0027 | 0.2245 | 17.8 | 0.000e+00 |
+| `core-hamiltonian_2.py` (corrected, see the second table) | core-hamiltonian-3 | 0.2198 | 0.0008 | 274.8 | 0.000e+00 |
 | `core-hamiltonian_3.py` | core-hamiltonian-6 | 0.3337 | 0.0329 | 10.1 | 0.000e+00 |
 | `green-embedding-transport_1.py` | green-embedding-transport-5 | 0.9097 | 0.4216 | 2.2 | 1.316e-16 |
 | `green-embedding-transport_2.py` | green-embedding-transport-6 | 0.5310 | 0.2824 | 1.9 | 6.198e-15 |
 | `green-embedding-transport_3.py` | green-embedding-transport-7 | 9.9582 | 1.9602 | 5.1 | 1.364e-12 |
-| `kondo-anderson_1.py` (corrected after the run) | kondo-anderson-3 | 0.8230 | 0.1074 | 7.7 | 3.109e-14 |
+| `kondo-anderson_1.py` (corrected, see the second table) | kondo-anderson-3 | 0.8230 | 0.1074 | 7.7 | 3.109e-14 |
 | `kpm-dos-ldos_1.py` | kpm-dos-ldos-1 | 21.8117 | 11.5410 | 1.9 | 2.713e-02 |
 | `kpm-dos-ldos_2.py` | kpm-dos-ldos-2 | 1.8645 | 0.6544 | 2.8 | 0.000e+00 |
 | `kpm-dos-ldos_3.py` | kpm-dos-ldos-3 | 2.1457 | 1.3076 | 1.6 | 1.110e-16 |
 | `kpm-dos-ldos_4.py` | kpm-dos-ldos-4 | 2.2453 | 6.0971 | 0.4 | 2.031e-02 |
 | `kpm-dos-ldos_5.py` | kpm-dos-ldos-5 | 23.7214 | 0.1045 | 227.0 | 1.432e-14 |
-| `linear-optics_1.py` | | timed out at 180 s | | | |
-| `linear-optics_2.py` | | timed out at 180 s | | | |
-| `linear-optics_3.py` (corrected after the run) | linear-optics-3 | 5.208 | 1.084 | 4.8 | 1.110e-16 |
+| `linear-optics_1.py` | | timed out at 180 s, see the second table | | | |
+| `linear-optics_2.py` | | timed out at 180 s, see the second table | | | |
+| `linear-optics_3.py` (corrected, see the second table) | linear-optics-3 | 5.208 | 1.084 | 4.8 | 1.110e-16 |
 | `nonlinear-optics_1.py` | nonlinear-optics-1 | 3.9548 | 1.8959 | 2.1 | 1.423e-14 |
-| `nonlinear-optics_2.py` (corrected after the run) | nonlinear-optics-2 | 5.8026 | 1.8610 | 3.1 | 1.311e-12 |
+| `nonlinear-optics_2.py` (corrected, see the second table) | nonlinear-optics-2 | 5.8026 | 1.8610 | 3.1 | 1.311e-12 |
 | `operators-spectra_10.py` | operators-spectra-10 | 2.4580 | 0.0242 | 101.6 | 0 |
 | `operators-spectra_7.py` | operators-spectra-7 | 17.5194 | 1.2159 | 14.4 | 2.887e-15 |
 | `operators-spectra_8.py` | operators-spectra-8 | 1.4920 | 0.4086 | 3.7 | 1.776e-15 |
 | `operators-spectra_9.py` | operators-spectra-9 | 0.8616 | 0.2043 | 4.2 | 3.053e-15 |
-| `scf-core_4.py` (corrected after the run) | scf-core-4 | 0.019131 | 0.008726 | 2.2 | 2.776e-17 |
+| `scf-core_4.py` (corrected, see the second table) | scf-core-4 | 0.019131 | 0.008726 | 2.2 | 2.776e-17 |
 | `topology_1.py` | topology-opt-1 | 18.858 | 8.220 | 2.3 | 2.698e-14 |
 | `topology_2.py` | topology-opt-2 | 29.513 | 0.338 | 87.3 | 2.194e-13 |
-| `topology_3.py` (corrected after the run) | topology-opt-3 | 2.886 | 1.367 | 2.1 | 1.769e-13 |
-| `wannier_1.py` (corrected after the run) | wannier-1 | 63.634 | 6.121 | 10.4 | 3.303e-08 |
+| `topology_3.py` (corrected, see the second table) | topology-opt-3 | 2.886 | 1.367 | 2.1 | 1.769e-13 |
+| `wannier_1.py` (corrected, see the second table) | wannier-1 | 63.634 | 6.121 | 10.4 | 3.303e-08 |
 | `wannier_5.py` | wannier-5 | 42.894 | 34.761 | 1.2 | 0.000e+00 |
 | `wannier_6.py` | wannier-6 | 15.684 | 0.258 | 60.8 | 0.000e+00 |
+
+### The second run
+
+The scripts corrected after the first run, those written after it, and the two that hit the cap,
+on one cluster node at 4 numba threads and one BLAS thread, against the source before the
+repairs. The geometry builders give the largest gains: the hopping function called on every pair
+of every cell (`geometry-builders-8`, 101 s to 0.9 s) and the dense spin rotation of a sparse
+Hamiltonian (`geometry-builders-9`, 36 s to 4 ms), both with identical results.
+
+| script | label | current | proposed | ratio | max difference |
+|---|---|---|---|---|---|
+| `backends_5.py` | backends-5 | 0.744414 | 0.240529 | 3.1 | 0.000e+00 |
+| `backends_6.py` | backends-6 | 0.388915 | 0.272785 | 1.4 | 0.000e+00 |
+| `chi_5.py` | chi-5 | 0.5869 | 0.4502 | 1.3 | 0.000e+00 |
+| `chi_6.py` | chi-6 | 3.8164 | 0.3831 | 10.0 | 7.694e-15 |
+| `core-hamiltonian_1.py` | core-hamiltonian-5 | 3.3106 | 0.2146 | 15.4 | 0.000e+00 |
+| `core-hamiltonian_2.py` | core-hamiltonian-3 | 0.2157 | 0.0007 | 308.1 | 0.000e+00 |
+| `geometry-builders_1.py` | geometry-builders-8 | 100.898 | 0.865 | 116.6 | 0.000e+00 |
+| `geometry-builders_2.py` | geometry-builders-9 | 36.381 | 0.004 | 9095.2 | 0.000e+00 |
+| `geometry-builders_3.py` | geometry-builders-10 | 4.478 | 0.190 | 23.6 | 0.000e+00 |
+| `kondo-anderson_1.py` | kondo-anderson-3 | 0.7231 | 0.0999 | 7.2 | 3.109e-14 |
+| `leaves_1.py` | leaves-1 | 0.5887 | 0.1087 | 5.4 | 3.997e-14 |
+| `leaves_2.py` | leaves-2 | 7.2823 | 0.4663 | 15.6 | 0.000e+00 |
+| `linear-optics_1.py` | linear-optics-1 | 262.318 | 14.729 | 17.8 | 5.587e-10 |
+| `linear-optics_2.py` | linear-optics-2 | 188.232 | 73.848 | 2.5 | 3.662e-11 |
+| `linear-optics_3.py` | linear-optics-3 | 15.207 | 1.699 | 9.0 | 1.110e-16 |
+| `nonlinear-optics_2.py` | nonlinear-optics-2 | 6.0687 | 1.9301 | 3.1 | 3.962e-14 |
+| `scf-core_4.py` | scf-core-4 | 0.017958 | 0.008218 | 2.2 | 2.776e-17 |
+| `topology_3.py` | topology-opt-3 | 2.618 | 1.299 | 2.0 | 1.769e-13 |
+| `wannier_1.py` | wannier-1 | 64.836 | 6.135 | 10.6 | 3.303e-08 |
 
 ## Not covered
 

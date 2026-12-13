@@ -47,7 +47,8 @@ already reached once.
   `keldyshtk/` and the Keldysh current. All fixed; failing chi tests traced in "Seen and left".
 - [`bug_audit_12.md`](bug_audit_12.md): fifteen areas read on 13 December 2026 for bugs and
   optimizations, each case stated with its inputs. 95 of 96 findings confirmed by a second
-  agent, one already recorded. The optimizations are timed in its table.
+  agent, one already recorded. The 25 wrong numbers are repaired; its "Repairs" lists the
+  changes users will see and what is left open. The optimizations are timed in its tables.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`audit_open_decisions.md`](audit_open_decisions.md): what the second sweep did not fix, all
