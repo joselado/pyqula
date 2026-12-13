@@ -268,27 +268,6 @@ def index(h,n=[0]):
 
 
 
-def rfunction2operator(h,f):
-    """Given a function that takes a position, return the operator"""
-    n = len(h.geometry.r)
-    val = [f(ri) for ri in h.geometry.r]
-    inds = range(n)
-    m = csc((val,(inds,inds)),shape=(n,n),dtype=np.complex128)
-    return h.spinless2full(m) # return matrix
-
-
-def density2operator(h,d):
-    """Given a function that takes a position, return the operator"""
-    n = len(h.geometry.r)
-    if len(d)!=n:
-        raise ValueError("the density must have one value per site")
-    inds = range(n)
-    m = csc((d,(inds,inds)),shape=(n,n),dtype=np.complex128)
-    return h.spinless2full(m) # return matrix
-
-
-
-
 def operator2list(operator):
   """Convert an input operator in a list of operators"""
   if operator is None: # no operator given on input
@@ -741,11 +720,10 @@ def get_valley_layer(self,n=0,**kwargs):
     return get_valley(ht,**kwargs) # return the valley operator
 
 def get_layer(self,n=0):
-   fac = bool_layer_array(self.geometry,n=n)
-   inds = range(len(fac)) # sites
-   d = len(fac)
-   m = csc_matrix((fac,(inds,inds)),shape=(d,d),dtype=np.complex128) # matrix
-   return self.spinless2full(m)
+   """Projector on the layer number n, every orbital of its sites. For a
+   Nambu Hamiltonian it is +1 on the electrons and on the holes, so that
+   the projectors on all the layers add up to the identity"""
+   return _site_diagonal(self,bool_layer_array(self.geometry,n=n))
 
 
 

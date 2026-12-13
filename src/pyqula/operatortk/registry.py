@@ -146,8 +146,10 @@ def get_operator(self,name,**kwargs):
           _check_dimension(self,name,name.intra)
           return operators.Operator(name) # return operator
       if type(name) is potentials.Potential or callable(name):
-          out = self.copy()*0. # initialize
-          try: out.add_onsite(name) # a function of the position
+          # a function of the position, the same value on every orbital of
+          # the site, electrons and holes, as the position operators; built
+          # as an onsite energy it was -1 on the holes of a Nambu Hamiltonian
+          try: values = [name(ri) for ri in self.geometry.r]
           except Exception as e:
               raise TypeError("a function passed as an operator is read as "
                   "a function of the position, the onsite value at r, and "
@@ -155,7 +157,8 @@ def get_operator(self,name,**kwargs):
                   ": "+str(e)+"); a function that acts on a wavefunction, "
                   "f(w,k), has to be wrapped as operators.Operator(f)"
                   ) from e
-          return operators.Operator(out.intra,linear=True) # return operator
+          return operators.Operator(operators._site_diagonal(self,values),
+                  linear=True) # return operator
       from .. import algebra
       if algebra.ismatrix(name): # raw matrix
           return operators.Operator(_check_dimension(self,name,name))
