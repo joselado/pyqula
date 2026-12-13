@@ -1916,7 +1916,7 @@ What each repair measured after the change:
   particle-hole symmetry it is 1e-14 for a q on the k-mesh, and the docstring now says so. The rules, the measurements, the cost and what is
   not built (`responsewinding.spin_kernel` and `kernelchern.spin_rpa_kernel` keep the vertex
   of the spin alone) are in `nambu_generalized_rpa.md`, "The normal state in four channels".
-- Fixed in 5b4bbc0f and 3e67d3de: `partial_eigh(k=1, which="nearest")` did not
+- Fixed in 7c4019b2 and aba9dbe7: `partial_eigh(k=1, which="nearest")` did not
   converge on a level split into copies 3e-8 apart. The Krylov space of ARPACK had 4 vectors for
   one state, and a k that cuts close copies leaves ARPACK at its machine precision without
   convergence. The space now has at least 20 vectors, and ARPACK that does not converge in 300
@@ -1930,7 +1930,7 @@ What each repair measured after the change:
   `get_gap` itself, so that the walk met this case is likely but not shown. A level of many copies 1e-11 below the shift can still make the check
   warn: on the triangular 6x6 supercell the 30-fold level in 5 of 6 calls, the three 12-fold
   levels in 1, 4 and 0 of 6 (`krylov_eigensolver.md`, "Repaired after bug audit 12"). After a
-  review, a862f80b makes the Chebyshev filter select with the same moved shift as the dense path
+  review, 9cb4ba0b makes the Chebyshev filter select with the same moved shift as the dense path
   and the factorization, and gives a real matrix to ARPACK and the block solver as a complex one:
   the real driver of ARPACK raised in 45 of 162 calls with the shift on a level of 4 or more
   copies. `get_gap` keeps its walk of the shift.
