@@ -85,3 +85,23 @@ def test_nambu_pairing():
 def spectrum(h,k):
     return eigh(dense(h.get_hk_gen()(np.array(k,dtype=float))),
             eigvals_only=True)
+
+
+def test_repetition_keeps_long_range_hoppings():
+    """A repetition supercell is the same crystal, so it keeps every hopping
+    of the unit cell however far it reaches. A hopping function fills the
+    cells up to |n|=5, and along the direction that is not repeated a
+    repetition used to drop the cells beyond 3 without a word; the bands of
+    the supercell were then not the folded bands of the unit cell"""
+    g = geometry.square_lattice()
+    def f(r1,r2):
+        d = np.linalg.norm(np.array(r1)-np.array(r2))
+        return np.exp(-d) if d>0.1 else 0.
+    h = g.get_hamiltonian(tij=f,has_spin=False)
+    ns = [2,1,1]
+    hs = h.get_supercell(ns[0:2])
+    kS = np.array([0.13,0.29,0.])
+    es = spectrum(hs,kS)
+    e0 = np.sort(np.concatenate([spectrum(h,p)
+        for p in folded(np.diag(ns),kS,2)]))
+    assert np.max(np.abs(es-e0))<1e-10

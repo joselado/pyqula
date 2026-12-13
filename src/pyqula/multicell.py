@@ -237,9 +237,13 @@ def clean(h,cutoff=1e-4):
 
 
 
-def supercell_hamiltonian(hin,nsuper=[1,1,1],sparse=True,ncut=3,
+def supercell_hamiltonian(hin,nsuper=[1,1,1],sparse=True,ncut=None,
                              **kwargs):
-  """ Create a ribbon hamiltonian object"""
+  """The supercell Hamiltonian of nsuper=(n1,n2,n3) repetitions of the
+  unit cell. Every hopping of the unit cell is kept, however many
+  supercells away it lands; ncut, if given, drops the hoppings that land
+  more than ncut supercells away along any direction, which changes the
+  crystal"""
   if not hin.is_multicell: h = turn_multicell(hin)
   else: h = hin # nothing otherwise
   hr = h.copy() # copy hamiltonian
@@ -272,7 +276,8 @@ def supercell_hamiltonian(hin,nsuper=[1,1,1],sparse=True,ncut=3,
     for key_arr,mc in hopping_entries:
       target = np.array([int(round(x)) for x in p+key_arr]) # neighboring cell
       dr_cell_arr = target//nsuper_arr # supercell lattice vector (floor div)
-      if np.max(np.abs(dr_cell_arr))>ncut: continue # outside the requested range
+      if ncut is not None and np.max(np.abs(dr_cell_arr))>ncut:
+          continue # outside the range the caller asked for
       pos_jj = tuple(target-dr_cell_arr*nsuper_arr) # position inside the supercell
       jj = pos_index[pos_jj]
       dr_cell = tuple(dr_cell_arr)
@@ -302,7 +307,9 @@ def supercell_hamiltonian(hin,nsuper=[1,1,1],sparse=True,ncut=3,
   for dr_cell in contributions:
     if dr_cell==(0,0,0): continue # already stored as the intraterm
     mat = build_matrix(dr_cell)
-    if np.sum(np.abs(mat))>1e-6: # skip this matrix if zero
+    # an absolute threshold would drop a weak long-range tail, so only a
+    # block with no entry at all is skipped (see _has_entries)
+    if _has_entries(mat):
       hopp = Hopping() # create object
       hopp.m = mat
       hopp.dir = np.array(dr_cell)
