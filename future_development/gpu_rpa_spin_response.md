@@ -524,8 +524,7 @@ only when the energy denominators D = fac/(dE-w+i delta) are formed in
 double. dE-w is a near cancellation, and rounding dE and w to float32
 first loses about 6e-8*max|dE|/delta, an error that grows as 1/delta.
 This paragraph used to say that forming the denominators in double
-recovers nothing, from a measurement at a broadening where the
-cancellation does not show; at small delta it does. The device kernel
+recovers nothing; at small delta it is what removes the growth as 1/delta. The device kernel
 formed them in float32 until 9d55d1d2. On a spinful honeycomb metal with
 Rashba 0.2, exchange (0.1,0,0.3) and onsite 0.4 (q=(0.2,0.1), nk=6,
 T=0.05, 30 frequencies in [0.05,2.5]) the error of the device default

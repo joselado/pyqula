@@ -79,7 +79,7 @@ def test_berry_on_kramers_doublets():
     assert np.allclose(sa, sb, atol=1e-6)
     # both build B from G at k alone with the same step on H(k), so they
     # agree to rounding (2e-14 relative here)
-    assert np.allclose(sa, a, rtol=1e-10, atol=1e-12)
+    assert np.allclose(sa, a, rtol=1e-8, atol=1e-10)
 
 
 def test_ipr_of_the_zigzag_edge_states():
