@@ -111,7 +111,106 @@ def embed_hamiltonian(self,**kwargs):
 
 
 
-def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
+# The highest start of the contour of get_dm. It was the fixed emin of
+# every density matrix, and it is kept as the start whenever the spectrum
+# lies above it, so that the result of a system with a dissipative
+# selfenergy, whose spectral function has tails Gamma/(pi E^2) and so
+# depends on emin, does not move (bug_audit_12.md #13)
+emin_highest = -10.
+
+
+def _row_sums(m):
+    """sum_j |m_ij| of a dense or sparse matrix, as a flat array"""
+    return np.asarray(abs(m).sum(axis=1)).ravel()
+
+
+def _gershgorin(onsite,hoppings):
+    """(lower, upper) Gershgorin bounds of the real part of the spectrum
+    from the rows of the matrix onsite, with the hoppings of those rows
+    to other cells, a dict {d: matrix} without d=(0,0,0). A hopping whose
+    -d is not stored enters with its Hermitian conjugate too"""
+    d = np.asarray(onsite.diagonal())
+    r = _row_sums(onsite) - np.abs(d) # off-diagonal part of the row
+    for key in hoppings:
+        r = r + _row_sums(hoppings[key])
+        if tuple(-np.array(key)) not in hoppings: # its conjugate is implied
+            r = r + _row_sums(hoppings[key].T)
+    return np.min(d.real - r),np.max(d.real + r)
+
+
+def _hermitian_lower_bound(s):
+    """A lower bound of the spectrum of the Hermitian part of the
+    selfenergy s, a matrix or a number, from its Gershgorin discs; by
+    Weyl's inequality it adds to the bound of the Hamiltonian, and the
+    real part of every pole lies above the sum"""
+    if np.isscalar(s): return float(np.real(s))
+    a = (s + s.conj().T)/2. # Hermitian part, dense or sparse
+    return _gershgorin(a,{})[0]
+
+
+def _bound_source(self):
+    """The Hamiltonian rows, the hoppings to other cells and the
+    selfenergy, as a function of the energy, that set the spectrum of
+    the system whose density matrix get_dm integrates"""
+    if hasattr(self,"embedding"): self = self.embedding # a ContourGreen
+    if hasattr(self,"m"): # an Embedding
+        from ..embedding import _embedded_cell
+        hc = _embedded_cell(self) # the cell the defect m lives in
+        hops = hc.get_dict()
+        rows = [self.m,hops.pop((0,0,0))] # the defect and the pristine cells
+        if self.selfenergy is None: sigma = None
+        else: # the boundary selfenergy, s(z) times the edge matrix
+            from .boundaryembedding import selfe_generator
+            if self.boundary_embedding_generator is None:
+                self.boundary_embedding_generator = selfe_generator(self.H)
+            gen = self.boundary_embedding_generator
+            s = self.selfenergy
+            sigma = lambda e,d: (s(e,d) if callable(s) else s)*gen
+        return rows,hops,sigma
+    hops = self.H.get_dict() # an Embedded_Hamiltonian
+    rows = [hops.pop((0,0,0))]
+    sigma = lambda e,d: self.selfenergy(energy=e,delta=d)
+    return rows,hops,sigma
+
+
+def spectral_bounds(self,delta=1e-2):
+    """(lower, upper) bounds of the real part of the spectrum of the
+    system whose density matrix get_dm integrates: the Gershgorin bounds
+    of the onsite rows (the defect m and the pristine cell of an
+    Embedding) with the hoppings to the other cells, and the lower one
+    shifted down by the Gershgorin bound of the Hermitian part of the
+    selfenergy, when it is negative. A selfenergy that depends on the
+    energy has no bound of this kind, so it is taken at the lower bound
+    of the Hamiltonian, at the height delta: exact for a constant one,
+    and an estimate for a callable"""
+    rows,hops,sigma = _bound_source(self)
+    bs = [_gershgorin(r,hops) for r in rows]
+    lower,upper = min(b[0] for b in bs),max(b[1] for b in bs)
+    if sigma is not None:
+        lower = lower + min(0.,_hermitian_lower_bound(sigma(lower,delta)))
+    return lower,upper
+
+
+def contour_start(self,emin=None,delta=1e-2):
+    """The start emin of the contour of get_dm, below the spectrum. By
+    default the lower spectral bound minus a margin of a quarter of the
+    width of the bounds, at least 1, and never above emin_highest. An
+    explicit emin above the lower bound would leave the states below it
+    out of the density matrix, and is refused"""
+    lower,upper = spectral_bounds(self,delta=delta)
+    if emin is None:
+        margin = max(1.,(upper-lower)/4.)
+        return min(emin_highest,lower-margin)
+    if emin>lower:
+        raise ValueError("the density matrix integrates from emin=%g, "
+                "which is above %g, a lower bound of the spectrum of the "
+                "embedded system, so the states below emin would be left "
+                "out; leave emin=None, which starts below the spectrum, or "
+                "pass an emin below %g"%(emin,lower,lower))
+    return emin
+
+
+def get_dm(self,delta=1e-2,emin=None,eps=1e-4,**kwargs):
     """Get the density matrix
 
     It is returned in the index convention of densitymatrix.full_dm,
@@ -120,6 +219,15 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
     Hamiltonian.get_density_matrix. The resolvent integral below gives
     rho itself, hence the final transpose.
 
+    emin: the start of the contour, below every occupied state. By
+        default (None) it is the Gershgorin lower bound of the spectrum of
+        the embedded system minus a margin, and -10 when that is lower
+        (contour_start). An explicit emin above the bound is refused. A
+        fixed emin=-10 used to leave out a band wider than 20 and a deep
+        impurity level: an impurity -15 on a chain gave the occupation
+        0.0044 instead of 0.9956 (bug_audit_12.md #13). With a
+        dissipative selfenergy the spectral function has tails
+        Gamma/(pi E^2), so the result depends on emin by construction
     eps: absolute tolerance of the adaptive contour integral, kept apart
         from the keywords that go to get_gf
     delta: a regulator, the height of the contour above (and below) the
@@ -194,6 +302,7 @@ def get_dm(self,delta=1e-2,emin=-10.,eps=1e-4,**kwargs):
                 "selfenergy -i Gamma |E| has no analytic continuation). "
                 "Use get_ldos and get_gf, which work at real energies, or "
                 "a selfenergy analytic in the upper half plane")
+    emin = contour_start(self,emin=emin,delta=delta) # below the spectrum
     fa = lambda e: self.get_gf(energy=e,delta=delta,**kwargs) # advanced
     fr = lambda e: self.get_gf(energy=e,delta=-delta,**kwargs) # retarded
     from ..integration import complex128contour
