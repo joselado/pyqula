@@ -64,7 +64,8 @@ def required_elements(v, tol=1e-10):
       - normal_term_ij (via get_mf_normal) reads dm[d2][j,i] (d2=-d, and
         indices SWAPPED relative to v's own (i,j)) -- so that transposed
         entry is requested at direction d2, not the raw (d,i,j) location;
-      - get_dc_energy instead reads dm[d][i,j] directly, un-transposed, at
+      - the double counting of the energy, get_dc_energy_mf, contracts the
+        mean field with dm[d][i,j] directly, un-transposed, at
         v's own (d,i,j) location.
     Both are required (they are different matrix entries in general), so
     each nonzero v[d][i,j] contributes both. This does not need v to
@@ -81,7 +82,7 @@ def required_elements(v, tol=1e-10):
         d2 = tuple(-x for x in d)
         for i, j in zip(rows, cols):
             i, j = int(i), int(j)
-            needed.add((d, i, j))    # raw: get_dc_energy's dm[d][i,j]
+            needed.add((d, i, j))    # raw: get_dc_energy_mf's dm[d][i,j]
             needed.add((d2, j, i))   # transposed at -d: get_mf_normal's dm[d2][j,i]
             needed.add(((0, 0, 0), i, i))
             needed.add(((0, 0, 0), j, j))
@@ -148,16 +149,19 @@ def required_elements_eh(v, tol=1e-10):
     electron-hole ("anomalous"/pairing) block dma10[key], read at
     required_anomalous_elements(v)'s (d,p,q) triples with p remapped via
     _local_nambu_index(.,"e") and q via _local_nambu_index(.,"h").
-    get_dc_energy (same file) additionally reads dm[(0,0,0)][i,i] and
-    dm[d][i,j] directly, un-reordered, at exactly required_elements(v)'s
-    own raw (d,i,j) positions -- so those are needed a second time, at
-    their *un-mapped* location."""
+    The double counting of the energy, get_dc_energy_mf in scftk/densitydensity.py,
+    reads dm only through get_eh_sector, the electron block and the (0,1)
+    block, at the entries where the mean field is nonzero. The raw,
+    un-mapped (d,i,j) positions added below were what the older
+    get_dc_energy read on the whole Nambu matrix; get_dc_energy_mf does
+    not read them, and they are still requested, a few extra entries per
+    direction."""
     ee = required_elements(v, tol=tol)
     anomalous = required_anomalous_elements(v, tol=tol)
     needed = set()
     for d, i, j in ee:
         needed.add((d, _local_nambu_index(i, "e"), _local_nambu_index(j, "e")))
-        needed.add((d, i, j))  # raw, un-mapped: what get_dc_energy reads
+        needed.add((d, i, j))  # raw, un-mapped: read by the older get_dc_energy, not by get_dc_energy_mf
     for d, p, q in anomalous:
         needed.add((d, _local_nambu_index(p, "e"), _local_nambu_index(q, "h")))
     return needed

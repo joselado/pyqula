@@ -77,8 +77,9 @@ def test_berry_on_kramers_doublets():
     hs.turn_sparse()
     ess, sa, sb = _values(hs, ["berry"], k)
     assert np.allclose(sa, sb, atol=1e-6)
-    # the two finite differences in k differ by about 3e-3 relative
-    assert np.allclose(sa, a, rtol=1e-2, atol=1e-3)
+    # both build B from G at k alone with the same step on H(k), so they
+    # agree to rounding (2e-14 relative here)
+    assert np.allclose(sa, a, rtol=1e-10, atol=1e-12)
 
 
 def test_ipr_of_the_zigzag_edge_states():
