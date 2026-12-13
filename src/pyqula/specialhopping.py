@@ -126,7 +126,7 @@ def phase_C3(g,phi=0.5,t=1.0,d=1.0):
                 dd = np.abs(zi/zj-1.0)
                 if dd<1e-2: 
                     return t*np.exp(1j*phi*np.pi)
-            else: return np.exp(-1j*phi*np.pi)
+            else: return t*np.exp(-1j*phi*np.pi) # the reverse bond, conjugate
         return 0.0
     return fun
 
