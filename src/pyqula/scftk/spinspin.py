@@ -127,7 +127,15 @@ def SzSz(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, constraints=[], callback_mf=None,
     that a bare SzSz run (no pre-existing pairing) on a Nambu Hamiltonian
     converges to a purely magnetic state (zero anomalous/pairing mean
     field) that exactly matches the non-Nambu SzSz result in the electron
-    sector."""
+    sector.
+
+    callback_mf, if given, maps the mean field of each iteration, after
+    `constraints`. scf.total_energy is the band energy minus half the
+    expectation value of the mean field the loop used
+    (densitydensity.get_dc_energy_mf): the energy of the decoupling for
+    the named constraints, and for a callback_mf only when it is a
+    projection on channels the decoupling does not mix or a rescaling of
+    one, see VJinteraction."""
     from .densitydensity import densitydensity
     if not h.has_spin: return NotImplemented # only for spinful systems
     h = h.get_multicell().get_dense()
@@ -488,6 +496,20 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     the anomalous mean field of every channel (see _run_anisotropic_scf's
     total-energy tail).
 
+    scf.total_energy is the band energy minus half the expectation value
+    of the mean field the loop used, after `constraints` and callback_mf
+    (densitydensity.get_dc_energy_mf). With the named constraints, which
+    project on channels the decoupling does not mix, this is the energy
+    of the constrained decoupling at the converged density matrix, also
+    when h0 keeps what a constraint removes (a Zeeman field with
+    no_magnetism, a pairing with no_SC); no_net_moment with a U that
+    changes from site to site is the exception, see
+    densitydensity.get_dc_energy_mf. With a callback_mf of the caller
+    it is the energy of a decoupling only when the callback is a linear
+    map of that kind, a projection on some channels or a rescaling of
+    one; for any other map it is the energy of no functional, and the
+    number is not to be read as an energy.
+
     See Vinteraction and Jinteraction for further background on the
     density-density and exchange conventions respectively; only the
     plain-mixing solver is supported (unlike Vinteraction/SzSz/SxSx/SySy),
@@ -815,7 +837,7 @@ def _channel_is_zero(v):
     """True if every matrix in this interaction channel's hopping dict is
     identically zero -- i.e. the J (or J1x/J1y) that built it via _build_v
     was 0. Used to skip an exchange channel's rotation and
-    get_mf_normal/get_dc_energy calls entirely in _run_anisotropic_scf,
+    get_mf_normal calls entirely in _run_anisotropic_scf,
     since a zero interaction contributes exactly zero mean field regardless
     of the density matrix -- this is the difference between VJinteraction's
     pure density-density case (J1=J2=J3=J1x=J1y=0) and Vinteraction: without
@@ -1123,13 +1145,13 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     This is NOT the same as the Phase-3b variant tried and reverted earlier
     (embedding vz/vx/vy into Nambu form once with zero pairing and calling
     plain get_mf_normal directly on the full dm, with no sector extraction
-    at all) -- see compute_mf's and electron_sector's docstrings below for
+    at all) -- see compute_mf's docstring below for
     why that one was wrong (spurious triplet pairing, non-convergence)
     whenever vd was active at the same time as vz/vx/vy, not just
     unnecessary. get_mf_bdg extracts the electron and anomalous sectors
     correctly before decoupling either one, so it does not share that bug.
 
-    vx/vy are skipped entirely (no rotation, no get_mf_normal/get_dc_energy
+    vx/vy are skipped entirely (no rotation, no get_mf_normal
     call) when they are identically zero -- e.g. VJinteraction's pure
     density-density case (J1=J2=J3=J1x=J1y=0), where _build_v returns an
     all-zero matrix for every key regardless of geometry. vz and vd (when
@@ -1203,12 +1225,9 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     itself dense (_is_dense_guess)."""
     from .densitydensity import (get_dm, get_mf, get_mf_normal, mix_mf,
             diff_mf, number_of_sites, update_hamiltonian, set_hoppings,
-            hamiltonian2dict,
-            get_dc_energy, SCF, random_hermitian_guess)
+            hamiltonian2dict, SCF, random_hermitian_guess)
     from .mfconstrains import obj2mf
     has_eh = h1.has_eh
-    if has_eh:
-        from .. import superconductivity
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if integration not in _INTEGRATIONS:
         raise ValueError("unknown integration %r for the spin-spin mean "
@@ -1531,16 +1550,6 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     if collinear: _require_spin_diagonal(hop0, "the Hamiltonian")
     h0_ref = h1.copy() # reference Hamiltonian before the mean field is added
                         # (sparse-backed when keep_sparse is, like h1 itself)
-
-    def electron_sector(dd):
-        """Extract the normal (electron-electron) sector from a dict of
-        (possibly Nambu-sized) density matrices; a no-op for normal-state
-        h1. Only used below for get_dc_energy's electron-sector-only input
-        (see the total-energy tail's docstring) -- compute_mf itself no
-        longer needs this, see its docstring for why."""
-        if not has_eh: return dd
-        return {k: superconductivity.get_eh_sector(m, i=0, j=0)
-                for (k, m) in dd.items()}
 
     def _decouple(v, dm):
         """Wick-decouple one exchange (or density-density) channel's
@@ -2023,26 +2032,12 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         check_charge(scf, "kpm_nambu")
     else: check_charge(scf)
 
-    # total energy: sum of occupied energies plus the double-counting
-    # correction for each of the three (independently-rotated) exchange
-    # channels, plus vd's (if any) -- all electron-sector only. get_dc_energy
-    # assumes dm's shape matches v's (2n, never Nambu-doubled), so it must
-    # always be fed the extracted electron sector for a BdG h1, never the
-    # full Nambu-sized scf.dm directly (verified: passing the full dm here,
-    # matching how Vinteraction/densitydensity.py's own total-energy
-    # computation does it for its single v, makes the reported total_energy
-    # inconsistent between a primitive cell and a supercell of the same
-    # system for a Nambu Hamiltonian -- a real, pre-existing bug in that
-    # shared code, out of scope to fix here, but not one to reproduce for
-    # vd just because it happens to match precedent)
-    #
-    # The anomalous (pairing) part of the interaction energy is counted
-    # twice by the band energy as well, and is subtracted once at the end
-    # from compute_mf on the lab-frame density matrix, which sums every
-    # channel's rotated decoupling (superscf.get_dc_energy_anomalous).
+    # total energy: sum of occupied energies minus half the expectation
+    # value of the mean field the loop used, in the lab frame, which is
+    # the sum of the rotated decouplings of every channel after the
+    # constraints and the caller's callback_mf (get_dc_energy_mf, normal
+    # and pairing parts)
     h = scf.hamiltonian
-    if sparse_engine: # the sparse double countings
-        get_dc_energy = lambda v, dm, **kw: sparsemeanfield.get_dc_energy(v, dm)
     if use_ultracell:
         # the occupied ultracell levels of the last density matrix, at T=0
         # as the ED energy
@@ -2089,28 +2084,14 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             etot += h.fermi*electron_dimension(h)*filling
     # the band energy before the double counting, read by spinon.py
     scf.band_energy = np.real(etot)
-    dme = electron_sector(scf.dm)
-    if vz_active:
-        etot += get_dc_energy(vz, dme, non_hermitian=non_hermitian)
-    if vx_active:
-        dm_x = _rot_dm(dme, Rx) # dm needs the conjugated rotation, see compute_mf
-        etot += get_dc_energy(vx, dm_x, non_hermitian=non_hermitian)
-    if vy_active:
-        dm_y = _rot_dm(dme, Ry)
-        etot += get_dc_energy(vy, dm_y, non_hermitian=non_hermitian)
-    if vd_active:
-        etot += get_dc_energy(vd, dme, non_hermitian=non_hermitian)
-    if has_eh:
-        # the pairing part of every channel at once: compute_mf is the sum
-        # of the rotated channel decouplings, so its anomalous blocks are
-        # the full anomalous mean field (see get_dc_energy_anomalous)
-        if sparse_engine:
-            etot += sparsemeanfield.get_dc_energy_anomalous(
-                    compute_mf(scf.dm), scf.dm)
-        else:
-            from .superscf import get_dc_energy_anomalous
-            etot += get_dc_energy_anomalous(compute_mf(scf.dm), scf.dm)
-    scf.total_energy = etot.real
+    # the double counting of the mean field the loop used. Before, it was
+    # that of the full decoupling of every channel, recomputed without the
+    # constraints, which put the energy at 2 E_c - <H> when h0 keeps what a
+    # constraint removes (0.43 off for no_magnetism in a Zeeman field of
+    # 0.5 on a 6-site chain, 0.16 for no_SC with a pairing of 0.3 in h0)
+    from .densitydensity import get_dc_energy_mf
+    etot += get_dc_energy_mf(scf.mf, scf.dm, has_eh=has_eh)
+    scf.total_energy = np.real(etot)
     if bdg_fermi is not None: # the shift of the chemical potential of a
         bdg_fermi.shell.move_fermi(h) # filled shell, after the energy
     return scf

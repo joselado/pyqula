@@ -613,6 +613,62 @@ def get_dc_energy(v,dm,non_hermitian=False):
     return out.real
 
 
+def _contract(a,b):
+    """sum_ij a_ij b_ij, for dense or scipy-sparse a and b"""
+    from scipy.sparse import issparse
+    if issparse(a): return a.multiply(b).sum()
+    if issparse(b): return b.multiply(a).sum()
+    return np.sum(np.asarray(a)*np.asarray(b))
+
+
+def get_dc_energy_mf(mf,dm,has_eh=False):
+    """Double counting of the mean field mf that the loop used, -<MF>/2,
+    with <MF> = sum_d sum_ij mf[d]_ij dm[d]_ij and dm[d]_ij =
+    <c^dag_i c_j> as h.get_density_matrix gives it.
+
+    The mean field is linear in the density matrix and is the derivative
+    of the interaction energy of the decoupling it comes from, so its
+    expectation value counts that energy twice, and the band energy minus
+    half of it is the energy of the decoupling. This holds for whatever
+    part of the decoupling the loop kept (compute_cross, compute_dd,
+    compute_normal, compute_anomalous) and for a named constraint, a
+    projection on channels that the decoupling does not mix, so that the
+    projected mean field is the derivative of the interaction energy of
+    the projected density matrix. The exception is no_net_moment with a
+    U that changes from site to site: the uniform part of the exchange
+    field is then not the field of the uniform part of the moments, the
+    converged state is the stationary point of no functional, and this
+    energy fails Hellmann-Feynman (by 2e-3 on a 6-site chain in a Zeeman
+    field of 1, against 1e-10 for a uniform U). For the full decoupling it
+    equals
+    get_dc_energy (plus superscf.get_dc_energy_anomalous for a Nambu dm).
+
+    For a Nambu (has_eh) dm the normal part is read from the electron
+    block and the pairing part from the (0,1) block, as get_dc_energy and
+    superscf.get_dc_energy_anomalous read them: the hole block holds the
+    same normal part again and the (1,0) block the complex conjugate of
+    the (0,1) one. For the biorthogonal density matrix of a non-Hermitian
+    Hamiltonian <MF> is complex, and its real part is taken, as
+    get_dc_energy does. mf and dm can be dense or scipy-sparse; an entry
+    or a direction the density matrix does not hold counts as zero, so a
+    sparse density matrix has to hold every entry the mean field has,
+    which the loops that compute only the entries the decoupling reads
+    do."""
+    if has_eh: from ..superconductivity import get_eh_sector
+    out = 0.0
+    for d in mf: # loop over directions
+        r = dm.get(tuple(d),None)
+        if r is None: continue # no density matrix in this direction
+        m = mf[d]
+        if has_eh:
+            out += _contract(get_eh_sector(m,i=0,j=0),
+                    get_eh_sector(r,i=0,j=0)) # normal part
+            out += _contract(get_eh_sector(m,i=0,j=1),
+                    get_eh_sector(r,i=0,j=1)) # pairing part
+        else: out += _contract(m,r)
+    return -np.real(out)/2.
+
+
 
 from .mfconstrains import obj2mf
 
@@ -1101,18 +1157,6 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         check_charge(scf, fermi_level.cause(kwargs.get("tol",1e-5)),
                 fermi_level.held_message())
     else: check_charge(scf)
-    # get_dc_energy assumes dm's shape matches v's, which is never
-    # Nambu-doubled even when h (hence scf.dm) is BdG -- so the electron
-    # sector must be extracted from scf.dm first for a BdG h, or this
-    # silently reads the wrong entries (mixing electron and hole rows/cols
-    # of the reordered Nambu matrix), giving a total energy that is not
-    # even consistent between a primitive cell and a supercell of the same
-    # system (caught via that exact check)
-    dm_dc = scf.dm
-    if h.has_eh:
-        from .. import superconductivity
-        dm_dc = {key: superconductivity.get_eh_sector(m,i=0,j=0)
-                for (key,m) in scf.dm.items()}
     # the band energy of h, which is shifted by its Fermi level, so this is
     # the expectation value of H - mu N
     if integration=="qtci":
@@ -1158,14 +1202,16 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         # was Omega + mu N0 rather than <H> (future_development/
         # tetrahedron_density_matrix.md)
         etot += h.fermi*electron_dimension(h)*filling
-    etot += get_dc_energy(scf.v,dm_dc,non_hermitian=h.non_hermitian) # add the double counting energy
-    if h.has_eh and kwargs.get("compute_anomalous",True):
-        # the pairing part of the interaction energy, which the band
-        # energy also counts twice (see get_dc_energy_anomalous)
-        from .superscf import get_dc_energy_anomalous
-        mf = get_mf(scf.v,scf.dm,has_eh=True)
-        etot += get_dc_energy_anomalous(mf,scf.dm)
-    etot = etot.real
+    # the double counting of the mean field the loop used, after
+    # compute_cross, compute_dd, compute_normal, compute_anomalous and the
+    # constraints, normal and pairing parts (get_dc_energy_mf). Before,
+    # this was the double counting of the full decoupling of the density
+    # matrix, which put the energy off by the term a flag switched off
+    # (7.08 for compute_dd=False on a 6-site chain), and by 2 E_c - <H>
+    # with a constraint that removes what h0 keeps (0.43 for no_magnetism
+    # in a Zeeman field of 0.5)
+    etot += get_dc_energy_mf(scf.mf,scf.dm,has_eh=h.has_eh)
+    etot = np.real(etot)
     scf.total_energy = etot
     if fermi_level is not None: # the shift of the chemical potential of a
         fermi_level.shell.move_fermi(h) # filled shell, after the energy

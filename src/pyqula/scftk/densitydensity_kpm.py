@@ -372,41 +372,26 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
             T=kwargs.get("T",1e-7),
             engine="ultracell" if backend is not None else "kpm")
     if backend is not None: # the occupied ultracell levels, at T=0
-        from . import sparsemeanfield as dc # its double countings, below
         etot = backend.band_energy(h)
         backend.release()
     elif h.is_sparse: # Tr(H rho) from KPM, rather than diagonalizing
         from ..kpmtk.densitymatrix_kpm import get_band_energy_kpm
-        from . import sparsemeanfield as dc # its double countings, below
         # at T=0, as the sum of the occupied levels the dense engine takes
         etot = get_band_energy_kpm(h, nk=h.nk, scale=scale, npol=npol,
                 ne=ne, cores=cores, T=0., kpm_prec=kpm_prec,
                 radius=kpm_radius)
     else:
-        from . import densitydensity as dc
         etot = h.get_total_energy(nk=h.nk)
     # electron_dimension, not h.intra.shape[0] -- see the identical
     # comment in densitydensity.densitydensity
     if mu is None: etot += h.fermi*electron_dimension(h)*filling
-    # get_dc_energy assumes dm's shape matches v's, which is never
-    # Nambu-doubled even when h (hence scf.dm) is BdG -- see the identical
-    # fix/comment in densitydensity.densitydensity for why the electron
-    # sector must be extracted first for a BdG h.
-    dm_dc = scf.dm
-    if h.has_eh:
-        from .. import superconductivity
-        dm_dc = {key: superconductivity.get_eh_sector(m,i=0,j=0)
-                for (key,m) in scf.dm.items()}
-    etot += dc.get_dc_energy(scf.v, dm_dc)
-    if h.has_eh and kwargs.get("compute_anomalous",True):
-        # the pairing part, see the identical step in
-        # densitydensity.densitydensity
-        mf = dc.get_mf(scf.v, scf.dm, has_eh=True)
-        if h.is_sparse: etot += dc.get_dc_energy_anomalous(mf, scf.dm)
-        else:
-            from .superscf import get_dc_energy_anomalous
-            etot += get_dc_energy_anomalous(mf, scf.dm)
-    etot = etot.real
+    # the double counting of the mean field the loop used, after the flags
+    # and the constraints, see the identical step in
+    # densitydensity.densitydensity. The density matrix of the loop holds
+    # every entry that mean field has, also when it is sparse
+    from .densitydensity import get_dc_energy_mf
+    etot += get_dc_energy_mf(scf.mf, scf.dm, has_eh=h.has_eh)
+    etot = np.real(etot)
     scf.total_energy = etot
     if verbose>1:
         print("##################")
