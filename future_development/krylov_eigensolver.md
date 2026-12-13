@@ -74,7 +74,8 @@ What went in, against the plan below.
 - **The settings.** ARPACK runs at `tol=0`, with `ncv=min(n,max(4k,2k+1))`
   (not `n-1`: at `k=n-2` that gives `ncv=k+1`, which `eigs` refuses) and
   `maxiter=max(10000,10n)`. Since bug audit 12 the space has at least 20
-  vectors, and ARPACK that does not converge gets more states first (see
+  vectors, ARPACK that does not converge gets more states first, and a
+  level on the moved shift up to rounding moves it once more (see
   "Repaired after bug audit 12" below). The factorization is ours, handed to ARPACK as
   `OPinv`, and the check reuses it. A shift exactly on a level (a zero
   pivot, `RuntimeError: Factor is exactly singular`) is moved by `1e-12`
@@ -533,12 +534,13 @@ split was not measured.
   after the refinement of the count.
 - Any comparison with EVSL or ChASE.
 
-## Repaired after bug audit 12: split levels and a level across the shift
+## Repaired after bug audit 12: split levels and levels at the shift
 
 Bug audit 12 left two failures of the default path open (`leaves-3`): with
 k=1, "nearest" did not converge on a level split into copies 3e-8 apart,
-and "above" with k=4 raised on a metal. Both came from the honeycomb 3x3
-supercell with an onsite 0.3, spinless, n=18, during the walk of `get_gap`.
+and "above" with k=4 raised on a metal ("missed the state at 1.80 twice").
+Both came from the honeycomb 3x3 supercell with an onsite 0.3, spinless,
+n=18, during the walk of `get_gap`. Three causes were found, each repaired.
 
 - **A split level cut by k.** Near a point of symmetry, for instance a
   k-point 1e-9 away from Gamma of a supercell, a level splits into copies
@@ -554,13 +556,14 @@ supercell with an onsite 0.3, spinless, n=18, during the walk of `get_gap`.
   4 or more states converged in 70 to 170 solves. Even the exact 8-fold
   level of the honeycomb 9x9 supercell at Gamma with an onsite 0.37 did not
   converge for k=1 before. So the repair has two parts. The space has at
-  least 20 vectors (`arpack_minncv`). ARPACK that does not converge in 300
-  restarts (`arpack_budget`) is run again with twice the states, at most
-  three times (`arpack_doublings`), the last time with its full
-  `maxiter`, and the selection keeps the k wanted. If that fails too it
-  raises `PartialDiagonalizationError` with what to do, which `smalleig`
-  catches as before. A healthy solve took about 1 to 10 restarts in the
-  cases measured, and the slowest that converged with k alone about 80.
+  least 20 vectors (`arpack_minncv`), also in `krylov.eigs`. ARPACK that
+  does not converge in 300 restarts (`arpack_budget`) is run again with
+  twice the states, at most three times (`arpack_doublings`), the last time
+  with its full `maxiter`, and the selection keeps the k wanted. If that
+  fails too it raises `PartialDiagonalizationError` with what to do, which
+  `smalleig` catches as before; before, the error was ARPACK's own
+  `ArpackNoConvergence`. With a shift a healthy solve took 1 to 4
+  restarts, and the slowest that converged with k alone about 80.
 - **A level just across the shift, for "below" and "above".** The states
   on the side not asked for are not among the states returned, so the
   check works with them in its operator. A state d below the shift of
@@ -570,44 +573,68 @@ supercell with an onsite 0.3, spinless, n=18, during the walk of `get_gap`.
   with a level placed d from 1e-13 to 3e-10 below the shift, the check then
   did not converge in its 200 restarts and returned the states unchecked
   with a warning, in 0 to 17 of 99 calls for each k from 1 to 5. The
-  states themselves were right. Now a short block iteration (2
-  vectors, 4 steps, 8 solves) first finds the states on that side whose
-  `|theta|` is more than `1e-3*check_tol/eps` times that of the k-th
-  state, and the check runs outside them too. They are not wanted, so this
-  cannot hide a missed state. With it the same scan gave no warning.
-- **What was not reproduced.** The raise of the record ("missed the state
-  at 1.80 twice") did not come back in about 40000 calls along the walk
-  of `get_gap`, at random k-points and on the Fermi line. A raise of that
-  kind appeared only with a level placed within 1e-15 of |m| of the moved
-  shift, where its side is decided by rounding: there ARPACK missed it, or
-  the check found states that are not there, and the dense reference
-  cannot tell the side either. This is the case of "A level on the shift
-  up to rounding" again, now at the moved shift, and it is left as a
-  limit.
+  states themselves were right. Now a short block iteration (2 vectors, 4
+  steps, 8 solves) first finds the states on that side whose `|theta|` is
+  more than `1e-3*check_tol/eps` times that of the k-th state, and the
+  check runs outside them too. They are not wanted, so this cannot hide a
+  missed state. With it the same scan gave no warning.
+- **A level on the moved shift up to rounding.** The shift is moved by
+  1e-12 of |m| (stage 2), and a level can sit on the moved shift, within
+  1e-15 of |m|. Its side is then decided by rounding. On the same matrices
+  "below" raised `PartialDiagonalizationError` for energies that are no
+  levels (-0.83, -0.08), and once "above" with k=4 returned a set that
+  matched the dense set for neither side, with no error. A raise of the
+  kind of the record came back only this way; along the walk of `get_gap`,
+  at random k-points and on the Fermi line it did not, in about 40000
+  calls, so it is likely but not shown that the walk met this case. Now
+  three steps of inverse iteration after the factorization (3 solves)
+  measure the distance of the nearest level to the shift, and a level
+  within 1e-13 of |m| (`shift_round`) moves the shift once more, to 2e-12
+  of |m|. The level is then on the side asked for, as a level on the
+  original shift is. The dense path applies the same rule with its exact
+  levels, so that both select the same way. A zero pivot at both moves
+  still goes to 1e-9 of |m|, as before. The Chebyshev filter keeps the
+  move of 1e-12 alone.
 - **What the margin still allows.** Copies split by less than the margin
   of the check (1e-6 of the distance to the shift) tie by the decision of
   stage 1. On the honeycomb 9x9 supercell 1e-9 away from Gamma, k=2 and
   k=4 returned a copy 2e-10 and 1.4e-9 away from the one of the dense
   diagonalization. That is unchanged.
+- **What is left.** A level of many copies just across the shift still
+  makes the check warn: the 12-fold and 30-fold levels of the triangular
+  6x6 supercell at Gamma placed 1e-11 below the shift of "above" warned in
+  5 of 6 calls, and at 1e-10 and 1e-8 none did. The states returned were
+  right to 1e-10. Larger blocks and more rounds of the block iteration
+  removed only some of these.
 
-Measurements, on the laptop with two threads, solves of the factorization
-counted (ARPACK and the check):
+Measurements, on a laptop with two threads, solves of the factorization
+counted (ARPACK, the check and the new steps):
 
 - On the near-degenerate cases (triangular 6x6 and honeycomb 9x9, spinful,
   1e-9 from Gamma, and the honeycomb 9x9 at Gamma), k=1, 2, 3, 4 and 8,
   "nearest", "below" and "above". Before, 28 of 72 calls with k from 1 to
   4 and three shifts raised on the first two, and a call on the honeycomb
   took 1.4 to 3 s on average at n=324. After, none of 150 calls raised or
-  warned, and a call took 0.02 to 0.7 s on average.
-- On matrices without such levels (the honeycomb 30x30 at a generic k,
-  n=1800, the spinful square 40x40, n=3200, and the honeycomb 9x9 at Gamma
-  with an onsite 0.37), k=1, 4 and 12, the three selections: the same
-  states, and the solves changed by -50% to +15%.
+  warned, and a call took 0.02 to 0.8 s on average.
+- On the honeycomb 30x30 at a generic k (n=1800) and the spinful square
+  40x40 (n=3200), k=1, 4 and 12, the three selections: the same states,
+  and the solves changed by -50% to +22%. The honeycomb 9x9 at Gamma with
+  an onsite 0.37 raised before for k=1, and gives the dense states now.
+- At an edge of the spectrum ("lowest" and "highest", no shift) the
+  restarts grow with n: 16 to 65 at n=1800 and 3200, 150 to 270 at the
+  honeycomb 100x100 (n=20000). There "highest" with k=1 passed 300
+  restarts and was enlarged twice, and gave the same states in 27 s instead
+  of 80 s. So the budget of 300 restarts does depend on the size at the
+  edges; it made that call cheaper, and no healthy call with a shift came
+  near it.
+  No call site of the package uses the edges through `partial_eigh`.
 
-The test `test_a_level_split_into_close_copies_and_a_level_across_the_shift`
-in `tests/algebra/test_partial_eigh.py` has the six copies, the thirty
-copies and four distances across the shift, and each of the six cases fails
-on the source before the repair.
+No wall time was taken above n=20000. The test
+`test_a_level_split_into_close_copies_and_a_level_across_the_shift` in
+`tests/algebra/test_partial_eigh.py` has the six copies, the thirty copies,
+four distances across the shift and twelve levels on the moved shift. It
+fails on the source before the repair, and on the commit before the second
+move of the shift.
 
 ## Why "Arnoldi" becomes "block Lanczos" here
 
