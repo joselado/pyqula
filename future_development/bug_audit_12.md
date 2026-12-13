@@ -1833,7 +1833,10 @@ What each repair measured after the change:
   before, -0.588228828. `get_spinchi_full` along a generic direction: relative 1.7e-7; before,
   5.8e-2. At q=1/2, against the staggered derivative of the doubled cell: nn -1.1233763 for
   -1.1233764; before, -0.8976292. The residual of the kernel on the phase generator is 4e-11
-  for a loop tolerance of 1e-10. |chi_nn(q=0, w=0.3)| is 7e-6; before, 0.66. The singlet case of
+  for a loop tolerance of 1e-10. |chi_nn(q=0, w=0.3)| is 7e-6. The vertex of the charge alone
+  with the U and the temperature of the loop gives 0.66 there; the public call before the build
+  gave 0.42 with its defaults (U=0, the bare response) and 0.73 with U=-2 and its default
+  T=delta. The singlet case of
   `chi-2` does not change (zz = -0.037978286197). What changed in the interface:
   `get_densitychi_RPA` takes `U=None`, the U of the loop on a Nambu Hamiltonian, and refuses
   another U there and an interaction between sites; `get_magnon_bands`, `get_plasmon_bands`
@@ -1846,6 +1849,25 @@ What each repair measured after the change:
   loop for a gap set by hand with a loop that keeps no anomalous term. The derivation, the
   measurements and what is left unbuilt (the pole finders, bonds, half filling) are in
   `nambu_generalized_rpa.md`.
+- The code review of 415e4218, repaired in c963fbb5. The static rule compared the frequency with
+  zero exactly, so the middle of `np.arange(-0.3,0.31,0.1)`, 5.6e-17, got -0.01025 where the
+  static response is -0.59356; it takes |w| below 1e-12 now. The charge is conserved only on
+  the k-mesh of the loop, and the response took its own default: on the attractive chain
+  converged with the defaults of the loop (nk=8), |chi_nn(q=0)| was 0.46 at w=0.02 and 0.80 at
+  w=0.3 on the default nk=60 of the response; a superconductor now takes the nk of its loop
+  when nk is not given, and gives 1.6e-4 and 1.7e-5 (delta=0.1). A Nambu Hamiltonian without a
+  condensate behaves again as on a18f52cc: the static rule, the U and the k-mesh of the loop,
+  the refusal of a U that differs and of an interaction between sites, and the refusal of the
+  pole finders all hang on one test, `nambuchi.is_superconducting`. Its threshold was an
+  absolute 1e-10, below the pairing that a loop at its default tolerance leaves above the
+  critical temperature (2e-6 on the attractive chain at T=0.8), so `get_magnon_bands` raised
+  on a normal state; it is now 1e-4 of the largest entry of the Hamiltonian, since the
+  Hamiltonian does not record the tolerance of its loop. What a normal Nambu state keeps from
+  the build is the six-channel vertex of its onsite U. The test of the derivatives at q=0 now
+  has two sites with different onsite energies and a different U, and a field on one site: with
+  the site order of the vertex reversed on purpose it fails by 5.6, where the tests on
+  equivalent sites passed. Stated and not repaired: the grid response of a loop of
+  `integration="triangle"` does not conserve the charge (3.8e-3 at w=0.3 against 3.4e-6).
 - Found on the way, not repaired: the dressed zz and nn of a magnetized normal state away from
   particle-hole symmetry lack the coupling of the spin to the charge. The vertex of
   `get_spinchi_full` has the spin alone and the one of `get_densitychi_RPA` the charge alone,
