@@ -43,7 +43,9 @@ def commensurate_qmesh(g,nsuper):
     geometry g (i.e. before building the supercell), at exactly the
     resolution a supercell of size nsuper supports: q = 2*pi*(m1/n1*b1 +
     m2/n2*b2), m1=0..n1-1, m2=0..n2-1 (recentered on Gamma), using g's
-    primitive reciprocal vectors b1,b2 (a_i.b_j=delta_ij convention, see
+    primitive reciprocal vectors b1,b2, computed here from g.a1, g.a2, g.a3
+    rather than read from g.b1, g.b2, which can be stale after a lattice
+    vector is changed (a_i.b_j=delta_ij convention, see
     geometry.get_reciprocal -- the 2*pi here is what turns that into an
     actual Cartesian wavevector consistent with the exp(2*pi*i*k.n)
     Bloch phase convention used everywhere else in this package, e.g.
@@ -57,7 +59,8 @@ def commensurate_qmesh(g,nsuper):
     that would need projecting back."""
     try: n1,n2 = int(nsuper[0]),int(nsuper[1])
     except (TypeError,IndexError): n1 = n2 = int(nsuper)
-    b1,b2 = g.b1,g.b2
+    from ..geometry import get_reciprocal
+    b1,b2,b3 = get_reciprocal(g.a1,g.a2,g.a3) # from a1,a2, never stale
     m1s = np.arange(n1) - n1//2
     m2s = np.arange(n2) - n2//2
     return np.array([2.*np.pi*(m1/n1*b1 + m2/n2*b2) for m1 in m1s for m2 in m2s])

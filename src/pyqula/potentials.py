@@ -87,15 +87,17 @@ def commensurate_potential(g,k=1,amplitude=1.0,n=None,
         average=0.0,minmax=None,**kwargs):
     """Return a potential that is commensurate with
     the lattice"""
+    from .geometry import get_reciprocal
+    b1 = get_reciprocal(g.a1,g.a2,g.a3)[0] # from the lattice, never stale
     if g.dimensionality==2:
       a12 = g.a2.dot(g.a1)/(np.sqrt(g.a1.dot(g.a1))*np.sqrt(g.a1.dot(g.a1)))
       if n is None:
         if 0.49<abs(a12)<0.51: n = 6
         elif abs(a12)<0.01: n = 4
         else: n = 3
-      f = cnpot(n=n,k=k*g.b1,**kwargs)
+      f = cnpot(n=n,k=k*b1,**kwargs)
     elif g.dimensionality==1: 
-      f = cnpot(n=1,k=k*g.b1,**kwargs)
+      f = cnpot(n=1,k=k*b1,**kwargs)
     else:
         raise NotImplementedError("a commensurate potential is only implemented "
                 "for 1d and 2d geometries")

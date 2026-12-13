@@ -59,6 +59,7 @@ def honeycomb_armchair_ribbon(ntetramers=10):
   g.name = "honeycomb_armchair_ribbon"  # name of the geometry
   g.xyz2r() # create r coordinates
   g.dimensionality = 1
+  g.update_reciprocal() # update reciprocal lattice vectors
   return g
 
 
@@ -151,6 +152,7 @@ def square_tetramer_ribbon(ntetramers):
     g.has_sublattice = True # has sublattice index
     g.sublattice = [(-1.)**i for i in range(len(x))] # subattice number
     g.dimensionality = 1
+    g.update_reciprocal() # update reciprocal lattice vectors
     return g
 
 
@@ -210,6 +212,7 @@ def honeycomb_zigzag_ribbon(ntetramers=10):
   g.name = "honeycomb_zigzag_ribbon"
   g.xyz2r() # create r coordinates
   g.dimensionality = 1
+  g.update_reciprocal() # update reciprocal lattice vectors
   return g
 
 
@@ -243,6 +246,7 @@ def honeycomb_lattice_zigzag():
   g.xyz2r() # create r coordinates
   g.dimensionality = 2
   g.center()
+  g.update_reciprocal() # update reciprocal lattice vectors
   return g
 
 def honeycomb_lattice_armchair():
@@ -495,6 +499,7 @@ def cubic_lattice_bipartite():
   g.dimensionality = 3 # three dimensional system
   g.has_sublattice = True # has sublattice index
 #  g.sublattice = [(-1.)**i for i in range(len(g.x))] # subattice number
+  g.update_reciprocal() # update reciprocal lattice vectors
   return g
 
 
@@ -532,6 +537,7 @@ def lieb_lattice():
   g.xyz2r() # create r coordinates
   g.has_sublattice = True # has sublattice index
   g.sublattice = [(-1.)**i for i in range(len(g.x))] # subattice number
+  g.update_reciprocal() # update reciprocal lattice vectors
   return g
 
 
@@ -571,6 +577,7 @@ def rectangular_kagome_lattice():
   g = g.supercell(2) # create a supercell
   go = g.copy()
   go.a2 = np.array([0.0,np.sqrt(3)*2.0,0.0])
+  go.get_fractional() # a2 changed, so b1,b2 and the fractional coordinates
   return go
 
 
@@ -648,6 +655,7 @@ def diamond_lattice_minimal():
   g.r2xyz() # create r coordinates
   g.get_fractional()
   g = sculpt.set_xy_plane(g) # a1 and a2 in the xy plane
+  g.update_reciprocal() # the rotation left b1,b2,b3 behind
   return g
 
 
