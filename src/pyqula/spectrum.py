@@ -245,19 +245,29 @@ def real_space_vev(h,operator=None,nk=1,nrep=3,name="REAL_SPACE_VEV.OUT",
 
 def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
         kp=None,mode="mesh",tol=1e-1,fermi=0.0):
-  """Return the total energy.
+  """Return the total energy per unit cell, the mean over one Brillouin
+  zone of the energy of the occupied states: on a k-mesh of nk points per
+  direction (mode="mesh"), on nk random k-points (mode="random"), or with
+  an adaptive integration to the tolerance tol (mode="integrate", 1d and
+  2d). A list of k-points kp, in units of the reciprocal lattice vectors,
+  replaces the k-points of the mesh and random modes.
 
   For a non-Hermitian Hamiltonian this is the real part of the sum of the
   complex eigenvalues whose real part lies below fermi, the real part of
   the biorthogonal expectation value of H in the state that
   densitymatrix.biorthogonal_dm describes, on the k-mesh only"""
   mode = keywords.canonical(mode,_TOTAL_ENERGY_MODES) # any case
+  if kp is not None and mode=="integrate":
+      raise ValueError("a list of k-points kp sets the k-points of "
+              "mode='mesh' or mode='random'; mode='integrate' chooses its "
+              "own, so give kp=None with it")
   if h.non_hermitian:
-      if h.has_eh or use_kpm or nbands is not None or mode!="mesh":
+      if (h.has_eh or use_kpm or nbands is not None or mode!="mesh"
+              or kp is not None):
           raise NotImplementedError("the total energy of a non-Hermitian "
             "Hamiltonian is only implemented for a normal-state "
             "Hamiltonian, by diagonalizing it fully on the k-mesh "
-            "(mode='mesh', nbands=None, use_kpm=False)")
+            "(mode='mesh', nbands=None, use_kpm=False, kp=None)")
       from .klist import kmesh
       es = densitymatrix.nonhermitian_eigenvalues(h,nk=nk).real
       return np.sum(es[es<fermi])/len(kmesh(h.dimensionality,nk=nk))
@@ -309,32 +319,32 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
           vv = vv[0:nbands] # get the negative eigenvlaues closest to EF
       return eh_energy(np.sum(vv[vv<fermi]),hk) # sum energies below fermi energy
   # compute energy using different modes
-  if mode in ("mesh","random") and not use_kpm and nbands is None:
-    # dense, plain-diagonalization case: batch all k-points into one
-    # numba eigh call instead of pcall-ing algebra.eigvalsh per k-point
-    from .htk.eigenvectors import peigvalsh, hk_matrix_batch
+  if mode in ("mesh","random") and kp is None: # the k-points of the mean
     if mode=="mesh":
       from .klist import kmesh
       kp = kmesh(h.dimensionality,nk=nk)
     else: # random
       kp = [np.random.random(3) for i in range(nk)] # random points
+  if mode in ("mesh","random") and not use_kpm and nbands is None:
+    # dense, plain-diagonalization case: batch all k-points into one
+    # numba eigh call instead of pcall-ing algebra.eigvalsh per k-point
+    from .htk.eigenvectors import peigvalsh, hk_matrix_batch
     mats = hk_matrix_batch(f,kp) # H(k) batch, densified
     es_batch = peigvalsh(mats) # (nk,n) eigenvalues
     etot = np.mean([eh_energy(np.sum(es[es<fermi]),m)
             for (es,m) in zip(es_batch,mats)]) # compute total energy
-  elif mode=="mesh":
-    from .klist import kmesh
-    kp = kmesh(h.dimensionality,nk=nk)
+  elif mode in ("mesh","random"):
     etot = np.mean(parallel.pcall(enek,kp)) # compute total energy
-  elif mode=="random":
-    kp = [np.random.random(3) for i in range(nk)] # random points
-    etot = np.mean(parallel.pcall(enek,kp)) # compute total eenrgy
   elif mode=="integrate":
+    # one Brillouin zone, k in [0,1) per direction, whose volume is 1, so
+    # the integral is the mean; it used to run over [-1,1], two zones per
+    # direction, and the k-point reached the generator as a bare float
     from scipy import integrate
     if h.dimensionality==1: # one dimensional
-        etot = integrate.quad(enek,-1.,1.,epsabs=tol,epsrel=tol)[0]
+        etot = integrate.quad(lambda k: enek([k,0.,0.]),0.,1.,
+                epsabs=tol,epsrel=tol)[0]
     elif h.dimensionality==2: # two dimensional
-        etot = integrate.dblquad(lambda x,y: enek([x,y]),-1.,1.,-1.,1.,
+        etot = integrate.dblquad(lambda y,x: enek([x,y,0.]),0.,1.,0.,1.,
                 epsabs=tol,epsrel=tol)[0]
     else:
         raise NotImplementedError("the integrated total energy is only "
