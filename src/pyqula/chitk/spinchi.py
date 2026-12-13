@@ -24,10 +24,18 @@ def _is_site_local(H,tol=1e-12):
     """True if every interaction H carries couples each site only to
     itself: nonzero only in the same-site 2x2 spin blocks of the (0,0,0)
     matrix. That is the only case the site-basis vertex can carry; it is
-    exact there for the transverse response, and the longitudinal one
-    misses only the coupling of Sz to charge fluctuations, which a
-    spin-only vertex has no channel for (2e-5 on a half-filled Neel
-    Hubbard chain). A coupling between two different sites, in the same
+    exact there for the transverse response. The longitudinal one misses
+    the coupling of Sz to the charge, which a spin-only vertex has no
+    channel for. That coupling vanishes with particle-hole symmetry (2e-5
+    on a half-filled Neel Hubbard chain) and is of the size of the answer
+    in a magnetized metal: on a ferromagnetic chain (U=4, onsite 1.0,
+    T=0.1) the dressed zz is -0.100014 where the derivative of the
+    mean-field loop is -0.076808, which the pair basis
+    (chitk.pairchi.pair_chi_rpa) gives. A Nambu Hamiltonian is dressed in
+    the charge, the spin and the pairing together (chitk.nambuchi) and has
+    the coupling, so until the plain normal state is repaired a
+    Nambu-doubled normal magnet and the plain one give a different zz
+    (future_development/bug_audit_12.md). A coupling between two different sites, in the same
     cell or not, density-density or exchange, has a Fock rung on the
     electron-hole PAIR index that a site-separable vertex has no place
     for, and the lattice-vector keys alone do not say whether one is
@@ -514,7 +522,11 @@ def _full_spin_operators(H):
     the bare response is the physical one before the RPA dressing. A
     projection on the electrons does not commute with the BdG Hamiltonian
     and gave a gapped singlet superconductor a finite static spin
-    susceptibility far below the gap, where the Yosida value is zero."""
+    susceptibility far below the gap, where the Yosida value is zero.
+
+    These three operators alone give the bare response. The dressed
+    response of a Nambu Hamiltonian takes them together with the charge
+    and the pairing, see chitk.nambuchi."""
     sx = H.get_operator("sx") # spin operator, eigen +-1
     sy = H.get_operator("sy") # spin operator, eigen +-1
     sz = H.get_operator("sz") # spin operator, eigen +-1
@@ -522,9 +534,28 @@ def _full_spin_operators(H):
 
 
 def spinchi_full(H,RPA=True,**kwargs):
-    """Return the spin response function"""
+    """Return the spin response function, (energies, one 3N x 3N matrix
+    of (Sx,Sy,Sz) on the N sites per energy).
+
+    For a Nambu Hamiltonian with an onsite interaction the dressed
+    response is the spin block of the response of six channels per site,
+    the charge, the three spin components and the real and the imaginary
+    part of the onsite pairing, dressed together (chitk.nambuchi), since
+    the bare response mixes them: Sz with the charge and the pairing in a
+    magnetized superconductor, the spin with the pairing at finite q in a
+    triplet one. It is the derivative of the mean-field loop at fixed
+    chemical potential, with the pairing free to respond; see
+    chitk.nambuchi.dressed_response for the static point q=0, w=0, the
+    loop at fixed filling and the cost, 4 times the spin-only response
+    for a large cell."""
     if RPA and _use_pair_basis(H): # an interaction between sites
         return _pair_route_response(H,_SPIN_OPS,_SPIN_OPS,**kwargs)
+    if RPA and H.has_eh and not getattr(H,"site_spin_vertex",False):
+        from . import nambuchi # charge, spin and pairing together
+        v = nambuchi.recorded_interaction(H)
+        if v is not None: # at the T and the occupations of the loop
+            return nambuchi.dressed_response(H,v,"spin",
+                    **_site_route_kwargs(H,kwargs))
     Ss = _full_spin_operators(H)
     U = _full_spin_U(H) if RPA else None
     # the dressed response takes the T of the mean-field loop, the bare
@@ -587,8 +618,15 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     directly (see rpa.py's _poles_from_chi_matrix docstring). Different
     q-points can have different numbers of poles, so all three are
     returned as flat 1D arrays -- ready for a scatter-style dispersion
-    plot -- rather than a ragged per-q array."""
+    plot -- rather than a ragged per-q array.
+
+    A superconducting Nambu Hamiltonian is refused
+    (chitk.nambuchi.refuse_pole_scan): its collective modes are the zeros
+    of one kernel of the charge, the spin and the pairing, and the spin
+    kernel alone is not the kernel of its dressed spin response."""
     from .rpa import rpa_kernel_poles_ops, build_ops_projectors
+    from .nambuchi import refuse_pole_scan
+    refuse_pole_scan(H,"the scan of the magnon bands")
     if _use_pair_basis(H): # an interaction between sites
         from .pairchi import magnon_bands_pair
         if "q" in kwargs:

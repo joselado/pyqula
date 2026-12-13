@@ -270,7 +270,8 @@ functions (`get_spinchi_full`, `get_spinchi_ladder`, `get_iets_ldos`,
 `get_magnon_bands`) use the site vertex only for an onsite $U$, and sum the
 series in the pair basis for any interaction between different sites. The
 call is the same in both cases. The pair basis does not support Nambu
-Hamiltonians.
+Hamiltonians, and `get_magnon_bands` raises for a superconductor (see
+"Charge and spin response of a superconductor" below).
 
 `h.get_magnon_bands()` takes a `method` keyword with three options:
 
@@ -906,3 +907,94 @@ figure takes about three and a half minutes.
     ```python
     --8<-- "spin_plasmon.py"
     ```
+
+## Charge and spin response of a superconductor
+
+Let us now look at the dressed response of a superconductor, a Nambu
+Hamiltonian that comes from a mean-field calculation with an onsite $U$. The
+mean field of a superconductor has three parts: the Hartree term, the
+exchange term and the pairing. A small field changes the three of them, so
+the charge, the spin and the pairing respond together. On every site we take
+six operators: the charge $n$, the spin $S_x,S_y,S_z$, and the real and the
+imaginary part of the onsite pairing,
+
+$$
+P_x = c^\dagger_\uparrow c^\dagger_\downarrow + c_\downarrow c_\uparrow ,
+\qquad
+P_y = i\,(c_\downarrow c_\uparrow - c^\dagger_\uparrow c^\dagger_\downarrow) .
+$$
+
+The dressed response is the RPA series of the six operators,
+
+$$
+\chi = \chi_0\,(1 - V\chi_0)^{-1},
+\qquad
+V = \mathrm{diag}\left(\tfrac{U}{2},-2U,-2U,-2U,\tfrac{U}{2},\tfrac{U}{2}\right),
+$$
+
+with $\chi_0$ the bare response of the six operators and $V$ in the order
+$(n,S_x,S_y,S_z,P_x,P_y)$ on every site. $V$ is the second derivative of the
+mean-field energy $U\,[n^2/4 - \mathbf S^2 + (P_x^2+P_y^2)/4]$. So $\chi$ is the
+derivative of the self-consistent state with respect to a field, at a fixed
+chemical potential. `h.get_densitychi_RPA()` returns its charge block and
+`h.get_spinchi_full()` its spin block. The static charge response at $q=0$ is
+the compressibility $\partial n/\partial\mu$, and the static spin response
+is the spin susceptibility that the Knight shift measures.
+
+```python
+import numpy as np
+from pyqula import geometry
+g = geometry.chain()
+h = g.get_hamiltonian(has_spin=True)
+h.add_onsite(0.4) # away from half filling
+h.setup_nambu_spinor() # Nambu basis
+h = h.get_mean_field_hamiltonian(U=-2.0,mf="swave",nk=100,T=0.1,
+                                 fermi=0.,tol=1e-10) # attractive U
+(es,chin) = h.get_densitychi_RPA(q=[0.,0.,0.],energies=[0.,0.3],
+                                 nk=100,delta=1e-4) # charge
+(es,chis) = h.get_spinchi_full(q=[0.,0.,0.],energies=[0.],
+                               nk=100,delta=1e-4) # spin
+```
+
+`chin[0]` is the static charge response, $-0.594$. This is the
+compressibility: the density that a calculation with the onsite energy
+changed by a small amount gives, with the pairing converged again. The bare
+response of the same state is $-0.370$. `chin[1]`, at $\omega=0.3$, is
+$3\times10^{-6}$: the total charge is conserved, so at $q=0$ the charge
+cannot respond at a finite frequency. The pairing channels are what makes
+this true. A response dressed in the charge alone gives $0.69$ there.
+`chis[0]` is a $3\times3$ matrix with $-0.0115$ on the diagonal, the same for
+the three directions. It is small because the gap leaves few quasiparticles
+at this temperature.
+
+The rotation of the phase of the pairing costs no energy. For this reason
+the series has a collective mode whose energy goes to zero at $q=0$, the
+phase mode of the superconductor, and at small $q$ its energy is linear in
+$q$. In a Zeeman field the response of $S_z$ mixes with the charge and with
+the pairing, and in a spin-triplet superconductor the spin mixes with the
+pairing at finite $q$. The same two calls account for this.
+
+- U: `h.get_densitychi_RPA()` takes the $U$ of the mean-field calculation
+  when `U` is not given, and raises `ValueError` for a different one
+- T: the temperature is the one of the mean-field calculation
+- fermi=0.: the response is at a fixed chemical potential. A calculation at a
+  fixed filling gives at $q=0$
+  $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ instead
+- delta: at $q=0$ the value at $\omega=0$ is the static response for any
+  `delta`. A static response at small $q$ needs `delta` far below the energy
+  of the phase mode at that $q$
+- q=None: the local response averages over $q$. At half filling the charge
+  order has the energy of the superconductor, and the charge response at the
+  zone boundary diverges
+- V1, V2, V3, Vr: an interaction between sites raises `NotImplementedError`
+  for a Nambu Hamiltonian
+
+A pairing added by hand with `h.add_swave()` is an external field and not
+the mean field of $U$. Then the $U$ given to `h.get_densitychi_RPA()` is
+used, and the response does not conserve the charge.
+`h.get_magnon_bands()`, `h.get_plasmon_bands()` and
+`h.get_rpa_kernel_poles()` raise `NotImplementedError` for a superconductor.
+Scan the frequency of the two response functions to find its collective
+modes. The six operators make the calculation slower: for a large unit cell
+the spin response costs 4 times more, and the charge response 36 times more.
+See `examples/1d/superconductor_charge_response` for a runnable version.

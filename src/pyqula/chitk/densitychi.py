@@ -7,8 +7,9 @@ import numpy as np
 # per-site total-number operator via chiAB's own site projectors, which
 # sum both spins (see operators.index). For a Nambu Hamiltonian it takes
 # tau_z with a factor 1/2 (chiAB._nambu_factor), the charge of the BdG
-# basis; the RPA here then has no vertex for the pairing fluctuations, so
-# the dressed charge response of a superconductor is not conserving.
+# basis, and the dressed response is the charge block of the response of
+# the charge, the spin and the pairing dressed together (chitk.nambuchi,
+# _nambu_densitychi below), which conserves the charge.
 # Either way the result is an N-dimensional (one entry per site) matrix,
 # NOT the 2N spin-orbital one scftk.spinspin._build_density_v returns for
 # Hartree-Fock decoupling, so that helper cannot be reused as-is here; _density_v below
@@ -71,7 +72,45 @@ def _density_v(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,nd=None,rcut=None):
     return v
 
 
-def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,rcut=None,**kwargs):
+def _refuse_nambu_bonds(h,V1,V2,V3,Vr):
+    """Raise for an interaction between sites on a Nambu Hamiltonian"""
+    if not h.has_eh: return
+    if V1!=0. or V2!=0. or V3!=0. or Vr is not None:
+        raise NotImplementedError("the density RPA of a Nambu Hamiltonian "
+                "with an interaction between sites (V1, V2, V3 or Vr) is "
+                "not implemented: the mean-field loop decouples a bond in "
+                "the Fock and in the pairing channel too, and the vertex "
+                "of the site basis has no place for them. It takes an "
+                "onsite U")
+
+
+def _nambu_densitychi(h,V1,V2,V3,U,Vr,**kwargs):
+    """The dressed charge response of a Nambu Hamiltonian, the charge block
+    of chitk.nambuchi.dressed_response, see densitychi_RPA"""
+    from . import nambuchi
+    from .spinchi import _site_route_kwargs
+    _refuse_nambu_bonds(h,V1,V2,V3,Vr)
+    v = nambuchi.recorded_interaction(h) # what the loop decoupled, or None
+    if U is not None: # the U of the call
+        from ..scftk.spinspin import _build_density_v
+        vU = np.array(_build_density_v(h,U=U)[(0,0,0)])
+        if v is not None and not np.allclose(nambuchi.hfb_vertex(h,vU),
+                nambuchi.hfb_vertex(h,v),rtol=1e-8,atol=1e-10):
+            raise ValueError("the U of the call, "+str(U)+", is not the "
+                    "interaction of the mean field this Nambu Hamiltonian "
+                    "comes from. The dressed charge response conserves the "
+                    "charge only with the interaction that made the "
+                    "pairing; leave U out to take the recorded one")
+        v = vU
+    if v is None or np.max(np.abs(v))==0.: # nothing to dress with
+        from .rpa import chi_AB_RPA
+        return chi_AB_RPA(h,V=None,**kwargs)
+    # at the temperature and the occupations of the loop, as the spin
+    return nambuchi.dressed_response(h,v,"charge",
+            **_site_route_kwargs(h,kwargs))
+
+
+def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
     """Return the density (charge) RPA response function for a
     V1/V2/V3 neighbor-shell (+ onsite U, + optional general Vr(r))
     density-density interaction, U sum_i n_iup n_idn + sum_s V_s
@@ -84,14 +123,37 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,rcut=None,**kwargs):
     determined by V1/V2/V3/U/Vr, so it can dress the bare susceptibility of
     any Hamiltonian directly (h can also be an already-converged one, e.g.
     from VJinteraction, if you want the RPA response about that reference
-    state instead). rcut is the range of Vr, as in Vinteraction."""
+    state instead). rcut is the range of Vr, as in Vinteraction. U=None is
+    no onsite interaction.
+
+    A Nambu Hamiltonian is different. Its charge response is dressed
+    together with the spin and the pairing (six channels per site,
+    chitk.nambuchi.dressed_response, which has the details and the cost,
+    up to 36 times the charge-only response for a large cell), and the
+    N x N charge block is returned. That response conserves the charge,
+    it vanishes at q=0 and any finite frequency and has the phase mode,
+    when the interaction is the one that made the pairing. So:
+     - U=None takes the onsite interaction recorded by the mean-field
+       loop of h, at the temperature of that loop, and gives the bare
+       response when there is none
+     - a U that is not the recorded one is refused (on a chain converged
+       with U=-2, the response of U=-1.5 at q=0, w=0.3 is 0.83 where the
+       answer is zero)
+     - without a recorded interaction (a gap set by hand, add_swave) the
+       U of the call is used. The pairing is then an external pair field,
+       which does not conserve the charge, and neither does the response
+     - V1, V2, V3 and Vr are refused: the loop decouples a bond in the
+       Fock and in the pairing channel, which the site basis cannot carry"""
+    if h.has_eh: # charge, spin and pairing dressed together
+        return _nambu_densitychi(h,V1,V2,V3,U,Vr,**kwargs)
+    if U is None: U = 0.
     from .rpa import chi_AB_RPA
     h1 = h.get_multicell().get_dense()
     v = _density_v(h1,V1,V2,V3,U,Vr,rcut=rcut)
     return chi_AB_RPA(h1,V=v,**kwargs)
 
 
-def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,qpath=None,nq=None,
+def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
         rcut=None,write=None,**kwargs):
     """Return the plasmon/charge-order bands: the poles of the density RPA
     kernel 1 - V(q)*chi0(q,omega) for a V1/V2/V3/U/Vr neighbor-shell
@@ -109,9 +171,19 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,qpath=None,nq=None,
     how sharp/well-defined a mode is by abs(gammas), not gammas directly
     (see rpa.py's _poles_from_chi_matrix docstring). Different q-points can
     have different numbers of poles, so all three are flat 1D arrays. rcut
-    is the range of Vr, as in Vinteraction."""
+    is the range of Vr, as in Vinteraction. A superconducting Nambu
+    Hamiltonian is refused (chitk.nambuchi.refuse_pole_scan): the kernel
+    of the charge alone has no vertex for the pairing and misses the
+    phase mode. A Nambu Hamiltonian without pairing takes the kernel of
+    the charge alone with an onsite U, not the six channels of
+    densitychi_RPA, and refuses V1, V2, V3 and Vr as densitychi_RPA
+    does."""
     from .rpa import rpa_kernel_poles
     from .spinchi import _map_over_q, _path_kwargs
+    from .nambuchi import refuse_pole_scan
+    refuse_pole_scan(h,"the scan of the plasmon bands")
+    _refuse_nambu_bonds(h,V1,V2,V3,Vr) # as densitychi_RPA
+    if U is None: U = 0.
     h1 = h.get_multicell().get_dense()
     v = _density_v(h1,V1,V2,V3,U,Vr,rcut=rcut)
     from ..klist import get_qpath

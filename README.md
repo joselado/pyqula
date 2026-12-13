@@ -162,6 +162,7 @@ From the [Jyvaskyla Summer School 2022](https://github.com/joselado/jyvaskyla_su
 - RKKY interaction between magnetic impurities [[notebook]](jupyter-notebooks/functionalities/response_functions/05_rkky.ipynb)
 - Second-harmonic generation in crystals without inversion [[notebook]](jupyter-notebooks/functionalities/response_functions/06_second_harmonic_generation.ipynb)
 - Excitonic optical absorption and second-harmonic generation [[notebook]](jupyter-notebooks/functionalities/response_functions/07_excitonic_optics.ipynb)
+- Charge and spin response of superconductors [[notebook]](jupyter-notebooks/functionalities/response_functions/08_superconductor_response.ipynb)
 - Nonlinear transport, photocurrents and higher harmonics
 
 ## Spectral functions ##

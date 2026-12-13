@@ -829,6 +829,26 @@ Optional arguments:
 - chi_prec=None: precision of the sum, `"single"` or `"double"`. By default
   single on the GPU and double on the CPU (see [GPU](gpu.md))
 
+## h.get_spinchi_full()
+Compute the spin susceptibility of the three spin components,
+$\chi_{ab}(\mathbf q,\omega)$ with $a,b=x,y,z$ on every site, dressed in
+the RPA with the Hubbard $U$ of a mean-field Hamiltonian. See
+[Spin response and magnons](spin-response.md).
+
+Optional arguments:
+
+- q=None, energies, delta, nk, RPA=True, T=None, chi_prec=None: as in
+  `h.get_spinchi_ladder()`
+
+Returns `(energies,chi)`, with `chi` one $3N\times3N$ matrix per frequency
+for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. For a Nambu
+Hamiltonian the spin is dressed together with the charge and the onsite
+pairing, six operators per site, and the spin block is returned. This is
+the derivative of the self-consistent state at a fixed chemical potential;
+at $\mathbf q=0$ a calculation at a fixed filling gives
+$\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$. A Nambu Hamiltonian with an
+interaction between sites raises `NotImplementedError`.
+
 ## h.get_rpa_kernel_poles()
 Compute the poles of the RPA kernel $1-V(\mathbf q)\chi(\mathbf q,\omega)$,
 the frequencies of the collective modes or of the instabilities of the
@@ -846,7 +866,9 @@ Optional arguments:
 
 Returns an `(npoles,2)` array, one row per collective mode, sorted by
 frequency: the frequency of the pole and its imaginary part. A small
-imaginary part means a sharp mode.
+imaginary part means a sharp mode. A superconducting Nambu Hamiltonian
+raises `NotImplementedError`: the kernel of one operator has no vertex for
+the pairing and misses the phase mode.
 
 ## h.get_magnon_bands()
 Compute the magnon bands of a magnetic mean-field state along a q-path.
@@ -887,7 +909,9 @@ Optional arguments:
 Returns `(qs,ws,gammas)` for `method="rpa"`: the index of the q-point along
 the path, the frequency of the pole and its imaginary part. With
 `method="tdhf"` it returns `(qs,es)`, with `es` the magnon energy; an
-imaginary part means that the mean-field state is unstable.
+imaginary part means that the mean-field state is unstable. A
+superconducting Nambu Hamiltonian raises `NotImplementedError`; its spin
+response is `h.get_spinchi_full()`.
 
 ## h.get_transverse_spinchi()
 Compute the RPA spin response in the basis of the pairs of sites of the
@@ -1026,12 +1050,22 @@ charge-density-wave instabilities.
 
 Optional arguments:
 
-- V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None: the interaction, as in
-  `h.get_mean_field_hamiltonian()`
+- V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: the interaction, as in
+  `h.get_mean_field_hamiltonian()`. `U=None` is no onsite interaction; for
+  a Nambu Hamiltonian it is the $U$ of the mean-field calculation
 - rcut=None: range of `Vr`, every pair of sites closer than `rcut`, a site
   with itself included; `None` means 5 in a periodic system and all pairs in
   a finite one
 - q=None, energies, delta, nk: as in `h.get_chi()`
+
+Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
+for $N$ sites. For a Nambu Hamiltonian the charge is dressed together with
+the spin and the onsite pairing, six operators per site, at the temperature
+of the mean-field calculation, and the charge block is returned (see
+[Spin response and magnons](spin-response.md#charge-and-spin-response-of-a-superconductor)).
+This response conserves the charge. There a `U` different from the one of
+the mean-field calculation raises `ValueError`, and `V1`, `V2`, `V3` or
+`Vr` raise `NotImplementedError`.
 
 ## h.get_plasmon_bands()
 Compute the plasmon bands, the poles of the RPA charge response along a
@@ -1039,10 +1073,12 @@ q-path. The charge analog of `h.get_magnon_bands()`.
 
 Optional arguments:
 
-- V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None: as in `h.get_densitychi_RPA()`
+- V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: as in `h.get_densitychi_RPA()`
 - qpath=None, nq=None, energies, delta, nk: as in `h.get_magnon_bands()`
 
-Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`.
+Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`. A superconducting
+Nambu Hamiltonian raises `NotImplementedError`; its charge response is
+`h.get_densitychi_RPA()`.
 
 ## h.get_bse()
 Solve the Bethe-Salpeter equation for excitons, the bound electron-hole

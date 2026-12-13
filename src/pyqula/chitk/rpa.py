@@ -77,7 +77,13 @@ def _local_rpa_response(h,f,**kwargs):
 def chi_AB_RPA(h,V=None,q=None,**kwargs):
     """Compute the RPA chi for a hamiltonian. With q=None and an
     interaction, the local response: dressed at every q of the mesh and
-    averaged afterwards, see _local_rpa_response"""
+    averaged afterwards, see _local_rpa_response.
+
+    The operators and the vertex are those of the caller. On a
+    superconducting Nambu Hamiltonian the response of one operator dressed
+    with its own vertex does not conserve the charge; the conserving one
+    dresses the charge, the spin and the pairing together, see
+    chitk.nambuchi.dressed_response"""
     from ..chi import chiAB # get response function
     if V is not None and q is None: # the local dressed response
         return _local_rpa_response(h,lambda qi,**kw: chi_AB_RPA(h,V=V,
@@ -136,7 +142,9 @@ def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     for example useful to compute the full spin response
     function. With q=None and an interaction, the local response: dressed
     at every q of the mesh and averaged afterwards, see
-    _local_rpa_response"""
+    _local_rpa_response. The operators and the vertex are those of the
+    caller; chitk.nambuchi.dressed_response calls this with the six
+    channels of a Nambu Hamiltonian and their vertex"""
     from ..chi import chiAB # get response function
     if V is not None and q is None: # the local dressed response
         if mode_rpa=="vectorized" and (pAs is None or pBs is None):
@@ -311,8 +319,12 @@ def rpa_kernel_poles(h,V=None,q=None,**kwargs):
     part], one row per collective mode found, sorted by frequency -- see
     _poles_from_chi_matrix's docstring for how to interpret the residual
     imaginary part's sign. An energies= grid that starts above zero gets
-    w=0 added, see _scan_from_zero."""
+    w=0 added, see _scan_from_zero. A superconducting Nambu Hamiltonian is
+    refused, see chitk.nambuchi.refuse_pole_scan: the kernel of the charge
+    alone has no vertex for the pairing and misses the phase mode."""
     from ..chi import chiAB # get response function
+    from .nambuchi import refuse_pole_scan
+    refuse_pole_scan(h,"the scan of the poles of the RPA kernel")
     es,chis = chiAB(h,mode="matrix",q=q,**_scan_from_zero(kwargs)) # non-interacting response
     Vq = interaction_at_q(V,h,q) if V is not None else None
     return _poles_from_chi_matrix(es,chis,Vq)
