@@ -610,9 +610,13 @@ n=18, during the walk of `get_gap`. Three causes were found, each repaired.
   `test_a_level_on_the_moved_shift_selects_as_the_dense_path` in
   `tests/algebra/test_partial_eigh_chebyshev.py` holds it. The estimate of the
   factorization and the exact levels of the dense path can still disagree
-  for a level within a factor of about two of 1e-13 of |m| from the moved
-  shift. That level is then 1.1e-12 of |m| from the shift given, and each
-  answer counts it on one side of it.
+  for a level at 1e-13 of |m| from the moved shift, the threshold itself.
+  The review scanned 0.5, 0.9, 0.99, 1.01, 1.1, 1.5 and 2 times 1e-13, 480
+  calls each with complex and with real input, and found the same set as
+  dense everywhere, so the band of disagreement is narrower than 1% of the
+  threshold; just above it the eigenvalues lose precision, 2e-9 to 1.4e-8.
+  Such a level is 1.1e-12 of |m| from the shift given, and each answer
+  counts it on one side of it.
 - **A real symmetric matrix.** scipy hands a real matrix to the real
   symmetric driver of ARPACK. With a level of 4 or more copies on the shift,
   or 1e-14 to 2e-12 of |m| from it, that driver raised `ValueError` ("do
