@@ -155,15 +155,22 @@ def _gathered_operator_tensors(ws1,ws2,Ais,Bjs,idx_ab,idx_ba):
     return TA,TB
 
 
-def _chi_from_tensors(TA,TB,facs,dE,energies,delta):
-    """out[w] = (TA*D[:,w]) @ TB.T, mapped over the frequency axis."""
+def _chi_from_tensors(TA,TB,facs,dE,energies,delta,cdt):
+    """out[w] = (TA*D[:,w]) @ TB.T, mapped over the frequency axis.
+
+    D is formed in double precision and only then rounded to cdt, the
+    precision of the GEMM, as chiAB.chiAB_matrix and
+    pairchijax._chi_from_tensor do: dE-w is a near cancellation right
+    where the response is large, and rounding dE and w to float32 first
+    gives an error of about 6e-8*max|dE|/delta. Forming D is O(P) against
+    the GEMM's O(ni*nj*P)."""
     def one_frequency(w):
-        D = facs/(dE - w + 1j*delta) # (P,)
+        D = (facs/(dE - w + 1j*delta)).astype(cdt) # (P,)
         return jnp.matmul(TA*D,TB.T,precision=_HI) # (ni,nj)
     return jax.lax.map(one_frequency,energies) # (nw,ni,nj)
 
 
-_chi_from_tensors_jit = jax.jit(_chi_from_tensors)
+_chi_from_tensors_jit = jax.jit(_chi_from_tensors,static_argnums=(6,))
 
 
 def chiAB_matrix_gpu(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,
@@ -173,16 +180,17 @@ def chiAB_matrix_gpu(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,
     same arithmetic). Provided so the two can be diffed on identical
     input; production calls should use chi_matrix_kmesh_gpu, which keeps
     the whole k-mesh on the device."""
-    rdt,cdt = _chi_dtypes(chi_prec)
+    _,cdt = _chi_dtypes(chi_prec) # only the tensors and the GEMM are rounded
     idx_ab,idx_ba,facs,dE = pair_plan(es1,es2,temp,delta,pair_pad=pair_pad)
     TA,TB = _gathered_operator_tensors(jnp.asarray(ws1,dtype=cdt),
                                        jnp.asarray(ws2,dtype=cdt),
                                        jnp.asarray(Ais,dtype=cdt),
                                        jnp.asarray(Bjs,dtype=cdt),
                                        jnp.asarray(idx_ab),jnp.asarray(idx_ba))
-    out = _chi_from_tensors_jit(TA,TB,jnp.asarray(facs,dtype=cdt),
-                                jnp.asarray(dE,dtype=rdt),
-                                jnp.asarray(energies,dtype=rdt),delta)
+    out = _chi_from_tensors_jit(TA,TB,jnp.asarray(facs,dtype=np.complex128),
+                                jnp.asarray(dE,dtype=np.float64),
+                                jnp.asarray(energies,dtype=np.float64),
+                                delta,cdt) # D in double, see _chi_from_tensors
     return np.array(out,dtype=np.complex128)
 
 
@@ -199,11 +207,12 @@ def chi_matrix_kmesh_gpu(hks1,hks2,energies,Ais,Bjs,temp,delta,
     whole mesh, which is what keeps the kernel compiled exactly once.
 
     chi_prec sets the precision of the operator tensors and of the GEMM,
-    which is where the time goes. The eigendecompositions and the pair
-    plan stay in double precision either way: they are cheap, and doing
+    which is where the time goes. The eigendecompositions, the pair plan,
+    the energy denominators and the k-sum stay in double precision either
+    way: they are cheap, and doing
     them in double keeps single precision's error at the rounding of the
     contraction rather than compounding it with eigenvector error."""
-    rdt,cdt = _chi_dtypes(chi_prec)
+    _,cdt = _chi_dtypes(chi_prec) # only the tensors and the GEMM are rounded
     hks1 = jnp.asarray(hks1)
     hks2 = jnp.asarray(hks2)
     es1k,wsk1 = jnp.linalg.eigh(hks1) # batched over the mesh
@@ -225,7 +234,7 @@ def chi_matrix_kmesh_gpu(hks1,hks2,energies,Ais,Bjs,temp,delta,
         pair_pad = min(pair_pad,n*n)
     Ais = jnp.asarray(Ais,dtype=cdt)
     Bjs = jnp.asarray(Bjs,dtype=cdt)
-    energies = jnp.asarray(energies,dtype=rdt)
+    energies = jnp.asarray(energies,dtype=np.float64) # D is formed in double
     out = None
     for ik in range(nk): # loop over k, everything stays on the device
         idx_ab,idx_ba,facs,dE = pair_plan(es1k_h[ik],es2k_h[ik],temp,delta,
@@ -236,7 +245,13 @@ def chi_matrix_kmesh_gpu(hks1,hks2,energies,Ais,Bjs,temp,delta,
         TA,TB = _gathered_operator_tensors(ws1,ws2,Ais,Bjs,
                                            jnp.asarray(idx_ab),
                                            jnp.asarray(idx_ba))
-        chik = _chi_from_tensors_jit(TA,TB,jnp.asarray(facs,dtype=cdt),
-                                     jnp.asarray(dE,dtype=rdt),energies,delta)
+        chik = _chi_from_tensors_jit(TA,TB,
+                                     jnp.asarray(facs,dtype=np.complex128),
+                                     jnp.asarray(dE,dtype=np.float64),
+                                     energies,delta,cdt)
+        # the k-sum accumulates in double even when the GEMM ran in single,
+        # as in pairchijax: a single precision accumulator drifts with the
+        # size of the mesh
+        chik = chik.astype(np.complex128)
         out = chik if out is None else out + chik
     return np.array(out/nk,dtype=np.complex128) # mean over the mesh, as the CPU path

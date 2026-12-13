@@ -110,6 +110,28 @@ def test_spinchi_full_matches_the_double_precision_cpu(system, q, rpa, chi_prec,
     assert np.max(np.abs(cpu - got)) < tol*np.max(np.abs(cpu))
 
 
+def test_single_precision_does_not_grow_with_small_delta():
+    """The device default, chi_prec="single", rounds only the operator
+    tensors and the GEMM: the energy denominators D = fac/(dE-w+i*delta)
+    are formed in double, since dE-w is a near cancellation where the
+    response is large. Rounding dE and w to float32 first gives an error
+    of about 6e-8*max|dE|/delta, so a narrow broadening is what shows it.
+    A spinful metal at delta=1e-4 must stay at the float32 rounding of
+    the contraction against the double precision CPU response"""
+    pytest.importorskip("jax")
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_rashba(0.2)
+    h.add_exchange([0.1, 0., 0.3])
+    h.add_onsite(0.4)  # a metal
+    kw = dict(energies=np.linspace(0.05, 2.5, 30), q=[0.2, 0.1, 0.], nk=6,
+              delta=1e-4, T=0.05, mode="matrix")
+    cpu = np.array(chiAB_mod.chiAB_q(h, chi_prec="double", **kw)[1])
+    with gpu_backend():
+        got = np.array(chiAB_mod.chiAB_q(h, **kw)[1])  # single on the device
+    err = np.max(np.abs(cpu - got))/np.max(np.abs(cpu))
+    assert err < 1e-6, err
+
+
 # ------------------------------------------------------- reachability
 
 
