@@ -134,6 +134,9 @@ class Hamiltonian():
         self.geometry = sculpt.remove_sites(self.geometry,store)
         f = lambda m: crop_matrix(m,store)
         self.modify_hamiltonian_matrices(f) # modify all the matrices
+        # the interaction is in the same spinless site basis
+        from .htk.supercell import map_interaction
+        map_interaction(self,lambda v: {d:f(m) for d,m in v.items()})
     def get_filling(self,**kwargs):
         """Get the filling of a Hamiltonian at this energy"""
         return spectrum.get_filling(self,**kwargs) # eigenvalues
@@ -914,7 +917,13 @@ class Hamiltonian():
     def add_exchange(self,m): self.add_magnetism(m)
     def turn_spinful(self,**kwargs):
         from .htk.mode import turn_spinful
+        from .htk.supercell import drop_interaction
+        was_spinful = self.has_spin
         turn_spinful(self,**kwargs)
+        # a spinless interaction has no single spinful image: the onsite
+        # V_ii n_i n_i of spinless fermions is a one-body term, while
+        # spinful it would also couple n_up n_dn
+        if not was_spinful: drop_interaction(self)
     def remove_spin(self,channel="up"):
       """Removes spin degree of freedom"""
       if self.check_mode("spinless"): return # do nothing
@@ -927,6 +936,9 @@ class Hamiltonian():
           def f(m): return des_spin(m,component=c)
           self.modify_hamiltonian_matrices(f) # modify the matrices
           self.has_spin = False # set to spinless
+          # one spin channel of an interaction is another interaction
+          from .htk.supercell import drop_interaction
+          drop_interaction(self)
       else:
           raise NotImplementedError("remove_spin is not implemented for "
                   "Hamiltonians with the electron-hole (Nambu) degree of "
@@ -1583,6 +1595,17 @@ def set_finite_system(hin,n=1,periodic=False):
   # branches below tested it, so both were false by construction and
   # periodic=True silently built an open cluster
   dim = h.dimensionality # the dimensionality being collapsed
+  # the interaction follows the hoppings: an open cluster keeps the cell
+  # (0,0,0) only, and a periodic one folds the images of every cell onto it
+  from .htk.supercell import map_interaction
+  if periodic:
+      def fold(v):
+          out = 0
+          for m in v.values(): out = out + m
+          return {(0,0,0):out}
+      map_interaction(h,fold)
+  else: map_interaction(h,lambda v: {d:m for d,m in v.items()
+      if d==(0,0,0)})
   h.dimensionality = 0 # put dimensionality = 0
   h.geometry.dimensionality = 0 # put dimensionality = 0
   if periodic: # periodic boundary conditions

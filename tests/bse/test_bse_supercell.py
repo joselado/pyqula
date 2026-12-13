@@ -40,3 +40,36 @@ def test_supercell_folding(U, V1, nsuper):
     ref = _folded_reference(nsuper, U, V1, "full")
     assert len(sup) == len(ref)
     assert np.max(np.abs(sup - ref)) < 1e-9
+
+
+@pytest.mark.parametrize("M", [2, [[2, 0, 0], [0, 1, 0], [0, 0, 1]]])
+def test_supercell_of_a_mean_field_keeps_its_interaction(M):
+    """A supercell of a converged mean field is the same state, so it must
+    carry the same interaction, h.V and the exchange channels h.Vchannels,
+    written on its own orbitals. Then its Q=0 magnons and excitons on a
+    mesh of N/2 points are the unit-cell ones at Q=0 and Q=1/2 on N
+    points. A Neel chain with U and a first-neighbor exchange J1 has an
+    interaction that crosses the cell, so a wrong scatter of the
+    inter-cell blocks shows up too; the supercell used to keep the 4x4
+    interaction of the unit cell next to its 8x8 Hamiltonian"""
+    from pyqula import geometry
+    from pyqula.bsetk import spinflip
+    from pyqula.meanfield import VJinteraction
+    g = geometry.chain().get_supercell(2)
+    g.get_sublattice()
+    N = 6
+    h = VJinteraction(g.get_hamiltonian(), U=1.0, J1=1.0, filling=0.5,
+                      mf="antiferro", nk=N, tol=1e-12, mix=0.3,
+                      maxiter=3000).hamiltonian
+    hs = h.get_supercell(M)
+    qs = [[0., 0., 0.], [0.5, 0., 0.]]
+    ref = np.sort(np.concatenate(
+        [spinflip.magnon_energies(h, nk=N, q=q).real for q in qs]))
+    sup = np.sort(spinflip.magnon_energies(hs, nk=N//2).real)
+    assert len(sup) == len(ref)
+    assert np.max(np.abs(sup - ref)) < 1e-8 # the Goldstone mode is 1e-10
+    ref = np.sort(np.concatenate(
+        [np.real(h.get_exciton_energies(nk=N, Q=q)) for q in qs]))
+    sup = np.sort(np.real(hs.get_exciton_energies(nk=N//2)))
+    assert len(sup) == len(ref)
+    assert np.max(np.abs(sup - ref)) < 1e-9

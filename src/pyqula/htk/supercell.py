@@ -16,6 +16,7 @@ def bulk2ribbon(hin,n=10):
       if np.max(np.abs(d[1:]))==0: # hopping in x direction
           out.append(hr.hopping[i].copy())
   hr.hopping = out # overwrite the hoppings
+  keep_interaction_cells(hr,lambda d: d[1]==0 and d[2]==0) # the same cut
   return hr
 
 
@@ -35,6 +36,7 @@ def bulk2film(hin,n=10):
       if np.max(np.abs(d[2:]))==0: # hopping in x,y direction
           out.append(hr.hopping[i].copy())
   hr.hopping = out # overwrite the hoppings
+  keep_interaction_cells(hr,lambda d: d[2]==0) # the same cut
   return hr
 
 
@@ -122,50 +124,126 @@ def matrix_supercell(hin,M,sparse=True,ncut=None):
                 +str(len(gs.r))+" sites for "+str(N)+" cells of "+str(nat0)
                 +" sites, or the unit cell has no whole number of orbitals "
                 "per site")
-    f = norb//nat0 # orbitals per site (spin, electron-hole)
     nats = len(gs.r)
     rep3 = np.zeros((nats,3),dtype=int)
     replicas = np.array(replicas,dtype=int).reshape(nats,-1)
     rep3[:,0:replicas.shape[1]] = replicas[:,0:3]
     primal = np.array(primal,dtype=int)
-    R = np.repeat(rep3,f,axis=0) # the cell of every orbital
-    alpha = np.repeat(primal*f,f) + np.tile(np.arange(f),nats)
     def cell_index(Rs): # the cell inside the supercell, from the grid R Q
         return np.ravel_multi_index(np.mod(Rs@Q,n[None,:]).T,tuple(n))
-    table = -np.ones((N,norb),dtype=int) # orbital of (cell, unit-cell orbital)
-    table[cell_index(R),alpha] = np.arange(len(alpha))
-    if np.any(table<0):
-        raise ValueError("the supercell does not hold every orbital of every "
-                "one of its cells")
-    copies = np.array([np.nonzero(alpha==a)[0] for a in range(norb)]) # (norb,N)
-    entries = dict() # direction D of the supercell -> (rows, cols, data)
-    for d,m in h.get_multihopping().get_dict().items():
-        m = coo_matrix(m)
-        if m.nnz==0: continue
-        rows = copies[m.row].ravel() # every copy i of a, entry by entry
-        Rt = R[rows] + pad3(d).astype(int)[None,:] # the cell R+d
-        cols = table[cell_index(Rt),np.repeat(m.col,N)] # the copy j of b
-        D = np.round((Rt-R[cols])@Minv).astype(int) # R+d = R_j + D M
-        data = np.repeat(m.data,N)
-        keys,inv = np.unique(D,axis=0,return_inverse=True)
-        inv = np.ravel(inv)
-        for ik,key in enumerate(keys):
-            s = inv==ik
-            e = entries.setdefault(tuple(int(x) for x in key),([],[],[]))
-            e[0].append(rows[s]) ; e[1].append(cols[s]) ; e[2].append(data[s])
-    dimS = len(alpha)
-    def matrix(D):
-        rows,cols,data = entries.get(D,([],[],[]))
-        if len(rows)==0: m = csc_matrix((dimS,dimS),dtype=np.complex128)
-        else: m = csc_matrix(coo_matrix((np.concatenate(data),
-                (np.concatenate(rows),np.concatenate(cols))),
-                shape=(dimS,dimS)))
-        return m if sparse else m.todense()
+    def scatter(mdict,sparse):
+        """The supercell of a {cell: matrix} dictionary of the unit cell,
+        {D: matrix} with (0,0,0) always present. The orbitals per site are
+        read off the matrices, so the same scatter serves the hoppings and
+        an interaction in a smaller basis (the electron part of a Nambu
+        Hamiltonian)"""
+        no = np.shape(next(iter(mdict.values())))[0] # orbitals of a cell
+        if no%nat0!=0:
+            raise ValueError("a matrix of dimension "+str(no)+" has no "
+                    "whole number of orbitals on each of the "+str(nat0)
+                    +" sites of the unit cell")
+        f = no//nat0 # orbitals per site (spin, electron-hole)
+        R = np.repeat(rep3,f,axis=0) # the cell of every orbital
+        alpha = np.repeat(primal*f,f) + np.tile(np.arange(f),nats)
+        table = -np.ones((N,no),dtype=int) # orbital of (cell, cell orbital)
+        table[cell_index(R),alpha] = np.arange(len(alpha))
+        if np.any(table<0):
+            raise ValueError("the supercell does not hold every orbital of "
+                    "every one of its cells")
+        copies = np.array([np.nonzero(alpha==a)[0] for a in range(no)]) # (no,N)
+        entries = {(0,0,0):([],[],[])} # direction D -> (rows, cols, data)
+        for d,m in mdict.items():
+            m = coo_matrix(m)
+            if m.nnz==0: continue
+            rows = copies[m.row].ravel() # every copy i of a, entry by entry
+            Rt = R[rows] + pad3(d).astype(int)[None,:] # the cell R+d
+            cols = table[cell_index(Rt),np.repeat(m.col,N)] # the copy j of b
+            D = np.round((Rt-R[cols])@Minv).astype(int) # R+d = R_j + D M
+            data = np.repeat(m.data,N)
+            keys,inv = np.unique(D,axis=0,return_inverse=True)
+            inv = np.ravel(inv)
+            for ik,key in enumerate(keys):
+                s = inv==ik
+                e = entries.setdefault(tuple(int(x) for x in key),([],[],[]))
+                e[0].append(rows[s]) ; e[1].append(cols[s]) ; e[2].append(data[s])
+        dimS = len(alpha)
+        def matrix(D):
+            rows,cols,data = entries[D]
+            if len(rows)==0: m = csc_matrix((dimS,dimS),dtype=np.complex128)
+            else: m = csc_matrix(coo_matrix((np.concatenate(data),
+                    (np.concatenate(rows),np.concatenate(cols))),
+                    shape=(dimS,dimS)))
+            return m if sparse else m.todense()
+        return {D:matrix(D) for D in entries}
+    blocks = scatter(h.get_multihopping().get_dict(),sparse)
     hr = h.copy()
     hr.geometry = gs
     hr.is_multicell = True
     hr.is_sparse = bool(sparse)
-    hr.intra = matrix((0,0,0))
-    hr.hopping = [Hopping(d=np.array(D),m=matrix(D)) for D in entries
+    hr.intra = blocks[(0,0,0)]
+    hr.hopping = [Hopping(d=np.array(D),m=m) for D,m in blocks.items()
             if D!=(0,0,0)]
+    # the interaction a mean field converged with is a cell-keyed dictionary
+    # in the same orbital basis, so it goes through the same scatter, and it
+    # stays dense if it was dense while the supercell is small (keep_format)
+    map_interaction(hr,lambda v: keep_format(v,scatter))
     return hr
+
+
+def keep_format(v,scatter):
+    """scatter(v,sparse) of a {cell: matrix} dictionary of an interaction.
+    A dense interaction stays dense, as its consumers read it, while the
+    supercell is at most limits.densedimension, the cut of the package
+    between dense and sparse matrices; above it, and for a sparse
+    interaction, the matrices are sparse. A dense copy costs
+    16 dimension^2 bytes per cell and per channel, 8 GB for the five
+    matrices of a Hubbard mean field at dimension 1e4, the largest kept
+    dense; a larger supercell, built for a KPM or disorder calculation
+    that never reads them, gets sparse ones. The bsetk consumers do not
+    read a sparse interaction yet (bug_audit_12.md, bse-2)"""
+    from scipy.sparse import issparse
+    from .. import limits
+    out = scatter(v,True)
+    dim = next(iter(out.values())).shape[0]
+    if any(issparse(m) for m in v.values()) or dim>limits.densedimension:
+        return out
+    return {d:m.toarray() for d,m in out.items()}
+
+
+def map_interaction(h,f):
+    """Replace, in place, the interaction a mean field stored in h, h.V and
+    every matrix of h.Vchannels, by f of it. f maps a {cell: matrix}
+    dictionary to another; h.V can also be a MultiHopping or a single
+    onsite matrix, and an entry None stays None.
+
+    A transformation that changes the orbital basis of h (a supercell, a
+    finite cluster, a ribbon) has to move the interaction with it, since
+    the consumers (the BSE, the magnons, the RPA) read it off h with the
+    basis of h"""
+    from ..multihopping import MultiHopping
+    def one(v):
+        if v is None: return None
+        if isinstance(v,MultiHopping): v = v.get_dict()
+        elif not isinstance(v,dict): v = {(0,0,0):v} # onsite only
+        if len(v)==0: return v
+        return f({tuple(int(x) for x in d):m for d,m in v.items()})
+    h.V = one(getattr(h,"V",None))
+    ch = getattr(h,"Vchannels",None)
+    if ch is not None: h.Vchannels = {a:one(v) for a,v in ch.items()}
+
+
+def keep_interaction_cells(h,keep):
+    """Keep, in place, only the cells d with keep(d) of the interaction h
+    carries, as a ribbon, a film or an open cluster drops the hoppings
+    across the cut"""
+    map_interaction(h,lambda v: {d:m for d,m in v.items() if keep(d)})
+
+
+def drop_interaction(h):
+    """Forget, in place, the interaction h carries, for a change of basis
+    that has no single image of it (removing a spin channel, making a
+    spinless interaction spinful). The consumers then refuse h with their
+    message that it carries no interaction, instead of reading an
+    interaction written in another basis"""
+    h.V = None
+    h.Vchannels = None
