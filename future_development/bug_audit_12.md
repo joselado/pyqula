@@ -1890,9 +1890,11 @@ What each repair measured after the change:
   zz = -0.076807971, the finite difference of the loop is -0.076807977, and before it was
   -0.100013688; `get_densitychi_RPA` gives nn = -0.189552349 for -0.189552349, and before
   -0.153854252. Against `chitk.pairchi.pair_chi_rpa` at finite q and frequency on a canted
-  two-site chain the spin block agrees to 2e-15 and the charge to 3e-16. Half filling, every
-  transverse response and every state that is the same for the two spins are unchanged to
-  4e-16. What changed in the interface: `get_densitychi_RPA` and `get_plasmon_bands` take
+  two-site chain the spin block agrees to 2e-15 and the charge to 3e-16. Half filling for a q
+  on the k-mesh, every transverse response of a collinear state and every state that is the
+  same for the two spins are unchanged to 4e-16. At half filling for a q off the k-mesh the
+  k-sum breaks particle-hole symmetry and the numbers move with it (Neel chain, U=3, q=1/3,
+  nk=20: nn by 0.75 of 1.41; nk=200: 1e-5), to the values of the pair basis. What changed in the interface: `get_densitychi_RPA` and `get_plasmon_bands` take
   `U=None` as the recorded onsite U on every Hamiltonian, at the temperature of the loop, and
   refuse another U; `get_magnon_bands` and `get_plasmon_bands` scan the zeros of the kernel of
   the four channels and share them, each zero going to the scan whose block holds most of its
@@ -1901,9 +1903,13 @@ What each repair measured after the change:
   U=-2, q=0, w=0: -0.59356 at T=0.1 and -0.65005 at T=0.4, where the default gave -0.39396).
   One test asserted the old number and was corrected: the summed dressed trace of the island
   with a partly filled doublet in `tests/chi/test_spinchi_rotation.py` was 107.32 with the
-  vertex of the spin alone and is 190636, which the pair basis confirms. The docstring of
-  `spinchi._is_site_local` called the coupling 2e-5, the value on a half-filled Neel chain,
-  where particle-hole symmetry removes it. The rules, the measurements, the cost and what is
+  vertex of the spin alone and is 190636, which the pair basis confirms. This is the response
+  at fixed chemical potential, where the number of electrons of the doublet fluctuates and
+  half of its Curie term stays; the loop of that island held the filling, and at fixed filling
+  the response is 106.42. Whether a loop that held the filling should get that projection by
+  default is open, for the maintainer. The docstring of
+  `spinchi._is_site_local` called the coupling 2e-5 on a half-filled Neel chain. With
+  particle-hole symmetry it is 1e-14 for a q on the k-mesh, and the docstring now says so. The rules, the measurements, the cost and what is
   not built (`responsewinding.spin_kernel` and `kernelchern.spin_rpa_kernel` keep the vertex
   of the spin alone) are in `nambu_generalized_rpa.md`, "The normal state in four channels".
 - Fixed in 5b4bbc0f and 3e67d3de: `partial_eigh(k=1, which="nearest")` did not

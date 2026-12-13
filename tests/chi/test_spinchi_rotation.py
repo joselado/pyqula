@@ -120,16 +120,34 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     rotations and the shifts by 1e-15 and by 1e-13.
 
     The level at the Fermi energy gives the bare bubble a Curie term
-    f(1-f)/T, 1.6e6 at T=1e-7. The charge and the spin are dressed
-    together, as the mean-field loop decouples them, and in that
-    decoupling the two states of the doublet, of the same spin, do not
-    interact with themselves. So half of the Curie term stays in the
-    dressed response: the summed trace is 190636, where the bare one is
-    381062. The ladder of the pair basis, an independent sum of the same
-    series, gives the same number, to 8e-7 to 1.1e-5 for seeds 0 to 3.
-    The vertex of the spin alone, which this test had before, gave 107.32:
-    it cancelled the whole Curie term through an interaction of the level
-    with itself that the mean field does not have. The inverse of a
+    f(1-f)/T, 1.6e6 at T=1e-7. The dressed response of the package is the
+    one at a fixed chemical potential, and this test asserts that
+    convention. At fixed chemical potential the number of electrons of
+    the doublet is free to fluctuate, and the interaction does not screen
+    that fluctuation: the dressed dN/dmu is 3199545 where the bare one is
+    3200000. So half of the Curie term stays in the dressed spin response:
+    the summed trace is 190636, where the bare one is 381062. The ladder
+    of the pair basis, an independent sum of the same series, gives the
+    same number, to 8e-7 to 1.1e-5 for seeds 0 to 3. A second read
+    confirmed it as the derivative of the Hartree-Fock equations at fixed
+    chemical potential with its own root finder, at T=1e-2 and 1e-3, to
+    2.5e-7. The package loop cannot check it, because the state is a
+    saddle of the functional at fixed chemical potential (the smallest
+    eigenvalue of the static kernel is -515 at T=1e-7), and a loop in a
+    field does not come back to it.
+
+    This is not the response of the state that the loop made. The loop of
+    this island held the filling, and with the number of electrons held
+    the response is chi_ab - chi_an chi_nb/chi_nn of the same four
+    channels. That projection removes the number fluctuation and the
+    Curie term with it: the summed trace is 106.42, with no growth as
+    1/T. The entry points do not apply the projection
+    (future_development/nambu_generalized_rpa.md). The vertex of the spin
+    alone, which this test had before, gave 107.32, within 1 percent of
+    the response at fixed filling for the wrong reason: it removed the
+    Curie term through an interaction of the level with itself that the
+    mean field does not have, and at T=1e-2 it is off by 0.08 to 0.12 per
+    entry. The inverse of a
     kernel with entries of 1e6 leaves a rounding of 5e-7 to 2.2e-6
     relative under the rotations and the shifts, measured for seeds 0 to
     3, and up to 2.6e-5 on the pair basis. The bounds are 1e-4. That
@@ -175,7 +193,7 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     _, pair = pair_chi_rpa(h, q=[0., 0., 0.], energies=ENERGIES, delta=1e-2,
                            nk=1, T=h.temperature)
     pair = np.array([np.trace(c).imag for c in pair])
-    assert total > 1e5 # the Curie term of the level is there
+    assert total > 1e5 # fixed chemical potential: the Curie term stays
     assert abs(np.sum(np.abs(pair)) - total) < 1e-4*total
     assert_all_consistent(outs, 1e-4*total, "dressed spinchi_full trace on "
                           "a partly filled level under spin rotation")

@@ -511,7 +511,9 @@ def _decoupled_groups(chis,Vq):
     COUPLING_TOL of its largest entry at that frequency. A collinear
     magnet has two, the transverse spin (Sx, Sy) and the longitudinal
     (n, Sz), and a normal Nambu Hamiltonian a third one with the pairing;
-    a canted state or a Rashba coupling leaves one"""
+    a canted state or a Rashba coupling leaves one. The groups are those
+    of the channels along the lab axes, so a collinear magnet along a
+    direction that is not x, y or z is one group too"""
     from scipy.sparse.csgraph import connected_components
     K = np.abs(np.asarray(Vq)[None,:,:]@np.asarray(chis))
     scale = np.max(K,axis=(1,2))
@@ -581,9 +583,14 @@ def kernel_poles(h,V,pAs,block,q=None,**kwargs):
       ferromagnetic chain the longitudinal zeros alternate between 62 to
       68 percent spin and 61 to 70 percent charge, the two species out
       of phase and in phase
-    - with particle-hole symmetry, and in a state that is the same for
-      the two spins, the charge and the spin do not couple and the zeros
-      of each scan are those of its own kernel
+    - with particle-hole symmetry at a q on the k-mesh, and in a state
+      that is the same for the two spins, the charge and the spin do not
+      couple and the zeros of each scan are those of its own kernel
+    - in a metal the longitudinal zeros are the particle-hole pairs of
+      the k-mesh, dressed, and not collective modes. Their number follows
+      nk and delta (on the ferromagnetic chain at q=0.1: 0 at delta=5e-3,
+      10 at delta=1e-3 with nk=40, 0 at nk=80), and their abs(gamma), 0.04
+      to 0.9 there, tells them from a magnon
     - a mode of the pairing of a Nambu Hamiltonian without a condensate
       is in neither scan
 
@@ -593,8 +600,14 @@ def kernel_poles(h,V,pAs,block,q=None,**kwargs):
     (chitk.rpa._track_eigenvalue_branches). Following all the branches
     together gave one more crossing where a transverse and a longitudinal
     branch pass zero next to each other: at 2.0626 with abs(gamma)=2e-2
-    on the ferromagnetic chain at q=0.3, on a grid of spacing 5 delta.
-    q=None is the averaged bare response with V(Gamma), as in
+    on the ferromagnetic chain at nk=100, q=0.3, on a grid of spacing
+    5 delta (401 frequencies from 0 to 4, delta=2e-3), and not on finer
+    grids or at nk=40. The split helps only a magnet along a lab axis:
+    the same ferromagnet after a global spin rotation is one group. Its
+    dressed responses are the same to 2e-14, and its list of zeros can
+    differ on a coarse grid (9 of 32 cases over nk, q and two grids, 8 of
+    them at a spacing of 5 delta), as the scan of the spin kernel alone
+    could for any state. q=None is the averaged bare response with V(Gamma), as in
     chitk.rpa.rpa_kernel_poles."""
     from .rpa import (_chi_ops_matrix_vectorized,_scan_from_zero,
             interaction_at_q,_poles_from_chi_matrix)

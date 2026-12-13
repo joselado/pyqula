@@ -182,13 +182,18 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
      - a U that is not the recorded one is refused: the response would
        not be the derivative of any mean field. On a superconducting
        chain converged with U=-2 the response of U=-1.5 at q=0, w=0.3 is
-       0.83 where the answer is zero
+       0.83 where the answer is zero. The two are compared at 1e-8
+       relative, so 4+1e-6 is refused on a state converged with U=4. A
+       Vr with a value at zero distance is an onsite U of the call that
+       adds to the recorded one, and it is not refused
      - without a recorded interaction (a Hamiltonian that comes from no
        loop, a field or a gap set by hand) the U of the call is used, at
        T=delta when T is not given
      - a recorded interaction between sites (a loop with V1 or J1), the
        spinon saddle and a spinless Hamiltonian are not read: they keep
-       the U of the call and the vertex of the charge alone
+       the U of the call and the vertex of the charge alone. So the
+       default call is dressed on a state converged with U and is the
+       bare response on a state converged with U and V1
 
     The onsite U of a spinful Hamiltonian is dressed in the charge and
     the three spin components of every site together, and on a Nambu
@@ -262,7 +267,10 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
     mostly charge (chitk.channelchi.kernel_poles): a longitudinal mode of
     a magnetized state moves Sz and the charge together, and it is
     returned here when the two spin species move in phase and by
-    get_magnon_bands when they move out of phase.
+    get_magnon_bands when they move out of phase. In a metal these
+    longitudinal zeros are the particle-hole pairs of the k-mesh, dressed,
+    and not collective modes: their number follows nk and delta, and
+    abs(gammas) tells them from a plasmon.
 
     Returns (qs,ws,gammas): qs is the integer index of the q-point along
     the path (the same convention get_bands/magnon_bands use), ws the pole

@@ -427,20 +427,44 @@ Measured weights on the spin:
 - Paramagnet, forced through the four channels: 1.000 or 0.000.
 
 A rule with a small threshold, a zero in every scan whose block has any weight, was
-considered and not taken. Its threshold would sit next to the residual of a loop: a
-half-filled Néel state has a coupling of $10^{-5}$ between $n$ and $\mathbf S$, and the
-charge continuum would enter the magnon list at an arbitrary small doping.
+considered and not taken. Its threshold would sit next to a number that follows the k-mesh.
+On a half-filled Néel chain the entry of $V\chi_0$ between $n$ and $S_z$ is $10^{-14}$ of the
+largest one for a $q$ on the k-mesh, and for a $q$ off the mesh the k-sum breaks particle-hole
+symmetry: at $q=1/3$ it is 0.29 at nk=20 and $10^{-6}$ at nk=200. So the charge continuum
+would enter the magnon list or not with the mesh, and at an arbitrary small doping.
 
 The kernel is first split into the groups of channels that it does not couple
 (`_decoupled_groups`, entries of $V\chi_0$ below $10^{-10}$ of the largest), and the
-branches of the eigenvalues are followed inside each group. The reason was measured: with
-all the branches of the ferromagnetic chain followed together, a grid of spacing $5\delta$
-gave one more crossing, at 2.0626 with $|\gamma|=2\times10^{-2}$, where a transverse and a
-longitudinal branch pass zero next to each other; grids of $2.5\delta$ and finer did not.
+branches of the eigenvalues are followed inside each group. The reason was measured on the
+ferromagnetic chain at nk=100, $q=0.3$, with 401 frequencies from 0 to 4 and
+$\delta=2\times10^{-3}$, a grid of spacing $5\delta$: with all the branches followed
+together the list had one more crossing, at 2.0626 with $|\gamma|=2\times10^{-2}$, where a
+transverse and a longitudinal branch pass zero next to each other; with 801 and 1601
+frequencies it did not. The second read did not see it at nk=40, where the list is the same
+with and without the split.
 With the groups the transverse zeros are those of the old scan (20 of 20 with difference 0.0
 on the grid of spacing $5\delta$), and the normal Nambu state and the plain one return the
 same list (33 and 33 zeros at $q=0.1$, 28 and 28 at $q=0.3$, the sharp ones equal to
 $10^{-13}$). A canted state or a Rashba coupling leaves one group.
+
+The split helps only a magnet along a lab axis. The ferromagnet along $z$ splits into
+$(n,S_z)$ and $(S_x,S_y)$, and the same state after a global spin rotation is one group,
+as is the state of a loop that started from a random guess. The dressed responses do not
+depend on the axis ($2\times10^{-14}$). The lists of zeros do on a coarse grid: over nk = 40,
+60, 80, 100, $q$ = 0.1 to 0.4 and grids of spacing $5\delta$ and $2.5\delta$, 9 of 32 cases
+give a different list for the rotated state, 8 of them at $5\delta$ (at nk=60, $q=0.2$: a
+zero at 0.9683 with $|\gamma|=6\times10^{-2}$ along $z$ and at 0.9580 with 0.4 rotated). This
+is the following of the branches of `chitk.rpa`, which the scan of the spin kernel had for
+every state. A split that does not depend on the axis would first rotate the spin to the
+axis of the state; it is not built.
+
+In a metal the longitudinal zeros are the particle-hole pairs of the k-mesh, dressed, and
+not collective modes. Their number follows the mesh and the broadening: on the ferromagnetic
+chain at $q=0.1$ there are 0 at $\delta=5\times10^{-3}$, 10 at $\delta=10^{-3}$ (nk=40) and
+0 at nk=80, and at $q=0.3$ 7, 12 and 3, with $|\gamma|$ from 0.04 to 0.9. The sharp
+longitudinal zeros of the old spin kernel (0.42, 0.91, 1.39, 1.83 at $q=0.3$) are not peaks of
+the dressed response and are gone. The docstrings and the guide say that $|\gamma|$ tells
+these entries from a magnon.
 
 ### What was measured
 
@@ -457,7 +481,8 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   $1.9\times10^{-15}$ and $4.2\times10^{-16}$, and the charge, with the identity as the
   operator of the pair route, to $1.7\times10^{-16}$, $3.0\times10^{-16}$ and
   $1.4\times10^{-16}$.
-- Half filling, old tree against new tree, the same calls. Néel chain ($U=3$, nk=40):
+- Half filling, old tree against new tree, the same calls, for a $q$ on the k-mesh (off the
+  mesh see below). Néel chain ($U=3$, nk=40, $q=0.1$):
   `get_spinchi_full` $3.9\times10^{-16}$ of 4.88, `get_spinchi_ladder` 0.0, the local response
   $4\times10^{-17}$, `get_iets_ldos` 0.0, `get_densitychi_RPA` with $U=3$ and with $V_1=0.4$
   0.0, the magnon list $4.4\times10^{-16}$. Néel honeycomb ($U=3$, nk=10):
@@ -473,6 +498,20 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   from different random guesses.
 - Loops at the default tolerance, old tree against new tree: the magnon list of the Néel
   chain agrees to $4\times10^{-16}$ and its `get_spinchi_full` to $8\times10^{-16}$.
+- Half filling for a $q$ off the k-mesh does move. The k-sum of the response then breaks
+  particle-hole symmetry, and $\chi_0$ gets an entry between $n$ and $S_z$. Néel chain,
+  $U=3$, $q=1/3$ at nk=20: that entry is up to 0.29, the spin block moves by 0.11 and $nn$ by
+  0.75 of 1.41 against the vertices of one block. At nk=60, $q=0.13$: $3\times10^{-3}$ and
+  $7\times10^{-3}$. At nk=200, $q=1/3$: $10^{-6}$ and $10^{-5}$. The new numbers equal
+  `pair_chi_rpa` there ($10^{-14}$ in the spin, $10^{-15}$ in the charge), so this is the
+  quadrature of the bare response, which the four channels follow and the vertex of one block
+  did not. The sharp magnons do not move.
+- The second read, with its own projectors and vertex against the finite difference of the
+  loop: a doped ferromagnetic chain with a Rashba coupling and a field in a generic direction,
+  $1.1\times10^{-7}$ of 0.745 over the 16 blocks; a two-site cell with a different $U$ on each
+  site and canted moments, $3\times10^{-7}$ of 1.17 over the 64 entries; a square lattice at
+  $U=8$, $3.6\times10^{-8}$; and the response at $q=1/2$ against the staggered derivative of
+  the doubled cell, $1.1\times10^{-9}$.
 - The normal Nambu state against the plain one, ferromagnetic chain at $q=0.2$ on the mesh:
   $10^{-12}$ in the spin block and $6\times10^{-15}$ in the charge.
 - The jump at the critical temperature of the default `get_densitychi_RPA` is gone. Attractive
@@ -483,11 +522,24 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
 
 - `get_densitychi_RPA()` and `get_plasmon_bands()` without `U` on a state with a recorded
   Hubbard $U$ are now dressed, at the temperature of the loop. Paramagnetic chain ($U=1$,
-  onsite 0.4, $T=0.1$, $q=0.2$, $\omega=0$, $\delta=0.02$): -0.40620, bare, before and
-  -0.34281 now. With $U=1$ given and no `T` it was -0.33763, at $T=\delta$, and is -0.34281.
-- A `U` that differs from the recorded one raises on a normal state too.
-- A field set by hand with a `U` of the call (chain, exchange 0.5, $U=1$) is dressed in four
-  channels: -0.33075 before and -0.33115 now.
+  onsite 0.4, $T=0.1$, $q=0.2$, $\omega=0$, $\delta=0.02$, loop at nk=40 and response at
+  nk=40): -0.40620, bare, before and -0.34281 now. With $U=1$ given and no `T` it was
+  -0.33763, at $T=\delta$, and is -0.34281. With the default nk=60 of the response the three
+  numbers are -0.40395, -0.34288 and -0.33607.
+- `get_plasmon_bands()` without `U` on the half-filled Néel chain returned no zero and
+  returns 10, those of the kernel with the recorded $U$.
+- With only `V1` in the call on a converged state the recorded $U$ is added: the response
+  moves by 0.375 of 0.63 on the Néel chain and by 0.135 of 0.57 on a ferromagnet.
+- A `U` that differs from the recorded one raises on a normal state too. The refusal is at
+  $10^{-8}$ relative: $U=4+10^{-6}$ raises on a state converged with $U=4$, and $4+10^{-9}$
+  passes. A `Vr` with a value at zero distance adds an onsite $U$ to the recorded one and is
+  not refused.
+- A state whose loop recorded $U$ and $V_1$ is not read: its default `get_densitychi_RPA()`
+  is the bare response, as before. So the default is dressed on a state with $U$ and bare on
+  a state with $U$ and $V_1$. The guide says it.
+- A field set by hand with a `U` of the call is dressed in four channels: -0.33075 before
+  and -0.33115 now on a chain with exchange 0.5 and $U=1$, and 0.165 of 0.52 on one with a
+  Zeeman field of 0.3 and $U=2$.
 - No notebook, figure or guide snippet makes one of these calls on a state that changes: the
   charge calls of the notebooks are on Hamiltonians without a mean field or on the
   superconductor, and their spin calls on half-filled bipartite states or with
@@ -511,10 +563,31 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
 - Corrected: `test_dressed_spinchi_full_on_a_partly_filled_level` of
   `tests/chi/test_spinchi_rotation.py` asserted the summed trace 107.32056 of a six-site
   island with a doublet at the Fermi level filled to 0.8, at $T=10^{-7}$. That was the number
-  of the vertex of the spin alone, which cancelled the Curie term $f(1-f)/T$ of the level
-  through an interaction of the level with itself that the mean field does not have. The four
-  channels give 190636 (the bare response is 381062), and so does the pair basis, to
-  $8\times10^{-7}$ to $1.1\times10^{-5}$ for seeds 0 to 3. The test now asserts the
+  of the vertex of the spin alone. The four channels give 190636 (the bare response is
+  381062), and so does the pair basis, to $8\times10^{-7}$ to $1.1\times10^{-5}$ for seeds 0
+  to 3. This is the response at a fixed chemical potential, the convention of the package.
+  There the number of electrons of the doublet fluctuates freely, and the interaction does not
+  screen it: the dressed $dN/d\mu$ is 3199545 where the bare one is 3200000. So half of the
+  Curie term $f(1-f)/T$ stays in the spin response. The second read confirmed the number as
+  the derivative of the Hartree-Fock equations at fixed chemical potential with its own root
+  finder, at $T=10^{-2}$ and $10^{-3}$, to $2.5\times10^{-7}$. The loop of the package cannot
+  check it: the state is a saddle at fixed chemical potential (the smallest eigenvalue of the
+  static kernel is -0.69 at $T=10^{-2}$ and -515 at $10^{-7}$), and a loop in a field does not
+  come back to it.
+
+  It is not the response of the state that the loop made. The loop of this island held the
+  filling, and with the number of electrons held the response is
+  $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ of the four channels, at every frequency for a
+  0D Hamiltonian. The projection removes the number fluctuation and the Curie term with it:
+  the summed trace is 106.42, with no growth as $1/T$, and it equals the root-finder
+  derivative at fixed $N$ to $2.5\times10^{-7}$. The old 107.32 was within 1 percent of that
+  for the wrong reason: the vertex of the spin alone removed the Curie term through an
+  interaction of the level with itself that the mean field does not have, and at the higher
+  temperatures it is off from the derivative at fixed $N$ by 0.08 to 0.12 per entry. For a
+  caller, `get_iets_ldos` of this island summed over the sites goes from 13.8 to 66679 at
+  $\omega=0.01$, and from 7.4 to 13209 at 0.1. No example has a level filled in part. The
+  test keeps the assertion as the test of the documented convention, fixed chemical
+  potential and equal to the pair basis, and its docstring says all of this. It now asserts the
   agreement with the pair basis and the invariance under the rotations and the shifts to
   $10^{-4}$, where it had a bound of $10\,\epsilon/T$: the bare bubble moves by $10^{-15}$
   there, and the inverse of a kernel with entries of $10^6$ leaves $5\times10^{-7}$ to
@@ -522,6 +595,9 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   so the dressed response no longer tests them. The test got a bound on the bare bubble for
   that, $10^{-10}$ of its sum: it moves by $1.4\times10^{-15}$ with the occupations of the
   loop and by $10^{-7}$ to $5\times10^{-7}$ with occupations recomputed from the energies.
+  The dressed bound, $10^{-4}$ of 190636, is 19 against a regular part of about 107, so on
+  this state only the bare bound tests the rotation; the island with four electrons keeps the
+  dressed check.
 - Moved inside its bound: the island of the same file with four electrons, a magnetized
   insulator away from half filling, whose summed trace goes from 37.820 to 37.464. The pair
   basis gives 37.463622 too, and the whole matrix agrees to $1.6\times10^{-13}$.
@@ -536,12 +612,16 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
 ### The cost
 
 The bare response has $4N$ operators where the spin had $3N$ and the charge $N$, so 16/9 and
-16 times the matrix elements for a large cell. Measured on a shared laptop, magnetized chain,
-50 frequencies: 1.57 and 4.2 at 8 sites and nk=40, 1.86 and 12.1 at 24 sites and nk=10.
-Through the public calls at 8 sites: 1.72 for `get_spinchi_full` and 6.3 for
-`get_densitychi_RPA`. The spin is inside the factor 3 of the rule for accurate defaults. The
+16 times the matrix elements for a large cell. Two sets of rough measurements, both on a
+shared machine, magnetized chain, 50 frequencies. The build, on the bare response alone: 1.57
+for the spin and 4.2 for the charge at 8 sites and nk=40, 1.86 and 12.1 at 24 sites and
+nk=10; through the public calls at 8 sites, 1.72 and 6.3. The second read, through the public
+calls against the vertex of one block by hand: 1.8 and 10.7 at 8 sites, 1.9 and 14.3 at 24
+sites. So the spin costs 1.6 to 1.9 and the charge 4 to 14. The spin is inside the factor 3
+of the rule for accurate defaults. The
 charge of a magnetized state is above it, and no keyword gives the vertex of the charge alone
-back, for the reason of the six channels: it is another number. A state that is the same for
+back, for the reason of the six channels: it is another number (off by a factor of 2 on the
+square lattice at $U=8$ of the second read). A state that is the same for
 the two spins pays nothing.
 
 ### Not built
@@ -551,15 +631,28 @@ the two spins pays nothing.
   `spinchi._full_spin_U`. Their transverse channel is exact for a collinear state. The
   longitudinal part of `channel="full"` has the old zeros in a magnetized state away from
   half filling.
+- A cheaper set of operators for a collinear state, the suggestion of the second read. The
+  charge needs only $n$ and the spin along the axis, $2N$ operators, so 4 times the charge
+  alone and not 16. The spin needs $(n,S_z)$ and $(S_x,S_y)$ apart, 8/9 of the cost of the old
+  spin kernel. `chitk.localspinchi` has the test of a conserved $S_z$ and the axis already.
 - The vertex of a normal state with an onsite part of the exchange channels.
 - `get_spinchi_ladder` on a non-collinear state keeps the vertex of the spin alone. There
   the transverse response mixes with the charge, and the spin block of `get_spinchi_full` is
-  the right one.
+  the right one: on a doped ferromagnet with a Rashba coupling the ladder gives -0.3195 at
+  $\omega=0$ where $S^+S^-$ of `get_spinchi_full` is -0.3831. On a collinear ferromagnet the
+  two agree to $9\times10^{-16}$. The temperature table of the guide says it.
 - The default `nk` of `get_densitychi_RPA` on a Nambu Hamiltonian still changes at the
   critical temperature, the mesh of the loop below and 60 above. The response itself is
   continuous when the call gives `nk`.
-- A level at the Fermi energy filled in part gives the dressed response its Curie term (see
-  the corrected test), so `get_iets_ldos` of such an island has it at zero energy.
-- A static point at $q=0$ of a loop at fixed filling is not the response of these calls, as
-  for the superconductor: the formula $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ is in the
-  docstrings and the guide and is not applied.
+- The response of a loop that held the filling. At $q=0$, and at every frequency of a 0D
+  Hamiltonian, such a loop gives $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$, as for the
+  superconductor. The formula is in the docstrings and the guide and is not applied. The
+  second read measured it against the finite difference of a loop at fixed filling, to
+  $1.2\times10^{-7}$: on a doped Rashba ferromagnet the public $zz$ is -0.7452 where that
+  loop gives -0.7332, and $xx$ -0.4068 for -0.3700. The projection is also what removes the
+  Curie term of a level at the Fermi energy filled in part (see the corrected test: 190636 at
+  fixed chemical potential, 106.42 at fixed filling), which `get_iets_ldos` of such an island
+  now has at zero energy. The decision is the maintainer's: a 0D Hamiltonian, or $q=0$, whose
+  loop held the filling could take the projection by default, in the same way as it takes the
+  temperature and the occupations of the loop. The number of the corrected test would then be
+  106.42.

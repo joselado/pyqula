@@ -145,9 +145,12 @@ potential. `h.get_spinchi_full()` returns its spin block and
 `h.get_densitychi_RPA()` its charge block.
 
 In a non-magnetic state $\chi_0$ has no element between the charge and the
-spin, and the same holds for a magnet at half filling with particle-hole
-symmetry. The spin block is then the series of the spin alone, with the
-vertex $-2U$. In a magnet away from half filling this is not true. A Zeeman
+spin. The same holds for a magnet at half filling with particle-hole
+symmetry, when $q$ is a point of the k-mesh. The spin block is then the
+series of the spin alone, with the vertex $-2U$. For a $q$ that is not on
+the k-mesh the sum over k-points breaks the particle-hole symmetry, so the
+charge and the spin mix a little, and less with a larger `nk`. In a magnet
+away from half filling they always mix. A Zeeman
 field along the magnetization moves the two spin bands in a different way,
 so it also changes the density, and $S_z$ mixes with $n$. As an example we
 take a ferromagnetic chain away from half filling:
@@ -375,7 +378,10 @@ there. The list of `"rpa"` also has longitudinal modes, because it uses the
 series of the charge and the spin together. In a magnet away from half
 filling a longitudinal mode moves $S_z$ and the charge at the same time.
 `get_magnon_bands` returns it when the spin moves more than the charge, and
-`get_plasmon_bands` returns it otherwise. These modes are close to the ones
+`get_plasmon_bands` returns it otherwise. In a metal these longitudinal
+entries are the electron-hole pairs of the k-mesh and not collective modes:
+their number changes with `nk` and `delta`, and their `abs(gammas)` is
+large, which tells them from a magnon. These modes are close to the ones
 that `"pair"` gives with `channel="all"`. For a
 collinear state `"pair"` keeps only the spin-flip pairs of the acoustic
 channel (see [Acoustic and exchange magnons](#acoustic-and-exchange-magnons)),
@@ -945,7 +951,9 @@ self-consistent state. In a magnetic state the charge is dressed together
 with the spin (see
 [Spin and charge respond together](#spin-and-charge-respond-together)).
 For a Hamiltonian that does not come from a mean-field calculation, the `U`
-that you give is used.
+that you give is used. The same holds for a mean-field calculation that
+also had an interaction between sites, `V1` or `J1`: its $U$ is not taken,
+and without `U` and `V1` in the call you get the bare response.
 
 ```python
 import numpy as np

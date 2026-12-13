@@ -29,8 +29,11 @@ def _is_site_local(H,tol=1e-12):
     vertex of the spin alone is exact for the transverse response of a
     collinear state only. The longitudinal one then misses the coupling
     of Sz to the charge. That coupling vanishes with particle-hole
-    symmetry (2e-5 on a half-filled Neel Hubbard chain) and is of the size
-    of the answer in a magnetized metal: on a ferromagnetic chain (U=4,
+    symmetry for a q on the k-mesh (1e-14 of the largest entry on a
+    half-filled Neel Hubbard chain; for a q off the mesh the k-sum breaks
+    the symmetry, 0.29 at nk=20 and 1e-6 at nk=200 for q=1/3) and is of
+    the size of the answer in a magnetized metal: on a ferromagnetic chain
+    (U=4,
     onsite 1.0, T=0.1) the spin vertex alone gives zz = -0.100014 where
     the derivative of the mean-field loop is -0.076808, which the four
     channels and the pair basis (chitk.pairchi.pair_chi_rpa) give. A
