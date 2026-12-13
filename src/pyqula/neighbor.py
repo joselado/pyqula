@@ -5,9 +5,6 @@ from numba import jit
 from . import algebra
 
 
-minimum_hopping = 1e-3
-
-
 def find_close_neighbors(r0,rs,d=2.0):
     """Return the indexes of the neighbors that are closer than a
     certain distance"""
@@ -154,7 +151,7 @@ def parametric_hopping(r1,r2,fc,is_sparse=False):
     for i in range(len(r1)):
       for j in range(len(r2)):
         val = fc(r1[i],r2[j]) # add hopping based on function
-        if abs(val) > minimum_hopping: # retain this hopping
+        if val!=0.: # every bond the distance cut kept, however weak
             data.append(val)
             rows.append(i)
             cols.append(j)
