@@ -90,11 +90,21 @@ def commensurate_potential(g,k=1,amplitude=1.0,n=None,
     from .geometry import get_reciprocal
     b1 = get_reciprocal(g.a1,g.a2,g.a3)[0] # from the lattice, never stale
     if g.dimensionality==2:
-      a12 = g.a2.dot(g.a1)/(np.sqrt(g.a1.dot(g.a1))*np.sqrt(g.a1.dot(g.a1)))
-      if n is None:
-        if 0.49<abs(a12)<0.51: n = 6
-        elif abs(a12)<0.01: n = 4
-        else: n = 3
+      phi = kwargs.get("phi",0.)
+      if n is None: # the highest rotation the lattice allows
+        ns = [m for m in (6,4,3,2) if _cn_is_periodic(g,m,k*b1,phi)]
+        if not ns:
+            raise ValueError("a commensurate potential needs a wavevector k*b1 "
+                    "that is a reciprocal lattice vector, and k="+str(k)+" with "
+                    "phi="+str(phi)+" gives none; use an integer k")
+        n = ns[0]
+      elif not _cn_is_periodic(g,n,k*b1,phi):
+        raise ValueError("a C"+str(n)+" commensurate potential is not "
+                "periodic on this lattice: the wavevector rotated by 2pi/"
+                +str(n)+" is not a reciprocal lattice vector (|a1|="
+                +str(round(np.linalg.norm(g.a1),6))+", |a2|="
+                +str(round(np.linalg.norm(g.a2),6))+"); use n=2, or n=None "
+                "for the highest rotation the lattice allows")
       f = cnpot(n=n,k=k*b1,**kwargs)
     elif g.dimensionality==1: 
       f = cnpot(n=1,k=k*b1,**kwargs)
@@ -107,6 +117,31 @@ def commensurate_potential(g,k=1,amplitude=1.0,n=None,
     f = Potential(f)
     f.g = g
     return f
+
+
+def _cn_is_periodic(g,n,k,phi=0.):
+    """Whether every wavevector of cnpot(n,k,phi), k rotated by phi+2pi*i/n,
+    has an integer product with a1 and a2, so the potential is periodic"""
+    for i in range(n):
+        angle = 2*np.pi*i/n + phi # the rotation of cnpot
+        ki = np.array([np.cos(angle)*k[0] + np.sin(angle)*k[1],
+                       np.cos(angle)*k[1] - np.sin(angle)*k[0], k[2]])
+        for a in (g.a1,g.a2):
+            x = ki.dot(a)
+            if abs(x-np.round(x))>1e-8: return False
+    return True
+
+
+def _check_spread(vs,what):
+    """Refuse a potential that takes the same value on every site, where a
+    rescaling by its spread would turn rounding into an amplitude"""
+    dv = np.max(vs)-np.min(vs)
+    if dv<=1e-10*max(1.,np.max(np.abs(vs))):
+        raise ValueError(what+" needs a potential that varies over the sites "
+                "of the geometry, and this one takes the same value on all of "
+                "them up to rounding (spread "+str(dv)+"); move r0, or change k "
+                "or n")
+    return dv
 
 
 def impurity(r0,v=0.):
@@ -200,9 +235,7 @@ def enforce_amplitude(f,a,g=None):
         raise ValueError("enforce_amplitude needs the geometry the amplitude is "
                 "measured on, pass it as g")
     vs = [f(ri) for ri in g.r] 
-    minv = np.min(vs)
-    maxv = np.max(vs)
-    dv = maxv-minv # amplitude
+    dv = _check_spread(vs,"enforce_amplitude") # amplitude
     def fout(r):
         return f(r)*a/dv # return this value
     return fout # return new function
@@ -217,8 +250,7 @@ def enforce_minmax(f,a,g=None):
                 "maximum are taken over, pass it as g")
     vs = [f(ri) for ri in g.r] 
     minv = np.min(vs)
-    maxv = np.max(vs)
-    dv = maxv-minv # amplitude
+    dv = _check_spread(vs,"enforce_minmax") # amplitude
     fout = lambda r: (f(r)-minv)/dv*a[1] + (1.-(f(r)-minv)/dv)*a[0] # return this value
     return fout # return new function
 

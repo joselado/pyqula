@@ -86,3 +86,17 @@ def test_commensurate_potential_is_periodic():
     for a in (g.a1, g.a2):
         va = np.array([f(r + a) for r in g.r])
         assert np.max(np.abs(va - v)) < 1e-12
+
+
+def test_commensurate_potential_refuses_a_wrong_one():
+    """Two cases that once gave a number with no meaning. With the default
+    r0 the C4 harmonic of the Lieb lattice vanishes on all three sites, and
+    the rescaling to amplitude 1 turned rounding into a potential. On the
+    rectangular kagome cell, |a1| != |a2|, the wave vector b1 rotated by 90
+    degrees is not a reciprocal vector, so a C4 potential is not periodic"""
+    import pytest
+    with pytest.raises(ValueError):
+        potentials.commensurate_potential(geometry.lieb_lattice())
+    with pytest.raises(ValueError):
+        potentials.commensurate_potential(geometry.rectangular_kagome_lattice(),
+                                          n=4)
