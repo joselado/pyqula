@@ -53,6 +53,8 @@ def hamiltonian_ribbon(hin,n=10):
       if abs(h.hopping[i].dir[1])<0.01: 
         hopout.append(h.hopping[i])
   h.hopping = hopout
+  from .htk.supercell import keep_interaction_cells
+  keep_interaction_cells(h,lambda d: abs(d[1])<0.01 and abs(d[2])<0.01)
   if len(hopout)==0: # no hopping found
     raise ValueError("no hopping along the ribbon direction was found, the "
             "resulting ribbon would be decoupled")

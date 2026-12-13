@@ -69,12 +69,26 @@ def bare_interaction(h,V=None):
                 "(get_mean_field_hamiltonian), which stores the "
                 "interaction it converged with as h.V")
         v = V2dict(h.V)
-        return _require_real({d: 2.*np.array(m,dtype=np.complex128)
-            for d,m in v.items()})
+        return _require_shape(h,_require_real({d: 2.*np.array(m,dtype=np.complex128)
+            for d,m in v.items()}))
     else: # explicit interaction, taken at face value
         v = V2dict(V)
-        return _require_real({d: np.array(m,dtype=np.complex128)
-            for d,m in v.items()})
+        return _require_shape(h,_require_real({d: np.array(m,dtype=np.complex128)
+            for d,m in v.items()}))
+
+
+def _require_shape(h,W):
+    """Refuse an interaction whose matrices are not square in the
+    spin-orbitals of the electrons of h, which the kernel would otherwise
+    index as if they were, giving a number with no meaning"""
+    n = h.intra.shape[0]//2 if h.has_eh else h.intra.shape[0]
+    for d,m in W.items():
+        if m.shape!=(n,n):
+            raise ValueError("the interaction has a matrix of shape %s in the "
+                "cell %s, but the Hamiltonian has %d electron spin-orbitals; "
+                "the interaction has to be written in the basis of the "
+                "Hamiltonian"%(str(m.shape),str(d),n))
+    return W
 
 
 def _require_real(W,tol=1e-10):
@@ -182,10 +196,14 @@ def spin_block_parts(W):
 
 
 def V2dict(V):
-    """Normalize an interaction to a {direction: matrix} dictionary"""
-    if isinstance(V,MultiHopping): return V.get_dict()
-    if isinstance(V,dict): return V
-    return {(0,0,0): np.array(V,dtype=np.complex128)} # onsite-only matrix
+    """Normalize an interaction to a {direction: matrix} dictionary of
+    dense matrices; the sparse engine stores h.V sparse, and the kernel
+    contracts dense blocks"""
+    from scipy.sparse import issparse
+    def dense(m): return m.toarray() if issparse(m) else m
+    if isinstance(V,MultiHopping): V = V.get_dict()
+    if isinstance(V,dict): return {d: dense(m) for d,m in V.items()}
+    return {(0,0,0): np.array(dense(V),dtype=np.complex128)} # onsite-only matrix
 
 
 def qkey(q):
