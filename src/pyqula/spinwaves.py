@@ -164,7 +164,7 @@ def sites2coupling(genij,spins):
     for j in range(n): # loop over spins
       cij = genij(i,j) # matrix with the couplings SiSj
       # the quantization axis is z
-      ons[i,i] += cij[2,2] # Sz Sz component
+      ons[i,i] += cij[2,2]*spins[j] # Sz Sz component, S_j times n_i
       # there are missing terms!!!!!!
   # S+ S- terms
       sij = np.sqrt(spins[i]*spins[j]) # denominator
