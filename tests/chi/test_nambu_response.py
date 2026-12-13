@@ -221,7 +221,8 @@ def test_phase_mode_and_charge_conservation():
     loop. The residual is measured on the generator and not on an
     eigenvalue. And the total charge is conserved, so the dressed charge
     response at q=0 vanishes at a finite frequency; a vertex of the charge
-    alone, with the U and the temperature of the loop, gives 0.66 here"""
+    alone, with the U and the temperature of the loop, gives 0.66 here.
+    The same holds for the supercell of the state"""
     from pyqula.chitk import nambuchi
     from pyqula.chitk.rpa import chi_ops_RPA
     h = _attractive_state()
@@ -237,3 +238,9 @@ def test_phase_mode_and_charge_conservation():
     assert np.linalg.norm((np.identity(6)-chi0[0]@V)@g) < 1e-7
     (_,chin) = h.get_densitychi_RPA(q=[0.],energies=[0.3],nk=NKS,delta=1e-4)
     assert abs(chin[0][0,0]) < 1e-4
+    # the doubled cell of the same state, with the mesh left to the
+    # Hamiltonian: the conservation holds on the mesh of the loop only,
+    # which in the doubled cell is half of it
+    h2 = h.get_supercell(2)
+    (_,chin) = h2.get_densitychi_RPA(q=[0.],energies=[0.3],delta=1e-4)
+    assert np.max(np.abs(np.sum(chin[0],axis=0))) < 1e-4

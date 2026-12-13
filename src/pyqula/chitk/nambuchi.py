@@ -43,7 +43,7 @@ _BLOCKS = {"charge":(0,1),"spin":(1,4)} # block -> its range of channels
 STATIC_DELTA = 1e-12
 
 # a Nambu Hamiltonian is a superconductor when its largest anomalous entry
-# is above this fraction of its largest entry, see is_superconducting
+# is above this fraction of its largest hopping, see is_superconducting
 PAIRING_TOL = 1e-4
 
 
@@ -185,7 +185,8 @@ def recorded_interaction(h,refuse=True):
 def is_superconducting(h):
     """True for a Nambu Hamiltonian with a condensate: its largest
     anomalous entry (scftk.superscf.pairing_amplitude) is above PAIRING_TOL
-    times its largest entry, onsite energies and hoppings included.
+    times its largest hopping, the largest normal entry between two
+    different sites (_hopping_scale).
 
     This one test decides everything that is special to a superconductor
     here: the static rule at q=0, the k-mesh and the U of the loop, and the
@@ -198,16 +199,39 @@ def is_superconducting(h):
     chain with U=-2 at T=0.8 keeps about 2e-6 at the default tol=1e-5.
     The Hamiltonian does not record the tolerance of its loop, so the
     threshold is relative to the energy scale of the Hamiltonian, 1e-4 of
-    its largest entry, about 50 times that residual. A condensate below
+    its largest hopping, about 50 times that residual. A condensate below
     it, a state so close to the critical temperature that its pairing is
-    under 1e-4 of the hopping, is treated as normal."""
+    under 1e-4 of the hopping, is treated as normal.
+
+    The scale is the hopping and not the largest entry, because an onsite
+    energy says nothing about the bands the pairing lives in: a vacancy
+    written as an onsite energy of 1e4 on one site of a 2x2 square
+    supercell (U=-3, pairing 0.83) would otherwise switch the
+    superconductor off."""
     if not h.has_eh: return False
     from ..scftk.superscf import pairing_amplitude
-    scale = 0.
-    for m in h.get_dict().values():
-        m = abs(m)
-        scale = max(scale,float(m.max()))
-    return pairing_amplitude(h)>PAIRING_TOL*scale
+    return pairing_amplitude(h)>PAIRING_TOL*_hopping_scale(h)
+
+
+def _hopping_scale(h):
+    """The largest modulus of the normal entries of a Nambu Hamiltonian
+    between two different sites, in the cell and between cells: its
+    largest hopping, read on the electron block (the Nambu spinor of site
+    i is 4i, 4i+1 for the electrons). Without any hopping, isolated sites,
+    the largest normal entry instead"""
+    from scipy.sparse import issparse
+    n = h.intra.shape[0]//4 # sites
+    e = np.concatenate([4*np.arange(n),4*np.arange(n)+1]) # electrons
+    site = np.concatenate([np.arange(n),np.arange(n)]) # their sites
+    same = site[:,None]==site[None,:] # entries inside one site
+    hop,every = 0.,0.
+    for (d,m) in h.get_dict().items():
+        a = m[e,:][:,e]
+        a = np.abs(a.toarray() if issparse(a) else np.asarray(a))
+        every = max(every,float(a.max()))
+        if not np.any(np.array(d)): a = np.where(same,0.,a) # onsite terms
+        hop = max(hop,float(a.max()))
+    return hop if hop>0. else every
 
 
 def refuse_pole_scan(h,what):
@@ -328,9 +352,13 @@ def dressed_response(h,v,block,q=None,**kwargs):
       takes the nk it is given. On the same chain converged with the
       defaults of the loop (nk=8), the charge response at q=0 on the
       default nk=60 of chiAB is 0.46 at w=0.02 and 0.80 at w=0.3, and
-      1.6e-4 and 1.7e-5 on the nk of the loop (delta=0.1). A loop of
-      integration="triangle" is not conserved by the grid response:
-      3.8e-3 at w=0.3 against 3.4e-6.
+      1.6e-4 and 1.7e-5 on the nk of the loop (delta=0.1). The sum over
+      the mesh has to be the one of the loop too, the grid sum of
+      integration="ed": the grid response of a loop of
+      integration="triangle" or "kpm" is not conserved. On the same chain
+      at nk=12, at w=0.02 and w=0.3: 2.4e-4 and 1.6e-5 for a loop of
+      "ed", 0.92 and 5.6e-2 for "triangle", 0.43 and 3.8e-3 for "kpm"
+      (tol=1e-6).
     - With q=None, the local response, every q of the mesh is dressed on
       its own. At half filling the attractive Hubbard model has a second
       zero mode at the zone boundary, the degeneracy of the superfluid

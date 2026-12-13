@@ -311,6 +311,9 @@ def supercell_hamiltonian(hin,nsuper=[1,1,1],sparse=True,ncut=None,
   # stays dense if it was dense, as its consumers read it
   from .htk.supercell import map_interaction, keep_format
   map_interaction(hr,lambda v: keep_format(v,scatter))
+  # the mesh a mean-field loop recorded, divided by the repetitions
+  from .htk.supercell import set_supercell_nk
+  set_supercell_nk(hr,h,[n1,n2,n3])
   return hr
 
 

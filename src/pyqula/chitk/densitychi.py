@@ -150,8 +150,10 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
        (nk=8), the response at q=0 on the default nk=60 of chiAB is 0.46
        at w=0.02 and 0.80 at w=0.3, and 1.6e-4 and 1.7e-5 on the nk of
        the loop (delta=0.1). It also needs
-       the grid sum of a loop of integration="ed": the grid response of
-       a loop of integration="triangle" is 3.8e-3 at w=0.3, against 3.4e-6
+       the grid sum of a loop of integration="ed": at nk=12 the response
+       at w=0.02 and w=0.3 is 2.4e-4 and 1.6e-5 for a loop of "ed", 0.92
+       and 5.6e-2 for one of integration="triangle", and 0.43 and 3.8e-3
+       for one of integration="kpm" (tol=1e-6)
      - a U that is not the recorded one is refused (on a chain converged
        with U=-2, the response of U=-1.5 at q=0, w=0.3 is 0.83 where the
        answer is zero)

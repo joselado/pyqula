@@ -209,12 +209,17 @@ finite, and the converged Hamiltonian does not say which case it is.
 
 One test, `nambuchi.is_superconducting`, decides what is special to a superconductor: the
 static rule, the $U$ and the k-mesh of the loop, and the refusals. A Nambu Hamiltonian is a
-superconductor when its largest anomalous entry is above $10^{-4}$ of its largest entry. The
-threshold has to sit above the pairing that a loop leaves in a normal state: the attractive
-chain with $U=-2$ at $T=0.8$, above the critical temperature, keeps a pairing of $2\times10^{-6}$
-at the default tolerance $10^{-5}$ of the loop. The Hamiltonian does not record the tolerance
-of its loop, so the threshold is relative to the energy scale of the Hamiltonian. The first
-build had an absolute $10^{-10}$, and `get_magnon_bands` then raised on that normal state.
+superconductor when its largest anomalous entry is above $10^{-4}$ of its largest hopping, the
+largest normal entry between two different sites. The threshold has to sit above the pairing
+that a loop leaves in a normal state: the attractive chain with $U=-2$ at $T=0.8$, above the
+critical temperature, keeps a pairing of $2\times10^{-6}$ at the default tolerance $10^{-5}$
+of the loop. The Hamiltonian does not record the tolerance of its loop, so the threshold is
+relative to the energy scale of the Hamiltonian. The first build had an absolute $10^{-10}$,
+and `get_magnon_bands` then raised on that normal state. The second had the largest entry as
+its scale, onsite energies included, and a vacancy written as an onsite energy of $10^4$ on
+one site of a $2\times2$ square supercell ($U=-3$, pairing 0.83) switched the superconductor
+off. With the hopping as the scale that state is a superconductor, a gap of $2\times10^{-4}$
+set by hand is one and a gap of $5\times10^{-5}$ is not.
 
 - `h.get_spinchi_full()` on a Nambu Hamiltonian with a recorded onsite interaction returns the
   spin block of the six-channel response, at the temperature and the occupations of the loop.
@@ -229,15 +234,21 @@ build had an absolute $10^{-10}$, and `get_magnon_bands` then raised on that nor
   zero mode and the conservation hold on that mesh only. On the chain converged with the
   defaults of the loop (nk=8), $|\chi_{nn}(q=0)|$ on the default nk=60 of the response is 0.46
   at $\omega=0.02$ and 0.80 at $\omega=0.3$, and $1.6\times10^{-4}$ and $1.7\times10^{-5}$
-  on the mesh of the loop ($\delta=0.1$). The sum over the mesh has to be the same too: the
-  grid response of a loop of `integration="triangle"` is $3.8\times10^{-3}$ at $\omega=0.3$,
-  against $3.4\times10^{-6}$. This is stated and not repaired.
+  on the mesh of the loop ($\delta=0.1$). A supercell of a converged Hamiltonian gets the
+  mesh of the loop divided by its repetitions (`htk.supercell.supercell_nk`), and no mesh
+  when a repetition does not divide it or the cell is tilted: the doubled cell of a chain
+  converged at nk=8 gave 0.32 at $\omega=0.02$ on the stale nk=8, and gives $1.5\times10^{-7}$
+  on nk=4. The sum over the mesh has to be the same too. The grid response of a loop of
+  `integration="triangle"` or `"kpm"` is not conserved: at nk=12, at $\omega=0.02$ and 0.3, it
+  is $2.4\times10^{-4}$ and $1.6\times10^{-5}$ after a loop of `"ed"`, 0.92 and
+  $5.6\times10^{-2}$ after `"triangle"`, and 0.43 and $3.8\times10^{-3}$ after `"kpm"` with a
+  tolerance of $10^{-6}$. This is stated and not repaired.
 - A Nambu Hamiltonian without a condensate behaves as it did before the build: `U=None` is no
   interaction, the temperature is $\delta$ for the charge, `nk` is the default, an interaction
   between sites takes the vertex of the charge alone, and the pole finders run. What changes
   for it is that an onsite $U$ is dressed in the six channels, which is the right $zz$ and
   $nn$ of a magnetized state. For a paramagnetic state the numbers are those of the plain
-  Hamiltonian, to $10^{-15}$.
+  Hamiltonian, to $3\times10^{-13}$ in the spin block.
 - The response is the one at a fixed chemical potential, the limit $q\to0$ of the response at
   finite $q$. A loop at a fixed filling gives at $q=0$
   $\chi_{ab} - \chi_{an}\chi_{nb}/\chi_{nn}$, measured to $3\times10^{-9}$. The entry points do

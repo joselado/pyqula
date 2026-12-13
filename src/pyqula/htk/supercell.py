@@ -1,6 +1,42 @@
 import numpy as np
 
 
+def supercell_nk(nk,ns,dim):
+    """The k-mesh of the supercell of ns repetitions that holds the Bloch
+    states of the mesh nk of the unit cell: nk/n along every periodic
+    direction, one number when it is the same in all of them and one per
+    direction otherwise. None when a repetition does not divide the mesh,
+    since no mesh of the supercell is then the mesh of the unit cell.
+
+    A mean-field loop records its mesh in h.nk, and the consumers of the
+    converged state take it from there (the moments of mode="vev", the
+    dressed response of a superconductor, chitk.nambuchi.loop_kwargs). A
+    supercell that kept the nk of its unit cell would send them to a mesh
+    n times finer than the one the state is self-consistent on: for the
+    doubled cell of an attractive chain converged at nk=8, the charge
+    response at q=0, w=0.02 was 0.32 on the stale nk=8, where the mesh of
+    the loop, nk=4, gives 1.5e-7"""
+    if nk is None or dim==0: return nk
+    nks = np.asarray(nk,dtype=float).ravel()
+    if len(nks)==1: nks = np.repeat(nks,dim)
+    if len(nks)<dim: return None
+    out = []
+    for i in range(dim):
+        n = float(ns[i])
+        if not n.is_integer() or n<1 or not nks[i].is_integer(): return None
+        if int(nks[i])%int(n)!=0: return None
+        out.append(int(nks[i])//int(n))
+    if len(set(out))==1: return out[0]
+    return out
+
+
+def set_supercell_nk(hr,h,ns):
+    """Give the supercell hr of h the mesh of supercell_nk, when h has one;
+    ns=None drops it"""
+    if getattr(h,"nk",None) is None: return
+    hr.nk = None if ns is None else supercell_nk(h.nk,ns,h.dimensionality)
+
+
 def bulk2ribbon(hin,n=10):
   """ Create a ribbon hamiltonian object"""
   if hin.dimensionality!=2:
@@ -9,6 +45,7 @@ def bulk2ribbon(hin,n=10):
   hr = hin.get_supercell(nsuper=[1,n,1]) # Hamiltonian of the ribbon
   hr.geometry.dimensionality = 1 # one dimensional
   hr.dimensionality = 1 # one dimensional
+  set_supercell_nk(hr,hin,None) # a ribbon is not the state of the bulk loop
   out = [] # empty list
   for i in range(len(hr.hopping)): # loop over hoppings
       d = hr.hopping[i].dir # direction
@@ -29,6 +66,7 @@ def bulk2film(hin,n=10):
   hr = hin.get_supercell(nsuper=[1,1,n]) # Hamiltonian of the ribbon
   hr.geometry.dimensionality = 2 # two dimensional
   hr.dimensionality = 2 # two dimensional
+  set_supercell_nk(hr,hin,None) # a film is not the state of the bulk loop
   out = [] # empty list
   for i in range(len(hr.hopping)): # loop over hoppings
       d = hr.hopping[i].dir # direction
@@ -183,6 +221,10 @@ def matrix_supercell(hin,M,sparse=True,ncut=None):
     hr.intra = blocks[(0,0,0)]
     hr.hopping = [Hopping(d=np.array(D),m=m) for D,m in blocks.items()
             if D!=(0,0,0)]
+    # the mesh a mean-field loop recorded: divided for a diagonal M,
+    # dropped otherwise, since a tilted cell has no mesh of this kind
+    diagonal = not np.any(M3-np.diag(np.diag(M3)))
+    set_supercell_nk(hr,h,np.abs(np.diag(M3)) if diagonal else None)
     # the interaction a mean field converged with is a cell-keyed dictionary
     # in the same orbital basis, so it goes through the same scatter, and it
     # stays dense if it was dense while the supercell is small (keep_format)

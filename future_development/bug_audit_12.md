@@ -1867,7 +1867,16 @@ What each repair measured after the change:
   has two sites with different onsite energies and a different U, and a field on one site: with
   the site order of the vertex reversed on purpose it fails by 5.6, where the tests on
   equivalent sites passed. Stated and not repaired: the grid response of a loop of
-  `integration="triangle"` does not conserve the charge (3.8e-3 at w=0.3 against 3.4e-6).
+  `integration="triangle"` or `"kpm"` does not conserve the charge (at nk=12, at w=0.02 and
+  0.3: 2.4e-4 and 1.6e-5 after "ed", 0.92 and 5.6e-2 after "triangle", 0.43 and 3.8e-3 after
+  "kpm" with tol=1e-6). A second pass of the review found two more. The scale of the threshold
+  of `is_superconducting` was the largest entry, onsite energies included, so a vacancy written
+  as an onsite energy of 1e4 on one site of a 2x2 square supercell (U=-3, pairing 0.83) was
+  classed as normal and got the bare response; the scale is now the largest hopping. And a
+  supercell of a converged Hamiltonian kept the `h.nk` of its unit cell: the doubled cell of a
+  chain converged at nk=8 gave |chi_nn(q=0)| = 0.32 at w=0.02; the supercell builders now divide
+  the recorded mesh by the repetitions, and drop it when a repetition does not divide it or the
+  cell is tilted, and the same call gives 1.5e-7.
 - Found on the way, not repaired: the dressed zz and nn of a magnetized normal state away from
   particle-hole symmetry lack the coupling of the spin to the charge. The vertex of
   `get_spinchi_full` has the spin alone and the one of `get_densitychi_RPA` the charge alone,
@@ -1880,7 +1889,13 @@ What each repair measured after the change:
   magnon, is not affected. The docstring of `spinchi._is_site_local` called this coupling 2e-5,
   the value on a half-filled Neel chain, where particle-hole symmetry removes it; it now states
   both numbers. Until this is repaired a Nambu-doubled normal magnet, which takes the six
-  channels, and the plain one give a different zz and nn.
+  channels, and the plain one give a different zz and nn. Until then the default
+  `get_densitychi_RPA` of a Nambu Hamiltonian also jumps at the critical temperature, since it
+  takes the recorded U for a superconductor and no U for a normal state: on the attractive chain
+  (U=-2, q=0, w=0) it is -0.59356, dressed, at T=0.1, and -0.39396, bare, at T=0.4, where the
+  call with U=-2 given gives -0.65005. `get_spinchi_full` dresses with the recorded U on both
+  sides. The maintainer decided on 13 December 2026 that the repair of the normal state comes
+  next, with one vertex builder and the interaction read from the state.
 - `partial_eigh(k=1, which="nearest")` does not converge on a level split into copies 3e-8
   apart, and `which="above"` with k=4 can raise on a metal; `get_gap` goes around both.
 - Refreshed in a5e665d4 to d8d8a892: the guide and the notebooks quoted numbers the repairs move: the Berry values and figures of

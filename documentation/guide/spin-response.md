@@ -992,9 +992,11 @@ pairing at finite $q$. The same two calls account for this.
   for a superconductor
 
 The mean-field calculation and the response must also sum over the k-mesh
-in the same way. A calculation with `integration="triangle"` is not
-conserved by the default sum of the response: there the charge response at
-$q=0$ and $\omega=0.3$ is $4\times10^{-3}$ instead of $3\times10^{-6}$.
+in the same way. A calculation with `integration="triangle"` or
+`integration="kpm"` is not conserved by the sum of the response. For the
+chain at `nk=12`, the charge response at $q=0$ and $\omega=0.3$ is
+$2\times10^{-5}$ after the default calculation, $0.06$ after
+`"triangle"` and $4\times10^{-3}$ after `"kpm"`.
 A pairing added by hand with `h.add_swave()` is an external field and not
 the mean field of $U$. Then the $U$ given to `h.get_densitychi_RPA()` is
 used, and the response does not conserve the charge. A Nambu Hamiltonian
