@@ -215,3 +215,29 @@ def test_degenerate_level_at_the_fermi_energy_is_filled_as_ed():
     ed,fermi3 = full_dm_accumulate_sparse_with_fermi(h3,needed,3./8,nk=1)
     assert abs(fermi-fermi3)<1e-9
     assert np.max(np.abs(m-ed[(0,0,0)]))<1e-5
+
+
+def test_no_net_moment_with_a_vanishing_u_is_the_supercell():
+    """constraints=["no_net_moment"] with U zero on two of the four sites
+    and an exchange field in a generic direction: the projection of the
+    density matrix takes the mean over every site, so the sparse engine of
+    the ultracell computes the onsite spin block of the sites whose block
+    the interaction does not read too. The ultracell then gives the
+    energy and the Hamiltonian of the supercell "ed". Before, its energy
+    was off by 9e-2, and with the onsite blocks of those sites left out
+    its Hamiltonian is off by 0.7"""
+    h = geometry.chain().get_hamiltonian() # spinful
+    hs = h.get_supercell(4)
+    x0 = min(r[0] for r in hs.geometry.r)
+    def site(r): return int(round(r[0]-x0)) % 4
+    W, U = [0.1,-0.15,0.05,0.0], [2.5,0.0,3.0,0.0]
+    hs.add_onsite(lambda r: W[site(r)])
+    hs.add_exchange([0.6,0.8,1.0])
+    u = h.get_ultracell(hs)
+    kw = dict(U=lambda r: U[site(r)],filling=0.5,mf="ferro",nk=4,tol=1e-11,mix=0.9,
+            verbose=0,write=False,constraints=["no_net_moment"])
+    u2,e2 = u.get_mean_field_hamiltonian(return_total_energy=True,**kw)
+    h3,e3 = hs.get_mean_field_hamiltonian(return_total_energy=True,
+            integration="ed",**kw)
+    assert abs(e2-e3)<1e-8
+    assert same_state(u2,h3,k=(0.21,0.,0.))<1e-7

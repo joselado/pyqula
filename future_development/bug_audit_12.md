@@ -1797,14 +1797,20 @@ What each repair measured after the change:
   1.3e-10, where it missed by 1.9e-3, in Vinteraction, hubbard, VJinteraction (dense, sparse
   storage, collinear) and the jax fixed-point loop. Vinteraction_kpm at npol=400 misses by
   1.7e-9, where it missed by 1.9e-3. VJinteraction with KPM misses by 5e-7 (dense) and 1e-6
-  (sparse), which is its floor: a uniform U gives 9e-7 and 4e-7. The open chain with U=2 and J1=0.4
-  misses by 5e-9, where it missed by 5.8e-4. Also repaired: a Nambu chain with a pairing in h0
+  (sparse), which is its floor: a uniform U gives 9e-7 and 4e-7. The open 6-site chain with U=2 and J1=0.4,
+  a Rashba coupling of 0.3 and an exchange field (0.2,0.1,0.6) at filling 5/12, misses by 5e-9,
+  where it missed by 5.8e-4. With a field of 0.5 along z alone the same U and J missed by only
+  7.2e-6 on 131ee39e, so the size of the miss depends on the case. Also repaired: a Nambu chain with a pairing in h0
   (4e-3 to 3e-10), SzSz and SxSx with J1=0.8 on the open chain (7.5e-5 to 1.3e-10), and the
   ultracell, which equals the supercell "ed" to 1e-12 (2.2e-4 to 3e-11). A uniform U and the 6-site
   ring give the same converged Hamiltonian as before to 2e-15. The engines that compute only the
   entries the mean field reads (the sparse engine, the dense KPM, qtci) now compute the onsite spin
   block of every site when the projection is on. Without it, a U that vanishes on one site of the
-  ultracell missed by 7.6e-4. The qtci route was not run with the projection.
+  ultracell missed by 7.6e-4, and `test_ultracell_meanfield.py` now holds the ultracell to the
+  supercell "ed" with U zero on two of four sites (its energy was 9e-2 off on 131ee39e). The qtci
+  route equals the triangle route to 2e-15 with the projection, in the reviewer's run. With
+  `onsite_blocks` forced off there the case moved by only 8e-11, so that run does not show whether
+  qtci needs the switch.
 - Fixed in cb214ecc: `ribbon.hamiltonian_ribbon` dropped the hoppings across the ribbon but not
   the matching cells of `h.V`; `bsetk/interaction.bare_interaction` now refuses an interaction
   whose shape is not that of the Hamiltonian, and reads a sparse `h.V` densely, which covers the

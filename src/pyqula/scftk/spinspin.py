@@ -139,9 +139,10 @@ def SzSz(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, constraints=[], callback_mf=None,
     removed from the density matrix before the mean field is built, which
     matters when the sum of J over the neighbours changes from site to
     site (an open chain, a flake), see densitydensity.get_dc_energy_mf.
-    For J1=0.8 on an open 6-site chain in a Zeeman field of 0.5 the
-    Hellmann-Feynman slope missed by 7.5e-5 when only the mean field was
-    projected, and misses by 1e-10 now, in SzSz and in SxSx."""
+    For J1=0.8 on an open 6-site chain at half filling, in an exchange
+    field of 0.5 along the axis of the coupling, the Hellmann-Feynman slope
+    missed by 7.5e-5 when only the mean field was projected, and misses by
+    1e-10 now, in SzSz and in SxSx."""
     from .densitydensity import densitydensity
     if not h.has_spin: return NotImplemented # only for spinful systems
     h = h.get_multicell().get_dense()

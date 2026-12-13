@@ -645,8 +645,10 @@ def get_dc_energy_mf(mf,dm,has_eh=False):
     was projected, the converged state was the stationary point of no
     functional, and this energy failed Hellmann-Feynman by 1.9e-3 for a U
     that changes from site to site on a 6-site chain in a Zeeman field of
-    1, and by 5.8e-4 for U=2 with J1=0.4 on an open 6-site chain. Now the
-    two miss by 1e-10 and 5e-9, the size of the finite difference. For
+    1, and by 5.8e-4 for U=2 with J1=0.4 on an open 6-site chain with a
+    Rashba coupling of 0.3 and an exchange field (0.2,0.1,0.6), at filling
+    5/12. Now the two miss by 1e-10 and 5e-9, the size of the finite
+    difference. For
     the full decoupling it equals get_dc_energy (plus
     superscf.get_dc_energy_anomalous for a Nambu dm).
 
