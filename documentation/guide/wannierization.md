@@ -214,9 +214,10 @@ top of the valence band of graphene (blue), from $-3$ at $\Gamma$ to $-1$ at
 M. Above $E=-1$ it leaves the valence band. Near K and K' it does not follow
 the kink of the Dirac cone; it goes smoothly through a maximum close to
 $E=0$ instead. This smooth band is what makes the Wannier function
-localized. With these keywords the call also prints a warning, because the
-minimization of $\Omega_I$ is not converged after the default 200
-iterations; the frozen window is reproduced anyway.
+localized. With these keywords the minimization of $\Omega_I$ converges
+within the default 200 iterations, so the call prints no warning. With
+`dis_num_iter=150` it stops just before convergence and warns; the frozen
+window is reproduced in both cases.
 
 ??? example "Code of this figure (documentation/figures/wannier_disentangle.py)"
 

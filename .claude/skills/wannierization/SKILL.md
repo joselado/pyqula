@@ -58,6 +58,12 @@ Passing `num_wann=` smaller than the selected range, together with the `dis_win_
 `dis_win_max`, `dis_froz_min` and `dis_froz_max` window keywords, turns on
 Souza-Marzari-Vanderbilt disentanglement, which the bundled port already implements.
 
+In 1D and 2D the b-vectors of the padded non-periodic directions carry zero weight
+(`_drop_padded_self_neighbours`, 6bb88ed4) and the centres along those directions come
+from the Wannier functions (e7e8e784); do not undo either, since with that weight the
+disentanglement needed 2000 to 4800 iterations instead of 60 to 200, and centres set to
+zero put the orbitals of the returned Hamiltonian at the wrong positions.
+
 Outside a frozen window the reproduction is of the *optimal subspace* rather than exact.
 That is the correct behaviour and what the tests assert -- do not treat it as a bug to fix.
 

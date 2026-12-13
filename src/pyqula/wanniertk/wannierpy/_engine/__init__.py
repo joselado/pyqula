@@ -164,10 +164,12 @@ def wannier_run(
                           f"dis_num_iter={params.dis_num_iter} iterations (relative change "
                           f"of Omega_I {dis_change:.1e}, above dis_conv_tol="
                           f"{params.dis_conv_tol:g}); the frozen states are still reproduced "
-                          "exactly. Pass a larger dis_num_iter for a converged subspace, "
-                          "which can take thousands of iterations at "
-                          f"dis_mix_ratio={params.dis_mix_ratio:g}; dis_mix_ratio=1.0 "
-                          "often converges in fewer but can be unstable")
+                          "exactly. Pass a larger dis_num_iter for a converged subspace; "
+                          "the two-site chain and the one-orbital graphene of the pyqula "
+                          "tests converge in 60 to 200 "
+                          "iterations at dis_mix_ratio=0.5 (this run: "
+                          f"{params.dis_mix_ratio:g}), and dis_mix_ratio=1.0 often "
+                          "converges in fewer but can be unstable")
     else:
         u_matrix, M_wann_gauge = overlap_project(A_matrix, M_matrix, kmesh.nnlist, sym=sym)
         u_matrix_opt = np.tile(np.eye(num_wann, dtype=complex)[:, :, None], (1, 1, num_kpts))
