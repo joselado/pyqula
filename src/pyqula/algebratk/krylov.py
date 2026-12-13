@@ -12,7 +12,7 @@ used (1e-5 and 1e-8) it returned the wrong set of levels on spinful
 supercells at symmetric k-points in every start vector tried, levels further
 from the shift in the place of the missing copies, with no error.
 ARPACK at its machine precision (tol=0) with a Krylov space of 4k vectors
-was right in every case measured (future_development/krylov_eigensolver.md,
+(and at least 20) was right in every case measured (future_development/krylov_eigensolver.md,
 measurement 1), so those settings are fixed here and a caller's own
 tolerance is not passed down.
 
@@ -61,6 +61,27 @@ check_maxrestart = 200
 # instead of 32 to 192 (krylov_eigensolver.md, stage 1)
 check_early_end = True
 arpack_maxiter = 10000 # at least, ARPACK's own default is 10n
+# the fewest vectors of the Krylov space of ARPACK, scipy's own floor (its
+# choose_ncv is max(2k+1,20)). With 4k alone a single state got a space of
+# 4 vectors, and on a level split into six copies 3e-8 apart (the honeycomb
+# 3x3 supercell 1e-9 away from Gamma) ARPACK did not converge in 10000
+# iterations; with 6 vectors or more it took 20 to 30 solves
+arpack_minncv = 20
+# restarts of ARPACK before the request is doubled, and the most doublings.
+# k that cuts a level split into close copies (a k-point 1e-9 away from a
+# point of symmetry) leaves ARPACK at its machine precision without
+# convergence, or converging after thousands of restarts, whatever the size
+# of its Krylov space; with the whole group of copies inside the request it
+# converges in tens. A healthy solve took about 1 to 10 restarts, and the
+# slowest one measured that converged with k alone about 80
+arpack_budget = 300
+arpack_doublings = 3
+
+
+def _ncv(n,k):
+    """The size of the Krylov space of ARPACK for k states of a matrix of
+    dimension n: 4k, and at least arpack_minncv (eigs needs k+1<ncv<=n)"""
+    return min(n,max(4*k,2*k+1,arpack_minncv))
 
 
 def set_check(value=True):
@@ -118,14 +139,16 @@ def _dense(m,k,sel,sigma,v0=None):
     return es,vs
 
 
-def _arpack(m,k,sel,sigma,v0=None,lu=None):
+def _arpack(m,k,sel,sigma,v0=None,lu=None,maxiter=None):
     """ARPACK at its machine precision with a Krylov space of 4k vectors;
-    in shift-invert mode it gets the solve with the factorization lu"""
+    in shift-invert mode it gets the solve with the factorization lu.
+    maxiter is the number of restarts, by default the larger of
+    arpack_maxiter and 10n"""
     from .. import algebra
     n = m.shape[0]
-    ncv = min(n,max(4*k,2*k+1)) # ARPACK's eigs needs k+1<ncv<=n
-    kw = dict(k=k,which=sel.arpack,tol=0,ncv=ncv,v0=v0,
-            maxiter=max(arpack_maxiter,10*n))
+    ncv = _ncv(n,k)
+    if maxiter is None: maxiter = max(arpack_maxiter,10*n)
+    kw = dict(k=k,which=sel.arpack,tol=0,ncv=ncv,v0=v0,maxiter=maxiter)
     if sel.shift: # the solve with our own factorization
         kw["sigma"] = lu.sigma
         kw["OPinv"] = slg.LinearOperator((n,n),matvec=lu.solve,
@@ -273,6 +296,55 @@ def _leading_outside(op,L,n,dtype,score,stop,small,seed,bounded=None,
     return out(th[0],napply,"unconverged",X)
 
 
+# the states just across the shift that the check of a one-sided selection
+# takes out first (see _near_across): those whose 1/(e-sigma) is more than
+# across_ratio times that of the k-th state, which makes the rounding of the
+# solve along them, eps times their 1/(e-sigma), a thousandth of the margin
+across_ratio = 1e-3*check_tol/np.finfo(float).eps
+across_block = 2 # vectors of the random block of one round
+across_steps = 4 # block steps of one round
+across_rounds = 8
+across_residual = 1e-3 # relative residual of a state taken out
+
+
+def _near_across(op,L,n,dtype,unwanted,big,seed):
+    """Orthonormal columns, orthogonal to the orthonormal L, spanning the
+    states that op (the shift-invert solve) maps to theta=1/(e-sigma) with
+    unwanted(theta) and |theta|>big: the states on the side of the shift that
+    is not asked for, and so close to it that the rounding of the solve
+    along them is not small against the margin of the check. Each round is
+    a few block steps from a random block outside L and the states taken
+    out so far, and the rounds stop at the first that takes out none.
+    Returns the columns and the number of solves"""
+    rng = np.random.RandomState(seed)
+    U = np.zeros((n,0),dtype=dtype)
+    napply = 0
+    for _ in range(across_rounds):
+        B = np.hstack([L,U])
+        nout = n-B.shape[1]
+        if nout<=0: break
+        x = rng.randn(n,min(across_block,nout))
+        if np.issubdtype(dtype,np.complexfloating):
+            x = x+1j*rng.randn(*x.shape)
+        V = _orthogonalize(x,[B])
+        Q = np.zeros((n,0),dtype=dtype) ; AQ = np.zeros((n,0),dtype=dtype)
+        for step in range(across_steps):
+            if V.shape[1]==0: break
+            AV = op(V) ; napply += V.shape[1]
+            AV = AV - _along(B,AV)
+            Q = np.hstack([Q,V]) ; AQ = np.hstack([AQ,AV])
+            V = _orthogonalize(AV,[B,Q])
+        if Q.shape[1]==0: break
+        T = np.conjugate(np.conjugate(AQ.T)@Q).T # Q^dagger AQ
+        th,S = dlg.eigh((T+np.conjugate(T.T))/2.)
+        X = Q@S
+        res = np.linalg.norm(AQ@S-X*th[None,:],axis=0)
+        out = (np.abs(th)>big)&unwanted(th)&(res<=across_residual*np.abs(th))
+        if not np.any(out): break
+        U = np.hstack([U,_orthogonalize(X[:,out],[L,U])])
+    return U,napply
+
+
 def _missing_state(m,es,vs,k,sel,sigma,lu,scale,seed):
     """The energy of a state outside vs that is wanted before the k-th
     state of es, or None if the check finds none"""
@@ -303,13 +375,26 @@ def _missing_state(m,es,vs,k,sel,sigma,lu,scale,seed):
         margin = check_tol*scale
         small = lambda r,th: r<=margin
     stop = lambda th: key(np.array([energy(th)]))[0] > key(np.array([ek]))[0]+margin
+    if not sel.shift: thk = ek
+    elif ek!=lu.sigma: thk = 1./(ek-lu.sigma)
+    else: thk = np.inf # a level on the shift: no early end
     bounded = None
     if check_early_end: # the leading Ritz value, plus its residual, is
         # already behind the k-th state returned
-        if not sel.shift: thk = ek
-        elif ek!=lu.sigma: thk = 1./(ek-lu.sigma)
-        else: thk = np.inf # a level on the shift: no early end
         bounded = lambda r,th: score(th)+r < score(thk)-check_tol*np.abs(thk)
+    if sel.shift and _name(sel)!="nearest" and np.isfinite(thk):
+        # a state just across the shift, on the side not asked for, is not
+        # among vs, and its theta (5e9 for a state 2e-10 below the shift of
+        # "above") gives the solve a rounding of eps times that along it,
+        # the size of the margin. The check then did not converge in its
+        # 200 restarts and warned (1e-13 to 3e-10 of the shift, on the
+        # honeycomb 3x3 metal), so it runs outside those states too. They
+        # are not wanted, so taking them out cannot hide a missed one
+        unwanted = (lambda t: t<0.) if _name(sel)=="above" else (lambda t: t>0.)
+        U,nacross = _near_across(op,vs,m.shape[0],vs.dtype,unwanted,
+                across_ratio*np.abs(thk),seed)
+        _stats["check_applies"] += nacross
+        if U.shape[1]>0: vs = np.hstack([vs,U])
     th,napply,status = _leading_outside(op,vs,m.shape[0],vs.dtype,score,stop,
             small,seed,bounded=bounded)
     _stats["check_applies"] += napply
@@ -328,7 +413,7 @@ def _name(sel):
 
 
 # counters for the measurements of the record, not used by the code
-_stats = {"check_applies":0,"resolves":0,"block_applies":0,
+_stats = {"check_applies":0,"resolves":0,"enlarged":0,"block_applies":0,
         "block_probes_found":0,"block_residual":0.}
 
 
@@ -984,9 +1069,30 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
         es,vs = _block(m,k,sel,sigma,v0=v0,lu=lu,check=check)
         es,vs = _select(es,vs,k,sel,sigma,scale)
         return (es,vs) if return_eigenvectors else es
-    def solve(kk): # ARPACK, or every state when kk is too many for it
-        if kk>=n-1: return _dense(m,kk,sel,sigma)
-        return _arpack(m,kk,sel,sigma,v0=v0,lu=lu)
+    def solve(kk):
+        """ARPACK for kk states, or every state when kk is too many for it.
+        ARPACK that does not converge in arpack_budget restarts gets twice
+        the states, up to arpack_doublings times, the last time with its
+        full number of restarts; the states beyond kk are dropped later by
+        the selection"""
+        for doubling in range(arpack_doublings+1):
+            if kk>=n-1: return _dense(m,kk,sel,sigma)
+            last = doubling==arpack_doublings
+            try:
+                return _arpack(m,kk,sel,sigma,v0=v0,lu=lu,
+                        maxiter=None if last else arpack_budget)
+            except slg.ArpackNoConvergence as error:
+                if last:
+                    raise PartialDiagonalizationError("ARPACK did not "
+                        "converge for a partial diagonalization ("+which
+                        +(", sigma="+str(sigma0) if sel.shift else "")
+                        +", k="+str(k)+"), also with "+str(kk)+" states "
+                        "requested; a degenerate level split into many "
+                        "close copies is cut by k, so ask for every copy "
+                        "of it, or use solver='dense' if the matrix is "
+                        "small enough") from error
+                _stats["enlarged"] += 1
+                kk = 2*kk
     es,vs = solve(k)
     if check:
         missed = _missing_state(m,es,vs,k,sel,sigma,lu,scale,seed=1)
@@ -1017,5 +1123,5 @@ def eigs(m,k,sigma=None,which="LM",return_eigenvectors=True):
                 +" states for a matrix of dimension "+str(n)+", got k="+str(k))
     v0 = np.random.RandomState(0).randn(n)
     return slg.eigs(m,k=k,sigma=sigma,which=which,tol=0,
-            ncv=min(n,max(4*k,2*k+1)),v0=v0,maxiter=max(arpack_maxiter,10*n),
+            ncv=_ncv(n,k),v0=v0,maxiter=max(arpack_maxiter,10*n),
             return_eigenvectors=return_eigenvectors)

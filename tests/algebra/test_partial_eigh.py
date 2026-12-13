@@ -7,6 +7,8 @@ The matrices are spinful supercells with an onsite shift of 0.37, so that
 the shift is on no level and no two levels tie at the same distance from
 it; the reference is the dense diagonalization of the same matrix."""
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.sparse import csc_matrix
@@ -99,6 +101,41 @@ def test_a_shift_on_a_level_up_to_rounding():
         e = algebra.partial_eigh(m, k, sigma=0.3, which="below",
                                  solver="arpack", return_eigenvectors=False)
         assert np.allclose(e, reference(m, k, "below", 0.3 + 1e-6), atol=1e-8)
+
+
+def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
+    """Near a point of symmetry a level splits into copies 1e-8 apart. With
+    k cutting the copies, ARPACK at its machine precision did not converge
+    in 10000 restarts: six copies of the metallic honeycomb 3x3 supercell
+    (a Krylov space of 4 vectors for one state), and thirty of the
+    triangular 6x6 supercell (also with a space of 20 vectors). With a
+    level just below the shift of "above", 1e-11 to 1e-10 away, the
+    rounding of the solve along it was the size of the margin of the
+    check, which then did not converge and warned. The states are those
+    of the dense diagonalization, with no warning, from the ARPACK path"""
+    g = geometry.honeycomb_lattice().get_supercell(3)
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_onsite(0.3)  # a metal
+    metal = h.get_hk_gen()
+    g = geometry.triangular_lattice().get_supercell(6)
+    tri = g.get_hamiltonian(has_spin=True).get_hk_gen()
+    cases = [(csc_matrix(metal([1e-9, 0., 0.])), 1, -0.9, "nearest"),
+             (csc_matrix(tri([1e-9, 2e-9, 0.])), 1, -1.97, "nearest")]
+    m = csc_matrix(metal([0.08, 0.08, 0.]))
+    e0 = min(np.linalg.eigvalsh(m.toarray()), key=abs)
+    for d in (2e-11, 5e-11, 1e-10, 2e-10):  # a level d below zero
+        cases.append((csc_matrix(m - (e0 + d) * np.identity(m.shape[0])),
+                      4, 0., "above"))
+    for (m, k, sigma, which) in cases:
+        ref = algebra.partial_eigh(m, k, sigma=sigma, which=which,
+                                   solver="dense", return_eigenvectors=False)
+        applies = krylov._stats["check_applies"]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            e = algebra.partial_eigh(m, k, sigma=sigma, which=which,
+                                     return_eigenvectors=False)
+        assert krylov._stats["check_applies"] > applies  # ARPACK and check
+        assert np.allclose(e, ref, atol=1e-10, rtol=0.)
 
 
 def test_eigs_returns_the_nearest_levels_with_a_loss():
