@@ -76,8 +76,12 @@ def test_a_zero_dimensional_island_with_v1_is_not_site_local():
     assert not spinchi._is_site_local(h)
     kw = dict(energies=np.linspace(0., 1., 5), delta=0.05, nk=1)
     _, chi = h.get_spinchi_full(**kw)
-    _, ref = pair_chi_rpa(h, T=h.temperature, q=[0., 0., 0.], **kw)
+    # the loop held its filling, so the response of the island holds the
+    # number of electrons, on the pair route as on the site route
+    _, ref = pair_chi_rpa(h, T=h.temperature, q=[0., 0., 0.],
+                          fixed_number=True, **kw)
     _, bare = h.get_spinchi_full(RPA=False, **kw)
+    assert h.holds_filling
     assert np.max(np.abs(chi - ref)) < 1e-12
     assert np.max(np.abs(chi - np.array(bare))) > 1e-2  # dressed, not bare
 

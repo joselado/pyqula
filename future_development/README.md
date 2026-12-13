@@ -109,8 +109,10 @@ already reached once.
   Open: the negative-frequency grid of the pair basis, for the maintainer to confirm.
 - [`nambu_generalized_rpa.md`](nambu_generalized_rpa.md): the dressed response of an onsite
   $U$ in the channels of its mean field, the charge and the spin together, and the onsite
-  pairing of a superconductor. Built, the normal state included. Open: the pole finders on a
-  superconductor (refused), bonds, half filling, the spin kernels of the magnon Chern numbers.
+  pairing of a superconductor. Built, the normal state included, and the response of a loop
+  that held its filling (the number of electrons is held at q=0). Open: the pole finders on a
+  superconductor (refused), bonds, half filling, the spin kernels of the magnon Chern numbers,
+  a filling per site.
 - [`kpm_excitonic_optics.md`](kpm_excitonic_optics.md): the Chebyshev resolvent of the excitonic
   optics, `method="kpm"`. Built. Open: non-Tamm-Dancoff absorption, position on the device.
 - [`second_harmonic_generation.md`](second_harmonic_generation.md): the SHG conductivity in the

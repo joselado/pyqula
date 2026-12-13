@@ -1359,6 +1359,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set after the loop at a held filling
+    h1.holds_filling = None # set after the loop too
     # union of the three exchange channels' bond directions (+ vd's, if
     # given): in general the neighbor-shell hopping-dict builder could
     # prune a channel's key set differently depending on which of its J's
@@ -2016,6 +2017,10 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         scf.fermi_held = bdg_fermi.held # what held its offset, if any
         scf.shell = bdg_fermi.shell # its fill, fired, mu and correction
 
+    # whether the loop held one filling or ran at a given chemical
+    # potential, for the dressed responses (chitk.channelchi.holds_number);
+    # with or without Nambu, and at T=0 too. A filling per site is neither
+    scf.hamiltonian.holds_filling = None if array_filling else (mu is None)
     if mu is None and not array_filling and not has_eh and not use_ultracell \
             and T is not None and T > 0.:
         # the filling the loop held, read back by the readouts

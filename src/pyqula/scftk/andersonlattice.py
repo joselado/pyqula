@@ -470,6 +470,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     h1 = h0.get_dense()
     h1.nk, h1.temperature = nk, T
     h1.filling = h1.filling_nk = None
+    h1.holds_filling = None # this loop has its own responses
     norb = h1.intra.shape[0]
     forb = np.array([[2*fi, 2*fi+1] for fi in fsites], dtype=int)
     # the hoppings of the f orbitals, those of the Hamiltonian and the

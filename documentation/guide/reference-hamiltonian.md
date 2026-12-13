@@ -846,9 +846,13 @@ for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. With a
 Hubbard $U$ the spin is dressed together with the charge, four operators
 per site, and for a Nambu Hamiltonian also with the onsite pairing, six
 operators per site. The spin block is returned. This is
-the derivative of the self-consistent state at a fixed chemical potential;
-at $\mathbf q=0$ a calculation at a fixed filling gives
-$\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$. A Nambu Hamiltonian with an
+the derivative of the mean-field calculation that gave `h`. A calculation
+with `fermi=` gives the response at a fixed chemical potential. A
+calculation at a fixed filling, the default, gives the same for
+$\mathbf q\neq0$, and at $\mathbf q=0$ the response with the number of
+electrons held, $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ (see
+[Spin response and magnons](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
+A Nambu Hamiltonian with an
 interaction between sites raises `NotImplementedError`.
 
 ## h.get_rpa_kernel_poles()
@@ -1077,7 +1081,12 @@ For a Nambu Hamiltonian the onsite pairing enters too, six operators per
 site (see
 [Spin response and magnons](spin-response.md#charge-and-spin-response-of-a-superconductor)).
 For a superconductor this response conserves the charge, and `V1`, `V2`,
-`V3` or `Vr` raise `NotImplementedError`.
+`V3` or `Vr` raise `NotImplementedError`. For an `h` from a mean-field
+calculation at a fixed filling, the default, the total charge does not
+respond at $\mathbf q=0$: the result is zero for one site per cell (see
+[Spin response and magnons](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
+The compressibility needs a calculation with `fermi=`, or a small
+$\mathbf q$.
 
 ## h.get_plasmon_bands()
 Compute the plasmon bands, the poles of the RPA charge response along a

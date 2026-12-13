@@ -696,6 +696,14 @@ class Hamiltonian():
         # other Hamiltonian
         self.filling = None
         self.filling_nk = None
+        # what the mean-field loop that made this Hamiltonian held: True
+        # for one filling (the loop searched its chemical potential),
+        # False for a given chemical potential (fermi=), None for a
+        # Hamiltonian from no loop and for a loop that holds something
+        # else (a filling per site, the Kondo and the Anderson lattice).
+        # The dressed responses of a state that held its filling hold the
+        # number of electrons too, see chitk.channelchi.holds_number
+        self.holds_filling = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
         self.hopping_dict = {} # hopping dictonary

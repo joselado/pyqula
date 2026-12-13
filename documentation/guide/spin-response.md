@@ -140,9 +140,11 @@ $$
 
 with $\chi_0$ the bare response of the four operators and $V$ the second
 derivative of the energy above. So $\chi$ is the derivative of the
-self-consistent state with respect to a field, at a fixed chemical
-potential. `h.get_spinchi_full()` returns its spin block and
-`h.get_densitychi_RPA()` its charge block.
+self-consistent state with respect to a field. `h.get_spinchi_full()`
+returns its spin block and `h.get_densitychi_RPA()` its charge block. The
+example below keeps the chemical potential fixed, with `fermi=0.`; a
+calculation that keeps the filling is in
+[Fixed filling or fixed chemical potential](#fixed-filling-or-fixed-chemical-potential).
 
 In a non-magnetic state $\chi_0$ has no element between the charge and the
 spin. The same holds for a magnet at half filling with particle-hole
@@ -183,9 +185,10 @@ magnons do not change.
 - T: the temperature is the one of the mean-field calculation
 - nk: the k-mesh of the response, 60 when not given. The response is the
   derivative of the mean-field calculation when the two use the same `nk`
-- fermi=0.: the response is at a fixed chemical potential. A calculation at a
-  fixed filling gives at $q=0$
-  $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ instead
+- fermi=0.: the calculation keeps the chemical potential fixed, and the
+  response does the same. A calculation at a fixed filling gives another
+  response at $q=0$ (see
+  [Fixed filling or fixed chemical potential](#fixed-filling-or-fixed-chemical-potential))
 
 A Hamiltonian that is the same for the two spins keeps the series of the
 spin alone, which gives the same numbers there. For the other
@@ -197,6 +200,69 @@ An interaction between different sites is treated in the pair basis (see
 more operators (see
 [Charge and spin response of a superconductor](#charge-and-spin-response-of-a-superconductor)).
 See `examples/1d/ferromagnet_charge_spin_response` for a runnable version.
+
+### Fixed filling or fixed chemical potential
+
+A mean-field calculation keeps one of two things fixed. With `filling=`,
+the default, it keeps the number of electrons and finds the chemical
+potential at every step. With `fermi=` it keeps the chemical potential, and
+the number of electrons is free. The response is the derivative of the
+calculation that gave `h`, so it follows this choice.
+
+The two responses differ only for a uniform field, $q=0$. With a fixed
+chemical potential a uniform field can change the number of electrons. With
+a fixed filling it cannot: the chemical potential moves with the field, by
+the amount that keeps the total charge $N$ constant. The response is then
+
+$$
+\chi^{N}_{ab} = \chi_{ab} - \frac{\chi_{aN}\,\chi_{Nb}}{\chi_{NN}} ,
+$$
+
+with $\chi$ the response at a fixed chemical potential and $N$ the sum of
+the charge over the sites of the cell. For $q\neq0$ the field changes sign
+in space, so it moves charge from one region to another and does not change
+the total. There the two calculations give the same response. We take the
+ferromagnetic chain of the example above, now at a fixed filling:
+
+```python
+import numpy as np
+from pyqula import geometry
+g = geometry.chain()
+h = g.get_hamiltonian(has_spin=True)
+h = h.get_mean_field_hamiltonian(U=4.0,mf="ferro",nk=100,T=0.1,
+                                 filling=0.17,tol=1e-10) # the filling is held
+(es,chi0) = h.get_spinchi_full(q=[0.,0.,0.],energies=[0.],
+                               nk=100,delta=1e-9) # uniform field
+(es,chi1) = h.get_spinchi_full(q=[0.01,0.,0.],energies=[0.],
+                               nk=100,delta=1e-9) # slowly varying field
+(es,chin) = h.get_densitychi_RPA(q=[0.,0.,0.],energies=[0.],
+                                 nk=100,delta=1e-9) # charge
+```
+
+`chi0[0][2,2]` is $-0.0431$: this is the change of the magnetization in a
+calculation at the same filling with a small uniform Zeeman field.
+`chi1[0][2,2]`, at $q=0.01$, is $-0.0791$, and the same state from a
+calculation with `fermi=` gives $-0.0793$ at $q=0$. So in a metal, and in a
+magnet away from half filling, $q=0$ is a separate point of a q-path.
+`chin[0][0,0]` is zero: with one site per cell the total charge cannot
+respond. At $q=0.01$ it is $-0.1878$. With several sites per cell the
+charge response at $q=0$ is the charge that moves between the sites.
+
+What changes for a calculation at a fixed filling is then
+
+- the longitudinal spin response at $q=0$ of a magnet away from half
+  filling, as in the example
+- the charge response at $q=0$ of any metal. For the compressibility
+  $\partial n/\partial\mu$ use a calculation with `fermi=`, or a small $q$
+- a finite system with a level at the Fermi energy. With a fixed chemical
+  potential the occupation of this level is free, which gives a response
+  that grows as $1/T$. With a fixed filling this term is not there
+
+An insulator at low temperature has no such term, and its response is the
+same in the two cases. At a finite frequency the difference between the
+two decreases as `delta`$/\omega$. The bare response (`RPA=False`),
+`h.get_magnon_bands()` and `h.get_plasmon_bands()` always use the fixed
+chemical potential.
 
 ### Precision on a GPU
 
@@ -1029,8 +1095,8 @@ $$
 with $\chi_0$ the bare response of the six operators and $V$ in the order
 $(n,S_x,S_y,S_z,P_x,P_y)$ on every site. $V$ is the second derivative of the
 mean-field energy $U\,[n^2/4 - \mathbf S^2 + (P_x^2+P_y^2)/4]$. So $\chi$ is the
-derivative of the self-consistent state with respect to a field, at a fixed
-chemical potential. `h.get_densitychi_RPA()` returns its charge block and
+derivative of the self-consistent state with respect to a field, here at a
+fixed chemical potential (`fermi=0.`). `h.get_densitychi_RPA()` returns its charge block and
 `h.get_spinchi_full()` its spin block. The static charge response at $q=0$ is
 the compressibility $\partial n/\partial\mu$, and the static spin response
 is the spin susceptibility that the Knight shift measures.
@@ -1073,9 +1139,12 @@ pairing at finite $q$. The same two calls account for this.
 - T: the temperature is the one of the mean-field calculation
 - nk: the k-mesh of the mean-field calculation when `nk` is not given. The
   charge is conserved only on that k-mesh
-- fermi=0.: the response is at a fixed chemical potential. A calculation at a
-  fixed filling gives at $q=0$
-  $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ instead
+- fermi=0.: the calculation keeps the chemical potential fixed, and the
+  response does the same. A superconductor from a calculation at a fixed
+  filling holds the number of electrons in its static response at $q=0$,
+  $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$, so its compressibility there
+  is zero (see
+  [Fixed filling or fixed chemical potential](#fixed-filling-or-fixed-chemical-potential))
 - delta: at $q=0$ the value at $\omega=0$ is the static response for any
   `delta`. A static response at small $q$ needs `delta` far below the energy
   of the phase mode at that $q$

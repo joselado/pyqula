@@ -169,9 +169,19 @@ def _pair_route_response(H,ops,opsB,**kwargs):
     points of the k-mesh, i.e. the local one. Each q is dressed on its own
     before the average, which is the RPA of the local response; the site
     basis does the same (chitk.rpa._local_rpa_response), and where its
-    vertex is exact the two local responses agree to 3e-13."""
-    from .pairchi import pair_chi_rpa
+    vertex is exact the two local responses agree to 3e-13.
+
+    The ensemble is the one of the loop, as on the site basis: for a loop
+    that held its filling the number of electrons is held at the uniform
+    point (pair_chi_rpa with fixed_number)."""
+    from . import pairchi, channelchi
     kw = _pair_route_kwargs(H,kwargs)
+    # a loop that held its filling: the number of electrons is held at the
+    # uniform point, as on the site basis (channelchi.fixed_number)
+    held = channelchi.holds_number(H)
+    def pair_chi_rpa(H,q=None,**kws):
+        return pairchi.pair_chi_rpa(H,q=q,fixed_number=held
+                and channelchi.is_uniform(H,q),**kws)
     q = kwargs.get("q",None)
     if q is not None:
         return pair_chi_rpa(H,q=q,ops=ops,opsB=opsB,**kw)
@@ -548,14 +558,21 @@ def spinchi_full(H,RPA=True,**kwargs):
     charge in any magnetized state away from particle-hole symmetry, and
     with the pairing in a magnetized superconductor, the spin with the
     pairing at finite q in a triplet one. The result is the derivative of
-    the mean-field loop at fixed chemical potential, at the temperature
-    and the occupations of the loop; see chitk.channelchi.dressed_response
-    for the static point q=0, w=0 of a superconductor, the loop at fixed
-    filling and the cost, 16/9 of the response of the spin alone for a
+    the mean-field loop, at the temperature and the occupations of the
+    loop and in its ensemble: a loop that held its filling
+    (h.holds_filling, the default of a mean-field calculation) gives at
+    q=0, and for a 0D Hamiltonian, the response with the number of
+    electrons held, and a loop at fermi= the one at fixed chemical
+    potential; at q != 0 the two are the same. See
+    chitk.channelchi.dressed_response for this, for the static point q=0,
+    w=0 of a superconductor and for the cost, 16/9 of the response of the spin alone for a
     large cell and 4 times with Nambu. For a superconductor nk is the
     k-mesh of the loop when it is not given, since the zero mode of the
     phase holds on that mesh only (chitk.channelchi.loop_kwargs); a normal
     state takes the default nk.
+
+    RPA=False is the bare response, which reads nothing from the loop:
+    T=delta, and the fixed chemical potential at every q.
 
     Three cases keep the vertex of the spin alone
     (chitk.channelchi.takes_channels): a Hamiltonian without Nambu spinor
@@ -655,6 +672,10 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     q-points can have different numbers of poles, so all three are
     returned as flat 1D arrays -- ready for a scatter-style dispersion
     plot -- rather than a ragged per-q array.
+
+    The kernel of the scan is the one at a fixed chemical potential at
+    every q, q=0 included, also for a loop that held its filling
+    (chitk.channelchi.kernel_poles).
 
     A superconducting Nambu Hamiltonian is refused
     (chitk.channelchi.refuse_pole_scan): its collective modes are the

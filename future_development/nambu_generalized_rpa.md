@@ -253,10 +253,11 @@ set by hand is one and a gap of $5\times10^{-5}$ is not.
   finders run on the kernel of the six channels. This replaced, on the same day, the first
   build, where such a state had `U=None` as no interaction and the temperature $\delta$ for
   the charge, so that the default charge response jumped at the critical temperature.
-- The response is the one at a fixed chemical potential, the limit $q\to0$ of the response at
-  finite $q$. A loop at a fixed filling gives at $q=0$
-  $\chi_{ab} - \chi_{an}\chi_{nb}/\chi_{nn}$, measured to $3\times10^{-9}$. The entry points do
-  not apply this formula; the docstrings and the guide state it.
+- The response is the one of the ensemble of the loop, since the build of "The loop that
+  held its filling" at the end of this record. A loop at `fermi=` gives the response at a
+  fixed chemical potential, the limit $q\to0$ of the response at finite $q$. A loop at a
+  fixed filling gives at $q=0$ $\chi_{ab} - \chi_{an}\chi_{nb}/\chi_{nn}$, measured to
+  $3\times10^{-9}$, and a superconductor takes it at its static point.
 - Refused with `NotImplementedError`, for a superconductor only: `get_magnon_bands`,
   `get_plasmon_bands` and `get_rpa_kernel_poles` (see below), the charge response with `V1`,
   `V2`, `V3` or `Vr`, a recorded interaction between sites, and a recorded exchange channel
@@ -597,7 +598,9 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   loop and by $10^{-7}$ to $5\times10^{-7}$ with occupations recomputed from the energies.
   The dressed bound, $10^{-4}$ of 190636, is 19 against a regular part of about 107, so on
   this state only the bare bound tests the rotation; the island with four electrons keeps the
-  dressed check.
+  dressed check. All of this paragraph is the state of the test before the build of "The loop
+  that held its filling": the entry point now returns 106.42 for this island, and the test
+  asserts that.
 - Moved inside its bound: the island of the same file with four electrons, a magnetized
   insulator away from half filling, whose summed trace goes from 37.820 to 37.464. The pair
   basis gives 37.463622 too, and the whole matrix agrees to $1.6\times10^{-13}$.
@@ -644,15 +647,214 @@ the two spins pays nothing.
 - The default `nk` of `get_densitychi_RPA` on a Nambu Hamiltonian still changes at the
   critical temperature, the mesh of the loop below and 60 above. The response itself is
   continuous when the call gives `nk`.
-- The response of a loop that held the filling. At $q=0$, and at every frequency of a 0D
-  Hamiltonian, such a loop gives $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$, as for the
-  superconductor. The formula is in the docstrings and the guide and is not applied. The
-  second read measured it against the finite difference of a loop at fixed filling, to
-  $1.2\times10^{-7}$: on a doped Rashba ferromagnet the public $zz$ is -0.7452 where that
-  loop gives -0.7332, and $xx$ -0.4068 for -0.3700. The projection is also what removes the
-  Curie term of a level at the Fermi energy filled in part (see the corrected test: 190636 at
-  fixed chemical potential, 106.42 at fixed filling), which `get_iets_ldos` of such an island
-  now has at zero energy. The decision is the maintainer's: a 0D Hamiltonian, or $q=0$, whose
-  loop held the filling could take the projection by default, in the same way as it takes the
-  temperature and the occupations of the loop. The number of the corrected test would then be
-  106.42.
+- The response of a loop that held the filling was not built here. It is built now, see
+  "The loop that held its filling" below.
+
+## The loop that held its filling
+
+Built on 13 December 2026, after the four channels. The maintainer decided the question that
+the section above had left open: for a loop that held the filling, the response projects out
+the number fluctuation, $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$, inherited from the loop as
+the temperature and the occupations are; a periodic $q\neq0$ does not change. The code is
+`channelchi.fixed_number`, `holds_number` and `is_uniform`, and the test is
+`test_loop_at_fixed_filling_holds_the_number` in `tests/chi/test_channel_response.py`.
+
+### The derivation
+
+Let $1$ be the vector that is one on the charge of every site and zero on the other channels,
+the total number $N$ at $q=0$. A loop that holds $N$ answers a field with a shift $\delta\mu$
+of its chemical potential, a field $-\delta\mu$ on $N$. So the change of the channels is
+$\chi_0(\phi-\delta\mu\,1)$, with $\phi$ the field plus the mean field of the change, and
+$\delta\mu$ is what keeps $1\cdot\delta O=0$:
+
+$$
+\chi_0^N = \chi_0 - \frac{(\chi_0 1)(1\chi_0)}{1\chi_0 1} , \qquad
+\chi^N = \chi_0^N\,(1 - V\chi_0^N)^{-1} .
+$$
+
+This is one linear system with the dressing, so $\chi^N$ is identically
+$\chi-(\chi1)(1\chi)/(1\chi1)$ of the dressed $\chi$, for any $V$. The bare form is the one
+that is built, because it is stable: the bare bubble is exact to rounding, and what is
+inverted afterwards has no large entry. The dressed form fails where the dressed matrix has
+huge entries, as on the superconductor at $\omega=0$, where the block of the phase is of
+order $10^{10}$.
+
+At a finite frequency the bare bubble at $q=0$ is $\chi_0(\omega)=R(\omega)+g(\omega)C$, with
+$R$ the pairs of different energy, $C$ the degenerate pairs with the weight $f'$, and
+$g=i\delta/(i\delta-\omega)$ (`chiAB.lindhard_pair`). The term $gC$ is the relaxation of the
+occupations to the equilibrium of the instantaneous field, at the rate $\delta$. This is
+where the ensemble enters: at a fixed chemical potential the occupations relax to
+$f(E-\mu)$, and with $N$ held to $f(E-\mu-\delta\mu(t))$. The total number has no matrix
+element between two different states, so $R1=0$, also with a spin-orbit coupling. The same
+algebra gives $R+g\,[C-(C1)(1C)/(1C1)]$, which is the formula above on $\chi_0(\omega)$, since
+$\chi_01=gC1$. So the plain formula on the bare bubble holds at every frequency and is not
+0/0: numerator and denominator are both proportional to $g$. It is the static response of
+the loop at $\omega=0$, the correction decays as $\delta/\omega$, and $1\cdot\chi^N=0$ exactly.
+This is the response of the relaxation model of the package with the number conserved, the
+construction of Mermin for every channel. It is not the response of a closed system with
+unitary dynamics: at $q=0$ of a collinear magnet $zz$ is $g(\omega)$ times a constant in both
+ensembles, where unitary dynamics gives zero at any finite frequency.
+
+Not taken: projecting only the point $\omega=0$ of a normal state. The Curie term of a level
+at the Fermi energy is a Lorentzian of width $\delta$, and the IETS of the island below at
+$\omega=0.01$ would stay at 66679.
+
+### Where it applies
+
+- At the uniform point: a 0D Hamiltonian, or $q$ zero modulo a reciprocal lattice vector in
+  the periodic directions (`is_uniform`). Only the periodic directions count: on a chain
+  $q=[0,0.3,0]$ is $q=0$. The static rule of the superconductor had the same test on all three
+  components and missed that case; both use the one helper now.
+- The limit $q\to0$ of the response at $q\neq0$ is the fixed-$\mu$ value, since a modulated
+  field moves charge between regions. So $q=0$ is an isolated point of a q-path for a metal
+  and for a magnet away from particle-hole symmetry, as the static point of the
+  superconductor is. This follows from the decision, and it is the number of the loop.
+- The local response dresses each $q$ of the mesh on its own, so its $q=0$ member takes the
+  projection, and for 0D that is the only member.
+- A normal state takes the projection at every frequency. A superconductor takes it at its
+  static point only, after the static rule. At a finite frequency its six channels conserve
+  the charge already, and the bare BdG bubble is not conserving, so its $1\chi_01$ is no
+  measure of a number fluctuation: on the attractive chain it dips to $3\times10^{-4}$ at
+  $\omega=1.4865$, and a projection there would divide a pair field by a charge response of
+  order $\delta$.
+- Nothing is projected when $|1\chi_01|$ is below $10^{-12}$ of the largest entry of
+  $\chi_0$. For a normal state $1C1$ is minus the sum of $|f'|$ and bounds every entry of $C$,
+  so what is skipped is below that fraction too. An insulator at low temperature is such a
+  state, and it does not change.
+
+### The record of the loop
+
+`h.holds_filling`: True for a loop that searched its chemical potential for one filling,
+False for a loop at `fermi=`, None for a Hamiltonian from no loop. Neither of the older
+records could carry this: `h.filling` is not written by the Nambu loop nor by a loop at
+$T=0$, and `h.fermi` is not created at the start and a copy carries a stale one. Every engine
+copies its input, so every engine writes the record, None included: None next to
+`h1.filling = h1.filling_nk = None` in the seven engines (`densitydensity`, `spinspin`,
+`densitydensity_kpm`, `densitydensity_jax`, `vjinteraction_jax`, `kondolattice`,
+`andersonlattice`), and True or False where the chemical potential is known, outside the
+condition on Nambu and on $T>0$ that `h.filling` has. A filling per site (the spinon loop)
+writes None.
+
+Measured: a loop at a filling gives True with `integration="ed"`, `"triangle"` and `"kpm"`,
+at $T=0$, with Nambu, with $V_1$, spinless, and through `meanfield.Vinteraction`; a loop at
+`fermi=` gives False in each; a second loop at `fermi=` started from a converged Hamiltonian
+gives False; a filling per site gives None. `copy`, `get_supercell`, and
+`get_multicell().get_dense()` keep it. `get_ultracell` does not carry it (second read).
+
+### The entry points
+
+- `channelchi._dressed_q`, behind `get_spinchi_full`, `get_densitychi_RPA`, the local
+  response, `get_iets_ldos` and `get_qdos_iets`, with and without Nambu: the bare bubble, the
+  static rule of a superconductor on it, the projection, the dressing. Without the middle two
+  the numbers are those of before, bit for bit.
+- `densitychi._charge_alone`, the route of the charge alone (a state that is the same for
+  the two spins, a spinless one): the same steps.
+- `pairchi.pair_chi_rpa(fixed_number=True)`, set by `spinchi._pair_route_response` for a loop
+  with $V_1$ or $J_1$ that held its filling: the pair bubble is projected before the ladder,
+  with the total number as the vector that is one on the pairs of a spin orbital with itself.
+  So a state with $U$ and a state with $U$ and $V_1$ from the same kind of loop are in the
+  same ensemble. A direct call of `pair_chi_rpa` stays at a fixed chemical potential.
+- Not changed, and said in the docstrings: `RPA=False`, which keeps no record of the loop;
+  the pole finders, whose kernel at $q=0$ is the one at a fixed chemical potential (the
+  projected kernel differs by a term proportional to $g(\omega)$: on a doped ferromagnetic
+  two-site chain at $q=0$ both kernels have 13 zeros, the sharp ones identical);
+  `get_spinchi_ladder` on the site basis (no coupling to $N$ in a collinear state); the
+  spinon saddle; a normal state with an onsite part of the exchange channels, which keeps the
+  vertex of the spin alone and has no charge channel to project; `responsewinding`,
+  `kernelchern`, the Kondo and the Anderson lattice.
+
+### What was measured
+
+Finite difference of the loop at fixed filling, converged again in a field of $\pm10^{-4}$,
+against the public calls with their defaults:
+
+- A 0D cluster: open chain of 4 sites, onsite ramp, Rashba coupling 0.3, small field in a
+  generic direction, $U=2$, filling 0.3 (2.4 electrons, a level at the Fermi energy filled in
+  part), $T=0.1$. Fields on one site, a potential and the three Zeeman directions:
+  `get_spinchi_full` to $1.4\times10^{-8}$ of 0.23 and `get_densitychi_RPA` to
+  $1.2\times10^{-9}$ of 0.31. The same state from a loop at `fermi=h.fermi` is the same
+  Hamiltonian to $10^{-12}$, and its spin response is off from that derivative by 0.084: it
+  is the derivative of the loop at fixed chemical potential. At $\omega=0.01$, $\delta=0.02$,
+  the total charge response is $1.2\times10^{-16}$ at fixed filling and 0.92 from the loop at
+  `fermi=`.
+- The same cluster with $V_1=0.6$, through the pair route: $1.1\times10^{-8}$ of 0.19; the
+  loop at `fermi=` is off by 0.135.
+- $q=0$ of a chain: the ferromagnet with $U=4$, onsite 1.0, $T=0.1$, nk=40, at its filling
+  0.16652. $dS_z/dB_z$ of the loop is -0.038949134 and the public $zz$ is -0.038949124; the
+  loop at `fermi=0.` gives -0.076043308. At $q=1/40$ both give -0.075992. $q=[0,0.3,0]$ and
+  $q=[1,0,0]$ give the value of $q=0$. $nn(q=0)$ is $3\times10^{-17}$. The same state with a
+  Nambu spinor and no pairing gives the same $zz$ and $nn$.
+- The island of `tests/chi/test_spinchi_rotation.py` (3.6 electrons, $T=10^{-7}$): summed
+  trace 106.422006 for seeds 0 and 1, the number of the root finder of the second read, where
+  the fixed chemical potential has 190636. A rotation and a shift by $10^{-13}$ move it by
+  $10^{-10}$ relative. `get_iets_ldos` summed over the sites is 13.8056 at $\omega=0.01$ and
+  7.4212 at 0.1, where it had 66679 and 13209.
+- Superconductor (attractive chain, $U=-2$, field in a generic direction, $T=0.1$, nk=60,
+  filling 0.654494 held): the spin response to a field against the loop, $2.8\times10^{-9}$;
+  the same state from a loop at `fermi=0.` is off by $2.8\times10^{-6}$. $nn(q=0,\omega=0)$ is
+  $6\times10^{-17}$ at fixed filling and -0.59389 at `fermi=0.`. At $\omega=0.3$ nothing
+  changes ($7\times10^{-6}$ in both).
+- The plan review, with its own projectors: a 5-site cluster with a different $U$ on each
+  site, all 400 entries, $4.3\times10^{-8}$; a canted two-site cell at $q=0$, all 64 entries,
+  $1.6\times10^{-7}$ of 0.90; the pair route with $U$ and $V_1$ at $q=0$ of a periodic chain,
+  $8.7\times10^{-10}$; the superconductor in the rows of $n$ and $\mathbf S$,
+  $3.7\times10^{-9}$.
+- Unchanged, base commit against new tree: the 56 calls of the comparison sets of the four
+  channels (Néel chain and honeycomb at half filling with their local responses and magnon
+  lists, the doped ferromagnet at $q=0.2$, the superconductor at $q=0$ and $q=0.2$, the
+  examples) are equal bit for bit, and those whose loop starts from a random guess to
+  $10^{-11}$.
+
+### What moves for a default loop
+
+`filling=` is the default of a mean-field calculation, so these numbers of a default call
+change:
+
+- The longitudinal spin response at $q=0$ of a magnet away from half filling: $zz$ of the
+  ferromagnetic chain goes from -0.0760 to -0.0389. The row $q=0$ of `get_qdos_iets` of that
+  chain goes from 0.035, 0.017, 0.0055 to 0.019, 0.0093, 0.0030 at $\omega$ = 0.01, 0.03, 0.1.
+- The charge response at $q=0$ of any metal: zero for one site per cell (a paramagnetic
+  chain: -0.3366 to 0), and the charge that moves between the sites for several. The
+  compressibility needs `fermi=` or a small $q$. The static $nn(q=0)$ of a superconductor
+  from a loop at fixed filling is zero too.
+- A 0D state with a level at the Fermi energy: the island above, and its IETS.
+- A state from a loop with $V_1$ or $J_1$, on the pair route, in the same way: the public
+  spin response of the V1 island of `tests/chi/test_pair_basis_reroute.py` moves by 0.88.
+- The local response of a periodic state moves by the weight of its $q=0$ member: -0.06266
+  to -0.06265 at nk=8 on the ferromagnetic chain.
+
+Not moving: every loop at `fermi=`, every $q\neq0$, insulators at low temperature (the Néel
+states, the island with four electrons), the spin response of a paramagnet, the figures and
+the snippets of the guide and the notebooks (their calls at $q=0$ are on loops at
+`fermi=0.`, on insulators or on the spinon saddle).
+
+### The tests
+
+- New: `test_loop_at_fixed_filling_holds_the_number`, 1.6 s: the cluster on the site route
+  (spin and charge against the loop, the same state from a loop at `fermi=` off by more than
+  0.1, the total charge at a finite frequency), the cluster with $V_1$ on the pair route, and
+  $zz$ at $q=0$ of the chain. On an archive copy of b7247e3d it fails at the first
+  assertion, by 0.38 relative.
+- `test_dressed_spinchi_full_on_a_partly_filled_level`: the assertion of the convention
+  (total above $10^5$, equal to the pair basis at fixed chemical potential) is replaced by
+  the number held: total below $10^3$, equal to `pair_chi_rpa(fixed_number=True)` to
+  $10^{-6}$, and invariant under the rotations and the shifts to $10^{-7}$ of the trace
+  (measured $10^{-10}$). With the Curie term gone the dressed response tests the occupations
+  of the loop again; the bare bound stays.
+- Corrected: `test_a_zero_dimensional_island_with_v1_is_not_site_local` compared the public
+  call with `pair_chi_rpa` at a fixed chemical potential. Its loop held the filling, so the
+  reference is now `pair_chi_rpa(fixed_number=True)`.
+
+### Not built
+
+- A loop that holds a filling per site (the spinon loop) would hold one number per site, a
+  projection with one vector per site. It records None and nothing is projected; the spinon
+  saddle has its own route.
+- The pole finders at $q=0$ keep the kernel at a fixed chemical potential.
+- `RPA=False` keeps the fixed chemical potential and $T=\delta$.
+- A loop at $T=0$ records True, and its response is read at $T=\delta$, the existing default
+  when the loop has no temperature. Levels within $\delta$ of the Fermi energy then get a
+  Curie term and the projection acts on it. This is the answer at the temperature of the
+  reader, stated and not special-cased (second read: the four-electron island from a loop at
+  $T=0$, read at $\delta=0.2$, goes from -7.2728 to -7.2649).
+

@@ -768,6 +768,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     h1.nk = nk # store the number of kpoints
     h1.temperature = T # and the smearing, which observables read it at
     h1.filling = h1.filling_nk = None # set by the caller at a held filling
+    h1.holds_filling = None # set by the caller too, which knows mu
     if mf is None: # no mean field given
         if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
         if mf is None: mf = random_hermitian_guess(v,h1.intra.shape)
@@ -1152,6 +1153,10 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     # loop; only for the paths that actually went sparse (a dense recompute
     # would defeat the point of any other integrator)
     ds = [(0,0,0)] + [d for d in scf.v if d!=(0,0,0)] # every direction
+    # whether the loop held one filling or ran at a given chemical
+    # potential, for the dressed responses (chitk.channelchi.holds_number);
+    # with or without Nambu, and at T=0 too
+    h.holds_filling = None if np.ndim(filling)>0 else (mu is None)
     if mu is None and not h.has_eh and T is not None and T>0.:
         # the filling the loop held, read back by the readouts
         # (temperaturetk.occupations), before scf.dm so that scf.dm is what

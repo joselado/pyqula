@@ -200,7 +200,15 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
     Hamiltonian in the real and the imaginary part of the onsite pairing
     too (chitk.channelchi.dressed_response, which has the details and the
     cost), and the N x N charge block is returned. This is the derivative
-    of the mean-field loop at fixed chemical potential. The bare response
+    of the mean-field loop, in the ensemble of the loop: a loop at fermi=
+    gives the response at fixed chemical potential, and a loop that held
+    its filling (h.holds_filling, the default of a mean-field calculation)
+    gives at q=0, and for a 0D Hamiltonian, the response with the number
+    of electrons held (chitk.channelchi.dressed_response). The total
+    charge does not respond there: with one site per cell the response at
+    q=0 is zero, and with several sites it is the charge that moves
+    between them. The compressibility dn/dmu needs a loop at fermi= or a
+    small q. The bare response
     mixes the charge with Sz in any magnetized state away from
     particle-hole symmetry: on a ferromagnetic chain (U=4, onsite 1.0,
     T=0.1) the vertex of the charge alone gives -0.153854 where the
@@ -242,11 +250,39 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
         if recorded: kwargs = channelchi.loop_kwargs(h,kwargs)
         return channelchi.dressed_response(h1,v,"charge",bonds=bonds,
                 **kwargs)
-    from .rpa import chi_AB_RPA
     if recorded: # at the temperature and the occupations of the loop
         from .spinchi import _site_route_kwargs
         kwargs = _site_route_kwargs(h,kwargs)
-    return chi_AB_RPA(h1,V=_density_v(h1,V1,V2,V3,Us,Vr,rcut=rcut),**kwargs)
+    return _charge_alone(h1,_density_v(h1,V1,V2,V3,Us,Vr,rcut=rcut),**kwargs)
+
+
+def _charge_alone(h1,V,q=None,**kwargs):
+    """The charge response dressed with the vertex of the charge alone,
+    chitk.rpa.chi_AB_RPA, in the ensemble of the loop that made h1: for a
+    loop that held its filling (chitk.channelchi.holds_number) the number
+    of electrons is held at the uniform point, q=0 in the periodic
+    directions and a 0D Hamiltonian. The bare response is projected with
+    the total number before the dressing
+    (chitk.channelchi.fixed_number), at every frequency. With one site per
+    cell the response at q=0 is then zero; with several it is the charge
+    that moves between the sites"""
+    from . import channelchi
+    from .rpa import chi_AB_RPA, interaction_at_q, _local_rpa_response
+    from .. import algebra
+    if not channelchi.holds_number(h1): return chi_AB_RPA(h1,V=V,q=q,**kwargs)
+    if q is None: # the local response, each q dressed on its own
+        return _local_rpa_response(h1,lambda qi,**kw: _charge_alone(h1,V,
+                q=qi,**kw),**kwargs)
+    if not channelchi.is_uniform(h1,q): return chi_AB_RPA(h1,V=V,q=q,**kwargs)
+    (es,chi0) = chi_AB_RPA(h1,V=None,q=q,**kwargs) # the bare response
+    one = np.ones(np.asarray(chi0[0]).shape[0]) # the total number
+    Vq = interaction_at_q(V,h1,q)
+    iden = np.identity(len(one),dtype=np.complex128)
+    out = []
+    for c in chi0:
+        c = channelchi.fixed_number(np.asarray(c),one)
+        out.append(c@algebra.inv(iden - Vq@c))
+    return es,np.array(out)
 
 
 def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
@@ -278,7 +314,10 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
     how sharp/well-defined a mode is by abs(gammas), not gammas directly
     (see rpa.py's _poles_from_chi_matrix docstring). Different q-points can
     have different numbers of poles, so all three are flat 1D arrays. rcut
-    is the range of Vr, as in Vinteraction. A superconducting Nambu
+    is the range of Vr, as in Vinteraction. The kernel of the scan is the
+    one at a fixed chemical potential at every q, q=0 included, also for a
+    loop that held its filling, where densitychi_RPA holds the number of
+    electrons at q=0. A superconducting Nambu
     Hamiltonian is refused (chitk.channelchi.refuse_pole_scan): its
     collective modes are the zeros of one kernel of the charge, the spin
     and the pairing, and which of them this routine should return is not

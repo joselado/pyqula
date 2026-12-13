@@ -15,8 +15,10 @@ every field, so with the pairing, the magnetization and the Hartree shift
 free to respond: the dressed response of a superconductor has to couple the
 charge, the spin and the pairing on every site to equal it.
 
-The last test is the same derivative for a doped ferromagnet without the
-Nambu spinor, where the charge and the spin have to be dressed together."""
+The test of the normal magnet is the same derivative for a doped
+ferromagnet without the Nambu spinor, where the charge and the spin have to
+be dressed together. The last test is the derivative of a loop that holds
+its filling, which holds the number of electrons in a uniform field."""
 import functools
 import numpy as np
 from pyqula import geometry, algebra, operators
@@ -302,3 +304,91 @@ def test_normal_magnet_responses_are_the_mean_field_derivatives():
     hn = _ferromagnet(nambu=True)
     assert np.max(np.abs(chis-hn.get_spinchi_full(**kw)[1][0])) < 1e-8
     assert np.max(np.abs(chin-hn.get_densitychi_RPA(**kw)[1][0])) < 1e-8
+
+
+def _cluster(mf,V1=0.,field=None,fermi=None):
+    """Self-consistent state of an open chain of four sites, a 0D
+    Hamiltonian, with U=2 and a first-neighbor V1, a ramp of onsite
+    energies, a Rashba coupling and a small field in a generic direction,
+    at the temperature TS. The loop holds the filling 0.3, 2.4 electrons,
+    which leaves a level at the Fermi energy filled in part; with fermi
+    it runs at that chemical potential instead. mf is the initial guess,
+    and field a matrix added before the loop. Returns the SCF object"""
+    from pyqula.scftk.spinspin import VJinteraction
+    g = geometry.chain().get_supercell(4)
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=True)
+    h.add_onsite(lambda r: 0.2*r[0])
+    h.add_rashba(0.3)
+    h.add_exchange([0.05,0.02,0.1])
+    if field is not None: h.intra = h.intra + field
+    kw = dict(filling=0.3) if fermi is None else dict(fermi=fermi)
+    scf = VJinteraction(h,U=2.0,V1=V1,mf=mf,nk=1,T=TS,tol=1e-11,mix=0.5,
+            maxiter=20000,**kw)
+    assert scf.converged
+    return scf
+
+
+def test_loop_at_fixed_filling_holds_the_number():
+    """A mean-field loop that holds its filling answers a uniform field
+    with the number of electrons held: its chemical potential moves. The
+    dressed responses of such a state are then the derivatives of that
+    loop, which at the uniform point, a 0D Hamiltonian or q=0, are not
+    those at fixed chemical potential when a level sits at the Fermi
+    energy. On the cluster the two differ by 0.08 of 0.23 in the spin, and
+    on the chain by a factor of two. The fields are a potential and a
+    Zeeman field in a generic direction on one site. The same holds on
+    the pair basis, which a V1 in the loop takes. At a finite frequency
+    the total charge still does not respond, where the same state from a
+    loop at its chemical potential gives 0.92"""
+    dv,n = 1e-4,4
+    kw = dict(energies=[0.],delta=1e-9)
+    for V1 in (0.,0.6): # the site route, and the pair route
+        scf = _cluster("ferro",V1=V1)
+        h = scf.hamiltonian
+        proj = [np.array(algebra.todense(operators.index(h,n=[i]).get_matrix()))
+                for i in range(n)]
+        spin = [_matrix(h,name)/2. for name in ("sx","sy","sz")]
+        obs = [p for p in proj] + [p@s for s in spin for p in proj] # n, S
+        fields = [proj[1],proj[1]@sum([e*s for (e,s) in zip(EDIR,spin)])]
+        fd = []
+        for f in fields:
+            o = [_observe(_cluster(scf.mf,V1=V1,field=s*dv*f).hamiltonian,
+                    obs) for s in (1.,-1.)]
+            fd.append((o[0]-o[1])/(2*dv))
+        dn,dm = fd[0][:n],fd[1][n:] # charge to the potential, spin to the field
+        chis = h.get_spinchi_full(**kw)[1][0].real
+        chim = chis.reshape(3,n,3,n)[:,:,:,1]@EDIR
+        assert _relative(chim.ravel(),dm) < 1e-5
+        if V1!=0.: continue
+        chin = h.get_densitychi_RPA(**kw)[1][0].real
+        assert abs(np.sum(dn)) < 1e-8 and np.max(np.abs(dn)) > 0.1
+        assert _relative(chin[:,1],dn) < 1e-5
+        # the same state from a loop at its chemical potential
+        hmu = _cluster(scf.mf,fermi=h.fermi).hamiltonian
+        chimu = hmu.get_spinchi_full(**kw)[1][0].real
+        assert _relative((chimu.reshape(3,n,3,n)[:,:,:,1]@EDIR).ravel(),
+                dm) > 0.1
+        kww = dict(energies=[0.01],delta=2e-2)
+        total = lambda hi: np.max(np.abs(np.sum(
+                hi.get_densitychi_RPA(**kww)[1][0],axis=0)))
+        assert total(h) < 1e-12 and total(hmu) > 0.5
+    # q=0 of a chain: the ferromagnet of the test above, at its filling
+    def chain(field=None,filling=None):
+        hc = geometry.chain().get_hamiltonian(has_spin=True)
+        hc.add_onsite(1.0)
+        if field is not None: hc.intra = hc.intra + field
+        kwc = dict(fermi=0.) if filling is None else dict(filling=filling)
+        return hc.get_mean_field_hamiltonian(U=4.0,mf="ferro",nk=NKF,T=TS,
+                tol=1e-11,mix=0.5,**kwc)
+    ops = [np.identity(2),np.diag([0.5,-0.5])] # n and Sz
+    filling = _observe(chain(),ops)[0]/2.
+    o = [_observe(chain(field=s*dv*ops[1],filling=filling),ops)
+            for s in (1.,-1.)]
+    dzz = ((o[0]-o[1])/(2*dv))[1]
+    h = chain(filling=filling)
+    kw = dict(energies=[0.],nk=NKF,delta=1e-9)
+    chiz = h.get_spinchi_full(q=[0.],**kw)[1][0][2,2].real
+    assert abs(chiz-dzz) < 1e-5*abs(dzz)
+    # q != 0 is the response at fixed chemical potential, twice as large
+    assert h.get_spinchi_full(q=[1./NKF],**kw)[1][0][2,2].real < 1.9*dzz

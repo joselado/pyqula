@@ -120,41 +120,28 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     rotations and the shifts by 1e-15 and by 1e-13.
 
     The level at the Fermi energy gives the bare bubble a Curie term
-    f(1-f)/T, 1.6e6 at T=1e-7. The dressed response of the package is the
-    one at a fixed chemical potential, and this test asserts that
-    convention. At fixed chemical potential the number of electrons of
-    the doublet is free to fluctuate, and the interaction does not screen
-    that fluctuation: the dressed dN/dmu is 3199545 where the bare one is
-    3200000. So half of the Curie term stays in the dressed spin response:
-    the summed trace is 190636, where the bare one is 381062. The ladder
-    of the pair basis, an independent sum of the same series, gives the
-    same number, to 8e-7 to 1.1e-5 for seeds 0 to 3. A second read
-    confirmed it as the derivative of the Hartree-Fock equations at fixed
-    chemical potential with its own root finder, at T=1e-2 and 1e-3, to
-    2.5e-7. The package loop cannot check it, because the state is a
-    saddle of the functional at fixed chemical potential (the smallest
-    eigenvalue of the static kernel is -515 at T=1e-7), and a loop in a
-    field does not come back to it.
+    f(1-f)/T, 1.6e6 at T=1e-7. The loop of this island held its filling,
+    so the dressed response holds the number of electrons
+    (chitk.channelchi.fixed_number): the chemical potential follows the
+    field, and the number fluctuation of the doublet, which the
+    interaction does not screen, is projected out. The summed trace is
+    106.422, with no growth as 1/T. At a fixed chemical potential it
+    would be 190636, half of the bare 381062, and that state is a saddle
+    there. The vertex of the spin alone, which this test had first, gave
+    107.32, within 1 percent for the wrong reason: it removed the Curie
+    term through an interaction of the level with itself that the mean
+    field does not have.
 
-    This is not the response of the state that the loop made. The loop of
-    this island held the filling, and with the number of electrons held
-    the response is chi_ab - chi_an chi_nb/chi_nn of the same four
-    channels. That projection removes the number fluctuation and the
-    Curie term with it: the summed trace is 106.42, with no growth as
-    1/T. The entry points do not apply the projection
-    (future_development/nambu_generalized_rpa.md). The vertex of the spin
-    alone, which this test had before, gave 107.32, within 1 percent of
-    the response at fixed filling for the wrong reason: it removed the
-    Curie term through an interaction of the level with itself that the
-    mean field does not have, and at T=1e-2 it is off by 0.08 to 0.12 per
-    entry. The inverse of a
-    kernel with entries of 1e6 leaves a rounding of 5e-7 to 2.2e-6
-    relative under the rotations and the shifts, measured for seeds 0 to
-    3, and up to 2.6e-5 on the pair basis. The bounds are 1e-4. That
-    rounding hides the occupations, so the bare bubble is what tests
-    them: with the occupations of the loop it moves by 1.4e-15 of its sum,
-    and with occupations recomputed from the energies by 1e-7 to 5e-7.
-    The bound is 1e-10."""
+    With the Curie term gone the dressed response tests the occupations
+    again. It is the difference of two terms of 1e5, so a change of the
+    occupation of the level by eps/T would move it by 1e-3 of the trace.
+    Measured, the two rotations and the two shifts move the summed trace
+    by 1e-10 relative, and the bound is 1e-7. The ladder of the pair
+    basis with the number held, an independent sum of the same series,
+    gives the same trace to 1e-7 or better. The bare bubble with the
+    occupations of the loop moves by 1.4e-15 of its sum, and with
+    occupations recomputed from the energies by 1e-7 to 5e-7; its bound is
+    1e-10."""
     from pyqula.chitk.pairchi import pair_chi_rpa
     from pyqula.chitk import spinchi, rpa
     h, v = _converged_island(filling=0.3, seed=seed)
@@ -189,13 +176,13 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     # T not given: the dressed response takes the temperature of the loop
     outs = [_trace_imag(hi) for hi in (h, h_axis, h_generic, h_15, h_13)]
     total = np.sum(np.abs(outs[0]))
-    # the same series summed in the pair basis
+    # the same series summed in the pair basis, with the number held
     _, pair = pair_chi_rpa(h, q=[0., 0., 0.], energies=ENERGIES, delta=1e-2,
-                           nk=1, T=h.temperature)
+                           nk=1, T=h.temperature, fixed_number=True)
     pair = np.array([np.trace(c).imag for c in pair])
-    assert total > 1e5 # fixed chemical potential: the Curie term stays
-    assert abs(np.sum(np.abs(pair)) - total) < 1e-4*total
-    assert_all_consistent(outs, 1e-4*total, "dressed spinchi_full trace on "
+    assert h.holds_filling and total < 1e3 # no Curie term at fixed number
+    assert abs(np.sum(np.abs(pair)) - total) < 1e-6*total
+    assert_all_consistent(outs, 1e-7*total, "dressed spinchi_full trace on "
                           "a partly filled level under spin rotation")
 
     def bare(hi): # the bare bubble with the keywords of the dressed one

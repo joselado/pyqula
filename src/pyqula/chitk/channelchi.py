@@ -62,6 +62,11 @@ PAIRING_TOL = 1e-4
 # fraction of its largest entry at some frequency, see _decoupled_groups
 COUPLING_TOL = 1e-10
 
+# the number of electrons is not projected out of a bare response whose
+# entry between the total number and itself is below this fraction of its
+# largest entry: there is nothing to project then, see fixed_number
+NUMBER_TOL = 1e-12
+
 
 def get_block_names():
     """The names block= of dressed_response and kernel_poles accept"""
@@ -351,8 +356,15 @@ def _dressed_q(h,V,pAs,q,static_rule=True,ops=None,**kwargs):
     itself (_cell_operators); a Nambu Hamiltonian has none and takes the
     vectorized mode only.
 
+    The steps are the bare response, the static rule of a superconductor
+    on it, the projection of a state that held its filling
+    (holds_number, fixed_number) at the uniform point (is_uniform), and
+    the dressing chi0 (1 - V chi0)^-1. Without the middle two it is what
+    chitk.rpa.chi_ops_RPA returns with the vertex.
+
     With static_rule, which dressed_response sets for a superconductor
-    (is_superconducting), at q=0 (a reciprocal lattice vector included)
+    (is_superconducting), at q=0 (a reciprocal lattice vector included,
+    and only the periodic directions count, is_uniform)
     the entry at w=0 (abs(w) below STATIC_DELTA, so that the middle of
     np.arange(-0.3,0.31,0.1), 5.6e-17, counts) takes the bare response in
     its static limit, delta=STATIC_DELTA, at the temperature of the call.
@@ -375,22 +387,116 @@ def _dressed_q(h,V,pAs,q,static_rule=True,ops=None,**kwargs):
     infinite. A normal state has no such zero mode and keeps the plain
     inverse at every frequency."""
     from . import rpa
-    from .chiAB import _q_vector
     if rpa.mode_rpa!="vectorized" and ops is None:
         raise NotImplementedError("the dressed response of a Nambu "
                 "Hamiltonian is built with the projected operators of its "
                 "six channels, which only chitk.rpa.mode_rpa='vectorized' "
                 "takes, got mode_rpa='"+str(rpa.mode_rpa)+"'")
-    def chi_ops_RPA(h,**kw): return rpa.chi_ops_RPA(h,ops=ops,**kw)
-    (es,chi) = chi_ops_RPA(h,pAs=pAs,pBs=pAs,V=V,q=q,**kwargs)
-    es,chi = np.asarray(es),np.array(chi)
+    def bare(**kw): # the bare response of the channels
+        return rpa.chi_ops_RPA(h,ops=ops,pAs=pAs,pBs=pAs,V=None,q=q,**kw)
+    (es,chi0) = bare(**kwargs)
+    es,chi0 = np.asarray(es),np.array(chi0)
+    uniform = is_uniform(h,q) # q=0 in the periodic directions, or 0D
     static = np.abs(es)<STATIC_DELTA
-    qv = _q_vector(q)
-    if static_rule and np.any(static) and not np.any(qv-np.round(qv)):
+    if static_rule and uniform and np.any(static):
         T = kubo_temperature(kwargs.get("T",None),kwargs.get("delta",0.1))
         kw = dict(kwargs,energies=np.array([0.]),delta=STATIC_DELTA,T=T)
-        chi[static] = chi_ops_RPA(h,pAs=pAs,pBs=pAs,V=V,q=q,**kw)[1][0]
-    return es,chi
+        chi0[static] = bare(**kw)[1][0]
+    if uniform and holds_number(h): # a loop that held its filling
+        one = number_vector(h)
+        # a superconductor at its static point only, a normal state at
+        # every frequency, see fixed_number
+        which = np.where(static)[0] if static_rule else range(len(es))
+        for k in which: chi0[k] = fixed_number(chi0[k],one)
+    Vq = rpa.interaction_at_q(V,h,q)
+    iden = np.identity(chi0[0].shape[0],dtype=np.complex128)
+    return es,np.array([c@algebra.inv(iden - Vq@c) for c in chi0])
+
+
+def is_uniform(h,q):
+    """True when a field of wavevector q is uniform on h: a 0D
+    Hamiltonian, or q zero modulo a reciprocal lattice vector in the
+    periodic directions. The components of q beyond the dimensionality do
+    nothing, so q=[0,0.3,0] is the uniform point of a chain"""
+    from .chiAB import _q_vector
+    dim = h.dimensionality
+    if dim==0: return True
+    qv = _q_vector(q)[0:dim]
+    return not np.any(qv - np.round(qv))
+
+
+def holds_number(h):
+    """True when the mean-field loop that made h held one filling
+    (h.holds_filling, written by the loops of scftk): it searched its
+    chemical potential at every step, so the state answers a uniform field
+    with the number of electrons held. False for a loop at a given
+    chemical potential (fermi=), and for a Hamiltonian from no loop, from
+    a loop that holds a filling per site, and from a file saved before the
+    record existed"""
+    return getattr(h,"holds_filling",None) is True
+
+
+def number_vector(h):
+    """The total number of electrons of the cell as a vector of the
+    channels of h: one on the charge of every site, zero elsewhere"""
+    n = len(h.geometry.r)
+    out = np.zeros(len(channel_names(h))*n)
+    out[0:n] = 1.
+    return out
+
+
+def fixed_number(chi0,one):
+    """The bare response chi0 of a state that holds its number of
+    electrons, at one frequency: chi0 - (chi0 1)(1 chi0)/(1 chi0 1), with 1
+    the vector of the total number (number_vector, or its form in another
+    basis). Dressed afterwards, chi0N (1 - V chi0N)^-1, it is the response
+    chi_ab - chi_an chi_nb/chi_nn of the dressed chi, the derivative of a
+    mean-field loop that holds the filling.
+
+    The reason is that such a loop answers a field with a shift dmu of
+    its chemical potential, a field -dmu on the total number N. So the
+    change of the channels is chi0 (phi - dmu 1), with phi the field and
+    the mean field of the change, and dmu is what keeps 1.dO = 0. This is
+    one linear system with the dressing, so projecting the bare response
+    and dressing gives the same matrix as dressing and projecting. The
+    bare form is the stable one: the bare response is exact to rounding,
+    and what is inverted afterwards has no large entry. On a six-site
+    island with a doublet at the Fermi level at T=1e-7, where the response
+    at fixed chemical potential has entries of 1e5, the summed trace is
+    106.422006 and moves by 1e-10 under a spin rotation.
+
+    At a finite frequency, for a normal state. At q=0 the bare response of
+    the package is R(w) + g(w) C, with R the pairs of different energy, C
+    the degenerate pairs with the weight f', and g = i delta/(i delta - w)
+    (chitk.chiAB.lindhard_pair). The term g C is the relaxation of the
+    occupations to the equilibrium of the instantaneous field at the rate
+    delta, and the total number has no matrix element between two
+    different states, so R 1 = 0. If the occupations relax at a shifted
+    chemical potential that keeps N, the same algebra gives
+    R + g [C - (C 1)(1 C)/(1 C 1)], which is this formula on chi0, since
+    chi0 1 = g C 1. So the projection applies at every frequency, it is
+    the static response of the loop at w=0, it vanishes as delta/w, and
+    1.chi = 0 exactly. It is the response of this relaxation model with
+    the number conserved (the construction of Mermin, Phys. Rev. B 1,
+    2362, for every channel), and not that of a closed system with
+    unitary dynamics: at q=0 of a collinear magnet zz is g(w) times a
+    constant in both ensembles, where unitary dynamics gives zero at any
+    finite frequency.
+
+    A superconductor takes the projection at its static point only
+    (_dressed_q). At a finite frequency its six channels conserve the
+    charge already, and the bare BdG response is not conserving, so its
+    1 chi0 1 is no measure of a number fluctuation: on an attractive chain
+    it dips to 3e-4 at one frequency.
+
+    Nothing is projected when 1 chi0 1 is below NUMBER_TOL of the largest
+    entry of chi0, a state with no level at the Fermi energy. For a
+    normal state 1 C 1 is minus the sum of |f'| over the states and bounds
+    every entry of C, so what is skipped is below that fraction too"""
+    u = chi0@one
+    d = one@u
+    if np.abs(d)<=NUMBER_TOL*np.max(np.abs(chi0)): return chi0
+    return chi0 - np.outer(u,one@chi0)/d
 
 
 def _cell_operators(h):
@@ -430,14 +536,31 @@ def dressed_response(h,v,block,q=None,bonds=None,**kwargs):
     of h (channel_names: the charge and the spin, and the onsite pairing
     of a Nambu Hamiltonian) is dressed together and the block is cut
     afterwards, so the response is the derivative of the mean-field loop
-    that made h with this interaction, at fixed chemical potential and,
+    that made h with this interaction, in the ensemble of that loop and,
     with Nambu, with the pairing free to respond. bonds is an interaction
     between sites that the caller adds to the charge, see _vertex; it is
     not part of any loop this module knows, and it has no Fock term.
 
-    - It is the response at fixed chemical potential, the limit q -> 0 of
-      the response at finite q. A loop that holds the filling gives at q=0
-      chi_ab - chi_an chi_nb / chi_nn instead.
+    - The ensemble is the one of the loop (h.holds_filling,
+      holds_number). A loop at a given chemical potential (fermi=), and
+      a Hamiltonian from no loop, give the response at fixed chemical
+      potential at every q. A loop that held its filling, the default of
+      a mean-field calculation, gives the same at q != 0, and at the
+      uniform point (q=0 in the periodic directions, and a 0D
+      Hamiltonian, is_uniform) the response with the number of electrons
+      held, chi_ab - chi_an chi_nb / chi_nn (fixed_number, which has the
+      form at a finite frequency). So q=0 is an isolated point of a
+      q-path for a metal and for a magnet away from particle-hole
+      symmetry: the limit q -> 0 is the response at fixed chemical
+      potential, since a modulated field moves charge between regions. On
+      a ferromagnetic chain (U=4, onsite 1.0, T=0.1, nk=40) held at its
+      filling, zz is -0.038949 at q=0, the derivative of that loop, and
+      -0.075992 at q=1/40; the same state from a loop at fermi= gives
+      -0.076043 at q=0. The total charge does not respond at the uniform
+      point: chi_nn(q=0) is zero for one site per cell, and the
+      compressibility dn/dmu needs a loop at fermi= or a small q. A state
+      with no level at the Fermi energy, an insulator at low temperature,
+      has nothing to project and does not change.
     - For a superconductor (is_superconducting) the entry at w=0 of q=0
       is the static response, see _dressed_q. It is an isolated point of a
       frequency scan at q=0: on the attractive chain without a Zeeman
@@ -608,7 +731,13 @@ def kernel_poles(h,V,pAs,block,q=None,**kwargs):
     differ on a coarse grid (9 of 32 cases over nk, q and two grids, 8 of
     them at a spacing of 5 delta), as the scan of the spin kernel alone
     could for any state. q=None is the averaged bare response with V(Gamma), as in
-    chitk.rpa.rpa_kernel_poles."""
+    chitk.rpa.rpa_kernel_poles.
+
+    The kernel is the one at a fixed chemical potential at every q, also
+    for a loop that held its filling, whose dressed response at q=0 holds
+    the number of electrons (fixed_number). The two kernels differ there
+    by a term that decays as delta/w: on a doped ferromagnetic two-site
+    chain at q=0 both have 13 zeros, the sharp ones identical."""
     from .rpa import (_chi_ops_matrix_vectorized,_scan_from_zero,
             interaction_at_q,_poles_from_chi_matrix)
     from .. import keywords

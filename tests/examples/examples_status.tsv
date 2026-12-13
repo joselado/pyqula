@@ -77,7 +77,7 @@ slow	8.4	1d/edge_states_chern
 run	2.0	1d/effective_mass	
 run	1.6	1d/entanglement_entropy_chain	
 needs	0.0	1d/exciton_qtt	dmrgpy
-run	3.3	1d/ferromagnet_charge_spin_response	
+run	3.9	1d/ferromagnet_charge_spin_response	
 run	1.7	1d/full_spiral	
 run	2.8	1d/haldane_armchair	
 run	0.7	1d/island2ribbon	

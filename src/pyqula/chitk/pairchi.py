@@ -534,7 +534,7 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
 
 def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
                  component=None, T=None, ops=None, opsB=None,
-                 chi_prec=None, eigen=None):
+                 chi_prec=None, eigen=None, fixed_number=False):
     """Return (energies,chi): the RPA-dressed SPIN response, one 3N x 3N
     tensor per frequency in the (Sx,Sy,Sz) x site convention
     chitk.spinchi.spinchi_full uses, so the two are directly comparable.
@@ -560,7 +560,17 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     (bsetk.interaction's bare_interaction, factor of two included), so
     this is time-dependent Hartree-Fock on top of Hartree-Fock -- the same
     self-consistent choice bsetk/spinflip.py makes. eigen, the
-    diagonalization of the mesh shared between calls, as in pair_chi0."""
+    diagonalization of the mesh shared between calls, as in pair_chi0.
+
+    The response is the one at fixed chemical potential. With
+    fixed_number the number of electrons is held instead: the bare pair
+    response is projected with the total number, which in the pair basis
+    is the vector that is one on the pairs of a spin orbital with itself,
+    before the ladder (chitk.channelchi.fixed_number has the reason and
+    the form at a finite frequency). This is the response of a mean-field
+    loop that held its filling to a uniform field, so it is for q=0 and
+    for a 0D Hamiltonian; chitk.spinchi sets it there for such a loop,
+    and a direct call has to."""
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     if ops is None:
@@ -602,8 +612,13 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
                     L[a*nsite+i, index[(2*i+s, 2*i+sp, (0, 0, 0))]] = A[s, sp]
                     R[a*nsite+i, index[(2*i+sp, 2*i+s, (0, 0, 0))]] = B[s, sp]
     out = np.zeros((len(energies), nop*nsite, nop*nsite), dtype=np.complex128)
+    if fixed_number: # the total number, a vector of the pair basis
+        from .channelchi import fixed_number as project
+        one = np.zeros(len(pairs), dtype=np.float64)
+        for o in range(norb): one[index[(o, o, (0, 0, 0))]] = 1.
     for w in range(len(energies)):
         c0 = chi0[:, :, w]
+        if fixed_number: c0 = project(c0, one)
         out[w] = L@(c0@algebra.inv(iden + K@c0))@R.T
     if component is not None:
         a, b = component

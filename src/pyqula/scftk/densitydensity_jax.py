@@ -1176,6 +1176,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set below at a held filling
+    h1.holds_filling = None # set below too
     hop0 = hamiltonian2dict(h1)  # numpy dict, bare hoppings
     n = hop0[(0, 0, 0)].shape[0]
     dirs = sorted(v.keys())
@@ -1247,6 +1248,9 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
         # the filling the loop held, read back by the readouts
         # (temperaturetk.occupations)
         h_final.filling,h_final.filling_nk = filling,nk
+    # one filling held, or a given chemical potential
+    # (chitk.channelchi.holds_number)
+    h_final.holds_filling = n_occ_total is not None
     h_final.shift_fermi(-final_mu)
     etot = h_final.get_total_energy(nk=nk)
     if n_occ_total is not None:

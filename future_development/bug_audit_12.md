@@ -1906,8 +1906,12 @@ What each repair measured after the change:
   vertex of the spin alone and is 190636, which the pair basis confirms. This is the response
   at fixed chemical potential, where the number of electrons of the doublet fluctuates and
   half of its Curie term stays; the loop of that island held the filling, and at fixed filling
-  the response is 106.42. Whether a loop that held the filling should get that projection by
-  default is open, for the maintainer. The docstring of
+  the response is 106.42. The maintainer decided on the same day that a loop that held the
+  filling gets that projection, and it is built: the dressed responses of such a state hold
+  the number of electrons at q=0 and in a 0D Hamiltonian, the island gives 106.42, and zz at
+  q=0 of a ferromagnetic chain held at its filling is -0.038949124 for a derivative of that
+  loop of -0.038949134, where the loop at fermi= gives -0.076043 (`nambu_generalized_rpa.md`,
+  "The loop that held its filling"). The docstring of
   `spinchi._is_site_local` called the coupling 2e-5 on a half-filled Neel chain. With
   particle-hole symmetry it is 1e-14 for a q on the k-mesh, and the docstring now says so. The rules, the measurements, the cost and what is
   not built (`responsewinding.spin_kernel` and `kernelchern.spin_rpa_kernel` keep the vertex
