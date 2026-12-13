@@ -41,3 +41,26 @@ def test_a_lattice_that_is_not_bipartite_is_refused():
     g = geometry.triangular_lattice().get_supercell(2)
     with pytest.raises(ValueError, match="bipartite"):
         g.get_sublattice()
+
+
+@pytest.mark.parametrize("make", [geometry.square_lattice_bipartite,
+                                  lambda: geometry.bisquare_ribbon(2)])
+def test_factory_sublattice_of_the_square_cell_is_bipartite(make):
+    """The sublattice that the factory sets joins opposite signs on every
+    first-neighbor bond, the images included, so a staggered potential or
+    an antiferromagnetic guess is the Neel pattern and not a stripe"""
+    g = make()
+    s = np.array(g.sublattice)
+    r = np.array(g.r)
+    vs = [np.zeros(3)]
+    if g.dimensionality >= 1:
+        vs = [n1*np.array(g.a1) for n1 in (-1, 0, 1)]
+    if g.dimensionality == 2:
+        vs = [v + n2*np.array(g.a2) for v in vs for n2 in (-1, 0, 1)]
+    nb = 0
+    for v in vs:
+        d2 = np.sum((r[:, None, :] - r[None, :, :] - v)**2, axis=2)
+        i, j = np.nonzero(np.abs(d2 - 1.) < 1e-6)
+        nb += len(i)
+        assert np.all(s[i]*s[j] == -1)
+    assert nb == 4*len(r) if g.dimensionality == 2 else nb > 0
