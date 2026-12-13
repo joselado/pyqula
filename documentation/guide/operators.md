@@ -474,9 +474,10 @@ Here we take the spinless honeycomb lattice with a Haldane coupling $0.1$,
 `h.add_haldane(0.1)`, a Chern insulator with Chern number $1$, and color its
 bands with `operator="berry"`. The Berry curvature is large only close to
 the gap edges at $K$ and $K'$, at energies $\pm0.45$, where it reaches
-$\pm13.6$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
+$\pm13.5$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
 $K'$, which is why the Chern number is not zero, and the opposite sign in
-the two bands.
+the two bands. The lower band, the occupied one, has the positive sign,
+the sign of the Chern number $+1$ that `h.get_chern()` gives.
 
 ??? example "Code of this figure (documentation/figures/operators_berry.py)"
 
