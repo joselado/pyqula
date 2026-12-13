@@ -69,17 +69,20 @@ def _kernel_input(h, q, nops=3, temp=DELTA, delta=DELTA):
 @pytest.mark.parametrize("system", list(SYSTEMS))
 @pytest.mark.parametrize("q", [[0.2, 0.1, 0.]])
 @pytest.mark.parametrize("nops", [3])  # the full response
-def test_gpu_kernel_matches_the_numba_kernel(system, q, nops):
+@pytest.mark.parametrize("chi_prec,tol", [("double", 1e-10), ("single", 1e-6)])
+def test_gpu_kernel_matches_the_numba_kernel(system, q, nops, chi_prec, tol):
     """chiAB_matrix_gpu is a drop-in for chiAB_matrix: same input, same
-    (nw,ni,nj) output, to the last bits of complex128"""
+    (nw,ni,nj) output, to the last bits of complex128 in double precision
+    and to the float32 rounding of the contraction in single precision,
+    whose energy denominators are formed in double"""
     pytest.importorskip("jax")
     from pyqula.chitk import chijax
     h = SYSTEMS[system]()
     args = _kernel_input(h, q, nops=nops)
     ref = chiAB_mod.chiAB_matrix(*args)
-    got = chijax.chiAB_matrix_gpu(*args, chi_prec="double")
+    got = chijax.chiAB_matrix_gpu(*args, chi_prec=chi_prec)
     assert got.shape == ref.shape
-    assert np.max(np.abs(ref - got)) < 1e-10*np.max(np.abs(ref))
+    assert np.max(np.abs(ref - got)) < tol*np.max(np.abs(ref))
 
 
 # ----------------------------------------------------------- the k-mesh
