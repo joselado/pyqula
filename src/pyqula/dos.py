@@ -687,7 +687,7 @@ def surface_dos(h,energies=None,klist=None,delta=0.01,
     bout = [] # empty list, bulk
     sout = [] # empty list, surface
     if klist is None:
-        klist = [[i,0.,0.] for i in np.linspace(-.5,.5,50)]
+        klist = [[i,0.,0.] for i in np.linspace(-.5,.5,50,endpoint=False)]
     if energies is None: energies = np.linspace(-.5,.5,50)
     h = h.get_no_multicell()
     # `operator` used to be declared here and never consumed, so
