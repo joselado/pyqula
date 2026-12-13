@@ -505,7 +505,11 @@ take both values:
 
 - *Device.* The batched `eigh` and the pair plan stay in double; only the
   operator tensors `TA`/`TB` and the per-frequency GEMM run in
-  complex64, which is where the time is. The result is returned as
+  complex64, which is where the time is. The energy denominators are
+  formed in double and rounded to complex64 just before the GEMM, and
+  each k-point is cast to complex128 before the k-sum, as in
+  `pairchijax` (since 9d55d1d2, 13 December 2026; before, `dE` and the
+  frequencies were rounded to float32 first). The result is returned as
   complex128.
 - *CPU.* `chiAB_matrix` follows the dtype of `ws1`/`Ais`; the energy
   denominators are still formed in double and only then rounded. `pAs`
@@ -515,16 +519,28 @@ take both values:
   other kernels and raise `NotImplementedError` for `"single"` on the CPU
   (the GPU path already refuses them), and so does the pair-basis route.
 
-Accuracy. A float32 GEMM puts the bare response ~1e-7 from double however
-its inputs are formed: with `TA`/`TB` and the denominators all built in
-double and only the product in float32, the error is still 1.4e-7 on the
-Neel honeycomb, so there is nothing left to recover by moving more of the
-kernel back to double. The RPA dressing amplifies that by the condition
+Accuracy. A float32 GEMM puts the bare response ~1e-7 from double, but
+only when the energy denominators D = fac/(dE-w+i delta) are formed in
+double. dE-w is a near cancellation, and rounding dE and w to float32
+first loses about 6e-8*max|dE|/delta, an error that grows as 1/delta.
+This paragraph used to say that forming the denominators in double
+recovers nothing, from a measurement at a broadening where the
+cancellation does not show; at small delta it does. The device kernel
+formed them in float32 until 9d55d1d2. On a spinful honeycomb metal with
+Rashba 0.2, exchange (0.1,0,0.3) and onsite 0.4 (q=(0.2,0.1), nk=6,
+T=0.05, 30 frequencies in [0.05,2.5]) the error of the device default
+against the CPU in double went from 4.2e-6, 3.6e-5 and 5.5e-5 to 6.0e-8,
+1.1e-7 and 1.3e-7 at delta=1e-2, 1e-3 and 1e-4: it now sits at the
+float32 rounding of the contraction and no longer grows as 1/delta. The
+1.4e-7 on the Neel honeycomb measured with the denominators in double is
+that same floor. The RPA dressing amplifies that by the condition
 number of `1-V*chi0`: at q=0 on the gapped Neel honeycomb, next to the
 Goldstone mode, the dressed response is 2.6e-4 off. The Goldstone check
 (residual/delta constant as delta shrinks) still passes in single, so the
-rounding does not open a gap. The tests hold single to 1e-5 bare and 1e-3
-dressed.
+rounding does not open a gap. The tests hold single to 1e-6 bare, for the
+per-k kernel against numba and for the k-mesh response of the metal above
+at delta=1e-4 (`tests/chi/test_chi_gpu.py`); the dressed response in single
+has had no test since the suite reduction of 5 December 2026.
 
 Timing on the GTX 1060 (`benchmarks/cases/rpa_spin_response.py`, nk=4,
 nw=40, warm, numba on 8 threads):
