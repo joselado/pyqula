@@ -98,11 +98,13 @@ def _attractive(mu=0.,b=B0,ncell=1,field=None,inequivalent=False):
     doubled cell have different onsite energies, 0.3 and 0.5, and a
     different U, -2.4 and -1.8.
 
-    fermi=0. holds the chemical potential, which is the ensemble of a
-    response function: it is the limit q -> 0 of the response at finite q.
-    A loop that holds the filling gives another derivative at q=0,
-    chi_ab - chi_an chi_nb / chi_nn, and for the spin of this state the
-    two differ by 2.8e-6 of 0.0166, above the tolerance of the tests"""
+    fermi=0. holds the chemical potential, and the response of such a
+    state is the one at a fixed chemical potential, the limit q -> 0 of
+    the response at finite q. A loop that holds the filling gives another
+    derivative at q=0, chi_ab - chi_an chi_nb / chi_nn, which the response
+    of that loop returns (test_loop_at_fixed_filling_holds_the_number);
+    for the spin of this state the two differ by 2.8e-6 of 0.0166, above
+    the tolerance of the tests"""
     g = geometry.chain()
     if ncell>1: g = g.get_supercell(ncell)
     h = g.get_hamiltonian(has_spin=True)

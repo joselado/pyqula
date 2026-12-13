@@ -197,8 +197,17 @@ from .chitk.rpa import rpa_kernel_poles
 def transverse_spinchi(h,**kwargs):
     """Transverse spin response with the interaction's pair index kept, so
     a neighbour-shell density-density interaction is carried properly.
-    See chitk.pairchi"""
+    See chitk.pairchi. As the other dressed responses, it takes the
+    ensemble of the mean-field loop of h: for a loop that held its
+    filling the number of electrons is held at q=0 and in a 0D
+    Hamiltonian (fixed_number of chitk.pairchi.pair_chi_rpa, which a
+    value given in the call overrides). This changes nothing for a
+    collinear state, whose transverse response does not move the charge"""
     from .chitk.pairchi import pair_chi_rpa
+    from .chitk import channelchi
+    if "fixed_number" not in kwargs: # the ensemble of the loop
+        kwargs = dict(kwargs,fixed_number=channelchi.holds_number(h)
+                and channelchi.is_uniform(h,kwargs.get("q",None)))
     return pair_chi_rpa(h,**kwargs)
 
 

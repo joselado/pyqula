@@ -939,7 +939,9 @@ Optional arguments:
   CPU only `"double"`
 
 Returns `(energies,chi)`, with `chi` a $3N\times3N$ matrix per frequency,
-ordered as $(S_x,S_y,S_z)\times$ site.
+ordered as $(S_x,S_y,S_z)\times$ site. As `h.get_spinchi_full()`, it follows
+the mean-field calculation: at a fixed filling the number of electrons is
+held at $\mathbf q=0$.
 
 ## h.get_magnon_energies()
 Return the magnon energies at one momentum `q`, from the spin-flip channel

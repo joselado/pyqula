@@ -254,9 +254,8 @@ What changes for a calculation at a fixed filling is then
   filling, as in the example
 - the charge response at $q=0$ of any metal. For the compressibility
   $\partial n/\partial\mu$ use a calculation with `fermi=`, or a small $q$
-- a finite system with a level at the Fermi energy. With a fixed chemical
-  potential the occupation of this level is free, which gives a response
-  that grows as $1/T$. With a fixed filling this term is not there
+- a finite system with a level at the Fermi energy, which loses the term
+  that grows as $1/T$, the free occupation of that level
 
 An insulator at low temperature has no such term, and its response is the
 same in the two cases. At a finite frequency the difference between the

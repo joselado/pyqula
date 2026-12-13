@@ -738,8 +738,10 @@ writes None.
 Measured: a loop at a filling gives True with `integration="ed"`, `"triangle"` and `"kpm"`,
 at $T=0$, with Nambu, with $V_1$, spinless, and through `meanfield.Vinteraction`; a loop at
 `fermi=` gives False in each; a second loop at `fermi=` started from a converged Hamiltonian
-gives False; a filling per site gives None. `copy`, `get_supercell`, and
-`get_multicell().get_dense()` keep it. `get_ultracell` does not carry it (second read).
+gives False; a filling per site gives None; the jax engines (`use_jax=True`) give True and
+False. `copy`, `get_supercell`, and `get_multicell().get_dense()` keep it. `get_ultracell`
+does not carry it (second read), and the mean field of an ultracell returns an ultracell
+object, which is no Hamiltonian and has no record; it is read with a default of None.
 
 ### The entry points
 
@@ -748,12 +750,17 @@ gives False; a filling per site gives None. `copy`, `get_supercell`, and
   static rule of a superconductor on it, the projection, the dressing. Without the middle two
   the numbers are those of before, bit for bit.
 - `densitychi._charge_alone`, the route of the charge alone (a state that is the same for
-  the two spins, a spinless one): the same steps.
+  the two spins, a spinless one): the same steps. It projects whenever the loop held its
+  filling, also when the interaction is the one of the call (`V1`, or a `U` on a state whose
+  record is not read) and the temperature stays $\delta$: the ensemble is a property of the
+  state, the interaction is not.
 - `pairchi.pair_chi_rpa(fixed_number=True)`, set by `spinchi._pair_route_response` for a loop
   with $V_1$ or $J_1$ that held its filling: the pair bubble is projected before the ladder,
   with the total number as the vector that is one on the pairs of a spin orbital with itself.
   So a state with $U$ and a state with $U$ and $V_1$ from the same kind of loop are in the
   same ensemble. A direct call of `pair_chi_rpa` stays at a fixed chemical potential.
+  `h.get_transverse_spinchi()` sets `fixed_number` from the loop too, unless the call gives
+  it; on the periodic chain with $U$ and $V_1$ it equals `get_spinchi_full` exactly.
 - Not changed, and said in the docstrings: `RPA=False`, which keeps no record of the loop;
   the pole finders, whose kernel at $q=0$ is the one at a fixed chemical potential (the
   projected kernel differs by a term proportional to $g(\omega)$: on a doped ferromagnetic
@@ -778,7 +785,9 @@ against the public calls with their defaults:
   the total charge response is $1.2\times10^{-16}$ at fixed filling and 0.92 from the loop at
   `fermi=`.
 - The same cluster with $V_1=0.6$, through the pair route: $1.1\times10^{-8}$ of 0.19; the
-  loop at `fermi=` is off by 0.135.
+  loop at `fermi=` is off by 0.135. And $q=0$ of a periodic two-site chain with the same $U$
+  and $V_1$ at the filling 0.3, nk=20, through the public call: $8.6\times10^{-10}$ of 0.13;
+  the loop at `fermi=` is off by $1.1\times10^{-3}$.
 - $q=0$ of a chain: the ferromagnet with $U=4$, onsite 1.0, $T=0.1$, nk=40, at its filling
   0.16652. $dS_z/dB_z$ of the loop is -0.038949134 and the public $zz$ is -0.038949124; the
   loop at `fermi=0.` gives -0.076043308. At $q=1/40$ both give -0.075992. $q=[0,0.3,0]$ and
@@ -814,7 +823,8 @@ change:
   ferromagnetic chain goes from -0.0760 to -0.0389. The row $q=0$ of `get_qdos_iets` of that
   chain goes from 0.035, 0.017, 0.0055 to 0.019, 0.0093, 0.0030 at $\omega$ = 0.01, 0.03, 0.1.
 - The charge response at $q=0$ of any metal: zero for one site per cell (a paramagnetic
-  chain: -0.3366 to 0), and the charge that moves between the sites for several. The
+  chain with $U=1$, onsite 0.4, filling 0.4, $T=0.1$: -0.2969 to 0, with its spin response
+  unchanged), and the charge that moves between the sites for several. The
   compressibility needs `fermi=` or a small $q$. The static $nn(q=0)$ of a superconductor
   from a loop at fixed filling is zero too.
 - A 0D state with a level at the Fermi energy: the island above, and its IETS.

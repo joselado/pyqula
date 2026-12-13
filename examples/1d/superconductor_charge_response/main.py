@@ -17,7 +17,7 @@ g = geometry.chain()
 h = g.get_hamiltonian(has_spin=True)
 h.add_onsite(0.4) # away from half filling
 h.setup_nambu_spinor() # Nambu basis
-# fermi=0. keeps the chemical potential fixed, as the response does
+# fermi=0. keeps the chemical potential fixed, and so does the response
 h = h.get_mean_field_hamiltonian(U=-2.0,mf="swave",nk=60,T=0.02,
                                  fermi=0.,tol=1e-8)
 print("Gap of the superconductor",h.get_gap())
