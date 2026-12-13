@@ -437,6 +437,7 @@ def set_xy_plane(g):
   go.a3 = transform(g.a3)
   go.r = np.array([transform(ri) for ri in g.r])
   go.r2xyz()
+  go.update_reciprocal() # b1,b2,b3 follow the rotated a1,a2,a3
   return go
 
 

@@ -655,7 +655,6 @@ def diamond_lattice_minimal():
   g.r2xyz() # create r coordinates
   g.get_fractional()
   g = sculpt.set_xy_plane(g) # a1 and a2 in the xy plane
-  g.update_reciprocal() # the rotation left b1,b2,b3 behind
   return g
 
 
