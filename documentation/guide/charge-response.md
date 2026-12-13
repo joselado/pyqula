@@ -173,7 +173,9 @@ a Nambu Hamiltonian the charge is $\tau_z$ and not the identity, so there the
 default is $\tau_z$. Every response of a Nambu Hamiltonian comes with a
 factor $1/2$, because the sum over the Bogoliubov-de Gennes states counts
 each transition twice, once as an electron and once as a hole. This is the
-bare response; the dressed response of a superconductor is in
+bare response. The response dressed with the interaction is in
+[Spin response and magnons](spin-response.md#charge-response-and-plasmons),
+and the one of a superconductor in
 [Spin response and magnons](spin-response.md#charge-and-spin-response-of-a-superconductor). Any
 operator of the [Operators](operators.md) page (spin, valley, sublattice,
 position, Nambu) can be used, which gives the corresponding susceptibility.

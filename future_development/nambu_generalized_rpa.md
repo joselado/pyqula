@@ -355,20 +355,29 @@ One more case keeps the vertex of the spin alone: a normal state whose loop reco
 part of the exchange channels (a `Jr` that does not vanish at zero distance), which this
 vertex does not have. A superconductor is refused there, as before.
 
+The test of the third case is strict, a difference of $10^{-10}$ between the two spins. A
+paramagnet from a loop at the default tolerance with a random initial guess keeps a moment of
+$10^{-7}$, so it is not the same for the two spins and takes the four channels. Its numbers
+are the same (the two trees agree to $2\times10^{-14}$ on such a chain), and its charge
+response pays the cost of the four channels. A looser test was not taken: it would be a
+threshold on the state, and the strict one never gives a wrong number.
+
 ### The entry points
 
 - `get_spinchi_full`, and through it the local response, `get_iets_ldos` and
   `get_qdos_iets`: the spin block of the four channels, with the recorded interaction.
 - `get_spinchi_ladder`: not touched. For a collinear state the transverse block does not
   couple to the charge, and $S^+S^-$ of the ladder equals
-  $\chi_{xx}+\chi_{yy}+i(\chi_{xy}-\chi_{yx})$ of the four channels to $10^{-16}$.
+  $\chi_{xx}+\chi_{yy}-i(\chi_{xy}-\chi_{yx})$ of the four channels to $10^{-16}$.
 - `get_densitychi_RPA` and `get_plasmon_bands`: one function, `densitychi._onsite_route`,
   decides the onsite interaction. `U=None` is the recorded onsite interaction, and zero
   without one. A `U` that differs from the recorded one raises `ValueError`, on a normal state
   as on a superconductor. Without a record the `U` of the call is used, in four channels if
   the Hamiltonian is not the same for the two spins. `V1`, `V2`, `V3` and `Vr` of the call
   enter the entry of the charge with the charge, their Hartree term, as the vertex of the
-  charge alone had them; the pair of a site with itself of `Vr` joins the onsite interaction.
+  charge alone had them; the pair of a site with itself of `Vr` joins the onsite interaction
+  before the route is chosen (a `Vr` with 1.3 on the site and 0.4 on the first neighbors gives
+  the response of `U=1.3, V1=0.4` exactly, on both routes).
   A recorded interaction between sites, the spinon saddle and a spinless Hamiltonian are not
   read, and keep the `U` of the call with the vertex of the charge alone.
 - `get_magnon_bands` and `get_plasmon_bands`: the zeros of the kernel of all the channels,
@@ -462,6 +471,8 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   block moves by $6.9\times10^{-6}$ of 0.41 and the charge by $1.7\times10^{-5}$ of 0.40. At
   $q=0$ the two trees agree to $7\times10^{-12}$, which is the difference of two loops started
   from different random guesses.
+- Loops at the default tolerance, old tree against new tree: the magnon list of the Néel
+  chain agrees to $4\times10^{-16}$ and its `get_spinchi_full` to $8\times10^{-16}$.
 - The normal Nambu state against the plain one, ferromagnetic chain at $q=0.2$ on the mesh:
   $10^{-12}$ in the spin block and $6\times10^{-15}$ in the charge.
 - The jump at the critical temperature of the default `get_densitychi_RPA` is gone. Attractive
@@ -477,9 +488,17 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
 - A `U` that differs from the recorded one raises on a normal state too.
 - A field set by hand with a `U` of the call (chain, exchange 0.5, $U=1$) is dressed in four
   channels: -0.33075 before and -0.33115 now.
-- No example, notebook or guide snippet makes one of these calls on a state that changes: the
-  charge calls of the notebooks are on Hamiltonians without a mean field, or on the
-  superconductor.
+- No notebook, figure or guide snippet makes one of these calls on a state that changes: the
+  charge calls of the notebooks are on Hamiltonians without a mean field or on the
+  superconductor, and their spin calls on half-filled bipartite states or with
+  `method="tdhf"` and `"pair"`.
+- Two examples are on states without particle-hole symmetry, and their maps move. They quote
+  no number. `examples/2d/rpa_triangular` (the triangular lattice at $U=20$, a non-collinear
+  state): the map of `get_qdos_iets` moves by $10^{-3}$ of its maximum, and two magnon zeros
+  at $q=(0.1,0.05)$ from 0.059656 and 0.059700 to 0.059709 and 0.059753. In a non-collinear
+  state the magnons mix with the charge, so the four channels are what makes `"rpa"` agree
+  with `"tdhf"` there. `examples/2d/rpa_honeycomb` (exchange field and Rashba coupling):
+  $10^{-2}$ of 13.5. `examples/1d/topological_magnons` does not move ($10^{-12}$).
 
 ### The tests
 
@@ -487,7 +506,8 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   and $nn$ of the ferromagnetic chain at nk=40 against the finite difference of the loop, the
   same two against the pair basis at $q=0.2$, $\omega=0.3$, and the normal Nambu state
   against the plain one. On an archive copy of a62f7db6 it fails at the first of them: the
-  default $nn$ was the bare response at $T=\delta$, 0.0 for -0.187.
+  default $nn$ was the bare response at $T=\delta$, 0.0 for -0.187, and the $zz$ of the old
+  tree on this state is -0.09828 for -0.07604. The $zz$ is asserted first.
 - Corrected: `test_dressed_spinchi_full_on_a_partly_filled_level` of
   `tests/chi/test_spinchi_rotation.py` asserted the summed trace 107.32056 of a six-site
   island with a doublet at the Fermi level filled to 0.8, at $T=10^{-7}$. That was the number
@@ -498,9 +518,19 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   agreement with the pair basis and the invariance under the rotations and the shifts to
   $10^{-4}$, where it had a bound of $10\,\epsilon/T$: the bare bubble moves by $10^{-15}$
   there, and the inverse of a kernel with entries of $10^6$ leaves $5\times10^{-7}$ to
-  $2.2\times10^{-6}$.
+  $2.2\times10^{-6}$. That rounding is the same with and without the occupations of the loop,
+  so the dressed response no longer tests them. The test got a bound on the bare bubble for
+  that, $10^{-10}$ of its sum: it moves by $1.4\times10^{-15}$ with the occupations of the
+  loop and by $10^{-7}$ to $5\times10^{-7}$ with occupations recomputed from the energies.
 - Moved inside its bound: the island of the same file with four electrons, a magnetized
-  insulator away from half filling, whose summed trace goes from 37.820 to 37.464.
+  insulator away from half filling, whose summed trace goes from 37.820 to 37.464. The pair
+  basis gives 37.463622 too, and the whole matrix agrees to $1.6\times10^{-13}$.
+- Moved with no assertion on it: `tests/chi/test_chi_gpu.py` calls
+  `get_densitychi_RPA(V1=0.5)` on a doped ferromagnet converged with $U=2$, to count the
+  calls of the kernel. The response was the one of $V_1$ alone at $T=\delta$, and is now
+  dressed with the recorded $U$ too, at the temperature of the loop (-0.506 and -0.356 at
+  the first frequency). `tests/ultracell/test_ultracell_meanfield.py` gives the $U$ of its
+  loop on a paramagnetic insulator and does not move.
 - The other 39 test files that reach the changed functions pass with no change.
 
 ### The cost
@@ -522,6 +552,14 @@ the two spins pays nothing.
   longitudinal part of `channel="full"` has the old zeros in a magnetized state away from
   half filling.
 - The vertex of a normal state with an onsite part of the exchange channels.
+- `get_spinchi_ladder` on a non-collinear state keeps the vertex of the spin alone. There
+  the transverse response mixes with the charge, and the spin block of `get_spinchi_full` is
+  the right one.
+- The default `nk` of `get_densitychi_RPA` on a Nambu Hamiltonian still changes at the
+  critical temperature, the mesh of the loop below and 60 above. The response itself is
+  continuous when the call gives `nk`.
+- A level at the Fermi energy filled in part gives the dressed response its Curie term (see
+  the corrected test), so `get_iets_ldos` of such an island has it at zero energy.
 - A static point at $q=0$ of a loop at fixed filling is not the response of these calls, as
   for the superconductor: the formula $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ is in the
   docstrings and the guide and is not applied.

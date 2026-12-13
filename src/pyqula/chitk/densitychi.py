@@ -77,9 +77,11 @@ def _density_v(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,nd=None,rcut=None):
     return v
 
 
-def _onsite_route(h,V1,V2,V3,U,Vr):
+def _onsite_route(h,V1,V2,V3,U,Vr,vself=None):
     """What densitychi_RPA and plasmon_bands do with the onsite
-    interaction. Returns (v, U, recorded):
+    interaction. vself is the pair of a site with itself of Vr
+    (_bond_interaction), an onsite U of the call that adds to the others.
+    Returns (v, U, recorded):
 
     - v, the onsite interaction as the 2N x 2N matrix of
       chitk.channelchi.channel_vertex when the response is built in the
@@ -87,7 +89,7 @@ def _onsite_route(h,V1,V2,V3,U,Vr):
       the pairing of a Nambu Hamiltonian), else None, for the vertex of
       the charge alone
     - U, the onsite interaction for that vertex of the charge alone, one
-      number per site
+      number per site, without vself, which _density_v adds itself
     - recorded, True when the interaction is the one the mean-field loop
       of h recorded, so that the response takes the temperature and the
       occupations of that loop
@@ -131,10 +133,17 @@ def _onsite_route(h,V1,V2,V3,U,Vr):
         else: v = vU
     if v is None: # spinless, or nothing recorded and no U
         from ..scftk.densitydensity import obj2geometryarray
-        return None,obj2geometryarray(0. if U is None else U,h.geometry),False
-    # the U of every site as the loop has it, from the vertex of the charge
-    Us = 2.*np.diag(channelchi.channel_vertex(h,v))[0:n]
-    if np.max(np.abs(v))==0. or not channelchi.takes_channels(h):
+        Us = obj2geometryarray(0. if U is None else U,h.geometry)
+    else: # the U of every site as the loop has it, from its vertex
+        Us = 2.*np.diag(channelchi.channel_vertex(h,v))[0:n]
+    if spinful and vself is not None and np.any(vself!=0.):
+        from ..scftk.spinspin import _build_density_v
+        # the matrix of an onsite U is linear in U: the one of U=1,
+        # scaled on the two spin orbitals of every site
+        unit = np.array(_build_density_v(h,U=1.)[(0,0,0)])
+        v = np.repeat(vself,2)[:,None]*unit + (0. if v is None else v)
+    if v is None or np.max(np.abs(v))==0. \
+            or not channelchi.takes_channels(h):
         return None,Us,recorded
     return v,Us,recorded
 
@@ -144,27 +153,13 @@ def _bond_interaction(h1,V1,V2,V3,Vr,rcut):
     chitk.channelchi: (bonds, vself), the dict of N x N matrices of
     _density_v without its onsite part, or None without any bond, and the
     pair of a site with itself of Vr, an onsite U per site, which joins
-    the onsite interaction"""
+    the onsite interaction (_onsite_route); (None, None) without any bond"""
     if Vr is None and not np.any([np.any(np.asarray(x)!=0.)
             for x in (V1,V2,V3)]): return None,None
     bonds = _density_v(h1,V1,V2,V3,0.,Vr,rcut=rcut)
     vself = 2.*np.real(np.diag(bonds[(0,0,0)])) # it entered as U/2
     np.fill_diagonal(bonds[(0,0,0)],0.)
     return bonds,vself
-
-
-def _channel_arguments(h,h1,v,recorded,V1,V2,V3,Vr,rcut,kwargs):
-    """(v, bonds, kwargs) of the calls of chitk.channelchi for the charge:
-    the onsite interaction with the self term of Vr, the interaction
-    between sites, and the temperature, the occupations and, for a
-    superconductor, the k-mesh of the loop when its interaction is used"""
-    from . import channelchi
-    (bonds,vself) = _bond_interaction(h1,V1,V2,V3,Vr,rcut)
-    if vself is not None and np.any(vself!=0.):
-        from ..scftk.spinspin import _build_density_v
-        v = v + np.array(_build_density_v(h,U=vself)[(0,0,0)])
-    if recorded: kwargs = channelchi.loop_kwargs(h,kwargs)
-    return v,bonds,kwargs
 
 
 def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
@@ -232,12 +227,14 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
 
     A normal state, with or without the Nambu spinor, takes the default
     nk."""
-    (v,Us,recorded) = _onsite_route(h,V1,V2,V3,U,Vr)
     h1 = h.get_multicell().get_dense()
+    (bonds,vself) = _bond_interaction(h1,V1,V2,V3,Vr,rcut)
+    (v,Us,recorded) = _onsite_route(h,V1,V2,V3,U,Vr,vself)
     if v is not None: # the charge, the spin and the pairing together
         from . import channelchi
-        (v,bonds,kwargs) = _channel_arguments(h,h1,v,recorded,V1,V2,V3,
-                Vr,rcut,kwargs)
+        # at the temperature, the occupations and, for a superconductor,
+        # the k-mesh of the loop when its interaction is the one used
+        if recorded: kwargs = channelchi.loop_kwargs(h,kwargs)
         return channelchi.dressed_response(h1,v,"charge",bonds=bonds,
                 **kwargs)
     from .rpa import chi_AB_RPA
@@ -282,11 +279,11 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
     from .spinchi import _map_over_q, _path_kwargs
     from . import channelchi
     channelchi.refuse_pole_scan(h,"the scan of the plasmon bands")
-    (v,Us,recorded) = _onsite_route(h,V1,V2,V3,U,Vr)
     h1 = h.get_multicell().get_dense()
+    (bonds,vself) = _bond_interaction(h1,V1,V2,V3,Vr,rcut)
+    (v,Us,recorded) = _onsite_route(h,V1,V2,V3,U,Vr,vself)
     if v is not None: # the kernel of the charge and the spin together
-        (v,bonds,kwargs) = _channel_arguments(h,h1,v,recorded,V1,V2,V3,
-                Vr,rcut,kwargs)
+        if recorded: kwargs = channelchi.loop_kwargs(h,kwargs)
         return channelchi.pole_bands(h1,v,"charge",qpath=qpath,nq=nq,
                 write=write,bonds=bonds,**kwargs)
     if recorded: # at the temperature and the occupations of the loop

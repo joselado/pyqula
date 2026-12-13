@@ -132,8 +132,13 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     with itself that the mean field does not have. The inverse of a
     kernel with entries of 1e6 leaves a rounding of 5e-7 to 2.2e-6
     relative under the rotations and the shifts, measured for seeds 0 to
-    3, and up to 2.6e-5 on the pair basis. The bounds are 1e-4."""
+    3, and up to 2.6e-5 on the pair basis. The bounds are 1e-4. That
+    rounding hides the occupations, so the bare bubble is what tests
+    them: with the occupations of the loop it moves by 1.4e-15 of its sum,
+    and with occupations recomputed from the energies by 1e-7 to 5e-7.
+    The bound is 1e-10."""
     from pyqula.chitk.pairchi import pair_chi_rpa
+    from pyqula.chitk import spinchi, rpa
     h, v = _converged_island(filling=0.3, seed=seed)
 
     # exactly two levels partly filled, both to 0.8
@@ -174,6 +179,16 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     assert abs(np.sum(np.abs(pair)) - total) < 1e-4*total
     assert_all_consistent(outs, 1e-4*total, "dressed spinchi_full trace on "
                           "a partly filled level under spin rotation")
+
+    def bare(hi): # the bare bubble with the keywords of the dressed one
+        kw = spinchi._site_route_kwargs(hi, dict(energies=ENERGIES,
+                                                 delta=1e-2))
+        chis = rpa.chi_ops_RPA(hi, ops=spinchi._full_spin_operators(hi),
+                               V=None, **kw)[1]
+        return np.array([np.trace(c).imag for c in chis])
+    outs = [bare(hi) for hi in (h, h_axis, h_generic, h_15, h_13)]
+    assert_all_consistent(outs, 1e-10*np.sum(np.abs(outs[0])), "bare bubble "
+                          "with the occupations of the loop")
 
 
 def test_pair_basis_bubble_refuses_a_step_on_a_partly_filled_level():

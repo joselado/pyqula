@@ -187,11 +187,13 @@ magnons do not change.
 A Hamiltonian that is the same for the two spins keeps the series of the
 spin alone, which gives the same numbers there. For the other
 Hamiltonians the four operators make the calculation slower: for a large
-unit cell the spin response costs about twice the series of the spin alone.
+unit cell the spin response costs about twice the series of the spin alone,
+and the charge response up to 16 times the series of the charge alone.
 An interaction between different sites is treated in the pair basis (see
 [Which magnon method](#which-magnon-method)), and a superconductor has two
 more operators (see
 [Charge and spin response of a superconductor](#charge-and-spin-response-of-a-superconductor)).
+See `examples/1d/ferromagnet_charge_spin_response` for a runnable version.
 
 ### Precision on a GPU
 

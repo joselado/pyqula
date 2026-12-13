@@ -288,8 +288,8 @@ def test_normal_magnet_responses_are_the_mean_field_derivatives():
     kw = dict(q=[0.],energies=[0.],nk=NKF,delta=1e-9)
     chin = h.get_densitychi_RPA(**kw)[1][0][0,0].real
     chiz = h.get_spinchi_full(**kw)[1][0][2,2].real
-    assert abs(chin-dnn) < 1e-5*abs(dnn)
     assert abs(chiz-dzz) < 1e-5*abs(dzz)
+    assert abs(chin-dnn) < 1e-5*abs(dnn)
     # finite q and frequency, against the pair basis
     kw = dict(q=[0.2,0.,0.],energies=[0.3],nk=NKF,delta=2e-2)
     chin = h.get_densitychi_RPA(**kw)[1][0]
