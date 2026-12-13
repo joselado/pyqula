@@ -157,13 +157,52 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
       else: es = algebra.eigvalsh(hk) # get eigenvalues
       return es # return the energies
     # We will assume that the chemical potential is at zero
+    found = {1:False,-1:False} # a state on that side at some k
+    def sparse_edge(k,side):
+      """The distance to zero of the lowest state above zero (side=1) or of
+      the highest one below it (side=-1) at k.
+
+      A fixed number of states nearest to zero can all lie on one side, and
+      the empty other side was once taken as a band edge at zero. Asking
+      partial_eigh for the states just above or below zero is not reliable
+      either: in a metal (the honeycomb 3x3 supercell with an onsite 0.3)
+      ARPACK did not converge in 10000 iterations with one state asked for,
+      and with four its completeness check found a missed state twice
+      along the search of the band edge. So the states nearest to a shift
+      are taken, and the shift walks toward the side wanted: with no state
+      of that side within r of zero, the ones nearest to side*r hold the
+      edge if they hold any state of that side, and otherwise there is none
+      within r plus their radius, at least 2r.
+
+      With no state on that side at this k the distance is 0, as on the
+      dense path: if there is a state on that side at another k, the number
+      of states below zero changes between the two, and a band crosses zero
+      in between. found records whether there is"""
+      hk = csc_matrix(hk_gen(k))
+      scale = float(np.max(np.abs(hk).sum(axis=1))) # bound on |H|
+      tol = 1e-10*scale # a level on zero up to rounding is on both sides
+      r = 0. # no state of that side within r of zero
+      while r <= scale:
+          s = side*r # the shift
+          # four states, not one: ARPACK with a single state did not
+          # converge in 10000 iterations on a level split into copies 3e-8
+          # apart; smalleig falls back to the dense solver on a failure
+          es = algebra.smalleig(hk,numw=4,e0=s) # nearest to the shift
+          ew = side*es[side*es>-tol] # the states of that side
+          if len(ew)>0:
+              found[side] = True
+              return max(np.min(ew),0.)
+          r = r + np.max(np.abs(es-s)) # none of that side within this
+      return 0. # no state on that side at this k
     def func(k): # conduction band eigenvalues
+      if h.is_sparse: return sparse_edge(k,1)
       es = gete(k) # get eigenvalues
       try:
           es = es[es>0.] # conduction band
           return np.min(es) # minimum energy
       except: return 0.0
     def funv(k): # valence band eigenvalues
+      if h.is_sparse: return sparse_edge(k,-1)
       es = gete(k) # get eigenvalues
       try:
           es = -es[es<0.] # valence band
@@ -180,6 +219,16 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
     def ftop(k):
       es = gete(k) # get eigenvalues
       return -np.max(es) # bottom
+    def edge(side):
+      """The conduction (side=1) or valence (side=-1) band edge, or an error
+      on the sparse path when no k had a state on that side"""
+      e = opte({1:func,-1:funv}[side])
+      if h.is_sparse and not found[side]:
+          raise ValueError("no state "+{1:"above",-1:"below"}[side]+" zero "
+                  "energy was found at any k, so that band edge and the gap "
+                  "are undefined; get_gap takes the Fermi level at zero "
+                  "energy")
+      return e
     def opte(f):
       """Optimize the eigenvalues.
 
@@ -213,14 +262,14 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
       if res.fun<bf: bx,bf = res.x,res.fun # keep the better of the two
       return f(bx)
     if mode=="full":
-        ev = opte(funv) # optimize valence band
+        ev = edge(-1) # optimize valence band
         if h.has_eh: ec = ev # workaround for SC
-        else: ec = opte(func) # optimize conduction band
+        else: ec = edge(1) # optimize conduction band
         return ec+ev # return result
     elif mode=="valence":
-        return opte(funv) # optimize valence band
+        return edge(-1) # optimize valence band
     elif mode=="conduction":
-        return opte(func) # optimize conduction band
+        return edge(1) # optimize conduction band
     elif mode=="bottom":
         return opte(fbottom) # optimize bottom of the bands
     elif mode=="top":
