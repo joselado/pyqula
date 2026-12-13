@@ -81,8 +81,17 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
          occupations, so a degenerate pair has f'=0 and a metal at q=0
          loses its Pauli term
        - A: first operator
-       - B: second operator
+       - B: second operator. A=B=None is the density: the identity, or
+         tau_z for a Nambu Hamiltonian
        - projs: local projection operators
+
+       For a Nambu Hamiltonian (h.has_eh) every operator, A and B, a name
+       or pAs and pBs, is its form on the whole Nambu space (as
+       h.get_operator gives "sz" or "tauz", not projected on the
+       electrons), and the response is half the Lindhard sum over every
+       BdG state, see _nambu_factor. That is the physical response: on a
+       gapped s-wave chain the static q=0 charge response is the
+       compressibility dn/dmu, and the spin response the Yosida value
        - imode: integration mode
        - ij_mode: loop ove elements mode
        - mode: output to return
@@ -210,6 +219,8 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
             raise ValueError("chiAB_q needs both operators A and B, or "
                     "neither (the density response); got A=%r and B=%r"
                     %(A,B))
+        if A is None and h.has_eh: # the density of a Nambu Hamiltonian
+            A,B = "tauz","tauz" # (see the Nambu basis below)
         if A is None:
             A = np.identity(h.intra.shape[0],dtype=np.complex128)
             B = A # initial operator
@@ -247,8 +258,10 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
             raise NotImplementedError("integration='"+integration+"' runs "
                     "in double precision on the CPU only; call "
                     "pyqula.gpu.set_gpu(False) and leave chi_prec unset")
-        return _integrations[integration](h,q=q,energies=energies,nk=nk,
-                pAs=pAs,pBs=pBs,delta=delta,T=temp,mode=mode,eigen=eigen)
+        (es,out) = _integrations[integration](h,q=q,energies=energies,
+                nk=nk,pAs=pAs,pBs=pBs,delta=delta,T=temp,mode=mode,
+                eigen=eigen)
+        return es,_nambu_factor(h)*out
     if eigen is not None and (use_gpu or imode!="mesh" or
             ij_mode!="explicit"):
         raise NotImplementedError("eigen, the shared diagonalization of "
@@ -356,8 +369,16 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     else:
         raise ValueError("unknown imode; the accepted ones are 'mesh' and "
                 "'adaptive'")
-    return energies,out
+    return energies,_nambu_factor(h)*out
 
+
+def _nambu_factor(h):
+    """1/2 for a Nambu Hamiltonian, 1 otherwise. In the Nambu basis
+    (c_up, c_dn, c^dag_dn, -c^dag_up) an electron operator is
+    (1/2) Psi^dag O Psi plus a constant, with O its form on the whole
+    Nambu space, and the Lindhard sum over every BdG state counts each
+    transition twice, once as a particle and once as a hole"""
+    return 0.5 if h.has_eh else 1.0
 
 
 
@@ -434,7 +455,9 @@ def _mermin(h,energies,q,nk,pAs,pBs,delta,T,A,B,projs,imode,ij_mode,
 
 def _require_conserved_density(h,A,B):
     """Mermin's form relaxes toward a local equilibrium of the density that
-    A=B measures, so that density must be conserved by h"""
+    A=B measures, so that density must be conserved by h. The charge of a
+    Nambu Hamiltonian is tau_z, which the pairing does not conserve"""
+    if A is None and B is None and h.has_eh: A,B = "tauz","tauz"
     def matrix(X):
         if X is None: return None
         return np.array(algebra.todense(h.get_operator(X).get_matrix()),
@@ -451,7 +474,9 @@ def _require_conserved_density(h,A,B):
             raise ValueError("broadening='mermin' needs a density that the "
                     "Hamiltonian conserves; A="+str(A)+" does not commute "
                     "with the hopping of the cell "+str(d)+" (spin-orbit "
-                    "coupling, or an in-plane field, mixes the spins)")
+                    "coupling, or an in-plane field, mixes the spins; "
+                    "pairing mixes electrons and holes, so the charge of "
+                    "a superconductor, tau_z, is not conserved)")
 
 
 _broadenings = {"lorentzian":None, # the Lindhard sum of chiAB_q itself
