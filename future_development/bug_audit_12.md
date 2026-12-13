@@ -1782,30 +1782,35 @@ What each repair measured after the change:
 
 ### Left open by the repairs
 
-- The jax mean-field engine, `scftk/densitydensity_jax.py`, still subtracts the double counting
-  of the full decoupling, so `Vinteraction(use_jax=True)` with `compute_dd=False`,
-  `compute_cross=False` or `no_magnetism` differs from the numpy engine.
+- Fixed in 3c70a45a: the jax mean-field engine, `scftk/densitydensity_jax.py`, subtracted the
+  double counting of the full decoupling, so `Vinteraction(use_jax=True)` with
+  `compute_dd=False` differed from the numpy engine by the Hartree energy; the two agree to
+  1e-10 now.
 - With `no_net_moment` and a U that changes from site to site, the total energy is the energy of
   no functional (the Hellmann-Feynman slope misses by 2e-3 on a 6-site chain in a field of 1);
   the docstrings say so, and a refusal is a choice left open.
-- `ribbon.hamiltonian_ribbon` drops the hoppings across the ribbon but not the matching cells of
-  `h.V`; `bsetk/interaction.bare_interaction` does not check the shape of `h.V` and does not read
-  a sparse `h.V` (`bse-2`).
-- The RPA spin susceptibility treats `h.V=None` as no interaction and returns the bare response
-  with no message, which now happens after `remove_spin`.
-- `sculpt.set_xy_plane` rotates the lattice vectors and leaves the reciprocal ones stale.
+- Fixed in cb214ecc: `ribbon.hamiltonian_ribbon` dropped the hoppings across the ribbon but not
+  the matching cells of `h.V`; `bsetk/interaction.bare_interaction` now refuses an interaction
+  whose shape is not that of the Hamiltonian, and reads a sparse `h.V` densely, which covers the
+  read of `bse-2` (its other consumers of `h.V` are not checked).
+- Kept, by decision: the RPA spin susceptibility treats `h.V=None` as no interaction and returns
+  the bare response, which now happens after `remove_spin`. `RPA=True` is the default of the whole
+  spin-response family, so a refusal would break every call on a Hamiltonian with no
+  interaction, and the bare response is the RPA response at zero interaction.
+- Fixed in 11f33568: `sculpt.set_xy_plane` rotated the lattice vectors and left the reciprocal
+  ones stale.
 - The sparse `szberry`, `valleyberry` and `szvalleyberry` still raise (`operators-spectra-3`).
 - The dressed spin response of a magnetized or triplet superconductor, and the charge RPA of a
   superconductor, have no vertex for the pairing fluctuations and are not conserving.
 - `partial_eigh(k=1, which="nearest")` does not converge on a level split into copies 3e-8
   apart, and `which="above"` with k=4 can raise on a metal; `get_gap` goes around both.
-- The guide and the notebooks quote numbers the repairs move: the Berry values and figures of
+- Refreshed in a5e665d4 to d8d8a892: the guide and the notebooks quoted numbers the repairs move: the Berry values and figures of
   `documentation/guide/operators.md`, the default density of `get_chi` in
   `charge-response.md` and `reference-hamiltonian.md`, the warning of the disentanglement in
   `wannierization.md` and its notebook, and the suite count of `CLAUDE.md`, which grows by the new
-  test files. A refresh of the docs is due.
-- Dead code found on the way: `sparsemeanfield.get_dc_energy` and `get_dc_energy_anomalous`,
-  `multicell.basis_change`.
+  test files. The suite now collects 1392 tests.
+- Removed in 3798fa39, dead code found on the way: `sparsemeanfield.get_dc_energy` and
+  `get_dc_energy_anomalous`, `multicell.basis_change`.
 
 ## Refuted or already recorded
 
