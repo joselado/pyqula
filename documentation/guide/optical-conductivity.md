@@ -152,8 +152,8 @@ are five families, one default each:
 
 | Family | Methods | `T` when not given |
 |---|---|---|
-| Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, `h.get_densitychi_RPA()`, and the spin responses below with `RPA=False` | `delta` |
-| Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` for a superconductor | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
+| Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, and the spin responses below with `RPA=False` | `delta` |
+| Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` and `h.get_plasmon_bands()` with the Hubbard $U$ of the mean-field calculation | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
 | Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$ |
 | Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
 | Ground-state expectation values | `h.get_density_matrix()`, `h.get_filling()`, `h.get_vev()`, `h.get_magnetization()` | the temperature of the mean-field calculation that gave `h`, and almost zero for any other `h` |

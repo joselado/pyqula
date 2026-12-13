@@ -23,19 +23,18 @@ def _interaction_matrices(H):
 def _is_site_local(H,tol=1e-12):
     """True if every interaction H carries couples each site only to
     itself: nonzero only in the same-site 2x2 spin blocks of the (0,0,0)
-    matrix. That is the only case the site-basis vertex can carry; it is
-    exact there for the transverse response. The longitudinal one misses
-    the coupling of Sz to the charge, which a spin-only vertex has no
-    channel for. That coupling vanishes with particle-hole symmetry (2e-5
-    on a half-filled Neel Hubbard chain) and is of the size of the answer
-    in a magnetized metal: on a ferromagnetic chain (U=4, onsite 1.0,
-    T=0.1) the dressed zz is -0.100014 where the derivative of the
-    mean-field loop is -0.076808, which the pair basis
-    (chitk.pairchi.pair_chi_rpa) gives. A Nambu Hamiltonian is dressed in
-    the charge, the spin and the pairing together (chitk.nambuchi) and has
-    the coupling, so until the plain normal state is repaired a
-    Nambu-doubled normal magnet and the plain one give a different zz
-    (future_development/bug_audit_12.md). A coupling between two different sites, in the same
+    matrix. That is the only case a vertex with one index per site can
+    carry, and it is exact there when the charge and the spin are dressed
+    together (chitk.channelchi), which the public entry points do. A
+    vertex of the spin alone is exact for the transverse response of a
+    collinear state only. The longitudinal one then misses the coupling
+    of Sz to the charge. That coupling vanishes with particle-hole
+    symmetry (2e-5 on a half-filled Neel Hubbard chain) and is of the size
+    of the answer in a magnetized metal: on a ferromagnetic chain (U=4,
+    onsite 1.0, T=0.1) the spin vertex alone gives zz = -0.100014 where
+    the derivative of the mean-field loop is -0.076808, which the four
+    channels and the pair basis (chitk.pairchi.pair_chi_rpa) give. A
+    coupling between two different sites, in the same
     cell or not, density-density or exchange, has a Fock rung on the
     electron-hole PAIR index that a site-separable vertex has no place
     for, and the lattice-vector keys alone do not say whether one is
@@ -525,8 +524,8 @@ def _full_spin_operators(H):
     susceptibility far below the gap, where the Yosida value is zero.
 
     These three operators alone give the bare response. The dressed
-    response of a Nambu Hamiltonian takes them together with the charge
-    and the pairing, see chitk.nambuchi."""
+    response of an onsite interaction takes them together with the charge,
+    and with the pairing of a Nambu Hamiltonian, see chitk.channelchi."""
     sx = H.get_operator("sx") # spin operator, eigen +-1
     sy = H.get_operator("sy") # spin operator, eigen +-1
     sz = H.get_operator("sz") # spin operator, eigen +-1
@@ -537,37 +536,57 @@ def spinchi_full(H,RPA=True,**kwargs):
     """Return the spin response function, (energies, one 3N x 3N matrix
     of (Sx,Sy,Sz) on the N sites per energy).
 
-    For a Nambu Hamiltonian with an onsite interaction the dressed
-    response is the spin block of the response of six channels per site,
-    the charge, the three spin components and the real and the imaginary
-    part of the onsite pairing, dressed together (chitk.nambuchi), since
-    the bare response mixes them: Sz with the charge and the pairing in a
-    magnetized superconductor, the spin with the pairing at finite q in a
-    triplet one. It is the derivative of the mean-field loop at fixed
-    chemical potential, with the pairing free to respond; see
-    chitk.nambuchi.dressed_response for the static point q=0, w=0, the
-    loop at fixed filling and the cost, 4 times the spin-only response
-    for a large cell. For a superconductor nk is the k-mesh of the loop
-    when it is not given, since the zero mode of the phase holds on that
-    mesh only (chitk.nambuchi.loop_kwargs)."""
+    With an onsite interaction recorded by the mean-field loop of H (a
+    Hubbard U) the dressed response is the spin block of the response of
+    the channels of that interaction, dressed together
+    (chitk.channelchi): the charge and the three spin components of every
+    site, and for a Nambu Hamiltonian the real and the imaginary part of
+    the onsite pairing too. The bare response mixes them: Sz with the
+    charge in any magnetized state away from particle-hole symmetry, and
+    with the pairing in a magnetized superconductor, the spin with the
+    pairing at finite q in a triplet one. The result is the derivative of
+    the mean-field loop at fixed chemical potential, at the temperature
+    and the occupations of the loop; see chitk.channelchi.dressed_response
+    for the static point q=0, w=0 of a superconductor, the loop at fixed
+    filling and the cost, 16/9 of the response of the spin alone for a
+    large cell and 4 times with Nambu. For a superconductor nk is the
+    k-mesh of the loop when it is not given, since the zero mode of the
+    phase holds on that mesh only (chitk.channelchi.loop_kwargs); a normal
+    state takes the default nk.
+
+    Three cases keep the vertex of the spin alone
+    (chitk.channelchi.takes_channels): a Hamiltonian without Nambu spinor
+    that is the same for the two spins, where the charge decouples
+    exactly and the number is the same; the bond-only spinon saddle; and
+    an onsite part of the exchange channels (a Jr that does not vanish at
+    zero distance) on a normal state."""
     if RPA and _use_pair_basis(H): # an interaction between sites
         return _pair_route_response(H,_SPIN_OPS,_SPIN_OPS,**kwargs)
-    if RPA and H.has_eh and not getattr(H,"site_spin_vertex",False):
-        from . import nambuchi # charge, spin and pairing together
-        # a normal state whose interaction this vertex cannot carry
-        # keeps the spin vertex below, a superconductor is refused
-        v = nambuchi.recorded_interaction(H,
-                refuse=nambuchi.is_superconducting(H))
+    if RPA:
+        from . import channelchi # the charge, the spin and the pairing
+        v = _channel_interaction(H)
         if v is not None: # at the T, the occupations and, for a
             # superconductor, the k-mesh of the loop
-            return nambuchi.dressed_response(H,v,"spin",
-                    **nambuchi.loop_kwargs(H,kwargs))
+            return channelchi.dressed_response(H,v,"spin",
+                    **channelchi.loop_kwargs(H,kwargs))
     Ss = _full_spin_operators(H)
     U = _full_spin_U(H) if RPA else None
     # the dressed response takes the T of the mean-field loop, the bare
     # one keeps T=delta
     if U is not None: kwargs = _site_route_kwargs(H,kwargs)
     return chi_ops_RPA(H,ops=Ss,V=U,**kwargs)
+
+
+def _channel_interaction(H):
+    """The recorded onsite interaction of H when its dressed spin response
+    is built in the channels of chitk.channelchi, else None, for the
+    vertex of the spin alone. A normal state whose interaction that vertex
+    cannot carry (an onsite part of the exchange channels) gives None, a
+    superconductor is refused there"""
+    from . import channelchi
+    if not channelchi.takes_channels(H): return None
+    return channelchi.recorded_interaction(H,
+            refuse=channelchi.is_superconducting(H))
 
 
 def _map_over_q(f,qpath,**kwargs):
@@ -607,9 +626,17 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     itself.
 
     Requires a Hamiltonian with a mean-field interaction set (H.V), e.g.
-    the output of get_mean_field_hamiltonian. An interaction that couples
-    each site only to itself (a Hubbard U) uses the site-basis vertex,
-    which is exact there for the transverse response. One that couples
+    the output of get_mean_field_hamiltonian. For an interaction that
+    couples each site only to itself (a Hubbard U) the kernel is the one
+    of the charge and the spin of every site together, the kernel of
+    get_spinchi_full, and the zeros returned are those whose mode is
+    mostly spin (chitk.channelchi.kernel_poles); get_plasmon_bands
+    returns the others. A transverse magnon of a collinear state is a
+    zero of the spin kernel alone, as before. A longitudinal mode of a
+    magnetized state away from particle-hole symmetry moves the charge
+    too, and its frequency is not the one of the spin kernel alone. A
+    Hamiltonian that is the same for the two spins keeps the spin
+    kernel, which is exact there. One that couples
     different sites, density-density
     or exchange, is scanned with the pair-basis ladder instead
     (chitk.pairchi.magnon_bands_pair, see _use_pair_basis), with the
@@ -627,12 +654,12 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     plot -- rather than a ragged per-q array.
 
     A superconducting Nambu Hamiltonian is refused
-    (chitk.nambuchi.refuse_pole_scan): its collective modes are the zeros
-    of one kernel of the charge, the spin and the pairing, and the spin
-    kernel alone is not the kernel of its dressed spin response."""
+    (chitk.channelchi.refuse_pole_scan): its collective modes are the
+    zeros of one kernel of the charge, the spin and the pairing, and which
+    of them this routine should return is not built."""
     from .rpa import rpa_kernel_poles_ops, build_ops_projectors
-    from .nambuchi import refuse_pole_scan
-    refuse_pole_scan(H,"the scan of the magnon bands")
+    from . import channelchi
+    channelchi.refuse_pole_scan(H,"the scan of the magnon bands")
     if _use_pair_basis(H): # an interaction between sites
         from .pairchi import magnon_bands_pair
         if "q" in kwargs:
@@ -644,6 +671,10 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
         kw = _pair_route_kwargs(H,kwargs,also=("channel",))
         if "channel" in kwargs: kw["channel"] = kwargs["channel"]
         return magnon_bands_pair(H,qpath=qpath,nq=nq,write=write,**kw)
+    v = _channel_interaction(H)
+    if v is not None: # the kernel of the charge and the spin together
+        return channelchi.pole_bands(H,v,"spin",qpath=qpath,nq=nq,
+                write=write,**channelchi.loop_kwargs(H,kwargs))
     Ss = _full_spin_operators(H)
     U = _full_spin_U(H)
     if U is None: raise ValueError("Hamiltonian has no mean-field "

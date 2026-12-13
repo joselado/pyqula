@@ -465,15 +465,14 @@ class Hamiltonian():
         """Full spin-spin response function.
 
         With RPA=True (the default) an interaction that couples each site
-        only to itself (a Hubbard U) is dressed with the site-basis
-        vertex, which is exact there for the transverse response. An
+        only to itself (a Hubbard U) is dressed in the spin and the
+        charge of every site together, and on a Nambu Hamiltonian in the
+        onsite pairing too, so that the response is the derivative of the
+        mean-field loop; see chitk.spinchi.spinchi_full. An
         interaction that couples
         different sites, density-density or exchange, is summed in the
         pair basis instead (chitk.pairchi), with the same keyword
-        arguments and defaults; see chitk.spinchi._use_pair_basis. For a
-        Nambu Hamiltonian with an onsite interaction the spin is dressed
-        together with the charge and the onsite pairing, see
-        chitk.spinchi.spinchi_full."""
+        arguments and defaults; see chitk.spinchi._use_pair_basis."""
         from . import chi
         return chi.spinchi_full(self,**kwargs)
     def get_iets_ldos(self,**kwargs):
@@ -487,8 +486,9 @@ class Hamiltonian():
     def get_rpa_kernel_poles(self,**kwargs):
         """Return the poles of the RPA kernel 1 - U*chi(q,omega), i.e. the
         frequencies of the collective modes/instabilities of the
-        interacting response function. A superconducting Nambu
-        Hamiltonian is refused, see chitk.nambuchi.refuse_pole_scan"""
+        interacting response function, for the V and the operators of
+        the call. A superconducting Nambu Hamiltonian is refused, see
+        chitk.channelchi.refuse_pole_scan"""
         from . import chi
         return chi.rpa_kernel_poles(self,**kwargs)
     def get_magnon_bands(self,method="rpa",**kwargs):
@@ -499,8 +499,12 @@ class Hamiltonian():
         (the Sx,Sy,Sz channel used by get_spinchi_full/get_iets_ldos) on a
         frequency grid, and works for metals as well as insulators. For an
         interaction that couples each site only to itself (a Hubbard U)
-        the kernel is built with the site-basis vertex, which is exact
-        there for the transverse response; for one that couples different sites it is the pair-basis
+        the kernel is the one of the spin and the charge of every site
+        together, and the zeros whose mode is mostly spin are returned:
+        the transverse magnons, and the longitudinal modes of a
+        magnetized state in which the spin moves more than the charge
+        (chitk.spinchi.magnon_bands);
+        for one that couples different sites it is the pair-basis
         ladder of method="pair", with the frequency grid, broadening and
         k-mesh defaults of "rpa" (see chitk.spinchi._use_pair_basis).
 
@@ -576,17 +580,20 @@ class Hamiltonian():
         return bse.goldstone_residual(self,**kwargs)
     def get_densitychi_RPA(self,**kwargs):
         """Density (charge) RPA response function for a V1/V2/V3/U/Vr
-        neighbor-shell density-density interaction. For a Nambu
-        Hamiltonian the charge is dressed together with the spin and the
-        onsite pairing, with the U of its mean-field loop, so that the
-        charge is conserved; see chitk.densitychi.densitychi_RPA"""
+        neighbor-shell density-density interaction. U=None is the onsite
+        U of the mean-field loop of this Hamiltonian, which is dressed in
+        the charge and the spin together, and on a Nambu Hamiltonian in
+        the onsite pairing too, so that the response is the derivative of
+        the loop and a superconductor conserves the charge; see
+        chitk.densitychi.densitychi_RPA"""
         from . import chi
         return chi.densitychi_RPA(self,**kwargs)
     def get_plasmon_bands(self,**kwargs):
         """Return the plasmon/charge-order bands: the poles of the density
         RPA kernel for a V1/V2/V3/U/Vr neighbor-shell density-density
-        interaction, scanned along a q-path. A superconducting Nambu
-        Hamiltonian is refused, see chitk.nambuchi.refuse_pole_scan"""
+        interaction, scanned along a q-path, with the onsite U of
+        get_densitychi_RPA. A superconducting Nambu
+        Hamiltonian is refused, see chitk.channelchi.refuse_pole_scan"""
         from . import chi
         return chi.plasmon_bands(self,**kwargs)
     def get_bse(self,**kwargs):

@@ -13,7 +13,10 @@ field of a generic direction, whose pairing comes from the mean-field loop.
 There the oracle is the same derivative with the loop converged again in
 every field, so with the pairing, the magnetization and the Hartree shift
 free to respond: the dressed response of a superconductor has to couple the
-charge, the spin and the pairing on every site to equal it."""
+charge, the spin and the pairing on every site to equal it.
+
+The last test is the same derivative for a doped ferromagnet without the
+Nambu spinor, where the charge and the spin have to be dressed together."""
 import functools
 import numpy as np
 from pyqula import geometry, algebra, operators
@@ -223,11 +226,11 @@ def test_phase_mode_and_charge_conservation():
     response at q=0 vanishes at a finite frequency; a vertex of the charge
     alone, with the U and the temperature of the loop, gives 0.66 here.
     The same holds for the supercell of the state"""
-    from pyqula.chitk import nambuchi
+    from pyqula.chitk import channelchi
     from pyqula.chitk.rpa import chi_ops_RPA
     h = _attractive_state()
-    pAs = nambuchi.channel_projectors(h)
-    V = nambuchi.hfb_vertex(h,nambuchi.recorded_interaction(h))
+    pAs = channelchi.channel_projectors(h)
+    V = channelchi.channel_vertex(h,channelchi.recorded_interaction(h))
     (_,chi0) = chi_ops_RPA(h,pAs=pAs,pBs=pAs,q=[0.],energies=[0.],nk=NKS,
             delta=1e-12,T=TS)
     ev = _observe(h,list(pAs))/2. # <n-1>, <S>, <Px>, <Py>
@@ -244,3 +247,58 @@ def test_phase_mode_and_charge_conservation():
     h2 = h.get_supercell(2)
     (_,chin) = h2.get_densitychi_RPA(q=[0.],energies=[0.3],delta=1e-4)
     assert np.max(np.abs(np.sum(chin[0],axis=0))) < 1e-4
+
+
+NKF = 40
+
+
+def _ferromagnet(field=None,nambu=False):
+    """Self-consistent ferromagnetic state of the Hubbard chain with U=4
+    and onsite energy 1.0, away from half filling, at the temperature TS
+    and a fixed chemical potential; field is a matrix added before the
+    loop"""
+    h = geometry.chain().get_hamiltonian(has_spin=True)
+    h.add_onsite(1.0)
+    if nambu: h.setup_nambu_spinor()
+    if field is not None: h.intra = h.intra + field
+    return h.get_mean_field_hamiltonian(U=4.0,mf="ferro",nk=NKF,T=TS,
+            tol=1e-11,fermi=0.,mix=0.5)
+
+
+def test_normal_magnet_responses_are_the_mean_field_derivatives():
+    """The dressed zz and nn of a doped ferromagnet without Nambu spinor
+    equal the derivatives of the self-consistent magnetization and
+    density. Away from particle-hole symmetry the bare response mixes Sz
+    with the charge, so the vertex of the spin alone and the one of the
+    charge alone both miss: they gave zz = -0.100 for -0.077 and
+    nn = -0.154 for -0.190. The calls pass neither U nor T, the two are
+    those of the loop. At finite q and frequency the same responses equal
+    the ladder of the pair basis, and the same state with a Nambu spinor
+    and no pairing has the same response"""
+    from pyqula.chitk.pairchi import pair_chi_rpa
+    dv = 1e-4
+    h = _ferromagnet()
+    ops = [np.identity(2),np.diag([0.5,-0.5])] # n and Sz
+    fd = []
+    for f in ops: # a potential, and a Zeeman field along z
+        o = [_observe(_ferromagnet(field=s*dv*f),ops) for s in (1.,-1.)]
+        fd.append((o[0]-o[1])/(2*dv))
+    (dnn,dzn),(dnz,dzz) = fd
+    assert abs(_observe(h,ops)[1]) > 0.1 and abs(dzn) > 0.05 # coupled
+    kw = dict(q=[0.],energies=[0.],nk=NKF,delta=1e-9)
+    chin = h.get_densitychi_RPA(**kw)[1][0][0,0].real
+    chiz = h.get_spinchi_full(**kw)[1][0][2,2].real
+    assert abs(chin-dnn) < 1e-5*abs(dnn)
+    assert abs(chiz-dzz) < 1e-5*abs(dzz)
+    # finite q and frequency, against the pair basis
+    kw = dict(q=[0.2,0.,0.],energies=[0.3],nk=NKF,delta=2e-2)
+    chin = h.get_densitychi_RPA(**kw)[1][0]
+    chis = h.get_spinchi_full(**kw)[1][0]
+    pair = dict(kw,T=TS)
+    assert np.max(np.abs(chis-pair_chi_rpa(h,**pair)[1][0])) < 1e-10
+    assert np.max(np.abs(chin-pair_chi_rpa(h,ops=[np.identity(2)],
+            **pair)[1][0])) < 1e-10
+    # the Nambu spinor without a condensate changes nothing
+    hn = _ferromagnet(nambu=True)
+    assert np.max(np.abs(chis-hn.get_spinchi_full(**kw)[1][0])) < 1e-8
+    assert np.max(np.abs(chin-hn.get_densitychi_RPA(**kw)[1][0])) < 1e-8

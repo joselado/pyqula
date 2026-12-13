@@ -1826,7 +1826,8 @@ What each repair measured after the change:
   charge RPA of a superconductor, had no vertex for the pairing fluctuations and were not
   conserving. On a Nambu Hamiltonian with an onsite interaction the charge, the three spin
   components and the real and imaginary part of the onsite pairing are now dressed together
-  (`chitk/nambuchi.py`), with the vertex read from the decoupling of the loop: U/2, -2U, -2U,
+  (`chitk/nambuchi.py`, now `chitk/channelchi.py`), with the vertex read from the decoupling
+  of the loop: U/2, -2U, -2U,
   -2U, U/2, U/2. Attractive chain, U=-2, onsite 0.4, Zeeman field (0.06, 0.09, 0.08), T=0.1,
   nk=60, fixed chemical potential, against the finite difference of the loop converged again in
   the field. `get_densitychi_RPA` at q=0, w=0: -0.593892842, the derivative is -0.593892845;
@@ -1858,7 +1859,7 @@ What each repair measured after the change:
   when nk is not given, and gives 1.6e-4 and 1.7e-5 (delta=0.1). A Nambu Hamiltonian without a
   condensate behaves again as on a18f52cc: the static rule, the U and the k-mesh of the loop,
   the refusal of a U that differs and of an interaction between sites, and the refusal of the
-  pole finders all hang on one test, `nambuchi.is_superconducting`. Its threshold was an
+  pole finders all hang on one test, `is_superconducting` of that module. Its threshold was an
   absolute 1e-10, below the pairing that a loop at its default tolerance leaves above the
   critical temperature (2e-6 on the attractive chain at T=0.8), so `get_magnon_bands` raised
   on a normal state; it is now 1e-4 of the largest entry of the Hamiltonian, since the
@@ -1877,25 +1878,34 @@ What each repair measured after the change:
   chain converged at nk=8 gave |chi_nn(q=0)| = 0.32 at w=0.02; the supercell builders now divide
   the recorded mesh by the repetitions, and drop it when a repetition does not divide it or the
   cell is tilted, and the same call gives 1.5e-7.
-- Found on the way, not repaired: the dressed zz and nn of a magnetized normal state away from
-  particle-hole symmetry lack the coupling of the spin to the charge. The vertex of
-  `get_spinchi_full` has the spin alone and the one of `get_densitychi_RPA` the charge alone,
-  and the bare response mixes Sz with n in any magnetized state. Ferromagnetic chain, U=4,
-  onsite 1.0, T=0.1, nk=100, `mf="ferro"`, fixed chemical potential, no Nambu:
-  `get_spinchi_full` gives zz = -0.100013688 where the finite difference of the loop is
-  -0.076807977, and `get_densitychi_RPA` gives nn = -0.153854252 where it is -0.189552349. The
-  pair route of the package, `chitk.pairchi.pair_chi_rpa`, gives zz = -0.076807971, and so does
-  a vertex of the four channels (n, Sx, Sy, Sz). The transverse response, which carries the
-  magnon, is not affected. The docstring of `spinchi._is_site_local` called this coupling 2e-5,
-  the value on a half-filled Neel chain, where particle-hole symmetry removes it; it now states
-  both numbers. Until this is repaired a Nambu-doubled normal magnet, which takes the six
-  channels, and the plain one give a different zz and nn. Until then the default
-  `get_densitychi_RPA` of a Nambu Hamiltonian also jumps at the critical temperature, since it
-  takes the recorded U for a superconductor and no U for a normal state: on the attractive chain
-  (U=-2, q=0, w=0) it is -0.59356, dressed, at T=0.1, and -0.39396, bare, at T=0.4, where the
-  call with U=-2 given gives -0.65005. `get_spinchi_full` dresses with the recorded U on both
-  sides. The maintainer decided on 13 December 2026 that the repair of the normal state comes
-  next, with one vertex builder and the interaction read from the state.
+- Repaired on 13 December 2026, found on the way of 415e4218: the dressed zz and nn of a
+  magnetized normal state away from particle-hole symmetry lacked the coupling of the spin to
+  the charge. The vertex of `get_spinchi_full` had the spin alone and the one of
+  `get_densitychi_RPA` the charge alone, and the bare response mixes Sz with n in any
+  magnetized state. The two are now blocks of one response of four channels per site (n, Sx,
+  Sy, Sz), with the vertex U/2, -2U, -2U, -2U read from the decoupling of the loop, built by
+  the same functions as the six channels of a Nambu Hamiltonian (`chitk/channelchi.py`, which
+  was `chitk/nambuchi.py`). Ferromagnetic chain, U=4, onsite 1.0, T=0.1, nk=100, `mf="ferro"`,
+  fixed chemical potential, the calls with their defaults: `get_spinchi_full` gives
+  zz = -0.076807971, the finite difference of the loop is -0.076807977, and before it was
+  -0.100013688; `get_densitychi_RPA` gives nn = -0.189552349 for -0.189552349, and before
+  -0.153854252. Against `chitk.pairchi.pair_chi_rpa` at finite q and frequency on a canted
+  two-site chain the spin block agrees to 2e-15 and the charge to 3e-16. Half filling, every
+  transverse response and every state that is the same for the two spins are unchanged to
+  4e-16. What changed in the interface: `get_densitychi_RPA` and `get_plasmon_bands` take
+  `U=None` as the recorded onsite U on every Hamiltonian, at the temperature of the loop, and
+  refuse another U; `get_magnon_bands` and `get_plasmon_bands` scan the zeros of the kernel of
+  the four channels and share them, each zero going to the scan whose block holds most of its
+  mode; a Nambu Hamiltonian without a condensate gives the response of the plain one, so the
+  default `get_densitychi_RPA` no longer jumps at the critical temperature (attractive chain,
+  U=-2, q=0, w=0: -0.59356 at T=0.1 and -0.65005 at T=0.4, where the default gave -0.39396).
+  One test asserted the old number and was corrected: the summed dressed trace of the island
+  with a partly filled doublet in `tests/chi/test_spinchi_rotation.py` was 107.32 with the
+  vertex of the spin alone and is 190636, which the pair basis confirms. The docstring of
+  `spinchi._is_site_local` called the coupling 2e-5, the value on a half-filled Neel chain,
+  where particle-hole symmetry removes it. The rules, the measurements, the cost and what is
+  not built (`responsewinding.spin_kernel` and `kernelchern.spin_rpa_kernel` keep the vertex
+  of the spin alone) are in `nambu_generalized_rpa.md`, "The normal state in four channels".
 - Fixed in 5b4bbc0f and 3e67d3de: `partial_eigh(k=1, which="nearest")` did not
   converge on a level split into copies 3e-8 apart. The Krylov space of ARPACK had 4 vectors for
   one state, and a k that cuts close copies leaves ARPACK at its machine precision without

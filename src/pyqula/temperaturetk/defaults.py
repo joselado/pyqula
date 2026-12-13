@@ -37,11 +37,13 @@ of documentation/guide/optical-conductivity.md):
   on the routes of chitk/spinchi.py). The
   bare responses (RPA=False, get_chi) and the bond-only spinon saddle
   (h.site_spin_vertex) keep T=delta. Resolved by mean_field_temperature.
-  The charge response get_densitychi_RPA is in this family for a
-  superconducting Nambu Hamiltonian only (chitk/nambuchi.py): its
-  charge, spin and pairing are dressed together, and the zero mode of
-  the phase needs the occupations of the loop. On every other
-  Hamiltonian it is in the Kubo family, T=delta.
+  The charge response get_densitychi_RPA and get_plasmon_bands are in
+  this family when they dress with the onsite interaction that the loop
+  recorded (chitk/densitychi.py, chitk/channelchi.py): the response is
+  then the derivative of the loop, and in a superconductor the zero
+  mode of the phase needs the occupations of the loop. With a U of the
+  call on a Hamiltonian that recorded none, or with a recorded
+  interaction between sites, they are in the Kubo family, T=delta.
 - The density-matrix family (get_density_matrix, get_filling, get_vev,
   get_magnetization) reads h.temperature, the temperature the mean field
   was converged at. That rule lives in densitymatrix.default_smearing,

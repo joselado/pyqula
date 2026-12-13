@@ -113,19 +113,27 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
     The occupation 0.8 is stored in H as an energy offset of T*ln(4) from
     the Fermi level, so when the response recomputed the occupations from
     the energies, a rounding of H of order eps moved the occupation of the
-    level by about eps/T, 1e-9 at T=1e-7: the rotations moved the summed
-    trace, 107.32, by 19 to 93 times eps/T relative, and a shift of h by
-    1e-13 by 1e-3. The response now reads the occupations of the loop
-    (temperaturetk.occupations), the levels snapped to the multiplets of
-    the loop and the Fermi level solved on the charge, so the change no
-    longer depends on the size of the rounding: measured for seeds 0 to 3,
-    the two rotations and the shifts by 1e-15 and by 1e-13 move the summed
-    trace by 1.2e-8 to 6.5e-8, 0.14 to 0.28 times eps/T relative. The
-    bound is 10 eps/T relative, 2.4e-6. A floor of that size stays, which
-    the design reads as the rounding of the Curie term f(1-f)/T of the
-    bare bubble, 1.6e6 at T=1e-7, that the dressing cancels. The response
-    itself stays finite: the summed trace is 107.32056 for a loop at
-    T=1e-7 and 107.78 at 1e-4, while the bare one reaches 3.8e5 at 1e-7."""
+    level by about eps/T, 1e-9 at T=1e-7. The response reads the
+    occupations of the loop (temperaturetk.occupations), the levels
+    snapped to the multiplets of the loop and the Fermi level solved on
+    the charge: the bare bubble then moves by 1e-15 relative under the two
+    rotations and the shifts by 1e-15 and by 1e-13.
+
+    The level at the Fermi energy gives the bare bubble a Curie term
+    f(1-f)/T, 1.6e6 at T=1e-7. The charge and the spin are dressed
+    together, as the mean-field loop decouples them, and in that
+    decoupling the two states of the doublet, of the same spin, do not
+    interact with themselves. So half of the Curie term stays in the
+    dressed response: the summed trace is 190636, where the bare one is
+    381062. The ladder of the pair basis, an independent sum of the same
+    series, gives the same number, to 8e-7 to 1.1e-5 for seeds 0 to 3.
+    The vertex of the spin alone, which this test had before, gave 107.32:
+    it cancelled the whole Curie term through an interaction of the level
+    with itself that the mean field does not have. The inverse of a
+    kernel with entries of 1e6 leaves a rounding of 5e-7 to 2.2e-6
+    relative under the rotations and the shifts, measured for seeds 0 to
+    3, and up to 2.6e-5 on the pair basis. The bounds are 1e-4."""
+    from pyqula.chitk.pairchi import pair_chi_rpa
     h, v = _converged_island(filling=0.3, seed=seed)
 
     # exactly two levels partly filled, both to 0.8
@@ -157,10 +165,15 @@ def test_dressed_spinchi_full_on_a_partly_filled_level(seed):
 
     # T not given: the dressed response takes the temperature of the loop
     outs = [_trace_imag(hi) for hi in (h, h_axis, h_generic, h_15, h_13)]
-    tol = 10*np.finfo(float).eps/h.temperature*np.sum(np.abs(outs[0]))
-    assert abs(np.sum(np.abs(outs[0])) - 107.32056) < 1e-4
-    assert_all_consistent(outs, tol, "dressed spinchi_full trace on a "
-                          "partly filled level under spin rotation")
+    total = np.sum(np.abs(outs[0]))
+    # the same series summed in the pair basis
+    _, pair = pair_chi_rpa(h, q=[0., 0., 0.], energies=ENERGIES, delta=1e-2,
+                           nk=1, T=h.temperature)
+    pair = np.array([np.trace(c).imag for c in pair])
+    assert total > 1e5 # the Curie term of the level is there
+    assert abs(np.sum(np.abs(pair)) - total) < 1e-4*total
+    assert_all_consistent(outs, 1e-4*total, "dressed spinchi_full trace on "
+                          "a partly filled level under spin rotation")
 
 
 def test_pair_basis_bubble_refuses_a_step_on_a_partly_filled_level():

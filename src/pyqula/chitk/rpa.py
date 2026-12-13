@@ -79,11 +79,12 @@ def chi_AB_RPA(h,V=None,q=None,**kwargs):
     interaction, the local response: dressed at every q of the mesh and
     averaged afterwards, see _local_rpa_response.
 
-    The operators and the vertex are those of the caller. On a
-    superconducting Nambu Hamiltonian the response of one operator dressed
-    with its own vertex does not conserve the charge; the conserving one
-    dresses the charge, the spin and the pairing together, see
-    chitk.nambuchi.dressed_response"""
+    The operators and the vertex are those of the caller. The response of
+    one operator dressed with its own vertex is not the derivative of a
+    mean field with an onsite U in a magnetized state, and on a
+    superconducting Nambu Hamiltonian it does not conserve the charge;
+    the response that is dresses the charge, the spin and the pairing
+    together, see chitk.channelchi.dressed_response"""
     from ..chi import chiAB # get response function
     if V is not None and q is None: # the local dressed response
         return _local_rpa_response(h,lambda qi,**kw: chi_AB_RPA(h,V=V,
@@ -143,8 +144,9 @@ def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     function. With q=None and an interaction, the local response: dressed
     at every q of the mesh and averaged afterwards, see
     _local_rpa_response. The operators and the vertex are those of the
-    caller; chitk.nambuchi.dressed_response calls this with the six
-    channels of a Nambu Hamiltonian and their vertex"""
+    caller; chitk.channelchi.dressed_response calls this with the
+    channels of an onsite interaction (the charge and the spin, and the
+    pairing of a Nambu Hamiltonian) and their vertex"""
     from ..chi import chiAB # get response function
     if V is not None and q is None: # the local dressed response
         if mode_rpa=="vectorized" and (pAs is None or pBs is None):
@@ -319,11 +321,19 @@ def rpa_kernel_poles(h,V=None,q=None,**kwargs):
     part], one row per collective mode found, sorted by frequency -- see
     _poles_from_chi_matrix's docstring for how to interpret the residual
     imaginary part's sign. An energies= grid that starts above zero gets
-    w=0 added, see _scan_from_zero. A superconducting Nambu Hamiltonian is
-    refused, see chitk.nambuchi.refuse_pole_scan: the kernel of the charge
-    alone has no vertex for the pairing and misses the phase mode."""
+    w=0 added, see _scan_from_zero.
+
+    The kernel is the one of the V and of the operators of the caller,
+    on every Hamiltonian: nothing is read from a mean-field loop here. The
+    collective modes of a state with a recorded onsite U are the zeros of
+    the kernel of the charge and the spin together, which
+    get_magnon_bands and get_plasmon_bands scan
+    (chitk.channelchi.kernel_poles). A superconducting Nambu Hamiltonian
+    is refused, see chitk.channelchi.refuse_pole_scan: the kernel of the
+    charge alone has no vertex for the pairing and misses the phase
+    mode."""
     from ..chi import chiAB # get response function
-    from .nambuchi import refuse_pole_scan
+    from .channelchi import refuse_pole_scan
     refuse_pole_scan(h,"the scan of the poles of the RPA kernel")
     es,chis = chiAB(h,mode="matrix",q=q,**_scan_from_zero(kwargs)) # non-interacting response
     Vq = interaction_at_q(V,h,q) if V is not None else None

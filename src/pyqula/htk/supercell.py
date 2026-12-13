@@ -10,7 +10,7 @@ def supercell_nk(nk,ns,dim):
 
     A mean-field loop records its mesh in h.nk, and the consumers of the
     converged state take it from there (the moments of mode="vev", the
-    dressed response of a superconductor, chitk.nambuchi.loop_kwargs). A
+    dressed response of a superconductor, chitk.channelchi.loop_kwargs). A
     supercell that kept the nk of its unit cell would send them to a mesh
     n times finer than the one the state is self-consistent on: for the
     doubled cell of an attractive chain converged at nk=8, the charge

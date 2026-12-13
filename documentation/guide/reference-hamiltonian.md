@@ -842,9 +842,10 @@ Optional arguments:
   mean-field calculation when it is not given
 
 Returns `(energies,chi)`, with `chi` one $3N\times3N$ matrix per frequency
-for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. For a Nambu
-Hamiltonian the spin is dressed together with the charge and the onsite
-pairing, six operators per site, and the spin block is returned. This is
+for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. With a
+Hubbard $U$ the spin is dressed together with the charge, four operators
+per site, and for a Nambu Hamiltonian also with the onsite pairing, six
+operators per site. The spin block is returned. This is
 the derivative of the self-consistent state at a fixed chemical potential;
 at $\mathbf q=0$ a calculation at a fixed filling gives
 $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$. A Nambu Hamiltonian with an
@@ -879,7 +880,8 @@ Optional arguments:
 
 - method="rpa": `"rpa"`, `"pair"` or `"tdhf"`. `"rpa"` takes the poles of
   the RPA spin response; it works for metals and insulators and needs a
-  grid of frequencies. `"pair"` keeps the pair index of the interaction,
+  grid of frequencies. A longitudinal mode that moves the charge more than
+  the spin is left to `h.get_plasmon_bands()`. `"pair"` keeps the pair index of the interaction,
   for density-density or exchange interactions between different sites.
   `"tdhf"` solves the time-dependent Hartree-Fock (electron-hole pair)
   eigenvalue problem; it needs no frequency grid, has an exact Goldstone
@@ -1045,15 +1047,21 @@ Compute the RPA charge response
 $$\chi^{RPA}(\mathbf q,\omega) = \chi_0\,[1-V(\mathbf q)\chi_0]^{-1}$$
 
 for a density-density interaction with onsite $U$, first, second and third
-neighbor $V_1,V_2,V_3$ and a general $V(r)$. The interaction is given here,
-not taken from a mean-field calculation. Its poles are plasmons or
+neighbor $V_1,V_2,V_3$ and a general $V(r)$. The interaction between sites
+is given here. The onsite $U$ is the one of the mean-field calculation
+that gave `h`, when there is one. Its poles are plasmons or
 charge-density-wave instabilities.
 
 Optional arguments:
 
 - V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: the interaction, as in
-  `h.get_mean_field_hamiltonian()`. `U=None` is no onsite interaction; for
-  a superconductor it is the $U$ of the mean-field calculation
+  `h.get_mean_field_hamiltonian()`. `U=None` is the Hubbard $U$ of the
+  mean-field calculation that gave `h`, and no onsite interaction for any
+  other `h`. A `U` different from the one of the mean-field calculation
+  raises `ValueError`
+- T=None: temperature of the occupations. With the $U$ of a mean-field
+  calculation, the temperature of that calculation; otherwise equal to
+  `delta`
 - rcut=None: range of `Vr`, every pair of sites closer than `rcut`, a site
   with itself included; `None` means 5 in a periodic system and all pairs in
   a finite one
@@ -1061,14 +1069,15 @@ Optional arguments:
   `nk` is the k-mesh of the mean-field calculation when it is not given
 
 Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
-for $N$ sites. For a Nambu Hamiltonian an onsite $U$ dresses the charge
-together with the spin and the onsite pairing, six operators per site, and
-the charge block is returned (see
+for $N$ sites. In a spinful Hamiltonian an onsite $U$ dresses the charge
+together with the spin, four operators per site, and the charge block is
+returned (see
+[Spin response and magnons](spin-response.md#spin-and-charge-respond-together)).
+For a Nambu Hamiltonian the onsite pairing enters too, six operators per
+site (see
 [Spin response and magnons](spin-response.md#charge-and-spin-response-of-a-superconductor)).
-For a superconductor this response is at the temperature of the mean-field
-calculation and conserves the charge. There a `U` different from the one of
-the mean-field calculation raises `ValueError`, and `V1`, `V2`, `V3` or
-`Vr` raise `NotImplementedError`.
+For a superconductor this response conserves the charge, and `V1`, `V2`,
+`V3` or `Vr` raise `NotImplementedError`.
 
 ## h.get_plasmon_bands()
 Compute the plasmon bands, the poles of the RPA charge response along a
@@ -1077,10 +1086,12 @@ q-path. The charge analog of `h.get_magnon_bands()`.
 Optional arguments:
 
 - V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: the interaction, as in
-  `h.get_mean_field_hamiltonian()`. `U=None` is no onsite interaction
+  `h.get_densitychi_RPA()`
 - qpath=None, nq=None, energies, delta, nk: as in `h.get_magnon_bands()`
 
-Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`. A superconducting
+Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`. In a magnet with a
+Hubbard $U$ a longitudinal mode that moves the spin more than the charge
+is left to `h.get_magnon_bands()`. A superconducting
 Nambu Hamiltonian raises `NotImplementedError`; its charge response is
 `h.get_densitychi_RPA()`.
 

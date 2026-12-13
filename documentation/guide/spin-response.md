@@ -20,7 +20,9 @@ $$
 where $\chi_0$ is the bare response matrix of the mean-field Hamiltonian,
 with one entry per site and per operator, and $V(q)$ is the interaction
 vertex in the same channel. For the spin response the vertex is built from
-the Hubbard $U$ stored on the mean-field Hamiltonian. In a magnetically
+the Hubbard $U$ stored on the mean-field Hamiltonian (see
+[Spin and charge respond together](#spin-and-charge-respond-together)
+below). In a magnetically
 ordered state, the RPA response has the magnons, which the bare response does
 not have. It is computed with
 
@@ -119,6 +121,77 @@ antiferromagnetic chain), `examples/2d/rpa_triangular/main.py` and
 (real-space IETS maps) for runnable scripts, and the notebooks
 `09_rpa_beyond_onsite.ipynb` and `10_rpa_collective_modes.ipynb` in
 `jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/`.
+
+### Spin and charge respond together
+
+Let us now look at which operators enter the series for a Hubbard $U$. The
+mean field of $U n_\uparrow n_\downarrow$ has two parts, the Hartree term
+and the exchange term. Its energy on one site is
+$U\,[n^2/4 - \mathbf S^2]$, with $n$ the charge and $\mathbf S$ the spin
+of the site. A small field changes both parts, so the charge and the spin
+respond together. On every site we take four operators, the charge $n$ and
+the spin $S_x,S_y,S_z$, and the series is
+
+$$
+\chi = \chi_0\,(1 - V\chi_0)^{-1},
+\qquad
+V = \mathrm{diag}\left(\tfrac{U}{2},-2U,-2U,-2U\right),
+$$
+
+with $\chi_0$ the bare response of the four operators and $V$ the second
+derivative of the energy above. So $\chi$ is the derivative of the
+self-consistent state with respect to a field, at a fixed chemical
+potential. `h.get_spinchi_full()` returns its spin block and
+`h.get_densitychi_RPA()` its charge block.
+
+In a non-magnetic state $\chi_0$ has no element between the charge and the
+spin, and the same holds for a magnet at half filling with particle-hole
+symmetry. The spin block is then the series of the spin alone, with the
+vertex $-2U$. In a magnet away from half filling this is not true. A Zeeman
+field along the magnetization moves the two spin bands in a different way,
+so it also changes the density, and $S_z$ mixes with $n$. As an example we
+take a ferromagnetic chain away from half filling:
+
+```python
+import numpy as np
+from pyqula import geometry
+g = geometry.chain()
+h = g.get_hamiltonian(has_spin=True)
+h.add_onsite(1.0) # away from half filling
+h = h.get_mean_field_hamiltonian(U=4.0,mf="ferro",nk=100,T=0.1,
+                                 fermi=0.,tol=1e-10) # ferromagnetic metal
+(es,chis) = h.get_spinchi_full(q=[0.,0.,0.],energies=[0.],
+                               nk=100,delta=1e-9) # spin
+(es,chin) = h.get_densitychi_RPA(q=[0.,0.,0.],energies=[0.],
+                                 nk=100,delta=1e-9) # charge
+```
+
+`chis[0][2,2]` is the static response of $S_z$, $-0.0768$. This is the
+longitudinal susceptibility: the change of the magnetization in a
+calculation with a small Zeeman field along $z$, converged again. The
+series of the spin alone gives $-0.1000$ for this state. `chin[0][0,0]` is
+$-0.1896$, the compressibility $\partial n/\partial\mu$, and the series of
+the charge alone gives $-0.1539$. The transverse response, where the
+magnons are, does not mix with the charge in a collinear magnet, so the
+magnons do not change.
+
+- U: `h.get_densitychi_RPA()` takes the $U$ of the mean-field calculation
+  when `U` is not given, and raises `ValueError` for a different one
+- T: the temperature is the one of the mean-field calculation
+- nk: the k-mesh of the response, 60 when not given. The response is the
+  derivative of the mean-field calculation when the two use the same `nk`
+- fermi=0.: the response is at a fixed chemical potential. A calculation at a
+  fixed filling gives at $q=0$
+  $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ instead
+
+A Hamiltonian that is the same for the two spins keeps the series of the
+spin alone, which gives the same numbers there. For the other
+Hamiltonians the four operators make the calculation slower: for a large
+unit cell the spin response costs about twice the series of the spin alone.
+An interaction between different sites is treated in the pair basis (see
+[Which magnon method](#which-magnon-method)), and a superconductor has two
+more operators (see
+[Charge and spin response of a superconductor](#charge-and-spin-response-of-a-superconductor)).
 
 ### Precision on a GPU
 
@@ -296,8 +369,11 @@ Hamiltonians, and `get_magnon_bands` raises for a superconductor (see
 onsite $U$ `"rpa"` gives the same magnons. This is true also at $Q=\Gamma$.
 There the Goldstone mode has zero energy, and `"pair"` and `"rpa"` find it at
 an energy equal to the broadening `delta`, because the broadening moves it
-there. The list of `"rpa"` also has poles of the longitudinal $S_z$ response,
-because it uses the full $(S_x,S_y,S_z)$ response. They are close to the ones
+there. The list of `"rpa"` also has longitudinal modes, because it uses the
+series of the charge and the spin together. In a magnet away from half
+filling a longitudinal mode moves $S_z$ and the charge at the same time.
+`get_magnon_bands` returns it when the spin moves more than the charge, and
+`get_plasmon_bands` returns it otherwise. These modes are close to the ones
 that `"pair"` gives with `channel="all"`. For a
 collinear state `"pair"` keeps only the spin-flip pairs of the acoustic
 channel (see [Acoustic and exchange magnons](#acoustic-and-exchange-magnons)),
@@ -856,10 +932,18 @@ density-density versions of `get_spinchi_full` and `get_magnon_bands`. The
 collective modes are now plasmons, or the modes of a charge order. The
 interaction is a density-density interaction with an onsite `U`, neighbor
 shells `V1`, `V2`, `V3`, and a general `Vr(r)`, as in `Vinteraction` and
-`VJinteraction`. Different from the spin channel, the interaction is given as
-keywords and is not read from `h.V`, so no mean-field calculation is needed:
-the bare response of the Hamiltonian you give is dressed with this
-interaction. This Hamiltonian can also be a converged mean-field one.
+`VJinteraction`. The interaction between sites is given as keywords, so no
+mean-field calculation is needed: the bare response of the Hamiltonian you
+give is dressed with this interaction. The onsite `U` follows the
+Hamiltonian. For a converged mean-field Hamiltonian with a Hubbard $U$, `U`
+is the one of the mean-field calculation when it is not given, and the
+temperature is the one of that calculation. A different `U` raises
+`ValueError`, because the result would not be the response of any
+self-consistent state. In a magnetic state the charge is dressed together
+with the spin (see
+[Spin and charge respond together](#spin-and-charge-respond-together)).
+For a Hamiltonian that does not come from a mean-field calculation, the `U`
+that you give is used.
 
 ```python
 import numpy as np
@@ -1000,8 +1084,10 @@ $2\times10^{-5}$ after the default calculation, $0.06$ after
 A pairing added by hand with `h.add_swave()` is an external field and not
 the mean field of $U$. Then the $U$ given to `h.get_densitychi_RPA()` is
 used, and the response does not conserve the charge. A Nambu Hamiltonian
-without pairing is a normal state: `U`, `T` and `nk` have their usual
-defaults, and an interaction between sites is accepted.
+without pairing is a normal state. It gives the same response as the
+Hamiltonian without the Nambu basis: `U` and `T` are those of the
+mean-field calculation, `nk` has its usual default, and an interaction
+between sites is accepted.
 `h.get_magnon_bands()`, `h.get_plasmon_bands()` and
 `h.get_rpa_kernel_poles()` raise `NotImplementedError` for a superconductor.
 Scan the frequency of the two response functions to find its collective

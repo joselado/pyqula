@@ -107,9 +107,10 @@ already reached once.
   magnon RPA kernel alone. Settled by Goldstone measurements.
 - [`magnons_tdhf.md`](magnons_tdhf.md): the three magnon routes and their spin channels.
   Open: the negative-frequency grid of the pair basis, for the maintainer to confirm.
-- [`nambu_generalized_rpa.md`](nambu_generalized_rpa.md): the dressed response of a
-  superconductor, the charge, the spin and the onsite pairing dressed together. Built. Open: the
-  pole finders on a superconductor (refused, design by weight recorded), bonds, half filling.
+- [`nambu_generalized_rpa.md`](nambu_generalized_rpa.md): the dressed response of an onsite
+  $U$ in the channels of its mean field, the charge and the spin together, and the onsite
+  pairing of a superconductor. Built, the normal state included. Open: the pole finders on a
+  superconductor (refused), bonds, half filling, the spin kernels of the magnon Chern numbers.
 - [`kpm_excitonic_optics.md`](kpm_excitonic_optics.md): the Chebyshev resolvent of the excitonic
   optics, `method="kpm"`. Built. Open: non-Tamm-Dancoff absorption, position on the device.
 - [`second_harmonic_generation.md`](second_harmonic_generation.md): the SHG conductivity in the
