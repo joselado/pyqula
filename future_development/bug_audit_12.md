@@ -1903,10 +1903,11 @@ What each repair measured after the change:
   restarts gets twice the states, up to three times. For `which="above"` with k=4 two causes were
   found. A level just below the shift, 1e-13 to 3e-10 of |m| away, made the check warn and
   return the states unchecked; the check now runs outside such levels. A level on the moved
-  shift up to rounding made the check raise for states that are not there, as in the record,
-  and once gave a wrong set with no error; such a level now moves the shift once more. The raise
-  did not come back along the walk of `get_gap` itself, so that the walk met the second cause is
-  likely but not shown. A level of 12 or 30 copies 1e-11 below the shift still makes the check
+  shift up to rounding made the check raise for states that are not there, and once gave a
+  wrong set with no error; such a level now moves the shift once more. A level 1e-15 below the
+  moved shift at a Fermi point of the metal gave the message of the record, "above", k=4,
+  "missed the state at energy 1.254 twice". The raise did not come back along the walk of
+  `get_gap` itself, so that the walk met this case is likely but not shown. A level of 12 or 30 copies 1e-11 below the shift still makes the check
   warn (`krylov_eigensolver.md`, "Repaired after bug audit 12"). `get_gap` keeps its walk of
   the shift.
 - Refreshed in a5e665d4 to d8d8a892: the guide and the notebooks quoted numbers the repairs move: the Berry values and figures of

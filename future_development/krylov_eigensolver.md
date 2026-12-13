@@ -580,13 +580,18 @@ n=18, during the walk of `get_gap`. Three causes were found, each repaired.
   missed state. With it the same scan gave no warning.
 - **A level on the moved shift up to rounding.** The shift is moved by
   1e-12 of |m| (stage 2), and a level can sit on the moved shift, within
-  1e-15 of |m|. Its side is then decided by rounding. On the same matrices
-  "below" raised `PartialDiagonalizationError` for energies that are no
-  levels (-0.83, -0.08), and once "above" with k=4 returned a set that
-  matched the dense set for neither side, with no error. A raise of the
-  kind of the record came back only this way; along the walk of `get_gap`,
-  at random k-points and on the Fermi line it did not, in about 40000
-  calls, so it is likely but not shown that the walk met this case. Now
+  1e-15 of |m|. Its side is then decided by rounding. At a Fermi point of
+  the metal on the kx axis, found by bisection, with a level 1e-15 below
+  the moved shift of "above", k=4 raised "missed the state at energy
+  1.254 twice", the message of the record, with 1.254 no level. On other
+  matrices of the Fermi line "below" raised in the same way (-0.83,
+  -0.08), and once "above" with k=4 returned the level on the moved shift
+  in the place of the fourth state, a set that matched the dense set for
+  neither side, with no error. Along the walk of `get_gap` itself, at
+  random k-points and on the Fermi line, the raise did not come back in
+  about 40000 calls, and 15 minimizations of the lowest state above zero
+  never brought a level nearer than 4.6e-12 to the moved shift. So it is
+  likely, but not shown, that the walk met this case. Now
   three steps of inverse iteration after the factorization (3 solves)
   measure the distance of the nearest level to the shift, and a level
   within 1e-13 of |m| (`shift_round`) moves the shift once more, to 2e-12
@@ -632,9 +637,11 @@ counted (ARPACK, the check and the new steps):
 No wall time was taken above n=20000. The test
 `test_a_level_split_into_close_copies_and_a_level_across_the_shift` in
 `tests/algebra/test_partial_eigh.py` has the six copies, the thirty copies,
-four distances across the shift and twelve levels on the moved shift. It
-fails on the source before the repair, and on the commit before the second
-move of the shift.
+four distances across the shift and two levels just below the moved shift
+of "above" at the Fermi point. On the source before the repair all eight
+fail (the first two and the last two raise, the four across the shift
+warn). On the commit before the second move of the shift the last two
+fail (one raises, one warns) and the other six pass.
 
 ## Why "Arnoldi" becomes "block Lanczos" here
 
