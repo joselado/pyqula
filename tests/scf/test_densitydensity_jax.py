@@ -177,3 +177,22 @@ def test_densitydensity_jax_returned_hamiltonian_matches_numpy_engine(target):
     assert hasattr(h_np, "fermi") == hasattr(h_jax, "fermi")
     if "filling" in target:
         assert abs(h_np.fermi - h_jax.fermi) < 1e-7
+
+
+def test_jax_total_energy_with_part_of_the_decoupling_off():
+    """With compute_dd=False the loop keeps only the Fock term, and the
+    total energy subtracts the double counting of that term only. The jax
+    engine once subtracted the double counting of the full decoupling, so
+    it differed from the numpy engine by the Hartree energy (about 7 on
+    this chain); the two engines agree when both take it from the mean
+    field the loop used"""
+    pytest.importorskip("jax")
+    from pyqula import meanfield
+    g = geometry.chain().get_supercell(6)
+    g.set_finite()
+    h = g.get_hamiltonian(has_spin=True)
+    h.add_onsite(lambda r: 0.1*np.cos(1.3*r[0]))
+    e = [meanfield.Vinteraction(h, U=2.0, V1=0.8, filling=0.5, nk=1,
+            mf="ferro", use_jax=jax, tol=1e-10, compute_dd=False).total_energy
+         for jax in (False, True)]
+    assert abs(e[0] - e[1]) < 1e-8

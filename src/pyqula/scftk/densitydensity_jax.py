@@ -97,7 +97,7 @@ from .. import gpu # also switches jax to double precision
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 from .densitydensity import (SCF, set_hoppings, hamiltonian2dict,
-        get_dc_energy, obj2geometryarray, get_mf_normal_core)
+        get_dc_energy_mf, obj2geometryarray, get_mf_normal_core)
 from .mfconstrains import obj2mf
 from ..multihopping import MultiHopping
 
@@ -1220,7 +1220,10 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     etot = h_final.get_total_energy(nk=nk)
     if n_occ_total is not None:
         etot += h_final.fermi * n * filling
-    etot = float(np.real(etot)) + float(np.real(get_dc_energy(v_np, dm_np)))
+    # the double counting of the mean field the loop used, after the
+    # compute_dd and compute_cross flags and any callback_mf, as the numpy
+    # engine does (densitydensity.get_dc_energy_mf)
+    etot = float(np.real(etot)) + float(np.real(get_dc_energy_mf(mf_np, dm_np)))
     scf = SCF()
     scf.hamiltonian = h_final
     scf.hamiltonian.V = v
