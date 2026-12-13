@@ -45,6 +45,10 @@ already reached once.
   `kappa_jax.py`). All closed; read its user-visible changes.
 - [`bug_audit_11.md`](bug_audit_11.md): `chitk/simplexchi.py`, `chitk/responsewinding.py`,
   `keldyshtk/` and the Keldysh current. All fixed; failing chi tests traced in "Seen and left".
+- [`bug_audit_12.md`](bug_audit_12.md): fourteen areas read on 13 December 2026 for bugs and
+  optimizations, each case stated with its inputs. Nothing repaired. 68 findings confirmed by a
+  second agent, 17 unverified (fifth group, cut at a deadline), geometry builders not covered;
+  the optimizations are timed in its table.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`audit_open_decisions.md`](audit_open_decisions.md): what the second sweep did not fix, all
