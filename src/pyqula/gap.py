@@ -194,20 +194,20 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
               return max(np.min(ew),0.)
           r = r + np.max(np.abs(es-s)) # none of that side within this
       return 0. # no state on that side at this k
+    def dense_edge(es,side):
+      """The distance to zero of the nearest state on that side, or 0 with
+      no state there at this k, as sparse_edge; found records whether a
+      state on that side exists at some k"""
+      ew = side*es[side*es>0.] # the states of that side
+      if len(ew)==0: return 0. # a band crosses zero, if found elsewhere
+      found[side] = True
+      return np.min(ew)
     def func(k): # conduction band eigenvalues
       if h.is_sparse: return sparse_edge(k,1)
-      es = gete(k) # get eigenvalues
-      try:
-          es = es[es>0.] # conduction band
-          return np.min(es) # minimum energy
-      except: return 0.0
+      return dense_edge(gete(k),1)
     def funv(k): # valence band eigenvalues
       if h.is_sparse: return sparse_edge(k,-1)
-      es = gete(k) # get eigenvalues
-      try:
-          es = -es[es<0.] # valence band
-          return np.min(es) # maximum energy
-      except: return 0.0
+      return dense_edge(gete(k),-1)
     def funcv(k): # valence band eigenvalues
       es = gete(k) # get eigenvalues
       ec = np.min(es[es>0.0]) # conduction band
@@ -221,9 +221,9 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
       return -np.max(es) # bottom
     def edge(side):
       """The conduction (side=1) or valence (side=-1) band edge, or an error
-      on the sparse path when no k had a state on that side"""
+      when no k had a state on that side"""
       e = opte({1:func,-1:funv}[side])
-      if h.is_sparse and not found[side]:
+      if not found[side]:
           raise ValueError("no state "+{1:"above",-1:"below"}[side]+" zero "
                   "energy was found at any k, so that band edge and the gap "
                   "are undefined; get_gap takes the Fermi level at zero "

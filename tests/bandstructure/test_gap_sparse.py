@@ -26,3 +26,18 @@ def test_sparse_and_dense_gap_agree():
     gs = hs.get_gap()
     assert abs(gd - 1.0) < 1e-6  # the analytic gap
     assert abs(gs - gd) < 1e-6
+
+
+def test_gap_refuses_when_one_side_is_empty():
+    """With every state above zero energy (a two-site chain with onsite 5)
+    the valence edge does not exist, and the dense path once returned the
+    distance of the lowest state to zero as a gap. Both paths refuse"""
+    import pytest
+    g = geometry.chain().get_supercell(2)
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_onsite(5.)
+    hs = h.copy()
+    hs.turn_sparse()
+    for hi in (h, hs):
+        with pytest.raises(ValueError):
+            hi.get_gap()
