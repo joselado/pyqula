@@ -164,68 +164,92 @@ def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
 
 
 
-def berry_operator(h,delta=1e-1,**kwargs):
-    """Return ap operator that computes the Berry curvature for a certain
-    wavefunction"""
+def bloch_derivatives(hk,k,dk=1e-4):
+  """H(k) and its central-difference derivatives along k1 and k2, in
+  reduced coordinates. H(k) is smooth on the scale of the Brillouin zone,
+  so a fixed step is exact to dk^2, whatever the broadening of the Green's
+  function built from it"""
+  k = np.array(k,dtype=float)
+  dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
+  h0 = hk(k)
+  dhx = (hk(k+dx) - hk(k-dx))/(2.*dk)
+  dhy = (hk(k+dy) - hk(k-dy))/(2.*dk)
+  return h0,dhx,dhy
+
+
+def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
+    """Return an operator that computes the Berry curvature for a certain
+    wavefunction, B(k,e)*delta applied on it, with
+
+      B(k,e) = [G dHx G dHy G - G dHy G dHx G]/(2 pi),  G = (e+i delta-H(k))^-1
+
+    which is dG = G dH G put in -dxG G^-1 dyG + dyG G^-1 dxG. Only G at k
+    enters, so no Green's function is differenced in k and the error does
+    not grow as delta goes to zero. On an eigenstate at its own energy,
+    delta*Re<n|B|n> tends to Omega_n/(2 pi), the curvature of
+    topology.berry_curvature, so its mean over the Brillouin zone on the
+    occupied states is the Chern number of h.get_chern(). The raw
+    real-axis integrand of berry_green_generator has the opposite sign,
+    as dOmega_dE_generator notes"""
     if h.dimensionality!=2:
         raise ValueError("the Berry operator is only defined for 2d "
                 "Hamiltonians")
     h = h.copy()
     hk = h.get_hk_gen() # get generator
-    gk = h.get_gk_gen(delta=delta) # get generator
-    # The Green mode has some numerical instability,
-    # this should be further checked later
     if not h.is_sparse: # dense Hamiltonians
-        def gI(e=0.,k=[0.,0.,0.]): # exact inverse Green's function, no extra inversion
-            return gk(e=e,k=k,inv=True)
-        def bk(k):
-            return berry_green_generator(gk,k=k,dk=delta/100,
-                    full=True,gI=gI,**kwargs)
+        hkd = lambda k: algebra.todense(hk(k))
+        def bk(k,e): # the matrix B(k,e)
+            return berry_green_matrix(hkd,k,e,delta,dk=dk,**kwargs)
         def outf(w,k=[0.,0.,0.],e=None):
             # B(k,e) is linear at a fixed energy e; on one state without
             # e, the energy of the state
             if e is None: e = algebra.braket_wAw(w,hk(k)).real
-            Be = bk(k)(e)
+            Be = bk(k,e)
             Be = (Be + algebra.dagger(Be))/2. # Hermitian
             o = Be@(delta*w) # Berry curvature
             return o # return a vector
         return outf
     else:
-        def gI(**kwargs): # workaround for inverse of Green's function
-            return gk(**kwargs,inv=True) # make the inverse
-        def bk(k): return berry_green_generator_sparse(gk,k=k,gI=gI,**kwargs)
         def outf(w,k=[0.,0.,0.],e=None):
             if e is None: e = algebra.dot(w,hk(k)@w).real # see above
-            # B(k,e) is an Operator with no matrix, applied by calling it:
-            # with @ a block of columns (a degenerate level) became the
-            # product Operator instead of the vectors B w
-            w2 = bk(k)(e)(delta*w) # Operator times WF
+            # B(k,e) has no matrix, it is applied to w (a vector, or a
+            # block of columns for a degenerate level) with linear solves
             # to think, perhaps this should be <v|B|v>|v>
             # currently it is B|v>
             # (this does not change the expectation value though)
-            return w2 # return a vector
+            return berry_green_apply_sparse(hk,k,e,delta,delta*w,dk=dk,
+                    **kwargs)
         return outf
 
 
+def berry_green_matrix(hk,k,e,delta,dk=1e-4,operator=None):
+  """The matrix B(k,e) of berry_operator for a dense Bloch Hamiltonian,
+  G dHx G dHy G - G dHy G dHx G over 2 pi. operator, if given, is applied
+  as operator(B,k=k), as in berry_green_generator"""
+  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk)
+  iden = np.identity(h0.shape[0],dtype=np.complex128)
+  g = np.linalg.inv((e+1j*delta)*iden - h0) # Green's function
+  a = g@dhx ; b = g@dhy
+  om = (a@b - b@a)@g
+  if operator is not None: om = operator(om,k=k)
+  return om/(2.*np.pi)
 
 
-def berry_green_generator_sparse(f,k=[0.,0.,0.],
-        dk=1e-4,gI=None):
-  """Function that returns the energy resolved Berry curvature"""
-  k = np.array(k) # set as array
-  dx = np.array([dk,0.,0.])
-  dy = np.array([0.,dk,0.])
-  def fint(e): # function to return
-    gxp = f(e=e,k=k+dx) # compute at this k and this energy
-    gxm = f(e=e,k=k-dx) # compute at this k and this energy
-    gyp = f(e=e,k=k+dy) # compute at this k and this energy
-    gym = f(e=e,k=k-dy) # compute at this k and this energy
-    # Now apply the formula
-    gI0 = gI(e=e,k=k) # inverse of the Green function
-    # the derivative of g^-1 is -g^-1*g'*g^-1
-    omega = -(gxp-gxm)@gI0@(gyp-gym) + (gyp-gym)@gI0@(gxp-gxm)
-    return omega/(4.*dk*dk*2.*np.pi) # return the full matrix
-  return fint # return the function
+def berry_green_apply_sparse(hk,k,e,delta,w,dk=1e-4):
+  """B(k,e) w for a sparse Bloch Hamiltonian, with B(k,e) of
+  berry_operator, from one sparse factorization of e+i delta-H(k) and four
+  solves: G dHx G dHy G w - G dHy G dHx G w, over 2 pi"""
+  from scipy.sparse import identity, csc_matrix
+  from scipy.sparse.linalg import splu
+  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk)
+  a = csc_matrix(identity(h0.shape[0],dtype=np.complex128)*(e+1j*delta)
+          - h0)
+  lu = splu(a)
+  w = np.asarray(w,dtype=np.complex128)
+  u = lu.solve(w) # G w
+  gy = lu.solve(np.asarray(dhy@u)) # G dHy G w
+  gx = lu.solve(np.asarray(dhx@u)) # G dHx G w
+  return lu.solve(np.asarray(dhx@gy - dhy@gx))/(2.*np.pi)
 
 
 
