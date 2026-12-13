@@ -2,18 +2,20 @@ import numpy as np
 import pytest
 
 from pyqula import geometry
+from pyqula import gauge
+from pyqula import klist
 from pyqula import topology
 from pyqula.strain import graphene_buckling
 
 
 @pytest.mark.slow
 def test_berry_map_buckling_matches_reference(tmp_path, monkeypatch):
-    """Regression check for the spatially resolved Berry curvature of a
-    buckled (non-uniform strain) honeycomb supercell, at a small size
-    (supercell(4) instead of 16): the LDOS and Berry curvature sums must
-    match the values recorded from a known-good run. Marked slow: this
-    stays a few seconds regardless of nrep (which only affects file
-    replication, not the returned values)."""
+    """The spatially resolved Berry curvature at one energy of a buckled
+    (non-uniform strain) honeycomb supercell, at a small size (supercell(4)
+    instead of 16), with the valley operator: its sum over the orbitals is
+    dOmega/dE, the energy-resolved curvature whose sign is fixed by the
+    Wilson Chern number, at the same kpoints, energy and broadening. The
+    LDOS sum must match the value recorded from a known-good run"""
     monkeypatch.chdir(tmp_path)
     g = geometry.honeycomb_lattice()
     g = g.get_supercell(4)
@@ -27,6 +29,10 @@ def test_berry_map_buckling_matches_reference(tmp_path, monkeypatch):
     (x, y, d) = h.get_ldos(e=0., nk=2, nrep=1)
     b = topology.Omega_rmap(h, k=[0., 0., 0.0], nrep=3, nk=2,
             integral=False, eps=1e-4, delta=1e-2, operator="valley")
+    op = gauge.Operator2canonical_gauge(h, h.get_operator("valley"))
+    ref = np.mean([topology.dOmega_dE(h, k=k, e=0., delta=1e-2, dk=1e-4,
+                   operator=op) for k in klist.kmesh(2, nk=2)])
 
     assert np.isclose(np.sum(d), 0.013664886994499557, atol=1e-6)
-    assert np.isclose(np.sum(b), 0.0016220952163156638, atol=1e-6)
+    assert np.abs(ref) > 1e-4
+    assert np.isclose(np.sum(b), ref, rtol=1e-3)

@@ -364,4 +364,7 @@ def berry_green_rmap_kpoint(h,emin=None,k=[0.,0.,0.],
       out = integrate_matrix(fint2,xlim=[0.,1.],eps=eps)
       return (1j*out).imag # Berry curvature
     else: # evaluate at the fermi energy
-      return (1j*fint(energy)).imag # Berry curvature
+      # minus Re of the raw real-axis integrand, as in dOmega_dE_generator:
+      # the raw one has the opposite sign of the Wilson curvature, so the
+      # sum over the orbitals is dOmega/dE at this k and energy
+      return -(1j*fint(energy)).imag # Berry curvature
