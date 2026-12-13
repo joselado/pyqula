@@ -1,26 +1,24 @@
-# The twelfth sweep: fourteen areas, bugs and optimizations, 13 December 2026
+# The twelfth sweep: fifteen areas, bugs and optimizations, 13 December 2026
 
 Fifteen areas of the package were given to one agent each, looking for wrong numbers, crashes
-and silent misuse, and for code that can be made faster without changing its numbers. Fourteen
-finished; the fifteenth, the geometry builders, had not finished at the cutoff and is not
-covered. The areas were grouped by three, and each group was to end in a verifier, a different
-agent that rebuilt every case from its inputs and computed its own number with its own oracle
-before reading the number of the finder. HEAD was f0786e4b for the whole run. The workstation
-was down, so every reproduction ran on a laptop, one Python at a time, on systems of a few to a
-few tens of sites. A finding marked "reproduced" by its finder was run against an independent
-oracle (an analytic limit, a sum rule, a second code path, a supercell, a symmetry); a
-"candidate" was seen by reading. Every verdict below quotes the numbers its verifier obtained.
-The scripts lived in the session scratchpad and are not kept, so each case is stated with its
-inputs. Nothing was repaired.
+and silent misuse, and for code that can be made faster without changing its numbers. The areas
+were grouped by three, and each group ended in a verifier, a different agent that rebuilt every
+case from its inputs and computed its own number with its own oracle before reading the number
+of the finder. HEAD was f0786e4b for the whole run. The workstation was down, so every
+reproduction ran on a laptop, one Python at a time, on systems of a few to a few tens of sites.
+A finding marked "reproduced" by its finder was run against an independent oracle (an analytic
+limit, a sum rule, a second code path, a supercell, a symmetry); a "candidate" was seen by
+reading. Every verdict below quotes the numbers its verifier obtained. The scripts lived in the
+session scratchpad and are not kept, so each case is stated with its inputs.
 
-The sweep had a deadline of 09:00, so it was cut at 08:45. The four verifiers of the first four
-groups finished, and they confirmed 68 of their 69 findings and found one already recorded. The
-verifier of the fifth group (the leaves and the backends) never ran, so its 17 findings are
-marked "unverified": they carry only the evidence of their finder and have to be rebuilt before
-a repair. Note that `backends-2` and `chi-3` are the same defect, `imode="adaptive"`, found by
-two agents. The findings are numbered with the confirmed ones first, then the unverified, and
-inside each set the bugs come before the optimizations, the most serious first. The id of each
-finding, which the verifier summaries and the timing table cite, is on its Status line.
+The sweep ran in two parts. A deadline cut it at 08:45, when the first four groups were
+verified; the fifth group (the geometry builders, the leaves and the backends) was finished and
+verified later the same morning. Of the 96 findings the verifiers confirmed 95 and found one
+already recorded. The verifiers of the first four groups ran on Fable, the fifth on Opus. Note
+that `backends-2` and `chi-3` are the same defect, `imode="adaptive"`, found by two agents. The
+findings are numbered with the confirmed ones first, and inside each set the bugs come before the
+optimizations, the most serious first. The id of each finding, which the verifier summaries and
+the timing table cite, is on its Status line.
 
 Every optimization is a candidate until it is timed. Its finder wrote a script that times the
 current path against a prototype of the proposed path, written inside the script, and prints
@@ -28,7 +26,7 @@ the largest difference between the two results. The scripts written before 08:16
 cluster node at 4 threads with BLAS at one thread; the table in "Timings" gives the numbers.
 Eight of those scripts were corrected by a verifier after the run, and the table marks them, so
 their numbers are those of the script before the correction. A script written after 08:16 is
-not timed: `chi_5.py`, `chi_6.py` and every script of the fifth group.
+not timed yet: `chi_5.py`, `chi_6.py` and every script of the fifth group.
 
 
 ## 1. bug, wrong number: `scftk/densitydensity.py` (total_energy subtracts the full Hartree+Fock double counting when compute_cross, compute_dd or compute_normal switch part of the decoupling off)
@@ -327,7 +325,147 @@ Repair proposed: Integrate over one Brillouin zone, [0,1] and [0,1]^2, or divide
 
 Related record: none (internal_consistency.md lists the three modes but not this defect)
 
-## 18. bug, crash: `kondotk/rotorspectrum.py` (The spectral function of a 3D Anderson lattice raises at every broadening: the Hubbard width cannot meet its 1e-3 target within the k-mesh cap)
+## 18. bug, wrong number: `geometrytk/lattices.py` (square_lattice_bipartite has a sublattice that is not bipartite: a stripe, not a Neel pattern)
+
+Status (`geometry-builders-1`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 424.
+
+square_lattice_bipartite puts its four sites at (-0.5,-0.5), (0.5,-0.5), (0.5,0.5), (-0.5,0.5) and sets sublattice=[-1,1,1,-1]. The sites 1 and 2 are first neighbors and both have +1, and the sites 0 and 3 are first neighbors and both have -1. So the sign depends only on x, which is a stripe. Every routine that reads g.sublattice then gets the stripe instead of the two sublattices of the square lattice: add_sublattice_imbalance gives a stripe potential and no staggered gap, add_antiferromagnetism and the mean-field guess mf="antiferro" seed a stripe magnet instead of the Neel state, and the sublattice operator is wrong. bisquare_ribbon is built from this cell and inherits it, and examples/readme_examples/rpa_square_af uses bisquare_ribbon with mf="antiferro". The geometry itself is right: g.get_sublattice() on the same positions gives the correct coloring.
+
+Case: g = geometry.square_lattice_bipartite(); h = g.get_hamiltonian(has_spin=False); h.add_sublattice_imbalance(0.3); bands on a 10x10 k-mesh, gap between band 2 and band 3. Also the largest s_i*s_j over all first-neighbor bonds, images included. Oracle: g2 = geometry.square_lattice().get_supercell(2); g2.get_sublattice(); the same add_sublattice_imbalance(0.3).
+
+Measured: Largest s_i*s_j over the bonds is +1 (it must be -1); the same for bisquare_ribbon(2). Gap with add_sublattice_imbalance(0.3): 0.0447 on the 10x10 mesh, against 0.6 for the oracle cell with the recomputed sublattice. add_antiferromagnetism(0.5) gives the onsite spin splitting -,+,+,- on the four sites, against the Neel pattern +,-,+,-.
+
+Oracle: A staggered potential m on a bipartite square lattice opens a gap 2m=0.6 at half filling; get_sublattice() on the same cell gives [1,-1,-1,1] with every bond joining opposite signs.
+
+Verifier: The sublattice [-1,1,1,-1] of square_lattice_bipartite depends only on x, so it is a stripe pattern and not a bipartite one. add_sublattice_imbalance and add_antiferromagnetism follow the stripe, and bisquare_ribbon inherits it. Nothing in tests or the records treats this as a convention. g = geometry.square_lattice_bipartite(). The agent checked the first-neighbor bonds myself, with the images included, and the largest s_i*s_j is +1 where a bipartite cell gives -1. h = g.get_hamiltonian(has_spin=False); h.add_sublattice_imbalance(0.3): the gap between band 2 and band 3 on a 12x12 mesh is 0.0447. The oracle cell, square_lattice().get_supercell(2) with get_sublattice() = [1,-1,-1,1], gives 0.600, which is 2m. bisquare_ribbon(2) has the sublattice [-1,1,1,-1,-1,1,1,-1]. add_antiferromagnetism(0.5) on the spinful cell gives the onsite sz splittings -1,+1,+1,-1 on the four sites, and the Neel pattern alternates around the plaquette.
+
+Repair proposed: Set g.sublattice = [1,-1,1,-1] (alternating around the plaquette), or call g.get_sublattice() in the factory. Then bisquare_ribbon is right too. The handedness test lists this factory, so only the sublattice changes.
+
+## 19. bug, wrong number: `neighbor.py` (A sparse Hamiltonian from a hopping function drops every hopping with |t| <= 1e-3; the dense one keeps it)
+
+Status (`geometry-builders-2`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 157.
+
+neighbor.parametric_hopping, the builder behind g.get_hamiltonian(tij=function) in the multicell branch, keeps a hopping in its sparse branch only if abs(val) > minimum_hopping = 1e-3, an absolute threshold. The dense branch keeps every value. So the same function gives two different Hamiltonians depending on is_sparse, and a sparse Hamiltonian is chosen by default when the cell has more orbitals than limits.densedimension. A weak second-neighbor hopping, a weak interlayer tail or a small perturbation written as a function disappears without a warning. This is the same class of absolute threshold that bug_audit_8.md recorded and repaired in _has_entries, but this second one in parametric_hopping was left. By reading, the same builder is behind distance_cut_interaction (_interaction_matrices calls get_hamiltonian(tij=Vr) with is_sparse=None), so a Vr entry below 1e-3 on a cell of more than 10000 sites is also dropped.
+
+Case: g = geometry.honeycomb_lattice(); f(r1,r2) = 1 at distance 1, 5e-4 at distance sqrt(3), 0 otherwise; h = g.get_hamiltonian(tij=f,has_spin=False,is_sparse=s) for s=False and s=True; eigenvalues of H(k) at Gamma and at K=(1/3,1/3). Oracle: the dense build, and g.get_hamiltonian(tij=[1.0,5e-4],has_spin=False,is_sparse=True), the list path.
+
+Measured: Sparse function build: E(Gamma) = [-3.0, 3.0], E(K) = [0, 0]. Dense function build: E(Gamma) = [-2.997, 3.003], E(K) = [-0.0015, -0.0015]. The sparse list build gives [-2.997, 3.003] like the dense one.
+
+Oracle: The second-neighbor hopping t2 shifts both levels by 6 t2 = 0.003 at Gamma and by -3 t2 = -0.0015 at K; the dense function build and the list build show it.
+
+Verifier: neighbor.parametric_hopping keeps a value in its sparse branch only if abs(val) > minimum_hopping = 1e-3, while the dense branch keeps every value. So the same function gives two Hamiltonians depending on is_sparse. bug_audit_8.md records only the threshold of _has_entries in multicell.py. honeycomb_lattice(), f = 1 at distance 1, 5e-4 at sqrt(3), 0 otherwise. is_sparse=False gives E(Gamma) = [-2.997, 3.003] and E(K=(1/3,1/3)) = [-0.0015, -0.0015]. is_sparse=True gives [-3, 3] and [0, 0]. The analytic shift of t2=5e-4 is 6*t2 = 0.003 at Gamma and -3*t2 = -0.0015 at K, which the dense build shows and the sparse build loses.
+
+Repair proposed: Keep every value that is not exactly zero in the sparse branch (val != 0), as the dense branch and _has_entries do. The cut on distance is already done by g2h.cut_pairs, so no threshold on the value is needed.
+
+Related record: bug_audit_8.md records the absolute threshold of _has_entries in multicell.py (repaired); this threshold in neighbor.parametric_hopping is not recorded
+
+## 20. bug, wrong number: `specialhopping.py` (phase_C3 multiplies by t only three of the six bond directions, so valence_TMDC(t=...) has a wrong bandwidth)
+
+Status (`geometry-builders-3`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 129.
+
+phase_C3(g,phi,t) returns t*exp(i phi pi) when the bond is along one of three directions 120 degrees apart, and in the for-else branch it returns exp(-i phi pi) without t for the three opposite directions. With t=1 (the default) the hopping is Hermitian, but with any other t the bond and its reverse have different magnitudes. The Hermitian builder evaluates one direction of each bond and takes its adjoint, so the stored hopping is t on some bond directions and 1 on others, depending on which cell is forward. valence_TMDC and SOC_TMDC pass their keywords to phase_C3, so valence_TMDC(t=2) is affected. It is not fully silent: get_hamiltonian warns that the function is not reciprocal.
+
+Case: h = specialhamiltonian.valence_TMDC(soc=0.0,t=t) for t=1 and t=2; bandwidth over a 12x12 k-mesh; the stored hopping matrices of the six neighbor cells.
+
+Measured: t=1: bandwidth 9.0, all six neighbor hoppings 1. t=2: bandwidth 16.0, hoppings 2 on the cells (1,0), (0,1) and their reverses, but 1 on (1,1) and (-1,-1). A non-reciprocity warning is raised.
+
+Oracle: Scaling every hopping by t scales the band structure by t: bandwidth 2 x 9 = 18, and all six hoppings of magnitude 2.
+
+Verifier: phase_C3 multiplies by t only the three directions of zs. The else branch returns exp(-i phi pi) without t, so for t != 1 a bond and its reverse differ in magnitude. specialhamiltonian.valence_TMDC(soc=0.0,t=t) on a 12x12 k-mesh. t=1 gives a bandwidth of 9.0 and all six neighbor hoppings of magnitude 1, with no warning. t=2 gives a bandwidth of 16.0, against 18 from scaling by t. Its hoppings have magnitude 2 on (1,0), (0,1) and their reverses but 1 on (1,1) and (-1,-1), and one non-reciprocity warning is raised.
+
+Repair proposed: Return t*np.exp(-1j*phi*np.pi) in the else branch, so a bond and its reverse are conjugate for any real t.
+
+Related record: none (bug_audit_2.md treats SOC_TMDC ignoring soc, a different defect)
+
+## 21. bug, wrong number: `geometrytk/lattices.py` (square_zigzag_ribbon never sets its lattice vector, so the ribbon is a set of isolated cells with flat bands)
+
+Status (`geometry-builders-4`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 173.
+
+square_zigzag_ribbon sets g.celldis = sqrt(2) but not g.a1, so a1 stays at the default [100,0,0] of Geometry. The Hamiltonian then has no hopping between cells: the ribbon is a finite cluster repeated every 100 length units, its bands do not depend on k, and the end sites have one neighbor where they should have three. Nothing in the repository calls it, but it is a public factory.
+
+Case: g = geometry.square_zigzag_ribbon(2); h = g.get_hamiltonian(has_spin=False); eigenvalues of H(k) at k=0, 0.25, 0.5. Oracle: the same geometry with g.a1 = [sqrt(2),0,0] set by hand.
+
+Measured: a1 = [100,0,0]; coordination [1,2,2,1]; eigenvalues [-1.618,-0.618,0.618,1.618] at every k.
+
+Oracle: With a1 = (sqrt(2),0,0) the eigenvalues are [-3.236,-1.236,1.236,3.236] at k=0, [-2.288,-0.874,0.874,2.288] at k=0.25 and 0 at k=0.5, the dispersive bands of a (11) ribbon of the square lattice.
+
+Verifier: square_zigzag_ribbon sets celldis but never a1, so a1 stays at the default [100,0,0] and the cells do not couple. g = geometry.square_zigzag_ribbon(2): a1 = [100,0,0], and H(k) gives [-1.618,-0.618,0.618,1.618] at k = 0, 0.25 and 0.5. Oracle, the same geometry with a1 = (sqrt2,0,0) set by hand: [-3.236,-1.236,1.236,3.236] at k=0, [-2.288,-0.874,0.874,2.288] at k=0.25 and 0 at k=0.5.
+
+Repair proposed: Add g.a1 = np.array([s2,0.,0.]) next to g.celldis, and call g.get_fractional() as the other ribbons do.
+
+## 22. bug, wrong number: `gap.py` (get_gap on a sparse Hamiltonian returns a fraction of the gap)
+
+Status (`leaves-3`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 156, `optimize_energy (h.get_gap)`.
+
+On a sparse h, optimize_energy diagonalizes each H(k) with algebra.smalleig(hk,numw=3), the three eigenvalues nearest zero. At a k where all three sit on one side of zero, func or funv finds no state on the other side, and the bare except returns 0.0. The optimizer takes that 0.0 as the band edge, so the gap loses the conduction or the valence part. optimize_energy turns h sparse by itself when h.intra.shape[0] > 2000, so every large supercell of an insulator whose Fermi level is not in the middle of the gap is affected. A metal is not affected: dense and sparse both give 0.
+
+Case: g = geometry.honeycomb_lattice().get_supercell(3); h = g.get_hamiltonian(has_spin=False); h.add_sublattice_imbalance(0.5); h.add_onsite(0.3); hs = h.copy(); hs.turn_sparse(); h.get_gap(), hs.get_gap(), h.get_gap(mode="conduction"), hs.get_gap(mode="conduction")
+
+Measured: sparse get_gap 0.2, sparse conduction edge 0.0. At k=(1/3,1/3) smalleig(numw=3) gives -0.7116 three times, so no positive state is seen there.
+
+Oracle: Analytic gap 1.0: the bands are 0.3 +- sqrt(0.25+|f(k)|^2), valence top -0.2, conduction bottom 0.8. The dense path gives 1.0 and 0.8.
+
+Verifier: On a sparse h, optimize_energy takes smalleig(hk,numw=3). Where all three levels are on one side of zero, the bare except turns the empty set into 0.0, which the optimizer then takes as a band edge. honeycomb_lattice().get_supercell(3), spinless, add_sublattice_imbalance(0.5), add_onsite(0.3). Dense eigenvalues on a 31x31 mesh, its oracle: valence top -0.200, conduction bottom 0.800, gap 1.000. Dense get_gap gives 1.0 and conduction 0.8. After turn_sparse, get_gap gives 0.200 and conduction 0.0. smalleig(numw=3) at k=(1/3,1/3) gives -0.71159 three times.
+
+Repair proposed: On the sparse path take the highest state below zero and the lowest state above zero directly, algebra.partial_eigh(hk,1,sigma=0.,which="below") and which="above" with return_eigenvectors=False, and do not turn an empty set into 0.0.
+
+Related record: none (bug_audit_2.md lists only the dead helpers gap2d, raw_gap, gap_line as unbatched)
+
+## 23. bug, wrong number: `qpitk/fourier.py` (QPI q-mesh and commensurate potential read stale reciprocal vectors g.b1, g.b2)
+
+Status (`leaves-4`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 60, `commensurate_qmesh (get_qpi_impurity); also potentials.commensurate_potential at potentials.py:96`.
+
+commensurate_qmesh builds the q-mesh of get_qpi_impurity from g.b1 and g.b2, and potentials.commensurate_potential builds its wave vector from k*g.b1. These attributes are only refreshed by g.update_reciprocal() or g.get_fractional(). lieb_lattice and honeycomb_lattice_zigzag never call either and keep the default b1=[1,0,0], b2=[0,1,0]. rectangular_kagome_lattice keeps the b1 of the hexagonal kagome cell it starts from. Supercells and the other common lattices are fine, since they call get_fractional. On the Lieb lattice the mesh spans two zones at half the resolution and contains the Bragg point 2 pi b1. On the zigzag honeycomb cell the q are incommensurate with the supercell, which gives the finite-size leakage the docstring warns about. On the rectangular kagome cell the mesh is skewed (a2.b1 = -0.5 instead of 0). commensurate_potential on the Lieb lattice gives a potential constant on the sites, and enforce_amplitude divides by zero, so every onsite value is NaN.
+
+Case: For name in lieb_lattice, honeycomb_lattice_zigzag, rectangular_kagome_lattice: g0 = getattr(geometry,name)(); r = g0.get_hamiltonian(has_spin=False).get_supercell((4,4,1)).geometry.r; q = qpitk.fourier.commensurate_qmesh(g0,4); ft = abs(ldos_fourier_transform(r,ones,q)). Also potentials.commensurate_potential(geometry.lieb_lattice()) evaluated on the three sites.
+
+Measured: Lieb: g.b1=[1,0,0], g.b2=[0,1,0]; the uniform LDOS has |FT| at a q != 0 of the mesh equal to 0.333 of |FT(0)|. Zigzag honeycomb: g.b1=[1,0,0], g.b2=[0,1,0]; leakage 0.148. Rectangular kagome: g.b1=[0.25,-0.144,0]. commensurate_potential on Lieb: [nan, nan, nan].
+
+Oracle: a_i.b_j = delta_ij (qpitk.tmatrix.reciprocal_vectors): Lieb [[0.5,0],[0,0.5]], zigzag [[0.577,0],[0,0.333]], rectangular kagome [[0.25,0],[0,0.289]]. With these the leakage is 0 to 1e-12, and after g.update_reciprocal() the Lieb potential is [0.333,-0.667,0.333].
+
+Verifier: commensurate_qmesh and commensurate_potential read g.b1 and g.b2, which lieb_lattice and honeycomb_lattice_zigzag never refresh and rectangular_kagome_lattice keeps from the hexagonal cell. For the rectangular kagome cell the uniform-LDOS leak test is blind, because the sum along a1 vanishes for every odd m1. The mesh there is still not commensurate with the supercell along a2. The agent's oracle is B = inv([a1;a2])^T. lieb_lattice has b1=[1,0], b2=[0,1] against the oracle [[0.5,0],[0,0.5]], and the uniform LDOS of the 4x4 supercell leaks 0.333 of |FT(0)|. honeycomb_lattice_zigzag has [1,0],[0,1] against [[0.577,0],[0,0.333]] and leaks 0.148. rectangular_kagome_lattice has b1=[0.25,-0.144] against [0.25,0] and leaks 0.0, but q.(4 a2)/2pi is as much as 0.5 from an integer and a2.b1 = -0.5. After update_reciprocal() all leaks are below 3e-16 and the q.(4 a)/2pi are integers. commensurate_potential(lieb_lattice()) gives [nan,nan,nan], and after update_reciprocal() it gives [0.333,-0.667,0.333].
+
+Repair proposed: At the root, lieb_lattice, honeycomb_lattice_zigzag and rectangular_kagome_lattice call g.update_reciprocal() as honeycomb_lattice does. In the consumers, commensurate_qmesh and commensurate_potential refresh the vectors first (g.update_reciprocal()) or compute them from a1, a2 as tmatrix.reciprocal_vectors does.
+
+Related record: none (bugs_from_quantum_lattice.md item 1 is the angle keyword of cnpot, not the stale b1)
+
+## 24. bug, wrong number: `spinwaves.py` (Holstein-Primakoff magnons wrong for spin length S != 1, Goldstone mode lost)
+
+Status (`leaves-5`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 167, `sites2coupling (SpinModel.hp_heisenberg, szsz)`.
+
+sites2coupling adds cij[2,2] to the onsite term of site i without the spin length S_j, while the hopping carries sqrt(S_i S_j). The magnon of a ferromagnetic chain is then E(k) = J (2 - 2 S cos 2 pi k) and not 2 J S (1 - cos 2 pi k), so the Goldstone mode at k=0 is at 2J(1-S), negative for S > 1. sm.spins is a public attribute of SpinModel, documented as the spin lengths. The test tests/magnon/test_holstein_primakoff.py uses S=1 only, where the two agree. szsz goes through the same function.
+
+Case: g = geometry.chain(); sm = spinwaves.SpinModel(g); sm.spins = 2.*np.ones(1); sm.hp_heisenberg(fun=lambda r1,r2: float(abs(norm(r1-r2)-1.)<1e-3)); E = lowest eigvalsh of sm.hamiltonian.get_hk_gen()([k,0,0]) at k = 0, 0.25, 0.5
+
+Measured: S=2: E = -2.0, 2.0, 6.0 at k = 0, 0.25, 0.5. S=1: 0, 2, 4 (correct).
+
+Oracle: Linear spin waves of the ferromagnetic chain, E(k) = 2 J S (1 - cos 2 pi k) = 0, 4, 8 for S=2, with the Goldstone zero at k=0.
+
+Verifier: sites2coupling adds cij[2,2] to the onsite term without the spin length S_j, while the hopping carries sqrt(S_i S_j). The Goldstone mode then sits at 2J(1-S) on the chain. Ferromagnetic chain, sm.spins=[S], hp_heisenberg with J=1 at distance 1. S=1 gives 0, 2, 4 at k = 0, 0.25, 0.5. S=2 gives -2, 2, 6, against the analytic 2S(1-cos 2pi k) = 0, 4, 8. Second code path, the square lattice. hp_heisenberg with S=2 gives -4, 0, 4 at q=(0,0), (0.25,0), (0.5,0). The exchange-tensor route of the same SpinModel (add_exchange J=-1 at distance 1, a field of 0.01 along z to gap the Goldstone mode, minus 0.01 afterwards) gives 0, 4, 8, equal to 2S(2-cos qx-cos qy). With S=1 both routes give 0, 2, 4.
+
+Repair proposed: ons[i,i] += cij[2,2]*spins[j]. The vector sqrt(S_i) is then a zero mode at k=0 also for unequal spins. The szsz check of the test (ons[0,0] equal to the sum of the couplings) becomes S-weighted.
+
+Related record: none (unreferenced_modules.md keeps spinwaves.py and notes only the undefined genij of sites2coupling_sparse)
+
+## 25. bug, wrong number: `chitk/chijax.py` (The site-basis device Lindhard kernel forms the energy denominator in single precision, so its default error grows as 1/delta)
+
+Status (`backends-1`): confirmed by the verifier; the finder marked it reproduced. Area `backends`, line 161, `_chi_from_tensors (called by chiAB_matrix_gpu and chi_matrix_kmesh_gpu)`.
+
+Under pyqula.gpu.set_gpu(True), chi_prec=None resolves to "single" in chiAB_q. chiAB_matrix_gpu and chi_matrix_kmesh_gpu then cast dE and the frequencies to float32 and facs to complex64 before _chi_from_tensors forms D = facs/(dE - w + i delta). So the near cancellation dE - w is done in float32, and the error of D is about 6e-8 times max|dE|/delta, while the CPU single kernel (chiAB_matrix) and the pair-basis device kernel (pairchijax._chi_from_tensor) form D in double and round it after the division. The k-sum of chi_matrix_kmesh_gpu is also accumulated in the precision of the kernel (out = out + chik with chik complex64), which pairchijax avoids by casting each chik to complex128. The casts came with chi_prec itself (ebc9612b), so this is not a regression: the code never did what the record says.
+
+Case: g = geometry.honeycomb_lattice(); h = g.get_hamiltonian(has_spin=True); h.add_rashba(0.2); h.add_exchange([0.1,0.,0.3]); h.add_onsite(0.4) (a metal). gpu.set_gpu(True); chiAB_q(h, energies=np.linspace(0.05,2.5,30), q=[0.2,0.1,0.], nk=6, delta=delta, T=0.05, mode="matrix") with chi_prec left at None (single on the device), against the same call with gpu.set_gpu(False) and chi_prec="double". Control: chitk.pairchi.pair_chi0(h, pairs=[(0,0,(0,0,0)),(0,1,(0,0,0)),(1,2,(1,0,0)),(2,3,(0,1,0)),(3,3,(0,0,0))], q=[0.2,0.1,0.], same energies, nk=6, T=0.05) on the device in single.
+
+Measured: Relative error of the device default against CPU double: 4.2e-6 at delta=1e-2, 3.6e-5 at 1e-3, 5.5e-5 at 1e-4. The same single-precision GEMM with D formed in double and then rounded: 1.6e-7, 2.3e-7, 1.6e-7. pair_chi0 on the device in single: 1.3e-7 at delta=1e-3 and 1.4e-7 at 1e-4. On one k-point (k=(0.13,0.31,0), q=(0.21,0.07,0)) with the frequencies 0.37*delta above the six largest transitions (max|dE|=2.73): chiAB_matrix_gpu(chi_prec="single") is 1.7e-6, 2.4e-5 and 7.6e-4 off at delta=1e-2, 1e-3, 1e-4, the CPU single kernel 2.0e-7, 5.1e-8, 3.8e-8. At delta=1e-3 the error is already above the 1e-5 that the record gives as the bound of the bare response in single.
+
+Oracle: chiAB_q on the CPU in double precision; the pair-basis device kernel in single as a control
+
+Verifier: chiAB_matrix_gpu and chi_matrix_kmesh_gpu cast dE and the frequencies to float32, and facs to complex64, before forming D = facs/(dE-w+i delta). The rounding of dE and w to float32 then gives an error of about 6e-8*|dE|/delta. pairchijax forms D in double and rounds it afterwards. The record gpu_rpa_spin_response.md, Tier 4, says only TA/TB and the GEMM are complex64, so it does not describe this. Mechanism in numpy, with 2000 transitions dE uniform in [-2.7,2.7] and w = dE + 0.37 delta. D formed in float32 has a maximum relative error of 2.1e-5, 2.0e-4 and 1.8e-3 at delta = 1e-2, 1e-3, 1e-4. D formed in double and then rounded has 3e-8, 1e-8 and 3e-8. End to end, with jax on the CPU under gpu.set_gpu(True): a spinful honeycomb with add_rashba(0.2), add_exchange([0.1,0,0.3]) and add_onsite(0.4), chiAB_q at q=(0.2,0.1), nk=6, T=0.05, 30 energies in [0.05,2.5], chi_prec left at its default, against CPU double. The relative error is 4.2e-6, 3.6e-5 and 5.5e-5 at delta = 1e-2, 1e-3, 1e-4, above the 1e-5 that the record gives as the bound of the bare response in single at delta <= 1e-3.
+
+Repair proposed: Pass facs as complex128 and dE and the frequencies as float64 to _chi_from_tensors, form D in double and cast it to the GEMM dtype before the product, with the dtype as a static argument, exactly as pairchijax._chi_from_tensor does; cast each chik to complex128 before the k-sum. One test: the device single response of a metal at delta=1e-4 within a few 1e-7 of CPU double.
+
+Related record: gpu_rpa_spin_response.md, Tier 4, "Device" says only TA/TB and the per-frequency GEMM run in complex64, and its "Accuracy" paragraph concludes from the Neel honeycomb at one delta that moving more of the kernel to double recovers nothing; the code also forms the denominators in float32, and the error is delta-dependent. bug_audit_5.md near line 1094 is the TF32 precision of the products, a different defect.
+
+## 26. bug, crash: `kondotk/rotorspectrum.py` (The spectral function of a 3D Anderson lattice raises at every broadening: the Hubbard width cannot meet its 1e-3 target within the k-mesh cap)
 
 Status (`kondo-anderson-1`): confirmed by the verifier; the finder marked it reproduced. Area `kondo-anderson`, line 246, `hubbard_widths (called by rotor_spectral_function, AndersonLatticeHamiltonian.get_composite_spectral_function)`.
 
@@ -345,7 +483,7 @@ Repair proposed: Make the stopping rule reachable in 3D. Options: test the chang
 
 Related record: none (anderson_lattice.md, 'The width of the Hubbard bands from the golden rule', checks 1D and 2D and lists 2D and 3D among 'Not checked' only for the position of the peaks)
 
-## 19. bug, crash: `htk/mode.py` (turn_spinful of a sparse Hamiltonian densifies every matrix: MemoryError at 10000 orbitals, N^2 memory below)
+## 27. bug, crash: `htk/mode.py` (turn_spinful of a sparse Hamiltonian densifies every matrix: MemoryError at 10000 orbitals, N^2 memory below)
 
 Status (`core-hamiltonian-3`): confirmed by the verifier; the finder marked it reproduced. Area `core-hamiltonian`, line 55, `turn_spinful`.
 
@@ -365,7 +503,7 @@ Related record: none (conductivitytk/kubo.py and transporttk/central.py comment 
 
 Timing script: `core-hamiltonian_2.py` (checked by the verifier: true).
 
-## 20. bug, crash: `algebra.py` (algebra.is_zero densifies its matrix: add_peierls on a large sparse Nambu Hamiltonian raises MemoryError)
+## 28. bug, crash: `algebra.py` (algebra.is_zero densifies its matrix: add_peierls on a large sparse Nambu Hamiltonian raises MemoryError)
 
 Status (`core-hamiltonian-4`): confirmed by the verifier; the finder marked it reproduced. Area `core-hamiltonian`, line 410, `is_zero (called by multihopping.MultiHopping.is_zero, line 69)`.
 
@@ -381,7 +519,7 @@ Verifier: algebra.is_zero calls todense before it looks for a nonzero entry, so 
 
 Repair proposed: In algebra.is_zero test a sparse matrix on its data: return m.nnz==0 or np.max(np.abs(m.data))<tol, and use np.asarray only for a dense one. Verifier's note: For a sparse matrix the test is m.nnz == 0 or max|m.data| below the tolerance. The tolerance 1e-6 is absolute, which is a separate small point.
 
-## 21. bug, crash: `bsetk/interaction.py` (Every bsetk consumer of h.V raises on the mean field of the sparse KPM engine)
+## 29. bug, crash: `bsetk/interaction.py` (Every bsetk consumer of h.V raises on the mean field of the sparse KPM engine)
 
 Status (`bse-2`): confirmed by the verifier; the finder marked it reproduced. Area `bse`, line 72, `bare_interaction`.
 
@@ -399,7 +537,7 @@ Repair proposed: Accept scipy sparse entries in V2dict and bare_interaction. Kee
 
 Related record: none; method_combinations.md candidate 2 names the sparse KPM mean field as the input of the real-space TDHF, and its Not done and Not tried lists do not mention this
 
-## 22. bug, crash: `chitk/chiAB.py` (imode='adaptive' raises ImportError on every input, and behind it fails in 2D and is inaccurate in 1D)
+## 30. bug, crash: `chitk/chiAB.py` (imode='adaptive' raises ImportError on every input, and behind it fails in 2D and is inaccurate in 1D)
 
 Status (`chi-3`): confirmed by the verifier; the finder marked it reproduced. Area `chi`, line 346, `chiAB_q`.
 
@@ -417,7 +555,7 @@ Repair proposed: The branch has never run since it moved into chitk, so the simp
 
 Related record: none (chi_grid_kernel.md only says the adaptive integration keeps its own kernel)
 
-## 23. bug, crash: `chitk/localspinchi.py` (localspinchi raises at T=0 and for a q of two components, which chiAB_q takes)
+## 31. bug, crash: `chitk/localspinchi.py` (localspinchi raises at T=0 and for a q of two components, which chiAB_q takes)
 
 Status (`chi-4`): confirmed by the verifier; the finder marked it reproduced. Area `chi`, line 126, `_pair_factors, spin_chi, bare_raising_chi, static_kernel_eigenvalues`.
 
@@ -433,7 +571,7 @@ Verifier: _pair_factors computes beta=1./T, and spin_chi, bare_raising_chi and s
 
 Repair proposed: Pad q with chiAB._q_vector at the top of spin_chi, bare_raising_chi and static_kernel_eigenvalues (and of the q argument of _bubble_at_q). In _pair_factors take the occupations of gridchi.occupations (a step at T<=0) and f' = -f(1-f)/T for T>0 and zero at T=0, as gridchi.lindhard_factors does.
 
-## 24. bug, crash: `wanniertk/wannierize.py` (get_wannier_hamiltonian crashes on a sparse Hamiltonian, which h.get_supercell returns)
+## 32. bug, crash: `wanniertk/wannierize.py` (get_wannier_hamiltonian crashes on a sparse Hamiltonian, which h.get_supercell returns)
 
 Status (`wannier-3`): confirmed by the verifier; the finder marked it reproduced. Area `wannier`, line 392, `get_wannier_hamiltonian (hamiltonian_k), _default_disentanglement_trial_vectors, _build_overlaps`.
 
@@ -449,7 +587,7 @@ Verifier: hamiltonian_k returns hk_gen(k) as it is, a scipy sparse matrix for a 
 
 Repair proposed: In get_wannier_hamiltonian, make hamiltonian_k return a dense array (call .toarray() when the Bloch matrix is sparse), or work on a dense copy when h.is_sparse. The routine diagonalizes densely at every k anyway.
 
-## 25. bug, crash: `topologytk/green.py` (szberry, valleyberry and szvalleyberry raise TypeError on a sparse Hamiltonian, every supercell included)
+## 33. bug, crash: `topologytk/green.py` (szberry, valleyberry and szvalleyberry raise TypeError on a sparse Hamiltonian, every supercell included)
 
 Status (`operators-spectra-3`): confirmed by the verifier; the finder marked it reproduced. Area `operators-spectra`, line 196, `berry_operator (sparse branch), reached from operators.get_operator_berry`.
 
@@ -467,7 +605,7 @@ Repair proposed: In the sparse branch, take operator out of kwargs and apply it 
 
 Related record: none (item 4 of bugs_from_quantum_lattice.md repaired the sparse Berry operator without an operator)
 
-## 26. bug, crash: `spectrum.py` (get_filling of a spinful Nambu Hamiltonian raises for nk given per direction)
+## 34. bug, crash: `spectrum.py` (get_filling of a spinful Nambu Hamiltonian raises for nk given per direction)
 
 Status (`operators-spectra-4`): confirmed by the verifier; the finder marked it reproduced. Area `operators-spectra`, line 599, `get_filling_spinful_nambu`.
 
@@ -483,7 +621,77 @@ Verifier: get_filling_spinful_nambu computes fac = 1./(nk**h.dimensionality), wh
 
 Repair proposed: Divide by the number of kpoints in hand, len(es)//h.intra.shape[0], as the normal branch divides by len(es). The vectorized form in operators-spectra-9 does this. Verifier's note: The vectorized form of operators-spectra-9 repairs it. It gives 0.362750 for nk=[6,6].
 
-## 27. bug, silent misuse: `kondotk/spinonspectrum.py` (The Kondo tunneling spectrum takes the spinon occupations at the electrode T, not at the temperature of the converged spinon loop)
+## 35. bug, crash: `multilayers.py` (multilayers.honeycomb_ribbon crashes for a spinless ribbon and builds a zigzag ribbon when armchair is asked)
+
+Status (`geometry-builders-6`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 162.
+
+build_honeycomb_bilayer and build_honeycomb_trilayer call add_interlayer for the intercell matrix without has_spin, so the default has_spin=True gives a 2N x 2N block where the spinless intercell matrix is N x N, and the sum raises. Separately, honeycomb_ribbon(rtype="armchair") calls honeycomb_zigzag_ribbon (line 14), and the guard that should refuse armchair tests the misspelled string "amrchair", so it never fires and a zigzag bilayer is returned for an armchair request.
+
+Case: multilayers.honeycomb_ribbon(n=2,has_spin=False); and multilayers.honeycomb_ribbon(n=2,rtype="armchair") against rtype="zigzag".
+
+Measured: has_spin=False: ValueError, operands could not be broadcast together with shapes (16,16) (32,32) (16,16). rtype="armchair" and rtype="zigzag" give identical positions and the same a1 = [1.732,0,0], the zigzag period.
+
+Oracle: A spinless ribbon has N x N blocks; an armchair ribbon of the honeycomb lattice has period 3 along its axis.
+
+Verifier: Both builders call add_interlayer for the intercell term without has_spin, so a spinless ribbon crashes. The trilayer also omits has_spin in its intracell call (line 195). rtype='armchair' builds honeycomb_zigzag_ribbon, and the guard tests the misspelled 'amrchair', so it never fires. multilayers.honeycomb_ribbon(n=2,has_spin=False) raises ValueError: operands could not be broadcast together with shapes (16,16) (32,32) (16,16). honeycomb_ribbon(n=2,rtype='armchair') and rtype='zigzag' give identical positions (np.allclose True) and the same a1 = [1.732,0,0].
+
+Repair proposed: Pass has_spin=h.has_spin to add_interlayer for the intercell term in both builders; build the armchair case from honeycomb_armchair_ribbon, or raise NotImplementedError for rtype="armchair" (fix the misspelled guard).
+
+Related record: hopping_range.md names build_honeycomb_bilayer as a legacy reader that fails on a multicell Hamiltonian; the spinless crash and the armchair request are different defects, not recorded
+
+## 36. bug, crash: `filling.py` (set_filling KPM route imports scipy cumtrapz, removed in scipy 1.14)
+
+Status (`leaves-6`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 131, `set_average_filling (h.set_filling)`.
+
+The KPM route of set_average_filling imports scipy.integrate.cumtrapz, which scipy removed in version 1.14. set_average_filling takes this route by itself when h.intra.shape[0] > algebra.maxsize = 10000 (it prints Using KPM in set_filling), so h.set_filling raises ImportError on every Hamiltonian above 10000 orbitals, after it has computed the KPM DOS. By reading, the same route also integrates the KPM DOS only on np.linspace(-5,5,1000), so once the import is repaired a spectrum wider than [-5,5] gets the Fermi level of the states inside the window only.
+
+Case: h = geometry.chain().get_hamiltonian(has_spin=False); h.set_filling(0.3, mode="KPM", nk=20), with scipy 1.18.0
+
+Measured: ImportError: cannot import name 'cumtrapz' from 'scipy.integrate'
+
+Oracle: The ED route of the same call runs. scipy 1.18 provides cumulative_trapezoid only.
+
+Verifier: The KPM route of set_average_filling imports scipy.integrate.cumtrapz, which scipy removed in 1.14. The route is taken by itself above algebra.maxsize orbitals. With scipy 1.18.0, geometry.chain().get_hamiltonian(has_spin=False).set_filling(0.3, mode='KPM', nk=20) raises ImportError: cannot import name 'cumtrapz' from 'scipy.integrate'. The agent did not run the fixed energy window of [-5,5], the agent only read it.
+
+Repair proposed: Route the KPM case to kpmtk.densitymatrix_kpm.get_fermi4filling_kpm (line 729), which takes the window from the spectrum, and shift by that Fermi level. Renaming the import to cumulative_trapezoid alone keeps the fixed window.
+
+## 37. bug, crash: `classicalspin.py` (add_tensor_2d stores complex tensors, energy and minimize_energy raise)
+
+Status (`leaves-7`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 255, `rotatez, add_tensor_2d`.
+
+rotatez builds its matrix with dtype complex128, and add_tensor_2d stores m@R, so every tensor added with add_tensor_2d is complex, also for vspiral=[0,0]. sm.j becomes complex, and energy() fails in float() of the jax result, and so does minimize_energy. With the real part taken by hand the energy equals the one of add_heisenberg to all digits, so the dtype is the only defect. add_tensor_2d has no test.
+
+Case: g = geometry.square_lattice().get_supercell(2); fun = lambda r1,r2: np.identity(3) if abs(norm(r1-r2)-1)<1e-3 else np.zeros((3,3)); sm = classicalspin.SpinModel(g); sm.add_tensor_2d(fun, ncells=1); sm.energy(); sm.minimize_energy(tries=1, verbose=False)
+
+Measured: sm.j.dtype complex128; both calls raise TypeError: float() argument must be a string or a real number, not 'complex'.
+
+Oracle: With sm.j = sm.j.real, the energy at random angles is 1.8546827624737492, the same as SpinModel(g).add_heisenberg(Jij=[1.]); the minimized add_heisenberg model gives -4 per spin, the Neel energy.
+
+Verifier: rotatez builds a complex128 matrix, so add_tensor_2d stores complex tensors, and energy() fails in float(). square_lattice().get_supercell(2), identity tensor at distance 1, add_tensor_2d(fun,ncells=1). sm.j.dtype is complex128 and sm.energy() raises TypeError: float() argument must be a string or a real number, not 'complex'. With sm.j = sm.j.real, at random angles (seed 3), the energy is 5.044934242242034, against 5.044934242242033 for add_heisenberg(Jij=[1.]) at the same angles.
+
+Repair proposed: Build rotatez as a real matrix, np.zeros((3,3)).
+
+Related record: none (open_items.md item 21 records only the cost of add_tensor and add_tensor_2d)
+
+## 38. bug, crash: `chitk/chiAB.py` (chiAB_q(imode="adaptive") raises ImportError, and its integrator default would leave it 90% off)
+
+Status (`backends-2`): confirmed by the verifier; the finder marked it reproduced. Area `backends`, line 346, `chiAB_q`.
+
+The adaptive branch of chiAB_q does `from . import integration` inside the chitk package, but integration.py lives in the package root. So every call with imode="adaptive" raises ImportError before the dimensionality branch, in 0D, 1D and 2D (run in 1D, the others by reading). The import has been there since 88f44ba0. Once the import points to pyqula.integration, the branch calls integrate_matrix with its default eps=0.1, an absolute tolerance on a response of order 0.5. The whole-interval Simpson rule then accepts after 5 integrand evaluations and the response is wrong by almost its own size.
+
+Case: h = geometry.chain().get_hamiltonian(); h.add_onsite(0.3); chiAB_q(h, energies=np.array([0.,0.5,1.]), q=[0.3,0.,0.], delta=0.1, T=0.05, imode="adaptive"). Oracle: the same call with imode="mesh", nk=4000.
+
+Measured: ImportError: cannot import name 'integration' from 'pyqula.chitk'. With pyqula.chitk.integration set to pyqula.integration: eps=0.1 (the default) takes 5 integrand evaluations and is 0.496 off on a response of size 0.552; eps=1e-3 takes 93 evaluations and is 9.7e-5 off; eps=1e-6 takes 469 and is 2.0e-8 off.
+
+Oracle: chiAB_q with imode="mesh" at nk=4000
+
+Verifier: The adaptive branch does `from . import integration` inside chitk, but integration.py is in the package root. With the import patched, the default eps=0.1 of integrate_matrix stops far too early. This is the same defect as chi-3 of this sweep. chain, add_onsite(0.3), chiAB_q at energies [0,0.5,1], q=0.3, delta=0.1, T=0.05, imode='adaptive': ImportError: cannot import name 'integration' from 'pyqula.chitk'. With pyqula.chitk.integration set to pyqula.integration, the adaptive result differs from imode='mesh' at nk=4000 by 0.496, on a response of size 0.552. Mesh nk=2000 and nk=4000 agree to 2.5e-10.
+
+Repair proposed: `from .. import integration`, and hand the integrator a tolerance tied to the accuracy asked for (a keyword with a tight default, relative to the scale of the response). In 1D integrate_matrix_panels avoids the early stop of the whole-interval rule on a periodic integrand. If the mode is not wanted, refuse it with the accepted values instead.
+
+Related record: none (gpu_rpa_spin_response.md only notes that the GPU route refuses imode="adaptive")
+
+## 39. bug, silent misuse: `kondotk/spinonspectrum.py` (The Kondo tunneling spectrum takes the spinon occupations at the electrode T, not at the temperature of the converged spinon loop)
 
 Status (`kondo-anderson-2`): confirmed by the verifier; the finder marked it reproduced. Area `kondo-anderson`, line 321, `kondo_spectrum (SpinonHamiltonian.get_kondo_spectrum)`.
 
@@ -501,7 +709,7 @@ Repair proposed: In kondo_spectrum, replace 'if Ts is None: Ts = T' with 'Ts = m
 
 Related record: none (kondo_tunneling.md and spinon_response.md do not discuss the default of Ts)
 
-## 28. bug, silent misuse: `bsetk/interaction.py` (An interaction V= smaller than the spin-orbital basis is silently put on the first orbitals)
+## 40. bug, silent misuse: `bsetk/interaction.py` (An interaction V= smaller than the spin-orbital basis is silently put on the first orbitals)
 
 Status (`bse-1`): confirmed by the verifier; the finder marked it reproduced. Area `bse`, line 74, `bare_interaction`.
 
@@ -517,7 +725,7 @@ Verifier: The agent read bare_interaction: an explicit V is converted and return
 
 Repair proposed: In interaction.bare_interaction, which every route passes through (interaction_channels included), check that every matrix of V and of h.V is norb x norb with norb = h.intra.shape[0], and raise a ValueError that names the expected spin-orbital dimension and points to density_interaction for a site-basis interaction on a spinful Hamiltonian. Verifier's note: The check belongs in bare_interaction after V2dict, on the explicit branch, for a dict, a MultiHopping and a plain matrix alike: every matrix square of size h.intra.shape[0]. A tabulated interaction (the early return on .at) is not touched.
 
-## 29. bug, silent misuse: `topologytk/qgt.py` (In a metal the QGT routines silently use the bands below zero at Gamma, although their docstring promises an error)
+## 41. bug, silent misuse: `topologytk/qgt.py` (In a metal the QGT routines silently use the bands below zero at Gamma, although their docstring promises an error)
 
 Status (`topology-5`): confirmed by the verifier; the finder marked it reproduced. Area `topology`, line 375, `_resolve_occ_idxs`.
 
@@ -535,7 +743,7 @@ Repair proposed: When occ_idxs is resolved by default, check after the batched d
 
 Related record: none. bug_audit_2.md #57 is about batching the diagonalization, not about the default subspace.
 
-## 30. bug, silent misuse: `embeddingtk/didv.py` (The dI/dV and kappa maps of an Embedding built with nsuper ignore the defect supercell)
+## 42. bug, silent misuse: `embeddingtk/didv.py` (The dI/dV and kappa maps of an Embedding built with nsuper ignore the defect supercell)
 
 Status (`green-embedding-transport-4`): confirmed by the verifier; the finder marked it reproduced. Area `green-embedding-transport`, line 26, `get_didv, get_didv_single (and embeddingtk/kappa.py get_kappa, lines 51 and 53)`.
 
@@ -553,7 +761,7 @@ Repair proposed: Build lp.H and the geometry from ldos.embedded_hamiltonian(self
 
 Related record: bug_audit_9.md finding 77 repaired the normal sample of get_kappa, and normal_embedding reads self.nsuper since then. The probe Hamiltonian and the geometry of the maps are not recorded.
 
-## 31. bug, silent misuse: `spectrum.py` (spectrum.selected_bands2d gives operator values that depend on the eigh basis inside a degenerate level)
+## 43. bug, silent misuse: `spectrum.py` (spectrum.selected_bands2d gives operator values that depend on the eigh basis inside a degenerate level)
 
 Status (`operators-spectra-5`): confirmed by the verifier; the finder marked it reproduced. Area `operators-spectra`, line 80, `selected_bands2d (also exported as spectrum.get_bands)`.
 
@@ -571,7 +779,7 @@ Repair proposed: Call degenerate.resolve(operator,evals,waves,k=ks[ik]) on the e
 
 Related record: none (degenerate_operators.md lists the routes that resolve levels and does not name selected_bands2d)
 
-## 32. bug, silent misuse: `operatortk/registry.py` (h.get_operator("interface",fun=...) ignores fun, and valley_upper and valley_lower ignore delta)
+## 44. bug, silent misuse: `operatortk/registry.py` (h.get_operator("interface",fun=...) ignores fun, and valley_upper and valley_lower ignore delta)
 
 Status (`operators-spectra-6`): confirmed by the verifier; the finder marked it reproduced. Area `operators-spectra`, line 44, `_operators (entries interface, valley_upper, valley_lower)`.
 
@@ -587,7 +795,75 @@ Verifier: The registry entries "interface", "valley_upper" and "valley_lower" ca
 
 Repair proposed: "interface": lambda h,**kw: operators.get_interface(h,**kw), and the same **kw for valley_upper and valley_lower. Verifier's note: The suggested fix is right.
 
-## 33. bug, minor: `scftk/broydenmixing.py` (The unpredicted step of the multisecant Broyden phase has the wrong sign)
+## 45. bug, silent misuse: `geometry.py` (Geometry.shift(r0) does not move a periodic geometry: fractional2real recenters it afterwards)
+
+Status (`geometry-builders-5`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 193.
+
+Geometry.shift subtracts r0 from every position, wraps the positions into the cell with get_fractional(center=True) and calls fractional2real. But fractional2real (geometrytk/fractional.py, last line) calls self.center(), which puts the center of mass back at the origin. So on a periodic geometry the net translation is lost, and only the wrapping of the sites changes. The docstring promises that every position becomes r-r0. A position-dependent term added after the shift (a potential centered at the origin, a moire modulation, a profile) is then put at the wrong place. In the repository decorated_triangular(mode="th") and examples/2d/tbg_frustrated call shift; decorated_triangular ends with a site at the origin only by accident of the wrapping.
+
+Case: g = geometry.honeycomb_lattice(); g.shift(np.array([0.3,0.1,0.])); compare g.r with the positions before. Also g.shift(np.array([1.2,0.4,0.])).
+
+Measured: Before: [[-0.5,0,0],[0.5,0,0]]. After shift([0.3,0.1,0]): [[-0.5,0,0],[0.5,0,0]], unchanged. The positions just before fractional2real are the shifted ones, [[-0.8,-0.1,0],[0.2,-0.1,0]], and fractional2real recenters them. shift([1.2,0.4,0]) gives [[0.25,0.433,0],[-0.25,-0.433,0]], a rewrapped pair with its center of mass at 0.
+
+Oracle: The docstring of shift: every position r becomes r-r0, wrapped into the cell: [[-0.8,-0.1,0],[0.2,-0.1,0]] for the first case.
+
+Verifier: Geometry.shift subtracts r0 and wraps the sites, but fractional2real ends with self.center(), which removes the translation again. The docstring promises r -> r-r0. No test asserts the recentering: tests use sculpt.shift, a different function, and internal_consistency.md only checks that g.shift returns None. g = honeycomb_lattice(), positions [[-0.5,0],[0.5,0]]. After g.shift([0.3,0.1,0]) the positions are [[-0.5,6e-17],[0.5,-7e-17]], unchanged, where the docstring gives [[-0.8,-0.1],[0.2,-0.1]]. After g.shift([1.2,0.4,0]) they are [[0.25,0.433],[-0.25,-0.433]], a rewrapped pair centered at the origin.
+
+Repair proposed: In Geometry.shift, rebuild the real positions from the wrapped fractional ones without the center() (for example frac_r times the lattice vectors, done inline), or give fractional2real a center=False switch used here. films.py and ribbon.py call fractional2real too, so the default of fractional2real should not change without checking them.
+
+## 46. bug, silent misuse: `qpitk/ldosmap.py` (Real-space impurity QPI sums the hole part of a Nambu Hamiltonian, the T-matrix QPI does not)
+
+Status (`leaves-8`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 92, `real_space_ldos (get_qpi_impurity)`.
+
+real_space_ldos resums the LDOS with full2profile, which adds the four Nambu components of a site. For a Bogoliubov-de Gennes h the map of get_qpi_impurity is then rho(E)+rho(-E), symmetric in energy. The T-matrix QPI (get_qpi with mode tmatrix or born) weights the components with tmatrix.electron_weights and keeps only the electron part, which its docstring calls what STM measures. So the two QPI routes give different maps for the same Nambu h, with no word in the docstring of get_qpi_impurity. h.get_ldos also sums the whole Nambu site (0.702 against 0.476 in the normal state at E=0.5, nk=20, delta=0.1), so the real-space route follows the default LDOS convention of the package, and what disagrees is the pair of QPI routes.
+
+Case: g = geometry.square_lattice(); hn = g.get_hamiltonian(); hn.add_onsite(0.4); hb = hn.copy(); hb.setup_nambu_spinor() (zero pairing); for h in (hn, hb): real_space_ldos(build_impurity_hamiltonian(h,4,[{"index":0,"onsite":1.0}]),[0.5,-0.5],delta=0.1,num_waves=200,nk=1)
+
+Measured: Nambu, site 0: 0.3068 at E=+0.5 and at E=-0.5.
+
+Oracle: The same physical state without Nambu: 0.279 at E=+0.5 and 0.0278 at E=-0.5. The Nambu value is their sum. The electron-only weight of the T-matrix route would give 0.279.
+
+Verifier: real_space_ldos resums all Nambu components with full2profile. The T-matrix route uses electron_weights, and qpi.md says only the electron part enters for a superconductor, but only in the T-matrix section. Nothing in the docs says which convention get_qpi_impurity uses. So the two QPI routes disagree silently for a Nambu h. square_lattice(), spinful, add_onsite(0.4); build_impurity_hamiltonian(h,4,[{index:0,onsite:1.0}]); real_space_ldos at E=+-0.5, delta=0.1, num_waves=200, nk=1. Normal state, site 0: 0.279019 at +0.5 and 0.027808 at -0.5. After setup_nambu_spinor() with zero pairing: 0.306827 at both energies, which is 0.279019+0.027808.
+
+Repair proposed: Weight the components with tmatrix.electron_weights(h) before full2profile in real_space_ldos, so both QPI routes use the electron LDOS, or choose one convention for both and say it in both docstrings.
+
+## 47. bug, silent misuse: `parallel.py` (parallel.set_enabled(False) clamps numba only in the calling thread, so the threaded AAA lead builds still run parallel kernels at the full thread count)
+
+Status (`backends-3`): confirmed by the verifier; the finder marked it reproduced. Area `backends`, line 39, `set_num_threads / set_enabled, reached from keldyshtk.current.build_selfenergy_aaa`.
+
+numba.set_num_threads is thread local: a new Python thread starts at the launch default. parallel.set_num_threads() clamps only the thread that calls it, and nothing calls it in the two ThreadPoolExecutor threads that build_selfenergy_aaa starts for the two leads. Both threads enter the prange decimation kernel green_renormalization_jit_batch_core with every numba thread, under set_enabled(False), which promises a strictly serial package, and equally with parallel.numba_cores set. The _batch_lock of greentk/rg.py keeps the two threads out of the kernel at the same time but does not set their thread count.
+
+Case: h1 = geometry.chain().get_hamiltonian(); h1.setup_nambu_spinor(); h1.add_swave(0.1); h2 = geometry.chain().get_hamiltonian(); h2.add_onsite(0.2); h2.setup_nambu_spinor(); h2.add_swave(0.3); ht = heterostructures.build(h1,h2); parallel.set_enabled(False); keldyshtk.current.build_selfenergy_aaa(ht, 0.2, 2, delta=1e-2), with greentk.rg.green_renormalization_jit_batch_core wrapped to record threading.current_thread().name and numba.get_num_threads().
+
+Measured: MainThread entered the kernel with 1 numba thread; ThreadPoolExecutor-0_0 and ThreadPoolExecutor-0_1 entered it with 2, the default of the run (NUMBA_NUM_THREADS=2). The two leads were built independently (out[0] is not out[1]).
+
+Oracle: the set_enabled docstring and parallel.py's comment: disabled means numba threads clamped to 1 everywhere
+
+Verifier: numba.set_num_threads is local to the thread that calls it. parallel.set_enabled(False) clamps only the calling thread, and the two ThreadPoolExecutor threads of build_selfenergy_aaa enter the prange decimation kernel at the launch thread count. bug_audit_6.md and gpu_kpm_mean_field.md record different layers. After parallel.set_enabled(False), numba.get_num_threads() is 1 in the main thread and 2 in a fresh threading.Thread (launch default 2). With the s-wave chain heterostructure of the finder and build_selfenergy_aaa(ht,0.2,2,delta=1e-2), a spy on green_renormalization_jit_batch_core records ('MainThread',1), ('ThreadPoolExecutor-0_0',2) and ('ThreadPoolExecutor-0_1',2).
+
+Repair proposed: Call parallel.set_num_threads() at the start of build_one in build_selfenergy_aaa (or as the initializer of the ThreadPoolExecutor); more robustly, call it inside green_renormalization_jit_batch under _batch_lock, so any thread that enters the parallel kernel takes the package setting. Running the two builds serially when parallel.enabled is False also works.
+
+Related record: none. numba_workqueue_not_threadsafe and greentk/rg.py's _batch_lock are about entering the kernel from two threads at once, not about the thread count; gpu_kpm_mean_field.md records that XLA's own threads ignore set_enabled, a different layer.
+
+## 48. bug, silent misuse: `parallel.py` (parallel.set_enabled(True) leaves numba on one thread for the rest of the process)
+
+Status (`backends-4`): confirmed by the verifier; the finder marked it reproduced. Area `backends`, line 54, `set_enabled`.
+
+set_enabled(False) calls set_num_threads(), which sets numba to 1 thread. set_enabled(True) calls set_num_threads() again, which in the main process does nothing when numba_cores is None, so numba stays at 1 thread and every prange kernel of the package runs serially from then on. The docstring says re-enabling lifts the restriction; CLAUDE.md documents only that the process pool is not restarted. The same path clamps BLAS with threadpoolctl.threadpool_limits(1) and never restores it (by reading; The agent did not print the BLAS count before disabling). tests/parallel/test_parallel_switch.py restores numba.set_num_threads by hand in its finally clause, which hides this.
+
+Case: numba.get_num_threads(); parallel.set_enabled(False); numba.get_num_threads(); parallel.set_enabled(True); numba.get_num_threads()
+
+Measured: 2, then 1, then 1 (expected 2 after re-enabling).
+
+Oracle: the set_enabled docstring: re-enabling lifts the restriction
+
+Verifier: set_enabled(True) calls set_num_threads(), which does nothing in the main process when numba_cores is None, so numba stays at the 1 thread set when it was disabled. The docstring says re-enabling lifts the restriction. The agent did not check the BLAS clamp. numba.get_num_threads() is 2 at the start, 1 after parallel.set_enabled(False), and still 1 after parallel.set_enabled(True).
+
+Repair proposed: When disabling, keep numba.get_num_threads() and the threadpool_limits object; when enabling, call numba.set_num_threads(numba_cores or the saved count, else numba.config.NUMBA_NUM_THREADS) and the limiter's restore_original_limits().
+
+Related record: none; CLAUDE.md records that set_enabled(True) does not restore a previous cores count of the process pool, which is a different thing
+
+## 49. bug, minor: `scftk/broydenmixing.py` (The unpredicted step of the multisecant Broyden phase has the wrong sign)
 
 Status (`scf-core-3`): confirmed by the verifier; the finder marked it reproduced. Area `scf-core`, line 245, `broyden_mixing_solve`.
 
@@ -603,7 +879,7 @@ Verifier: With g = F(x) - x the Newton step is x - J^-1 g with J = F' - 1, and t
 
 Repair proposed: Write line 245 as u = sigma*unpred_dir, so that with no memory the step is the Pratt step x + sigma*g. Then rerun the counts of the module docstring (Lieb flake, honeycomb AF and CDW, 3x3 honeycomb AF, the BdG Zeeman case), since the warm-up tolerance and sigma_bar were tuned with the wrong sign. Verifier's note: The repair leaves the literal algorithm box of the paper, so the module header, which calls the box the exact recipe, should say why. The comment of the fallback branch already calls x - sigma g a plain scaled residual step, which it is not. The counts in the module docstring and the choice of warmup_tol and sigma_bar were measured with the present sign and need a rerun; the jax engine calls the same function.
 
-## 34. bug, minor: `multicell.py` (A product of Hamiltonians whose intracell block vanishes raises KeyError (0,0,0))
+## 50. bug, minor: `multicell.py` (A product of Hamiltonians whose intracell block vanishes raises KeyError (0,0,0))
 
 Status (`core-hamiltonian-7`): confirmed by the verifier; the finder marked it reproduced. Area `core-hamiltonian`, line 100, `set_dictionary (with multihopping.multiply_hopping_dict)`.
 
@@ -621,7 +897,7 @@ Repair proposed: In set_dictionary use a zero intracell block, of the shape and 
 
 Related record: none (bug_audit_9.md fixed the absolute threshold of multiply_hopping_dict, not this)
 
-## 35. bug, minor: `conductivitytk/shgsimplex.py` (Triangle SHG allocates the weights of the whole term catalogue, 10 GB at 24 bands)
+## 51. bug, minor: `conductivitytk/shgsimplex.py` (Triangle SHG allocates the weights of the whole term catalogue, 10 GB at 24 bands)
 
 Status (`nonlinear-optics-3`): confirmed by the verifier; the finder marked it candidate. Area `nonlinear-optics`, line 1292, `_fields (called by sigma_triangle and sigma_qtci)`.
 
@@ -639,7 +915,7 @@ Repair proposed: Decide which terms survive before computing any weight. A term 
 
 Related record: none (qtci_shg.md records the memory of the pairs and Taylor clusters of the source kernel at large nk, not the weights array at many bands)
 
-## 36. bug, minor: `wannier.py` (read_multicell_hamiltonian(skip_win=False) always raises, even when the sizes match)
+## 52. bug, minor: `wannier.py` (read_multicell_hamiltonian(skip_win=False) always raises, even when the sizes match)
 
 Status (`wannier-4`): confirmed by the verifier; the finder marked it reproduced. Area `wannier`, line 306, `read_multicell_hamiltonian`.
 
@@ -655,7 +931,7 @@ Verifier: The raise at line 306 of wannier.py is at the indentation of 'if not s
 
 Repair proposed: Indent the raise into the if len(h.geometry.r)!=len(h.intra) branch and drop the two prints, which also refer to the dummy kagome geometry g instead of the geometry read.
 
-## 37. bug, minor: `kpmtk/densitymatrix_kpm.py` (get_total_energy_kpm is off by about sigma/sqrt(2 pi) per state at the Fermi level, unlike the density matrix it goes with)
+## 53. bug, minor: `kpmtk/densitymatrix_kpm.py` (get_total_energy_kpm is off by about sigma/sqrt(2 pi) per state at the Fermi level, unlike the density matrix it goes with)
 
 Status (`kpm-dos-ldos-7`): confirmed by the verifier; the finder marked it reproduced. Area `kpm-dos-ldos`, line 936, `get_total_energy_kpm`.
 
@@ -673,7 +949,7 @@ Repair proposed: Compute Tr(H f_J(H)) from the trace moments that _kpm_trace alr
 
 Related record: none; bug_audit_5.md "Chased and cleared" checks get_total_energy_kpm by Hellmann-Feynman on a gapped and metallic chain only
 
-## 38. bug, minor: `ldos.py` (dos_site_kpm interpolates a 5*npol grid instead of evaluating the series at the energies asked for)
+## 54. bug, minor: `ldos.py` (dos_site_kpm interpolates a 5*npol grid instead of evaluating the series at the energies asked for)
 
 Status (`kpm-dos-ldos-8`): confirmed by the verifier; the finder marked it reproduced. Area `kpm-dos-ldos`, line 83, `dos_site_kpm`.
 
@@ -691,7 +967,75 @@ Repair proposed: Return generate_profile(mus, energies/scale).real/scale (zero o
 
 Related record: none; bug_audit_9.md #31 moved the profile out of the k-loop and kept the interpolation
 
-## 39. optimization, high: `topology.py` (The Wannier-center flow diagonalizes every (t,k) point serially and keeps all occupied states in memory)
+## 55. bug, minor: `peierls.py` (add_inplane_bfield(b) puts a field of 2b flux quanta per unit area, while add_peierls(B) puts B)
+
+Status (`geometry-builders-7`): confirmed by the verifier; the finder marked it reproduced. Area `geometry-builders`, line 107.
+
+The in-plane phase is b*2*z*(dx sin(phi pi) - dy cos(phi pi))*2 pi, the line integral of a vector potential whose curl is 2b. The out-of-plane field of add_peierls(B) goes through add_bfield(b=2B) with the phase b*y*dx/2*2 pi, a field B. So the same number gives an in-plane field twice the out-of-plane one. The user guide gives b only as the strength of the field with no unit, so this is a convention between two routines that do the same thing, and a user who rotates a field from out of plane to in plane at the same value gets twice the field.
+
+Case: g = geometry.chain(); g.z = g.z+0.5; g.xyz2r(); h = g.get_hamiltonian(has_spin=False); h.add_inplane_bfield(b=0.1,phi=0.5); position of the band minimum on a 2001-point k-path.
+
+Measured: The band minimum moves by 0.1 in units of the reciprocal vector, a Peierls phase of 2 pi x 0.1 per bond, so the flux density is 0.1/0.5 = 0.2 = 2b.
+
+Oracle: A field B in flux quanta per unit area, the unit of add_peierls, with A_x = B z gives a phase 2 pi B z per bond and a shift B z = 0.05.
+
+Verifier: The in-plane phase is b*2*z*(dx sin - dy cos)*2pi, a vector potential A_x = 2bz whose curl is 2b. add_peierls(B) gives a flux B per unit plaquette. reference-hamiltonian.md calls b only the strength of the field, with no unit, so the two routines use a different unit for the same number. This is a convention mismatch, and which unit to keep is the maintainer's choice. chain with z=0.5, add_inplane_bfield(b=0.1,phi=0.5): the phase of the (1,0,0) hopping is -0.1 x 2pi, so |A_x| per unit z is 0.2 = 2b. On a square-lattice strip, add_peierls(0.1) gives a plaquette flux of 0.100 x 2pi, read from the product of the four hoppings around a unit plaquette, so the field is B.
+
+Repair proposed: Either drop the factor 2 in the inplane phase so b is the field in flux quanta per unit area like add_peierls, or state the unit in the docstring and in reference-hamiltonian.md. The first changes the numbers of the in-plane examples and of tests/moire/test_tbg_inplane_bfield_bands.py, so it is the maintainer's choice.
+
+## 56. bug, minor: `spinwaves.py` (Dead code with no caller, one of it broken)
+
+Status (`leaves-9`): confirmed by the verifier; the finder marked it reproduced. Area `leaves`, line 85, `SpinModel.setup_exchange; interpolatetk/outlier.py; interpolatetk/constrainedinterpolation.py; nonhermitiantk/orthogonality.py`.
+
+spinwaves.SpinModel.setup_exchange calls self.get_hamiltonian, which SpinModel does not have, so it always raises AttributeError, and nothing calls it. interpolatetk/outlier.py (discard_outliers), interpolatetk/constrainedinterpolation.py (positive_interpolator) and nonhermitiantk/orthogonality.py (orthogonality_distribution) are imported nowhere in src, tests, examples, benchmarks, jupyter-notebooks or documentation. unreferenced_modules.md covers top-level modules only, so these submodules were not in its sweep. energeticstk/alloytk.py is also unreferenced, but bug_audit_2.md item 35 already records that.
+
+Case: sm = spinwaves.SpinModel(geometry.square_lattice()); sm.setup_exchange(); grep over the whole repository for discard_outliers, positive_interpolator, constrainedinterpolation, orthogonality_distribution, setup_exchange
+
+Measured: AttributeError: 'SpinModel' object has no attribute 'get_hamiltonian'; no importer of the three submodules.
+
+Oracle: repository-wide grep of .py, .ipynb and .md files outside future_development
+
+Verifier: SpinModel has no get_hamiltonian method, so setup_exchange always raises AttributeError, and nothing calls it. interpolatetk/outlier.py, interpolatetk/constrainedinterpolation.py and nonhermitiantk/orthogonality.py are imported nowhere. Both package __init__ files are empty, and the only imports of interpolatetk and nonhermitiantk elsewhere are atomicinterpolation and nhmethods/extract. A grep over .py, .ipynb and .md outside future_development for discard_outliers, positive_interpolator, constrainedinterpolation, orthogonality_distribution and setup_exchange finds only the defining files. setup_exchange calls self.get_hamiltonian (spinwaves.py line 86), and SpinModel defines no such method.
+
+Repair proposed: Delete setup_exchange and the three submodules, following the maintainer's rule of 15 November 2026 that code with no caller can be removed.
+
+Related record: none for these four; alloytk in bug_audit_2.md item 35
+
+## 57. bug, minor: `scftk/densitymatrix.py` (The normal-state mean-field loop never reaches the device-resident density matrix of Tier 2c)
+
+Status (`backends-7`): confirmed by the verifier; the finder marked it reproduced. Area `backends`, line 391, `scftk.densitydensity._get_dm_ed`.
+
+The file is src/pyqula/scftk/densitydensity.py, line 391. For a normal-state Hamiltonian with a dict interaction, _get_dm_ed takes densitymatrix.full_dm_accumulate_sparse, which diagonalizes through peigh_bloch and contracts on the host. Under pyqula.gpu.set_gpu(True) the solves go to the device and the (nk,n,n) eigenvectors come back to the host every iteration, which is the transfer Tier 2c says it removed from the SCF loop. Only full_dm_accumulate (h.get_density_matrix, the BdG route) calls fulldmjax.full_dm_gpu. The sparse route entered _get_dm_ed in 71dd6af7 (12 September 2026), six days before Tier 2c (3bfaa351, 18 September 2026), so Tier 2c was built on a function the normal-state loop had stopped using.
+
+Case: h0 = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True); gpu.set_gpu(True); htk.eigenvectors.gpu_min_dimension = 1 (so the four-orbital cell takes the device route); h0.get_mean_field_hamiltonian(U=2.0, filling=0.5, mf="ferro", nk=4, tol=1e-6), with htk.eigenvectorsjax.peigh_bloch_gpu, densitymatrix.full_dm_accumulate_sparse and dmtk.fulldmjax.full_dm_gpu wrapped to count calls.
+
+Measured: peigh_bloch_gpu 19 calls, full_dm_accumulate_sparse 1 call, full_dm_gpu 0 calls.
+
+Oracle: documentation/gpu_porting_plan.md, Tier 2c
+
+Verifier: Under gpu.set_gpu(True) the normal-state mean-field loop diagonalizes on the device but builds the density matrix on the host, and never calls fulldmjax.full_dm_gpu. Tier 2c of gpu_porting_plan.md describes the device route as the route of the SCF loop. The finder names the wrong function, though: the per-iteration call is not _get_dm_ed. Spinful honeycomb, gpu.set_gpu(True), htk.eigenvectors.gpu_min_dimension = 1, jax on the CPU. Positive control: h.get_density_matrix(ds=[(0,0,0)],nk=4) calls full_dm_gpu once, so the counter works. h.get_mean_field_hamiltonian(U=2.0,filling=0.5,mf='ferro',nk=4,tol=1e-6), which converges, makes 19 calls of peigh_bloch_gpu, 18 of densitymatrix.full_dm_accumulate_sparse_with_fermi, 1 of full_dm_accumulate_sparse and 0 of full_dm_gpu.
+
+Repair proposed: In _get_dm_ed, when bloch_on_gpu(h.get_hk_gen()) is not None, take full_dm_accumulate(h, ds=ds, nk=nk, delta=T) (or a device kernel restricted to the pairs) instead of the host route; otherwise state in the plan that the normal-state loop does not use Tier 2c. Not timed: the gain is a host-device transfer, which only a card can measure. Verifier's note: The loop runs through dm_and_fermi in scftk/densitydensity.py (densitydensity, about line 1043), which calls full_dm_accumulate_sparse_with_fermi on every iteration. _get_dm_ed and full_dm_accumulate_sparse are reached only once. A device route has to go into full_dm_accumulate_sparse_with_fermi (Fermi search and density matrix from the same device eigenvalues), not into _get_dm_ed.
+
+Related record: none; documentation/gpu_porting_plan.md Tier 2c describes the device route as the SCF loop's
+
+## 58. bug, minor: `integration.py` (peak_integrate adds the wrong intervals and concatenates quad tuples)
+
+Status (`backends-8`): confirmed by the verifier; the finder marked it candidate. Area `backends`, line 153, `peak_integrate`.
+
+peak_integrate returns i1+i2+i2: it drops the first interval and counts the third twice, and since scipy's quad returns (value, error) tuples, the sum concatenates them into a tuple of six numbers instead of a number. It has no caller in src, tests or examples, so by the maintainer's rule on dead code it can simply be removed.
+
+Case: integration.peak_integrate(f, x0, x1, xp, dp) for any f
+
+Measured: By reading: the return value is a 6-tuple (i1[0], i1[1], i2[0], i2[1], i2[0], i2[1]).
+
+Oracle: quad over the three intervals summed: i0[0]+i1[0]+i2[0]
+
+Verifier: peak_integrate returns i1+i2+i2. It drops the first interval, counts the third twice, and concatenates the (value, error) tuples of quad. It has no caller in src, tests, examples, notebooks or documentation outside future_development, so it can be deleted under the maintainer's rule on dead code. The agent confirmed it by reading and did not run it. integration.py line 153 is 'return i1+i2+i2' with i0, i1, i2 = quad(...) tuples, so the result is a 6-tuple. A repository-wide grep finds peak_integrate only in its own definition.
+
+Repair proposed: Remove the function.
+
+## 59. optimization, high: `topology.py` (The Wannier-center flow diagonalizes every (t,k) point serially and keeps all occupied states in memory)
 
 Status (`topology-6`): confirmed by the verifier; the finder marked it candidate. Area `topology`, line 728, `wannier_centers`.
 
@@ -707,7 +1051,7 @@ Repair proposed: Build the k-points of a block of rows of t, diagonalize them wi
 
 Timing script: `topology_1.py` (checked by the verifier: true).
 
-## 40. optimization, high: `embeddingtk/embedded.py` (The embedded density matrix computes the lower half of its contour, the Hermitian conjugate of the upper one)
+## 60. optimization, high: `embeddingtk/embedded.py` (The embedded density matrix computes the lower half of its contour, the Hermitian conjugate of the upper one)
 
 Status (`green-embedding-transport-5`): confirmed by the verifier; the finder marked it candidate. Area `green-embedding-transport`, line 197, `get_dm`.
 
@@ -725,7 +1069,61 @@ Related record: The 3D tetrahedra already reuse the upper half through simplexdo
 
 Timing script: `green-embedding-transport_1.py` (checked by the verifier: true).
 
-## 41. optimization, medium: `multicell.py` (Bloch Hamiltonians of a sparse Hamiltonian are built one k-point at a time as sparse sums, behind every k-mesh routine on a supercell)
+## 61. optimization, high: `neighbor.py` (get_hamiltonian(tij=function) calls the Python function on every pair of every cell, N^2 per cell, before cutting at rcut)
+
+Status (`geometry-builders-8`): confirmed by the verifier; the finder marked it candidate. Area `geometry-builders`, line 166.
+
+Call path: g.get_hamiltonian(tij=f) on a periodic 1D, 2D or 3D geometry goes to the multicell branch of htk/g2h.py, then multicell.parametric_hopping_hamiltonian, which calls neighbor.parametric_hopping for the cell 0 and for every forward cell within rcut; parametric_hopping loops over all N^2 pairs in Python and calls f on each. Afterwards g2h.cut_pairs zeroes every pair farther than rcut (5.0 by default). So for a periodic geometry, or whenever rcut= is given, the values beyond rcut are computed and thrown away. This path is behind every model built from a function, and behind distance_cut_interaction (the Vr of the mean field, the RPA and the BSE). Cost now: (number of forward cells + 1) x N^2 Python calls, about 5 N^2 in 2D. After: a KD-tree query per cell and one call per pair within rcut, about 5 x N x (pairs per site within rcut), linear in N. The prefilter is exact only where a cut exists; a finite flake with rcut=None and a box of cells (nc=, cutoff=) keep every pair, so they must keep the current loop. parametric_hopping_spinful has the same loop. The reciprocity check that follows costs one call per stored bond in both versions.
+
+Case: g = geometry.honeycomb_lattice().get_supercell(30) (1800 sites); f(r1,r2) = exp(-3(|r1-r2|-1)), 0 at zero distance; h = g.get_hamiltonian(tij=f,has_spin=False,is_sparse=False).
+
+Measured: Call path above; hit once per Hamiltonian build from a function, and once per interaction build. Scaling now O(N^2) Python calls per cell, after O(N) calls per cell. The timing script compares the full hopping dictionaries; with AUDIT_SMALL (18 sites) maxdiff = 0.
+
+Oracle: The hopping dictionary of the current build.
+
+Verifier: The call path is real: g2h, then multicell.parametric_hopping_hamiltonian, then neighbor.parametric_hopping, which makes N^2 Python calls per cell before cut_pairs zeroes everything beyond the cut (5.0 by default in a periodic system, cut_pairs keeps dist <= rcut+1e-6). The KD-tree prototype with RCUT+1e-6 plus the diagonal of cell 0 gives the same matrices. The agent added a warm-up call to the script. AUDIT_SMALL=1 through the wrapper, honeycomb 3x3 supercell (18 sites, 9 cells): maxdiff = 0.000e+00. Before its warm-up the small 'current' was 1.369 s, almost all first-call cost; after it 0.014 s. No timing taken here.
+
+Repair proposed: Give parametric_hopping (and parametric_hopping_spinful) an optional rmax; when given, find the pairs within rmax+1e-6 with cKDTree(r1).sparse_distance_matrix(cKDTree(r2),...) plus the diagonal of the cell 0, and call fc only on them. Pass rmax=cut from g2h when cut is not None, and keep the full loop when cut is None. Verifier's note: Keep the full loop when cut is None (a finite flake or a box of cells), as the finder says. The 1e-6 tolerance of the KD-tree query must match _TOL of g2h.
+
+Timing script: `geometry-builders_1.py` (checked by the verifier: true).
+
+## 62. optimization, high: `rotate_spin.py` (global_spin_rotation turns a sparse Hamiltonian dense with a dense 2N x 2N rotation)
+
+Status (`geometry-builders-9`): confirmed by the verifier; the finder marked it candidate. Area `geometry-builders`, line 70.
+
+Call path: h.global_spin_rotation(vector,angle), and every routine that rotates the spin of a whole Hamiltonian, goes to rotate_spin.hamiltonian_spin_rotation, which calls global_spin_rotation for h.intra and every hopping. build_rotation_matrix returns np.kron(np.eye(n),rot), a dense 2N x 2N array, and R @ m @ R^dagger is then a dense product. The result is dense while h.is_sparse stays True, so the storage flag and the matrices disagree. For a sparse Hamiltonian (more than limits.densedimension orbitals) the rotation needs 16 (2N)^2 bytes per matrix, 6.4 GB at N=10^4 sites, and O(N^3) time per matrix. After: scipy.sparse.kron keeps R sparse with 4N entries, each product costs O(nnz) and the result stays sparse. The same R is reused for every matrix.
+
+Case: g = geometry.honeycomb_lattice().get_supercell(30) (1800 sites, 3600 orbitals); h = g.get_hamiltonian(is_sparse=True); h.add_exchange([0,0,0.3]); h.add_rashba(0.1); h.turn_multicell(); h.global_spin_rotation(vector=[1,0,0],angle=0.25).
+
+Measured: Checked: after the rotation sp.issparse(h.intra) is False and every hopping is dense, with h.is_sparse True. Scaling now O(N^2) memory and O(N^3) time per matrix, after O(nnz). With AUDIT_SMALL (64 orbitals) the prototype matches the current matrices with maxdiff = 0.
+
+Oracle: The matrices of the current rotation.
+
+Verifier: build_rotation_matrix returns np.kron(np.eye(n),rot), so R @ m @ R^dagger turns a sparse matrix dense while h.is_sparse stays True. The prototype with scipy.sparse.kron gives the same matrices. The agent also added a warm-up call to this script. AUDIT_SMALL=1, honeycomb 4x4 supercell, spinful with exchange and Rashba (64 orbitals, 9 matrices). After h.global_spin_rotation the script reports 'result sparse: False', and maxdiff = 0.000e+00 against the sparse prototype. No timing taken here.
+
+Repair proposed: In build_rotation_matrix return scipy.sparse.kron(identity(n),rot,format="csr"), and in global_spin_rotation keep the input format (sparse in, sparse out; a dense input can still use the dense product). Verifier's note: The n=1 failure of scipy.sparse.bmat recorded in the comment does not concern sparse.kron, but check a one-site cell once.
+
+Timing script: `geometry-builders_2.py` (checked by the verifier: true).
+
+## 63. optimization, high: `qpitk/tmatrix.py` (T-matrix QPI rebuilds and rediagonalizes the Bloch mesh for every energy)
+
+Status (`leaves-1`): confirmed by the verifier; the finder marked it candidate. Area `leaves`, line 147, `get_qpi_tmatrix, tmatrix_qpi_lattice, bloch_green_mesh`.
+
+get_qpi_tmatrix calls tmatrix_qpi_lattice once per energy, and each call runs bloch_green_mesh, which evaluates H(k) on the nk x nk mesh in a Python comprehension and calls np.linalg.eigh on all of it. The Hamiltonian does not depend on the energy, so the mesh can be diagonalized once and only G0(k,w) = U diag(1/(w+i delta-E)) U^dag formed per energy.
+
+Case: get_qpi(mode="tmatrix") with its defaults (80 energies, nk=20); timing script: spinful honeycomb with add_rashba(0.2), add_exchange([0,0,0.3]), add_onsite(0.1), impurity=1.5, delta=0.1, nk=30, 60 energies, qs = tmatrix_qmesh(30,2)
+
+Measured: Call path get_qpi -> _qpi_tmatrix -> get_qpi_tmatrix -> tmatrix_qpi_lattice -> bloch_green_mesh, once per energy. With the defaults, 80 x 400 = 32000 Python Bloch evaluations and 80 batched eigh of 400 matrices, against 400 and 1. Cost now O(Ne nk^2 (t_hk + n^3)), after O(nk^2 (t_hk + n^3) + Ne nk^2 n^3), the last term the per-energy einsum. Prototype agrees to 1.3e-14 at the small size.
+
+Oracle: maxdiff of the prototype against get_qpi_tmatrix
+
+Verifier: get_qpi_tmatrix calls tmatrix_qpi_lattice once per energy, and each call runs bloch_green_mesh, which rebuilds H(k) in a Python comprehension and rediagonalizes the whole mesh. The prototype diagonalizes once and forms G0 per energy. AUDIT_SMALL=1 through the wrapper, spinful honeycomb with Rashba, exchange and onsite, nk=6, 3 energies: maxdiff = 1.332e-14. The script warms both paths before timing. No timing taken here.
+
+Repair proposed: In get_qpi_tmatrix build the mesh once with htk.eigenvectors.hk_matrix_batch, diagonalize it once, and pass (es, us) to tmatrix_qpi_lattice instead of calling bloch_green_mesh inside the energy loop.
+
+Timing script: `leaves_1.py` (checked by the verifier: true).
+
+## 64. optimization, medium: `multicell.py` (Bloch Hamiltonians of a sparse Hamiltonian are built one k-point at a time as sparse sums, behind every k-mesh routine on a supercell)
 
 Status (`core-hamiltonian-6`): confirmed by the verifier; the finder marked it candidate. Area `core-hamiltonian`, line 132, `hk_gen (sparse branch), used through htk.eigenvectors.hk_matrix_batch`.
 
@@ -745,7 +1143,7 @@ Related record: none (bug_audit_2.md item 31 is about current_bands bypassing hk
 
 Timing script: `core-hamiltonian_3.py` (checked by the verifier: true).
 
-## 42. optimization, medium: `conductivitytk/kpmkubo.py` (The Kubo-Bastin dc tensor rebuilds the Chebyshev contraction at every Fermi level)
+## 65. optimization, medium: `conductivitytk/kpmkubo.py` (The Kubo-Bastin dc tensor rebuilds the Chebyshev contraction at every Fermi level)
 
 Status (`linear-optics-1`): confirmed by the verifier; the finder marked it candidate. Area `linear-optics`, line 1052, `bastin (and absorptive, line 970)`.
 
@@ -763,7 +1161,7 @@ Related record: none. kpm_optical_conductivity.md line 61 gives the expected cos
 
 Timing script: `linear-optics_1.py` (checked by the verifier: true).
 
-## 43. optimization, medium: `conductivitytk/nonlineardc.py` (dc tensors build full n x n products where only the multiplet blocks are read)
+## 66. optimization, medium: `conductivitytk/nonlineardc.py` (dc tensors build full n x n products where only the multiplet blocks are read)
 
 Status (`nonlinear-optics-1`): confirmed by the verifier; the finder marked it candidate. Area `nonlinear-optics`, line 285, `_band_blocks, _batch_tensors, _batch_tensors3, _mesh_tensors`.
 
@@ -783,7 +1181,7 @@ Related record: none (nonlinear_response.md, 'Only what the term reads', and bug
 
 Timing script: `nonlinear-optics_1.py` (checked by the verifier: true).
 
-## 44. optimization, medium: `bsetk/spinflip.py` (magnon_energies computes every eigenvector and the back-solve only to pick the excitation branch)
+## 67. optimization, medium: `bsetk/spinflip.py` (magnon_energies computes every eigenvector and the back-solve only to pick the excitation branch)
 
 Status (`bse-3`): confirmed by the verifier; the finder marked it candidate. Area `bse`, line 823, `_excitation_energies`.
 
@@ -803,7 +1201,7 @@ Related record: none; bug_audit_9.md did the same for BSE.solve only
 
 Timing script: `bse_3.py` (checked by the verifier: true).
 
-## 45. optimization, medium: `topology.py` (chern_density builds and inverts four Green's functions per k-point and per energy, where one eigh per displaced k serves every energy)
+## 68. optimization, medium: `topology.py` (chern_density builds and inverts four Green's functions per k-point and per energy, where one eigh per displaced k serves every energy)
 
 Status (`topology-7`): confirmed by the verifier; the finder marked it candidate. Area `topology`, line 1294, `chern_density`.
 
@@ -819,7 +1217,7 @@ Repair proposed: For a dense Hermitian Hamiltonian, give dOmega_dE_generator a f
 
 Timing script: `topology_2.py` (checked by the verifier: true).
 
-## 46. optimization, medium: `wanniertk/wannierpy/_engine/wannierise.py` (Python double loop over (k, b) pairs rotates the overlap matrices twice per conjugate-gradient iteration)
+## 69. optimization, medium: `wanniertk/wannierpy/_engine/wannierise.py` (Python double loop over (k, b) pairs rotates the overlap matrices twice per conjugate-gradient iteration)
 
 Status (`wannier-5`): confirmed by the verifier; the finder marked it candidate. Area `wannier`, line 273, `_rotate_u_and_m (also overlap.overlap_project, disentangle._rotate_m, _zmatrix, _womegai, slim_m)`.
 
@@ -837,7 +1235,7 @@ Repair proposed: In _rotate_u_and_m: E=moveaxis(expq,-1,0); Mn = conj(swapaxes(E
 
 Timing script: `wannier_5.py` (checked by the verifier: true).
 
-## 47. optimization, medium: `wanniertk/wannierpy/_engine/kmesh.py` (kmesh_get searches the neighbours of every k-point over all 1331*num_kpts translated mesh points, quadratic in the number of k-points)
+## 70. optimization, medium: `wanniertk/wannierpy/_engine/kmesh.py` (kmesh_get searches the neighbours of every k-point over all 1331*num_kpts translated mesh points, quadratic in the number of k-points)
 
 Status (`wannier-6`): confirmed by the verifier; the finder marked it candidate. Area `wannier`, line 262, `kmesh_get`.
 
@@ -855,7 +1253,7 @@ Repair proposed: Keep the shell search at k-point 0 (_find_shells, _choose_shell
 
 Timing script: `wannier_6.py` (checked by the verifier: true).
 
-## 48. optimization, medium: `dos.py` (KPM DOS of a small cell: a stochastic trace with more tries than orbitals, k-point by k-point in Python)
+## 71. optimization, medium: `dos.py` (KPM DOS of a small cell: a stochastic trace with more tries than orbitals, k-point by k-point in Python)
 
 Status (`kpm-dos-ldos-1`): confirmed by the verifier; the finder marked it candidate. Area `kpm-dos-ldos`, line 511, `dos_kpm`.
 
@@ -875,7 +1273,7 @@ Related record: open_items.md item 22 records the cost of the 2-site cell at the
 
 Timing script: `kpm-dos-ldos_1.py` (checked by the verifier: true).
 
-## 49. optimization, medium: `ldos.py` (dos_site in its default mode inverts the full matrix at every energy to read one site)
+## 72. optimization, medium: `ldos.py` (dos_site in its default mode inverts the full matrix at every energy to read one site)
 
 Status (`kpm-dos-ldos-5`): confirmed by the verifier; the finder marked it candidate. Area `kpm-dos-ldos`, line 99, `dos_site_ed`.
 
@@ -891,7 +1289,7 @@ Repair proposed: In dos_site_ed: diagonalize h.intra once with algebra.eigh, tak
 
 Timing script: `kpm-dos-ldos_5.py` (checked by the verifier: true).
 
-## 50. optimization, medium: `dos.py` (autodos computes the same deterministic DOS three times)
+## 73. optimization, medium: `dos.py` (autodos computes the same deterministic DOS three times)
 
 Status (`kpm-dos-ldos-2`): confirmed by the verifier; the finder marked it candidate. Area `kpm-dos-ldos`, line 616, `autodos`.
 
@@ -907,7 +1305,7 @@ Repair proposed: Take x from kwargs["energies"] (or the default energies) instea
 
 Timing script: `kpm-dos-ldos_2.py` (checked by the verifier: true).
 
-## 51. optimization, medium: `ldos.py` (multildos in its default mode loops in Python over every eigenvector of every k-point)
+## 74. optimization, medium: `ldos.py` (multildos in its default mode loops in Python over every eigenvector of every k-point)
 
 Status (`kpm-dos-ldos-3`): confirmed by the verifier; the finder marked it candidate. Area `kpm-dos-ldos`, line 740, `_multi_ldos_diagonalization`.
 
@@ -923,7 +1321,7 @@ Repair proposed: Per batch: evals.append(es.reshape(-1)) and ds.append(np.transp
 
 Timing script: `kpm-dos-ldos_3.py` (checked by the verifier: true).
 
-## 52. optimization, medium: `embedding.py` (The outer supercell of an embedding inverts two N x N matrices per energy for a defect of one cell)
+## 75. optimization, medium: `embedding.py` (The outer supercell of an embedding inverts two N x N matrices per energy for a defect of one cell)
 
 Status (`green-embedding-transport-6`): confirmed by the verifier; the finder marked it candidate. Area `green-embedding-transport`, line 556, `get_gf_exact (with green.supercell_selfenergy, src/pyqula/green.py line 401)`.
 
@@ -939,7 +1337,7 @@ Repair proposed: In get_gf_exact for nsuper>1, take g from greentk.supercell.sup
 
 Timing script: `green-embedding-transport_2.py` (checked by the verifier: true).
 
-## 53. optimization, medium: `embeddingtk/embedded.py` (Embedded_Hamiltonian.get_kdos rebuilds the Bloch generator at every k-point and energy)
+## 76. optimization, medium: `embeddingtk/embedded.py` (Embedded_Hamiltonian.get_kdos rebuilds the Bloch generator at every k-point and energy)
 
 Status (`green-embedding-transport-7`): confirmed by the verifier; the finder marked it candidate. Area `green-embedding-transport`, line 231, `get_kdos`.
 
@@ -955,7 +1353,7 @@ Repair proposed: Build hk = self.H.get_hk_gen() once, the Bloch matrices of the 
 
 Timing script: `green-embedding-transport_3.py` (checked by the verifier: true).
 
-## 54. optimization, medium: `operators.py` (The 1D velocity operator rebuilds dH/dk for every eigenvector)
+## 77. optimization, medium: `operators.py` (The 1D velocity operator rebuilds dH/dk for every eigenvector)
 
 Status (`operators-spectra-7`): confirmed by the verifier; the finder marked it candidate. Area `operators-spectra`, line 545, `get_velocity (1D branch)`.
 
@@ -971,7 +1369,7 @@ Repair proposed: Keep (k, dH/dk) of the last kpoint in the closure, as the 2D br
 
 Timing script: `operators-spectra_7.py` (checked by the verifier: true).
 
-## 55. optimization, medium: `fermisurfacetk/spinsplitting.py` (The spin-splitting routines diagonalize the two spin blocks kpoint by kpoint in Python)
+## 78. optimization, medium: `fermisurfacetk/spinsplitting.py` (The spin-splitting routines diagonalize the two spin blocks kpoint by kpoint in Python)
 
 Status (`operators-spectra-8`): confirmed by the verifier; the finder marked it candidate. Area `operators-spectra`, line 202, `spin_splitting_vs_energy, average_spin_splitting, spin_splitting_density`.
 
@@ -989,7 +1387,63 @@ Related record: none (section 2.1 of audit_open_decisions.md and bug_audit_2.md 
 
 Timing script: `operators-spectra_8.py` (checked by the verifier: true).
 
-## 56. optimization, low: `scftk/spinspin.py` (The Nambu mean field of VJinteraction repeats the sector extraction, the Nambu build and the Hermiticity check once per channel)
+## 79. optimization, medium: `specialhopping.py` (tij=[t1,t2,...] builds a dense N x N matrix per cell with an all-pairs loop, also for a sparse Hamiltonian)
+
+Status (`geometry-builders-10`): confirmed by the verifier; the finder marked it candidate. Area `geometry-builders`, line 486.
+
+Call path: g.get_hamiltonian(tij=[t1,t2,...]) sets mgenerator = distance_hopping_matrix(ts,ds) and goes to multicell.parametric_matrix, which evaluates it on the cell 0 and on every forward cell within the last shell. distance_hopping_matrix allocates a dense N x N complex array and distance_hopping_matrix_jit loops over all N^2 pairs and all shells. parametric_matrix keeps the dense matrices of all cells (through parallel.pcall) and g2h turns them sparse only at the end. On a large supercell, the case where the Hamiltonian is sparse, this is 16 N^2 bytes per cell held at once (1.6 GB per cell at N=10^4 sites, about 9 cells in 2D) and N^2 x nshell distance checks per cell. After: one KD-tree query per cell within the last shell and a sparse matrix built from the pairs found, linear in N in time and memory.
+
+Case: g = geometry.honeycomb_lattice().get_supercell(40) (3200 sites); h = g.get_hamiltonian(tij=[1.0,0.1,0.05],has_spin=False,is_sparse=True).
+
+Measured: Call path above, hit once per Hamiltonian built from a list of shells and by NNG generators. Scaling now O(N^2) time and memory per cell, after O(N). With AUDIT_SMALL (32 sites) the prototype reproduces every cell with maxdiff = 0.
+
+Oracle: The hopping dictionary of the current build.
+
+Verifier: distance_hopping_matrix fills a dense N x N matrix per cell with an all-pairs numba loop. multicell.parametric_matrix keeps the dense result of every cell from parallel.pcall before g2h makes them sparse, so all the dense cells are held at once. The KD-tree prototype uses the same |d^2-ds^2|<1e-4 shell test, with the last shell winning. The agent added a warm-up call to the script. AUDIT_SMALL=1, honeycomb 4x4 supercell (32 sites, 9 cells), tij=[1.0,0.1,0.05], is_sparse=True: maxdiff = 0.000e+00. Before its warm-up the small 'current' was 1.346 s (numba compile), after it 0.007 s. No timing taken here.
+
+Repair proposed: Give distance_hopping_matrix a KD-tree path: pairs from cKDTree(r1).sparse_distance_matrix(cKDTree(r2),ds[-1]+1e-3), each assigned to its shell with the same |d^2-ds^2|<1e-4 test (last shell wins, as the jit loop), returned as a sparse matrix when the Hamiltonian is sparse. The cut of g2h makes the result identical.
+
+Timing script: `geometry-builders_3.py` (checked by the verifier: true).
+
+## 80. optimization, medium: `latticegas.py` (Lattice-gas and Ising Metropolis loops run in Python with O(N) work per trial)
+
+Status (`leaves-2`): confirmed by the verifier; the finder marked it candidate. Area `leaves`, line 348, `optimize_discrete (also optimize_grand_canonical, latticeising.optimize_ising, optimize_ising_conserved)`.
+
+optimize_discrete is a Python loop over ntries. Each trial copies x, O(N), and each of its one to three swaps builds two boolean masks inds[x==vals[0]] and inds[x==vals[1]], O(N), around the numba swap_delta_energy, O(degree). Its docstring says O(degree) per swap, and the docstring of optimize_energy_multistart says each anneal is a full numba loop, which it is not. optimize_ising_conserved has the same masks; optimize_grand_canonical and optimize_ising have the Python overhead per trial only. Every routine of the two models (optimize_energy, anneal, the multistart, the temperature scans of the examples) runs through these loops. The prototype runs the whole chain in one numba function. To reproduce the same chain trial by trial it keeps an O(N) scan inside numba for the pick (maxdiff 0 with the same uniform numbers). Lists of empty and occupied sites updated on every swap would give O(1) picks, with another chain of the same distribution. numba draws from its own generator, so a seed has to be passed in for reproducibility.
+
+Case: examples/latticegas/optimize: triangular lattice, supercell.turn_orthorhombic, get_supercell(10) (200 sites), filling 1/3, add_interaction(Jij=[1.,1.,0.]), 1e5 + 20 x 1e4 trials. Timing script: get_supercell(20) (800 sites), temp=0.5, 2e5 trials.
+
+Measured: Call path LatticeGas.optimize_energy / anneal / optimize_energy_multistart -> optimize_discrete, one Python iteration per trial. Cost per trial now O(N) plus Python overhead, after O(degree) inside numba (O(N) scan kept in the prototype). Prototype trajectory identical to the current one (maxdiff 0) at the small size.
+
+Oracle: energy trajectory and final configuration of the current loop fed the same uniform numbers
+
+Verifier: optimize_discrete is a Python loop over the trials. Each trial copies x and builds two O(N) boolean masks per swap, around the O(degree) numba energy change. The prototype chain, fed the same uniform numbers, reproduces the trajectory. It assumes the two values are 0 and 1, which holds for the lattice-gas density, since vals = np.unique(x0). AUDIT_SMALL=1: triangular lattice made orthorhombic, get_supercell(4) (32 sites), filling 1/3, 3000 trials at temp=0.5. Energy trajectory and final configuration have maxdiff = 0.000e+00. No timing taken here.
+
+Repair proposed: Move the loop of optimize_discrete, and of the three sibling loops, into a numba function as in the prototype, with the checkpoints passed as a sorted array of steps and the patience test inside the loop; keep index lists of the two values for O(1) picks, and take a seed argument.
+
+Related record: none (bug_audit_9.md item 36 is get_nnc, item 7 the classical local energy)
+
+Timing script: `leaves_2.py` (checked by the verifier: true).
+
+## 81. optimization, medium: `dos.py` (dos.autodos(auto=True) computes the same deterministic DOS three times)
+
+Status (`backends-5`): confirmed by the verifier; the finder marked it candidate. Area `backends`, line 616, `autodos, with integration.random_integrate`.
+
+autodos defines f() = dos(h, write=False, **kwargs)[1] and hands it to integration.random_integrate, which calls f until two running means agree. The DOS on the uniform mesh (random=False is the default of dos_kmesh) is the same at every call, so the running means agree exactly at the first check and the loop stops after two calls. With the call made only to read the energies, the DOS is computed three times for the number one call gives. The 3D examples cubic, hyperhoneycomb, diamond and diamond_AF call autodos(h, nk=100, auto=True), so each pays three diagonalizations of 10^6 k-points.
+
+Case: g = geometry.diamond_lattice(); h = g.get_hamiltonian(); dos.autodos(h, nk=40, auto=True, delta=0.1, energies=np.linspace(-6.,6.,1000), write=False) against dos.dos(h, nk=40, delta=0.1, same energies, write=False).
+
+Measured: Call path autodos -> dos (for the energies) -> random_integrate -> f twice: three diagonalizations of the nk^3 mesh and three Lorentzian sums now, one of each after, a factor 3 independent of size. The small check gives identical arrays (maxdiff 0).
+
+Oracle: dos.dos with the same arguments
+
+Verifier: dos_kmesh uses a uniform mesh by default (random=False), so the f handed to random_integrate is deterministic. random_integrate then stops at its first comparison: with y the same every call, diff = y - 2y/2 = 0. So autodos computes the DOS three times for the number one call gives. diamond_lattice(), nk=8, delta=0.1, 200 energies in [-6,6]. Two dos.dos calls agree to 0.0, and autodos(auto=True) agrees with one dos call to 0.0. Timing script with AUDIT_SMALL=1 (512 k-points): maxdiff = 0.000e+00. No timing taken here.
+
+Repair proposed: Compute (x,y) with one call. If a stochastic average over random k-points is what auto=True meant, pass random=True to f and keep random_integrate; otherwise drop the loop.
+
+Timing script: `backends_5.py` (checked by the verifier: true).
+
+## 82. optimization, low: `scftk/spinspin.py` (The Nambu mean field of VJinteraction repeats the sector extraction, the Nambu build and the Hermiticity check once per channel)
 
 Status (`scf-core-4`): confirmed by the verifier; the finder marked it candidate. Area `scf-core`, line 1580, `_run_anisotropic_scf.compute_mf (Nambu branch, through superscf.get_mf_bdg)`.
 
@@ -1005,7 +1459,7 @@ Repair proposed: In compute_mf, for has_eh: extract dme and dma once from dm_lab
 
 Timing script: `scf-core_4.py` (checked by the verifier: true).
 
-## 57. optimization, low: `kondotk/cotunneling.py` (The cotunneling dI/dV loops in Python over the k-mesh, 8000 iterations at the default nk=20 in 3D)
+## 83. optimization, low: `kondotk/cotunneling.py` (The cotunneling dI/dV loops in Python over the k-mesh, 8000 iterations at the default nk=20 in 3D)
 
 Status (`kondo-anderson-3`): confirmed by the verifier; the finder marked it candidate. Area `kondo-anderson`, line 158, `cotunneling_didv`.
 
@@ -1025,7 +1479,7 @@ Related record: none (kondo_tunneling.md records the half block, not the k-loop)
 
 Timing script: `kondo-anderson_1.py` (checked by the verifier: true).
 
-## 58. optimization, low: `multicell.py` (The repetition supercell builder loops in Python over every cell and every hopping)
+## 84. optimization, low: `multicell.py` (The repetition supercell builder loops in Python over every cell and every hopping)
 
 Status (`core-hamiltonian-5`): confirmed by the verifier; the finder marked it candidate. Area `core-hamiltonian`, line 270, `supercell_hamiltonian`.
 
@@ -1043,7 +1497,7 @@ Repair proposed: Replace the double loop by a loop over the hoppings with numpy 
 
 Timing script: `core-hamiltonian_1.py` (checked by the verifier: true).
 
-## 59. optimization, low: `conductivitytk/kpmkubo.py` (The KPM conductivity integrates every random vector even when no error bar is requested)
+## 85. optimization, low: `conductivitytk/kpmkubo.py` (The KPM conductivity integrates every random vector even when no error bar is requested)
 
 Status (`linear-optics-2`): confirmed by the verifier; the finder marked it candidate. Area `linear-optics`, line 1294, `optical_conductivity, _dc_bastin (line 1322)`.
 
@@ -1061,7 +1515,7 @@ Related record: none. kpm_optical_conductivity.md lines 339 and 528 record that 
 
 Timing script: `linear-optics_2.py` (checked by the verifier: true).
 
-## 60. optimization, low: `conductivitytk/kubo.py` (The band sum_rule_weight does one n^3 product per Cartesian pair)
+## 86. optimization, low: `conductivitytk/kubo.py` (The band sum_rule_weight does one n^3 product per Cartesian pair)
 
 Status (`linear-optics-3`): confirmed by the verifier; the finder marked it candidate. Area `linear-optics`, line 735, `sum_rule_weight`.
 
@@ -1079,7 +1533,7 @@ Related record: none. bug_audit_9.md item 76 dropped a different change, skippin
 
 Timing script: `linear-optics_3.py` (checked by the verifier: true).
 
-## 61. optimization, low: `conductivitytk/shg.py` (Spin-degenerate Hamiltonians run all 2n bands where one spin block times 2 is exact)
+## 87. optimization, low: `conductivitytk/shg.py` (Spin-degenerate Hamiltonians run all 2n bands where one spin block times 2 is exact)
 
 Status (`nonlinear-optics-2`): confirmed by the verifier; the finder marked it candidate. Area `nonlinear-optics`, line 319, `_sigma2_grid; also shgsimplex.sigma_triangle, nonlinearkernel._nonlinear_sum, photocurrent.injection_current, nonlineardc._channel_tensors and _order3`.
 
@@ -1099,7 +1553,7 @@ Related record: Partly. qtci_shg.md, 'What is left open', names merging the equa
 
 Timing script: `nonlinear-optics_2.py` (checked by the verifier: true).
 
-## 62. optimization, low: `bsetk/pairbasis.py` (The step occupations of the loop are rebuilt at every Q of the thermal Hall, Chern and exciton maps)
+## 88. optimization, low: `bsetk/pairbasis.py` (The step occupations of the loop are rebuilt at every Q of the thermal Hall, Chern and exciton maps)
 
 Status (`bse-4`): confirmed by the verifier; the finder marked it candidate. Area `bse`, line 66, `PairBasis.__init__ (step_occupations)`.
 
@@ -1119,7 +1573,7 @@ Related record: none; magnon_bands_tdhf already hoists it (commit 5903608e)
 
 Timing script: `bse_4.py` (checked by the verifier: true).
 
-## 63. optimization, low: `chitk/pairchi.py` (pair_chi0 visits every k-point in Python and calls bloch_phase once per pair)
+## 89. optimization, low: `chitk/pairchi.py` (pair_chi0 visits every k-point in Python and calls bloch_phase once per pair)
 
 Status (`chi-5`): confirmed by the verifier; the finder marked it candidate. Area `chi`, line 363, `pair_chi0`.
 
@@ -1139,7 +1593,7 @@ Related record: none (bug_audit_9 item 9 is the earlier rewrite of _accumulate)
 
 Timing script: `chi_5.py` (checked by the verifier: true).
 
-## 64. optimization, low: `chi.py` (elementchi_row recomputes the Lindhard denominators once per output orbital)
+## 90. optimization, low: `chi.py` (elementchi_row recomputes the Lindhard denominators once per output orbital)
 
 Status (`chi-6`): confirmed by the verifier; the finder marked it candidate. Area `chi`, line 64, `elementchi_row (chargechi_row, chargechi_reciprocal)`.
 
@@ -1157,7 +1611,7 @@ Repair proposed: Build F once per block of frequencies and contract with u and v
 
 Timing script: `chi_6.py` (checked by the verifier: true).
 
-## 65. optimization, low: `topology.py` (get_berry_curvature_path rebuilds the Bloch generator and diagonalizes four corners serially at each of its 600 k-points)
+## 91. optimization, low: `topology.py` (get_berry_curvature_path rebuilds the Bloch generator and diagonalizes four corners serially at each of its 600 k-points)
 
 Status (`topology-8`): confirmed by the verifier; the finder marked it candidate. Area `topology`, line 54, `get_berry_curvature_path`.
 
@@ -1175,7 +1629,7 @@ Related record: none. bug_audit_9.md #35 batched mesh_chern and get_berry_curvat
 
 Timing script: `topology_3.py` (checked by the verifier: true).
 
-## 66. optimization, low: `ldos.py` (dos_site_kpm runs one serial recursion per k-point and orbital)
+## 92. optimization, low: `ldos.py` (dos_site_kpm runs one serial recursion per k-point and orbital)
 
 Status (`kpm-dos-ldos-4`): confirmed by the verifier; the finder marked it candidate. Area `kpm-dos-ldos`, line 76, `dos_site_kpm`.
 
@@ -1193,7 +1647,7 @@ Related record: bug_audit_9.md #31 (the profile moved out of the loop, closed); 
 
 Timing script: `kpm-dos-ldos_4.py` (checked by the verifier: true).
 
-## 67. optimization, low: `spectrum.py` (get_filling of a Nambu Hamiltonian multiplies every eigenvector by a dense electron projector in a Python loop)
+## 93. optimization, low: `spectrum.py` (get_filling of a Nambu Hamiltonian multiplies every eigenvector by a dense electron projector in a Python loop)
 
 Status (`operators-spectra-9`): confirmed by the verifier; the finder marked it candidate. Area `operators-spectra`, line 597, `get_filling_spinful_nambu`.
 
@@ -1209,7 +1663,7 @@ Repair proposed: pe = operators.get_electron(h).diagonal().real; ne = np.sum(occ
 
 Timing script: `operators-spectra_9.py` (checked by the verifier: true).
 
-## 68. optimization, low: `symmetrytk/pointgroup.py` (_match_geometry pairs the sites by an O(N^2) Python double loop for every candidate operation)
+## 94. optimization, low: `symmetrytk/pointgroup.py` (_match_geometry pairs the sites by an O(N^2) Python double loop for every candidate operation)
 
 Status (`operators-spectra-10`): confirmed by the verifier; the finder marked it candidate. Area `operators-spectra`, line 268, `_match_geometry`.
 
@@ -1225,261 +1679,9 @@ Repair proposed: Build one cKDTree of the stored fractional coordinates, wrapped
 
 Timing script: `operators-spectra_10.py` (checked by the verifier: true).
 
-## 69. bug, wrong number: `gap.py` (get_gap on a sparse Hamiltonian returns a fraction of the gap)
+## 95. optimization, low: `aaatk/aaa.py` (Each greedy step of aaa forms the left factor of an SVD that is never read)
 
-Status (`leaves-3`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `leaves`, line 156, `optimize_energy (h.get_gap)`.
-
-On a sparse h, optimize_energy diagonalizes each H(k) with algebra.smalleig(hk,numw=3), the three eigenvalues nearest zero. At a k where all three sit on one side of zero, func or funv finds no state on the other side, and the bare except returns 0.0. The optimizer takes that 0.0 as the band edge, so the gap loses the conduction or the valence part. optimize_energy turns h sparse by itself when h.intra.shape[0] > 2000, so every large supercell of an insulator whose Fermi level is not in the middle of the gap is affected. A metal is not affected: dense and sparse both give 0.
-
-Case: g = geometry.honeycomb_lattice().get_supercell(3); h = g.get_hamiltonian(has_spin=False); h.add_sublattice_imbalance(0.5); h.add_onsite(0.3); hs = h.copy(); hs.turn_sparse(); h.get_gap(), hs.get_gap(), h.get_gap(mode="conduction"), hs.get_gap(mode="conduction")
-
-Measured: sparse get_gap 0.2, sparse conduction edge 0.0. At k=(1/3,1/3) smalleig(numw=3) gives -0.7116 three times, so no positive state is seen there.
-
-Oracle: Analytic gap 1.0: the bands are 0.3 +- sqrt(0.25+|f(k)|^2), valence top -0.2, conduction bottom 0.8. The dense path gives 1.0 and 0.8.
-
-Repair proposed: On the sparse path take the highest state below zero and the lowest state above zero directly, algebra.partial_eigh(hk,1,sigma=0.,which="below") and which="above" with return_eigenvectors=False, and do not turn an empty set into 0.0.
-
-Related record: none (bug_audit_2.md lists only the dead helpers gap2d, raw_gap, gap_line as unbatched)
-
-## 70. bug, wrong number: `qpitk/fourier.py` (QPI q-mesh and commensurate potential read stale reciprocal vectors g.b1, g.b2)
-
-Status (`leaves-4`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `leaves`, line 60, `commensurate_qmesh (get_qpi_impurity); also potentials.commensurate_potential at potentials.py:96`.
-
-commensurate_qmesh builds the q-mesh of get_qpi_impurity from g.b1 and g.b2, and potentials.commensurate_potential builds its wave vector from k*g.b1. These attributes are only refreshed by g.update_reciprocal() or g.get_fractional(). lieb_lattice and honeycomb_lattice_zigzag never call either and keep the default b1=[1,0,0], b2=[0,1,0]. rectangular_kagome_lattice keeps the b1 of the hexagonal kagome cell it starts from. Supercells and the other common lattices are fine, since they call get_fractional. On the Lieb lattice the mesh spans two zones at half the resolution and contains the Bragg point 2 pi b1. On the zigzag honeycomb cell the q are incommensurate with the supercell, which gives the finite-size leakage the docstring warns about. On the rectangular kagome cell the mesh is skewed (a2.b1 = -0.5 instead of 0). commensurate_potential on the Lieb lattice gives a potential constant on the sites, and enforce_amplitude divides by zero, so every onsite value is NaN.
-
-Case: For name in lieb_lattice, honeycomb_lattice_zigzag, rectangular_kagome_lattice: g0 = getattr(geometry,name)(); r = g0.get_hamiltonian(has_spin=False).get_supercell((4,4,1)).geometry.r; q = qpitk.fourier.commensurate_qmesh(g0,4); ft = abs(ldos_fourier_transform(r,ones,q)). Also potentials.commensurate_potential(geometry.lieb_lattice()) evaluated on the three sites.
-
-Measured: Lieb: g.b1=[1,0,0], g.b2=[0,1,0]; the uniform LDOS has |FT| at a q != 0 of the mesh equal to 0.333 of |FT(0)|. Zigzag honeycomb: g.b1=[1,0,0], g.b2=[0,1,0]; leakage 0.148. Rectangular kagome: g.b1=[0.25,-0.144,0]. commensurate_potential on Lieb: [nan, nan, nan].
-
-Oracle: a_i.b_j = delta_ij (qpitk.tmatrix.reciprocal_vectors): Lieb [[0.5,0],[0,0.5]], zigzag [[0.577,0],[0,0.333]], rectangular kagome [[0.25,0],[0,0.289]]. With these the leakage is 0 to 1e-12, and after g.update_reciprocal() the Lieb potential is [0.333,-0.667,0.333].
-
-Repair proposed: At the root, lieb_lattice, honeycomb_lattice_zigzag and rectangular_kagome_lattice call g.update_reciprocal() as honeycomb_lattice does. In the consumers, commensurate_qmesh and commensurate_potential refresh the vectors first (g.update_reciprocal()) or compute them from a1, a2 as tmatrix.reciprocal_vectors does.
-
-Related record: none (bugs_from_quantum_lattice.md item 1 is the angle keyword of cnpot, not the stale b1)
-
-## 71. bug, wrong number: `spinwaves.py` (Holstein-Primakoff magnons wrong for spin length S != 1, Goldstone mode lost)
-
-Status (`leaves-5`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `leaves`, line 167, `sites2coupling (SpinModel.hp_heisenberg, szsz)`.
-
-sites2coupling adds cij[2,2] to the onsite term of site i without the spin length S_j, while the hopping carries sqrt(S_i S_j). The magnon of a ferromagnetic chain is then E(k) = J (2 - 2 S cos 2 pi k) and not 2 J S (1 - cos 2 pi k), so the Goldstone mode at k=0 is at 2J(1-S), negative for S > 1. sm.spins is a public attribute of SpinModel, documented as the spin lengths. The test tests/magnon/test_holstein_primakoff.py uses S=1 only, where the two agree. szsz goes through the same function.
-
-Case: g = geometry.chain(); sm = spinwaves.SpinModel(g); sm.spins = 2.*np.ones(1); sm.hp_heisenberg(fun=lambda r1,r2: float(abs(norm(r1-r2)-1.)<1e-3)); E = lowest eigvalsh of sm.hamiltonian.get_hk_gen()([k,0,0]) at k = 0, 0.25, 0.5
-
-Measured: S=2: E = -2.0, 2.0, 6.0 at k = 0, 0.25, 0.5. S=1: 0, 2, 4 (correct).
-
-Oracle: Linear spin waves of the ferromagnetic chain, E(k) = 2 J S (1 - cos 2 pi k) = 0, 4, 8 for S=2, with the Goldstone zero at k=0.
-
-Repair proposed: ons[i,i] += cij[2,2]*spins[j]. The vector sqrt(S_i) is then a zero mode at k=0 also for unequal spins. The szsz check of the test (ons[0,0] equal to the sum of the couplings) becomes S-weighted.
-
-Related record: none (unreferenced_modules.md keeps spinwaves.py and notes only the undefined genij of sites2coupling_sparse)
-
-## 72. bug, wrong number: `chitk/chijax.py` (The site-basis device Lindhard kernel forms the energy denominator in single precision, so its default error grows as 1/delta)
-
-Status (`backends-1`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `backends`, line 161, `_chi_from_tensors (called by chiAB_matrix_gpu and chi_matrix_kmesh_gpu)`.
-
-Under pyqula.gpu.set_gpu(True), chi_prec=None resolves to "single" in chiAB_q. chiAB_matrix_gpu and chi_matrix_kmesh_gpu then cast dE and the frequencies to float32 and facs to complex64 before _chi_from_tensors forms D = facs/(dE - w + i delta). So the near cancellation dE - w is done in float32, and the error of D is about 6e-8 times max|dE|/delta, while the CPU single kernel (chiAB_matrix) and the pair-basis device kernel (pairchijax._chi_from_tensor) form D in double and round it after the division. The k-sum of chi_matrix_kmesh_gpu is also accumulated in the precision of the kernel (out = out + chik with chik complex64), which pairchijax avoids by casting each chik to complex128. The casts came with chi_prec itself (ebc9612b), so this is not a regression: the code never did what the record says.
-
-Case: g = geometry.honeycomb_lattice(); h = g.get_hamiltonian(has_spin=True); h.add_rashba(0.2); h.add_exchange([0.1,0.,0.3]); h.add_onsite(0.4) (a metal). gpu.set_gpu(True); chiAB_q(h, energies=np.linspace(0.05,2.5,30), q=[0.2,0.1,0.], nk=6, delta=delta, T=0.05, mode="matrix") with chi_prec left at None (single on the device), against the same call with gpu.set_gpu(False) and chi_prec="double". Control: chitk.pairchi.pair_chi0(h, pairs=[(0,0,(0,0,0)),(0,1,(0,0,0)),(1,2,(1,0,0)),(2,3,(0,1,0)),(3,3,(0,0,0))], q=[0.2,0.1,0.], same energies, nk=6, T=0.05) on the device in single.
-
-Measured: Relative error of the device default against CPU double: 4.2e-6 at delta=1e-2, 3.6e-5 at 1e-3, 5.5e-5 at 1e-4. The same single-precision GEMM with D formed in double and then rounded: 1.6e-7, 2.3e-7, 1.6e-7. pair_chi0 on the device in single: 1.3e-7 at delta=1e-3 and 1.4e-7 at 1e-4. On one k-point (k=(0.13,0.31,0), q=(0.21,0.07,0)) with the frequencies 0.37*delta above the six largest transitions (max|dE|=2.73): chiAB_matrix_gpu(chi_prec="single") is 1.7e-6, 2.4e-5 and 7.6e-4 off at delta=1e-2, 1e-3, 1e-4, the CPU single kernel 2.0e-7, 5.1e-8, 3.8e-8. At delta=1e-3 the error is already above the 1e-5 that the record gives as the bound of the bare response in single.
-
-Oracle: chiAB_q on the CPU in double precision; the pair-basis device kernel in single as a control
-
-Repair proposed: Pass facs as complex128 and dE and the frequencies as float64 to _chi_from_tensors, form D in double and cast it to the GEMM dtype before the product, with the dtype as a static argument, exactly as pairchijax._chi_from_tensor does; cast each chik to complex128 before the k-sum. One test: the device single response of a metal at delta=1e-4 within a few 1e-7 of CPU double.
-
-Related record: gpu_rpa_spin_response.md, Tier 4, "Device" says only TA/TB and the per-frequency GEMM run in complex64, and its "Accuracy" paragraph concludes from the Neel honeycomb at one delta that moving more of the kernel to double recovers nothing; the code also forms the denominators in float32, and the error is delta-dependent. bug_audit_5.md near line 1094 is the TF32 precision of the products, a different defect.
-
-## 73. bug, crash: `filling.py` (set_filling KPM route imports scipy cumtrapz, removed in scipy 1.14)
-
-Status (`leaves-6`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `leaves`, line 131, `set_average_filling (h.set_filling)`.
-
-The KPM route of set_average_filling imports scipy.integrate.cumtrapz, which scipy removed in version 1.14. set_average_filling takes this route by itself when h.intra.shape[0] > algebra.maxsize = 10000 (it prints Using KPM in set_filling), so h.set_filling raises ImportError on every Hamiltonian above 10000 orbitals, after it has computed the KPM DOS. By reading, the same route also integrates the KPM DOS only on np.linspace(-5,5,1000), so once the import is repaired a spectrum wider than [-5,5] gets the Fermi level of the states inside the window only.
-
-Case: h = geometry.chain().get_hamiltonian(has_spin=False); h.set_filling(0.3, mode="KPM", nk=20), with scipy 1.18.0
-
-Measured: ImportError: cannot import name 'cumtrapz' from 'scipy.integrate'
-
-Oracle: The ED route of the same call runs. scipy 1.18 provides cumulative_trapezoid only.
-
-Repair proposed: Route the KPM case to kpmtk.densitymatrix_kpm.get_fermi4filling_kpm (line 729), which takes the window from the spectrum, and shift by that Fermi level. Renaming the import to cumulative_trapezoid alone keeps the fixed window.
-
-## 74. bug, crash: `classicalspin.py` (add_tensor_2d stores complex tensors, energy and minimize_energy raise)
-
-Status (`leaves-7`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `leaves`, line 255, `rotatez, add_tensor_2d`.
-
-rotatez builds its matrix with dtype complex128, and add_tensor_2d stores m@R, so every tensor added with add_tensor_2d is complex, also for vspiral=[0,0]. sm.j becomes complex, and energy() fails in float() of the jax result, and so does minimize_energy. With the real part taken by hand the energy equals the one of add_heisenberg to all digits, so the dtype is the only defect. add_tensor_2d has no test.
-
-Case: g = geometry.square_lattice().get_supercell(2); fun = lambda r1,r2: np.identity(3) if abs(norm(r1-r2)-1)<1e-3 else np.zeros((3,3)); sm = classicalspin.SpinModel(g); sm.add_tensor_2d(fun, ncells=1); sm.energy(); sm.minimize_energy(tries=1, verbose=False)
-
-Measured: sm.j.dtype complex128; both calls raise TypeError: float() argument must be a string or a real number, not 'complex'.
-
-Oracle: With sm.j = sm.j.real, the energy at random angles is 1.8546827624737492, the same as SpinModel(g).add_heisenberg(Jij=[1.]); the minimized add_heisenberg model gives -4 per spin, the Neel energy.
-
-Repair proposed: Build rotatez as a real matrix, np.zeros((3,3)).
-
-Related record: none (open_items.md item 21 records only the cost of add_tensor and add_tensor_2d)
-
-## 75. bug, crash: `chitk/chiAB.py` (chiAB_q(imode="adaptive") raises ImportError, and its integrator default would leave it 90% off)
-
-Status (`backends-2`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `backends`, line 346, `chiAB_q`.
-
-The adaptive branch of chiAB_q does `from . import integration` inside the chitk package, but integration.py lives in the package root. So every call with imode="adaptive" raises ImportError before the dimensionality branch, in 0D, 1D and 2D (run in 1D, the others by reading). The import has been there since 88f44ba0. Once the import points to pyqula.integration, the branch calls integrate_matrix with its default eps=0.1, an absolute tolerance on a response of order 0.5. The whole-interval Simpson rule then accepts after 5 integrand evaluations and the response is wrong by almost its own size.
-
-Case: h = geometry.chain().get_hamiltonian(); h.add_onsite(0.3); chiAB_q(h, energies=np.array([0.,0.5,1.]), q=[0.3,0.,0.], delta=0.1, T=0.05, imode="adaptive"). Oracle: the same call with imode="mesh", nk=4000.
-
-Measured: ImportError: cannot import name 'integration' from 'pyqula.chitk'. With pyqula.chitk.integration set to pyqula.integration: eps=0.1 (the default) takes 5 integrand evaluations and is 0.496 off on a response of size 0.552; eps=1e-3 takes 93 evaluations and is 9.7e-5 off; eps=1e-6 takes 469 and is 2.0e-8 off.
-
-Oracle: chiAB_q with imode="mesh" at nk=4000
-
-Repair proposed: `from .. import integration`, and hand the integrator a tolerance tied to the accuracy asked for (a keyword with a tight default, relative to the scale of the response). In 1D integrate_matrix_panels avoids the early stop of the whole-interval rule on a periodic integrand. If the mode is not wanted, refuse it with the accepted values instead.
-
-Related record: none (gpu_rpa_spin_response.md only notes that the GPU route refuses imode="adaptive")
-
-## 76. bug, silent misuse: `qpitk/ldosmap.py` (Real-space impurity QPI sums the hole part of a Nambu Hamiltonian, the T-matrix QPI does not)
-
-Status (`leaves-8`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `leaves`, line 92, `real_space_ldos (get_qpi_impurity)`.
-
-real_space_ldos resums the LDOS with full2profile, which adds the four Nambu components of a site. For a Bogoliubov-de Gennes h the map of get_qpi_impurity is then rho(E)+rho(-E), symmetric in energy. The T-matrix QPI (get_qpi with mode tmatrix or born) weights the components with tmatrix.electron_weights and keeps only the electron part, which its docstring calls what STM measures. So the two QPI routes give different maps for the same Nambu h, with no word in the docstring of get_qpi_impurity. h.get_ldos also sums the whole Nambu site (0.702 against 0.476 in the normal state at E=0.5, nk=20, delta=0.1), so the real-space route follows the default LDOS convention of the package, and what disagrees is the pair of QPI routes.
-
-Case: g = geometry.square_lattice(); hn = g.get_hamiltonian(); hn.add_onsite(0.4); hb = hn.copy(); hb.setup_nambu_spinor() (zero pairing); for h in (hn, hb): real_space_ldos(build_impurity_hamiltonian(h,4,[{"index":0,"onsite":1.0}]),[0.5,-0.5],delta=0.1,num_waves=200,nk=1)
-
-Measured: Nambu, site 0: 0.3068 at E=+0.5 and at E=-0.5.
-
-Oracle: The same physical state without Nambu: 0.279 at E=+0.5 and 0.0278 at E=-0.5. The Nambu value is their sum. The electron-only weight of the T-matrix route would give 0.279.
-
-Repair proposed: Weight the components with tmatrix.electron_weights(h) before full2profile in real_space_ldos, so both QPI routes use the electron LDOS, or choose one convention for both and say it in both docstrings.
-
-## 77. bug, silent misuse: `parallel.py` (parallel.set_enabled(False) clamps numba only in the calling thread, so the threaded AAA lead builds still run parallel kernels at the full thread count)
-
-Status (`backends-3`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `backends`, line 39, `set_num_threads / set_enabled, reached from keldyshtk.current.build_selfenergy_aaa`.
-
-numba.set_num_threads is thread local: a new Python thread starts at the launch default. parallel.set_num_threads() clamps only the thread that calls it, and nothing calls it in the two ThreadPoolExecutor threads that build_selfenergy_aaa starts for the two leads. Both threads enter the prange decimation kernel green_renormalization_jit_batch_core with every numba thread, under set_enabled(False), which promises a strictly serial package, and equally with parallel.numba_cores set. The _batch_lock of greentk/rg.py keeps the two threads out of the kernel at the same time but does not set their thread count.
-
-Case: h1 = geometry.chain().get_hamiltonian(); h1.setup_nambu_spinor(); h1.add_swave(0.1); h2 = geometry.chain().get_hamiltonian(); h2.add_onsite(0.2); h2.setup_nambu_spinor(); h2.add_swave(0.3); ht = heterostructures.build(h1,h2); parallel.set_enabled(False); keldyshtk.current.build_selfenergy_aaa(ht, 0.2, 2, delta=1e-2), with greentk.rg.green_renormalization_jit_batch_core wrapped to record threading.current_thread().name and numba.get_num_threads().
-
-Measured: MainThread entered the kernel with 1 numba thread; ThreadPoolExecutor-0_0 and ThreadPoolExecutor-0_1 entered it with 2, the default of the run (NUMBA_NUM_THREADS=2). The two leads were built independently (out[0] is not out[1]).
-
-Oracle: the set_enabled docstring and parallel.py's comment: disabled means numba threads clamped to 1 everywhere
-
-Repair proposed: Call parallel.set_num_threads() at the start of build_one in build_selfenergy_aaa (or as the initializer of the ThreadPoolExecutor); more robustly, call it inside green_renormalization_jit_batch under _batch_lock, so any thread that enters the parallel kernel takes the package setting. Running the two builds serially when parallel.enabled is False also works.
-
-Related record: none. numba_workqueue_not_threadsafe and greentk/rg.py's _batch_lock are about entering the kernel from two threads at once, not about the thread count; gpu_kpm_mean_field.md records that XLA's own threads ignore set_enabled, a different layer.
-
-## 78. bug, silent misuse: `parallel.py` (parallel.set_enabled(True) leaves numba on one thread for the rest of the process)
-
-Status (`backends-4`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `backends`, line 54, `set_enabled`.
-
-set_enabled(False) calls set_num_threads(), which sets numba to 1 thread. set_enabled(True) calls set_num_threads() again, which in the main process does nothing when numba_cores is None, so numba stays at 1 thread and every prange kernel of the package runs serially from then on. The docstring says re-enabling lifts the restriction; CLAUDE.md documents only that the process pool is not restarted. The same path clamps BLAS with threadpoolctl.threadpool_limits(1) and never restores it (by reading; The agent did not print the BLAS count before disabling). tests/parallel/test_parallel_switch.py restores numba.set_num_threads by hand in its finally clause, which hides this.
-
-Case: numba.get_num_threads(); parallel.set_enabled(False); numba.get_num_threads(); parallel.set_enabled(True); numba.get_num_threads()
-
-Measured: 2, then 1, then 1 (expected 2 after re-enabling).
-
-Oracle: the set_enabled docstring: re-enabling lifts the restriction
-
-Repair proposed: When disabling, keep numba.get_num_threads() and the threadpool_limits object; when enabling, call numba.set_num_threads(numba_cores or the saved count, else numba.config.NUMBA_NUM_THREADS) and the limiter's restore_original_limits().
-
-Related record: none; CLAUDE.md records that set_enabled(True) does not restore a previous cores count of the process pool, which is a different thing
-
-## 79. bug, minor: `spinwaves.py` (Dead code with no caller, one of it broken)
-
-Status (`leaves-9`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `leaves`, line 85, `SpinModel.setup_exchange; interpolatetk/outlier.py; interpolatetk/constrainedinterpolation.py; nonhermitiantk/orthogonality.py`.
-
-spinwaves.SpinModel.setup_exchange calls self.get_hamiltonian, which SpinModel does not have, so it always raises AttributeError, and nothing calls it. interpolatetk/outlier.py (discard_outliers), interpolatetk/constrainedinterpolation.py (positive_interpolator) and nonhermitiantk/orthogonality.py (orthogonality_distribution) are imported nowhere in src, tests, examples, benchmarks, jupyter-notebooks or documentation. unreferenced_modules.md covers top-level modules only, so these submodules were not in its sweep. energeticstk/alloytk.py is also unreferenced, but bug_audit_2.md item 35 already records that.
-
-Case: sm = spinwaves.SpinModel(geometry.square_lattice()); sm.setup_exchange(); grep over the whole repository for discard_outliers, positive_interpolator, constrainedinterpolation, orthogonality_distribution, setup_exchange
-
-Measured: AttributeError: 'SpinModel' object has no attribute 'get_hamiltonian'; no importer of the three submodules.
-
-Oracle: repository-wide grep of .py, .ipynb and .md files outside future_development
-
-Repair proposed: Delete setup_exchange and the three submodules, following the maintainer's rule of 15 November 2026 that code with no caller can be removed.
-
-Related record: none for these four; alloytk in bug_audit_2.md item 35
-
-## 80. bug, minor: `scftk/densitymatrix.py` (The normal-state mean-field loop never reaches the device-resident density matrix of Tier 2c)
-
-Status (`backends-7`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it reproduced. Area `backends`, line 391, `scftk.densitydensity._get_dm_ed`.
-
-The file is src/pyqula/scftk/densitydensity.py, line 391. For a normal-state Hamiltonian with a dict interaction, _get_dm_ed takes densitymatrix.full_dm_accumulate_sparse, which diagonalizes through peigh_bloch and contracts on the host. Under pyqula.gpu.set_gpu(True) the solves go to the device and the (nk,n,n) eigenvectors come back to the host every iteration, which is the transfer Tier 2c says it removed from the SCF loop. Only full_dm_accumulate (h.get_density_matrix, the BdG route) calls fulldmjax.full_dm_gpu. The sparse route entered _get_dm_ed in 71dd6af7 (12 September 2026), six days before Tier 2c (3bfaa351, 18 September 2026), so Tier 2c was built on a function the normal-state loop had stopped using.
-
-Case: h0 = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True); gpu.set_gpu(True); htk.eigenvectors.gpu_min_dimension = 1 (so the four-orbital cell takes the device route); h0.get_mean_field_hamiltonian(U=2.0, filling=0.5, mf="ferro", nk=4, tol=1e-6), with htk.eigenvectorsjax.peigh_bloch_gpu, densitymatrix.full_dm_accumulate_sparse and dmtk.fulldmjax.full_dm_gpu wrapped to count calls.
-
-Measured: peigh_bloch_gpu 19 calls, full_dm_accumulate_sparse 1 call, full_dm_gpu 0 calls.
-
-Oracle: documentation/gpu_porting_plan.md, Tier 2c
-
-Repair proposed: In _get_dm_ed, when bloch_on_gpu(h.get_hk_gen()) is not None, take full_dm_accumulate(h, ds=ds, nk=nk, delta=T) (or a device kernel restricted to the pairs) instead of the host route; otherwise state in the plan that the normal-state loop does not use Tier 2c. Not timed: the gain is a host-device transfer, which only a card can measure.
-
-Related record: none; documentation/gpu_porting_plan.md Tier 2c describes the device route as the SCF loop's
-
-## 81. bug, minor: `integration.py` (peak_integrate adds the wrong intervals and concatenates quad tuples)
-
-Status (`backends-8`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it candidate. Area `backends`, line 153, `peak_integrate`.
-
-peak_integrate returns i1+i2+i2: it drops the first interval and counts the third twice, and since scipy's quad returns (value, error) tuples, the sum concatenates them into a tuple of six numbers instead of a number. It has no caller in src, tests or examples, so by the maintainer's rule on dead code it can simply be removed.
-
-Case: integration.peak_integrate(f, x0, x1, xp, dp) for any f
-
-Measured: By reading: the return value is a 6-tuple (i1[0], i1[1], i2[0], i2[1], i2[0], i2[1]).
-
-Oracle: quad over the three intervals summed: i0[0]+i1[0]+i2[0]
-
-Repair proposed: Remove the function.
-
-## 82. optimization, high: `qpitk/tmatrix.py` (T-matrix QPI rebuilds and rediagonalizes the Bloch mesh for every energy)
-
-Status (`leaves-1`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it candidate. Area `leaves`, line 147, `get_qpi_tmatrix, tmatrix_qpi_lattice, bloch_green_mesh`.
-
-get_qpi_tmatrix calls tmatrix_qpi_lattice once per energy, and each call runs bloch_green_mesh, which evaluates H(k) on the nk x nk mesh in a Python comprehension and calls np.linalg.eigh on all of it. The Hamiltonian does not depend on the energy, so the mesh can be diagonalized once and only G0(k,w) = U diag(1/(w+i delta-E)) U^dag formed per energy.
-
-Case: get_qpi(mode="tmatrix") with its defaults (80 energies, nk=20); timing script: spinful honeycomb with add_rashba(0.2), add_exchange([0,0,0.3]), add_onsite(0.1), impurity=1.5, delta=0.1, nk=30, 60 energies, qs = tmatrix_qmesh(30,2)
-
-Measured: Call path get_qpi -> _qpi_tmatrix -> get_qpi_tmatrix -> tmatrix_qpi_lattice -> bloch_green_mesh, once per energy. With the defaults, 80 x 400 = 32000 Python Bloch evaluations and 80 batched eigh of 400 matrices, against 400 and 1. Cost now O(Ne nk^2 (t_hk + n^3)), after O(nk^2 (t_hk + n^3) + Ne nk^2 n^3), the last term the per-energy einsum. Prototype agrees to 1.3e-14 at the small size.
-
-Oracle: maxdiff of the prototype against get_qpi_tmatrix
-
-Repair proposed: In get_qpi_tmatrix build the mesh once with htk.eigenvectors.hk_matrix_batch, diagonalize it once, and pass (es, us) to tmatrix_qpi_lattice instead of calling bloch_green_mesh inside the energy loop.
-
-Timing script: `leaves_1.py`.
-
-## 83. optimization, medium: `latticegas.py` (Lattice-gas and Ising Metropolis loops run in Python with O(N) work per trial)
-
-Status (`leaves-2`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it candidate. Area `leaves`, line 348, `optimize_discrete (also optimize_grand_canonical, latticeising.optimize_ising, optimize_ising_conserved)`.
-
-optimize_discrete is a Python loop over ntries. Each trial copies x, O(N), and each of its one to three swaps builds two boolean masks inds[x==vals[0]] and inds[x==vals[1]], O(N), around the numba swap_delta_energy, O(degree). Its docstring says O(degree) per swap, and the docstring of optimize_energy_multistart says each anneal is a full numba loop, which it is not. optimize_ising_conserved has the same masks; optimize_grand_canonical and optimize_ising have the Python overhead per trial only. Every routine of the two models (optimize_energy, anneal, the multistart, the temperature scans of the examples) runs through these loops. The prototype runs the whole chain in one numba function. To reproduce the same chain trial by trial it keeps an O(N) scan inside numba for the pick (maxdiff 0 with the same uniform numbers). Lists of empty and occupied sites updated on every swap would give O(1) picks, with another chain of the same distribution. numba draws from its own generator, so a seed has to be passed in for reproducibility.
-
-Case: examples/latticegas/optimize: triangular lattice, supercell.turn_orthorhombic, get_supercell(10) (200 sites), filling 1/3, add_interaction(Jij=[1.,1.,0.]), 1e5 + 20 x 1e4 trials. Timing script: get_supercell(20) (800 sites), temp=0.5, 2e5 trials.
-
-Measured: Call path LatticeGas.optimize_energy / anneal / optimize_energy_multistart -> optimize_discrete, one Python iteration per trial. Cost per trial now O(N) plus Python overhead, after O(degree) inside numba (O(N) scan kept in the prototype). Prototype trajectory identical to the current one (maxdiff 0) at the small size.
-
-Oracle: energy trajectory and final configuration of the current loop fed the same uniform numbers
-
-Repair proposed: Move the loop of optimize_discrete, and of the three sibling loops, into a numba function as in the prototype, with the checkpoints passed as a sorted array of steps and the patience test inside the loop; keep index lists of the two values for O(1) picks, and take a seed argument.
-
-Related record: none (bug_audit_9.md item 36 is get_nnc, item 7 the classical local energy)
-
-Timing script: `leaves_2.py`.
-
-## 84. optimization, medium: `dos.py` (dos.autodos(auto=True) computes the same deterministic DOS three times)
-
-Status (`backends-5`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it candidate. Area `backends`, line 616, `autodos, with integration.random_integrate`.
-
-autodos defines f() = dos(h, write=False, **kwargs)[1] and hands it to integration.random_integrate, which calls f until two running means agree. The DOS on the uniform mesh (random=False is the default of dos_kmesh) is the same at every call, so the running means agree exactly at the first check and the loop stops after two calls. With the call made only to read the energies, the DOS is computed three times for the number one call gives. The 3D examples cubic, hyperhoneycomb, diamond and diamond_AF call autodos(h, nk=100, auto=True), so each pays three diagonalizations of 10^6 k-points.
-
-Case: g = geometry.diamond_lattice(); h = g.get_hamiltonian(); dos.autodos(h, nk=40, auto=True, delta=0.1, energies=np.linspace(-6.,6.,1000), write=False) against dos.dos(h, nk=40, delta=0.1, same energies, write=False).
-
-Measured: Call path autodos -> dos (for the energies) -> random_integrate -> f twice: three diagonalizations of the nk^3 mesh and three Lorentzian sums now, one of each after, a factor 3 independent of size. The small check gives identical arrays (maxdiff 0).
-
-Oracle: dos.dos with the same arguments
-
-Repair proposed: Compute (x,y) with one call. If a stochastic average over random k-points is what auto=True meant, pass random=True to f and keep random_integrate; otherwise drop the loop.
-
-Timing script: `backends_5.py`.
-
-## 85. optimization, low: `aaatk/aaa.py` (Each greedy step of aaa forms the left factor of an SVD that is never read)
-
-Status (`backends-6`): unverified, since the verifier of its group did not run before the cutoff; the finder marked it candidate. Area `backends`, line 80, `aaa`.
+Status (`backends-6`): confirmed by the verifier; the finder marked it candidate. Area `backends`, line 80, `aaa`.
 
 Every greedy step takes np.linalg.svd(A[J,:], full_matrices=False) of the (M-m) x m Loewner matrix and uses only the last right singular vector. The economy SVD still forms the (M-m) x m left factor U. The R factor of a QR (mode="r", no Q formed) has the same right singular vectors, and its SVD is m x m. LAPACK already does the QR first for a tall matrix, so the gain is the unused U, a constant factor, not a change of scaling.
 
@@ -1489,11 +1691,13 @@ Measured: Call path SelfenergyAAA.__init__ -> aaa for every nonzero entry of the
 
 Oracle: the interpolant r(z) of the current aaa on a dense test grid
 
+Verifier: Each greedy step of aaa takes an economy SVD of A[J,:] and uses only Vh[-1]. The SVD of the R factor of a QR has the same right singular vectors, since A^H A = R^H R. The gain is a constant factor (the unused U), and the finder says so. AUDIT_SMALL=1: 10 poles, M=400 points, mmax=30. Both versions pick 11 support points, the true error is 2.4446e-12 for both, and the interpolants agree with relative maxdiff = 0.000e+00 on 20001 points. No timing taken here.
+
 Repair proposed: R = np.linalg.qr(A[J,:], mode="r"); _,_,Vh = np.linalg.svd(R); w = Vh[-1,:].conj(). Compare r(z), not w, in a test, since the phase of w is free.
 
 Related record: aaatk/selfenergy_aaa.py's header records the earlier full_matrices=True fix; the left factor that remains is not recorded
 
-Timing script: `backends_6.py`.
+Timing script: `backends_6.py` (checked by the verifier: true).
 
 ## Refuted or already recorded
 
@@ -1601,7 +1805,7 @@ These checks ran and came out right. The K and K' labels give E=0 on the honeyco
 Not run: the green and KPM modes of the kdos with an operator, write_surface*, surface_kdos, interface, lowest_bands, berry_bands, ev2d, and whether _eigen_batched should apply a matrix operator to the whole batch rather than one kpoint at a time.
 
 All runs went through the wrapper, except one slip: a shell command started python3 with empty input, which executed nothing. The timing scripts were checked once with AUDIT_SMALL, and no timing is quoted.
-- `geometry-builders`: the finder had not finished at the cutoff of 08:45, so this area (geometry.py, geometrytk, the special geometries and hoppings, Peierls, Kekule, multilayers, Kane-Mele, graphenetk, rotate_spin, magnetism) is not covered
+- `geometry-builders`: Read in full: geometry.py, geometrytk/lattices.py, geometrytk/bloch.py, fractional.py, galgebra.py, replicas.py, strain.py, sublattice.py, neighbor.py, specialhopping.py, peierls.py, kanemele.py, kekule.py, multilayers.py, specialgeometry.py, sculpt.py, specialhamiltonian.py, rotate_spin.py, magnetism.py, specialhamiltoniantk/altermagnets.py, heavyfermion.py, highorderTI.py, TI.py, tmdc.py, topologicalheavyfermion.py, decorated.py, threebandtmdc.py, xwave.py, graphenetk/geometry.py, hamiltonian.py, elastic.py. Read to follow calls: htk/g2h.py, the parametric builders of multicell.py, Hamiltonian.add_kekule and add_hopping_matrix. Skimmed: graphenetk/gsfe.py (first 80 lines only). Not reached: graphenetk/relax.py, the end of gsfe.py, geometrytk/amorphous.py, fractals.py, readgeometry.py, write.py. Checks that passed: first-neighbor coordination of 23 lattice factories and 9 ribbons; neighbor_distances of the honeycomb, triangular, square and kagome lattices and of honeycomb_lattice(7); add_peierls(1/3) against add_periodic_peierls(1) on the square (1,3) cell (sorted spectra agree to 1e-16) and against the Harper bands of flux 1/3 (band edges agree to 1e-4); the flux sign of add_peierls against add_periodic_peierls on a Haldane honeycomb cell with 3/4 flux per hexagon (agree for the same sign, 0.56 apart for the opposite sign); the Kane-Mele gap of 9 lambda (the Haldane convention) on honeycomb_lattice(1), (3), (4), (7); twisted_bilayer(m0) for m0=1,2,3 (site count 4(3m0^2+3m0+1), three in-layer neighbors at distance 1 for every site, images included); the AB, ABC and AA multilayer_graphene spectra at K; compute_magnetization signs. Optimizations 8 to 10 each have a timing script, checked once with AUDIT_SMALL through the wrapper (maxdiff 0 in all three).
 - `leaves`: Read in full: spinwavestk/lsw.py, spinwavestk/topology.py, spinwaves.py, qpitk/fourier.py, impurity.py, ldosmap.py, realspace.py, tmatrix.py, temperaturetk/occupations.py, convolution.py, defaults.py, interpolatetk/* (3), potentialtk/* (2), potentials.py, classicalspin.py, classicalspintk/localenergy.py and align.py, latticeising.py, latticegas.py, statphystk/correlator.py, entanglement.py, entanglementtk/* (3), energeticstk/alloytk.py, nonhermitiantk/* (7), gap.py, filling.py. Followed calls into geometry reciprocal vectors, lattices builders, htk/matrixcomponent.full2profile, ldos.py sector handling, bsetk/solve.solve_pseudo_hermitian, densitymatrix.full_dm, chitk/qpi.get_qpi. Checks run and found fine (not reported): linear spin waves of the honeycomb ferrimagnet S_A=1, S_B=0.5 with XXZ exchange against the closed form (1e-15); triangular ferromagnet with J1=-1, J2=0.2 in a field, primitive cell folded against the 2x2 supercell (2e-15) and by hand at two q; classical minimizer on the triangular 3x3 and square 2x2 antiferromagnets (-3 and -4 per spin); Ising flip energy change against the energy difference (1e-14); Ising single-flip, Kawasaki, gas swap and gas grand-canonical Monte Carlo against exact enumeration on 9 sites at T=1.7 and 6 (agree at T=6 and for the canonical chains; at T=1.7 the single-flip chain is limited by tunnelling between the two magnetized sectors, so that run does not resolve a bias of a few percent); local energies summing to the total; entanglement entropy of a dimer (ln 2) and of a dimerized ring against the correlation-matrix formula by hand; set_filling with a per-site array on a spinful 2-site chain; set_filling(0.3) on a 12-state island giving get_filling 0.3 at T=0 and T=0.05; get_gap of a metal (dense and sparse 0). Read but not run: the thermal Hall and Chern routines of spinwavestk/topology.py, nonhermitiantk (band structure, biorthogonal DOS), the 2D and BdG entanglement paths, temperaturetk/convolution.py, build_occupations beyond the island check, statphystk structure factor, the utility functions of potentials.py. Optimizations considered and not reported: the per-q loop of SpinWaveMesh (small absolute cost for small cells), loop_occupations rediagonalizing the mesh on every full_dm call (deliberate design, caching risky).
 - `backends`: Read in full: gpu.py, parallel.py, paralleltk/multiprocess.py, clustercommon.py, localbackend.py, slurmbackend.py, limits.py, integration.py, qtcitk/densitymatrix_qtci.py, gkintegrate.py, meshfields.py, selfenergy_qtci.py, aaatk/aaa.py, selfenergy_aaa.py, algebratk/chebfilterjax.py, bsetk/chebyshevjax.py, bsetk/screeningjax.py, chitk/chijax.py, chitk/pairchijax.py, dmtk/fulldmjax.py, htk/eigenvectorsjax.py, kpmtk/kpmjax.py. Read in part: kpmtk/pairmomentsjax.py lines 1 to 140 (not 140 to 394); scftk/densitydensity_jax.py lines 1 to 400 and 900 to 1270 (not 400 to 900, the Newton, Levenberg-Marquardt and fsolve solvers); scftk/vjinteraction_jax.py lines 160 to 613 (not the module docstring, 1 to 160). Followed calls into htk/eigenvectors.py, htk/bloch.py, densitymatrix.py, kpmtk/kpmnumba.py, chitk/chiAB.py, chitk/pairchi.py, scftk/densitydensity.py, greentk/rg.py, greentk/selfenergy.py, transporttk/localprobe.py, keldyshtk/current.py (build_selfenergy_aaa), dos.py (autodos).
 
@@ -1661,6 +1865,14 @@ Related defects seen while verifying, not among the 25:
 - The guide says dos.surface_dos returns the surface and bulk densities of states, and the code returns only the energies and the surface one (by reading).
 
 
+- builders-leaves-backends: The agent verified all 26 findings of the group, each with its own run, and confirmed every one of them. None is in a record older than this sweep. The only record that mentions them is bug_audit_12.md, the record of this sweep, which lists them as unverified, so none of them is "known". The checkout is 04574753, and `git diff --stat f0786e4b HEAD -- src tests` is empty, so the code is the code of f0786e4b. backends-2 is the same defect as chi-3 of this sweep, imode="adaptive".
+
+The agent ran the seven timing scripts once each with AUDIT_SMALL=1 through the wrapper, and every one runs. maxdiff is 0 in six and 1.3e-14 in leaves-1. The agent took no timing on this machine. The agent corrected the three geometry-builders scripts in place: each now makes one warm-up call before t0. Without it, about 1.35 s of first-call cost went into "current" at the small size: 1.369 s before and 0.014 s after for builders-8, 1.346 s and 0.007 s for builders-10. Numbers taken with the old scripts overstate the speedup at small and medium sizes.
+
+The agent noticed three related defects while verifying.
+- In multilayers.build_honeycomb_trilayer the intracell term `ho.intra += add_interlayer(t,go.r,go.r)` also lacks has_spin, not only the intercell one, so the spinless ABC trilayer fails already at the intracell matrix.
+- potentials.commensurate_potential normalizes a12 by |a1| twice and never by |a2|. For a cell with |a1| != |a2| that is not orthogonal, the choice n=6, 4 or 3 can be wrong. The agent saw this by reading and did not run it.
+- In backends-7 the function the SCF loop calls on every iteration is densitymatrix.full_dm_accumulate_sparse_with_fermi, reached through dm_and_fermi in scftk.densitydensity.densitydensity. _get_dm_ed is reached only once, so the location and the fix of that finding point at the wrong function.
 
 
 ## Timings
@@ -1713,5 +1925,4 @@ Left out on purpose, since a recent sweep read them or they are vendored: `sctk/
 `superconductivity.py` (four sweeps), `ultracelltk/` and `ultracell.py` (the eighth),
 `dmtk/` and `densitymatrix.py` (the fifth), `keldyshtk/` (the eleventh),
 `transporttk/kappa.py` and `kappa_jax.py` (the tenth), `chitk/simplexchi.py` and
-`responsewinding.py` (the eleventh), and the vendored `qutecipytk/`. An area whose finder had
-not finished at the cutoff is listed as such in "Coverage of each area".
+`responsewinding.py` (the eleventh), and the vendored `qutecipytk/`.
