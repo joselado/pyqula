@@ -1167,6 +1167,44 @@ def _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices, rel_tol=0.1):
     return clusters
 
 
+def _drop_padded_self_neighbours(setup_result, num_periodic):
+    """Set to zero, in place, the weight of the b-vectors that run along
+    the padded non-periodic directions of a 1D or 2D Hamiltonian.
+
+    ``_real_lattice`` pads those directions with vectors of length 100,
+    so the shell search of ``kmesh_get`` picks their tiny reciprocal
+    vectors first, with weight 1/(2|2*pi/100|^2) ~ 127 each. With a
+    single k-point along the padding they connect every k-point to itself
+    (k+b = k+G, G along the padding), and since ``_build_overlaps`` masks
+    G to the periodic directions their M(k,b) is the identity. They add
+    nothing to Omega, to its gradient or to the centres, but they do
+    enter the Z matrix of the disentanglement as wb times the projector
+    on the current subspace, and the step of the conjugate gradient
+    through wbtot, which damped every update by wbtot/wbtot_periodic
+    (about 36 for a two-site chain at nk=12), so the disentanglement
+    needed thousands of iterations and its result depended on the
+    arbitrary padding length. A b-vector is dropped
+    only if it is a self-neighbour at every k-point, has no component of
+    G along a periodic direction (so its M is exactly the identity) and
+    has one along a padded direction, so that a genuine b-vector along a
+    periodic direction sampled by a single k-point (``nk=[12,1]``) keeps
+    its weight."""
+    if num_periodic >= 3:
+        return
+    nnlist, nncell = setup_result.nnlist, setup_result.nncell
+    num_kpts = nnlist.shape[0]
+    self_neighbour = np.all(nnlist - 1 == np.arange(num_kpts)[:, None], axis=0)
+    no_periodic_G = np.all(nncell[:num_periodic] == 0, axis=(0, 1))
+    padded_G = np.any(nncell[num_periodic:] != 0, axis=(0, 1))
+    drop = self_neighbour & no_periodic_G & padded_G
+    if not np.any(drop):
+        return
+    kmesh = setup_result._engine_state["_kmesh"]
+    wb = np.array(kmesh.wb, dtype=np.float64)
+    wb[drop] = 0.0
+    kmesh.wb = wb
+
+
 def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
         atom_symbols, atoms_cart, num_orbitals, num_periodic, hamiltonian_k,
         orbital_positions_frac, band_indices, trial_vectors, keywords):
@@ -1177,6 +1215,7 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
         seedname, mp_grid, kpt_latt, real_lattice, num_orbitals,
         atom_symbols, atoms_cart, win_keywords=keywords, backend="python",
     )
+    _drop_padded_self_neighbours(setup_result, num_periodic)
     M_matrix, A_matrix, eigenvalues, C_bare = _build_overlaps(
         hamiltonian_k, num_orbitals, kpt_latt, setup_result.nnlist,
         setup_result.nncell, num_periodic,
@@ -1387,16 +1426,17 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         way, it is the smoothness of the rest of the subspace that
         suffers, and the warning gives the relative change of Omega_I
         reached. A larger cap costs nothing where the minimization
-        converges early, but the hard cases really use the iterations:
-        one Wannier function out of graphene's two pz bands with
-        ``dis_froz_max=-1`` (nk from 8 to 12) needs 2000 to 4800 of them
-        at Wannier90's default mixing, ``dis_mix_ratio=0.5``, seven times
-        the time of the default at nk=12 and sixteen at nk=8, for an
-        Omega_I 2 to 6 percent lower, so the default stays at 200.
-        Passing ``win_keywords={"dis_mix_ratio":1.0}`` (no mixing)
-        brought the same cases to convergence in 650 to 1500 iterations;
-        Wannier90 notes that it often converges faster but can make the
-        minimization unstable, which is why 0.5 stays the default.
+        converges early. One Wannier function out of graphene's two pz
+        bands with ``dis_froz_max=-1`` converges in 90 to 170 iterations
+        for nk from 6 to 12 at Wannier90's default mixing,
+        ``dis_mix_ratio=0.5``, and the two-site chain of the tests in
+        about 80. In 1D and 2D this needs the b-vectors along the padded
+        non-periodic directions to carry no weight (see
+        :func:`_drop_padded_self_neighbours`); with their weight the same
+        cases needed 2000 to 4800 iterations. Wannier90 notes that
+        ``win_keywords={"dis_mix_ratio":1.0}`` (no mixing) often
+        converges faster but can make the minimization unstable, which
+        is why 0.5 stays the default.
 
     Returns
     -------

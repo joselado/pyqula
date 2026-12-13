@@ -135,3 +135,31 @@ def test_disentanglement_with_bdg_not_implemented():
     h.add_swave(0.3)
     with pytest.raises(NotImplementedError):
         h.get_wannier_hamiltonian(bands=[0, 3], num_wann=2, nk=6)
+
+
+def test_disentanglement_of_a_chain_converges_within_the_default_iterations():
+    """The Omega_I minimization has a fixed point, the optimal subspace,
+    and the default dis_num_iter must reach it in a 1D system. The two
+    directions that pyqula pads around a chain carry b-vectors that only
+    connect each k-point to itself, so their overlap is the identity and
+    they add nothing to Omega_I, but with their large weight they used to
+    damp every update of the subspace by about 35 times. Here the default
+    call and a call with ten times more iterations must give the same
+    subspace, so the same Omega_I and the same band."""
+    g = geometry.chain(2)
+    h = g.get_hamiltonian(has_spin=False, tij=[1.0, 0.3])
+    kw = dict(bands=[0, 1], num_wann=1, nk=12, dis_froz_max=-1.361, cutoff=0.0)
+
+    hw = h.get_wannier_hamiltonian(**kw)
+    hw_long = h.get_wannier_hamiltonian(dis_num_iter=2000, **kw)
+
+    pairs = _spectra(h, hw, nk=12, dim=1)
+    _, count = _frozen_reproduction_error(pairs, -np.inf, -1.361)
+    assert count > 0, "frozen window caught no state"
+    om, om_long = (x.wannier_run_result.spread_invariant for x in (hw, hw_long))
+    assert abs(om - om_long) < 1e-6 * om_long
+    fw, fw_long = hw.get_hk_gen(), hw_long.get_hk_gen()
+    for x in np.linspace(0.0, 1.0, 41):
+        k = np.array([x, 0.0, 0.0])
+        assert np.allclose(np.linalg.eigvalsh(fw(k)), np.linalg.eigvalsh(fw_long(k)),
+                           atol=1e-6)
