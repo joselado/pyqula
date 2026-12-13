@@ -265,3 +265,26 @@ def test_backfolded_supercell_bands_respect_marzari_vanderbilt_lower_bound():
     assert hwan2.wannier_spread_total < 1.5 * bound  # generous CG/mesh slack
     spreads = hwan2.wannier_spreads
     assert np.max(spreads) / np.min(spreads) < 1.5  # roughly equal, not lopsided
+
+
+def test_ladder_centres_sit_on_the_legs_and_follow_a_transverse_field():
+    """The full manifold of a two-leg ladder with different onsite
+    energies on the two legs gives Wannier functions that are the two
+    orbitals, so the centres must sit on the legs, at the y of the
+    orbitals, although y is not a periodic direction. The returned
+    Hamiltonian then responds to a transverse electric field, an onsite
+    energy linear in y, exactly as the original one does."""
+    g = geometry.square_ribbon(2)
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_onsite(lambda r: 1.0 if r[1] > 0 else 0.0)
+    hw = h.get_wannier_hamiltonian(bands=[0, 1], nk=8, cutoff=0.0)
+
+    assert np.allclose(np.sort(hw.wannier_centres[:, 1]), np.sort(g.r[:, 1]), atol=1e-8)
+    assert np.allclose(hw.geometry.r, hw.wannier_centres)
+
+    field = lambda r: 0.2 * r[1]
+    hE, hwE = h.copy(), hw.copy()
+    hE.add_onsite(field)
+    hwE.add_onsite(field)
+    ks = [[x, 0.0, 0.0] for x in np.linspace(0.0, 1.0, 41)]
+    assert _max_band_diff(hE, hwE, [0, 1], ks, dim=1) < 1e-8

@@ -1205,6 +1205,43 @@ def _drop_padded_self_neighbours(setup_result, num_periodic):
     kmesh.wb = wb
 
 
+def _centres_with_padded_components(h, wann_centres, W_k_mesh, real_lattice):
+    """(num_wann,3) Cartesian Wannier centres, with the components along
+    the padded non-periodic directions of a 1D or 2D Hamiltonian taken
+    from the Wannier functions themselves.
+
+    The engine's centres come from the b-vector formula
+    r_n = -(1/N) sum_kb w_b b Im ln M_nn(k,b), and along a padded
+    direction the only b-vectors connect each k-point to itself with
+    M(k,b) the identity (see :func:`_drop_padded_self_neighbours`), so
+    that component is always zero, whatever the geometry. Along such a
+    direction the position is not periodic and the centre is just the
+    expectation value of the position, sum_R sum_o |c_R[o,n]|^2 r_o,
+    since a lattice translation R does not move it. By Parseval, with
+    the Wannier functions on the full box of cells of
+    :func:`_mesh_to_wannier_functions`, sum_R |c_R[o,n]|^2 is the mesh
+    average of |W_k_mesh[o,n,k]|^2, so no Fourier transform is needed.
+    The orbital positions are the Cartesian ``h.geometry.r``, repeated
+    per spin or Nambu row like :func:`_orbital_positions_frac`, and the
+    padded unit vectors are the rows of ``real_lattice`` beyond
+    ``h.dimensionality``, which ``_real_lattice`` makes orthogonal to the
+    periodic ones."""
+    dim = h.dimensionality
+    wann_centres = np.array(wann_centres, dtype=np.float64)
+    if dim >= 3:
+        return wann_centres
+    padded = np.array(real_lattice[dim:], dtype=np.float64)
+    padded /= np.linalg.norm(padded, axis=1)[:, None]
+    num_orbitals = W_k_mesh.shape[0]
+    r_sites = np.array(h.geometry.r, dtype=np.float64)
+    r_orbitals = np.repeat(r_sites, num_orbitals // r_sites.shape[0], axis=0)
+    weight = np.mean(np.abs(W_k_mesh) ** 2, axis=2) # (num_orbitals,num_wann)
+    weight /= np.sum(weight, axis=0)[None, :]
+    centroid = weight.T @ r_orbitals # (num_wann,3)
+    in_plane = wann_centres - (wann_centres @ padded.T) @ padded
+    return in_plane + (centroid @ padded.T) @ padded
+
+
 def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
         atom_symbols, atoms_cart, num_orbitals, num_periodic, hamiltonian_k,
         orbital_positions_frac, band_indices, trial_vectors, keywords):
@@ -1444,8 +1481,12 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         A new, multicell ``Hamiltonian`` subclass (see
         ``wanniertk.wannierhamiltonian.WannierHamiltonian`` -- every
         ordinary Hamiltonian method works unchanged) with ``num_wann``
-        orbitals per cell, positioned at the computed Wannier centres.
-        Its hoppings sit on the cells of the Wigner-Seitz cell of the
+        orbitals per cell, positioned at the computed Wannier centres
+        (Cartesian; along the non-periodic directions of a 1D or 2D
+        ``h`` they are the expectation value of the position in the
+        Wannier function, see :func:`_centres_with_padded_components`,
+        while ``wannier_spreads`` only hold the spread along the periodic
+        directions). Its hoppings sit on the cells of the Wigner-Seitz cell of the
         ``nk`` supercell, each divided by its degeneracy (Wannier90's
         construction, see ``_mesh_to_real_space``), so that its Bloch
         Hamiltonian is Hermitian at every k, not only on the mesh.
@@ -1697,6 +1738,10 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
                 H_k_mesh = H_k_mesh_split
                 W_k_mesh = W_k_mesh_split
                 setup_results, run_results = setup_results_split, run_results_split
+
+    # along the padded directions of a 1D or 2D Hamiltonian the engine's
+    # centres are always zero, take them from the Wannier functions
+    wann_centres = _centres_with_padded_components(h, wann_centres, W_k_mesh, real_lattice)
 
     particle_hole_perm = None
     if h.has_eh:
