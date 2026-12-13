@@ -142,8 +142,10 @@ converged again in a field of $\pm10^{-4}$.
 
 - The residual $\|(1-\chi_0V)g\|$ on the phase generator is $4\times10^{-11}$ for a loop
   tolerance of $10^{-10}$.
-- $|\chi_{nn}(q=0,\omega=0.3)|$ at $\delta=10^{-4}$ is $7\times10^{-6}$, where the charge-only
-  vertex gave 0.66.
+- $|\chi_{nn}(q=0,\omega=0.3)|$ at $\delta=10^{-4}$ is $7\times10^{-6}$. The charge-only
+  vertex with the $U$ and the temperature of the loop gives 0.66. The public call before the
+  build gave 0.42 with its defaults ($U=0$, the bare response) and 0.73 with $U=-2$ and its
+  default $T=\delta$.
 - Two sites per cell with different onsite energies, Rashba coupling, a Zeeman field in a
   generic direction, a different $U$ on each site and a complex gap: the block $(n,\mathbf S)$
   agrees with the finite difference to $9\times10^{-8}$ of 1.86. The spin-only vertex was off
@@ -169,19 +171,23 @@ At $q=0$ the bare coupling of the charge to the phase is proportional to the fre
 the kernel of the phase mode to its square. With the Lorentzian broadening the frequency is
 $\omega - i\delta$, so at $\omega=0$ the plain inverse divides a coupling of order $\delta^2$ by
 a kernel of order $\delta^2$ plus the residual of the loop. The result depends on which is
-larger. The charge response of the chain is -0.5936 for $\delta$ up to $10^{-10}$, -0.6095 at
-$10^{-7}$ and -0.0103 from $10^{-5}$ on, which is the thermal term of the degenerate pairs
-alone and the response of nothing.
+larger. On the chain without a Zeeman field (nk=100, loop tolerance $10^{-12}$) the charge
+response is -0.5936 for $\delta$ up to $10^{-10}$, about -0.61 at $10^{-7}$, a value that
+moves with the residual of the loop, -0.008 at $10^{-5}$ and -0.0103 from $10^{-3}$ on, which
+is the thermal term of the degenerate pairs alone and the response of nothing.
 
-The rule that was built: in the dressed response, at $q=0$, the entry at $\omega=0$ takes the
-bare response in its static limit, $\delta=10^{-12}$, at the temperature of the call. This is
-the rule the Mermin broadening of `chiAB.py` has at $\omega=0$. It sits in the function of one
-$q$, so the local response (`q=None`) has it too. It is not in any pole scan. Two limits of
-the rule are stated in the docstrings:
+The rule that was built: in the dressed response of a superconductor, at $q=0$ (a reciprocal
+lattice vector included), the entry at $\omega=0$ takes the bare response in its static limit,
+$\delta=10^{-12}$, at the temperature of the call. An entry counts as $\omega=0$ when
+$|\omega|<10^{-12}$, since the middle of `np.arange(-0.3,0.31,0.1)` is $5.6\times10^{-17}$.
+This is the rule the Mermin broadening of `chiAB.py` has at $\omega=0$. It sits in the
+function of one $q$, so the local response (`q=None`) has it too. It is not in any pole scan,
+and a normal state keeps the plain inverse. Two limits of the rule are stated in the
+docstrings:
 
 - A static response at small $q$ still wants $\delta$ far below $cq$, with $c$ the velocity
-  of the phase mode, as a normal metal wants it below $vq$. At $q=0.01$ the chain gives
-  -0.5939 at $\delta=10^{-9}$ and -0.2466 at $\delta=0.1$.
+  of the phase mode, as a normal metal wants it below $vq$. At $q=0.01$ the chain without the
+  field gives -0.5939 at $\delta=10^{-9}$ and -0.2466 at $\delta=0.1$.
 - $\omega=0$ is an isolated point of a frequency scan at $q=0$: at $\omega=10^{-6}$ the
   response is -0.0103.
 
@@ -201,24 +207,46 @@ finite, and the converged Hamiltonian does not say which case it is.
 
 ## The public behaviour
 
+One test, `nambuchi.is_superconducting`, decides what is special to a superconductor: the
+static rule, the $U$ and the k-mesh of the loop, and the refusals. A Nambu Hamiltonian is a
+superconductor when its largest anomalous entry is above $10^{-4}$ of its largest entry. The
+threshold has to sit above the pairing that a loop leaves in a normal state: the attractive
+chain with $U=-2$ at $T=0.8$, above the critical temperature, keeps a pairing of $2\times10^{-6}$
+at the default tolerance $10^{-5}$ of the loop. The Hamiltonian does not record the tolerance
+of its loop, so the threshold is relative to the energy scale of the Hamiltonian. The first
+build had an absolute $10^{-10}$, and `get_magnon_bands` then raised on that normal state.
+
 - `h.get_spinchi_full()` on a Nambu Hamiltonian with a recorded onsite interaction returns the
   spin block of the six-channel response, at the temperature and the occupations of the loop.
   `get_iets_ldos` and `get_qdos_iets` inherit it.
-- `h.get_densitychi_RPA()` on a Nambu Hamiltonian returns the charge block. `U=None`, the new
+- `h.get_densitychi_RPA()` on a superconductor returns the charge block. `U=None`, the new
   default, takes the recorded interaction. A $U$ that differs from the recorded one is
   refused: on the chain converged with $U=-2$ the response of $U=-1.5$ at $q=0$,
   $\omega=0.3$ is 0.83 where the answer is zero. Without a recorded interaction (a gap set by
   hand) the $U$ of the call is used; the pairing is then an external pair field and the
   response does not conserve the charge. On a normal Hamiltonian `U=None` is zero, as before.
+- For a superconductor both take the k-mesh of the loop, `h.nk`, when `nk` is not given. The
+  zero mode and the conservation hold on that mesh only. On the chain converged with the
+  defaults of the loop (nk=8), $|\chi_{nn}(q=0)|$ on the default nk=60 of the response is 0.46
+  at $\omega=0.02$ and 0.80 at $\omega=0.3$, and $1.6\times10^{-4}$ and $1.7\times10^{-5}$
+  on the mesh of the loop ($\delta=0.1$). The sum over the mesh has to be the same too: the
+  grid response of a loop of `integration="triangle"` is $3.8\times10^{-3}$ at $\omega=0.3$,
+  against $3.4\times10^{-6}$. This is stated and not repaired.
+- A Nambu Hamiltonian without a condensate behaves as it did before the build: `U=None` is no
+  interaction, the temperature is $\delta$ for the charge, `nk` is the default, an interaction
+  between sites takes the vertex of the charge alone, and the pole finders run. What changes
+  for it is that an onsite $U$ is dressed in the six channels, which is the right $zz$ and
+  $nn$ of a magnetized state. For a paramagnetic state the numbers are those of the plain
+  Hamiltonian, to $10^{-15}$.
 - The response is the one at a fixed chemical potential, the limit $q\to0$ of the response at
   finite $q$. A loop at a fixed filling gives at $q=0$
   $\chi_{ab} - \chi_{an}\chi_{nb}/\chi_{nn}$, measured to $3\times10^{-9}$. The entry points do
   not apply this formula; the docstrings and the guide state it.
-- Refused with `NotImplementedError`: `get_magnon_bands`, `get_plasmon_bands` and
-  `get_rpa_kernel_poles` on a superconducting Nambu Hamiltonian (see below), the charge
-  response of a Nambu Hamiltonian with `V1`, `V2`, `V3` or `Vr`, a recorded interaction
-  between sites, and a recorded exchange channel with an onsite part (a `Jr` that does not
-  vanish at zero distance).
+- Refused with `NotImplementedError`, for a superconductor only: `get_magnon_bands`,
+  `get_plasmon_bands` and `get_rpa_kernel_poles` (see below), the charge response with `V1`,
+  `V2`, `V3` or `Vr`, a recorded interaction between sites, and a recorded exchange channel
+  with an onsite part (a `Jr` that does not vanish at zero distance). The dressed response
+  also refuses `chitk.rpa.mode_rpa="sequential"`, which does not take projected operators.
 
 ## The vertex of a constrained loop
 
@@ -255,9 +283,10 @@ paramagnet into the bare response.
   (`magnons_tdhf.md`).
 - An onsite part of the exchange channels. The loop decouples it in rotated spin frames.
 - Half filling. The attractive Hubbard model has there a second zero mode at the zone boundary,
-  the degeneracy of the superfluid with the charge order. The dressed $nn$ at $q=1/2$ is of
-  order $10^{10}$, and the local response averages over it. It is stated in the docstring and
-  not refused.
+  the degeneracy of the superfluid with the charge order. The dressed $nn$ at $q=1/2$ is
+  limited by the residual of the loop alone, $2\times10^{11}$ at a tolerance of $10^{-11}$
+  and $2\times10^{12}$ at $10^{-12}$, and the local response averages over it. It is stated
+  in the docstring and not refused.
 - The plain normal state has the same missing coupling of the spin to the charge. It is a
   finding of `bug_audit_12.md`, "Left open by the repairs", and it is not repaired here. Until
   it is, a Nambu-doubled normal magnet and the plain one give a different $zz$ and $nn$.
@@ -266,8 +295,9 @@ paramagnet into the bare response.
 
 The bare response has $6N$ operators where the spin response had $3N$ and the charge response
 $N$. For a large cell the cost and the memory go as the number of matrix elements, 4 and 36
-times more. Measured on one $q$ with 50 frequencies: 1.9 and 5.4 times at 4 sites, 3.9 and 12.4
-to 16.5 times at 8 sites. This is above the factor 3 of the rule for accurate defaults. No
+times more. One measured pair, on a shared laptop, so the numbers move with the load: 3.9 and
+12.4 times at 8 sites, nk=40, 50 frequencies. This is above the factor 3 of the rule for
+accurate defaults. No
 keyword gives the cheaper vertex back, because it is not a cheaper version of the same number:
-at $q=0$ and a finite frequency it gives 0.66 where the answer is zero. The docstrings state
+at $q=0$ and $\omega=0.3$ it gives 0.66 where the answer is zero. The docstrings state
 the cost.

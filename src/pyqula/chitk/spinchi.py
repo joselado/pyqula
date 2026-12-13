@@ -547,15 +547,21 @@ def spinchi_full(H,RPA=True,**kwargs):
     chemical potential, with the pairing free to respond; see
     chitk.nambuchi.dressed_response for the static point q=0, w=0, the
     loop at fixed filling and the cost, 4 times the spin-only response
-    for a large cell."""
+    for a large cell. For a superconductor nk is the k-mesh of the loop
+    when it is not given, since the zero mode of the phase holds on that
+    mesh only (chitk.nambuchi.loop_kwargs)."""
     if RPA and _use_pair_basis(H): # an interaction between sites
         return _pair_route_response(H,_SPIN_OPS,_SPIN_OPS,**kwargs)
     if RPA and H.has_eh and not getattr(H,"site_spin_vertex",False):
         from . import nambuchi # charge, spin and pairing together
-        v = nambuchi.recorded_interaction(H)
-        if v is not None: # at the T and the occupations of the loop
+        # a normal state whose interaction this vertex cannot carry
+        # keeps the spin vertex below, a superconductor is refused
+        v = nambuchi.recorded_interaction(H,
+                refuse=nambuchi.is_superconducting(H))
+        if v is not None: # at the T, the occupations and, for a
+            # superconductor, the k-mesh of the loop
             return nambuchi.dressed_response(H,v,"spin",
-                    **_site_route_kwargs(H,kwargs))
+                    **nambuchi.loop_kwargs(H,kwargs))
     Ss = _full_spin_operators(H)
     U = _full_spin_U(H) if RPA else None
     # the dressed response takes the T of the mean-field loop, the bare

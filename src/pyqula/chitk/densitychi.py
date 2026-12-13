@@ -72,42 +72,47 @@ def _density_v(h,V1=0.,V2=0.,V3=0.,U=0.,Vr=None,nd=None,rcut=None):
     return v
 
 
-def _refuse_nambu_bonds(h,V1,V2,V3,Vr):
-    """Raise for an interaction between sites on a Nambu Hamiltonian"""
-    if not h.has_eh: return
-    if V1!=0. or V2!=0. or V3!=0. or Vr is not None:
-        raise NotImplementedError("the density RPA of a Nambu Hamiltonian "
-                "with an interaction between sites (V1, V2, V3 or Vr) is "
-                "not implemented: the mean-field loop decouples a bond in "
-                "the Fock and in the pairing channel too, and the vertex "
-                "of the site basis has no place for them. It takes an "
-                "onsite U")
-
-
 def _nambu_densitychi(h,V1,V2,V3,U,Vr,**kwargs):
     """The dressed charge response of a Nambu Hamiltonian, the charge block
-    of chitk.nambuchi.dressed_response, see densitychi_RPA"""
+    of chitk.nambuchi.dressed_response, see densitychi_RPA. Returns None
+    for the one case that keeps the vertex of the charge alone, a normal
+    state with an interaction between sites"""
     from . import nambuchi
-    from .spinchi import _site_route_kwargs
-    _refuse_nambu_bonds(h,V1,V2,V3,Vr)
-    v = nambuchi.recorded_interaction(h) # what the loop decoupled, or None
+    sc = nambuchi.is_superconducting(h) # a condensate, or a normal state
+    bonds = [name for (name,x) in (("V1",V1),("V2",V2),("V3",V3))
+            if np.any(np.asarray(x)!=0.)]
+    if Vr is not None: bonds.append("Vr")
+    if len(bonds)>0:
+        if not sc: return None # the charge-only vertex, as it always was
+        raise NotImplementedError("the density RPA of a superconducting "
+                "Nambu Hamiltonian with an interaction between sites, got "
+                +", ".join(bonds)+", is not implemented: the mean-field "
+                "loop decouples a bond in the Fock and in the pairing "
+                "channel too, and the vertex of the site basis has no "
+                "place for them. It takes an onsite U")
+    v = None
+    if sc: v = nambuchi.recorded_interaction(h) # what the loop decoupled
     if U is not None: # the U of the call
         from ..scftk.spinspin import _build_density_v
         vU = np.array(_build_density_v(h,U=U)[(0,0,0)])
         if v is not None and not np.allclose(nambuchi.hfb_vertex(h,vU),
                 nambuchi.hfb_vertex(h,v),rtol=1e-8,atol=1e-10):
-            raise ValueError("the U of the call, "+str(U)+", is not the "
-                    "interaction of the mean field this Nambu Hamiltonian "
-                    "comes from. The dressed charge response conserves the "
-                    "charge only with the interaction that made the "
-                    "pairing; leave U out to take the recorded one")
+            raise ValueError("the U of the call is not the interaction of "
+                    "the mean field this superconducting Nambu Hamiltonian "
+                    "comes from (the vertices of the two differ by "
+                    +str(float(np.max(np.abs(nambuchi.hfb_vertex(h,vU)
+                    -nambuchi.hfb_vertex(h,v)))))+"). The dressed charge "
+                    "response conserves the charge only with the "
+                    "interaction that made the pairing; leave U out to "
+                    "take the recorded one")
         v = vU
     if v is None or np.max(np.abs(v))==0.: # nothing to dress with
         from .rpa import chi_AB_RPA
         return chi_AB_RPA(h,V=None,**kwargs)
-    # at the temperature and the occupations of the loop, as the spin
-    return nambuchi.dressed_response(h,v,"charge",
-            **_site_route_kwargs(h,kwargs))
+    # a superconductor at the temperature, the occupations and the k-mesh
+    # of its loop; a normal state at T=delta and the default nk, as before
+    if sc: kwargs = nambuchi.loop_kwargs(h,kwargs)
+    return nambuchi.dressed_response(h,v,"charge",**kwargs)
 
 
 def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
@@ -126,16 +131,27 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
     state instead). rcut is the range of Vr, as in Vinteraction. U=None is
     no onsite interaction.
 
-    A Nambu Hamiltonian is different. Its charge response is dressed
-    together with the spin and the pairing (six channels per site,
-    chitk.nambuchi.dressed_response, which has the details and the cost,
-    up to 36 times the charge-only response for a large cell), and the
-    N x N charge block is returned. That response conserves the charge,
-    it vanishes at q=0 and any finite frequency and has the phase mode,
-    when the interaction is the one that made the pairing. So:
+    A Nambu Hamiltonian is different. With an onsite U its charge
+    response is dressed together with the spin and the pairing (six
+    channels per site, chitk.nambuchi.dressed_response, which has the
+    details and the cost, up to 36 times the charge-only response for a
+    large cell), and the N x N charge block is returned.
+
+    For a superconductor (chitk.nambuchi.is_superconducting) that response
+    conserves the charge, it vanishes at q=0 and any finite frequency and
+    has the phase mode, when the interaction, the temperature and the
+    k-mesh are those of the loop that made the pairing. So there:
      - U=None takes the onsite interaction recorded by the mean-field
-       loop of h, at the temperature of that loop, and gives the bare
-       response when there is none
+       loop of h, and gives the bare response when there is none
+     - T=None is the temperature of the loop, and nk the k-mesh of the
+       loop when it is not given (chitk.nambuchi.loop_kwargs). The
+       conservation holds on that mesh only: on the attractive chain
+       (U=-2, onsite 0.4) converged with the defaults of the loop
+       (nk=8), the response at q=0 on the default nk=60 of chiAB is 0.46
+       at w=0.02 and 0.80 at w=0.3, and 1.6e-4 and 1.7e-5 on the nk of
+       the loop (delta=0.1). It also needs
+       the grid sum of a loop of integration="ed": the grid response of
+       a loop of integration="triangle" is 3.8e-3 at w=0.3, against 3.4e-6
      - a U that is not the recorded one is refused (on a chain converged
        with U=-2, the response of U=-1.5 at q=0, w=0.3 is 0.83 where the
        answer is zero)
@@ -143,9 +159,17 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
        U of the call is used. The pairing is then an external pair field,
        which does not conserve the charge, and neither does the response
      - V1, V2, V3 and Vr are refused: the loop decouples a bond in the
-       Fock and in the pairing channel, which the site basis cannot carry"""
+       Fock and in the pairing channel, which the site basis cannot carry
+
+    A Nambu Hamiltonian without a condensate is a normal state and
+    behaves as one: U=None is no onsite interaction, T=None is T=delta,
+    nk is the default, and V1, V2, V3 and Vr take the vertex of the charge
+    alone. Its onsite U is still dressed in the six channels, which adds
+    the coupling of the charge to the spin of a magnetized state that the
+    plain normal state lacks (future_development/bug_audit_12.md)."""
     if h.has_eh: # charge, spin and pairing dressed together
-        return _nambu_densitychi(h,V1,V2,V3,U,Vr,**kwargs)
+        out = _nambu_densitychi(h,V1,V2,V3,U,Vr,**kwargs)
+        if out is not None: return out
     if U is None: U = 0.
     from .rpa import chi_AB_RPA
     h1 = h.get_multicell().get_dense()
@@ -174,16 +198,15 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
     is the range of Vr, as in Vinteraction. A superconducting Nambu
     Hamiltonian is refused (chitk.nambuchi.refuse_pole_scan): the kernel
     of the charge alone has no vertex for the pairing and misses the
-    phase mode. A Nambu Hamiltonian without pairing takes the kernel of
-    the charge alone with an onsite U, not the six channels of
-    densitychi_RPA, and refuses V1, V2, V3 and Vr as densitychi_RPA
-    does."""
+    phase mode. A Nambu Hamiltonian without a condensate takes the kernel
+    of the charge alone, as a normal Hamiltonian, and not the six channels
+    that densitychi_RPA takes for its onsite U. U=None is no onsite
+    interaction on every Hamiltonian here."""
     from .rpa import rpa_kernel_poles
     from .spinchi import _map_over_q, _path_kwargs
     from .nambuchi import refuse_pole_scan
     refuse_pole_scan(h,"the scan of the plasmon bands")
-    _refuse_nambu_bonds(h,V1,V2,V3,Vr) # as densitychi_RPA
-    if U is None: U = 0.
+    if U is None: U = 0. # also on a Nambu Hamiltonian
     h1 = h.get_multicell().get_dense()
     v = _density_v(h1,V1,V2,V3,U,Vr,rcut=rcut)
     from ..klist import get_qpath

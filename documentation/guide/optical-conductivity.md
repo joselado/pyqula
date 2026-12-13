@@ -153,7 +153,7 @@ are five families, one default each:
 | Family | Methods | `T` when not given |
 |---|---|---|
 | Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, `h.get_densitychi_RPA()`, and the spin responses below with `RPA=False` | `delta` |
-| Spin responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()` | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
+| Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` for a superconductor | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
 | Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$ |
 | Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
 | Ground-state expectation values | `h.get_density_matrix()`, `h.get_filling()`, `h.get_vev()`, `h.get_magnetization()` | the temperature of the mean-field calculation that gave `h`, and almost zero for any other `h` |
@@ -195,8 +195,9 @@ the energies. Without the RPA, `RPA=False`, the response uses $T=\delta$.
 The Fermi-surface quantities have no broadening to follow, so they share one
 value. A mesh resolves them when its energy spacing is below $T$: for a lower
 temperature, increase `nk` with it. The Fermi-sea quantities have an exact
-limit at $T=0$, the step. Apart from the dressed spin responses, the
-response routines do not read the temperature of a mean-field calculation.
+limit at $T=0$, the step. Apart from the dressed spin responses, and the
+dressed charge response of a superconductor, the response routines do not
+read the temperature of a mean-field calculation.
 For a converged `h2`, `h2.get_magnetization()` is at the temperature of the self-consistent loop,
 while `h2.get_optical_conductivity()` is at `T=delta`, unless you pass `T`.
 

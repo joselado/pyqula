@@ -838,7 +838,8 @@ the RPA with the Hubbard $U$ of a mean-field Hamiltonian. See
 Optional arguments:
 
 - q=None, energies, delta, nk, RPA=True, T=None, chi_prec=None: as in
-  `h.get_spinchi_ladder()`
+  `h.get_spinchi_ladder()`. For a superconductor `nk` is the k-mesh of the
+  mean-field calculation when it is not given
 
 Returns `(energies,chi)`, with `chi` one $3N\times3N$ matrix per frequency
 for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. For a Nambu
@@ -1052,18 +1053,20 @@ Optional arguments:
 
 - V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: the interaction, as in
   `h.get_mean_field_hamiltonian()`. `U=None` is no onsite interaction; for
-  a Nambu Hamiltonian it is the $U$ of the mean-field calculation
+  a superconductor it is the $U$ of the mean-field calculation
 - rcut=None: range of `Vr`, every pair of sites closer than `rcut`, a site
   with itself included; `None` means 5 in a periodic system and all pairs in
   a finite one
-- q=None, energies, delta, nk: as in `h.get_chi()`
+- q=None, energies, delta, nk: as in `h.get_chi()`. For a superconductor
+  `nk` is the k-mesh of the mean-field calculation when it is not given
 
 Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
-for $N$ sites. For a Nambu Hamiltonian the charge is dressed together with
-the spin and the onsite pairing, six operators per site, at the temperature
-of the mean-field calculation, and the charge block is returned (see
+for $N$ sites. For a Nambu Hamiltonian an onsite $U$ dresses the charge
+together with the spin and the onsite pairing, six operators per site, and
+the charge block is returned (see
 [Spin response and magnons](spin-response.md#charge-and-spin-response-of-a-superconductor)).
-This response conserves the charge. There a `U` different from the one of
+For a superconductor this response is at the temperature of the mean-field
+calculation and conserves the charge. There a `U` different from the one of
 the mean-field calculation raises `ValueError`, and `V1`, `V2`, `V3` or
 `Vr` raise `NotImplementedError`.
 
@@ -1073,7 +1076,8 @@ q-path. The charge analog of `h.get_magnon_bands()`.
 
 Optional arguments:
 
-- V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: as in `h.get_densitychi_RPA()`
+- V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: the interaction, as in
+  `h.get_mean_field_hamiltonian()`. `U=None` is no onsite interaction
 - qpath=None, nq=None, energies, delta, nk: as in `h.get_magnon_bands()`
 
 Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`. A superconducting

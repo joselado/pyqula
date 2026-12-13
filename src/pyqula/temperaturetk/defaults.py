@@ -13,7 +13,7 @@ of documentation/guide/optical-conductivity.md):
   pairs of a susceptibility, are weighted by -df/dE, which is zero on every
   point of a k-mesh at T=0. T=delta resolves it on the same mesh that
   resolves the broadening. Resolved by kubo_temperature. Two exceptions:
-  the spin responses dressed on a mean field (the family below), whose
+  the responses dressed on a mean field (the family below), whose
   Goldstone zero needs the occupations the mean field was converged
   with, and the dc conductivity of kpmkubo with mode="singleshot", a
   formula at T=0.
@@ -37,6 +37,11 @@ of documentation/guide/optical-conductivity.md):
   on the routes of chitk/spinchi.py). The
   bare responses (RPA=False, get_chi) and the bond-only spinon saddle
   (h.site_spin_vertex) keep T=delta. Resolved by mean_field_temperature.
+  The charge response get_densitychi_RPA is in this family for a
+  superconducting Nambu Hamiltonian only (chitk/nambuchi.py): its
+  charge, spin and pairing are dressed together, and the zero mode of
+  the phase needs the occupations of the loop. On every other
+  Hamiltonian it is in the Kubo family, T=delta.
 - The density-matrix family (get_density_matrix, get_filling, get_vev,
   get_magnetization) reads h.temperature, the temperature the mean field
   was converged at. That rule lives in densitymatrix.default_smearing,

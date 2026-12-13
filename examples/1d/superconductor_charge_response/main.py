@@ -18,13 +18,13 @@ h = g.get_hamiltonian(has_spin=True)
 h.add_onsite(0.4) # away from half filling
 h.setup_nambu_spinor() # Nambu basis
 # fermi=0. keeps the chemical potential fixed, as the response does
-h = h.get_mean_field_hamiltonian(U=-2.0,mf="swave",nk=100,T=0.02,
+h = h.get_mean_field_hamiltonian(U=-2.0,mf="swave",nk=60,T=0.02,
                                  fermi=0.,tol=1e-8)
 print("Gap of the superconductor",h.get_gap())
 
 # static response at q=0, the compressibility dn/dmu, and the same at a
 # finite frequency, where the conserved charge cannot respond
-(es,chi) = h.get_densitychi_RPA(q=[0.,0.,0.],energies=[0.,0.3],nk=100,
+(es,chi) = h.get_densitychi_RPA(q=[0.,0.,0.],energies=[0.,0.3],
                                 delta=1e-3)
 print("Static charge response at q=0",chi[0][0,0].real)
 print("Charge response at q=0, w=0.3",abs(chi[1][0,0]))
@@ -34,7 +34,7 @@ es = np.linspace(0.,0.6,61) # frequencies below the gap
 qs = [0.01,0.02,0.04] # momentum transfers, in units of 2 pi/a
 import matplotlib.pyplot as plt
 for q in qs:
-    (es,chi) = h.get_densitychi_RPA(q=[q,0.,0.],energies=es,nk=100,
+    (es,chi) = h.get_densitychi_RPA(q=[q,0.,0.],energies=es,
                                     delta=5e-3)
     c = chi[:,0,0].imag
     print("q =",q,"phase mode at w =",es[np.argmax(c)])

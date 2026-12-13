@@ -962,7 +962,7 @@ changed by a small amount gives, with the pairing converged again. The bare
 response of the same state is $-0.370$. `chin[1]`, at $\omega=0.3$, is
 $3\times10^{-6}$: the total charge is conserved, so at $q=0$ the charge
 cannot respond at a finite frequency. The pairing channels are what makes
-this true. A response dressed in the charge alone gives $0.69$ there.
+this true. A response dressed in the charge alone gives $0.685$ there.
 `chis[0]` is a $3\times3$ matrix with $-0.0115$ on the diagonal, the same for
 the three directions. It is small because the gap leaves few quasiparticles
 at this temperature.
@@ -977,6 +977,8 @@ pairing at finite $q$. The same two calls account for this.
 - U: `h.get_densitychi_RPA()` takes the $U$ of the mean-field calculation
   when `U` is not given, and raises `ValueError` for a different one
 - T: the temperature is the one of the mean-field calculation
+- nk: the k-mesh of the mean-field calculation when `nk` is not given. The
+  charge is conserved only on that k-mesh
 - fermi=0.: the response is at a fixed chemical potential. A calculation at a
   fixed filling gives at $q=0$
   $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ instead
@@ -987,11 +989,17 @@ pairing at finite $q$. The same two calls account for this.
   order has the energy of the superconductor, and the charge response at the
   zone boundary diverges
 - V1, V2, V3, Vr: an interaction between sites raises `NotImplementedError`
-  for a Nambu Hamiltonian
+  for a superconductor
 
+The mean-field calculation and the response must also sum over the k-mesh
+in the same way. A calculation with `integration="triangle"` is not
+conserved by the default sum of the response: there the charge response at
+$q=0$ and $\omega=0.3$ is $4\times10^{-3}$ instead of $3\times10^{-6}$.
 A pairing added by hand with `h.add_swave()` is an external field and not
 the mean field of $U$. Then the $U$ given to `h.get_densitychi_RPA()` is
-used, and the response does not conserve the charge.
+used, and the response does not conserve the charge. A Nambu Hamiltonian
+without pairing is a normal state: `U`, `T` and `nk` have their usual
+defaults, and an interaction between sites is accepted.
 `h.get_magnon_bands()`, `h.get_plasmon_bands()` and
 `h.get_rpa_kernel_poles()` raise `NotImplementedError` for a superconductor.
 Scan the frequency of the two response functions to find its collective

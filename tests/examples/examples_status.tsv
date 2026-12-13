@@ -116,7 +116,7 @@ slow	5.4	1d/spin_stiffness
 run	1.9	1d/spiral_bands	
 run	2.6	1d/square_ribbon_dwave	
 run	2.1	1d/strained_ribbon	
-run	4.6	1d/superconductor_charge_response	
+run	4.7	1d/superconductor_charge_response	
 run	4.1	1d/surface_kdos	
 run	1.6	1d/topological_heavy_fermion	
 slow	30.1	1d/topological_magnons	over the timeout of the measurement

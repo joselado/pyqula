@@ -42,8 +42,9 @@ _BLOCKS = {"charge":(0,1),"spin":(1,4)} # block -> its range of channels
 # the broadening of the bare response in its static limit, see _dressed_q
 STATIC_DELTA = 1e-12
 
-# a Nambu Hamiltonian with an anomalous block above this is a superconductor
-PAIRING_TOL = 1e-10
+# a Nambu Hamiltonian is a superconductor when its largest anomalous entry
+# is above this fraction of its largest entry, see is_superconducting
+PAIRING_TOL = 1e-4
 
 
 def get_block_names():
@@ -133,9 +134,12 @@ def hfb_vertex(h,v):
     return out
 
 
-def recorded_interaction(h):
+def recorded_interaction(h,refuse=True):
     """The onsite interaction that the mean-field loop of h decoupled, as
     the 2N x 2N matrix hfb_vertex takes, or None when h carries none.
+    With refuse=False an interaction this vertex cannot carry gives None
+    too, for the callers that fall back to the vertex of one channel on a
+    normal state.
 
     The loop of integration="ed" (scftk.spinspin.VJinteraction) keeps the
     density-density part of a Nambu Hamiltonian in h.Vchannels["d"], and
@@ -148,6 +152,7 @@ def recorded_interaction(h):
     from ..bsetk.interaction import V2dict
     if len(_interaction_matrices(h))==0: return None
     if not _is_site_local(h):
+        if not refuse: return None
         raise NotImplementedError("the dressed response of a Nambu "
                 "Hamiltonian whose interaction couples different sites is "
                 "not implemented: the mean-field loop decouples a bond in "
@@ -163,6 +168,7 @@ def recorded_interaction(h):
         for name in ("x","y","z"):
             if ch.get(name,None) is None: continue
             if np.max(np.abs(onsite(ch[name])))>1e-12:
+                if not refuse: return None
                 raise NotImplementedError("the dressed response of a Nambu "
                         "Hamiltonian with an onsite part in the exchange "
                         "channel '"+name+"' of its mean field (a Jr that "
@@ -177,11 +183,31 @@ def recorded_interaction(h):
 
 
 def is_superconducting(h):
-    """True for a Nambu Hamiltonian with a pairing, an anomalous block above
-    PAIRING_TOL (scftk.superscf.pairing_amplitude)"""
+    """True for a Nambu Hamiltonian with a condensate: its largest
+    anomalous entry (scftk.superscf.pairing_amplitude) is above PAIRING_TOL
+    times its largest entry, onsite energies and hoppings included.
+
+    This one test decides everything that is special to a superconductor
+    here: the static rule at q=0, the k-mesh and the U of the loop, and the
+    refusals of dressed_response, chitk.densitychi and refuse_pole_scan. A
+    Nambu Hamiltonian that fails it is treated as a normal state.
+
+    The threshold has to sit above the pairing that a loop leaves in a
+    normal state. A loop above the critical temperature does not end at
+    zero pairing but at the residual of its tolerance: the attractive
+    chain with U=-2 at T=0.8 keeps about 2e-6 at the default tol=1e-5.
+    The Hamiltonian does not record the tolerance of its loop, so the
+    threshold is relative to the energy scale of the Hamiltonian, 1e-4 of
+    its largest entry, about 50 times that residual. A condensate below
+    it, a state so close to the critical temperature that its pairing is
+    under 1e-4 of the hopping, is treated as normal."""
     if not h.has_eh: return False
     from ..scftk.superscf import pairing_amplitude
-    return pairing_amplitude(h.get_multicell())>PAIRING_TOL
+    scale = 0.
+    for m in h.get_dict().values():
+        m = abs(m)
+        scale = max(scale,float(m.max()))
+    return pairing_amplitude(h)>PAIRING_TOL*scale
 
 
 def refuse_pole_scan(h,what):
@@ -197,7 +223,7 @@ def refuse_pole_scan(h,what):
     from ..scftk.superscf import pairing_amplitude
     raise NotImplementedError(str(what)+" is not implemented for a "
             "superconducting Nambu Hamiltonian (pairing amplitude "
-            +str(pairing_amplitude(h.get_multicell()))+"): its collective "
+            +str(pairing_amplitude(h))+"): its collective "
             "modes are the zeros of one kernel that couples the charge, "
             "the spin and the pairing on every site, and a kernel of the "
             "spin or of the charge alone misses the phase mode. The "
@@ -206,36 +232,64 @@ def refuse_pole_scan(h,what):
             "state, remove the Nambu spinor with h.remove_nambu()")
 
 
-def _dressed_q(h,V,pAs,q,**kwargs):
+def loop_kwargs(h,kwargs):
+    """The keyword arguments of a dressed response of a Nambu Hamiltonian:
+    the temperature and the occupations of its mean-field loop
+    (chitk.spinchi._site_route_kwargs), and for a superconductor
+    (is_superconducting) the k-mesh of the loop too, h.nk, when nk is not
+    given and the loop recorded it. The zero mode of the phase and the
+    conservation of the charge hold on the mesh the pairing was converged
+    on and not on another one, see dressed_response. A normal state keeps
+    the default nk, as its response always had"""
+    from .spinchi import _site_route_kwargs
+    out = _site_route_kwargs(h,kwargs)
+    if "nk" not in out and getattr(h,"nk",None) is not None \
+            and is_superconducting(h):
+        out = dict(out,nk=h.nk)
+    return out
+
+
+def _dressed_q(h,V,pAs,q,static_rule=True,**kwargs):
     """The dressed response of the 6N channel operators at one q,
     (energies, one 6N x 6N matrix per energy), through
     chitk.rpa.chi_ops_RPA.
 
-    At q=0 (a reciprocal lattice vector included) the entry at w=0 takes
-    the bare response in its static limit, delta=STATIC_DELTA, at the
-    temperature of the call. The reason is that
-    at q=0 the bare coupling of the charge to the phase of the pairing is
-    proportional to the frequency, and the kernel of the phase mode to its
-    square, a zero mode. With the Lorentzian broadening the frequency is
-    w - i delta, so at w=0 the plain inverse divides a coupling of order
-    delta^2 by a kernel of order delta^2 plus the residual of the loop,
-    and returns a number that depends on which is larger: on the
-    attractive chain of tests/chi/test_nambu_response.py the charge
-    response is -0.5936, the derivative of the loop, for delta up to
-    1e-10, -0.6095 at 1e-7 and -0.0103 from 1e-5 on, the thermal term of
-    the degenerate pairs alone. In the static limit the coupling vanishes
-    and the inverse is the derivative of the loop (the form the Mermin
-    broadening of chitk.chiAB has at w=0). The block of the phase itself
-    is then of order one over the residual of the loop, which is the
-    answer: the uniform static phase response of a superconductor is
-    infinite."""
+    With static_rule, which dressed_response sets for a superconductor
+    (is_superconducting), at q=0 (a reciprocal lattice vector included)
+    the entry at w=0 (abs(w) below STATIC_DELTA, so that the middle of
+    np.arange(-0.3,0.31,0.1), 5.6e-17, counts) takes the bare response in
+    its static limit, delta=STATIC_DELTA, at the temperature of the call.
+    The reason is that at q=0 the bare coupling of the charge to the phase
+    of the pairing is proportional to the frequency, and the kernel of the
+    phase mode to its square, a zero mode. With the Lorentzian broadening
+    the frequency is w - i delta, so at w=0 the plain inverse divides the
+    square of a coupling of order delta by a kernel of order delta^2 plus
+    the residual of the loop, and returns a number that depends on which
+    is larger. On the attractive chain without a Zeeman field (U=-2,
+    onsite 0.4, T=0.1, nk=100, loop tol=1e-12) the plain inverse gives the
+    charge response -0.5936, the derivative of the loop, for delta up to
+    1e-10, about -0.61 at 1e-7 (a value that moves with the residual of
+    the loop), -0.008 at 1e-5 and -0.0103 from 1e-3 on, the thermal term
+    of the degenerate pairs alone. In the static limit the coupling
+    vanishes and the inverse is the derivative of the loop (the form the
+    Mermin broadening of chitk.chiAB has at w=0). The block of the phase
+    itself is then of order one over the residual of the loop, which is
+    the answer: the uniform static phase response of a superconductor is
+    infinite. A normal state has no such zero mode and keeps the plain
+    inverse at every frequency."""
+    from . import rpa
     from .rpa import chi_ops_RPA
     from .chiAB import _q_vector
+    if rpa.mode_rpa!="vectorized":
+        raise NotImplementedError("the dressed response of a Nambu "
+                "Hamiltonian is built with the projected operators of its "
+                "six channels, which only chitk.rpa.mode_rpa='vectorized' "
+                "takes, got mode_rpa='"+str(rpa.mode_rpa)+"'")
     (es,chi) = chi_ops_RPA(h,pAs=pAs,pBs=pAs,V=V,q=q,**kwargs)
     es,chi = np.asarray(es),np.array(chi)
-    static = es==0.
+    static = np.abs(es)<STATIC_DELTA
     qv = _q_vector(q)
-    if np.any(static) and not np.any(qv-np.round(qv)): # q=0, modulo G
+    if static_rule and np.any(static) and not np.any(qv-np.round(qv)):
         T = kubo_temperature(kwargs.get("T",None),kwargs.get("delta",0.1))
         kw = dict(kwargs,energies=np.array([0.]),delta=STATIC_DELTA,T=T)
         chi[static] = chi_ops_RPA(h,pAs=pAs,pBs=pAs,V=V,q=q,**kw)[1][0]
@@ -256,19 +310,33 @@ def dressed_response(h,v,block,q=None,**kwargs):
     - It is the response at fixed chemical potential, the limit q -> 0 of
       the response at finite q. A loop that holds the filling gives at q=0
       chi_ab - chi_an chi_nb / chi_nn instead.
-    - At q=0 the entry at w=0 is the static response, see _dressed_q. It is
-      an isolated point of a frequency scan at q=0: on the attractive chain
-      the charge response is -0.5936 at w=0 and -0.0103 at w=1e-6
-      (delta=1e-2), since at any finite frequency the charge is conserved.
+    - For a superconductor (is_superconducting) the entry at w=0 of q=0
+      is the static response, see _dressed_q. It is an isolated point of a
+      frequency scan at q=0: on the attractive chain without a Zeeman
+      field (U=-2, onsite 0.4, T=0.1) the charge response is -0.5936 at
+      w=0 and -0.0103 at w=1e-6 (delta=1e-2), since at any finite
+      frequency the charge is conserved.
     - A static response at small q still wants a delta far below c q, with
       c the velocity of the phase mode, as a normal metal wants it below
       v q: at q=0.01 the same chain gives -0.5939 at delta=1e-9 and
       -0.2466 at delta=0.1.
+    - The zero mode and the conservation of the charge hold on the k-mesh
+      of the loop, and with the grid sum for a loop of integration="ed".
+      The callers chitk.spinchi.spinchi_full and
+      chitk.densitychi.densitychi_RPA take the nk of the loop for a
+      superconductor when nk is not given (loop_kwargs); this function
+      takes the nk it is given. On the same chain converged with the
+      defaults of the loop (nk=8), the charge response at q=0 on the
+      default nk=60 of chiAB is 0.46 at w=0.02 and 0.80 at w=0.3, and
+      1.6e-4 and 1.7e-5 on the nk of the loop (delta=0.1). A loop of
+      integration="triangle" is not conserved by the grid response:
+      3.8e-3 at w=0.3 against 3.4e-6.
     - With q=None, the local response, every q of the mesh is dressed on
       its own. At half filling the attractive Hubbard model has a second
       zero mode at the zone boundary, the degeneracy of the superfluid
-      with the charge order, and the dressed charge response at q=1/2 is
-      of order 1e10 there, which the local response then averages over.
+      with the charge order. The dressed charge response at q=1/2 is then
+      limited by the residual of the loop alone (2e11 at tol=1e-11, 2e12
+      at tol=1e-12), and the local response averages over it.
     - The vertex is the one of the full decoupling of v. For a loop that
       was constrained, or run with compute_anomalous=False, this is the
       response of the full functional at that state: a normal state held
@@ -277,8 +345,10 @@ def dressed_response(h,v,block,q=None,**kwargs):
       loop that keeps no anomalous term.
     - The bare response has 6N operators instead of the 3N of the spin and
       the N of the charge, so for a large cell it costs 4 and 36 times
-      more (3.9 and 12.4 times at 8 sites, nk=40, 50 frequencies), and the
-      result takes that much more memory before the block is cut."""
+      more, the ratio of the numbers of matrix elements, and the result
+      takes that much more memory before the block is cut. One measured
+      pair, on a shared laptop: 3.9 and 12.4 times at 8 sites, nk=40, 50
+      frequencies."""
     from .. import keywords
     from .rpa import _local_rpa_response
     block = keywords.canonical(block,_BLOCKS)
@@ -288,10 +358,11 @@ def dressed_response(h,v,block,q=None,**kwargs):
                 +str(get_block_names()))
     pAs = channel_projectors(h)
     V = hfb_vertex(h,v)
+    rule = is_superconducting(h) # the static rule, for a condensate only
     if q is None: # the local response, each q dressed on its own
-        (es,chi) = _local_rpa_response(h,
-                lambda qi,**kw: _dressed_q(h,V,pAs,qi,**kw),**kwargs)
-    else: (es,chi) = _dressed_q(h,V,pAs,q,**kwargs)
+        (es,chi) = _local_rpa_response(h,lambda qi,**kw: _dressed_q(h,V,
+                pAs,qi,static_rule=rule,**kw),**kwargs)
+    else: (es,chi) = _dressed_q(h,V,pAs,q,static_rule=rule,**kwargs)
     n = len(h.geometry.r)
     (a,b) = _BLOCKS[block]
     return es,np.array(chi)[:,a*n:b*n,a*n:b*n]

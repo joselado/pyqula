@@ -86,10 +86,12 @@ B0 = np.array([0.06,0.09,0.08])
 EDIR = np.array([0.3,-0.5,0.8])/np.linalg.norm([0.3,-0.5,0.8])
 
 
-def _attractive(mu=0.,b=B0,ncell=1,field=None):
+def _attractive(mu=0.,b=B0,ncell=1,field=None,inequivalent=False):
     """Self-consistent s-wave state of the chain with U<0, onsite 0.4 + mu
     and the Zeeman field b; field is a matrix added to the Nambu
-    Hamiltonian before the loop.
+    Hamiltonian before the loop. With inequivalent, the two sites of the
+    doubled cell have different onsite energies, 0.3 and 0.5, and a
+    different U, -2.4 and -1.8.
 
     fermi=0. holds the chemical potential, which is the ensemble of a
     response function: it is the limit q -> 0 of the response at finite q.
@@ -99,17 +101,19 @@ def _attractive(mu=0.,b=B0,ncell=1,field=None):
     g = geometry.chain()
     if ncell>1: g = g.get_supercell(ncell)
     h = g.get_hamiltonian(has_spin=True)
-    h.add_onsite(0.4+mu)
+    x0 = np.mean(g.r[:,0]) # between the two sites of the doubled cell
+    def side(r): return np.sign(r[0]-x0) if inequivalent else 0.
+    h.add_onsite(lambda r: 0.4+mu+0.1*side(r))
     h.add_exchange(list(b))
     h.setup_nambu_spinor()
     if field is not None: h.intra = h.intra + field
-    return h.get_mean_field_hamiltonian(U=U,mf="swave",nk=NKS//ncell,T=TS,
-            tol=1e-10,fermi=0.)
+    return h.get_mean_field_hamiltonian(U=lambda r: U+0.3*side(r),
+            mf="swave",nk=NKS//ncell,T=TS,tol=1e-10,fermi=0.)
 
 
 @functools.lru_cache(maxsize=None)
-def _attractive_state(ncell=1):
-    return _attractive(ncell=ncell)
+def _attractive_state(ncell=1,inequivalent=False):
+    return _attractive(ncell=ncell,inequivalent=inequivalent)
 
 
 def _site_observables(h,i):
@@ -139,23 +143,36 @@ def test_dressed_responses_are_the_mean_field_derivatives():
     """The dressed charge and spin responses of a magnetized s-wave
     superconductor at q=0, w=0 equal the derivatives of the self-consistent
     density and magnetization, with the pairing free to respond. The
-    charge needs the vertex of the pairing (a vertex of the charge alone
-    is off by 1e-2 here), and the spin needs the charge and the pairing (a
-    vertex of the spin alone is off by 6e-2). The calls pass neither U nor
-    T: both are those of the loop"""
+    charge needs the vertex of the pairing, and the spin needs the charge
+    and the pairing. The cell has two sites with different onsite energies
+    and a different U, and the field acts on one site, so the vertex of
+    each site has to sit on that site. The calls pass neither U, T nor nk:
+    the three are those of the loop"""
     dv = 1e-4
-    h = _attractive_state()
-    ops = _site_observables(h,0)
-    n = [_observe(_attractive(mu=s*dv),ops) for s in (1.,-1.)]
-    dndv = (n[0][0]-n[1][0])/(2*dv) # the field is the onsite energy
-    m = [_observe(_attractive(b=B0+s*dv*EDIR),ops) for s in (1.,-1.)]
-    dmdb = (m[0][1:]-m[1][1:])/(2*2*dv) # add_exchange(b) adds 2 b.S
-    kw = dict(q=[0.],energies=[0.],nk=NKS,delta=1e-9)
+    h = _attractive_state(ncell=2,inequivalent=True)
+    assert h.nk == NKS//2 # the mesh the response has to take
+    ops = _site_observables(h,0) + _site_observables(h,1) # n, S of 0, of 1
+    proj = [np.array(algebra.todense(operators.index(h,n=[i]).get_matrix()))
+            for i in (0,1)]
+    sig = sum([e*_matrix(h,name) for (e,name) in zip(EDIR,("sx","sy","sz"))])
+    # a potential on site 0, and a Zeeman field on the spin of site 1
+    fields = [proj[0]@_matrix(h,"tauz"),proj[1]@sig/2.]
+    fd = []
+    for f in fields:
+        o = [_observe(_attractive(ncell=2,inequivalent=True,field=s*dv*f),
+                ops) for s in (1.,-1.)]
+        fd.append((o[0]-o[1])/(2*dv))
+    dn = fd[0][[0,4]] # the charge of the two sites to the potential
+    dm = np.array([fd[1][1:4],fd[1][5:8]]) # their spin to the field
+    kw = dict(q=[0.],energies=[0.],delta=1e-9)
     (_,chin) = h.get_densitychi_RPA(**kw)
     (_,chis) = h.get_spinchi_full(**kw)
-    assert dndv < -0.1 and np.linalg.norm(dmdb) > 1e-2
-    assert abs(chin[0][0,0].real-dndv) < 1e-5*abs(dndv)
-    assert _relative((chis[0]@EDIR).real,dmdb) < 1e-5
+    c = chis[0].reshape(3,2,3,2) # (component, site, component, site)
+    chim = np.array([c[:,i,:,1]@EDIR for i in (0,1)]).real
+    assert abs(dn[0]) > 0.1 and abs(dn[0]-dn[1]) > 0.1 # inequivalent
+    assert np.linalg.norm(dm[0]-dm[1]) > 1e-2
+    assert _relative(chin[0][:,0].real,dn) < 1e-5
+    assert _relative(chim,dm) < 1e-5
 
 
 def test_dressed_response_at_finite_q_is_the_staggered_derivative():
@@ -203,8 +220,8 @@ def test_phase_mode_and_charge_conservation():
     at q=0, w=0, the Anderson-Bogoliubov mode, to the tolerance of the
     loop. The residual is measured on the generator and not on an
     eigenvalue. And the total charge is conserved, so the dressed charge
-    response at q=0 vanishes at a finite frequency; without the vertex of
-    the pairing it is 0.66 here"""
+    response at q=0 vanishes at a finite frequency; a vertex of the charge
+    alone, with the U and the temperature of the loop, gives 0.66 here"""
     from pyqula.chitk import nambuchi
     from pyqula.chitk.rpa import chi_ops_RPA
     h = _attractive_state()
