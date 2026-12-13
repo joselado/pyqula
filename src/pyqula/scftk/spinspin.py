@@ -135,7 +135,10 @@ def SzSz(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, constraints=[], callback_mf=None,
     (densitydensity.get_dc_energy_mf): the energy of the decoupling for
     the named constraints, and for a callback_mf only when it is a
     projection on channels the decoupling does not mix or a rescaling of
-    one, see VJinteraction."""
+    one, see VJinteraction. The exception is no_net_moment when the sum
+    of J over the neighbours changes from site to site (an open chain, a
+    flake): this energy then fails Hellmann-Feynman, by 3e-4 for J1=0.8
+    on an open 6-site chain against 3e-9 on the 6-site ring."""
     from .densitydensity import densitydensity
     if not h.has_spin: return NotImplemented # only for spinful systems
     h = h.get_multicell().get_dense()
@@ -502,8 +505,10 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     project on channels the decoupling does not mix, this is the energy
     of the constrained decoupling at the converged density matrix, also
     when h0 keeps what a constraint removes (a Zeeman field with
-    no_magnetism, a pairing with no_SC); no_net_moment with a U that
-    changes from site to site is the exception, see
+    no_magnetism, a pairing with no_SC). The exception is no_net_moment
+    whenever the onsite exchange coupling is not the same on every site,
+    a U that changes from site to site or a J whose sum over the
+    neighbours changes from site to site (an open chain, a flake), see
     densitydensity.get_dc_energy_mf. With a callback_mf of the caller
     it is the energy of a decoupling only when the callback is a linear
     map of that kind, a projection on some channels or a rescaling of

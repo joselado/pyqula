@@ -634,14 +634,19 @@ def get_dc_energy_mf(mf,dm,has_eh=False):
     compute_normal, compute_anomalous) and for a named constraint, a
     projection on channels that the decoupling does not mix, so that the
     projected mean field is the derivative of the interaction energy of
-    the projected density matrix. The exception is no_net_moment with a
-    U that changes from site to site: the uniform part of the exchange
-    field is then not the field of the uniform part of the moments, the
-    converged state is the stationary point of no functional, and this
-    energy fails Hellmann-Feynman (by 2e-3 on a 6-site chain in a Zeeman
-    field of 1, against 1e-10 for a uniform U). For the full decoupling it
-    equals
-    get_dc_energy (plus superscf.get_dc_energy_anomalous for a Nambu dm).
+    the projected density matrix. The exception is no_net_moment whenever
+    the onsite exchange coupling is not the same on every site: a U that
+    changes from site to site, or an exchange J whose sum over the
+    neighbours changes from site to site (an open chain or a flake, a
+    cell with sites of different coordination). The uniform part of the
+    exchange field is then not the field of the uniform part of the
+    moments, the converged state is the stationary point of no
+    functional, and this energy fails Hellmann-Feynman: by 2e-3 for a U
+    that changes from site to site on a 6-site chain in a Zeeman field
+    of 1, and by 6e-4 for a uniform U=2 with J1=0.4 on an open 6-site
+    chain, against 1e-9 for the same U and J on the 6-site ring, where
+    every site has the same sum of J over its neighbours. For the full
+    decoupling it equals get_dc_energy (plus superscf.get_dc_energy_anomalous for a Nambu dm).
 
     For a Nambu (has_eh) dm the normal part is read from the electron
     block and the pairing part from the (0,1) block, as get_dc_energy and
