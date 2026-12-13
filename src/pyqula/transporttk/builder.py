@@ -139,18 +139,45 @@ def junction_at_k(HT,k,prepared=None):
 
 
 
+def _lead_matrices_superconducting(intra,inter):
+    """Whether a lead given only by its two matrices has pairing: the
+    electron-hole blocks of the onsite and of the inter-cell matrix,
+    relative to the size of those matrices, so that a pairing on the
+    bonds (p-wave, d-wave) and a weak pairing both count"""
+    from .. import algebra
+    from ..superconductivity import get_eh_sector
+    ms = [algebra.todense(m) for m in (intra,inter)]
+    scale = max(np.max(np.abs(m)) for m in ms)
+    if scale==0.: return False
+    eh = max(np.max(np.abs(get_eh_sector(m,i=i,j=j)))
+             for m in ms for (i,j) in ((0,1),(1,0)))
+    return eh>1e-10*scale
+
+
+def _is_superconducting_lead(ht,side):
+    """Whether the left or the right lead of ht carries a pairing. The
+    lead Hamiltonian, stored as Hl and Hr by heterostructures.build, is
+    read with didv._lead_is_superconducting, which reads every hopping;
+    a junction without it is read from its lead matrices"""
+    h = getattr(ht,"Hl" if side=="left" else "Hr",None)
+    if h is not None:
+        from .didv import _lead_is_superconducting
+        return _lead_is_superconducting(h)
+    return _lead_matrices_superconducting(getattr(ht,side+"_intra"),
+                                          getattr(ht,side+"_inter"))
+
+
 def get_reflection_normal_lead(ht,s):
-    """Get reflection matrix of the normal lead"""
-    r1,r2 = s[0][0],s[1][1] # get the reflection matrices
-    get_eh = ht.get_eh_sector # function to read either electron or hole
-    # select the normal lead
-    # r1 is normal
-    if np.sum(np.abs(get_eh(ht.left_intra,i=0,j=1)))<0.0001: r = r1
-    elif np.sum(np.abs(get_eh(ht.right_intra,i=0,j=1)))<0.0001: r = r2
-    else:
-        raise ValueError("the normal-lead reflection matrix needs one of the "
-                "two leads to be normal, and both of them are superconducting")
-    return r
+    """The reflection matrix of the normal lead, s[0][0] for the left one
+    and s[1][1] for the right one, the left one when both are normal.
+    The choice used to read the onsite pairing of the left lead alone, so
+    a lead with its pairing on the bonds (px) on the left was taken as the
+    normal one, and the conductance of a P-N junction was 6.6e-12 where
+    the N-P one is 4 (bug_audit_12.md #14)"""
+    if not _is_superconducting_lead(ht,"left"): return s[0][0]
+    if not _is_superconducting_lead(ht,"right"): return s[1][1]
+    raise ValueError("the normal-lead reflection matrix needs one of the "
+            "two leads to be normal, and both of them are superconducting")
 
 
 
