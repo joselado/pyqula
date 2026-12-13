@@ -182,7 +182,10 @@ class Embedding():
 def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
                    mode="adaptive",delta=0.01,nk=None,verbose=False,
                    use_generator=False,write=None):
-  """ Calculates the green function using the embedding technique
+  """The density of states -Im Tr G/pi of the pristine cell and of the
+  defective cell vc, by the embedding technique, with the normalization of
+  h.get_dos and of Embedding.get_dos. It returned -Im Tr G, pi times the
+  DOS (bug_audit_12.md #15).
 
   nk: the k-mesh of a mode that sums over one ("renormalization" in 2d,
       "full", the generator, the tetrahedra). By default k_mesh(delta)
@@ -213,8 +216,8 @@ def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
     g,selfe = gselfe
     emat = iden*(energy + delta*1j)  # E +i\delta
     gv = lg.inv(emat - vc -selfe)   # Green function of a vacancy, with selfener
-    d = -np.trace(g).imag  # save DOS of the pristine
-    dv = -np.trace(gv).imag  # save DOS of the defected
+    d = -np.trace(g).imag/np.pi  # DOS of the pristine
+    dv = -np.trace(gv).imag/np.pi  # DOS of the defective
     if not silent: print("Done",energy)
     return [d,dv]
   if mode=="triangle" and not use_generator:

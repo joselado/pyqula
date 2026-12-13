@@ -42,6 +42,6 @@ def test_the_triangle_dos_impurity_matches_a_dyson_loop():
         g, s = bloch_selfenergy(h, energy=e, delta=DELTA, nk=NK,
                                 mode="triangle")
         gv = np.linalg.inv(iden*(e+1j*DELTA) - vc - s)
-        assert abs(d0 + np.trace(g).imag) <= 1e-10*abs(d0)
-        assert abs(d1 + np.trace(gv).imag) <= 1e-10*abs(d1)
+        assert abs(d0 + np.trace(g).imag/np.pi) <= 1e-10*abs(d0)
+        assert abs(d1 + np.trace(gv).imag/np.pi) <= 1e-10*abs(d1)
     assert np.max(np.abs(ds-dv)) > 1e-2 # the defect changes the DOS

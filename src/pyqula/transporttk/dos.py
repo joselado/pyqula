@@ -48,9 +48,11 @@ def device_operator(HT,operator,what):
 
 def device_dos(HT,energy=0.0,mode="central",
         operator=None,ic=0,**kwargs):
-   """ Calculates the density of states 
-       of a HTstructure by a  
-       green function approach, input is a HTstructure class
+   """The density of states -Im Tr G/pi of a cell of the junction, from
+   its full Green's function, with the normalization of h.get_dos and of
+   the LDOS of the junction. It returned -Im Tr G, pi times the DOS, and
+   so did get_dos, the coupled DOS and the kdos of a junction
+   (bug_audit_12.md #15)
    """
    operator = device_operator(HT,operator,"the device DOS")
    g = fullgreen.get_full_green(HT,energy,mode=mode,ic=ic,**kwargs)
@@ -63,6 +65,6 @@ def device_dos(HT,energy=0.0,mode="central",
        g = g0 # overwrite
    else: # specific cell, assume a single matrix has been returned
      if operator is not None: g = operator@g
-   d = -np.trace(g.imag)
+   d = -np.trace(g.imag)/np.pi
    return d
 
