@@ -111,8 +111,10 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
     triangular 6x6 supercell (also with a space of 20 vectors). With a
     level just below the shift of "above", 1e-11 to 1e-10 away, the
     rounding of the solve along it was the size of the margin of the
-    check, which then did not converge and warned. The states are those
-    of the dense diagonalization, with no warning, from the ARPACK path"""
+    check, which then did not converge and warned. With a level on the
+    moved shift up to rounding the check raised for states that are not
+    there. The states are those of the dense diagonalization, with no
+    warning, from the ARPACK path"""
     g = geometry.honeycomb_lattice().get_supercell(3)
     h = g.get_hamiltonian(has_spin=False)
     h.add_onsite(0.3)  # a metal
@@ -126,6 +128,14 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
     for d in (2e-11, 5e-11, 1e-10, 2e-10):  # a level d below zero
         cases.append((csc_matrix(m - (e0 + d) * np.identity(m.shape[0])),
                       4, 0., "above"))
+    m = csc_matrix(metal([0.14, 0., 0.]))  # two levels near zero
+    e0 = min(np.linalg.eigvalsh(m.toarray()), key=abs)
+    moved = krylov.shift_move * krylov._scale(m)
+    for (which, s) in (("below", 1.), ("above", -1.)):
+        for d in (0., 1e-15, -1e-15):  # on the moved shift up to rounding
+            for k in (1, 4):
+                cases.append((csc_matrix(m - (e0 - s * moved + d) *
+                              np.identity(m.shape[0])), k, 0., which))
     for (m, k, sigma, which) in cases:
         ref = algebra.partial_eigh(m, k, sigma=sigma, which=which,
                                    solver="dense", return_eigenvectors=False)

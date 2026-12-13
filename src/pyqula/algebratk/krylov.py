@@ -72,8 +72,11 @@ arpack_minncv = 20
 # point of symmetry) leaves ARPACK at its machine precision without
 # convergence, or converging after thousands of restarts, whatever the size
 # of its Krylov space; with the whole group of copies inside the request it
-# converges in tens. A healthy solve took about 1 to 10 restarts, and the
-# slowest one measured that converged with k alone about 80
+# converges in tens. With a shift a healthy solve took 1 to 4 restarts, and
+# the slowest that converged with k alone about 80. At an edge, with no
+# shift, the restarts grow with n: 16 to 65 at n=1800 and 3200, 150 to 270
+# at n=20000, where one solve passed 300 and was enlarged twice, and gave
+# the same states in 27 s instead of 80
 arpack_budget = 300
 arpack_doublings = 3
 
@@ -159,6 +162,31 @@ def _arpack(m,k,sel,sigma,v0=None,lu=None,maxiter=None):
 # the shift of every factorization is moved by this much, relative to |m|,
 # toward the side wanted (see _Factorization)
 shift_move = 1e-12
+# a level nearer than this to the moved shift, relative to |m|, is on it up
+# to rounding, and the shift is moved once more, to twice shift_move
+shift_round = 1e-13
+
+
+def _shift_moves():
+    """The moves of the shift tried in turn, relative to |m|"""
+    return (shift_move,2.*shift_move,1e-9)
+
+
+def _level_on_shift(lu,n,scale):
+    """Whether a level of m sits within shift_round of |m| of the shift of
+    the factorization lu, from three steps of inverse iteration on a seeded
+    random vector: the growth of the norm is the 1/|e-sigma| of the
+    nearest level, and a random vector has a component on it"""
+    v = np.random.RandomState(0).randn(n)
+    if np.issubdtype(lu.dtype,np.complexfloating):
+        v = v+1j*np.random.RandomState(1).randn(n)
+    v = v/np.linalg.norm(v)
+    for step in range(3):
+        w = lu.solve(v)
+        growth = np.linalg.norm(w)
+        if not np.isfinite(growth): return True
+        v = w/growth
+    return growth*shift_round*scale>1.
 
 
 class _Factorization:
@@ -173,19 +201,28 @@ class _Factorization:
     in the inverse, and there ARPACK failed in 152 of 324 runs on random
     matrices with levels of up to 30 copies, and in 16 more returned the
     level split by the sign of its rounding. Moved, the level sits at 1e12
-    and every run passed (krylov_eigensolver.md, stage 2). If SuperLU still
-    finds a zero pivot, the shift is moved by 1e-9 of |m|."""
+    and every run passed (krylov_eigensolver.md, stage 2).
+
+    A level can also sit on the moved shift up to rounding, within
+    shift_round of |m|: then the shift is moved to twice shift_move, so that
+    the level is on the side wanted, 1e-12 of |m| from the shift. On the
+    honeycomb 3x3 metal with a level placed 1e-15 of |m| from the moved
+    shift, "below" raised for a state that is not there and "above" once
+    returned a wrong set with no error. If SuperLU finds a zero pivot at
+    both, the shift is moved by 1e-9 of |m|."""
     def __init__(self,m,sigma,scale,direction=1):
         n = m.shape[0]
         self.dtype = np.result_type(m.dtype,np.asarray(sigma).dtype,float)
         one = identity(n,dtype=self.dtype,format="csc")
-        for move in (shift_move,1e-9):
+        moves = _shift_moves()
+        for move in moves:
             s = sigma + direction*move*scale
             try:
                 self.lu = slg.splu(csc_matrix(m-s*one,dtype=self.dtype))
-                self.sigma = s
-                return
             except RuntimeError: continue # exactly singular
+            self.sigma = s
+            if move!=moves[-1] and _level_on_shift(self,n,scale): continue
+            return
         raise PartialDiagonalizationError("the factorization of H-sigma is "
                 "singular at the shift sigma="+str(sigma)+" and within "
                 +str(1e-9*scale)+" of it")
@@ -1052,8 +1089,12 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
     if solver=="dense" or k>=n-1: # every state
         # the shift moved as for a factorization, so that a level on it is
         # selected the same way by every solver
-        if sel.shift: sigma = sigma + _direction(sel)*shift_move*scale
         es,vs = _dense(m,k,sel,sigma)
+        if sel.shift: # the first move with no level on it, as for the LU
+            for move in _shift_moves():
+                s = sigma + _direction(sel)*move*scale
+                if np.min(np.abs(es-s))>shift_round*scale: break
+            sigma = s
         es,vs = _select(es,vs,k,sel,sigma,scale)
         return (es,vs) if return_eigenvectors else es
     if solver=="chebyshev": # no factorization; its probe is the check
