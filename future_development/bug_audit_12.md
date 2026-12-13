@@ -1779,6 +1779,19 @@ What each repair measured after the change:
   unequal spins, have their Goldstone mode at k=0.
 - The single-precision device response forms its energy denominators in double precision, so
   its error no longer grows as 1/delta.
+- The repairs of the open items below change these defaults too. A loop with `no_net_moment`
+  and a U that changes from site to site converges to a different state, the stationary point
+  of a functional. The dressed responses of a magnetized state take the charge and the spin
+  together, so zz and nn move away from half filling, for instance zz from -0.100 to -0.0768 on
+  a doped ferromagnetic chain. `get_densitychi_RPA` and `get_plasmon_bands` take `U=None` as the
+  recorded onsite U of the state, at the temperature of the loop, and refuse a different U. A
+  superconductor is dressed in six channels, refuses an interaction between sites in the charge
+  calls and refuses the pole finders. The longitudinal zeros of a magnet are shared between
+  `get_magnon_bands` and `get_plasmon_bands`. A loop that held its filling gives the response at
+  a fixed number of electrons at q=0 and in 0D: zz at q=0 of the doped ferromagnetic chain goes
+  from -0.0760 to -0.0389, nn at q=0 of a metal is zero for one site per cell, and a 0D state
+  with a level at the Fermi energy loses its Curie term. A supercell divides the k-mesh that
+  its loop recorded. `partial_eigh` takes a real matrix as a complex one.
 
 ### Left open by the repairs
 
