@@ -171,8 +171,10 @@ def square_zigzag_ribbon(npairs):
   g.y = y  # add to the y atribute
   g.z = y*0.0  # add to the z atribute
   g.celldis = s2 # add distance to the nearest cell
+  g.a1 = np.array([s2,0.,0.]) # lattice vector along the ribbon
   g.xyz2r() # create r coordinates
   g.dimensionality = 1
+  g.get_fractional()
   return g
 
 
