@@ -79,6 +79,14 @@ arpack_minncv = 20
 # the same states in 27 s instead of 80
 arpack_budget = 300
 arpack_doublings = 3
+# a real matrix goes to ARPACK and the block solver as a complex one, and
+# its vectors come back real (_real_vectors). scipy hands a real matrix to
+# the real symmetric driver of ARPACK, which with a level of 4 or more
+# copies on the shift, or 1e-14 to 2e-12 of |m| from it, raised (vectors
+# that span no invariant subspace) or returned levels off by up to 5e-5;
+# the complex driver, the one every Hamiltonian of pyqula goes to, did not.
+# It costs 1.0 to 2.5 times the time of the real driver
+real_as_complex = True
 
 
 def _ncv(n,k):
@@ -170,6 +178,17 @@ shift_round = 1e-13
 def _shift_moves():
     """The moves of the shift tried in turn, relative to |m|"""
     return (shift_move,2.*shift_move,1e-9)
+
+
+def _moved_by_levels(es,sigma,sel,scale):
+    """The shift moved as _Factorization moves it, from known levels es:
+    the first move of _shift_moves with no level within shift_round of |m|
+    of it, or the last one. The dense path and the Chebyshev filter select
+    with it, so that every solver selects alike"""
+    for move in _shift_moves():
+        s = sigma + _direction(sel)*move*scale
+        if len(es)==0 or np.min(np.abs(es-s))>shift_round*scale: break
+    return s
 
 
 def _level_on_shift(lu,n,scale):
@@ -1051,8 +1070,10 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
     see set_check for the default; it applies to ARPACK only, the block
     solver always runs its probe. A shift is moved by shift_move (1e-12) of
     |m| toward the side wanted, so that a level on it, also up to rounding,
-    counts on that side, see _Factorization. v0 is the start vector (of ARPACK, or the first one of
-    the block), a seeded random one if none is given."""
+    counts on that side, and to twice that when a level sits on the moved
+    shift up to rounding, see _Factorization; every solver selects with the
+    same moved shift. v0 is the start vector (of ARPACK, or the first one
+    of the block), a seeded random one if none is given."""
     which = keywords.canonical(which,selections)
     if which not in selections:
         raise ValueError("unknown selection which=%r of partial_eigh; the "
@@ -1090,18 +1111,32 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
         # the shift moved as for a factorization, so that a level on it is
         # selected the same way by every solver
         es,vs = _dense(m,k,sel,sigma)
-        if sel.shift: # the first move with no level on it, as for the LU
-            for move in _shift_moves():
-                s = sigma + _direction(sel)*move*scale
-                if np.min(np.abs(es-s))>shift_round*scale: break
-            sigma = s
+        if sel.shift: sigma = _moved_by_levels(es,sigma,sel,scale)
         es,vs = _select(es,vs,k,sel,sigma,scale)
         return (es,vs) if return_eigenvectors else es
     if solver=="chebyshev": # no factorization; its probe is the check
-        if sel.shift: sigma = sigma + _direction(sel)*shift_move*scale
-        es,vs = _chebyshev(m,k,sel,sigma,v0=v0,eigh_prec=eigh_prec)
+        s = sigma + _direction(sel)*shift_move*scale if sel.shift else None
+        if sel.shift and which!="nearest": # a window that reaches
+            # shift_round of |m| past the moved shift, so that a level on it
+            # up to rounding is among the converged states on either side
+            s = s + _direction(sel)*shift_round*scale
+        es,vs = _chebyshev(m,k,sel,s,v0=v0,eigh_prec=eigh_prec)
+        if sel.shift:
+            # the shift moved as for the LU, from the converged levels; a
+            # level on it up to rounding is wanted with the next move, so
+            # the filter runs again there, with a window that holds it
+            s1 = sigma + _direction(sel)*shift_move*scale
+            sigma = _moved_by_levels(es,sigma,sel,scale)
+            if sigma!=s1:
+                es,vs = _chebyshev(m,k,sel,sigma,v0=v0,eigh_prec=eigh_prec)
         es,vs = _select(es,vs,k,sel,sigma,scale)
         return (es,vs) if return_eigenvectors else es
+    real = not np.iscomplexobj(m.data)
+    if real and real_as_complex: m = m.astype(np.complex128)
+    def give(es,vs): # real vectors for a real matrix
+        if not return_eigenvectors: return es
+        if real and real_as_complex: vs = _real_vectors(es,vs,scale)
+        return es,vs
     lu = _factorization(m,sel,sigma,scale) if sel.shift else None
     # the selection and the check use the shift the factorization was made
     # at: a level on the shift, moved, is then on the side wanted
@@ -1109,7 +1144,7 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
     if solver=="block": # its probe is the completeness check
         es,vs = _block(m,k,sel,sigma,v0=v0,lu=lu,check=check)
         es,vs = _select(es,vs,k,sel,sigma,scale)
-        return (es,vs) if return_eigenvectors else es
+        return give(es,vs)
     def solve(kk):
         """ARPACK for kk states, or every state when kk is too many for it.
         ARPACK that does not converge in arpack_budget restarts gets twice
@@ -1128,9 +1163,12 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
                         "converge for a partial diagonalization ("+which
                         +(", sigma="+str(sigma0) if sel.shift else "")
                         +", k="+str(k)+"), also with "+str(kk)+" states "
-                        "requested; a degenerate level split into many "
-                        "close copies is cut by k, so ask for every copy "
-                        "of it, or use solver='dense' if the matrix is "
+                        "requested and its full number of restarts. This "
+                        "happens when k cuts a degenerate level split into "
+                        "many close copies, then ask for every copy of it, "
+                        "or when the levels are dense near the states asked "
+                        "for, as at an edge of a large spectrum, then ask "
+                        "for more states; solver='dense' works for a matrix "
                         "small enough") from error
                 _stats["enlarged"] += 1
                 kk = 2*kk
@@ -1147,7 +1185,24 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
                         +", k="+str(k)+") missed the state at energy "
                         +str(missed)+" twice, also with 2k states")
     es,vs = _select(es,vs,k,sel,sigma,scale)
-    return (es,vs) if return_eigenvectors else es
+    return give(es,vs)
+
+
+def _real_vectors(es,vs,scale):
+    """Real orthonormal eigenvectors of a real symmetric matrix from the
+    complex ones vs of the ascending levels es. The real and imaginary parts
+    of an eigenvector of a real matrix are eigenvectors of the same level,
+    so for each group of levels within 1e-10 of |m| the leading directions
+    of their real and imaginary parts span it"""
+    out = np.zeros(vs.shape,dtype=float)
+    i = 0
+    while i<len(es):
+        j = i+1
+        while j<len(es) and es[j]-es[j-1]<=1e-10*scale: j += 1
+        W = np.hstack([vs[:,i:j].real,vs[:,i:j].imag])
+        out[:,i:j] = np.linalg.svd(W,full_matrices=False)[0][:,:j-i]
+        i = j
+    return out
 
 
 def eigs(m,k,sigma=None,which="LM",return_eigenvectors=True):

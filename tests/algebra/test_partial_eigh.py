@@ -114,6 +114,8 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
     check, which then did not converge and warned. With a level 1e-15
     below the moved shift of "above", at a Fermi point of the metal, the
     check raised for a state at 1.25 that is not there, as in bug audit 12.
+    A real matrix went to the real driver of ARPACK, which with the shift
+    on a 4-fold level returned vectors that span no invariant subspace.
     The states are those of the dense diagonalization, with no warning,
     from the ARPACK path"""
     g = geometry.honeycomb_lattice().get_supercell(3)
@@ -141,6 +143,10 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
     for (d, k) in ((1e-15, 4), (2e-15, 1)):  # a level d below it
         cases.append((csc_matrix(m - (e0 + moved + d) *
                                  np.identity(m.shape[0])), k, 0., "above"))
+    g = geometry.square_lattice().get_supercell(6)  # a real matrix, with
+    h = g.get_hamiltonian(has_spin=False)  # the shift on a 4-fold level
+    m = csc_matrix(csc_matrix(h.get_hk_gen()([0., 0., 0.])).real)
+    cases.append((m, 5, 1., "below"))
     for (m, k, sigma, which) in cases:
         ref = algebra.partial_eigh(m, k, sigma=sigma, which=which,
                                    solver="dense", return_eigenvectors=False)

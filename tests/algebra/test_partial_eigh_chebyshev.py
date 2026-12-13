@@ -165,6 +165,21 @@ def test_a_symmetric_spectrum_at_zero(stats):
     assert stats["cheb_sweeps"] > 0
 
 
+def test_a_level_on_the_moved_shift_selects_as_the_dense_path(stats):
+    """A level 3e-14 of |m| above the moved shift of "below", here a spin
+    pair of the honeycomb 6x6 supercell: the shift is moved once more, and
+    the filter selects as the dense path does, with the pair. It used to
+    select with the first moved shift alone and drop the pair"""
+    m = supercell("honeycomb_lattice", 6, [0.13, 0.31, 0.])
+    e0 = min(np.linalg.eigvalsh(m.toarray()), key=abs)
+    moved = krylov.shift_move * krylov._scale(m)  # the shift of "below"
+    m = csc_matrix(m - (e0 - 1.03 * moved) * np.identity(m.shape[0]))
+    for k in (1, 2, 3):
+        ref = algebra.partial_eigh(m, k, sigma=0., which="below",
+                                   solver="dense", return_eigenvectors=False)
+        assert np.allclose(solve(m, k, "below", sigma=0.), ref, atol=1e-9)
+
+
 def test_the_jax_kernel_gives_the_same_states(stats, device):
     m = supercell("honeycomb_lattice", 9, [0., 0., 0.])
     e = solve(m, 12, "nearest", sigma=0.)
