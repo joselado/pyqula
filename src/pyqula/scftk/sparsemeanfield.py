@@ -300,32 +300,6 @@ def get_mf(v, dm, has_eh=False, compute_anomalous=True, compute_normal=True,
     return get_mf_normal(v, dm, **kwargs)
 
 
-def get_dc_energy(v, dm):
-    """Sparse counterpart of densitydensity.get_dc_energy (through
-    get_dc_energy_jit): -v[d][i,j] n_i n_j + v[d][i,j] |dm[d][i,j]|^2
-    summed over the entries of v"""
-    occ = dm[(0, 0, 0)].diagonal()
-    out = 0.0
-    for d in v:
-        m = coo_matrix(v[d])
-        out -= np.sum(m.data*occ[m.row]*occ[m.col])
-        c = _entries(dm[d], m.row, m.col) if d in dm else 0.*m.data
-        out += np.sum(m.data*c*np.conjugate(c))
-    return np.real(out)
-
-
-def get_dc_energy_anomalous(mf, dm):
-    """Sparse counterpart of superscf.get_dc_energy_anomalous, minus half
-    the expectation value of the pairing part of the mean field"""
-    from ..superconductivity import get_eh_sector
-    out = 0.0
-    for d in mf:
-        m = get_eh_sector(mf[d], i=0, j=1)
-        if m.nnz == 0 or d not in dm: continue
-        out += get_eh_sector(dm[d], i=0, j=1).multiply(m).sum()
-    return -np.real(out)/2.
-
-
 def update_dense_hamiltonian(tdict, mf):
     """Counterpart of densitydensity.update_hamiltonian for dense
     hoppings tdict and a sparse mean field mf: each hopping matrix is

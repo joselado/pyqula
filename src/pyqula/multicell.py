@@ -216,19 +216,6 @@ def rotate(h,m):
   return ho
 
 
-def basis_change(h,R):
-  """Perform a change of basis in the Hamiltonian"""
-  ho = h.copy() # duplicate Hamiltonian
-  R = np.array(R) # convert to array
-  for i in range(len(h.hopping)):
-    m = h.hopping[i].m # rotation of the direction
-    ho.hopping[i].m = dagger(R)@m@R # Hamiltonian in new basis
-  return ho
-
-
-
-
-
 def clean(h,cutoff=1e-4):
   """Remove hoppings smaller than a certain quantity"""
   ho = h.copy() # copy hamiltonian
