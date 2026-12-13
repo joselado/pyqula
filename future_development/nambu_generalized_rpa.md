@@ -643,7 +643,9 @@ the two spins pays nothing.
   the transverse response mixes with the charge, and the spin block of `get_spinchi_full` is
   the right one: on a doped ferromagnet with a Rashba coupling the ladder gives -0.3195 at
   $\omega=0$ where $S^+S^-$ of `get_spinchi_full` is -0.3831. On a collinear ferromagnet the
-  two agree to $9\times10^{-16}$. The temperature table of the guide says it.
+  two agree to $9\times10^{-16}$. The temperature table of the guide says it. This ladder is
+  also at a fixed chemical potential for a loop that held its filling, see "Not built" of
+  "The loop that held its filling".
 - The default `nk` of `get_densitychi_RPA` on a Nambu Hamiltonian still changes at the
   critical temperature, the mesh of the loop below and 60 above. The response itself is
   continuous when the call gives `nk`.
@@ -689,7 +691,17 @@ element between two different states, so $R1=0$, also with a spin-orbit coupling
 algebra gives $R+g\,[C-(C1)(1C)/(1C1)]$, which is the formula above on $\chi_0(\omega)$, since
 $\chi_01=gC1$. So the plain formula on the bare bubble holds at every frequency and is not
 0/0: numerator and denominator are both proportional to $g$. It is the static response of
-the loop at $\omega=0$, the correction decays as $\delta/\omega$, and $1\cdot\chi^N=0$ exactly.
+the loop at $\omega=0$, the correction to $\chi_0$ decays as $\delta/\omega$, and
+$1\cdot\chi^N=0$ exactly. The dressed responses of the two ensembles approach each other in
+the same way, unless a level sits at the Fermi energy at low temperature. There $C$ grows as
+$1/T$, so $gC$ is still large at $\omega\gg\delta$ and the dressed difference stays (code
+review of the build, measured again here). On the V1 island of
+`tests/chi/test_pair_basis_reroute.py` ($T=10^{-7}$, $\delta=0.05$) it is 0.878, 0.856, 0.792,
+0.688, 0.554 of 0.903 at $\omega$ = 0, 0.25, 0.5, 0.75, 1. On the island with 3.6 electrons
+($\delta=0.01$) the trace of $\mathrm{Im}\,\chi$ is 5.9, 2.4, 0.30, 0.20 with the number held
+and 31378, 11037, 6650, 3331 at a fixed chemical potential, at $\omega$ = 0.04, 0.12, 0.2, 0.4.
+On the doped ferromagnetic chain at $T=0.1$ ($\delta=0.01$) the difference of $zz$ does decay:
+0.037, 0.020, 0.0025, 0.0008, 0.0003 at $\omega$ = 0, 0.01, 0.1, 0.3, 1.
 This is the response of the relaxation model of the package with the number conserved, the
 construction of Mermin for every channel. It is not the response of a closed system with
 unitary dynamics: at $q=0$ of a collinear magnet $zz$ is $g(\omega)$ times a constant in both
@@ -764,8 +776,11 @@ object, which is no Hamiltonian and has no record; it is read with a default of 
 - Not changed, and said in the docstrings: `RPA=False`, which keeps no record of the loop;
   the pole finders, whose kernel at $q=0$ is the one at a fixed chemical potential (the
   projected kernel differs by a term proportional to $g(\omega)$: on a doped ferromagnetic
-  two-site chain at $q=0$ both kernels have 13 zeros, the sharp ones identical);
-  `get_spinchi_ladder` on the site basis (no coupling to $N$ in a collinear state); the
+  two-site chain at $q=0$ both kernels have 13 zeros, the sharp ones identical; for a 0D
+  state with a level at the Fermi energy at low temperature the kernel at a fixed chemical
+  potential keeps the term in $1/T$ that the dressed response no longer has);
+  `get_spinchi_ladder` on the site basis (no coupling to $N$ in a collinear state, see "Not
+  built" for a non-collinear one); the
   spinon saddle; a normal state with an onsite part of the exchange channels, which keeps the
   vertex of the spin alone and has no charge channel to project; `responsewinding`,
   `kernelchern`, the Kondo and the Anderson lattice.
@@ -860,7 +875,18 @@ the snippets of the guide and the notebooks (their calls at $q=0$ are on loops a
 - A loop that holds a filling per site (the spinon loop) would hold one number per site, a
   projection with one vector per site. It records None and nothing is projected; the spinon
   saddle has its own route.
-- The pole finders at $q=0$ keep the kernel at a fixed chemical potential.
+- The pole finders at $q=0$ keep the kernel at a fixed chemical potential. For a 0D state
+  with a level at the Fermi energy at low temperature this kernel keeps the term in $1/T$
+  that the dressed response of a loop at fixed filling no longer has. The zeros of the two
+  kernels were compared on the doped ferromagnetic chain only, and on no such island.
+- `get_spinchi_ladder` is in two ensembles (code review of the build, measured again here).
+  On the pair route it goes through the projected pair bubble and equals $S^+S^-$ of
+  `get_spinchi_full` exactly: on the Rashba cluster with $U$ and $V_1$ of the test it moved by
+  0.331 of 1.64. On the site route it is not projected: on the same cluster with $U$ only it
+  did not move (0.0), and it differs from $S^+S^-$ of `get_spinchi_full` by 0.425 of 1.59,
+  where the base had 0.245 from the vertex of the spin alone. For a collinear state the two
+  agree. So the site-route ladder of a non-collinear state, listed as not built in "The
+  normal state in four channels", is also at a fixed chemical potential.
 - `RPA=False` keeps the fixed chemical potential and $T=\delta$.
 - A loop at $T=0$ records True, and its response is read at $T=\delta$, the existing default
   when the loop has no temperature. Levels within $\delta$ of the Fermi energy then get a

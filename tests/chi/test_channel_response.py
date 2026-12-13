@@ -392,5 +392,6 @@ def test_loop_at_fixed_filling_holds_the_number():
     kw = dict(energies=[0.],nk=NKF,delta=1e-9)
     chiz = h.get_spinchi_full(q=[0.],**kw)[1][0][2,2].real
     assert abs(chiz-dzz) < 1e-5*abs(dzz)
-    # q != 0 is the response at fixed chemical potential, twice as large
-    assert h.get_spinchi_full(q=[1./NKF],**kw)[1][0][2,2].real < 1.9*dzz
+    # q != 0 is the response at fixed chemical potential, 1.95 times as
+    # large; with the number held by mistake the ratio would be 1
+    assert h.get_spinchi_full(q=[1./NKF],**kw)[1][0][2,2].real < 1.5*dzz

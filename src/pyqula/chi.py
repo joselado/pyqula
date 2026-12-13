@@ -201,8 +201,11 @@ def transverse_spinchi(h,**kwargs):
     ensemble of the mean-field loop of h: for a loop that held its
     filling the number of electrons is held at q=0 and in a 0D
     Hamiltonian (fixed_number of chitk.pairchi.pair_chi_rpa, which a
-    value given in the call overrides). This changes nothing for a
-    collinear state, whose transverse response does not move the charge"""
+    value given in the call overrides). The function returns the tensor
+    of the three spin components. For a collinear state the transverse
+    blocks do not change, since a transverse field does not move the
+    charge, and the zz block changes as the one of get_spinchi_full
+    (by 3.7e-2 at q=0 of a doped ferromagnetic chain)"""
     from .chitk.pairchi import pair_chi_rpa
     from .chitk import channelchi
     if "fixed_number" not in kwargs: # the ensemble of the loop

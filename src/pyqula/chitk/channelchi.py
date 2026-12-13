@@ -475,8 +475,13 @@ def fixed_number(chi0,one):
     chemical potential that keeps N, the same algebra gives
     R + g [C - (C 1)(1 C)/(1 C 1)], which is this formula on chi0, since
     chi0 1 = g C 1. So the projection applies at every frequency, it is
-    the static response of the loop at w=0, it vanishes as delta/w, and
-    1.chi = 0 exactly. It is the response of this relaxation model with
+    the static response of the loop at w=0, its correction to chi0
+    vanishes as delta/w, and 1.chi = 0 exactly. The dressed responses of
+    the two ensembles approach each other in the same way, unless a level
+    sits at the Fermi energy at low temperature: C grows as 1/T, g C is
+    still large at w of many delta, and the difference stays (an island of
+    6 sites with V1 at T=1e-7 and delta=0.05: 0.88 of 0.90 at w=0 and 0.55
+    at w=1). It is the response of this relaxation model with
     the number conserved (the construction of Mermin, Phys. Rev. B 1,
     2362, for every channel), and not that of a closed system with
     unitary dynamics: at q=0 of a collinear magnet zz is g(w) times a
@@ -736,8 +741,12 @@ def kernel_poles(h,V,pAs,block,q=None,**kwargs):
     The kernel is the one at a fixed chemical potential at every q, also
     for a loop that held its filling, whose dressed response at q=0 holds
     the number of electrons (fixed_number). The two kernels differ there
-    by a term that decays as delta/w: on a doped ferromagnetic two-site
-    chain at q=0 both have 13 zeros, the sharp ones identical."""
+    by g(w) times a constant matrix, which decays as delta/w and is small
+    unless a level sits at the Fermi energy at low temperature. On a doped
+    ferromagnetic two-site chain at q=0 both have 13 zeros, the sharp ones
+    identical. For a 0D state with such a level the kernel at fixed
+    chemical potential keeps the term in 1/T that the dressed response no
+    longer has."""
     from .rpa import (_chi_ops_matrix_vectorized,_scan_from_zero,
             interaction_at_q,_poles_from_chi_matrix)
     from .. import keywords

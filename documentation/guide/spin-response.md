@@ -259,7 +259,10 @@ What changes for a calculation at a fixed filling is then
 
 An insulator at low temperature has no such term, and its response is the
 same in the two cases. At a finite frequency the difference between the
-two decreases as `delta`$/\omega$. The bare response (`RPA=False`),
+two decreases as `delta`$/\omega$, unless a level sits at the Fermi energy
+at low temperature. There the term in $1/T$ is still large at frequencies
+well above `delta`, and the two responses stay different. The bare response
+(`RPA=False`),
 `h.get_magnon_bands()` and `h.get_plasmon_bands()` always use the fixed
 chemical potential.
 
