@@ -417,6 +417,12 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     also writes the Berry curvature on the mesh to BERRY_CURVATURE.OUT and
     the Chern number to CHERN.OUT.
 
+    kmesh=, instead of nk, is an evenly spaced product grid of n1 x n2
+    kpoints in reduced coordinates, in any order, such as
+    klist.kmesh(2,nk=[n1,n2]) or klist.partial_kmesh; the volume per
+    kpoint and the default plaquette, half the spacing in each direction,
+    are taken from it, and a dk given in the call is kept.
+
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
     weighted by its eigenvalue, and one that does not gives the integral of
@@ -437,8 +443,9 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     if automatic_dk:
         if nks[0]==nks[1]: dk = 1./float(2*nks[0])
         else: dk = [1./float(2*nks[0]),1./float(2*nks[1])]
-    if kmesh is not None: # infer the dk of the mesh
-        dk = klist.infer_kmesh_dk(kmesh,d=2)
+    if kmesh is not None: # an evenly spaced product grid, else it raises
+        den = klist.infer_kmesh_density(kmesh,d=2) # volume per kpoint
+        if automatic_dk: dk = klist.infer_kmesh_dk(kmesh,d=2) # half spacing
     if operator is not None and mode=="Wilson":
       print("Switching to Green mode in topology")
       mode="Green"
@@ -476,7 +483,6 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     if kmesh is None: # no kmesh provided
         c = c/(2.*np.pi*nks[0]*nks[1]) # normalize
     else: # kmesh is given
-        den = klist.infer_kmesh_density(kmesh,d=2) # infer the volume
         c = den*c/(2.*np.pi) # normalize
     if write: open("CHERN.OUT","w").write(str(c)+"\n")
     return c

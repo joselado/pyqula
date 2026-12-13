@@ -331,22 +331,58 @@ def partial_kmesh(d,nk=10,k0=[0.,0.,0.],f=1.0):
 
 
 
+def kmesh_spacings(kmesh,d=2):
+    """The spacing of a kmesh along each of its first d reduced directions.
+    The kmesh must be an evenly spaced product grid, n1 x n2 points in any
+    order, with at least two distinct values in each direction, as
+    kmesh(2,nk=[n1,n2]) or partial_kmesh give; any other set of points has
+    no single plaquette, and is refused"""
+    ks = np.array(kmesh,dtype=float) # convert to array
+    if ks.ndim!=2 or ks.shape[1]<d:
+        raise ValueError("a kmesh is an array of kpoints, one row of at "
+                "least "+str(d)+" reduced coordinates each, got shape "
+                +str(ks.shape))
+    remedy = ("; build it with klist.kmesh("+str(d)+",nk=[n1,n2]) or pass "
+            "nk= instead")
+    idx = [] # index of each point along each direction
+    ss = [] # spacing along each direction
+    for i in range(d):
+        x = ks[:,i]
+        tol = 1e-7*(1.+np.max(np.abs(x))) # rounding of the coordinates
+        xs = np.sort(x)
+        jumps = np.diff(xs)>tol # a new distinct value
+        u = xs[np.concatenate([[True],jumps])] # distinct values
+        if len(u)<2:
+            raise ValueError("this kmesh has a single value of the reduced "
+                    "coordinate "+str(i+1)+", so it has no spacing along it"
+                    +remedy)
+        du = np.diff(u)
+        s = (u[-1]-u[0])/(len(u)-1) # spacing
+        if not np.allclose(du,s,rtol=1e-6,atol=tol):
+            raise ValueError("this kmesh is not evenly spaced along the "
+                    "reduced coordinate "+str(i+1)+", with spacings from "
+                    +str(np.min(du))+" to "+str(np.max(du))+remedy)
+        idx.append(np.round((x-u[0])/s).astype(int))
+        ss.append(s)
+    n = [int(np.max(j))+1 for j in idx] # points along each direction
+    pairs = set(zip(*[j.tolist() for j in idx]))
+    if len(pairs)!=len(ks) or len(ks)!=int(np.prod(n)):
+        raise ValueError("this kmesh is not a product grid: it has "
+                +str(len(ks))+" points, with "+str(len(pairs))+" distinct "
+                "ones, on a "+" x ".join(str(m) for m in n)+" grid"+remedy)
+    return ss
+
+
 def infer_kmesh_dk(ks,d=2):
-    den = infer_kmesh_density(ks,d=d)
-    return np.sqrt(den)/2.
-
-
+    """Half the spacing of the kmesh along each direction, the step of a
+    plaquette that closes on the mesh"""
+    return [s/2. for s in kmesh_spacings(ks,d=d)]
 
 
 def infer_kmesh_density(kmesh,d=2):
-    """Given a certain kmesh, infer what is the density"""
-    ks = np.array(kmesh) # convert to array
-    dk = [np.max(ks[:,i]) - np.min(ks[:,i]) for i in range(3)]
-    if d==2: # this is a temporal workround
-        nk = np.round(np.sqrt(len(ks))) # infer number of points
-        dk = np.array(dk)*nk/(nk-1)
-        den = dk[0]*dk[1]/(nk*nk)
-    return den
+    """Given a certain kmesh, the volume per kpoint in reduced
+    coordinates, the product of the spacings along each direction"""
+    return float(np.prod(kmesh_spacings(kmesh,d=d)))
 
 
 
