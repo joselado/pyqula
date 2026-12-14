@@ -71,10 +71,12 @@ See `examples/0d/real_space_chern/main.py` and
 
 ## Chern number in real space
 
-The local marker $C(\mathbf r)$ of
+The map of
 [Berry curvature density in real space](#berry-curvature-density-in-real-space)
-is a number without units: the marker of a site divided by the area of the
-site. So in principle
+has a plateau close to 2 in the bulk and a strongly negative edge. We now
+turn it into one number, the Chern number. The local marker
+$C(\mathbf r)$ is a number without units: the marker of a site divided by
+the area of the site. So in principle
 
 $$
 C = \frac{1}{A_{\rm cell}} \int_{\rm cell} C (\mathbf r)\, d^2 \mathbf r
@@ -121,8 +123,7 @@ of the edge into the bulk, and the island with `n=8` is not much larger than
 it, so its innermost quarter still feels the edge. A larger gap or a larger
 island removes the difference: with $t_2=0.2$ the innermost sites give
 $2.00$, and with $t_2=0.05$ the islands with `n=12` and `n=16` give $1.985$
-and $1.995$. The outermost sites are strongly negative, and the marker times
-the area adds up to zero over the whole island.
+and $1.995$.
 
 ![Local Chern marker of each site against its distance to the center of the island, and its sum inside a radius R.](img/realspace_marker.png#only-light)
 ![Local Chern marker of each site against its distance to the center of the island, and its sum inside a radius R.](img/realspace_marker-dark.png#only-dark)
