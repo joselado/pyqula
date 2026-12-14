@@ -232,7 +232,7 @@ def _hk_derivatives_batch(hm,orders,ks):
 
 
 def _qgt_batch(hm,orders,hkgen,ks,occ_idxs,non_abelian,degeneracy_tol,
-        scale,frac=None):
+        scale,frac=None,below_zero=False):
     """Core computation for a batch of k-points, given an already-multicell
     Hamiltonian, derivative orders and Bloch generator, in the atomic
     gauge if the fractional orbital positions frac are given and in the
@@ -253,12 +253,17 @@ def _qgt_batch(hm,orders,hkgen,ks,occ_idxs,non_abelian,degeneracy_tol,
     Hamiltonian with O(1) hoppings (letting the sum-over-states denominator
     blow the tensor up to a huge, effectively-noise-dominated value instead
     of raising), while over-eagerly flagging a perfectly healthy gap as
-    degenerate on a meV-scale Hamiltonian."""
+    degenerate on a meV-scale Hamiltonian.
+
+    below_zero=True says that occ_idxs is the default subspace, the bands
+    below zero energy (_resolve_occ_idxs), and checks that it stays so at
+    every k-point of the batch, see _check_below_zero."""
     from ..htk.eigenvectors import peigh_bloch
     dim = len(orders)
     (es,ws) = peigh_bloch(hkgen,ks) # ws[k][:,n] eigenvector of es[k][n]
     nk,n = es.shape
     occ_idxs = np.array(occ_idxs,dtype=int)
+    if below_zero: _check_below_zero(es,ks,len(occ_idxs))
     cond_idxs = np.setdiff1d(np.arange(n),occ_idxs)
     if len(cond_idxs)==0: # subspace is everything, nothing to project onto
         if non_abelian:
@@ -306,7 +311,12 @@ def quantum_geometric_tensor_k(h,k=[0.,0.,0.],occ_idxs=None,
     else in this codebase, e.g. topologytk/occstates.py's occupied_states
     and topologytk/operatorberry.py -- not just the lower half of the
     bands, so this tracks h.shift_fermi(...) the same way h.get_chern()
-    does). Set non_abelian to True to get the full band-pair-resolved
+    does). At a single k-point the default is the bands below zero at
+    that k, and a metal cannot be detected from one k-point.
+    quantum_geometric_tensor_path, _mesh and chern_from_qgt check it on
+    every k-point they evaluate, and raise a ValueError when zero energy
+    cuts a band; pass occ_idxs to choose the bands of a metal by hand.
+    Set non_abelian to True to get the full band-pair-resolved
     tensor instead of its trace (sum_{m in S} Q_ij^{mm}) over the
     subspace. It is returned in the orbital basis,
     Q_ij = sum_{m,n in S} |u_m> Q_ij^{mn} <u_n|, which does not depend on
@@ -338,9 +348,10 @@ def quantum_geometric_tensor_k(h,k=[0.,0.,0.],occ_idxs=None,
     """
     _check_coordinates(coordinates)
     hm,orders,hkgen,scale,frac = _multicell_and_orders(h,gauge=gauge)
+    below_zero = occ_idxs is None
     occ_idxs = _resolve_occ_idxs(hkgen,k,occ_idxs)
     Qs = _qgt_batch(hm,orders,hkgen,[k],occ_idxs,non_abelian,
-            degeneracy_tol,scale,frac)
+            degeneracy_tol,scale,frac,below_zero=below_zero)
     return _to_coordinates(h,Qs,coordinates)[0]
 
 
@@ -361,20 +372,36 @@ def _resolve_occ_idxs(hkgen,k,occ_idxs):
     reference k-point -- the caller passes the first point of the
     path/mesh, Gamma for klist.kmesh -- instead of letting
     quantum_geometric_tensor_k re-resolve "E<0" independently at every
-    k-point: if the occupied-band count happened to change across the
-    loop (e.g. a stray k-point sitting right at a band edge, an easy trap
-    since shift_fermi only guarantees E=0 lies in the gap at generic k,
-    not that it clears every band edge by a wide margin) that would
-    silently change the shape/meaning of the subspace rather than raise
-    -- fixing the index set up front turns any such inconsistency into
-    the loud degeneracy_tol ValueError instead. Gamma is not necessarily
-    a safe reference for every model (e.g. a flat band touching the
-    dispersive band exactly at Gamma): if the subspace at that reference
-    point is not gapped, this raises there too -- pass occ_idxs explicitly
-    for such a model instead of relying on the default."""
+    k-point, which would change the shape and meaning of the subspace
+    from one k-point to the next. The callers pass below_zero=True to
+    _qgt_batch for this default subspace, which then raises at any
+    k-point where the number of bands below zero differs from the one at
+    the reference point: zero energy cuts a band there, the Hamiltonian
+    is a metal, and the bands below zero do not form a subspace over the
+    mesh (_check_below_zero). This is needed because the degeneracy check
+    of _qgt_batch only sees bands that touch, and a band cut by zero
+    energy can be isolated from all the others. For a band subspace of a
+    metal, or of a model whose bands touch zero energy, pass occ_idxs
+    explicitly: no check of the energies against zero is then made."""
     if occ_idxs is not None: return occ_idxs
     es = algebra.eigh(hkgen(k))[0]
     return np.where(es<0.0)[0]
+
+
+def _check_below_zero(es,ks,nocc):
+    """Raise unless every k-point has nocc eigenvalues below zero, the
+    number of bands of the default subspace (_resolve_occ_idxs); es holds
+    the sorted eigenvalues of the k-points ks, one row each"""
+    counts = np.sum(es<0.0,axis=1)
+    bad = np.where(counts!=nocc)[0]
+    if len(bad)==0: return
+    i = bad[0]
+    raise ValueError("the default band subspace of the quantum geometric "
+        "tensor is the bands below zero energy, %d at the first k-point, "
+        "but k=%s has %d: zero energy cuts a band, so this is a metal. "
+        "Move the Fermi level into a gap with h.shift_fermi() or choose "
+        "the bands with occ_idxs"
+        % (nocc,[float(x) for x in np.round(ks[i],6)],counts[i]))
 
 
 def _chunk_size(n,dim):
@@ -401,10 +428,12 @@ def _qgt_over_kpoints(hm,orders,hkgen,ks,occ_idxs,non_abelian,degeneracy_tol,
     was returned in the band basis and a batched solver picks a different
     basis inside a degenerate multiplet; it is now returned in the orbital
     basis, where that choice drops out."""
+    below_zero = occ_idxs is None
     occ_idxs = _resolve_occ_idxs(hkgen,ks[0],occ_idxs)
     if chunk is None: chunk = _chunk_size(hm.intra.shape[0],len(orders))
     Qs = [_qgt_batch(hm,orders,hkgen,ks[i:i+chunk],occ_idxs,non_abelian,
-            degeneracy_tol,scale,frac) for i in range(0,len(ks),chunk)]
+            degeneracy_tol,scale,frac,below_zero=below_zero)
+            for i in range(0,len(ks),chunk)]
     return occ_idxs,np.concatenate(Qs,axis=0)
 
 
@@ -442,7 +471,8 @@ def quantum_geometric_tensor_mesh(h,nk=30,occ_idxs=None,non_abelian=False,
 
 def chern_from_qgt(h,nk=30,occ_idxs=None,gauge="atomic"):
     """Chern number of the chosen band subspace (default: the E<0 bands,
-    see quantum_geometric_tensor_k), obtained by integrating the xy
+    see quantum_geometric_tensor_k, which raises when zero energy cuts a
+    band somewhere on the mesh), obtained by integrating the xy
     component of the Berry curvature that
     comes out of the sum-over-states quantum geometric tensor over a
     uniform BZ mesh: C = (1/2pi) sum_k Omega_xy(k) dkx dky. This offers an

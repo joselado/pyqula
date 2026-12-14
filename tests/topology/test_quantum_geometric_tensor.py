@@ -232,3 +232,27 @@ def test_qgt_degenerate_subspace_without_gap_raises():
     h = _haldane_model(has_spin=True, t2=0.2)
     with pytest.raises(ValueError):
         topology.quantum_geometric_tensor(h, k=[0.31, 0.17, 0.], occ_idxs=[0])
+
+
+def test_qgt_default_subspace_refuses_a_metal():
+    """The Haldane model with t2=0.1 has its lower band between -1.05 and
+    -0.25 on the mesh and the upper one above 0.65. A uniform onsite energy
+    of 0.8 brings zero energy inside the lower band, a metal, so the bands
+    below zero are not a subspace over the mesh and the default must
+    refuse, although no two bands touch. The same band chosen by hand with
+    occ_idxs keeps its Chern number, the one of the insulator at onsite
+    energy 0.2, where the default works and gives C=1 like the Wilson
+    loop."""
+    def model(onsite):
+        h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+        h.add_haldane(0.1)
+        h.add_onsite(onsite)
+        return h
+    metal = model(0.8)
+    with pytest.raises(ValueError):
+        topology.chern_from_qgt(metal, nk=20)
+    insulator = model(0.2)
+    c = topology.chern_from_qgt(insulator, nk=20)
+    assert abs(c - 1.) < 1e-3
+    assert abs(c - insulator.get_chern(nk=12)) < 1e-3
+    assert abs(topology.chern_from_qgt(metal, nk=20, occ_idxs=[0]) - c) < 1e-10
