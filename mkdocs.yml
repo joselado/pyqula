@@ -85,7 +85,7 @@ nav:
   - Magnetism:
       - Magnons: magnons.md
       - Altermagnets: altermagnets.md
-  - Optics:
+  - Optics and nonlinear response:
       - Optical conductivity: optical-conductivity.md
       - Nonlinear response: nonlinear-response.md
       - Excitons: excitons.md
