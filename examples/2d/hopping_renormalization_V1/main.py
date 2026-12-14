@@ -15,7 +15,7 @@ g = geometry.triangular_lattice()
 h = g.get_hamiltonian() # create hamiltonian of the system
 h.remove_spin()
 hscf = h.get_mean_field_hamiltonian(filling=0.5,nk=30,
-                        Vr = [1.0], # first neighbor interaction
+                        V1 = 1.0, # first neighbor interaction
                         verbose=1,
                         mix=0.9, # mixing
                         mf = h # random initial guess

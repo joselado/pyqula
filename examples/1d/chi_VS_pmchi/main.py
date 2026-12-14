@@ -14,7 +14,7 @@ from pyqula import chi
 energies = np.linspace(-8.,8.0,200)
 
 (es,cs) = chi.pmchi(h,energies=energies,delta=1e-1,nk=200)
-cfull = h.get_chi(energies=energies,delta=2e-1,nk=200)
+(_,cfull) = h.get_chi(energies=energies,delta=2e-1,nk=200)
 
 import matplotlib.pyplot as plt
 plt.subplot(1,2,1) ; plt.title("Poor man")

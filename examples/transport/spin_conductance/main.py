@@ -20,7 +20,7 @@ h2 = h.copy() # copy
 ht = heterostructures.create_leads_and_central(h1,h2,h1) # create the junction
 ht.delta = 1e-3 # imaginary part of the energy
 es = np.linspace(-.5,.5,20) # grid of energies
-ts = [ht.didv(e) for e in es] # calculate transmission
+ts = [ht.didv(energy=e) for e in es] # calculate transmission
 plt.plot(es,ts,marker="o")
 plt.ylim([0,4.1])
 plt.show()

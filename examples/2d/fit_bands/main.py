@@ -4,6 +4,7 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 
 
 from pyqula import geometry
+from pyqula.specialhamiltonian import TMDC_MX2
 
 import numpy as np
 
@@ -15,7 +16,6 @@ k = k/(np.max(k)*1) # path is G-K-M
 g = geometry.triangular_lattice()
 def fit(x):
 # create triangular lattice
-  from pyqula.specialhamiltonian import TMDC_MX2
   soc = x[1]
   ts = x[2:]
   h = TMDC_MX2(tij=ts,normalize=False,soc=soc)

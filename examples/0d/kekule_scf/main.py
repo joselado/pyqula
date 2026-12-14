@@ -20,9 +20,7 @@ from pyqula.scftk import densitydensity
 scf = densitydensity.Vinteraction(h,V1=2.0,V2=1.0,filling=filling)
 h = scf.hamiltonian # get the Hamiltonian
 (k,e) = h.get_bands() # calculate band structure
-from pyqula import topology
-groundstate.hopping(h)
-topology.write_berry(h)
+groundstate.hopping(h) # write the hoppings of the mean field, they show the Kekule pattern
 
 import matplotlib.pyplot as plt
 plt.scatter(k,e)

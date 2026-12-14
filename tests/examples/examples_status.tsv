@@ -18,7 +18,7 @@ run	2.2	0d/hubbard_dimer
 slow	26.6	0d/interacting_AAH_AF_SC	
 smoke	0.5	0d/island	
 run	3.1	0d/island_long_range_scf	
-fails	1.7	0d/kekule_scf	ValueError: the Berry curvature is only defined for 2d Hamiltonians
+slow	5.2	0d/kekule_scf	measured on a cluster node with a warm numba cache, 14 December 2026
 run	4.3	0d/kpm_correlator	
 run	4.3	0d/kpm_density_matrix_ij	
 slow	14.9	0d/kpm_dos	
@@ -65,7 +65,7 @@ run	3.7	1d/artificial_TSC
 run	1.7	1d/bearded_ribbon	
 run	1.7	1d/bilayer_graphene	
 run	2.1	1d/charge_response	
-fails	5.9	1d/chi_VS_pmchi	AttributeError: 'tuple' object has no attribute 'real'
+slow	7.0	1d/chi_VS_pmchi	measured on a cluster node with a warm numba cache, 14 December 2026
 run	1.7	1d/chiral_ribbon	
 run	2.0	1d/current_antihaldane	
 run	3.6	1d/current_haldane	
@@ -167,7 +167,7 @@ run	2.9	2d/berry_map_mass_island
 run	2.6	2d/berry_map_skyrmion	
 slow	6.5	2d/berry_map_tbg	
 run	2.0	2d/berry_valley	
-fails	2.5	2d/berry_valley_map_tbg	TypeError: must be real number, not Operator
+slow	9.0	2d/berry_valley_map_tbg	measured on a cluster node with a warm numba cache, 14 December 2026
 run	2.1	2d/berry_valley_spin	
 run	2.5	2d/bilayer_inplane_bfield	
 run	1.8	2d/bott_index	
@@ -211,7 +211,7 @@ run	2.5	2d/fermi_surface_qtci
 slow	20.6	2d/fermi_surface_swarm	
 slow	30.1	2d/fermi_surface_tbg	over the timeout of the measurement
 run	4.4	2d/find_symmetry	
-fails	10.9	2d/fit_bands	NameError: name 'TMDC_MX2' is not defined
+slow	19.9	2d/fit_bands	measured on a cluster node with a warm numba cache, 14 December 2026
 run	2.5	2d/frustrated_lattice	
 slow	5.3	2d/fwave	
 run	2.1	2d/gap	
@@ -231,7 +231,7 @@ run	2.8	2d/honeycomb_UV_nambu
 slow	30.1	2d/honeycomb_kekule_SC	over the timeout of the measurement
 run	1.6	2d/honeycomb_quarter_filling_UV	
 run	1.8	2d/honeycomb_second_neighbor	
-fails	1.2	2d/hopping_renormalization_V1	TypeError: got rcut and a list of shells tij=[t1,t2,...], two ranges for the same hopping; a list reaches its last shell, so pass only one of them
+slow	5.1	2d/hopping_renormalization_V1	measured on a cluster node with a warm numba cache, 14 December 2026
 run	2.0	2d/hubbard_antikanemele	
 run	4.1	2d/hubbard_honeycomb	
 run	1.7	2d/hubbard_honeycomb_minimal	
@@ -431,7 +431,6 @@ slow	9.8	readme_examples/chern_surface_states
 run	3.6	readme_examples/fermi_surface	
 slow	9.0	readme_examples/harper	
 slow	30.1	readme_examples/hofstadter	over the timeout of the measurement
-fails	0.0	readme_examples/impurity_surface_QSH	RuntimeError: No active exception to reraise
 run	2.0	readme_examples/island_TSC	
 run	1.6	readme_examples/kagome	
 run	2.4	readme_examples/ldos_island	
@@ -461,15 +460,15 @@ run	2.7	spinon/heisenberg_chain_zeeman_field
 run	1.8	spinon/kondo_spectrum	
 run	4.8	spinon/spin_liquid_large_cell	
 run	1.5	transport/DOS	
-fails	1.7	transport/N_TSC	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-12 (best residual 8.21e-15, best causality violation 1.40e-11, both required below 1.0e-03). The lead has a state essentially at that energy, where the surface Green's fu
+fails	6.8	transport/N_TSC	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-12 (residual 8.66e+09 and causality violation 1.40e-11 of the better of the decimation and the fixed point, both required below 1.0e-03).
 slow	30.1	transport/N_TSC_2D	over the timeout of the measurement
 slow	30.1	transport/N_TSC_finite_T	over the timeout of the measurement
 run	2.9	transport/QSL_broken_TR	
 slow	8.1	transport/andreev_component	
 slow	12.0	transport/andreev_reflection	
 run	4.8	transport/bands_and_transport	
-fails	1.6	transport/bias_anomaly_2dTC	TypeError: create_leads_and_central_list() got an unexpected keyword argument 'lc'
-fails	1.8	transport/bias_anomaly_T_dependence	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-06 (best residual 1.55e-02, best causality violation 0.00e+00, both required below 1.0e-03). The lead has a state essentially at that energy, where the surface Green's fu
+fails	134.1	transport/bias_anomaly_2dTC	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-08 (residual 1.17e+05 and causality violation 0.00e+00 of the better of the decimation and the fixed point, both required below 1.0e-03).
+fails	6.4	transport/bias_anomaly_T_dependence	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-06 (residual 1.55e-02 and causality violation 0.00e+00 of the better of the decimation and the fixed point, both required below 1.0e-03).
 run	2.3	transport/bias_anomaly_majorana	
 run	3.1	transport/central_region_ij	
 smoke	1.6	transport/chain	
@@ -482,7 +481,7 @@ slow	5.6	transport/disordered_ribbon_length
 slow	11.6	transport/disordered_transport
 run	4.2	transport/dos_localprobe	
 slow	30.1	transport/floquet_keldysh_mar	over the timeout of the measurement
-fails	1.5	transport/graphene	TypeError: unexpected keyword argument(s) ['error'] for didv with method='smatrix' on a normal (non-superconducting) heterostructure
+slow	28.9	transport/graphene	measured on a cluster node with a warm numba cache, 14 December 2026
 slow	6.9	transport/kdos	
 slow	30.1	transport/keldysh_jax_benchmark	over the timeout of the measurement
 slow	20.0	transport/kitaev_dimer_spinful	
@@ -497,7 +496,7 @@ slow	30.1	transport/localprobe_kappa_2D	over the timeout of the measurement
 slow	10.3	transport/long_device	
 slow	30.1	transport/one2two	over the timeout of the measurement
 run	1.6	transport/ribbon	
-fails	1.5	transport/spin_conductance	TypeError: Heterostructure.didv() takes 1 positional argument but 2 were given
+slow	5.4	transport/spin_conductance	measured on a cluster node with a warm numba cache, 14 December 2026
 smoke	1.6	wannier/custom_hamiltonian	
 run	3.4	wannier/get_wannier_hamiltonian	
 run	1.9	wannier/middle_band_range	
