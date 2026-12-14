@@ -352,23 +352,9 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
         else:
             raise ValueError("unknown ij_mode; the accepted ones are "
                     "'accelerated' and 'explicit'")
-    elif imode=="adaptive": # do a mesh
-        if use_gpu: # the adaptive integrator calls back per point
-            raise ValueError("the GPU backend is not implemented for "
-                    "imode='adaptive'; call pyqula.gpu.set_gpu(False)")
-        from . import integration
-        if h.dimensionality==0: out = getk([0.]) # single point
-        elif h.dimensionality==1:
-            out = integration.integrate_matrix(lambda k: getk([k]),xlim=[0.,1.])
-        elif h.dimensionality==2: # not implemented
-            out = integration.integrate_matrix_2D(getk,
-                    xlim=[0.,1.],ylim=[0.,1.])
-        else:
-            raise NotImplementedError("the adaptive integration of the "
-                    "response function is only implemented up to 2d")
     else:
-        raise ValueError("unknown imode; the accepted ones are 'mesh' and "
-                "'adaptive'")
+        raise ValueError("unknown imode "+repr(imode)+"; the accepted one is "
+                "'mesh' (integration='triangle' gives the simplex sum)")
     return energies,_nambu_factor(h)*out
 
 

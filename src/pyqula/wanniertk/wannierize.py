@@ -1656,7 +1656,8 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     def hamiltonian_k(k_frac):
         k = np.zeros(3)
         k[:dim] = k_frac[:dim]
-        return hk_gen(k)
+        m = hk_gen(k) # sparse for an is_sparse h, such as a supercell
+        return m.toarray() if hasattr(m,"toarray") else np.asarray(m)
 
     keywords = {"num_wann": num_wann, "num_iter": num_iter,
                 "conv_tol": conv_tol, "conv_window": conv_window}

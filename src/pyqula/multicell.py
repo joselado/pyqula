@@ -97,7 +97,8 @@ def set_multihopping(ho,dd):
 
 def set_dictionary(ho,dd):
     """Set a dictionary as the Hamiltonian"""
-    ho.intra = dd[(0,0,0)].copy() # intracell
+    if (0,0,0) in dd: ho.intra = dd[(0,0,0)].copy() # intracell
+    else: ho.intra = 0*next(iter(dd.values())) # no block on the cell 0
     hoppings = [] # list of hoppings
     for d in dd: # loop over hoppings
         t = dd[d] # matrix

@@ -52,10 +52,14 @@ def same_hamiltonian(self,h,ntries=10):
 def turn_spinful(self,enforce_tr=False):
     """Turn the hamiltonian spinful"""
     if self.has_spin: return # already spinful
-    if self.is_sparse: # sparse Hamiltonian
-      self.turn_dense() # dense Hamiltonian
-      self.turn_spinful(enforce_tr=enforce_tr) # spinful
-      self.turn_sparse()
+    if self.is_sparse: # sparse Hamiltonian, kept sparse (no N^2 copy)
+      from ..increase_hilbert import spinful_sparse
+      def fun(m):
+          if enforce_tr: return spinful_sparse(m,m.conjugate())
+          else: return spinful_sparse(m)
+      self.modify_hamiltonian_matrices(fun) # modify the matrices
+      self.has_spin = True # set spinful
+      self.turn_sparse() # the sparse format of the package
     else: # dense Hamiltonian
       from ..increase_hilbert import spinful
       def fun(m):

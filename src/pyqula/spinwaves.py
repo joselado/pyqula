@@ -82,22 +82,6 @@ class SpinModel():
     return hp_heisenberg(self,fun=fun,d=d,k=k)
   def szsz(self,fun=None):
     return szsz(self,fun=fun)
-  def setup_exchange(self):
-    h = self.get_hamiltonian(has_spin=False) # generate a hamiltonian
-    class Exchange(): pass
-    self.exchange = Exchange() 
-    self.exchange.intra = h.intra
-    if self.dimensionality==0: pass
-    elif self.dimensionality==1:
-      self.exchange.inter = h.inter
-    elif self.dimensionality==2:
-      self.exchange.tx = h.tx
-      self.exchange.ty = h.ty
-      self.exchange.txy = h.txy
-      self.exchange.txmy = h.txmy
-    else:
-      raise NotImplementedError("the spin model exchange is only implemented "
-              "up to 2d")
 
  
 
