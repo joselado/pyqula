@@ -3,9 +3,8 @@
 A topological invariant is defined in the Brillouin zone, but its
 consequences are local: the bulk carries a quantized Berry flux and the edges
 carry the states that cross the gap. In this page we compute the Chern number
-from the local marker of a finite sample, also without any lattice, the Bott
-index of a disordered sample, and the spectral function at the edge of a
-semi-infinite system.
+from the local marker of a finite sample, also without any lattice, and the
+Bott index of a disordered sample.
 
 ## Chern number in real space
 
@@ -539,56 +538,3 @@ A full script is `examples/2d/multipole_chiral_number/main.py`, and an
 executed notebook, with the corner modes in real space and $N_{xy}$ in the
 plane of the dimerization and of a random hopping, is
 `jupyter-notebooks/functionalities/topological_characterization/17_multipole_chiral_number.ipynb`.
-
-## Topological surface states
-
-The invariant predicts states at the edge. The direct way to see them is the
-spectral function of a semi-infinite system: a half-plane, periodic along the
-edge and infinite away from it. The momentum along the edge is still a good
-quantum number, and the states localized at the edge appear as branches that
-cross the bulk gap. This is what ARPES sees on a surface, and what STM sees
-as in-gap density of states at an edge. For the Haldane model we use
-`kdos.surface()`:
-
-```python
-from pyqula import geometry
-g = geometry.honeycomb_lattice() # create honeycomb lattice
-h = g.get_hamiltonian() # create hamiltonian of the system
-h.add_haldane(0.05) # Add Haldane coupling
-(k,e,ds,db) = h.get_surface_kdos() # surface spectral function
-```
-
-The call writes `KDOS.OUT`, with four columns: the momentum along the edge,
-the energy, the spectral weight at the surface and the spectral weight in the
-bulk. It also returns these four arrays, flat, with one entry per pair of
-momentum and energy. By default it uses a hundred energies between $-1$ and
-$1$ and a broadening `delta=0.01`. If you plot the surface weight as a
-function of momentum and energy, you see the chiral edge states crossing the
-gap, one for each unit of the Chern number. They are absent from the bulk
-weight: inside the gap the bulk weight is almost zero and the surface weight
-is not.
-
-![Surface and bulk spectral functions of the Haldane model as a function of the momentum along the edge and of the energy.](img/realspace_surface.png#only-light)
-![Surface and bulk spectral functions of the Haldane model as a function of the momentum along the edge and of the energy.](img/realspace_surface-dark.png#only-dark)
-
-The figure shows the four arrays of the snippet, reshaped to $100$ momenta
-times $100$ energies: the surface weight on the left and the bulk weight on
-the right, with the same color scale, cut at the 99th percentile of the
-surface weight. The bulk weight shows the gap, from $-0.225$ to $0.225$, at
-the momenta $1/3$ and $2/3$, the projections of K and K'. In the surface
-weight one chiral branch crosses the gap, from $-0.225$ at momentum $1/3$ to
-$0.225$ at momentum $2/3$, through zero energy at momentum $1/2$. The two
-spins give the same branch, on top of each other, so this one line carries
-the two units of $C=2$.
-
-??? example "Code of this figure (documentation/figures/realspace_surface.py)"
-
-    ```python
-    --8<-- "realspace_surface.py"
-    ```
-
-The same calculation is available as `h.get_surface_kdos()`, with the
-arguments `energies`, `delta`, `kpath` and `operator`, described in
-[Spectral functions](spectral-functions.md), together with the quantum spin
-Hall case. See `examples/readme_examples/chern_surface_states/main.py` and
-`examples/2d/kdos_edge/main.py` for scripts that make the plot.
