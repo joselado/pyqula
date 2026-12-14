@@ -8,8 +8,9 @@ A transport calculation has a scattering region between two semi-infinite
 leads. Each lead is a periodic Hamiltonian, of the kind built in
 [Building a Hamiltonian](hamiltonian.md). The leads enter through their
 self-energies $\Sigma_L(E)$ and $\Sigma_R(E)$, computed from the surface
-Green's function of each lead, and the Green's function of the scattering
-region is
+Green's function of each lead (the decimation of
+[Spectral functions](spectral-functions.md#surface-spectral-function)), and
+the Green's function of the scattering region is
 
 $$G(E) = \left[E + i\delta - H_C - \Sigma_L(E) - \Sigma_R(E)\right]^{-1}.$$
 
