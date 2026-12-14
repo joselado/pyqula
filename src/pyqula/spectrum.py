@@ -604,13 +604,13 @@ def get_filling_spinful_nambu(h,nk=10,T=None,**kwargs):
     of electron states per unit cell (2 per site, up and down), so that a
     half filled system gives 0.5 like everywhere else in the library."""
     from . import operators
-    pe = np.array(operators.get_electron(h).todense()) # electron projector
+    pe = operators.get_electron(h) # electron projector, sparse
     (es,ws) = h.get_eigenvectors(nk=nk,**kwargs) # eigenvalues and vectors
-    fac = 1./(nk**h.dimensionality) # number of kpoints
+    ws = np.array(ws) # one state per row
+    fac = h.intra.shape[0]/len(es) # one over the number of kpoints in hand
     occ = _occupations(es,_filling_temperature(h,T)) # occupations
-    ne = 0.0 # number of electrons per unit cell
-    for (o,w) in zip(occ,ws): # loop over states
-        if o>0.: ne += o*np.conjugate(w).dot(pe@w).real # electron weight
+    we = np.real(np.sum(np.conjugate(ws)*(pe@ws.T).T,axis=1)) # electron weights
+    ne = np.sum(occ*we) # number of electrons per unit cell
     nstates = h.intra.shape[0]//2 # electron states per unit cell
     return ne*fac/nstates # return the filling
 
