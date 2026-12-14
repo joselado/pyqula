@@ -21,7 +21,7 @@ def _chiAB(h, ij_mode, T, **kwargs):
 
 def test_accelerated_path_uses_the_temperature_it_was_given():
     """chiAB_full_matrix_jit built its occupations as (1-tanh(beta*E))/2,
-    which is Fermi-Dirac at T/2, while chiAB_jit/chiAB_matrix use
+    which is Fermi-Dirac at T/2, while chiAB_matrix uses
     1/(1+exp(beta*E)) at T -- so ij_mode="accelerated" silently answered
     at half the requested temperature. The two loop modes must agree, and
     must NOT agree when one of them is run at half the temperature."""

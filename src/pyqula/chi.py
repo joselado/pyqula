@@ -51,8 +51,8 @@ def elementchi(ws1,es1,ws2,es2,omegas,ii,jj,T,delta,out):
           # times conj(psi_m(jj)) psi_n(jj). This used to conjugate the
           # wrong member of each pair, which agrees only for real
           # amplitudes and otherwise breaks the gauge invariance of the
-          # response. chitk/static.py's elementchi and chitk/chiAB.py's
-          # chiAB_jit both already write it this way.
+          # response. chitk/static.py's elementchi already writes it this
+          # way.
           fac = np.conjugate(ws1[i][ii])*ws2[j][ii] # add the factor
           fac *= np.conjugate(ws2[j][jj])*ws1[i][jj] # add the factor
           fac *= oi - oj # occupation factor
