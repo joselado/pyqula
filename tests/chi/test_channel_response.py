@@ -410,8 +410,15 @@ def test_superconductor_response_needs_the_sum_of_its_loop():
     has a gap and the charge response is 5.6e-2 at w=0.3, where the loop
     of "ed" gives 1.6e-5, of the order of delta. So the response of that
     state is refused, and the loop of "ed" started from its mean field
-    conserves the charge. The triangle integration of the bare response
-    after a loop of "ed" is refused for the same reason (it gives 14)"""
+    conserves the charge.
+
+    Two cases mark where the refusal ends. The triangle integration of
+    the bare response after a loop of "ed" is refused too (it gives 14);
+    this is a second refusal, on the keyword of the call and not on the
+    record of the loop, and its only test. And a gap set by hand after a
+    triangle loop of a normal state is served: no loop converged that
+    pairing, it is an external pair field, and the charge is not
+    conserved with any loop (2.1e-2 here, and 2.3e-2 after "ed")"""
     from pyqula.chitk import channelchi
     def loop(integration,mf="swave"):
         h0 = geometry.chain().get_hamiltonian(has_spin=True)
@@ -427,9 +434,18 @@ def test_superconductor_response_needs_the_sum_of_its_loop():
     (_,he) = loop("ed",mf={d:dt[d]-d0[d] for d in dt})
     nn = abs(he.get_densitychi_RPA(**kw)[1][0][0,0])
     assert nn < 1e-4
-    with pytest.raises(NotImplementedError):
-        he.get_densitychi_RPA(integration="triangle",**kw)
     # what is refused: the triangle state summed over the mesh
     v = channelchi.recorded_interaction(ht)
     (_,chi) = channelchi.dressed_response(ht,v,"charge",nk=12,T=TS,**kw)
     assert abs(chi[0][0,0]) > 1e3*nn
+    # the triangle integration of the bare response, the second refusal
+    with pytest.raises(NotImplementedError):
+        he.get_densitychi_RPA(integration="triangle",**kw)
+    # a gap set by hand on the ferromagnet of a triangle loop is served
+    hn = geometry.chain().get_hamiltonian(has_spin=True)
+    hn.add_onsite(1.0)
+    hn = hn.get_mean_field_hamiltonian(U=4.0,mf="ferro",nk=NKF,T=TS,
+            tol=1e-10,fermi=0.,mix=0.5,integration="triangle")
+    hn.setup_nambu_spinor()
+    hn.add_swave(0.1)
+    assert abs(hn.get_densitychi_RPA(**kw)[1][0][0,0]) > 1e2*nn

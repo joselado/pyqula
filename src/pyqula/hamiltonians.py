@@ -710,7 +710,10 @@ class Hamiltonian():
         # "ultracell"); None for a Hamiltonian from no loop and for a loop
         # with its own responses (the Kondo and the Anderson lattice). The
         # dressed response of a superconductor conserves the charge only
-        # after a loop of "ed", see chitk.channelchi.require_grid_sum
+        # after a loop of "ed", see chitk.channelchi.require_grid_sum.
+        # Creating the Nambu spinor clears the record of a loop of the
+        # normal state (superconductivity.turn_nambu): that loop converged
+        # no pairing, and one added afterwards is set by hand
         self.integration = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
