@@ -19,7 +19,8 @@ They are repeated here only as pointers, so that the mean field has one list.
 - The KPM mean field has a second fixed point held by the Chebyshev broadening, on
   the 66-state honeycomb flake (`sparse_kpm_mean_field.md`, item 4). Diagnosed on
   14 December 2026 as two stationary points that both engines hold; what is left is
-  the cycle of the lagged Fermi level and the readout of the returned Hamiltonian
+  the cycle of the lagged Fermi level and, for the sparse loops, the readout of the
+  returned Hamiltonian
   (`open_items.md` item 1).
 - `get_fermi4filling_kpm` called alone expands the unshifted Hamiltonian, so in a
   degenerate shell its density matrix is up to 0.5 electrons off. The loop itself

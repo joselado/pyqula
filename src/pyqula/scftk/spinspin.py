@@ -636,6 +636,14 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     search uses, with the occupation coefficients of the density matrix
     -- see that function's docstring. The dense tail of Vinteraction_kpm
     (densitydensity_kpm.py) still diagonalizes for its total energy.
+    After the energy, the dense route at a held filling diagonalizes the
+    returned Hamiltonian once, to shift it from the Fermi level of the KPM
+    count to the one that holds the charge on its own levels at T
+    (densitydensity_kpm.hold_charge_on_levels), where the exact loop
+    leaves it: a degenerate level at the Fermi energy is otherwise read
+    as full or empty by the density matrix of the returned Hamiltonian (6
+    electrons for 5 on a spinful 6-site ring). The sparse route does not
+    take this step.
 
     use_jax=True solves the same SCF fixed point a different way: instead of
     this function's own hardcoded plain-mixing loop, it builds a
@@ -2084,7 +2092,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 cores=cores, T=0., kpm_prec=kpm_prec,
                 radius=kpm_radius) # as the ED energy, T=0
     elif use_kpm:
-        # never diagonalize H(k), even for this final, once-per-call step:
+        # the energy does not diagonalize H(k):
         # h is already shifted to its own fermi=0 (see f()'s use_kpm
         # branch), so this is Tr(H rho) of the KPM density matrix at zero
         # energy, from the trace moments, instead of
@@ -2129,4 +2137,13 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     scf.total_energy = np.real(etot)
     if bdg_fermi is not None: # the shift of the chemical potential of a
         bdg_fermi.shell.move_fermi(h) # filled shell, after the energy
+    if use_kpm and not sparse_kpm and mu is None and not array_filling \
+            and not has_eh:
+        # the dense KPM loop at a held filling: after the energy, which is
+        # read on the expansion, h goes from the Fermi level of the KPM
+        # count to the one that holds the charge on its own levels at T,
+        # where the exact loop leaves it, so that its readouts hold the
+        # charge of the loop. This is the one diagonalization of the route
+        from .densitydensity_kpm import hold_charge_on_levels
+        hold_charge_on_levels(h, filling, T=T)
     return scf

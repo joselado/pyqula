@@ -314,47 +314,58 @@ def _record_kpm_charge(scf, h, fermi, filling, T=None, engine="kpm"):
     check_charge(scf, "kpm_nambu" if nambu else "charge")
 
 
-def filled_levels_energy(h, filling, T=0.):
-    """The band energy per unit cell of the dense KPM loop at a held
-    filling, in the energies of h, with the rule of the exact engine
+def hold_charge_on_levels(h, filling, T=0.):
+    """Shift the dense Hamiltonian h that a KPM loop returns at a held
+    filling, in place, to the Fermi level that holds its charge on its own
+    levels, as the exact engine returns its Hamiltonian, and return its
+    band energy per unit cell there, with the rule of the exact engine
     (densitydensity.densitydensity): the levels of h on its k-mesh below
-    mu_T, measured from mu_T, plus mu_T times the charge, filling times
-    the number of states. mu_T is the Fermi level that holds that charge
-    on these levels with the Fermi-Dirac weight at T
+    zero.
+
+    The loop leaves h at the Fermi level of the KPM count. A degenerate
+    level at the Fermi energy then sits where the kernel gives it its
+    occupation, within the kernel width of zero and not at zero unless it
+    is half filled. A reader of h, which takes its occupations from the
+    levels (the density matrix, the filling, a response), then saw that
+    level full or empty: on a 66-state honeycomb flake with a fourfold
+    level at the Fermi energy the density matrix of h held 18 electrons
+    where the loop held 16.5, and 14 where it held 16, at npol=200. The
+    sum of the levels below zero was off for the same reason, 2.2e-2 at
+    npol=200 and 1.1e-2 at npol=400 with 16.5 electrons.
+
+    The shift is mu_T, the Fermi level that holds the charge, filling
+    times the number of states, on the levels of h with the Fermi-Dirac
+    weight at the temperature T of the loop
     (spectrum.get_fermi_energy_T with fractional=True, the search of the
-    exact engine), so the two engines read one energy at every T.
+    exact engine). h.fermi moves by the same amount, a fraction of the
+    kernel width, so that h.fermi times the charge still undoes the
+    shift. Zero energy of h then holds the charge of the loop at T, which
+    is what the readers check before they take the occupations of the
+    loop from h.filling (temperaturetk.occupations), and the two engines
+    return one Hamiltonian for one mean field. At T=0 mu_T is the level
+    that holds the fraction of the charge (filling.get_fermi_energy), and
+    the energy is that of the levels filled from the lowest one to the
+    charge, the last one in part. With the Fermi level in a gap the
+    density matrix and the energy do not change, and the zero of h moves
+    inside the gap to where the exact engine puts it.
 
-    T is the temperature of the loop. It only sets mu_T: the sum is a step
-    at mu_T, as in the exact engine. At T=0 mu_T is the level that holds
-    the fraction of the charge (filling.get_fermi_energy), and the energy
-    is that of the levels filled from the lowest one to the charge, the
-    last one in part; a small T gives the same number, since a level at
-    mu_T adds nothing on either side of the step.
-
-    The Hamiltonian the loop returns is shifted to the Fermi level of the
-    KPM count. A degenerate level at the Fermi energy sits where the
-    kernel gives it its occupation, within the kernel width of zero and
-    not at zero unless it is half filled, so the sum of the levels below
-    zero counted it as full or as empty. On a 66-state honeycomb flake
-    with 2.5 electrons in a fourfold level the energy was 2.2e-2 too low
-    at npol=200 and 1.1e-2 at npol=400, the level sitting 1.5e-2 and
-    7.6e-3 below zero, and it is now within 1.2e-5 of the mean-field
-    energy of the same field. With both Fermi levels in a gap the two
-    sums are the same number.
-
-    The trace of H with the KPM density matrix, the energy of the sparse
-    loop (get_band_energy_kpm), has no such error either, but it is the
+    The energy of these levels is within 1.2e-5 of the mean-field energy
+    of the same field on that flake. The trace of H with the KPM density
+    matrix, the energy of the sparse loop (get_band_energy_kpm), is the
     energy of the occupations smeared by the kernel, 4.2e-3 and 2.7e-4
     above on that state and 5.3e-3 above at npol=200 in a state with a
-    gap of 0.22, and the dense loop diagonalizes for its energy anyway."""
+    gap of 0.22. The sparse loop, which never diagonalizes, does not take
+    this step: its Hamiltonian stays at the Fermi level of the KPM count
+    (future_development/sparse_kpm_mean_field.md)."""
     from ..spectrum import eigenvalues, get_fermi_energy_T
     from ..filling import get_fermi_energy
     es = eigenvalues(h, nk=h.nk, notime=True) # the whole mesh
     T = 0. if T is None else abs(T)
     if T>0.: mu = get_fermi_energy_T(es, filling, T=T, fractional=True)
     else: mu = get_fermi_energy(es, filling, fractional=True) # its limit
-    norb = h.intra.shape[0]
-    return np.sum(es[es<mu] - mu)*norb/len(es) + mu*norb*filling
+    h.shift_fermi(-mu) # zero energy holds the charge
+    h.fermi = h.fermi + mu
+    return np.sum(es[es<mu] - mu)*h.intra.shape[0]/len(es)
 
 
 @chemical_potential_names
@@ -436,9 +447,10 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
         etot = get_band_energy_kpm(h, nk=h.nk, scale=scale, npol=npol,
                 ne=ne, cores=cores, T=0., kpm_prec=kpm_prec,
                 radius=kpm_radius)
-    elif mu is None and not h.has_eh: # a held filling: the levels below
-        # the Fermi level of the charge at T, as the exact engine
-        etot = filled_levels_energy(h, filling, T=kwargs.get("T",1e-7))
+    elif mu is None and not h.has_eh: # a held filling: h goes to the
+        # Fermi level of its charge on its own levels at T, where the
+        # exact engine leaves it, and the energy is read there
+        etot = hold_charge_on_levels(h, filling, T=kwargs.get("T",1e-7))
     else:
         etot = h.get_total_energy(nk=h.nk)
     # electron_dimension, not h.intra.shape[0] -- see the identical
@@ -531,8 +543,13 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     grows (5.3e-3 above it at npol=200 and 6.7e-5 at npol=800 in a state
     with a gap of 0.22 on a 66-state flake, while the dense engine
     diagonalizes once at the end and reads the energy as the exact
-    engine does, filled_levels_energy), and Vr on a finite system needs
-    an explicit rcut (future_development/sparse_kpm_mean_field.md).
+    engine does, hold_charge_on_levels), and Vr on a finite system needs
+    an explicit rcut (future_development/sparse_kpm_mean_field.md). The
+    dense engine also returns its Hamiltonian at the Fermi level that
+    holds the charge on its own levels, so that its readouts hold the
+    charge of the loop; the sparse engine returns it at the Fermi level
+    of the KPM count, where a reader that diagonalizes it sees a
+    degenerate level at the Fermi energy full or empty.
 
     A level that is degenerate at the Fermi energy limits the loop in two
     ways, measured on a 66-state flake with a fourfold level there

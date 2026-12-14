@@ -25,9 +25,13 @@ sums up what it repaired, decided and left.
    things are left, all with a degenerate level at the Fermi energy. (a) The Fermi level
    of the KPM loop is one iteration old, and with a narrow kernel it cycles with the
    charge: at `npol=800` and `mix=0.2` on the flake the density matrix holds 14.04
-   electrons for 16.5 and the loop raises. (b) The Hamiltonian the KPM loop returns is at
-   the Fermi level of the KPM count, so the readouts fill the level: 18 electrons for
-   16.5. (c) At `npol=200` the loop loses the moment of the broken state at 16.5
+   electrons for 16.5 and the loop raises. (b) The Hamiltonian the KPM loop returned was
+   at the Fermi level of the KPM count, so the readouts filled the level: 18 electrons
+   for 16.5. Repaired on 14 December 2026 for the dense loops (`Vinteraction_kpm`,
+   `hubbard_kpm` and `VJinteraction` with `integration="kpm"`), which now return the
+   Hamiltonian at the Fermi level that holds the charge on its own levels, as the exact
+   engine does. Still open for the sparse loops, which never diagonalize: 3 electrons
+   for 2.5 on a 6-site ring. (c) At `npol=200` the loop loses the moment of the broken state at 16.5
    electrons, whose level splitting is the kernel width, and ends 7.7e-3 above it; this
    is the resolution rule of the guide. `sparse_kpm_mean_field.md`, "The second fixed
    point of the flake, diagnosed on 14 December 2026".
