@@ -142,7 +142,10 @@ $$
 $$
 
 So here the interference of the scattered waves is included exactly, for the
-impurity potential you choose:
+impurity potential you choose. For a superconductor $D(\mathbf r,\omega)$ is
+the electron part of the local density of states, what a normal STM tip
+measures, as in the T-matrix calculation below. For the honeycomb lattice
+with one impurity:
 
 ```python
 from pyqula import geometry

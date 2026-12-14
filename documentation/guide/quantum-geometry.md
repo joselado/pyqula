@@ -152,7 +152,9 @@ the metric is $0.89$ and the curvature $0.83$.
     ```
 
 - `occ_idxs`: the indices of the bands in $S$. By default, the bands with
-  $E<0$, as in `h.get_chern()`, so it follows `h.shift_fermi()`.
+  $E<0$, as in `h.get_chern()`, so it follows `h.shift_fermi()`. In a metal
+  the number of these bands changes over the k-points, and the routines on
+  a k-path or a k-mesh raise `ValueError`; pass `occ_idxs` there.
 - `k`: the k-point, in reduced coordinates.
 - `non_abelian`, `coordinates`, `gauge`: as explained above.
 

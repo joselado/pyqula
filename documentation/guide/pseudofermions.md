@@ -404,7 +404,7 @@ h2 = h.get_mean_field_hamiltonian(Jr=J,rcut=1.5,decoupling="bond",
 `dchain` is one array, and `dtrimer` has one row for each site of the cell.
 In the uniform chain the spinon band crosses the Fermi energy, so the spin
 spectrum grows linearly from zero energy. The conductance then starts as the
-square of the bias: it is $0.0005$ at zero bias and $0.015$ at $eV=0.1J$.
+square of the bias: it is $0.0012$ at zero bias and $0.015$ at $eV=0.1J$.
 There is no spin flip at zero energy, and the third order adds no peak. You
 can think of it this way: in the mean field the other spinons already screen
 the spin of the site.
@@ -425,7 +425,7 @@ mean-field loop decouples the trimers completely: the hopping between two
 of them converges to $2\times10^{-4}$, so these are isolated trimers. With
 an exchange of $0.3$ between the trimers the hopping is $0.054$, the level
 becomes a narrow band, and the end sites have no maximum at zero bias:
-$0.018$ there against $0.64$ at $eV=0.1J$.
+$0.05$ there against $0.64$ at $eV=0.1J$.
 
 The keywords are:
 
@@ -435,8 +435,9 @@ The keywords are:
   antiferromagnetic one, as in the paper.
 - `order`: 2 for the steps alone, 3 (default) to add the Kondo term.
 - `T`: the temperature of the tip and the substrate, in the units of the
-  exchange. `Ts` is the temperature of the spinon occupations, equal to `T`
-  by default; use the temperature of the mean-field loop.
+  exchange. `Ts` is the temperature of the spinon occupations. By default it
+  is the temperature of the mean-field loop, so the spinons keep the
+  occupations of the converged state.
 - `omega0`, `Gamma0`: the band cutoff and the lifetime broadening of the
   logarithm.
 - `nk`: the k-mesh. The spacing of the spinon levels must be smaller than `T`.

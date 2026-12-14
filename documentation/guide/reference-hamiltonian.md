@@ -483,7 +483,7 @@ field gives a flux between the layers.
 
 Optional arguments
 
-- b=0.0: strength of the field
+- b=0.0: the field, in flux quanta per unit area, as in `h.add_peierls()`
 - phi=0.0: in-plane direction of the field, in units of $\pi$
 
 Only for 0D, 1D and 2D systems
@@ -853,7 +853,8 @@ $\mathbf q\neq0$, and at $\mathbf q=0$ the response with the number of
 electrons held, $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ (see
 [Spin response and magnons](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
 A Nambu Hamiltonian with an
-interaction between sites raises `NotImplementedError`.
+interaction between sites raises `NotImplementedError`, and so does a
+superconductor converged with `integration="triangle"` or `"kpm"`.
 
 ## h.get_rpa_kernel_poles()
 Compute the poles of the RPA kernel $1-V(\mathbf q)\chi(\mathbf q,\omega)$,
@@ -1083,7 +1084,8 @@ For a Nambu Hamiltonian the onsite pairing enters too, six operators per
 site (see
 [Spin response and magnons](spin-response.md#charge-and-spin-response-of-a-superconductor)).
 For a superconductor this response conserves the charge, and `V1`, `V2`,
-`V3` or `Vr` raise `NotImplementedError`. For an `h` from a mean-field
+`V3` or `Vr` raise `NotImplementedError`, as does a superconductor
+converged with `integration="triangle"` or `"kpm"`. For an `h` from a mean-field
 calculation at a fixed filling, the default, the total charge does not
 respond at $\mathbf q=0$: the result is zero for one site per cell (see
 [Spin response and magnons](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
