@@ -334,16 +334,120 @@ def loop_kwargs(h,kwargs):
     superconductor (is_superconducting) the k-mesh of the loop too, h.nk,
     when nk is not given and the loop recorded it. The zero mode of the
     phase and the conservation of the charge hold on the mesh the pairing
-    was converged on and not on another one, see dressed_response. A
+    was converged on and not on another one, see dressed_response. They
+    also hold only with the sum over the mesh of the loop, which a
+    superconductor cannot inherit from a loop of another integration, so
+    that case is refused (require_grid_sum). A
     normal state keeps the default nk, as its response always had: no
     conservation law is lost on another mesh, the response is then the
-    one of the same mean field on a finer mesh"""
+    one of the same mean field on a finer mesh. The same holds for its
+    integration: after a loop of integration="triangle" the response is
+    the one of that mean field summed over the mesh, and it equals the
+    derivative of the loop only for a loop of "ed" read on its own nk. On
+    a ferromagnetic chain (U=4, onsite 1.0, T=0.1, nk=40, fermi=0.) read
+    on the nk of the loop, zz and nn are off from the derivative of a
+    loop of "triangle" by 7e-5 of 0.076 and 2.6e-3 of 0.19, and by 6e-9
+    and 2e-9 for a loop of "ed"; the residual of the Goldstone mode of the
+    spin rotation is 3.7e-4 after "triangle", and 4.3e-4 for the loop of
+    "ed" read on the default nk=60"""
     from .spinchi import _site_route_kwargs
     out = _site_route_kwargs(h,kwargs)
-    if "nk" not in out and getattr(h,"nk",None) is not None \
-            and is_superconducting(h):
+    if not is_superconducting(h): return out
+    require_grid_sum(h,out)
+    if "nk" not in out and getattr(h,"nk",None) is not None:
         out = dict(out,nk=h.nk)
     return out
+
+
+def require_grid_sum(h,kwargs):
+    """Refuse the response of a superconductor dressed with the
+    interaction of its mean-field loop when the loop, or the bare response
+    of the call, does not sum over every state of the uniform k-mesh with
+    the Fermi-Dirac weights: a loop of another integration than "ed"
+    (h.integration, written by the loops of scftk), or
+    integration="triangle" in kwargs.
+
+    The reason is that the rotation of the phase is a zero mode of the
+    kernel, and the charge is conserved, only when the pairing is a fixed
+    point of the same sum that builds the bare response. The bare
+    response is the Lindhard sum over the mesh with the Fermi-Dirac
+    weights, the derivative of the density matrix of a loop of "ed". A
+    loop of "triangle" or "qtci" fills the states with the weights of the
+    linear simplices and a loop of "kpm" with a Chebyshev polynomial of
+    the energy, so its pairing is not a fixed point on the mesh: summed
+    there, the state is the one of a small pair field set by hand, and its
+    phase mode has a gap. On the attractive chain (U=-2, onsite 0.4,
+    T=0.1, nk=12, fermi=0., delta=1e-3) the charge response at q=0, at
+    w=0.02 and w=0.3, is 2.4e-4 and 1.6e-5 after a loop of "ed", of the
+    order of delta, 0.92 and 5.6e-2 after "triangle", 0.43 and 3.8e-3
+    after "kpm" with 200 polynomials and 5.2e-2 and 2.4e-4 with 800. The
+    triangle integration of the bare response is another quadrature of
+    the Lindhard sum and not the derivative of any loop: 0.57 and 14 after
+    a loop of "ed".
+
+    On a Nambu Hamiltonian at T=0 a loop of "triangle" is the step of
+    "ed" on the same mesh, and the two states are the same to rounding
+    (6.7e-16 on that chain at T=1e-7). Such a state is refused all the
+    same, by the name of its loop, and the loop of "ed" gives it back. At
+    T=0.1 the two states differ, a pairing of 0.3944 and 0.3867 on that
+    chain, so the response after "ed" is the one of another state. The
+    loop of "ed" started from the mean field of the triangle state (mf=)
+    takes 80 iterations there, and 105 from the guess (tol=1e-10).
+
+    A loop of "ultracell" is refused for another reason. It fills its
+    states with the Fermi-Dirac weights, as "ed" does, but it keeps only
+    the states inside its energy cut (emax=, window=), and the states
+    outside do not respond. So with a cut its pairing is the fixed point
+    of a cut sum, and not of the sum over every state that builds the
+    bare response. On a chain of 6 cells with the onsite modulation
+    0.3 cos(2 pi x/6) (U=-2, onsite 0.4, filling=0.28, T=0.02, nk=3,
+    delta=1e-3) the total charge response at q=0, at w=0.02 and w=0.3, is
+    3.7 and 0.13 with emax=1.5, where the loop of "ed" gives 2.2e-6 and
+    9.7e-9. Without a cut the ultracell is the supercell: the same
+    pairing, 0.416164, and 1.5e-5 and 6.6e-8. That state is refused all
+    the same, by the name of its loop.
+
+    A Hamiltonian from no loop (h.integration is None) is not refused,
+    and neither is a normal state, see loop_kwargs. A gap set by hand is
+    served as before, whatever loop made the state under it: creating
+    the Nambu spinor (superconductivity.turn_nambu, which
+    setup_nambu_spinor, add_swave and add_pairing go through) clears the
+    record of a loop of the normal state, since that loop converged no
+    pairing. On a ferromagnetic chain (U=4, onsite 1.0, nk=40, T=0.1,
+    fermi=0.) from a loop of "triangle", with add_swave(0.1), the charge
+    response at the same q, w and delta is 0.0126 and 0.0210, as before
+    the refusal, and 0.0126 and 0.0231 after a loop of "ed". This
+    holds in every order that creates the spinor after the loop, also
+    after remove_nambu on a superconductor. One order is still refused: a
+    loop of a Hamiltonian that has the Nambu spinor already, and that ends
+    without a condensate, keeps its record, so a gap set by hand after
+    such a loop of "triangle" raises (0.0128 and 0.0153 before the
+    refusal, on the same chain).
+
+    The bare response on the weights of the loop, which would keep the
+    state, is not built, see future_development/nambu_generalized_rpa.md"""
+    from .. import keywords
+    from .chiAB import get_integration_names
+    loop = getattr(h,"integration",None) # None: no loop, or an old file
+    if loop is not None and loop!="ed":
+        raise NotImplementedError("the dressed response of a "
+                "superconducting Nambu Hamiltonian from a mean field "
+                "converged with integration='"+str(loop)+"' is not "
+                "implemented: the bare response sums over the uniform "
+                "k-mesh, and the phase mode and the conservation of the "
+                "charge hold only when the pairing is a fixed point of "
+                "that same sum. It requires a mean field converged with "
+                "integration='ed' (the default) on the nk of the response")
+    names = get_integration_names() # an unknown one is refused by chiAB_q
+    bare = keywords.canonical(kwargs.get("integration","grid"),names)
+    if bare in names and bare!="grid":
+        raise NotImplementedError("the dressed response of a "
+                "superconducting Nambu Hamiltonian with integration='"
+                +str(bare)+"' of the bare response is not implemented: "
+                "the phase mode and the conservation of the charge hold "
+                "only with the sum over the uniform k-mesh that the "
+                "mean-field loop converged the pairing on. It requires "
+                "integration='grid' (the default)")
 
 
 def _dressed_q(h,V,pAs,q,static_rule=True,ops=None,**kwargs):
@@ -587,10 +691,10 @@ def dressed_response(h,v,block,q=None,bonds=None,**kwargs):
       1.6e-4 and 1.7e-5 on the nk of the loop (delta=0.1). The sum over
       the mesh has to be the one of the loop too, the grid sum of
       integration="ed": the grid response of a loop of
-      integration="triangle" or "kpm" is not conserved. On the same chain
-      at nk=12, at w=0.02 and w=0.3: 2.4e-4 and 1.6e-5 for a loop of
-      "ed", 0.92 and 5.6e-2 for "triangle", 0.43 and 3.8e-3 for "kpm"
-      (tol=1e-6).
+      integration="triangle" or "kpm" is not conserved (0.92 after
+      "triangle" where a loop of "ed" gives 2.4e-4), and those callers
+      refuse it (require_grid_sum, which has the numbers). This function
+      takes the Hamiltonian it is given.
     - With q=None, the local response, every q of the mesh is dressed on
       its own. At half filling the attractive Hubbard model has a second
       zero mode at the zone boundary, the degeneracy of the superfluid

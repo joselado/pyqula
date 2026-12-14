@@ -568,8 +568,12 @@ def spinchi_full(H,RPA=True,**kwargs):
     w=0 of a superconductor and for the cost, 16/9 of the response of the spin alone for a
     large cell and 4 times with Nambu. For a superconductor nk is the
     k-mesh of the loop when it is not given, since the zero mode of the
-    phase holds on that mesh only (chitk.channelchi.loop_kwargs); a normal
-    state takes the default nk.
+    phase holds on that mesh only (chitk.channelchi.loop_kwargs), and a
+    superconductor from a loop of another integration than "ed" raises
+    NotImplementedError, as does integration="triangle" of the call: the
+    zero mode needs the sum over the mesh of the loop too
+    (chitk.channelchi.require_grid_sum). A normal state takes the default
+    nk and is not refused.
 
     RPA=False is the bare response, which reads nothing from the loop:
     T=delta, and the fixed chemical potential at every q.

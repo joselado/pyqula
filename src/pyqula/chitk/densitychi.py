@@ -227,11 +227,15 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
        (U=-2, onsite 0.4) converged with the defaults of the loop
        (nk=8), the response at q=0 on the default nk=60 of chiAB is 0.46
        at w=0.02 and 0.80 at w=0.3, and 1.6e-4 and 1.7e-5 on the nk of
-       the loop (delta=0.1). It also needs
-       the grid sum of a loop of integration="ed": at nk=12 the response
-       at w=0.02 and w=0.3 is 2.4e-4 and 1.6e-5 for a loop of "ed", 0.92
-       and 5.6e-2 for one of integration="triangle", and 0.43 and 3.8e-3
-       for one of integration="kpm" (tol=1e-6)
+       the loop (delta=0.1)
+     - a loop of another integration than "ed" raises
+       NotImplementedError, and so does integration="triangle" of the
+       call (chitk.channelchi.require_grid_sum): the conservation needs
+       the sum over the mesh of the loop too. At nk=12 (delta=1e-3) the
+       response at w=0.02 and w=0.3 is 2.4e-4 and 1.6e-5 for a loop of
+       "ed", and would be 0.92 and 5.6e-2 for one of
+       integration="triangle" and 0.43 and 3.8e-3 for one of
+       integration="kpm" (tol=1e-6)
      - without a recorded interaction (a gap set by hand, add_swave) the
        pairing is an external pair field, which does not conserve the
        charge, and neither does the response

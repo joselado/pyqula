@@ -1177,6 +1177,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set below at a held filling
     h1.holds_filling = None # set below too
+    h1.integration = "ed" # the sum over the uniform k-mesh
     hop0 = hamiltonian2dict(h1)  # numpy dict, bare hoppings
     n = hop0[(0, 0, 0)].shape[0]
     dirs = sorted(v.keys())
