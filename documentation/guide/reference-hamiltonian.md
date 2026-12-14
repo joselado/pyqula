@@ -1367,7 +1367,9 @@ Optional arguments:
 ## h.get_qpi_impurity()
 Compute the quasiparticle interference with real impurities: they are put
 in a supercell, the LDOS is computed in real space, and it is Fourier
-transformed (2D systems only). Returns `(r,ldos_r,q,qpi_q)`.
+transformed (2D systems only). Returns `(r,ldos_r,q,qpi_q)`. For a
+superconductor the LDOS is the electron part, as in `h.get_qpi(mode="tmatrix")`, while
+`h.get_ldos()` takes the whole Nambu site by default.
 
 Optional arguments:
 
