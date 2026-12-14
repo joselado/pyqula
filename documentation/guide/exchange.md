@@ -233,8 +233,8 @@ h = h.get_combined_mean_field_hamiltonian(U=5.0,J1=-1.0,filling=0.2,
 At each iteration the expectation values come from diagonalizing the Bloch
 Hamiltonian at every k-point, and for a large system this is the expensive
 step. With `integration="kpm"` the density matrix is computed instead with a
-Chebyshev expansion, the [kernel polynomial method](kpm.md), without any
-diagonalization:
+Chebyshev expansion, the [kernel polynomial method](kpm.md), with no
+diagonalization inside the loop:
 
 ```python
 h = g.get_hamiltonian(has_spin=True)

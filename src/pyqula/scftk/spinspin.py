@@ -560,7 +560,9 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     instead gets those same sparse entries through
     kpmtk.densitymatrix_kpm's per-k Chebyshev-moment (Kernel Polynomial
     Method) engine -- the same one Vinteraction_kpm/densitydensity_kpm.py
-    use -- never diagonalizing H(k), and finds the Fermi energy (when
+    use -- never diagonalizing H(k) inside the loop (at a held filling
+    the returned Hamiltonian is diagonalized once at the end, see below),
+    and finds the Fermi energy (when
     fermi=None) the same diagonalization-free way, from the trace of the
     previous iteration's recursion (kpmtk.densitymatrix_kpm.LaggedFermi).
     From limits.sparse_mean_field_dimension states on, the "ed" loop of a
@@ -2146,4 +2148,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # charge of the loop. This is the one diagonalization of the route
         from .densitydensity_kpm import hold_charge_on_levels
         hold_charge_on_levels(h, filling, T=T)
+        # the level at zero holds a fraction at any T, T=0 included, so the
+        # readouts take the filling of the loop, as after Vinteraction_kpm
+        h.filling, h.filling_nk = filling, nk
     return scf

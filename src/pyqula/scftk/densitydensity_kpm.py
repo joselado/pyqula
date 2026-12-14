@@ -338,7 +338,7 @@ def hold_charge_on_levels(h, filling, T=0.):
     weight at the temperature T of the loop
     (spectrum.get_fermi_energy_T with fractional=True, the search of the
     exact engine). h.fermi moves by the same amount, a fraction of the
-    kernel width, so that h.fermi times the charge still undoes the
+    kernel width in a metal and up to half the gap in an insulator, so that h.fermi times the charge still undoes the
     shift. Zero energy of h then holds the charge of the loop at T, which
     is what the readers check before they take the occupations of the
     loop from h.filling (temperaturetk.occupations), and the two engines
