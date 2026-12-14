@@ -242,7 +242,9 @@ def test_qgt_default_subspace_refuses_a_metal():
     refuse, although no two bands touch. The same band chosen by hand with
     occ_idxs keeps its Chern number, the one of the insulator at onsite
     energy 0.2, where the default works and gives C=1 like the Wilson
-    loop."""
+    loop. A single k-point never refuses: the flat band of the Lieb
+    lattice sits at zero energy to rounding, and the default there is the
+    lowest band alone."""
     def model(onsite):
         h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
         h.add_haldane(0.1)
@@ -256,3 +258,9 @@ def test_qgt_default_subspace_refuses_a_metal():
     assert abs(c - 1.) < 1e-3
     assert abs(c - insulator.get_chern(nk=12)) < 1e-3
     assert abs(topology.chern_from_qgt(metal, nk=20, occ_idxs=[0]) - c) < 1e-10
+    lieb = geometry.lieb_lattice().get_hamiltonian(has_spin=False)
+    k = [0.1, 0.2, 0.]
+    Q = topology.quantum_geometric_tensor(lieb, k=k)
+    Q0 = topology.quantum_geometric_tensor(lieb, k=k, occ_idxs=[0])
+    assert np.trace(Q0.real) > 1e-3 # a nonzero quantum metric
+    assert np.max(np.abs(Q - Q0)) < 1e-12
