@@ -1880,7 +1880,7 @@ What each repair measured after the change:
   the build is the six-channel vertex of its onsite U. The test of the derivatives at q=0 now
   has two sites with different onsite energies and a different U, and a field on one site: with
   the site order of the vertex reversed on purpose it fails by 5.6, where the tests on
-  equivalent sites passed. Stated and not repaired: the grid response of a loop of
+  equivalent sites passed. Stated and not repaired here, and refused since 14 December 2026 (see "Second repair pass"): the grid response of a loop of
   `integration="triangle"` or `"kpm"` does not conserve the charge (at nk=12, at w=0.02 and
   0.3: 2.4e-4 and 1.6e-5 after "ed", 0.92 and 5.6e-2 after "triangle", 0.43 and 3.8e-3 after
   "kpm" with tol=1e-6). A second pass of the review found two more. The scale of the threshold
@@ -1987,6 +1987,7 @@ on a copy of 9841460e. The tests of a crash with no physics content (48, 52, 58)
 | 32 | 1185e00e | `get_wannier_hamiltonian` of a sparse h, equal to the dense copy. |
 | 49 | ed2931c4 | The unpredicted Broyden step goes along the residual F(x)-x. |
 | 33 | 19e35f11 | The operator Berry curvatures on a sparse h apply the operator to B w; dense and sparse agree to 1e-13 with Sz not conserved. |
+| charge of a triangle or KPM superconductor | c4de31b8, 9be4182e, f4ec224b, 433b9306 | The converged Hamiltonian records the integration of its loop, and the dressed response of a superconductor from a triangle, KPM, qtci or ultracell loop raises `NotImplementedError`; its pairing is not a fixed point of the grid sum (zero-mode residual 7.7e-3 after "triangle", 2.7e-11 after "ed"). Creating the Nambu spinor clears the record, so a gap set by hand after a normal loop is served as before. Measured and not built: the bubble on the weights of the loop, and a silent second loop of "ed" (`nambu_generalized_rpa.md`, "The sum over the mesh of the loop"). |
 
 Already repaired before this pass: 40 (cb214ecc).
 
