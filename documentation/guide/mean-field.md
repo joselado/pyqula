@@ -461,8 +461,7 @@ energy, there are no pairs of opposite spin and opposite momentum to form a
 singlet. The attractive $V_1$ then pairs electrons of the same spin on
 neighboring sites. The converged state has an odd, spin-triplet order
 parameter, and the electron spectral function shows a gap at the Fermi energy
-in each of the two spin-split bands. The d-vector of this state, and whether
-it is unitary, are computed in [Superconductivity](superconductivity.md).
+in each of the two spin-split bands.
 
 ![Electron spectral function of the self-consistent spin-triplet superconductor on the triangular lattice.](img/meanfield_triplet.png#only-light)
 ![Electron spectral function of the self-consistent spin-triplet superconductor on the triangular lattice.](img/meanfield_triplet-dark.png#only-dark)
@@ -486,3 +485,20 @@ See `examples/readme_examples/scf_SC_triplet/main.py` for this calculation
 with a plot, `examples/2d/meanfield_V1V2V3/main.py` for a charge density wave
 driven by $V_1$, $V_2$ and $V_3$ in a spinless system, and the notebook
 `05_full_wick_noncollinear_sc.ipynb` in the folder above.
+
+The d-vector of such a triplet state is computed with
+`h.get_dvector_non_unitarity()` (see
+[Superconductivity](superconductivity.md#spin-triplet-pairing-and-the-d-vector)).
+With a larger exchange field the ground state is a spin triplet whose
+non-unitarity $\vec q$ follows the magnetization:
+
+```python
+from pyqula import geometry
+g = geometry.triangular_lattice() # generate the geometry
+h = g.get_hamiltonian() # create Hamiltonian of the system
+h.add_exchange([0.,0.,3.]) # add exchange field
+h.setup_nambu_spinor() # initialize the Nambu basis
+# perform a superconducting non-collinear mean-field calculation
+h = h.get_mean_field_hamiltonian(V1=-1.5,filling=0.3,mf="random",nk=30)
+q = h.get_dvector_non_unitarity(nk=30) # antiparallel to +z, as is h.get_magnetization()
+```

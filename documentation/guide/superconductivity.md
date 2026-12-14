@@ -292,22 +292,8 @@ a non-unitary state.
     --8<-- "superconductivity_dvector.py"
     ```
 
-A non-unitary state can also come out of a self-consistent calculation. With
-an attractive first-neighbor interaction and a large exchange field (as in
-the long-range interaction example of
-[Mean-field Hubbard models](mean-field.md)), the ground state is a spin
-triplet whose $\vec q$ follows the magnetization:
-
-```python
-from pyqula import geometry
-g = geometry.triangular_lattice() # generate the geometry
-h = g.get_hamiltonian() # create Hamiltonian of the system
-h.add_exchange([0.,0.,3.]) # add exchange field
-h.setup_nambu_spinor() # initialize the Nambu basis
-# perform a superconducting non-collinear mean-field calculation
-h = h.get_mean_field_hamiltonian(V1=-1.5,filling=0.3,mf="random",nk=30)
-q = h.get_dvector_non_unitarity(nk=30) # antiparallel to +z, as is h.get_magnetization()
-```
+A non-unitary state can also come out of a self-consistent calculation, as
+in [Long-range interactions](mean-field.md#long-range-interactions).
 
 Other related methods:
 
