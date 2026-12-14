@@ -515,7 +515,8 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     mean-field energy that its initial guess mf leads to, which may be a
     symmetric saddle when the guess keeps a symmetry; a state that breaks
     a symmetry needs a guess that breaks it, see VJinteraction. mf=None
-    starts from a random guess.
+    starts from a random Hermitian guess, which breaks the
+    symmetries inside the cell.
 
     Performance: the density matrix is one block Chebyshev recursion over
     every orbital and k-point, with numba on the CPU

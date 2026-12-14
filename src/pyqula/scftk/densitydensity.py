@@ -1365,7 +1365,7 @@ def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
     that its initial guess mf leads to, which may be a symmetric saddle
     when the guess keeps a symmetry; a state that breaks a symmetry needs
     a guess that breaks it, see VJinteraction. mf=None starts from a
-    random guess.
+    random Hermitian guess, which breaks the symmetries inside the cell.
 
     NOT the default engine behind Hamiltonian.get_mean_field_hamiltonian
     any more -- that now calls VJinteraction (scftk/spinspin.py),

@@ -75,8 +75,8 @@ def test_the_two_engines_hold_the_requested_charge(filling):
     The KPM loop checks the change of the field per site and the charge
     error of its lagged Fermi level, the filling error times the number of
     states, against the same tol, so the charge of the returned density
-    matrix is within tol in total. When the filling error alone was held
-    to tol, the loop stopped at tol=3e-2 with the charge 0.5 off. At 400
+    matrix is within tol in total, also at tol=3e-2, where the loop stops
+    after its first step with 16.48 electrons. At 400
     polynomials the kernel width, 0.024, is half the splitting that
     carries the moment, so the KPM loop holds the broken state: at
     tol=1e-3 it stops after 16 iterations with 16.499994 electrons
