@@ -31,7 +31,9 @@ from .bandstructure import braket_wAw
 def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
                nk=50,nsuper=1,reciprocal=True,
                operator=None,k0=[0.,0.],write=None):
-  """ Calculate a selected bands in a 2d Hamiltonian"""
+  """ Calculate a selected bands in a 2d Hamiltonian. Inside a degenerate
+  level the first operator fixes the basis and the next ones split what
+  is left, as in get_bands (operatortk.degenerate.resolve)"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=2: # continue if two dimensional
       raise ValueError("selected_bands2d is only for 2d Hamiltonians")
@@ -44,6 +46,7 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
   # setup the operator, resolving names as get_bands does: a bare string
   # used to reach op.braket and raise AttributeError
   operator = [h.get_operator(o) for o in operator2list(operator)]
+  from .operatortk import degenerate
   rows = [[] for i in nindex] # kx, ky, energy and operators, per band
   xys = [(x,y) for x in kxs for y in kys] # all kpoint pairs
   ks = np.array([np.array(R)@np.array([x,y,0.]) for (x,y) in xys]) # change of basis
@@ -55,6 +58,9 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
       if not h.is_sparse: evals,waves = es_batch[ik],ws_batch[ik] # eigenvalues
       else: evals,waves = algebra.partial_eigh(hk_gen(ks[ik]),
               max(np.abs(nindex))*2,sigma=0.0) # orthonormal, whole levels
+      # a degenerate level in the basis the operators fix, as get_bands
+      # does, so that the values do not depend on the basis of eigh
+      waves = degenerate.resolve(operator,evals,waves,k=ks[ik])
       waves = waves.transpose() # transpose
       epos,wfpos = [],[] # positive
       eneg,wfneg = [],[] # negative
