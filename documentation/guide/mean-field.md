@@ -79,6 +79,16 @@ accuracy for a small and a large system. Two things matter in practice:
 - The new mean field is mixed with the old one at each step. Close to a
   phase transition the loop can converge slowly or oscillate.
 
+What the loop finds is a stationary point of the mean-field energy, the one
+its initial guess leads to. This point is not always a minimum. A guess that
+keeps a symmetry of the Hamiltonian gives a mean field with the same
+symmetry. So a guess with no moment, or one with the rotation symmetry of a
+flake, can converge to the symmetric state, even when a state that breaks
+the symmetry has a lower energy. The loop does not check the curvature of
+the energy, and it does not push the state away from such a point. A state
+that breaks a symmetry needs a guess that breaks it. Without `mf` the loop
+starts from a random guess, which breaks every symmetry.
+
 As an example, we take a square lattice, a $2\times2$ supercell, and a
 repulsive $U$ at half filling. The ground state is an antiferromagnetic Neel
 state with a gap:
