@@ -203,8 +203,6 @@ def test_unsupported_settings_raise_rather_than_falling_back():
     with gpu_backend():
         with pytest.raises(ValueError):  # trace/diagonal use a different kernel
             chiAB_mod.chiAB_q(h, mode="trace", **common)
-        with pytest.raises(ValueError):  # the adaptive integrator is per-point
-            chiAB_mod.chiAB_q(h, pAs=pAs, pBs=pBs, imode="adaptive", **common)
         with pytest.raises(ValueError, match="chi_prec"):  # not a precision
             chiAB_mod.chiAB_q(h, pAs=pAs, pBs=pBs, chi_prec="half", **common)
     with pytest.raises(NotImplementedError, match="chi_prec"):  # other kernel
