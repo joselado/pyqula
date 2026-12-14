@@ -30,3 +30,25 @@ def test_finite_temperature_matches_localprobe():
     # and the temperature does change the result
     c = lp.didv(energy=e, delta=DELTA)
     assert abs(b - c) > 1e-3
+
+
+def test_defect_given_in_a_supercell():
+    """A defect given as the onsite matrix of a supercell of three cells,
+    Embedding(h,m=ms,nsuper=3), is the same physical system as the
+    primitive-cell defect seen in an outer supercell of three cells. The
+    dI/dV map runs over the sites of that supercell and is the same in
+    both, so the defect site shows the defect, not a pristine neighbour"""
+    h = _chain()
+    ms = h.get_supercell(3).get_dense().intra.copy()
+    ms[1, 1] += 2.0 # defect on the middle site of the supercell
+    eb = embedding.Embedding(h, m=ms, nsuper=3)
+    hm = h.copy()
+    hm.add_onsite(2.0)
+    ref = embedding.Embedding(h, m=hm) # the defect in the primitive cell
+    kw = dict(T=T, energy=0.3, delta=DELTA, write=False)
+    (x, y, d) = eb.get_didv_all(**kw)
+    (xr, yr, dr) = ref.get_didv_all(nsuper=3, **kw)
+    assert np.allclose(x, xr) and np.allclose(d, dr, rtol=1e-6)
+    for i in range(3): # each site on its own
+        assert np.isclose(eb.get_didv(i=i, **kw), dr[i], rtol=1e-6)
+    assert dr[0] - dr[1] > 0.1 # the defect site differs from its neighbours

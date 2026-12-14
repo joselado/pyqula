@@ -59,14 +59,14 @@ def test_inplane_field_polarises_the_layers_and_shifts_them_in_momentum(
       fully layer-polarised (|<zposition>| = 1.5), because the field cannot
       hybridise layers that do not hop into each other;
     * the momentum shift is linear in the field, so each of the two Dirac
-      nodes of the top layer on the k-path travels twice as far at b=0.02
-      as at b=0.01.
+      nodes of the top layer on the k-path travels twice as far at b=0.04
+      as at b=0.02.
 
     The old sum(c) reference was nk*Tr(zposition) restricted to the selected
-    bands, which the layer symmetry sends to zero at b=0.02 just as it does
-    at b=0 and at b=1.98."""
+    bands, which the layer symmetry sends to zero at b=0.04 just as it does
+    at b=0 and at b=3.96 (b in flux quanta per unit area)."""
     monkeypatch.chdir(tmp_path)  # get_bands writes BANDS.OUT to cwd
-    b = 0.02
+    b = 0.04  # flux quanta per unit area
 
     (e0, c0) = _tbg_inplane(0.)
     p = np.sort(e0, axis=1)

@@ -9,7 +9,7 @@ import numpy as np
 from pyqula import specialhamiltonian
 h = specialhamiltonian.multilayer_graphene(l=[0,1],ti=0.0)
 h.turn_spinful()
-h.add_inplane_bfield(b=0.1,phi=0.5)
+h.add_inplane_bfield(b=0.2,phi=0.5)
 print(h.intra)
 (k,e) = h.get_bands()
 from pyqula import spectrum

@@ -13,7 +13,7 @@ from pyqula import films
 g = films.geometry_film(g,nz=2)
 h = g.get_hamiltonian(has_spin=False)
 h = h.get_multicell()
-h.add_inplane_bfield(b=0.05)
+h.add_inplane_bfield(b=0.1)
 (k,e,c) = h.get_bands(operator="zposition")
 (energies,dos) = h.get_dos(nk=50)
 

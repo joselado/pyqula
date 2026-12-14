@@ -23,7 +23,7 @@ def add_peierls(h,mag_field,**kwargs):
             raise TypeError("dr= sets the grid on which a non-uniform field "
               +"is integrated, and the field "+repr(mag_field)+" is a "
               +"number; pass a callable r -> B(r), or drop dr=")
-        add_offplane_bfield(h,b=mag_field*2,**kwargs)
+        add_offplane_bfield(h,b=mag_field,**kwargs)
 
 
 
@@ -97,18 +97,31 @@ def _add_bond_phase(h,bond_phase):
 
 
 def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
-    """Add an in-plane magnetic field"""
+    """Add a uniform magnetic field b, in flux quanta per unit area, the
+    unit of add_peierls.
+
+    The phase of a bond is 2 pi times the line integral of the vector
+    potential A along it, and the field is -curl A, the convention of
+    add_peierls (d_y A_x - d_x A_y = b for a field along z).
+
+    mode="inplane" is the vector potential A = b z (sin(phi pi),
+    -cos(phi pi), 0), so a bond at the height z picks up the phase
+    2 pi b z per unit of its length along A, and the field is
+    -b (cos(phi pi), sin(phi pi), 0). mode="offplane" is a field b along
+    z, in the Landau gauge A = (b y, 0, 0) or the symmetric one
+    A = (b y/2, -b x/2, 0). The in-plane mode used to put 2b and the
+    out-of-plane mode b/2 (bug_audit_12.md #55)"""
     if h.dimensionality>2:
       raise NotImplementedError("an in-plane magnetic field is only "
               "implemented for Hamiltonians up to 2d")
     cphi = np.cos(phi*np.pi)
     sphi = np.sin(phi*np.pi)
     def get_phase(r,dr): # r and dr have one row per bond
-        if mode=="inplane": return 2*r[:,2]*(dr[:,0]*sphi - dr[:,1]*cphi)
+        if mode=="inplane": return r[:,2]*(dr[:,0]*sphi - dr[:,1]*cphi)
         elif mode=="offplane":
-            if gauge=="Landau": return r[:,1]*dr[:,0]/2.
+            if gauge=="Landau": return r[:,1]*dr[:,0]
             elif gauge=="symmetric":
-                return r[:,1]*dr[:,0]/4.- r[:,0]*dr[:,1]/4.
+                return r[:,1]*dr[:,0]/2.- r[:,0]*dr[:,1]/2.
             else: raise ValueError("unknown gauge '"+str(gauge)
                     +"', expected 'Landau' or 'symmetric'")
         else: raise ValueError("unknown mode '"+str(mode)

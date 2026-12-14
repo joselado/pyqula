@@ -44,7 +44,9 @@ def electron_weights(h):
     of a Nambu one, which is what STM measures"""
     from ..operators import get_electron
     p = get_electron(h)
-    if issparse(p): p = p.toarray()
+    # the diagonal of the sparse projector, without a dense N x N copy,
+    # since the real-space QPI calls it on a large supercell
+    if issparse(p): return np.real(p.diagonal())
     return np.real(np.diag(p))
 
 
