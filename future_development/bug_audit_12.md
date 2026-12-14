@@ -1961,7 +1961,13 @@ The crashes, the silent misuses and the minor items that the first pass left wer
 14 December 2026 on the branch `open-items-fixes`. Findings 39, 41, 42, 46 and 55 were each
 repaired by one agent in its own worktree and read by a second agent, which rebuilt the cases
 with its own oracles. The small items were repaired in the main session. Each new test failed
-on a copy of 9841460e. The tests of a crash with no physics content (48, 52, 58) were not added.
+on a copy of 9841460e. Findings 27, 28, 30 with 38, 32, 34, 35, 37, 44, 48, 49, 52, 56 and 58 got
+no new test, since they have no physics to check or the old route already gave the right number
+by a slower path; each was checked with a script on the case of its finding. The whole suite on
+the merged branch, on a cluster node at 4 threads with `--run-slow`, gave 1403 passed, 3 skipped
+(dmrgpy and wannierberri are not installed there) and 1 failed, `test_no_old_keyword_is_passed`,
+which reads `README.md` and was not staged; it passes locally. It took 40 minutes, with the
+examples staged this time, so it does not compare with the 23 minutes of the first pass.
 
 | Finding | Commit | What changed |
 |---|---|---|
