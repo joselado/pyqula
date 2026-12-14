@@ -80,11 +80,10 @@ def dos_site_kpm(h,energies=np.linspace(-1.,1.,1000),
             check_scale(mj,scale) # each set of moments on its own
             mus = mus + mj
     mus = mus/len(ks)
-    xs = np.linspace(-1.0,1.0,npol*5,endpoint=True)*0.99 # energies
-    ds = generate_profile(mus,xs).real/scale
-    from scipy.interpolate import interp1d
-    f = interp1d(scale*xs,ds,bounds_error=False,fill_value=0.0)
-    return energies,f(energies)
+    # the series at the energies asked for, zero outside [-scale,scale]
+    energies = np.array(energies,dtype=float)
+    ds = generate_profile(mus,energies/scale).real/scale
+    return energies,ds
 
 
 
