@@ -1,9 +1,16 @@
 # Charge and generic response functions
 
-In this page we compute the bare response function of a single-particle
-Hamiltonian: first the charge response, then the response of any pair of
-operators, and finally the RKKY coupling between two magnetic moments, which
-is a static response.
+A response function tells how a system reacts to a weak perturbation. A
+field couples to an operator $B$, we measure the change of an operator $A$,
+and the ratio, as a function of frequency $\omega$ and momentum transfer
+$q$, is the response function $\chi_{AB}(q,\omega)$. Its imaginary part is
+what a spectroscopy measures. In this page we compute the bare response of a
+single-particle Hamiltonian: first the charge response, then the response of
+any pair of operators, and finally the RKKY coupling between two magnetic
+moments, which is a static response. The same response dressed with the
+interaction is in [Spin and charge response in the RPA](spin-response.md),
+and the response to an electric field in
+[Optical conductivity](optical-conductivity.md).
 
 ## Charge-charge response function
 
@@ -257,10 +264,10 @@ electron-hole continuum, at $\omega\approx1.2t$. With the disorder the
 momentum is no longer conserved. The line becomes lower and wider, and part
 of its weight moves to lower frequencies. The real part changes much less.
 
-The line shape is the one of the kernel, as for the
-[conductivity of a large system](optical-conductivity.md#large-systems):
-`kernel="jackson"` gives a Gaussian line, and `kernel="lorentz"` a
-Lorentzian line, closer to `h.get_chi()`. Quantities that do not depend on
+The line shape is the one of the kernel: `kernel="jackson"` gives a
+Gaussian line, and `kernel="lorentz"` a Lorentzian line, closer to
+`h.get_chi()`. The same kernels are used for the
+[conductivity of a large system](optical-conductivity.md#large-systems). Quantities that do not depend on
 the line shape, such as the static response or the weight in a window of
 frequencies, agree with `h.get_chi()` to better than one percent. The
 keywords are

@@ -1,15 +1,11 @@
 # Optical conductivity
 
-A response function tells how a system reacts to a weak perturbation. A
-field couples to an operator $B$, we measure the change of an operator $A$,
-and the ratio, as a function of frequency $\omega$ and momentum transfer
-$q$, is the response function $\chi_{AB}(q,\omega)$. Its imaginary part is
-what a spectroscopy measures. The response pages go in three steps: the bare
-response of a single-particle Hamiltonian (this page and
-[Charge response and RKKY](charge-response.md)), the same response dressed
-with interactions in the random phase approximation (RPA), whose poles are
-magnons and plasmons ([Spin response and magnons](spin-response.md)), and
-the Bethe-Salpeter equation for excitons ([Excitons](excitons.md)).
+In this page we compute the response of a crystal to an electric field, the
+optical conductivity tensor. We see the Kubo formula, the Hall response of a
+Chern insulator, the temperature of a response, small broadenings, large
+systems and the dielectric function. At the end we compute the second-order
+response, second-harmonic generation. The attraction between the electron
+and the hole is in [Excitons](excitons.md).
 
 ## The Kubo formula
 

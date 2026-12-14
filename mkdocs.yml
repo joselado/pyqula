@@ -58,46 +58,47 @@ nav:
   - Home: index.md
   - Hamiltonians:
       - Building a Hamiltonian: hamiltonian.md
-      - Operators: operators.md
-      - Non-Hermitian Hamiltonians: non-hermitian.md
-      - Long-range modulations: ultracell.md
-      - Structural relaxation: relaxation.md
+      - Wannierization: wannierization.md
   - Spectra:
       - Band structures and DOS: bands-and-dos.md
       - Local density of states: ldos.md
+      - Kernel polynomial method: kpm.md
       - Spectral functions: spectral-functions.md
-      - Quasiparticle interference: qpi.md
+      - Operators: operators.md
       - Band unfolding: unfolding.md
+      - Quasiparticle interference: qpi.md
       - Defects in infinite systems: embedding.md
+      - Non-Hermitian Hamiltonians: non-hermitian.md
   - Interactions:
       - Superconductivity: superconductivity.md
       - Mean-field Hubbard models: mean-field.md
-  - Magnetism:
       - Exchange interactions: exchange.md
-      - Altermagnets: altermagnets.md
-      - Spin response and magnons: spin-response.md
-  - Correlated models:
-      - Spinon mean field: pseudofermions.md
-      - Kondo and Anderson lattices: kondo-lattice.md
   - Topology:
       - Topological invariants: topological-invariants.md
       - Quantum geometry: quantum-geometry.md
       - Topology in real space: real-space-topology.md
       - Entanglement: entanglement.md
   - Response:
+      - Charge response and RKKY: charge-response.md
+      - Spin and charge response in the RPA: spin-response.md
+  - Magnetism:
+      - Altermagnets: altermagnets.md
+  - Optics:
       - Optical conductivity: optical-conductivity.md
       - Nonlinear response: nonlinear-response.md
-      - Charge response and RKKY: charge-response.md
       - Excitons: excitons.md
+  - Correlated models:
+      - Spinon mean field: pseudofermions.md
+      - Kondo and Anderson lattices: kondo-lattice.md
   - Transport:
       - Quantum transport: transport.md
+  - Superlattices:
+      - Long-range modulations: ultracell.md
+      - Twisted bilayer relaxation: relaxation.md
   - Classical models:
       - Classical spin models: classical-spins.md
-      - Ising models: ising.md
       - Lattice gas models: lattice-gas.md
-  - Methods:
-      - Kernel polynomial method: kpm.md
-      - Wannierization: wannierization.md
+      - Ising models: ising.md
   - Running pyqula:
       - Parallelism: parallelism.md
       - GPU: gpu.md
