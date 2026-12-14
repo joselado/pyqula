@@ -82,6 +82,7 @@ nav:
       - Charge response and RKKY: charge-response.md
       - Spin and charge response in the RPA: spin-response.md
   - Magnetism:
+      - Magnons: magnons.md
       - Altermagnets: altermagnets.md
   - Optics:
       - Optical conductivity: optical-conductivity.md

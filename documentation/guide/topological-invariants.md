@@ -308,7 +308,7 @@ modes separated from the others has a Chern number, with the state of the
 mode at each momentum in place of the Bloch state and the plaquette sum and
 the sign of `h.get_chern()`. pyqula computes it for a magnon band with
 `h.get_magnon_chern()`, see
-[Chern number of a magnon band](spin-response.md#chern-number-of-a-magnon-band),
+[Chern number of a magnon band](magnons.md#chern-number-of-a-magnon-band),
 for an exciton band with `h.get_exciton_chern()`, see
 [Chern number of an exciton band](excitons.md#chern-number-of-an-exciton-band),
 and for the magnon of the local moments of a Kondo lattice with

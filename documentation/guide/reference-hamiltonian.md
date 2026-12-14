@@ -671,7 +671,8 @@ $-\mathrm{Im}\,\mathrm{Tr}\,G/\pi$ is the density of states, which is what
 Return the hoppings as a dictionary `{(n1,n2,n3): matrix}`, indexed by the
 lattice vector between the two cells, with `(0,0,0)` the hopping inside the
 cell. It is used to give an interaction with a range beyond one cell to the
-response functions (see [Spin response and magnons](spin-response.md)), and
+response functions (see
+[Interactions beyond onsite](spin-response.md#interactions-beyond-onsite)), and
 to look at or change the hoppings directly. `h.get_multihopping()` returns
 the same as a `MultiHopping` object, which can be added and multiplied by
 numbers, and `h.set_multihopping()` writes it back
@@ -812,7 +813,7 @@ $$\chi^{RPA} = \chi_0\,(1-U\chi_0)^{-1} .$$
 
 Its poles are the magnons, the spin waves that inelastic neutron scattering
 and spin-polarized STM measure. See
-[Spin response and magnons](spin-response.md).
+[Spin and charge response in the RPA](spin-response.md).
 
 Optional arguments:
 
@@ -837,7 +838,7 @@ Optional arguments:
 Compute the spin susceptibility of the three spin components,
 $\chi_{ab}(\mathbf q,\omega)$ with $a,b=x,y,z$ on every site, dressed in
 the RPA with the Hubbard $U$ of a mean-field Hamiltonian. See
-[Spin response and magnons](spin-response.md).
+[Spin and charge response in the RPA](spin-response.md).
 
 Optional arguments:
 
@@ -854,7 +855,7 @@ with `fermi=` gives the response at a fixed chemical potential. A
 calculation at a fixed filling, the default, gives the same for
 $\mathbf q\neq0$, and at $\mathbf q=0$ the response with the number of
 electrons held, $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ (see
-[Spin response and magnons](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
+[Spin and charge response in the RPA](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
 A Nambu Hamiltonian with an
 interaction between sites raises `NotImplementedError`, and so does a
 superconductor whose mean-field calculation did not sum over every state of
@@ -884,7 +885,7 @@ the pairing and misses the phase mode.
 
 ## h.get_magnon_bands()
 Compute the magnon bands of a magnetic mean-field state along a q-path.
-See [Spin response and magnons](spin-response.md).
+See [Magnons](magnons.md).
 
 Optional arguments:
 
@@ -980,7 +981,7 @@ Return the Chern number of a group of magnon bands of time-dependent
 Hartree-Fock, from the Berry fluxes of the magnon states through the
 plaquettes of a mesh of $\mathbf Q$, with the sign of `h.get_chern()`. Call
 it on a two-dimensional magnetic mean-field state; the magnons take the k-mesh of the mean-field calculation.
-See [Spin susceptibility, RPA and magnons](spin-response.md#chern-number-of-a-magnon-band).
+See [Magnons](magnons.md#chern-number-of-a-magnon-band).
 
 Optional arguments:
 
@@ -1022,7 +1023,7 @@ and per layer. The Berry curvature is taken with the metric
 $\mathrm{diag}(1,-1)$ of the bosons, with each magnon at the center of its
 electron-hole pair. Call it on a two-dimensional magnetic mean-field state;
 the magnons take the k-mesh of the mean-field calculation. See
-[Spin susceptibility, RPA and magnons](spin-response.md#thermal-hall-conductivity-of-magnons).
+[Magnons](magnons.md#thermal-hall-conductivity-of-magnons).
 
 Optional arguments:
 
@@ -1090,16 +1091,16 @@ Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
 for $N$ sites. In a spinful Hamiltonian an onsite $U$ dresses the charge
 together with the spin, four operators per site, and the charge block is
 returned (see
-[Spin response and magnons](spin-response.md#spin-and-charge-respond-together)).
+[Spin and charge response in the RPA](spin-response.md#spin-and-charge-respond-together)).
 For a Nambu Hamiltonian the onsite pairing enters too, six operators per
 site (see
-[Spin response and magnons](spin-response.md#charge-and-spin-response-of-a-superconductor)).
+[Spin and charge response in the RPA](spin-response.md#charge-and-spin-response-of-a-superconductor)).
 For a superconductor this response conserves the charge, and `V1`, `V2`,
 `V3` or `Vr` raise `NotImplementedError`, as does a superconductor
 converged with `integration="triangle"` or `"kpm"`. For an `h` from a mean-field
 calculation at a fixed filling, the default, the total charge does not
 respond at $\mathbf q=0$: the result is zero for one site per cell (see
-[Spin response and magnons](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
+[Spin and charge response in the RPA](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
 The compressibility needs a calculation with `fermi=`, or a small
 $\mathbf q$.
 

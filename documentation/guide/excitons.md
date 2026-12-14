@@ -312,7 +312,7 @@ We will now see how to compute the Chern number of an exciton band, with
 electron-hole pairs, an electron in the empty band $c$ at $\mathbf k+\mathbf Q$
 and a hole in the occupied band $v$ at $\mathbf k$, with the amplitudes
 $A_{vc}(\mathbf k)$. As for a magnon in
-[Spin susceptibility, RPA and magnons](spin-response.md#chern-number-of-a-magnon-band),
+[Magnons](magnons.md#chern-number-of-a-magnon-band),
 we write it in the orbitals,
 
 $$
@@ -639,7 +639,7 @@ and $U/2$ has to be larger than the most negative one.
 If an eigenvalue of $\varepsilon(q)$ reaches zero, the RPA diverges. This is
 a charge or spin instability of the mean-field state at this $q$, the same
 condition $1-V\chi=0$ that `h.get_rpa_kernel_poles()` gives as a collective
-mode (see [Spin response and magnons](spin-response.md)), and the call raises
+mode (see [Collective modes](spin-response.md#collective-modes)), and the call raises
 an error.
 
 - `screening`: the interaction of the direct term. `None` for the bare one,

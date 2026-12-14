@@ -223,7 +223,7 @@ $$H=\frac{1}{2}\sum_{i\neq j}\mathbf S_i^T J_{ij}\mathbf S_j-\sum_i \mathbf h_i\
 with each bond counted once, $J>0$ antiferromagnetic and the spin length of
 each site in `sm.spins`, 1 by default. It is built with
 `sm = spinwaves.SpinModel(g)` on a two-dimensional geometry. See
-[Spin susceptibility, RPA and magnons](spin-response.md#spin-waves-of-local-moments).
+[Magnons](magnons.md#spin-waves-of-local-moments).
 
 ### sm.add_exchange()
 Add an exchange coupling. Several calls add up.

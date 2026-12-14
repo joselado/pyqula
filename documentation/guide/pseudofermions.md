@@ -244,7 +244,7 @@ r = h2.get_rpa_stiffness(K,nk=31,delta=1e-3,T=2e-3)
 ```
 
 Each `chi[n]` is a matrix between $S_x$, $S_y$ and $S_z$ of every site, as in
-[Spin response and magnons](spin-response.md). Its imaginary part is what
+[Spin and charge response in the RPA](spin-response.md). Its imaginary part is what
 inelastic neutron scattering measures. `h2.get_rpa_stiffness(q)` is the
 smallest eigenvalue of the static kernel $1+J(\vec q)\chi_0(\vec q,0)$. It is
 1 without exchange, and it goes to zero when the liquid becomes unstable to
