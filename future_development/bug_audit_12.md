@@ -1967,7 +1967,9 @@ by a slower path; each was checked with a script on the case of its finding. The
 the merged branch, on a cluster node at 4 threads with `--run-slow`, gave 1403 passed, 3 skipped
 (dmrgpy and wannierberri are not installed there) and 1 failed, `test_no_old_keyword_is_passed`,
 which reads `README.md` and was not staged; it passes locally. It took 40 minutes, with the
-examples staged this time, so it does not compare with the 23 minutes of the first pass.
+examples staged this time, so it does not compare with the 23 minutes of the first pass. After the
+second read, on the final tree, another node gave 1404 passed, the same 3 skipped and the same 1
+failed, in 28 minutes.
 
 | Finding | Commit | What changed |
 |---|---|---|
