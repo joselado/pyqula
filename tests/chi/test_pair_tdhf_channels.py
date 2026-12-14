@@ -123,3 +123,23 @@ def test_the_exchange_channel_of_a_ferromagnet_is_refused(polarization):
                     channel="exchange")):
         with pytest.raises(ValueError, match="channel='acoustic'"):
             call()
+
+
+def test_the_default_grid_shows_one_channel_of_a_ferrimagnet():
+    """The default grid of the scan starts at zero. At Q=0 the acoustic
+    channel of the Lieb ferrimagnet then has its own modes alone, the
+    Goldstone mode at zero and the magnon at 0.73, which are the TDHF ones.
+    The exchange magnon at 0.91 would show at -0.91 on a grid that goes
+    below zero, and here it does not show"""
+    h = _lieb("up")
+    q = [0., 0., 0.]
+    poles = pairchi.pair_rpa_poles(h, q=q, delta=DELTA, nk=NK)
+    ws = np.sort([w for w, gm in poles if abs(gm) < SHARP])
+    tdhf = _tdhf(h, q, "acoustic", 2)
+    exchange = _tdhf(h, q, "exchange", 1)[0]
+    assert 0.5 < tdhf[1] < exchange < 1. # both inside the default grid
+    assert np.min(ws) > -DELTA # nothing of the other channel
+    assert abs(ws[0]) < 2*DELTA # the Goldstone mode
+    step = 1./99. # of the default grid
+    assert abs(ws[1] - tdhf[1]) < step
+    assert np.min(np.abs(np.abs(ws) - exchange)) > step
