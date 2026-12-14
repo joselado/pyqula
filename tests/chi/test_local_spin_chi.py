@@ -44,7 +44,7 @@ def test_pairs_of_zero_factor_are_left_out_on_the_real_axis():
 
 @pytest.mark.parametrize("spin_dependent", [True])
 @pytest.mark.parametrize("q", [[0.13, 0.31, 0.]])
-@pytest.mark.parametrize("T", [None])
+@pytest.mark.parametrize("T", [None, 0.]) # 0: a step, no 1/T
 def test_bare_response_agrees_with_chiAB(spin_dependent, q, T):
     h = hamiltonian(spin_dependent)
     assert localspinchi.is_spin_degenerate(h) == (not spin_dependent)

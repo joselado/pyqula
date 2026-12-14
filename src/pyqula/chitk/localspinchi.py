@@ -71,11 +71,10 @@ operators (Sx,Sy,Sz)/2: the index of component a on site i is a*N + i.
 """
 
 import numpy as np
-from scipy.special import expit
 
 from .. import algebra
 from ..temperaturetk.defaults import kubo_temperature
-from .chiAB import DEGENERATE_TOL, PAIR_TOL
+from .chiAB import DEGENERATE_TOL, PAIR_TOL, _q_vector
 
 # entries of the matrix elements held at once, which bounds the memory of
 # the contraction to about 16 bytes times this
@@ -123,15 +122,8 @@ def _pair_factors(e1, e2, T, delta):
     of energy e1 (at k) and one of energy e2 (at k+q), as
     chitk.chiAB.lindhard_pair gives them for one pair. e1 and e2 hold the
     states in their last index, and a batch of k-points before it."""
-    beta = 1./T
-    o1, o2 = expit(-beta*e1), expit(-beta*e2) # Fermi occupations
-    de = e1[..., :, None] - e2[..., None, :]
-    fac = (o1[..., :, None] - o2[..., None, :]) + 0j
-    degenerate = np.abs(de) < DEGENERATE_TOL
-    fp = -beta*o1*(1. - o1) # derivative of the Fermi function
-    fac = np.where(degenerate, 1j*delta*fp[..., :, None], fac)
-    de = np.where(degenerate, 0., de)
-    return fac, de
+    from .gridchi import lindhard_factors # a step and f'=0 at T=0
+    return lindhard_factors(e1, e2, T, delta)
 
 
 def _accumulate(out, X, fac, de, energies, delta, scale=1.):
@@ -574,7 +566,7 @@ def bare_raising_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
         return np.atleast_1d(np.asarray(energies, dtype=np.float64)), acc/nq
     energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
     raising = frame is None
-    acc = _bubble_at_q(h, route, np.array(q, dtype=np.float64), energies,
+    acc = _bubble_at_q(h, route, _q_vector(q), energies,
                        nk, delta, T, sites, raising=raising, frame=frame)
     if raising: return energies, acc
     return energies, _raising_part(_spin_matrix(route, acc, len(sites),
@@ -635,7 +627,7 @@ def spin_chi(h, V=None, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
             nq += 1
         out /= nq
         return energies, out
-    q = np.array(q, dtype=np.float64)
+    q = _q_vector(q) # three components, the ones not given zero
     acc = _bubble_at_q(h, route, q, energies, nk, delta, T, sites,
                        frame=frame)
     return energies, _dressed(h, route, acc, V, q, m, frame)
@@ -656,7 +648,7 @@ def static_kernel_eigenvalues(h, V, q, nk=60, delta=1e-3, T=None):
                 "lattice vectors")
     energies, T, sites, route, frame = _arguments(h, [0.0], delta, T, None)
     n = len(sites)
-    q = np.array(q, dtype=np.float64)
+    q = _q_vector(q) # three components, the ones not given zero
     acc = _bubble_at_q(h, route, q, energies, nk, delta, T, sites,
                        frame=frame)
     from .rpa import interaction_at_q
