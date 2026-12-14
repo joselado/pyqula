@@ -4,10 +4,15 @@ from pyqula import specialgeometry
 from pyqula.specialhopping import twisted_matrix
 
 
-def _tbg_inplane(b, phi=0.828, nk=201, num_bands=4):
+def _tbg_inplane(b, phi=0.172, nk=201, num_bands=4):
     """Twisted bilayer graphene at the smallest commensurate moire index
     with the interlayer hopping switched off (ti=0), so the only thing the
     in-plane field can do is act on each layer separately.
+
+    The field moves the bands of a layer in momentum along the direction
+    normal to it, at 121 degrees for phi=0.172. The cell has a1 along x and
+    a2 at +60 degrees, so the K-M-K' line of the default k-path is at -60
+    degrees, the same line, and the Dirac nodes stay on the path.
 
     Returns, for each k, the num_bands band energies closest to zero and
     their <zposition> (the layers sit at z = +-1.5). The 28-orbital cell is

@@ -96,6 +96,52 @@ def tdbg(m0,**kwargs):
 #  return g1
 
 
+def twisted_layer_cell(g):
+  """The unit cell of one layer on which a twisted multilayer is built:
+  the cell of the hexagonal lattice g with its two lattice vectors of
+  equal length, a1 along x and a2 at -60 degrees, so that a1 x a2 is along
+  -z. The commensurate supercell of the builders,
+
+      A1 = m0 a1 + (m0+r) a2        A2 = -(m0+r) a1 + (2 m0+r) a2
+
+  goes with this pair and with the clockwise rotation of rotate_layer: A1
+  is theta/2 beyond the bisector of a1 and a2, with theta the twist angle,
+  and (m0+r) a1 + m0 a2 is theta/2 before it, so the rotation by theta
+  brings the second vector onto the first and the rotated layer has the
+  same cell. On the pair with a1 x a2 along +z the same supercell and
+  rotation give a layer that is not periodic. The builders give the
+  finished cell right-handed lattice vectors at the end
+  (right_handed_twisted_cell)."""
+  from . import supercell as supercelltk
+  # the orientation is relative to the pair of g, right-handed or not
+  s = 1 if np.cross(g.a1,g.a2)[2]>0. else -1
+  return supercelltk.target_angle_volume(g,angle=1./3.,volume=1,
+          orientation=-s)
+
+
+def right_handed_twisted_cell(g):
+  """Give the finished twisted cell g right-handed lattice vectors, in
+  place, and return it. The builders end with a1 along x and a2 at -60
+  degrees, and a1 - a2 is at +60 degrees with the same length. So the
+  lattice vectors become a1 and a1 - a2, with a1 x a2 along +z. The
+  crystal and the order of the sites stay as they are: each site is only
+  moved by a lattice vector into the new cell, with the window of
+  rotate_layer, so that every first neighbor is again in a neighboring
+  cell. h.get_chern() then has on the twisted cell the sign that it has
+  on the primitive cell of a layer."""
+  if np.cross(g.a1,g.a2)[2]<0.:
+      g.a2 = g.a1 - g.a2
+      g.get_fractional() # in the new cell
+      d0 = 0.00234231421 - 0.5 # the window of sculpt.sites_in_unit_cell
+      f1 = g.frac_x - np.floor(g.frac_x - d0) # between d0 and d0+1
+      f2 = g.frac_y - np.floor(g.frac_y - d0)
+      g.x = f1*g.a1[0] + f2*g.a2[0]
+      g.y = f1*g.a1[1] + f2*g.a2[1]
+      g.xyz2r() # update, z stays
+      g.get_fractional() # of the positions as they are now
+  return g
+
+
 def twisted_supercell(g,m0=3,r=1):
   """Return the supercell for a twisted system"""
   g = g.copy() # the geometry of the caller keeps its sublattice
@@ -112,18 +158,17 @@ def twisted_supercell(g,m0=3,r=1):
 
 def twisted_multilayer(m0=3,rotate=True,shift=None,
   sublattice=True,r=1,rot=[1,1,0,0],g=None,dz=None):
-  """Return the geometry for twisted multilayer graphene"""
+  """Return the geometry for twisted multilayer graphene. The layers
+  with rot=1 are rotated clockwise by the twist angle. The cell has two
+  lattice vectors of equal length, a1 along x and a2 at +60 degrees, so
+  it is right-handed. shift is one pair per layer, in units of the
+  lattice vectors of the layer cell (twisted_layer_cell)"""
   if g is None: g = geometry.honeycomb_lattice() # default is honeycomb
   if dz is None: # width + an (arbitrary) distance of 3
       dz = np.max(g.r[:,2]) - np.min(g.r[:,2]) + 3. # distance
   else: g = geometry.get_geometry(g) # get the geometry
 #  g.has_sublattice = False # no sublattice
-  from . import supercell as supercelltk
-# put the right angle between lattice vectors
-  g = supercelltk.target_angle_volume(g,angle=1./3.,volume=1)
-# old version
-#  g = geometry.non_orthogonal_supercell(g,m=[[-1,0,0],[0,1,0],[0,0,1]])
-#  print(g.a1,g.a2,g.a1.dot(g.a2)) ; exit()
+  g = twisted_layer_cell(g) # the layer cell the supercell is written for
   g0 = g.copy() # copy geometry
   theta = np.arccos((3.*m0**2+3*m0*r+r**2/2.)/(3.*m0**2+3*m0*r+r**2))
   if shift is None:
@@ -155,7 +200,8 @@ def twisted_multilayer(m0=3,rotate=True,shift=None,
   g.r2xyz() # update
   g.real2fractional() # update fractional coordinates 
   g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])) # rotate
-  g.get_fractional() # get fractional coordinates 
+  g.get_fractional() # get fractional coordinates
+  g = right_handed_twisted_cell(g) # a1 x a2 along +z, the same crystal
   return g
 
 
@@ -208,7 +254,8 @@ def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
   g.r2xyz() # update
   g.real2fractional() # update fractional coordinates 
   g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])) # rotate
-  g.get_fractional() # get fractional coordinates 
+  g.get_fractional() # get fractional coordinates
+  g = right_handed_twisted_cell(g) # a1 x a2 along +z, the same crystal
   return g
 
 
@@ -217,7 +264,9 @@ def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
 
 
 def rotate_layer(g,theta,dr=[0.,0.,0.]):
-    """Rotate one of the layers, retainign the same unit cell"""
+    """Rotate a layer clockwise by theta (in radians) about the origin,
+    keeping the unit cell of g. The rotated layer is periodic in that
+    cell when g is the supercell of twisted_layer_cell"""
     g1 = g.copy() # copy geometry
     g1 = g1.rotate(theta*180/np.pi)
     g1s = g1.supercell(2) # supercell
@@ -338,7 +387,8 @@ def twisted_multimultilayer(m0=3,
   g.r2xyz() # update
   g.real2fractional() # update fractional coordinates 
   g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])) # rotate
-  g.get_fractional() # get fractional coordinates 
+  g.get_fractional() # get fractional coordinates
+  g = right_handed_twisted_cell(g) # a1 x a2 along +z, the same crystal
   g.data["angle_degrees"] = theta*180.0/np.pi # store the angle of the geometry
   return g
 
