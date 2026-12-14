@@ -173,7 +173,13 @@ def test_kpm_loop_energy_fills_a_degenerate_level_to_its_charge():
     level that holds the charge at that temperature, and the KPM loop
     reads the same energy: at T=0.3 that level is 0.33 above the
     degenerate one and the energy is -3.666, not the -3.5 of the levels
-    filled at zero temperature"""
+    filled at zero temperature.
+
+    The Hamiltonian the loop returns holds the charge of the loop: its
+    density matrix, which fills its own levels, has 2.5 electrons. Left
+    at the Fermi level of the KPM count, it had the degenerate level
+    below zero and its density matrix held 3 electrons, and 2.50056 at
+    T=0.3"""
     from pyqula import meanfield
     def ring():
         return geometry.chain().get_supercell(6).get_hamiltonian(
@@ -181,14 +187,18 @@ def test_kpm_loop_energy_fills_a_degenerate_level_to_its_charge():
     kw = dict(V1=1e-6, filling=2.5/6, nk=1, verbose=0, write=False,
             mf={(0, 0, 0): np.zeros((6, 6), dtype=np.complex128)},
             load_mf=False)
+    def charge(scf): # of the density matrix of the returned Hamiltonian
+        return np.trace(scf.hamiltonian.get_density_matrix(nk=1)).real
     scf = meanfield.Vinteraction_kpm(ring(), npol=200, **kw)
     assert scf.converged
     assert abs(scf.total_energy - (-3.5)) < 1e-5, scf.total_energy
+    assert abs(charge(scf) - 2.5) < 1e-6, charge(scf)
     hot = meanfield.Vinteraction_kpm(ring(), npol=200, T=0.3, **kw)
     exact = meanfield.Vinteraction(ring(), T=0.3, **kw)
     assert hot.converged and exact.converged
     assert abs(hot.total_energy - exact.total_energy) < 1e-4
     assert abs(exact.total_energy - (-3.5)) > 0.1 # T moves the energy
+    assert abs(charge(hot) - 2.5) < 1e-6, charge(hot)
 
 
 def test_get_total_energy_kpm_rejects_nambu():

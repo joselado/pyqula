@@ -1159,21 +1159,57 @@ the density matrix that removes the lag where the shift is small against the ker
 width. Or the loop takes a second density matrix at the corrected level when the charge
 of an iteration misses, which costs one more recursion on those iterations.
 
-**Still open, the readout of the returned Hamiltonian.** The Hamiltonian the KPM loop
-returns is at the Fermi level of the KPM count. With a degenerate level partly filled
-this is not the level that holds the charge on the exact levels: on the symmetric state
-at 0.25 the fourfold level sits 1.45e-2 and 7.6e-3 below zero at 200 and 400
-polynomials. The loop stores `h.filling`, but the readouts check that zero energy holds
-that charge (`temperaturetk/occupations.py`) and read the Hamiltonian as it is when it
-does not. So `h.get_density_matrix()` holds 18.000000 electrons there, where the loop
-held 16.5 and the Hamiltonian of the exact loop reads 16.500000. This is the state the
-default call returns at 0.25. It is also the root of the readout error of the energy
-above, which `filled_levels_energy` repairs for the energy alone. The repair at the root
-is to shift the dense Hamiltonian, at a held filling, to the level that holds the charge
-on its own levels: the levels below zero then give the right energy, and the readouts
-find the charge. Not built, since it moves `h.fermi` and the zero of energy of every
-Hamiltonian the dense KPM loop returns, which is a decision. The sparse loop, which
-cannot diagonalize, was not measured.
+**The readout of the returned Hamiltonian, repaired for the dense loops.** The
+Hamiltonian a KPM loop returned was at the Fermi level of the KPM count. With a
+degenerate level partly filled this is not the level that holds the charge on the exact
+levels: on the symmetric state at 0.25 the fourfold level sat 1.45e-2 and 7.6e-3 below
+zero at 200 and 400 polynomials. The loop stores `h.filling`, but the readouts check
+that zero energy holds that charge (`temperaturetk/occupations.py`) and read the
+Hamiltonian as it is when it does not. So `h.get_density_matrix()` held 18.000000
+electrons there, where the loop held 16.5 and the Hamiltonian of the exact loop reads
+16.500000. This was the state the default call returns at 0.25, and the root of the
+readout error of the energy above.
+
+The dense loops now shift the Hamiltonian they return at a held filling to mu_T, the
+Fermi level that holds the charge on its own levels at the temperature of the loop,
+where the exact engine leaves its Hamiltonian (`densitydensity_kpm.hold_charge_on_levels`,
+one diagonalization; `h.fermi` moves with it). The energy of `Vinteraction_kpm` is read
+there, so `filled_levels_energy` of the paragraphs above is gone and the numbers it gave
+are the same, bit for bit on the flake at 0.25 and to one unit of the last digit at
+16/66. `VJinteraction` with `integration="kpm"` takes the same step after its energy,
+which stays Tr(H rho) of the expansion. We chose this over storing the occupations of
+the loop on the Hamiltonian for the readers that fill levels: a Hamiltonian whose zero is
+the Fermi level of its charge is right for every reader, the bands, the DOS and a gap
+included, and it is what the exact engine returns for the same mean field. The charge
+that the density matrix of the returned Hamiltonian holds, on the mesh of the loop:
+
+| case | loop | before | after |
+|---|---|---|---|
+| flake, 0.25, default call, 200 polynomials | 16.5 | 18.000000 | 16.500000 |
+| flake, 16/66, default call | 16 | 14.000000 | 16.000000 |
+| 6-site ring, spinless, 2.5 electrons, T=1e-7 | 2.5 | 3.000000 | 2.500000 |
+| the same at T=0.3 | 2.5 | 2.500558 | 2.500000 |
+| `VJinteraction`, spinful 6-site ring, 5 electrons | 5 | 6.000000 | 5.000000 |
+
+`h.get_filling()` gives the same charges. The site densities read from the returned
+Hamiltonian on the flake differed from those of the exact loop by up to 4.3e-2 at 0.25
+and 5.5e-2 at 16/66, and now by 1.1e-3 and 3.2e-4, the error of the KPM field at 200
+polynomials. With the Fermi level in a gap (honeycomb cell
+with a sublattice imbalance of 0.5 and V1=0.5, nk=6) the density matrix and the energy
+are the same to the last digit, and the zero of the Hamiltonian moves by 2.2e-8, to the
+middle of the gap. A fixed `fermi=` and a Nambu Hamiltonian, at a fixed `fermi=` or at a
+filling, are bit for bit as before. `h.fermi` on the flake at 0.25 goes from -0.41582 to
+-0.43031; the exact loop has -0.42978. The ring test of
+`tests/scf/test_densitydensity_kpm.py` asserts the charge of the returned Hamiltonian at
+T=1e-7 and at T=0.3.
+
+**Still open, the same readout for the sparse loops.** The sparse loops never
+diagonalize, so they cannot take this step, and their Hamiltonian stays at the Fermi
+level of the KPM count. Measured: the density matrix of the Hamiltonian that the sparse
+`Vinteraction_kpm` returns for the 6-site ring holds 3.000000 electrons for 2.5 (2.500558
+at T=0.3), and the one of the sparse `VJinteraction` holds 6.000000 for 5, as the dense
+loops did. The docstring of `Vinteraction_kpm` says so. Not measured: a reader that
+stays on the expansion, which counts at the Fermi level of the KPM count.
 
 **Item 15, explained.** The exact loop of "Item 15 and a loop at T=0 under the
 convergence contract" is slow and not stalled. The broken state is reached along a soft
