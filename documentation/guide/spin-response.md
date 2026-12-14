@@ -201,11 +201,27 @@ spin alone, which gives the same numbers there. For the other
 Hamiltonians the four operators make the calculation slower: for a large
 unit cell the spin response costs about twice the series of the spin alone,
 and the charge response up to 16 times the series of the charge alone.
-An interaction between different sites is treated in the pair basis (see
-[Which magnon method](magnons.md#which-magnon-method)), and a superconductor has two
-more operators (see
+An interaction between different sites is treated in the pair basis, as we
+see in the next paragraph, and a superconductor has two more operators (see
 [Charge and spin response of a superconductor](#charge-and-spin-response-of-a-superconductor)).
 See `examples/1d/ferromagnet_charge_spin_response` for a runnable version.
+
+In the spin channel, an interaction between different sites needs more care.
+We write the interaction as $H_{\rm int} = \tfrac12\sum_{ij} V_{ij}\, n_i n_j$.
+In the transverse channel, the electron-hole pair $(i,j)$ with the electron on
+site $i$ and the hole on site $j$ is scattered by $-V_{ij}$, the Fock
+(exchange) term, so the vertex is diagonal in the pair index $(i,j)$, not in
+the site index. An onsite $U$ only has pairs with $i=j$, and then a vertex
+with one index per site is exact. A neighbor interaction $V_{ij}$ acts on
+pairs with $i\neq j$, which a vertex with one index per site does not
+contain. For example, a ferromagnetic chain ordered only by $V_1$ would have
+no magnon at all with a site vertex. For this reason the spin response
+functions (`get_spinchi_full`, `get_spinchi_ladder`, `get_iets_ldos`,
+`get_magnon_bands`) use the site vertex only for an onsite $U$, and sum the
+series in the pair basis for any interaction between different sites. The
+call is the same in both cases. The pair basis does not support Nambu
+Hamiltonians, and `get_magnon_bands` raises for a superconductor (see
+[Charge and spin response of a superconductor](#charge-and-spin-response-of-a-superconductor)).
 
 ### Fixed filling or fixed chemical potential
 
@@ -532,7 +548,7 @@ in the same way. The response sums over the k-mesh with the Fermi-Dirac
 occupations, as the default calculation does. A calculation with
 `integration="triangle"` or `integration="kpm"` fills the states in another
 way, so its pairing is not a fixed point of that sum and the charge would
-not be conserved. The same holds for an ultracell with an energy cut, where
+not be conserved. The same holds for an [ultracell](ultracell.md) with an energy cut, where
 the states outside the cut do not respond. For such a superconductor the
 response raises `NotImplementedError`. Converge it again with the default
 integration. An ultracell without a cut sums over every state, as the

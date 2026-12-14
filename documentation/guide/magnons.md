@@ -64,25 +64,9 @@ See `examples/1d/magnon_bands/main.py` for a runnable script.
 
 ### Which magnon method
 
-In the spin channel, an interaction between different sites needs more care
-(the charge channel is in
-[Interactions beyond onsite](spin-response.md#interactions-beyond-onsite)).
-We write the interaction as $H_{\rm int} = \tfrac12\sum_{ij} V_{ij}\, n_i n_j$.
-In the transverse channel, the electron-hole pair $(i,j)$ with the electron on
-site $i$ and the hole on site $j$ is scattered by $-V_{ij}$, the Fock
-(exchange) term, so the vertex is diagonal in the pair index $(i,j)$, not in
-the site index. An onsite $U$ only has pairs with $i=j$, and then a vertex
-with one index per site is exact. A neighbor interaction $V_{ij}$ acts on
-pairs with $i\neq j$, which a vertex with one index per site does not
-contain. For example, a ferromagnetic chain ordered only by $V_1$ would have
-no magnon at all with a site vertex. For this reason the spin response
-functions (`get_spinchi_full`, `get_spinchi_ladder`, `get_iets_ldos`,
-`get_magnon_bands`) use the site vertex only for an onsite $U$, and sum the
-series in the pair basis for any interaction between different sites. The
-call is the same in both cases. The pair basis does not support Nambu
-Hamiltonians, and `get_magnon_bands` raises for a superconductor (see
-[Charge and spin response of a superconductor](spin-response.md#charge-and-spin-response-of-a-superconductor)).
-
+An interaction between different sites enters the spin response through the
+pair basis (see
+[Spin and charge response in the RPA](spin-response.md#spin-and-charge-respond-together)).
 `h.get_magnon_bands()` takes a `method` keyword with three options:
 
 | interaction | `"rpa"` | `"pair"` | `"tdhf"` |
@@ -199,12 +183,11 @@ Hartree-Fock.
 
 ### Magnons from time-dependent Hartree-Fock
 
-A magnon is a bound electron-hole pair, where the electron and the hole have
-opposite spin. `method="tdhf"`, time-dependent Hartree-Fock, finds it as an
-eigenvalue problem in the basis of these spin-flip pairs. The same equation
-without that restriction gives the excitons (see [Excitons](excitons.md)).
-It works in the pair basis, so it includes interactions between
-neighbors:
+You can think of a magnon as a bound electron-hole pair, where the electron
+and the hole have opposite spin. `method="tdhf"`, time-dependent
+Hartree-Fock, finds it as an eigenvalue problem in the basis of these
+spin-flip pairs. The method works in the pair basis, so it includes
+interactions between neighbors:
 
 ```python
 import numpy as np
@@ -581,7 +564,7 @@ transport.
 The curvature of a single point depends on where we put each magnon in the
 unit cell, while the Chern number does not. We put every magnon at the
 position of its own site, which is the convention of the papers. For the
-Kitaev model of the previous section:
+Kitaev model of [Spin waves of local moments](#spin-waves-of-local-moments):
 
 ```python
 T = [0.3,1.0,3.0] # temperatures, in units of K
