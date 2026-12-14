@@ -43,7 +43,8 @@ def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
     Returns (r,ldos_r,q,qpi_q):
       r: (nsites,3) real-space positions of the supercell
       ldos_r: real-space LDOS, (nsites,) for a scalar energy or
-        (nenergies,nsites) otherwise
+        (nenergies,nsites) otherwise; for a Nambu h its electron part,
+        what STM measures and what the T-matrix QPI of get_qpi takes
       q: (nsuper1*nsuper2,3) q-mesh spanning the primitive BZ
       qpi_q: QPI intensity |FT(ldos_r)|, (nsuper1*nsuper2,) or
         (nenergies,nsuper1*nsuper2), matching ldos_r's shape"""

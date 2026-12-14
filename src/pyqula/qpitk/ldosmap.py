@@ -73,8 +73,16 @@ def real_space_ldos(h,energies,delta=0.05,num_waves=20,nk=2,margin=5.0,
     energy), mirroring the existing ldos.ldosmap's per-k design, rather
     than re-diagonalizing once per energy.
 
+    The LDOS of a Nambu Hamiltonian is its electron part, which is what
+    STM measures and what the T-matrix QPI takes (tmatrix.electron_weights),
+    so both QPI routes give the same map; with zero pairing it is the LDOS
+    of the normal state. It used to sum the hole part too, which gave
+    rho(E)+rho(-E) (bug_audit_12.md #46).
+
     Returns (r,ldos_r): r is the (nsites,3) array of real-space
     positions, ldos_r is (len(energies),nsites)."""
+    from .tmatrix import electron_weights
+    w = electron_weights(h) # one per component, 0 on the holes
     hkgen = h.get_hk_gen()
     ks = klist.kmesh(h.dimensionality,nk=nk)
     energies = np.array(energies,dtype=np.float64)
@@ -85,9 +93,9 @@ def real_space_ldos(h,energies,delta=0.05,num_waves=20,nk=2,margin=5.0,
         eig,eigvec = _eigenstates_for_energy_window(hk,num_waves,energies,delta,
                 margin=margin,gap_tol=gap_tol,**kwargs)
         weights = np.ones(len(eig))
-        v2s = (np.conjugate(eigvec)*eigvec).real
+        v2s = (np.conjugate(eigvec)*eigvec).real*w[None,:] # electron part
         d0 = np.zeros((len(energies),n))
         ds.append(ldos_waves_jit(energies,eigvec,eig,weights,v2s,d0,delta))
     d = np.mean(ds,axis=0) # average over k, shape (nenergies,nsites_full)
-    d = np.array([full2profile(h,di) for di in d]) # resum spin/e-h
+    d = np.array([full2profile(h,di) for di in d]) # resum the site
     return h.geometry.r,d
