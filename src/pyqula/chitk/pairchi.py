@@ -78,6 +78,7 @@ from .. import gpu
 # with the site-basis kernels so that both routes treat the same pairs
 from .chiAB import DEGENERATE_TOL
 from ..temperaturetk.defaults import mean_field_temperature
+from .channelchi import loop_nk
 
 
 def _chi_prec(chi_prec):
@@ -262,14 +263,19 @@ def pair_factors(e1, e2, f1, f2, fp1, delta):
     return fac, de
 
 
-def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
+def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=None, T=None,
               chi_prec=None, eigen=None):
     """Return the non-interacting response in the pair basis, shape
     (npair,npair,nomega), chi0_{P,P'} = <<A_P ; A_P'^dag>>. T is the
     temperature of the occupations. T=None is the temperature the
     mean-field loop of h was converged at, h.temperature, and a step at the
     Fermi energy for a Hamiltonian that does not come from a loop
-    (temperaturetk.defaults.mean_field_temperature).
+    (temperaturetk.defaults.mean_field_temperature). nk=None is the k-mesh
+    that loop was converged on, h.nk, and 20 for a Hamiltonian that does
+    not come from a loop, and an nk that is not the mesh of the loop
+    raises ValueError (chitk.channelchi.loop_nk): the Goldstone zero needs
+    the mesh of the loop as it needs its occupations, and so does every
+    function of this module, which all resolve nk in the same way.
 
     This is the one exception to the rule T=None is T=delta of the
     responses with a broadening (temperaturetk/defaults.py, which chiAB_q
@@ -306,6 +312,7 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=20, T=None,
     the mesh those at k+q too. When None, one is built for this call, so a
     q on the mesh still diagonalizes the mesh once. The device path does
     not take it."""
+    nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     chi_prec = _chi_prec(chi_prec)
     T = mean_field_temperature(h, T, None) # before the copies below
     from ..temperaturetk.occupations import (loop_occupations,
@@ -516,13 +523,14 @@ def _require_recorded_exchange(h, channels, tol=1e-8):
                                                           4*ising.real))
 
 
-def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
+def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
                     T=None, chi_prec=None):
     """Return (energies,kernels): the ladder kernel 1 + K chi0 in the pair
     basis, one matrix per frequency. Its zeros are the collective modes --
     the magnons -- exactly as chitk.rpa's 1 - V chi is for the site
     basis. T is the temperature of the occupations, by default that of the
     mean-field loop of h (see pair_chi0)."""
+    nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
@@ -532,7 +540,7 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     return energies, [iden + K@chi0[:, :, w] for w in range(len(energies))]
 
 
-def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
+def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
                  component=None, T=None, ops=None, opsB=None,
                  chi_prec=None, eigen=None, fixed_number=False):
     """Return (energies,chi): the RPA-dressed SPIN response, one 3N x 3N
@@ -571,6 +579,7 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     loop that held its filling to a uniform field, so it is for q=0 and
     for a 0D Hamiltonian; chitk.spinchi sets it there for such a loop,
     and a direct call has to."""
+    nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     if ops is None:
@@ -660,7 +669,7 @@ def _conserves_sz(h, tol=1e-10):
     return True
 
 
-def spin_flip_sectors(h, nk=20, T=None, tol=1e-6):
+def spin_flip_sectors(h, nk=None, T=None, tol=1e-6):
     """Return (acoustic,exchange,has_exchange) for a mean field that
     conserves Sz: the pair sectors (pair_sectors, -1 or +1) of the
     acoustic and of the exchange channel, and whether the exchange
@@ -682,6 +691,7 @@ def spin_flip_sectors(h, nk=20, T=None, tol=1e-6):
     The occupations are those of the scan, on the same k-mesh and at the
     temperature pair_chi0 uses, and the Hamiltonian is split into its up
     and its down block, which needs _conserves_sz(h)."""
+    nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     T = mean_field_temperature(h, T, None)
     hk = h.get_multicell().get_dense().get_hk_gen()
     ks = h.geometry.get_kmesh(nk=nk)
@@ -704,7 +714,7 @@ def spin_flip_sectors(h, nk=20, T=None, tol=1e-6):
     return acoustic, exchange, has[exchange]
 
 
-def _channel_pairs(h, pairs, K, channel, nk=20, T=None, tol=1e-10):
+def _channel_pairs(h, pairs, K, channel, nk=None, T=None, tol=1e-10):
     """Return the indices of the pairs the pole search keeps.
 
     For a state that conserves Sz, with an interaction that conserves it
@@ -730,6 +740,7 @@ def _channel_pairs(h, pairs, K, channel, nk=20, T=None, tol=1e-10):
 
     nk and T are those of the scan, which decide the occupations and so
     which sector is the acoustic one."""
+    nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     channel = _check_channel(channel)
     every = np.arange(len(pairs))
     if channel == "all": return every
@@ -761,7 +772,7 @@ def _channel_pairs(h, pairs, K, channel, nk=20, T=None, tol=1e-10):
     return every[np.isin(s, keep[channel])]
 
 
-def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
+def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
                    T=None, chi_prec=None, channel="acoustic", eigen=None):
     """Return the poles of the pair-basis ladder: the frequencies where an
     eigenvalue of 1 + K chi0 crosses zero, i.e. the magnons. Same
@@ -804,6 +815,7 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=20,
     reported at about delta whenever the grid starts below that. eigen,
     the diagonalization of the mesh shared between calls, as in
     pair_chi0."""
+    nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     from .rpa import _track_eigenvalue_branches, _zero_crossings
     channel = _check_channel(channel) # before any work
     if energies is None: energies = np.linspace(-1., 1., 100)
@@ -850,7 +862,8 @@ def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
     # the bands at k are the same at every q of the path, diagonalized once
     from .gridchi import path_eigen
     if kwargs.get("eigen", None) is None:
-        kwargs = dict(kwargs, eigen=path_eigen(h, kwargs.get("nk", 20)))
+        nk = loop_nk(h, kwargs.get("nk", None), 20) # the mesh of the loop
+        kwargs = dict(kwargs, nk=nk, eigen=path_eigen(h, nk))
     def f(q): return pair_rpa_poles(h, q=q, **kwargs)
     # serially under pyqula.gpu.set_gpu(True): with a single device,
     # pcall's worker processes are contention rather than parallelism

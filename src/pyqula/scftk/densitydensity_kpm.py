@@ -432,6 +432,8 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
     # one filling held, or a given chemical potential
     # (chitk.channelchi.holds_number)
     h.holds_filling = None if np.ndim(filling)>0 else (mu is None)
+    from .superscf import record_loop_state
+    record_loop_state(h) # a condensate or not, an energy cut or not
     if mu is None and backend is None and not h.has_eh: # the filling the
         # loop held, read back by the readouts (temperaturetk.occupations)
         h.filling,h.filling_nk = filling,h.nk

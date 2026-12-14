@@ -80,9 +80,9 @@ Two consequences of that Ward identity are worth stating before use:
     converged at nk=20 and a magnon solved at nk=6 is not self-consistent
     on the nk=6 mesh, and the Goldstone mode acquires a real gap (measured
     0.38 on the honeycomb Hubbard case, against ~1e-5 for matched meshes).
-    Nothing here can check that for you -- the mesh the mean field was
-    converged on is not recorded on the Hamiltonian -- so it is on the
-    caller, and goldstone_residual is how to find out.
+    So nk=None is the mesh the loop recorded, h.nk, and another nk raises
+    ValueError (chitk.channelchi.loop_nk); a Hamiltonian that does not
+    come from a loop takes nk=10.
   - the interaction must not be screened. Screening the kernel while the
     mean field keeps its own interaction breaks the identity at first
     order in the mismatch; future_development/magnons_screening.md records
@@ -635,7 +635,7 @@ def magnon_matrix(h, channel="acoustic", **kwargs):
     return magnon_problems(h, channel=channel, **kwargs)[0]
 
 
-def magnon_problems(h, Q=None, nk=10, V=None, channel="acoustic", nv=None,
+def magnon_problems(h, Q=None, nk=None, V=None, channel="acoustic", nv=None,
                     nc=None, max_memory=2.0, check_su2=True, metal=False,
                     transverse=True, occupations="loop"):
     """Return the list of MagnonProblem that channel asks for: one, or for
@@ -711,12 +711,19 @@ def magnon_problems(h, Q=None, nk=10, V=None, channel="acoustic", nv=None,
     one, and those two counts differ (m2 is empty for a saturated
     ferromagnet).
 
+    nk: the k-mesh of the pair basis, by default the one the loop of h was
+    converged on (h.nk), and 10 for a Hamiltonian that does not come from
+    a loop. Another nk than the one of the loop raises ValueError, since
+    the state is self-consistent on that mesh only (see the module).
+
     occupations: the step occupations of the mean-field loop, see
     bsetk.pairbasis.PairBasis. The default builds them from h, and raises
     when the loop left a level partly filled; magnon_bands_tdhf builds
     them once for every q."""
     require_spin(h,"magnons (there is no spin to flip in a spinless "
             "Hamiltonian)")
+    from ..chitk.channelchi import loop_nk
+    nk = loop_nk(h, nk, 10) # the k-mesh of the loop, see the module
     if h.has_eh: # before the interaction, whose shape it would not match
         raise ValueError("the TDHF magnons are not implemented for a "
             "Nambu/BdG Hamiltonian (h.has_eh): the electron-hole pair basis "
@@ -966,7 +973,7 @@ def _channel_spectrum(p):
     return es[order], ov[order], float(np.vdot(v, v).real)
 
 
-def goldstone_residual(h, nk=10, relative=True, **kwargs):
+def goldstone_residual(h, nk=None, relative=True, **kwargs):
     """Return how far the mean field is from satisfying the Goldstone
     theorem: the norm of the time-dependent Hartree-Fock matrix at Q=0
     applied to the uniform spin-rotation generator, ||M v|| / ||v||.

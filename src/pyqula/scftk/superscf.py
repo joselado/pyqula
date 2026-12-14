@@ -889,7 +889,9 @@ def pairing_amplitude(h):
     the holes, so the anomalous block is read with these indices, without
     the reordering of superconductivity.get_eh_sector, which densified and
     permuted every hopping at each call (12% of an iteration of the s-wave
-    loop at nk=16, a quarter of BdGFermiLevel.shift)"""
+    loop at nk=16, a quarter of BdGFermiLevel.shift). A sparse block is
+    read on its stored entries, so a large sparse Hamiltonian builds no
+    dense matrix"""
     from scipy.sparse import issparse
     i = np.arange(h.intra.shape[0]//4) # Nambu sites
     e = np.concatenate([4*i,4*i+1]) # electrons
@@ -897,6 +899,33 @@ def pairing_amplitude(h):
     out = 0.
     for m in h.get_dict().values():
         a = m[e,:][:,o]
-        a = a.toarray() if issparse(a) else np.asarray(a)
-        out = max(out,float(np.max(np.abs(a))))
+        if issparse(a):
+            if a.nnz>0: out = max(out,float(abs(a).max()))
+        else: out = max(out,float(np.max(np.abs(np.asarray(a)))))
     return out
+
+
+def record_loop_state(h):
+    """Write in h, the Hamiltonian a mean-field loop converged, what its
+    state is, next to the name of its integration (h.integration):
+
+    - h.condensate: whether the loop ended with a condensate, a Nambu
+      Hamiltonian with a pairing above the threshold of
+      chitk.channelchi.is_superconducting. False for a loop without the
+      Nambu spinor, and for a Nambu loop above its critical temperature or
+      with a repulsive interaction, whose pairing ends at the residual of
+      its tolerance. A pairing added to h afterwards is then set by hand.
+    - h.energy_cut: whether the density matrix of the loop kept only the
+      states inside an energy cut, which is the ultracell with emax= or
+      window= (ultracelltk.basis.FoldedBasis.has_cut). Without a cut the
+      ultracell sums over every state of the supercell, as "ed" does.
+
+    The consumers decide from these and not from the name of the loop
+    alone (chitk.channelchi.require_grid_sum). The test of the pairing
+    reads the stored entries of a sparse Hamiltonian and builds no dense
+    matrix"""
+    from ..chitk.channelchi import is_superconducting
+    h.condensate = bool(h.has_eh and is_superconducting(h))
+    basis = getattr(h,"ultracell_basis",None)
+    h.energy_cut = bool(h.integration=="ultracell" and basis is not None
+            and basis.has_cut)

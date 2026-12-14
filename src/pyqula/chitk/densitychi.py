@@ -177,8 +177,10 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
     The onsite U follows the mean field of h:
      - U=None takes the onsite interaction recorded by the mean-field
        loop of h, and no onsite interaction when there is none. The
-       response is then at the temperature and the occupations of the
-       loop, as the spin response is (chitk.channelchi.loop_kwargs)
+       response is then at the temperature, the occupations and the
+       k-mesh of the loop, as the spin response is
+       (chitk.channelchi.loop_kwargs): nk=None is the mesh of the loop,
+       h.nk, and another nk raises ValueError (chitk.channelchi.loop_nk)
      - a U that is not the recorded one is refused: the response would
        not be the derivative of any mean field. On a superconducting
        chain converged with U=-2 the response of U=-1.5 at q=0, w=0.3 is
@@ -222,16 +224,17 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
     frequency and has the phase mode, when the interaction, the
     temperature and the k-mesh are those of the loop that made the
     pairing. So there:
-     - nk is the k-mesh of the loop when it is not given. The
-       conservation holds on that mesh only: on the attractive chain
-       (U=-2, onsite 0.4) converged with the defaults of the loop
-       (nk=8), the response at q=0 on the default nk=60 of chiAB is 0.46
-       at w=0.02 and 0.80 at w=0.3, and 1.6e-4 and 1.7e-5 on the nk of
-       the loop (delta=0.1)
-     - a loop of another integration than "ed" raises
-       NotImplementedError, and so does integration="triangle" of the
-       call (chitk.channelchi.require_grid_sum): the conservation needs
-       the sum over the mesh of the loop too. At nk=12 (delta=1e-3) the
+     - the conservation holds on the k-mesh of the loop only: on the
+       attractive chain (U=-2, onsite 0.4) converged with the defaults of
+       the loop (nk=8), the response at q=0 on nk=60 is 0.46 at w=0.02
+       and 0.80 at w=0.3, and 1.6e-4 and 1.7e-5 on the nk of the loop
+       (delta=0.1)
+     - a loop that did not sum over every state of the mesh and ended
+       with a condensate (integration="triangle", "qtci", "kpm", or an
+       ultracell with an energy cut) raises NotImplementedError, and so
+       does integration="triangle" of the call
+       (chitk.channelchi.require_grid_sum): the conservation needs the
+       sum over the mesh of the loop too. At nk=12 (delta=1e-3) the
        response at w=0.02 and w=0.3 is 2.4e-4 and 1.6e-5 for a loop of
        "ed", and would be 0.92 and 5.6e-2 for one of
        integration="triangle" and 0.43 and 3.8e-3 for one of
@@ -240,21 +243,18 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
        pairing is an external pair field, which does not conserve the
        charge, and neither does the response
      - V1, V2, V3 and Vr are refused: the loop decouples a bond in the
-       Fock and in the pairing channel, which the site basis cannot carry
-
-    A normal state, with or without the Nambu spinor, takes the default
-    nk."""
+       Fock and in the pairing channel, which the site basis cannot carry"""
     h1 = h.get_multicell().get_dense()
     (bonds,vself) = _bond_interaction(h1,V1,V2,V3,Vr,rcut)
     (v,Us,recorded) = _onsite_route(h,V1,V2,V3,U,Vr,vself)
     if v is not None: # the charge, the spin and the pairing together
         from . import channelchi
-        # at the temperature, the occupations and, for a superconductor,
-        # the k-mesh of the loop when its interaction is the one used
+        # at the temperature, the occupations and the k-mesh of the loop
+        # when its interaction is the one used
         if recorded: kwargs = channelchi.loop_kwargs(h,kwargs)
         return channelchi.dressed_response(h1,v,"charge",bonds=bonds,
                 **kwargs)
-    if recorded: # at the temperature and the occupations of the loop
+    if recorded: # at the temperature, the occupations and the mesh of the loop
         from .spinchi import _site_route_kwargs
         kwargs = _site_route_kwargs(h,kwargs)
     return _charge_alone(h1,_density_v(h1,V1,V2,V3,Us,Vr,rcut=rcut),**kwargs)

@@ -2028,6 +2028,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     # potential, for the dressed responses (chitk.channelchi.holds_number);
     # with or without Nambu, and at T=0 too. A filling per site is neither
     scf.hamiltonian.holds_filling = None if array_filling else (mu is None)
+    from .superscf import record_loop_state
+    record_loop_state(scf.hamiltonian) # a condensate or not, a cut or not
     if mu is None and not array_filling and not has_eh and not use_ultracell \
             and T is not None and T > 0.:
         # the filling the loop held, read back by the readouts
