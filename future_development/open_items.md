@@ -42,12 +42,13 @@ sums up what it repaired, decided and left.
 29. (no old number, 14 December 2026) What the second repair pass of `bug_audit_12.md`
     left: findings 26 (the 3D Hubbard width of the rotor spectrum), 29 (a sparse `h.V` in
     the BSE), 45 (`Geometry.shift` together with mode "th" of the decorated Hamiltonian),
-    47, 51 and 57, the dead `getk` of `chiAB_q`, and three questions for the maintainer: a
+    51 and 57, and three questions for the maintainer: a
     magnet read on a k-mesh other than the one of its loop loses its Goldstone mode
     (residual 4e-4 at T=0.1, 2e-2 at T=0.02, `nambu_generalized_rpa.md`), a superconductor
     read with another `nk` is still served, and a Nambu loop that ends without a condensate
     keeps the record of its integration. `bug_audit_12.md`, "Second repair pass, 14
-    December 2026".
+    December 2026". Finding 47 and the dead `getk` were done the same day, in "The
+    mechanical items, 14 December 2026" of the same record.
 
 ## Performance
 
@@ -195,14 +196,18 @@ by the maintainer's choice. On the second branch it is still to be read.
     -0.00674967, far from converged in the mesh (-0.00059 at nk=12). The test compares
     two seeds, not the physics. `mean_field_survey.md`.
 
-19. (no old number, found on 2 December 2026) Seventeen scripts of `examples/` raise
-    today. Four stop at the convergence contract of the mean field, two at the check of
-    the occupied manifold along a k-path, two at the causality check of a lead, and the
-    others pass a keyword or an argument that a routine now refuses, or use a name that
-    is gone. Each one is a row `fails` of `tests/examples/examples_status.tsv`, with the
-    last line of its error. The smoke test `tests/examples/test_examples_run.py` runs
-    the 321 examples that take under 5 s. No test runs the 157 slower ones, and 5 need
-    dmrgpy, an environment variable or an input file.
+19. (no old number, found on 2 December 2026) Seventeen scripts of `examples/` raised
+    on 2 December 2026, thirteen on 13 December, and five since 14 December 2026: three
+    stop at the causality check of a lead at E=0 with a small delta (`transport/N_TSC`,
+    `bias_anomaly_T_dependence`, `bias_anomaly_2dTC`) and two at the check of the
+    occupied manifold along a gapless k-path (`1d/phase_diagram_lutchin_wire`,
+    `2d/doped_ti_majorana`). Each needs a choice of its parameters. The others used old
+    calls and were repaired, one of them by a repair of the sparse Berry map
+    (`bug_audit_12.md`, "The mechanical items, 14 December 2026"). Each one left is a
+    row `fails` of `tests/examples/examples_status.tsv`, with the last line of its error.
+    The smoke test `tests/examples/test_examples_run.py` runs the 15 rows `smoke`, and with
+    `PYQULA_FULL_SUITE=1` also the 311 rows `run`, which took under 5 s. No test runs the
+    171 rows `slow`, and 5 need dmrgpy, an environment variable or an input file.
 
 20. (no old number, 5 December 2026) The superconducting builders. `geometry.replicas` is
     one array sum, `collect_hopping` adds no zero matrix per hopping, and the antisymmetry
@@ -251,10 +256,10 @@ by the maintainer's choice. On the second branch it is still to be read.
     gave 100487 against 51.5 with the eigenstates, and 1545 against 5.79 for the kdos. They
     are now `linear=False`, the Fermi surface uses the eigenstates for them, and an
     operator that is not linear raises when it is applied to a matrix of several columns.
-    Still open, found by reading and not run: `transporttk/dos.py` multiplies the operator
-    into the Green's function with `*`, which for an operator with no matrix ("unfold",
-    "ipr", the Berry operator) composes the two and returns an Operator, so the trace
-    after it cannot work. The LDOS routes, `green.py` and the BSE spectral weights were
+    The product with `*` in `transporttk/dos.py`, which for an operator with no matrix
+    ("unfold", "ipr", the Berry operator) composed the two into an Operator, was repaired
+    in 015559c0 the same day: `device_operator` takes the matrix of the operator and
+    refuses one that has none. The LDOS routes, `green.py` and the BSE spectral weights were
     not run with an operator that is not linear; the guard covers them only where they
     call the operator on a matrix.
     Later the same day the Berry operator became linear at a fixed energy and works in the

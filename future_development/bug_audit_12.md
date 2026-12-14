@@ -2028,16 +2028,74 @@ Left open, each with the reason:
   potential on a site, which is the wrong sign as well and does nothing today. Repairing
   `shift` alone moves that geometry to neither the old nor the intended place, so the two go
   together and change the output of the decorated Hamiltonian.
-- 47: `set_enabled(False)` clamps numba in the calling thread only; the threaded lead builds
-  run at the full count.
+- 47: repaired on 14 December 2026, see "The mechanical items" below.
 - 51, 57: the memory of the triangle SHG catalogue and the device density matrix of the normal
   loop, both performance.
-- `chiAB_q`: after the removal of `imode="adaptive"`, the inner function `getk` and the helpers
-  only it calls (`chiAB_weights_jit`, `_site_average`) have no caller.
+- `chiAB_q`: the dead `getk` and its helpers were removed on 14 December 2026, see "The
+  mechanical items" below.
 - `kondo_spectrum` after a loop at exactly T=0: `h.temperature` is 0.0, as for a plain h, so the
   spinons take the electrode T. A loop at the default 1e-7 is right.
 - `moment_spinchi` of the Kondo lattice keeps T=delta, the documented convention; whether it
   should follow rule 3 is for the maintainer.
+
+## The mechanical items, 14 December 2026
+
+The items of this record and of the older ones that need no choice of method were done
+together on 14 December 2026. The workstation did not resolve, so the checks ran in one job on
+a cluster node and the small ones on a laptop. The affected test folders (`tests/chi`,
+`tests/topology`, `tests/parallel`, `tests/green`, `tests/kdos`, `tests/transport`,
+`tests/keldysh`, `tests/strain` and `tests/scf/test_vr_distance_cut.py`) gave 340 passed and 10
+skipped. On the final tree, the folders that reach `distance_cut_interaction` or the dense
+Green's function (`tests/scf`, `tests/bse`, `tests/classicalspin`, `tests/latticegas`,
+`tests/latticeising`, `tests/ultracell`, `tests/spinon`, `tests/magnon`,
+`tests/kondotunneling`, `tests/kdos`, `tests/embedding` and `tests/green`) gave 412 passed and
+10 skipped, and `tests/documentation` passes. The whole suite was not run. No test was added, since each item is a crash or a thread count with no physics of
+its own; each was checked on its case.
+
+- 47: the batched decimation kernel sets the numba thread count of the thread that enters it,
+  with `parallel.set_numba_threads()`, inside the lock it already takes. On the case of the
+  finding, with four threads at launch, the main thread and the two `ThreadPoolExecutor`
+  threads enter it with 1 thread after `set_enabled(False)`, and with 4 after
+  `set_enabled(True)`. Before, the two lead threads had 4 in both cases.
+- `chiAB_q`: `getk`, `chiAB_jit`, `chiAB_weights_jit`, `_site_average` and `_site_orbitals`
+  removed, none had a caller after `imode="adaptive"`.
+- Found by running the examples that raise, and in no record: the Green's-function Berry
+  curvature crashed on a sparse Hamiltonian, since `get_gk_gen` returns a lazy `Operator`
+  there and `berry_green_generator` inverts the average of four of them. `dOmega_dE`,
+  `dOmega_dE_vertical`, `chern_density` and the spatial map of `Omega_rmap` raised
+  `TypeError`. They now take a dense copy, as `berry_green` already did. On a 2x2 Haldane
+  supercell the sparse and the dense results are the same bit for bit (the map at one energy,
+  `dOmega_dE` = 1.1568592051 in both, the vertical segment), and the map with the valley
+  operator at a generic k agrees to 1e-16 at E=-0.4 and -1.2, where it is of order 1 to 2.
+  The same lazy `Operator` came
+  out of `h.get_gf()` of a sparse 0D Hamiltonian, which `Embedded_Hamiltonian.get_gf` then
+  inverts, and out of the green mode of `kdos_bands`, which raised. Both take the dense copy
+  too. The sparse and the dense results are equal, and the green mode agrees with "ED" to
+  5e-15.
+- A list `Vr=[1.0]` reached the multicell builder and raised about an `rcut` that the caller
+  never gave. `distance_cut_interaction` now refuses anything but a function and names
+  `V1=`, `V2=`, `V3=` for the shells.
+- The refusal of the lead check in `greentk/rg.py` printed the smallest residual and the
+  smallest causality violation, which could come from the two different candidates, so it
+  read "best residual 8.21e-15, best causality violation 1.40e-11, both required below
+  1.0e-03" for `transport/N_TSC` on the machine of the list of 13 December, and still raised.
+  Both numbers cannot come from one candidate, since that candidate would have passed. It
+  also never printed the causality of the rebuilt bulk Green's function. It now gives both
+  numbers of the candidate closer to passing. At this lead state the numbers depend on the
+  machine: on a cluster node the decimation gives a residual of 8.66e+09 and a violation of
+  1.40e-11, the fixed point 7.38e+19 and 1.1e-10, and the message quotes the first pair.
+- Seven examples ran with old calls and run now: `0d/kekule_scf`, `1d/chi_VS_pmchi`,
+  `2d/berry_valley_map_tbg` (the sparse Berry map above), `2d/fit_bands`,
+  `2d/hopping_renormalization_V1` (`V1=1.0` for the list), `transport/graphene` and
+  `transport/spin_conductance`. Each takes 5 to 29 s with a warm numba cache on a cluster
+  node, so they are rows `slow`. `readme_examples/impurity_surface_QSH` started with
+  `raise # not used` and was deleted. `transport/bias_anomaly_2dTC` gets past its old keyword
+  and then meets the refusal of the lead at E=0 and
+  delta=1e-8, as `N_TSC` and `bias_anomaly_T_dependence` do. Its old `lc=` set `scale_lc`
+  of the lead that `build(h1,h2)` then called left, which was `h2`; `build` now puts `h2` on
+  the right, so the example passes `scale_right_coupling=0.2`. Since the example still raises,
+  no run shows the result of this coupling. These three, and the two
+  Berry phases of a gapless k-path, need a choice of parameters and stay `fails`.
 
 ## Refuted or already recorded
 
