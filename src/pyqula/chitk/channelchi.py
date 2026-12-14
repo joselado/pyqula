@@ -362,9 +362,10 @@ def loop_kwargs(h,kwargs):
 def require_grid_sum(h,kwargs):
     """Refuse the response of a superconductor dressed with the
     interaction of its mean-field loop when the loop, or the bare response
-    of the call, does not sum over the uniform k-mesh: a loop of another
-    integration than "ed" (h.integration, written by the loops of scftk),
-    or integration="triangle" in kwargs.
+    of the call, does not sum over every state of the uniform k-mesh with
+    the Fermi-Dirac weights: a loop of another integration than "ed"
+    (h.integration, written by the loops of scftk), or
+    integration="triangle" in kwargs.
 
     The reason is that the rotation of the phase is a zero mode of the
     kernel, and the charge is conserved, only when the pairing is a fixed
@@ -393,10 +394,38 @@ def require_grid_sum(h,kwargs):
     loop of "ed" started from the mean field of the triangle state (mf=)
     takes 80 iterations there, and 105 from the guess (tol=1e-10).
 
+    A loop of "ultracell" is refused for another reason. It fills its
+    states with the Fermi-Dirac weights, as "ed" does, but it keeps only
+    the states inside its energy cut (emax=, window=), and the states
+    outside do not respond. So with a cut its pairing is the fixed point
+    of a cut sum, and not of the sum over every state that builds the
+    bare response. On a chain of 6 cells with the onsite modulation
+    0.3 cos(2 pi x/6) (U=-2, onsite 0.4, filling=0.28, T=0.02, nk=3,
+    delta=1e-3) the total charge response at q=0, at w=0.02 and w=0.3, is
+    3.7 and 0.13 with emax=1.5, where the loop of "ed" gives 2.2e-6 and
+    9.7e-9. Without a cut the ultracell is the supercell: the same
+    pairing, 0.416164, and 1.5e-5 and 6.6e-8. That state is refused all
+    the same, by the name of its loop.
+
     A Hamiltonian from no loop (h.integration is None) is not refused,
-    and neither is a normal state, see loop_kwargs. The bare response on
-    the weights of the loop, which would keep the state, is not built,
-    see future_development/nambu_generalized_rpa.md"""
+    and neither is a normal state, see loop_kwargs. A gap set by hand is
+    served as before, whatever loop made the state under it: creating
+    the Nambu spinor (superconductivity.turn_nambu, which
+    setup_nambu_spinor, add_swave and add_pairing go through) clears the
+    record of a loop of the normal state, since that loop converged no
+    pairing. On a ferromagnetic chain (U=4, onsite 1.0, nk=40, T=0.1,
+    fermi=0.) from a loop of "triangle", with add_swave(0.1), the charge
+    response at the same q, w and delta is 0.0126 and 0.0210, as before
+    the refusal, and 0.0126 and 0.0231 after a loop of "ed". This
+    holds in every order that creates the spinor after the loop, also
+    after remove_nambu on a superconductor. One order is still refused: a
+    loop of a Hamiltonian that has the Nambu spinor already, and that ends
+    without a condensate, keeps its record, so a gap set by hand after
+    such a loop of "triangle" raises (0.0128 and 0.0153 before the
+    refusal, on the same chain).
+
+    The bare response on the weights of the loop, which would keep the
+    state, is not built, see future_development/nambu_generalized_rpa.md"""
     from .. import keywords
     from .chiAB import get_integration_names
     loop = getattr(h,"integration",None) # None: no loop, or an old file

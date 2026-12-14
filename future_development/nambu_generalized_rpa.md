@@ -1007,11 +1007,77 @@ since no simplex is partly occupied.
   triangle state is refused too.
 - Served as before: the bare response (`RPA=False`), a normal state from any loop, a Nambu
   Hamiltonian without a condensate (the attractive chain at $T=0.8$ from a loop of
-  `"triangle"`), a gap set by hand, and a Hamiltonian from no loop or from a file saved
-  before the record existed (None).
+  `"triangle"`), a gap set by hand (see "A gap set by hand" below for the one order that is
+  not), and a Hamiltonian from no loop or from a file saved before the record existed (None).
 - A gapped state from a loop of `"triangle"` at $T=0$ is refused by the name of its loop,
   where its response would be right. A condition on the temperature and on the gap was not
   taken: the loop of `"ed"` gives the same state there.
+
+### A gap set by hand
+
+The first build refused a case that the base served, found by the second read: a gap set by
+hand on a normal state from a loop of `"triangle"`. The loop of the normal state recorded
+`"triangle"`, the Hamiltonian then got the Nambu spinor and a pairing with `add_swave`, and
+the gate read the record of a loop that never made that pairing. The pairing is an external
+pair field there, the charge is not conserved with any loop, and there is nothing for the
+gate to protect.
+
+The repair is in the record and not in the gate: creating the Nambu spinor clears it. This
+is one line in `superconductivity.turn_nambu`, the one place where `has_eh` becomes True,
+which `setup_nambu_spinor`, `add_swave` and `add_pairing` go through. The reason is that a
+loop of the normal state converged no pairing, so a pairing added after the spinor is set by
+hand. A loop of a Hamiltonian that has the spinor writes its own record afterwards. The other
+candidate, a record written only by a loop of a Nambu Hamiltonian, was not taken: it keeps
+the record through `remove_nambu`, and it drops the record of every normal state.
+
+Measured on the ferromagnetic chain ($U=4$, onsite 1.0, nk=40, $T=0.1$, `fermi=0.`) with
+`add_swave(0.1)`, $|\chi_{nn}(q=0)|$ at $\omega=0.02$ and 0.3, $\delta=10^{-3}$, on the base
+9841460e, on the first build 9be4182e and now:
+
+| order | loop | base | first build | now |
+|---|---|---|---|---|
+| loop, `setup_nambu_spinor`, `add_swave` | `"ed"` | 0.0126, 0.0231 | the same | the same |
+| loop, `setup_nambu_spinor`, `add_swave` | `"triangle"` | 0.0126, 0.0210 | raises | 0.0126, 0.0210 |
+| loop, `add_swave` | `"triangle"` | 0.0126, 0.0210 | raises | 0.0126, 0.0210 |
+| `setup_nambu_spinor`, loop, `add_swave` | `"ed"` | 0.0126, 0.0231 | the same | the same |
+| `setup_nambu_spinor`, loop, `add_swave` | `"triangle"` | 0.0128, 0.0153 | raises | raises |
+| superconductor of a loop, `remove_nambu`, `setup_nambu_spinor`, `add_swave` | `"triangle"` | 0.8536, 0.5044 | raises | 0.8536, 0.5044 |
+
+The last row is the attractive chain of the first table. So a gap set by hand is served as
+before in every order that creates the spinor after the loop. One order is still refused, the
+fifth row: a loop of a Hamiltonian that has the spinor already and ends without a condensate
+(its pairing is exactly zero there) keeps its record, and a gap set by hand after it raises
+when the loop was not `"ed"`. To serve it, the record would have to say whether the loop
+ended with a condensate, which means a test of the pairing at the end of every engine, also
+on a large sparse Hamiltonian, where `pairing_amplitude` makes its blocks dense. It is not
+built, and it is for the maintainer.
+
+### The ultracell
+
+A loop of `"ultracell"` is refused too, and the reason is not a quadrature. The ultracell
+fills its states with the Fermi-Dirac weights, as `"ed"` does. But it keeps only the states
+inside its energy cut (`emax=`, `window=`), and the states outside do not respond
+(`ultracelltk/meanfield.py`). So with a cut its pairing is the fixed point of a cut sum, and
+the bare response sums over every state.
+
+Measured on the base, where the call was served: a chain of 6 cells with the onsite
+modulation $0.3\cos(2\pi x/6)$ ($U=-2$, onsite 0.4, `filling=0.28`, $T=0.02$, nk=3, loop
+tolerance $10^{-9}$, $\delta=10^{-3}$), the total charge response $|\sum\chi_{nn}(q=0)|$ at
+$\omega=0.02$ and 0.3:
+
+| loop | pairing | 0.02 | 0.3 |
+|---|---|---|---|
+| `"ed"` on the supercell | 0.416164 | $2.2\times10^{-6}$ | $9.7\times10^{-9}$ |
+| `"ultracell"`, `emax=1.5` | 0.422176 | 3.7 | 0.13 |
+| `"ultracell"`, no cut | 0.416164 | $1.5\times10^{-5}$ | $6.6\times10^{-8}$ |
+
+The second read measured 4.8 and 0.82 against $2.5\times10^{-9}$ and $1.1\times10^{-11}$ on
+its own case of the same kind (6 cells, modulation 0.3, `emax=1.5`, `filling=0.28`,
+$T=0.02$, nk=3). So the refusal keeps a large wrong number from a caller.
+
+Without a cut the ultracell is the supercell, and its state conserves the charge. It is
+refused all the same, by the name of its loop. Serving it would need the record to say
+whether the loop had a cut. It is not built, and it is for the maintainer.
 
 ### The normal state
 
@@ -1065,20 +1131,26 @@ maintainer. Nothing is changed here.
 
 ### The test
 
-`test_superconductor_response_needs_the_sum_of_its_loop`, 3.2 s. The chain of the table at
-nk=12: the charge response of the triangle state raises; the loop of `"ed"` started from the
-mean field of that state gives less than $10^{-4}$ at $q=0$, $\omega=0.3$ (measured
-$1.6\times10^{-5}$); `integration="triangle"` of the call raises on that state; and the
-triangle state summed over the mesh through `channelchi.dressed_response`, which takes what
-it is given, is more than 1000 times larger ($5.6\times10^{-2}$), which is the number that
-the refusal keeps from a caller. On an archive copy of 9841460e the test fails at the first
-of them: the call did not raise.
+`test_superconductor_response_needs_the_sum_of_its_loop`. The chain of the table at nk=12:
+the charge response of the triangle state raises; the loop of `"ed"` started from the mean
+field of that state gives less than $10^{-4}$ at $q=0$, $\omega=0.3$ (measured
+$1.6\times10^{-5}$); and the triangle state summed over the mesh through
+`channelchi.dressed_response`, which takes what it is given, is more than 1000 times larger
+($5.6\times10^{-2}$), which is the number that the refusal keeps from a caller. Two cases
+mark where the refusal ends. `integration="triangle"` of the call raises on the state of
+`"ed"`: this is a second refusal, another branch of `require_grid_sum`, on the keyword of the
+call and not on the record of the loop, and it has no other test. And the gap set by hand on
+the ferromagnet of a triangle loop is served, with a charge response more than 100 times the
+one of the superconductor of `"ed"` ($2.1\times10^{-2}$). On an archive copy of 9841460e the
+test fails at the first assertion, the call did not raise, and on one of 9be4182e at the
+last, the gap set by hand raised.
 
 ### What moves for a caller
 
 - `get_spinchi_full`, `get_densitychi_RPA`, the local response, `get_iets_ldos` and
   `get_qdos_iets` raise `NotImplementedError` on a superconductor from a loop of any
-  integration but `"ed"` (measured for `"triangle"` and `"kpm"`), and with
+  integration but `"ed"` (measured for `"triangle"`, `"kpm"` and `"ultracell"`; `"qtci"` is
+  refused by its name alone, with no superconductor measured), and with
   `integration="triangle"` in the call. No number of a state that is served moves.
 - No test, example, notebook or snippet of the guide made such a call. The guide states the
   old behaviour in `spin-response.md`, in the paragraph "The mean-field calculation and the
@@ -1091,5 +1163,24 @@ of them: the call did not raise.
 - A response that converges the state again, candidate 2.
 - The k-mesh of the loop for the Goldstone mode of a normal magnet, see "The normal state"
   above.
-- A caller that gives an `nk` that is not the one of the loop of a superconductor is still
-  served, as before: `dressed_response` and the entry points take the `nk` they are given.
+- A gap set by hand after a loop of a Nambu Hamiltonian that ended without a condensate,
+  and the ultracell without a cut, see "A gap set by hand" and "The ultracell" above. Both
+  are refused where the response would be the one of the base.
+
+### For the maintainer, not regressions
+
+These were seen on the way. They are the same on the base and now, and nothing is changed.
+
+- A superconductor read with an `nk` of the call that is not the one of its loop is still
+  served: `dressed_response` and the entry points take the `nk` they are given. On the
+  chain converged with the defaults of the loop (nk=8) this is the 0.46 at $\omega=0.02$ on
+  nk=60 of "The public behaviour", against $1.6\times10^{-4}$ on the mesh of the loop. It
+  is the same loss of the conservation as the one refused here, by another route.
+- `h.get_transverse_spinchi()` raises `IndexError` ("index 2 is out of bounds for axis 1
+  with size 2") on a Nambu Hamiltonian, on the superconductor and on a normal Nambu state
+  alike (measured on the chain with `q=[0.1]`, `energies=[0.1]`).
+- The second read reports that `get_iets_ldos` and `get_qdos_iets` raise `ValueError`
+  ("inhomogeneous shape") on the superconductor of `"ed"`. This was not reproduced here: on
+  the attractive chain from loops at `fermi=0.`, at `filling=0.3` and with the defaults of
+  the loop, the two calls were served with their defaults, with `nk=12`, with an array of
+  energies and with `q=[0.]`. The arguments of the failing call are not known here.

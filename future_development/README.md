@@ -112,8 +112,10 @@ already reached once.
   pairing of a superconductor. Built, the normal state included, and the response of a loop
   that held its filling (the number of electrons is held at q=0). A superconductor from a loop
   of `"triangle"` or `"kpm"` is refused, since its charge is not conserved on the grid sum of
-  the response. Open: the pole finders on a superconductor (refused), the bare response on the
-  weights of such a loop, the mesh of the loop for the Goldstone mode of a normal magnet,
+  the response; a gap set by hand is served. Open: the pole finders on a superconductor
+  (refused), the bare response on the weights of such a loop, the ultracell without a cut and
+  a gap set by hand after a Nambu loop without a condensate (both refused), the mesh of the
+  loop for the Goldstone mode of a normal magnet,
   bonds, half filling, the spin kernels of the magnon Chern numbers,
   a filling per site.
 - [`kpm_excitonic_optics.md`](kpm_excitonic_optics.md): the Chebyshev resolvent of the excitonic
