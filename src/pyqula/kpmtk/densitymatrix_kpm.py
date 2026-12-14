@@ -875,7 +875,11 @@ def get_total_energy_kpm(h, fermi=0.0, nk=DEFAULT_NK, scale=None,
     the density matrix and the count are one expansion. A level at the
     Fermi energy that the kernel fills in part then adds its occupation
     times its energy, so in a Hamiltonian shifted to its Fermi level it
-    adds nothing. The error is that of the density matrix. With a
+    adds nothing. It is the energy of the occupations that the kernel
+    smears, so it lies above the sum of the occupied levels: by 5.3e-3,
+    5.6e-4 and 6.7e-5 at npol=200, 400 and 800 in a mean-field state of a
+    66-state honeycomb flake with a gap of 0.22 and an energy of -25.45
+    (the energy of get_band_energy_kpm there). With a
     truncated recursion (radius) the two routes are no longer one
     expansion and differ by the truncation: on an open 400-site chain
     with a staggered potential of 0.8, at npol=100 and 8 hops, by 0.22,

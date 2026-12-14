@@ -157,6 +157,26 @@ def test_kpm_total_energy_is_the_energy_of_the_kpm_density_matrix():
     assert abs(etot - get_band_energy_kpm(h, nk=4, npol=100)) < 1e-12
 
 
+def test_kpm_loop_energy_fills_a_degenerate_level_to_its_charge():
+    """The energy of the dense KPM loop at a held filling is that of the
+    levels filled to the charge, the last one in part. A 6-site ring has
+    the levels -2, -1, -1, 1, 1, 2, so 2.5 electrons put 1.5 in the
+    degenerate level -1, and without interaction the energy is
+    -2 - 1.5 = -3.5. The loop returns the Hamiltonian at the Fermi level of
+    the KPM count, where the kernel holds that level 1.7e-2 below zero to
+    fill it to three quarters, and the sum of the levels below zero
+    counted it as full: -3.5085, 8.5e-3 too low at npol=200 and half of
+    that at npol=400. V1=1e-6 keeps the loop and its double counting in
+    the call and moves the energy by 5e-7"""
+    from pyqula import meanfield
+    h = geometry.chain().get_supercell(6).get_hamiltonian(has_spin=False)
+    scf = meanfield.Vinteraction_kpm(h, V1=1e-6, filling=2.5/6, nk=1,
+            npol=200, mf={(0, 0, 0): np.zeros((6, 6), dtype=np.complex128)},
+            verbose=0, write=False, load_mf=False)
+    assert scf.converged
+    assert abs(scf.total_energy - (-3.5)) < 1e-5, scf.total_energy
+
+
 def test_get_total_energy_kpm_rejects_nambu():
     h = geometry.chain().get_hamiltonian()
     h.turn_nambu()

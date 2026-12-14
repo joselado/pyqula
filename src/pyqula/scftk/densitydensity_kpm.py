@@ -311,6 +311,37 @@ def _record_kpm_charge(scf, h, fermi, filling, T=None, engine="kpm"):
     check_charge(scf, "kpm_nambu" if nambu else "charge")
 
 
+def filled_levels_energy(h, filling):
+    """The energy per unit cell of the levels of h on its k-mesh, filled
+    from the lowest one up to the charge, filling times the number of
+    states, with the last level filled in part: the band energy of the
+    dense KPM loop at a held filling, in the energies of h.
+
+    The Hamiltonian the loop returns is shifted to the Fermi level of the
+    KPM count. A degenerate level at the Fermi energy sits where the
+    kernel gives it its occupation, within the kernel width of zero and
+    not at zero unless it is half filled, so the sum of the levels below
+    zero counted it as full or as empty. On a 66-state honeycomb flake
+    with 2.5 electrons in a fourfold level the energy was 2.2e-2 too low
+    at npol=200 and 1.1e-2 at npol=400, the level sitting 1.5e-2 and
+    7.6e-3 below zero, and it is now within 1.2e-5 of the mean-field
+    energy of the same field. With the Fermi level in a gap the two sums
+    are the same number.
+
+    The trace of H with the KPM density matrix, the energy of the sparse
+    loop (get_band_energy_kpm), has no such error either, but it is the
+    energy of the occupations smeared by the kernel, 4.2e-3 and 2.7e-4
+    above on that state and 5.3e-3 above at npol=200 in a state with a
+    gap of 0.22, and the dense loop diagonalizes for its energy anyway."""
+    from ..spectrum import eigenvalues
+    es = np.sort(eigenvalues(h, nk=h.nk, notime=True)) # the whole mesh
+    n = filling*len(es) # the electrons on the mesh
+    m = min(int(n), len(es)) # the levels filled in full
+    e = np.sum(es[:m])
+    if m<len(es): e += (n-m)*es[m] # the level filled in part
+    return e*h.intra.shape[0]/len(es) # per unit cell
+
+
 @chemical_potential_names
 @mean_field_names
 def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
@@ -390,6 +421,8 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
         etot = get_band_energy_kpm(h, nk=h.nk, scale=scale, npol=npol,
                 ne=ne, cores=cores, T=0., kpm_prec=kpm_prec,
                 radius=kpm_radius)
+    elif mu is None and not h.has_eh: # a held filling: the levels filled
+        etot = filled_levels_energy(h, filling) # to its charge
     else:
         etot = h.get_total_energy(nk=h.nk)
     # electron_dimension, not h.intra.shape[0] -- see the identical
@@ -479,8 +512,11 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     a finite temperature and slowly in a metal at zero temperature. Its
     total energy is Tr(H rho) from the KPM density matrix rather than the
     sum of the diagonalized occupied levels, which it reaches as npol
-    grows, and Vr on a finite system needs an explicit rcut
-    (future_development/sparse_kpm_mean_field.md)."""
+    grows (5.3e-3 above it at npol=200 and 6.7e-5 at npol=800 in a state
+    with a gap of 0.22 on a 66-state flake, while the dense engine
+    diagonalizes once at the end and fills the levels to the charge,
+    filled_levels_energy), and Vr on a finite system needs an explicit
+    rcut (future_development/sparse_kpm_mean_field.md)."""
     from .densitydensity import (obj2geometryarray, reject_legacy_kwargs,
             reject_spinless_U)
     kwargs = reject_legacy_kwargs(kwargs) # the same refusals as Vinteraction
