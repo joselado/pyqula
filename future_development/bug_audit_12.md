@@ -1955,6 +1955,63 @@ What each repair measured after the change:
 - Removed in 3798fa39, dead code found on the way: `sparsemeanfield.get_dc_energy` and
   `get_dc_energy_anomalous`, `multicell.basis_change`.
 
+## Second repair pass, 14 December 2026
+
+The crashes, the silent misuses and the minor items that the first pass left were taken up on
+14 December 2026 on the branch `open-items-fixes`. Findings 39, 41, 42, 46 and 55 were each
+repaired by one agent in its own worktree and read by a second agent, which rebuilt the cases
+with its own oracles. The small items were repaired in the main session. Each new test failed
+on a copy of 9841460e. The tests of a crash with no physics content (48, 52, 58) were not added.
+
+| Finding | Commit | What changed |
+|---|---|---|
+| 39 | bd67b6db | The spinon occupations of `kondo_spectrum` take the temperature of the loop (`mean_field_temperature`), T for a plain h. The uniform chain of the guide moves from 0.0005 to 0.0012 at zero bias, the trimers with an exchange of 0.3 from 0.018 to 0.05. |
+| 41 | 070ca2f2, 13dad3ea | The default subspace of the QGT refuses a metal on a k-path or a k-mesh. The reference count and the check come from one set of eigenvalues, so a single k-point never refuses (the Lieb flat band at k=(0.1,0.2) gave +2.7e-15 in one solver and -5.8e-16 in the other), and a band within 1e-12 of zero counts as empty. |
+| 42 | cd7f1187 | The dI/dV and kappa maps of an Embedding built with `nsuper` use its defect supercell. An `nsuper=` of the call composes with the one of the object, as in `get_ldos`. |
+| 46 | b34b1e5b | The real-space impurity QPI of a Nambu h takes the electron part, as the T-matrix QPI does. It equals the T-matrix QPI to 3e-13 with pairing. `h.get_ldos` keeps the whole site by default. |
+| 55 | 1527008c, f3e999b5 | One unit for `add_bfield`, flux quanta per unit area. `add_peierls` is bit for bit the same; the in-plane field of a given b is half of what it was, and the three examples and one test pass twice the value. |
+| 58, 56 | d9acb0b6, c8c514ab | Dead code removed. |
+| 52 | 022bc5ff | `read_multicell_hamiltonian(skip_win=False)` raises only on a size mismatch. |
+| 50 | 761cfe9e | A product with no block on the cell 0 has a zero intracell matrix. |
+| 48 | b6dc9faf | `set_enabled(True)` restores the numba and BLAS threads of before. |
+| 36 | 81ef7f51 | The KPM route of `set_filling` takes the Chebyshev Fermi count of the whole spectrum. |
+| 37 | a9f692a2 | `add_tensor_2d` stores real tensors. |
+| 44 | 48ba372a | The registry entries pass `fun` and `delta` on. |
+| 34, 93 | 2bdaef1c | The filling of a spinful Nambu h divides by the k-points in hand, with one product for the electron weights. |
+| 54 | f38dd70e | `dos_site_kpm` contracts the moments at the energies asked for. |
+| 31 | 596b1e97 | `localspinchi` at T=0 (a step, f'=0) and for a q of two components. |
+| 43 | 087ca304 | `selected_bands2d` resolves a degenerate level with its first operator. |
+| 27, 28 | 03d8ab0e, 7cda1085 | `turn_spinful` and `is_zero` stay sparse; a 20000-site chain turns spinful and Nambu in 308 MB. |
+| 30, 38 | c922c8bc | `imode="adaptive"` of `chiAB_q` removed, it could not run. |
+| 35 | 63b23469 | Spinless multilayer ribbons, and `rtype="armchair"` refused. |
+| 32 | 1185e00e | `get_wannier_hamiltonian` of a sparse h, equal to the dense copy. |
+| 49 | ed2931c4 | The unpredicted Broyden step goes along the residual F(x)-x. |
+| 33 | 19e35f11 | The operator Berry curvatures on a sparse h apply the operator to B w; dense and sparse agree to 1e-13 with Sz not conserved. |
+
+Already repaired before this pass: 40 (cb214ecc).
+
+Left open, each with the reason:
+
+- 26: the 3D Hubbard width of the rotor spectral function needs a new stopping rule (the
+  Richardson estimate, a target of 1e-2, or a memory cap); a choice of the method.
+- 29: the sparse `h.V` of the KPM engine in the BSE wants a sparse path through
+  `bare_interaction`, `_fold` and the real-space TDHF, not a dense copy.
+- 45: `Geometry.shift` recenters a periodic geometry. Its one caller that relies on the shift,
+  mode "th" of `specialhamiltoniantk/decorated.py`, calls `g.shift(-g.r[2])` to center the
+  potential on a site, which is the wrong sign as well and does nothing today. Repairing
+  `shift` alone moves that geometry to neither the old nor the intended place, so the two go
+  together and change the output of the decorated Hamiltonian.
+- 47: `set_enabled(False)` clamps numba in the calling thread only; the threaded lead builds
+  run at the full count.
+- 51, 57: the memory of the triangle SHG catalogue and the device density matrix of the normal
+  loop, both performance.
+- `chiAB_q`: after the removal of `imode="adaptive"`, the inner function `getk` and the helpers
+  only it calls (`chiAB_weights_jit`, `_site_average`) have no caller.
+- `kondo_spectrum` after a loop at exactly T=0: `h.temperature` is 0.0, as for a plain h, so the
+  spinons take the electrode T. A loop at the default 1e-7 is right.
+- `moment_spinchi` of the Kondo lattice keeps T=delta, the documented convention; whether it
+  should follow rule 3 is for the maintainer.
+
 ## Refuted or already recorded
 
 - `topology-4`, The Berry curvature map and path are in the lattice gauge, not point-group symmetric, while the QGT defaults to the atomic gauge (`topology.py`): known. The numbers reproduce: the Wilson map is the lattice-gauge curvature and is not C3 symmetric. It is recorded as an open inconsistency: notebook_physics_review.md, 'What is still open', says 'Conventions still inconsistent: get_berry_curvature returns the lattice-gauge curvature (topology 07 explains it)'. audit_open_decisions.md records the decision of 25 September 2026 for the quantum geometric tensor only (gauge='atomic' as the default, 'lattice' kept), and the module comment of topologytk/qgt.py states that the lattice-gauge curvature is not C3 symmetric. What is still missing is the decision for the map and the path, and a sentence in their docstrings and in topological-invariants.md, which do not name the gauge.

@@ -376,8 +376,10 @@ relative at T=1e-7, against 19 to 93 eps/T and 1e-3 for the shift by
 What was not placed in a family, and was left as it is: the topological
 invariants of response kernels (`chitk/kernelchern.py`, T=0, and
 `chitk/responsewinding.py`, T=1e-3), the Kondo routines
-(`cotunneling_didv`, T=0 with a `delta`, `kondo_spectrum`, T=0.01,
-`moment_spinchi`, already T=delta), the old static charge susceptibility of
+(`cotunneling_didv`, T=0 with a `delta`, `moment_spinchi`, already
+T=delta; `kondo_spectrum` keeps T=0.01 for the electrodes, and since
+14 December 2026 its spinons take the temperature of the loop through
+`mean_field_temperature`, finding 39 of `bug_audit_12.md`), the old static charge susceptibility of
 `chi.py` and `chitk/static.py` (`temp=1e-7`), `orbital_magnetization` and
 `superfluid_weight` (T=0, Fermi-sea quantities in all but name), the
 mean-field loops (`get_exchange_mean_field_hamiltonian` at 1e-7, the Kondo
