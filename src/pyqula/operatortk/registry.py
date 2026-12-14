@@ -41,7 +41,7 @@ def _operators():
       "sublattice": lambda h,**kw: operators.get_sublattice(h,mode="both"),
       "sublatticeA": lambda h,**kw: operators.get_sublattice(h,mode="A"),
       "sublatticeB": lambda h,**kw: operators.get_sublattice(h,mode="B"),
-      "interface": lambda h,**kw: operators.get_interface(h,**kw),
+      "interface": lambda h,**kw: operators.get_interface(h,fun=kw.get("fun")),
       "spair": lambda h,**kw: operators.get_pairing(h,ptype="s"),
       "deltax": lambda h,**kw: operators.get_pairing(h,ptype="deltax"),
       "deltay": lambda h,**kw: operators.get_pairing(h,ptype="deltay"),
