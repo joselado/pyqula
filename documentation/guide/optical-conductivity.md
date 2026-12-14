@@ -4,14 +4,15 @@ In this page we compute the response of a crystal to an electric field, the
 optical conductivity tensor. We see the Kubo formula, the Hall response of a
 Chern insulator, the temperature of a response, small broadenings, large
 systems and the dielectric function. At the end we compute the second-order
-response, second-harmonic generation. The attraction between the electron
-and the hole is in [Excitons](excitons.md#excitonic-effects).
+response, second-harmonic generation. How the attraction between the excited
+electron and the hole changes this response is in
+[Excitonic effects](excitons.md#excitonic-effects).
 
 ## The Kubo formula
 
-We start with the response to an electric field, the optical conductivity
-tensor $\sigma_{ab}(\omega)$ of a periodic Hamiltonian, computed with
-`h.get_optical_conductivity()`. It is given by the Kubo-Greenwood formula,
+The optical conductivity tensor $\sigma_{ab}(\omega)$ of a periodic
+Hamiltonian is computed with `h.get_optical_conductivity()`. It is given by
+the Kubo-Greenwood formula,
 
 $$
 \sigma_{ab}(\omega) = \frac{i e^2 \hbar}{N_k V_{\rm cell}} \sum_{\mathbf k}

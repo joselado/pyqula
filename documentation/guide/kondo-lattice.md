@@ -390,14 +390,13 @@ mode. You can think of it as the spin flip breaking in two halves.
 
 The mean field leaves out the interaction between the particle and the hole.
 arXiv:2302.09701 puts it back as a residual interaction $U'(q)$ in the random
-phase approximation,
+phase approximation (see [Spin and charge response in the RPA](spin-response.md)),
 
 $$
-\chi_{\rm RPA}(q,\omega)=\frac{1}{1/\chi(q,\omega)-U'(q)}
+\chi_{\rm RPA}(q,\omega)=\frac{1}{1/\chi(q,\omega)-U'(q)} .
 $$
 
-(see [Spin and charge response in the RPA](spin-response.md)). A negative
-$U'$ is an attraction, and it binds the particle and the hole in
+A negative $U'$ is an attraction, and it binds the particle and the hole in
 a magnon below the continuum. `h2.get_moment_spinchi()` computes the two
 susceptibilities, for the same half-filled chain as above:
 

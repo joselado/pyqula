@@ -659,13 +659,13 @@ for an executed notebook.
 We will now see how the attraction between the electron and the hole
 changes the optical response of an insulator. In a two-dimensional
 semiconductor this attraction binds excitons below the gap, and both the
-absorption and the second harmonic change. We solve the Bethe-Salpeter equation (BSE) at zero momentum in the
-Tamm-Dancoff approximation, which gives the exciton energies $E_n$ and
-their amplitudes $A^n_{cv}(\mathbf k)$ on the electron-hole pairs. The
+absorption and the second harmonic change. We solve the BSE at zero
+momentum in the Tamm-Dancoff approximation, which gives the exciton energies
+$E_n$ and their amplitudes $A^n_{vc}(\mathbf k)$ on the electron-hole pairs. The
 dipole of exciton $n$ is
 
 $$
-R^a_{0n} = \sum_{cv\mathbf k} A^n_{cv}(\mathbf k)\, r^a_{vc}(\mathbf k),
+R^a_{0n} = \sum_{vc\mathbf k} A^n_{vc}(\mathbf k)\, r^a_{vc}(\mathbf k),
 $$
 
 with $r^a_{vc}$ the interband dipole of the tight-binding model. The linear
@@ -750,11 +750,11 @@ $\eta=0.04t$ there.
 The keywords are those of `h.get_optical_conductivity()` (see
 [The Kubo formula](optical-conductivity.md#the-kubo-formula)) and of
 `h.get_shg_conductivity()` (see
-[Second-harmonic generation](optical-conductivity.md#second-harmonic-generation)),
-`energies`, `nk`, `delta`, `component` or `components`, and the ones of the
-BSE: the interaction `V`
-(by default `h.V` from a mean field), `nv` and `nc` to keep a window of
-bands, `kernel`, `screening` and `gauge`. A few things to keep in mind:
+[Second-harmonic generation](optical-conductivity.md#second-harmonic-generation)):
+`energies`, `nk`, `delta`, `component` or `components`. The BSE adds the
+interaction `V` (by default `h.V` from a mean field), `nv` and `nc` to keep
+a window of bands, `kernel`, `screening` and `gauge`. A few things to keep
+in mind:
 
 - The BSE is solved with all its excitons, so the cost grows as the cube of
   the number of electron-hole pairs, $N_k$ times the number of valence

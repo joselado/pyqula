@@ -315,7 +315,8 @@ region, have the largest supercells, and there diagonalizing the Hamiltonian
 at each k-point is too expensive. With
 `h.get_kdos_bands(operator="unfold",mode="KPM")`, each term
 $\langle \mathbf k,\alpha|\delta(\omega-H)|\mathbf k,\alpha\rangle$ of the
-formula above is computed with a Chebyshev expansion (see
+formula of [Folding and unfolding](#folding-and-unfolding) is computed with
+a Chebyshev expansion (see
 [Kernel polynomial method](kpm.md)), started from the Bloch state
 $|\mathbf k,\alpha\rangle$ itself. So no random vectors are needed, and the
 result has no statistical noise:
