@@ -56,6 +56,16 @@ def set_num_threads():
         if numba_cores is not None: numba.set_num_threads(numba_cores)
         if blas_cores is not None: _clamp_blas_threads(blas_cores)
 
+def set_numba_threads():
+    """Set the numba thread count of the calling thread to the package
+    setting. numba.set_num_threads is local to the thread that calls it,
+    so a thread started by the package (a ThreadPoolExecutor) begins at
+    the launch default and has to call this before a parallel kernel.
+    Only numba is touched: the BLAS limit of threadpoolctl is process-wide
+    and stays with set_num_threads."""
+    if _backend._is_worker or not enabled: numba.set_num_threads(1)
+    elif numba_cores is not None: numba.set_num_threads(numba_cores)
+
 cores = 1 # number of processes currently in use
 
 def set_cores(n):

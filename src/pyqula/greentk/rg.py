@@ -285,18 +285,22 @@ def _fix_green_renormalization(g_bulk,g_surf,intra,inter,e,numba=None):
         iden = np.identity(n,dtype=np.complex128)
         gb = np.linalg.solve(e - intra - inter@gsr@dag(inter)
                                 - dag(inter)@gsl@inter, iden)
-        if not causal or causality_violation(gb,sign)<dyson_tolerance:
-            return gb,gsr
-    # neither of the two is a causal solution of the equation
+        bad2 = causality_violation(gb,sign) if causal else 0.
+        if bad2<dyson_tolerance: return gb,gsr
+    # neither of the two is a causal solution of the equation; report the
+    # residual and the violation of one candidate, the one closer to
+    # passing, since the best of each taken from different candidates
+    # can both be below the bound
+    (res,bad) = min((res,bad),(res2,bad2),key=lambda x: max(x))
     raise ValueError("the surface Green's function of this lead is not a "
             "causal solution of its own Dyson equation at energy %g and "
-            "delta %g (best residual %.2e, best causality violation %.2e, "
-            "both required below %.1e). The lead has a state essentially "
+            "delta %g (residual %.2e and causality violation %.2e of the "
+            "better of the decimation and the fixed point, both required "
+            "below %.1e). The lead has a state essentially "
             "at that energy, where the surface Green's function grows like "
             "1/delta and double precision cannot resolve it; use a larger "
             "delta, or evaluate away from that energy."
-            %(e[0,0].real,e[0,0].imag,min(res,res2),min(bad,bad2),
-              dyson_tolerance))
+            %(e[0,0].real,e[0,0].imag,res,bad,dyson_tolerance))
 
 
 @jit(nopython=True, cache=True)
@@ -591,6 +595,9 @@ def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
     # this path only changes speed, not the stopping point
     truncate,nite,error = decimation_limits(delta,nite,error)
     with _batch_lock: # workqueue is not threadsafe -- see _batch_lock above
+        # the thread count of numba is per thread, and this kernel is
+        # entered from the threads of the lead builds of keldyshtk.current
+        parallel.set_numba_threads()
         g_bulk,g_surf,ites,status = green_renormalization_jit_batch_core(
                 intra,inter,energies,delta,nite,error,truncate)
     for k in range(len(energies)): # the first energy with nothing finite
