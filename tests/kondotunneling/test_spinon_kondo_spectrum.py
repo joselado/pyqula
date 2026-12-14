@@ -224,3 +224,24 @@ def test_zero_bias_peak_needs_a_spinon_level_at_the_fermi_energy():
         assert abs(y2[end, 0] - y2[end, 1]) < 1e-3 # a flat second order
         assert y3[end, 0] > 1.05*y3[end, 1] # the peak of the third order
     assert np.max(np.abs(y3[1])) < 1e-3 # the middle site
+
+
+def test_spinon_occupations_are_those_of_the_loop():
+    """The triangular spinon state has a gap of about 0.03, and a loop at
+    T=0.05 excites spinons across it, which give spin flips below the gap.
+    The default call with electrodes at T=0.01 takes the occupations of
+    the loop, so it equals the call with Ts set to the temperature of the
+    loop; spinons at the temperature of the electrodes would be frozen and
+    give almost no weight below the gap."""
+    np.random.seed(0)
+    g = geometry.triangular_lattice()
+    h = SpinonHamiltonian(g).get_mean_field_hamiltonian(J1=1.0, nk=6,
+            decoupling="bond", T=0.05)
+    eVs = [0., 0.05, 0.2]
+    kw = dict(site=0, T=0.01, nk=6, order=2)
+    y = h.get_kondo_spectrum(eVs, **kw)[1]
+    yloop = h.get_kondo_spectrum(eVs, Ts=h.temperature, **kw)[1]
+    ycold = h.get_kondo_spectrum(eVs, Ts=0.01, **kw)[1]
+    assert np.min(yloop) > 1e-3
+    assert np.max(np.abs(y - yloop)) < 1e-10*np.max(yloop)
+    assert np.max(ycold) < 0.1*np.min(yloop)

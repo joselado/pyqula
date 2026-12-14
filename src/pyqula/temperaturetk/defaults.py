@@ -44,6 +44,9 @@ of documentation/guide/optical-conductivity.md):
   mode of the phase needs the occupations of the loop. With a U of the
   call on a Hamiltonian that recorded none, or with a recorded
   interaction between sites, they are in the Kubo family, T=delta.
+  The Kondo tunneling spectrum of the spinons (kondotk/spinonspectrum.py,
+  SpinonHamiltonian.get_kondo_spectrum) takes the spinon occupations at
+  h.temperature too, and the temperature T of the electrodes otherwise.
   The responses of this family also take the ensemble of the loop
   (h.holds_filling): for a loop that held its filling they hold the
   number of electrons at q=0 and in a 0D Hamiltonian

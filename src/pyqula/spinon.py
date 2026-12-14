@@ -579,7 +579,9 @@ class SpinonHamiltonian(Hamiltonian):
         appears on a site that has a spinon level at the Fermi energy,
         and a continuum of spinons gives none. See
         kondotk.spinonspectrum.kondo_spectrum for the keyword arguments
-        (site, Jrho_s, T, omega0, Gamma0, T0, order, nk, de, Ts)."""
+        (site, Jrho_s, T, omega0, Gamma0, T0, order, nk, de, Ts). T is the
+        temperature of the electrodes, and the spinon occupations are
+        taken at the temperature of the loop unless Ts is given."""
         from .kondotk import spinonspectrum
         return spinonspectrum.kondo_spectrum(self, energies, **kwargs)
 
