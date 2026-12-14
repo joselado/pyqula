@@ -48,8 +48,10 @@ def get_fractional(g,center=False):
 
 
 
-def fractional2real(self):
-    """Write real coordinates using the fractional ones"""
+def fractional2real(self,center=True):
+    """Write real coordinates using the fractional ones. With center the
+    center of mass of the sites is then put at the origin (Geometry.center);
+    center=False keeps the origin, as Geometry.shift needs"""
     if self.dimensionality==0:
         raise ValueError("a 0d geometry has no lattice vectors, so it has no "
                 "fractional coordinates")
@@ -66,7 +68,7 @@ def fractional2real(self):
         raise ValueError("fractional coordinates need a dimensionality "
                 "between 0 and 3")
     self.xyz2r() # update xyz
-    self.center() # center
+    if center: self.center() # center
 
 
 
