@@ -769,6 +769,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     h1.temperature = T # and the smearing, which observables read it at
     h1.filling = h1.filling_nk = None # set by the caller at a held filling
     h1.holds_filling = None # set by the caller too, which knows mu
+    h1.integration = integration # how the density matrix is summed
     if mf is None: # no mean field given
         if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
         if mf is None: mf = random_hermitian_guess(v,h1.intra.shape)

@@ -1360,6 +1360,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set after the loop at a held filling
     h1.holds_filling = None # set after the loop too
+    h1.integration = integration # how the density matrix is summed
     # union of the three exchange channels' bond directions (+ vd's, if
     # given): in general the neighbor-shell hopping-dict builder could
     # prune a channel's key set differently depending on which of its J's

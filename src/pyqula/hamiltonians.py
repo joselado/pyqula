@@ -704,6 +704,14 @@ class Hamiltonian():
         # The dressed responses of a state that held its filling hold the
         # number of electrons too, see chitk.channelchi.holds_number
         self.holds_filling = None
+        # how the mean-field loop that made this Hamiltonian summed its
+        # density matrix over the Brillouin zone, its integration= ("ed",
+        # the sum over the uniform k-mesh, "triangle", "qtci", "kpm",
+        # "ultracell"); None for a Hamiltonian from no loop and for a loop
+        # with its own responses (the Kondo and the Anderson lattice). The
+        # dressed response of a superconductor conserves the charge only
+        # after a loop of "ed", see chitk.channelchi.require_grid_sum
+        self.integration = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
         self.hopping_dict = {} # hopping dictonary
