@@ -552,11 +552,10 @@ as in-gap density of states at an edge. For the Haldane model we use
 
 ```python
 from pyqula import geometry
-from pyqula import kdos
 g = geometry.honeycomb_lattice() # create honeycomb lattice
 h = g.get_hamiltonian() # create hamiltonian of the system
 h.add_haldane(0.05) # Add Haldane coupling
-kdos.surface(h) # surface spectral function
+(k,e,ds,db) = h.get_surface_kdos() # surface spectral function
 ```
 
 The call writes `KDOS.OUT`, with four columns: the momentum along the edge,
