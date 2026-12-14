@@ -285,7 +285,12 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
             ys *= 1./np.pi # normalization of the Lorentzian, as in dos.dos_kmesh
             out.append((energies,ys))
     elif mode=="green":
-      f = h.get_gk_gen(delta=delta) # Green generator
+      # a sparse h gives a lazy Operator in get_gk_gen, and the trace
+      # below needs the matrix
+      from .topologytk.green import dense_hamiltonian
+      hg = dense_hamiltonian(h,"mode='green' of kdos_bands (use mode='ED' "
+              "or mode='KPM' for a large cell)")
+      f = hg.get_gk_gen(delta=delta) # Green generator
       def pfun(k): # do it for this k-point
           def gfun(e):
               m = f(k=k,e=e) # Green's function

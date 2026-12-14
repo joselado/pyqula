@@ -291,6 +291,7 @@ def dOmega_dE_generator(h,operator=None,delta=0.02,dk=None):
   chern_density by 0.07 at delta=0.05
   (future_development/guide_figures_followups.md)"""
   if dk is None: dk = default_dk(delta)
+  h = dense_hamiltonian(h,"dOmega/dE")
   gf = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
   def gI(e=0.,k=[0.,0.,0.]): # exact inverse Green's function, no extra inversion
       return gf(e=e,k=k,inv=True)
@@ -323,6 +324,7 @@ def dOmega_dE_vertical(h,x,ks,operator=None,delta=0.02,dk=None,nodes=8):
   if dk is None: dk = default_dk(delta)
   ys,ws = np.polynomial.legendre.leggauss(nodes)
   ys = (ys+1.)*delta/2. ; ws = ws*delta/2. # from [-1,1] to [0,delta]
+  h = dense_hamiltonian(h,"dOmega/dE")
   out = 0.
   for (y,w) in zip(ys,ws): # loop over the imaginary parts
       gf = h.get_gk_gen(delta=y,canonical_phase=True) # G(x+iy)
@@ -351,6 +353,7 @@ def berry_green_rmap_kpoint(h,emin=None,k=[0.,0.,0.],
     one value per orbital, either integrated up to the Fermi energy
     (integral=True) or at a single energy (integral=False)"""
     from ..integration import integrate_matrix
+    h = dense_hamiltonian(h,"the spatially resolved Berry curvature")
     f = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
     fgreen = berry_green_generator(f,k=k,dk=dk,operator=operator,full=True)
     # No minimum energy provided
