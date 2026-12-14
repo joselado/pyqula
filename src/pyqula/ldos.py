@@ -82,8 +82,9 @@ def dos_site_kpm(h,energies=np.linspace(-1.,1.,1000),
     mus = mus/len(ks)
     # the series at the energies asked for, zero outside [-scale,scale]
     energies = np.array(energies,dtype=float)
-    ds = generate_profile(mus,energies/scale).real/scale
-    return energies,ds
+    es = np.atleast_1d(energies) # a single energy too
+    ds = generate_profile(mus,es/scale).real/scale
+    return energies,ds.reshape(energies.shape)
 
 
 
