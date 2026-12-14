@@ -11,13 +11,12 @@ def honeycomb_ribbon(n=1,rtype="zigzag",stype="AB",has_spin=True,
                      t = 0.1,efield=0.1):
   """Return the hamiltonian of a ribbon"""
   if rtype=="zigzag":  g = geometry.honeycomb_zigzag_ribbon(n)
-  elif rtype=="armchair":  g = geometry.honeycomb_zigzag_ribbon(n)
+  elif rtype=="armchair": # it built a zigzag ribbon under this name
+    raise NotImplementedError("armchair multilayer ribbons are not "
+            "implemented, only rtype='zigzag'")
   else:
-    raise ValueError("unknown ribbon type; honeycomb_ribbon accepts 'zigzag' "
-            "and 'armchair'")
-  if rtype=="amrchair":
-    raise NotImplementedError("armchair ribbons are not implemented, only "
-            "zigzag ones")
+    raise ValueError("unknown ribbon type "+repr(rtype)+"; honeycomb_ribbon "
+            "accepts 'zigzag'")
   h = g.get_hamiltonian(has_spin=has_spin) # hamiltonian
   if stype=="ABC": # trilayer ABC
     h = build_honeycomb_trilayer(h,t,mvl=[0.,1.])
@@ -159,7 +158,7 @@ def build_honeycomb_bilayer(h,t=0.1,mvl = None ):
   elif h.dimensionality==1: # one dimensional system
     ho.inter = mono2bi(h.inter)  # increase intercell matrix
     dx = g.a1
-    ho.inter += add_interlayer(t,go.r,go.r+dx) # add interlayer coupling
+    ho.inter += add_interlayer(t,go.r,go.r+dx,has_spin=h.has_spin) # add interlayer coupling
   else:
     raise NotImplementedError("build_honeycomb_bilayer is only implemented "
             "for 1d and 2d Hamiltonians")
@@ -192,7 +191,7 @@ def build_honeycomb_trilayer(h,t=0.1,mvl=None):
   ho.geometry = go # update geometry
   # modify the hamiltonian
   ho.intra = mono2tri(h.intra)  # increase intracell matrix
-  ho.intra += add_interlayer(t,go.r,go.r) # add interlayer coupling
+  ho.intra += add_interlayer(t,go.r,go.r,has_spin=h.has_spin) # add interlayer coupling
   if h.dimensionality==2: # two dimensional system
     ho.tx = mono2tri(h.tx)  # increase intracell matrix
     ho.ty = mono2tri(h.ty)  # increase intracell matrix
@@ -201,7 +200,7 @@ def build_honeycomb_trilayer(h,t=0.1,mvl=None):
   elif h.dimensionality==1: # one dimensional system
     ho.inter = mono2tri(h.inter)  # increase intercell matrix
     dx = g.a1
-    ho.inter += add_interlayer(t,go.r,go.r+dx) # add interlayer coupling
+    ho.inter += add_interlayer(t,go.r,go.r+dx,has_spin=h.has_spin) # add interlayer coupling
   else:
     raise NotImplementedError("build_honeycomb_trilayer is only implemented "
             "for 1d and 2d Hamiltonians")
