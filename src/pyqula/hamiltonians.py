@@ -1263,10 +1263,12 @@ class Hamiltonian():
     def add_orbital_magnetic_field(self,*args,**kwargs):
         self.add_peierls(*args,**kwargs)
     def add_inplane_bfield(self,**kwargs):
-        """Add an in-plane magnetic field b, in flux quanta per unit area
-        as in add_peierls, along the in-plane direction phi (in units of
-        pi): a bond at the height z picks up the Peierls phase 2 pi b z
-        per unit of its length normal to the field (peierls.add_bfield)"""
+        """Add an in-plane magnetic field of strength b, in flux quanta
+        per unit area as in add_peierls, at the in-plane angle phi (in
+        units of pi). With the sign convention of add_peierls (the field is
+        -curl A) the field vector is -b (cos(phi pi), sin(phi pi), 0), and
+        a bond at the height z picks up the Peierls phase 2 pi b z per unit
+        of its length normal to the field (peierls.add_bfield)"""
         from .peierls import add_inplane_bfield
         add_inplane_bfield(self,**kwargs)
     def align_magnetism(self,vectors=None):
