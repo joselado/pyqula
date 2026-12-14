@@ -73,6 +73,7 @@ nav:
       - Superconductivity: superconductivity.md
       - Mean-field Hubbard models: mean-field.md
       - Exchange interactions: exchange.md
+      - Convergence and large systems: mean-field-convergence.md
   - Topology:
       - Topological invariants: topological-invariants.md
       - Quantum geometry: quantum-geometry.md

@@ -158,7 +158,8 @@ The main keywords are:
       a Kane-Mele spin-orbit term is kept; of an s-wave pairing, the real part.
 
 If the loop does not converge, the method raises an error instead of
-returning a Hamiltonian. The page [Exchange interactions](exchange.md) discusses this
+returning a Hamiltonian.
+[Convergence and large systems](mean-field-convergence.md) discusses this
 case and the parameters that control it.
 
 See `examples/2d/hubbard_honeycomb/main.py` for the gap as a function of $U$

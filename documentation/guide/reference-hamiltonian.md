@@ -2416,8 +2416,9 @@ Returns the self-consistent Hamiltonian (it raises an error if the loop does not
 Self-consistent mean field of density-density interactions (onsite $U$,
 neighbor $V_1$, $V_2$, $V_3$, and $V_r$) together with a Heisenberg
 exchange $\sum_{ij}J_{ij}\vec S_i\cdot\vec S_j$. See
-[Mean-field Hubbard models](mean-field.md) and
-[Exchange interactions](exchange.md).
+[Mean-field Hubbard models](mean-field.md),
+[Exchange interactions](exchange.md) and, for the convergence of the loop,
+[Convergence and large systems](mean-field-convergence.md).
 
 Optional arguments:
 

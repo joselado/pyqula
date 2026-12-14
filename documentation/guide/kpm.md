@@ -297,6 +297,6 @@ The keywords are:
 - `nk`: k-points per direction for a periodic Hamiltonian; the map is averaged over the Brillouin zone. By default 100 for `h.get_multildos()` and 10 for `h.get_ldos()` in a cell of up to 4 sites, with fewer for a larger cell, as for the density of states.
 
 The same recursion is used by the KPM mean field of
-[Mean-field Hubbard models](mean-field.md), so a self-consistent state of
+[Convergence and large systems](mean-field-convergence.md#expectation-values-from-the-kernel-polynomial-method), so a self-consistent state of
 $10^5$ sites can be read with the map that STM would measure on it. See
 `examples/0d/kpm_ldos_map/main.py` for a runnable script.
