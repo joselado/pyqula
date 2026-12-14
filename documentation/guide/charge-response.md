@@ -185,7 +185,9 @@ bare response. The response dressed with the interaction is in
 and the one of a superconductor in
 [Spin and charge response in the RPA](spin-response.md#charge-and-spin-response-of-a-superconductor). Any
 operator of the [Operators](operators.md) page (spin, valley, sublattice,
-position, Nambu) can be used, which gives the corresponding susceptibility.
+position), and the electron and hole projectors of
+[Superconductivity](superconductivity.md#nambu-operators), can be used,
+which gives the corresponding susceptibility.
 Note that the operator `"sx"` is the Pauli matrix $\sigma_x$, without the
 factor $1/2$. The operator `"sz"` would not show anything new here: it does
 not flip the spin, so with the field along $z$ its response is exactly the

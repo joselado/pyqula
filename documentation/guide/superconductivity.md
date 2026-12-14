@@ -130,6 +130,84 @@ and
 show the Nambu basis, and superconductivity together with magnetism and
 spin-orbit coupling.
 
+## Nambu operators
+
+The Nambu basis has an electron and a hole component for each site and spin.
+The operators `"electron"` and `"hole"` of `h.get_operator()` (see
+[Operators](operators.md)) project on these two components,
+
+$$
+P_e = \sum_{n,s} |n,s,e\rangle\langle n,s,e|, \qquad
+P_h = \sum_{n,s} |n,s,h\rangle\langle n,s,h|, \qquad P_e + P_h = 1 .
+$$
+
+The Hamiltonian must already be in the Nambu basis, so some pairing must be
+added first, or `h.setup_nambu_spinor()` must be called. Otherwise the hole
+projector raises an error.
+
+```python
+from pyqula import geometry
+g = geometry.triangular_lattice() # get the geometry
+h = g.get_hamiltonian()  # get the Hamiltonian
+h.add_swave(0.2) # add pairing, doubling the basis into Nambu space
+electron = h.get_operator("electron") # electron component
+hole = h.get_operator("hole") # hole component
+(k,e,c) = h.get_bands(operator=electron) # electron weight of each state
+```
+
+For a Bogoliubov quasiparticle $\gamma = u\, c + v\, c^\dagger$ the electron
+weight is $|u|^2$. Far from the Fermi energy a state is a pure electron
+($|u|^2=1$) or a pure hole ($|u|^2=0$). Only close to the gap do the two
+mix, and exactly at the Fermi momentum $|u|^2=|v|^2=1/2$. So the electron
+weight separates the physical band structure from its hole copy, and it is
+the weight used to obtain the electron spectral function from the full
+Bogoliubov-de Gennes spectrum.
+
+![Bands of an s-wave superconductor on the triangular lattice, colored by the electron weight of each state.](img/operators_nambu.png#only-light)
+![Bands of an s-wave superconductor on the triangular lattice, colored by the electron weight of each state.](img/operators_nambu-dark.png#only-dark)
+
+The red band is the band of the triangular lattice, a pure electron with
+$|u|^2=1$, with its minimum $-3$ at $K$ and $K'$. The blue band is its hole
+copy, the same band with the opposite energy, with $|u|^2=0$. They meet at
+the Fermi momentum, where the pairing opens a gap between $-0.2$ and $0.2$,
+so $2\Delta=0.4$, and only there the color goes through white,
+$|u|^2=1/2$. We use `nk=1500` k-points instead of the default, because
+the band is steep where it crosses the Fermi energy.
+
+??? example "Code of this figure (documentation/figures/operators_nambu.py)"
+
+    ```python
+    --8<-- "operators_nambu.py"
+    ```
+
+The same question comes back for the projector on one site. In the Nambu
+basis a site has four components, an electron and a hole for each spin. The
+operator `"site"` projects on all four, so the weight of a quasiparticle on
+site $i$ is $|u_i|^2+|v_i|^2$. Summed over the sites these projectors give
+the identity, so the DOS projected on each site adds up to the total DOS.
+With `sector="electron"` the operator keeps only the electron part of the
+site, with weight $|u_i|^2$. Summed over the sites it gives the `"electron"`
+operator above.
+
+```python
+from pyqula import geometry
+g = geometry.triangular_lattice() # get the geometry
+h = g.get_hamiltonian()  # get the Hamiltonian
+h.add_swave(0.2) # add pairing, doubling the basis into Nambu space
+site = h.get_operator("site",index=0) # electrons and holes of site 0
+site_e = h.get_operator("site",index=0,sector="electron") # electrons only
+(k,e,c) = h.get_bands(operator=site_e) # electron weight on site 0
+```
+
+With a single site in the unit cell, `site` gives a weight of 1 for every
+band, and `site_e` gives the same colors as the `"electron"` operator. In a
+cell with several sites the weights are split between them. Note that the
+bands of a spinful superconductor are spin degenerate, and inside a degenerate
+level the weights are those of the basis that diagonalizes each operator (see
+[Operators on degenerate states](operators.md#operators-on-degenerate-states)). So on
+the honeycomb lattice the weights on its two sites, summed over a level,
+give the number of states in it, while band by band they do not add to 1.
+
 ## Spin-triplet pairing and the d-vector
 
 In the s-wave case the two electrons of a pair form a spin singlet. The other
