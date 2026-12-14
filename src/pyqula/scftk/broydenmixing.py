@@ -48,6 +48,12 @@
 # warm-up's mixing factor (so no new "how aggressive" knob is introduced)
 # and switching once the residual falls below `warmup_tol` (default 1e-2).
 #
+# The counts below were measured before the sign of the unpredicted step
+# was repaired (bug audit 12, finding 49). The repair left the counts of the
+# periodic systems identical, since there the warm-up does the work, and
+# made the multisecant phase converge where it stalled before (a 0D chain
+# took 66 and 71 evaluations instead of 119 and 93).
+#
 # The warm-up is where most of the cost goes, so its mixing factor sets the
 # price. Counting density-matrix evaluations (numpy engine, maxerror=1e-6
 # or 1e-7): with lam=0.1, the default this module first shipped with, the
@@ -242,7 +248,12 @@ def broyden_mixing_solve(step_vec, x0, maxiter=500, tol=1e-8, m=8,
         # zero without stalling the iteration entirely
         sigma = max(sigma, 1e-3 * sigma_bar)
 
-        u = -sigma * unpred_dir
+        # g is the residual F(x)-x (the warm-up steps by x + lam*g), so the
+        # unpredicted part goes along +g: with no secant memory this is the
+        # Pratt step x + sigma*g. The paper writes its residual with the
+        # other sign, and a literal copy of its box walked away from the
+        # fixed point here (bug audit 12, finding 49)
+        u = sigma * unpred_dir
         x_new = x + u + p
 
         buf_x.append(x)
