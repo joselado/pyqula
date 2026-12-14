@@ -252,7 +252,7 @@ def add_tensor(sm,fun):
 
 def rotatez(angle):
   """In-plane rotation"""
-  m = np.array(np.zeros((3,3),dtype=np.complex128)) # zero matrix
+  m = np.zeros((3,3)) # real zero matrix, the tensors of the model are real
   cp = np.cos(angle*np.pi)
   sp = np.sin(angle*np.pi)
   m[0,0] = cp
