@@ -101,10 +101,12 @@ sites of the cell and plotted on a log scale. The RPA response has one sharp
 peak, the magnon, at $\omega=0.39t$. The bare response has no peak there: it
 has only the electron-hole continuum, which starts at the mean-field gap
 $1.86t$ and peaks at $2t$, with a tail below the gap from the broadening.
-With `nk=80` instead of 40 the two curves do not change. On the right is
+With `nk=80` instead of 40, in the mean-field calculation and in the
+response, the magnon peak does not move. The continuum moves by less than
+$0.01t$, and its height changes by 10%. On the right is
 `qdisp` of the honeycomb lattice, also on a log color scale. The bright line
 is the magnon. It starts at zero at $\Gamma$, the Goldstone mode, rises to
-$1.25t$ along $\Gamma$-K, is at $1.16t$ at K and at $1.45t$ at M. The weaker
+$1.25t$ along $\Gamma$-K, is at $1.15t$ at K and at $1.45t$ at M. The weaker
 signal above it is the electron-hole continuum. It starts at about $1.33t$ at
 $\Gamma$ and at K, and its lower edge is a bright line. The magnon is the
 same with `nk=30`, 40 and 60; the larger `nk` only makes the continuum
