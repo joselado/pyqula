@@ -156,17 +156,9 @@ the two units of $C=2$.
     --8<-- "realspace_surface.py"
     ```
 
-The keywords are
-
-- `energies`: the energies of the spectral function.
-- `delta`: the broadening.
-- `kpath`: the momenta along the edge, in units of the reciprocal lattice
-  vector.
-- `operator`: an operator, for example of `h.get_operator()`, that weights
-  the spectral function.
-
-The quantum spin Hall case, with its helical edge states, is in
-[Spectral functions](spectral-functions.md#surface-spectral-function). See
+The arguments `energies`, `delta`, `kpath` and `operator` are described in
+[Spectral functions](spectral-functions.md#surface-spectral-function),
+together with the quantum spin Hall case. See
 `examples/readme_examples/chern_surface_states/main.py` and
 `examples/2d/kdos_edge/main.py` for scripts that make the plot.
 

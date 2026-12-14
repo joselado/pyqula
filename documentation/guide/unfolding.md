@@ -2,7 +2,8 @@
 
 In this page we see how the band structure of a supercell is folded into
 its smaller Brillouin zone, and how to unfold it back to the Brillouin zone
-of the primitive cell, with `operator="unfold"`.
+of the primitive cell, with `operator="unfold"`. We unfold band structures
+along a k-path and Fermi surfaces over the Brillouin zone.
 
 ## Folding and unfolding
 

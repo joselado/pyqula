@@ -228,6 +228,16 @@ scale is the same in the two panels and saturates on the edge states.
     --8<-- "spectral_surface.py"
     ```
 
+The keywords of `h.get_surface_kdos()` are
+
+- `energies`: the energies, a hundred between $-1$ and $1$ by default.
+- `delta`: the broadening, $0.01$ by default.
+- `kpath`: the k-points, a list of `[k1,k2,k3]` in units of the reciprocal
+  lattice vectors. For a two-dimensional crystal the default is the line
+  `[k,0,0]` with $k$ from 0 to 1, with as many points as energies.
+- `operator`: an operator, for example `h.get_operator("sz")`, that weights
+  the trace of the Green's function, for a spin-resolved spectral function.
+
 See `examples/readme_examples/surface_2dTI/main.py` for a runnable script,
 and
 `jupyter-notebooks/functionalities/spectral_functions/02_surface_spectral_semiinfinite.ipynb`

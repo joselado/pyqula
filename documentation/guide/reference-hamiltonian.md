@@ -1320,7 +1320,7 @@ Optional arguments:
   `"sz"`, `"valley"` or `"unfold"`
 - primal_mesh=False: use the Brillouin zone of the primitive cell, for a
   supercell built with `store_primal=True`; this is the mesh of an unfolded
-  Fermi surface
+  Fermi surface (see [Band unfolding](unfolding.md#unfolded-fermi-surface))
 
 Returns kx, ky and the spectral weight
 
@@ -2678,7 +2678,7 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
 ## GrapheneGeometry(g)
 A `Geometry` for graphene multilayers `g` (bilayer, twisted bilayer,
 twisted trilayer...), with a method `.relax()` (see
-[Structural relaxation](relaxation.md)). It is imported with
+[Twisted bilayer relaxation](relaxation.md)). It is imported with
 `from pyqula.graphenetk.geometry import GrapheneGeometry`. `g` must have
 `has_sublattice=True`, otherwise it raises `ValueError`.
 
@@ -2693,7 +2693,7 @@ twisted trilayer...), with a method `.relax()` (see
 ## GrapheneHamiltonian(geometry)
 A Hamiltonian for a graphene multilayer `geometry` (usually a
 `GrapheneGeometry`, relaxed or not; see
-[Structural relaxation](relaxation.md)). It is imported with
+[Twisted bilayer relaxation](relaxation.md)). It is imported with
 `from pyqula.graphenetk.hamiltonian import GrapheneHamiltonian`. The
 hoppings decay with the distance, as in
 `specialhopping.twisted_matrix` (`ti=0.12,lambi=8.0,lamb=12.0,dl=3.0`, the
