@@ -3,9 +3,12 @@
 h.get_chern() and the Bott index follow the order of a1 and a2 (the
 decision of 4 November 2026 in future_development/topological_invariants.md),
 while h.get_anomalous_hall_conductivity() is Cartesian. On a pair with
-(a1 x a2)_z < 0 the two have opposite signs. These tests pin which built-in
-cells are left-handed, so that a change of a factory, which would flip the
-sign of get_chern for its users, is caught. The record is in
+(a1 x a2)_z < 0 the two have opposite signs. These tests pin the handedness
+of every factory, so that a change of a factory, which would flip the sign
+of get_chern for its users, is caught. Every 2D factory is right-handed,
+and so are the supercells that supercell.target_angle_volume searches for,
+which keep the orientation of the cell they are built from: a supercell
+has the Chern number of its primitive cell. The record is in
 future_development/internal_consistency.md, section "The handedness of the
 built-in lattices"."""
 import inspect
@@ -87,11 +90,10 @@ def test_every_lattice_factory_is_in_the_table():
     assert built == handedness
 
 
-# The cells below are left-handed for some sizes. They come from
-# supercell.target_angle_volume, whose search does not fix the orientation of
-# the pair it returns. Whether it should is open for the maintainer
-# (internal_consistency.md); these tests record the current state, so that a
-# change shows up as a deliberate one.
+# The supercells that supercell.target_angle_volume searches for keep the
+# orientation of the cell they are built from: the matrix of the supercell
+# has a positive determinant. Every 2D factory is right-handed, so these
+# supercells are right-handed too, and the twisted multilayers with them.
 
 
 def haldane(g):
@@ -100,16 +102,48 @@ def haldane(g):
     return h
 
 
-@pytest.mark.parametrize("n", [4])
-def test_chern_follows_the_lattice_vectors_and_the_hall_conductivity_not(n):
-    """The Haldane insulator in a left-handed (n=4) cell: the Cartesian Hall
-    conductivity is +1 as in the primitive cell, while get_chern and the
-    Bott index carry the sign of (a1 x a2)_z"""
-    g = geometry.honeycomb_lattice(n)
-    h = haldane(g)
+def test_searched_supercells_are_right_handed():
+    """one cell for each route into the search: the hexagonal supercells of
+    the factories (angle, equal length and volume), a non-integer factor
+    (volume only) on a geometry and on a Hamiltonian, the orthogonal cell
+    (angle only) and a twisted bilayer"""
+    from pyqula import specialgeometry
+    g0 = geometry.honeycomb_lattice()
+    cells = [geometry.honeycomb_lattice(n) for n in (4, 7, 9, 13)]
+    cells += [geometry.triangular_lattice(4), geometry.kagome_lattice(4)]
+    cells += [g0.get_supercell(np.sqrt(7)),
+              geometry.square_lattice().get_supercell(np.sqrt(3)),
+              g0.get_hamiltonian(has_spin=False).get_supercell(
+                  np.sqrt(7)).geometry,
+              g0.get_orthogonal(), geometry.kagome_lattice().get_orthogonal(),
+              specialgeometry.twisted_bilayer(1)]
+    assert [orientation(g) for g in cells] == [1]*len(cells)
+
+
+def test_supercell_has_the_chern_number_of_its_primitive_cell():
+    """The Haldane insulator in honeycomb_lattice(4), a cell that the
+    search builds: get_chern is the one of the primitive cell, +1, and it
+    equals the Cartesian Hall conductivity and the Bott index"""
+    c0 = haldane(geometry.honeycomb_lattice()).get_chern(nk=20)
+    h = haldane(geometry.honeycomb_lattice(4))
     c = h.get_chern(nk=20)
     s = float(np.squeeze(h.get_anomalous_hall_conductivity(nk=30)))
     b = h.get_supercell(4).get_bott_index()
-    assert abs(s - 1.) < 1e-4 # 2e-8 at nk=30 in the primitive cell
-    assert abs(c - orientation(g)) < 1e-6
+    assert abs(c0 - 1.) < 1e-6
+    assert abs(c - c0) < 1e-6
+    assert abs(s - c) < 1e-4 # 2e-8 at nk=30 in the primitive cell
     assert abs(b - c) < 1e-6
+
+
+def test_chern_follows_the_lattice_vectors_and_the_hall_conductivity_not():
+    """The convention on a left-handed pair, here the primitive honeycomb
+    cell with a1 and a2 exchanged: get_chern carries the sign of
+    (a1 x a2)_z, and the Cartesian Hall conductivity does not"""
+    g = geometry.honeycomb_lattice().get_supercell([[0, 1, 0], [1, 0, 0],
+                                                    [0, 0, 1]])
+    assert orientation(g) == -1
+    h = haldane(g)
+    c = h.get_chern(nk=20)
+    s = float(np.squeeze(h.get_anomalous_hall_conductivity(nk=30)))
+    assert abs(c + 1.) < 1e-6
+    assert abs(s - 1.) < 1e-4

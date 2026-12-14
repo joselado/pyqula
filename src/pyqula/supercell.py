@@ -272,10 +272,19 @@ def is_whole(x,tol=1e-5):
 
 
 def target_angle_volume_matrix(g,angle=None,n=5,volume=None,
-        same_length=False):
+        same_length=False,orientation=1):
     """The integer matrix M of the supercell A_S = M A that
     target_angle_volume builds, searched among the entries from -n to n,
     or None when no candidate has the requested angle, length and volume.
+
+    M has a positive determinant, so the new pair has the orientation of
+    the pair of g: (a1 x a2) keeps its direction, and a right-handed cell
+    gives a right-handed supercell. The quantities in reduced coordinates,
+    h.get_chern(), the Bott index and the Berry curvature, follow the
+    order of a1 and a2, so they are those of the cell of g.
+    orientation=-1 asks for a negative determinant instead, the pair of
+    the opposite orientation, which the twisted multilayers are built on
+    (specialgeometry.twisted_layer_cell).
 
     With a volume and no other constraint the search is widened when the
     window finds nothing: a cell of V unit cells always has one matrix with
@@ -290,18 +299,22 @@ def target_angle_volume_matrix(g,angle=None,n=5,volume=None,
               "but "+str(volume)+" were asked for; a factor f in "
               "g.get_supercell(f) asks for f^2 cells, so use np.sqrt(N) "
               "for a cell of N unit cells")
+    if orientation not in (1,-1):
+      raise ValueError("orientation is 1, for a supercell with the "
+              "orientation of the cell, or -1, for the opposite one; got "
+              +repr(orientation))
     M = _search_supercell_matrix(g,angle=angle,n=n,volume=volume,
-            same_length=same_length)
+            same_length=same_length,orientation=orientation)
     if M is None and volume is not None and angle is None and not same_length:
       nw = int(np.ceil(2*np.sqrt(volume)))+1 # holds [[m,1],[m^2-V,m]]
       if nw>n:
         M = _search_supercell_matrix(g,angle=angle,n=nw,volume=volume,
-                same_length=same_length)
+                same_length=same_length,orientation=orientation)
     return M
 
 
 def _search_supercell_matrix(g,angle=None,n=5,volume=None,
-        same_length=False):
+        same_length=False,orientation=1):
     """The search of target_angle_volume_matrix in the window -n to n"""
     a1 = g.a1
     a2 = g.a2
@@ -328,7 +341,11 @@ def _search_supercell_matrix(g,angle=None,n=5,volume=None,
         v = lg.norm(np.cross(a1n,a2n),axis=1)/v0 # new volume
         u1 = a1n/np.sqrt(np.sum(a1n*a1n,axis=1))[:,None] # normalize
         u2 = a2n/np.sqrt(np.sum(a2n*a2n,axis=1))[:,None] # normalize
-      mask = np.abs(v)>=1e-6 # zero volume
+      # det M > 0: the new pair keeps the orientation of (a1,a2). Every
+      # pair with det M < 0 has a partner with its two vectors exchanged,
+      # of the same angle, lengths and volume, so no cell is lost
+      # (orientation=-1 keeps the pairs with det M < 0 instead)
+      mask = orientation*(I*L - J*K) > 0
       if angle is not None: # check if it has the desired angle
         diff = np.sum(u1*u2,axis=1)-np.cos(angle*np.pi) # difference
         mask &= np.abs(diff)<=1e-6
@@ -368,10 +385,15 @@ def _search_supercell_matrix(g,angle=None,n=5,volume=None,
     return getm()
 
 
-def target_angle_volume(g,angle=None,n=5,volume=None,same_length=False):
-    """Return a supercell, targetting a certain new angle between vectors"""
+def target_angle_volume(g,angle=None,n=5,volume=None,same_length=False,
+        orientation=1):
+    """Return a supercell of the 2d geometry g whose lattice vectors have
+    the angle (in units of pi), the volume (in unit cells) or the equal
+    length asked for, rotated to put a1 along x. The pair keeps the
+    orientation of the pair of g, and orientation=-1 gives the opposite
+    one, see target_angle_volume_matrix"""
     out = target_angle_volume_matrix(g,angle=angle,n=n,volume=volume,
-            same_length=same_length) # the supercell matrix
+            same_length=same_length,orientation=orientation) # the matrix
     if out is None: # no supercell found
       raise ValueError("no supercell with the requested angle or volume was "
               "found; increase n")

@@ -4,8 +4,10 @@ from .. import potentials
 
 
 def _center_th(g):
-    """Centered on a site, with the six-fold potential"""
-    g.shift(-g.r[2])
+    """Centered on a site, with the six-fold potential: the origin is
+    moved to site 2, which sits on the maximum of the potential, and
+    the other two sites sit on its minima"""
+    g.shift(g.r[2])
     return 6
 
 def _center_tri(g):

@@ -119,7 +119,7 @@ _PAIR_ROUTE_KWARGS = ("energies","delta","nk","T","q","imode","ij_mode",
                       "chi_prec","integration")
 
 
-def _pair_route_kwargs(H,kwargs,also=()):
+def _pair_route_kwargs(H,kwargs,also=(),emin=-3.0):
     """Translate the keyword arguments of the site-basis response into the
     pair-basis ones, keeping the site-basis defaults (chitk.chiAB.chiAB_q:
     energies from -3 to 3, delta=0.1, nk=60), except the temperature,
@@ -130,7 +130,9 @@ def _pair_route_kwargs(H,kwargs,also=()):
     call means the same response on either route. also
     names the keywords the caller takes itself (channel, for the pole
     search of magnon_bands), which are accepted and listed but not
-    returned."""
+    returned. emin is where the default energies start: -3 for a response
+    function, and 0 for the pole search of magnon_bands, which reads its
+    channel at positive frequency (chitk.pairchi.pair_rpa_poles)."""
     accepted = list(_PAIR_ROUTE_KWARGS) + list(also)
     unknown = sorted(set(kwargs) - set(accepted))
     if len(unknown)>0:
@@ -157,7 +159,7 @@ def _pair_route_kwargs(H,kwargs,also=()):
     delta = kwargs.get("delta",0.1)
     T = kwargs.get("T",None)
     from .channelchi import loop_nk
-    return dict(energies=kwargs.get("energies",np.linspace(-3.0,3.0,100)),
+    return dict(energies=kwargs.get("energies",np.linspace(emin,3.0,100)),
                 # the k-mesh of the loop, the one the state is
                 # self-consistent on
                 delta=delta,nk=loop_nk(H,kwargs.get("nk",None),60),
@@ -676,9 +678,11 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     different sites, density-density
     or exchange, is scanned with the pair-basis ladder instead
     (chitk.pairchi.magnon_bands_pair, see _use_pair_basis), with the
-    energies/delta/nk/T defaults of this function, and channel= is passed
+    delta/nk/T defaults of this function and 100 energies from 0 to 3,
+    and channel= is passed
     to its pole search (chitk.pairchi.pair_rpa_poles), with the names of
-    the TDHF magnons and "acoustic" by default.
+    the TDHF magnons and "acoustic" by default. The names hold at
+    positive frequency, which is why this grid starts at zero.
 
     Returns (qs,ws,gammas): qs is the integer index of the q-point along
     the path (the same convention used by get_bands for the k-axis),
@@ -707,8 +711,9 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
                              "nq rather than q")
         # channel selects the pairs of the pole search only, so it is
         # passed here and not returned by _pair_route_kwargs, which the
-        # response functions share
-        kw = _pair_route_kwargs(H,kwargs,also=("channel",))
+        # response functions share. The default grid starts at zero: below
+        # it a channel has minus the modes of the other one
+        kw = _pair_route_kwargs(H,kwargs,also=("channel",),emin=0.0)
         if "channel" in kwargs: kw["channel"] = kwargs["channel"]
         return magnon_bands_pair(H,qpath=qpath,nq=nq,write=write,**kw)
     v = _channel_interaction(H)

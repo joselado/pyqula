@@ -83,3 +83,20 @@ def test_zero_crossing_test_tells_a_zero_from_a_pole():
         pz = rpa._zero_crossings(ws, zero)
         assert len(pz) == 1 and abs(pz[0, 0] - 1.0) < 0.02
         assert len(rpa._zero_crossings(ws, pole)) == 0
+
+
+def test_magnon_bands_of_an_interaction_between_sites_scan_from_zero():
+    """get_magnon_bands(method="rpa") sends an interaction between sites
+    to the pair basis, with a default grid from 0 to 3. Below zero a sector
+    has minus the magnons of the other one, which in this antiferromagnet
+    are the same energies. So the scan has every magnon once, at its
+    positive energy, and the lowest one is the TDHF magnon within the step
+    of the grid"""
+    h = _neel()
+    q = [0.05, 0.05, 0.]
+    qs, ws, gammas = h.get_magnon_bands(method="rpa", qpath=[q], nk=NK,
+                                        delta=DELTA)
+    sharp = np.sort(ws[np.abs(gammas) < SHARP])
+    assert len(sharp) > 0
+    assert np.min(ws) > -DELTA
+    assert abs(sharp[0] - _tdhf(h, q)[0]) < 3./99.

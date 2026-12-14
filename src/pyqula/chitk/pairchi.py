@@ -797,9 +797,14 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
 
     The names refer to positive frequencies. A sector also has poles at
     negative frequency, minus the energies of the other channel, since
-    chi_{S^+S^-}(w) and chi_{S^-S^+}(-w) have the same poles. So on a grid
-    that goes below zero, as the default one, "acoustic" also returns the
-    exchange magnons of a ferrimagnet with a minus sign.
+    chi_{S^+S^-}(w) and chi_{S^-S^+}(-w) have the same poles. The default
+    grid, 100 frequencies from 0 to 1, starts at zero, so a channel
+    returns its own modes only. On a grid that goes below zero "acoustic"
+    also returns the exchange magnons of a ferrimagnet with a minus sign.
+    A magnon of the channel itself at negative energy, the sign that the
+    state is not the mean-field ground state (-0.39 at q=1/4 on the
+    saturated Hubbard chain with U=10 at half filling), shows on such a
+    grid only.
 
     Two features of the scan to keep in mind. A sign change of the real
     part through a pole of chi0, where the eigenvalue goes through
@@ -812,13 +817,20 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     state at Q=(0.01,0.01), 0.11730 against 0.11728 at delta=1e-2, where
     TDHF gives 0.11685). So when the grid starts
     above zero, w=0 is added to the scan, and the Goldstone mode is
-    reported at about delta whenever the grid starts below that. eigen,
+    reported at about delta whenever the grid starts below that. The
+    Goldstone mode of a ferromagnet or a ferrimagnet at Q=0 is a simple
+    zero, which the broadening moves from w=0 by a term in delta^2:
+    measured on the Lieb ferrimagnet (U=3, nk=6) at +0.9 delta^2, 1e-6
+    at delta=1e-3 and 8.6e-5 at delta=1e-2. A grid from zero then finds
+    it, and does not show its image in the other sector, at minus that
+    frequency. A zero mode that sits below w=0 needs a grid that starts
+    below zero. eigen,
     the diagonalization of the mesh shared between calls, as in
     pair_chi0."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     from .rpa import _track_eigenvalue_branches, _zero_crossings
     channel = _check_channel(channel) # before any work
-    if energies is None: energies = np.linspace(-1., 1., 100)
+    if energies is None: energies = np.linspace(0., 1., 100)
     es = np.array(energies, dtype=np.float64)
     if np.min(es) > 0.: es = np.concatenate([[0.], es])
     pairs, xvals, diag, K = _setup(h, W=W, q=q)

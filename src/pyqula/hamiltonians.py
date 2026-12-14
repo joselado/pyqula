@@ -505,8 +505,9 @@ class Hamiltonian():
         magnetized state in which the spin moves more than the charge
         (chitk.spinchi.magnon_bands);
         for one that couples different sites it is the pair-basis
-        ladder of method="pair", with the frequency grid and broadening
-        defaults of "rpa" (see chitk.spinchi._use_pair_basis).
+        ladder of method="pair", with the broadening and k-mesh defaults
+        of "rpa" and 100 frequencies from 0 to 3 (see
+        chitk.spinchi._use_pair_basis).
 
         method="pair" sums the same ladder as "rpa" but in the basis of
         the interaction's pair index, where the rung of a neighbour-shell
@@ -536,7 +537,9 @@ class Hamiltonian():
         "acoustic" (the default, with the Goldstone mode), "exchange" (the
         other one, with the gapped exchange mode of a ferrimagnet), "both"
         or "all" (the whole pair basis). The frequency scans of "pair" and
-        "rpa" read the names at positive frequency. See
+        "rpa" read the names at positive frequency, and their default
+        grids start at zero: 0 to 1 for "pair", and 0 to 3 for "rpa" with
+        an interaction between sites. See
         bsetk.spinflip.magnon_bands_tdhf and chitk.pairchi.pair_rpa_poles."""
         import importlib
         module,name = _MAGNON_BAND_METHODS[magnon_band_method(method)]

@@ -182,15 +182,19 @@ class Geometry:
       self.has_sublattice = True
     def shift(self,r0):
       """Move the origin to r0, in place: every position r becomes r-r0,
-      so the sites move by -r0. A periodic geometry then has its
-      positions wrapped back into the unit cell"""
+      so the sites move by -r0, and a site at r0 ends at the origin. A
+      periodic geometry then has its positions wrapped back into the unit
+      cell centered at the new origin, fractional coordinates between
+      -1/2 and 1/2, so each site stays at r-r0 up to a lattice vector"""
+      r0 = np.array(r0,dtype=float) # a copy, r0 can be a row of self.r
       self.x[:] -= r0[0]
       self.y[:] -= r0[1]
       self.z[:] -= r0[2]
       self.xyz2r() # update
       if self.dimensionality>0:
-        self.get_fractional(center=True)
-        self.fractional2real()
+        self.get_fractional(center=True) # wrapped into the cell
+        self.fractional2real(center=False) # the origin stays where it is
+        self.get_fractional() # of the positions as they are now
     def write_function(self,fun,**kwargs):
         from .geometrytk.write import write_function
         return write_function(self,fun,**kwargs)
@@ -244,11 +248,13 @@ class Geometry:
         return get_k2K_generator(self,**kwargs)
     def k2K(self,k): return get_k2K_generator(self,toreal=False)(k)
     def K2k(self,k): return get_k2K_generator(self,toreal=True)(k)
-    def fractional2real(self):
+    def fractional2real(self,center=True):
       """
-      Convert fractional coordinates to real coordinates
+      Convert fractional coordinates to real coordinates. With center
+      the center of mass of the sites is then put at the origin, and
+      without it the positions are the fractional ones as they are
       """
-      fractional2real(self)
+      fractional2real(self,center=center)
     def real2fractional(self):
       self.get_fractional() # same function
     def add_strain(self,*args,**kwargs):

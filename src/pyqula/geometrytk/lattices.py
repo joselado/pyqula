@@ -286,8 +286,8 @@ def _hexagonal_supercell(g,n,name):
               same_length=True,**kwargs)
   # the default search window holds every cell up to n=25. The window is
   # widened only when it finds nothing, so that the cells of the smaller
-  # n, and their handedness (tests/geometry/test_lattice_handedness.py),
-  # stay the ones the default search picks
+  # n stay the ones the default search picks. Every cell is right-handed,
+  # as g is (tests/geometry/test_lattice_handedness.py)
   try: return build()
   except ValueError: pass
   # a vector of length sqrt(n) has components up to sqrt(4n/3) on the
