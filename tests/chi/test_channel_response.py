@@ -17,10 +17,13 @@ charge, the spin and the pairing on every site to equal it.
 
 The test of the normal magnet is the same derivative for a doped
 ferromagnet without the Nambu spinor, where the charge and the spin have to
-be dressed together. The last test is the derivative of a loop that holds
-its filling, which holds the number of electrons in a uniform field."""
+be dressed together. The next test is the derivative of a loop that holds
+its filling, which holds the number of electrons in a uniform field. The
+last one is the conservation of the charge of a superconductor, which
+needs a mean-field loop that sums over the k-mesh as the response does."""
 import functools
 import numpy as np
+import pytest
 from pyqula import geometry, algebra, operators
 
 
@@ -395,3 +398,38 @@ def test_loop_at_fixed_filling_holds_the_number():
     # q != 0 is the response at fixed chemical potential, 1.95 times as
     # large; with the number held by mistake the ratio would be 1
     assert h.get_spinchi_full(q=[1./NKF],**kw)[1][0][2,2].real < 1.5*dzz
+
+
+def test_superconductor_response_needs_the_sum_of_its_loop():
+    """The charge of a superconductor is conserved, its dressed charge
+    response at q=0 vanishes at a finite frequency, only when the pairing
+    is a fixed point of the sum over the k-mesh that builds the bare
+    response. A loop of integration="triangle" at a finite temperature
+    fills the states with the weights of the linear simplices, so its
+    pairing is not that fixed point: summed over the mesh, its phase mode
+    has a gap and the charge response is 5.6e-2 at w=0.3, where the loop
+    of "ed" gives 1.6e-5, of the order of delta. So the response of that
+    state is refused, and the loop of "ed" started from its mean field
+    conserves the charge. The triangle integration of the bare response
+    after a loop of "ed" is refused for the same reason (it gives 14)"""
+    from pyqula.chitk import channelchi
+    def loop(integration,mf="swave"):
+        h0 = geometry.chain().get_hamiltonian(has_spin=True)
+        h0.add_onsite(0.4)
+        h0.setup_nambu_spinor()
+        return h0,h0.get_mean_field_hamiltonian(U=U,mf=mf,nk=12,T=TS,
+                tol=1e-10,fermi=0.,integration=integration)
+    kw = dict(q=[0.],energies=[0.3],delta=1e-3)
+    (h0,ht) = loop("triangle")
+    with pytest.raises(NotImplementedError): ht.get_densitychi_RPA(**kw)
+    # the same loop with the sum over the mesh, from the triangle state
+    (d0,dt) = (h0.get_multicell().get_dict(),ht.get_dict())
+    (_,he) = loop("ed",mf={d:dt[d]-d0[d] for d in dt})
+    nn = abs(he.get_densitychi_RPA(**kw)[1][0][0,0])
+    assert nn < 1e-4
+    with pytest.raises(NotImplementedError):
+        he.get_densitychi_RPA(integration="triangle",**kw)
+    # what is refused: the triangle state summed over the mesh
+    v = channelchi.recorded_interaction(ht)
+    (_,chi) = channelchi.dressed_response(ht,v,"charge",nk=12,T=TS,**kw)
+    assert abs(chi[0][0,0]) > 1e3*nn

@@ -245,7 +245,9 @@ set by hand is one and a gap of $5\times10^{-5}$ is not.
   `integration="triangle"` or `"kpm"` is not conserved: at nk=12, at $\omega=0.02$ and 0.3, it
   is $2.4\times10^{-4}$ and $1.6\times10^{-5}$ after a loop of `"ed"`, 0.92 and
   $5.6\times10^{-2}$ after `"triangle"`, and 0.43 and $3.8\times10^{-3}$ after `"kpm"` with a
-  tolerance of $10^{-6}$. This is stated and not repaired.
+  tolerance of $10^{-6}$ ($\delta=10^{-3}$). This was stated and not repaired on 13 December.
+  Since 14 December such a state is refused, see "The sum over the mesh of the loop" at the
+  end.
 - A Nambu Hamiltonian without a condensate is a normal state and gives the response of the
   same Hamiltonian without the Nambu spinor, see "The normal state in four channels": `U=None`
   is the recorded interaction, the temperature is the one of the loop, `nk` is the default, an
@@ -894,3 +896,200 @@ the snippets of the guide and the notebooks (their calls at $q=0$ are on loops a
   reader, stated and not special-cased (second read: the four-electron island from a loop at
   $T=0$, read at $\delta=0.2$, goes from -7.2728 to -7.2649).
 
+
+## The sum over the mesh of the loop
+
+Built on 14 December 2026, as the repair of the item that "The public behaviour" had stated
+and not repaired: the dressed response of a superconductor from a loop of
+`integration="triangle"` or `"kpm"` did not conserve the charge. Such a state is now refused.
+The code is `channelchi.require_grid_sum`, called from `channelchi.loop_kwargs`, the record
+of the loop is `h.integration`, and the test is
+`test_superconductor_response_needs_the_sum_of_its_loop` in
+`tests/chi/test_channel_response.py`.
+
+### Why the charge was not conserved
+
+The bare response is the Lindhard sum over the uniform k-mesh with the Fermi-Dirac weights.
+This is the derivative of the density matrix of a loop of `"ed"`, which sums the same states
+with the same weights. So after a loop of `"ed"` the pairing is a fixed point of the sum that
+builds $\chi_0$, and the rotation of the phase is a zero mode of $1-\chi_0V$.
+
+A loop of `"triangle"` fills the state $n$ of the mesh point $k$ with the weight $w_n(k)$ of
+the linear simplices (`dmtk/simplexdm.py`), and a loop of `"kpm"` with a Chebyshev polynomial
+of its energy. Its gap is $\Delta=UF_w$, the anomalous average with these weights. Summed
+over the mesh with the Fermi-Dirac weights, the same Hamiltonian has $UF\neq\Delta$. So for
+the response it is the self-consistent state of a small pair field set by hand,
+$\Delta-UF$. A pair field breaks the phase symmetry: the phase mode has a gap, and the charge
+is not conserved.
+
+Measured on the attractive chain ($U=-2$, onsite 0.4, $T=0.1$, `fermi=0.`, nk=12,
+$\delta=10^{-3}$ in every row, loop tolerance $10^{-10}$, and $10^{-6}$ for `"kpm"`). The
+residual is $\|(1-\chi_0V)g\|$ on the phase generator, and the last two columns are
+$|\chi_{nn}(q=0)|$ at $\omega=0.02$ and 0.3:
+
+| loop | pairing | residual | 0.02 | 0.3 |
+|---|---|---|---|---|
+| `"ed"` | 0.386748 | $2.7\times10^{-11}$ | $2.4\times10^{-4}$ | $1.6\times10^{-5}$ |
+| `"triangle"` | 0.394414 | $7.7\times10^{-3}$ | 0.92 | $5.6\times10^{-2}$ |
+| `"kpm"`, 200 polynomials | 0.386184 | $5.7\times10^{-4}$ | 0.43 | $3.8\times10^{-3}$ |
+| `"kpm"`, 800 polynomials | 0.386712 | not measured | $5.2\times10^{-2}$ | $2.4\times10^{-4}$ |
+| `"ed"`, started from the triangle state | 0.386748 | $2.4\times10^{-11}$ | $2.4\times10^{-4}$ | $1.6\times10^{-5}$ |
+
+- The numbers of `"ed"` are of the order of $\delta$: $2.4\times10^{-5}$ and
+  $1.6\times10^{-6}$ at $\delta=10^{-4}$.
+- A finer mesh does not cure the triangle at this temperature. At nk=40 the pairing is
+  0.363738 after `"ed"` and 0.365290 after `"triangle"`, the residual $4.1\times10^{-11}$ and
+  $1.4\times10^{-3}$, and the response at $\omega=0.02$ $4.9\times10^{-4}$ and 0.83.
+- `"kpm"` is an under-resolved `"ed"`: its state and its response approach those of `"ed"`
+  with the number of polynomials, slowly.
+- At $T=10^{-7}$ the triangle of a Nambu Hamiltonian is the step of `"ed"` on the same mesh.
+  The two converged Hamiltonians differ by $6.7\times10^{-16}$, and both give
+  $2.9\times10^{-8}$ and $1.3\times10^{-10}$. So the mismatch of the triangle is the one of
+  its weights at a finite temperature.
+
+### The three candidates
+
+1. Refuse the state, and name `integration="ed"`. This is what is built.
+2. Take the converged mean field as a seed, converge it again with `"ed"` inside the
+   response, and dress that state. Not taken, for three reasons. The converged Hamiltonian
+   does not carry what a loop needs: not the bare Hamiltonian nor the mean field, not the
+   filling of a Nambu loop (`h.filling` is not written with Nambu), not the constraints and
+   not the tolerance. The response would be the one of another state than the one the caller
+   holds, a pairing of 0.3867 where `h` has 0.3944. And it is not cheap: the loop of `"ed"`
+   started from the triangle state takes 80 iterations, and 105 from the guess (tolerance
+   $10^{-10}$). The caller has the bare Hamiltonian and the options of the loop, and runs
+   this in one call, with `mf=` as the seed.
+3. Build the bare response on the weights of the loop. A prototype at $q=0$, by hand: the
+   pairs of different energy with $w_n(k)-w_m(k)$ in place of the difference of the Fermi
+   functions, the degenerate pairs as now. On the triangle state it gives
+   $2.2\times10^{-4}$ and $1.5\times10^{-5}$, the level of `"ed"`. The reason is that at
+   $q=0$ the two states of a pair sit at the same $k$, so the identity that conserves the
+   charge holds for any weights that the gap equation shares. It is not built, because it is
+   right at $q=0$ only:
+   - At $q\neq0$ the pair needs the weight at $k+q$, which exists only for a $q$ on the
+     mesh. The phase mode at small $q$ would be summed with other weights than at $q=0$.
+   - The static response as the derivative of the loop needs the derivative of the weights
+     with respect to the energies of the vertices of a simplex, which couples different $k$.
+   - For `"kpm"` the weight is a polynomial $p(E)$ of the energy, so the bubble with $p$ in
+     place of $f$ is the exact derivative of the loop at every $q$ (the divided differences
+     of a matrix function). The Hamiltonian would have to record the polynomial (the scale,
+     the number of polynomials, the kernel), and the loop converges to about $10^{-6}$ only.
+
+   The triangle integration that the response has already (`integration="triangle"` of
+   `chiAB_q`, `chitk/simplexchi.py`) is not this bubble. It is another quadrature of the
+   Lindhard sum, with the matrix elements interpolated linearly, and the derivative of no
+   loop: the dressed charge response with it is 0.57 and 14 after a loop of `"ed"`, and 0.57
+   and 8.6 after a loop of `"triangle"`. It is refused for a superconductor too.
+
+The rules of 1 December decide between them. A routine refuses a case it cannot do right,
+and a new formalism is built when a calculation needs it. The refusal costs a caller little:
+the response diagonalizes $H(k)$ on the mesh, so a loop of `"ed"` on that mesh is affordable
+whenever the response is. And on a Nambu Hamiltonian the triangle buys nothing over `"ed"`,
+since no simplex is partly occupied.
+
+### What is built
+
+- The record `h.integration`: how the loop that made the Hamiltonian summed its density
+  matrix, the name of its `integration=`. It is None in `Hamiltonian.__init__`. The seven
+  engines write it where they write `h.nk`: `densitydensity` (`"ed"`, `"triangle"`,
+  `"qtci"`), `spinspin` (`"ed"`, `"kpm"`, `"ultracell"`), `densitydensity_kpm` (`"kpm"`,
+  `"ultracell"`), the two jax engines (`"ed"`), and None for `kondolattice` and
+  `andersonlattice`, which have their own responses. Measured: a spinful, a spinless and a
+  Nambu loop record the name they were given, `use_jax=True` records `"ed"`, a 2D loop of
+  `"qtci"` records `"qtci"`. `copy`, `get_supercell` and `get_multicell().get_dense()` keep
+  it. A loop of `"ed"` started from the mean field of a triangle state records `"ed"`.
+- `channelchi.require_grid_sum(h,kwargs)` raises `NotImplementedError` for a superconductor
+  (`is_superconducting`) whose record is neither `"ed"` nor None, and for
+  `integration="triangle"` of the call. `loop_kwargs` calls it, so it sits where the
+  temperature, the occupations and the k-mesh of the loop are inherited: in
+  `get_spinchi_full`, `get_densitychi_RPA`, the local response, `get_iets_ldos` and
+  `get_qdos_iets`, when the recorded interaction dresses the response. The supercell of a
+  triangle state is refused too.
+- Served as before: the bare response (`RPA=False`), a normal state from any loop, a Nambu
+  Hamiltonian without a condensate (the attractive chain at $T=0.8$ from a loop of
+  `"triangle"`), a gap set by hand, and a Hamiltonian from no loop or from a file saved
+  before the record existed (None).
+- A gapped state from a loop of `"triangle"` at $T=0$ is refused by the name of its loop,
+  where its response would be right. A condition on the temperature and on the gap was not
+  taken: the loop of `"ed"` gives the same state there.
+
+### The normal state
+
+The same question for a magnetized normal state, the ferromagnetic chain ($U=4$, onsite 1.0,
+nk=40, `mf="ferro"`, loop tolerance $10^{-11}$), against the finite difference of its own
+loop, measured with the density matrix of the integration of that loop.
+
+| $T=0.1$ | derivative of the loop | response on nk=40 | response on nk=60 |
+|---|---|---|---|
+| $zz$, `"ed"`, `fermi=0.` | -0.076043314 | -0.076043308 | -0.077069950 |
+| $zz$, `"triangle"`, `fermi=0.` | -0.076192271 | -0.076261396 | -0.077279610 |
+| $nn$, `"ed"`, `fermi=0.` | -0.187392719 | -0.187392717 | -0.189715099 |
+| $nn$, `"triangle"`, `fermi=0.` | -0.189985750 | -0.187409935 | -0.189704530 |
+| $zz$, `"ed"`, filling held | -0.038949134 | -0.038949124 | -0.039060115 |
+| $zz$, `"triangle"`, filling held | -0.037760510 | -0.039230727 | -0.039342073 |
+
+- No conservation law is lost. $|\chi_{nn}(q=0,\omega=0.3)|$ at $\delta=10^{-3}$ is
+  $7.3\times10^{-4}$ after both loops at `fermi=0.`, the term $g(\omega)C$, and $10^{-19}$
+  after both loops at a held filling. The total number has no matrix element between two
+  different states of any Hamiltonian, so this does not need a self-consistent state, and
+  the projection of "The loop that held its filling" is an identity of the bare response.
+- The response is the one of the mean field of the loop summed over the mesh, and it is not
+  the derivative of a triangle loop: off by $9\times10^{-4}$ in $zz$ and $1.4\times10^{-2}$
+  in $nn$ at `fermi=0.`, and by $3.9\times10^{-2}$ in $zz$ at a held filling, relative. A
+  loop of `"ed"` read on the default nk=60 is off by $1.3\times10^{-2}$, $1.2\times10^{-2}$
+  and $2.8\times10^{-3}$. So this is the size of the mismatch of the mesh, which the normal
+  state has by its default.
+- At $T=0.02$ the mesh of 40 points does not resolve the Fermi function. After a loop of
+  `"ed"`, $zz$ is -0.00625 on nk=40, the derivative of that loop, and -0.104 on nk=60. The
+  derivative of the triangle loop is -0.0467, and the grid response of its state is -0.00625
+  and -0.104 too. There the triangle state is the better mean field and the grid response
+  is the weak part, with any loop.
+
+So a normal state is not refused, in line with its k-mesh, which is not inherited either.
+The docstring of `loop_kwargs` says that the equality with the derivative of the loop needs
+a loop of `"ed"` read on its own nk.
+
+One thing in this measurement is not about the integration and is left open. The rotation of
+the spin of a magnet is a zero mode of the kernel in the same way as the phase of a
+superconductor, and it also holds only for a loop of `"ed"` read on its own mesh. The
+residual of $1-\chi_0V$ on the generator of the rotation, at $T=0.1$: $2\times10^{-12}$ for
+the loop of `"ed"` on nk=40, $4.3\times10^{-4}$ for the same state on the default nk=60,
+$3.7\times10^{-4}$ for the triangle state on nk=40 and $7.9\times10^{-4}$ on nk=60. At
+$T=0.02$: $8\times10^{-13}$, $2.4\times10^{-2}$, $2.2\times10^{-2}$ and $1.6\times10^{-3}$.
+So the sentence of "The temperature and the k-mesh" that a normal state loses nothing on
+another mesh holds for the charge and not for the Goldstone mode of a magnet: with the
+default nk the kernel has no exact zero at $q=0$, $\omega=0$. The gap that this gives the
+magnon was not measured.
+Whether a magnet should take the mesh of its loop, as the superconductor does, is for the
+maintainer. Nothing is changed here.
+
+### The test
+
+`test_superconductor_response_needs_the_sum_of_its_loop`, 3.2 s. The chain of the table at
+nk=12: the charge response of the triangle state raises; the loop of `"ed"` started from the
+mean field of that state gives less than $10^{-4}$ at $q=0$, $\omega=0.3$ (measured
+$1.6\times10^{-5}$); `integration="triangle"` of the call raises on that state; and the
+triangle state summed over the mesh through `channelchi.dressed_response`, which takes what
+it is given, is more than 1000 times larger ($5.6\times10^{-2}$), which is the number that
+the refusal keeps from a caller. On an archive copy of 9841460e the test fails at the first
+of them: the call did not raise.
+
+### What moves for a caller
+
+- `get_spinchi_full`, `get_densitychi_RPA`, the local response, `get_iets_ldos` and
+  `get_qdos_iets` raise `NotImplementedError` on a superconductor from a loop of any
+  integration but `"ed"` (measured for `"triangle"` and `"kpm"`), and with
+  `integration="triangle"` in the call. No number of a state that is served moves.
+- No test, example, notebook or snippet of the guide made such a call. The guide states the
+  old behaviour in `spin-response.md`, in the paragraph "The mean-field calculation and the
+  response must also sum over the k-mesh in the same way".
+
+### Not built
+
+- The bare response on the weights of the loop, candidate 3: at $q=0$ for a triangle loop,
+  and at every $q$ for `"kpm"` with the polynomial recorded.
+- A response that converges the state again, candidate 2.
+- The k-mesh of the loop for the Goldstone mode of a normal magnet, see "The normal state"
+  above.
+- A caller that gives an `nk` that is not the one of the loop of a superconductor is still
+  served, as before: `dressed_response` and the entry points take the `nk` they are given.
