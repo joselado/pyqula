@@ -39,7 +39,7 @@ import numpy as np
 g = geometry.bichain() # two sites per cell, so Neel order fits in the cell
 h = g.get_hamiltonian(has_spin=True)
 seed = h.copy() ; seed.add_antiferromagnetism(0.5) # symmetry-breaking seed
-hmf = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf=seed,nk=100) # magnetic state
+hmf = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf=seed,nk=40) # magnetic state
 (es,chis) = hmf.get_spinchi_ladder(energies=np.linspace(0.,2.,400),q=[0.1,0.,0.],nk=40,delta=2e-2)
 ```
 
@@ -74,7 +74,7 @@ antiferromagnetic honeycomb lattice, the dispersion along the path is
 ```python
 g2 = geometry.honeycomb_lattice() # already two sublattices per cell
 h2 = g2.get_hamiltonian(has_spin=True)
-hmf2 = h2.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="antiferro")
+hmf2 = h2.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="antiferro",nk=60)
 qdisp = hmf2.get_qdos_iets(energies=np.linspace(0.,2.,250),qpath=["G","K","M"],nq=120,nk=60,delta=1e-2)
 ```
 
@@ -308,7 +308,7 @@ import numpy as np
 g = geometry.bichain() # two sites per cell, so Neel order fits in the cell
 h = g.get_hamiltonian()
 seed = h.copy() ; seed.add_antiferromagnetism(0.5) # symmetry-breaking seed
-hmf = h.get_mean_field_hamiltonian(U=3.0,nk=100,mf=seed,filling=0.5)
+hmf = h.get_mean_field_hamiltonian(U=3.0,nk=80,mf=seed,filling=0.5)
 N = len(g.r) # the response matrix is one entry per site
 V = 3.0*np.identity(N) # charge-channel interaction, in site space
 poles = hmf.get_rpa_kernel_poles(V=V,q=[0.1,0.,0.],

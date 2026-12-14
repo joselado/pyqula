@@ -129,11 +129,11 @@ def test_antiferromagnet_zero_is_the_casida_mode():
     h.add_kane_mele(0.15)
     h.add_antiferromagnetism(0.3)
     h.add_sublattice_imbalance(0.4)
+    nk = 6 # the mean field, the kernel and the TDHF share this mesh
     hmf = h.get_mean_field_hamiltonian(U=6.0, filling=0.5, mf="antiferro",
-                                       nk=8, tol=1e-10)
+                                       nk=nk, tol=1e-10)
     sz = hmf.get_vev("sz")
     assert abs(sz[0] + sz[1]) < 1e-8 and abs(sz[0]) > 0.5
-    nk = 6
     K = kc.spin_rpa_kernel(hmf, nk=nk, T=1e-3, channel="lowering")
     for q in (Q, np.array([0.03, 0.07, 0.])):
         p = magnon_matrix(hmf, Q=q, nk=nk)

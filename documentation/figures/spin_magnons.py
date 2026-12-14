@@ -4,7 +4,7 @@ import style
 g = geometry.bichain() # two sites per cell, so Neel order fits in the cell
 h = g.get_hamiltonian()
 seed = h.copy() ; seed.add_antiferromagnetism(0.5) # symmetry-breaking seed
-hmf = h.get_mean_field_hamiltonian(U=3.0,nk=100,mf=seed,filling=0.5)
+hmf = h.get_mean_field_hamiltonian(U=3.0,nk=80,mf=seed,filling=0.5)
 qs,ws,gammas = hmf.get_magnon_bands(nq=200,energies=np.linspace(0.01,3.,600),delta=2e-2,nk=80)
 sharp = np.abs(gammas) < 0.05 # sharp modes, the others are damped
 

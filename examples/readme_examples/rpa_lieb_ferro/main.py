@@ -5,7 +5,7 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 from pyqula import geometry ; import numpy as np
 g = geometry.lieb_ribbon(2) # Lieb lattice ribbon
 h = g.get_hamiltonian() # generate Hamiltonian
-h = h.get_mean_field_hamiltonian(U=3.,mf="antiferro",filling=0.5) # perform SCF
+h = h.get_mean_field_hamiltonian(U=3.,mf="antiferro",filling=0.5,nk=10) # perform SCF
 energies=np.linspace(.0,1.,400) # energies
 # RPA many-body spin spectral function
 (qs,es,chis) = h.get_qdos_iets(energies = energies,nq=100,nk=10,
