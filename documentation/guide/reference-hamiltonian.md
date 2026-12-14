@@ -816,8 +816,12 @@ and spin-polarized STM measure. See
 
 Optional arguments:
 
-- q=None, energies, delta, nk: as in `h.get_chi()`. With `q=None` each
+- q=None, energies, delta: as in `h.get_chi()`. With `q=None` each
   $\mathbf q$ is dressed and then averaged, which gives the local response
+- nk=None: the k-mesh. With `RPA=True` it is the one of the mean-field
+  calculation that gave `h`, and a different `nk` raises `ValueError`, since
+  the state is self-consistent only on that mesh. With `RPA=False`, or for an
+  `h` that does not come from a mean-field calculation, 60 as in `h.get_chi()`
 - RPA=True: dress the response with the RPA; `False` gives the bare one. An
   interaction between different sites is treated in the pair basis of
   `h.get_transverse_spinchi()`
@@ -837,9 +841,8 @@ the RPA with the Hubbard $U$ of a mean-field Hamiltonian. See
 
 Optional arguments:
 
-- q=None, energies, delta, nk, RPA=True, T=None, chi_prec=None: as in
-  `h.get_spinchi_ladder()`. For a superconductor `nk` is the k-mesh of the
-  mean-field calculation when it is not given
+- q=None, energies, delta, nk=None, RPA=True, T=None, chi_prec=None: as in
+  `h.get_spinchi_ladder()`
 
 Returns `(energies,chi)`, with `chi` one $3N\times3N$ matrix per frequency
 for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. With a
@@ -854,7 +857,9 @@ electrons held, $\chi_{ab}-\chi_{an}\chi_{nb}/\chi_{nn}$ (see
 [Spin response and magnons](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
 A Nambu Hamiltonian with an
 interaction between sites raises `NotImplementedError`, and so does a
-superconductor converged with `integration="triangle"` or `"kpm"`.
+superconductor whose mean-field calculation did not sum over every state of
+the k-mesh: `integration="triangle"` or `"kpm"`, or an ultracell with an
+energy cut.
 
 ## h.get_rpa_kernel_poles()
 Compute the poles of the RPA kernel $1-V(\mathbf q)\chi(\mathbf q,\omega)$,
@@ -890,8 +895,7 @@ Optional arguments:
   for density-density or exchange interactions between different sites.
   `"tdhf"` solves the time-dependent Hartree-Fock (electron-hole pair)
   eigenvalue problem; it needs no frequency grid, has an exact Goldstone
-  mode, and needs a gapped state converged on the same `nk` (or
-  `metal=True`)
+  mode, and needs a gapped state (or `metal=True`)
 - qpath=None: the q-path, the default path of the geometry, a list of
   high-symmetry labels, or a list of vectors in reduced coordinates
 - nq=None: with a list of vectors, the number of points of the path through
@@ -902,9 +906,9 @@ Optional arguments:
 - T=None: for `method="rpa"` and `"pair"`, the temperature of the
   occupations, by default the temperature of the mean-field calculation that
   gave `h`, as in `h.get_spinchi_ladder()`
-- nk, n, V: for `method="tdhf"`, the k-mesh (the same as in the
-  mean-field calculation), the number of branches per q-point, and an
-  interaction instead of `h.V`
+- nk, n, V: for `method="tdhf"`, the k-mesh (by default the one of the
+  mean-field calculation, and a different one raises `ValueError`), the
+  number of branches per q-point, and an interaction instead of `h.V`
 - channel="acoustic": for `method="tdhf"` and `"pair"`, and for `"rpa"`
   with an interaction between sites, the spin-flip channel. `"acoustic"`
   has the Goldstone mode, `"exchange"` is the other one, with the gapped
@@ -931,7 +935,9 @@ states, and gives the full spin- and site-resolved $\chi(\omega)$.
 Optional arguments:
 
 - W=None: the interaction, by default the one of the mean-field calculation
-- q=None, energies, delta, nk: as in `h.get_chi()`
+- q=None, energies, delta: as in `h.get_chi()`
+- nk=None: the k-mesh, by default the one of the mean-field calculation that
+  gave `h`, and 20 for any other `h`. A different `nk` raises `ValueError`
 - T=None: temperature of the occupations, by default the temperature of the
   mean-field calculation that gave `h`, so that the Goldstone mode stays at
   zero energy, and a step ($T=0$) for any other `h`
@@ -958,12 +964,13 @@ magnon at $Q=0$, as required by the Goldstone theorem without spin-orbit
 coupling. It is $\|Mv\|/\|v\|$, with $M$ the time-dependent Hartree-Fock
 matrix and $v$ a uniform rotation of all spins. It is proportional to the
 convergence error of the mean field, so check it before trusting a magnon
-dispersion. It also detects a mean field converged on a different `nk`.
+dispersion.
 
 Optional arguments:
 
-- nk=10, V=None, channel="acoustic": as in `h.get_magnon_energies()`, one
-  channel at a time, so `"both"` raises `ValueError`
+- nk=None, V=None, channel="acoustic": as in `h.get_magnon_energies()`, one
+  channel at a time, so `"both"` raises `ValueError`. `nk` is the k-mesh of
+  the mean-field calculation, and 10 for an `h` that does not come from one
 - relative=True: divide by the largest transition energy, to compare models
   with different bandwidths
 
@@ -971,7 +978,7 @@ Optional arguments:
 Return the Chern number of a group of magnon bands of time-dependent
 Hartree-Fock, from the Berry fluxes of the magnon states through the
 plaquettes of a mesh of $\mathbf Q$, with the sign of `h.get_chern()`. Call
-it on a two-dimensional magnetic mean-field state converged on the same `nk`.
+it on a two-dimensional magnetic mean-field state; the magnons take the k-mesh of the mean-field calculation.
 See [Spin susceptibility, RPA and magnons](spin-response.md#chern-number-of-a-magnon-band).
 
 Optional arguments:
@@ -985,7 +992,7 @@ Optional arguments:
 - tol=1e-6: the smallest overlap of the states at two neighboring points of
   the mesh that is accepted
 - full_output=False: return the record below instead of the number
-- nk=10, V=None, channel="acoustic", nv, nc, check_su2, metal: as in
+- nk=None, V=None, channel="acoustic", nv, nc, check_su2, metal: as in
   `h.get_magnon_energies()`, one channel at a time, so `"both"` raises
   `ValueError`
 - metric=None: the inner product of the overlaps, `None` (Euclidean) or
@@ -1033,8 +1040,9 @@ Optional arguments:
 - tol=1e-6: the smallest overlap of the states at two neighboring points of
   the mesh that is accepted
 - full_output=False: return the record below instead of the numbers
-- nk=10, V=None, channel="acoustic": as in `h.get_magnon_energies()`, one
-  channel at a time, so `"both"` raises `ValueError`
+- nk=None, V=None, channel="acoustic": as in `h.get_magnon_energies()`, one
+  channel at a time, so `"both"` raises `ValueError`. `nk` is the k-mesh of
+  the mean-field calculation, and 10 for an `h` that does not come from one
 
 Returns $\kappa_{xy}$, a float for one temperature and an array for a list.
 With `full_output=True` it returns a record with the fields `T`, `kappa`,
