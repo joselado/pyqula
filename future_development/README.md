@@ -223,7 +223,11 @@ already reached once.
 - [`guide_figures_followups.md`](guide_figures_followups.md): what running the guide snippets
   for the figures turned up. All closed.
 - [`user_guide_pedagogy.md`](user_guide_pedagogy.md): a plan for sketches, boxes and navigation
-  of the website. Nothing built, four decisions left to the maintainer.
+  of the website. Its topic distribution is superseded by the layout of 14 December 2026; the
+  sketches, the boxes and the missing topics are not built, four decisions left to the maintainer.
+- [`user_guide_structure.md`](user_guide_structure.md): what the layout of the guide of
+  14 December 2026 leaves open against the rules of section 5 of `documentation/VOICE.md`
+  (two public functions for one quantity, pages above the length check, optional moves).
 
 Related, living elsewhere for historical reasons:
 `documentation/gpu_porting_plan.md` (jax/GPU roadmap).

@@ -143,18 +143,11 @@ limits.
 
 ## 3. Topic distribution
 
-Settled on 14 December 2026 with a different nav, which is built. The
-maintainer picked four new tabs instead of the "Models" tab below: Magnetism
-(exchange, altermagnets, spin response and magnons), Correlated models
-(`pseudofermions.md`, now "Spinon mean field", and the split
-`kondo-lattice.md`, "Kondo and Anderson lattices"), Classical models
-(classical spins, Ising, lattice gas) and Running pyqula (parallelism, GPU,
-files, errors). Long-range modulations and structural relaxation went to
-Hamiltonians, defects in infinite systems to Spectra, and Methods keeps KPM
-and Wannierization. The files and the figure names did not change. Still
-open from this section: the moves inside pages (plasmons to
-`charge-response.md`, second-harmonic generation, the TMD model, the split of
-`topological-invariants.md`) and the new pages.
+Superseded on 14 December 2026. The maintainer locked the rules of section 5 of
+`documentation/VOICE.md` for the layout, and the guide was rebuilt on them the same day, with
+14 tabs in reading order, the new pages `magnons.md`, `mean-field-convergence.md` and
+`kondo-lattice.md`, and eleven section moves. What that layout leaves open is in
+`user_guide_structure.md`. The table below is kept as a record.
 
 Limits found in the build, which shape the proposal:
 
