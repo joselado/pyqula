@@ -23,7 +23,9 @@ density of states. With `h.get_ldos()` and `h.get_multildos()` each site
 $i$ gets the local part of this weight,
 $\textrm{Re}\,\Psi_n^*(i)\,(O\Psi_n)(i)$, and the sum over the sites gives
 back $O_n(\mathbf k)$. Operators can also be added and multiplied, and some of
-them depend on $\mathbf k$ or are not even linear, as we see below.
+them are not even linear, as we see below. An operator can also depend on
+$\mathbf k$, as the Berry curvature operator of
+[Quantum geometry](quantum-geometry.md#berry-curvature-operator).
 
 See the executed notebooks
 `jupyter-notebooks/functionalities/single_particle_hamiltonians/04_state_resolved_bands.ipynb`
@@ -370,53 +372,6 @@ See `examples/0d/valley_vortex_vacancy/main.py` and
 `examples/2d/valley_vortex/main.py` for runnable scripts of the vacancy
 vortex.
 
-## Berry curvature operator
-
-The Berry curvature operator is an example of an operator that depends on
-$\mathbf k$. It acts on an eigenstate as
-
-$$
-O\, |\Psi_n(\mathbf k)\rangle = \Omega(\mathbf k,\epsilon_n(\mathbf k))\, |\Psi_n(\mathbf k) \rangle ,
-$$
-
-where $\Omega(\mathbf k,\omega)$ is the Berry curvature at momentum
-$\mathbf k$, computed from the Green's function at the energy
-$\omega=\epsilon_n(\mathbf k)$ of the state, with a broadening `delta`
-(0.1 by default). It is obtained with `h.get_operator("berry")`, and it is
-defined only for two-dimensional Hamiltonians. With
-`h.get_bands(operator="berry")` you see which states of a Chern insulator
-carry the Berry curvature, usually the states close to the gap edge. The
-integral of the Berry curvature of the occupied states over the Brillouin
-zone is the Chern number (see
-[Topological invariants](topological-invariants.md)).
-
-![Bands of the Haldane model on the honeycomb lattice, colored by the Berry curvature of each state.](img/operators_berry.png#only-light)
-![Bands of the Haldane model on the honeycomb lattice, colored by the Berry curvature of each state.](img/operators_berry-dark.png#only-dark)
-
-Here we take the spinless honeycomb lattice with a Haldane coupling $0.1$,
-`h.add_haldane(0.1)`, a Chern insulator with Chern number $1$, and color its
-bands with `operator="berry"`. The Berry curvature is large only close to
-the gap edges at $K$ and $K'$, at energies $\pm0.45$, where it reaches
-$\pm13.5$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
-$K'$, which is why the Chern number is not zero, and the opposite sign in
-the two bands. The lower band, the occupied one, has the positive sign,
-the sign of the Chern number $+1$ that `h.get_chern()` gives.
-
-??? example "Code of this figure (documentation/figures/operators_berry.py)"
-
-    ```python
-    --8<-- "operators_berry.py"
-    ```
-
-The operator is linear once the energy is fixed. It is the matrix
-$B(\mathbf k,\omega)$ built from the Green's function at the energy $\omega$,
-and on an eigenstate $\omega$ is the energy of the state. So it also works
-with the methods that use the Green's function, such as
-`h.get_kdos_bands(operator="berry",mode="green")`. There $\omega$ is the
-energy of the Green's function. The result agrees with `mode="ED"` when the
-broadening `delta` is small: at `delta=0.01` the two agree within $0.1\%$ at
-the peak of a band.
-
 ## Inverse participation ratio operator
 
 All the operators above are linear, meaning that
@@ -526,8 +481,9 @@ helical edge states, and the sign changes with the sign of the coupling.
 With three separate calls the spin of one edge can be paired with the position
 of the other, and the product then takes both signs.
 
-The Berry curvature operator is linear at the energy of the level, so it is
-diagonalized in the same way. On the Kane-Mele model, every band is a Kramers
+The Berry curvature operator (see
+[Quantum geometry](quantum-geometry.md#berry-curvature-operator)) is linear
+at the energy of the level, so it is diagonalized in the same way. On the Kane-Mele model, every band is a Kramers
 doublet, and its two states get $+\Omega$ and $-\Omega$, the Berry curvature
 of each spin.
 

@@ -2,9 +2,9 @@
 
 The Berry curvature is only one part of the geometry of the Bloch states. In
 this page we compute the full quantum geometric tensor, whose other part is
-the quantum metric, and then we resolve the Berry curvature in energy. The
-Berry curvature resolved in real space is in
-[Topology in real space](real-space-topology.md).
+the quantum metric, and then we resolve the Berry curvature in energy and use
+it as an operator on the bands. The Berry curvature resolved in real space
+is in [Topology in real space](real-space-topology.md).
 
 ## Quantum geometric tensor
 
@@ -299,3 +299,51 @@ the value of `cs` at that energy, for the same `delta` and `dk`. See `examples/2
 `examples/2d/chern_density/main.py` and `examples/2d/berry_density_kmap/main.py`,
 and
 `jupyter-notebooks/functionalities/topological_characterization/03_frequency_resolved_topological_density.ipynb`.
+
+## Berry curvature operator
+
+The energy-resolved Berry curvature can also be used as an operator (see
+[Operators](operators.md)), and this operator depends on $\mathbf k$. It
+acts on an eigenstate as
+
+$$
+O\, |\Psi_n(\mathbf k)\rangle = \Omega(\mathbf k,\epsilon_n(\mathbf k))\, |\Psi_n(\mathbf k) \rangle ,
+$$
+
+where $\Omega(\mathbf k,\omega)$ is the Berry curvature at momentum
+$\mathbf k$, computed from the Green's function at the energy
+$\omega=\epsilon_n(\mathbf k)$ of the state, with a broadening `delta`
+(0.1 by default). It is obtained with `h.get_operator("berry")`, and it is
+defined only for two-dimensional Hamiltonians. With
+`h.get_bands(operator="berry")` you see which states of a Chern insulator
+carry the Berry curvature, usually the states close to the gap edge. The
+integral of the Berry curvature of the occupied states over the Brillouin
+zone is the Chern number (see
+[Topological invariants](topological-invariants.md)).
+
+![Bands of the Haldane model on the honeycomb lattice, colored by the Berry curvature of each state.](img/operators_berry.png#only-light)
+![Bands of the Haldane model on the honeycomb lattice, colored by the Berry curvature of each state.](img/operators_berry-dark.png#only-dark)
+
+Here we take the spinless honeycomb lattice with a Haldane coupling $0.1$,
+`h.add_haldane(0.1)`, a Chern insulator with Chern number $1$, and color its
+bands with `operator="berry"`. The Berry curvature is large only close to
+the gap edges at $K$ and $K'$, at energies $\pm0.45$, where it reaches
+$\pm13.5$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
+$K'$, which is why the Chern number is not zero, and the opposite sign in
+the two bands. The lower band, the occupied one, has the positive sign,
+the sign of the Chern number $+1$ that `h.get_chern()` gives.
+
+??? example "Code of this figure (documentation/figures/operators_berry.py)"
+
+    ```python
+    --8<-- "operators_berry.py"
+    ```
+
+The operator is linear once the energy is fixed. It is the matrix
+$B(\mathbf k,\omega)$ built from the Green's function at the energy $\omega$,
+and on an eigenstate $\omega$ is the energy of the state. So it also works
+with the methods that use the Green's function, such as
+`h.get_kdos_bands(operator="berry",mode="green")`. There $\omega$ is the
+energy of the Green's function. The result agrees with `mode="ED"` when the
+broadening `delta` is small: at `delta=0.01` the two agree within $0.1\%$ at
+the peak of a band.
