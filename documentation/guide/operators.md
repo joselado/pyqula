@@ -3,8 +3,6 @@
 An operator lets us ask a question about each eigenstate: which spin it has,
 where it is located, in which valley it is. In this page we see the
 operators that pyqula provides, their definition and their physical meaning.
-The electron and the hole projectors of a superconductor are in
-[Superconductivity](superconductivity.md#nambu-operators).
 
 All of them are obtained with `h.get_operator(name)`, and they are used
 through the `operator=` argument of `h.get_bands()`, `h.get_dos()`,
@@ -25,7 +23,9 @@ $\textrm{Re}\,\Psi_n^*(i)\,(O\Psi_n)(i)$, and the sum over the sites gives
 back $O_n(\mathbf k)$. Operators can also be added and multiplied, and some of
 them are not even linear, as we see below. An operator can also depend on
 $\mathbf k$, as the Berry curvature operator of
-[Quantum geometry](quantum-geometry.md#berry-curvature-operator).
+[Quantum geometry](quantum-geometry.md#berry-curvature-operator). The
+electron and the hole projectors of a superconductor are in
+[Superconductivity](superconductivity.md#nambu-operators).
 
 See the executed notebooks
 `jupyter-notebooks/functionalities/single_particle_hamiltonians/04_state_resolved_bands.ipynb`
@@ -480,12 +480,6 @@ at each edge the spin is locked to the direction of motion. These are the
 helical edge states, and the sign changes with the sign of the coupling.
 With three separate calls the spin of one edge can be paired with the position
 of the other, and the product then takes both signs.
-
-The Berry curvature operator (see
-[Quantum geometry](quantum-geometry.md#berry-curvature-operator)) is linear
-at the energy of the level, so it is diagonalized in the same way. On the Kane-Mele model, every band is a Kramers
-doublet, and its two states get $+\Omega$ and $-\Omega$, the Berry curvature
-of each spin.
 
 The IPR is not linear, so it cannot be diagonalized inside a level. Instead
 we rotate the level to its most localized basis, the one with the largest

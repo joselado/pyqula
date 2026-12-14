@@ -481,16 +481,11 @@ to the exchange vector.
     --8<-- "meanfield_triplet.py"
     ```
 
-See `examples/readme_examples/scf_SC_triplet/main.py` for this calculation
-with a plot, `examples/2d/meanfield_V1V2V3/main.py` for a charge density wave
-driven by $V_1$, $V_2$ and $V_3$ in a spinless system, and the notebook
-`05_full_wick_noncollinear_sc.ipynb` in the folder above.
-
-The d-vector of such a triplet state is computed with
-`h.get_dvector_non_unitarity()` (see
+The non-unitarity $\vec q$ of such a triplet state, the spin moment of its
+Cooper pairs, is computed with `h.get_dvector_non_unitarity()` (see
 [Superconductivity](superconductivity.md#spin-triplet-pairing-and-the-d-vector)).
 With a larger exchange field the ground state is a spin triplet whose
-non-unitarity $\vec q$ follows the magnetization:
+$\vec q$ follows the magnetization:
 
 ```python
 from pyqula import geometry
@@ -502,3 +497,10 @@ h.setup_nambu_spinor() # initialize the Nambu basis
 h = h.get_mean_field_hamiltonian(V1=-1.5,filling=0.3,mf="random",nk=30)
 q = h.get_dvector_non_unitarity(nk=30) # antiparallel to +z, as is h.get_magnetization()
 ```
+
+See `examples/readme_examples/scf_SC_triplet/main.py` for the triplet
+superconductor with $V_1=-1.5$ and the exchange field 1, its electron
+spectral function and its $\vec q$, with a plot,
+`examples/2d/meanfield_V1V2V3/main.py` for a charge density wave driven by
+$V_1$, $V_2$ and $V_3$ in a spinless system, and the notebook
+`05_full_wick_noncollinear_sc.ipynb` in the folder above.

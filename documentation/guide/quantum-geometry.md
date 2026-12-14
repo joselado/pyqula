@@ -302,9 +302,9 @@ and
 
 ## Berry curvature operator
 
-The energy-resolved Berry curvature can also be used as an operator (see
-[Operators](operators.md)), and this operator depends on $\mathbf k$. It
-acts on an eigenstate as
+The Berry curvature of each state can also be used as an operator (see
+[Operators](operators.md)). Like $\Xi$, it is built from the Green's function
+at one energy, and it depends on $\mathbf k$. It acts on an eigenstate as
 
 $$
 O\, |\Psi_n(\mathbf k)\rangle = \Omega(\mathbf k,\epsilon_n(\mathbf k))\, |\Psi_n(\mathbf k) \rangle ,
@@ -347,3 +347,9 @@ with the methods that use the Green's function, such as
 energy of the Green's function. The result agrees with `mode="ED"` when the
 broadening `delta` is small: at `delta=0.01` the two agree within $0.1\%$ at
 the peak of a band.
+
+Inside a degenerate level the operator is diagonalized as in
+[Operators on degenerate states](operators.md#operators-on-degenerate-states),
+since it is linear at the energy of the level. On the Kane-Mele model every
+band is a Kramers doublet, and its two states get $+\Omega$ and $-\Omega$,
+the Berry curvature of each spin.
