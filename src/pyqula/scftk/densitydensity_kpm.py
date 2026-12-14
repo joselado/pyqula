@@ -314,6 +314,49 @@ def _record_kpm_charge(scf, h, fermi, filling, T=None, engine="kpm"):
     check_charge(scf, "kpm_nambu" if nambu else "charge")
 
 
+def filled_levels_energy(h, filling, T=0.):
+    """The band energy per unit cell of the dense KPM loop at a held
+    filling, in the energies of h, with the rule of the exact engine
+    (densitydensity.densitydensity): the levels of h on its k-mesh below
+    mu_T, measured from mu_T, plus mu_T times the charge, filling times
+    the number of states. mu_T is the Fermi level that holds that charge
+    on these levels with the Fermi-Dirac weight at T
+    (spectrum.get_fermi_energy_T with fractional=True, the search of the
+    exact engine), so the two engines read one energy at every T.
+
+    T is the temperature of the loop. It only sets mu_T: the sum is a step
+    at mu_T, as in the exact engine. At T=0 mu_T is the level that holds
+    the fraction of the charge (filling.get_fermi_energy), and the energy
+    is that of the levels filled from the lowest one to the charge, the
+    last one in part; a small T gives the same number, since a level at
+    mu_T adds nothing on either side of the step.
+
+    The Hamiltonian the loop returns is shifted to the Fermi level of the
+    KPM count. A degenerate level at the Fermi energy sits where the
+    kernel gives it its occupation, within the kernel width of zero and
+    not at zero unless it is half filled, so the sum of the levels below
+    zero counted it as full or as empty. On a 66-state honeycomb flake
+    with 2.5 electrons in a fourfold level the energy was 2.2e-2 too low
+    at npol=200 and 1.1e-2 at npol=400, the level sitting 1.5e-2 and
+    7.6e-3 below zero, and it is now within 1.2e-5 of the mean-field
+    energy of the same field. With both Fermi levels in a gap the two
+    sums are the same number.
+
+    The trace of H with the KPM density matrix, the energy of the sparse
+    loop (get_band_energy_kpm), has no such error either, but it is the
+    energy of the occupations smeared by the kernel, 4.2e-3 and 2.7e-4
+    above on that state and 5.3e-3 above at npol=200 in a state with a
+    gap of 0.22, and the dense loop diagonalizes for its energy anyway."""
+    from ..spectrum import eigenvalues, get_fermi_energy_T
+    from ..filling import get_fermi_energy
+    es = eigenvalues(h, nk=h.nk, notime=True) # the whole mesh
+    T = 0. if T is None else abs(T)
+    if T>0.: mu = get_fermi_energy_T(es, filling, T=T, fractional=True)
+    else: mu = get_fermi_energy(es, filling, fractional=True) # its limit
+    norb = h.intra.shape[0]
+    return np.sum(es[es<mu] - mu)*norb/len(es) + mu*norb*filling
+
+
 @chemical_potential_names
 @mean_field_names
 def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
@@ -393,6 +436,9 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
         etot = get_band_energy_kpm(h, nk=h.nk, scale=scale, npol=npol,
                 ne=ne, cores=cores, T=0., kpm_prec=kpm_prec,
                 radius=kpm_radius)
+    elif mu is None and not h.has_eh: # a held filling: the levels below
+        # the Fermi level of the charge at T, as the exact engine
+        etot = filled_levels_energy(h, filling, T=kwargs.get("T",1e-7))
     else:
         etot = h.get_total_energy(nk=h.nk)
     # electron_dimension, not h.intra.shape[0] -- see the identical
@@ -482,8 +528,24 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     a finite temperature and slowly in a metal at zero temperature. Its
     total energy is Tr(H rho) from the KPM density matrix rather than the
     sum of the diagonalized occupied levels, which it reaches as npol
-    grows, and Vr on a finite system needs an explicit rcut
-    (future_development/sparse_kpm_mean_field.md)."""
+    grows (5.3e-3 above it at npol=200 and 6.7e-5 at npol=800 in a state
+    with a gap of 0.22 on a 66-state flake, while the dense engine
+    diagonalizes once at the end and reads the energy as the exact
+    engine does, filled_levels_energy), and Vr on a finite system needs
+    an explicit rcut (future_development/sparse_kpm_mean_field.md).
+
+    A level that is degenerate at the Fermi energy limits the loop in two
+    ways, measured on a 66-state flake with a fourfold level there
+    (future_development/sparse_kpm_mean_field.md). A splitting below the
+    kernel width, pi scale/(2 npol), is smeared out: at npol=200 the
+    width is 0.049, and the loop loses a moment whose level splitting is
+    0.048 and ends 7.7e-3 above the state that has it, while npol=800
+    converges on that state. And with a narrow kernel the Fermi level,
+    which is one iteration old, can cycle with the charge: at npol=800
+    and mix=0.2 there the density matrix holds 14.04 electrons for 16.5,
+    and the loop raises. mix=0.1 holds the charge, but from a guess with
+    the symmetries of the flake the loop then stays 1.2e-3 per site from
+    rest over 1000 iterations and raises as well."""
     from .densitydensity import (obj2geometryarray, reject_legacy_kwargs,
             reject_spinless_U)
     kwargs = reject_legacy_kwargs(kwargs) # the same refusals as Vinteraction

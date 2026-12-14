@@ -18,6 +18,19 @@ sums up what it repaired, decided and left.
 1. (was part of item 4) The KPM mean field has a second fixed point, held by the
    Chebyshev broadening. On the 66-state honeycomb flake at 16 electrons its energy is
    -25.340, against -25.451 for the exact engine. `sparse_kpm_mean_field.md`, item 4.
+   Diagnosed on 14 December 2026: the two numbers are two stationary points of the
+   mean-field energy that both engines hold, the symmetric state and the state that
+   breaks the symmetry of the flake. The dense KPM energy also had a readout error at a
+   partly filled degenerate level, 1.1e-2 at 16.5 electrons, repaired in 8230b109. Three
+   things are left, all with a degenerate level at the Fermi energy. (a) The Fermi level
+   of the KPM loop is one iteration old, and with a narrow kernel it cycles with the
+   charge: at `npol=800` and `mix=0.2` on the flake the density matrix holds 14.04
+   electrons for 16.5 and the loop raises. (b) The Hamiltonian the KPM loop returns is at
+   the Fermi level of the KPM count, so the readouts fill the level: 18 electrons for
+   16.5. (c) At `npol=200` the loop loses the moment of the broken state at 16.5
+   electrons, whose level splitting is the kernel width, and ends 7.7e-3 above it; this
+   is the resolution rule of the guide. `sparse_kpm_mean_field.md`, "The second fixed
+   point of the flake, diagnosed on 14 December 2026".
 2. (was item 5) The qtci LDOS with an operator takes 20% to 44% more points, and the
    error this buys is not measured. The DOS weights that vanish up to rounding (sz
    without magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
@@ -61,8 +74,18 @@ sums up what it repaired, decided and left.
    residual of 5e-6 per matrix entry (6.6e-4 per site), with or without a fractional
    charge. Since the convergence contract of 1 December it holds 16.5 electrons exactly
    and ends in the raise of a loop held by its field, 3.8e-4 per site after 1000
-   iterations. Why the field stalls is still open. `sparse_kpm_mean_field.md`, "Item 15
-   and a loop at T=0 under the convergence contract, 1 December 2026".
+   iterations. `sparse_kpm_mean_field.md`, "Item 15 and a loop at T=0 under the
+   convergence contract, 1 December 2026". Explained on 14 December 2026, nothing built:
+   it is slow and not stalled. The numbers are those of a loop that has left the
+   symmetric state of the flake, and the state below it is reached along a soft mode
+   that contracts by 0.9977 per iteration at filling 0.25 and 0.9944 at 16/66 at mix=0.2. From a start that breaks
+   the symmetries `tol=1e-6` takes 3353 and 1445 iterations at mix=0.2, and 629 and 208
+   at mix=1.0. From the guess of the record the loop of 9841460e stays on the symmetric
+   state instead, and converges there in 172 and 150 iterations. Nothing protects that
+   state: the exact loop does not give the levels of a multiplet one occupation, and the
+   same map iterated with a plain diagonalization leaves it within 250 iterations. Why
+   the loop of 9841460e stays where the loop of 1 December left was not found. `sparse_kpm_mean_field.md`, "The second fixed point of the
+   flake, diagnosed on 14 December 2026".
 
 ## Checks never run
 

@@ -123,31 +123,72 @@ def test_get_dm_kpm_matches_full_dm_for_bdg_hamiltonian():
 # spinspin.py's copy of the same pattern was fixed for.
 
 
-def test_get_total_energy_kpm_matches_exact_diagonalization():
-    """get_total_energy_kpm (the sum of occupied eigenvalues, obtained by
-    integrating the KPM-reconstructed density of states up to the Fermi
-    energy instead of diagonalizing -- see its own docstring) must
-    reproduce spectrum.total_energy's exact-diagonalization result on a
-    frozen Hamiltonian, isolating this from any SCF convergence-path
-    sensitivity. Uses a non-trivial (asymmetric, non-particle-hole-
-    symmetric) Hamiltonian -- a random exchange field plus sublattice
-    imbalance -- so this cannot pass by accident via some cancellation
-    specific to a clean/symmetric spectrum."""
-    from pyqula import spectrum
-    g = geometry.honeycomb_lattice().get_supercell(3)
-    h = g.get_hamiltonian(has_spin=True)
+def test_kpm_total_energy_is_the_energy_of_the_kpm_density_matrix():
+    """get_total_energy_kpm is Tr(H rho) of the KPM density matrix, read
+    from the trace moments with the occupation coefficients of the density
+    matrix, so a level at the Fermi energy, which the kernel fills in
+    part, adds its occupation times its energy: nothing once H is shifted
+    to the Fermi level. Open 6-site chain with 2.5 electrons, so the level
+    -0.44504 is half filled. An energy grid cut at the Fermi level kept
+    the lower half of the broadened peak of that level and gave -7.9e-3 at
+    npol=200, falling as 1/npol; Tr(H rho) is 2.4e-6 off. The second
+    route is get_band_energy_kpm, which contracts the density matrix with
+    the hoppings, here and on a spinful honeycomb cell on a k-mesh with
+    its Fermi level in a band"""
+    from pyqula.kpmtk.densitymatrix_kpm import get_band_energy_kpm
+    g = geometry.chain().get_supercell(6)
+    g.set_finite()
+    h = g.get_hamiltonian(has_spin=False)
+    filling, npol = 2.5/6, 200
+    mu = get_fermi4filling_kpm(h, filling, nk=1, npol=npol)
+    es = np.linalg.eigvalsh(h.get_hk_gen()([0., 0., 0.]))
+    assert abs(es[2] - mu) < 1e-6 # the Fermi level is on the third level
+    h.shift_fermi(-mu)
+    exact = np.sum(es[:2] - mu) # the level at mu adds nothing
+    etot = get_total_energy_kpm(h, fermi=0.0, nk=1, npol=npol)
+    assert abs(etot - exact) < 2e-5, (etot, exact)
+    assert abs(etot - get_band_energy_kpm(h, nk=1, npol=npol)) < 1e-12
+
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_sublattice_imbalance(0.3)
     h.add_exchange([0.1, 0.05, 0.2])
+    h.shift_fermi(0.7)
+    etot = get_total_energy_kpm(h, fermi=0.0, nk=4, npol=100)
+    assert abs(etot - get_band_energy_kpm(h, nk=4, npol=100)) < 1e-12
 
-    nk = 6
-    fermi = h.get_fermi4filling(0.3, nk=nk)
-    h.shift_fermi(-fermi)  # get_total_energy_kpm/spectrum.total_energy both
-                           # assume the Fermi energy is already at 0
 
-    etot_ed = spectrum.total_energy(h, nk=nk)
-    etot_kpm = get_total_energy_kpm(h, fermi=0.0, nk=nk, npol=500)
-    reldiff = abs(etot_ed - etot_kpm)/abs(etot_ed)
-    assert reldiff < 1e-2, (etot_ed, etot_kpm, reldiff)
+def test_kpm_loop_energy_fills_a_degenerate_level_to_its_charge():
+    """The energy of the dense KPM loop at a held filling is that of the
+    levels filled to the charge, the last one in part. A 6-site ring has
+    the levels -2, -1, -1, 1, 1, 2, so 2.5 electrons put 1.5 in the
+    degenerate level -1, and without interaction the energy is
+    -2 - 1.5 = -3.5. The loop returns the Hamiltonian at the Fermi level of
+    the KPM count, where the kernel holds that level 1.7e-2 below zero to
+    fill it to three quarters, and the sum of the levels below zero
+    counted it as full: -3.5085, 8.5e-3 too low at npol=200 and half of
+    that at npol=400. V1=1e-6 keeps the loop and its double counting in
+    the call and moves the energy by 5e-7.
+
+    At a temperature the exact engine sums the levels below the Fermi
+    level that holds the charge at that temperature, and the KPM loop
+    reads the same energy: at T=0.3 that level is 0.33 above the
+    degenerate one and the energy is -3.666, not the -3.5 of the levels
+    filled at zero temperature"""
+    from pyqula import meanfield
+    def ring():
+        return geometry.chain().get_supercell(6).get_hamiltonian(
+                has_spin=False)
+    kw = dict(V1=1e-6, filling=2.5/6, nk=1, verbose=0, write=False,
+            mf={(0, 0, 0): np.zeros((6, 6), dtype=np.complex128)},
+            load_mf=False)
+    scf = meanfield.Vinteraction_kpm(ring(), npol=200, **kw)
+    assert scf.converged
+    assert abs(scf.total_energy - (-3.5)) < 1e-5, scf.total_energy
+    hot = meanfield.Vinteraction_kpm(ring(), npol=200, T=0.3, **kw)
+    exact = meanfield.Vinteraction(ring(), T=0.3, **kw)
+    assert hot.converged and exact.converged
+    assert abs(hot.total_energy - exact.total_energy) < 1e-4
+    assert abs(exact.total_energy - (-3.5)) > 0.1 # T moves the energy
 
 
 def test_get_total_energy_kpm_rejects_nambu():

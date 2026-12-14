@@ -45,7 +45,6 @@ from scipy.special import expit
 
 from .. import parallel
 from .bandwidth import estimate_bandwidth
-from .momenttoprofile import generate_profile
 from .kernels import jackson_kernel
 
 # Shared defaults for the KPM SCF's tuning knobs. scftk/
@@ -229,7 +228,7 @@ def _numba_threads(cores):
 
 
 # The occupied window of the density matrix and the cumulative density of
-# states of the Fermi count and of the energy stop at -+_WINDOW*scale,
+# states of the Fermi count stop at -+_WINDOW*scale,
 # where the Chebyshev weight 1/sqrt(1-x^2) becomes singular, so a state
 # between _WINDOW*scale and scale is never integrated. The estimated scale
 # is 1.1 times the Gershgorin bound and always leaves that margin; a scale
@@ -667,16 +666,6 @@ def get_dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
     return dm
 
 
-def _cumulative_trapz(y, x):
-    """cumulative_trapz(y,x)[k] = trapezoidal integral of y from x[0] to
-    x[k] (a small local helper so this module doesn't depend on scipy's
-    cumulative_trapezoid, whose name/availability has moved across scipy
-    versions)."""
-    dx = np.diff(x)
-    avg = (y[1:]+y[:-1])/2.
-    return np.concatenate([[0.], np.cumsum(avg*dx)])
-
-
 def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None):
     """The scale of the expansion and the first 2*npol Chebyshev moments of
     the density of states of H(k), averaged over the orbitals and the
@@ -711,32 +700,6 @@ def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None):
     _check_scale_covers_spectrum([mumax], scale, given, kpm_prec=kpm_prec)
     _check_scale_margin(ms, scale, given)
     return scale, np.mean(musk, axis=0).real # k-average of the moments
-
-
-def _dos_profile(mus, ne):
-    """The Jackson-kernel density of states per orbital of the moments mus,
-    on the reduced-energy grid xs ([-0.99,0.99], ne points): returns
-    (xs, ys)"""
-    xs = np.linspace(-1.0, 1.0, ne, endpoint=True)*_WINDOW  # reduced energies
-    ys = generate_profile(mus, xs, kernel="jackson").real
-    return xs, ys
-
-
-def _kpm_dos_moments(h, nk, scale, npol, ne, cores, kpm_prec=None,
-        radius=None):
-    """Shared per-k Bloch-KPM engine for get_fermi4filling_kpm and
-    get_total_energy_kpm: the k-averaged trace moments of _kpm_trace,
-    reconstructed on the standard reduced-energy grid via the Jackson
-    kernel. Returns (scale, xs, ys): xs the reduced-energy grid
-    ([-0.99,0.99]), ys the (real-valued) reconstructed DOS profile on it --
-    ready for either a cumulative-integral inversion (Fermi search) or an
-    energy integral (total energy) downstream, so the two functions that
-    use this can never silently disagree about what "the DOS" means."""
-    if ne is None: ne = npol*4
-    scale, mus = _kpm_trace(h, nk, scale, npol, cores, kpm_prec=kpm_prec,
-            radius=radius)
-    xs, ys = _dos_profile(mus, ne)
-    return scale, xs, ys
 
 
 def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
@@ -891,69 +854,66 @@ class LaggedFermi:
 
 def get_total_energy_kpm(h, fermi=0.0, nk=DEFAULT_NK, scale=None,
         npol=DEFAULT_NPOL, ne=None, cores=None, kpm_prec=None, radius=None):
-    """KPM analogue of spectrum.total_energy's exact-diagonalization path
-    (its nbands=None default, which VJinteraction's integration="kpm"
-    branch used to call unconditionally for its post-convergence total
-    energy -- scftk/spinspin.py -- forcing a dense
-    diagonalization there despite everything else in that branch staying
-    diagonalization-free): the k-averaged sum of occupied eigenvalues of h
-    (those below `fermi`), obtained by integrating E*rho(E) up to `fermi`
-    instead of diagonalizing anything.
+    """The band energy of the KPM density matrix of h at the Fermi level
+    fermi, Tr(H rho) per unit cell and averaged over the k-mesh, without a
+    diagonalization: the KPM counterpart of the sum of the occupied
+    eigenvalues of spectrum.total_energy, extensive (summed over the
+    orbitals). The dense KPM route of VJinteraction (scftk/spinspin.py)
+    takes its final energy from it.
 
-    Reuses get_fermi4filling_kpm's exact machinery (_kpm_dos_moments: the
-    same k-averaged, Jackson-kernel-reconstructed per-orbital density of
-    states) so the two functions can never silently disagree about what
-    "the DOS" means, and renormalizes it the same way
-    get_fermi4filling_kpm does -- dividing by its own cumulative integral's
-    endpoint, since a finite-npol/ne reconstruction is not exactly
-    normalized to one state per orbital -- before integrating, so the
-    energy is internally self-consistent with whatever Fermi energy was
-    located via that function on the same h.
+    rho is the Jackson-damped step of the density matrix and of the Fermi
+    count, sum_n g_n c_n T_n(H/scale) with the c_n of
+    _occupation_coefficients at fermi/scale, so the energy needs only the
+    trace moments mu_n = (1/N) Tr T_n(H/scale) that the Fermi search
+    already uses: since x T_n = (T_{n+1} + T_{|n-1|})/2,
 
-    E*rho(E) is integrated over the reduced-energy grid up to fermi/scale
-    (a plain grid-resolution truncation, not an interpolated boundary --
-    consistent with how the rest of this module treats a finite ne grid,
-    e.g. get_fermi4filling_kpm's own np.interp-based inversion), then
-    rescaled: rho_E(E) = rho_x(x)/scale (x=E/scale, so dE=scale*dx), and
-    the result is multiplied by norb since _kpm_dos_moments' profile is
-    normalized per orbital (one state per orbital across the whole
-    window) while this returns the EXTENSIVE total (summed over all norb
-    orbitals), matching spectrum.total_energy's own per-k
-    sum-of-eigenvalues convention (not an average over orbitals).
+        E = N scale sum_n g_n c_n (mu_{n+1} + mu_{|n-1|})/2
 
-    For BdG/Nambu Hamiltonians, raises NotImplementedError rather than
-    silently reusing get_fermi4filling_kpm's electron-only-spectrum
-    workaround: that approximation is defensible for LOCATING a Fermi
-    level (an already fuzzy concept for a superconductor's own BdG
-    spectrum), but silently reusing it here would return the energy of the
-    wrong (unpaired, non-superconducting) electron-only sector instead of
-    the actual BdG spectrum's -- worth raising loudly rather than silently
-    approximating twice over. VJinteraction's integration="kpm" path
-    already excludes Nambu Hamiltonians entirely (see
-    _run_anisotropic_scf's docstring), so this restriction is not new
-    relative to what's already reachable.
+    which takes one moment beyond the 2*npol of the density matrix. This
+    is the energy of get_band_energy_kpm at T=0, which contracts the
+    density matrix with the hoppings instead, to rounding, and the energy,
+    the density matrix and the count are one expansion. A level at the
+    Fermi energy that the kernel fills in part then adds its occupation
+    times its energy, so in a Hamiltonian shifted to its Fermi level it
+    adds nothing. It is the energy of the occupations that the kernel
+    smears, so it lies above the sum of the occupied levels: by 5.3e-3,
+    5.6e-4 and 6.7e-5 at npol=200, 400 and 800 in a mean-field state of a
+    66-state honeycomb flake with a gap of 0.22 and an energy of -25.45
+    (the energy of get_band_energy_kpm there). With a
+    truncated recursion (radius) the two routes are no longer one
+    expansion and differ by the truncation. On an open 400-site chain at
+    half filling (spinless, nk=1, fermi=0, npol=100, radius=8) they
+    differ by 0.22 without a potential, a metal, with this one 2.6e-3
+    from its untruncated value, and by 8.7e-4 with a potential of 0.8
+    that alternates from site to site, with this one 6.6e-5 from it.
 
-    Verified against spectrum.total_energy on a frozen (non-SCF) 18-site
-    honeycomb Hamiltonian with a random exchange field and sublattice
-    imbalance (nk=6, npol=500): agreed to ~0.1% relative -- see
-    tests/scf/test_densitydensity_kpm.py."""
+    Before, this integrated E times the density of states rebuilt on an
+    energy grid, with a sharp cut at the Fermi level and a
+    renormalization by the integral over the grid. The cut split the
+    broadened peak of a level at the Fermi energy and kept the half below
+    it, an error of about minus the kernel width over sqrt(2 pi) per state
+    of that level, falling only as 1/npol: -7.9e-3 on an open 6-site chain
+    with a half-filled level at npol=200, against 2.4e-6 now. ne, the
+    number of points of that grid, no longer enters.
+
+    A Nambu Hamiltonian is refused: its energy is not the trace over the
+    negative levels alone (see get_band_energy_kpm, which takes it)."""
     if h.has_eh:
-        raise NotImplementedError("get_total_energy_kpm does not support "
-                "BdG/Nambu Hamiltonians -- see its own docstring for why "
-                "reusing get_fermi4filling_kpm's electron-only-spectrum "
-                "workaround here specifically would silently return the "
-                "wrong sector's energy rather than just being approximate")
+        raise NotImplementedError("get_total_energy_kpm takes a "
+                "Hamiltonian without Nambu, since it reads the energy from "
+                "the trace moments alone; get_band_energy_kpm gives the "
+                "band energy of a Nambu Hamiltonian")
     norb = h.intra.shape[0]
-    scale, xs, ys = _kpm_dos_moments(h, nk, scale, npol, ne, cores,
+    n_moments = 2*npol # those of the density matrix, see _kpm_pair_values
+    # the moments 0 to 2*npol: the recursion gives them in pairs, and a
+    # moment does not depend on how many follow it
+    scale, mus = _kpm_trace(h, nk, scale, npol + 1, cores,
             kpm_prec=kpm_prec, radius=radius)
-    cdf = _cumulative_trapz(ys, xs)
-    cdf = np.maximum.accumulate(cdf)  # enforce monotonicity, see get_fermi4filling_kpm
-    norm = cdf[-1]  # same renormalization get_fermi4filling_kpm applies
-    x_fermi = fermi/scale
-    mask = xs <= x_fermi
-    if not np.any(mask): return 0.0  # nothing occupied in the sampled window
-    integral = np.trapezoid((xs*ys)[mask], x=xs[mask])
-    return norb*scale/norm*integral
+    cint = jackson_kernel(np.ones(n_moments))*_occupation_coefficients(
+            n_moments, fermi/scale, 0.)
+    n = np.arange(n_moments)
+    xmus = (mus[n + 1] + mus[np.abs(n - 1)])/2. # the moments of x T_n
+    return norb*scale*np.sum(cint*xmus)
 
 
 def get_band_energy_kpm(h, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
