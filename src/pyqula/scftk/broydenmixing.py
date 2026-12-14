@@ -50,9 +50,10 @@
 #
 # The counts below were measured before the sign of the unpredicted step
 # was repaired (bug audit 12, finding 49). The repair left the counts of the
-# periodic systems identical, since there the warm-up does the work, and
-# made the multisecant phase converge where it stalled before (a 0D chain
-# took 66 and 71 evaluations instead of 119 and 93).
+# periodic systems identical, since there the warm-up does the work, made
+# the multisecant phase converge on random contractions where it stalled
+# before (about 70 evaluations instead of 3000 without converging), and
+# made a 0D chain faster (66 and 71 iterations instead of 119 and 93).
 #
 # The warm-up is where most of the cost goes, so its mixing factor sets the
 # price. Counting density-matrix evaluations (numpy engine, maxerror=1e-6
