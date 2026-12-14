@@ -300,11 +300,10 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
     else: 
         h.geometry = dummy_geometry(h) # dummy geometry
     if not skip_win: # do not skip reading wannier.win
-      if len(h.geometry.r)!=len(h.intra): 
-        print("Dimensions do not match",len(g.r),len(h.intra))
-        print(h.geometry.r)
-      raise ValueError("the geometry read from wannier.win has a different "
-              "number of sites than the Hamiltonian read from the hr file")
+      if len(h.geometry.r)!=len(h.intra):
+        raise ValueError("the geometry read from wannier.win has "
+              +str(len(h.geometry.r))+" sites and the Hamiltonian read from "
+              +"the hr file has "+str(len(h.intra))+" orbitals")
     h.dimensionality = dim 
     if path is not None: 
         os.chdir(inipath) # go back
