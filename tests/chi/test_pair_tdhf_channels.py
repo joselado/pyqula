@@ -13,16 +13,16 @@ channel. Since 1 December 2026 both routes take "acoustic" (the default),
 The two routes share no code below the Hamiltonian: a frequency scan for
 the zeros of 1 + K chi0 against a Casida eigenproblem. They are compared
 on the lowest modes of each channel, below the continuum, on the Lieb
-ferrimagnet of tests/magnon/test_spin_flip_channels.py and on the saturated
-Hubbard chain, both polarized up. The Goldstone zero of TDHF is
+ferrimagnet of tests/magnon/test_spin_flip_channels.py and on a saturated
+ferromagnetic chain, both polarized up. The Goldstone zero of TDHF is
 found by the scan at about the broadening, see pair_rpa_poles.
 
 The names refer to positive frequencies. At negative frequency a sector
-has minus the energies of the other channel, so a grid that goes below
-zero is used only for the saturated ferromagnet, whose exchange channel is
-empty. Its magnon at q=1/4 is at -0.392 in both routes: at half filling the
-saturated state is not the mean-field ground state of the chain, and the
-negative energy says so.
+has minus the energies of the other channel, so the scans use grids that
+start at zero. This needs states whose magnons are all at positive
+energy, so both magnets are stable: the Hubbard chain at half filling
+alone is not, since its saturated state has a magnon at -0.39 at q=1/4,
+and the ferromagnetic exchange of the chain below makes it stable.
 """
 import functools
 import numpy as np
@@ -70,12 +70,18 @@ def _lieb(polarization):
 
 @functools.lru_cache(maxsize=None)
 def _ferromagnet(polarization):
-    """The saturated Hubbard chain of tests/magnon/test_goldstone.py"""
+    """A saturated ferromagnetic chain at half filling, U=10 and a
+    ferromagnetic exchange J1=-1 between first neighbors: the majority
+    band is full and the minority one empty, so it is an insulator with no
+    minority electron. Without J1 the saturated state is not stable, the
+    superexchange 4t^2/U of the Hubbard chain is antiferromagnetic. With
+    J1 the TDHF magnon at nk=6 is at zero at q=0, the Goldstone mode, and
+    positive on the whole path, 0.598 at q=1/4 and 1.128 at q=1/2"""
     h = geometry.chain().get_hamiltonian()
     mf = h.copy()
     mf.add_exchange([0., 0., 3.0])
-    h = h.get_mean_field_hamiltonian(U=10.0, filling=0.5, mf=mf, nk=NK,
-                                     tol=1e-10)
+    h = h.get_mean_field_hamiltonian(U=10.0, J1=-1.0, filling=0.5, mf=mf,
+                                     nk=NK, tol=1e-10)
     return _polarized(h, polarization)
 
 
@@ -110,6 +116,17 @@ def test_the_routes_agree_on_a_ferrimagnet(polarization, q, channel):
     h = _lieb(polarization)
     n = LIEB_MODES[channel]
     _agree(_pair(h, q, channel, n), _tdhf(h, q, channel, n))
+
+
+def test_the_routes_agree_on_a_ferromagnet():
+    """The acoustic magnon at q=1/4, the one magnon of the saturated
+    state below the continuum, with the Fock rung of the exchange between
+    neighbors in both routes"""
+    h = _ferromagnet("up")
+    q = [0.25, 0., 0.]
+    tdhf = _tdhf(h, q, "acoustic", 1)
+    assert tdhf[0] > 0.1 # a stable ferromagnet
+    _agree(_pair(h, q, "acoustic", 1), tdhf)
 
 
 @pytest.mark.parametrize("polarization", ["up"])
