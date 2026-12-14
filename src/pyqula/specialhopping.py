@@ -354,6 +354,11 @@ def distance_cut_interaction(g,Vr,rcut=None,name="Vr",onsite=True):
     lattice. Here every cell that can hold a pair within rcut is built,
     and then every pair beyond rcut is dropped, so each distance shell is
     kept or dropped whole."""
+    if not callable(Vr): # a list went into the multicell builder and
+        # raised there about an rcut the caller never gave
+        raise TypeError(name+" must be a function "+name+"(r1,r2) of the "
+                "two positions, got "+repr(Vr)+"; an interaction on the "
+                "first, second and third neighbor shells is V1=, V2=, V3=")
     def checked(out): # what every exit returns
         if not onsite: np.fill_diagonal(out[(0,0,0)],0.)
         require_pair_interaction(out,name=name)
