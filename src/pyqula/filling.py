@@ -131,7 +131,17 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
         # the occupations of the KPM density matrix (no energy window)
         from .kpmtk.densitymatrix_kpm import get_fermi4filling_kpm
         T = getattr(h,"temperature",0.)
+        # the resolution as in get_dos(mode="KPM"): delta sets the number
+        # of polynomials through the Jackson kernel at the scale
         kpmkw = {k:kwargs[k] for k in ("scale",) if k in kwargs}
+        if kwargs.get("delta") is not None:
+            from .kpmtk.kernels import jackson_npol
+            from .kpmtk.densitymatrix_kpm import _estimate_kpm_scale
+            from . import klist
+            if "scale" not in kpmkw:
+                kpmkw["scale"] = _estimate_kpm_scale(h.get_hk_gen(),
+                        klist.kmesh(h.dimensionality,nk=nk))
+            kpmkw["npol"] = int(jackson_npol(kpmkw["scale"],kwargs["delta"]))
         efermi = get_fermi4filling_kpm(h,fill,nk=nk,
                 T=0. if T is None else T,**kpmkw)
     elif mode=="ED": # dense Hamiltonian, use ED
