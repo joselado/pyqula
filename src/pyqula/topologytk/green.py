@@ -218,11 +218,16 @@ def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
             # to think, perhaps this should be <v|B|v>|v>
             # currently it is B|v>
             # (this does not change the expectation value though)
-            o = berry_green_apply_sparse(hk,k,e,delta,delta*w,dk=dk,
-                    **kwargs)
-            # O B w, whose real expectation value is the one of the
-            # Hermitian part (OB+BO)/2 that the dense branch takes
-            if operator is not None: o = operator(o,k=k)
+            # the dense branch takes the Hermitian part of O(B); here O(B) w
+            # is applied to w with no matrix B. A composite operator V B sz
+            # (get_matrix_operator) carries its factors and acts as
+            # V(B(sz w)); any other operator acts on the left, O(B w). The
+            # real expectation value is the one of the dense branch
+            right = getattr(operator,"right",None)
+            left = getattr(operator,"left",operator)
+            v = delta*w if right is None else right@(delta*w)
+            o = berry_green_apply_sparse(hk,k,e,delta,v,dk=dk,**kwargs)
+            if left is not None: o = left(o,k=k)
             return o
         return outf
 

@@ -690,7 +690,11 @@ def get_matrix_operator(h,name,k=None,**kwargs):
             op = lambda m,k=None: v@m
         if name=="valley": return op
         sz = get_sz(h) # sz matrix (not an Operator wrapper)
-        return lambda m,k=None: op(m,k=k)@sz # return operator
+        f = lambda m,k=None: op(m,k=k)@sz # V m sz on a matrix m
+        # the two factors, for a route that acts on vectors and has no
+        # matrix m (the sparse Berry operator applies V B sz w as V(B(sz w)))
+        f.left,f.right = op,sz
+        return f
     else:
         op = h.get_operator(name) # assume that it is a matrix
         return lambda m,k=None: op@m
