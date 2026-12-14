@@ -106,7 +106,8 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
     mesh h.filling_nk), so that the readouts fill that level in part:
     h.get_filling() then gives 0.3 and not 4/12 (temperaturetk.occupations).
     A whole count keeps the midpoint between the last full and the first
-    empty level. The KPM route keeps its interpolated cut and no filling
+    empty level. The KPM route takes the Fermi level of the Chebyshev count
+    (kpmtk.densitymatrix_kpm.get_fermi4filling_kpm) and keeps no filling
     """
     h.filling = h.filling_nk = None # set below, by the exact route
     if h.has_eh: # the Fermi level of the normal state, as the start of
@@ -126,15 +127,13 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
         mode="KPM"
         print("Using KPM in set_filling")
     if mode=="KPM": # use KPM
-        es,ds = h.get_dos(energies=np.linspace(-5.0,5.0,1000),
-                mode="KPM",nk=nk,**kwargs)
-        from scipy.integrate import cumtrapz
-        di = cumtrapz(ds,es)
-        ei = (es[0:len(es)-1] + es[1:len(es)])/2.
-        di /= di[len(di)-1] # normalize
-        from scipy.interpolate import interp1d
-        f = interp1d(di,ei) # interpolating function
-        efermi = f(fill) # get the fermi energy
+        # the count of the Chebyshev moments of the whole spectrum, with
+        # the occupations of the KPM density matrix (no energy window)
+        from .kpmtk.densitymatrix_kpm import get_fermi4filling_kpm
+        T = getattr(h,"temperature",0.)
+        kpmkw = {k:kwargs[k] for k in ("scale",) if k in kwargs}
+        efermi = get_fermi4filling_kpm(h,fill,nk=nk,
+                T=0. if T is None else T,**kpmkw)
     elif mode=="ED": # dense Hamiltonian, use ED
         es = eigenvalues(h,nk=nk,notime=True)
         # at the temperature of the loop, a step for any other h
