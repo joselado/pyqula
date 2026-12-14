@@ -58,7 +58,7 @@ gives the band structure of the primitive cell: the folded copies that a
 plain `h.get_bands()` of the supercell shows have no weight, and the Dirac
 cones of the honeycomb lattice appear at K, where they belong. To unfold a
 constant-energy cut, give the same operator to `h.get_multi_fermi_surface()`
-(see [Spectral functions](spectral-functions.md)).
+(see [Unfolded Fermi surface](#unfolded-fermi-surface)).
 
 ![Band structure of a 3x3 supercell of the honeycomb lattice, and the unfolded spectral function along the primitive k-path.](img/unfolding_honeycomb.png#only-light)
 ![Band structure of a 3x3 supercell of the honeycomb lattice, and the unfolded spectral function along the primitive k-path.](img/unfolding_honeycomb-dark.png#only-dark)
@@ -235,6 +235,77 @@ once between K' and $\Gamma$, where a small gap opens.
     ```python
     --8<-- "unfolding_sqrt3.py"
     ```
+
+## Unfolded Fermi surface
+
+A defect or a charge order needs a supercell, and the Fermi surface of a
+supercell is folded into its small Brillouin zone. With `operator="unfold"`,
+the spectral weight is projected back onto the Brillouin zone of the
+primitive cell, as ARPES sees it (the formula is in
+[Folding and unfolding](#folding-and-unfolding)). The supercell must be
+built with `store_primal=True`, and `nsuper` stretches the mesh over the
+primitive Brillouin zone:
+
+```python
+import numpy as np
+from pyqula import geometry
+g0 = geometry.triangular_lattice()
+n = 3 # size of the supercell
+g = g0.get_supercell(n,store_primal=True)
+h = g.get_hamiltonian()
+h.add_onsite(lambda r: 100.0 if np.linalg.norm(r-g.r[0])<1e-1 else 0.0) # a point defect
+
+out = h.get_multi_fermi_surface(nk=50,energies=np.linspace(-4,4,100),delta=0.1,
+        nsuper=n,operator="unfold")
+```
+
+`nsuper=n` works for a supercell with the same shape as the primitive cell.
+For a supercell with another shape, the mesh comes out sheared. For any
+supercell, use `primal_mesh=True` instead. The mesh is then drawn in the
+Brillouin zone of the primitive cell, and each point is computed at the
+equivalent momentum of the supercell:
+
+```python
+import numpy as np
+from pyqula import geometry
+g0 = geometry.triangular_lattice() # primitive geometry
+g = g0.get_supercell(np.sqrt(3),store_primal=True) # sqrt(3) x sqrt(3) supercell
+h = g.get_hamiltonian() # Hamiltonian of the supercell
+h.add_onsite(lambda r: 0.6 if np.linalg.norm(r-g.r[0])<1e-1 else 0.0) # charge order
+(kx,ky,fs) = h.get_fermi_surface(e=0.0,nk=50,delta=0.1,operator="unfold",
+        primal_mesh=True) # unfolded Fermi surface, on the primitive mesh
+```
+
+The result is on the same mesh and in the same coordinates as the Fermi
+surface of the primitive cell, so the two can be compared point by point.
+For a supercell without any modulation, the two maps are the same, up to a
+factor equal to the number of primitive cells in the supercell. Note that a supercell with a
+non-integer size, as $\sqrt 3$ here, is rotated so that its first lattice
+vector is along $x$, and its Fermi surface is drawn in this rotated frame.
+
+![Unfolded Fermi surfaces at zero energy, of a point defect in a 3x3 supercell and of a three-sublattice charge order in a sqrt(3)xsqrt(3) supercell.](img/spectral_unfoldfs.png#only-light)
+![Unfolded Fermi surfaces at zero energy, of a point defect in a 3x3 supercell and of a three-sublattice charge order in a sqrt(3)xsqrt(3) supercell.](img/spectral_unfoldfs-dark.png#only-dark)
+
+Both maps are at zero energy, in units of $2\pi/a$ of the primitive cell.
+On the left, the frame of `h.get_multi_fermi_surface()` closest to zero
+energy, $\omega=-0.04t$, with the mesh divided by `n` to have the same
+units. The point defect is strong, one site in nine, and the circle of the
+clean lattice becomes a hexagon of about the same size, with weak shadow
+lines of the folded copies around it. On the right, the charge order of
+$0.6$ leaves the circle of radius $0.38$ almost unchanged at this energy.
+The neighboring circles are around $(\pm 1.15,0)$ and $(\pm 0.58,\pm 1)$,
+the reciprocal lattice of the rotated frame. For the figure we take `nk=100`
+instead of `nk=50`, so that the circle is a smooth line. The largest weight
+is $58$, three times the one of the primitive cell, as expected for three
+primitive cells in the supercell.
+
+??? example "Code of this figure (documentation/figures/spectral_unfoldfs.py)"
+
+    ```python
+    --8<-- "spectral_unfoldfs.py"
+    ```
+
+See `examples/readme_examples/unfolding_FS/main.py` for a runnable script.
 
 ## Unfolding a large supercell with the kernel polynomial method
 
