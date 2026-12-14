@@ -198,7 +198,7 @@ def trimerized_chain():
         return 1.0 if inside else 0.1
     h = SpinonHamiltonian(g)
     return h.get_mean_field_hamiltonian(Jr=J, rcut=1.5, decoupling="bond",
-            ansatz=g.get_hamiltonian(has_spin=True), hold="phases", nk=40,
+            ansatz=g.get_hamiltonian(has_spin=True), hold="phases", nk=200,
             T=0.01, mix=0.5)
 
 
@@ -210,9 +210,9 @@ def test_zero_bias_peak_needs_a_spinon_level_at_the_fermi_energy():
     gives a maximum at zero bias, and the middle site, where that level
     has no weight, stays dark."""
     eVs = np.array([0., 0.1])
-    kw = dict(T=0.005, omega0=2.0, nk=200)
+    kw = dict(T=0.005, omega0=2.0) # on the mesh of the loop
     h = SpinonHamiltonian(geometry.chain())
-    h = h.get_mean_field_hamiltonian(J1=1.0, decoupling="bond", nk=40,
+    h = h.get_mean_field_hamiltonian(J1=1.0, decoupling="bond", nk=200,
                                      T=0.01)
     y = h.get_kondo_spectrum(eVs, site=0, **kw)[1]
     assert y[0] < 0.1*y[1] # no weight at zero bias
@@ -232,7 +232,8 @@ def test_spinon_occupations_are_those_of_the_loop():
     The default call with electrodes at T=0.01 takes the occupations of
     the loop, so it equals the call with Ts set to the temperature of the
     loop; spinons at the temperature of the electrodes would be frozen and
-    give almost no weight below the gap."""
+    give almost no weight below the gap. The spinons are also read on the
+    k-mesh of the loop, and another mesh is refused."""
     np.random.seed(0)
     g = geometry.triangular_lattice()
     h = SpinonHamiltonian(g).get_mean_field_hamiltonian(J1=1.0, nk=6,
@@ -245,3 +246,5 @@ def test_spinon_occupations_are_those_of_the_loop():
     assert np.min(yloop) > 1e-3
     assert np.max(np.abs(y - yloop)) < 1e-10*np.max(yloop)
     assert np.max(ycold) < 0.1*np.min(yloop)
+    with pytest.raises(ValueError):
+        h.get_kondo_spectrum(eVs, **{**kw, "nk": 12})

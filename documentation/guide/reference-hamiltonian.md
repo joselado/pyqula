@@ -2540,12 +2540,13 @@ the couplings are given to `h.get_mean_field_hamiltonian()` as `J1`, `J2`,
   `decoupling="bond"`, the smallest eigenvalue of the static kernel
   $1+J(\vec q)\chi_0(\vec q,0)$. It is 1 without exchange and negative when
   the spin liquid is unstable to magnetic order with wavevector `q`
-- `h2.get_kondo_spectrum(energies,site=None,Jrho_s=-0.05,T=0.01,omega0=1.0,Gamma0=1e-5,order=3,nk=20)`:
+- `h2.get_kondo_spectrum(energies,site=None,Jrho_s=-0.05,T=0.01,omega0=1.0,Gamma0=1e-5,order=3,nk=None)`:
   tunneling spectrum of a tip above a site, the steps of the spin flips of
   the spinons (`order=2`) plus the Kondo logarithm of the exchange
   $J\rho_s$ with the substrate (`order=3`), arXiv:1505.04430. Returns
   `(energies,dIdV)`, one row per site, or one array for a single `site`. A
-  zero-bias peak needs a spinon level at the Fermi energy
+  zero-bias peak needs a spinon level at the Fermi energy. It takes the
+  k-mesh of the mean-field loop, and a different `nk` raises `ValueError`
 
 ## KondoLatticeHamiltonian(hc)
 Abrikosov pseudofermion (Read-Newns) mean-field Hamiltonian of a Kondo

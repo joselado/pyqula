@@ -28,6 +28,16 @@ def _guess():
     return h
 
 
+def _broken_guess():
+    """The guess above with an exchange field along z on one site, which
+    breaks the spin rotation and the rotations of the flake"""
+    h = _guess()
+    r0 = h.geometry.r[0]
+    h.add_exchange(lambda r: [0., 0., 0.3] if np.linalg.norm(r - r0) < 1e-6
+            else [0., 0., 0.])
+    return h
+
+
 def _trace(dm):
     m = dm[(0, 0, 0)]
     m = m.todense() if hasattr(m, "todense") else m
@@ -50,35 +60,42 @@ def test_the_fermi_search_holds_a_fractional_charge():
 @pytest.mark.parametrize("filling", [0.25])
 def test_the_two_engines_hold_the_requested_charge(filling):
     """The exact engine and the KPM loop both hold filling times the
-    number of states. The guess keeps the symmetries of the flake, and
-    both loops go first to the symmetric state, with 2.5 electrons in a
-    fourfold level at the Fermi energy. tol is per site, and 2.6e-3 is
-    2e-5 per matrix entry, 66*66/33 = 132 times smaller.
+    number of states, 16.5 electrons, and reach the same state.
+
+    The flake has two stationary points of the mean-field energy at this
+    filling. The symmetric state, which a guess that keeps the symmetries
+    of the flake leads to, has 2.5 electrons in a fourfold level at the
+    Fermi energy and is a saddle. The state below it breaks the
+    symmetries, with one level half filled and a moment of 0.5. The loops
+    follow their guess, so the comparison starts from a guess that breaks
+    the symmetries and ends on the stable state: the exact loop at
+    tol=1e-6, then the KPM loop from the exact mean field. tol is per
+    site.
 
     The KPM loop checks the change of the field per site and the charge
     error of its lagged Fermi level, the filling error times the number of
-    states, against the same tol. Its field is below 1e-3 per site within
-    80 iterations, and the charge of the returned density matrix is then
-    within tol in total. When the filling error alone was held to tol,
-    the loop stopped at tol=3e-2 with the charge 0.5 off.
-
-    The total energies are not compared. The symmetric state is a
-    stationary point of the mean-field energy and not its minimum: a
-    state that breaks the symmetries of the flake is 0.07 lower. Measured
-    on 14 December 2026: the exact loop converges on the symmetric state,
-    also at tol=1e-9 (284 iterations), although nothing protects that
-    state, and the KPM loop at 400 polynomials leaves it after about 150
-    iterations and is still 5e-4 per site from rest after 1000. So at
-    tol=1e-5 the two loops do not end in the same state
+    states, against the same tol, so the charge of the returned density
+    matrix is within tol in total, also at tol=3e-2, where the loop stops
+    after its first step with 16.48 electrons. At 400
+    polynomials the kernel width, 0.024, is half the splitting that
+    carries the moment, so the KPM loop holds the broken state: at
+    tol=1e-3 it stops after 16 iterations with 16.499994 electrons
     (future_development/sparse_kpm_mean_field.md)"""
-    kw = dict(V1=1.0, filling=filling, mix=0.2, maxiter=400, verbose=0,
-            load_mf=False, write=False)
-    ed = meanfield.Vinteraction(_flake(), mf=_guess(), tol=2.6e-3, **kw)
+    kw = dict(V1=1.0, filling=filling, verbose=0, load_mf=False, write=False)
     n = 66
-    assert ed.converged
+    symmetric = meanfield.Vinteraction(_flake(), mf=_guess(), mix=1.0,
+            tol=1e-6, maxiter=3000, **kw)
+    ed = meanfield.Vinteraction(_flake(), mf=_broken_guess(), mix=1.0,
+            tol=1e-6, maxiter=3000, **kw)
+    assert symmetric.converged and ed.converged
     assert abs(_trace(ed.dm) - filling*n) < 1e-6
+    # the guess decides the state, and the broken one is lower
+    assert ed.total_energy < symmetric.total_energy - 0.05
     for tol in [3e-2, 1e-3]:
-        kpm = meanfield.Vinteraction_kpm(_flake(), mf=_guess(), npol=400,
-                tol=tol, **kw)
+        kpm = meanfield.Vinteraction_kpm(_flake(), mf=ed.mf, npol=400,
+                mix=0.2, maxiter=400, tol=tol, **kw)
         assert kpm.converged
         assert abs(_trace(kpm.dm) - filling*n) < tol
+    # the same state: the energies at tol=1e-3 differ by 8.4e-4, against
+    # 0.07 between the two stationary points
+    assert abs(kpm.total_energy - ed.total_energy) < 2e-3

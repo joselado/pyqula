@@ -511,6 +511,13 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     second/third neighbor), computed via sparse KPM instead of exact
     diagonalization -- see kpmtk.densitymatrix_kpm.get_dm_kpm.
 
+    As the exact loop, it converges to the stationary point of the
+    mean-field energy that its initial guess mf leads to, which may be a
+    symmetric saddle when the guess keeps a symmetry; a state that breaks
+    a symmetry needs a guess that breaks it, see VJinteraction. mf=None
+    starts from a random Hermitian guess, which breaks the
+    symmetries inside the cell.
+
     Performance: the density matrix is one block Chebyshev recursion over
     every orbital and k-point, with numba on the CPU
     (kpmtk/pairmomentsnumba.py) and with jax on the GPU when

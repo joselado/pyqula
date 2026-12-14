@@ -49,9 +49,9 @@ print(2*d/(2*np.pi),"(the paper has 1.13 and 0.886)")
 energies = np.linspace(-1.5,1.5,301)
 T = 0.005 # temperature of the tip and the substrate, in units of J
 h = SpinonHamiltonian(geometry.chain())
-h2 = h.get_mean_field_hamiltonian(J1=1.0,decoupling="bond",nk=60,T=0.01)
+h2 = h.get_mean_field_hamiltonian(J1=1.0,decoupling="bond",nk=400,T=0.01)
 (e,dchain) = h2.get_kondo_spectrum(energies,site=0,Jrho_s=-0.05,T=T,
-        omega0=2.0,nk=400)
+        omega0=2.0)
 i0 = np.argmin(np.abs(e)) # zero bias
 i1 = np.argmin(np.abs(e-0.1))
 print("Uniform chain: dI/dV at zero bias and at 0.1 J")
@@ -69,9 +69,9 @@ def J(r1,r2):
     return 1.0 if inside else 0.1
 h = SpinonHamiltonian(g)
 h2 = h.get_mean_field_hamiltonian(Jr=J,rcut=1.5,decoupling="bond",
-        ansatz=g.get_hamiltonian(has_spin=True),hold="phases",nk=60,T=0.01)
-(e,d2) = h2.get_kondo_spectrum(energies,order=2,T=T,omega0=2.0,nk=400)
-(e,d3) = h2.get_kondo_spectrum(energies,Jrho_s=-0.05,T=T,omega0=2.0,nk=400)
+        ansatz=g.get_hamiltonian(has_spin=True),hold="phases",nk=400,T=0.01)
+(e,d2) = h2.get_kondo_spectrum(energies,order=2,T=T,omega0=2.0)
+(e,d3) = h2.get_kondo_spectrum(energies,Jrho_s=-0.05,T=T,omega0=2.0)
 print("Trimers: dI/dV at zero bias and at 0.1 J, for the three sites")
 for i in range(3):
     print(" site",i,"second order",d2[i,i0],d2[i,i1],

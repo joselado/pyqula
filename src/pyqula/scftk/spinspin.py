@@ -433,6 +433,18 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     Hubbard U = -3 Jr(0)/4 at the mean-field level; a function meant as a
     bond coupling only has to return zero at zero distance (see _build_v).
 
+    The loop converges to the stationary point of the mean-field energy
+    that its initial guess mf leads to. It is not pushed off a saddle and
+    it does not check the curvature, so a guess that keeps a symmetry of
+    h0 (no moment, or the rotations of a flake) can end on the symmetric
+    state when a state that breaks the symmetry is lower in energy; only
+    rounding can take it away from there. A state that breaks a symmetry
+    needs a guess that breaks it, and the total energies of the two
+    states say which one is lower. mf=None starts from a random Hermitian
+    guess on every entry the interaction couples, which breaks the spin
+    rotation and the symmetries inside the cell, but not the translations
+    of the cell (with collinear=True it has no spin-flip part).
+
     J1/J2/J3 (+ Jr, a general distance-dependent function) are isotropic
     Heisenberg-like exchange, J*(Sx_i Sx_j + Sy_i Sy_j + Sz_i Sz_j), for the
     first/second/third neighbor shells -- the same first/second/third

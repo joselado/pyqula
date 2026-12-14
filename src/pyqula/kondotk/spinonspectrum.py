@@ -279,7 +279,7 @@ def _moment_terms(pair, act, moment, L, Q, ker):
 
 
 def kondo_spectrum(h, energies, site=None, Jrho_s=-0.05, T=0.01,
-                   omega0=1.0, Gamma0=1e-5, T0=1.0, order=3, nk=20,
+                   omega0=1.0, Gamma0=1e-5, T0=1.0, order=3, nk=None,
                    de=None, Ts=None):
     """Return (energies, dIdV): the differential conductance of a tip
     above a site of the spinon Hamiltonian h, in units of e^2 T0^2/hbar.
@@ -300,12 +300,18 @@ def kondo_spectrum(h, energies, site=None, Jrho_s=-0.05, T=0.01,
     given it is the temperature the spinon loop of h was converged at
     (h.temperature, temperaturetk.defaults.mean_field_temperature), so
     the spinons keep the occupations of the converged state, and T for a
-    Hamiltonian that does not come from a loop. nk is the k-mesh, and de
-    the step of the energy grid, by default T/4, made larger if the grid
+    Hamiltonian that does not come from a loop. nk is the k-mesh: by
+    default the one the loop of h was converged on (h.nk), where the
+    spinons have the occupations of the converged state, and another nk
+    raises ValueError (chitk.channelchi.loop_nk); 20 for a Hamiltonian
+    that does not come from a loop. A readout that needs a fine mesh, a
+    spacing of the spinon levels below T, needs a loop converged on it.
+    de is the step of the energy grid, by default T/4, made larger if the grid
     would pass 16384 points; with T=0 the functions are averaged over
     each bin."""
     from .. import check
     from ..chitk.localspinchi import is_spin_degenerate
+    from ..chitk.channelchi import loop_nk
     what = "the Kondo tunneling spectrum of the spinons"
     check.require_spin(h, what)
     if h.has_eh:
@@ -324,6 +330,7 @@ def kondo_spectrum(h, energies, site=None, Jrho_s=-0.05, T=0.01,
                 "of the Kondo logarithm must be positive, got omega0=%r "
                 "and Gamma0=%r" % (omega0, Gamma0))
     Ts = mean_field_temperature(h, Ts, T) # the occupations of the loop
+    nk = loop_nk(h, nk, 20) # and its k-mesh
     energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
     n = len(h.geometry.r)
     single = site is not None and np.ndim(site) == 0
