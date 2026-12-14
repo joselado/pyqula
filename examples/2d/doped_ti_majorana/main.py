@@ -31,7 +31,7 @@ def geth(mu):
   h.add_zeeman(fm)
   h.add_kane_mele(0.02)
   h.shift_fermi(mu)
-  h.add_swave(0.0)
+  h.add_swave(0.1) # add s-wave pairing
   return h
 h = geth(0.0)
 #h.get_bands(operator="sx")

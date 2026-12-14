@@ -99,7 +99,7 @@ run	1.4	1d/moire_TSC
 run	4.6	1d/optical_conductivity_chain	
 run	1.9	1d/peierls_SCF	
 run	1.6	1d/peierls_chain	
-fails	5.9	1d/phase_diagram_lutchin_wire	ValueError: the number of occupied states changes along the k-path (3 at the first k-point, 4 at k=[0.025 0. 0. ]), so the occupied manifold is not separated by a gap and its Berry phase is not defined. Shift the Fermi energy into a gap, or pass an energy window
+slow	18.9	1d/phase_diagram_lutchin_wire	
 slow	20.9	1d/phase_lutchin	
 run	1.7	1d/pwave_rotational_symmetry	
 run	1.3	1d/quantum_anomalous_hall_zigzag	
@@ -189,7 +189,7 @@ run	1.7	2d/diamond_thin_film
 run	1.6	2d/diamond_thin_film_inplane_bfield	
 run	4.5	2d/dielectric_function	
 run	2.3	2d/directional_strain	
-fails	3.0	2d/doped_ti_majorana	ValueError: the number of occupied states changes along the k-path (80 at the first k-point, 79 at k=[0.5 0. 0. ]), so the occupied manifold is not separated by a gap and its Berry phase is not defined. Shift the Fermi energy into a gap, or pass an energy window
+slow	203.0	2d/doped_ti_majorana	
 slow	17.7	2d/dos_graphene	
 slow	13.9	2d/dos_triangle	
 run	1.6	2d/dummy_hamiltonian	
@@ -460,15 +460,15 @@ run	2.7	spinon/heisenberg_chain_zeeman_field
 run	1.8	spinon/kondo_spectrum	
 run	4.8	spinon/spin_liquid_large_cell	
 run	1.5	transport/DOS	
-fails	6.8	transport/N_TSC	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-12 (residual 8.66e+09 and causality violation 1.40e-11 of the better of the decimation and the fixed point, both required below 1.0e-03).
+run	4.7	transport/N_TSC	
 slow	30.1	transport/N_TSC_2D	over the timeout of the measurement
 slow	30.1	transport/N_TSC_finite_T	over the timeout of the measurement
 run	2.9	transport/QSL_broken_TR	
 slow	8.1	transport/andreev_component	
 slow	12.0	transport/andreev_reflection	
 run	4.8	transport/bands_and_transport	
-fails	134.1	transport/bias_anomaly_2dTC	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-08 (residual 1.17e+05 and causality violation 0.00e+00 of the better of the decimation and the fixed point, both required below 1.0e-03).
-fails	6.4	transport/bias_anomaly_T_dependence	ValueError: the surface Green's function of this lead is not a causal solution of its own Dyson equation at energy 0 and delta 1e-06 (residual 1.55e-02 and causality violation 0.00e+00 of the better of the decimation and the fixed point, both required below 1.0e-03).
+slow	352.6	transport/bias_anomaly_2dTC	
+slow	100.2	transport/bias_anomaly_T_dependence	
 run	2.3	transport/bias_anomaly_majorana	
 run	3.1	transport/central_region_ij	
 smoke	1.6	transport/chain	

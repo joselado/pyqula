@@ -17,12 +17,12 @@ def getz2(x1,x2):
   h.add_rashba(0.3) # add SOC
   h.shift_fermi(x2) # add SOC
   h.add_zeeman([0.,0.,0.3]) # add mass
-  h.add_swave(x1) # add mass
+  h.add_swave(x1) # add s-wave pairing
   z2 = abs(topology.berry_phase(h,nk=40)/np.pi) # get the Z2
   print(x1,x2,z2)
   return z2
 # now write the Phase diagram in a file
-phasediagram.diagram2d(getz2,x=np.linspace(-.0,0.3,30,endpoint=True),y=np.linspace(0.,4.,30,endpoint=True),nite=1)
+phasediagram.diagram2d(getz2,x=np.linspace(0.02,0.3,30,endpoint=True),y=np.linspace(0.,4.,30,endpoint=True),nite=1)
 
 import matplotlib.pyplot as plt
 
