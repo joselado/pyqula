@@ -1,6 +1,6 @@
 ---
 name: user-guide-voice
-description: The maintainer's locked writing voice for every text written for pyqula's users (the user guide, README.md, notebook prose, example comments) and in particular for the user guide, the website pages under documentation/guide/ -- simple English written by a condensed matter physicist, the formula and the physical meaning before the code, no internals; plus the spelling decisions, what not to write, and the checklist to run before finishing. Load this before writing or rewriting a single sentence of the user guide pages, including when merely adding a section for a new feature, and before writing or changing any text in README.md, in a notebook of jupyter-notebooks/ or in the comments of examples/. Prose written without it reads like a language model wrote it, which is the exact failure this exists to prevent.
+description: The maintainer's locked writing voice for every text written for pyqula's users (the user guide, README.md, notebook prose, example comments) and in particular for the user guide, the website pages under documentation/guide/ -- simple English written by a condensed matter physicist, the formula and the physical meaning before the code, no internals; plus the spelling decisions, what not to write, and the checklist to run before finishing. Load this before writing or rewriting a single sentence of the user guide pages, including when merely adding a section for a new feature, before adding a page, moving a section or changing the nav of mkdocs.yml (section 5 of VOICE.md, locked 14 December 2026, decides where a page or a section goes), and before writing or changing any text in README.md, in a notebook of jupyter-notebooks/ or in the comments of examples/. Prose written without it reads like a language model wrote it, which is the exact failure this exists to prevent.
 ---
 
 # Writing the pyqula user guide
@@ -52,6 +52,10 @@ keyword names ("Metal-superconductor transport", "Frequency resolved topological
   calculation and "you" for what the reader sees
 - **The lexicon**: the maintainer's words and the ones a model would reach for instead
 - **Spelling decisions**: onsite, mean-field, tight-binding, self-consistent, band structure
+- **Where a page or a section goes** (section 5): reading order along the nav, one home per
+  concept, one function per quantity, one subject per page, no duplicates, tabs by subject,
+  simplest case first, and what makes a move complete. Locked by the maintainer on
+  14 December 2026 so that the guide stays coherent, intuitive and pedagogical
 - **What not to do**, 21 numbered rules: the phrases to keep at zero ("worth noting",
   "notably", "crucially", "well-known", "textbook", contractions, em-dashes), a catalogue
   bullet that grows a paragraph, re-voicing the maintainer's own sentences, touching the

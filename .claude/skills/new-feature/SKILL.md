@@ -89,8 +89,10 @@ All of these, for a user-facing feature:
 
 1. The topic page under `documentation/guide/` -- a section with the
    formula, the physical meaning and a runnable snippet, in the voice of
-   `documentation/VOICE.md` (load `user-guide-voice`). A new page
-   also gets a line in the `nav` of `mkdocs.yml`.
+   `documentation/VOICE.md` (load `user-guide-voice`). The section goes on the page
+   whose subject it is, by section 5 of `VOICE.md` (reading order, one home per concept,
+   one function per quantity), not on the page that was open; when no page fits, it is a
+   new page, with a line in the `nav` of `mkdocs.yml` placed by the reading order.
 2. The reference pages `documentation/guide/reference-*.md` -- an entry,
    for anything with a method on `Hamiltonian` or `Geometry`.
 3. `README.md`, the `# FUNCTIONALITIES #` list -- a bullet where relevant.

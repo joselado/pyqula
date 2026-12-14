@@ -2,8 +2,8 @@
 
 This file holds the rules for every text written for the users of pyqula. Read it in full
 before writing; it is short on purpose. Section 1 is the register, section 2 the words and
-the spellings, section 3 what not to write, and section 4 the checklist to run before
-finishing. `documentation/guide/hamiltonian.md` is the model page. When something here
+the spellings, section 3 what not to write, section 4 the checklist to run before
+finishing, and section 5 where a page or a section goes. `documentation/guide/hamiltonian.md` is the model page. When something here
 disagrees with a sentence the maintainer wrote in the guide, the maintainer's sentence wins.
 
 The older register, measured on the lectures and used for the single-file guide until October
@@ -203,3 +203,45 @@ fifteen are the ones found in the course material; the guide adds six of its own
 - [ ] Cross references are links to the page, and every link resolves.
 - [ ] `python -m pytest tests/documentation` passes, run without a pipe.
 - [ ] `mkdocs build` passes in strict mode, and `documentation/build_guide_pdf.py` builds the PDF.
+- [ ] A new or moved page or section follows the rules of section 5, reading order first.
+
+---
+
+## 5. The shape of the guide
+
+The place of a page in the nav and of a section in a page is locked by the maintainer on
+14 December 2026 to one criterion: "what matters is that the user guide is coherent intuitive
+and pedagogical", and the rules below exist "so that the guide does not drift away in the future
+from coherent intuitive and pedagogical". An earlier plan or an earlier decision about the layout
+is information, never the reason to keep a page or a section where it is. The rules hold for every
+change of the guide: a new section of a new feature, a new page, a moved section, a change of the
+nav in `mkdocs.yml`. Each rule comes with the check that tells whether it holds.
+
+- **Reading order.** Along the nav, a page relies only on pages before it. Check: every concept
+  a page uses without defining it, and every "as in" or "see" link it needs to be understood,
+  points backward in the nav. A link forward is a pointer to more, never a prerequisite.
+- **One home per concept.** A formalism (the Nambu basis, the mean-field loop, the RPA, the
+  kernel polynomial expansion, the decimation of a semi-infinite system) is built once, on the
+  page of its subject. Another page names it in one sentence and links to it. Check: the
+  defining equation of a formalism appears on one page.
+- **One function per quantity.** The same observable is computed with the same public method on
+  every page. Check: two sections that compute the same quantity call the same function.
+- **One subject per page.** A section goes to the page whose subject it is, not to the page that
+  was open, nor to the page of the module that implements it. When no page fits, it becomes a new
+  page, placed in the nav by the reading order. Check: the title of the page names what every
+  `##` section computes. A page above about 1000 lines is checked for a second subject.
+- **No duplicates.** A second appearance of the same physics on another page is either a
+  different case that the first does not show (a Chern insulator next to a quantum spin Hall
+  insulator), with a link to the first, or it is removed and replaced by the link.
+- **Tabs by subject.** A tab groups pages by physics subject. Pages about running the code
+  (parallelism, the GPU, output files, errors) are in Running pyqula, and a numerical method
+  gets its own page only when it serves several observables. Check: the tab name says what
+  every page in it is about.
+- **Simplest case first, inside a page.** The first `##` section of a page is the simplest
+  system that shows its subject, and the later ones generalize it. A `###` section is about the
+  subject of its `##` section. Check: a reader who stops after the first section has the main
+  idea of the page.
+- **A move is complete.** A moved section gets an opening sentence that reads correctly in its
+  new place, its "above" and "previous section" become links, its `](#anchor)` links become
+  `](page.md#anchor)`, and every link into its old place is repointed. Check: the checks of
+  section 4 pass, and a grep of the old anchor finds nothing.

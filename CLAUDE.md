@@ -37,6 +37,9 @@ here.
   under `documentation/guide/` published at https://joselado.github.io/pyqula/, and
   before touching the FUNCTIONALITIES list in `README.md`. Prose written without it
   reads like a language model wrote it, which is the failure it exists to prevent.
+  Load it also before adding a page, moving a section or changing the nav of
+  `mkdocs.yml`: section 5 of `documentation/VOICE.md`, locked on 14 December 2026, says
+  where things go, by one criterion, a guide that is coherent, intuitive and pedagogical.
 - `refresh-docs`, when asked to refresh or rebuild the docs, the website or the PDF
   guide, after landing a feature or a batch of fixes, and before a release. It recounts
   the suite, propagates every number that moved, re-runs `tests/documentation` and
