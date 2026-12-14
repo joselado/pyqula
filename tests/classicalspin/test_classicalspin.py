@@ -77,3 +77,26 @@ def test_local_energy_is_the_energy_of_the_pairs_of_each_site():
     local = sm.get_local_energy()
     ref = [_local_energy_from_the_total_energy(sm, i) for i in range(sm.nspin)]
     assert np.max(np.abs(local-np.array(ref))) < 1e-5
+
+
+def test_a_cutoff_beyond_the_range_of_the_coupling_keeps_every_pair():
+    """A coupling that vanishes beyond its range gives the same pairs and
+    tensors, in the same order, whether add_tensor_2d calls it on every
+    pair or only on the pairs within a cutoff larger than that range. The
+    tensor is anisotropic, odd in the bond and rotated by a spiral, so a
+    pair with its ends swapped or from the wrong image would show up"""
+    g = geometry.triangular_lattice().get_supercell(2) # 4 sites
+
+    def fun(r1, r2): # first and second neighbors, with a bond-odd part
+        dr = r2 - r1
+        d = np.sqrt(dr.dot(dr))
+        if d < 0.1 or d > 1.8: return np.zeros((3, 3))
+        return np.diag([1., 0.6, 0.3])/d + np.outer(dr, [0.2, -0.1, 0.4])
+
+    sm1 = classicalspin.SpinModel(g)
+    sm1.add_tensor_2d(fun, ncells=2, vspiral=[0.1, 0.3])
+    sm2 = classicalspin.SpinModel(g)
+    sm2.add_tensor_2d(fun, ncells=2, vspiral=[0.1, 0.3], cutoff=2.)
+    assert len(sm1.pairs) > 1 + 4*6 # the second shell is there
+    assert np.array_equal(sm1.pairs, sm2.pairs)
+    assert np.array_equal(sm1.j, sm2.j)
