@@ -337,7 +337,9 @@ def pairing_block(deltas=[[0.,0],[0.,0.]],r1=[],r2=[],rcut=None):
   pairing can be nonzero, when it is known: only the pairs within it are
   evaluated, found with a KD-tree, so the cost is linear in the number of
   sites. With rcut=None every pair of sites is evaluated, which is
-  quadratic and is what a pairing of unknown range needs."""
+  quadratic and is what a pairing of unknown range needs. A pairing with
+  the attribute batch (a registered mode of sctk.pairing) is evaluated on
+  all the pairs at once, any other one pair by pair."""
   def get_pmatrix(r1i,r2j): # return the different pairings
     if callable(deltas): dv = deltas(r1i,r2j) # get the components
     else: dv = deltas
@@ -351,8 +353,13 @@ def pairing_block(deltas=[[0.,0],[0.,0.]],r1=[],r2=[],rcut=None):
   r1,r2 = np.asarray(r1),np.asarray(r2)
   n1,n2 = len(r1),len(r2) # number of sites
   ii,jj = pairs_within(r1,r2,rcut) # every pair, or those within rcut
-  blocks = np.array([get_pmatrix(r1[i],r2[j]) for (i,j) in zip(ii,jj)],
-          dtype=np.complex128).reshape(len(ii),2,2)
+  batch = getattr(deltas,"batch",None) # the pairs as arrays
+  if batch is not None:
+      blocks = np.array(batch(r1[ii],r2[jj]),
+              dtype=np.complex128).reshape(len(ii),2,2)
+  else:
+      blocks = np.array([get_pmatrix(r1[i],r2[j]) for (i,j) in zip(ii,jj)],
+              dtype=np.complex128).reshape(len(ii),2,2)
   a = np.arange(2)
   rows = (2*ii)[:,None,None] + a[None,:,None] + 0*a[None,None,:]
   cols = (2*jj)[:,None,None] + 0*a[None,:,None] + a[None,None,:]

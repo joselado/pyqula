@@ -132,11 +132,14 @@ Arguments:
 
 - fun: coupling function, for example one from `generating_functions`
 
-Optional arguments (`add_tensor_2d` only):
+Optional arguments:
 
+- cutoff=None: the largest distance between two coupled sites, so `fun`
+  is called only on the pairs within it; `None` calls `fun` on every pair
 - ncells=1: number of periodic images on each side, along each lattice
-  vector
+  vector (`add_tensor_2d` only)
 - vspiral=[0.,0.]: rotation angles per image, in units of $\pi$
+  (`add_tensor_2d` only)
 
 Modifies `sm` in place, no return value
 

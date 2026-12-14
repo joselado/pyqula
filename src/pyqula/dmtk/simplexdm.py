@@ -876,11 +876,15 @@ def get_dm(h,ds,nk=20,T=0.,bloechl=None,counted=False,shell=None):
             # then every direction in one product with the Bloch phases.
             # With one direction there is nothing to share: both routes
             # do the same K n_a n^2 multiplications, and the sum over k
-            # and n above is one large product, which BLAS threads, where
-            # this is a batch of small ones (0.141 s against 0.108 s at
-            # n = 32). With D directions one product per direction costs
-            # D times that and this route once, 1.4 times faster at nine
-            # (future_development/tetrahedron_density_matrix.md)
+            # and n above is one large product, where this is a batch of
+            # small ones. With D directions one product per direction
+            # costs D times that and this route once. Measured at four
+            # threads, the contraction alone: with one direction the
+            # product above takes 4.3 ms against 10.7 ms at n = 2 and 7 ms
+            # against 11 ms at n = 8, the same at n = 36, and 77 ms against
+            # 57 ms at n = 72; with nine directions this route is 2.1 to 12
+            # times faster from n = 2 to 72, and with two it is faster from
+            # n = 8 (future_development/tetrahedron_density_matrix.md)
             P = np.matmul(Ua.conj()*wa[:,None,:],np.transpose(Ua,(0,2,1)))
             out = ph.T@P.reshape(len(P),n*n) # (d,n*n)
             for idd,d in enumerate(ds): dm[d] += out[idd].reshape(n,n)

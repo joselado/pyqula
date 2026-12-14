@@ -66,7 +66,18 @@ minimum into an ever denser cluster -- the spread scales like 1/nk^2 --
 so 1/(dE - min dE) becomes enormous and nearly constant across hundreds
 of states, preconditioning nothing and destroying the conditioning.
 Shifting the denominator by a fixed fraction of the diagonal's own spread
-removes the blow-up and restores exactness at every mesh size tried.
+removes the blow-up and restores exactness at every mesh size tried. How
+large the shift should be depends on where the wanted excitons sit: a
+lone bound state converges fastest with a shift of the order of its
+binding energy, and states in the electron-hole continuum with a small
+one. On the spinless chain at nk=4096 with neig=4 (three states in the
+continuum) a fixed 0.1 of the spread takes 3.4 s, 0.01 takes 1.3 s; with
+neig=1 (the bound state alone) 0.1 takes 0.13 s and 0.01 takes 0.28 s.
+So the default shift follows the Ritz values as the solver runs (see
+_preconditioner). On eleven cases (chains and honeycomb lattices, spinless
+and spinful, neig from 1 to 6, nk up to 65536) it is never slower than a
+fixed 0.1, and at most 1.7 times slower than a fixed 0.01 where that one
+is faster, with the same energies.
 
 Seeding LOBPCG from ARPACK looks like the best of both and is not: the
 seeded block inherits ARPACK's inability to span a degenerate eigenspace,
@@ -91,14 +102,18 @@ from .factorize import KernelFactorization
 
 
 def solve_iterative(pb,W,Wx=None,kernel="full",neig=4,maxiter=800,
-        tol=1e-12,shift=0.1):
+        tol=1e-12,shift=None):
     """Return (energies,amplitudes) for the neig lowest excitons of the
     resonant (Tamm-Dancoff) BSE block.
 
-    shift sets the preconditioner's regularization as a fraction of the
-    diagonal's own spread; it is the difference between a correct answer
-    and a plausible wrong one, and this module's docstring has the
-    measurements. tol and maxiter are LOBPCG's.
+    shift sets the regularization of the preconditioner. None, the
+    default, starts at 0.1 of the spread of the diagonal and then takes
+    the binding energy of the highest wanted exciton below the lowest
+    transition, estimated from the Ritz values as the solver runs, and at
+    least 0.01 of the spread (see _preconditioner); a number is a fixed
+    fraction of that spread. Without
+    a regularization the answer is a plausible wrong one, and this
+    module's docstring has the measurements. tol and maxiter are LOBPCG's.
 
     amplitudes come back in the same (nexciton,npair) layout
     BSE.amplitudes uses, so downstream code does not have to care which
@@ -123,8 +138,9 @@ def solve_iterative(pb,W,Wx=None,kernel="full",neig=4,maxiter=800,
     # whole diagonal
     de = np.array(f.diag,dtype=np.float64)
     X = _starting_block(de,_block_size(de,neig,npair),npair)
-    M = _preconditioner(f.diagonal().real,npair,shift)
-    return _lobpcg_lowest(op,f.matvec,X,M,neig,tol,maxiter)
+    d = f.diagonal().real
+    precond = lambda e: _preconditioner(d,npair,shift,e=e)
+    return _lobpcg_lowest(op,f.matvec,X,precond,neig,tol,maxiter)
 
 
 def resonant_block(pb,W,Wx=None,kernel="full"):
@@ -157,9 +173,11 @@ def resonant_block(pb,W,Wx=None,kernel="full"):
     return KernelFactorization(pb,W,Wx=Wx,kernel=kernel,block="A")
 
 
-def _lobpcg_lowest(op,matvec,X,M,neig,tol,maxiter,chunk=20):
+def _lobpcg_lowest(op,matvec,X,precond,neig,tol,maxiter,chunk=20):
     """The neig lowest eigenpairs from a block LOBPCG, stopped on the
-    residuals of those neig only.
+    residuals of those neig only. precond(e) is the preconditioner, given
+    the neig lowest Ritz values e of the last chunk, or None before the
+    first one.
 
     scipy's tol applies to every column of the block, and the columns past
     neig, which are there to span a degenerate cluster, converge last, so
@@ -178,8 +196,10 @@ def _lobpcg_lowest(op,matvec,X,M,neig,tol,maxiter,chunk=20):
     than as if it had converged"""
     import warnings
     done = 0
+    e = None # no Ritz values yet
     while True:
         it = min(chunk,maxiter-done)
+        M = precond(e)
         with warnings.catch_warnings():
             # LOBPCG warns whenever it stops short of the requested
             # residual on any column of the block, which the check below
@@ -221,12 +241,35 @@ def _starting_block(d,nblock,npair):
     return X + 1e-3*rng.normal(size=(npair,nblock))
 
 
-def _preconditioner(d,npair,shift):
-    """Jacobi preconditioner, regularized by a fraction of the diagonal's
-    spread. Without the shift this is actively harmful; see the module
-    docstring."""
-    spread = float(np.max(d)-np.min(d))
-    inv = 1./np.maximum(d-np.min(d)+shift*max(spread,1e-6),1e-12)
+_SHIFT_START = 0.1 # the regularization of shift=None in the first chunk,
+                   # as a fraction of the spread of the diagonal
+_SHIFT_FLOOR = 0.01 # its smallest value after the first chunk
+
+
+def _preconditioner(d,npair,shift,e=None):
+    """Jacobi preconditioner 1/(d - min d + a), regularized by a > 0.
+    Without a this is actively harmful; see the module docstring.
+
+    A number shift gives a = shift times the spread of the diagonal d.
+    shift=None gives a = _SHIFT_START of the spread in the first chunk,
+    when there are no Ritz values yet (e=None), and then
+    a = min d - e[-1], with e the wanted Ritz values of the last chunk,
+    and at least _SHIFT_FLOOR of the spread. When the wanted excitons are
+    bound, min d - e[-1] is the binding energy of the highest one, and
+    1/(d - e[-1]) is the Davidson preconditioner at that exciton. When the
+    highest wanted state sits in the electron-hole continuum,
+    min d - e[-1] is zero or negative and the floor holds: the states
+    there are close together, 1/nk^2 apart in 1D, the preconditioner
+    enlarges their spacing by about 1/a, and so a small a converges them
+    faster, down to the floor that keeps clear of the unshifted trap of
+    the module docstring. A lone bound state converges in the first
+    chunk, at the start value, which is of the order of its binding
+    energy on the chains and the honeycomb lattices of the tests"""
+    spread = max(float(np.max(d)-np.min(d)),1e-6)
+    if shift is not None: a = shift*spread
+    elif e is None: a = _SHIFT_START*spread
+    else: a = max(_SHIFT_FLOOR*spread,float(np.min(d))-float(e[-1]))
+    inv = 1./np.maximum(d-np.min(d)+a,1e-12)
     def apply(x):
         return inv[:,None]*x.reshape(npair,-1) if np.ndim(x)>1 else inv*x
     return sla.LinearOperator((npair,npair),matvec=apply,

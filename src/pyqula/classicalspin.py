@@ -92,13 +92,19 @@ class SpinModel(): # class for a spin Hamiltonian
     """Write in file"""
     self.geometry.write() # write the geometry
     write_magnetization(self) # write magnetization
-  def add_tensor(self,fun):
-    """Add a tensor interaction"""
-    pairs,js = add_tensor(self,fun)
+  def add_tensor(self,fun,cutoff=None):
+    """Add the tensor interaction fun(r1,r2), a 3x3 matrix, between the
+    sites of the cell. cutoff=None calls fun on every pair of sites;
+    a number calls it only on the pairs at most that far apart"""
+    pairs,js = add_tensor(self,fun,cutoff=cutoff)
     self.pairs = np.concatenate([self.pairs,pairs])
     self.j = np.concatenate([self.j,js])
-  def add_tensor_2d(self,fun,ncells=1,vspiral=[0.,0.]):
-    pairs,js = add_tensor_2d(self,fun,ncells=ncells,vspiral=vspiral)
+  def add_tensor_2d(self,fun,ncells=1,vspiral=[0.,0.],cutoff=None):
+    """Add the tensor interaction fun(r1,r2) between the sites of the
+    cell and those of its periodic images up to ncells away, with the
+    spiral rotation vspiral; cutoff as in add_tensor"""
+    pairs,js = add_tensor_2d(self,fun,ncells=ncells,vspiral=vspiral,
+            cutoff=cutoff)
     self.pairs = np.concatenate([self.pairs,pairs])
     self.j = np.concatenate([self.j,js])
   def get_jacobian(self):
@@ -235,17 +241,35 @@ def write_magnetization(self):
 
 
 
-def add_tensor(sm,fun):
-  """Add a tensor interaction"""
+_CUTOFF_TOL = 1e-7 # a pair sitting exactly at the cutoff is kept
+
+
+def pairs_in_range(r1,r2,cutoff=None):
+    """The index pairs (i1,i2) of the positions r1[i1] and r2[i2] on which
+    the coupling function is called, in the order of a loop over i1 and
+    then i2: every pair for cutoff=None, and otherwise those at most
+    cutoff apart, found in one array operation"""
+    n1,n2 = len(r1),len(r2)
+    if cutoff is None:
+        return [(i1,i2) for i1 in range(n1) for i2 in range(n2)]
+    r1,r2 = np.asarray(r1,dtype=float),np.asarray(r2,dtype=float)
+    dist = np.linalg.norm(r2[None,:,:]-r1[:,None,:],axis=2)
+    return [(int(i1),int(i2)) for (i1,i2)
+              in np.argwhere(dist<=cutoff+_CUTOFF_TOL)] # row-major order
+
+
+def add_tensor(sm,fun,cutoff=None):
+  """Pairs and 3x3 tensors of the interaction fun(r1,r2) between the sites
+  of the cell, keeping the pairs where fun is not zero. cutoff=None calls
+  fun on every pair of sites, a number only on the pairs at most cutoff
+  apart"""
   pairs = []
   js = []
-  for i1 in range(sm.nspin): # loop over positions
-    r1 = sm.geometry.r[i1]
-    for i2 in range(sm.nspin): # loop over positions
-      r2 = sm.geometry.r[i2]
-      m = fun(r1,r2) # call the function 
+  r = sm.geometry.r
+  for (i1,i2) in pairs_in_range(r,r,cutoff):
+      m = fun(r[i1],r[i2]) # call the function
       if np.max(np.abs(m))>0.00001: # if non zero
-        pairs.append((i1,i2)) # store 
+        pairs.append((i1,i2)) # store
         js.append(m) # store matrix
   return np.array(pairs),np.array(js)
 
@@ -266,17 +290,22 @@ def rotatez(angle):
 
 
 
-def add_tensor_2d(sm,fun,ncells=4,vspiral=[0.,0.]):
-    """Add a tensor interaction, assuming 2d system"""
+def add_tensor_2d(sm,fun,ncells=4,vspiral=[0.,0.],cutoff=None):
+    """Pairs and 3x3 tensors of the interaction fun(r1,r2) between the sites
+    of a two-dimensional cell and those of its images up to ncells cells
+    away along each lattice vector, each tensor rotated by the spiral
+    vspiral of its image. cutoff=None calls fun on every pair of sites of
+    every image, a number only on the pairs at most cutoff apart"""
     pairs = []
     js = []
+    r = sm.geometry.r
     for ia in range(-ncells,ncells+1): # loop over cells
       for ja in range(-ncells,ncells+1): # loop over cells
-        for i1 in range(sm.nspin): # loop over positions
-          r1 = sm.geometry.r[i1]
-          for i2 in range(sm.nspin): # loop over positions
-            r2 = sm.geometry.r[i2] + ia*sm.geometry.a1 + ja*sm.geometry.a2
-            m = fun(r1,r2) # call the function 
+        r2s = r + ia*sm.geometry.a1 + ja*sm.geometry.a2 # the image
+        for (i1,i2) in pairs_in_range(r,r2s,cutoff):
+            r1 = r[i1]
+            r2 = r2s[i2]
+            m = fun(r1,r2) # call the function
             if np.max(np.abs(m))>0.00001: # if non zero
               angle = vspiral[0]*ia + vspiral[1]*ja
               R = rotatez(angle)
