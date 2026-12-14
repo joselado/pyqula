@@ -2,12 +2,14 @@
 
 On 14 December 2026 the maintainer took five decisions that settle most of the open
 choices, recorded in `open_items.md`, "Five decisions that settle most of the rest". In
-this record we see what was built for decisions 1, 3 and 4 the same day, what was
+this record we see what was built for decisions 1 to 4 the same day, what was
 measured, and what is left. Each decision went to its own agent on its own branch. The
-branches were merged into master as 63e1399d (decision 4), 0bad1d55 (decision 1) and
-d8b74d42 (decision 3). Two conflicts in the defaults of the pair route were resolved by
-keeping both changes: the k-mesh of the loop and the grid from zero of the pole search.
-Decision 2 needs text only, and decision 5 leaves everything until a user project asks.
+branches were merged into master as 63e1399d (decision 4), 0bad1d55 (decision 1),
+d8b74d42 (decision 3) and 85d97c8c (decision 2). Two conflicts in the defaults of the pair
+route were resolved by keeping both changes: the k-mesh of the loop and the grid from zero
+of the pole search. The whole suite on d8b74d42 gave 1417 passed and 3 skipped on a
+cluster node, apart from the test that reads `README.md`, which the launcher does not copy
+and which passes locally. Decision 5 leaves everything until a user project asks.
 
 ## Decision 1: the k-mesh and the record of the loop
 
@@ -209,3 +211,46 @@ The test is `test_a_cutoff_beyond_the_range_of_the_coupling_keeps_every_pair`.
 
 The route of the response in time against the pair loop is not built, so it was not part
 of this work.
+
+## Decision 2: the loop follows its guess
+
+Commits 7a0520bc, c9b4dfd5, b4dce8ab, fca83708 and c06651ea.
+
+The docstrings of `VJinteraction`, `Vinteraction` and `Vinteraction_kpm` and the
+mean-field page of the guide say that the loop converges to the stationary point its
+guess leads to, that a guess that keeps a symmetry can end on the symmetric saddle, and
+that the default random Hermitian guess breaks the spin rotation and the symmetries
+inside the cell, but not the translations of the cell.
+
+Of the comparisons between engines in `tests/scf`, `tests/ultracell` and the jax tests,
+only the fractional-filling test of the 66-state flake
+(`test_the_two_engines_hold_the_requested_charge`) started from a symmetric guess. It now
+starts from an exchange field of 0.3 on one site and reaches the broken state at
+-25.632806 in 773 iterations at mix=1.0 and tol=1e-6, against -25.562054 from the
+symmetric guess. At a loose tol of 2.6e-3 the exact loop can stop on the soft mode at
+-25.6015, so it runs at 1e-6. The KPM loop at 400 polynomials, seeded with the exact
+field, holds 16.499994 electrons and is 8.4e-4 from the exact energy at tol=1e-3. From the
+broken guess itself the KPM loop took 439 iterations and 63 s at tol=1e-3 and did not
+converge at 1e-5, which is entry 1 of `open_items.md`.
+
+The magnon fixture of `tests/chi/test_pair_tdhf_channels.py` is the chain with U=10 and
+J1=-1 at half filling, nk=6. A TDHF scan at nk=6 on 25 points from q=0 to 1/2 gives:
+
+| chain at half filling | q=0 | q=1/4 | q=1/2 |
+|---|---|---|---|
+| U=10 | 0 | -0.392 | -0.771 |
+| U=10, J1=-1 | 0 (residual 1.5e-16) | 0.598 | 1.128 |
+
+J1=-0.5, and U=6 with J1=-1, are stable too. Chains off half filling are metals, which the
+pair basis refuses on a partly filled level. The new test
+`test_the_routes_agree_on_a_ferromagnet` compares the acoustic magnon of the two routes
+at q=1/4, 0.5982.
+
+`kondo_spectrum` takes the mesh of the loop through `loop_nk(h,nk,20)`, and a Hamiltonian
+from no loop keeps 20. The guide snippet, `examples/spinon/kondo_spectrum`, notebook 24 and
+the zero-bias test read on a finer mesh than their loop, and now converge their loops on
+the mesh they read, nk=400 (nk=200 in the test). The numbers of the guide are the same to
+the printed digits, except the hopping between isolated trimers, 1.5e-5 instead of 2e-4.
+
+On the final tree `tests/scf`, `chi`, `kondolattice`, `kondotunneling`, `magnon` and
+`ultracell` gave 426 passed and 14 skipped on a cluster node.

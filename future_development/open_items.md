@@ -19,7 +19,9 @@ sums up what it repaired, decided and left.
    electrons gave -25.340, against -25.451 for the exact engine. `sparse_kpm_mean_field.md`,
    item 4. Diagnosed on 14 December 2026, it is not a fixed point held by the broadening: the two numbers are two stationary points of the
    mean-field energy that both engines hold, the symmetric state and the state that
-   breaks the symmetry of the flake. The dense KPM energy also had a readout error at a
+   breaks the symmetry of the flake. Which one a loop returns follows its guess, by
+   decision 2 of 14 December 2026, and the comparison of the engines starts from a
+   broken guess since then (`decisions_2026_12_14.md`). The dense KPM energy also had a readout error at a
    partly filled degenerate level, 1.1e-2 at 16.5 electrons, repaired in 8230b109 and
    6fd41cf2 with the energy rule of the exact engine at the temperature of the loop. Three
    things are left, all with a degenerate level at the Fermi energy. (a) The Fermi level
@@ -83,23 +85,6 @@ sums up what it repaired, decided and left.
 8. (was item 12) The patches to the vendored qutecipy must reach upstream before the
    next re-vendor, or it undoes them. The push is the maintainer's to do.
    `bug_audit_9.md`, #12 and #39.
-9. (was item 15) The exact mean field on the 66-state flake (V1=1, mix=0.2) stalls at a
-   residual of 5e-6 per matrix entry (6.6e-4 per site), with or without a fractional
-   charge. Since the convergence contract of 1 December it holds 16.5 electrons exactly
-   and ends in the raise of a loop held by its field, 3.8e-4 per site after 1000
-   iterations. `sparse_kpm_mean_field.md`, "Item 15 and a loop at T=0 under the
-   convergence contract, 1 December 2026". Explained on 14 December 2026, nothing built:
-   it is slow and not stalled. The numbers are those of a loop that has left the
-   symmetric state of the flake, and the state below it is reached along a soft mode
-   that contracts by 0.9977 per iteration at filling 0.25 and 0.9944 at 16/66 at mix=0.2. From a start that breaks
-   the symmetries `tol=1e-6` takes 3353 and 1445 iterations at mix=0.2, and 629 and 208
-   at mix=1.0. From the guess of the record the loop of 9841460e stays on the symmetric
-   state instead, and converges there in 172 and 150 iterations. Nothing protects that
-   state: the exact loop does not give the levels of a multiplet one occupation, and the
-   same map iterated with a plain diagonalization leaves it within 250 iterations. Why
-   the loop of 9841460e stays where the loop of 1 December left was not found. `sparse_kpm_mean_field.md`, "The second fixed point of the
-   flake, diagnosed on 14 December 2026".
-
 ## Checks never run
 
 10. (was item 18) The quantics solver at $n_k=32$ on a spinful 2D model, which did not
@@ -178,9 +163,6 @@ by the maintainer's choice. On the second branch it is still to be read.
     decimation is compiled since then too, which gives 0.67 s on that node, and the
     chain is prepared once per k-loop, 0.38 s on a faster node where it took 3.2 s before. `bug_audit_6.md`,
     `sancho_rubio_decimation.md`.
-15. (no old number) The new test of the two magnon routes on a saturated ferromagnet
-    uses the U=10 chain at half filling, which is not stable (a magnon at -0.39 at
-    q=1/4). A stable ferromagnet was not found in the time. `magnons_tdhf.md`.
 16. (no old number) The quasi-Newton solvers of a paired loop have no charge term, so
     they can end with |N-N_0| of about kappa times `tol` and the message of a slow loop.
     Not measured. `bug_audit_6.md`.
@@ -393,8 +375,10 @@ by the maintainer's choice. On the second branch it is still to be read.
     - The bands of `examples/2d/tbg_frustrated`, the one example that calls `shift`, moved
       by up to 1e-2 with the repairs of decision 3, and `berry_map_tbg` changed sign with a
       difference of 3% of its maximum. Neither was traced.
-    - `kondotk.spinonspectrum.kondo_spectrum` reads the temperature of the loop but takes
-      the `nk` of the call. By decision 1 it should take `h.nk` too.
+    - `KondoLatticeHamiltonian.get_cotunneling_didv` reads on the `nk` of the call, for
+      instance nk=2000 on a loop at nk=150 in notebook 24, where `kondo_spectrum` takes the
+      mesh of its loop since c9b4dfd5. The spinon saddle (`site_spin_vertex`) is also left
+      out of the mesh rule.
     - A qtci loop rounds `nk` up to 2^R, so a normal state of such a loop has that mesh as
       its only allowed one, and the dressed grid sum can become expensive.
     - The figures `spin_rpa` and `spin_magnons` of the guide and the stored outputs of
@@ -412,10 +396,9 @@ below. Pushing the qutecipy patches upstream (entry 8, was item 12) is the maint
 The records were read on 14 December 2026 for every choice left to the maintainer. The
 choices that the four rules of 1 December do not settle fall into five groups, where a
 rule does not say how far it reaches or two rules point two ways. The maintainer decided
-the five the same day, each with the recommended option. Decisions 1, 3 and 4 were built
-the same day and merged (63e1399d, 0bad1d55, d8b74d42), `decisions_2026_12_14.md`.
-Decision 2 needs the text of the docstrings, the guide and two tests, and decision 5
-leaves its methods until a user project asks.
+the five the same day, each with the recommended option. Decisions 1 to 4 were built the
+same day and merged (63e1399d, 0bad1d55, d8b74d42, 85d97c8c), `decisions_2026_12_14.md`.
+Decision 5 leaves its methods until a user project asks.
 
 1. **The third rule reaches the k-mesh and the record of the loop.** A dressed response
    takes `nk` and the integration from the loop by default and refuses another `nk`, and
@@ -623,3 +606,11 @@ record that holds the details. The old item number is given where there was one.
   times faster on 3200 sites. `decisions_2026_12_14.md`.
 - (no old number) No cutoff in the classical `add_tensor` and `add_tensor_2d` (entry 21):
   `cutoff=` since e5e1a14e, 14 December 2026. `decisions_2026_12_14.md`.
+- (was item 15) The exact mean field on the 66-state flake that seemed to stall: slow and
+  not stalled, along a soft mode toward the broken state (diagnosed 14 December 2026,
+  `sparse_kpm_mean_field.md`). Which state a loop returns follows its guess, by decision 2
+  of the same day, and the docstrings and the guide say so (85d97c8c).
+  `decisions_2026_12_14.md`.
+- (no old number) The magnon test on an unstable ferromagnet (entry 15): the fixture is the
+  chain with U=10 and J1=-1 at half filling since b4dce8ab, 14 December 2026, stable on the
+  whole path. `decisions_2026_12_14.md`.
