@@ -311,6 +311,37 @@ def test_normal_magnet_responses_are_the_mean_field_derivatives():
     assert np.max(np.abs(chin-hn.get_densitychi_RPA(**kw)[1][0])) < 1e-8
 
 
+def test_magnet_response_takes_the_mesh_of_its_loop():
+    """The rotation of the spin of a magnet costs no energy, so its
+    generator is a zero mode of the kernel 1 - chi0 V of the channels at
+    q=0, w=0, measured on the generator and not on an eigenvalue. This
+    holds on the k-mesh the loop was converged on and on no other one, so
+    a dressed response without nk takes that mesh, and an nk that is not
+    the mesh of the loop is refused. On the doped ferromagnetic chain of
+    nk=40 the residual is 2e-12 on its own mesh and 4.3e-4 on nk=60, the
+    default of a Hamiltonian that does not come from a loop"""
+    from pyqula.chitk import channelchi
+    from pyqula.chitk.rpa import chi_ops_RPA
+    h = _ferromagnet()
+    pAs = channelchi.channel_projectors(h)
+    V = channelchi.channel_vertex(h,channelchi.recorded_interaction(h))
+    S = _observe(h,list(pAs))[1:4] # the moment, (Sx, Sy, Sz)
+    assert np.linalg.norm(S) > 0.1 # a magnet
+    g = np.zeros(4)
+    g[1:4] = np.cross(EDIR,S) # its rotation about a generic axis
+    g = g/np.linalg.norm(g)
+    def residual(**kw):
+        (_,chi0) = chi_ops_RPA(h,pAs=pAs,pBs=pAs,q=[0.],energies=[0.],
+                delta=1e-12,**kw)
+        return np.linalg.norm((np.identity(4)-chi0[0]@V)@g)
+    kw = channelchi.loop_kwargs(h,{}) # what the dressed responses take
+    assert kw["nk"] == NKF
+    assert residual(**kw) < 1e-8
+    assert residual(nk=60,T=TS) > 1e-5 # another mesh
+    with pytest.raises(ValueError): # so another mesh is refused
+        h.get_spinchi_full(q=[0.],energies=[0.],nk=60)
+
+
 def _cluster(mf,V1=0.,field=None,fermi=None):
     """Self-consistent state of an open chain of four sites, a 0D
     Hamiltonian, with U=2 and a first-neighbor V1, a ramp of onsite
@@ -416,9 +447,10 @@ def test_superconductor_response_needs_the_sum_of_its_loop():
     the bare response after a loop of "ed" is refused too (it gives 14);
     this is a second refusal, on the keyword of the call and not on the
     record of the loop, and its only test. And a gap set by hand after a
-    triangle loop of a normal state is served: no loop converged that
-    pairing, it is an external pair field, and the charge is not
-    conserved with any loop (2.1e-2 here, and 2.3e-2 after "ed")"""
+    triangle loop that ended without a condensate is served, whether the
+    loop had the Nambu spinor or not: no loop converged that pairing, it
+    is an external pair field, and the charge is not conserved with any
+    loop (2.1e-2 here, and 2.3e-2 after "ed")"""
     from pyqula.chitk import channelchi
     def loop(integration,mf="swave"):
         h0 = geometry.chain().get_hamiltonian(has_spin=True)
@@ -441,11 +473,14 @@ def test_superconductor_response_needs_the_sum_of_its_loop():
     # the triangle integration of the bare response, the second refusal
     with pytest.raises(NotImplementedError):
         he.get_densitychi_RPA(integration="triangle",**kw)
-    # a gap set by hand on the ferromagnet of a triangle loop is served
-    hn = geometry.chain().get_hamiltonian(has_spin=True)
-    hn.add_onsite(1.0)
-    hn = hn.get_mean_field_hamiltonian(U=4.0,mf="ferro",nk=NKF,T=TS,
-            tol=1e-10,fermi=0.,mix=0.5,integration="triangle")
-    hn.setup_nambu_spinor()
-    hn.add_swave(0.1)
-    assert abs(hn.get_densitychi_RPA(**kw)[1][0][0,0]) > 1e2*nn
+    # a gap set by hand on the ferromagnet of a triangle loop is served,
+    # with the Nambu spinor created after the loop or before it
+    for before in (False,True):
+        hn = geometry.chain().get_hamiltonian(has_spin=True)
+        hn.add_onsite(1.0)
+        if before: hn.setup_nambu_spinor() # the loop ends with no pairing
+        hn = hn.get_mean_field_hamiltonian(U=4.0,mf="ferro",nk=NKF,T=TS,
+                tol=1e-10,fermi=0.,mix=0.5,integration="triangle")
+        hn.setup_nambu_spinor()
+        hn.add_swave(0.1)
+        assert abs(hn.get_densitychi_RPA(**kw)[1][0][0,0]) > 1e2*nn

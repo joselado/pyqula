@@ -505,8 +505,8 @@ class Hamiltonian():
         magnetized state in which the spin moves more than the charge
         (chitk.spinchi.magnon_bands);
         for one that couples different sites it is the pair-basis
-        ladder of method="pair", with the frequency grid, broadening and
-        k-mesh defaults of "rpa" (see chitk.spinchi._use_pair_basis).
+        ladder of method="pair", with the frequency grid and broadening
+        defaults of "rpa" (see chitk.spinchi._use_pair_basis).
 
         method="pair" sums the same ladder as "rpa" but in the basis of
         the interaction's pair index, where the rung of a neighbour-shell
@@ -526,9 +526,11 @@ class Hamiltonian():
         h.V alone does not have. An Ising h.V with no H.Vchannels, e.g. a
         hand-built matrix, raises ValueError, since nothing says whether
         that transverse part belongs to it (SzSz, SxSx and SySy record
-        theirs, as an anisotropic exchange). "tdhf" needs the same k-mesh
-        the mean field was converged on, and by default a gapped reference -- pass metal=True for an
-        itinerant magnet, which decides the occupied and empty sets per
+        theirs, as an anisotropic exchange). The three methods sum over
+        the k-mesh the mean field was converged on, h.nk, when nk is not
+        given, and raise ValueError for another nk, since the Goldstone
+        mode is exact on that mesh only. "tdhf" needs by default a gapped
+        reference -- pass metal=True for an itinerant magnet, which decides the occupied and empty sets per
         k-point instead. For "tdhf" and "pair", and for "rpa" with an
         interaction between sites, channel= picks the spin-flip channel:
         "acoustic" (the default, with the Goldstone mode), "exchange" (the
@@ -710,11 +712,19 @@ class Hamiltonian():
         # "ultracell"); None for a Hamiltonian from no loop and for a loop
         # with its own responses (the Kondo and the Anderson lattice). The
         # dressed response of a superconductor conserves the charge only
-        # after a loop of "ed", see chitk.channelchi.require_grid_sum.
-        # Creating the Nambu spinor clears the record of a loop of the
-        # normal state (superconductivity.turn_nambu): that loop converged
-        # no pairing, and one added afterwards is set by hand
+        # after a loop that sums over every state of the uniform k-mesh,
+        # see chitk.channelchi.require_grid_sum. Creating the Nambu spinor
+        # clears the record of a loop of the normal state
+        # (superconductivity.turn_nambu): that loop converged no pairing,
+        # and one added afterwards is set by hand
         self.integration = None
+        # what the state of that loop is, written when the loop ends
+        # (scftk.superscf.record_loop_state): whether it ended with a
+        # condensate, and whether its density matrix kept only the states
+        # inside an energy cut (the ultracell with emax= or window=).
+        # None for a Hamiltonian from no loop
+        self.condensate = None
+        self.energy_cut = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
         self.hopping_dict = {} # hopping dictonary

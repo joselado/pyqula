@@ -290,7 +290,7 @@ def magnon_thermal_hall(h, T=1.0, bands=None, nq=24, shift=(0., 0.),
     nq, shift: the mesh of Q, as in mode_chern; kappa_xy converges as
         1/nq^2.
     kwargs: the keywords of bsetk.spinflip.magnon_matrix (nk, V, channel,
-        ...), with the mean field converged on the same nk. The relative
+        ...), whose nk is the mesh of the mean field (h.nk). The relative
         cell of the pair lives on the nk x nk torus, so a bound magnon has
         to have decayed at its edge; full_output gives that weight.
 

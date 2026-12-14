@@ -1158,6 +1158,8 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     # potential, for the dressed responses (chitk.channelchi.holds_number);
     # with or without Nambu, and at T=0 too
     h.holds_filling = None if np.ndim(filling)>0 else (mu is None)
+    from .superscf import record_loop_state
+    record_loop_state(h) # a condensate or not, an energy cut or not
     if mu is None and not h.has_eh and T is not None and T>0.:
         # the filling the loop held, read back by the readouts
         # (temperaturetk.occupations), before scf.dm so that scf.dm is what

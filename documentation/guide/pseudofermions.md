@@ -893,7 +893,8 @@ The keywords are:
   there is none.
 - `nk`: the k-mesh.
 - `delta`: the broadening of the frequency.
-- `T`: the temperature of the occupations, equal to `delta` by default.
+- `T`: the temperature of the occupations, by default the one of the
+  mean-field calculation, and `delta` when that calculation is at $T=0$.
 - `hybridization_scale`: the factor that multiplies $V$, as above.
 
 A Zeeman field, a supercell and a hopping between the moments are all

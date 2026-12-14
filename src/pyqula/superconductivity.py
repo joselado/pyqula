@@ -589,12 +589,15 @@ def turn_nambu(self):
   def f(m): return nambu(m,is_sparse=self.is_sparse)
   self.modify_hamiltonian_matrices(f) # modify all the matrices
   self.has_eh = True
-  # the record of a mean-field loop of the normal state (h.integration)
-  # ends here: that loop converged no pairing, so a pairing added from
-  # now on is set by hand, and the dressed response serves it as it serves
-  # any gap set by hand (chitk.channelchi.require_grid_sum). A loop of the
-  # Nambu Hamiltonian writes its own record
+  # the record of a mean-field loop of the normal state (h.integration,
+  # h.condensate, h.energy_cut) ends here: that loop converged no pairing,
+  # so a pairing added from now on is set by hand, and the dressed
+  # response serves it as it serves any gap set by hand
+  # (chitk.channelchi.require_grid_sum). A loop of the Nambu Hamiltonian
+  # writes its own record
   self.integration = None
+  self.condensate = None
+  self.energy_cut = None
 
 
 from .sctk.extract import get_anomalous_hamiltonian

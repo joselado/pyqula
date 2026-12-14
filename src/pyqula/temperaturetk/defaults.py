@@ -46,11 +46,16 @@ of documentation/guide/optical-conductivity.md):
   interaction between sites, they are in the Kubo family, T=delta.
   The Kondo tunneling spectrum of the spinons (kondotk/spinonspectrum.py,
   SpinonHamiltonian.get_kondo_spectrum) takes the spinon occupations at
-  h.temperature too, and the temperature T of the electrodes otherwise.
+  h.temperature too, and the temperature T of the electrodes otherwise,
+  and the spin response of the moments of a Kondo lattice
+  (kondotk/momentchi.py, get_moment_spinchi) takes h.temperature, and
+  T=delta without a loop temperature.
   The responses of this family also take the ensemble of the loop
   (h.holds_filling): for a loop that held its filling they hold the
   number of electrons at q=0 and in a 0D Hamiltonian
-  (chitk.channelchi.fixed_number).
+  (chitk.channelchi.fixed_number). The dressed ones, and the TDHF
+  magnons of bsetk/spinflip.py, take the k-mesh of the loop too (h.nk),
+  and refuse another nk (chitk.channelchi.loop_nk).
 - The density-matrix family (get_density_matrix, get_filling, get_vev,
   get_magnetization) reads h.temperature, the temperature the mean field
   was converged at. That rule lives in densitymatrix.default_smearing,

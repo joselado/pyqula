@@ -1252,6 +1252,8 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     # one filling held, or a given chemical potential
     # (chitk.channelchi.holds_number)
     h_final.holds_filling = n_occ_total is not None
+    from .superscf import record_loop_state
+    record_loop_state(h_final) # no condensate and no cut here
     h_final.shift_fermi(-final_mu)
     etot = h_final.get_total_energy(nk=nk)
     if n_occ_total is not None:

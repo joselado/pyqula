@@ -553,8 +553,8 @@ def mode_chern(h, mode="exciton", bands=(0,), nq=plaquette.NQ,
         nc, kernel, tda, screening, channel, gauge, max_memory, ...), with
         solver='dense' only; for mode="magnon" those of
         bsetk.spinflip.magnon_matrix (nk, V, channel, nv, nc, check_su2,
-        metal, transverse, max_memory), where the mean field has to be
-        converged on the same nk as the magnon problem.
+        metal, transverse, max_memory), whose nk is the mesh the mean
+        field was converged on (h.nk) when it is not given.
 
     A mode inside the continuum, as a magnon of a metal, has no band
     topology, and a touching between two points of the mesh is not seen;
@@ -587,8 +587,8 @@ def magnon_chern(h, **kwargs):
     The keywords are those of mode_chern (bands, nq, shift, metric, tol,
     full_output) and of bsetk.spinflip.magnon_matrix (nk, V, channel, nv,
     nc, check_su2, metal, transverse, max_memory). bands counts the magnons
-    from the lowest of the excitation branch, and the mean field has to be
-    converged on the same nk as the magnon problem.
+    from the lowest of the excitation branch, and nk is the mesh the mean
+    field was converged on (h.nk) when it is not given.
 
     Two things to know before reading the integer. The acoustic magnon of
     a magnet with no net moment has no eigenvector at the Goldstone point

@@ -39,7 +39,7 @@ import numpy as np
 g = geometry.bichain() # two sites per cell, so Neel order fits in the cell
 h = g.get_hamiltonian(has_spin=True)
 seed = h.copy() ; seed.add_antiferromagnetism(0.5) # symmetry-breaking seed
-hmf = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf=seed,nk=100) # magnetic state
+hmf = h.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf=seed,nk=40) # magnetic state
 (es,chis) = hmf.get_spinchi_ladder(energies=np.linspace(0.,2.,400),q=[0.1,0.,0.],nk=40,delta=2e-2)
 ```
 
@@ -56,8 +56,10 @@ The keywords are
   sees.
 - `RPA`: `True` (default) dresses the response with the interaction; `False`
   gives the bare response.
-- `energies`, `delta`, `nk`: frequencies, broadening and k-mesh, as for
-  `h.get_chi()`.
+- `energies`, `delta`: frequencies and broadening, as for `h.get_chi()`.
+- `nk`: the k-mesh. The dressed response takes the k-mesh of the mean-field
+  calculation, and a different `nk` raises `ValueError`. The bare response
+  takes 60 when `nk` is not given, as `h.get_chi()`.
 
 Two related methods use the same response:
 
@@ -74,7 +76,7 @@ antiferromagnetic honeycomb lattice, the dispersion along the path is
 ```python
 g2 = geometry.honeycomb_lattice() # already two sublattices per cell
 h2 = g2.get_hamiltonian(has_spin=True)
-hmf2 = h2.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="antiferro")
+hmf2 = h2.get_mean_field_hamiltonian(U=3.0,filling=0.5,mf="antiferro",nk=60)
 qdisp = hmf2.get_qdos_iets(energies=np.linspace(0.,2.,250),qpath=["G","K","M"],nq=120,nk=60,delta=1e-2)
 ```
 
@@ -99,10 +101,12 @@ sites of the cell and plotted on a log scale. The RPA response has one sharp
 peak, the magnon, at $\omega=0.39t$. The bare response has no peak there: it
 has only the electron-hole continuum, which starts at the mean-field gap
 $1.86t$ and peaks at $2t$, with a tail below the gap from the broadening.
-With `nk=80` instead of 40 the two curves do not change. On the right is
+With `nk=80` instead of 40, in the mean-field calculation and in the
+response, the magnon peak does not move. The continuum moves by less than
+$0.01t$, and its height changes by 10%. On the right is
 `qdisp` of the honeycomb lattice, also on a log color scale. The bright line
 is the magnon. It starts at zero at $\Gamma$, the Goldstone mode, rises to
-$1.25t$ along $\Gamma$-K, is at $1.16t$ at K and at $1.45t$ at M. The weaker
+$1.25t$ along $\Gamma$-K, is at $1.15t$ at K and at $1.45t$ at M. The weaker
 signal above it is the electron-hole continuum. It starts at about $1.33t$ at
 $\Gamma$ and at K, and its lower edge is a bright line. The magnon is the
 same with `nk=30`, 40 and 60; the larger `nk` only makes the continuum
@@ -183,8 +187,9 @@ magnons do not change.
 - U: `h.get_densitychi_RPA()` takes the $U$ of the mean-field calculation
   when `U` is not given, and raises `ValueError` for a different one
 - T: the temperature is the one of the mean-field calculation
-- nk: the k-mesh of the response, 60 when not given. The response is the
-  derivative of the mean-field calculation when the two use the same `nk`
+- nk: the k-mesh of the response is the one of the mean-field calculation,
+  and a different `nk` raises `ValueError`. The state is self-consistent
+  only on that mesh, so only there the response is its derivative
 - fermi=0.: the calculation keeps the chemical potential fixed, and the
   response does the same. A calculation at a fixed filling gives another
   response at $q=0$ (see
@@ -308,7 +313,7 @@ import numpy as np
 g = geometry.bichain() # two sites per cell, so Neel order fits in the cell
 h = g.get_hamiltonian()
 seed = h.copy() ; seed.add_antiferromagnetism(0.5) # symmetry-breaking seed
-hmf = h.get_mean_field_hamiltonian(U=3.0,nk=100,mf=seed,filling=0.5)
+hmf = h.get_mean_field_hamiltonian(U=3.0,nk=80,mf=seed,filling=0.5)
 N = len(g.r) # the response matrix is one entry per site
 V = 3.0*np.identity(N) # charge-channel interaction, in site space
 poles = hmf.get_rpa_kernel_poles(V=V,q=[0.1,0.,0.],
@@ -573,10 +578,11 @@ imaginary part of the same size on the acoustic branch is expected.
 
 Three things matter:
 
-- The mean field and the magnons must use the same `nk`. A mean field
-  converged at `nk=20` is not self-consistent on a mesh of `nk=4`, and then
-  the acoustic magnon gets a large wrong gap. The Hamiltonian does not keep
-  the mesh it was converged on, so check with `get_goldstone_residual`.
+- The mean field and the magnons use the same `nk`. A mean field
+  converged at `nk=20` is not self-consistent on a mesh of `nk=4`, and there
+  the acoustic magnon gets a large wrong gap. So the magnons take the mesh of
+  the mean-field calculation when `nk` is not given, and a different `nk`
+  raises `ValueError`.
 - A metal needs `metal=True`. By default the same number of bands is taken
   as occupied at every k-point, which is wrong for a metal. With `metal=True`
   the occupied states are chosen at each k-point, which is what an itinerant
@@ -1139,8 +1145,8 @@ pairing at finite $q$. The same two calls account for this.
 - U: `h.get_densitychi_RPA()` takes the $U$ of the mean-field calculation
   when `U` is not given, and raises `ValueError` for a different one
 - T: the temperature is the one of the mean-field calculation
-- nk: the k-mesh of the mean-field calculation when `nk` is not given. The
-  charge is conserved only on that k-mesh
+- nk: the k-mesh of the mean-field calculation, and a different `nk` raises
+  `ValueError`. The charge is conserved only on that k-mesh
 - fermi=0.: the calculation keeps the chemical potential fixed, and the
   response does the same. A superconductor from a calculation at a fixed
   filling holds the number of electrons in its static response at $q=0$,
@@ -1161,15 +1167,19 @@ in the same way. The response sums over the k-mesh with the Fermi-Dirac
 occupations, as the default calculation does. A calculation with
 `integration="triangle"` or `integration="kpm"` fills the states in another
 way, so its pairing is not a fixed point of that sum and the charge would
-not be conserved. For such a superconductor the response raises
-`NotImplementedError`. Converge it again with the default integration.
+not be conserved. The same holds for an ultracell with an energy cut, where
+the states outside the cut do not respond. For such a superconductor the
+response raises `NotImplementedError`. Converge it again with the default
+integration. An ultracell without a cut sums over every state, as the
+supercell does, and its response is computed.
 A pairing added by hand with `h.add_swave()` is an external field and not
 the mean field of $U$. Then the $U$ given to `h.get_densitychi_RPA()` is
-used, and the response does not conserve the charge. A Nambu Hamiltonian
+used, and the response does not conserve the charge. A pairing added by
+hand after any mean-field calculation without pairing is computed in the
+same way, also when that calculation had the Nambu basis. A Nambu Hamiltonian
 without pairing is a normal state. It gives the same response as the
-Hamiltonian without the Nambu basis: `U` and `T` are those of the
-mean-field calculation, `nk` has its usual default, and an interaction
-between sites is accepted.
+Hamiltonian without the Nambu basis: `U`, `T` and `nk` are those of the
+mean-field calculation, and an interaction between sites is accepted.
 `h.get_magnon_bands()`, `h.get_plasmon_bands()` and
 `h.get_rpa_kernel_poles()` raise `NotImplementedError` for a superconductor.
 Scan the frequency of the two response functions to find its collective

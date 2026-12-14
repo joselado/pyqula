@@ -468,9 +468,8 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
         a q of the response, where the mean field is unstable.
     nk: k-mesh of the bubble for each periodic direction.
     delta: broadening of the frequency.
-    T: temperature of the occupations, that of the loop by default. This
-        differs from KondoLatticeHamiltonian.get_moment_spinchi, whose T
-        is delta by default.
+    T: temperature of the occupations, that of the loop by default, as
+        in KondoLatticeHamiltonian.get_moment_spinchi.
     gamma_c, gamma_f: width of the conduction orbitals of the pairs and of
         the f orbitals, a number or one per moment, as in
         get_composite_spectral_function: a flat bath under the orbitals,
