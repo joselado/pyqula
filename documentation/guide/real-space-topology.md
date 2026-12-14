@@ -2,14 +2,77 @@
 
 A topological invariant is defined in the Brillouin zone, but its
 consequences are local: the bulk carries a quantized Berry flux and the edges
-carry the states that cross the gap. In this page we compute the Chern number
-from the local marker of a finite sample, also without any lattice, and the
-Bott index of a disordered sample.
+carry the states that cross the gap. In this page we first resolve the Berry
+curvature in real space, with a local marker. From it we compute the Chern
+number of a finite sample, also without any lattice. Then we compute the Bott
+index of a disordered sample and the multipole chiral number of a
+higher-order insulator.
+
+## Berry curvature density in real space
+
+A Chern number needs a Brillouin zone. The Berry curvature can also be
+resolved in real space, to see where in the sample the topological flux is.
+This also works for an island, a disordered sample, or a supercell too large
+for a k-mesh. It is computed with `topology.real_space_chern()`. The idea is
+
+$$
+\Omega (\mathbf k) = \int \Gamma (\mathbf k,\mathbf r)\, d^2 \mathbf r ,
+$$
+
+where $\Gamma (\mathbf k,\mathbf r)$ is the Berry curvature resolved in
+position. In practice, for a finite system, pyqula computes a local Chern
+marker of the Bianco-Resta type,
+
+$$
+C(\mathbf r) = \frac{2\pi}{A_{\mathbf r}}\,
+\mathrm{Im}\,\langle \mathbf r|\, [PxP,\, PyP] \,|\mathbf r\rangle ,
+$$
+
+with $P$ the projector on the occupied states, $x$ and $y$ the position
+operators, the diagonal element summed over the orbitals of the site
+$\mathbf r$, and $A_{\mathbf r}$ the area of the site. The occupied states
+are those below zero energy, so a Hamiltonian whose gap is not at zero must
+be shifted first, for example with `h.set_filling(0.5)`. Deep in the bulk
+this local quantity is the Chern number.
+
+```python
+from pyqula import islands
+from pyqula import topology
+g = islands.get_geometry(name="honeycomb",n=8,nedges=3) # a honeycomb island
+h = g.get_hamiltonian() # create hamiltonian of the system
+h.add_haldane(0.05) # Add Haldane coupling
+(r,c) = topology.real_space_chern(h) # spatially-resolved Berry curvature
+```
+
+`r` are the positions of the sites and `c` the local marker at each site. The
+call also writes `REAL_SPACE_CHERN.OUT`, one value per site, to plot as a map
+over the island. The Hamiltonian must be finite; a periodic one raises a
+`ValueError`. For a periodic system, build a large supercell and make it
+finite first. How to read the marker, and how to get the Chern number from
+it, is explained in [Chern number in real space](#chern-number-in-real-space).
+
+![Local Chern marker at each site of a triangular honeycomb island with the Haldane coupling.](img/geometry_realspace.png#only-light)
+![Local Chern marker at each site of a triangular honeycomb island with the Haldane coupling.](img/geometry_realspace-dark.png#only-dark)
+
+The figure shows `c` at each site of the island of the snippet, a triangle of
+$573$ sites, with the color scale cut at $\pm3$. Within a distance of $8$
+from the center, the marker is between $1.75$ and $2.02$, close to $C=2$. The
+sites of the outermost row are strongly negative, down to $-17.6$, and they
+compensate the bulk.
+
+??? example "Code of this figure (documentation/figures/geometry_realspace.py)"
+
+    ```python
+    --8<-- "geometry_realspace.py"
+    ```
+
+See `examples/0d/real_space_chern/main.py` and
+`jupyter-notebooks/functionalities/topological_characterization/04_spatially_resolved_topological_flux.ipynb`.
 
 ## Chern number in real space
 
 The local marker $C(\mathbf r)$ of
-[Berry curvature density in real space](quantum-geometry.md#berry-curvature-density-in-real-space)
+[Berry curvature density in real space](#berry-curvature-density-in-real-space)
 is a number without units: the marker of a site divided by the area of the
 site. So in principle
 
