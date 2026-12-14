@@ -7,7 +7,8 @@ is below the band gap by the binding energy, so in an optical absorption
 measurement it is a peak below the absorption edge. A single-particle band
 structure cannot give this peak. We compute it here by solving the
 Bethe-Salpeter equation (BSE), the eigenvalue problem of an electron-hole
-pair, with `h.get_bse()` and `h.get_exciton_energies()`.
+pair, with `h.get_bse()` and `h.get_exciton_energies()`. At the end we see
+how the excitons change the optical absorption and the second harmonic.
 
 ## Excitons and the Bethe-Salpeter equation
 
@@ -125,7 +126,7 @@ at $2.165t$. The calculation takes about a minute.
 - `h.get_exciton_states()`: the energies and the amplitudes $A_{vc}(k)$.
 - `h.get_excitonic_optical_conductivity()`, `h.get_excitonic_shg_conductivity()`:
   the optical absorption and the second harmonic with the excitons, see
-  [Excitonic effects](optical-conductivity.md#excitonic-effects).
+  [Excitonic effects](#excitonic-effects).
 - `h.get_bse()`: the solved problem; its `pairs` attribute gives the k-point
   and the two bands of each pair, to resolve the amplitudes in momentum or
   by band.
@@ -652,3 +653,151 @@ an error.
 See `examples/2d/screened_bse/main.py` for a runnable script, and
 `jupyter-notebooks/functionalities/interacting_mean_field_hamiltonians/21_screened_interaction.ipynb`
 for an executed notebook.
+
+## Excitonic effects
+
+We will now see how the attraction between the electron and the hole
+changes the optical response of an insulator. In a two-dimensional
+semiconductor this attraction binds excitons below the gap, and both the
+absorption and the second harmonic change. We solve the Bethe-Salpeter equation (BSE) at zero momentum in the
+Tamm-Dancoff approximation, which gives the exciton energies $E_n$ and
+their amplitudes $A^n_{cv}(\mathbf k)$ on the electron-hole pairs. The
+dipole of exciton $n$ is
+
+$$
+R^a_{0n} = \sum_{cv\mathbf k} A^n_{cv}(\mathbf k)\, r^a_{vc}(\mathbf k),
+$$
+
+with $r^a_{vc}$ the interband dipole of the tight-binding model. The linear
+susceptibility is a sum over excitons,
+
+$$
+\chi_{ab}(\omega) = \frac{q^2}{N_k V_{\rm cell}} \sum_n \left[
+\frac{R^a_{0n} R^b_{n0}}{E_n-\omega} + \frac{R^b_{0n} R^a_{n0}}{E_n+\omega} \right],
+\qquad \sigma_{ab} = -i\omega\chi_{ab},
+$$
+
+computed with `h.get_excitonic_optical_conductivity()`, so a bright
+exciton is a peak in the absorption at $E_n$. The Hall part at zero
+frequency, which is fixed by the Chern number, is taken from the bands, as
+in [The Kubo formula](optical-conductivity.md#the-kubo-formula).
+
+The second harmonic also needs the dipole between two excitons,
+$R_{nm}=\langle n|\mathbf r|m\rangle$. It contains the derivative of the
+exciton amplitude with respect to $\mathbf k$, so the exciton has to be
+smooth on the k-mesh. With it, the susceptibility is a sum over pairs of
+excitons (Ruan, Chan and Louie, arXiv:2310.09674),
+
+$$
+\chi_{abc} = \frac{q^3}{2N_kV_{\rm cell}} \sum_{nm} \left[
+\frac{R^a_{0n}R^b_{nm}R^c_{m0}}{(2\omega-E_n)(\omega-E_m)}
++ \frac{R^b_{0n}R^c_{nm}R^a_{m0}}{(2\omega+E_m)(\omega+E_n)}
+- \frac{R^c_{0n}R^a_{nm}R^b_{m0}}{(\omega-E_m)(\omega+E_n)}\right]
++ (b\leftrightarrow c),
+$$
+
+with $\omega\to\omega+i\eta$ in every frequency. It is computed with
+`h.get_excitonic_shg_conductivity()` and `h.get_excitonic_shg_susceptibility()`.
+The first term shows the two resonances of the second harmonic: an exciton
+at $2\hbar\omega=E_n$ and an exciton at $\hbar\omega=E_m$. Without the
+interaction, `kernel="none"`, the excitons are free electron-hole pairs,
+and both functions give back the results without excitons of
+[Optical conductivity](optical-conductivity.md).
+
+We take the gapped honeycomb lattice with the Coulomb tail of
+[Excitons and the Bethe-Salpeter equation](#excitons-and-the-bethe-salpeter-equation),
+which binds an exciton at $1.845t$, below the gap
+$2t$:
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.bsetk.interaction import density_interaction
+g = geometry.honeycomb_lattice()
+h = g.get_hamiltonian(has_spin=False) # spinless, one spin species
+h.add_sublattice_imbalance(1.0) # gapped honeycomb lattice, gap 2t at K
+W = density_interaction(h,Vr=lambda r1,r2: 0. if np.allclose(r1,r2) else 0.8/np.sqrt((r1-r2).dot(r1-r2)+0.25)) # Coulomb tail
+zero = {(0,0,0):np.zeros(h.intra.shape,dtype=np.complex128)} # no interaction
+
+kw = dict(energies=np.linspace(0.,2.6,261),nk=30,delta=0.04)
+(ws,s) = h.get_excitonic_optical_conductivity(V=W,component="xx",**kw)
+(ws,s0) = h.get_excitonic_optical_conductivity(V=zero,kernel="none",component="xx",**kw)
+(ws,chi) = h.get_excitonic_shg_susceptibility(V=W,components="xxx",**kw)
+(ws,chi0) = h.get_excitonic_shg_susceptibility(V=zero,kernel="none",components="xxx",**kw)
+```
+
+![Left: optical absorption of the gapped honeycomb lattice with and without the electron-hole interaction. Right: second-harmonic susceptibility with and without the interaction.](img/optical_excitonic.png#only-light)
+![Left: optical absorption of the gapped honeycomb lattice with and without the electron-hole interaction. Right: second-harmonic susceptibility with and without the interaction.](img/optical_excitonic-dark.png#only-dark)
+
+On the left, without the interaction the absorption starts at the gap.
+With it, the exciton at $1.845t$ is a peak of $6.9\,e^2/h$, below the gap.
+On the right, the exciton gives two peaks in the second harmonic. The
+first is at $\hbar\omega=0.92t$, half the exciton energy, where
+$|\chi_{xxx}|$ is $0.24$ nm$^2$/V against $0.055$ nm$^2$/V without the
+interaction. The second is at $\hbar\omega=1.84t$, the exciton energy itself.
+Even the static value grows, from $0.018$ to $0.028$ nm$^2$/V. Here the
+default units are used, a length unit of 1 Å and an energy unit of 1 eV.
+Above the gap both curves oscillate: these are the separate k-points of
+the $30\times30$ mesh, which does not resolve the broadening
+$\eta=0.04t$ there.
+
+??? example "Code of this figure (documentation/figures/optical_excitonic.py)"
+
+    ```python
+    --8<-- "optical_excitonic.py"
+    ```
+
+The keywords are those of `h.get_optical_conductivity()` (see
+[The Kubo formula](optical-conductivity.md#the-kubo-formula)) and of
+`h.get_shg_conductivity()` (see
+[Second-harmonic generation](optical-conductivity.md#second-harmonic-generation)),
+`energies`, `nk`, `delta`, `component` or `components`, and the ones of the
+BSE: the interaction `V`
+(by default `h.V` from a mean field), `nv` and `nc` to keep a window of
+bands, `kernel`, `screening` and `gauge`. A few things to keep in mind:
+
+- The BSE is solved with all its excitons, so the cost grows as the cube of
+  the number of electron-hole pairs, $N_k$ times the number of valence
+  and conduction bands. A $30\times30$ mesh of a spinless two-band model
+  (900 pairs) takes a few seconds. For spinful MoS$_2$ in the three-band
+  model (eight pairs per k-point) it takes $3$ s on a $12\times12$ mesh,
+  $23$ s on $18\times18$ and $2$ minutes on $24\times24$. A $30\times30$
+  mesh needs about 3.3 GB, above the default limit of the BSE, which is
+  raised with `max_memory=4`.
+- For finer meshes use `method="kpm"`. Then the sums over excitons are
+  done with a Chebyshev expansion of the BSE matrix at the complex energy
+  $\hbar\omega+i\eta$, and the matrix is never diagonalized. The result
+  is the same as with the default `method="dense"`, to $10^{-8}$ of its
+  maximum. The cost grows only linearly with the number of pairs, and as
+  $1/\eta$. It does not depend on the range of the interaction, and a
+  screened interaction (`screening="rpa"`) works as well. For spinful
+  MoS$_2$ with the interaction, 16 frequencies of one second-harmonic
+  component take $0.3$ s on an $18\times18$ mesh and $3$ s on
+  $60\times60$. A TMD tetralayer with every band takes less than a
+  minute on $48\times48$.
+- With `method="kpm"` the calculation also runs on a GPU. Call
+  `gpu.set_gpu(True)` first (`from pyqula import gpu`). It runs in double
+  precision. With `kpm_prec="single"` it is faster, and the result changes
+  by up to $5\times10^{-5}$ of its maximum.
+- Near a resonance the electron-hole pairs change over a momentum
+  $\eta/v$, with $v$ the band velocity, and the second harmonic needs this
+  change. So the broadening has to be at least $v\Delta k/2$, with
+  $\Delta k$ the mesh spacing. For a three-band TMD tetralayer,
+  $\eta=0.1$ eV on a $24\times24$ mesh is within 3% of the converged
+  result without interaction, and $\eta=0.05$ eV needs a $48\times48$ mesh.
+  The components that the symmetry forbids are zero on every mesh.
+- Above the gap, keep all the conduction bands in `nc`. A narrow window
+  misses transitions in the frequency range, and two close conduction
+  bands at the edge of the window make the result jump from one k-point to
+  the next.
+- The excitons are in the Tamm-Dancoff approximation, which keeps only the
+  absorption pairs. This is the usual choice and is accurate for bound
+  excitons well below the gap.
+- The band structure is used as it is. For a real material the gap
+  should include the correction of a GW calculation. The simplest way is a
+  scissor shift, `scissor=0.3`, which adds $0.3$ to the energy of every
+  electron-hole pair and keeps the dipoles of the bands. So every exciton
+  and every resonance moves up by $0.3$, and the binding energies do not
+  change.
+
+See `examples/2d/excitonic_optics/main.py` for a runnable script.

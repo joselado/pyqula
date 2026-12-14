@@ -2250,7 +2250,7 @@ of $e^3a^{3-d}/\hbar^2$.
 Compute the optical conductivity $\sigma_{ab}(\omega)$ of an insulator with
 the electron-hole interaction, from the Bethe-Salpeter equation in the
 Tamm-Dancoff approximation. A bright exciton is a peak at its energy. See
-[Excitonic effects](optical-conductivity.md#excitonic-effects).
+[Excitonic effects](excitons.md#excitonic-effects).
 
 Optional arguments:
 
