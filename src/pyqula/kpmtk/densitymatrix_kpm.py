@@ -881,9 +881,11 @@ def get_total_energy_kpm(h, fermi=0.0, nk=DEFAULT_NK, scale=None,
     66-state honeycomb flake with a gap of 0.22 and an energy of -25.45
     (the energy of get_band_energy_kpm there). With a
     truncated recursion (radius) the two routes are no longer one
-    expansion and differ by the truncation: on an open 400-site chain
-    with a staggered potential of 0.8, at npol=100 and 8 hops, by 0.22,
-    with this one 3e-3 from its untruncated value.
+    expansion and differ by the truncation. On an open 400-site chain at
+    half filling (spinless, nk=1, fermi=0, npol=100, radius=8) they
+    differ by 0.22 without a potential, a metal, with this one 2.6e-3
+    from its untruncated value, and by 8.7e-4 with a potential of 0.8
+    that alternates from site to site, with this one 6.6e-5 from it.
 
     Before, this integrated E times the density of states rebuilt on an
     energy grid, with a sharp cut at the Fermi level and a

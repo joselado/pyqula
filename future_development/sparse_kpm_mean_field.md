@@ -1080,6 +1080,25 @@ gave -3.5085. The same day `get_total_energy_kpm`, the energy of the dense KPM r
 of `VJinteraction`, lost its own cut at the Fermi level (finding 53 of
 `bug_audit_12.md`); the flake never called it.
 
+**The same rule at a temperature.** A second read found that the first form of this
+repair (8230b109), the levels filled at zero temperature whatever the T of the loop,
+left the exact engine at a finite T. On the square lattice (spinful, U=0.5, filling
+0.3, nk=7, 200 polynomials, `mf="ferro"`) the KPM energy minus the exact one was -2.2e-4
+at T=0.05 and -2.1e-4 at T=0.2 before the repair, and +1.9e-3 and +6.4e-3 with it, and
+the KPM energy did not move with T. `filled_levels_energy` now takes the T of the loop
+and reads the energy as the exact engine does: the levels below mu_T, measured from
+mu_T, plus mu_T times the charge, with mu_T the Fermi level that holds the charge at T
+on the levels of the returned Hamiltonian (`spectrum.get_fermi_energy_T` with
+`fractional=True`). At T=0 mu_T is the level that holds the fraction, and this is the
+levels filled to the charge. That case now gives +1.1e-7 and +1.2e-7, and on the state
+of the exact engine the rule returns its energy to 2e-16 at T=1e-7, 0.05 and 0.2. The
+6-site ring of the test agrees with the exact engine to 1e-12 at T=1e-7, 0.05 and 0.3,
+and the test has the case T=0.3, where the energy is -3.666. A fixed `fermi=` and a
+Nambu Hamiltonian give the same number as before, bit for bit. At T=1e-7 the numbers
+above move by 1e-7, the few T that the rule of the exact engine leaves on a partly
+filled level: -25.56201785 for -25.56201777 on the default call at 0.25. Not analysed:
+at T=1e-7 that square-lattice case is +3.5e-4, and was -6.4e-4 before any repair.
+
 **What the KPM loop does from the guess.** At `tol=1e-5` and mix=0.2:
 
 | npol | 16/66 | 0.25 |
