@@ -51,6 +51,10 @@ already reached once.
   changes users will see and what is left open. The optimizations are timed in its tables.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
+- [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1, 3
+  and 4 of 14 December 2026: the k-mesh and the record of the loop in the dressed responses,
+  the right-handed supercells, the shift of a periodic geometry, the pair-route grids from
+  zero, and four speed choices with their timings. Open: entry 30 of `open_items.md`.
 - [`audit_open_decisions.md`](audit_open_decisions.md): what the second sweep did not fix, all
   decided. Holds the decisions on jax double precision in `gpu.py` and on `write=`.
 - [`test_suite_reduction.md`](test_suite_reduction.md): the cut of the suite from 6106 to 1272

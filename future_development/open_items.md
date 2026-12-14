@@ -41,14 +41,12 @@ sums up what it repaired, decided and left.
 
 29. (no old number, 14 December 2026) What the second repair pass of `bug_audit_12.md`
     left: findings 26 (the 3D Hubbard width of the rotor spectrum), 29 (a sparse `h.V` in
-    the BSE), 45 (`Geometry.shift` together with mode "th" of the decorated Hamiltonian),
-    51 and 57, and three questions for the maintainer: a
-    magnet read on a k-mesh other than the one of its loop loses its Goldstone mode
-    (residual 4e-4 at T=0.1, 2e-2 at T=0.02, `nambu_generalized_rpa.md`), a superconductor
-    read with another `nk` is still served, and a Nambu loop that ends without a condensate
-    keeps the record of its integration. `bug_audit_12.md`, "Second repair pass, 14
-    December 2026". Finding 47 and the dead `getk` were done the same day, in "The
-    mechanical items, 14 December 2026" of the same record.
+    the BSE), 51 and 57. Its three questions for the maintainer (the Goldstone mode of a
+    magnet read on another mesh, a superconductor read with another `nk`, the record of a
+    Nambu loop without a condensate) were settled by decision 1 of 14 December 2026 and
+    built, and finding 45 by decision 3, `decisions_2026_12_14.md`. `bug_audit_12.md`,
+    "Second repair pass, 14 December 2026". Finding 47 and the dead `getk` were done the
+    same day, in "The mechanical items, 14 December 2026" of the same record.
 
 ## Performance
 
@@ -180,10 +178,6 @@ by the maintainer's choice. On the second branch it is still to be read.
     decimation is compiled since then too, which gives 0.67 s on that node, and the
     chain is prepared once per k-loop, 0.38 s on a faster node where it took 3.2 s before. `bug_audit_6.md`,
     `sancho_rubio_decimation.md`.
-14. (no old number) The default frequency grids of the pair route go below zero (-1 to
-    1 for `pair_rpa_poles`, -3 to 3 for `method="rpa"`), so "acoustic" also shows the
-    exchange magnons of a ferrimagnet with a minus sign. The docstrings and the guide
-    say it. `magnons_tdhf.md`.
 15. (no old number) The new test of the two magnon routes on a saturated ferromagnet
     uses the U=10 chain at half filling, which is not stable (a magnon at -0.39 at
     q=1/4). A stable ferromagnet was not found in the time. `magnons_tdhf.md`.
@@ -197,38 +191,21 @@ by the maintainer's choice. On the second branch it is still to be read.
     two seeds, not the physics. `mean_field_survey.md`.
 
 19. (no old number, found on 2 December 2026) Seventeen scripts of `examples/` raised
-    on 2 December 2026, thirteen on 13 December, and five since 14 December 2026: three
-    stop at the causality check of a lead at E=0 with a small delta (`transport/N_TSC`,
-    `bias_anomaly_T_dependence`, `bias_anomaly_2dTC`) and two at the check of the
-    occupied manifold along a gapless k-path (`1d/phase_diagram_lutchin_wire`,
-    `2d/doped_ti_majorana`). Each needs a choice of its parameters. The others used old
-    calls and were repaired, one of them by a repair of the sparse Berry map
-    (`bug_audit_12.md`, "The mechanical items, 14 December 2026"). Each one left is a
-    row `fails` of `tests/examples/examples_status.tsv`, with the last line of its error.
-    The smoke test `tests/examples/test_examples_run.py` runs the 15 rows `smoke`, and with
-    `PYQULA_FULL_SUITE=1` also the 311 rows `run`, which took under 5 s. No test runs the
-    171 rows `slow`, and 5 need dmrgpy, an environment variable or an input file.
-
-20. (no old number, 5 December 2026) The superconducting builders. `geometry.replicas` is
-    one array sum, `collect_hopping` adds no zero matrix per hopping, and the antisymmetry
-    check of a callable pairing compares all pairs of a cell at once, with the same first
-    error. On one cluster node, `add_pairing` on 3200 sparse sites went from 0.32 to 0.19 s
-    (s-wave) and from 0.66 to 0.32 s (callable), and on 800 dense sites from 2.0 to 1.8 s.
-    Two things were left out. A dense Nambu doubling by index arithmetic was measured and
-    dropped: `setup_nambu_spinor` on 800 dense sites took 1.97 s against 0.86 s, since the
-    sparse route touches only the nonzero entries. Evaluating the registered pairing modes
-    on arrays of pairs, instead of one Python call per pair, would change the shape of the
-    registry in `sctk/pairing.py`, so it waits for the maintainer.
-
-21. (no old number, 5 December 2026) The setup of the spin models. `spinwave_hamiltonian`
-    (`spinwavestk/lsw.py`) tested the distance of every pair of sites in every nearby cell
-    in Python. It now does it in one array operation, and calls the coupling function only
-    on the pairs in range, with the same Hamiltonian bit for bit. On one cluster node the
-    build for a triangular supercell of 196 spins went from 8.8 to 0.15 s. Left out: the
-    classical `add_tensor` and `add_tensor_2d` (`classicalspin.py`) take no cutoff, so they
-    have to call the function of the user on every pair, N^2 times per cell. On 196 spins
-    `add_tensor_2d` takes 3 s, half of it in the function itself. Skipping pairs needs a
-    cutoff argument, which is a change of the interface.
+    on 2 December 2026, thirteen on 13 December and five on 14 December. The five were
+    repaired the same day, so no row of `tests/examples/examples_status.tsv` is `fails`.
+    Three stopped at the causality check of a lead at E=0 (`transport/N_TSC`,
+    `bias_anomaly_T_dependence`, `bias_anomaly_2dTC`), where the Majorana state of the
+    lead makes the surface Green's function grow like 1/delta. They take delta=1e-5, the
+    smallest value that passes there: the zero-bias conductance of N_TSC is 3.991 at 1e-5
+    and 3.990 at 1e-4 and 1e-3, and its fall with temperature agrees to four digits
+    between 1e-5 and 1e-4. Two stopped at the check of the occupied manifold, since their
+    BdG spectrum was gapless. `1d/phase_diagram_lutchin_wire` started its pairing axis at
+    zero, a normal metal, and starts at 0.02 now: none of the 900 points raises, and Z2
+    takes only 0 and 1. `2d/doped_ti_majorana` had `add_swave(0.0)` and takes a pairing
+    of 0.1: the invariant is 1 up to mu of about 0.40, where the gap closes, and 0 above.
+    The smoke test `tests/examples/test_examples_run.py` runs the 15 rows `smoke`, and
+    with `PYQULA_FULL_SUITE=1` also the rows `run`, which took under 5 s. No test runs the
+    rows `slow`, and 5 need dmrgpy, an environment variable or an input file.
 
 22. (no old number, 5 December 2026) KPM is always sparse, a choice of the maintainer. The
     KPM DOS, the KPM density matrix and band energy (`kpmtk/densitymatrix_kpm.py`), the KPM
@@ -402,14 +379,89 @@ by the maintainer's choice. On the second branch it is still to be read.
     the exact result at 6 sites but took 8.5 minutes per orbital on this machine.
     `anderson_lattice.md`, "The spin susceptibility".
 
+30. (no old number, 14 December 2026) Left by the build of decisions 1, 3 and 4,
+    `decisions_2026_12_14.md`.
+    - With four BLAS threads and four numba threads the whole triangle `get_dm` is 2 to 4
+      times slower than with one BLAS thread (0.91 s against 0.25 s at n=36, 1.26 s against
+      0.46 s at n=72), likely the batched diagonalization oversubscribing the cores.
+    - `add_pairing` on 800 dense sites takes 8.9 s (s-wave), against 1.8 s in entry 20;
+      the time is not in the pairing weights.
+    - `twisted_multimultilayer` with its default `rot=[1,0]` builds layers that are not
+      honeycomb sheets (1 to 5 neighbors in the layer at m0=1), before and after the
+      repair of the handedness; `rot=[0,1]` is right.
+    - Mode "tri" of `decorated_triangular` raises a `ValueError` from `enforce_amplitude`.
+    - The bands of `examples/2d/tbg_frustrated`, the one example that calls `shift`, moved
+      by up to 1e-2 with the repairs of decision 3, and `berry_map_tbg` changed sign with a
+      difference of 3% of its maximum. Neither was traced.
+    - `kondotk.spinonspectrum.kondo_spectrum` reads the temperature of the loop but takes
+      the `nk` of the call. By decision 1 it should take `h.nk` too.
+    - A qtci loop rounds `nk` up to 2^R, so a normal state of such a loop has that mesh as
+      its only allowed one, and the dressed grid sum can become expensive.
+    - The figures `spin_rpa` and `spin_magnons` of the guide and the stored outputs of
+      notebook 09 come from the old meshes; the numbers in the text are the same. The
+      readings 1.25t along Gamma-K, the continuum edge 1.33t, 2.06t and the honeycomb
+      moment 0.44 of the guide were not measured again on the new meshes.
+
 ## Pending decisions
 
-One: the default frequency grids of the pair route that go below zero (entry 14), which
-`magnons_tdhf.md` leaves for the maintainer to confirm. The other magnon decisions are
-settled (see "Closed"): `align` and `generate_spin_spiral` refuse recorded channels, the
-exchange mode comes through `channel=`, and the TDHF magnons keep refusing a Nambu
-Hamiltonian, by the second rule.
-Pushing the qutecipy patches upstream (entry 8, was item 12) is the maintainer's to do.
+None of the old list: the frequency grids of the pair route were settled by decision 3
+below. Pushing the qutecipy patches upstream (entry 8, was item 12) is the maintainer's to do.
+
+### Five decisions that settle most of the rest, 14 December 2026
+
+The records were read on 14 December 2026 for every choice left to the maintainer. The
+choices that the four rules of 1 December do not settle fall into five groups, where a
+rule does not say how far it reaches or two rules point two ways. The maintainer decided
+the five the same day, each with the recommended option. Decisions 1, 3 and 4 were built
+the same day and merged (63e1399d, 0bad1d55, d8b74d42), `decisions_2026_12_14.md`.
+Decision 2 needs the text of the docstrings, the guide and two tests, and decision 5
+leaves its methods until a user project asks.
+
+1. **The third rule reaches the k-mesh and the record of the loop.** A dressed response
+   takes `nk` and the integration from the loop by default and refuses another `nk`, and
+   the record says what the state is (a condensate or not, an energy cut or not) rather
+   than the name of its loop. This settles the three questions of entry 29 (a magnet read
+   on another mesh loses its Goldstone mode, a superconductor read with another `nk` is
+   served, a Nambu loop without a condensate keeps its record), the ultracell without a
+   cut refused by its name (`nambu_generalized_rpa.md`), and `moment_spinchi` of the
+   Kondo lattice, which reads the temperature of the loop instead of T=delta
+   (`bug_audit_12.md`).
+2. **A mean-field loop returns the stationary point its guess leads to.** The 66-state
+   flake has a symmetric state and a broken state below it, and both engines hold both.
+   The loop is not pushed off a saddle and does not check the curvature; the docstrings
+   and the guide say that the state follows the guess, and every comparison between
+   engines starts from a broken guess on a stable state. This settles entries 1 and 9,
+   and the magnon test of entry 15 moves to a stable ferromagnet.
+3. **A repair that changes a sign or a number users get today goes in.** The guide and
+   the docstrings then describe the code as it is, with no line about the old behaviour
+   (the maintainer, the same day: "the guide should reflect the code as it is, no legacy
+   things"). This settles the handedness of
+   `target_angle_volume`, which becomes right-handed and so flips `get_chern` on
+   `honeycomb_lattice(n)` for n=4, 7, 9, 13 and on twisted bilayers
+   (`internal_consistency.md`), `Geometry.shift` repaired together with mode "th" of the
+   decorated Hamiltonian (finding 45 of `bug_audit_12.md`), and the frequency grids of
+   the pair route, which start at zero (entry 14).
+4. **A choice that changes only the speed is the code's, with no question.** The code
+   picks the route from a cost measured at four threads, with no new keyword, and an
+   internal reshape or an optional keyword that keeps today's output goes in without
+   asking. This settles the branch on the number of directions of the triangle `get_dm`
+   (`bug_audit_7.md`), the route of the response in time against the pair loop
+   (`qtci_response_functions.md`), the default `shift=0.1` of the BSE preconditioner
+   (`bse_excitons.md`), the pairing registry evaluated on arrays (entry 20) and
+   `cutoff=` in `add_tensor` (entry 21).
+5. **The lattice side lives in pyqula, the many-body solver outside.** pyqula holds the
+   self-consistency, A(k, w) and the responses, and calls a solver of dmrgpy or qutecipy
+   as an optional dependency; each method is built when a user project asks for it. This
+   settles entries 25 and 27, `dmft_anderson_lattice.md` (the NRG of dmrgpy as the
+   solver), stages 2 and 3 of `qtt_matrix_integration.md` and stage 1 of
+   `qtci_response_functions.md`, which wait for a request.
+
+Left outside the five: the single-precision KPM loop on the card (double precision as
+the default, or a refusal of a `tol` below the floor, `mean_field_survey.md`), the four
+choices of `user_guide_pedagogy.md` and the qutecipy push. Entries 2, 5, 6, 10, 11, 13,
+16 and 17, the two failing tests of the merged branch and the reference with
+matrix-product states at U=5 need a run or a diagnosis, not a decision. The examples of
+entry 19 each need parameters, which an agent can choose.
 
 ## Closed
 
@@ -563,3 +615,11 @@ record that holds the details. The old item number is given where there was one.
   spinons hop with tff conj(X_i) X_j, so the gap of a chain with an odd hybridization at k = 0 and pi is of order Z tff. A failure at half filling was the field
   decaying below the Kondo threshold, which the loop now names. `anderson_lattice.md`,
   "The f hopping" and "A field that decays".
+- (no old number) The default frequency grids of the pair route below zero (entry 14):
+  they start at zero since d633ef1d, decided on 14 December 2026 (decision 3).
+  `decisions_2026_12_14.md`.
+- (no old number) The pairing registry evaluated pair by pair (entry 20): on arrays of
+  pairs since 4a892ee5, 14 December 2026, the same Hamiltonians bit for bit and 2.6 to 4
+  times faster on 3200 sites. `decisions_2026_12_14.md`.
+- (no old number) No cutoff in the classical `add_tensor` and `add_tensor_2d` (entry 21):
+  `cutoff=` since e5e1a14e, 14 December 2026. `decisions_2026_12_14.md`.
