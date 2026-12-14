@@ -15,13 +15,13 @@ sums up what it repaired, decided and left.
 
 ## Wrong numbers a user can get
 
-1. (was part of item 4) The KPM mean field has a second fixed point, held by the
-   Chebyshev broadening. On the 66-state honeycomb flake at 16 electrons its energy is
-   -25.340, against -25.451 for the exact engine. `sparse_kpm_mean_field.md`, item 4.
-   Diagnosed on 14 December 2026: the two numbers are two stationary points of the
+1. (was part of item 4) The KPM mean field on the 66-state honeycomb flake at 16
+   electrons gave -25.340, against -25.451 for the exact engine. `sparse_kpm_mean_field.md`,
+   item 4. Diagnosed on 14 December 2026, it is not a fixed point held by the broadening: the two numbers are two stationary points of the
    mean-field energy that both engines hold, the symmetric state and the state that
    breaks the symmetry of the flake. The dense KPM energy also had a readout error at a
-   partly filled degenerate level, 1.1e-2 at 16.5 electrons, repaired in 8230b109. Three
+   partly filled degenerate level, 1.1e-2 at 16.5 electrons, repaired in 8230b109 and
+   6fd41cf2 with the energy rule of the exact engine at the temperature of the loop. Three
    things are left, all with a degenerate level at the Fermi energy. (a) The Fermi level
    of the KPM loop is one iteration old, and with a narrow kernel it cycles with the
    charge: at `npol=800` and `mix=0.2` on the flake the density matrix holds 14.04
@@ -34,6 +34,16 @@ sums up what it repaired, decided and left.
 2. (was item 5) The qtci LDOS with an operator takes 20% to 44% more points, and the
    error this buys is not measured. The DOS weights that vanish up to rounding (sz
    without magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
+
+29. (no old number, 14 December 2026) What the second repair pass of `bug_audit_12.md`
+    left: findings 26 (the 3D Hubbard width of the rotor spectrum), 29 (a sparse `h.V` in
+    the BSE), 45 (`Geometry.shift` together with mode "th" of the decorated Hamiltonian),
+    47, 51 and 57, the dead `getk` of `chiAB_q`, and three questions for the maintainer: a
+    magnet read on a k-mesh other than the one of its loop loses its Goldstone mode
+    (residual 4e-4 at T=0.1, 2e-2 at T=0.02, `nambu_generalized_rpa.md`), a superconductor
+    read with another `nk` is still served, and a Nambu loop that ends without a condensate
+    keeps the record of its integration. `bug_audit_12.md`, "Second repair pass, 14
+    December 2026".
 
 ## Performance
 
