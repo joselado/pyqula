@@ -210,6 +210,7 @@ def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
             return o # return a vector
         return outf
     else:
+        operator = kwargs.pop("operator",None) # applied to B w, see below
         def outf(w,k=[0.,0.,0.],e=None):
             if e is None: e = algebra.dot(w,hk(k)@w).real # see above
             # B(k,e) has no matrix, it is applied to w (a vector, or a
@@ -217,8 +218,12 @@ def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
             # to think, perhaps this should be <v|B|v>|v>
             # currently it is B|v>
             # (this does not change the expectation value though)
-            return berry_green_apply_sparse(hk,k,e,delta,delta*w,dk=dk,
+            o = berry_green_apply_sparse(hk,k,e,delta,delta*w,dk=dk,
                     **kwargs)
+            # O B w, whose real expectation value is the one of the
+            # Hermitian part (OB+BO)/2 that the dense branch takes
+            if operator is not None: o = operator(o,k=k)
+            return o
         return outf
 
 
