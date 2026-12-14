@@ -338,9 +338,10 @@ def loop_nk(h,nk,default):
     ValueError. A 0D Hamiltonian has no mesh, and its nk is not read.
     A Hamiltonian from a loop (h.integration) that has no mesh raises
     ValueError for any nk: it is the supercell of a converged state whose
-    repetitions do not divide the mesh of the loop, or a supercell that is
-    not diagonal (htk.supercell.supercell_nk), so no mesh of it is the one
-    the state is self-consistent on.
+    repetitions do not divide the mesh of the loop, a supercell that is
+    not diagonal (htk.supercell.supercell_nk), or a ribbon cut from a
+    converged bulk (htk.supercell.bulk2ribbon), so no mesh of it is the
+    one the state is self-consistent on.
 
     The reason is that the state is self-consistent on the mesh of its
     loop and on no other one. The zero modes of the kernel 1 - chi0 V, the
@@ -362,11 +363,12 @@ def loop_nk(h,nk,default):
                     "loop (integration='"+str(h.integration)+"') and has no "
                     "k-mesh on which it is self-consistent: it is a "
                     "supercell whose repetitions do not divide the nk of "
-                    "the loop, or a supercell that is not diagonal. A "
-                    "response dressed on it loses the Goldstone mode and "
-                    "the conservation of the charge on any mesh. Converge "
-                    "the mean field of the supercell itself, or build it "
-                    "with repetitions that divide the nk of the loop")
+                    "the loop, a supercell that is not diagonal, or a "
+                    "ribbon cut from a converged bulk. A response dressed "
+                    "on it loses the Goldstone mode and the conservation "
+                    "of the charge on any mesh. Converge the mean field of "
+                    "that Hamiltonian itself, or build a supercell with "
+                    "repetitions that divide the nk of the loop")
         return default if nk is None else nk
     if nk is None: return hnk
     if _mesh(nk,h.dimensionality)==_mesh(hnk,h.dimensionality): return nk
