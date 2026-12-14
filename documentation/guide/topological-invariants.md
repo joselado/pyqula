@@ -34,7 +34,6 @@ topological gap at the Dirac points.
 
 ```python
 from pyqula import geometry
-from pyqula import kdos
 g = geometry.honeycomb_lattice() # create honeycomb lattice
 h = g.get_hamiltonian() # create hamiltonian of the system
 h.add_haldane(0.05) # Add Haldane coupling
