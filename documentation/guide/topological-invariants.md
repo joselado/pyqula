@@ -550,39 +550,9 @@ The bands of $H_{BB}$ are poles of this self-energy, so they are zeros of
 $G_{AA}$. A window then gives the Chern number of the bands of $H$ inside it
 minus the Chern number of the bands of $H_{BB}$ inside it. This holds as long
 as no band of $H$ loses all its weight on $A$, and no band of $H_{BB}$
-decouples from $A$, at some momentum. We take the conduction electrons of a
-Kondo lattice mean field, where $B$ are the localized $f$ fermions.
-
-```python
-import numpy as np
-from pyqula import geometry
-from pyqula.kondolattice import KondoLatticeHamiltonian
-from pyqula.topologytk import greenwinding
-hc = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
-hc.add_haldane(0.2) # conduction electrons with a Haldane term
-h = KondoLatticeHamiltonian(hc) # one moment per site
-h2 = h.get_mean_field_hamiltonian(J=4.0,filling=0.5,nk=12,
-        mf=([1.0+0j]*2,[0.0]*2))
-c = [0,1,2,3] # the conduction electrons: two sites with spin
-ginv, dginv = greenwinding.projected_ginv(h2,c)
-for E in [-1.861,1.861]: # the gaps below and above the f level
-    C = greenwinding.topological_hamiltonian_chern(ginv,E,batched=True)
-    r = greenwinding.window_chern(ginv,[-4.5,E],batched=True,nq=12,
-            dginv_dz=dginv,full_output=True)
-    print(E,C,r.chern,r.count.min(),r.count.max())
-```
-
-The conduction sites come first in the geometry of the mean field, so the
-orbitals $0$ to $3$ are the two conduction sites with their spin. Both
-energies give $C=2$. The $f$ level is flat, so its bands have no Chern
-number, and the whole result comes from the hybridized bands. With
-`full_output=True` the winding also returns `r.count`, the number of poles
-minus the number of zeros of $G_{AA}$ inside the window at each momentum. It
-is $2$ at both energies: two bands below the first one, and six bands minus
-the four $f$ states below the second one. A count that is not an integer, or
-that changes over the mesh, means that a band crosses an end of the window.
-At the $f$ level itself, $E=0$, the self-energy has a pole, and
-`topological_hamiltonian_chern` raises an error.
+decouples from $A$, at some momentum. An example with the conduction
+electrons of a Kondo lattice is in
+[Kondo and Anderson lattices](kondo-lattice.md#chern-number-of-the-heavy-bands).
 
 - `hamiltonian_ginv(h,selfenergy=None)`: returns $z-H-\Sigma$ and its
   derivative in $z$. `selfenergy(z,k)` returns a matrix.

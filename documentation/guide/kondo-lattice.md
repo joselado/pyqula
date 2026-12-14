@@ -16,7 +16,8 @@ with exactly one fermion on each site, as for the spinons of
 conduction electron is decoupled into a hybridization between $c$ and $f$, and
 a finite hybridization is the heavy Fermi liquid. We first compute the Kondo
 lattice, what a tunneling microscope measures, the spectral function of the
-composite fermion and the spin susceptibility of the moments. Then we couple
+composite fermion and the spin susceptibility of the moments. In two
+dimensions we also compute the Chern number of the heavy bands. Then we couple
 moments and conduction electrons on different sites. At the end we let the
 charge of the localized orbital fluctuate, in the Anderson lattice with
 Hubbard bands.
@@ -650,6 +651,45 @@ as the one of the triangular lattice, needs a filling away from one half,
 as explained in the section on the Kondo lattice. See
 `examples/kondolattice/composite_fermion_2d/main.py` and
 `examples/kondolattice/composite_fermion_0d/main.py` for runnable scripts.
+
+## Chern number of the heavy bands
+
+The Chern number of a part of a system is defined by its Green's function
+(see
+[Chern number from the Green's function](topological-invariants.md#chern-number-from-the-greens-function)).
+We take the conduction electrons of the Kondo lattice as the part $A$, and
+the localized $f$ fermions are the rest $B$.
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.kondolattice import KondoLatticeHamiltonian
+from pyqula.topologytk import greenwinding
+hc = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+hc.add_haldane(0.2) # conduction electrons with a Haldane term
+h = KondoLatticeHamiltonian(hc) # one moment per site
+h2 = h.get_mean_field_hamiltonian(J=4.0,filling=0.5,nk=12,
+        mf=([1.0+0j]*2,[0.0]*2))
+c = [0,1,2,3] # the conduction electrons: two sites with spin
+ginv, dginv = greenwinding.projected_ginv(h2,c)
+for E in [-1.861,1.861]: # the gaps below and above the f level
+    C = greenwinding.topological_hamiltonian_chern(ginv,E,batched=True)
+    r = greenwinding.window_chern(ginv,[-4.5,E],batched=True,nq=12,
+            dginv_dz=dginv,full_output=True)
+    print(E,C,r.chern,r.count.min(),r.count.max())
+```
+
+The conduction sites come first in the geometry of the mean field, so the
+orbitals $0$ to $3$ are the two conduction sites with their spin. Both
+energies give $C=2$. The $f$ level is flat, so its bands have no Chern
+number, and the whole result comes from the hybridized bands. With
+`full_output=True` the winding also returns `r.count`, the number of poles
+minus the number of zeros of $G_{AA}$ inside the window at each momentum. It
+is $2$ at both energies: two bands below the first one, and six bands minus
+the four $f$ states below the second one. A count that is not an integer, or
+that changes over the mesh, means that a band crosses an end of the window.
+At the $f$ level itself, $E=0$, the self-energy has a pole, and
+`topological_hamiltonian_chern` raises an error.
 
 ## Kondo coupling between different sites
 
