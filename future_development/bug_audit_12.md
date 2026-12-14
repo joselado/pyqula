@@ -1997,6 +1997,22 @@ examples staged this time, so it does not compare with the 23 minutes of the fir
 | dense KPM loop energy | 8230b109, 6fd41cf2 | Found on the way of open item 1: the dense KPM loop summed the levels below zero of a Hamiltonian at the Fermi level of the KPM count, so a partly filled degenerate level counted as full or empty (1.1e-2 on the flake at 16.5 electrons). It now takes the energy rule of the exact engine at the temperature of the loop, and the two engines agree to 1e-7 at T=0.05 and 0.2. |
 | charge of a triangle or KPM superconductor | c4de31b8, 9be4182e, f4ec224b, 433b9306 | The converged Hamiltonian records the integration of its loop, and the dressed response of a superconductor from a triangle, KPM, qtci or ultracell loop raises `NotImplementedError`; its pairing is not a fixed point of the grid sum (zero-mode residual 7.7e-3 after "triangle", 2.7e-11 after "ed"). Creating the Nambu spinor clears the record, so a gap set by hand after a normal loop is served as before. Measured and not built: the bubble on the weights of the loop, and a silent second loop of "ed" (`nambu_generalized_rpa.md`, "The sum over the mesh of the loop"). |
 
+A second read of the commits of the main session found five more, repaired on the same branch:
+the sparse `szvalleyberry` acted as sz V B and not V B sz, and failed on a Kramers doublet
+(the composite operator now carries its factors, dense and sparse agree to 1e-13); a band edge
+within 1e-12 of zero left the QGT an empty subspace with no error (refused now); the KPM route
+of `set_filling` dropped `delta` (it now sets the polynomials as in `get_dos`); `dos_site_kpm`
+failed on a single energy; and the product of two Hamiltonians with no block at all raised.
+The Broyden sign got the test of a random contraction, which fails on the old sign.
+
+The readout of the dense KPM loops (a23c5b0d, c8c75bb8): at a held filling the returned
+Hamiltonian sat at the Fermi level of the KPM count, so a partly filled degenerate level read as
+full or empty (18 electrons for 16.5 on the flake, 3 for 2.5 on a ring). It is now shifted to
+the Fermi level that holds the charge on its own levels at the temperature of the loop, as the
+exact engine leaves it, and the dense `VJinteraction` route keeps the filling of its loop at T=0.
+The sparse KPM loops keep the defect, since the shift needs a diagonalization
+(`sparse_kpm_mean_field.md`, "Still open, the same readout for the sparse loops").
+
 Already repaired before this pass: 40 (cb214ecc).
 
 Left open, each with the reason:
