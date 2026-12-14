@@ -385,9 +385,9 @@ $0.1$ between two trimers:
 ```python
 energies = np.linspace(-1.5,1.5,301)
 h = SpinonHamiltonian(geometry.chain())
-h2 = h.get_mean_field_hamiltonian(J1=1.0,decoupling="bond",nk=60,T=0.01)
+h2 = h.get_mean_field_hamiltonian(J1=1.0,decoupling="bond",nk=400,T=0.01)
 (es,dchain) = h2.get_kondo_spectrum(energies,site=0,Jrho_s=-0.05,T=0.005,
-        omega0=2.0,nk=400)
+        omega0=2.0)
 
 g = geometry.chain().get_supercell(3) # the sites are at x = -1, 0, 1
 def J(r1,r2):
@@ -396,9 +396,9 @@ def J(r1,r2):
     return 1.0 if inside else 0.1
 h = SpinonHamiltonian(g)
 h2 = h.get_mean_field_hamiltonian(Jr=J,rcut=1.5,decoupling="bond",
-        ansatz=g.get_hamiltonian(has_spin=True),hold="phases",nk=60,T=0.01)
+        ansatz=g.get_hamiltonian(has_spin=True),hold="phases",nk=400,T=0.01)
 (es,dtrimer) = h2.get_kondo_spectrum(energies,Jrho_s=-0.05,T=0.005,
-        omega0=2.0,nk=400)
+        omega0=2.0)
 ```
 
 `dchain` is one array, and `dtrimer` has one row for each site of the cell.
@@ -422,7 +422,7 @@ reach $2\pi\cdot 3/8$.
 
 Note that the level has to be sharper than the temperature. Here the
 mean-field loop decouples the trimers completely: the hopping between two
-of them converges to $2\times10^{-4}$, so these are isolated trimers. With
+of them converges to $1.5\times10^{-5}$, so these are isolated trimers. With
 an exchange of $0.3$ between the trimers the hopping is $0.054$, the level
 becomes a narrow band, and the end sites have no maximum at zero bias:
 $0.05$ there against $0.64$ at $eV=0.1J$.
@@ -440,7 +440,10 @@ The keywords are:
   occupations of the converged state.
 - `omega0`, `Gamma0`: the band cutoff and the lifetime broadening of the
   logarithm.
-- `nk`: the k-mesh. The spacing of the spinon levels must be smaller than `T`.
+- `nk`: the k-mesh. The spectrum takes the k-mesh of the mean-field loop,
+  and a different `nk` raises `ValueError`. The spacing of the spinon levels
+  must be smaller than `T`, so the loop itself needs a fine mesh, as
+  `nk=400` above.
 - `de`: the step of the energy grid, `T/4` by default.
 
 A Zeeman field, added with `h.add_zeeman()` before the mean-field

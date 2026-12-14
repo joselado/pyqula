@@ -581,7 +581,8 @@ class SpinonHamiltonian(Hamiltonian):
         kondotk.spinonspectrum.kondo_spectrum for the keyword arguments
         (site, Jrho_s, T, omega0, Gamma0, T0, order, nk, de, Ts). T is the
         temperature of the electrodes, and the spinon occupations are
-        taken at the temperature of the loop unless Ts is given."""
+        taken at the temperature of the loop unless Ts is given, on the
+        k-mesh of the loop; another nk raises ValueError."""
         from .kondotk import spinonspectrum
         return spinonspectrum.kondo_spectrum(self, energies, **kwargs)
 
