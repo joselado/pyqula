@@ -403,8 +403,18 @@ def _default_subspace(es0,scale):
     check of _qgt_batch only sees bands that touch, and a band cut by zero
     energy can be isolated from all the others. For a band subspace of a
     metal, or of a model whose bands touch zero energy, pass occ_idxs
-    explicitly: no check of the energies against zero is then made."""
-    return np.arange(int(_count_below_zero(es0,scale)))
+    explicitly: no check of the energies against zero is then made. A
+    reference point with no band below zero is refused, since the tensor
+    of an empty subspace is zero and says nothing; it is also what a band
+    edge within ZERO_TOL of zero gives."""
+    nocc = int(_count_below_zero(es0,scale))
+    if nocc==0:
+        raise ValueError("the default band subspace of the quantum geometric "
+            "tensor is the bands below zero energy, and there is none at the "
+            "first k-point (a band within %g of zero counts as at zero); "
+            "shift the Fermi energy with h.shift_fermi() or pass occ_idxs"
+            %(ZERO_TOL*scale))
+    return np.arange(nocc)
 
 
 def _check_below_zero(es,ks,nocc,scale):
