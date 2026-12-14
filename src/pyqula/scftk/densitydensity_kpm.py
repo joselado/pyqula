@@ -516,7 +516,20 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     with a gap of 0.22 on a 66-state flake, while the dense engine
     diagonalizes once at the end and fills the levels to the charge,
     filled_levels_energy), and Vr on a finite system needs an explicit
-    rcut (future_development/sparse_kpm_mean_field.md)."""
+    rcut (future_development/sparse_kpm_mean_field.md).
+
+    A level that is degenerate at the Fermi energy limits the loop in two
+    ways, measured on a 66-state flake with a fourfold level there
+    (future_development/sparse_kpm_mean_field.md). A splitting below the
+    kernel width, pi scale/(2 npol), is smeared out: at npol=200 the
+    width is 0.049, and the loop loses a moment whose level splitting is
+    0.048 and ends 7.7e-3 above the state that has it, while npol=800
+    converges on that state. And with a narrow kernel the Fermi level,
+    which is one iteration old, can cycle with the charge: at npol=800
+    and mix=0.2 there the density matrix holds 14.04 electrons for 16.5,
+    and the loop raises. mix=0.1 holds the charge, but from a guess with
+    the symmetries of the flake the loop then stays 1.2e-3 per site from
+    rest over 1000 iterations and raises as well."""
     from .densitydensity import (obj2geometryarray, reject_legacy_kwargs,
             reject_spinless_U)
     kwargs = reject_legacy_kwargs(kwargs) # the same refusals as Vinteraction

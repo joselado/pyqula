@@ -812,7 +812,10 @@ at the Fermi energy partly occupied. What changed, item by item:
    filling 0.25 and 16.001 at 16/66.
 4. Still open: the second KPM fixed point, a broadening artefact. At
    npol=400 the KPM total energy is -25.574 at filling 0.25 against -25.632
-   for the exact engine, and -25.340 against -25.451 at 16/66.
+   for the exact engine, and -25.340 against -25.451 at 16/66. Diagnosed on
+   14 December 2026: these are two stationary points that both engines hold,
+   plus a readout error of the dense KPM energy, see "The second fixed point
+   of the flake, diagnosed on 14 December 2026" below.
 
 Also seen and not changed: the exact loop on this flake at mix=0.2 stalls
 at a residual of 5.0e-6 for both fillings, on the code before the change
@@ -997,3 +1000,189 @@ The T=0 reference of `test_densitydensity_bdg_energy.py` is checked as such. The
 readouts at T=0 of a state converged at T>0 keep the occupations of the loop, as built
 the same day. Not run: the tests outside `tests/scf` and `tests/ultracell` that run a
 mean field at T=0.
+
+### The second fixed point of the flake, diagnosed on 14 December 2026
+
+Item 4 of "Decided and closed on 29 November 2026" is not a fixed point held by the
+broadening. The energies it quotes compare two different stationary points of the
+mean-field energy, which both engines hold, and the energy of the dense KPM loop had a
+readout error on one of them. All the numbers below are for the flake above with V1=1,
+the guess `add_sublattice_imbalance(0.2)` and mix=0.2, on 9841460e. The energies of two
+fields are compared on one functional, Tr(h0 rho) + Tr(F[rho] rho)/2 with rho the exact
+density matrix of the field at T=1e-7, which agrees with the exact engine to 1e-9 in
+the density matrix and in the mean field.
+
+**The states.** The guess keeps the threefold symmetry of the flake and the spin
+symmetry. A loop that keeps them ends in the symmetric state, which has a fourfold level
+at the Fermi energy, an orbital doublet times the spin, with 2 electrons in it at 16/66
+and 2.5 at 0.25. This state is a stationary point of the mean-field energy and not its
+minimum. The state below it breaks the symmetry.
+
+| filling | symmetric state | broken state | what the broken state does |
+|---|---|---|---|
+| 16/66 | -25.339499 | -25.451351 | the fourfold level splits by 0.111 up and down, a gap of 0.22, no moment |
+| 0.25 | -25.562054 | -25.632806 | one level is left half filled at the Fermi energy, with a moment of 0.5 |
+
+Both engines hold both states.
+
+- The exact engine from the guess converges on the symmetric state, at `tol=1e-6` in
+  150 and 172 iterations (16/66 and 0.25) and at `tol=1e-9` in 244 and 284.
+- The exact engine from a start that breaks the symmetries, the guess plus a random
+  Hermitian matrix of 1e-3, reaches the broken state. At `tol=1e-6` it takes 1445 and
+  3353 iterations at mix=0.2, 412 and 1086 at mix=0.6, and 208 and 629 at mix=1.0.
+- The KPM engine seeded with the symmetric state stays on it at 200 and 400
+  polynomials, and its field is within 2.3e-4 of the exact one at 400.
+- The KPM engine seeded with the broken state at 16/66 stays on it. Its field differs
+  from the exact one by 3.5e-3, 3.9e-4 and 4.8e-5 at 200, 400 and 800 polynomials, and
+  the mean-field energy of its field is 1.1e-5, 1.2e-7 and 1.7e-9 above the exact one.
+  At 1600 the exact field satisfies the KPM map to 4.8e-6 per site; the loop took no
+  step there, so this is not a fixed point of its own.
+- The KPM engine at 400 polynomials from the guess plus the random 1e-3 converges on
+  the broken state at 16/66 in 1184 iterations at `tol=1e-5`, with -25.451350.
+
+So the numbers of item 4 are these. At 16/66, -25.340 is the symmetric state and
+-25.451 the broken one. At 0.25, -25.574 is the symmetric state read 0.0114 too low,
+and -25.632 the broken one. The KPM loop of that table stopped at `tol=1e-3` on the
+symmetric state, and the exact loop it was compared with had left it.
+
+**The readout error, repaired.** The dense KPM loop summed the levels of the returned
+Hamiltonian below zero. This Hamiltonian is at the Fermi level of the KPM count. The
+kernel fills a degenerate level at the Fermi energy to its share by holding it a
+fraction of the kernel width away from zero, unless it is half filled. So the sum
+counted the level as full or as empty. With 2.5 electrons in the fourfold level it sits
+1.45e-2 below zero at 200 polynomials and 7.6e-3 at 400, and the energy was 2.17e-2 and
+1.14e-2 too low, falling as 1/npol. At 16/66 the level is half filled, it sits 5e-5
+and 5e-6 from zero, and the error was 1e-4 and 1e-5. The energy at a held filling is now the levels
+filled from the lowest one to the charge, the last one in part
+(`densitydensity_kpm.filled_levels_energy`). On the same states, against the
+mean-field energy of the same field:
+
+| state | npol | before | Tr(H rho) of the KPM density matrix | levels filled to the charge |
+|---|---|---|---|---|
+| 0.25, symmetric | 200 | -2.17e-2 | +4.2e-3 | +1.2e-5 |
+| 0.25, symmetric | 400 | -1.14e-2 | +2.7e-4 | -1.2e-5 |
+| 16/66, symmetric | 200 | -9.7e-5 | +1.9e-3 | +4.8e-6 |
+| 16/66, symmetric | 400 | -9.5e-6 | +2.9e-4 | +9.0e-7 |
+| 16/66, broken | 200 | +1.1e-5 | +5.3e-3 | +1.1e-5 |
+| 16/66, broken | 400 | -4.1e-6 | +5.6e-4 | -4.1e-6 |
+| 16/66, broken | 800 | -5.7e-6 | +6.7e-5 | -5.7e-6 |
+
+Tr(H rho), the energy of the sparse loop, has no such error but it is the energy of
+the occupations smeared by the kernel, which is first order in the smearing. The
+levels filled to the charge miss by -Tr(F[d] d)/2, with d the KPM density matrix minus
+the exact one of the same Hamiltonian, which is second order, and the dense loop
+diagonalizes for its energy anyway. With the default call (`tol=1e-5`, 200
+polynomials) the two engines now give -25.562018 and -25.562052 at 0.25, and
+-25.339486 and -25.339496 at 16/66; the KPM number at 0.25 was -25.583745.
+`tests/scf/test_densitydensity_kpm.py` checks it on a 6-site ring with 1.5 electrons
+in its degenerate level, whose energy without interaction is -3.5; the code before
+gave -3.5085. The same day `get_total_energy_kpm`, the energy of the dense KPM route
+of `VJinteraction`, lost its own cut at the Fermi level (finding 53 of
+`bug_audit_12.md`); the flake never called it.
+
+**What the KPM loop does from the guess.** At `tol=1e-5` and mix=0.2:
+
+| npol | 16/66 | 0.25 |
+|---|---|---|
+| 200 | converged on the symmetric state, 110 iterations | converged on the symmetric state, 136 iterations |
+| 400 | leaves it near iteration 150, 8.2e-5 from rest after 1000, on the broken state (-25.451340), raises | leaves it near iteration 150, 5.0e-4 from rest after 1000, raises |
+| 800 | cycles from the start, 17.99 electrons for 16, raises | cycles from the start, 14.04 electrons for 16.5, raises |
+
+At 0.25 and 400 polynomials the loop has no moment after 1000 iterations: its start
+has none and it keeps the spin symmetry. The mean-field energy of its field is
+-25.6269 then, between the symmetric state and the broken one. This third state, which
+breaks the threefold symmetry, has no moment and has a twofold level at the Fermi
+energy, appears in four KPM runs of this section, with fields at -25.6252 to -25.6270. The exact
+loop was not run on it, so whether it is a stationary point of the exact functional was
+not tested.
+
+**The broadening at filling 0.25.** One effect of the broadening is real, and it is the
+resolution rule of the guide. In the broken state at 0.25 the half-filled level is 0.048
+below the next one, and this splitting carries the moment. At 200 polynomials the kernel
+width, pi scale/(2 npol), is 0.049. The KPM engine seeded with the broken state then
+loses the moment: it converges in 1231 iterations on a state with no moment, whose
+mean-field energy is -25.625160, 7.7e-3 above the broken state. At 400 polynomials, a
+width of 0.024, the engine seeded with the broken state stays within 1.8e-5 of it over
+600 iterations, and at 800 it converges on it in 190 iterations, with -25.632806.
+
+A continuation in npol can bring the moment back, but only from a start that carries a
+remnant of it, and at a cost far above the loop itself. The state of 200 keeps a spin
+asymmetry of about 1e-10 in its density matrix, left from the broken state it was
+seeded with. The engine at 400 seeded with the state of 200 converges at `tol=1e-5` in
+671 iterations on a state at -25.627011, 5.8e-3 above the broken one, with a moment of
+0.013 that was still growing. The engine at 800 with mix=0.1 has the moment back at 0.5
+after 1000 iterations, its field 2.5e-4 above the broken state and 5.5e-5 from rest,
+not converged. From the guess, which has no such remnant, the loop at 400 has no moment
+after 1000 iterations, as said above.
+
+**Still open, the cycle of the lagged Fermi level.** At 800 polynomials and mix=0.2 the
+loop cannot hold the symmetric state. Seeded with it, the first residual is 2.5e-5, and
+within 25 iterations the residual alternates between 1.49 and 2.46, the charge errors of
+a density matrix that holds the fourfold level full or empty: 14.04 electrons for 16.5
+on the last iteration. The same loop with the Fermi level found on every Hamiltonian
+(the occupations of the KPM engine applied to the exact levels) holds 16.5 at every
+iteration and does not cycle. So the lag drives it: a charge error moves the Hartree
+potential, the fourfold level moves across a Fermi level that is one iteration old, and
+the count jumps by the level. A smaller mix stops it: seeded with the symmetric state at
+800 polynomials, mix=0.1 converges in 15 iterations and mix=0.05 in 30, with 16.5
+electrons. From the guess at 0.25, mix=0.1 holds the charge at 800 polynomials too
+(16.499993), but the loop does not come to rest: its residual stays at 1.2e-3 per site
+from iteration 450 to 1000, on a state without a moment that has a twofold level at the
+Fermi energy, and it raises. The kernel width is 0.049, 0.024 and 0.012 at 200, 400 and 800
+polynomials, and the loop of 200 and 400 does not cycle at mix=0.2. The loop raises
+`MeanFieldConvergenceError` with the charge it holds, and its message names a smaller
+mix, so no wrong number is returned. A repair is not built. Two routes, neither
+measured. The recursion can contract the same moments with several sets of
+coefficients (`pairmomentsnumba.pair_values`, a `coef` of shape (nm, nc)), so one
+recursion can give the density matrix and its derivative with respect to the Fermi
+level, and the trace gives the shift of the Fermi level: a first-order correction of
+the density matrix that removes the lag where the shift is small against the kernel
+width. Or the loop takes a second density matrix at the corrected level when the charge
+of an iteration misses, which costs one more recursion on those iterations.
+
+**Still open, the readout of the returned Hamiltonian.** The Hamiltonian the KPM loop
+returns is at the Fermi level of the KPM count. With a degenerate level partly filled
+this is not the level that holds the charge on the exact levels: on the symmetric state
+at 0.25 the fourfold level sits 1.45e-2 and 7.6e-3 below zero at 200 and 400
+polynomials. The loop stores `h.filling`, but the readouts check that zero energy holds
+that charge (`temperaturetk/occupations.py`) and read the Hamiltonian as it is when it
+does not. So `h.get_density_matrix()` holds 18.000000 electrons there, where the loop
+held 16.5 and the Hamiltonian of the exact loop reads 16.500000. This is the state the
+default call returns at 0.25. It is also the root of the readout error of the energy
+above, which `filled_levels_energy` repairs for the energy alone. The repair at the root
+is to shift the dense Hamiltonian, at a held filling, to the level that holds the charge
+on its own levels: the levels below zero then give the right energy, and the readouts
+find the charge. Not built, since it moves `h.fermi` and the zero of energy of every
+Hamiltonian the dense KPM loop returns, which is a decision. The sparse loop, which
+cannot diagonalize, was not measured.
+
+**Item 15, explained.** The exact loop of "Item 15 and a loop at T=0 under the
+convergence contract" is slow and not stalled. The broken state is reached along a soft
+mode: at mix=0.2 the residual contracts by 0.9977 per iteration at 0.25 and 0.9944 at
+16/66. A loop on the map of the exact engine that leaves the symmetric state early is
+4.5e-4 and 3.3e-5 from rest after 1000 iterations, close to the 3.8e-4 and 3.0e-5 of
+that record, so the loop of the record had left the symmetric state. `tol=1e-6` takes
+the 3353 and 1445 iterations above. On 9841460e the exact loop from the guess stays on
+the symmetric state instead. Nothing protects that state: the exact loop of
+`Vinteraction` does not give the levels of a multiplet one occupation
+(`group_degenerate_levels` is in the route of `VJinteraction` only), and the same map
+iterated with a plain diagonalization of the whole matrix leaves it within 250
+iterations at both fillings. Why the loop of 9841460e stays where the loop of
+1 December left was not found.
+
+**On a k-mesh.** A chain with one site per cell, spinless, V1=0.5 and nk=20 has pairs
+of levels at +k and -k. The energy of the dense KPM loop minus the one of the exact
+engine, before and after the repair of the readout:
+
+| filling | the pair at the Fermi energy | npol=200 before | npol=200 after | npol=400 before | npol=400 after |
+|---|---|---|---|---|---|
+| 0.325 | 1.5 electrons of 2 | -5.1e-4 | +1.5e-7 | -2.2e-4 | -2.0e-4 |
+| 0.300 | 1 of 2 | +5.2e-8 | +1.7e-7 | -8.2e-4 | -8.2e-4 |
+| 0.350 | full | 3.9e-12 | 3.9e-12 | -1.6e-13 | -1.6e-13 |
+
+At 400 polynomials the two engines are not in the same state. The mean field of the
+KPM loop has an imaginary hopping, 0.0096 and 0.0197, so the pair is split and the state
+carries a current, 2.0e-4 and 8.2e-4 below the symmetric state that the exact engine
+keeps.
+This is the same pair of states as on the flake, a degenerate level at the Fermi energy
+and the state that splits it.
