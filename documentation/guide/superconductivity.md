@@ -163,22 +163,10 @@ weight separates the physical band structure from its hole copy, and it is
 the weight used to obtain the electron spectral function from the full
 Bogoliubov-de Gennes spectrum.
 
-![Bands of an s-wave superconductor on the triangular lattice, colored by the electron weight of each state.](img/operators_nambu.png#only-light)
-![Bands of an s-wave superconductor on the triangular lattice, colored by the electron weight of each state.](img/operators_nambu-dark.png#only-dark)
-
-The red band is the band of the triangular lattice, a pure electron with
-$|u|^2=1$, with its minimum $-3$ at $K$ and $K'$. The blue band is its hole
-copy, the same band with the opposite energy, with $|u|^2=0$. They meet at
-the Fermi momentum, where the pairing opens a gap between $-0.2$ and $0.2$,
-so $2\Delta=0.4$, and only there the color goes through white,
-$|u|^2=1/2$. We use `nk=1500` k-points instead of the default, because
-the band is steep where it crosses the Fermi energy.
-
-??? example "Code of this figure (documentation/figures/operators_nambu.py)"
-
-    ```python
-    --8<-- "operators_nambu.py"
-    ```
+This is the coloring of the figure of
+[s-wave superconductivity](#s-wave-superconductivity). The electron band has
+$|u|^2=1$, its hole copy $|u|^2=0$, and the color goes through $|u|^2=1/2$
+only at the Fermi momentum, where the gap opens.
 
 The same question comes back for the projector on one site. In the Nambu
 basis a site has four components, an electron and a hole for each spin. The
