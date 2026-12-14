@@ -3,9 +3,16 @@ import numpy as np
 
 # routines to compute the dIdV using the embedding method
 
-def get_didv(self,T=1e-2,write=None,nsuper=1,**kwargs):
-    write = filewrite.resolve(write,True) # the call, else the global switch
+
+def embedded_probe(self,T=1e-2,nsuper=1,**kwargs):
+    """The LocalProbe of the embedded cell of self and the geometry of
+    that cell. The cell is the one of get_gf and get_ldos
+    (ldos.embedded_hamiltonian): the defect supercell of the object
+    (Embedding(h,m=...,nsuper=...)), enlarged by the outer supercell
+    nsuper of the call. It used to be built from self.H alone, so the
+    defect supercell of the object was dropped (bug_audit_12.md #42)"""
     from ..transporttk.localprobe import LocalProbe
+    from .ldos import embedded_hamiltonian,embedded_geometry
     # Build LocalProbe from the pristine Hamiltonian (self.H), not the
     # Embedding object itself: LocalProbe.__init__ needs real Hamiltonian
     # attributes (is_multicell, get_no_multicell, intra/tx/ty for
@@ -15,20 +22,29 @@ def get_didv(self,T=1e-2,write=None,nsuper=1,**kwargs):
     Hc = self.copy() # copy of the embedding object itself (defect + selfenergy)
     lp = LocalProbe(self.H,T=T,**kwargs) # local probe object
     lp.reuse_gf = True # reuse the Green's function
+    # now we will overwrite a few objects
+    g = embedded_geometry(self,nsuper=nsuper) # geometry of the embedded cell
+    # for the selfenergy, the intracell is picked from lp.H; the copy keeps
+    # the get_gf below off self.H, which embedded_hamiltonian returns
+    # itself when there is no supercell
+    lp.H = embedded_hamiltonian(self,nsuper=nsuper).copy()
+    # the Green's function is now directly computed for the embedded cell
+    lp.H.get_gf = lambda **kwargs: Hc.get_gf(nsuper=nsuper,**kwargs)
+    return lp,g
+
+
+def get_didv(self,T=1e-2,write=None,nsuper=1,**kwargs):
+    """The dI/dV map on every site of the embedded cell, the cell of
+    get_ldos: the defect supercell of the object enlarged by the outer
+    supercell nsuper"""
+    write = filewrite.resolve(write,True) # the call, else the global switch
+    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**kwargs)
     # the probe-lead selfenergy (lead=0) doesn't depend on the site index
     # i (see LocalProbe.get_selfenergy), so it only needs to be solved
     # once here and reused for every site below, instead of redone via a
     # full Sancho-Rubio renormalization on each one of potentially many
     # sites in the map.
     lp.reuse_selfenergy = True
-    # now we will overwrite a few objects
-    # this is not very elegant, but it works
-    g = self.H.geometry.get_supercell(nsuper) # supercell geometry
-    # for the selfenernergy, the intracell is picked from lp.H
-    lp.H = self.H.get_supercell(nsuper) # overwrite Hamiltonian (for the intra)
-    # the Green's function is now directly computed for the supercell
-    lp.H.get_gf = lambda **kwargs: Hc.get_gf(nsuper=nsuper,**kwargs)
-    # now that the methods are overwritten, lets compute
     Gs = [] # conductances
     for i in range(len(g.r)): # loop over positions
         lp.i = i # update position
@@ -41,22 +57,9 @@ def get_didv(self,T=1e-2,write=None,nsuper=1,**kwargs):
 
 
 def get_didv_single(self,T=1e-2,write=None,i=0,nsuper=1,**kwargs):
+    """The dI/dV on the site i of the embedded cell, the cell of get_didv"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    from ..transporttk.localprobe import LocalProbe
-    # see get_didv above for why LocalProbe is built from self.H (the
-    # pristine Hamiltonian) rather than the Embedding object itself
-    Hc = self.copy() # copy of the embedding object itself (defect + selfenergy)
-    lp = LocalProbe(self.H,T=T,**kwargs) # local probe object
-    lp.reuse_gf = True # reuse the Green's function
-    # now we will overwrite a few objects
-    # this is not very elegant, but it works
-    g = self.H.geometry.get_supercell(nsuper) # supercell geometry
-    # for the selfenernergy, the intracell is picked from lp.H
-    lp.H = self.H.get_supercell(nsuper) # overwrite Hamiltonian (for the intra)
-    # the Green's function is now directly computed for the supercell
-    lp.H.get_gf = lambda **kwargs: Hc.get_gf(nsuper=nsuper,**kwargs)
-    # now that the methods are overwritten, lets compute
-    Gs = [] # conductances
+    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**kwargs)
     lp.i = i # update position
     return lp.didv(**kwargs) # compute this site
 

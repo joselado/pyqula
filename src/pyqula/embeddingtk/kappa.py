@@ -39,20 +39,10 @@ def normal_embedding(self):
 
 def get_kappa(self,T=1e-2,write=None,nsuper=1,**kwargs):
     write = filewrite.resolve(write,True) # the call, else the global switch
-    from ..transporttk.localprobe import LocalProbe
-    # see embeddingtk.didv.get_didv for why LocalProbe is built from
-    # self.H (the pristine Hamiltonian) rather than the Embedding object
-    # itself
-    Hc = self.copy() # copy of the embedding object itself (defect + selfenergy)
-    lp = LocalProbe(self.H,T=T,**kwargs) # local probe object
-    lp.reuse_gf = True # reuse the Green's function
-    # now we will overwrite a few objects
-    # this is not very elegant, but it works
-    g = self.H.geometry.get_supercell(nsuper) # supercell geometry
-    # for the selfenernergy, the intracell is picked from lp.H
-    lp.H = self.H.get_supercell(nsuper) # overwrite Hamiltonian (for the intra)
-    # the Green's function is now directly computed for the supercell
-    lp.H.get_gf = lambda **kwargs: Hc.get_gf(nsuper=nsuper,**kwargs)
+    from .didv import embedded_probe
+    # the probe of the embedded cell, the cell of get_ldos and get_didv:
+    # the defect supercell of the object enlarged by the outer nsuper
+    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**kwargs)
     # the normal probe needs the Green's function of the normal sample,
     # the same embedding without pairing; the function above is bound to
     # the superconducting one, and remove_pairing does not change it
