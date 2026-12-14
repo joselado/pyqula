@@ -52,6 +52,7 @@ positive frequency is +Im chi/pi."""
 import numpy as np
 
 from ..chitk import localspinchi
+from ..temperaturetk.defaults import mean_field_temperature
 from . import pairs as pairstk
 
 
@@ -100,8 +101,11 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
         them. None, the default, is the bare mean-field response.
     nk: k-mesh of the bubble for each periodic direction.
     delta: broadening of the frequency.
-    T: temperature of the occupations, equal to delta when not given (the
-        convention of the spin responses of this library).
+    T: temperature of the occupations. When not given it is the
+        temperature the loop of h was converged at (h.temperature,
+        temperaturetk.defaults.mean_field_temperature), since the
+        response is the one of the state of that loop, and delta for a
+        Hamiltonian from a loop at T=0 or from no loop.
     hybridization_scale: factor that multiplies the hybridization V of the
         mean field before the response is computed, 1.5 in the comparison
         of the single-particle bands of the paper.
@@ -112,6 +116,7 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
     spectral weight at positive frequency is +Im chi/pi."""
     what = "the spin susceptibility of the local moments"
     pairs = pairstk.get_pairs(h, what)
+    T = mean_field_temperature(h, T, None) # None: T=delta downstream
     energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
     if delta <= 0.0:
         raise ValueError("delta must be positive, the broadening of the "
