@@ -631,15 +631,11 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     forcing a dense diagonalization right after an otherwise
     sparsity-preserving SCF loop, for a huge sparse h0 exactly the
     scenario this mode exists for). integration="kpm" instead calls
-    kpmtk.densitymatrix_kpm.get_total_energy_kpm, which integrates the
-    same KPM-reconstructed density of states get_fermi4filling_kpm already
-    uses up to the Fermi energy instead of diagonalizing -- see that
-    function's docstring (verified against exact diagonalization to
-    ~0.1% relative on a frozen test Hamiltonian). Vinteraction_kpm/
-    densitydensity_kpm.py's own total-energy tail still has the
-    unconditional-densification version of this (out of scope for this
-    pass, since it is a separate implementation this work did not
-    touch).
+    kpmtk.densitymatrix_kpm.get_total_energy_kpm, the band energy
+    Tr(H rho) of the KPM density matrix from the trace moments the Fermi
+    search uses, with the occupation coefficients of the density matrix
+    -- see that function's docstring. The dense tail of Vinteraction_kpm
+    (densitydensity_kpm.py) still diagonalizes for its total energy.
 
     use_jax=True solves the same SCF fixed point a different way: instead of
     this function's own hardcoded plain-mixing loop, it builds a
@@ -2089,10 +2085,11 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     elif use_kpm:
         # never diagonalize H(k), even for this final, once-per-call step:
         # h is already shifted to its own fermi=0 (see f()'s use_kpm
-        # branch), so this integrates the KPM-reconstructed DOS up to 0
-        # instead of calling spectrum.total_energy, whose own nbands=None
-        # default forces a dense diagonalization regardless of use_kpm --
-        # see get_total_energy_kpm's docstring
+        # branch), so this is Tr(H rho) of the KPM density matrix at zero
+        # energy, from the trace moments, instead of
+        # spectrum.total_energy, whose own nbands=None default forces a
+        # dense diagonalization regardless of use_kpm -- see
+        # get_total_energy_kpm's docstring
         etot = get_total_energy_kpm(h, fermi=0.0, nk=nk, scale=scale,
                 npol=npol, ne=ne, cores=cores, kpm_prec=kpm_prec,
                 radius=kpm_radius)

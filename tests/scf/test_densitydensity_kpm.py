@@ -123,31 +123,38 @@ def test_get_dm_kpm_matches_full_dm_for_bdg_hamiltonian():
 # spinspin.py's copy of the same pattern was fixed for.
 
 
-def test_get_total_energy_kpm_matches_exact_diagonalization():
-    """get_total_energy_kpm (the sum of occupied eigenvalues, obtained by
-    integrating the KPM-reconstructed density of states up to the Fermi
-    energy instead of diagonalizing -- see its own docstring) must
-    reproduce spectrum.total_energy's exact-diagonalization result on a
-    frozen Hamiltonian, isolating this from any SCF convergence-path
-    sensitivity. Uses a non-trivial (asymmetric, non-particle-hole-
-    symmetric) Hamiltonian -- a random exchange field plus sublattice
-    imbalance -- so this cannot pass by accident via some cancellation
-    specific to a clean/symmetric spectrum."""
-    from pyqula import spectrum
-    g = geometry.honeycomb_lattice().get_supercell(3)
-    h = g.get_hamiltonian(has_spin=True)
+def test_kpm_total_energy_is_the_energy_of_the_kpm_density_matrix():
+    """get_total_energy_kpm is Tr(H rho) of the KPM density matrix, read
+    from the trace moments with the occupation coefficients of the density
+    matrix, so a level at the Fermi energy, which the kernel fills in
+    part, adds its occupation times its energy: nothing once H is shifted
+    to the Fermi level. Open 6-site chain with 2.5 electrons, so the level
+    -0.44504 is half filled. An energy grid cut at the Fermi level kept
+    the lower half of the broadened peak of that level and gave -7.9e-3 at
+    npol=200, falling as 1/npol; Tr(H rho) is 2.4e-6 off. The second
+    route is get_band_energy_kpm, which contracts the density matrix with
+    the hoppings, here and on a spinful honeycomb cell on a k-mesh with
+    its Fermi level in a band"""
+    from pyqula.kpmtk.densitymatrix_kpm import get_band_energy_kpm
+    g = geometry.chain().get_supercell(6)
+    g.set_finite()
+    h = g.get_hamiltonian(has_spin=False)
+    filling, npol = 2.5/6, 200
+    mu = get_fermi4filling_kpm(h, filling, nk=1, npol=npol)
+    es = np.linalg.eigvalsh(h.get_hk_gen()([0., 0., 0.]))
+    assert abs(es[2] - mu) < 1e-6 # the Fermi level is on the third level
+    h.shift_fermi(-mu)
+    exact = np.sum(es[:2] - mu) # the level at mu adds nothing
+    etot = get_total_energy_kpm(h, fermi=0.0, nk=1, npol=npol)
+    assert abs(etot - exact) < 2e-5, (etot, exact)
+    assert abs(etot - get_band_energy_kpm(h, nk=1, npol=npol)) < 1e-12
+
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_sublattice_imbalance(0.3)
     h.add_exchange([0.1, 0.05, 0.2])
-
-    nk = 6
-    fermi = h.get_fermi4filling(0.3, nk=nk)
-    h.shift_fermi(-fermi)  # get_total_energy_kpm/spectrum.total_energy both
-                           # assume the Fermi energy is already at 0
-
-    etot_ed = spectrum.total_energy(h, nk=nk)
-    etot_kpm = get_total_energy_kpm(h, fermi=0.0, nk=nk, npol=500)
-    reldiff = abs(etot_ed - etot_kpm)/abs(etot_ed)
-    assert reldiff < 1e-2, (etot_ed, etot_kpm, reldiff)
+    h.shift_fermi(0.7)
+    etot = get_total_energy_kpm(h, fermi=0.0, nk=4, npol=100)
+    assert abs(etot - get_band_energy_kpm(h, nk=4, npol=100)) < 1e-12
 
 
 def test_get_total_energy_kpm_rejects_nambu():
