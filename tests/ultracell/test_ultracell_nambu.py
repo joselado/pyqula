@@ -94,7 +94,8 @@ def test_nambu_mean_field_every_state_is_the_supercell(fixed_mu):
     Fermi level of the paired state, from the electrons in their own basis),
     is that of "ed" on the supercell from the same guess. Its dressed
     charge response, which sums over every state of the mesh of the loop,
-    is then served and is the one of "ed" too"""
+    is then served and is the one of "ed" too, and with a cut it is
+    refused"""
     from pyqula.scftk.superscf import pairing_amplitude
     h,hs = nambu_chain(v=0.3)
     kw = dict(U=-2.5,mf="swave",nk=3,tol=1e-11,verbose=0,write=False)
@@ -112,6 +113,12 @@ def test_nambu_mean_field_every_state_is_the_supercell(fixed_mu):
     c3 = h3.get_densitychi_RPA(**kwr)[1][0]
     assert np.max(np.abs(c3))>1e-3
     assert np.max(np.abs(c2-c3))<1e-4*np.max(np.abs(c3))
+    # with a cut the states outside it do not respond, so the pairing is
+    # not a fixed point of the sum of the response, which is refused
+    u4 = Ultracell(h,hs,emax=1.5).get_mean_field_hamiltonian(**kw)
+    assert pairing_amplitude(u4.hs)>0.05
+    with pytest.raises(NotImplementedError):
+        u4.hs.get_densitychi_RPA(**kwr)
 
 
 @pytest.mark.parametrize("fixed_mu",[False])

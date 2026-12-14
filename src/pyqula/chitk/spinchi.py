@@ -742,10 +742,12 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
 
 def _iets_nk(H,nk,default,kwargs):
     """The k-mesh of the IETS routines: the one of the mean-field loop for
-    a dressed response (chitk.channelchi.loop_nk, which refuses another
-    nk), and nk or default for the bare one and for the spinon saddle,
-    which keep the nk of the call as get_spinchi_full does"""
-    if kwargs.get("RPA",True) and not getattr(H,"site_spin_vertex",False):
+    a dressed response, RPA=True on a Hamiltonian that carries an
+    interaction (chitk.channelchi.loop_nk, which refuses another nk), and
+    nk or default for the bare one and for the spinon saddle, which keep
+    the nk of the call as get_spinchi_full does"""
+    dressed = kwargs.get("RPA",True) and len(_interaction_matrices(H))>0
+    if dressed and not getattr(H,"site_spin_vertex",False):
         from .channelchi import loop_nk
         return loop_nk(H,nk,default)
     return default if nk is None else nk

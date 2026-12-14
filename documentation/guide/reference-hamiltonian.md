@@ -902,7 +902,8 @@ Optional arguments:
   them, so `qpath=[[0,0,0],[0.5,0,0]], nq=26` is 26 points from 0 to 1/2;
   without it the vectors are the q-points themselves. For the default or a
   labeled path, the density of points, 20 when not given
-- energies, delta, nk: as above, for `method="rpa"`
+- energies, delta, nk: as in `h.get_spinchi_ladder()`, for `method="rpa"`;
+  `nk` is the k-mesh of the mean-field calculation
 - T=None: for `method="rpa"` and `"pair"`, the temperature of the
   occupations, by default the temperature of the mean-field calculation that
   gave `h`, as in `h.get_spinchi_ladder()`
@@ -1019,8 +1020,8 @@ Return the thermal Hall conductivity $\kappa_{xy}$ of the magnons of
 time-dependent Hartree-Fock, at the temperatures `T`, with $k_B=\hbar=1$
 and per layer. The Berry curvature is taken with the metric
 $\mathrm{diag}(1,-1)$ of the bosons, with each magnon at the center of its
-electron-hole pair. Call it on a two-dimensional magnetic mean-field state
-converged on the same `nk`. See
+electron-hole pair. Call it on a two-dimensional magnetic mean-field state;
+the magnons take the k-mesh of the mean-field calculation. See
 [Spin susceptibility, RPA and magnons](spin-response.md#thermal-hall-conductivity-of-magnons).
 
 Optional arguments:
@@ -1080,8 +1081,10 @@ Optional arguments:
 - rcut=None: range of `Vr`, every pair of sites closer than `rcut`, a site
   with itself included; `None` means 5 in a periodic system and all pairs in
   a finite one
-- q=None, energies, delta, nk: as in `h.get_chi()`. For a superconductor
-  `nk` is the k-mesh of the mean-field calculation when it is not given
+- q=None, energies, delta: as in `h.get_chi()`
+- nk=None: the k-mesh. With the $U$ of the mean-field calculation it is the
+  k-mesh of that calculation, and a different `nk` raises `ValueError`;
+  otherwise 60, as in `h.get_chi()`
 
 Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
 for $N$ sites. In a spinful Hamiltonian an onsite $U$ dresses the charge

@@ -260,8 +260,8 @@ def is_superconducting(h):
     different sites (_hopping_scale).
 
     This one test decides everything that is special to a superconductor
-    here: the static rule at q=0, the k-mesh and the U of the loop, and the
-    refusals of dressed_response, chitk.densitychi and refuse_pole_scan. A
+    here: the static rule at q=0, the U of the loop, and the refusals of
+    dressed_response, chitk.densitychi and refuse_pole_scan. A
     Nambu Hamiltonian that fails it is treated as a normal state.
 
     The threshold has to sit above the pairing that a loop leaves in a
@@ -336,6 +336,11 @@ def loop_nk(h,nk,default):
     else default, the routine's own mesh for a Hamiltonian that does not
     come from a loop. An nk given that is not the mesh of the loop raises
     ValueError. A 0D Hamiltonian has no mesh, and its nk is not read.
+    A Hamiltonian from a loop (h.integration) that has no mesh raises
+    ValueError for any nk: it is the supercell of a converged state whose
+    repetitions do not divide the mesh of the loop, or a supercell that is
+    not diagonal (htk.supercell.supercell_nk), so no mesh of it is the one
+    the state is self-consistent on.
 
     The reason is that the state is self-consistent on the mesh of its
     loop and on no other one. The zero modes of the kernel 1 - chi0 V, the
@@ -350,7 +355,18 @@ def loop_nk(h,nk,default):
     periodic direction, so nk=8 and nk=[8,8] are the same mesh of a 2D
     loop"""
     hnk = getattr(h,"nk",None) # absent on older pickles
-    if hnk is None or h.dimensionality==0:
+    if h.dimensionality==0: return default if nk is None else nk
+    if hnk is None:
+        if getattr(h,"integration",None) is not None:
+            raise ValueError("this Hamiltonian comes from a mean-field "
+                    "loop (integration='"+str(h.integration)+"') and has no "
+                    "k-mesh on which it is self-consistent: it is a "
+                    "supercell whose repetitions do not divide the nk of "
+                    "the loop, or a supercell that is not diagonal. A "
+                    "response dressed on it loses the Goldstone mode and "
+                    "the conservation of the charge on any mesh. Converge "
+                    "the mean field of the supercell itself, or build it "
+                    "with repetitions that divide the nk of the loop")
         return default if nk is None else nk
     if nk is None: return hnk
     if _mesh(nk,h.dimensionality)==_mesh(hnk,h.dimensionality): return nk
@@ -409,8 +425,8 @@ def sums_every_state(h):
     "ed", a loop of "ultracell" without an energy cut (h.energy_cut), which
     is the supercell in another basis, and a loop that ended without a
     condensate (h.condensate), whose pairing, if any, was set by hand
-    afterwards. A record written before h.condensate existed is read by
-    the name of its loop"""
+    afterwards. A record without h.condensate, from an old file, is read
+    by the name of its loop"""
     loop = getattr(h,"integration",None) # None: no loop, or an old file
     if loop is None or loop=="ed": return True
     if getattr(h,"condensate",None) is False: return True
