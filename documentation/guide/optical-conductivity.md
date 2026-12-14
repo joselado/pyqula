@@ -148,7 +148,7 @@ are five families, one default each:
 
 | Family | Methods | `T` when not given |
 |---|---|---|
-| Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, and the spin responses below with `RPA=False` | `delta` |
+| Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, and the spin responses of the next row with `RPA=False` | `delta` |
 | Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` and `h.get_plasmon_bands()` with the Hubbard $U$ of the mean-field calculation | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`). For a canted or spiral state use `h.get_spinchi_full()`: `h.get_spinchi_ladder()` dresses the spin without the charge, which is exact only for a collinear state |
 | Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$ |
 | Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
@@ -642,8 +642,9 @@ $0.3$ nm$^2$/V of a model with more orbitals (Trolle et al., PRB **89**,
 $\chi_{yyy}=-\chi_{yxx}=-\chi_{xxy}=-\chi_{xyx}$.
 
 The result counts the spin as the Hamiltonian does: a spinless Hamiltonian
-gives the response of one spin. Excitonic effects are not included, and in
-a TMD they move the resonances and change their weight.
+gives the response of one spin. Excitonic effects are not included here, and
+in a TMD they move the resonances and change their weight (see
+[Excitonic effects](excitons.md#excitonic-effects)).
 `h.get_shg_conductivity()` returns $\sigma_{abc}$ in units of
 $e^3 a^{3-d}/(\hbar t)$, with $a$ the length unit of the geometry and $d$
 the dimension. The second harmonic works in one, two and three
