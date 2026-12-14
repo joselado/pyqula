@@ -2489,7 +2489,7 @@ Abrikosov pseudofermion mean-field Hamiltonian of a spin-1/2 Heisenberg
 model on the geometry `g`. Each spin is written as
 $\vec S_i = \frac12 f^\dagger_i\vec\sigma f_i$ with one fermion per site, and
 the exchange is decoupled in the hopping (RVB) and magnetic channels. See
-[Pseudofermion mean field](pseudofermions.md). It is imported with
+[Spinon mean field](pseudofermions.md). It is imported with
 `from pyqula.spinon import SpinonHamiltonian`; it has no bare hopping, and
 the couplings are given to `h.get_mean_field_hamiltonian()` as `J1`, `J2`,
 `J3`, `Jr`, `J1x`, `J1y`, `J1z`.
@@ -2554,7 +2554,7 @@ lattice, built from the conduction-electron Hamiltonian `hc`. A localized
 $f$ site, with no bare hopping, is added next to each conduction site, and
 the Kondo coupling $J\,\vec s_i\cdot\vec S_i$ is decoupled in a hybridization
 $V_i$ between $c$ and $f$ electrons. A finite $V_i$ is the Kondo (heavy
-Fermi liquid) state. See [Pseudofermion mean field](pseudofermions.md).
+Fermi liquid) state. See [Kondo and Anderson lattices](kondo-lattice.md).
 It is imported with `from pyqula.kondolattice import KondoLatticeHamiltonian`,
 and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
 
@@ -2626,7 +2626,7 @@ Hamiltonian `hc` with one f orbital on every site. The f electron is a
 spinon times a rotor, $f=s\,e^{-i\theta}$, arXiv:cond-mat/0404334, so the f
 spectral function has the heavy band with the weight $Z=|\langle
 e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
-[Pseudofermion mean field](pseudofermions.md). It is imported with
+[Kondo and Anderson lattices](kondo-lattice.md). It is imported with
 `from pyqula.andersonlattice import AndersonLatticeHamiltonian`.
 
 - `h.get_mean_field_hamiltonian(U=1.0,V=1.0,ef=0.0,tff=0.0,rcut=None,fermi=None,electrons=None,mf=None,nk=8,mix=0.5,tol=1e-6,maxiter=1000,T=1e-2)`:

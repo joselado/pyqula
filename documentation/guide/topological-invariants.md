@@ -313,7 +313,7 @@ for an exciton band with `h.get_exciton_chern()`, see
 [Chern number of an exciton band](excitons.md#chern-number-of-an-exciton-band),
 and for the magnon of the local moments of a Kondo lattice with
 `h2.get_moment_magnon_chern()`, see
-[Chern number of the magnon of the moments](pseudofermions.md#chern-number-of-the-magnon-of-the-moments).
+[Chern number of the magnon of the moments](kondo-lattice.md#chern-number-of-the-magnon-of-the-moments).
 In the three cases the integer is the Chern number only when the band is
 isolated from the other modes and from the electron-hole continuum over the
 whole Brillouin zone.
