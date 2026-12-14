@@ -408,7 +408,8 @@ def applyinverse(A,b):
 
 
 def is_zero(m):
-    """Check if a matrix is zero"""
+    """Check if a matrix is zero, a sparse one on its stored entries"""
+    if issparse(m): return m.nnz==0 or np.max(np.abs(m.data))<1e-6
     m = todense(m)
     return np.max(np.abs(m))<1e-6
 
