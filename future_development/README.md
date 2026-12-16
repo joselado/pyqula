@@ -71,6 +71,11 @@ already reached once.
 
 - [`gpu_kpm_mean_field.md`](gpu_kpm_mean_field.md): the KPM mean field on the device, one block
   recursion over columns and k-points. Built; what is open is listed at its end.
+- [`gpu_candidates_survey.md`](gpu_candidates_survey.md): which parts not yet on the device
+  would gain from it on the workstation card, a reading survey of 16 December 2026. Nothing
+  built. Proposed for a measurement: the BSE solve in single precision, the fused density matrix
+  for the normal-state mean field, one large eigh on the switch, the local spin response of the
+  Kondo lattice; and the CPU loops to batch first.
 - [`sparse_kpm_mean_field.md`](sparse_kpm_mean_field.md): the KPM mean field linear in the
   number of sites, to 10^5 sites, with the KPM LDOS and Chern marker. All four steps built.
   Open: a truncation error estimate, single-precision doubling, and with a degenerate level
