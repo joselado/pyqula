@@ -448,10 +448,55 @@ class _Setup(_Bounds):
                 lorentz_lambda=lorentz_lambda)
 
 
-def moments(setup,ntries=10,trace="stochastic",seed=None,memory=2.):
+_cpu_kernel = "the numba double expansion of conductivitytk/kpmkubo.py"
+
+
+def _resolve_prec(kpm_prec):
+    """Precision of the double moments, "double" unless kpm_prec="single"
+    is asked for on the device; the CPU kernel has no other (pyqula/gpu.py).
+    Work in progress: gpu.resolve_prec would make single the default on
+    the device, and that waits for the measured error of the conductivity
+    in single precision (future_development/kpm_kubo_gpu_checkpoint.md)"""
+    from .. import gpu
+    if kpm_prec is None: return "double"
+    return gpu.resolve_prec(kpm_prec,"kpm_prec",_cpu_kernel)
+
+
+def _device_vector_moments(st,memory,kpm_prec):
+    """_vector_moments on the device (kpmtk/doublemomentsjax.py), as a
+    function of the k-point index and the block of probe vectors. H(k) and
+    the velocities of one k-point at a time are on the device, built from
+    the entries of the multicell Hamiltonian without a sparse matrix"""
+    from ..kpmtk import doublemomentsjax as dev
+    ops = st.ops
+    pattern = dev.Pattern(ops.row,ops.col,ops.n)
+    held = dict(ik=None,A=None)
+    def vector(ik,X,width):
+        if held["ik"]!=ik:
+            held["A"] = None # free the last k-point first
+            hk = ops.data*ops.phase(st.ks[ik])
+            held["A"] = dev.operators(pattern,hk/st.a,
+                    [1j*ops.d[:,al]*hk for al in st.dirs],st.b/st.a,
+                    kpm_prec=kpm_prec)
+            held["ik"] = ik
+        if X.shape[1]<width: # the last block of the exact trace: zero
+            # columns add nothing, and keep the shape of the kernels
+            X = np.concatenate([X,np.zeros((X.shape[0],width-X.shape[1]),
+                dtype=X.dtype)],axis=1)
+        return dev.vector_moments(held["A"],X,st.M,memory)
+    return vector
+
+
+def moments(setup,ntries=10,trace="stochastic",seed=None,memory=2.,
+        kpm_prec=None):
     """Generator of the kernel-weighted double moments mu^ab_nm (one array
     (nd,nd,M,M) per random vector, summed over the k-points and divided by
-    the volume). With trace="exact" it yields a single exact sample"""
+    the volume). With trace="exact" it yields a single exact sample. With
+    the GPU switched on (pyqula/gpu.py) the recursion and the matrix
+    products run on the device, in the precision kpm_prec, with memory the
+    budget of the device arrays"""
+    from .. import gpu
+    kpm_prec = _resolve_prec(kpm_prec)
     parallel.set_num_threads()
     rng = np.random.default_rng(seed)
     st = setup
@@ -459,13 +504,18 @@ def moments(setup,ntries=10,trace="stochastic",seed=None,memory=2.):
     nd = len(st.dirs)
     # one random vector per k-point and sample
     probes = [_probe_blocks(st.ops.n,trace,ntries,rng) for k in st.ks]
-    Hs = [_CSR(st.ops.hamiltonian(k)) for k in st.ks]
-    vs = [[_CSR(st.ops.velocity(k,al)) for al in st.dirs] for k in st.ks]
+    if gpu.get_gpu() and nd>0:
+        vector = _device_vector_moments(st,memory,kpm_prec)
+    else:
+        Hs = [_CSR(st.ops.hamiltonian(k)) for k in st.ks]
+        vs = [[_CSR(st.ops.velocity(k,al)) for al in st.dirs] for k in st.ks]
+        def vector(ik,X,width):
+            return _vector_moments(Hs[ik],vs[ik],X,st.a,st.b,st.M,memory)
     for blocks in zip(*probes): # loop over samples
         mu = np.zeros((nd,nd,st.M,st.M),dtype=np.complex128)
         for ik in range(len(st.ks)):
             for X in blocks[ik]:
-                mu += _vector_moments(Hs[ik],vs[ik],X,st.a,st.b,st.M,memory)
+                mu += vector(ik,X,blocks[ik][0].shape[1])
         yield mu*gg/st.V
 
 
