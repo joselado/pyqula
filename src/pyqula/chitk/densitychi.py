@@ -272,7 +272,7 @@ def _charge_alone(h1,V,q=None,**kwargs):
     that moves between the sites"""
     from . import channelchi
     from .rpa import chi_AB_RPA, interaction_at_q, _local_rpa_response
-    from .. import algebra
+    from .rpadress import dress
     if not channelchi.holds_number(h1): return chi_AB_RPA(h1,V=V,q=q,**kwargs)
     if q is None: # the local response, each q dressed on its own
         return _local_rpa_response(h1,lambda qi,**kw: _charge_alone(h1,V,
@@ -281,12 +281,8 @@ def _charge_alone(h1,V,q=None,**kwargs):
     (es,chi0) = chi_AB_RPA(h1,V=None,q=q,**kwargs) # the bare response
     one = np.ones(np.asarray(chi0[0]).shape[0]) # the total number
     Vq = interaction_at_q(V,h1,q)
-    iden = np.identity(len(one),dtype=np.complex128)
-    out = []
-    for c in chi0:
-        c = channelchi.fixed_number(np.asarray(c),one)
-        out.append(c@algebra.inv(iden - Vq@c))
-    return es,np.array(out)
+    chi0 = np.array([channelchi.fixed_number(np.asarray(c),one) for c in chi0])
+    return es,dress(chi0,Vq) # chi0 (1 - V chi0)^-1, one batched solve
 
 
 def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,

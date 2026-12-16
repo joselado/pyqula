@@ -73,6 +73,7 @@ from a mean-field Hamiltonian, factor of two included.
 import numpy as np
 
 from .. import algebra
+from .rpadress import dress
 from .. import gpu
 # the threshold below which a pair of states counts as degenerate, shared
 # with the site-basis kernels so that both routes treat the same pairs
@@ -609,7 +610,6 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
         index = {p: n for n, p in enumerate(pairs)}
     chi0 = pair_chi0(h, pairs, q=q, energies=energies, delta=delta, nk=nk,
                      T=T, chi_prec=chi_prec, eigen=eigen)
-    iden = np.identity(len(pairs), dtype=np.complex128)
     nop = len(ops)
     L = np.zeros((nop*nsite, len(pairs)), dtype=np.complex128)
     R = np.zeros((nop*nsite, len(pairs)), dtype=np.complex128)
@@ -625,10 +625,10 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
         from .channelchi import fixed_number as project
         one = np.zeros(len(pairs), dtype=np.float64)
         for o in range(norb): one[index[(o, o, (0, 0, 0))]] = 1.
-    for w in range(len(energies)):
-        c0 = chi0[:, :, w]
-        if fixed_number: c0 = project(c0, one)
-        out[w] = L@(c0@algebra.inv(iden + K@c0))@R.T
+    c0 = np.moveaxis(chi0, 2, 0) # frequency first
+    if fixed_number: c0 = np.array([project(c, one) for c in c0])
+    # c0 (1 + K c0)^-1, the dressing with V = -K, one batched solve
+    out[:] = L@dress(c0, -K)@R.T
     if component is not None:
         a, b = component
         out = out[:, a*nsite:(a+1)*nsite, b*nsite:(b+1)*nsite]

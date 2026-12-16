@@ -165,6 +165,7 @@ from scipy.optimize import brentq
 from scipy.special import expit
 
 from .. import algebra
+from .rpadress import dress
 from .. import check
 from .chiAB import DEGENERATE_TOL
 from ..topologytk import plaquette
@@ -673,7 +674,7 @@ class LocalSpinKernel():
         channel, in the convention of bare"""
         V = self._at(q)[5]
         c = self.bare(q, w)
-        return c@np.linalg.inv(np.identity(c.shape[0]) - V@c)
+        return dress(c, V) # c (1 - V c)^-1
 
     def __call__(self, q, w):
         """conj(K(q,w)), K = chi0^-1 - V on the operators that couple to

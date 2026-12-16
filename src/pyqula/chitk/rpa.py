@@ -2,6 +2,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 from .. import algebra
 from ..multihopping import MultiHopping
+from .rpadress import dress
 
 
 def interaction_at_q(V,h,q):
@@ -90,12 +91,10 @@ def chi_AB_RPA(h,V=None,q=None,**kwargs):
         return _local_rpa_response(h,lambda qi,**kw: chi_AB_RPA(h,V=V,
                                                     q=qi,**kw),**kwargs)
     es,chis = chiAB(h,mode="matrix",q=q,**kwargs) # non-interacting response
-    iden = np.identity(chis[0].shape[0],dtype=np.complex128) # identity
     if V is not None: # finite interaction, RPA summation
         Vq = interaction_at_q(V,h,q) # Fourier transform if V has non-onsite support
-        chis_rpa = [chi@algebra.inv(iden - Vq@chi) for chi in chis]
-    else: chis_rpa = chis
-    return es,np.array(chis_rpa)
+        return es,dress(chis,Vq) # chi0 (1 - V chi0)^-1, one batched solve
+    return es,np.array(chis)
 
 
 mode_rpa = "vectorized"
@@ -181,12 +180,10 @@ def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     else:
         raise ValueError("unknown mode_rpa; the accepted ones are "
                 "'sequential' and 'vectorized'")
-    iden = np.identity(chis[0].shape[0],dtype=np.complex128) # identity
     if V is not None: # finite interaction, RPA summation
         Vq = interaction_at_q(V,h,q) # Fourier transform if V has non-onsite support
-        chis_rpa = [chi@algebra.inv(iden - Vq@chi) for chi in chis]
-    else: chis_rpa = chis
-    return es,np.array(chis_rpa)
+        return es,dress(chis,Vq) # chi0 (1 - V chi0)^-1, one batched solve
+    return es,np.array(chis)
 
 
 

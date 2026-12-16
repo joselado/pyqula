@@ -1,5 +1,6 @@
 import numpy as np
 from .. import algebra
+from .rpadress import dress
 from ..temperaturetk.defaults import kubo_temperature
 
 # The dressed (RPA) response of a mean-field state with an interaction that
@@ -587,8 +588,7 @@ def _dressed_q(h,V,pAs,q,static_rule=True,ops=None,**kwargs):
         which = np.where(static)[0] if static_rule else range(len(es))
         for k in which: chi0[k] = fixed_number(chi0[k],one)
     Vq = rpa.interaction_at_q(V,h,q)
-    iden = np.identity(chi0[0].shape[0],dtype=np.complex128)
-    return es,np.array([c@algebra.inv(iden - Vq@c) for c in chi0])
+    return es,dress(chi0,Vq) # chi0 (1 - V chi0)^-1, one batched solve
 
 
 def is_uniform(h,q):
