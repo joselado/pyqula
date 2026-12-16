@@ -65,7 +65,7 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
                mode="matrix", # return object
                chi_prec=None, # precision of the Lindhard kernel
                integration="grid", # how the k-sum is done
-               eigen=None, # shared diagonalization of the mesh (triangle)
+               eigen=None, # shared diagonalization of the mesh, see below
                broadening="lorentzian", # how delta enters, see below
                _fdeg=1.0, # weight of a degenerate pair, 0 for Mermin
                occupations=None, # the occupations of a mean-field loop
@@ -286,7 +286,8 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
             out = chi_matrix_kmesh_gpu(h,q,nk,energies,np.array(pAs),
                                        np.array(pBs),temp,delta,
                                        chi_prec=chi_prec,
-                                       occupations=occupations,eigen=eigen)
+                                       occupations=occupations,eigen=eigen,
+                                       fdeg=_fdeg)
         elif ij_mode=="accelerated": # (maybe?) accelerated function
             parallel.set_num_threads() # set the number of threads
             ks = h.geometry.get_kmesh(nk=nk) # get the kmesh

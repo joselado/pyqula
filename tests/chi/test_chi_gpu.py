@@ -133,41 +133,51 @@ def test_single_precision_does_not_grow_with_small_delta():
         got = np.array(chiAB_mod.chiAB_q(h, **kw)[1])  # single on the device
     err = np.max(np.abs(cpu - got))/np.max(np.abs(cpu))
     assert err < 1e-6, err
-
-
-def test_chunked_local_response_matches_the_cpu(monkeypatch):
-    """The device sums the mesh in chunks of k-points and the pairs in
-    blocks, within chijax.max_memory_gb, and takes the bands of every q of
-    the local response from one diagonalization of the mesh, reindexed.
-    With a budget so small that the mesh of five points splits into
-    chunks, the last one ragged, and the pairs into blocks, the local
-    response in double precision is the one of the CPU"""
-    pytest.importorskip("jax")
-    from pyqula.chitk import chijax
-    h = _doped_ferro_chain()
-    pAs, pBs = build_ops_projectors(h, _full_spin_operators(h))
-    kw = dict(q=None, nk=5, energies=ENERGIES, delta=DELTA, pAs=pAs,
-              pBs=pBs, chi_prec="double")
-    cpu = chiAB_mod.chiAB(h, **kw)[1]
-    monkeypatch.setattr(chijax, "max_memory_gb", 5e-5)
-    kc, pmax = chijax.chunk_sizes(4, 6, 6, len(ENERGIES), 5, "double")
-    assert 1 < kc < 5 and 5 % kc != 0 and pmax < 64
-    chunks, eigens = [], []
-    real_chunk, real_kmesh = chijax._chunk_elements, chijax.chi_matrix_kmesh_gpu
-    def chunk(*args):
-        chunks.append(1)
-        return real_chunk(*args)
-    def kmesh(*args, **kwargs):
-        eigens.append(kwargs.get("eigen"))
-        return real_kmesh(*args, **kwargs)
-    monkeypatch.setattr(chijax, "_chunk_elements", chunk)
-    monkeypatch.setattr(chijax, "chi_matrix_kmesh_gpu", kmesh)
+    # at delta=0 and omega=0 the padding pairs of the device (fac=0, dE=0)
+    # must add zero, not 0/0
+    kw = dict(kw, energies=[0.], delta=0.)
+    cpu = np.array(chiAB_mod.chiAB_q(h, chi_prec="double", **kw)[1])
     with gpu_backend():
-        got = chiAB_mod.chiAB(h, **kw)[1]
-    assert len(eigens) == 5 and all(e is eigens[0] for e in eigens)
-    assert eigens[0] is not None and eigens[0].ndiag == 5 # one mesh
-    assert len(chunks) > 5 # several chunks at every q
-    assert np.max(np.abs(cpu - got)) < 1e-10*np.max(np.abs(cpu))
+        got = np.array(chiAB_mod.chiAB_q(h, **kw)[1])
+    assert np.all(np.isfinite(got))
+    assert np.max(np.abs(cpu - got)) < 1e-6*np.max(np.abs(cpu))
+
+
+def test_chunked_relabelled_mesh_matches_the_direct_diagonalization(
+        monkeypatch):
+    """The device sums the mesh in chunks of k-points and the pairs in
+    blocks, within chijax.max_memory_gb, and for a q on the mesh takes the
+    bands at k+q from the diagonalization of the mesh, relabelled
+    (simplexchi.mesh_shift). On a spinful honeycomb metal with neither
+    inversion nor time reversal, a wrong relabelling (-q, say) changes the
+    response at q=(1/6,2/6). The reference is the CPU sum with no cache at
+    all, simplexchi.max_memory_gb at zero, which diagonalizes H(k+q)
+    itself at every k"""
+    pytest.importorskip("jax")
+    from pyqula.chitk import chijax, simplexchi
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_rashba(0.2)
+    h.add_exchange([0.1, 0., 0.3])
+    h.add_onsite(0.4)  # a metal
+    pAs, pBs = build_ops_projectors(h, _full_spin_operators(h))
+    kw = dict(q=[1/6., 2/6., 0.], nk=6, energies=ENERGIES, delta=DELTA,
+              T=DELTA, pAs=pAs, pBs=pBs, mode="matrix", chi_prec="double")
+    with monkeypatch.context() as m:
+        m.setattr(simplexchi, "max_memory_gb", 1e-12)  # no cache
+        ref = chiAB_mod.chiAB_q(h, **kw)[1]
+    monkeypatch.setattr(chijax, "max_memory_gb", 9e-5)
+    kc, pmax = chijax.chunk_sizes(4, 6, 6, len(ENERGIES), 36, "double")
+    assert 1 < kc < 36 and 36 % kc != 0 and pmax < 128  # a ragged chunk
+    shifts = []
+    real_shift = simplexchi.mesh_shift
+    def shift(*args):
+        shifts.append(real_shift(*args))
+        return shifts[-1]
+    monkeypatch.setattr(simplexchi, "mesh_shift", shift)
+    with gpu_backend():
+        got = chiAB_mod.chiAB_q(h, **kw)[1]
+    assert len(shifts) == 1 and shifts[0] is not None  # relabelled
+    assert np.max(np.abs(ref - got)) < 1e-10*np.max(np.abs(ref))
 
 
 # ------------------------------------------------------- reachability

@@ -163,6 +163,13 @@ def _gathered_operator_tensors(ws1,ws2,Ais,Bjs,idx_ab,idx_ba):
     return TA,TB
 
 
+def _denominators(facs,dE,w,delta):
+    """fac/(dE - w + i*delta), and zero where fac is zero: a padding pair
+    (fac=0, dE=0) at w=0 and delta=0 would otherwise give 0/0, a NaN in
+    the whole response"""
+    return jnp.where(facs==0.,0.,facs/(dE - w + 1j*delta))
+
+
 def _chi_from_tensors(TA,TB,facs,dE,energies,delta,cdt):
     """out[w] = (TA*D[:,w]) @ TB.T, mapped over the frequency axis.
 
@@ -173,7 +180,7 @@ def _chi_from_tensors(TA,TB,facs,dE,energies,delta,cdt):
     gives an error of about 6e-8*max|dE|/delta. Forming D is O(P) against
     the GEMM's O(ni*nj*P)."""
     def one_frequency(w):
-        D = (facs/(dE - w + 1j*delta)).astype(cdt) # (P,)
+        D = _denominators(facs,dE,w,delta).astype(cdt) # (P,)
         return jnp.matmul(TA*D,TB.T,precision=_HI) # (ni,nj)
     return jax.lax.map(one_frequency,energies) # (nw,ni,nj)
 
@@ -270,7 +277,7 @@ def _block_contract(MA,MB,kk,aa,bb,facs,dE,energies,delta,cdt,out):
     TA = MA[kk,:,aa,bb] # (P,ni)
     TB = MB[kk,:,bb,aa] # (P,nj)
     def one_frequency(w):
-        D = (facs/(dE - w + 1j*delta)).astype(cdt) # (P,)
+        D = _denominators(facs,dE,w,delta).astype(cdt) # (P,)
         return jnp.matmul((TA*D[:,None]).T,TB,precision=_HI) # (ni,nj)
     return out + jax.lax.map(one_frequency,energies).astype(np.complex128)
 
@@ -288,13 +295,15 @@ def _block_length(count,pmax):
 
 
 def chi_matrix_kmesh_gpu(h,q,nk,energies,Ais,Bjs,temp,delta,
-                         chi_prec="single",occupations=None,eigen=None):
+                         chi_prec="single",occupations=None,eigen=None,
+                         fdeg=1.0):
     """The response of chiAB_q on the device, the mean over the k-mesh of
     nk, at q, for the operators Ais and Bjs, as (nw,ni,nj) complex128.
     occupations and eigen as in chitk.chiAB.chiAB_q: the LoopOccupations
     of the mean-field loop, which corrects the energies the pairs are
     selected with, and a MeshEigen of h and nk, the diagonalization of the
-    mesh shared by several q.
+    mesh shared by several q. fdeg is the weight of a degenerate pair, as
+    in gridchi.lindhard_factors.
 
     The bands come from chitk.gridchi.mesh_bands, the source of the CPU
     grid sum: the bands at k from one diagonalization of the mesh, and for
@@ -330,7 +339,7 @@ def chi_matrix_kmesh_gpu(h,q,nk,energies,Ais,Bjs,temp,delta,
         if occupations is not None: # the levels of the loop, see chiAB_q
             E1 = occupations.energies(E1,temp)
             E2 = occupations.energies(E2,temp)
-        fac,dE = lindhard_factors(E1,E2,temp,delta) # (k,n,n)
+        fac,dE = lindhard_factors(E1,E2,temp,delta,fdeg) # (k,n,n)
         idx = np.flatnonzero(np.abs(fac)>=PAIR_TOL*delta) # the pairs kept
         if len(idx)==0: continue
         # the chunk padded to kc k-points, so that the jit sees one shape;
