@@ -8,11 +8,13 @@ from numba import jit, prange
 
 from .. import algebra
 from .. import current
+from .. import gpu
 from .. import klist
 from .. import parallel
 from ..temperaturetk.defaults import kubo_temperature
 from ..temperaturetk.defaults import fermi_surface_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
+from ..htk.eigenvectors import bloch_on_gpu
 
 
 _kbatch = 64 # k-points whose Bloch matrices are held in memory at once by
@@ -584,6 +586,10 @@ def _sigma_grid_channels(h,energies,nk,T,delta,channels,degeneracy_tol,
     differ only in the occupation weights, so they share one
     diagonalization of the mesh and one rotation of the velocities"""
     ks = _kmesh(h,nk)
+    if window is None and gpu.get_gpu(): # the whole sum on the device
+        sigma = _sigma_grid_device(h,ks,energies,T,delta,channels,
+                degeneracy_tol)
+        if sigma is not None: return sigma
     def term(es,vs,scale): # the Kubo sums over the k-points of a slab
         parallel.set_num_threads() # set the number of threads for numba
         out = []
@@ -594,6 +600,26 @@ def _sigma_grid_channels(h,energies,nk,T,delta,channels,degeneracy_tol,
             del ratio,dE # freed before the next channel
         return np.array(out)
     sigma,cellvol = _mesh_sum(h,ks,window,degeneracy_tol,term)
+    return sigma/(len(ks)*cellvol) # (1/V) sum_k, with V = N_k * V_cell
+
+
+def _sigma_grid_device(h,ks,energies,T,delta,channels,degeneracy_tol):
+    """_sigma_grid_channels under pyqula.gpu.set_gpu(True): the Bloch sum,
+    the velocities, the eigensolve, the matrix elements and the sum over
+    frequencies in one jit per chunk of the k-mesh (kubojax.py), so that
+    only the finished tensor comes back. None when the device route does
+    not apply, a generator without bloch_data (a sparse Hamiltonian) or a
+    cell below eigenvectors.gpu_min_dimension, and the caller then takes
+    the CPU route"""
+    hm,orders,hkgen,jac,dr,cellvol,scale = _setup(h)
+    data = bloch_on_gpu(hkgen) # the hoppings of H(k), if worth the device
+    if data is None: return None
+    from . import kubojax
+    tms,dirs = _hopping_arrays(hm) # the hoppings of the velocities
+    s = kubojax.kubo_sums(data[0],data[1],tms,dirs,jac,dr,ks,energies,
+            delta,T,degeneracy_tol*scale) # (intraband, interband)
+    sigma = np.array([float(intra)*s[0] + float(inter)*s[1]
+            for (intra,inter) in channels])
     return sigma/(len(ks)*cellvol) # (1/V) sum_k, with V = N_k * V_cell
 
 
