@@ -48,8 +48,6 @@ from ..htk import eigenvectorsjax as evjax
 
 _HI = jax.lax.Precision.HIGHEST
 
-_DTYPES = {"single": np.complex64, "double": np.complex128}
-_REAL_DTYPES = {"single": np.float32, "double": np.float64}
 
 _device_bytes = 1e9 # device memory for the arrays of one k-chunk, besides
                     # the solver workspace, see _chunk_sizes
@@ -163,7 +161,7 @@ def active_axes(ms,tv,dr):
             or np.any(nonzero & (dr[a]!=0.))]
 
 
-def kubo_sums(ms,ds,tms,dirs,jac,dr,ks,omegas,delta,T,tol,prec="double"):
+def kubo_sums(ms,ds,tms,dirs,jac,dr,ks,omegas,delta,T,tol):
     """The intraband and the interband Kubo sums over the k-mesh ks, both
     multiplied by i and NOT normalized by the number of k-points or the
     cell volume (the caller does that, as on the CPU), as an array
@@ -171,11 +169,13 @@ def kubo_sums(ms,ds,tms,dirs,jac,dr,ks,omegas,delta,T,tol,prec="double"):
 
     ms, ds are the generator's bloch_data; tms, dirs kubo._hopping_arrays;
     jac the reduced->Cartesian Jacobian and dr the intracell bonds of
-    kubo._setup; tol the absolute degeneracy tolerance"""
-    if prec not in _DTYPES:
-        raise ValueError("the precision must be 'single' or 'double', got "
-                +repr(prec))
-    ct,rt = _DTYPES[prec],_REAL_DTYPES[prec]
+    kubo._setup; tol the absolute degeneracy tolerance.
+
+    Double precision only: in single precision the conductivity is 3e-4 to
+    3e-3 away from double (measured on an A100 at n = 32 to 288), since
+    the degeneracy tolerance and the resolvent near a transition sit at the
+    float32 rounding of the eigenvalues"""
+    ct,rt = np.complex128,np.float64
     omegas = np.asarray(omegas,dtype=np.float64)
     nw = len(omegas)
     out = np.zeros((2,nw,3,3),dtype=np.complex128)
