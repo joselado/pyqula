@@ -169,12 +169,13 @@ def cache_fits(h,nk):
 def path_eigen(h,nk):
     """A MeshEigen of h and nk for the scans over a q-path, whose k side
     is the same at every q, or None: when it does not fit the memory
-    budget (cache_fits), on the GPU, with the process pool of
-    parallel.set_cores (which would pickle it into every task), or for nk
-    with different numbers per direction"""
+    budget (cache_fits), with the process pool of parallel.set_cores on
+    the CPU (which would pickle it into every task; on the GPU the scans
+    stay in one process), or for nk with different numbers per direction"""
     from .. import gpu
     from .. import parallel as par
-    if gpu.get_gpu() or par.cores>1 or not cache_fits(h,nk): return None
+    pool = par.cores>1 and not gpu.get_gpu()
+    if pool or not cache_fits(h,nk): return None
     from .simplexchi import MeshEigen
     return MeshEigen(h,scalar_nk(nk))
 

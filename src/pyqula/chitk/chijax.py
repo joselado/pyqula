@@ -39,6 +39,14 @@ Two implementation points that are not cosmetic:
   is a free output axis, so splitting it costs nothing, while vmap would
   materialize one (ni x P) scaled copy of TA per frequency at once. Same
   reasoning as kpmtk/kpmjax.py's chunked batch dispatch.
+
+The k-mesh route, chi_matrix_kmesh_gpu, takes its bands from
+chitk/gridchi.py's mesh_bands, as the CPU grid sum does, so the
+diagonalization of the mesh is shared by every q of a path or of the local
+response, and a q on the mesh takes its bands at k+q from it too. It
+gathers the pairs of a whole chunk of k-points into one list, so a GEMM
+covers many k-points at once, and the chunk and the blocks of pairs are
+sized by max_memory_gb, so a fine mesh never asks the device for more.
 """
 
 from .. import gpu
@@ -178,8 +186,8 @@ def chiAB_matrix_gpu(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,
     """Drop-in replacement for chiAB.chiAB_matrix: same arguments, same
     (nw,ni,nj) complex128 return value (with chi_prec="double" also the
     same arithmetic). Provided so the two can be diffed on identical
-    input; production calls should use chi_matrix_kmesh_gpu, which keeps
-    the whole k-mesh on the device."""
+    input; production calls should use chi_matrix_kmesh_gpu, which
+    contracts a whole chunk of k-points at once."""
     _,cdt = _chi_dtypes(chi_prec) # only the tensors and the GEMM are rounded
     idx_ab,idx_ba,facs,dE = pair_plan(es1,es2,temp,delta,pair_pad=pair_pad)
     TA,TB = _gathered_operator_tensors(jnp.asarray(ws1,dtype=cdt),
@@ -194,64 +202,157 @@ def chiAB_matrix_gpu(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,
     return np.array(out,dtype=np.complex128)
 
 
-def chi_matrix_kmesh_gpu(hks1,hks2,energies,Ais,Bjs,temp,delta,
-                         pair_pad=None,chi_prec="single",occupations=None):
-    """Full k-mesh response, averaged over k, without returning to the
-    host in between. occupations: None, or the LoopOccupations of the
-    mean-field loop (see chitk.chiAB.chiAB_q), which corrects the host
-    copies of the eigenvalues the pair plan is built from.
+max_memory_gb = 2. # device memory that one k-mesh response holds at once
+# beyond its inputs and output: the eigenvectors of a chunk of k-points and
+# their matrix elements, and the gathered pairs of one block. The same
+# number as simplexchi.max_memory_gb, the budget of the host cache of the
+# mesh. It is a sixth of a 12 GB card and half of the slice a shared
+# card gives one job, which leaves room for the workspace of the batched
+# eigh of the k+q bands (htk/eigenvectorsjax.py, about 1 GB at most) and
+# for the buffers of the jit. The chunks it gives are large enough that
+# the GEMMs fill the card: 60 k-points of a 64-band cell with the full
+# spin response, 4 of a 200-band one
 
-    hks1[ik], hks2[ik] are H(k) and H(k+q) for every k of the mesh. The
-    eigendecompositions are done once as a single batched eigh; the pair
-    plan is built for every k first so that one padded length covers the
-    whole mesh, which is what keeps the kernel compiled exactly once.
 
-    chi_prec sets the precision of the operator tensors and of the GEMM,
-    which is where the time goes. The eigendecompositions, the pair plan,
-    the energy denominators and the k-sum stay in double precision either
-    way: they are cheap, and doing
-    them in double keeps single precision's error at the rounding of the
-    contraction rather than compounding it with eigenvector error."""
+_PAIR_BLOCK_MAX = 2**16 # pairs per contraction at most. Past it the
+# GEMMs fill the card anyway, and the sum over the pairs inside one GEMM
+# runs in the precision of chi_prec, so a longer block only adds rounding
+
+
+def _pow2_floor(x):
+    """The largest power of two not above x, one at least"""
+    return 1 if x<2 else 1<<(int(x).bit_length()-1)
+
+
+def chunk_sizes(n,ni,nj,nw,nkp,chi_prec,max_gb=None):
+    """(kc, pmax): the k-points of one chunk and the pairs of one block of
+    the contraction, so that what chi_matrix_kmesh_gpu holds on the device
+    stays within max_gb (max_memory_gb by default).
+
+    Per k-point a chunk holds the eigenvectors at k and k+q, 2 n^2 entries,
+    and the matrix elements <a|A_i|b> and <b|B_j|a> with the intermediate
+    products, about 3 (ni + nj) n^2. Per pair a block holds TA, TB and the
+    scaled TA*D of one frequency, (2 ni + nj) entries. A quarter of the
+    budget goes to the block and the rest, minus the output, to the
+    chunk. A cell whose matrix elements at one k-point are above the budget
+    still runs, one k-point per chunk"""
+    if max_gb is None: max_gb = max_memory_gb
+    s = 8 if chi_prec=="single" else 16 # bytes of one complex entry
+    budget = max_gb*1e9
+    per_pair = s*(2*ni + nj) + 48 # plus fac, dE and the three indices
+    pmax = min(_PAIR_BLOCK_MAX,_pow2_floor(budget/4/per_pair))
+    per_k = s*n*n*(2 + 3*(ni + nj))
+    rest = 0.75*budget - 2*16*nw*ni*nj # the output and one block result
+    kc = int(max(1,min(nkp,rest//per_k)))
+    return kc,pmax
+
+
+@jax.jit
+def _chunk_elements(U1,U2,Ais,Bjs):
+    """The matrix elements of a chunk of k-points: MA[k,i,a,b] =
+    <a,k|A_i|b,k+q> and MB[k,j,b,a] = <b,k+q|B_j|a,k>, with the
+    eigenvectors U1 (at k) and U2 (at k+q) as columns, the products of
+    chiAB_matrix_gpu"""
+    def one(u1,u2):
+        MA = jnp.matmul(jnp.conjugate(u1.T),jnp.matmul(Ais,u2,precision=_HI),
+                precision=_HI) # (ni,n,n)
+        MB = jnp.matmul(jnp.conjugate(u2.T),jnp.matmul(Bjs,u1,precision=_HI),
+                precision=_HI) # (nj,n,n)
+        return MA,MB
+    return jax.vmap(one)(U1,U2)
+
+
+def _block_contract(MA,MB,kk,aa,bb,facs,dE,energies,delta,cdt,out):
+    """out[w,i,j] plus sum_p TA[p,i] TB[p,j] D[p,w], over the pairs
+    p = (k,a,b) of one block, TA[p,i] = MA[k,i,a,b], TB[p,j] = MB[k,j,b,a],
+    D formed in double and rounded to cdt (see _chi_from_tensors). The
+    block is summed in cdt and added to out in double"""
+    TA = MA[kk,:,aa,bb] # (P,ni)
+    TB = MB[kk,:,bb,aa] # (P,nj)
+    def one_frequency(w):
+        D = (facs/(dE - w + 1j*delta)).astype(cdt) # (P,)
+        return jnp.matmul((TA*D[:,None]).T,TB,precision=_HI) # (ni,nj)
+    return out + jax.lax.map(one_frequency,energies).astype(np.complex128)
+
+
+_block_contract_jit = jax.jit(_block_contract,static_argnums=(9,))
+
+
+def _block_length(count,pmax):
+    """The padded length of a block of count pairs: pmax for a full block,
+    and a power of two, PAIR_PAD_QUANTUM at least, for the last one, so
+    that the jit compiles for a few lengths only, whatever the k-point, the
+    q and the filling"""
+    if count>=pmax: return pmax
+    return min(pmax,max(PAIR_PAD_QUANTUM,1<<int(count-1).bit_length()))
+
+
+def chi_matrix_kmesh_gpu(h,q,nk,energies,Ais,Bjs,temp,delta,
+                         chi_prec="single",occupations=None,eigen=None):
+    """The response of chiAB_q on the device, the mean over the k-mesh of
+    nk, at q, for the operators Ais and Bjs, as (nw,ni,nj) complex128.
+    occupations and eigen as in chitk.chiAB.chiAB_q: the LoopOccupations
+    of the mean-field loop, which corrects the energies the pairs are
+    selected with, and a MeshEigen of h and nk, the diagonalization of the
+    mesh shared by several q.
+
+    The bands come from chitk.gridchi.mesh_bands, the source of the CPU
+    grid sum: the bands at k from one diagonalization of the mesh, and for
+    a q on the mesh those at k+q too, reindexed; the bands at k+q of a q
+    off the mesh, and every band of a mesh above the budget of the host
+    cache (gridchi.cache_fits), diagonalized chunk by chunk and dropped.
+    The diagonalization runs on the device for a cell of 32 bands or more,
+    under the same switch (htk/eigenvectors.py).
+
+    The mesh is summed in chunks of k-points, and the pairs of a chunk in
+    blocks, of the sizes chunk_sizes gives for max_memory_gb, so a fine
+    mesh never asks the device for more than that. The pairs that survive
+    the occupation cutoff of chiAB_matrix, gathered over the whole chunk,
+    are contracted in one GEMM per frequency and block, and the blocks are
+    summed in double. chi_prec sets the precision of the matrix elements
+    and of the GEMM; the eigendecompositions, the occupations, the energy
+    denominators and the sum over the blocks stay in double"""
+    from .chiAB import PAIR_TOL
+    from .gridchi import mesh_bands, mesh_points, lindhard_factors
     _,cdt = _chi_dtypes(chi_prec) # only the tensors and the GEMM are rounded
-    hks1 = jnp.asarray(hks1)
-    hks2 = jnp.asarray(hks2)
-    es1k,wsk1 = jnp.linalg.eigh(hks1) # batched over the mesh
-    es2k,wsk2 = jnp.linalg.eigh(hks2)
-    es1k_h = np.array(es1k) # occupations/pair selection are host-side
-    es2k_h = np.array(es2k)
-    if occupations is not None: # the levels of the loop, see chiAB_q
-        es1k_h = occupations.energies(es1k_h,temp)
-        es2k_h = occupations.energies(es2k_h,temp)
-    nk = hks1.shape[0]
-    if pair_pad is None: # one padded length for the whole mesh
-        n = hks1.shape[1]
-        counts = []
-        for ik in range(nk):
-            fac,_ = _pair_factors(es1k_h[ik],es2k_h[ik],temp,delta)
-            counts.append(int(np.sum(pair_survivors(fac,delta))))
-        pair_pad = int(np.ceil(max(max(counts),1)/PAIR_PAD_QUANTUM)
-                       *PAIR_PAD_QUANTUM)
-        pair_pad = min(pair_pad,n*n)
-    Ais = jnp.asarray(Ais,dtype=cdt)
-    Bjs = jnp.asarray(Bjs,dtype=cdt)
-    energies = jnp.asarray(energies,dtype=np.float64) # D is formed in double
-    out = None
-    for ik in range(nk): # loop over k, everything stays on the device
-        idx_ab,idx_ba,facs,dE = pair_plan(es1k_h[ik],es2k_h[ik],temp,delta,
-                                          pair_pad=pair_pad)
-        # eigenvectors come back as columns; the kernel wants states as rows
-        ws1 = wsk1[ik].T.astype(cdt)
-        ws2 = wsk2[ik].T.astype(cdt)
-        TA,TB = _gathered_operator_tensors(ws1,ws2,Ais,Bjs,
-                                           jnp.asarray(idx_ab),
-                                           jnp.asarray(idx_ba))
-        chik = _chi_from_tensors_jit(TA,TB,
-                                     jnp.asarray(facs,dtype=np.complex128),
-                                     jnp.asarray(dE,dtype=np.float64),
-                                     energies,delta,cdt)
-        # the k-sum accumulates in double even when the GEMM ran in single,
-        # as in pairchijax: a single precision accumulator drifts with the
-        # size of the mesh
-        chik = chik.astype(np.complex128)
-        out = chik if out is None else out + chik
-    return np.array(out/nk,dtype=np.complex128) # mean over the mesh, as the CPU path
+    energies = np.asarray(energies,dtype=np.float64)
+    Ais = np.asarray(Ais)
+    Bjs = np.asarray(Bjs)
+    n = h.intra.shape[0]
+    ni,nj,nw = Ais.shape[0],Bjs.shape[0],len(energies)
+    kc,pmax = chunk_sizes(n,ni,nj,nw,len(mesh_points(h,nk)),chi_prec)
+    nkp,batches = mesh_bands(h,q,nk,eigen=eigen,batch=kc)
+    Ais_d = jnp.asarray(Ais,dtype=cdt)
+    Bjs_d = jnp.asarray(Bjs,dtype=cdt)
+    energies_d = jnp.asarray(energies) # D is formed in double
+    out = jnp.zeros((nw,ni,nj),dtype=np.complex128)
+    for _,E1,U1,E2,U2 in batches():
+        if occupations is not None: # the levels of the loop, see chiAB_q
+            E1 = occupations.energies(E1,temp)
+            E2 = occupations.energies(E2,temp)
+        fac,dE = lindhard_factors(E1,E2,temp,delta) # (k,n,n)
+        idx = np.flatnonzero(np.abs(fac)>=PAIR_TOL*delta) # the pairs kept
+        if len(idx)==0: continue
+        # the chunk padded to kc k-points, so that the jit sees one shape;
+        # the padding k-points are zero and no pair indexes them
+        U1p = np.zeros((kc,n,n),dtype=cdt) ; U1p[:len(U1)] = U1
+        U2p = np.zeros((kc,n,n),dtype=cdt) ; U2p[:len(U2)] = U2
+        MA,MB = _chunk_elements(jnp.asarray(U1p),jnp.asarray(U2p),Ais_d,Bjs_d)
+        fac,dE = fac.ravel()[idx],dE.ravel()[idx]
+        kk,ab = idx//(n*n),idx%(n*n) # the pair (k,a,b)
+        aa,bb = ab//n,ab%n
+        for p0 in range(0,len(idx),pmax): # blocks of pairs
+            sl = slice(p0,p0+pmax)
+            c = len(idx[sl])
+            P = _block_length(c,pmax)
+            def pad(x,dtype): # padding pairs carry fac=0 and add nothing
+                y = np.zeros(P,dtype=dtype) ; y[:c] = x[sl] ; return y
+            out = _block_contract_jit(MA,MB,
+                    jnp.asarray(pad(kk,np.int64)),
+                    jnp.asarray(pad(aa,np.int64)),
+                    jnp.asarray(pad(bb,np.int64)),
+                    jnp.asarray(pad(fac,np.complex128)),
+                    jnp.asarray(pad(dE,np.float64)),
+                    energies_d,delta,cdt,out)
+        del MA,MB # free the chunk before the next one is diagonalized
+    return np.array(out,dtype=np.complex128)/nkp # the mean over the mesh

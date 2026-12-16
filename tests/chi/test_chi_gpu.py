@@ -135,6 +135,41 @@ def test_single_precision_does_not_grow_with_small_delta():
     assert err < 1e-6, err
 
 
+def test_chunked_local_response_matches_the_cpu(monkeypatch):
+    """The device sums the mesh in chunks of k-points and the pairs in
+    blocks, within chijax.max_memory_gb, and takes the bands of every q of
+    the local response from one diagonalization of the mesh, reindexed.
+    With a budget so small that the mesh of five points splits into
+    chunks, the last one ragged, and the pairs into blocks, the local
+    response in double precision is the one of the CPU"""
+    pytest.importorskip("jax")
+    from pyqula.chitk import chijax
+    h = _doped_ferro_chain()
+    pAs, pBs = build_ops_projectors(h, _full_spin_operators(h))
+    kw = dict(q=None, nk=5, energies=ENERGIES, delta=DELTA, pAs=pAs,
+              pBs=pBs, chi_prec="double")
+    cpu = chiAB_mod.chiAB(h, **kw)[1]
+    monkeypatch.setattr(chijax, "max_memory_gb", 5e-5)
+    kc, pmax = chijax.chunk_sizes(4, 6, 6, len(ENERGIES), 5, "double")
+    assert 1 < kc < 5 and 5 % kc != 0 and pmax < 64
+    chunks, eigens = [], []
+    real_chunk, real_kmesh = chijax._chunk_elements, chijax.chi_matrix_kmesh_gpu
+    def chunk(*args):
+        chunks.append(1)
+        return real_chunk(*args)
+    def kmesh(*args, **kwargs):
+        eigens.append(kwargs.get("eigen"))
+        return real_kmesh(*args, **kwargs)
+    monkeypatch.setattr(chijax, "_chunk_elements", chunk)
+    monkeypatch.setattr(chijax, "chi_matrix_kmesh_gpu", kmesh)
+    with gpu_backend():
+        got = chiAB_mod.chiAB(h, **kw)[1]
+    assert len(eigens) == 5 and all(e is eigens[0] for e in eigens)
+    assert eigens[0] is not None and eigens[0].ndiag == 5 # one mesh
+    assert len(chunks) > 5 # several chunks at every q
+    assert np.max(np.abs(cpu - got)) < 1e-10*np.max(np.abs(cpu))
+
+
 # ------------------------------------------------------- reachability
 
 

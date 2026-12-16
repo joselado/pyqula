@@ -27,13 +27,12 @@ def chiAB(h,q=None,nk=60,**kwargs):
 def takes_mesh_eigen(h,nk,kwargs):
     """Whether chiAB_q with these keyword arguments takes eigen, a
     chitk.simplexchi.MeshEigen of h and nk: integration="triangle", or the
-    grid sum on the CPU (imode="mesh", ij_mode="explicit", the Lorentzian
-    or the Mermin broadening), with nk one number"""
+    grid sum on either backend (imode="mesh", ij_mode="explicit", the
+    Lorentzian or the Mermin broadening), with nk one number"""
     from .gridchi import scalar_nk
     if scalar_nk(nk) is None: return False
     if keywords.canonical(kwargs.get("integration","grid"),
             _integrations)=="triangle": return True
-    if gpu.get_gpu(): return False
     if kwargs.get("imode","mesh")!="mesh": return False
     explicit = kwargs.get("pAs",None) is not None or \
             kwargs.get("pBs",None) is not None or \
@@ -122,9 +121,10 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
          to every q of the local response (q=None), and the scans over a
          q-path to every q of the path. The bands at k come from it, and
          for a q on the mesh those at k+q too. integration="triangle"
-         takes it, and so does the grid sum on the CPU (imode="mesh",
-         ij_mode="explicit", nk one number); only a MeshEigen of this same
-         h object, unchanged since it diagonalized the mesh
+         takes it, and so does the grid sum on either backend
+         (imode="mesh", ij_mode="explicit", nk one number); only a
+         MeshEigen of this same h object, unchanged since it diagonalized
+         the mesh
        - occupations: None, or the temperaturetk.occupations.LoopOccupations
          of the mean-field loop that produced h, at T (the dressed spin
          responses of chitk.spinchi pass it). The eigenvalues at k and k+q
@@ -212,7 +212,6 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
         raise NotImplementedError("ij_mode='accelerated' gives the full "
                 "matrix of the 2x2 site blocks only, mode='matrix', got "
                 "mode='"+str(mode)+"'")
-    hk = h.get_hk_gen() # get generator
     if pAs is None and pBs is None: # assume in put is A,B,projs
         if (A is None)!=(B is None): # the identity silently replaced it
             raise ValueError("chiAB_q needs both operators A and B, or "
@@ -260,13 +259,11 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
                 nk=nk,pAs=pAs,pBs=pBs,delta=delta,T=temp,mode=mode,
                 eigen=eigen)
         return es,_nambu_factor(h)*out
-    if eigen is not None and (use_gpu or imode!="mesh" or
-            ij_mode!="explicit"):
+    if eigen is not None and (imode!="mesh" or ij_mode!="explicit"):
         raise NotImplementedError("eigen, the shared diagonalization of "
                 "the mesh, is taken by integration='triangle' and by the "
-                "grid sum on the CPU with imode='mesh' and "
-                "ij_mode='explicit', got imode='"+str(imode)+"', ij_mode='"
-                +str(ij_mode)+"'"+(" on the GPU" if use_gpu else ""))
+                "grid sum with imode='mesh' and ij_mode='explicit', got "
+                "imode='"+str(imode)+"', ij_mode='"+str(ij_mode)+"'")
     if chi_prec=="single" and not use_gpu and (mode!="matrix"
             or ij_mode!="explicit"): # (the GPU path has its own guard)
         raise NotImplementedError("chi_prec='single' is only implemented "
@@ -274,7 +271,7 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
                 +str(mode)+"', ij_mode='"+str(ij_mode)+"'")
     # call in parallel
     if imode=="mesh": # do a mesh
-        if use_gpu: # device path, whole kmesh at once
+        if use_gpu: # device path, the mesh in chunks of k-points
             if mode!="matrix" or ij_mode!="explicit":
                 raise ValueError("the GPU backend only implements "
                         "mode='matrix' with ij_mode='explicit', got mode='"
@@ -284,20 +281,12 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
             # and flips process-global jax configuration at import time,
             # and the CPU path runs under parallel.pcall's fork-based pool
             from .chijax import chi_matrix_kmesh_gpu
-            qv = np.array(q) # the q shift of the second Hamiltonian
-            # hk(k) is sparse for an is_sparse Hamiltonian, and np.array
-            # of those gives a dtype=object array that jax rejects, so
-            # densify -- the same thing hk_matrix_batch does for the
-            # numba paths
-            ks = h.geometry.get_kmesh(nk=nk) # get the kmesh
-            hks1 = np.array([algebra.todense(hk(k)) for k in ks],
-                    dtype=np.complex128) # H(k) over the mesh
-            hks2 = np.array([algebra.todense(hk(np.array(k)+qv)) for k in ks],
-                    dtype=np.complex128) # H(k+q)
-            out = chi_matrix_kmesh_gpu(hks1,hks2,energies,np.array(pAs),
+            # the bands from the same source as the CPU grid sum, with
+            # eigen shared between the q of a path or of the local response
+            out = chi_matrix_kmesh_gpu(h,q,nk,energies,np.array(pAs),
                                        np.array(pBs),temp,delta,
                                        chi_prec=chi_prec,
-                                       occupations=occupations)
+                                       occupations=occupations,eigen=eigen)
         elif ij_mode=="accelerated": # (maybe?) accelerated function
             parallel.set_num_threads() # set the number of threads
             ks = h.geometry.get_kmesh(nk=nk) # get the kmesh
