@@ -28,7 +28,10 @@ def test_device_kubo_matches_cpu(monkeypatch):
     the Fermi level inside the lower band: a finite Hall conductivity in
     the interband part and a finite Drude peak in the intraband part.
     16 k-points in chunks of 5 and 5 frequencies in blocks of 2 make the
-    device pad both the last k-chunk and the last frequency block"""
+    device pad both the last k-chunk and the last frequency block. At
+    delta=0 and w=0 every diagonal pair has an infinite resolvent and a
+    zero weight, which the device must drop as the CPU does, not turn into
+    0*inf = NaN"""
     pytest.importorskip("jax")
     from pyqula.conductivitytk import kubojax
     g = geometry.honeycomb_lattice().get_supercell(4)
@@ -38,6 +41,8 @@ def test_device_kubo_matches_cpu(monkeypatch):
     assert h.intra.shape[0] >= ev.gpu_min_dimension # so it dispatches
     kw = dict(energies=[0.1,0.5,1.0,2.0,3.0],nk=4,delta=0.1)
     _,inter,intra = kubo.optical_conductivity_parts(h,**kw)
+    kw0 = dict(energies=[0.],nk=4,delta=0.) # T=delta=0 as well
+    s0 = kubo.optical_conductivity(h,**kw0)[1]
     calls = []
     f = kubojax.kubo_sums
     def spy(*args,**kwargs):
@@ -50,10 +55,13 @@ def test_device_kubo_matches_cpu(monkeypatch):
         with gpu_backend(True):
             _,inter_d,intra_d = kubo.optical_conductivity_parts(h,
                     **kw)
-    assert calls==[16] # one device call for both parts, on the whole mesh
+            s0_d = kubo.optical_conductivity(h,**kw0)[1]
+    assert calls==[16,16] # one device call for both parts, on the whole mesh
     # the physics is there to compare: a Hall response and a Drude peak
     assert np.max(np.abs(inter[:,0,1].real)) > 1e-2
     assert np.max(np.abs(intra[:,0,0].real)) > 1e-2
     scale = max(np.max(np.abs(inter)),np.max(np.abs(intra)))
     assert np.max(np.abs(inter_d-inter)) < 1e-10*scale
     assert np.max(np.abs(intra_d-intra)) < 1e-10*scale
+    assert np.all(np.isfinite(s0)) and np.max(np.abs(s0)) > 1e-2
+    assert np.max(np.abs(s0_d-s0)) < 1e-10*np.max(np.abs(s0))

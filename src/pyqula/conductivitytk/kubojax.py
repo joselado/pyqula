@@ -99,12 +99,23 @@ def _sums_chunk(ms,ds,tv,dirs,drs,kb,kw,wblocks,delta,T,tol,zero_t=False):
     # the numerators v^a_nm v^b_mn, (nk,na,na,n,n)
     vv = vnm[:,:,None]*jnp.swapaxes(vnm,-1,-2)[:,None,:]
     nk,na,n = vnm.shape[0],vnm.shape[1],vnm.shape[2]
-    A = jnp.stack([rintra[:,None,None]*vv,rinter[:,None,None]*vv],axis=1)
-    A = jnp.moveaxis(A.reshape(nk,2*na*na,n*n),1,2).reshape(nk*n*n,2*na*na)
+    def pairs(r): # the numerators of one part, one row per pair (k,n,m)
+        a = (r[:,None,None]*vv).reshape(nk,na*na,n*n)
+        return jnp.moveaxis(a,1,2).reshape(nk*n*n,na*na)
+    Aintra,Ainter = pairs(rintra),pairs(rinter)
+    # the pairs each part counts. As on the CPU, which skips a pair of zero
+    # weight, a pair outside them contributes exactly zero: at delta=0 the
+    # resolvent of a pair with dE=w is infinite, and 0*inf would be NaN
+    lintra = (rintra!=0.).reshape(nk*n*n)
+    linter = (rinter!=0.).reshape(nk*n*n)
     dEp = dE.reshape(nk*n*n) # the transition energy of every pair
     def block(ws_): # one block of frequencies, (wb,2*na*na)
         g = 1./(ws_[:,None] + 1j*delta - dEp[None,:]) # the resolvent
-        return jnp.matmul(g.astype(A.dtype),A,precision=_HI)
+        g = g.astype(Aintra.dtype)
+        gintra = jnp.where(lintra[None,:],g,0.)
+        ginter = jnp.where(linter[None,:],g,0.)
+        return jnp.concatenate([jnp.matmul(gintra,Aintra,precision=_HI),
+                jnp.matmul(ginter,Ainter,precision=_HI)],axis=-1)
     out = jax.lax.map(block,wblocks) # (nblocks,wb,2*na*na)
     return out.reshape(out.shape[0],out.shape[1],2,na,na)
 
@@ -129,9 +140,10 @@ def _chunk_sizes(nk,n,na,nw,itemsize):
     wb = max(1,min(nw,_wblock))
     unit = n*n*itemsize # one matrix
     per_k = (6+4*na+3*na*na+wb)*unit
-    kchunk = max(1,min(nk,evjax.CHUNK_ELEMENTS//(n*n),
+    kmax = max(1,min(nk,evjax.CHUNK_ELEMENTS//(n*n),
             int(_device_budget()//per_k)))
-    return kchunk,wb
+    nchunks = -(-nk//kmax) # chunks the budget asks for
+    return -(-nk//nchunks),wb # balanced, so the last one is barely padded
 
 
 def _pad(a,size):
