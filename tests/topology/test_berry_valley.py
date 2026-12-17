@@ -61,3 +61,33 @@ def test_berry_curvature_is_odd_in_k_and_its_valley_projection_is_even(tmp_path,
     # reversing the mass reverses the valley Chern number
     (y1m, ym) = _berry(-mass, kpath)
     assert np.allclose(ym, -y, atol=1e-6 * np.max(np.abs(y)))
+
+
+def test_valley_berry_density_does_not_depend_on_the_cell():
+    """The spatially resolved valley Berry density is a property of the
+    crystal. On a 2x2 supercell of a gapped honeycomb every site of a
+    sublattice has the same value, by translation symmetry, and moving one
+    site by a lattice vector, the same crystal, changes nothing. The valley
+    operator is a second-neighbor hopping, so it has to be taken in the
+    canonical Bloch gauge of the Green's function, where the phases come
+    from the positions of the sites and not from their cells"""
+    from pyqula.topologytk.green import berry_green_rmap_kpoint
+    k = [0.1, 0.27, 0.]
+    ds = []
+    for move in (False, True):
+        g = geometry.honeycomb_lattice().get_supercell(2)
+        if move: # the same crystal, site 3 in the next cell
+            g.r[3] = g.r[3] + g.a1
+            g.r2xyz()
+            g.get_fractional()
+        h = g.get_hamiltonian(has_spin=False)
+        h.add_sublattice_imbalance(0.3)
+        d = berry_green_rmap_kpoint(h, k=k, operator=h.get_operator("valley"),
+                integral=False, energy=0., delta=0.05)
+        ds.append(np.real(np.array(d)))
+    d0, d1 = ds
+    s = g.sublattice
+    for d in (d0, d1):
+        assert np.ptp(d[s > 0]) < 1e-8 and np.ptp(d[s < 0]) < 1e-8
+    assert abs(d0[0]) > 1e-2 # a finite density, not a trivial zero
+    assert np.max(np.abs(d1 - d0)) < 1e-8

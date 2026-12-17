@@ -38,6 +38,38 @@ def berry_green_generator(f,k=[0.,0.,0.],dk=1e-4,operator=None,
 
 
 
+def canonical_phases(h,k):
+  """The diagonal u of the canonical Bloch gauge at k, as a vector:
+  H_can(k) = U^dagger H(k) U with U = diag(u), the gauge of
+  h.get_gk_gen(canonical_phase=True). The phase of every orbital comes
+  from the position of its site, not from the cell the site is folded
+  into, so the canonical gauge is the same for any choice of the cell"""
+  g = h.geometry
+  if not getattr(g,"has_fractional",False): g.get_fractional()
+  u = np.array([g.bloch_phase(k,r) for r in g.frac_r])
+  u = h.spinless2full(np.diag(u),is_hamiltonian=False) # every orbital
+  return np.asarray(algebra.todense(u)).diagonal().copy()
+
+
+def canonical_operator(h,operator):
+  """operator(m,k=k) of the cell gauge of h.get_hk_gen() moved to the
+  canonical gauge of h.get_gk_gen(canonical_phase=True), U^dagger O U.
+  An operator that is diagonal in the sites commutes with U and is the
+  same in both. One that is not, such as the valley operator, a
+  second-neighbor hopping, changes in the cell gauge with the cell each
+  site is folded into, while the canonical Green's function does not, so
+  their product depended on the choice of the cell. On the twisted
+  bilayer of m0=9 with its right-handed cell, the valley Berry density at
+  K differed from minus the one of the left-handed cell of the same
+  crystal by 0.10 on a maximum of 0.28, where without the operator it
+  is minus it to 1e-7"""
+  if operator is None: return None
+  def op(m,k=None):
+      u = canonical_phases(h,k)
+      return np.conj(u)[:,None]*operator(u[:,None]*m,k=k)
+  return op
+
+
 def berry_green(f,emin=-10.0,k=[0.,0.,0.],ne=100,dk=1e-4,operator=None,gI=None):
   """Return the Berry curvature using Green functions. This function
   integrated the Green's function expression using complex integration"""
@@ -293,6 +325,7 @@ def dOmega_dE_generator(h,operator=None,delta=0.02,dk=None):
   if dk is None: dk = default_dk(delta)
   h = dense_hamiltonian(h,"dOmega/dE")
   gf = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
+  operator = canonical_operator(h,operator) # in the gauge of gf
   def gI(e=0.,k=[0.,0.,0.]): # exact inverse Green's function, no extra inversion
       return gf(e=e,k=k,inv=True)
   # Return dOmega/dE
@@ -325,6 +358,7 @@ def dOmega_dE_vertical(h,x,ks,operator=None,delta=0.02,dk=None,nodes=8):
   ys,ws = np.polynomial.legendre.leggauss(nodes)
   ys = (ys+1.)*delta/2. ; ws = ws*delta/2. # from [-1,1] to [0,delta]
   h = dense_hamiltonian(h,"dOmega/dE")
+  operator = canonical_operator(h,operator) # in the gauge of gf
   out = 0.
   for (y,w) in zip(ys,ws): # loop over the imaginary parts
       gf = h.get_gk_gen(delta=y,canonical_phase=True) # G(x+iy)
@@ -355,6 +389,7 @@ def berry_green_rmap_kpoint(h,emin=None,k=[0.,0.,0.],
     from ..integration import integrate_matrix
     h = dense_hamiltonian(h,"the spatially resolved Berry curvature")
     f = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
+    operator = canonical_operator(h,operator) # in the gauge of f
     fgreen = berry_green_generator(f,k=k,dk=dk,operator=operator,full=True)
     # No minimum energy provided
     if emin is None and integral:
