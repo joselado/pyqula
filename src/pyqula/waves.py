@@ -11,13 +11,15 @@ def get_waves(m,non_hermitian=False,**kwargs):
 
 
 
-def get_waves_hermitian(intra,num_bands=None,e0=0.,**kwargs):
-    """Return eigenvalues and eigenvectors"""
+def get_waves_hermitian(intra,num_bands=None,e0=0.,solver=None,**kwargs):
+    """Return eigenvalues and eigenvectors, every one or the num_bands
+    nearest e0, from the given solver of algebra.partial_eigh"""
     if num_bands is None:
         eig,eigvec = algebra.eigh(intra)
         eigvec = eigvec.T # transpose
     else:
-        eig,eigvec = algebra.smalleig(intra,numw=num_bands,e0=e0,evecs=True)
+        eig,eigvec = algebra.smalleig(intra,numw=num_bands,e0=e0,evecs=True,
+                solver=solver)
     return eig,eigvec
 
 

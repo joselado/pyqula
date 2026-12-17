@@ -293,10 +293,10 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
             eigh_prec=eigh_prec)
 
 
-def smalleig(m,numw=10,evecs=False,e0=0.):
+def smalleig(m,numw=10,evecs=False,e0=0.,solver=None):
     """
     The numw eigenvalues nearest to e0, and with evecs=True the
-    eigenvectors too, as rows
+    eigenvectors too, as rows, from the given solver of partial_eigh
     """
     # the start vector of ARPACK is a seeded random one (partial_eigh):
     # an unseeded one makes the vectors returned when num_waves cuts a
@@ -311,7 +311,8 @@ def smalleig(m,numw=10,evecs=False,e0=0.):
     # None, or more than there are, is every state, as in the dense path
     numw = m.shape[0] if numw is None else min(numw,m.shape[0])
     try:
-        out = partial_eigh(m,numw,sigma=e0,return_eigenvectors=evecs)
+        out = partial_eigh(m,numw,sigma=e0,solver=solver,
+                return_eigenvectors=evecs)
     except (slg.ArpackError,krylov.PartialDiagonalizationError) as error:
         if m.shape[0]>maxsize: raise
         warnings.warn("the sparse diagonalization failed ("+str(error)+

@@ -97,15 +97,18 @@ def moments(mhat,nmom,nvec,seed):
     rng = np.random.RandomState(seed)
     V = rng.randn(n,nvec)+1j*rng.randn(n,nvec)
     V = V/np.linalg.norm(V,axis=0)[None,:]
-    dot = lambda A,B: float(np.mean(np.real(np.sum(np.conjugate(A)*B,axis=0))))
+    V = V.astype(np.complex128)
+    # the real part of the overlap averaged over the vectors
+    dot = lambda A,B: float(np.vdot(A,B).real)/nvec
+    data2 = np.asarray(2.*mhat.data,dtype=V.dtype)
     mu = np.zeros(nmom)
-    U0 = V ; U1 = mhat@V
+    U0 = np.ascontiguousarray(V) ; U1 = np.ascontiguousarray(mhat@V)
     mu[0] = dot(V,V) ; mu[1] = dot(V,U1)
     for i in range(1,nmom//2):
-        U2 = 2.*(mhat@U1)-U0
         mu[2*i] = 2.*dot(U1,U1)-mu[0]
-        if 2*i+1<nmom: mu[2*i+1] = 2.*dot(U2,U1)-mu[1]
-        U0,U1 = U1,U2
+        recur(mhat.indptr,mhat.indices,data2,U1,U0) # U0 is the next one
+        if 2*i+1<nmom: mu[2*i+1] = 2.*dot(U0,U1)-mu[1]
+        U0,U1 = U1,U0
     return mu
 
 
@@ -117,6 +120,18 @@ def count(mu,n,xlo,xhi):
     N = len(mu)
     c = window_coefficients(xlo,xhi,N-1)*jackson_kernel(N)
     return float(n*np.sum(c*mu))
+
+
+@njit(parallel=True,cache=True)
+def recur(indptr,indices,data2,V,W):
+    """One step of the recursion, W <- 2 mhat V - W, rows in parallel, for
+    mhat in CSR form with data2 = 2 mhat.data"""
+    n,b = V.shape
+    for r in prange(n):
+        for j in range(b): W[r,j] = -W[r,j]
+        for p in range(indptr[r],indptr[r+1]):
+            d = data2[p] ; col = indices[p]
+            for j in range(b): W[r,j] += d*V[col,j]
 
 
 @njit(parallel=True,cache=True)

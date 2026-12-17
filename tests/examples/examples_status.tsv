@@ -372,6 +372,7 @@ slow	13.7	3d/cubic
 run	1.7	3d/diamond	
 slow	18.5	3d/diamond_AF	
 run	1.6	3d/hyperhoneycomb	
+slow	7.2	3d/level_statistics	
 run	1.5	3d/pyrochlore	
 slow	18.9	3d/semiinfinite-interface-AF-SC	
 slow	16.5	3d/semiinfinite-interface-AF-domain-wall	

@@ -68,12 +68,16 @@ def bloch_chunks(f,ks):
 
 
 def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
-        numw=None,energy=0.0):
+        numw=None,energy=0.0,solver=None):
+  """Eigenvalues and eigenvectors, as rows, at one k-point or on a k-mesh.
+  With numw only the numw states nearest energy, from the given solver of
+  algebra.partial_eigh"""
   from scipy.sparse import csc_matrix as csc
   if numw is not None: sparse = True
   if h.dimensionality==0:
     if not sparse: vv = algebra.eigh(h.intra)
-    if sparse: vv = algebra.partial_eigh(csc(h.intra),numw,sigma=energy)
+    if sparse: vv = algebra.partial_eigh(csc(h.intra),numw,sigma=energy,
+            solver=solver)
     vecs = np.array([v for v in vv[1].transpose()])
     if kpoints: return vv[0],vecs,np.array([[0.,0.,0.] for e in vv[0]])
     else: return vv[0],vecs
@@ -101,7 +105,7 @@ def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
     # sparse Hamiltonians, eigsh may return a different number of
     # eigenstates per k-point, so they are unpacked one by one
     fk = lambda k: algebra.partial_eigh(csc(f(k)),numw,
-            sigma=energy) # orthonormal, whole degenerate levels
+            sigma=energy,solver=solver) # orthonormal, whole degenerate levels
     vvs = parallel.pcall(fk,kp)
     nume = sum([len(v[0]) for v in vvs]) # number of eigenvalues calculated
     eigvecs = np.zeros((nume,h.intra.shape[0]),dtype=np.complex128) # eigenvectors

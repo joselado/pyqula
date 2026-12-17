@@ -105,6 +105,21 @@ it cannot find them. For a spectrum with no degenerate levels, the check can
 be switched off with `krylov.set_check(False)`, after
 `from pyqula.algebratk import krylov`, which makes each k-point faster.
 
+When we want hundreds of states of a large unit cell, for example the levels
+in the middle of the band of a disordered three-dimensional system, use
+`solver="dacp"`. It gives the same eigenvalues, and it is much faster for
+many states:
+
+```python
+(k,e) = h.get_bands(num_bands=300,solver="dacp") # many bands of a large cell
+```
+
+For a few states the default solver is usually the faster one, and it is
+the safer one for states next to a flat band or a level with many copies.
+
+See `examples/3d/level_statistics/main.py` for a runnable version, where the
+spacings between 300 levels distinguish a metal from an Anderson insulator.
+
 See `examples/2d/velocity_bands/main.py` and `examples/2d/strain_TBG/main.py`
 for runnable scripts, and
 `jupyter-notebooks/functionalities/single_particle_hamiltonians/04_state_resolved_bands.ipynb`

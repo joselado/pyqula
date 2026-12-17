@@ -23,6 +23,9 @@ Optional arguments:
   large unit cells. A degenerate level counts once for each of its states.
   `None` takes every band
 - central_energy=0.0: the energy around which `num_bands` are taken
+- solver=None: how the `num_bands` eigenvalues are found, `"arpack"` (the
+  default), `"block"`, `"chebyshev"` or `"dacp"`, the fastest one for hundreds
+  of states of a large unit cell
 - ewindow: a function of the energy that says which bands to keep, for
   example `ewindow=lambda e: abs(e)<0.5`
 - eigmode="complex": non-Hermitian Hamiltonians only, which part of the

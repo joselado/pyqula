@@ -52,6 +52,8 @@ The keywords are
   to an STM image).
 - `num_bands`: compute only this many states around `e`, for large
   Hamiltonians.
+- `solver`: with `num_bands`, `"dacp"` is faster for hundreds of states (see
+  [Band structures and DOS](bands-and-dos.md)).
 
 With an operator $A$, every mode uses the local matrix element. A state
 $\Psi$ adds $\textrm{Re}\,\Psi^*(n)(A\Psi)(n)$ to site $n$, summed over the

@@ -1045,12 +1045,33 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
         _stats["cheb_columns"] += filt.columns
 
 
+def _dacp(m,k,sel,sigma,v0=None,eigh_prec=None):
+    """The dual Chebyshev solver, see dacp.py"""
+    from . import dacp
+    return dacp.solve(m,k,sel,sigma)
+
+
 solvers = {"arpack":_arpack,"block":_block,"dense":_dense,
-        "chebyshev":_chebyshev}
+        "chebyshev":_chebyshev,"dacp":_dacp}
 default_solver = "arpack" # the solver of partial_eigh when none is given
 
 
 def get_solver_names(): return list(solvers)
+
+
+def set_default_solver(solver="arpack"):
+    """Choose the solver of every partial diagonalization of pyqula that
+    does not name one, one of get_solver_names()"""
+    global default_solver
+    default_solver = _check_solver(solver)
+
+
+def _check_solver(solver):
+    solver = keywords.canonical(solver,solvers)
+    if solver not in solvers:
+        raise ValueError("unknown solver %r of partial_eigh; the accepted "
+                "ones are %s"%(solver,", ".join(repr(s) for s in solvers)))
+    return solver
 
 
 def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
@@ -1064,8 +1085,10 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
     "block", the thick-restart block Lanczos of this module, "chebyshev",
     the Chebyshev filter diagonalization of this module, which needs no
     factorization and runs its filter on the device when pyqula.gpu is set
-    to it (eigh_prec is its precision there, "double" or "single"), or "dense";
-    with k of at least n-1 the dense diagonalization is used, ARPACK cannot
+    to it (eigh_prec is its precision there, "double" or "single"), "dacp",
+    the dual Chebyshev solver of dacp.py, with no factorization either and
+    about ten times fewer products with the matrix, on the CPU only, or
+    "dense"; with k of at least n-1 the dense diagonalization is used, ARPACK cannot
     return that many. check switches the completeness check for this call,
     see set_check for the default; it applies to ARPACK only, the block
     solver always runs its probe. A shift is moved by shift_move (1e-12) of
@@ -1081,10 +1104,7 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
                     for s in selections)))
     sel = selections[which]
     if solver is None: solver = default_solver
-    solver = keywords.canonical(solver,solvers)
-    if solver not in solvers:
-        raise ValueError("unknown solver %r of partial_eigh; the accepted "
-                "ones are %s"%(solver,", ".join(repr(s) for s in solvers)))
+    solver = _check_solver(solver)
     if sel.shift and sigma is None:
         raise ValueError("which=%r needs a shift sigma"%which)
     if not sel.shift and sigma is not None:
@@ -1114,13 +1134,14 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
         if sel.shift: sigma = _moved_by_levels(es,sigma,sel,scale)
         es,vs = _select(es,vs,k,sel,sigma,scale)
         return (es,vs) if return_eigenvectors else es
-    if solver=="chebyshev": # no factorization; its probe is the check
+    if solver in ("chebyshev","dacp"): # no factorization; its probe is the check
+        filtered = solvers[solver]
         s = sigma + _direction(sel)*shift_move*scale if sel.shift else None
         if sel.shift and which!="nearest": # a window that reaches
             # shift_round of |m| past the moved shift, so that a level on it
             # up to rounding is among the converged states on either side
             s = s + _direction(sel)*shift_round*scale
-        es,vs = _chebyshev(m,k,sel,s,v0=v0,eigh_prec=eigh_prec)
+        es,vs = filtered(m,k,sel,s,v0=v0,eigh_prec=eigh_prec)
         if sel.shift:
             # the shift moved as for the LU, from the converged levels; a
             # level on it up to rounding is wanted with the next move, so
@@ -1128,7 +1149,7 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
             s1 = sigma + _direction(sel)*shift_move*scale
             sigma = _moved_by_levels(es,sigma,sel,scale)
             if sigma!=s1:
-                es,vs = _chebyshev(m,k,sel,sigma,v0=v0,eigh_prec=eigh_prec)
+                es,vs = filtered(m,k,sel,sigma,v0=v0,eigh_prec=eigh_prec)
         es,vs = _select(es,vs,k,sel,sigma,scale)
         return (es,vs) if return_eigenvectors else es
     real = not np.iscomplexobj(m.data)

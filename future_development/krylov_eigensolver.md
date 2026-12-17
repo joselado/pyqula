@@ -9,7 +9,10 @@ that found a shift on a level up to rounding to fail with ARPACK too; it is
 repaired ("A level on the shift up to rounding", in stage 2). The same day
 the maintainer asked for stage 4 after all, the Chebyshev filter with a GPU
 kernel. It is built as a third opt-in solver ("Built: stage 4"), and ARPACK
-with the check stays the default. The question was whether pyqula should write its own
+with the check stays the default. On 16 December 2026 the maintainer asked
+for the method with two Chebyshev expansions, DACP. It is the fourth opt-in
+solver ("Built: stage 5"), faster than ARPACK for hundreds of states. The
+question was whether pyqula should write its own
 Arnoldi routines instead of calling ARPACK through scipy, so that the ARPACK
 problems can be dealt with inside the package and newer algorithms can go in.
 This file has the answer, the measurements behind it, and a staged plan for
@@ -533,6 +536,129 @@ split was not measured.
 - The split of the time between the filter, the count and the host work
   after the refinement of the count.
 - Any comparison with EVSL or ChASE.
+
+## Built: stage 5, two Chebyshev expansions (DACP)
+
+On 16 December 2026 the maintainer asked for the method that uses the
+Chebyshev recursion twice to find many eigenvalues, Guan and Zhang,
+arXiv:2011.02107, "go ahead" and then "keep working". It is built as
+`solver="dacp"` of `algebra.partial_eigh`, in `algebratk/dacp.py`. It is
+opt-in, and ARPACK with the check stays the default.
+
+- **The idea.** The filter of stage 4 has to converge each state, so every
+  pass costs the block times the degree. Here the filter only has to remove
+  the rest of the spectrum. A second recursion, T_x(m) applied to the
+  filtered vectors at orders x spaced by 2 pi over the angular width of the
+  window, then gives as many independent vectors as states in the window.
+  One Rayleigh-Ritz in that space gives all of them. The number of products
+  is roughly D p/2, with D the states to resolve and p the spacing of the
+  orders, so it is nearly independent of k.
+- **What differs from the paper.** The paper keeps moments only and takes the
+  eigenvalues from a generalized problem, with errors up to 9e-7 in our
+  test with its settings. We store the basis, which costs memory, and get
+  the eigenvectors and levels exact to rounding. The window is around any
+  energy. The filter is stronger, a gain of exp(28+log(n)/2), since the
+  leakage of the states outside limited the residuals.
+- **Degenerate levels.** A block of b vectors can return at most b copies of a
+  level. The converged states are locked, the block doubles, and a check
+  with fresh filtered vectors looks for what is missing, until it finds
+  nothing.
+- **The window** is the cheapest of a few, from a KPM count of the states. It
+  can be wider than the k states asked for.
+- **Dense exit.** A basis that reaches half the dimension goes to the dense
+  path, below `algebra.maxsize`, and raises above it.
+- **Reference code.** pyDACP (BSD, the Kwant group) has the eigenvalues only.
+  On the same 60 levels at n=2744 it took 1.16e5 products with an error of
+  5.5e-8, against 1.4e4 to 2.0e4 products and 5e-15 here.
+- **The option** `solver=` goes through `h.get_bands(num_bands=...)`,
+  `h.get_ldos(num_bands=...)`, `h.get_eigenvectors(numw=...)`,
+  `waves.get_waves` and `algebra.smalleig`.
+  `krylov.set_default_solver("dacp")` reaches every other call.
+
+### Defects found by failure
+
+1. A single round returned only as many copies of a level as the block.
+   Hence the locking.
+2. The residuals stopped at 1e-6. The first guess, the overlap matrix,
+   was wrong. The cause was the leakage of the filter.
+3. A level on the shift gave a very narrow window and 1.4e7 products. The
+   window is now chosen by its cost, so it can be wider.
+4. One pair just above the tolerance started a new round for nothing. A
+   short filter pass on such pairs repairs them ("polish").
+5. Where part of the window is empty, at the edge of the spectrum or
+   around a gap, the number of states underestimates the orders needed.
+   The size of the basis now follows the largest density per angle in the
+   window, at most twice the average one.
+6. Orders adapted to the edge of the spectrum were tried and gave no gain.
+   They were removed.
+
+### Measurements
+
+Every case below gave the exact levels, to 1e-14 or better inside the
+spectrum and to 2e-12 at its edge. The times are a
+first look on a shared six-core workstation with 4 threads, not a benchmark.
+
+On the 3D cubic lattice with twisted boundaries, sigma=0.21, and on the
+square lattice:
+
+| lattice | n | k | dacp | ARPACK + check | products of dacp | memory of dacp |
+|---|---|---|---|---|---|---|
+| 3D | 10648 | 20 | 3.7 s | 6.8 s | 6.0e4 | 0.7 GB |
+| 3D | 10648 | 200 | 3.6 s | 39.5 s | 5.5e4 | 0.9 GB |
+| 3D | 10648 | 1000 | 18.5 s | | 6.0e4 | 3.0 GB |
+| 3D | 27000 | 20 | 21.3 s | 21.9 s | 1.6e5 | |
+| 3D | 27000 | 200 | 16.5 s | 98.8 s | 1.4e5 | |
+| 3D | 27000 | 1000 | 40.4 s | | 1.6e5 | 6.0 GB |
+| 3D | 97336 | 200 | 207 s | | 5.7e5 | 6.9 GB |
+| 3D | 97336 | 1000 | above 10 GB | | | |
+| 2D | 10000 | 20 | 3.3 s | 0.7 s | 6.0e4 | |
+| 2D | 10000 | 200 | 3.2 s | 22.0 s | 5.4e4 | |
+| 2D | 40000 | 20 | 37.2 s | 4.5 s | 2.1e5 | |
+| 2D | 40000 | 200 | 43.7 s | 56.0 s | 4.0e5 | |
+
+The filter of stage 4 took 1.0e6 to 1.2e6 products for 20 and 200 states at
+n=10648, against 5.5e4 to 6.0e4 here. So, at these sizes:
+- dacp is the faster one for 200 states, by 2 to 11 times in 3D, and in 2D
+  at n=10000.
+- For 20 states ARPACK is as fast or faster, 5 to 8 times in 2D.
+- The products barely change from k=20 to k=1000. At k=1000 the time is in
+  the QR of the basis.
+- The levels at the edge of the spectrum, 1 to 60 of them at n=27000 in 3D
+  and n=16200 on the honeycomb lattice, took one round and 3 to 5 s each.
+- The level statistics of the new example, 300 levels for 8 disorders at
+  n=2744, take 7 s. ARPACK takes 34 s for one of them.
+
+- A scan over random spectra (uniform, multiplets, split levels, gaps,
+  peaks, outliers, flat levels), n from 600 to 5000, gave no wrong answer.
+  With the settings as committed it is 40 spectra. With earlier settings it
+  is 221 more.
+- Of those 40 spectra, 20 ended in the dense path.
+
+### Open
+
+- **Few states next to a dense or degenerate part of the spectrum.** With
+  k of 1 to 10 at the edge of a spectrum with flat levels, multiplets or a
+  gap, the answer is right, but it took up to 1 minute at n=5000, several
+  rounds and then the dense path. ARPACK is the solver to use there.
+- **No window found.** In the scan over random spectra, a few states at the
+  edge of a uniform spectrum or of one with outliers went to the dense path
+  at once (k=3 and k=10, n=5000). The untwisted cubic lattice at n=4096, with
+  levels of many copies, and a level on the shift also end there, with the
+  settings as committed and not with over=1.3. Above `algebra.maxsize` this
+  path raises where ARPACK works.
+- **Outliers.** A spectrum with a few states far from the rest took 0.8e6 to
+  1e6 products, since the rescaled window is narrow. One strong impurity
+  gives such a spectrum.
+- **k of 1000 and more.** The time is in the QR of the basis. Cutting the
+  window in slices would reduce it, and is not built.
+- **Memory.** The basis is stored. k=1000 at n=97336 needs more than 10 GB,
+  and the route with moments only would not.
+- A timing on an idle machine, and ARPACK at n=1e5.
+- A GPU version. The filter could use the kernel of `chebfilterjax.py`. The
+  evolution needs the memory of the whole basis. Not started, since it needs
+  the maintainer's sign-off.
+- The route with moments only, for a basis that does not fit in memory.
+- The default solver, or an automatic choice from k and the dimension.
 
 ## Repaired after bug audit 12: split levels and levels at the shift
 

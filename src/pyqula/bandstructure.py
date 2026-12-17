@@ -104,7 +104,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
                     callback=None,central_energy=0.0,nk=400,
                     ewindow=None,
                     output_file="BANDS.OUT",write=None,
-                    verbose=False):
+                    verbose=False,solver=None):
     """
     Get an n-dimensional bandstructure
 
@@ -124,7 +124,15 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         keep that band. Applied on every code path (with and without an
         operator, batched or not); the callback, if any, still sees the
         full unfiltered set of energies at each k-point.
+
+    solver: with num_bands, the solver of algebra.partial_eigh, one of
+        algebratk.krylov.get_solver_names(). None is the default one
+        (ARPACK with shift-invert), and "dacp" needs no factorization,
+        for a hundred bands or more of a large system.
     """
+    if solver is not None and num_bands is None:
+        raise ValueError("solver="+repr(solver)+" chooses how num_bands "
+                "bands are computed, and needs num_bands")
     silent = not verbose # print the progress if verbose
     write = filewrite.resolve(write,True) # the call, else the global switch
     if num_bands is not None:
@@ -151,7 +159,8 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         # partial_eigh: the levels nearest to central_energy, whole when
         # they are degenerate, with orthonormal eigenvectors, which an
         # operator weight summed over a degenerate level needs
-        eig,eigvec = algebra.partial_eigh(m,num_bands,sigma=central_energy)
+        eig,eigvec = algebra.partial_eigh(m,num_bands,sigma=central_energy,
+                solver=solver)
         if operator is None: return eig
         else: return (eig,eigvec)
     # open file and get generator

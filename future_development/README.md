@@ -100,8 +100,9 @@ already reached once.
 - [`fermi_surface.md`](fermi_surface.md): the Fermi surface as one method, `fermi_weights`, with
   a batched operator path and a list of energies. Built. Open: swarmfs, a 3D cut, sharp contours.
 - [`krylov_eigensolver.md`](krylov_eigensolver.md): the Krylov eigensolver and the check of
-  `algebra.partial_eigh`. Stages 0 to 2 and 4 built; ARPACK with the check stays the default.
-  Not measured: matrices above N=45000, the 1e5 case, a data-centre card.
+  `algebra.partial_eigh`. Stages 0 to 2, 4 and 5 (`solver="dacp"`, two Chebyshev expansions, for
+  hundreds of states) built; ARPACK with the check stays the default. Open: few states next to
+  flat levels, k above 1000, ARPACK at 1e5, a GPU version of stage 5.
 - [`method_combinations.md`](method_combinations.md): three pairings of existing pieces. The
   real-space TDHF (`bsetk/realspace.py`) is built (`realspace_tdhf_measure.py`), two are plans.
 - [`qtt_matrix_integration.md`](qtt_matrix_integration.md): quantics integration of matrices
