@@ -35,8 +35,9 @@ sums up what it repaired, decided and left.
    extra cost. (b) The Hamiltonian the KPM loop returned was at the Fermi level of the
    KPM count, so the readouts filled the level: 18 electrons for 16.5. Repaired on 14
    December 2026 for the dense loops and on 17 December 2026 for the sparse ones, which
-   diagonalize once up to `limits.densedimension` and above it take the levels of a
-   window around the Fermi level and count the rest from the expansion. What is left of
+   diagonalize once while the k-mesh costs at most one diagonalization of dimension
+   `limits.densedimension`, and otherwise take the levels of a window around the Fermi
+   level and count the rest from the expansion. What is left of
    (b) is a decision: a metal of more than a few thousand states at `npol=200`, whose
    window would need more than 256 levels, keeps its Hamiltonian at the Fermi level of
    the KPM count, up to a few electrons off on the levels, and nothing reports it. (c) At

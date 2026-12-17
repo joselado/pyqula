@@ -139,7 +139,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     if sparse:
         from . import sparsemeanfield
         from scipy.sparse import csr_matrix
-        from ..kpmtk.densitymatrix_kpm import get_dm_kpm_sparse
+        from ..kpmtk.densitymatrix_kpm import _dm_kpm_sparse
         v = {d: csr_matrix(m) for (d, m) in v.items()}
     h1 = h0.copy()
     h1.nk = nk
@@ -169,7 +169,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         def get_dm(h, trace=False, slope=False):
             if backend is not None: # no trace: its Fermi level is exact
                 out = backend.dm(h, needed)
-            else: out = get_dm_kpm_sparse(h, needed, nk=nk, scale=scale,
+            else: out = _dm_kpm_sparse(h, needed, nk=nk, scale=scale,
                     npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
                     trace=trace, radius=kpm_radius, slope=slope)
             dms = out[:2] if slope else ((out[0],) if trace else (out,))
@@ -183,8 +183,9 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
                     compute_anomalous=compute_anomalous,
                     compute_normal=compute_normal)
     else:
+        from ..kpmtk.densitymatrix_kpm import _dm_kpm
         def get_dm(h, trace=False, slope=False):
-            return get_dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne,
+            return _dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne,
                     cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
                     radius=kpm_radius, onsite_blocks=project_dm is not None,
                     slope=slope)
@@ -748,9 +749,11 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     the charge on its own levels at the temperature of the loop, where the
     exact engine leaves it, so that its readouts hold the charge of the
     loop. The dense engine diagonalizes it once. The sparse engine does
-    so up to limits.densedimension, and above it takes the levels of a
-    window around the Fermi level from a partial diagonalization and
-    counts the rest from the expansion (hold_charge_sparse). A metal whose
+    so while its k-mesh costs at most one diagonalization of dimension
+    limits.densedimension, one H(k) at a time, and otherwise takes the
+    levels of a window around the Fermi level from a partial
+    diagonalization and counts the rest from the expansion
+    (hold_charge_sparse). A metal whose
     levels are much closer than the kernel width needs too many levels in
     that window (more than 256 at a k-point, at a few thousand sites and
     npol=200), and its Hamiltonian then stays at the Fermi level of the

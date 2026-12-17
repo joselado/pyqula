@@ -627,7 +627,7 @@ def _kpm_pair_values(h, pairs, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
 
 def get_dm_kpm_sparse(h, needed, nk=DEFAULT_NK, scale=None,
         npol=DEFAULT_NPOL, ne=None, cores=None, T=0.0, kpm_prec=None,
-        trace=False, radius=None, slope=False):
+        trace=False, radius=None):
     """Sparse counterpart of _dm_kpm_from_needed, for a large sparse
     Hamiltonian: needed is a dictionary {direction: (rows, cols)} of index
     arrays, and the density matrix comes back as {direction: csr_matrix}
@@ -638,9 +638,19 @@ def get_dm_kpm_sparse(h, needed, nk=DEFAULT_NK, scale=None,
     than on Python sets and dictionaries of tuples, which at 10^5 sites
     would be millions of objects. trace=True also returns the trace
     moments of H(k), see _kpm_pair_values, as (dm, trace), and radius
-    truncates the recursion, see there too. slope=True also returns the
-    derivative of the density matrix with respect to the Fermi level, as
-    (dm, slope) or (dm, slope, trace), see _dm_kpm_from_needed."""
+    truncates the recursion, see there too."""
+    return _dm_kpm_sparse(h, needed, nk=nk, scale=scale, npol=npol, ne=ne,
+            cores=cores, T=T, kpm_prec=kpm_prec, trace=trace, radius=radius)
+
+
+def _dm_kpm_sparse(h, needed, nk=DEFAULT_NK, scale=None,
+        npol=DEFAULT_NPOL, ne=None, cores=None, T=0.0, kpm_prec=None,
+        trace=False, radius=None, slope=False):
+    """get_dm_kpm_sparse, and with slope=True also the derivative of the
+    density matrix with respect to the Fermi level from the same
+    recursion, as (dm, slope) or (dm, slope, trace), see
+    _dm_kpm_from_needed. The KPM mean-field loops call it to hold the
+    charge of every iteration (LaggedFermi.hold)."""
     norb = h.intra.shape[0]
     ds = list(needed)
     rows = [np.asarray(needed[d][0], dtype=np.int64) for d in ds]
@@ -675,7 +685,7 @@ def get_dm_kpm_sparse(h, needed, nk=DEFAULT_NK, scale=None,
 
 def get_dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
                cores=None, T=0.0, kpm_prec=None, trace=False, radius=None,
-               onsite_blocks=False, slope=False, **kwargs):
+               onsite_blocks=False, **kwargs):
     """KPM-based analogue of scftk.densitydensity.get_dm: return
     a dictionary {direction: matrix} with the density matrix, but computing
     only the entries that v actually requires, each one through a sparse
@@ -692,9 +702,20 @@ def get_dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
     truncates the recursion, see there too. onsite_blocks=True adds the
     onsite spin block of every orbital (scftk.mfconstrains.
     onsite_spin_entries), which the projection of the density matrix of
-    no_net_moment reads. slope=True also returns the derivative of the
-    density matrix with respect to the Fermi level, as (dm, slope) or
-    (dm, slope, trace), see _dm_kpm_from_needed."""
+    no_net_moment reads."""
+    return _dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne, cores=cores,
+            T=T, kpm_prec=kpm_prec, trace=trace, radius=radius,
+            onsite_blocks=onsite_blocks)
+
+
+def _dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
+            cores=None, T=0.0, kpm_prec=None, trace=False, radius=None,
+            onsite_blocks=False, slope=False):
+    """get_dm_kpm, and with slope=True also the derivative of the density
+    matrix with respect to the Fermi level from the same recursion, as
+    (dm, slope) or (dm, slope, trace), see _dm_kpm_from_needed. The KPM
+    mean-field loops call it to hold the charge of every iteration
+    (LaggedFermi.hold)."""
     ds = [(0, 0, 0)] + [d for d in v if d != (0, 0, 0)]
     has_eh = getattr(h, "has_eh", False)
     if has_eh:

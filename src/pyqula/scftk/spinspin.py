@@ -657,9 +657,10 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     leaves it: a degenerate level at the Fermi energy is otherwise read
     as full or empty by the density matrix of the returned Hamiltonian (6
     electrons for 5 on a spinful 6-site ring). The sparse route takes the
-    same step after its energy, with one diagonalization up to
-    limits.densedimension and from the levels of a window around the
-    Fermi level above it (densitydensity_kpm.hold_charge_sparse).
+    same step after its energy, by diagonalization while its k-mesh
+    costs at most one diagonalization of dimension limits.densedimension,
+    and from the levels of a window around the Fermi level otherwise
+    (densitydensity_kpm.hold_charge_sparse).
 
     use_jax=True solves the same SCF fixed point a different way: instead of
     this function's own hardcoded plain-mixing loop, it builds a
@@ -1518,12 +1519,12 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 scale=scale, npol=npol, ne=ne, cores=cores, T=T,
                 kpm_prec=kpm_prec, radius=kpm_radius)
         if sparse_kpm:
-            from ..kpmtk.densitymatrix_kpm import (get_dm_kpm_sparse,
+            from ..kpmtk.densitymatrix_kpm import (_dm_kpm_sparse,
                     get_band_energy_kpm)
 
             def _get_dm_kpm(h, trace=False, slope=False): # see the dense
                 # one below
-                out = get_dm_kpm_sparse(h, sparse_needed, nk=nk, scale=scale,
+                out = _dm_kpm_sparse(h, sparse_needed, nk=nk, scale=scale,
                         npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
                         trace=trace, radius=kpm_radius, slope=slope)
                 for dm in (out[:2] if slope else
@@ -2185,7 +2186,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     elif sparse_kpm and lagged is not None and not array_filling \
             and not has_eh:
         # the sparse loop takes the same step without a full
-        # diagonalization above limits.densedimension, see
+        # diagonalization on a large k-mesh or cell, see
         # densitydensity_kpm.hold_charge_sparse
         from .densitydensity_kpm import hold_charge_sparse
         if hold_charge_sparse(h, filling, lagged, T=T, nk=nk):

@@ -1335,7 +1335,7 @@ electron more, the Fermi level at the bottom of the upper band:
 | insulator | 6144 | 200 | 12 | 29 | 0 | 4e-15 | 22 s | 11 s |
 | metal, clean or with disorder | 21600 | 200 | more than 256, not built | | | | 0.02 s | |
 | insulator, half an electron more | 21600 | 200 | more than 256, not built | | | | 162 s | |
-| insulator | 21600 | 200 | 0, the gap is wider than the window | 28.9 | 0 | | 546 s | |
+| insulator | 21600 | 200 | 0 reported, unchecked | 28.9 | 0 | | 546 s | |
 
 The Fermi level of the window is the exact one to rounding in every case it closes. The
 estimate of the tails is of the order of the distance from a whole number, 0.8 to 40
@@ -1357,9 +1357,15 @@ stays at the Fermi level of the KPM count, as before; at 21600 states this was d
 0.02 s for the metals. The insulator with half an electron more at 21600 states passed
 that prediction, since its density of states is low near the edge of the band, and was
 refused only after 162 s of partial diagonalizations, against 1122 s for the trace of its
-expansion alone. The insulator at 21600 states closed with no level in a window of 29
-kernel widths, so its zero stays, which holds the charge, but the partial
-diagonalization in the middle of the gap took 546 s, against 422 s for the trace.
+expansion alone. The insulator at 21600 states closed with its zero where it was, which
+holds the charge of an insulator at half filling. But its window reported no level
+inside an edge of 29 kernel widths, where the same island at 1536 to 6144 states had 12,
+and the completeness check of `partial_eigh` did not converge, so the levels it returned
+were not checked. We did not find out why. A level that the window misses far from the
+Fermi level ends up in the rounded count of the levels below it, and one near the Fermi
+level shows up as a distance of the count from a whole number, so the charge still
+holds there, but the window of a large insulator is not tested. Its partial
+diagonalization in the middle of the gap also took 546 s, against 422 s for the trace.
 
 The charge that the density matrix of the returned Hamiltonian holds:
 
