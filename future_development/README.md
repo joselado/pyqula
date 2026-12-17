@@ -164,7 +164,8 @@ already reached once.
 - [`qtci_shg.md`](qtci_shg.md): triangle and qtci k-integration of the SHG. Built.
   Open: qtci for many bands, metals, 3D, the timing of the source kernel up to `nk=1024`.
 - [`kpm_optical_conductivity.md`](kpm_optical_conductivity.md): the KPM Kubo conductivity,
-  dielectric function and `h.get_kpm_chi()`. Built. Open: the GPU, the SHG.
+  dielectric function and `h.get_kpm_chi()`, and its device kernel. Built. Open: the SHG, the
+  single-shot route on the GPU.
 - [`chebyshev_methods.md`](chebyshev_methods.md): Chebyshev methods of seven papers against the
   package, and the periodic Peierls gauge. Open: the disorder self-energy, random twists.
 - [`qtci_dos_green.md`](qtci_dos_green.md): triangle, tetrahedron and qtci DOS, LDOS and bulk

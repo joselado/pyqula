@@ -2,11 +2,11 @@
 
 Some of the heaviest calculations can run on a GPU: the Chebyshev moments of
 the [kernel polynomial method](kpm.md), the sum over states of the
-[spin and charge response](spin-response.md), the sum over the k-mesh of the
-[optical conductivity](optical-conductivity.md), and the diagonalization of
-the Bloch Hamiltonian on a k-mesh, which is behind band structures, densities
-of states and Berry curvatures. One switch decides where they run, and by
-default everything runs on the CPU:
+[spin and charge response](spin-response.md), the sum over the k-mesh and the
+Chebyshev expansion of the [optical conductivity](optical-conductivity.md),
+and the diagonalization of the Bloch Hamiltonian on a k-mesh, which is behind
+band structures, densities of states and Berry curvatures. One switch decides
+where they run, and by default everything runs on the CPU:
 
 ```python
 from pyqula import gpu
@@ -32,6 +32,11 @@ The gain depends on the kind of calculation:
   Below 32 orbitals the diagonalization stays on the CPU.
 - The optical conductivity on a k-mesh always runs in double precision on
   the device. It gains on a data-centre card, where double precision is fast.
+- The Chebyshev conductivity of a large system (`integration="kpm"` and
+  `h.get_dc_conductivity()`) gains 1.6 to 2.7 times on a consumer card in
+  double precision, from $10^5$ to $10^6$ orbitals. With `kpm_prec="single"`
+  it gains 14 to 18 times, but the Hall conductivity moves by about
+  $10^{-5}\,e^2/\hbar$, so double precision stays the default.
 - The kernel polynomial density of states gains little, a factor 1 to 3.
 - The KPM mean field gains more: on a consumer card, an iteration for a
   unit cell with one to three thousand orbitals is 6 to 10 times faster than

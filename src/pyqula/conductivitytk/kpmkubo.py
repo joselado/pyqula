@@ -95,6 +95,16 @@ sparse products plus N M^2 operations at BLAS speed, and the memory is
 and B <= M the number of polynomials stored at once. B is set by the
 memory= budget. When B < M the left set is recomputed M/B times, so a
 smaller memory costs more sparse products but never more memory.
+
+With the GPU switched on (pyqula.gpu.set_gpu(True)) the double moments
+are computed on the device (kpmtk/doublemomentsjax.py), and memory= is
+the budget of the device arrays. They are double precision by default,
+and kpm_prec="single" computes them in single precision, with the matrix
+product in complex64 over chunks of rows added in complex128. On a
+consumer card single precision is several times faster, and it gives
+the absorptive part to about 3e-7 of its peak but the Hall conductivity
+of the Bastin formula only to about 1e-5 e^2/hbar. The single-shot route
+and the sum rule stay on the CPU.
 """
 import functools
 from .. import keywords
@@ -452,11 +462,13 @@ _cpu_kernel = "the numba double expansion of conductivitytk/kpmkubo.py"
 
 
 def _resolve_prec(kpm_prec):
-    """Precision of the double moments, "double" unless kpm_prec="single"
-    is asked for on the device; the CPU kernel has no other (pyqula/gpu.py).
-    Work in progress: gpu.resolve_prec would make single the default on
-    the device, and that waits for the measured error of the conductivity
-    in single precision (future_development/kpm_kubo_gpu_checkpoint.md)"""
+    """Precision of the double moments: double by default on both
+    backends, and single only when kpm_prec="single" is asked for on the
+    device, since the CPU kernel is double precision only (pyqula/gpu.py).
+    The default is not single on the device, as gpu.resolve_prec would
+    make it, because single precision shifts the Hall conductivity of the
+    Bastin formula by about 1e-5 e^2/hbar
+    (future_development/kpm_optical_conductivity.md)"""
     from .. import gpu
     if kpm_prec is None: return "double"
     return gpu.resolve_prec(kpm_prec,"kpm_prec",_cpu_kernel)
@@ -1269,7 +1281,7 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
         component=None,npol=None,ntries=10,kernel="jackson",
         lorentz_lambda=3.,trace="stochastic",seed=None,fermi=0.,
         scale=None,memory=2.,volume=None,ne=None,return_error=False,
-        intraband=True,interband=True,reactive=True):
+        intraband=True,interband=True,reactive=True,kpm_prec=None):
     """
     integration="kpm"
     -----------------
@@ -1315,8 +1327,15 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
     scale : float
       half width of the rescaled spectrum, default from Lanczos padded by 5%
     memory : float
-      budget in GB for the stored Chebyshev vectors (default 2); a smaller
-      budget recomputes the left set more often, at the same result
+      budget in GB for the stored Chebyshev vectors (default 2), on the
+      GPU the budget of the device arrays; a smaller budget recomputes the
+      left set more often, at the same result
+    kpm_prec : str
+      precision of the moments on the GPU (pyqula.gpu.set_gpu(True)),
+      "double" (default) or "single", about 10 times faster on a consumer
+      card for 1e6 orbitals; it gives the absorptive part to about 3e-7
+      of its peak and the Hall conductivity to about 1e-5 e^2/hbar. The
+      CPU computes in double precision only
     volume : float
       volume that normalizes the result, default the cell volume (1 for a
       finite system, which then gives the extensive total)
@@ -1341,7 +1360,8 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
     st = _Setup(h,nk=nk,delta=delta,npol=npol,kernel=kernel,
             lorentz_lambda=lorentz_lambda,scale=scale,volume=volume)
     samples,musum = [],0.
-    for mu in moments(st,ntries=ntries,trace=trace,seed=seed,memory=memory):
+    for mu in moments(st,ntries=ntries,trace=trace,seed=seed,memory=memory,
+            kpm_prec=kpm_prec):
         s = absorptive(st,mu,energies,fermi=fermi,T=T,ne=ne)
         # the transform is linear in the moments, so without error bars it
         # is done once, on their mean
@@ -1363,7 +1383,7 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
 
 
 def _dc_bastin(h,fermi,nk,T,delta,npol,ntries,kernel,lorentz_lambda,trace,
-        seed,scale,memory,volume,ne):
+        seed,scale,memory,volume,ne,kpm_prec):
     """Samples of the Kubo-Bastin tensor, (len(fermi),3,3) each"""
     T = kubo_temperature(T,delta) # T=None is T=delta
     if kernel is None: kernel = "jackson"
@@ -1371,17 +1391,22 @@ def _dc_bastin(h,fermi,nk,T,delta,npol,ntries,kernel,lorentz_lambda,trace,
             lorentz_lambda=lorentz_lambda,scale=scale,volume=volume)
     return [bastin(st,mu,fermi,T=T,ne=ne)
             for mu in moments(st,ntries=ntries,trace=trace,seed=seed,
-                memory=memory)]
+                memory=memory,kpm_prec=kpm_prec)]
 
 
 def _dc_singleshot(h,fermi,nk,T,delta,npol,ntries,kernel,lorentz_lambda,
-        trace,seed,scale,memory,volume,ne):
+        trace,seed,scale,memory,volume,ne,kpm_prec):
     """Samples of the single-shot Kubo-Greenwood tensor, (len(fermi),3,3)
     each, with the longitudinal components on the diagonal and NaN off it"""
     if T is not None and T!=0.: raise NotImplementedError(
         "mode='singleshot' is the zero-temperature Kubo-Greenwood formula, "
         "so T must be None or 0, got T="+str(T)+"; use mode='bastin' for a "
         "finite temperature")
+    if kpm_prec=="single": raise NotImplementedError(
+        "kpm_prec='single' is not implemented for mode='singleshot', whose "
+        "single Chebyshev series per Fermi level runs on the CPU in double "
+        "precision, also with the GPU switched on; use mode='bastin' for "
+        "the device kernel, or kpm_prec='double'")
     for name,value in [("npol",npol),("kernel",kernel),("ne",ne)]:
         if value is not None: raise ValueError(
             name+" does not apply to mode='singleshot', whose resolution is "
@@ -1413,7 +1438,7 @@ def get_dc_mode_names():
 def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
         kernel=None,lorentz_lambda=3.,trace="stochastic",seed=None,
         scale=None,memory=2.,volume=None,ne=None,component=None,
-        return_error=False,mode="bastin"):
+        return_error=False,mode="bastin",kpm_prec=None):
     """DC conductivity tensor sigma_ab(fermi,T) of a large sparse
     Hamiltonian from a Chebyshev expansion, by one of two routes.
 
@@ -1467,9 +1492,15 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
       half width of the rescaled spectrum (default from Lanczos, padded by
       5%), the memory budget in GB for the stored polynomials (for
       "singleshot", the stored vectors of the Fermi levels, which then run
-      in batches), the volume that normalizes a finite system (default 1)
-      and the number of energy nodes of the integral (default 4 times the
-      moments, "bastin" only)
+      in batches; on the GPU the budget of the device arrays), the volume
+      that normalizes a finite system (default 1) and the number of energy
+      nodes of the integral (default 4 times the moments, "bastin" only)
+    kpm_prec : str
+      precision of the moments of "bastin" on the GPU
+      (pyqula.gpu.set_gpu(True)), "double" (default) or "single". Single
+      precision is about 10 times faster on a consumer card for 1e6
+      orbitals and gives the Hall conductivity to about 1e-5 e^2/hbar.
+      "singleshot" runs on the CPU in double precision
     component : str or None
       e.g. "xy" to return only that component ("xx", "yy" or "zz" for
       "singleshot")
@@ -1491,7 +1522,7 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
         "mode='singleshot' gives only the longitudinal components (xx, yy, "
         "zz), not "+repr(component)+"; use mode='bastin' for the Hall part")
     samples = _dc_modes[mode](h,fermi,nk,T,delta,npol,ntries,kernel,
-            lorentz_lambda,trace,seed,scale,memory,volume,ne)
+            lorentz_lambda,trace,seed,scale,memory,volume,ne,kpm_prec)
     sigma,err = _mean_and_error(samples)
     if np.ndim(fermi)==0: sigma,err = sigma[0],err[0]
     if component is not None:

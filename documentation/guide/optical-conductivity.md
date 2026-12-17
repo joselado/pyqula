@@ -395,6 +395,9 @@ The keywords of this mode are
 - `trace`: `"exact"` uses every basis vector, for a small system.
 - `return_error`: also return the statistical error over the random vectors.
 - `reactive`: `False` returns only the absorptive part, at a lower cost.
+- `kpm_prec`: on a GPU, `"double"` (default) or `"single"`, which is
+  several times faster and changes the absorption by about $3\times10^{-7}$
+  of its maximum.
 
 The DC tensor of a large system is `h.get_dc_conductivity()`. By default it
 uses the Kubo-Bastin formula, which keeps the states of the Fermi sea. So
@@ -413,6 +416,14 @@ This prints $-0.96$, which is $-C$ within the error of two random vectors
 on 200 sites. The same plateau is the $\omega\to0$ limit of
 ${\rm Re}\,\sigma_{xy}(\omega)$ from `integration="kpm"`, which never uses
 the Kubo-Bastin formula, so the two are an independent check of each other.
+
+The Chebyshev expansions of `integration="kpm"` and of the Kubo-Bastin
+formula also run on a GPU, after `gpu.set_gpu(True)`, see
+[Running on a GPU](gpu.md). They use double precision by default. With
+`kpm_prec="single"` a consumer card is several times faster, but the Hall
+conductivity moves by about $10^{-5}\,e^2/\hbar$, the same at every Fermi
+level in the gap. So for the plateau of a Chern insulator double precision
+is the safe choice.
 
 For the longitudinal conductivity of a metal, `mode="singleshot"` uses the
 Kubo-Greenwood formula at zero temperature,

@@ -28,8 +28,16 @@ gpu.apply()
 #   recursion is repeated once per right block, M/Br times.
 # - Every block has the same shape, so the last one runs a few
 #   polynomials beyond M, which are dropped.
-# - The products are done in the precision of the recursion, and the
-#   moments are accumulated on the host in double precision.
+# - In double precision the products are complex128. In single
+#   precision they are complex64 over chunks of _CHUNK entries of the
+#   vectors, and the chunks are added in complex128: a complex64 sum over
+#   all 1e6 rows shifted the Hall conductivity of the Bastin formula by
+#   2e-4 e^2/hbar, the same at every Fermi level, and the chunks bring
+#   this to 1e-5 at the same cost. The error is in the sum, not in the
+#   recursion: with the recursion in single precision and the product in
+#   double, the Hall conductivity agrees with double to 2e-9. The vectors
+#   are padded with zero rows to a whole number of chunks.
+# - The moments are accumulated on the host in double precision.
 #
 # Every contraction asks for Precision.HIGHEST, as in bsetk/chebyshevjax.py:
 # without it jax runs a float32 product on an Ampere or later card in TF32,
@@ -45,8 +53,15 @@ _DTYPES = {"single":(jnp.complex64,jnp.float32),
         "double":(jnp.complex128,jnp.float64)}
 _HI = jax.lax.Precision.HIGHEST
 
-# polynomials of the left set built and contracted at once
+# polynomials of the left set built and contracted at once, at most, and
+# the share of the budget of the polynomials they take at most
 _LEFT_BLOCK = 32
+_LEFT_SHARE = 8
+# entries of the vectors in one complex64 product in single precision
+_CHUNK = 256
+# the vectors of the recursions with their work arrays, in polynomials,
+# that block_sizes counts besides the two sets (fitted on a card)
+_VECTORS = 14
 
 
 def get_precision_names():
@@ -80,14 +95,29 @@ class Pattern():
         return out
 
 
+def _rows(n,kpm_prec):
+    """Rows of the vectors on the device: n, rounded up to a whole number
+    of chunks of the product in single precision"""
+    if kpm_prec=="single": return -(-n//_CHUNK)*_CHUNK
+    return n
+
+
 def operators(pattern,h,vs,b,kpm_prec="double"):
     """H~ + b = H/a and the velocities of one k-point on the device, from
     the values of their entries, h of shape (nnz) (already divided by a)
-    and vs of shape (nd,nnz), with the shift b/a of the rescaling"""
+    and vs of shape (nd,nnz), with the shift b/a of the rescaling. The
+    padding rows of single precision have no entries, so they stay zero"""
     ct,rt = _DTYPES[kpm_prec]
-    return dict(h=jnp.asarray(pattern.fill(h),dtype=ct),
-            v=jnp.asarray(pattern.fill(np.asarray(vs)),dtype=ct),
-            cols=jnp.asarray(pattern.cols,dtype=jnp.int32),
+    n = pattern.n
+    pad = _rows(n,kpm_prec) - n
+    def rows(m): # zero values in the padding rows
+        return np.concatenate([m,np.zeros(m.shape[:-1]+(pad,),
+            dtype=m.dtype)],axis=-1)
+    cols = np.concatenate([pattern.cols,np.tile(np.arange(n,n+pad),
+        (pattern.width,1))],axis=1) # padding slots point at their own row
+    return dict(h=jnp.asarray(rows(pattern.fill(h)),dtype=ct),
+            v=jnp.asarray(rows(pattern.fill(np.asarray(vs))),dtype=ct),
+            cols=jnp.asarray(cols,dtype=jnp.int32),
             # a float64 shift would promote the single precision vectors
             b=jnp.asarray(b,dtype=rt),prec=kpm_prec)
 
@@ -143,12 +173,25 @@ def _right(nb,h,v,cols,b,tm,t):
     return jax.lax.scan(step,(tm,t),None,length=nb)
 
 
-@partial(jax.jit,static_argnums=0)
-def _left(nb,h,cols,b,tm,t,R):
+def _product(L,R,chunk):
+    """L R^T in complex128, (len(L),len(R)), in the precision of L and R,
+    or with chunk>0 as complex64 products over chunks of chunk columns
+    added in complex128"""
+    if not chunk:
+        return jnp.einsum("np,mp->nm",L,R,precision=_HI).astype(jnp.complex128)
+    k = L.shape[1]//chunk
+    part = jnp.einsum("nkc,mkc->knm",L.reshape(L.shape[0],k,chunk),
+            R.reshape(R.shape[0],k,chunk),precision=_HI)
+    return jnp.sum(part.astype(jnp.complex128),axis=0)
+
+
+@partial(jax.jit,static_argnums=(0,1))
+def _left(nb,chunk,h,cols,b,tm,t,R):
     """The next nb polynomials of the left set, L_n = T_n v_a X, contracted
     with a block of the right set: L_n^dagger R_m for every pair of
     directions a <= b, as (npairs,nb,len(R[0])) in double precision, with
-    the two vectors of the left recursion advanced"""
+    the two vectors of the left recursion advanced. chunk is the chunk of
+    the product in single precision, 0 for a product in one piece"""
     cs,hs = _slots(cols,h)
     nd = len(R)
     ncol = t.shape[1]//nd
@@ -158,9 +201,9 @@ def _left(nb,h,cols,b,tm,t,R):
                 for a in range(nd))
         return (t,2.*(_dot(hs,_gathers(cs,t)) - b*t) - tm),L
     c,L = jax.lax.scan(step,(tm,t),None,length=nb)
-    mu = jnp.stack([jnp.einsum("np,mp->nm",L[a],R[b],precision=_HI)
+    mu = jnp.stack([_product(L[a],R[b],chunk)
         for a in range(nd) for b in range(a,nd)])
-    return c,mu.astype(jnp.complex128)
+    return c,mu
 
 
 def _equal_blocks(M,B):
@@ -173,19 +216,34 @@ def block_sizes(n,ncol,nd,width,M,memory,kpm_prec="double"):
     """Polynomials of the left and of the right set held at once, (Bl,Br),
     within the memory budget (GB) of the device.
 
-    In units of one polynomial of one set, nd n ncol numbers, the device
-    holds the right block (Br), the left strip and the copy of it that the
-    product makes (2 Bl), the vectors of the two recursions with their
-    work arrays (6), and H and the velocities in ELL form. The left strip
-    takes at most a quarter of what is left for the polynomials, since it
-    only sets how many of them one matrix product takes, while a smaller
-    right block repeats the left recursion"""
+    In units of one polynomial of one set, nd n ncol numbers with n the
+    rows on the device, the device holds the right block (Br) and a copy
+    of one of its directions that the matrix product makes (Br/nd), the
+    left strip (Bl), the vectors of the two recursions with their work
+    arrays (_VECTORS), and H and the velocities in ELL form. In single
+    precision the chunks of the product add Bl Br n ncol/_CHUNK numbers
+    in complex64 for every pair of directions; their sum in complex128
+    left no trace in the measured peak. These
+    terms were fitted to the peak memory measured on a card, for 1e5 and
+    1e6 orbitals in both precisions: in double precision the peak was
+    between 7% below and 3% above the count, and in single precision it
+    stays 11 to 15% below the budget at 1e6 orbitals. The left strip takes at most a
+    share 1/_LEFT_SHARE of what is left for the polynomials"""
+    norb,n = n,_rows(n,kpm_prec)
     itemsize = np.dtype(_DTYPES[kpm_prec][0]).itemsize
     per = float(nd*n*ncol*itemsize)
     ell = n*width*((1+nd)*itemsize + 4.)
-    slots = int(np.floor((memory*1e9 - ell)/per)) - 6
-    Bl = _equal_blocks(M,min(_LEFT_BLOCK,slots//8))
-    Br = _equal_blocks(M,slots - 2*Bl)
+    slots = int(np.floor((memory*1e9 - ell)/per)) - _VECTORS
+    right = 1. + 1./nd # the right block and the copy of one direction
+    if slots<1+right: raise ValueError("memory=%g GB does not hold H and "
+        "the velocities (%.3g GB) and one polynomial of each Chebyshev set "
+        "on the device for %d orbitals in %s precision; it needs at least "
+        "%.3g GB" % (memory,ell/1e9,norb,kpm_prec,
+            (ell + (_VECTORS + 1 + right)*per)/1e9))
+    Bl = _equal_blocks(M,min(_LEFT_BLOCK,max(1,slots//_LEFT_SHARE)))
+    if kpm_prec=="single": # the complex64 chunks of every pair
+        right += nd*(nd+1)/2.*Bl*8./(_CHUNK*nd*itemsize)
+    Br = _equal_blocks(M,max(1,int((slots - Bl)/right)))
     return Bl,Br
 
 
@@ -200,6 +258,9 @@ def vector_moments(A,X,M,memory):
     nd = v.shape[0]
     n,ncol = X.shape
     Bl,Br = block_sizes(n,ncol,nd,cols.shape[0],M,memory,A["prec"])
+    chunk = _CHUNK if A["prec"]=="single" else 0
+    # zero rows up to the rows of the operators, which add nothing
+    X = np.concatenate([X,np.zeros((h.shape[-1]-n,ncol),dtype=X.dtype)])
     nl,nr = -(-M//Bl),-(-M//Br)
     mu = np.zeros((nd,nd,nl*Bl,nr*Br),dtype=np.complex128)
     pairs = [(ia,ib) for ia in range(nd) for ib in range(ia,nd)]
@@ -212,7 +273,7 @@ def vector_moments(A,X,M,memory):
         right,R = _right(Br,h,v,cols,b,*right)
         left = (VX1,VX)
         for jl in range(nl): # strips of the left set
-            left,blk = _left(Bl,h,cols,b,*left,R)
+            left,blk = _left(Bl,chunk,h,cols,b,*left,R)
             blk = np.asarray(blk)
             for ip,(ia,ib) in enumerate(pairs):
                 mu[ia,ib,jl*Bl:(jl+1)*Bl,jr*Br:(jr+1)*Br] = blk[ip]

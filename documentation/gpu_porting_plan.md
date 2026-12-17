@@ -4,9 +4,9 @@ Status: **Tiers 1, 2, 2b, 2c and 3 done** (KPM batched GPU path; batched dense
 diagonalization, with the Bloch build fused into it and the density matrix kept on the
 device; the forced-CPU modules no longer switch jax's platform behind the package's
 back); Tier 4 not started. On 16 December 2026 the band Kubo conductivity, the memory budget
-of the site-basis chi and the RPA dressing went to the device, and the KPM Kubo conductivity
-is half built; the measurements of that day, on the RTX A2000 and on an A100, are in the
-section "December 2026: the A2000 and an A100".
+of the site-basis chi and the RPA dressing went to the device, and on 17 December the KPM
+Kubo conductivity followed; the measurements of those days, on the RTX A2000 and on an A100,
+are in the section "December 2026: the A2000 and an A100".
 
 **The backend is now one package-wide switch, `pyqula/gpu.py`.** `gpu.set_gpu(True)` puts
 every GPU-capable routine on the device and points jax's default device there, which is
@@ -487,12 +487,18 @@ Splitting the gate between the bare eigh and the fused kernels is the option on 
   at every dressed response of `chitk`, on the CPU and under the switch on the device. At 32
   to 512 operators and 100 to 500 frequencies, the batched CPU solve is 1.1 to 1.6 times
   faster than the old loop of inverses, and the A100 5 to 10 times.
-- **The KPM Kubo conductivity** is half built. The device kernel of the double moments
-  agrees with the CPU moments on jax's CPU backend, and the routing in `kpmkubo.py` was never
-  run. The state and the next steps are in `future_development/kpm_kubo_gpu_checkpoint.md`
-  on the branch `worktree-agent-a8b651a4664d0460f`.
+- **The KPM Kubo conductivity** (`conductivitytk/kpmkubo.py` ->
+  `kpmtk/doublemomentsjax.py`), finished on 17 December. The double moments of
+  `integration="kpm"` and of the Bastin formula run on the device, in double precision by
+  default (the maintainer's decision), and with `kpm_prec="single"` as complex64 products over
+  chunks of 256 entries added in complex128. Plain single precision shifted the Hall
+  conductivity by 2e-4 e^2/hbar; the chunks bring it to 1e-5. On the A2000 at 1e6 orbitals and
+  npol 171, one vector takes 128 s on six CPU cores, 78 s on the card in double and 7.3 s in
+  single. The record is the section on the device kernel of
+  `future_development/kpm_optical_conductivity.md`. Test:
+  `tests/conductivity/test_kpm_conductivity_gpu.py`.
 
-None of the three new routes was timed on the A2000.
+None of the first three new routes was timed on the A2000.
 
 ### The pair basis, measured again
 
@@ -509,7 +515,8 @@ between 64 and 128 pairs.
   tests, waiting on a lock with nothing running on the card. The test is not named: the 19th
   test in collection order passes alone. Running the first 19 tests in one process with
   `-o faulthandler_timeout=300` names it.
-- The KPM Kubo conductivity, above.
+- The single-shot route of the KPM conductivity on the device, and the KPM Kubo kernel on a
+  data-centre card.
 
 ## Process notes
 

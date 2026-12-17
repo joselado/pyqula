@@ -279,13 +279,8 @@ statistical error of 4 vectors plus the Lorentz line shape (2 to 5% with the exa
 
 ## What is open
 
-- The GPU. The cost is a sparse product and a dense complex matrix product per block, the shape
-  that fits a card. Following the gpu-backend rule, nothing was moved to the device. The
-  natural path is the block recursion of `kpmtk/pairmomentsjax.py` with a zgemm on the device,
-  behind `gpu.get_gpu()`. A consumer card is a float32 card, and whether single precision is
-  enough for the double moments was not measured. Started on 16 December 2026 and stopped
-  half way: the device kernel of the double moments exists on the branch
-  `worktree-agent-a8b651a4664d0460f`, and its state is in `kpm_kubo_gpu_checkpoint.md` there.
+- The GPU. Built on 17 December 2026, double precision by default and single precision on
+  request, see the section on the device kernel at the end.
 - The reactive part at finite frequency was built on 14 November 2026, see the section on it
   below.
 - The second harmonic (SHG). It needs a triple expansion, Tr[v_a T_n v_b T_m v_c T_l], as in
@@ -533,3 +528,132 @@ Open:
 - The local response chi_ii, the one chiAB's mode="trace" averages, would take the site vectors
   as probes instead of random vectors; not built.
 - Nambu Hamiltonians raise NotImplementedError.
+
+## The device kernel, built on 17 December 2026
+
+The double moments mu^ab_nm of `moments()` run on the GPU under `gpu.set_gpu(True)`, in
+`kpmtk/doublemomentsjax.py`, for `integration="kpm"` and for `mode="bastin"` of
+`dc_conductivity`. The maintainer signed off on 16 December 2026. The kernel was started that
+day and finished on 17 December, when the maintainer also decided the precision: double by
+default on both backends, and `kpm_prec="single"` on the device only, with the chunked product
+below. The single-shot route and `sum_rule_weight` stay on the CPU (the maintainer's pick, the
+same day), and `mode="singleshot"` refuses `kpm_prec="single"`.
+
+### The design
+
+The seam is `moments()` alone. The random vectors are made on the host with the same generator,
+so both backends see the same X, and the device returns the (nd,nd,M,M) moments of each vector
+to the host, so `absorptive`, `reactive_part` and `bastin` do not change. H and the velocities
+share one ELL pattern built from the entries of `_Operators` (v_a has the entries of H times the
+bond vector), so one gather per slot serves all of them. The right set is kept in blocks of Br
+polynomials, and the left set runs in strips of Bl polynomials that are contracted with the right
+block as soon as they are built, so the left recursion is repeated M/Br times. The k-points are a
+loop on the host. The rescaling is folded into the data on the host in double precision, and the
+shift goes to the device in the real type of the precision, since a float64 scalar would promote
+complex64 vectors to double without any sign of it. Every product asks for
+`Precision.HIGHEST`, since a float32 product on an Ampere card otherwise runs in TF32.
+
+### Correctness
+
+In double precision the device route gives the moments of the CPU route to 2e-16 to 5e-16 of
+their maximum, on jax's CPU backend and on the card, for the stochastic trace with several
+k-points, the exact trace with a padded last block of basis vectors (72 orbitals, blocks of 64
+and 8), a budget that splits both sets into several blocks, and a chain with one direction.
+`tests/conductivity/test_kpm_conductivity_gpu.py` keeps the exact-trace case with a spy on the
+kernel, in double precision and in single precision, where the 72 rows are padded to 256.
+
+### Single precision, and where its error comes from
+
+Measured on a disordered Haldane supercell (t2 = 0.2, onsite disorder of width 0.3, the Fermi
+level in the gap) with one random vector, npol = 171 (M = 342), T = delta = 0.048, the device in
+single precision against the device in double:
+
+| orbitals | product | raw moments | absorptive part, of its peak | Bastin sigma_xy in the gap, e^2/hbar |
+| --- | --- | --- | --- | --- |
+| 1e5 | complex64 | 2.1e-7 | 1.8e-7 | +2.6e-4 at every Fermi level |
+| 1e6 | complex64 | 3.0e-7 | 3.0e-7 | +2.3e-4 and -1.8e-4 in two runs, at every Fermi level |
+| 1e6 | chunks, the final kernel | 2.6e-8 | 2.3e-7 | +1.0e-5 at every Fermi level |
+
+The plateau is 1/(2 pi) = 0.159, and with one vector at 1e6 orbitals double precision itself is
+8.8e-5 away from it. The first two rows are the plain complex64 product, the last one the kernel as built. So plain
+single precision is good for the spectrum and not for the Hall
+conductivity: the Bastin integral weights the high moments with n and with 1/(1 - e^2)^2 near
+the bottom of the Fermi sea, which turns a white error of 1e-7 in the moments into a constant
+shift of the sea. The sign of the shift changed between two runs of the same vector, since the
+order of the sums inside the complex64 product is not fixed. Swapping the precision of the two halves at 1e5 orbitals located the error:
+
+| recursion | product | sigma_xy against double |
+| --- | --- | --- |
+| single | single | +2.6e-4 |
+| double | single | -2.2e-4 |
+| single | double | 9e-10 |
+| single | complex64 over chunks of 256 entries, added in complex128 | -1.6e-5 (1e5), +1.0e-5 (1e6) |
+
+Chunks of 1024, 4096 and 16384 entries gave shifts between 2e-6 and 1.2e-4, with no steady trend
+between the two sizes. 256 is the chunk (`_CHUNK`) because it gave the smallest error of the raw
+moments at both sizes, 2.4e-8 and 2.6e-8 of their maximum, against 2e-7 to 3e-7 without chunks. The vectors are padded with zero rows to a whole number of chunks, at most 255
+rows. With the chunks single precision costs the same as without them. The mixed route, the
+recursion in single and the product in double, gives the Hall conductivity to 2e-9 at 2.4 times
+the speed of double on the A2000 (29 s against 70 s per vector at 1e6 orbitals). It was offered
+as the default and not chosen, and it is not built.
+
+### Memory on the card
+
+`block_sizes()` counts, in units of one polynomial of one set, the right block Br, a copy of one
+direction of it that the product makes (Br/nd), the left strip Bl, 14 vectors of the two
+recursions and their work arrays, and the ELL arrays. The first guess (6 vectors, the strip twice,
+no copy) was 20 to 30% below the measured peak (`jax.devices()[0].memory_stats()`). With 10
+vectors the peak at the default budget, 1e6 orbitals in double precision, went 6% over it when the
+right block is small (Br = 21). With 14 the measured peaks in double precision, at 1e5 and 1e6
+orbitals and right blocks from 18 to 172, lie between 7% below and 3% above the count, and at the
+default budget the peak is 2.02 GB for 2 GB. This costs about 10% of the time in double precision
+at 1e6 orbitals (77.9 s against 70.9 s per vector at npol 171), the price of keeping the budget.
+In single precision the count adds the chunks of every pair in complex64. Their sum in complex128
+left no trace in the peak, and counting it as well cost one more right block (8.2 s against 7.3 s)
+for nothing. The peak then stays 11 to 15% below the budget at 1e6 orbitals. A budget that does not hold the operators and one
+polynomial of each set raises `ValueError` with the smallest budget that works, rather than
+running with blocks of one polynomial.
+
+### Time
+
+One random vector, the second one, so the kernels are compiled, at the default `memory=2`,
+the CPU kernel at 6 threads on six performance cores, the card an RTX A2000 (a float32 card,
+double precision at a small fraction of it), the machine otherwise idle. Every number is for the
+code as built; at 1e4 and 1e5 orbitals the whole right set fits the budget, so the later changes
+of the memory count do not touch those rows.
+
+| orbitals | npol | CPU | card, double | card, single |
+| --- | --- | --- | --- | --- |
+| 1e4 | 86 | 0.20 s | 0.10 s | 0.02 s |
+| 1e4 | 171 | 0.38 s | 0.33 s | 0.05 s |
+| 1e5 | 86 | 1.80 s | 0.78 s | 0.13 s |
+| 1e5 | 171 | 4.93 s | 1.85 s | 0.28 s |
+| 1e6 | 86 | 35.0 s | 20.3 s | 2.35 s |
+| 1e6 | 171 | 127.9 s | 77.9 s | 7.3 s |
+
+So the card in double precision gains 1.2 to 2.7 times, and in single precision 8 to 10 times at
+1e4 orbitals and 14 to 18 times at 1e5 and 1e6. The first vector pays the compilation, about 1 s
+more on the card, so at 1e4 orbitals the first vector is slower on the card than on the CPU (0.8
+to 1.3 s against 0.4 to 0.6 s), and the small cells of the tests (5 to 72 orbitals) are faster on
+the CPU. Where the crossover lies below 1e4 orbitals was not measured, and the code has no size
+floor. The strip size
+matters through the number of times the right block is read: at `memory=6` and 1e6 orbitals in
+single precision, Bl = 8, 16 and 32 take 6.3, 4.1 and 3.1 s. At the default budget the share of
+the strip barely matters in single precision (an eighth or a quarter of the budget, 7.0 s both,
+half of it 8.4 s), and in double precision an eighth is the fastest (70.9 s, against 75.8 s for a
+quarter and 83.2 s for a half), so it stays an eighth (`_LEFT_SHARE`), capped at 32
+polynomials.
+
+### Open
+
+- A data-centre card, where double precision is fast, was not measured for this kernel.
+- The memory count was fitted on 2D cells only (two directions of current) with one random vector
+  as the probe block. Three directions, one direction, and the exact trace with 64 columns were
+  not measured on the card.
+- With the moments on the card, the energy integrals on the host (0.7 to 11 s per vector for 81
+  frequencies, more for the reactive part) can now be the larger cost. They do not depend on N
+  and were left alone.
+- The single-shot route and the sum rule on the device. They are linear in the number of
+  moments and have no dense product, the shape that pays on a card.
+- The mixed precision route above, if single precision is too coarse and double too slow on a
+  consumer card.

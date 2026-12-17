@@ -2026,9 +2026,12 @@ With `integration="kpm"` the defaults change to `nk=1`, and the keywords are
 `delta` (the half width of the line of one transition, which sets the number
 of polynomials), `kernel="jackson"` or `"lorentz"`, `ntries=10` random
 vectors, `trace="stochastic"` or `"exact"`, `seed=None`, `fermi=0.`,
-`return_error=False` to also return the statistical error, and
-`reactive=True`, which with `False` returns only the absorptive part. It
-does not separate the intraband and interband parts.
+`return_error=False` to also return the statistical error,
+`reactive=True`, which with `False` returns only the absorptive part,
+`memory=2.`, the memory in GB for the stored Chebyshev vectors (on a GPU,
+for the arrays on the card), and `kpm_prec=None`, double precision, or
+`"single"` on a GPU (`gpu.set_gpu(True)`), which is faster. It does not
+separate the intraband and interband parts.
 
 Returns `(energies,sigma)`, with `sigma` complex of shape `(nw,3,3)`, or
 `(nw,)` with `component`. The unit is $e^2/\hbar$ times $a^{2-d}$ in $d$
@@ -2062,6 +2065,9 @@ Optional arguments:
 - component=None: for example `"xy"` to return only that component;
   `"singleshot"` gives only `"xx"`, `"yy"` and `"zz"`
 - return_error=False: also return the statistical error
+- kpm_prec=None: double precision; on a GPU (`gpu.set_gpu(True)`)
+  `"single"` is faster and moves $\sigma_{xy}$ by about $10^{-5}e^2/\hbar$;
+  `"singleshot"` runs on the CPU in double precision
 
 Returns a real array of shape `(3,3)`, or `(len(fermi),3,3)` for an array of
 Fermi levels, in the units of `h.get_optical_conductivity()`. With
