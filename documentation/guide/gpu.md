@@ -2,9 +2,10 @@
 
 Some of the heaviest calculations can run on a GPU: the Chebyshev moments of
 the [kernel polynomial method](kpm.md), the sum over states of the
-[spin and charge response](spin-response.md), and the diagonalization of the
-Bloch Hamiltonian on a k-mesh, which is behind band structures, densities of
-states and Berry curvatures. One switch decides where they run, and by
+[spin and charge response](spin-response.md), the sum over the k-mesh of the
+[optical conductivity](optical-conductivity.md), and the diagonalization of
+the Bloch Hamiltonian on a k-mesh, which is behind band structures, densities
+of states and Berry curvatures. One switch decides where they run, and by
 default everything runs on the CPU:
 
 ```python
@@ -23,11 +24,14 @@ code runs on the CPU with a warning, and gives the same numbers.
 The gain depends on the kind of calculation:
 
 - The response functions (the Lindhard sum) gain the most. Their cost grows
-  as the fourth power of the number of sites in the unit cell, and the whole
-  k-mesh is computed at once.
-- The diagonalization on a k-mesh only gains for Hamiltonians with about 32
-  orbitals or more; for smaller ones it stays on the CPU even with the switch
-  on.
+  as the fourth power of the number of sites in the unit cell, and all the
+  q-points of a path share one diagonalization of the k-mesh.
+- The diagonalization on a k-mesh depends on the card. A consumer card is
+  faster in single precision. In double precision it can be slower than a
+  modern six-core CPU, up to at least 288 orbitals on the card we tested.
+  Below 32 orbitals the diagonalization stays on the CPU.
+- The optical conductivity on a k-mesh always runs in double precision on
+  the device. It gains on a data-centre card, where double precision is fast.
 - The kernel polynomial density of states gains little, a factor 1 to 3.
 - The KPM mean field gains more: on a consumer card, an iteration for a
   unit cell with one to three thousand orbitals is 6 to 10 times faster than
