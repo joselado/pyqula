@@ -374,6 +374,7 @@ def twisted_multimultilayer(m0=3,
     gi = geometry.non_orthogonal_supercell(gi,m=nsuper)
     gi.r[:,2] -= np.min(gi.r[:,2]) # lowest layer in zero
     gi.r2xyz() # update
+    gcell = gi # unrotated supercell, its lattice vectors are the cell
     if irot!=0 and irot!=1: # nope
         raise ValueError("the rotation list can only contain 0 for an "
                 "unrotated layer and 1 for a rotated one")
@@ -382,6 +383,10 @@ def twisted_multimultilayer(m0=3,
   # now create the final geometry object
   del g # remove that list
   g = gs[0].copy() # overwrite g
+  # rotate_layer turns the lattice vectors of a rotated layer too, while
+  # its sites are folded back into the unrotated cell, so the cell is
+  # taken from an unrotated supercell
+  g.a1,g.a2,g.a3 = gcell.a1.copy(),gcell.a2.copy(),gcell.a3.copy()
   g.r = np.concatenate([gi.r for gi in gs]).copy() # all the positions
   g.sublattice = np.concatenate([gi.sublattice for gi in gs]).copy() # all the positions
   g.r2xyz() # update

@@ -49,9 +49,10 @@ builders = {
     "generalized": (
         lambda: specialgeometry.generalized_twisted_multilayer(1, rot=[0, 1]),
         28),
+    # the first layer rotated: the cell is the one of the unrotated layers
     "double bilayer": (
         lambda: specialgeometry.parse_twisted_multimultilayer(
-            [["AB", "BA"], [0, 1]], n=1), 56),
+            [["AB", "BA"], [1, 0]], n=1), 56),
 }
 
 
