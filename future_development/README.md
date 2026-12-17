@@ -195,6 +195,12 @@ already reached once.
   bands in the conduction electron, the weight between the quasiparticle and the Hubbard band,
   which the exact spectrum of a chain has, and the factor 2 of the local moment and of the
   Curie weight, lost by the constraint on average.
+- [`dmft_anderson_lattice.md`](dmft_anderson_lattice.md): the plan for single-site DMFT of the
+  Anderson lattice, 12 December 2026, not built and not scheduled, kept as a record. The solver is the NRG of dmrgpy with the
+  self-energy from a ratio of correlators; the infinite system with A(k, w) comes first, the
+  finite system needs a substrate width, and the spin response is left out. Each stage has
+  its gates, among them the causality of Sigma with a pole in the bath, and the table of
+  stage 2 against the exact chain is the decision point.
 - [`paired_parton_vmc.md`](paired_parton_vmc.md): paired parton trial states of the bosonic
   FCI, arXiv:2504.20139. Assessed, not built: the method is a VMC sampler.
 - [`composite_fermion_fci.md`](composite_fermion_fci.md): composite fermions of an FCI, four
