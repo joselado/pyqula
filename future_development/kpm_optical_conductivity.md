@@ -283,7 +283,9 @@ statistical error of 4 vectors plus the Lorentz line shape (2 to 5% with the exa
   that fits a card. Following the gpu-backend rule, nothing was moved to the device. The
   natural path is the block recursion of `kpmtk/pairmomentsjax.py` with a zgemm on the device,
   behind `gpu.get_gpu()`. A consumer card is a float32 card, and whether single precision is
-  enough for the double moments was not measured.
+  enough for the double moments was not measured. Started on 16 December 2026 and stopped
+  half way: the device kernel of the double moments exists on the branch
+  `worktree-agent-a8b651a4664d0460f`, and its state is in `kpm_kubo_gpu_checkpoint.md` there.
 - The reactive part at finite frequency was built on 14 November 2026, see the section on it
   below.
 - The second harmonic (SHG). It needs a triple expansion, Tr[v_a T_n v_b T_m v_c T_l], as in

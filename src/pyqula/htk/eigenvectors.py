@@ -192,7 +192,10 @@ def _peigvalsh_numba(hks):
 # double precision however large the batch, measured on a GTX 1060 (see
 # documentation/gpu_porting_plan.md): the solves are too small to fill the
 # card and the host-device transfers are not amortized. So the device is
-# used only from here up, even under pyqula.gpu.set_gpu(True)
+# used only from here up, even under pyqula.gpu.set_gpu(True). On an RTX
+# A2000 the double precision device loses at every size up to 288 too,
+# while the fused kernels behind the same gate win on an A100; the value is
+# kept and the question is open (the December 2026 section of that file)
 gpu_min_dimension = 32
 
 

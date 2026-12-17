@@ -110,14 +110,17 @@ most of it the imports.
 - The pair basis gains least, since its contraction (`pairchi._accumulate`)
   was already a matrix product and its band pairs are still built in a
   Python loop over k. Batching that loop is the next step there.
-- The GPU path (`chijax.chi_matrix_kmesh_gpu`) still diagonalizes k and
-  k+q at every q, and builds H(k) of the whole mesh at once, with no
-  memory budget.
+- The GPU path (`chijax.chi_matrix_kmesh_gpu`) used to diagonalize k and
+  k+q at every q, and to build H(k) of the whole mesh at once, with no
+  memory budget. Closed on 16 December 2026: it shares the mesh like the
+  CPU grid and works under `chijax.max_memory_gb`; the measurements are in
+  the December 2026 section of `documentation/gpu_porting_plan.md`.
 - The triangle integration keeps the energies of the whole mesh in its
   MeshEigen whatever their size, as before this review; only its
   eigenvectors are under the budget.
-- The RPA dressing still forms `inv(1 - V chi)` and a product at every
-  frequency; a batched `solve` would be cheaper for large operator sets.
-  Not measured.
+- The RPA dressing used to form `inv(1 - V chi)` and a product at every
+  frequency. Closed on 16 December 2026: `chitk/rpadress.py` does one
+  batched solve, 1.1 to 1.6 times faster on the CPU at 32 to 512
+  operators.
 - Not measured: a mesh above the budget, where the batches diagonalize at
   k and at k+q, and cells above 36 bands.

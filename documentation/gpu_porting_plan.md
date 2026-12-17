@@ -3,7 +3,10 @@
 Status: **Tiers 1, 2, 2b, 2c and 3 done** (KPM batched GPU path; batched dense
 diagonalization, with the Bloch build fused into it and the density matrix kept on the
 device; the forced-CPU modules no longer switch jax's platform behind the package's
-back); Tier 4 not started.
+back); Tier 4 not started. On 16 December 2026 the band Kubo conductivity, the memory budget
+of the site-basis chi and the RPA dressing went to the device, and the KPM Kubo conductivity
+is half built; the measurements of that day, on the RTX A2000 and on an A100, are in the
+section "December 2026: the A2000 and an A100".
 
 **The backend is now one package-wide switch, `pyqula/gpu.py`.** `gpu.set_gpu(True)` puts
 every GPU-capable routine on the device and points jax's default device there, which is
@@ -336,8 +339,9 @@ process as the CPU perf plan.
   unchanged. Call sites migrated: `dos.py`, `filling.py`, `spectrum.py`,
   `bandstructure.py`, `ldos.py`, `densitymatrix.py`, `fermisurface.py`,
   `fermisurfacetk/singlefs.py`, `topologytk/berry.py`, `topologytk/qgt.py`. Not migrated:
-  `conductivitytk/kubo.py`, which reuses the stack afterwards for the velocity operators,
-  and `spectrum.py`'s total-energy branch, which reuses it for `eh_energy`. Tests:
+  `spectrum.py`'s total-energy branch, which reuses the stack for `eh_energy`.
+  `conductivitytk/kubo.py`, which reuses it for the velocity operators, has its own fused
+  kernel since 16 December 2026 (see the December 2026 section). Tests:
   `tests/parallel/test_bloch_eigh_gpu.py`.
 - **Tier 2c — keep the density matrix on the device.** **Done.** Tier 2b removed the host
   build; this removes the host *return*. `densitymatrix.full_dm_accumulate` used to bring
@@ -396,8 +400,8 @@ process as the CPU perf plan.
   crossover is in the size of the pair basis. These ratios are against the CPU kernel
   as it was then, a numba loop per band pair. Finding 9 of `future_development/bug_audit_9.md`
   (29 November 2026) replaced it with one matrix product per block of frequencies, 13 to 15
-  times faster on one core at 128 pairs, so the GPU against CPU ratio has to be measured
-  again.
+  times faster on one core at 128 pairs, so the GPU against CPU ratio had to be measured
+  again; it was, on an A100 on 16 December 2026 (see the December 2026 section).
 - **The static polarizability behind the screened interaction**
   (`bsetk/screening.py::polarizability_jit` -> `bsetk/screeningjax.py`), which every
   `screening="rpa"/"crpa"` BSE pays for, is ported too; the write-up and its measurements
@@ -407,6 +411,105 @@ process as the CPU perf plan.
   `norb x norb`, so it masks rather than gathers, which doubles the arithmetic pushed
   through that card's 21x FP64 penalty. A data-centre card is expected to behave
   differently and has not been tried.
+
+## December 2026: the A2000 and an A100
+
+We now see what the measurements of 16 December 2026 say, on the RTX A2000 of the
+workstation and on an A100 of the cluster, and what was built that day.
+
+### The batched eigh on the A2000
+
+The question is whether the size gate `eigenvectors.gpu_min_dimension = 32` still holds on
+the card we use. Its float64 rate is close to the GTX 1060, but it sits next to a much faster
+CPU. The answer is no. On the fused Bloch route, which the call sites take, the device loses
+to numba on six performance cores at every size from 8 to 288 in double precision, and it
+wins at every size in single precision. Spinful honeycomb supercells with an exchange field,
+`peigh_bloch`, warm times in seconds, jax 0.11:
+
+| n | k-points | CPU, 6 threads | device double | device single |
+|---|---|---|---|---|
+| 16 | 1600 | 0.021 | 0.043 | 0.004 |
+| 32 | 1600 | 0.093 | 0.267 | 0.016 |
+| 64 | 1600 | 0.220 | 0.607 | 0.131 |
+| 144 | 1296 | 1.173 | 3.003 | 0.712 |
+| 288 | 900 | 5.094 | 9.487 | 2.135 |
+
+The ratio in double improves slowly with n, to 0.54 at n=288, so a break-even may sit
+above n of 400 to 500; this is an extrapolation. Single precision has a step between n=32
+and 36, a factor 4 to 5 in time, which fits a change of the eigensolver of jax at 32. Its
+error is about 1e-6 of the spectral scale. As a result, `gpu.set_gpu(True)` makes a band
+structure or a DOS in double precision slower on this card. The eigenvalues alone
+(`peigvalsh_bloch`) behave the same way.
+
+### The same sweep on an A100
+
+On an A100 with the cluster's jax 0.7.1, the device wins about 8 times in double up to
+n=32, even against six performance cores. Between n=32 and 36 its time jumps by a factor of
+about 100, in both precisions, and above that it grows slowly, about 0.7 ms per k-point. The
+step comes from the eigh path of that jax version and not from the card, so the A100 numbers
+above n=32 do not measure the card. The CPU side there was three physical cores, a weak
+reference for every ratio below.
+
+### What this means for the size gate
+
+The gate stays at 32. This was decided on 17 December 2026 with the data above, and it is
+kept open. One number cannot be right for every use, for two reasons. The bare eigh in double
+never won on a card above n=32 in these runs. The same gate also routes the fused kernels,
+the density matrix of Tier 2c and the band Kubo conductivity below, and these win on the A100
+even with the slow eigh: the density matrix is 3.3 times faster at n=144 and 6.7 times at
+n=256, against the weak CPU. A fair A100 measurement needs jax 0.8.1 or newer on the cluster.
+Splitting the gate between the bare eigh and the fused kernels is the option on the table.
+
+### Built on 16 December 2026
+
+- **The band Kubo conductivity** (`conductivitytk/kubo.py` -> `conductivitytk/kubojax.py`).
+  Under the switch the Bloch sum, the velocity operators, the eigensolve, the matrix
+  elements and the frequency contraction run in one jit per chunk of k-points, and only the
+  conductivity comes back. The velocity is exactly the one of the CPU route, the atomic-gauge
+  velocity in the lattice-gauge eigenbasis, and the CPU route is unchanged bit for bit. It is
+  double precision only, since in single the conductivity is 3e-4 to 3e-3 away from double.
+  On the A100, at n=128 with 900 k-points and 100 frequencies, the device takes 2.4 s against
+  14.5 s for the three CPU cores, and agrees to 1e-14. The Drude weight, the sum rule, the
+  band window and the triangle and qtci integrations stay on the CPU. Test:
+  `tests/conductivity/test_kubo_gpu.py`.
+- **The site-basis chi** (`chitk/chijax.py`). The device now shares the diagonalization of
+  the mesh across the q-points of a path, as the CPU grid does, takes the bands at k+q by
+  relabelling the mesh when q is on it, and sums the mesh in chunks under
+  `chijax.max_memory_gb` (2 GB). A path of 15 q-points at `nk=12` takes 2.2 s warm on the
+  A100 against 9.4 s before at 18 sites, and 5.5 s against 11.4 s at 32 sites, with a peak of
+  1.0 GB on the card. A block of up to 65536 band pairs is summed in single precision, which
+  gives at most 6e-7 against double. The test
+  `test_chunked_relabelled_mesh_matches_the_direct_diagonalization` compares a q on the mesh
+  with H(k+q) diagonalized directly, on a system with no inversion and no time reversal; it
+  fails with an error of 0.46 when the shift is forced to -q.
+- **The RPA dressing** (`chitk/rpadress.py`). chi0 (1 - V chi0)^-1 is one batched solve of
+  (1 - chi0 V) X = chi0, which is the same matrix since chi0 (1 - V chi0) = (1 - chi0 V) chi0,
+  at every dressed response of `chitk`, on the CPU and under the switch on the device. At 32
+  to 512 operators and 100 to 500 frequencies, the batched CPU solve is 1.1 to 1.6 times
+  faster than the old loop of inverses, and the A100 5 to 10 times.
+- **The KPM Kubo conductivity** is half built. The device kernel of the double moments
+  agrees with the CPU moments on jax's CPU backend, and the routing in `kpmkubo.py` was never
+  run. The state and the next steps are in `future_development/kpm_kubo_gpu_checkpoint.md`
+  on the branch `worktree-agent-a8b651a4664d0460f`.
+
+None of the three new routes was timed on the A2000.
+
+### The pair basis, measured again
+
+On the A100, against three CPU cores, at `nk=8` with 100 frequencies, the device loses at 32
+and 64 pairs (0.29 s against 0.04 s and 0.15 s), and wins 3.3 times at 128 pairs and 17 times
+at 288 pairs in double. Single precision gains little more here. So the crossover stays
+between 64 and 128 pairs.
+
+### Left open
+
+- Both new device routes go over their memory budget, silently instead of refusing, when one
+  k-point alone does not fit it, which happens for cells of several hundred bands.
+- On the workstation card, the selection `pytest tests -k "gpu or jax"` stopped once after 18
+  tests, waiting on a lock with nothing running on the card. The test is not named: the 19th
+  test in collection order passes alone. Running the first 19 tests in one process with
+  `-o faulthandler_timeout=300` names it.
+- The KPM Kubo conductivity, above.
 
 ## Process notes
 
