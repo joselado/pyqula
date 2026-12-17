@@ -388,28 +388,37 @@ def _fermi_on_levels(es, filling, T):
     return get_fermi_energy(es, filling, fractional=True) # its limit
 
 
-def hold_charge_sparse(h, filling, fermi, T=0.):
+def hold_charge_sparse(h, filling, fermi, T=0., nk=None):
     """Shift the sparse Hamiltonian h that a sparse KPM loop returns at a
     held filling, in place, to the Fermi level that holds its charge on
-    its own levels at T, as hold_charge_on_levels does for the dense loop,
-    without changing its energy. fermi is the LaggedFermi of the loop,
-    whose last expansion is that of h. Returns whether h was moved.
+    its own levels at T on the k-mesh of the loop (nk, None is h.nk), as
+    hold_charge_on_levels does for the dense loop, without changing its
+    energy. fermi is the LaggedFermi of the loop, whose last expansion is
+    that of h. Returns whether h was moved.
 
-    A Hamiltonian of dimension up to limits.densedimension is diagonalized
-    once, which costs less than the window below: 0.2 s at 1536 states,
-    where the window of a metal took 4 to 27 s. A larger one takes the
-    levels of a window around zero energy and counts the rest from the
-    expansion (window_fermi_level), and stays where the loop left it when
-    that window needs more than _WINDOW_MAX_LEVELS levels at a k-point, a
+    When the mesh costs at most one diagonalization of dimension
+    limits.densedimension, the number of k-points times the cube of the
+    dimension of H(k), every H(k) is diagonalized, one at a time. This
+    costs less than the window below: 0.2 s at 1536 states, where the
+    window of a metal took 1 to 23 s. A larger one takes the levels of a
+    window around zero energy and counts the rest from the expansion
+    (window_fermi_level), and stays where the loop left it when that
+    window needs more than _WINDOW_MAX_LEVELS levels at a k-point, a
     metal whose levels are much closer than the kernel width"""
     from .. import limits
-    if h.intra.shape[0]<=limits.densedimension:
-        from ..spectrum import eigenvalues
-        mu = _fermi_on_levels(eigenvalues(h, nk=h.nk, notime=True),
-                filling, T)
+    from ..kpmtk.densitymatrix_kpm import sparse_hk_gen
+    from scipy.sparse import csr_matrix
+    if nk is None: nk = h.nk
+    ks = h.geometry.get_kmesh(nk=nk) # the mesh of the expansion
+    n = h.intra.shape[0]
+    if len(ks)*float(n)**3<=float(limits.densedimension)**3:
+        hk_gen = sparse_hk_gen(h)
+        es = np.concatenate([np.linalg.eigvalsh(
+                csr_matrix(hk_gen(k)).toarray()) for k in ks])
+        mu = _fermi_on_levels(es, filling, T)
     else:
         mu = window_fermi_level(h, filling, fermi.trace, T=T,
-                offset=fermi.offset)
+                offset=fermi.offset, nk=nk)
         if mu is None: return False
     h.shift_fermi(-mu) # zero energy holds the charge
     h.fermi = h.fermi + mu
@@ -426,14 +435,15 @@ _WINDOW_TAIL = 0.1
 _WINDOW_MAX_LEVELS = 256
 
 
-def window_fermi_level(h, filling, trace, T=0., offset=0.,
+def window_fermi_level(h, filling, trace, T=0., offset=0., nk=None,
         max_levels=None, info=None):
     """The Fermi level mu_T that holds the charge, filling times the
     number of states of the mesh of h, on the levels of the sparse h at
     the temperature T, as the exact engine finds it on every level, from
     the levels of a window around zero energy and the Chebyshev count of
     the last expansion of the loop, without a full diagonalization.
-    trace is (scale, moments) of that expansion, of h + offset. Returns
+    trace is (scale, moments) of that expansion, of h + offset, on the
+    k-mesh of nk (None is h.nk). Returns
     None when the window needs more than max_levels levels at a k-point
     (None is _WINDOW_MAX_LEVELS). info, a dictionary, receives the size
     of the window.
@@ -474,7 +484,8 @@ def window_fermi_level(h, filling, trace, T=0., offset=0.,
     x0 = offset/scale # the zero of h in the expansion
     g = jackson_kernel(np.ones(nm))
     c = g*_occupation_coefficients(nm, x0, T/scale) # of the count
-    ks = [list(k) for k in h.geometry.get_kmesh(nk=h.nk)]
+    if nk is None: nk = h.nk
+    ks = [list(k) for k in h.geometry.get_kmesh(nk=nk)]
     hk_gen = sparse_hk_gen(h)
     ms = [hk_gen(k) for k in ks]
     n = ms[0].shape[0]
@@ -642,7 +653,8 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
     if h.is_sparse and backend is None and mu is None and not h.has_eh:
         # after the energy, which is read on the expansion: h goes to the
         # Fermi level of its charge on its own levels, as in the dense loop
-        hold_charge_sparse(h, filling, fermi, T=kwargs.get("T",1e-7))
+        hold_charge_sparse(h, filling, fermi, T=kwargs.get("T",1e-7),
+                nk=nk)
     if verbose>1:
         print("##################")
         print("Total energy (KPM)",etot)

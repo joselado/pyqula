@@ -2188,6 +2188,6 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # diagonalization above limits.densedimension, see
         # densitydensity_kpm.hold_charge_sparse
         from .densitydensity_kpm import hold_charge_sparse
-        if hold_charge_sparse(h, filling, lagged, T=T):
+        if hold_charge_sparse(h, filling, lagged, T=T, nk=nk):
             h.filling, h.filling_nk = filling, nk
     return scf

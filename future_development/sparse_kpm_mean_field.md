@@ -1207,6 +1207,19 @@ same to the last digit at T=1e-7 and T=0.05, in 68 iterations and now 73 recursi
 The square-lattice metal of "The same rule at a temperature" (`mf="ferro"`, U=0.5) gives
 the same energy to 2e-9 at T=1e-7 and 8e-9 at T=0.05.
 
+After a first order that was not cut at the kernel width the charge is held exactly, to
+first order, so the second recursion follows only a cut step, and the noise of the trace
+in single precision does not trigger it. On a sparse island of 3456 states, V1=0.3, from
+a zero mean field, 12 iterations took 16 recursions for a metal in single and in double
+precision, and 17 for an insulator in single precision. On the card (jax, D22) the ring
+at mix=0.5 converges in 33 and 34 iterations, sparse and dense, with 45 recursions, in
+double precision. In single precision, the default there, it holds 2.5 electrons but
+comes to rest only to about 2e-5 at 800 polynomials, the floor of float32 above
+`tol=1e-5`; the loop before held 2.99994 there in either precision. The flake from the
+guess at 200 polynomials converges on the card in single and double precision with 16.5
+and 16 electrons on the returned Hamiltonian, where the loop before stopped in single
+precision on its charge after 111 and 100 iterations and returned 18 and 14.
+
 From the guess with the symmetries of the flake, which is not a case of the repair, the
 loop holds the charge but does not come to rest at 400 and 800 polynomials. At 0.25 it is
 1.2e-3 per site from rest after 1000 iterations at both, on the third state of "What the
@@ -1268,9 +1281,11 @@ at T=0.3), on the flake 18.000000 for 16.5 and 14.000000 for 16, and the one of 
 
 **The readout of the sparse loops, repaired on 17 December 2026.** The sparse loops now
 take the step of the dense loops after their energy, whose value does not change
-(`densitydensity_kpm.hold_charge_sparse`). Up to `limits.densedimension` states per
-k-point the returned Hamiltonian is diagonalized once, as in the dense loop. Above it,
-nothing diagonalizes the whole matrix, and the Fermi level that holds the charge comes
+(`densitydensity_kpm.hold_charge_sparse`). When the k-mesh of the loop costs at most one
+diagonalization of dimension `limits.densedimension`, the number of k-points times the
+cube of the dimension of H(k), the returned Hamiltonian is diagonalized once at every
+k-point, one at a time, as in the dense loop. Above it, nothing diagonalizes the whole
+matrix, and the Fermi level that holds the charge comes
 from a window of levels (`densitydensity_kpm.window_fermi_level`). The idea is that the
 count of the last expansion at zero energy is a sum over all the levels, each one
 smeared by the kernel with the coefficients of the density matrix. The levels of a
@@ -1313,7 +1328,11 @@ The Fermi level of the window is the exact one to rounding in every case it clos
 estimate of the tails is of the order of the distance from a whole number, 0.8 to 40
 times it, so the second check is the one that guards a case where the estimate is low.
 Below `limits.densedimension` the full diagonalization costs less, which is why the
-window runs only above it. The cost of the window is its number of levels. An insulator
+window runs only above it. On a k-mesh the window is the same at every k-point. A
+honeycomb supercell of 32 sites with a modulated onsite energy, V1=0.3, at nk=4 and
+fillings 0.3 and 0.5156, holds the filling on its levels to 1e-10 through both routes,
+with the window forced by setting `densedimension` to 10 (240 levels over the 16
+k-points), and so does `VJinteraction` on its spinful counterpart. The cost of the window is its number of levels. An insulator
 takes about ten at any size, and its partial diagonalization at zero energy, in the
 middle of the gap, was the slow part there (the completeness check of `partial_eigh` did
 not converge in 200 restarts at 3456 states and warned). A metal whose levels are closer
