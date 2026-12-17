@@ -201,6 +201,75 @@ def test_kpm_loop_energy_fills_a_degenerate_level_to_its_charge():
     assert abs(charge(hot) - 2.5) < 1e-6, charge(hot)
 
 
+def test_kpm_loop_holds_the_charge_with_a_narrow_kernel():
+    """The Fermi level of a KPM loop comes from the expansion of the
+    previous Hamiltonian. A charge error moves the Hartree potential, a
+    level degenerate at the Fermi energy then crosses that old Fermi
+    level, and the count jumps by the level. On a 6-site ring with V1=0.5
+    and 2.5 electrons, 1.5 of them in the twofold level, this cycled at
+    npol=800, a kernel width of 6e-3: the density matrix held 2.99994
+    electrons after 300 iterations and the loop raised. The loop now moves
+    every density matrix to the Fermi level of its own Hamiltonian, to
+    first order from the derivative of the same expansion, and with one
+    more recursion when the Hamiltonian moved by more than the kernel
+    width. So it converges, in 34 iterations, its density matrix holds the
+    charge, and so does the Hamiltonian it returns"""
+    from pyqula import meanfield
+    h = geometry.chain().get_supercell(6).get_hamiltonian(has_spin=False)
+    scf = meanfield.Vinteraction_kpm(h, V1=0.5, filling=2.5/6, nk=1,
+            npol=800, mix=0.5, tol=1e-5, maxiter=300, verbose=0, write=False,
+            mf={(0, 0, 0): np.zeros((6, 6), dtype=np.complex128)},
+            load_mf=False)
+    assert abs(np.trace(scf.dm[(0, 0, 0)]).real - 2.5) < 1e-6
+    charge = np.trace(scf.hamiltonian.get_density_matrix(nk=1)).real
+    assert abs(charge - 2.5) < 1e-6, charge
+
+
+def test_sparse_kpm_loop_returns_the_hamiltonian_of_its_charge(monkeypatch):
+    """The sparse KPM loops never diagonalize in the loop, and they left
+    their Hamiltonian at the Fermi level of the KPM count. With a level
+    degenerate at the Fermi energy the kernel holds that level a fraction
+    of its width away from zero, so a reader that fills the levels of the
+    returned Hamiltonian saw it full or empty: 18 electrons for 16.5 on
+    the 66-state honeycomb flake (V1=1, filling 0.25, npol=200), and 6 for
+    5 on a spinful 6-site ring with VJinteraction, whose fourfold level
+    holds 3 of them. The Hamiltonian is now
+    shifted to the Fermi level that holds the charge on its own levels.
+    Above limits.densedimension this comes from the levels of a window
+    around zero and the count of the expansion for the rest, and the flake
+    goes through that route with the limit set below its size; its 14
+    levels of the window give the level of a full diagonalization"""
+    from pyqula import limits, meanfield
+    from pyqula.scftk import densitydensity_kpm as ddk
+    def charge(scf):
+        return np.trace(scf.hamiltonian.get_dense().get_density_matrix(
+                nk=1)).real
+    g = islands.get_geometry(name="honeycomb", n=2, nedges=3)
+    guess = g.get_hamiltonian()
+    guess.add_sublattice_imbalance(0.2)
+    window = []
+    def spy(*args, **kwargs):
+        info = kwargs.pop("info", None) or {}
+        mu = window_fermi_level(*args, info=info, **kwargs)
+        window.append(info)
+        return mu
+    window_fermi_level = ddk.window_fermi_level
+    with monkeypatch.context() as m:
+        m.setattr(limits, "densedimension", 10)
+        m.setattr(ddk, "window_fermi_level", spy)
+        scf = meanfield.Vinteraction_kpm(g.get_hamiltonian(is_sparse=True),
+                V1=1.0, mf=guess, filling=0.25, mix=0.2, tol=1e-5,
+                verbose=0, write=False, load_mf=False)
+    assert window and np.isfinite(window[0]["edge"]) # a window, not all
+    assert abs(charge(scf) - 16.5) < 1e-6, charge(scf)
+    h = geometry.chain().get_supercell(6).get_hamiltonian(has_spin=True,
+            is_sparse=True)
+    scf = meanfield.VJinteraction(h, V1=1e-6, filling=5/12, nk=1,
+            integration="kpm", mix=0.5, tol=1e-6, verbose=0, write=False,
+            mf={(0, 0, 0): np.zeros((12, 12), dtype=np.complex128)})
+    assert abs(charge(scf) - 5.) < 1e-6, charge(scf)
+
+
 def test_get_total_energy_kpm_rejects_nambu():
     h = geometry.chain().get_hamiltonian()
     h.turn_nambu()

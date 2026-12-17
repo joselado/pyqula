@@ -78,9 +78,10 @@ already reached once.
   Kondo lattice; and the CPU loops to batch first.
 - [`sparse_kpm_mean_field.md`](sparse_kpm_mean_field.md): the KPM mean field linear in the
   number of sites, to 10^5 sites, with the KPM LDOS and Chern marker. All four steps built.
-  Open: a truncation error estimate, single-precision doubling, and with a degenerate level
-  at the Fermi energy the cycle of the lagged Fermi level and, for the sparse loops, the readout of the returned
-  Hamiltonian (the second KPM fixed point, diagnosed on 14 December 2026).
+  Open: a truncation error estimate, single-precision doubling, and the readout of the
+  Hamiltonian of a sparse loop on a large metal, whose window of levels is not built (the
+  second KPM fixed point, diagnosed on 14 December 2026; the cycle of the lagged Fermi level
+  and the sparse readout otherwise repaired on 17 December 2026).
 - [`mean_field_survey.md`](mean_field_survey.md): the convergence check of the mean field, now
   per site (`mean_field_tolerance_probe.py`), and the speed of the loops: the default `mix`
   against the iteration count, why Anderson mixing finds the nonmagnetic saddle, and the

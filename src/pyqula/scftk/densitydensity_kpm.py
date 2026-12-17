@@ -139,7 +139,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     if sparse:
         from . import sparsemeanfield
         from scipy.sparse import csr_matrix
-        from ..kpmtk.densitymatrix_kpm import get_dm_kpm_sparse
+        from ..kpmtk.densitymatrix_kpm import _dm_kpm_sparse
         v = {d: csr_matrix(m) for (d, m) in v.items()}
     h1 = h0.copy()
     h1.nk = nk
@@ -166,15 +166,16 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         norb = h1.intra.shape[0]
         needed = sparsemeanfield.needed_entries(v,norb,has_eh=h0.has_eh,
                 onsite_blocks=project_dm is not None)
-        def get_dm(h, trace=False):
+        def get_dm(h, trace=False, slope=False):
             if backend is not None: # no trace: its Fermi level is exact
                 out = backend.dm(h, needed)
-            else: out = get_dm_kpm_sparse(h, needed, nk=nk, scale=scale,
+            else: out = _dm_kpm_sparse(h, needed, nk=nk, scale=scale,
                     npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
-                    trace=trace, radius=kpm_radius)
-            dm = out[0] if trace else out
-            for d in list(v)+[tuple(-x for x in d) for d in v]: # every one
-                if d not in dm: dm[d] = csr_matrix((norb,norb),dtype=np.complex128)
+                    trace=trace, radius=kpm_radius, slope=slope)
+            dms = out[:2] if slope else ((out[0],) if trace else (out,))
+            for dm in dms:
+                for d in list(v)+[tuple(-x for x in d) for d in v]: # every one
+                    if d not in dm: dm[d] = csr_matrix((norb,norb),dtype=np.complex128)
             return out
         def mf_from_dm(dm):
             return sparsemeanfield.get_mf(v, dm, compute_cross=compute_cross,
@@ -182,10 +183,12 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
                     compute_anomalous=compute_anomalous,
                     compute_normal=compute_normal)
     else:
-        def get_dm(h, trace=False):
-            return get_dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne,
+        from ..kpmtk.densitymatrix_kpm import _dm_kpm
+        def get_dm(h, trace=False, slope=False):
+            return _dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne,
                     cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
-                    radius=kpm_radius, onsite_blocks=project_dm is not None)
+                    radius=kpm_radius, onsite_blocks=project_dm is not None,
+                    slope=slope)
         def mf_from_dm(dm):
             return get_mf(v, dm, compute_cross=compute_cross,
                     compute_dd=compute_dd, has_eh=h0.has_eh,
@@ -208,8 +211,20 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
             if verbose>1: print("Fermi energy",h.fermi)
         t0 = time.perf_counter()
         if fermi is not None and fermi.wants_trace(h):
-            dm, trace = get_dm(h, trace=True)
+            # the Fermi level of h is one iteration old, so the charge of
+            # this density matrix misses; its derivative with respect to
+            # the Fermi level comes from the same recursion, and a first
+            # order step holds the charge (LaggedFermi.hold). When h moved
+            # by more than the kernel width it does not, and one more
+            # recursion at the Fermi level of this h does
+            dm, slope, trace = get_dm(h, trace=True, slope=True)
             fermi.update(h, trace)
+            dm = fermi.hold(h, dm, slope)
+            if fermi.error*nstates>maxerror:
+                h = fermi.move(h)
+                dm, slope, trace = get_dm(h, trace=True, slope=True)
+                fermi.update(h, trace)
+                dm = fermi.hold(h, dm, slope)
         else:
             dm = get_dm(h)
             if fermi is not None: fermi.update(h, None)
@@ -354,18 +369,188 @@ def hold_charge_on_levels(h, filling, T=0.):
     matrix, the energy of the sparse loop (get_band_energy_kpm), is the
     energy of the occupations smeared by the kernel, 4.2e-3 and 2.7e-4
     above on that state and 5.3e-3 above at npol=200 in a state with a
-    gap of 0.22. The sparse loop, which never diagonalizes, does not take
-    this step: its Hamiltonian stays at the Fermi level of the KPM count
-    (future_development/sparse_kpm_mean_field.md)."""
-    from ..spectrum import eigenvalues, get_fermi_energy_T
-    from ..filling import get_fermi_energy
+    gap of 0.22. The sparse loop takes the same step without its energy,
+    see hold_charge_sparse (future_development/sparse_kpm_mean_field.md)."""
+    from ..spectrum import eigenvalues
     es = eigenvalues(h, nk=h.nk, notime=True) # the whole mesh
-    T = 0. if T is None else abs(T)
-    if T>0.: mu = get_fermi_energy_T(es, filling, T=T, fractional=True)
-    else: mu = get_fermi_energy(es, filling, fractional=True) # its limit
+    mu = _fermi_on_levels(es, filling, T)
     h.shift_fermi(-mu) # zero energy holds the charge
     h.fermi = h.fermi + mu
     return np.sum(es[es<mu] - mu)*h.intra.shape[0]/len(es)
+
+
+def _fermi_on_levels(es, filling, T):
+    """The Fermi level that holds filling on the levels es at T, with the
+    search of the exact engine"""
+    from ..spectrum import get_fermi_energy_T
+    from ..filling import get_fermi_energy
+    T = 0. if T is None else abs(T)
+    if T>0.: return get_fermi_energy_T(es, filling, T=T, fractional=True)
+    return get_fermi_energy(es, filling, fractional=True) # its limit
+
+
+def hold_charge_sparse(h, filling, fermi, T=0., nk=None):
+    """Shift the sparse Hamiltonian h that a sparse KPM loop returns at a
+    held filling, in place, to the Fermi level that holds its charge on
+    its own levels at T on the k-mesh of the loop (nk, None is h.nk), as
+    hold_charge_on_levels does for the dense loop, without changing its
+    energy. fermi is the LaggedFermi of the loop, whose last expansion is
+    that of h. Returns whether h was moved.
+
+    When the mesh costs at most one diagonalization of dimension
+    limits.densedimension, the number of k-points times the cube of the
+    dimension of H(k), every H(k) is diagonalized, one at a time. This
+    costs less than the window below: 0.2 s at 1536 states, where the
+    window of a metal took 1 to 23 s. A larger one takes the levels of a
+    window around zero energy and counts the rest from the expansion
+    (window_fermi_level), and stays where the loop left it when that
+    window needs more than _WINDOW_MAX_LEVELS levels at a k-point, a
+    metal whose levels are much closer than the kernel width"""
+    from .. import limits
+    from ..kpmtk.densitymatrix_kpm import sparse_hk_gen
+    from scipy.sparse import csr_matrix
+    if nk is None: nk = h.nk
+    ks = h.geometry.get_kmesh(nk=nk) # the mesh of the expansion
+    n = h.intra.shape[0]
+    if len(ks)*float(n)**3<=float(limits.densedimension)**3:
+        hk_gen = sparse_hk_gen(h)
+        es = np.concatenate([np.linalg.eigvalsh(
+                csr_matrix(hk_gen(k)).toarray()) for k in ks])
+        mu = _fermi_on_levels(es, filling, T)
+    else:
+        mu = window_fermi_level(h, filling, fermi.trace, T=T,
+                offset=fermi.offset, nk=nk)
+        if mu is None: return False
+    h.shift_fermi(-mu) # zero energy holds the charge
+    h.fermi = h.fermi + mu
+    return True
+
+
+# The window of levels of the readout of a sparse KPM loop
+# (window_fermi_level): the levels outside it are counted from the
+# expansion, and the kernel tails they leave in that count may sum to at
+# most _WINDOW_TAIL electrons, so that rounding it to a whole number is
+# exact; a window that takes more than _WINDOW_MAX_LEVELS levels at one
+# k-point is not built, and the Hamiltonian stays where the loop left it
+_WINDOW_TAIL = 0.1
+_WINDOW_MAX_LEVELS = 256
+
+
+def window_fermi_level(h, filling, trace, T=0., offset=0., nk=None,
+        max_levels=None, info=None):
+    """The Fermi level mu_T that holds the charge, filling times the
+    number of states of the mesh of h, on the levels of the sparse h at
+    the temperature T, as the exact engine finds it on every level, from
+    the levels of a window around zero energy and the Chebyshev count of
+    the last expansion of the loop, without a full diagonalization.
+    trace is (scale, moments) of that expansion, of h + offset, on the
+    k-mesh of nk (None is h.nk). Returns
+    None when the window needs more than max_levels levels at a k-point
+    (None is _WINDOW_MAX_LEVELS). info, a dictionary, receives the size
+    of the window.
+
+    The count of the expansion at zero energy is the sum over the levels
+    of each one smeared by the kernel, k(e), with the coefficients of the
+    density matrix. So the levels of the window, from a partial
+    diagonalization at zero energy (algebra.partial_eigh), are taken out
+    of it exactly, and what is left is the count of the levels outside
+    the window. These are steps up to the tails of the kernel, so the
+    number of levels below the window is that count rounded. The window
+    grows until an estimate of the tails, from the density of states of
+    the same moments, and the distance of that count from a whole number
+    are both below _WINDOW_TAIL, five times below the half electron at
+    which the rounding would fail. No gap is needed. mu_T then holds the charge on the levels of the window plus
+    the levels below it, with the search of the exact engine
+    (spectrum.get_fermi_energy_T with fractional=True, or the level that
+    holds the fraction at T=0), and the window reaches 36 T beyond mu_T,
+    where a level outside it is full or empty to rounding.
+
+    The cost is that of the levels of the window. A gap takes about ten
+    of them at any size. A metal with its levels closer than the kernel
+    width takes about 9 per kernel width per 1000 states (honeycomb
+    islands at npol=200), so its window grows with the size; the density
+    of states of the moments says beforehand when it would pass
+    max_levels, and then nothing is diagonalized"""
+    from ..algebra import partial_eigh
+    from ..spectrum import get_fermi_energy_T
+    from ..filling import get_fermi_energy
+    from ..kpmtk.densitymatrix_kpm import (sparse_hk_gen,
+            _occupation_coefficients)
+    from ..kpmtk.kernels import jackson_kernel
+    if max_levels is None: max_levels = _WINDOW_MAX_LEVELS
+    T = 0. if T is None else abs(T)
+    scale, mus = trace
+    mus = np.asarray(mus).real
+    nm = len(mus)
+    x0 = offset/scale # the zero of h in the expansion
+    g = jackson_kernel(np.ones(nm))
+    c = g*_occupation_coefficients(nm, x0, T/scale) # of the count
+    if nk is None: nk = h.nk
+    ks = [list(k) for k in h.geometry.get_kmesh(nk=nk)]
+    hk_gen = sparse_hk_gen(h)
+    ms = [hk_gen(k) for k in ks]
+    n = ms[0].shape[0]
+    ntot = n*len(ms) # the states of the mesh
+    width = np.pi*scale/nm # of the kernel
+    count = ntot*np.sum(c*mus) # the count of the expansion at zero
+    # the tails the kernel leaves on a level at x, on a grid in the angle,
+    # and the density of states of the expansion there, per unit angle
+    th = (np.arange(2*nm) + 0.5)*np.pi/(2*nm)
+    cos_nth = np.cos(np.outer(np.arange(nm), th))
+    w = np.ones(nm); w[1:] = 2.
+    dos = np.maximum(ntot/np.pi*((g*w*mus) @ cos_nth), 0.)*np.pi/(2*nm)
+    tails = np.abs(c @ cos_nth - (np.cos(th) < x0))
+    e_grid = np.cos(th)*scale - offset # in the energies of h
+    def tail_bound(W): # of the levels further than W from zero
+        return np.sum((dos*tails)[np.abs(e_grid) >= W])
+    def expected(W): # the levels of a window at each k-point
+        return np.sum(dos[np.abs(e_grid)<W])/len(ms)
+    need = 2.*width + 36.*T # the half width of the window
+    kk = [min(n, 16)]*len(ms)
+    while True:
+        if expected(need)>max_levels: return None # before diagonalizing
+        guess = int(1.5*expected(need)) + 8 # so that it rarely grows
+        kk = [min(n, max_levels, max(x, guess)) for x in kk]
+        levels, edges = [], []
+        for ik, m in enumerate(ms):
+            while True:
+                es = np.sort(partial_eigh(m, kk[ik], sigma=0.,
+                        which="nearest", return_eigenvectors=False).real)
+                # every level closer than the farthest one returned is in
+                # es, a multiplet cut at that distance is not
+                if kk[ik]>=n: r = np.inf
+                else: r = np.max(np.abs(es))*(1. - 1e-9)
+                if r>need: break
+                if kk[ik]>=max_levels: return None
+                kk[ik] = min(max_levels, n, 2*kk[ik])
+            levels.append(es[np.abs(es)<r]); edges.append(r)
+        edge = min(edges)
+        bound = tail_bound(edge) if np.isfinite(edge) else 0.
+        if bound>_WINDOW_TAIL: # a wider window
+            need = 1.5*edge
+            continue
+        win = np.concatenate(levels)
+        x = np.clip((win + offset)/scale, -1., 1.)
+        inside = np.sum(c @ np.cos(np.outer(np.arange(nm), np.arccos(x))))
+        nbelow = int(round(count - inside)) # the levels below the window
+        if abs(count - inside - nbelow)>_WINDOW_TAIL: # the tails, measured
+            need = 1.5*edge
+            continue
+        # the levels outside the window, far below and far above, with the
+        # levels of the window, so that the search of the exact engine
+        # sees every level of the mesh
+        far = np.max(np.abs(win)) + 100.*T + 1. if len(win) else 1.
+        if np.isfinite(edge): far = max(far, edge + 100.*T + 1.)
+        nabove = ntot - nbelow - len(win)
+        if not 0<=nabove<=ntot: return None # the window did not close
+        es = np.concatenate([np.full(nbelow, -far), win, np.full(nabove, far)])
+        if T>0.: mu = get_fermi_energy_T(es, filling, T=T, fractional=True)
+        else: mu = get_fermi_energy(es, filling, fractional=True)
+        if info is not None:
+            info.update(levels=len(win), kmax=max(kk), edge=edge,
+                    width=width, bound=bound, deviation=count-inside-nbelow)
+        if edge - abs(mu) > 36.*T + width: return mu
+        need = max(need, abs(mu) + 36.*T + 2.*width)
 
 
 @chemical_potential_names
@@ -466,6 +651,11 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
     etot += get_dc_energy_mf(scf.mf, scf.dm, has_eh=h.has_eh)
     etot = np.real(etot)
     scf.total_energy = etot
+    if h.is_sparse and backend is None and mu is None and not h.has_eh:
+        # after the energy, which is read on the expansion: h goes to the
+        # Fermi level of its charge on its own levels, as in the dense loop
+        hold_charge_sparse(h, filling, fermi, T=kwargs.get("T",1e-7),
+                nk=nk)
     if verbose>1:
         print("##################")
         print("Total energy (KPM)",etot)
@@ -553,25 +743,43 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     with a gap of 0.22 on a 66-state flake, while the dense engine
     diagonalizes once at the end and reads the energy as the exact
     engine does, hold_charge_on_levels), and Vr on a finite system needs
-    an explicit rcut (future_development/sparse_kpm_mean_field.md). The
-    dense engine also returns its Hamiltonian at the Fermi level that
-    holds the charge on its own levels, so that its readouts hold the
-    charge of the loop; the sparse engine returns it at the Fermi level
-    of the KPM count, where a reader that diagonalizes it sees a
-    degenerate level at the Fermi energy full or empty.
+    an explicit rcut (future_development/sparse_kpm_mean_field.md).
+
+    Both engines return their Hamiltonian at the Fermi level that holds
+    the charge on its own levels at the temperature of the loop, where the
+    exact engine leaves it, so that its readouts hold the charge of the
+    loop. The dense engine diagonalizes it once. The sparse engine does
+    so while its k-mesh costs at most one diagonalization of dimension
+    limits.densedimension, one H(k) at a time, and otherwise takes the
+    levels of a window around the Fermi level from a partial
+    diagonalization and counts the rest from the expansion
+    (hold_charge_sparse). A metal whose
+    levels are much closer than the kernel width needs too many levels in
+    that window (more than 256 at a k-point, at a few thousand sites and
+    npol=200), and its Hamiltonian then stays at the Fermi level of the
+    KPM count, where a reader that diagonalizes it can see a degenerate
+    level at the Fermi energy full or empty.
+
+    The Fermi level of an iteration is the one of the expansion of the
+    previous Hamiltonian, and the loop moves each density matrix to the
+    Fermi level of its own Hamiltonian: to first order with the
+    derivative from the same recursion, and with one more recursion when
+    the charge still misses tol, a Hamiltonian that moved by more than the
+    kernel width (kpmtk.densitymatrix_kpm.LaggedFermi.hold). Without it a
+    level degenerate at the Fermi energy cycled with the charge when the
+    kernel is narrow: at npol=800 and mix=0.2 on a 66-state flake with a
+    fourfold level there the density matrix held 14.04 electrons for 16.5.
 
     A level that is degenerate at the Fermi energy limits the loop in two
-    ways, measured on a 66-state flake with a fourfold level there
+    more ways, measured on that flake
     (future_development/sparse_kpm_mean_field.md). A splitting below the
     kernel width, pi scale/(2 npol), is smeared out: at npol=200 the
     width is 0.049, and the loop loses a moment whose level splitting is
     0.048 and ends 7.7e-3 above the state that has it, while npol=800
-    converges on that state. And with a narrow kernel the Fermi level,
-    which is one iteration old, can cycle with the charge: at npol=800
-    and mix=0.2 there the density matrix holds 14.04 electrons for 16.5,
-    and the loop raises. mix=0.1 holds the charge, but from a guess with
-    the symmetries of the flake the loop then stays 1.2e-3 per site from
-    rest over 1000 iterations and raises as well."""
+    converges on that state. And from a guess with the symmetries of the
+    flake the loop at npol=400 and 800 holds the charge but stays 1.2e-3
+    per site from rest over 1000 iterations, on a state between the
+    symmetric one and the one that breaks the symmetries, and raises."""
     from .densitydensity import (obj2geometryarray, reject_legacy_kwargs,
             reject_spinless_U)
     kwargs = reject_legacy_kwargs(kwargs) # the same refusals as Vinteraction
