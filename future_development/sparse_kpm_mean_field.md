@@ -1352,9 +1352,12 @@ not converge in 200 restarts at 3456 states and warned). A metal whose levels ar
 than the kernel width takes about 9 levels per kernel width per 1000 states at 200
 polynomials, so its window grows with the size, and four times fewer at 800. The density
 of states of the moments says beforehand when the window would need more than 256 levels
-at a k-point (`_WINDOW_MAX_LEVELS`). Then nothing is diagonalized, and the Hamiltonian
-stays at the Fermi level of the KPM count, as before; at 21600 states this was decided in
-0.02 s for the metals. The insulator with half an electron more at 21600 states passed
+at a k-point (`_WINDOW_MAX_LEVELS`). Then nothing is diagonalized, and the loop raises
+`NotImplementedError` with the remedies, more polynomials or a dense Hamiltonian; at
+21600 states this was decided in 0.02 s for the metals. The Hamiltonian at the Fermi level
+of the KPM count missed the charge on its levels by up to a few electrons, 1040 for 1037.3
+at 3456 states, so the maintainer chose on 17 December 2026 to refuse it rather than
+return it unmarked. The insulator with half an electron more at 21600 states passed
 that prediction, since its density of states is low near the edge of the band, and was
 refused only after 162 s of partial diagonalizations, against 1122 s for the trace of its
 expansion alone. The insulator at 21600 states closed with its zero where it was, which

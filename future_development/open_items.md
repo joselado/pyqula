@@ -37,10 +37,11 @@ sums up what it repaired, decided and left.
    December 2026 for the dense loops and on 17 December 2026 for the sparse ones, which
    diagonalize once while the k-mesh costs at most one diagonalization of dimension
    `limits.densedimension`, and otherwise take the levels of a window around the Fermi
-   level and count the rest from the expansion. What is left of
-   (b) is a decision: a metal of more than a few thousand states at `npol=200`, whose
-   window would need more than 256 levels, keeps its Hamiltonian at the Fermi level of
-   the KPM count, up to a few electrons off on the levels, and nothing reports it. (c) At
+   level and count the rest from the expansion. A metal of more than a few thousand
+   states at `npol=200`, whose window would need more than 256 levels, is refused with a
+   `NotImplementedError`, by a choice of the maintainer of 17 December 2026: its
+   Hamiltonian at the Fermi level of the KPM count was up to a few electrons off on the
+   levels. Not built: a readout for such a metal. (c) At
    `npol=200` the loop loses the moment of the broken state at 16.5 electrons, whose
    level splitting is the kernel width, and ends 7.7e-3 above it; this is the resolution
    rule of the guide. From a guess with the symmetries of the flake the loop at 400 and

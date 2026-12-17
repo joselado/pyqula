@@ -403,9 +403,11 @@ def hold_charge_sparse(h, filling, fermi, T=0., nk=None):
     costs less than the window below: 0.2 s at 1536 states, where the
     window of a metal took 1 to 23 s. A larger one takes the levels of a
     window around zero energy and counts the rest from the expansion
-    (window_fermi_level), and stays where the loop left it when that
+    (window_fermi_level), and raises NotImplementedError when that
     window needs more than _WINDOW_MAX_LEVELS levels at a k-point, a
-    metal whose levels are much closer than the kernel width"""
+    metal whose levels are much closer than the kernel width, where the
+    Fermi level of the KPM count misses the charge on the levels by up to
+    a few electrons (a choice of the maintainer, 17 December 2026)"""
     from .. import limits
     from ..kpmtk.densitymatrix_kpm import sparse_hk_gen
     from scipy.sparse import csr_matrix
@@ -420,7 +422,16 @@ def hold_charge_sparse(h, filling, fermi, T=0., nk=None):
     else:
         mu = window_fermi_level(h, filling, fermi.trace, T=T,
                 offset=fermi.offset, nk=nk)
-        if mu is None: return False
+        if mu is None: # a metal with its levels closer than the kernel
+            raise NotImplementedError("the sparse KPM mean field converged, "
+                    "but the Fermi level that holds its charge on the levels "
+                    "of its Hamiltonian needs a window of more than "
+                    +str(_WINDOW_MAX_LEVELS)+" levels at a k-point, a metal "
+                    "whose levels are closer than the kernel width (npol="
+                    +str(len(fermi.trace[1]))+"); at the Fermi level of the "
+                    "KPM count the levels miss the charge by up to a few "
+                    "electrons. Use more polynomials (npol), which shrinks "
+                    "the window, or a dense Hamiltonian (is_sparse=False)")
     h.shift_fermi(-mu) # zero energy holds the charge
     h.fermi = h.fermi + mu
     return True
@@ -756,9 +767,9 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     (hold_charge_sparse). A metal whose
     levels are much closer than the kernel width needs too many levels in
     that window (more than 256 at a k-point, at a few thousand sites and
-    npol=200), and its Hamiltonian then stays at the Fermi level of the
-    KPM count, where a reader that diagonalizes it can see a degenerate
-    level at the Fermi energy full or empty.
+    npol=200), and the loop then raises NotImplementedError rather than
+    return a Hamiltonian at the Fermi level of the KPM count, whose levels
+    miss the charge by up to a few electrons.
 
     The Fermi level of an iteration is the one of the expansion of the
     previous Hamiltonian, and the loop moves each density matrix to the

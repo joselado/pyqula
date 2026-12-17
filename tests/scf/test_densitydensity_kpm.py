@@ -262,6 +262,16 @@ def test_sparse_kpm_loop_returns_the_hamiltonian_of_its_charge(monkeypatch):
                 verbose=0, write=False, load_mf=False)
     assert window and np.isfinite(window[0]["edge"]) # a window, not all
     assert abs(charge(scf) - 16.5) < 1e-6, charge(scf)
+    # a window that would need more levels than allowed, as for a large
+    # metal, is refused rather than returned at the Fermi level of the
+    # KPM count, where its levels would hold 18 electrons
+    with monkeypatch.context() as m:
+        m.setattr(limits, "densedimension", 10)
+        m.setattr(ddk, "_WINDOW_MAX_LEVELS", 4)
+        with pytest.raises(NotImplementedError):
+            meanfield.Vinteraction_kpm(g.get_hamiltonian(is_sparse=True),
+                    V1=1.0, mf=guess, filling=0.25, mix=0.2, tol=1e-5,
+                    verbose=0, write=False, load_mf=False)
     h = geometry.chain().get_supercell(6).get_hamiltonian(has_spin=True,
             is_sparse=True)
     scf = meanfield.VJinteraction(h, V1=1e-6, filling=5/12, nk=1,
