@@ -43,15 +43,17 @@ def _searched_every_iteration(monkeypatch):
 
 @pytest.mark.parametrize("sparse", [True])
 def test_the_returned_hamiltonian_is_at_the_requested_filling(sparse):
-    """The occupied fraction at the Fermi level of the returned Hamiltonian,
-    read from the trace of its own expansion, is the requested filling to
-    the tolerance of the loop"""
+    """The density matrix the loop returns holds the requested filling to
+    the tolerance of the loop, and so do the levels of the Hamiltonian it
+    returns, which the loop shifts to the Fermi level of its charge at
+    the temperature of the loop (densitydensity_kpm.hold_charge_sparse)"""
     np.random.seed(1)
     scf = Vinteraction_kpm(_island(sparse), **_KW)
     assert scf.converged
-    scale, mus = D._kpm_trace(scf.hamiltonian, 1, None, _KW["npol"], None)
-    count, _ = D._moment_count(scale, mus, T=_KW["T"])
-    assert abs(count(0.) - _KW["filling"]) < 1e-5
+    from scipy.special import expit
+    from pyqula.filling import eigenvalues
+    es = eigenvalues(scf.hamiltonian, nk=1)
+    assert abs(np.mean(expit(-es/_KW["T"])) - _KW["filling"]) < 1e-9
     # and the density matrix the loop returns holds that charge
     n = scf.hamiltonian.intra.shape[0]
     trace = np.trace(np.array(scf.dm[(0, 0, 0)].todense()

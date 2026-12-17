@@ -656,8 +656,10 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     (densitydensity_kpm.hold_charge_on_levels), where the exact loop
     leaves it: a degenerate level at the Fermi energy is otherwise read
     as full or empty by the density matrix of the returned Hamiltonian (6
-    electrons for 5 on a spinful 6-site ring). The sparse route does not
-    take this step.
+    electrons for 5 on a spinful 6-site ring). The sparse route takes the
+    same step after its energy, with one diagonalization up to
+    limits.densedimension and from the levels of a window around the
+    Fermi level above it (densitydensity_kpm.hold_charge_sparse).
 
     use_jax=True solves the same SCF fixed point a different way: instead of
     this function's own hardcoded plain-mixing loop, it builds a
@@ -1519,15 +1521,17 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             from ..kpmtk.densitymatrix_kpm import (get_dm_kpm_sparse,
                     get_band_energy_kpm)
 
-            def _get_dm_kpm(h, trace=False): # see the dense one below
+            def _get_dm_kpm(h, trace=False, slope=False): # see the dense
+                # one below
                 out = get_dm_kpm_sparse(h, sparse_needed, nk=nk, scale=scale,
                         npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
-                        trace=trace, radius=kpm_radius)
-                _pad_dm(out[0] if trace else out)
+                        trace=trace, radius=kpm_radius, slope=slope)
+                for dm in (out[:2] if slope else
+                        ((out[0],) if trace else (out,))): _pad_dm(dm)
                 return out
         else: kpm_needed = _sparse_pairs_to_needed(sparse_pairs)
 
-        def _get_dm_kpm_dense(h, trace=False):
+        def _get_dm_kpm_dense(h, trace=False, slope=False):
             # scale=scale (the outer, possibly-None user override) is
             # estimated here on the shifted h, the one expanded, and the
             # trace that moves the Fermi level of the next iteration
@@ -1542,11 +1546,11 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             # within one SCF iteration.
             out = _dm_kpm_from_needed(h, kpm_needed, nk=nk, scale=scale,
                     npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
-                    trace=trace, radius=kpm_radius)
-            dm = out[0] if trace else out
-            for d in v_dirs: # every requested direction must have a key,
-                if d not in dm: # even one contributing no needed entries
-                    dm[d] = np.zeros((n_dm, n_dm), dtype=np.complex128)
+                    trace=trace, radius=kpm_radius, slope=slope)
+            for dm in (out[:2] if slope else ((out[0],) if trace else (out,))):
+                for d in v_dirs: # every requested direction must have a
+                    if d not in dm: # key, even one with no needed entries
+                        dm[d] = np.zeros((n_dm, n_dm), dtype=np.complex128)
             return out
         if not sparse_kpm: _get_dm_kpm = _get_dm_kpm_dense
 
@@ -1705,10 +1709,23 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                     h.shift_fermi(-lam_used)
                 h = lagged.shift(h)
                 mu_used = lagged.mu
-                if lagged.wants_trace(h):
-                    dm_lab, trace = _get_dm_kpm(h, trace=True)
-                else: dm_lab, trace = _get_dm_kpm(h), None
-                lagged.update(h, trace)
+                if lagged.wants_trace(h): # and the first order step that
+                    # undoes the lag, or one more recursion at the Fermi
+                    # level of h, see densitydensity_kpm
+                    dm_lab, slope, trace = _get_dm_kpm(h, trace=True,
+                            slope=True)
+                    lagged.update(h, trace)
+                    dm_lab = lagged.hold(h, dm_lab, slope)
+                    if kpm_charge_error()>maxerror:
+                        h = lagged.move(h)
+                        dm_lab, slope, trace = _get_dm_kpm(h, trace=True,
+                                slope=True)
+                        lagged.update(h, trace)
+                        dm_lab = lagged.hold(h, dm_lab, slope)
+                    mu_used = h.fermi # the level of this density matrix
+                else:
+                    dm_lab = _get_dm_kpm(h)
+                    lagged.update(h, None)
                 if array_filling:
                     from scipy.sparse import issparse
                     m0 = dm_lab[(0, 0, 0)]
@@ -2165,4 +2182,12 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # the level at zero holds a fraction at any T, T=0 included, so the
         # readouts take the filling of the loop, as after Vinteraction_kpm
         h.filling, h.filling_nk = filling, nk
+    elif sparse_kpm and lagged is not None and not array_filling \
+            and not has_eh:
+        # the sparse loop takes the same step without a full
+        # diagonalization above limits.densedimension, see
+        # densitydensity_kpm.hold_charge_sparse
+        from .densitydensity_kpm import hold_charge_sparse
+        if hold_charge_sparse(h, filling, lagged, T=T):
+            h.filling, h.filling_nk = filling, nk
     return scf

@@ -1134,30 +1134,86 @@ after 1000 iterations, its field 2.5e-4 above the broken state and 5.5e-5 from r
 not converged. From the guess, which has no such remnant, the loop at 400 has no moment
 after 1000 iterations, as said above.
 
-**Still open, the cycle of the lagged Fermi level.** At 800 polynomials and mix=0.2 the
-loop cannot hold the symmetric state. Seeded with it, the first residual is 2.5e-5, and
-within 25 iterations the residual alternates between 1.49 and 2.46, the charge errors of
-a density matrix that holds the fourfold level full or empty: 14.04 electrons for 16.5
-on the last iteration. The same loop with the Fermi level found on every Hamiltonian
-(the occupations of the KPM engine applied to the exact levels) holds 16.5 at every
-iteration and does not cycle. So the lag drives it: a charge error moves the Hartree
-potential, the fourfold level moves across a Fermi level that is one iteration old, and
-the count jumps by the level. A smaller mix stops it: seeded with the symmetric state at
-800 polynomials, mix=0.1 converges in 15 iterations and mix=0.05 in 30, with 16.5
-electrons. From the guess at 0.25, mix=0.1 holds the charge at 800 polynomials too
-(16.499993), but the loop does not come to rest: its residual stays at 1.2e-3 per site
-from iteration 450 to 1000, on a state without a moment that has a twofold level at the
-Fermi energy, and it raises. The kernel width is 0.049, 0.024 and 0.012 at 200, 400 and 800
-polynomials, and the loop of 200 and 400 does not cycle at mix=0.2. The loop raises
-`MeanFieldConvergenceError` with the charge it holds, and its message names a smaller
-mix, so no wrong number is returned. A repair is not built. Two routes, neither
-measured. The recursion can contract the same moments with several sets of
-coefficients (`pairmomentsnumba.pair_values`, a `coef` of shape (nm, nc)), so one
-recursion can give the density matrix and its derivative with respect to the Fermi
-level, and the trace gives the shift of the Fermi level: a first-order correction of
-the density matrix that removes the lag where the shift is small against the kernel
-width. Or the loop takes a second density matrix at the corrected level when the charge
-of an iteration misses, which costs one more recursion on those iterations.
+**The cycle of the lagged Fermi level, before 17 December 2026.** At 800 polynomials and
+mix=0.2 the loop could not hold the symmetric state. Seeded with it, the first residual
+was 2.5e-5, and within 25 iterations the residual alternated between 1.49 and 2.46, the
+charge errors of a density matrix that holds the fourfold level full or empty: 14.04
+electrons for 16.5 on the last iteration. The same loop with the Fermi level found on
+every Hamiltonian (the occupations of the KPM engine applied to the exact levels) held
+16.5 at every iteration and did not cycle. So the lag drove it: a charge error moves the
+Hartree potential, the fourfold level moves across a Fermi level that is one iteration
+old, and the count jumps by the level. The kernel width is 0.049, 0.024 and 0.012 at
+200, 400 and 800 polynomials, and the loop of 200 and 400 did not cycle at mix=0.2. A
+smaller mix stopped it, mix=0.1 and 0.05 seeded with the symmetric state.
+
+**The cycle, repaired on 17 December 2026.** The loop now moves the density matrix of
+every iteration to the Fermi level of its own Hamiltonian. We measured the two routes
+of the record. In the first one the recursion contracts its moments with a second set
+of coefficients, the derivative of the occupation with respect to the Fermi level
+(`densitymatrix_kpm._occupation_slope`). So one recursion gives the density matrix and
+its derivative, and the trace of the same recursion gives the slope of the count. The
+shift that holds the charge is the charge error over that slope, kept within one kernel
+width, and the density matrix moves by the shift times its derivative, the first order.
+The Hamiltonian and `h.fermi` move with it, so the returned pair is consistent. In the
+second route the loop takes one more recursion at the Fermi level of the expansion of
+this Hamiltonian when the charge misses `tol`. On the flake seeded with the symmetric
+state, mix=0.2 and `tol=1e-5`, the iterations and the recursions of the loop:
+
+| filling | npol | before | first order | second recursion |
+|---|---|---|---|---|
+| 0.25 | 400 | 42, 45 | 40, 42 | 40, 81 |
+| 0.25 | 800 | cycles, 14.04 electrons after 1000 | 8, 10 | 8, 19 |
+| 16/66 | 400 | 33, 36 | 33, 35 | 33, 66 |
+| 16/66 | 800 | cycles, 17.99 electrons after 1000 | 5, 7 | 5, 9 |
+
+Every converged loop holds 16.5 and 16 electrons to 4e-6. The first order costs nothing
+measurable, and the second recursion doubles the cost. But the first order alone fails
+when the Hamiltonian moves by more than the kernel width between two iterations, since
+the shift is then cut at the width. A 6-site ring with V1=0.5 and 2.5 electrons, 1.5 of
+them in its twofold level, started from a zero mean field, shows it. At 800 polynomials
+the loop with the first order alone held 2.998 electrons after 300 iterations, as the
+loop before (2.9988 at mix=0.2, 2.99994 at mix=0.5). So the loop takes the first order
+on every iteration, and the second recursion only when the charge after the first order
+still misses `tol` (`LaggedFermi.hold` and `LaggedFermi.move`). Seeded with the
+symmetric state of the flake it never takes the second recursion, so the numbers are
+those of the first order column. Where it takes it:
+
+| case | npol | iterations | recursions | charge before | charge now |
+|---|---|---|---|---|---|
+| ring, mix=0.5, `tol=1e-5` | 800 | 34, converged | 44 | 2.99994, raises | 2.5 |
+| ring, mix=0.2, `tol=1e-5` | 800 | 73, converged | 87 | 2.9988, raises | 2.5 |
+| ring, mix=0.2, `tol=1e-6` | 800 | 300, 1.7e-6 from rest | 313 | 2.9988, raises | 2.5 |
+| flake from the guess, 0.25 | 200 | 144, converged | 157 | 16.5 | 16.5 |
+| flake from the guess, 16/66 | 200 | 122, converged | 135 | 16 | 16 |
+| flake from the guess, 0.25, sparse | 200 | 110, converged | 124 | 16.5 | 16.5 |
+
+The ring at 800 polynomials converges on a state 0.017 below the one the loop at 200
+polynomials reaches (-3.25108 against -3.23438), slowly, as on a soft mode; we did not
+analyse that state. `VJinteraction` with
+`integration="kpm"` uses the same `LaggedFermi` and takes the same steps. Seeded with the
+symmetric state of the flake at 800 polynomials it converges in 8 and 5 iterations with
+16.5 and 16 electrons, where from the guess the loop before cycled with 14.04 electrons
+for 16.5. `tests/scf/test_densitydensity_kpm.py` has the ring at mix=0.5.
+
+Where the loop converged before it gives the same state to the tolerance of the loop.
+The default call on the flake from the guess at 200 polynomials and `tol=1e-5` gives
+-25.562022 and -25.339493, against -25.562018 and -25.339486 before, with fields
+2.3e-5 and 9.8e-6 apart, the distance from rest of a loop on a soft mode. At `tol=1e-8`
+the two agree at 16/66 to 1.6e-8 in the field and 1.1e-8 in the energy. At 0.25 and
+`tol=1e-8` both loops leave the symmetric state and do not converge in 3000 iterations,
+before and now, with energies 8e-9 apart. With the Fermi level in a gap (honeycomb cell
+with a sublattice imbalance of 0.5, V1=0.5, nk=6) the energy and the Fermi level are the
+same to the last digit at T=1e-7 and T=0.05, in 68 iterations and now 73 recursions.
+The square-lattice metal of "The same rule at a temperature" (`mf="ferro"`, U=0.5) gives
+the same energy to 2e-9 at T=1e-7 and 8e-9 at T=0.05.
+
+From the guess with the symmetries of the flake, which is not a case of the repair, the
+loop holds the charge but does not come to rest at 400 and 800 polynomials. At 0.25 it is
+1.2e-3 per site from rest after 1000 iterations at both, on the third state of "What the
+KPM loop does from the guess", at -25.6257. At 16/66 it is 7.5e-5 and 3.9e-5 from rest,
+on the broken state, -25.451341 and -25.451346, which the exact loop also reaches only
+after 1445 iterations at this mix. Before, these were 5.0e-4 and the cycle at 0.25, and
+8.2e-5 and the cycle at 16/66.
 
 **The readout of the returned Hamiltonian, repaired for the dense loops.** The
 Hamiltonian a KPM loop returned was at the Fermi level of the KPM count. With a
@@ -1203,13 +1259,95 @@ filling, are bit for bit as before. `h.fermi` on the flake at 0.25 goes from -0.
 `tests/scf/test_densitydensity_kpm.py` asserts the charge of the returned Hamiltonian at
 T=1e-7 and at T=0.3.
 
-**Still open, the same readout for the sparse loops.** The sparse loops never
-diagonalize, so they cannot take this step, and their Hamiltonian stays at the Fermi
-level of the KPM count. Measured: the density matrix of the Hamiltonian that the sparse
-`Vinteraction_kpm` returns for the 6-site ring holds 3.000000 electrons for 2.5 (2.500558
-at T=0.3), and the one of the sparse `VJinteraction` holds 6.000000 for 5, as the dense
-loops did. The docstring of `Vinteraction_kpm` says so. Not measured: a reader that
-stays on the expansion, which counts at the Fermi level of the KPM count.
+**The same readout for the sparse loops, before 17 December 2026.** The sparse loops
+never diagonalize, so they did not take this step, and their Hamiltonian stayed at the
+Fermi level of the KPM count. The density matrix of the Hamiltonian that the sparse
+`Vinteraction_kpm` returned for the 6-site ring held 3.000000 electrons for 2.5 (2.500558
+at T=0.3), on the flake 18.000000 for 16.5 and 14.000000 for 16, and the one of the sparse
+`VJinteraction` on the spinful ring held 6.000000 for 5.
+
+**The readout of the sparse loops, repaired on 17 December 2026.** The sparse loops now
+take the step of the dense loops after their energy, whose value does not change
+(`densitydensity_kpm.hold_charge_sparse`). Up to `limits.densedimension` states per
+k-point the returned Hamiltonian is diagonalized once, as in the dense loop. Above it,
+nothing diagonalizes the whole matrix, and the Fermi level that holds the charge comes
+from a window of levels (`densitydensity_kpm.window_fermi_level`). The idea is that the
+count of the last expansion at zero energy is a sum over all the levels, each one
+smeared by the kernel with the coefficients of the density matrix. The levels of a
+window around zero come from a partial diagonalization (`algebra.partial_eigh`), and
+their smeared counts are taken out of the count exactly. What is left is the count of
+the levels outside the window. These are steps up to the tails of the kernel, so
+rounding it gives the number of levels below the window, and no gap is needed. The
+window grows until an estimate of those tails, from the density of states of the same
+moments, and the distance of the count from a whole number are both below 0.1, five
+times below the half electron at which the rounding fails. The Fermi level is then the
+one of the search of the exact engine on the levels of the window plus that number of
+levels below it, and the window reaches 36 T beyond it, so that a level outside is full
+or empty to rounding.
+
+Measured against a full diagonalization, at T=1e-7, on the trace of the expansion at the
+KPM Fermi level of the filling. The islands are spinless honeycomb islands
+(`islands.get_geometry(name="honeycomb", n=16 to 60, nedges=6)`), a metal at filling
+0.3 plus half an electron, the same with a random onsite energy of width 0.3, an
+insulator with a sublattice imbalance of 1 at half filling, and the same with half an
+electron more, the Fermi level at the bottom of the upper band:
+
+| system | states | npol | levels in the window | half width, in kernel widths | distance of the count from a whole number | Fermi level minus the exact one | window | full diagonalization |
+|---|---|---|---|---|---|---|---|---|
+| ring, 2.5 electrons | 6 | 200 | 6, all | | 2e-14 | 5e-16 | 0.01 s | |
+| ring, 2.5 electrons, T=0.3 | 6 | 200 | 6, all | | 9e-16 | 1e-15 | 0.01 s | |
+| flake, 0.25 | 66 | 200 | 14 | 13.6 | 8e-5 | 3e-16 | 0.02 s | |
+| flake, 0.25 | 66 | 800 | 14 | 52.6 | 2e-6 | 2e-16 | 0.01 s | |
+| insulator | 1536 | 200 | 12 | 29 | 0 | 0 | 0.33 s | 0.1 s |
+| insulator, half an electron more | 1536 | 200 | 25 | 3.1 | 6.2e-2 | 4e-16 | 0.21 s | 0.1 s |
+| metal | 1536 | 200 | 91 | 3.3 | 2.8e-2 | 2e-16 | 1.0 s | 0.2 s |
+| metal with disorder | 1536 | 200 | 255 | 7.2 | 5e-4 | 8e-16 | 23 s | 0.2 s |
+| metal with disorder | 1536 | 800 | 34 | 3.8 | 1.4e-3 | 2e-15 | 0.26 s | 0.1 s |
+| insulator, half an electron more | 3456 | 200 | 115 | 5.5 | 5.0e-2 | 1e-15 | 2.1 s | 1.4 s |
+| metal with disorder | 3456 | 800 | 63 | 3.3 | 4.5e-3 | 4e-16 | 0.7 s | 1.5 s |
+| metal, clean or with disorder | 3456 | 200 | more than 256, not built | | | | 7 to 13 s | 1.5 s |
+| metal with disorder | 6144 | 800 | 255 | 7.3 | 2.9e-3 | 4e-16 | 85 s | 10 s |
+| insulator | 6144 | 200 | 12 | 29 | 0 | 4e-15 | 22 s | 11 s |
+
+The Fermi level of the window is the exact one to rounding in every case it closes. The
+estimate of the tails is of the order of the distance from a whole number, 0.8 to 40
+times it, so the second check is the one that guards a case where the estimate is low.
+Below `limits.densedimension` the full diagonalization costs less, which is why the
+window runs only above it. The cost of the window is its number of levels. An insulator
+takes about ten at any size, and its partial diagonalization at zero energy, in the
+middle of the gap, was the slow part there (the completeness check of `partial_eigh` did
+not converge in 200 restarts at 3456 states and warned). A metal whose levels are closer
+than the kernel width takes about 9 levels per kernel width per 1000 states at 200
+polynomials, so its window grows with the size, and four times fewer at 800. The density
+of states of the moments says beforehand when the window would need more than 256 levels
+at a k-point (`_WINDOW_MAX_LEVELS`). Then nothing is diagonalized, and the Hamiltonian
+stays at the Fermi level of the KPM count, as before; at 21600 states this was decided in
+0.01 s.
+
+The charge that the density matrix of the returned Hamiltonian holds:
+
+| case | loop | before | after |
+|---|---|---|---|
+| flake, 0.25, sparse, default call | 16.5 | 18.000000 | 16.500000 |
+| flake, 16/66, sparse, default call | 16 | 14.000000 | 16.000000 |
+| the same flake at 0.25, the window route (`densedimension` set to 10) | 16.5 | 18.000000 | 16.500000 |
+| 6-site ring, spinless, 2.5 electrons, V1=1e-6, T=1e-7 | 2.5 | 3.000000 | 2.500000 |
+| the same at T=0.3 | 2.5 | 2.500558 | 2.500000 |
+| sparse `VJinteraction`, spinful 6-site ring, 5 electrons | 5 | 6.000000 | 5.000000 |
+
+`tests/scf/test_densitydensity_kpm.py` checks the flake through the window route and the
+spinful ring, and `tests/scf/test_kpm_lagged_fermi.py` now checks that the levels of the
+Hamiltonian of a sparse loop on a metallic island hold the filling at the temperature of
+the loop, where it checked the count of its expansion before.
+
+**Left for the maintainer, the large metal.** A metal of more than a few thousand states
+at 200 polynomials, whose levels are much closer than the kernel width, keeps its
+Hamiltonian at the Fermi level of the KPM count. Its levels below zero then miss the
+charge by up to a few electrons, measured on the islands above at the KPM Fermi level:
+1040 for 1037.3 on the clean metal of 3456 states, where the levels come in shells, 1037
+for 1037.3 with disorder, and 1844 and 1843 for 1843.7 at 6144 states. Nothing in the loop
+reports this. The options are to keep it so, to record on the returned SCF object that
+the Hamiltonian was not moved, to raise, or to allow a larger window at that cost.
 
 **Item 15, explained.** The exact loop of "Item 15 and a loop at T=0 under the
 convergence contract" is slow and not stalled. The broken state is reached along a soft

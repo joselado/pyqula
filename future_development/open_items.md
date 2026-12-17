@@ -24,19 +24,28 @@ sums up what it repaired, decided and left.
    broken guess since then (`decisions_2026_12_14.md`). The dense KPM energy also had a readout error at a
    partly filled degenerate level, 1.1e-2 at 16.5 electrons, repaired in 8230b109 and
    6fd41cf2 with the energy rule of the exact engine at the temperature of the loop. Three
-   things are left, all with a degenerate level at the Fermi energy. (a) The Fermi level
-   of the KPM loop is one iteration old, and with a narrow kernel it cycles with the
-   charge: at `npol=800` and `mix=0.2` on the flake the density matrix holds 14.04
-   electrons for 16.5 and the loop raises. (b) The Hamiltonian the KPM loop returned was
-   at the Fermi level of the KPM count, so the readouts filled the level: 18 electrons
-   for 16.5. Repaired on 14 December 2026 for the dense loops (`Vinteraction_kpm`,
-   `hubbard_kpm` and `VJinteraction` with `integration="kpm"`), which now return the
-   Hamiltonian at the Fermi level that holds the charge on its own levels, as the exact
-   engine does. Still open for the sparse loops, which never diagonalize: 3 electrons
-   for 2.5 on a 6-site ring. (c) At `npol=200` the loop loses the moment of the broken state at 16.5
-   electrons, whose level splitting is the kernel width, and ends 7.7e-3 above it; this
-   is the resolution rule of the guide. `sparse_kpm_mean_field.md`, "The second fixed
-   point of the flake, diagnosed on 14 December 2026".
+   things were left, all with a degenerate level at the Fermi energy. (a) The Fermi level
+   of the KPM loop is one iteration old, and with a narrow kernel it cycled with the
+   charge: at `npol=800` and `mix=0.2` on the flake the density matrix held 14.04
+   electrons for 16.5. Repaired on 17 December 2026: the same recursion gives the
+   derivative of the density matrix with respect to the Fermi level, the loop moves every
+   density matrix to the Fermi level of its own Hamiltonian to first order, and takes one
+   more recursion when the Hamiltonian moved by more than the kernel width. Seeded with
+   the symmetric state the flake now converges in 8 and 5 iterations at `npol=800`, at no
+   extra cost. (b) The Hamiltonian the KPM loop returned was at the Fermi level of the
+   KPM count, so the readouts filled the level: 18 electrons for 16.5. Repaired on 14
+   December 2026 for the dense loops and on 17 December 2026 for the sparse ones, which
+   diagonalize once up to `limits.densedimension` and above it take the levels of a
+   window around the Fermi level and count the rest from the expansion. What is left of
+   (b) is a decision: a metal of more than a few thousand states at `npol=200`, whose
+   window would need more than 256 levels, keeps its Hamiltonian at the Fermi level of
+   the KPM count, up to a few electrons off on the levels, and nothing reports it. (c) At
+   `npol=200` the loop loses the moment of the broken state at 16.5 electrons, whose
+   level splitting is the kernel width, and ends 7.7e-3 above it; this is the resolution
+   rule of the guide. From a guess with the symmetries of the flake the loop at 400 and
+   800 polynomials holds the charge but does not come to rest within 1000 iterations, on
+   a soft mode, as the exact loop. `sparse_kpm_mean_field.md`, "The second fixed point of
+   the flake, diagnosed on 14 December 2026".
 2. (was item 5) The qtci LDOS with an operator takes 20% to 44% more points, and the
    error this buys is not measured. The DOS weights that vanish up to rounding (sz
    without magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
