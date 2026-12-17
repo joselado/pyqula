@@ -254,3 +254,74 @@ the printed digits, except the hopping between isolated trimers, 1.5e-5 instead 
 
 On the final tree `tests/scf`, `chi`, `kondolattice`, `kondotunneling`, `magnon` and
 `ultracell` gave 426 passed and 14 skipped on a cluster node.
+
+## The leftovers of entry 30, 17 December 2026
+
+Four items of entry 30 of `open_items.md` were closed on 17 December 2026. Three are repairs
+and one is a trace with no bug.
+
+**The double bilayer with the first layer rotated.** `twisted_multimultilayer` took the
+lattice vectors of the finished cell from its first layer. `rotate_layer` turns the lattice
+vectors of a rotated layer too, while it folds the sites back into the unrotated cell. So
+with `rot=[1,0]`, the default, the cell was the rotated one and the layers had broken bonds:
+at m0=1, 2 to 28 sites of 28 had 1 to 5 first neighbors in their layer instead of 3. With
+`rot=[0,1]` the first layer is not rotated, which is why it was right. The cell now comes
+from an unrotated supercell, and every site has 3 neighbors in both orders, for the
+honeycomb layers and for `[["AB","BA"],rot]`. The double bilayer case of
+`tests/moire/test_twisted_cell_periodic.py` now rotates the first layer.
+
+**Mode "tri" of `decorated_triangular`, removed.** It centered the cell on the centroid of
+its three sites. That point is a hollow of the triangular lattice, and a threefold rotation
+about it maps each site onto the next one. So a threefold potential takes the same value on
+the three sites, and only the bonds could tell the triangles apart. Before the refusal of
+13 December 2026 (8f0ab19d), the rescaling turned rounding noise into the amplitude, and
+the threshold then decided the Hamiltonian. The maintainer chose to remove the mode.
+
+**The mesh and the temperature of two readouts.** The maintainer chose these on
+17 December 2026. `get_cotunneling_didv` of the Kondo lattice reads by default on the k-mesh
+and at the temperature of its loop (`h.nk`, `h.temperature`), and 20 and T=0 for a
+Hamiltonian from no loop. Another `nk` or `T` is read as given, since dI/dV is a density of
+states of the converged H(k), with no zero mode that ties it to the mesh of the loop. The
+guide, notebook 24, the example and the tests all pass `nk` and `T`, so their numbers do not
+move. A default call now has the thermal broadening of the loop, T=2e-2 by default. The
+dressed spin response of the bond spinon saddle (`site_spin_vertex`: `get_spinchi_full`
+with `RPA=True`, `get_rpa_stiffness`, the site route of the IETS) reads by default on the
+mesh of its loop too, and keeps another `nk`
+(`chitk.channelchi.default_loop_mesh_kwargs`). The callers in the guide, the figures, the
+examples and the tests pass `nk`, so their numbers do not move.
+
+**The shift of `tbg_frustrated`, traced: no bug.** The example gives the spin spiral
+`qspiral=[1/3,1/3]` and the shift `a2/4+a1/8` in units of the lattice vectors. Decision 3
+made the old a2 into a1-a2 of the new cell, so the same numbers now name another
+wavevector and another shift. Rewritten in the new basis, `[1/3,0]` and `3a1/8-a2/4`, the
+spectrum at three k-points agrees with the tree before decision 3 (0bad1d55) to 1e-14. With
+the old numbers it differs by up to 0.26. The spiral is added with a Zeeman field of zero,
+so it is a gauge that shifts the two spins by plus and minus q/2 in k, and the spectrum on
+the full 6x6 mesh agrees to 1e-14 even with the old numbers. The example was left as it is.
+
+**The 3% of `berry_map_tbg`, a wrong number of the valley Berry density.** The spectra of
+the two cells agree to 2e-14 and the Berry density without an operator is minus the old one
+on every site to 1e-7. With `operator="valley"` it was not: the sum over the sites went from
+-0.0155 to -0.112. The reason is the gauge. `berry_green_rmap_kpoint` and the two routes of
+`dOmega_dE` build the Green's function in the canonical Bloch gauge, where the phase of an
+orbital comes from the position of its site. The valley operator came in the gauge of
+`h.get_hk_gen()`, where the phase comes from the cell the site sits in. The valley
+operator is a second-neighbor hopping, so in that gauge it changes when a site is folded
+into another cell, and the product of the two depended on the choice of the cell. On a 2x2
+supercell of the gapped honeycomb (mass 0.3, k=(0.1,0.27), energy 0, delta=0.05) the old
+code gave values from -0.25 to 0.20, with both signs on one sublattice, where translation
+symmetry asks for one value per sublattice. The operator is now moved to the canonical
+gauge, U^dagger O U (`topologytk.green.canonical_operator`). The density is then -0.0482 and
++0.0482 on the two sublattices, and the same when a site is moved by a lattice vector. With
+the repair in both trees, the map of the twisted bilayer of m0=9 is minus the old one on
+every site to 6e-8, the rounding of the K point, and the minus sign is the orientation of
+the cell, as for `get_chern`. An operator that is diagonal in the sites (sz, a layer)
+commutes with U and gives the same numbers as before. The same repair reaches
+`topology.chern_density` with an operator. No guide page, notebook or figure uses it, and
+only the example `berry_map_tbg` uses the valley map. Test:
+`test_valley_berry_density_does_not_depend_on_the_cell` in
+`tests/topology/test_berry_valley.py`.
+
+Left in entry 30: the BLAS threads of the triangle `get_dm`, the time of `add_pairing` on 800
+dense sites, the mesh of a qtci loop rounded to 2^R, and the figures `spin_rpa` and
+`spin_magnons` with their readings on the old meshes.

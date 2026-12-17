@@ -368,17 +368,6 @@ by the maintainer's choice. On the second branch it is still to be read.
       0.46 s at n=72), likely the batched diagonalization oversubscribing the cores.
     - `add_pairing` on 800 dense sites takes 8.9 s (s-wave), against 1.8 s in entry 20;
       the time is not in the pairing weights.
-    - `twisted_multimultilayer` with its default `rot=[1,0]` builds layers that are not
-      honeycomb sheets (1 to 5 neighbors in the layer at m0=1), before and after the
-      repair of the handedness; `rot=[0,1]` is right.
-    - Mode "tri" of `decorated_triangular` raises a `ValueError` from `enforce_amplitude`.
-    - The bands of `examples/2d/tbg_frustrated`, the one example that calls `shift`, moved
-      by up to 1e-2 with the repairs of decision 3, and `berry_map_tbg` changed sign with a
-      difference of 3% of its maximum. Neither was traced.
-    - `KondoLatticeHamiltonian.get_cotunneling_didv` reads on the `nk` of the call, for
-      instance nk=2000 on a loop at nk=150 in notebook 24, where `kondo_spectrum` takes the
-      mesh of its loop since c9b4dfd5. The spinon saddle (`site_spin_vertex`) is also left
-      out of the mesh rule.
     - A qtci loop rounds `nk` up to 2^R, so a normal state of such a loop has that mesh as
       its only allowed one, and the dressed grid sum can become expensive.
     - The figures `spin_rpa` and `spin_magnons` of the guide and the stored outputs of
@@ -611,6 +600,20 @@ record that holds the details. The old item number is given where there was one.
   `sparse_kpm_mean_field.md`). Which state a loop returns follows its guess, by decision 2
   of the same day, and the docstrings and the guide say so (85d97c8c).
   `decisions_2026_12_14.md`.
+- (no old number) `test_local_occupation_is_one_nonuniform_supercell`, failing on D22 since
+  at least 1cd646e1 with 1.08e-6 above tol=1e-6: repaired on 17 December 2026 in the Kondo
+  loop. After the residual met tol (9.7e-7) the loop took one linear step, which along a
+  slow mode of the linear map raised it to 1.08e-6, and it stopped unconverged; the
+  accelerated steps from the same point reach 6.4e-8 and 7.6e-10. The loop now goes on
+  from the accepted point when that step leaves the tol, and a loop that converged
+  before gives the same result bit for bit (`scftk/kondolattice.py`).
+- (no old number) Four items of entry 30, closed on 17 December 2026: the cell of
+  `twisted_multimultilayer` with the first layer rotated (repaired), mode "tri" of
+  `decorated_triangular` (removed), the mesh and the temperature of
+  `get_cotunneling_didv` and the mesh of the spinon saddle (from the loop by default,
+  another one kept), and the trace of `tbg_frustrated` (no bug) and of `berry_map_tbg`,
+  which found the valley Berry density in the wrong gauge (repaired).
+  `decisions_2026_12_14.md`, "The leftovers of entry 30, 17 December 2026".
 - (no old number) The magnon test on an unstable ferromagnet (entry 15): the fixture is the
   chain with U=10 and J1=-1 at half filling since b4dce8ab, 14 December 2026, stable on the
   whole path. `decisions_2026_12_14.md`.
