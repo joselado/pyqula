@@ -216,8 +216,11 @@ The keywords are:
 - `energies`: a uniform grid. By default `ne` points between `-emax` and
   `emax`.
 - `delta`: the broadening of the levels.
-- `T`: the temperature of the tip. It must be larger than the energy step.
-- `nk`: the k-mesh. The level spacing must be smaller than `delta`.
+- `T`: the temperature of the tip. By default it is the temperature of the
+  mean-field calculation. It must be larger than the energy step.
+- `nk`: the k-mesh. By default it is the mesh of the mean-field calculation.
+  A finer mesh gives a smoother spectrum, and the level spacing must be
+  smaller than `delta`.
 
 This is the spectrum of the mean field, so above the temperature where $V$
 vanishes it is only the conduction band. See

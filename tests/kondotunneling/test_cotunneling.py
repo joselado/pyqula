@@ -39,13 +39,13 @@ def _onsites(h):
 def test_uniform_lattice_matches_the_closed_formula(hchain):
     """G_psi(k,w) = (tc + tf V/(w-lam))^2/(w-eps_k-V^2/(w-lam)) of
     arXiv:0910.1138, plus the bare f pole tf^2/(w-lam), summed over k and
-    over the two spins"""
+    over the two spins, at zero temperature of the tip"""
     nk = 200
     tc, tf = 1.0, 0.3
     V = hchain.hybridization[0].real
     e0, lam = _onsites(hchain)
     e, d = hchain.get_cotunneling_didv(tc=tc, tf=tf, nk=nk, delta=DELTA,
-            emax=5.0, ne=201)
+            emax=5.0, ne=201, T=0.0)
     w = e+1j*DELTA
     ks = 2*np.pi*np.arange(nk)/nk
     G = np.mean([(tc+tf*V/(w-lam))**2/(w-e0-2*np.cos(k)-V**2/(w-lam))

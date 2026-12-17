@@ -2540,11 +2540,14 @@ the couplings are given to `h.get_mean_field_hamiltonian()` as `J1`, `J2`,
   `RPA=True` dresses the free spinon response $\chi_0$ with the exchange,
   $\chi=\chi_0[1+J(\vec q)\chi_0]^{-1}$, and `RPA=False` returns $\chi_0$.
   After `decoupling="bond"`, both use `T=delta` when `T` is not given: this
-  mean field has no magnetic order, so it has no Goldstone mode to protect
-- `h2.get_rpa_stiffness(q,nk=60,delta=1e-3,T=None)`: after
+  mean field has no magnetic order, so it has no Goldstone mode to protect.
+  With `RPA=True` the k-mesh is by default the one of the mean-field
+  calculation, and another `nk` can be given
+- `h2.get_rpa_stiffness(q,nk=None,delta=1e-3,T=None)`: after
   `decoupling="bond"`, the smallest eigenvalue of the static kernel
   $1+J(\vec q)\chi_0(\vec q,0)$. It is 1 without exchange and negative when
-  the spin liquid is unstable to magnetic order with wavevector `q`
+  the spin liquid is unstable to magnetic order with wavevector `q`. The
+  k-mesh is by default the one of the mean-field calculation
 - `h2.get_kondo_spectrum(energies,site=None,Jrho_s=-0.05,T=0.01,omega0=1.0,Gamma0=1e-5,order=3,nk=None)`:
   tunneling spectrum of a tip above a site, the steps of the spin flips of
   the spinons (`order=2`) plus the Kondo logarithm of the exchange
@@ -2591,7 +2594,7 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   - `h2.conduction_electrons`, `h2.fermi`: the number of conduction
     electrons per unit cell, and the chemical potential of the loop
   - `h2.constraint_lambda`: the Lagrange multiplier of each site
-- `h2.get_cotunneling_didv(energies=None,tc=1.0,tf=1.0,J=None,nk=20,delta=1e-2,T=0.0,site=None,return_parts=False)`:
+- `h2.get_cotunneling_didv(energies=None,tc=1.0,tf=1.0,J=None,nk=None,delta=1e-2,T=None,site=None,return_parts=False)`:
   tunneling spectrum $t_c^2N_{cc}+t_f^2N_{ff}+2t_ct_fN_{cf}$ of a tip that
   tunnels into the conduction electron and into the f fermion of a site.
   Returns `(energies,dIdV)`, one row per Kondo site, and the three terms

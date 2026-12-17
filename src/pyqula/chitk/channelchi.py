@@ -396,6 +396,20 @@ def loop_mesh_kwargs(h,kwargs):
     return dict(kwargs,nk=nk)
 
 
+def default_loop_mesh_kwargs(h,kwargs):
+    """kwargs with nk=None read as the k-mesh of the mean-field loop of h
+    (h.nk), and an nk given kept as it is. This is the rule of a response
+    that no zero mode ties to the mesh of its loop, the spin response of
+    the bond-only spinon saddle (h.site_spin_vertex), whose loop has no
+    broken symmetry: it starts on the mesh of the loop, and a coarser or a
+    finer mesh can be asked for. Without a mesh of the loop the routine
+    keeps its own default"""
+    if kwargs.get("nk",None) is not None: return kwargs
+    nk = getattr(h,"nk",None) # absent on older pickles
+    if nk is None: return kwargs
+    return dict(kwargs,nk=nk)
+
+
 def loop_kwargs(h,kwargs):
     """The keyword arguments of a response dressed with the interaction
     that the mean-field loop of h recorded: the temperature, the

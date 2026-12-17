@@ -92,8 +92,9 @@ def _site_route_kwargs(H,kwargs):
     5.9e-2 at T=delta for delta = 1e-3 and 1e-4, the change of the moment
     between the two occupations. A Hamiltonian marked H.site_spin_vertex=True (the
     bond-only spinon saddle, see _use_pair_basis) keeps T=delta: its loop
-    has no magnetic channel, so no Goldstone zero ties the bubble to it,
-    and it keeps the nk of the call too.
+    has no magnetic channel, so no Goldstone zero ties the bubble to it.
+    Its nk=None is the mesh of the loop, and another nk is kept
+    (chitk.channelchi.default_loop_mesh_kwargs).
 
     A loop that held a filling between two whole numbers of states left a
     level partly filled. Its occupations are then those of the loop
@@ -102,7 +103,9 @@ def _site_route_kwargs(H,kwargs):
     of H: on a 6-site island at filling 0.3 and T=1e-7 a global spin
     rotation moved the summed trace of the dressed response by 1e-6 to
     3e-5 of 107, and a shift of H by 1e-13 by 1e-3."""
-    if getattr(H,"site_spin_vertex",False): return kwargs
+    if getattr(H,"site_spin_vertex",False):
+        from .channelchi import default_loop_mesh_kwargs
+        return default_loop_mesh_kwargs(H,kwargs) # another nk is kept
     from .channelchi import loop_mesh_kwargs
     kwargs = loop_mesh_kwargs(H,kwargs) # the k-mesh of the loop
     T = mean_field_temperature(H,kwargs.get("T",None),None)
@@ -748,11 +751,15 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
 def _iets_nk(H,nk,default,kwargs):
     """The k-mesh of the IETS routines: the one of the mean-field loop for
     a dressed response, RPA=True on a Hamiltonian that carries an
-    interaction (chitk.channelchi.loop_nk, which refuses another nk), and
-    nk or default for the bare one and for the spinon saddle, which keep
-    the nk of the call as get_spinchi_full does"""
+    interaction (chitk.channelchi.loop_nk, which refuses another nk), the
+    same mesh by default for the dressed response of the spinon saddle,
+    which keeps another nk (chitk.channelchi.default_loop_mesh_kwargs),
+    and nk or default for the bare one"""
     dressed = kwargs.get("RPA",True) and len(_interaction_matrices(H))>0
-    if dressed and not getattr(H,"site_spin_vertex",False):
+    if dressed and getattr(H,"site_spin_vertex",False):
+        from .channelchi import default_loop_mesh_kwargs
+        nk = default_loop_mesh_kwargs(H,{"nk": nk}).get("nk",None)
+    elif dressed:
         from .channelchi import loop_nk
         return loop_nk(H,nk,default)
     return default if nk is None else nk

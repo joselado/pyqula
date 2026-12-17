@@ -538,7 +538,8 @@ class SpinonHamiltonian(Hamiltonian):
         decoupling="bond", RPA=True dresses the bubble with the exchange
         in the spin channel, chi0 (1 + J(q) chi0)^-1 in the usual sign
         convention (chi0 (1 - J(q) chi0)^-1 in the one of this library,
-        whose static response is negative), arXiv:2503.13831. For the
+        whose static response is negative), arXiv:2503.13831, on the k-mesh
+        of the loop unless another nk is given. For the
         Hartree-Fock one RPA=True is the pair-basis ladder, as for any
         Hamiltonian."""
         from . import gpu
@@ -547,6 +548,9 @@ class SpinonHamiltonian(Hamiltonian):
         if not local or (RPA and spinchi._use_pair_basis(self)):
             return super().get_spinchi_full(RPA=RPA, **kwargs)
         V = spinchi._full_spin_U(self) if RPA else None
+        if V is not None and getattr(self, "site_spin_vertex", False):
+            from .chitk.channelchi import default_loop_mesh_kwargs
+            kwargs = default_loop_mesh_kwargs(self, kwargs) # mesh of the loop
         return localspinchi.spin_chi(self, V=V, **kwargs)
 
     def get_rpa_stiffness(self, q, **kwargs):
@@ -559,13 +563,16 @@ class SpinonHamiltonian(Hamiltonian):
         reciprocal lattice vectors of the cell), and a negative value
         means that the liquid is unstable there. This is the stiffness of
         arXiv:2503.13831 up to the factor -J(q). nk, delta and T are those
-        of the bubble (chitk.localspinchi.static_kernel_eigenvalues)."""
+        of the bubble (chitk.localspinchi.static_kernel_eigenvalues); nk is
+        by default the k-mesh of the loop, and another nk is kept."""
         if not getattr(self, "site_spin_vertex", False):
             raise ValueError("get_rpa_stiffness needs a spinon mean field "
                     "converged with decoupling='bond', whose spin response "
                     "is dressed in the spin channel; this Hamiltonian is "
                     "not one")
         from .chitk import localspinchi, spinchi
+        from .chitk.channelchi import default_loop_mesh_kwargs
+        kwargs = default_loop_mesh_kwargs(self, kwargs) # mesh of the loop
         ev = localspinchi.static_kernel_eigenvalues(self,
                 spinchi._full_spin_U(self), q, **kwargs)
         return ev[0].real

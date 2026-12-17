@@ -263,7 +263,9 @@ class KondoLatticeHamiltonian(Hamiltonian):
         Call it on the Hamiltonian returned by get_mean_field_hamiltonian.
         Returns (energies, dIdV), plus the cc, ff and interference parts
         with return_parts=True; see kondotk.cotunneling.cotunneling_didv
-        for the keywords (tc, tf, J, nk, delta, T, site)."""
+        for the keywords (tc, tf, J, nk, delta, T, site). nk and T are by
+        default the k-mesh and the temperature of the loop; another nk,
+        such as a finer mesh, is read as given."""
         from .kondotk import cotunneling
         return cotunneling.cotunneling_didv(self, **kwargs)
 
