@@ -10,14 +10,9 @@ def _center_th(g):
     g.shift(g.r[2])
     return 6
 
-def _center_tri(g):
-    """Centered on the cell, with the three-fold potential"""
-    g.center()
-    return 3
-
 # mode -> function that places the origin and returns the order n of the
 # commensurate potential
-_modes = {"th": _center_th, "tri": _center_tri}
+_modes = {"th": _center_th}
 
 
 def decorated_triangular(t1=1.0,t2=1.0,mode="th",**kwargs):
