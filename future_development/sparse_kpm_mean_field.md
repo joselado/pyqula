@@ -1166,8 +1166,9 @@ state, mix=0.2 and `tol=1e-5`, the iterations and the recursions of the loop:
 | 16/66 | 400 | 33, 36 | 33, 35 | 33, 66 |
 | 16/66 | 800 | cycles, 17.99 electrons after 1000 | 5, 7 | 5, 9 |
 
-Every converged loop holds 16.5 and 16 electrons to 4e-6. The first order costs nothing
-measurable, and the second recursion doubles the cost. But the first order alone fails
+Every converged loop holds 16.5 and 16 electrons to 4e-6. The first order costs at most
+a tenth of a recursion (see the timing at 9922 states below), and the second recursion
+doubles the cost. But the first order alone fails
 when the Hamiltonian moves by more than the kernel width between two iterations, since
 the shift is then cut at the width. A 6-site ring with V1=0.5 and 2.5 electrons, 1.5 of
 them in its twofold level, started from a zero mean field, shows it. At 800 polynomials
@@ -1206,6 +1207,15 @@ with a sublattice imbalance of 0.5, V1=0.5, nk=6) the energy and the Fermi level
 same to the last digit at T=1e-7 and T=0.05, in 68 iterations and now 73 recursions.
 The square-lattice metal of "The same rule at a temperature" (`mf="ferro"`, U=0.5) gives
 the same energy to 2e-9 at T=1e-7 and 8e-9 at T=0.05.
+
+On a sparse island of 9922 states (`islands.get_geometry(name="honeycomb", n=41,
+nedges=6)`, V1=0.5, filling 0.3, from a zero mean field, D22 at four threads) a
+recursion with the derivative took 28 to 32 s and one without it 28 s. Five iterations
+took 346 s and 7 recursions before, and 553 s and 9 recursions now, since the first
+iterations from a zero field move by more than the kernel width, plus 67 s for the one
+diagonalization of the readout, with a peak memory of 1.9 GB against 0.4 GB before. So
+below `limits.densedimension` the readout costs about two recursions at the largest
+size, and its dense matrix sets the memory of the run.
 
 After a first order that was not cut at the kernel width the charge is held exactly, to
 first order, so the second recursion follows only a cut step, and the noise of the trace
@@ -1323,6 +1333,9 @@ electron more, the Fermi level at the bottom of the upper band:
 | metal, clean or with disorder | 3456 | 200 | more than 256, not built | | | | 7 to 13 s | 1.5 s |
 | metal with disorder | 6144 | 800 | 255 | 7.3 | 2.9e-3 | 4e-16 | 85 s | 10 s |
 | insulator | 6144 | 200 | 12 | 29 | 0 | 4e-15 | 22 s | 11 s |
+| metal, clean or with disorder | 21600 | 200 | more than 256, not built | | | | 0.02 s | |
+| insulator, half an electron more | 21600 | 200 | more than 256, not built | | | | 162 s | |
+| insulator | 21600 | 200 | 0, the gap is wider than the window | 28.9 | 0 | | 546 s | |
 
 The Fermi level of the window is the exact one to rounding in every case it closes. The
 estimate of the tails is of the order of the distance from a whole number, 0.8 to 40
@@ -1341,7 +1354,12 @@ polynomials, so its window grows with the size, and four times fewer at 800. The
 of states of the moments says beforehand when the window would need more than 256 levels
 at a k-point (`_WINDOW_MAX_LEVELS`). Then nothing is diagonalized, and the Hamiltonian
 stays at the Fermi level of the KPM count, as before; at 21600 states this was decided in
-0.01 s.
+0.02 s for the metals. The insulator with half an electron more at 21600 states passed
+that prediction, since its density of states is low near the edge of the band, and was
+refused only after 162 s of partial diagonalizations, against 1122 s for the trace of its
+expansion alone. The insulator at 21600 states closed with no level in a window of 29
+kernel widths, so its zero stays, which holds the charge, but the partial
+diagonalization in the middle of the gap took 546 s, against 422 s for the trace.
 
 The charge that the density matrix of the returned Hamiltonian holds:
 
