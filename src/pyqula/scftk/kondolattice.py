@@ -1151,12 +1151,19 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         h, A, nfocc = evaluate(V, lam, mu)
         diff = residual(V, A, nfocc)
         if diff < maxerror: # one more step, the linear one, as it was
-            V, lam = linear(V, lam, A, nfocc)
-            lam, mu, miss = multipliers(V, lam, mu)
-            h, A, nfocc = evaluate(V, lam, mu)
-            err = residual(V, A, nfocc)
-            return pack(h, V, lam, mu, nfocc, miss < maxerror
-                    and err < maxerror, ite, err, miss)
+            Vl, laml = linear(V, lam, A, nfocc)
+            laml, mul, missl = multipliers(Vl, laml, mu)
+            hl, Al, nfoccl = evaluate(Vl, laml, mul)
+            err = residual(Vl, Al, nfoccl)
+            held = missl < maxerror and err < maxerror
+            if held or (maxiter is not None and ite >= maxiter):
+                return pack(hl, Vl, laml, mul, nfoccl, held, ite, err, missl)
+            # Along a slow mode of the linear map this step can leave the
+            # tol that the accelerated step had reached: on a 2-site chain
+            # (J=1.5, onsite +-0.3, nk=100, tol=1e-6) it went from 9.7e-7
+            # to 1.08e-6, while the accelerated steps from the same point
+            # reach 6.4e-8 and 7.6e-10. So the loop goes on from the
+            # accepted point instead of stopping unconverged
         V, lam = update(V, lam, A, nfocc)
         # without the multipliers that hold the number there is no state
         # to iterate on
