@@ -49,6 +49,10 @@ already reached once.
   optimizations, each case stated with its inputs. 95 of 96 findings confirmed by a second
   agent, one already recorded. The 25 wrong numbers are repaired; its "Repairs" lists the
   changes users will see and what is left open. The optimizations are timed in its tables.
+- [`bug_audit_13.md`](bug_audit_13.md): the eigensolver layer, read on 18 December 2026
+  (`algebra.py`, `algebratk/krylov.py`, `dacp.py`, `chebfilter.py`, `htk/eigenvectors.py`
+  and the call sites of `partial_eigh`). 17 findings, 16 repaired the same day, among them
+  seven wrong numbers; read its user-visible changes. Open: entry 31 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

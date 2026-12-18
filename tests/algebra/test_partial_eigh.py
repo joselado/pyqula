@@ -159,6 +159,47 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
         assert np.allclose(e, ref, atol=1e-10, rtol=0.)
 
 
+def test_a_real_matrix_gets_real_orthonormal_vectors():
+    """The eigenvectors of a real symmetric matrix come back real and
+    orthonormal. The honeycomb 6x6 supercell at Gamma has a level of 15
+    copies at -1. With the shift on it up to rounding, as a shift taken
+    from a computed spectrum is, the levels far from the shift lose
+    precision and their copies come back split by more than 1e-10 of |m|.
+    The real vectors were made level by level with that threshold, so each
+    copy was made real alone and two copies could give the same vector: the
+    overlap matrix was 0.35 away from the identity. The levels are those of
+    the complex matrix"""
+    g = geometry.honeycomb_lattice().get_supercell(6)
+    h = g.get_hamiltonian(has_spin=False)
+    m = csc_matrix(csc_matrix(h.get_hk_gen()([0., 0., 0.])).real)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # the check may not converge here
+        for (sigma, k) in [(-1.0000000000000009, 42),
+                           (-0.9999999999999998, 51)]:
+            (e, v) = algebra.partial_eigh(m, k, sigma=sigma, which="above")
+            ec = algebra.partial_eigh(m.astype(complex), k, sigma=sigma,
+                                      which="above",
+                                      return_eigenvectors=False)
+            assert not np.iscomplexobj(v)
+            assert np.allclose(v.T @ v, np.identity(k), atol=1e-9)
+            assert np.allclose(e, ec, atol=1e-6)
+
+
+def test_the_block_solver_with_the_shift_on_a_level_returns_levels():
+    """The honeycomb 3x3 supercell at Gamma has four states at zero, the
+    folded Dirac points, and the next levels at +-sqrt(3). The 8 states
+    nearest to zero are the four zeros and four states at distance sqrt(3),
+    whatever the sign that the tie takes. The block solver, whose basis is
+    the whole space here, locked its pairs with no residual test and
+    returned -0.151, which is not a level"""
+    g = geometry.honeycomb_lattice().get_supercell(3)
+    h = g.get_hamiltonian(has_spin=False)
+    (k, e) = h.get_bands(num_bands=8, solver="block", kpath=[[0., 0., 0.]],
+                         write=False)
+    ref = [0.]*4 + [np.sqrt(3.)]*4
+    assert np.allclose(np.sort(np.abs(e)), ref, atol=1e-8)
+
+
 def test_eigs_returns_the_nearest_levels_with_a_loss():
     """The non-Hermitian eigs with the same settings: a honeycomb supercell
     with a uniform loss, where eigs at tol=1e-8 missed copies"""

@@ -167,7 +167,12 @@ accelerate = False
 def eigh(m):
     """Wrapper for linalg"""
     m = todense(m)
-    if np.max(np.abs(m.imag))<error: m = m.real # real matrix
+    # the real driver only for a matrix that is exactly real, as _real_stack
+    # of htk/eigenvectors.py does on a k-mesh. With a threshold on the
+    # imaginary part (it was 1e-7, absolute) a small exchange along y or a
+    # small Haldane term was dropped, the level it splits stayed degenerate
+    # and its states came out real, with <sy> = 0 (bug_audit_13.md, A2)
+    if not np.any(m.imag): m = m.real # real matrix
     if not accelerate: return dlg.eigh(m)
     # check if doing slices helps
     n = m.shape[0] # size of the matrix
@@ -188,7 +193,7 @@ def eigh(m):
         return (es,vs) # return the eigenvaleus and eigenvectors
 
     else:
-      if np.max(np.abs(m.imag))<error: # assume real
+      if not np.any(m.imag): # real
           return dlg.eigh(m.real) # diagonalize real matrix
       else: return dlg.eigh(m) # diagonalize complex matrix
 
@@ -196,7 +201,7 @@ def eigh(m):
 def eigvalsh(m):
     """Wrapper for linalg"""
     m = todense(m) # turn the matrix dense
-    if np.max(np.abs(m.imag))<error: m = m.real # real matrix
+    if not np.any(m.imag): m = m.real # exactly real only, see eigh
     if not accelerate: return dlg.eigvalsh(m)
     # check if doing slices helps
     n = m.shape[0] # size of the matrix
@@ -210,7 +215,7 @@ def eigvalsh(m):
         return es
 
     else:
-      if np.max(np.abs(m.imag))<error: # assume real
+      if not np.any(m.imag): # real
           return dlg.eigvalsh(m.real) # diagonalize real matrix
       else: return dlg.eigvalsh(m) # diagonalize complex matrix
 
@@ -249,8 +254,9 @@ def arpack_eigh(m,k=6,return_eigenvectors=True,v0=None,**kwargs):
     of partial_eigh, which sets its tolerance and the size of its Krylov
     space so that degenerate levels come back whole: call that instead."""
     if v0 is None: v0 = np.random.RandomState(0).randn(m.shape[0])
-    if not return_eigenvectors:
-        return slg.eigsh(m,k=k,v0=v0,return_eigenvectors=False,**kwargs)
+    if not return_eigenvectors: # ARPACK's own order is not ascending
+        return np.sort(slg.eigsh(m,k=k,v0=v0,return_eigenvectors=False,
+            **kwargs))
     es,vs = slg.eigsh(m,k=k,v0=v0,**kwargs)
     return rayleigh_ritz(m,vs)
 
@@ -325,22 +331,24 @@ def smalleig(m,numw=10,evecs=False,e0=0.,solver=None):
 
 
 
-def spectral_gap(m,numw=10,**kwargs):
+def spectral_gap(m,numw=10,e0=0.,**kwargs):
     """
-    Compute the spectral gap
+    The spectral gap around the energy e0: the distance between the nearest
+    level below e0 and the nearest one above it
     """
-    es = smalleig(m,numw=numw,evecs=False,**kwargs)
-    ev = es[es<0.]
-    ec = es[es>0.]
+    es = smalleig(m,numw=numw,evecs=False,e0=e0,**kwargs)
+    ev = es[es<e0]
+    ec = es[es>e0]
     if len(ev)==0 or len(ec)==0:
-        # the window held states of a single sign, so widen it; this used
+        # the window held states of a single side, so widen it; this used
         # to call gap(), a name that does not exist, and to ask smalleig
         # for a hardcoded 10 eigenvalues, so neither half could work
-        if numw<100: return spectral_gap(m,numw=2*numw,**kwargs)
+        if numw<100: return spectral_gap(m,numw=2*numw,e0=e0,**kwargs)
         else:
-            raise ValueError("no spectral gap was found around zero after "
-                    "enlarging the number of computed eigenvalues to 100")
-    g = np.min(np.abs(ev))+np.min(ec) # gap
+            raise ValueError("no spectral gap was found around e0="+str(e0)
+                    +" after enlarging the number of computed eigenvalues "
+                    "to 100")
+    g = np.min(ec)-np.max(ev) # gap
     return g # return gap
 
 
@@ -417,7 +425,7 @@ def is_zero(m):
 
 def bmat(M):
     from scipy.sparse import bmat
-    if len(M)==1: 
+    if len(M)==1 and len(M[0])==1: # a single block
         return todense(M[0][0])
     else: return todense(bmat(M))
 

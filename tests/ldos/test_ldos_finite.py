@@ -1,7 +1,10 @@
 """ldos.ldos_finite, the local DOS of an open chain of n cells built from
-the eigenstates near the Fermi energy, against a direct diagonalization of
-the same finite chain. It used to raise a size mismatch for every n>1, and
-it weighted each state with |psi| instead of |psi|^2."""
+the eigenstates nearest to the energy asked for, against a direct
+diagonalization of the same finite chain. It used to raise a size mismatch
+for every n>1, and it weighted each state with |psi| instead of |psi|^2. It
+also took the states nearest to zero whatever the energy, so away from zero
+the LDOS was the tail of states that are not at that energy: the test is at
+e=1, where the two sets of states differ."""
 import numpy as np
 import pytest
 
@@ -15,7 +18,7 @@ def _direct(h, n, nwf, e, delta):
     g.set_finite()
     hf = g.get_hamiltonian(has_spin=h.has_spin)
     (es, ws) = np.linalg.eigh(algebra.todense(hf.intra))
-    ind = np.argsort(np.abs(es))[0:nwf] # the states closest to zero
+    ind = np.argsort(np.abs(es - e))[0:nwf] # the states closest to e
     d = np.zeros(len(es))
     for j in ind:
         d += np.abs(ws[:, j])**2/(1. + ((es[j] - e)/delta)**2)
@@ -26,7 +29,7 @@ def _direct(h, n, nwf, e, delta):
 @pytest.mark.parametrize("has_spin", [True])
 def test_agrees_with_direct_diagonalization(has_spin):
     h = geometry.chain().get_hamiltonian(has_spin=has_spin)
-    n, e, delta = 10, 0.1, 0.3
+    n, e, delta = 10, 1.0, 0.3
     nwf = 4 if not has_spin else 8 # spin doubles every level
     d0 = ldos.ldos_finite(h, e=e, n=n, nwf=nwf, delta=delta, write=False)
     d1 = _direct(h, n, nwf, e, delta)

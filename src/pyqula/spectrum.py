@@ -28,6 +28,25 @@ from .fermisurfacetk.singlefs import fermi_surface
 from .bandstructure import braket_wAw
 
 
+def _states_by_side(m,nindex):
+  """The eigenpairs of the sparse m nearest to zero, enough of them to
+  hold the bands nindex counted from zero on each side (1 is the first one
+  above, -1 the first one below). The states nearest to zero do not split
+  evenly between the two sides, at a level on zero or in a metal, so the
+  request is doubled until each side asked for has its bands"""
+  from scipy.sparse import csc_matrix
+  m = csc_matrix(m) ; n = m.shape[0]
+  nabove = max([i for i in nindex if i>0],default=0)
+  nbelow = max([-i for i in nindex if i<0],default=0)
+  kk = 2*max(nabove,nbelow,1)
+  while True:
+      if kk>=n-1: evals,waves = algebra.eigh(m) # every state
+      else: evals,waves = algebra.partial_eigh(m,kk,sigma=0.0)
+      if kk>=n-1 or (np.sum(evals>0.0)>=nabove
+              and np.sum(evals<=0.0)>=nbelow): return evals,waves
+      kk = 2*kk
+
+
 def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
                nk=50,nsuper=1,reciprocal=True,
                operator=None,k0=[0.,0.],write=None):
@@ -56,8 +75,7 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
     es_batch,ws_batch = peigh(hks) # batched numba eigh
   for ik,(x,y) in enumerate(xys):
       if not h.is_sparse: evals,waves = es_batch[ik],ws_batch[ik] # eigenvalues
-      else: evals,waves = algebra.partial_eigh(hk_gen(ks[ik]),
-              max(np.abs(nindex))*2,sigma=0.0) # orthonormal, whole levels
+      else: evals,waves = _states_by_side(hk_gen(ks[ik]),nindex)
       # a degenerate level in the basis the operators fix, as get_bands
       # does, so that the values do not depend on the basis of eigh
       waves = degenerate.resolve(operator,evals,waves,k=ks[ik])
@@ -318,11 +336,21 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
           fermi=fermi),hk) # the states below fermi, as the diagonalization
     else: # conventional diagonalization
       if nbands is None: vv = algebra.eigvalsh(hk) # diagonalize k hamiltonian
-      else: 
-          vv = algebra.partial_eigh(hk,min(4*nbands,hk.shape[0]),sigma=0.0,
-                  return_eigenvectors=False)
-          vv = -np.sort(-(vv[vv<fermi])) # negative eigenvalues
-          vv = vv[0:nbands] # get the negative eigenvlaues closest to EF
+      else:
+          # the nbands states just below the Fermi energy, from the states
+          # nearest to it. They used to be the 4*nbands states nearest to
+          # zero, which for a Fermi energy away from zero hold too few of
+          # the states below it, or none; the request is now around the
+          # Fermi energy, and doubled until it holds them
+          kk = 4*nbands
+          while True:
+              if kk>=hk.shape[0]-1: vv = algebra.eigvalsh(hk) # every state
+              else: vv = algebra.partial_eigh(hk,kk,sigma=fermi,
+                      return_eigenvectors=False)
+              vv = -np.sort(-(vv[vv<fermi])) # below, the highest first
+              if len(vv)>=nbands or kk>=hk.shape[0]-1: break
+              kk = 2*kk
+          vv = vv[0:nbands] # the ones closest to the Fermi energy
       return eh_energy(np.sum(vv[vv<fermi]),hk) # sum energies below fermi energy
   # compute energy using different modes
   if mode in ("mesh","random") and kp is None: # the k-points of the mean

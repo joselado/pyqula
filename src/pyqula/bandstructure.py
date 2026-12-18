@@ -295,13 +295,16 @@ def lowest_bands(h,nkpoints=100,nbands=10,operator = None,
               "num_bands=...) instead")
     if h.dimensionality==1:
       hkgen = h.get_hk_gen() # get generator
+      # a name, a matrix or an Operator, as get_bands takes them; the raw
+      # argument went to braket_wAw, which takes a matrix only
+      operator = h.get_operator(operator)
       for (jk,ik) in enumerate(k):
         hk = hkgen(ik) # get hamiltonians
         eig,eigvec = algebra.partial_eigh(hk,nbands,sigma=0.0)
         eigvec = eigvec.transpose() # tranpose the matrix
         if info:  print("Done",ik,end="\r")
         for (e,v) in zip(eig,eigvec): # loop over eigenvectors
-          rows.append([jk,e,braket_wAw(v,operator)])
+          rows.append([jk,e,operator.braket(v,k=ik).real])
   return _write_band_rows(rows,write)
 
 

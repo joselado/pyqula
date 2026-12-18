@@ -90,6 +90,14 @@ def add_hopping_dict(hop1i,hop2i):
         if key2 not in keys: keys.append(key2) # store
     for key in keys:
         m = 0 # initialize
+        if key in hop1 and key in hop2:
+            # numpy broadcasts a 1x1 matrix into every entry of a larger
+            # one, so two Hilbert spaces would add with no error
+            s1,s2 = np.shape(hop1[key]),np.shape(hop2[key])
+            if s1!=s2:
+                raise ValueError("the sum of two sets of hoppings needs "
+                        "matrices of the same shape, got "+str(s1)+" and "
+                        +str(s2)+" in the cell "+str(key))
         if key in hop1: 
             m = (m + hop1[key]).copy()
         if key in hop2: 

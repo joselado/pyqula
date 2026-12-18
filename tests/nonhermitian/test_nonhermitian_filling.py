@@ -38,3 +38,12 @@ def test_set_filling_cuts_the_real_parts_of_the_spectrum():
         assert abs((es[n-1] + es[n])/2.) < 1e-10, (filling, es)
         # and the mean field's own Fermi search agrees
         assert abs(h.get_fermi4filling(filling, nk=1)) < 1e-10
+
+
+def test_get_eigenvectors_refuses_a_non_hermitian_hamiltonian():
+    """A Hermitian solver reads one triangle of H, so the states it gave
+    for the non-reciprocal chain were those of the symmetric chain with the
+    hopping 1.4, with a residual of 0.4"""
+    import pytest
+    with pytest.raises(ValueError):
+        _chain().get_eigenvectors()

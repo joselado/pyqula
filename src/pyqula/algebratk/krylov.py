@@ -488,6 +488,11 @@ block_tol = 1e-10 # residual |m x - e x| of a locked pair, relative to |m|
 block_maxrestart = 2000
 block_maxprobe = 50
 block_seed = 0 # of the random start block and the vectors added later
+# residual |m v - e v| of a returned state, relative to |m|, above which the
+# block solver raises. With the shift on a level of many copies ARPACK and
+# this solver leave up to 2e-4 with the levels right to 1e-8, and the values
+# that are not levels had 7e-2 and more
+block_reject = 1e-3
 
 
 def _orth2(W,bases,drop=1e-10):
@@ -1125,9 +1130,22 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
                     +str(sigma)+"; a complex shift goes to krylov.eigs")
         sigma = float(np.real(sigma))
     scale = _scale(m)
+    if m.count_nonzero()==0:
+        # a zero matrix: every state is at zero, and any orthonormal
+        # vectors are its states. Its norm gives no scale for the move of
+        # the shift, and ARPACK and the block solver raised
+        es = np.zeros(k)
+        vs = np.eye(n,k,dtype=np.result_type(m.dtype,float))
+        return (es,vs) if return_eigenvectors else es
     if v0 is None: v0 = np.random.RandomState(0).randn(n)
     sigma0 = sigma # as given, for the messages
-    if solver=="dense" or k>=n-1: # every state
+    # the basis of the block solver has max(4k,k+4 block_size) vectors. When
+    # that is the whole space the dense diagonalization is cheaper, and the
+    # block solver locked every pair there with no residual test: with the
+    # shift on a degenerate level it returned levels that do not exist, with
+    # a residual of order one (bug_audit_13.md, B2)
+    whole = solver=="block" and max(4*k,k+4*block_size)>=n
+    if solver=="dense" or k>=n-1 or whole: # every state
         # the shift moved as for a factorization, so that a level on it is
         # selected the same way by every solver
         es,vs = _dense(m,k,sel,sigma)
@@ -1153,10 +1171,12 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
         es,vs = _select(es,vs,k,sel,sigma,scale)
         return (es,vs) if return_eigenvectors else es
     real = not np.iscomplexobj(m.data)
+    mreal = m # as given, for the real vectors
     if real and real_as_complex: m = m.astype(np.complex128)
     def give(es,vs): # real vectors for a real matrix
         if not return_eigenvectors: return es
-        if real and real_as_complex: vs = _real_vectors(es,vs,scale)
+        if real and real_as_complex:
+            es,vs = _real_vectors(mreal,es,vs,k,sel,sigma,scale)
         return es,vs
     lu = _factorization(m,sel,sigma,scale) if sel.shift else None
     # the selection and the check use the shift the factorization was made
@@ -1165,6 +1185,19 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
     if solver=="block": # its probe is the completeness check
         es,vs = _block(m,k,sel,sigma,v0=v0,lu=lu,check=check)
         es,vs = _select(es,vs,k,sel,sigma,scale)
+        # the pairs are locked on the residual of the shift-invert operator.
+        # With the shift on a level of many copies a state far from it can
+        # be locked before it is a state of m, and the last Rayleigh-Ritz
+        # then gives a value between two levels (bug_audit_13.md, B2)
+        res = float(np.max(np.linalg.norm(m@vs-vs*es[None,:],axis=0)))
+        if res>block_reject*scale:
+            raise PartialDiagonalizationError("the block solver returned a "
+                    "state with a residual |m v - e v| of "+str(res)+", above "
+                    +str(block_reject)+" of |m|, for "+which
+                    +(", sigma="+str(sigma0) if sel.shift else "")+", k="
+                    +str(k)+". This happens with the shift on a level of "
+                    "many copies, where the solves lose precision; "
+                    "solver='arpack' or solver='dense' gives the states")
         return give(es,vs)
     def solve(kk):
         """ARPACK for kk states, or every state when kk is too many for it.
@@ -1209,21 +1242,30 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
     return give(es,vs)
 
 
-def _real_vectors(es,vs,scale):
-    """Real orthonormal eigenvectors of a real symmetric matrix from the
-    complex ones vs of the ascending levels es. The real and imaginary parts
-    of an eigenvector of a real matrix are eigenvectors of the same level,
-    so for each group of levels within 1e-10 of |m| the leading directions
-    of their real and imaginary parts span it"""
-    out = np.zeros(vs.shape,dtype=float)
-    i = 0
-    while i<len(es):
-        j = i+1
-        while j<len(es) and es[j]-es[j-1]<=1e-10*scale: j += 1
-        W = np.hstack([vs[:,i:j].real,vs[:,i:j].imag])
-        out[:,i:j] = np.linalg.svd(W,full_matrices=False)[0][:,:j-i]
-        i = j
-    return out
+def _real_vectors(m,es,vs,k,sel,sigma,scale):
+    """The k wanted eigenpairs of the real symmetric m with real
+    orthonormal eigenvectors, from the complex orthonormal ones vs.
+
+    The real and imaginary parts of an eigenvector of a real matrix are
+    eigenvectors of the same level, so their span is invariant under m. With
+    P the projector on the span of vs, the squared singular values of
+    [Re vs, Im vs] are the eigenvalues of Re P, which commutes with m. They
+    come in pairs (1+c)/2 and (1-c)/2, so at least as many as the vectors
+    are above 1/2, and each of those directions is known as well as vs is.
+    The directions above 0.5 (in the singular value) therefore span an
+    invariant space that holds the states wanted, and a Rayleigh-Ritz in it
+    gives them. It can hold more copies of the level that k cuts than vs
+    did, so the k wanted are selected again."""
+    # the vectors used to be made level by level, a level being the energies
+    # within 1e-10 of |m| of each other. The copies of one level that came
+    # back split by more than that were then made real one by one, and two
+    # of them could give the same vector (bug_audit_13.md, B1)
+    W = np.hstack([vs.real,vs.imag])
+    U,s,_ = np.linalg.svd(W,full_matrices=False)
+    U = U[:,s>0.5]
+    T = U.T@(m@U)
+    es,Y = dlg.eigh((T+T.T)/2.)
+    return _select(es,U@Y,k,sel,sigma,scale)
 
 
 def eigs(m,k,sigma=None,which="LM",return_eigenvectors=True):

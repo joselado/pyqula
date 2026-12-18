@@ -265,6 +265,15 @@ def solve(m,k,sel,sigma):
     if not rmax>0.:
         raise krylov.PartialDiagonalizationError("there are no states "+name
                 +" the shift sigma="+str(sigma))
+    if sel.shift:
+        # a shift outside the interval of the spectrum orders the states as
+        # the nearer end of the interval does. The window, its resolution
+        # and its widening are measured from the shift, so from far outside
+        # they saw nothing: the target was a sliver at the edge, with a
+        # filter of very high degree (bug_audit_13.md, M1). partial_eigh
+        # selects with the shift as given
+        sigma = float(min(max(sigma,a),b))
+        rmax = krylov._cheb_rmax(name,sigma,a,b)
     def dense():
         if n>algebra.maxsize:
             raise krylov.PartialDiagonalizationError("the "+str(k)+" states "

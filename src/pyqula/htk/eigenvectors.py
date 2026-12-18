@@ -73,7 +73,17 @@ def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
   With numw only the numw states nearest energy, from the given solver of
   algebra.partial_eigh"""
   from scipy.sparse import csc_matrix as csc
+  if getattr(h,"non_hermitian",False): # a Hermitian solver reads one
+    # triangle of H
+    raise ValueError("get_eigenvectors diagonalizes a Hermitian H(k); a "
+            "non-Hermitian Hamiltonian needs its left and right states, "
+            "densitymatrix.biorthogonal_eigenstates, or h.get_bands() for "
+            "its complex bands")
   if numw is not None: sparse = True
+  if sparse and numw is None:
+    raise ValueError("the sparse diagonalization of get_eigenvectors needs "
+            "numw, the number of states nearest to energy; got sparse=True "
+            "with numw=None")
   if h.dimensionality==0:
     if not sparse: vv = algebra.eigh(h.intra)
     if sparse: vv = algebra.partial_eigh(csc(h.intra),numw,sigma=energy,
@@ -219,6 +229,7 @@ def parallel_diagonalization(hks,eigh_prec="double"):
     again on a consumer card, at ~1e-6 relative eigenvalue error, which is
     fine for a density of states or a band structure and not for anything
     differencing eigenvectors. The CPU kernel is double precision only"""
+    if isinstance(hks,(list,tuple)): hks = np.asarray(hks) # of matrices
     if _on_gpu(hks):
         from .eigenvectorsjax import peigh_gpu
         return peigh_gpu(hks,prec=eigh_prec)
@@ -298,6 +309,7 @@ def peigvalsh(hks,eigh_prec="double"):
     """Eigenvalues of many matrices at once, the eigenvector-free
     counterpart of parallel_diagonalization -- see there for the backend
     and precision"""
+    if isinstance(hks,(list,tuple)): hks = np.asarray(hks) # of matrices
     if _on_gpu(hks):
         from .eigenvectorsjax import peigvalsh_gpu
         return peigvalsh_gpu(hks,prec=eigh_prec)
@@ -337,11 +349,11 @@ def bloch_on_gpu(f):
 def peigh_bloch(f,ks,eigh_prec="double"):
     """Eigenvalues and eigenvectors of the Bloch Hamiltonian f at every k
     in ks, as parallel_diagonalization returns them"""
+    if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
     data = bloch_on_gpu(f)
     if data is not None:
         from .eigenvectorsjax import peigh_bloch_gpu
         return peigh_bloch_gpu(data[0],data[1],ks,prec=eigh_prec)
-    if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
     chunks = bloch_chunks(f,ks)
     if len(chunks)<2: # the whole k-mesh in one piece
         return parallel_diagonalization(hk_matrix_batch(f,ks),
@@ -395,11 +407,11 @@ def peigvalsh_bloch_spin_blocks(f,ks,
 def peigvalsh_bloch(f,ks,eigh_prec="double"):
     """Eigenvalues of the Bloch Hamiltonian f at every k in ks, the
     eigenvector-free counterpart of peigh_bloch"""
+    if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
     data = bloch_on_gpu(f)
     if data is not None:
         from .eigenvectorsjax import peigvalsh_bloch_gpu
         return peigvalsh_bloch_gpu(data[0],data[1],ks,prec=eigh_prec)
-    if not hasattr(ks,"__len__"): ks = list(ks) # a generator of k-points
     chunks = bloch_chunks(f,ks)
     if len(chunks)<2: # the whole k-mesh in one piece
         return peigvalsh(hk_matrix_batch(f,ks),eigh_prec=eigh_prec)

@@ -355,7 +355,12 @@ decision of the maintainer.
   where the residuals |m x - e x| of the copies stopped at 1e-6, against a
   tolerance of 1.6e-9. On the honeycomb 9x9 and the triangular 6x6 with
   the onsite added as 0.1 and 0.2 it raised in some cases too, where ARPACK
-  did not. None of these is a wrong set: each one raised. A move of 1e-10
+  did not. None of these is a wrong set: each one raised. (The sweep of
+  18 December 2026 found wrong sets with no raise, all with 4k >= n, where
+  the basis is the whole space and every pair was locked with no residual
+  test. Such a call now goes to the dense path, and a returned state with
+  a residual above 1e-3 of |m| raises, `bug_audit_13.md`, B2.)
+  A move of 1e-10
   of |m| gave 0 failures of 216 runs, but a move of 1e-8 gave 19, so it is
   not only the conditioning, and the cause is not understood. This is a
   known limit of the opt-in solver, and one more reason why it is not the
@@ -591,6 +596,12 @@ opt-in, and ARPACK with the check stays the default.
    window, at most twice the average one.
 6. Orders adapted to the edge of the spectrum were tried and gave no gain.
    They were removed.
+7. Found on 18 December 2026 (`bug_audit_13.md`, M1). With the shift
+   outside the interval of the spectrum, the window, its resolution and its
+   widening were measured from the shift and saw nothing. Three states
+   nearest to a shift at -50, next to a level of 50 copies, took 2.5e8
+   products in the first round, against 4e4 as the lowest states. The shift
+   is now replaced by the nearer end of the interval inside the solver.
 
 ### Measurements
 
@@ -752,6 +763,10 @@ n=18, during the walk of `get_gap`. Three causes were found, each repaired.
   so this reached only a matrix of the user. So ARPACK and the block solver
   now take a real matrix as a complex one, and the real and imaginary parts
   of the vectors give real orthonormal eigenvectors again, level by level.
+  (Level by level failed when the copies of one level came back split by
+  more than its threshold of 1e-10 of |m|. Since 18 December 2026 the real
+  vectors come from one Rayleigh-Ritz in the real span of all the vectors,
+  `bug_audit_13.md`, B1.)
   On the real part of the spinless honeycomb 6x6, triangular 4x4 and
   square 6x6 supercells at Gamma, with the shift on each level of 4 or
   more copies, `nearest`, `below` and `above` and k from one less to one

@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from pyqula import geometry
 
@@ -31,3 +32,15 @@ def test_it_matches_the_hamiltonian_sum():
     (k1, e1) = h.get_bands(nk=30, write=False)
     (k2, e2) = ref.get_bands(nk=30, write=False)
     assert np.max(np.abs(np.sort(e1) - np.sort(e2))) < 1e-10
+
+
+def test_the_sum_of_two_hilbert_spaces_is_refused():
+    """The 1x1 cell of a spinless chain was broadcast by numpy into every
+    entry of the spinful matrix, the spin-flip ones included, with no error:
+    the bands of the sum were 0.44 and 2.03 at k=0.2, against 0.74 and 1.74
+    for twice the hopping with the exchange."""
+    g = geometry.chain()
+    h = g.get_hamiltonian(has_spin=True)
+    h.add_exchange([0., 0., 0.5])
+    with pytest.raises(ValueError):
+        g.get_hamiltonian(has_spin=False) + h

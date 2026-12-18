@@ -76,6 +76,22 @@ def test_one_side_and_edge_with_disorder():
     assert np.allclose(solve(m, k, which="lowest"), es[:k], atol=1e-11)
 
 
+def test_a_shift_below_the_spectrum_gives_the_lowest_states():
+    """The states nearest to a shift far below the spectrum are the lowest
+    ones, at the same cost. The window was measured from the shift, so its
+    widening saw nothing and the target stayed a sliver at the edge: on the
+    open chain of 600 sites, 2.5e5 products with the matrix against 4e3"""
+    m = sp.csc_matrix(sp.diags([np.ones(599)]*2, [1, -1]))
+    products = dacp._stats["products"]
+    low = solve(m, 5, which="lowest")
+    cost = dacp._stats["products"] - products
+    far = solve(m, 5, sigma=-40.)
+    assert np.allclose(far, low, atol=1e-11)
+    assert np.allclose(low, 2*np.cos(np.pi*np.arange(600, 595, -1)/601),
+                       atol=1e-11)
+    assert dacp._stats["products"] - products - cost <= 2 * cost
+
+
 def test_check_finds_a_removed_state(monkeypatch):
     """The first round loses one state of the target, from the states it
     returns and from its basis, as a copy that the block cannot hold is"""

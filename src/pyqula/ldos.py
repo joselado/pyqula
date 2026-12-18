@@ -826,7 +826,10 @@ def ldos_finite(h,e=0.0,n=10,nwf=4,delta=0.0001,write=None):
     m[i][i+1] = inter
     m[i+1][i] = interH
   m = bmat(m) # convert to matrix
-  (ene,wfs) = algebra.partial_eigh(m,nwf,sigma=0.0) # diagonalize
+  # the states nearest to the energy asked for: they used to be the ones
+  # nearest to zero, weighted at e, so away from zero the LDOS was the
+  # tail of states that are not at that energy
+  (ene,wfs) = algebra.partial_eigh(m,nwf,sigma=e) # diagonalize
   wfs = wfs.transpose() # transpose wavefunctions
   dos = (wfs[0].real)*0.0 # calculate dos
   for (ie,f) in zip(ene,wfs): # loop over waves

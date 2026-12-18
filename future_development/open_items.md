@@ -61,6 +61,14 @@ sums up what it repaired, decided and left.
     "Second repair pass, 14 December 2026". Finding 47 and the dead `getk` were done the
     same day, in "The mechanical items, 14 December 2026" of the same record.
 
+31. (no old number, 18 December 2026) What the thirteenth sweep left, `bug_audit_13.md`,
+    "Left open". The device route of the k-mesh diagonalization takes a complex k and
+    returns the bands at its real part, where the CPU route refuses (A4, for the GPU
+    work of entry 11). With the shift on a level of 4 or more copies the default solver
+    returns the right levels with vectors of a residual up to 1.9e-4 of |m|. The block
+    solver, which is opt-in, still raises with the shift on a level, and the scan after
+    its repair reached n=72 only. The smaller points have no caller inside the package.
+
 ## Performance
 
 3. (was item 6) The density-matrix contour of a 3D embedding still pays the simplex sum
