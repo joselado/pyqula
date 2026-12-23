@@ -74,7 +74,7 @@ import numpy as np
 
 from .. import algebra
 from ..temperaturetk.defaults import kubo_temperature
-from .chiAB import DEGENERATE_TOL, PAIR_TOL, _q_vector
+from .chiAB import _q_vector
 
 # entries of the matrix elements held at once, which bounds the memory of
 # the contraction to about 16 bytes times this
@@ -98,6 +98,8 @@ def is_spin_degenerate(h, tol=1e-10):
 def _require_normal_spinful(h):
     from .. import check
     check.require_spin(h, "the spin response of the local spin operators")
+    check.require_hermitian(h, "the spin response of the local spin "
+            "operators")
     if h.has_eh:
         raise NotImplementedError("the spin response of the local spin "
                 "operators is not implemented for a Hamiltonian with the "
@@ -129,12 +131,12 @@ def _pair_factors(e1, e2, T, delta):
 def _accumulate(out, X, fac, de, energies, delta, scale=1.):
     """Add to out[w] the contraction of the matrix elements X, of shape
     (...,M) with one entry of fac and de for each of the leading indices,
-    over the pairs whose factor is not negligible. A pair whose
-    factor is exactly zero (two states with the same occupation, or a
-    degenerate pair, whose factor i delta f'(e) vanishes at delta=0)
-    contributes nothing at any delta, so it is dropped also at delta=0,
-    where a frequency equal to its energy difference would otherwise give
-    0/0.
+    over the pairs whose factor is not negligible
+    (gridchi.contributing_pairs). Two states with the same occupation have
+    a factor that is exactly zero and are dropped also at delta=0, where a
+    frequency equal to their energy difference would otherwise give 0/0. A
+    degenerate pair keeps the static term f'(e) at delta=0, at the energy
+    zero only (gridchi.lindhard_terms).
 
     With few operators, M^2 up to a few times the number of energies, the
     products X_i X_j^* of every pair are formed once and every energy
@@ -143,8 +145,8 @@ def _accumulate(out, X, fac, de, energies, delta, scale=1.):
     2 ms per k-point for 200 energies on a cell of one site. With many
     operators that array would be the large one, and each energy is one
     matrix product of the pairs instead."""
-    # as the kernels of chitk.chiAB, plus the pairs of zero factor
-    keep = (np.abs(fac) >= PAIR_TOL*delta) & (fac != 0)
+    from .gridchi import contributing_pairs, lindhard_terms
+    keep = contributing_pairs(fac, delta)
     if not np.any(keep): return
     Xs = X[keep] # (pairs, M)
     Xc = Xs.conj()
@@ -154,13 +156,14 @@ def _accumulate(out, X, fac, de, energies, delta, scale=1.):
         step = max(1, _CHUNK_ENTRIES//max(nw, m*m))
         for p in range(0, len(f), step):
             sl = slice(p, p + step)
-            D = f[sl, None]/(d[sl, None] - energies[None, :] + 1j*delta)
+            D = lindhard_terms(f[sl, None], d[sl, None], energies[None, :],
+                               delta)
             Y = (Xs[sl, :, None]*Xc[sl, None, :]).reshape(-1, m*m)
             out += (D.T@Y).reshape(nw, m, m)
         return
     XT = Xs.T
     for w in range(nw):
-        out[w] += (XT*(f/(d - energies[w] + 1j*delta)))@Xc
+        out[w] += (XT*lindhard_terms(f, d, energies[w], delta))@Xc
 
 
 def _pair_chunks(nk, n1, entries):
@@ -588,9 +591,11 @@ def bare_spin_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
     formula and for the faster routes of a Hamiltonian that does not mix
     the two spins. With delta=0 the bubble is evaluated on the real axis:
     a pair of zero factor (two states with the same occupation) is left
-    out, so an energy equal to its energy difference is finite, and an
-    energy equal to the difference of a pair that does contribute is a
-    pole, where the result is not finite.
+    out, so an energy equal to its energy difference is finite, a
+    degenerate pair gives its static term f'(e) at zero energy and nothing
+    at any other, the limit delta -> 0, and an energy equal to the
+    difference of a pair that does contribute is a pole, where the result
+    is not finite.
 
     sites restricts the response to the spin operators of those sites (a
     list of site indices, in that order): one 3M x 3M matrix per energy

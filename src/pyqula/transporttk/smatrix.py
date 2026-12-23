@@ -128,7 +128,12 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
         ht = ht.with_delta(delta) # rebind it, see the docstring above
     delta = ht.delta # the heterostructure's own delta
     delta_lead = delta # delta for the leads and the unitarity check
-    if delta_lead>delta_smatrix: delta_lead = delta_smatrix # small delta is critical!
+    # small delta is critical! But a lead whose selfenergy is an integral
+    # over k (the 2D lead of a 1D to 2D junction) has no decimation that
+    # goes to the real axis, its integrand has poles as narrow as the
+    # broadening, so it takes the delta of the junction, as landauer does
+    integrated_lead = getattr(ht,"integrated_lead",False)
+    if not integrated_lead: delta_lead = min(delta_lead,delta_smatrix)
     smatrix = [[None,None],[None,None]] # smatrix in list form
     # get the selfenergies, using the same coupling as the lead
     (selfl,selfr,delta_lead) = _lead_selfenergies(ht,energy,delta_lead,delta)
@@ -155,7 +160,12 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     smatrix[1][1] = -iden22 + 1j*sqgr@g22@sqgr # matrix
     if check: # check whether the matrix is unitary
         from .unitarize import check_and_fix
-        smatrix = check_and_fix(smatrix,error=100*delta_lead)
+        # the broadening of the central cells is a sink coupled to no lead,
+        # and the current lost there is given back by making the matrix
+        # unitary. With an integrated lead a tolerance that follows its
+        # delta would accept that loss, which is linear in delta too
+        delta_check = delta_smatrix if integrated_lead else delta_lead
+        smatrix = check_and_fix(smatrix,error=100*delta_check)
     if as_matrix:
       smatrix = np.matrix(np.block([[np.asarray(smatrix[i][j])
                     for j in range(2)] for i in range(2)]))

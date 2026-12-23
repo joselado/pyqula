@@ -1127,6 +1127,8 @@ Timing script: `leaves_1.py` (checked by the verifier: true).
 
 ## 64. optimization, medium: `multicell.py` (Bloch Hamiltonians of a sparse Hamiltonian are built one k-point at a time as sparse sums, behind every k-mesh routine on a supercell)
 
+Built on 23 December 2026, `bug_audit_14.md` (extras-1, the whole mesh from one product).
+
 Status (`core-hamiltonian-6`): confirmed by the verifier; the finder marked it candidate. Area `core-hamiltonian`, line 132, `hk_gen (sparse branch), used through htk.eigenvectors.hk_matrix_batch`.
 
 h.get_supercell(n) returns a sparse Hamiltonian whatever its size. Its generator, the sparse branch of multicell.hk_gen, carries no bloch_data, so hk_matrix_batch (behind peigh_bloch and peigvalsh_bloch) cannot use bloch_sum_batch and calls the closure per k-point: one sparse multiply and one sparse add per hopping, a geometry.bloch_phase call per hopping, then todense. Call path: get_bands (bandstructure.get_bands_nd), the density matrix (densitymatrix.full_dm_accumulate, behind get_vev, get_magnetization, get_density_matrix), vev.kresolved_orbital_vev, spectrum.eigenvalues_kmesh and the DOS, on any supercell. It runs once per k-point, nk^2 times per call (900 on a 30x30 mesh). For a small supercell this per-k Python and scipy overhead is larger than the eigvalsh of the small matrix it feeds. Now O(nk * nhop * (nnz + sparse-call overhead) + nk*n^2) with a Python loop over k; proposed O(nhop * nk * nnz + nk*n^2) in numpy, with no Python loop over k. The mean-field loops densify first and are not on this path.
@@ -1146,6 +1148,8 @@ Related record: none (bug_audit_2.md item 31 is about current_bands bypassing hk
 Timing script: `core-hamiltonian_3.py` (checked by the verifier: true).
 
 ## 65. optimization, medium: `conductivitytk/kpmkubo.py` (The Kubo-Bastin dc tensor rebuilds the Chebyshev contraction at every Fermi level)
+
+Built on 23 December 2026, `bug_audit_14.md` (speed-interacting-8).
 
 Status (`linear-optics-1`): confirmed by the verifier; the finder marked it candidate. Area `linear-optics`, line 1052, `bastin (and absorptive, line 970)`.
 
@@ -1238,6 +1242,8 @@ Repair proposed: In _rotate_u_and_m: E=moveaxis(expq,-1,0); Mn = conj(swapaxes(E
 Timing script: `wannier_5.py` (checked by the verifier: true).
 
 ## 70. optimization, medium: `wanniertk/wannierpy/_engine/kmesh.py` (kmesh_get searches the neighbours of every k-point over all 1331*num_kpts translated mesh points, quadratic in the number of k-points)
+
+Built on 23 December 2026, `bug_audit_14.md` (speed-interacting-7).
 
 Status (`wannier-6`): confirmed by the verifier; the finder marked it candidate. Area `wannier`, line 262, `kmesh_get`.
 

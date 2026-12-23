@@ -28,10 +28,13 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     mode: how the weight sum_n <n|A|n> delta/((e-E_n)^2+delta^2) is
     computed. "eigen" diagonalizes every H(k) in batches. "full" inverts
     e+i delta-H(k). "lowest" takes the num_waves states nearest to the
-    energy (the middle of the window for a list), and is meant for a
-    large sparse Hamiltonian. "det" returns 1/(|det(H(k)-e)|+delta), an
-    indicator of the Fermi surface on another scale than the other modes,
-    and takes no operator.
+    energy (the middle of the window for a list), and more when these do
+    not reach 10 delta past the energies. It is meant for a large sparse
+    Hamiltonian, and leaves out the Lorentzian tails of the farther
+    states, up to 6% of the weight for a flat density of states and more
+    where few states are near the energy (a gap, a Dirac point). "det"
+    returns 1/(|det(H(k)-e)|+delta), an indicator of the Fermi surface on
+    another scale than the other modes, and takes no operator.
 
     backend: "grid" (default) evaluates the spectral weight at every point
     of the nk x nk mesh. "qtci" instead uses qutecipy's quantics tensor
@@ -207,19 +210,16 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
             return weight_of_states(es,vs,k)
     elif mode=="lowest": # the states nearest to the energy window
         e0 = (np.min(energies)+np.max(energies))/2. # middle of the window
+        # the states farther than this from e0, which can be left out, are at
+        # more than 10 delta from every energy
+        reach = (np.max(energies)-np.min(energies))/2. + 10*delta
         def f(k):
             hk = hk_gen(k)
-            if num_waves>=hk.shape[0]-1: # more than ARPACK can return,
-                # fall back to all the states, as get_bands does
-                if operator is None: return weight_of_states(
-                        algebra.eigvalsh(hk),None,k)
-                es,vs = algebra.eigh(hk)
-                return weight_of_states(es,vs,k)
-            if operator is None: # whole degenerate levels
-                return weight_of_states(algebra.smalleig(hk,numw=num_waves,
-                        e0=e0),None,k)
-            es,vs = algebra.smalleig(hk,numw=num_waves,e0=e0,evecs=True)
-            return weight_of_states(es,np.array(vs).T,k) # rows to columns
+            if operator is None: return weight_of_states(
+                    algebra.window_eigh(hk,num_waves,e0,reach,evecs=False),
+                    None,k)
+            es,vs = algebra.window_eigh(hk,num_waves,e0,reach)
+            return weight_of_states(es,vs,k)
     elif mode=="full": # Green's function, one inversion per energy
         A = operator
         if A is None: A = np.identity(h.intra.shape[0])

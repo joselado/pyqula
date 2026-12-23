@@ -25,12 +25,14 @@ import warnings
 from collections import Counter
 
 import numpy as np
+from numba import jit, prange
 
 from .. import parallel
 from ..temperaturetk.defaults import kubo_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
 from . import kubo
 from . import shg
+from .shg import _wblock, _nchunks
 
 
 _charge = shg._charge # charge q of the carriers, in units of e: electrons.
@@ -42,9 +44,8 @@ _batch_bytes = 1e9 # memory budget of the vertices and density matrices of
 
 def _backend():
     """Array module of the recursion, from the package-wide CPU/GPU switch
-    (pyqula/gpu.py): numpy on the CPU and jax.numpy on the device. The
-    recursion (_row) is written as functional array code, with no slice
-    assignment into its arrays, so the same function runs on both"""
+    (pyqula/gpu.py): numpy on the CPU, where the recursion is
+    _recursion_jit, and jax.numpy on the device, where it is _row"""
     from .. import gpu # sets jax to double precision before any jax array
     if gpu.get_gpu():
         import jax.numpy as jnp
@@ -186,8 +187,9 @@ def _program(labels,terms,suffixes,vertices):
 def _row(xp,mm,dE,df,f,hv,w,program):
     """The trace part of the conductivity at one frequency row w (its n
     complex frequencies) for every component, an (ncomp,) array, summed
-    over the k-points of a batch. hv[i] is vertex i on the batch, mm the
-    matrix product (numpy's, or jax's at full float32 precision).
+    over the k-points of a batch, with the array module xp (jax.numpy in
+    _device_kernels). hv[i] is vertex i on the batch, mm the matrix product.
+    _recursion_jit is the same recursion on the CPU.
 
     With rho^(0) = diag(f) and dE_nm = E_n - E_m the recursion is
     Passos et al., Eq. (rho), with hbar = 1:
@@ -219,24 +221,105 @@ def _row(xp,mm,dE,df,f,hv,w,program):
     return xp.stack([sum(wt*tr[i] for (i,wt) in comp) for comp in comps])
 
 
-def _batch_sum(xp,es,f,verts,omegas,labels,terms,suffixes,dtype):
+def _plan_arrays(program):
+    """The plan of _program as arrays: the frequency classes of every step
+    (padded with -1), the triples (vertex, suffix, m) of all the steps one
+    after the other with their weights 1/m!, the first triple of every
+    step, the traces, and the matrix that adds the traces into the
+    components"""
+    steps,traces,comps = program
+    classes = -np.ones((len(steps),max(len(c) for (c,p) in steps)),
+            dtype=np.int64)
+    for (i,(c,p)) in enumerate(steps): classes[i,:len(c)] = c
+    parts = np.array([q for (c,p) in steps for q in p],dtype=np.int64)
+    weights = np.array([1./math.factorial(m) for (i,j,m) in parts])
+    first = np.cumsum([0]+[len(p) for (c,p) in steps])
+    add = np.zeros((len(traces),len(comps)))
+    for (ic,comp) in enumerate(comps):
+        for (it,w) in comp: add[it,ic] += w
+    return classes,parts,weights,first,np.array(traces,dtype=np.int64),add
+
+
+@jit(nopython=True,parallel=True,cache=True)
+def _recursion_jit(es,f,hv,ws,classes,parts,weights,first,traces):
+    """The traces of _row at every frequency row of ws, an (nw,ntraces)
+    array summed over the k-points, with hv[i,k] the vertex i at the
+    k-point k and the plan of _plan_arrays.
+
+    The vertices do not depend on the frequency, so the density matrices of
+    a block of frequencies are stacked side by side and one matrix product
+    serves the block, as in shg._sigma2_velocity_jit. The number of groups
+    of k-points is fixed, so the result does not depend on the number of
+    threads"""
+    nk,n = es.shape
+    nw,ns,nt = ws.shape[0],classes.shape[0],traces.shape[0]
+    block = min(nw,_wblock)
+    nchunk = min(nk,_nchunks)
+    part = np.zeros((nchunk,nw,nt),dtype=np.complex128)
+    for ic in prange(nchunk): # parallel loop over groups of k-points
+        R = np.zeros((ns,n,n*block),dtype=np.complex128) # rho_ij of every
+        L = np.zeros((ns,n*block,n),dtype=np.complex128) # suffix, stored at
+        # [i,(iw,j)] and at [(iw,i),j]
+        X = np.zeros((n,n*block),dtype=np.complex128)
+        Y = np.zeros((n*block,n),dtype=np.complex128)
+        for ik in range((ic*nk)//nchunk,((ic+1)*nk)//nchunk):
+            e = es[ik]
+            for i0 in range(0,nw,_wblock): # loop over blocks of frequencies
+                nb = min(_wblock,nw-i0)
+                for s in range(ns): # shorter suffixes first
+                    X[:] = 0.
+                    Y[:] = 0.
+                    for p in range(first[s],first[s+1]):
+                        h = hv[parts[p,0],ik]
+                        j0 = parts[p,1]
+                        if j0<0: # [h,rho^(0)]
+                            for i in range(n):
+                                for iw in range(nb):
+                                    for j in range(n):
+                                        X[i,iw*n+j] += weights[p]*h[i,j]*(
+                                                f[ik,j]-f[ik,i])
+                        else:
+                            X += weights[p]*(h@R[j0])
+                            Y += weights[p]*(L[j0]@h)
+                    for iw in range(nb):
+                        Om = 0j # frequency sum of the suffix
+                        for c in classes[s]:
+                            if c>=0: Om += ws[i0+iw,c]
+                        for i in range(n):
+                            for j in range(n):
+                                x = (X[i,iw*n+j]-Y[iw*n+i,j])/(
+                                        Om-(e[i]-e[j]))
+                                R[s,i,iw*n+j] = x
+                                L[s,iw*n+i,j] = x
+                for t in range(nt):
+                    h = hv[traces[t,0],ik]
+                    j0 = traces[t,1]
+                    for iw in range(nb):
+                        acc = 0j
+                        if j0<0: # Tr[h rho^(0)]
+                            for i in range(n): acc += h[i,i]*f[ik,i]
+                        else: # Tr[h rho]
+                            for i in range(n):
+                                for j in range(n):
+                                    acc += h[j,i]*L[j0,iw*n+i,j]
+                        part[ic,i0+iw,t] += acc
+    out = np.zeros((nw,nt),dtype=np.complex128)
+    for ic in range(nchunk): out += part[ic]
+    return out
+
+
+def _batch_sum(es,f,verts,omegas,labels,terms,suffixes):
     """Unnormalized k-sum over one batch of the trace part of the
     conductivity, sum_k sum_p (1/p!) Tr[h^{b a1..ap} rho^{a(p+1)..an}],
     averaged over the orderings of the fields, for every frequency row and
-    every component, as a (nw,ncomp) array, one row at a time (see _row).
-    This is the CPU path; the device one is _device_sum"""
+    every component, as a (nw,ncomp) array. This is the CPU path; the
+    device one is _device_sum"""
     vertices = list(verts)
     program = _program(labels,terms,suffixes,vertices)
-    es = xp.asarray(es)
-    f = xp.asarray(f,dtype=dtype)
-    dE = (es[:,:,None] - es[:,None,:]).astype(dtype) # E_n - E_m
-    df = f[:,None,:] - f[:,:,None] # f_m - f_n
-    hv = [xp.asarray(verts[v],dtype=dtype) for v in vertices]
-    ws = np.array(omegas,dtype=dtype)
-    out = np.zeros((len(omegas),len(terms)),dtype=np.complex128)
-    for iw in range(len(omegas)): # loop over frequency tuples
-        out[iw] = np.asarray(_row(xp,xp.matmul,dE,df,f,hv,ws[iw],program))
-    return out
+    *plan,add = _plan_arrays(program)
+    hv = np.array([verts[v] for v in vertices],dtype=np.complex128)
+    ws = np.array(omegas,dtype=np.complex128)
+    return _recursion_jit(es,np.asarray(f,dtype=np.float64),hv,ws,*plan)@add
 
 
 # The device path
@@ -412,18 +495,17 @@ def nonlinear_response(h,order,omegas,components,nk=20,T=0.1,
         warnings.warn("prec='single' with a field frequency below its "
             "broadening: the 1/(w1...wn) prefactor cancels terms of order "
             "one there, and the float32 error grows as (t/|w|)^n")
-    dtype = np.complex64 if prec=="single" else np.complex128
     labels = _labels(components,order)
     # a component with an index on an axis with no bond (z in a planar
     # cell) is exactly zero, so only the others go through the recursion
     keep = kubo.nonflat_components(h,labels)
     out = np.zeros((len(omegas),len(labels)),dtype=np.complex128)
     if keep: out[:,keep] = _nonlinear_sum(h,order,omegas,
-            [labels[i] for i in keep],nk,T,prec,dtype)
+            [labels[i] for i in keep],nk,T,prec)
     return out
 
 
-def _nonlinear_sum(h,order,omegas,labels,nk,T,prec,dtype):
+def _nonlinear_sum(h,order,omegas,labels,nk,T,prec):
     """The conductivity of nonlinear_response for the Cartesian index
     tuples labels, an (nw,len(labels)) array"""
     terms,suffixes,vertices = _plan(labels,_frequency_classes(omegas))
@@ -431,15 +513,13 @@ def _nonlinear_sum(h,order,omegas,labels,nk,T,prec,dtype):
     ks = kubo._kmesh(h,nk)
     nb = tms.shape[1]
     kbatch = _batch_size(nb,len(vertices),len(suffixes))
-    xp = _backend()
-    if xp is np: # the CPU path
+    if _backend() is np: # the CPU path
         parallel.set_num_threads() # set the number of threads for numba
         acc = np.zeros((len(omegas),len(labels)),dtype=np.complex128)
         for i0 in range(0,len(ks),kbatch): # loop over batches of k-points
             es,f,verts = _batch_vertices(tms,dirs,d,hkgen,ks[i0:i0+kbatch],
                     vertices,T)
-            acc += _batch_sum(xp,es,f,verts,omegas,labels,terms,suffixes,
-                    dtype)
+            acc += _batch_sum(es,f,verts,omegas,labels,terms,suffixes)
     else: acc = _device_sum(tms,dirs,d,hkgen,ks,vertices,T,omegas,labels,
             terms,suffixes,prec) # the device path
     pref = (1j**order)*_charge**(order+1)/np.prod(omegas,axis=1)

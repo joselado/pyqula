@@ -217,13 +217,15 @@ def build_nambu_matrix(hin,c12=None,c21=None,is_sparse=True):
 
 def time_reversal_dense(m):
     """time_reversal of a dense matrix, sy conj(m) sy in every pair of
-    spin blocks, as an array, written with the 2x2 blocks instead of a
-    product with the block-diagonal sy"""
-    sy = np.array([[0.,-1j],[1j,0.]]) # hamiltonians.sy, as an array
+    spin blocks, as an array: the conjugate with up and down exchanged,
+    and a minus sign on the entries that flip the spin"""
     m = np.conjugate(np.asarray(m,dtype=np.complex128))
-    n = m.shape[0]//2 # number of spinful blocks
-    m4 = m.reshape(n,2,n,2)
-    return np.einsum("su,aubv,vt->asbt",sy,m4,sy).reshape(2*n,2*n)
+    out = np.empty_like(m)
+    out[0::2,0::2] = m[1::2,1::2] # up up
+    out[1::2,1::2] = m[0::2,0::2] # down down
+    out[0::2,1::2] = -m[1::2,0::2] # up down
+    out[1::2,0::2] = -m[0::2,1::2] # down up
+    return out
 
 
 def build_nambu_matrix_dense(hin,c12=None,c21=None):
@@ -437,13 +439,10 @@ def add_pairing_to_hamiltonian(self,**kwargs):
         # this is a workaround to be able to do triplets
         # do it for +k and -k
         if d==(0,0,0): continue # skip onsite
+        if blocks[d].nnz==0: continue # no pair of sites is paired
         m = embed_pairing_block(blocks[d])
-#        m2 = add_pairing(df,r1=r,r2=r2) # new matrix, the other way
-        m2 = m
-        if np.max(np.abs(m))>0.0001: # non zero
-            self.hopping.append(Hopping(d=d,m=m)) # add pairing
-        if np.max(np.abs(m2))>0.0001: # non zero
-            self.hopping.append(Hopping(d=-np.array(d),m=dagger(m2))) # add pairing
+        self.hopping.append(Hopping(d=d,m=m)) # add pairing
+        self.hopping.append(Hopping(d=-np.array(d),m=dagger(m))) # its dagger
       from .multicell import collect_hopping
       self.hopping = collect_hopping(self)
 

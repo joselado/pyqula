@@ -45,15 +45,17 @@ def bare_interaction(h,V=None):
 
         What h.V does NOT capture is worth knowing before relying on this
         default (spinspin.py says the same about its own consumers):
-          - after an *anisotropic* exchange run (J1x/J1y alongside J1z),
-            h.V holds the z channel only, never the x/y ones -- there is
+          - after an exchange run with x/y components, the isotropic
+            J S_i.S_j (J1/J2/J3) and the anisotropic one (J1x/J1y), h.V
+            holds the z channel only, never the x/y ones -- there is
             no single matrix that represents that interaction, so the
             kernel built from it is incomplete rather than merely scaled
           - after SxSx/SySy, h.V is the laboratory z channel, which is
             zero, and the Ising matrix is recorded as the x (or y) channel
             of h.Vchannels, the frame interaction_channels reads it in
-        In both cases h.V alone is not the interaction: pass W explicitly,
-        or use interaction_channels, which reads h.Vchannels too.
+        In both cases h.V alone is not the interaction: use
+        interaction_channels, which reads h.Vchannels too. The exciton
+        kernels, which cannot, take exciton_interaction and refuse.
       - a dict / MultiHopping {(n1,n2,n3): matrix}: used directly as W (NOT
         halved -- a user-supplied interaction is taken at face value, in
         the H_int convention above).
@@ -104,6 +106,37 @@ def _require_real(W,tol=1e-10):
     return W
 
 
+def transverse_channels(h):
+    """The nonzero x and y channels of the interaction of the mean field of
+    h, as {axis: v} with v in the convention of h.V. Empty after a mean field
+    whose interaction is h.V alone"""
+    ch = getattr(h,"Vchannels",None)
+    if ch is None: return dict() # nothing recorded, h.V is all there is
+    out = {axis: V2dict(ch[axis]) for axis in ("x","y")
+            if ch.get(axis,None) is not None}
+    return {axis: v for axis,v in out.items()
+            if any(np.any(np.array(m)) for m in v.values())}
+
+
+def exciton_interaction(h,V=None,kernel="full"):
+    """bare_interaction(h,V=V) for the kernel of the excitons, which takes
+    one density-density interaction. With V=None it refuses a mean field
+    with an x or y exchange channel: h.V is only the z part of J S_i.S_j, so
+    the kernel would not be the derivative of the mean field, and the
+    energies would depend on the direction of the magnetization. A kernel=
+    without interaction terms, "none", takes any mean field"""
+    from .kernel import kernel_terms # kernel.py imports this module
+    if V is None and any(kernel_terms(kernel)) and transverse_channels(h):
+        raise NotImplementedError("the kernel of the excitons takes one "
+            "density-density interaction, and the mean field of this "
+            "Hamiltonian has an exchange interaction in the x or y spin "
+            "channel (h.Vchannels), which h.V does not hold; "
+            "h.get_magnon_energies(channel='all') has every channel, and V= "
+            "takes a density-density interaction instead of the one of the "
+            "mean field")
+    return bare_interaction(h,V=V)
+
+
 def interaction_channels(h,V=None,transverse=True):
     """Return the interaction of h as a list of (W,R) channels, one per
     spin frame the mean field was decoupled in.
@@ -143,15 +176,9 @@ def interaction_channels(h,V=None,transverse=True):
     W = bare_interaction(h,V=V) # the laboratory frame, h.V or V
     out = [(W,None)]
     if V is not None or not transverse: return out
-    ch = getattr(h,"Vchannels",None)
-    if ch is None: return out # nothing recorded, h.V is all there is
     from ..scftk.spinspin import _AXIS_ROTATION
     from ..rotate_spin import build_rotation_matrix
-    for axis in ("x","y"):
-        v = ch.get(axis,None)
-        if v is None: continue
-        v = V2dict(v)
-        if all(not np.any(np.array(m)) for m in v.values()): continue
+    for axis,v in transverse_channels(h).items():
         R = build_rotation_matrix(1,**_AXIS_ROTATION[axis])
         Wc = {d: 2.*np.array(m,dtype=np.complex128) for d,m in v.items()}
         out.append((Wc,np.array(R,dtype=np.complex128)))

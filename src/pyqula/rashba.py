@@ -17,7 +17,10 @@ _sz = np.asarray(sz.todense())
 
 def add_rashba(self,c):
     """
-    Add rashba to a Hamiltonian
+    Add rashba to a Hamiltonian. c is a number or a function of the
+    position, read at the middle of each bond, once per bond: one that
+    leaves the unit cell is drawn towards the forward cell of the pair
+    d, -d, as in kanemele.evaluated_cells
     """
     from .operators import isnumber
     if isnumber(c):
@@ -31,11 +34,18 @@ def add_rashba(self,c):
     self.intra = self.intra + rashba(g.r,c=c,is_sparse=is_sparse)
     if self.dimensionality==0: return
     if self.is_multicell: # multicell hamiltonians
-      for i in range(len(self.hopping)): # loop over hoppings
-        d = self.hopping[i].dir # direction
-        Rd = g.a1*d[0] + g.a2*d[1] + g.a3*d[2]
-        r2 = [ir + Rd for ir in g.r] # new coordinates
-        self.hopping[i].m = self.hopping[i].m + rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
+      from .htk.g2h import is_forward
+      from .algebra import dagger
+      forward = dict() # coupling to one cell of each pair d, -d
+      for hop in self.hopping: # loop over hoppings
+        d = tuple(int(x) for x in hop.dir) # direction
+        rev = not is_forward(d) # the coupling to -d is the adjoint
+        if rev: d = tuple(-x for x in d)
+        if d not in forward:
+          Rd = g.a1*d[0] + g.a2*d[1] + g.a3*d[2]
+          r2 = [ir + Rd for ir in g.r] # new coordinates
+          forward[d] = rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
+        hop.m = hop.m + (dagger(forward[d]) if rev else forward[d])
     else: # conventional Hamiltonians
       if g.dimensionality==1:  # one dimensional
         r2 = [ir + g.a1 for ir in g.r]

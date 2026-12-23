@@ -26,7 +26,7 @@ def test_tmatrix_is_exact_on_the_torus(v):
     h = g.get_hamiltonian(has_spin=False)
     n, e, d = 6, 0.4, 0.15
     r, ld, q, qq = h.get_qpi_impurity(nsuper=n, energies=e, delta=d, nk=1,
-            impurities=[{"index": 0, "onsite": v}], num_waves=2*n*n-1,
+            impurities=[{"index": 0, "onsite": v}],
             write=False)
     b = tmatrix.reciprocal_vectors(g)
     qred = np.linalg.solve(b.T, (q[:, 0:2]/(2*np.pi)).T).T

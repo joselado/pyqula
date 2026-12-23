@@ -14,8 +14,8 @@ def hartree(h,v=0.0,**kwargs):
                 "h.add_onsite(f)")
     if v==0.0: return
     m = cf_potential(h.geometry,vc=v,**kwargs) # get array
-    m = m - np.min(m) # shift to zero
-    if np.max(np.abs(m))>1e-7: m = m/np.max(np.abs(m)) # normalize
+    m = normalized_profile(m) # between 0 and 1
+    if m is None: return # equivalent sites, no crystal field
     m = m - np.mean(m) # remove average
     nat = len(h.geometry.r) # number of atoms
     ind = range(nat) # indexes
@@ -23,13 +23,27 @@ def hartree(h,v=0.0,**kwargs):
     h.intra = h.intra + h.spinless2full(mat) # add contribution
 
 
+def normalized_profile(m,tol=1e-8):
+    """The profile m over the sites shifted and scaled to go from 0 to 1,
+    or None when every site has the same value. The spread is compared with
+    the size of the profile: the rounding of a sum over many neighbors
+    grows with it, and scaled to 1 it would look like a difference between
+    equivalent sites"""
+    spread = np.max(m) - np.min(m)
+    if spread<=tol*np.max(np.abs(m)): return None
+    return (m - np.min(m))/spread
+
+
 def hartree_onsite(g,**kwargs):
     return cf_potential(g,**kwargs,mode="full")
 
 
 
-def cf_potential(g,rcut=6.0,vc=0.0,mode="full"):
-    """Return an array with the Hartree terms"""
+def cf_potential(g,rcut=6.0,vc=0.0,mode="full",tol=1e-6):
+    """Return an array with the Hartree terms, one per site, the sum over
+    the neighbors up to rcut. A shell of neighbors that sits on rcut within
+    tol is counted for every site: rcut=6 is a shell of the honeycomb and
+    of the triangular lattice"""
 # create fucntions to compute effective distance
     if mode=="full": # full mode
         def getd(dr,dx,dy,dz): return dr
@@ -67,7 +81,7 @@ def cf_potential(g,rcut=6.0,vc=0.0,mode="full"):
             v = vc*np.exp(-dr/rcut) # quench interaction
             #v = v*1./(dr/rcut) # quench interaction
             v[dr<1e-4] = 0.0
-            v[dr>rcut] = 0.0
+            v[dr>rcut+tol] = 0.0
             mout[i] += np.sum(v) # store contribution
     return mout # return
 
@@ -75,10 +89,11 @@ def cf_potential(g,rcut=6.0,vc=0.0,mode="full"):
 
 def bulkedge_function(g,vbulk=0.0,vedge=1.0,rcut=20.0,sharpness=None,
         ebcut=.5):
-    """Return a function that distinguishes between bulk and edge"""
-    m = hartree_onsite(g,vc=1.0,rcut=rcut) # compute the array
-    m = m - np.min(m) # shift
-    m = m/np.max(m) # normalize
+    """Return a function that distinguishes between bulk and edge. When
+    every site has the same surroundings, as in a pristine periodic cell,
+    all of them are bulk"""
+    m = normalized_profile(hartree_onsite(g,vc=1.0,rcut=rcut))
+    if m is None: m = np.ones(len(g.r)) # no edge
     if not sharpness is None:  
         m = (np.tanh(sharpness*(m-ebcut)) + 1.)/2.
     m = vedge + (vbulk-vedge)*m # scale

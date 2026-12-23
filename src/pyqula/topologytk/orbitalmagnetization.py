@@ -61,9 +61,9 @@ def _magnetization_ed(h,fermis,T,delta,ntries,trace,seed,scale,volume):
     """sum_n f(E_n) <n|m_z|n> / V from a full diagonalization, one sample"""
     st = kpmkubo._Bounds(h,scale=scale,volume=volume)
     H = st.ops.hamiltonian(np.zeros(3)).toarray()
-    mz = _moment_operator(h,st.ops).toarray()
+    mz = _moment_operator(h,st.ops) # sparse, as H
     es,U = np.linalg.eigh(H)
-    w = np.real(np.einsum("in,ij,jn->n",np.conj(U),mz,U))
+    w = np.sum(np.conj(U)*(mz@U),axis=0).real # <n|m_z|n>
     return [np.array([np.sum(kpmkubo._fermi(es,f,T)*w) for f in fermis])
             /st.V]
 
@@ -75,10 +75,9 @@ def _magnetization_kpm(h,fermis,T,delta,ntries,trace,seed,scale,volume):
     st = kpmkubo._Bounds(h,scale=scale,volume=volume)
     M = 2*kpmkernels.jackson_npol(st.a,delta)
     g = kpmkernels.jackson_kernel(np.ones(M))
-    ne = 4*M
-    x = np.cos(np.pi*(np.arange(ne)+0.5)/ne) # Chebyshev-Gauss nodes
-    f = np.array([kpmkubo._fermi(st.a*x+st.b,mf,T) for mf in fermis]).T
-    cf = (kpmkubo._phi(x,M)@f/ne)*g[:,None] # (M,len(fermis))
+    fermi = lambda x: np.array([kpmkubo._fermi(st.a*x+st.b,mf,T)
+                                 for mf in fermis]).T
+    cf = kpmkubo._chebyshev_coefficients(fermi,M)*g[:,None] # (M,len(fermis))
     H = kpmkubo._CSR(st.ops.hamiltonian(np.zeros(3)))
     mz = kpmkubo._CSR(_moment_operator(h,st.ops))
     rng = np.random.default_rng(seed)

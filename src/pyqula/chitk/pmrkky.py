@@ -1,19 +1,25 @@
 
 from __future__ import print_function
-import scipy.linalg as lg
+from ..algebratk.lapackeigh import lapack_eigh
 import numpy as np
 from .. import algebra
+from ..check import require_hermitian
 
 
 def explicit_rkky(h,ri=None,rj=None,nk=10,dj=1e-1):
     """Compute the RKKY interaction explicitly by adding
-    local exchange fields"""
+    local exchange fields on the sites of h at the positions ri and rj"""
     if ri is None:
       raise ValueError("explicit_rkky needs the position of the first "
               "impurity, pass it as ri")
     if rj is None:
       raise ValueError("explicit_rkky needs the position of the second "
               "impurity, pass it as rj")
+    for name,r in [("ri",ri),("rj",rj)]: # the field is added on a site
+        d2 = np.sum((h.geometry.r - np.array(r))**2,axis=1)
+        if np.min(d2)>=1e-4: # the range of potentials.delta
+            raise ValueError("explicit_rkky needs an impurity on a site of the "
+                "unit cell, and "+name+"="+str(np.array(r))+" is on none")
     h0 = h.copy() # copy Hamiltonian
     h0.turn_spinful() # spinfull Hamiltonian
     filling = h0.get_filling(nk=nk) # get the filling of the Hamiltonian
@@ -53,6 +59,7 @@ def rkky_atom(hin,delta=0.001,i=None,filling=0.5):
   if i is None: # default value
     raise ValueError("rkky_atom needs the index of the site, pass it as i")
   else: r0 = hin.geometry.r[i]
+  require_hermitian(hin,"the density response of the RKKY interaction")
   no = hin.intra.shape[0]
   def denshift(delta2):
     nfill = int(round(no*filling)) # filling
@@ -112,6 +119,7 @@ def rkky_atom_v1(hin,delta=0.001,i=None,filling=0.5):
   if i is None: # default value
     raise ValueError("rkky_atom_v1 needs the index of the site, pass it as i")
   else: r0 = hin.geometry.r[i]
+  require_hermitian(hin,"the density response of the RKKY interaction")
   no = hin.intra.shape[0]
   def denshift(delta2):
     def fermi(r):
@@ -149,7 +157,7 @@ def rkky_atom_v1(hin,delta=0.001,i=None,filling=0.5):
 def write_rkky(h,output_file="RKKY.OUT",write_all=True,check=False):
   """ Writes in file the RKKY interaction"""
   m = rkky0d(h,check=check) # get the matrix
-  evals,evecs = lg.eigh(m) # eigenvalues and eigenvectors
+  evals,evecs = lapack_eigh(m) # eigenvalues and eigenvectors
   evecs = np.transpose(evecs) # transpose eigenvectors
 #  den = (evecs[-1]*np.conjugate(evecs[-1])).real
   den = evecs[-1].real

@@ -4,7 +4,6 @@ from pyqula import geometry
 from pyqula import meanfield
 from pyqula.multihopping import MultiHopping
 from pyqula.scftk import spinspin
-from pyqula.scftk.spinspin import _sparse_pairs_to_needed
 from pyqula.densitymatrix import full_dm_accumulate_sparse
 from pyqula.kpmtk.densitymatrix_kpm import _dm_kpm_from_needed
 
@@ -43,8 +42,7 @@ def test_kpm_density_matrix_matches_ed_sparse_at_requested_positions():
     h1.add_sublattice_imbalance(0.3)  # seed a nontrivial charge pattern
     nk = 4
     dm_ed = full_dm_accumulate_sparse(h1, pairs, nk=nk, delta=1e-6)
-    needed = _sparse_pairs_to_needed(pairs)
-    dm_kpm = _dm_kpm_from_needed(h1, needed, nk=nk, npol=300, scale=None, T=1e-6)
+    dm_kpm = _dm_kpm_from_needed(h1, pairs, nk=nk, npol=300, scale=None, T=1e-6)
     for d, (rows, cols) in pairs.items():
         if len(rows) == 0:
             continue

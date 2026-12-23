@@ -130,7 +130,7 @@ from .. import klist
 from ..temperaturetk.defaults import fermi_surface_temperature
 from .kubo import _fermi
 from .kubo import _cell_factors
-from ..check import require_spin
+from ..check import require_hermitian, require_spin
 
 
 def _axis(c):
@@ -167,6 +167,7 @@ def _spin_channels(h,what="the nonlinear Drude conductivity"):
     require_spin(h,what+", whose two spin channels have to be resolved,")
     if h.has_eh: raise NotImplementedError(what+" is not implemented for "
         "Nambu (superconducting) Hamiltonians")
+    require_hermitian(h,what)
     _check_spin_conserving(h,what=what)
     out = []
     for (s,channel) in [(1,"up"),(-1,"dn")]:

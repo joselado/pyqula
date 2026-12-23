@@ -90,7 +90,7 @@ References:
 import random
 import numpy as np
 
-from .interaction import bare_interaction, interaction_at_q
+from .interaction import exciton_interaction, interaction_at_q
 from .oracle import PairOracle, quantics_nk
 from .. import keywords
 
@@ -171,7 +171,7 @@ def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
             "solver='iterative' for several excitons; it is exact and "
             "still needs no dense matrix")
     pb = PairOracle(h,Q=Q,nk=nk,nv=nv,nc=nc,gauge=gauge,coarse_nk=coarse_nk)
-    Wx = bare_interaction(h,V=V) # bare, for the exchange term
+    Wx = exciton_interaction(h,V=V,kernel=kernel) # bare, for the exchange term
     W = Wx # the direct term takes the same interaction; see solve.py
     lk = LazyKernel(pb,W,Wx=Wx,kernel=kernel)
     grid = quantics_grid(pb,unfolding=unfolding)
@@ -407,6 +407,16 @@ def grid_to_pair(grid,gi):
     return (ik*(grid.pyqula_nband//grid.pyqula_ncb) + iv)*grid.pyqula_ncb + ic
 
 
+def pair_to_grid(grid,m):
+    """The grid index of a flat pair index, the inverse of grid_to_pair"""
+    out = []
+    sizes = [grid.pyqula_nk]*grid.pyqula_dim+grid.pyqula_vsizes
+    for size in reversed(sizes+grid.pyqula_csizes): # last index fastest
+        m,i = divmod(int(m),size)
+        out.append(i)
+    return tuple(reversed(out))
+
+
 def grids_to_pairs(grid,qs):
     """grid_to_pair(grid,grid.quantics_to_grididx(q)) for every row of the
     integer array qs, (n,nsite), at once"""
@@ -478,22 +488,49 @@ def _kernel_cores(lk,grid,tolerance=1e-6,maxbonddim=None):
     from ..qutecipytk.tensortrain.cachedfunction import CachedFunction
     dims = list(grid.localdimensions())
     fused = [d*d for d in dims]
-    if lk.kernel=="none": # nothing to interpolate: the zero operator
+    pivot = _largest_element(lk)
+    if pivot is None: # nothing to interpolate: the zero operator
         return [np.zeros((1,d,d,1),dtype=np.complex128) for d in dims]
     f = _KernelElements(lk,grid,dims)
     fc = CachedFunction(np.complex128,f,fused)
-    # The default first pivot -- the all-zero index -- decodes to
-    # srow = scol = 0, i.e. the element (0,0), which is ON THE DIAGONAL
-    # where the kernel is largest. That is what is wanted here (TCI's
-    # first pivot sets the scale every later error is measured against)
-    # and is why no initialpivots argument appears; it is worth knowing
-    # rather than rediscovering if the index encoding is ever changed.
+    # the first pivot sets the scale that every later error is measured
+    # against, so it is the largest element of a scan. The element (0,0),
+    # the default of crossinterpolate2, can vanish: a pair that flips the
+    # spin has no exchange
+    row,col = [grid.grididx_to_quantics(pair_to_grid(grid,m)) for m in pivot]
+    first = tuple(int(r)*d+int(c) for r,c,d in zip(row,col,dims))
     tci,ranks,errors = crossinterpolate2(np.complex128,fc,fused,
-            tolerance=tolerance,maxbonddim=maxbonddim)
+            initialpivots=[first],tolerance=tolerance,maxbonddim=maxbonddim)
     tt = TensorTrain.reshaped(tensortrain(tci),[(d,d) for d in dims],
             dtype=np.complex128)
     # (row,column) -> the engine's (in,out) = (column,row) storage order
     return [np.swapaxes(T,1,2) for T in tt.sitetensors()]
+
+
+def _largest_element(lk):
+    """The pair indices (m,n) of the largest element of X - D between the
+    pairs of a coarse mesh of k-points, or None when all of them vanish.
+    The blocks of pairs at the same k-point are looked at first, and those
+    of different k-points only if they vanish"""
+    pb = lk.pairs
+    if lk.kernel=="none": return None
+    shape = pb.kmesh_shape()
+    ncoarse = 8 if len(shape)<3 else 4 # per direction
+    stride = max(pb.nk//ncoarse,1)
+    ks = np.meshgrid(*[np.arange(0,n,stride) for n in shape],indexing="ij")
+    ks = np.ravel_multi_index([k.ravel() for k in ks],shape)
+    a,b = np.divmod(np.arange(pb.nband**2),pb.nband)
+    # rounding of an element, whose form factors are at most one
+    small = 1e-14*lk.norm*max(np.max(np.abs(w)) for w in lk.W.values())
+    for shift in range(len(ks)):
+        best,largest = None,small
+        for k1,k2 in zip(ks,np.roll(ks,shift)):
+            ms,ns = k1*pb.nband+a,k2*pb.nband+b
+            v = np.abs(lk.elements(ms,ns))
+            i = int(np.argmax(v))
+            if v[i]>largest: best,largest = (int(ms[i]),int(ns[i])),v[i]
+        if best is not None: return best
+    return None
 
 
 from ..qutecipytk.tensortrain.batcheval import BatchEvaluator

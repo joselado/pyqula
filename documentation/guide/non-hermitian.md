@@ -245,9 +245,20 @@ superconductivity. The kernel polynomial method, `use_jax=True` and
 `integration="qtci"` assume a real spectrum, and raise a
 `NotImplementedError`. In the same way, `h.get_dos()` accepts only
 `mode="ED"`. `h.get_ldos()` only works with its default mode, so do not pass
-another one. Other quantities use the Hermitian formula on a
-non-Hermitian Hamiltonian, which may or may not have a meaning for a complex
-spectrum, so check before you use them.
+another one. For the Chern number use `h.get_chern(mode="Green")`.
+
+These quantities are only for a Hermitian Hamiltonian, and raise a
+`NotImplementedError` otherwise: the gap and the bandwidth, the optical and
+nonlinear conductivities, the response functions `h.get_chi()` and
+`h.get_kpm_chi()` (see [Charge response and RKKY](charge-response.md)) and the
+RPA responses built on them (see
+[Spin and charge response in the RPA](spin-response.md)), the excitons and the
+magnons, the static polarizability `h.get_polarizability()` that screens an
+interaction, the entanglement, the Berry phase, the Wannier centers and the
+quantum geometric tensor. Their formulas use one set of orthogonal
+eigenstates and real energies. Any other quantity uses the Hermitian formula,
+which may or may not have a meaning for a complex spectrum, so check before
+you use it.
 
 Operators work as usual, also `operator="unfold"`, so a supercell can be
 unfolded to the primitive Brillouin zone with a complex spectrum; see

@@ -5,20 +5,25 @@ from .. import algebra
 def green_kchain_NN(h,k=0.,energy=0.,delta=0.01,only_bulk=True,
                     error=1e-4,hs=None,**kwargs):
     """ Calculates the green function of a kdependent chain for a 2d system """
-    def gr(ons,hop):
-      """ Calculates GF by renormalization"""
-      gf,sf = green_renormalization(ons,hop,energy=energy,nite=None,
-                              error=error,info=False,delta=delta)
-      if hs is not None: # surface matrix provided
-        ez = (energy+1j*delta)*np.identity(h.intra.shape[0]) # energy
-        sigma = hop@sf@algebra.dagger(hop) # selfenergy
-        if callable(hs): ons2 = hs(k)
-        else: ons2 = hs
-        sf = algebra.inv(ez - ons2 - sigma) # return Dyson
-      if only_bulk:  return gf
-      else:  return gf,sf
     (ons,hop) = get1dhamiltonian(h,k,**kwargs) # get 1D Hamiltonian
-    return gr(ons,hop)  # return green function
+    return green_chain(ons,hop,k=k,energy=energy,delta=delta,
+            only_bulk=only_bulk,error=error,hs=hs)
+
+
+def green_chain(ons,hop,k=0.,energy=0.,delta=0.01,only_bulk=True,
+                    error=1e-4,hs=None):
+    """The bulk Green's function of the chain with onsite matrix ons and
+    first-neighbor hopping hop, by renormalization, and with
+    only_bulk=False also the surface one. hs is the onsite matrix of the
+    surface, or a function of k that returns it"""
+    gf,sf = green_renormalization(ons,hop,energy=energy,nite=None,
+                            error=error,info=False,delta=delta)
+    if only_bulk: return gf
+    if hs is not None: # surface matrix provided
+        ez = (energy+1j*delta)*np.identity(ons.shape[0]) # energy
+        sigma = hop@sf@algebra.dagger(hop) # selfenergy
+        sf = algebra.inv(ez - resolve_hs(hs,k) - sigma) # return Dyson
+    return gf,sf
 
 
 def green_kchain(h,prepared=None,**kwargs):
@@ -75,34 +80,22 @@ def get1dhamiltonian(hin,k=[0.0,0.,0.],reverse=False,**kwargs):
   from .. import multicell
   (ons,hop) = multicell.kchain(hin,k=k,**kwargs)
   if reverse: return (ons,algebra.dagger(hop)) # return 
-  else: return (ons,hop) # return 
+  else: return (ons,hop) # return
 
 
-
-
-#def green_kchain_evaluator(h,k=0.,delta=0.01,only_bulk=True,
-#                    error=0.0001,hs=None,reverse=False):
-#  """ Calculates the green function of a kdependent chain for a 2d system """
-#  def gr(ons,hop,energy):
-#    """ Calculates G by renormalization"""
-#    gf,sf = green_renormalization(ons,hop,energy=energy,nite=None,
-#                            error=error,info=False,delta=delta)
-#    if hs is not None: # surface matrix provided
-#      ez = (energy+1j*delta)*np.identity(h.intra.shape[0]) # energy
-#      sigma = hop@sf@algebra.dagger(hop) # selfenergy
-#      if callable(hs): ons2 = ons + hs(k)
-#      else: ons2 = ons + hs
-#      sf = algebra.inv(ez - ons2 - sigma) # return Dyson
-#    # which green function to return
-#    if only_bulk:  return gf
-#    else:  return gf,sf
-#  (ons,hop) = get1dhamiltonian(h,k,reverse=reverse) # get 1D Hamiltonian
-#  def fun(energy): # evaluator
-#    return gr(ons,hop,energy)  # return green function
-#  return fun # return the function
-
-
-def green_kchain_evaluator(h,**kwargs):
-    def fun(energy): # evaluator
-        return green_kchain(h,energy=energy,**kwargs)
+def green_kchain_evaluator(h,k=[0.,0.,0.],**kwargs):
+    """green_kchain(h,k=k,**kwargs) as a function of the energy. What does
+    not depend on the energy, the chain at this k, is made once"""
+    from ..htk.kchain import prepare_kchain
+    prepared = prepare_kchain(h)
+    if prepared.nn==1: # first-neighbor cells
+        (ons,hop) = get1dhamiltonian(h,k,prepared=prepared,
+                reverse=kwargs.pop("reverse",False))
+        def fun(energy): # evaluator
+            return green_chain(ons,hop,k=k,energy=energy,**kwargs)
+    else:
+        def fun(energy): # evaluator
+            return green_kchain(h,prepared=prepared,k=k,energy=energy,
+                    **kwargs)
     return fun
+

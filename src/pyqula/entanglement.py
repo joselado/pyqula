@@ -65,6 +65,7 @@
 # topology.chern, and the BdG factor 1/2 against the normal-state result
 # of the same Hamiltonian at zero pairing.
 import numpy as np
+from .check import require_hermitian
 from .entanglementtk import correlation
 from .entanglementtk import region as regiontk
 from .entanglementtk import spectra
@@ -79,6 +80,7 @@ def get_correlation_generator(h,region=None,nsuper=10,direction=None,
     instead of being rebuilt inside the k-loop (building the supercell is
     more expensive than diagonalizing it for a typical cut). See
     entanglement_entropy for the arguments."""
+    require_hermitian(h,"the entanglement of the occupied states")
     if h.dimensionality>2: raise NotImplementedError(
         "entanglement cuts are implemented for dimensionality 0, 1 and 2")
     if h.has_eh and fermi!=0.0: raise ValueError(

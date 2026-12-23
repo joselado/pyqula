@@ -122,22 +122,25 @@ def solve_iterative(pb,W,Wx=None,kernel="full",neig=4,maxiter=800,
         raise ValueError("neig must be at least 1")
     f = resonant_block(pb,W,Wx=Wx,kernel=kernel)
     npair = pb.npair
-    if npair<=max(4*neig,32):
+    # the block size follows the multiplets of the transition energies dE,
+    # which the kernel diagonal splits at the 1/N level, so that taking them
+    # from f.diagonal() never grew the block past a multiplet (3.7 s against
+    # 0.4 s on the spinful honeycomb lattice with an extended interaction)
+    de = np.array(f.diag,dtype=np.float64)
+    block = _block_size(de,neig,npair)
+    if npair<=max(4*neig,32) or npair<5*block:
         # too small for an iterative solver to be either faster or more
-        # reliable, and the dense block is a few tens of kB at this size
-        import scipy.linalg as lg
-        es,ws = lg.eigh(f.to_dense())
+        # reliable, and the dense block is small at this size. LOBPCG itself
+        # goes dense below five blocks, with the default driver of scipy that
+        # lapack_eigh avoids
+        from ..algebratk.lapackeigh import lapack_eigh
+        es,ws = lapack_eigh(f.to_dense())
         n = min(neig,npair)
         return es[0:n],np.array(ws.T[0:n],dtype=np.complex128)
     op = as_linear_operator(f)
-    # the block size and the starting block follow the multiplets of the
-    # transition energies dE, which the kernel diagonal splits at the 1/N
-    # level, so that seeding them from f.diagonal() never grew the block
-    # past a multiplet (3.7 s against 0.4 s on the spinful honeycomb
-    # lattice with an extended interaction); the preconditioner keeps the
-    # whole diagonal
-    de = np.array(f.diag,dtype=np.float64)
-    X = _starting_block(de,_block_size(de,neig,npair),npair)
+    # the starting block follows dE as its size does, and the preconditioner
+    # keeps the whole diagonal
+    X = _starting_block(de,block,npair)
     d = f.diagonal().real
     precond = lambda e: _preconditioner(d,npair,shift,e=e)
     return _lobpcg_lowest(op,f.matvec,X,precond,neig,tol,maxiter)

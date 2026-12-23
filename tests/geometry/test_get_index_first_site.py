@@ -1,6 +1,7 @@
 """`get_index` used to reject index 0, reporting the first site of the cell
 as "not found"."""
 import numpy as np
+import pytest
 
 from pyqula import geometry
 
@@ -24,3 +25,14 @@ def test_sublattice_resolved_pairing_covers_both_sublattices():
         assert abs(ai + bi - 1.0) < 1e-12, (a, b)
     # and they select opposite sublattices
     assert not np.allclose(a, b)
+
+
+def test_remove_takes_any_list_of_sites():
+    """g.remove(i) leaves out the sites asked for, given as a list, a tuple,
+    an array or a range, and counted from the end when they are negative"""
+    g = geometry.honeycomb_lattice().get_supercell(2)
+    for i in ([0, 1], (0, 1), np.array([0, 1]), range(2), [-8, -7]):
+        assert np.max(np.abs(g.remove(i).r - g.r[2:])) < 1e-12
+    assert np.max(np.abs(g.remove(-1).r - g.r[:-1])) < 1e-12
+    with pytest.raises(IndexError):
+        g.remove(8)

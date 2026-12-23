@@ -133,3 +133,29 @@ def test_metal_agrees_with_dense_ed():
     assert abs(scf24.total_energy-scfe.total_energy)<1e-4
     assert abs(scf48.total_energy-scfe.total_energy)<1e-4
     assert abs(scf48.hamiltonian.fermi-scfe.hamiltonian.fermi)<2e-3
+
+
+@pytest.mark.parametrize("integration,T,nk,err", [
+        ("triangle",1e-2,8,1e-9),("triangle",0.,8,1e-9),
+        ("qtci",1e-2,32,1e-6)])
+def test_readouts_hold_the_filling_of_the_loop(integration,T,nk,err):
+    """In a metal on a coarse mesh the sum over the k-points at the Fermi
+    level of the triangles gives another charge. The filling and the
+    density matrix of the converged Hamiltonian, on the mesh of the loop,
+    are the ones of the loop, bonds and complex entries included, and they
+    hold the filling at another temperature too. With "qtci" the bands are
+    interpolated again, so this holds to the tolerance of that"""
+    h = geometry.square_lattice().get_hamiltonian(has_spin=True)
+    h.add_rashba(0.5) # complex bond entries
+    h.add_exchange([0.4,0.,0.1])
+    scf = Vinteraction(h,U=2.,V1=0.3,filling=0.3,nk=nk,T=T,mf="ferro",
+            integration=integration,tol=1e-4,load_mf=False,write=False,
+            verbose=0)
+    hs = scf.hamiltonian
+    ds = list(scf.dm)
+    dm = hs.get_density_matrix(ds=ds,nk=nk,T=T)
+    assert max(np.max(np.abs(dm[d]-scf.dm[d])) for d in ds)<err
+    for Tr in (None,0.,5e-2):
+        assert abs(hs.get_filling(nk=nk,T=Tr)-0.3)<err
+        n = np.trace(hs.get_density_matrix(nk=nk,T=Tr)).real/2
+        assert abs(n-0.3)<err

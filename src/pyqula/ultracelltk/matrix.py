@@ -16,7 +16,7 @@ instead of the N separate projections.
 """
 
 import numpy as np
-from scipy.linalg import eigh
+from ..algebratk.lapackeigh import lapack_eigh as eigh
 
 # the states are taken to the supercell orbitals in chunks of about this
 # many entries, so that the memory of the real-space states stays bounded

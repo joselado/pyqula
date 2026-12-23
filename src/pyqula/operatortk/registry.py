@@ -21,6 +21,13 @@ def _operators():
     global _registry
     if _registry is not None: return _registry
     from .. import operators
+    def on_columns(m):
+      """The Operator of a function that acts on each column of a block of
+      states, as the product H(k)@m of the valley operators does (a matrix
+      always does)"""
+      out = operators.Operator(m)
+      out.columns = True
+      return out
     reg = {
       "berry": lambda h,**kw: operators.get_berry(h,**kw),
       "site": lambda h,**kw: operators.get_site(h,**kw),
@@ -55,11 +62,11 @@ def _operators():
       "yposition": lambda h,**kw: operators.get_yposition(h),
       "zposition": lambda h,**kw: operators.get_zposition(h),
       "layer": lambda h,**kw: operators.get_layer(h,**kw),
-      "valley": lambda h,**kw: operators.get_valley(h,**kw),
-      "valley_x": lambda h,**kw: operators.get_valley_taux(h,**kw),
-      "valley_y": lambda h,**kw: operators.get_valley_tauy(h,**kw),
-      "valley_upper": lambda h,**kw: operators.get_valley_layer(h,n=-1,**kw),
-      "valley_lower": lambda h,**kw: operators.get_valley_layer(h,n=0,**kw),
+      "valley": lambda h,**kw: on_columns(operators.get_valley(h,**kw)),
+      "valley_x": lambda h,**kw: on_columns(operators.get_valley_taux(h,**kw)),
+      "valley_y": lambda h,**kw: on_columns(operators.get_valley_tauy(h,**kw)),
+      "valley_upper": lambda h,**kw: on_columns(operators.get_valley_layer(h,n=-1,**kw)),
+      "valley_lower": lambda h,**kw: on_columns(operators.get_valley_layer(h,n=0,**kw)),
       # sum |w|^4 times w depends on the state: not linear
       "ipr": lambda h,**kw: operators.get_ipr(h),
       "potential": lambda h,**kw: operators.get_potential(h,**kw),

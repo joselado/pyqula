@@ -1,7 +1,7 @@
 import numpy as np
 from . import klist
 from . import algebra
-import scipy.linalg as lg
+from .algebratk.lapackeigh import lapack_eigh
 
 
 def ipr2d(h,nk=10,random=True,window=[-0.1,0.1]):
@@ -12,7 +12,7 @@ def ipr2d(h,nk=10,random=True,window=[-0.1,0.1]):
   for k in ks:
     k = np.random.random(2) # random k-point
     hk = hkgen(k) # get hamiltonian
-    es,ws = lg.eigh(hk) # diagonalize
+    es,ws = lapack_eigh(hk) # diagonalize
     ws = ws.transpose() # transpose
     nume = 0
     tmp = 0.0

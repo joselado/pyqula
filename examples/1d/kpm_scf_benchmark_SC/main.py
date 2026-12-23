@@ -10,8 +10,8 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 # in kpm_scf_benchmark_SC, this stays well-resolved at a moderate npol
 # since the Fermi level sits away from the band edge). As in
 # kpm_scf_benchmark_SC, get_dm_kpm tracks exactly which entries are needed
-# through the Nambu reordering for BdG Hamiltonians (required_elements_eh
-# in kpmtk/densitymatrix_kpm.py) rather than evaluating the whole dense
+# through the Nambu reordering for BdG Hamiltonians (needed_entries
+# in scftk/sparsemeanfield.py) rather than evaluating the whole dense
 # block.
 import time
 import numpy as np

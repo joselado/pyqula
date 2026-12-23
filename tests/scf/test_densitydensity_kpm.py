@@ -59,7 +59,7 @@ def test_hubbard_kpm_transverse_mean_field_matches_ed():
     v[(0,0,0)] asymmetrically (mirroring densitydensity.hubbard's own
     convention, which relies on exact diagonalization always returning a
     dense dm block regardless of v's sparsity pattern). If
-    required_elements ever again requests only the (i,j) entries where v
+    needed_entries ever again requests only the (i,j) entries where v
     is nonzero -- instead of also requesting the transposed (j,i) entry
     normal_term_ij actually reads for a self-paired onsite direction -- the
     entire transverse-spin (non-collinear) part of the Hubbard mean field
@@ -93,7 +93,7 @@ def test_hubbard_kpm_transverse_mean_field_matches_ed():
 
 
 def test_get_dm_kpm_matches_full_dm_for_bdg_hamiltonian():
-    """required_elements_eh's Nambu-reordering index arithmetic must
+    """needed_entries' Nambu-reordering index arithmetic must
     reproduce exact diagonalization's dense (2n)x(2n) density matrix for a
     (spinful) BdG/Nambu Hamiltonian, on a frozen Hamiltonian -- isolating
     get_dm_kpm's has_eh path from SCF convergence-path sensitivity."""

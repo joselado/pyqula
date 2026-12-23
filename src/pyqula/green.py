@@ -319,6 +319,12 @@ def interface_multienergy(h1,h2,k=[0.0,0.,0.],energies=[0.0],delta=0.01,
                    only_bulk=False,reverse=True) # surface green function 
   fun2 = green_kchain_evaluator(h2,k=k,delta=delta,hs=None,
                    only_bulk=False,reverse=False) # surface green function 
+  (ons1,hop1) = get1dhamiltonian(h1,k,reverse=True) # get 1D Hamiltonian
+  (ons2,hop2) = get1dhamiltonian(h2,k,reverse=False) # get 1D Hamiltonian
+  havg = (algebra.dagger(hop1) + hop2)/2. # average hopping
+  if dh1 is not None: ons1 = ons1 + dh1
+  if dh2 is not None: ons2 = ons2 + dh2
+  ons = bmat([[csc(ons1),csc(havg)],[csc(dagger(havg)),csc(ons2)]]) # onsite
   out = [] # output
   for energy in energies: # loop
     gs1,sf1 = fun1(energy)
@@ -327,12 +333,6 @@ def interface_multienergy(h1,h2,k=[0.0,0.,0.],energies=[0.0],delta=0.01,
     ## 1  C  2 ##
     #############
     # Now apply the Dyson equation
-    (ons1,hop1) = get1dhamiltonian(h1,k,reverse=True) # get 1D Hamiltonian
-    (ons2,hop2) = get1dhamiltonian(h2,k,reverse=False) # get 1D Hamiltonian
-    havg = (algebra.dagger(hop1) + hop2)/2. # average hopping
-    if dh1 is not None: ons1 = ons1 + dh1
-    if dh2 is not None: ons2 = ons2 + dh2
-    ons = bmat([[csc(ons1),csc(havg)],[csc(dagger(havg)),csc(ons2)]]) # onsite
     self2 = bmat([[csc(ons1)*0.0,None],[None,csc(hop2@sf2@dagger(hop2))]])
     self1 = bmat([[csc(hop1@sf1@dagger(hop1)),None],[None,csc(ons2)*0.0]])
     # Dyson equation
@@ -454,7 +454,6 @@ def green_generator(h,nk=20):
       ii += 1 # increase counter
   # All the wavefunctions have been calculate
   # Now create the output function
-  from scipy.integrate import simps
   def getgreen(energy,delta=0.001):
     """Return the Green function"""
     zero = np.array(np.zeros(shape,dtype=np.complex128)) # zero matrix
@@ -472,8 +471,8 @@ def getgreen_jit(wfs,es,energy,delta,zero):
       v = energy + delta*1j - es[ii,:] # array
       C = zero*0.0 # initilaize
       for j in range(len(v)): C[j,j] = 1./v[j]
-      A = wfs[ii,:,:] # get the matrix with wavefunctions
-      zero += np.conjugate(A).T@C@A # add contribution
+      A = wfs[ii,:,:] # get the matrix with wavefunctions, one per row
+      zero += A.T@C@np.conjugate(A) # add contribution
     zero /= len(es) # normalize
     return zero
 

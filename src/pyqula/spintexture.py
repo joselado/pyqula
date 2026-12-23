@@ -1,6 +1,7 @@
 from . import filewrite
 import numpy as np
 import scipy.linalg as lg
+from .algebratk.lapackeigh import lapack_eigh
 
 def kfun_map(h,nk=50,
                nsuper=1,reciprocal=True,
@@ -38,7 +39,7 @@ def conduction_texture(h,n=2,write=None,**kwargs):
     write = filewrite.resolve(write,True) # the call, else the global switch
     def fun(hk,O=None):
         """Function to call"""
-        es,ws = lg.eigh(hk) # diagonalize
+        es,ws = lapack_eigh(hk) # diagonalize
         ws = ws.T # transpose
         ws = ws[es>0.] # positive energies
         es = es[es>0.] # positive energies

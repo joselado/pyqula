@@ -9,14 +9,12 @@ from .fourier import ldos_fourier_transform,commensurate_qmesh
 
 
 def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
-        delta=0.05,num_waves=20,nk=2,
-        write=None,output_folder="QPI_IMPURITY",**kwargs):
+        delta=0.05,nk=2,write=None,output_folder="QPI_IMPURITY"):
     """Real-space-impurity QPI: build a supercell of h, add a handful of
     real-space impurities (see qpitk.impurity.build_impurity_hamiltonian
-    for the impurity spec format), compute the real-space LDOS map with
-    ARPACK partial diagonalization (num_waves eigenstates around each
-    energy, see qpitk.ldosmap.real_space_ldos -- efficient for large
-    supercells, unlike full diagonalization), and Fourier transform it
+    for the impurity spec format), compute the real-space LDOS map from
+    every eigenstate of the supercell (one dense diagonalization per
+    k-point, see qpitk.ldosmap.real_space_ldos), and Fourier transform it
     directly (a discrete sum over the actual atomic positions, not a
     grid FFT, see qpitk.fourier.ldos_fourier_transform) to get the
     QPI(q) signal, evaluated at the q commensurate with the supercell
@@ -32,14 +30,6 @@ def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
     nsuper1*nsuper2 independent q values are available, fixed by the
     commensurate mesh, not by a separate free plotting resolution.
 
-    num_waves is a *starting point*, not a hard cap: real_space_ldos
-    grows it as needed (see qpitk.ldosmap._eigenstates_for_energy_window)
-    so the diagonalization always both reaches margin*delta past every
-    requested energy and never stops in the middle of a degenerate
-    manifold -- picking it too small just costs extra ARPACK calls to
-    grow from, not correctness. Pass margin= (default 5.0) to control
-    how far past each energy that coverage check reaches.
-
     Returns (r,ldos_r,q,qpi_q):
       r: (nsites,3) real-space positions of the supercell
       ldos_r: real-space LDOS, (nsites,) for a scalar energy or
@@ -54,8 +44,7 @@ def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
     hs = build_impurity_hamiltonian(h,nsuper,impurities)
     scalar_energy = np.ndim(energies)==0
     energies_arr = np.atleast_1d(np.array(energies,dtype=np.float64))
-    r,ldos_r = real_space_ldos(hs,energies_arr,delta=delta,
-            num_waves=num_waves,nk=nk,**kwargs)
+    r,ldos_r = real_space_ldos(hs,energies_arr,delta=delta,nk=nk)
     q = commensurate_qmesh(g0,nsuper)
     qpi_q = np.array([np.abs(ldos_fourier_transform(r,d,q)) for d in ldos_r])
     if write: _write_qpi_impurity(output_folder,r,ldos_r,q,qpi_q,energies_arr)

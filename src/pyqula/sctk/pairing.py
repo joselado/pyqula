@@ -453,14 +453,27 @@ def snn_weights(R1,R2):
     return out
 
 
+def _angular_factor(dr,L,phi0=0.):
+    """The in-plane harmonic exp(i L (phi + 2 pi phi0)) of the bonds dr, with
+    phi the angle of the bond in the xy plane. A bond along z has no such
+    angle, and a harmonic with L!=0 vanishes on it, as x + i y does on the z
+    axis, so its factor is zero; with L=0 every bond has the factor 1"""
+    phi = np.arctan2(dr[:,1],dr[:,0]) # angle
+    out = np.exp(1j*(phi+phi0*np.pi*2.)*L)
+    if L!=0:
+        inplane = dr[:,0]**2 + dr[:,1]**2
+        out[inplane<1e-8*np.sum(dr*dr,axis=1)] = 0. # along z
+    return out
+
+
 def C3nn_weights(R1,R2,dv):
-    """The first-neighbor C3 pairing, exp(i phi) times the spin matrix of
-    the d-vector dv (a _DVector), with phi the angle of the bond"""
+    """The first-neighbor C3 pairing, exp(i phi) (_angular_factor) times the
+    spin matrix of the d-vector dv (a _DVector), with phi the angle of the
+    bond"""
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
     on = (0.99<dr2) & (dr2<1.001) # first neighbor
-    phi = np.arctan2(dr[on,1],dr[on,0]) # angle
-    out[on] = (1.0*np.exp(1j*phi))[:,None,None]*dv.at(R1[on],R2[on])
+    out[on] = _angular_factor(dr[on],1)[:,None,None]*dv.at(R1[on],R2[on])
     return out
 
 
@@ -500,16 +513,15 @@ def px_weights(R1,R2,dv):
 
 def triplet_weights(R1,R2,dv,L=1,dist2=1.0):
     """The triplet with an odd angular momentum L on the bonds whose square
-    length is dist2, exp(i L phi) times the spin matrix of the d-vector dv
-    (a _DVector), with phi the angle of the bond"""
+    length is dist2, exp(i L phi) (_angular_factor) times the spin matrix of
+    the d-vector dv (a _DVector), with phi the angle of the bond"""
     if abs(L)%2!=1:
         raise ValueError("a triplet order parameter needs an odd angular "
                 "momentum L")
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
     on = np.abs(dr2-dist2)<1e-4
-    phi = np.arctan2(dr[on,1],dr[on,0])
-    out[on] = np.exp(1j*phi*L)[:,None,None]*dv.at(R1[on],R2[on])
+    out[on] = _angular_factor(dr[on],L)[:,None,None]*dv.at(R1[on],R2[on])
     return out
 
 
@@ -522,14 +534,13 @@ def get_triplet(r1,r2,df,L=1,dist2=1.0):
 
 def singlet_weights(R1,R2,L=2,phi0=0.,dist2=1.0):
     """The singlet with an even angular momentum L on the bonds whose
-    square length is dist2, exp(i L (phi + 2 pi phi0)) times the identity,
-    with phi the angle of the bond"""
+    square length is dist2, exp(i L (phi + 2 pi phi0)) (_angular_factor)
+    times the identity, with phi the angle of the bond"""
     if L%2!=0:
         raise ValueError("a singlet order parameter needs an even angular "
                 "momentum L")
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
     on = np.abs(dr2-dist2)<1e-4
-    phi = np.arctan2(dr[on,1],dr[on,0])
-    out[on] = np.exp(1j*(phi+phi0*np.pi*2.)*L)[:,None,None]*iden
+    out[on] = _angular_factor(dr[on],L,phi0=phi0)[:,None,None]*iden
     return out

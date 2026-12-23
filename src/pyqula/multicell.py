@@ -2,11 +2,23 @@ import numpy as np
 from scipy.sparse import csc_matrix,coo_matrix
 from . import parallel
 from .algebra import dagger
+from .multihopping import _max_abs
 from numba import jit
 
 
+def _above_roundoff(h,hopping):
+    """The elements of a list of hoppings of h whose matrix is not zero up
+    to rounding, relative to the largest entry of the Hamiltonian, so that
+    a weak coupling is kept in any unit of energy"""
+    ms = [_max_abs(t.m) for t in hopping]
+    cut = 1e-13*max([_max_abs(h.intra)]+ms)
+    # not m<=cut, so that a NaN is kept and a check downstream sees it
+    return [t for (t,m) in zip(hopping,ms) if not m<=cut]
+
+
 def collect_hopping(h):
-    """Collect the hoppings in a new list"""
+    """Collect the hoppings in a new list, one per direction, without those
+    that cancel"""
     td = dict() # dictionary
     zero = h.intra*0.0 # initialize
     # zero + m starts each direction, as zero.copy() += m did, but without
@@ -16,12 +28,8 @@ def collect_hopping(h):
         key = tuple(t.dir)
         if key in td: td[key] += t.m # add
         else: td[key] = zero + t.m # first one
-    ts = [] # empty list
-    for key in td:
-        if np.max(np.abs(td[key]))>1e-6:
-          ts.append(Hopping(d=np.array(key),m=td[key]))
-
-    return ts
+    ts = [Hopping(d=np.array(key),m=td[key]) for key in td]
+    return _above_roundoff(h,ts)
 
 
 
@@ -119,54 +127,30 @@ def hk_gen(h,**kwargs):
     """Generate a k dependent hamiltonian"""
     if not h.is_multicell:
         h = h.get_multicell()
-    # get the non zero hoppings
-    hopping = [] # empty list
-    for t in h.hopping: # loop
-      if h.is_sparse:
-        if np.sum(np.abs(coo_matrix(t.m).data))>1e-7: hopping.append(t) # store this hopping
-      else:
-        if np.sum(np.abs(t.m))>1e-7: hopping.append(t) # store this hopping
+    hopping = _above_roundoff(h,h.hopping) # the nonzero hoppings
     ## dense Hamiltonians, accelerated function ##
     if not h.is_sparse: # for dense Hamiltonians
         from .htk.bloch import bloch_hamiltonian_generator_dense
         return bloch_hamiltonian_generator_dense(h,hopping,**kwargs)
     ## sparse Hamiltonians, explicit function ##
-    else: # sparse Hamiltonians
-        if h.dimensionality == 0: 
-            return lambda k: h.intra
-        elif h.dimensionality == 1: # one dimensional
-          def hk(k):
-            """k dependent hamiltonian, k goes from 0 to 1"""
-            mout = h.intra.copy() # intracell term
-            for t in hopping: # loop over matrices
-              tk = t.m * h.geometry.bloch_phase(t.dir,k) # k hopping
-              mout = mout + tk 
-            return mout
-          return hk  # return the function
-        elif h.dimensionality == 2: # two dimensional
-          def hk(k):
-            """k dependent hamiltonian, k goes from 0 to 1"""
-            mout = h.intra.copy() # intracell term
-            for t in hopping: # loop over matrices
-              tk = t.m * h.geometry.bloch_phase(t.dir,k) # k hopping
-              mout = mout + tk 
-            return mout
-          return hk  # return the function
-        elif h.dimensionality == 3: # three dimensional
-          def hk(k):
-            """k dependent hamiltonian, k goes from 0 to 1"""
-            mout = h.intra.copy() # intracell term
-            for t in h.hopping: # loop over matrices
-              tk = t.m * h.geometry.bloch_phase(t.dir,k) # k hopping
-              mout = mout + tk 
-            return mout
-          return hk  # return the function
-        else:
-          raise ValueError("the Hamiltonian has an unsupported dimensionality "
-                  "for generating h(k)")
-
-
-
+    if h.dimensionality == 0: return lambda k: h.intra
+    if h.dimensionality not in (1,2,3):
+        raise ValueError("the Hamiltonian has an unsupported dimensionality "
+                "for generating h(k)")
+    intra = h.intra
+    def hk(k):
+        """k dependent hamiltonian, k goes from 0 to 1"""
+        mout = intra.copy() # intracell term
+        for t in hopping: # loop over matrices
+            mout = mout + t.m * h.geometry.bloch_phase(t.dir,k) # k hopping
+        return mout
+    # the matrices and their lattice vectors, for the H(k) of a whole
+    # k-mesh in one go (htk.eigenvectors.bloch_sum_batch). Not bloch_data,
+    # which is one dense array
+    ds = np.array([[0.,0.,0.]]+[t.dir for t in hopping],dtype=np.float64)
+    hk.sparse_bloch_data = ([intra]+[t.m for t in hopping],
+                            ds[:,0:h.dimensionality])
+    return hk
 
 
 
@@ -664,9 +648,8 @@ def get_hopping_dict(h):
     h = turn_multicell(h) # read only, the matrices are copied below
     out = dict()
     out[(0,0,0)] = h.intra.copy()
-    for t in h.hopping: 
-        if np.max(np.abs(t.m))>1e-7:
-          out[tuple(t.dir)] = t.m.copy() # store
+    for t in _above_roundoff(h,h.hopping):
+        out[tuple(t.dir)] = t.m.copy() # store
     return out # return
 
 

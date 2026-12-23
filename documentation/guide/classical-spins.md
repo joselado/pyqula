@@ -24,8 +24,8 @@ opposite to $\vec b$.
 
 The model uses the lattice and the neighbor shells of a `Geometry`, but it
 has nothing else in common with the quantum `Hamiltonian`. The ground state
-is found by minimizing $E$ over the angles, with a local gradient
-minimization started several times from random angles. The spin
+is found by minimizing $E$ over the directions of the spins, with a local
+gradient minimization started several times from random angles. The spin
 configuration repeats with the unit cell you give, so a spiral or any other
 texture with a longer period needs a supercell large enough to contain it.
 

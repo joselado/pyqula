@@ -154,11 +154,16 @@ $2.016t$ below a triplet at $2.058t$. With only an onsite term,
 `density_interaction(h2,U=1.0)` at `nk=6`, the singlet is above the triplet,
 at $2.917t$ against $2.704t$.
 
-The default `V=None` reads `h.V`, which is only the $z$ channel of an
-exchange interaction. It misses the $x$ and $y$ channels of an anisotropic
-exchange (`J1x`, `J1y` together with `J1z`), and it is zero after
-`SxSx`/`SySy`. In these cases build the interaction yourself and give it
-with `V=`.
+The kernel takes a density-density interaction. An exchange
+$J\,\vec S_i\cdot\vec S_j$ is not of this form: only its $z$ part is, and
+the $x$ and $y$ parts flip the spins. So `V=None` is refused for a mean
+field with `J1`, `J2` or `J3`, and for one with `J1x` or `J1y`. With only
+the $z$ part, the energies would depend on the direction of the
+magnetization, and the Goldstone mode would be lost. For such a mean field
+use `h.get_magnon_energies(channel="all")`, which has the full exchange (see
+[Magnons](magnons.md)), or give another interaction with `V=`. The free
+electron-hole pairs, `kernel="none"`, contain no interaction, so they are
+computed for any mean field with a gap.
 
 The reference state must have a gap: a metal has no well-defined
 electron-hole pairs, and it is refused. Nambu (BdG) Hamiltonians are refused

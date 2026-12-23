@@ -32,7 +32,8 @@ def ldos(ht,operator=None,write=None,nsuper=None,kpath=None,**kwargs):
         nc,ls = get(ht) # 1d
         r = ht.Hr.geometry.get_supercell(nc).r # generate supercell
     elif ht.dimensionality==2: 
-        if kpath is None: kpath = np.linspace(0.,1.,200)
+        # periodic mesh, k=0 and k=1 are the same point
+        if kpath is None: kpath = np.linspace(0.,1.,200,endpoint=False)
         from ..parallel import pcall
         out = pcall(lambda k: get(ht.generate([k,1.])),kpath) # parallelize over k
         nc = out[0][0] # positions

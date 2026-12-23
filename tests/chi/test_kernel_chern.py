@@ -92,10 +92,10 @@ def magnet(kane_mele=0.15, imbalance=0.):
 LOWER, UPPER, BOTH = (3.0, 4.96), (4.96, 7.0), (3.0, 7.0)
 
 
-@pytest.mark.parametrize("nk,nq", [(6, 6)])
-def test_magnon_chern_numbers(nk, nq):
+@pytest.mark.parametrize("nq", [6])
+def test_magnon_chern_numbers(nq):
     hmf = magnet()
-    K = kc.spin_rpa_kernel(hmf, nk=nk, T=1e-3)
+    K = kc.spin_rpa_kernel(hmf, T=1e-3) # on the mesh of the loop
     c0 = kc.kernel_chern(K, LOWER, nq=nq, shift=SHIFT)
     c1 = kc.kernel_chern(K, UPPER, nq=nq, shift=SHIFT)
     # c0 is the measurement, fixed against the TDHF eigenvectors below. The
@@ -109,11 +109,34 @@ def test_magnon_chern_numbers(nk, nq):
                - c0) < 1e-8
     assert abs(kc.kernel_chern(K, BOTH, bands=[1], nq=nq, shift=SHIFT)
                - c1) < 1e-8
-    Kf = kc.spin_rpa_kernel(hmf, nk=nk, T=1e-3, channel="full")
+    Kf = kc.spin_rpa_kernel(hmf, T=1e-3, channel="full")
     assert abs(kc.kernel_chern(Kf, LOWER, nq=nq, shift=SHIFT) - c0) < 1e-8
 
 
 # ------------------------------- an antiferromagnet: a de-excitation half
+
+
+def test_goldstone_mode_is_a_zero_of_the_default_kernel():
+    """The spin rotation is a zero mode of 1 - V chi0 on the k-mesh the
+    mean field was converged on, so the kernels take that mesh by default.
+    On a mesh of 10 the magnet converged at nk=3 has a gap of 0.20 at q=0,
+    and its magnon energies are off by 23 per cent. The energies are the
+    ones of time-dependent Hartree-Fock on the mesh of the loop"""
+    from pyqula.chitk import responsewinding
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    hmf = h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="antiferro",
+                                       nk=3, tol=1e-10)
+    K = kc.spin_rpa_kernel(hmf)
+    zero, w = np.zeros(3), 1e-7 # chi0 is regular there
+    assert np.min(np.abs(np.linalg.eigvalsh(K(zero, w)))) < 1e-8
+    ginv, _ = responsewinding.spin_kernel(hmf)
+    s = np.linalg.svd(ginv([w], zero)[0], compute_uv=False)
+    assert s[-1] < 1e-8 < 0.1 < s[0]
+    q = np.array([0.05, 0.02, 0.])
+    es = kc.kernel_modes(K, q, (1e-3, 1.2))[0]
+    ref = np.linalg.eigvals(magnon_matrix(hmf, Q=q, nk=3).M).real
+    assert len(es) == 1
+    assert np.min(np.abs(ref - es[0])) < 1e-8
 
 
 def test_antiferromagnet_zero_is_the_casida_mode():

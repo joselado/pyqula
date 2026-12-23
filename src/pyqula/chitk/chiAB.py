@@ -91,6 +91,11 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
        BdG state, see _nambu_factor. That is the physical response: on a
        gapped s-wave chain the static q=0 charge response is the
        compressibility dn/dmu, and the spin response the Yosida value
+
+       A non-Hermitian Hamiltonian (h.non_hermitian) is refused with a
+       NotImplementedError: the sum is over pairs of orthogonal states with
+       real energies, and the Hermitian solver would drop the gain and loss
+
        - imode: integration mode
        - ij_mode: loop ove elements mode
        - mode: output to return
@@ -173,6 +178,9 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
        implements the mode="matrix", imode="mesh", ij_mode="explicit"
        combination only, and raises otherwise rather than silently
        computing on the CPU."""
+    from ..check import require_hermitian
+    from .gridchi import chi_grid, operator_rows, site_rows, dense_operators
+    require_hermitian(h,"the response function")
     # the numba kernels read energies.shape and subtract the array from a
     # float, so a Python list (h.get_chi(energies=[0.])) failed to compile;
     # atleast_1d also takes a single frequency given as a number
@@ -231,17 +239,20 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
             # to make ij_mode="accelerated" fail to compile
             A = np.array(algebra.todense(A.get_matrix()),dtype=np.complex128)
             B = np.array(algebra.todense(B.get_matrix()),dtype=np.complex128)
-        # generate the projectors
-        if projs is None:
-            from .. import operators
-            projs = [operators.index(h,n=[i]) for i in range(len(h.geometry.r))]
+        if projs is None: # the projectors onto the sites
+            rowsA,rowsB = site_rows(h,A),site_rows(h,B)
+            # the grid sum on the CPU works with the rows of the operators,
+            # and only the other routes need them as dense matrices
+            if integration!="grid" or use_gpu:
+                pAs,pBs = dense_operators(rowsA),dense_operators(rowsB)
         else:
             ij_mode = "explicit" # do the loop explicitly
-        pAs = np.array([pi@A for pi in projs]) # compute these projectors
-        pBs = np.array([pi@B for pi in projs]) # compute these projectors
+            pAs = np.array([pi@A for pi in projs]) # compute these projectors
+            pBs = np.array([pi@B for pi in projs]) # compute these projectors
+            rowsA,rowsB = operator_rows(pAs),operator_rows(pBs)
     else: # pAs and pBs provided on input
         ij_mode = "explicit" # do the loop explicitly
-        pass
+        rowsA,rowsB = operator_rows(pAs),operator_rows(pBs)
     if integration not in _integrations:
         raise ValueError("unknown integration '"+str(integration)+"' of the "
                 "response function; it must be one of "
@@ -296,8 +307,7 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
         elif ij_mode=="explicit": # explicit function, this is preferred
             # the batched sum of chitk/gridchi.py, its bands from one
             # diagonalization of the mesh (eigen, shared between calls)
-            from .gridchi import chi_grid
-            _,out = chi_grid(h,q,energies,nk,pAs,pBs,temp,delta,mode=mode,
+            _,out = chi_grid(h,q,energies,nk,rowsA,rowsB,temp,delta,mode=mode,
                     fdeg=_fdeg,cdtype=cdtype,occupations=occupations,
                     eigen=eigen)
         else:
@@ -449,7 +459,8 @@ PAIR_TOL = 1e-14 # a pair is skipped when |fac| < PAIR_TOL*delta, see below
 # elements. At low T this still drops the occupied-occupied and
 # empty-empty pairs more than some 35 to 40 T from the Fermi level: a
 # filled occupation rounds to exactly 1 there, and an empty one,
-# exp(-e/T), falls below PAIR_TOL*delta. The previous cutoff, |fac| < delta/100, was not relative to
+# exp(-e/T), falls below PAIR_TOL*delta. At delta=0 the bound is empty and
+# only the pairs of a factor exactly zero are skipped. The previous cutoff, |fac| < delta/100, was not relative to
 # the contribution: it dropped every degenerate pair with |f'| < 1e-2 at
 # any delta, and at delta = 0.1 every pair with |f_a - f_b| < 1e-3, which
 # biased the response of metals at T = 0.05 to 0.1 by up to 2e-3.
@@ -494,9 +505,12 @@ def lindhard_pair(ea,eb,oa,ob,beta,delta,fdeg=1.0):
     isothermal compressibility, or the Pauli term for a spin operator,
     what a q->0 Stoner criterion needs), and zero for |omega| >> delta, as
     charge conservation requires at q=0 exactly, with delta setting the
-    crossover. chitk/chijax.py's pair_plan does the same, and so do the
-    pair-basis kernels (chitk/pairchi.py's _accumulate and
-    chitk/pairchijax.py's band_pair_plan).
+    crossover. At delta=0 the factor is f' itself and the term its limit
+    delta -> 0, f' at omega=0 and zero at any other frequency (_resolvent,
+    and gridchi.lindhard_terms for the array kernels). chitk/chijax.py's
+    pair_plan does the same, and so do the pair-basis kernels
+    (chitk/pairchi.py's _accumulate and chitk/pairchijax.py's
+    band_pair_plan).
 
     This is the delta -> 0 static limit, the one a converged static
     calculation wants. When delta is instead large enough to resolve the
@@ -514,8 +528,19 @@ def lindhard_pair(ea,eb,oa,ob,beta,delta,fdeg=1.0):
     de = ea - eb
     if np.abs(de)<DEGENERATE_TOL: # degenerate pair
         fp = -beta*oa*(1.-oa) # derivative of the Fermi function
+        if delta==0.: return fp*fdeg + 0j,0.
         return 1j*delta*fp*fdeg,0.
     return (oa - ob) + 0j,de
+
+
+@jit(nopython=True,cache=True)
+def _resolvent(de,omegas,delta):
+    """1/(de - omega + i*delta) at every frequency, the factor that
+    multiplies fac of lindhard_pair. For a degenerate pair (de=0) at
+    delta=0 it is the limit of i*delta/(i*delta - omega), one at omega=0
+    and zero at any other frequency"""
+    if delta==0. and de==0.: return np.where(omegas==0.,1. + 0j,0j)
+    return 1./(de - omegas + 1j*delta)
 
 
 def chiAB_matrix(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,fdeg=1.0):
@@ -570,16 +595,17 @@ def chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta):
         for j in range(n): # loop over wavefunctions
             oj = occs2[j] # second occupation
             fac0,de = lindhard_pair(es1[i],es2[j],oi,oj,beta,delta,1.0) # occupation factor
-            if np.abs(fac0)<cutoff: continue # skip contribution if too small
+            if np.abs(fac0)<cutoff or fac0==0.: continue # contributes nothing
             wci = np.conjugate(ws1[i]) # get this wavefunction
             wcj = np.conjugate(ws2[j]) # get this wavefunction
             Awj = Aws2[j] # get this one
             Bwi = Bws1[i] # get this one
+            res = _resolvent(de,omegas,delta) # frequency dependence
             for ii in range(ni): # loop over rows of the correlator
                 for jj in range(nj): # loop over columns of the correlator
                     fac  = np.sum(wci[2*ii:2*ii+2]*Awj[2*ii:2*ii+2]) # add the factor
                     fac *= np.sum(wcj[2*jj:2*jj+2]*Bwi[2*jj:2*jj+2]) # add the factor
-                    outm[ii,jj,:] += fac0*fac*(1./(de - omegas + 1j*delta)) # add contribution
+                    outm[ii,jj,:] += fac0*fac*res # add contribution
     return outm # return result
 
 
@@ -598,7 +624,7 @@ def chiAB_full_matrix_jit_kmesh(ws1k,es1k,ws2k,es2k,omegas,A,B,T,delta):
         out[ik,:,:,:] = chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta)
     return out
 
-import scipy.linalg as lg
+from ..algebratk.lapackeigh import lapack_eigh
 
 def chiAB_matrix_ksum(h,ks,q,omegas,A,B,T,delta,occupations=None):
     """Perform the integral over k, using parallelization
@@ -623,10 +649,10 @@ def chiAB_matrix_ksum(h,ks,q,omegas,A,B,T,delta,occupations=None):
         # densify: hk(k) is sparse for an is_sparse Hamiltonian, which
         # scipy.linalg.eigh does not take
         m1 = algebra.todense(hk(k)) # get Hamiltonian
-        es1,ws1 = lg.eigh(m1)
+        es1,ws1 = lapack_eigh(m1)
         ws1 = np.array(ws1.T,dtype=np.complex128)
         m2 = algebra.todense(hk(k+q)) # get Hamiltonian
-        es2,ws2 = lg.eigh(m2)
+        es2,ws2 = lapack_eigh(m2)
         ws2 = np.array(ws2.T,dtype=np.complex128)
         # now store all
         es1k[ik,:] = es1[:]

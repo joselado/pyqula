@@ -277,10 +277,12 @@ grid sum.
 
 With `integration="qtci"` the same triangle integral runs on a mesh of
 $2^R\times2^R$ points, with `nk` rounded up to a power of two. The
-transition energies and the weights are not computed on every point of
+band energies and the velocities are not computed on every point of
 this mesh. They are learned from a small set of k-points with a quantics
 tensor cross interpolation, which works because they are smooth, and then
-rebuilt on the whole mesh:
+rebuilt on the whole mesh. The occupations are computed from the rebuilt
+energies, so a small Fermi pocket is included as in the triangle
+integration on the same mesh:
 
 ```python
 (ws,sq) = h.get_optical_conductivity(energies=[1.0,2.0],nk=1024,T=1e-3,
@@ -288,14 +290,15 @@ rebuilt on the whole mesh:
 ```
 
 On the gapped honeycomb, the number of diagonalizations stops growing with
-the mesh: `nk=4096` needs about $8\times10^4$ of them instead of
-$1.7\times10^7$. On the same mesh the result agrees with
+the mesh: `nk=1024` needs about $4.5\times10^4$ of them instead of
+$1.0\times10^6$. On the same mesh the result agrees with
 `integration="triangle"` to about $10^{-5}$ relative, and to $10^{-3}$ at
 the absorption edge. This helps when one
 diagonalization is expensive, for a Hamiltonian with many orbitals. For a
 two-band model the triangle integration on a plain mesh is already cheap.
-Band crossings and the Fermi surface of a metal are not smooth, and they
-make the interpolation more expensive.
+Band crossings are not smooth, and they make the interpolation more
+expensive. A metal at low temperature needs more accurate energies, so it
+also takes more diagonalizations.
 
 The keywords of the two integrations are
 

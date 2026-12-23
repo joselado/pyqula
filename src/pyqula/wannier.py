@@ -237,6 +237,7 @@ def read_hamiltonian(input_file="hr_truncated.dat",is_real=False):
     h.txy = get_t(1,1,0)
     h.txmy = get_t(1,-1,0)
     h.has_spin = False  # if not spin polarized
+    h.matrix_error = 1e-6 # the file has six decimals
     try:
         h.geometry = read_geometry() # read the geometry of the system
         if len(h.geometry.r)!=len(h.intra): raise # not ok
@@ -293,6 +294,7 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
       h.orbitals = get_all_orbitals(input_file=win_file)
     h.hopping = tlist # list of hoppings
     h.has_spin = False  # if not spin polarized
+    h.matrix_error = 1e-6 # the file has six decimals
     h.intra = get_t(0,0,0)
     if not skip_win: # do not skip readin wannier.win
         h.geometry = read_geometry(input_file=win_file) # read from wannier

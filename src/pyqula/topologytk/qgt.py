@@ -91,6 +91,7 @@
 import numpy as np
 from .. import algebra
 from .. import klist
+from ..check import require_hermitian
 
 
 _gauges = ("atomic","lattice") # accepted values of gauge=, see above
@@ -180,6 +181,7 @@ def _multicell_and_orders(h,gauge="atomic"):
     copy, so converting its matrices does not touch the caller's
     Hamiltonian."""
     _check_gauge(gauge)
+    require_hermitian(h,"the quantum geometric tensor")
     dim = h.dimensionality
     if dim not in (1,2,3): raise ValueError("the quantum geometric tensor "
         "needs a periodic Hamiltonian (dimensionality 1, 2 or 3), and this "

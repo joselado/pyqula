@@ -1252,8 +1252,8 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
     just its voltage, or SelfenergyAAA -- which enforces no domain, only
     warns once -- would silently extrapolate for any call whose dv pushes
     it past vmax.
-    With dv=None (the common case) this assumes keldysh_didv's own default,
-    max(voltage*1e-2,1e-3), evaluated at the worst case (vmax itself),
+    With dv=None (the common case) this takes keldysh_didv's own default,
+    transporttk.didv.voltage_step, evaluated at the worst case (vmax itself),
     which safely covers every smaller voltage in the sweep too.
 
     This factors out the pattern kappa.py's _shared_selfenergy_for_branch
@@ -1273,11 +1273,11 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
     SelfenergyAAA instances) that pickles cleanly through both stdlib
     pickle and the `multiprocess`/dill pickler pcall's worker pool uses,
     so it can be shared into parallel sweeps too, not just serial ones."""
-    from ..transporttk.didv import _both_leads_superconducting
+    from ..transporttk.didv import _both_leads_superconducting, voltage_step
     if not _both_leads_superconducting(ht):
         return None
     if delta is None: delta = ht.delta
-    margin = dv if dv is not None else max(vmax*1e-2, 1e-3)
+    margin = dv if dv is not None else voltage_step(ht, vmax)
     shared = build_selfenergy_aaa(ht, vmax+margin, nmax_max, delta=delta, **kwargs)
     if not all(s.converged for s in shared.values()):
         return None

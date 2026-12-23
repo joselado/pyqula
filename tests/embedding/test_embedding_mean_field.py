@@ -15,6 +15,7 @@ at the same chemical potential: its central mean field approaches the
 embedded one as the chain grows (measured at U=2: 1.4e-2, 7.4e-3, 2.3e-3
 for 81, 161, 321 sites)."""
 import numpy as np
+import pytest
 
 from pyqula import embedding, geometry, meanfield
 
@@ -73,3 +74,79 @@ def test_the_defect_is_kept_by_the_loop():
     clean = _embedded_scf(embedding.Embedding(h), U=2.0)
     assert np.max(np.abs(np.array(clean.mf[(0, 0, 0)])
             - np.array(scf.mf[(0, 0, 0)]))) > 1e-2
+
+
+def test_the_chemical_potential_moves_the_crystal_and_the_defect():
+    """A loop at the chemical potential mu is the loop at zero of the
+    crystal and the defect both moved by -mu. Without interaction the
+    occupation of the defect site is the integral of -Im G/pi with
+    G = g/(1 - V g) and g = -i/sqrt(4 - E^2) the one of the chain, 0.397546
+    per spin for V = 0.8 at mu = 0.6"""
+    mu, V = 0.6, 0.8
+    h = geometry.chain().get_hamiltonian(has_spin=True)
+    hd = h.copy()
+    hd.add_onsite(V)
+    eb = embedding.Embedding(h, m=hd)
+    zero = {(0, 0, 0): np.zeros((2, 2))}
+    s = meanfield.hubbardscf(eb, U=0., mf=zero, fermi=mu, tol=1e-6, verbose=0)
+    assert np.max(np.abs(np.diag(s.dm[(0, 0, 0)]) - 0.397546)) < 1e-4
+    # with an interaction, against the shifted Hamiltonians
+    h0, hd0 = h.copy(), hd.copy()
+    h0.shift_fermi(-mu)
+    hd0.shift_fermi(-mu)
+    guess = {(0, 0, 0): np.diag([0.1, -0.1])}
+    s1 = meanfield.hubbardscf(eb, U=1., mf=guess, fermi=mu, tol=1e-7,
+            verbose=0)
+    s0 = meanfield.hubbardscf(embedding.Embedding(h0, m=hd0), U=1., mf=guess,
+            fermi=0., tol=1e-7, verbose=0)
+    assert np.max(np.abs(s1.dm[(0, 0, 0)] - s0.dm[(0, 0, 0)])) < 1e-6
+
+
+def test_a_magnetic_impurity_in_a_superconductor_is_self_consistent():
+    """The loop of an embedded cell of a superconductor returns a fixed
+    point: the density matrix of a new embedding with the defect plus the
+    converged mean field is the one of the loop. The condensate is the one
+    of the crystal, whatever the pairing of the embedded cell"""
+    h = geometry.chain().get_hamiltonian()
+    h.add_swave(0.3)
+    hd = geometry.chain().get_hamiltonian()
+    hd.add_exchange([0., 0., 0.5])
+    hd.setup_nambu_spinor() # no pairing on the impurity
+    s = meanfield.hubbardscf(embedding.Embedding(h, m=hd), U=0.5, fermi=0.,
+            mf={(0, 0, 0): np.zeros((4, 4))}, tol=1e-6, verbose=0,
+            compute_anomalous=False)
+    new = embedding.Embedding(h, m=np.array(hd.intra) + s.mf[(0, 0, 0)])
+    dm = new.get_density_matrix()
+    assert np.max(np.abs(dm - s.dm[(0, 0, 0)])) < 1e-5
+    assert s.hamiltonian.condensate
+
+
+@pytest.mark.parametrize("nambu", [False, True])
+def test_a_filling_of_an_embedded_cell_is_refused(nambu):
+    """The infinite crystal sets the Fermi level, so a filling would give
+    the state of the isolated cell"""
+    h = _chain()
+    if nambu: h.setup_nambu_spinor()
+    with pytest.raises(ValueError, match="fermi="):
+        meanfield.hubbardscf(embedding.Embedding(h), U=1., verbose=0)
+
+
+def test_the_mean_field_of_a_system_with_a_boundary_selfenergy():
+    """The loop of a finite system on a lead ends at a fixed point: its
+    density matrix is the one of the system with the converged mean field
+    in it, at the chemical potential mu, where the selfenergy of the lead
+    is taken at the energy counted from mu"""
+    mu = 0.4
+    f = lambda z: 0.8j/(z-0.5+0.6j) # -i f(z), a level coupled to the ends
+    g = geometry.chain().get_supercell(4)
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=True)
+    guess = {(0, 0, 0): np.diag([0.2, -0.2]*4)}
+    s = meanfield.hubbardscf(embedding.Embedding(h, selfenergy=f), U=1.5,
+            fermi=mu, mf=guess, tol=1e-7, verbose=0)
+    hm = h.copy()
+    hm.intra = hm.intra + s.mf[(0, 0, 0)] - mu*np.identity(8)
+    dm = embedding.Embedding(hm, selfenergy=lambda z: f(z+mu)
+            ).get_density_matrix()
+    assert np.max(np.abs(s.mf[(0, 0, 0)])) > 0.1
+    assert np.max(np.abs(dm - s.dm[(0, 0, 0)])) < 1e-5

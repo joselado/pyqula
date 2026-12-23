@@ -28,18 +28,20 @@ class Selfenergy():
 
 
 def metal(H,potential):
-    """Return the selfenergy of a metallic lead"""
-    # create a selfenergy in a single edge (the left one) to kill magnetism
-    hs = H.copy()*0.
-    hs.add_onsite(lambda r: np.abs(potential(r))) # absolute value
-    selfe = -1j*hs.intra # selfenergy on edge, beware of minus sign
-    return selfe
+    """Return the selfenergy of a metallic lead, -1j times the modulus of
+    the potential on every spin and electron-hole component of the site,
+    so that the lead damps the electrons and the holes alike"""
+    from ..operators import _site_diagonal
+    gammas = [np.abs(potential(r)) for r in H.geometry.r] # damping per site
+    return -1j*_site_diagonal(H,gammas).toarray() # beware of minus sign
 
 
-def semimetal(*args,zero=0.):
+def semimetal(H,potential,zero=0.):
     """Retarded selfenergy of a lead whose density of states grows as
     |E-zero|, a semimetal: -i Gamma |E-zero|, with Gamma the damping of
-    metal(). Like every callable selfenergy it returns the retarded one,
+    metal(), and -i Gamma |E+zero| on the holes of a Nambu Hamiltonian,
+    the particle-hole partner -conj(Sigma(-E)) of the electrons.
+    Like every callable selfenergy it returns the retarded one,
     and embedded.object2selfenergy continues it below the real axis as
     Sigma(E-i0) = Sigma(E+i0)^dagger, which holds whatever the symmetries
     of the Hamiltonian, time reversal included; before, the retarded one
@@ -51,9 +53,13 @@ def semimetal(*args,zero=0.):
     energies, refuse it; the LDOS and the Green's function at real
     energies are right. It names delta, so it is handed the real energy
     and not E + i delta (names_delta)"""
-    selfe = metal(*args) # selfenergy of a metal
+    selfe = metal(H,potential) # selfenergy of a metal
+    # the hole components of the Nambu spinor, two electrons and two holes
+    hole = np.arange(len(selfe))%4>=2 if H.has_eh else np.zeros(len(selfe))
+    signs = np.where(hole,-1.,1.) # E on the electrons, -E on the holes
     def f(energy=0.,delta=None,**kwargs):
-        return selfe*np.abs(energy-zero) # retarded selfenergy of a semimetal
+        # retarded selfenergy of a semimetal
+        return selfe*np.abs(signs*energy-zero)[:,None]
     f.analytic = False # see the docstring
     return f
 

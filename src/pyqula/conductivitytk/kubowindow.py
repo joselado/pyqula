@@ -27,14 +27,15 @@
 import warnings
 import numpy as np
 import scipy.linalg as dlg
+from ..algebratk.lapackeigh import lapack_eigh
 from scipy.sparse import csr_matrix, csc_matrix, hstack
 
 from .. import algebra
 from .. import limits
 
 
-_full_eigh_dimension = 200 # below this, the batched numba eigh of all the
-                           # bands is cheaper than the scipy subset solver
+_full_eigh_dimension = 200 # up to this the k-points are diagonalized in
+                           # batches, above it one at a time, to hold one matrix
 _kbatch = 64 # k-points diagonalized together on the batched path
 _nprescan = 16 # k-points of the first estimate of the range
 _nprobe = 4 # bands computed beyond each edge of the range, to check it
@@ -159,11 +160,10 @@ def _dense_range(ws,ks,a,b):
                 es[i0+j] = eb[j,a:b]
                 vs[i0+j] = ws.velocities(k,es[i0+j],wb[j][:,a:b])
         return es,vs
-    for ik,k in enumerate(ks): # only the bands of the range
-        e,U = dlg.eigh(ws.hk(k).toarray(),subset_by_index=[a,b-1],
-                driver="evr")
-        es[ik] = e
-        vs[ik] = ws.velocities(k,e,U)
+    for ik,k in enumerate(ks): # keep only the bands of the range
+        e,U = lapack_eigh(ws.hk(k).toarray())
+        es[ik] = e[a:b]
+        vs[ik] = ws.velocities(k,es[ik],U[:,a:b])
     return es,vs
 
 
@@ -175,7 +175,7 @@ def _sparse_near_fermi(ws,k,nb,na):
     kk = nb+na+4
     while True:
         if kk>=ws.n-1: # ARPACK cannot, all the bands instead
-            e,U = dlg.eigh(m.toarray())
+            e,U = lapack_eigh(m.toarray())
         else: e,U = algebra.partial_eigh(m,kk,sigma=0.)
         below = np.nonzero(e<0.)[0]
         above = np.nonzero(e>=0.)[0]

@@ -28,7 +28,7 @@ of the loop."""
 import numpy as np
 
 from .hamiltonians import Hamiltonian, _mean_field_scf_result
-from .kondolattice import fuse_localized_orbitals
+from .kondolattice import fuse_localized_orbitals, require_unit_cell
 from .scftk.andersonlattice import anderson_lattice_mean_field
 
 
@@ -79,6 +79,12 @@ class AndersonLatticeHamiltonian(Hamiltonian):
         super().__init__(None)
         if hc is None: return
         fuse_localized_orbitals(self, hc, "AndersonLatticeHamiltonian")
+
+    def get_supercell(self, nsuper, **kwargs):
+        """The supercell, as Hamiltonian.get_supercell, only when it is the
+        unit cell: see kondolattice.require_unit_cell"""
+        return require_unit_cell(super().get_supercell(nsuper, **kwargs), self,
+                "AndersonLatticeHamiltonian")
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
         scf = anderson_lattice_mean_field(self, self._kondo_pairs, **kwargs)

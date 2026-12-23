@@ -241,3 +241,28 @@ def test_no_net_moment_with_a_vanishing_u_is_the_supercell():
             integration="ed",**kw)
     assert abs(e2-e3)<1e-8
     assert same_state(u2,h3,k=(0.21,0.,0.))<1e-7
+
+
+@pytest.mark.parametrize("spin,T",[(True,0.02),(False,1e-7)])
+def test_fractional_charge_is_the_supercell(spin,T):
+    """At a filling that is not a whole number of states of the mesh the
+    loop holds the fractional charge, as the supercell does: 4.8 electrons
+    per cell (19.2 of 48 states) and 1.65 (6.6 of 20). At T=1e-7 the
+    fraction sits in one level. The spinless loop then fills k and -k
+    unequally, and the two choices are the same state up to time reversal,
+    so the densities are compared and not the Hamiltonians"""
+    h = geometry.chain().get_hamiltonian(has_spin=spin)
+    n = 6 if spin else 5
+    hs = h.get_supercell(n)
+    hs.add_onsite(lambda r: 0.5*np.cos(2.*np.pi*r[0]/n))
+    kw = dict(filling=0.4,U=2.0,V1=0.4) if spin else dict(filling=0.33,V1=1.0)
+    kw = dict(mf="ferro" if spin else "random",nk=4,T=T,mix=0.5,tol=1e-8,
+            verbose=0,write=False,return_total_energy=True,**kw)
+    np.random.seed(1)
+    u2,e2 = h.get_ultracell(hs).get_mean_field_hamiltonian(**kw)
+    np.random.seed(1)
+    h3,e3 = hs.get_mean_field_hamiltonian(integration="ed",**kw)
+    assert abs(e2-e3)<1e-6
+    n2,n3 = u2.get_vev(nk=4),h3.get_vev(nk=4)
+    assert np.max(np.abs(n2-n3))<1e-6
+    assert abs(np.sum(n2)-hs.intra.shape[0]*kw["filling"])<1e-5

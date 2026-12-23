@@ -31,10 +31,19 @@ def supercell_nk(nk,ns,dim):
 
 
 def set_supercell_nk(hr,h,ns):
-    """Give the supercell hr of h the mesh of supercell_nk, when h has one;
-    ns=None drops it"""
-    if getattr(h,"nk",None) is None: return
-    hr.nk = None if ns is None else supercell_nk(h.nk,ns,h.dimensionality)
+    """Give the supercell hr of h the meshes of supercell_nk, for the mesh
+    of its loop (h.nk) and for the one its filling is held on
+    (h.filling_nk); ns=None drops them.
+
+    A partly filled level is found by counting the states of the mesh of
+    the filling (temperaturetk.occupations), so on any other mesh the same
+    charge fills another level. Where the mesh does not divide, the
+    supercell keeps no filling"""
+    def divided(nk):
+        return None if ns is None else supercell_nk(nk,ns,h.dimensionality)
+    hr.nk = divided(getattr(h,"nk",None))
+    hr.filling_nk = divided(getattr(h,"filling_nk",None))
+    if hr.filling_nk is None: hr.filling = None
 
 
 def bulk2ribbon(hin,n=10):

@@ -1246,9 +1246,8 @@ def check_hamiltonian(h):
         raise ValueError("integration='triangle' of the response function "
                 "needs a periodic Hamiltonian of dimensionality 1, 2 or 3, "
                 "got "+str(h.dimensionality))
-    if getattr(h,"non_hermitian",False):
-        raise NotImplementedError("integration='triangle' of the response "
-                "function needs a Hermitian Hamiltonian")
+    from ..check import require_hermitian
+    require_hermitian(h,"integration='triangle' of the response function")
 
 
 max_memory_gb = 2. # eigenvectors of both meshes kept above this are

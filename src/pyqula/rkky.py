@@ -21,19 +21,32 @@ def rkky(h,mode="pm",**kwargs):
 
 @keywords.renamed_keywords(info='verbose')
 def rkky_map(h0,n=2,mode="LR",verbose=False,fsuper=8,**kwargs):
-    """Compute the RKKY map using a brute force algorithm"""
+    """RKKY coupling between a reference site, the first of the unit cell,
+    and every site of the cells up to n away.
+
+    Returns one row (x,y,z,J) per site, with (x,y,z) its position relative
+    to the reference site. mode="LR" is the linear response of rkky_generator
+    and mode="pm" the total energy of explicit_rkky, in a periodic supercell
+    of fsuper*n cells per direction."""
     info = verbose # print the progress
     h = h0.copy() # copy Hamiltonian
     g0 = h.geometry.copy() # copy initial geometry
     if mode=="pm":
         h = h.get_supercell(fsuper*n) # get the supercell Hamiltonian
-        r0 = h.geometry.get_closest_position([0.,0.,0.])[0] # central site
-        def get_rkky(d,ii,jj): # define routine
-            ri = h.geometry.r[ii]
-            rj = h.geometry.r[jj]
-            d = np.abs(d) # to the fundamental replica
+        gs = h.geometry # geometry of the supercell
+        lat = np.array([gs.a1,gs.a2,gs.a3])[0:gs.dimensionality]
+        inv = np.linalg.pinv(lat) # to fractional coordinates
+        def to_cell(r):
+            """Bring a position back to the cell of the supercell, on the
+            site that it is a periodic image of"""
+            shifts = np.round((gs.r - r)@inv)@lat # lattice vector per site
+            i = np.argmin(np.sum((gs.r - r - shifts)**2,axis=1))
+            return r + shifts[i]
+        def get_rkky(d,ii,jj): # site ii in the cell d, site jj in the origin
+            rj = gs.r[jj]
             dr = d[0]*g0.a1 + d[1]*g0.a2 + d[2]*g0.a3 # shift
-            e = h.get_rkky(ri=ri,rj=rj+dr,mode="pm",**kwargs) # get the RKKY
+            ri = to_cell(rj + g0.r[ii] - g0.r[jj] + dr)
+            e = h.get_rkky(ri=ri,rj=rj,mode="pm",**kwargs) # get the RKKY
             return e
     elif mode=="LR":
         from .chitk.magneticresponse import rkky_generator
@@ -45,8 +58,8 @@ def rkky_map(h0,n=2,mode="LR",verbose=False,fsuper=8,**kwargs):
             if info: print(d,ii,jj,e)
             return e
     else:
-        raise ValueError("unknown mode; rkky_map accepts 'LR' (linear "
-                "response)")
+        raise ValueError("unknown mode; rkky_map accepts 'pm' (poor man's) "
+                "and 'LR' (linear response)")
 
     eout = [] # output RKKY
     rout = [] # output locations

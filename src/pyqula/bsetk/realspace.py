@@ -269,6 +269,8 @@ class TruncatedTDHF():
             raise ValueError("the real-space time-dependent Hartree-Fock "
                     "is built for normal-state Hamiltonians, not for a "
                     "Nambu one (h.has_eh)")
+        check.require_hermitian(h, "the real-space time-dependent "
+                "Hartree-Fock")
         self.H = gamma_hamiltonian(h)
         self.n = self.H.shape[0]
         self.nsites = len(h.geometry.r)

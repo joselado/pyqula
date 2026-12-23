@@ -135,6 +135,11 @@ def _eigenbasis_derivatives(tms,dirs,d,hkgen,kb,vertices=None):
     return es,h1,h2,h3
 
 
+_wblock = 16 # frequencies stacked in one matrix product
+_nchunks = 32 # groups of k-points of the parallel loop, each with its own
+              # work arrays and its own partial sum
+
+
 @jit(nopython=True,parallel=True,cache=True)
 def _sigma2_velocity_jit(es,f,h1,h2,h3,omegas,delta,triplets,pairs,ipair):
     """Velocity-gauge second-order conductivity sigma_abc(w,w), summed (not
@@ -152,42 +157,61 @@ def _sigma2_velocity_jit(es,f,h1,h2,h3,omegas,delta,triplets,pairs,ipair):
       sigma_abc    = (i^2 q^3/w^2) sum_nm [h^a_nm rho2^bc_mn
                        + h^ab_nm rho1^c_mn + (1/2) h^abc_nn f_n delta_nm]
 
-    As in kubo._sigma_jit the parallel loop runs over frequencies, so each
-    thread owns its output slice."""
-    nk = es.shape[0]
-    n = es.shape[1]
-    nw = omegas.shape[0]
-    nt = triplets.shape[0]
-    npair = pairs.shape[0]
-    out = np.zeros((nw,nt),dtype=np.complex128)
-    for iw in prange(nw): # parallel loop over frequencies
-        w = omegas[iw] + 1j*delta
-        rho1 = np.zeros((3,n,n),dtype=np.complex128)
-        rho2 = np.zeros((npair,n,n),dtype=np.complex128)
-        for ik in range(nk): # loop over k-points
+    The parallel loop runs over groups of k-points. The vertices of a
+    k-point do not depend on the frequency, so the density matrices of a
+    block of frequencies are stacked side by side and one matrix product
+    serves the block. The number of groups is fixed, so the result does not
+    depend on the number of threads."""
+    nk,n = es.shape
+    nw,nt,npair = omegas.shape[0],triplets.shape[0],pairs.shape[0]
+    ws = omegas + 1j*delta
+    block = min(nw,_wblock)
+    nchunk = min(nk,_nchunks)
+    part = np.zeros((nchunk,nw,nt),dtype=np.complex128)
+    for ic in prange(nchunk): # parallel loop over groups of k-points
+        R = np.zeros((3,n,n*block),dtype=np.complex128) # rho1^c_ij, stored at
+        L = np.zeros((3,n*block,n),dtype=np.complex128) # [i,(iw,j)] and at
+        # [(iw,i),j]
+        rho2 = np.zeros((npair,block,n,n),dtype=np.complex128)
+        for ik in range((ic*nk)//nchunk,((ic+1)*nk)//nchunk):
             e = es[ik]
-            for c in range(3):
-                for i in range(n):
-                    for j in range(n):
-                        rho1[c,i,j] = h1[ik,c,i,j]*(f[ik,j]-f[ik,i])/(
-                                w - (e[i]-e[j]))
-            for ip in range(npair):
-                b = pairs[ip,0] ; c = pairs[ip,1]
-                comm = h1[ik,b]@rho1[c] - rho1[c]@h1[ik,b]
-                for i in range(n):
-                    for j in range(n):
-                        rho2[ip,i,j] = (comm[i,j] + 0.5*h2[ik,b,c,i,j]*(
-                                f[ik,j]-f[ik,i]))/(2.*w - (e[i]-e[j]))
-            for t in range(nt):
-                a = triplets[t,0] ; b = triplets[t,1] ; c = triplets[t,2]
-                acc = 0j
-                for i in range(n):
-                    acc += 0.5*h3[ik,a,b,c,i,i]*f[ik,i]
-                    for j in range(n):
-                        acc += h1[ik,a,i,j]*rho2[ipair[t],j,i]
-                        acc += h2[ik,a,b,i,j]*rho1[c,j,i]
-                out[iw,t] += acc
-        out[iw] = out[iw]*(-_charge**3)/(w*w) # i^2 q^3/w^2
+            for i0 in range(0,nw,_wblock): # loop over blocks of frequencies
+                nb = min(_wblock,nw-i0)
+                for iw in range(nb):
+                    for i in range(n):
+                        for j in range(n):
+                            x = (f[ik,j]-f[ik,i])/(ws[i0+iw]-(e[i]-e[j]))
+                            for c in range(3):
+                                y = h1[ik,c,i,j]*x
+                                R[c,i,iw*n+j] = y
+                                L[c,iw*n+i,j] = y
+                for ip in range(npair):
+                    b = pairs[ip,0] ; c = pairs[ip,1]
+                    hb = h1[ik,b]
+                    X = hb@R[c] # h^b rho1^c
+                    Y = L[c]@hb # rho1^c h^b
+                    for iw in range(nb):
+                        for i in range(n):
+                            for j in range(n):
+                                comm = X[i,iw*n+j]-Y[iw*n+i,j]
+                                rho2[ip,iw,i,j] = (comm + 0.5*h2[ik,b,c,i,j]*(
+                                    f[ik,j]-f[ik,i]))/(
+                                    2.*ws[i0+iw] - (e[i]-e[j]))
+                for t in range(nt):
+                    a = triplets[t,0] ; b = triplets[t,1] ; c = triplets[t,2]
+                    dia = 0j # the same at every frequency
+                    for i in range(n): dia += 0.5*h3[ik,a,b,c,i,i]*f[ik,i]
+                    for iw in range(nb):
+                        acc = dia
+                        for j in range(n):
+                            for i in range(n):
+                                acc += h1[ik,a,i,j]*rho2[ipair[t],iw,j,i]
+                                acc += h2[ik,a,b,i,j]*L[c,iw*n+j,i]
+                        part[ic,i0+iw,t] += acc
+    out = np.zeros((nw,nt),dtype=np.complex128)
+    for ic in range(nchunk): out += part[ic]
+    for iw in range(nw): # i^2 q^3/w^2
+        out[iw] = out[iw]*(-_charge**3)/(ws[iw]*ws[iw])
     return out
 
 

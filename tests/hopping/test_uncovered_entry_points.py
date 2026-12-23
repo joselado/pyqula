@@ -59,3 +59,12 @@ def test_the_canonical_gauge_is_a_unitary_change_of_basis():
         e0 = np.sort(np.linalg.eigvalsh(m))
         e1 = np.sort(np.linalg.eigvalsh(mc))
         assert np.allclose(e0, e1, atol=1e-10), (k, e0, e1)
+    # with Nambu, the gauge of the canonical Green's function, where the
+    # holes take the same phase as the electrons
+    h.add_onsite(0.3)
+    h.add_rashba(0.2)
+    h.add_swave(0.2)
+    k = [0.1, 0.23, 0.]
+    mc = np.array(h.to_canonical_gauge(np.array(h.get_hk_gen()(k)), k))
+    gi = h.get_gk_gen(delta=0., canonical_phase=True)(k=k, e=0., inv=True)
+    assert np.allclose(mc, -np.array(gi), atol=1e-10)

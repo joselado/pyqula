@@ -35,3 +35,21 @@ def test_absolute_spatial_delta_rms_equals_absolute_delta():
     spatial = h.extract("absolute_spatial_delta", nk=8)
     total = np.real(h.extract("absolute_delta", nk=8))
     assert abs(np.sqrt(np.mean(spatial**2)) - total) < 1e-8, (spatial, total)
+
+
+def test_the_pairing_readouts_do_not_depend_on_the_storage():
+    """The pairing readouts are those of the crystal, so a supercell, which
+    get_supercell stores as sparse matrices, gives the same |Delta| on every
+    copy of a site as the dense cell, and the k-map Tr[D D^dag]/N of an
+    onsite gap is its mean square at every k"""
+    h = _site_dependent_swave()
+    hs = h.get_supercell(2)
+    assert hs.is_sparse
+    (x, y, d) = hs.extract("deltak", nk=3)
+    assert np.allclose(d, (0.3**2 + 0.1**2)/2., atol=1e-12)
+    for mode in ["all", "singlet"]:
+        assert np.isclose(hs.extract("absolute_delta", mode=mode, nk=3),
+                          h.extract("absolute_delta", mode=mode, nk=6))
+        got = hs.extract("absolute_spatial_delta", mode=mode, nk=3)
+        ref = np.abs(hs.extract("swave"))
+        assert np.allclose(got, ref, atol=1e-8)

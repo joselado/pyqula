@@ -19,14 +19,23 @@ def ldos_generator(h,**kwargs):
 
 
 def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
-        ratomic=1.5,dr=0.2,num_bands=None,
+        ratomic=1.5,dr=0.2,num_bands=None,energies=(0.,),
         deltax=None, deltay=None,**kwargs):
     """Compute the LDOS at different eenrgies, and add an envelop atomic
-    orbital"""
-    h = h.copy() # copy the Hamiltonian
-    h = h.get_dense() # dense hamiltonian
-    evals,vs,ks = h.get_eigenvectors(nk=nk,kpoints=True,
-            numw=num_bands) # compute wavefunctions
+    orbital. With num_bands and a sparse Hamiltonian only about that many
+    states nearest to the middle of energies are computed at each k-point,
+    and every state closer than 10 delta to one of them, as in
+    ldos.multi_ldos_tb"""
+    if num_bands is not None and mode=="density":
+        raise ValueError("the density sums every state below the energy, so "
+                "it does not accept num_bands, got "+str(num_bands))
+    if h.is_sparse and num_bands is not None: # a few states per k-point
+        e0 = (np.min(energies)+np.max(energies))/2. # middle of the window
+        reach = (np.max(energies)-np.min(energies))/2. + 10*delta
+        evals,vs,ks = h.get_eigenvectors(nk=nk,kpoints=True,
+                numw=num_bands,energy=e0,reach=reach)
+    else: # every state
+        evals,vs,ks = h.get_dense().get_eigenvectors(nk=nk,kpoints=True)
     if dl is None: 
         if h.dimensionality==0: nrepdl = int(ratomic*10)
         dl = h.geometry.neighbor_directions(nrep+int(ratomic*10)) # directions of the neighbors
@@ -57,20 +66,19 @@ def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
           for i in range(len(rrep)): # loop over the atoms
               r0 = rrep[i] # get this center
               if not accept_center(r0): continue # skip this iteration
-              if h.has_eh: # always spinful
-                  lodict[(tuple(d),4*i)] = get_orbital(r0,r) # store 
-                  lodict[(tuple(d),4*i+1)] = get_orbital(r0,r) # store 
-              else:
-                if h.has_spin: # spinful
-                  lodict[(tuple(d),2*i)] = get_orbital(r0,r) # store 
-                  lodict[(tuple(d),2*i+1)] = get_orbital(r0,r) # store 
-                else: # spinless
-                  lodict[(tuple(d),i)] = get_orbital(r0,r) # store 
+              lodict[(tuple(d),i)] = get_orbital(r0,r) # store
     ##########################################################
     # now compute the real-space wavefunctions including the Bloch phase
-    ds = get_real_space_density_batch(lodict,h.geometry,vs,ks,
-                              has_spin=h.has_spin) # (nwf,ngrid) array
-    ds = normalize_per_state(ds,vs,x,y,h.geometry,nrep) # weight of each state
+    # one array of site amplitudes per component of the spinor that counts:
+    # the spin, and the electron and hole ones of a Nambu Hamiltonian, of
+    # which the density of electrons takes the two electron ones
+    vs = np.array(vs,dtype=np.complex128) # (nwf,norb)
+    ncomp = vs.shape[1]//len(h.geometry.r) # components per site
+    kept = 2 if h.has_eh and mode=="density" else ncomp
+    channels = [vs[:,c::ncomp] for c in range(kept)]
+    ds = get_real_space_density_batch(lodict,h.geometry,channels,
+                              ks) # (nwf,ngrid) array
+    ds = normalize_per_state(ds,channels,x,y,h.geometry,nrep) # weight of each state
     from ..klist import kmesh
     nkp = len(kmesh(h.dimensionality,nk=nk)) # kpoints the mesh has
     if mode=="LDOS": # LDOS mode
@@ -86,7 +94,7 @@ def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
 def get_ldos(h,e=0.0,delta=0.05,write=None,**kwargs):
     """Compute a single LDOS"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    ldos_gen,evals,x,y,nkp = ldos_generator(h,e=e,delta=delta,**kwargs) 
+    ldos_gen,evals,x,y,nkp = ldos_generator(h,energies=[e],delta=delta,**kwargs) 
     out = ldos_gen(e) # compute the LDOS
     if write: np.savetxt("LDOS.OUT",np.array([x,y,out]).T) # save
     return x,y,out
@@ -95,7 +103,7 @@ def get_ldos(h,e=0.0,delta=0.05,write=None,**kwargs):
 def get_density(h,e=0.0,delta=1e-3,write=None,**kwargs):
     """Compute a single LDOS"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    ldos_gen,evals,x,y,nkp = profile_generator(h,e=e,delta=delta,
+    ldos_gen,evals,x,y,nkp = profile_generator(h,delta=delta,
                                mode="density",**kwargs)
     out = ldos_gen(e) # compute the LDOS
     if write: np.savetxt("DENSITY.OUT",np.array([x,y,out]).T) # save
@@ -108,7 +116,8 @@ def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=0.05,write=None,**kwar
     """Compute the LDOS at different eenrgies, and add an envelop atomic
     orbital"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    ldos_gen,evals,x,y,nkp = ldos_generator(h,delta=delta,**kwargs) # get the generator
+    ldos_gen,evals,x,y,nkp = ldos_generator(h,energies=energies,delta=delta,
+            **kwargs) # get the generator
     # now compute all the LDOS
     outs = np.array([ldos_gen(e) for e in energies]) # one map per energy
     if write:
@@ -131,11 +140,14 @@ def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=0.05,write=None,**kwar
 
 
 
-def get_real_space_density_batch(lodict,g,vs,ks,has_spin=False):
+def get_real_space_density_batch(lodict,g,channels,ks):
     """Compute the real-space density for all the wavefunctions at once.
 
+    channels: the (nwf,nsites) amplitudes of the wavefunctions, one array
+    per spin or electron-hole component, whose densities are summed.
+
     Every eigenvector is expanded in the same fixed set of atomic orbitals
-    (one row of ``orbs`` per (direction,orbital) key), so the whole batch of
+    (one row of ``orbs`` per (direction,site) key), so the whole batch of
     wavefunctions can be projected with a single dense matrix product
     (BLAS ``zgemm``) instead of one Python/numba call per wavefunction. The
     Bloch phase for a given k-point is also cached, since many wavefunctions
@@ -143,7 +155,6 @@ def get_real_space_density_batch(lodict,g,vs,ks,has_spin=False):
     orbs = np.array([lodict[key] for key in lodict]) # (nentries,ngrid)
     inds = np.array([key[1] for key in lodict],dtype=int) # (nentries,)
     dirs = [key[0] for key in lodict]
-    vs = np.array(vs,dtype=np.complex128) # (nwf,norb)
     phis_cache = dict() # cache the Bloch phases, shared across bands at a k
     phis = np.empty((len(ks),len(dirs)),dtype=np.complex128)
     for i,k in enumerate(ks):
@@ -158,12 +169,7 @@ def get_real_space_density_batch(lodict,g,vs,ks,has_spin=False):
         c = w[:,inds]*phis # (nwf,nentries)
         psi = c@orbs # (nwf,ngrid) single dense matrix product
         return (psi*np.conjugate(psi)).real
-    if not has_spin: # spinless
-        return project(vs)
-    else: # spinful: sum the up and down spin-channel densities
-        wup = vs.copy() ; wup[:,0::2] = 0.0j
-        wdn = vs.copy() ; wdn[:,1::2] = 0.0j
-        return project(wup) + project(wdn)
+    return sum(project(w) for w in channels)
 
 
 
@@ -177,7 +183,7 @@ def grid_cell_area(x,y):
     return (xs[1]-xs[0])*(ys[1]-ys[0])
 
 
-def normalize_per_state(ds,vs,x,y,g,nrep):
+def normalize_per_state(ds,channels,x,y,g,nrep):
     """Normalize the real-space density of every eigenstate on the grid.
 
     The atomic orbitals are not normalized and the orbitals of neighboring
@@ -185,12 +191,14 @@ def normalize_per_state(ds,vs,x,y,g,nrep):
     bonding state integrates to much more than an antibonding one. Each row
     of ds is rescaled so that its integral over the grid (sum times the
     area of a grid cell) is the weight the state has in the tight-binding
-    map, |v|^2 per unit cell times the number of unit cells the grid
+    map, |v|^2 per unit cell summed over the channels, times the number of
+    unit cells the grid
     covers. The shape of each state is unchanged, and the maps at
     different energies have the same normalization as projection="TB"."""
     area = grid_cell_area(x,y) # area of one cell of the grid
     ncells = len(g.multireplicas(nrep-1))/len(g.r) # unit cells on the grid
-    weights = np.sum(np.abs(np.array(vs))**2,axis=1)*ncells # target weights
+    # target weights
+    weights = sum(np.sum(np.abs(w)**2,axis=1) for w in channels)*ncells
     integrals = np.sum(ds,axis=1)*area # integral of each state on the grid
     scale = np.zeros(len(integrals))
     nonzero = integrals>0.

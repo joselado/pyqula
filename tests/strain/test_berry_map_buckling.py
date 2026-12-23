@@ -2,7 +2,6 @@ import numpy as np
 import pytest
 
 from pyqula import geometry
-from pyqula import gauge
 from pyqula import klist
 from pyqula import topology
 from pyqula.strain import graphene_buckling
@@ -29,9 +28,8 @@ def test_berry_map_buckling_matches_reference(tmp_path, monkeypatch):
     (x, y, d) = h.get_ldos(e=0., nk=2, nrep=1)
     b = topology.Omega_rmap(h, k=[0., 0., 0.0], nrep=3, nk=2,
             integral=False, eps=1e-4, delta=1e-2, operator="valley")
-    op = gauge.Operator2canonical_gauge(h, h.get_operator("valley"))
     ref = np.mean([topology.dOmega_dE(h, k=k, e=0., delta=1e-2, dk=1e-4,
-                   operator=op) for k in klist.kmesh(2, nk=2)])
+                   operator=h.get_operator("valley")) for k in klist.kmesh(2, nk=2)])
 
     assert np.isclose(np.sum(d), 0.013664886994499557, atol=1e-6)
     assert np.abs(ref) > 1e-4

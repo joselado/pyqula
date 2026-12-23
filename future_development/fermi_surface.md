@@ -43,7 +43,9 @@ Behavior that changed:
 - With a sparse Hamiltonian and no operator, the generator takes the `numw`
   states nearest to the middle of the energy list, not nearest to zero. A
   window symmetric around zero gives the same result. The TBG example, the
-  main sparse caller, is marked slow and was not rerun.
+  main sparse caller, is marked slow and was not rerun. Since
+  23 December 2026 every state is computed by default, and only a `numw` in the
+  call selects the nearest ones.
 - `mode="eigen"` and `mode="lowest"` refuse a non-Hermitian Hamiltonian and
   name `mode="full"`. Before they returned the map of a Hermitian
   diagonalization of a non-Hermitian matrix.

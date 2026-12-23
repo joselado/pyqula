@@ -20,12 +20,13 @@
 #      the exact-diagonalization path's own phase convention
 #      (dmtk/fulldm.py's exp(2*pi*i*k.d)).
 #
-# BdG/Nambu Hamiltonians (h.has_eh) need a separate "which elements"
-# function (required_elements_eh) instead of just required_elements,
-# because the extra electron-hole doubling is stored in a different index
-# convention than v's -- see required_elements_eh's docstring -- but reuse
-# the exact same per-k Bloch KPM engine (_dm_kpm_from_needed) once the
-# needed (direction,row,col) entries are known.
+# Which elements are needed is scftk.sparsemeanfield.needed_entries, as
+# index arrays per direction, for a normal and for a BdG/Nambu Hamiltonian
+# (h.has_eh), whose extra electron-hole doubling is stored in a different
+# index convention than v's. Both go through the same per-k Bloch KPM
+# engine (_dm_kpm_from_needed). required_elements and required_elements_eh
+# below are the same rule as sets of (direction,row,col), which the
+# quantics density matrix reads (qtcitk/densitymatrix_qtci.py).
 from contextlib import contextmanager
 from functools import lru_cache
 import numpy as np
@@ -45,7 +46,7 @@ from scipy.special import expit
 
 from .. import parallel
 from .bandwidth import estimate_bandwidth
-from .kernels import jackson_kernel
+from .kernels import jackson_kernel, jackson_npol
 
 # Shared defaults for the KPM SCF's tuning knobs. scftk/
 # densitydensity_kpm.py's generic_densitydensity_kpm/densitydensity_kpm
@@ -424,12 +425,12 @@ def resolve_kpm_prec(kpm_prec):
 def _dm_kpm_from_needed(h, needed, nk=DEFAULT_NK, scale=None,
                          npol=DEFAULT_NPOL, ne=None, cores=None, T=0.0,
                          kpm_prec=None, trace=False, radius=None,
-                         slope=False):
-    """Shared Bloch-KPM engine: given the (direction, row, col)
-    density-matrix entries to compute (in whatever index convention the
-    caller's "needed" set already uses -- see required_elements/
-    required_elements_eh), sample the same k-mesh the exact-diagonalization
-    path uses (h.geometry.get_kmesh(nk=nk)), and get each needed
+                         slope=False, sparse_output=False):
+    """Shared Bloch-KPM engine: given the density-matrix entries to
+    compute, needed = {direction: (rows, cols)} as index arrays with each
+    entry once (scftk.sparsemeanfield.needed_entries), sample the same
+    k-mesh the exact-diagonalization path uses
+    (h.geometry.get_kmesh(nk=nk)), and get each needed
     <i|P_occ(H(k))|j> occupied-projector element from the Chebyshev
     moments of the Bloch Hamiltonian H(k) instead of diagonalizing it. A
     given (i,j) pair is computed once per k (not once per direction): every
@@ -466,13 +467,20 @@ def _dm_kpm_from_needed(h, needed, nk=DEFAULT_NK, scale=None,
     truncates the recursion to the sites within that many hops of each
     starting orbital (kpmtk/truncation.py), None for the full one.
 
+    The density matrix comes back as {direction: matrix}, zero at the
+    entries that were not asked for: dense matrices, or with
+    sparse_output=True csr matrices that hold the entries of needed only,
+    so that the memory is linear in their number.
+
     A density-matrix entry is linear in its moments, so the energy
     integral of the Jackson-damped Chebyshev series against the Fermi
     weights is done once, on the basis, and each pair's value is the
     contraction of its moments with the resulting coefficients."""
     norb = h.intra.shape[0]
-    needed = sorted(needed)
-    ds = sorted({d for (d, i, j) in needed})
+    ds = list(needed)
+    rows = [np.asarray(needed[d][0], dtype=np.int64) for d in ds]
+    cols = [np.asarray(needed[d][1], dtype=np.int64) for d in ds]
+    allr, allc = np.concatenate(rows), np.concatenate(cols)
     # H(k) is Hermitian, and so is any function of it, so the (j,i) value
     # at each k is the conjugate of the (i,j) one. Computing both from
     # their own moments lets roundoff open an anti-Hermitian part in the
@@ -483,26 +491,30 @@ def _dm_kpm_from_needed(h, needed, nk=DEFAULT_NK, scale=None,
     # moment work. This is Hermiticity of the whole matrix, so it holds
     # just as well for an electron-hole entry of a Nambu H(k), whose
     # partner is the hole-electron entry, not another pairing one.
-    pairs = sorted({(min(i, j), max(i, j)) for (_, i, j) in needed})
-    pair_index = {p: idx for idx, p in enumerate(pairs)}
-    out = _kpm_pair_values(h, np.array(pairs, dtype=np.int64).reshape(-1, 2),
-            nk=nk, scale=scale, npol=npol, ne=ne, cores=cores, T=T,
-            kpm_prec=kpm_prec, trace=trace, radius=radius, slope=slope)
+    # One integer key per unordered pair, i<=j:
+    keys = np.minimum(allr, allc)*norb + np.maximum(allr, allc)
+    ukeys, inverse = np.unique(keys, return_inverse=True)
+    pairs = np.stack([ukeys//norb, ukeys % norb], axis=1)
+    out = _kpm_pair_values(h, pairs, nk=nk, scale=scale, npol=npol,
+            ne=ne, cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
+            radius=radius, slope=slope)
     ks, vals = out[0], out[1]
-
-    needed_by_d = dict()
-    for d, i, j in needed: needed_by_d.setdefault(d, []).append((i, j))
-
     fac = 1./len(ks)
-    phases = {d: np.array([np.exp(2j*np.pi*np.dot(k, d)) for k in ks])
-            for d in ds}
     def assemble(vals):
-        dm = {d: np.zeros((norb, norb), dtype=np.complex128) for d in ds}
-        for d in ds:
-            for (i, j) in needed_by_d.get(d, []):
-                col = vals[:, pair_index[(min(i, j), max(i, j))]]
-                if i > j: col = col.conj() # see the pairs above
-                dm[d][i, j] = fac*np.sum(phases[d]*col)
+        dm = dict()
+        start = 0
+        for d, r, c in zip(ds, rows, cols):
+            idx = inverse[start:start+len(r)] ; start += len(r)
+            phases = np.exp(2j*np.pi*np.array(ks) @ np.array(d, dtype=float))
+            v = vals[:, idx]
+            flip = r > c # the entries below the diagonal, by conjugation
+            v[:, flip] = v[:, flip].conj()
+            data = fac*(phases @ v)
+            if sparse_output:
+                dm[d] = csr_matrix((data, (r, c)), shape=(norb, norb))
+            else:
+                dm[d] = np.zeros((norb, norb), dtype=np.complex128)
+                dm[d][r, c] = data
         return dm
     if slope: res = (assemble(vals[..., 0]), assemble(vals[..., 1]))
     else: res = (assemble(vals),)
@@ -543,10 +555,8 @@ def _kpm_pair_values(h, pairs, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
     """The occupied-projector entry <c^dag_i c_j> of every pair (i,j) of
     pairs, an (npairs,2) integer array with i<=j, at every k-point of the
     mesh: returns the k-points and an (nk,npairs) array. This is the part
-    of the KPM density matrix that both assemblies share, the dense one
-    (_dm_kpm_from_needed) and the sparse one (get_dm_kpm_sparse), so the
-    two engines compute the same numbers; see _dm_kpm_from_needed for the
-    method.
+    of the KPM density matrix that knows nothing of the directions; see
+    _dm_kpm_from_needed for the method.
 
     trace=True also returns (scale, mus), the scale of the expansion and
     the first 2*npol Chebyshev moments of the density of states of H(k)
@@ -627,60 +637,15 @@ def _kpm_pair_values(h, pairs, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
 
 def get_dm_kpm_sparse(h, needed, nk=DEFAULT_NK, scale=None,
         npol=DEFAULT_NPOL, ne=None, cores=None, T=0.0, kpm_prec=None,
-        trace=False, radius=None):
-    """Sparse counterpart of _dm_kpm_from_needed, for a large sparse
-    Hamiltonian: needed is a dictionary {direction: (rows, cols)} of index
-    arrays, and the density matrix comes back as {direction: csr_matrix}
-    holding those entries only, so its memory is linear in their number
-    rather than norb^2 per direction. The values are those of
-    _dm_kpm_from_needed, from the same _kpm_pair_values, and the
-    bookkeeping is done on integer arrays (one int64 key per pair) rather
-    than on Python sets and dictionaries of tuples, which at 10^5 sites
-    would be millions of objects. trace=True also returns the trace
-    moments of H(k), see _kpm_pair_values, as (dm, trace), and radius
-    truncates the recursion, see there too."""
-    return _dm_kpm_sparse(h, needed, nk=nk, scale=scale, npol=npol, ne=ne,
-            cores=cores, T=T, kpm_prec=kpm_prec, trace=trace, radius=radius)
-
-
-def _dm_kpm_sparse(h, needed, nk=DEFAULT_NK, scale=None,
-        npol=DEFAULT_NPOL, ne=None, cores=None, T=0.0, kpm_prec=None,
         trace=False, radius=None, slope=False):
-    """get_dm_kpm_sparse, and with slope=True also the derivative of the
-    density matrix with respect to the Fermi level from the same
-    recursion, as (dm, slope) or (dm, slope, trace), see
-    _dm_kpm_from_needed. The KPM mean-field loops call it to hold the
-    charge of every iteration (LaggedFermi.hold)."""
-    norb = h.intra.shape[0]
-    ds = list(needed)
-    rows = [np.asarray(needed[d][0], dtype=np.int64) for d in ds]
-    cols = [np.asarray(needed[d][1], dtype=np.int64) for d in ds]
-    allr, allc = np.concatenate(rows), np.concatenate(cols)
-    # one key per unordered pair, i<=j, see _dm_kpm_from_needed
-    keys = np.minimum(allr, allc)*norb + np.maximum(allr, allc)
-    ukeys, inverse = np.unique(keys, return_inverse=True)
-    pairs = np.stack([ukeys//norb, ukeys % norb], axis=1)
-    out = _kpm_pair_values(h, pairs, nk=nk, scale=scale, npol=npol,
+    """The density matrix of a large sparse Hamiltonian at the entries
+    needed, {direction: (rows, cols)} index arrays, as {direction:
+    csr_matrix} holding those entries only, so its memory is linear in
+    their number rather than norb^2 per direction. See
+    _dm_kpm_from_needed for the method, and for trace, radius and slope."""
+    return _dm_kpm_from_needed(h, needed, nk=nk, scale=scale, npol=npol,
             ne=ne, cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
-            radius=radius, slope=slope)
-    ks, vals = out[0], out[1]
-    fac = 1./len(ks)
-    def assemble(vals):
-        dm = dict()
-        start = 0
-        for d, r, c in zip(ds, rows, cols):
-            idx = inverse[start:start+len(r)] ; start += len(r)
-            phases = np.exp(2j*np.pi*np.array(ks) @ np.array(d, dtype=float))
-            v = vals[:, idx]
-            flip = r > c # the entries below the diagonal, by conjugation
-            v[:, flip] = v[:, flip].conj()
-            data = fac*(phases @ v)
-            dm[d] = csr_matrix((data, (r, c)), shape=(norb, norb))
-        return dm
-    if slope: res = (assemble(vals[..., 0]), assemble(vals[..., 1]))
-    else: res = (assemble(vals),)
-    if trace: res = res + (out[2],)
-    return res[0] if len(res)==1 else res
+            radius=radius, slope=slope, sparse_output=True)
 
 
 def get_dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
@@ -693,55 +658,32 @@ def get_dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
     Meant for sparse/large Hamiltonians where exact diagonalization of a
     dense k-mesh becomes the bottleneck.
 
-    For BdG/Nambu Hamiltonians (h.has_eh) the required entries are
-    determined by required_elements_eh instead of required_elements (see
-    its docstring) -- both are then handed to the same per-k Bloch-KPM
-    engine, _dm_kpm_from_needed. kpm_prec is the precision of its
+    The entries are those of scftk.sparsemeanfield.needed_entries, in the
+    Nambu basis for a BdG Hamiltonian (h.has_eh), and the engine is
+    _dm_kpm_from_needed. kpm_prec is the precision of its
     Chebyshev recursion, see resolve_kpm_prec. trace=True also returns the
     trace moments of H(k), see _kpm_pair_values, as (dm, trace), and radius
     truncates the recursion, see there too. onsite_blocks=True adds the
     onsite spin block of every orbital (scftk.mfconstrains.
     onsite_spin_entries), which the projection of the density matrix of
     no_net_moment reads."""
-    return _dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne, cores=cores,
-            T=T, kpm_prec=kpm_prec, trace=trace, radius=radius,
+    from ..scftk.sparsemeanfield import needed_entries
+    n = h.intra.shape[0]
+    needed = needed_entries(v, n, has_eh=h.has_eh,
             onsite_blocks=onsite_blocks)
-
-
-def _dm_kpm(h, v, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL, ne=None,
-            cores=None, T=0.0, kpm_prec=None, trace=False, radius=None,
-            onsite_blocks=False, slope=False):
-    """get_dm_kpm, and with slope=True also the derivative of the density
-    matrix with respect to the Fermi level from the same recursion, as
-    (dm, slope) or (dm, slope, trace), see _dm_kpm_from_needed. The KPM
-    mean-field loops call it to hold the charge of every iteration
-    (LaggedFermi.hold)."""
-    ds = [(0, 0, 0)] + [d for d in v if d != (0, 0, 0)]
-    has_eh = getattr(h, "has_eh", False)
-    if has_eh:
-        needed = required_elements_eh(v)
-    else:
-        needed = required_elements(v)
-    if onsite_blocks:
-        from ..scftk.mfconstrains import onsite_spin_entries
-        rows, cols = onsite_spin_entries(h.intra.shape[0], has_eh=has_eh)
-        needed = set(needed) | {((0, 0, 0), int(i), int(j))
-                for (i, j) in zip(rows, cols)}
     out = _dm_kpm_from_needed(h, needed, nk=nk, scale=scale, npol=npol,
             ne=ne, cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
-            radius=radius, slope=slope)
-    dms = out[:2] if slope else ((out[0],) if trace else (out,))
+            radius=radius)
+    dm = out[0] if trace else out
     # every direction v has a key for must be present in the output, even
     # if it happened to contribute no required entries of its own
-    for dm in dms:
-        for d in ds:
-            if d not in dm:
-                dm[d] = np.zeros((h.intra.shape[0], h.intra.shape[0]),
-                                  dtype=np.complex128)
+    for d in v:
+        if d not in dm: dm[d] = np.zeros((n, n), dtype=np.complex128)
     return out
 
 
-def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None):
+def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None,
+        delta=None):
     """The scale of the expansion and the first 2*npol Chebyshev moments of
     the density of states of H(k), averaged over the orbitals and the
     k-mesh, (1/N) Tr T_n(H(k)/scale): the trace is exact, one recursion
@@ -753,7 +695,8 @@ def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None):
     (pairmomentsnumba on the CPU, pairmomentsjax on the GPU) with every
     orbital as a starting column and doubling, every k-point in one call.
     kpm_prec is its precision, see resolve_kpm_prec, and radius truncates
-    it, see _kpm_pair_values."""
+    it, see _kpm_pair_values. delta, when given, sets npol to the
+    resolution delta at the scale of this expansion (kernels.jackson_npol)."""
     ks = [list(k) for k in h.geometry.get_kmesh(nk=nk)]
     hk_gen = sparse_hk_gen(h)
     given = scale is not None # see _check_scale_covers_spectrum
@@ -764,6 +707,7 @@ def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None):
                 "(it vanishes at every k) -- cannot set a KPM energy "
                 "scale; check that this Hamiltonian actually has "
                 "hopping/onsite terms in this sector")
+    if delta is not None: npol = jackson_npol(scale, delta)
     kpm_prec = resolve_kpm_prec(kpm_prec)
     ms = [csr_matrix(hk_gen(k))/scale for k in ks]
     N = ms[0].shape[0]
@@ -779,7 +723,7 @@ def _kpm_trace(h, nk, scale, npol, cores, kpm_prec=None, radius=None):
 
 def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
         npol=DEFAULT_NPOL, ne=None, cores=None, T=0., kpm_prec=None,
-        radius=None):
+        radius=None, delta=None):
     """KPM analogue of spectrum.get_fermi4filling: find the Fermi energy
     for a given filling without ever diagonalizing anything, so the KPM
     SCF (scftk/densitydensity_kpm.py) stays fully
@@ -796,7 +740,9 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
     filling, a fractional number of states included. Each refinement step
     costs one more trace, three to five in a metal and one to three in an
     insulator. radius truncates the recursion of the trace, see
-    _kpm_pair_values.
+    _kpm_pair_values. delta, when given, replaces npol by the number of
+    polynomials of that energy resolution, in every expansion at its own
+    scale.
 
     For BdG/Nambu Hamiltonians (h.has_eh), mirrors spectrum.
     get_fermi4filling's own workaround (an approximation, per that
@@ -808,7 +754,7 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
     is not refined: the density matrix expands the Nambu Hamiltonian,
     not the shifted electron-only one, so a refinement would cost traces
     and hold no charge."""
-    kw = dict(kpm_prec=kpm_prec, radius=radius)
+    kw = dict(kpm_prec=kpm_prec, radius=radius, delta=delta)
     if h.has_eh:
         h0 = h.copy()
         h0.remove_nambu()

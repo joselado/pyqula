@@ -4,6 +4,7 @@
 # number of topology.py, the universal conductivity of graphene -- or
 # against an exact relation, never against a recorded number.
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula import conductivity
@@ -74,6 +75,28 @@ def test_qtci_reproduces_the_triangle_result_on_the_same_mesh():
             tolerance=1e-7, **kw)
     scale = np.max(np.abs(s_tri[:,0,0]))
     assert np.max(np.abs(s_q-s_tri)) < 1e-4*scale
+
+
+@pytest.mark.parametrize("interband", [True, False])
+def test_qtci_keeps_a_small_fermi_pocket(interband):
+    """Two small pockets at the Dirac points of doped graphene, of radius
+    0.02 in reduced units and with T far below the energy spacing of a
+    32x32 mesh. The occupations live only at the edge of the pockets, and
+    the whole Drude weight, mu/(2 pi delta) for the two cones, comes from
+    there, so an interpolation that looks for the Fermi surface can miss
+    it."""
+    mu, delta = 0.03, 0.01
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.shift_fermi(-mu)
+    kw = dict(energies=[0., 0.05], nk=512, T=1e-3, delta=delta,
+            interband=interband)
+    _, s_tri = conductivity.optical_conductivity(h, integration="triangle",
+            **kw)
+    _, s_q = conductivity.optical_conductivity(h, integration="qtci", **kw)
+    scale = np.max(np.abs(s_tri))
+    assert np.max(np.abs(s_q-s_tri)) < 1e-3*scale
+    # the mesh of spacing 1/512 resolves T to about 20 percent
+    assert abs(s_q[0,0,0].real/(mu/(2*np.pi*delta))-1.) < 0.3
 
 
 def _kernel_pair(h, nk, ws, T, delta):

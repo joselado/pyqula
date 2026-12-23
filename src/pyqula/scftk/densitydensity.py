@@ -135,7 +135,9 @@ def number_of_sites(h):
 
 
 def diff_mf(mf0,mf,nsites,per_site=False):
-    """Difference mean fields, summed over the directions. A dense matrix
+    """Difference mean fields, summed over the directions that either of
+    them holds. A direction that one does not hold is zero in it, as the
+    bonds are in a guess that is one onsite matrix. A dense matrix
     is measured by the modulus of its change summed over its entries and
     divided by nsites, the number of sites, and a sparse one by the mean
     over the entries the two mean fields hold. per_site=True measures a
@@ -156,9 +158,9 @@ def diff_mf(mf0,mf,nsites,per_site=False):
     orbitals read 1e-5"""
     from scipy.sparse import issparse
     out = 0.0 # initialize
-    for key in mf: # loop
-        if key not in mf0: d, held = mf[key], [mf[key]]
-        else: d, held = mf0[key] - mf[key], [mf0[key], mf[key]]
+    for key in list(mf)+[k for k in mf0 if k not in mf]: # every direction
+        held = [m[key] for m in (mf0,mf) if key in m] # one or both
+        d = held[0] - held[1] if len(held)==2 else held[0]
         if per_site and issparse(d): out += abs(d).sum()/nsites
         elif all(issparse(m) for m in held):
             stored = abs(held[0])
@@ -1159,13 +1161,16 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     # with or without Nambu, and at T=0 too
     h.holds_filling = None if np.ndim(filling)>0 else (mu is None)
     from .superscf import record_loop_state
-    record_loop_state(h) # a condensate or not, an energy cut or not
-    if mu is None and not h.has_eh and T is not None and T>0.:
+    record_loop_state(h,scf.tol) # a condensate or not, an energy cut or not
+    if mu is None and not h.has_eh and T is not None and \
+            (T>0. or integration!="ed"):
         # the filling the loop held, read back by the readouts
         # (temperaturetk.occupations), before scf.dm so that scf.dm is what
-        # h.get_density_matrix gives. A loop at T=0 rounds the count, so it
-        # did not hold a fraction and keeps no filling
+        # h.get_density_matrix gives. A loop of "ed" at T=0 rounds the
+        # count, so it did not hold a fraction and keeps no filling
         h.filling,h.filling_nk = filling,h.nk
+    if integration=="qtci": # for the readouts too, as the filling
+        h.integration_tolerance = kwargs.get("tolerance",1e-6)
     if integration=="ed" and not h.has_eh:
         scf.dm = h.get_density_matrix(ds=ds,nk=h.nk,T=T)
     elif integration=="qtci":

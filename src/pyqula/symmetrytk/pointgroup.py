@@ -36,6 +36,7 @@ matching ``wanniertk.wannierize``'s own orbital-basis convention.
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from ..algebra import todense
 from ..geometrytk.fractional import get_fractional_function
 
 _PAULI = {
@@ -338,8 +339,8 @@ def compile_symmetry(h, op, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, op_tol=1e-6
     for _ in range(nk_check):
         k = np.zeros(3); k[:dim] = rng.random(dim)
         P, kp = compiled.orbital_operator(k)
-        Hk = np.asarray(hk_gen(k), dtype=complex)
-        Hkp = np.asarray(hk_gen(kp), dtype=complex)
+        Hk = np.asarray(todense(hk_gen(k)), dtype=complex)
+        Hkp = np.asarray(todense(hk_gen(kp)), dtype=complex)
         if np.max(np.abs(Hkp - P @ Hk @ P.conj().T)) > op_tol:
             return None
     return compiled

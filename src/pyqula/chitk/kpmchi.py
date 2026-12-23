@@ -63,6 +63,8 @@ class _PairSetup():
     kernel, everything the pair moments need"""
     def __init__(self,h,A,B,q,nk=1,delta=0.1,npol=None,kernel="jackson",
             lorentz_lambda=3.,scale=None):
+        from ..check import require_hermitian
+        require_hermitian(h,"the KPM response")
         if h.has_eh: raise NotImplementedError(
             "the KPM response is not implemented for Nambu (superconducting) "
             "Hamiltonians, whose occupations are not the Fermi function of "
@@ -201,10 +203,12 @@ def response(st,mu,energies,T=0.,ne=None,spacing=None):
     nw = int(np.ceil(wmax/h))
     xs = h*(np.arange(nw+1)+0.5)
     grid = np.concatenate([-xs[::-1],xs])
-    S = spectral_function(st,mu,grid,T=T,ne=ne)
+    # one call for the grid and for the requested energies
+    S = spectral_function(st,mu,np.concatenate([grid,energies]),T=T,ne=ne)
+    S,Sw = S[:len(grid)],S[len(grid):]
     # _kk_weights gives P int F(x)/(w - x) dx
     pv = -kpmkubo._kk_weights(grid,energies,h)@S
-    return pv - 1j*np.pi*spectral_function(st,mu,energies,T=T,ne=ne)
+    return pv - 1j*np.pi*Sw
 
 
 def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=0.1,T=None,

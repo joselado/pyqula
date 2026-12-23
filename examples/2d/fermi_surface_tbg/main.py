@@ -18,8 +18,9 @@ h = specialhamiltonian.tbg(n=7,ti=0.4,is_sparse=True,has_spin=False)
 h.set_filling(0.5,nk=2)
 #h.get_bands(num_bands=20)
 #exit()
+# numw computes only the states around zero energy, not the whole spectrum
 out = spectrum.multi_fermi_surface(h,nk=60,energies=np.linspace(-0.05,0.05,100),
-        delta=0.0005,nsuper=1)
+        delta=0.0005,nsuper=1,numw=20)
 
 import matplotlib.pyplot as plt
 

@@ -90,6 +90,7 @@ from .kondolattice import field_residual, constraint_levels, \
         free_moments, _f_weight, DAMP_MIN, NEWTON_STEPS
 from ..kondotk.rotor import rotor_state
 from .fieldacceleration import FieldAcceleration
+from .superscf import loop_error
 from ..multihopping import MultiHopping
 
 
@@ -473,6 +474,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     h1.holds_filling = None # this loop has its own responses
     h1.integration = None # the same
     h1.condensate = h1.energy_cut = None # the same
+    h1.matrix_error = loop_error(tol) # the noise of the fields
     norb = h1.intra.shape[0]
     forb = np.array([[2*fi, 2*fi+1] for fi in fsites], dtype=int)
     # the hoppings of the f orbitals, those of the Hamiltonian and the

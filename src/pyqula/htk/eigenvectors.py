@@ -4,6 +4,7 @@ from .. import gpu
 from ..klist import kmesh
 import numpy as np
 import scipy.sparse.linalg as slg
+from scipy.sparse import coo_matrix
 
 def hk_matrix_batch(f,ks):
   """Evaluate a Hamiltonian generator f at every k in ks and stack the
@@ -26,15 +27,19 @@ def hk_matrix_batch(f,ks):
 
 
 def bloch_sum_batch(f,ks):
-  """H(k) at every k of ks as one product, sum_d exp(2 pi i k.d) M_d, for
-  a generator that carries its hopping matrices M_d and vectors d
-  (htk.bloch.bloch_matrix_generator sets f.bloch_data). Calling f once
-  per k costs a Python call and a numba call per point, which was 40% of
-  building and diagonalizing H(k) of a honeycomb cell, where each
-  diagonalization is cheap. None when f carries no hoppings, or ks is
-  not a real array of points with at least the coordinates f uses, so
-  the caller goes through f point by point"""
-  data = getattr(f,"bloch_data",None)
+  """H(k) at every k of ks as one dense stack, sum_d exp(2 pi i k.d) M_d,
+  for a generator that carries its hopping matrices M_d and vectors d: one
+  matrix product for dense matrices (htk.bloch.bloch_matrix_generator sets
+  f.bloch_data), and the entries of each matrix times its phases for
+  sparse ones (multicell.hk_gen sets f.sparse_bloch_data). Calling f once
+  per k costs a Python call and a numba call per point, 40% of building
+  and diagonalizing H(k) of a honeycomb cell, where each diagonalization
+  is cheap, and for sparse matrices one sparse sum per hopping and point.
+  None when f carries no hoppings, or ks is not a real array of points
+  with at least the coordinates f uses, so the caller goes through f
+  point by point"""
+  dense = getattr(f,"bloch_data",None)
+  data = getattr(f,"sparse_bloch_data",None) if dense is None else dense
   if data is None: return None
   ms,ds = data
   ks = np.asarray(ks)
@@ -42,8 +47,14 @@ def bloch_sum_batch(f,ks):
       return None # f itself handles (or refuses) these
   ks = np.asarray(ks[:,0:ds.shape[1]],dtype=np.float64)
   phases = np.exp(2j*np.pi*(ks@ds.T)) # (nk,nd)
-  n = ms.shape[1]
-  out = phases@ms.reshape(len(ms),n*n) # one matrix product
+  n = ms[0].shape[0]
+  if dense is not None: # one matrix product
+      return (phases@ms.reshape(len(ms),n*n)).reshape(len(ks),n,n)
+  out = np.zeros((len(ks),n*n),dtype=np.complex128)
+  for (i,m) in enumerate(ms):
+      m = coo_matrix(m) # a new object, the matrix of f is not modified
+      m.sum_duplicates() # each entry once, += below keeps only the last
+      out[:,m.row.astype(np.int64)*n+m.col] += phases[:,i:i+1]*m.data
   return out.reshape(len(ks),n,n)
 
 
@@ -68,10 +79,11 @@ def bloch_chunks(f,ks):
 
 
 def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
-        numw=None,energy=0.0,solver=None):
+        numw=None,energy=0.0,solver=None,reach=None):
   """Eigenvalues and eigenvectors, as rows, at one k-point or on a k-mesh.
   With numw only the numw states nearest energy, from the given solver of
-  algebra.partial_eigh"""
+  algebra.partial_eigh, and with reach as many more as there are closer to
+  energy than reach, see algebra.window_eigh"""
   from scipy.sparse import csc_matrix as csc
   if getattr(h,"non_hermitian",False): # a Hermitian solver reads one
     # triangle of H
@@ -84,10 +96,13 @@ def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
     raise ValueError("the sparse diagonalization of get_eigenvectors needs "
             "numw, the number of states nearest to energy; got sparse=True "
             "with numw=None")
+  def nearest_states(m): # orthonormal, whole degenerate levels
+    if reach is None: return algebra.partial_eigh(csc(m),numw,sigma=energy,
+            solver=solver)
+    return algebra.window_eigh(csc(m),numw,energy,reach,solver=solver)
   if h.dimensionality==0:
     if not sparse: vv = algebra.eigh(h.intra)
-    if sparse: vv = algebra.partial_eigh(csc(h.intra),numw,sigma=energy,
-            solver=solver)
+    if sparse: vv = nearest_states(h.intra)
     vecs = np.array([v for v in vv[1].transpose()])
     if kpoints: return vv[0],vecs,np.array([[0.,0.,0.] for e in vv[0]])
     else: return vv[0],vecs
@@ -114,9 +129,7 @@ def get_eigenvectors(h,nk=10,kpoints=False,k=None,sparse=False,
         return eigvals,eigvecs
     # sparse Hamiltonians, eigsh may return a different number of
     # eigenstates per k-point, so they are unpacked one by one
-    fk = lambda k: algebra.partial_eigh(csc(f(k)),numw,
-            sigma=energy,solver=solver) # orthonormal, whole degenerate levels
-    vvs = parallel.pcall(fk,kp)
+    vvs = parallel.pcall(lambda k: nearest_states(f(k)),kp)
     nume = sum([len(v[0]) for v in vvs]) # number of eigenvalues calculated
     eigvecs = np.zeros((nume,h.intra.shape[0]),dtype=np.complex128) # eigenvectors
     eigvals = np.zeros(nume) # eigenvalues

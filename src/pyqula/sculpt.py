@@ -37,6 +37,16 @@ def drop_supercell_record(go):
   go.supercell_ancestor_records = None
 
 
+def drop_fractional(go):
+  """Forget the fractional coordinates, for an operation that moves the
+  sites or changes their number. The routines that need them compute them
+  again when has_fractional is False. The arrays go too, for the code that
+  reads them without looking at has_fractional"""
+  go.has_fractional = False
+  for name in ("frac_r","frac_x","frac_y","frac_z"):
+    if hasattr(go,name): delattr(go,name)
+
+
 def remove(g,l):
   """ Remove certain atoms from the geometry"""
   lset = set(l) # membership test below is O(1) against a set, O(len(l)) against a list
@@ -53,11 +63,7 @@ def remove(g,l):
   go.y = np.array(yo)
   go.z = np.array(zo)
   go.xyz2r() # update the revectors
-  go.has_fractional = False # site count changed, stale cached frac_r no longer valid
-  if hasattr(go, "frac_r"): del go.frac_r # don't leave a wrong-length array for
-  # code that reads frac_r directly without checking has_fractional first
-  # (see wanniertk/wannierize.py's _particle_hole_operator for a real bug
-  # this caused)
+  drop_fractional(go) # the number of sites changed
   ##### if has sublattice ####
   if g.has_sublattice: # if has sublattice, keep the indexes
     ab = [] # initialize
@@ -83,8 +89,7 @@ def remove_sites(g,store):
   store = np.array(store,dtype=int) # store
   gout.r = g.r[store==1]
   gout.r2xyz() # update r
-  gout.has_fractional = False # site count changed, stale cached frac_r no longer valid
-  if hasattr(gout, "frac_r"): del gout.frac_r # see remove()'s matching comment above
+  drop_fractional(gout) # the number of sites changed
   if gout.has_sublattice: # if has sublattice, keep the indexes
     gout.sublattice = np.array(g.sublattice)[store==1]
   keep_supercell_record(g,gout,store==1) # unfolding bookkeeping
@@ -403,8 +408,7 @@ def add(g1,g2):
   g.y = np.concatenate([g1.y,g2.y])
   g.z = np.concatenate([g1.z,g2.z])
   g.xyz2r()
-  g.has_fractional = False # site count changed, stale cached frac_r no longer valid
-  if hasattr(g, "frac_r"): del g.frac_r # see remove()'s matching comment above
+  drop_fractional(g) # the number of sites changed
   g.has_sublattice = False
   drop_supercell_record(g) # the sum of two geometries is not a supercell
   return g

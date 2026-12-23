@@ -1,6 +1,7 @@
 from __future__ import print_function
 import numpy as np
 import numbers
+import operator
 from copy import deepcopy
 from scipy.sparse import bmat
 from scipy.sparse import csc_matrix as csc
@@ -222,12 +223,18 @@ class Geometry:
         return bloch_phase(self,d,k)
     def remove(self,i=0):
         """
-        Remove one site
+        Remove one site, an index, several sites, a sequence of indices, or
+        the sites where a function of the position is true. A negative index
+        counts from the last site
         """
         if callable(i): return sculpt.intersec(self,lambda r: not i(r))
-        if type(i)==list: pass
-        else: i = [i]
-        return sculpt.remove(self,i)
+        n = len(self.r)
+        inds = [operator.index(j) for j in (i if np.ndim(i)>0 else [i])]
+        for j in inds:
+            if not -n<=j<n:
+                raise IndexError("cannot remove the site "+str(j)+", the "
+                        "geometry has "+str(n)+" sites")
+        return sculpt.remove(self,[j%n for j in inds])
     def center_in_atom(self,n0=None):
         """
         Center the geometry in an atom
@@ -277,30 +284,14 @@ from .geometrytk.amorphous import amorphous_lattice # sites at random positions
 
 def supercell1d(g,nsuper):
   """
-  Creates a supercell of the system
+  Creates a supercell of the system, nsuper copies along a1
   """
-  # get the old geometry 
-  y = g.y
-  x = g.x
-  z = g.z
-  celldis = g.a1[0]
-  if np.abs(g.a1.dot(g.a1) - g.a1[0]**2)>0.001:
-    print("Something weird in supercell 1d")
-    return supercell1d(sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])),nsuper) 
-  # position of the supercell
-  yout = []
-  xout = []
-  for i in range(nsuper):
-    yout += y.tolist()
-    xout += (x+i*celldis).tolist()
-  # now modify the geometry
   go = deepcopy(g)
-  go.x = np.array(xout)
-  go.y = np.array(yout)
-  # and shift to zero
-  go.z = np.array(z.tolist()*nsuper)
+  go.x = np.concatenate([g.x+i*g.a1[0] for i in range(nsuper)])
+  go.y = np.concatenate([g.y+i*g.a1[1] for i in range(nsuper)])
+  go.z = np.concatenate([g.z+i*g.a1[2] for i in range(nsuper)])
   go.center() # center the unit cell
-  go.celldis = celldis*nsuper
+  go.celldis = np.sqrt(g.a1.dot(g.a1))*nsuper
   go.a1 = g.a1*nsuper # supercell
   go.xyz2r() # update r
   if g.has_sublattice: # if has sublattice, keep the indexes
@@ -373,13 +364,14 @@ def get_reciprocal2d(a1,a2):
 
 
 def apilate(g,drs=[np.array([0.,0.,0.])]):
-  """ generate a geometry by appilating another geometry, displacements
-  are given on input """
-  nl = len(drs) # number of layers
-  ro = np.concatenate([g.r + dr for dr in drs])
+  """Stack copies of the geometry g, one for each displacement of drs"""
   go = g.copy()
-  go.r = ro
+  go.r = np.concatenate([g.r + np.array(dr) for dr in drs])
   go.r2xyz()
+  if g.has_sublattice: # the same labels in every layer
+    go.sublattice = np.concatenate([g.sublattice for dr in drs])
+  sculpt.drop_fractional(go) # the ones of a single layer
+  sculpt.drop_supercell_record(go) # also of a single layer
   return go
 
 

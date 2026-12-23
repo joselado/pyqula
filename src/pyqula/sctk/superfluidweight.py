@@ -220,6 +220,9 @@
 #     pair at Gamma) gives a split that is C3 isotropic, adds up to the
 #     Kubo weight, and agrees with the split on meshes that miss the
 #     touching;
+#   * a zero level of the BdG spectrum on the mesh (the nodal extended
+#     s-wave of the honeycomb lattice at nk a multiple of 3) leaves the
+#     T=0 weight C3 isotropic and proportional to the energy scale;
 #   * symmetry and positive semi-definiteness of the tensor;
 #   * the BKT self-consistency T = (pi/8) D_s(T).
 import numpy as np
@@ -353,6 +356,26 @@ class TwistOperators():
                 mm = [-self.diag*(bo@self.dirs[a])*(bo@self.dirs[b])*m
                         for (bo,m) in zip(self.bonds,self.ms)]
                 self.mB[(a,b)] = mm ; self.mB[(b,a)] = mm
+        # a level closer to zero than this is a zero level, up to rounding.
+        # The scale is that of the whole Hamiltonian, since the Bloch matrix
+        # of a single k-point can vanish (a Dirac point at zero energy)
+        self.ezero = 1e-9*max([np.max(np.abs(m)) for m in self.ms])
+
+    def snap_zero_levels(self,es):
+        """The energies es with the zero levels at exactly zero. At T=0 they
+        are then half filled whatever sign the rounding gave them, and the
+        sum over a degenerate zero level is a trace, which does not depend
+        on the basis that the diagonalization returned for it."""
+        return np.where(np.abs(es)<self.ezero,0.,es)
+
+    def bloch_stack(self,ms,ks):
+        """The matrices sum_R ms[R] exp(2 pi i k.R) of a list of k-points, as
+        one stack, from a single product of the phases with the hoppings"""
+        phases = np.exp(2j*np.pi*(np.array([_pad3(k) for k in ks])
+                                    @np.array(self.ds).T))
+        n = ms[0].shape[0]
+        flat = np.array(ms,dtype=np.complex128).reshape(len(ms),n*n)
+        return (phases@flat).reshape(len(ks),n,n)
 
     def _bloch(self,ms,k):
         """sum_R ms[R] exp(2 pi i k.R) -- pyqula's Bloch convention"""
@@ -417,13 +440,15 @@ def _divided_difference(ei,ej,T,tol=1e-9):
     """W_ij = [n_F(E_i)-n_F(E_j)]/(E_i-E_j), continued to n_F'(E_i) when the
     two energies coincide.  Degeneracies (the spin degeneracy is always
     there) are thus handled exactly, with no tolerance on the physics --
-    tol only decides which branch is numerically better conditioned."""
+    tol only decides which branch is numerically better conditioned.
+    ei and ej can hold one spectrum per k-point, with the levels along the
+    last axis."""
     fi = _fermi(ei,T) ; fj = _fermi(ej,T)
-    de = ei[:,None] - ej[None,:]
+    de = ei[...,:,None] - ej[...,None,:]
     close = np.abs(de)<tol
     safe = np.where(close,1.,de)
-    dfi = _dfermi(ei,T)[:,None]*np.ones(len(ej))[None,:]
-    return np.where(close,dfi,(fi[:,None]-fj[None,:])/safe)
+    dfi = _dfermi(ei,T)[...,:,None] # broadcast along E_j
+    return np.where(close,dfi,(fi[...,:,None]-fj[...,None,:])/safe)
 
 
 # ---------------------------------------------------------------------------
@@ -476,53 +501,52 @@ def superfluid_weight_finite_difference(h,nk=20,T=0.0,dQ=1e-3,ks=None,
 # the analytic (Kubo) route -- primary result
 # ---------------------------------------------------------------------------
 
-def _kubo_ingredients(ops,k):
-    """The temperature-independent part of the Kubo formula at one k-point:
-    the BdG spectrum es, the currents in the eigenbasis w^dag A_a w, and
-    the diagonal of w^dag B_ab w for a<=b. Only the Fermi factors that
-    multiply them depend on T, so a sweep in temperature at a frozen gap
-    diagonalizes every k-point once."""
-    (es,ws) = algebra.eigh(ops.hk(k))
-    (Arot,Bdiag) = _eigenbasis_currents(ws,ops.A(k),ops.B(k))
-    return es,Arot,Bdiag
+def _kubo_batch(n):
+    """The number of k-points of an n x n BdG matrix taken together: as many
+    as fit 2^18 matrix entries (4 MB), and one for a large cell"""
+    return max(1,2**18//(n*n))
 
 
-def _eigenbasis_currents(ws,A,B):
-    """The current operators A_a in the eigenbasis ws, w^dag A_a w, and
-    the diagonal of w^dag B_ab w for a<=b"""
-    wsc = np.conjugate(ws)
-    Arot = [wsc.T@a@ws for a in A]
-    # diag(w^dag B w), as one gemm and a reduction: a three-operand
-    # einsum gets no BLAS dispatch and runs as a scalar triple loop
-    Bdiag = {(a,b): np.sum(wsc*(B[(a,b)]@ws),axis=0)
-                for (a,b) in B if a<=b}
-    return Arot,Bdiag
+def _kubo_ingredients(ops,ks):
+    """The temperature-independent part of the Kubo formula at a list of
+    k-points: the BdG spectra es, of shape (nk,n), and for every pair a<=b of
+    twist directions the products Re([A_a]_ij [A_b]_ji) of the currents in the
+    eigenbasis, (nk,n,n), and the diagonal of w^dag B_ab w, (nk,n). Only the
+    Fermi factors that multiply them depend on T, so a sweep in temperature
+    at a frozen gap diagonalizes every k-point once."""
+    from ..htk.eigenvectors import parallel_diagonalization
+    (es,ws) = parallel_diagonalization(ops.bloch_stack(ops.ms,ks))
+    es = ops.snap_zero_levels(es)
+    wsd = np.conjugate(np.transpose(ws,(0,2,1)))
+    Arot = [wsd@ops.bloch_stack(ms,ks)@ws for ms in ops.mA]
+    pairs = [(a,b) for (a,b) in ops.mB if a<=b]
+    AA = {(a,b): (Arot[a]*np.transpose(Arot[b],(0,2,1))).real
+            for (a,b) in pairs}
+    # diag(w^dag B w), as one matrix product and a reduction
+    Bdiag = {key: np.sum(np.conjugate(ws)*(ops.bloch_stack(ops.mB[key],ks)@ws),
+                    axis=1).real for key in pairs}
+    return es,AA,Bdiag
 
 
-def _superfluid_weight_at(es,Arot,Bdiag,T,nd):
-    """Per-k-point Kubo contribution at temperature T, from the
-    ingredients of _kubo_ingredients.  Returns the paramagnetic and
-    diamagnetic pieces separately (their sum, halved, is the contribution
-    to D_s -- see the module docstring for the 1/2)."""
+def _kubo_sum(ingredients,T,nd):
+    """The contribution to D_s at temperature T of the k-points of
+    _kubo_ingredients, half the sum of the paramagnetic and the diamagnetic
+    pieces (see the module docstring for the 1/2)."""
+    (es,AA,Bdiag) = ingredients
     W = _divided_difference(es,es,T)
-    para = np.zeros((nd,nd))
-    for a in range(nd):
-        for b in range(a,nd):
-            v = np.sum(W*Arot[a]*Arot[b].T).real
-            para[a,b] = v ; para[b,a] = v
     nf = _fermi(es,T)
-    dia = np.zeros((nd,nd))
-    for (a,b) in Bdiag:
-        v = np.sum(nf*Bdiag[(a,b)]).real
-        dia[a,b] = v ; dia[b,a] = v
-    return para,dia
+    out = np.zeros((nd,nd))
+    for (a,b) in AA:
+        v = 0.5*(np.sum(W*AA[(a,b)]) + np.sum(nf*Bdiag[(a,b)]))
+        out[a,b] = v ; out[b,a] = v
+    return out
 
 
 def _ingredient_bytes(n,nd):
     """Bytes _kubo_ingredients returns for one k-point of an n x n BdG
-    matrix and nd twist directions: the spectrum, nd rotated currents and
-    the nd(nd+1)/2 diagonals of the rotated B"""
-    return 8.*n + 16.*nd*n*n + 16.*n*nd*(nd+1)/2
+    matrix and nd twist directions: the spectrum, and for each of the
+    nd(nd+1)/2 pairs a real n x n matrix and a diagonal"""
+    return 8.*n + 8.*(n*n+n)*nd*(nd+1)/2
 
 
 def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic",memory=2.):
@@ -530,30 +554,27 @@ def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic",memory=2.):
     pairing stored in h. Every k-point is diagonalized once here, and D(T)
     only re-evaluates the Fermi factors.
 
-    Memory: per k-point the spectrum and dim matrices of the size of the
-    BdG Hamiltonian (_ingredient_bytes). Only the k-points that fit in
-    memory (GB) are kept; the others are diagonalized again at every
-    call of D(T), as superfluid_weight does, and memory=0 keeps none. The sum runs over ks in the
-    same order either way, so the result does not depend on the budget.
-    Keeping the eigenvectors alone would not bound the memory (in 2d they
-    are half of the ingredients), so the rest is recomputed instead."""
+    Memory: per k-point the spectrum and dim(dim+1)/2 real matrices of the
+    size of the BdG Hamiltonian (_ingredient_bytes). The k-points are taken
+    in batches, and only the batches that fit in memory (GB) are kept; the
+    others are diagonalized again at every call of D(T), as
+    superfluid_weight does, and memory=0 keeps none. The batches do not
+    depend on the budget, so the result does not either."""
     if not memory>=0.: raise ValueError("memory is the budget in GB of the "
             "cached k-points and cannot be negative, got "+str(memory))
     ops = TwistOperators(h,gauge=gauge)
     if ks is None: ks = kmesh(ops.dim,nk=nk)
     nd = len(ops.dirs)
-    per_k = _ingredient_bytes(ops.h.intra.shape[0],nd)
-    ncache = min(len(ks),int(memory*1e9//per_k)) # k-points kept
-    ingredients = [_kubo_ingredients(ops,k) for k in ks[:ncache]]
+    n = ops.h.intra.shape[0]
+    nb = _kubo_batch(n)
+    batches = [ks[i:i+nb] for i in range(0,len(ks),nb)]
+    ncache = int(memory*1e9//(nb*_ingredient_bytes(n,nd))) # batches kept
+    cached = [_kubo_ingredients(ops,b) for b in batches[:ncache]]
     def D(T):
         out = np.zeros((nd,nd))
-        for (es,Arot,Bdiag) in ingredients:
-            para,dia = _superfluid_weight_at(es,Arot,Bdiag,T,nd)
-            out = out + 0.5*(para+dia)
-        for k in ks[ncache:]: # beyond the budget, recomputed at this T
-            (es,Arot,Bdiag) = _kubo_ingredients(ops,k)
-            para,dia = _superfluid_weight_at(es,Arot,Bdiag,T,nd)
-            out = out + 0.5*(para+dia)
+        for ingredients in cached: out = out + _kubo_sum(ingredients,T,nd)
+        for b in batches[ncache:]: # beyond the budget, recomputed at this T
+            out = out + _kubo_sum(_kubo_ingredients(ops,b),T,nd)
         return out/(len(ks)*ops.volume)
     return D
 
@@ -579,15 +600,8 @@ def superfluid_weight(h,nk=20,T=0.0,ks=None,gauge="atomic"):
     D : real ndarray, shape (dim,dim), in Cartesian twist coordinates (see
         twist_directions for what the axes are)
     """
-    ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=nk)
-    nd = len(ops.dirs)
-    D = np.zeros((nd,nd))
-    for k in ks: # one k-point at a time, nothing is kept
-        (es,Arot,Bdiag) = _kubo_ingredients(ops,k)
-        para,dia = _superfluid_weight_at(es,Arot,Bdiag,T,nd)
-        D = D + 0.5*(para+dia)
-    return D/(len(ks)*ops.volume)
+    # one batch of k-points at a time, nothing is kept
+    return superfluid_weight_function(h,nk=nk,ks=ks,gauge=gauge,memory=0.)(T)
 
 
 # ---------------------------------------------------------------------------
@@ -759,6 +773,7 @@ def _split_at(ops,perm,k,T,tol):
     kagome lattice."""
     nd = len(ops.dirs)
     es_n,J,K,delta = _band_basis_quantities(ops,perm,k,tol)
+    es_n = ops.snap_zero_levels(es_n) # they are BdG levels at zero pairing
     conv,geom = _decomposition_at(es_n,J,K,delta,T,nd,tol)
     if not _touching_on_the_mesh(es_n,J,delta,tol): return conv,geom,delta
     total = conv + geom # exact at the touching, whatever the basis
@@ -773,6 +788,7 @@ def _split_at(ops,perm,k,T,tol):
                 "where the conventional/geometric decomposition cannot be "
                 "sampled. Pass ks with a mesh that avoids the line, or use "
                 "h.get_superfluid_weight() without decompose=True")
+        es_s = ops.snap_zero_levels(es_s)
         convs.append(_decomposition_at(es_s,J_s,K_s,d_s,T,nd,tol)[0])
     conv = np.mean(convs,axis=0)
     return conv,total-conv,delta
@@ -879,15 +895,14 @@ def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
     Kubo formula, kept for every k-point so that the bisection does not
     diagonalize the mesh again at each temperature. The k-points that do
     not fit are diagonalized again at every step: the result is the same,
-    only slower (about 10x with nothing kept). Per k-point the cache holds
-    about 32 n^2 bytes for an n x n BdG matrix."""
+    only slower (about 5x with nothing kept). Per k-point the cache holds
+    about 24 n^2 bytes for an n x n BdG matrix."""
     if h.dimensionality!=2:
         raise NotImplementedError("the BKT temperature is only defined for "
                 "dimensionality 2")
     ks = kmesh(2,nk=nk)
     # the gap is frozen, so every k-point is diagonalized once, not once
-    # per step of the bisection (4x faster on the honeycomb cell, 13x on
-    # an 18-site one), as long as the mesh fits in memory
+    # per step of the bisection, as long as the mesh fits in memory
     stiffness = superfluid_weight_function(h,ks=ks,memory=memory,**kwargs)
     def f(T): # T - (pi/8) D_s(T), negative below T_BKT
         return T - np.pi/8.*_scalar_stiffness(stiffness(T))

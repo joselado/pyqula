@@ -794,6 +794,15 @@ def fsolve_solve(step_vec, x0, maxiter=2000, tol=1e-8, verbose=0,
     return jnp.asarray(x_sol), nfev, ier == 1
 
 
+def _apply_callback(callback_mf, x, dirs, n):
+    """callback_mf applied to the mean field of the vector x, on concrete
+    numpy arrays, as a vector again"""
+    mf = callback_mf({d: np.asarray(m) for d, m in
+            unflatten_mf(x, dirs, n).items()})
+    return flatten_mf({d: jnp.asarray(mf[d], dtype=jnp.complex128)
+        for d in dirs}, dirs)
+
+
 @keywords.renamed_keywords(maxite='maxiter')
 def fixed_point_solve(step_fn, x0, mu, dirs, n, mix=0.3, maxiter=2000, tol=1e-5,
         verbose=0, callback_mf=None):
@@ -809,11 +818,7 @@ def fixed_point_solve(step_fn, x0, mu, dirs, n, mix=0.3, maxiter=2000, tol=1e-5,
     for ite in range(maxiter):
         xnew, dm, es, occ, cur_mu = step_fn(x, cur_mu)
         if callback_mf is not None:
-            mfnew_np = {d: np.asarray(m) for d, m in
-                    unflatten_mf(xnew, dirs, n).items()}
-            mfnew_np = callback_mf(mfnew_np)
-            xnew = flatten_mf({d: jnp.asarray(mfnew_np[d], dtype=jnp.complex128)
-                for d in dirs}, dirs)
+            xnew = _apply_callback(callback_mf, xnew, dirs, n)
         diff = diff_mf_vec(xnew, x)
         if verbose > 0:
             print("ERROR in the SCF cycle", ite, diff)
@@ -1053,7 +1058,8 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
     already has mu_eff == mu by construction.
 
     Returns (x, final_mu, ite, converged, dm, es, occ, residual), residual
-    being max|F(x)-x| at the returned x. callback_mf (applied
+    being max|F(x)-x| at the returned x, F with callback_mf in it when
+    there is one. callback_mf (applied
     on concrete numpy arrays each iteration) is only possible for
     solver="fixed_point"; every other solver needs x to stay a jax value
     throughout, and raises NotImplementedError when given one. kick_steps
@@ -1086,6 +1092,8 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
 
     xfinal, dm, es, occ, final_mu = step_jit(x, mu)
     final_mu = float(final_mu)
+    if callback_mf is not None: # the field the loop compares x with
+        xfinal = _apply_callback(callback_mf, xfinal, dirs, n)
     residual = float(jnp.max(jnp.abs(xfinal - x))) # reached SCF error
     if converged is None:
         # scf.converged still means the same thing here as for every other
@@ -1253,7 +1261,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     # (chitk.channelchi.holds_number)
     h_final.holds_filling = n_occ_total is not None
     from .superscf import record_loop_state
-    record_loop_state(h_final) # no condensate and no cut here
+    record_loop_state(h_final,maxerror) # no condensate and no cut here
     h_final.shift_fermi(-final_mu)
     etot = h_final.get_total_energy(nk=nk)
     if n_occ_total is not None:

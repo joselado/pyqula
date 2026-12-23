@@ -11,6 +11,8 @@ from .. import parallel
 def epsilonk(h,energies=np.linspace(-4.0,4.0,100),nk=40,delta=2e-3,
         qs=None,verbose=True):
     """Compute the dielectric response function in reciprocal space"""
+    from ..check import require_hermitian
+    require_hermitian(h,"the dielectric response function")
     es = eigenvalues_kmesh(h,nk=nk) # get eigenvalues in a mesh
     fp = lambda omega: epsilonk_fs_2d(es,omega,delta,qs=qs,nk=nk,
             verbose=verbose)

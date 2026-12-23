@@ -165,10 +165,11 @@ def interaction(h, V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None, rcut=None,
 
 def needed_entries(v, n, has_eh=False, blocks=False, tol=1e-10,
         onsite_blocks=False):
-    """Sparse counterpart of densitymatrix_kpm.required_elements (and
-    required_elements_eh for a Nambu density matrix of dimension n): the
-    entries of the density matrix the mean field and its double counting
-    read, as {direction: (rows, cols)} index arrays. Per entry v[d][a,b]:
+    """The rule of densitymatrix_kpm.required_elements (and
+    required_elements_eh for a Nambu density matrix of dimension n) for
+    dense or sparse v: the entries of the density matrix the mean field
+    and its double counting read, as {direction: (rows, cols)} index
+    arrays. Per entry v[d][a,b]:
     dm[d][a,b] (the double counting), dm[-d][b,a] (the Fock term) and the
     occupations dm[0][a,a] and dm[0][b,b] (the Hartree term); with Nambu,
     each of these at the electron positions of the Nambu basis, and the

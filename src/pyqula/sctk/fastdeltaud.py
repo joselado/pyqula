@@ -5,16 +5,13 @@ from .reorder import reorder
 from .. import algebra
 
 
-def updn_block(mud,mdu,tol=1e-6):
+def updn_block(mud,mdu):
     """The 2n x 2n up-down pairing block of n sites, the 2x2 block
-    [[mud_ij,0],[0,mdu_ij]] of each pair of sites with |mud_ij| or
-    |mdu_ij| at least tol, as a sparse matrix. The two n x n blocks, dense
-    or sparse, stay sparse all along, so the cost follows the number of
-    paired sites and not n^2"""
+    [[mud_ij,0],[0,mdu_ij]] of each pair of sites, as a sparse matrix. The
+    two n x n blocks, dense or sparse, stay sparse all along, so the cost
+    follows the number of paired sites and not n^2"""
     mud = sp.csr_matrix(mud,dtype=np.complex128)
     mdu = sp.csr_matrix(mdu,dtype=np.complex128)
-    keep = abs(mud).maximum(abs(mdu))>=tol # the paired sites
-    mud,mdu = mud.multiply(keep),mdu.multiply(keep)
     pup = sp.csr_matrix([[1.,0.],[0.,0.]]) # up-dn entry of the 2x2 block
     pdn = sp.csr_matrix([[0.,0.],[0.,1.]]) # dn-up entry of the 2x2 block
     out = sp.kron(mud,pup) + sp.kron(mdu,pdn)

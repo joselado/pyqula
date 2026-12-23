@@ -1,6 +1,7 @@
 import numpy as np
 from numba import njit
 from .. import algebra
+from ..check import require_hermitian
 
 
 class PairBasis():
@@ -62,6 +63,7 @@ class PairBasis():
                 "Hamiltonians (h.has_eh): a superconducting mean field "
                 "needs a different two-particle structure, not the "
                 "electron-hole pair basis built here")
+        require_hermitian(h,"the electron-hole pair basis")
         if isinstance(occupations,str) and occupations=="loop":
             occupations = step_occupations(h)
         self.occupations = occupations

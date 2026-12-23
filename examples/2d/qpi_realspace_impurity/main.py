@@ -11,14 +11,12 @@ g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian(has_spin=False)
 
 # real-space-impurity QPI: build a supercell, put a single strong
-# onsite impurity at the origin, compute the real-space LDOS with
-# ARPACK partial diagonalization (num_waves eigenstates around the
-# target energy, efficient for large supercells) and Fourier transform
-# it directly to get the QPI(q) signal -- see
+# onsite impurity at the origin, compute the real-space LDOS from every
+# eigenstate of the supercell and Fourier transform it directly to get the QPI(q) signal -- see
 # pyqula.qpitk.realspace.get_qpi_impurity for the full docstring
 r,ldos_r,q,qpi_q = h.get_qpi_impurity(nsuper=10,
         impurities=[{"position": [0.,0.,0.], "onsite": 3.0}],
-        energies=0.3, num_waves=60, nk=2, delta=0.2, write=False)
+        energies=0.3, nk=2, delta=0.2, write=False)
 
 fig,(ax1,ax2) = plt.subplots(1,2,figsize=(10,4))
 

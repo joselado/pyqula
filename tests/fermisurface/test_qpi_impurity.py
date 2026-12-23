@@ -12,16 +12,19 @@ def test_clean_supercell_has_no_qpi_weight_away_from_gamma():
     """Physical invariant: with no impurities, the supercell is exactly
     as periodic as the primitive cell, so its real-space LDOS is uniform
     site-to-site and its Fourier transform must vanish at every q except
-    Gamma (q=0, the DOS itself). num_waves=71 out of 72 sites already
-    gets there without growing; qpitk.ldosmap's degenerate-boundary
-    guard (see test_ldos_is_independent_of_arpack_starting_vector below)
-    is what makes this hold at much smaller num_waves too."""
+    Gamma (q=0, the DOS itself). The value is the DOS of the primitive
+    cell on the mesh that folds on the one of the supercell, with the
+    Lorentzian tails of every band. The levels of this supercell are
+    highly degenerate, and at the Dirac point the tails are a large part
+    of the LDOS, so a map from part of the spectrum fails both."""
     g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(has_spin=False)
-    r, ldos_r, q, qpi_q = h.get_qpi_impurity(nsuper=6, impurities=[],
-            energies=0.3, num_waves=71, nk=4, delta=0.2, write=False)
+    h = g.get_hamiltonian()
+    r, ldos_r, q, qpi_q = h.get_qpi_impurity(nsuper=5, impurities=[],
+            energies=0.0, nk=2, delta=0.05, write=False)
     assert np.allclose(ldos_r, ldos_r[0], atol=1e-10)  # uniform LDOS
     assert np.max(_away_from_gamma(q, qpi_q)) < 1e-8
+    ref = h.get_ldos(e=0.0, nk=10, delta=0.05, nrep=1, write=False)[2]
+    assert np.allclose(ldos_r, ref[0], rtol=1e-8)
 
 
 def test_vacancy_impurity_runs_and_differs_from_onsite_impurity():
@@ -33,10 +36,10 @@ def test_vacancy_impurity_runs_and_differs_from_onsite_impurity():
     h = g.get_hamiltonian(has_spin=False)
     r, ldos_a, q, qpi_a = h.get_qpi_impurity(nsuper=6,
             impurities=[{"position": [0., 0., 0.], "onsite": 0.5}],
-            energies=0.3, num_waves=20, nk=2, delta=0.2, write=False)
+            energies=0.3, nk=2, delta=0.2, write=False)
     r, ldos_v, q, qpi_v = h.get_qpi_impurity(nsuper=6,
             impurities=[{"position": [0., 0., 0.], "vacancy": True}],
-            energies=0.3, num_waves=20, nk=2, delta=0.2, write=False)
+            energies=0.3, nk=2, delta=0.2, write=False)
     assert np.all(np.isfinite(ldos_v)) and np.all(np.isfinite(qpi_v))
     assert not np.allclose(ldos_a, ldos_v)
 
@@ -49,8 +52,7 @@ def test_nambu_map_is_the_electron_ldos():
     the real-space QPI of one impurity on the nk x nk torus (nk=1 on the
     supercell) is the T-matrix QPI on the nk x nk mesh, as in
     test_qpi_tmatrix.test_tmatrix_is_exact_on_the_torus. The whole
-    spectrum is kept (num_waves above the dimension), so the maps are
-    exact and not a truncated window"""
+    spectrum is kept, so the maps are exact"""
     from pyqula.qpitk import tmatrix
     g = geometry.square_lattice()
     hn = g.get_hamiltonian()
@@ -59,7 +61,7 @@ def test_nambu_map_is_the_electron_ldos():
     hb.setup_nambu_spinor() # zero pairing
     n, v = 4, 1.0
     kw = dict(nsuper=n, impurities=[{"index": 0, "onsite": v}],
-            num_waves=200, nk=1, delta=0.1, write=False)
+            nk=1, delta=0.1, write=False)
     (r, dn, q, qn) = hn.get_qpi_impurity(energies=[0.5, -0.5], **kw)
     (r, db, q, qb) = hb.get_qpi_impurity(energies=[0.5, -0.5], **kw)
     assert np.allclose(db, dn, atol=1e-10)

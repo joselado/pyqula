@@ -846,8 +846,8 @@ def _solve_resonant(A):
     ordinary Hermitian eigenproblem rather than a Casida one. Returned in
     the same (eigenvalues,eigenvectors-as-rows) shape as
     solve_pseudo_hermitian so the caller does not have to branch twice."""
-    import scipy.linalg as lg
-    es, ws = lg.eigh((A+A.conj().T)/2.)
+    from ..algebratk.lapackeigh import lapack_eigh
+    es, ws = lapack_eigh((A+A.conj().T)/2.)
     return es.astype(np.complex128), np.array(ws.T, dtype=np.complex128)
 
 

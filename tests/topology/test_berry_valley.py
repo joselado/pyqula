@@ -91,3 +91,21 @@ def test_valley_berry_density_does_not_depend_on_the_cell():
         assert np.ptp(d[s > 0]) < 1e-8 and np.ptp(d[s < 0]) < 1e-8
     assert abs(d0[0]) > 1e-2 # a finite density, not a trivial zero
     assert np.max(np.abs(d1 - d0)) < 1e-8
+
+
+def test_valley_berry_density_of_a_supercell_on_a_kmesh():
+    """The 1x1 cell at nk=4 and the 2x2 cell at nk=2 have the same k-points
+    of the same crystal, so the valley Berry density averaged over the mesh
+    has the same sum, and the equivalent sites have the same value"""
+    out = []
+    for (n, nk) in ((1, 4), (2, 2)):
+        g = geometry.honeycomb_lattice().get_supercell(n)
+        h = g.get_hamiltonian(has_spin=False)
+        h.add_sublattice_imbalance(0.6)
+        d = np.real(topology.Omega_rmap(h, nk=nk, operator="valley",
+                integral=False, energy=-0.8, delta=0.1, write=False))
+        s = g.sublattice
+        assert np.ptp(d[s > 0]) < 1e-8 and np.ptp(d[s < 0]) < 1e-8
+        out.append(np.sum(d))
+    assert abs(out[0]) > 1e-2
+    assert abs(out[1] - out[0]) < 1e-3*abs(out[0])

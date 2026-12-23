@@ -1,7 +1,7 @@
 import numpy as np
 import scipy.linalg as lg
 from .pairbasis import PairBasis
-from .interaction import bare_interaction
+from .interaction import exciton_interaction
 from .kernel import build_blocks
 from .. import keywords
 
@@ -184,7 +184,8 @@ class BSE():
                     dtype=np.complex128)
             return
         self.pairs = PairBasis(h,Q=Q,nk=nk,nv=nv,nc=nc,gauge=gauge)
-        self.Wx = bare_interaction(h,V=V) # bare, for the exchange term
+        # bare, for the exchange term
+        self.Wx = exciton_interaction(h,V=V,kernel=kernel)
         self.W = get_direct_interaction(h,self.pairs,V=V,nk=nk,
                 screening=screening,nkW=nkW,kernel=kernel,channel=channel)
         self.screening = screening
@@ -318,7 +319,8 @@ def get_direct_interaction(h,pb,V=None,nk=10,screening=None,nkW=None,
     the screening mesh is the BSE mesh, which is the common case and makes
     the screening almost free next to the kernel build."""
     import warnings
-    if screening is None: return bare_interaction(h,V=V)
+    v = exciton_interaction(h,V=V,kernel=kernel) # bare
+    if screening is None: return v
     if hasattr(screening,"at"): return screening # precomputed, reuse it
     from .screening import screened_interaction,check_screening
     screening = check_screening(screening) # any case, before "crpa" is read
@@ -349,7 +351,7 @@ def get_direct_interaction(h,pb,V=None,nk=10,screening=None,nkW=None,
                 "anything else would have to be interpolated, which is not "
                 "done here"%(nkW,nk))
     exclude = (pb.vbands,pb.cbands) if screening=="crpa" else None
-    return screened_interaction(h,V=V,nk=nkW,screening=screening,
+    return screened_interaction(h,V=v,nk=nkW,screening=screening,
             exclude=exclude,channel=channel,
             kpoints=pb.kpoints if reuse else None,
             ek=pb.ek if reuse else None,

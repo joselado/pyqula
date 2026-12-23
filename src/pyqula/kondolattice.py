@@ -243,6 +243,12 @@ class KondoLatticeHamiltonian(Hamiltonian):
         if hc is None: return
         fuse_localized_orbitals(self, hc, "KondoLatticeHamiltonian")
 
+    def get_supercell(self, nsuper, **kwargs):
+        """The supercell, as Hamiltonian.get_supercell, only when it is the
+        unit cell: see require_unit_cell"""
+        return require_unit_cell(super().get_supercell(nsuper, **kwargs), self,
+                "KondoLatticeHamiltonian")
+
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
         scf = kondo_lattice_mean_field(self, self._kondo_pairs, **kwargs)
         if scf.converged:
@@ -316,6 +322,28 @@ class KondoLatticeHamiltonian(Hamiltonian):
         hybridization_scale, shift, tol, full_output)."""
         from .chitk import kernelchern
         return kernelchern.moment_rpa_chern(self, window, **kwargs)
+
+
+def require_unit_cell(hs, h, name):
+    """Return hs, the supercell of the lattice h of the class name, when it
+    is the cell of h: the same lattice vectors and the same sites in the
+    same order, up to a common shift. Refuse it otherwise. The pairs of
+    conduction and localized sites, and the fields of a converged mean
+    field, are those of the cell the class was built on. In a larger cell
+    only its first moments would hybridize and respond, and in a cell with
+    the sites in another order a pair would join the wrong sites"""
+    g, gs = h.geometry, hs.geometry
+    if gs.r.shape == g.r.shape:
+        dr = gs.r - g.r # the shift of every site
+        a = [[gi.a1, gi.a2, gi.a3][:gi.dimensionality] for gi in (g, gs)]
+        if np.allclose(dr, dr[0], rtol=0., atol=1e-6) and \
+                np.allclose(a[0], a[1], rtol=0., atol=1e-6): return hs
+    raise NotImplementedError("the supercell of a "+name+" is not "
+            "implemented: its pairs of conduction and localized sites are "
+            "those of the cell it was built on, with its lattice vectors "
+            "and the order of its sites. Take the supercell of the "
+            "conduction electrons, "+name+"(hc.get_supercell(n)), and run "
+            "the mean field on it")
 
 
 def fuse_localized_orbitals(self, hc, name):

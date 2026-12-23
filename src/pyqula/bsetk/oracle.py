@@ -39,6 +39,7 @@ invariant (see bsetk/gauge.py).
 """
 import numpy as np
 
+from ..check import require_hermitian
 from .pairbasis import select_bands, mesh_eigenstates
 from .gauge import fix_gauge, default_trials, default_refs
 
@@ -62,6 +63,7 @@ class PairOracle():
         if h.has_eh:
             raise ValueError("BSE is not implemented for Nambu/BdG "
                 "Hamiltonians (h.has_eh)")
+        require_hermitian(h,"the electron-hole pair basis")
         h = h.get_multicell().get_dense() # canonical form
         self.h = h
         self.geometry = h.geometry

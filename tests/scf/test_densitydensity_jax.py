@@ -196,3 +196,18 @@ def test_jax_total_energy_with_part_of_the_decoupling_off():
             mf="ferro", use_jax=jax, tol=1e-10, compute_dd=False).total_energy
          for jax in (False, True)]
     assert abs(e[0] - e[1]) < 1e-8
+
+
+def test_constrained_loop_reports_the_residual_it_stopped_at():
+    """A chain in an exchange field held without magnetism: the field of
+    one more step has a magnetic part of the size of the exchange field,
+    which the constraint removes, so scf.residual of a converged loop is
+    below tol only when it is taken after the constraint. The state is the
+    one of the numpy engine"""
+    h = geometry.chain(4).get_hamiltonian()
+    h.add_exchange([0., 0., .4])
+    kw = dict(U=2., V1=.5, nk=4, mf="ferro", T=1e-4, tol=1e-6, verbose=0,
+            constraints=["no_magnetism"])
+    scf = Vinteraction(h.copy(), use_jax=True, solver="fixed_point", **kw)
+    assert scf.converged and scf.residual < 1e-6
+    assert abs(scf.total_energy - Vinteraction(h, **kw).total_energy) < 1e-5

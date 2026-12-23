@@ -18,16 +18,11 @@ def boundary_embedding_gf(EB,selfenergy=1.,energy=0.,delta=1e-4,**kwargs):
         gv = boundary_embedding_gf(EB,selfenergy=selfenergy,
                 energy=np.conjugate(energy),delta=-delta,**kwargs)
         return np.conjugate(gv).T
-    if EB.boundary_embedding_generator is None:
-        EB.boundary_embedding_generator = selfe_generator(EB.H) # create
-    if callable(selfenergy):
-        selfe = boundary_selfenergy(selfenergy)(energy,delta)
-    else: selfe = selfenergy
-    SE = selfe*EB.boundary_embedding_generator # selfenergy
+    SE = boundary_selfenergy_matrix(EB,selfenergy,energy,delta)
     from .. import algebra
     iden = np.identity(SE.shape[0],dtype=np.complex128) # identity
     emat = iden*(energy + delta*1j) # energy matrix
-    gv = algebra.inv(emat - EB.H.intra - SE)   # Defective Green function
+    gv = algebra.inv(emat - EB.m - SE) # m is the cell of H, with its mean field
     return gv
 
 
@@ -47,13 +42,38 @@ def boundary_selfenergy(f):
     return g
 
 
+def shift_selfenergy(f,mu):
+    """The wrapped boundary selfenergy f (boundary_selfenergy) of levels
+    that were all moved up by mu, f(z - mu)"""
+    g = lambda z,d: f(z-mu,d)
+    g.analytic = getattr(f,"analytic",True)
+    g.boundary_wrapped = True
+    return g
+
+
+def boundary_selfenergy_matrix(EB,selfenergy,energy,delta):
+    """The retarded selfenergy of the boundary embedding EB at
+    energy + i delta, delta>=0: -1j*selfenergy on the edge sites for the
+    electrons. The holes of a Nambu Hamiltonian have the particle-hole
+    partner Sigma_h(z) = -conj(Sigma_e(-conj(z))), which for a real
+    constant is the same damping, so that the selfenergy takes weight out
+    of the electrons and of the holes alike"""
+    if EB.boundary_embedding_generator is None:
+        EB.boundary_embedding_generator = selfe_generator(EB.H) # create
+    gen = EB.boundary_embedding_generator
+    if callable(selfenergy): f = boundary_selfenergy(selfenergy)
+    else: f = lambda z,d: selfenergy
+    se = f(energy,delta)
+    if not EB.H.has_eh: return se*gen
+    sh = np.conjugate(f(-np.conjugate(energy),delta)) # of the holes
+    # the Nambu spinor of a site is two electrons and then two holes
+    return gen*np.tile([se,se,sh,sh],gen.shape[0]//4)[:,None]
 
 
 def selfe_generator(H):
-    """Return the matrix with the selfenergy"""
+    """Return the matrix with the selfenergy, -1j times the edge potential
+    on every spin and electron-hole component of the site"""
     from ..potentials import edge_potential
+    from ..operators import _site_diagonal
     fe = edge_potential(H.geometry) # get the edge potential
-    HE = H*0. # make a copy
-    HE.add_onsite(fe) # generate a dummy onsite energy
-    SE = -1j*HE.intra # matrix acting as the selfenergy
-    return SE # return the basic matrix
+    return -1j*_site_diagonal(H,[fe(r) for r in H.geometry.r]).toarray()

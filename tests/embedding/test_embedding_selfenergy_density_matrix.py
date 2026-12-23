@@ -167,3 +167,58 @@ def test_analytic_callable_selfenergy_gives_the_exact_density_matrix():
     exact = _exact_rho(_with_levels(_dense(h.intra), [0, 5], 0.8, p), 6)
     assert np.max(np.abs(dm - dm.conj().T)) < 1e-6
     assert np.max(np.abs(dm.T - exact)) < BOUND
+
+
+# ---------------------------------------- the damping of the holes (Nambu)
+
+def _nambu_pair(pairing=0.):
+    """A spinful chain of 8 sites, normal and in the Nambu basis"""
+    g = geometry.chain().get_supercell(8)
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=True)
+    h.add_onsite(0.3)
+    hb = h.copy()
+    hb.setup_nambu_spinor()
+    if pairing != 0.:
+        hb.add_swave(pairing)
+    return h, hb
+
+
+def _dos(eb, e, delta=1e-3):
+    return -np.trace(_dense(eb.get_gf(energy=e, delta=delta))).imag/np.pi
+
+
+# a real damping, a complex number (a damping and a level shift) and the
+# selfenergy -i f(z) = 0.8/(z - 0.5 + 0.6i) of a level
+BOUNDARIES = [0.5, 0.4+0.3j, lambda z: 0.8j/(z-0.5+0.6j)]
+
+
+@pytest.mark.parametrize("se", BOUNDARIES)
+def test_a_lead_damps_the_holes_of_a_nambu_hamiltonian(se):
+    """Without pairing the Nambu Hamiltonian is the normal state counted
+    twice, once as electrons and once as holes, so its density of states
+    at E is the normal one at E plus the one at -E, whatever the
+    selfenergy. The hole selfenergy is -conj(Sigma(-E)), a damping again
+    and not a gain"""
+    h, hb = _nambu_pair()
+    en, eb = (embedding.Embedding(x, selfenergy=se) for x in (h, hb))
+    for e in (0., 0.5, -1.1):
+        assert abs(_dos(eb, e) - _dos(en, e) - _dos(en, -e)) < 1e-8
+    # with pairing the spectral function is positive
+    h, hb = _nambu_pair(pairing=0.3)
+    g = _dense(embedding.Embedding(hb, selfenergy=se).get_gf(energy=0.5,
+            delta=1e-3))
+    assert np.min(np.linalg.eigvalsh(1j*(g-g.conj().T))) > 0.
+
+
+@pytest.mark.parametrize("kwargs", [dict(mode="metal"),
+                                    dict(mode="semimetal", zero=0.4)])
+def test_the_metallic_leads_damp_the_holes(kwargs):
+    """the same count for the selfenergies built from a potential"""
+    h, hb = _nambu_pair()
+    pot = lambda r: 0.4 if r[0] < 0. else 0.1
+    en, eb = (embed_hamiltonian(x, selfenergy=
+            embedding.get_selfenergy_from_potential(x, pot, **kwargs))
+            for x in (h, hb))
+    for e in (0.2, 0.5):
+        assert abs(_dos(eb, e) - _dos(en, e) - _dos(en, -e)) < 1e-8

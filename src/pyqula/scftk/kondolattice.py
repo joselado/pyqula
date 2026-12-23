@@ -89,6 +89,7 @@ from .convergence import record_charge, check_charge, dm_charge
 
 from ..multihopping import MultiHopping
 from .fieldacceleration import FieldAcceleration
+from .superscf import loop_error
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization, \
         bloch_chunks
 
@@ -976,6 +977,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     h1.holds_filling = None # this loop has its own responses
     h1.integration = None # the same
     h1.condensate = h1.energy_cut = None # the same
+    h1.matrix_error = loop_error(tol) # the noise of the fields
     hop0 = h1.get_dict()
     forb = np.array([[2*fi, 2*fi+1] for fi in fsites], dtype=int)
     nc0 = None # conduction electrons per cell, when their number is held

@@ -42,6 +42,25 @@ def test_kagome_dirac_point_on_the_mesh():
     assert abs(c[0, 0]-ref[0, 0]) < 3e-2*ref[0, 0], (c, ref) # 0.0572 vs 0.0577
 
 
+def test_a_zero_level_on_the_mesh_keeps_the_lattice_symmetry():
+    """The extended s-wave of the honeycomb lattice vanishes at K, so at
+    zero onsite energy the BdG matrix is zero there and nk=6 puts that
+    point on the mesh. Every state of a degenerate zero level is half
+    filled at T=0, so the weight is C3 isotropic and scales with the
+    Hamiltonian. The split without pairing has the same zero level in the
+    normal state, and still has to add up to the Kubo weight."""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_pairing(delta=0.05, mode="extended_swave")
+    D = sw.superfluid_weight(h, nk=6, T=0.)
+    for (s, Ds) in [(1., D), (1e-3, sw.superfluid_weight(h*1e-3, nk=6, T=0.))]:
+        assert np.max(np.abs(Ds/s-D[0, 0]*np.identity(2))) < 1e-10, (s, Ds)
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.setup_nambu_spinor()
+    D = sw.superfluid_weight(h, nk=6, T=0.)
+    out = sw.superfluid_weight_decomposition(h, nk=6, T=0.)
+    assert np.max(np.abs(out["total"]-D)) < 1e-10, (out, D)
+
+
 def test_line_of_touchings_along_an_axis_raises():
     """Two identical square-lattice layers coupled by lam sin(k_y) tau_y
     are degenerate on the whole line k_y=0, with a finite current J_y

@@ -68,6 +68,13 @@ sums up what it repaired, decided and left.
     returns the right levels with vectors of a residual up to 1.9e-4 of |m|. The block
     solver, which is opt-in, still raises with the shift on a level, and the scan after
     its repair reached n=72 only. The smaller points have no caller inside the package.
+32. (no old number, 23 December 2026) What the fourteenth sweep left, `bug_audit_14.md`,
+    "What stays open": `nk` per direction on the triangle and Green's function routes, the
+    exciton kernel with the three channels of an exchange J, the block solver of
+    `partial_eigh` that does not end with the shift on a level of many copies, the readouts of
+    a triangle mean field at a fixed `fermi=`, the Keldysh voltage step near V=2 Delta/n, three
+    speedups with a prototype, and the temperature of a sum of two states that were converged
+    at different temperatures, which is the maintainer's to decide.
 
 ## Performance
 

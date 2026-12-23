@@ -9,17 +9,18 @@ from .check import require_spin
 
 
 def rotation_matrix(m,vectors):
-    """ Rotates a matrix, to align its components with the direction
-    of the magnetism """
-    if not len(m)==2*len(vectors): # stop if they don't have
+    """ The rotation R that takes the z axis of each site to the direction
+    of its vector, so R^dagger m R has the magnetism along z. A site with
+    a zero vector is not rotated. vectors has one row (x,y,z) per site"""
+    vectors = np.asarray(vectors)
+    if not m.shape[0]==2*len(vectors): # stop if they don't have
                                     # compatible dimensions
        raise ValueError("the matrix and the list of directions are "
                "incompatible, the matrix must have two spin components per "
                "direction")
     # pauli matrices
-    n = len(m)//2 # number of sites
+    n = m.shape[0]//2 # number of sites
     R = [[None for i in range(n)] for j in range(n)] # rotation matrix
-    from scipy.linalg import expm  # exponenciate matrix
     for (i,v) in zip(range(n),vectors): # loop over sites
         vv = np.sqrt(v.dot(v)) # norm of v
         if vv>1e-8: # if nonzero scale
@@ -30,7 +31,7 @@ def rotation_matrix(m,vectors):
             r1 =  phi*sz/2.0 # rotate along z
             r2 =  theta*sy/2.0 # rotate along y
             # a factor 2 is taken out due to 1/2 of S
-            rot = algebra.expm(1j*r1) @ algebra.expm(-1j*r2)   
+            rot = algebra.expm(-1j*r1) @ algebra.expm(-1j*r2)
         else: # if zero vector, no rotation
             rot = np.identity(2) # just no rotation
         R[i][i] = rot  # save term

@@ -6,7 +6,7 @@ contributes
 
     (f_a - f_b) <a|A_i|b><b|B_j|a> / (e_a - e_b - omega + i*delta)
 
-with the degenerate pair rule of chiAB.lindhard_pair. Three things make
+with the degenerate pair rule of chiAB.lindhard_pair. Four things make
 this route cheap.
 
 - The bands at k come from one diagonalization of the mesh, a
@@ -17,6 +17,8 @@ this route cheap.
 - A site projector times a local operator has only the rows of its site,
   so the matrix elements <a|A_i|b> take 2 r n^2 operations per operator
   and k-point instead of 2 n^3 (simplexchi._sandwich).
+- The trace over the operators sums the products <a|A_i|b><b|B_i|a> over i
+  before the frequencies, so one number per pair of states is contracted.
 - The sum over the pairs is a matrix product, as in chitk/chijax.py and
   chitk/pairchi.py: the pairs that contribute, gathered over a batch of
   k-points, give X[(i,j),p] = <a|A_i|b><b|B_j|a> and
@@ -41,9 +43,11 @@ def lindhard_factors(es1,es2,T,delta,fdeg=1.0):
     """(fac, de), the occupation factors and the energy differences of
     every pair (a,b), es1 and es2 of shape (...,n): fac = f_a - f_b and
     de = e_a - e_b, of shape (...,n,n). A degenerate pair,
-    |e_a - e_b| < chiAB.DEGENERATE_TOL, gets fac = i*delta*f'(e_a)*fdeg and
-    de = 0, the rule of chiAB.lindhard_pair (see there for the physics).
-    At T=0 the occupations are a step and f' = 0"""
+    |e_a - e_b| < chiAB.DEGENERATE_TOL, gets the factor
+    degenerate_factor(f'(e_a),delta)*fdeg and de = 0, the rule of
+    chiAB.lindhard_pair (see there for the physics). At T=0 the
+    occupations are a step and f' = 0. The term of a pair is
+    lindhard_terms(fac,de,omega,delta)"""
     from .chiAB import DEGENERATE_TOL
     o1 = occupations(es1,T)
     o2 = occupations(es2,T)
@@ -53,10 +57,39 @@ def lindhard_factors(es1,es2,T,delta,fdeg=1.0):
     if np.any(deg):
         if T>0.: fp = -o1*(1. - o1)/T # derivative of the Fermi function
         else: fp = np.zeros(o1.shape)
-        fd = np.broadcast_to((1j*delta*fdeg*fp)[...,:,None],fac.shape)
-        fac[deg] = fd[deg]
+        fd = degenerate_factor(fdeg*fp,delta)
+        fac[deg] = np.broadcast_to(fd[...,:,None],fac.shape)[deg]
         de[deg] = 0.
     return fac,de
+
+
+def degenerate_factor(fp,delta):
+    """The factor of a degenerate pair whose Fermi function has the
+    derivative fp: i*delta*f', so that i*delta*f'/(i*delta - omega) is its
+    term, and f' itself at delta=0, where lindhard_terms takes the limit
+    delta -> 0 of that term"""
+    return fp if delta==0. else 1j*delta*fp
+
+
+def contributing_pairs(fac,delta):
+    """The mask of the pairs a kernel keeps: |fac| of at least
+    chiAB.PAIR_TOL*delta, a bound on what the others contribute, and not
+    exactly zero, which is what remains of the rule at delta=0"""
+    from .chiAB import PAIR_TOL
+    return (np.abs(fac)>=PAIR_TOL*delta) & (fac!=0.)
+
+
+def lindhard_terms(fac,de,omega,delta):
+    """fac/(de - omega + i*delta), the Lindhard term of the pairs of
+    lindhard_factors at the frequencies omega, all broadcast together. At
+    delta=0 a degenerate pair, the only one with de=0, takes the limit
+    delta -> 0 of f'*i*delta/(i*delta - omega): f' at omega=0 and zero at
+    any other frequency. A frequency equal to the energy difference of any
+    other pair is a pole there"""
+    den = de - omega + 1j*delta
+    if delta!=0.: return fac/den
+    deg = de==0.
+    return np.where(deg,fac*(omega==0.),fac/np.where(deg,1.,den))
 
 
 def operator_rows(ops):
@@ -66,6 +99,25 @@ def operator_rows(ops):
     ops = np.asarray(ops,dtype=np.complex128)
     nz = np.any(ops!=0.,axis=2)
     return _nonzero_rows(ops,nz,np.arange(len(ops)))
+
+
+def site_rows(h,A):
+    """The operators P_i A of every site i, P_i the projector onto its
+    orbitals, in the form of operator_rows: the rows of the matrix A that
+    belong to the site"""
+    A = np.asarray(A,dtype=np.complex128)
+    n,nsites = A.shape[0],len(h.geometry.r)
+    return (np.arange(n).reshape(nsites,-1),
+            A.reshape(nsites,n//nsites,n))
+
+
+def dense_operators(rows):
+    """The array (c,n,n) of the operators that site_rows gives by their
+    rows"""
+    rows,sub = rows
+    out = np.zeros((len(sub),sub.shape[2],sub.shape[2]),dtype=np.complex128)
+    out[np.arange(len(sub))[:,None],rows] = sub
+    return out
 
 
 def _contract(TA,TB,fac,de,energies,delta,diagonal,cdtype,out):
@@ -79,8 +131,8 @@ def _contract(TA,TB,fac,de,energies,delta,diagonal,cdtype,out):
         sl = slice(p0,p0+step)
         # the denominators in double precision, then rounded: de - omega
         # is a near cancellation right where the response is large
-        D = (fac[sl,None]/(de[sl,None] - energies[None,:] + 1j*delta)
-             ).astype(cdtype) # (p,w)
+        D = lindhard_terms(fac[sl,None],de[sl,None],energies[None,:],delta
+                ).astype(cdtype) # (p,w)
         if diagonal:
             X = TA[:,sl]*TB[:,sl] # (i,p)
             out += (X@D).T
@@ -91,34 +143,51 @@ def _contract(TA,TB,fac,de,energies,delta,diagonal,cdtype,out):
 
 
 def kernel(U1,E1,U2,E2,energies,rowsA,rowsB,T,delta,fdeg=1.0,
-        diagonal=False,cdtype=np.complex128,out=None):
+        mode="matrix",cdtype=np.complex128,out=None):
     """The Lindhard sum over a batch of k-points, added to out and
-    returned: out[omega,i,j] (out[omega,i] when diagonal) gains
+    returned: out[omega,i,j] for mode="matrix", its diagonal out[omega,i]
+    for "diagonal" and the sum of the diagonal out[omega] for "trace" gains
     sum_k sum_ab (f_a - f_b) <a|A_i|b><b|B_j|a>/(e_a - e_b - omega + i*delta)
     with a the states at k (eigenvectors U1[k] as columns, energies E1[k])
     and b those at k+q (U2, E2). rowsA and rowsB are the operators given
-    by their nonzero rows (operator_rows). Pairs with |fac| below
-    chiAB.PAIR_TOL*delta are skipped, a bound on what they contribute"""
-    from .chiAB import PAIR_TOL
+    by their nonzero rows (operator_rows). Pairs that contribute nothing
+    are skipped (contributing_pairs). For the trace the operators go in
+    blocks, so that a large cell holds the matrix elements of a few of
+    them at a time"""
     from .simplexchi import _sandwich
     rA,sA = rowsA
     rB,sB = rowsB
     ni,nj = len(sA),len(sB)
     nw = len(energies)
     if out is None:
-        shape = (nw,ni) if diagonal else (nw,ni,nj)
-        out = np.zeros(shape,dtype=np.complex128)
+        shape = {"matrix":(nw,ni,nj),"diagonal":(nw,ni),"trace":(nw,)}
+        out = np.zeros(shape[mode],dtype=np.complex128)
     fac,de = lindhard_factors(E1,E2,T,delta,fdeg) # (k,n,n)
-    idx = np.flatnonzero(np.abs(fac)>=PAIR_TOL*delta) # the pairs kept
+    idx = np.flatnonzero(contributing_pairs(fac,delta)) # the pairs kept
     if len(idx)==0: return out
-    MA = _sandwich(U1,rA,sA,U2) # <a,k|A_i|b,k+q> as [k,i,a,b]
-    MB = _sandwich(U2,rB,sB,U1) # <b,k+q|B_j|a,k> as [k,j,b,a]
-    TA = np.transpose(MA,(1,0,2,3)).reshape(ni,-1)[:,idx].astype(cdtype)
-    TB = np.transpose(MB,(1,0,3,2)).reshape(nj,-1)[:,idx].astype(cdtype)
-    acc = np.zeros(out.shape,dtype=cdtype)
-    _contract(TA,TB,fac.ravel()[idx],de.ravel()[idx],
-              np.asarray(energies,dtype=np.float64),delta,diagonal,cdtype,acc)
-    out += acc
+    fac,de = fac.ravel()[idx],de.ravel()[idx]
+    energies = np.asarray(energies,dtype=np.float64)
+    def elements(sl): # of the operators sl, <a,k|A_i|b,k+q> as [k,i,a,b]
+        MA = _sandwich(U1,rA[sl],sA[sl],U2) # and <b,k+q|B_j|a,k> as
+        MB = _sandwich(U2,rB[sl],sB[sl],U1) # [k,j,b,a]
+        return MA,np.swapaxes(MB,2,3)
+    def gather(M): # the pairs kept, as [i,p]
+        return np.swapaxes(M,0,1).reshape(M.shape[1],-1)[:,idx].astype(cdtype)
+    if mode!="trace":
+        MA,MB = elements(slice(None))
+        acc = np.zeros(out.shape,dtype=cdtype)
+        _contract(gather(MA),gather(MB),fac,de,energies,delta,
+                mode=="diagonal",cdtype,acc)
+        out += acc
+        return out
+    step = max(1,_BATCH_ENTRIES//(2*E1.size*E1.shape[1])) # operators at once
+    S = 0. # sum_i <a|A_i|b><b|B_i|a> as [k,a,b]
+    for i in range(0,ni,step):
+        MA,MB = elements(slice(i,i+step))
+        S = S + np.sum(MA*MB,axis=1)
+    S = gather(S[:,None]) # the one component left, against B = 1
+    _contract(S,np.ones_like(S),fac,de,energies,delta,True,cdtype,
+            out[:,None])
     return out
 
 
@@ -243,23 +312,21 @@ def mesh_bands(h,q,nk,eigen=None,batch=None):
     return nkp,batches
 
 
-def chi_grid(h,q,energies,nk,pAs,pBs,T,delta,mode="matrix",fdeg=1.0,
+def chi_grid(h,q,energies,nk,rowsA,rowsB,T,delta,mode="matrix",fdeg=1.0,
         cdtype=np.complex128,occupations=None,eigen=None):
     """The response of chiAB_q with integration="grid" and imode="mesh" on
-    the CPU, in its layout: (energies, out) with out of shape
+    the CPU, for the operators rowsA and rowsB given by their rows
+    (operator_rows, site_rows), in its layout: (energies, out) with out of
+    shape
     (nomega,ni,nj) for mode="matrix", (nomega,ni) for "diagonal" and
     (nomega,) for "trace", the mean over the operators. occupations and
     eigen as in chiAB_q"""
     energies = np.asarray(energies,dtype=np.float64)
-    diagonal = mode!="matrix"
-    pAs = np.asarray(pAs,dtype=np.complex128)
-    pBs = np.asarray(pBs,dtype=np.complex128)
-    if diagonal and len(pAs)!=len(pBs):
+    ni,nj = len(rowsA[1]),len(rowsB[1])
+    if mode!="matrix" and ni!=nj:
         raise ValueError("mode='"+mode+"' needs as many A as B operators, "
-                "got "+str(len(pAs))+" and "+str(len(pBs)))
-    rowsA,rowsB = operator_rows(pAs),operator_rows(pBs)
-    n = h.intra.shape[0]
-    batch = _batch_size(n,len(pAs),len(pBs))
+                "got "+str(ni)+" and "+str(nj))
+    batch = _batch_size(h.intra.shape[0],ni,nj)
     parallel.set_num_threads()
     nkp,batches = mesh_bands(h,q,nk,eigen=eigen,batch=batch)
     out = None
@@ -268,7 +335,7 @@ def chi_grid(h,q,energies,nk,pAs,pBs,T,delta,mode="matrix",fdeg=1.0,
             E1 = occupations.energies(E1,T)
             E2 = occupations.energies(E2,T)
         out = kernel(U1,E1,U2,E2,energies,rowsA,rowsB,T,delta,
-                fdeg=fdeg,diagonal=diagonal,cdtype=cdtype,out=out)
+                fdeg=fdeg,mode=mode,cdtype=cdtype,out=out)
     out = out/nkp # the mean over the mesh
-    if mode=="trace": out = np.mean(out,axis=1)
+    if mode=="trace": out = out/ni # and over the operators
     return energies,out

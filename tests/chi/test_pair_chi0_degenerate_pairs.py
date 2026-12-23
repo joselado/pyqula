@@ -24,7 +24,9 @@ import pytest
 
 from pyqula import geometry
 from pyqula.chitk.chiAB import chiAB_q
+from pyqula.chitk.localspinchi import bare_spin_chi
 from pyqula.chitk.pairchi import pair_chi0
+from testutils import gpu_backend
 
 NK = 8
 T = 0.1
@@ -83,3 +85,38 @@ def test_the_static_uniform_response_is_the_fermi_surface_term():
     assert abs(up[0] - pauli) < 1e-12
     w = ENERGIES[2]
     assert abs(up[2] - pauli*1j*1e-2/(1j*1e-2 - w)) < 1e-12
+
+
+@pytest.mark.parametrize("on_gpu", [False, True])
+def test_the_static_limit_is_kept_at_zero_broadening(on_gpu):
+    """At delta = 0 the term of a degenerate pair is its limit, f' at
+    omega = 0 and zero at any other frequency, on every route. One site in
+    an exchange field along n: the density at q = 0 and the spin along n
+    have no element between the two bands, so their bare responses are the
+    mesh sum of f' and a quarter of it"""
+    if on_gpu: pytest.importorskip("jax")
+    h = geometry.square_lattice().get_hamiltonian()  # spinful
+    h.add_onsite(0.4)
+    field = np.array([0.1, 0.2, 0.3])
+    h.add_exchange(field)
+    e = np.array([np.linalg.eigvalsh(h.get_hk_gen()(k))
+                  for k in h.geometry.get_kmesh(nk=NK)])
+    f = 0.5*(1. - np.tanh(0.5*e/T))
+    pauli = np.sum(-f*(1. - f)/T)/NK**2
+    assert abs(pauli) > 0.05
+    kw = dict(q=[0., 0., 0.], energies=np.array([0., 0.5]), delta=0., nk=NK,
+              T=T)
+    out = {}
+    with gpu_backend(on_gpu):
+        out["site"] = chiAB_q(h, chi_prec="double", **kw)[1][:, 0, 0]
+        pair = pair_chi0(h, [(0, 0, (0, 0, 0)), (1, 1, (0, 0, 0))],
+                         chi_prec="double", **kw)
+        out["pair"] = np.sum(pair, axis=(0, 1))
+        if not on_gpu:
+            out["accelerated"] = chiAB_q(h, ij_mode="accelerated",
+                                         **kw)[1][:, 0, 0]
+            n = field/np.linalg.norm(field)
+            spin = bare_spin_chi(h, **kw)[1]
+            out["local spin"] = 4.*np.einsum("a,wab,b->w", n, spin, n)
+    for route, chi in out.items():
+        assert np.max(np.abs(chi - [pauli, 0.])) < 1e-12, (route, chi)

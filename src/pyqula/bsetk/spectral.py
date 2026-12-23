@@ -182,14 +182,14 @@ class _Chebyshev():
     exact = False
     def __init__(self,h,q,nk,W,kw):
         from .pairbasis import PairBasis
-        from .interaction import bare_interaction
+        from .interaction import exciton_interaction
         from .convolution import ConvolutionKernel
         from . import chebyshev
         self.pairs = PairBasis(h,Q=q,nk=nk,nv=kw.get("nv"),nc=kw.get("nc"))
-        Wx = bare_interaction(h,V=kw.get("V"))
+        kernel = kw.get("kernel","full")
+        Wx = exciton_interaction(h,V=kw.get("V"),kernel=kernel)
         if W is None: W = Wx
-        self.f = ConvolutionKernel(self.pairs,W,Wx=Wx,
-                kernel=kw.get("kernel","full"))
+        self.f = ConvolutionKernel(self.pairs,W,Wx=Wx,kernel=kernel)
         self.cheb = chebyshev
         self.c,self.s = chebyshev.spectral_bounds(self.f)
     def bounds(self):
@@ -200,13 +200,18 @@ class _Chebyshev():
         return cls(h,q,nk,W,kw).bounds()
     def trace(self,P,R,es,delta):
         """sum_i <P_i|A(w)|R_i>, from one Chebyshev recursion on R, the
-        moments <P_i|T_n|R_i> taken on the vectors it already makes"""
+        moments <P_i|T_n|R_i> taken on the vectors it already makes. With
+        P the same array as R they are diagonal moments, which take half
+        of the matvecs (chebyshev.resolvent_trace)"""
         zs = es + 1j*delta
         if self.f.nterm==0: # kernel="none", the block is diagonal
             G = 1./(zs[None,:]-self.f.diag[:,None]) # (npair,nz)
             t = np.einsum("pi,pi,pz->z",np.conj(P),R,G,optimize=True)
             return -np.imag(t)/np.pi
         cheb = self.cheb
+        if P is R:
+            t = cheb.resolvent_trace(self.f.matvec,R,zs,self.c,self.s)
+            return -np.imag(t)/np.pi
         r,qs = cheb._coefficients(zs,self.c,self.s)
         N = cheb.number_of_moments(zs,self.c,self.s)
         t = np.zeros(len(zs),dtype=np.complex128)

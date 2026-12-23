@@ -30,6 +30,7 @@ elements on phi. It is the field of the channel of the moment, the one
 that takes the place of the onsite V_j in every amplitude."""
 import numpy as np
 from scipy import linalg
+from ..algebratk.lapackeigh import lapack_eigh
 
 from .. import algebra
 from .. import check
@@ -273,9 +274,9 @@ def spin_components(m, degenerate):
     so the block of one spin is diagonalized, a matrix of half the size,
     and each of its states comes twice, once per spin."""
     if degenerate:
-        es, vs = linalg.eigh(m[0::2, 0::2])
+        es, vs = lapack_eigh(m[0::2, 0::2])
         return es, [vs], 2.
-    es, vs = linalg.eigh(m)
+    es, vs = lapack_eigh(m)
     return es, [vs[0::2, :], vs[1::2, :]], 1.
 
 

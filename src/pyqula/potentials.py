@@ -308,12 +308,12 @@ def stacking_potential(g,**kwargs):
     """Given a certain geometry, return a function with that gives the
     stacking"""
     # this function should be polished
-    from .crystalfield import cf_potential
+    from .crystalfield import cf_potential,normalized_profile
 #    g1 = g.copy() ; g1.r[:,2] = 0.0
     v = cf_potential(g,vc=2.0,mode="stacking",**kwargs)
-    v = v - np.min(v) # shift to zero
-    v = v/np.max(v) # normalize
-    v = v - 0.5 # between -0.5 and 0.5
+    v = normalized_profile(v) # between 0 and 1
+    if v is None: v = np.zeros(len(g.r)) # the same stacking everywhere
+    else: v = v - 0.5 # between -0.5 and 0.5
     from .geometry import array2function
     fv = array2function(g,v)
     return Potential(fv) # return the potential

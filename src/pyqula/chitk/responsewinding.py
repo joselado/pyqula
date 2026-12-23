@@ -111,7 +111,7 @@ at k+Q, so the occupied states of the two are sampled on meshes that
 differ by a shift of Q. For a Q of the mesh the two sums are the same
 and the energies agree to 1e-14 (Q=(1/8,2/8) at nk=8), and for
 Q=(0.13,0.27) the difference falls to 7e-9 at nk=12 and 2e-11 at nk=16
-(the bubble and the TDHF at that nk, on the mean field of nk=8).
+(the mean field, the bubble and the TDHF at that nk).
 The plaquette Chern number of those null vectors is -1 for the lower band
 and +1 for the upper one, that of the TDHF amplitudes +1 and -1, and the
 winding of K agrees with the null vectors, sign included.
@@ -147,7 +147,7 @@ import numpy as np
 from . import localspinchi
 
 
-def bare_spin_chi_complex(h, q, zs, nk=8, T=1e-3):
+def bare_spin_chi_complex(h, q, zs, nk=None, T=1e-3):
     """Return chi0(q,z) of the spin operators (Sx,Sy,Sz)/2 of every site at
     the complex frequencies zs, one 3N x 3N matrix per frequency, in the
     layout of localspinchi.bare_spin_chi (component a of site i at index
@@ -161,11 +161,13 @@ def bare_spin_chi_complex(h, q, zs, nk=8, T=1e-3):
 
     h: a spinful Hamiltonian without Nambu, usually a mean field.
     q: the momentum in units of the reciprocal lattice vectors.
-    nk: the k-mesh of the bubble, which should be the one the mean field
-        was converged on.
+    nk: the k-mesh of the bubble, by default the one the mean field was
+        converged on, h.nk, and 8 without a mean-field loop.
     T: the temperature of the occupations, positive and small against the
         gap (module docstring)."""
+    from .channelchi import own_nk
     localspinchi._require_normal_spinful(h)
+    nk = own_nk(h, nk, 8)
     if q is None:
         raise ValueError("the kernel of a collective mode is a quantity of "
                 "one momentum, q=None was given; pass q in units of the "
@@ -244,7 +246,7 @@ def _block(m, D, channel, what, q, tol):
     return m[..., :D, :D]
 
 
-def spin_kernel(h, V=None, nk=8, T=1e-3, channel="full", kernel="dyson"):
+def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
     """Return (ginv, hermitian): the kernel of the site-basis spin RPA as a
     callable ginv(zs, q) -> (len(zs), D, D) array at the complex
     frequencies zs and the reduced momentum q, in the form
@@ -255,11 +257,17 @@ def spin_kernel(h, V=None, nk=8, T=1e-3, channel="full", kernel="dyson"):
     V: the real-space vertex {(n1,n2,n3): 3N x 3N matrix} in the layout of
         localspinchi.spin_chi, by default chitk.spinchi._full_spin_U(h),
         which takes an onsite interaction only.
-    nk, T: those of bare_spin_chi_complex.
+    nk: the k-mesh of the bubble, by default the one of
+        bare_spin_chi_complex. With the vertex of the mean field (V=None)
+        another mesh than the one of its loop raises ValueError, since the
+        Goldstone mode is a zero of the kernel on that mesh only
+        (chitk.channelchi.loop_nk).
+    T: the one of bare_spin_chi_complex.
     channel: the spin operators, one of
         chitk.kernelchern.get_channel_names(), see the module docstring; D
         is 3N for "full" and N for "raising" and "lowering".
     kernel: one of get_kernel_names(), see the module docstring."""
+    from .channelchi import spin_vertex_nk
     from .rpa import interaction_at_q
     from .kernelchern import _channel
     localspinchi._require_normal_spinful(h)
@@ -276,6 +284,7 @@ def spin_kernel(h, V=None, nk=8, T=1e-3, channel="full", kernel="dyson"):
             raise ValueError("the Hamiltonian has no mean-field interaction "
                     "(h.V) to build the vertex from; pass V or use the "
                     "output of get_mean_field_hamiltonian")
+        nk = spin_vertex_nk(h, nk, 8) # the k-mesh of the loop
     n = len(h.geometry.r)
     Tm = np.kron(Tc, np.identity(n)) # T (x) 1_N in the layout a*N + i
     Ti = np.linalg.inv(Tm)
@@ -293,7 +302,7 @@ def spin_kernel(h, V=None, nk=8, T=1e-3, channel="full", kernel="dyson"):
     return ginv, hermitian
 
 
-def spin_response_chern(h, window, nq=8, nz=8, nk=8, T=1e-3, V=None,
+def spin_response_chern(h, window, nq=8, nz=8, nk=None, T=1e-3, V=None,
                         channel="full", kernel="dyson", height=None,
                         derivative="spectral", shift=(0., 0.), chunk=None,
                         full_output=False):

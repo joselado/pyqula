@@ -1,11 +1,11 @@
 import numpy as np
-import scipy.linalg as lg
+from .algebratk.lapackeigh import lapack_eigh
 from numba import jit
 
 
 def matrix_tails(m,discard=None):
     """Return the tails of a 1d Hamiltonian"""
-    es,ws = lg.eigh(m) # diagonalize matrix
+    es,ws = lapack_eigh(m) # diagonalize matrix
     ws = np.abs(np.transpose(ws)) # wavefunctions
     if discard is not None: # if there is a discard function
       wout = []

@@ -168,6 +168,8 @@ from .. import algebra
 from .rpadress import dress
 from .. import check
 from .chiAB import DEGENERATE_TOL
+from .gridchi import _BATCH_ENTRIES
+from ..htk.eigenvectors import hk_matrix_batch
 from ..topologytk import plaquette
 
 
@@ -540,6 +542,7 @@ class LocalSpinKernel():
 
     def __init__(self, h, channel, sites, vertex, nk, T, weight_tol=1e-10):
         check.require_spin(h, "the kernel of a spin response")
+        check.require_hermitian(h, "the kernel of a spin response")
         if h.has_eh:
             raise NotImplementedError("the kernel of a spin response is not "
                     "implemented for a Hamiltonian with the electron-hole "
@@ -568,14 +571,22 @@ class LocalSpinKernel():
         self._n = n
         self._hk = h.get_hk_gen()
         self._ks = np.array(h.geometry.get_kmesh(nk=nk), dtype=np.float64)
+        # the mesh in batches of k-points, which bound the matrix elements
+        # held at once, as gridchi._batch_size does
+        step = max(1, _BATCH_ENTRIES//((2*n)**2*self._nkeep))
+        self._batches = [slice(i, i + step)
+                         for i in range(0, len(self._ks), step)]
         # the states at k, on the mesh, do not depend on q
-        self._mesh = [self._eigh(k) for k in self._ks]
+        states = [self._states(self._ks[sl]) for sl in self._batches]
+        self._mesh = [np.concatenate(x) for x in zip(*states)]
         self._q, self._data = None, None
 
-    def _eigh(self, k):
-        e, u = np.linalg.eigh(np.array(algebra.todense(self._hk(k)),
-                                       dtype=np.complex128))
-        return e, np.asarray(u).T.reshape(2*self._n, self._n, 2)[:, self.sites]
+    def _states(self, ks):
+        """The energies (k, state) and the amplitudes on the kept sites
+        (k, state, site, spin) of the Bloch states at the k-points ks"""
+        e, u = np.linalg.eigh(hk_matrix_batch(self._hk, ks))
+        u = np.swapaxes(u, 1, 2).reshape(len(ks), 2*self._n, self._n, 2)
+        return e, u[:, :, self.sites]
 
     def _vertex(self, q):
         """The vertex in the operators of the channel, kept block only"""
@@ -611,21 +622,26 @@ class LocalSpinKernel():
     def _pairs(self, q):
         """Weights, energies and matrix elements of the pairs at q"""
         gs, ds, Xs, dw, xmax = [], [], [], [], 0.
-        for k, (e2, b) in zip(self._ks, self._mesh):
-            e1, a = self._eigh(k + q)
-            a = np.conj(a) # (state at k+q, site, spin)
-            X = np.einsum("mis,cst,nit->mnci", a, self._ops, b)
-            X = X.reshape(len(e1), len(e2), -1) # component c of site i at c*M+i
+        for sl in self._batches:
+            e1, a = self._states(self._ks[sl] + q)
+            e2, b = [x[sl] for x in self._mesh]
+            # X = <m,k+q|O_ci|n,k> as (k,m,n,c,i), summed over the spin s of
+            # the bra
+            a = np.conj(a) # (k, state at k+q, site, spin)
+            Ob = np.einsum("cst,knit->kncis", self._ops, b)
+            X = sum(a[:, :, None, None, :, s]*Ob[:, None, :, :, :, s]
+                    for s in range(2))
+            X = X.reshape(X.shape[:3] + (-1,)) # component c of site i at c*M+i
             (f1, fp), (f2, _) = self._occupations(e1), self._occupations(e2)
-            g = f1[:, None] - f2[None, :]
-            d = e1[:, None] - e2[None, :]
+            g = f1[:, :, None] - f2[:, None, :]
+            d = e1[:, :, None] - e2[:, None, :]
             degenerate = np.abs(d) < DEGENERATE_TOL
-            x2 = np.sum(np.abs(X)**2, axis=2)
+            x2 = np.sum(np.abs(X)**2, axis=3)
             xmax = max(xmax, np.max(x2))
             # a degenerate pair contributes only at w=0 when delta -> 0, but
             # with a Fermi surface it means a continuum down to zero
-            dw.append(np.max(np.where(degenerate, fp[:, None]*x2, 0.)))
-            keep = ~degenerate
+            dw.append(np.max(np.where(degenerate, fp[:, :, None]*x2, 0.)))
+            keep = ~degenerate & (g != 0.) # the others have no weight
             gs.append(g[keep]); ds.append(d[keep]); Xs.append(X[keep])
         nk = len(self._ks)
         g, d, X = np.concatenate(gs)/nk, np.concatenate(ds), np.concatenate(Xs)
@@ -698,7 +714,7 @@ class LocalSpinKernel():
         return None if B is None else np.conj(B)
 
 
-def spin_rpa_kernel(h, nk=10, T=0., channel="raising"):
+def spin_rpa_kernel(h, nk=None, T=0., channel="raising"):
     """Return the kernel of the site-basis spin RPA of a mean field, a
     LocalSpinKernel to pass to kernel_modes and kernel_chern.
 
@@ -717,12 +733,17 @@ def spin_rpa_kernel(h, nk=10, T=0., channel="raising"):
     h: the mean-field Hamiltonian, with the interaction it was converged
         with (h.V, h.Vchannels).
     nk: k-mesh of the bubble along each periodic direction, independent of
-        the mesh of q of the Chern number.
+        the mesh of q of the Chern number. None is the mesh the mean field
+        was converged on, h.nk, and another one raises ValueError: the
+        Goldstone mode is a zero of the kernel on that mesh only
+        (chitk.channelchi.loop_nk). The spinon mean field, which breaks no
+        symmetry, takes another nk.
     T: temperature of the occupations of the bubble, 0 (sharp occupations,
         the default) or a positive number, see LocalSpinKernel.
     channel: the spin operators, one of get_channel_names(); see the module
         docstring for which one holds the modes."""
     from . import spinchi
+    from .channelchi import spin_vertex_nk
     from .rpa import interaction_at_q
     check.require_spin(h, "the spin RPA kernel")
     if spinchi._use_pair_basis(h):
@@ -736,6 +757,7 @@ def spin_rpa_kernel(h, nk=10, T=0., channel="raising"):
         raise ValueError("the spin RPA kernel needs the interaction of the "
                 "mean field, and this Hamiltonian carries none (h.V is "
                 "None); build it with get_mean_field_hamiltonian")
+    nk = spin_vertex_nk(h, nk, 10) # the k-mesh of the loop
     sites = list(range(len(h.geometry.r)))
     def vertex(q): # the response at -q in the convention of chitk
         return interaction_at_q(V, h, -np.array(q))
@@ -764,7 +786,10 @@ def moment_rpa_kernel(h, U=None, nk=10, T=0., channel="raising",
         kernel at the momentum q of the mode evaluates it at -q (see the
         module docstring). None is the bare response, which has no mode
         below the continuum.
-    nk, T, channel: those of spin_rpa_kernel.
+    nk: k-mesh of the bubble along each periodic direction. U'(q) is a
+        parameter of the model and not the interaction of the loop, so no
+        zero mode ties the kernel to the mesh of the loop.
+    T, channel: those of spin_rpa_kernel.
     hybridization_scale: factor of the hybridization, as in moment_spinchi."""
     from ..kondotk import pairs as pairstk
     from ..kondotk.momentchi import _residual_at_q

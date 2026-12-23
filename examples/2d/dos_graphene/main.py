@@ -14,7 +14,7 @@ import time
 t0 = time.time()
 import numpy as np
 energies = np.linspace(-.5,.5,200)
-(es,ds) = h.get_dos(energies=energies,delta=1e-2,nk=500
+(es,ds) = h.get_dos(energies=energies,delta=3e-2
                     ,mode="adaptive"
                     )
 print("Time in DOS",time.time()-t0)

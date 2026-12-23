@@ -60,7 +60,7 @@ def fermi_surface(H,nk=100,reciprocal=True,nrep=1):
 from numba import jit
 
 
-import scipy.linalg as lg
+from ..algebratk.lapackeigh import lapack_eigh
 
 
 def generate_unexplored_zero(ks1,ks2,hessfun,dk=1.,**kwargs):
@@ -86,7 +86,7 @@ def generate_another_zero(k,hess,dk=0.1):
     generate another kpoint where the function is zero
     following the zero direction of the hessian"""
     m = hess(k) # generate hessian matrix
-    (eigs,vs) = lg.eigh(m) # eigenvalues and eigenvectors
+    (eigs,vs) = lapack_eigh(m) # eigenvalues and eigenvectors
 #    print("Hess eig",eigs)
     ind = np.argmin(np.abs(eigs)) # minimum eigenvalue index
     v = vs[:,ind] # direction of the zero direction

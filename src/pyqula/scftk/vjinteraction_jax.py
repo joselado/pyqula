@@ -496,7 +496,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     # (chitk.channelchi.holds_number)
     h_final.holds_filling = n_occ_total is not None
     from .superscf import record_loop_state
-    record_loop_state(h_final) # no condensate and no cut here
+    record_loop_state(h_final,maxerror) # no condensate and no cut here
     h_final.shift_fermi(-final_mu)
 
     # total energy: same h_final.get_total_energy() call (plus the identical

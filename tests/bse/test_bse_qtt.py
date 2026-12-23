@@ -130,6 +130,30 @@ def test_qtt_spinful_matches_dense():
     assert abs(got - ref) < 1e-7, (got, ref)
 
 
+def test_qtt_exchange_with_spin_flip_pairs_matches_dense():
+    """The exchange couples only the pairs without a spin flip, so with
+    spin-degenerate bands some elements of its kernel, the first one among
+    them, are exactly zero. In a Zeeman field with one valence and one
+    conduction band the only pair is a spin flip, so the whole kernel
+    vanishes and the exciton is the lowest transition"""
+    h = gapped_ionic_chain()
+    V = density_interaction(h, U=-8.0) # attractive, so the exchange brings
+    # a pair without a spin flip below the lowest transition
+    kw = dict(V=V, nk=8, tda=True, kernel="exchange")
+    ref = h.get_bse(**kw).get_energies(n=1)[0].real
+    free = h.get_bse(V=V, nk=8, tda=True, kernel="none"
+                     ).get_energies(n=1)[0].real
+    assert abs(ref - free) > 1e-2 # the exchange is really tested
+    got = h.get_bse(solver="qtt", neig=1, tolerance=1e-10,
+                    **kw).get_energies()[0].real
+    assert abs(got - ref) < 1e-7, (got, ref)
+    h.add_zeeman([0., 0., 0.2])
+    ref = h.get_bse(nv=1, nc=1, **kw).get_energies(n=1)[0].real
+    got = h.get_bse(solver="qtt", neig=1, nv=1, nc=1,
+                    **kw).get_energies()[0].real
+    assert abs(got - ref) < 1e-7, (got, ref)
+
+
 def test_excited_excitons_are_refused():
     """The overlap-penalty DMRG does not converge on this problem -- it
     returned energies up to 0.4 off, and sometimes below the true

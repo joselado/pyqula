@@ -728,6 +728,11 @@ class Hamiltonian():
         # None for a Hamiltonian from no loop
         self.condensate = None
         self.energy_cut = None
+        # the error of the matrix elements, in units of energy: a
+        # mean-field loop writes scftk.superscf.loop_error. None for a
+        # Hamiltonian built from its terms, exact up to rounding. Read by
+        # htk.symmetry.has_time_reversal_symmetry
+        self.matrix_error = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
         self.hopping_dict = {} # hopping dictonary
@@ -737,15 +742,14 @@ class Hamiltonian():
         if not geometry is None:
     # dimensionality of the system
           self.dimensionality = geometry.dimensionality 
-          self.geometry = geometry # add geometry object
+          # a copy, so a change of the geometry given does not reach here
+          self.geometry = geometry.copy()
           self.num_orbitals = len(geometry.x)
     def get_hk_gen(self,**kwargs):
         """ Generate kdependent hamiltonian"""
         #if self.is_multicell:
         out = multicell.hk_gen(self,**kwargs) # for multicell
        # else: out = hk_gen(self) # for normal cells
-        from .htk.canonicalphase import canonical_unitary
-#        return canonical_unitary(self,out)
         return out
 
     def has_time_reversal_symmetry(self):
@@ -1411,7 +1415,8 @@ class Hamiltonian():
         return self.get_vev(operator=operator,**kwargs)
     def get_1dh(self,k=0.0):
         """Return the 1d Hamiltonian along a2 at the momentum k along a1,
-        a number or a one-element list"""
+        a number or a one-element list. Its geometry has the a2 of the 2d
+        lattice as the lattice vector a1 of the chain"""
         if self.is_multicell: # not implemented
             self = self.get_no_multicell() # return the no multicell Hamiltonian
         if not self.dimensionality==2:
@@ -1426,7 +1431,15 @@ class Hamiltonian():
         hout.intra = intra # store
         hout.inter = inter # store
         hout.dimensionality = 1 # one dimensional
-        hout.geometry.dimensionality = 1 # one dimensional
+        from . import sculpt
+        g = hout.geometry
+        g.dimensionality = 1 # one dimensional
+        g.a1,g.a2 = g.a2,-g.a1 # the chain runs along a2 of the 2d lattice
+        g.celldis = np.sqrt(g.a1.dot(g.a1)) # length of the cell
+        # the cell is no longer a supercell of the 2d primal one
+        g.primal_geometry = None
+        sculpt.drop_supercell_record(g)
+        g.get_fractional() # and the reciprocal vectors
         return hout
     def get_multicell(self):
         """Return a multicell copy of the Hamiltonian, a new object even
@@ -1657,6 +1670,10 @@ def set_finite_system(hin,n=1,periodic=False):
       if d==(0,0,0)})
   h.dimensionality = 0 # put dimensionality = 0
   h.geometry.dimensionality = 0 # put dimensionality = 0
+  # a 3d Hamiltonian is always multicell, and a finite one has no hoppings
+  # to other cells
+  h.is_multicell = False
+  h.hopping = []
   if periodic: # periodic boundary conditions
     if dim == 1:
       h.intra = h.intra + h.inter + dagger(h.inter)

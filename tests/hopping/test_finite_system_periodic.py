@@ -27,3 +27,16 @@ def test_three_dimensional_periodic_is_refused():
     h = geometry.cubic_lattice().get_hamiltonian(has_spin=False)
     with pytest.raises(NotImplementedError):
         h.set_finite_system(n=2, periodic=True)
+
+
+def test_a_cluster_of_a_3d_lattice_has_no_hopping_left():
+    """The cluster of 2x2x2 sites of the cubic lattice is a finite system:
+    the sum of three open dimers, with no cells to hop to, also after a
+    change of basis of the matrices"""
+    h = geometry.cubic_lattice().get_hamiltonian(has_spin=False)
+    h = h.set_finite_system(n=2)
+    h.turn_spinful()
+    assert list(h.get_dict()) == [(0, 0, 0)]
+    e = np.linalg.eigvalsh(h.get_dense().intra)
+    exact = [a + b + c for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
+    assert np.max(np.abs(e - np.sort(np.repeat(exact, 2)))) < 1e-10

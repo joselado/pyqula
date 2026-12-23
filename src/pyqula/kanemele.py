@@ -5,7 +5,7 @@ import numpy as np
 from numba import jit
 from . import parallel
 
-from .algebra import isnumber
+from .algebra import isnumber,dagger
 from .check import require_spin
 
 # dense 2x2 Pauli matrices, converted once at import time: building each
@@ -94,9 +94,20 @@ def check_storage(h,what):
                 "non-multicell Hamiltonians; call h.turn_multicell() first")
 
 
+def evaluated_cells(cells):
+    """The cells a coupling is evaluated on: the cell 0 and one of each pair
+    d, -d (htk.g2h.is_forward). A bond that crosses the boundary of the cell
+    is drawn once towards d and once towards -d, and the middles of the two
+    drawings differ by a lattice vector, so a coupling that is a function of
+    the position is read once per bond, in the forward drawing"""
+    from .htk.g2h import is_forward
+    return [d for d in cells if tuple(d)==(0,0,0) or is_forward(d)]
+
+
 def add_to_hamiltonian(h,ms):
-    """Add the couplings ms, a dictionary cell d -> matrix with both cells
-    of each pair d, -d, to the Hamiltonian h.
+    """Add the couplings ms, a dictionary cell d -> matrix on the cells of
+    evaluated_cells, to the Hamiltonian h. The coupling to each cell -d is
+    the adjoint of the one to d.
 
     A multicell Hamiltonian takes every cell. The single-cell storage of
     1d and 2d holds the cell 0 and the cells with every |n_k| <= 1, one of
@@ -110,13 +121,15 @@ def add_to_hamiltonian(h,ms):
         if any(not fits(d) and not _is_zero(m) for (d,m) in ms.items()):
             h.turn_multicell() # a bond the single-cell storage cannot hold
     if h.is_multicell or h.dimensionality==0:
-        for (d,m) in ms.items(): add_to_cell(h,d,m)
+        for (d,m) in ms.items():
+            add_to_cell(h,d,m)
+            if d!=(0,0,0): add_to_cell(h,[-x for x in d],dagger(m))
         return
     held = _single_cell[h.dimensionality] # attribute of each cell
     for (d,m) in ms.items():
         if d==(0,0,0): h.intra = h.intra + m
         elif d in held: setattr(h,held[d],getattr(h,held[d]) + m)
-        # the cell -d is the adjoint of a cell of held, stored with it
+        # a cell out of held has no coupling here, see the check above
 
 
 def generalized_kane_mele(r1,r2,rm,fun=0.0,tol=1e-5):
@@ -256,7 +269,12 @@ def haldane(r1,r2,rm,fun=0.0,sublattice=None):
 
 
 def add_haldane(h,t):
-  """Add Haldane to a Hamiltonian"""
+  """Add Haldane to a Hamiltonian. t is a number or a function of the
+  position, read at the middle of each second-neighbor bond. A bond that
+  leaves the unit cell is read once, drawn towards the forward cell of the
+  pair d, -d (evaluated_cells); a function with the period of the cell has
+  the same value in both. The same holds for the modified Haldane, the
+  Kane-Mele and the anti-Kane-Mele couplings"""
 #  if h.has_spin: raise # not for spinful
 #  if h.has_eh: raise # not for spinful
   add_haldane_like(h,t,haldane,sublattice=None) # add Haldane to a Hamiltonian
@@ -289,7 +307,7 @@ def add_kane_mele(self,t,**kwargs):
   cells = second_neighbor_cells(self) # cells within 2.1 of the cell
   rs = second_neighbor_paths(self,cells) # intermediate sites
   ms = dict() # cell -> coupling towards that cell
-  for d in cells: # loop over cells
+  for d in evaluated_cells(cells): # loop over cells
     if d==(0,0,0): r2 = g.r # intracell
     else: r2 = [ri + d[0]*g.a1 + d[1]*g.a2 +d[2]*g.a3 for ri in g.r] # second vectors
     m = generalized_kane_mele(g.r,r2,rs,fun=t,**kwargs) # kane mele coupling
@@ -324,6 +342,7 @@ def add_haldane_like(self,t,spinless_generator,
     if d==(0,0,0): r2 = g.r # intracell, also in a finite system
     else: r2 = self.geometry.replicas(d=d)
     return generator(g.r,r2,rs,fun=t,sublattice=sublattice)
+  dirs = evaluated_cells(dirs)
   ms = parallel.pcall(pfun,dirs) # get matrices
   add_to_hamiltonian(self,dict(zip(dirs,ms))) # store
 

@@ -28,3 +28,26 @@ def test_island_reaches_every_site_filling(has_spin):
     # the solver works with the same broadening, so compare with it
     occ = h.get_vev(delta=1e-2)/nper
     assert np.max(np.abs(occ - f)) < 1e-4
+
+
+@pytest.mark.parametrize("name,f,nk", [("chain", [0.3], 30),
+    ("honeycomb_lattice", [0.2, 0.9], 10)])
+def test_the_filling_is_reached_from_a_gap_of_the_mesh(name, f, nk):
+    """With the Fermi level between two levels of the k-mesh the occupations
+    do not respond to a small onsite energy, and the search still has to
+    reach the fillings"""
+    h = getattr(geometry, name)().get_hamiltonian()
+    h.set_filling(f, nk=nk)
+    assert np.max(np.abs(h.get_vev(delta=1e-2, nk=nk)/2. - f)) < 1e-5
+
+
+def test_one_site_takes_the_temperature_of_the_hamiltonian():
+    """With one site per cell the onsite energy is minus the Fermi level of
+    the filling, at the temperature of the Hamiltonian in both routes"""
+    onsites = []
+    for filling in [0.7, [0.7]]:
+        h = geometry.chain().get_hamiltonian()
+        h.temperature = 0.3
+        h.set_filling(filling, nk=20)
+        onsites.append(np.real(h.intra[0, 0]))
+    assert abs(onsites[0] - onsites[1]) < 1e-8

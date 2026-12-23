@@ -410,6 +410,23 @@ def default_loop_mesh_kwargs(h,kwargs):
     return dict(kwargs,nk=nk)
 
 
+def spin_vertex_nk(h,nk,default):
+    """The k-mesh of the bubble that is dressed with the spin vertex of h
+    (chitk.spinchi._full_spin_U): loop_nk, except for the bond-only spinon
+    saddle (h.site_spin_vertex), which keeps an nk given, see
+    default_loop_mesh_kwargs. default is the routine's own mesh, for a
+    Hamiltonian that does not come from a loop"""
+    if getattr(h,"site_spin_vertex",False): return own_nk(h,nk,default)
+    return loop_nk(h,nk,default)
+
+
+def own_nk(h,nk,default):
+    """The k-mesh of a response that no zero mode ties to the loop of h:
+    nk if given, else the mesh of that loop, else default"""
+    nk = default_loop_mesh_kwargs(h,dict(nk=nk))["nk"]
+    return default if nk is None else nk
+
+
 def loop_kwargs(h,kwargs):
     """The keyword arguments of a response dressed with the interaction
     that the mean-field loop of h recorded: the temperature, the

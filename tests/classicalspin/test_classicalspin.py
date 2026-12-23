@@ -100,3 +100,56 @@ def test_a_cutoff_beyond_the_range_of_the_coupling_keeps_every_pair():
     assert len(sm1.pairs) > 1 + 4*6 # the second shell is there
     assert np.array_equal(sm1.pairs, sm2.pairs)
     assert np.array_equal(sm1.j, sm2.j)
+
+
+def test_the_minimum_does_not_depend_on_the_direction_of_the_field():
+    """The square antiferromagnet in a field h cants to E/N=-4-h^2/32 with a
+    magnetization -h/16 along the field, whatever the direction of the
+    field, and the model is not frustrated, so every random start gets
+    there. In the angles the poles are stationary points, where a
+    minimization can stop in the collinear state of energy -4 and no
+    magnetization when the field is along z"""
+    g = geometry.square_lattice().get_supercell(4) # 16 sites
+    h = 0.5
+    for v in [np.array([1., 0., 0.]), np.array([0., 0., 1.])]:
+        sm = classicalspin.SpinModel(g)
+        sm.add_heisenberg(Jij=[1.0])
+        sm.add_field(h*v)
+        for seed in range(6):
+            np.random.seed(seed)
+            sm.minimize_energy(tries=1, verbose=False)
+            assert abs(sm.energy()/16 + 4. + h**2/32) < 1e-4
+            m = np.mean(sm.magnetization, axis=0)
+            assert np.max(np.abs(m + h/16*v)) < 1e-3
+
+
+def test_every_minimization_ends_without_torque_on_the_spins():
+    """In a minimum every spin is parallel to its local field, so the torque
+    m_i x dE/dm_i vanishes. The open ferromagnetic chain with a DM coupling
+    winds softly against a small field, so a minimization that stops early
+    leaves a torque there. The model has one minimum, so every random start
+    ends with the same energy too"""
+    g = geometry.chain().get_supercell(12)
+    g.dimensionality = 0
+
+    def fun(r1, r2): # exchange -0.5 and DM vector 0.4 along z
+        dx = r2[0] - r1[0]
+        if abs(abs(dx) - 1.) > 1e-3: return np.zeros((3, 3))
+        dm = np.array([[0., 1., 0.], [-1., 0., 0.], [0., 0., 0.]])
+        return -0.5*np.identity(3) + 0.4*np.sign(dx)*dm
+
+    sm = classicalspin.SpinModel(g)
+    sm.add_tensor(fun)
+    sm.add_field([0., 0.05, 0.])
+    es = []
+    for seed in range(20):
+        np.random.seed(seed)
+        sm.minimize_energy(tries=1, verbose=False)
+        m = sm.magnetization
+        f = sm.b.copy() # dE/dm_i
+        for ((i, j), t) in zip(sm.pairs, sm.j):
+            f[i] += t@m[j]
+            f[j] += t.T@m[i]
+        assert np.max(np.abs(np.cross(m, f))) < 1e-4
+        es.append(sm.energy())
+    assert np.max(es) - np.min(es) < 1e-6

@@ -53,6 +53,12 @@ already reached once.
   (`algebra.py`, `algebratk/krylov.py`, `dacp.py`, `chebfilter.py`, `htk/eigenvectors.py`
   and the call sites of `partial_eigh`). 17 findings, 16 repaired the same day, among them
   seven wrong numbers; read its user-visible changes. Open: entry 31 of `open_items.md`.
+- [`bug_audit_14.md`](bug_audit_14.md): most of the package read again on 23 December 2026, by
+  area and by property (two routes to one number, invariances, the state a Hamiltonian
+  carries, kinds of input), for bugs and for speed. It starts with the dense eigensolver,
+  which could return one state of a degenerate level twice. "What users will see" lists the
+  numbers that change and the calls that raise. Open: its "What stays open", entry 32 of
+  `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

@@ -9,8 +9,9 @@ delta=1/nk, so it never converged."""
 import numpy as np
 import pytest
 
-from pyqula import geometry
+from pyqula import algebra, geometry
 from pyqula.chitk.magneticresponse import rkky_generator
+from pyqula.rkky import rkky_map
 
 
 def _model():
@@ -60,3 +61,47 @@ def test_rkky_sign_rule_of_a_bipartite_lattice():
     get = rkky_generator(h, nk=200)
     js = np.array([get([d, 0, 0], 0, 0) for d in range(1, 8)])
     assert np.all(js[0::2] < 0.) and np.all(js[1::2] > 0.)
+
+
+def test_rkky_pair_against_the_finite_difference_of_a_supercell():
+    """J(R,ii,jj) is minus the change of the density on site ii of the cell
+    at R per unit of a potential on site jj of the cell at the origin. A
+    6x6 supercell at Gamma holds the states of the nk=6 mesh"""
+    T, nk, dv = 0.3, 6, 1e-3
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_onsite(0.3)
+    g = h.geometry
+    hs = h.get_supercell(nk)
+    rs, H0 = hs.geometry.r, algebra.todense(hs.get_hk_gen()([0., 0., 0.]))
+    lat = np.array([hs.geometry.a1, hs.geometry.a2])
+
+    def site(r):  # the site of the supercell equivalent to the position r
+        d = (rs - r)@np.linalg.pinv(lat)
+        return np.argmin(np.linalg.norm((d - np.round(d))@lat, axis=1))
+
+    def density(v):  # density with a potential v on site jj of the origin
+        H = H0.copy()
+        H[0, 0] += v
+        es, ws = np.linalg.eigh(H)
+        return (np.abs(ws)**2)@(1./(1. + np.exp(es/T)))
+    dn = (density(dv) - density(-dv))/(2.*dv)
+    get = rkky_generator(h, T=T, nk=nk)
+    for R in ([1, 0, 0], [-1, 0, 0]):  # not the same distance
+        i = site(rs[0] + g.r[1] - g.r[0] + R[0]*g.a1)
+        assert abs(get(R, 1, 0) + dn[i]) < 1e-6
+
+
+def test_total_energy_map_follows_the_linear_response():
+    """The map of total energies puts every coupling at the position of its
+    pair of sites: at each distance the couplings are the same, by the
+    symmetry of the honeycomb lattice, and close to the linear response"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_onsite(0.3)
+    pm = rkky_map(h, n=1, mode="pm", nk=2, fsuper=6)
+    lr = rkky_map(h, n=1, mode="LR", nk=24)
+    assert np.allclose(pm[:, 0:3], lr[:, 0:3])
+    d = np.linalg.norm(pm[:, 0:3], axis=1)
+    for di in (1., np.sqrt(7.)):
+        js = pm[np.abs(d - di) < 1e-3, 3]
+        assert len(js) > 1 and np.ptp(js) < 1e-6
+    assert np.max(np.abs(pm[:, 3] - lr[:, 3])) < 4e-3

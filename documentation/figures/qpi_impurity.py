@@ -7,8 +7,7 @@ h = g.get_hamiltonian(has_spin=False)
 ns = 69 # a multiple of three, so the K points are on the q mesh
 r,ldos_r,q,qpi_q = h.get_qpi_impurity(nsuper=ns,
         impurities=[{"position": [0.,0.,0.], "onsite": 3.0}],
-        energies=0.3,num_waves=2*ns**2, # all the states, a full diagonalization
-        nk=1,delta=0.1)
+        energies=0.3,nk=1,delta=0.1)
 
 ldos_r, qpi_q = np.ravel(ldos_r), np.ravel(qpi_q) # one energy
 r0 = r[np.argmin(ldos_r)] # the impurity site, where the density drops

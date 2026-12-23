@@ -99,7 +99,15 @@ def _pair_fields_jit(es,ratio,vs,pairs,ca,cb,tol):
     return dE,W
 
 
-def pair_fields(es,vs,T,tol,intraband,interband,axes=None,pairs=None):
+def _multiplet_products(es,ratio,vs,pairs,comps,tol):
+    """dE and W of _pair_fields_jit for the Cartesian pairs comps"""
+    ca = np.array([c[0] for c in comps],dtype=np.int64)
+    cb = np.array([c[1] for c in comps],dtype=np.int64)
+    parallel.set_num_threads() # set the number of threads for numba
+    return _pair_fields_jit(es,np.ascontiguousarray(ratio),vs,pairs,ca,cb,tol)
+
+
+def pair_fields(es,vs,T,tol,intraband,interband):
     """Smooth fields on a set of k-points: the stored band pairs, their
     transition energies dE[k,p] and multiplet-averaged weights W[k,p,c],
     and the Cartesian components. The pair (m,n) is not stored: its energy
@@ -107,15 +115,10 @@ def pair_fields(es,vs,T,tol,intraband,interband,axes=None,pairs=None):
     ratio,dEfull = kubo._response_weights(es,T,tol,
             intraband=intraband,interband=interband)
     nb = es.shape[1]
-    if axes is None: axes = _active_axes(vs)
-    comps,trans = _components(axes)
-    if pairs is None:
-        pairs = np.array([(n,m) for n in range(nb) for m in range(n,nb)],
-                dtype=np.int64)
-    ca = np.array([c[0] for c in comps],dtype=np.int64)
-    cb = np.array([c[1] for c in comps],dtype=np.int64)
-    parallel.set_num_threads() # set the number of threads for numba
-    dE,W = _pair_fields_jit(es,np.ascontiguousarray(ratio),vs,pairs,ca,cb,tol)
+    comps,trans = _components(_active_axes(vs))
+    pairs = np.array([(n,m) for n in range(nb) for m in range(n,nb)],
+            dtype=np.int64)
+    dE,W = _multiplet_products(es,ratio,vs,pairs,comps,tol)
     return pairs,dE,W,comps,trans
 
 
@@ -128,6 +131,53 @@ def _prune(pairs,dE,W,rtol=1e-12):
     else: wmax = np.max(np.abs(W),axis=(0,2))
     keep = wmax>rtol*max(np.max(wmax,initial=0.),1e-300)
     return pairs[keep],dE[:,keep],W[:,keep]
+
+
+# ------------------------------------------------------------ equal bands
+#
+# Bands that are degenerate at every k-point (the two spins of a model
+# without magnetism, Kramers pairs) give pairs with the same transition
+# energy on the whole mesh, so with the same simplex integrals. The sum is
+# linear in the weights, so the weights of equal pairs are added and one
+# pair is integrated.
+
+def band_labels(es,scale):
+    """For every band, the first band of the set it is degenerate with at
+    every k-point of es[k,n], up to the rounding of the diagonalization;
+    scale is the energy scale of the Hamiltonian"""
+    label = np.arange(es.shape[1])
+    for i in range(1,len(label)):
+        if np.max(es[:,i]-es[:,i-1])<1e-12*scale: label[i] = label[i-1]
+    return label
+
+
+def merge_equal(keys,W):
+    """Add the weights W[k,i,c] of the equal rows keys[i]. Returns the
+    index of the first row of each kind, in increasing order, and the
+    weights of those rows"""
+    _,first,inv = np.unique(keys,axis=0,return_index=True,return_inverse=True)
+    if len(first)==len(keys): return np.arange(len(keys)),W
+    order = np.argsort(first) # the rows in the order they came
+    rank = np.argsort(order)[np.ravel(inv)]
+    out = np.zeros((W.shape[0],len(first),W.shape[2]),dtype=W.dtype)
+    for i,j in enumerate(rank): out[:,j] += W[:,i]
+    return first[order],out
+
+
+def merge_pairs(pairs,dE,W,trans,label):
+    """One pair (label[n],label[m]) per transition energy, with the weights
+    of its band pairs added, see band_labels. A pair n < m inside one set
+    stands for itself and for its reverse, both at zero energy, while the
+    diagonal pair of the set is summed once, so it enters with both
+    weights"""
+    keys = label[pairs]
+    inside = (keys[:,0]==keys[:,1])&(pairs[:,0]!=pairs[:,1])
+    if np.any(inside):
+        W = W.copy()
+        W[:,inside] += W[:,inside][:,:,trans]
+        dE = np.where(inside,0.,dE)
+    first,W = merge_equal(keys,W)
+    return keys[first],dE[:,first],W
 
 
 # ------------------------------------------------------------ simplex kernel
@@ -1191,10 +1241,12 @@ def sigma_triangle(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
     es,vs,cellvol,scale = kubo.mesh_bands(h,ks,window,degeneracy_tol)
     pairs,dE,W,comps,trans = pair_fields(es,vs,T,degeneracy_tol*scale,
             intraband,interband)
+    label = band_labels(es,scale)
     # the velocities are 48 n^2 bytes per k-point, and the source build
     # below, where the memory peaks, needs only the pair fields
     del es,vs
     pairs,dE,W = _prune(pairs,dE,W)
+    pairs,dE,W = merge_pairs(pairs,dE,W,trans,label)
     return _sigma_from_fields(h.dimensionality,nk,pairs,dE,W,comps,trans,
             energies,delta,cellvol)
 
@@ -1202,14 +1254,17 @@ def sigma_triangle(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
 def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
         tolerance=1e-6,window=None):
     """Optical conductivity tensor with the simplex integration on a
-    2^R x 2^R mesh (nk rounded up to a power of two), where the smooth
-    fields dE and W are not computed on every point but reconstructed from
-    a quantics tensor cross interpolation of all of them at once (the
-    field index is one more tensor site). The transition energies and the
-    weights are two families of that interpolation, each divided by its
-    largest value on the coarse scan first, so the tolerance is relative
-    to the largest field of each family, and does not depend on the unit
-    of length, see conductivity.optical_conductivity"""
+    2^R x 2^R mesh (nk rounded up to a power of two), where the bands and
+    their velocities are not computed on every point but reconstructed from
+    quantics tensor cross interpolations. Only fields that are smooth in k
+    are interpolated: first the band energies, and then the products
+    v^a_nm v^b_mn of the pairs of bands that carry weight. The occupations,
+    which change within T of the Fermi surface, are evaluated on the fine
+    mesh from the energies, so no step of the interpolation has to find a
+    Fermi surface. The energies and the products are each divided by their
+    largest value on a coarse scan first, so the tolerance is relative to
+    the largest field of each family, and does not depend on the unit of
+    length, see conductivity.optical_conductivity"""
     check_broadening(delta)
     if h.dimensionality!=2:
         raise NotImplementedError("integration='qtci' of the optical "
@@ -1236,57 +1291,86 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
         def bands(ks):
             return kubowindow.bands_and_velocities(h,ks,window,
                     tol_rel=degeneracy_tol,ws=ws,fixed=rng)[:2]
-    tol = degeneracy_tol*scale
-    # coarse scan: fixes the pairs and components that matter
-    # (qtci_stacked_fields repeats it on the same points to seed the pivots)
+    zero = np.zeros((len(energies),3,3),dtype=np.complex128)
     axes = _active_axes(vs0)
-    pairs,dE0,W0,comps,trans = pair_fields(es0,vs0,T,tol,intraband,interband,
-            axes=axes)
-    pairs,dE0,W0 = _prune(pairs,dE0,W0)
-    if len(pairs)==0 or len(comps)==0: # no field to interpolate: zero
-        return np.zeros((len(energies),3,3),dtype=np.complex128)
-    # the independent real fields: dE of the off-diagonal pairs, and the
-    # real and imaginary parts of W for a <= b (W for (b,a) is its conjugate)
+    if len(axes)==0: return zero # no axis carries a current
+    tol = degeneracy_tol*scale
+    # one energy per set of bands that are degenerate at every k-point
+    label = band_labels(es0,scale)
+    first = np.unique(label) # the first band of each set
+    kw = dict(maxbonddim=stacked_maxbonddim,ncoarse=nc0)
+    def energies_on_mesh(tolerance):
+        return qtci_stacked_fields(lambda ks: bands(ks)[0][:,first],R,
+                len(first),tolerance=tolerance,centred=np.arange(len(first)),
+                families=[np.arange(len(first))],**kw)[0]
+    es = energies_on_mesh(tolerance)
+    width = np.max(np.ptp(es,axis=0)) # of the widest band
+    lo,hi = np.min(es,axis=0),np.max(es,axis=0)
+    if T>0. and np.any((lo<30.*T)&(hi>-30.*T)): # a Fermi surface: an error
+        # of the energy moves the occupations by its ratio to T, so it has
+        # to be small against T, or against the spacing of the energies on
+        # the mesh when T is below it
+        es = energies_on_mesh(tolerance*min(1.,max(T/max(width,T),1./n)))
+    # the pairs of sets with an occupation factor somewhere on the fine
+    # mesh: two sets that are filled (or empty) everywhere have none
+    f = kubo._fermi(es,T)
+    fmin,fmax = np.min(f,axis=0),np.max(f,axis=0)
+    sets = [(i,j) for i in range(len(first)) for j in range(i,len(first))
+            if max(fmax[i],fmax[j])-min(fmin[i],fmin[j])>1e-12]
+    sets = np.array(sets,dtype=np.int64).reshape(-1,2)
+    # the band pairs of those sets, and their velocity products
+    members = [np.flatnonzero(label==b) for b in first]
+    pairs = np.array([(a,b) for (i,j) in sets for a in members[i]
+            for b in members[j] if a<=b],dtype=np.int64).reshape(-1,2)
+    comps,trans = _components(axes)
+    if len(pairs)==0: return zero
+    def products(es,vs):
+        """v^a_nm v^b_mn summed over the bands of each pair of sets"""
+        one = np.ones((es.shape[0],es.shape[1],es.shape[1]))
+        dE,P = _multiplet_products(es,one,vs,pairs,comps,tol)
+        return merge_pairs(pairs,dE,P,trans,label)
+    keys,dE0,P0 = products(es0,vs0)
+    carries = np.max(np.abs(P0),axis=(0,2)) # largest product of each pair
+    carries = carries>1e-12*max(np.max(carries),1e-300)
+    index = np.flatnonzero(carries)
+    sets = np.searchsorted(first,keys[carries]) # columns of es
+    if len(index)==0: return zero
+    # the independent real fields: the real and imaginary parts of the
+    # products for a <= b (that of (b,a) is the conjugate). A product of a
+    # set with itself is the trace of v^a v^b over it, which is real
     fields = []
-    for p in range(len(pairs)):
-        if pairs[p,0]!=pairs[p,1]: fields.append(("dE",p,None))
+    for p,(i,j) in enumerate(sets):
         for c,(a,b) in enumerate(comps):
             if a>b: continue
             fields.append(("re",p,c))
-            if a!=b: fields.append(("im",p,c))
-    # two families of fields, the transition energies and the weights: the
-    # stacked TCI measures its tolerance against the largest field of all,
-    # and W goes as a length squared while dE does not, so on a shared
-    # scale a large lattice constant would loosen the tolerance of dE and a
-    # small one that of W. qtci_stacked_fields divides each family by its
-    # largest value on the coarse scan, so the result does not depend on
-    # the unit of length
-    isdE = np.array([kind=="dE" for (kind,p,c) in fields],dtype=np.bool_)
-    families = [np.flatnonzero(isdE),np.flatnonzero(~isdE)]
+            if a!=b and i!=j: fields.append(("im",p,c))
     def evaluate(ks): # every field at the k-points ks
-        es,vs = bands(ks)
-        _,dEk,Wk,_,_ = pair_fields(es,vs,T,tol,intraband,interband,
-                axes=axes,pairs=pairs)
+        P = products(*bands(ks))[2][:,index]
         out = np.zeros((len(ks),len(fields)))
         for f,(kind,p,c) in enumerate(fields):
-            if kind=="dE": out[:,f] = dEk[:,p]
-            elif kind=="re": out[:,f] = Wk[:,p,c].real
-            else: out[:,f] = Wk[:,p,c].imag
+            out[:,f] = P[:,p,c].real if kind=="re" else P[:,p,c].imag
         return out
     # one TCI of all the fields: it shares the pivots in k, so it needs
     # fewer diagonalizations than one TCI per field when the fields are few,
     # and its rank grows with their number, hence the larger rank cap
-    # (future_development/qtci_optical_response.md)
-    vals,ncalls,ranks = qtci_stacked_fields(evaluate,R,len(fields),
-            tolerance=tolerance,ncoarse=nc0,maxbonddim=stacked_maxbonddim,
-            families=families)
-    npts = n*n
-    dE = np.zeros((npts,len(pairs)),dtype=np.float64)
-    W = np.zeros((npts,len(pairs),len(comps)),dtype=np.complex128)
+    # (future_development/qtci_optical_response.md). The products go as a
+    # length squared, so they are a family with its own scale, and the
+    # result does not depend on the unit of length
+    vals = qtci_stacked_fields(evaluate,R,len(fields),tolerance=tolerance,
+            families=[np.arange(len(fields))],**kw)[0]
+    dE = np.zeros((n*n,len(sets)),dtype=np.float64)
+    W = np.zeros((n*n,len(sets),len(comps)),dtype=np.complex128)
     for f,(kind,p,c) in enumerate(fields):
-        if kind=="dE": dE[:,p] = vals[:,f]
-        elif kind=="re": W[:,p,c] += vals[:,f]
-        else: W[:,p,c] += 1j*vals[:,f]
+        W[:,p,c] += vals[:,f] if kind=="re" else 1j*vals[:,f]
+    del vals
     for c,(a,b) in enumerate(comps): # the (b,a) components, by conjugation
         if a>b: W[:,:,c] = np.conjugate(W[:,:,trans[c]])
+    # two bands that cross are degenerate up to the interpolation error
+    tol = max(tol,10.*tolerance*width)
+    for p,(i,j) in enumerate(sets): # the occupation factors
+        ratio,dEp = kubo._response_weights(es[:,[i,j]],T,tol,
+                intraband=intraband,interband=interband)
+        dE[:,p] = dEp[:,0,1]
+        W[:,p] *= ratio[:,0,1][:,None]
+    pairs,dE,W = _prune(sets,dE,W)
     return _sigma_from_fields(2,n,pairs,dE,W,comps,trans,energies,delta,cellvol)

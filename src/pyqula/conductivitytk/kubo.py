@@ -11,6 +11,7 @@ from .. import current
 from .. import gpu
 from .. import klist
 from .. import parallel
+from ..check import require_hermitian
 from ..temperaturetk.defaults import kubo_temperature
 from ..temperaturetk.defaults import fermi_surface_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
@@ -126,6 +127,7 @@ def _orbital_positions(h,n):
     if h.has_eh: raise NotImplementedError(
         "optical conductivity is not implemented for Nambu (superconducting) "
         "Hamiltonians: the charge current operator there is not i[H,r]")
+    require_hermitian(h,"the response of the current")
     r = np.array(h.geometry.r)
     nsites = len(r)
     if n%nsites!=0: raise ValueError(

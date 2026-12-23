@@ -43,6 +43,10 @@ Arguments:
 
 - energies: array of bias energies
 - any keyword argument of `didv` (`method`, `delta`, `temp`, ...)
+- nk=None: number of transverse momenta, for a junction between two 2D leads.
+  The $dI/dV$ is the average over the momentum along the interface. By default
+  the average is adaptive, with a relative error of 1e-2. With `nk` it is the
+  mean over a uniform k-mesh
 
 Returns an array of $dI/dV$ values
 
@@ -170,7 +174,7 @@ Optional arguments:
 Returns the coupling function
 
 ### sm.minimize_energy()
-Find the classical ground state, by minimizing $E$ over the angles
+Find the classical ground state, by minimizing $E$ over the directions
 $(\theta_i,\phi_i)$ of all spins from several random starting points. Only
 states with the periodicity of the unit cell are found, so a spiral needs a
 supercell that fits it.
@@ -179,9 +183,10 @@ Optional arguments:
 
 - theta0=None, phi0=None: starting angles. With `None` each try starts from
   random angles, which is what makes `tries` useful. With explicit arrays
-  every try starts at the same point and gives the same result
-- tries=10: number of minimizations; the one with the lowest energy is
-  kept
+  there is one starting point, so one minimization is enough
+- tries=None: number of minimizations; the one with the lowest energy is
+  kept. With `None` it is 30, 10 if `calle` is given, and 1 if both
+  starting angles are given
 - calle=None: a function `calle(sm) -> float` added to the energy, for
   example a penalty that favors a texture
 - verbose=True: if `False`, the minimum energy is not printed

@@ -54,3 +54,34 @@ def test_every_registered_pairing_vanishes_beyond_its_range(nn):
                         (gname, mode, nn)
             built += 1
     assert built > 20 # the comparison actually ran
+
+
+def test_a_weak_pairing_scales_with_its_amplitude():
+    """The pairing block of H(k) is linear in delta, whatever its size next
+    to the hopping: on the square lattice the extended s-wave is
+    delta*(2cos(kx)+2cos(ky)), and hopping2deltaud with the hoppings times
+    delta gives the same. A pairing whose bonds between cells are left out
+    gives zero here"""
+    from pyqula.superconductivity import hopping2deltaud
+    k = np.array([0.1, 0.23, 0.])
+    f = 2*np.cos(2*np.pi*k[0]) + 2*np.cos(2*np.pi*k[1]) # structure factor
+    g = geometry.square_lattice()
+    h0 = g.get_hamiltonian()
+    for delta in [1e-1, 1e-4, 1e-6, 1e-8]:
+        h = h0.copy()
+        h.add_pairing(delta=delta, mode="extended_swave")
+        ht = hopping2deltaud(h0.copy(), h0*delta)
+        for hi in [h, ht]:
+            D = np.array(hi.get_hk_gen()(k))[0, 2]/delta
+            assert abs(D - f) < 1e-7, (delta, D, f)
+
+
+def test_add_pairing_keeps_a_weak_normal_hopping():
+    """A pairing leaves the normal state as it is, also a third-neighbor
+    hopping of 5e-7"""
+    t3 = 5e-7
+    h = geometry.chain().get_hamiltonian(tij=[1., 0., t3])
+    h.add_pairing(delta=0.1, mode="extended_swave")
+    k = 0.2
+    e = np.array(h.get_hk_gen()([k, 0., 0.]))[0, 0].real
+    assert abs(e - 2*np.cos(2*np.pi*k) - 2*t3*np.cos(6*np.pi*k)) < 1e-12

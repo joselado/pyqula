@@ -179,9 +179,13 @@ computes the Green's function at each energy, which is cheaper when you need
 only a few energies. `"KPM"` uses an expansion in Chebyshev polynomials and is
 the choice for very large systems (see
 [Kernel polynomial method](kpm.md)). `"adaptive"` integrates over the
-Brillouin zone with a quadrature that refines the k-mesh where it is needed,
-with a target error `error=1e-1`. In the example below, a spinful chain with
-longer-range hopping and Rashba spin-orbit coupling, the ED and Green's
+Brillouin zone with a quadrature that refines the k-points where it is
+needed, so `nk` has no effect. The target error, relative to the density of
+states, is `error=1e-1`, and an error is raised when it is not reached. In
+two dimensions this mode is slow: the whole band of a square lattice takes over
+one minute at $\delta=0.1$, and the time grows as the broadening drops. For a
+small broadening use `"Green"` or `"ED"`. In the example below, a spinful chain
+with longer-range hopping and Rashba spin-orbit coupling, the ED and Green's
 function results fall on top of each other:
 
 ```python

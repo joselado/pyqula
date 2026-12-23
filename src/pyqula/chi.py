@@ -6,6 +6,7 @@ from numba import jit
 from numba import prange
 import numba
 from . import algebra
+from .check import require_hermitian
 from .operators import Operator
 
 
@@ -16,6 +17,7 @@ def chargechi(h,i=0,j=0,es=np.linspace(-3.0,3.0,100),delta=0.01,temp=1e-7):
     if h.dimensionality!=0:
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
+    require_hermitian(h,"the charge response function")
     hk = h.get_hk_gen() # get generator
     m = hk(0) # get Hamiltonian
     esh,ws = algebra.eigh(m)
@@ -96,6 +98,7 @@ def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7):
     if h.dimensionality!=0:
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
+    require_hermitian(h,"the charge response function")
     hk = h.get_hk_gen() # get generator
     m = hk(0) # get Hamiltonian
     esh,ws = algebra.eigh(m)

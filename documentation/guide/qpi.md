@@ -153,7 +153,7 @@ g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian(has_spin=False)
 r,ldos_r,q,qpi_q = h.get_qpi_impurity(nsuper=10,
         impurities=[{"position": [0.,0.,0.], "onsite": 3.0}],
-        energies=0.3,num_waves=60,nk=2,delta=0.2)
+        energies=0.3,nk=2,delta=0.2)
 ```
 
 `r` and `ldos_r` are the positions of the sites and the local density of
@@ -167,9 +167,9 @@ For the figure we take a much larger supercell, `nsuper=69`, so that the
 $\mathbf q$ mesh is fine and the oscillations decay well inside the
 supercell. The size is a multiple of three, because only then the K points
 are on the $\mathbf q$ mesh. With such a large supercell one k-point is
-enough (`nk=1`), and we can take a smaller broadening, $\delta=0.1t$. We ask
-for all the states with `num_waves`, which is a full diagonalization of
-9522 sites, and it takes about 3 minutes. With `nsuper=48` the maps are the
+enough (`nk=1`), and we can take a smaller broadening, $\delta=0.1t$. The
+calculation is a full diagonalization of 9522 sites, and it takes about 3
+minutes. With `nsuper=48` the maps are the
 same within a few percent. Lengths are in units of the first-neighbor
 distance $a$. On the left, the change of the local density of states at
 $\omega=0.3t$ with respect to its mean, within $12a$ of the impurity. The
@@ -203,8 +203,6 @@ The keywords are
   a site of the supercell), or a vacancy,
   `{"position": [x,y,z], "vacancy": True}`.
 - `energies`: one energy or an array of energies.
-- `num_waves`: a first guess for the number of eigenstates computed near
-  each energy. It is increased automatically when needed.
 - `nk`, `delta`: as in `h.get_ldos()`.
 
 A vacancy is modeled as a very large onsite potential on the site, which in

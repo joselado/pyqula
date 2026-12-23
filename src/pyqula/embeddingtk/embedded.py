@@ -159,13 +159,10 @@ def _bound_source(self):
         hops = hc.get_dict()
         rows = [self.m,hops.pop((0,0,0))] # the defect and the pristine cells
         if self.selfenergy is None: sigma = None
-        else: # the boundary selfenergy, s(z) times the edge matrix
-            from .boundaryembedding import selfe_generator
-            if self.boundary_embedding_generator is None:
-                self.boundary_embedding_generator = selfe_generator(self.H)
-            gen = self.boundary_embedding_generator
-            s = self.selfenergy
-            sigma = lambda e,d: (s(e,d) if callable(s) else s)*gen
+        else: # the boundary selfenergy
+            from .boundaryembedding import boundary_selfenergy_matrix
+            sigma = lambda e,d: boundary_selfenergy_matrix(self,
+                    self.selfenergy,e,d)
         return rows,hops,sigma
     hops = self.H.get_dict() # an Embedded_Hamiltonian
     rows = [hops.pop((0,0,0))]

@@ -20,8 +20,9 @@ import numpy as np
 GRAPHENE_GSFE = dict(c0=6.832, c1=4.064, c2=-0.374, c3=-0.095)
 
 # geometry.honeycomb_lattice()'s microscopic lattice vectors (bond
-# length 1). The GSFE phase matrix must always be built from THESE, not
-# from a supercell's own (possibly huge, moire-scale) a1,a2 -- b is the
+# length 1, one bond along x). The GSFE phase matrix must always be built
+# from THESE, turned to the orientation of the two sheets, not from a
+# supercell's own (possibly huge, moire-scale) a1,a2 -- b is the
 # actual lab-frame registry shift between two graphene sheets, and its
 # periodicity is set by the intrinsic monolayer lattice, unaffected by
 # whatever simulation supercell happens to contain it.
@@ -46,9 +47,9 @@ def stacking_phases_matrix(a1=MONOLAYER_A1, a2=MONOLAYER_A2):
     registry vector b, given the graphene layer's Bravais lattice vectors
     a1,a2 (honeycomb_lattice()'s convention: same length, ~120 degrees
     apart, one atom of each of the two sublattices per cell) -- defaults
-    to MONOLAYER_A1,MONOLAYER_A2 above, the only physically correct choice
-    for a geometry built out of honeycomb_lattice() cells (see its
-    docstring); only override for testing.
+    to MONOLAYER_A1,MONOLAYER_A2 above, which are those of a sheet with
+    bonds along x. For another orientation of the sheets they have to be
+    turned with them, as relax.build_topology does for each pair of layers.
 
     The second lattice vector is used with a flipped sign (-a2, an
     equally valid choice of primitive cell) -- this is the handedness
@@ -76,9 +77,10 @@ def gsfe(v, w, c=GRAPHENE_GSFE):
 
 def gsfe_of_registry(b, phase_matrix, c=GRAPHENE_GSFE):
     """gsfe() evaluated directly on an in-plane registry vector b (...,2),
-    using the (v,w)=phase_matrix@b convention of stacking_phases_matrix."""
+    using the (v,w)=phase_matrix@b convention of stacking_phases_matrix.
+    phase_matrix is one 2x2 matrix, or one per vector (...,2,2)."""
     b = jnp.asarray(b)
     m = jnp.asarray(phase_matrix)
-    v = m[0, 0]*b[..., 0] + m[0, 1]*b[..., 1]
-    w = m[1, 0]*b[..., 0] + m[1, 1]*b[..., 1]
+    v = m[..., 0, 0]*b[..., 0] + m[..., 0, 1]*b[..., 1]
+    w = m[..., 1, 0]*b[..., 0] + m[..., 1, 1]*b[..., 1]
     return gsfe(v, w, c=c)

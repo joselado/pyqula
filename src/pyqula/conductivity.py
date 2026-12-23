@@ -190,21 +190,22 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
       from it, and its sources are evaluated one by one only at the others.
       "qtci" (2D only, 3D raises NotImplementedError) does the
       same on a 2^R x 2^R mesh, nk rounded up to a power of two, where the
-      transition energies and weights are reconstructed from a quantics
-      tensor cross interpolation instead of computed on every point: for
-      smooth bands the number of diagonalizations saturates with R (44k
-      for nk = 1024 on the gapped honeycomb, against 1.05M). Both need
-      delta > 0. Neither removes the mesh requirement set by T: the
+      band energies and the products of velocities are reconstructed from
+      quantics tensor cross interpolations instead of computed on every
+      point: for smooth bands the number of diagonalizations saturates with
+      R. The occupations are evaluated on the reconstructed mesh, so a
+      Fermi pocket of any size is found when the mesh resolves it. Both
+      need delta > 0. Neither removes the mesh requirement set by T: the
       occupation factors of a metal have a step of width T at the Fermi
-      surface, which the linear interpolation resolves only to first order
-      and which costs rank in the interpolation, and the Drude term is the
-      grid sum in all three.
+      surface, which the linear interpolation resolves only to first
+      order, and the Drude term is the grid sum in all three.
     tolerance : float
-      relative tolerance of the tensor cross interpolation of the fields,
-      one interpolation of all of them at once, with the transition
-      energies and the weights each divided by their largest value on a
-      coarse scan, so relative to the largest field of each family; only
-      used by integration="qtci"
+      relative tolerance of the tensor cross interpolations, one of all
+      the band energies and one of all the products of velocities, each
+      relative to its largest field. An error of the energies moves the
+      occupations by its ratio to T, so with a Fermi surface the energies
+      are interpolated with a tolerance smaller by T over the bandwidth;
+      only used by integration="qtci"
     ewindow : float, pair or None
       band window, for large unit cells: only the bands close to the Fermi
       level are diagonalized (a subset eigensolver, or a shift-invert one

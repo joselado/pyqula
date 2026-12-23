@@ -119,7 +119,8 @@ from .. import algebra
 from .. import parallel
 from .. import gpu
 from .. import keywords
-from .interaction import (bare_interaction,interaction_at_q,qkey,
+from ..check import require_hermitian
+from .interaction import (exciton_interaction,interaction_at_q,qkey,
         bloch_phases,regular_mesh)
 from .pairbasis import select_bands
 
@@ -433,6 +434,7 @@ def static_polarizability(h,nk=10,exclude=None,kpoints=None,ek=None,ck=None,
             "is particle-hole symmetric about zero, so nothing downstream "
             "would notice. A superconducting screened interaction needs "
             "the Nambu-resolved response, not this one")
+    require_hermitian(h,"the static polarizability")
     given = [x is not None for x in (kpoints,ek,ck)]
     if any(given) and not all(given): raise ValueError("kpoints, ek and ck "
             "reuse eigenstates that are already computed and are given "
@@ -597,7 +599,7 @@ def screened_interaction(h,V=None,nk=10,screening="rpa",exclude=None,
     elif exclude is None:
         raise ValueError("screening='crpa' needs the band window to "
             "exclude from the polarization, as exclude=(vbands,cbands)")
-    v = bare_interaction(h,V=V) # bare interaction, real-space dictionary
+    v = exciton_interaction(h,V=V) # bare interaction, real-space dictionary
     qs,chi0 = static_polarizability(h,nk=nk,exclude=exclude,
             kpoints=kpoints,ek=ek,ck=ck,chi_prec=chi_prec)
     norb = chi0.shape[1]

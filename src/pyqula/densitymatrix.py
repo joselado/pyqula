@@ -59,6 +59,12 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
     directly and is correct as written) and restricted_dm (which swaps its
     indices to compensate) all depend on it, as does everything the SCF
     loops do with h.get_density_matrix(ds=...).
+
+    After a mean field at a filling with integration="triangle" or "qtci",
+    the density matrix on the mesh of the loop (the default nk there) is
+    integrated over the simplices as in the loop, so it holds the filling
+    (temperaturetk.occupations.loop_simplex). Any other one is the sum over
+    the k-points of the mesh nk.
     """
     # T is forwarded below as full_dm_accumulate's `delta`, the same
     # smearing under another name, so a caller who spelled it `delta` --
@@ -82,7 +88,17 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
     occupations = None
     if np.all(np.asarray(kwargs.get("fermi",0.))==0.) and \
             kwargs.get("shell") is None:
-        from .temperaturetk.occupations import loop_occupations
+        from .temperaturetk.occupations import (loop_occupations,
+                loop_simplex_dm)
+        # a loop that integrated over the simplices of its mesh is read
+        # with the same weights, on that mesh, by both modes. A keyword or
+        # a mode that neither of them takes goes on to its error below
+        if dm_mode in ("accumulate","simultaneous") and \
+                set(kwargs)<={"nk","ds","fermi","shell","batch_size"}:
+            ds = kwargs.get("ds")
+            dm = loop_simplex_dm(h,[(0,0,0)] if ds is None else ds,T=T,
+                    nk=kwargs.get("nk"))
+            if dm is not None: return dm[(0,0,0)] if ds is None else dm
         occupations = loop_occupations(h,T)
     T = nonzero_smearing(T) # just very small
     if dm_mode=="accumulate":

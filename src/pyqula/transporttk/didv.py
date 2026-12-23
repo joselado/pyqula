@@ -1,3 +1,4 @@
+import warnings
 from .. import filewrite
 from ..parallel import pcall
 import numpy as np
@@ -53,15 +54,34 @@ def zero_T_didv_1D(self,energy=0.0,delta=None,**kwargs):
         raise ValueError("zero_T_didv_1D is only for 1d junctions")
     return didv(self,energy=energy,delta=delta,**kwargs)
 
-quadepsrel = 1e-2
-quadlimit = 30
+quadepsrel = 1e-2 # relative error of the adaptive integral over k
+quadlimit = 30 # largest number of panels of scipy's quadrature
 
-def zero_T_didv_2D(self,energy=0.0,delta=None,nk=10,
-                   imode="quad",**kwargs):
-    """Wrapper for the dIdV in two-dimensions"""
+def zero_T_didv_2D(self,energy=0.0,delta=None,nk=None,
+                   imode=None,**kwargs):
+    """The dIdV of a 2D junction, the average over the transverse momentum
+    k of the dIdV of the 1D junctions self.generate(k).
+
+    `imode` selects the average:
+      - "quad" (default): adaptive quadrature, with a relative error of
+        1e-2 (quadepsrel). The conductance is a sum of steps in k, one at
+        each edge of an open channel, so a smaller error costs more
+        without a limit
+      - "grid" (default when `nk` is given): the mean over a uniform mesh
+        of `nk` points, 10 if it is not given
+      - "simpson": adaptive Simpson rule with an absolute error of 1e-4
+    `nk` belongs to "grid" only, and it is refused with the other two."""
     if delta is None: delta = self.delta # set the own delta
     if not self.dimensionality==2: # only for two dimensional
         raise ValueError("zero_T_didv_2D is only for 2d junctions")
+    if imode is None: imode = "quad" if nk is None else "grid"
+    if imode not in didv_2D_imodes:
+        raise ValueError("unknown imode "+str(imode)+"; the accepted ones "
+                "are "+", ".join(map(repr,didv_2D_imodes)))
+    if nk is not None and imode!="grid":
+        raise ValueError("nk is the number of k-points of imode='grid', and "
+                "imode="+repr(imode)+" is adaptive and has no k-mesh; pass "
+                "only one of them")
     # function to integrate
     print("Computing",energy)
     # self.generate(k) takes the broadening and the coupling scales
@@ -79,15 +99,32 @@ def zero_T_didv_2D(self,energy=0.0,delta=None,nk=10,
                                                    delta=delta,**kwargs)
     if imode=="grid":
         # periodic mesh without the endpoint, so the k-average is the mean
+        if nk is None: nk = 10
         out = pcall(f,np.linspace(0.,1.,nk,endpoint=False))
         return np.mean(out)
     elif imode=="simpson":
         return simpson(f,eps=1e-4,xlim=[0.,1.])
-    elif imode=="quad":
-        return quad(f,0.,1.,epsrel=quadepsrel,limit=quadlimit)[0]
-    else: 
-        raise ValueError("unknown imode "+str(imode)+"; the accepted ones "
-                "are "+", ".join(map(repr,didv_2D_imodes)))
+    # "quad". The open channels can fill a window of k narrower than the
+    # distance between the nodes (a Dirac point, a small pocket). What the
+    # nodes see then are the closed channels, 1e-20 or less but growing
+    # towards the window, and a purely relative tolerance (epsabs=0)
+    # follows them to it. An absolute one takes them for a converged zero.
+    # scipy's rule extrapolates, which is cheap on a few steps and gives up
+    # on a very narrow window; the plain bisection finds it
+    out = quad(f,0.,1.,epsrel=quadepsrel,epsabs=0.,limit=quadlimit,
+               full_output=1)
+    if len(out)==3: return out[0] # converged, no message from quad
+    from ..keldyshtk.quadrature import adaptive_quad_batch
+    out,error,info = adaptive_quad_batch(
+                         lambda ks: np.array([f(k) for k in ks]),0.,1.,
+                         epsrel=quadepsrel,epsabs=0.,limit=200,
+                         confirm=False,full_output=True)
+    if not info["converged"]:
+        warnings.warn("the average of the dIdV over the transverse momentum "
+            "did not reach its relative error of %g at energy %g: it is %g, "
+            "with an estimated error of %g; imode='grid' with a large nk "
+            "gives an independent value"%(quadepsrel,energy,out,error))
+    return out
 
 didv_2D_imodes = ("grid","simpson","quad") # accepted by zero_T_didv_2D
 
@@ -99,12 +136,34 @@ dagger = algebra.dagger
 
 
 
+pairing_threshold = 1e-6 # a smaller pairing counts as none
+
+def _lead_pairing(h):
+    """The pairing amplitude of a lead Hamiltonian, its largest matrix
+    element between an electron and a hole. It is 0 for a lead without
+    pairing, also when it is written in the Nambu basis, e.g. via
+    turn_nambu()."""
+    if h is None or not getattr(h,"has_eh",False): return 0.
+    ms = h.get_anomalous_hamiltonian().get_multihopping().get_dict().values()
+    out = max(np.max(np.abs(algebra.todense(m))) for m in ms)
+    return out if out>=pairing_threshold else 0.
+
+
 def _lead_is_superconducting(h):
-    """Whether a lead Hamiltonian carries an actual (nonzero) pairing
-    amplitude -- as opposed to merely being written in the Nambu basis
-    with zero pairing, e.g. via turn_nambu())."""
-    if h is None or not getattr(h,"has_eh",False): return False
-    return not h.get_anomalous_hamiltonian().is_zero()
+    """Whether a lead Hamiltonian carries a pairing, see _lead_pairing"""
+    return _lead_pairing(h)>0.
+
+
+def voltage_step(ht,voltage):
+    """The default step of the finite difference of keldysh_didv, 1e-2 of
+    the voltage. Close to zero voltage it has a floor, 1e-2 of the smaller
+    pairing of the two leads and at most 1e-3, so that the step stays well
+    below the gap whatever the unit of energy."""
+    if _is_localprobe(ht): leads = (ht.lead,ht.H)
+    else: leads = (getattr(ht,"Hl",None),getattr(ht,"Hr",None))
+    pairings = [p for p in map(_lead_pairing,leads) if p>0.]
+    floor = min([1e-3]+[1e-2*p for p in pairings])
+    return max(abs(voltage)*1e-2,floor)
 
 
 def _is_localprobe(ht):
@@ -130,8 +189,10 @@ def keldysh_didv(ht,voltage=0.0,delta=1e-6,dv=None,use_qtci=False,
     obtained as a central finite-difference derivative of the
     Floquet-Keldysh DC current (Heterostructure.get_dc_current), see
     keldyshtk/current.py and San-Jose, Cayao, Prada, Aguado, NJP 15, 075019
-    (2013). Supported for two-lead heterostructures with no explicit
-    central region (heterostructures.build(h1,h2)), and for a LocalProbe
+    (2013). The step of the derivative is `dv`, by default 1e-2 of the
+    voltage with a floor set by the pairing, see voltage_step.
+    Supported for two-lead heterostructures with no explicit central
+    region (heterostructures.build(h1,h2)), and for a LocalProbe
     (transporttk.localprobe.LocalProbe) whose probe lead is itself
     superconducting -- the probe and the sample site it couples to play
     the role of the two leads.
@@ -172,7 +233,7 @@ def keldysh_didv(ht,voltage=0.0,delta=1e-6,dv=None,use_qtci=False,
     as passing it straight to dc_current would)."""
     from ..keldyshtk.current import (dc_current, build_selfenergy_qtci,
                                       build_selfenergy_aaa)
-    if dv is None: dv = max(abs(voltage)*1e-2,1e-3)
+    if dv is None: dv = voltage_step(ht,voltage)
     # Only auto-build a shared interpolant if the caller hasn't already
     # passed their own selfenergy_qtci -- otherwise this would silently
     # discard it in favor of a freshly built one every time, defeating the

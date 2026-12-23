@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from pyqula import geometry, operators
+from pyqula.chitk import gridchi
 from pyqula.chitk.chiAB import chiAB_q
 
 
@@ -22,7 +23,7 @@ def _spinful():
 
 
 @pytest.mark.parametrize("case", ["sz"])
-def test_trace_is_the_mean_over_the_site_projectors(case):
+def test_trace_is_the_mean_over_the_site_projectors(case, monkeypatch):
     h = _spinful()
     kw = dict(A=case, B=case)
     projs = [operators.index(h, n=[i]) for i in range(len(h.geometry.r))]
@@ -33,3 +34,7 @@ def test_trace_is_the_mean_over_the_site_projectors(case):
                      **kw)
     assert np.max(np.abs(ref)) > 1e-3 # a response that is not zero
     assert np.max(np.abs(fast - ref)) < 1e-12*max(1., np.max(np.abs(ref)))
+    # a large cell sums the sites in blocks, here 3 of the 8 at a time
+    monkeypatch.setattr(gridchi, "_BATCH_ENTRIES", 6*h.intra.shape[0]**2)
+    _, blocks = chiAB_q(h, energies=es, q=q, nk=3, mode="trace", **kw)
+    assert np.max(np.abs(blocks - ref)) < 1e-12*max(1., np.max(np.abs(ref)))

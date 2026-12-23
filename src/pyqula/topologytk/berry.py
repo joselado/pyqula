@@ -13,6 +13,7 @@
 import numpy as np
 import scipy.linalg as lg
 
+from ..check import require_hermitian
 from ..htk.eigenvectors import peigh_bloch
 from .overlap import uij
 
@@ -41,6 +42,7 @@ def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64):
     there is no occupied state at all, the curvature is set to 0.0 -- the
     same fallbacks topology.berry_curvature itself uses.
     """
+    require_hermitian(h,"the Wilson-loop curvature (mode='Wilson')")
     if h.dimensionality!=2: # only for 2d
         raise NotImplementedError("the Berry curvature mesh is only "
                 "implemented for 2d Hamiltonians")
@@ -95,6 +97,7 @@ def berry_curvature_shared_corners(h,nk):
     basis of the occupied states at each corner, so the curvature is the
     one of berry_curvature_mesh, with the same two fallbacks: zero when the
     four corners have different numbers of occupied states, or none."""
+    require_hermitian(h,"the Wilson-loop curvature (mode='Wilson')")
     if h.dimensionality!=2: # only for 2d
         raise NotImplementedError("the Berry curvature mesh is only "
                 "implemented for 2d Hamiltonians")
@@ -151,6 +154,7 @@ def berry_curvature_distinct_corners(h,ks,dk=0.01,batch_size=256,tol=1e-10):
     corner, so the curvature is the one of berry_curvature_mesh to
     rounding, with the same two fallbacks: zero when the four corners have
     different numbers of occupied states, or none."""
+    require_hermitian(h,"the Wilson-loop curvature (mode='Wilson')")
     if h.dimensionality!=2: # berry_curvature_mesh refuses it
         return berry_curvature_mesh(h,ks,dk=dk)
     from ..topology import plaquette_sides

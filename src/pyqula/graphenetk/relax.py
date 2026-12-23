@@ -12,6 +12,12 @@ gradient of its own cell; for the interlayer term, it is the same
 sublattice=+1 atom matched to its nearest sublattice=+1 partner in the
 neighboring layer.
 
+The orientation of each layer and the two sublattices of the interlayer
+term are read from the bonds of the layers, pair by pair, so the energy does
+not change when the whole sample is rotated, nor with the labels of
+g.sublattice, which some builders flip from layer to layer to make them
+bipartite through the vertical bonds.
+
 Bond/partner topology (which periodic image of which neighbor atom) is
 fixed once from the RIGID, unrelaxed geometry and reused throughout the
 minimization -- valid as long as the relaxation displacement stays a small
@@ -89,17 +95,47 @@ def _intralayer_cells(r2d, a1_2d, a2_2d, layer_idx, k=3, nrep=1):
     return owner, nbr, d0
 
 
-def _interlayer_cells(r2d, a1_2d, a2_2d, layer_from, layer_to, sublattice, nrep=1):
+def _pair_angle(d0_from, d0_to):
+    """Orientation of a pair of layers with rigid bond vectors d0_from and
+    d0_to (ncells,3,2): the mean angle of their bonds, modulo 60 degrees,
+    which is the periodicity of the bond directions of a honeycomb layer.
+    Zero is a layer with bonds along x."""
+    d0 = np.concatenate([d0_from, d0_to]).reshape(-1, 2)
+    return np.angle(np.mean((d0[:, 0] + 1j*d0[:, 1])**6))/6
+
+
+def _bond_sublattice(d0, angle):
+    """Sublattice (+1 or -1) of each atom of a layer with rigid bond
+    vectors d0 (ncells,3,2): +1 when its three bonds point along angle and
+    angle+-120 degrees, -1 when they point the opposite way. The same angle
+    has to be used in the two layers of a pair, so that the atoms with the
+    same label are on top of each other in AA stacking."""
+    z3 = np.sum((d0[:, :, 0] + 1j*d0[:, :, 1])**3, axis=1)
+    return np.sign((z3*np.exp(-3j*angle)).real)
+
+
+def _pair_phase_matrix(angle):
+    """GSFE phase matrix of a pair of layers with the orientation angle of
+    _pair_angle: the monolayer lattice turned to that orientation."""
+    c, s = np.cos(angle), np.sin(angle)
+    rot = np.array([[c, -s], [s, c]])
+    return gsfetk.stacking_phases_matrix(rot@gsfetk.MONOLAYER_A1,
+                                         rot@gsfetk.MONOLAYER_A2)
+
+
+def _interlayer_cells(r2d, a1_2d, a2_2d, layer_from, layer_to,
+                      sublattice_from, sublattice_to, nrep=1):
     """One GSFE 'cell' per atom of layer_from (both sublattices -- see
     energy_function's 0.5 weight), matched to its nearest SAME-sublattice
     partner in layer_to (the registry vector's zero is AA stacking, where
-    like sublattices sit exactly on top of each other). Returns (owner,
-    nbr, b0) with owner,nbr full-geometry indices and b0 (ncells,2) the
-    rigid in-plane registry vector."""
+    like sublattices sit exactly on top of each other), with the labels of
+    _bond_sublattice, one per atom of each layer. Returns (owner, nbr, b0)
+    with owner,nbr full-geometry indices and b0 (ncells,2) the rigid
+    in-plane registry vector."""
     owner_l, nbr_l, b0_l = [], [], []
     for s in (1.0, -1.0):
-        from_local = np.where(sublattice[layer_from] == s)[0]
-        to_local = np.where(sublattice[layer_to] == s)[0]
+        from_local = np.where(sublattice_from == s)[0]
+        to_local = np.where(sublattice_to == s)[0]
         rep_r, rep_origin, _ = _periodic_replicas(r2d[layer_to][to_local], a1_2d, a2_2d, nrep=nrep)
         tree = cKDTree(rep_r)
         _, idx = tree.query(r2d[layer_from][from_local], k=1)
@@ -112,14 +148,14 @@ def _interlayer_cells(r2d, a1_2d, a2_2d, layer_from, layer_to, sublattice, nrep=
 def build_topology(g, nrep=1, layer_pairs=None):
     """Precompute, from the RIGID (unrelaxed) geometry `g`, everything
     needed by energy_function(): the fixed intralayer/interlayer cell
-    bond topology, and the GSFE phase matrix. Returns a dict; see
+    bond topology, and the GSFE phase matrix of each interlayer cell, with
+    the orientation of its pair of layers. Returns a dict; see
     relax_structure for the `g`/`layer_pairs` requirements."""
     if not getattr(g, "has_sublattice", False):
         raise ValueError("this needs a geometry with has_sublattice=True "
                           "(e.g. built from geometry.honeycomb_lattice())")
     r = np.array(g.r, dtype=float)
     r2d = r[:, :2]
-    sublattice = np.array(g.sublattice, dtype=float)
     a1_2d = np.array(g.a1[:2], dtype=float)
     a2_2d = np.array(g.a2[:2], dtype=float)
     layers = _layer_groups(r[:, 2])
@@ -136,9 +172,19 @@ def build_topology(g, nrep=1, layer_pairs=None):
     owner_intra, nbr_intra, d0_intra = zip(*[
         _intralayer_cells(r2d, a1_2d, a2_2d, layer_idx, nrep=nrep)
         for layer_idx in layers])
-    owner_inter, nbr_inter, b0_inter = zip(*[
-        _interlayer_cells(r2d, a1_2d, a2_2d, layers[kl], layers[ku], sublattice, nrep=nrep)
-        for kl, ku in layer_pairs])
+    # one orientation per pair of layers: in a twisted double bilayer the
+    # two aligned pairs and the twisted one have three different angles
+    owner_inter, nbr_inter, b0_inter, phases_inter = [], [], [], []
+    for kl, ku in layer_pairs:
+        angle = _pair_angle(d0_intra[kl], d0_intra[ku])
+        owner, nbr, b0 = _interlayer_cells(
+            r2d, a1_2d, a2_2d, layers[kl], layers[ku],
+            _bond_sublattice(d0_intra[kl], angle),
+            _bond_sublattice(d0_intra[ku], angle), nrep=nrep)
+        owner_inter.append(owner)
+        nbr_inter.append(nbr)
+        b0_inter.append(b0)
+        phases_inter.append(np.tile(_pair_phase_matrix(angle), (len(owner), 1, 1)))
 
     layer_id = np.zeros(len(r2d), dtype=np.int64)
     for li, layer_idx in enumerate(layers):
@@ -156,7 +202,7 @@ def build_topology(g, nrep=1, layer_pairs=None):
         owner_inter=jnp.array(np.concatenate(owner_inter)),
         nbr_inter=jnp.array(np.concatenate(nbr_inter)),
         b0_inter=jnp.array(np.concatenate(b0_inter)),
-        phase_matrix=jnp.array(gsfetk.stacking_phases_matrix()),
+        phase_matrix=jnp.array(np.concatenate(phases_inter)),
     )
 
 
@@ -256,4 +302,5 @@ def relax_structure(g, nrep=1, maxiter=500, verbose=False, layer_pairs=None,
     r2[:, 1] += u[:, 1]
     g2.r = r2
     g2.x, g2.y, g2.z = r2[:, 0], r2[:, 1], r2[:, 2]
+    g2.get_fractional() # of the relaxed positions
     return g2

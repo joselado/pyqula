@@ -1,16 +1,22 @@
 import numpy as np
 import scipy.linalg as lg
 
+def transverse_vector(a1):
+    """The unit vector normal to the lattice vector a1 of a 1d geometry
+    that is the second axis of its fractional coordinates: y for a chain
+    along x, and in general the normal of a1 in the xy plane"""
+    if np.abs(a1[1])<=1e-6: return np.array([0.,1.,0.])
+    return np.array([-a1[1],a1[0],0.])/np.sqrt(a1[0]**2+a1[1]**2)
+
+
 def get_fractional_function(g,center=False):
     """Get fractional coordinates"""
   #  if g.dimensionality<2: raise # stop 
     dim = g.dimensionality # dimensionality
     if dim==0: return lambda x: x
     elif dim==1: # one dimensional
-      R = np.array([g.a1,[0.,1.,0.],[0.,0.,1.]]).T # transformation matrix
-      if np.max(np.abs(g.a1[1:2]))>1e-6:
-          raise ValueError("fractional coordinates in 1d assume the lattice "
-                  "vector points along x, and this one does not")
+      # transformation matrix
+      R = np.array([g.a1,transverse_vector(g.a1),[0.,0.,1.]]).T
     elif dim==2: # two dimensional
       R = np.array([g.a1,g.a2,[0.,0.,1.]]).T # transformation matrix
       if np.abs(g.a1[2])>1e-6 or np.abs(g.a2[2])>1e-6:
@@ -21,7 +27,6 @@ def get_fractional_function(g,center=False):
     else:
         raise ValueError("fractional coordinates need a dimensionality "
                 "between 0 and 3")
-    g.has_fractional = True # has fractional coordinates
     L = lg.inv(R) # inverse matrix
     def f(r):
         if center: 
@@ -44,6 +49,7 @@ def get_fractional(g,center=False):
     if dim>1: g.frac_y = store[:,1]
     if dim>2: g.frac_z = store[:,2]
     g.frac_r = store
+    g.has_fractional = True # frac_r is there and follows the sites
 
 
 
@@ -56,7 +62,10 @@ def fractional2real(self,center=True):
         raise ValueError("a 0d geometry has no lattice vectors, so it has no "
                 "fractional coordinates")
     elif self.dimensionality==1: # 1D
-      self.x = self.frac_x*self.a1[0]
+      n = transverse_vector(self.a1)
+      t = np.array(self.x)*n[0] + np.array(self.y)*n[1] # the part normal to a1
+      self.x = self.frac_x*self.a1[0] + t*n[0]
+      self.y = self.frac_x*self.a1[1] + t*n[1]
     elif self.dimensionality==2: # 2D
       self.x = self.frac_x*self.a1[0] +  self.frac_y*self.a2[0]
       self.y = self.frac_x*self.a1[1] +  self.frac_y*self.a2[1]

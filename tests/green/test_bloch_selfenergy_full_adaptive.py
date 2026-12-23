@@ -1,6 +1,6 @@
 import numpy as np
 
-from pyqula import geometry, algebra
+from pyqula import geometry, algebra, embedding, green
 from pyqula.greentk.selfenergy import bloch_selfenergy
 
 # mode="full_adaptive" approximates the bulk Green's function of a periodic
@@ -48,3 +48,27 @@ def test_full_adaptive_2d_honours_error():
     assert tight < loose/10.
     # the tight answer really is the BZ integral
     assert tight < 1e-3*max(1., np.max(np.abs(ref)))
+
+
+def test_the_generator_is_the_sum_over_the_same_mesh():
+    """green.green_generator sums the Green's function over the bands of a
+    mesh, and mode="full" the inverses on the same mesh, so every element
+    of the two is equal, for a Hamiltonian whose Green's function is not
+    symmetric. dos_impurity takes either of them, for an impurity that
+    couples the two spins"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_rashba(0.23)
+    h.add_exchange([0.31, -0.17, 0.4])
+    h.add_haldane(0.11)
+    out = green.green_generator(h, nk=8)(ENERGY, delta=DELTA)
+    ref = bloch_selfenergy(h, energy=ENERGY, delta=DELTA, nk=8, mode="full")
+    assert np.max(np.abs(ref[0] - ref[0].T)) > 1e-2
+    for (a, b) in zip(out, ref): # the Green's function and the selfenergy
+        assert np.max(np.abs(np.array(a) - np.array(b))) < 1e-10
+    vc = np.array(h.intra)
+    vc[0, 1] += -1.3j # 1.3 sigma_y on one site
+    vc[1, 0] += 1.3j
+    kw = dict(vc=vc, energies=[ENERGY], delta=DELTA, nk=8, write=False)
+    (_, d0) = embedding.dos_impurity(h, use_generator=True, **kw)
+    (_, d1) = embedding.dos_impurity(h, mode="full", **kw)
+    assert abs(d0[0] - d1[0]) < 1e-10

@@ -47,7 +47,7 @@ class _ChebyshevResolvent():
             "kpm_prec")
     def __init__(self,h,nk,bse_kwargs):
         from ..bsetk.pairbasis import PairBasis
-        from ..bsetk.interaction import bare_interaction
+        from ..bsetk.interaction import exciton_interaction
         from ..bsetk.solve import get_direct_interaction
         from ..bsetk.convolution import ConvolutionKernel
         from ..bsetk import chebyshev
@@ -62,7 +62,7 @@ class _ChebyshevResolvent():
         if gauge=="auto": gauge = None # as in BSE, the result is exact in any gauge
         self.pairs = PairBasis(h,nk=nk,nv=kw.get("nv"),nc=kw.get("nc"),
                 gauge=gauge)
-        Wx = bare_interaction(h,V=V)
+        Wx = exciton_interaction(h,V=V,kernel=kernel)
         W = get_direct_interaction(h,self.pairs,V=V,nk=nk,
                 screening=kw.get("screening"),nkW=kw.get("nkW"),
                 kernel=kernel,channel=kw.get("channel","charge"))

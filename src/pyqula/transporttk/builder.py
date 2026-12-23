@@ -40,6 +40,9 @@ def build(left=None,right=None,central=None,**kwargs):
             if len(central)!=0:
                 raise NotImplementedError("a central region is not "
                         "implemented for a 1d lead coupled to a 2d one")
+            # the formulas of this junction take dense matrices
+            h1.turn_dense()
+            h2.turn_dense()
             h2t = h2.get_1dh(0.) # create a 1D Hamiltonian
             HT = build(h1,h2t,central=central,**kwargs) # create a fake HT
             HT0 = HT.copy() # copy the HT
@@ -57,9 +60,20 @@ def build(left=None,right=None,central=None,**kwargs):
                 else:
                     raise ValueError("a heterostructure has two leads, so "
                             "lead must be 0 or 1")
+            def get_selfenergy_batch(energies,**kwargs):
+                raise NotImplementedError("the Floquet-Keldysh current is "
+                        "not implemented for a 1d lead coupled to a 2d one, "
+                        "so the two leads cannot be both superconducting; "
+                        "a LocalProbe(h2d,lead=h1d) has it, for a probe on a "
+                        "site of a 2d system")
             HT.get_selfenergy = get_selfenergy # overwrite
+            HT.get_selfenergy_batch = get_selfenergy_batch # of the slice
+            HT.integrated_lead = True # its selfenergy needs a finite delta
             HT.block_diagonal = False # block diagonal
-            HT.central_intra = h1.intra # intra cell
+            # the central cell and the one at the contact, where the
+            # selfenergy of the 2D lead acts, are cells of the 1D lead
+            HT.central_intra = h1.intra
+            HT.right_intra = h1.intra
             HT.right_coupling = dagger(HT.left_coupling)
             return HT
         raise NotImplementedError("this combination of lead dimensionalities "

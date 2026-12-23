@@ -28,6 +28,7 @@ It runs on the CPU only."""
 
 import numpy as np
 import scipy.linalg as dlg
+from .lapackeigh import lapack_eigh
 
 from . import chebfilter
 
@@ -226,7 +227,7 @@ def _rayleigh_ritz(mhat,B,lo,hi,X):
     w = np.abs(np.diag(R))
     U = U[:,w>rank_cut*w[0]]
     T = np.conjugate(Q.T)@_product(mhat,Q)
-    e,Y = dlg.eigh(_hermitian(np.conjugate(U.T)@T@U))
+    e,Y = lapack_eigh(_hermitian(np.conjugate(U.T)@T@U))
     Z = _outside(X,Q@(U@Y[:,(e>=lo)&(e<=hi)]))
     HZ = _product(mhat,Z)
     e = np.real(np.sum(np.conjugate(Z)*HZ,axis=0))
@@ -241,7 +242,7 @@ def _polish(mhat,coef,Z,X):
     Z = _outside(X,Z/np.linalg.norm(Z,axis=0)[None,:])
     Z = _outside(X,dlg.qr(Z,mode="economic")[0])
     HZ = _product(mhat,Z)
-    e,Y = dlg.eigh(_hermitian(np.conjugate(Z.T)@HZ))
+    e,Y = lapack_eigh(_hermitian(np.conjugate(Z.T)@HZ))
     Z = Z@Y
     return e,Z,np.linalg.norm(HZ@Y-Z*e[None,:],axis=0)
 

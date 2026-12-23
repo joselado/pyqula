@@ -32,7 +32,7 @@ def fermi_surface_generator(h,
                     delta=1e-2,refine_delta=1.0,operator=None,
                     full_bz=False, # special flag for unfolding
                     primal_mesh=False,
-                    numw=20,verbose=False):
+                    numw=None,verbose=False):
     """Calculates the Fermi surface of a 2d system at several energies,
     returning (energies,kpoints,weights) with weights of shape
     (nk*nk,len(energies)). The weight is the one of
@@ -40,9 +40,10 @@ def fermi_surface_generator(h,
 
     full_bz: the mesh covers [0,nsuper] instead of [-nsuper,nsuper].
 
-    numw: for a sparse Hamiltonian without an operator, the number of
-    states nearest to the middle of the energy window that are computed
-    at every kpoint, which must cover the window.
+    numw: None computes every state. With a number and no operator, only the
+    numw states nearest to the middle of the energy window are computed at
+    every kpoint, which is meant for a very large sparse Hamiltonian; see
+    mode="lowest" of h.get_fermi_surface() for what it leaves out.
 
     primal_mesh: draw the mesh in the Brillouin zone of the primal cell of
     a supercell built with store_primal=True, and compute every point at
@@ -70,10 +71,8 @@ def fermi_surface_generator(h,
     # delta it picks automatically)
     delta = delta/refine_delta # refine the broadening
     operator = h.get_operator(operator) # overwrite operator
-    # a sparse Hamiltonian without an operator computes only the numw
-    # states nearest to the energy window; any other case all of them
-    if h.is_sparse and operator is None: mode = "lowest"
-    else: mode = "eigen"
+    if numw is not None and operator is None: mode = "lowest"
+    else: mode = "eigen" # every state
     rs = np.array(kgrid2d(kxs,kys)) # create the grid
     ks = np.array([fR(r) for r in rs]) # kpoints, change of basis applied
     kdos = fermi_weights(h,ks,energies,delta,operator=operator,mode=mode,

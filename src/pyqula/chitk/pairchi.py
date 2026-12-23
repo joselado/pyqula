@@ -185,11 +185,11 @@ def _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta, f1, f2, fp1):
     Fermi function at e1, the rule of the site-basis kernels
     (chiAB.lindhard_pair, see there for the physics): it stands for the
     intraband continuum around it on the k-mesh, and gives the static
-    Pauli term f' at omega=0 and zero for |omega| >> delta. Without it
-    this kernel dropped the whole Fermi-surface term at q=0, which the
-    site basis keeps: 0.205 on a square-lattice metal at T=0.05 and
-    nk=24, all of its static chi_0 there. For a step occupation fp1 is
-    zero. A band pair whose factor is exactly zero is dropped, the rule
+    Pauli term f' at omega=0 and zero for |omega| >> delta, at delta=0
+    too (gridchi.lindhard_terms). Without it this kernel dropped the whole
+    Fermi-surface term at q=0, which the site basis keeps: 0.205 on a
+    square-lattice metal at T=0.05 and nk=24, all of its static chi_0
+    there. For a step occupation fp1 is zero. A band pair whose factor is exactly zero is dropped, the rule
     of the device kernel too (pairchijax.band_pair_plan)."""
     fac, de = pair_factors(e1, e2, f1, f2, fp1, delta)
     ns, ms = np.nonzero(fac != 0.)
@@ -208,6 +208,8 @@ def _accumulate(acc, terms, omegas, delta):
 
     acc[w,P,P'] += sum_g fac_g M[g,P] conj(M[g,P']) / (de_g - w + i d)
 
+    (gridchi.lindhard_terms, with the limit it takes at delta=0).
+
     The frequency is the first index of acc, so that each frequency is
     one contiguous matrix; pair_chi0 moves it to the last place at the
     end. The sum over g is one matrix product per frequency,
@@ -216,6 +218,7 @@ def _accumulate(acc, terms, omegas, delta):
     frequencies in one call while a large one stays bounded in memory.
     The terms may come from several k-points, which is what keeps the
     calls few on a small cell."""
+    from .gridchi import lindhard_terms
     fac = np.concatenate([t[0] for t in terms])
     de = np.concatenate([t[1] for t in terms])
     M = np.concatenate([t[2] for t in terms]) # (g,P)
@@ -223,7 +226,8 @@ def _accumulate(acc, terms, omegas, delta):
     Mt, Mc = M.T, np.conj(M)
     nw = max(1, _CHUNK_ENTRIES//(npair*max(len(fac), npair))) # per block
     for w in range(0, len(omegas), nw):
-        D = fac[None, :]/(de[None, :] - omegas[w:w+nw, None] + 1j*delta)
+        D = lindhard_terms(fac[None, :], de[None, :], omegas[w:w+nw, None],
+                           delta) # (w,g)
         acc[w:w+nw] += (Mt[None, :, :]*D[:, None, :])@Mc
     return acc
 
@@ -251,15 +255,17 @@ def pair_factors(e1, e2, f1, f2, fp1, delta):
     """Return (fac, de), the (nb,nb) occupation factors and energy
     differences of every band pair (n,m), with the degenerate pair rule of
     _band_pair_terms: |e1_n - e2_m| < chiAB.DEGENERATE_TOL gives
-    fac = i*delta*fp1[n] and de = 0, any other pair f1_n - f2_m and
-    e1_n - e2_m. The device kernel (pairchijax.band_pair_plan) builds its
-    pair list from this."""
+    fac = i*delta*fp1[n], and fp1[n] at delta=0
+    (gridchi.degenerate_factor), with de = 0, any other pair f1_n - f2_m
+    and e1_n - e2_m. The device kernel (pairchijax.band_pair_plan) builds
+    its pair list from this."""
+    from .gridchi import degenerate_factor
     fac = (np.asarray(f1)[:, None]
            - np.asarray(f2)[None, :]).astype(np.complex128)
     de = np.asarray(e1)[:, None] - np.asarray(e2)[None, :]
     deg = np.abs(de) < DEGENERATE_TOL
-    fac[deg] = (1j*delta*np.broadcast_to(np.asarray(fp1)[:, None],
-                                         fac.shape))[deg]
+    fd = degenerate_factor(np.asarray(fp1), delta)
+    fac[deg] = np.broadcast_to(fd[:, None], fac.shape)[deg]
     de[deg] = 0.
     return fac, de
 
@@ -315,6 +321,8 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=None, T=None,
     not take it."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     chi_prec = _chi_prec(chi_prec)
+    from ..check import require_hermitian
+    require_hermitian(h, "the response in the pair basis")
     T = mean_field_temperature(h, T, None) # before the copies below
     from ..temperaturetk.occupations import (loop_occupations,
             refuse_partial_step)

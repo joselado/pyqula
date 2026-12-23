@@ -51,23 +51,29 @@ def test_supercell_of_a_mean_field_keeps_its_interaction(M):
     points. A Neel chain with U and a first-neighbor exchange J1 has an
     interaction that crosses the cell, so a wrong scatter of the
     inter-cell blocks shows up too; the supercell used to keep the 4x4
-    interaction of the unit cell next to its 8x8 Hamiltonian"""
+    interaction of the unit cell next to its 8x8 Hamiltonian. The excitons
+    take a density-density interaction, so their chain has the Ising part
+    of the exchange, J1z, in place of J1"""
     from pyqula import geometry
     from pyqula.bsetk import spinflip
     from pyqula.meanfield import VJinteraction
     g = geometry.chain().get_supercell(2)
     g.get_sublattice()
     N = 6
-    h = VJinteraction(g.get_hamiltonian(), U=1.0, J1=1.0, filling=0.5,
-                      mf="antiferro", nk=N, tol=1e-12, mix=0.3,
-                      maxiter=3000).hamiltonian
-    hs = h.get_supercell(M)
+
+    def neel(**kwargs):
+        h = VJinteraction(g.get_hamiltonian(), U=1.0, filling=0.5,
+                          mf="antiferro", nk=N, tol=1e-12, mix=0.3,
+                          maxiter=3000, **kwargs).hamiltonian
+        return h, h.get_supercell(M)
+    h, hs = neel(J1=1.0)
     qs = [[0., 0., 0.], [0.5, 0., 0.]]
     ref = np.sort(np.concatenate(
         [spinflip.magnon_energies(h, nk=N, q=q).real for q in qs]))
     sup = np.sort(spinflip.magnon_energies(hs, nk=N//2).real)
     assert len(sup) == len(ref)
     assert np.max(np.abs(sup - ref)) < 1e-8 # the Goldstone mode is 1e-10
+    h, hs = neel(J1z=1.0)
     ref = np.sort(np.concatenate(
         [np.real(h.get_exciton_energies(nk=N, Q=q)) for q in qs]))
     sup = np.sort(np.real(hs.get_exciton_energies(nk=N//2)))

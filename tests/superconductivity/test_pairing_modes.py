@@ -87,3 +87,23 @@ def test_sublattice_modes_pair_one_sublattice_on_honeycomb():
         h.add_pairing(delta=0.2, mode=mode)
         ud = np.diag(extract_singlet_pairing(h.intra))
         assert np.allclose(ud, 0.2*(np.array(g.sublattice) == sub)), mode
+
+
+def test_inplane_harmonics_leave_the_vertical_bonds_of_a_cubic_lattice():
+    """The angular modes are harmonics of the angle in the xy plane, and a
+    bond along z has none, so on the cubic lattice they give the gap of the
+    square lattice at every kz: 2 delta (cos kx - cos ky) for dx2y2, which
+    changes sign under C4, and 2 delta |sin kx + i sin ky| for chiral_pwave.
+    The extended s-wave (L=0) keeps the vertical bonds"""
+    delta = 0.1
+    def gap(mode, k): # the up-dn block of H(k), 1x1
+        h = geometry.cubic_lattice().get_hamiltonian()
+        h.add_pairing(delta=delta, mode=mode, d=[0., 0., 1.])
+        return _dense(h.get_hk_gen()(np.array(k)))[0, 2]
+    for k in [(0.125, 0.125, 0.), (0.1, 0.23, 0.3), (-0.23, 0.1, 0.3)]:
+        (cx, cy, cz) = np.cos(2*np.pi*np.array(k))
+        (sx, sy, sz) = np.sin(2*np.pi*np.array(k))
+        for mode in ["dx2y2", "chiral_dwave", "nodal_dwave"]:
+            assert abs(gap(mode, k) - 2*delta*(cx - cy)) < 1e-12, (mode, k)
+        assert abs(abs(gap("chiral_pwave", k)) - 2*delta*abs(sx + 1j*sy)) < 1e-12
+        assert abs(gap("extended_swave", k) - 2*delta*(cx + cy + cz)) < 1e-12

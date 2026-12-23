@@ -82,42 +82,6 @@ PAIR_PAD_QUANTUM = 2048 # pad the gathered pair list up to a multiple of
 # few) share one compiled kernel instead of triggering a retrace each
 
 
-def _occupations(es,temp):
-    """Fermi occupations in the tanh form, which does not overflow at low
-    temperature, and a step at zero energy for temp=0, the occupations of
-    chitk/gridchi.py"""
-    from .gridchi import occupations
-    return occupations(es,temp)
-
-
-def _pair_factors(es1,es2,temp,delta):
-    """Return (fac, dE), the (n,n) occupation factors and energy
-    differences of every (a,b) pair, as chiAB.lindhard_pair builds them: a
-    degenerate pair, |e_a-e_b| < chiAB.DEGENERATE_TOL, gets
-    fac = i*delta*f'(e_a) and dE = 0 instead of the zero that f_a-f_b
-    gives, the intraband continuum it stands for on the k-mesh (see
-    lindhard_pair for the physics)"""
-    from .chiAB import DEGENERATE_TOL
-    o1 = _occupations(es1,temp)
-    o2 = _occupations(es2,temp)
-    fac = (o1[:,None] - o2[None,:]).astype(np.complex128) # (n,n)
-    dE = np.asarray(es1)[:,None] - np.asarray(es2)[None,:] # (n,n)
-    deg = np.abs(dE) < DEGENERATE_TOL # degenerate pairs
-    # derivative of the Fermi function, zero for the step of temp=0
-    fprime = -o1*(1.-o1)/temp if temp>0. else np.zeros(o1.shape)
-    fac[deg] = (1j*delta*np.broadcast_to(fprime[:,None],fac.shape))[deg]
-    dE[deg] = 0.
-    return fac,dE
-
-
-def pair_survivors(fac,delta):
-    """Return the boolean mask of the pairs that chiAB_matrix does not
-    skip, |fac| >= chiAB.PAIR_TOL*delta, the pairs whose contribution
-    |fac|/delta is not negligible at some frequency"""
-    from .chiAB import PAIR_TOL
-    return np.abs(fac) >= PAIR_TOL*delta
-
-
 def pair_plan(es1,es2,temp,delta,pair_pad=None):
     """Return (idx_ab, idx_ba, facs, dE), the gathered+padded list of
     (a,b) pairs that survive the occupation cutoff of chiAB_matrix.
@@ -126,10 +90,10 @@ def pair_plan(es1,es2,temp,delta,pair_pad=None):
     (TB is built from MB[j,b,a], hence the second index list). Padding
     entries carry facs=0, so they contribute exactly zero to the result
     while keeping every device-side shape constant."""
+    from .gridchi import lindhard_factors, contributing_pairs
     n = len(es1)
-    fac,dEab = _pair_factors(es1,es2,temp,delta) # (n,n) each
-    sel = pair_survivors(fac,delta) # the pairs the numba loop does not skip
-    idx = np.flatnonzero(sel.ravel()) # flat (a,b) indices
+    fac,dEab = lindhard_factors(es1,es2,temp,delta) # (n,n) each
+    idx = np.flatnonzero(contributing_pairs(fac,delta)) # flat (a,b) indices
     count = len(idx)
     if pair_pad is None: # quantize, so nearby k-points share a compilation
         pair_pad = int(np.ceil(max(count,1)/PAIR_PAD_QUANTUM)*PAIR_PAD_QUANTUM)
@@ -164,10 +128,13 @@ def _gathered_operator_tensors(ws1,ws2,Ais,Bjs,idx_ab,idx_ba):
 
 
 def _denominators(facs,dE,w,delta):
-    """fac/(dE - w + i*delta), and zero where fac is zero: a padding pair
-    (fac=0, dE=0) at w=0 and delta=0 would otherwise give 0/0, a NaN in
-    the whole response"""
-    return jnp.where(facs==0.,0.,facs/(dE - w + 1j*delta))
+    """fac/(dE - w + i*delta), gridchi.lindhard_terms on the device: at
+    delta=0 a degenerate pair (dE=0) gives its factor f' at w=0 and zero
+    at any other frequency. A pair of zero factor, the padding, gives
+    zero"""
+    static = jnp.logical_and(dE==0.,delta==0.)
+    zero = jnp.logical_or(facs==0.,jnp.logical_and(static,w!=0.))
+    return jnp.where(zero,0.,facs/jnp.where(static,1.,dE - w + 1j*delta))
 
 
 def _chi_from_tensors(TA,TB,facs,dE,energies,delta,cdt):
@@ -321,8 +288,8 @@ def chi_matrix_kmesh_gpu(h,q,nk,energies,Ais,Bjs,temp,delta,
     summed in double. chi_prec sets the precision of the matrix elements
     and of the GEMM; the eigendecompositions, the occupations, the energy
     denominators and the sum over the blocks stay in double"""
-    from .chiAB import PAIR_TOL
-    from .gridchi import mesh_bands, mesh_points, lindhard_factors
+    from .gridchi import (mesh_bands, mesh_points, lindhard_factors,
+            contributing_pairs)
     _,cdt = _chi_dtypes(chi_prec) # only the tensors and the GEMM are rounded
     energies = np.asarray(energies,dtype=np.float64)
     Ais = np.asarray(Ais)
@@ -340,7 +307,7 @@ def chi_matrix_kmesh_gpu(h,q,nk,energies,Ais,Bjs,temp,delta,
             E1 = occupations.energies(E1,temp)
             E2 = occupations.energies(E2,temp)
         fac,dE = lindhard_factors(E1,E2,temp,delta,fdeg) # (k,n,n)
-        idx = np.flatnonzero(np.abs(fac)>=PAIR_TOL*delta) # the pairs kept
+        idx = np.flatnonzero(contributing_pairs(fac,delta)) # the pairs kept
         if len(idx)==0: continue
         # the chunk padded to kc k-points, so that the jit sees one shape;
         # the padding k-points are zero and no pair indexes them

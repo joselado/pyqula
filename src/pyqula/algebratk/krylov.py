@@ -33,6 +33,7 @@ import warnings
 
 import numpy as np
 import scipy.linalg as dlg
+from .lapackeigh import lapack_eigh
 import scipy.sparse.linalg as slg
 from scipy.sparse import csc_matrix, identity
 
@@ -146,7 +147,7 @@ def get_selection_names(): return list(selections)
 def _dense(m,k,sel,sigma,v0=None):
     """Every state from the dense diagonalization, then the k wanted"""
     from .. import algebra
-    es,vs = dlg.eigh(algebra.todense(m))
+    es,vs = lapack_eigh(algebra.todense(m))
     return es,vs
 
 
@@ -328,7 +329,7 @@ def _leading_outside(op,L,n,dtype,score,stop,small,seed,bounded=None,
             Q = np.hstack([Q,V]) ; AQ = np.hstack([AQ,AV])
             V = _orthogonalize(AV,[L,Q])
         T = np.conjugate(np.conjugate(AQ.T)@Q).T # Q^dagger AQ, no copy of Q
-        th,S = dlg.eigh((T+np.conjugate(T.T))/2.)
+        th,S = lapack_eigh((T+np.conjugate(T.T))/2.)
         order = np.argsort(-score(th),kind="stable")
         th = th[order] ; S = S[:,order]
         X = Q@S
@@ -392,7 +393,7 @@ def _near_across(op,L,n,dtype,unwanted,big,seed):
             V = _orthogonalize(AV,[B,Q])
         if Q.shape[1]==0: break
         T = np.conjugate(np.conjugate(AQ.T)@Q).T # Q^dagger AQ
-        th,S = dlg.eigh((T+np.conjugate(T.T))/2.)
+        th,S = lapack_eigh((T+np.conjugate(T.T))/2.)
         X = Q@S
         res = np.linalg.norm(AQ@S-X*th[None,:],axis=0)
         out = (np.abs(th)>big)&unwanted(th)&(res<=across_residual*np.abs(th))
@@ -595,7 +596,7 @@ def _block_lock(op,L,n,dtype,score,residual,tol,target,rng,v0=None):
         # an invariant space, or the whole complement: with a basis as
         # large as the complement, _orth2 returns columns of rounding noise
         exact = V.shape[1]==0 or nq>=nout
-        th,S = dlg.eigh((T[:nq,:nq]+np.conjugate(T[:nq,:nq].T))/2.)
+        th,S = lapack_eigh((T[:nq,:nq]+np.conjugate(T[:nq,:nq].T))/2.)
         order = np.argsort(-score(th),kind="stable")
         th = th[order] ; S = S[:,order]
         a = target-len(th_locked) # pairs still wanted
@@ -683,7 +684,7 @@ def _block(m,k,sel,sigma,v0=None,lu=None,check=None):
     Q = dlg.qr(L,mode="economic")[0]
     MQ = m@Q
     H = np.conjugate(np.conjugate(MQ.T)@Q).T
-    es,S = dlg.eigh((H+np.conjugate(H.T))/2.)
+    es,S = lapack_eigh((H+np.conjugate(H.T))/2.)
     vs = Q@S
     _stats["block_residual"] = float(np.max(np.linalg.norm(MQ@S-vs*es[None,:],
         axis=0))) if len(es)>0 else 0.
@@ -962,7 +963,7 @@ def _chebyshev(m,k,sel,sigma,v0=None,eigh_prec=None):
                 Q = fill(filt(X,plan.coef,prec),X.shape[1])
                 HQ = m@Q
                 T = np.conjugate(Q.T)@HQ
-                es,S = dlg.eigh((T+np.conjugate(T.T))/2.)
+                es,S = lapack_eigh((T+np.conjugate(T.T))/2.)
                 X = Q@S
                 res = np.linalg.norm(HQ@S-X*es[None,:],axis=0)
                 pv = _cf.values(plan.coef,xhat(es))
@@ -1264,7 +1265,7 @@ def _real_vectors(m,es,vs,k,sel,sigma,scale):
     U,s,_ = np.linalg.svd(W,full_matrices=False)
     U = U[:,s>0.5]
     T = U.T@(m@U)
-    es,Y = dlg.eigh((T+T.T)/2.)
+    es,Y = lapack_eigh((T+T.T)/2.)
     return _select(es,U@Y,k,sel,sigma,scale)
 
 

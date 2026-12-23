@@ -32,13 +32,14 @@ def _written_map(e):
 
 def test_the_written_map_is_the_ldos_at_that_energy(tmp_path, monkeypatch):
     """Same energy, same delta, same klist.kmesh -- so this is an exact
-    identity, not a statistical one."""
+    identity, not a statistical one. The supercell is a sparse
+    Hamiltonian of 32 states, and its map holds every state too."""
     monkeypatch.chdir(tmp_path)
-    h = _h()
-    ref = np.array(h.get_ldos(e=E, delta=DELTA, mode="arpack", nk=NK,
-                              nrep=1, write=False)[2])
-    h.get_multildos(energies=np.array([E]), delta=DELTA, nrep=1, nk=NK)
-    assert np.max(np.abs(_written_map(E)-ref)) < 1e-10*np.max(np.abs(ref))
+    for (h, nk) in [(_h(), NK), (_h().get_supercell(4), 3)]:
+        ref = np.array(h.get_ldos(e=E, delta=DELTA, mode="arpack", nk=nk,
+                                  nrep=1, write=False)[2])
+        h.get_multildos(energies=np.array([E]), delta=DELTA, nrep=1, nk=nk)
+        assert np.max(np.abs(_written_map(E)-ref)) < 1e-10*np.max(np.abs(ref))
 
 
 def test_the_map_and_the_dos_agree_with_each_other(tmp_path, monkeypatch):

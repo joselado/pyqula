@@ -36,17 +36,32 @@ def test_ed_and_adaptive_dos_obey_the_sum_rule():
 def test_adaptive_dos_agrees_pointwise_with_exact_diagonalization():
     """Same system, same broadening, two independent integrators: the
     curves must coincide, not differ by a constant factor. Converged on
-    both sides (adaptive_dos turns nk into the number of subdivisions the
-    quadrature may use, limit=nk//30) they agree to machine precision, so
-    this also rules out the pi being hidden in a k-mesh discrepancy."""
+    both sides they agree to machine precision, so this also rules out the
+    pi being hidden in a k-mesh discrepancy."""
     h = geometry.chain().get_hamiltonian(has_spin=False)
     energies = np.linspace(-3., 3., 60)
     (_, ye) = h.get_dos(mode="ED", energies=energies, nk=2000, delta=5e-2,
                         write=False)
     (_, ya) = h.get_dos(mode="adaptive", energies=energies, delta=5e-2,
-                        error=1e-5, nk=3000)
+                        error=1e-5)
     ye, ya = np.array(ye), np.array(ya)
     assert np.linalg.norm(ya - ye)/np.linalg.norm(ye) < 1e-6
+
+
+def test_adaptive_dos_reaches_its_target_at_the_defaults():
+    """The DOS of the infinite chain at E + i delta is
+    -Im 1/(sqrt(z-2) sqrt(z+2))/pi, and the default broadening gives peaks
+    in k much narrower than the first intervals of the quadrature. An
+    operator whose DOS vanishes by symmetry, sz without magnetism,
+    converges too"""
+    h = geometry.chain().get_hamiltonian()
+    energies = np.array([-1.7, 0.5, 1.3])
+    (_, d) = h.get_dos(mode="adaptive", energies=energies)
+    z = energies + 1e-2j
+    exact = -np.imag(1./(np.sqrt(z-2.)*np.sqrt(z+2.)))/np.pi
+    assert np.max(np.abs(d - 2.*exact)) < 1e-6 # two spins
+    (_, ds) = h.get_dos(mode="adaptive", energies=energies, operator="sz")
+    assert np.max(np.abs(ds)) < 1e-10
 
 
 def _ewindow_dos(h, tmp_path, **kwargs):

@@ -5,7 +5,8 @@ from pyqula import specialgeometry
 from pyqula import geometry
 from pyqula.graphenetk import gsfe as gsfetk
 from pyqula.graphenetk.geometry import GrapheneGeometry
-from pyqula.graphenetk.relax import _layer_groups
+from pyqula.graphenetk.relax import (_layer_groups, build_topology,
+                                      energy_function)
 
 # GrapheneGeometry.relax() minimizes the sum of the interlayer GSFE
 # adhesion energy (graphenetk/gsfe.py) and intralayer elastic energy
@@ -84,3 +85,43 @@ def test_relax_amplitude_grows_as_twist_angle_shrinks():
         layer0 = _layer_groups(np.array(g0.r)[:, 2])[0]
         amplitudes.append(np.std(np.linalg.norm(u[layer0], axis=1)))
     assert amplitudes[0] < amplitudes[1] < amplitudes[2], amplitudes
+
+
+def _rigid_energy(g, layer_pairs=None):
+    """interlayer energy (meV) of the rigid lattice, the elastic one is 0"""
+    topo = build_topology(g, layer_pairs=layer_pairs)
+    return float(energy_function(topo)(np.zeros(2*len(g.r))))
+
+
+def test_interlayer_energy_follows_the_stacking_and_not_the_orientation():
+    """The energy per cell of a pair of aligned layers is the one of the
+    table, AA at the maximum and Bernal at the minimum, for any orientation
+    of the sample, any of the two Bernal shifts and any labeling of the two
+    sublattices of a layer. In the twisted double bilayer the two aligned
+    pairs are Bernal and turned by plus and minus half the twist angle"""
+    pm = gsfetk.stacking_phases_matrix()
+    e_aa = float(gsfetk.gsfe_of_registry(np.zeros(2), pm))
+    e_ab = float(gsfetk.gsfe_of_registry(np.array([1., 0.]), pm))
+    for l, e in (([0, 0], e_aa), ([0, 1], e_ab), ([0, 2], e_ab)):
+        g = specialgeometry.multilayer_graphene(l=l)
+        for angle in (0., 17., 30.):
+            assert abs(_rigid_energy(g.rotate(angle)) - e) < 1e-8, (l, angle)
+    m0 = 2
+    ncells = 3*m0**2 + 3*m0 + 1 # cells of one layer in the moire cell
+    g = specialgeometry.tdbg(m0)
+    for pair in ((0, 1), (2, 3)):
+        assert abs(_rigid_energy(g, [pair])/ncells - e_ab) < 1e-8, pair
+
+
+def test_relaxation_turns_with_the_sample():
+    """Relaxing a rotated twisted bilayer gives the rotated positions of
+    the relaxed one, and the fractional coordinates are those of the
+    relaxed positions"""
+    g = _bilayer(m0=4)
+    g0 = GrapheneGeometry(g).relax()
+    g1 = GrapheneGeometry(g.rotate(17.)).relax()
+    umax = np.max(np.abs(g0.r - g.r))
+    assert umax > 1e-4 # the lattice does relax
+    assert np.max(np.abs(g1.rotate(-17.).r - g0.r)) < 1e-3*umax
+    r = g0.frac_r[:, [0]]*g0.a1 + g0.frac_r[:, [1]]*g0.a2
+    assert np.max(np.abs((r - g0.r)[:, :2])) < 1e-10

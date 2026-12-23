@@ -1,6 +1,7 @@
 import numpy as np
 
 from ..geometry import Geometry
+from ..sculpt import drop_fractional, drop_supercell_record
 
 def sum_geometries(g1,g2):
     """Sum two geometries"""
@@ -18,13 +19,14 @@ def sum_geometries(g1,g2):
         if g1.primal_geometry is not None and g2.primal_geometry is not None:
             raise NotImplementedError("adding two geometries that both keep a "
                     "primal geometry is not implemented")
-        from ..sculpt import drop_supercell_record
         drop_supercell_record(g) # the sum is not a supercell of anything
+        drop_fractional(g) # the ones of g1 only
         return g
     elif type(g2)==np.ndarray: # array input
         g = g1.copy() # copy geometry
         g.r = g.r + g2 # shift all the positions
         g.r2xyz()
+        drop_fractional(g) # the ones before the shift
         return g
     else:
         raise TypeError("a geometry can only be added to another geometry or "

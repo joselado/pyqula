@@ -1,28 +1,15 @@
 from scipy.sparse import coo_matrix,bmat,csc_matrix
+from .algebra import issparse,todense
 import numpy as np
 from .check import require_spin
 
 
-# puts the matrix in spinor form
-def m2spin(matin,matin2=[]):
-  n=len(matin)
-  from numpy import array
-  if len(matin2)==0:
-    matin2=array([[0.0j for i in range(n)] for j in range(n)])
-  matout=array([[0.0j for i in range(2*n)] for j in range(2*n)])
-  for i in range(n):
-    for j in range(n):
-      matout[2*i,2*j]=matin[i,j].copy()
-      matout[2*i+1,2*j+1]=matin2[i,j].copy()
-  return matout
-
-
-
-
 def spinful(m,m2=None):
-  """ Return a spinful hamiltonian"""
-  if type(m)==type(np.matrix): return m2spin(m,matin2=m2)
-  else: return spinful_sparse(m,m2=m2)
+  """ Return a spinful hamiltonian, sparse for a sparse matrix and dense
+  for a dense one"""
+  out = spinful_sparse(m,m2=m2)
+  if issparse(m): return out
+  return todense(out)
 
 
 def spinful_sparse(m,m2=None):

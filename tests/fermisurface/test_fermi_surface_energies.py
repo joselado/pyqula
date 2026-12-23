@@ -39,6 +39,25 @@ def test_the_batched_operator_path_matches_the_green_function():
         assert np.allclose(d_eigen, d_full, atol=1e-10)
 
 
+def test_the_maps_of_a_supercell_are_the_folded_bands():
+    """A supercell of a clean crystal has at each k the bands of the
+    primitive cell at the n x n points that fold on it, here the two
+    analytic bands of graphene, so its map is their sum of Lorentzians at
+    every energy of the list, and not only at the ones near its middle"""
+    n, nk, delta = 4, 4, 0.1
+    energies = np.array([-2., 0., 2.])
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    out = h.get_supercell(n).get_multi_fermi_surface(energies=energies,
+            nk=nk, delta=delta, reciprocal=False, write=False)
+    ks = out[0, :2, :].T # reduced coordinates of the supercell
+    shifts = np.array([[i, j] for i in range(n) for j in range(n)])
+    p = 2*np.pi*(ks[:, None, :] + shifts[None, :, :])/n
+    e = np.abs(1 + np.exp(1j*p[:, :, 0]) + np.exp(-1j*p[:, :, 1]))
+    es = np.concatenate([e, -e], axis=1) # every band of the supercell
+    ref = np.sum(delta/((energies[:, None, None] - es)**2 + delta**2), axis=2)
+    assert np.allclose(out[:, 2, :], ref, rtol=1e-8)
+
+
 def test_non_hermitian_needs_the_green_function_mode():
     """'eigen' and 'lowest' diagonalize a Hermitian H(k), which a
     non-Hermitian Hamiltonian is not; they refuse it and name mode='full',

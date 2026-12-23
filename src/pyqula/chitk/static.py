@@ -68,6 +68,8 @@ def single_chargechi(h,i=0,j=0,temp=1e-7):
     if h.dimensionality!=0:
         raise ValueError("the static charge response is only implemented for "
                 "0d Hamiltonians")
+    from ..check import require_hermitian
+    require_hermitian(h,"the static charge response")
     hk = h.get_hk_gen() # get generator
     m = hk(0) # get Hamiltonian
     esh,ws = algebra.eigh(m) # diagonalize

@@ -124,6 +124,10 @@ with $N$ the number of states per unit cell. Half filling is 0.5. Use
 [Building a Hamiltonian](hamiltonian.md)). A level that `h.set_filling()` or
 a mean-field calculation left partly filled keeps its occupation, so a
 filling of 0.3 of 12 states gives back 0.3, also with `T=0`.
+After a mean-field calculation with `integration="triangle"` or `"qtci"` the
+states are counted with the triangles of the calculation, on its k-mesh, so
+this method gives back the filling you asked for. This k-mesh is then the
+default. With another `nk` the k-points are summed.
 
 For a Nambu Hamiltonian the spectrum is particle-hole symmetric, so half of
 it is always below zero. There the filling is computed from the electron
@@ -165,6 +169,12 @@ expectation value is `np.trace(dm.T@A)`, not `np.trace(dm@A)`. The two are
 the same for a real operator (the density, $\sigma_x$, $\sigma_z$) and
 differ by a sign for a purely imaginary one ($\sigma_y$, the valley
 operator, a current). It is simpler to use `h.get_vev(operator)`.
+
+After a mean-field calculation with `integration="triangle"` or `"qtci"`, the
+density matrix on the k-mesh of the calculation is integrated over its
+triangles. Its trace, divided by the number of states, is the filling
+you asked for. This k-mesh is then the default. With another `nk` it is the
+sum over the k-points.
 
 ## h.get_ipr()
 Return the inverse participation ratio of every eigenstate,
@@ -356,7 +366,9 @@ Arguments
 - t: the prefactor $t$ of the formula above, a number or a function of the
   position. On the honeycomb lattice the imaginary second-neighbor hopping
   is $t\sqrt3/2$, so a model with an imaginary hopping $t'$ takes
-  $t=2t'/\sqrt3$
+  $t=2t'/\sqrt3$. A function is read at the middle of each bond, with the
+  positions of the unit cell. A bond that leaves the cell is read once, on
+  the side of the next cell
 
 ## h.add_modified_haldane() / h.add_antihaldane()
 The same hopping as `h.add_haldane()`, but with an extra sign $\tau_i$
@@ -498,7 +510,8 @@ the two valleys.
 
 Arguments
 
-- sr: function of the position that gives the local strain
+- sr: function of the position that gives the local strain. It is read at the
+  middle of each bond, as in `h.add_haldane()`
 
 Optional arguments
 
@@ -694,11 +707,13 @@ Optional arguments
   linear response, $J_{ij}\propto\chi_{ij}(\omega=0)$, which is faster for
   many separations
 - for `mode="pm"`: `ri`, `rj` the positions of the two impurities
-  (required), `nk=10`, `dj=1e-1` the strength of the local exchange fields
-- for `mode="LR"`: `R=[0,0,0]` the lattice vector between the two cells,
-  `ii=0`, `jj=0` the sites in them, `nk=100`, `T=0.05` the temperature of
-  the electrons. The coupling decays beyond about $v_F/(\pi T)$, and the
-  sum over the mesh converges when `nk` is a few times $v_F/T$
+  (required), each on a site of the unit cell of `h`, `nk=10`, `dj=1e-1` the
+  strength of the local exchange fields. Take a supercell for two sites
+  further apart than the unit cell
+- for `mode="LR"`: `ii=0` the site in the cell at the lattice vector
+  `R=[0,0,0]`, `jj=0` the site in the cell at the origin, `nk=100`, `T=0.05`
+  the temperature of the electrons. The coupling decays beyond about
+  $v_F/(\pi T)$, and the sum over the mesh converges when `nk` is a few times $v_F/T$
 
 `rkky.rkky_map(h,n=...)` computes it for many separations. On a bipartite
 lattice at half filling it is ferromagnetic between sites of the same
@@ -749,6 +764,10 @@ Optional arguments:
 - mode="diagonalization": `"diagonalization"` or `"KPM"`, with the options of
   `h.get_ldos()` in that mode
 - operator=None: operator the LDOS is projected on
+- num_bands=None: for a very large sparse system, compute only about this
+  many states per k-point, the ones closest to the middle of `energies`.
+  The Lorentzian tails of the states more than 10 `delta` away can be
+  missing, as in `h.get_multi_fermi_surface()`
 - projection="TB": `"TB"` or `"atomic"`
 - verbose=True: with `False` nothing is printed
 
@@ -778,7 +797,8 @@ Optional arguments:
   limit at any `delta`, for a density that `h` conserves (see
   [Charge response and RKKY](charge-response.md))
 
-Returns energies and the response function
+Returns energies and the response function. A non-Hermitian Hamiltonian
+raises `NotImplementedError`.
 
 ## h.get_kpm_chi()
 Compute the response function $\chi_{AB}(\mathbf q,\omega)$ of the total
@@ -805,7 +825,7 @@ Optional arguments:
 - return_error=False: also return the statistical error
 
 Returns `(energies,chi)`, with `chi` complex of shape `(nw,)`. Nambu
-Hamiltonians raise `NotImplementedError`.
+and non-Hermitian Hamiltonians raise `NotImplementedError`.
 
 ## h.get_spinchi_ladder()
 Compute the transverse spin susceptibility $\chi_{+-}(\mathbf q,\omega)$,
@@ -1138,15 +1158,18 @@ excitons below the band gap are the peaks of optical absorption. See
 Optional arguments:
 
 - V=None: the electron-hole interaction. `None` uses `h.V`, the one of the
-  mean-field calculation. Otherwise a dictionary `{(n1,n2,n3): matrix}`, or
-  a matrix for an onsite interaction; `bsetk.interaction.density_interaction`
-  builds one from `U`, `V1`, `V2`, `V3`, `Vr`
+  mean-field calculation, and refuses a mean field with an exchange `J1`,
+  which is not a density-density interaction. Otherwise a dictionary
+  `{(n1,n2,n3): matrix}`, or a matrix for an onsite interaction;
+  `bsetk.interaction.density_interaction` builds one from `U`, `V1`, `V2`,
+  `V3`, `Vr`
 - Q=None: total momentum $\mathbf Q$ of the exciton, by default zero
 - nk=10: k-points per direction
 - nv=None, nc=None: only the `nv` highest valence and `nc` lowest
   conduction bands; `None` takes all
 - kernel="full": `"full"`, `"direct"` (only the attraction), `"exchange"`
-  (only the exchange, which is the RPA) or `"none"` (free transitions)
+  (only the exchange, which is the RPA) or `"none"` (free transitions, for
+  any mean field)
 - tda=False: Tamm-Dancoff approximation, keeping only the resonant block
 - max_memory=2.0: stop, with an error, if the matrix needs more than this
   many GB
@@ -1338,6 +1361,11 @@ Optional arguments:
 - delta=1e-2: broadening
 - nk: k-points per direction, by default $6/\delta$
 - operator, primal_mesh: as in `h.get_fermi_surface()`
+- numw=None: compute only about this many states per k-point, the ones
+  closest to the middle of `energies`, for a very large sparse system
+  without an operator. The Lorentzian tails of the states more than 10
+  `delta` away can be missing: up to 6% of the weight for a flat density of
+  states, and more in a gap or at a Dirac point
 
 ## h.get_surface_kdos()
 Compute the spectral function at the surface and in the bulk of a
@@ -1393,8 +1421,6 @@ Optional arguments:
   `{"position"|"index": ..., "onsite": v}` or
   `{"position"|"index": ..., "vacancy": True}`
 - energies=0.0, delta, nk: as above
-- num_waves=20: initial number of eigenstates near each energy; it is
-  increased automatically when needed, so a small value only costs time
 - write=True, output_folder="QPI_IMPURITY": also write the maps to files
 
 ## h.get_spin_splitting_density()

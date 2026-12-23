@@ -11,6 +11,19 @@ def ldos_diagonalization(m,e=0.0,**kwargs):
 
 
 
+def ldos_green(m,e=0.0,delta=0.01,operator=None,k=None):
+  """ldos_diagonalization of a Hermitian m from one inversion, which costs
+  a fraction of the eigenvectors. The sum over states of |u_n><u_n| times
+  their Lorentzians is rho = i(G - G^dagger)/(2 pi), with
+  G = (e + i delta - m)^-1, and the LDOS is Re diag(O rho). The operator O
+  has to be linear and to act on the columns of a matrix"""
+  m = algebra.todense(m)
+  g = algebra.inv((e+1j*delta)*np.identity(m.shape[0]) - m)
+  if operator is None: return -np.diag(g).imag/np.pi
+  rho = 1j*(g - np.conjugate(g).T)/(2.*np.pi)
+  return np.diag(np.asarray(operator(rho,k=k))).real
+
+
 def ldos_waves(intra,es = [0.0],delta=0.01,operator=None,
         k=None,delta_discard=None,**kwargs):
   """Calculate the DOS in a set of energies by full diagonalization"""

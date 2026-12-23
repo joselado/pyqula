@@ -142,11 +142,34 @@ def right_handed_twisted_cell(g):
   return g
 
 
+def sixty_degree_layer_cell(g):
+  """The unit cell of the hexagonal layer g with its two lattice vectors at
+  60 degrees and a1 x a2 along -z, the pair that the commensurate supercell
+  of the twisted multilayers is written for (see twisted_layer_cell).
+  Unlike twisted_layer_cell it does not rotate the layer. A layer whose
+  lattice vectors do not have equal length and 60 or 120 degrees between
+  them is refused, up to the rounding of vectors read from a file"""
+  l1,l2 = np.linalg.norm(g.a1),np.linalg.norm(g.a2)
+  cos = g.a1.dot(g.a2)/(l1*l2)
+  if abs(l1/l2-1.)>1e-3 or abs(abs(cos)-0.5)>1e-3:
+      raise ValueError("a twisted multilayer needs hexagonal layers, with "
+              "lattice vectors of equal length at 60 or 120 degrees, and "
+              "this layer has lengths "+str(np.round(l1,6))+" and "
+              +str(np.round(l2,6))+" at "
+              +str(np.round(np.degrees(np.arccos(cos)),4))+" degrees")
+  # first a right-handed pair at 120 degrees, as rows on a1 and a2
+  m = np.identity(3,dtype=int)
+  if cos>0.: m[0] = m[0] - m[1] # a1 - a2 is at 120 degrees from a2
+  if np.cross(g.a1,g.a2)[2]<0.: m[[0,1]] = m[[1,0]] # left-handed
+  m[0] = -m[0] # and then the pair at 60 degrees
+  return geometry.non_orthogonal_supercell(g,m=m)
+
+
 def twisted_supercell(g,m0=3,r=1):
   """Return the supercell for a twisted system"""
   g = g.copy() # the geometry of the caller keeps its sublattice
   g.has_sublattice = False # no sublattice
-  g = geometry.non_orthogonal_supercell(g,m=[[-1,0,0],[0,1,0],[0,0,1]])
+  g = sixty_degree_layer_cell(g)
   theta = np.arccos((3.*m0**2+3*m0*r+r**2/2.)/(3.*m0**2+3*m0*r+r**2))
   print("Theta",theta*180.0/np.pi)
   nsuper = [[m0,m0+r,0],[-m0-r,2*m0+r,0],[0,0,1]]
@@ -316,6 +339,7 @@ def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
     go.r = np.array(rs)
     if g.has_sublattice: go.sublattice = np.array(ss)
     go.r2xyz()
+    sculpt.drop_fractional(go) # the ones of a single layer
     go.center()
     go = sculpt.rotate_a2b(go,go.a1,np.array([1.,0.,0.]))
     return go
@@ -354,11 +378,7 @@ def twisted_multimultilayer(m0=3,
     for i in rot:
       gi = geometry.honeycomb_lattice() # default is honeycomb
       g.append(gi) # store geometry
-  g0 = [] # empt list
-  for gi in g:
-      gi = geometry.non_orthogonal_supercell(gi,m=[[-1,0,0],[0,1,0],[0,0,1]])
-      g0.append(gi) # store
-  g = g0 # overwrite
+  g = [sixty_degree_layer_cell(gi) for gi in g]
   # define the rotation angle
   theta = np.arccos((3.*m0**2+3*m0*r+r**2/2.)/(3.*m0**2+3*m0*r+r**2))
   print("Theta",theta*180.0/np.pi)
@@ -388,7 +408,9 @@ def twisted_multimultilayer(m0=3,
   # taken from an unrotated supercell
   g.a1,g.a2,g.a3 = gcell.a1.copy(),gcell.a2.copy(),gcell.a3.copy()
   g.r = np.concatenate([gi.r for gi in gs]).copy() # all the positions
-  g.sublattice = np.concatenate([gi.sublattice for gi in gs]).copy() # all the positions
+  g.has_sublattice = all([gi.has_sublattice for gi in gs]) # in every layer
+  if g.has_sublattice:
+    g.sublattice = np.concatenate([gi.sublattice for gi in gs]).copy()
   g.r2xyz() # update
   g.real2fractional() # update fractional coordinates 
   g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])) # rotate

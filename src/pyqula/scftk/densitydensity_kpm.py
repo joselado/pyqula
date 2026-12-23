@@ -136,10 +136,9 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     # density matrix and the mean field (scftk/sparsemeanfield.py), so that
     # no n x n matrix is ever built; a dense one through the dense ones
     sparse = h0.is_sparse
+    from . import sparsemeanfield
     if sparse:
-        from . import sparsemeanfield
         from scipy.sparse import csr_matrix
-        from ..kpmtk.densitymatrix_kpm import _dm_kpm_sparse
         v = {d: csr_matrix(m) for (d, m) in v.items()}
     h1 = h0.copy()
     h1.nk = nk
@@ -162,14 +161,16 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     if sparse: mf = sparsemeanfield.as_sparse(mf) # the loop stays sparse
     fs.rmfile(stop_file)
     hop0 = hamiltonian2dict(h1)
-    if sparse: # the density-matrix entries the mean field reads, once
-        norb = h1.intra.shape[0]
-        needed = sparsemeanfield.needed_entries(v,norb,has_eh=h0.has_eh,
-                onsite_blocks=project_dm is not None)
+    # the density-matrix entries the mean field reads, once
+    norb = h1.intra.shape[0]
+    needed = sparsemeanfield.needed_entries(v,norb,has_eh=h0.has_eh,
+            onsite_blocks=project_dm is not None)
+    if sparse:
+        from ..kpmtk.densitymatrix_kpm import get_dm_kpm_sparse
         def get_dm(h, trace=False, slope=False):
             if backend is not None: # no trace: its Fermi level is exact
                 out = backend.dm(h, needed)
-            else: out = _dm_kpm_sparse(h, needed, nk=nk, scale=scale,
+            else: out = get_dm_kpm_sparse(h, needed, nk=nk, scale=scale,
                     npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
                     trace=trace, radius=kpm_radius, slope=slope)
             dms = out[:2] if slope else ((out[0],) if trace else (out,))
@@ -183,12 +184,15 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
                     compute_anomalous=compute_anomalous,
                     compute_normal=compute_normal)
     else:
-        from ..kpmtk.densitymatrix_kpm import _dm_kpm
+        from ..kpmtk.densitymatrix_kpm import _dm_kpm_from_needed
         def get_dm(h, trace=False, slope=False):
-            return _dm_kpm(h, v, nk=nk, scale=scale, npol=npol, ne=ne,
-                    cores=cores, T=T, kpm_prec=kpm_prec, trace=trace,
-                    radius=kpm_radius, onsite_blocks=project_dm is not None,
-                    slope=slope)
+            out = _dm_kpm_from_needed(h, needed, nk=nk, scale=scale,
+                    npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
+                    trace=trace, radius=kpm_radius, slope=slope)
+            for dm in (out[:2] if slope else ((out[0],) if trace else (out,))):
+                for d in v: # every one
+                    if d not in dm: dm[d] = np.zeros((norb,norb),dtype=np.complex128)
+            return out
         def mf_from_dm(dm):
             return get_mf(v, dm, compute_cross=compute_cross,
                     compute_dd=compute_dd, has_eh=h0.has_eh,
@@ -629,7 +633,7 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
     # (chitk.channelchi.holds_number)
     h.holds_filling = None if np.ndim(filling)>0 else (mu is None)
     from .superscf import record_loop_state
-    record_loop_state(h) # a condensate or not, an energy cut or not
+    record_loop_state(h,scf.tol) # a condensate or not, an energy cut or not
     if mu is None and backend is None and not h.has_eh: # the filling the
         # loop held, read back by the readouts (temperaturetk.occupations)
         h.filling,h.filling_nk = filling,h.nk

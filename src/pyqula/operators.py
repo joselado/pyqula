@@ -745,13 +745,12 @@ def get_dn(self):
 
 
 def get_potential(self,**kwargs):
-    """Return the operator associated to a potential"""
-    h = self.copy()
-    h.clean() # clean the Hamiltonian
+    """The operator of a commensurate potential, its value at the position
+    of the site on every spin and electron-hole component, as
+    h.get_operator(V) gives for a Potential V"""
     from . import potentials
-    f = potentials.commensurate_potential(h.geometry,amplitude=1.0,**kwargs)
-    h.add_onsite(f)
-    return Operator(h.intra) # return the operator
+    return self.get_operator(potentials.commensurate_potential(self.geometry,
+            amplitude=1.0,**kwargs))
 
 
 

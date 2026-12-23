@@ -2,6 +2,7 @@ import numpy as np
 from ..green import green_renormalization
 from ..greentk.rg import green_renormalization_jit_batch
 from ..algebra import dagger
+from .. import algebra
 
 
 def get_selfenergy(self,energy,lead=0,delta=None,pristine=False,numba=None):
@@ -217,7 +218,7 @@ def get_selfenergy_batch(self,energies,lead=0,delta=None,pristine=False):
    else:
        raise ValueError("a junction has two leads, so lead must be 0 or 1")
    ggg,gr = green_renormalization_jit_batch(intra,inter,energies,delta=deltal)
-   cou = np.array(cou) # dense, for the batched matmul below
+   cou = np.asarray(algebra.todense(cou)) # dense, for the batched matmul
    return cou@gr@dagger(cou) # selfenergy at every energy, batched matmul
 
 

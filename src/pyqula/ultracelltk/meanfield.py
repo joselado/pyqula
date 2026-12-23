@@ -77,7 +77,7 @@ charge error.
 """
 
 import numpy as np
-from scipy.linalg import eigh
+from ..algebratk.lapackeigh import lapack_eigh as eigh
 from scipy.sparse import csr_matrix
 from numba import jit, prange
 
@@ -467,7 +467,11 @@ class SparseBackend():
         return self.entries(needed),fermi
     def fermi(self,states,filling):
         """The Fermi level of the states at filling, by which their
-        eigenvalues are then shifted; the frozen states must lie below it"""
+        eigenvalues are then shifted; the frozen states must lie below it.
+        The charge is not rounded to whole states, so a level can be filled
+        in part, and each multiplet at the Fermi level gets one energy, so
+        that its states share the occupation, as in
+        densitymatrix.full_dm_accumulate_sparse_with_fermi"""
         if states.has_eh:
             raise NotImplementedError("a Nambu Hamiltonian is not shifted "
                     "rigidly by a chemical potential (-mu on the electrons, "
@@ -475,8 +479,17 @@ class SparseBackend():
                     "after the search; shift it first, with "
                     "superscf.BdGFermiLevel or h.shift_fermi(-mu), and call "
                     "dm(h)")
-        fermi = fermi_level(states.eigenvalues(),states.n,filling,
-                T=self.delta,nfrozen=states.nfrozen)
+        from ..densitymatrix import group_degenerate_levels
+        def search():
+            return fermi_level(states.eigenvalues(),states.n,filling,
+                    T=self.delta,nfrozen=states.nfrozen,fractional=True)
+        fermi = search()
+        es = np.concatenate(states.es)
+        grouped = group_degenerate_levels(es,fermi-states.shift,self.delta)
+        if not np.array_equal(grouped,es):
+            ends = np.cumsum([len(e) for e in states.es])[:-1]
+            states.es = np.split(grouped,ends) # still sorted at each kpoint
+            fermi = search() # the level that holds the charge with these
         states.shift = -fermi # the eigenvalues of the shifted h
         require_frozen_below(states.frozen_eigenvalues(),self.delta,
                 states.basis.emin,"the Fermi level of filling="
@@ -628,7 +641,7 @@ def require_frozen_below(efk,delta,emin,what):
             "ultracell with a lower emin")
 
 
-def fermi_level(esk,n,filling,T=0.,nfrozen=0):
+def fermi_level(esk,n,filling,T=0.,nfrozen=0,fractional=False):
     """Fermi level that holds filling, a fraction of all the n states of
     the supercell per kpoint, from the ultracell eigenvalues esk, one array
     per kpoint, and the number nfrozen of frozen states on the whole mesh.
@@ -636,17 +649,21 @@ def fermi_level(esk,n,filling,T=0.,nfrozen=0):
     filling must leave the Fermi level below the highest kept state; the
     frozen states below emin count as full, so the filling must need more
     states than them. Both are padded, the frozen ones below every kept
-    state and the dropped ones above, for the search"""
+    state and the dropped ones above, for the search. fractional=True
+    holds the charge of the filling itself, as the normal mean-field loops
+    do, and False rounds it to whole states, as the Fermi level of a Nambu
+    Hamiltonian does (spectrum.get_fermi_energy_T)"""
     from ..spectrum import get_fermi_energy_T
     kept = sum(len(e) for e in esk)
     total = n*len(esk)
-    ntarget = int(round(total*filling))
-    if ntarget>=kept+nfrozen and kept+nfrozen<total: # states above needed
+    ntarget = total*filling if fractional else int(round(total*filling))
+    tol = 1e-9*total # the rounding of total*filling
+    if ntarget>=kept+nfrozen-tol and kept+nfrozen<total: # states above needed
         raise ValueError("filling="+str(filling)+" needs "+str(ntarget)
                 +" occupied states, and the ultracell keeps "+str(kept)
                 +" and freezes "+str(nfrozen)+" below them on this mesh; "
                 "build it with a larger emax")
-    if nfrozen>0 and ntarget<=nfrozen: # the frozen states hold too much
+    if nfrozen>0 and ntarget<=nfrozen+tol: # the frozen states hold too much
         raise ValueError("filling="+str(filling)+" needs "+str(ntarget)
                 +" occupied states, and the ultracell freezes "+str(nfrozen)
                 +" full states below emin on this mesh; build it with a "
@@ -657,4 +674,4 @@ def fermi_level(esk,n,filling,T=0.,nfrozen=0):
     bottom = min(np.min(e) for e in kept_es) - 100.
     es = np.concatenate(esk + [np.full(nfrozen,bottom),
         np.full(total-kept-nfrozen,top)])
-    return get_fermi_energy_T(es,filling,T=T)
+    return get_fermi_energy_T(es,filling,T=T,fractional=fractional)

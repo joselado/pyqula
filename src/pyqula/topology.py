@@ -15,6 +15,7 @@ from . import inout
 from . import timing
 from . import algebra
 from . import parallel
+from .check import require_hermitian
 from numba import jit
 
 
@@ -88,6 +89,7 @@ def berry_phase(h,nk=20,kpath=None,write=None):
     King-Smith-Vanderbilt evaluation on closed k-loops (six digits).
     """
     write = filewrite.resolve(write,True) # the call, else the global switch
+    require_hermitian(h,"the Berry phase")
     if h.dimensionality==0:
         raise ValueError("a 0-dimensional Hamiltonian has no Brillouin "
           +"zone, so it has no Berry phase")
@@ -317,6 +319,7 @@ def berry_curvature(h,k,dk=0.01,window=None,max_waves=None):
   if h.dimensionality != 2: # only for 2d
     raise ValueError("the Berry curvature is only defined for 2d Hamiltonians")
   k = np.array([k[0],k[1]])
+  require_hermitian(h,"the Wilson-loop curvature (mode='Wilson')")
   (dk1,dk2) = plaquette_sides(dk) # one number, or one per direction
   dx = np.array([dk1,0.])
   dy = np.array([0.,dk2])
@@ -709,6 +712,7 @@ def wannier_centers(h,nk=30,nt=100,nocc=None,full=False,loop=0,pump=1,
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .topologytk.qgt import _check_gauge,_orbital_fractions
     _check_gauge(gauge)
+    require_hermitian(h,"the Wannier-center flow")
     dim = h.dimensionality
     if dim not in (2,3):
         raise ValueError("the Wannier-center flow needs a two- or "
@@ -1190,10 +1194,6 @@ def Omega_rmap(h,nrep=5,k=[0.,0.,0.],operator=None,nk=None,write=None,**kwargs):
   if nk is None: # kpoint given
     out = berry_green_rmap_kpoint(h,k=k,operator=operator,**kwargs) 
   else: # kpoint not given
-    if operator is not None: 
-        from . import gauge
-        operator = gauge.Operator2canonical_gauge(h,operator)
-        print("Fixing the gauge in the operator")
     ks = klist.kmesh(h.dimensionality,nk=nk) # kpoints
     def f(ki):
         print("kpoint",ki)

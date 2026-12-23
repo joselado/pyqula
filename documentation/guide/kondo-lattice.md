@@ -471,7 +471,9 @@ The keywords are:
 
 A Zeeman field, a supercell and a hopping between the moments are all
 included, because the response is built from the bands of the full
-Hamiltonian. See `examples/kondolattice/moment_spinchi/main.py` for a
+Hamiltonian. To build a supercell, take the one of the conduction electrons,
+`KondoLatticeHamiltonian(hc.get_supercell(2))`, and run the mean field on it.
+See `examples/kondolattice/moment_spinchi/main.py` for a
 runnable script.
 
 ### Chern number of the magnon of the moments

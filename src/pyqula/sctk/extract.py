@@ -37,9 +37,15 @@ def extract_normal_dict(dd):
 
 
 def get_anomalous_hamiltonian(self):
-    """Return anomalous part of a Hamiltonian"""
-    h0 = self.copy() ; h0.remove_nambu() ; h0.setup_nambu_spinor()
-    h = self - h0
+    """Return the anomalous part of a Hamiltonian, its electron-hole blocks
+    with the electron-electron and hole-hole ones set to zero. The blocks
+    are read from the matrices: the hole block of a slice at fixed
+    transverse momentum k comes from the electron block at -k, so it
+    cannot be rebuilt from the electron block of the slice itself."""
+    require_nambu(self,"the anomalous part")
+    h = self.copy()
+    dd = extract_anomalous_dict(self.get_multihopping().get_dict())
+    h.set_multihopping(MultiHopping(dd))
     return h
 
 
@@ -173,7 +179,7 @@ def extract_pairing_kmap(h,write=None,i=None,j=None,mode="all",**kwargs):
     """Extract the pairing in reciprocal space"""
     write = filewrite.resolve(write,False) # the call, else the global switch
     require_nambu(h,"the pairing k-map")
-    h = get_anomalous_hamiltonian(h)
+    h = get_anomalous_hamiltonian(h).get_dense() # the trace needs it dense
     if j is None: j = i # same site is the default
     if mode=="all": pass # do nothing 
     elif mode=="singlet": h = extract_singlet_hamiltonian(h) # singlet
@@ -203,7 +209,7 @@ def extract_pairing_kmap(h,write=None,i=None,j=None,mode="all",**kwargs):
 
 def extract_absolute_pairing(h,mode="singlet",**kwargs):
     """Extract the absolute value of the SC order in the BZ"""
-    h = get_anomalous_hamiltonian(h)
+    h = get_anomalous_hamiltonian(h).get_dense() # the trace needs it dense
     if mode=="all" or mode=="both": pass # do nothing 
     elif mode=="singlet": h = extract_singlet_hamiltonian(h) # singlet
     elif mode=="triplet": h = extract_triplet_hamiltonian(h) # triplet
@@ -223,7 +229,7 @@ def extract_absolute_pairing(h,mode="singlet",**kwargs):
 
 def extract_absolute_spatial_pairing(h,mode="singlet",**kwargs):
     """Extract the absolute value of the SC order in the BZ"""
-    h = get_anomalous_hamiltonian(h) # overwrite Hamiltonian
+    h = get_anomalous_hamiltonian(h).get_dense() # overwrite Hamiltonian
     if mode=="all" or mode=="both": pass # do nothing
     elif mode=="singlet": h = extract_singlet_hamiltonian(h) # singlet
     elif mode=="triplet": h = extract_triplet_hamiltonian(h) # triplet

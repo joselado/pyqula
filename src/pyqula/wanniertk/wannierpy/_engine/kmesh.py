@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 NSUPCELL = 5
 EPS5 = 1.0e-5
@@ -81,24 +82,24 @@ def _find_shells(dist_from_k0: np.ndarray, search_shells: int, kmesh_tol: float)
     return dnn, multi
 
 
-def _shell_bvectors(vkpp_all: np.ndarray, kpt_cart: np.ndarray, nkp: int, shell_dist: float,
+def _shell_bvectors(vkpp_all: np.ndarray, kpt_cart: np.ndarray, shell_dist: float,
                      multi: int, kmesh_tol: float):
-    """b-vectors (and their (translation, k-point) origin) for k-point
-    ``nkp`` in a shell at distance ``shell_dist`` with multiplicity
+    """(translation, k-point) origin of the b-vectors of the first k-point
+    in a shell at distance ``shell_dist`` with multiplicity
     ``multi``, in the same (translation ascending, k-point ascending) scan
     order as the Fortran routine's early-exit search -- see module notes:
     given the periodicity of a regular mesh, an unrestricted band search
     finds exactly ``multi`` matches, so no early exit is needed for
     correctness, only for the *order* in which they're returned.
     """
-    dist = np.linalg.norm(vkpp_all - kpt_cart[nkp], axis=-1)  # (Ntrans, num_kpts)
+    dist = np.linalg.norm(vkpp_all - kpt_cart[0], axis=-1)  # (Ntrans, num_kpts)
     lo, hi = shell_dist * (1.0 - kmesh_tol), shell_dist * (1.0 + kmesh_tol)
     mask = (dist >= lo) & (dist <= hi)
     matches = np.argwhere(mask)  # row-major: translation ascending, then k-point ascending
     if matches.shape[0] != multi:
         raise ValueError(
             f"kmesh_get: expected {multi} neighbours in shell at distance {shell_dist} "
-            f"for k-point {nkp}, found {matches.shape[0]} (kmesh_tol may be too tight/loose "
+            f"for the first k-point, found {matches.shape[0]} (kmesh_tol may be too tight/loose "
             "or the k-mesh is not a regular periodic grid)"
         )
     return matches  # (multi, 2): columns are (translation index, k-point index)
@@ -135,7 +136,7 @@ def _shells_fixed(shell_list_1indexed: list[int], dnn: np.ndarray, multi: np.nda
     chosen_shells = [s - 1 for s in shell_list_1indexed]  # to 0-indexed
     bvectors_by_shell = [
         np.array([vkpp_all[t, k2] - kpt_cart[0] for t, k2 in
-                   _shell_bvectors(vkpp_all, kpt_cart, 0, dnn[s], multi[s], kmesh_tol)])
+                   _shell_bvectors(vkpp_all, kpt_cart, dnn[s], multi[s], kmesh_tol)])
         for s in chosen_shells
     ]
     bweight, singv = _solve_shell_weights(bvectors_by_shell, singv_eps=EPS7)
@@ -144,6 +145,31 @@ def _shells_fixed(shell_list_1indexed: list[int], dnn: np.ndarray, multi: np.nda
     if not skip_b1_tests and not _b1_satisfied(bvectors_by_shell, bweight, kmesh_tol):
         raise ValueError("kmesh_get: kmesh_shell_fixed: B1 condition not satisfied for the given shell_list")
     return chosen_shells, bweight
+
+
+def _neighbours(kpt_frac: np.ndarray, recip_lattice: np.ndarray, bfrac: np.ndarray, tol: float):
+    """Index k2 of the mesh point and reciprocal-lattice translation G with
+    ``k + b = k2 + G``, for every k-point (rows of ``kpt_frac``) and every
+    shift (rows of ``bfrac``), all in fractional coordinates. The shifts of a
+    regular mesh are the same for every k-point, so ``k + b`` is found with
+    one lookup in a periodic tree of the mesh. ``tol`` is the largest
+    (cartesian) distance between ``k + b`` and ``k2 + G``. Returns arrays of
+    shape (num_kpts, nntot) and (num_kpts, nntot, 3)."""
+    def wrap(x):
+        return np.mod(np.mod(x, 1.0), 1.0)  # in [0, 1): -1e-17 % 1 is 1
+
+    target = kpt_frac[:, None, :] + bfrac[None, :, :]
+    tree = cKDTree(wrap(kpt_frac), boxsize=1.0)
+    k2 = tree.query(wrap(target).reshape(-1, 3))[1].reshape(target.shape[:2])
+    diff = target - kpt_frac[k2]
+    G = np.rint(diff)
+    miss = np.max(np.linalg.norm((diff - G) @ recip_lattice, axis=-1))
+    if miss > tol:
+        raise ValueError(
+            "kmesh_get: the k-mesh is not a regular periodic grid, a neighbour k+b "
+            f"of a k-point is at a distance {miss} from the closest mesh point"
+        )
+    return k2, G.astype(np.int64)
 
 
 def _b1_satisfied(bvectors_by_shell: list[np.ndarray], bweight: np.ndarray, kmesh_tol: float) -> bool:
@@ -164,7 +190,7 @@ def _choose_shells(dnn: np.ndarray, multi: np.ndarray, vkpp_all: np.ndarray, kpt
     for shell in range(search_shells):
         if multi[shell] == 0:
             continue
-        matches = _shell_bvectors(vkpp_all, kpt_cart, 0, dnn[shell], multi[shell], kmesh_tol)
+        matches = _shell_bvectors(vkpp_all, kpt_cart, dnn[shell], multi[shell], kmesh_tol)
         bvecs = np.array([
             vkpp_all[t, k2] - kpt_cart[0] for t, k2 in matches
         ])
@@ -245,26 +271,19 @@ def kmesh_get(
     else:
         chosen_shells, bweight = _choose_shells(dnn, multi, vkpp_all, kpt_cart, search_shells, kmesh_tol)
 
-    nntot = int(sum(multi[s] for s in chosen_shells))
-    nnlist = np.zeros((num_kpts, nntot), dtype=np.int64)
-    nncell = np.zeros((3, num_kpts, nntot), dtype=np.int64)
-    bk = np.zeros((3, nntot, num_kpts))
-    wb = np.zeros(nntot)
-
-    nnx = 0
-    for s, shell in enumerate(chosen_shells):
-        for _ in range(multi[shell]):
-            wb[nnx] = bweight[s]
-            nnx += 1
-    for nkp in range(num_kpts):
-        nnx = 0
-        for s, shell in enumerate(chosen_shells):
-            matches = _shell_bvectors(vkpp_all, kpt_cart, nkp, dnn[shell], multi[shell], kmesh_tol)
-            for t, k2 in matches:
-                nnlist[nkp, nnx] = k2 + 1
-                nncell[:, nkp, nnx] = lmn_sorted[t]
-                bk[:, nnx, nkp] = vkpp_all[t, k2] - kpt_cart[nkp]
-                nnx += 1
+    # the shifts b of the first k-point, which are those of every k-point
+    matches = np.concatenate([
+        _shell_bvectors(vkpp_all, kpt_cart, dnn[s], multi[s], kmesh_tol) for s in chosen_shells
+    ])
+    t, k0 = matches.T
+    nntot = len(matches)
+    wb = np.repeat(np.asarray(bweight, dtype=np.float64), multi[chosen_shells])
+    b = vkpp_all[t, k0] - kpt_cart[0]  # (nntot, 3)
+    bk = np.repeat(b.T[:, :, None], num_kpts, axis=2)
+    bfrac = kpt_frac.T[k0] + lmn_sorted[t] - kpt_frac.T[0]
+    k2, G = _neighbours(kpt_frac.T, recip_lattice, bfrac, kmesh_tol * np.min(dnn[chosen_shells]))
+    nnlist = k2 + 1
+    nncell = np.moveaxis(G, 2, 0)
 
     if not skip_b1_tests:
         acc = np.einsum("n,in,jn->ij", wb, bk[:, :, 0], bk[:, :, 0])
@@ -283,16 +302,9 @@ def kmesh_get(
     if na != nnh:
         raise ValueError("kmesh_get: did not find the expected number of b-directions")
 
-    neigh = np.zeros((num_kpts, nnh), dtype=np.int64)
-    for nkp in range(num_kpts):
-        for na_i in range(nnh):
-            match = None
-            for nn in range(nntot):
-                if np.sum((bka[:, na_i] - bk[:, nn, nkp]) ** 2) < EPS8:
-                    match = nn
-            if match is None:
-                raise ValueError("kmesh_get: failed to find neighbours for a k-point")
-            neigh[nkp, na_i] = match + 1
+    # position of each b-direction among the shifts, the same at every k-point
+    dist2 = np.sum((bka[:, :, None] - b.T[:, None, :]) ** 2, axis=0)  # (nnh, nntot)
+    neigh = np.tile(np.argmin(dist2, axis=1) + 1, (num_kpts, 1))
 
     if gamma_only:
         if num_kpts != 1:

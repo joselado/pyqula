@@ -145,14 +145,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
     elif operator is not None: operator = h.get_operator(operator)
     if isinstance(operator,(list,)): num_waw = len(operator)
     else: num_waw = 1 # number of operator expectation values per band
-    if num_bands is None: # all the bands
-      if operator is not None:
-        def diagf(m): # diagonalization routine
-            return algebra.eigh(m) # all eigenvals and eigenfuncs
-      else:
-        def diagf(m): # diagonalization routine
-            return algebra.eigvalsh(m) # all eigenvals
-    else: # using arpack
+    if num_bands is not None: # using arpack
       h = h.copy()
       h.turn_sparse() # sparse Hamiltonian
       def diagf(m):
@@ -196,8 +189,9 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
       for (i,A) in enumerate(oplist): out[:,2+i] = expectation(A,ws,k)
       return out
     def getek(k):
-      """Compute this k-point, returning a numpy array with one row per
-      band: [k_index, energy, (operator expectation values...)]"""
+      """Compute num_bands bands at this k-point, returning a numpy
+      array with one row per band: [k_index, energy, (operator
+      expectation values...)]"""
       hk = hkgen(kpath[k]) # get hamiltonian
       if operator is None:
         es = diagf(hk)
@@ -209,19 +203,24 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         return operator_rows(k,es,ws)
     ### Now evaluate the function
     from . import parallel
-    if num_bands is None and not h.is_sparse:
-      # common case (every band of a dense Hamiltonian): batch the H(k)
-      # into numba eigh calls instead of pcall-ing a solver per k-point,
-      # one piece of the path at a time so that the stack of H(k) (and of
-      # eigenvectors) stays bounded however big the cell
+    if num_bands is None:
+      # common case (every band): batch the H(k), densified for a sparse
+      # Hamiltonian, into numba eigh calls instead of pcall-ing a solver
+      # per k-point, one piece of the path at a time so that the stack of
+      # H(k) (and of eigenvectors) stays bounded however big the cell
       from .htk.eigenvectors import peigvalsh_bloch,peigh_bloch,bloch_chunks
       esk = [] # list of per-k arrays, one row per band
       if operator is None:
         es_batch = np.sort(peigvalsh_bloch(hkgen,kpath),axis=1) # (nk,n)
-        for k in range(len(kpath)):
-          es = es_batch[k]
-          if callback is not None: callback(k,es) # call the function
-          esk.append(kes2rows(k,es))
+        if callback is None and not callable(ewindow): # rows of every k
+          (nkp,n) = es_batch.shape
+          esk.append(np.column_stack([np.repeat(np.arange(nkp),n),
+                                      es_batch.ravel()]))
+        else: # the callback and the window go one k-point at a time
+          for k in range(len(kpath)):
+            es = es_batch[k]
+            if callback is not None: callback(k,es) # call the function
+            esk.append(kes2rows(k,es))
       else:
         for c in bloch_chunks(hkgen,kpath): # one piece of the path
           es_batch,ws_batch = peigh_bloch(hkgen,kpath[c]) # ascending
@@ -235,14 +234,6 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
   #  print("\nBANDS finished")
     return esk.T # return data
 
-
-
-def smalleig(m,numw=10,evecs=False,e0=0.):
-  """
-  The numw eigenvalues nearest to e0, and with evecs=True the
-  eigenvectors as rows, as algebra.smalleig
-  """
-  return algebra.smalleig(m,numw=numw,evecs=evecs,e0=e0)
 
 
 @keywords.renamed_keywords(info='verbose')

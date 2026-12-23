@@ -64,10 +64,16 @@ class SpinModel(): # class for a spin Hamiltonian
   def get_magnetization(self):
       return get_magnetization(self)
   @keywords.renamed_keywords(silent=keywords.silent_alias)
-  def minimize_energy(self,theta0=None,phi0=None,tries=10,calle=None,
+  def minimize_energy(self,theta0=None,phi0=None,tries=None,calle=None,
           verbose=True):
-    """Minimize the energy of the spin model. verbose=False does not print
-    the minimum energy found"""
+    """Minimize the energy of the spin model from tries starting points and
+    keep the lowest state. tries=None is one start when both angles are
+    given, since every start is then the same, and otherwise 30, or 10 with
+    calle, whose minimization has no gradient and is slower. verbose=False
+    does not print the minimum energy found"""
+    if tries is None:
+        if theta0 is not None and phi0 is not None: tries = 1
+        else: tries = 30 if calle is None else 10
     silent = not verbose
     thetas = [None for i in range(tries)]
     phis = [None for i in range(tries)]
@@ -107,10 +113,6 @@ class SpinModel(): # class for a spin Hamiltonian
             cutoff=cutoff)
     self.pairs = np.concatenate([self.pairs,pairs])
     self.j = np.concatenate([self.j,js])
-  def get_jacobian(self):
-    """Return a function that calculated the Jacobian"""
-#    return None
-    return get_jacobian(self.b,self.j,self.pairs)
   def load_magnetism(self,name="MAGNETISM.OUT"):
     """Read the magnetization back from the file write() produced.
 
@@ -121,9 +123,7 @@ class SpinModel(): # class for a spin Hamiltonian
     could not work."""
     m = np.genfromtxt(name).transpose()
     (mx,my,mz) = m[3],m[4],m[5]
-    r = np.sqrt(mx**2+my**2) # in-plane radius
-    self.theta = np.arctan2(r,mz) # theta angle
-    self.phi = np.arctan2(my,mx) # phi angle
+    self.theta,self.phi = get_angles(mx,my,mz)
   def regroup(self):
     """Regroups the terms in the Hamiltonian"""
 #    print(len(self.pairs))
@@ -131,10 +131,7 @@ class SpinModel(): # class for a spin Hamiltonian
 #    print(len(self.pairs))
   def update_magnetization(self):
     """Update the magnetization"""
-    mx = np.sin(self.theta)*np.cos(self.phi)
-    my = np.sin(self.theta)*np.sin(self.phi)
-    mz = np.cos(self.theta)
-    self.magnetization = np.array([mx,my,mz]).transpose()
+    self.magnetization = np.array(self.get_magnetization()).transpose()
 #def add_heisenberg(r):
 #  """Return pairs and js for a Heisenberg interaction"""
 #  pairs = neighbor.find_first_neighbor(r,r)
@@ -144,88 +141,93 @@ class SpinModel(): # class for a spin Hamiltonian
 
 def energy(thetas,phis,bs,js,indsjs):
   """Calculate the energy"""
-  eout = energy_jax(np.concatenate([thetas,phis]),bs,
-                    np.array(js),np.array(indsjs))
-  return eout
+  ms = np.array(get_components(thetas,phis)).transpose() # (nsites,3)
+  return energy_jax(ms,bs,np.array(js),np.array(indsjs))
 
 
 import jax.numpy as jnp
 
-def energy_jax_master(thetaphi,bs,js,indsjs):
-   n = len(bs) # number of sites
-   thetas = thetaphi[0:n] # first half are the thetas
-   phis = thetaphi[n:2*n] # second half are the phis
-   mx = jnp.sin(thetas)*jnp.cos(phis) # Mx
-   my = jnp.sin(thetas)*jnp.sin(phis) # My
-   mz = jnp.cos(thetas) # Mz
-   ms = jnp.zeros(shape=(len(mx),3)) # total magnetization
-   # set the three componetns in the array
-   ms = ms.at[:,0].set(mx[:])
-   ms = ms.at[:,1].set(my[:])
-   ms = ms.at[:,2].set(mz[:])
-   eout = 0.0 # total energy
-   eout += jnp.sum(mx*bs[:,0]) # Zeeman energy Mx
-   eout += jnp.sum(my*bs[:,1]) # Zeeman energy My
-   eout += jnp.sum(mz*bs[:,2]) # Zeeman energy Mz
+def energy_jax_master(ms,bs,js,indsjs):
+   """Energy of the spins ms, of shape (nsites,3), in the fields bs and with
+   the exchange tensors js between the pairs of sites indsjs"""
    ni = len(indsjs) # number of interactions
-   ii = indsjs[:,0] # indexes of the Si
-   jj = indsjs[:,1] # indexes of the Sj
-   for i in range(3): # loop over components of exchange tensor
-       for j in range(3): # loop over components of exchange tensor
-           eout = eout + jnp.sum(ms[ii,i]*ms[jj,j]*js[0:ni,i,j]) # add
-   return eout # return total energy
+   mi = ms[indsjs[:,0]] # the Si of every pair
+   mj = ms[indsjs[:,1]] # the Sj of every pair
+   # Zeeman energy plus exchange energy
+   return jnp.sum(ms*bs) + jnp.einsum("pa,pab,pb->",mi,js[0:ni],mj)
+
+
+def energy_unnormalized(x,bs,js,indsjs,scale):
+   """Energy of the spins m_i = x_i/|x_i|, with x the 3*nsites components
+   in one array, plus scale*sum_i (|x_i|^2-1)^2. It is smooth in every
+   direction of every spin, whereas in the angles the derivative with
+   respect to phi vanishes at the poles. The energy depends only on the
+   directions and the added term only on the lengths, so it moves no
+   minimum. It keeps |x_i| at 1, since the gradient of the energy falls as
+   1/|x_i| and would vanish for a long x_i with a torque on the spin"""
+   xs = x.reshape((-1,3))
+   x2 = jnp.sum(xs**2,axis=1,keepdims=True) # squared lengths
+   e = energy_jax_master(xs/jnp.sqrt(x2),bs,js,indsjs)
+   return e + scale*jnp.sum((x2-1.)**2)
 
 from jax import jit
-from jax import grad
+from jax import value_and_grad
 
 # these run wherever pyqula.gpu points jax: the CPU by default, and
 # measured to gain nothing on a consumer GPU (the minimizer calls them from
 # the host once per step on a small problem, so transfers dominate), but
 # the switch is the user's to make
 energy_jax = jit(energy_jax_master) # jit jax function for energy
-jacobian_jax = jit(grad(energy_jax_master,argnums=0)) # jit jax gradient
+energy_and_gradient_jax = jit(value_and_grad(energy_unnormalized,argnums=0))
 
 
-
-def get_jacobian(bs,js,indsjs):
-  """Return the Jacobian"""
-  indsjs = np.array(indsjs)
-  js = np.array(js)
-  def jacobian(thetaphi):
-    return jacobian_jax(thetaphi,bs,js,indsjs)
-  return jacobian
-
-
-def minimize_energy(sm,theta0=None,phi0=None,tol=1e-5,calle=None):
-  """Return the minimum energy and gound state theta/phi"""
+def minimize_energy(sm,theta0=None,phi0=None,tol=None,calle=None):
+  """Return the angles theta,phi of the local minimum of the energy reached
+  from theta0,phi0 (None: random angles). The energy of the model alone is
+  minimized with its gradient over the Cartesian components of the spins,
+  until no component of the gradient exceeds tol (None: 1e-7) times the
+  largest coupling or field of the model, or until the energy cannot go
+  down any more within its rounding. calle(sm) is a function added to the
+  energy, and then the angles are optimized without a gradient, with tol
+  the relative tolerance (None: 1e-5)"""
   if theta0 is None: theta0 = np.random.random(sm.nspin)*np.pi
   if phi0 is None: phi0 = np.random.random(sm.nspin)*np.pi*2
   from scipy.optimize import minimize
-  thetaphi0 = np.concatenate([theta0,phi0]) # initial guess
   if calle is None: # no added function to the total energy
-    def fun(thetaphi): # function to optimize
-      sm.theta = thetaphi[0:sm.nspin]
-      sm.phi = thetaphi[sm.nspin:sm.nspin*2]
-      return sm.energy() # return energy
-    result = minimize(fun,thetaphi0,tol=tol,jac=sm.get_jacobian())
-  else: # a function is provided that corrects the energy
-    def fun2(thetaphi): # function yielding the energy
-      sm.theta = thetaphi[0:sm.nspin]
-      sm.phi = thetaphi[sm.nspin:sm.nspin*2]
-      sm.update_magnetization() # update the magnetization
-      return sm.energy() + calle(sm) # return total energy
-    result = minimize(fun2,thetaphi0,tol=tol,method="Powell") # minimize this function
-  theta = result.x[0:sm.nspin]
-  phi = result.x[sm.nspin:sm.nspin*2]
-  return theta,phi
+    x0 = np.array(get_components(theta0,phi0)).transpose().reshape(-1)
+    bs,js = np.array(sm.b),np.array(sm.j)
+    scale = max(np.max(np.abs(bs)),np.max(np.abs(js))) # energy scale
+    args = (bs,js,np.array(sm.pairs),scale)
+    def fun(x): # energy and its gradient
+      e,g = energy_and_gradient_jax(x,*args)
+      return float(e),np.array(g)
+    # ftol is below the rounding of the energy, so the run ends at gtol or
+    # when the energy cannot go down any more within its rounding
+    gtol = scale*(1e-7 if tol is None else tol)
+    result = minimize(fun,x0,jac=True,method="L-BFGS-B",
+            options={"gtol":gtol,"ftol":1e-16})
+    return get_angles(*result.x.reshape((-1,3)).transpose())
+  # a function is provided that corrects the energy
+  def fun2(thetaphi): # function yielding the energy
+    sm.theta = thetaphi[0:sm.nspin]
+    sm.phi = thetaphi[sm.nspin:sm.nspin*2]
+    sm.update_magnetization() # update the magnetization
+    return sm.energy() + calle(sm) # return total energy
+  result = minimize(fun2,np.concatenate([theta0,phi0]),
+          tol=1e-5 if tol is None else tol,method="Powell")
+  return result.x[0:sm.nspin],result.x[sm.nspin:sm.nspin*2]
+
+def get_components(theta,phi):
+  """Return the components mx,my,mz of unit vectors with angles theta,phi"""
+  return np.sin(theta)*np.cos(phi),np.sin(theta)*np.sin(phi),np.cos(theta)
+
+def get_angles(mx,my,mz):
+  """Return the angles theta, in [0,pi], and phi, in [-pi,pi], of vectors
+  of any length with components mx,my,mz"""
+  return np.arctan2(np.sqrt(mx**2+my**2),mz),np.arctan2(my,mx)
 
 def get_magnetization(self):
-  theta = self.theta
-  phi = self.phi
-  mx = np.sin(theta)*np.cos(phi)
-  my = np.sin(theta)*np.sin(phi)
-  mz = np.cos(theta)
-  return mx,my,mz
+  return get_components(self.theta,self.phi)
 
 def write_magnetization(self):
     mx,my,mz = self.get_magnetization()

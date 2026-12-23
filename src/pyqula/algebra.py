@@ -3,6 +3,7 @@ from scipy.sparse import csc_matrix as csc
 from scipy.sparse import csc_matrix
 from scipy.sparse import identity as sparse_identity
 import scipy.linalg as dlg
+from .algebratk.lapackeigh import lapack_eigh
 import scipy.sparse.linalg as slg
 import numpy as np
 #from .algebratk import sparsetensor
@@ -124,7 +125,7 @@ def disentangle_manifold(wfs,A):
     order, and the list of the matching combinations of the wavefunctions
     """
     W = np.array(wfs,dtype=np.complex128) # one wavefunction per row
-    evals,evecs = dlg.eigh(get_representation(W,A)) # diagonalize
+    evals,evecs = lapack_eigh(get_representation(W,A)) # diagonalize
     return evals,list(np.conjugate(evecs.T)@W) # combinations of the rows
 
 
@@ -173,7 +174,7 @@ def eigh(m):
     # small Haldane term was dropped, the level it splits stayed degenerate
     # and its states came out real, with <sy> = 0 (bug_audit_13.md, A2)
     if not np.any(m.imag): m = m.real # real matrix
-    if not accelerate: return dlg.eigh(m)
+    if not accelerate: return lapack_eigh(m)
     # check if doing slices helps
     n = m.shape[0] # size of the matrix
     mo = m[0:n:2,1:n:2] # off diagonal is zero
@@ -182,8 +183,8 @@ def eigh(m):
         # detected block diagonal
         # fixed 2-item split: a process pool (pcall) would only add
         # spawn/IPC overhead here, so just call eigh directly twice
-        (es0,vs0) = dlg.eigh(m[0:n:2,0:n:2])
-        (es1,vs1) = dlg.eigh(m[1:n:2,1:n:2])
+        (es0,vs0) = lapack_eigh(m[0:n:2,0:n:2])
+        (es1,vs1) = lapack_eigh(m[1:n:2,1:n:2])
    #     (es0,vs0) = eigh(m[0:n:2,0:n:2]) # recall
    #     (es1,vs1) = eigh(m[1:n:2,1:n:2]) # recall
         es = np.concatenate([es0,es1]) # concatenate array
@@ -194,8 +195,8 @@ def eigh(m):
 
     else:
       if not np.any(m.imag): # real
-          return dlg.eigh(m.real) # diagonalize real matrix
-      else: return dlg.eigh(m) # diagonalize complex matrix
+          return lapack_eigh(m.real) # diagonalize real matrix
+      else: return lapack_eigh(m) # diagonalize complex matrix
 
 
 def eigvalsh(m):
@@ -270,7 +271,7 @@ def rayleigh_ritz(m,vs):
     q = np.linalg.qr(np.asarray(vs))[0] # orthonormal basis of the subspace
     mq = np.asarray(m@q) # m applied to it
     hq = np.conjugate(q.T)@mq # m in that basis
-    es,ws = dlg.eigh((hq+np.conjugate(hq.T))/2.) # Hermitian by construction
+    es,ws = lapack_eigh((hq+np.conjugate(hq.T))/2.) # Hermitian by construction
     vs = q@ws # the eigenvectors, orthonormal
     residual = np.max(np.abs(mq@ws - vs*es[None,:])) if len(es)>0 else 0.
     # ARPACK's own tolerance bounds the residual by tol*|m| only, so the
@@ -330,6 +331,23 @@ def smalleig(m,numw=10,evecs=False,e0=0.,solver=None):
     return out[0],out[1].transpose() # eigenvectors as rows
 
 
+def window_eigh(m,numw,e0,reach,evecs=True,solver=None):
+    """
+    The numw eigenvalues nearest to e0, and more when these do not include
+    every state closer to e0 than reach, for a sum over states in an
+    energy window. With evecs=True also the eigenvectors, as columns, from
+    the given solver of partial_eigh. It ends at the full diagonalization when the window holds the whole
+    spectrum
+    """
+    while numw<m.shape[0]-1: # as many as ARPACK can return
+        out = smalleig(m,numw=numw,e0=e0,evecs=evecs,solver=solver)
+        es = out[0] if evecs else out
+        if np.max(np.abs(es-e0))>=reach: # no state within reach is missing
+            return (es,out[1].transpose()) if evecs else es
+        numw = 2*numw
+    return eigh(m) if evecs else eigvalsh(m)
+
+
 
 def spectral_gap(m,numw=10,e0=0.,**kwargs):
     """
@@ -369,7 +387,7 @@ def sqrtm_rotated(M,positive=True):
     """Square root for Hermitian matrix in the diagonal basis,
     and rotation matrix"""
     M = (M + dagger(M))/2. # make Hermitian
-    (evals,evecs) = dlg.eigh(M) # eigenvals and eigenvecs
+    (evals,evecs) = lapack_eigh(M) # eigenvals and eigenvecs
     if positive:
         if np.min(evals)<0.:
 #            print("Matrix is not positive defined",print(evals[evals<0.]))

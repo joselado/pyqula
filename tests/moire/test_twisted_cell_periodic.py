@@ -6,8 +6,9 @@ turned by the twist angle and folded back into the cell. This is a
 periodic layer only for the sense of rotation that the supercell is
 commensurate with. With the opposite sense the number of sites is still
 right, but the layer has broken bonds at the boundary of the cell. So the
-test counts bonds: every site has three first neighbors in its own layer,
-in its cell or in a neighboring one.
+test counts bonds: every site has in its own layer, in its cell or in a
+neighboring one, the first neighbors of the lattice of the layer, three in
+the honeycomb, four in the kagome and six in the triangular lattice.
 
 The lattice vectors are right-handed, a1 x a2 along +z, so h.get_chern()
 on a twisted cell has the sign that it has on the primitive cell of a
@@ -39,33 +40,63 @@ def left_handed_honeycomb():
             [[0, 1, 0], [1, 0, 0], [0, 0, 1]])
 
 
-# name: (builder, number of sites); the cell of m0 holds 3 m0^2 + 3 m0 + 1
-# unit cells of each honeycomb layer
+def with_layer(builder, layer):
+    """a twisted bilayer of the generalized builders with both layers equal
+    to layer; the smallest cell, m0=1, also shows the broken bonds"""
+    if builder == "generalized":
+        return specialgeometry.generalized_twisted_multilayer(
+                1, rot=[1, 0], gf=[layer, layer])
+    return specialgeometry.twisted_multimultilayer(
+            1, rot=[1, 0], g=[layer, layer])
+
+
+# name: (builder, number of sites, first neighbors of a site); the cell of
+# m0 holds 3 m0^2 + 3 m0 + 1 unit cells of each layer
 builders = {
-    "bilayer": (lambda: specialgeometry.twisted_bilayer(1), 28),
+    "bilayer": (lambda: specialgeometry.twisted_bilayer(1), 28, 3),
     "bilayer of a left-handed layer": (
         lambda: specialgeometry.twisted_bilayer(1, g=left_handed_honeycomb()),
-        28),
+        28, 3),
     "generalized": (
         lambda: specialgeometry.generalized_twisted_multilayer(1, rot=[0, 1]),
-        28),
+        28, 3),
     # the first layer rotated: the cell is the one of the unrotated layers
     "double bilayer": (
         lambda: specialgeometry.parse_twisted_multimultilayer(
-            [["AB", "BA"], [1, 0]], n=1), 56),
+            [["AB", "BA"], [1, 0]], n=1), 56, 3),
+    # lattice vectors at 60 degrees
+    "generalized kagome": (
+        lambda: with_layer("generalized", geometry.kagome_lattice()), 42, 4),
+    "multimultilayer kagome": (
+        lambda: with_layer("multi", geometry.kagome_lattice()), 42, 4),
+    "generalized left-handed": (
+        lambda: with_layer("generalized", left_handed_honeycomb()), 28, 3),
+    "multimultilayer left-handed": (
+        lambda: with_layer("multi", left_handed_honeycomb()), 28, 3),
+    # a layer without sublattice
+    "multimultilayer triangular": (
+        lambda: with_layer("multi", geometry.triangular_lattice()), 14, 6),
 }
 
 
 @pytest.mark.parametrize("name", list(builders))
 def test_twisted_cell_is_periodic_and_right_handed(name):
-    build, nsites = builders[name]
+    build, nsites, nneigh = builders[name]
     g = build()
     assert len(g.r) == nsites
-    assert np.all(neighbors_in_layer(g) == 3)
+    assert np.all(neighbors_in_layer(g) == nneigh)
     l1, l2 = np.linalg.norm(g.a1), np.linalg.norm(g.a2)
     assert abs(l1 - l2) < 1e-8
     assert abs(g.a1 @ g.a2/(l1*l2) - 0.5) < 1e-8 # at 60 degrees
     assert np.cross(g.a1, g.a2)[2] > 0. # right-handed
+
+
+def test_twisted_multilayer_needs_hexagonal_layers():
+    """The twist angle and the commensurate cell are those of a hexagonal
+    lattice, so a rotated square layer would have broken bonds"""
+    for builder in ("generalized", "multi"):
+        with pytest.raises(ValueError):
+            with_layer(builder, geometry.square_lattice())
 
 
 def test_twisted_bilayer_has_the_chern_number_of_its_layers():

@@ -114,6 +114,7 @@ from numba import jit, prange
 
 from .. import parallel
 from .. import klist
+from ..check import require_hermitian
 from ..temperaturetk.defaults import kubo_temperature
 from ..temperaturetk.defaults import fermi_surface_temperature
 from ..kpmtk import kernels as kpmkernels
@@ -194,6 +195,7 @@ def _positions(h,n):
     if h.has_eh: raise NotImplementedError(
         "the KPM conductivity is not implemented for Nambu (superconducting) "
         "Hamiltonians: the charge current operator there is not i[H,r]")
+    require_hermitian(h,"the response of the current")
     r = np.array(h.geometry.r,dtype=np.float64)
     if n%len(r)!=0: raise ValueError(
         "Hamiltonian dimension "+str(n)+" is not a multiple of the number "
@@ -568,27 +570,66 @@ def _phi(x,M):
     return out
 
 
+def _chebyshev_coefficients(f,M):
+    """The coefficients c_n, n < M, of f(x) = sum_n c_n T_n(x). f takes the
+    array of the nodes and returns one value per node, or one row of values
+    per node for several functions at once, and then c has one column per
+    function. The integral over x is the sum over 4M Chebyshev-Gauss nodes
+    x_j = cos(pi (j+1/2)/4M), which is a discrete cosine transform of f(x_j),
+    so its memory is linear in M"""
+    from scipy.fft import dct
+    ne = 4*M
+    x = np.cos(np.pi*(np.arange(ne)+0.5)/ne)
+    out = dct(f(x),type=2,axis=0)[0:M]/ne
+    out[0] /= 2.
+    return out
+
+
 @jit(nopython=True,parallel=True,cache=True)
-def _contract(x2,idx,wts,Y):
-    """sum_j wts_j sum_n (2 - delta_n0) T_n(x2_j) Y[idx_j,ab,n], with the
-    Chebyshev polynomials built by their recursion, parallel over the
-    energy nodes"""
-    nj = len(idx)
-    nab = Y.shape[1]
-    M = Y.shape[2]
-    part = np.zeros((nj,nab),dtype=np.complex128)
-    for j in prange(nj): # parallel loop over the energy nodes
-        x = x2[j]
-        y = Y[idx[j]]
-        t0 = 1.
-        t1 = x
-        for ab in range(nab): part[j,ab] = y[ab,0]
+def _contract(E,ws,a,b,lo,hi,q,Yr,Yi):
+    """For every frequency w_i of ws and every component ab, the sum
+
+      sum_j q_ij/sqrt(1-x_j^2) sum_n (2 - delta_n0) T_n(x_j) Y[ab,n,j],
+
+    x_j = (E_j + w_i - b)/a, over the energy nodes lo_i <= j < hi_i, with
+    Y = Yr + i Yi. Parallel over the frequencies. The recursion of T_n runs
+    on all the nodes of a frequency at once, the nodes in the inner loops,
+    where nothing depends on the previous element and so they vectorize"""
+    nab,M = Yr.shape[0],Yr.shape[1]
+    out = np.zeros((len(ws),nab),dtype=np.complex128)
+    for i in prange(len(ws)): # parallel loop over the frequencies
+        l = lo[i]
+        nj = hi[i]-l
+        x = np.empty(nj)
+        t0 = np.ones(nj) # T_n-1
+        t1 = np.empty(nj) # T_n
+        for j in range(nj):
+            x[j] = (E[l+j]+ws[i]-b)/a
+            t1[j] = x[j]
+        sr = np.empty((nab,nj)) # sum over n, real part
+        si = np.empty((nab,nj)) # sum over n, imaginary part
+        for ab in range(nab):
+            for j in range(nj):
+                sr[ab,j] = Yr[ab,0,l+j]
+                si[ab,j] = Yi[ab,0,l+j]
         for n in range(1,M):
-            for ab in range(nab): part[j,ab] += 2.*t1*y[ab,n]
-            t0,t1 = t1,2.*x*t1-t0
-        for ab in range(nab): part[j,ab] *= wts[j]
-    out = np.zeros(nab,dtype=np.complex128)
-    for j in range(nj): out += part[j]
+            for ab in range(nab):
+                yr,yi = Yr[ab,n],Yi[ab,n]
+                r,m = sr[ab],si[ab]
+                for j in range(nj):
+                    r[j] += 2.*t1[j]*yr[l+j]
+                    m[j] += 2.*t1[j]*yi[l+j]
+            for j in range(nj):
+                t = 2.*x[j]*t1[j]-t0[j]
+                t0[j] = t1[j]
+                t1[j] = t
+        for ab in range(nab):
+            re,im = 0.,0.
+            for j in range(nj):
+                wt = q[i,l+j]/np.sqrt(1.-x[j]*x[j])
+                re += wt*sr[ab,j]
+                im += wt*si[ab,j]
+            out[i,ab] = re + 1j*im
     return out
 
 
@@ -1017,7 +1058,8 @@ def absorptive(st,mu,energies,fermi=0.,T=0.,ne=None):
     finite T. So any w works, w=0 included, and the result does not depend
     on ne also when T is below the spacing of the nodes, about pi a/ne
     (delta/7 for the default ne). A T of several spacings, as the default
-    T = delta, gives the midpoint rule on the nodes to rounding"""
+    T = delta, gives the midpoint rule on the nodes to rounding. fermi is
+    one Fermi level, or an array with the one of each frequency"""
     M = st.M
     a,b = st.a,st.b
     if ne is None: ne = 4*M
@@ -1029,28 +1071,42 @@ def absorptive(st,mu,energies,fermi=0.,T=0.,ne=None):
     inside = (E>st.emin-pad)&(E<st.emax+pad)
     phit = _phi(x,M)/(np.pi*a) # phi_n times sqrt(1-x^2)
     nd = len(st.dirs)
-    Y = mu.real@phit + 1j*(mu.imag@phit) # Y[a,b,n,j] = sum_m mu_nm phi~_m(E_j)
-    Y = np.ascontiguousarray(np.transpose(Y.reshape((nd*nd,M,ne)),(2,0,1)))
+    # Y[ab,n,j] = sum_m mu_nm phi~_m(E_j), real and imaginary part
+    m = mu.reshape((nd*nd,M,M))
+    Yr = np.ascontiguousarray(m.real@phit)
+    Yi = np.ascontiguousarray(m.imag@phit)
+    ws,fermis = np.broadcast_arrays(np.asarray(energies,dtype=np.float64),
+            np.asarray(fermi,dtype=np.float64))
     parallel.set_num_threads()
-    out = np.zeros((len(energies),3,3),dtype=np.complex128)
-    for iw,w in enumerate(energies):
-        E2 = E + w
-        keep = inside & (E2>st.emin-pad) & (E2<st.emax+pad) & \
-                (np.abs(E2-b)<a*(1.-1e-9))
-        # the occupation factor, integrated over the interpolant of the rest
-        q = _box_weights(ne,fermi,w,a,b,T=max(T,0.))
-        keep = keep & (q!=0.)
-        if not np.any(keep): continue
-        idx = np.nonzero(keep)[0]
-        x2 = (E2[idx]-b)/a
+    out = np.zeros((len(ws),3,3),dtype=np.complex128)
+    # M frequencies at a time, so that their weights take at most half of
+    # the memory of Y
+    for i0 in range(0,len(ws),M):
+        w1 = np.ascontiguousarray(ws[i0:i0+M])
+        qs = np.zeros((len(w1),ne)) # weights of the nodes
+        lo,hi = np.zeros((2,len(w1)),dtype=np.int64) # range of the nodes
+        for i,w in enumerate(w1):
+            E2 = E + w
+            keep = inside & (E2>st.emin-pad) & (E2<st.emax+pad) & \
+                    (np.abs(E2-b)<a*(1.-1e-9))
+            if not np.any(keep): continue
+            # the occupation factor, integrated over the interpolant of the
+            # rest
+            q = _box_weights(ne,fermis[i0+i],w,a,b,T=max(T,0.))
+            keep = keep & (q!=0.)
+            if not np.any(keep): continue
+            idx = np.nonzero(keep)[0]
+            # E is monotonic, so every node of the range has |x_j| < 1
+            lo[i],hi[i] = idx[0],idx[-1]+1
+            qs[i,idx] = q[idx]
         # phi_n(E+w) = (2 - delta_n0) T_n(x2)/(pi a sqrt(1-x2^2)), times the
         # weight q_j of pi int dE on the Chebyshev-Gauss nodes, which away
         # from the Fermi edges is r_j pi/ne, the midpoint rule in
         # theta = arccos(x)
-        wts = q[idx]/np.sqrt(1.-x2**2)
-        s = _contract(x2,idx,wts,Y).reshape((nd,nd))
+        s = _contract(E,w1,a,b,lo,hi,qs,Yr,Yi).reshape((-1,nd,nd))
         for ia,al in enumerate(st.dirs):
-            for ib,be in enumerate(st.dirs): out[iw,al,be] = s[ia,ib]
+            for ib,be in enumerate(st.dirs):
+                out[i0:i0+len(w1),al,be] = s[:,ia,ib]
     return out
 
 
@@ -1111,10 +1167,9 @@ def bastin(st,mu,fermis,T=0.,ne=None):
     integrand carries 1/(1-e^2)^2, and this term gave sigma_xx = -3 in the
     gap of a Chern insulator. The Kubo-Greenwood route has no such term"""
     out = _bastin_integral(st,mu,fermis,T=T,ne=ne)
-    for i,mf in enumerate(np.atleast_1d(fermis)):
-        kg = absorptive(st,mu,[0.],fermi=float(mf),T=T,ne=ne)[0].real
-        out[i] = (kg + kg.T)/2. + (out[i] - out[i].T)/2.
-    return out
+    fermis = np.atleast_1d(np.array(fermis,dtype=np.float64))
+    kg = absorptive(st,mu,np.zeros(len(fermis)),fermi=fermis,T=T,ne=ne).real
+    return (kg + np.swapaxes(kg,1,2))/2. + (out - np.swapaxes(out,1,2))/2.
 
 
 def _bastin_integral(st,mu,fermis,T=0.,ne=None):
@@ -1545,10 +1600,8 @@ def sum_rule_weight(h,nk=1,T=None,fermi=0.,npol=200,ntries=10,
     parallel.set_num_threads()
     st = _Setup(h,nk=nk,npol=npol,scale=scale,volume=volume)
     M = st.M
-    ne = 4*M
-    x = np.cos(np.pi*(np.arange(ne)+0.5)/ne)
     # Chebyshev coefficients of f(a x + b), with the Jackson kernel
-    cf = _phi(x,M)@_fermi(st.a*x+st.b,fermi,T)/ne*st.g
+    cf = _chebyshev_coefficients(lambda x: _fermi(st.a*x+st.b,fermi,T),M)*st.g
     rng = np.random.default_rng(seed)
     out = []
     probes = [list(_probe_blocks(st.ops.n,trace,ntries,rng)) for k in st.ks]

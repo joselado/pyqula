@@ -275,9 +275,21 @@ def _inner(a,b):
     return zgemm(1.,b.T,a.T,trans_b=2).T
 
 
-def resolvent_braket(matvec,D,zs,c,s):
-    """D_a^+ (z - A)^-1 D_b for every z of zs, from the moments
-    mu_n = <D_a|T_n(A')|D_b> of one recursion. Returns (nz,ncol,ncol).
+@njit(cache=True)
+def _column_inner(a,b):
+    """<a_c|b_c> for every column c of two (npair,ncol) arrays"""
+    n,ncol = a.shape
+    out = np.zeros(ncol,dtype=np.complex128)
+    for p in range(n):
+        for c in range(ncol): out[c] += np.conj(a[p,c])*b[p,c]
+    return out
+
+
+def _product_moments(matvec,D,c,s,N,inner,diagonal):
+    """The moments mu_n = inner(D,T_n(A') D) for n < 2 (N//2) + 1, which
+    are at least N, stacked along the first axis. inner is a sesquilinear
+    product of two blocks of vectors, and diagonal(mus) picks the moments
+    <d|T_n(A')|d> of every column out of a stack of them, as (n,ncol).
 
     A' is Hermitian, so T_m T_n = (T_{m+n} + T_{|m-n|})/2 gives every
     moment from vectors of half the order,
@@ -285,27 +297,43 @@ def resolvent_braket(matvec,D,zs,c,s):
       mu_2n = 2 <v_n|v_n> - mu_0 ,  mu_2n+1 = 2 <v_n+1|v_n> - mu_1 ,
 
     with v_n = T_n(A') D, which halves the number of matvecs. Only the
-    last two vectors are kept, each new one giving two ncol x ncol
-    products"""
-    D = np.ascontiguousarray(D,dtype=np.complex128) # and so every v_n
-    r,q = _coefficients(zs,c,s)
-    N = number_of_moments(zs,c,s)
+    last two vectors are kept, each new one giving two products"""
     M = N//2 + 1 # vectors v_0 ... v_M-1 give the moments up to 2M-2 >= N-1
-    ncol = D.shape[1]
-    mus = np.zeros((2*M-1,ncol,ncol),dtype=np.complex128)
     norm2 = np.sum(np.abs(D)**2,axis=0)
     vm = D
-    v = (matvec(D) - c*D)/s
-    mu0,mu1 = np.conj(D).T@D,np.conj(v).T@D
-    mus[0],mus[1],mus[2] = mu0,mu1,2.*(np.conj(v).T@v) - mu0
+    v = np.ascontiguousarray((matvec(D) - c*D)/s)
+    mu0,mu1 = inner(D,D),inner(v,D)
+    mus = np.zeros((2*M-1,)+mu0.shape,dtype=np.complex128)
+    mus[0],mus[1],mus[2] = mu0,mu1,2.*inner(v,v) - mu0
     n0 = 2 # first moment index of T_2n not yet checked
     for n in range(2,M):
         vp = _step(matvec,v,vm,c,s)
-        mus[2*n] = 2.*_inner(vp,vp) - mu0
-        mus[2*n-1] = 2.*_inner(vp,v) - mu1
+        mus[2*n] = 2.*inner(vp,vp) - mu0
+        mus[2*n-1] = 2.*inner(vp,v) - mu1
         vm,v = v,vp
         if n%32==0 or n==M-1: # the diagonal moments <d|T_2n|d>
-            check_moments(np.einsum("naa->na",mus[2*n0:2*n+1:2]),norm2,c,s)
+            check_moments(diagonal(mus[2*n0:2*n+1:2]),norm2,c,s)
             n0 = n+1
-    g = _series(r,q,np.arange(2*M-1)) # (2M-1,nz)
+    return mus
+
+
+def resolvent_braket(matvec,D,zs,c,s):
+    """D_a^+ (z - A)^-1 D_b for every z of zs, from the moments
+    mu_n = <D_a|T_n(A')|D_b> of one recursion (_product_moments), with two
+    ncol x ncol products per vector. Returns (nz,ncol,ncol)"""
+    D = np.ascontiguousarray(D,dtype=np.complex128) # and so every v_n
+    r,q = _coefficients(zs,c,s)
+    mus = _product_moments(matvec,D,c,s,number_of_moments(zs,c,s),_inner,
+            lambda m: np.einsum("naa->na",m))
+    g = _series(r,q,np.arange(len(mus))) # (n,nz)
     return np.einsum("nz,nab->zab",g,mus)/s
+
+
+def resolvent_trace(matvec,D,zs,c,s):
+    """sum_a D_a^+ (z - A)^-1 D_a for every z of zs, (nz,), as the trace of
+    resolvent_braket but with the products of equal columns only"""
+    D = np.ascontiguousarray(D,dtype=np.complex128) # and so every v_n
+    r,q = _coefficients(zs,c,s)
+    mus = _product_moments(matvec,D,c,s,number_of_moments(zs,c,s),
+            _column_inner,lambda m: m)
+    return np.sum(mus,axis=1)@_series(r,q,np.arange(len(mus)))/s

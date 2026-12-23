@@ -2,7 +2,8 @@
 current over a bias step dv. At finite temp the default step is clamped
 to 0.1*temp; it used to override an explicit dv as well, and the clamped
 step amplified the tolerance of the current, so that at temp=1e-3 the
-conductance moved by 2e-2 (future_development/bug_audit_10.md, finding 3)."""
+conductance moved by 2e-2 (future_development/bug_audit_10.md, finding 3).
+The last test is on the default step at zero temperature."""
 import warnings
 
 from pyqula import geometry, heterostructures
@@ -26,3 +27,18 @@ def test_the_low_temperature_limit():
         G0 = _junction().didv(energy=0.9, temp=0., tol=1e-4, **cheap)
         G1 = _junction().didv(energy=0.9, temp=1e-3, tol=1e-4, **cheap)
     assert abs(G1-G0) < 2e-3*abs(G0), (G0, G1)
+
+
+def test_the_conductance_has_no_unit_of_energy():
+    """The dI/dV is the same when every energy is scaled by the same
+    factor. The step of the derivative had an absolute floor of 1e-3, ten
+    times the gap of the second junction, and gave 1.58 there"""
+    G = []
+    for s in (1., 1e-3): # unit of energy
+        h = geometry.chain().get_hamiltonian(tij=[s])
+        h.add_onsite(0.3*s)
+        h.add_swave(0.1*s)
+        ht = heterostructures.build(h, h.copy())
+        ht.set_coupling(0.6)
+        G.append(ht.didv(energy=0.2*s, delta=1e-3*s))
+    assert abs(G[1]-G[0]) < 1e-6*abs(G[0]), G

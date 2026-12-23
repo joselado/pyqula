@@ -10,7 +10,11 @@ import warnings
 
 
 def energy_ingap_state(EO,ne=51,**kwargs):
-    """Return the energy of an in-gap state given an embedding object"""
+    """Return the energy of an in-gap state given an embedding object, the
+    maximum of the DOS of the embedded cell in a window that reaches 0.95
+    of the distance from zero to each edge of the gap. Without an in-gap
+    state there the DOS only grows towards the edges, and a ValueError is
+    raised"""
     ev = EO.H.get_gap(mode="valence")
     ec = EO.H.get_gap(mode="conduction")
     es = np.linspace(-ev*0.95,ec*0.95,ne) # number of energies
@@ -21,5 +25,11 @@ def energy_ingap_state(EO,ne=51,**kwargs):
                         kind="quadratic")
     res = minimize(fd,np.array([0.0]),bounds=np.array([[min(es),max(es)]]),
                           method="Powell")
-    return res.x[0]
-
+    e = res.x[0]
+    if min(e-es[0],es[-1]-e)<1e-3*(es[-1]-es[0]): # the end of the window
+        raise ValueError("no in-gap state was found between %g and %g, 0.95 "
+                "of the gap of the crystal: the density of states of the "
+                "embedded cell has its maximum at the end of that window. A "
+                "state closer to the edge of the gap is not resolved from "
+                "the bands"%(es[0],es[-1]))
+    return e

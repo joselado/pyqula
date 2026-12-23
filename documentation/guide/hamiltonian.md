@@ -393,7 +393,10 @@ coarse k-mesh, the filling times the number of states may not be a whole
 number, for example 0.3 of the 12 states of a small island, 3.6 electrons.
 Then $E_F$ sits on the level that holds the fraction, and the observables
 fill this level only in part, with the 0.6 electrons left. So
-`h.get_filling()` gives back 0.3, also at zero temperature. The same keyword `filling`
+`h.get_filling()` gives back 0.3, also at zero temperature. For electrons at a
+temperature $T$, `h.set_filling(0.7,T=T)` finds the $E_F$ that gives the
+filling with Fermi-Dirac occupations, and the observables are then computed
+with the same `T`. The same keyword `filling`
 appears again in `h.get_mean_field_hamiltonian()`, where the filling is kept
 fixed during the self-consistent loop (see
 [Mean-field Hubbard models](mean-field.md)).
@@ -417,11 +420,14 @@ Each number has the same meaning as before, the fraction of the states of
 that site that are occupied. In this spinful example a site has two states,
 so `occ` is roughly 0.8 and 1.2 electrons, and the average filling is 0.5. A
 single number with `average=False` gives the same filling on every site,
-instead of only on average.
+instead of only on average. The occupations are Fermi-Dirac ones with a
+broadening $\delta=0.01$, or with the temperature of the Hamiltonian when it is
+larger. When no onsite energies give the fillings, the method raises a
+`ValueError`.
 
 On a finite island the levels are discrete and the number of electrons is an
 integer. A set of fillings that gives a fractional number of electrons is
-only reached because of the broadening $\delta=0.01$ that the solver uses,
+only reached because of this broadening,
 so in this case the occupations should be read with
 `h.get_vev(delta=1e-2)`.
 

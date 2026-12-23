@@ -1,7 +1,6 @@
 from . import filewrite
 import numpy as np
-import scipy.sparse.linalg as lg
-import scipy.linalg as lg
+from .algebratk.lapackeigh import lapack_eigh
 from .algebra import braket_wAw
 
 
@@ -48,7 +47,7 @@ def weighted_current(h,nk=400,fun=None,write=None):
   ks = [[k,0.,0.] for k in np.linspace(0.0,1.0,nk,endpoint=False)]
   for k in ks: # loop
     hk = hkgen(k) # Hamiltonian
-    (es,ws) = lg.eigh(hk) # diagonalize
+    (es,ws) = lapack_eigh(hk) # diagonalize
     ws = ws.transpose() # transpose
     jk = fj(k) # get the generator
     for (e,w) in zip(es,ws): # loop

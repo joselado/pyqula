@@ -958,22 +958,6 @@ def _build_sparse_pairs(vlist, keys, n):
     return pairs
 
 
-def _sparse_pairs_to_needed(pairs):
-    """Convert _build_sparse_pairs' {direction: (rows, cols)} format into
-    the (direction, row, col) triple set
-    kpmtk.densitymatrix_kpm._dm_kpm_from_needed expects -- the exact same
-    needed positions the ED sparse path (densitymatrix.full_dm_accumulate_
-    sparse) already reads, just handed to the KPM engine instead of the
-    diagonalization-based one (see _run_anisotropic_scf's integration="kpm"
-    branch)."""
-    needed = set()
-    for d, (rows, cols) in pairs.items():
-        d = tuple(d)
-        for i, j in zip(rows.tolist(), cols.tolist()):
-            needed.add((d, i, j))
-    return needed
-
-
 def _block_rotate(m, rot):
     """rot @ m @ rot^dagger, applied to every site's own 2x2 spin
     sub-block of an (n,n) matrix independently, instead of a dense
@@ -1519,18 +1503,18 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 scale=scale, npol=npol, ne=ne, cores=cores, T=T,
                 kpm_prec=kpm_prec, radius=kpm_radius)
         if sparse_kpm:
-            from ..kpmtk.densitymatrix_kpm import (_dm_kpm_sparse,
+            from ..kpmtk.densitymatrix_kpm import (get_dm_kpm_sparse,
                     get_band_energy_kpm)
 
             def _get_dm_kpm(h, trace=False, slope=False): # see the dense
                 # one below
-                out = _dm_kpm_sparse(h, sparse_needed, nk=nk, scale=scale,
-                        npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
-                        trace=trace, radius=kpm_radius, slope=slope)
+                out = get_dm_kpm_sparse(h, sparse_needed, nk=nk,
+                        scale=scale, npol=npol, ne=ne, cores=cores, T=T,
+                        kpm_prec=kpm_prec, trace=trace, radius=kpm_radius,
+                        slope=slope)
                 for dm in (out[:2] if slope else
                         ((out[0],) if trace else (out,))): _pad_dm(dm)
                 return out
-        else: kpm_needed = _sparse_pairs_to_needed(sparse_pairs)
 
         def _get_dm_kpm_dense(h, trace=False, slope=False):
             # scale=scale (the outer, possibly-None user override) is
@@ -1545,7 +1529,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             # below the post-shift spectrum's actual extent, and reusing it
             # was tried and made the Chebyshev recursion diverge to NaN
             # within one SCF iteration.
-            out = _dm_kpm_from_needed(h, kpm_needed, nk=nk, scale=scale,
+            out = _dm_kpm_from_needed(h, sparse_pairs, nk=nk, scale=scale,
                     npol=npol, ne=ne, cores=cores, T=T, kpm_prec=kpm_prec,
                     trace=trace, radius=kpm_radius, slope=slope)
             for dm in (out[:2] if slope else ((out[0],) if trace else (out,))):
@@ -1881,9 +1865,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         # seed over v_dirs (the vz/vx/vy key union), not just vz's own keys:
         # a channel with only its own neighbor shells (e.g. J1x nonzero,
         # J1z=J2z=J3z=0) can have bond-direction keys absent from vz, and
-        # diff_mf below only iterates the keys already present in this
-        # initial guess, so seeding too few of them would make those
-        # channels invisible to the very first convergence check.
+        # a random start has to leave no channel at zero.
         #
         # random_hermitian_guess (densitydensity.py) is reused here rather
         # than a separate inline copy so a future fix to this
@@ -2059,7 +2041,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     # with or without Nambu, and at T=0 too. A filling per site is neither
     scf.hamiltonian.holds_filling = None if array_filling else (mu is None)
     from .superscf import record_loop_state
-    record_loop_state(scf.hamiltonian) # a condensate or not, a cut or not
+    record_loop_state(scf.hamiltonian,scf.tol) # a condensate or not, a cut or not
     if mu is None and not array_filling and not has_eh and not use_ultracell \
             and T is not None and T > 0.:
         # the filling the loop held, read back by the readouts

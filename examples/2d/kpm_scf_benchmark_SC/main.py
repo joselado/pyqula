@@ -11,8 +11,8 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 #
 # For BdG Hamiltonians (h.has_eh), get_dm_kpm (kpmtk/densitymatrix_kpm.py)
 # tracks the required elements through the Nambu reordering
-# (required_elements_eh: which entries get_mf's electron/anomalous-sector
-# extraction and get_dc_energy actually read, mapped into h.intra's native
+# (needed_entries of scftk/sparsemeanfield.py: which entries get_mf's
+# electron/anomalous-sector extraction and get_dc_energy actually read, mapped into h.intra's native
 # per-site-interleaved index convention -- see sctk/reorder.py), so it
 # only evaluates those, not the whole dense block. Note dilute fillings
 # (the swave case below uses filling=0.05) put the Fermi level very close

@@ -268,7 +268,7 @@ def ldos1d(h,e=0.0,delta=0.001,nrep=3,write=None):
     raise ValueError("ldos1d is only for 1d Hamiltonians")
   if h.is_multicell: h = h.get_no_multicell() # the decimation needs h.inter
   gb,gs = green.green_renormalization(h.intra,h.inter,energy=e,delta=delta)
-  d = [ -(gb[i,i]).imag for i in range(len(gb))] # get imaginary part
+  d = [ -(gb[i,i]).imag/np.pi for i in range(len(gb))] # get imaginary part
   d = spatial_dos(h,d) # convert to spatial resolved DOS
   g = h.geometry  # store geometry
   x,y = g.x,g.y # get the coordinates
@@ -285,12 +285,8 @@ def ldos_projector(h,e=0.0,**kwargs):
     # operator has to live in the Hilbert space of the unit cell instead
     (x,y,d) = ldos(h,e=e,mode="arpack",verbose=False,write=False,nrep=1,
             **kwargs)
-    inds = np.array(range(len(d))) # indexes
-    n = len(d)
     d = d/np.sum(d) # normalize
-    m = csc_matrix((d,(inds,inds)),shape=(n,n),dtype=np.complex128) # matrix
-    m = h.spinless2full(m) # to full matrix
-    return operators.Operator(m) # convert to operator
+    return operators.Operator(operators._site_diagonal(h,d))
 
 def ldos_density(h,**kwargs):
     """Return a normalized profile with the DOS"""
@@ -521,12 +517,22 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       if ks is None:
         ks = klist.kmesh(h.dimensionality,nk=nk)
         if random: ks = [np.random.random(3) for k in ks] # random mesh
+      # one energy with every state needs no eigenvectors, only G(e); any
+      # other option goes to the diagonalization, which knows it or refuses it
+      from .ldostk.ldoswaves import ldos_green
+      inversion = not h.non_hermitian and \
+              all(v is None for v in kwargs.values())
+      if operator is not None: # see ldos_green
+          inversion = inversion and (operator.linear and operator.columns
+                  and not operator.energy_dependent)
       ts = timing.Testimator(title="LDOS",maxiter=len(ks),silent=silent)
       for k in ks: # loop over kpoints
         ts.iterate()
         hk = hkgen(k) # get Hamiltonian
-        ds += [ldos_diagonalization(hk,e=e,delta=delta,operator=operator,
-                                    k=k,**kwargs)]
+        if inversion: d = ldos_green(hk,e=e,delta=delta,operator=operator,k=k)
+        else: d = ldos_diagonalization(hk,e=e,delta=delta,operator=operator,
+                                       k=k,**kwargs)
+        ds.append(d)
       d = np.mean(ds,axis=0) # average
     elif mode=="KPM": # Chebyshev expansion, linear in the number of sites
       from . import klist
@@ -602,7 +608,7 @@ def multi_ldos(h,projection="TB",**kwargs):
 
 
 def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
-        nrep=3,nk=None,num_bands=20,
+        nrep=3,nk=None,num_bands=None,
         random=False,operator=None,write=None,mode="diagonalization",
         integration="grid",tolerance=1e-6,verbose=True,**kwargs):
   """Calculate many LDOS, by diagonalizing the Hamiltonian or from a
@@ -626,6 +632,13 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       operator-resolved DOS. An operator that is not linear in the state
       is evaluated state by state and cannot be basis independent in a
       degenerate multiplet.
+  num_bands: for mode="diagonalization", None computes every state. With a
+      number and a sparse Hamiltonian, only about that many states nearest
+      to the middle of the energies are computed at each k-point, for a very
+      large system. The tails of the states farther than 10 delta from the
+      energies can then be missing, up to 6% of the LDOS for a flat density
+      of states and more where few states are near the energy (a gap, a
+      Dirac point).
   integration: for mode="diagonalization", one of get_integration_names().
       "triangle" and "qtci" are the simplex integrations of get_ldos on the
       uniform nk^d mesh, with delta=0 (the exact limit) by default: one
@@ -701,59 +714,53 @@ def _multi_ldos_kpm(h,energies,delta=None,nk=100,random=False,
   return outs,es2,ys
 
 
-def _multi_ldos_diagonalization(h,energies,delta=0.01,nk=100,num_bands=20,
+def _multi_ldos_diagonalization(h,energies,delta=0.01,nk=100,num_bands=None,
         random=False,operator=None,verbose=True):
   """The maps of multi_ldos_tb from the eigenstates, one per energy, and
   the DOS they add up to, on a grid ten times finer"""
   if verbose: print("Calculating eigenvectors in LDOS")
-  evals,ds = [],[] # eigenvalues and the weight of each state per orbital
+  energies = np.array(energies)
   ks = klist.kmesh(h.dimensionality,nk=nk) # get grid
   if random:
       ks = [np.random.random(3) for k in ks] # random vectors
       if verbose: print("RANDOM vectors in LDOS")
   hk = h.get_hk_gen() # get generator
-  def get_density(v,k):
-      """Weight of this eigenstate on each orbital: |v(a)|^2, or with an
-      operator the local matrix element Re[conj(v(a)) (O v)(a)]"""
-      if operator is None: return (np.conjugate(v)*v).real # plain charge
-      return np.real(np.conjugate(v)*np.asarray(operator(v,k=k)).reshape(-1))
-  if h.is_sparse: # sparse Hamiltonian
-    from .bandstructure import smalleig
-    if verbose: print("SPARSE Matrix")
+  evals = [] # eigenvalues of the whole mesh
+  outs = np.zeros((len(energies),h.intra.shape[0])) # map at each energy
+  def add_states(es,vs,k):
+      """Add to the maps the states of a k-point, the columns of vs, each
+      with its weight on every orbital: |v(a)|^2, or with an operator the
+      local matrix element Re[conj(v(a)) (O v)(a)]"""
+      if operator is None: ds = (np.conjugate(vs)*vs).real.T # plain charge
+      else: ds = np.array([np.real(np.conjugate(v)
+              *np.asarray(operator(v,k=k)).reshape(-1)) for v in vs.T])
+      w = delta/((energies[:,None]-es[None,:])**2 + delta**2)
+      outs[:] += w@ds
+      evals.append(es)
+  if h.is_sparse and num_bands is not None: # a few states per k-point
+    e0 = (np.min(energies)+np.max(energies))/2. # middle of the window
+    reach = (np.max(energies)-np.min(energies))/2. + 10*delta
     for k in ks: # loop
       if verbose: print("Diagonalizing in LDOS, SPARSE mode")
-      e,w = smalleig(hk(k),numw=num_bands,evecs=True,e0=np.mean(energies))
-      evals += [ie for ie in e]
-      ds += [get_density(iw,k) for iw in w]
+      es,vs = algebra.window_eigh(hk(k),num_bands,e0,reach)
+      add_states(es,vs,k)
   else:
     if verbose: print("Diagonalizing in LDOS, DENSE mode")
     # the k-points are diagonalized in batches with the same numba-parallel
     # routine dos.py and ldosmap use, instead of one LAPACK call per k-point
     from .htk.eigenvectors import peigh_bloch
-    batch_size = 64
+    n = h.intra.shape[0] # dimension of H(k)
+    # the eigenvectors of one batch are at most about 1e7 complex numbers
+    batch_size = max(1,min(64,int(1e7)//(n*n)))
     for i0 in range(0,len(ks),batch_size): # loop over batches of kpoints
       kb = ks[i0:i0+batch_size] # kpoints in this batch
       es,vs = peigh_bloch(hk,kb) # diagonalize
-      for (ii,k) in enumerate(kb): # loop over kpoints of the batch
-        w = vs[ii].transpose() # rows are the eigenvectors
-        evals += [ie for ie in es[ii]]
-        ds += [get_density(iw,k) for iw in w]
-  ds = np.array(ds) # (states, orbitals)
-  # The accumulation over eigenstates is bilinear, so the whole double loop
-  # over energies and eigenstates is a single matrix product: the weight
-  # matrix W[ie,n] = delta/((e-E_n)^2+delta^2) times the densities.
-  # It is done in blocks of energies so that W stays small.
-  evals = np.array(evals) # eigenvalues of the whole mesh
+      for (ii,k) in enumerate(kb): add_states(es[ii],vs[ii],k)
+  evals = np.concatenate(evals) # eigenvalues of the whole mesh
   nkp = len(ks) # number of kpoints in the mesh
-  outs = [] # LDOS at each energy
-  eblock = max(1,int(1e6//max(len(evals),1))) # energies per block
-  for i0 in range(0,len(energies),eblock): # loop over blocks of energies
-      eb = np.array(energies[i0:i0+eblock]) # energies of this block
-      w = delta/((eb[:,None]-evals[None,:])**2 + delta**2)
-      # 1/pi is the normalization of the Lorentzian and 1/nkp the average
-      # over the Brillouin zone, the same two factors get_ldos applies
-      out = (w@ds)/(np.pi*nkp) # LDOS of this block of energies
-      outs += [spatial_dos(h,o) for o in out] # resum if necessary
+  # 1/pi is the normalization of the Lorentzian and 1/nkp the average
+  # over the Brillouin zone, the same two factors get_ldos applies
+  outs = [spatial_dos(h,o) for o in outs/(np.pi*nkp)] # resum if necessary
   # the same DOS the maps integrate to
   from .dos import calculate_dos
   es2 = np.linspace(min(energies),max(energies),len(energies)*10)

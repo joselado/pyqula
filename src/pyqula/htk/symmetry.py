@@ -1,10 +1,20 @@
 import numpy as np
 from scipy.sparse import diags
+from ..multihopping import _max_abs
 from ..superconductivity import time_reversal
 
 
-def has_time_reversal_symmetry(h,tol=1e-7):
-    """Check whether a Hamiltonian is time-reversal symmetric
+def has_time_reversal_symmetry(h,tol=1e-10):
+    """Check whether a Hamiltonian is time-reversal symmetric, up to tol
+    times its largest matrix element, so that the answer does not depend on
+    the unit of energy or on the size of the cell. The matrix elements of a
+    Hamiltonian from a mean-field loop have an error, h.matrix_error, and a
+    difference up to 10 times it is not a broken symmetry. For a loop this
+    is 100 times its tolerance (scftk.superscf.loop_error), so a term that
+    breaks time reversal by less than 1e-3 is not seen after a loop at
+    tol=1e-5, and one of 0.1 is not seen at tol=1e-3. Within about one
+    percent of a magnetic transition the noise can be larger than this, and
+    a paramagnetic state then counts as broken
 
     The time-reversal operator is complex conjugation K for a spinless
     Hamiltonian and i sigma_y K for a spinful one. A Nambu Hamiltonian
@@ -16,19 +26,31 @@ def has_time_reversal_symmetry(h,tol=1e-7):
     to a global phase of the pairing, since Delta = e^{i phi} Delta_0 with
     a symmetric Delta_0 is the same state in another gauge. That phase is
     removed first, see _remove_pairing_phase."""
-    if h.has_eh:
-        return _tr_residual(_remove_pairing_phase(h),time_reversal)<tol
-    if h.has_spin: return _tr_residual(h,time_reversal)<tol
-    return _tr_residual(h,np.conjugate)<tol
+    f = time_reversal if h.has_spin else np.conjugate
+    noise = getattr(h,"matrix_error",None) or 0. # absent on older pickles
+    limit = tol*_largest_element(h) + 10*noise
+    if h.has_eh: h = _remove_pairing_phase(h)
+    return _tr_residual(h,f)<=limit
+
+
+def _largest_element(h):
+    """Largest matrix element of h without its trace, which is only the
+    origin of the energies"""
+    from scipy.sparse import identity
+    d = dict(h.get_multihopping().get_dict())
+    m = d[(0,0,0)]
+    n = m.shape[0]
+    d[(0,0,0)] = m - m.diagonal().sum()/n*identity(n,format="csc")
+    return max(_max_abs(m) for m in d.values())
 
 
 def _tr_residual(h,f):
-    """Squared norm of H - T H T^-1, with T H T^-1 given by f acting on
-    every hopping matrix"""
+    """Largest matrix element of H - T H T^-1, with T H T^-1 given by f
+    acting on every hopping matrix"""
     h1 = h.copy()
     h1.modify_hamiltonian_matrices(f) # apply time reversal
     dd = h.get_multihopping() - h1.get_multihopping() # difference
-    return dd.dot(dd).real # scalar product
+    return max(_max_abs(m) for m in dd.get_dict().values())
 
 
 def _remove_pairing_phase(h):
@@ -55,7 +77,7 @@ def _remove_pairing_phase(h):
     a = ha.get_multihopping() # electron-hole block
     ta = hta.get_multihopping() # its time-reversed partner
     a2 = a.dot(a).real
-    if a2<1e-14: return h # no pairing, nothing to gauge away
+    if a2==0.: return h # no pairing, nothing to gauge away
     z = a.dot(ta)/a2 # e^{-2i phi} for a pairing with a global phase
     if np.abs(z)<1e-7: return h # not symmetric in any gauge
     w = np.sqrt(np.sqrt(z/np.abs(z))) # w^2 = e^{-i phi}

@@ -9,7 +9,7 @@ def rkky(h,R=[0,0,0],ii=0,jj=0,**kwargs):
 
 def rkky_generator(h,T=None,nk=100,delta=None):
     """Return a function get(R,ii,jj) that gives the RKKY coupling between
-    site ii of the cell at the origin and site jj of the cell at R, for the
+    site ii of the cell at R and site jj of the cell at the origin, for the
     electrons of h at temperature T on an nk mesh.
 
     The coupling is J_ij(R) = -chi_ij(R), with chi the static spin response

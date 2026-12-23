@@ -657,13 +657,19 @@ def get_filling(h,T=None,**kwargs):
     not produced by a self-consistent loop is counted with a step at zero
     energy. A level the loop filled in part keeps the occupation the loop
     gave it, at any T (temperaturetk.occupations), so a state converged
-    at filling 0.3 gives 0.3 also at T=0"""
+    at filling 0.3 gives 0.3 also at T=0. This holds on the k-mesh of the
+    loop. A loop with integration="triangle" or "qtci" is counted there
+    with its own simplex weights, and that mesh is the default nk of its
+    state (temperaturetk.occupations.loop_simplex)"""
     if h.check_mode("spinful_nambu"): # Nambu
         return get_filling_spinful_nambu(h,T=T,**kwargs)
     else:
-        es = np.array(eigenvalues(h,**kwargs)) # eigenvalues
         T = _filling_temperature(h,T)
-        from .temperaturetk.occupations import loop_occupations
+        from .temperaturetk.occupations import loop_occupations, loop_simplex
+        if set(kwargs)<={"nk"}: # the simplex weights of the loop, if any
+            found = loop_simplex(h,T=T,nk=kwargs.get("nk"))
+            if found is not None: return float(found[2])
+        es = np.array(eigenvalues(h,**kwargs)) # eigenvalues
         ref = loop_occupations(h,T) # the occupations of the loop, if any
         if ref is not None: occ = ref.occupations(es)
         else: occ = _occupations(es,T) # occupations

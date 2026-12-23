@@ -1,6 +1,7 @@
 from __future__ import print_function
 from . import filewrite
 import scipy.linalg as lg
+from .algebratk.lapackeigh import lapack_eigh
 import scipy.sparse.linalg as slg
 from scipy.sparse import csc_matrix,eye
 import numpy as np
@@ -27,7 +28,7 @@ def correlator0d(m,energies=np.linspace(-10.,10.,400),i=0,j=0,delta=0.07,
 
 def gs_correlator(m,i=0,j=0):
     """Compute the integrated correlator using wavefunctions"""
-    (es,vs) = lg.eigh(m) # diagonalize
+    (es,vs) = lapack_eigh(m) # diagonalize
     vs = vs.transpose() # transpose matrix
     c = 0.0
     for (e,v) in zip(es,vs):

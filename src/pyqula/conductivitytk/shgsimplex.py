@@ -96,7 +96,7 @@ from numba import jit, prange
 
 from . import kubo
 from . import shg
-from .kubosimplex import simplices, _merge
+from .kubosimplex import simplices, _merge, band_labels, merge_equal
 # the rounding budget and the split along the Newton table of the source
 # kernel of the linear conductivity; numba's cache does not see edits in
 # another file: after a change there, clear __pycache__ or touch this file
@@ -1311,6 +1311,15 @@ def _prune(terms,W,rtol=1e-12):
     return terms[keep],W[:,keep]
 
 
+def _merge_terms(terms,W,label):
+    """One term per resonant factor: the terms whose bands are degenerate at
+    every k-point (kubosimplex.band_labels) have the same energies on the
+    whole mesh, so their weights are added"""
+    terms = np.concatenate([terms[:,:1],label[terms[:,1:]]],axis=1)
+    first,W = merge_equal(terms,W)
+    return terms[first],W
+
+
 def _sigma_from_fields(dim,nk,es,terms,W,energies,delta,cellvol,tol,
         kernel="sources"):
     """Simplex sum and normalization, from the fields on the mesh.
@@ -1350,6 +1359,7 @@ def sigma_triangle(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=None):
     ks = kubo._kmesh(h,nk)
     es,W = _fields(tms,dirs,d,hkgen,ks,T,np.array(sym,dtype=np.int64),cat,tol)
     terms,W = _prune(cat[0],W)
+    terms,W = _prune(*_merge_terms(terms,W,band_labels(es,scale)))
     s = _sigma_from_fields(h.dimensionality,nk,es,terms,W,energies,delta,
             cellvol,tol)
     return _unpack(s,sym,trip)
@@ -1389,9 +1399,11 @@ def sigma_qtci(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=1e-6,
     ks0 = kubo._kmesh(h,nc0)
     cat = _term_catalogue(nb)
     es0,W0 = _fields(tms,dirs,d,hkgen,ks0,T,symarr,cat,tol)
+    label = band_labels(es0,scale)
+    allterms,W0 = _merge_terms(cat[0],W0,label)
     keep = np.max(np.abs(W0),axis=(0,2))
     keep = keep>1e-12*max(np.max(keep),1e-300)
-    terms = cat[0][keep]
+    terms = allterms[keep]
     W0 = W0[:,keep]
     def value(kind,p,c,e,W):
         if kind=="E": return e[...,p]
@@ -1427,7 +1439,7 @@ def sigma_qtci(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=1e-6,
         alias.append((kind,p,c)+found)
     def evaluate(ks): # the kept fields at the k-points ks
         e,W = _fields(tms,dirs,d,hkgen,ks,T,symarr,cat,tol)
-        W = W[:,keep]
+        W = _merge_terms(cat[0],W,label)[1][:,keep]
         out = np.zeros((len(ks),len(fields)))
         for f,(kind,p,c) in enumerate(fields): out[:,f] = value(kind,p,c,e,W)
         return out

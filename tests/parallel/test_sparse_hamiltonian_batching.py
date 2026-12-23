@@ -10,8 +10,8 @@ def _dense_and_sparse():
     way -- used to check the numba-prange batching in htk/eigenvectors.py,
     bandstructure.py, fermisurfacetk/singlefs.py, ldos.py, spectrum.py,
     filling.py, fermisurface.py, and densitymatrix.py all go through
-    hk_matrix_batch (which densifies each k-point matrix via
-    algebra.todense before stacking), so a sparse Hamiltonian never
+    hk_matrix_batch (which returns one dense stack of H(k) also for a
+    sparse Hamiltonian), so a sparse Hamiltonian never
     reaches numba's dense eigh as a scipy sparse matrix -- previously a
     TypeError: must be real number, not csc_matrix."""
     g = geometry.honeycomb_lattice()

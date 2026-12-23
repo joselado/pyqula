@@ -67,7 +67,8 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
     standard thermal-broadening-of-a-T=0-characteristic-curve formula
     (transmission is temperature-independent there, unlike a Floquet
     sideband ladder)."""
-    from .didv import zero_T_didv, _both_leads_superconducting, keldysh_didv
+    from .didv import (zero_T_didv, _both_leads_superconducting,
+                       keldysh_didv, voltage_step)
     if keldysh_thermal_mode not in ("direct", "convolution"):
         raise ValueError("keldysh_thermal_mode must be 'direct' or "
                           f"'convolution', got {keldysh_thermal_mode!r}")
@@ -82,7 +83,7 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
         if delta is None: delta = self.delta
         dv = kwargs.pop("dv", None)
         if dv is None: # an explicit dv is the caller's choice, and is kept
-            dv_default = max(abs(energy)*1e-2, 1e-3)
+            dv_default = voltage_step(self, energy)
             # keldysh_didv's default dv is tuned for the T=0 finite
             # difference, where there is no thermal scale to resolve; at
             # finite temp, a dv comparable to or larger than temp would
@@ -119,7 +120,12 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
         def f(e):
             out = zero_T_didv(self,energy=energy+e,**kwargs)
             return out*dFDdT(e,temp=temp)
-        return quad(f,-dt*temp,dt*temp,epsrel=1e-4,limit=60)[0]
+        # only a relative tolerance: a tunneling conductance is small by
+        # itself, and below the absolute one of scipy, 1.5e-8, the integral
+        # stopped at its first nodes and missed a level narrower than their
+        # distance. For a level far narrower than temp quad can still give
+        # up, with its IntegrationWarning
+        return quad(f,-dt*temp,dt*temp,epsrel=1e-4,epsabs=0.,limit=60)[0]
     elif thermalmode=="pm": # poor's man mode
         from .fermidirac import dFDdT
         nT = 45

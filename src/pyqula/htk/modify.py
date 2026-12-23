@@ -1,12 +1,17 @@
 import numpy as np
 
 def modify_hamiltonian_matrices(self,f0,use_geometry=False):
-    """Apply a certain function to all the matrices"""
+    """Apply a certain function f0 to all the matrices. With use_geometry
+    it is f0(m,rcol,rrow), with the positions of the columns and of the
+    rows of m. The hoppings to d and to -d are the same bonds, and both are
+    drawn between the cell 0 and the forward cell of the pair"""
     # wrapper function
     if use_geometry: # use geometry
+        from .g2h import is_forward
         g = self.geometry # get the geometry
-        def f(m,dr): 
-            return f0(m,g.r,g.replicas(d=-np.array(dr))) # use r1 and r2
+        def f(m,d):
+            if is_forward(d): return f0(m,g.replicas(d=d),g.r)
+            return f0(m,g.r,g.replicas(d=-np.array(d)))
     else:
         def f(m,dr): return f0(m) # do not use geometry
     # apply the function

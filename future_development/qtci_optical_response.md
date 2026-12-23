@@ -251,6 +251,17 @@ insulator this is the same labelling. For a metal the labels change where
 a band crosses the Fermi level, which spoils the interpolation in the
 triangles cut by the Fermi surface. This has not been measured.
 
+Since 23 December 2026 the interpolation is in two stages
+(`kubosimplex.sigma_qtci`). The band energies are interpolated first, and then the
+multiplet-averaged velocity products of the pairs that have an occupation factor on the fine
+mesh. The occupation factor itself is formed on the fine mesh, so a small Fermi pocket is no
+longer missed. Doped graphene with mu=0.03, T=0.001, delta=0.01 and nk=512 gave 0.0133 at zero
+frequency before, and now agrees with the triangle route, 0.578, within 1e-3. Pockets of the
+triangular lattice agree to about 1e-5, and larger Fermi surfaces to 1e-7. These cases are on
+the dense path. The price is 26 to 54 % more
+diagonalizations on an insulator. `shgsimplex.sigma_qtci` keeps the old form, with weights that
+hold the occupations. Two doped pockets agree with the triangle route there, to 5e-6.
+
 ### What is exact and what is biased
 
 Let us look at a pair that the window drops, with a nonzero occupation

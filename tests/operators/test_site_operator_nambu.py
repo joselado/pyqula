@@ -1,6 +1,8 @@
 import numpy as np
 
+from pyqula import geometry
 from pyqula import islands
+from pyqula import potentials
 
 
 def test_site_operators_of_a_nambu_island_sum_to_the_total_dos():
@@ -26,3 +28,24 @@ def test_site_operators_of_a_nambu_island_sum_to_the_total_dos():
     assert np.allclose(np.sum(site, axis=0), total, atol=1e-8)
     assert np.allclose(np.sum(site_e, axis=0), electron, atol=1e-8)
     assert np.min(site[0]) >= -1e-10  # a density, not a difference
+
+
+def test_site_profiles_weight_electrons_and_holes_alike():
+    """The operator "ldos" has the normalized LDOS profile on its diagonal,
+    so its expectation value on any state is an average of the profile,
+    between its smallest and its largest value, for a Nambu state too. The
+    operator "potential" is the one of the same Potential object"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_sublattice_imbalance(0.5)
+    h.shift_fermi(1.0)
+    h.add_swave(0.2)
+    op = h.get_operator("ldos", e=0.6, delta=0.1)
+    d = np.real(op.get_matrix().diagonal())
+    w = h.get_bands(kpath=[[0.13, 0.31, 0.]], operator=op, write=False)[2]
+    assert np.ptp(d) > 0.1
+    assert np.min(w) > np.min(d) and np.max(w) < np.max(d)
+    hs = h.get_supercell(3)
+    pot = potentials.commensurate_potential(hs.geometry, amplitude=1.0)
+    diff = hs.get_operator("potential").get_matrix() \
+            - hs.get_operator(pot).get_matrix()
+    assert abs(diff).max() < 1e-12

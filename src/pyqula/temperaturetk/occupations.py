@@ -18,12 +18,22 @@ the multiplet of the loop it belongs to and measures it from the Fermi
 level that holds the charge, and its kernels then fill each multiplet as
 the loop did. A state with every level full or empty gets None, and is
 read as before, bit for bit.
+
+A loop that integrates the occupations over the simplices of its mesh
+(integration="triangle" or "qtci") has no partly filled level: its charge is
+continuous in the Fermi level. The density matrix and the filling of its
+state are read with the same simplex weights, see loop_simplex.
 """
 import numpy as np
 
+# the tolerances in energy are in units of max(1,max|energy|), as the rounding
+# of the eigenvalues grows with the spectrum. The floor of 1 is for a spectrum
+# narrower than the onsite energies it was shifted from: its rounding is the
+# one of those energies, which the shifted Hamiltonian does not show
 SNAP_TOL = 1e-12 # two eigenvalues closer than this are one multiplet
-PARTIAL_TOL = 1e-9 # an occupation further than this from 0 and 1 is partial
 CHECK_WINDOW = 1e-12 # the Fermi level of the loop may sit this far from zero
+LEVEL_WINDOW = 1e-10 # the multiplets this close to zero are kept, at least
+PARTIAL_TOL = 1e-9 # an occupation further than this from 0 and 1 is partial
 CHECK_TOL = 1e-8 # electrons per state the check of the count accepts
 
 
@@ -39,19 +49,21 @@ class LoopOccupations():
     levels: the multiplets of the loop near its Fermi level, one energy
     each. e_cut: the level the energies are measured from, the multiplet
     at the cut. mu: the Fermi level that holds the charge at T, measured
-    from e_cut. theta: at T=0, the occupation of the multiplet at the cut.
+    from e_cut. snap: the energy within which an eigenvalue belongs to a
+    multiplet. theta: at T=0, the occupation of the multiplet at the cut.
     partial: whether a multiplet is partly filled at T."""
-    def __init__(self,levels,e_cut,mu,T,theta=None,partial=True,
+    def __init__(self,levels,e_cut,mu,T,snap,theta=None,partial=True,
             degeneracy=None):
         self.degeneracy = degeneracy # states of the multiplet at the cut
         self.levels = np.asarray(levels,dtype=float)
         self.e_cut = e_cut
         self.mu = mu
         self.T = T
+        self.snap = snap
         self.theta = theta
         self.partial = partial
     def _snap(self,es):
-        """es, with every value within SNAP_TOL of a multiplet of the loop
+        """es, with every value within self.snap of a multiplet of the loop
         set to the energy of that multiplet"""
         es = np.array(es,dtype=float)
         if len(self.levels)==0: return es
@@ -60,7 +72,7 @@ class LoopOccupations():
         i = np.clip(np.searchsorted(L,flat),0,len(L)-1) # the level above
         lo,hi = L[np.maximum(i-1,0)],L[i] # and the one below
         near = np.where(np.abs(flat-lo)<=np.abs(flat-hi),lo,hi)
-        ok = np.abs(flat-near)<=SNAP_TOL*np.maximum(1.,np.abs(near))
+        ok = np.abs(flat-near)<=self.snap
         flat[ok] = near[ok]
         return es
     def energies(self,es,smearing=None):
@@ -105,16 +117,17 @@ def build_occupations(es,filling,T_loop=0.,T=None):
     es = np.sort(np.asarray(es,dtype=float).reshape(-1))
     n = len(es)
     if n==0: return None
+    scale = max(1.,np.max(np.abs(es))) # the energy scale of the rounding
     # every multiplet near the Fermi level gets its mean energy, within
-    # max(50 T, 1e-10) of zero for both temperatures
-    window = max(50.*max(T,T_loop),1e-10)
-    g = group_degenerate_levels(es,0.,window/50.,tol=SNAP_TOL)
+    # max(50 T, 1e-10 scale) of zero for both temperatures
+    window = max(50.*max(T,T_loop),LEVEL_WINDOW*scale)
+    g = group_degenerate_levels(es,0.,window/50.,tol=SNAP_TOL*scale)
     N = whole_count(filling*n) # the charge of the loop
     # the check: zero energy is still the Fermi level of that charge at
     # the temperature of the loop, else h changed after the loop
-    s0 = nonzero_smearing(T_loop)
-    nlo = np.sum(expit(-(g+CHECK_WINDOW)/s0))
-    nhi = np.sum(expit(-(g-CHECK_WINDOW)/s0))
+    s0 = T_loop if T_loop>0. else nonzero_smearing(0.)*scale
+    nlo = np.sum(expit(-(g+CHECK_WINDOW*scale)/s0))
+    nhi = np.sum(expit(-(g-CHECK_WINDOW*scale)/s0))
     tau = CHECK_TOL*n
     if not (nlo-tau<=N<=nhi+tau): return None
     levels = np.unique(g[np.abs(g)<window]) # the multiplets near zero
@@ -143,8 +156,8 @@ def build_occupations(es,filling,T_loop=0.,T=None):
     if not partial: # the occupations a reader computes alone
         occ0 = expit(-es/nonzero_smearing(T))
         if np.max(np.abs(occ-occ0))<PARTIAL_TOL: return None
-    return LoopOccupations(levels,e_cut,mu,T,theta=theta,partial=partial,
-            degeneracy=degeneracy)
+    return LoopOccupations(levels,e_cut,mu,T,SNAP_TOL*scale,theta=theta,
+            partial=partial,degeneracy=degeneracy)
 
 
 def loop_occupations(h,T=None):
@@ -168,6 +181,77 @@ def loop_occupations(h,T=None):
     if T_loop is None: T_loop = 0.
     es = eigenvalues(h,nk=nk)
     return build_occupations(es,filling,T_loop=T_loop,T=T)
+
+
+def loop_simplex(h,T=None,nk=None):
+    """How a readout of h at the temperature T (None is the one of the
+    loop) sums the k-mesh nk (None is the one of the loop) with the
+    simplex weights of the loop that produced h: (nk,mu,filling), the
+    mesh, the Fermi level that holds the filling of the loop at T, and
+    that filling as the simplices count it. None when the readout sums the
+    k-points instead.
+
+    A loop with integration="triangle" (or "qtci", the same weights on
+    interpolated bands) holds its filling in the integral over the
+    simplices, and its Fermi level is the one of that integral. In a metal
+    the sum over the points of the same mesh gives another charge at this
+    level, 0.257 instead of 0.3 for a square-lattice ferromagnet at nk=12
+    and T=1e-7. So a readout on the mesh of the loop takes the weights of
+    the loop. On another mesh it is a sum over the points, as it is when
+    zero energy does not hold the filling on the simplices (a Hamiltonian
+    changed after its loop)"""
+    integration = getattr(h,"integration",None) # absent on older pickles
+    if integration not in ("triangle","qtci"): return None
+    filling = getattr(h,"filling",None)
+    loop_nk = getattr(h,"filling_nk",None)
+    if filling is None or loop_nk is None: return None
+    if np.ndim(filling)>0 or np.ndim(loop_nk)>0: return None
+    if h.has_eh or h.non_hermitian or h.dimensionality==0: return None
+    if getattr(h,"nk",None)!=loop_nk: return None # a supercell or a ribbon
+    if nk is None: nk = loop_nk
+    if np.ndim(nk)>0 or nk!=loop_nk: return None
+    from ..dmtk import simplexdm
+    T_loop = max(float(getattr(h,"temperature",0.) or 0.),0.)
+    T = T_loop if T is None else max(float(T),0.)
+    tol = CHECK_TOL
+    if integration=="qtci": # the bands are interpolated again here, so the
+        # charge repeats to the error of the interpolation
+        tol = max(tol,_qtci_tolerance(h))
+        from ..qtcitk.densitymatrix_qtci import mesh_exponent, _energies
+        R = mesh_exponent(nk)
+        n,es = 2**R,_energies(h,R,_qtci_tolerance(h))[0]
+    else: n,es = nk,simplexdm._Mesh(h,nk).energies()
+    def count(mu,T): # electrons per state
+        return simplexdm.simplex_charge(h.dimensionality,n,es,mu=mu,
+                T=T)/es.shape[1]
+    if abs(count(0.,T_loop)-filling)>tol: return None
+    if T==T_loop: mu = 0.
+    else: mu = simplexdm.fermi_from_energies(h.dimensionality,n,es,filling,
+            T=T)
+    return nk,mu,count(mu,T)
+
+
+def _qtci_tolerance(h):
+    """The tolerance of the interpolations of the "qtci" loop of h"""
+    return getattr(h,"integration_tolerance",1e-6)
+
+
+def loop_simplex_dm(h,ds,T=None,nk=None):
+    """The density matrix {d: matrix} of h for the lattice vectors ds with
+    the simplex weights of the loop that produced h, or None when the
+    readout sums the k-points, see loop_simplex"""
+    found = loop_simplex(h,T=T,nk=nk)
+    if found is None: return None
+    nk,mu,_ = found
+    if T is None: T = h.temperature
+    if mu!=0.:
+        h = h.copy()
+        h.shift_fermi(-mu)
+    if h.integration=="qtci":
+        from ..qtcitk.densitymatrix_qtci import full_dm_qtci
+        return full_dm_qtci(h,ds,nk=nk,T=T,tolerance=_qtci_tolerance(h))
+    from ..dmtk import simplexdm
+    return simplexdm.get_dm(h,ds,nk=nk,T=T)
 
 
 def fermi_level(es,filling,T=0.):

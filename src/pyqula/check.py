@@ -71,7 +71,7 @@ def check_dict(mf):
 # A routine that needs the spin or the electron-hole (Nambu) degree of
 # freedom used to raise its own hand-written ValueError, so the same
 # requirement was worded ~30 different ways across the package and a new
-# routine had to reinvent both the wording and the remedy. These three
+# routine had to reinvent both the wording and the remedy. These
 # functions are the single home for it: each takes the Hamiltonian and a
 # noun phrase naming what needs the degree of freedom, and supplies the
 # fixed tail that tells the user how to get it.
@@ -104,6 +104,20 @@ def require_nambu(h,what):
       raise ValueError(str(what)+" needs a Nambu Hamiltonian, with the "
         "electron-hole degree of freedom; call h.setup_nambu_spinor() "
         "first")
+
+
+def require_hermitian(h,what):
+  """Raise unless h is Hermitian, for a routine that diagonalizes H(k) with
+  a Hermitian solver, which reads one triangle of the matrix and so drops
+  the gain and the loss with no error
+
+  what: the noun phrase the message opens with, naming the routine or
+      quantity (e.g. "the response function").
+  """
+  if getattr(h,"non_hermitian",False):
+      raise NotImplementedError(str(what)+" is only implemented for a "
+        "Hermitian Hamiltonian, and this one is non-Hermitian "
+        "(h.non_hermitian=True)")
 
 
 def require_sublattice(h,what):
