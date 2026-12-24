@@ -1507,6 +1507,8 @@ Every `mode="Green"` and `operator=` route of `topology.py` (the k-path, `precis
 `mesh_chern`, `chern_qtci`, `get_berry_curvature_master`, and through the last one the
 curvature of a non-Hermitian Hamiltonian) now goes through one function,
 `topologytk.green.berry_green_kfunction(h, delta, operator)`, which returns `k -> curvature`.
+Since 24 December 2026 `mesh_chern` and `chern_qtci` take its closed form instead, `berry_green_mesh`
+(`qtci_screening.md`).
 `berry_green`, `berry_green_generator`, the energy-resolved density and the real-space map
 keep their code and their signatures. Measured on the Haldane model (`add_haldane(0.2)`,
 `add_onsite(0.05)`, spinless) unless said otherwise; the tests are in

@@ -125,7 +125,7 @@ output file left in the working directory can seed another test; build paths to 
 files from `__file__`.
 
 The suite collects **1818 tests** (`pytest tests --collect-only -q`, which also reports the
-88 vendored qutecipy cases its conftest deselects). The slowest individual tests (chi on
+187 vendored qutecipy cases its conftest deselects). The slowest individual tests (chi on
 the simplex mesh, the KPM Fermi level, the triangle SHG, the KPM array filling) run 40 to
 65 s each. The whole suite takes about 18 minutes at four threads on a six-core
 workstation, measured on an idle machine on 5 December 2026 after the reduction, and the 107

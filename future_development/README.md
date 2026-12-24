@@ -190,6 +190,9 @@ already reached once.
   package, and the periodic Peierls gauge. Open: the disorder self-energy, random twists.
 - [`qtci_dos_green.md`](qtci_dos_green.md): triangle, tetrahedron and qtci DOS, LDOS and bulk
   Green's function in 2D and 3D. Built. Open: cost per energy, band crossings, qtci in 3D.
+- [`qtci_screening.md`](qtci_screening.md): where a tensor cross interpolation can still help, after
+  the update of qutecipy of 24 December 2026. No default route becomes faster. Built: the qtci Chern
+  number on a train and the qtci Fermi surface. Open: lost pockets below eight mesh points.
 - [`topological_invariants.md`](topological_invariants.md): the invariants the package has and
   lacks, and what was built from the survey. Roadmap; each section ends with what is left.
 - [`unfolding.md`](unfolding.md): `operator="unfold"` in every mode, and the KPM unfolding.

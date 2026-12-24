@@ -626,7 +626,8 @@ pivots of each bond, and not their products, was not tried.
   3D below; a chain is refused.
 - The Gauss-Kronrod path is gone: `gk_node_grid`, `full_dm_gk`,
   `band_energy_gk`, and the warning `warn_if_metal`, since metals work now.
-  `gkintegrate.py` stays, because `topology.chern_qtci` integrates with it.
+  `gkintegrate.py` stayed for `topology.chern_qtci` until 24 December 2026, when that route
+  became a sum on a train ([`qtci_screening.md`](qtci_screening.md)) and the file was removed.
 - Bogoliubov-de Gennes Hamiltonians are accepted. The weights are those of
   the quasiparticle bands at zero energy, the Fermi level is found on the
   normal state, and the band energy is (sum_{E<0} E_BdG + Tr h_e)/2. On a

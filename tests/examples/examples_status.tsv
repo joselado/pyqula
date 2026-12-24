@@ -174,7 +174,7 @@ run	1.8	2d/bott_index
 run	2.0	2d/bulk2ribbon	
 smoke	1.2	2d/chern	
 slow	30.0	2d/chern_density	over the timeout of the measurement
-run	1.8	2d/chern_qtci	
+slow	8.4	2d/chern_qtci	
 run	1.3	2d/chiral_dwave	
 run	1.6	2d/chiral_triangular	
 slow	6.5	2d/comparison_anisotropy_methods	
@@ -207,7 +207,7 @@ run	4.2	2d/excitonic_optics_kpm
 run	3.8	2d/excitons_bse	
 slow	8.5	2d/fermi_surface	
 run	2.0	2d/fermi_surface_around_K	
-run	2.5	2d/fermi_surface_qtci	
+slow	11.7	2d/fermi_surface_qtci	
 slow	20.6	2d/fermi_surface_swarm	
 slow	30.1	2d/fermi_surface_tbg	over the timeout of the measurement
 run	4.4	2d/find_symmetry	

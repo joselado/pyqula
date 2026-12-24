@@ -80,6 +80,16 @@ sums up what it repaired, decided and left.
     `trial_vectors` works for a Nambu Hamiltonian now.
 34. (no old number, 24 December 2026) What the sixteenth sweep left, `bug_audit_16.md`,
     "What stays open".
+35. (no old number, 24 December 2026) What the readers of the qtci screening found on the way,
+    `qtci_screening.md`. Read in the code, not measured, except the sum of the second point.
+    - The Fermi-surface sums of `conductivitytk/nonlineardc.py` diagonalize the whole mesh, while
+      the weight is zero away from the Fermi energy. Skipping the cells outside of the thermal
+      window would need 10 to 100 times fewer points in 3D at T=0.01 (an estimate).
+    - `specialhopping.distance_cut_interaction` cuts a tail at 5 lattice constants. For 1/r^3 on
+      the square lattice this leaves out 14% of the sum at q=0 (7.79 against 9.03).
+    - `qpitk/tmatrix.py` diagonalizes the mesh again for every energy, and `didv_kmap` of
+      `transporttk/didv.py` solves one energy at a time, although a batched solver exists.
+    - `precise_chern` and the curvature maps with an operator can use `berry_green_mesh`.
 
 ## Performance
 
