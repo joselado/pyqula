@@ -3,7 +3,7 @@
 The kernel of qutecipytk/matrix/_numba_kernels.py fuses the argmax of the next
 pivot into the rank-1 update, scans in row-major order and takes the exact |a|
 only near the running maximum (finding 12 of future_development/bug_audit_9.md).
-Here it is compared, bit for bit, with the straightforward kernel it replaced
+Here it is compared, bit for bit, with the straightforward kernel
 (a column-major scan of |a| over the trailing submatrix at every step, written
 again below), on matrices with exact ties of |a_ij|, entries whose square
 underflows or overflows, inf and NaN; and its pivots are compared with the
@@ -17,10 +17,10 @@ numba = pytest.importorskip("numba")
 from pyqula.qutecipytk.matrix._numba_kernels import _rrlu_pivot_kernel
 
 
-@numba.njit(cache=False)
+@numba.njit(cache=False, error_model="numpy")
 def _reference_kernel(A, rowperm, colperm, npivot, maxrank, reltol, abstol,
                       leftorthogonal, error):
-    """the kernel before the fusion: a full column-major scan of |a| per pivot,
+    """the kernel without the fusion: a full column-major scan of |a| per pivot,
     strict >, so a tie goes to the smallest column and then the smallest row"""
     maxerror = 0.0
     nrows, ncols = A.shape
@@ -37,7 +37,7 @@ def _reference_kernel(A, rowperm, colperm, npivot, maxrank, reltol, abstol,
                     best_i = i
                     best_j = j
         error = abs(A[best_i, best_j])
-        if (error < reltol * maxerror or error < abstol) and npivot > 0:
+        if (error < reltol * maxerror or error < abstol or error == 0) and npivot > 0:
             break
         if error > maxerror:
             maxerror = error
@@ -59,6 +59,8 @@ def _reference_kernel(A, rowperm, colperm, npivot, maxrank, reltol, abstol,
             colperm[best_j] = tmp_p
         npivot += 1
         pivotval = A[k, k]
+        if pivotval == 0: # an all-zero matrix
+            break
         if leftorthogonal:
             for i in range(k + 1, nrows):
                 A[i, k] = A[i, k] / pivotval

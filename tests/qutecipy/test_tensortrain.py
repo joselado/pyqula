@@ -192,3 +192,32 @@ def test_tensor_train_cast():
     assert np.allclose(tt1.fulltensor(), tt2.fulltensor())
     tt3 = tt2.astype(np.float64)
     assert np.allclose(tt1.fulltensor(), tt3.fulltensor())
+
+
+def test_add_single_site():
+    a = TensorTrain([np.array([1.0, 2.0]).reshape(1, 2, 1)])
+    b = TensorTrain([np.array([10.0, 20.0]).reshape(1, 2, 1)])
+    assert np.allclose((a + b).fulltensor(), [11, 22])
+    assert np.allclose((a - b).fulltensor(), [-9, -18])
+
+
+def test_sum_with_two_physical_legs():
+    rng = np.random.default_rng(0)
+    tt = TensorTrain([rng.normal(size=s) for s in [(1, 2, 3, 4), (4, 3, 2, 3), (3, 2, 2, 1)]])
+    full = tt.fulltensor()
+    assert np.isclose(tt.sum(), full.sum())
+    assert np.allclose(tt.sum(dims=1).fulltensor(), full.sum(axis=(2, 3)))
+
+
+def test_svd_compress_is_a_quasi_optimal_truncation():
+    rng = np.random.default_rng(0)
+    tt = TensorTrain([
+        rng.normal(size=(a, 3, b)) * 10.0 ** -np.arange(b) for a, b in [(1, 6), (6, 6), (6, 6), (6, 1)]
+    ])
+    full = tt.fulltensor()
+    tt.compress("SVD", tolerance=0.0, maxbonddim=3)
+    tails = [
+        np.sum(np.linalg.svd(full.reshape(3 ** n, -1), compute_uv=False)[3:] ** 2) for n in (1, 2, 3)
+    ]
+    assert tt.rank() == 3
+    assert np.linalg.norm(tt.fulltensor() - full) <= np.sqrt(sum(tails)) * (1 + 1e-8) + 1e-13

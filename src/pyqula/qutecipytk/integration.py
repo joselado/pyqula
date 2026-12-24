@@ -39,13 +39,20 @@ def integrate(
 
     localdims = [nnodes] * len(a)
 
+    # Nested lists, since F runs once per sample and indexing a 2-D array element by element
+    # costs more than the product itself. The nodes stay np.float64 on purpose: f may rely
+    # on it (1 / x at the central node gives inf, where a python float would raise).
+    nodelists = [list(row) for row in nodes]
+    weightlists = weights.tolist()
+
     def F(indices):
-        x = [nodes[n, i] for n, i in enumerate(indices)]
+        x = [row[i] for row, i in zip(nodelists, indices)]
         w = 1.0
-        for n, i in enumerate(indices):
-            w *= weights[n, i]
+        for row, i in zip(weightlists, indices):
+            w *= row[i]
         return w * f(x) * normalization
 
-    tci2, ranks, errors = crossinterpolate2(dtype, F, localdims, nsearchglobalpivot=10, **kwargs)
+    kwargs.setdefault("nsearchglobalpivot", 10)
+    tci2, ranks, errors = crossinterpolate2(dtype, F, localdims, **kwargs)
 
     return tci2.sum() / normalization

@@ -162,3 +162,19 @@ def test_isbatchevaluable_on_tci2():
 
     tci, _, _ = crossinterpolate2(np.float64, f, [2] * 5, tolerance=1e-8)
     assert isbatchevaluable(tci) is False  # TensorCI2 itself is not a BatchEvaluator, unlike TTCache
+
+
+def test_rook_search_with_integer_function():
+    tci, _, _ = crossinterpolate2(
+        np.float64, lambda x: 1 + x[0] + 2 * x[1] + x[2], [4] * 3, pivotsearch="rook"
+    )
+    assert np.isclose(tci.evaluate([1, 2, 3]), 9)
+
+
+def test_make_canonical_with_redundant_pivots():
+    f = lambda x: 1.0
+    tci, _, _ = crossinterpolate2(np.float64, f, [2] * 4)
+    tci.add_global_pivots([(1, 1, 1, 1), (1, 0, 1, 0)])
+    tci.make_canonical(f)
+    assert tci.rank() == 1
+    assert np.isclose(tci.evaluate([0, 1, 0, 1]), 1.0)

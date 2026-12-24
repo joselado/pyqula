@@ -62,7 +62,7 @@ class Contraction(BatchEvaluator):
 
     @property
     def dtype(self):
-        return self.mpo[0].sitetensor(0).dtype
+        return np.result_type(self.mpo[0].sitetensor(0), self.mpo[1].sitetensor(0))
 
     def _localdims(self, n: int) -> tuple[int, int]:
         return (self.mpo[0].sitetensor(n).shape[1], self.mpo[1].sitetensor(n).shape[2])
@@ -201,7 +201,9 @@ class Contraction(BatchEvaluator):
         res = np.tensordot(leftobj, right_, axes=([1, 2], [0, 1]))
 
         if self.f is not None:
-            res = np.vectorize(self.f)(res)
+            # Not np.vectorize: it takes the output dtype from the first element alone, so an
+            # f returning an int there (e.g. max(x, 0)) would truncate the whole batch.
+            res = np.array([self.f(x) for x in res.reshape(-1)])
 
         return res.reshape(return_size)
 
@@ -231,17 +233,67 @@ def contract_naive(a, b=None, tolerance: float = 0.0, maxbonddim: int | None = N
     return tt
 
 
+def _right_canonicalize(tt: TensorTrain) -> TensorTrain:
+    """A copy of ``tt`` with every site but the first right-orthogonal.
+
+    Pure gauge: the represented tensor train is unchanged, only how the norm is
+    distributed over the cores. Done on a copy so callers' operands are never mutated.
+    """
+    cs = [np.array(T) for T in tt.sitetensors()]
+    for n in range(len(cs) - 1, 0, -1):
+        T = cs[n]
+        q, r = np.linalg.qr(T.reshape(T.shape[0], -1).conj().T)
+        k = q.shape[1]
+        cs[n] = q.conj().T.reshape((k,) + T.shape[1:])
+        cs[n - 1] = np.tensordot(cs[n - 1], r.conj().T, axes=([cs[n - 1].ndim - 1], [0]))
+    return TensorTrain(cs)
+
+
 def contract_zipup(
-    A: TensorTrain, B: TensorTrain, tolerance: float = 1e-12, method: str = "SVD", maxbonddim: int | None = None,
+    A: TensorTrain, B: TensorTrain, tolerance: float = 1e-12, method: str = "SVD",
+    maxbonddim: int | None = None, oversample: int = 1,
 ) -> TensorTrain:
     """Zip-up MPO x MPO: sweeps left to right maintaining only a small
     running interface tensor R, factorizing as it goes to keep the bond
     dimension bounded (unlike contract_naive's largest-transient-bond
-    approach). See https://tensornetwork.org/mps/algorithms/zip_up_mpo/"""
+    approach). See https://tensornetwork.org/mps/algorithms/zip_up_mpo/
+
+    The truncation at cut ``n`` is only meaningful if everything outside of the matrix
+    being factorized is orthonormal, and both sides need care:
+
+    - right side: both operands are right-canonicalized first, as Stoudenmire & White,
+      New J. Phys. 12, 055026 (2010) Sec. 3.2 assume.
+    - left side: the factorization is left-orthogonal, so the site tensor is the isometry
+      ``U`` and the singular values travel with the interface, ``R = S @ Vt``. With the
+      default gauge of ``_factorize`` (``U @ S`` and ``Vt``, which is what contraction.jl
+      uses) the weights stay behind, and the next cut truncates as if all the kept
+      states had the same importance.
+
+    ``oversample`` keeps ``oversample * maxbonddim`` during the sweep and compresses once
+    at the end. Zip-up is a single greedy pass, and the product of the two right-canonical
+    operands is only approximately right-canonical, so at a binding ``maxbonddim`` it stays
+    above the optimal truncation, and oversampling closes that gap. Relative error
+    for the quantics operator (rank 25) times state (rank 11) of
+    ``tests/test_zipup_canonicalization.py`` at ``maxbonddim=8``:
+
+    ==============================  =============  =============
+    method                          ``U @ S, Vt``  ``U, S @ Vt``
+    ==============================  =============  =============
+    ``oversample=1`` (default)      2.7e-01        2.7e-03
+    ``oversample=2``                1.3e-01        1.2e-05
+    ``oversample=4``                4.9e-03        4.8e-06
+    ``contract_naive`` (optimal)    4.8e-06        4.8e-06
+    ==============================  =============  =============
+    """
     if len(A) != len(B):
         raise ValueError("Cannot contract tensor trains with different length.")
+    if oversample < 1:
+        raise ValueError("oversample must be >= 1")
     maxbonddim = maxbonddim if maxbonddim is not None else _UNBOUNDED_RANK
-    dtype = A.sitetensor(0).dtype
+    zipdim = maxbonddim if maxbonddim >= _UNBOUNDED_RANK // oversample else maxbonddim * oversample
+    A = _right_canonicalize(A)
+    B = _right_canonicalize(B)
+    dtype = np.result_type(A.sitetensor(0).dtype, B.sitetensor(0).dtype)
     R = np.ones((1, 1, 1), dtype=dtype)
 
     sitetensors: list[np.ndarray] = [None] * len(A)
@@ -256,12 +308,15 @@ def contract_zipup(
 
         left, right, newbonddim = _factorize(
             C.reshape(int(np.prod(C.shape[:3])), int(np.prod(C.shape[3:5]))), method,
-            tolerance=tolerance, maxbonddim=maxbonddim,
+            tolerance=tolerance, maxbonddim=zipdim, leftorthogonal=True,
         )
         sitetensors[n] = left.reshape(*C.shape[:3], newbonddim)
         R = right.reshape(newbonddim, *C.shape[3:5])
 
-    return TensorTrain(sitetensors)
+    result = TensorTrain(sitetensors)
+    if zipdim != maxbonddim:
+        result.compress(method, tolerance=tolerance, maxbonddim=maxbonddim)
+    return result
 
 
 def _find_initial_pivots(f: Callable, localdims: Sequence[int], nmaxpivots: int) -> list[list[int]]:
@@ -297,7 +352,7 @@ def contract_TCI(
         if not initialpivots:
             raise ValueError("No initial pivots found.")
 
-    dtype = A.sitetensor(0).dtype
+    dtype = matrixproduct.dtype
     tci, ranks, errors = crossinterpolate2(dtype, matrixproduct, localdims, initialpivots, **kwargs)
     legdims = [matrixproduct._localdims(i) for i in range(len(tci))]
     # Un-fuse each site's combined local index back into its (i, j) pair. _fuse_idx uses
@@ -316,7 +371,8 @@ def contract(
 ) -> TensorTrain:
     """Contract two tensor trains A and B. 3-leg operands (plain TensorTrain,
     TensorCI1, TensorCI2) are promoted to 4-leg with a dummy size-1 leg,
-    contracted, then squeezed back."""
+    contracted, then squeezed back. ``**kwargs`` go to the chosen algorithm (for example
+    ``oversample`` for "zipup", or the options of crossinterpolate2 for "TCI")."""
     if not isinstance(A, TensorTrain):
         A = TensorTrain.from_tt_like(A)
     if not isinstance(B, TensorTrain):
@@ -340,14 +396,14 @@ def contract(
                 "Naive contraction implementation cannot contract matrix product with a function. "
                 "Use algorithm='TCI' instead."
             )
-        tt = contract_naive(A4, B4, tolerance=tolerance, maxbonddim=maxbonddim_eff)
+        tt = contract_naive(A4, B4, tolerance=tolerance, maxbonddim=maxbonddim_eff, **kwargs)
     elif algorithm == "zipup":
         if f is not None:
             raise ValueError(
                 "Zipup contraction implementation cannot contract matrix product with a function. "
                 "Use algorithm='TCI' instead."
             )
-        tt = contract_zipup(A4, B4, tolerance=tolerance, maxbonddim=maxbonddim_eff)
+        tt = contract_zipup(A4, B4, tolerance=tolerance, maxbonddim=maxbonddim_eff, **kwargs)
     else:
         raise ValueError(f"Unknown algorithm {algorithm!r}.")
 

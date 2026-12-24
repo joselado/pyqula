@@ -82,3 +82,8 @@ def test_integrate_10d_function():
     I15 = integrate(np.float64, f, [-1.0] * 10, [1.0] * 10, GKorder=15, tolerance=1e-8)
     Iref = -5.4960415218049
     assert abs(I15 - Iref) < 1e-3
+
+
+def test_nsearchglobalpivot_can_be_overridden():
+    val = integrate(np.float64, lambda x: x[0] * x[1], [0, 0], [1, 1], nsearchglobalpivot=5)
+    assert np.isclose(val, 0.25)

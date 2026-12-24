@@ -61,9 +61,15 @@ class TensorTrain(AbstractTensorTrain):
         for ell in range(n - 1):
             shapel = self._sitetensors[ell].shape
             mat = self._sitetensors[ell].reshape(-1, shapel[-1])
-            left, right, newbonddim = _factorize(
-                mat, method, tolerance=0.0, maxbonddim=_UNBOUNDED_RANK, leftorthogonal=True
-            )
+            if method == "SVD":
+                # This pass only orthogonalizes, so a QR does the job of the SVD: same
+                # bond dimension min(mat.shape), another gauge, a fraction of the cost.
+                left, right = np.linalg.qr(mat)
+                newbonddim = left.shape[1]
+            else:
+                left, right, newbonddim = _factorize(
+                    mat, method, tolerance=0.0, maxbonddim=_UNBOUNDED_RANK, leftorthogonal=True
+                )
             self._sitetensors[ell] = left.reshape(shapel[:-1] + (newbonddim,))
             shaper = self._sitetensors[ell + 1].shape
             nexttensor = right @ self._sitetensors[ell + 1].reshape(shaper[0], -1)
@@ -165,8 +171,8 @@ def _factorize(
         trunci = min(trunc_abs, trunc_rel, maxbonddim)
 
         if leftorthogonal:
-            return U[:, :trunci], np.diag(S[:trunci]) @ Vt[:trunci, :], trunci
-        return U[:, :trunci] @ np.diag(S[:trunci]), Vt[:trunci, :], trunci
+            return U[:, :trunci], S[:trunci, None] * Vt[:trunci, :], trunci
+        return U[:, :trunci] * S[:trunci], Vt[:trunci, :], trunci
 
     raise NotImplementedError(f"Factorization method {method!r} not implemented.")
 
@@ -200,7 +206,9 @@ def _add_tt_tensor(
         (slice(offset1, offset1 + B.shape[0]),) + (slice(None),) * (nd - 2)
         + (slice(offset3, offset3 + B.shape[-1]),)
     )
-    C[idx_b] = factorB * B
+    # += rather than =: the two blocks are disjoint except for a train of a single site,
+    # which is both the left and the right end, and there the tensors have to be summed.
+    C[idx_b] += factorB * B
     return C
 
 

@@ -17,6 +17,10 @@ from pyqula.qutecipytk.util import pushrandomsubset
 
 _NUMBA_DTYPES = (np.dtype(np.float64), np.dtype(np.complex128))
 
+# Rank up to which _build_lu zeroes the off-triangle stripes with an explicit loop
+# instead of np.tril/np.triu (see _build_lu; crossover measured around here).
+_TRIANGULARIZE_BY_LOOP = 32
+
 
 def submatrixargmax(A: np.ndarray, startindex: int, f: Callable = np.abs):
     """Location of the max of f(A) within the trailing submatrix A[startindex:, startindex:],
@@ -78,6 +82,11 @@ class rrLU:
         self._swap_row(A, k, newpivot[0])
         self._swap_col(A, k, newpivot[1])
 
+        if A[k, k] == 0:
+            # Only for the first pivot of an all-zero matrix (see _optimize): the factors
+            # are already exact, and dividing would fill them with NaNs.
+            return
+
         if self.leftorthogonal:
             A[k + 1:, k] /= A[k, k]
         else:
@@ -87,14 +96,47 @@ class rrLU:
         y = A[k, k + 1:]
         A[k + 1:, k + 1:] -= np.outer(x, y)
 
+    def _build_lu(self, A: np.ndarray) -> None:
+        """Read the triangular factors back out of the (already pivoted) work matrix.
+
+        Split out of ``_optimize`` so ``arrlu``'s rook iteration -- which only reads
+        ``rowindices``/``colindices``/``npivots`` until the row and column sets stop
+        moving -- can skip it and finalize once, off the last work matrix.
+        """
+        n = self.npivot
+        if n <= _TRIANGULARIZE_BY_LOOP:
+            # For the low ranks this sees in TCI2's inner loops, zeroing the few
+            # off-triangle stripes directly beats np.tril/np.triu, which each build a
+            # full-size boolean mask (via np.tri) before selecting -- measured ~3x at
+            # rank 6. Above the threshold the mask amortizes and np.tril wins, so the
+            # dense full-rank path keeps using it.
+            self.L = A[:, :n].copy()
+            for j in range(1, n):
+                self.L[:j, j] = 0
+            self.U = A[:n, :].copy()
+            for i in range(1, n):
+                self.U[i, :i] = 0
+        else:
+            self.L = np.tril(A[:, :n])
+            self.U = np.triu(A[:n, :])
+        if np.any(np.isnan(self.L)):
+            raise FloatingPointError("lu.L contains NaNs")
+        if np.any(np.isnan(self.U)):
+            raise FloatingPointError("lu.U contains NaNs")
+
+        if self.leftorthogonal:
+            np.fill_diagonal(self.L, 1.0)
+        else:
+            np.fill_diagonal(self.U, 1.0)
+
     def _optimize(
-        self, A: np.ndarray, maxrank: int | None = None, reltol: float = 1e-14, abstol: float = 0.0
+        self, A: np.ndarray, maxrank: int | None = None, reltol: float = 1e-14, abstol: float = 0.0,
+        buildlu: bool = True,
     ) -> None:
         maxrank = min(maxrank if maxrank is not None else min(A.shape), A.shape[0], A.shape[1])
 
-        # numba path: same pivots (identical argmax tie-breaking, identical stopping
-        # rule), compiled, with the argmax scan fused into the rank-1 update (a
-        # pyqula-local change) -- see pyqula/qutecipytk/matrix/_numba_kernels.py. Falls back to the
+        # numba path: same algorithm (identical argmax tie-breaking, identical stopping
+        # rule), just compiled -- see pyqula/qutecipytk/matrix/_numba_kernels.py. Falls back to the
         # pure-Python loop below for dtypes numba can't safely handle here (e.g. integer,
         # which numpy's own in-place division would already reject) or if numba isn't
         # installed at all.
@@ -112,23 +154,18 @@ class rrLU:
                 # submatrix every pivot step without changing which pivot gets picked.
                 newpivot = submatrixargmax(A, k)
                 self.error = abs(A[newpivot[0], newpivot[1]])
-                # Add at least 1 pivot to get a well-defined L * U.
-                if (abs(self.error) < reltol * maxerror or abs(self.error) < abstol) and self.npivot > 0:
+                # Add at least 1 pivot to get a well-defined L * U. An exactly zero residual
+                # always stops: with reltol == abstol == 0 the strict comparisons (all that
+                # matrixlu.jl has) would accept a zero pivot and divide by it.
+                if (
+                    self.error < reltol * maxerror or self.error < abstol or self.error == 0
+                ) and self.npivot > 0:
                     break
                 maxerror = max(maxerror, self.error)
                 self._add_pivot(A, newpivot)
 
-        self.L = np.tril(A[:, : self.npivot])
-        self.U = np.triu(A[: self.npivot, :])
-        if np.any(np.isnan(self.L)):
-            raise FloatingPointError("lu.L contains NaNs")
-        if np.any(np.isnan(self.U)):
-            raise FloatingPointError("lu.U contains NaNs")
-
-        if self.leftorthogonal:
-            np.fill_diagonal(self.L, 1.0)
-        else:
-            np.fill_diagonal(self.U, 1.0)
+        if buildlu:
+            self._build_lu(A)
 
         if self.npivot >= min(A.shape):
             self.error = 0.0
@@ -196,13 +233,14 @@ def _lu_solve(L: np.ndarray, U: np.ndarray, b: np.ndarray) -> np.ndarray:
     n2 = L.shape[1]
     n3 = U.shape[1]
     M = b.shape[1]
+    dtype = np.result_type(L, U, b)
 
-    y = np.zeros((n2, M), dtype=b.dtype)
+    y = np.zeros((n2, M), dtype=dtype)
     for i in range(n2):
         y[i, :] = b[i, :] - L[i, :i] @ y[:i, :]
         y[i, :] /= L[i, i]
 
-    x = np.zeros((n3, M), dtype=b.dtype)
+    x = np.zeros((n3, M), dtype=dtype)
     for i in range(n3 - 1, -1, -1):
         x[i, :] = y[i, :] - U[i, i + 1:] @ x[i + 1:, :]
         x[i, :] /= U[i, i]
@@ -288,6 +326,11 @@ def arrlu(
 
     batchf = f if usebatcheval else _default_batchf(f, dtype)
 
+    # The rook iteration below only consults lu.rowindices()/colindices()/npivots(), so
+    # each _optimize call runs with buildlu=False and the triangular factors are read out
+    # once at the end, from whichever work matrix the loop stopped on.
+    submatrix = None
+
     while True:
         if leftorthogonal:
             pushrandomsubset(J0, range(matrixsize[1]), max(1, len(J0)))
@@ -301,7 +344,7 @@ def arrlu(
             else:
                 submatrix = batchf(lu.rowpermutation.tolist(), J0)
             lu.npivot = 0
-            lu._optimize(submatrix, maxrank=maxrank, reltol=reltol, abstol=abstol)
+            lu._optimize(submatrix, maxrank=maxrank, reltol=reltol, abstol=abstol, buildlu=False)
             islowrank = islowrank or (lu.npivots() < min(submatrix.shape))
             if lu.rowindices() == I0 and lu.colindices() == J0:
                 break
@@ -312,15 +355,20 @@ def arrlu(
         if islowrank or len(I0) >= maxrank:
             break
 
+    if submatrix is not None:
+        lu._build_lu(submatrix)
+
     if lu.L.shape[0] < matrixsize[0]:
-        I2 = [i for i in range(matrixsize[0]) if i not in set(I0)]
+        I0set = set(I0)
+        I2 = [i for i in range(matrixsize[0]) if i not in I0set]
         lu.rowpermutation = np.array(I0 + I2, dtype=np.int64)
         L2 = batchf(I2, J0)
         cols2Lmatrix(L2, lu.U[: lu.npivot, : lu.npivot])
         lu.L = np.vstack([lu.L[: lu.npivot, : lu.npivot], L2])
 
     if lu.U.shape[1] < matrixsize[1]:
-        J2 = [j for j in range(matrixsize[1]) if j not in set(J0)]
+        J0set = set(J0)
+        J2 = [j for j in range(matrixsize[1]) if j not in J0set]
         lu.colpermutation = np.array(J0 + J2, dtype=np.int64)
         U2 = batchf(I0, J2)
         rows2Umatrix(U2, lu.L[: lu.npivot, : lu.npivot])

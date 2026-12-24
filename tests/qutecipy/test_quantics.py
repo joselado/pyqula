@@ -170,3 +170,17 @@ def test_float_edge_cases_large_offset():
         x = g.grididx_to_origcoord(gi)
         back = g.origcoord_to_grididx(x)
         assert back == (gi,)
+
+
+def test_coordinates_as_numpy_arrays():
+    g = DiscretizedGrid.from_resolutions(["x", "y"], [3, 70])
+    assert g.origcoord_to_grididx(np.array([0.5, 0.25])) == g.origcoord_to_grididx((0.5, 0.25))
+    assert g.grididx_to_quantics(np.array([1, 2])) == g.grididx_to_quantics((1, 2))
+
+
+def test_wrong_number_of_coordinates_is_an_error():
+    g = DiscretizedGrid.from_resolutions(["x", "y", "z"], [3, 3, 3])
+    with pytest.raises(ValueError, match="Expected 3"):
+        g.grididx_to_quantics((1, 2))
+    with pytest.raises(ValueError, match="Expected 3"):
+        g.origcoord_to_grididx((0.1, 0.2))

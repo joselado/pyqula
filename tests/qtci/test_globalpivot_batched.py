@@ -2,10 +2,11 @@
 
 DefaultGlobalPivotFinder (qutecipytk/globalpivot.py) takes the values of the
 tensor train along its scan from left and right environments of the starting
-point and the exact values of a site from one batch call of f (finding 39 of
-future_development/bug_audit_9.md). Here it is compared with the plain scan it
-replaced, written again below: one f call and one full chain of matrix products
-of the train per (site, value).
+point and, for an f that evaluates batches, the exact values of a site from one
+batch call (finding 39 of future_development/bug_audit_9.md). Here it is
+compared with the plain scan, written again below: one f call and one full chain
+of matrix products of the train per (site, value). The scan starts from random
+points and from the pivots of the train.
 """
 import random
 
@@ -18,10 +19,11 @@ from pyqula.qutecipytk.tensortrain.core import TensorTrain
 
 
 def _reference_scan(finder, input, f, abstol, rng):
-    """the scan before the change"""
+    """one f call and one chain of products per (site, value)"""
     L = len(input.localdims)
     points = [[rng.randrange(input.localdims[p]) for p in range(L)]
-              for _ in range(finder.nsearch)]
+              for _ in range(finder.nsearch)] + finder._pivot_seeds(input)
+    points = [list(p) for p in dict.fromkeys(tuple(p) for p in points)]
     pivots = []
     for point in points:
         current = list(point)
@@ -51,15 +53,16 @@ def _case(dtype, localdims, seed):
         return dtype(np.sum(c*np.cos(w @ x + 0.3*np.sin(x).sum())))
     tci, _, _ = crossinterpolate2(dtype, f, localdims, maxbonddim=4, maxiter=3,
                                   nsearchglobalpivot=0, maxnglobalpivot=0)
-    return f, TensorTrain.from_tt_like(tci)
+    return f, tci
 
 
 def test_batched_global_pivot_finder_matches_the_plain_scan():
     for dtype in (np.float64, np.complex128):
         for localdims in ([2]*10, [4, 3, 2, 5, 2, 3]):
-            f, tt = _case(dtype, localdims, seed=len(localdims))
-            input = GlobalPivotSearchInput(localdims, tt, 1.0, [], [])
-            finder = DefaultGlobalPivotFinder(nsearch=20, maxnglobalpivot=20,
+            f, tci = _case(dtype, localdims, seed=len(localdims))
+            input = GlobalPivotSearchInput(localdims, TensorTrain.from_tt_like(tci), 1.0,
+                                           tci.Iset, tci.Jset)
+            finder = DefaultGlobalPivotFinder(nsearch=20, maxnglobalpivot=30,
                                               tolmarginglobalsearch=1.0)
             for seed in range(5):
                 ref = _reference_scan(finder, input, f, 1e-3, random.Random(seed))

@@ -144,3 +144,38 @@ def test_solve_by_rrlu():
     lua = rrlu(A)
     assert np.allclose(lua.left() @ lua.right(), A)
     assert np.allclose(A @ lua.solve(b), b)
+
+
+@pytest.mark.parametrize("leftorthogonal", [True, False])
+def test_exactly_zero_residual_stops_at_zero_tolerance(leftorthogonal):
+    # Used to accept a zero pivot and divide by it.
+    A = np.outer([1.0, 2.0, 4.0], [1.0, 1.0, 2.0, 8.0])
+    lu = rrlu(A, reltol=0.0, abstol=0.0, leftorthogonal=leftorthogonal)
+    assert lu.npivots() == 1
+    assert np.array_equal(lu.left() @ lu.right(), A)
+
+
+@pytest.mark.parametrize("leftorthogonal", [True, False])
+def test_zero_matrix(leftorthogonal):
+    lu = rrlu(np.zeros((3, 4)), leftorthogonal=leftorthogonal)
+    assert lu.npivots() == 1  # at least one pivot, for a well-defined L * U
+    assert np.array_equal(lu.left() @ lu.right(), np.zeros((3, 4)))
+
+
+def test_solve_promotes_dtype():
+    A = np.array([[2.0, 1.0], [1.0, 3.0]])
+    b = np.array([[1], [2]])
+    assert np.allclose(rrlu(A).solve(b), np.linalg.solve(A, b))
+    assert np.allclose(rrlu(A + 1j).solve(b.astype(float)), np.linalg.solve(A + 1j, b))
+
+
+@pytest.mark.parametrize("leftorthogonal", [True, False])
+def test_compiled_kernel_breaks_ties_like_the_python_loop(leftorthogonal):
+    # Small integers give many exact ties. A Fortran-ordered matrix takes the python loop.
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        A = rng.integers(-2, 3, size=rng.integers(1, 9, size=2)).astype(float)
+        a = rrlu_inplace(A.copy(order="C"), leftorthogonal=leftorthogonal)
+        b = rrlu_inplace(np.asfortranarray(A), leftorthogonal=leftorthogonal)
+        assert a.rowindices() == b.rowindices() and a.colindices() == b.colindices()
+        assert np.array_equal(a.L, b.L) and np.array_equal(a.U, b.U)

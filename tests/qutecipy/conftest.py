@@ -1,7 +1,7 @@
 """Vendored upstream test suite for `pyqula.qutecipytk`.
 
 `src/pyqula/qutecipytk/` is a verbatim vendor of https://github.com/joselado/qutecipy
-at commit 6df39e7 (MIT). These are that project's own 16 test files, copied here
+at commit eb91c58 (MIT). These are that project's own 21 test files, copied here
 so the port stays validated: if someone edits the vendored source, or re-vendors
 from a newer upstream, one command says whether it still behaves.
 
@@ -13,7 +13,7 @@ the port (topology.chern(integration="qtci"), get_dm_qtci) live in
 tests/topology/ and tests/scf/ instead.
 
 Everything here is marked `slow` from this file rather than by decorating the
-16 files individually, which would be 16 more diffs against upstream. The full
+21 files individually, which would be 21 more diffs against upstream. The full
 directory takes ~6.5 min, dominated by the tensor-cross-interpolation
 convergence tests.
 
@@ -22,7 +22,7 @@ convergence tests.
 
 By default only the cases in KEEP run: the parts of the port that pyqula calls
 (crossinterpolate, integrate, the Gauss-Kronrod nodes, the quantics grids, the
-rank-revealing LU inside TCI2). The rest is deselected here, so the 16 files
+rank-revealing LU inside TCI2). The rest is deselected here, so the 21 files
 stay verbatim. The whole upstream suite runs with PYQULA_FULL_SUITE=1, the
 sweep to do after a re-vendor or before a release.
 """

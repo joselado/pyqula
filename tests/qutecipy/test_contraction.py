@@ -141,3 +141,20 @@ def test_mpo_mps_contraction_zipup(method):
     N, a, b, localdims1, localdims2 = _gen_tto_tts()
     ab = contract(a, b, algorithm="zipup", method=method)
     assert np.allclose(_tovec(ab), _tomat(a) @ _tovec(b), atol=1e-8)
+
+
+def test_contraction_f_is_not_truncated_to_the_type_of_its_first_value():
+    A = TensorTrain([np.array([-0.5, 0.7]).reshape(1, 2, 1, 1), np.array([1.0, 0.3]).reshape(1, 2, 1, 1)])
+    B = TensorTrain([np.ones((1, 1, 1, 1))] * 2)
+    c = Contraction(A, B, f=lambda x: max(x, 0))  # the first value is the int 0
+    batch = c.batchevaluate([()], [()], 2)
+    assert np.allclose(batch.reshape(2, 2), [[0, 0], [0.7, 0.21]])
+
+
+def test_contraction_of_real_with_complex():
+    rng = np.random.default_rng(0)
+    A = TensorTrain([rng.normal(size=s) for s in [(1, 2, 2, 3), (3, 2, 2, 3), (3, 2, 2, 1)]])
+    B = TensorTrain([T * (1 + 2j) for T in A.sitetensors()])
+    c = Contraction(A, B)
+    assert c.dtype == np.complex128
+    assert np.allclose(c.batchevaluate([(1,)], [(3,)], 1).reshape(-1), [c([1, k, 3]) for k in range(4)])

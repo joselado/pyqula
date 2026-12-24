@@ -113,9 +113,11 @@ sums up what it repaired, decided and left.
 7. (was item 10) The wrap mod G of the Berry-curvature corners would halve the corners
    again on the hexagonal windows. It needs every corner's occupied states at once.
    `bug_audit_9.md`, #35.
-8. (was item 12) The patches to the vendored qutecipy must reach upstream before the
-   next re-vendor, or it undoes them. The push is the maintainer's to do.
-   `bug_audit_9.md`, #12 and #39.
+8. (was item 12) The vendored qutecipy was updated on 24 December 2026 to upstream eb91c58.
+   Upstream has the environments of the global pivot scan now. The fused rrLU kernel and the
+   batch call of the scan are still only here, so the next update has to merge
+   `matrix/_numba_kernels.py` and `globalpivot.py` by hand until they are pushed upstream.
+   The push is the maintainer's to do. `bug_audit_9.md`, #12 and #39.
 ## Checks never run
 
 10. (was item 18) The quantics solver at $n_k=32$ on a spinful 2D model, which did not

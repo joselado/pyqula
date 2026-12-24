@@ -15,6 +15,8 @@ from __future__ import annotations
 import math
 from typing import Sequence
 
+import numpy as np
+
 
 def _trunc_div(a: int, b: int) -> int:
     """Integer division truncating toward zero (matches Julia's `div`, b > 0)."""
@@ -22,7 +24,12 @@ def _trunc_div(a: int, b: int) -> int:
 
 
 def _to_tuple(x, d: int) -> tuple:
-    if isinstance(x, (tuple, list)) and len(x) == d:
+    """One entry per dimension: sequences must have length d, scalars are repeated."""
+    if isinstance(x, np.ndarray):
+        x = x.tolist()  # python scalars, whose ints do not overflow at large R
+    if isinstance(x, (tuple, list)):
+        if len(x) != d:
+            raise ValueError(f"Expected {d} entries (one per dimension), got {len(x)}.")
         return tuple(x)
     return tuple(x for _ in range(d))
 
@@ -58,6 +65,16 @@ class InherentDiscreteGrid:
         self._site_radices = _build_site_radices(self.indextable, self.variablenames, self.base)
         self._site_placevalues = _build_site_placevalues(self._site_radices)
         self._sitedims_list = _build_site_dims(self._site_radices)
+        # Per dimension, the (site, place value in the site, base, weight in the grid index)
+        # of each digit. Decoding runs once per evaluation of a quantics function, so the
+        # table lookups and the powers are done here instead of there.
+        self._digits = [
+            [
+                (site, self._site_placevalues[site][pos], self.base[d], self.base[d] ** (self.Rs[d] - 1 - bit))
+                for bit, (site, pos) in enumerate(self._lookup_table[d])
+            ]
+            for d in range(D)
+        ]
 
     # -- constructors --------------------------------------------------------
 
@@ -65,7 +82,7 @@ class InherentDiscreteGrid:
     def from_resolutions(
         cls, Rs, origin=None, *, unfoldingscheme: str = "fused", step=None, base=2, variablenames=None,
     ) -> "InherentDiscreteGrid":
-        D = len(Rs) if isinstance(Rs, (tuple, list)) else 1
+        D = len(Rs) if isinstance(Rs, (tuple, list, np.ndarray)) else 1
         Rs = _to_tuple(Rs, D)
         origin = _to_tuple(origin if origin is not None else (0,) * D, D)
         step = _to_tuple(step if step is not None else (1,) * D, D)
@@ -113,22 +130,18 @@ class InherentDiscreteGrid:
     # -- core conversions --------------------------------------------------
 
     def quantics_to_grididx(self, quantics: Sequence[int]) -> tuple[int, ...]:
-        if len(quantics) != len(self):
-            raise ValueError(f"Quantics vector must have length {len(self)}, got {len(quantics)}.")
-        for site, q in enumerate(quantics):
-            if not (0 <= q < self.sitedim(site)):
-                raise ValueError(f"Quantics value for site {site} out of range [0, {self.sitedim(site)}).")
+        sitedims = self._sitedims_list
+        if len(quantics) != len(sitedims):
+            raise ValueError(f"Quantics vector must have length {len(sitedims)}, got {len(quantics)}.")
+        for site, (q, dim) in enumerate(zip(quantics, sitedims)):
+            if not (0 <= q < dim):
+                raise ValueError(f"Quantics value for site {site} out of range [0, {dim}).")
 
         result = []
-        for d in range(self.ndims()):
+        for digits in self._digits:
             grididx = 0
-            R_d = self.Rs[d]
-            for bitnumber in range(R_d):
-                site_idx, pos_in_site = self._lookup_table[d][bitnumber]
-                placevalue = self._site_placevalues[site_idx][pos_in_site]
-                base_pos = self._site_radices[site_idx][pos_in_site]
-                digit = (quantics[site_idx] // placevalue) % base_pos
-                grididx += digit * self.base[d] ** (R_d - 1 - bitnumber)
+            for site, placevalue, base, weight in digits:
+                grididx += (quantics[site] // placevalue) % base * weight
             result.append(grididx)
         return tuple(result)
 
@@ -141,14 +154,8 @@ class InherentDiscreteGrid:
         result = [0] * len(self.indextable)
         for d in range(self.ndims()):
             idx = grididx[d]
-            R_d = self.Rs[d]
-            base_d = self.base[d]
-            for bitnumber in range(R_d):
-                site_idx, pos_in_site = self._lookup_table[d][bitnumber]
-                bit_position = R_d - 1 - bitnumber
-                digit = (idx // (base_d ** bit_position)) % base_d
-                placevalue = self._site_placevalues[site_idx][pos_in_site]
-                result[site_idx] += digit * placevalue
+            for site, placevalue, base, weight in self._digits[d]:
+                result[site] += (idx // weight) % base * placevalue
         return result
 
     def grididx_to_origcoord(self, grididx) -> tuple[int, ...]:

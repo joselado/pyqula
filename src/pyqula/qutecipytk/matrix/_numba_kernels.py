@@ -20,8 +20,8 @@ the smallest row (the first occurrence in a column-major scan with strict
 ``>``, as Julia's ``submatrixargmax`` and, correspondingly,
 ``pyqula.qutecipytk.matrix.rrlu.submatrixargmax``'s transposed ``np.argmax``).
 
-pyqula-local change (finding 12 of future_development/bug_audit_9.md, to be
-ported upstream before the next re-vendor): the scan of the next pivot is fused
+pyqula-local change (finding 12 of future_development/bug_audit_9.md, not yet
+upstream): the scan of the next pivot is fused
 into the rank-1 update, in row-major order (the memory order of A) with the
 explicit tie-break ``v > best or (v == best and j < best_j)``, which selects
 the same entry as the column-major scan. The exact |a| (a hypot) is taken only
@@ -60,7 +60,9 @@ if HAVE_NUMBA:
                 return v, v2, i, j
         return best_val, best2, best_i, best_j
 
-    @njit(cache=True)
+    # error_model="numpy": plain IEEE division instead of a per-element zero check that
+    # raises ZeroDivisionError; zero pivots are handled explicitly below.
+    @njit(cache=True, error_model="numpy")
     def _rrlu_pivot_kernel(A, rowperm, colperm, npivot, maxrank, reltol, abstol, leftorthogonal, error):
         # `error` is passed in (rather than reset to 0.0 here) so that, when the while
         # loop body never runs (e.g. maxrank <= npivot on entry), this kernel leaves it
@@ -83,7 +85,7 @@ if HAVE_NUMBA:
             k = npivot
 
             error = abs(A[best_i, best_j])
-            if (error < reltol * maxerror or error < abstol) and npivot > 0:
+            if (error < reltol * maxerror or error < abstol or error == 0) and npivot > 0:
                 break
             if error > maxerror:
                 maxerror = error
@@ -108,6 +110,9 @@ if HAVE_NUMBA:
             npivot += 1
 
             pivotval = A[k, k]
+            if pivotval == 0:
+                # Only for the first pivot of an all-zero matrix: nothing to eliminate.
+                break
             if leftorthogonal:
                 for i in range(k + 1, nrows):
                     A[i, k] = A[i, k] / pivotval

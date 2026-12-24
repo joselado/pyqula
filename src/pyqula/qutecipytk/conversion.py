@@ -9,7 +9,7 @@ from typing import Callable, Sequence
 
 import numpy as np
 
-from pyqula.qutecipytk.indexset import IndexSet
+from pyqula.qutecipytk.indexset import IndexSet, isnested
 from pyqula.qutecipytk.matrix.aca import MatrixACA
 from pyqula.qutecipytk.matrix.luci import MatrixLUCI
 from pyqula.qutecipytk.matrix.rrlu import rrLU
@@ -37,7 +37,39 @@ def matrixaca_from_rrlu(lu: rrLU) -> MatrixACA:
     return aca
 
 
+def _is_fully_nested(tci2: TensorCI2) -> bool:
+    return all(
+        isnested(tci2.Iset[b], tci2.Iset[b + 1], "row") and isnested(tci2.Jset[b + 1], tci2.Jset[b], "col")
+        for b in range(len(tci2) - 1)
+    )
+
+
+def _nested_copy(tci2: TensorCI2, f: Callable) -> TensorCI2:
+    """A copy of ``tci2`` whose left and right index sets are both nested.
+
+    A 1-site sweep nests the sets of its own direction but can drop pivots that the other
+    direction builds on. The ranks never grow, so alternating the two directions reaches
+    a sweep that drops nothing, after which both sides are nested.
+    """
+    new = TensorCI2(tci2.dtype, tci2.localdims)
+    new.Iset = [list(s) for s in tci2.Iset]
+    new.Jset = [list(s) for s in tci2.Jset]
+    new.maxsamplevalue = tci2.maxsamplevalue
+    direction = "backward"
+    for _ in range(2 + 2 * sum(tci2.linkdims())):
+        if _is_fully_nested(new):
+            break
+        new.sweep1site(f, direction, updatetensors=False)
+        direction = "forward" if direction == "backward" else "backward"
+    else:
+        raise ValueError("Could not make the pivots of the TensorCI2 nested, as TensorCI1 needs.")
+    new.bonderrors = list(tci2.bonderrors)
+    return new
+
+
 def tci1_from_tci2(tci2: TensorCI2, f: Callable) -> TensorCI1:
+    if not _is_fully_nested(tci2):  # TensorCI2 does not guarantee it, TensorCI1 relies on it
+        tci2 = _nested_copy(tci2, f)
     L = len(tci2)
     dtype = tci2.dtype
     tci1 = TensorCI1(dtype, tci2.localdims)
@@ -161,17 +193,22 @@ def tci2_from_tensortrain(tt, tolerance: float = 1e-12, maxbonddim: int | None =
     maxbonddim = maxbonddim if maxbonddim is not None else _UNBOUNDED_RANK
 
     Iset, _ = sweep1site_get_indices(tt, True, maxbonddim=maxbonddim, tolerance=tolerance)
-    Jset, pivoterrors = sweep1site_get_indices(tt, False, maxbonddim=maxbonddim, tolerance=tolerance)
+    # Iset goes in as the spectator, so that it follows the bonds this sweep shrinks.
+    # conversion.jl does not do it, and it also never stores the refined sets of the loop
+    # below, so there Iset can describe another bond dimension than the site tensors.
+    Jset, pivoterrors = sweep1site_get_indices(tt, False, Iset, maxbonddim=maxbonddim, tolerance=tolerance)
 
     for iteration in range(3, maxiter + 1):
         if iteration % 2 == 1:
             Isetnew, pivoterrors = sweep1site_get_indices(tt, True, Jset)
             if Isetnew == Iset:
                 break
+            Iset = Isetnew
         else:
             Jsetnew, pivoterrors = sweep1site_get_indices(tt, False, Iset)
             if Jsetnew == Jset:
                 break
+            Jset = Jsetnew
 
     localdims = [d[0] for d in tt.sitedims()]
     tci2 = TensorCI2(tt.sitetensor(0).dtype, localdims)
