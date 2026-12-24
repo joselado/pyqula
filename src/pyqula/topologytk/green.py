@@ -148,19 +148,24 @@ def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
   operator, if given, is an already resolved operator (see
   topology.get_operator), applied as operator(omega,k=k) on the full
   matrix before the trace. It is not checked to commute with H. One that
-  commutes gives the curvature of each of its sectors, weighted by its
-  eigenvalue, so its integral is the Chern number of each sector. One that
-  does not gives the operator-weighted Berry curvature, the trace of the
-  operator against this Green-function curvature, which is well defined
-  but whose integral is not quantized: the valley operator of
-  examples/2d/valley_chern is tau_z times a function of k, and commutes
-  with the first-neighbor H only at K and K'. A sparse Hamiltonian is
-  turned into a dense copy, since the Green's function is dense anyway."""
+  commutes and has the same eigenvalues at every k gives the curvature of
+  each of its sectors, weighted by its eigenvalue, so its integral is the
+  Chern number of each sector. Any other one gives the operator-weighted
+  Berry curvature, the trace of the operator against this Green-function
+  curvature, which is well defined but whose integral is not quantized: the
+  valley operator of examples/2d/valley_chern commutes with the
+  first-neighbor H, but its eigenvalue is a function of k, 1 at K and -1 at
+  K'. Of a linear operator that is not Hermitian the Hermitian part is
+  taken, as in berry_green_batch. A sparse Hamiltonian is turned into a
+  dense copy, since the Green's function is dense anyway."""
   import scipy.integrate as integrate
   h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
           "mode='Wilson' without an operator for a large cell)")
   hk = h.get_hk_gen() # Bloch Hamiltonian
   non_hermitian = h.non_hermitian
+  # the lower half of the contour below, for H Hermitian: G(z*) = G(z)^dagger
+  hermitize = (operator is not None and not non_hermitian
+          and getattr(operator,"linear",True))
   dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
   def fk(k,emin=None):
       k = np.array(k,dtype=float)
@@ -175,8 +180,12 @@ def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
           g = np.linalg.inv(z*iden - h0) # Green's function
           a = g@dhx ; b = g@dhy
           om = -(a@b - b@a)@g # -dxG G^-1 dyG + (x<->y), with dG = G dH G
-          if operator is not None: om = operator(om,k=k)
-          return np.trace(om)/(2.*np.pi)
+          if operator is None: t = np.trace(om)
+          else: t = np.trace(algebra.todense(operator(om,k=k)))
+          if hermitize: # the trace with the Hermitian part of the operator
+              od = operator(np.conj(om.T),k=k)
+              t = (t + np.conj(np.trace(algebra.todense(od))))/2.
+          return t/(2.*np.pi)
       def fint2(x):
           """Function to integrate on the semicircle from emin to 0,
           parametrized from 0 to 1, as in berry_green. For a Hermitian
@@ -213,7 +222,7 @@ def berry_green_mesh(h,ks,**kwargs):
   return berry_green_batch(h,**kwargs)(ks)
 
 
-def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=256):
+def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=None):
   """Return a function ks -> the curvature of berry_green_kfunction at every
   k-point of ks, from one diagonalization of H(k) per k-point.
 
@@ -229,10 +238,10 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=256):
   three are on the same side. No denominator joins two states on the same
   side of the gap, so degenerate levels are safe. Without an operator it is
   the Kubo sum -2 Im sum A_nm B_mn/(E_n-E_m)^2 over n occupied and m empty,
-  with the sign of topology.berry_curvature. An operator O has matrix
-  elements between occupied and empty states when it does not commute with
-  H, as the valley operator, so the weighted curvature is not the sum of
-  the curvature of each band times <n|O|n>.
+  with the sign of topology.berry_curvature. An operator O that does not
+  commute with H has matrix elements between occupied and empty states, so
+  the weighted curvature is not the sum of the curvature of each band times
+  <n|O|n>.
 
   It is the limit of the contour for delta to zero, and for an operator
   that is not Hermitian it takes its Hermitian part. delta enters only at
@@ -240,7 +249,11 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=256):
   where the contour of berry_green_kfunction is integrated instead, since
   the closed form diverges when the gap closes. The contour is used at
   every k-point for a non-Hermitian H, and for an operator that is not
-  linear or that depends on the energy."""
+  linear or that depends on the energy.
+
+  batch_size k-points are done together. None takes as many as fit 2^18
+  matrix entries, up to 256, since the work arrays are about fifteen times
+  the size of the batch of H(k), and one at a time for a large cell."""
   contour = berry_green_kfunction(h,delta=delta,operator=operator,dk=dk)
   def points(ks): # three components
       ks = np.array(ks,dtype=float)
@@ -252,6 +265,8 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=256):
   h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
           "mode='Wilson' without an operator for a large cell)")
   hk = h.get_hk_gen()
+  if batch_size is None:
+      batch_size = max(1,min(256,2**18//h.intra.shape[0]**2))
   dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
   def curvature(ks):
       ks = points(ks)

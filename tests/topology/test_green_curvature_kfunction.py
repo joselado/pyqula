@@ -27,18 +27,21 @@ def _circle(h, k, operator, n=300):
     return total.real/(4.*np.pi)
 
 
-@pytest.mark.parametrize("name", [None, "valley"])
+@pytest.mark.parametrize("name", [None, "random"])
 def test_closed_form_equals_the_exact_contour(name):
     """A supercell with a Haldane term and a mass, so several levels on each
-    side of the gap. The valley operator has matrix elements between
-    occupied and empty states. Without an operator it is also the
-    Wilson-loop curvature, which pins the sign and the prefactor."""
+    side of the gap. The operator is a random Hermitian matrix, which has
+    matrix elements between occupied and empty states. Without an operator
+    it is also the Wilson-loop curvature, which pins the sign and the
+    prefactor."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
     h.add_haldane(0.1)
     h.add_sublattice_imbalance(0.2)
     h = h.get_supercell(2)
     h.turn_dense()
-    operator = topology.get_operator(h, name)
+    m = np.random.default_rng(0).normal(size=(2, 8, 8))
+    m = m[0] + 1j*m[1]
+    operator = name and topology.get_operator(h, m + np.conj(m.T))
     ks = np.random.default_rng(1).random((5, 3))
     ks[:, 2] = 0.
     b = green.berry_green_mesh(h, ks, operator=operator)
@@ -50,3 +53,23 @@ def test_closed_form_equals_the_exact_contour(name):
     if name is None:
         w = [topology.berry_curvature(h, k, dk=1e-3) for k in ks]
         assert np.max(np.abs(b - w)) < 1e-4*np.max(np.abs(b))
+
+
+def test_non_hermitian_operator_gives_its_hermitian_part():
+    """A product of two operators that do not commute is not Hermitian.
+    The closed form takes the Hermitian part, and so must the energy
+    contour, which replaces it where the gap is below 10*delta."""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.1)
+    h.add_sublattice_imbalance(0.3)
+    m = np.random.default_rng(0).normal(size=(2, 2, 2))
+    m = m[0] + 1j*m[1]
+    ks = [[0.3, 0.35, 0.]]
+    es = np.linalg.eigvalsh(h.get_hk_gen()(ks[0]))
+    def curvature(o, delta):
+        o = topology.get_operator(h, o)
+        return green.berry_green_mesh(h, ks, operator=o, delta=delta)[0]
+    for delta in [1e-6, (es[1] - es[0])/9.]:  # closed form, contour
+        c = curvature((m + np.conj(m.T))/2., delta)
+        assert abs(c) > 1.
+        assert abs(curvature(m, delta) - c) < 1e-6*abs(c)

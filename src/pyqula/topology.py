@@ -389,9 +389,10 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
 
     operator= needs mode="Green". It is not checked to commute with H: one
     that commutes gives the Chern number of each of its sectors, weighted
-    by its eigenvalue, and one that does not gives the integral of the
-    operator-weighted Berry curvature, well defined but not quantized (the
-    valley operator of examples/2d/valley_chern), see chern"""
+    by its eigenvalue. One that does not, or whose eigenvalue changes with
+    k (the valley operator of examples/2d/valley_chern), gives the integral
+    of the operator-weighted Berry curvature, well defined but not
+    quantized, see chern"""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     from scipy import integrate
@@ -444,9 +445,10 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
 
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
-    weighted by its eigenvalue, and one that does not gives the integral of
-    the operator-weighted Berry curvature, well defined but not quantized
-    (the valley operator of examples/2d/valley_chern), see chern"""
+    weighted by its eigenvalue. One that does not, or whose eigenvalue
+    changes with k (the valley operator of examples/2d/valley_chern), gives
+    the integral of the operator-weighted Berry curvature, well defined but
+    not quantized, see chern"""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     c = 0.0
@@ -520,9 +522,10 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
 
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
-    weighted by its eigenvalue, and one that does not gives the integral of
-    the operator-weighted Berry curvature, well defined but not quantized
-    (the valley operator of examples/2d/valley_chern), see chern.
+    weighted by its eigenvalue. One that does not, or whose eigenvalue
+    changes with k (the valley operator of examples/2d/valley_chern), gives
+    the integral of the operator-weighted Berry curvature, well defined but
+    not quantized, see chern.
 
     WHEN TO USE IT. For an operator-weighted number with a small gap, which
     needs a fine mesh. For the valley number of the honeycomb lattice with
@@ -606,10 +609,10 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     Berry curvature, the trace of the operator against the Green-function
     Berry curvature (topologytk.green.berry_green_kfunction). The operator
     is not checked to commute with H: one that commutes gives the
-    curvature of each of its sectors, weighted by its eigenvalue, and one
-    that does not gives a curvature that is well defined but whose integral
-    is not quantized (the valley operator of examples/2d/valley_chern), see
-    chern."""
+    curvature of each of its sectors, weighted by its eigenvalue. One that
+    does not, or whose eigenvalue changes with k (the valley operator of
+    examples/2d/valley_chern), gives a curvature that is well defined but
+    whose integral is not quantized, see chern."""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator) # accept a name, matrix or callable
@@ -806,11 +809,11 @@ def chern(h,integration="grid",**kwargs):
     number of each of its sectors, weighted by its eigenvalue. One that
     does not gives the integral of the operator-weighted Berry curvature,
     the trace of the operator against the Green-function Berry curvature,
-    which is well defined but not quantized. The valley Chern number of examples/2d/valley_chern is such
-    a case: the valley operator is tau_z times a function of k, and
-    commutes with the first-neighbor H only at K and K'. The real-space
-    marker (topologytk.realspace.real_space_chern) refuses such an
-    operator instead, since there the marker of a non-conserved operator
+    which is well defined but not quantized. The same holds for one that
+    commutes but whose eigenvalue changes with k, as the valley operator of
+    examples/2d/valley_chern, 1 at K, -1 at K' and in between elsewhere.
+    The real-space marker (topologytk.realspace.real_space_chern) refuses an
+    operator that does not commute with H instead, since there its marker
     depends on the origin of the positions.
 
     On a Nambu Hamiltonian the name "sz" is the physical spin,

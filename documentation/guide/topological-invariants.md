@@ -191,8 +191,9 @@ C = h.get_chern(operator="valley",integration="qtci",nk=512)
 
 This gives $C=0.975$, the sum over the full mesh of $512\times 512$
 k-points, from less than one tenth of them. The value is close to one, but it
-is not exactly one, because the valley operator does not commute with the
-Hamiltonian. With `nk=128` you would get 0.85, because that mesh does not
+is not exactly one. The reason for this is that the eigenvalue of the valley
+operator is $1$ at $K$ and $-1$ at $K'$, but it changes with $\mathbf k$ away
+from them. With `nk=128` you would get 0.85, because that mesh does not
 resolve the peaks. The interpolation cannot repair a mesh that is too coarse,
 so increase `nk` until the result does not change.
 
@@ -204,8 +205,8 @@ For the imbalance 0.05 or larger the default grid is faster. For the
 Chern number without an operator, use the default grid. It gives an exact
 integer on a coarse mesh already, also for a small gap.
 
-Tensor cross interpolation can also replace the k-mesh sum of the density matrix in a
-mean-field calculation (see [Mean-field Hubbard models](mean-field.md)):
+Tensor cross interpolation can also replace the k-mesh sum of the density
+matrix in a mean-field calculation (see [Mean-field Hubbard models](mean-field.md)):
 
 ```python
 from pyqula import geometry

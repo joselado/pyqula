@@ -5,6 +5,7 @@
 # the zone integral of topology.chern_qtci: for a periodic smooth field the
 # uniform mesh converges exponentially once its spacing resolves the peak.
 import inspect
+import warnings
 
 import numpy as np
 
@@ -20,7 +21,8 @@ def qtci_mesh_sum(evaluate,R,tolerance,maxbonddim=None,ncoarse=32,**kwargs):
     stops when its estimate of the largest error at a point is below it, so
     it bounds the error of the mean over the mesh. A tolerance relative to
     the largest value would be too loose for a sharp peak, whose height is
-    much larger than its mean.
+    much larger than its mean. A train that stops above it, at maxbonddim or
+    at the last iteration, gives a warning.
 
     A coarse scan of ncoarse x ncoarse points seeds one pivot at the largest
     value and one at the smallest, since a field with peaks of opposite sign
@@ -48,4 +50,9 @@ def qtci_mesh_sum(evaluate,R,tolerance,maxbonddim=None,ncoarse=32,**kwargs):
             _evaluator(cache,layout,0),layout.localdims,
             initialpivots=[layout.encode(idx[i]) for i in seeds],
             tolerance=tolerance,maxbonddim=maxbonddim,**options)
+    if errors[-1]>tolerance:
+        warnings.warn("the interpolation of the k-mesh stopped at rank "
+                +str(ranks[-1])+" with an error of "+"%.1e"%errors[-1]
+                +" of the summed field, above its tolerance "+"%.1e"%tolerance
+                +"; raise maxbonddim or the tolerance")
     return tensortrain(tci).sum(),cache.count,[int(r) for r in ranks]
