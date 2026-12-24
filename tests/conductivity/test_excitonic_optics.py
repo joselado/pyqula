@@ -94,6 +94,24 @@ def test_interacting_shg_is_gauge_invariant_and_symmetric(method):
     assert np.allclose(s["xyy"],-s["xxx"],atol=1e-10*ref)
 
 
+def test_interacting_shg_does_not_depend_on_the_cell_vectors():
+    """The honeycomb lattice written with the vectors (a1, a2+3 a1), where
+    a mesh of 3x6 cells closes on the same torus as with (a1, a2). The bond
+    vectors of the position operator are the shortest images on that torus,
+    many skewed cells away in the second case"""
+    out = []
+    g = geometry.honeycomb_lattice()
+    for gi in (g, g.get_supercell([[1,0],[3,1]])):
+        h = gi.get_hamiltonian(has_spin=False)
+        h.add_sublattice_imbalance(1.0)
+        h.add_haldane(0.05)
+        (w,s) = h.get_excitonic_shg_conductivity(V=_coulomb(h),
+                energies=[0.5,0.9],nk=[3,6],delta=0.1)
+        out.append(np.array([s[c] for c in sorted(s)]))
+    assert np.max(np.abs(out[0]))>0.1
+    assert np.max(np.abs(out[1]-out[0]))<1e-10
+
+
 def test_excitons_enhance_the_shg_at_their_resonance():
     """The lowest bright exciton, at E_1 = 1.845 below the gap 2, gives a
     second-harmonic resonance at w = E_1/2 that the single-particle

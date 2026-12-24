@@ -258,7 +258,7 @@ def is_superconducting(h):
     """True for a Nambu Hamiltonian with a condensate: its largest
     anomalous entry (scftk.superscf.pairing_amplitude) is above PAIRING_TOL
     times its largest hopping, the largest normal entry between two
-    different sites (_hopping_scale).
+    different sites (multicell.hopping_scale).
 
     This one test decides everything that is special to a superconductor
     here: the static rule at q=0, the U of the loop, and the refusals of
@@ -282,31 +282,8 @@ def is_superconducting(h):
     superconductor off."""
     if not h.has_eh: return False
     from ..scftk.superscf import pairing_amplitude
-    return pairing_amplitude(h)>PAIRING_TOL*_hopping_scale(h)
-
-
-def _hopping_scale(h):
-    """The largest modulus of the normal entries of a Nambu Hamiltonian
-    between two different sites, in the cell and between cells: its
-    largest hopping, read on the electron block (the Nambu spinor of site
-    i is 4i, 4i+1 for the electrons). Without any hopping, isolated sites,
-    the largest normal entry instead"""
-    from scipy.sparse import issparse, coo_matrix
-    n = h.intra.shape[0]//4 # sites
-    e = np.concatenate([4*np.arange(n),4*np.arange(n)+1]) # electrons
-    site = np.concatenate([np.arange(n),np.arange(n)]) # their sites
-    hop,every = 0.,0.
-    for (d,m) in h.get_dict().items():
-        a = m[e,:][:,e]
-        # the stored entries only, so a sparse block stays sparse
-        a = coo_matrix(a) if issparse(a) else coo_matrix(np.asarray(a))
-        v = np.abs(a.data)
-        if len(v)==0: continue
-        every = max(every,float(v.max()))
-        if not np.any(np.array(d)): # the onsite terms are not hoppings
-            v = v[site[a.row]!=site[a.col]]
-        if len(v)>0: hop = max(hop,float(v.max()))
-    return hop if hop>0. else every
+    from ..multicell import hopping_scale
+    return pairing_amplitude(h)>PAIRING_TOL*hopping_scale(h)
 
 
 def refuse_pole_scan(h,what):

@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 
 
@@ -33,16 +35,44 @@ def nk_per_direction(nk,dimensionality):
     sequence or a 1-d array gives one entry per direction, and a single
     entry is used for all of them. Going through np.asarray is what makes
     a numpy array behave like a list: comparing an array with a number
-    gives an array, whose truth value is ambiguous"""
-    nks = np.asarray(nk)
-    if nks.ndim==0: return [nks.item()]*dimensionality
-    nks = nks.ravel().tolist()
+    gives an array, whose truth value is ambiguous. Whole numbers come
+    out as Python integers, so two meshes compare entry by entry"""
+    nks = np.asarray(nk).ravel().tolist()
+    nks = [int(n) if isinstance(n,float) and n.is_integer() else n
+            for n in nks]
     if len(nks)==1: return nks*dimensionality
     if len(nks)<dimensionality:
         raise ValueError("a k-mesh in "+str(dimensionality)+" dimensions "
                 "needs nk as one number or one per direction, got "
                 +str(nk))
     return nks[:dimensionality]
+
+
+def number_of_kpoints(nk,dimensionality):
+    """The number of points of the mesh nk, as nk_per_direction reads it"""
+    return math.prod(nk_per_direction(nk,dimensionality))
+
+
+def mesh_broadening(nk,dimensionality):
+    """The default Lorentzian width of a sum over the points of the mesh nk,
+    5/n with n the points along its coarsest direction. A finite system has
+    no k-mesh, and nk sets the width of its levels in the same way"""
+    return 5./min(nk_per_direction(nk,max(dimensionality,1)))
+
+
+def square_nk(nk,dimensionality,what,remedy):
+    """nk as one number, for a routine whose mesh needs the same number of
+    points in every direction: a quantics grid, which encodes each
+    direction in the same number of bits. A mesh with different numbers is
+    refused, rather than read as its first entry; what names the routine
+    and remedy the routes that take such a mesh. A finite
+    system, with no direction, takes nk as one number"""
+    nks = nk_per_direction(nk,max(dimensionality,1))
+    if len(set(nks))!=1:
+        raise ValueError(what+" needs the same nk in every direction, since "
+                "its quantics grid gives each one the same number of bits; "
+                "got nk="+str(nk)+". Use one number, or "+remedy)
+    return nks[0]
 
 
 

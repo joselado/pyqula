@@ -38,6 +38,7 @@ from scipy.sparse import diags as sparse_diag
 import pickle
 from .htk import mode as hamiltonianmode
 from .htk import symmetry
+from .check import require_hermitian,require_hermitian_term
 
 optimal = False
 
@@ -123,19 +124,22 @@ class Hamiltonian():
     def remove_pairing(self):
         superconductivity.remove_pairing(self)
     def remove_sites(self,store):
+        """Keep only the sites where store is 1 (or True), one entry per
+        site, with every component of them, spin and electron-hole"""
         from . import sculpt
-        # the guard goes first: it used to fire after the geometry had
-        # already been replaced, leaving a shrunken geometry next to the
-        # original, full-size matrices
-        if self.has_spin:
-            raise NotImplementedError("remove_sites is not implemented for "
-                    "spinful Hamiltonians")
         from .algebratk.matrixcrop import crop_matrix
-        self.geometry = sculpt.remove_sites(self.geometry,store)
-        f = lambda m: crop_matrix(m,store)
-        self.modify_hamiltonian_matrices(f) # modify all the matrices
-        # the interaction is in the same spinless site basis
         from .htk.supercell import map_interaction
+        store = np.array(store,dtype=int)
+        ns = len(self.geometry.r) # number of sites
+        # checked first, so that a call that raises changes nothing
+        if len(store)!=ns:
+            raise ValueError("remove_sites needs one entry per site, "
+                    +str(ns)+", and got "+str(len(store)))
+        # the components of a site are consecutive, in the Hamiltonian and
+        # in the interaction
+        def f(m): return crop_matrix(m,np.repeat(store,m.shape[0]//ns))
+        self.geometry = sculpt.remove_sites(self.geometry,store)
+        self.modify_hamiltonian_matrices(f) # modify all the matrices
         map_interaction(self,lambda v: {d:f(m) for d,m in v.items()})
     def get_filling(self,**kwargs):
         """Get the filling of a Hamiltonian at this energy"""
@@ -701,6 +705,11 @@ class Hamiltonian():
         # other Hamiltonian
         self.filling = None
         self.filling_nk = None
+        # the filling the simplices count in the normal state of a loop with
+        # integration="triangle" or "qtci", None for any other Hamiltonian:
+        # the points of the mesh of the loop hold another one
+        # (temperaturetk.occupations.loop_simplex, readout_nk)
+        self.simplex_filling = None
         # what the mean-field loop that made this Hamiltonian held: True
         # for one filling (the loop searched its chemical potential),
         # False for a given chemical potential (fermi=), None for a
@@ -1003,7 +1012,9 @@ class Hamiltonian():
           raise NotImplementedError("remove_nambu is not implemented for this "
                   "Hilbert space")
     def add_onsite(self,fermi):
-      """ Move the Fermi energy of the system"""
+      """Add an onsite energy: a number, one value per site, or a function
+      of the position. A complex one is a gain or a loss, for a Hamiltonian
+      built with non_hermitian=True"""
       shift_fermi(self,fermi)
     def get_topological_invariant(self,**kwargs):
         """Return a topological invariant of the occupied bands.
@@ -1055,6 +1066,12 @@ class Hamiltonian():
         is forwarded to the geometry's Hamiltonian builder: fm is evaluated
         on every cell with a pair of sites within rcut=5.0, so pass a
         larger rcut (or a box of cells, nc) when fm reaches farther.
+
+        fm is read on one cell R of each pair R, -R, and the hopping to -R
+        is fm in the opposite direction of the same bonds, so fm does not
+        have to have the period of the lattice. A non-reciprocal fm needs a
+        Hamiltonian built with non_hermitian=True, or non_hermitian=True
+        here
         """
         if not self.is_multicell: 
             self.turn_multicell()
@@ -1062,20 +1079,40 @@ class Hamiltonian():
         # the term in the sparsity of this Hamiltonian, unless asked: the
         # builder's own default mixed dense blocks into a sparse one
         kwargs.setdefault("is_sparse",self.is_sparse)
-        h = self.geometry.get_hamiltonian(has_spin=self.has_spin,
-                is_multicell=self.is_multicell,
-                mgenerator=fm,**kwargs) # generate a new Hamiltonian
+        non_hermitian = kwargs.pop("non_hermitian",self.non_hermitian)
+        from .htk.g2h import is_forward
+        from .multihopping import MultiHopping
+        def build(f): # f on the cell 0 and the forward cells
+            return self.geometry.get_hamiltonian(has_spin=self.has_spin,
+                is_multicell=self.is_multicell,mgenerator=f,**kwargs)
+        h = build(fm) # generate a new Hamiltonian
+        # the opposite direction of each bond; build stores fr in the
+        # forward cells, and its adjoint, fm itself, in the others
+        def fr(r1,r2): return algebra.dagger(fm(np.array(r2),np.array(r1)))
+        def forward(d): return d==(0,0,0) or is_forward(d)
+        term = {d:m for (d,m) in h.get_dict().items() if forward(d)}
+        term.update({d:m for (d,m) in build(fr).get_dict().items()
+                     if not forward(d)})
+        # fm is a hopping of the electrons, its hole part follows
+        if self.has_eh: term = {d:self.spinful2full(m)
+                                for (d,m) in term.items()}
+        h.set_multihopping(MultiHopping(term))
+        h.non_hermitian = non_hermitian
         self.add_hamiltonian(h) # add this contribution
     def add_hamiltonian(self,h):
         """
-        Add the hoppings of another Hamiltonian
+        Add the hoppings of another Hamiltonian. The result is
+        non-Hermitian when one of the two is
         """
         if not self.is_multicell: # not implemented
             self.turn_multicell()
         # this used to loop over the directions self already had, so any
         # lattice direction present only in h was dropped in silence
         from .multihopping import MultiHopping
-        mh = MultiHopping(self.get_dict()) + MultiHopping(h.get_dict())
+        self.non_hermitian = self.non_hermitian or h.non_hermitian
+        term = h.get_dict()
+        require_hermitian_term(self,term,"the added hopping")
+        mh = MultiHopping(self.get_dict()) + MultiHopping(term)
         self.set_multihopping(mh) # store the merged hoppings
     def get_dict(self):
         """
@@ -1159,11 +1196,19 @@ class Hamiltonian():
     def get_combined_mean_field_hamiltonian(self,return_total_energy=False,**kwargs):
         return _mean_field_scf_result(VJinteraction(self,**kwargs),return_total_energy)
     def get_tails(self,discard=None):
-        """Write the tails of the wavefunctions"""
+        """Return the energies and the inverse localization length of every
+        state of a finite chain, in units of the inverse site spacing, from a
+        fit of the exponential decay of its density on the sites, which needs
+        at least 4 of them. It is infinite for a state whose density away from
+        its maximum is below 1e-10.
+
+        discard(w) leaves out the states for which it is true, from the
+        amplitude w of the state on each site"""
         if self.dimensionality!=0:
             raise ValueError("the tails of the wavefunctions are only defined "
                     "for 0d Hamiltonians")
-        else: return tails.matrix_tails(self.intra,discard=discard)
+        require_hermitian(self,"the localization length of the states")
+        return tails.hamiltonian_tails(self,discard=discard)
     def copy(self):
         """
         Return a copy of the hamiltonian
@@ -1220,6 +1265,7 @@ class Hamiltonian():
         """
         if self.dimensionality==0: # zero dimensional
           m = kekule.kekule_matrix(self.geometry.r,t=t,sparse=self.is_sparse)
+          require_hermitian_term(self,m,"the Kekule coupling")
           self.intra = self.intra + self.spinless2full(m)
         else: # workaround for higher dimensionality
           r = self.geometry.multireplicas(2) # get many replicas
@@ -1241,6 +1287,7 @@ class Hamiltonian():
         fm = kekule.bond_function_to_matrix(fun)
         if self.dimensionality==0: # zero dimensional
             m = fm(self.geometry.r,self.geometry.r)
+            require_hermitian_term(self,m,"the Kekule coupling")
             self.intra = self.intra + self.spinless2full(m)
         else: # workaround for higher dimensionality
             self.add_hopping_matrix(fm) # add the Kekule hopping
@@ -1297,11 +1344,8 @@ class Hamiltonian():
         from .peierls import add_inplane_bfield
         add_inplane_bfield(self,**kwargs)
     def align_magnetism(self,vectors=None):
-        """ Rotate the Hamiltonian to have magnetism in the z direction"""
-        if self.has_eh:
-            raise NotImplementedError("align_magnetism is not implemented for "
-                    "Hamiltonians with the electron-hole (Nambu) degree of "
-                    "freedom")
+        """Rotate the spin of every site so that its magnetic moment, or
+        the direction given in vectors, one per site, lies along z"""
         from .rotate_spin import align_magnetism as align
         rotate_spin.require_no_local_rotation_channels(self,"align_magnetism")
         f = lambda m: align(m,vectors) # align the matrix
@@ -1310,12 +1354,17 @@ class Hamiltonian():
             my = self.get_vev("my")
             mz = self.get_vev("mz")
             vectors = np.array([mx,my,mz]).T
+        # with Nambu, the hole pair of a site (c_dn^dag,-c_up^dag) rotates as
+        # its electron pair, and the pairing with both of them
+        if self.has_eh: vectors = np.repeat(vectors,2,axis=0)
         self.modify_hamiltonian_matrices(f) # modify the matrices
     def global_spin_rotation(self,**kwargs):
-        """ Perform a global spin rotation """
+        """Rotate the spin of every site about the axis vector by angle, in
+        units of pi, see rotate_spin.hamiltonian_spin_rotation"""
         return rotate_spin.hamiltonian_spin_rotation(self,**kwargs)
     def generate_spin_spiral(self,**kwargs):
-        """ Generate a spin spiral antsaz in the Hamiltonian """
+        """Turn the spin frame along the wavevector qspiral, in reduced
+        coordinates, see rotate_spin.generate_spin_spiral"""
         return rotate_spin.generate_spin_spiral(self,**kwargs)
     def get_magnetization(self,mode="vev",**kwargs):
         """Return the site-resolved magnetization, as an (nsites,3) array.
@@ -1362,10 +1411,8 @@ class Hamiltonian():
             # readout it has a k-mesh and needs a fine enough one: a
             # weakly polarized metal whose moment is 0.02 comes out as
             # exactly 0 on get_vev's default 30-point mesh. A Hamiltonian
-            # produced by a self-consistent calculation remembers the mesh
-            # it was converged on, so use that unless told otherwise.
-            if "nk" not in kwargs and getattr(self,"nk",None) is not None:
-                kwargs["nk"] = self.nk
+            # produced by a self-consistent calculation is read on the mesh
+            # it was converged on (temperaturetk.occupations.readout_nk)
             # one Brillouin-zone sweep for the three components, rather
             # than one per component: spectrum.ev takes a list of
             # operators and shares the diagonalization between them
@@ -1414,29 +1461,59 @@ class Hamiltonian():
     def compute_vev(self,operator=None,**kwargs):
         return self.get_vev(operator=operator,**kwargs)
     def get_1dh(self,k=0.0):
-        """Return the 1d Hamiltonian along a2 at the momentum k along a1,
-        a number or a one-element list. Its geometry has the a2 of the 2d
-        lattice as the lattice vector a1 of the chain"""
-        if self.is_multicell: # not implemented
-            self = self.get_no_multicell() # return the no multicell Hamiltonian
-        if not self.dimensionality==2:
-            raise NotImplementedError("get_1dh takes a 2d Hamiltonian, and "
-                    "returns the 1d one at a fixed transverse momentum")
-        # the momentum as a 3-vector, zero along the chain: a one-element
-        # list, the old default, did not reach the 2d Bloch phase
+        """Return the 1d Hamiltonian along the last lattice vector at a
+        fixed transverse momentum, in reduced coordinates. Of a 2d
+        Hamiltonian it is the chain along a2 at the momentum k along a1, a
+        number or a one-element list, and of a 3d one the chain along a3 at
+        k=(k1,k2) along a1 and a2. Its geometry has that lattice vector as
+        the a1 of the chain. The hoppings can have any range. A chain with
+        hoppings beyond the neighboring cell, or with a hopping that is not
+        the dagger of the backward one, is multicell, so h1.inter is None.
+        The interaction of a mean field is not kept: it couples the
+        electrons of different transverse momenta, so the chain at one of
+        them has no interaction of its own"""
+        if self.dimensionality not in (2,3):
+            raise NotImplementedError("get_1dh takes a 2d or a 3d "
+                    "Hamiltonian, and returns the 1d one at a fixed "
+                    "transverse momentum")
+        # the momentum as a 3-vector, zero along the chain
         k = np.array(k,dtype=float).reshape(-1)
+        if self.dimensionality==3:
+            if len(k)<2 and np.any(k!=0.):
+                raise ValueError("the transverse momentum of a 3d "
+                        "Hamiltonian has two components, k=(k1,k2), got k="
+                        +str(k.tolist()))
         k = np.concatenate([k,np.zeros(max(3-len(k),0))])
-        intra,inter = kchain(self,k=k) # generate intra and inter
+        from .htk.kchain import chain_hoppings,neighbor_hopping
+        ts = chain_hoppings(self,k=k) # {cell along the chain: matrix}
+        inter = neighbor_hopping(ts) # None if the chain needs all of them
         hout = self.copy() # copy the Hamiltonian
-        hout.intra = intra # store
-        hout.inter = inter # store
+        if inter is None: # keep every hopping, forward and backward
+            hout = multicell.set_dictionary(hout,
+                             {(n,0,0):t for (n,t) in ts.items()})
+            hout.inter = None
+        else:
+            hout.intra = ts[0] # store
+            hout.inter = inter # store
+            hout.is_multicell = False # as in 2d, a 3d one is multicell
+            hout.hopping = []
         hout.dimensionality = 1 # one dimensional
+        from .htk.supercell import drop_interaction
+        drop_interaction(hout)
+        # the mesh of the loop along the chain; the charge it held is the one
+        # of every transverse momentum together, not of this one
+        if getattr(self,"nk",None) is not None:
+            from .kpointstk.kmesh import nk_per_direction
+            hout.nk = nk_per_direction(self.nk,self.dimensionality)[-1]
+        hout.filling = hout.filling_nk = None
         from . import sculpt
         g = hout.geometry
+        # the chain runs along the last lattice vector
+        if g.dimensionality==2: g.a1,g.a2 = g.a2,-g.a1
+        else: g.a1,g.a2,g.a3 = g.a3,g.a1,g.a2
         g.dimensionality = 1 # one dimensional
-        g.a1,g.a2 = g.a2,-g.a1 # the chain runs along a2 of the 2d lattice
         g.celldis = np.sqrt(g.a1.dot(g.a1)) # length of the cell
-        # the cell is no longer a supercell of the 2d primal one
+        # the cell is no longer a supercell of the primal one
         g.primal_geometry = None
         sculpt.drop_supercell_record(g)
         g.get_fractional() # and the reciprocal vectors
@@ -1508,10 +1585,12 @@ class Hamiltonian():
         """Write the swave pairing"""
         groundstate.swave(self,**kwargs)
     def get_ipr(self,**kwargs):
-        """Return the IPR"""
+        """Return the energies and the inverse participation ratio of every
+        eigenstate, the sum over the sites of the square of its density"""
         from . import ipr
+        require_hermitian(self,"the IPR")
         if self.dimensionality==0:
-            return ipr.ipr(self.intra,**kwargs) 
+            return ipr.ipr(self,**kwargs)
         else:
             raise NotImplementedError("the IPR is only implemented for 0d "
                     "Hamiltonians")
@@ -1645,18 +1724,14 @@ def require_sublattice(h,name,what):
 
 
 def set_finite_system(hin,n=1,periodic=False):
-  """ Transforms the hamiltonian into a finite system,
-  removing the hoppings """
-  from copy import deepcopy
-  from .algebra import dagger
-  h = hin.copy() # copy Hamiltonian
-  h = h.get_supercell(n) # make the supercell
-  h = h.get_no_multicell()
-  # the wrap-around terms have to be added while the Hamiltonian still
-  # knows its dimensionality: this used to zero it two lines before the
-  # branches below tested it, so both were false by construction and
-  # periodic=True silently built an open cluster
-  dim = h.dimensionality # the dimensionality being collapsed
+  """The finite system of n repetitions of the unit cell (a number, or one
+  per direction). It is open, with every hopping that leaves it cut, or with
+  periodic=True it closes on itself, so that a hopping that leaves through
+  one side comes back through the opposite one, and its spectrum is the one
+  of the crystal on the k-mesh of n points per direction"""
+  h = hin.get_supercell(n).get_multicell() # a copy, every hopping in a list
+  if periodic: # the hoppings to every cell end in the only one there is
+      for t in h.hopping: h.intra = h.intra + t.m
   # the interaction follows the hoppings: an open cluster keeps the cell
   # (0,0,0) only, and a periodic one folds the images of every cell onto it
   from .htk.supercell import map_interaction
@@ -1670,22 +1745,8 @@ def set_finite_system(hin,n=1,periodic=False):
       if d==(0,0,0)})
   h.dimensionality = 0 # put dimensionality = 0
   h.geometry.dimensionality = 0 # put dimensionality = 0
-  # a 3d Hamiltonian is always multicell, and a finite one has no hoppings
-  # to other cells
   h.is_multicell = False
   h.hopping = []
-  if periodic: # periodic boundary conditions
-    if dim == 1:
-      h.intra = h.intra + h.inter + dagger(h.inter)
-    elif dim == 2:
-      h.intra = h.intra +  h.tx + dagger(h.tx) 
-      h.intra = h.intra +  h.ty + dagger(h.ty)
-      h.intra = h.intra +  h.txy + dagger(h.txy)
-      h.intra = h.intra +  h.txmy + dagger(h.txmy)
-    else:
-      raise NotImplementedError("periodic boundary conditions are only "
-        +"implemented for one- and two-dimensional Hamiltonians, not "
-        +str(dim)+"-dimensional ones")
   return h
   
 # remove spin degree of freedom
@@ -1698,7 +1759,9 @@ def shift_fermi(h,fermi):
     n = len(r) # number of sites
     if checkclass.is_iterable(fermi): # iterable
       if len(fermi)==n: # same number of sites
-        h.intra = h.intra + h.spinless2full(sparse_diag([fermi],[0]))
+        m = sparse_diag([fermi],[0])
+        require_hermitian_term(h,m,"the onsite energy")
+        h.intra = h.intra + h.spinless2full(m)
       else:
           raise ValueError("a site-dependent Fermi energy needs one value per "
                   "site")
@@ -1709,6 +1772,7 @@ def shift_fermi(h,fermi):
       # a sparse one, without building the spinful matrix each time; this
       # runs once per iteration of a mean-field loop
       from scipy.sparse import identity
+      require_hermitian_term(h,np.array([[fermi]]),"the onsite energy")
       h.intra = h.intra + fermi*identity(h.intra.shape[0],format="csc")
       return
     else:
@@ -1719,6 +1783,7 @@ def shift_fermi(h,fermi):
         else: fshift = fermi # assume it is a number
         datatmp.append(fshift) # append value
       m = csc_matrix((datatmp,(rc,rc)),shape=(n,n)) # matrix with the shift
+      require_hermitian_term(h,m,"the onsite energy")
       h.intra = h.intra + h.spinless2full(m) # Add matrix 
       return
 

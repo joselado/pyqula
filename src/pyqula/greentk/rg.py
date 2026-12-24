@@ -384,9 +384,10 @@ def decimation_limits(delta,nite=None,error=None):
                 "inside a gap of the lead, or nite= for a truncated "
                 "decimation")
         error = np.abs(delta)*1e-6 # default threshold
-    if delta==0: nmax = 100000
-    else: nmax = max(int(100/np.abs(delta)),100000) # max iterations
-    return False,nmax,error
+    # every iteration doubles the length of the lead, so one that has not
+    # converged after this many circles by rounding, as the plain chain at
+    # E=0 and delta=1e-8. The caller then checks the Dyson equation
+    return False,1000,error
 
 
 def _finite_selfenergies(epsilon,epsilon_s):
@@ -577,7 +578,8 @@ def green_renormalization_jit_core(intra, inter, e, nite, error, truncate):
 
 
 def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
-                                    nite=None,error=None,**kwargs):
+                                    nite=None,error=None,strict=True,
+                                    **kwargs):
     """Batched version of green_renormalization_jit: same lead (intra,
     inter fixed), many energies at once. The Sancho-Rubio iteration is
     completely independent across energies (only the starting `intra`,
@@ -587,7 +589,11 @@ def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
     per energy. Useful when the same lead's selfenergy is needed at many
     energies at once, e.g. every Floquet sideband of a fixed quasienergy
     in keldyshtk/current.py -- it amortizes the numba/LAPACK call overhead
-    across the whole batch and runs the sidebands over multiple threads."""
+    across the whole batch and runs the sidebands over multiple threads.
+
+    An energy that the lead does not resolve at this delta raises, as in
+    the single-energy paths. With strict=False its matrices are NaN
+    instead, for a caller that solves those energies in another way."""
     intra = algebra.todense(intra)*(1.0+0j)
     inter = algebra.todense(inter)*(1.0+0j)
     energies = np.asarray(energies,dtype=np.float64)
@@ -600,10 +606,14 @@ def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
         parallel.set_numba_threads()
         g_bulk,g_surf,ites,status = green_renormalization_jit_batch_core(
                 intra,inter,energies,delta,nite,error,truncate)
-    for k in range(len(energies)): # the first energy with nothing finite
-        if status[k]==2 or (status[k]==1 and truncate):
-            raise _diverged(ites[k],energies[k],delta)
-    if truncate: return g_bulk,g_surf # deliberately unconverged, do not fix
+    failed = (status==2) | ((status==1) & truncate) # nothing finite
+    if strict and np.any(failed):
+        k = np.argmax(failed) # the first one
+        raise _diverged(ites[k],energies[k],delta)
+    g_bulk[failed],g_surf[failed] = 0.,0. # NaN at the end
+    if truncate: # deliberately unconverged, do not fix
+        g_bulk[failed],g_surf[failed] = np.nan,np.nan
+        return g_bulk,g_surf
     # same validity check as the single-energy paths; the residuals for
     # the whole batch come from one set of broadcast matrix products, and
     # only the energies that actually fail go through the (rare, slow)
@@ -615,10 +625,15 @@ def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
     else: ok = np.ones(len(energies),dtype=bool)
     # an energy whose couplings diverged is checked by _fix_green_renormalization
     # in any case, as the single-energy paths do
-    for k in np.where((res>=dyson_tolerance) | ~ok | (status==1))[0]:
+    for k in np.where(((res>=dyson_tolerance) | ~ok | (status==1)) & ~failed)[0]:
         e = np.identity(intra.shape[0],dtype=np.complex128)*(energies[k]+1j*delta)
-        gb,gs = _fix_green_renormalization(g_bulk[k],g_surf[k],intra,inter,e)
+        try: gb,gs = _fix_green_renormalization(g_bulk[k],g_surf[k],intra,inter,e)
+        except ValueError:
+            if strict: raise
+            failed[k] = True
+            continue
         g_bulk[k],g_surf[k] = gb,gs
+    g_bulk[failed],g_surf[failed] = np.nan,np.nan
     return g_bulk,g_surf
 
 

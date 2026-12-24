@@ -53,10 +53,23 @@ def extract_dvector_from_hamiltonian(h):
         return delta2dvector(uu,dd,ud) # return d-vector
     return f # return function
 
-def matrix2dvector(m):
-    """Return the dvectors from a matrix"""
-    (uu,dd,ud) = extract.extract_triplet_pairing(m) # pairing matrices
+def matrix2dvector(m,m_minus=None):
+    """Return the dvectors from a matrix. For the hopping matrix of a
+    lattice vector R, m_minus is the one of -R"""
+    (uu,dd,ud) = extract.extract_triplet_pairing(m,m_minus) # matrices
     return delta2dvector(uu,dd,ud) # return d-vector
+
+
+def bond_dvectors(h):
+    """The d-vector matrices of h in real space, one array (3,n,n) for each
+    lattice vector. d(k) is their Fourier sum, so the mean over the
+    Brillouin zone of a product of two d(k) is the sum over the lattice
+    vectors of the same product, with no k-mesh"""
+    check_spinful_nambu(h) # the extraction assumes this Hilbert space
+    dd = h.get_multihopping().get_dict()
+    zero = np.zeros(h.intra.shape)
+    return [matrix2dvector(m,dd.get(tuple(-x for x in d),zero))
+            for (d,m) in dd.items()]
 
 
 def dvector2nonunitarity(m):
@@ -81,7 +94,9 @@ def average_hamiltonian_dvector(h,nk=10,
     ):
     """Compute the average d-vector of a Hamiltonian, as the three
     k-averaged squared components (|dx|^2,|dy|^2,|dz|^2). Optional arguments
-       - nk = 10, number of kpoints in each direction
+       - nk = 10, number of kpoints in each direction, only read with
+         non_unitarity=True. The average of |d|^2 is the sum over the
+         real-space bonds, which is exact
        - spatial_sum = True, return sum over sites
        - non_unitarity = False, average the squared components of the
          non-unitarity vector q = i*(d x d^*) instead of those of d. This
@@ -89,13 +104,11 @@ def average_hamiltonian_dvector(h,nk=10,
          carries no sign, so use it to ask whether the state is
          non-unitary rather than in which direction.
     """
-    f = extract_dvector_from_hamiltonian(h) # function to extract the d-vector
-    ks = h.geometry.get_kmesh(nk=nk) # get k-mesh
-    out = np.array([f(k) for k in ks]) # compute d-vector matrices
-    # redefine in case you want the non-unitarity
-    if non_unitarity: out = [dvector2nonunitarity(o) for o in out]
-    out = np.abs(out)**2 # square each term
-    out = np.mean(out,axis=0) # average over k-points
+    if non_unitarity: # of fourth order in d, averaged over a k-mesh
+        f = extract_dvector_from_hamiltonian(h) # the d-vector at each k
+        ks = h.geometry.get_kmesh(nk=nk) # get k-mesh
+        out = np.mean([dvector2nonunitarity(f(k))**2 for k in ks],axis=0)
+    else: out = np.sum([np.abs(d)**2 for d in bond_dvectors(h)],axis=0)
     out = np.sum(out,axis=1) # sum over rows
     if spatial_sum: out = np.mean(out,axis=1) # sum over columns
     return out # return a vector
@@ -121,7 +134,7 @@ def dvector_non_unitarity_map(h,nrep=2,**kwargs):
     """Write a real-space map of the d-vector non-unitarity to
     NON_UNITARITY_MAP.OUT, with columns (x,y,z,qx,qy,qz). Optional arguments
        - nrep = 2, number of replicas written for each direction
-       - nk = 10, number of k-points in each direction
+       - nk has no effect, see dvector_non_unitarity
     See get_dvector_non_unitarity for the definition of q."""
     ds = dvector_non_unitarity(h,**kwargs) # dvectors
     rs = h.geometry.supercell(nrep).r # supercell positions
@@ -131,7 +144,7 @@ def dvector_non_unitarity_map(h,nrep=2,**kwargs):
     np.savetxt("NON_UNITARITY_MAP.OUT",m) # write in the file
 
 
-def dvector_non_unitarity(h,nk=10):
+def dvector_non_unitarity(h,nk=None):
     """Compute the non-unitarity vector of the spin-triplet d-vector,
     resolved per site, as an array of shape (number of sites, 3).
 
@@ -143,26 +156,16 @@ def dvector_non_unitarity(h,nk=10):
     iff q = 0. When it is non-zero, q is real and is the spin moment of the
     Cooper pairs: it is parallel to the magnetization in a ferromagnetic
     spin-triplet superconductor, and it points along +z for a pure up-up
-    pairing. The d-vector is computed at each k-point of a uniform mesh,
-    q is averaged over the mesh, and the pairing partners of each site
-    are summed over. That average is the sum of i*(d x d^*) over the bonds
-    of each site, so it does not depend on nk once the mesh resolves the
-    range of the pairing.
+    pairing. It is averaged over the Brillouin zone and summed over the
+    pairing partners of each site. That average is the sum of
+    i*(d x d^*) over the bonds of each site, and it is computed as this
+    sum, so it is exact and nk has no effect.
 
     With a spin-singlet pairing on the same bonds, Delta Delta^dag also
     carries the singlet-triplet interference 2*Re(psi^* d).sigma, which q
     leaves out: it can move spin between the sites of a cell, but summed
-    over the cell it vanishes, so it carries no net spin.
-
-    Optional arguments
-       - nk = 10, number of k-points in each direction
-    """
-    f = extract_dvector_from_hamiltonian(h) # function to extract the d-vector
-    ks = h.geometry.get_kmesh(nk=nk) # get k-mesh
-    out = np.array([f(k) for k in ks]) # compute d-vector matrices
-    # redefine in case you want the non-unitarity
-    out = [dvector2nonunitarity(o) for o in out] # non-unitarity
-    out = np.mean(out,axis=0) # average over k-points
+    over the cell it vanishes, so it carries no net spin."""
+    out = np.sum([dvector2nonunitarity(d) for d in bond_dvectors(h)],axis=0)
     ds = np.sum(out,axis=1).T # sum over rows
     return ds
 

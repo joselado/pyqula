@@ -42,7 +42,8 @@ def kdos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,kshift=0.,
   if h.dimensionality!=1: # only for 1d
     raise ValueError("kdos1d_sites is only implemented for 1d Hamiltonians")
   ks = np.linspace(0.,1.,nk) # number of kpoints
-  h.turn_sparse() # turn the hamiltonian sparse
+  if not h.is_sparse: # KPM is always sparse, on a copy: the Hamiltonian
+      h = h.copy() ; h.turn_sparse() # of the caller is left as it was
   hkgen = h.get_hk_gen() # get generator
   if ewindow is None:  xs = np.linspace(-0.9,0.9,nk) # x points
   else:  xs = np.linspace(-ewindow/scale,ewindow/scale,nk) # x points
@@ -446,9 +447,15 @@ def write_surface_kpm(h,ne=400,klist=None,scale=4.,npol=200,w=20,ntries=20):
 def interface(h1,h2,energies=np.linspace(-1.,1.,100),operator=None,
                     write=None,
                     delta=None,kpath=None,dh1=None,dh2=None,nk=50):
-    """Get the surface DOS of an interface"""
+    """Spectral functions of h1 and h2 in contact, one row per k-point and
+    energy: k, energy, bulk and surface of h1, bulk and surface of h2, and the
+    two cells at the contact.
+
+    operator weights the trace of the Green's functions: a name, which each
+    side resolves for itself, a matrix, or an Operator that acts as one
+    matrix at every k"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    from scipy.sparse import csc_matrix,bmat
+    from scipy.linalg import block_diag
     if delta is None:
         delta = 1*(max(energies) - min(energies))/len(energies)
     if kpath is None: 
@@ -468,6 +475,10 @@ def interface(h1,h2,energies=np.linspace(-1.,1.,100),operator=None,
     ik = 0
     h1 = h1.get_multicell() # multicell Hamiltonian
     h2 = h2.get_multicell() # multicell Hamiltonian
+    op1 = get_surface_operator(h1,operator) # matrix on each side
+    op2 = get_surface_operator(h2,operator)
+    op12 = block_diag(op1,op2) # and on the interface cell
+    ops = [op1,op1,op2,op2,op12] # bulk 1, surface 1, bulk 2, surface 2, both
     def computek(ik):
       k = kpath[ik] # get this one
   #    for energy in energies:
@@ -477,18 +488,10 @@ def interface(h1,h2,energies=np.linspace(-1.,1.,100),operator=None,
               delta=delta,dh1=dh1,dh2=dh2)
       outstr = ""
       for (energy,out) in zip(energies,outs):
-        if operator is None: 
-          op = np.identity(h1.intra.shape[0]*2) # normal cell
-          ops = np.identity(h1.intra.shape[0]) # supercell 
-  #      elif callable(operator): op = callable(op)
-        else:
-          op = operator # normal cell 
-          ops = bmat([[csc_matrix(operator),None],[None,csc_matrix(operator)]])
         # write everything
         outstr += str(ik)+"   "+str(energy)+"   "
-        for g in out: # loop
-          if g.shape[0]==op.shape[0]: d = -algebra.trace(g@op).imag # bulk
-          else: d = -algebra.trace(g@ops).imag # interface
+        for (g,op) in zip(out,ops): # loop
+          d = -algebra.trace(g@op).imag
           outstr += str(d)+"   "
         outstr += "\n"
       return outstr
@@ -515,12 +518,16 @@ def surface_kdos(h1,energies=np.linspace(-1.,1.,100),operator=None,
                     delta=0.01,kpath=None,hs=None,nsuper=None,
                     verbose=False,
                     write=None,nk=None,**kwargs):
-    """Get the surface DOS of an interface"""
+    """Spectral function at the surface and in the bulk of a semi-infinite
+    h1, as the arrays (k, energy, surface, bulk).
+
+    operator weights the trace of the Green's function: a name, a matrix or
+    an Operator that acts as one matrix at every k, or a function f(g,k=k)
+    that returns the number to store. nsuper repeats the cell first"""
     info = verbose # print the progress
     write = filewrite.resolve(write,True) # the call, else the global switch
     if nk is None: nk = len(energies)
     h1 = h1.get_supercell(nsuper)
-    from scipy.sparse import csc_matrix,bmat
     if kpath is None: 
         if h1.dimensionality==3:
           g2d = h1.geometry.copy() # copy Hamiltonian
@@ -537,29 +544,35 @@ def surface_kdos(h1,energies=np.linspace(-1.,1.,100),operator=None,
     if info: tr = timing.Testimator("KDOS") # generate object
     ik = 0
     h1 = h1.get_multicell() # multicell Hamiltonian
+    # a function of the user acts on the Green's function with the momentum,
+    # and anything else is resolved to a matrix
+    fun = callable(operator) and not isinstance(operator,operators.Operator)
+    if operator is not None and not fun:
+        op = get_surface_operator(h1,operator)
     kout = [] # storage
     eout = [] # storage
     dsout = [] # storage
     dbout = [] # storage
     for k in kpath:
       if info: tr.remaining(ik,len(kpath)) # generate object
+      # the momentum along the edge of a 2d crystal, or the position along
+      # the k-path of the surface of a 3d one, as in get_kdos_bands
+      kl = ik/len(kpath) if h1.dimensionality==3 else k[0]
       ik += 1
       outs = green.surface_multienergy(h1,k=k,energies=energies,
                            delta=delta,hs=hs,**kwargs)
       for (energy,out) in zip(energies,outs):
         # write everything
-        kout.append(k[0]) # add to the output
+        kout.append(kl) # add to the output
         eout.append(energy) # add to the output
         if write:
           if h1.dimensionality==1: fo.write(str(energy)+"   ")
           else: fo.write(str(ik)+"   "+str(energy)+"   ")
         do = []
         for g in out: # loop
-          if operator is None: d = -algebra.trace(g).imag # only the trace 
-          elif type(operator)==operators.Operator:
-              d = -(operators.Operator(g)*operator).trace().imag
-          elif callable(operator): d = operator(g,k=k) # call the operator
-          else:  d = -algebra.trace(g@operator).imag # assume it is a matrix
+          if operator is None: d = -algebra.trace(g).imag # only the trace
+          elif fun: d = operator(g,k=k)
+          else: d = -algebra.trace(g@op).imag
           if write: fo.write(str(d)+"   ") # write in a file
           do.append(d) # store
         dsout.append(do[0]) # add to the output

@@ -44,13 +44,14 @@ def dos_biorthogonal(h,energies=np.linspace(-4.0,4.0,400),nk=100,
     two differ only in the spectral function they sum"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     from ..klist import kmesh
+    from ..kpointstk.kmesh import mesh_broadening
     from ..dos import write_dos
     if kwargs.get("eigmode","complex")!="complex":
         raise ValueError("the biorthogonal spectral function needs the "
                 "complex eigenvalues, whose imaginary part broadens each "
                 "state, so it takes no eigmode='"+str(kwargs["eigmode"])+"'")
     if ks is None: ks = kmesh(h.dimensionality,nk=nk)
-    if delta is None: delta = 5./nk # as dos_kmesh
+    if delta is None: delta = mesh_broadening(nk,h.dimensionality)
     if random: ks = [np.random.random(3) for k in ks]
     out = h.get_bands(kpath=ks,operator=operator,biorthogonal=True,
             write=False,**kwargs)

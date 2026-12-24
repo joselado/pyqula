@@ -102,6 +102,45 @@ def test_a_cutoff_beyond_the_range_of_the_coupling_keeps_every_pair():
     assert np.array_equal(sm1.j, sm2.j)
 
 
+def test_the_energy_is_linear_in_the_unit_of_a_long_range_coupling():
+    """A 1/r^3 coupling in eV is below 1e-5 already at a few sites, and
+    the energy of a generic state is still the sum over every pair, in the
+    cell and with its periodic images turned by a spiral. A tensor that is
+    nan at zero distance does not couple a site with itself"""
+    g = geometry.triangular_lattice().get_supercell(4) # 16 sites
+    unit = 1e-4
+
+    def fun(r1, r2): # dipolar, with a part odd in the bond
+        dr = r2 - r1
+        d = np.sqrt(dr.dot(dr))
+        with np.errstate(invalid="ignore"): # nan for a site with itself
+            return unit*(np.identity(3) - 3.*np.outer(dr, dr)/d**2
+                    + np.outer(dr, [0.2, -0.1, 0.4]))/d**3
+
+    np.random.seed(7)
+    theta = np.random.random(len(g.r))*np.pi
+    phi = np.random.random(len(g.r))*2.*np.pi
+    m = np.array([np.sin(theta)*np.cos(phi), np.sin(theta)*np.sin(phi),
+                  np.cos(theta)]).T
+    for (nc, q) in [(0, [0., 0.]), (1, [0.1, 0.3])]:
+        sm = classicalspin.SpinModel(g)
+        if nc == 0: sm.add_tensor(fun)
+        else: sm.add_tensor_2d(fun, ncells=nc, vspiral=q)
+        sm.theta, sm.phi = theta, phi
+        ref = 0.
+        for a in range(-nc, nc+1):
+            for b in range(-nc, nc+1):
+                angle = np.pi*(q[0]*a + q[1]*b)
+                (c, s) = np.cos(angle), np.sin(angle)
+                R = np.array([[c, s, 0.], [-s, c, 0.], [0., 0., 1.]])
+                for i in range(len(m)):
+                    for j in range(len(m)):
+                        if a == b == 0 and i == j: continue
+                        t = fun(g.r[i], g.r[j] + a*g.a1 + b*g.a2)
+                        ref += m[i]@t@R@m[j]
+        assert abs(sm.energy() - ref) < 1e-9*abs(ref)
+
+
 def test_the_minimum_does_not_depend_on_the_direction_of_the_field():
     """The square antiferromagnet in a field h cants to E/N=-4-h^2/32 with a
     magnetization -h/16 along the field, whatever the direction of the

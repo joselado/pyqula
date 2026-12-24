@@ -9,34 +9,34 @@ from .. import parallel
 
 
 def epsilonk(h,energies=np.linspace(-4.0,4.0,100),nk=40,delta=2e-3,
-        qs=None,verbose=True):
-    """Compute the dielectric response function in reciprocal space"""
+        verbose=True):
+    """Compute the dielectric response function and the k-resolved DOS at
+    each energy. Returns two arrays (nenergies,n1,n2), both on the mesh
+    (i/n1,j/n2) of nk points per direction"""
     from ..check import require_hermitian
     require_hermitian(h,"the dielectric response function")
     es = eigenvalues_kmesh(h,nk=nk) # get eigenvalues in a mesh
-    fp = lambda omega: epsilonk_fs_2d(es,omega,delta,qs=qs,nk=nk,
-            verbose=verbose)
-    out = parallel.pcall(fp,energies) # call in parallel
-    return np.array(out)
+    fp = lambda omega: epsilonk_fs_2d(es,omega,delta,verbose=verbose)
+    out = np.array(parallel.pcall(fp,energies)) # call in parallel
+    return out[:,0],out[:,1]
 
 
 
-def epsilonk_fs_2d(es,omega,delta,qs=None,nk=40,verbose=True):
-    """Compute the response function in a 2d grid"""
+def epsilonk_fs_2d(es,omega,delta,verbose=True):
+    """Compute the response function in a 2d grid, es[i,j,n] the band
+    energies on it"""
     if verbose: print("Doing",omega)
-    out = epsilonk_2d_jit(es,omega,delta,np.zeros((nk,nk)))
-    fs = fermisurface_2d_jit(es,omega,delta,np.zeros((nk,nk)))
-    if qs is not None: 
-        from ..interpolation import periodic_grid2mesh
-        out = periodic_grid2mesh(out,qs)
-        fs = periodic_grid2mesh(fs,qs)
+    out = epsilonk_2d_jit(es,omega,delta,np.zeros(es.shape[:2]))
+    fs = fermisurface_2d_jit(es,omega,delta,np.zeros(es.shape[:2]))
     return out,fs
 
 
 
 @jit(nopython=True,cache=True)
 def epsilonk_2d_jit(es,omega,delta,out):
-    """Compute the response function in a 2d grid"""
+    """Compute the response function in a 2d grid, out[ii,jj] the sum over
+    the pairs of a state below omega at k+q and one above it at k, with
+    q=(ii/nx,jj/ny)"""
     nx = es.shape[0] # nx
     ny = es.shape[1] # ny
     ne = es.shape[2] # number of energies
@@ -45,7 +45,7 @@ def epsilonk_2d_jit(es,omega,delta,out):
         for ii in range(nx): # loop over kx
           for jj in range(ny): # loop over ky
               o = 0.0 # initialize
-              ei = es[(i+ii)%nx,(j+jj)%nx,:] # list of energies
+              ei = es[(i+ii)%nx,(j+jj)%ny,:] # list of energies
               ej = es[i,j,:] # list of energies
               for ie in range(ne): # loop over energies
                 for je in range(ne): # loop over energies

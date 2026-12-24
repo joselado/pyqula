@@ -1,7 +1,9 @@
 import numpy as np
 
 def Vijkl(h,n=4,fv=None):
-    """Return the Coulomb matrix elements between different orbitals"""
+    """Return the Coulomb matrix elements between the n eigenstates of a 0d
+    Hamiltonian closest to zero energy (see get_vijkl), for the interaction
+    fv(r), or 1/r between different sites when fv is None"""
     numw = n
     if h.dimensionality!=0: # only for 0D
         raise ValueError("the Coulomb matrix elements are only implemented "
@@ -10,9 +12,6 @@ def Vijkl(h,n=4,fv=None):
         raise NotImplementedError("the Coulomb matrix elements are not "
                 "implemented for Hamiltonians with the electron-hole (Nambu) "
                 "degree of freedom")
-    if h.has_spin:
-        raise NotImplementedError("the Coulomb matrix elements are not "
-                "implemented for spinful Hamiltonians")
     es,ws = h.get_eigenvectors(numw=numw) # get eigenstates
     g = h.geometry # geometry
     r = np.array(g.r,dtype=np.float64)
@@ -29,11 +28,13 @@ def Vijkl(h,n=4,fv=None):
 def get_vijkl(ws,vs):
     """Return the Vijkl elements, given a distance interaction vs,
 
-    V_ijkl = sum_ab vs[a,b] conj(w_i[a]) w_j[a] conj(w_k[b]) w_l[b]
+    V_ijkl = sum_ab vs[a,b] rho_ij(a) rho_kl(b)
 
-    The sum factorizes with the pair densities rho_ij(a) = conj(w_i[a]) w_j[a]
-    into V = rho vs rho^T, two matrix products."""
+    with a, b the sites and rho_ij(a) = sum_s conj(w_i[a,s]) w_j[a,s] the
+    pair density on a site, summed over its components, the spin of a
+    spinful Hamiltonian. It is V = rho vs rho^T, two matrix products."""
     n,nc = ws.shape # number of wavefunctions and of components
-    rho = (np.conjugate(ws)[:,None,:]*ws[None,:,:]).reshape(n*n,nc)
+    rho = np.conjugate(ws)[:,None,:]*ws[None,:,:]
+    rho = rho.reshape(n*n,len(vs),nc//len(vs)).sum(axis=2) # on every site
     out = (rho@vs)@rho.T
     return np.array(out.reshape(n,n,n,n),dtype=np.complex128)

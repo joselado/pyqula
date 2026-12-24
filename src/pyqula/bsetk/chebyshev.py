@@ -39,7 +39,22 @@ def check_precision(kpm_prec):
     if kpm_prec not in _precisions: raise ValueError("kpm_prec must be one "
             "of %s, got %r"%(", ".join(repr(p) for p in get_precision_names()),
                 kpm_prec))
+
+
 max_moments = 200000 # the series is refused beyond this
+
+
+def bse_block(pb,W,Wx=None,kernel="full"):
+    """The resonant BSE block that the recursions of this module apply: the
+    convolution on the mesh, whose cost does not depend on the range of the
+    interaction and which takes a screened one, or the low-rank
+    factorization when the interaction is a list of spin-frame channels, as
+    for an exchange J S_i.S_j, which the convolution does not take"""
+    from .convolution import ConvolutionKernel
+    from .factorize import KernelFactorization
+    if isinstance(W,list) or isinstance(Wx,list):
+        return KernelFactorization(pb,W,Wx=Wx,kernel=kernel)
+    return ConvolutionKernel(pb,W,Wx=Wx,kernel=kernel)
 
 
 def spectral_bounds(f,margin=0.02,lanczos=None):

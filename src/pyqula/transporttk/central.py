@@ -128,6 +128,9 @@ def _central_heterostructure_0d(h,i=0,j=None,left=None,right=None):
     if not (0<=j<nsites):
         raise ValueError("site index j="+str(j)+" out of range for "
                           +str(nsites)+" sites")
+    from .layers import require_contact_lead
+    for lead in (left,right):
+        require_contact_lead(lead,"a lead of get_central_heterostructure")
     h2,left2,right2 = _promote_all(h,left,right)
     if _num_superconducting(h2,left2,right2)>1:
         raise ValueError("get_central_heterostructure supports at most "

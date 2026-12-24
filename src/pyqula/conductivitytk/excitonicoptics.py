@@ -11,6 +11,8 @@ import numba
 from . import kubo
 from . import shg
 from .. import parallel
+from ..geometrytk.images import image_shifts
+from ..kpointstk.kmesh import nk_per_direction
 
 
 class _DenseResolvent():
@@ -40,7 +42,8 @@ class _ChebyshevResolvent():
     """The same resolvent through a Chebyshev expansion of the matrix-free
     BSE block (bsetk/chebyshev.py), never forming nor diagonalizing it, so
     the cost is linear in the number of pairs. The block is applied as a
-    convolution on the mesh (bsetk/convolution.py), and with the GPU
+    convolution on the mesh (bsetk/convolution.py), or through its
+    factorization for an exchange interaction (chebyshev.bse_block), and with the GPU
     switched on (pyqula/gpu.py) the recursion runs on the device
     (bsetk/chebyshevjax.py), in the precision kpm_prec"""
     _keys = ("V","nv","nc","kernel","screening","nkW","channel","gauge",
@@ -49,7 +52,6 @@ class _ChebyshevResolvent():
         from ..bsetk.pairbasis import PairBasis
         from ..bsetk.interaction import exciton_interaction
         from ..bsetk.solve import get_direct_interaction
-        from ..bsetk.convolution import ConvolutionKernel
         from ..bsetk import chebyshev
         from ..bsetk.gauge import check_gauge
         bad = sorted(k for k in bse_kwargs if k not in self._keys)
@@ -66,7 +68,7 @@ class _ChebyshevResolvent():
         W = get_direct_interaction(h,self.pairs,V=V,nk=nk,
                 screening=kw.get("screening"),nkW=kw.get("nkW"),
                 kernel=kernel,channel=kw.get("channel","charge"))
-        self.f = ConvolutionKernel(self.pairs,W,Wx=Wx,kernel=kernel)
+        self.f = chebyshev.bse_block(self.pairs,W,Wx=Wx,kernel=kernel)
         self.cheb = chebyshev
         from .. import gpu
         self.prec = kw.get("kpm_prec","double")
@@ -74,6 +76,10 @@ class _ChebyshevResolvent():
         self.device = gpu.get_gpu()
         lanczos = None
         if self.device:
+            if isinstance(Wx,list): raise NotImplementedError("the GPU path "
+                "of method='kpm' takes one density-density interaction, and "
+                "this mean field has an exchange in the x or y spin channel; "
+                "use method='dense', or pyqula.gpu.set_gpu(False)")
             from ..bsetk import chebyshevjax
             lanczos = chebyshevjax.lanczos(self.f,self.prec)
             self.cheb = chebyshevjax
@@ -175,7 +181,7 @@ class _PositionOperator():
     gauge-fixing construction."""
     def __init__(self,h,pb,nk):
         self.dim = h.dimensionality
-        self.nks = [nk]*self.dim
+        self.nks = nk_per_direction(nk,self.dim)
         self.vb,self.cb = pb.vbands,pb.cbands
         self.C = pb.ck # (nk,norb,norb), rows the eigenvectors
         n = self.C.shape[1]
@@ -190,7 +196,7 @@ class _PositionOperator():
         g = h.geometry
         r = np.array(g.r)
         avecs = np.array([g.a1,g.a2][:self.dim])
-        F = _bond_vectors(r,avecs,nk) # (3,nk..,nsites,nsites)
+        F = _bond_vectors(r,avecs,self.nks) # (3,nk..,nsites,nsites)
         m = n//len(r) # orbitals per site
         F = np.repeat(np.repeat(F,m,axis=-1),m,axis=-2)
         # one channel axis, broadcast over the columns
@@ -232,21 +238,20 @@ class _PositionOperator():
         return out.reshape(-1,ncol)
 
 
-def _bond_vectors(r,avecs,nk):
+def _bond_vectors(r,avecs,nks):
     """F[a,m...,i,j] = -(R + tau_j - tau_i)_a for the mesh frequency m
-    (one index per lattice direction), with R = sum_l (m_l + nk p_l) a_l
-    the minimal image of the bond from site i to site j on the nk-periodic
-    supercell, averaged over the images of equal length"""
+    (one index per lattice direction), with R = sum_l (m_l + n_l p_l) a_l
+    the minimal image of the bond from site i to site j on the supercell
+    of the mesh, periodic in n_l = nks[l] cells, averaged over the images
+    of equal length"""
     dim,ns = len(avecs),len(r)
-    grid = np.meshgrid(*[np.arange(nk)]*dim,indexing="ij")
-    shifts = np.meshgrid(*[np.arange(-2,3)]*dim,indexing="ij")
-    shifts = [s.reshape((-1,)+(1,)*dim) for s in shifts]
-    # every candidate lattice vector, (ncand,nk..,3)
-    Rs = sum((grid[l][None]+nk*shifts[l])[...,None]*avecs[l]
-            for l in range(dim))
-    F = np.zeros((3,)+(nk,)*dim+(ns,ns))
+    grid = np.meshgrid(*[np.arange(n) for n in nks],indexing="ij")
+    R0 = sum(grid[l][...,None]*avecs[l] for l in range(dim)) # (nk..,3)
+    S = np.array(nks)[:,None]*avecs # the lattice vectors of the supercell
+    F = np.zeros((3,)+tuple(nks)+(ns,ns))
     for i in range(ns):
-        dv = Rs[...,None,:] + (r[None,:,:] - r[i]) # (ncand,nk..,ns,3)
+        d = R0[...,None,:] + (r - r[i]) # (nk..,ns,3)
+        dv = d + image_shifts(d,S)@S # (ncand,nk..,ns,3)
         d2 = np.sum(dv*dv,axis=-1)
         sel = d2<=d2.min(axis=0)[None]*(1.+1e-8) + 1e-10
         dm = np.sum(dv*sel[...,None],axis=0)/np.sum(sel,axis=0)[...,None]

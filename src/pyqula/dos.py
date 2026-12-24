@@ -13,6 +13,7 @@ from . import algebra
 from . import parallel
 from numba import jit
 from .klist import kmesh
+from .kpointstk.kmesh import mesh_broadening
 
 from .dostk.eigtodos import calculate_dos
 
@@ -214,7 +215,7 @@ def dos_kmesh(h,nk=100,delta=None,random=False,ks=None,
         if write: write_dos(es,ys) # write in file
         return (es,ys)
     if ks is None:  ks = kmesh(h.dimensionality,nk=nk)
-    if delta is None: delta = 5./nk # not provided
+    if delta is None: delta = mesh_broadening(nk,h.dimensionality)
     if random: ks = [np.random.random(3) for k in ks]
     # compute band structure
     out = h.get_bands(kpath=ks,write=False,**kwargs) 
@@ -301,13 +302,11 @@ def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
   else: # do not use green function
     # a periodic mesh: with the endpoint, k=0 and k=1 (the same point)
     # were both counted, an O(1/nk) bias in the zone average
-    kxs = np.linspace(0.,1.,nk,endpoint=False)
-    kys = np.linspace(0.,1.,nk,endpoint=False)
+    ks = np.array(kmesh(2,nk=nk)) # all kpoints
     hkgen= h.get_hk_gen() # get hamiltonian generator
-    weight = 1./(nk*nk)
+    weight = 1./len(ks)
     from .htk.eigenvectors import peigvalsh_bloch
-    ks = np.array([[ix,iy,0.] for ix in kxs for iy in kys]) # all kpoints
-    es_batch = peigvalsh_bloch(hkgen,ks) # batched eigh, shape (nk*nk,n)
+    es_batch = peigvalsh_bloch(hkgen,ks) # batched eigh, shape (len(ks),n)
     es = es_batch.reshape(es_batch.shape[0]*es_batch.shape[1]) # flatten
     ys = weight*calculate_dos(es,energies,delta) # add all contributions
     ys *= 1./np.pi # normalization of the Lorentzian
@@ -340,11 +339,11 @@ def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
     if write: write_dos(energies,ys) # write in file
     return np.array(energies),np.array(ys)
   else: # do not use green function
-    kxs = np.linspace(0.,1.,nk,endpoint=False) # periodic, k=1 is k=0
+    ks = np.array(kmesh(1,nk=nk)) # periodic, k=1 is k=0
     hkgen= h.get_hk_gen() # get hamiltonian generator
-    weight = 1./(nk)
+    weight = 1./len(ks)
     from .htk.eigenvectors import peigvalsh_bloch
-    es_batch = peigvalsh_bloch(hkgen,[[ix,0.,0.] for ix in kxs]) # batched eigh, (nk,n)
+    es_batch = peigvalsh_bloch(hkgen,ks) # batched eigh, (nk,n)
     es = es_batch.reshape(es_batch.shape[0]*es_batch.shape[1]) # flatten
     ys = weight*calculate_dos(es,energies,delta) # add all contributions
     ys *= 1./np.pi # normalization of the Lorentzian
@@ -422,8 +421,10 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
         random=True,energies=None,verbose=False,write=None,
         **kwargs):
   """Density of states from a stochastic Chebyshev expansion, averaged
-  over an nk k-mesh (random k-points if random=True), optionally projected
-  onto a projector operator.
+  over an nk k-mesh (random k-points if random=True), or with an operator A
+  that has a matrix the weighted density Tr[A delta(E-H)]. For a projector
+  the random vectors are drawn in its subspace, which lowers their noise,
+  and for any other matrix the moments are <r|A T_n(H)|r>.
 
   nk: k-points per direction. None is 100 for a cell of up to 4 sites, and
   the same density of k-points per site for a larger cell (default_kpm_nk)
@@ -464,34 +465,32 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   if random: ks = [np.random.random(3) for k in ks]
   from .kpmtk.kernels import jackson_npol
   npol = int(jackson_npol(scale,delta)) # number of polynomials
-  # dos_kpm's stochastic trace estimator (kpm.pdos) draws random vectors
+  # For a projector the stochastic trace (kpm.pdos) draws random vectors
   # confined to (and renormalized within) the operator's subspace, so it
   # converges to Tr[P f(H)]/Tr[P], the *per-state* projected DOS averaged
   # over that subspace -- not over the full N-dimensional Hilbert space.
   # Recovering the extensive/total projected DOS Tr[P f(H)] therefore
   # requires rescaling by Tr[P] (the projector's rank), not by the full
   # matrix dimension N=h.intra.shape[0] (which is only correct when no
-  # operator/projector is supplied, i.e. P=identity, Tr[P]=N). The
+  # projector is supplied, or for an operator that is not a projector). The
   # projector's matrix (and hence its rank) does not depend on k (see
   # Operator.get_matrix), so it is resolved once, here.
-  if operator is None: op = None # no operator
+  weight = dict() # nothing, the projector P or the matrix operator
+  norm_dim = h.intra.shape[0] # the trace over every state
+  if operator is None: pass # no operator
   else:
       op = operator.get_matrix(required=False) # matrix of the operator
-      ## the case of projector operators should be implemented explicitly
       if op is None:
         raise NotImplementedError("the KPM DOS needs an operator with a "
-                "matrix representation, and only a projector at that")
-      # this currently only works for projector operators. In csr every
-      # format reduces to a number: np.max on a dia_matrix returned a
-      # sparse matrix, and a dia_matrix has no max at all
+                "matrix representation; use mode='ED' for this one")
+      # in csr every format reduces to a number: np.max on a dia_matrix
+      # returned a sparse matrix, and a dia_matrix has no max at all
       from scipy.sparse import issparse,csr_matrix
       def maxabs(m):
           if issparse(m): return abs(csr_matrix(m)).max()
           return np.max(np.abs(m))
-      if maxabs(op - op@op)>1e-4:
-        raise NotImplementedError("the KPM DOS only accepts projector "
-                "operators, and this one is not idempotent")
-      if maxabs(op)==0.: # the projector on no state at all
+      size = maxabs(op)
+      if size==0.: # the projector on no state at all
         # Tr[P delta(E-H)] is exactly zero, as mode="ED" gives; the random
         # vectors confined to its subspace would be zero vectors, and the
         # NaN moments they give were reported as a scale failure
@@ -501,17 +500,19 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
         y = 0.*y
         if write: np.savetxt("DOS.OUT",np.array([x,y]).T) # save in file
         return (x,y)
-  # op can be a scipy.sparse matrix (e.g. get_electron/get_hole build it
-  # via sparse.bmat) as well as a dense ndarray -- .diagonal().sum() works
-  # for both, unlike np.trace which chokes on sparse input
-  norm_dim = h.intra.shape[0] if op is None else np.real(op.diagonal().sum())
+      if maxabs(op - op@op)<=1e-4*size: # a projector
+        weight["P"] = op
+        # op can be a scipy.sparse matrix as well as a dense ndarray:
+        # .diagonal().sum() works for both, np.trace does not
+        norm_dim = np.real(op.diagonal().sum())
+      else: weight["operator"] = op
   kernel = kwargs.pop("kernel","jackson") # damping, used by the profile
   # the density is linear in the Chebyshev moments, so the moments are
   # averaged over k and a single profile is built from them
   def f(k):
     if info: print("Doing",k)
     hk = hkgen(k) # get Hamiltonian
-    return kpm.pdos_moments(hk,scale=scale,npol=npol,P=op,**kwargs)
+    return kpm.pdos_moments(hk,scale=scale,npol=npol,**weight,**kwargs)
   from . import parallel
   numk = len(ks)
   if parallel.cores==1:

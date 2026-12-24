@@ -3,6 +3,7 @@ a region with no entanglement has S=0, a region and its complement have
 the same entropy for a pure global state, and the different ways of
 specifying the region must select the same sites."""
 
+import numpy as np
 import pytest
 
 from pyqula import geometry
@@ -39,3 +40,51 @@ def test_degenerate_fermi_level_raises_instead_of_guessing():
         h.get_entanglement_entropy(nsuper=12)
     # the same ring with 14 sites is non-degenerate and works
     assert h.get_entanglement_entropy(nsuper=14) > 0.0
+
+
+@pytest.mark.parametrize("shift,region", [(-1e-10, 0.3),
+                                          (1e-10, 1./3. + 1e-10)])
+def test_a_site_on_the_edge_of_the_region_against_the_bands(shift, region):
+    """The first three cells of a ring of nine, for the one-band triangular
+    lattice, against C(z-z') = (1/N) sum_k2 exp(-2 pi i k2 (z-z')) theta(-E).
+    The ring is made of cells of three sites, and the middle one is displaced
+    by a tiny amount, below or above the edge of the region that it sits on:
+    the coordinate 0 of the ring, or 1/3"""
+    g = geometry.triangular_lattice()
+    s = 1 if np.linalg.norm(g.a1 + g.a2) < 1.1 else -1 # the third bond
+    g = g.get_supercell([1, 3])
+    g.r = np.array(g.r) + shift*np.outer([-1, 2, -1], g.a2)
+    g.r2xyz()
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_onsite(0.37)
+    N, k1, k2 = 9, 0.13, np.arange(9)/9
+    E = 0.37 + 2.*sum(np.cos(2.*np.pi*k) for k in (k1, k2, k1 + s*k2))
+    z = np.arange(3)
+    phase = np.exp(-2j*np.pi*(z[:, None] - z[None, :])[:, :, None]*k2)
+    zeta = np.linalg.eigvalsh(np.sum(phase[:, :, E < 0.], axis=2)/N)
+    exact = -np.sum(zeta*np.log(zeta) + (1.-zeta)*np.log(1.-zeta))
+    S = h.get_entanglement_entropy(nsuper=3, kpar=k1, region=region)
+    assert abs(S - exact) < 1e-8
+
+
+def test_the_half_of_a_flake_with_a_column_of_sites_in_the_middle():
+    """The first half of a 5x5 square flake is two columns and the two lowest
+    sites of the middle one, against the occupied states of its hopping
+    matrix. The columns are bent by a tiny amount, of the size of a rounding,
+    so that the central sites of the middle one have the smallest x"""
+    g = geometry.square_lattice().get_supercell([5, 5])
+    g.dimensionality = 0
+    x, y, z = np.round(np.array(g.r)).T
+    A = (x < 0.) | ((x == 0.) & (y < 0.))
+    m = 0.37*np.eye(25) + (np.abs(np.abs(x[:, None] - x[None, :])
+                                  + np.abs(y[:, None] - y[None, :]) - 1.) < 0.1)
+    g.r = np.array([x + 1e-10*np.abs(y), y, z]).T
+    g.r2xyz()
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_onsite(0.37)
+    e, v = np.linalg.eigh(m)
+    v = v[A][:, e < 0.]
+    zeta = np.linalg.eigvalsh(v@v.T)
+    zeta = zeta[(zeta > 1e-12) & (zeta < 1. - 1e-12)]
+    exact = -np.sum(zeta*np.log(zeta) + (1.-zeta)*np.log(1.-zeta))
+    assert abs(h.get_entanglement_entropy() - exact) < 1e-8

@@ -3,7 +3,6 @@
 # transformation
 
 import numpy as np
-from scipy.sparse import csc_matrix
 
 
 class SpinModel():
@@ -20,7 +19,8 @@ class SpinModel():
   add_exchange and add_field, with the spin lengths in sm.spins (1 by
   default). Its linear spin waves around a classical reference state keep
   the terms that do not conserve the magnon number (spinwavestk/lsw.py),
-  and get_magnon_chern and get_magnon_thermal_hall give the topology of the
+  in any dimensionality, and for a two-dimensional geometry
+  get_magnon_chern and get_magnon_thermal_hall give the topology of the
   magnon bands and the thermal Hall conductivity
   (spinwavestk/topology.py)."""
   def __init__(self,g):
@@ -86,41 +86,41 @@ class SpinModel():
  
 
 def hp_heisenberg(sm,fun=None,d=None,k=None):
-  """Perform the Holfstein-Primakov for this spin model"""
-  sm.hamiltonian = sm.geometry.get_hamiltonian(has_spin=False,fun=fun) # initialize
-  spins = sm.spins # spins
-  ns = len(spins) # number of sites
-  inds = [i for i in range(ns)]
-  def c2h(m0):
-    def genij(i,j): return np.identity(3)*m0[i,j]
-    return sites2coupling(genij,spins)
-  # intra term
-  for i in range(sm.hamiltonian.intra.shape[0]): 
-    sm.hamiltonian.intra[i,i] = 0.0 # set coupling to zero
-  (mons,mhop) = c2h(sm.hamiltonian.intra)
+  """Perform the Holstein-Primakoff transformation of this spin model, a
+  ferromagnet along z with the Heisenberg coupling fun(r1,r2), positive
+  ferromagnetic, on every pair of sites. The magnon Hamiltonian is stored
+  in sm.hamiltonian.
+    - fun = None, the coupling, None is 1 between first neighbors
+    - d = None, a single-ion term d n_i, a number or one per site
+    - k = None, an additional coupling k(r1,r2) of the z components only,
+      k S^z_i S^z_j, on every pair of sites"""
+  h,ons,hop = magnon_terms(sm,fun)
+  for t in cell_couplings(h): t.m = hop[tuple(t.dir)] # the magnon hopping
+  h.intra = hop[(0,0,0)] + ons
   if d is not None: # add the uniaxial anisotropy
-    try: # for an array
-      d[0]
-      ds = d
-    except: # for a number
-      ds = [d for i in range(ns)] # loop over spins
-    mani =  csc_matrix((ds,(inds,inds)),shape=(ns,ns)).todense()
-    mons = mons + mani # add anisotropy 
-  sm.hamiltonian.intra = mons + mhop
-  # now add the anisotropic exchange
-  if k is not None:
-    hk = sm.geometry.get_hamiltonian(has_spin=False,fun=k) # initialize
-    (mons,mhop) = c2h(hk.intra) # anisotropic part
-    sm.hamiltonian.intra = sm.hamiltonian.intra + mons
-
-  if sm.dimensionality > 2:
-    raise NotImplementedError("the Holstein-Primakoff transformation is only "
-            "implemented up to 2d")
-  for t in cell_couplings(sm.hamiltonian): # couplings to the other cells
-    (mons,mhop) = c2h(t.m)
-    t.m = mhop # the magnon hopping
-    sm.hamiltonian.intra += mons # and the SzSz onsite term
+    h.intra = h.intra + np.diag(np.array(d)*np.ones(len(sm.spins)))
+  if k is not None: # the anisotropic exchange has no hopping
+    h.intra = h.intra + magnon_terms(sm,k)[1]
+  sm.hamiltonian = h
   return sm
+
+
+def magnon_terms(sm,fun):
+  """The Hamiltonian of the couplings fun, the onsite SzSz term of the
+  magnons, summed over the couplings in the cell and to every other one,
+  and their hoppings as a dictionary, one matrix per cell R"""
+  h = sm.geometry.get_hamiltonian(has_spin=False,fun=fun)
+  m0 = np.array(h.intra)
+  np.fill_diagonal(m0,0.) # a site has no coupling with itself
+  couplings = {(0,0,0): m0}
+  for t in cell_couplings(h): couplings[tuple(t.dir)] = np.array(t.m)
+  ons = np.zeros(m0.shape,dtype=np.complex128)
+  hop = dict()
+  for R,m in couplings.items():
+    def genij(i,j): return np.identity(3)*m[i,j]
+    (mons,hop[R]) = sites2coupling(genij,sm.spins)
+    ons += mons
+  return h,ons,hop
 
 
 def cell_couplings(h):
@@ -131,8 +131,6 @@ def cell_couplings(h):
   if h.dimensionality == 0: return []
   h.turn_multicell()
   return h.hopping
-    
-
 
 
 def sites2coupling(genij,spins):
@@ -156,31 +154,7 @@ def sites2coupling(genij,spins):
   return (np.array(ons),np.array(hop)) # return matrices
 
 
-
-
-
-
-
-
-
-
 def szsz(sm,fun=None):
-  """Perform the Holfstein-Primakov for this spin model"""
-  sm.hamiltonian = sm.geometry.get_hamiltonian(has_spin=False,fun=fun) # initialize
-  spins = sm.spins # spins
-  ns = len(spins) # number of sites
-  inds = [i for i in range(ns)]
-  def c2h(m0):
-    def genij(i,j): return np.identity(3)*m0[i,j]
-    return sites2coupling(genij,spins)
-  # intra term
-  for i in range(sm.hamiltonian.intra.shape[0]): 
-    sm.hamiltonian.intra[i,i] = 0.0 # set coupling to zero
-  (mons,mhop) = c2h(sm.hamiltonian.intra)
-  mout = mons.copy() # copy matrix
-  if sm.dimensionality > 2:
-    raise NotImplementedError("the SzSz term is only implemented up to 2d")
-  for t in cell_couplings(sm.hamiltonian): # couplings to the other cells
-    (mons,mhop) = c2h(t.m)
-    mout += mons
-  return mout  # return onsite matrix
+  """The onsite term that the SzSz part of the coupling fun(r1,r2) gives to
+  the magnons, a diagonal matrix with one entry per site"""
+  return magnon_terms(sm,fun)[1]

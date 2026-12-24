@@ -6,7 +6,7 @@ without the gain and the loss, with nothing said."""
 import numpy as np
 import pytest
 
-from pyqula import geometry
+from pyqula import current, geometry
 
 
 def _chain(gain):
@@ -32,12 +32,43 @@ def _quantities(h):
             lambda: h.get_entanglement_entropy(nsuper=4),
             lambda: h.get_topological_invariant(nk=10),
             lambda: h.get_quantum_metric(k=[0.13, 0., 0.]),
-            lambda: h.get_exciton_energies(V=np.zeros((2, 2)), nk=4)]
+            lambda: h.get_exciton_energies(V=np.zeros((2, 2)), nk=4),
+            lambda: h.get_multildos(energies=[0.2], delta=0.1, nk=4),
+            lambda: h.get_dos(energies=[0.2], nk=4, delta=0.1,
+                              integration="triangle"),
+            lambda: current.gs_current(h, nk=4)]
+
+
+def _paired(gain):
+    """A gapped superconducting honeycomb lattice with spin splitting"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(non_hermitian=gain != 0.)
+    h.add_onsite(lambda r: (0.3 + 1j*gain)*np.sign(r[0]))
+    h.add_kane_mele(0.1)
+    h.add_swave(0.4)
+    return h
+
+
+def _two_dimensional(h):
+    hn = h.copy()
+    hn.remove_nambu()
+    return [lambda: h.get_superfluid_weight(nk=2, T=0.02),
+            lambda: h.get_bkt_temperature(nk=2),
+            lambda: hn.get_spin_chern(nk=4),
+            lambda: hn.get_average_spin_splitting(nk=2),
+            lambda: hn.get_supercell(2).get_bott_index()]
 
 
 def test_gain_and_loss_is_refused():
     for f in _quantities(_chain(0.)):
         f()  # the Hermitian chain has them all
     for f in _quantities(_chain(0.5)):
+        with pytest.raises(NotImplementedError, match="ermitian"):
+            f()
+
+
+def test_gain_and_loss_is_refused_in_two_dimensions():
+    for f in _two_dimensional(_paired(0.)):
+        f()
+    for f in _two_dimensional(_paired(0.5)):
         with pytest.raises(NotImplementedError, match="ermitian"):
             f()

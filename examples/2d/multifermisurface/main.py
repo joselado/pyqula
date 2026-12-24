@@ -11,7 +11,7 @@ from pyqula import geometry
 g = geometry.square_lattice()
 h = g.get_hamiltonian()
 h.get_qpi(delta=0.1,nk=80,energies=np.linspace(-4,4,101))
-# get_qpi does not return arrays, it writes DOS.OUT (among other files)
+# the density of states is written in DOS.OUT
 (es,dos) = np.loadtxt("DOS.OUT").T
 
 import matplotlib.pyplot as plt

@@ -2,37 +2,43 @@ import numpy as np
 from numba import jit
 
 def get_nnc(g,den,n=20,normalized=False,**kwargs): 
-    """Compute the first N correlators"""
+    """Compute the correlators of the first n shells, the n shortest
+    distances between two sites of the cell, or all of them when the cell
+    has fewer"""
     g0 = g.copy() ; g0.dimensionality = 0 # zero dimensional
-    ds = g0.neighbor_distances() # neighbor distances
-    if len(ds)<n: n = len(ds)
+    ds = g0.neighbor_distances(n=n) # neighbor distances
     r = g0.r # locations
     ri = r.copy() # copy locations
     deni = den.copy()
     if g.dimensionality>0: # periodic boundaries
-        rj = g.multireplicas(1) # replicas of the locations
+        # replicas of the locations, every pair up to the last shell
+        rj = g.multireplicas(_replicas_within(g,np.max(ds,initial=0.)))
         den0 = den.copy() # copy
         denj = den0.copy() # start
         for i in range(1,len(rj)//len(den0)): denj = np.concatenate([denj,den0])
     else:
         rj = ri
         denj = deni
-    cs = shell_correlators(ri,rj,deni,denj,ds[0:n],1e-3)
+    cs = shell_correlators(ri,rj,deni,denj,ds,1e-3)
     if normalized: # normalize using Cauchy-Swartz inequality
         var = np.mean((den - np.mean(den))**2)
         # ignore replica effect due to periodic BC
         cs = cs/var # normalize by variance
-    x,y = ds[0:len(cs)],cs # distance and correlators
-    return x,y
+    return ds,cs # distance and correlators
 
 
-
-
-
-
-
-
-
+def _replicas_within(g,d):
+    """Number of cells to take in each direction so that every site at a
+    distance d or shorter from one of the cell is in a replica, at least
+    one"""
+    a = np.array([g.a1,g.a2,g.a3])[0:g.dimensionality]
+    b = np.linalg.pinv(a) # fractional coordinates are r@b
+    x = np.array(g.r)@b
+    spread = np.max(x,axis=0)-np.min(x,axis=0) # extent of the cell
+    # sites c cells apart along one direction are at least
+    # (c - spread)/|b| away from each other
+    n = np.floor(d*np.linalg.norm(b,axis=0) + spread + 1e-6)
+    return max(1,int(np.max(n)))
 
 
 def shell_correlators(ri,rj,deni,denj,ds,delta):

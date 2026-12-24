@@ -1,5 +1,8 @@
 import numpy as np
 from ..geometrytk.bloch import bloch_phases
+from ..multihopping import _max_abs
+
+tol_range = 1e-7 # a matrix with every element below it is no hopping
 
 
 #def kchain_dense_old(h,k):
@@ -17,36 +20,39 @@ from ..geometrytk.bloch import bloch_phases
 
 class PreparedChain():
     """What kchain reads from h that does not depend on k: the range of
-    the hoppings (detect_longest_hopping), and for a first-neighbor range
-    the checked hoppings (check_dagger_pairs, cell_hoppings). A loop over
-    k-points and energies on one Hamiltonian prepares it once
+    the hoppings in any direction (nn) and along the chain (nchain), and
+    the hoppings themselves (cell_hoppings), once check_dagger_pairs has
+    seen that each backward one along the chain is the dagger of the
+    forward one. A loop
+    over k-points and energies on one Hamiltonian prepares it once
     (prepare_kchain) instead of at every call. It holds the matrices of h,
     not copies, so it is valid only while h is not changed"""
     def __init__(self,h):
         self.nn = detect_longest_hopping(h) # it reads every hopping
-        self.cell = None
-        if self.nn==1:
-            check_dagger_pairs(h) # what kchain_NN takes for granted
-            self.cell = cell_hoppings(h)
+        self.nchain = detect_longest_hopping(h,axis=h.dimensionality-1)
+        check_dagger_pairs(h) # a chain is given by its forward hoppings
+        self.cell = cell_hoppings(h)
 
 
 def prepare_kchain(h): return PreparedChain(h)
 
 
 def kchain(h,prepared=None,**kwargs):
-    """Return the onsite, t1 and t2. prepared is prepare_kchain(h), when
-    the caller already has it"""
+    """The chain of h along its last lattice vector at the transverse
+    momentum k: its onsite matrix and the hopping t1 to the next cell, and
+    also t2 when the hoppings reach the second cell along the chain. The
+    hoppings across the chain can have any range, they are a sum with
+    phases. prepared is prepare_kchain(h), when the caller already has it"""
     if prepared is None: prepared = PreparedChain(h)
-    nn = prepared.nn
-    if nn==1:
+    if prepared.nchain<=1:
         return kchain_NN(h,cell=prepared.cell,**kwargs) # only NN coupling
-    elif nn==2:
-        print("WARNING, NNN in kchain")
-        return kchain_NNN(h,**kwargs) # include NNN
+    elif prepared.nchain==2:
+        return kchain_NNN(h,cell=prepared.cell,**kwargs) # include NNN
     else:
         raise NotImplementedError("kchain only supports hoppings up to "
-                "second-neighbor cells, and this Hamiltonian couples cells "
-                "further apart")
+                "second-neighbor cells along the chain, and this "
+                "Hamiltonian couples cells further apart; get_1dh takes "
+                "any range")
 
 
 def cell_hoppings(h):
@@ -68,96 +74,102 @@ def cell_hoppings(h):
     return h.intra,out
 
 
-def check_dagger_pairs(h,tol=1e-6):
-    """Raise if a first-neighbor-cell multicell Hamiltonian has a hopping
-    that is not the dagger of the one in the opposite direction, which
-    kchain_NN needs since it drops the backward hoppings. This is the
-    check that h.get_no_multicell() made inside kchain, through
-    multicell.no_multicell_mismatch, without building the non-multicell
-    copy. A non-multicell Hamiltonian obeys it by construction"""
-    if not h.is_multicell or h.dimensionality>2: return
-    from scipy.sparse import issparse
-    if h.dimensionality==0: return
-    elif h.dimensionality==1: forward = [(1,0,0)]
-    else: forward = [(1,0,0),(0,1,0),(1,1,0),(1,-1,0)]
-    d0 = dict() # direction -> matrix
-    for t in h.hopping: d0[tuple(int(x) for x in t.dir)] = t.m
-    def norm2(m): # squared Frobenius norm
-        if issparse(m): m = m.data
-        m = np.asarray(m).ravel()
-        return np.vdot(m,m).real
-    total = 0.
-    for d in forward: # the backward hopping against the forward dagger
-        md = tuple(-x for x in d)
-        if md in d0 and d in d0: total += norm2(d0[md] - np.conjugate(d0[d]).T)
-        elif md in d0: total += norm2(d0[md])
-        elif d in d0: total += norm2(d0[d]) # its partner is missing
-    keep = set(forward) | set(tuple(-x for x in d) for d in forward)
-    for d in d0: # anything else, below the tolerance of the range
-        if d not in keep and d!=(0,0,0): total += norm2(d0[d])
-    diff = np.sqrt(total)
+def check_dagger_pairs(h,tol=1e-5):
+    """Raise if a hopping of h along its chain, the last lattice vector,
+    is not the dagger of the one in the opposite direction, by more than
+    tol times the largest element of the hoppings, which leaves room for
+    the last digit of a Hamiltonian read from a file. A chain written as
+    its forward hoppings (kchain, the decimations of greentk) takes this
+    for granted. A hopping across the chain can be non-reciprocal, since
+    the onsite matrix of the chain has both directions. A non-multicell
+    Hamiltonian obeys it by construction"""
+    diff = nonreciprocity(h,axis=h.dimensionality-1)
     if diff>tol:
-        raise ValueError("this Hamiltonian cannot be written in the "
-                "non-multicell form: it couples cells beyond first "
-                "neighbors, or a hopping is not the dagger of the one "
-                "in the opposite direction (difference %.2e)"%diff)
+        raise ValueError("this Hamiltonian cannot be written as a chain "
+                "given by its forward hoppings: a hopping along it is not the "
+                "dagger of the one in the opposite direction (difference of "
+                "%.2e of the largest hopping)"%diff)
 
 
-def kchain_NNN(h,k=[0.,0.,0.]):
-    """Return the onsite, t1 and t2"""
-    h_intra,hops = cell_hoppings(h) # no copy of h
-    dim = h.dimensionality # dimensionality
-    if dim==1: # 1D
-        t1 = h_intra*0.
-        t2 = h_intra*0.
-        for (d,m) in hops:
-            if d[0]==1: t1 = m.copy() # never an alias of h
-            if d[0]==2: t2 = m.copy()
-        return h_intra.copy(),t1,t2
-    elif dim>1: # 2D or 3D
-        intra = h_intra # initialize
-        inter1 = np.zeros(h_intra.shape,dtype=np.complex128) # zero amtrix
-        inter2 = np.zeros(h_intra.shape,dtype=np.complex128) # zero amtrix
-        phases = bloch_phases(h.geometry,[d for (d,m) in hops],k)
-        for ((d,m),phase) in zip(hops,phases): # loop over hoppings
-            tk = m * phase # k hopping
-            if d[dim-1]==0: intra = intra + tk # add contribution
-            if d[dim-1]==1: inter1 = inter1 + tk # add contribution
-            if d[dim-1]==2: inter2 = inter2 + tk # add contribution
-        if intra is h_intra: intra = intra.copy() # never an alias of h
-        return intra,inter1,inter2
-    else:
-        raise ValueError("kchain_NNN needs a Hamiltonian with a positive "
+def nonreciprocity(h,axis=None):
+    """The largest element of a hopping of h minus the dagger of the one in
+    the opposite direction, over the largest element of the hoppings. With
+    axis only the hoppings that move along that lattice vector count"""
+    if not h.is_multicell or h.dimensionality==0: return 0.
+    ts = {tuple(int(x) for x in t.dir): t.m for t in h.hopping}
+    diff = 0.
+    for (d,m) in ts.items():
+        md = tuple(-x for x in d)
+        if axis is not None and d[axis]==0: continue
+        if md in ts and md>d: continue # seen from md
+        diff = max(diff,_dagger_mismatch(m,ts.get(md)))
+    scale = max([_max_abs(m) for m in ts.values()]+[0.])
+    return diff/scale if scale>0. else 0.
+
+
+def _dagger_mismatch(m,back):
+    """The largest element of m minus the dagger of the hopping in the
+    opposite direction, which is None when there is none"""
+    return _max_abs(m if back is None else m - np.conjugate(back).T)
+
+
+def chain_hoppings(h,k=[0.,0.,0.],cell=None,backward=True):
+    """The matrices {n: t_n} of the chain of h along its last lattice
+    vector at the transverse momentum k, t_n the hopping to the cell n of
+    the chain and t_0 its onsite matrix. The hoppings of h that end in the
+    same cell of the chain are summed with their Bloch phases across it,
+    for any range and any dimensionality. With backward=False only n>=0.
+    cell is cell_hoppings(h), when the caller already has it"""
+    if h.dimensionality==0:
+        raise ValueError("a chain needs a Hamiltonian with a positive "
                 "dimensionality")
-
-
-def kchain_NN(h,k=[0.,0.,0.],cell=None):
-    """Return the onsite and hopping for a particular k. cell is
-    cell_hoppings(h), when the caller already has it"""
     if cell is None: cell = cell_hoppings(h) # no copy of h
-    h_intra,hops = cell
-    dim = h.dimensionality # dimensionality
-    if dim==1: # 1D
-        for (d,m) in hops:
-            if d[0]==1: return h_intra.copy(),m.copy() # never aliases
+    (intra,hops) = cell
+    dim = h.dimensionality
+    out = {0: intra}
+    if dim==1: phases = [None]*len(hops) # nothing across the chain
+    else: phases = bloch_phases(h.geometry,[d for (d,m) in hops],k)
+    for ((d,m),phase) in zip(hops,phases): # loop over hoppings
+        n = int(d[dim-1]) # the cell along the chain
+        if n<0 and not backward: continue
+        tk = m.copy() if phase is None else m*phase # never an alias of h
+        out[n] = out[n] + tk if n in out else tk
+    if out[0] is intra: out[0] = intra.copy() # never an alias of h
+    return out
+
+
+def neighbor_hopping(ts,tol=1e-6):
+    """The hopping t1 that, with the onsite matrix, is the whole chain
+    ts = chain_hoppings(h): None if it has hoppings beyond the neighboring
+    cell, or if the backward hopping is not the dagger of the forward one"""
+    if any(abs(n)>1 and _max_abs(t)>tol_range for (n,t) in ts.items()):
+        return None
+    zero = ts[0]*0.
+    t1 = ts.get(1,zero)
+    if _dagger_mismatch(t1,ts.get(-1,zero))>tol: return None
+    return t1
+
+
+def kchain_NNN(h,**kwargs):
+    """Return the onsite, t1 and t2"""
+    ts = chain_hoppings(h,backward=False,**kwargs)
+    zero = ts[0]*0.
+    return ts[0],ts.get(1,zero),ts.get(2,zero)
+
+
+def kchain_NN(h,**kwargs):
+    """Return the onsite and hopping for a particular k"""
+    ts = chain_hoppings(h,backward=False,**kwargs)
+    if 1 not in ts and h.dimensionality==1:
         raise ValueError("no hopping to the neighboring cell was found, so "
                 "this 1d chain is decoupled")
-    elif dim>1: # 2D or 3D
-      intra = h_intra # initialize
-      inter = np.zeros(h_intra.shape) # zero amtrix
-      phases = bloch_phases(h.geometry,[d for (d,m) in hops],k)
-      for ((d,m),phase) in zip(hops,phases): # loop over hoppings
-        tk = m * phase # k hopping
-        if d[dim-1]==0: intra = intra + tk # add contribution
-        if d[dim-1]==1: inter = inter + tk # add contribution
-      if intra is h_intra: intra = intra.copy() # never an alias of h
-      return intra,inter
-    else:
-        raise ValueError("kchain_NN needs a Hamiltonian with a positive "
-                "dimensionality")
+    return ts[0],ts.get(1,ts[0]*0.)
 
 
-def detect_longest_hopping(h,tol=1e-7):
+def detect_longest_hopping(h,tol=tol_range,axis=None):
+    """The number of cells that the longest hopping of h reaches, counted
+    along the lattice vector `axis` (0, 1 or 2), or along the one where it
+    is the largest if axis is None"""
     from ..multicell import turn_multicell,unit_cell_hoppings
     if h.is_multicell or h.dimensionality>2:
         pairs = [(t.dir,t.m) for t in turn_multicell(h).hopping]
@@ -171,34 +183,17 @@ def detect_longest_hopping(h,tol=1e-7):
         pairs = unit_cell_hoppings(h) # the daggers have the same |dir|
     out = 0 # initialize
     for (d,m) in pairs: # loop over hoppings
-        if np.max(np.abs(m))>tol: # if bigger than the tolerance
-            nn = np.max(np.abs(d))
+        if _max_abs(m)>tol: # if bigger than the tolerance
+            nn = np.max(np.abs(d)) if axis is None else abs(d[axis])
             if nn>out: out = nn # overwrite
     return out
 
 
 
 
-def kchain_LR(h,k=[0.,0.,0.]):
-    """Return the onsite, t1 and t2"""
-    h_intra,hops_h = cell_hoppings(h) # no copy of h
-    dim = h.dimensionality # dimensionality
-    zero = h_intra*0j # initialize
-    numt = detect_longest_hopping(h)
-    hops = [zero.copy() for i in range(numt+1)] # empty list with hoppings
-    hops[0] = h_intra.copy() # store this one
-    if dim==1: # 1D
-        for (d,m) in hops_h:
-            if d[0]>0: # positive ones
-                hops[d[0]] = m.copy() # store this hopping
-        return hops
-    elif dim>1: # 2D or 3D
-        phases = bloch_phases(h.geometry,[d for (d,m) in hops_h],k)
-        for ((d,m),phase) in zip(hops_h,phases): # loop over hoppings
-            tk = m * phase # k hopping
-            if d[dim-1]>=0: # positive ones and intra
-                hops[d[dim-1]] += tk # add this hopping
-        return hops
-    else:
-        raise ValueError("kchain_LR needs a Hamiltonian with a positive "
-                "dimensionality")
+def kchain_LR(h,**kwargs):
+    """Return the onsite and the forward hoppings t1, t2, ... up to the
+    longest one of h"""
+    ts = chain_hoppings(h,backward=False,**kwargs)
+    zero = ts[0]*0.
+    return [ts.get(n,zero) for n in range(detect_longest_hopping(h)+1)]

@@ -6,7 +6,8 @@ from numba import jit
 from . import parallel
 
 from .algebra import isnumber,dagger
-from .check import require_spin
+from .check import require_real_strength,require_spin
+from .multihopping import _max_abs
 
 # dense 2x2 Pauli matrices, converted once at import time: building each
 # bond's 2x2 spin block via scipy-sparse sx/sy/sz arithmetic (as this used
@@ -72,26 +73,18 @@ def add_to_cell(h,d,m):
         return
     for hop in h.hopping: # an existing hopping towards that cell
         if tuple(int(round(x)) for x in hop.dir)==d:
-            hop.m += m
+            hop.m = hop.m + m
             return
     if _is_zero(m): return # no bond towards that cell
     from .multicell import Hopping
-    hop = Hopping(d=np.array(d),m=h.intra*0.0) # zero matrix, same type
-    hop.m += m
-    h.hopping.append(hop)
+    # the zero matrix gives the coupling the type of the other matrices
+    h.hopping.append(Hopping(d=np.array(d),m=h.intra*0.0+m))
 
 
 # the cells the single-cell storage of 1d and 2d holds besides the cell 0:
 # one of each pair d, -d, the other being its adjoint
 _single_cell = {1: {(1,0,0):"inter"},
                 2: {(1,0,0):"tx",(0,1,0):"ty",(1,1,0):"txy",(1,-1,0):"txmy"}}
-
-
-def check_storage(h,what):
-    """A Hamiltonian that is not multicell is finite, 1d or 2d"""
-    if not h.is_multicell and h.dimensionality>2:
-        raise NotImplementedError(what+" is only implemented up to 2d for "
-                "non-multicell Hamiltonians; call h.turn_multicell() first")
 
 
 def evaluated_cells(cells):
@@ -104,10 +97,18 @@ def evaluated_cells(cells):
     return [d for d in cells if tuple(d)==(0,0,0) or is_forward(d)]
 
 
-def add_to_hamiltonian(h,ms):
-    """Add the couplings ms, a dictionary cell d -> matrix on the cells of
-    evaluated_cells, to the Hamiltonian h. The coupling to each cell -d is
-    the adjoint of the one to d.
+def _conjugate(t):
+    """The conjugate of a strength, a number, an array or a function"""
+    if callable(t): return lambda r: np.conjugate(t(r))
+    return np.conjugate(t)
+
+
+def add_coupling(h,coupling,t):
+    """Add to h a coupling of strength t. coupling(t) is the dictionary
+    cell d -> matrix on the cells of evaluated_cells, linear in t and
+    Hermitian for a real one, so M(t)^dagger = M(t*). The coupling to each
+    cell -d is then the adjoint of the one to d with the strength t*, which
+    for a real strength is the same one.
 
     A multicell Hamiltonian takes every cell. The single-cell storage of
     1d and 2d holds the cell 0 and the cells with every |n_k| <= 1, one of
@@ -115,15 +116,19 @@ def add_to_hamiltonian(h,ms):
     adjoint. A second neighbor can sit farther: on the cell a2' = a2 + 2 a1
     of the honeycomb lattice the second neighbor a2 is in the cell (-2,1),
     and that storage lost it. So h is turned multicell when a nonzero
-    coupling sits in a cell the storage cannot hold"""
+    coupling sits in a cell the storage cannot hold, or when the coupling to
+    -d is not the adjoint of the one to d"""
+    ms = coupling(t)
+    back = coupling(_conjugate(t)) if h.non_hermitian else ms
     if not h.is_multicell and h.dimensionality>0:
         def fits(d): return all(abs(x)<=1 for x in d)
-        if any(not fits(d) and not _is_zero(m) for (d,m) in ms.items()):
+        if any(not fits(d) and not _is_zero(m) for (d,m) in ms.items()) \
+                or any(_max_abs(ms[d]-back[d])>0. for d in ms):
             h.turn_multicell() # a bond the single-cell storage cannot hold
     if h.is_multicell or h.dimensionality==0:
         for (d,m) in ms.items():
             add_to_cell(h,d,m)
-            if d!=(0,0,0): add_to_cell(h,[-x for x in d],dagger(m))
+            if d!=(0,0,0): add_to_cell(h,[-x for x in d],dagger(back[d]))
         return
     held = _single_cell[h.dimensionality] # attribute of each cell
     for (d,m) in ms.items():
@@ -297,22 +302,25 @@ def add_anti_kane_mele(h,t):
 
 def add_kane_mele(self,t,**kwargs):
   """Add to a Hamiltonian a Haldane-like hopping"""
+  t = require_real_strength(self,t,"the Kane-Mele coupling")
   if not self.has_spin: self.turn_spinful() # spilful Hamiltonian
+  if isnumber(t) and t==0.0: return # skip
   g = self.geometry
   require_spin(self,"the Kane-Mele coupling")
-  check_storage(self,"the Kane-Mele coupling")
   # every cell a second neighbor can sit in, not only the cells the
   # Hamiltonian already has a hopping to: a first-neighbor diamond
   # Hamiltonian has none towards six of the twelve second neighbors
   cells = second_neighbor_cells(self) # cells within 2.1 of the cell
   rs = second_neighbor_paths(self,cells) # intermediate sites
-  ms = dict() # cell -> coupling towards that cell
-  for d in evaluated_cells(cells): # loop over cells
-    if d==(0,0,0): r2 = g.r # intracell
-    else: r2 = [ri + d[0]*g.a1 + d[1]*g.a2 +d[2]*g.a3 for ri in g.r] # second vectors
-    m = generalized_kane_mele(g.r,r2,rs,fun=t,**kwargs) # kane mele coupling
-    ms[d] = self.spinful2full(m) # convert the matrix
-  add_to_hamiltonian(self,ms) # store, in whichever storage h has
+  def coupling(t): # cell -> coupling towards that cell
+    ms = dict()
+    for d in evaluated_cells(cells): # loop over cells
+      if d==(0,0,0): r2 = g.r # intracell
+      else: r2 = [ri + d[0]*g.a1 + d[1]*g.a2 +d[2]*g.a3 for ri in g.r] # second vectors
+      m = generalized_kane_mele(g.r,r2,rs,fun=t,**kwargs) # kane mele coupling
+      ms[d] = self.spinful2full(m) # convert the matrix
+    return ms
+  add_coupling(self,coupling,t) # store, in whichever storage h has
 
 
 
@@ -325,24 +333,25 @@ def add_haldane_like(self,t,spinless_generator,
   """Add to a Hamiltonian a Haldane-like hopping"""
   if isnumber(t): 
       if t==0.0: return # skip
+  t = require_real_strength(self,t,"the Haldane-like coupling")
   g = self.geometry
   if sublattice is None: sublattice = np.zeros(len(g.r)) + 1.0 # ones
-  def generator(r1,r2,rs,fun=t,sublattice=sublattice): # define function
-     m = spinless_generator(r1,r2,rs,fun=t,
+  def generator(r1,r2,rs,fun,sublattice=sublattice): # define function
+     m = spinless_generator(r1,r2,rs,fun=fun,
              sublattice=sublattice)
      return self.spinless2full(m,time_reversal=time_reversal) # return matrix
 #     if self.has_spin: return spinful_sparse(m) # spinful
 #     else: return m # spinless
-  check_storage(self,"the Haldane-like coupling")
   # every cell a second neighbor can sit in, not only the cells the
   # Hamiltonian already has a hopping to (see add_kane_mele)
   dirs = second_neighbor_cells(self) # directions
   rs = second_neighbor_paths(self,dirs) # intermediate sites
-  def pfun(d): # function to parallelize
-    if d==(0,0,0): r2 = g.r # intracell, also in a finite system
-    else: r2 = self.geometry.replicas(d=d)
-    return generator(g.r,r2,rs,fun=t,sublattice=sublattice)
   dirs = evaluated_cells(dirs)
-  ms = parallel.pcall(pfun,dirs) # get matrices
-  add_to_hamiltonian(self,dict(zip(dirs,ms))) # store
+  def coupling(t): # cell -> coupling towards that cell
+    def pfun(d): # function to parallelize
+      if d==(0,0,0): r2 = g.r # intracell, also in a finite system
+      else: r2 = self.geometry.replicas(d=d)
+      return generator(g.r,r2,rs,t,sublattice=sublattice)
+    return dict(zip(dirs,parallel.pcall(pfun,dirs))) # get matrices
+  add_coupling(self,coupling,t) # store
 

@@ -146,13 +146,7 @@ def remove_spinless_sector(h,removef,alldirs=True):
     about the onsite charge specifically -- applied to a bond it would
     delete the spin-independent part of the hopping renormalization (a
     bond/Kekule-type charge order), which is not what "no_charge" says."""
-    has_eh = h.has_eh
-    has_spin = h.has_spin
-    if has_eh:
-        raise NotImplementedError("remove_spinless_sector is not implemented "
-                "for Hamiltonians with the electron-hole (Nambu) degree of "
-                "freedom")
-    if has_spin: # not the right function
+    if h.has_spin: # not the right function, always the case with Nambu
         raise ValueError("remove_spinless_sector is for spinless "
                 "Hamiltonians, use the spinful version instead")
     def f(dd): # create function

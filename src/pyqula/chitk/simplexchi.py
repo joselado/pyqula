@@ -83,6 +83,7 @@ import numpy as np
 from numba import jit, prange
 
 from .. import parallel
+from ..kpointstk.kmesh import nk_per_direction,number_of_kpoints
 from ..dostk.simplexdos import _psi, _taylor_dd, _close, _sort_small
 from ..dostk.simplexdos import _harm, _fact, _nterms
 from ..dmtk.simplexdm import _tbreaks, _fermi
@@ -1272,9 +1273,10 @@ mesh_q_tol = 1e-12 # q*nk within this of integers, relative to the size of
 
 
 def mesh_shift(q,dim,nk):
-    """The index map of a q on the uniform nk^dim mesh, or None.
+    """The index map of a q on the uniform nk^dim mesh, or None. nk is one
+    number or one per direction.
 
-    For q with every component times nk an integer to mesh_q_tol (relative
+    For q with every component times its nk an integer to mesh_q_tol (relative
     to the largest component of q*nk, one at least), k+q is
     the mesh point (k+q) mod 1, whose Bloch Hamiltonian is the one at k+q
     up to the phases exp(2 pi i G.R) = 1, so the bands at k+q are those of
@@ -1285,11 +1287,12 @@ def mesh_shift(q,dim,nk):
         qa = np.array(q,dtype=np.float64).ravel()
         qv[:len(qa)] = qa[:3]
     if np.any(np.abs(qv[dim:])>mesh_q_tol): return None
-    s = qv[:dim]*nk
+    nks = nk_per_direction(nk,dim)
+    s = qv[:dim]*np.array(nks)
     si = np.rint(s)
     tol = mesh_q_tol*max(1.,np.max(np.abs(s)))
     if np.max(np.abs(s-si))>tol: return None
-    idx = np.arange(nk**dim).reshape((nk,)*dim)
+    idx = np.arange(number_of_kpoints(nk,dim)).reshape(nks)
     shift = tuple(-int(x) for x in si) # np.roll(a,-s)[i] = a[i+s]
     return np.roll(idx,shift,axis=tuple(range(dim))).ravel()
 
@@ -1330,7 +1333,8 @@ class MeshEigen:
             raise ValueError("eigen must be a MeshEigen of the Hamiltonian "
                     "of this call, h, built as MeshEigen(h,nk); got one of "
                     "another Hamiltonian object")
-        if nk!=self.nk:
+        dim = h.dimensionality
+        if nk_per_direction(nk,dim)!=nk_per_direction(self.nk,dim):
             raise ValueError("eigen must hold the mesh of this call, nk="
                     +str(nk)+", got nk="+str(self.nk))
         if self.hoppings is not None and \

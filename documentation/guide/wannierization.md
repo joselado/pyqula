@@ -100,9 +100,67 @@ The mesh only fixes each hopping up to a translation by the supercell of
 origin (the Wigner-Seitz cell of that supercell), so the Bloch Hamiltonian of
 the Wannier model is Hermitian at every k, also between mesh points.
 
+The energies are exact at the points of the mesh, and between them they
+depend on how localized the Wannier functions are.
+`hwan.wannier_interpolation_error` gives the largest error of the bands
+halfway between the mesh points. When it is large the code gives a warning,
+and a larger `nk` is needed. This happens for a group of several bands that
+comes very close to the other bands.
+
 See `examples/wannier/get_wannier_hamiltonian/main.py` for a runnable script,
 and `jupyter-notebooks/functionalities/wannierization/01_maximally_localized_wannier.ipynb`
 and `02_exact_reproduction.ipynb` in the same folder for executed notebooks.
+
+## Superconductors
+
+For a superconductor the Bogoliubov-de Gennes (BdG) spectrum is symmetric: a
+state with energy $E$ at $\mathbf k$ has a partner with energy $-E$ at
+$-\mathbf k$. The Wannier model of a few BdG bands has to keep this symmetry,
+
+$$
+C\, t(\mathbf R)^*\, C^{-1} = -t(\mathbf R) ,
+$$
+
+where $t(\mathbf R)$ are the hoppings of the Wannier model and $C$ is one
+unitary matrix, the same for all of them. The bands must contain both
+partners of every pair, so in a model with $N$ bands `bands=[a,b]` needs
+$a+b=N-1$. For example, these are the four bands closest to zero energy of a
+honeycomb superconductor with a sublattice potential:
+
+```python
+import numpy as np
+from pyqula import geometry
+g = geometry.honeycomb_lattice()
+h = g.get_hamiltonian()
+h.add_rashba(0.3) # Rashba spin-orbit coupling
+h.add_exchange([0.1,0.05,0.3]) # exchange field
+h.add_onsite([1.0,-1.0]) # sublattice potential
+h.add_swave(0.3) # s-wave pairing, the Hamiltonian has now 8 bands
+
+hwan = h.get_wannier_hamiltonian(bands=[2,5],nk=6)
+C = hwan.wannier_particle_hole_operator
+for t in hwan.get_multihopping().get_dict().values():
+    assert np.allclose(C@np.conj(t)@C.conj().T,-t) # electron-hole symmetry
+```
+
+The four Wannier functions of this example are two electron-hole pairs, and
+the two functions of a pair have the same centre and the same spread. If the
+selected bands cut a degenerate group of bands, there is no such symmetric set
+and the code raises a `ValueError`. The vectors given with `trial_vectors=`
+must contain the electron-hole partner of each one.
+
+See `examples/wannier/superconducting_chain/main.py` for a runnable script.
+
+## Several groups of bands
+
+When the selected bands are several groups with a gap between them, the
+minimization of all of them together can stop in a local minimum. With
+`auto_split_clusters=True` each group is also Wannierized alone, and the
+result is kept if it gives better energies between the points of the mesh.
+`wannier_clusters` gives the groups that were used. For a superconductor
+each group holds the bands at $E$ and their partners at $-E$. In 2D and 3D
+use it only for groups that are topologically trivial, since a band with a
+finite Chern number has no localized Wannier functions alone.
 
 ## Symmetry-enforced Wannierization
 
@@ -149,7 +207,7 @@ each other under the operations listed in `wannier_symmetries`.
 The three bands of the Wannier model (small orange dots) lie on the bands
 of the kagome lattice (blue): the flat band at $E=-2$, the Dirac crossings at
 K and K' at $E=1$, and the top of the band at $E=4$ at $\Gamma$. The largest
-difference between the two sets of energies along the path is $4\times10^{-10}$.
+difference between the two sets of energies along the path is $4\times10^{-15}$, the roundoff.
 You also see the touching at $\Gamma$ between the flat band and the middle
 band, which is the reason why the flat band alone is rejected.
 
@@ -228,7 +286,7 @@ window is reproduced in both cases.
 The keywords are:
 
 - `num_wann`: number of Wannier functions; smaller than the number of selected bands switches on disentanglement.
-- `dis_froz_min`, `dis_froz_max`: the frozen (inner) window; states inside it are reproduced exactly. Give both, or only `dis_froz_max`.
+- `dis_froz_min`, `dis_froz_max`: the frozen (inner) window; states inside it are reproduced exactly. Give both, or only `dis_froz_max`. Only the part inside the outer window counts.
 - `dis_win_min`, `dis_win_max`: the outer window; only the states inside it are offered at each k-point, so their number can change across the Brillouin zone.
 - `dis_num_iter`: maximal number of iterations of the $\Omega_I$ minimization (default 200); if it is not converged you get a warning, and the frozen window is reproduced anyway.
 

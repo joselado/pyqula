@@ -3,6 +3,24 @@ from .. import algebra
 from numba import jit
 
 
+# the keywords of ldos_waves that choose the states, for a Hermitian (False)
+# and for a non-Hermitian (True) Hamiltonian
+_state_options = {False:("num_bands","solver","delta_discard"),
+        True:("num_bands","eigmode","delta_discard")}
+
+
+def check_state_options(kwargs,non_hermitian,where):
+    """Refuse the keywords that ldos_waves does not know. where is the
+    routine and its mode, for the message"""
+    names = _state_options[bool(non_hermitian)]
+    unknown = sorted(set(kwargs)-set(names)-{"non_hermitian"})
+    if unknown:
+        raise TypeError(where+" got the unexpected arguments "
+                +", ".join(unknown)+"; for a "
+                +("non-Hermitian" if non_hermitian else "Hermitian")
+                +" Hamiltonian it takes "+", ".join(names))
+
+
 def ldos_diagonalization(m,e=0.0,**kwargs):
     """Compute the LDOS using exact diagonalization"""
 #    if algebra.issparse(m): return ldos_arpack(m,e=e,**kwargs) # sparse

@@ -83,64 +83,6 @@ def build_ribbon(hin,g=None,n=20):
 
 
 
-def build_island(h,n=5,angle=30,nedges=6,write=None):
-  """ Build an island starting from a 2d geometry"""
-  write = filewrite.resolve(write,True) # the call, else the global switch
-  gin = geometry.triangular_lattice() # create lattice
-  angle = sculpt.get_angle(h.geometry.a1,h.geometry.a2)/np.pi*180
-  if np.abs(angle-60)<1.: gin.a2 = -gin.a2 # change the unit cell
-  g = sculpt.build_island(gin,n=n,angle=angle,nedges=nedges,clear=False) # get the island
-  angle2 = sculpt.get_angle(gin.a1,gin.a2)/np.pi*180
-  if np.abs(angle-angle2)>1.: # error in the angles
-    raise ValueError("the angle between the lattice vectors of the island "
-            "does not match the one of the input Hamiltonian")
-  gh = sculpt.rotate_a2b(h.geometry,h.geometry.a1,gin.a1) # use the same axis
-  # now define a function to select the correct hopping
-  (w1,w2,w3) = sculpt.reciprocal(gin.a1,gin.a2) # get reciprocal vectors
-  def get_rij(r):
-    """Provide a vector r, return this vector expressed in the basis cell""" 
-    i = r.dot(w1) # first projection
-    j = r.dot(w2) # second projection
-    return i,j # return indexes
-  # turn into multicell
-  if not h.is_multicell: h = multicell.turn_multicell(h) 
-  h.turn_sparse() # convert into sparse
-  intra = [[None for ri in g.r] for rj in g.r ]
-  # loop over the skeleton
-  for i in range(len(g.r)): # loop over i
-    ri = g.r[i]
-    for j in range(len(g.r)): # loop over j
-      rj = g.r[j]
-      vi,vj = get_rij(ri-rj) # get the vector
-      if np.abs(vi)>2 or np.abs(vj)>2: continue
-      m = multicell.get_tij(h,rij=np.array([vi,vj,0])) # return the matrix
-      intra[i][j] = m # store in the matrix
-  # fic the new hamiltonian
-  ho = h.copy() # copy hamiltonian object
-  from scipy.sparse import bmat
-  ho.dimensionality = 0 # zero dimensional
-  ho.intra = bmat(intra) # store hamiltonian
-  # fix the new geometry
-  go = h.geometry.copy() # copy the original geometry
-  go.dimensionality = 0 # zero dimensional
-  rs = [] # empty list
-  for rd in g.r:
-    for r in h.geometry.r:
-      vi,vj = get_rij(rd) # get the vector
-      ri = r +vi*h.geometry.a1 + vj*h.geometry.a2
-      rs.append(ri) # append the vector
-  rs = np.array(rs) # convert to array
-  go.r = rs # store
-  if go.atoms_have_names: # if the atoms have names, expand
-    go.atoms_names = go.atoms_names*len(g.r) # enlarge the list
-  go.r2xyz() # fill the xyz values
-  ho.geometry = go # store in the hamiltonian
-  if write: go.write()
-  return ho
-
-
-
-
 def image2island(impath,h,s=20,write=None):
   """ Build an island starting from a 2d geometry"""
   write = filewrite.resolve(write,True) # the call, else the global switch

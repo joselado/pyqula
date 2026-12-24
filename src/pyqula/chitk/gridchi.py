@@ -197,16 +197,6 @@ def _batch_size(n,ni,nj):
     return max(1,_BATCH_ENTRIES//max(1,(ni + nj)*n*n))
 
 
-def scalar_nk(nk):
-    """nk as one integer when it is one number, or the same number in every
-    direction; None for a mesh with different numbers per direction, which
-    MeshEigen and mesh_shift do not take"""
-    nks = np.asarray(nk).ravel()
-    if len(nks)==0: return None
-    if np.all(nks==nks[0]) and float(nks[0]).is_integer(): return int(nks[0])
-    return None
-
-
 def _dense(h):
     return h.get_dense() if h.is_sparse else h
 
@@ -214,10 +204,7 @@ def _dense(h):
 def mesh_points(h,nk):
     """The k-points of mesh_bands, in its order"""
     from ..dostk.simplexdos import uniform_mesh
-    nks = scalar_nk(nk)
-    if nks is None: return np.array(h.geometry.get_kmesh(nk=nk),
-                                    dtype=np.float64)
-    return uniform_mesh(h.dimensionality,nks)
+    return uniform_mesh(h.dimensionality,nk)
 
 
 def cache_fits(h,nk):
@@ -228,25 +215,24 @@ def cache_fits(h,nk):
     at k+q on its own, as before the cache existed, with the memory of one
     batch only"""
     from . import simplexchi
-    nks = scalar_nk(nk)
-    if nks is None: return False
+    from ..kpointstk.kmesh import number_of_kpoints
     n = h.intra.shape[0]
-    npoints = nks**h.dimensionality
+    npoints = number_of_kpoints(nk,h.dimensionality)
     return npoints*n*(16*n + 8) <= simplexchi.max_memory_gb*1e9
 
 
 def path_eigen(h,nk):
     """A MeshEigen of h and nk for the scans over a q-path, whose k side
     is the same at every q, or None: when it does not fit the memory
-    budget (cache_fits), with the process pool of parallel.set_cores on
+    budget (cache_fits), or with the process pool of parallel.set_cores on
     the CPU (which would pickle it into every task; on the GPU the scans
-    stay in one process), or for nk with different numbers per direction"""
+    stay in one process)"""
     from .. import gpu
     from .. import parallel as par
     pool = par.cores>1 and not gpu.get_gpu()
     if pool or not cache_fits(h,nk): return None
     from .simplexchi import MeshEigen
-    return MeshEigen(h,scalar_nk(nk))
+    return MeshEigen(h,nk)
 
 
 def mesh_bands(h,q,nk,eigen=None,batch=None):
@@ -254,7 +240,7 @@ def mesh_bands(h,q,nk,eigen=None,batch=None):
     (nkpoints, batches), batches() yielding (i0, E1, U1, E2, U2) for the
     batch of k-points that starts at i0, energies and eigenvectors (as
     columns) at k and at k+q. The mesh is that of klist.kmesh, in its
-    order (simplexchi's uniform_mesh for nk one number).
+    order (simplexchi's uniform_mesh), nk one number or one per direction.
 
     With eigen, a MeshEigen of h and nk, the bands at k come from its one
     diagonalization of the mesh, and for a q on the mesh those at k+q too,
@@ -270,15 +256,10 @@ def mesh_bands(h,q,nk,eigen=None,batch=None):
     n = hd.intra.shape[0]
     q = np.asarray(q,dtype=np.float64)
     if batch is None: batch = max(1,min(2**14,2**22//(n*n)))
-    nks = scalar_nk(nk)
-    if eigen is not None:
-        if nks is None:
-            raise ValueError("eigen, the shared diagonalization of the "
-                    "mesh, needs nk as one number, got nk="+str(nk))
-        eigen.check(h,nks)
+    if eigen is not None: eigen.check(h,nk)
     ks = mesh_points(h,nk)
     nkp = len(ks)
-    if eigen is None and cache_fits(h,nk): eigen = MeshEigen(h,nks)
+    if eigen is None and cache_fits(h,nk): eigen = MeshEigen(h,nk)
     def diag(kk): # the bands of the points kk, batch by batch
         return _eigen(hkgen,kk,batch,True)
     if eigen is None: # no cache: k and k+q batch by batch
@@ -290,7 +271,7 @@ def mesh_bands(h,q,nk,eigen=None,batch=None):
     E1,U1 = eigen.get(batch)
     dim = h.dimensionality
     # a 0d Hamiltonian has a single point, where q changes nothing
-    perm = np.zeros(1,dtype=np.int64) if dim==0 else mesh_shift(q,dim,nks)
+    perm = np.zeros(1,dtype=np.int64) if dim==0 else mesh_shift(q,dim,nk)
     def at_k(): # (i0, E, U) at k, from the cache
         if U1 is not None:
             for i0 in range(0,nkp,batch):

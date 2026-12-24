@@ -56,9 +56,9 @@ def dis_windows(eigval: np.ndarray, num_wann: int, dis_win_min: float, dis_win_m
 
     for k in range(num_kpts):
         e = eigval[:, k]
-        if e[0] > dis_win_max or e[-1] < dis_win_min:
-            raise ValueError(f"dis_windows: outer energy window contains no eigenvalues at k-point {k}")
         in_win = (e >= dis_win_min) & (e <= dis_win_max)
+        if not np.any(in_win):
+            raise ValueError(f"dis_windows: outer energy window contains no eigenvalues at k-point {k}")
         imin = int(np.argmax(in_win))  # first True (assumes ascending eigenvalues, matches Fortran)
         imax = int(np.nonzero(e <= dis_win_max)[0][-1])
         ndimwin[k] = imax - imin + 1
@@ -232,6 +232,15 @@ def _womegai(u_matrix_opt: np.ndarray, M_slim: np.ndarray, windows: Windows, nnl
     return womegai / num_kpts
 
 
+def _relative_change(womegai1: float, womegai: float, scale: float) -> float:
+    """``womegai1 / womegai - 1``, the change of Omega_I in one iteration, and
+    the change relative to ``scale`` when Omega_I is zero to roundoff (an
+    optimal subspace that does not depend on k, such as an atomic limit)."""
+    if abs(womegai) < 1.0e-12 * scale:
+        return (womegai1 - womegai) / scale
+    return womegai1 / womegai - 1.0
+
+
 def _dis_extract_symmetric(u_matrix_opt_init: np.ndarray, M_slim: np.ndarray, windows: Windows,
                             nnlist: np.ndarray, wb: np.ndarray, wbtot: float, num_wann: int,
                             dis_num_iter: int, dis_mix_ratio: float, dis_conv_tol: float,
@@ -290,7 +299,7 @@ def _dis_extract_symmetric(u_matrix_opt_init: np.ndarray, M_slim: np.ndarray, wi
         u_matrix_opt = sitesym.symmetrize_u_matrix(u_matrix_opt, sym, lwindow)
 
         womegai = _womegai(u_matrix_opt, M_slim, windows, nnlist, wb, wbtot, num_wann)
-        delta = womegai1 / womegai - 1.0
+        delta = _relative_change(womegai1, womegai, num_wann * wbtot)
 
         z_out = sitesym.symmetrize_zmatrix(zmatrix_stack(u_matrix_opt), sym, lwindow)
 
@@ -376,7 +385,7 @@ def dis_extract(u_matrix_opt_init: np.ndarray, M_slim: np.ndarray, windows: Wind
 
         womegai = _womegai(u_matrix_opt, M_slim, windows, nnlist, wb, wbtot, num_wann)
 
-        delta = womegai1 / womegai - 1.0
+        delta = _relative_change(womegai1, womegai, num_wann * wbtot)
 
         z_out_by_k = {k: _zmatrix(k, u_matrix_opt, M_slim, windows, nnlist, wb, num_wann) for k in active}
 

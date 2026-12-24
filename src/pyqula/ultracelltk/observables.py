@@ -219,29 +219,30 @@ def vev(u,operator=None,nk=10):
     temperature of the mean field that gave hs, else at the smearing
     delta_dm of densitymatrix, so that a level at zero energy is half
     occupied. Without an operator it is the occupation of each site, as
-    hs.get_vev(). It needs every occupied state in the basis, so emax must
-    be above zero, and with a cut zero energy must lie below the highest
-    kept state of hs, as meanfield.fermi_level requires of a filling. The
-    frozen states below emin are full and add their part, the frozen
-    density matrix of meanfield.frozen_entries at the entries of the
-    operator; every one of them must lie below zero energy by
-    meanfield.empty_ratio smearings in hs"""
+    hs.get_vev(), and on a Nambu hs the hole-hole block of the operator is
+    dropped as there (operators.vev_operator), so that an electron counts
+    once. It needs every occupied state in the basis, so emax must be above
+    zero, and with a cut zero energy must lie below the highest kept state
+    of hs, as meanfield.fermi_level requires of a filling. The frozen states
+    below emin are full and add their part, the frozen density matrix of
+    meanfield.frozen_entries at the entries of the operator; every one of
+    them must lie below zero energy by meanfield.empty_ratio smearings in
+    hs"""
     from scipy.special import expit
     from ..densitymatrix import default_smearing, nonzero_smearing
+    from ..operators import vev_operator
     from .meanfield import (empty_ratio, require_kept_above,
             require_frozen_below, periodic_part, frozen_levels)
-    if u.hs.has_eh:
-        raise NotImplementedError("expectation values of the ultracell are "
-                "not implemented for a Hamiltonian with the electron-hole "
-                "(Nambu) degree of freedom")
     if u.emax is not None and u.emax<=0.:
         raise ValueError("the expectation values occupy every state below "
                 "zero energy, and with emax="+str(u.emax)+" the states of "
                 "the unit cell between emax and zero are not in the basis; "
                 "build the ultracell with an emax above zero")
-    op = None
-    if operator is not None:
-        op = u.hs.get_operator(operator).get_matrix(required=False)
+    # counted once on a Nambu hs, as in hs.get_vev(); None stays None on a
+    # normal hs, the occupation
+    op = vev_operator(u.hs,u.hs.get_operator(operator))
+    if op is not None:
+        op = op.get_matrix(required=False)
         if op is None:
             raise NotImplementedError("the ultracell takes an operator with "
                     "a matrix on the supercell, not one defined only by its "
@@ -263,10 +264,13 @@ def vev(u,operator=None,nk=10):
         frozen.append(Uf) ; efk.append(frozen_levels(u.basis,k,Ef,Uf,validf,hp))
     nfrozen = sum(len(e) for e in efk)
     # a lattice-periodic shift in hs can occupy states the cut left out,
-    # even with emax above zero, or empty frozen ones
+    # even with emax above zero, or empty frozen ones. A BdG window
+    # (-emax,emax), with a center, drops the mirror of the frozen states,
+    # which are empty, so nothing is lost above
     what = "zero energy, the Fermi level of the expectation values,"
-    require_kept_above(esk,u.hs.intra.shape[0],delta,u.emax,what,
-            nfrozen=nfrozen)
+    if u.basis.center is None:
+        require_kept_above(esk,u.hs.intra.shape[0],delta,u.emax,what,
+                nfrozen=nfrozen)
     require_frozen_below(efk,delta,u.emin,what)
     d = d/len(ks)
     if nfrozen>0: d = d + frozen_site_sum(u,ks,frozen,op)

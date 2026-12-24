@@ -974,6 +974,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     # its mu is fixed once from the bare bands, which is not a held
     # charge, so the readouts rebuild no occupations of the loop
     h1.filling = h1.filling_nk = None
+    h1.simplex_filling = None # no simplex weights here
     h1.holds_filling = None # this loop has its own responses
     h1.integration = None # the same
     h1.condensate = h1.energy_cut = None # the same

@@ -116,6 +116,29 @@ def test_outer_window_bounds_the_reconstructed_spectrum():
         assert ew[-1] <= win_max + 1e-8
 
 
+def test_frozen_window_reaching_below_the_outer_one():
+    """The lower end of the frozen window lies below all the bands, which is the
+    way to freeze every state below an energy. The part inside the outer window
+    is frozen, so the states below -1 are exact at the mesh points."""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    hw = h.get_wannier_hamiltonian(bands=[0, 1], num_wann=1, nk=8, cutoff=0.0,
+                                   dis_win_min=-4.0, dis_win_max=0.5,
+                                   dis_froz_min=-10.0, dis_froz_max=-1.0)
+    worst, count = _frozen_reproduction_error(_spectra(h, hw, nk=8, dim=2), -np.inf, -1.0)
+    assert count > 20
+    assert worst < 1e-8
+
+
+def test_outer_window_without_states_at_a_k_point_raises():
+    """A gap of width 2 around zero energy and an outer window inside it: no
+    state is in the window, and the band at -1 or below is not one."""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_onsite([1.0, -1.0])
+    with pytest.raises(ValueError):
+        h.get_wannier_hamiltonian(bands=[0, 1], num_wann=1, nk=6,
+                                  dis_win_min=-0.5, dis_win_max=0.5)
+
+
 def test_window_argument_without_num_wann_raises():
     """A frozen window with no num_wann would silently skip
     disentanglement altogether (the engine gates on num_bands>num_wann)

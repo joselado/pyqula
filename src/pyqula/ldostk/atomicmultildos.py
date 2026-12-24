@@ -20,12 +20,18 @@ def ldos_generator(h,**kwargs):
 
 def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
         ratomic=1.5,dr=0.2,num_bands=None,energies=(0.,),
-        deltax=None, deltay=None,**kwargs):
+        deltax=None, deltay=None,operator=None):
     """Compute the LDOS at different eenrgies, and add an envelop atomic
     orbital. With num_bands and a sparse Hamiltonian only about that many
     states nearest to the middle of energies are computed at each k-point,
     and every state closer than 10 delta to one of them, as in
-    ldos.multi_ldos_tb"""
+    ldos.multi_ldos_tb.
+
+    With an operator A a state Psi(r) = sum_n Psi(n) phi(r-r_n) counts with
+    Re Psi^*(r) (A Psi)(r), summed over the components of its spinor, the
+    local matrix element of ldos.get_ldos on a point of the grid in the place
+    of a site. The operator acts on the amplitudes Psi(n), and the
+    normalization of each state is the one of its |Psi(r)|^2."""
     if num_bands is not None and mode=="density":
         raise ValueError("the density sums every state below the energy, so "
                 "it does not accept num_bands, got "+str(num_bands))
@@ -75,10 +81,19 @@ def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
     vs = np.array(vs,dtype=np.complex128) # (nwf,norb)
     ncomp = vs.shape[1]//len(h.geometry.r) # components per site
     kept = 2 if h.has_eh and mode=="density" else ncomp
+    if operator is not None: # the states with the operator applied to them
+        operator = h.get_operator(operator)
+        if not operator.linear: vs = fixed_basis(operator,evals,vs,ks)
+        ws = np.array([np.asarray(operator(v,k=k)).reshape(-1)
+                for (v,k) in zip(vs,ks)])
     channels = [vs[:,c::ncomp] for c in range(kept)]
     ds = get_real_space_density_batch(lodict,h.geometry,channels,
                               ks) # (nwf,ngrid) array
-    ds = normalize_per_state(ds,channels,x,y,h.geometry,nrep) # weight of each state
+    scale = scale_per_state(ds,channels,x,y,h.geometry,nrep) # weight of each state
+    if operator is not None:
+        ds = get_real_space_density_batch(lodict,h.geometry,channels,ks,
+                others=[ws[:,c::ncomp] for c in range(kept)])
+    ds = ds*scale[:,None]
     from ..klist import kmesh
     nkp = len(kmesh(h.dimensionality,nk=nk)) # kpoints the mesh has
     if mode=="LDOS": # LDOS mode
@@ -89,6 +104,18 @@ def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
         raise ValueError("unknown mode; the atomic LDOS accepts 'LDOS' and "
                 "'density'")
     return f,evals,x,y,nkp # return generator
+
+
+def fixed_basis(operator,evals,vs,ks):
+    """The states vs (rows) of the k-points ks, with every degenerate level
+    in the basis that a non-linear operator fixes, see
+    operatortk.degenerate"""
+    from ..operatortk import degenerate
+    vs = np.array(vs)
+    starts = [0]+[i for i in range(1,len(ks)) if np.any(ks[i]!=ks[i-1])]
+    for (i,j) in zip(starts,starts[1:]+[len(ks)]): # one k-point at a time
+        vs[i:j] = degenerate.resolve([operator],evals[i:j],vs[i:j].T,k=ks[i]).T
+    return vs
 
 
 def get_ldos(h,e=0.0,delta=0.05,write=None,**kwargs):
@@ -140,8 +167,9 @@ def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=0.05,write=None,**kwar
 
 
 
-def get_real_space_density_batch(lodict,g,channels,ks):
-    """Compute the real-space density for all the wavefunctions at once.
+def get_real_space_density_batch(lodict,g,channels,ks,others=None):
+    """Compute the real-space density for all the wavefunctions at once, or
+    with others, the amplitudes of a second set of them, Re Psi^*(r) Phi(r).
 
     channels: the (nwf,nsites) amplitudes of the wavefunctions, one array
     per spin or electron-hole component, whose densities are summed.
@@ -167,9 +195,12 @@ def get_real_space_density_batch(lodict,g,channels,ks):
     def project(w):
         """Coefficients of each wavefunction in the fixed orbital basis"""
         c = w[:,inds]*phis # (nwf,nentries)
-        psi = c@orbs # (nwf,ngrid) single dense matrix product
-        return (psi*np.conjugate(psi)).real
-    return sum(project(w) for w in channels)
+        return c@orbs # (nwf,ngrid) single dense matrix product
+    def density(i): # of one component
+        psi = project(channels[i])
+        phi = psi if others is None else project(others[i])
+        return (phi*np.conjugate(psi)).real
+    return sum(density(i) for i in range(len(channels)))
 
 
 
@@ -183,8 +214,9 @@ def grid_cell_area(x,y):
     return (xs[1]-xs[0])*(ys[1]-ys[0])
 
 
-def normalize_per_state(ds,channels,x,y,g,nrep):
-    """Normalize the real-space density of every eigenstate on the grid.
+def scale_per_state(ds,channels,x,y,g,nrep):
+    """The factor that normalizes the real-space density of every eigenstate
+    on the grid.
 
     The atomic orbitals are not normalized and the orbitals of neighboring
     sites overlap, so |Psi(r)|^2 carries the cross terms between them and a
@@ -203,7 +235,7 @@ def normalize_per_state(ds,channels,x,y,g,nrep):
     scale = np.zeros(len(integrals))
     nonzero = integrals>0.
     scale[nonzero] = weights[nonzero]/integrals[nonzero]
-    return ds*scale[:,None]
+    return scale
 
 
 def get_grids(g,nrep=1,dr=0.1,deltax=1.0,deltay=1.0):

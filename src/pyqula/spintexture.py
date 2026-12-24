@@ -2,6 +2,7 @@ from . import filewrite
 import numpy as np
 import scipy.linalg as lg
 from .algebratk.lapackeigh import lapack_eigh
+from .check import require_hermitian
 
 def kfun_map(h,nk=50,
                nsuper=1,reciprocal=True,
@@ -14,8 +15,10 @@ def kfun_map(h,nk=50,
         raise ValueError("a reciprocal-space map is only defined for 2d "
                 "Hamiltonians")
     hk_gen = h.get_hk_gen() # gets the function to generate h(k)
-    kxs = np.linspace(-nsuper,nsuper,nk)+k0[0]  # generate kx
-    kys = np.linspace(-nsuper,nsuper,nk)+k0[1]  # generate ky
+    from .kpointstk.kmesh import nk_per_direction
+    (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
+    kxs = np.linspace(-nsuper,nsuper,n1)+k0[0]  # generate kx
+    kys = np.linspace(-nsuper,nsuper,n2)+k0[1]  # generate ky
     if reciprocal: R = h.geometry.get_k2K() # get matrix
     else:  R = np.array(np.identity(3)) # get identity
     out = [] # empty list
@@ -37,6 +40,7 @@ def kfun_map(h,nk=50,
 def conduction_texture(h,n=2,write=None,**kwargs):
     """Compute the spin texture in the conduction band"""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    require_hermitian(h,"the spin texture")
     def fun(hk,O=None):
         """Function to call"""
         es,ws = lapack_eigh(hk) # diagonalize

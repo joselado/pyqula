@@ -90,8 +90,8 @@ References:
 import random
 import numpy as np
 
-from .interaction import exciton_interaction, interaction_at_q
-from .oracle import PairOracle, quantics_nk
+from .interaction import single_frame_interaction, interaction_at_q
+from .oracle import PairOracle, qtt_nk
 from .. import keywords
 
 
@@ -150,7 +150,7 @@ def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
             "separately, truncate it with "
             "ScreenedInteraction.get_dict(tol=...), and pass the result "
             "as V=")
-    nk = quantics_nk(nk,h.dimensionality) # one number, or one per direction
+    nk = qtt_nk(nk,h.dimensionality) # one number, or one per direction
     if nk&(nk-1)!=0 or nk<2:
         raise ValueError("solver='qtt' needs nk to be a power of two "
             "(the k index is binary encoded, one tensor-train site per "
@@ -171,7 +171,8 @@ def solve_qtt(h,V=None,Q=None,nk=16,nv=None,nc=None,kernel="full",
             "solver='iterative' for several excitons; it is exact and "
             "still needs no dense matrix")
     pb = PairOracle(h,Q=Q,nk=nk,nv=nv,nc=nc,gauge=gauge,coarse_nk=coarse_nk)
-    Wx = exciton_interaction(h,V=V,kernel=kernel) # bare, for the exchange term
+    Wx = single_frame_interaction(h,V=V,kernel=kernel,
+            what="solver='qtt'") # bare, for the exchange term
     W = Wx # the direct term takes the same interaction; see solve.py
     lk = LazyKernel(pb,W,Wx=Wx,kernel=kernel)
     grid = quantics_grid(pb,unfolding=unfolding)

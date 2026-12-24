@@ -106,6 +106,7 @@ from .kubosimplex import _point_moments_jit, _vertex_value_log
 from .kubosimplex import _rho, _nbins, _kmax
 from ..dostk.simplexdos import _fact, _harm
 from .. import parallel
+from ..kpointstk.kmesh import nk_per_direction,number_of_kpoints
 
 
 def check_broadening(delta):
@@ -999,13 +1000,17 @@ def _write_sources_jit(rowids,rows,sims,es,W,terms,tslot,tol,delta,wlo,whi,
 def _mesh_rows(dim,nk):
     """The simplices of simplices(dim,nk) grouped by row of the mesh (all
     the simplices of row i have their vertices in the rows i and i+1), and
-    three sets of rows such that two rows of one set share no vertex"""
-    i = np.arange(nk)
+    three sets of rows such that two rows of one set share no vertex. A
+    row is the points of one k1"""
+    nks = nk_per_direction(nk,dim)
+    n1 = nks[0] # number of rows
+    i = np.arange(n1)
     if dim==1: rows = i[:,None]
     else:
-        t1 = i[:,None]*nk + i[None,:]
-        rows = np.concatenate([t1,nk*nk+t1],axis=1)
-    last = nk-1 if nk%2==1 else -1 # in an odd ring, row nk-1 touches row 0
+        n2 = nks[1]
+        t1 = i[:,None]*n2 + np.arange(n2)[None,:]
+        rows = np.concatenate([t1,n1*n2+t1],axis=1)
+    last = n1-1 if n1%2==1 else -1 # in an odd ring, row n1-1 touches row 0
     phases = [i[(i%2==0) & (i!=last)],i[i%2==1],i[i==last]]
     return np.ascontiguousarray(rows,dtype=np.int64),phases
 
@@ -1329,7 +1334,8 @@ def _sigma_from_fields(dim,nk,es,terms,W,energies,delta,cellvol,tol,
     if kernel not in _kernels:
         raise ValueError("unknown simplex kernel "+repr(kernel)+
                 ", accepted values are "+", ".join(_kernels))
-    frac = 1./(2*nk*nk) if dim==2 else 1./nk # as in simplices(dim,nk)
+    # the volume of a simplex, as in simplices(dim,nk)
+    frac = 1./({1:1,2:2}[dim]*number_of_kpoints(nk,dim))
     energies = np.asarray(energies,dtype=np.float64)
     parallel.set_num_threads() # set the number of threads for numba
     s = _kernels[kernel](dim,nk,es,terms,W,energies,delta,tol)
@@ -1385,13 +1391,13 @@ def sigma_qtci(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=1e-6,
                 "conductivity is only implemented in 2D, got dimensionality "
                 +str(h.dimensionality)+"; use integration='triangle', in 1D "
                 "a fine mesh is already cheap")
-    from ..qtcitk.meshfields import qtci_fields
+    from ..qtcitk.meshfields import qtci_fields,mesh_exponent
     sym = _symmetrized_triplets(trip)
     symarr = np.array(sym,dtype=np.int64)
     tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
     tol = degeneracy_tol*scale
     nb = tms.shape[1]
-    R = max(1,int(np.ceil(np.log2(nk)))) # bits per direction
+    R = mesh_exponent(nk,2) # bits per direction
     n = 2**R
     # coarse scan: fixes the terms and the fields that matter (qtci_fields
     # repeats it on the same points to seed the pivots)

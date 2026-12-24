@@ -62,33 +62,15 @@ pairs flip the spin.
 
 ## What stays open
 
-- `nk` given one per direction crashes on the triangle and Green's function routes
-  (route-agreement-7). It is a loud error, over about ten files.
-- The averaged pairing readouts by a sum in real space, 1.92 to 0.036 s in a prototype
-  (superconductivity-6). `nk` would have no effect there, so the README, the guide and the
-  examples change with it.
-- The scattering matrices of a finite-temperature dI/dV in one batch, 6.90 to 2.82 s in a
-  prototype (ultracell-keldysh-7).
-- The exciton kernel with the three exchange channels of a J. Only the refusal is built
-  (invariances-2).
+The averaged pairing readouts in real space, the batches of the thermal dI/dV, the rotor of the
+Anderson lattice, the solver of `partial_eigh` for small matrices and for the shift on a level, the
+readouts of a triangle loop at a fixed `fermi=`, the default voltage step of the Keldysh dI/dV, the
+unknown keywords of a Nambu junction and of `h.get_ldos()`, and `landauer` of a 2D junction were
+closed on 24 December 2026, see `bug_audit_15.md`. What is left:
+
 - `shgsimplex.sigma_qtci` interpolates weights that hold the occupations, the form that lost a small
   pocket in the linear conductivity. Two doped pockets agree with the triangle route to 5e-6, so no
   failing case is known, and a lower temperature was not tried.
-- The rotor of the Anderson lattice, 3.76 to 0.88 s in a prototype (speed-interacting-6).
-- `krylov.partial_eigh` picks ARPACK also for small matrices, where the dense solver is faster.
-  Only `h.get_gap()` chooses by size now, with 200 orbitals as the limit.
-- `algebra.partial_eigh(H,60,sigma=1.0,solver="block")` does not end within 200 s on the spinful
-  honeycomb 12x12 cell at Gamma, with the shift exactly on a level of many copies. With
-  sigma=1.03 it takes 1.2 s. The default solver is right in both cases.
-- A mean field with `integration="triangle"` at a fixed `fermi=` keeps no filling, so its readouts
-  sum the points: square lattice, U=4, `fermi=-1`, nk=10, T=1e-3, 0.2003 in the loop and 0.2100
-  in `h.get_filling(nk=10)`.
-- The default voltage step of the Keldysh dI/dV is not converged close to V=2 Delta/n, where the
-  structure has the width of `delta`: 1.793 with the default step and 1.636 with half of it, for
-  two s-wave chains at V=Delta/2.
-- The dI/dV of a junction in Nambu form accepts an unknown keyword with no error.
-- `h.get_ldos()` in its default mode ignores an unknown keyword with no error.
-- `Heterostructure.landauer` of a 2D junction raises an AttributeError and not a clear refusal.
 - `minimize_energy` of a classical spin model with `calle=` (the Powell branch) stops up to 7e-3
   per spin above the ground state with one start.
 - The 2D adaptive DOS takes minutes at `delta=1e-2`.
@@ -301,7 +283,7 @@ Case: h0=geometry.honeycomb_lattice().get_hamiltonian(); h=h0.get_mean_field_ham
 
 Measured: The three states have the same total energy (-5.72873871) and gap (4.516413). Lowest excitons at Q=0: 1.10337, 1.10337, 4.47732 for m along z, and 0, 1.20409, 4.58811 for m along x or y; get_magnon_energies gives 0, 0, 4.47664 for the three. At Q=(0.25,0,0): 1.33380, 1.33380 (z) and 0.96853, 1.42831 (x, y), against 1.05302, 1.05302 (TDHF, all three directions). With J1=-0.4 at Q=(0.25,0,0) the two lowest are 0, 0 for every direction, against 0.40633, 0.40633. With J1=0 the two routes and the three directions agree to all printed digits.
 
-Repair: New bsetk.interaction.exciton_interaction, used by every route that builds an exciton kernel (BSE dense, iterative and qtt, the Chebyshev spectral function, the screening, the excitonic optics and SHG): with V=None it raises NotImplementedError when the mean field has a nonzero x or y exchange channel (interaction.transverse_channels, shared with interaction_channels). The guide (excitons.md, h.get_bse()) says that an exchange J S.S is not a density-density interaction and points to get_magnon_energies(channel='all'). The full kernel summed over the three channels is not built. Honeycomb U=5, J1=0.4: lowest excitons at Q=0 1.103, 1.103 (moment along z) and 0, 1.204 (along x) before, refused now. J1z alone, U, V1 and a given V= are taken as before.
+Repair: New bsetk.interaction.exciton_interaction, used by every route that builds an exciton kernel (BSE dense, iterative and qtt, the Chebyshev spectral function, the screening, the excitonic optics and SHG): with V=None it raises NotImplementedError when the mean field has a nonzero x or y exchange channel (interaction.transverse_channels, shared with interaction_channels). The guide (excitons.md, h.get_bse()) says that an exchange J S.S is not a density-density interaction and points to get_magnon_energies(channel='all'). The full kernel summed over the three channels was built in the fifteenth sweep; the screening, `solver="qtt"` and the GPU path of the kpm optics still refuse an x or y channel. Honeycomb U=5, J1=0.4: lowest excitons at Q=0 1.103, 1.103 (moment along z) and 0, 1.204 (along x) before, refused now. J1z alone, U, V1 and a given V= are taken as before.
 
 After the review: The reviewer is right, and the unrepaired code did give numbers here. exciton_interaction takes kernel= now, and it refuses only when the kernel has an interaction term. BSE (dense, iterative and qtt), get_direct_interaction, the Chebyshev spectral function and the excitonic optics and SHG pass their kernel= to it. With kernel='none' and screening='rpa' the screened interaction is built from the same bare interaction, so this case works again too. The guide pages excitons.md and reference-hamiltonian.md say that kernel='none' works for any mean field. Honeycomb, U=4, J1=0.3, nk=4, kernel='none'. I ran the dense and iterative excitons, screening='rpa', the optics (dense and kpm), the SHG, the exciton bands and the structure factor. All eight were refused, and now give the numbers of the unrepaired code digit for digit (the sum of the dense energies is 299.2143357452179 in both). For U alone and for U with J1z, all kernels are also identical to the unrepaired code. With J1, kernel='full' and 'exchange' stay refused.
 
@@ -643,7 +625,10 @@ Case: Spinful honeycomb with add_haldane(0.11), add_rashba(0.23), add_exchange([
 
 Measured: TypeError in each, for instance "unsupported operand type(s) for -: 'list' and 'int'". The same calls with a number run, and integration="grid" with the list equals the number exactly (chi and optical conductivity: difference 0.0).
 
-Repair: OPEN
+Repair: done in the fifteenth sweep. Every route that takes a k-mesh reads `nk` through
+`kpointstk.kmesh.nk_per_direction`, and `nk=[n,n]` equals `nk=n`. The quantics routes
+(`integration="qtci"`, `solver="qtt"`) refuse different numbers per direction. Test:
+`tests/spectrum/test_nk_per_direction.py`.
 
 ### route-agreement-8. green.green_generator imports scipy simps, removed from scipy, so every call raises
 

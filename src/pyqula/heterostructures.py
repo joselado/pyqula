@@ -68,21 +68,16 @@ class Heterostructure():
         return device_dos(self,mode="left",**kwargs)
     def get_coupled_right_dos(self,**kwargs):
         return device_dos(self,mode="right",**kwargs)
-    def landauer(self,energy=0.,left_channel=None,
-                  right_channel=None,**kwargs):
-      """ Return the Landauer transmission"""
+    def landauer(self,energy=0.,**kwargs):
+      """The transmission between two normal leads. The options are those
+      of transporttk.landauer.landauer: delta, the projectors
+      left_channel and right_channel on some channels of each lead, and nk
+      and imode for the momentum average of a 2D junction"""
       if self.has_eh:
           raise NotImplementedError("the Landauer formula is not valid "
             +"with the electron-hole (Nambu) degree of freedom, since a "
             +"Cooper pair carries charge 2e; use didv instead, which uses "
             +"the BTK/BdG scattering formula")
-      if left_channel is not None or right_channel is not None:
-          # these were accepted and then dropped by landauer's own
-          # **kwargs, so channel resolution never happened
-          raise NotImplementedError("channel-resolved transmission "
-            +"(left_channel/right_channel) is not implemented; use "
-            +"get_smatrix and project the transmission block yourself")
-      # kwargs used to be accepted here and then dropped on the floor
       return landauer(self,energy=energy,**kwargs)
     def write_green(self):
         """Writes the green functions in a file"""
@@ -224,8 +219,8 @@ class Heterostructure():
     def get_dc_current(self,voltage,**kwargs):
         """Floquet-Keldysh DC current (MAR/AC-Josephson) at a given bias
         voltage, following San-Jose, Cayao, Prada, Aguado, NJP 15, 075019
-        (2013) (arXiv:1301.4408). The leads are one-dimensional and in the
-        Nambu basis; a junction with an explicit central region is solved
+        (2013) (arXiv:1301.4408). The leads are one-dimensional, normal or
+        superconducting; a junction with an explicit central region is solved
         by the dense Floquet inversion, and one without by the faster
         chain of keldyshtk/current.py. The current is the charge leaving
         the left side through the biased bond, the one next to the right

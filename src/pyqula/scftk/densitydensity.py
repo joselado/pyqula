@@ -770,6 +770,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     h1.nk = nk # store the number of kpoints
     h1.temperature = T # and the smearing, which observables read it at
     h1.filling = h1.filling_nk = None # set by the caller at a held filling
+    h1.simplex_filling = None # and after a loop with simplex weights
     h1.holds_filling = None # set by the caller too, which knows mu
     h1.integration = integration # how the density matrix is summed
     if mf is None: # no mean field given
@@ -916,15 +917,19 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
             def fa2mf(a): return fa2mf_mf(a[:-1])
             def fscf(a): return f(fa2mf(a),a[-1])
             def fnew(scf1): return fmf2a(scf1.mf,scf1.x_next)
+        # the norm in which the solver holds the residual to maxerror, see below
+        def norm(d):
+            if solver=="broyden_mixing": return np.linalg.norm(d)
+            return np.max(np.abs(d))
         def fsol(x): # define the function to solve
             scf1 = fscf(x) # compute function
             xn = fnew(scf1) # new vector
             diff = x - xn # difference vector
             if verbose>0:
-                print("ERROR",np.max(np.abs(diff)))
+                print("ERROR",norm(diff))
                 print()
             if os.path.exists(stop_file): # stopped by hand, see manual_stop
-                raise _ManualStop(scf1,np.max(np.abs(diff)))
+                raise _ManualStop(scf1,norm(diff))
             return x - xn # return vector
         x0 = fnew(scf) # initial guess
         if mix is not None and solver not in ("broyden_mixing","linear"):
@@ -944,9 +949,10 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         # by delta the plain loop reads delta/ns and the other two delta,
         # and for every entry of nd directions changing by delta (real and
         # imaginary) the plain loop reads nd sqrt(2) delta n^2/ns, scipy
-        # delta and broyden_mixing delta sqrt(2 nd) n. scf.converged says that the loop met maxerror
-        # in its own norm, and scf.residual below is the max-norm for both
-        # broyden_mixing and scipy. Before, krylov and anderson used the
+        # delta and broyden_mixing delta sqrt(2 nd) n. scf.converged says
+        # that the loop met maxerror in its own norm, and scf.residual below
+        # is in that norm too, so that the message of a loop that did not
+        # converge compares the two. Before, krylov and anderson used the
         # scipy default (6e-6) and broyden1 and linear 100*maxerror, while
         # the loop was marked converged, so a BdG state stopped short of
         # its charge was told it had no gap
@@ -1005,12 +1011,11 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         except _ManualStop as stop:
             return manual_stop(stop.scf,None,stop.residual)
         scf = fscf(x) # compute the SCF with the solution
+        scf.residual = norm(x - fnew(scf)) # reached error
         if solver=="broyden_mixing":
             scf.converged = converged # store convergence flag
             scf.iterations = ite
-            scf.residual = np.max(np.abs(x - fnew(scf))) # reached error
         else: # the scipy solvers, stopped by maxiter or converged
-            scf.residual = np.max(np.abs(x - fnew(scf))) # reached error
             # the residual of the last evaluation, at the tolerance the
             # solver was given (fsol of x is evaluated once more above)
             scf.converged = bool(scf.residual<=maxerror)
@@ -1181,6 +1186,13 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
                 tolerance=kwargs.get("tolerance",1e-6))
     # integration="triangle" already computed every entry of every
     # direction in the last iteration, on the same simplices
+    if not h.has_eh and integration in ("triangle","qtci"):
+        # the filling the simplices count, which the points of the mesh do
+        # not hold, and by which the readouts recognize the state of a
+        # loop at a given chemical potential
+        # (temperaturetk.occupations.loop_simplex, readout_nk)
+        h.simplex_filling = float(np.trace(scf.dm[(0,0,0)]).real)/\
+                electron_dimension(h)
     # the convergence contract: the returned density matrix holds the
     # requested charge to tol in total, see scftk/convergence.py
     from .convergence import record_charge, dm_charge, check_charge, mesh_size

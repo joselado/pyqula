@@ -151,6 +151,7 @@ import numpy as np
 from numba import jit, prange
 
 from .. import parallel
+from ..kpointstk.kmesh import nk_per_direction,number_of_kpoints
 
 
 _ngl = 8 # Gauss-Legendre nodes per piece of the finite-T integral
@@ -530,9 +531,9 @@ def _simplices(dim,nk,simplex_mesh=None):
         return simplices(dim,nk)
     sim,frac = simplex_mesh
     per_cell = {1:1,2:2,3:6}.get(dim,0) # simplices per cell of the mesh
-    if sim.ndim!=2 or sim.shape!=(per_cell*nk**dim,dim+1):
+    if sim.ndim!=2 or sim.shape!=(per_cell*number_of_kpoints(nk,dim),dim+1):
         raise ValueError("the simplices passed do not belong to the "
-                "nk^dim mesh with nk="+str(nk)+" and dim="+str(dim)+": got "
+                "uniform mesh with nk="+str(nk)+" and dim="+str(dim)+": got "
                 "an array of shape "+str(sim.shape)+", built by "
                 "dostk.simplexdos.simplices(dim,nk)")
     return sim,frac
@@ -685,7 +686,7 @@ class _Mesh():
         h = h.get_dense()
         self.hkgen = h.get_hk_gen()
         self.dim = h.dimensionality
-        self.nk = nk
+        self.nk = nk_per_direction(nk,self.dim)
         from ..dostk.simplexdos import uniform_mesh
         self.ks = uniform_mesh(self.dim,nk)
         self.n = h.intra.shape[0]
@@ -788,7 +789,7 @@ def get_fermi4filling(h,filling,nk=20,T=0.,keep_mesh=False):
     else: es = mesh.energies()
     mu = fermi_from_energies(mesh.dim,nk,es,filling,T=T,simplex_mesh=smesh)
     if data is not None:
-        _last_search = dict(nk=nk,dim=mesh.dim,batch=mesh.batch,
+        _last_search = dict(nk=mesh.nk,dim=mesh.dim,batch=mesh.batch,
                 bloch=(data[0].copy(),data[1].copy()),es=es,U=stored,
                 simplex_mesh=smesh)
     return mu
@@ -915,20 +916,20 @@ def get_dm(h,ds,nk=20,T=0.,bloechl=None,counted=False,shell=None):
     return dm
 
 
-def band_energy(h,nk=20,bloechl=None):
-    """Sum of the band energies below zero per unit cell, int theta(-E) E,
+def band_energy(h,nk=20,bloechl=None,mu=0.):
+    """Sum of the band energies below mu per unit cell, int theta(mu-E) E,
     with the simplex weights at T=0 on the uniform nk^dim mesh: the exact
     band energy of the linearly interpolated bands, plus the Bloechl term
     when bloechl (None takes bloechl_default). For a Bogoliubov-de Gennes
     Hamiltonian it is the electronic energy,
     E = (sum_{E<0} E_BdG + Tr h_e)/2, with Tr h_e the onsite trace of the
     electron block, which is the mean of Tr h_e(k) over the mesh, as in
-    spectrum.total_energy"""
+    spectrum.total_energy, and mu has to be zero"""
     check_hamiltonian(h,"the simplex band energy")
     if bloechl is None: bloechl = bloechl_default
     mesh = _Mesh(h,nk)
     e = band_energy_from_energies(mesh.dim,nk,mesh.energies(),
-            bloechl=bloechl)
+            bloechl=bloechl,mu=mu)
     if h.has_eh:
         from .. import operators, algebra
         pe = np.array(algebra.todense(operators.get_electron(h)))
@@ -937,10 +938,10 @@ def band_energy(h,nk=20,bloechl=None):
     return e
 
 
-def band_energy_from_energies(dim,nk,es,bloechl=True,simplex_mesh=None):
+def band_energy_from_energies(dim,nk,es,bloechl=True,simplex_mesh=None,
+        mu=0.):
     """band_energy from the band energies es[k,n] of the uniform nk^dim
-    mesh (row-major, as klist.kmesh), measured from the Fermi level.
-    simplex_mesh as in simplex_weights"""
-    w = simplex_weights(dim,nk,es,mu=0.,T=0.,bloechl=bloechl,
+    mesh (row-major, as klist.kmesh). simplex_mesh as in simplex_weights"""
+    w = simplex_weights(dim,nk,es,mu=mu,T=0.,bloechl=bloechl,
             simplex_mesh=simplex_mesh)
     return float(np.sum(w*es))

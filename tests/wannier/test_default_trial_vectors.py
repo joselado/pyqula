@@ -40,3 +40,20 @@ def test_repeated_default_calls_give_the_same_minimal_spread_function():
         assert hw.wannier_functions.keys() == first.keys()
         for R, m in first.items():
             assert np.max(np.abs(hw.wannier_functions[R] - m)) < 1e-12
+
+
+def test_the_wannier_function_follows_a_translation_of_the_origin():
+    """A translation of all the sites by half of a1 + a2 changes only the
+    origin, so the Wannier function of the valence band has the same spread and
+    its centre moves by the same vector."""
+    h = _gapped_honeycomb()
+    g = h.geometry.copy()
+    shift = 0.5 * (g.a1 + g.a2)
+    g.r = g.r + shift
+    g.r2xyz()
+    g.get_fractional()
+    h_shifted = g.get_hamiltonian(has_spin=False)
+    h_shifted.add_onsite([0.8, -0.8])
+    hw, hw_shifted = (x.get_wannier_hamiltonian(bands=[0, 0], nk=8) for x in (h, h_shifted))
+    assert abs(hw.wannier_spread_total - hw_shifted.wannier_spread_total) < 1e-7
+    assert np.allclose(hw_shifted.wannier_centres, hw.wannier_centres + shift, atol=1e-5)

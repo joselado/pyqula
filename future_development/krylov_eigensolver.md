@@ -320,6 +320,15 @@ The tests are in `tests/algebra/test_partial_eigh.py`:
 Each one asserts that the block path ran, since the dense diagonalization
 would pass the same checks.
 
+### Small matrices and the shift on a level, 24 December 2026
+
+`krylov.default_solver` is None now, and `partial_eigh` picks the solver by size: dense for a
+matrix of dimension n up to 160+10k for k states, at most 1300, and ARPACK above. The measured
+crossover is near n=200, 260, 460, 800 and 1200 for k=4, 10, 30, 60 and 100. The shift on a level
+of many copies, which the block solver did not finish and where the vectors of ARPACK had a
+residual of 1e-4, is closed for both. One case is slower: `which="below"` with the shift 1e-9
+below a flat band takes 2.5 s and took 0.25 s. The measurements are in `bug_audit_15.md`.
+
 ### A level on the shift up to rounding
 
 The maintainer agreed to the recommendation after the go/no-go: "ok, go

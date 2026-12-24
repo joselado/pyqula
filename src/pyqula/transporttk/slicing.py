@@ -76,8 +76,9 @@ def _check_band(m,n,maxdiff,what):
           +str(n)+") that are not first neighbors, so the central region "
           +"cannot be cut into slices of the lead cell. The slicing needs "
           +"the sites of the supercell ordered cell by cell, as "
-          +"h.get_supercell(L) orders them, and hoppings that reach only "
-          +"the next cell")
+          +"h.get_supercell(L) orders them, and hoppings that reach no "
+          +"further than those of the leads; for a longer range in the "
+          +"central region give the leads as h.get_supercell(R) too")
 
 
 def slice_central(h_right,h_left,list_h_central,coupling=lambda i,j: 1.0):

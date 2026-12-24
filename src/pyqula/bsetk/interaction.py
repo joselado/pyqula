@@ -1,8 +1,9 @@
 import numpy as np
+from scipy.sparse import issparse,csr_matrix
 from ..multihopping import MultiHopping
 
 
-def bare_interaction(h,V=None):
+def bare_interaction(h,V=None,sparse=False):
     """Return the bare two-body density-density interaction of h, as a
     real-space dictionary {(n1,n2,n3): W} with the unambiguous convention
 
@@ -54,12 +55,16 @@ def bare_interaction(h,V=None):
             zero, and the Ising matrix is recorded as the x (or y) channel
             of h.Vchannels, the frame interaction_channels reads it in
         In both cases h.V alone is not the interaction: use
-        interaction_channels, which reads h.Vchannels too. The exciton
-        kernels, which cannot, take exciton_interaction and refuse.
+        interaction_channels, which reads h.Vchannels too, or
+        exciton_interaction for the kernel of the excitons.
       - a dict / MultiHopping {(n1,n2,n3): matrix}: used directly as W (NOT
         halved -- a user-supplied interaction is taken at face value, in
         the H_int convention above).
       - a plain matrix: treated as an onsite-only W, i.e. {(0,0,0): matrix}.
+
+    sparse=True gives sparse matrices (csr) instead of dense ones, for a
+    large supercell whose interaction reaches only a few sites
+    (realspace.TruncatedTDHF).
     """
     if hasattr(V,"at"): return V # already a tabulated interaction
     if V is None: # read the interaction off the mean-field Hamiltonian
@@ -70,13 +75,9 @@ def bare_interaction(h,V=None):
                 "returned by a mean-field calculation "
                 "(get_mean_field_hamiltonian), which stores the "
                 "interaction it converged with as h.V")
-        v = V2dict(h.V)
-        return _require_shape(h,_require_real({d: 2.*np.array(m,dtype=np.complex128)
-            for d,m in v.items()}))
-    else: # explicit interaction, taken at face value
-        v = V2dict(V)
-        return _require_shape(h,_require_real({d: np.array(m,dtype=np.complex128)
-            for d,m in v.items()}))
+        v = {d: 2.*m for d,m in V2dict(h.V,sparse=sparse).items()}
+    else: v = V2dict(V,sparse=sparse) # explicit, taken at face value
+    return _require_shape(h,_require_real(v))
 
 
 def _require_shape(h,W):
@@ -98,46 +99,70 @@ def _require_real(W,tol=1e-10):
     density-density interaction is real, and the kernel relies on it:
     W(-Q) is taken as conj(W(Q)) (kernel.build_blocks, factorize.py), which
     a complex W(d) would make silently wrong at finite Q"""
-    scale = max([np.max(np.abs(m)) for m in W.values()]+[1.])
-    worst = max([np.max(np.abs(np.imag(m))) for m in W.values()]+[0.])
+    vals = [m.data if issparse(m) else m for m in W.values()]
+    scale = max([np.max(np.abs(v),initial=1.) for v in vals]+[1.])
+    worst = max([np.max(np.abs(np.imag(v)),initial=0.) for v in vals]+[0.])
     if worst>tol*scale: raise ValueError("a density-density interaction "
             "W_ij(d) is real, got an imaginary part of %g; the kernel takes "
             "W(-Q) = conj(W(Q)), which holds only for a real W(d)"%worst)
     return W
 
 
-def transverse_channels(h):
+def transverse_channels(h,sparse=False):
     """The nonzero x and y channels of the interaction of the mean field of
-    h, as {axis: v} with v in the convention of h.V. Empty after a mean field
-    whose interaction is h.V alone"""
+    h, as {axis: v} with v in the convention of h.V, dense or sparse (see
+    V2dict). Empty after a mean field whose interaction is h.V alone"""
     ch = getattr(h,"Vchannels",None)
     if ch is None: return dict() # nothing recorded, h.V is all there is
-    out = {axis: V2dict(ch[axis]) for axis in ("x","y")
+    out = {axis: V2dict(ch[axis],sparse=sparse) for axis in ("x","y")
             if ch.get(axis,None) is not None}
     return {axis: v for axis,v in out.items()
-            if any(np.any(np.array(m)) for m in v.values())}
+            if any(abs(m).max()>0. for m in v.values())}
 
 
 def exciton_interaction(h,V=None,kernel="full"):
-    """bare_interaction(h,V=V) for the kernel of the excitons, which takes
-    one density-density interaction. With V=None it refuses a mean field
-    with an x or y exchange channel: h.V is only the z part of J S_i.S_j, so
-    the kernel would not be the derivative of the mean field, and the
-    energies would depend on the direction of the magnetization. A kernel=
-    without interaction terms, "none", takes any mean field"""
+    """The bare interaction of the kernel of the excitons: the dictionary
+    of bare_interaction when h.V (or V=) is all of it, and the list of
+    (W,R) spin-frame channels of interaction_channels when the mean field
+    has an x or y exchange channel, J S_i.S_j for instance, of which h.V is
+    only the z part. The kernel routines take both, see as_channels. A
+    kernel= without interaction terms, "none", reads no channel"""
+    from .kernel import kernel_terms # kernel.py imports this module
+    if not any(kernel_terms(kernel)): return bare_interaction(h,V=V)
+    channels = interaction_channels(h,V=V)
+    return channels if len(channels)>1 else channels[0][0]
+
+
+def single_frame_interaction(h,V=None,kernel="full",what="this routine"):
+    """bare_interaction(h,V=V) for a routine that takes one density-density
+    interaction, the screening and the quantics solver. With V=None it
+    refuses a mean field with an x or y exchange channel: h.V is only the z
+    part of J S_i.S_j, so the kernel would not be the derivative of the mean
+    field, and the energies would depend on the direction of the
+    magnetization. what names the routine in the message"""
     from .kernel import kernel_terms # kernel.py imports this module
     if V is None and any(kernel_terms(kernel)) and transverse_channels(h):
-        raise NotImplementedError("the kernel of the excitons takes one "
-            "density-density interaction, and the mean field of this "
-            "Hamiltonian has an exchange interaction in the x or y spin "
-            "channel (h.Vchannels), which h.V does not hold; "
-            "h.get_magnon_energies(channel='all') has every channel, and V= "
-            "takes a density-density interaction instead of the one of the "
-            "mean field")
+        raise NotImplementedError("%s takes one density-density "
+            "interaction, and the mean field of this Hamiltonian has an "
+            "exchange interaction in the x or y spin channel "
+            "(h.Vchannels), which h.V does not hold; solver='dense' and "
+            "solver='iterative' without screening take every channel, and "
+            "V= takes a density-density interaction instead of the one of "
+            "the mean field"%(what,))
     return bare_interaction(h,V=V)
 
 
-def interaction_channels(h,V=None,transverse=True):
+def as_channels(W):
+    """An interaction as a list of (W,R) spin-frame channels: the list
+    of interaction_channels itself, or a single laboratory-frame
+    interaction (a dictionary, a MultiHopping, a plain onsite matrix, a
+    tabulated one) as a list of one channel"""
+    if isinstance(W,list): return W
+    if not hasattr(W,"at"): W = V2dict(W)
+    return [(W,None)]
+
+
+def interaction_channels(h,V=None,transverse=True,sparse=False):
     """Return the interaction of h as a list of (W,R) channels, one per
     spin frame the mean field was decoupled in.
 
@@ -172,15 +197,16 @@ def interaction_channels(h,V=None,transverse=True):
     interaction, exactly as bare_interaction takes it, and h.Vchannels is
     ignored. transverse=False drops the rotated channels and returns only
     h.V, i.e. the Ising part of an exchange interaction alone; it exists
-    to reproduce what the kernel was before the rung was built."""
-    W = bare_interaction(h,V=V) # the laboratory frame, h.V or V
+    to reproduce what the kernel was before the rung was built.
+    sparse=True gives sparse matrices, as in bare_interaction."""
+    W = bare_interaction(h,V=V,sparse=sparse) # laboratory frame, h.V or V
     out = [(W,None)]
     if V is not None or not transverse: return out
     from ..scftk.spinspin import _AXIS_ROTATION
     from ..rotate_spin import build_rotation_matrix
-    for axis,v in transverse_channels(h).items():
+    for axis,v in transverse_channels(h,sparse=sparse).items():
         R = build_rotation_matrix(1,**_AXIS_ROTATION[axis])
-        Wc = {d: 2.*np.array(m,dtype=np.complex128) for d,m in v.items()}
+        Wc = {d: 2.*m for d,m in v.items()}
         out.append((Wc,np.array(R,dtype=np.complex128)))
     return out
 
@@ -222,15 +248,17 @@ def spin_block_parts(W):
     return out
 
 
-def V2dict(V):
+def V2dict(V,sparse=False):
     """Normalize an interaction to a {direction: matrix} dictionary of
-    dense matrices; the sparse engine stores h.V sparse, and the kernel
-    contracts dense blocks"""
-    from scipy.sparse import issparse
-    def dense(m): return m.toarray() if issparse(m) else m
+    complex matrices. They are dense by default, whatever h.V
+    holds (the sparse engine stores it sparse), since the kernels contract
+    dense blocks; sparse=True gives csr matrices"""
+    def convert(m):
+        if sparse: return csr_matrix(m,dtype=np.complex128)
+        return np.array(m.toarray() if issparse(m) else m,dtype=np.complex128)
     if isinstance(V,MultiHopping): V = V.get_dict()
-    if isinstance(V,dict): return {d: dense(m) for d,m in V.items()}
-    return {(0,0,0): np.array(dense(V),dtype=np.complex128)} # onsite-only matrix
+    if not isinstance(V,dict): V = {(0,0,0): V} # onsite-only matrix
+    return {d: convert(m) for d,m in V.items()}
 
 
 def qkey(q):

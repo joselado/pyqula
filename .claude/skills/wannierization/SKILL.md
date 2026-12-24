@@ -23,8 +23,12 @@ Wannier functions. Do not go back to a random draw: for the gapped honeycomb val
 it stopped in a local minimum (spread 2.5 instead of 0.32) in a quarter of the calls
 (`tests/wannier/test_default_trial_vectors.py`). Disentanglement picks from the frozen
 window instead (`_default_disentanglement_trial_vectors`), and Nambu Hamiltonians keep
-their own defaults (identity for the full manifold, electron-hole-paired orbitals
-otherwise).
+their own defaults (identity for the full manifold, otherwise the electron-hole pairs of
+orbitals whose starting gauge has the smallest spread, `_default_nambu_trial_vectors`). The
+Nambu minimization runs free first; only when its gauge is not electron-hole covariant do
+the runs with the projected gradient follow. The projections use the bare eigenvectors: an
+extra phase exp(i 2 pi k.tau) in them jumps at the zone boundary and gave spreads of 2.5
+instead of 0.31.
 
 ## Where the hoppings sit
 
@@ -50,7 +54,9 @@ How far the interpolation between mesh points is converged depends on the Wannie
 functions, not on these cells: a band group that comes close to the rest of the spectrum
 somewhere (the low-energy BdG pair of a chain with a small gap to the next band) has
 wide Wannier functions and needs a dense mesh, and its `wannier_spread_total` keeps
-growing with `nk` until the mesh resolves that region.
+growing with `nk` until the mesh resolves that region. `wannier_interpolation_error` holds
+the largest error of the bands halfway between the mesh points, and a warning is given when it
+is above a tenth of the width of the widest band.
 
 ## Disentanglement
 
@@ -69,8 +75,9 @@ That is the correct behaviour and what the tests assert -- do not treat it as a 
 
 Disentanglement combined with `has_eh`, `symmetries=` or `auto_split_clusters` raises
 `NotImplementedError` naming the combination.
-`auto_split_clusters=True` also raises it together with `trial_vectors=` or for a
-`has_eh` Hamiltonian; it used to be skipped there without a word.
+`auto_split_clusters=True` works with `trial_vectors=` (each cluster takes the vectors with the
+largest weight in its bands) and for a `has_eh` Hamiltonian (a cluster holds the bands at E and
+their partners at -E), and raises it only for the three together.
 
 ## The backend
 

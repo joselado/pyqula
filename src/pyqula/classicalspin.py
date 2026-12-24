@@ -260,6 +260,20 @@ def pairs_in_range(r1,r2,cutoff=None):
               in np.argwhere(dist<=cutoff+_CUTOFF_TOL)] # row-major order
 
 
+def is_coupled(m):
+    """Whether the tensor m of a pair is an interaction, however small, so
+    that the energy is linear in the unit of the coupling. A tensor with a
+    nan, as a dipolar function gives at zero distance, is not"""
+    return np.max(np.abs(m))>0.
+
+
+def pairs_and_tensors(pairs,js):
+    """The arrays of shape (npairs,2) and (npairs,3,3) of two lists, also
+    when no pair is coupled"""
+    pairs = np.array(pairs,dtype=int).reshape((-1,2))
+    return pairs,np.array(js).reshape((-1,3,3))
+
+
 def add_tensor(sm,fun,cutoff=None):
   """Pairs and 3x3 tensors of the interaction fun(r1,r2) between the sites
   of the cell, keeping the pairs where fun is not zero. cutoff=None calls
@@ -270,10 +284,10 @@ def add_tensor(sm,fun,cutoff=None):
   r = sm.geometry.r
   for (i1,i2) in pairs_in_range(r,r,cutoff):
       m = fun(r[i1],r[i2]) # call the function
-      if np.max(np.abs(m))>0.00001: # if non zero
+      if is_coupled(m):
         pairs.append((i1,i2)) # store
         js.append(m) # store matrix
-  return np.array(pairs),np.array(js)
+  return pairs_and_tensors(pairs,js)
 
 
 def rotatez(angle):
@@ -308,12 +322,12 @@ def add_tensor_2d(sm,fun,ncells=4,vspiral=[0.,0.],cutoff=None):
             r1 = r[i1]
             r2 = r2s[i2]
             m = fun(r1,r2) # call the function
-            if np.max(np.abs(m))>0.00001: # if non zero
+            if is_coupled(m):
               angle = vspiral[0]*ia + vspiral[1]*ja
               R = rotatez(angle)
               pairs.append((i1,i2)) # store
               js.append(m@R) # store matrix
-    return np.array(pairs),np.array(js)
+    return pairs_and_tensors(pairs,js)
   
 
 
@@ -324,11 +338,17 @@ def add_tensor_2d(sm,fun,ncells=4,vspiral=[0.,0.],cutoff=None):
 
 def generating_functions(name="Heisenberg",J=1.0,v=np.array([0.,0.,1.]),
        fdiff = lambda x,y: x-y,fc=None,fr=None):
-  """Return fucntion that return matrices for spin itneractions"""
+  """Return a function (r1,r2) -> 3x3 matrix of a spin interaction. fc is a
+  function of the distance that multiplies the coupling; by default it is 1
+  for first neighbors and 0 otherwise, except for the 1/r^3 couplings
+  "Linear" and "RKKYTI", which act at every distance"""
   if fc is None: # if no function provided
-    def fc(d):
-      if 0.9<d<1.1: return 1.0
-      else: return 0.0
+    if name in ("Linear","RKKYTI"):
+      def fc(d): return 1.0
+    else:
+      def fc(d):
+        if 0.9<d<1.1: return 1.0
+        else: return 0.0
   if fr is None: # if no function provided
     def fr(r1,r2): # vector dependent rotation
       return iden # identity matrix
@@ -345,7 +365,7 @@ def generating_functions(name="Heisenberg",J=1.0,v=np.array([0.,0.,1.]),
       if dr<0.1: return np.zeros((3,3))
       ur = r12/dr # unit vector
       m = np.array([[ur[i]*ur[j] for i in range(3)] for j in range(3)])
-      return (m*J)@fr(r1,r2)/dr**3 # distance dependent coupling
+      return (m*J*fc(dr))@fr(r1,r2)/dr**3 # distance dependent coupling
     return fun
   elif name=="RKKYTI":
     """RKKY interaction in the surface of a TI, as derived in
@@ -357,7 +377,7 @@ def generating_functions(name="Heisenberg",J=1.0,v=np.array([0.,0.,1.]),
       ur = r12/dr # unit vector
       m = np.array([[ur[i]*ur[j] for i in range(3)] for j in range(3)])
       m = m*3/2 - np.identity(3)
-      return (m*J)@fr(r1,r2)/dr**3 # distance dependent coupling
+      return (m*J*fc(dr))@fr(r1,r2)/dr**3 # distance dependent coupling
     return fun
   elif name=="ZZ":
     def fun(r1,r2):
@@ -369,8 +389,8 @@ def generating_functions(name="Heisenberg",J=1.0,v=np.array([0.,0.,1.]),
     def fun(r1,r2):
       dr = fdiff(r2,r1)
       dr2 = np.sqrt(dr.dot(dr))
-      if np.abs(fc(dr2))<0.00000001: return zero
-      if callable(v): return J*fc(dr2)*np.diag(v(dr)) # return matrix
+      if fc(dr2)==0.: return zero
+      if callable(v): return (J*fc(dr2)*np.diag(v(dr)))@fr(r1,r2) # return matrix
       # fc takes the distance, dr2 -- the vector dr was passed here, so the
       # default cutoff compared an array and raised "truth value of an array
       # is ambiguous" for every non-callable v
@@ -381,16 +401,18 @@ def generating_functions(name="Heisenberg",J=1.0,v=np.array([0.,0.,1.]),
     def fun(r1,r2):
       dr1 = fdiff(r2,r1)
       dr = np.sqrt(dr1.dot(dr1))
-      if 0.9<dr<1.1: 
+      if dr>0.1 and fc(dr)!=0.: # not a site with itself
         m = np.zeros((3,3)) # intialize the matrix
         if callable(v): rm = np.cross(dr1,v(dr1)) # intermediate ion
         else: rm = np.cross(dr1,v) # intermediate ion
-        rm = rm/np.sqrt(rm.dot(rm)) # unitary vector
+        n2 = rm.dot(rm)
+        if n2<1e-16*dr**2: return zero # a bond along v has no coupling
+        rm = rm/np.sqrt(n2) # unitary vector
         for i in range(3):
           for j in range(3): 
             for k in range(3): 
               m[i,j] += eps[i,j,k]*rm[k]
-        return (m*J)@fr(r1,r2) # return identity
+        return (m*J*fc(dr))@fr(r1,r2)
       else: return zero
     return fun
 

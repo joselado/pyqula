@@ -73,3 +73,25 @@ def test_a_1d_lead_on_a_2d_lead_agrees_with_landauer():
         h.turn_nambu()
     assert np.isclose(heterostructures.build(h1, h2).didv(energy=0.7,
                           delta=1e-3), 2*G, atol=1e-3)
+
+
+def test_the_coupling_of_a_1d_lead_on_a_2d_one():
+    """set_coupling(c) makes the hopping between the two leads c. The
+    Landauer transmission ignored it, and the scattering matrix had two
+    weak links with one site in between, 0.83 and 0.81 instead of 0.14"""
+    (e, c, delta) = (0.7, 0.3, 1e-4)
+    h1 = geometry.chain().get_hamiltonian(has_spin=False)
+    h2 = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    h1.add_onsite(0.4)
+    h2.add_onsite(-0.5)
+    # Green's function of a site, the k-sum over the chains along one axis
+    x = 2*np.pi*(np.arange(200000)+0.5)/200000
+    w = e + 0.5 + 1j*delta - 2*np.cos(x)
+    g2 = np.mean(1./(np.sqrt(w-2.)*np.sqrt(w+2.)))
+    w = e - 0.4
+    s1 = (w - 1j*np.sqrt(4.-w**2))/2.
+    exact = 4*c**2*s1.imag*g2.imag/abs(w - s1 - c**2*g2)**2
+    ht = heterostructures.build(h1, h2)
+    ht.set_coupling(c)
+    assert np.isclose(ht.landauer(energy=e, delta=delta), exact, rtol=2e-3)
+    assert np.isclose(ht.didv(energy=e, delta=delta), exact, rtol=2e-3)

@@ -7,6 +7,7 @@ import numpy as np
 import scipy.linalg as lg
 from . import multicell
 from . import algebra
+from . import klist
 from .algebra import dagger
 from numba import jit
 from .greentk.rg import green_renormalization
@@ -440,18 +441,13 @@ def green_generator(h,nk=20):
     raise ValueError("green_generator is only implemented for 2d Hamiltonians")
   shape = h.intra.shape # shape
   hkgen = h.get_hk_gen() # get the Hamiltonian generator
-  wfs = np.zeros((nk*nk,shape[0],shape[0]),dtype=np.complex128) # allocate vector
-  es = np.zeros((nk*nk,shape[0])) # allocate vector, energies
-  ks = np.zeros((nk*nk,2)) # allocate vector, energies
-  ii = 0 # counter
-  for ik in np.linspace(0.,1.,nk,endpoint=False): # loop
-    for jk in np.linspace(0.,1.,nk,endpoint=False): # loop
-      estmp,wfstmp = algebra.eigh(hkgen([ik,jk])) # get eigens
-#      estmp,wfstmp = lg.eigh(hkgen(np.random.random(2))) # get eigens
+  ks = np.array(klist.kmesh(2,nk=nk)) # nk is one number or one per direction
+  wfs = np.zeros((len(ks),shape[0],shape[0]),dtype=np.complex128) # allocate vector
+  es = np.zeros((len(ks),shape[0])) # allocate vector, energies
+  for ii in range(len(ks)): # loop
+      estmp,wfstmp = algebra.eigh(hkgen(ks[ii,0:2])) # get eigens
       es[ii,:] = estmp.copy() # copy
-      ks[ii,:] = np.array([ik,jk]) # store
       wfs[ii,:,:] = wfstmp.transpose().copy() # copy
-      ii += 1 # increase counter
   # All the wavefunctions have been calculate
   # Now create the output function
   def getgreen(energy,delta=0.001):

@@ -1209,7 +1209,8 @@ The square-lattice metal of "The same rule at a temperature" (`mf="ferro"`, U=0.
 the same energy to 2e-9 at T=1e-7 and 8e-9 at T=0.05.
 
 On a sparse island of 9922 states (`islands.get_geometry(name="honeycomb", n=41,
-nedges=6)`, V1=0.5, filling 0.3, from a zero mean field, D22 at four threads) a
+nedges=6)`, which has 10086 sites since 24 December 2026, V1=0.5, filling 0.3, from a zero
+mean field, four threads) a
 recursion with the derivative took 28 to 32 s and one without it 28 s. Five iterations
 took 346 s and 7 recursions before, and 553 s and 9 recursions now, since the first
 iterations from a zero field move by more than the kernel width, plus 67 s for the one

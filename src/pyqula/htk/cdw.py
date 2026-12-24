@@ -1,5 +1,6 @@
 import numpy as np
 from scipy.sparse import csc_matrix
+from ..check import require_hermitian_term
 
 def add_sublattice_imbalance(h,mass):
     """ Adds to the intracell matrix a sublattice imbalance """
@@ -16,6 +17,7 @@ def add_sublattice_imbalance(h,mass):
       data = [mass(r[i])*ab(i) for i in range(natoms)]
     else: data = [mass*ab(i) for i in range(natoms)]
     massterm = csc_matrix((data,(rows,rows)),shape=(natoms,natoms)) # matrix
+    require_hermitian_term(h,massterm,"the sublattice imbalance")
     h.intra = h.intra + h.spinless2full(massterm)
 
 

@@ -1,12 +1,26 @@
 import numpy as np
+from . import algebra
 from .algebratk.lapackeigh import lapack_eigh
 from numba import jit
+from .htk.matrixcomponent import full2profile
 
 
-def matrix_tails(m,discard=None):
-    """Return the tails of a 1d Hamiltonian"""
-    es,ws = lapack_eigh(m) # diagonalize matrix
-    ws = np.abs(np.transpose(ws)) # wavefunctions
+def hamiltonian_tails(h,discard=None):
+    """The energies and the inverse localization lengths of the states of a
+    finite chain h, whose sites are in the order of the chain. The length is
+    the one of the density of a state on the sites, which sums the spin and
+    the electron and hole components. It is infinite for a state
+    whose density away from its maximum is below 1e-10.
+
+    discard(w) leaves out the states for which it is true, from the
+    amplitude w of the state on each site, the square root of its density"""
+    n = len(h.geometry.r) # number of sites
+    if n<4: # the fit goes up to half of the chain
+        raise ValueError("the localization length of the states needs a chain "
+                "of at least 4 sites, to fit the decay of the density, and "
+                "this one has "+str(n))
+    es,ws = lapack_eigh(algebra.todense(h.intra)) # diagonalize matrix
+    ws = np.sqrt(full2profile(h,np.abs(ws)**2)).T # one state per row
     if discard is not None: # if there is a discard function
       wout = []
       eout = []
@@ -35,12 +49,15 @@ def loclength(vs):
     def get(cutoff):
         """Compute the tails for a single cutoff"""
         ds = np.mean(dsv,axis=0) # average over waves
+        ns = np.arange(len(ds)) # distance to the maximum, in sites
         # this is a wway of discardinig too smmall elements
         # there could be better ways of doing it
-        ds = ds[ds>cutoff] # only sizable elements
+        # the distances of the ones that are kept, since the state can have
+        # zeros in between, as the edge state of an SSH chain
+        ns,ds = ns[ds>cutoff],ds[ds>cutoff] # only sizable elements
+        if len(ds)<2: return np.inf # only the maximum is left
         # now do the fit
         out = np.log(ds) # log of the density
-        ns = 1.+np.array(range(len(out))) # length
         ps = np.polyfit(ns,out,1) # make a fit
         return -ps[0] # return the slope
     cutoffs = [1e-6,1e-7,1e-8,1e-9,1e-10] # several cutoff

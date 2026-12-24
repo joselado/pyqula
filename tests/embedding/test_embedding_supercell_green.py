@@ -123,3 +123,15 @@ def test_longer_hoppings_match_the_decimation_of_the_whole_supercell(case):
                                error=1e-10)[0]
         assert np.max(np.abs(ref)) > 1e-1
         assert np.max(np.abs(g-ref)) < 1e-10*np.max(np.abs(ref))
+
+
+def test_a_non_reciprocal_chain_is_refused():
+    """The propagation from cell to cell takes the forward hoppings only.
+    Its local Green's function was 0.018-0.489i where the k-sum of the
+    chain is 0.036-0.622i"""
+    h = geometry.chain().get_hamiltonian(has_spin=False).get_multicell()
+    for t in h.hopping:
+        if t.dir[0]==-1: t.m = 0.6*t.m
+    h.non_hermitian = True
+    with pytest.raises(ValueError, match="not the dagger"):
+        green.supercell_selfenergy(h, e=0.3, delta=0.5, nsuper=2)

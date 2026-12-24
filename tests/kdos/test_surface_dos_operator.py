@@ -39,3 +39,24 @@ def test_offdiagonal_operator_is_a_matrix_product(tmp_path, monkeypatch):
     out = _surface_dos(h, h.get_operator("sx"), tmp_path, monkeypatch)
     assert np.max(np.abs(out - _reference(h, "sx"))) < 1e-8
     assert np.max(np.abs(out)) > 1e-3  # and it is not identically zero
+
+
+def test_surface_kdos_of_a_3d_crystal_is_labelled_along_the_path():
+    """On the surface of the cubic lattice each parallel momentum is a chain
+    along the normal, whose surface Green's function is
+    (z - sqrt(z^2-4))/2 with z = w + i delta - e_k and the branch that
+    decays. The path keeps the first component of k fixed, and the label is
+    the position along the path, so that each momentum has its own"""
+    h = geometry.cubic_lattice().get_hamiltonian(has_spin=False)
+    kpath = [[0.2, 0., 0.], [0.2, 0.3, 0.], [0.2, 0.5, 0.]]
+    es = np.linspace(-5., 3., 9)
+    (k, e, ds, db) = h.get_surface_kdos(energies=es, delta=0.1, kpath=kpath,
+                                        write=False)
+    assert np.allclose(k.reshape((3, 9))[:, 0], [0., 1./3., 2./3.])
+    for (i, kp) in enumerate(kpath):
+        ek = 2*np.cos(2*np.pi*kp[0]) + 2*np.cos(2*np.pi*kp[1])
+        z = es + 0.1j - ek
+        gs = (z - np.sqrt(z - 2.)*np.sqrt(z + 2.))/2.
+        mask = np.isclose(k, i/3.) # the rows of this momentum
+        assert np.allclose(e[mask], es)
+        assert np.max(np.abs(ds[mask] + gs.imag)) < 1e-5

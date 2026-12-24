@@ -164,3 +164,37 @@ def test_pairing_operators_form_a_vector():
     for a in range(3):
         rotated = U.conj().T@ops[a]@U
         assert np.allclose(rotated, sum(R[a, b]*ops[b] for b in range(3)))
+
+
+def test_averaged_pairings_are_the_zone_averages():
+    """The averaged readouts sum over the bonds. On a honeycomb lattice with
+    a singlet, a complex d-vector and a Rashba coupling they are the mean
+    over the Brillouin zone of the pairing read off the raw electron-hole
+    block of H(k), D(k) = [psi(k) + d(k).sigma] i sigma_y up to the basis of
+    the holes: the singlet and the triplet parts of Tr D(k)^2 and |d(k)|^2"""
+    from pyqula.sctk import orderparameter
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_onsite(0.4)
+    h.add_swave(lambda r: 0.2+0.1*np.sign(r[0]))
+    h.add_pairing(delta=0.15, mode="dx2y2")
+    h.add_pairing(delta=0.1, mode="pwave", d=[1., 0.5j, 0.3-0.2j])
+    hk = h.get_hk_gen()
+    ks = h.geometry.get_kmesh(nk=8) # resolves the range of the pairing
+    ps, pt, d2 = 0., 0., np.zeros(3)
+    for k in ks:
+        m = np.array(hk(k))
+        uu, dd = m[0::4, 3::4], m[1::4, 2::4]
+        a, b = m[0::4, 2::4], m[1::4, 3::4] # psi and d_z, their two signs
+        dvec = [(dd+uu)/2., -1j*(dd-uu)/2., (a-b)/2.]
+        d2 += [np.sum(np.abs(x)**2)/2./len(ks) for x in dvec] # per site
+        ps += 4.*np.sum(np.abs((a+b)/2.)**2)/len(ks)
+        pt += 4.*np.sum(np.abs(dvec)**2)/len(ks)
+    assert min(ps, pt, *d2) > 1e-3 # every part is there
+    assert abs(orderparameter.singlet(h)-ps) < 1e-10
+    assert abs(orderparameter.triplet(h)-pt) < 1e-10
+    assert np.allclose(h.get_average_dvector(), d2, atol=1e-10)
+    n = h.intra.shape[0]
+    for (mode, p) in [("singlet", ps), ("triplet", pt), ("all", ps+pt)]:
+        got = np.real(h.extract("absolute_delta", mode=mode))
+        assert abs(got**2-p/n) < 1e-10

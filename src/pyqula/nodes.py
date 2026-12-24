@@ -2,12 +2,14 @@
 from __future__ import print_function
 import numpy as np
 import scipy.linalg as lg
+from .check import require_hermitian
 
 
 
 def degenerate_points(h,n=0):
     """Return the points in the Brillouin zone that have a node
     in the bandstructure"""
+    require_hermitian(h,"the search of a degenerate point")
     from scipy.optimize import differential_evolution
     bounds = [(0.,1.) for i in range(h.dimensionality)]
     hk_gen = h.get_hk_gen() # generator

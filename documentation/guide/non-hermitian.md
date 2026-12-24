@@ -15,9 +15,12 @@ quasiparticles with a finite lifetime.
 
 A non-Hermitian Hamiltonian is generated with `non_hermitian=True` in
 `g.get_hamiltonian()`. The model is then built as usual; for example, gain
-and loss are added with `h.add_onsite()` and a complex function. Let us take
-a chain of twenty sites with a purely imaginary modulation of the onsite
-energy,
+and loss are added with `h.add_onsite()` and a complex function. Without
+`non_hermitian=True`, a term that is not Hermitian raises a `ValueError`: a
+complex onsite energy, a complex strength of a spin-orbit coupling, or a
+non-reciprocal hopping. The sum of a Hermitian and a non-Hermitian Hamiltonian
+is non-Hermitian. Let us take a chain of twenty sites with a purely imaginary
+modulation of the onsite energy,
 
 $$
 H = -\sum_n \left(c^\dagger_n c_{n+1} + h.c.\right)
@@ -244,7 +247,7 @@ This works with exact diagonalization, for a Hamiltonian without
 superconductivity. The kernel polynomial method, `use_jax=True` and
 `integration="qtci"` assume a real spectrum, and raise a
 `NotImplementedError`. In the same way, `h.get_dos()` accepts only
-`mode="ED"`. `h.get_ldos()` only works with its default mode, so do not pass
+`mode="ED"`, with the default `integration="grid"`. `h.get_ldos()` only works with its default mode, so do not pass
 another one. For the Chern number use `h.get_chern(mode="Green")`.
 
 These quantities are only for a Hermitian Hamiltonian, and raise a
@@ -254,8 +257,12 @@ nonlinear conductivities, the response functions `h.get_chi()` and
 RPA responses built on them (see
 [Spin and charge response in the RPA](spin-response.md)), the excitons and the
 magnons, the static polarizability `h.get_polarizability()` that screens an
-interaction, the entanglement, the Berry phase, the Wannier centers and the
-quantum geometric tensor. Their formulas use one set of orthogonal
+interaction, the entanglement, the Berry phase, the Wannier centers, the
+quantum geometric tensor, the spin, mirror and Bott indices, the symmetry
+eigenvalues, the orbital magnetization, the superfluid weight and the BKT
+temperature, the current of the occupied states, the spin splitting, the
+composite fermions and `h.get_multildos()`. For the last one, call
+`h.get_ldos()` at each energy. Their formulas use one set of orthogonal
 eigenstates and real energies. Any other quantity uses the Hermitian formula,
 which may or may not have a meaning for a complex spectrum, so check before
 you use it.

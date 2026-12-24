@@ -1058,8 +1058,9 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
     already has mu_eff == mu by construction.
 
     Returns (x, final_mu, ite, converged, dm, es, occ, residual), residual
-    being max|F(x)-x| at the returned x, F with callback_mf in it when
-    there is one. callback_mf (applied
+    being the error F(x)-x at the returned x, F with callback_mf in it when
+    there is one, in the norm the solver holds to maxerror: the L2 norm for
+    "broyden_mixing" and the largest entry for the others. callback_mf (applied
     on concrete numpy arrays each iteration) is only possible for
     solver="fixed_point"; every other solver needs x to stay a jax value
     throughout, and raises NotImplementedError when given one. kick_steps
@@ -1094,7 +1095,8 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
     final_mu = float(final_mu)
     if callback_mf is not None: # the field the loop compares x with
         xfinal = _apply_callback(callback_mf, xfinal, dirs, n)
-    residual = float(jnp.max(jnp.abs(xfinal - x))) # reached SCF error
+    if name=="broyden_mixing": residual = float(jnp.linalg.norm(xfinal - x))
+    else: residual = float(jnp.max(jnp.abs(xfinal - x))) # reached SCF error
     if converged is None:
         # scf.converged still means the same thing here as for every other
         # solver -- the actual SCF residual, not L-BFGS-B's own gradient-norm
@@ -1133,7 +1135,7 @@ def _projected_step(step_jit, v, dirs, n, project_dm, compute_dd,
 def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
         filling=None, T=None, mix=None, tol=1e-5, maxiter=2000,
         solver="newton", compute_dd=True, compute_cross=True,
-        add_dagger=True, verbose=0, callback_mf=None,
+        add_dagger=True, verbose=0, callback_mf=None, load_mf=False,
         gmres_tol=1e-6, gmres_restart=20, kick_steps=60, project_dm=None,
         **kwargs):
     """JAX-differentiable analogue of densitydensity.generic_densitydensity.
@@ -1149,7 +1151,9 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     generic machinery used here). solver="broyden_mixing" is a black-box
     mixing scheme (regularized, limited-memory multisecant Broyden mixing,
     arXiv:0801.3098) rather than a root-finder/gradient method -- see
-    broydenmixing.py's module docstring. project_dm is the projection
+    broydenmixing.py's module docstring. load_mf=True starts from an
+    MF.pkl in the working directory, written by the numpy loop, when no mf
+    is given and its shape fits. project_dm is the projection
     of the density matrix of the constraints, see _projected_step; it
     comes with a callback_mf, so only solver="fixed_point" takes it."""
     # the end of the use_jax=True call chain: a keyword nothing consumed
@@ -1184,6 +1188,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set below at a held filling
+    h1.simplex_filling = None # no simplex weights here
     h1.holds_filling = None # set below too
     h1.integration = "ed" # the sum over the uniform k-mesh
     hop0 = hamiltonian2dict(h1)  # numpy dict, bare hoppings
@@ -1193,6 +1198,9 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
         dirs = [(0, 0, 0)] + dirs
     dirs_all = sorted(set(hop0.keys()) | set(dirs))
     ks = jnp.asarray(np.array(h1.geometry.get_kmesh(nk=nk)), dtype=jnp.float64)
+    if mf is None and load_mf: # MF.pkl, if it fits
+        from .densitydensity import load_cached_mf
+        mf = load_cached_mf(h1)
     if mf is None:
         rng = np.random.default_rng()
         mf0 = dict()

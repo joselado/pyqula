@@ -2,6 +2,7 @@ import numpy as np
 from .. import klist
 from ..htk.eigenvectors import peigh_bloch
 from ..htk.matrixcomponent import full2profile
+from ..check import require_hermitian
 
 
 def real_space_ldos(h,energies,delta=0.05,nk=2):
@@ -22,6 +23,7 @@ def real_space_ldos(h,energies,delta=0.05,nk=2):
 
     Returns (r,ldos_r): r is the (nsites,3) array of real-space
     positions, ldos_r is (len(energies),nsites)."""
+    require_hermitian(h,"the map of the LDOS around impurities")
     from .tmatrix import electron_weights
     w = electron_weights(h) # one per component, 0 on the holes
     hkgen = h.get_hk_gen()

@@ -1,6 +1,7 @@
 import numpy as np
 
-def boundary_embedding_gf(EB,selfenergy=1.,energy=0.,delta=1e-4,**kwargs):
+def boundary_embedding_gf(EB,selfenergy=1.,energy=0.,delta=1e-4,
+        nsuper=1,nk=None):
     """Green's function of EB.H with a selfenergy at the boundaries of
     the system, -1j*selfenergy on the edge sites.
 
@@ -13,10 +14,13 @@ def boundary_embedding_gf(EB,selfenergy=1.,energy=0.,delta=1e-4,**kwargs):
     A callable selfenergy that names delta is called as
     selfenergy(z, delta=delta) and has to return its value at z + i delta.
     Any other callable is called as selfenergy(z + i delta), the same
-    contract as embeddingtk.embedded.object2selfenergy (boundary_selfenergy)."""
+    contract as embeddingtk.embedded.object2selfenergy (boundary_selfenergy).
+
+    nsuper and nk belong to the embedding in a crystal and are not read:
+    the system is finite."""
     if delta<0.: # advanced branch, the continuation below the real axis
         gv = boundary_embedding_gf(EB,selfenergy=selfenergy,
-                energy=np.conjugate(energy),delta=-delta,**kwargs)
+                energy=np.conjugate(energy),delta=-delta)
         return np.conjugate(gv).T
     SE = boundary_selfenergy_matrix(EB,selfenergy,energy,delta)
     from .. import algebra

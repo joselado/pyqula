@@ -59,3 +59,28 @@ def test_fermi_current_is_switched_on_by_breaking_particle_hole_symmetry(
     assert abs(np.sum(j)) < 1e-10            # still exact by periodicity
     assert np.max(np.abs(j)) > 1e-3          # now nonzero
     assert abs(np.sum(j*np.sign(y))) > 1e-2  # and edge-antisymmetric
+
+
+def test_the_current_of_a_sparse_supercell(tmp_path, monkeypatch):
+    """The supercell is stored sparse. Its current on the two copies of a
+    site adds up to twice the one of the unit cell, since the velocity is in
+    units of the cell and the mesh folds onto the one of the unit cell. The
+    sites alone are not compared, the current of a bond inside a cell is not
+    in the velocity. The complex second-neighbor hoppings give a current on
+    each site"""
+    monkeypatch.chdir(tmp_path)
+    h = geometry.bichain().get_hamiltonian(has_spin=False)
+    h.add_onsite(lambda r: 0.3*np.sign(r[0]))
+    p = 0.3*np.exp(0.7j)
+    m = h.get_multihopping().get_dict()
+    m[(1, 0, 0)] = m[(1, 0, 0)] + np.diag([p, p/2.])
+    m[(-1, 0, 0)] = m[(-1, 0, 0)] + np.diag([p, p/2.]).conj()
+    from pyqula.multihopping import MultiHopping
+    h.set_multihopping(MultiHopping(m))
+    hs = h.get_supercell(2)
+    hs.turn_sparse()
+    fun = lambda e: (1. + 0.3*e)/(1. + np.exp((e + 0.5)/0.2))
+    j = current.weighted_current(h, nk=20, fun=fun)
+    js = current.weighted_current(hs, nk=10, fun=fun)
+    assert np.max(np.abs(j)) > 1e-3
+    assert np.allclose(js.reshape((2, 2)).sum(axis=0), 2.*j, atol=1e-10)

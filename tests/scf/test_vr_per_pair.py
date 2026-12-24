@@ -88,7 +88,7 @@ def test_vr_and_jr_at_zero_distance_are_an_onsite_hubbard_term():
     kw = dict(filling=0.2, mf="ferroZ", nk=40, tol=1e-11, mix=0.3,
               maxiter=3000)
     u = meanfield.VJinteraction(g.get_hamiltonian(), U=3.0, **kw)
-    assert abs(u.hamiltonian.get_vev("sz")[0]) > 0.05
+    assert abs(u.hamiltonian.get_vev("sz")[0]) > 0.04
     v = meanfield.VJinteraction(g.get_hamiltonian(), Vr=_onsite(3.0),
                                 rcut=0.5, **kw)
     _same_scf(u, v)

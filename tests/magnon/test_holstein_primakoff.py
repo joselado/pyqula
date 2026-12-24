@@ -24,27 +24,29 @@ def shells(ds,js):
     return f
 
 
-CASES = [("square",[1.,np.sqrt(2.),2.],[1.,0.3,-0.1],1.5)]
+CASES = [("square_lattice",[1.,np.sqrt(2.),2.],[1.,0.3,-0.1],1.5),
+         ("cubic_lattice",[1.,np.sqrt(2.),2.],[1.,0.3,-0.1],1.5)]
 
 
 @pytest.mark.parametrize("name,ds,js,S",CASES)
 def test_the_magnon_dispersion_has_every_coupling(name,ds,js,S):
-    g = getattr(geometry,{"chain":"chain","square":"square_lattice"}[name])()
+    g = getattr(geometry,name)()
     sm = spinwaves.SpinModel(g)
     sm.spins = S*np.ones(len(g.r))
     sm.hp_heisenberg(fun=shells(ds,js))
     hk = sm.hamiltonian.get_hk_gen()
     fun = shells(ds,js)
-    cells = [np.array([i,j,0]) for i in range(-4,5) for j in range(-4,5)]
-    if g.dimensionality==1: cells = [c for c in cells if c[1]==0]
+    A = np.array([g.a1,g.a2,g.a3])
+    n3 = 3 if g.dimensionality==3 else 0
+    cells = [np.array([i,j,l]) for i in range(-3,4) for j in range(-3,4)
+            for l in range(-n3,n3+1)]
     def exact(k):
         out = 0.
         for c in cells:
-            d = c[0]*np.array(g.a1) + c[1]*np.array(g.a2)
-            out += S*fun(np.zeros(3),d)*(1.-np.cos(2.*np.pi*np.dot(k,c)))
+            out += S*fun(np.zeros(3),c@A)*(1.-np.cos(2.*np.pi*np.dot(k,c)))
         return out
-    for k in [np.zeros(3),np.array([0.13,0.29,0.]),np.array([0.41,0.07,0.])]:
-        if g.dimensionality==1: k = np.array([k[0],0.,0.])
+    for k in [np.zeros(3),np.array([0.13,0.29,0.]),np.array([0.41,0.07,0.22])]:
+        if g.dimensionality==2: k[2] = 0.
         e = np.linalg.eigvalsh(np.array(hk(k)))[0]
         assert abs(e-exact(k))<1e-10
     # and the SzSz onsite term of a site is the sum of its couplings, each
@@ -52,8 +54,7 @@ def test_the_magnon_dispersion_has_every_coupling(name,ds,js,S):
     sm = spinwaves.SpinModel(g)
     sm.spins = S*np.ones(len(g.r))
     ons = np.array(sm.szsz(fun=shells(ds,js)))
-    total = sum(fun(np.zeros(3),c[0]*np.array(g.a1)+c[1]*np.array(g.a2))
-            for c in cells if np.any(c!=0))
+    total = sum(fun(np.zeros(3),c@A) for c in cells if np.any(c!=0))
     assert abs(ons[0,0]-S*total)<1e-10
 
 
@@ -85,3 +86,32 @@ def test_magnon_bandwidth_of_the_chain_is_4JS():
     e0,e1 = [np.linalg.eigvalsh(np.array(hk([k,0.,0.])))[0] for k in [0.,0.5]]
     assert abs(e0) < 1e-12
     assert abs(e1-e0-4.*S) < 1e-12
+
+
+@pytest.mark.parametrize("lattice",["chain","cubic_lattice"])
+def test_exchange_anisotropy_between_cells(lattice):
+    """A first-neighbor ferromagnet with J S_i.S_j + K_d S^z_i S^z_j, K_d
+    different along z, and two unequal spins alternating along x, against
+    the matrix written by hand,
+    H_ij(k) = delta_ij sum_l (J+K_il) S_l - sqrt(S_i S_j) J sum_R e^{ikR}"""
+    g = getattr(geometry,lattice)().get_supercell(
+            2 if lattice=="chain" else [2,1,1])
+    J,Kx,Kz,(S0,S1) = 0.7,0.3,0.45,(1.,2.5)
+    def aniso(r1,r2):
+        d = np.abs(np.array(r1)-np.array(r2))
+        return nearest(r1,r2)*(Kz if d[2]>0.5 else Kx)
+    sm = spinwaves.SpinModel(g)
+    sm.spins = np.array([S0,S1])
+    sm.hp_heisenberg(fun=lambda r1,r2: J*nearest(r1,r2),k=aniso)
+    hk = sm.hamiltonian.get_hk_gen()
+    for k in [np.zeros(3),np.array([0.13,0.29,0.37])]:
+        ons = [2*(J+Kx)*S1,2*(J+Kx)*S0] # the two neighbors along x
+        if lattice=="cubic_lattice": # four neighbors with the same spin
+            c = np.cos(2.*np.pi*k)
+            ons = [o + 2*(J+Kx)*S + 2*(J+Kz)*S - 2*J*S*(c[1]+c[2])
+                    for (o,S) in zip(ons,(S0,S1))]
+        else: k = np.array([k[0],0.,0.])
+        off = np.sqrt(S0*S1)*J*2.*np.cos(np.pi*k[0]) # both ways to cross
+        exact = np.linalg.eigvalsh(np.array([[ons[0],-off],[-off,ons[1]]]))
+        e = np.linalg.eigvalsh(np.array(hk(k)))
+        assert np.max(np.abs(e-exact))<1e-10

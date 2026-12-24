@@ -55,6 +55,7 @@ import numpy as np
 
 from .. import parallel
 from .. import keywords
+from ..geometrytk.images import image_shifts
 from ..topologytk import plaquette
 from ..topologytk import thermalhall
 from . import topology
@@ -87,8 +88,8 @@ def _check_convention(convention):
 def orbital_positions(h):
     """The reduced coordinates (x1, x2) of every orbital of h, a spinful
     orbital at the position of its site"""
-    from ..spinwavestk.lsw import fractional_positions
-    x = fractional_positions(h.geometry)
+    from ..spinwavestk.lsw import reduced_positions
+    x = reduced_positions(h.geometry)[:, 0:2]
     if h.has_spin: x = np.repeat(x, 2, axis=0)
     if x.shape[0] != h.intra.shape[0]:
         raise ValueError("the orbitals of h (%d) are not one per site, or "
@@ -102,7 +103,7 @@ class PairCells():
     relative cell rho of the electron and the hole, and the positions of
     the components (rho, a, b) in a convention (module docstring).
 
-    rho is defined modulo the nk x nk torus of the k-mesh, and the image
+    rho is defined modulo the n1 x n2 torus of the k-mesh, and the image
     taken for each component is the one with the shortest separation of
     the electron and the hole, |rho + x_a - x_b| in cartesian coordinates.
     So the image depends on the physical separation only, and not on which
@@ -112,42 +113,36 @@ class PairCells():
     the image of the shortest separation removes)."""
     def __init__(self, pb, x, g):
         ks = np.array(pb.kpoints, dtype=np.float64)[:, 0:2]
-        nk = int(round(np.sqrt(len(ks))))
-        if nk*nk != len(ks):
-            raise ValueError("the relative cell of a pair needs an nk x nk "
-                "mesh of k, got %d points"%len(ks))
-        r = np.arange(nk)
-        self.rho = np.array([[i, j] for i in r for j in r], dtype=np.float64)
-        F = np.exp(2j*np.pi*(self.rho@ks.T))/nk # (N_rho, N_k)
-        if np.max(np.abs(F@np.conj(F).T - np.identity(nk*nk))) > 1e-10:
+        nks = [len(np.unique(np.round(ks[:, i], 10))) for i in range(2)]
+        N = nks[0]*nks[1]
+        self.rho = np.array([[i, j] for i in range(nks[0])
+                for j in range(nks[1])], dtype=np.float64)
+        F = np.exp(2j*np.pi*(self.rho@ks.T))/np.sqrt(N) # (N_rho, N_k)
+        if len(ks) != N or \
+                np.max(np.abs(F@np.conj(F).T - np.identity(N))) > 1e-10:
             raise ValueError("the k-points of the pair basis are not a "
-                "regular nk x nk mesh, so the relative cell is not defined")
+                "regular n1 x n2 mesh, so the relative cell is not defined")
         self.F = F # the same for every image, since k is on the mesh
-        self.nk = nk
         self.norb = x.shape[0]
         self.x = x
         # the image of rho of shortest separation, per component
         A = np.array([g.a1[0:2], g.a2[0:2]], dtype=np.float64).T
         d0 = (self.rho[:, None, None, :] + x[None, :, None, :]
               - x[None, None, :, :]) # (N, norb, norb, 2) reduced
-        best = np.full(d0.shape[0:3], np.inf)
-        img = np.zeros(d0.shape)
-        for n1 in range(-2, 2):
-            for n2 in range(-2, 2):
-                n = nk*np.array([n1, n2], dtype=np.float64)
-                dist = np.linalg.norm((d0 + n)@A.T, axis=3)
-                take = dist < best - 1e-9
-                best = np.where(take, dist, best)
-                img = np.where(take[..., None], self.rho[:, None, None, :]
-                               + n, img)
-        self.image = img # (N, norb, norb, 2), the rho of each component
+        n = np.array(nks)*image_shifts(d0@A.T, np.array(nks)[:, None]*A.T)
+        dist = np.linalg.norm((d0 + n)@A.T, axis=-1) # (ncand, N, norb, norb)
+        best = np.min(dist, axis=0)
+        first = np.argmax(dist < best + 1e-9, axis=0) # of the equal ones
+        n = np.take_along_axis(n, first[None, ..., None], axis=0)[0]
+        # (N, norb, norb, 2), the rho of each component
+        self.image = self.rho[:, None, None, :] + n
         # the edge of the window: the separations within one bond length
         # of the largest one
         lmin = min(np.linalg.norm(A[:, 0]), np.linalg.norm(A[:, 1]))
         self.edge = (best > np.max(best) - lmin).reshape(-1)
     def transform(self, states):
         """The lifted states (n, 2 N norb^2) in the basis (rho, a, b)"""
-        n, N, no = states.shape[0], self.nk**2, self.norb
+        n, N, no = states.shape[0], len(self.rho), self.norb
         s = states.reshape(n, 2, N, no*no)
         return np.einsum("rk,ibkm->ibrm", self.F, s).reshape(n, -1)
     def positions(self, alpha):

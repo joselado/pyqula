@@ -1,4 +1,7 @@
-"""The two functions of energy of the perturbative tunneling spectrum of
+"""The functions of energy of a tunneling spectrum at a finite temperature.
+
+thermal_lorentzian is a level of finite width seen through the Fermi window
+of the tip. The others are the two of the perturbative spectrum of
 Ternes, New J. Phys. 17, 063016 (2015), arXiv:1505.04430: the thermally
 broadened step Theta and the thermally broadened Kondo logarithm F, here
 as kernels on a uniform energy grid.
@@ -25,6 +28,7 @@ convolved with dTheta/de, the reading of eq. 22 of the paper that
 reproduces its figures (the dmrgpy package of the same author documents
 that reading and its checks; the numbers here agree with it)."""
 import numpy as np
+from numba import jit, vectorize
 
 
 def _sinh_minus_x(x):
@@ -111,3 +115,50 @@ def log_kernel(K, de, T, omega0, Gamma0):
     k0 = (_log_antiderivative(y + de/2., omega0, Gamma0)
           - _log_antiderivative(y - de/2., omega0, Gamma0))/de
     return _broaden(k0, K, de, T)
+
+
+@jit(nopython=True, cache=True)
+def _trigamma(x, y):
+    """psi'(x + i y) for x > 0: the recurrence psi'(z) = psi'(z+1) + 1/z^2
+    up to |z| >= 8, and the asymptotic series there"""
+    (re, im) = (0.0, 0.0)
+    while x*x + y*y < 64.0: # in real numbers, a complex division is slow
+        r = 1.0/(x*x + y*y)
+        (u, v) = (x*r, -y*r) # 1/z
+        re += u*u - v*v
+        im += 2*u*v
+        x += 1.0
+    r = 1.0/(x*x + y*y)
+    w = complex(x*r, -y*r) # 1/z
+    w2 = w*w
+    return complex(re, im) + w + w2/2. + w*w2*(1./6. - w2*(1./30. - w2*(
+            1./42. - w2*(1./30. - w2*(5./66. - w2*(691./2730.))))))
+
+
+@vectorize(nopython=True, cache=True)
+def trigamma(z):
+    """psi'(z) for complex z with Re z > 0"""
+    return _trigamma(z.real, z.imag)
+
+
+@jit(nopython=True, cache=True)
+def _thermal_lorentzian(x, delta, T):
+    """thermal_lorentzian of a flat array, at T > 0"""
+    out = np.empty(len(x))
+    s = 1.0/(2*np.pi*T)
+    for i in range(len(x)):
+        out[i] = _trigamma(0.5 + delta*s, x[i]*s).real*s/np.pi
+    return out
+
+
+def thermal_lorentzian(x, delta, T):
+    """Lorentzian of width delta and unit area at the energies x, averaged
+    over the Fermi window -df/dw of a temperature T,
+
+        int dw (-df/dw)(w - x) (delta/pi)/(w^2 + delta^2)
+            = Re psi'(1/2 + (delta + i x)/(2 pi T)) / (2 pi^2 T),
+
+    the sum of the residues at the poles of the Fermi function"""
+    x = np.asarray(x, dtype=np.float64)
+    if T == 0.: return (delta/np.pi)/(x**2 + delta**2)
+    return _thermal_lorentzian(x.ravel(), delta, T).reshape(x.shape)

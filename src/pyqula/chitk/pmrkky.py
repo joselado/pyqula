@@ -1,6 +1,5 @@
 
 from __future__ import print_function
-from ..algebratk.lapackeigh import lapack_eigh
 import numpy as np
 from .. import algebra
 from ..check import require_hermitian
@@ -87,32 +86,6 @@ def rkky_atom(hin,delta=0.001,i=None,filling=0.5):
 
 
 
-def rkky0d(h,check=False):
-  """Calculate RKKY interaction for a 0d system"""
-  if h.dimensionality != 0: # only for 0d
-    raise ValueError("rkky0d is only for 0d Hamiltonians")
-  if h.has_spin: # only for spinless
-    raise ValueError("rkky0d is only for spinless Hamiltonians, the exchange "
-            "field is added by the routine itself")
-  if h.has_eh: # only for electrons
-    raise NotImplementedError("rkky0d is not implemented for Hamiltonians "
-            "with the electron-hole (Nambu) degree of freedom")
-  m = [] #empty matrix
-  for i in range(h.intra.shape[0]): # loop over sites
-    row = rkky_atom_v1(h,i=i)
-    m.append(row)
-  m = np.array(m)
-  diff = np.sum(np.abs(m - np.transpose(m)))
-  if check: # check that it is symmetric
-    if diff>0.01:
-      raise ValueError("the RKKY matrix came out non-symmetric")
-    print("RKKY matrix is symmetric")
-  m = (m + np.transpose(m))/2.0  # symmetrize
-  return m # return correlation matrix
-
-
-
-
 def rkky_atom_v1(hin,delta=0.001,i=None,filling=0.5):  
   if hin.dimensionality != 0: # only for 0d
     raise ValueError("rkky_atom_v1 is only for 0d Hamiltonians")
@@ -152,37 +125,4 @@ def rkky_atom_v1(hin,delta=0.001,i=None,filling=0.5):
       mag -= ddn.real # magnetization
   return mag/delta # return row of correlation matrix
 
-
-
-def write_rkky(h,output_file="RKKY.OUT",write_all=True,check=False):
-  """ Writes in file the RKKY interaction"""
-  m = rkky0d(h,check=check) # get the matrix
-  evals,evecs = lapack_eigh(m) # eigenvalues and eigenvectors
-  evecs = np.transpose(evecs) # transpose eigenvectors
-#  den = (evecs[-1]*np.conjugate(evecs[-1])).real
-  den = evecs[-1].real
-  ns = h.intra.shape[0] # number of sites
-  fo = open(output_file,"w") # open file
-  for i in range(ns):
-    fo.write(str(h.geometry.x[i])+"  ")
-    fo.write(str(h.geometry.y[i])+"  ")
-    fo.write(str(den[i])+"\n")
-  fo.close()
-  if write_all:
-    for j in range(len(evals)):
-      name = "EIGEN_RKKY_"+str(len(evals)-j-1)+"_value_"+str(evals[j])+".OUT" # name of the file
-      fo = open(name,"w")
-      den = evecs[j].real
-      for i in range(ns): # loop over atoms
-        fo.write(str(h.geometry.x[i])+"  ")
-        fo.write(str(h.geometry.y[i])+"  ")
-        fo.write(str(den[i])+"\n")
-      fo.close()
-  # now write eigenvalues of RKKY
-  fo = open("EIGENVALUES_RKKY.OUT","w")
-  for i in range(len(evals)):
-    fo.write(str(i)+"  ")
-    fo.write(str(evals[i])+"\n")
-  fo.close()
-  return den
 

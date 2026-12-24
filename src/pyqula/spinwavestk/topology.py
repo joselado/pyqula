@@ -96,6 +96,7 @@ def magnon_chern(swh, bands=(0,), nq=plaquette.NQ, shift=(0., 0.), tol=1e-6,
     of the mesh, or a link overlap below tol, raises; full_output=True
     returns the plaquette.ModeChern record (bound is None, since a spin
     wave has no continuum)."""
+    plaquette.require_2d(swh.geometry, "a magnon band")
     bands = plaquette.check_bands(bands)
     if bands[-1] >= swh.n:
         raise ValueError("bands %s asks for the band %d, but this spin model "

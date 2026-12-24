@@ -154,16 +154,34 @@ $2.016t$ below a triplet at $2.058t$. With only an onsite term,
 `density_interaction(h2,U=1.0)` at `nk=6`, the singlet is above the triplet,
 at $2.917t$ against $2.704t$.
 
-The kernel takes a density-density interaction. An exchange
-$J\,\vec S_i\cdot\vec S_j$ is not of this form: only its $z$ part is, and
-the $x$ and $y$ parts flip the spins. So `V=None` is refused for a mean
-field with `J1`, `J2` or `J3`, and for one with `J1x` or `J1y`. With only
-the $z$ part, the energies would depend on the direction of the
-magnetization, and the Goldstone mode would be lost. For such a mean field
-use `h.get_magnon_energies(channel="all")`, which has the full exchange (see
-[Magnons](magnons.md)), or give another interaction with `V=`. The free
-electron-hole pairs, `kernel="none"`, contain no interaction, so they are
-computed for any mean field with a gap.
+The mean field can also have an exchange
+$J\,\vec S_i\cdot\vec S_j$ between the spins, from `J1`, `J2` or `J3`
+(see [Exchange interactions](exchange.md)). Its $z$ part is a
+density-density interaction between spin-orbitals, and its $x$ and $y$ parts
+flip the spins. With `V=None` the kernel contains the three parts. So with
+`kernel="full"` and without spin-orbit coupling, the energies do not depend
+on the direction of the magnetization. In a magnetic state the magnons and
+the excitons come out together (see [Magnons](magnons.md)).
+
+With `kernel="full"` and without spin-orbit coupling, a magnetic state has its
+Goldstone mode, a magnon, at zero energy for $\mathbf Q=0$. In an
+antiferromagnet this needs the full equation, `tda=False`, which is the
+default. There the zero mode mixes the absorption and the emission pairs, and
+`tda=True` drops the emission pairs. For the honeycomb lattice with `U=5`,
+`J1=0.4` and `nk=4` the mode is at zero with `tda=False`,
+and at $1.26t$ with `tda=True`. So use `tda=False` for the magnons of an
+antiferromagnet, which leaves out the solvers for
+[Large k-meshes](#large-k-meshes). In a fully polarized ferromagnet the mode
+stays at zero also with `tda=True`.
+
+With `tda=False` only the positive energies are returned, so by rounding a
+mode at zero can be missing from the list. `h.get_goldstone_residual()` checks
+the zero mode directly.
+
+With an exchange in the mean field, `screening=` and `solver="qtt"` are
+refused, since they take only a density-density interaction, which you can
+give with `V=`. A matrix given with `V=` is always a density-density
+interaction.
 
 The reference state must have a gap: a metal has no well-defined
 electron-hole pairs, and it is refused. Nambu (BdG) Hamiltonians are refused

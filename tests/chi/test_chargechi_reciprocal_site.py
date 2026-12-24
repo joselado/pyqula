@@ -21,3 +21,18 @@ def test_reciprocal_charge_chi_uses_its_reference_site(i):
     assert np.max(np.abs(expected - np.abs(np.fft.fft(row0, axis=0)).T)) > 1e-3
     freq, es2, out = chi.chargechi_reciprocal(h, i=i, es=es, write=False)
     assert np.max(np.abs(out - expected)) < 1e-12
+
+
+def test_an_index_past_the_last_site_is_refused():
+    """A response of an orbital or a site that is not in the system does not
+    exist, so an index past the last one raises"""
+    g = geometry.chain().get_supercell(6)
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=False)
+    es = np.array([0.3])
+    for f in (lambda: chi.chargechi(h, i=6, j=0, es=es),
+              lambda: chi.chargechi(h, i=0, j=6, es=es),
+              lambda: chi.chargechi_row(h, i=6, es=es),
+              lambda: chi.static_charge_correlator(h, i=0, j=6)):
+        with pytest.raises(ValueError):
+            f()

@@ -117,13 +117,19 @@ class Embedding():
         return get_ldos(self,**kwargs)
     def ldos(self,**kwargs): 
         return self.get_ldos(**kwargs)
-    def get_dos(self,**kwargs):
+    def get_dos(self,energies=None,**kwargs):
+        """The DOS of the embedded cell at one energy, a number, or with
+        energies=, as h.get_dos takes them, the pair (energies,dos)"""
+        if energies is not None: return self.multidos(es=energies,**kwargs)
         (x,y,d) = self.get_ldos(**kwargs)
         return np.sum(d) # sum the DOS
     def dos(self,**kwargs): 
         return self.get_dos(**kwargs)
     def multidos(self,es=np.linspace(-1.0,1.0,30),
-                   energies=None,**kwargs):
+                   energies=None,write=None,**kwargs):
+        """The DOS of the embedded cell at many energies, given as es or as
+        energies, the pair (energies,dos). It writes no file, write is
+        accepted as in the other methods"""
         if energies is not None: es = energies # overwrite
         from .embeddingtk.ldos import ldos_sweep
         (x,y,ldos) = ldos_sweep(self,es,**kwargs) # the sweep of get_ldos
@@ -586,7 +592,7 @@ def resolve_nk(self,nk,energy=0.,delta=1e-2):
 
 
 def get_gf_exact(self,energy=0.0,delta=1e-2,
-        nsuper=1,nk=None,**kwargs):
+        nsuper=1,nk=None):
     """Return the Green's function of the defective cell, or of the
     supercell of nsuper cells around it.
 
@@ -602,7 +608,7 @@ def get_gf_exact(self,energy=0.0,delta=1e-2,
     return _dyson(ms,selfe,energy,delta)
 
 
-def get_gf_exact_batch(self,energies,delta=1e-2,nsuper=1,nk=None,**kwargs):
+def get_gf_exact_batch(self,energies,delta=1e-2,nsuper=1,nk=None):
     """get_gf_exact at every energy of energies, as a list of matrices.
     The bulk selfenergies of the whole sweep come from one call of
     green.supercell_selfenergy_batch, so that with gf_mode="triangle"

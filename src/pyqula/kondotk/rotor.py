@@ -29,72 +29,107 @@ LMAX_CAP = 2048 # the largest lmax, a basis of 4097 angular momenta
 
 
 class RotorState():
-    """The thermal state of one rotor: .energies and .vectors (columns, in
-    the basis of .ls), .weights (Boltzmann), .X = <e^{-i theta}>,
-    .L = <L>, .free_energy = -T ln Tr exp(-H/T), .chi = d<L>/dh, the
-    static response of the charge to the multiplier, which is negative,
-    and .raise_elements[n, m] = <n|e^{i theta}|m> between eigenstates."""
+    """The thermal states of a set of rotors, one per entry of the leading
+    index of every array: .L = <L>, .X = <e^{-i theta}>, .free_energy =
+    -T ln Tr exp(-H/T) and .chi = d<L>/dh, the static response of the
+    charge to the multiplier, which is negative. For one rotor (rotor_state)
+    they are numbers, and it also has .energies, .weights (Boltzmann) and
+    .raise_elements[n, m] = <n|e^{i theta}|m> between eigenstates."""
     pass
 
 
-def rotor_matrix(U, h, A, lmax, l0=0):
-    """The matrix of H_theta in the basis l = l0-lmax..l0+lmax, without the
-    constant (U/2) l0^2 + h l0, so that the diagonal is
-    (U/2)(l-l0)^2 + (U l0 + h)(l-l0) and stays of order U at any h"""
+def _rotor_batch(U, h, A, T, lmax):
+    """The thermal states of rotors with one basis size lmax: the values
+    (L, X, free_energy, chi) of each, the pieces of the spectrum that
+    rotor_state keeps and the weight on the ends of the basis. The basis of
+    each rotor is centered at its l0, the l closest to -h/U, the minimum of
+    (U/2) l^2 + h l, and H is written without the constant
+    (U/2) l0^2 + h l0, so that its diagonal (U/2)(l-l0)^2 + (U l0 + h)(l-l0)
+    stays of order U at any h"""
+    l0 = np.round(-h/U)
     dl = np.arange(-lmax, lmax+1)
-    lower = np.eye(len(dl), k=1) # e^{-i theta}: <l-1|e^{-i theta}|l> = 1
-    H = np.diag(0.5*U*dl**2 + (U*l0 + h)*dl).astype(np.complex128)
-    H += A*lower + np.conjugate(A)*lower.T
-    return l0 + dl, H, lower
+    i = np.arange(len(dl))
+    H = np.zeros((len(U), len(dl), len(dl)), dtype=np.complex128)
+    H[:, i, i] = 0.5*U[:, None]*dl**2 + (U*l0 + h)[:, None]*dl
+    H[:, i[:-1], i[1:]] = A[:, None] # <l-1|e^{-i theta}|l> = 1
+    H[:, i[1:], i[:-1]] = np.conjugate(A)[:, None]
+    es, vs = np.linalg.eigh(H)
+    w = np.exp(-(es - es[:, :1])/T) # the largest one is 1
+    Z = np.sum(w, axis=1)
+    p = w/Z[:, None] # Boltzmann weights
+    edge = np.sum(p*(np.abs(vs[:, 0])**2 + np.abs(vs[:, -1])**2), axis=1)
+    vh = np.conjugate(np.swapaxes(vs, 1, 2))
+    low = vh[:, :, :-1]@vs[:, 1:] # <n|e^{-i theta}|m>
+    X = np.sum(p*np.einsum("rnn->rn", low), axis=1)
+    # L - l0, which has the same response as L and no large numbers
+    Lm = vh@(dl[None, :, None]*vs)
+    dL = np.sum(p*np.einsum("rnn->rn", Lm).real, axis=1)
+    # d<L>/dh = sum_ab |L_ab|^2 (p_a - p_b)/(E_a - E_b) + <L>^2/T, with
+    # -p_a/T for a = b and for levels degenerate on the scale of T
+    de = es[:, :, None] - es[:, None, :]
+    same = np.abs(de) < 1e-9*max(T, 1e-300)
+    K = np.repeat(-p[:, :, None]/T, len(dl), axis=2)
+    np.divide(p[:, :, None] - p[:, None, :], de, out=K, where=~same)
+    chi = np.sum(np.abs(Lm)**2*K, axis=(1, 2)) + dL**2/T
+    F = 0.5*U*l0**2 + h*l0 + es[:, 0] - T*np.log(Z)
+    return (l0 + dL, X, F, chi), (es, p, low), edge
 
 
-def rotor_state(U, h, A, T):
-    """The thermal state of the rotor (U/2) L^2 + h L + A e^{-i theta} + h.c.
-    at the temperature T > 0, in a basis large enough that the result does
-    not depend on its size (see the module docstring). The basis is
-    centered at the l closest to -h/U, the minimum of (U/2) l^2 + h l."""
-    from scipy.special import logsumexp
-    if not U > 0.0:
+def _solve_rotors(U, h, A, T):
+    """Yield (indices, values, spectrum) of the groups of rotors with the
+    same basis size, each in a basis large enough that the result does not
+    depend on its size (see the module docstring)"""
+    if not np.all(U > 0.0):
         raise ValueError("the rotor needs a Hubbard U > 0, the energy of "
                 "its angular momentum; got U="+str(U))
-    l0 = int(np.round(-h/U))
-    const = 0.5*U*l0**2 + h*l0 # the energy of |l0>, kept apart
     # the spread of the state in l grows as (|A|/U)^(1/4) at small U and as
     # sqrt(T/U) with temperature
-    lmax = LMAX_START + int(4*(abs(A)/U)**0.25 + 4*np.sqrt(T/U))
-    while True:
-        if lmax > LMAX_CAP:
+    lmax = LMAX_START + (4*(np.abs(A)/U)**0.25 + 4*np.sqrt(T/U)).astype(int)
+    left = np.arange(len(U)) # the rotors without a converged basis
+    while len(left) > 0:
+        l = np.min(lmax[left])
+        if l > LMAX_CAP:
+            m = left[np.argmin(lmax[left])]
             raise ValueError("the rotor needs more than %d angular momenta "
                     "for U=%g, |A|=%g and T=%g: U is too small against the "
                     "hybridization and the temperature. Use U=0 for an "
-                    "orbital without interaction" % (2*LMAX_CAP+1, U, abs(A),
-                        T))
-        ls, H, lower = rotor_matrix(U, h, A, lmax, l0)
-        es, vs = np.linalg.eigh(H)
-        x = -(es - es[0])/T
-        p = np.exp(x - logsumexp(x)) # Boltzmann weights
-        edge = np.sum(p*(np.abs(vs[0, :])**2 + np.abs(vs[-1, :])**2))
-        if edge < EDGE_WEIGHT: break
-        lmax *= 2
+                    "orbital without interaction" % (2*LMAX_CAP+1, U[m],
+                        abs(A[m]), T))
+        now = left[lmax[left] == l]
+        values, spectrum, edge = _rotor_batch(U[now], h[now], A[now], T, l)
+        done = edge < EDGE_WEIGHT
+        if np.any(done):
+            yield (now[done], [x[done] for x in values],
+                    [x[done] for x in spectrum])
+        lmax[now[~done]] *= 2
+        left = np.setdiff1d(left, now[done])
+
+
+def rotor_states(U, h, A, T):
+    """The thermal states of the rotors (U/2) L^2 + h L + A e^{-i theta} +
+    h.c. at the temperature T > 0, for arrays U, h and A with one entry per
+    rotor. The rotors are independent of each other, and the ones with the
+    same basis size are diagonalized together."""
+    U, h, A = np.asarray(U, float), np.asarray(h, float), np.asarray(A)
     out = RotorState()
-    out.ls, out.energies, out.vectors, out.weights = ls, es, vs, p
-    out.lmax = lmax
-    out.free_energy = const + es[0] - T*logsumexp(x)
-    low = np.conjugate(vs).T@lower@vs # <n|e^{-i theta}|m>
-    out.X = complex(np.sum(p*np.diag(low)))
-    # L - l0, which has the same response as L and no large numbers
-    Lm = np.conjugate(vs).T@((ls - l0)[:, None]*vs)
-    Ld = np.diag(Lm).real
-    out.L = float(l0 + np.sum(p*Ld))
-    # d<L>/dh = sum_ab |L_ab|^2 (p_a - p_b)/(E_a - E_b) + <L>^2/T, with
-    # -p_a/T for a = b and for levels degenerate on the scale of T
-    de = es[:, None] - es[None, :]
-    same = np.abs(de) < 1e-9*max(T, 1e-300)
-    K = np.empty_like(de)
-    np.divide(p[:, None] - p[None, :], de, out=K, where=~same)
-    K = np.where(same, -p[:, None]/T, K)
-    out.chi = float(np.sum(np.abs(Lm)**2*K) + np.sum(p*Ld)**2/T)
-    out.raise_elements = np.conjugate(low).T # <n|e^{i theta}|m>
+    out.L, out.free_energy, out.chi = [np.zeros(len(U)) for i in range(3)]
+    out.X = np.zeros(len(U), dtype=np.complex128)
+    for (ms, (L, X, F, chi), spectrum) in _solve_rotors(U, h, A, T):
+        out.L[ms], out.X[ms], out.free_energy[ms], out.chi[ms] = L, X, F, chi
+    return out
+
+
+def rotor_state(U, h, A, T):
+    """The thermal state of one rotor (see rotor_states), with its
+    spectrum and the matrix elements that rotor_transitions reads"""
+    out = RotorState()
+    (group,) = _solve_rotors(np.array([U], dtype=float),
+            np.array([h], dtype=float), np.array([A]), T)
+    (L, X, F, chi), (es, p, low) = group[1:]
+    out.L, out.X = float(L[0]), complex(X[0])
+    out.free_energy, out.chi = float(F[0]), float(chi[0])
+    out.energies, out.weights = es[0], p[0]
+    out.raise_elements = np.conjugate(low[0]).T # <n|e^{i theta}|m>
     return out
 
 

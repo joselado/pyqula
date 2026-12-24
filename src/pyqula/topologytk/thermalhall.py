@@ -81,6 +81,10 @@ def c2(x):
 def orientation(g):
     """+1 when the lattice vectors a1, a2 of the geometry g are
     right-handed in the xy plane, -1 otherwise"""
+    if g.dimensionality != 2:
+        raise NotImplementedError("the thermal Hall conductivity of the "
+            "magnons is built for two-dimensional systems, got "
+            "dimensionality %d"%g.dimensionality)
     a1, a2 = np.array(g.a1, dtype=np.float64), np.array(g.a2,
             dtype=np.float64)
     z = a1[0]*a2[1] - a1[1]*a2[0]

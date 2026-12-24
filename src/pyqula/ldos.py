@@ -191,6 +191,10 @@ def ldosmap(h,energies=np.linspace(-1.0,1.0,40),delta=None,
             delta=0. if delta is None else delta,operator=operator,
             tolerance=tolerance)
     return energies,ds
+  from .ldostk.ldoswaves import check_state_options
+  non_hermitian = h.non_hermitian or kwargs.get("non_hermitian",False)
+  kwargs["non_hermitian"] = non_hermitian
+  check_state_options(kwargs,non_hermitian,"ldosmap")
   if h.dimensionality == 0: nk = 1
   if delta is None:
     delta = (np.max(energies)-np.min(energies))/len(energies) # delta
@@ -203,7 +207,7 @@ def ldosmap(h,energies=np.linspace(-1.0,1.0,40),delta=None,
     ds = ldos_waves(hk,k=k,es=energies,delta=delta,operator=operator,**kwargs) 
     return ds
   ks = [np.random.random(3) for ik in range(nk)] # kpoints
-  if kwargs.get("num_bands") is None and not kwargs.get("non_hermitian",False):
+  if kwargs.get("num_bands") is None and not non_hermitian:
       # batched, numba-parallel path -- no interprocess dispatch
       from .htk.eigenvectors import peigh_bloch
       from .ldostk.ldoswaves import ldos_waves_from_eigsystem
@@ -415,7 +419,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
 
     mode: "arpack" (or "diagonalization") broadens the eigenstates of H(k)
         with a Lorentzian of half width delta (0.001 by default), "green"
-        reads the Green's function of a 2d Hamiltonian, and "KPM" expands
+        reads the Green's function of a Hamiltonian up to 2d, and "KPM" expands
         the LDOS of every orbital in Chebyshev polynomials with the Jackson
         kernel, in a time linear in the number of sites (see
         kpmtk/ldosmap.py), which is the mode for a large sparse
@@ -459,6 +463,14 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         take an operator with a matrix, and neither takes ks or random.
     """
     silent = not verbose # print the progress if verbose
+    if interpolate: # the keywords of the interpolation are its own
+        if return_rd:
+            raise NotImplementedError("return_rd gives the positions of the "
+                    "sites, and the atomic interpolation has none, only a "
+                    "grid in the plane")
+        from .interpolation import atomic_interpolation, interpolation_options
+        grid = {key:kwargs.pop(key) for key in interpolation_options
+                if key in kwargs}
     mode = keywords.canonical(mode,_LDOS_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
     integration = check_integration(integration)
@@ -474,7 +486,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
             raise ValueError("integration='"+str(integration)+"' applies "
                     "to mode='arpack' and mode='diagonalization', got "
                     "mode="+repr(mode))
-        if kwargs and not interpolate: # the interpolation takes the rest
+        if kwargs:
             raise TypeError("get_ldos with integration='"+str(integration)
                     +"' got the unexpected arguments "
                     +", ".join(sorted(kwargs)))
@@ -489,10 +501,14 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       d = ds[0]
     elif mode=="green":
       from . import green
-      if h.dimensionality!=2: # only for 2d
-        raise ValueError("the Green's function LDOS is only implemented for "
-                "2d Hamiltonians")
-      h = h.copy()
+      if h.dimensionality>2:
+        raise NotImplementedError("the Green's function LDOS is only "
+                "implemented for Hamiltonians up to 2d; for a 3d one use "
+                "mode='arpack' with integration='triangle'")
+      if kwargs:
+        raise TypeError("get_ldos with mode='green' got the unexpected "
+                "arguments "+", ".join(sorted(kwargs))+"; it takes delta, "
+                "nk and operator")
       h = h.get_dense()
       op = None # no operator
       if operator is not None:
@@ -502,7 +518,8 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
                 +"Brillouin zone before the operator is applied, so it "
                 +"cannot take a k-dependent operator; use mode='arpack'")
           op = algebra.todense(op)
-      if nk is not None:
+      if h.dimensionality==0: gb = h.get_gf(energy=e,delta=delta) # no k
+      elif nk is not None:
         print("LDOS using normal integration with nkpoints",nk)
         gb,gs = green.bloch_selfenergy(h,energy=e,delta=delta,mode="full",nk=nk)
       else:
@@ -511,6 +528,9 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       d = green2ldos(gb,op=op) # local density of states
     elif mode=="arpack" or mode=="diagonalization": # arpack diagonalization
       from . import klist
+      from .ldostk.ldoswaves import check_state_options
+      check_state_options(kwargs,h.non_hermitian,"get_ldos with mode="
+              +repr(mode))
       if nk is None: nk = 10
       hkgen = h.get_hk_gen() # get generator
       ds = [] # empty list
@@ -544,7 +564,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         if random: ks = [np.random.random(3) for k in ks] # random mesh
       kpm = {key:kwargs.pop(key) for key in ["npol","scale","kpm_radius",
           "kpm_prec"] if key in kwargs} # the options of the expansion
-      if kwargs and not interpolate: # the interpolation takes the rest
+      if kwargs:
         raise TypeError("get_ldos with mode='KPM' got the unexpected "
                 "arguments "+", ".join(sorted(kwargs))+"; it takes delta or "
                 "npol, kpm_radius, scale and kpm_prec")
@@ -567,15 +587,8 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         zo = go.z
         ro = go.r
     else: xo,yo,zo,ro,do = x,y,z,r,d
-    if interpolate:
-        from .interpolation import atomic_interpolation
-        xo,yo,do = atomic_interpolation(xo,yo,do,**kwargs)
-        if return_rd:
-          raise NotImplementedError("return_rd is not implemented together "
-                  "with the atomic interpolation")
-    if write: 
-#        if return_rd: raise # not implemented
-        write_ldos(xo,yo,do) # write in file
+    if interpolate: xo,yo,do = atomic_interpolation(xo,yo,do,**grid)
+    if write: write_ldos(xo,yo,do) # write in file
     xo = np.array(xo)
     yo = np.array(yo)
     zo = np.array(zo)
@@ -597,9 +610,6 @@ def multi_ldos(h,projection="TB",**kwargs):
     kwargs = rename_kwarg(kwargs,"op","operator")
     if projection=="TB": return multi_ldos_tb(h,**kwargs)
     elif projection=="atomic": 
-        if kwargs.pop("operator",None) is not None:
-            raise NotImplementedError("the atomic projection of the LDOS "
-                    "does not accept an operator; use projection='TB'")
         from .ldostk import atomicmultildos
         return atomicmultildos.multi_ldos(h,**kwargs)
     else:
@@ -653,6 +663,8 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
   if nk is None: # 100, and for KPM the same density of k-points per site
       from .dos import default_kpm_nk
       nk = default_kpm_nk(h) if mode=="KPM" else 100
+  from .check import require_hermitian
+  require_hermitian(h,"the LDOS at many energies")
   integration = check_integration(integration)
   if operator is not None: operator = h.get_operator(operator) # resolve name
   if integration!="grid":

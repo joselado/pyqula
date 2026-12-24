@@ -15,7 +15,7 @@ def diagram2d(getquantity,x=np.linspace(0.,1.,20),
   mx = np.array([[ix for iy in y] for ix in x]) # 2d array
   my = np.array([[iy for iy in y] for ix in x]) # 2d array
   for i in range(len(x)): # loop over x
-    for j in range(len(y)): # loop over x
+    for j in range(len(y)): # loop over y
       q = getquantity(mx[i,j],my[i,j]) # get the value
       mz[i,j] = q # store value
 
@@ -24,8 +24,8 @@ def diagram2d(getquantity,x=np.linspace(0.,1.,20),
 
   if write:
     fo = open(filename,"w") # open file
-    for i in range(len(mx)): # loop over x
-      for j in range(len(my)): # loop over x
+    for i in range(mz.shape[0]): # loop over x
+      for j in range(mz.shape[1]): # loop over y
         fo.write(str(mx[i,j])+"    "+str(my[i,j])+"    "+str(mz[i,j])+"\n") # write in file
     fo.close() # close file
   return mx,my,mz
@@ -50,22 +50,18 @@ def selected_interpolation(fin,mx,my,mz,nite=3):
   if nite<1.01: return mx,my,mz
   f = interpolate.RegularGridInterpolator((mx[:,0], my[0,:]), mz,
           method="linear",bounds_error=False,fill_value=None) # interpolation
-  x = np.linspace(np.min(mx),np.max(mx),len(mx)*2) # twice as big
-  y = np.linspace(np.min(my),np.max(my),len(my)*2) # twice as big
-  mx2, my2 = np.meshgrid(x, y) # new grid
+  x = np.linspace(np.min(mx),np.max(mx),mz.shape[0]*2) # twice as big
+  y = np.linspace(np.min(my),np.max(my),mz.shape[1]*2) # twice as big
+  mx2, my2 = np.meshgrid(x,y,indexing="ij") # x along the first index, as mx
   pts = np.array([mx2.ravel(),my2.ravel()]).T
   mz2 = f(pts).reshape(mx2.shape) # interpolate
-  mz2 = mz2.transpose()
   dmz = np.gradient(mz2) # gradient
   dmz = dmz[0]*dmz[0] + dmz[1]*dmz[1] # norm of the derivative
   maxdm = np.max(dmz) # maximum derivative
-  for i in range(len(mx2)):
-    for j in range(len(my2)):
+  for i in range(len(x)):
+    for j in range(len(y)):
       if dmz[i,j]>0.001*maxdm: # if derivative is large in this point
         mz2[i,j] = fin(mx2[i,j],my2[i,j]) # re-evaluate the function
-  mx2 = mx2.transpose()
-  my2 = my2.transpose()
-  mz2 = mz2.transpose()
   if nite>1:
     return selected_interpolation(fin,mx2,my2,mz2,nite=nite-1)
   return mx2,my2,mz2 # return function

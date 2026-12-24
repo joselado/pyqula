@@ -1,8 +1,6 @@
 # library to calculate topological properties
 from . import keywords
 
-# the formalisms of the Berry curvature, selected by mode=
-_BERRY_MODES = ("Wilson","Green")
 from . import filewrite
 import numpy as np
 from scipy.sparse import bmat, csc_matrix
@@ -15,8 +13,23 @@ from . import inout
 from . import timing
 from . import algebra
 from . import parallel
+from .kpointstk.kmesh import nk_per_direction,mesh_broadening
 from .check import require_hermitian
 from numba import jit
+
+# the formalisms of the Berry curvature, selected by mode=
+_BERRY_MODES = ("Wilson","Green")
+
+
+def berry_mode(mode):
+    """The formalism mode= of the Berry curvature as _BERRY_MODES spells it,
+    in any case; an unknown one raises ValueError"""
+    mode = keywords.canonical(mode,_BERRY_MODES)
+    if mode not in _BERRY_MODES:
+        raise ValueError("unknown mode "+repr(mode)+" for the Berry "
+                "curvature; the accepted ones are "
+                +", ".join(repr(m) for m in _BERRY_MODES))
+    return mode
 
 
 
@@ -33,7 +46,7 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     BERRY_CURVATURE.OUT (and the path to the k-path files) unless
     write=False"""
     silent = not verbose # print the progress if verbose
-    mode = keywords.canonical(mode,_BERRY_MODES) # any case
+    mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator)
     kpath = klist.get_kpath(h.geometry,kpath=kpath,nk=nk,write=write) # take default kpath
@@ -46,11 +59,7 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
       if reciprocal:  k = h.geometry.get_k2K_generator()(k) # convert
       if mode=="Wilson":
         b = berry_curvature(h,k,dk=dk,window=window,max_waves=max_waves)
-      elif mode=="Green":
-        b = fgreen(k)
-      else:
-        raise ValueError("unknown mode for the Berry curvature; the accepted "
-                "ones are "+", ".join(repr(m) for m in _BERRY_MODES))
+      else: b = fgreen(k)
       return b
     if parallel.cores==1: # serial execution
       bs = []
@@ -94,8 +103,7 @@ def berry_phase(h,nk=20,kpath=None,write=None):
         raise ValueError("a 0-dimensional Hamiltonian has no Brillouin "
           +"zone, so it has no Berry phase")
     elif h.dimensionality == 1:
-      ks = np.linspace(0.,1.,nk,endpoint=False) # list of kpoints
-      ks = np.array([[k,0.,0.] for k in ks]) # redefine
+      ks = np.array(klist.kmesh(1,nk=nk)) # the periodic mesh
     elif h.dimensionality > 1: # you must provide a kpath
         if kpath is None:
             raise ValueError("in more than one dimension the Berry phase "
@@ -206,6 +214,7 @@ def winding_number(h,chiral=None,nk=200):
           +" eigenvalues +1 and "+str(pm.shape[1])+" eigenvalues -1, and "
           +"the winding number needs as many of each")
     hkgen = h.get_hk_gen()
+    (nk,) = nk_per_direction(nk,1)
     ks = np.linspace(0.,1.,nk,endpoint=False)
     dets,smin = [],[]
     for k in ks:
@@ -263,6 +272,7 @@ def z2_invariant_1d(h,nk=200):
     def occ(k): # negative-energy states, as columns
         (e,v) = np.linalg.eigh(np.array(algebra.todense(hkgen([k,0.,0.]))))
         return v[:,e<0.]
+    (nk,) = nk_per_direction(nk,1)
     ks = np.linspace(0.,0.5,nk+1) # from k=0 to k=1/2, both included
     vs = [occ(k) for k in ks]
     U = np.identity(vs[0].shape[1],dtype=complex)
@@ -376,7 +386,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
     by its eigenvalue, and one that does not gives the integral of the
     operator-weighted Berry curvature, well defined but not quantized (the
     valley operator of examples/2d/valley_chern), see chern"""
-    mode = keywords.canonical(mode,_BERRY_MODES) # any case
+    mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     from scipy import integrate
     if nk is not None: # every sibling Chern path takes one; this one cannot
@@ -401,11 +411,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
     def f(x,y): # function to integrate
       if mode=="Wilson":
         return berry_curvature(h,np.array([x,y]),dk=dk)
-      elif mode=="Green":
-         return fgreen([x,y,0.])
-      else:
-        raise ValueError("unknown mode for the Berry curvature; the accepted "
-                "ones are "+", ".join(repr(m) for m in _BERRY_MODES))
+      return fgreen([x,y,0.])
     c = integrate.dblquad(f,0.,1.,lambda x : 0., lambda x: 1.,epsabs=0.01,
                             epsrel=0.01)
     chern = c[0]/(2.*np.pi)
@@ -431,13 +437,12 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     weighted by its eigenvalue, and one that does not gives the integral of
     the operator-weighted Berry curvature, well defined but not quantized
     (the valley operator of examples/2d/valley_chern), see chern"""
-    mode = keywords.canonical(mode,_BERRY_MODES) # any case
+    mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     c = 0.0
     ks = [] # array for kpoints
     bs = [] # array for berrys
     operator = get_operator(h,operator) # accept a name, matrix or callable
-    from .kpointstk.kmesh import nk_per_direction
     nks = nk_per_direction(nk,2) # one number or one per direction
     # automatic dk, half the mesh spacing in each direction: the plaquettes
     # then close on the mesh and the sum is an integer (Fukui-Hatsugai-
@@ -458,8 +463,7 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     def fberry(k): # function to integrate
       if mode=="Wilson":
         return berry_curvature(h,k,dk=dk)
-      if mode=="Green":
-         return fgreen([k[0],k[1],0.])
+      return fgreen([k[0],k[1],0.])
     ##################
     if kmesh is None: # no kmesh provided
         ks = klist.kmesh(h.dimensionality,nk=nks) # get the mesh
@@ -540,11 +544,10 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
 
     See tests/topology/test_chern_qtci_accuracy.py, which pins the smooth
     case and records the sharp-case limitation."""
-    mode = keywords.canonical(mode,_BERRY_MODES) # any case
+    mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .qtcitk.gkintegrate import gkorder_from_nk, integrate_robust
     operator = get_operator(h,operator) # accept a name, matrix or callable
-    from .kpointstk.kmesh import nk_per_direction
     nk = max(nk_per_direction(nk,2)) # one quadrature order, of the finer side
     if dk<0: dk = 1./float(2*nk) # automatic dk, tied to the quadrature resolution
     GKorder = gkorder_from_nk(nk)
@@ -554,10 +557,7 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
         fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def f(k):
         if mode=="Wilson": return berry_curvature(h,k,dk=dk)
-        elif mode=="Green": return fgreen([k[0],k[1],0.])
-        else:
-          raise ValueError("unknown mode for the Berry curvature; the "
-                  "accepted ones are "+", ".join(repr(m) for m in _BERRY_MODES))
+        return fgreen([k[0],k[1],0.])
     c = integrate_robust(np.float64,f,GKorder,tolerance,**kwargs)
     c = c/(2.*np.pi) # normalize so that the integral gives an integer
     if write: open("CHERN.OUT","w").write(str(c)+"\n") # unless write=False
@@ -582,7 +582,8 @@ def get_berry_curvature_master(h,dk=None,nk=100,
                max_waves=None,mode="Wilson",delta=0.001,operator=None,
                write=None,verbose=0):
     """Berry curvature map in 2D momentum space, returned as (kx,ky,b),
-    nk*nk points, the first index running along kx.
+    nk*nk points, or n1*n2 for nk=[n1,n2] with n1 along the first side of
+    the window, the first index running along kx.
 
     With reciprocal=True (default) and a 2d Hamiltonian, kx and ky are
     Cartesian momenta, in the units of get_k2K(), and the mesh covers a
@@ -611,9 +612,10 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     that does not gives a curvature that is well defined but whose integral
     is not quantized (the valley operator of examples/2d/valley_chern), see
     chern."""
-    mode = keywords.canonical(mode,_BERRY_MODES) # any case
+    mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator) # accept a name, matrix or callable
+    (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
     # get the right kpoints
     if kpath is None: # no kpath, just to a grid
         if reciprocal and h.dimensionality==2: # whole zones, Cartesian
@@ -621,8 +623,8 @@ def get_berry_curvature_master(h,dk=None,nk=100,
             ks = whole_zone_kmesh(h.geometry,nk=nk,nsuper=nsuper)
         else: # square mesh of the coordinates
             ks = [] # list with kpoints
-            for x in np.linspace(-nsuper,nsuper,nk,endpoint=False):
-              for y in np.linspace(-nsuper,nsuper,nk,endpoint=False):
+            for x in np.linspace(-nsuper,nsuper,n1,endpoint=False):
+              for y in np.linspace(-nsuper,nsuper,n2,endpoint=False):
                   ks.append([x,y,0.])
     else: # kpath provided
         ks = h.geometry.get_kpath(kpath,nk=nk)
@@ -631,10 +633,9 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     ##############
     if operator is not None: mode="Green" # Green function mode
     c = 0.0
-    if dk is None: dk = 1./float(2*nk) # automatic dk
+    if dk is None: dk = 1./float(2*max(n1,n2)) # automatic dk
     if reciprocal: R = np.array(h.geometry.get_k2K())
     else: R = np.array(np.identity(3))
-    nt = nk*nk # total number of points
     ik = 0
     from . import parallel
     if verbose>0: tr = timing.Testimator("BERRY CURVATURE",maxiter=len(ks))
@@ -648,11 +649,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
         k = R@ki # change of basis
         if mode=="Wilson":
            b = berry_curvature(h,k,dk=dk,window=window,max_waves=max_waves)
-        elif mode=="Green":
-           b = fgreen(k)
-        else:
-          raise ValueError("unknown mode for the Berry curvature; the "
-                  "accepted ones are "+", ".join(repr(m) for m in _BERRY_MODES))
+        else: b = fgreen(k)
         return b
     from .topologytk.berry import use_berry_curvature_mesh
     if use_berry_curvature_mesh(h,mode=mode,window=window,max_waves=max_waves):
@@ -1111,8 +1108,9 @@ def quantum_metric(h,**kwargs):
 def spin_chern(h,nk=40,delta=0.00001,k0=[0.,0.],expandk=1.0,write=None):
   """Calculate the spin Chern number"""
   write = filewrite.resolve(write,True) # the call, else the global switch
-  kxs = np.linspace(-.5,.5,nk,endpoint=False)*expandk + k0[0]
-  kys = np.linspace(-.5,.5,nk,endpoint=False)*expandk + k0[1]
+  (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
+  kxs = np.linspace(-.5,.5,n1,endpoint=False)*expandk + k0[0]
+  kys = np.linspace(-.5,.5,n2,endpoint=False)*expandk + k0[1]
   kk = [] # list of kpoints
   for i in kxs:
     for j in kys:
@@ -1230,7 +1228,8 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
   in the limit of a small delta. dk is the finite-difference step in k,
   min(delta/250, 1e-4) by default"""
   write = filewrite.resolve(write,True) # the call, else the global switch
-  if delta is None: delta = 5./nk
+  (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
+  if delta is None: delta = mesh_broadening(nk,2)
   if reciprocal: R = h.geometry.get_k2K()
   else: R = np.array(np.identity(3))
   if reciprocal and h.dimensionality==2: # whole zones, Cartesian
@@ -1238,8 +1237,8 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
       ks = whole_zone_kmesh(h.geometry,nk=nk,nsuper=nsuper)
   else: # square mesh of the coordinates
       ks = [] # list with kpoints
-      for x in np.linspace(-nsuper,nsuper,nk,endpoint=False):
-        for y in np.linspace(-nsuper,nsuper,nk,endpoint=False):
+      for x in np.linspace(-nsuper,nsuper,n1,endpoint=False):
+        for y in np.linspace(-nsuper,nsuper,n2,endpoint=False):
             ks.append([x,y,0.])
   fdomega = dOmega_dE_generator(h,operator=get_operator(h,operator),
           delta=delta,dk=dk) # built once, not per k-point

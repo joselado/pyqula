@@ -36,18 +36,21 @@
 # - Spin, sublattice and Nambu components are just extra orbitals of a
 #   site: a region is always given in terms of SITES and lifted to the
 #   orbitals of those sites.
-# - Periodic Hamiltonians (dimensionality 1 or 2) are cut by stacking
+# - Periodic Hamiltonians (dimensionality 1 to 3) are cut by stacking
 #   `nsuper` unit cells along one lattice direction and evaluating the
 #   Bloch matrix at zero momentum along it, which is a periodic RING of
 #   nsuper cells. Region A is then a set of consecutive cells of that
-#   ring, so the region has TWO entanglement boundaries, not one. For a 2D
-#   Hamiltonian the momentum parallel to the cut stays a good quantum
-#   number, and the resulting xi_n(k_par) is the Li-Haldane entanglement
-#   spectrum (Li & Haldane, PRL 101, 010504 (2008) [arXiv:0805.0332]):
+#   ring, so the region has TWO entanglement boundaries, not one. The
+#   momentum parallel to the cut stays a good quantum number, one number
+#   for a 2D Hamiltonian and two for a 3D one, and the resulting
+#   xi_n(k_par) is the Li-Haldane entanglement spectrum (Li & Haldane,
+#   PRL 101, 010504 (2008) [arXiv:0805.0332]):
 #   for a Chern insulator its mid-gap branches flow across xi=0 and count
 #   2|C| (|C| chiral modes per boundary, two boundaries), mirroring the
-#   edge spectrum of the same model. Entropies of a 2D Hamiltonian are
-#   likewise per parallel unit cell and count both boundaries.
+#   edge spectrum of the same model; a strong topological insulator in 3D
+#   has the odd number of Dirac cones of its surface on each boundary.
+#   Entropies of a 2D or 3D Hamiltonian are likewise per parallel unit
+#   cell and count both boundaries.
 # - Nambu/BdG Hamiltonians (h.has_eh) are handled with the same formulas
 #   applied to the FULL Nambu correlation matrix, which includes the
 #   anomalous <c c> blocks (Peschel & Eisler Eq. (18) and the equivalent
@@ -81,8 +84,6 @@ def get_correlation_generator(h,region=None,nsuper=10,direction=None,
     more expensive than diagonalizing it for a typical cut). See
     entanglement_entropy for the arguments."""
     require_hermitian(h,"the entanglement of the occupied states")
-    if h.dimensionality>2: raise NotImplementedError(
-        "entanglement cuts are implemented for dimensionality 0, 1 and 2")
     if h.has_eh and fermi!=0.0: raise ValueError(
         "fermi must be 0 for a Nambu/BdG Hamiltonian: its chemical "
         "potential is already inside the Hamiltonian, and shifting the "
@@ -95,7 +96,7 @@ def get_correlation_generator(h,region=None,nsuper=10,direction=None,
         hs = correlation.cut_hamiltonian(h,nsuper=nsuper,direction=direction)
     idx = regiontk.orbital_indices(hs,region=region,direction=direction)
     hkgen = hs.get_hk_gen() # Bloch generator of the ring, built once
-    def f(kpar=0.0):
+    def f(kpar=None):
         k = correlation.kvector(hs.dimensionality,direction,kpar)
         C = correlation.occupied_correlation_matrix(hkgen(k),fermi=fermi,
                 degeneracy_tol=degeneracy_tol)
@@ -103,12 +104,19 @@ def get_correlation_generator(h,region=None,nsuper=10,direction=None,
     return f
 
 
-def entanglement_correlation_matrix(h,kpar=0.0,**kwargs):
+def entanglement_correlation_matrix(h,kpar=None,**kwargs):
     """Restricted one-particle correlation matrix C_A of region A at a
-    single parallel momentum. See entanglement_entropy for the
-    arguments."""
-    if kpar is None: kpar = 0.0
+    single parallel momentum, zero by default. See entanglement_entropy
+    for the arguments."""
     return get_correlation_generator(h,**kwargs)(kpar)
+
+
+def parallel_mesh(h,ks):
+    """The parallel momenta of a cut with ks along each of its directions:
+    ks itself for a 2D Hamiltonian, every pair (ks[i],ks[j]) as an
+    (nk*nk,2) array for a 3D one"""
+    if h.dimensionality<3: return ks
+    return np.array([[k1,k2] for k1 in ks for k2 in ks])
 
 
 def entanglement_entropy(h,kpar=None,nk=20,tol=spectra.tol,**kwargs):
@@ -117,11 +125,12 @@ def entanglement_entropy(h,kpar=None,nk=20,tol=spectra.tol,**kwargs):
     Parameters
     ----------
     h : Hamiltonian
-      Dimensionality 0 (finite system), 1 or 2 (periodic, see below).
+      Dimensionality 0 (finite system) or 1 to 3 (periodic, see below).
     region : optional
       The region A, in one of four forms:
         * None (default) -- half of the system: for a finite system the
-          half with the smallest x, for a periodic one the first half of
+          half with the smallest x (at the same x the smallest y, and
+          then the smallest z), for a periodic one the first half of
           the cells along the cut direction.
         * a float f in (0,1) -- the cells whose fractional coordinate
           along the cut direction is below f (periodic systems only).
@@ -138,16 +147,18 @@ def entanglement_entropy(h,kpar=None,nk=20,tol=spectra.tol,**kwargs):
     direction : int, optional
       Lattice direction the cut is normal to. Default: the last periodic
       one, so a 2D Hamiltonian is cut normal to a2 and the parallel
-      momentum runs along a1.
-    kpar : float, optional
-      For a 2D Hamiltonian, the conserved momentum parallel to the cut
-      (reduced coordinates). With the default None the entropy is
-      averaged over a uniform mesh of `nk` parallel momenta, giving the
-      entropy per parallel unit cell. A finite or 1D system has no
+      momentum runs along a1, and a 3D one is cut normal to a3.
+    kpar : float or pair of floats, optional
+      The conserved momentum parallel to the cut (reduced coordinates),
+      a number for a 2D Hamiltonian and a pair for a 3D one, along the
+      lattice directions other than `direction`, in increasing order.
+      With the default None the entropy is averaged over a uniform mesh of
+      `nk` parallel momenta along each of them, giving the entropy per
+      parallel unit cell. A finite or 1D system has no
       momentum parallel to its cut, so there kpar must be None or 0 and
       anything else raises.
     nk : int
-      Number of parallel momenta in that mesh.
+      Number of parallel momenta in that mesh, along each direction.
     fermi : float
       Occupied states are those with E < fermi.
     tol : float
@@ -160,17 +171,17 @@ def entanglement_entropy(h,kpar=None,nk=20,tol=spectra.tol,**kwargs):
     Returns
     -------
     S : float
-      For a 2D Hamiltonian with kpar=None, the entropy per parallel unit
-      cell, counting BOTH boundaries of the region.
+      For a 2D or 3D Hamiltonian with kpar=None, the entropy per parallel
+      unit cell, counting BOTH boundaries of the region.
     """
     f = get_correlation_generator(h,**kwargs) # kpar -> C_A, built once
     def S(k): # entropy at a single parallel momentum
         zeta = spectra.occupations_from_correlation(f(k),tol=tol)
         return spectra.entropy_from_occupations(zeta,has_eh=h.has_eh,tol=tol)
-    if h.dimensionality==2 and kpar is None: # average over the parallel BZ
+    if h.dimensionality>1 and kpar is None: # average over the parallel BZ
         ks = np.linspace(0.,1.,nk,endpoint=False) # no doubled endpoint
-        return np.mean([S(k) for k in ks])
-    return S(0.0 if kpar is None else kpar)
+        return np.mean([S(k) for k in parallel_mesh(h,ks)])
+    return S(kpar)
 
 
 def entanglement_spectrum(h,kpar=None,nk=41,tol=spectra.tol,**kwargs):
@@ -188,12 +199,15 @@ def entanglement_spectrum(h,kpar=None,nk=41,tol=spectra.tol,**kwargs):
       running over the whole Brillouin zone (both endpoints included, so
       that a crossing pinned at a high-symmetry point is sampled for odd
       nk).
+    (kpar,xi) : (ndarray (nk*nk,2), ndarray (nk*nk,nA))
+      For a 3D Hamiltonian with kpar=None: the same on the nk x nk mesh of
+      the two parallel momenta, one row per momentum.
     """
     f = get_correlation_generator(h,**kwargs) # kpar -> C_A, built once
     def xi(k): # entanglement spectrum at a single parallel momentum
         zeta = spectra.occupations_from_correlation(f(k),tol=tol)
         return spectra.spectrum_from_occupations(zeta,tol=tol)
-    if h.dimensionality==2 and kpar is None: # sweep the parallel BZ
-        ks = np.linspace(0.,1.,nk) # includes both BZ endpoints
+    if h.dimensionality>1 and kpar is None: # sweep the parallel BZ
+        ks = parallel_mesh(h,np.linspace(0.,1.,nk)) # both BZ endpoints
         return ks,np.array([xi(k) for k in ks])
-    return xi(0.0 if kpar is None else kpar)
+    return xi(kpar)

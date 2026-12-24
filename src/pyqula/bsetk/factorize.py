@@ -48,6 +48,11 @@ independence is lost. Truncate it in real space first; see
 screening.ScreenedInteraction.get_dict and the note in solve.py. The
 convolution apply of bsetk/convolution.py takes it as it is, at Q=0.
 
+An exchange interaction J S_i.S_j is a sum of density-density channels, one
+per spin frame (interaction.interaction_channels), and the kernel is linear
+in the interaction, so its factorization is the terms of every channel
+together, each built from the pair coefficients rotated into its frame.
+
 The factorization is exact, not an approximation: tests/bse/
 test_bse_factorize.py reconstructs kernel.build_blocks' own dense blocks
 from it and requires agreement to machine precision.
@@ -58,12 +63,15 @@ Khoromskaia and Khoromskij, arXiv:1602.02646.
 """
 import numpy as np
 
-from .interaction import interaction_at_q,bloch_phases
+from .interaction import interaction_at_q,bloch_phases,as_channels
 from .kernel import kernel_terms,_blocks
 
 
 class KernelFactorization():
     """One block of the BSE matrix, held as diag(dE) + sum_t c_t |L_t><R_t|.
+
+    W and Wx are the interactions of the direct and of the exchange term,
+    each a real-space dictionary or a list of (W,R) spin-frame channels.
 
     block selects which one:
       "A"     resonant,      diagonal dE,  L=R built from (el,ho)
@@ -91,14 +99,18 @@ class KernelFactorization():
         self.npair = pb.npair
         self.diag = _block_diagonal(pb,block)
         coefs,left,right = [],[],[]
+        # one density-density interaction per spin frame, see
+        # interaction.interaction_channels
         if exchange:
-            c,l,r = _exchange_factors(pb,Wx,block)
-            coefs.append(c) ; left.append(l) ; right.append(r)
+            for (Wc,R) in as_channels(Wx):
+                c,l,r = _exchange_factors(pb.in_spin_frame(R),Wc,block)
+                coefs.append(c) ; left.append(l) ; right.append(r)
         if direct:
-            c,l,r = _direct_factors(pb,W,block)
-            # the direct term enters the Casida form with a minus sign,
-            # A = dE + X - D, exactly as kernel.build_blocks writes it
-            coefs.append(-c) ; left.append(l) ; right.append(r)
+            for (Wc,R) in as_channels(W):
+                c,l,r = _direct_factors(pb.in_spin_frame(R),Wc,block)
+                # the direct term enters the Casida form with a minus sign,
+                # A = dE + X - D, exactly as kernel.build_blocks writes it
+                coefs.append(-c) ; left.append(l) ; right.append(r)
         if len(coefs)==0: # kernel="none", the diagonal alone
             z = np.zeros((0,pb.npair),dtype=np.complex128)
             self.coefs = np.zeros(0,dtype=np.complex128)

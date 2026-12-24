@@ -41,3 +41,27 @@ def test_the_matrix_elements_are_the_double_sum(fv):
     assert got.dtype == np.complex128
     assert np.max(np.abs(ref)) > 0.1
     assert np.max(np.abs(got - ref)) < 1e-13
+
+
+def test_the_density_of_a_spinful_island_is_the_sum_over_spin():
+    """With Rashba coupling and a tilted exchange field both spins of a site
+    are in every state, and the interaction does not see the spin"""
+    h = islands.get_geometry(name="triangular", n=2, nedges=20,
+                             rot=0.0).get_hamiltonian()
+    h.add_onsite(0.1)
+    h.add_rashba(0.3)
+    h.add_exchange([0.1, 0.2, 0.3])
+    n = 4
+    got = h.project_interactions(n=n, fv=_odd)
+    ws = np.array(h.get_eigenvectors(numw=n)[1])
+    up, dn = ws[:, 0::2], ws[:, 1::2]
+    r = h.geometry.r
+    ref = np.zeros((n, n, n, n), dtype=complex)
+    vs = np.array([[_odd(rb - ra) for rb in r] for ra in r])
+    for s1 in (up, dn): # the spin of each electron is conserved
+        for s2 in (up, dn):
+            ref += np.einsum("ab,ia,ja,kb,lb->ijkl", vs, s1.conj(), s1,
+                             s2.conj(), s2)
+    assert min(np.max(np.abs(up)), np.max(np.abs(dn))) > 0.05
+    assert np.max(np.abs(ref)) > 0.1
+    assert np.max(np.abs(got - ref)) < 1e-12

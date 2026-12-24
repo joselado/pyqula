@@ -18,13 +18,7 @@ def modify_hamiltonian_matrices(self,f0,use_geometry=False):
     self.intra = f(self.intra,[0,0,0]) # modify intracell
     if self.dimensionality==0: return  # zero dimensional systems
     self.turn_multicell() # multicell for all
-    if self.is_multicell: # for multicell hamiltonians
-      for i in range(len(self.hopping)): # loop over hoppings
-        # modify Hamiltonian matrix
-        self.hopping[i].m = f(self.hopping[i].m,self.hopping[i].dir) 
-    else: # conventional way, now disabled
-      raise NotImplementedError("modifying the matrices of a non-multicell "
-              "Hamiltonian is disabled; call h.turn_multicell() first")
+    for t in self.hopping: t.m = f(t.m,t.dir) # loop over hoppings
 
 
 from .. import algebra

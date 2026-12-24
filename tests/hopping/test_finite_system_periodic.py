@@ -22,11 +22,26 @@ def test_periodic_ring_has_the_exact_ring_spectrum():
     assert np.max(np.abs(_spectrum(ring) - exact)) < 1e-8
 
 
-def test_three_dimensional_periodic_is_refused():
-    """Rather than silently returning an open cluster."""
-    h = geometry.cubic_lattice().get_hamiltonian(has_spin=False)
-    with pytest.raises(NotImplementedError):
-        h.set_finite_system(n=2, periodic=True)
+@pytest.mark.parametrize("lattice,n,tij", [
+    ("diamond_lattice", (2, 3, 2), None),
+    ("cubic_lattice", 2, [1., 0.3]),
+    ("chain", 3, [1., 0.3, 0.2, 0.1])])
+def test_periodic_cluster_has_the_bands_of_the_k_mesh(lattice, n, tij):
+    """The cluster of n1 x n2 x n3 cells closed on itself has the energies of
+    the crystal at the k-points (i1/n1, i2/n2, i3/n3), in 3D and also when a
+    hopping goes around the cluster. Rashba and a tilted field make the
+    hoppings complex and mix the spins"""
+    g = getattr(geometry, lattice)()
+    h = g.get_hamiltonian(tij=tij)
+    h.add_rashba(0.3)
+    h.add_zeeman([0.1, 0.2, 0.3])
+    hk = h.get_hk_gen()
+    ns = [n]*g.dimensionality if np.ndim(n) == 0 else list(n)
+    ns = ns + [1]*(3 - len(ns))
+    exact = np.concatenate([np.linalg.eigvalsh(np.array(hk(
+        np.array(i)/np.array(ns)))) for i in np.ndindex(*ns)])
+    e = _spectrum(h.set_finite_system(n=n, periodic=True))
+    assert np.max(np.abs(e - np.sort(exact))) < 1e-10
 
 
 def test_a_cluster_of_a_3d_lattice_has_no_hopping_left():
@@ -40,3 +55,11 @@ def test_a_cluster_of_a_3d_lattice_has_no_hopping_left():
     e = np.linalg.eigvalsh(h.get_dense().intra)
     exact = [a + b + c for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
     assert np.max(np.abs(e - np.sort(np.repeat(exact, 2)))) < 1e-10
+
+
+def test_an_open_cluster_shorter_than_the_hopping():
+    """Two sites of a chain with hoppings up to the third neighbor keep the
+    first one only"""
+    h = geometry.chain().get_hamiltonian(tij=[1., 0.3, 0.2], has_spin=False)
+    e = _spectrum(h.set_finite_system(n=2))
+    assert np.max(np.abs(e - [-1., 1.])) < 1e-10

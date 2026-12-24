@@ -173,7 +173,7 @@ def _grid_weights(dim,es,nk,fermi,T,tol,bloechl,simplex_mesh=None):
     x = es-fermi
     if T<=0.: f = np.where(x<0.,1.,0.)
     else: f = 1./(1.+np.exp(np.clip(x/T,-500.,500.)))
-    return f/nk**dim
+    return f/len(es)
 
 
 def _triangle_weights(dim,es,nk,fermi,T,tol,bloechl,simplex_mesh=None):

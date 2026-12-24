@@ -385,12 +385,14 @@ The inverse participation ratio (IPR) is an operator that is not linear. It
 is defined as
 
 $$
-O |\Psi\rangle = \Big(\sum_i | \langle i | \Psi \rangle |^4\Big) |\Psi \rangle ,
+O |\Psi\rangle = \Big(\sum_i \rho_i^2\Big) |\Psi \rangle ,\qquad
+\rho_i = \sum_\alpha |\langle i\alpha|\Psi\rangle|^2 ,
 $$
 
-where $i$ runs over all the components of the state (sites and spin). Its
-expectation value $\sum_i |\langle i|\Psi\rangle|^4$ is 1 for a state on a
-single site, and $1/N$ for a state spread equally over $N$ sites. So a large
+where $\rho_i$ is the density of the state on site $i$. The index $\alpha$ runs
+over the two spins, and over electron and hole for a Nambu Hamiltonian. Its
+expectation value $\sum_i \rho_i^2$ is 1 for a state on a single site, for any
+direction of the spin, and $1/N$ for a state spread equally over $N$ sites. So a large
 value means a localized state, for example an impurity state or an edge
 state.
 

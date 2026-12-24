@@ -120,6 +120,70 @@ def require_hermitian(h,what):
         "(h.non_hermitian=True)")
 
 
+def require_hermitian_term(h,m,what):
+  """Raise when the term m added to h is not Hermitian and h is built as a
+  Hermitian Hamiltonian, whose spectrum is computed with a Hermitian
+  solver, which would drop the gain and the loss with no error
+
+  m: the matrix added to the unit cell, or a dictionary of matrices, cell
+      (n1,n2,n3) -> matrix, for a term with hoppings between cells.
+  what: the noun phrase the message opens with, naming the term (e.g.
+      "the onsite energy").
+  """
+  if h.non_hermitian: return
+  from .multihopping import _max_abs
+  from .algebra import dagger
+  if type(m)!=dict: m = {(0,0,0):m}
+  def adjoint(d): # the matrix to the cell -d, as it is seen from the cell d
+      m2 = m.get(tuple(-x for x in d))
+      return 0.*m[d] if m2 is None else dagger(m2)
+  error = max(_max_abs(m[d]-adjoint(d)) for d in m)
+  if error==0.: return
+  size = max([_max_abs(h.intra)]+[_max_abs(m[d]) for d in m])
+  if error>1e-8*size: # above the rounding of the matrix elements
+      raise ValueError(str(what)+" is not Hermitian, it differs from its "
+        "adjoint by up to %.3g, and this Hamiltonian is built as a "%error
+        +"Hermitian one. For a gain, a loss or a non-reciprocal hopping "
+        "build it with g.get_hamiltonian(non_hermitian=True)")
+
+
+def require_real_strength(h,t,what):
+  """The strength t of a coupling whose matrix is Hermitian for a real
+  strength only, as the spin-orbit ones. A complex one raises when h is
+  built as Hermitian. The strength and not the matrix is checked, since the
+  hopping to a cell -d is stored as the adjoint of the one to d, which
+  would hide the complex part
+
+  t: a number, an array, or a function of the position, which is returned
+      with the check on each of its values.
+  what: the noun phrase the message opens with (e.g. "the Haldane
+      coupling").
+  """
+  if h.non_hermitian: return t
+  def checked(v):
+      if np.any(np.abs(np.imag(v))>1e-8*np.abs(v)):
+          raise ValueError(str(what)+" has a complex strength, %s, which is "%v
+            +"not Hermitian, and this Hamiltonian is built as a Hermitian "
+            "one. For a gain or a loss build it with "
+            "g.get_hamiltonian(non_hermitian=True)")
+      return v
+  if callable(t): return lambda r: checked(t(r))
+  return checked(t)
+
+
+def require_index(i,n,what,name="i"):
+  """Raise unless i is an index between 0 and n-1. A kernel that indexes
+  without checking reads past the end of its arrays, and a slice past the
+  end is empty and gives zero, so neither of them stops by itself
+
+  what: the plural noun of the things counted, "sites" or "orbitals"
+  name: the name of the index in the call
+  """
+  if not 0<=i<n:
+      raise ValueError("the index "+name+"="+str(i)+" is out of range, the "
+        "Hamiltonian has "+str(n)+" "+what+", counted from 0")
+
+
 def require_sublattice(h,what):
   """Raise unless the geometry of h is labeled with a sublattice
 

@@ -59,6 +59,11 @@ already reached once.
   which could return one state of a degenerate level twice. "What users will see" lists the
   numbers that change and the calls that raise. Open: its "What stays open", entry 32 of
   `open_items.md`.
+- [`bug_audit_15.md`](bug_audit_15.md): 24 December 2026, wrong numbers, speed, and the
+  combinations of features that could work and did not (Nambu and spinful, 3D, one number of
+  k-points per direction, hoppings of any range in junctions, Wannier functions of a
+  superconductor). "What users will see" lists the numbers that change and the calls that
+  raise. Open: its "What stays open", entry 33 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

@@ -155,22 +155,6 @@ def hk_gen(h,**kwargs):
 
 
 
-def turn_spinful(h,enforce_tr=False):
-  """Turn a hamiltonian spinful"""
-  from .increase_hilbert import spinful
-  from .superconductivity import time_reversal
-  if h.has_eh:
-    raise NotImplementedError("turn_spinful is not implemented for "
-            "Hamiltonians with the electron-hole (Nambu) degree of freedom")
-  if h.has_spin: return # return if already has spin
-  h.has_spin = True # put spin
-  def fun(m):
-    return spinful(m)
-  h.intra = fun(h.intra) # spinful intra
-  for i in range(len(h.hopping)): 
-    h.hopping[i].m = fun(h.hopping[i].m) # spinful hopping
-
-
 from .htk.supercell import bulk2ribbon
 from .htk.supercell import bulk2film
 
@@ -641,6 +625,30 @@ from .htk.kchain import kchain
 #    else: raise
 #
 #
+
+
+def hopping_scale(h):
+    """The largest modulus of the entries of a Hamiltonian between two
+    different sites, in the cell and between cells: its largest hopping.
+    With the Nambu spinor it is read on the electron block. Without any
+    hopping, isolated sites, it is the largest entry instead"""
+    from scipy.sparse import issparse, coo_matrix
+    spin = 2 if h.has_spin else 1 # electron components of a site
+    nper = 4 if h.has_eh else spin # every component, 4i, 4i+1 the electrons
+    site = np.repeat(np.arange(h.intra.shape[0]//nper),spin)
+    e = nper*site + np.arange(len(site))%spin # electrons
+    hop,every = 0.,0.
+    for (d,m) in h.get_dict().items():
+        a = m[e,:][:,e]
+        # the stored entries only, so a sparse block stays sparse
+        a = coo_matrix(a) if issparse(a) else coo_matrix(np.asarray(a))
+        v = np.abs(a.data)
+        if len(v)==0: continue
+        every = max(every,float(v.max()))
+        if not np.any(np.array(d)): # the onsite terms are not hoppings
+            v = v[site[a.row]!=site[a.col]]
+        if len(v)>0: hop = max(hop,float(v.max()))
+    return hop if hop>0. else every
 
 
 def get_hopping_dict(h):

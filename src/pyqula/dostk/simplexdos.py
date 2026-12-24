@@ -48,6 +48,7 @@ import numpy as np
 from numba import jit, prange
 
 from .. import parallel
+from ..kpointstk.kmesh import nk_per_direction,number_of_kpoints
 
 
 _rtol = 0.05 # a cluster is Taylor expanded when spread < _rtol*|c - z|
@@ -311,32 +312,34 @@ def _simplex_dos0(sim,es,W,energies,nchunk,harm,fact):
 def simplices(dim,nk):
     """Simplices of the periodic uniform mesh of klist.kmesh (row-major
     vertex indices) and the volume fraction of the Brillouin zone that each
-    one covers: segments in 1D, two triangles per square in 2D, and in 3D
-    the six tetrahedra of each cube that share its main diagonal"""
+    one covers, for nk one number or one per direction: segments in 1D, two
+    triangles per cell of the mesh in 2D, and in 3D the six tetrahedra of
+    each cell that share its main diagonal"""
     if dim in (1,2):
         from ..conductivitytk.kubosimplex import simplices as sim12
         return sim12(dim,nk)
     if dim!=3:
         raise ValueError("the simplex integration needs a dimensionality of "
                 "1, 2 or 3, got "+str(dim))
-    return _tetrahedra(nk),1./(6*nk**3)
+    return _tetrahedra(nk),1./(6*number_of_kpoints(nk,3))
 
 
 def _tetrahedra(nk):
-    """the vertex indices of the six tetrahedra of every cube, ordered by
-    permutation first: tetrahedron perm*nk^3 + cube goes from the corner
-    000 of the cube to 111 along the axes in the order perm. The array is
-    filled in place, so the peak memory is the array and a few index
-    vectors, not three copies of it"""
+    """the vertex indices of the six tetrahedra of every cell of the mesh,
+    ordered by permutation first: tetrahedron perm*ncells + cell goes from
+    the corner 000 of the cell to 111 along the axes in the order perm. The
+    array is filled in place, so the peak memory is the array and a few
+    index vectors, not three copies of it"""
     import itertools
-    nc = nk**3
+    n1,n2,n3 = nk_per_direction(nk,3)
+    nc = n1*n2*n3
     cube = np.arange(nc,dtype=np.int64) # row-major index of the corner 000
-    strides = (nk*nk,nk,1)
     # part of the row-major index along each axis, at the corner (0) and
     # one step further (1), periodic
     part = []
-    for ax,x in enumerate((cube//(nk*nk),(cube//nk)%nk,cube%nk)):
-        part.append((x*strides[ax],((x+1)%nk)*strides[ax]))
+    for n,stride in ((n1,n2*n3),(n2,n3),(n3,1)):
+        x = (cube//stride)%n
+        part.append((x*stride,((x+1)%n)*stride))
     out = np.empty((6*nc,4),dtype=np.int64)
     for ip,perm in enumerate(itertools.permutations(range(3))):
         rows = out[ip*nc:(ip+1)*nc]
@@ -350,10 +353,11 @@ def _tetrahedra(nk):
 
 def uniform_mesh(dim,nk):
     """the uniform mesh of klist.kmesh(dim,nk=nk), in the same row-major
-    order, built with numpy instead of a Python loop over the points"""
-    k1 = np.arange(nk)/nk
-    grids = np.meshgrid(*([k1]*dim),indexing="ij")
-    ks = np.zeros((nk**dim,3))
+    order, built with numpy instead of a Python loop over the points. nk is
+    one number or one per direction"""
+    grids = np.meshgrid(*[np.arange(n)/n for n in nk_per_direction(nk,dim)],
+            indexing="ij")
+    ks = np.zeros((number_of_kpoints(nk,dim),3))
     for i in range(dim): ks[:,i] = grids[i].ravel()
     return ks
 
@@ -408,6 +412,8 @@ class _Fields():
     green_triangle averages over the multiplets on the resolvent instead.
     ndiag counts the diagonalizations"""
     def __init__(self,h,kind="dos",operator=None,batch=2**15):
+        from ..check import require_hermitian
+        require_hermitian(h,"the simplex integration ('triangle', 'qtci')")
         if h.is_sparse: h = h.get_dense()
         self.hkgen = h.get_hk_gen()
         self.kind = kind
@@ -576,7 +582,7 @@ def dos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
 # band energies are also one family, divided by the largest of them, since
 # they share the interpolation with the site weights, which have no unit
 # and are left as they are.
-from ..qtcitk.meshfields import qtci_fields
+from ..qtcitk.meshfields import qtci_fields,mesh_exponent
 from ..qtcitk.meshfields import qtci_stacked_fields,stacked_maxbonddim
 
 
@@ -599,7 +605,7 @@ def dos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
         raise NotImplementedError("the qtci integration of the DOS is only "
                 "implemented in 2D and 3D, got dimensionality "
                 +str(dim)+"; use integration='triangle'")
-    R = max(1,int(np.ceil(np.log2(nk))))
+    R = mesh_exponent(nk,dim)
     fields = _Fields(h,kind=_mesh_kind(operator),operator=operator)
     nb = h.intra.shape[0]
     def evaluate(ks):
@@ -667,7 +673,7 @@ def ldos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
         raise NotImplementedError("the qtci integration of the LDOS is only "
                 "implemented in 2D, not in "+str(h.dimensionality)+"D; use "
                 "integration='triangle'")
-    R = max(1,int(np.ceil(np.log2(nk))))
+    R = mesh_exponent(nk,2)
     fields = _Fields(h,kind="site",operator=operator)
     nb = h.intra.shape[0]
     ns = fields.sites.shape[1]
@@ -738,7 +744,7 @@ class _GreenMesh():
     U[k,i,n], the simplices and the volume of each one"""
     def __init__(self,h,nk):
         dim = h.dimensionality
-        self.nk,self.dim = nk,dim
+        self.nk,self.dim = nk_per_direction(nk,dim),dim
         fields = _Fields(h,kind="green")
         self.bloch = getattr(fields.hkgen,"bloch_data",None)
         self.es,self.U = fields(uniform_mesh(dim,nk)) # U[k,i,n]
@@ -809,8 +815,9 @@ def _kept_green_mesh(h,nk):
     none or when the kept one belongs to another Hamiltonian or nk. A
     Hamiltonian without Bloch matrices cannot be recognized, so its mesh is
     built and not kept"""
+    nks = nk_per_direction(nk,h.dimensionality)
     for mesh in _green_store:
-        if mesh.nk==nk and mesh.dim==h.dimensionality and \
+        if mesh.nk==nks and mesh.dim==h.dimensionality and \
                 _same_bloch(mesh.bloch,h): return mesh
     # the old mesh goes before the new one is built: from the store, and
     # from the name of the loop above, which still holds it

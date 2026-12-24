@@ -12,7 +12,9 @@ def add(h1,h2):
     in another unit of energy. The temperature and what a mean-field loop
     recorded (its filling, its mesh) are kept when only one term has them,
     or when both have the same. Otherwise they are dropped, and the sum is
-    at zero temperature"""
+    at zero temperature. The sum with a non-Hermitian term is
+    non-Hermitian, unless the anti-Hermitian parts of the terms cancel, as
+    in h1*h2 + h2*h1"""
     # the two Hamiltonians must act on the same Hilbert space: numpy
     # broadcasts the 1x1 cell of a spinless chain into every entry of a
     # spinful matrix, the spin-flip ones included, with no error
@@ -28,6 +30,11 @@ def add(h1,h2):
                     h2.intra.shape))
     h3 = h1.copy()
     h3.set_multihopping((h1.get_multihopping()+h2.get_multihopping()).copy())
+    if h1.non_hermitian or h2.non_hermitian:
+        # what is left of the anti-Hermitian parts of the two terms, so a
+        # small loss is not lost in a large Hamiltonian
+        size = max(_antihermitian(h.get_multihopping()) for h in (h1,h2))
+        h3.non_hermitian = _non_hermitian(h3.get_multihopping(),size,(h1,h2))
     h3.V = _add_interactions(h1.V,h2.V)
     c1,c2 = _channels(h1),_channels(h2)
     if h1.Vchannels is None and h2.Vchannels is None: h3.Vchannels = None
@@ -53,7 +60,7 @@ def add(h1,h2):
 # what a mean-field loop writes in its Hamiltonian, None without a loop; the
 # names of one entry mean something only together
 _loop_record = [("filling","filling_nk"),("nk",),("holds_filling",),
-                ("integration",),("condensate",),("energy_cut",)]
+                ("integration","simplex_filling"),("condensate",),("energy_cut",)]
 
 
 def _matrix_error(h):
@@ -99,17 +106,39 @@ def _scale_state(h,a):
             for name in names: setattr(h,name,None)
 
 
-def rmul(h,a):
-    mo = h.get_multihopping()
+def _antihermitian(mh):
+    """Norm of the anti-Hermitian part of a set of hoppings, times two"""
+    return (mh - mh.get_dagger()).norm()
+
+
+def _non_hermitian(mh,size,terms):
+    """The flag of a combination of the Hamiltonians terms, with the
+    hoppings mh. It is non-Hermitian when its matrices are not Hermitian,
+    above the rounding of size, or when one of the terms has Hermitian
+    matrices and the flag, which was then asked for with
+    non_hermitian=True"""
+    if _antihermitian(mh)>1e-8*size: return True
+    for h in terms:
+        if not h.non_hermitian: continue
+        m = h.get_multihopping()
+        if _antihermitian(m)<=1e-8*m.norm(): return True
+    return False
+
+
+def _product(h,a,mh):
+    """h times a, with the hoppings mh of the product. a is a number, a set
+    of hoppings or another Hamiltonian"""
     h1 = h.copy() # copy
-    h1.set_multihopping(a*mo)
+    h1.set_multihopping(mh)
+    terms = [h] + ([a] if hasattr(a,"non_hermitian") else [])
+    if h.non_hermitian or not isnumber(a) or np.imag(a)!=0.:
+        mh = h1.get_multihopping()
+        h1.non_hermitian = _non_hermitian(mh,mh.norm(),terms)
     _scale_state(h1,a)
     return h1
 
 
-def mul(h,a):
-    mo = h.get_multihopping()
-    h1 = h.copy() # copy
-    h1.set_multihopping(mo*a)
-    _scale_state(h1,a)
-    return h1
+def rmul(h,a): return _product(h,a,a*h.get_multihopping())
+
+
+def mul(h,a): return _product(h,a,h.get_multihopping()*a)

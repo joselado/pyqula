@@ -209,6 +209,7 @@ def test_zero_bias_peak_needs_a_spinon_level_at_the_fermi_energy():
     Fermi energy that lives on its two end sites: there the Kondo term
     gives a maximum at zero bias, and the middle site, where that level
     has no weight, stays dark."""
+    np.random.seed(0) # the guess of the loop is random
     eVs = np.array([0., 0.1])
     kw = dict(T=0.005, omega0=2.0) # on the mesh of the loop
     h = SpinonHamiltonian(geometry.chain())

@@ -98,25 +98,3 @@ def rkky_generator(h,T=None,nk=100,delta=None):
         chi = T*np.sum(ga*gb - tail) + t2*s2 + t4*s4
         return -chi.real # J = -chi, positive is ferromagnetic
     return get
-
-
-
-def rkky_pm(h,nk=20,delta=1e-1,**kwargs):
-    """Compute the RKKY using a poor man convolution of the k-DOS"""
-    raise NotImplementedError("rkky_pm is not implemented; use rkky with "
-            "mode='LR' instead")
-    if h.dimensionality!=2:
-        raise ValueError("rkky_pm is only for 2d Hamiltonians")
-    qs0 = h.geometry.get_kmesh(nk=nk)
-    qs = np.array([fR(q) for q in qs0]) # convert
-    from ..fermisurface import fermi_surface_generator
-    energies = [0.0] # above and below Fermi
-    es,ks,ds = fermi_surface_generator(h,reciprocal=False,verbose=info,
-            energies=energies,delta=delta,
-            nk=nk,**kwargs)
-    # we now have the energies, k-points and DOS, lets do a convolution
-    d = poor_man_qpi_single_energy(ks,ds[:,i],qs) # parallel function
-    out = parallel.pcall(fp,range(len(es))) # compute in parallel
-
-
-

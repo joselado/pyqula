@@ -160,7 +160,8 @@ The responses with a broadening use $T=\delta$ because their intraband
 delta function at the Fermi energy, and no point of a k-mesh falls on it. So
 a metal at $T=0$ loses its Drude peak, while at $T=\delta$ the mesh that
 resolves the broadening resolves it too. There is one exception:
-`h.get_dc_conductivity(mode="singleshot")` is a formula at zero temperature.
+`h.get_dc_conductivity(mode="singleshot")` is at zero temperature when `T` is
+not given.
 
 The spin responses dressed with the RPA on a mean field use the temperature
 of the mean-field calculation that gave `h`, for an onsite $U$ and for an
@@ -304,7 +305,7 @@ The keywords of the two integrations are
 
 - `integration`: `"grid"`, `"triangle"` or `"qtci"`.
 - `nk`: for `"triangle"`, the mesh that resolves the bands; for `"qtci"`, the
-  fine mesh, rounded up to a power of two.
+  fine mesh, rounded up to a power of two and the same in both directions.
 - `delta`: must be positive for `"triangle"` and `"qtci"`.
 - `tolerance`: relative accuracy of the interpolation, only for `"qtci"`.
 
@@ -429,7 +430,7 @@ level in the gap. So for the plateau of a Chern insulator double precision
 is the safe choice.
 
 For the longitudinal conductivity of a metal, `mode="singleshot"` uses the
-Kubo-Greenwood formula at zero temperature,
+Kubo-Greenwood formula, at zero temperature by default,
 
 $$
 \sigma_{aa}(E_F) = \frac{1}{\pi V}\,
@@ -456,13 +457,20 @@ This gives $\sigma_{xx}=0.10$ at $E_F=0$ and $0.13$ at $E_F=1$, with an
 error of about 10% from the 16 random vectors, and the Kubo-Bastin mode
 gives the same numbers. What matters is that the result no longer changes
 with $\delta$. At $E_F=1$ the values for $\delta=0.1$, $0.05$ and $0.02$
-agree within the error. At the Dirac point $\delta=0.02$ gives $0.07$,
-lower by about two error bars, so there the convergence is not settled
-with this cell. If the result still changes, the broadening is larger than
+agree within the error. At the Dirac point $\delta=0.02$ gives $0.07$ with
+this disorder and $0.10$ with another one, so there one cell of this size is
+not enough, and you have to average over several disorders. If the result still changes, the broadening is larger than
 the scattering rate, and $\delta$ has to go down, with a larger cell to
 keep the level spacing below $\delta$. This mode returns only the diagonal
-of the tensor, the off-diagonal entries are NaN, and it does not take a
-temperature.
+of the tensor, the off-diagonal entries are NaN. With a temperature `T` it
+gives the average of the formula over the thermal window,
+
+$$
+\sigma_{aa}(E_F,T) = \int dE \left(-\frac{\partial f}{\partial E}\right)
+\sigma_{aa}(E) ,
+$$
+
+with $f$ the Fermi function at $E_F$.
 
 ## Dielectric function
 

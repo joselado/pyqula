@@ -96,9 +96,7 @@ def _fold(md):
     """Sum a real-space dictionary {d: matrix} over d: the Gamma point of
     a periodic supercell, or the matrix of a 0D system"""
     out = None
-    for d, m in V2dict(md).items():
-        m = sp.csr_matrix(np.array(m.todense()) if sp.issparse(m)
-                else np.array(m), dtype=np.complex128)
+    for m in V2dict(md, sparse=True).values():
         out = m if out is None else out + m
     return out.tocsr()
 
@@ -283,7 +281,7 @@ class TruncatedTDHF():
         self.keys = rows.astype(np.int64)*self.n + self.indices
         self.size = len(self.keys)
         self.channels = []
-        for W, R in interaction_channels(h):
+        for W, R in interaction_channels(h, sparse=True):
             Rt = None if R is None else sp.kron(sp.identity(self.n//2),
                     sp.csr_matrix(R), format="csr")
             self.channels.append((_fold(W), Rt))

@@ -30,7 +30,7 @@ def fermi_weight(es,freqs,delta=1e-2):
 def fermi_surface_generator(h,
                     energies=[0.0],nk=50,nsuper=1,reciprocal=True,
                     delta=1e-2,refine_delta=1.0,operator=None,
-                    full_bz=False, # special flag for unfolding
+                    full_bz=False, # periodic mesh of the zone
                     primal_mesh=False,
                     numw=None,verbose=False):
     """Calculates the Fermi surface of a 2d system at several energies,
@@ -38,7 +38,10 @@ def fermi_surface_generator(h,
     (nk*nk,len(energies)). The weight is the one of
     h.get_fermi_surface(), computed by fermisurfacetk.singlefs.
 
-    full_bz: the mesh covers [0,nsuper] instead of [-nsuper,nsuper].
+    full_bz: the periodic mesh of [0,nsuper), without the endpoint, which
+    is the same point as 0, so that a sum over it is one over the Brillouin
+    zone. The default mesh is a map for a plot, over [-nsuper,nsuper] with
+    both ends.
 
     numw: None computes every state. With a number and no operator, only the
     numw states nearest to the middle of the energy window are computed at
@@ -55,12 +58,14 @@ def fermi_surface_generator(h,
     energies = np.array(energies) # convert to array
     if h.dimensionality!=2: # continue if two dimensional
       raise ValueError("the Fermi surface is only defined for 2d Hamiltonians")
+    from .kpointstk.kmesh import nk_per_direction
+    (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
     if full_bz:
-        kxs = np.linspace(0.,nsuper,nk,endpoint=True)  # generate kx
-        kys = np.linspace(0.,nsuper,nk,endpoint=True)  # generate ky
+        kxs = np.linspace(0.,nsuper,n1,endpoint=False)  # generate kx
+        kys = np.linspace(0.,nsuper,n2,endpoint=False)  # generate ky
     else:
-        kxs = np.linspace(-nsuper,nsuper,nk,endpoint=True)  # generate kx
-        kys = np.linspace(-nsuper,nsuper,nk,endpoint=True)  # generate ky
+        kxs = np.linspace(-nsuper,nsuper,n1,endpoint=True)  # generate kx
+        kys = np.linspace(-nsuper,nsuper,n2,endpoint=True)  # generate ky
     if reciprocal: fR = h.geometry.get_k2K_generator() # get matrix
     else:  fR = lambda x: x # get identity
     if primal_mesh: # the mesh is in the primal cell's Brillouin zone

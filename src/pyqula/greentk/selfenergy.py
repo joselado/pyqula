@@ -3,6 +3,7 @@ from .. import keywords
 import numpy as np
 from .. import algebra
 from .. import integration
+from ..kpointstk.kmesh import nk_per_direction,kmesh
 from .rg import green_renormalization
 from .kchain import green_kchain
 
@@ -115,16 +116,18 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
                                 numba=numba)
         return gf,sf
   elif detect_longest_hopping(h)==2:
-      from ..htk.kchain import kchain_NNN # extract up to NNN
+      from ..htk.kchain import kchain_NNN,check_dagger_pairs
       def gr(h):
+          check_dagger_pairs(h) # kchain_NNN keeps the forward hoppings
           (ons,t1,t2) = kchain_NNN(h) # return the three matrices
           from ..greentk.dyson import dysonNNN
           gf,sf = dysonNNN(ons,t1,t2,energy=energy,delta=delta,
                   error=error)
           return gf,sf
   else:
-      from ..htk.kchain import kchain_LR # extract all
+      from ..htk.kchain import kchain_LR,check_dagger_pairs
       def gr(h):
+          check_dagger_pairs(h) # kchain_LR keeps the forward hoppings
           hops = kchain_LR(h) # return all matrices
           from ..greentk.dyson import dysonLR
           gf,sf = dysonLR(hops,energy=energy,delta=delta,
@@ -161,15 +164,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
   g = h.intra *0.0j # initialize green function
   e = np.array(np.identity(g.shape[0]))*(energy + delta*1j) # complex energy
   if mode=="full":  # full integration in the BZ
-    if d==1: # one dimensional
-      ks = [[k,0.,0.] for k in np.linspace(0.,1.,nk,endpoint=False)]
-    elif d==2: # two dimensional
-      ks = []
-      kk = np.linspace(0.,1.,nk,endpoint=False)  # interval 0,1
-      for ikx in kk:
-        for iky in kk:
-          ks.append([ikx,iky,0.])
-      ks = np.array(ks)  # all the kpoints
+    if d in (1,2): ks = kmesh(d,nk=nk) # one nk, or one per direction
     else: # raise error
       raise NotImplementedError("the full-integration selfenergy"
               +_only_1d_2d(d))
@@ -182,7 +177,10 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
     if d==1: # full renormalization
       g,s = gr(h)  # perform renormalization
     elif d==2: # two dimensional, loop over k's
-      ks = [[k,0.,0.] for k in np.linspace(0.,1.,nk,endpoint=False)]
+      # the chains run along the second direction, whose sum is exact, so
+      # the mesh is the one of the first
+      n1 = nk_per_direction(nk,2)[0]
+      ks = [[k,0.,0.] for k in np.linspace(0.,1.,n1,endpoint=False)]
 #      from ..multicell import rotate90
 #      h90 = rotate90(h) # rotated Hamiltonian
       from ..htk.kchain import prepare_kchain
@@ -207,7 +205,6 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
         raise ValueError("unknown gtype; the accepted ones are 'surface' and "
                 "'bulk'")
     elif d==2: # two dimensional, loop over k's
-      ks = [[k,0.,0.] for k in np.linspace(0.,1.,nk,endpoint=False)]
       if gtype=="surface": ig = 1 # take the surface one
       elif gtype=="bulk": ig = 0 # take the bulk one
       else:

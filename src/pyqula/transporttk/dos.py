@@ -3,28 +3,25 @@ import numpy as np
 from . import fullgreen
 from ..checkclass import is_iterable
 
-def get_dos(self,energies=None,write=None,nk=20,**kwargs):
-    """Compute density of states"""
+def get_dos(self,energies=None,energy=None,write=None,nk=20,**kwargs):
+    """The density of states of the central cell ic of the junction, by
+    default the first one, (energies,dos) for a list of energies, or one
+    number for energy=, which writes no file (device_dos). nk is the k-mesh
+    along the interface of a 2D junction"""
+    if energy is not None:
+        if energies is not None:
+            raise ValueError("give either energy, one number, or energies, "
+                    "a list, not both")
+        return self.get_coupled_central_dos(energy=energy,nk=nk,**kwargs)
     write = filewrite.resolve(write,True) # the call, else the global switch
     if energies is None: energies = np.linspace(-1.0,1.0,100)
-    if self.dimensionality==1:
-        ds = [self.get_coupled_central_dos(energy=e,**kwargs) for e in energies]
-        if write: np.savetxt("DOS.OUT",np.array([energies,ds]).T)
-        return energies,np.array(ds)
-    if self.dimensionality==2:
-        def fun(k,e):
-            if self.dimensionality==2: # 2D heterostructure
-                HT1 = self.generate(k) # generate heterostructure
-                return HT1.get_coupled_central_dos(energy=e,**kwargs)
-        # periodic mesh, k=0 and k=1 are the same point
-        ks = np.linspace(0.,1.,nk,endpoint=False) # kpoints
-        ds = [] # empty list
-        for e in energies:
-            ds.append(np.mean([fun(k,e) for k in ks]))
-        return (energies,ds)
-    else:
+    if self.dimensionality not in (1,2):
         raise NotImplementedError("the junction DOS is only implemented for "
                 "1d and 2d junctions")
+    ds = np.array([self.get_coupled_central_dos(energy=e,nk=nk,**kwargs)
+                    for e in energies])
+    if write: np.savetxt("DOS.OUT",np.array([energies,ds]).T)
+    return energies,ds
 
 
 
@@ -47,13 +44,19 @@ def device_operator(HT,operator,what):
 
 
 def device_dos(HT,energy=0.0,mode="central",
-        operator=None,ic=0,**kwargs):
+        operator=None,ic=0,nk=20,**kwargs):
    """The density of states -Im Tr G/pi of a cell of the junction, from
    its full Green's function, with the normalization of h.get_dos and of
    the LDOS of the junction. It returned -Im Tr G, pi times the DOS, and
    so did get_dos, the coupled DOS and the kdos of a junction
-   (bug_audit_12.md #15)
+   (bug_audit_12.md #15). In a 2D junction it is the average over nk
+   momenta along the interface
    """
+   if HT.dimensionality==2:
+       # periodic mesh, k=0 and k=1 are the same point
+       ks = np.linspace(0.,1.,nk,endpoint=False)
+       return np.mean([device_dos(HT.generate(k),energy=energy,mode=mode,
+                       operator=operator,ic=ic,**kwargs) for k in ks])
    operator = device_operator(HT,operator,"the device DOS")
    g = fullgreen.get_full_green(HT,energy,mode=mode,ic=ic,**kwargs)
    if ic is None or is_iterable(ic): # all the cells

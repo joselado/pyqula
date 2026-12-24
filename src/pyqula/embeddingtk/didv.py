@@ -1,7 +1,17 @@
 from .. import filewrite
+from ..transporttk.localprobe import split_probe_keywords
 import numpy as np
 
 # routines to compute the dIdV using the embedding method
+
+
+def probe_gf(eb,nsuper):
+    """The Green's function a LocalProbe reads, for the cell of the embedding
+    eb. The probe also passes the options of the bulk Green's function of a
+    crystal (mode, gtype, numba), and the embedding has its own, eb.gf_mode"""
+    def get_gf(energy=0.,delta=1e-2,mode=None,gtype=None,numba=None):
+        return eb.get_gf(energy=energy,delta=delta,nsuper=nsuper)
+    return get_gf
 
 
 def embedded_probe(self,T=1e-2,nsuper=1,**kwargs):
@@ -29,7 +39,7 @@ def embedded_probe(self,T=1e-2,nsuper=1,**kwargs):
     # itself when there is no supercell
     lp.H = embedded_hamiltonian(self,nsuper=nsuper).copy()
     # the Green's function is now directly computed for the embedded cell
-    lp.H.get_gf = lambda **kwargs: Hc.get_gf(nsuper=nsuper,**kwargs)
+    lp.H.get_gf = probe_gf(Hc,nsuper)
     return lp,g
 
 
@@ -38,7 +48,8 @@ def get_didv(self,T=1e-2,write=None,nsuper=1,**kwargs):
     get_ldos: the defect supercell of the object enlarged by the outer
     supercell nsuper"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**kwargs)
+    probe,call = split_probe_keywords(kwargs)
+    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**probe)
     # the probe-lead selfenergy (lead=0) doesn't depend on the site index
     # i (see LocalProbe.get_selfenergy), so it only needs to be solved
     # once here and reused for every site below, instead of redone via a
@@ -48,7 +59,7 @@ def get_didv(self,T=1e-2,write=None,nsuper=1,**kwargs):
     Gs = [] # conductances
     for i in range(len(g.r)): # loop over positions
         lp.i = i # update position
-        Gs.append(lp.didv(**kwargs)) # compute this site
+        Gs.append(lp.didv(**call)) # compute this site
     if write:
         np.savetxt("DIDV.OUT",np.array([g.r[:,0],g.r[:,1],np.array(Gs)]).T)
     return g.r[:,0],g.r[:,1],np.array(Gs)
@@ -59,7 +70,8 @@ def get_didv(self,T=1e-2,write=None,nsuper=1,**kwargs):
 def get_didv_single(self,T=1e-2,write=None,i=0,nsuper=1,**kwargs):
     """The dI/dV on the site i of the embedded cell, the cell of get_didv"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**kwargs)
+    probe,call = split_probe_keywords(kwargs)
+    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**probe)
     lp.i = i # update position
-    return lp.didv(**kwargs) # compute this site
+    return lp.didv(**call) # compute this site
 

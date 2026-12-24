@@ -88,7 +88,7 @@ from .kondolattice import field_residual, constraint_levels, \
         constraint_function, constraint_hessian, exact_chemical_potential, \
         band_grand_potential, onsite_bonds, function_bonds, _minus, \
         free_moments, _f_weight, DAMP_MIN, NEWTON_STEPS
-from ..kondotk.rotor import rotor_state
+from ..kondotk.rotor import rotor_states
 from .fieldacceleration import FieldAcceleration
 from .superscf import loop_error
 from ..multihopping import MultiHopping
@@ -300,7 +300,7 @@ def free_placement(f, ks, forb, levels, free, lam, mu, T, ntot, rotors):
     lam = np.array(lam, dtype=np.float64)
     nk = len(ks)
     for it in range(20):
-        charge = sum(1.0 + rotors(m, -lam[m]).L for m in np.nonzero(free)[0])
+        charge = np.sum(1.0 + rotors(free, -lam[free]).L)
         new = exact_chemical_potential(rest, mu, T, (ntot - charge)*nk)
         mine = exact_chemical_potential(own, mu, T, charge*nk)
         shift = new - mine
@@ -319,8 +319,9 @@ def hold_constraint(f, ks, forb, active, lam, mu, T, ntot, rotors, tol,
     the bands hold ntot: the maximum of the concave function G of the
     module docstring, by the damped Newton search of
     scftk.kondolattice.hold_occupations. f is the Bloch generator of the
-    spinon Hamiltonian without lam and mu, rotors(m, h) the state of the
-    rotor of the moment m at the multiplier h (kondotk.rotor.rotor_state).
+    spinon Hamiltonian without lam and mu, rotors(ms, h) the states of the
+    rotors of the moments ms (a mask) at their multipliers h
+    (kondotk.rotor.rotor_states).
     ntot None holds mu fixed. free: the moments tried as free with a held
     number (a mask, see free_placement), or None.
 
@@ -343,11 +344,10 @@ def hold_constraint(f, ks, forb, active, lam, mu, T, ntot, rotors, tol,
         value, grad = constraint_function(levels, lam, mu, T, 1.0,
                 0.0 if ntot is None else ntot)
         chi = np.zeros(nm)
-        for m in np.nonzero(active)[0]:
-            st = rotors(m, -lam[m])
-            value += st.free_energy
-            grad[m] -= st.L
-            chi[m] = st.chi
+        st = rotors(active, -lam[active])
+        value += np.sum(st.free_energy)
+        grad[:nm][active] -= st.L
+        chi[active] = st.chi
         return levels, value, grad, chi
 
     lam, mu = np.array(lam, dtype=np.float64), float(mu)
@@ -471,6 +471,7 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     h1 = h0.get_dense()
     h1.nk, h1.temperature = nk, T
     h1.filling = h1.filling_nk = None
+    h1.simplex_filling = None # no simplex weights here
     h1.holds_filling = None # this loop has its own responses
     h1.integration = None # the same
     h1.condensate = h1.energy_cut = None # the same
@@ -611,14 +612,13 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         return out
 
     def rotors_at(A):
-        return lambda m, h: rotor_state(U[m], h, A[m], T)
+        return lambda ms, h: rotor_states(U[ms], h, A[ms], T)
 
     def fields(A, lam):
         """X and <L> of the rotors at the coupling A"""
         Xn, L = np.ones(nm, dtype=np.complex128), np.zeros(nm)
-        for m in np.nonzero(active)[0]:
-            st = rotor_state(U[m], -lam[m], A[m], T)
-            Xn[m], L[m] = st.X, st.L
+        st = rotors_at(A)(active, -lam[active])
+        Xn[active], L[active] = st.X, st.L
         return Xn, L
 
     inner = max(1e-2*tol, 1e-12)
@@ -696,9 +696,8 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     from ..htk.eigenvectors import peigvalsh_bloch
     es = peigvalsh_bloch(h.get_hk_gen(), ks)
     etot = band_grand_potential(es, T)/len(ks)
-    for m in np.nonzero(active)[0]:
-        st = rotor_state(U[m], -lam[m], An[m], T)
-        etot += st.free_energy - lam[m] - 2.0*np.real(An[m]*X[m])
+    F = rotors_at(An)(active, -lam[active]).free_energy
+    etot += np.sum(F - lam[active] - 2.0*np.real(An*X)[active])
     if ntot is not None: etot += mu*ntot
     scf.total_energy = float(etot)
     # a field that decays has an error relative to the field that does not

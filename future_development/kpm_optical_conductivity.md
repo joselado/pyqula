@@ -353,7 +353,7 @@ What was measured, with the Lorentz kernel and the exact trace:
 ## The single-shot longitudinal conductivity, built on 14 November 2026
 
 `h.get_dc_conductivity(mode="singleshot")` is the Kubo-Greenwood formula at zero
-temperature, sigma_aa(E) = (1/pi) Tr[v_a Im G v_a Im G]/V with G = (E + i delta/2 - H)^-1,
+temperature (since 24 December 2026 `T` averages it over the thermal window), sigma_aa(E) = (1/pi) Tr[v_a Im G v_a Im G]/V with G = (E + i delta/2 - H)^-1,
 the route of Ferreira and Mucciolo (PRL 115, 106601, arXiv:1507.00488). Im G is the series with the
 real coefficients Im[(2 - delta_n0) q^n/(a r)] of the resolvent of `bsetk/chebyshev.py`, so
 one recursion of the block (v_1 X, ..., v_nd X, X) serves every Fermi level of a batch, and

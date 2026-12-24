@@ -57,7 +57,7 @@ def cut_direction(h,direction=None):
     """Lattice direction cut by the entanglement boundary (the direction
     the region is finite along). The default is the last periodic one, so
     for a 2D Hamiltonian the cut is normal to a2 and the conserved
-    parallel momentum runs along a1."""
+    parallel momentum runs along a1, and a 3D one is cut normal to a3."""
     if direction is None: direction = h.dimensionality-1
     direction = int(direction)
     if not 0<=direction<h.dimensionality: raise ValueError(
@@ -83,17 +83,24 @@ def cut_hamiltonian(h,nsuper=10,direction=0):
     return h.get_supercell(ns)
 
 
-def kvector(dim,direction,kpar):
+def kvector(dim,direction,kpar=None):
     """Bloch vector (reduced coordinates) with zero momentum along the cut
     direction -- so the supercell is a ring, see cut_hamiltonian -- and
-    `kpar` along the remaining periodic direction. In 1D the cut is a
-    point and there is no momentum parallel to it."""
+    `kpar` along the remaining periodic directions, in increasing order:
+    one number in 2D, a pair in 3D, zero for None. The cut of a finite or
+    1D system is a point and there is no momentum parallel to it."""
     k = [0.,0.,0.]
-    if dim==0: pass # finite system, no momentum at all
-    elif dim==1:
-        if abs(kpar)>0.: raise ValueError(
-            "A cut of a 1D system has no parallel momentum, kpar must be 0")
-    elif dim==2: k[1-direction] = kpar # the direction that stays periodic
-    else: raise NotImplementedError(
-        "entanglement cuts are implemented for dimensionality 0, 1 and 2")
+    if kpar is None: return k
+    parallel = [d for d in range(dim) if d!=direction] # periodic along the cut
+    kpar = np.atleast_1d(kpar)
+    if len(parallel)==0:
+        if np.any(kpar!=0.): raise ValueError(
+            "the cut of a %dD system has no parallel momentum, so kpar must "
+            "be None or 0, got %s"%(dim,kpar.tolist()))
+    elif kpar.shape!=(len(parallel),): raise ValueError(
+        "the cut of a %dD system has %d parallel momenta, one for each of the "
+        "lattice directions %s, got kpar=%s"%(dim,len(parallel),parallel,
+            kpar.tolist()))
+    else:
+        for d,x in zip(parallel,kpar): k[d] = float(x)
     return k

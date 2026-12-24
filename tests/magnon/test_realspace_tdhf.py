@@ -123,6 +123,25 @@ def test_the_truncated_response_converges_with_the_radius():
     assert err[1] < err[0]/3. and err[2] < err[1]/3.
 
 
+def test_the_state_of_the_sparse_engine_has_the_same_excitations():
+    """The sparse mean-field engine stores h.V and the exchange channels as
+    sparse matrices. With U and J1 and tilted moments, so that the three
+    channels enter, the real-space operator still annihilates the spin
+    rotation, and the excitons are its positive frequencies"""
+    h = _tilted(_neel(6, U=4.0, J1=1.0))
+    def store(v): return {d: sp.csr_matrix(m) for d, m in v.items()}
+    h.V = store(h.V)
+    h.Vchannels = {a: None if v is None else store(v)
+            for a, v in h.Vchannels.items()}
+    T = TruncatedTDHF(h)
+    assert T.goldstone_residual() < 1e-9
+    w = np.linalg.eigvals(T.dense()).real
+    es = h.get_exciton_energies(nk=1).real
+    w, es = np.sort(w[w > 1e-3]), np.sort(es[es > 1e-3])
+    assert len(w) == len(es)
+    assert np.max(np.abs(w - es)) < 1e-8
+
+
 def test_the_kpm_density_matrix_gives_the_same_response():
     """rho="kpm" never forms a dense matrix; on a gapped ring it must give
     the density matrix and the response of the exact one. The state is

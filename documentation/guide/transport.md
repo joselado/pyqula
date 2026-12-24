@@ -120,6 +120,92 @@ See
 `jupyter-notebooks/functionalities/quantum_transport/01_metal_metal_transport.ipynb`
 for an executed notebook.
 
+### Transmission between chosen channels
+
+The conductance adds the transmission of all the channels. We now ask how
+much of it goes from one spin to the other. The transmission from the
+channels $a$ of the left lead to the channels $b$ of the right lead is
+
+$$T_{ba} = {\rm Tr}\left[P_b\, t\, P_a\, t^\dagger\right],$$
+
+where $t$ is the matrix of the transmission amplitudes from left to right,
+and $P_a$ and $P_b$ are the projectors on the channels of each lead. This is
+what `HT.landauer()` computes with `left_channel` and `right_channel`:
+
+```python
+from pyqula import geometry
+from pyqula import heterostructures
+import numpy as np
+g = geometry.chain() # create the geometry
+h = g.get_hamiltonian() # the leads, a normal metal
+hc = h.copy() ; hc.add_rashba(0.4) # the central region has Rashba coupling
+hc.add_exchange([0.3,0.,0.]) # and an exchange field along x
+HT = heterostructures.build(h,h,central=[hc,hc,hc]) # create the junction
+s = ["up","dn"] # the two spin channels
+T = np.array([[HT.landauer(energy=0.3,left_channel=a,right_channel=b)
+                for a in s] for b in s]) # spin-resolved transmission
+Ttot = HT.landauer(energy=0.3) # total transmission
+```
+
+`T[0,0]` and `T[1,1]` are the transmissions that keep the spin, and `T[1,0]`
+and `T[0,1]` the ones that flip it. Here the spin flips more than half of the
+time: `T[1,0]` is 0.59, `T[0,1]` is 0.58 and the other two are 0.41. The four
+numbers add up to `Ttot`, up to a difference of the order of the broadening
+`HT.delta`. With no central region only `T[0,0]` and `T[1,1]` are finite, and
+each of them is 1.
+
+- `left_channel`, `right_channel`: a projector, as the name of an operator
+  (`"up"`, `"dn"`) or as a matrix of the size of the unit cell of the lead.
+  By default all the channels.
+- The lead has to conserve the channels. With Rashba coupling in the lead an
+  electron does not keep its spin, and the call raises a `ValueError`.
+- `HT.didv(opl=...,opr=...)` takes the same projectors, for normal leads only.
+- `nk`: for two 2D leads the transmission is averaged over the momentum along
+  the interface, as in `didv`. By default the average is adaptive, and `nk`
+  selects a uniform k-mesh.
+
+### Leads with hoppings beyond the neighboring cell
+
+A hopping to second neighbors changes how many channels are open at each
+energy. The simplest case is a chain with first- and second-neighbor
+hoppings $t_1$ and $t_2$, whose band is
+
+$$E(k) = 2t_1\cos k + 2t_2\cos 2k.$$
+
+A clean junction gives one conductance quantum per channel, and the channels
+are the values of $k$ with $E(k)=E$ and positive velocity. We compute it with
+`heterostructures.build()`, and then we add impurities to the central region:
+
+```python
+from pyqula import geometry
+from pyqula import heterostructures
+g = geometry.chain() # create the geometry
+h = g.get_hamiltonian(has_spin=False,tij=[1.0,0.6]) # t1=1.0 and t2=0.6
+HT = heterostructures.build(h,h) # clean junction
+G2 = HT.didv(energy=-0.9) # two open channels
+G1 = HT.didv(energy=2.0) # one open channel
+hc = h.get_supercell(4) # central region, 4 cells of the lead
+hc.add_onsite(lambda r: 0.5*r[0]) # an onsite energy that changes from site to site
+HTc = heterostructures.build(h,h,central=[hc]) # junction with the scatterer
+Gc = HTc.didv(energy=-0.9) # conductance with scattering
+```
+
+`G2` is 2 and `G1` is 1, because close to the bottom of the band $E(k)=E$ has
+two solutions with positive velocity and at high energy only one. With the
+onsite energies in the central region, `Gc` goes down to 0.99.
+
+- With hoppings that reach $R$ cells, the junction is written in layers of
+  $R$ cells of the lead. The conductance does not depend on this choice.
+- Each central Hamiltonian is a supercell of $L$ cells, with $L$ a multiple of
+  $R$: `h.get_supercell(L)` in 1D and `h.get_supercell((1,L))` in 2D. The
+  central region cannot have a longer range than the leads.
+- In 2D only the range along the junction counts, which is the direction of
+  $\vec a_2$.
+- The matrices of `left_channel` and `right_channel`, and the density of
+  states of a cell, are those of a layer.
+- The tip of a `LocalProbe` can only have hoppings to the neighboring cell.
+  The sample can have any range.
+
 ## Superconductor-metal transport
 
 We now compute the conductance between a normal metal and a superconductor,
@@ -489,16 +575,17 @@ Gs = HT.didv(energies=es, nmax_max=40) # dI/dV curve
 ![Conductance dI/dV of the junction between two superconductors at small bias voltage, with the voltages 2Delta/n of multiple Andreev reflection of order 8 to 13.](img/transport_finitev.png#only-light)
 ![Conductance dI/dV of the junction between two superconductors at small bias voltage, with the voltages 2Delta/n of multiple Andreev reflection of order 8 to 13.](img/transport_finitev-dark.png#only-dark)
 
-The figure is the snippet, with its 40 voltages, and it runs in about three
+The figure is the snippet, with its 40 voltages, and it runs in about five
 minutes. The window from $0.15\Delta$ to $0.25\Delta$ is deep inside the
 gap, where the current is carried by Andreev processes of order $n=8$ to
-$13$. The conductance is small, from $0.005$ to $0.26$ in units of $e^2/h$,
-and it is not smooth. It has a peak of $0.23$ at $0.23\Delta$, just above
-$2\Delta/9$, then a minimum of $0.20$ at $0.24\Delta$, and it rises again
-towards $2\Delta/8=0.25\Delta$. There is a shoulder at $0.21\Delta$, just
-above $2\Delta/10$, and weaker ones near $2\Delta/11$ and $2\Delta/12$. So
-each order $n$ gives a feature close to $2\Delta/n$, and the features are
-broad because the transparency, $0.5$, is not small.
+$13$. The conductance is small, from $0.02$ to $0.29$ in units of $e^2/h$,
+and it oscillates with the voltage. It has peaks at $0.232\Delta$,
+$0.206\Delta$, $0.183\Delta$ and $0.168\Delta$, just above $2\Delta/9$,
+$2\Delta/10$, $2\Delta/11$ and $2\Delta/12$, with a minimum between each two.
+At the right edge it rises again towards $2\Delta/8=0.25\Delta$. So each
+order $n$ gives a peak close to $2\Delta/n$, where a new Andreev process
+starts to carry current. The peaks are broad because the transparency,
+$0.5$, is not small.
 
 ??? example "Code of this figure (documentation/figures/transport_finitev.py)"
 
@@ -558,11 +645,11 @@ with a coarse energy grid and few sidebands, and the notebooks
 
 The figure repeats the snippet at 41 voltages from $\Delta=0.1$ to $0.4$,
 in steps of $0.0075$, and at 11 more voltages between $0.19$ and $0.21$,
-around the peak at $2\Delta$. It takes about 5 minutes. On the left, the
-conductance has its largest peak, $2.14\,e^2/h$, at $eV=0.2$, the sum of the
+around the peak at $2\Delta$. It takes about 15 minutes. On the left, the
+conductance has its largest peak, $2.23\,e^2/h$, at $eV=0.2$, the sum of the
 gaps of tip and sample, where the coherence peaks of the two densities of
 states meet. The peak is narrow, its half width is about $0.008$, so it
-needs the finer grid. A second peak, $0.83\,e^2/h$, is at $eV=\Delta$, the
+needs the finer grid. A second peak, $0.93\,e^2/h$, is at $eV=\Delta$, the
 voltage $2\Delta/2$ of the first Andreev reflection. Between the two the
 conductance is small, $0.08$ to $0.45\,e^2/h$. Above $2\Delta$ it goes down
 to $0.27\,e^2/h$ at $eV=0.4$, the tunneling between the two continua.
@@ -571,7 +658,7 @@ On the right, $\kappa$ is between $0.99$ and $1.02$ above $eV=0.22$, so a
 single quasiparticle carries the current there. Between $\Delta$ and
 $2\Delta$, $\kappa$ grows to $1.88$ at $eV\approx0.13$, close to 2: the
 current comes from Andreev reflection, which transfers two electrons. Near
-$2\Delta$ it drops, and at $2\Delta$ itself $\kappa=0.31$, below one,
+$2\Delta$ it drops, and at $2\Delta$ itself $\kappa=0.26$, below one,
 because the peak of the conductance there grows more slowly with $T$ than
 the normal conductance.
 

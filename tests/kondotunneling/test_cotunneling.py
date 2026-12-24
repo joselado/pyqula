@@ -63,19 +63,27 @@ def test_sum_rules(hchain):
     assert abs(np.sum(parts["ff"][0])*de-2.0) < 0.05
 
 
-def test_thermal_broadening_is_the_fermi_window(hchain):
-    """dI/dV at temperature T is the T=0 spectrum averaged with -df/dw,
-    evaluated here by brute force at the interior energies"""
-    T = 0.1
-    kw = dict(tc=1.0, tf=0.2, nk=80, delta=0.05)
-    e = np.linspace(-3.0, 3.0, 601)
-    e0, dT = hchain.get_cotunneling_didv(energies=e, T=T, **kw)
-    e0, d0 = hchain.get_cotunneling_didv(energies=e, T=0.0, **kw)
-    de = e[1]-e[0]
-    for i in (150, 300, 450):
-        x = e-e[i]
-        win = 1.0/(4*T*np.cosh(x/(2*T))**2)
-        assert abs(np.sum(win*d0[0])*de-dT[0, i]) < 2e-3*d0[0].max()
+@pytest.mark.parametrize("T", [2e-2, 1e-1])
+def test_thermal_broadening_is_the_fermi_window(hchain, T):
+    """dI/dV at temperature T is the sum over the levels of the Lorentzian
+    averaged with -df/dw, evaluated here by hand from the eigenstates of
+    H(k) and a fine sum over the window. The energies asked are farther
+    apart than T and delta, and dI/dV at each of them has to be right"""
+    (tc, tf, nk, delta) = (1.0, 0.2, 80, 0.01)
+    e = np.linspace(-3.0, 3.0, 61)
+    e, d = hchain.get_cotunneling_didv(energies=e, tc=tc, tf=tf, nk=nk,
+            delta=delta, T=T)
+    x = np.arange(-2000, 2001)*0.02 # (w - eV)/T
+    win = 0.02/(4*np.cosh(x/2)**2)
+    hk = hchain.get_hk_gen()
+    psi = np.array([[tc, 0, tf, 0], [0, tc, 0, tf]]) # the two spins
+    ref = np.zeros(len(e))
+    for k in np.arange(nk)/nk:
+        es, vs = np.linalg.eigh(np.asarray(hk([k, 0., 0.])))
+        ws = np.sum(np.abs(psi@vs)**2, axis=0)
+        z = e[:, None, None]+T*x[None, None, :]-es[None, :, None]
+        ref += ws@np.sum(win*(delta/np.pi)/(z**2+delta**2), axis=2).T/nk
+    assert np.max(np.abs(d[0]-ref)) < 1e-6*np.max(ref)
 
 
 @pytest.fixture(scope="module")

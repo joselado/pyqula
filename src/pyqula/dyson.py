@@ -3,6 +3,8 @@ from numba import jit
 
 import scipy.linalg as lg
 
+from .kpointstk.kmesh import nk_per_direction
+
 
 def dyson(h0,nsuper,nk,ez):
     try: # try to use the non multicell method
@@ -15,6 +17,7 @@ def dyson(h0,nsuper,nk,ez):
                 "and this one is 0d")
     if not h.is_multicell: # no multicell
         if h.dimensionality==1: 
+            (nk,) = nk_per_direction(nk,1)
             return dyson1d(h.intra,h.inter,nsuper[0],nk,ez)
         elif h.dimensionality==2: 
             return dyson2d(h.intra,h.tx,h.ty,h.txy,h.txmy,nsuper[0],nsuper[1],nk,ez)
@@ -25,6 +28,7 @@ def dyson(h0,nsuper,nk,ez):
         print("WARNING, Multicell function in Dyson")
         hkgen = h.get_hk_gen() # get Hamiltonian generator
         if h.dimensionality==1: 
+            (nk,) = nk_per_direction(nk,1)
             return dyson1d_hkgen(hkgen,nsuper[0],nk,ez)
         elif h.dimensionality==2: 
             return dyson2d_hkgen(hkgen,nsuper[0],nsuper[1],nk,ez)
@@ -38,14 +42,14 @@ def dyson(h0,nsuper,nk,ez):
 def dyson2d(intra,tx,ty,txy,txmy,nx,ny,nk,ez):
     ns = intra.shape[0]*nx*ny
     g = np.zeros((ns,ns),dtype=np.complex128)
-    nkx,nky = nk,nk
+    nkx,nky = nk_per_direction(nk,2)
     return dyson2d_jit(intra,tx,ty,txy,txmy,nx,ny,nkx,nky,ez,g)
 
 
 def dyson2d_hkgen(hkgen,nx,ny,nk,ez):
     ns = hkgen(np.array([0.,0.])).shape[0]*nx*ny
     g = np.zeros((ns,ns),dtype=np.complex128)
-    nkx,nky = nk,nk
+    nkx,nky = nk_per_direction(nk,2)
 #    return dyson2d_hkgen_jit(hkgen,nx,ny,nkx,nky,ez,g)
     gsk = generate_gfk(hkgen,nx,ny,nkx,nky,ez) # generate Green's functions
     return dyson2d_gsk_jit(gsk,nx,ny,nkx,nky,ez,g) # generate the full Gf from the individual ones

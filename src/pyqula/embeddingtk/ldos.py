@@ -28,8 +28,7 @@ def multildos(self,es=np.linspace(-2.,2.,20),energies=None,write=None,
     return x,y,np.array(es),ldos
 
 
-def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=None,operator=None,
-                 **kwargs):
+def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=None,operator=None):
     """The maps of get_ldos at every energy of es, as the positions
     x and y and a (len(es),number of sites) array, the maps get_ldos
     returns energy by energy.
@@ -58,10 +57,11 @@ def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=None,operator=None,
 
 
 
-@keywords.renamed_keywords(e="energy")
+@keywords.renamed_keywords(e="energy",energies=keywords.Renamed("energy",
+    note="one energy; the maps at many energies are eb.multildos(energies=)"))
 def get_ldos(self,energy=0.0,delta=1e-2,nsuper=1,nk=None,
                     write=None,return_rd = False,
-                    operator=None,**kwargs):
+                    operator=None):
     """Compute the local density of states
 
     nk: the k-mesh of a gf_mode that sums over one, by default tied to

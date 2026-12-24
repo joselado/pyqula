@@ -34,6 +34,7 @@ in the opposite order, U V U^dag V^dag, and so gives -B.
 """
 import numpy as np
 from .. import algebra
+from ..check import require_hermitian
 
 
 def _gamma_matrix(h):
@@ -43,6 +44,7 @@ def _gamma_matrix(h):
         raise ValueError("the Bott index needs a two-dimensional periodic "
           +"Hamiltonian (a supercell, closed into a torus at k=0), and this "
           +"one has dimensionality "+str(h.dimensionality))
+    require_hermitian(h,"the Bott index")
     return np.array(algebra.todense(h.get_hk_gen()([0.,0.,0.])),dtype=complex)
 
 

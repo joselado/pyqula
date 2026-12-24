@@ -144,6 +144,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set by the caller at a held filling
+    h1.simplex_filling = None # no simplex weights here
     h1.holds_filling = None # set by the caller too, which knows mu
     # how the density matrix is summed: the Chebyshev expansion, or the
     # ultracell states of backend

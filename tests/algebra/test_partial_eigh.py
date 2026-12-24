@@ -17,6 +17,12 @@ from pyqula import geometry, algebra
 from pyqula.algebratk import krylov
 
 
+@pytest.fixture(autouse=True)
+def sparse_solver(monkeypatch):
+    """ARPACK for these small matrices too, where the default is dense"""
+    monkeypatch.setattr(krylov, "default_solver", "arpack")
+
+
 def supercell(lattice, n, k, onsite=0.37):
     g = getattr(geometry, lattice)().get_supercell(n)
     h = g.get_hamiltonian(has_spin=True)
@@ -112,8 +118,8 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
     level just below the shift of "above", 1e-11 to 1e-10 away, the
     rounding of the solve along it was the size of the margin of the
     check, which then did not converge and warned. With a level 1e-15
-    below the moved shift of "above", at a Fermi point of the metal, the
-    check raised for a state at 1.25 that is not there, as in bug audit 12.
+    below the moved shift of "above" the check raised for a state that is
+    not there, as in bug audit 12.
     A real matrix went to the real driver of ARPACK, which with the shift
     on a 4-fold level returned vectors that span no invariant subspace.
     The states are those of the dense diagonalization, with no warning,
@@ -126,19 +132,14 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
     tri = g.get_hamiltonian(has_spin=True).get_hk_gen()
     cases = [(csc_matrix(metal([1e-9, 0., 0.])), 1, -0.9, "nearest"),
              (csc_matrix(tri([1e-9, 2e-9, 0.])), 1, -1.97, "nearest")]
-    m = csc_matrix(metal([0.08, 0.08, 0.]))
+    h = geometry.honeycomb_lattice().get_supercell(6).get_hamiltonian(
+        has_spin=False)
+    h.add_onsite(0.3)
+    m = csc_matrix(h.get_hk_gen()([0.08, 0.05, 0.]))
     e0 = min(np.linalg.eigvalsh(m.toarray()), key=abs)
     for d in (2e-11, 5e-11, 1e-10, 2e-10):  # a level d below zero
         cases.append((csc_matrix(m - (e0 + d) * np.identity(m.shape[0])),
                       4, 0., "above"))
-    def below_zero(x):
-        return np.sum(np.linalg.eigvalsh(metal([x, 0., 0.])) < 0.)
-    (a, b) = (0.1, 0.2)  # a Fermi point on the kx axis, by bisection
-    for i in range(60):
-        if below_zero((a + b) / 2.) == below_zero(a): a = (a + b) / 2.
-        else: b = (a + b) / 2.
-    m = csc_matrix(metal([a, 0., 0.]))
-    e0 = min(np.linalg.eigvalsh(m.toarray()), key=abs)
     moved = krylov.shift_move * krylov._scale(m)  # the shift of "above"
     for (d, k) in ((1e-15, 4), (2e-15, 1)):  # a level d below it
         cases.append((csc_matrix(m - (e0 + moved + d) *
@@ -157,6 +158,48 @@ def test_a_level_split_into_close_copies_and_a_level_across_the_shift():
                                      return_eigenvectors=False)
         assert krylov._stats["check_applies"] > applies  # ARPACK and check
         assert np.allclose(e, ref, atol=1e-10, rtol=0.)
+
+
+@pytest.mark.parametrize("solver", ["arpack", "block"])
+def test_the_states_around_a_level_on_the_shift(solver):
+    """The energy sigma=1 is on a level of 30 copies of the honeycomb 6x6
+    supercell at Gamma, and of 66 of the 12x12 one. The solve multiplies the
+    level by 1e12, and its rounding left the vectors of the other states
+    with a residual of 1e-4 of |m|; the block solver did not end when k cut
+    the level. Every state returned is an eigenstate, and its energy is one
+    of the dense diagonalization"""
+    for (n, k, which) in [(6, 40, "below"), (12, 60, "nearest")]:
+        m = supercell("honeycomb_lattice", n, [0., 0., 0.], onsite=0.)
+        e, v = algebra.partial_eigh(m, k, sigma=1., which=which,
+                                    solver=solver)
+        ref = reference(m, k, which, sigma=1. + 1e-6)
+        assert np.allclose(e, ref, atol=1e-10, rtol=0.)
+        assert np.max(np.abs(m @ v - v * e[None, :])) < 1e-8
+        assert np.allclose(np.conjugate(v.T) @ v, np.identity(k), atol=1e-10)
+
+
+@pytest.mark.parametrize("solver", ["arpack", "block"])
+@pytest.mark.parametrize("real", [True, False])
+def test_a_split_level_that_k_cuts(solver, real):
+    """A level of 30 copies split by 1e-7, with the shift inside it, as a
+    flat band with a weak disorder at the Fermi energy. The states asked for
+    are the ones of the level nearest to the shift, and each energy is the
+    one of its own vector, both to much less than the splitting"""
+    rng = np.random.default_rng(4)
+    es = np.concatenate([0.3 + 1e-7*rng.uniform(-1., 1., 30),
+                         rng.uniform(-2., 2., 110)])
+    x = rng.normal(size=(140, 140))
+    if not real:
+        x = x + 1j*rng.normal(size=(140, 140))
+    q = np.linalg.qr(x)[0]
+    m = (q*es)@np.conjugate(q.T)
+    m = csc_matrix((m + np.conjugate(m.T))/2.)
+    for which in ("nearest", "above"):
+        e, v = algebra.partial_eigh(m, 5, sigma=0.3, which=which,
+                                    solver=solver)
+        assert np.allclose(e, reference(m, 5, which, 0.3), atol=1e-12, rtol=0.)
+        ev = np.real(np.sum(np.conjugate(v)*(m @ v), axis=0))
+        assert np.allclose(ev, e, atol=1e-12, rtol=0.)
 
 
 def test_a_real_matrix_gets_real_orthonormal_vectors():

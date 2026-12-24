@@ -1,10 +1,6 @@
-import warnings
 from .. import filewrite
 from ..parallel import pcall
 import numpy as np
-from ..integration import simpson
-from scipy.integrate import quad
-from .. import parallel
 
 
 
@@ -54,35 +50,14 @@ def zero_T_didv_1D(self,energy=0.0,delta=None,**kwargs):
         raise ValueError("zero_T_didv_1D is only for 1d junctions")
     return didv(self,energy=energy,delta=delta,**kwargs)
 
-quadepsrel = 1e-2 # relative error of the adaptive integral over k
-quadlimit = 30 # largest number of panels of scipy's quadrature
-
 def zero_T_didv_2D(self,energy=0.0,delta=None,nk=None,
                    imode=None,**kwargs):
     """The dIdV of a 2D junction, the average over the transverse momentum
-    k of the dIdV of the 1D junctions self.generate(k).
-
-    `imode` selects the average:
-      - "quad" (default): adaptive quadrature, with a relative error of
-        1e-2 (quadepsrel). The conductance is a sum of steps in k, one at
-        each edge of an open channel, so a smaller error costs more
-        without a limit
-      - "grid" (default when `nk` is given): the mean over a uniform mesh
-        of `nk` points, 10 if it is not given
-      - "simpson": adaptive Simpson rule with an absolute error of 1e-4
-    `nk` belongs to "grid" only, and it is refused with the other two."""
+    k of the dIdV of the 1D junctions self.generate(k). `imode` and `nk`
+    select the average, see kaverage.k_average."""
     if delta is None: delta = self.delta # set the own delta
     if not self.dimensionality==2: # only for two dimensional
         raise ValueError("zero_T_didv_2D is only for 2d junctions")
-    if imode is None: imode = "quad" if nk is None else "grid"
-    if imode not in didv_2D_imodes:
-        raise ValueError("unknown imode "+str(imode)+"; the accepted ones "
-                "are "+", ".join(map(repr,didv_2D_imodes)))
-    if nk is not None and imode!="grid":
-        raise ValueError("nk is the number of k-points of imode='grid', and "
-                "imode="+repr(imode)+" is adaptive and has no k-mesh; pass "
-                "only one of them")
-    # function to integrate
     print("Computing",energy)
     # self.generate(k) takes the broadening and the coupling scales
     # (scale_lc, scale_rc) of this junction, see builder.junction_at_k.
@@ -91,46 +66,18 @@ def zero_T_didv_2D(self,energy=0.0,delta=None,nk=None,
     # superconducting no slice is either, so method="auto" is "smatrix" at
     # every k, decided here once instead of reading the pairing at each k
     from .builder import PreparedSlices
+    from .kaverage import k_average
     prepared = PreparedSlices(self)
     if (kwargs.get("method","auto")=="auto" and
             not _both_leads_superconducting(self)):
         kwargs["method"] = "smatrix"
     f = lambda k: self.generate(k,prepared=prepared).didv(energy=energy,
                                                    delta=delta,**kwargs)
-    if imode=="grid":
-        # periodic mesh without the endpoint, so the k-average is the mean
-        if nk is None: nk = 10
-        out = pcall(f,np.linspace(0.,1.,nk,endpoint=False))
-        return np.mean(out)
-    elif imode=="simpson":
-        return simpson(f,eps=1e-4,xlim=[0.,1.])
-    # "quad". The open channels can fill a window of k narrower than the
-    # distance between the nodes (a Dirac point, a small pocket). What the
-    # nodes see then are the closed channels, 1e-20 or less but growing
-    # towards the window, and a purely relative tolerance (epsabs=0)
-    # follows them to it. An absolute one takes them for a converged zero.
-    # scipy's rule extrapolates, which is cheap on a few steps and gives up
-    # on a very narrow window; the plain bisection finds it
-    out = quad(f,0.,1.,epsrel=quadepsrel,epsabs=0.,limit=quadlimit,
-               full_output=1)
-    if len(out)==3: return out[0] # converged, no message from quad
-    from ..keldyshtk.quadrature import adaptive_quad_batch
-    out,error,info = adaptive_quad_batch(
-                         lambda ks: np.array([f(k) for k in ks]),0.,1.,
-                         epsrel=quadepsrel,epsabs=0.,limit=200,
-                         confirm=False,full_output=True)
-    if not info["converged"]:
-        warnings.warn("the average of the dIdV over the transverse momentum "
-            "did not reach its relative error of %g at energy %g: it is %g, "
-            "with an estimated error of %g; imode='grid' with a large nk "
-            "gives an independent value"%(quadepsrel,energy,out,error))
-    return out
-
-didv_2D_imodes = ("grid","simpson","quad") # accepted by zero_T_didv_2D
+    return k_average(f,nk=nk,imode=imode,what="the dIdV at energy %g"%energy)
 
 
 
-from .smatrix import get_smatrix
+from .smatrix import get_smatrix,projected_transmission
 from .. import algebra
 dagger = algebra.dagger
 
@@ -183,14 +130,35 @@ def _both_leads_superconducting(ht):
     return _lead_is_superconducting(ht.Hl) and _lead_is_superconducting(ht.Hr)
 
 
+didv_epsrel = 1e-2 # largest relative change of keldysh_didv that its default
+                   # step may show when it is halved
+
+
 def keldysh_didv(ht,voltage=0.0,delta=1e-6,dv=None,use_qtci=False,
                   use_aaa=False,**kwargs):
     """Zero/finite-bias differential conductance dI/dV at bias `voltage`,
     obtained as a central finite-difference derivative of the
     Floquet-Keldysh DC current (Heterostructure.get_dc_current), see
     keldyshtk/current.py and San-Jose, Cayao, Prada, Aguado, NJP 15, 075019
-    (2013). The step of the derivative is `dv`, by default 1e-2 of the
-    voltage with a floor set by the pairing, see voltage_step.
+    (2013). The step of the derivative is `dv`. By default it is 1e-2 of
+    the voltage with a floor set by the pairing, see voltage_step, and it
+    is checked: close to V=2 Delta/n the current has a structure as narrow
+    as the broadening `delta`, or as delta over a few, and a wider step
+    averages over it (0.80 instead of 0.57 at V=Delta/2 for two s-wave
+    chains with delta=Delta/100). So the derivative is taken again with
+    half the step, and where the two differ by more than didv_epsrel it is
+    taken with a tenth of delta, or a hundredth of the step if that is
+    larger, the limit of double precision for a current with a finite
+    tolerance, and never with more than half the step. The check is one
+    more pair of currents at a known number of sidebands, 1.5 to 2 times
+    the cost. It is left out below one step from zero voltage, and with an
+    explicit `dv`, which is used as given. It cannot see a change below
+    the floor of the current, about 1e-9 in the conductance for the
+    default step.
+    At a finite `temperature` the step is at most a tenth of it, since a
+    wider one smears the thermal structure. The derivative divides the
+    error of the current by the step, so a smaller step comes with a
+    tolerance `tol` smaller by the same factor.
     Supported for two-lead heterostructures with no explicit central
     region (heterostructures.build(h1,h2)), and for a LocalProbe
     (transporttk.localprobe.LocalProbe) whose probe lead is itself
@@ -233,7 +201,11 @@ def keldysh_didv(ht,voltage=0.0,delta=1e-6,dv=None,use_qtci=False,
     as passing it straight to dc_current would)."""
     from ..keldyshtk.current import (dc_current, build_selfenergy_qtci,
                                       build_selfenergy_aaa)
-    if dv is None: dv = voltage_step(ht,voltage)
+    from ..keldyshtk.current import _quadrature_epsabs
+    temperature = kwargs.get("temperature",0.)
+    refine = dv is None # an explicit step is the choice of the caller
+    dv0 = voltage_step(ht,voltage) if dv is None else dv
+    if dv is None: dv = min(dv0,0.1*temperature) if temperature>0. else dv0
     # Only auto-build a shared interpolant if the caller hasn't already
     # passed their own selfenergy_qtci -- otherwise this would silently
     # discard it in favor of a freshly built one every time, defeating the
@@ -248,13 +220,31 @@ def keldysh_didv(ht,voltage=0.0,delta=1e-6,dv=None,use_qtci=False,
             shared = build_selfenergy_aaa(ht, abs(voltage)+dv, nmax_max, delta=delta)
             if all(s.converged for s in shared.values()):
                 kwargs["selfenergy_qtci"] = shared
-    if "fixed_nmax" in kwargs:
-        Ip = dc_current(ht,voltage+dv,delta=delta,**kwargs)
-        Im = dc_current(ht,voltage-dv,delta=delta,**kwargs)
-    else:
-        Ip, nmax_shared = dc_current(ht,voltage+dv,delta=delta,return_nmax=True,**kwargs)
-        Im = dc_current(ht,voltage-dv,delta=delta,fixed_nmax=nmax_shared,**kwargs)
-    return (Ip-Im)/(2*dv)
+    tol = kwargs.pop("tol",_dc_current_tol())
+    nmax = kwargs.pop("fixed_nmax",None)
+    def slope(h,nmax):
+        """The central difference with the step h, and its sidebands"""
+        kw = dict(kwargs,delta=delta,tol=tol*min(1.,h/dv0))
+        Ip,nmax = dc_current(ht,voltage+h,fixed_nmax=nmax,return_nmax=True,
+                             **kw)
+        Im = dc_current(ht,voltage-h,fixed_nmax=nmax,**kw)
+        return (Ip-Im)/(2*h),nmax
+    G,nmax = slope(dv,nmax)
+    if refine and abs(voltage)>dv: # is this step small enough?
+        Gh = slope(dv/2.,nmax)[0]
+        noise = 10*_quadrature_epsabs(voltage)/dv # floor of the current
+        if abs(Gh-G)>didv_epsrel*abs(Gh)+noise:
+            if delta is None: delta = ht.delta
+            G = slope(min(max(delta/10.,dv/100.),dv/2.),nmax)[0]
+    return G
+
+
+def _dc_current_tol():
+    """The default tolerance of keldyshtk.current.dc_current, read from
+    its signature rather than repeated here"""
+    from inspect import signature
+    from ..keldyshtk.current import dc_current
+    return signature(dc_current).parameters["tol"].default
 
 
 def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
@@ -312,6 +302,11 @@ def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
     so its zero-pairing limit there does not equal the exactly-normal
     self-energy either.
 
+    `opl` and `opr` are projectors on some channels of the left and of the
+    right lead, of a junction with normal leads: the result is then the
+    transmission from the first ones into the second ones, see
+    smatrix.projected_transmission.
+
     `energy` and `energies` are mutually exclusive: `energy` (the default
     path) is a single scalar bias; `energies`, if given, is an array of
     them, and dispatches straight to `didv_curve` (see its own docstring
@@ -326,36 +321,83 @@ def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
                            method=method, **kwargs)
     if method=="auto":
         method = "keldysh" if _both_leads_superconducting(ht) else "smatrix"
-    if method=="keldysh":
-        return keldysh_didv(ht,voltage=energy,delta=delta,**kwargs)
-    elif method!="smatrix":
+    if method not in ("smatrix","keldysh"):
         raise ValueError("Unknown didv method '"+str(method)+"', expected"
                           " 'auto', 'smatrix' or 'keldysh'")
+    if opl is not None or opr is not None: # channel-resolved
+        if ht.has_eh or method=="keldysh":
+            raise NotImplementedError("the projectors opl and opr select "
+              "the channels of the transmission between two normal leads; "
+              "they are not implemented for a junction in the Nambu basis, "
+              "where Andreev reflection carries current too, nor for "
+              "method='keldysh'")
+    if method=="keldysh":
+        return keldysh_didv(ht,voltage=energy,delta=delta,**kwargs)
+    # component is the only option of the scattering matrix, and only with
+    # electrons and holes. The options of the Keldysh solver are inert
+    # here, since a sweep sets them for whichever method "auto" picks (the
+    # two branches of get_kappa, didv_curve). Anything else is a keyword
+    # that nobody reads
+    known = ("component",) if ht.has_eh else ()
+    unknown = [k for k in kwargs if k not in known+_keldysh_keywords()]
+    if len(unknown)>0:
+        raise TypeError("unexpected keyword argument(s) "
+          +str(sorted(unknown))+" for didv with method='smatrix' on a "
+          +("junction in the Nambu basis" if ht.has_eh else
+            "normal (non-superconducting) heterostructure"))
     if ht.has_eh: # for systems with electons and holes
-        return didv_BdG(ht,energy=energy,delta=delta,**kwargs)
-    else:
-        # options that only steer the Keldysh solver are legitimately
-        # inert here (didv_curve sets them for whichever method "auto"
-        # ends up choosing); anything else is a keyword nobody consumes,
-        # which used to be dropped in silence
-        keldysh_only = ["use_aaa","use_qtci","selfenergy_qtci","dv",
-                        "nmax_max","fixed_nmax"]
-        unknown = [k for k in kwargs if k not in keldysh_only]
-        if len(unknown)>0:
-            raise TypeError("unexpected keyword argument(s) "
-              +str(sorted(unknown))+" for didv with method='smatrix' on a "
-              +"normal (non-superconducting) heterostructure")
-        s = get_smatrix(ht,energy=energy,delta=delta) # get the smatrix
-        if opl is not None or opr is not None: # some projector given
-          raise NotImplementedError("opl/opr projectors are not implemented for didv")
-        r1,r2,t = s[0][0],s[1][1],s[0][1] # get the reflection matrices
-        # select a normal lead (both of them are)
-        # r1 is normal
-        ree = r1
-        Ree = np.trace(dagger(ree)@ree) # total e-e reflection 
-        G1 = (ree.shape[0] - Ree).real # conductance
-        G2 = np.trace(s[0][1]@dagger(s[0][1])).real # total e-e transmission
-        return (G1+G2)/2.
+        return didv_BdG(ht,energy=energy,delta=delta,
+                        component=kwargs.get("component"))
+    if opl is not None or opr is not None: # projected on some channels
+        return projected_transmission(ht,energy=energy,delta=delta,
+                                      left_channel=opl,right_channel=opr)
+    s = get_smatrix(ht,energy=energy,delta=delta) # get the smatrix
+    return conductance(ht,s)
+
+
+def conductance(ht,s,component=None):
+    """The conductance of a junction from its scattering matrix s: the
+    transmission between two normal leads, or in the Nambu basis the
+    `component` of the BTK conductance, see didv_BdG"""
+    if ht.has_eh:
+        if component not in didv_BdG_components:
+            raise ValueError("unknown component '"+str(component)+"' for the "
+                    "BdG dIdV; the accepted ones are "
+                    +", ".join(map(repr,didv_BdG_components))
+                    +" (None is the full current)")
+        Reh,Te = btk_probabilities(ht,s)
+        if component is None: return 2*Reh + Te # the full current
+        elif component=="electron": return Te # electron conductance
+        else: return 2*Reh # hole conductance
+    ree = s[0][0] # reflection matrix of a normal lead (both of them are)
+    Ree = np.trace(dagger(ree)@ree) # total e-e reflection 
+    G1 = (ree.shape[0] - Ree).real # conductance
+    G2 = np.trace(s[0][1]@dagger(s[0][1])).real # total e-e transmission
+    return (G1+G2)/2.
+
+
+def didv_batch(ht,energies,delta=None,component=None):
+    """didv with the scattering matrix at many energies, for the junctions
+    of smatrix.has_smatrix_batch"""
+    from .smatrix import get_smatrix_batch
+    if ht.has_eh: # the normal lead is the same at every energy
+        from copy import copy
+        from .builder import normal_lead
+        ht,i = copy(ht),normal_lead(ht)
+        ht.get_reflection_normal_lead = lambda s: s[i][i]
+    return np.array([conductance(ht,s,component=component)
+                       for s in get_smatrix_batch(ht,energies,delta=delta)])
+
+
+def _keldysh_keywords():
+    """The options of the Floquet-Keldysh dIdV, read from the signatures of
+    keldysh_didv and of dc_current, where it sends the ones it does not
+    use"""
+    from inspect import signature
+    from ..keldyshtk.current import dc_current
+    names = [n for f in (keldysh_didv,dc_current)
+               for n in signature(f).parameters]
+    return tuple(n for n in names if n not in ("ht","voltage","kwargs"))
 
 
 def didv_curve(ht, energies, **kwargs):
@@ -451,7 +493,7 @@ def didv_kmap(self,kpath=None,energies=None,
 
 
 
-def didv_BdG(ht,energy=0.0,delta=None,component=None,**kwargs):
+def didv_BdG(ht,energy=0.0,delta=None,component=None):
     """Calculate differential conductance in the presence of e-h.
 
     `component` selects which part of the current is returned: None (the
@@ -463,16 +505,8 @@ def didv_BdG(ht,energy=0.0,delta=None,component=None,**kwargs):
     # delta used to be declared here and never forwarded, unlike the
     # normal branch in didv above, so the broadening of a BdG junction
     # could only be set through its attribute
-    if component not in didv_BdG_components:
-        raise ValueError("unknown component '"+str(component)+"' for the "
-                "BdG dIdV; the accepted ones are "
-                +", ".join(map(repr,didv_BdG_components))
-                +" (None is the full current)")
     s = get_smatrix(ht,energy=energy,delta=delta,check=True) # get the smatrix
-    Reh,Te = btk_probabilities(ht,s)
-    if component is None: return 2*Reh + Te # the full current
-    elif component=="electron": return Te # electron conductance
-    else: return 2*Reh # hole conductance
+    return conductance(ht,s,component=component)
 
 didv_BdG_components = (None,"electron","hole","Andreev") # accepted by didv_BdG
 

@@ -140,9 +140,10 @@ class LatticeGas():
     def add_tensor(self,fun):
         """Add a custom coupling J_ij = fun(r_i,r_j), for interactions
         beyond add_interaction()'s fixed neighbor shells (e.g.
-        screened/dipolar long-range repulsion)"""
+        screened/dipolar long-range repulsion). The energy sums fun over
+        both orders of each pair of sites, so only J_ij+J_ji matters and
+        fun can give each bond once or in both orders"""
         pairs,js = add_tensor(self,fun)
-        if len(pairs)==0: return # nothing matched
         self.pairs = np.concatenate([self.pairs,pairs])
         self.j = np.concatenate([self.j,js])
         self._adjacency = None # pairs/j changed, invalidate cache
@@ -527,26 +528,30 @@ def random_density(Ntot,N):
 
 
 def add_tensor(LG,fun):
-    """Add a custom coupling J_ij=fun(r_i,r_j) between every pair of
-    sites, for interactions beyond add_interaction()'s fixed neighbor
-    shells (e.g. screened/dipolar long-range repulsion). Scalar analog
-    of classicalspin.add_tensor (which returns a 3x3 tensor per pair);
+    """The pairs of sites and the couplings of J_ij=fun(r_i,r_j), for
+    interactions beyond add_interaction()'s fixed neighbor shells (e.g.
+    screened/dipolar long-range repulsion). Scalar analog of
+    classicalspin.add_tensor (which returns a 3x3 tensor per pair);
     self-pairs (i==i) are skipped since fun is typically a
     distance-based form (e.g. 1/r) that is not defined at r=0, and the
-    model has no onsite n_i^2 term anyway (mu already covers the
-    onsite/chemical-potential piece)"""
-    pairs = []
-    js = []
+    onsite piece is the chemical potential or the field of the model.
+
+    The energy sums both orders of a pair, so it depends on J_ij+J_ji
+    alone. Each order is stored with half of that sum, since the moves
+    and the local quantities read only the row of one site (see
+    _build_adjacency), and this way fun can also give each bond once.
+    Every pair with a nonzero coupling is stored, however small"""
     r = LG.geometry.r
     n = LG.nsites
+    m = np.zeros((n,n)) # coupling of each ordered pair
     for i1 in range(n):
         for i2 in range(n):
             if i1==i2: continue
             jij = fun(r[i1],r[i2])
-            if abs(jij)>1e-7: # if non zero
-                pairs.append((i1,i2))
-                js.append(jij)
-    return np.array(pairs),np.array(js)
+            if abs(jij)>0.: m[i1,i2] = jij # nan counts as no coupling
+    m = (m + m.T)/2. # the same coupling in both orders
+    pairs = np.argwhere(m) # row-major order
+    return pairs,m[pairs[:,0],pairs[:,1]]
 
 
 

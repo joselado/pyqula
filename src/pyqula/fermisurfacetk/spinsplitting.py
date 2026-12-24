@@ -1,6 +1,6 @@
 import numpy as np
 from .. import algebra
-from ..check import require_spin
+from ..check import require_hermitian,require_spin
 
 def average_spin_splitting(h,nk=20,tol=algebra.error):
     """Compute the average spin splitting in the BZ.
@@ -75,6 +75,7 @@ def check_collinear(h,tol=algebra.error,ks=None):
     but meaningless number rather than an error. So it is checked here
     instead of trusted."""
     require_spin(h,"the spin splitting")
+    require_hermitian(h,"the spin splitting")
     if h.has_eh:
         raise ValueError("spin splitting is not defined for a Nambu "
                 "(superconducting) Hamiltonian: its spin blocks mix "

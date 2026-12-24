@@ -94,6 +94,36 @@ the entropy.
     --8<-- "entanglement_spectrum.py"
     ```
 
+In three dimensions the cut is a plane, and $\mathbf k_\parallel$ has two
+components. For a topological insulator the entanglement spectrum has the
+Dirac cones of its surface states. We take the diamond lattice with a
+Kane-Mele spin-orbit coupling. Each site has four first neighbors, and we
+make the hopping to one of them stronger, which gives a strong topological
+insulator:
+
+```python
+from pyqula import geometry
+g = geometry.diamond_lattice_minimal() # diamond lattice, two sites per cell
+h = g.get_hamiltonian()
+h.add_kane_mele(0.05) # spin-orbit coupling
+m = h.intra.copy() ; m[0:2,2:4] *= 1.3 ; m[2:4,0:2] *= 1.3
+h.intra = m # the bond inside of the cell is stronger
+for k in [[0.,0.],[0.5,0.],[0.,0.5],[0.5,0.5]]:
+    xi = h.get_entanglement_spectrum(kpar=k) # cut normal to a3
+    print(k,abs(xi).min()) # zero at a Dirac point
+```
+
+The four momenta are the time-reversal-invariant ones of the surface. The
+spectrum reaches $\xi=0$ only at $(1/2,1/2)$, with four levels, a Kramers
+pair for each of the two boundaries. At the other three the lowest $|\xi|$ is
+$2.96$ or larger. An odd number of such momenta is the signature of a strong
+topological insulator, and ARPES measures the same Dirac cones at the
+surface. In a weak topological insulator the number is even.
+
+The pair `kpar` follows the lattice vectors other than `direction`, in
+increasing order. Without `kpar`, `ks` has shape `(nk*nk,2)` and `xis` has one
+row per momentum.
+
 Keywords:
 
 - `region`: the region $A$, in one of the four forms above. `None` takes half
@@ -101,9 +131,10 @@ Keywords:
 - `nsuper`: number of unit cells of the ring, for a periodic Hamiltonian.
 - `direction`: the lattice direction normal to the cut, by default the last
   periodic one.
-- `kpar`: a single parallel momentum. With `None`, a two-dimensional
-  Hamiltonian is swept or averaged over `nk` momenta.
-- `nk`: number of parallel momenta.
+- `kpar`: a single parallel momentum, a number in two dimensions and a pair
+  in three. With `None`, the spectrum is swept and the entropy is averaged
+  over `nk` momenta.
+- `nk`: number of parallel momenta, along each direction of the boundary.
 - `fermi`: the states with $E<$ `fermi` are occupied, zero by default.
 
 ### Remarks

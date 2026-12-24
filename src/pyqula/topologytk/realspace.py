@@ -18,6 +18,7 @@ from .. import keywords
 from .. import filewrite
 import numpy as np
 from .. import densitymatrix
+from ..check import require_hermitian
 
 
 def real_space_chern(h,operator=None,write=None,mode="dense",**kwargs):
@@ -48,6 +49,7 @@ def real_space_chern(h,operator=None,write=None,mode="dense",**kwargs):
     if mode not in _MODES:
         raise ValueError("mode must be one of %s, got %r"
                 % (", ".join(repr(m) for m in get_modes()), mode))
+    require_hermitian(h,"the local Chern marker")
     write = filewrite.resolve(write,True) # the call, else the global switch
     (r,C) = _MODES[mode](h,operator=operator,**kwargs)
     if write: h.geometry.write_profile(C,name="REAL_SPACE_CHERN.OUT")

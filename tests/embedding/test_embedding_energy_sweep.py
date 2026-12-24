@@ -7,6 +7,7 @@ sweep answers what the single-energy calls answer: to rounding for the
 tetrahedra, where the energies of the batch share their matrix products,
 and exactly for every other mode, which still goes energy by energy."""
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula import embedding
@@ -45,3 +46,20 @@ def test_the_triangle_dos_impurity_matches_a_dyson_loop():
         assert abs(d0 + np.trace(g).imag/np.pi) <= 1e-10*abs(d0)
         assert abs(d1 + np.trace(gv).imag/np.pi) <= 1e-10*abs(d1)
     assert np.max(np.abs(ds-dv)) > 1e-2 # the defect changes the DOS
+
+
+def test_the_dos_at_many_energies_is_the_one_of_each_energy():
+    """get_dos takes energies= as h.get_dos does, against the DOS of the
+    defect site of a chain written by hand, G = 1/(1/G0 - V) with
+    G0 = -i/sqrt(4 - z^2). A misspelled energy is refused, it would
+    otherwise give the Green's function at zero energy"""
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    hv = h.copy()
+    hv.add_onsite(0.7)
+    eb = embedding.Embedding(h, m=hv)
+    es, ds = eb.get_dos(energies=[0.5, 1.], delta=0.2, write=False)
+    z = np.array([0.5, 1.]) + 0.2j
+    exact = -(1./(1j*np.sqrt(4. - z**2) - 0.7)).imag/np.pi
+    assert np.allclose(es, [0.5, 1.]) and np.allclose(ds, exact, atol=1e-6)
+    with pytest.raises(TypeError):
+        eb.get_gf(energie=0.5, delta=0.2)

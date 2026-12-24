@@ -579,18 +579,18 @@ from .operatortk.inplane_valley import get_valley_taux, get_valley_tauy, \
 
 
 
-def ipr(w,k=None):
-    """IPR operator"""
-    return np.sum(np.abs(w)**4)*w # return a vector
-
-
-def get_ipr(h=None):
-    """The IPR operator. It is not linear, so a degenerate level is first
-    rotated to its maximally localized basis, which does not depend on the
-    basis the diagonalization returned (operatortk.degenerate.localize)"""
-    from .operatortk.degenerate import localize
-    op = Operator(ipr,linear=False)
-    op.level_basis = localize
+def get_ipr(h):
+    """The IPR operator, the state times the sum over the sites of the square
+    of its density. The density of a site sums the components of the site,
+    the spin and the electron and hole ones, as in ipr.ipr. It is not
+    linear, so a degenerate level is first rotated to its maximally
+    localized basis, which does not depend on the basis the diagonalization
+    returned (operatortk.degenerate.localize)"""
+    from .operatortk.degenerate import localize, site_density
+    nc = (2 if h.has_spin else 1)*(2 if h.has_eh else 1) # per site
+    op = Operator(lambda w,k=None: np.sum(site_density(w,nc)**2)*w,
+            linear=False)
+    op.level_basis = lambda V: localize(V,nc=nc)
     return op
 
 
@@ -696,8 +696,8 @@ def get_matrix_operator(h,name,k=None,**kwargs):
         f.left,f.right = op,sz
         return f
     else:
-        op = h.get_operator(name) # assume that it is a matrix
-        return lambda m,k=None: op@m
+        op = h.get_operator(name)
+        return lambda m,k=None: op(m,k=k)
 
 
 def bool_layer_array(g,n=0):

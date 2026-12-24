@@ -167,7 +167,9 @@ The keywords are
 - `operator`: project the density of states on an operator.
 - `mode`: how the integral is done: `"ED"` (default), `"Green"` (or
   `"RG"`), `"KPM"` or `"adaptive"`.
-- `nk`: number of k-points per direction of the k-mesh.
+- `nk`: number of k-points per direction of the k-mesh. It is one number, or one
+  number per direction, as in `nk=[20,40]`. This is useful for a cell that is
+  long in one direction, which needs fewer k-points along it.
 
 The broadening should be larger than the energy spacing that the finite
 k-mesh gives, otherwise you see the k-mesh and not the band structure. So a

@@ -162,12 +162,13 @@ class LatticeIsing():
     def add_tensor(self,fun):
         """Add a custom coupling J_ij = fun(r_i,r_j), for interactions
         beyond add_interaction()'s fixed neighbor shells (e.g.
-        screened/dipolar long-range exchange). Reuses
+        screened/dipolar long-range exchange). The energy sums fun over
+        both orders of each pair of sites, so only J_ij+J_ji matters and
+        fun can give each bond once or in both orders. Reuses
         latticegas.add_tensor directly: that function only touches
         LG.geometry.r and LG.nsites, both present here with identical
         meaning"""
         pairs,js = _add_tensor_gas(self,fun)
-        if len(pairs)==0: return # nothing matched
         self.pairs = np.concatenate([self.pairs,pairs])
         self.j = np.concatenate([self.j,js])
         self._adjacency = None # pairs/j changed, invalidate cache

@@ -21,7 +21,8 @@ diagonal without any subtraction. Its methods are `get_hk_gen`, `get_kdos_bands`
 counterpart on the unit cell or the supercell. The cut is `emax=`, every state up to an
 energy, with a degenerate level kept whole. Diagonal supercells only at first (any
 supercell matrix since 15 November 2026, see "Non-diagonal ultracells"); a supercell with a
-site removed, a non-Hermitian Hamiltonian and `get_vev` with Nambu raise.
+site removed and a non-Hermitian Hamiltonian raise (`get_vev` with Nambu is built since
+24 December 2026).
 
 `tests/ultracell/test_ultracell.py` (17 tests) pins: the supercell spectrum with every
 state, at 1e-12, for chains with odd and even $n$, spinless and spinful honeycomb with
@@ -479,7 +480,8 @@ is an extension of ours.
   frozen states do not respond (about a quarter of the pair response at $E_\mathrm{max}=W/3$,
   $\Delta=W/100$), so a pair density wave with zero average needs a measured table in `emax`;
   the Nambu recount can change the kept dimension by a multiplet between iterations. Not built:
-  Nambu `get_vev`, asymmetric Nambu windows, a response of the frozen states.
+  asymmetric Nambu windows, a response of the frozen states. The Nambu `get_vev` is built since
+  24 December 2026.
 
 ## The method, and what it becomes in a tight-binding basis
 

@@ -22,7 +22,7 @@ h.setup_nambu_spinor() # initialize the Nambu basis
 # on a k-mesh that resolves the superconducting gap
 h = h.get_mean_field_hamiltonian(V1=-1.5,filling=0.3,mf="random",nk=40)
 # compute the non-unitarity of the spin-triplet superconducting d-vector
-d = h.get_dvector_non_unitarity(nk=40) # non-unitarity of spin-triplet
+d = h.get_dvector_non_unitarity() # non-unitarity of spin-triplet
 print("non-unitarity of the d-vector:",d)
 print("magnetization:",h.get_magnetization(nk=40))
 # electron spectral-function

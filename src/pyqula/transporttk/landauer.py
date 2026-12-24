@@ -6,27 +6,41 @@ dagger = algebra.dagger
 
 # Landauer Buttiker formula
 
-def landauer(HT,energy=0.0,delta=None,error=1e-9,**kwargs):
-    """ Calculates transmission using Landauer formula"""
-    if len(kwargs)>0:
-        # nothing downstream consumes these; they used to be dropped here
-        raise TypeError("unexpected keyword argument(s) "+str(sorted(kwargs))
-          +" for landauer")
+def landauer(HT,energy=0.0,delta=None,left_channel=None,right_channel=None,
+             nk=None,imode=None):
+    """The transmission of a junction with normal leads, Landauer formula.
+
+    - left_channel, right_channel: projectors on some channels of the left
+      and of the right lead, for the transmission from the first ones into
+      the second ones, see smatrix.projected_transmission
+    - nk, imode: the average over the transverse momentum of a 2D junction,
+      see kaverage.k_average
+
+    A junction with no central region, or with some channels selected, goes
+    through the scattering matrix, which has a cell of each lead: the
+    channels are those of the cell of a lead, and the central region can
+    have other sites."""
     if delta is None: delta = HT.delta # the heterostructure's own delta
-    if not HT.block_diagonal:
-      intra = HT.central_intra # central intraterm   
-      dimhc = intra.shape[0] # dimension of the central part
-    if HT.block_diagonal:
-        if len(HT.central_intra)==0: # no central
-            raise ValueError("the Landauer formula as implemented here "
-              +"needs an explicit central region, build the "
-              +"heterostructure with heterostructures.build(h1,h2,"
-              +"central=[...]). For a direct lead-to-lead junction use "
-              +"didv, which goes through the scattering matrix and "
-              +"returns the same transmission for normal leads")
-        intra = HT.central_intra[0][0] # when it is diagonal
- # dimension of the central part
-        dimhc = len(HT.central_intra)*intra.shape[0]
+    if HT.dimensionality==2: # average over the transverse momentum
+        from .builder import PreparedSlices
+        from .kaverage import k_average
+        prepared = PreparedSlices(HT)
+        f = lambda k: landauer(HT.generate(k,prepared=prepared),
+                          energy=energy,delta=delta,
+                          left_channel=left_channel,
+                          right_channel=right_channel)
+        return k_average(f,nk=nk,imode=imode,
+                         what="the transmission at energy %g"%energy)
+    if nk is not None or imode is not None:
+        raise ValueError("nk and imode select the average over the "
+                "transverse momentum of a 2d junction, and this one is 1d")
+    no_central = HT.block_diagonal and len(HT.central_intra)==0
+    if no_central or left_channel is not None or right_channel is not None:
+        from .smatrix import projected_transmission
+        return projected_transmission(HT,energy=energy,delta=delta,
+                      left_channel=left_channel,right_channel=right_channel)
+    if HT.block_diagonal: intra = HT.central_intra[0][0]
+    else: intra = HT.central_intra
     iden = np.identity(intra.shape[0],dtype=complex) # create identity
     selfl = HT.get_selfenergy(energy,lead=0,delta=delta,pristine=False) # left Sigma
     selfr = HT.get_selfenergy(energy,lead=1,delta=delta,pristine=False) # right Sigma

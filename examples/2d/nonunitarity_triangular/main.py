@@ -11,5 +11,5 @@ h.setup_nambu_spinor() # initialize the Nambu basis
 # on a k-mesh that resolves the superconducting gap
 h = h.get_mean_field_hamiltonian(V1=-1.5,filling=0.3,mf="random",nk=30)
 # compute the non-unitarity of the spin-triplet superconducting d-vector
-d = h.get_dvector_non_unitarity(nk=30) # non-unitarity of spin-triplet
+d = h.get_dvector_non_unitarity() # non-unitarity of spin-triplet
 print(d)

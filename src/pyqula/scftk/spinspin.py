@@ -754,10 +754,6 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
                     "apply constraints (they need concrete numpy arrays each "
                     "iteration, incompatible with jax tracing); use the "
                     "default (numpy) engine instead")
-        if load_mf:
-            raise NotImplementedError("VJinteraction's use_jax=True cannot "
-                    "start from MF.pkl (load_mf=True); pass the mean field "
-                    "as mf= instead")
         if callback_mf is not None:
             raise NotImplementedError("VJinteraction's use_jax=True cannot "
                     "apply a callback_mf (it needs concrete numpy arrays "
@@ -787,6 +783,9 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         # needs finite smearing away from degeneracies); an explicitly
         # passed T (including literally 1e-7) is always forwarded as-is
         T_jax = None if T is _T_UNSET else T
+        if mf is None and load_mf: # MF.pkl of an earlier run, if it fits
+            from .densitydensity import load_cached_mf
+            mf = load_cached_mf(h0.get_dense()) # this engine is dense
         maxite_jax = 2000 if maxiter is None or maxiter is _MAXITE_UNSET \
                 else maxiter
         return VJinteraction_jax(h0, V1=V1, V2=V2, V3=V3, U=U, Vr=Vr, rcut=rcut,
@@ -1364,6 +1363,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set after the loop at a held filling
+    h1.simplex_filling = None # no simplex weights here
     h1.holds_filling = None # set after the loop too
     h1.integration = integration # how the density matrix is summed
     # union of the three exchange channels' bond directions (+ vd's, if

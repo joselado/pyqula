@@ -15,8 +15,8 @@ of documentation/guide/optical-conductivity.md):
   resolves the broadening. Resolved by kubo_temperature. Two exceptions:
   the responses dressed on a mean field (the family below), whose
   Goldstone zero needs the occupations the mean field was converged
-  with, and the dc conductivity of kpmkubo with mode="singleshot", a
-  formula at T=0.
+  with, and the dc conductivity of kpmkubo with mode="singleshot", where
+  T=None is the formula at T=0.
 - The Fermi-surface family, the dc routines weighted by -df/dE (or its
   derivatives) that have no broadening to follow (the Drude weight and
   its sum rule, the Berry curvature dipole, the nonlinear dc and the
@@ -59,7 +59,9 @@ of documentation/guide/optical-conductivity.md):
 - The density-matrix family (get_density_matrix, get_filling, get_vev,
   get_magnetization) reads h.temperature, the temperature the mean field
   was converged at. That rule lives in densitymatrix.default_smearing,
-  not here, since it needs the Hamiltonian.
+  not here, since it needs the Hamiltonian. Their default k-mesh
+  is the one of the loop too, except where a loop with simplex weights
+  leaves a sum over the points (occupations.readout_nk).
 
 A loop at a filling between two whole numbers of states leaves a level
 partly filled. The density-matrix family, the dressed spin responses and

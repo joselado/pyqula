@@ -28,6 +28,7 @@ was nk points in the zone of the supercell."""
 
 import numpy as np
 from .. import algebra
+from ..kpointstk.kmesh import nk_per_direction
 from .rg import green_renormalization
 
 
@@ -55,9 +56,9 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
     same mode is. With mode "renormalization" or "adaptive" it is the
     decimation of the unit cell: in 1d it does not depend on nk, and in 2d
     nk is the k-mesh along the first lattice vector, in the zone of the
-    unit cell. With mode "full" it
-    is the k-sum on the nk-mesh of the unit cell (dyson.dyson)."""
-    from ..htk.kchain import detect_longest_hopping
+    unit cell (the first entry of an nk given one per direction). With
+    mode "full" it is the k-sum on the nk-mesh of the unit cell (dyson.dyson)."""
+    from ..htk.kchain import detect_longest_hopping,check_dagger_pairs
     from .. import keywords
     from .selfenergy import _selfenergy_modes
     if mode=="adaptative": mode = "adaptive" # as bloch_selfenergy reads it
@@ -78,6 +79,7 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
         return bloch_selfenergy(hs,energy=energy,delta=delta,nk=nk,
                 mode=mode,error=error)[0]
     h = h.get_dense().get_multicell() # converted once, not once per k
+    check_dagger_pairs(h) # chain_blocks takes the forward hoppings
     # hoppings up to q cells along the chain: the chain of supercells of q
     # cells has first-neighbour hoppings only, and is decimated instead of
     # the whole supercell, at a cost of q^3 and not (number of cells)^3
@@ -93,7 +95,8 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
             gy = cell_blocks(hc,q,k,ny,energy,delta,error)
             return np.exp(2j*np.pi*k*dxs)[:,None,None,None]*gy[None,:,:,:]
         if mode=="renormalization": # the mesh of the nsuper=1 route
-            ks = np.linspace(0.,1.,nk,endpoint=False)
+            n1 = nk_per_direction(nk,2)[0]
+            ks = np.linspace(0.,1.,n1,endpoint=False)
             gm = sum(f(k) for k in ks)/len(ks)
         else: # adaptive integration, as the nsuper=1 route does
             from .. import integration

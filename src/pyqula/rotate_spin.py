@@ -52,19 +52,18 @@ def align_magnetism(m,vectors):
 
 
 def build_rotation_matrix(n,vector = np.array([0.,0.,1.]),angle = 0.0):
-  """ Build the full n-site block-diagonal spin rotation matrix for a
-  global spin rotation by `angle` about `vector` (same convention as
-  global_spin_rotation, which uses this internally). Split out so that a
+  """ Build the full n-site block-diagonal spin rotation matrix
+  R = exp(i pi angle u.sigma/2), with u the unit vector along `vector`:
+  R m R^dagger has its magnetization turned about u by pi*angle, clockwise
+  seen from the tip of u. With u=z and angle=0.5 a field along x ends along
+  -y. It is the matrix that global_spin_rotation uses. Split out so that a
   caller applying the *same* fixed rotation to many matrices (e.g. every
   iteration of an SCF loop) can build R once and reuse it, instead of
   recomputing the matrix exponential on every call. """
   u = np.array(vector) # rotation direction
   u = u/np.sqrt(u.dot(u)) # normalize rotation direction
   rot = (u[0]*sx + u[1]*sy + u[2]*sz)/2. # rotation
-  # a factor 2 is taken out due to 1/2 of S
-  # a factor 2 is added to have BZ in the interval 0,1
-  rot = algebra.todense(rot)
-  rot = lg.expm(2.*np.pi*1j*rot*angle/2.0)
+  rot = lg.expm(1j*np.pi*algebra.todense(rot)*angle) # angle in units of pi
   # same rotation at every site, so this is just a repeated block-diagonal;
   # np.kron avoids scipy.sparse.bmat, which mishandles the n=1 (single
   # site per cell) case (raises "blocks must be 2-D")
@@ -73,7 +72,9 @@ def build_rotation_matrix(n,vector = np.array([0.,0.,1.]),angle = 0.0):
 
 def global_spin_rotation(m,vector = np.array([0.,0.,1.]),angle = 0.0,
                              spiral = False,atoms = None):
-  """ Rotates a matrix along a certain qvector """
+  """ Rotate the spin of a matrix about vector by angle, in units of pi, see
+  build_rotation_matrix. With spiral=True only one side is rotated, R m, as
+  a hopping between two cells whose spin frames differ by R"""
   n = m.shape[0]//2 # number of sites
   if atoms is not None: # per-atom rotation not implemented
     raise NotImplementedError("a rotation of a selected set of atoms is not "
@@ -90,9 +91,11 @@ def global_spin_rotation(m,vector = np.array([0.,0.,1.]),angle = 0.0,
 
 def spiralhopping(m,ri,rj,svector = np.array([0.,0.,1.]),
         qvector=[1.,0.,0.]): 
-  """ Rotates a hopping matrix to create a spin spiral
-  antsaz
-      - ri and rj must be coordinates in lattice constants
+  """ Rotates a hopping matrix to create a spin spiral, R(ri)^dagger m R(rj)
+  with R(r) = exp(i pi q.r u.sigma), so that a field added afterwards turns
+  from site to site as global_spin_rotation turns it, by the angle 2 q.r
+      - ri and rj are the positions of the sites of the rows and of the
+        columns of m, in lattice constants
       - svector is the axis of the rotation
       - qvector is the vector of the spin spiral
   """
@@ -101,6 +104,8 @@ def spiralhopping(m,ri,rj,svector = np.array([0.,0.,1.]),
   def getR(r):
       """Return a rotation matrix"""
       n = len(r) # number of sites 
+      nt = m.shape[0]//(2*n) # 2 with the Nambu doublets, whose holes turn
+                             # as the electrons
       R = [[None for i in range(n)] for j in range(n)] # rotation matrix
       u = np.array(svector) # rotation direction
       u = u/np.sqrt(u.dot(u)) # normalize rotation direction
@@ -109,13 +114,12 @@ def spiralhopping(m,ri,rj,svector = np.array([0.,0.,1.]),
          angle = np.array(qvector).dot(np.array(r[i])) # angle of rotation
          # a factor 2 is taken out due to 1/2 of S
          # a factor 2 is added to have BZ in the interval 0,1
-         R[i][i] = algebra.expm(2.*np.pi*1j*rot*angle/2.0)
+         ri2 = algebra.todense(algebra.expm(2.*np.pi*1j*rot*angle/2.0))
+         R[i][i] = np.kron(np.eye(nt),ri2)
       return algebra.bmat(R)  # convert to full sparse matrix
   Roti = getR(ri) # get the first rotation matrix
   Rotj = getR(rj) # get the second rotation matrix
-#  print(Roti@Rotj.H)
-#  print(ri,rj)
-  return Rotj @ m @ algebra.dagger(Roti) # return the rotated matrix
+  return algebra.dagger(Roti) @ m @ Rotj # return the rotated matrix
 
 
 def _require_rotatable_channels(h,vector,angle,tol=1e-10):
@@ -210,7 +214,9 @@ def require_no_local_rotation_channels(h,what,tol=1e-10):
 
 
 def hamiltonian_spin_rotation(self,vector=np.array([0.,0.,1.]),angle=0.):
-    """ Perform a global spin rotation.
+    """ Rotate the spin of every site about the axis vector by angle, which
+    is in units of pi, clockwise seen from the tip of vector: with
+    vector=[0,0,1] and angle=0.5 a field along x ends along -y.
 
     Also correct for BdG (Nambu, has_eh=True) Hamiltonians: pyqula's Nambu
     convention (sctk/reorder.py's block2nambu) groups each site's electron
@@ -237,21 +243,48 @@ def hamiltonian_spin_rotation(self,vector=np.array([0.,0.,1.]),angle=0.):
         self.ty = gsr(self.ty,vector=vector,angle=angle)
         self.txy = gsr(self.txy,vector=vector,angle=angle)
         self.txmy = gsr(self.txmy,vector=vector,angle=angle)
-      else:
-        raise NotImplementedError("the spin rotation is only implemented up "
-                "to 2d for non-multicell Hamiltonians")
 
+
+
+def _require_symmetric_bonds(h,vector,tol=1e-8):
+    """Raise unless every bond is unchanged by a spin rotation about vector.
+    A bond that changes (Rashba) would be another one in each cell of the
+    spiral, which then has no unit cell. The terms inside a site are free,
+    they turn with the spiral"""
+    ns = h.geometry.r.shape[0] # number of sites
+    ms = {tuple(d): np.array(algebra.todense(m),dtype=np.complex128)
+          for (d,m) in h.get_multihopping().get_dict().items()}
+    scale = max(np.max(np.abs(m)) for m in ms.values())
+    for (d,m) in ms.items():
+        if d==(0,0,0): # drop the terms inside each site
+            nb = m.shape[0]//ns
+            m = m*(1.-np.kron(np.eye(ns),np.ones((nb,nb))))
+        diff = global_spin_rotation(m,vector=vector,angle=0.37) - m
+        if np.max(np.abs(diff))>tol*scale:
+            raise ValueError("generate_spin_spiral needs bonds that do not "
+                "change under a spin rotation about vector=%s, and this "
+                "Hamiltonian has one that does, like a Rashba coupling: the "
+                "spiral has no unit cell. Use a supercell with the turning "
+                "field"%str(list(vector)))
 
 
 def generate_spin_spiral(self,vector=np.array([0.,0.,1.]),
                             qspiral=[1.,0.,0.],fractional=True):
     """
-    Generate a spin spiral antsaz in the Hamiltonian
+    Turn the spin frame about the axis vector along the wavevector qspiral,
+    in reduced coordinates: by 2 pi qspiral.R between two cells a lattice
+    vector R apart, so qspiral=[1/3,0,0] closes after three cells along a1.
+    A field added afterwards is a spiral of that wavevector, turned as
+    global_spin_rotation does by the angle 2 qspiral.r. fractional=True uses
+    the position of each site in the cell too, and with False every site of
+    a cell has the same frame. A field that is there before the call turns
+    from cell to cell
     """
     require_spin(self,"a spin spiral")
     require_no_local_rotation_channels(self,"generate_spin_spiral")
     qspiral = np.array(qspiral) # to array
     if qspiral.dot(qspiral)<1e-7: qspiral = np.array([0.,0.,0.])
+    elif self.dimensionality>0: _require_symmetric_bonds(self,vector)
     self.geometry.get_fractional()
     def tmprot(m,vec): # function used to rotate
       """Function to rotate one matrix"""
@@ -263,7 +296,8 @@ def generate_spin_spiral(self,vector=np.array([0.,0.,1.]),
                 qvector = qspiral)
       else:
         # only rotate between supercells
-        angleq = qspiral.dot(np.array(vec)) # angle of the rotation
+        # 2 pi q.R, in the units of pi of global_spin_rotation
+        angleq = 2.*qspiral.dot(np.array(vec))
         return global_spin_rotation(m,vector=vector,
               angle=angleq,spiral=True,atoms=None)
     self.intra = tmprot(self.intra,[0.,0.,0.]) # rotate intra matrix
@@ -284,6 +318,3 @@ def generate_spin_spiral(self,vector=np.array([0.,0.,1.]),
         self.ty = tmprot(self.ty,[0.,1.,0.])
         self.txy = tmprot(self.txy,[1.,1.,0.])
         self.txmy = tmprot(self.txmy,[1.,-1.,0.])
-      else:
-        raise NotImplementedError("the spin spiral is only implemented up to "
-                "2d for non-multicell Hamiltonians")

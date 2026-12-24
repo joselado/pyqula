@@ -490,8 +490,8 @@ def quantum_geometric_tensor_path(h,kpath=None,nk=100,occ_idxs=None,
 def quantum_geometric_tensor_mesh(h,nk=30,occ_idxs=None,non_abelian=False,
         degeneracy_tol=1e-8,gauge="atomic",coordinates="reduced"):
     """quantum_geometric_tensor_k evaluated on a uniform k-mesh of nk points
-    per periodic direction. Returns the k-points, in reduced coordinates
-    whatever the coordinates of the tensor, and the QGT at every point,
+    per periodic direction, one number or one per direction. Returns the
+    k-points, in reduced coordinates whatever the coordinates of the tensor, and the QGT at every point,
     e.g. for BZ integration or pointwise validation."""
     _check_coordinates(coordinates)
     hm,orders,hkgen,scale,frac = _multicell_and_orders(h,gauge=gauge)
@@ -518,5 +518,5 @@ def chern_from_qgt(h,nk=30,occ_idxs=None,gauge="atomic"):
     ks,Qs = quantum_geometric_tensor_mesh(h,nk=nk,occ_idxs=occ_idxs,
                 non_abelian=False,gauge=gauge)
     omega_xy = berry_curvature_from_qgt(Qs,non_abelian=False)[:,0,1]
-    dA = 1./(nk*nk) # reduced-coordinate area element (full BZ area = 1)
+    dA = 1./len(ks) # reduced-coordinate area element (full BZ area = 1)
     return (np.sum(omega_xy)*dA/(2.*np.pi)).real

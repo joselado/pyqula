@@ -88,7 +88,9 @@ $\sqrt{4t^2+V^2}=2.24$.
 
 The other methods of the embedding object:
 
-- `eb.get_dos()`: the total DOS of the window around the defect.
+- `eb.get_dos()`: the total DOS of the window around the defect, at one
+  `energy`, or at a list of `energies`, which returns the energies and the
+  DOS.
 - `eb.multildos()`: the LDOS at many energies, written to the folder
   `MULTILDOS/`.
 - `eb.get_gf()`: the Green's function $G(E)$ of the defective cell.

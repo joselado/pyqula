@@ -15,7 +15,9 @@ from . import parallel
 from . import kpm
 from . import timing
 from . import algebra
+from .kpointstk.kmesh import nk_per_direction
 from .temperaturetk.defaults import fermi_sea_temperature
+from .temperaturetk.occupations import readout_nk, simplex_energy
 from . import densitymatrix
 from . import filesystem as fs
 
@@ -57,8 +59,9 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
   if h.dimensionality!=2: # continue if two dimensional
       raise ValueError("selected_bands2d is only for 2d Hamiltonians")
   hk_gen = h.get_hk_gen() # gets the function to generate h(k)
-  kxs = np.linspace(-nsuper,nsuper,nk)+k0[0]  # generate kx
-  kys = np.linspace(-nsuper,nsuper,nk)+k0[1]  # generate ky
+  (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
+  kxs = np.linspace(-nsuper,nsuper,n1)+k0[0]  # generate kx
+  kys = np.linspace(-nsuper,nsuper,n2)+k0[1]  # generate ky
   if reciprocal: R = h.geometry.get_k2K() # get matrix
   else:  R = np.array(np.identity(3)) # get identity
   # setup a reasonable value for delta
@@ -141,8 +144,9 @@ def ev2d(h,nk=50,nsuper=1,reciprocal=False,
   # never run. Densify instead, as spectrum.total_energy does
   h = h.get_dense()
   hk_gen = h.get_hk_gen() # gets the function to generate h(k)
-  kxs = np.linspace(-nsuper,nsuper,nk,endpoint=True)+k0[0]  # generate kx
-  kys = np.linspace(-nsuper,nsuper,nk,endpoint=True)+k0[1]  # generate ky
+  (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
+  kxs = np.linspace(-nsuper,nsuper,n1,endpoint=True)+k0[0]  # generate kx
+  kys = np.linspace(-nsuper,nsuper,n2,endpoint=True)+k0[1]  # generate ky
   if kreverse: kxs,kys = -kxs,-kys
   if reciprocal: R = h.geometry.get_k2K() # get matrix
   else:  R = np.array(np.identity(3)) # get identity
@@ -188,9 +192,12 @@ def ev2d(h,nk=50,nsuper=1,reciprocal=False,
 
 
 
-def ev(h,operator=None,nk=30,**kwargs):
-  """Calculate the expectation value of a certain number of operators"""
-  dm = densitymatrix.full_dm(h,nk=nk,**kwargs)
+def ev(h,operator=None,nk=None,**kwargs):
+  """Calculate the expectation value of a certain number of operators.
+  nk is the k-mesh, by default the one of the mean-field loop that
+  produced h, and 30 without one, also after set_filling
+  (temperaturetk.occupations.readout_nk)"""
+  dm = densitymatrix.full_dm(h,nk=nk,default_nk=30,**kwargs)
   if operator is None: # no operator given on input
     operator = [] # empty list
   elif not isinstance(operator,list): # if it is not a list
@@ -211,15 +218,16 @@ def ev(h,operator=None,nk=30,**kwargs):
 
 
 
-def site_ev(h,operator=None,nk=30,**kwargs):
+def site_ev(h,operator=None,nk=None,**kwargs):
   """Site-resolved expectation values of a list of operator matrices, one
   array of length nsites per matrix, sharing one density matrix. On site i
   this is <P_i A> = Tr(rho P_i A), with P_i the projector on the
   components of site i, so it is the sum over the components a of site i
   of sum_b A[a,b] dm[a,b], dm being the transpose of rho (see ev). That
   is O(nnz(A)) per operator, instead of one N x N product per site. None
-  stands for the identity, the occupation of each site"""
-  dm = densitymatrix.full_dm(h,nk=nk,**kwargs)
+  stands for the identity, the occupation of each site. nk is the k-mesh,
+  with the default of ev"""
+  dm = densitymatrix.full_dm(h,nk=nk,default_nk=30,**kwargs)
   if not isinstance(operator,list): operator = [operator]
   out = []
   for A in operator:
@@ -267,14 +275,26 @@ def real_space_vev(h,operator=None,nk=1,nrep=3,name="REAL_SPACE_VEV.OUT",
 
 
 
-def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
+def total_energy(h,nk=None,nbands=None,use_kpm=False,random=False,
         kp=None,mode="mesh",tol=1e-1,fermi=0.0):
   """Return the total energy per unit cell, the mean over one Brillouin
   zone of the energy of the occupied states: on a k-mesh of nk points per
   direction (mode="mesh"), on nk random k-points (mode="random"), or with
-  an adaptive integration to the tolerance tol (mode="integrate", 1d and
-  2d). A list of k-points kp, in units of the reciprocal lattice vectors,
+  an adaptive integration to the tolerance tol (mode="integrate"), which
+  nests one integral per direction: at least 21^d k-points in d dimensions,
+  and many more for a metal, whose integrand has a kink at the Fermi
+  surface. A list of k-points kp, in units of the reciprocal lattice vectors,
   replaces the k-points of the mesh and random modes.
+
+  nk=None is the k-mesh of the mean-field loop that produced h
+  (temperaturetk.occupations.readout_nk), and 10 for any other Hamiltonian
+  and in mode="random". On the mesh of a loop with integration="triangle"
+  or "qtci" the energy below fermi is integrated over the simplices, as
+  in the loop (temperaturetk.occupations.simplex_energy). On another
+  mesh it is the sum over the k-points. The Nambu state and the supercells
+  made from the state of such a loop are not integrated over its simplices,
+  so an energy difference with them needs the sum over the same k-points
+  in both, which kp=h.geometry.get_kmesh(nk=nk) gives.
 
   For a non-Hermitian Hamiltonian this is the real part of the sum of the
   complex eigenvalues whose real part lies below fermi, the real part of
@@ -285,6 +305,16 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
       raise ValueError("a list of k-points kp sets the k-points of "
               "mode='mesh' or mode='random'; mode='integrate' chooses its "
               "own, so give kp=None with it")
+  if h.has_eh and fermi!=0.0:
+      raise ValueError("a nonzero fermi is not a rigid shift of a BdG "
+        "spectrum (the electron and hole blocks shift by -mu and +mu), "
+        "got fermi="+str(fermi)+"; shift the Hamiltonian instead with "
+        "h.shift_fermi(-mu) and leave fermi=0")
+  if mode=="mesh" and kp is None and nbands is None and not use_kpm:
+      e = simplex_energy(h,nk,fermi=fermi) # of a loop with simplex weights
+      if e is not None: return e
+  if mode=="mesh": nk = readout_nk(h,nk,10)
+  elif nk is None: nk = 10
   if h.non_hermitian:
       if (h.has_eh or use_kpm or nbands is not None or mode!="mesh"
               or kp is not None):
@@ -311,11 +341,6 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
   # pairing it reproduces the normal-state energy exactly.
   pediag = None # diagonal of the electron projector, only for Nambu
   if h.has_eh:
-      if fermi!=0.0:
-          raise ValueError("a nonzero fermi is not a rigid shift of a BdG "
-            "spectrum (the electron and hole blocks shift by -mu and +mu), "
-            "got fermi="+str(fermi)+"; shift the Hamiltonian instead with "
-            "h.shift_fermi(-mu) and leave fermi=0")
       if nbands is not None:
           raise NotImplementedError("the total energy of a BdG/Nambu "
             "Hamiltonian needs the full spectrum, because the constant "
@@ -374,15 +399,11 @@ def total_energy(h,nk=10,nbands=None,use_kpm=False,random=False,
     # the integral is the mean; it used to run over [-1,1], two zones per
     # direction, and the k-point reached the generator as a bare float
     from scipy import integrate
-    if h.dimensionality==1: # one dimensional
-        etot = integrate.quad(lambda k: enek([k,0.,0.]),0.,1.,
-                epsabs=tol,epsrel=tol)[0]
-    elif h.dimensionality==2: # two dimensional
-        etot = integrate.dblquad(lambda y,x: enek([x,y,0.]),0.,1.,0.,1.,
-                epsabs=tol,epsrel=tol)[0]
-    else:
-        raise NotImplementedError("the integrated total energy is only "
-                "implemented for 1d and 2d Hamiltonians")
+    d = h.dimensionality
+    if d==0: etot = enek([0.,0.,0.]) # nothing to integrate
+    else: # nquad takes the innermost momentum first, here the last one
+        etot = integrate.nquad(lambda *k: enek(list(k[::-1])+[0.]*(3-d)),
+                [[0.,1.]]*d,opts=dict(epsabs=tol,epsrel=tol))[0]
   else:
       raise ValueError("unknown mode "+repr(mode)+"; the total energy "
               "accepts "+", ".join(repr(m) for m in _TOTAL_ENERGY_MODES))
@@ -407,12 +428,11 @@ def reciprocal_map(h,f,nk=40,reciprocal=True,nsuper=1,
     if reciprocal: fR = h.geometry.get_k2K_generator()
     else: fR = lambda x: x
     if write: fo = open(filename,"w") # open file
-    nt = nk*nk # total number of points
-    ik = 0
+    (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
     ks = [] # list with kpoints
     from . import parallel
-    for x in np.linspace(-nsuper,nsuper,nk,endpoint=False):
-      for y in np.linspace(-nsuper,nsuper,nk,endpoint=False):
+    for x in np.linspace(-nsuper,nsuper,n1,endpoint=False):
+      for y in np.linspace(-nsuper,nsuper,n2,endpoint=False):
           ks.append([x,y,0.])
     ks = np.array(ks)
     tr = timing.Testimator(filename.replace(".OUT",""),
@@ -431,24 +451,32 @@ def reciprocal_map(h,f,nk=40,reciprocal=True,nsuper=1,
         fo.close() # close file
     if grid: # if it is a grid
         from .interpolation import points2grid
-        kx,ky,bs = points2grid(ks[:,0],ks[:,1],bs,n=int(np.sqrt(len(bs))))
+        kx,ky,bs = points2grid(ks[:,0],ks[:,1],bs,n=[n1,n2])
         ks = np.array([kx,ky])
     return ks,bs
 
 
 
+_singlet_modes = { # quantities of singlet_map, of the matrix up-down pairing
+    "abs": lambda ud: np.sum(np.abs(ud)),
+    "det": np.linalg.det,
+    "trace": np.trace,
+}
+
+
 def singlet_map(h,nk=40,nsuper=3,mode="abs"):
     """Compute a map with the superconducting singlet pairing"""
+    mode = keywords.canonical(mode,_singlet_modes)
+    if mode not in _singlet_modes:
+        raise ValueError("unknown mode "+repr(mode)+"; the accepted ones are "
+                +str(sorted(_singlet_modes)))
+    fun = _singlet_modes[mode]
     hk = h.get_hk_gen() # get function
     from .superconductivity import extract_pairing
     def f(k): # define function
       m = hk(k) # call Hamiltonian
       (uu,dd,ud) = extract_pairing(m) # extract the pairing
-#      return np.abs(ud) # trace
-#      return np.sum(np.abs(ud)) # trace
-      if mode=="trace": return ud.trace()[0,0] # trace
-      elif mode=="det": return np.linalg.det(ud) # trace
-      elif mode=="abs": return np.sum(np.abs(ud)) # trace
+      return fun(ud)
     reciprocal_map(h,f,nk=nk,nsuper=nsuper,filename="SINGLET_MAP.OUT")
 
 
@@ -626,7 +654,7 @@ def _filling_temperature(h,T):
     return T
 
 
-def get_filling_spinful_nambu(h,nk=10,T=None,**kwargs):
+def get_filling_spinful_nambu(h,nk=None,T=None,**kwargs):
     """Filling of a spinful Nambu (BdG) Hamiltonian.
 
     Counting eigenvalues below zero, as the normal-state branch does, is
@@ -639,6 +667,7 @@ def get_filling_spinful_nambu(h,nk=10,T=None,**kwargs):
     half filled system gives 0.5 like everywhere else in the library."""
     from . import operators
     pe = operators.get_electron(h) # electron projector, sparse
+    nk = readout_nk(h,nk,10) # the mesh of the loop, if any
     (es,ws) = h.get_eigenvectors(nk=nk,**kwargs) # eigenvalues and vectors
     ws = np.array(ws) # one state per row
     fac = h.intra.shape[0]/len(es) # one over the number of kpoints in hand
@@ -649,8 +678,13 @@ def get_filling_spinful_nambu(h,nk=10,T=None,**kwargs):
     return ne*fac/nstates # return the filling
 
 
-def get_filling(h,T=None,**kwargs):
+def get_filling(h,T=None,nk=None,**kwargs):
     """Get the filling of a Hamiltonian at this energy.
+
+    nk is the k-mesh of the count. By default it is the one of the
+    mean-field loop or of the set_filling that produced h, where h holds
+    its filling, and 10 for any other Hamiltonian
+    (temperaturetk.occupations.readout_nk).
 
     T is the temperature of the count; None takes the one a
     self-consistent h was converged at (h.temperature), and a Hamiltonian
@@ -659,17 +693,17 @@ def get_filling(h,T=None,**kwargs):
     gave it, at any T (temperaturetk.occupations), so a state converged
     at filling 0.3 gives 0.3 also at T=0. This holds on the k-mesh of the
     loop. A loop with integration="triangle" or "qtci" is counted there
-    with its own simplex weights, and that mesh is the default nk of its
-    state (temperaturetk.occupations.loop_simplex)"""
+    with its own simplex weights (temperaturetk.occupations.loop_simplex)"""
     if h.check_mode("spinful_nambu"): # Nambu
-        return get_filling_spinful_nambu(h,T=T,**kwargs)
+        return get_filling_spinful_nambu(h,nk=nk,T=T,**kwargs)
     else:
         T = _filling_temperature(h,T)
         from .temperaturetk.occupations import loop_occupations, loop_simplex
-        if set(kwargs)<={"nk"}: # the simplex weights of the loop, if any
-            found = loop_simplex(h,T=T,nk=kwargs.get("nk"))
+        if len(kwargs)==0: # the simplex weights of the loop, if any
+            found = loop_simplex(h,T=T,nk=nk)
             if found is not None: return float(found[2])
-        es = np.array(eigenvalues(h,**kwargs)) # eigenvalues
+        nk = readout_nk(h,nk,10)
+        es = np.array(eigenvalues(h,nk=nk,**kwargs)) # eigenvalues
         ref = loop_occupations(h,T) # the occupations of the loop, if any
         if ref is not None: occ = ref.occupations(es)
         else: occ = _occupations(es,T) # occupations
@@ -683,14 +717,17 @@ def eigenvalues_kmesh(h,nk=20):
     """Get the eigenvalues in a kmesh"""
     if h.dimensionality!=2: # only for 2d
         raise ValueError("eigenvalues_kmesh is only for 2d Hamiltonians")
+    from .check import require_hermitian
+    require_hermitian(h,"the map of the bands over the Brillouin zone")
     ne = h.intra.shape[0] # number of energies per k-point
     hkgen = h.get_hk_gen() # get the generator
-    kx = np.linspace(0.,1.,nk,endpoint=False)
-    ky = np.linspace(0.,1.,nk,endpoint=False)
+    (n1,n2) = nk_per_direction(nk,2)
+    kx = np.linspace(0.,1.,n1,endpoint=False)
+    ky = np.linspace(0.,1.,n2,endpoint=False)
     from .htk.eigenvectors import peigvalsh_bloch
-    # batched eigh over the mesh, ik outer and jk inner, shape (nk*nk,ne)
+    # batched eigh over the mesh, ik outer and jk inner, shape (n1*n2,ne)
     es_batch = peigvalsh_bloch(hkgen,[[ik,jk] for ik in kx for jk in ky])
-    es = es_batch.reshape(nk,nk,ne) # reshape to match original layout
+    es = es_batch.reshape(n1,n2,ne) # reshape to match original layout
     return es # return all the energies
 
 

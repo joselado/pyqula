@@ -19,6 +19,8 @@ eigenvalues exp(i 2 pi nu) with nu the position of the center (eq. VI.12).
 import numpy as np
 from scipy.linalg import schur
 from .. import algebra
+from ..check import require_hermitian
+from ..kpointstk.kmesh import nk_per_direction
 
 
 def _unitary_part(m):
@@ -28,10 +30,10 @@ def _unitary_part(m):
 
 
 def _occupied_grid(h,nk,nocc,gauge):
-    """Occupied states on an nk x nk grid of the Brillouin zone, and the
-    periodic images
+    """Occupied states on an n0 x n1 grid of the Brillouin zone, with nk one
+    number or [n0,n1], and the periodic images
 
-    Returns s, with the states at the fractional momentum (i/nk,j/nk) as the
+    Returns s, with the states at the fractional momentum (i/n0,j/n1) as the
     columns of s[i,j], and the diagonals d[0], d[1] of the matrices that
     take the states at k onto the ones at k+b_1 and k+b_2. In the lattice
     gauge every orbital sits at the origin of its cell, the Bloch
@@ -45,11 +47,13 @@ def _occupied_grid(h,nk,nocc,gauge):
         raise ValueError("the nested Wilson loop needs a two-dimensional "
           +"Hamiltonian, and this one has dimensionality "
           +str(h.dimensionality))
+    require_hermitian(h,"the nested Wilson loop")
     hkgen = h.get_hk_gen() # Bloch Hamiltonian generator
-    ks = np.arange(nk)/nk # the loops close on the periodic image of k=0
-    s = [[None for k1 in ks] for k0 in ks]
-    for (i,k0) in enumerate(ks):
-        for (j,k1) in enumerate(ks):
+    # the loops close on the periodic image of k=0
+    (k0s,k1s) = [np.arange(n)/n for n in nk_per_direction(nk,2)]
+    s = [[None for k1 in k1s] for k0 in k0s]
+    for (i,k0) in enumerate(k0s):
+        for (j,k1) in enumerate(k1s):
             (es,vs) = algebra.eigh(hkgen([k0,k1,0.]))
             n = np.sum(es<0.) if nocc is None else nocc
             s[i][j] = vs[:,:n] # the lowest n states, as columns
@@ -60,12 +64,12 @@ def _occupied_grid(h,nk,nocc,gauge):
           +"), so the occupied manifold is not separated by a gap and its "
           +"Wannier bands are not defined. Shift the Fermi energy into a "
           +"gap with h.shift_fermi / h.set_filling first")
-    s = np.array(s,dtype=np.complex128) # (nk,nk,orbitals,occupied)
+    s = np.array(s,dtype=np.complex128) # (n0,n1,orbitals,occupied)
     norb = s.shape[2]
     if gauge=="atomic":
         frac = _orbital_fractions(h,norb) # (orbitals,2)
-        for (i,k0) in enumerate(ks):
-            for (j,k1) in enumerate(ks):
+        for (i,k0) in enumerate(k0s):
+            for (j,k1) in enumerate(k1s):
                 phase = np.exp(-2j*np.pi*frac@np.array([k0,k1]))
                 s[i,j] = phase[:,None]*s[i,j]
         d = [np.exp(-2j*np.pi*frac[:,a]) for a in range(2)]
@@ -119,13 +123,13 @@ def _sector_polarizations(s,d,loop,select,tol=None):
           +" and "+str(counts.max())+" Wannier bands over the Brillouin "
           +"zone, so it is not separated from the rest by a Wannier gap "
           +"and its polarization is not defined")
-    nk = s.shape[0]
-    p = np.zeros(nk)
-    for i in range(nk): # the nested loop, along the other direction
-        w = [s[i,j]@v[i,j][:,mask[i,j]] for j in range(nk)] # eq. VI.5
+    (nl,nn) = s.shape[0:2] # points along the loop and the nested loop
+    p = np.zeros(nl)
+    for i in range(nl): # the nested loop, along the other direction
+        w = [s[i,j]@v[i,j][:,mask[i,j]] for j in range(nn)] # eq. VI.5
         w.append(d[other][:,None]*w[0]) # the periodic image closes it
         wt = np.identity(w[0].shape[1],dtype=np.complex128)
-        for j in range(nk): wt = _unitary_part(w[j+1].conj().T@w[j])@wt
+        for j in range(nn): wt = _unitary_part(w[j+1].conj().T@w[j])@wt
         p[i] = np.angle(np.linalg.det(wt))/(2.*np.pi) # eq. VI.14
     return (p,nu)
 
@@ -204,7 +208,7 @@ def wannier_sector_polarization(h,loop=0,sector="+",nk=40,nocc=None,
     units of it, returned modulo 1 in [-1/4,3/4), and it is 0 or 1/2 with a
     mirror symmetry of the other direction.
 
-    nk: momenta along each direction
+    nk: momenta along each direction, one number or one per direction
     nocc: the number of bands, counted from the lowest, that make the
         occupied manifold; by default the ones below zero energy
     gauge: "lattice", every orbital at the origin of its cell, which is the

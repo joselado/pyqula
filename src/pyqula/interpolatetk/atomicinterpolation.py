@@ -18,10 +18,15 @@ def wave_jit(x,y,centers,heights,facx,facy,z):
 
 
 
-def compute_interpolation(centers=[[0.,0.,0.]], heights=[10.0],name="",
+# the keywords of atomic_interpolation: the window, the grid and the width
+interpolation_options = ("xcut","ycut","nx","ny","smooth","smooth_nxny",
+        "x","y","dx","dy")
+
+
+def compute_interpolation(centers=[[0.,0.,0.]], heights=[10.0],
         nx=600,ny=600,smooth=.3,smooth_nxny=False,xcut=None,ycut=None,
         x = None,y=None,
-        dx=None,dy=None,**kwargs):
+        dx=None,dy=None):
     """ Creates a set of gaussians at that position and with a height"""
     if len(heights)<len(centers):
         raise ValueError("there are fewer heights than centers, one height "

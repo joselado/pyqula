@@ -21,6 +21,22 @@ def padded_matrix(m,dim):
 
 
 
+def complete_cell(g):
+  """Give the 1d or 2d geometry g, in place, a vector normal to its lattice
+  vectors along each direction that is not periodic, longer than the extent
+  of the sites along it. For a chain along x they are along y and z, and for
+  a layer in the xy plane along z"""
+  from .geometrytk.fractional import transverse_vectors
+  def long(n): return n*(np.max(np.abs(np.array(g.r)@n))*2.+1.)
+  if g.dimensionality==1:
+    g.a2,g.a3 = [long(n) for n in transverse_vectors(g.a1)]
+  elif g.dimensionality==2:
+    n = np.cross(g.a1,g.a2)
+    if n[2]<0.: n = -n # towards +z
+    g.a3 = long(n/np.sqrt(n.dot(n)))
+
+
+
 def non_orthogonal_supercell(gin,m,ncheck=2,mode="fill"):
   """Generate a non orthogonal supercell based on a tranformation
   matrix of the unit vectors, pretty much as VESTA does
@@ -36,15 +52,9 @@ def non_orthogonal_supercell(gin,m,ncheck=2,mode="fill"):
     raise ValueError("the supercell matrix must have integer entries, got "
             +str(mf.tolist()))
   m = np.round(mf).astype(int)
-  # workaround
   g = gin.copy()
   if g.dimensionality==0: return
-  if g.dimensionality==1:
-    g.a2 = np.array([0.,np.max(np.abs(gin.y))*2.+1.,0.])
-    g.a3 = np.array([0.,0.,np.max(np.abs(gin.z))*2.+1.])
-  if g.dimensionality==2:
-    dz = np.max(np.abs(gin.z))*2.+1.
-    g.a3 = np.array([0.,0.,dz])
+  complete_cell(g)
   a1,a2,a3 = g.a1,g.a2,g.a3 # cell vectors
   go = g.copy() # output unit cell
   # new cell vectors
@@ -54,7 +64,7 @@ def non_orthogonal_supercell(gin,m,ncheck=2,mode="fill"):
   # calculate old and new volume
   vold = a1.dot(np.cross(a2,a3))  
   vnew = go.a1.dot(np.cross(go.a2,go.a3))  
-  if abs(vnew)<0.0001: 
+  if not abs(vnew)>0.0001: # also refuses a nan, of a1 parallel to a2
     raise ValueError("the supercell transformation matrix is singular, the "
             "resulting cell has volume "+str(vnew))
   c = vnew/vold

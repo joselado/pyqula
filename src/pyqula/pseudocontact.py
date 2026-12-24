@@ -6,28 +6,23 @@ from . import correlator
 import numpy as np
 
 def write_correlator(h,index=None,e=0.0,delta=0.01):
-  """Write the correlator in a file"""
+  """Write in CORRELATOR.OUT the position of every site j and the sum of
+  |G_ji(e)|^2 over the contacted sites i of index, with G the retarded
+  Green's function with broadening delta. With spin it is the sum over the
+  spin at both ends, the electrons being injected with either spin"""
   if h.dimensionality!=0: # only for 0d
     raise ValueError("write_correlator is only implemented for 0d "
             "Hamiltonians")
-  if h.has_spin:
+  if h.has_eh:
     raise NotImplementedError("write_correlator is not implemented for "
-            "spinful Hamiltonians")
+            "Hamiltonians with the electron-hole (Nambu) degree of freedom")
   intra = csc_matrix(h.intra) # hamiltonian 
+  nper = intra.shape[0]//len(h.geometry.r) # components per site
   d = np.zeros(intra.shape[0]) # correlator
-  if True:
-    ii = 0
-    for i in index: # loop over atoms
-      d += correlator.gij(intra,i=i,e=e,delta=delta) # add contribution
-      print("Done",ii,"of",len(index))
-      ii += 1
-  else:
-    print("Full inversion")
-    g = (np.identity(intra.shape[0])*(e+delta*1j)-intra.todense()).I
-    for i in index: 
-      gz = np.array(g[:,i]).reshape(g.shape[0])
-      d += (gz*np.conjugate(gz)).real
+  for (ii,i) in enumerate(index): # loop over atoms
+    for s in range(nper): # add the contribution of each spin
+      d += correlator.gij(intra,i=nper*i+s,e=e,delta=delta)
+    print("Done",ii,"of",len(index))
   g = h.geometry
-  np.savetxt("CORRELATOR.OUT",np.array([g.x,g.y,d]).T)
+  np.savetxt("CORRELATOR.OUT",np.array([g.x,g.y,h.full2profile(d)]).T)
   print("Writen CORRELATOR.OUT")
-

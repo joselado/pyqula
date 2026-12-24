@@ -51,3 +51,22 @@ def test_one_site_takes_the_temperature_of_the_hamiltonian():
         h.set_filling(filling, nk=20)
         onsites.append(np.real(h.intra[0, 0]))
     assert abs(onsites[0] - onsites[1]) < 1e-8
+
+
+def test_the_fillings_do_not_depend_on_the_unit_of_energy():
+    """The onsite energies of a Hamiltonian in small units are the scaled
+    ones, and the ground state read by hand has the fillings asked for. The
+    second-neighbor hopping breaks the particle-hole symmetry"""
+    f, nk, s = np.array([0.3, 0.6]), 12, 1e-3
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False,
+                                                     tij=[1., 0.2])
+    hs = s*h
+    h.set_filling(f, nk=nk)
+    hs.set_filling(f, nk=nk)
+    assert np.max(np.abs(hs.intra/s - h.intra)) < 1e-5
+    occ, hk = np.zeros(2), hs.get_hk_gen()
+    for i in range(30):
+        for j in range(30):
+            e, w = np.linalg.eigh(np.array(hk([i/30., j/30., 0.])))
+            occ += np.abs(w)**2@(e < 0.)/900.
+    assert np.max(np.abs(occ - f)) < 0.01

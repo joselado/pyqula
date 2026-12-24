@@ -1,7 +1,6 @@
 import numpy as np
-import pytest
 
-from pyqula import islands, ldos
+from pyqula import geometry, islands, ldos
 
 
 def test_real_space_ldos_integrates_to_one_state():
@@ -31,3 +30,21 @@ def test_real_space_ldos_integrates_to_one_state():
         (e, y) = f(r)
         assert np.all(y >= 0.)  # a density of states is non-negative
         assert abs(np.trapezoid(y, e) - 1.0) < 5e-3
+
+
+def test_real_space_ldos_on_a_site_is_the_site_ldos_of_the_crystal():
+    """With a single neighbor (nn=1) the continuum-space LDOS on top of a
+    site is the LDOS of that site, a zone average, so in a periodic system
+    it does not grow with the number of k-points. The reference is
+    h.get_ldos on the same mesh, with Rashba coupling, a tilted exchange
+    and an onsite energy that makes the sites inequivalent."""
+    g = geometry.honeycomb_lattice().get_supercell((3, 2))
+    h = g.get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_exchange([0.1, 0.2, 0.3])
+    h.add_onsite(lambda r: 0.3*r[0])
+    ref = h.get_ldos(e=0.3, delta=0.05, nk=5, nrep=1, write=False)[2]
+    f = ldos.ldosr_generator(h, es=np.array([0.3]), delta=0.05, nn=1, nk=5)
+    ds = np.array([f(r)[1][0] for r in g.r])
+    assert np.max(np.abs(ds - ref)) < 1e-8
+    assert np.ptp(ref) > 1e-2  # the sites are told apart

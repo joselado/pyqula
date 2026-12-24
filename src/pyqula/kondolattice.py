@@ -249,6 +249,17 @@ class KondoLatticeHamiltonian(Hamiltonian):
         return require_unit_cell(super().get_supercell(nsuper, **kwargs), self,
                 "KondoLatticeHamiltonian")
 
+    def remove_sites(self, store):
+        """Keep only the sites where store is 1 (or True), as
+        Hamiltonian.remove_sites, the conduction sites first and then the
+        localized ones. A moment can be removed alone, which leaves its
+        conduction site without a Kondo coupling, but not the conduction
+        site of a moment that stays, and only before the mean field: see
+        pairs_after_removal"""
+        pairs = pairs_after_removal(self, store, "KondoLatticeHamiltonian")
+        super().remove_sites(store)
+        self._kondo_pairs = pairs
+
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
         scf = kondo_lattice_mean_field(self, self._kondo_pairs, **kwargs)
         if scf.converged:
@@ -342,8 +353,56 @@ def require_unit_cell(hs, h, name):
             "implemented: its pairs of conduction and localized sites are "
             "those of the cell it was built on, with its lattice vectors "
             "and the order of its sites. Take the supercell of the "
-            "conduction electrons, "+name+"(hc.get_supercell(n)), and run "
-            "the mean field on it")
+            "conduction electrons, "+name+"(hc.get_supercell(n)), or their "
+            "ribbon or film, and run the mean field on it. The ribbon and "
+            "the film of a converged mean field are implemented, with the "
+            "fields of the bulk")
+
+
+def bands_of_mean_field(h):
+    """The converged mean field of a Kondo or Anderson lattice as an
+    ordinary Hamiltonian: the same hoppings, hybridization included, with
+    the Fermi level, the temperature and the k-mesh of the loop, and
+    without the pairs and the fields of its moments. A ribbon or a film cut
+    from it has the bands of the bulk mean field with open edges, and the
+    readouts of the moments refuse it, since it is not converged with its
+    edges. Any other Hamiltonian is returned as it is, and so is a lattice
+    before its loop, whose Kondo coupling an ordinary Hamiltonian would
+    lose"""
+    if not (hasattr(h, "_kondo_pairs") and hasattr(h, "constraint_lambda")):
+        return h
+    out = Hamiltonian(h.geometry)
+    kept = set(vars(out)) | {"intra", "hopping", "fermi", "nk"}
+    vars(out).update({name: value for (name, value) in
+            vars(h.get_multicell()).items() if name in kept})
+    return out
+
+
+def pairs_after_removal(h, store, name):
+    """The (c, f) site pairs of the lattice h of the class name after
+    h.remove_sites(store), with the sites numbered as in the cell that is
+    left, one pair per moment that stays. A converged mean field is
+    refused, since its fields are those of the cell with every site, and so
+    is a moment that stays without its conduction site, which would be read
+    as a conduction electron"""
+    if hasattr(h, "constraint_lambda"):
+        raise NotImplementedError("the mean field of a "+name+" was "
+                "converged with every site of its cell, so its sites "
+                "cannot be removed; call remove_sites on the "+name
+                +" before get_mean_field_hamiltonian")
+    kept = np.flatnonzero(np.array(store, dtype=int) == 1)
+    new = {int(old): i for i, old in enumerate(kept)} # index in the new cell
+    pairs = [(ci, fi) for (ci, fi) in h._kondo_pairs if fi in new]
+    if len(pairs) == 0:
+        raise ValueError("remove_sites takes away every moment of the "+name
+                +", which leaves no Kondo coupling; use the Hamiltonian of "
+                "the conduction electrons")
+    for (ci, fi) in pairs:
+        if ci not in new:
+            raise ValueError("remove_sites takes away the conduction site "
+                    +str(ci)+" and keeps the moment on it, the site "+str(fi)
+                    +"; remove the moment too")
+    return [(new[ci], new[fi]) for (ci, fi) in pairs]
 
 
 def fuse_localized_orbitals(self, hc, name):

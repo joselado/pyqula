@@ -6,14 +6,17 @@ from numba import jit
 from numba import prange
 import numba
 from . import algebra
-from .check import require_hermitian
+from .check import require_hermitian,require_index
+from .chitk.chiAB import DEGENERATE_TOL,inverse_temperature
 from .operators import Operator
 
 
 def chargechi(h,i=0,j=0,es=np.linspace(-3.0,3.0,100),delta=0.01,temp=1e-7):
     """Compute the charge response function between the orbitals i and j,
     with Fermi-Dirac occupations at the temperature temp (step
-    occupations for temp=0)"""
+    occupations for temp=0). At zero frequency it is the static response
+    at fixed chemical potential, which has the term f'(e) of a state with
+    itself and with the ones degenerate with it"""
     if h.dimensionality!=0:
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
@@ -22,10 +25,8 @@ def chargechi(h,i=0,j=0,es=np.linspace(-3.0,3.0,100),delta=0.01,temp=1e-7):
     m = hk(0) # get Hamiltonian
     esh,ws = algebra.eigh(m)
     ws = np.transpose(ws)
-    if i<0:
-        raise ValueError("the site index i must not be negative")
-    if j<0:
-        raise ValueError("the site index j must not be negative")
+    for name,ii in [("i",i),("j",j)]:
+        require_index(ii,len(esh),"orbitals",name=name)
     out = 0*es + 0j # initialize
     return es,elementchi(ws,esh,ws,esh,es,i,j,temp,delta,out)
 
@@ -37,6 +38,22 @@ def occupation(e,T):
         if e<0.: return 1.0
         return 0.0
     return (1. - np.tanh(e/(2.*T)))/2.
+
+
+@jit(nopython=True,cache=True)
+def pair_response(ea,eb,oa,ob,T,omegas,delta,static=True):
+    """(oa-ob)/(ea-eb-omega+i*delta) at every frequency, the term of the
+    pair of states a and b. Two states of the same energy have the same
+    occupation and give no response at a finite frequency. At omega=0 they
+    give the derivative f'(e) of the occupation, the limit of
+    (oa-ob)/(ea-eb), unless static is False. A finite system has no
+    continuum of states around the pair, so there is no crossover of width
+    delta between the two, as chitk.chiAB.lindhard_pair has on a k-mesh"""
+    if np.abs(ea-eb)<DEGENERATE_TOL:
+        fp = 0.
+        if static: fp = -inverse_temperature(T)*oa*(1.-oa)
+        return np.where(np.abs(omegas)<DEGENERATE_TOL,fp + 0j,0j)
+    return (oa - ob)*(1./(ea - eb - omegas + 1j*delta))
 
 
 @jit(nopython=True,cache=True)
@@ -53,17 +70,16 @@ def elementchi(ws1,es1,ws2,es2,omegas,ii,jj,T,delta,out):
           # times conj(psi_m(jj)) psi_n(jj). This used to conjugate the
           # wrong member of each pair, which agrees only for real
           # amplitudes and otherwise breaks the gauge invariance of the
-          # response. chitk/static.py's elementchi already writes it this
+          # response. chitk/static.py's site_correlator writes it this
           # way.
           fac = np.conjugate(ws1[i][ii])*ws2[j][ii] # add the factor
           fac *= np.conjugate(ws2[j][jj])*ws1[i][jj] # add the factor
-          fac *= oi - oj # occupation factor
-          out = out + fac*(1./(es1[i]-es2[j] - omegas + 1j*delta))
+          out = out + fac*pair_response(es1[i],es2[j],oi,oj,T,omegas,delta)
     return out
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta):
+def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta,static=True):
     """Batched version of elementchi: computes
     [elementchi(ws1,es1,ws2,es2,omegas,ii,jj,T,delta,...) for jj in
     range(n)] all at once, one jj per numba thread, instead of pcall-ing
@@ -81,8 +97,8 @@ def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta):
                 # amplitude of each pair, not on both of one index
                 fac = np.conjugate(ws1[i][ii])*ws2[j][ii] # add the factor
                 fac = fac*np.conjugate(ws2[j][jj])*ws1[i][jj] # add factor
-                fac = fac*(oi - oj) # occupation factor
-                row = row + fac*(1./(es1[i]-es2[j] - omegas + 1j*delta))
+                row = row + fac*pair_response(es1[i],es2[j],oi,oj,T,omegas,
+                        delta,static)
         out[jj] = row
     return out
 
@@ -91,10 +107,14 @@ def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta):
 
 
 
-def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7):
+def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7,
+        static=True):
     """Compute the charge response function between the orbital i and
     every orbital, one row per orbital, with Fermi-Dirac occupations at
-    the temperature temp (step occupations for temp=0)"""
+    the temperature temp (step occupations for temp=0). At zero frequency
+    it is the static response at fixed chemical potential, which has the
+    term f'(e) of a state with itself and with the ones degenerate with it;
+    static=False leaves this term out"""
     if h.dimensionality!=0:
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
@@ -103,9 +123,8 @@ def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7):
     m = hk(0) # get Hamiltonian
     esh,ws = algebra.eigh(m)
     ws = np.transpose(ws)
-    if i<0:
-        raise ValueError("the site index i must not be negative")
-    out = elementchi_row(ws,esh,ws,esh,es,i,temp,delta)
+    require_index(i,len(esh),"orbitals")
+    out = elementchi_row(ws,esh,ws,esh,es,i,temp,delta,static)
     return out
 
 
@@ -118,7 +137,9 @@ def chargechi_reciprocal(h,i=None,
     """Return the charge susceptibility in reciprocal space: the response
     of the density of every site to the density of the site i (the
     central one when None), all the orbitals of a site summed (both spins
-    of a spinful Hamiltonian), Fourier transformed along x"""
+    of a spinful Hamiltonian), Fourier transformed along x. It is the
+    dynamical response at every energy: at E=0 it has no term f'(e) of a
+    state with itself, which chargechi has"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=0:
         raise ValueError("the reciprocal-space charge susceptibility is only "
@@ -139,7 +160,8 @@ def chargechi_reciprocal(h,i=None,
     norb = h.intra.shape[0]//nsite # orbitals per site
     cs = 0.
     for o in range(norb): # the density of site i, every orbital of it
-        cs = cs + chargechi_row(h,i=norb*i+o,es=es,delta=delta,**kwargs)
+        cs = cs + chargechi_row(h,i=norb*i+o,es=es,delta=delta,
+                static=False,**kwargs)
     cs = cs.reshape(nsite,norb,-1).sum(axis=1) # the density of every site
     sites = np.argsort(h.geometry.r[:,0],kind="stable")
     cs = cs[sites]

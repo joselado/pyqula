@@ -52,6 +52,48 @@ def get_conductances(T=1e-2,**kwargs):
         Gs = np.array([get_single(c=t,**kwargs) for t in ts]) # compute conductance
     return ts,Gs
 
+# the last broadening that zero_broadening tries, and the relative change
+# of the conductances that it accepts from one broadening to the next
+delta_kappa_min = 1e-10
+tol_kappa_delta = 1e-2
+
+
+def zero_broadening(conductances,HT=None,energies=[0.0],delta=None,**kwargs):
+    """conductances (get_conductances or its thermal average) of the
+    branch HT. When its right lead is an integrated one with pairing
+    (builder.SiteJunction), they are those in the limit of a small
+    broadening of that lead.
+
+    The broadening of that lead gives it a density of states also inside a
+    gap, and with it a quasiparticle current proportional to delta T^2. In
+    the tunneling regime it hides the Andreev current, which goes as T^4,
+    and the exponent is that of the broadening. So at each energy the
+    broadening is reduced ten times at a time, from the one of the
+    junction, until the conductance does not change. An explicit delta is
+    used as it is."""
+    if delta is not None: kwargs["delta"] = delta
+    from .builder import _is_superconducting_lead
+    if (delta is not None or not getattr(HT,"integrated_lead",False)
+            or not _is_superconducting_lead(HT,"right")):
+        return conductances(HT=HT,energies=energies,**kwargs)
+    def single(energy): # the conductances at one energy
+        delta = HT.delta
+        ts,Gs = conductances(HT=HT,energies=[energy],**kwargs)
+        while delta>delta_kappa_min:
+            delta,old = delta/10.,Gs
+            ts,Gs = conductances(HT=HT.with_lead_delta(delta),
+                                 energies=[energy],**kwargs)
+            if np.all(np.abs(Gs-old)<=tol_kappa_delta*np.abs(Gs)):
+                return ts,Gs
+        raise ValueError("kappa needs the conductance in the limit of zero "
+            "broadening, and at energy %g and coupling T=%g it still changes "
+            "at delta=%.0e, so it is a current that the broadening of the 2d "
+            "lead gives; use a larger T, or give delta to keep that current"
+            %(energy,kwargs.get("T",1e-2),delta))
+    out = [single(e) for e in energies]
+    return out[0][0],np.concatenate([Gs for (ts,Gs) in out],axis=1)
+
+
 def get_power(ts,gs,energy=None):
     """Given hoppings and conductances, extract the power k of G ~ t^k.
 
@@ -96,7 +138,7 @@ def get_kappa(energy=0.0,energies=None,**kwargs):
             raise ValueError("get_kappa takes either a single `energy` or "
               +"an array of `energies`, not both")
         single = False
-    ts,Gs = get_conductances(energies=energies,**kwargs)
+    ts,Gs = zero_broadening(get_conductances,energies=energies,**kwargs)
     ks = []
     for (e,g) in zip(energies,Gs.T): # loop over energies
         k = get_power(ts,g,energy=e)
@@ -228,7 +270,7 @@ def generate_HT(ht,SC=True,**kwargs):
             h.remove_nambu()
             h.setup_nambu_spinor()
         return h
-    if type(ht)==Heterostructure: # heterostructure type
+    if isinstance(ht,Heterostructure): # heterostructure type
         return _heterostructure_branch(ht,SC=SC)
     elif type(ht)==LocalProbe: # Localprobe type
         out = ht.copy() # make a copy
@@ -261,8 +303,8 @@ def generate_HT(ht,SC=True,**kwargs):
 _junction_blocks = ("left_intra","left_inter","right_intra","right_inter",
                     "left_coupling","right_coupling","central_intra")
 
-# methods that a builder can replace by a function on the object, so that
-# the matrices above no longer say everything about the junction
+# methods that can be replaced by a function set on the object, so that the
+# matrices above no longer say everything about the junction
 _junction_methods = ("get_selfenergy","get_selfenergy_batch",
                      "get_central_gmatrix")
 
@@ -318,10 +360,9 @@ def _heterostructure_branch(ht,SC=True):
     if not SC and has_eh and replaced:
         raise NotImplementedError("the normal branch of kappa needs this "
             "junction without pairing, and its "+", ".join(replaced)
-            +" is a function set on the object (heterostructures.build "
-            "does this for a 1d lead coupled to a 2d one), which the "
-            "pairing cannot be removed from; build the normal junction "
-            "yourself and take the ratio of the two get_power exponents")
+            +" is a function set on the object, which the pairing cannot be "
+            "removed from; build the normal junction yourself and take the "
+            "ratio of the two get_power exponents")
     out = ht.copy()
     if not SC and has_eh: _remove_junction_pairing(out)
     return out
@@ -428,7 +469,7 @@ def get_kappa_finite_temperature_energies(HT,energies=[0.0],temp=1e-2,**kwargs):
         # the freshly-built, branch-specific shared interpolant win
         call_kwargs = dict(kwargs)
         call_kwargs.update(extra)
-        ts,Gs = get_conductances_finite_temp(
+        ts,Gs = zero_broadening(get_conductances_finite_temp,
             HT=ht,energies=energies,temp=temp,**call_kwargs)
         return np.array([get_power(ts,g,energy=e) for (e,g) in zip(energies,Gs.T)])
     ks1 = branch_kappas(True)

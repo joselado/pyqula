@@ -73,15 +73,15 @@ import numpy as np
 
 from .. import parallel
 from ..kpmtk.densitymatrix_kpm import required_elements, required_elements_eh
-from .meshfields import qtci_stacked_fields, stacked_maxbonddim
+from .meshfields import qtci_stacked_fields, stacked_maxbonddim, mesh_exponent
 
 DEFAULT_NK = 8
 
 
-def mesh_exponent(nk):
-    """R of the 2^R mesh for a requested nk, rounded up"""
-    if nk is None: nk = DEFAULT_NK
-    return max(1,int(np.ceil(np.log2(nk))))
+def loop_exponent(h,nk):
+    """R of the 2^R mesh of the density matrix of h, for a requested nk
+    rounded up, None being DEFAULT_NK"""
+    return mesh_exponent(DEFAULT_NK if nk is None else nk,h.dimensionality)
 
 
 def check_hamiltonian(h,what):
@@ -210,11 +210,11 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
     global _last_mesh
     if h.has_eh:
         from ..spectrum import get_fermi4filling as get_fermi4filling_ed
-        return get_fermi4filling_ed(h,filling,nk=2**mesh_exponent(nk),
+        return get_fermi4filling_ed(h,filling,nk=2**loop_exponent(h,nk),
                 T=0.) # the step
     check_hamiltonian(h,"the qtci Fermi level")
     from ..dmtk import simplexdm
-    R = mesh_exponent(nk)
+    R = loop_exponent(h,nk)
     dim = h.dimensionality
     es,eigen,nd,ranks,smesh = _energies(h,R,tolerance)
     if smesh is None: smesh = simplexdm._simplices(dim,2**R)
@@ -253,7 +253,7 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
     from ..dmtk import simplexdm
     from ..dostk.simplexdos import _multiplet_average, _degeneracy_tol
     if bloechl is None: bloechl = simplexdm.bloechl_default
-    R = mesh_exponent(nk)
+    R = loop_exponent(h,nk)
     n = 2**R
     dim = h.dimensionality
     es,eigen,ndiag,eranks,smesh = _energies(h,R,tolerance)
@@ -373,21 +373,22 @@ def full_dm_qtci(h,ds,nk=None,T=1e-7,tolerance=1e-6,bloechl=None):
             bloechl=bloechl)
 
 
-def band_energy_qtci(h,nk=None,tolerance=1e-6,bloechl=None):
-    """Sum of the band energies below zero per unit cell, with the triangle
+def band_energy_qtci(h,nk=None,tolerance=1e-6,bloechl=None,mu=0.):
+    """Sum of the band energies below mu per unit cell, with the triangle
     weights at T=0 (and the Bloechl term, bloechl=None takes
     dmtk.simplexdm.bloechl_default) on the band energies reconstructed on
     the 2^R mesh, as simplexdm.band_energy does on the exact ones.
     For a Bogoliubov-de Gennes Hamiltonian it is the electronic energy,
     E = (sum_{E<0} E_BdG + Tr h_e)/2, with Tr h_e the onsite trace of the
-    electron block, which is the mean of Tr h_e(k) over the zone"""
+    electron block, which is the mean of Tr h_e(k) over the zone, and mu
+    has to be zero"""
     check_hamiltonian(h,"the qtci band energy")
     from ..dmtk import simplexdm
     if bloechl is None: bloechl = simplexdm.bloechl_default
-    R = mesh_exponent(nk)
+    R = loop_exponent(h,nk)
     es,eigen,nd,ranks,smesh = _energies(h,R,tolerance)
     e = simplexdm.band_energy_from_energies(h.dimensionality,2**R,es,
-            bloechl=bloechl,simplex_mesh=smesh)
+            bloechl=bloechl,simplex_mesh=smesh,mu=mu)
     if h.has_eh:
         from .. import operators, algebra
         pe = np.array(algebra.todense(operators.get_electron(h)))

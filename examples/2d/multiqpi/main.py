@@ -10,7 +10,7 @@ g = geometry.triangular_lattice()
 h = g.get_hamiltonian(has_spin=False)
 h.get_qpi(delta=1e-1,mode="pm",verbose=True,nk=50,
         energies=np.linspace(-6.,6.,100))
-# get_qpi does not return arrays, it writes DOS.OUT (among other files)
+# the density of states is written in DOS.OUT
 (es,dos) = np.loadtxt("DOS.OUT").T
 
 import matplotlib.pyplot as plt

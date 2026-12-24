@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.sparse import csc_matrix,identity
 from .. import algebra
 
 
@@ -246,21 +247,26 @@ def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
         def outf(w,k=[0.,0.,0.],e=None):
             if e is None: e = algebra.dot(w,hk(k)@w).real # see above
             # B(k,e) has no matrix, it is applied to w (a vector, or a
-            # block of columns for a degenerate level) with linear solves
-            # to think, perhaps this should be <v|B|v>|v>
-            # currently it is B|v>
-            # (this does not change the expectation value though)
-            # the dense branch takes the Hermitian part of O(B); here O(B) w
-            # is applied to w with no matrix B. A composite operator V B sz
-            # (get_matrix_operator) carries its factors and acts as
-            # V(B(sz w)); any other operator acts on the left, O(B w). The
-            # real expectation value is the one of the dense branch
+            # block of columns) with linear solves. As in the dense branch,
+            # what is applied is the Hermitian part of A = L B R: the
+            # composite operator V B sz (get_matrix_operator) carries its
+            # factors L and R, and any other operator acts on the left. On
+            # a Green's function, which is not Hermitian, the other part
+            # would enter the trace
             right = getattr(operator,"right",None)
             left = getattr(operator,"left",operator)
-            v = delta*w if right is None else right@(delta*w)
-            o = berry_green_apply_sparse(hk,k,e,delta,v,dk=dk,**kwargs)
-            if left is not None: o = left(o,k=k)
-            return o
+            w = delta*np.asarray(w,dtype=np.complex128)
+            wr,wl = w,w # R w and L^dagger w
+            if right is not None: wr = right@w
+            if left is not None: # its matrix at k, from the identity
+                L = left(identity(len(w),dtype=np.complex128,format="csc"),
+                        k=k)
+                wl = algebra.dagger(L)@w
+            o,oh = berry_green_apply_sparse(hk,k,e,delta,wr,wl,dk=dk,
+                    **kwargs)
+            if left is not None: o = L@o
+            if right is not None: oh = algebra.dagger(right)@oh
+            return (o + oh)/2.
         return outf
 
 
@@ -277,21 +283,23 @@ def berry_green_matrix(hk,k,e,delta,dk=1e-4,operator=None):
   return om/(2.*np.pi)
 
 
-def berry_green_apply_sparse(hk,k,e,delta,w,dk=1e-4):
-  """B(k,e) w for a sparse Bloch Hamiltonian, with B(k,e) of
-  berry_operator, from one sparse factorization of e+i delta-H(k) and four
-  solves: G dHx G dHy G w - G dHy G dHx G w, over 2 pi"""
-  from scipy.sparse import identity, csc_matrix
+def berry_green_apply_sparse(hk,k,e,delta,w,wh,dk=1e-4):
+  """B(k,e) w and B(k,e)^dagger wh for a sparse Bloch Hamiltonian, with
+  B(k,e) of berry_operator, from one sparse factorization of
+  e+i delta-H(k) and four solves each, B w being
+  G dHx G dHy G w - G dHy G dHx G w, over 2 pi"""
   from scipy.sparse.linalg import splu
   h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk)
   a = csc_matrix(identity(h0.shape[0],dtype=np.complex128)*(e+1j*delta)
           - h0)
   lu = splu(a)
-  w = np.asarray(w,dtype=np.complex128)
-  u = lu.solve(w) # G w
-  gy = lu.solve(np.asarray(dhy@u)) # G dHy G w
-  gx = lu.solve(np.asarray(dhx@u)) # G dHx G w
-  return lu.solve(np.asarray(dhx@gy - dhy@gx))/(2.*np.pi)
+  def commutator(g,x,y,v): # g x g y g v - g y g x g v, a product per solve
+      u = g(v)
+      return g(np.asarray(x@g(np.asarray(y@u)) - y@g(np.asarray(x@u))))
+  gh = lambda v: lu.solve(v,trans="H") # G^dagger v
+  bw = commutator(lu.solve,dhx,dhy,w)
+  bhw = commutator(gh,algebra.dagger(dhy),algebra.dagger(dhx),wh)
+  return bw/(2.*np.pi),bhw/(2.*np.pi)
 
 
 

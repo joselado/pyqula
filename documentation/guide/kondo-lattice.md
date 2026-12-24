@@ -213,11 +213,10 @@ The keywords are:
   $2t_fV_j^*/J$, so it follows the hybridization of the site. Give the $J$ of
   the mean-field calculation, the Coqblin-Schrieffer coupling above.
 - `site`: the Kondo site under the tip, or a list. By default every site.
-- `energies`: a uniform grid. By default `ne` points between `-emax` and
-  `emax`.
+- `energies`: the energies. By default `ne` points between `-emax` and `emax`.
 - `delta`: the broadening of the levels.
 - `T`: the temperature of the tip. By default it is the temperature of the
-  mean-field calculation. It must be larger than the energy step.
+  mean-field calculation.
 - `nk`: the k-mesh. By default it is the mesh of the mean-field calculation.
   A finer mesh gives a smoother spectrum, and the level spacing must be
   smaller than `delta`.
@@ -648,6 +647,47 @@ the energies. `chi` has the shape (301, 24, 24). Here $V$ goes from $1.82$
 to $1.88$ between the sites, because the sites of the edge have fewer
 neighbors, and the gap of the flake is $1.86$. In a finite system `kpath`
 and `q` are ignored.
+
+We can also take the moment away from one site, as when a magnetic atom is
+replaced by a nonmagnetic one. This is a Kondo hole. The way we do this is by
+removing the f-site before the mean-field calculation, with one entry per
+site, the conduction sites first and then the moments in the same order:
+
+```python
+h = KondoLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
+store = np.ones(2*n) # 1 for the sites that stay
+store[n] = 0 # the moment of the first site
+h.remove_sites(store)
+h2 = h.get_mean_field_hamiltonian(J=2*Jp, filling=0.5,
+        mf=([Jp+0.0j]*(n-1), [0.0]*(n-1)))
+```
+
+`h2.hybridization` has now 23 values, one for each moment that is left. The
+electron of the first site has no moment to form a singlet with. A state
+appears at zero energy, in the middle of the gap, with $0.59$ of its weight on
+that site.
+
+A ribbon can be made in two ways. The first one is to cut it out of the
+converged two-dimensional system. The second one is to cut the conduction
+electrons, and to do the mean-field calculation on the ribbon:
+
+```python
+from pyqula import geometry, ribbon
+hc = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+kwargs = dict(J=4.0, filling=0.5, nk=12, mf=(2.0, 0.0))
+h2 = KondoLatticeHamiltonian(hc).get_mean_field_hamiltonian(**kwargs)
+hr = ribbon.bulk2ribbon(h2, n=10) # the hybridization of the bulk
+h1 = KondoLatticeHamiltonian(ribbon.bulk2ribbon(hc, n=10))
+h3 = h1.get_mean_field_hamiltonian(**kwargs) # self-consistent at the edges
+```
+
+In `hr` every site has the hybridization of the bulk, $V=1.82$. In `h3` it
+goes from $1.82$ in the middle to $1.88$ close to the edges. The gap is $1.73$
+in both ribbons, and $1.72$ in the bulk, so there is no edge state inside the
+gap. `hr` is an ordinary Hamiltonian that gives the bands and the density of
+states. It has no list of moments, so the spectra and the susceptibility of
+the moments of a ribbon are computed from `h3`. The same holds for the film of
+a three-dimensional system, and for an Anderson lattice.
 
 With several Kondo sites the residual interaction can be a matrix between
 the moments of the cell, and the dressing is

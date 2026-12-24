@@ -2,6 +2,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from .rotate_spin import sx,sy,sz
 from . import neighbor
+from .check import require_real_strength
 
 # dense 2x2 Pauli matrices, converted once at import time: rashba_matrix
 # below needs one 2x2 spin block per bond (potentially hundreds of
@@ -17,58 +18,29 @@ _sz = np.asarray(sz.todense())
 
 def add_rashba(self,c):
     """
-    Add rashba to a Hamiltonian. c is a number or a function of the
-    position, read at the middle of each bond, once per bond: one that
-    leaves the unit cell is drawn towards the forward cell of the pair
-    d, -d, as in kanemele.evaluated_cells
+    Add rashba to a Hamiltonian, on every first-neighbor bond, whether the
+    Hamiltonian already has a hopping there or not. c is a number or a
+    function of the position, read at the middle of each bond, once per
+    bond: one that leaves the unit cell is drawn towards the forward cell of
+    the pair d, -d, as in kanemele.evaluated_cells
     """
-    from .operators import isnumber
-    if isnumber(c):
-        if c==0.0: return
-    if not self.has_spin: # no spin degree of freedom
-        self.turn_spinful() # spinful hamiltonian
-    def rashba(*args,**kwargs):
-        return self.spinful2full(rashba_matrix(*args,**kwargs))
+    from .algebra import isnumber
+    from .kanemele import evaluated_cells,add_coupling
+    from .specialhopping import cells_within
+    if isnumber(c) and c==0.0: return
+    c = require_real_strength(self,c,"the Rashba coupling")
+    if not self.has_spin: self.turn_spinful() # spinful Hamiltonian
     g = self.geometry
-    is_sparse = self.is_sparse # saprse Hamiltonian
-    self.intra = self.intra + rashba(g.r,c=c,is_sparse=is_sparse)
-    if self.dimensionality==0: return
-    if self.is_multicell: # multicell hamiltonians
-      from .htk.g2h import is_forward
-      from .algebra import dagger
-      forward = dict() # coupling to one cell of each pair d, -d
-      for hop in self.hopping: # loop over hoppings
-        d = tuple(int(x) for x in hop.dir) # direction
-        rev = not is_forward(d) # the coupling to -d is the adjoint
-        if rev: d = tuple(-x for x in d)
-        if d not in forward:
-          Rd = g.a1*d[0] + g.a2*d[1] + g.a3*d[2]
-          r2 = [ir + Rd for ir in g.r] # new coordinates
-          forward[d] = rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
-        hop.m = hop.m + (dagger(forward[d]) if rev else forward[d])
-    else: # conventional Hamiltonians
-      if g.dimensionality==1:  # one dimensional
-        r2 = [ir + g.a1 for ir in g.r]
-        self.inter = self.inter + rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
-      elif g.dimensionality==2:  # two dimensional
-        r2 = [ir + g.a1 for ir in g.r]
-        self.tx = self.tx + rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
-        r2 = [ir + g.a2 for ir in g.r]
-        self.ty = self.ty + rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
-        r2 = [ir + g.a1+g.a2 for ir in g.r]
-        self.txy = self.txy + rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
-        r2 = [ir + g.a1-g.a2 for ir in g.r]
-        self.txmy = self.txmy + rashba(g.r,r2=r2,c=c,is_sparse=is_sparse)
-      else:
-        raise NotImplementedError("the Rashba coupling is only implemented up "
-                "to 2d for non-multicell Hamiltonians; call "
-                "h.turn_multicell() first")
-
-
-
-
-
-
+    r = np.array(g.r) # positions
+    cells = evaluated_cells(cells_within(g,1.1)) # first neighbors
+    def coupling(c): # cell -> coupling towards that cell
+        ms = dict()
+        for d in cells:
+            r2 = r + d[0]*g.a1 + d[1]*g.a2 + d[2]*g.a3
+            m = rashba_matrix(r,r2=r2,c=c,is_sparse=self.is_sparse)
+            ms[d] = self.spinful2full(m)
+        return ms
+    add_coupling(self,coupling,c) # store, in whichever storage h has
 
 
 def rashba_matrix(r1,r2=None,c=0.,d=[0.,0.,1.],is_sparse=False):

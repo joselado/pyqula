@@ -278,8 +278,8 @@ spiral. Take the honeycomb lattice with $U=3$ and a Zeeman field $0.6$ along
 $z$. From a random guess the default loop finds antiferromagnetic moments of
 $0.55$ in the plane, canted along the field, with an energy of $-1.83$ per
 unit cell. With `collinear=True` the loop converges to a state with no
-antiferromagnetic order, a moment of $0.12$ on every site and an energy of
-$-1.70$. This state is a solution of the mean-field equations, but it is not
+antiferromagnetic order, a moment of $0.13$ on every site and an energy of
+$-1.69$, both with `nk=20`. This state is a solution of the mean-field equations, but it is not
 the ground state. So use `collinear=True` when you know that the state is
 collinear, and compare the total energy with the one of the default loop
 when you do not.
@@ -468,9 +468,10 @@ in each of the two spin-split bands.
 
 For the figure the loop uses `nk=20` instead of `nk=40`, to keep it short, and
 the script fixes the random seed.
-The smallest gap is $0.39$ with `nk=20` and about
-$0.38$ with `nk=40`, so the k-mesh changes it by a few percent. The figure shows the two
-copies of the triangular band, split by the exchange field. Both have a gap
+The smallest gap along the k-path is $0.39$ with `nk=20` and about $0.38$ with
+`nk=40`, so the k-mesh changes it by a few percent. In the whole Brillouin
+zone the gap is smaller, `h.get_gap()` gives $0.34$ with `nk=20`. The figure
+shows the two copies of the triangular band, split by the exchange field. Both have a gap
 at the Fermi energy, and the smallest one is on the band that crosses the
 Fermi energy between $\Gamma$ and K. The moment is $-0.43$ along $z$, opposite
 to the exchange vector.
@@ -495,7 +496,7 @@ h.add_exchange([0.,0.,3.]) # add exchange field
 h.setup_nambu_spinor() # initialize the Nambu basis
 # perform a superconducting non-collinear mean-field calculation
 h = h.get_mean_field_hamiltonian(V1=-1.5,filling=0.3,mf="random",nk=30)
-q = h.get_dvector_non_unitarity(nk=30) # antiparallel to +z, as is h.get_magnetization()
+q = h.get_dvector_non_unitarity() # antiparallel to +z, as is h.get_magnetization()
 ```
 
 See `examples/readme_examples/scf_SC_triplet/main.py` for the triplet

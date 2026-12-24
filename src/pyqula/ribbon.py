@@ -44,16 +44,14 @@ def geometry_bulk2ribbon(g,n=10,boundary=[1,0],clean=True):
 
 def hamiltonian_ribbon(hin,n=10):
   """Return the Hamiltonian of a film"""
-  h = hin.copy() # copy Hamiltonian
-  from . import multicell
-  h = multicell.supercell_hamiltonian(h,nsuper=[1,n,1])
+  from .htk.supercell import keep_interaction_cells,uncut_supercell
+  h = uncut_supercell(hin,[1,n,1])
   hopout = [] # list
   for i in range(len(h.hopping)): # loop over hoppings
     if abs(h.hopping[i].dir[2])<0.01: 
       if abs(h.hopping[i].dir[1])<0.01: 
         hopout.append(h.hopping[i])
   h.hopping = hopout
-  from .htk.supercell import keep_interaction_cells
   keep_interaction_cells(h,lambda d: abs(d[1])<0.01 and abs(d[2])<0.01)
   if len(hopout)==0: # no hopping found
     raise ValueError("no hopping along the ribbon direction was found, the "

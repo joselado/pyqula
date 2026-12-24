@@ -67,7 +67,7 @@ def _operators():
       "valley_y": lambda h,**kw: on_columns(operators.get_valley_tauy(h,**kw)),
       "valley_upper": lambda h,**kw: on_columns(operators.get_valley_layer(h,n=-1,**kw)),
       "valley_lower": lambda h,**kw: on_columns(operators.get_valley_layer(h,n=0,**kw)),
-      # sum |w|^4 times w depends on the state: not linear
+      # its factor, the sum of the squared site density, depends on the state
       "ipr": lambda h,**kw: operators.get_ipr(h),
       "potential": lambda h,**kw: operators.get_potential(h,**kw),
       # magnetization: the spin operator restricted to the electron sector
@@ -75,7 +75,7 @@ def _operators():
       "my": lambda h,**kw: h.get_operator("sy")@h.get_operator("electron"),
       "mz": lambda h,**kw: h.get_operator("sz")@h.get_operator("electron"),
       # operators living outside operators.py
-      "mass": lambda h,**kw: _mass(h,**kw),
+      "mass": lambda h,**kw: _mass(h),
       "ldos": lambda h,**kw: _ldos(h,**kw),
       "unfold": lambda h,**kw: _unfold(h,**kw),
       "singlet": lambda h,**kw: _singlet(h),
@@ -98,9 +98,9 @@ _aliases = {
         }
 
 
-def _mass(h,**kwargs):
+def _mass(h):
     from ..mass import mass_operator
-    return mass_operator(h,**kwargs)
+    return mass_operator(h)
 
 
 def _ldos(h,**kwargs):

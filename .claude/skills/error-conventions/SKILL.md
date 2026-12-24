@@ -22,14 +22,15 @@ Where a guard's message can name the offending value -- the mode string, the two
 mismatched sizes, the type that was passed -- it does, rather than printing it and
 raising separately.
 
-### The expected bare-`raise` count is seven
+### The expected bare-`raise` count is eight
 
 The only bare `raise` left in `src/pyqula` is the jump-to-except idiom inside a `try`
-body (three sites), where it is control flow rather than an error report, plus four
+body (three sites), where it is control flow rather than an error report, plus five
 ordinary re-raises inside `except` handlers, which re-raise a live exception and are not
-the message-less form at all. An AST walk therefore finds seven bare `raise` nodes in the
-package, counted on 5 December 2026 (six on 2 December; the seventh is the re-raise of
-`algebra.smalleig` for a matrix too large for the dense fallback). Seven is the expected count, and
+the message-less form at all. An AST walk therefore finds eight bare `raise` nodes in the
+package, counted on 24 December 2026 (the last two are the re-raise of `algebra.smalleig`
+for a matrix too large for the dense fallback, and the one of the batched decimation in
+`greentk/rg.py` with `strict=True`). Eight is the expected count, and
 a lower one is not a regression; what matters is that each one sits inside a `try`:
 
 ```bash

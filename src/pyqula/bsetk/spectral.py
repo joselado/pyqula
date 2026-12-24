@@ -178,18 +178,17 @@ class _Dense():
 
 class _Chebyshev():
     """The spectral function from the Chebyshev resolvent of the block
-    applied as a convolution on the mesh, never formed"""
+    applied without its matrix, see chebyshev.bse_block"""
     exact = False
     def __init__(self,h,q,nk,W,kw):
         from .pairbasis import PairBasis
         from .interaction import exciton_interaction
-        from .convolution import ConvolutionKernel
         from . import chebyshev
         self.pairs = PairBasis(h,Q=q,nk=nk,nv=kw.get("nv"),nc=kw.get("nc"))
         kernel = kw.get("kernel","full")
         Wx = exciton_interaction(h,V=kw.get("V"),kernel=kernel)
         if W is None: W = Wx
-        self.f = ConvolutionKernel(self.pairs,W,Wx=Wx,kernel=kernel)
+        self.f = chebyshev.bse_block(self.pairs,W,Wx=Wx,kernel=kernel)
         self.cheb = chebyshev
         self.c,self.s = chebyshev.spectral_bounds(self.f)
     def bounds(self):

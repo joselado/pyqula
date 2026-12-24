@@ -1,8 +1,9 @@
-"""Four public Hamiltonian methods that broke their own contract.
+"""Four public Hamiltonian methods and the contract of each.
 
-`remove_sites` replaced the geometry before checking whether it could do the
-job at all, `get_no_multicell` handed back the receiver instead of a new
-Hamiltonian, `print_hamiltonian` read an attribute only a non-multicell 1d
+`remove_sites` keeps the matrices, the interaction and the geometry on the same
+sites for every Hilbert space. The other three broke their contract:
+`get_no_multicell` handed back the receiver instead of a new Hamiltonian,
+`print_hamiltonian` read an attribute only a non-multicell 1d
 Hamiltonian carries, and `enforce_eh` died on a Python-2 absolute import two
 lines above the NotImplementedError it meant to raise.
 
@@ -13,26 +14,41 @@ library builds."""
 import numpy as np
 import pytest
 
-from pyqula import geometry
+from pyqula import geometry, sculpt
 
 
 # ---------------------------------------------------------------- remove_sites
 
-def test_remove_sites_refuses_a_spinful_hamiltonian_without_touching_it():
-    """The class invariant every other method maintains is
-    intra.shape[0] == (spin factor)*len(geometry.r). A call that raises must
-    not be the one that breaks it."""
+def _paired_model(g, nambu):
+    """A Hamiltonian built from the positions only, with a term in every
+    entry of the block of a bond"""
+    h = g.get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_exchange(lambda r: [0.1+0.1*r[0], 0.2, 0.3-0.1*r[1]])
+    if nambu:
+        h.add_pairing(delta=0.2, mode="pwave", d=[0.3, 0.5, 1.])
+        h.add_swave(lambda r: 0.1 + 0.1j*r[0])
+    return h
+
+
+@pytest.mark.parametrize("nambu", [False, True])
+def test_remove_sites_is_the_hamiltonian_of_the_cut_lattice(nambu):
+    """Removing sites from a spinful or a Nambu Hamiltonian gives the one
+    built on the lattice without them, and the interaction it carries
+    keeps the block of every site left."""
     g = geometry.honeycomb_lattice().get_supercell(2)
-    h = g.get_hamiltonian()  # spinful by default
-    n0, s0 = len(h.geometry.r), h.intra.shape[0]
-    assert s0 == 2*n0
-    store = np.ones(n0, dtype=int)
-    store[0] = 0  # drop one site
-    with pytest.raises(NotImplementedError):
-        h.remove_sites(store)
-    assert len(h.geometry.r) == n0
-    assert h.intra.shape[0] == s0
-    assert h.intra.shape[0] == 2*len(h.geometry.r)
+    store = np.array([1, 0, 1, 1, 1, 0, 1, 1])
+    h = _paired_model(g, nambu)
+    sx = np.array([[0., 1.], [1., 0.]])
+    h.V = {(0, 0, 0): np.kron(np.diag(np.arange(8.)), sx)} # U_i, spinful
+    h.remove_sites(store)
+    href = _paired_model(sculpt.remove_sites(g, store), nambu)
+    assert np.allclose(h.geometry.r, href.geometry.r)
+    for k in np.random.RandomState(0).random((3, 3)):
+        m, mref = h.get_hk_gen()(k), href.get_hk_gen()(k)
+        assert np.max(np.abs(m - mref)) < 1e-10
+    kept = np.diag(np.arange(8.)[store == 1])
+    assert np.max(np.abs(h.V[(0, 0, 0)] - np.kron(kept, sx))) < 1e-12
 
 
 # --------------------------------------------------------------- get_multicell

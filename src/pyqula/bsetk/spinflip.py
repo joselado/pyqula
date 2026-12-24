@@ -108,7 +108,7 @@ q=0.05 on one such mesh), and no method can paper over that.
 
 import numpy as np
 
-from .interaction import (interaction_channels,
+from .interaction import (as_channels, interaction_channels,
                           spin_block_parts)
 from .pairbasis import PairBasis
 from .gauge import degenerate_groups
@@ -366,12 +366,10 @@ def masked_blocks(pb, W, m1, m2):
     Note the per-pair interaction index of the coupling block:
     iq[m,n] has to be built from the k-points of m1 on the rows and of m2
     on the columns, since that block connects the two different sets."""
-    if isinstance(W, list): channels = W
-    else: channels = [(W, None)]
     A = np.diag(pb.dE[m1]).astype(np.complex128)
     Abar = np.diag(pb.dEA[m2]).astype(np.complex128)
     B = np.zeros((int(np.sum(m1)), int(np.sum(m2))), dtype=np.complex128)
-    for Wc, R in channels:
+    for Wc, R in as_channels(W):
         dA, dAbar, dB = _channel_blocks(pb, Wc, R, m1, m2)
         A, Abar, B = A + dA, Abar + dAbar, B + dB
     return A, Abar, B
@@ -418,16 +416,6 @@ def _channel_blocks(pb, W, R, m1, m2):
     return A, Abar, B
 
 
-def _as_channels(W):
-    """A single interaction dictionary, a MultiHopping, a plain onsite
-    matrix, or already a list of (W,R) channels, as a list of channels"""
-    from ..multihopping import MultiHopping
-    if isinstance(W, list): return W
-    if isinstance(W, MultiHopping): W = W.get_dict()
-    if not isinstance(W, dict): W = {(0, 0, 0): W}
-    return [(W, None)]
-
-
 def _channel_couplings(channels):
     """Return ({bond: ising coupling per frame}, worst non-Ising deviation
     and where it is) for a list of channels.
@@ -469,7 +457,7 @@ def conserves_sz(W, tol=1e-8):
     the kernel. An isotropic or uniaxial (x = y) exchange does; an
     in-plane anisotropy (x != y) adds (Jx-Jy)/4 (S+S+ + h.c.), which
     changes Sz by two and couples the S^- block to the S^+ one."""
-    ising, _, _ = _channel_couplings(_as_channels(W))
+    ising, _, _ = _channel_couplings(as_channels(W))
     return all(abs(c[1]-c[2]) < tol for c in ising.values())
 
 
@@ -518,7 +506,7 @@ def check_su2_interaction(W, tol=1e-8, recorded=False):
     Rejecting rather than proceeding matters because the failure is
     silent: a kernel missing its transverse rung returns an
     ordinary-looking magnon dispersion with a gap of order J at Q=0."""
-    channels = _as_channels(W)
+    channels = as_channels(W)
     worst, where = 0., None
     for Wc, R in channels: # onsite blocks, frame by frame
         for (d, i, j), (_, _, field) in spin_block_parts(Wc).items():

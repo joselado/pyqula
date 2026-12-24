@@ -593,7 +593,9 @@ def turn_nambu(self):
   # so a pairing added from now on is set by hand, and the dressed
   # response serves it as it serves any gap set by hand
   # (chitk.channelchi.require_grid_sum). A loop of the Nambu Hamiltonian
-  # writes its own record
+  # writes its own record. h.simplex_filling stays: it tells the readouts
+  # that the points of the mesh of that loop do not hold its charge
+  # (temperaturetk.occupations.readout_nk)
   self.integration = None
   self.condensate = None
   self.energy_cut = None

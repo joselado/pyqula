@@ -21,31 +21,24 @@ def most_perp_basis(vs):
     """Rotate the magnetization to the basis in which the magnetization
     is mostly contained in the xy plane"""
     v = most_perpendicular_vector(vs)
-    out = random_perp_basis(v) # create change of basis
-    ovs = np.array([out.T@v for v in vs])
-#    print(v)
-#    print(np.round(out,2))
-#    print(ovs.shape)
-    return np.array(ovs)
+    # v and -v are equally good; rounded, so that a tie is not decided by the
+    # error of the minimization
+    if v[np.argmax(np.round(np.abs(v),3))]<0.: v = -v
+    out = perp_basis(v) # create change of basis
+    return np.array([out.T@vi for vi in vs])
 
 
 
 
-def random_perp_basis(v):
-    """Generate a random perpendicular vector"""
-    out = [v] # initial vector
-    T = []
-    for i in range(2):
-        v0 = np.random.random(3) - 0.5 # random vector
-        for vi in out:
-            v0 = v0/np.sqrt(v0.dot(v0)) # normalize
-            v0 = v0 - np.dot(v0,vi)*vi # remove component
-        v0 = v0/np.sqrt(v0.dot(v0)) # normalize
-#        print(i,v0)
-        out.append(v0) # store
-        T.append(v0)
-    T.append(v)
-    return np.array(T).T # new basis
+def perp_basis(v):
+    """Orthonormal basis with the unit vector v as z axis, one vector per
+    column. It is right-handed, so that the change of basis is a rotation
+    and keeps the chirality of a texture. The x axis is the projection of
+    the Cartesian axis farthest from v"""
+    x = np.identity(3)[np.argmin(np.round(np.abs(v),3))]
+    x = x - np.dot(x,v)*v # remove the component along v
+    x = x/np.sqrt(x.dot(x)) # normalize
+    return np.array([x,np.cross(v,x),v]).T # new basis
 
 
 

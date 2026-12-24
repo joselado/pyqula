@@ -24,8 +24,9 @@ Optional arguments:
   `None` takes every band
 - central_energy=0.0: the energy around which `num_bands` are taken
 - solver=None: how the `num_bands` eigenvalues are found, `"arpack"` (the
-  default), `"block"`, `"chebyshev"` or `"dacp"`, the fastest one for hundreds
-  of states of a large unit cell
+  default for a large unit cell), `"dense"` (the default for a small one,
+  where the full diagonalization is faster), `"block"`, `"chebyshev"` or
+  `"dacp"`, the fastest one for hundreds of states of a large unit cell
 - ewindow: a function of the energy that says which bands to keep, for
   example `ewindow=lambda e: abs(e)<0.5`
 - eigmode="complex": non-Hermitian Hamiltonians only, which part of the
@@ -84,12 +85,12 @@ integral over energy is the number of states per unit cell. See
 Optional arguments:
 
 - energies: array of energies
-- delta=None: broadening. By default `5/nk`, so 0.05 for `nk=100`. A
-  broadening smaller than the level spacing of the k-mesh shows the mesh,
-  not the physics
+- delta=None: broadening. By default `5/nk`, so 0.05 for `nk=100`. With
+  one number per direction, the smallest one sets it. A broadening smaller than
+  the level spacing of the k-mesh shows the mesh, not the physics
 - mode="ED": `"ED"`, `"KPM"`, `"adaptive"`, `"Green"` or `"RG"` (see
   [Band structures and DOS](bands-and-dos.md))
-- nk=100: k-points per direction
+- nk=100: k-points per direction, one number or one per direction, `nk=[20,40]`
 - operator=None: operator the DOS is projected on, a name, a matrix or an
   `Operator`
 
@@ -124,10 +125,13 @@ with $N$ the number of states per unit cell. Half filling is 0.5. Use
 [Building a Hamiltonian](hamiltonian.md)). A level that `h.set_filling()` or
 a mean-field calculation left partly filled keeps its occupation, so a
 filling of 0.3 of 12 states gives back 0.3, also with `T=0`.
-After a mean-field calculation with `integration="triangle"` or `"qtci"` the
-states are counted with the triangles of the calculation, on its k-mesh, so
-this method gives back the filling you asked for. This k-mesh is then the
-default. With another `nk` the k-points are summed.
+After a mean-field calculation, or `h.set_filling()`, the k-mesh of that
+calculation is the default, so this method gives back the filling you asked
+for. With `integration="triangle"` or `"qtci"` the states are counted with
+the triangles of the calculation, also when it was done at a chemical
+potential `fermi`. With another `nk` the k-points are summed. They are
+summed too for a supercell of that state and after `h.setup_nambu_spinor()`,
+and the filling is then only approximate. Increase `nk` to converge it.
 
 For a Nambu Hamiltonian the spectrum is particle-hole symmetric, so half of
 it is always below zero. There the filling is computed from the electron
@@ -136,7 +140,8 @@ the normal state.
 
 Optional arguments:
 
-- nk: k-points per direction
+- nk: k-points per direction, by default the ones of the mean-field
+  calculation or of `h.set_filling()`, and 10 without them
 
 ## h.get_total_energy()
 Return the total energy of the occupied states,
@@ -147,14 +152,44 @@ per unit cell. For a mean-field Hamiltonian this is only the band energy;
 the interacting energy, with the double counting removed, is returned by
 `h.get_mean_field_hamiltonian(...,return_total_energy=True)`.
 
+After a mean-field calculation with `integration="triangle"` or `"qtci"`, the
+energy on its k-mesh is integrated over the triangles too. A supercell of
+that state has other triangles, and after `h.setup_nambu_spinor()` the
+k-points are summed. So to compare their energy with the one of the original
+Hamiltonian, sum the same k-points in both, with the keyword `kp`:
+
+```python
+from pyqula import geometry
+g = geometry.square_lattice()
+h = g.get_hamiltonian()
+h.add_exchange([0.,0.,0.3])
+h = h.get_mean_field_hamiltonian(U=1.,filling=0.3,nk=12,mf="ferro",integration="triangle")
+hn = h.copy()
+hn.setup_nambu_spinor()
+hn.add_swave(0.1) # add a pairing
+ks = g.get_kmesh(nk=12) # the same k-points for both
+de = hn.get_total_energy(kp=ks) - h.get_total_energy(kp=ks)
+```
+
+`de` is the change of the band energy due to the pairing. It goes to zero
+with the pairing. For a supercell with $n$ repetitions along a direction, the
+same k-points are a mesh with `nk` divided by $n$ along that direction.
+
 Optional arguments:
 
-- nk=10: k-points per direction
+- nk: k-points per direction, by default the ones of the mean-field
+  calculation or of `h.set_filling()`, and 10 without them
+- kp: a list of k-points, in units of the reciprocal lattice vectors. The
+  energy is then the mean over them, and `nk` is not used
 - fermi=0.0: the Fermi energy $\epsilon_F$. Not accepted for a Nambu
   Hamiltonian, because a chemical potential shifts the electron and hole
   parts in opposite directions; use `h.shift_fermi(-mu)` instead
 - mode="mesh": sum on a k-mesh; `use_kpm=True` uses a Chebyshev expansion
   instead, for large systems
+- mode="integrate": integrate over the Brillouin zone, with refinement of the
+  k-points until the absolute or the relative error is below `tol=0.1`. It is
+  meant for an insulator, where the integrand is smooth; a metal takes many
+  more k-points
 
 For a Nambu Hamiltonian it returns the energy of the electrons, so with
 zero pairing it is the energy of the normal state.
@@ -173,15 +208,25 @@ operator, a current). It is simpler to use `h.get_vev(operator)`.
 After a mean-field calculation with `integration="triangle"` or `"qtci"`, the
 density matrix on the k-mesh of the calculation is integrated over its
 triangles. Its trace, divided by the number of states, is the filling
-you asked for. This k-mesh is then the default. With another `nk` it is the
-sum over the k-points.
+you asked for, or the one of the chemical potential `fermi` you gave. With
+another `nk` it is the sum over the k-points, as it is for a supercell of
+that state and after `h.setup_nambu_spinor()`.
+
+Optional arguments:
+
+- nk: k-points per direction, by default the ones of the mean-field
+  calculation or of `h.set_filling()`, and 10 without them
 
 ## h.get_ipr()
 Return the inverse participation ratio of every eigenstate,
 
-$$\mathrm{IPR}_n = \sum_i |\psi_n(i)|^4 ,$$
+$$\mathrm{IPR}_n = \sum_i \rho_n(i)^2 ,\qquad \rho_n(i)=\sum_\alpha |\psi_{n}(i\alpha)|^2 ,$$
 
-as `(energies,ipr)`. A state spread over $N$ sites has
+as `(energies,ipr)`. Here $\rho_n(i)$ is the density of the state on site $i$,
+and $\alpha$ runs over the two spins, and over electron and hole for a Nambu
+Hamiltonian. So the IPR does not depend on the direction of the spin.
+
+A state spread over $N$ sites has
 $\mathrm{IPR}\sim 1/N$, and a state on a single site has
 $\mathrm{IPR}\sim 1$, so it tells localized from extended states, for
 example in Anderson localization or for in-gap bound states. Only for finite
@@ -222,7 +267,10 @@ pairing amplitude, per site with
 
 Optional arguments:
 
-- nk=30: k-points per direction
+- nk: k-points per direction, by default the ones of the mean-field
+  calculation, and 30 without one, also after `h.set_filling()`. After a
+  calculation with `integration="triangle"` or `"qtci"`, an operator that
+  depends on $\mathbf k$ takes at least 30
 
 ## h.get_magnetization()
 The magnetization of each site, as an `(nsites,3)` array. There are two
@@ -533,6 +581,20 @@ Optional arguments
 
 - rcut=6.0: cutoff distance of the sum over neighbors
 
+## h.global_spin_rotation()
+Rotate the spin of every site by the same angle about one axis. The exchange
+fields, the spin-orbit coupling and the d-vector of a pairing all rotate
+together, so the energies do not change.
+
+Optional arguments
+
+- vector=[0.,0.,1.]: the axis of the rotation
+- angle=0.0: the angle in units of $\pi$, clockwise when you look from the tip
+  of `vector`. With `vector=[0,0,1]` and `angle=0.5` a field along $x$ ends
+  along $-y$
+
+Needs a spinful Hamiltonian
+
 ## h.generate_spin_spiral()
 Rotate the spin quantization axis from cell to cell, with a wavevector
 $\mathbf q$, to describe a spin spiral in the unit cell of the lattice
@@ -543,9 +605,16 @@ of $\mathbf q$ (see [Exchange interactions](exchange.md)).
 Optional arguments
 
 - vector=[0.,0.,1.]: the axis around which the spins rotate
-- qspiral=[1.,0.,0.]: the wavevector $\mathbf q$ of the spiral
-- fractional=True: `qspiral` in reduced coordinates. With `False` only the
-  hoppings between cells are rotated
+- qspiral=[1.,0.,0.]: the wavevector $\mathbf q$ of the spiral, in reduced
+  coordinates. The spins turn by $2\pi\,\mathbf q\cdot\mathbf R$ between two
+  cells, so `[1/3,0,0]` closes after three cells
+- fractional=True: the spins turn from site to site inside the cell too. With
+  `False` all the sites of a cell turn together
+
+An exchange field turns with the spiral. Every hopping has to be the same
+after a spin rotation around `vector`. A Rashba coupling is not, unless it
+conserves the spin along `vector`, and then the call raises an error. In that
+case use a supercell with the turning field
 
 Needs a spinful Hamiltonian
 
@@ -567,6 +636,36 @@ At a momentum $\mathbf k_S$ of the supercell the bands are those of `h` at the
 $|\det M|$ momenta $M^{-1}(\mathbf k_S+\mathbf q)$ that fold onto it.
 
 Returns a new Hamiltonian, stored sparse
+
+## h.set_finite_system()
+Cut a finite piece of the lattice, and take it as a 0D Hamiltonian. You can use
+it to see the edge states and the corner states of an island. Every term of
+`h` is kept, and so is the interaction of a mean-field Hamiltonian.
+
+Optional arguments
+
+- n=1: the number of unit cells, one number or one per direction
+- periodic=False: with `False` the edges are open, and the hoppings that leave
+  the piece are removed. With `True` the piece closes on itself, and its
+  energies are those of the crystal on the k-mesh of `n` points per direction
+
+Returns a new Hamiltonian
+
+## h.get_1dh()
+Write a 2D or a 3D Hamiltonian as a chain, at a fixed momentum along the other
+directions. In 2D the chain runs along $\mathbf a_2$, and its Bloch Hamiltonian
+is $H_{k_1}(k)=H(k_1,k)$. In 3D it runs along $\mathbf a_3$, with
+$H_{k_1k_2}(k)=H(k_1,k_2,k)$. The bands of all the chains together are the
+bands of the crystal.
+
+Optional arguments
+
+- k=0.0: the fixed momentum in reduced coordinates, $k_1$ in 2D and
+  `[k1,k2]` in 3D
+
+The hoppings must reach the first-neighbor cells only. The interaction of a
+mean-field Hamiltonian is not kept, because it couples electrons with different
+$k_1$. Returns a new Hamiltonian
 
 ## h.get_ultracell()
 Solve a supercell of this unit cell, with a modulation added to it, in the
@@ -649,8 +748,8 @@ non-collinear magnetism the result is a different model.
 
 ## h.turn_multicell()
 Store the hoppings as a dictionary indexed by the lattice vector between
-the cells, which allows hoppings beyond the neighboring cells. Some methods
-need it, and their error messages say so. Changes `h` in place.
+the cells, which allows hoppings beyond the neighboring cells. Changes `h`
+in place.
 `h.get_no_multicell()` returns a copy in the other form when possible
 
 ## h.get_hk_gen()
@@ -735,7 +834,7 @@ Optional arguments:
 - operator=None: operator the LDOS is projected on, a name, a matrix or an
   `Operator`
 - mode="arpack": `"arpack"` (diagonalization on a k-mesh), `"green"`
-  (Green's function, 2D only) or `"KPM"` (Chebyshev expansion of each
+  (Green's function, up to 2D) or `"KPM"` (Chebyshev expansion of each
   site, for large systems, see
   [Kernel polynomial method](kpm.md))
 - npol, kpm_radius, scale, kpm_prec: only for `mode="KPM"`, the number of
@@ -1157,9 +1256,9 @@ excitons below the band gap are the peaks of optical absorption. See
 
 Optional arguments:
 
-- V=None: the electron-hole interaction. `None` uses `h.V`, the one of the
-  mean-field calculation, and refuses a mean field with an exchange `J1`,
-  which is not a density-density interaction. Otherwise a dictionary
+- V=None: the electron-hole interaction. `None` uses the one of the
+  mean-field calculation, an exchange `J1` included; with an exchange,
+  `screening` and `solver="qtt"` are refused. Otherwise a dictionary
   `{(n1,n2,n3): matrix}`, or a matrix for an onsite interaction;
   `bsetk.interaction.density_interaction` builds one from `U`, `V1`, `V2`,
   `V3`, `Vr`
@@ -1168,8 +1267,7 @@ Optional arguments:
 - nv=None, nc=None: only the `nv` highest valence and `nc` lowest
   conduction bands; `None` takes all
 - kernel="full": `"full"`, `"direct"` (only the attraction), `"exchange"`
-  (only the exchange, which is the RPA) or `"none"` (free transitions, for
-  any mean field)
+  (only the exchange, which is the RPA) or `"none"` (free transitions)
 - tda=False: Tamm-Dancoff approximation, keeping only the resonant block
 - max_memory=2.0: stop, with an error, if the matrix needs more than this
   many GB
@@ -1377,9 +1475,13 @@ Optional arguments:
 
 - kpath: the k-path (generated if not given)
 - energies, delta: energies and broadening
+- operator: an operator that weights the spectral function, as `"sz"` for a
+  spin-resolved one
 
 Returns k, energy, surface spectral weight and bulk spectral weight; also
-writes `KDOS.OUT`
+writes `KDOS.OUT`. For a two-dimensional crystal k is the momentum along the
+edge, the first component of each k-point. For a three-dimensional one it is
+the position along the k-path, from 0 to 1, as in `h.get_kdos_bands()`.
 
 ## h.get_qpi()
 Compute the quasiparticle interference pattern, the Fourier transform of
@@ -1394,9 +1496,14 @@ Optional arguments:
 - energies, nk, delta: as above
 - mode="response": `"pm"` computes the autocorrelation of the
   momentum-resolved spectral function, the QPI of a real scatterer;
-  `"response"` uses a joint density of states of the clean bands, which is
-  faster; `"tmatrix"` computes a single impurity in the infinite system
+  `"response"` uses a joint density of states of the clean bands;
+  `"tmatrix"` computes a single impurity in the infinite system
   with the T-matrix, and `"born"` the same impurity to first order
+- nsuper=2: number of Brillouin zones of the wavevectors per direction,
+  centered at zero
+- reciprocal=True: Cartesian wavevectors for `"pm"` and `"response"`; with
+  `False`, and always for `"tmatrix"` and `"born"`, they are in units of the
+  reciprocal lattice vectors
 - impurity=None: the impurity of `"tmatrix"` and `"born"`, a number (onsite
   potential on the first site of the cell), one onsite potential per site,
   or a matrix with the dimension of the cell
@@ -1899,9 +2006,8 @@ unitary state, and otherwise is the spin of the Cooper pairs: parallel to
 the magnetization in a ferromagnetic triplet superconductor, and along $+z$
 for pure $\Delta_{\uparrow\uparrow}$ pairing.
 
-Optional arguments
-
-- nk = 10: k-points per direction
+The average over $\mathbf k$ is computed as a sum over the bonds, so it is
+exact and it needs no k-mesh.
 
 Returns an array of shape (number of sites, 3).
 
@@ -1912,19 +2018,19 @@ columns $(x,y,z,q_x,q_y,q_z)$.
 Optional arguments
 
 - nrep = 2: number of copies of the unit cell in each direction
-- nk = 10: k-points per direction
 
 ## h.get_average_dvector()
 Return the squared components $(|d_x|^2,|d_y|^2,|d_z|^2)$ of the d-vector of
-a BdG Hamiltonian, averaged over $\mathbf k$.
+a BdG Hamiltonian, averaged over $\mathbf k$. The average is exact, with no
+k-mesh.
 
 Optional arguments
 
-- nk = 10: k-points per direction
 - spatial_sum = True: average over the sites, returning one 3-vector
 - non_unitarity = False: average the squared components of $\vec q$
   instead. This only says whether the state is non-unitary, not the
   direction; use `h.get_dvector_non_unitarity()` for the vector.
+- nk = 10: k-points per direction, only used with `non_unitarity=True`
 
 ## h.get_superfluid_weight()
 Return the superfluid weight tensor $D_s^{ab}$ of a BdG Hamiltonian in one,
@@ -2069,7 +2175,7 @@ Compute the DC conductivity tensor $\sigma_{ab}$ of a large sparse
 Hamiltonian from a Chebyshev expansion, without diagonalizing. The default
 is the Kubo-Bastin formula, which keeps the Fermi sea, so in the gap of a
 Chern insulator $2\pi\sigma_{xy}=-C$. `mode="singleshot"` is the
-Kubo-Greenwood formula at zero temperature,
+Kubo-Greenwood formula, at zero temperature by default,
 $\sigma_{aa}=\frac{1}{\pi V}{\rm Tr}[v_a{\rm Im}G\,v_a{\rm Im}G]$ with
 $G=(E_F+i\delta/2-H)^{-1}$, for the longitudinal conductivity at a small
 broadening. See [Large systems](optical-conductivity.md#large-systems).
@@ -2079,8 +2185,8 @@ Optional arguments:
 - fermi=0.: the Fermi level, or an array of them at almost no extra cost
 - mode="bastin": `"bastin"` or `"singleshot"`
 - nk=1: k-points per direction
-- T=None: temperature, by default equal to `delta`; `"singleshot"` is at
-  zero temperature only
+- T=None: temperature, by default equal to `delta`, and zero for
+  `"singleshot"`
 - delta=0.1: the half width of the line of one transition, which sets the
   resolution
 - kernel=None: the Jackson kernel, `"bastin"` only; `"lorentz"` gives a
@@ -2347,9 +2453,10 @@ Optional arguments:
   Hamiltonians)
 - direction=None: lattice direction perpendicular to the cut, by default
   the last periodic one
-- kpar=None: momentum parallel to the cut; with `None` a 2D Hamiltonian is
-  averaged over `nk` momenta
-- nk=20: number of momenta of that average
+- kpar=None: momentum parallel to the cut, a number in 2D and a pair in 3D,
+  in the order of the lattice vectors; with `None` the entropy is averaged
+  over `nk` momenta along each direction
+- nk=20: number of momenta of that average along each direction
 - fermi=0.0: the states with $E<$ `fermi` are occupied (must be 0 for BdG)
 
 Returns a number. A state exactly at the Fermi energy raises an error,
@@ -2364,7 +2471,8 @@ Returns a sorted array of $\xi_n$ for a 0D or 1D Hamiltonian or a single
 `kpar`. For a 2D Hamiltonian with `kpar=None` it returns `(ks,xis)`, with
 `xis` of shape `(nk,nA)`, the Li-Haldane entanglement spectrum as a function
 of the parallel momentum. In a topological phase it shows the same spectral
-flow as the edge states.
+flow as the edge states. For a 3D Hamiltonian `ks` has shape `(nk*nk,2)` and
+`xis` has shape `(nk*nk,nA)`, one row per momentum.
 
 ## h.get_wannier_hamiltonian()
 Build maximally localized Wannier functions for a set of bands, and return
@@ -2380,6 +2488,17 @@ Optional arguments:
 - nk=12: k-points per direction
 - cutoff=1e-6: hoppings smaller than this are dropped (the hopping inside the
   cell is always kept). With `0.0` the bands are reproduced exactly
+- trial_vectors=None: matrix of size (orbitals, Wannier functions) with the
+  orbitals from which the minimization starts, by default the orbitals of the
+  model where the bands have most weight
+- num_iter=200: maximum number of iterations of the minimization of the
+  spread; if it does not converge, a warning is printed
+- auto_split_clusters=False: `True` also Wannierizes each group of bands
+  separated by a gap alone, and keeps this result if its energies between the
+  points of the mesh are better. Together with `trial_vectors` it does not
+  work for a BdG Hamiltonian
+- cluster_rel_tol=0.1: smallest gap between two such groups, as a fraction of
+  the energy range of the bands
 - symmetries=None: `"auto"` to find and impose the point group, or a list of
   `symmetrytk.pointgroup.SymmetryOperation`
 - num_wann=None: number of Wannier functions. `None` uses the whole set of
@@ -2394,14 +2513,20 @@ Optional arguments:
 - dis_num_iter=200: maximum number of iterations of the disentanglement; if
   it does not converge, a warning is printed
 
-A `dis_*` argument without a smaller `num_wann` raises `ValueError`.
+A `dis_*` argument without a smaller `num_wann` raises `ValueError`, and so
+does an outer window without enough states at some k-point.
+For a BdG Hamiltonian the bands must contain both partners of every pair,
+`a+b` equal to the number of bands minus one.
 Disentanglement with a BdG Hamiltonian, with `symmetries=`, or with
 `auto_split_clusters=True` raises `NotImplementedError`.
 
 Returns a new, smaller Hamiltonian. `.wannier_centres`, `.wannier_spreads`
 and `.wannier_spread_total` give the centers and spreads of the Wannier
 functions, and `.wannier_num_wann` and `.wannier_disentanglement_window`
-what was used (the window is `None` without disentanglement)
+what was used (the window is `None` without disentanglement).
+`.wannier_interpolation_error` is the largest error of the bands halfway
+between the mesh points (`None` with disentanglement), and a warning is given
+when it is large
 
 ## h.get_szsz_mean_field_hamiltonian()
 Self-consistent Hartree-Fock mean field of an Ising exchange interaction

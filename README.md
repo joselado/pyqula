@@ -194,6 +194,7 @@ From the [Jyvaskyla Summer School 2022](https://github.com/joselado/jyvaskyla_su
 - Metal-metal transport [[notebook]](jupyter-notebooks/functionalities/quantum_transport/01_metal_metal_transport.ipynb)
 - Metal-superconductor transport [[notebook]](jupyter-notebooks/functionalities/quantum_transport/02_metal_superconductor_transport.ipynb)
 - Transport through a finite central region between two leads [[notebook]](jupyter-notebooks/functionalities/quantum_transport/03_finite_central_region_two_leads.ipynb)
+- Leads with hoppings of any range
 - Fully non-collinear Nambu basis [[notebook]](jupyter-notebooks/functionalities/quantum_transport/04_noncollinear_nambu_basis.ipynb)
 - Non-equilibrium Green's function formalism [[notebook]](jupyter-notebooks/functionalities/quantum_transport/05_negf_formalism.ipynb)
 - Operator-resolved transport [[notebook]](jupyter-notebooks/functionalities/quantum_transport/06_operator_resolved_transport.ipynb)
@@ -264,7 +265,7 @@ h.setup_nambu_spinor() # initialize the Nambu basis
 # on a k-mesh that resolves the superconducting gap
 h = h.get_mean_field_hamiltonian(V1=-1.5,filling=0.3,mf="random",nk=40)
 # compute the non-unitarity of the spin-triplet superconducting d-vector
-d = h.get_dvector_non_unitarity(nk=40) # non-unitarity of spin-triplet
+d = h.get_dvector_non_unitarity() # non-unitarity of spin-triplet
 # electron spectral-function
 h.get_kdos_bands(operator="electron",nk=400,energies=np.linspace(-2.0,2.0,200),delta=0.03)
 ```
@@ -527,7 +528,7 @@ g = geometry.honeycomb_lattice() # create a honeycomb lattice
 h = g.get_hamiltonian() # generate Hamiltonian
 h.add_soc(0.15) # add intrinsic spin-orbit coupling
 h.add_rashba(0.1) # add Rashba spin-orbit coupling
-(es,ks,ds,db) = h.get_surface_kdos(delta=1e-2) # compute surface spectral function
+(k,e,ds,db) = h.get_surface_kdos(delta=1e-2) # compute surface spectral function
 ```
 
 ![Alt text](images/2DTI.png?raw=true "Surface spectral function of a 2D quantum spin-Hall insulator")
@@ -614,7 +615,7 @@ h.add_rashba(1.0) # Rashba spin-orbit coupling
 h.add_zeeman([0.,0.,0.6]) # Zeeman field
 h.add_swave(.3) # add superconductivity
 (kx,ky,omega) = h.get_berry_curvature() # compute Berry curvature
-(es,ks,ds,db) = h.get_surface_kdos(energies=np.linspace(-.4,.4,300)) # surface spectral function
+(k,e,ds,db) = h.get_surface_kdos(energies=np.linspace(-.4,.4,300)) # surface spectral function
 ```
 
 ![Alt text](images/2DTSC.png?raw=true "Surface states and Berry curvature of a artificial 2D topological superconductor")

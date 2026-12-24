@@ -124,12 +124,7 @@ def test_bdg_full_manifold_is_particle_hole_symmetric_and_exact():
     (num_wann==num_orbitals) is the cleanest check: the raw, unsymmetrized
     reconstruction is always exact regardless of gauge, so any deviation
     here after particle-hole enforcement traces directly to the operator
-    used, not to CG non-convergence or a legitimate band-selection issue.
-    Also exercises the default full-manifold trial-vector seed (identity):
-    confirmed to reliably converge to an (almost) exactly electron-hole
-    *covariant* gauge -- constant across the whole mesh, not just unitary
-    pointwise -- unlike the paired-orbital heuristic used for partial
-    selections (see the two tests below)."""
+    used, not to CG non-convergence or a legitimate band-selection issue."""
     h = _bdg_chain()
     n = h.intra.shape[0]
     h1 = h.get_wannier_hamiltonian(bands=[0, n - 1], nk=12, num_iter=3000, conv_tol=1e-12)
@@ -160,6 +155,85 @@ def test_bdg_band_selection_across_a_degenerate_multiplet_raises():
     h = _bdg_chain()
     with pytest.raises(ValueError, match="not unitary"):
         h.get_wannier_hamiltonian(bands=[3, 4], nk=12, num_iter=2000, conv_tol=1e-12)
+
+
+def _nambu_lattice(g, onsite):
+    """Generic Nambu model: Rashba, a tilted exchange and a finite pairing."""
+    h = g.get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_exchange([0.1, 0.05, 0.3])
+    h.add_onsite(onsite)
+    h.add_swave(0.3)
+    return h
+
+
+def _electron_hole_violation(h1):
+    """Largest element of C conj(h_R) C^-1 + h_R over the hoppings h_R"""
+    C = h1.wannier_particle_hole_operator
+    return max(np.max(np.abs(C @ np.conj(m) @ C.conj().T + m))
+               for m in h1.get_multihopping().get_dict().values())
+
+
+def test_low_energy_nambu_bands_keep_the_electron_hole_symmetry():
+    """The four bands around zero energy of an ionic honeycomb superconductor,
+    out of eight. The Wannier Hamiltonian has the exact energies at the mesh
+    points and one electron-hole operator for all its hoppings, and between
+    the mesh points its spectrum is still symmetric, E(k) = -E(-k)."""
+    h = _nambu_lattice(geometry.honeycomb_lattice(), [1.0, -1.0])
+    h1 = h.get_wannier_hamiltonian(bands=[2, 5], nk=6, cutoff=0.0)
+    ks = kmesh(2, nk=6)
+    assert _max_band_diff(h, h1, [2, 3, 4, 5], ks, dim=2) < 1e-10
+    assert _electron_hole_violation(h1) < 1e-10
+    hk = h1.get_hk_gen()
+    k = np.array([0.137, 0.291, 0.0])
+    assert np.allclose(np.linalg.eigvalsh(hk(k)), -np.linalg.eigvalsh(hk(-k))[::-1], atol=1e-10)
+
+
+def test_nambu_wannier_functions_do_not_depend_on_the_starting_pair():
+    """The two bands around zero energy of a square superconductor, out of
+    four. The default start, the pair of orbitals 1 and 2, and the other
+    electron-hole pair reach the same minimal spread, with the exact energies
+    at the mesh points and one electron-hole operator for all the hoppings."""
+    h = _nambu_lattice(geometry.square_lattice(), 3.0)
+    hw = [h.get_wannier_hamiltonian(bands=[1, 2], nk=8, cutoff=0.0, trial_vectors=t)
+          for t in (None, np.eye(4)[:, [0, 3]])]
+    ks = kmesh(2, nk=8)
+    for h1 in hw:
+        assert abs(h1.wannier_spread_total - hw[0].wannier_spread_total) < 1e-4
+        assert _max_band_diff(h, h1, [1, 2], ks, dim=2) < 1e-6
+        assert _electron_hole_violation(h1) < 1e-10
+
+
+def test_split_nambu_clusters_hold_both_partners():
+    """auto_split_clusters on a superconductor: every cluster holds the bands
+    at E and their partners at -E, so the recombined Hamiltonian is electron-hole
+    symmetric and has the exact energies at the mesh points. Without iterations
+    the starting functions of the separate clusters are already the better ones
+    between the mesh points, so the split is used."""
+    h = _nambu_lattice(geometry.chain(4), [1.2, -1.2, 2.2, -1.3])
+    n = h.intra.shape[0]
+    h1 = h.get_wannier_hamiltonian(bands=[2, 13], nk=8, cutoff=0.0, num_iter=0,
+                                   auto_split_clusters=True, cluster_rel_tol=0.03)
+    assert len(h1.wannier_clusters) > 1, "the split was not used"
+    assert all(sorted(n - 1 - b for b in c) == c for c in h1.wannier_clusters)
+    assert _max_band_diff(h, h1, list(range(2, 14)), kmesh(1, nk=8), dim=1) < 1e-10
+    assert _electron_hole_violation(h1) < 1e-10
+
+
+def test_trial_vectors_are_shared_between_the_split_clusters():
+    """Two gapped bands of a three-site chain, each on its own site. The trial
+    vectors are given in the wrong order, and each band has to take the one on
+    its own site: the result is the one of the default start."""
+    h = geometry.chain(3).get_hamiltonian(has_spin=False)
+    h.add_onsite([-1.3, 1.45, 0.17])
+    kw = dict(bands=[0, 1], nk=10, auto_split_clusters=True, cluster_rel_tol=0.03)
+    trial_vectors = np.eye(3)[:, [2, 0]]
+    h1 = h.get_wannier_hamiltonian(trial_vectors=trial_vectors, num_iter=0, **kw)
+    h2 = h.get_wannier_hamiltonian(**kw)
+    assert h1.wannier_clusters == h2.wannier_clusters == [[0], [1]]
+    weight = [sum(np.abs(m[:, n]) ** 2 for m in h1.wannier_functions.values()) for n in range(2)]
+    assert np.argmax(weight[0]) == 0 and np.argmax(weight[1]) == 2
+    assert _max_band_diff(h, h1, [0, 1], kmesh(1, nk=10), dim=1) < 1e-5
 
 
 def _wrap_finite_as_fake_1d(h0, boxsize=1000.0):
@@ -195,12 +269,7 @@ def test_bdg_island_via_gamma_point_trick_reproduces_spectrum_exactly():
     having sculpt.remove/remove_sites delete the stale frac_r array
     outright rather than just flagging it stale.
 
-    This also exercises the electron-hole-covariance requirement discussed
-    in test_bdg_partial_selection_with_non_covariant_gauge_raises for a
-    *partial* band selection: with nk=1 there is only ever one mesh
-    k-point (self-paired, k=-k=0), so the "same operator at every k" check
-    is trivially satisfied and partial BdG selections work here, unlike on
-    a genuinely dispersive (nk>1) lattice."""
+    With nk=1 there is one mesh k-point, its own partner under k -> -k."""
     g = islands.get_geometry(name="triangular", n=1.4, nedges=3)
     h0 = g.get_hamiltonian(has_spin=True)
     h0.add_rashba(0.2)
@@ -288,3 +357,48 @@ def test_ladder_centres_sit_on_the_legs_and_follow_a_transverse_field():
     hwE.add_onsite(field)
     ks = [[x, 0.0, 0.0] for x in np.linspace(0.0, 1.0, 41)]
     assert _max_band_diff(hE, hwE, [0, 1], ks, dim=1) < 1e-8
+
+
+def test_a_mesh_much_denser_along_one_direction():
+    """The two lattice vectors of the honeycomb lattice are equivalent, so a
+    24x2 and a 2x24 mesh give the same spread, and the energies are exact at the
+    mesh points."""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_onsite([0.8, -0.8])
+    h1, h2 = (h.get_wannier_hamiltonian(bands=[0, 0], nk=nk, cutoff=0.0) for nk in ([24, 2], [2, 24]))
+    ks = [np.array([i / 24, j / 2, 0.0]) for i in range(24) for j in range(2)]
+    assert _max_band_diff(h, h1, [0], ks, dim=2) < 1e-10
+    assert abs(h1.wannier_spread_total - h2.wannier_spread_total) < 1e-7
+
+
+def test_the_error_between_the_mesh_points_is_announced():
+    """The energies on the mesh are exact for any mesh. Three pairs of BdG
+    bands of a chain that come close to the rest need a mesh finer than
+    nk=8, and the result says so"""
+    g = geometry.chain(3)
+    h = g.get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_exchange([0.1, 0.05, 0.3])
+    h.add_onsite(np.array([1.3, -1.2, 0.1]))
+    h.add_swave(0.3)
+    with pytest.warns(UserWarning, match="between the points of the mesh"):
+        coarse = h.get_wannier_hamiltonian(bands=[3, 8], nk=8)
+    fine = h.get_wannier_hamiltonian(bands=[3, 8], nk=20)
+    ks = [[(i+0.5)/20] for i in range(20)]
+    error = _max_band_diff(h, fine, range(3, 9), ks, 1)
+    assert abs(fine.wannier_interpolation_error - error) < 1e-8
+    assert fine.wannier_interpolation_error \
+        < 0.1*coarse.wannier_interpolation_error
+
+
+def test_the_error_between_the_mesh_points_is_the_largest_one():
+    """A small mass opens the Dirac points in one corner of the zone, and
+    the error of the lower band is concentrated there, so every point
+    halfway of a 24x24 mesh counts"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_onsite([0.01, -0.01])
+    hw = h.get_wannier_hamiltonian(bands=[0, 0], nk=24)
+    ks = [[(i+0.5)/24, (j+0.5)/24, 0.] for i in range(24) for j in range(24)]
+    error = _max_band_diff(h, hw, [0], ks, 2)
+    assert error > 0.01
+    assert abs(hw.wannier_interpolation_error - error) < 1e-8

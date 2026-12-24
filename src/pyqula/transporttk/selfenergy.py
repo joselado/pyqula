@@ -192,13 +192,15 @@ def _store(key,gr,kind):
 
 
 
-def get_selfenergy_batch(self,energies,lead=0,delta=None,pristine=False):
+def get_selfenergy_batch(self,energies,lead=0,delta=None,pristine=False,
+                         strict=True):
    """Batched version of get_selfenergy: same lead, many energies at once,
    using the numba prange-parallel Sancho-Rubio iteration
    (greentk.rg.green_renormalization_jit_batch). Does not support
    use_minimal_selfenergy/interpolated_selfenergy -- those are cheap
    already and callers needing this batching (keldyshtk/current.py) never
-   set them."""
+   set them. With strict=False an energy that the lead does not resolve
+   comes back as NaN instead of raising."""
    if self.use_minimal_selfenergy or self.interpolated_selfenergy:
        raise NotImplementedError("the batched selfenergy does not support the "
                "minimal or the interpolated selfenergy")
@@ -217,7 +219,8 @@ def get_selfenergy_batch(self,energies,lead=0,delta=None,pristine=False):
        deltal = delta + self.extra_delta_right # new delta right
    else:
        raise ValueError("a junction has two leads, so lead must be 0 or 1")
-   ggg,gr = green_renormalization_jit_batch(intra,inter,energies,delta=deltal)
+   ggg,gr = green_renormalization_jit_batch(intra,inter,energies,delta=deltal,
+                                            strict=strict)
    cou = np.asarray(algebra.todense(cou)) # dense, for the batched matmul
    return cou@gr@dagger(cou) # selfenergy at every energy, batched matmul
 

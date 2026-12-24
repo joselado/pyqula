@@ -486,7 +486,8 @@ respond to the modulation, so we check it by raising `emax`. On a chain with
 $U=-2t$ under a slow potential, `emax=2` gave a modulation of 0.047 against
 0.032 with every state, and `emax=3` gave 0.036. A cut on a
 Nambu Hamiltonian needs `rebuild_basis=True`, since the chemical potential
-moves during the loop.
+moves during the loop. `u.get_vev(operator="spair")` gives the expectation
+value of the s-wave pairing on each site.
 
 The pairing can also die in the loop, for example under a Zeeman field. The
 state is then a metal, written as a BdG Hamiltonian. On a finite mesh the

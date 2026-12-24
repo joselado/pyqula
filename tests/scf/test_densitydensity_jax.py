@@ -211,3 +211,25 @@ def test_constrained_loop_reports_the_residual_it_stopped_at():
     scf = Vinteraction(h.copy(), use_jax=True, solver="fixed_point", **kw)
     assert scf.converged and scf.residual < 1e-6
     assert abs(scf.total_energy - Vinteraction(h, **kw).total_energy) < 1e-5
+
+
+@pytest.mark.parametrize("engine", ["Vinteraction", "VJinteraction"])
+def test_load_mf_starts_from_the_stored_mean_field(engine):
+    """Without a field the direction of the moment is free, so it is the one
+    of the initial guess. A jax loop started with load_mf=True from the
+    MF.pkl of a numpy loop with a tilted moment gives this same tilted state,
+    which a random guess has no reason to find"""
+    from pyqula import meanfield
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    axis = np.array([0.48, 0.6, 0.64])
+    guess = h.copy()*0.
+    guess.add_exchange([1.5*axis, -1.5*axis])
+    kw = dict(U=5., filling=0.5, nk=4, T=1e-2, verbose=0)
+    ref = meanfield.Vinteraction(h, mf=guess.get_multihopping().get_dict(),
+            tol=1e-9, write=True, **kw)
+    scf = getattr(meanfield, engine)(h, load_mf=True, use_jax=True,
+            tol=1e-6, **kw)
+    m = scf.hamiltonian.get_magnetization(nk=4)
+    assert np.linalg.norm(m[0]) > 0.5 # an ordered state
+    assert np.allclose(np.cross(m[0], axis), 0., atol=1e-5)
+    assert np.allclose(m, ref.hamiltonian.get_magnetization(nk=4), atol=1e-5)

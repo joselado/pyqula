@@ -135,19 +135,12 @@ def get_hamiltonian(self,tij=None,has_spin=True,
         if tij is None and mgenerator is None: # no function given
           h.first_neighbors()  # create first neighbor hopping
         else: # function or mgenerator given
-          if h.dimensionality<3:
-            from ..hamiltonians import generate_parametric_hopping
-            h = generate_parametric_hopping(h,f=tij,
-                      spinful_generator=spinful_generator,
-                      mgenerator=mgenerator) # add hopping
-            if rcut is not None: cut_pairs(h,float(rcut)) # only if asked
-          elif h.dimensionality==3:
-            if mgenerator is not None:
-                raise NotImplementedError("a matrix generator is not "
-                        "supported for 3d Hamiltonians, pass a hopping "
-                        "function as tij instead")
-            from ..multicell import parametric_hopping_hamiltonian
-            h = parametric_hopping_hamiltonian(h,fc=tij,**kwargs) # add hopping
+          # a finite system, a periodic one is multicell here
+          from ..hamiltonians import generate_parametric_hopping
+          h = generate_parametric_hopping(h,f=tij,
+                    spinful_generator=spinful_generator,
+                    mgenerator=mgenerator) # add hopping
+          if rcut is not None: cut_pairs(h,float(rcut)) # only if asked
     # ensure right sparsity structure
     if not is_sparse: 
         h = h.get_dense() # dense Hamiltonian

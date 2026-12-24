@@ -239,10 +239,13 @@ def whole_zone_window(g,maxint=10,tol=1e-8):
 
 
 def whole_zone_kmesh(g,nk=100,nsuper=1):
-    """Uniform nk x nk mesh of the window of whole_zone_window, repeated
-    nsuper times along each of its sides, as an array of Cartesian momenta
-    [kx,ky,0] (the first index runs along vx, the second along vy)"""
+    """Uniform mesh of the window of whole_zone_window, repeated nsuper
+    times along each of its sides, as an array of Cartesian momenta
+    [kx,ky,0] (the first index runs along vx, the second along vy). nk is
+    the number of points of a side, one number or one per side"""
+    from ..kpointstk.kmesh import nk_per_direction
     vx,vy,nzones = whole_zone_window(g)
-    ts = np.linspace(-nsuper/2.,nsuper/2.,nk,endpoint=False)
-    ks = [t1*vx + t2*vy for t1 in ts for t2 in ts]
+    t1s,t2s = [np.linspace(-nsuper/2.,nsuper/2.,n,endpoint=False)
+            for n in nk_per_direction(nk,2)]
+    ks = [t1*vx + t2*vy for t1 in t1s for t2 in t2s]
     return np.array([[k[0],k[1],0.] for k in ks])

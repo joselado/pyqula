@@ -52,3 +52,28 @@ def test_decorated_triangular_th_centers_the_potential_on_a_site():
         assert np.allclose(m, np.conj(m).T)
         assert np.allclose(m[2, :], 0.) # site 2 is decoupled, at zero
         assert np.allclose(np.linalg.eigvalsh(m), es, atol=1e-9)
+
+
+def test_a_chain_along_z_is_the_chain_along_x():
+    """The axes of space permuted, with sites off the axis: the supercell
+    has the same bands, with a second-neighbor hopping, and the shift moves
+    the sites to the permuted places"""
+    g = geometry.bichain()
+    g.r = g.r + np.array([[0., 0.1, 0.2], [0., -0.3, 0.]])
+    g.r2xyz()
+    p = [1, 2, 0] # (x,y,z) -> (y,z,x), so a1 goes along z
+    gz = g.copy()
+    gz.r = np.array(g.r)[:, p]
+    gz.r2xyz()
+    gz.a1, gz.a2, gz.a3 = [np.array(a)[p] for a in (g.a1, g.a2, g.a3)]
+    out = []
+    for gi in (g, gz):
+        hs = gi.get_supercell(3).get_hamiltonian(
+                has_spin=False, tij=lambda r1, r2: np.exp(-np.linalg.norm(
+                    np.array(r1) - np.array(r2))))
+        out.append(hs.get_bands(kpath=[[0.1, 0., 0.]], write=False)[1])
+    assert np.allclose(out[0], out[1], atol=1e-9)
+    r0 = np.array([1.3, 0.2, 0.1])
+    g.shift(r0)
+    gz.shift(r0[p])
+    assert np.allclose(np.array(g.r)[:, p], gz.r, atol=1e-12)

@@ -141,8 +141,63 @@ def _check_supported(ht):
             "keldysh.dc_current only supports 1D leads")
     if not ht.has_eh:
         raise NotImplementedError(
-            "keldysh.dc_current needs a Nambu (BdG) heterostructure; "
-            "call h.turn_nambu() on both leads first (even with zero pairing)")
+            "keldysh.dc_current needs a junction in the Nambu basis, and the "
+            "embedded sample of this probe is not; build the embedding from "
+            "a Hamiltonian with h.setup_nambu_spinor()")
+
+
+def _nambu_matrix(m, has_spin):
+    """The matrix m, square or not, in the Nambu basis with no pairing, as
+    superconductivity.turn_nambu writes a Hamiltonian: on every site the
+    two electron components and then the two hole ones, with
+    -sigma_y m^* sigma_y between the holes. A spinless matrix is first
+    copied on the two spins."""
+    from ..superconductivity import time_reversal_dense
+    m = np.array(algebra.todense(m), dtype=np.complex128)
+    if not has_spin: m = np.kron(m, np.identity(2))
+    out = np.zeros((2*m.shape[0], 2*m.shape[1]), dtype=np.complex128)
+    er, ec = [np.arange(2*n)[np.arange(2*n)%4 < 2] for n in m.shape]
+    out[np.ix_(er, ec)] = m
+    out[np.ix_(er+2, ec+2)] = -time_reversal_dense(m)
+    return out
+
+
+def _nambu_junction(ht):
+    """A junction in the Nambu basis: ht itself if it is in it, otherwise a
+    copy of the normal junction ht with every matrix in that basis. A
+    spinless junction becomes two copies of itself, one per spin, which
+    _charge_operator divides out."""
+    if ht.has_eh: return ht
+    from copy import copy
+    out = copy(ht)
+    if _is_localprobe(ht):
+        # the Green's function of an embedded sample is a function set on
+        # its Hamiltonian, which does not follow it into the Nambu basis
+        if "get_gf" in vars(ht.H): return ht # refused by _check_supported
+        has_spin = ht.H.has_spin
+        out.H, out.lead = ht.H.copy(), ht.lead.copy()
+        for h in (out.H, out.lead): h.turn_nambu()
+        out.H, out.lead = out.H.get_dense(), out.lead.get_dense()
+        if ht.H.is_multicell is False: out.H = out.H.get_no_multicell()
+        out.normalize_lead()
+        out.get_eh_sector = out.lead.get_eh_sector
+        out.gf, out._selfenergy_cache = None, {}
+    else:
+        has_spin = ht.Hr.has_spin
+        f = lambda m: _nambu_matrix(m, has_spin)
+        for name in ("left_intra", "left_inter", "left_coupling",
+                     "right_intra", "right_inter", "right_coupling"):
+            setattr(out, name, f(getattr(ht, name)))
+        if ht.block_diagonal: # a list of lists of blocks
+            out.central_intra = [[None if m is None else f(m) for m in row]
+                                  for row in ht.central_intra]
+        else: out.central_intra = f(ht.central_intra)
+        out.Hl, out.Hr = ht.Hl.copy(), ht.Hr.copy()
+        for h in (out.Hl, out.Hr): h.turn_nambu()
+        out.get_eh_sector = out.Hr.get_eh_sector
+    out.has_eh = True
+    out.spin_copies = 1 if has_spin else 2
+    return out
 
 
 def _prepare_system_localprobe(lp):
@@ -1025,8 +1080,21 @@ def current_integrand_batch(ht, voltage, quasienergies, nmax, tauz,
     return out
 
 
+def _charge_operator(ht):
+    """The charge tauz of a lead cell of a junction in the Nambu basis, +1
+    for electrons and -1 for holes, divided by the copies of a spinless
+    junction that _nambu_junction made. It is complex128, the dtype of the
+    Green's functions that the numba kernels multiply it with."""
+    lead0 = ht.lead if _is_localprobe(ht) else ht.Hl
+    tauz = algebra.todense(lead0.get_operator("tauz").get_matrix())
+    return tauz.astype(np.complex128)/getattr(ht, "spin_copies", 1)
+
+
 def _prepare_bias_target(ht):
-    """For a LocalProbe whose probe lead is normal (no/negligible pairing),
+    """The junction that the Floquet-Keldysh solver takes: in the Nambu
+    basis (_nambu_junction), and with the bias convention of a probe.
+
+    For a LocalProbe whose probe lead is normal (no/negligible pairing),
     ground it: force `frozen_lead=True` so its self-energy is evaluated at
     absolute energy 0 for every bias, with the entire bias dropped across
     the sample instead -- the same convention `didv(method="smatrix")`
@@ -1054,6 +1122,8 @@ def _prepare_bias_target(ht):
     reference and an equilibrium Andreev linear-response check, see
     tests/keldysh) is unaffected by this function and must stay that
     way."""
+    if getattr(ht, "dimensionality", 1) == 1: # otherwise it is refused
+        ht = _nambu_junction(ht)
     if not _is_localprobe(ht):
         return ht
     from ..transporttk.didv import _lead_is_superconducting
@@ -1347,6 +1417,19 @@ _FIXED_QUAD_ORDER = 16
 # tol. A tighter tol of dc_current tightens it to tol, a looser one does
 # not loosen it (see `_quadrature_epsrel`).
 _QUAD_EPSREL = 1e-3
+# Its absolute tolerance, in units of the voltage (see `_quadrature_epsabs`)
+_QUAD_EPSABS = 1e-12
+
+
+def _quadrature_epsabs(voltage):
+    """Absolute tolerance of the quasienergy integral, a current that
+    corresponds to a conductance of 1e-12. The current of a weak link is
+    small by itself, so the relative tolerance has to be the one that
+    ends the integral, and this is only the floor for a current that is
+    zero: the roundoff of the integrand is a few 1e-15 between decoupled
+    leads. In units of the voltage it does not depend on the unit of
+    energy."""
+    return _QUAD_EPSABS*abs(voltage)
 
 
 def _quadrature_epsrel(tol):
@@ -1417,7 +1500,8 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     """Time-averaged (DC) current through a two-terminal junction under a
     bias `voltage`, computed with the Floquet-Keldysh formalism of
     San-Jose, Cayao, Prada, Aguado, NJP 15, 075019 (2013). The junction is
-    a two-lead heterostructure with one-dimensional Nambu leads, with or
+    a two-lead heterostructure with one-dimensional leads, normal or
+    superconducting (normal ones are written in the Nambu basis here), with or
     without an explicit central region (heterostructures.build(h1,h2) or
     build(h1,h2,central=[...]), the second solved by the dense Floquet
     inversion), or a LocalProbe (probe tip weakly
@@ -1544,7 +1628,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     `keldyshtk.quadrature.adaptive_quad_batch`: the same 21-point
     Gauss-Kronrod rule with the same embedded QUADPACK error estimator
     `scipy.integrate.quad` uses, at the same tolerance (`limit=50,
-    epsrel=min(1e-3,tol), epsabs=1.49e-8`), but with the refinement loop
+    epsrel=min(1e-3,tol), epsabs=1e-12*|voltage|`), but with the refinement loop
     restructured so that every panel awaiting evaluation in a round is
     evaluated in ONE batched `current_integrand_batch` call instead of one
     scalar Python callback per node. Its node set can differ across nmax
@@ -1596,9 +1680,11 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     210 and 336 nodes for the pair of currents) and 4.6e-5, 1.2e-6 and
     1.1e-6 on the STM tip of the user guide (1302, 1554 and 1848 nodes).
     The SC-SC cases were already at 1e-6 or below at 1e-3. The absolute
-    floor epsabs=1.49e-8 and the 50-panel limit do not follow `tol`, so
-    below tol of about 1.49e-8/|I| a tighter tol no longer changes the
-    integral.
+    floor epsabs=1e-12*|voltage| and the 50-panel limit do not follow
+    `tol`. The floor only ends the integral of a current that is zero up
+    to roundoff: the current of a weak link, 1e-8 or less, is converged to
+    the relative tolerance like any other. When the panel limit is
+    reached a warning says so.
 
     As with `"fixed"`, the `prange` parallelism inside the batched chain
     solver only delivers multi-threaded scaling in a single-process call:
@@ -1704,12 +1790,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     _check_supported(ht)
     if delta is None:
         delta = ht.delta
-    lead0 = ht.lead if _is_localprobe(ht) else ht.Hl
-    # complex128, matching Gr00/sigL_less's dtype: _integrand_trace_sum_jit
-    # (numba) requires matching operand dtypes for @, and casting once
-    # here (tauz is a per-call constant) avoids paying an array copy on
-    # every one of the (up to tens of thousands of) quasienergy evaluations.
-    tauz = algebra.todense(lead0.get_operator("tauz").get_matrix()).astype(np.complex128)
+    tauz = _charge_operator(ht)
     cache = {}
     # _prepare_system(ht) only depends on ht (never on quasienergy, nmax or
     # voltage) but current_integrand is called once per quadrature point
@@ -1728,6 +1809,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
                           f"'adaptive_scipy', got {quadrature!r}")
 
     epsrel = _quadrature_epsrel(tol)
+    epsabs = _quadrature_epsabs(voltage)
 
     def integral(nmax):
         if quadrature == "fixed":
@@ -1745,11 +1827,9 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
                 temperature=temperature, cache=cache, system=system,
                 selfenergy_qtci=selfenergy_qtci, chain_consts=chain_consts)
             # epsrel/epsabs/limit deliberately mirror the scipy.integrate.
-            # quad call below (epsabs=1.49e-8 is scipy's own default, kept
-            # so a near-zero current stops refining at the same absolute
-            # floor the previous implementation did).
+            # quad call below
             val, _, info = adaptive_quad_batch(
-                fb, 0., abs(voltage), epsrel=epsrel, epsabs=1.49e-8, limit=50,
+                fb, 0., abs(voltage), epsrel=epsrel, epsabs=epsabs, limit=50,
                 full_output=True)
             if not info["converged"]:
                 # scipy.integrate.quad raised its own IntegrationWarning
@@ -1765,7 +1845,8 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
                                          cache=cache, system=system,
                                          selfenergy_qtci=selfenergy_qtci,
                                          chain_consts=chain_consts)
-        val, _ = quad(f, 0., abs(voltage), limit=50, epsrel=epsrel)
+        val, _ = quad(f, 0., abs(voltage), limit=50, epsrel=epsrel,
+                      epsabs=epsabs)
         return val
 
     if fixed_nmax is not None:

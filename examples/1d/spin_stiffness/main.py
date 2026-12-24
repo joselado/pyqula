@@ -15,7 +15,7 @@ g = geometry.chain() # chain geometry
 h0 = g.get_hamiltonian() # create hamiltonian of the system
 fo = open("STIFFNESS.OUT","w") # open file
 angles,energies = [],[] # store the swept results
-for a in np.linspace(0.,.2,20): # loop over angles, in units of pi
+for a in np.linspace(0.,.2,20): # loop over angles, in units of 2pi
   h = h0.copy()
   h.generate_spin_spiral(qspiral=[a,0.,0.],vector=[0.,1.,0.])
   mf = meanfield.guess(h,mode="ferroZ",fun=0.1) # initial guess
@@ -32,7 +32,7 @@ fo.close()
 import matplotlib.pyplot as plt
 
 plt.plot(angles,energies,marker="o")
-plt.xlabel("Spiral angle [$\\pi$]") ; plt.ylabel("Total energy")
+plt.xlabel("Spiral angle [2$\\pi$]") ; plt.ylabel("Total energy")
 plt.show()
 
 

@@ -22,7 +22,14 @@ read as before, bit for bit.
 A loop that integrates the occupations over the simplices of its mesh
 (integration="triangle" or "qtci") has no partly filled level: its charge is
 continuous in the Fermi level. The density matrix and the filling of its
-state are read with the same simplex weights, see loop_simplex.
+state are read with the same simplex weights, see loop_simplex. It stores
+the filling the simplices count at the end in h.simplex_filling. When it
+runs at a given chemical potential (fermi=) it holds no filling, and this
+one tells whether the Hamiltonian changed after its loop. simplex_energy is
+the band energy with the same weights.
+
+readout_nk gives the k-mesh of a readout that sums the points of a mesh and
+is called without nk.
 """
 import numpy as np
 
@@ -183,13 +190,103 @@ def loop_occupations(h,T=None):
     return build_occupations(es,filling,T_loop=T_loop,T=T)
 
 
+def _same_mesh(h,nk1,nk2):
+    """Whether nk1 and nk2 are the same mesh of h, each of them one number
+    or one per direction. None is no mesh"""
+    if nk1 is None or nk2 is None: return False
+    if h.dimensionality==0: return np.array_equal(nk1,nk2)
+    from ..kpointstk.kmesh import nk_per_direction
+    return nk_per_direction(nk1,h.dimensionality)==nk_per_direction(nk2,
+            h.dimensionality)
+
+
+def _loop_mesh(h):
+    """The k-mesh the loop of h was converged on (h.nk), or None without a
+    loop and when set_filling moved the Fermi level on another mesh"""
+    nk = getattr(h,"nk",None) # absent on older pickles
+    filling_nk = getattr(h,"filling_nk",None)
+    if filling_nk is not None and not _same_mesh(h,nk,filling_nk):
+        return None
+    return nk
+
+
+def readout_nk(h,nk,default,charge=True):
+    """The k-mesh of a readout of h that sums the points of the mesh: nk if
+    given, else the mesh of the loop that produced h (h.nk), else default.
+    On another mesh the state holds another charge.
+
+    With charge=True (get_filling and the density matrix) the mesh on which
+    set_filling fixed the charge comes before default too. The expectation
+    values (charge=False) keep default there: the charge is a sum the Fermi
+    level was fitted to, and the moment of a metal is not. At filling 0.27
+    of a square lattice in a field of 0.3, the 10 points per direction of
+    set_filling give 1.5 times the moment, and 30 points 0.9 times.
+
+    The points of the mesh of a loop with integration="triangle" or "qtci"
+    hold another charge than its simplices, 0.326 instead of 0.3 for a
+    square-lattice ferromagnet at nk=12. A readout that has no simplex
+    weights for its state (the Nambu state or a supercell made from it, a
+    Hamiltonian changed after the loop, an operator that depends on k) has
+    nothing to gain from this mesh, so it takes the finer one of it and
+    default"""
+    if nk is not None: return nk
+    if getattr(h,"simplex_filling",None) is not None:
+        nk = getattr(h,"nk",None)
+        if nk is None: return default
+        nk = np.maximum(nk,default)
+        return nk.tolist() if np.ndim(nk)>0 else int(nk)
+    nk = _loop_mesh(h)
+    if nk is None and charge: nk = getattr(h,"filling_nk",None)
+    return default if nk is None else nk
+
+
+_SIMPLEX = ("triangle","qtci") # the loops that integrate over simplices
+
+
+def _has_simplices(h,nk):
+    """Whether the simplices of the loop of h exist on the mesh nk: the
+    quantics grid of "qtci" needs the same points in every direction, which
+    a supercell repeated differently in each one does not have"""
+    if h.integration!="qtci": return True
+    from ..kpointstk.kmesh import nk_per_direction
+    return len(set(nk_per_direction(nk,h.dimensionality)))==1
+
+
+def simplex_energy(h,nk=None,fermi=0.):
+    """The band energy of h below fermi on the k-mesh nk (None is the one of
+    the loop) integrated over the simplices of the mesh, as in the loop that
+    produced h, or None when h does not come from a loop with
+    integration="triangle" or "qtci" or nk is not its mesh.
+
+    The energy is the one below fermi whatever charge this is, so a
+    Hamiltonian of the same cell whose terms changed after the loop keeps
+    the integration. The Nambu state made from a normal state does not
+    (superconductivity.turn_nambu ends the record of the loop), and a
+    supercell has other simplices, or none (a "qtci" loop whose mesh is no
+    longer the same in every direction, see _has_simplices). Their energies
+    differ from the one of h by the error of the quadrature, unless all of
+    them are summed over the same points"""
+    if getattr(h,"integration",None) not in _SIMPLEX: return None
+    if h.non_hermitian or h.dimensionality==0: return None
+    loop_nk = _loop_mesh(h) if nk is None else h.nk
+    if nk is None: nk = loop_nk
+    if not _same_mesh(h,nk,loop_nk) or not _has_simplices(h,nk): return None
+    if h.integration=="qtci":
+        from ..qtcitk.densitymatrix_qtci import band_energy_qtci
+        return band_energy_qtci(h,nk=nk,tolerance=_qtci_tolerance(h),
+                mu=fermi)
+    from ..dmtk import simplexdm
+    return simplexdm.band_energy(h,nk=nk,mu=fermi)
+
+
 def loop_simplex(h,T=None,nk=None):
     """How a readout of h at the temperature T (None is the one of the
     loop) sums the k-mesh nk (None is the one of the loop) with the
     simplex weights of the loop that produced h: (nk,mu,filling), the
-    mesh, the Fermi level that holds the filling of the loop at T, and
-    that filling as the simplices count it. None when the readout sums the
-    k-points instead.
+    mesh, the Fermi level at T, and the filling as the simplices count it.
+    The Fermi level is the one that holds the filling of the loop, and
+    zero, the chemical potential of the loop, when it was given one
+    (fermi=). None when the readout sums the k-points instead.
 
     A loop with integration="triangle" (or "qtci", the same weights on
     interpolated bands) holds its filling in the integral over the
@@ -199,17 +296,23 @@ def loop_simplex(h,T=None,nk=None):
     and T=1e-7. So a readout on the mesh of the loop takes the weights of
     the loop. On another mesh it is a sum over the points, as it is when
     zero energy does not hold the filling on the simplices (a Hamiltonian
-    changed after its loop)"""
+    changed after its loop). A Nambu state needs none of this: its simplex
+    weights are the sum over the points (dmtk.simplexdm)"""
     integration = getattr(h,"integration",None) # absent on older pickles
-    if integration not in ("triangle","qtci"): return None
+    if integration not in _SIMPLEX: return None
     filling = getattr(h,"filling",None)
     loop_nk = getattr(h,"filling_nk",None)
+    held = filling is not None # the filling, or the chemical potential
+    if not held:
+        filling = getattr(h,"simplex_filling",None)
+        loop_nk = getattr(h,"nk",None)
     if filling is None or loop_nk is None: return None
-    if np.ndim(filling)>0 or np.ndim(loop_nk)>0: return None
+    if np.ndim(filling)>0: return None # one filling per site
     if h.has_eh or h.non_hermitian or h.dimensionality==0: return None
-    if getattr(h,"nk",None)!=loop_nk: return None # a supercell or a ribbon
+    if getattr(h,"nk",None) is None: return None # a supercell or a ribbon
+    if not _same_mesh(h,h.nk,loop_nk): return None
     if nk is None: nk = loop_nk
-    if np.ndim(nk)>0 or nk!=loop_nk: return None
+    if not _same_mesh(h,nk,loop_nk) or not _has_simplices(h,nk): return None
     from ..dmtk import simplexdm
     T_loop = max(float(getattr(h,"temperature",0.) or 0.),0.)
     T = T_loop if T is None else max(float(T),0.)
@@ -217,15 +320,15 @@ def loop_simplex(h,T=None,nk=None):
     if integration=="qtci": # the bands are interpolated again here, so the
         # charge repeats to the error of the interpolation
         tol = max(tol,_qtci_tolerance(h))
-        from ..qtcitk.densitymatrix_qtci import mesh_exponent, _energies
-        R = mesh_exponent(nk)
+        from ..qtcitk.densitymatrix_qtci import loop_exponent, _energies
+        R = loop_exponent(h,nk)
         n,es = 2**R,_energies(h,R,_qtci_tolerance(h))[0]
     else: n,es = nk,simplexdm._Mesh(h,nk).energies()
     def count(mu,T): # electrons per state
         return simplexdm.simplex_charge(h.dimensionality,n,es,mu=mu,
                 T=T)/es.shape[1]
     if abs(count(0.,T_loop)-filling)>tol: return None
-    if T==T_loop: mu = 0.
+    if T==T_loop or not held: mu = 0.
     else: mu = simplexdm.fermi_from_energies(h.dimensionality,n,es,filling,
             T=T)
     return nk,mu,count(mu,T)

@@ -344,6 +344,7 @@ def run(
     in_process: bool = False,
     backend: str | None = None,
     dmn=None,
+    project_gradient=None,
 ) -> RunResult:
     """Call ``wannier_run``.
 
@@ -373,6 +374,11 @@ def run(
     with frozen-window disentanglement (``dis_froz_min``/``dis_froz_max``),
     matching upstream ("frozen window not implemented yet in
     symmetry-adapted mode").
+
+    ``project_gradient`` (``backend="python"`` only), a function of the
+    (num_wann, num_wann, num_kpts) gradient of the spread, constrains the
+    minimization to the gauges that it preserves, see
+    :func:`wannier90._engine.wannierise.wann_main`.
     """
     backend = _resolve_backend(backend if backend is not None else setup_result.backend)
 
@@ -406,6 +412,7 @@ def run(
             eigenvalues=np.asarray(eigenvalues, dtype=np.float64),
             engine_state=setup_result._engine_state,
             sym=sym,
+            project_gradient=project_gradient,
         )
         return RunResult(**out)
 

@@ -33,7 +33,7 @@ h.get_qpi(delta=1e-2,mode="pm",operator=op,verbose=True,nsuper=2,nk=140,
 #h.get_multi_fermi_surface(delta=1e-1,operator=op,nsuper=2,nk=30,
 #energies = np.linspace(-2.0,2.0,300))
 
-# get_qpi does not return arrays, it writes DOS.OUT (among other files)
+# the density of states is written in DOS.OUT
 (es,dosa) = np.genfromtxt("DOS.OUT").T
 
 import matplotlib.pyplot as plt

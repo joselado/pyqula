@@ -151,9 +151,10 @@ def _dense(m,k,sel,sigma,v0=None):
     return es,vs
 
 
-def _arpack(m,k,sel,sigma,v0=None,lu=None,maxiter=None):
+def _arpack(m,k,sel,sigma,v0=None,lu=None,maxiter=None,level=None):
     """ARPACK at its machine precision with a Krylov space of 4k vectors;
-    in shift-invert mode it gets the solve with the factorization lu.
+    in shift-invert mode it gets the solve with the factorization lu,
+    outside the states on the shift, the columns of level.
     maxiter is the number of restarts, by default the larger of
     arpack_maxiter and 10n"""
     from .. import algebra
@@ -163,8 +164,8 @@ def _arpack(m,k,sel,sigma,v0=None,lu=None,maxiter=None):
     kw = dict(k=k,which=sel.arpack,tol=0,ncv=ncv,v0=v0,maxiter=maxiter)
     if sel.shift: # the solve with our own factorization
         kw["sigma"] = lu.sigma
-        kw["OPinv"] = slg.LinearOperator((n,n),matvec=lu.solve,
-                dtype=lu.dtype)
+        kw["OPinv"] = slg.LinearOperator((n,n),dtype=lu.dtype,
+                matvec=_outside_level(lu,level))
     return algebra.arpack_eigh(m,**kw)
 
 
@@ -192,11 +193,11 @@ def _moved_by_levels(es,sigma,sel,scale):
     return s
 
 
-def _level_on_shift(lu,n,scale):
-    """Whether a level of m sits within shift_round of |m| of the shift of
-    the factorization lu, from three steps of inverse iteration on a seeded
-    random vector: the growth of the norm is the 1/|e-sigma| of the
-    nearest level, and a random vector has a component on it"""
+def _nearest_level(lu,n):
+    """The distance from the shift of the factorization lu to the nearest
+    level of m, from three steps of inverse iteration on a seeded random
+    vector: the growth of the norm is the 1/|e-sigma| of the nearest level,
+    and a random vector has a component on it"""
     v = np.random.RandomState(0).randn(n)
     if np.issubdtype(lu.dtype,np.complexfloating):
         v = v+1j*np.random.RandomState(1).randn(n)
@@ -204,9 +205,9 @@ def _level_on_shift(lu,n,scale):
     for step in range(3):
         w = lu.solve(v)
         growth = np.linalg.norm(w)
-        if not np.isfinite(growth): return True
+        if not np.isfinite(growth): return 0.
         v = w/growth
-    return growth*shift_round*scale>1.
+    return 1./growth
 
 
 class _Factorization:
@@ -241,7 +242,8 @@ class _Factorization:
                 self.lu = slg.splu(csc_matrix(m-s*one,dtype=self.dtype))
             except RuntimeError: continue # exactly singular
             self.sigma = s
-            if move!=moves[-1] and _level_on_shift(self,n,scale): continue
+            self.nearest = _nearest_level(self,n) # the nearest level
+            if move!=moves[-1] and self.nearest<shift_round*scale: continue
             return
         raise PartialDiagonalizationError("the factorization of H-sigma is "
                 "singular at the shift sigma="+str(sigma)+" and within "
@@ -351,6 +353,90 @@ def _leading_outside(op,L,n,dtype,score,stop,small,seed,bounded=None,
         if V.shape[1]==0: V = _orthogonalize(rand(block),[L,Q])
         if V.shape[1]==0: return out(th[0],napply,"converged",X) # nothing left
     return out(th[0],napply,"unconverged",X)
+
+
+# a level nearer than this to the shift of the factorization, relative to
+# |m|, is on the shift
+level_width = 1e-6
+level_tie = 1e-13 # copies of one level, up to rounding
+level_block = 8 # vectors per round of _level_on_shift, and at most
+level_maxblock = 64
+level_steps = 3 # solves of each round
+
+
+def _level_on_shift(m,lu,k,sel,scale,cut,seed=0):
+    """The energies and the orthonormal states, as columns, of m on the
+    shift of the factorization lu, within level_width of |m| of it.
+
+    The solve multiplies a state on the shift by up to 1e12 over the norm
+    of m, so its rounding, 1e-16 of the image, leaves 1e-4 of the level in
+    every other vector. A Krylov space that holds the level and the states
+    around it gives those with a residual of 1e-4 of |m|. The level alone is
+    easy for the same reason: a random block solved a few times is in it to
+    rounding. Each round adds the states that one block gives outside those
+    found so far, with a Rayleigh-Ritz in all of them, which separates the
+    copies of a split level, until a round finds none. The solvers then look
+    for the rest outside the level (_outside_level), where the solve is well
+    conditioned.
+
+    When the level alone holds the k states wanted, ARPACK finds them with
+    no help, at the cost of a few of them and not of the whole level, and
+    with cut=False no states are returned. The block solver can stall there,
+    also on a level split by 1e-8 of |m|, and takes them from here
+    (cut=True): k copies of one level, or all the states on the shift"""
+    n = m.shape[0]
+    L = np.zeros((n,0),dtype=np.result_type(lu.dtype,m.dtype))
+    E = np.zeros(0) ; res = np.zeros(0)
+    if not lu.nearest<level_width*scale: return E,L
+    rng = np.random.RandomState(seed)
+    block = level_block
+    while L.shape[1]<n:
+        V = rng.randn(n,min(block,n-L.shape[1]))
+        if np.issubdtype(L.dtype,np.complexfloating):
+            V = V+1j*rng.randn(*V.shape)
+        for step in range(level_steps):
+            V = _orthogonalize(lu.solve(_orthogonalize(V,[L])),[L])
+            _stats["level_applies"] += V.shape[1]
+        es,X,rs = _rayleigh_ritz(m,np.hstack([L,V]))
+        on = (np.abs(es-lu.sigma)<level_width*scale)&(rs<level_width*scale)
+        if np.sum(on)<=L.shape[1]: break
+        E,L,res = es[on],X[:,on],rs[on]
+        side = _wanted_side(E,sel,lu.sigma)
+        if not cut and np.sum(side)>=k: return E[:0],L[:,:0]
+        d = np.sort(np.abs(E-lu.sigma)[side&(res<block_tol*scale)])
+        if len(d)>=k and d[k-1]-d[0]<=level_tie*scale: break
+        block = min(2*block,level_maxblock)
+    keep = res<block_tol*scale
+    return E[keep],L[:,keep]
+
+
+def _wanted_side(es,sel,sigma):
+    """Which of the energies es are on the side the selection asks for"""
+    if _name(sel)=="below": return es<=sigma
+    if _name(sel)=="above": return es>=sigma
+    return np.ones(len(es),dtype=bool)
+
+
+def _outside_level(lu,L):
+    """The solve of the factorization lu restricted to the space orthogonal
+    to the columns of L, the states on the shift"""
+    if L.shape[1]==0: return lu.solve
+    def solve(x):
+        x = np.asarray(x) ; V = x.reshape(len(x),-1)
+        V = lu.solve(V - _along(L,V))
+        for _ in range(2): V = V - _along(L,V) # the image is 1e12 times larger
+        return V.reshape(x.shape)
+    return solve
+
+
+def _rayleigh_ritz(m,Q):
+    """The energies, vectors and residuals |m v - e v| of m in the space of
+    the orthonormal columns of Q, in ascending order of energy"""
+    MQ = m@Q
+    H = np.conjugate(np.conjugate(MQ.T)@Q).T
+    es,S = lapack_eigh((H+np.conjugate(H.T))/2.)
+    vs = Q@S
+    return es,vs,np.linalg.norm(MQ@S-vs*es[None,:],axis=0)
 
 
 # the states just across the shift that the check of a one-sided selection
@@ -471,6 +557,7 @@ def _name(sel):
 
 # counters for the measurements of the record, not used by the code
 _stats = {"check_applies":0,"resolves":0,"enlarged":0,"block_applies":0,
+        "level_applies":0,
         "block_probes_found":0,"block_residual":0.}
 
 
@@ -490,9 +577,7 @@ block_maxrestart = 2000
 block_maxprobe = 50
 block_seed = 0 # of the random start block and the vectors added later
 # residual |m v - e v| of a returned state, relative to |m|, above which the
-# block solver raises. With the shift on a level of many copies ARPACK and
-# this solver leave up to 2e-4 with the levels right to 1e-8, and the values
-# that are not levels had 7e-2 and more
+# block solver raises: the values that are not levels had 7e-2 and more
 block_reject = 1e-3
 
 
@@ -643,9 +728,11 @@ def _block_lock(op,L,n,dtype,score,residual,tol,target,rng,v0=None):
     return Xl,np.array(th_locked),napply
 
 
-def _block(m,k,sel,sigma,v0=None,lu=None,check=None):
-    """The block solver: the k wanted states and possibly more, from a
-    thick-restart block Lanczos with locking, then the probe of the
+def _block(m,k,sel,sigma,onshift,level,v0=None,lu=None):
+    """The block solver: the k wanted states and possibly more, starting
+    from those on the shift, the columns of level with the energies onshift,
+    from a thick-restart
+    block Lanczos with locking, then the probe of the
     completeness check (a fresh random block outside the states found), and
     more locking as long as the probe finds a state that should have been
     returned. The energies and vectors come from a last Rayleigh-Ritz with
@@ -654,25 +741,25 @@ def _block(m,k,sel,sigma,v0=None,lu=None,check=None):
 
     The probe is part of the solver and always runs: without it a block
     smaller than a level returned the wrong set in 15 of 20 runs on the
-    honeycomb 9x9 supercell. check is accepted and ignored, so that
-    set_check(False) switches off the check of ARPACK only."""
+    honeycomb 9x9 supercell, so set_check(False) switches off the check of
+    ARPACK only."""
     n = m.shape[0]
     scale = _scale(m)
-    if lu is None and sel.shift: lu = _factorization(m,sel,sigma,scale)
     dtype = lu.dtype if sel.shift else np.result_type(m.dtype,float)
     op,energy,score,residual = _block_operator(m,sel,lu,scale)
     rng = np.random.RandomState(block_seed)
-    L = np.zeros((n,0),dtype=dtype) ; th = np.zeros(0)
-    target = k
+    L = level ; es = onshift
+    # what the level leaves
+    target = max(0,k-int(np.sum(_wanted_side(es,sel,sigma))))
     for probe in range(block_maxprobe):
-        X,t,napply = _block_lock(op,L,n,dtype,score,residual,
-                block_tol*scale,target,rng,
-                v0=v0 if probe==0 else None)
-        _stats["block_applies"] += napply
-        L = np.hstack([L,X]) ; th = np.concatenate([th,t])
+        if target>0:
+            X,t,napply = _block_lock(op,L,n,dtype,score,residual,
+                    block_tol*scale,target,rng,
+                    v0=v0 if probe==0 else None)
+            _stats["block_applies"] += napply
+            L = np.hstack([L,X]) ; es = np.concatenate([es,energy(t)])
         if L.shape[1]>=n: break
-        missed = _missing_state(m,energy(th),L,k,sel,sigma,lu,scale,
-                seed=1+probe)
+        missed = _missing_state(m,es,L,k,sel,sigma,lu,scale,seed=1+probe)
         if missed is None: break
         _stats["block_probes_found"] += 1
         target = 1 # the probe found one more, lock it and probe again
@@ -681,13 +768,8 @@ def _block(m,k,sel,sigma,v0=None,lu=None,check=None):
                 "still found missing states after "+str(block_maxprobe)
                 +" rounds")
     # the last Rayleigh-Ritz, with m itself
-    Q = dlg.qr(L,mode="economic")[0]
-    MQ = m@Q
-    H = np.conjugate(np.conjugate(MQ.T)@Q).T
-    es,S = lapack_eigh((H+np.conjugate(H.T))/2.)
-    vs = Q@S
-    _stats["block_residual"] = float(np.max(np.linalg.norm(MQ@S-vs*es[None,:],
-        axis=0))) if len(es)>0 else 0.
+    es,vs,res = _rayleigh_ritz(m,dlg.qr(L,mode="economic")[0])
+    _stats["block_residual"] = float(np.max(res)) if len(es)>0 else 0.
     return es,vs
 
 
@@ -1059,17 +1141,29 @@ def _dacp(m,k,sel,sigma,v0=None,eigh_prec=None):
 
 solvers = {"arpack":_arpack,"block":_block,"dense":_dense,
         "chebyshev":_chebyshev,"dacp":_dacp}
-default_solver = "arpack" # the solver of partial_eigh when none is given
+default_solver = None # the solver of partial_eigh when none is given, or
+# None for ARPACK, and the dense diagonalization where it is faster
+dense_maxdimension = 1300 # the largest matrix that was measured
+
+
+def dense_dimension(k):
+    """The dimension up to which every state from the dense diagonalization
+    costs less than k states from ARPACK with its check. Measured on two
+    threads on a chain, a honeycomb and a cubic lattice, for k from 4 to 100
+    and n from 64 to 1600: the two cost the same at n=200, 260, 460, 800 and
+    1200 for k=4, 10, 30, 60 and 100"""
+    return min(160+10*k,dense_maxdimension)
 
 
 def get_solver_names(): return list(solvers)
 
 
-def set_default_solver(solver="arpack"):
+def set_default_solver(solver=None):
     """Choose the solver of every partial diagonalization of pyqula that
-    does not name one, one of get_solver_names()"""
+    does not name one, one of get_solver_names(), or None for the choice by
+    the dimension, see dense_dimension"""
     global default_solver
-    default_solver = _check_solver(solver)
+    default_solver = None if solver is None else _check_solver(solver)
 
 
 def _check_solver(solver):
@@ -1087,7 +1181,9 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
 
     which is "nearest" (to the shift sigma, on both sides), "below" or
     "above" the shift, or "lowest" or "highest" of the whole spectrum, with
-    no shift. solver is "arpack" (the default, see default_solver),
+    no shift. solver is None (the default, see default_solver) for ARPACK,
+    or the dense diagonalization of a matrix so small that it is faster (see
+    dense_dimension), "arpack",
     "block", the thick-restart block Lanczos of this module, "chebyshev",
     the Chebyshev filter diagonalization of this module, which needs no
     factorization and runs its filter on the device when pyqula.gpu is set
@@ -1109,18 +1205,19 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
                 "accepted ones are %s"%(which,", ".join(repr(s)
                     for s in selections)))
     sel = selections[which]
-    if solver is None: solver = default_solver
-    solver = _check_solver(solver)
     if sel.shift and sigma is None:
         raise ValueError("which=%r needs a shift sigma"%which)
     if not sel.shift and sigma is not None:
         raise ValueError("which=%r takes no shift, got sigma=%r"%(which,sigma))
+    n = m.shape[0]
+    k = int(k)
+    if solver is None: solver = default_solver
+    if solver is None: solver = "dense" if n<=dense_dimension(k) else "arpack"
+    solver = _check_solver(solver)
     if eigh_prec is not None and solver!="chebyshev":
         raise ValueError("eigh_prec is the precision of the Chebyshev filter "
                 "and needs solver='chebyshev', got solver=%r"%solver)
     if check is None: check = check_enabled
-    n = m.shape[0]
-    k = int(k)
     if not 0<k<=n:
         raise ValueError("partial_eigh needs between 1 and "+str(n)
                 +" states, the dimension of the matrix, got k="+str(k))
@@ -1183,12 +1280,16 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
     # the selection and the check use the shift the factorization was made
     # at: a level on the shift, moved, is then on the side wanted
     if sel.shift: sigma = lu.sigma
+    # the states on the shift, first and on their own, see _level_on_shift
+    onshift,level = np.zeros(0),np.zeros((n,0),dtype=m.dtype)
+    if sel.shift: onshift,level = _level_on_shift(m,lu,k,sel,scale,
+            cut=solver=="block")
     if solver=="block": # its probe is the completeness check
-        es,vs = _block(m,k,sel,sigma,v0=v0,lu=lu,check=check)
+        es,vs = _block(m,k,sel,sigma,onshift,level,v0=v0,lu=lu)
         es,vs = _select(es,vs,k,sel,sigma,scale)
         # the pairs are locked on the residual of the shift-invert operator.
-        # With the shift on a level of many copies a state far from it can
-        # be locked before it is a state of m, and the last Rayleigh-Ritz
+        # With the shift next to a level of many copies a state far from it
+        # can be locked before it is a state of m, and the last Rayleigh-Ritz
         # then gives a value between two levels (bug_audit_13.md, B2)
         res = float(np.max(np.linalg.norm(m@vs-vs*es[None,:],axis=0)))
         if res>block_reject*scale:
@@ -1196,22 +1297,40 @@ def partial_eigh(m,k,sigma=None,which="nearest",solver=None,
                     "state with a residual |m v - e v| of "+str(res)+", above "
                     +str(block_reject)+" of |m|, for "+which
                     +(", sigma="+str(sigma0) if sel.shift else "")+", k="
-                    +str(k)+". This happens with the shift on a level of "
+                    +str(k)+". This happens with the shift next to a level of "
                     "many copies, where the solves lose precision; "
                     "solver='arpack' or solver='dense' gives the states")
         return give(es,vs)
+    def arpack(kk,maxiter):
+        """ARPACK for kk states outside the level on the shift, together
+        with the states of the level"""
+        # the level itself is at 1/(e-sigma)=0 for ARPACK, between the states
+        # below and above, and comes back when one side has fewer than kk
+        for more in (0,level.shape[1]):
+            # every state when ARPACK cannot return that many, or when its
+            # Krylov space is everything outside the level, where it stops
+            # with an error of its own
+            nout = n-level.shape[1]
+            if kk+more>=n-1 or (nout<n and _ncv(n,kk+more)>=nout):
+                return _dense(m,kk,sel,sigma)
+            es,vs = _arpack(m,kk+more,sel,sigma,v0=v0,lu=lu,maxiter=maxiter,
+                    level=level)
+            if level.shape[1]==0: return es,vs
+            outside = np.linalg.norm(np.conjugate(level.T)@vs,axis=0)<0.5
+            if np.sum(outside)>=kk: break
+        Q = _orthogonalize(vs[:,outside],[level])
+        return _rayleigh_ritz(m,np.hstack([level,Q]))[0:2]
     def solve(kk):
         """ARPACK for kk states, or every state when kk is too many for it.
         ARPACK that does not converge in arpack_budget restarts gets twice
         the states, up to arpack_doublings times, the last time with its
         full number of restarts; the states beyond kk are dropped later by
         the selection"""
+        kk = kk - int(np.sum(_wanted_side(onshift,sel,sigma))) # the rest
         for doubling in range(arpack_doublings+1):
-            if kk>=n-1: return _dense(m,kk,sel,sigma)
             last = doubling==arpack_doublings
             try:
-                return _arpack(m,kk,sel,sigma,v0=v0,lu=lu,
-                        maxiter=None if last else arpack_budget)
+                return arpack(kk,None if last else arpack_budget)
             except slg.ArpackNoConvergence as error:
                 if last:
                     raise PartialDiagonalizationError("ARPACK did not "

@@ -1,5 +1,6 @@
 import numpy as np
 from .. import algebra
+from ..check import require_hermitian
 
 # Return topological objects in a sector of an operator #
 
@@ -28,9 +29,16 @@ def get_chern_operator_sector(H,operator=None,sector=1.0,
 
 
 
+_closed_gap_message = ("the occupied states cannot be split by the sign of "
+    "the operator, since the gap of its projection on them closes in the "
+    "Brillouin zone and the Chern numbers of the two halves are not "
+    "defined; ")
+
+
 def _hermitian_operator(H,operator):
     """The operator as a callable (v,k) -> O(k)@v, from a name, a matrix, an
     Operator or such a callable"""
+    require_hermitian(H,"the Chern number of a sector of the occupied states")
     from ..topology import get_operator
     op = get_operator(H,operator)
     if op is None:
@@ -75,14 +83,18 @@ def _sector_chern(H,op,sign,nk,write=None):
     determinant of the product of the four overlaps is the product of
     their determinants). The output files and the normalization are the
     ones of mesh_chern. Returns None, for the general route, outside two
-    dimensions or below nk=2, and when the number of states of the sector
-    is zero or changes over the mesh, where berry_curvature puts a zero
-    in that plaquette instead"""
+    dimensions, below nk=2 or for a mesh with different numbers of points
+    per direction, and for a sector without states. Raises when the
+    number of states of the sector changes over the mesh, since the sector
+    is then not separated by a gap and its Chern number is not defined"""
     from .. import filewrite,klist
     from . import plaquette
     from .occstates import _check_hermitian
-    if H.dimensionality!=2 or nk<2: return None # the general route
-    # answers, or refuses, as it always did
+    if H.dimensionality!=2: return None # the general route
+    from ..kpointstk.kmesh import nk_per_direction
+    nks = nk_per_direction(nk,2)
+    if nks[0]!=nks[1] or nks[0]<2: return None # the general route too
+    nk = nks[0]
     write = filewrite.resolve(write,True) # as mesh_chern
     hkgen = H.get_hk_gen()
     iden = np.identity(H.intra.shape[0],dtype=np.complex128)
@@ -98,7 +110,10 @@ def _sector_chern(H,op,sign,nk,write=None):
             _check_hermitian(m) # as filter_state
             ls,cs = np.linalg.eigh((m+np.conjugate(m).T)/2.)
             V[i][j] = (w@cs[:,sign*ls>0.]).T # one state per row
-    if len(set(v.shape for row in V for v in row))>1: return None
+    ns = set(len(v) for row in V for v in row) # states of the sector
+    if len(ns)>1: raise ValueError(_closed_gap_message+"the number of "
+          +"states of one half changes between "+str(min(ns))+" and "
+          +str(max(ns))+" over the k-mesh")
     if V[0][0].shape[0]==0: return None
     fluxes = plaquette.mesh_berry_fluxes(V)[0]
     bs = (fluxes*nk*nk).reshape(-1) # flux/(2dk)^2, the curvature at k
@@ -114,37 +129,48 @@ def _sector_chern(H,op,sign,nk,write=None):
 
 
 def operator_gap(H,operator=None,nk=40):
-    """Smallest absolute eigenvalue of P O P over a k-mesh, the gap that
-    separates the two sectors of get_chern_operator_sign_sector"""
+    """Smallest absolute eigenvalue of P O P over the Brillouin zone, the gap
+    that separates the two sectors of get_chern_operator_sign_sector, and
+    zero when an eigenvalue changes sign over the zone.
+
+    The eigenvalues of P O P closest to zero are followed over the
+    continuous k, starting from a k-mesh, as _check_insulator follows the
+    bands, since a sign change can fall between the points of the mesh.
+    Raises for a metal, where the occupied states are not defined"""
     from .occstates import occupied_states
     from .. import klist
     op = _hermitian_operator(H,operator)
+    _check_insulator(H,nk=nk) # the number of occupied states is constant
     hkgen = H.get_hk_gen()
-    n = H.intra.shape[0]
-    gap = np.inf
-    sizes = set() # number of occupied states at each k-point
-    for k in klist.kmesh(H.dimensionality,nk=nk):
+    iden = np.identity(H.intra.shape[0],dtype=np.complex128)
+    def pop(k): # P O P in the occupied states
         w = occupied_states(hkgen,k) # rows are the conjugated states
-        sizes.add(len(w))
-        if len(sizes)>1:
-            raise ValueError("the number of occupied states changes over the "
-              +"Brillouin zone (between "+str(min(sizes))+" and "
-              +str(max(sizes))+"), so the occupied manifold is not "
-              +"separated by a gap and its Chern numbers are not defined")
-        if len(w)==0: continue
-        o = np.array(op(np.identity(n,dtype=complex),k=k))
+        o = np.array(op(iden,k=k))
         # w holds the conjugated states as rows, so <psi_i|O|psi_j> is
         # w O w^dag; conj(w) O w^T was the matrix of the conjugate of O,
         # the same for sz and a mirror but not for a complex operator
-        m = w@o@np.conjugate(w).T # P O P in the occupied states
-        gap = min(gap,np.min(np.abs(np.linalg.eigvalsh((m+m.conj().T)/2.))))
-    return gap
+        m = w@o@np.conjugate(w).T
+        return (m+np.conjugate(m).T)/2.
+    ks = klist.kmesh(H.dimensionality,nk=nk)
+    if len(occupied_states(hkgen,ks[0]))==0: return np.inf # nothing to split
+    ls = np.array([np.sort(algebra.eigvalsh(pop(k))) for k in ks])
+    nneg = set(np.sum(ls<0.,axis=1)) # negative eigenvalues at each k-point
+    if len(nneg)>1: return 0. # one of them changes sign
+    nneg = nneg.pop()
+    d = H.dimensionality
+    gap = np.min(np.abs(ls))
+    if nneg>0: # largest negative eigenvalue
+        gap = min(gap,-_band_extremum(pop,d,ks,ls,nneg-1,1)[0])
+    if nneg<ls.shape[1]: # smallest positive one
+        gap = min(gap,_band_extremum(pop,d,ks,ls,nneg,-1)[0])
+    return max(gap,0.)
 
 
 def _band_extremum(hkgen,d,ks,es,ib,sign,nstart=3):
-    """Largest (sign=1) or smallest (sign=-1) energy of band ib over the
-    continuous Brillouin zone, as (energy,k), polished with a local
-    optimization started from the nstart best points of the mesh"""
+    """Largest (sign=1) or smallest (sign=-1) value of the eigenvalue ib of
+    the matrix hkgen(k) over the continuous Brillouin zone, as (energy,k),
+    polished with a local optimization started from the nstart best points
+    of the mesh"""
     from scipy.optimize import minimize
     def f(k): # the band, sign-flipped so that its extremum is a minimum
         kv = np.zeros(3) ; kv[:d] = k
@@ -173,8 +199,15 @@ def _check_insulator(H,nk=40):
     ks = klist.kmesh(d,nk=nk)
     es = np.array([np.sort(algebra.eigvalsh(hkgen(k))) for k in ks])
     nocc = set(np.sum(es<0.,axis=1)) # occupied states at each k-point
-    if len(nocc)>1: return # operator_gap reports it
+    if len(nocc)>1:
+        raise ValueError("the number of occupied states changes over the "
+          +"Brillouin zone (between "+str(min(nocc))+" and "
+          +str(max(nocc))+"), so the occupied manifold is not "
+          +"separated by a gap and its Chern numbers are not defined")
     nocc = nocc.pop()
+    if nocc==0:
+        raise ValueError("no state is occupied, every band is above the Fermi "
+          "energy at zero, so there are no Chern numbers to split")
     edges = [] # (band, energy, k) that are on the wrong side of zero
     if nocc>0: # top of the highest occupied band
         e,k = _band_extremum(hkgen,d,ks,es,nocc-1,1)
@@ -193,17 +226,12 @@ def _check_insulator(H,nk=40):
 
 def split_chern(H,operator=None,nk=40,tol=1e-4,write=None):
     """(C_+ - C_-)/2 for the occupied states split by the sign of P O P,
-    raising if P O P closes its gap on the mesh, or if the Hamiltonian is a
-    metal, with a Fermi pocket between the points of the mesh. write goes
-    to mesh_chern, which writes each sector's CHERN.OUT and
-    BERRY_CURVATURE.OUT unless it is False"""
+    raising if P O P closes its gap in the Brillouin zone, or if the
+    Hamiltonian is a metal. write goes to mesh_chern, which writes each
+    sector's CHERN.OUT and BERRY_CURVATURE.OUT unless it is False"""
     gap = operator_gap(H,operator=operator,nk=nk)
-    _check_insulator(H,nk=nk)
-    if gap<tol:
-        raise ValueError("the occupied states cannot be split by the sign "
-          +"of the operator, since its projection on them has an eigenvalue "
-          +"of "+str(gap)+" on the k-mesh; the split invariant is not "
-          +"defined when that gap closes")
+    if gap<tol: raise ValueError(_closed_gap_message
+          +"the smallest eigenvalue of that projection is "+str(gap))
     cp = get_chern_operator_sign_sector(H,operator,sign=1,nk=nk,write=write)
     cm = get_chern_operator_sign_sector(H,operator,sign=-1,nk=nk,write=write)
     return (cp-cm)/2.

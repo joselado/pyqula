@@ -29,9 +29,10 @@ h.turn_spinful()
 from pyqula import meanfield
 
 import numpy as np
-# the loop converges from about half of the random guesses, the others
-# keep turning slowly in the plane, so we fix the seed of the guess
-np.random.seed(0)
+# a random guess can end in the 120 degree spiral, with the same moment on
+# every site, or in a state of higher energy whose moments differ, so we fix
+# a seed that gives the spiral
+np.random.seed(4)
 mf = meanfield.guess(h,"randomXY") # random initial guess in XY plane
 # if you want to restart a calculation, just uncomment the mf=None line
 # that will force the code to pick the latest mean field from a file

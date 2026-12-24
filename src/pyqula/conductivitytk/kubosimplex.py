@@ -32,6 +32,7 @@ from numba import jit, prange
 
 from . import kubo
 from .. import parallel
+from ..kpointstk.kmesh import nk_per_direction
 # numba's cache does not see edits in another file: after a change to
 # simplexdos._dd, clear __pycache__ or touch this file
 from ..dostk.simplexdos import _dd, _sort_small
@@ -243,23 +244,29 @@ def _sigma_simplices(simplices,dE,W,trans,diag,omegas,delta):
 
 
 def simplices(dim,nk):
-    """Simplices of the periodic nk (1D), nk x nk (2D) or nk^3 (3D) mesh,
-    as vertex indices into the row-major list of klist.kmesh, and the
-    volume fraction of the Brillouin zone each one covers. The 3D
-    tetrahedra are those of dostk/simplexdos.py"""
+    """Simplices of the periodic uniform mesh of nk points per direction,
+    one number or one per direction, as vertex indices into the row-major
+    list of klist.kmesh, and the volume fraction of the Brillouin zone each
+    one covers. The 3D tetrahedra are those of dostk/simplexdos.py.
+
+    Along a direction with one point the two neighbours of a point are the
+    point itself, so its simplices are flat there, and the fields are
+    constant along it"""
     if dim==3:
         from ..dostk.simplexdos import simplices as simplices3d
         return simplices3d(3,nk)
+    nks = nk_per_direction(nk,dim)
     if dim==1:
-        i = np.arange(nk)
-        return np.stack([i,(i+1)%nk],axis=1).astype(np.int64),1./nk
-    i,j = np.meshgrid(np.arange(nk),np.arange(nk),indexing="ij")
+        i = np.arange(nks[0])
+        return np.stack([i,(i+1)%nks[0]],axis=1).astype(np.int64),1./nks[0]
+    n1,n2 = nks
+    i,j = np.meshgrid(np.arange(n1),np.arange(n2),indexing="ij")
     i = i.ravel(); j = j.ravel()
-    ip = (i+1)%nk; jp = (j+1)%nk
-    k00 = i*nk+j; k10 = ip*nk+j; k01 = i*nk+jp; k11 = ip*nk+jp
+    ip = (i+1)%n1; jp = (j+1)%n2
+    k00 = i*n2+j; k10 = ip*n2+j; k01 = i*n2+jp; k11 = ip*n2+jp
     t1 = np.stack([k00,k10,k01],axis=1)
     t2 = np.stack([k10,k11,k01],axis=1)
-    return np.concatenate([t1,t2]).astype(np.int64),1./(2*nk*nk)
+    return np.concatenate([t1,t2]).astype(np.int64),1./(2*n1*n2)
 
 
 # ------------------------------------------------------------ source kernel
@@ -1272,7 +1279,8 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
                 +str(h.dimensionality)+"; use integration='triangle', in 1D "
                 "a fine mesh is already cheap")
     from ..qtcitk.meshfields import qtci_stacked_fields,stacked_maxbonddim
-    R = max(1,int(np.ceil(np.log2(nk)))) # bits per direction
+    from ..qtcitk.meshfields import mesh_exponent
+    R = mesh_exponent(nk,2) # bits per direction
     n = 2**R
     nc0 = 2**min(R,5)
     ks0 = kubo._kmesh(h,nc0)

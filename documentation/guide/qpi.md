@@ -37,8 +37,10 @@ h = g.get_hamiltonian(has_spin=False)
 
 `qs` contains the wavevectors $\mathbf q$, one per row, `es` the energies,
 and `qpi` the intensity, with one row per energy and one column per
-wavevector. So one row of `qpi`, plotted over `qs`, is the QPI map of an STM
-measurement at that energy. The band of the triangular lattice goes from
+wavevector. The wavevectors are the multiples of `1/nk`, centered at
+$\mathbf q=0$. The map is the same at $\mathbf q$ and $-\mathbf q$. So one
+row of `qpi`, plotted over `qs`, is the QPI map of an STM measurement at that
+energy. The band of the triangular lattice goes from
 $-3t$ at K and K' to $6t$ at $\Gamma$. So near the top of the band the
 contour is a small circle of radius $k_F$ around $\Gamma$, and the QPI map
 is a disk of radius $2k_F$, since $2k_F$ is the largest momentum that
@@ -61,8 +63,9 @@ vector. At $\omega=-2.48t$ (right), near the bottom of the band, the contour
 is two small pockets around K and K'. The map has a disk at $\mathbf q=0$,
 from the scattering inside one pocket, and bright features at the K points of
 $\mathbf q$, from the scattering between the two pockets. The pockets are
-small, so they need a dense k-mesh: with `nk=50` the right map is noisy, and
-the maps at `nk=200` and `nk=300` agree within one percent. With
+small, and the contours are sharp, so they need a dense k-mesh: with `nk=50`
+the maps are wrong by up to 20 percent of their maximum, and the maps at
+`nk=200` and `nk=300` agree within one percent. With
 a smaller $\delta$, increase `nk` again.
 
 ??? example "Code of this figure (documentation/figures/qpi_pm.py)"
@@ -74,7 +77,14 @@ a smaller $\delta$, increase `nk` again.
 The keywords are
 
 - `energies`: the energies $\omega$.
-- `nk`: number of k-points per direction.
+- `nk`: number of k-points per direction, one number or `[n1,n2]`.
+- `nsuper`: number of Brillouin zones of $\mathbf q$ per direction, 2 by
+  default. It changes the window of the map and not its values.
+- `reciprocal`: with `True` (default) the wavevectors are Cartesian. The sum
+  is exact at each one when $\mathbf a_1$ is along $x$ and $\mathbf a_2$ along
+  $y$. In an oblique or a rotated cell, most of them are between the points of
+  the k-mesh, and the map is interpolated there. With `False` they are in
+  units of the reciprocal lattice vectors, and the sum is exact at each one.
 - `delta`: the broadening $\delta$.
 - `mode`: `"pm"`, the autocorrelation above, or `"response"` (default), a
   nesting function of the clean bands, defined below.
@@ -83,7 +93,8 @@ The keywords are
 - `nunfold`: the linear size of the supercell for the unfolding, as in
   `g.get_supercell()`: $n$ for an $n\times n$ supercell, `np.sqrt(3)` for a
   $\sqrt3\times\sqrt3$ one.
-- `write`: `False` to return the maps without writing files.
+- `write`: `False` to return the maps without writing files. With many
+  energies, writing the files takes longer than the calculation.
 
 `mode="response"` uses only the energies of the bands, not the
 wavefunctions,
@@ -97,8 +108,8 @@ $$
 
 which counts pairs of states, one below and one above $\omega$, with almost
 the same energy. It is a measure of the nesting of the contour at energy
-$\omega$. It is cheaper, but it ignores the form factors of the
-wavefunctions, and it does not accept an operator or unfolding.
+$\omega$. It ignores the form factors of the wavefunctions, and it does not
+accept an operator or unfolding. Its cost grows as the fourth power of `nk`.
 `mode="pm"` uses the real spectral weight of the system, defect included,
 and it is the one to use for a real scatterer.
 
@@ -116,14 +127,14 @@ g = g0.get_supercell(ns,store_primal=True)
 h = g.get_hamiltonian(has_spin=False)
 h.add_onsite(lambda r: 100.0 if np.linalg.norm(r-g.r[0])<1e-1 else 0.0) # a strong point defect
 
-h.get_qpi(mode="pm",delta=1e-2,operator="unfold",nsuper=2,nk=140,nunfold=ns)
+(qs,es,qpi) = h.get_qpi(mode="pm",delta=1e-2,operator="unfold",nsuper=2,nk=140,nunfold=ns,write=False)
 ```
 
-This calculation is expensive. `mode="pm"` diagonalizes the Hamiltonian on an
-`nk` x `nk` mesh and then computes the autocorrelation, so `nk=140` takes
-minutes. Use `nk=60` (about 40 seconds) to prepare the calculation, and a
-large `nk` only for the final result, since `nk` sets the resolution in
-$\mathbf q$.
+`mode="pm"` diagonalizes the Hamiltonian on an `nk` x `nk` mesh and then
+computes the autocorrelation. Here `nk=140` takes about ten seconds and
+`nk=60` about one second, and a larger supercell takes longer. Use a small
+`nk` to prepare the calculation, and a large one for the final result, since
+`nk` sets the resolution in $\mathbf q$.
 
 See `examples/2d/multiqpi/main.py` (clean system, `mode="pm"`) and
 `examples/2d/multiqpi_unfold/main.py` (defect in a supercell, unfolded) for

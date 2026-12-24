@@ -26,7 +26,7 @@ def get_dm_vev(H,A,**kwargs):
 
 
 
-def kresolved_orbital_vev(h,operator,nk=30,fermi=0.0,T=None,delta=None,
+def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
         batch_size=16):
     """Expectation value of an operator that is applied inside the sum
     over kpoints, one entry per orbital.
@@ -45,7 +45,11 @@ def kresolved_orbital_vev(h,operator,nk=30,fermi=0.0,T=None,delta=None,
     the same normalization that full_dm uses, so this agrees with
     spectrum.ev whenever both can be applied. Sum the result to get the
     total expectation value, or pass it through h.full2profile to resolve
-    it by site."""
+    it by site. nk is the k-mesh, with the default of spectrum.ev. The sum
+    is always over the points, so after a loop with simplex weights nk is
+    at least 30 (temperaturetk.occupations.readout_nk)."""
+    from .temperaturetk.occupations import readout_nk
+    nk = readout_nk(h,nk,30,charge=False)
     from .densitymatrix import default_smearing
     from .htk.eigenvectors import peigh_bloch
     if T is not None and delta is not None and T!=delta:

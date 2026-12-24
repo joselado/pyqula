@@ -1,7 +1,7 @@
 import numpy as np
 import scipy.linalg as lg
 from .pairbasis import PairBasis
-from .interaction import exciton_interaction
+from .interaction import exciton_interaction,single_frame_interaction
 from .kernel import build_blocks
 from .. import keywords
 
@@ -109,7 +109,10 @@ class BSE():
                   same things but computes them per k-point on demand and
                   reports how many it actually diagonalized (.ndiag())
       W           the interaction of the direct term (screened, if asked)
-      Wx          the bare interaction, used by the exchange term
+      Wx          the bare interaction, used by the exchange term. Both are
+                  a list of (W,R) spin-frame channels for a mean field with
+                  an exchange in the x or y spin channel, see
+                  interaction.interaction_channels
     """
     def __init__(self,h,V=None,Q=None,nk=10,nv=None,nc=None,
             kernel="full",tda=False,max_memory=2.0,
@@ -313,14 +316,14 @@ def get_direct_interaction(h,pb,V=None,nk=10,screening=None,nkW=None,
         kernel="full",channel="charge"):
     """Return the interaction the direct (ladder) term should use.
 
-    screening=None gives the bare interaction back, so nothing about the
-    old behavior changes. Otherwise the static RPA screened interaction is
+    screening=None gives the bare interaction back. Otherwise the static RPA screened interaction is
     built on the mesh -- reusing the PairBasis's own diagonalizations when
     the screening mesh is the BSE mesh, which is the common case and makes
     the screening almost free next to the kernel build."""
     import warnings
-    v = exciton_interaction(h,V=V,kernel=kernel) # bare
-    if screening is None: return v
+    if screening is None: return exciton_interaction(h,V=V,kernel=kernel)
+    v = single_frame_interaction(h,V=V,kernel=kernel,
+            what="the screening of the excitons") # bare
     if hasattr(screening,"at"): return screening # precomputed, reuse it
     from .screening import screened_interaction,check_screening
     screening = check_screening(screening) # any case, before "crpa" is read

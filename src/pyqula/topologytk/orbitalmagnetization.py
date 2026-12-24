@@ -34,6 +34,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from .. import parallel
+from ..check import require_hermitian
 from ..conductivitytk import kpmkubo
 from ..kpmtk import kernels as kpmkernels
 
@@ -55,6 +56,7 @@ def _check_finite(h):
         "position operator is well defined, and this Hamiltonian is periodic "
         "in "+str(h.dimensionality)+" direction(s); build a flake first, for "
         "instance with islands.get_geometry()")
+    require_hermitian(h,"the orbital magnetization")
 
 
 def _magnetization_ed(h,fermis,T,delta,ntries,trace,seed,scale,volume):

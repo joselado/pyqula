@@ -39,15 +39,17 @@ def normal_embedding(self):
 
 def get_kappa(self,T=1e-2,write=None,nsuper=1,**kwargs):
     write = filewrite.resolve(write,True) # the call, else the global switch
-    from .didv import embedded_probe
+    from .didv import embedded_probe,probe_gf
+    from ..transporttk.localprobe import split_probe_keywords
     # the probe of the embedded cell, the cell of get_ldos and get_didv:
     # the defect supercell of the object enlarged by the outer nsuper
-    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**kwargs)
+    probe,call = split_probe_keywords(kwargs)
+    lp,g = embedded_probe(self,T=T,nsuper=nsuper,**probe)
     # the normal probe needs the Green's function of the normal sample,
     # the same embedding without pairing; the function above is bound to
     # the superconducting one, and remove_pairing does not change it
     Hn = normal_embedding(self)
-    normal_gf = lambda **kwargs: Hn.get_gf(nsuper=nsuper,**kwargs)
+    normal_gf = probe_gf(Hn,nsuper)
     dlp = DualLocalProbe(lp,normal_gf=normal_gf) # create a dual local probe
     # now that the methods are overwritten, lets compute
     ks = [] # conductances
@@ -56,7 +58,7 @@ def get_kappa(self,T=1e-2,write=None,nsuper=1,**kwargs):
         # T is the transparency the kappa is taken at, as in
         # LocalProbe.get_kappa; get_kappa_ratio otherwise takes its own
         # default, not the T of this call
-        ks.append(dlp.get_kappa(T=T,**kwargs)) # compute this site
+        ks.append(dlp.get_kappa(T=T,**call)) # compute this site
     if write:
         np.savetxt("KAPPAS.OUT",np.array([g.r[:,0],g.r[:,1],np.array(ks)]).T)
     return g.r[:,0],g.r[:,1],np.array(ks)

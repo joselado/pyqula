@@ -138,9 +138,9 @@ Cotunneling spectrum, on the chain at $J=1.5$, filling 0.15 ($V=0.374$):
   per $q$ at 196 sites.
 - **Gutzwiller factor.** Nothing multiplies the spectrum by 2. The factor
   is exact for a free moment only.
-- **Small things.** The thermal broadening of the cotunneling is a
-  convolution on the energy grid, resolved only when $T$ is larger than the
-  step. A complex $V$ is covered by one test. The spinon spectrum takes the
+- **Small things.** The thermal broadening of the cotunneling is exact at
+  any energy since 24 December 2026, each level enters with its thermal
+  average in closed form. A complex $V$ is covered by one test. The spinon spectrum takes the
   Fermi energy at zero and has no keyword for another one.
 
 ## State of the tests

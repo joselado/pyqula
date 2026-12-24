@@ -1,11 +1,13 @@
 import numpy as np
 from scipy.sparse import csc_matrix
 from . import algebra
+from .algebratk import krylov
 from .check import require_hermitian
 
+nstates = 4 # states nearest to a shift, for the edges of a sparse h
 # up to this dimension H(k) is diagonalized dense also for a sparse h, where
-# the four states nearest to zero from ARPACK cost more than all the levels
-dense_dimension = 200
+# those states from ARPACK cost more than all the levels
+dense_dimension = krylov.dense_dimension(nstates)
 
 
 def optimize_energy(h,robust=True,mode="full",**kwargs):
@@ -19,11 +21,13 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
     changes with k, since a band crosses zero, and the gap and its two edges
     are zero, as they are with a level at zero up to rounding.
 
-    robust=True optimizes with a differential evolution and False with the
-    Powell method, both from the best point of a coarse k-grid. A sparse
+    The search is a local minimization (Nelder-Mead) from every local
+    minimum of a coarse k-grid. robust=True adds a differential evolution
+    over the Brillouin zone, and keeps the lowest of the two. A sparse
     Hamiltonian of more than dense_dimension states takes only True: its
-    bands are not indexed, and the Powell method would miss that a band
-    crosses zero. kwargs go to the optimizer."""
+    bands are not indexed, and the local search would miss that a band
+    crosses zero. kwargs go to the differential evolution, or to
+    scipy.optimize.minimize with robust=False."""
     require_hermitian(h,"the search of the band edges")
     if h.is_sparse and h.intra.shape[0]<=dense_dimension: h = h.get_dense()
     if h.intra.shape[0]>2000:
@@ -40,27 +44,50 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
     def minimum(f,vals):
       """The minimum over k of f, with vals its values on the coarse grid.
 
-      The optimization starts from the best point of a deterministic
-      coarse k-grid rather than from a random one, and the global search
-      is seeded. Both matter: the minimum this looks for is the band edge,
-      and a search started at an arbitrary point can settle on a nearby
-      local minimum instead. On a gapless system that shows up as a small
-      but nonzero gap -- a metallic ferromagnet whose gap is 0 returned
-      2e-4 or 1e-16 depending on nothing but the state of the global
-      random number generator when it was called. The grid also gives the
-      optimizer a good starting point, so the polish converges in fewer
-      evaluations."""
+      The energies are periodic in k, and a band edge can lie on any side of
+      k=0, so nothing here is cut at the border of the box [0,1]^d. The local
+      searches have no bounds, and they start from every point of the grid
+      that is not above its neighbors, those across the border included: in
+      an anisotropic band the lowest point of the grid can belong to a
+      valley that is not the lowest one. The simplex does not need a
+      derivative, since a band edge can sit on a crossing (the Rashba
+      splitting), and it starts with half the spacing of the grid. The
+      global search takes one Brillouin zone centered at the best point.
+      Everything is deterministic (the global search is seeded), so a gap
+      does not depend on the state of the random number generator."""
       from scipy.optimize import differential_evolution
       from scipy.optimize import minimize
+      from itertools import product
       ib = int(np.argmin(vals)) # best point of the grid
       if h.dimensionality==0: return vals[ib]
-      bounds = [(0.,1.) for i in range(h.dimensionality)]
-      if robust: # use a robust optimization
+      best = vals[ib]
+      dim = h.dimensionality
+      # the energies around every point of the grid, one row per point
+      grid_vals = np.reshape(vals,(ng,)*dim)
+      near = np.stack([np.roll(grid_vals,d,axis=tuple(range(dim))).ravel()
+              for d in product((0,1,-1),repeat=dim)],axis=1)
+      starts = np.flatnonzero(vals<=np.min(near,axis=1))
+      # one start for the points with the same energies around them: the valleys
+      # related by a symmetry, or a direction in which the band is flat. The
+      # energy of the point alone is not enough, K and K' can share it while
+      # their valleys differ
+      scale = max(np.max(np.abs(vals)),1e-300)
+      _,one = np.unique(np.round(np.sort(near[starts])/scale,9),axis=0,
+              return_index=True)
+      simplex = np.vstack([np.zeros(dim),np.eye(dim)])/(2.*ng)
+      local = dict() if robust else dict(kwargs)
+      options = dict(local.pop("options",{}))
+      local = {"method":"Nelder-Mead","tol":1e-11,**local}
+      for i in starts[one]:
+          res = minimize(f,ks[i],options={"initial_simplex":ks[i]+simplex,
+                  **options},**local)
+          best = min(best,res.fun)
+      if robust: # a global search too
+          bounds = [(k-0.5,k+0.5) for k in ks[ib]]
           res = differential_evolution(f,bounds=bounds,x0=ks[ib],seed=0,
                   **kwargs)
-      else: # conventional optimization, polished from the grid minimum
-          res = minimize(f,ks[ib],method="Powell",bounds=bounds,**kwargs)
-      return min(res.fun,vals[ib]) # keep the better of the two
+          best = min(best,res.fun)
+      return best
     if mode in ("bottom","top"):
         if h.is_sparse:
             raise NotImplementedError("the 'top' and 'bottom' modes are not "
@@ -166,7 +193,7 @@ def _sparse_gap_edges(hk_gen,ks,minimum,sides):
           # four states, not one: ARPACK with a single state did not
           # converge in 10000 iterations on a level split into copies 3e-8
           # apart; smalleig falls back to the dense solver on a failure
-          es = algebra.smalleig(hk,numw=4,e0=s) # nearest to the shift
+          es = algebra.smalleig(hk,numw=nstates,e0=s) # nearest to the shift
           ew = side*es[side*es>-tol] # the states of that side
           if len(ew)>0:
               found[side] = True

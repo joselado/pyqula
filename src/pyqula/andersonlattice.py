@@ -28,7 +28,8 @@ of the loop."""
 import numpy as np
 
 from .hamiltonians import Hamiltonian, _mean_field_scf_result
-from .kondolattice import fuse_localized_orbitals, require_unit_cell
+from .kondolattice import (fuse_localized_orbitals, pairs_after_removal,
+        require_unit_cell)
 from .scftk.andersonlattice import anderson_lattice_mean_field
 
 
@@ -85,6 +86,17 @@ class AndersonLatticeHamiltonian(Hamiltonian):
         unit cell: see kondolattice.require_unit_cell"""
         return require_unit_cell(super().get_supercell(nsuper, **kwargs), self,
                 "AndersonLatticeHamiltonian")
+
+    def remove_sites(self, store):
+        """Keep only the sites where store is 1 (or True), as
+        Hamiltonian.remove_sites, the conduction sites first and then the
+        localized ones. A moment can be removed alone, which leaves its
+        conduction site without a Kondo coupling, but not the conduction
+        site of a moment that stays, and only before the mean field: see
+        kondolattice.pairs_after_removal"""
+        pairs = pairs_after_removal(self, store, "AndersonLatticeHamiltonian")
+        super().remove_sites(store)
+        self._kondo_pairs = pairs
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
         scf = anderson_lattice_mean_field(self, self._kondo_pairs, **kwargs)

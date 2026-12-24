@@ -1,5 +1,7 @@
 import numpy as np
 from scipy.sparse import issparse
+from ..check import require_hermitian
+from ..kpointstk.kmesh import nk_per_direction
 
 
 def impurity_matrix(h,impurity):
@@ -67,11 +69,13 @@ def reciprocal_vectors(g):
 
 
 def bloch_green_mesh(h,nk,energy,delta):
-    """Bloch Green's function G0(k,w+i*delta) on the nk x nk mesh,
-    (nk,nk,n,n), and the clean spectral function -Im Tr G0/pi on it"""
+    """Bloch Green's function G0(k,w+i*delta) on the mesh of nk
+    points per direction, (n1,n2,n,n), and the clean spectral function
+    -Im Tr G0/pi on it"""
+    require_hermitian(h,"the T-matrix of an impurity")
     hk = h.get_hk_gen()
-    ks = np.arange(nk)/nk
-    hks = np.array([[_dense(hk([k1,k2,0.])) for k2 in ks] for k1 in ks])
+    (k1s,k2s) = [np.arange(n)/n for n in nk_per_direction(nk,2)]
+    hks = np.array([[_dense(hk([k1,k2,0.])) for k2 in k2s] for k1 in k1s])
     (es,us) = np.linalg.eigh(hks) # diagonalize every k
     d = 1./(energy+1j*delta-es) # the poles
     g = np.einsum("xyab,xyb,xycb->xyac",us,d,np.conj(us))
@@ -85,9 +89,9 @@ def _dense(m):
 
 def tmatrix_qpi_lattice(h,v,energy,nk=20,delta=0.1,born=False):
     """Change of the local density of states of every component a of the
-    cell at cell n of the nk x nk torus, drho_a(n), for one impurity v
-    in the cell n=0, and its Fourier transform drho_a(q) on the mesh
-    q=(m1,m2)/nk. Also returns the T-matrix and the clean spectral
+    cell at cell n of the n1 x n2 torus of the mesh nk, drho_a(n), for one
+    impurity v in the cell n=0, and its Fourier transform drho_a(q) on the mesh
+    q=(m1/n1,m2/n2). Also returns the T-matrix and the clean spectral
     function on the k-mesh.
 
     With G0(n) = (1/N) sum_k exp(-2 pi i k.n) G0(k), the Fourier
@@ -102,7 +106,7 @@ def tmatrix_qpi_lattice(h,v,energy,nk=20,delta=0.1,born=False):
     w = electron_weights(h)
     g = bloch_green_mesh(h,nk,energy,delta)
     akw = -np.imag(np.einsum("xyaa,a->xy",g,w))/np.pi # clean spectral function
-    gr = np.fft.fft2(g,axes=(0,1))/(nk*nk) # G0(n) for n=(i,j)
+    gr = np.fft.fft2(g,axes=(0,1))/akw.size # G0(n) for n=(i,j)
     g0 = gr[0,0] # local Green's function
     n = v.shape[0]
     if born: t = v.copy() # Born approximation, Eq. (31)
@@ -122,8 +126,8 @@ def get_qpi_tmatrix(h,qs,energies,nk=20,delta=0.1,impurity=None,
     (37) of arXiv:2607.22487.
 
     qs are the momenta in reduced coordinates, which must be multiples of
-    1/nk, energies the energies. Returns a list with one (|drho(q)|,A(q))
-    pair per energy, where drho(q) = sum_a exp(-i q.tau_a) drho_a(q) is
+    1/nk, with nk one number or one per direction, energies the energies.
+    Returns a list with one (|drho(q)|,A(q)) pair per energy, where drho(q) = sum_a exp(-i q.tau_a) drho_a(q) is
     the Fourier transform of the change of the local density of states
     taken at the true position tau_a of each site, as in
     get_qpi_impurity, and A the clean spectral function at the same
@@ -135,15 +139,16 @@ def get_qpi_tmatrix(h,qs,energies,nk=20,delta=0.1,impurity=None,
     h.turn_dense()
     v = impurity_matrix(h,impurity)
     qs = np.array(qs)
-    m = np.rint(qs[:,0:2]*nk).astype(int) # index of each q on the mesh
-    if np.max(np.abs(m/nk-qs[:,0:2]))>1e-6:
+    nks = np.array(nk_per_direction(nk,2))
+    m = np.rint(qs[:,0:2]*nks).astype(int) # index of each q on the mesh
+    if np.max(np.abs(m/nks-qs[:,0:2]))>1e-6:
         raise ValueError("get_qpi(mode='tmatrix') needs the momenta on "
                 "the k-mesh, multiples of 1/nk with nk="+str(nk))
     b = reciprocal_vectors(h.geometry)
     qc = 2.*np.pi*qs[:,0:2]@b # Cartesian momenta
     tau = component_positions(h)[:,0:2]
     phase = np.exp(-1j*qc@tau.T) # (nq,n), exp(-i q.tau_a)
-    i1,i2 = m[:,0]%nk,m[:,1]%nk
+    i1,i2 = m[:,0]%nks[0],m[:,1]%nks[1]
     out = []
     for e in energies:
         drho,drhoq,t,akw = tmatrix_qpi_lattice(h,v,e,nk=nk,delta=delta,
@@ -156,5 +161,6 @@ def get_qpi_tmatrix(h,qs,energies,nk=20,delta=0.1,impurity=None,
 def tmatrix_qmesh(nk,nsuper):
     """Momenta in reduced coordinates on the k-mesh, multiples of 1/nk,
     covering nsuper x nsuper Brillouin zones centered at Gamma"""
-    ms = np.arange(nk*nsuper) - (nk*nsuper)//2
-    return np.array([[m1/nk,m2/nk,0.] for m1 in ms for m2 in ms])
+    q1s,q2s = [(np.arange(n*nsuper) - (n*nsuper)//2)/n
+            for n in nk_per_direction(nk,2)]
+    return np.array([[q1,q2,0.] for q1 in q1s for q2 in q2s])

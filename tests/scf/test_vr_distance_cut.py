@@ -12,7 +12,7 @@ has no fringe, so there every pair is kept, as before."""
 import numpy as np
 import pytest
 
-from pyqula import geometry, specialhopping
+from pyqula import geometry, meanfield, specialhopping
 
 
 def _coulomb(r1, r2):
@@ -71,3 +71,22 @@ def test_the_builders_keep_whole_distance_shells(rcut):
     h = g.get_hamiltonian(has_spin=True).get_multicell().get_dense()
     _assert_whole_shells(g, _build_density_v(h, Vr=_coulomb, rcut=rcut),
                          rcut, 2)
+
+
+def test_keldysh_potential_is_the_same_on_equivalent_bonds():
+    """The first neighbors of a lattice are at distance 1 up to rounding,
+    0.9999999999999999 for some of them, and the same holds for a shell
+    exactly at the range of the potential. meanfield.keldysh must give all
+    the bonds of a shell the closed form of Phys. Rev. B 84, 085406."""
+    v0, alpha = 0.7, 1.3
+    vr = meanfield.keldysh(v0=v0, alpha=alpha, rcut=2.)
+    for (g, shells) in [(geometry.honeycomb_lattice(), {1.: 3, 3**.5: 6, 2.: 3}),
+            (geometry.kagome_lattice(), {1.: 4, 3**.5: 4, 2.: 6})]:
+        v = specialhopping.distance_cut_interaction(g, vr)
+        out = _shells(g, v)
+        assert set(out) == {round(r, 5) for r in shells}
+        for r, nb in shells.items():
+            exact = -v0/alpha*(np.log(r/(r+alpha))
+                    + (0.5772-np.log(2))*np.exp(-r/alpha))
+            assert len(out[round(r, 5)]) == nb*len(g.r)
+            assert np.max(np.abs(np.array(out[round(r, 5)]) - exact)) < 1e-10

@@ -539,6 +539,32 @@ positive definite. A magnon of zero energy, as the Goldstone mode of a
 Heisenberg ferromagnet with no field, is refused, so add a small field.
 `sm.spins` holds the spin length of each site, 1 by default.
 
+The energies are computed in the same way for a finite cluster, a chain, a
+layer or a three-dimensional magnet. In a simple cubic ferromagnet with a
+first-neighbor coupling $J<0$ and a field $h$ along the moments, the magnon
+energy is
+
+$$
+E(\mathbf k)=h+2|J|S\left(3-\cos k_x-\cos k_y-\cos k_z\right) ,
+$$
+
+a gap $h$ at $\Gamma$ and a band of width $12|J|S$. This is the dispersion
+measured with inelastic neutron scattering:
+
+```python
+from pyqula import geometry, spinwaves
+g = geometry.cubic_lattice()
+sc = spinwaves.SpinModel(g)
+J = lambda r1,r2: -1.0*(abs(((r1-r2)**2).sum()-1.)<1e-6) # first neighbors
+sc.add_exchange(J,rcut=1.1)
+sc.add_field([0.,0.,0.1])
+e0 = sc.get_magnon_energies([0.,0.,0.]) # 0.1
+e1 = sc.get_magnon_energies([0.5,0.5,0.5]) # 12.1
+```
+
+`e0` is the field, and `e1` is the top of the band. The Chern number and the
+thermal Hall conductivity below are those of a two-dimensional magnet.
+
 ### Thermal Hall conductivity of magnons
 
 We will now see how to compute the thermal Hall conductivity of the magnons,

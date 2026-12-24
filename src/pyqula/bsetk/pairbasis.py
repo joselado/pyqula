@@ -151,6 +151,23 @@ class PairBasis():
         ik,iv,ic = np.meshgrid(np.arange(nk),vb,cb,indexing="ij")
         self.labels = list(zip(ik.reshape(-1).tolist(),
                 iv.reshape(-1).tolist(),ic.reshape(-1).tolist()))
+    def in_spin_frame(self,R):
+        """This pair basis with the coefficients of every pair written in
+        the spin frame R, the one a channel of interaction_channels acts
+        in (interaction.py); R=None is the laboratory frame, the pair basis
+        itself. The pairs, their energies and their order are the same, and
+        so is the sharing of the arrays between the two pair sets at Q=0"""
+        if R is None: return self
+        from copy import copy
+        from .interaction import rotate_spinors
+        out = copy(self)
+        out.el,out.ho = rotate_spinors(self.el,R),rotate_spinors(self.ho,R)
+        if self.elA is self.el and self.hoA is self.ho:
+            out.elA,out.hoA = out.el,out.ho
+        else:
+            out.elA = rotate_spinors(self.elA,R)
+            out.hoA = rotate_spinors(self.hoA,R)
+        return out
 
 
 def step_occupations(h):

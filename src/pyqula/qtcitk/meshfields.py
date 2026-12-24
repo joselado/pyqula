@@ -45,6 +45,15 @@ ordering3d = "interleaved"
 _orderings = ("interleaved","fused")
 
 
+def mesh_exponent(nk,dim):
+    """R of the 2^R mesh per direction for a requested nk, rounded up. The
+    quantics mesh has the same number of points in every direction, so nk
+    is one number, or the same one per direction (kmesh.square_nk)"""
+    from ..kpointstk.kmesh import square_nk
+    n = square_nk(nk,dim,"integration='qtci'","integration='triangle'")
+    return max(1,int(np.ceil(np.log2(n))))
+
+
 class _Layout():
     """The map between the tensor indices and the points of the mesh"""
     def __init__(self,R,dim,ordering,nfield=None):

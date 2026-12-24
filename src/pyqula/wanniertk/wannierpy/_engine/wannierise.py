@@ -311,7 +311,7 @@ def wann_main(
     selective_loc: bool = False, slwf_num: int | None = None, slwf_constrain: bool = False,
     lambda_loc: float = 0.0, ccentres_cart: np.ndarray | None = None, fixed_step: float | None = None,
     precond: bool = False, kpt_latt: np.ndarray | None = None, real_lattice: np.ndarray | None = None,
-    mp_grid: np.ndarray | None = None, sym=None,
+    mp_grid: np.ndarray | None = None, sym=None, project_gradient=None,
 ):
     """``bka``/``neigh`` (from ``kmesh_get``) and ``proj_site_cart`` (the
     parsed projections' sites, converted to Cartesian) are only needed when
@@ -321,7 +321,12 @@ def wann_main(
     ``precond=True``. ``sym`` (a ``sitesym.SymmetryData``) enables
     ``lsitesymmetry`` -- ``u_matrix_init``/``M_matrix_init`` must already be
     symmetry-consistent across each star (``overlap_project``/
-    ``disentangle.dis_main`` both arrange this when given the same ``sym``)."""
+    ``disentangle.dis_main`` both arrange this when given the same ``sym``).
+    ``project_gradient`` (a function of the (num_wann, num_wann, num_kpts)
+    gradient) replaces the gradient of each iteration by its projection, for a
+    constraint that ``sym`` cannot hold, such as an antiunitary symmetry; it has
+    to commute with the update U -> U exp(step), and ``u_matrix_init`` has to
+    satisfy the constraint."""
     num_wann, _, num_kpts = u_matrix_init.shape
     wbtot = float(np.sum(wb))
     csheet = np.ones((num_wann, len(wb), num_kpts), dtype=complex)
@@ -378,6 +383,8 @@ def wann_main(
         rave, cdodq = domega(csheet, sheet, M, bk, wb)
         if sym is not None:
             cdodq = sitesym.symmetrize_gradient(1, cdodq, sym)
+        if project_gradient is not None:
+            cdodq = project_gradient(cdodq)
 
         if precond:
             cdodq_precond = _precond_direction(cdodq, kpt_latt, irvec, ndegen, real_lattice,

@@ -247,13 +247,14 @@ def get_angle(v1,v2):
 
 
 def get_furthest(g,n=1,angle=0.,tol=5.):
-    """Gets n atoms in a certain direction"""
+    """Indices of the n sites farthest from the origin in the direction of
+    angle, in degrees, within tol degrees of it"""
     rs = [] # norm of the distances
     inds = [] # norm of the distances
     for ir in range(len(g.r)): # store only vectors with a certain angle
       r = g.r[ir]
       a = np.arctan2(r[1],r[0])/np.pi*180.
-      if (np.abs(angle-a)%360)<tol: # if direction is right
+      if np.abs((a-angle+180.)%360.-180.)<tol: # if direction is right
         rs.append(r) # store vector
         inds.append(ir) # indexes
     rr = [-r.dot(r) for r in rs] # norm of the distances
@@ -276,29 +277,6 @@ def rotate_a2b(g,a,b):
   zb = db[0] + db[1]*1j
   angle = np.angle(za/zb) # angle in the complex plane
   return rotate(g,angle)
-
-
-def build_island(gin,n=5,angle=20,nedges=6,clear=True):
-  """ Build an island starting from a 2d geometry"""
-  nf = float(n)   # get the desired size, in float
-  if gin.dimensionality!=2:
-    raise ValueError("build_island needs a 2d geometry")
-  g = gin.copy()
-  g = g.supercell(8*n)   # create supercell
-  g.set_finite() # set as finite system
-  g.center() # center the geometry
-  # now scuplt the geometry
-  g = rotate(g,angle*2.*np.pi/360) # initial rotation
-  def f(x,y): return x>-nf*(np.cos(np.pi/3)+1.)  # function to use as cut
-  for i in range(nedges): # loop over rotations, 60 degrees
-    g = intersec(g,f) # retain certain atoms
-    g = rotate(g,2.*np.pi/nedges) # rotate 60 degrees
-  if clear:  g = remove_unibonded(g)  # remove single bonded atoms
-  g.center() # center the geometry
-  return g # return the new geometry
-
-
-
 
 
 def reciprocal(v1,v2,v3=np.array([0.,0.,1.])):

@@ -281,6 +281,10 @@ def build_blocks(pb,W,Wx=None,kernel="full",blocks=("A","Abar","B")):
     RPA bubbles a second time (and, incidentally, would destroy the
     kernel="exchange" cross-check against chitk/rpa.py).
 
+    Either of them can also be the list of (W,R) spin-frame channels of an
+    exchange interaction (interaction.interaction_channels), whose kernel is
+    the sum of the ones of the channels.
+
     kernel selects which terms are included:
       "full"     both, i.e. time-dependent Hartree-Fock on top of the mean
                  field -- the physical choice

@@ -85,3 +85,33 @@ def test_a_few_states_per_kpoint_are_the_ones_at_the_energy_of_the_map():
     full = np.array(h.get_multildos(**kw)[3])
     few = np.array(h.get_multildos(num_bands=6, **kw)[3])
     assert np.max(np.abs(few-full)) < 0.06*np.max(full)
+
+
+def test_the_atomic_map_of_an_operator_is_its_local_matrix_element():
+    """The map of sy, whose matrix is imaginary, on a chain with two sites
+    per cell, Rashba spin-orbit coupling and a tilted exchange field: the
+    states written in real space here, cell by cell with their Bloch phase,
+    weighted with Re Psi^*(r) (sy Psi)(r) and normalized with |Psi(r)|^2"""
+    h = geometry.bichain().get_hamiltonian(has_spin=True)
+    h.add_rashba(0.3)
+    h.add_exchange([0.1, 0.3, 0.2])
+    h.add_sublattice_imbalance(0.4)
+    (e0, delta, nk, ratomic) = (0.5, 0.2, 3, 0.5)
+    (x, y, d) = h.get_ldos(e=e0, delta=delta, nk=nk, projection="atomic",
+            operator="sy", nrep=1, dr=0.4, ratomic=ratomic, write=False)
+    (r, a1) = (h.geometry.r, h.geometry.a1)
+    ref = np.zeros(len(x))
+    for k in np.arange(nk)/nk:
+        (es, vs) = np.linalg.eigh(np.array(h.get_hk_gen()([k, 0., 0.])))
+        for (e, v) in zip(es, vs.T):
+            psi = np.zeros((2, len(x)), dtype=complex)  # up and down
+            for n in range(-8, 9):
+                for i in range(len(r)):
+                    c = r[i]+n*a1
+                    phi = np.exp(-np.sqrt((x-c[0])**2+(y-c[1])**2)/ratomic)
+                    psi += np.outer(v[2*i:2*i+2], phi)*np.exp(2j*np.pi*k*n)
+            norm = np.sum(np.abs(psi)**2)*_cell_area(x, y)
+            sy = 2.*np.imag(np.conjugate(psi[0])*psi[1])
+            ref += sy/norm*delta/np.pi/((e-e0)**2+delta**2)/nk
+    assert np.max(np.abs(ref)) > 0.02
+    assert np.max(np.abs(d-ref)) < 1e-3*np.max(np.abs(ref))

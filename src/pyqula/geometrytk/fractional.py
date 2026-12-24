@@ -9,6 +9,16 @@ def transverse_vector(a1):
     return np.array([-a1[1],a1[0],0.])/np.sqrt(a1[0]**2+a1[1]**2)
 
 
+def transverse_vectors(a1):
+    """The two unit vectors normal to the lattice vector a1 of a 1d geometry
+    that complete its fractional coordinates: transverse_vector(a1) and the
+    normal to both, which is z for a chain in the xy plane"""
+    n = transverse_vector(a1)
+    m = np.cross(a1,n)
+    if m[2]<0.: m = -m # towards +z
+    return n,m/np.sqrt(m.dot(m))
+
+
 def get_fractional_function(g,center=False):
     """Get fractional coordinates"""
   #  if g.dimensionality<2: raise # stop 
@@ -16,7 +26,7 @@ def get_fractional_function(g,center=False):
     if dim==0: return lambda x: x
     elif dim==1: # one dimensional
       # transformation matrix
-      R = np.array([g.a1,transverse_vector(g.a1),[0.,0.,1.]]).T
+      R = np.array([g.a1,*transverse_vectors(g.a1)]).T
     elif dim==2: # two dimensional
       R = np.array([g.a1,g.a2,[0.,0.,1.]]).T # transformation matrix
       if np.abs(g.a1[2])>1e-6 or np.abs(g.a2[2])>1e-6:
@@ -62,10 +72,11 @@ def fractional2real(self,center=True):
         raise ValueError("a 0d geometry has no lattice vectors, so it has no "
                 "fractional coordinates")
     elif self.dimensionality==1: # 1D
-      n = transverse_vector(self.a1)
-      t = np.array(self.x)*n[0] + np.array(self.y)*n[1] # the part normal to a1
-      self.x = self.frac_x*self.a1[0] + t*n[0]
-      self.y = self.frac_x*self.a1[1] + t*n[1]
+      r = np.array([self.x,self.y,self.z])
+      out = np.outer(self.a1,self.frac_x)
+      for n in transverse_vectors(self.a1): # the part normal to a1 stays
+          out = out + np.outer(n,n@r)
+      self.x,self.y,self.z = out
     elif self.dimensionality==2: # 2D
       self.x = self.frac_x*self.a1[0] +  self.frac_y*self.a2[0]
       self.y = self.frac_x*self.a1[1] +  self.frac_y*self.a2[1]

@@ -45,7 +45,9 @@ def NN_exchange(h,J=0.1,nk=2,num_bands=None,full_energy=False,
         if filling is not None: h.set_filling(filling,nk=nk) # set filling
         h0 = h.copy() # get the ferro
         h1 = h.copy() # get the AF
-        h1.generate_spin_spiral(vector=[0,0,1],qspiral=[1,0,0])
+        # opposite in neighboring cells along a1, as in the supercell mode
+        h1.generate_spin_spiral(vector=[0,0,1],qspiral=[0.5,0,0],
+                fractional=False)
         e0 = h0.get_total_energy(nk=nk,nbands=nbands) # GS energy 
         e1 = h1.get_total_energy(nk=nk,nbands=nbands) # GS energy 
         return e1-e0

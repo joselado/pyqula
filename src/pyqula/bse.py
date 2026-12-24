@@ -18,8 +18,8 @@ Xatu code, arXiv:2307.01572, extended here to the full (non-Tamm-Dancoff)
 problem so that switching the direct term off recovers the RPA exactly and
 can be cross-checked against chitk/rpa.py.
 
-Because the interaction is read from the mean field itself (h.V) by
-default, this is time-dependent Hartree-Fock on top of Hartree-Fock: the
+Because the interaction is read from the mean field itself (h.V, and the
+spin channels of h.Vchannels for an exchange J S_i.S_j) by default, this is time-dependent Hartree-Fock on top of Hartree-Fock: the
 same interaction generates the Fock self-energy already inside h and the
 BSE kernel, so nothing is double counted.
 

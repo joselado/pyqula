@@ -8,15 +8,16 @@ from ..dos import calculate_dos
 def ldosr_generator(h,rs=0.2,es=np.linspace(-1.,1.,100),
         delta=3e-2,nn=20,sector="electron",**kwargs):
     """Return a function that computes the LDOS as a function of the
-    position"""
-    (evals,vs) = h.get_eigenvectors(**kwargs,kpoints=False)
+    position, averaged over the k-mesh"""
+    (evals,vs,ks) = h.get_eigenvectors(**kwargs,kpoints=True)
+    nk = len(np.unique(ks,axis=0)) # number of k-points of the mesh
     ds = np.array([(np.conjugate(v)*v).real for v in vs]) # densities
     del vs # remove vectors
     g = h.geometry
     def fun(r):
         """Function to compute the DOS at position r"""
         r = np.array(r)
-        inds = sculpt.get_closest(g,n=nn,r0=r) # indexes
+        inds = sculpt.get_closest(g,n=min(nn,len(g.r)),r0=r) # indexes
         drs = [g.r[i]-r for i in inds] # distances
         dr = np.array([np.sqrt(ir.dot(ir)) for ir in drs]) # distances
         ws = np.exp(-dr/rs) # relative weight
@@ -45,7 +46,7 @@ def ldosr_generator(h,rs=0.2,es=np.linspace(-1.,1.,100),
         # a density of states is the caller's, exactly as in dos.dos_kmesh
         # and ldos.multi_ldos_tb. Without it the energy integral of this
         # LDOS came out pi instead of 1
-        return (es,yout/np.pi)
+        return (es,yout/(np.pi*nk))
     return fun
 
 

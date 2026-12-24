@@ -177,11 +177,13 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
     h.shift_fermi(-efermi) # shift the fermi energy
     if mode=="ED" and T==T_state and not h.non_hermitian:
         h.filling,h.filling_nk = fill,nk # the filling it holds
+        h.simplex_filling = None # and on the points of the mesh
 
 
 # set_individual_filling solves with occupations at least this wide in
-# energy, since a step on a k-mesh cannot hold every set of fillings, and
-# accepts an error of the filling of a site below the tolerance
+# energy, or in units of the largest hopping t when t<1, since a step on a
+# k-mesh cannot hold every set of fillings, and accepts an error of the
+# filling of a site below the tolerance
 _SITE_FILLING_WIDTH = 1e-2
 _SITE_FILLING_TOL = 1e-5
 
@@ -199,7 +201,8 @@ def set_individual_filling(h,filling=0.5,nk=30,T=None):
     - T = None, temperature of the occupations, None for the one of h
       (h.temperature)
 
-    The occupations are Fermi-Dirac ones at T, and at 0.01 when T is lower.
+    The occupations are Fermi-Dirac ones at T, and at the width of 0.01,
+    or 0.01*t for a largest hopping t<1, when T is lower.
     With them the onsite energies are unique, the ones of the minimum of a
     convex function, for fillings between 0 and 1. A site hybridized with
     the others is empty or full only at an infinite onsite energy, so
@@ -211,7 +214,9 @@ def set_individual_filling(h,filling=0.5,nk=30,T=None):
     check_filling(filling) # complain about a meaningless filling
     from scipy.optimize import fsolve
     if T is None: T = _state_temperature(h)
-    width = max(T,_SITE_FILLING_WIDTH)
+    from .multicell import hopping_scale
+    t = hopping_scale(h) or 1. # a zero Hamiltonian has no scale of its own
+    width = max(T,_SITE_FILLING_WIDTH*min(1.,t))
     # states per site, counting only the electron sector: the occupation
     # get_vev returns for a Nambu Hamiltonian is that of its electron
     # sector (operators.vev_operator)

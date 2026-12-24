@@ -372,6 +372,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     h1.nk = nk
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set below at a held filling
+    h1.simplex_filling = None # no simplex weights here
     h1.holds_filling = None # set below too
     h1.integration = "ed" # the sum over the uniform k-mesh
     hop0 = hamiltonian2dict(h1)  # numpy dict, bare hoppings

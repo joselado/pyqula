@@ -63,6 +63,7 @@ is pinned with the first orbital on A.
 """
 import numpy as np
 from .. import algebra
+from ..check import require_hermitian
 
 _BOUNDARIES = ("periodic","open") # accepted values of boundary=
 
@@ -216,6 +217,7 @@ def multipole_chiral_number(h,cells=None,chiral=None,boundary="periodic",
     the localization length of the corner modes shows up as a wrong
     integer, not as a fraction: compare two sizes"""
     boundary = check_boundary(boundary)
+    require_hermitian(h,"the multipole chiral number")
     if h.dimensionality!=2:
         raise ValueError("the multipole chiral number needs a "
           +"two-dimensional periodic Hamiltonian, and this one has "

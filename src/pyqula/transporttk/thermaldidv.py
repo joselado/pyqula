@@ -1,3 +1,4 @@
+import warnings
 import numpy as np
 from scipy.integrate import quad
 
@@ -11,16 +12,22 @@ THERMAL_WINDOW = 20 # max |energy-energy0|/temp the thermal quad below integrate
                      # path, which builds a self-energy interpolant sized
                      # to cover it) don't have to duplicate the magic number.
 
-def _dc_current_tol():
-    """The default tolerance of keldyshtk.current.dc_current, read from
-    its signature rather than repeated here"""
-    import inspect
-    from ..keldyshtk.current import dc_current
-    return inspect.signature(dc_current).parameters["tol"].default
+def _use_batch(ht,keldysh,kwargs):
+    """Whether the thermal average takes the scattering matrices of many
+    energies at once: a junction of smatrix.has_smatrix_batch, with the
+    options that didv_batch has"""
+    from .smatrix import has_smatrix_batch
+    known = ("delta","method")+(("component",) if ht.has_eh else ())
+    return (not keldysh and has_smatrix_batch(ht) and
+            kwargs.get("method","auto") in ("auto","smatrix") and
+            all(k in known for k in kwargs))
 
 
-def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
-    """Finite temperature dIdV.
+def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",
+                  epsrel=1e-4,**kwargs):
+    """Finite temperature dIdV. `epsrel` is the relative error of the
+    adaptive thermal average, 1e-3 for the slices of a 2D junction, whose
+    average over the transverse momentum has 1e-2.
 
     `keldysh_thermal_mode` picks how a Floquet-Keldysh-eligible junction's
     (see transporttk.didv._both_leads_superconducting) finite-temperature
@@ -68,10 +75,24 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
     (transmission is temperature-independent there, unlike a Floquet
     sideband ladder)."""
     from .didv import (zero_T_didv, _both_leads_superconducting,
-                       keldysh_didv, voltage_step)
+                       keldysh_didv)
     if keldysh_thermal_mode not in ("direct", "convolution"):
         raise ValueError("keldysh_thermal_mode must be 'direct' or "
                           f"'convolution', got {keldysh_thermal_mode!r}")
+    if self.dimensionality==2:
+        # the momentum outside and the energy inside: at zero temperature
+        # the conductance is a sum of steps in k, which the thermal average
+        # of each slice smooths, so the integral over k has few nodes
+        from .builder import PreparedSlices
+        from .kaverage import k_average
+        prepared = PreparedSlices(self)
+        nk,imode = kwargs.pop("nk",None),kwargs.pop("imode",None)
+        epsrel = max(epsrel,1e-3)
+        f = lambda k: finite_T_didv(self.generate(k,prepared=prepared),temp,
+                energy=energy,epsrel=epsrel,keldysh_thermal_mode=keldysh_thermal_mode,
+                **kwargs)
+        return k_average(f,nk=nk,imode=imode,
+                         what="the thermal dIdV at energy %g"%energy)
     # an explicit method="smatrix" asks for the scattering matrix, so the
     # direct Keldysh evaluation does not apply and the convolution below
     # is used; dc_current itself takes no method keyword
@@ -81,26 +102,8 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
         kwargs.pop("method", None) # auto or keldysh, both are this branch
         delta = kwargs.pop("delta", None)
         if delta is None: delta = self.delta
-        dv = kwargs.pop("dv", None)
-        if dv is None: # an explicit dv is the caller's choice, and is kept
-            dv_default = voltage_step(self, energy)
-            # keldysh_didv's default dv is tuned for the T=0 finite
-            # difference, where there is no thermal scale to resolve; at
-            # finite temp, a dv comparable to or larger than temp would
-            # smooth away exactly the thermal structure this mode exists
-            # to capture (e.g. temp=1e-3, voltage=1.0 gives the untouched
-            # default dv=1e-2, 10x the thermal width) -- clamp it well
-            # below temp instead.
-            dv = min(dv_default, 0.1*temp) if temp > 0 else dv_default
-            # The finite difference divides the error of the current, a
-            # relative tol, by 2*dv, so a smaller step amplifies it: at
-            # temp=1e-3 and voltage 0.9 the step goes down 90 times and
-            # tol=1e-4 moved G by 2e-2 (bug_audit_10.md, finding 3). The
-            # tolerance is tightened by the same factor, which keeps the
-            # error of G where the default step has it.
-            if dv < dv_default:
-                kwargs["tol"] = kwargs.get("tol", _dc_current_tol())*dv/dv_default
-        return keldysh_didv(self, voltage=energy, delta=delta, dv=dv,
+        # its default voltage step follows the temperature
+        return keldysh_didv(self, voltage=energy, delta=delta,
                              temperature=temp, **kwargs)
 
     if ("selfenergy_qtci" not in kwargs and kwargs.get("selfenergy_method") == "aaa"
@@ -117,15 +120,27 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",**kwargs):
         # weight is below 1e-8
         from .fermidirac import dFDdT
         dt = THERMAL_WINDOW # max T range
-        def f(e):
-            out = zero_T_didv(self,energy=energy+e,**kwargs)
-            return out*dFDdT(e,temp=temp)
         # only a relative tolerance: a tunneling conductance is small by
         # itself, and below the absolute one of scipy, 1.5e-8, the integral
         # stopped at its first nodes and missed a level narrower than their
-        # distance. For a level far narrower than temp quad can still give
-        # up, with its IntegrationWarning
-        return quad(f,-dt*temp,dt*temp,epsrel=1e-4,epsabs=0.,limit=60)[0]
+        # distance. For a level far narrower than temp the integral can
+        # still give up, with a warning
+        if _use_batch(self,keldysh,kwargs): # many energies at once
+            from .didv import didv_batch
+            from ..keldyshtk.quadrature import adaptive_quad_batch
+            kw = {k:kwargs[k] for k in ("delta","component") if k in kwargs}
+            fb = lambda es: didv_batch(self,energy+es,**kw)*dFDdT(es,temp=temp)
+            out,error,info = adaptive_quad_batch(fb,-dt*temp,dt*temp,
+                      epsrel=epsrel,epsabs=0.,limit=60,confirm=False,
+                      full_output=True)
+            if not info["converged"]:
+                warnings.warn("the thermal average of the dIdV at energy %g "
+                   "did not reach its relative error of %g: it is %g, with "
+                   "an estimated error of %g"%(energy,epsrel,out,error))
+            return out
+        f = lambda e: zero_T_didv(self,energy=energy+e,
+                                  **kwargs)*dFDdT(e,temp=temp)
+        return quad(f,-dt*temp,dt*temp,epsrel=epsrel,epsabs=0.,limit=60)[0]
     elif thermalmode=="pm": # poor's man mode
         from .fermidirac import dFDdT
         nT = 45

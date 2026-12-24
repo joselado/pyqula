@@ -338,16 +338,14 @@ def dc_current_boundary(ht, voltage, nmax0=8, delta=None, temperature=0.,
         "assembly is disabled.")
     from .current import _prepare_bias_target, _check_supported, _prepare_system
     from scipy.integrate import quad
-    from .. import algebra
     if voltage == 0.:
         return 0.0
     ht = _prepare_bias_target(ht)
     _check_supported(ht)
     if delta is None:
         delta = ht.delta
-    from .current import _is_localprobe
-    lead0 = ht.lead if _is_localprobe(ht) else ht.Hl
-    tauz = algebra.todense(lead0.get_operator("tauz").get_matrix()).astype(np.complex128)
+    from .current import _charge_operator
+    tauz = _charge_operator(ht)
     cache = {}
     system = _prepare_system(ht)
     f = lambda e: current_integrand_boundary(

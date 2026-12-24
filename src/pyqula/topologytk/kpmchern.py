@@ -180,6 +180,8 @@ def kpm_chern_marker(h, radius=6, npol=None, kpm_radius=None,
     from ..kpmtk import densitymatrix_kpm as dmk
     from ..kpmtk import truncation
     from .realspace import site_areas, require_commuting
+    from ..check import require_hermitian
+    require_hermitian(h,"the local Chern marker")
     if h.dimensionality != 0:
         raise ValueError("the KPM Chern marker needs a finite (0d) "
                 "Hamiltonian, a flake, got dimensionality %r"

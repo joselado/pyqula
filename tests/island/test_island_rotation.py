@@ -1,0 +1,51 @@
+import numpy as np
+import pytest
+
+from pyqula import geometry, islands
+
+
+@pytest.mark.parametrize("kwargs, order", [
+    (dict(name="honeycomb", n=5, nedges=6), 6),
+    (dict(name="honeycomb", n=3, nedges=6, rot=0.2), 6),
+    (dict(name="triangular", n=4, nedges=3), 3),
+    (dict(name="kagome", n=3, nedges=6), 6),
+    (dict(name="honeycomb", shape="flower", r=6., nedges=6), 6),
+    (dict(name="lieb", shape="flower", r=6., nedges=4), 4),
+    (dict(geo=geometry.triangular_lattice().get_supercell((2, 3)), n=4,
+        nedges=6), 6),
+    (dict(geo=geometry.kagome_lattice().get_supercell((1, 3)),
+        shape="flower", r=6., nedges=3), 3)])
+def test_an_island_has_the_rotation_that_its_shape_shares_with_the_lattice(
+        kwargs, order):
+    """A hexagonal flake is cut around a point where the lattice has the
+    rotation of the hexagon, and the sites that are exactly on its edges are
+    all in or all out. A supercell is the same crystal, although its vectors
+    do not rotate into each other. The rotation by 2 pi/order then maps the
+    sites onto themselves, and since it commutes with the first-neighbor
+    hopping, the states of angular momentum m and -m are degenerate."""
+    g = islands.get_geometry(**kwargs)
+    r = g.r - np.mean(g.r, axis=0)
+    c, s = np.cos(2*np.pi/order), np.sin(2*np.pi/order)
+    moved = np.stack([c*r[:, 0] - s*r[:, 1], s*r[:, 0] + c*r[:, 1]], axis=1)
+    d = np.linalg.norm(moved[:, None, :] - r[None, :, :2], axis=2)
+    image = np.argmin(d, axis=1)
+    assert np.max(np.min(d, axis=1)) < 1e-6
+    h = np.array(g.get_hamiltonian(has_spin=False).intra)
+    e, v = np.linalg.eigh(h)
+    p = np.zeros(h.shape)
+    p[image, np.arange(len(r))] = 1.  # the rotation of the orbitals
+    # number of pairs of states with a complex rotation eigenvalue
+    npair = np.sum(np.abs(np.linalg.eigvals(p).imag) > 1e-6)//2
+    assert npair > 0
+    assert np.sum(np.diff(e) < 1e-8) >= npair
+
+
+def test_a_hexagonal_graphene_flake_has_6n2_sites():
+    """The zigzag hexagon with n hexagons on its side has 6 n^2 sites, for n
+    even and odd, whatever cell the lattice is given with."""
+    for n in (2, 3, 4, 5, 7):
+        g = islands.get_geometry(name="honeycomb", n=n, nedges=6)
+        assert len(g.r) == 6*n**2
+    g = geometry.honeycomb_lattice().get_supercell((2, 1))
+    g = islands.get_geometry(geo=g, n=5, nedges=6)
+    assert len(g.r) == 6*5**2

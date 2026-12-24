@@ -27,6 +27,7 @@ their difference over the bandwidth falls as 1/U^2.
 """
 
 import functools
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -172,3 +173,23 @@ def test_the_strong_coupling_limit_is_the_spin_wave_of_the_moments():
     assert dev[0] < 0.01 and dev[1] < 1e-3 and 12. < dev[0]/dev[1] < 20.
     # the cell convention does not
     assert min(cell) > 0.05
+
+
+def test_the_cell_of_a_pair_is_the_shortest_one_on_an_elongated_mesh():
+    """The separation of the electron and the hole on the 2x24 torus of the
+    honeycomb lattice, against every image up to 40 cells away"""
+    g = geometry.honeycomb_lattice()
+    nks = np.array([2, 24])
+    x = np.array([[0., 0.], [1/3, 1/3]])
+    a = np.array([g.a1, g.a2])
+    k = np.array([[i/2, j/24, 0.] for i in range(2) for j in range(24)])
+    p = bth.PairCells(SimpleNamespace(kpoints=k), x, g)
+    n = np.array([[i, j] for i in range(-40, 41) for j in range(-3, 4)])
+    for rho, image in zip(p.rho, p.image):
+        assert np.max(np.abs((image-rho)/nks - np.round((image-rho)/nks))) \
+                < 1e-10
+        for i in range(2):
+            for j in range(2):
+                every = np.linalg.norm((rho+n*nks+x[i]-x[j])@a, axis=1)
+                d = np.linalg.norm((image[i, j]+x[i]-x[j])@a)
+                assert abs(d - np.min(every)) < 1e-10

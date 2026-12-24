@@ -40,6 +40,7 @@ import numpy as np
 from .. import algebra
 from ..kpointstk import kmesh as kmeshtk
 from . import pairs as pairstk
+from .thermal import thermal_lorentzian
 
 
 def _get_pairs_and_check(h):
@@ -88,15 +89,6 @@ def _tf_per_site(tf, J, h, sites):
     return 2.*tfs*np.conjugate(V)/Jm
 
 
-def _thermal_kernel(T, de):
-    """Samples of -df/dw at spacing de, normalized to unit sum"""
-    if T <= 0.0: return None
-    n = int(np.ceil(12*T/de))
-    x = np.arange(-n, n+1)*de
-    k = 1.0/(4*T*np.cosh(x/(2*T))**2)
-    return k/np.sum(k)
-
-
 def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
         delta=1e-2, T=None, site=None, ne=400, emax=None, return_parts=False):
     """Cotunneling differential conductance dI/dV of a Kondo lattice mean
@@ -113,8 +105,7 @@ def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
 
     h: converged Hamiltonian from KondoLatticeHamiltonian.
         get_mean_field_hamiltonian (dense, spinful).
-    energies: uniformly spaced array of energies (the thermal broadening is
-        a convolution on that grid). Default: ne points from -emax to emax,
+    energies: array of energies. Default: ne points from -emax to emax,
         with emax given or 1.2 times the largest |eigenvalue| at the first
         k-point plus 10*delta.
     tc: amplitude of the direct tunneling into the conduction electron.
@@ -132,8 +123,10 @@ def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
         Another nk is read as given, a finer mesh for a smoother spectrum,
         since dI/dV is a density of states of the converged H(k).
     delta: Lorentzian broadening of the levels, in the units of h.
-    T: temperature of the thermal broadening, with kB=1 (a convolution with
-        -df/dw; it is resolved only if T is larger than the energy spacing).
+    T: temperature of the thermal broadening, with kB=1. Each level is the
+        Lorentzian averaged with -df/dw in closed form
+        (thermal.thermal_lorentzian), so dI/dV at one energy does not depend
+        on the other energies of the array.
         Default: the temperature of the self-consistent loop of h
         (h.temperature, temperaturetk.defaults.mean_field_temperature), and
         0 for a Hamiltonian that does not come from a loop.
@@ -166,30 +159,20 @@ def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
     ks = kmeshtk.kmesh(h.dimensionality, nk=nk)
     nsel = len(sites)
     degenerate = pairstk.is_spin_degenerate(h) # one spin block is enough
-    spectra = None # cc, ff, cf (complex) on the padded energy grid
+    spectra = None # cc, ff, cf (complex)
     for k in ks:
         # weights of every eigenstate on c and f of each pair, over spin,
         # from one diagonalization
         es, wcc, wff, wcf = pairstk.pair_weights(
                 np.asarray(algebra.todense(hkgen(k))), ci, fi, degenerate)
         if spectra is None:
-            energies = _energy_grid(energies, es, delta, ne, emax)
-            de = (energies[-1]-energies[0])/(len(energies)-1)
-            kernel = _thermal_kernel(T, de)
-            pad = 0 if kernel is None else (len(kernel)-1)//2
-            egrid = energies[0]+de*np.arange(-pad, len(energies)+pad)
-            spectra = np.zeros((3, nsel, len(egrid)), dtype=np.complex128)
-        lor = (delta/np.pi)/((egrid[:, None]-es[None, :])**2+delta**2)
+            energies = _energies(energies, es, delta, ne, emax)
+            spectra = np.zeros((3, nsel, len(energies)), dtype=np.complex128)
+        lor = thermal_lorentzian(energies[:, None]-es[None, :], delta, T)
         spectra[0] += wcc@lor.T
         spectra[1] += wff@lor.T
         spectra[2] += wcf@lor.T
     spectra /= len(ks)
-    if kernel is not None: # thermal broadening, then drop the padding
-        spectra = np.array([[np.convolve(row, kernel, mode="same")
-                for row in part] for part in spectra])
-        spectra = spectra[:, :, pad:len(egrid)-pad]
-    elif pad > 0:
-        spectra = spectra[:, :, pad:len(egrid)-pad]
     cc = tc**2*spectra[0].real
     ff = np.abs(tfs)[:, None]**2*spectra[1].real
     cf = 2*(tc*np.conjugate(tfs)[:, None]*spectra[2]).real
@@ -201,16 +184,9 @@ def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
     return energies, didv
 
 
-def _energy_grid(energies, es, delta, ne, emax):
-    """Uniform energy grid: the given one, or one that covers the bands"""
-    if energies is None:
-        if emax is None: emax = 1.2*np.max(np.abs(es))+10*delta
-        return np.linspace(-emax, emax, ne)
-    energies = np.asarray(energies, dtype=float)
-    if len(energies) < 2:
-        raise ValueError("energies needs at least two points")
-    if not np.allclose(np.diff(energies), np.diff(energies)[0],
-            rtol=1e-6, atol=1e-12):
-        raise ValueError("energies must be uniformly spaced, since the "
-                "thermal broadening is a convolution on that grid")
-    return energies
+def _energies(energies, es, delta, ne, emax):
+    """The energies of the spectrum: the given ones, or a grid that covers
+    the bands"""
+    if energies is not None: return np.array(energies, dtype=float)
+    if emax is None: emax = 1.2*np.max(np.abs(es))+10*delta
+    return np.linspace(-emax, emax, ne)

@@ -129,11 +129,9 @@ def default_kpath(g,nk=400,write=None):
 #    print("Path along",bm)
 #    b2 = np.array([.5,np.sqrt(3)/2])
 #    b2 = np.array([0.,-1.])
-    k = np.array([0.,0.,0.]) # old kpoint
-    kout= []
-    for i in range(nk):
-      k += bm /(nk) # move kpoint 
-      kout.append(k.copy()) # store in array
+    # from Gamma up to one step before the next Gamma, so that the point i is
+    # at i/nk along the path, where the labels below put it
+    kout = [bm*i/nk for i in range(nk)]
     if not write: return kout
     fk = open("KPOINTS_BANDS.OUT","w")
     for k in kout: fk.write(str(k[0])+"   "+str(k[1])+"\n    ")
@@ -217,11 +215,7 @@ def kx(g,nk=400,write=None):
   if g.dimensionality == 2:
     b1 = np.array([1.,0.])
     b2 = np.array([0.,1.])
-    k = -b1/2 # old kpoint
-    kout= []
-    for i in range(nk):
-      k += (b1) /(nk) # move kpoint 
-      kout.append(k.copy()) # store in array
+    kout = [-b1/2 + b1*i/nk for i in range(nk)] # as in default_kpath
     if write:
       fk = open("klist.in","w")
       fk.write(str(nk)+"\n") # number of kpoints
@@ -292,11 +286,7 @@ def default_v2(g,nk=400,write=None):
   if g.dimensionality == 2:
     b1 = np.array([1.,0.])
     b2 = np.array([0.,1.])
-    k = np.array([0.,0.]) # old kpoint
-    kout= []
-    for i in range(nk):
-      k += (b1-b2) /(nk) # move kpoint 
-      kout.append(k.copy()) # store in array
+    kout = [(b1-b2)*i/nk for i in range(nk)] # as in default_kpath
     if write:
       fk = open("klist.in","w")
       fk.write(str(nk)+"\n") # number of kpoints

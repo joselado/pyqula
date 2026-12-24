@@ -88,7 +88,7 @@ state is ordered. First, the unit cell must be able to hold the order: a
 `geometry.chain()` has one site per cell and cannot have Néel order, while
 `bichain` and `honeycomb_lattice` have two sublattices. Second, $U$ must be
 larger than the critical value: on the honeycomb lattice at half filling
-$U=2$ gives a moment of 0.002, so no order, and $U=3$ gives 0.44. The cost of
+$U=2$ gives a moment of 0.004, so no order, and $U=3$ gives 0.44. The cost of
 `get_qdos_iets` grows with `nq`, with the number of energies and with the
 number of k-points, $n_k^2$ in two dimensions: the grid above takes about
 five minutes.
@@ -379,10 +379,12 @@ poles = h.get_rpa_kernel_poles(V=V,q=[0.5,0.,0.],energies=np.linspace(0.,2.,60),
 ```
 
 By default this is the charge channel, so `V` here is a density-density
-interaction, one entry per site. At $q=1/2$ the snippet gives three poles, at
-$0.011t$, $0.081t$ and $0.106t$. The lowest one, almost at zero frequency and
-with a small imaginary part (0.03), is the soft charge mode: the half-filled
-chain with this $V_1$ is close to a charge-density-wave instability.
+interaction, one entry per site. At $q=1/2$ the snippet gives one pole, at
+$0.08t$ and with an imaginary part of $0.16t$. This is the soft charge mode,
+strongly damped by the electron-hole pairs: the half-filled chain with this
+$V_1$ is close to a charge-density-wave instability. The energy of such a
+damped mode depends on `delta` and `nk`, so read the pole as a sign of the
+instability and not as the energy of a sharp excitation.
 
 ## Charge response and plasmons
 

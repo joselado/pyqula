@@ -101,6 +101,7 @@ from .. import algebra
 from ..chitk.chiAB import DEGENERATE_TOL
 from . import pairs as pairstk
 from .rotorspectrum import get_anderson_pairs
+from .thermal import trigamma
 
 # the 2 x 2 spin matrices (up, down) of the operators A and B of a component
 _SZ = np.array([[0.5, 0.0], [0.0, -0.5]], dtype=np.complex128)
@@ -164,22 +165,6 @@ def _bloch(h, ks):
 # the integrals of the Fermi function over two poles
 # ---------------------------------------------------------------------
 
-def _trigamma(x):
-    """psi'(x) for complex x with Re x >= 1/2: the recurrence up to
-    Re x >= 10 and the asymptotic series there"""
-    x = np.array(x, dtype=np.complex128)
-    out = np.zeros(x.shape, dtype=np.complex128)
-    for i in range(10):
-        small = x.real < 10.0
-        if not np.any(small): break
-        out = out + np.where(small, 1.0/x**2, 0.0)
-        x = np.where(small, x + 1.0, x)
-    y = 1.0/x
-    y2 = y*y
-    out += y + y2/2. + y*y2*(1./6. - y2*(1./30. - y2*(1./42. - y2/30.)))
-    return out
-
-
 def _J(z, upper, T):
     """int de f(e)/(e - z) up to a real constant, for z above the real
     axis (upper=True) or below it, a real z being taken just below"""
@@ -190,8 +175,8 @@ def _J(z, upper, T):
 
 def _dJ(z, upper, T):
     x = z/(2.*np.pi*T)
-    if upper: return -1j/(2.*np.pi*T)*_trigamma(0.5 - 1j*x)
-    return 1j/(2.*np.pi*T)*_trigamma(0.5 + 1j*x)
+    if upper: return -1j/(2.*np.pi*T)*trigamma(0.5 - 1j*x)
+    return 1j/(2.*np.pi*T)*trigamma(0.5 + 1j*x)
 
 
 def _two_poles(a, Ja, b, Jb, upper, T):

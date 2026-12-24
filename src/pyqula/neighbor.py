@@ -186,26 +186,16 @@ def parametric_hopping_spinful(r1,r2,fc,is_sparse=False):
     return m
 
 
-# this is a potential speed-up
-#
-#def generate_parametric_hopping(h,f=None,mgenerator=None,
-#             spinful_generator=False):
-#    """Generate a parametric hopping"""
-#    if f is not None and not spinful_generator:
-#        from .specialhopping import entry2matrix
-#        mgen = entry2matrix(f) # create an mgenerator
-#    return generate_parametric_hopping_old(h,f=None,mgenerator=mgen,
-#             spinful_generator=spinful_generator)
-#
-
-
-
 def generate_parametric_hopping(h,f=None,mgenerator=None,
              spinful_generator=False):
-    """ Adds a parametric hopping to the hamiltonian
-    based on an input function"""
+    """ Adds a parametric hopping to a finite hamiltonian based on an input
+    function. A periodic one is built by multicell.parametric_hopping_hamiltonian
+    on every cell within its range"""
+    if h.dimensionality!=0:
+      raise ValueError("generate_parametric_hopping is only for 0d "
+              "Hamiltonians; g.get_hamiltonian(tij=f) builds the "
+              "Hamiltonian of a periodic geometry")
     rs = h.geometry.r # positions
-    g = h.geometry # geometry
     has_spin = h.has_spin # check if it has spin
     is_sparse = h.is_sparse
     if mgenerator is None: # no matrix generator given on input
@@ -220,30 +210,7 @@ def generate_parametric_hopping(h,f=None,mgenerator=None,
         generator = parametric_hopping
       def mgenerator(r1,r2):
         return generator(r1,r2,f,is_sparse=is_sparse)
-    else:
-      if h.dimensionality==3:
-        raise NotImplementedError("a matrix generator is not supported for 3d "
-                "Hamiltonians, pass a hopping function f instead")
     h.intra = mgenerator(rs,rs)
-    if h.dimensionality == 0: pass
-    elif h.dimensionality == 1:
-      dr = g.a1
-      h.inter = mgenerator(rs,rs+dr)
-    elif h.dimensionality == 2:
-      h.tx = mgenerator(rs,rs+g.a1)
-      h.ty = mgenerator(rs,rs+g.a2)
-      h.txy = mgenerator(rs,rs+g.a1+g.a2)
-      h.txmy = mgenerator(rs,rs+g.a1-g.a2)
-    elif h.dimensionality == 3:
-      if spinful_generator:
-        raise NotImplementedError("a spinful hopping generator is not "
-                "implemented for 3d Hamiltonians")
-      h.is_multicell = True # multicell Hamiltonian
-      from . import multicell
-      multicell.parametric_hopping_hamiltonian(h,fc=f)
-    else:
-      raise ValueError("the parametric hopping needs a dimensionality between "
-              "0 and 3")
     # check that the sparse mde is set ok
     if is_sparse and not algebra.issparse(h.intra):
       h.is_sparse = False

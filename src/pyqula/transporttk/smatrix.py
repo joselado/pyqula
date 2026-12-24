@@ -29,14 +29,19 @@ def _max_abs(m):
     return np.max(np.abs(np.asarray(m)))
 
 
-def _near_lead_state(ht,selfl,selfr):
-    """Whether one of the lead selfenergies is that of a state of the lead
+def _lead_state_threshold(ht):
+    """The size above which a lead selfenergy is that of a state of the lead
     closer than delta_lead_state to the energy, see above. An object
     without lead hoppings (a LocalProbe) is not checked."""
     ts = [getattr(ht,name,None) for name in ("left_inter","right_inter")]
-    if any(t is None for t in ts): return False
-    t2 = max(_max_abs(t) for t in ts)**2
-    return max(_max_abs(selfl),_max_abs(selfr))*delta_lead_state > t2
+    if any(t is None for t in ts): return np.inf
+    return max(_max_abs(t) for t in ts)**2/delta_lead_state
+
+
+def _near_lead_state(ht,selfl,selfr):
+    """Whether one of the lead selfenergies is that of a state of the lead
+    too close to the energy, see _lead_state_threshold"""
+    return max(_max_abs(selfl),_max_abs(selfr)) > _lead_state_threshold(ht)
 
 
 def _lead_selfenergies(ht,energy,delta_lead,delta_max):
@@ -170,6 +175,135 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
       smatrix = np.matrix(np.block([[np.asarray(smatrix[i][j])
                     for j in range(2)] for i in range(2)]))
     return smatrix
+
+
+def _lead_selfenergies_batch(ht,energies,delta_lead,delta_max):
+    """_lead_selfenergies at many energies, from the batched decimation of
+    each lead: two arrays of matrices, and the broadening of each energy.
+    Only an energy that a lead does not resolve at delta_lead, or that is
+    too close to one of its states, goes through _lead_selfenergies, which
+    raises the broadening."""
+    (sl,sr) = [np.array(ht.get_selfenergy_batch(energies,lead=i,strict=False,
+                        delta=delta_lead,pristine=True)) for i in (0,1)]
+    ds = np.full(len(energies),delta_lead)
+    size = np.maximum(*[np.max(np.abs(m),axis=(1,2)) for m in (sl,sr)])
+    bad = np.isnan(size) # not solved
+    if delta_lead<min(delta_lead_state,delta_max): # or it can be raised
+        bad = bad | (size>_lead_state_threshold(ht))
+    for i in np.where(bad)[0]:
+        (sl[i],sr[i],ds[i]) = _lead_selfenergies(ht,energies[i],delta_lead,
+                                                 delta_max)
+    return sl,sr,ds
+
+
+def has_smatrix_batch(ht):
+    """Whether get_smatrix_batch takes this junction: a 1D one between two
+    leads given by their matrices, and not a LocalProbe, a 2D lead or a
+    model selfenergy"""
+    return (hasattr(ht,"left_intra") and ht.dimensionality==1 and
+            not getattr(ht,"integrated_lead",False) and
+            not ht.use_minimal_selfenergy)
+
+
+def get_smatrix_batch(ht,energies,delta=None):
+    """get_smatrix at many energies, as a list with one S-matrix per energy.
+    The selfenergies of the leads, the corners of the Green's function and
+    the square roots of the Gamma matrices are computed for all the
+    energies at once. The numbers are those of get_smatrix to roundoff,
+    for the junctions of has_smatrix_batch."""
+    if delta is None: delta = ht.delta
+    from ..algebra import todense
+    from ..keldyshtk.current import _dense_hlist
+    from ..algebratk.unitary import make_unitary
+    energies = np.asarray(energies,dtype=float)
+    dag = lambda m: np.conjugate(np.swapaxes(m,-1,-2))
+    (sl,sr,ds) = _lead_selfenergies_batch(ht,energies,
+                                          min(delta,delta_smatrix),delta)
+    # E - H - Sigma, block by block, with the energies as the first axis
+    h = enlarge_hlist(ht).central_intra if ht.block_diagonal else _dense_hlist(ht)
+    n = len(h)
+    m = [[None]*n for i in range(n)]
+    ez = energies + 1j*(delta + ht.extra_delta_central)
+    for i in range(n):
+        d = np.asarray(todense(h[i][i]))
+        m[i][i] = np.multiply.outer(ez,np.identity(d.shape[0])) - d
+        if i<n-1:
+            m[i][i+1] = -np.asarray(todense(h[i][i+1]))
+            m[i+1][i] = -np.asarray(todense(h[i+1][i]))
+    m[0][0] = m[0][0] - sl
+    m[-1][-1] = m[-1][-1] - sr
+    (g11,g12,g21,g22) = corner_blocks(m)
+    def sqrt_gamma(s):
+        gamma = 1j*(s-dag(s))
+        (w,v) = np.linalg.eigh((gamma+dag(gamma))/2.)
+        return (v*np.sqrt(np.clip(w,0.,None))[:,None,:])@dag(v)
+    (ql,qr) = (sqrt_gamma(sl),sqrt_gamma(sr))
+    n0 = ql.shape[-1] # dimension of the left lead
+    S = np.concatenate([
+          np.concatenate([1j*ql@g11@ql - np.identity(n0),1j*ql@g12@qr],axis=2),
+          np.concatenate([1j*qr@g21@ql,1j*qr@g22@qr - np.identity(qr.shape[-1])],
+                         axis=2)],axis=1)
+    # as in unitarize.check_and_fix, energy by energy
+    error = np.max(np.abs(S@dag(S)-np.identity(S.shape[-1])),axis=(1,2))
+    for i in np.where(error>100*ds)[0]: S[i] = make_unitary(S[i])
+    return [[[s[:n0,:n0],s[:n0,n0:]],[s[n0:,:n0],s[n0:,n0:]]] for s in S]
+
+
+def projected_transmission(ht,energy=0.0,delta=None,left_channel=None,
+                             right_channel=None):
+    """The transmission of a normal junction from some channels of the left
+    lead into some channels of the right one,
+
+        T = Tr[P_r t P_l t^dag], t = s[1][0],
+
+    with P_l and P_r projectors on the channels of each lead. None is all
+    the channels of that lead, and with both at None this is the total
+    transmission. The incoming and outgoing states of the S-matrix are
+    those of the unit cell of each lead, so a projector is a matrix of
+    that dimension, an Operator, or the name of an operator of the lead
+    Hamiltonian ("up", "dn"). It has to commute with the onsite and the
+    hopping matrix of its lead, so that an electron keeps its channel
+    along the lead, see _channel_projector."""
+    Pl = _channel_projector(ht,left_channel,lead=0)
+    Pr = _channel_projector(ht,right_channel,lead=1)
+    t = get_smatrix(ht,energy=energy,delta=delta)[1][0] # left to right
+    if Pl is not None: t = t@Pl
+    if Pr is not None: t = Pr@t
+    return np.sum(np.abs(t)**2)
+
+
+def _channel_projector(ht,channel,lead=0):
+    """The matrix of the projector `channel` on the channels of a lead (0
+    is the left one, 1 the right one), once it is checked: a Hermitian
+    projector of the dimension of the lead cell that commutes with the
+    matrices of the lead. None stays None."""
+    if channel is None: return None
+    from ..algebra import todense
+    side = ("left","right")[lead]
+    if not hasattr(ht,"left_intra") or (lead==1 and
+                                getattr(ht,"integrated_lead",False)):
+        raise NotImplementedError("the channels of a lead are those of a 1d "
+          "lead, and the "+side+" side of this junction is not one")
+    if isinstance(channel,str): # an operator of the lead Hamiltonian
+        channel = getattr(ht,("Hl","Hr")[lead]).get_operator(channel)
+    if hasattr(channel,"get_matrix"): channel = channel.get_matrix()
+    P = np.asarray(todense(channel),dtype=np.complex128)
+    ms = [np.asarray(todense(getattr(ht,side+name)))
+             for name in ("_intra","_inter")] # the matrices of the lead
+    if P.shape!=ms[0].shape:
+        raise ValueError("the projector on the channels of the "+side+" lead "
+          "has shape "+str(P.shape)+", and the unit cell of that lead has "
+          "dimension "+str(ms[0].shape[0]))
+    if _max_abs(P-dagger(P))>1e-6 or _max_abs(P@P-P)>1e-6:
+        raise ValueError("the channels of the "+side+" lead are selected by "
+          "a projector, a Hermitian matrix P with P@P = P, and the matrix "
+          "given is not one")
+    if max(_max_abs(P@m-m@P) for m in ms)>1e-6:
+        raise ValueError("the projector on the channels of the "+side+" lead "
+          "does not commute with the Hamiltonian of that lead, so the lead "
+          "mixes these channels with the others and their transmission is "
+          "not defined")
+    return P
 
 
 def get_central_gmatrix(ht,selfl=None,selfr=None,energy=0.0):

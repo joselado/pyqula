@@ -13,7 +13,7 @@ gfmode = "adaptive"
 
 
 class LocalProbe():
-    def __init__(self,h,lead=None,delta=1e-6,i=0,T=1.0,**kwargs):
+    def __init__(self,h,lead=None,delta=1e-6,i=0,T=1.0):
         h = h.get_dense() # dense Hamiltonian
         self.H = h.copy() # store Hamiltonian
         # Precompute the non-multicell form once, when valid (nearest-
@@ -51,6 +51,8 @@ class LocalProbe():
             from ..geometry import chain 
             lead = chain().get_hamiltonian(has_spin=False) # create a chain
         lead = make_compatible(lead,self.H) # make them compatible
+        from .layers import require_contact_lead
+        require_contact_lead(lead,"a local probe")
         lead = lead.get_no_multicell() # no multicell
         self.lead = lead.copy() # store
         self.get_eh_sector = self.lead.get_eh_sector # if it has electron-hole
@@ -457,17 +459,22 @@ def get_intra(H):
 
 
 
+def split_probe_keywords(kwargs):
+    """Split the keywords of a dI/dV call on a sample into those of the
+    probe and those of its didv. The site i and the lead only define the
+    probe, and the rest belong to didv; delta is read by both."""
+    probe = {k:kwargs[k] for k in ("lead","i","T","delta") if k in kwargs}
+    call = {k:v for (k,v) in kwargs.items() if k not in ("lead","i","T")}
+    return probe,call
+
+
 def Hamiltonian_didv(self,**kwargs):
    """Wrapper to compute the didv for a Hamiltonian"""
-   lp = LocalProbe(self,**kwargs) # create the object
-   return lp.didv(**kwargs)
+   probe,call = split_probe_keywords(kwargs)
+   return LocalProbe(self,**probe).didv(**call)
 
 
 def Hamiltonian_didv_curve(self,energies,**kwargs):
    """Wrapper to compute didv_curve for a Hamiltonian"""
-   lp = LocalProbe(self,**kwargs) # create the object
-   return lp.didv_curve(energies,**kwargs)
-
-
-
-
+   probe,call = split_probe_keywords(kwargs)
+   return LocalProbe(self,**probe).didv_curve(energies,**call)

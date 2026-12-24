@@ -11,7 +11,7 @@ density-density kernels, each built from the states rotated into its frame
 (bsetk.interaction.interaction_channels). Without the two rotated ones the
 acoustic magnon of a J1=3 Neel honeycomb sits at 1.89 instead of zero.
 
-Three things are checked here:
+Four things are checked here:
 
   - the whole TDHF spectrum, at every momentum of the mesh, against a
     brute-force reference that shares nothing with the kernel: the Casida
@@ -21,6 +21,8 @@ Three things are checked here:
     in-plane anisotropy, 6e-14 for SzSz;
   - the Goldstone mode, as ||M v|| on the rotation generator, on states
     whose moments point along a generic axis;
+  - the excitons of a mean field with exchange, whose kernel takes the
+    same three channels, against the same brute-force reference;
   - that what cannot be done honestly is refused with a reason: an Ising
     h.V with no recorded channels (a hand-built matrix, or one that lost
     them; SzSz, SxSx and SySy record theirs),
@@ -140,6 +142,28 @@ def test_the_isotropic_exchange_spectrum_matches_a_brute_force_reference():
     ising = _pyqula_tdhf(h, transverse=False, check_su2=False)
     assert np.max(np.abs(ising - _ring_tdhf(_ring_hamiltonian(h),
                   _ring_interaction(U=2.0, Jxyz=(1.5, 1.5, 1.5))))) > 0.1
+
+
+def test_the_excitons_of_a_mean_field_with_exchange_match_the_reference():
+    """The kernel of the excitons takes the three channels too. The state
+    has no spin symmetry left, U and J1 with a Rashba coupling and a
+    staggered field off every axis, so every spin entry of the rung is
+    there and the energies cannot be right by symmetry. The Ising part of
+    J1 alone, h.V given by hand, is off by 0.1 and more"""
+    h = _chain_cell().get_hamiltonian()
+    h.add_rashba(0.4)
+    h.add_exchange([[0.2, 0.3, 0.4], [-0.2, -0.3, -0.4]])
+    h = VJinteraction(h, U=2.0, J1=1.5, filling=0.5, mf="antiferro", nk=N,
+                      tol=1e-12, mix=0.3, maxiter=3000).hamiltonian
+    ref = _ring_tdhf(_ring_hamiltonian(h), _ring_interaction(U=2.0,
+                                                    Jxyz=(1.5, 1.5, 1.5)))
+
+    def excitons(**kw):
+        return np.sort(np.concatenate([h.get_exciton_energies(
+            nk=N, Q=[iq/N, 0., 0.], **kw) for iq in range(N)]).real)
+    assert np.max(np.abs(excitons() - ref)) < 1e-7
+    ising = {d: 2.*np.array(m) for d, m in h.V.items()}
+    assert np.max(np.abs(excitons(V=ising) - ref)) > 0.1
 
 
 def _ring_pair_interaction(U, Jr):

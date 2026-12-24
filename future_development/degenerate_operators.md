@@ -64,7 +64,8 @@ trace, so it is skipped there).
   loss on the two sublattices both give sx=+-1.
 - Not applied: `spectrum.ev` per state, which nothing reads state by state.
 - The sparse branch of `topologytk.green.berry_operator` builds B(k,e) without a matrix, out of
-  inverse Green's functions, so its adjoint, and its Hermitian part, are not available. A value
+  solves with the Green's function. Since 24 December 2026 it applies the adjoint with the same
+  factorization (`berry_green_apply_sparse`), so its Hermitian part is available. A value
   of a state does not need it, since Re<w|B|w> is <w|(B+B^dagger)/2|w>, and the projection on a
   level takes the Hermitian part of the d x d matrix. Only the local weights of the LDOS,
   Re[conj(w_a) (B w)_a] on each orbital a, see the non-Hermitian part.

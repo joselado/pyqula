@@ -64,21 +64,26 @@ def _diagonalize(op,V,k,e):
     return V@U, split(w,1e-8*max(1.,float(np.max(np.abs(w)))))
 
 
-def _ipr_sum(W):
-    return float(np.sum(np.abs(W)**4))
+def site_density(W,nc=1):
+    """The density on the sites of the state W, or of every column of W, whose
+    nc components of each site are contiguous"""
+    d = np.abs(np.asarray(W))**2
+    return d.reshape((-1,nc)+d.shape[1:]).sum(axis=1)
 
 
-def localize(V,maxit=500,tol=1e-12,rtol=1e-10):
+def localize(V,nc=1,maxit=500,tol=1e-12,rtol=1e-10):
     """The maximally localized basis of the level spanned by the
     orthonormal columns of V: the rotation W = V U, with U unitary, that
-    maximizes the summed IPR, sum_n sum_i |W_in|^4. This is the
-    Pipek-Mezey criterion with one population per component.
+    maximizes the summed IPR, sum_n sum_i rho_in^2, with rho_in the density of
+    state n on site i, the sum over its nc components (site_density). This is
+    the Pipek-Mezey criterion with one population per site.
 
     The ascent starts from the eigenbasis of P D P, with P = V V^dagger and
     D a fixed diagonal of generic weights, so the start, and the result,
     depend only on P and not on the basis V. Every step rotates the
     columns by exp(mu X), X the anti-Hermitian part of W^dagger G with
-    G_in = 2|W_in|^2 W_in, the steepest ascent on U(d), and mu is halved
+    G = 2 rho W, the density being the one of the site of each component, the
+    steepest ascent on U(d), and mu is halved
     until the sum grows. On a 6-fold level of a honeycomb flake eight
     random starts reached the same maximum."""
     V = np.asarray(V)
@@ -87,17 +92,17 @@ def localize(V,maxit=500,tol=1e-12,rtol=1e-10):
     D = 2. + np.cos(1.234567*np.arange(N)) # fixed, generic weights
     _,U = np.linalg.eigh(V.conj().T@(D[:,None]*V))
     W = (V@U).astype(np.complex128)
-    F = _ipr_sum(W)
+    F = np.sum(site_density(W,nc)**2)
     mu = 1.
     for it in range(maxit):
-        G = 2.*np.abs(W)**2*W
+        G = 2.*np.repeat(site_density(W,nc),nc,axis=0)*W
         A = W.conj().T@G
         X = (A - A.conj().T)/2. # the gradient on U(d)
         g2 = float(np.sum(np.abs(X)**2))
         if g2<tol*tol: break # a maximum
         while True: # the step: halve it until the sum grows
             Wn = W@expm(mu*X)
-            Fn = _ipr_sum(Wn)
+            Fn = np.sum(site_density(Wn,nc)**2)
             if Fn>=F + 1e-4*mu*g2 or mu<1e-12: break
             mu /= 2.
         if Fn<=F: break # no step gains any more

@@ -29,8 +29,8 @@ no, one and three barrier cells (after 8). The central.py island gives
 exponents are twice those of a single contact (3.99 and 1.95 at T=0.01).
 A junction whose pairing sits in
 a function set on the object raises `NotImplementedError` on its normal
-branch: the `get_selfenergy` of the 1D-to-2D build, so its `get_kappa` now
-raises, and the `H.get_gf` of a `LocalProbe` used directly (a
+branch: the `get_selfenergy` of the 1D-to-2D build, whose `get_kappa` raised
+until 24 December 2026 (it works since then, `bug_audit_15.md`), and the `H.get_gf` of a `LocalProbe` used directly (a
 `DualLocalProbe` is how `Embedding.get_kappa` gives the normal one).
 `Heterostructure.copy()` of a 2D junction kept a generator
 (`transporttk/builder.py`, `create_generator`) that read the coupling of

@@ -4,7 +4,7 @@ from .increase_hilbert import get_spinless2full,get_spinful2full
 import numpy as np
 from . import checkclass
 from . import geometry
-from .check import require_spin
+from .check import require_hermitian_term,require_spin
 
 def float2array(z):
     if checkclass.is_iterable(z): return z # iterable, input is an array
@@ -48,6 +48,7 @@ def add_zeeman(h,zeeman=[0.0,0.0,0.0]):
   r = h.geometry.r  # z position
   JJ = [evaluate_J(zeeman,r[i],i) for i in range(no)] # exchange per site
   bzee = exchange_matrix(JJ) # create matrix
+  require_hermitian_term(h,bzee,"the Zeeman field")
   h.intra = h.intra + h.spinful2full(bzee) # Add matrix 
 
 
@@ -79,6 +80,7 @@ def add_antiferromagnetism(h,m):
     # the field of each atom, staggered with its sublattice
     mi = [np.array(float2array(mass[i]))*sublattice[i] for i in range(natoms)]
     out = exchange_matrix(mi) # turn into a matrix
+    require_hermitian_term(h,out,"the antiferromagnetism")
     h.intra = h.intra + h.spinful2full(out) # Add matrix 
   else: require_spin(h,"antiferromagnetism")
 
@@ -108,6 +110,7 @@ def add_magnetism(h,m):
               "a callable of the position, and not a "+str(type(m)))
     mi = [float2array(mass[i]) for i in range(natoms)] # field per atom
     out = exchange_matrix(mi) # turn into a matrix
+    require_hermitian_term(h,out,"the exchange field")
     h.intra = h.intra + h.spinful2full(out) # Add matrix 
   else: require_spin(h,"an exchange field")
 
@@ -144,13 +147,13 @@ def add_frustrated_antiferromagnetism(h,m):
 
 
 def compute_magnetization(h,**kwargs):
-  """Return the magnetization of the system"""
+  """Return the three components of the spin S = sigma/2 of every site"""
   require_spin(h,"the magnetization")
-  if h.has_eh:
-    raise NotImplementedError("the magnetization is not implemented for "
-            "Hamiltonians with the electron-hole (Nambu) degree of freedom")
   from .densitymatrix import full_dm
   dm = full_dm(h,**kwargs) # compute density matrix
+  if h.has_eh: # the electron sector counts every electron once
+    from .superconductivity import get_eh_sector
+    dm = get_eh_sector(dm,i=0,j=0)
   n = dm.shape[0]//2 # number of orbitals
   mz = np.array([dm[2*i,2*i] - dm[2*i+1,2*i+1] for i in range(n)]).real/2.
   mx = np.array([dm[2*i,2*i+1].real for i in range(n)])

@@ -345,7 +345,7 @@ def _build_static_system(ht, nmax):
     Nambu grading operator, and the two chains' (block,sideband) site
     lists. `ht` must already be _prepare_bias_target-ed/_check_supported-ed
     (JaxKeldyshCurrent does this before calling here)."""
-    from .current import _prepare_system, _is_localprobe
+    from .current import _prepare_system, _charge_operator
     hlist, proje, projh, dim = _prepare_system(ht)
     if len(hlist) != 2:
         # This reformulation is built on the two-chain decomposition of the
@@ -362,8 +362,7 @@ def _build_static_system(ht, nmax):
     ve = proje @ v0
     vhd = algebra.dagger(projh @ v0)
     hii = [algebra.todense(hlist[0][0]), algebra.todense(hlist[1][1])]
-    lead0 = ht.lead if _is_localprobe(ht) else ht.Hl
-    tauz = algebra.todense(lead0.get_operator("tauz").get_matrix())
+    tauz = _charge_operator(ht)
     return dict(hii=[jnp.array(h, dtype=jnp.complex128) for h in hii],
                 ve=jnp.array(ve, dtype=jnp.complex128),
                 vhd=jnp.array(vhd, dtype=jnp.complex128),

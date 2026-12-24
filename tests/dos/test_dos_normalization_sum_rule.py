@@ -107,3 +107,25 @@ def test_ewindow_green_branch_runs_and_matches_the_diagonalization_one(
                                use_green=False, nk=60)
         yg, yd = np.array(yg), np.array(yd)
         assert np.linalg.norm(yg - yd)/np.linalg.norm(yd) < 0.1
+
+
+def test_adaptive_dos_of_a_sparse_supercell():
+    """A supercell comes out sparse. Its DOS weighted by sz, on a chain with
+    Rashba spin-orbit coupling and a tilted exchange field, is three times
+    the one of the primitive cell, the resolvent summed here with numpy"""
+    h = geometry.chain().get_hamiltonian()
+    h.add_rashba(0.4)
+    h.add_exchange([0.1, 0.2, 0.3])
+    (delta, energies) = (0.1, np.array([-1.7, -0.4, 0.5, 1.9]))
+    ref = np.zeros(len(energies))
+    for k in np.arange(400)/400.:
+        m = np.array(h.get_hk_gen()([k, 0., 0.]))
+        for (i, e) in enumerate(energies):
+            g = np.linalg.inv((e+1j*delta)*np.identity(2)-m)
+            ref[i] -= (g[0, 0]-g[1, 1]).imag/np.pi/400
+    hs = h.get_supercell(3)
+    assert hs.is_sparse
+    d = hs.get_dos(energies=energies, delta=delta, mode="adaptive",
+                   operator="sz", write=False)[1]
+    assert np.max(np.abs(ref)) > 1e-2
+    assert np.allclose(d, 3.*ref, atol=1e-5)

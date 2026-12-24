@@ -70,3 +70,31 @@ def test_split_invariants_refuse_a_metal_between_the_mesh_points(
             h.get_mirror_chern(nk=nk)
         with pytest.raises(ValueError, match="between the points of the"):
             h.get_spin_chern(nk=nk)
+
+
+@pytest.mark.parametrize("rashba,exchange,nk", [
+    (0.5, 0.6, 20),  # one eigenvalue changes sign over the mesh
+    (0.3, 0.1, 10),  # it changes sign between the points of the mesh
+])
+def test_spin_chern_refuses_a_spin_gap_that_closes(rashba, exchange, nk):
+    """With Rashba and exchange the two occupied bands of the honeycomb
+    lattice have one state of positive P s_z P in most of the zone and none
+    in the rest, checked here by diagonalizing P s_z P by hand. The
+    crystal is an insulator and its Chern number is an integer, but the two
+    spin halves are not separated, so the spin Chern number is refused"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_rashba(rashba)
+    h.add_exchange([0., 0., exchange])
+    hk = h.get_hk_gen()
+    sz = np.diag([1., -1., 1., -1.]) # the order of the basis is site, spin
+    npos = set()
+    for x in np.arange(40)/40.:
+        for y in np.arange(40)/40.:
+            es, vs = np.linalg.eigh(np.array(hk([x, y, 0.])))
+            w = vs[:, es < 0.]
+            assert w.shape[1] == 2 # an insulator
+            ls = np.linalg.eigvalsh(np.conjugate(w).T@sz@w)
+            npos.add(int(np.sum(ls > 0.)))
+    assert npos == {0, 1}
+    with pytest.raises(ValueError, match="cannot be split"):
+        h.get_spin_chern(nk=nk, write=False)

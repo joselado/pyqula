@@ -120,7 +120,7 @@ from .. import parallel
 from .. import gpu
 from .. import keywords
 from ..check import require_hermitian
-from .interaction import (exciton_interaction,interaction_at_q,qkey,
+from .interaction import (single_frame_interaction,interaction_at_q,qkey,
         bloch_phases,regular_mesh)
 from .pairbasis import select_bands
 
@@ -599,7 +599,8 @@ def screened_interaction(h,V=None,nk=10,screening="rpa",exclude=None,
     elif exclude is None:
         raise ValueError("screening='crpa' needs the band window to "
             "exclude from the polarization, as exclude=(vbands,cbands)")
-    v = exciton_interaction(h,V=V) # bare interaction, real-space dictionary
+    v = single_frame_interaction(h,V=V,what="the screening of the "
+            "excitons") # bare interaction, real-space dictionary
     qs,chi0 = static_polarizability(h,nk=nk,exclude=exclude,
             kpoints=kpoints,ek=ek,ck=ck,chi_prec=chi_prec)
     norb = chi0.shape[1]
@@ -655,8 +656,7 @@ def _nkmesh(dim,nk):
     lays them out: nk (or nk[i]) along the periodic directions, 1 along
     the rest. get_dict needs it to know how many lattice vectors the
     tabulated W(q) determines."""
-    from ..checkclass import number2array
+    from ..kpointstk.kmesh import nk_per_direction
     out = np.ones(3,dtype=np.int64)
-    nka = number2array(nk)
-    for i in range(dim): out[i] = int(nka[i])
+    out[:dim] = nk_per_direction(nk,dim)
     return out

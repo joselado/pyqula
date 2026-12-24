@@ -31,55 +31,39 @@ not combined with ``h.has_eh``, ``symmetries=`` or
 
 Superconducting (Nambu/BdG, ``h.has_eh=True``) Hamiltonians are also
 supported, with electron-hole (particle-hole) symmetry *enforced* on the
-result -- see ``_particle_hole_operator``/``_enforce_particle_hole_symmetry``
-below. This is a pyqula-side, post-hoc symmetrization of the reconstructed
-Bloch Hamiltonian, *not* routed through wannierpy's own built-in symmetry
-enforcement (``lsitesymmetry``/``.dmn``, ``_engine/sitesym.py``): that
-engine (R. Sakuma, PRB 87, 235109 (2013)) only ever combines eigenvectors
-via unitary representation matrices ``D(R,k)`` -- no conjugation appears
-anywhere in its formulas -- so it can represent point-group symmetries but
-not an antiunitary one like particle-hole conjugation (``C = tau_x sigma_y
-K``, which maps k -> -k *and* conjugates). Routing electron-hole symmetry
-through that engine would need extending it with real antiunitary support
-(a conjugation flag threaded through ``symmetrize_ukirr``/
-``symmetrize_u_matrix``/etc. in the vendored ``sitesym.py``) -- a
-substantial change to third-party code, left for a future iteration; the
-post-hoc approach here is exact and self-contained in the meantime.
+result, for the full band manifold and for any group of bands that holds
+both partners of every pair and is separated from the other bands. The
+symmetry holds when the gauge is electron-hole *covariant*: the operator
+that the Wannier functions carry, ``C_wan(k) = W(k)^dagger @
+particle_hole_operator @ conj(W(-k))``, is the same matrix at every mesh
+k. The default trial vectors are pairs of orbitals, each one with its
+electron-hole partner (:func:`_default_nambu_trial_vectors`), and a gauge
+that starts from them is covariant. The plain minimization can leave the
+covariant gauges, since roundoff grows along it. When it ends outside them,
+it is finished from the closest covariant gauge with the gradient of the
+spread projected onto its covariant part (:func:`_wannierize_one_group`,
+:func:`_particle_hole_gradient_projector`, handed to the engine as
+``project_gradient``). wannierpy's own symmetry-adapted mode
+(``lsitesymmetry``/``.dmn``, ``_engine/sitesym.py``; R. Sakuma, PRB 87,
+235109 (2013)) is not used for this, since it combines eigenvectors with
+unitary matrices ``D(R,k)`` only, and the electron-hole conjugation ``C =
+tau_x sigma_y K`` is antiunitary. At the end the operator is computed from
+the converged gauge and checked
+(:func:`_wannier_particle_hole_operator_from_gauge`), and
+:func:`_enforce_particle_hole_symmetry` removes what roundoff left.
 
 Point-group symmetries (``symmetries=`` argument, see
 ``symmetrytk/pointgroup.py`` and ``_resolve_symmetries``/
-``_enforce_point_group_symmetry`` below) are handled the same post-hoc
-way, but the underlying algebra works out very differently since a
-point-group operation is unitary, not antiunitary like electron-hole
-conjugation: once the selected bands are validated as a genuine union of
-symmetry-related multiplets, the reconstructed Hamiltonian's spectral
-symmetry turns out to already be automatic for *any* CG gauge -- see
-``_enforce_point_group_symmetry``'s docstring for the derivation. So
-``symmetries=`` is mainly a validation gate plus numerical cleanup, not a
-correction like the electron-hole case below; it also does not make the
-Wannier functions/centres themselves symmetric (that needs CG-internal
+``_enforce_point_group_symmetry`` below) are enforced on the result, after
+the minimization. A point-group operation is unitary, not antiunitary like
+the electron-hole conjugation, and this makes it simpler: once the selected
+bands are validated as a genuine union of symmetry-related multiplets, the
+reconstructed Hamiltonian's spectral symmetry is automatic for *any* CG
+gauge -- see ``_enforce_point_group_symmetry``'s docstring for the
+derivation. So ``symmetries=`` is mainly a validation gate plus numerical
+cleanup; it also does not make the Wannier functions/centres themselves symmetric (that needs CG-internal
 constraints, i.e. routing through ``sitesym.py`` for real, not attempted
 here).
-
-That post-hoc approach only works when the CG's converged gauge happens
-to be electron-hole *covariant* -- i.e. the operator it actually induces,
-``C_wan(k) = W(k)^dagger @ particle_hole_operator @ conj(W(-k))``, is the
-*same* matrix at every mesh k (not merely unitary at each k individually;
-see :func:`_wannier_particle_hole_operator_from_gauge`'s docstring for the
-distinction and why both are checked). Nothing about the unconstrained
-CG minimization pushes it toward such a gauge, so this holds reliably
-only for the full band manifold seeded with identity trial vectors (the
-default here -- confirmed empirically: the full manifold's true optimum
-is a near-atomic, close-to-identity gauge that inherits covariance from
-the original, manifestly covariant orbital basis). Partial (non-full)
-band selections generally do *not* converge to a covariant gauge even
-with electron-hole-paired trial vectors and full CG convergence
-(confirmed on multiple models) -- ``get_wannier_hamiltonian`` detects
-this and raises rather than silently returning a Hamiltonian with a
-badly wrong spectrum (which is what happened before this check existed).
-Making partial BdG selections reliably work would need the same
-antiunitary-aware CG extension mentioned above, not just a better trial
-vector.
 
 Gauge note: pyqula's own ``get_hk_gen()`` uses the "periodic gauge" --
 Bloch phases enter only via integer lattice-vector directions
@@ -100,30 +84,33 @@ are interpreted; the Hamiltonian reconstruction below (``H_W(k) =
 U(k)^dagger @ diag(eigenvalues) @ U(k)``, Fourier-transformed with
 pyqula's own bare convention) is self-consistent regardless, since U(k)
 only ever acts within the abstract num_wann-dimensional band manifold,
-never referencing the orbital basis again.
+never referencing the orbital basis again. The trial projections are
+overlaps of the Bloch states with orbitals of the home cell, so they are
+taken with the bare eigenvectors, see ``_build_overlaps``.
 """
 import itertools
+import warnings
 
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 from . import wannierpy
+from .wannierpy._engine.wannierise import wann_omega
+from ..kpointstk.kmesh import nk_per_direction
 from ..symmetrytk import pointgroup
+
+# largest variation over the mesh of the electron-hole operator of a gauge that
+# counts as electron-hole covariant
+_COVARIANCE_ATOL = 1e-3
 
 
 def _mp_grid(h, nk):
-    """(3,) int32 array: ``nk`` sample points along each of ``h``'s
-    periodic directions, a single (Gamma) point along the rest."""
-    if np.isscalar(nk):
-        nk = [int(nk)] * h.dimensionality
-    else:
-        nk = list(nk)
-    if len(nk) != h.dimensionality:
-        raise ValueError(f"nk has {len(nk)} entries, expected {h.dimensionality} "
-                          f"(h.dimensionality)")
-    grid = [1, 1, 1]
-    for i, n in enumerate(nk):
-        grid[i] = int(n)
-    return np.array(grid, dtype=np.int32)
+    """(3,) int32 array: ``nk`` sample points (one number, or one
+    per direction) along each of ``h``'s periodic directions, a single
+    (Gamma) point along the rest."""
+    grid = np.ones(3, dtype=np.int32)
+    grid[:h.dimensionality] = nk_per_direction(nk, h.dimensionality)
+    return grid
 
 
 def _monkhorst_pack(mp_grid):
@@ -279,55 +266,60 @@ def _validate_eh_band_indices(band_indices, num_orbitals):
             f"symmetry (pick a band, pick its exact partner too); got {band_indices}")
 
 
-def _wannier_particle_hole_permutation(band_indices, num_orbitals):
-    """(num_wann,num_wann) permutation matrix mapping each selected
-    band's local (Wannier-basis) index to its electron-hole partner's --
-    the induced action of :func:`_particle_hole_operator` restricted to
-    a ``band_indices`` selection already validated as pairing-closed by
-    :func:`_default_or_validated_eh_band_indices`.
-
-    Only used to seed :func:`_default_eh_trial_vectors` for partial (non-
-    full-manifold) selections -- it is *not* generally the operator
-    actually induced on the CG-converged Wannier gauge (that assumption
-    is what :func:`_wannier_particle_hole_operator_from_gauge` replaced,
-    see its docstring), only a reasonable index-based guess to start the
-    CG from."""
-    index_of = {n: i for i, n in enumerate(band_indices)}
-    num_wann = len(band_indices)
-    perm = np.zeros((num_wann, num_wann), dtype=complex)
-    for i, n in enumerate(band_indices):
-        j = index_of[num_orbitals - 1 - n]
-        perm[j, i] = 1.0
-    return perm
+def _unitary_polar_factor(m):
+    """Closest unitary (or isometry) to each matrix of ``m``, an array
+    (...,rows,columns) with at least as many rows as columns."""
+    u, _, vh = np.linalg.svd(m, full_matrices=False)
+    return u @ vh
 
 
-def _default_eh_trial_vectors(num_orbitals, particle_hole_perm, particle_hole_operator):
-    """Default (num_orbitals,num_wann) trial projection matrix for a
-    Nambu/BdG Hamiltonian, with columns closed under electron-hole
-    pairing (``trial_vectors[:,j] = particle_hole_operator @
-    conj(trial_vectors[:,i])`` whenever ``particle_hole_perm[j,i]==1``)
-    instead of the spinless/spinful default's SCDM orbitals
-    (:func:`_default_trial_vectors`), which know nothing of the pairing.
-    Seeding the CG minimization with an already electron-hole-
-    symmetric projection makes its (otherwise symmetry-unaware) converged
-    gauge land closer to satisfying the pairing itself, which reduces how
-    much :func:`_enforce_particle_hole_symmetry`'s post-hoc correction has
-    to perturb the result away from the original selected-band spectrum."""
-    num_wann = particle_hole_perm.shape[0]
-    partner = np.argmax(np.abs(particle_hole_perm), axis=0)
-    trial_vectors = np.zeros((num_orbitals, num_wann), dtype=complex)
-    assigned = np.zeros(num_wann, dtype=bool)
-    seed_orbital = 0
-    for i in range(num_wann):
-        if assigned[i]:
-            continue
-        j = int(partner[i])
-        trial_vectors[seed_orbital, i] = 1.0
-        trial_vectors[:, j] = particle_hole_operator @ trial_vectors[:, i].conj()
-        assigned[i] = True
-        assigned[j] = True
-        seed_orbital += 1
-    return trial_vectors
+def _trial_particle_hole_operator(trial_vectors, particle_hole_operator, atol=1e-8):
+    """Unitary ``p`` with ``C conj(T) = T p`` for the trial vectors T (C is
+    :func:`_particle_hole_operator`), or None if they do not close under the
+    electron-hole conjugation.
+
+    For a band group that contains both partners of every pair, the projector
+    on the group satisfies ``P(k) = C conj(P(-k)) C^-1``, and then the starting
+    gauge ``W(k) = P(k) T (T^dagger P(k) T)^(-1/2)`` is covariant,
+    ``C conj(W(-k)) = W(k) p`` with the same p at every k."""
+    image = particle_hole_operator @ trial_vectors.conj()
+    p = np.linalg.pinv(trial_vectors) @ image
+    if (np.allclose(trial_vectors @ p, image, atol=atol)
+            and np.allclose(p.conj().T @ p, np.eye(p.shape[0]), atol=atol)):
+        return p
+    return None
+
+
+def _particle_hole_gradient_projector(p, kpt_latt):
+    """Function that projects the gradient of the spread, an array
+    (num_wann,num_wann,num_kpts), onto the electron-hole covariant one.
+
+    In a covariant gauge ``C conj(W(-k)) = W(k) p`` with the same matrix p at
+    every k. A step ``W(k) -> W(k) exp(X(k))`` keeps this property when
+    ``X(k) = p conj(X(-k)) p^dagger``. The exact gradient has this symmetry in
+    a covariant gauge, since the spread is invariant under the conjugation, but
+    its roundoff does not, and it can grow by orders of magnitude along the
+    minimization. With the projected gradient the operator stays equal to p."""
+    neg_idx = _negative_k_index(kpt_latt)
+    def project(gradient):
+        mirrored = np.einsum("ij,jlk,ml->imk", p, gradient[:, :, neg_idx].conj(), p.conj())
+        return 0.5 * (gradient + mirrored)
+    return project
+
+
+def _closest_covariant_gauge(W_k_mesh, kpt_latt, particle_hole_operator):
+    """The electron-hole covariant gauge closest to ``W_k_mesh``, and its
+    operator p, ``C conj(W(-k)) = W(k) p``.
+
+    p is the unitary closest to the average over the mesh of the operators
+    ``C_wan(k)`` that the gauge carries, and the new gauge is the unitary part
+    of ``W(k) + C conj(W(-k)) p^dagger``. The two terms go into each other
+    under the conjugation, since ``C conj(C) = 1`` and p is symmetric."""
+    p = _unitary_polar_factor(np.mean(
+        _induced_particle_hole_operators(W_k_mesh, kpt_latt, particle_hole_operator), axis=2))
+    W = np.moveaxis(W_k_mesh, 2, 0) # (num_kpts,num_orbitals,num_wann)
+    mirrored = particle_hole_operator @ W[_negative_k_index(kpt_latt)].conj() @ p.conj().T
+    return np.moveaxis(_unitary_polar_factor(W + mirrored), 0, 2), p
 
 
 def _default_trial_vectors(hamiltonian_k, kpt_latt, band_indices, num_orbitals, num_wann):
@@ -343,11 +335,13 @@ def _default_trial_vectors(hamiltonian_k, kpt_latt, band_indices, num_orbitals, 
     Projecting the bands on a picked orbital, A(k) = C(k)^dagger e_i, is
     the column P(k)e_i of the band projector that SCDM-k orthonormalizes
     into a localized function, and the spread minimization starts from
-    there. This replaces a fresh random draw, which stopped the
-    minimization in a local minimum in about one call out of four for the
-    gapped honeycomb valence band: a total spread of 2.5 instead of 0.32,
-    centred away from the site with the lower onsite energy, where the band
-    lives and which SCDM picks."""
+    there. A random start stops in a local minimum in about one call out of
+    four for the gapped honeycomb valence band: a total spread of 2.5
+    instead of 0.32, centred away from the site with the lower onsite
+    energy, where the band lives and which SCDM picks.
+
+    A Nambu Hamiltonian starts from electron-hole pairs of orbitals instead,
+    see :func:`_default_nambu_trial_vectors`."""
     no_window = dict.fromkeys(("dis_win_min", "dis_win_max", "dis_froz_min", "dis_froz_max"))
     picked = _default_disentanglement_trial_vectors(
         hamiltonian_k, kpt_latt, band_indices, num_orbitals, num_wann, no_window)
@@ -355,6 +349,51 @@ def _default_trial_vectors(hamiltonian_k, kpt_latt, band_indices, num_orbitals, 
     trial_vectors = np.zeros((num_orbitals, num_wann), dtype=complex)
     for j, i in enumerate(orbitals):
         trial_vectors[i, j] = 1.0
+    return trial_vectors
+
+
+def _default_nambu_trial_vectors(projections, M_matrix, kmesh, particle_hole_operator,
+                                 tie_tol=1e-8, singular_tol=1e-6):
+    """Default (num_orbitals,num_wann) trial projection matrix of a Nambu
+    Hamiltonian: pairs of its orbitals, each one with its electron-hole
+    partner, so that the trial vectors close under the conjugation (see
+    :func:`_trial_particle_hole_operator`). The identity for a full band
+    manifold.
+
+    The pairs are picked one by one. The next pair is the one that, together
+    with the pairs already picked, gives the starting functions with the
+    smallest spread. A set whose projections on the selected bands are linearly
+    dependent at a k-point is left out, since the starting gauge is arbitrary
+    there. If they are close to it somewhere between the mesh points, the
+    starting gauge changes fast and its spread is large, so such a set is not
+    picked either. The first pair wins a tie.
+
+    ``projections`` (num_wann,num_orbitals,num_kpts) are the overlaps of the
+    selected bands with all the orbitals, ``M_matrix`` the overlaps of
+    neighbouring k-points and ``kmesh`` the b-vectors of the engine."""
+    num_wann, num_orbitals, num_kpts = projections.shape
+    if num_wann == num_orbitals:
+        return np.eye(num_orbitals, dtype=complex)
+    a = np.moveaxis(projections, 2, 0) # (num_kpts,num_wann,num_orbitals)
+    m = np.moveaxis(M_matrix, (2, 3), (0, 1)) # (nntot,num_kpts,num_wann,num_wann)
+    neighbours = kmesh.nnlist.T - 1 # (nntot,num_kpts)
+    def starting_spread(orbitals):
+        u, s, vh = np.linalg.svd(a[:, :, orbitals], full_matrices=False)
+        if np.min(s) < singular_tol:
+            return np.inf
+        gauge = u @ vh
+        overlaps = np.swapaxes(gauge.conj(), 1, 2) @ m @ gauge[neighbours]
+        return wann_omega(1.0, 0.0, np.moveaxis(overlaps, (0, 1), (2, 3)),
+                          kmesh.bk, kmesh.wb, None).om_tot
+    partner = np.argmax(np.abs(particle_hole_operator), axis=0)
+    pairs = [[i, int(partner[i])] for i in range(num_orbitals) if i < partner[i]]
+    chosen = []
+    for _ in range(num_wann // 2):
+        spreads = np.array([starting_spread(chosen + pair) for pair in pairs])
+        first = int(np.nonzero(spreads <= np.min(spreads) * (1.0 + tie_tol))[0][0])
+        chosen += pairs.pop(first)
+    trial_vectors = np.zeros((num_orbitals, num_wann), dtype=complex)
+    trial_vectors[sorted(chosen), np.arange(num_wann)] = 1.0
     return trial_vectors
 
 
@@ -382,11 +421,7 @@ def _default_disentanglement_trial_vectors(hamiltonian_k, kpt_latt, band_indices
     ``num_orbitals`` wide instead of one row per state), and an orbital
     within a relative ``tie_tol`` of the largest remaining weight counts as
     tied, the lowest index winning, so that symmetry-equivalent orbitals
-    (the two sublattices of graphene) do not get picked by rounding noise.
-
-    This replaces a fresh random draw, which seeded the Omega_I
-    minimization in a different local minimum on every call, so that two
-    identical calls returned different spreads and different bands."""
+    (the two sublattices of graphene) do not get picked by rounding noise."""
     eigvals, eigvecs = [], []
     for k in kpt_latt.T:
         e, v = np.linalg.eigh(hamiltonian_k(k))
@@ -476,78 +511,71 @@ def _negative_k_index(kpt_latt, atol=1e-8):
                   "needed to enforce electron-hole symmetry")
 
 
-def _wannier_particle_hole_operator_from_gauge(W_k_mesh, kpt_latt, particle_hole_operator,
-                                                unitarity_atol=1e-4, constancy_atol=1e-3):
+def _induced_particle_hole_operators(W_k_mesh, kpt_latt, particle_hole_operator):
+    """(num_wann,num_wann,num_kpts) array of the electron-hole operators
+    ``C_wan(k) = W(k)^dagger @ particle_hole_operator @ conj(W(-k))`` that a
+    gauge ``W_k_mesh`` carries."""
+    return np.einsum("ink,ij,jmk->nmk", W_k_mesh.conj(), particle_hole_operator,
+                     W_k_mesh[:, :, _negative_k_index(kpt_latt)].conj(), optimize=True)
+
+
+def _particle_hole_variation(C_wan_all):
+    """Largest change over the mesh of the operators of
+    :func:`_induced_particle_hole_operators`, zero in a covariant gauge."""
+    return np.max(np.abs(C_wan_all - C_wan_all[:, :, :1]))
+
+
+def _check_closed_under_particle_hole(C_bare, kpt_latt, particle_hole_operator, atol=1e-4):
+    """Raise unless the selected bands, the columns of ``C_bare``, are closed
+    under the electron-hole conjugation at every mesh k-point.
+
+    They are when the operator that they carry
+    (:func:`_induced_particle_hole_operators`) is unitary, which does not depend
+    on the gauge. It is not unitary when the band selection slices *through* a
+    degenerate multiplet (picking some, not all, of it), since eigh's choice of
+    basis within that multiplet is arbitrary."""
+    operators = np.moveaxis(
+        _induced_particle_hole_operators(C_bare, kpt_latt, particle_hole_operator), 2, 0)
+    deviation = np.max(np.abs(np.swapaxes(operators.conj(), 1, 2) @ operators
+                              - np.eye(C_bare.shape[1])), axis=(1, 2))
+    if np.max(deviation) > atol:
+        k = int(np.argmax(deviation))
+        raise ValueError(
+            "get_wannier_hamiltonian: the selected band group's induced "
+            f"electron-hole operator is not unitary at k={kpt_latt[:, k]} (deviation "
+            f"{deviation[k]:.3g}), so exact particle-hole symmetry cannot be enforced -- this band "
+            "selection likely slices through a degenerate multiplet (picks some, not all, "
+            "of a degenerate cluster), which has no well-defined electron-hole-covariant "
+            "subspace; pick a band range that is a union of whole degenerate "
+            "multiplets")
+
+
+def _wannier_particle_hole_operator_from_gauge(W_k_mesh, kpt_latt, particle_hole_operator):
     """The *actual* particle-hole operator induced on the converged Wannier
     gauge, ``C_wan(k) = W(k)^dagger @ particle_hole_operator @
-    conj(W(-k))``.
+    conj(W(-k))``, unitary since the selected bands are closed under the
+    conjugation (:func:`_check_closed_under_particle_hole`).
 
-    This -- not :func:`_wannier_particle_hole_permutation` -- is what
-    :func:`_enforce_particle_hole_symmetry` needs. That helper assumes each
-    selected band's partner is at the fixed index ``num_orbitals-1-n``, i.e.
-    that the CG-converged Wannier gauge keeps every band's original,
-    ascending-eigenvalue-sorted index -- true only when ``num_wann==1`` or
-    the CG never mixes bands. In every other case the CG's converged smooth
-    gauge mixes band indices freely, and the *true* induced operator
-    (computed here) is a completely different matrix from the naive
-    index-flip guess.
-
-    ``C_wan(k)`` is unitary at *every* mesh k individually whenever the
-    selected subspace is a genuine union of degenerate multiplets of the
-    original Hamiltonian (proof: unitarity of ``particle_hole_operator``,
-    ``W(k)`` and ``W(-k)`` alone gives this, with no further assumption on
-    the gauge) -- so a unitarity failure at any k means the band selection
-    slices *through* a degenerate multiplet (picking some, not all, of it),
-    which has no well-defined, gauge-covariant induced operator since
-    eigh's choice of basis within that multiplet is arbitrary.
-
-    Unitarity alone is *not* enough, though: nothing forces ``C_wan(k)`` to
-    be the *same* matrix at every k -- that requires the CG's converged
-    gauge to itself be "particle-hole covariant" (``W(-k) = const @
-    conj(W(k))`` up to the fixed operator), which the CG has no way to
-    know to aim for (confirmed numerically: identity/simple trial-vector
-    seeds happen to converge to such a covariant gauge on some models, but
-    the production electron-hole-paired trial-vector seed does not on a
-    Rashba+Zeeman+s-wave honeycomb BdG model -- ``C_wan(k)`` there varies
-    by O(1) across the mesh). Using a single k's value regardless (e.g.
-    always the Gamma point) in :func:`_enforce_particle_hole_symmetry`
-    would then silently reintroduce large spectral errors on exactly the
-    cases this whole mechanism exists to avoid -- checked here instead,
-    consistently with the unitarity check above, rather than assumed."""
-    neg_idx = _negative_k_index(kpt_latt)
-    num_kpts = kpt_latt.shape[1]
-    num_wann = W_k_mesh.shape[1]
-    C_wan_all = np.empty((num_wann, num_wann, num_kpts), dtype=complex)
-    for k in range(num_kpts):
-        Wk = W_k_mesh[:, :, k]
-        Wmk = W_k_mesh[:, :, neg_idx[k]]
-        C_wan_all[:, :, k] = Wk.conj().T @ particle_hole_operator @ np.conj(Wmk)
-        err = np.max(np.abs(C_wan_all[:, :, k].conj().T @ C_wan_all[:, :, k] - np.eye(num_wann)))
-        if err > unitarity_atol:
-            raise ValueError(
-                "get_wannier_hamiltonian: the selected band group's induced "
-                f"electron-hole operator is not unitary at k={kpt_latt[:, k]} (deviation "
-                f"{err:.3g}), so exact particle-hole symmetry cannot be enforced -- this band "
-                "selection likely slices through a degenerate multiplet (picks some, not all, "
-                "of a degenerate cluster), which has no well-defined electron-hole-covariant "
-                "subspace; pick a band range that is a union of whole degenerate "
-                "multiplets, or increase num_iter/nk if this is a convergence issue")
-    C_wan = C_wan_all[:, :, 0]
-    variation = np.max(np.abs(C_wan_all - C_wan[:, :, None]))
-    if variation > constancy_atol:
+    The real-space Hamiltonian is electron-hole symmetric with one matrix
+    ``C_wan`` only if ``C_wan(k)`` is the *same* at every k, a gauge that is
+    electron-hole covariant. The minimization ends in such a gauge when it
+    starts from one (:func:`_wannierize_one_group`), so the check fails for
+    trial vectors that do not close under the conjugation, or whose
+    projections on the selected bands are linearly dependent at some
+    k-point."""
+    C_wan_all = _induced_particle_hole_operators(W_k_mesh, kpt_latt, particle_hole_operator)
+    variation = _particle_hole_variation(C_wan_all)
+    if variation > _COVARIANCE_ATOL:
         raise ValueError(
             "get_wannier_hamiltonian: the electron-hole operator induced by the converged "
             f"Wannier gauge is not the same matrix at every mesh k-point (max variation "
-            f"{variation:.3g}) -- the CG minimization has no constraint keeping the gauge "
-            "particle-hole covariant, so exact symmetry enforcement is not possible for this "
-            "band selection as-is. This is a gauge-choice issue, not a convergence tail -- "
-            "confirmed to persist unchanged across a >10x increase in num_iter on affected "
-            "models -- so denser nk/more num_iter will not fix it. Reliably supported today: "
-            "the full band manifold (bands=[0, num_orbitals-1]), which defaults to an "
-            "identity trial-vector seed chosen to converge to a covariant gauge; a partial "
-            "selection may happen to work with hand-picked trial_vectors, but there is no "
-            "general recipe for finding a covariant one")
-    return C_wan
+            f"{variation:.3g}), so the Wannier Hamiltonian would not be electron-hole "
+            "symmetric. The gauge has to start from trial vectors that contain the "
+            "electron-hole partner of each one, and their projections on the selected "
+            "bands have to be linearly independent at every k-point; the default "
+            "trial_vectors=None picks such orbitals. More iterations or a denser nk do "
+            "not change this")
+    return C_wan_all[:, :, 0]
 
 
 def _enforce_particle_hole_symmetry(H_k_mesh, kpt_latt, C_wan):
@@ -558,12 +586,8 @@ def _enforce_particle_hole_symmetry(H_k_mesh, kpt_latt, C_wan):
     this satisfies ``C_wan @ conj(h_R) @ C_wan^-1 == -h_R`` for every
     real-space hopping matrix h_R, mirroring
     :func:`_particle_hole_operator`'s identity for the original ``h``.
-    The unconstrained CG spread minimization run per mesh k-point has no
-    knowledge of this symmetry, so ``H_k_mesh`` only satisfies it
-    approximately beforehand (up to the independent gauge choice at k vs
-    -k); this trades the exact-spectral-reproduction guarantee documented
-    on :func:`_bloch_hamiltonian_from_gauge` for exact electron-hole
-    symmetry instead -- the two coincide in the well-converged limit."""
+    The gauge is already covariant to ``_COVARIANCE_ATOL`` or better, so the
+    average only removes what is left."""
     neg_idx = _negative_k_index(kpt_latt)
     C_inv = C_wan.conj().T
     num_kpts = H_k_mesh.shape[2]
@@ -698,9 +722,7 @@ def _enforce_point_group_symmetry(H_k_mesh, W_k_mesh, kpt_latt, group):
     invariant subspace already satisfies this to machine precision,
     before this function is even called). So this averaging step is
     mainly a numerical-residual cleanup + a strong validation gate (via
-    the unitarity check) rather than a correction, in contrast to
-    electron-hole enforcement which fixes a genuine, generically large
-    gauge mismatch. What this does *not* guarantee: that the *Wannier
+    the unitarity check) rather than a correction. What this does *not* guarantee: that the *Wannier
     functions themselves* (``W_k_mesh``, hence ``wannier_functions`` and
     ``wannier_centres``) sit at symmetry-related positions -- that needs
     ``D(R,k)`` to be *k-independent* (a real, generally unsatisfied
@@ -797,25 +819,24 @@ def _smooth_degenerate_gauge(C_full, eig_full, nnlist, tol=1e-5):
 
 
 def _build_overlaps(hamiltonian_k, num_orbitals, kpt_latt, nnlist, nncell,
-                     num_periodic, orbital_positions_frac, band_indices, trial_vectors):
+                     num_periodic, orbital_positions_frac, band_indices):
     """Diagonalize ``hamiltonian_k`` on the wannierization mesh and build
-    the M/A/eigenvalue arrays ``wannierpy.run`` needs, restricted to a
-    fixed band subset with a fixed trial projection matrix -- the "no
-    disentanglement, pre-selected bands" path. A pyqula-local port of the
+    the M/eigenvalue arrays ``wannierpy.run`` needs, restricted to a
+    fixed band subset. A pyqula-local port of the
     relevant part of wannierpy's examples/_tb_utils.py::build_overlaps
     (that module is example code, not part of wannierpy's installable
     package, so it isn't imported directly).
 
     Also returns ``C_bare``, the same selected-band eigenvectors *before*
     the position regauging below, in pyqula's own orbital-basis
-    convention -- needed by :func:`_wannierize_one_group` to reconstruct
+    convention -- needed by :func:`_wannierize_one_group` for the
+    projections on the trial orbitals and to reconstruct
     actual real-space Wannier functions (as opposed to just the
     Wannier-gauge Hamiltonian, which -- per the module docstring --
     doesn't care which convention U(k) is applied to)."""
     num_kpts = kpt_latt.shape[1]
     nntot = nnlist.shape[1]
     num_selected = len(band_indices)
-    num_wann = trial_vectors.shape[1]
 
     C_full = np.empty((num_orbitals, num_orbitals, num_kpts), dtype=complex)
     eig_full = np.empty((num_orbitals, num_kpts))
@@ -830,9 +851,9 @@ def _build_overlaps(hamiltonian_k, num_orbitals, kpt_latt, nnlist, nncell,
     C_full = _smooth_degenerate_gauge(C_full, eig_full, nnlist)
 
     # bare (un-regauged) selected-band eigenvectors -- pyqula's own
-    # orbital-basis convention, kept aside so the actual real-space
+    # orbital-basis convention, kept aside so the projections and the actual real-space
     # Wannier functions can later be built in that same convention (see
-    # _wannierize_one_group); the M/A matrices below need the
+    # _wannierize_one_group); the M matrices below need the
     # position-regauged C instead (see module docstring), so both are
     # computed off the same eigh call but diverge from here on.
     C_bare = C_full[:, list(band_indices), :].copy()
@@ -881,16 +902,14 @@ def _build_overlaps(hamiltonian_k, num_orbitals, kpt_latt, nnlist, nncell,
     G_mask = np.zeros(3, dtype=np.float64)
     G_mask[:num_periodic] = 1.0
     M_matrix = np.empty((num_selected, num_selected, nntot, num_kpts), dtype=complex)
-    A_matrix = np.empty((num_selected, num_wann, num_kpts), dtype=complex)
     for k in range(num_kpts):
-        A_matrix[:, :, k] = C[:, :, k].conj().T @ trial_vectors
         for nn in range(nntot):
             k2 = int(nnlist[k, nn]) - 1
             G = nncell[:, k, nn].astype(np.float64) * G_mask
             wrap_phase = np.exp(-1j * 2 * np.pi * (tau @ G))  # (num_orbitals,)
             M_matrix[:, :, nn, k] = C[:, :, k].conj().T @ (wrap_phase[:, None] * C[:, :, k2])
 
-    return M_matrix, A_matrix, eigenvalues, C_bare
+    return M_matrix, eigenvalues, C_bare
 
 
 def _bloch_hamiltonian_from_gauge(U_matrix, eigenvalues):
@@ -1112,18 +1131,44 @@ def _offmesh_reproduction_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
     ``eigvalsh`` sees the whole matrix rather than its lower triangle."""
     hopping = _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
                                   cutoff=cutoff)
-    num_val = val_kfracs.shape[1]
+    cells = np.array(list(hopping.keys()), dtype=np.float64)
+    ms = np.array(list(hopping.values()))
+    bands = sorted(band_indices)
     maxerr = 0.0
-    for k in range(num_val):
-        kfrac = val_kfracs[:, k]
-        Hk = sum(m * np.exp(1j * 2 * np.pi * np.dot(R, kfrac)) for R, m in hopping.items())
-        e_w = np.sort(np.linalg.eigvalsh(Hk))
-        e_full = np.sort(np.linalg.eigvalsh(hamiltonian_k(kfrac))[list(band_indices)])
+    for start in range(0, val_kfracs.shape[1], 500): # blocks, to bound the memory
+        ks = val_kfracs[:, start:start+500].T
+        phases = np.exp(2j * np.pi * (ks @ cells.T))
+        e_w = np.linalg.eigvalsh(np.tensordot(phases, ms, axes=1))
+        e_full = np.array([np.linalg.eigvalsh(hamiltonian_k(k))[bands] for k in ks])
         maxerr = max(maxerr, float(np.max(np.abs(e_full - e_w))))
     return maxerr
 
 
-def _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices, rel_tol=0.1):
+def _checked_interpolation_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
+                                 hamiltonian_k, band_indices, cutoff,
+                                 rel_tol=0.1):
+    """The largest error of the bands at the midpoints of the mesh, with a
+    warning when it is above rel_tol of the width of the widest band. The
+    energies on the mesh are exact for any gauge, so a mesh too coarse for
+    wide Wannier functions does not show there"""
+    kfracs = _offmesh_validation_kfracs(mp_grid)
+    error = _offmesh_reproduction_error(H_k_mesh, kpt_latt, mp_grid, real_lattice,
+                                        dim, hamiltonian_k, band_indices,
+                                        kfracs, cutoff)
+    energies = np.linalg.eigvalsh(np.moveaxis(H_k_mesh, 2, 0))
+    # not the range of all the bands, which contains the gaps between them
+    width = np.max(np.ptp(energies, axis=0))
+    # a flat band has no width, and there the error is rounding
+    if error > max(rel_tol*width, 10.*cutoff, 1e-8*np.max(np.abs(energies))):
+        warnings.warn("the bands of the Wannier Hamiltonian are off by up to "
+            "%.3g between the points of the mesh, and the widest band has a "
+            "width of %.3g. The Wannier functions are too wide for this mesh: "
+            "raise nk or num_iter, or give other trial_vectors"%(error, width))
+    return error
+
+
+def _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices, rel_tol=0.1,
+                           num_orbitals_nambu=None):
     """Partition ``band_indices`` (sorted) into maximal runs that stay
     gapped from each other across the *whole* wannierization mesh: split
     right after index i if ``min_k(eig[i+1](k) - eig[i](k))`` exceeds
@@ -1147,7 +1192,16 @@ def _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices, rel_tol=0.1):
     argument doesn't hold (a gapped group's topological invariant is
     additive over any smooth splitting, so a jointly-trivial selection
     can split into individually-obstructed pieces) -- see
-    ``auto_split_clusters``'s docstring for why it defaults to off."""
+    ``auto_split_clusters``'s docstring for why it defaults to off.
+
+    For a Nambu Hamiltonian, ``num_orbitals_nambu`` is its number of bands
+    N, and the partner of band n is band N-1-n. The bands above zero energy
+    are split, and each cluster takes the partners of its bands, so that
+    every cluster is closed under the electron-hole pairing."""
+    if num_orbitals_nambu is not None:
+        upper = [n for n in band_indices if n >= num_orbitals_nambu // 2]
+        clusters = _split_gapped_clusters(hamiltonian_k, kpt_latt, upper, rel_tol=rel_tol)
+        return [[num_orbitals_nambu - 1 - n for n in reversed(c)] + c for c in clusters]
     bi = sorted(band_indices)
     num_kpts = kpt_latt.shape[1]
     eig = np.empty((len(bi), num_kpts))
@@ -1165,6 +1219,21 @@ def _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices, rel_tol=0.1):
     else:
         clusters[0] = bi
     return clusters
+
+
+def _share_trial_vectors(trial_vectors, clusters, hamiltonian_k, kpt_latt):
+    """One array of trial vectors per band cluster, taken from the columns
+    of ``trial_vectors``: each cluster gets as many columns as it has bands,
+    and the assignment is the one with the largest total weight of the
+    columns in the bands of their own cluster, averaged over the mesh."""
+    weight = np.zeros((len(clusters), trial_vectors.shape[1]))
+    for k in kpt_latt.T:
+        v = np.linalg.eigh(hamiltonian_k(k))[1]
+        overlap = np.abs(v.conj().T @ trial_vectors) ** 2
+        weight += np.array([np.sum(overlap[c], axis=0) for c in clusters])
+    owner = np.repeat(np.arange(len(clusters)), [len(c) for c in clusters])
+    rows, columns = linear_sum_assignment(weight[owner], maximize=True)
+    return [trial_vectors[:, np.sort(columns[owner[rows] == i])] for i in range(len(clusters))]
 
 
 def _drop_padded_self_neighbours(setup_result, num_periodic):
@@ -1244,50 +1313,97 @@ def _centres_with_padded_components(h, wann_centres, W_k_mesh, real_lattice):
 
 def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
         atom_symbols, atoms_cart, num_orbitals, num_periodic, hamiltonian_k,
-        orbital_positions_frac, band_indices, trial_vectors, keywords):
+        orbital_positions_frac, band_indices, trial_vectors, keywords,
+        particle_hole_operator=None):
     """Run one full setup/overlaps/CG-run/reconstruction cycle for a
     single band group -- the inner loop body shared by the single-group
-    and auto-split-into-clusters paths of :func:`get_wannier_hamiltonian`."""
+    and auto-split-into-clusters paths of :func:`get_wannier_hamiltonian`.
+
+    With ``particle_hole_operator`` (a Nambu Hamiltonian) ``trial_vectors``
+    can be None, for the pairs of :func:`_default_nambu_trial_vectors`, and
+    the gauge has to end electron-hole covariant. The first minimization is the
+    plain one. The path that keeps the operator of the starting gauge can
+    end at a larger spread, while the plain minimization can leave it and
+    reach a covariant minimum with another operator. When it stops at a gauge
+    that is not covariant, two minimizations with the projected gradient
+    follow, one from the covariant gauge closest to that one and one from the
+    trial vectors, and the smaller spread is kept."""
     setup_result = wannierpy.setup(
         seedname, mp_grid, kpt_latt, real_lattice, num_orbitals,
         atom_symbols, atoms_cart, win_keywords=keywords, backend="python",
     )
     _drop_padded_self_neighbours(setup_result, num_periodic)
-    M_matrix, A_matrix, eigenvalues, C_bare = _build_overlaps(
+    M_matrix, eigenvalues, C_bare = _build_overlaps(
         hamiltonian_k, num_orbitals, kpt_latt, setup_result.nnlist,
-        setup_result.nncell, num_periodic,
-        orbital_positions_frac, band_indices, trial_vectors,
+        setup_result.nncell, num_periodic, orbital_positions_frac, band_indices,
     )
-    run_result = wannierpy.run(
-        seedname, setup_result, mp_grid, kpt_latt, real_lattice,
-        atom_symbols, atoms_cart, M_matrix, A_matrix, eigenvalues, backend="python",
-    )
-    if run_result.U_matrix.shape[0] < len(band_indices):
+    if particle_hole_operator is not None:
+        _check_closed_under_particle_hole(C_bare, kpt_latt, particle_hole_operator)
+    # Projections <psi_mk|o> on the orbitals o of the home cell. The amplitude
+    # of psi_mk on orbital o of that cell is the bare coefficient C_bare[o,m] of
+    # pyqula's convention. The position-regauged one is the coefficient of the
+    # periodic part u_mk, and with it each projection would carry an extra
+    # exp(i 2*pi k.tau_o), which jumps at the zone boundary.
+    projections = np.swapaxes(C_bare.conj(), 0, 1) # (num_bands,num_orbitals,num_kpts)
+    if trial_vectors is None:
+        trial_vectors = _default_nambu_trial_vectors(
+            projections, M_matrix, setup_result._engine_state["_kmesh"], particle_hole_operator)
+
+    def minimize(A_matrix, project_gradient=None):
+        """Result of the engine, Wannier gauge W(k) and warnings of one run"""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = wannierpy.run(
+                seedname, setup_result, mp_grid, kpt_latt, real_lattice,
+                atom_symbols, atoms_cart, M_matrix, A_matrix, eigenvalues, backend="python",
+                project_gradient=project_gradient,
+            )
+        # W(k) = C_bare(k) @ U_matrix(k): rotate the *bare* (un-regauged, see
+        # _build_overlaps) selected-band eigenvectors into the smooth Wannier
+        # gauge -- the real-space Fourier transform of this (done by the
+        # caller, alongside H_k_mesh's) gives the actual Wannier function
+        # coefficients in pyqula's own orbital basis. Using C_bare rather
+        # than the position-regauged C used for the M matrix above makes
+        # this exact and self-consistent with the returned Hamiltonian: since
+        # C_bare are eigenvectors of the *actual* hamiltonian_k matrix used
+        # throughout this module, C_bare(k)^dagger @ hamiltonian_k(k) @
+        # C_bare(k) == diag(eigenvalues(k)) restricted to the selected bands,
+        # so W(k)^dagger @ hamiltonian_k(k) @ W(k) == H_k_mesh(k) exactly at
+        # every mesh k-point -- i.e. Fourier-transforming both sides gives
+        # <w_n,0| h |w_n',R> == hopping[R][n,n'] for the Hamiltonian
+        # get_wannier_hamiltonian returns.
+        if result.U_matrix.shape[0] == len(band_indices):
+            gauge = np.einsum("omk,mnk->onk", C_bare, result.U_matrix)
+        else: # disentangled, see _disentangled_gauge
+            gauge = None
+        return result, gauge, caught
+
+    def is_covariant(run):
+        return _particle_hole_variation(_induced_particle_hole_operators(
+            run[1], kpt_latt, particle_hole_operator)) <= _COVARIANCE_ATOL
+
+    trial_projections = np.einsum("mok,on->mnk", projections, trial_vectors)
+    best = minimize(trial_projections)
+    if particle_hole_operator is not None and not is_covariant(best):
+        starts = [] # none if the trial vectors do not close under the conjugation
+        p = _trial_particle_hole_operator(trial_vectors, particle_hole_operator)
+        if p is not None:
+            gauge, p_closest = _closest_covariant_gauge(best[1], kpt_latt, particle_hole_operator)
+            starts = [(np.einsum("mok,onk->mnk", projections, gauge), p_closest),
+                      (trial_projections, p)]
+        runs = [minimize(A, _particle_hole_gradient_projector(q, kpt_latt)) for A, q in starts]
+        # without a covariant one the plain result stays, and the caller refuses it
+        best = min(filter(is_covariant, runs), key=lambda run: run[0].spread_total, default=best)
+    run_result, W_k_mesh, caught = best
+    for w in caught:
+        warnings.warn(w.message)
+    if W_k_mesh is None:
         # disentangled run -- the gauge is U_matrix_opt @ U_matrix and the
         # rows it refers to vary with k, see _disentangled_gauge
         return (setup_result, run_result) + _disentangled_gauge(
             run_result.U_matrix, run_result.U_matrix_opt, run_result.lwindow,
             eigenvalues, C_bare)
     H_k_mesh = _bloch_hamiltonian_from_gauge(run_result.U_matrix, eigenvalues)
-
-    # W(k) = C_bare(k) @ U_matrix(k): rotate the *bare* (un-regauged, see
-    # _build_overlaps) selected-band eigenvectors into the smooth Wannier
-    # gauge -- the real-space Fourier transform of this (done by the
-    # caller, alongside H_k_mesh's) gives the actual Wannier function
-    # coefficients in pyqula's own orbital basis. Using C_bare rather
-    # than the position-regauged C used for the M/A matrices above makes
-    # this exact and self-consistent with the returned Hamiltonian: since
-    # C_bare are eigenvectors of the *actual* hamiltonian_k matrix used
-    # throughout this module, C_bare(k)^dagger @ hamiltonian_k(k) @
-    # C_bare(k) == diag(eigenvalues(k)) restricted to the selected bands,
-    # so W(k)^dagger @ hamiltonian_k(k) @ W(k) == H_k_mesh(k) exactly at
-    # every mesh k-point -- i.e. Fourier-transforming both sides gives
-    # <w_n,0| h |w_n',R> == hopping[R][n,n'] for the Hamiltonian
-    # get_wannier_hamiltonian returns (approximately, not exactly, for a
-    # has_eh Hamiltonian: _enforce_particle_hole_symmetry perturbs
-    # H_k_mesh after this identity would otherwise hold, without
-    # correspondingly perturbing U_matrix).
-    W_k_mesh = np.einsum("omk,mnk->onk", C_bare, run_result.U_matrix)
     return setup_result, run_result, H_k_mesh, W_k_mesh
 
 
@@ -1331,16 +1447,14 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         ones where the selected bands live, picked deterministically by the
         column selection of the SCDM method (see
         :func:`_default_trial_vectors`), so that repeated calls return the
-        same result. A random seed, the default before, stopped the spread
-        minimization in a local minimum in about one call out of four for
-        the gapped honeycomb valence band (a total spread of 2.5 rather
-        than 0.32, centred away from the site where the band lives). When
+        same result. When
         disentangling (``num_wann`` below the selected range) the orbitals
         are picked
         from the frozen-window states instead (see
         :func:`_default_disentanglement_trial_vectors`), and for a Nambu/BdG
-        Hamiltonian the default is the identity (full manifold) or
-        electron-hole-paired orbitals (see :func:`_default_eh_trial_vectors`).
+        Hamiltonian they are picked in electron-hole pairs (see
+        :func:`_default_nambu_trial_vectors`). Vectors given by hand have to
+        contain the electron-hole partner of each one in that case.
     num_iter, conv_tol, conv_window : optional
         Wannier90 CG minimization parameters, passed through
         ``win_keywords``.
@@ -1382,9 +1496,14 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         PR discussion -- which is a much more expensive check than the
         sparse validation grid used here). Only turn this on for band
         groups you know decompose into topologically trivial pieces
-        (guaranteed always true in 1D, not in 2D/3D). Not implemented
-        together with ``trial_vectors=``, for ``h.has_eh`` Hamiltonians,
-        or with disentanglement (each raises ``NotImplementedError``).
+        (guaranteed always true in 1D, not in 2D/3D).
+
+        For a Nambu/BdG Hamiltonian each group holds the bands at E
+        together with their electron-hole partners at -E. With
+        ``trial_vectors=`` each group takes the vectors with the largest
+        weight in its own bands (:func:`_share_trial_vectors`). Not
+        implemented for both at once, or with disentanglement (each raises
+        ``NotImplementedError``).
     cluster_rel_tol : float, optional
         Default 0.1. Split threshold for ``auto_split_clusters``: a gap
         between adjacent selected bands must exceed this fraction of the
@@ -1453,6 +1572,8 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         deliberately gives up outside this window. ``dis_froz_max`` alone
         is enough (``dis_froz_min`` then defaults to ``dis_win_min``);
         ``dis_froz_min`` alone raises. Default None, no frozen window.
+        Only the part of the frozen window inside the outer one counts, so
+        ``dis_froz_min`` can lie below ``dis_win_min``.
         The window must hold at most ``num_wann`` states at every
         k-point, and the outer window at least ``num_wann`` (the engine
         raises a ``ValueError`` naming the k-point otherwise).
@@ -1499,6 +1620,9 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         ``auto_split_clusters`` decomposition actually used -- a single
         one-element list when splitting didn't trigger), ``wannier_centres``,
         ``wannier_spreads``, ``wannier_spread_total``, ``wannier_num_wann``,
+        ``wannier_interpolation_error`` (the largest error of the bands
+        halfway between the mesh points, None when disentangling; a warning
+        is given when it is above a tenth of the energy range of the bands),
         ``wannier_disentanglement_window`` (the four ``dis_*`` window
         values actually used, or None when not disentangling),
         ``wannier_setup_result``, ``wannier_run_result`` for diagnostics
@@ -1511,16 +1635,10 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         ``pointgroup.CompiledSymmetry`` actually enforced) when
         ``symmetries`` was given.
 
-        Raises ``ValueError`` instead of returning a Hamiltonian with a
-        badly wrong spectrum when ``h.has_eh`` and the CG-converged
-        Wannier gauge does not admit a well-defined, mesh-wide-constant
-        electron-hole operator (see the module docstring's "post-hoc
-        approach only works when..." paragraph) -- reliable for the full
-        band manifold (the default trial-vector seed for it is chosen
-        specifically to make this hold), not generally for a partial
-        selection. This is a property of *which smooth gauge the CG
-        happens to land on*, not of convergence quality -- more
-        ``num_iter``/denser ``nk`` does not fix it once it occurs.
+        For a Nambu/BdG Hamiltonian it raises ``ValueError`` when the bands
+        cut a degenerate group, or when ``trial_vectors`` given by hand do
+        not lead to an electron-hole covariant gauge (see the module
+        docstring).
     """
     if h.dimensionality < 1:
         raise NotImplementedError(
@@ -1536,9 +1654,10 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         raise ValueError(f"get_wannier_hamiltonian: bands=[{a},{b}] needs a<=b")
     band_indices = list(range(a, b + 1))
     num_selected = len(band_indices)
-    if num_selected < 1 or num_selected > num_orbitals:
+    if a < 0 or b >= num_orbitals:
         raise ValueError(
-            f"bands=[{a},{b}] selects {num_selected} bands, only {num_orbitals} available")
+            f"get_wannier_hamiltonian: bands=[{a},{b}] must lie between 0 and "
+            f"{num_orbitals - 1}, the first and the last band of this Hamiltonian")
     if num_wann is None:
         num_wann = num_selected
     num_wann = int(num_wann)
@@ -1566,6 +1685,11 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             "get_wannier_hamiltonian: dis_froz_min given without dis_froz_max -- the "
             "frozen inner window needs its upper end; dis_froz_max on its own is fine "
             "(dis_froz_min then defaults to dis_win_min)")
+    for low, high in (("dis_win_min", "dis_win_max"), ("dis_froz_min", "dis_froz_max")):
+        if None not in (dis_window[low], dis_window[high]) and dis_window[low] > dis_window[high]:
+            raise ValueError(
+                f"get_wannier_hamiltonian: the energy window needs {low} <= {high}, got "
+                f"{low}={dis_window[low]} and {high}={dis_window[high]}")
     if disentangling:
         if h.has_eh:
             raise NotImplementedError(
@@ -1579,19 +1703,12 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
                 f"together with disentanglement (num_wann={num_wann} < the {num_selected} "
                 "bands selected) -- the gapped-cluster split assumes one Wannier function "
                 "per selected band; pass num_wann=None or auto_split_clusters=False")
-    if auto_split_clusters and h.has_eh:
-        raise NotImplementedError(
-            "get_wannier_hamiltonian: auto_split_clusters=True is not implemented for "
-            "Nambu/BdG Hamiltonians (h.has_eh=True) -- the electron-hole "
-            "post-processing needs one pair-closed band group, and a split at an "
-            "energy gap separates the bands at E from their partners at -E; pass "
-            "auto_split_clusters=False")
-    if auto_split_clusters and trial_vectors is not None:
+    if auto_split_clusters and h.has_eh and trial_vectors is not None:
         raise NotImplementedError(
             "get_wannier_hamiltonian: auto_split_clusters=True is not implemented "
-            "together with trial_vectors= -- each gapped cluster is seeded with its "
-            "own default trial vectors, so the given ones could not be used for the "
-            "split; pass trial_vectors=None or auto_split_clusters=False")
+            "together with trial_vectors= for Nambu/BdG Hamiltonians (h.has_eh=True) "
+            "-- the trial vectors would have to be shared between the clusters in "
+            "electron-hole pairs; pass trial_vectors=None or auto_split_clusters=False")
     if h.has_eh: # Nambu/BdG: band selection must be electron-hole-pair-closed
         _validate_eh_band_indices(band_indices, num_orbitals)
 
@@ -1607,42 +1724,8 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             "enforcement needs the selected bands to be a union of whole multiplets")
 
     particle_hole_operator = None
-    seed_particle_hole_perm = None
     if h.has_eh:
         particle_hole_operator = _particle_hole_operator(h, num_orbitals)
-        # index-flip guess, good enough to seed the CG (see
-        # _default_eh_trial_vectors) but NOT what actually gets used to
-        # enforce symmetry below -- see _wannier_particle_hole_operator_from_gauge
-        seed_particle_hole_perm = _wannier_particle_hole_permutation(band_indices, num_orbitals)
-
-    if trial_vectors is None:
-        if h.has_eh and num_wann == num_orbitals:
-            # Full manifold: identity trial vectors seed the CG at the
-            # (manifestly electron-hole-covariant, since W(k)=I trivially
-            # gives a k-independent induced operator equal to
-            # particle_hole_operator itself) original orbital basis, and
-            # the CG's own spread minimization has no reason to move far
-            # from it -- a full manifold's true optimum is a zero-spread,
-            # near-atomic-orbital gauge (see test_ladder_full_manifold_
-            # reproduces_spectrum_exactly), so this reliably converges to
-            # an (almost) exactly covariant gauge. Confirmed empirically
-            # to matter: _default_eh_trial_vectors' electron-hole-paired
-            # orbital seed, despite being designed with this symmetry in
-            # mind, converges to a gauge whose induced operator varies by
-            # O(1) across the mesh on some models (Rashba+s-wave chains,
-            # Rashba+Zeeman+s-wave honeycomb) even fully converged --
-            # silently corrupting _enforce_particle_hole_symmetry's single
-            # fixed-operator averaging. This does not extend to partial
-            # (non-full) band selections: identity columns there converge
-            # to comparably bad, non-covariant gauges (checked
-            # numerically), so those still use the paired heuristic below
-            # and rely on _wannier_particle_hole_operator_from_gauge's
-            # checks to catch the cases it still fails on.
-            trial_vectors = np.eye(num_orbitals, dtype=complex)
-        elif h.has_eh: # seed with electron-hole-paired trial orbitals, see docstring
-            trial_vectors = _default_eh_trial_vectors(
-                num_orbitals, seed_particle_hole_perm, particle_hole_operator)
-        # otherwise the SCDM orbitals of the selected bands, chosen below on the mesh
 
     mp_grid = _mp_grid(h, nk)
     kpt_latt = _monkhorst_pack(mp_grid)
@@ -1660,38 +1743,45 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         return m.toarray() if hasattr(m,"toarray") else np.asarray(m)
 
     keywords = {"num_wann": num_wann, "num_iter": num_iter,
-                "conv_tol": conv_tol, "conv_window": conv_window}
+                "conv_tol": conv_tol, "conv_window": conv_window,
+                # shells of k-points searched for the b-vectors. The search stops at the
+                # first set that is complete, and a mesh much denser along one direction
+                # needs more than Wannier90's default of 36 to reach it
+                "search_shells": 5000}
     if disentangling:
         keywords["dis_num_iter"] = dis_num_iter
         keywords.update({k: v for k, v in dis_window.items() if v is not None})
     if win_keywords:
         keywords.update(win_keywords)
 
-    if trial_vectors is None and disentangling: # SCDM orbitals of the windows
+    default_trial_vectors = trial_vectors is None
+    if default_trial_vectors and disentangling: # SCDM orbitals of the windows
         windows_used = {k: keywords.get(k) for k in dis_window}
         trial_vectors = _default_disentanglement_trial_vectors(
             hamiltonian_k, kpt_latt, band_indices, num_orbitals, num_wann, windows_used)
-    elif trial_vectors is None: # SCDM orbitals of the selected bands
+    elif default_trial_vectors and not h.has_eh: # SCDM orbitals of the selected bands
         trial_vectors = _default_trial_vectors(
             hamiltonian_k, kpt_latt, band_indices, num_orbitals, num_wann)
-    trial_vectors = np.asarray(trial_vectors, dtype=complex)
-    if trial_vectors.shape != (num_orbitals, num_wann):
-        raise ValueError(f"trial_vectors must have shape ({num_orbitals},{num_wann}), "
-                          f"got {trial_vectors.shape}")
+    if trial_vectors is not None: # None for the electron-hole pairs of a Nambu Hamiltonian
+        trial_vectors = np.asarray(trial_vectors, dtype=complex)
+        if trial_vectors.shape != (num_orbitals, num_wann):
+            raise ValueError(f"trial_vectors must have shape ({num_orbitals},{num_wann}), "
+                             f"got {trial_vectors.shape}")
 
     setup_result, run_result, H_k_mesh, W_k_mesh = _wannierize_one_group(
         seedname, mp_grid, kpt_latt, real_lattice, atom_symbols,
         atoms_cart, num_orbitals, dim, hamiltonian_k, orbital_positions_frac,
-        band_indices, trial_vectors, keywords,
+        band_indices, trial_vectors, keywords, particle_hole_operator,
     )
     clusters_used = [band_indices]
     wann_centres = run_result.wann_centres.T
     wann_spreads = run_result.wann_spreads
     setup_results, run_results = setup_result, run_result
 
-    if auto_split_clusters: # has_eh and trial_vectors= raised above
-        clusters = _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices,
-                                           rel_tol=cluster_rel_tol)
+    if auto_split_clusters:
+        clusters = _split_gapped_clusters(
+            hamiltonian_k, kpt_latt, band_indices, rel_tol=cluster_rel_tol,
+            num_orbitals_nambu=num_orbitals if h.has_eh else None)
         if len(clusters) > 1:
             # gapped-cluster split: Wannierize each independently, recombine
             # block-diagonally -- only kept if it reproduces the selected
@@ -1708,15 +1798,23 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             centres_parts, spreads_parts = [], []
             setup_results_split, run_results_split = [], []
             offset = 0
-            for cluster in clusters:
+            if h.has_eh: # the default pairs of each cluster
+                cluster_trial_vectors = [None] * len(clusters)
+            elif default_trial_vectors:
+                cluster_trial_vectors = [
+                    _default_trial_vectors(hamiltonian_k, kpt_latt, cluster, num_orbitals,
+                                           len(cluster))
+                    for cluster in clusters]
+            else:
+                cluster_trial_vectors = _share_trial_vectors(
+                    trial_vectors, clusters, hamiltonian_k, kpt_latt)
+            for cluster, tvc in zip(clusters, cluster_trial_vectors):
                 nwc = len(cluster)
-                tvc = _default_trial_vectors(hamiltonian_k, kpt_latt, cluster,
-                                             num_orbitals, nwc)
                 kwc = dict(keywords); kwc["num_wann"] = nwc
                 sres, rres, Hk_c, Wk_c = _wannierize_one_group(
                     seedname, mp_grid, kpt_latt, real_lattice, atom_symbols,
                     atoms_cart, num_orbitals, dim, hamiltonian_k, orbital_positions_frac,
-                    cluster, tvc, kwc,
+                    cluster, tvc, kwc, particle_hole_operator,
                 )
                 H_k_mesh_split[offset:offset + nwc, offset:offset + nwc, :] = Hk_c
                 W_k_mesh_split[:, offset:offset + nwc, :] = Wk_c
@@ -1746,10 +1844,7 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
 
     particle_hole_perm = None
     if h.has_eh:
-        # the operator actually induced by the CG-converged Wannier gauge,
-        # not the index-flip seed guess -- see
-        # _wannier_particle_hole_operator_from_gauge's docstring for why
-        # they generally differ
+        # the operator carried by the converged Wannier functions
         particle_hole_perm = _wannier_particle_hole_operator_from_gauge(
             W_k_mesh, kpt_latt, particle_hole_operator)
         H_k_mesh = _enforce_particle_hole_symmetry(H_k_mesh, kpt_latt, particle_hole_perm)
@@ -1758,6 +1853,11 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         H_k_mesh = _enforce_point_group_symmetry(H_k_mesh, W_k_mesh, kpt_latt, symmetry_group)
 
     hopping = _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, cutoff=cutoff)
+    interpolation_error = None
+    if not disentangling: # the bands of h are exact on the mesh only
+        interpolation_error = _checked_interpolation_error(
+            H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, hamiltonian_k,
+            band_indices, cutoff)
     # W_k_mesh is already C_bare(k) @ U_matrix(k) (see _wannierize_one_group);
     # its Fourier transform, truncated like the hoppings, gives the real-space
     # Wannier function coefficients (with the opposite sign and on a different
@@ -1794,6 +1894,7 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     h2.wannier_setup_result = setup_results
     h2.wannier_run_result = run_results
     h2.wannier_functions = wannier_functions
+    h2.wannier_interpolation_error = interpolation_error
     if particle_hole_perm is not None:
         h2.wannier_particle_hole_operator = particle_hole_perm
     if symmetry_group:

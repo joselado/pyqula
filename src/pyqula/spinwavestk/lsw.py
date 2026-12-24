@@ -48,9 +48,16 @@ of its own position, A(q) = sum_R alpha_R e^{2 pi i q.(R + x_b - x_a)},
 which is the e^{i k.delta} of the papers and the convention of the Berry
 curvature that enters the thermal Hall conductivity (spinwavestk/topology.py).
 The two are related by the diagonal unitary diag(D, D), D = e^{2 pi i q.x},
-the same on the particle and the hole half, so they have the same energies."""
+the same on the particle and the hole half, so they have the same energies.
+
+The geometry has any dimensionality from 0 to 3: q and the cells R are
+3-vectors in reduced coordinates, and only the components along the
+periodic lattice vectors enter. The Chern numbers and the thermal Hall
+conductivity of spinwavestk/topology.py are those of a two-dimensional one."""
 
 import numpy as np
+
+from ..specialhopping import cells_within
 
 
 def local_frame(n):
@@ -87,36 +94,26 @@ def coupling_tensor(J, where):
 def _where(where): return where() if callable(where) else where
 
 
-def fractional_positions(g):
-    """The reduced coordinates (x1, x2) of the sites of a 2d geometry"""
-    R = np.array([g.a1[0:2], g.a2[0:2]], dtype=np.float64).T
-    return np.array([np.linalg.solve(R, np.array(r)[0:2]) for r in g.r])
+def reduced_positions(g):
+    """The coordinates (x1, x2, x3) of the sites along the periodic lattice
+    vectors of g, zero for the directions that are not periodic"""
+    r = np.array(g.r, dtype=np.float64)
+    x = np.zeros((len(r), 3))
+    d = g.dimensionality
+    if d > 0:
+        A = np.array([g.a1, g.a2, g.a3][0:d], dtype=np.float64)
+        x[:, 0:d] = r@np.linalg.pinv(A)
+    return x
 
 
-def cells_within(g, rcut):
-    """The lattice vectors (as integer triples) of every cell that can hold
-    a site within rcut of a site of the cell 0"""
-    if g.dimensionality == 0: return [np.zeros(3, dtype=int)]
-    r = np.array(g.r)
-    ext = np.max(np.linalg.norm(r[:, None, :]-r[None, :, :], axis=2))
-    a = [np.array(g.a1), np.array(g.a2), np.array(g.a3)]
-    # the shortest distance between the planes of the lattice bounds the
-    # number of cells along each vector
-    if g.dimensionality == 1:
-        n = [int(np.ceil((rcut+ext)/np.linalg.norm(a[0])))+1, 0, 0]
-    elif g.dimensionality == 2:
-        area = abs(a[0][0]*a[1][1]-a[0][1]*a[1][0])
-        h1 = area/np.linalg.norm(a[1][0:2]) # height of a1 over a2
-        h2 = area/np.linalg.norm(a[0][0:2])
-        n = [int(np.ceil((rcut+ext)/h1))+1, int(np.ceil((rcut+ext)/h2))+1, 0]
-    else:
-        raise NotImplementedError("the linear spin waves are built for "
-            "dimensionality 0, 1 and 2, got "+str(g.dimensionality))
-    out = []
-    for i in range(-n[0], n[0]+1):
-        for j in range(-n[1], n[1]+1):
-            out.append(np.array([i, j, 0]))
-    return out
+def reduced_momentum(q):
+    """The reduced momentum q as a 3-vector, zero for the components that
+    are not given"""
+    q = np.array(q, dtype=np.float64).reshape(-1)
+    if len(q) > 3:
+        raise ValueError("a momentum has at most three reduced coordinates, "
+                "got "+str(q.tolist()))
+    return np.concatenate([q, np.zeros(3-len(q))])
 
 
 class SpinWaveHamiltonian():
@@ -127,12 +124,13 @@ class SpinWaveHamiltonian():
       hk(q)          M(q) in the cell convention, 2n x 2n Hermitian
       hk_atomic(q)   M(q) in the atomic convention
       dhk_atomic(q)  the derivatives of M(q) in the atomic convention with
-                     respect to the two reduced coordinates q1, q2
+                     respect to the reduced coordinates q1, q2, q3, one
+                     per periodic direction
       solve(q)       the magnon energies (n,) and the paraunitary
                      eigenvectors of the positive branch, as rows t_n with
                      t^dag sigma_3 t = 1, in the cell convention
       positions      the reduced positions of the 2n components of a
-                     state, (2n, 2), the same on the two halves"""
+                     state, (2n, 3), the same on the two halves"""
     def __init__(self, cells, alpha, beta, x, directions, spins, geometry):
         self.cells = [np.array(R, dtype=int) for R in cells]
         self.alpha = [np.array(a, dtype=np.complex128) for a in alpha]
@@ -144,19 +142,19 @@ class SpinWaveHamiltonian():
         self.geometry = geometry
         self.positions = np.concatenate([self.x, self.x])
         # the bond vectors in reduced coordinates, R + x_b - x_a
-        self.bonds = [np.array(R[0:2], dtype=np.float64)[None, None, :]
+        self.bonds = [np.array(R, dtype=np.float64)[None, None, :]
                 + self.x[None, :, :] - self.x[:, None, :] for R in self.cells]
     def _blocks(self, q, atomic, d=None):
         """A(q), B(q) and conj(A(-q)), or their derivatives along the
-        reduced direction d (0 or 1) in the atomic convention"""
-        q = np.array(q, dtype=np.float64).reshape(-1)[0:2]
+        reduced direction d in the atomic convention"""
+        q = reduced_momentum(q)
         A = np.zeros((self.n, self.n), dtype=np.complex128)
         B = np.zeros((self.n, self.n), dtype=np.complex128)
         Am = np.zeros((self.n, self.n), dtype=np.complex128)
         for R, a, b, delta in zip(self.cells, self.alpha, self.beta,
                                   self.bonds):
             if atomic: ph = np.exp(2j*np.pi*(delta@q))
-            else: ph = np.exp(2j*np.pi*np.dot(q, R[0:2]))*np.ones(a.shape)
+            else: ph = np.exp(2j*np.pi*np.dot(q, R))*np.ones(a.shape)
             if d is not None: ph = ph*2j*np.pi*delta[:, :, d]
             A += a*ph
             B += b*ph
@@ -169,7 +167,8 @@ class SpinWaveHamiltonian():
     def hk_atomic(self, q):
         return self._assemble(*self._blocks(q, True))
     def dhk_atomic(self, q):
-        return [self._assemble(*self._blocks(q, True, d)) for d in (0, 1)]
+        return [self._assemble(*self._blocks(q, True, d))
+                for d in range(self.geometry.dimensionality)]
     def check_positive(self, M, q):
         """Raise unless M(q) is positive definite"""
         e = np.linalg.eigvalsh(M)
@@ -182,8 +181,7 @@ class SpinWaveHamiltonian():
                 "symmetry; a paraunitary diagonalization needs a gap: add a "
                 "small field or an exchange anisotropy that gaps it, or move "
                 "the mesh with shift= when the zero mode sits at one "
-                "point"%(np.round(np.array(q, dtype=float).reshape(-1)[0:2],
-                    6).tolist(), e[0]))
+                "point"%(np.round(reduced_momentum(q), 6).tolist(), e[0]))
     def solve(self, q, atomic=False, both=False):
         """Energies (n,) and eigenvectors (n, 2n) of the positive branch,
         rows normalized to t^dag sigma_3 t = 1; both=True returns the 2n
@@ -214,10 +212,6 @@ def spinwave_hamiltonian(sm, directions=None):
     one vector for every site; None is along the field of each site, the
     fully polarized state, which needs a field on every site."""
     g = sm.geometry
-    if g.dimensionality != 2:
-        raise NotImplementedError("the linear spin waves with exchange "
-            "tensors are built for two-dimensional geometries, got "
-            "dimensionality %d"%g.dimensionality)
     ns = len(g.r)
     spins = np.array(sm.spins, dtype=np.float64).reshape(-1)
     if len(spins) != ns or np.any(spins <= 0.):
@@ -239,13 +233,13 @@ def spinwave_hamiltonian(sm, directions=None):
     frames = [local_frame(d) for d in directions]
     us = np.array([f[0] for f in frames])
     ns_ = np.array([f[1] for f in frames])
-    x = fractional_positions(g)
+    x = reduced_positions(g)
     r = np.array(g.r, dtype=np.float64)
     # every coupled pair (a in the cell 0, b in the cell R) with its tensor
     pairs = {} # tuple(R) -> list of (a, b, J)
     for (fun, rcut) in sm.couplings:
-        for R in cells_within(g, rcut):
-            dR = R[0]*np.array(g.a1) + R[1]*np.array(g.a2)
+        for R in sorted(cells_within(g, rcut)):
+            dR = np.array(R)@np.array([g.a1, g.a2, g.a3])
             # the candidate pairs in one array operation, with a margin, and
             # the exact test below on those only: the same pairs, in the
             # same order, as the loop over all ns^2 pairs of every cell,
@@ -266,7 +260,7 @@ def spinwave_hamiltonian(sm, directions=None):
                         "J(r_j, r_i) = J(r_i, r_j)^T, which is what makes "
                         "the energy a sum over bonds; it does not for "
                         "the pair of %s and %s"%(str(r[a]), str(r2)))
-                pairs.setdefault(tuple(R), []).append((a, b, J))
+                pairs.setdefault(R, []).append((a, b, J))
     keys = sorted(set(list(pairs.keys()) + [(0, 0, 0)]))
     keys = sorted(set(keys + [tuple(-np.array(k)) for k in keys]))
     index = {k: i for i, k in enumerate(keys)}

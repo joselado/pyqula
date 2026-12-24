@@ -164,11 +164,13 @@ def resonant_block(pb,W,Wx=None,kernel="full"):
     interaction stays with the factorization, which is 2.6 times faster
     for U+V1 on the same lattice (40 terms) and six times on the spinless
     chain with V1. A tabulated (screened) interaction can only be
-    applied as a convolution. Measured on a 14-thread workstation, 30
-    October 2026"""
+    applied as a convolution, and one with an exchange, which is a list of
+    spin-frame channels, only with the factorization. Measured on a
+    14-thread workstation, 30 October 2026"""
     from .factorize import number_of_terms
     from .convolution import ConvolutionKernel
-    if pb.geometry.dimensionality>0 and not pb.metal:
+    channels = isinstance(W,list) or isinstance(Wx,list) # spin frames
+    if pb.geometry.dimensionality>0 and not pb.metal and not channels:
         c = ConvolutionKernel(pb,W,Wx=Wx,kernel=kernel)
         nvnc = len(pb.vbands)*len(pb.cbands)
         nterm = number_of_terms(pb,W,Wx=Wx,kernel=kernel)

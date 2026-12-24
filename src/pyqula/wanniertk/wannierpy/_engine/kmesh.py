@@ -64,21 +64,16 @@ def _find_shells(dist_from_k0: np.ndarray, search_shells: int, kmesh_tol: float)
     module notes in the PR/plan) -- matches ``internal_maxloc``'s running
     min/counter sweep without needing to replicate its iteration order.
     """
-    flat = dist_from_k0.ravel()
+    flat = np.sort(dist_from_k0, axis=None)
+    dnn = np.full(search_shells, _ETA)
+    multi = np.zeros(search_shells, dtype=np.int64)
     dnn0 = 0.0
-    dnn = np.empty(search_shells)
-    multi = np.empty(search_shells, dtype=np.int64)
     for i in range(search_shells):
-        candidates = flat[flat > dnn0 + kmesh_tol]
-        if candidates.size == 0:
-            dnn[i] = _ETA
-            multi[i] = 0
-            dnn0 = _ETA
-            continue
-        d1 = candidates.min()
-        multi[i] = np.count_nonzero(np.abs(candidates - d1) < kmesh_tol)
-        dnn[i] = d1
-        dnn0 = d1
+        first = np.searchsorted(flat, dnn0 + kmesh_tol, side="right")
+        if first == len(flat):
+            break
+        dnn0 = dnn[i] = flat[first]
+        multi[i] = np.searchsorted(flat, dnn0 + kmesh_tol, side="left") - first
     return dnn, multi
 
 

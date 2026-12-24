@@ -71,6 +71,8 @@ Optional arguments:
   Fermi window
 - T: coupling around which the exponent is computed. By default the coupling
   given to `HT.set_coupling(c)`, or 1e-2 if none was given
+- delta: broadening. For a 1D lead on a 2D superconductor the default is the
+  limit of a small broadening, and a `delta` given here is used as it is
 
 Returns $\kappa$, a number or an array like `energies`
 
@@ -130,7 +132,9 @@ Add a general coupling tensor $J_{ij}$ given by a function
 sums the periodic images $i_a\mathbf a_1 + j_a\mathbf a_2$ with
 $i_a,j_a$ in `[-ncells,ncells]`, and can rotate the tensor of each image
 around $z$ by the angle $\pi(v_0 i_a + v_1 j_a)$, with $(v_0,v_1)$ given by
-`vspiral`. This puts a spin-spiral wavevector into the exchange.
+`vspiral`. This puts a spin-spiral wavevector into the exchange. The energy
+sums $\vec S_i\cdot J_{ij}\vec S_j$ over both orders of each pair, so `fun` can
+give each bond once, or in both orders with $J_{ji}=J_{ij}^T$.
 
 Arguments:
 
@@ -154,19 +158,19 @@ use with `add_tensor` and `add_tensor_2d`.
 Optional arguments:
 
 - name="Heisenberg": the type of coupling. `"Heisenberg"` is isotropic
-  exchange, cut by `fc(distance)`. `"Linear"` is the tensor
-  $J\,\hat r\hat r/r^3$, with $\hat r$ the bond direction. `"RKKYTI"` is the
-  RKKY coupling on the surface of a topological insulator,
+  exchange. `"Linear"` is the tensor $J\,\hat r\hat r/r^3$, with $\hat r$ the
+  bond direction. `"RKKYTI"` is the RKKY coupling on the surface of a
+  topological insulator,
   $J(\tfrac32\hat r\hat r - 1)/r^3$. `"ZZ"` is Ising, only $S^z_i S^z_j$.
-  `"XYZ"` is diagonal with weights `v`. `"DM"` is a first-neighbor
-  Dzyaloshinskii-Moriya coupling $\vec D_{ij}\cdot(\vec S_i\times\vec S_j)$,
-  with $\vec D_{ij}$ along $\mathbf r_{ij}\times\vec v$, so `v` plays the
+  `"XYZ"` is diagonal with weights `v`. `"DM"` is a Dzyaloshinskii-Moriya
+  coupling $\vec D_{ij}\cdot(\vec S_i\times\vec S_j)$, with $\vec D_{ij}$ along $\mathbf r_{ij}\times\vec v$, so `v` plays the
   role of the direction of the intermediate ion (or a function of the bond
   vector)
 - J=1.0: strength of the coupling
 - v=[0.,0.,1.]: vector used by the type, or a function of the bond vector
-- fc=None: function of the distance that cuts or modulates the coupling;
-  by default first neighbors (`0.9 < d < 1.1`)
+- fc=None: function of the distance that multiplies the coupling. By default
+  it keeps first neighbors only (`0.9 < d < 1.1`), and for `"Linear"` and
+  `"RKKYTI"` it is 1 at every distance
 - fdiff=lambda x,y: x-y: how the bond vector is computed from `(r1,r2)`
 - fr=None: extra rotation matrix `fr(r1,r2)` applied to the coupling (by
   default the identity)
@@ -212,9 +216,11 @@ Returns `(mx,my,mz)`, arrays over sites
 ### align.most_perpendicular_vector() / align.most_perp_basis()
 (`classicalspintk.align`) Find the direction most perpendicular to a set of
 vectors, for example a magnetization, and rotate the vectors so that this
-direction is the new $z$ axis. The vectors are then mostly in the new $xy$
-plane, which helps to plot a skyrmion or a spiral as arrows in the plane.
-See `examples/classicalspin/perpendicular/main.py`.
+direction is the new $z$ axis. It is a rotation, so the angles between the
+vectors and the chirality $\vec S_1\cdot(\vec S_2\times\vec S_3)$ stay the
+same. The vectors are then mostly in the new $xy$ plane, which helps to plot
+a skyrmion or a spiral as arrows in the plane. See
+`examples/classicalspin/perpendicular/main.py`.
 
 Returns the perpendicular unit vector, or (for `most_perp_basis`) the
 vectors in the rotated basis
@@ -227,7 +233,8 @@ $$H=\frac{1}{2}\sum_{i\neq j}\mathbf S_i^T J_{ij}\mathbf S_j-\sum_i \mathbf h_i\
 
 with each bond counted once, $J>0$ antiferromagnetic and the spin length of
 each site in `sm.spins`, 1 by default. It is built with
-`sm = spinwaves.SpinModel(g)` on a two-dimensional geometry. See
+`sm = spinwaves.SpinModel(g)` on a geometry of any dimension. The Chern
+number and the thermal Hall conductivity need a two-dimensional one. See
 [Magnons](magnons.md#spin-waves-of-local-moments).
 
 ### sm.add_exchange()
@@ -411,8 +418,10 @@ is thrown away as thermalization.
 ### lg.add_tensor()
 Add a coupling $J_{ij}=\mathrm{fun}(\mathbf r_i,\mathbf r_j)$ between all
 pairs of sites, for interactions beyond neighbor shells, for example a
-screened or dipolar $1/r^n$ interaction. Pairs with zero coupling are not
-stored.
+screened or dipolar $1/r^n$ interaction. The energy sums both orders of each
+pair, so it depends only on $J_{ij}+J_{ji}$, and `fun` can give each bond
+once or in both orders. Only the pairs with exactly zero coupling are left
+out.
 
 Modifies `lg` in place, no return value
 
@@ -447,8 +456,10 @@ Returns an array over sites
 
 ### lg.get_correlator()
 The density-density correlator of the current occupations, as a function of
-the neighbor shell. It shows whether the ground state is ordered. `n` is
-the number of shells, `normalized` divides out the mean occupation.
+the neighbor shell. It shows whether the ground state is ordered. `n=20` is
+the number of shells, counted from the shortest distance between two sites of
+the supercell; a supercell with fewer distances gives all of them.
+`normalized=True` divides by the variance of the occupations.
 
 Returns `(distances, correlators)`
 
@@ -701,7 +712,9 @@ Optional arguments:
 - operator=None: a name such as `"sz"`, or a matrix of the supercell
 - nk=10: k-mesh of the ultracell, one number or one per direction
 
-Returns an array over the sites of the supercell. Not available with Nambu
+Returns an array over the sites of the supercell. With Nambu an electron
+counts once, as in `h.get_vev()`, and `operator="spair"` gives the s-wave
+pairing on each site
 
 ### u.get_harmonics()
 The Fourier components over the cells of a quantity $f$ given on the sites of

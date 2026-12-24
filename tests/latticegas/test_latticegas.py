@@ -100,22 +100,34 @@ def test_optimize_grand_canonical_running_total_matches_full_recompute():
     assert np.isclose(ns[-1], np.sum(lg.den))
 
 
-def test_add_tensor_matches_naive_energy_reference():
-    lg = _small_lattice_gas(seed=10)
-    lg2 = lg.copy()
+def test_a_coupling_given_once_per_bond_moves_with_its_energy():
+    """The energy depends on J_ij+J_ji alone, so a function that gives each
+    bond once is a model as any other. The energy that the swaps and the
+    flips add up is n.J.n of the state they end in, and the local mu is the
+    cost of a particle, in any unit of energy"""
+    def fun(r1, r2): # a decaying coupling, only to the sites on the right
+        dr = r2 - r1
+        if dr[0] < 1e-3: return 0.
+        return (1. + 0.3*np.sin(r1[0]))/np.linalg.norm(dr)**2
 
-    def fun(r1, r2):
-        d = np.linalg.norm(r1 - r2)
-        return 1. / d ** 3
-
-    lg2.add_tensor(fun)
-    r = lg.geometry.r
-    expected = lg.get_energy()
-    for i1 in range(lg.nsites):
-        for i2 in range(lg.nsites):
-            if i1 == i2: continue
-            expected += fun(r[i1], r[i2]) * lg.den[i1] * lg.den[i2]
-    assert np.isclose(lg2.get_energy(), expected)
+    for unit in (1., 1e-9):
+        np.random.seed(10)
+        g = geometry.triangular_lattice().get_supercell(3) # 9 sites
+        g.dimensionality = 0
+        lg = latticegas.LatticeGas(g, filling=1./3.)
+        lg.mu = unit*np.random.uniform(-1., 1., lg.nsites)
+        lg.add_tensor(lambda r1, r2: unit*fun(r1, r2))
+        J = unit*np.array([[fun(r1, r2) for r2 in g.r] for r1 in g.r])
+        energy = lambda n: lg.mu@n + n@J@n
+        opts = dict(temp=unit, ntries=300, resync_every=0)
+        es = lg.optimize_energy(**opts) # swaps
+        assert abs(es[-1] - energy(lg.den)) < 1e-10*unit
+        es, ns = lg.optimize_grand_canonical(**opts) # flips
+        assert abs(es[-1] - energy(lg.den)) < 1e-10*unit
+        for (i, mu) in enumerate(lg.get_local_mu()):
+            n0, n1 = lg.den.copy(), lg.den.copy()
+            n0[i], n1[i] = 0., 1.
+            assert abs(mu - energy(n1) + energy(n0)) < 1e-10*unit
 
 
 def test_structure_factor_matches_naive_reference():

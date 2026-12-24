@@ -44,7 +44,7 @@ The keywords are
 - `operator`: weight each state with an operator, for example `"sz"` for a
   map of the spin density of states instead of the charge one.
 - `mode`: `"arpack"` (default, diagonalization on a k-mesh), `"green"`
-  (Green's function, 2D only) or `"KPM"` (Chebyshev expansion, for large
+  (Green's function, up to 2D) or `"KPM"` (Chebyshev expansion, for large
   systems, see [Kernel polynomial method](kpm.md)).
 - `projection`: `"TB"` (default, one value per site), `"TBRS"` (the same
   values, interpolated on a continuous grid in real space) or `"atomic"`
@@ -110,8 +110,9 @@ the sum of the tight-binding map, because the density of states is the same
 at the two energies. The interference is still in the shape: the maximum of
 the map is 2.6 times higher at $\omega=-2t$ than at $\omega=2t$. With
 an operator, `h.get_multildos()` uses the same local matrix element as
-`h.get_ldos()`.
-`projection="atomic"` does not accept an operator.
+`h.get_ldos()`. With `projection="atomic"` a state adds
+$\textrm{Re}\,\Psi^*(\mathbf r)(A\Psi)(\mathbf r)$ at the point $\mathbf r$.
+For `operator="sz"` this is a real-space map of the spin density of states.
 
 ![Local density of states of the zigzag ribbon at zero energy in real space, and resolved in position across the ribbon and energy.](img/ldos_zigzag.png#only-light)
 ![Local density of states of the zigzag ribbon at zero energy in real space, and resolved in position across the ribbon and energy.](img/ldos_zigzag-dark.png#only-dark)

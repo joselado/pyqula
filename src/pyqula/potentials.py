@@ -357,12 +357,25 @@ def commensurate_vortex_harmonic(g):
 
 
 def commensurate_skyrmion_harmonic(g):
-    """Create a skyrmion commensurate with the lattice.
+    """Create a skyrmion commensurate with a triangular lattice.
     The in-plane component is the vortex texture rescaled into the unit
     disc, and the z component is chosen so the resulting vector has unit
     length whenever the C6 potential fz(r) reaches +-1 (and shrinks
-    smoothly to the in-plane vector elsewhere)."""
+    smoothly to the in-plane vector elsewhere).
+
+    Other lattices are refused, since this construction gives no single
+    skyrmion there. With the C4 potential of a square lattice the texture
+    vanishes at the middle of the edges of a 6x6 cell, so its number is not
+    defined, and it covers the sphere three times over a 5x5 cell."""
+    from .geometry import get_reciprocal
     fv = commensurate_vortex_harmonic(g) # get the vortex part
+    if not _cn_is_periodic(g,6,get_reciprocal(g.a1,g.a2,g.a3)[0]):
+        raise NotImplementedError("the commensurate harmonic skyrmion is only "
+                "implemented for triangular-like 2d lattices, with |a1|=|a2| "
+                "at 60 or 120 degrees, and this one has |a1|="
+                +str(round(np.linalg.norm(g.a1),6))+", |a2|="
+                +str(round(np.linalg.norm(g.a2),6))+" and a1.a2="
+                +str(round(g.a1.dot(g.a2),6)))
     vs = [fv(ri) for ri in g.r] # magnetizations
     vmax = np.max([vi.dot(vi) for vi in vs]) # maximum in-plane magnitude^2
     fz = commensurate_potential(g,minmax=[-1.,1.],n=6,k=1) # z component

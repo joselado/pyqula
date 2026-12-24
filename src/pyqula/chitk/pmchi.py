@@ -1,45 +1,41 @@
 import numpy as np
-from numba import jit
-from scipy.signal import hilbert
+from scipy.signal import fftconvolve
+
+from ..check import require_hermitian
+from ..filling import eigenvalues
 
 # compute a response function using ultrafast routines, by
 # ignoring matrix elements
 
 
-def pmchi(h,energies=np.linspace(-3,3,300),delta=1e-2,**kwargs):
-    """Compute the chi charge-charge response function
-    by doing a selfconvolution of the density of states"""
-    emax = np.max(np.abs(energies)) # max energy
-    de = energies[1] - energies[0]
-    esdos = np.linspace(-emax,emax,10*int(emax/(de))) # energies for DOS
-    (es,dos) = h.get_dos(delta=delta/10.,energies=esdos,
-            **kwargs) # compute energies and DOS
-    omega,out = chi_from_dos_jit(es,dos,delta=delta,omega=energies)
-    return omega,out
+def pmchi(h,energies=np.linspace(-3,3,300),delta=1e-2,nk=100):
+    """Charge-charge response from the density of states D(E) alone, all the
+    matrix elements taken as one,
 
+    chi(w) = int dE dE' D(E) D(E') [f(E)-f(E')]/(E-E'-w+i delta)
 
-
-
-@jit(nopython=True,cache=True)
-def chi_from_dos_jit(es,dos,T=1e-9,delta=1e-3,omega=None):
-    """Compute the response function"""
-    ne = len(es) # initial mesh of energies
-    out  = omega*0.0j # initialize
-    for ii in range(ne): # loop over energies
-        ei = es[ii] # this energy
-        if ei<0.0: oi = 1.0 # first occupation
-        else: oi = 0.0 # occupation
-        for jj in range(ne): # second loop over energies
-            ej = es[jj] # energy
-            if ej<0.0: oj = 1.0 # second occupation
-            else: oj = 0.0
-            fac = oj-oi # occupation factor
-            fac = fac*dos[ii]*dos[jj] # scale by the DOS
-            out = out - fac*(1./(ei-ej - omega + 1j*delta))
-    return omega,out/ne # return
-
-
-
-
-
-
+    with the states below E=0 occupied, and a level at E=0 half filled, the
+    limit of zero temperature. For a lattice with one orbital per cell it is
+    the response averaged over the momentum q, which is the one of the
+    density of a single site. D(E) is the one of the k-mesh with nk points
+    per direction, and delta is the only broadening."""
+    require_hermitian(h,"the response from the density of states")
+    energies = np.array(energies,dtype=float)
+    es = eigenvalues(h,nk=nk)
+    f = np.heaviside(-np.round(es,10),0.5) # occupations, up to rounding
+    de = delta/40. # the step of the grid of energies, it resolves delta
+    c = es/de - np.floor(np.min(es)/de) # the states in units of the step
+    i = np.floor(c).astype(int)
+    c = c - i # each state is shared by the two points next to it
+    n = np.max(i) + 2
+    nks = len(es)//h.intra.shape[0] # number of k-points
+    def density(w): # number of states with the weights w, per k-point
+        d = np.bincount(i,weights=w*(1.-c),minlength=n)
+        return (d + np.bincount(i+1,weights=w*c,minlength=n))/nks
+    # the number of pairs of an occupied and an empty state against their
+    # distance in energy, the only thing that the denominator sees
+    pairs = fftconvolve(density(1.-f),density(f)[::-1])
+    x = np.arange(-n+1,n)*de
+    eta = 1j*delta
+    out = [np.sum(pairs*(1./(-x-w+eta) - 1./(x-w+eta))) for w in energies]
+    return energies,np.array(out)

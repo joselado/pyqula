@@ -151,8 +151,8 @@ in the response routines, and a mandatory T. What was built:
   passed down past the helper.
 - The Kubo family (a broadening `delta`), T=None is T=delta: the optical
   conductivity on the grid, the triangles, qtci and KPM, the KPM dc
-  conductivity (`mode="bastin"`; `mode="singleshot"` stays a formula at T=0
-  and refuses any other T), the SHG, the nonlinear conductivity, the
+  conductivity (`mode="bastin"`; in `mode="singleshot"` T=None is T=0, and
+  another T averages the formula since 24 December 2026), the SHG, the nonlinear conductivity, the
   injection, rectified and shift currents, `chiAB_q` (the triangle route gets
   T=delta, not its own None to 0), the local spin susceptibility, the KPM
   susceptibility, and the pair-basis route of `spinchi` (which already set

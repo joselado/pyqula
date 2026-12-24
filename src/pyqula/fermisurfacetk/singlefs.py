@@ -72,8 +72,9 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     single = np.ndim(e)==0 # one energy, or a list of them
     energies = np.atleast_1d(np.array(e,dtype=float))
     from ..klist import int2dims
+    from ..kpointstk.kmesh import nk_per_direction
     nsupers = int2dims(nsuper) # get the array
-    nks = int2dims(nk) # get the array
+    nks = nk_per_direction(nk,2) # one number, or one per direction
     kxs = np.linspace(-nsupers[0],nsupers[0],nks[0])  # generate kx
     kys = np.linspace(-nsupers[1],nsupers[1],nks[1])  # generate ky
     if reciprocal: R = h.geometry.get_k2K_generator() # get function

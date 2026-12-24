@@ -244,10 +244,10 @@ pairs form in the majority band and $\vec q$ is parallel to the
 magnetization.
 
 `h.get_dvector_non_unitarity()` returns $\vec q$ for each site, an array of
-shape (number of sites, 3). The d-vector is computed on a uniform k-mesh,
-$\vec q$ is averaged over the mesh, and the contributions of all the pairing
-partners of a site are summed. As an example, we add by hand a p-wave pairing
-with $\vec d \propto (1,i,0)$:
+shape (number of sites, 3). It is averaged over the Brillouin zone, and the
+contributions of all the pairing partners of a site are summed. This average
+is a sum over the bonds, so it is exact and needs no k-mesh. As an example, we
+add by hand a p-wave pairing with $\vec d \propto (1,i,0)$:
 
 ```python
 from pyqula import geometry
@@ -255,7 +255,7 @@ g = geometry.chain() # geometry of the 1D model
 h = g.get_hamiltonian() # generate the Hamiltonian
 h.setup_nambu_spinor() # initialize the Nambu basis
 h.add_pairing(delta=0.3,mode="pwave",d=[1.,1j,0.]) # up-up pairing
-q = h.get_dvector_non_unitarity(nk=20) # -> [[0., 0., 0.36]]
+q = h.get_dvector_non_unitarity() # -> [[0., 0., 0.36]]
 ```
 
 The array has one row, for the single site of the chain, and only its $z$

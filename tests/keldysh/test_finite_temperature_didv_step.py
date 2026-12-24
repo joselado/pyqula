@@ -42,3 +42,20 @@ def test_the_conductance_has_no_unit_of_energy():
         ht.set_coupling(0.6)
         G.append(ht.didv(energy=0.2*s, delta=1e-3*s))
     assert abs(G[1]-G[0]) < 1e-6*abs(G[0]), G
+
+
+def test_the_step_resolves_the_multiple_andreev_structure():
+    """At V=2 Delta/n the current has a structure of the width of the
+    broadening. The default step, a hundredth of Delta there, was as wide
+    as it and gave 0.80; the reference extrapolates two smaller steps with
+    a tight tolerance to zero step"""
+    D, delta = 0.1, 1e-3
+    h = geometry.chain().get_hamiltonian()
+    h.add_swave(D)
+    ht = heterostructures.build(h, h.copy())
+    ht.set_coupling(0.5)
+    kw = dict(energy=D/2, delta=delta)
+    G = ht.didv(**kw)
+    G1, G2 = [ht.didv(dv=dv, tol=1e-5, fixed_nmax=20, **kw)
+              for dv in (delta/4, delta/8)]
+    assert abs(G - (4*G2-G1)/3) < 1e-2*abs(G), G

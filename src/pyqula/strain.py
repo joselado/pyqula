@@ -1,4 +1,5 @@
 import numpy as np
+from .check import require_hermitian_term
 
 # routines to apply strain to Hamiltonian
 
@@ -21,7 +22,10 @@ def add_strain(h,sr,**kwargs):
     f = strain_mode(sr,**kwargs) # get the function depending on the mode
     def fm(m,r1,r2): # function to modify hopping
         return strain_matrix(m,r1,r2,indg,f)
-    h.modify_hamiltonian_matrices(fm,use_geometry=True) # modify matrices
+    hs = h.copy() # h is changed once the result has passed the check
+    hs.modify_hamiltonian_matrices(fm,use_geometry=True) # modify matrices
+    require_hermitian_term(h,hs.get_dict(),"the strained hopping")
+    h.intra,h.hopping = hs.intra,hs.hopping
 
 
 def strain_mode(sr,sd=None,mode="scalar"):

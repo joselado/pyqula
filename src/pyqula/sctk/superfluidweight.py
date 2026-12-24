@@ -229,6 +229,7 @@ import numpy as np
 from .. import keywords
 
 from .. import algebra
+from ..check import require_hermitian
 from ..kpointstk.kmesh import kmesh
 
 
@@ -319,6 +320,7 @@ class TwistOperators():
     def __init__(self,h,gauge="atomic"):
         if gauge not in ("atomic","lattice"): raise ValueError(
                 "unknown gauge "+str(gauge)+" (use 'atomic' or 'lattice')")
+        require_hermitian(h,"the superfluid weight")
         hm = h.get_multicell() # a copy, modified below
         # densify with algebra.todense: np.asarray on a scipy sparse matrix
         # returns a 0-d object array instead of the dense matrix

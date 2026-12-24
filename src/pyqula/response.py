@@ -45,7 +45,7 @@ def energy_qvector_generator(h,j=[1.0,0.0,0.0],r=[0,0,1],kp=None,nk=10):
   h0 = h.copy() # copy Hamiltonian
   def energy_qvector(random=False,q=[0.,0.,0.]):
     h = h0.copy()
-    h.generate_spin_spiral(vector=r,qspiral=2.*q)
+    h.generate_spin_spiral(vector=r,qspiral=q)
     h.add_zeeman(j)
     return h.total_energy(nk=nk,kp=kp)
   return energy_qvector

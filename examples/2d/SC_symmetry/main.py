@@ -14,8 +14,8 @@ h.add_pairing(mode="swave",delta=0.5)
 
 # to get singlet/triplet order parameters
 print("d-vector",h.get_average_dvector())
-print("absolute triplet",h.extract("absolute_delta",mode="triplet",nk=20))
-print("absolute singlet",h.extract("absolute_delta",mode="singlet",nk=20))
+print("absolute triplet",h.extract("absolute_delta",mode="triplet"))
+print("absolute singlet",h.extract("absolute_delta",mode="singlet"))
 
 
 (kx,ky,d) = h.extract("deltak",mode="all")

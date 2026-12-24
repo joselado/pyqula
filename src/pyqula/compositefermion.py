@@ -104,6 +104,8 @@ def composite_fermion_hamiltonian(h,filling,nflux=2,nk=20):
 def _gap_above(h,nocc,nk=20):
     """Indirect gap between the band nocc-1 and the band nocc, and its
     middle, on an nk x nk mesh"""
+    from .check import require_hermitian
+    require_hermitian(h,"the gap of the composite fermions")
     hk = h.get_hk_gen()
     top,bottom = -np.inf,np.inf
     ks = np.linspace(0.,1.,nk,endpoint=False)

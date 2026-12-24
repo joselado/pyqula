@@ -53,8 +53,9 @@ sums up what it repaired, decided and left.
    without magnetism) are interpolated as noise. `bug_audit_7.md`, `qtci_dos_green.md`.
 
 29. (no old number, 14 December 2026) What the second repair pass of `bug_audit_12.md`
-    left: findings 26 (the 3D Hubbard width of the rotor spectrum), 29 (a sparse `h.V` in
-    the BSE), 51 and 57. Its three questions for the maintainer (the Goldstone mode of a
+    left: findings 26 (the 3D Hubbard width of the rotor spectrum), 51 and 57. Finding 29 (a
+    sparse `h.V` in the BSE) is closed by the fifteenth sweep, which keeps the interaction
+    sparse. Its three questions for the maintainer (the Goldstone mode of a
     magnet read on another mesh, a superconductor read with another `nk`, the record of a
     Nambu loop without a condensate) were settled by decision 1 of 14 December 2026 and
     built, and finding 45 by decision 3, `decisions_2026_12_14.md`. `bug_audit_12.md`,
@@ -64,17 +65,15 @@ sums up what it repaired, decided and left.
 31. (no old number, 18 December 2026) What the thirteenth sweep left, `bug_audit_13.md`,
     "Left open". The device route of the k-mesh diagonalization takes a complex k and
     returns the bands at its real part, where the CPU route refuses (A4, for the GPU
-    work of entry 11). With the shift on a level of 4 or more copies the default solver
-    returns the right levels with vectors of a residual up to 1.9e-4 of |m|. The block
-    solver, which is opt-in, still raises with the shift on a level, and the scan after
-    its repair reached n=72 only. The smaller points have no caller inside the package.
+    work of entry 11). The shift on a level of several copies was closed for both solvers on
+    24 December 2026, `bug_audit_15.md`. The smaller points have no caller inside the package.
 32. (no old number, 23 December 2026) What the fourteenth sweep left, `bug_audit_14.md`,
-    "What stays open": `nk` per direction on the triangle and Green's function routes, the
-    exciton kernel with the three channels of an exchange J, the block solver of
-    `partial_eigh` that does not end with the shift on a level of many copies, the readouts of
-    a triangle mean field at a fixed `fermi=`, the Keldysh voltage step near V=2 Delta/n, three
-    speedups with a prototype, and the temperature of a sum of two states that were converged
-    at different temperatures, which is the maintainer's to decide.
+    "What stays open". Closed on 24 December 2026, `bug_audit_15.md`, apart from: the
+    temperature of a sum of two states that were converged at different temperatures, which is
+    the maintainer's to decide, `shgsimplex.sigma_qtci`, the Powell branch of
+    `minimize_energy` and the time of the 2D adaptive DOS.
+33. (no old number, 24 December 2026) What the fifteenth sweep left, `bug_audit_15.md`,
+    "What stays open".
 
 ## Performance
 
@@ -117,8 +116,8 @@ sums up what it repaired, decided and left.
     fit in 6 GB. Every other check of the old list was run on 1 December 2026 against
     independent oracles (see "Closed"), and is recorded in `bug_audit_6.md` and
     `bug_audit_5.md` under "The checks of 1 December 2026".
-11. (was item 19) Two areas no sweep has read: lines 1 to 800 of
-    `wanniertk/wannierize.py` with the vendored `wannierpy`, and the GPU paths. The
+11. (was item 19) One area no sweep has read: the GPU paths. The Wannierization with the
+    vendored `wannierpy` was read by the fifteenth sweep, `bug_audit_15.md`. The
     other areas of the old list (`keldyshtk/`, lines 1 to 230 of
     `symmetrytk/pointgroup.py`, `chitk/simplexchi.py`, `chitk/responsewinding.py`) were
     read by the eleventh sweep, `bug_audit_11.md`. The list comes from `bug_audit_9.md`,

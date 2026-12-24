@@ -22,6 +22,7 @@ order of the lattice vectors: on a left-handed pair, (a1 x a2).z < 0, the
 sign is flipped.
 """
 import numpy as np
+from ..check import require_hermitian
 
 from ..symmetrytk.pointgroup import (SymmetryOperation, CompiledSymmetry,
                                      compile_symmetry)
@@ -100,6 +101,7 @@ def symmetry_eigenvalues(h, op, k, nocc=None, tol=1e-6):
     Raises if the occupied states do not span a representation
     of the operation, which happens when the gap closes at k or when nocc
     cuts through a degenerate multiplet."""
+    require_hermitian(h, "the symmetry eigenvalue of the occupied states")
     c = compile_operation(h, op)
     dim = h.dimensionality
     kv = np.zeros(3)

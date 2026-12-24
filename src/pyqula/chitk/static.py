@@ -1,41 +1,26 @@
 # routines to compute static charge-charge correlators
-from numba import jit
 from .. import algebra
+from ..check import require_spin, require_hermitian, require_index
 import numpy as np
 
 
 def chargechi(h,i=0,j=0):
-    """Compute the charge correlator for a Hamiltonian"""
-    if h.has_eh: 
-        raise NotImplementedError("the static charge correlator is not "
-                "implemented for Hamiltonians with the electron-hole (Nambu) "
-                "degree of freedom")
-    if not h.has_spin:
-        return single_chargechi(h,i=i,j=j)
-    else:
-        up = single_chargechi(h,i=2*i,j=2*j) 
-        dn = single_chargechi(h,i=2*i+1,j=2*j+1) 
-        ud = single_chargechi(h,i=2*i+1,j=2*j) 
-        du = single_chargechi(h,i=2*i,j=2*j+1) 
-        return up + dn + ud + du # return both contributions
-
+    """Correlator <n_i n_j> - <n_i><n_j> of the occupations of the sites i
+    and j, at equal times"""
+    # the electrons, then the holes, which count the charge backwards
+    if h.has_eh: weights = [1.,1.,-1.,-1.]
+    elif h.has_spin: weights = [1.,1.]
+    else: weights = [1.]
+    return site_correlator(h,i,j,weights)
 
 
 def szchi(h,i=0,j=0):
-    """Compute the Sz-Sz correlator for a Hamiltonian"""
-    if h.has_eh:
-        raise NotImplementedError("the static Sz correlator is not "
-                "implemented for Hamiltonians with the electron-hole (Nambu) "
-                "degree of freedom")
-    # a spinless Hamiltonian returned the charge correlator here, with no
-    # factor 1/4 and no error, while sxchi and sychi refused it
-    from ..check import require_spin
+    """Correlator <Sz_i Sz_j> - <Sz_i><Sz_j> of the spin Sz = sigma_z/2 of
+    the sites i and j, at equal times"""
     require_spin(h,"the static Sz correlator")
-    up = single_chargechi(h,i=2*i,j=2*j)
-    dn = single_chargechi(h,i=2*i+1,j=2*j+1)
-    ud = single_chargechi(h,i=2*i,j=2*j+1)
-    du = single_chargechi(h,i=2*i+1,j=2*j)
-    return (up + dn - ud -du)/4. # return both contributions
+    weights = [.5,-.5] # the hole pair rotates as the electron pair
+    if h.has_eh: weights = weights + weights
+    return site_correlator(h,i,j,weights)
 
 
 def sxchi(H,**kwargs):
@@ -63,45 +48,34 @@ def sychi(H,**kwargs):
 
 
 
-def single_chargechi(h,i=0,j=0,temp=1e-7):
-    """Compute charge response function for a single orbital"""
+def site_correlator(h,i,j,weights,temp=1e-7):
+    """Correlator <A_i A_j> - <A_i><A_j> at equal times in the
+    grand-canonical state of a 0d Hamiltonian, for the one-body operator
+    A_i that is diagonal on the components of the site i, with one entry
+    of weights per component. By Wick's theorem it is the sum over pairs
+    of states
+
+      sum_nm f_n (1-f_m) <n|A_i|m> <m|A_j|n>
+
+    With Nambu, A_i is 1/2 Psi^dag A_i Psi in the spinor Psi of the
+    electrons and holes, so weights has the hole entries too. The normal
+    and the anomalous contraction then give the same sum over the
+    Bogoliubov-de Gennes states, and the two of them with the (1/2)^2 are
+    the 1/2 in front of it"""
     if h.dimensionality!=0:
         raise ValueError("the static charge response is only implemented for "
                 "0d Hamiltonians")
-    from ..check import require_hermitian
     require_hermitian(h,"the static charge response")
-    hk = h.get_hk_gen() # get generator
-    m = hk(0) # get Hamiltonian
-    esh,ws = algebra.eigh(m) # diagonalize
-    ws = np.transpose(ws) # transpose wavefunctions
-    if i<0: # sanity check
-        raise ValueError("the site index i must not be negative")
-    if j<0: # sanity check
-        raise ValueError("the site index j must not be negative")
-    return elementchi(ws,esh,ws,esh,i,j,temp)
-
-
-
-@jit(nopython=True,cache=True)
-def elementchi(ws1,es1,ws2,es2,ii,jj,T):
-    """Compute the response function"""
-    out = 0j # initialize
-    n = len(ws1) # number of wavefunctions
-    for i in range(n): # first loop over states
-      # (1 - tanh(E/2T))/2 is Fermi-Dirac at T; without the half in the
-      # argument it is Fermi-Dirac at T/2, the same discrepancy
-      # chiAB_full_matrix_jit carried. chitk/chijax._occupations is the
-      # reference form.
-      oi = (1. - np.tanh(es1[i]/(2.*T)))/2. # first occupation
-      for j in range(n): # second loop over states
-          oj = (1. - np.tanh(es2[j]/(2.*T)))/2. # second occupation
-          fac = np.conjugate(ws1[i][ii])*ws2[j][ii] # add the factor
-          fac *= ws1[i][jj]*np.conjugate(ws2[j][jj]) # add the factor
-          # probably this should be written better
-          fac *= oi*(1.- oj) # occupation factor
-#          fac *= abs(oi - oj)/2. # occupation factor
-          out = out + fac
+    es,ws = algebra.eigh(h.get_hk_gen()(0)) # the states are the columns
+    ws = np.asarray(ws)
+    nw = len(weights) # components per site
+    for name,ii in [("i",i),("j",j)]:
+        require_index(ii,ws.shape[0]//nw,"sites",name=name)
+    def elements(ii): # <n|A_ii|m>
+        w = ws[nw*ii:nw*(ii+1),:]
+        return np.conjugate(w).T@(np.array(weights)[:,None]*w)
+    # (1 - tanh(E/2T))/2 is Fermi-Dirac at T, and 1-f is that of -E
+    f = (1. - np.tanh(es/(2.*temp)))/2.
+    out = complex(np.sum(np.outer(f,1.-f)*elements(i)*elements(j).T))
+    if h.has_eh: out = out/2.
     return out
-
-
-

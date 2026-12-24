@@ -24,13 +24,11 @@ def chiAB(h,q=None,nk=60,**kwargs):
         return out[0][0],np.mean([o[1] for o in out],axis=0)
 
 
-def takes_mesh_eigen(h,nk,kwargs):
+def takes_mesh_eigen(kwargs):
     """Whether chiAB_q with these keyword arguments takes eigen, a
-    chitk.simplexchi.MeshEigen of h and nk: integration="triangle", or the
-    grid sum on either backend (imode="mesh", ij_mode="explicit", the
-    Lorentzian or the Mermin broadening), with nk one number"""
-    from .gridchi import scalar_nk
-    if scalar_nk(nk) is None: return False
+    chitk.simplexchi.MeshEigen of its h and nk: integration="triangle", or
+    the grid sum on either backend (imode="mesh", ij_mode="explicit", the
+    Lorentzian or the Mermin broadening)"""
     if keywords.canonical(kwargs.get("integration","grid"),
             _integrations)=="triangle": return True
     if kwargs.get("imode","mesh")!="mesh": return False
@@ -46,15 +44,15 @@ def share_mesh_eigen(h,nk,kwargs):
     shares it, when chiAB_q takes one (takes_mesh_eigen) and kwargs has
     none yet; kwargs unchanged otherwise"""
     if kwargs.get("eigen",None) is not None: return kwargs
-    if not takes_mesh_eigen(h,nk,kwargs): return kwargs
+    if not takes_mesh_eigen(kwargs): return kwargs
     from .simplexchi import MeshEigen
-    from .gridchi import scalar_nk, cache_fits
+    from .gridchi import cache_fits
     triangle = keywords.canonical(kwargs.get("integration","grid"),
             _integrations)=="triangle"
     # the grid sum streams the mesh batch by batch when the cache of the
     # whole mesh does not fit the memory budget (gridchi.cache_fits)
     if not triangle and not cache_fits(h,nk): return kwargs
-    return dict(kwargs,eigen=MeshEigen(h,scalar_nk(nk)))
+    return dict(kwargs,eigen=MeshEigen(h,nk))
 
 
 def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,

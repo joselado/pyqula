@@ -151,3 +151,39 @@ def test_uniform_pairing_with_a_cut_is_the_supercell(fixed_mu):
     c = np.concatenate([4*i+2,4*i+3,4*i+2,4*i+3])
     fz = frozen_entries(b,ks,frozen,{(0,0,0): (r,c)})[(0,0,0)]
     assert np.max(np.abs(fz))>1e-3
+
+
+def test_expectation_values_with_nambu_are_the_supercell():
+    """The occupation, the three spin components and the s-wave pairing per
+    site under a modulated pairing and potential, against hs.get_vev(). An
+    electron counts once, so a wrong part of the hole states is seen in the
+    occupation and the moment, and the pairing needs the anomalous part"""
+    h,hs = pairing_model()
+    u = Ultracell(h,hs)
+    for op in [None,"sx","sy","sz","spair"]:
+        v1 = u.get_vev(operator=op,nk=2)
+        v2 = hs.get_vev(operator=op,nk=2)
+        assert np.max(np.abs(v2))>1e-3
+        assert np.max(np.abs(v1-v2))<1e-10
+
+
+def test_expectation_values_with_frozen_bdg_states():
+    """A paired unit cell at zero modulation, whose BdG states are those of
+    the supercell, so the cut |E|<=emax is exact and the states below -emax
+    carry most of the occupation. With emax below the gap no state is kept"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_rashba(0.2)
+    h.add_exchange([0.1,0.2,0.3])
+    h.add_onsite(0.4)
+    h.add_swave(0.6)
+    hs = h.get_supercell([2,1])
+    for emax,kept in [(1.2,True),(0.05,False)]:
+        u = Ultracell(h,hs,emax=emax)
+        es = [eigh(u.get_hk_gen()(k),eigvals_only=True) if kept else []
+                for k in kmesh(2,nk=2)]
+        assert (sum(len(e) for e in es)>0)==kept
+        for op in [None,"sy","sz","spair"]:
+            v1 = u.get_vev(operator=op,nk=2)
+            v2 = hs.get_vev(operator=op,nk=2)
+            assert np.max(np.abs(v2))>1e-3
+            assert np.max(np.abs(v1-v2))<1e-10

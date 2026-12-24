@@ -77,14 +77,32 @@ def extract_pairing(m):
 
 
 
-def extract_triplet_pairing(m):
-  """Extract the pairing from a matrix, assuming it has the Nambu form"""
+def extract_triplet_pairing(m,m_minus=None):
+  """Extract the pairing from a matrix, assuming it has the Nambu form. For
+  the hopping matrix of a lattice vector R, m_minus is the one of -R"""
   m = algebra.todense(m) # dense matrix
+  if m_minus is None: m_minus = m # a Bloch or an onsite matrix
+  m_minus = algebra.todense(m_minus)
   # strided slices, the transpose implements the (4*j+3,4*i+1) index swap
-  ud = (np.array(m[0::4,2::4]) - np.conjugate(np.array(m[3::4,1::4]).T))/2.
+  ud = (np.array(m[0::4,2::4])
+          - np.conjugate(np.array(m_minus[3::4,1::4]).T))/2.
   dd = np.array(m[1::4,2::4],dtype=np.complex128)
   uu = np.array(m[0::4,3::4],dtype=np.complex128)
   return (uu,dd,ud) # return the three matrices
+
+
+def zone_mean_square(h):
+    """The diagonal of the mean of H(k)@H(k) over the Brillouin zone. H(k) is
+    the Fourier sum of the hoppings H_R, so the mean is the sum over R of
+    H_R@H_-R: it is exact and needs no k-mesh"""
+    dd = h.get_multihopping().get_dict()
+    out = np.zeros(h.intra.shape[0],dtype=np.complex128)
+    for d in dd:
+        minus = tuple(-x for x in d)
+        if minus not in dd: continue # a zero hopping
+        out += np.sum(np.asarray(algebra.todense(dd[d]))
+                *np.asarray(algebra.todense(dd[minus])).T,axis=1)
+    return out
 
 
 def extract_singlet_dict(dd):
@@ -207,8 +225,11 @@ def extract_pairing_kmap(h,write=None,i=None,j=None,mode="all",**kwargs):
 #    return ks[:,0],ks[:,1],dsr+1j*dsi
 
 
-def extract_absolute_pairing(h,mode="singlet",**kwargs):
-    """Extract the absolute value of the SC order in the BZ"""
+def extract_absolute_pairing(h,mode="singlet",nk=None):
+    """Extract the absolute value of the SC order in the BZ, the square root
+    of the mean of Tr D(k)^2 over the zone per component. The mean is a sum
+    over the hoppings (zone_mean_square), so it is exact and nk has no
+    effect"""
     h = get_anomalous_hamiltonian(h).get_dense() # the trace needs it dense
     if mode=="all" or mode=="both": pass # do nothing 
     elif mode=="singlet": h = extract_singlet_hamiltonian(h) # singlet
@@ -216,19 +237,14 @@ def extract_absolute_pairing(h,mode="singlet",**kwargs):
     else: # do nothing
         raise ValueError("unknown mode; the accepted ones are 'all', 'both', "
                 "'singlet' and 'triplet'")
-    fk = h.get_hk_gen() # Bloch Hamiltonian generator
-    from ..klist import kmesh
-    ks = kmesh(h.dimensionality,**kwargs) # kpoints
-    def f(k):
-        m = fk(k) # return Bloch Hamiltonian
-        return np.trace(m@m)/m.shape[0]
-    return np.sqrt(np.mean([f(k) for k in ks])) # return mean value
+    return np.sqrt(np.mean(zone_mean_square(h))) # mean per component
 
 
 
 
-def extract_absolute_spatial_pairing(h,mode="singlet",**kwargs):
-    """Extract the absolute value of the SC order in the BZ"""
+def extract_absolute_spatial_pairing(h,mode="singlet",nk=None):
+    """Extract the absolute value of the SC order in the BZ on each site. nk
+    has no effect, as in extract_absolute_pairing"""
     h = get_anomalous_hamiltonian(h).get_dense() # overwrite Hamiltonian
     if mode=="all" or mode=="both": pass # do nothing
     elif mode=="singlet": h = extract_singlet_hamiltonian(h) # singlet
@@ -236,15 +252,7 @@ def extract_absolute_spatial_pairing(h,mode="singlet",**kwargs):
     else: # do nothing
         raise ValueError("unknown mode; the accepted ones are 'all', 'both', "
                 "'singlet' and 'triplet'")
-    fk = h.get_hk_gen() # Bloch Hamiltonian generator
-    from ..klist import kmesh
-    ks = kmesh(h.dimensionality,**kwargs) # kpoints
-    def f(k):
-        m = fk(k) # return Bloch Hamiltonian
-        m2 = m@m # compute H**2
-        out = np.diag(m2) # return the diagonal
-        return out
-    out = np.mean([f(k) for k in ks],axis=0) # return mean value
+    out = zone_mean_square(h)
     from ..increase_hilbert import full2profile
     out = full2profile(h,out) # resum
     # full2profile has added the spin x electron-hole components of each

@@ -37,7 +37,8 @@ def default_smearing(h):
     if T is not None and T>0.: return T
     return delta_dm
 
-def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
+def full_dm(h,T=None,dm_mode=dm_mode,delta=None,nk=None,default_nk=None,
+        **kwargs):
     """Compute the full density matrix.
 
     INDEX CONVENTION, which is not the textbook one: this returns
@@ -60,11 +61,18 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
     indices to compensate) all depend on it, as does everything the SCF
     loops do with h.get_density_matrix(ds=...).
 
-    After a mean field at a filling with integration="triangle" or "qtci",
-    the density matrix on the mesh of the loop (the default nk there) is
-    integrated over the simplices as in the loop, so it holds the filling
+    nk is the k-mesh. By default it is the one of the mean-field loop or of
+    the set_filling that produced h, where h holds its filling, and 10 for
+    any other Hamiltonian (temperaturetk.occupations.readout_nk). A routine
+    that contracts the density matrix with an operator gives its own
+    default_nk, which replaces the 10 and the mesh of set_filling.
+
+    After a mean field with integration="triangle" or "qtci", the density
+    matrix on the mesh of the loop is integrated over the simplices as in
+    the loop, so it is the one of the loop
     (temperaturetk.occupations.loop_simplex). Any other one is the sum over
-    the k-points of the mesh nk.
+    the k-points of the mesh nk, and without nk this mesh is then at least
+    as fine as the default without a loop.
     """
     # T is forwarded below as full_dm_accumulate's `delta`, the same
     # smearing under another name, so a caller who spelled it `delta` --
@@ -94,12 +102,16 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,**kwargs):
         # with the same weights, on that mesh, by both modes. A keyword or
         # a mode that neither of them takes goes on to its error below
         if dm_mode in ("accumulate","simultaneous") and \
-                set(kwargs)<={"nk","ds","fermi","shell","batch_size"}:
+                set(kwargs)<={"ds","fermi","shell","batch_size"}:
             ds = kwargs.get("ds")
             dm = loop_simplex_dm(h,[(0,0,0)] if ds is None else ds,T=T,
-                    nk=kwargs.get("nk"))
+                    nk=nk)
             if dm is not None: return dm[(0,0,0)] if ds is None else dm
         occupations = loop_occupations(h,T)
+    from .temperaturetk.occupations import readout_nk
+    if default_nk is None: nk = readout_nk(h,nk,10)
+    else: nk = readout_nk(h,nk,default_nk,charge=False)
+    kwargs["nk"] = nk
     T = nonzero_smearing(T) # just very small
     if dm_mode=="accumulate":
         return full_dm_accumulate(h,delta=T,occupations=occupations,

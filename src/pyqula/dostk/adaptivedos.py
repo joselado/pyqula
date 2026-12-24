@@ -35,9 +35,6 @@ def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
     [-0.5,0.5] and over three minutes for the whole band. A larger error
     saves little, since the estimate drops by orders of magnitude with each
     subdivision. For a smaller delta use mode="Green" or "ED"."""
-    if h.is_sparse: # only for dense Hamiltonians
-        raise ValueError("the adaptive DOS is only implemented for dense "
-                "Hamiltonians; call h.get_dense() first")
     f = generate_function(h,energies=energies,**kwargs) # function to integrate
     dim = h.dimensionality # dimensionality
     if dim==0: # zero dimensional
@@ -85,9 +82,7 @@ def generate_function(h,operator=None,energies=np.linspace(-1.,1.,200),
     then the total one, so that the error of the quadrature is measured
     against the total DOS: a weighted DOS that vanishes by symmetry (sz
     without magnetism) has no scale of its own."""
-    if h.is_sparse: # only for dense Hamiltonians
-        raise ValueError("the adaptive DOS is only implemented for dense "
-                "Hamiltonians; call h.get_dense() first")
+    h = h.get_dense() # every state of each k-point is needed
     dim = h.dimensionality # dimensionality
     if operator is not None: # use a workaround (not too efficient)
         def f(k):

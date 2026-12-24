@@ -106,6 +106,7 @@ def wannier_run(
     eigenvalues,
     engine_state: dict,
     sym=None,
+    project_gradient=None,
 ):
     """Pure-Python equivalent of the Fortran ``wannier_run`` subroutine.
 
@@ -116,6 +117,8 @@ def wannier_run(
     ``sym`` (a ``sitesym.SymmetryData``) enables ``lsitesymmetry`` -- not
     supported together with frozen-window disentanglement, matching
     upstream.
+
+    ``project_gradient`` is handed to :func:`wannierise.wann_main`.
 
     Returns a dict with the same keys as ``wannier90.api.RunResult``'s
     fields. Validated end-to-end against upstream's own GaAs reference data
@@ -213,6 +216,7 @@ def wannier_run(
         lambda_loc=params.slwf_lambda if params.slwf_constrain else 0.0, ccentres_cart=ccentres_cart,
         fixed_step=params.fixed_step, precond=params.precond, kpt_latt=np.asarray(kpt_latt, dtype=np.float64),
         real_lattice=real_lattice, mp_grid=np.asarray(mp_grid, dtype=np.int64), sym=sym,
+        project_gradient=project_gradient,
     )
     if not wann_converged:
         import warnings

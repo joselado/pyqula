@@ -5,7 +5,15 @@ import numpy as np
 
 
 def build(left=None,right=None,central=None,**kwargs):
-    """Create a heterostructure, works also for 2d"""
+    """Create a junction between the leads left and right, both 1d, both
+    2d, or a 1d one on a 2d one, with the Hamiltonians of the list central
+    in between. The transport direction is the last lattice vector.
+
+    When the hoppings of the leads reach R cells along it, the junction is
+    written in layers of R cells (transporttk/layers.py): its leads Hl and
+    Hr are h.get_supercell(R) in 1d and h.get_supercell((1,R)) in 2d, each
+    central Hamiltonian is a supercell of a multiple of R cells, and the
+    channels, the operators and the DOS of a cell are those of a layer."""
   #  if central is None: central = [h1,h2] # list
     if left is None or right is None:
         raise ValueError("a heterostructure needs both leads, pass them as "
@@ -19,6 +27,9 @@ def build(left=None,right=None,central=None,**kwargs):
     central = [make_compatible(hi,h1) for hi in central]   
     ###############
     if h1.dimensionality==h2.dimensionality: # same dimensionality
+        if h1.dimensionality in (1,2): # a chain of layers
+            from .layers import principal_layers
+            h1,h2 = principal_layers(h1,h2,central,couplings=kwargs)
         if h1.dimensionality==1: # one dimensional
           return create_leads_and_central_list(h2,h1,central,**kwargs) # standard way
         elif h1.dimensionality==2:  # two dimensional
@@ -28,6 +39,7 @@ def build(left=None,right=None,central=None,**kwargs):
           hout.central_hamiltonians = [hc.copy() for hc in central]
           hout.build_kwargs = kwargs # passed on to the 1D junction at each k
           hout.dimensionality = 2 # two dimensional
+          hout.has_eh = h1.has_eh # as the slices at each k
           # hout.generate(k) builds the 1D junction at each k from these,
           # see junction_at_k
           return hout
@@ -43,32 +55,13 @@ def build(left=None,right=None,central=None,**kwargs):
             # the formulas of this junction take dense matrices
             h1.turn_dense()
             h2.turn_dense()
-            h2t = h2.get_1dh(0.) # create a 1D Hamiltonian
-            HT = build(h1,h2t,central=central,**kwargs) # create a fake HT
-            HT0 = HT.copy() # copy the HT
-            def get_selfenergy(energy,nk=40,lead=0,delta=HT.delta,**kwargs):
-                if lead==0: return HT0.get_selfenergy(energy,lead=lead,
-                                            delta=delta,
-                                         **kwargs) # default
-                elif lead==1:
-                    from .. import green
-                    gf = green.bloch_selfenergy(h2,energy=energy,
-                                           nk=nk,mode="adaptive",
-                                           delta=delta)[0]
-                    gamma = dagger(HT0.left_inter)
-                    return gamma@gf@dagger(gamma)
-                else:
-                    raise ValueError("a heterostructure has two leads, so "
-                            "lead must be 0 or 1")
-            def get_selfenergy_batch(energies,**kwargs):
-                raise NotImplementedError("the Floquet-Keldysh current is "
-                        "not implemented for a 1d lead coupled to a 2d one, "
-                        "so the two leads cannot be both superconducting; "
-                        "a LocalProbe(h2d,lead=h1d) has it, for a probe on a "
-                        "site of a 2d system")
-            HT.get_selfenergy = get_selfenergy # overwrite
-            HT.get_selfenergy_batch = get_selfenergy_batch # of the slice
-            HT.integrated_lead = True # its selfenergy needs a finite delta
+            from .layers import require_contact_lead
+            require_contact_lead(h1,"a 1d lead on a 2d one")
+            # the junction of the 1D lead with itself, whose right
+            # selfenergy is the one of a site of the 2D lead
+            HT = SiteJunction()
+            HT.__dict__.update(build(h1,h1,central=central,**kwargs).__dict__)
+            HT.Hr = h2
             HT.block_diagonal = False # block diagonal
             # the central cell and the one at the contact, where the
             # selfenergy of the 2D lead acts, are cells of the 1D lead
@@ -83,6 +76,55 @@ def build(left=None,right=None,central=None,**kwargs):
 
 
 
+class SiteJunction(Heterostructure):
+    """The junction of a 1D lead with one cell of a 2D lead, Hl and Hr. Its
+    contact is the hopping between two cells of the 1D lead, times the c of
+    set_coupling. The last cells of the 1D lead are the central region of
+    the formulas, and the 2D lead enters by the selfenergy that its bulk
+    Green's function gives through the contact"""
+    integrated_lead = True # its selfenergy needs a finite delta
+    contact = 1.0 # the c of set_coupling
+    # the Green's function of the 2D lead does not depend on c, so the
+    # couplings of kappa share it, see kappa._selfenergy_cache_scope
+    reuse_selfenergy = False
+    _selfenergy_cache = None
+    lead_delta = None # the broadening of the 2D lead, None that of the call
+    def with_lead_delta(self,delta):
+        """A copy whose 2D lead has the broadening delta, which leaves that
+        of the 1D lead as it is. Shallow, as with_delta"""
+        out = self.with_delta(self.delta)
+        out.lead_delta = delta
+        return out
+    def set_coupling(self,c):
+        """Scale the hopping between the two leads by c"""
+        self.contact = c
+        self.coupling = c
+    def get_selfenergy(self,energy,lead=0,nk=40,delta=None,**kwargs):
+        """The selfenergy of the 1D lead (lead=0) or of the 2D one
+        (lead=1), nk is the first k-mesh of the latter"""
+        if lead!=1:
+            return super().get_selfenergy(energy,lead=lead,delta=delta,
+                                          **kwargs)
+        from .. import green
+        if self.lead_delta is not None: delta = self.lead_delta
+        elif delta is None: delta = self.delta
+        delta = delta + self.extra_delta_right
+        cache = self._selfenergy_cache if self.reuse_selfenergy else {}
+        key = (energy,delta,nk)
+        if key not in cache:
+            cache[key] = green.bloch_selfenergy(self.Hr,energy=energy,nk=nk,
+                             mode="adaptive",delta=delta)[0]
+        gf = cache[key]
+        gamma = dagger(self.left_inter)*self.contact
+        return gamma@gf@dagger(gamma)
+    def get_selfenergy_batch(self,energies,**kwargs):
+        raise NotImplementedError("the Floquet-Keldysh current is "
+                "not implemented for a 1d lead coupled to a 2d one, "
+                "so the two leads cannot be both superconducting; "
+                "a LocalProbe(h2d,lead=h1d) has it, for a probe on a "
+                "site of a 2d system")
+
+
 # the settings of a junction, set on the object after it is built, that the
 # selfenergies and the Green's functions of a 1D junction read
 slice_settings = ("delta","scale_lc","scale_rc",
@@ -94,17 +136,16 @@ slice_settings = ("delta","scale_lc","scale_rc",
 class PreparedSlices():
     """What the k-slices of a 2D junction share at every k, built once:
     for each of the 2D Hamiltonians (left lead, right lead, central ones)
-    its non-multicell form, its prepared chain (htk.kchain.prepare_kchain)
-    and a 1D template, h.get_1dh(0.). The slice at k is then a shallow
-    copy of the template with the intra and inter of kchain at k, the
-    same matrices h.get_1dh(k) gives, without the copy of the whole
-    Hamiltonian that get_1dh makes. It holds the matrices of the
-    Hamiltonians, so it is valid only while they are not changed: it is
-    built inside one call (a didv, a k-map) and dropped after it."""
+    its prepared chain (htk.kchain.prepare_kchain) and a 1D template,
+    h.get_1dh(0.). The slice at k is then a shallow copy of the template
+    with the intra and inter of kchain at k, the same matrices
+    h.get_1dh(k) gives, without the copy of the whole Hamiltonian that
+    get_1dh makes. It holds the matrices of the Hamiltonians, so it is
+    valid only while they are not changed: it is built inside one call (a
+    didv, a k-map) and dropped after it."""
     def __init__(self,HT):
         from ..htk.kchain import prepare_kchain
         def entry(h):
-            if h.is_multicell: h = h.get_no_multicell()
             return (h,prepare_kchain(h),h.get_1dh(0.))
         self.left = entry(HT.Hl)
         self.right = entry(HT.Hr)
@@ -181,30 +222,20 @@ def _is_superconducting_lead(ht,side):
                                           getattr(ht,side+"_inter"))
 
 
-def get_reflection_normal_lead(ht,s):
-    """The reflection matrix of the normal lead, s[0][0] for the left one
-    and s[1][1] for the right one, the left one when both are normal.
-    The choice used to read the onsite pairing of the left lead alone, so
-    a lead with its pairing on the bonds (px) on the left was taken as the
-    normal one, and the conductance of a P-N junction was 6.6e-12 where
-    the N-P one is 4 (bug_audit_12.md #14)"""
-    if not _is_superconducting_lead(ht,"left"): return s[0][0]
-    if not _is_superconducting_lead(ht,"right"): return s[1][1]
+def normal_lead(ht):
+    """The index of the normal lead of ht, 0 for the left one and 1 for the
+    right one, the left one when both are normal. The choice used to read
+    the onsite pairing of the left lead alone, so a lead with its pairing
+    on the bonds (px) on the left was taken as the normal one, and the
+    conductance of a P-N junction was 6.6e-12 where the N-P one is 4
+    (bug_audit_12.md #14)"""
+    if not _is_superconducting_lead(ht,"left"): return 0
+    if not _is_superconducting_lead(ht,"right"): return 1
     raise ValueError("the normal-lead reflection matrix needs one of the "
             "two leads to be normal, and both of them are superconducting")
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+def get_reflection_normal_lead(ht,s):
+    """The reflection matrix of the normal lead, see normal_lead"""
+    i = normal_lead(ht)
+    return s[i][i]

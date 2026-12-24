@@ -24,8 +24,6 @@ def dominant_correlation(h0,filling=0.5,dm=1e-1,
         out = hi.compute_vev("sz",delta=dm/2.,**kwargs) # compute magnetization
         return -np.array(out)/dm # return output
     out = parallel.pcall(getrow,range(n)) # perform all the computations
-    from . import rkky
-#    out = rkky.rkky0d(h)
     out = np.array(out) # as array
 #    print("Next")
     print(np.max(np.abs(out-out.T)),np.mean(np.abs(out)))

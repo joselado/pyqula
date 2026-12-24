@@ -1,14 +1,13 @@
 # library to deal with the spectral properties of the hamiltonian
 from .. import keywords
 import numpy as np
-import scipy.linalg as lg
-import scipy.sparse.linalg as slg
-import os
-from numba import jit
 from .. import filesystem as fs
 from .. import parallel
-from .. import interpolation
 from .. import filewrite
+from ..convolution import selfconvolve
+from ..interpolation import periodic_grid2mesh
+from ..kpointstk.kmesh import nk_per_direction
+from ..qpitk.tmatrix import tmatrix_qmesh
 
 
 @keywords.renamed_keywords(info="verbose")
@@ -23,11 +22,22 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     impurity (given by impurity, see qpitk.tmatrix.impurity_matrix) and
     "born" its first order in the impurity.
 
-    Returns (q, energies, qpi): the q-points, (nq,3) in the coordinates of
-    the k-mesh, the energies, and the QPI intensity, (nenergies,nq), the
-    shape get_qpi_impurity returns. Unless write=False it also writes, in
-    output_folder, the QPI and the k-resolved DOS at each energy and an
-    index of those files, and the DOS to DOS.OUT.
+    Returns (q, energies, qpi): the q-points, (nq,3), the energies, and the
+    QPI intensity, (nenergies,nq), the shape get_qpi_impurity returns.
+    Unless write=False it also writes, in output_folder, the QPI and the
+    k-resolved DOS at each energy and an index of those files, and the DOS
+    to DOS.OUT.
+
+    The q-points are the multiples of 1/nk of nsuper x nsuper Brillouin
+    zones centered at Gamma, see qpitk.tmatrix.tmatrix_qmesh. In "tmatrix"
+    and "born", and in the other modes with reciprocal=False, they are the
+    coefficients of the reciprocal lattice vectors, so each one joins two
+    points of the k-mesh and the sum over the mesh is exact. In "pm" and
+    "response" with reciprocal=True (the default) they are Cartesian, in
+    the units of geometry.get_k2K. This is the same mesh when a1 is along
+    x and a2 along y; otherwise, in an oblique or a rotated cell, most of
+    them fall between the points of the k-mesh, where the map is
+    interpolated linearly from it
 
     verbose: None (the default) prints what each mode always printed, the
     energy being done in mode="response"; True also prints the k-points
@@ -46,8 +56,7 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
                     "and takes neither an operator nor nunfold (got "
                     "operator="+str(kwargs.get("operator"))+", nunfold="
                     +str(nunfold)+")")
-        from ..qpitk import tmatrix
-        qs0 = tmatrix.tmatrix_qmesh(nk,nsuper) # on the k-mesh
+        qs0 = tmatrix_qmesh(nk,nsuper) # on the k-mesh
         out = QPI_MODES[mode](h,qs0,energies,nk=nk,delta=delta,
                 impurity=impurity)
         es = energies
@@ -66,39 +75,36 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
                     +str(kwargs.get("operator"))+", nunfold="+str(nunfold)
                     +"); use mode='pm' to weight or unfold the QPI")
     unfold = mode=="pm" and nunfold!=1 # unfold onto the primal zone
-    # the convolution below reads the q-points in the coordinates of the
+    # the maps below are read at the q-points in the coordinates of the
     # k-mesh, which are the primal cell's when unfolding, so they are
     # mapped with the primal geometry then (the same map for an n x n
     # supercell, a rotated one for the sqrt(3) x sqrt(3) cell)
     gq = check_nunfold(h,nunfold) if unfold else h.geometry
     if reciprocal: fR = gq.get_k2K_generator() # get matrix
     else:  fR = lambda x: x # get identity
-    qs0 = h.geometry.get_kmesh(nk=nk*nsuper,nsuper=nsuper)
-    qs0 = qs0 - np.mean(qs0,axis=0)
+    qs0 = tmatrix_qmesh(nk,nsuper) # on the k-mesh, centered at Gamma
     qs = np.array([fR(q) for q in qs0]) # convert
-    if mode=="pm": # poor man mode
+    if mode=="pm": # poor man mode, the autocorrelation of the k-DOS
         from ..fermisurface import fermi_surface_generator
-        # when unfolding, the mesh is [0,1]^2 in the reduced coordinates
+        # when unfolding, the mesh is [0,1)^2 in the reduced coordinates
         # of the primal cell, computed at its image M@k in the supercell,
-        # so ks are primal coordinates whatever the supercell matrix M.
-        # This used to sample [0,nunfold]^2 in the supercell's coordinates
-        # and divide by nunfold, the same mesh for an nunfold x nunfold
-        # supercell and the wrong one for any other
+        # so it is primal whatever the supercell matrix M
         es,ks,ds = fermi_surface_generator(h,reciprocal=False,verbose=bool(verbose),
                 energies=energies,delta=delta,
                 full_bz=True, # the whole first Brillouin zone
                 primal_mesh=unfold,nsuper=1,nk=nk,**kwargs)
-        # we now have the energies, k-points and DOS, lets do a convolution
-        fp = lambda i: poor_man_qpi_single_energy(ks,ds[:,i],qs) # parallel function
-        out = parallel.pcall(fp,range(len(es))) # compute in parallel
-        dosa = np.sum(ds,axis=0) # array for the DOS
-    ### alternative method ###
-    elif mode=="response":
+        kdos = ds.T.reshape([len(es)]+nk_per_direction(nk,2))
+        kqpi = parallel.pcall(selfconvolve,kdos) # compute in parallel
+        dosa = np.sum(kdos,axis=(1,2)) # array for the DOS
+    elif mode=="response": # nesting function of the bands
         from .epsilon import epsilonk
-        out = epsilonk(h,energies=energies,nk=nk,delta=delta,qs=qs,
-                verbose=verbose is not False) # output
+        kqpi,kdos = epsilonk(h,energies=energies,nk=nk,delta=delta,
+                verbose=verbose is not False)
         es = energies # redefine the energies
-        dosa = np.sum([o[1] for o in out],axis=1) # DOS
+        dosa = nsuper**2*np.sum(kdos,axis=(1,2)) # DOS of the zones of qs0
+    # both maps are on the k-mesh, read them at the momenta
+    out = [(periodic_grid2mesh(o,qs),periodic_grid2mesh(d,qs))
+            for (o,d) in zip(kqpi,kdos)]
     return _finish_qpi(out,qs0,es,dosa,integrate,write,output_folder)
 
 
@@ -107,7 +113,8 @@ def _finish_qpi(out,qs0,es,dosa,integrate,write,output_folder):
     get_qpi returns, and write them"""
     kqpi = np.array([o[0] for o in out]).T # convert to array
     if integrate:
-        kqpi = [np.mean(kqpi[:,0:i],axis=1) for i in range(len(es))]
+        # the mean over the energies up to each one, itself included
+        kqpi = [np.mean(kqpi[:,0:i+1],axis=1) for i in range(len(es))]
         kqpi = [kp-np.min(kp) for kp in kqpi]
         kqpi = np.array(kqpi).T
     kdos = np.array([o[1] for o in out]).T # convert to array
@@ -177,46 +184,3 @@ def check_nunfold(h,nunfold):
             "as in get_supercell (np.sqrt(3) for the sqrt(3) x sqrt(3) "
             "cell)")
     return g0
-
-
-
-def poor_man_qpi_single_energy(ks,ds,qs):
-#    return poor_man_qpi_single_energy_brute_force(ks,ds,qs)
-    return poor_man_qpi_convolve(ks,ds,qs)
-
-
-
-def poor_man_qpi_convolve(ks,ds,qs):
-    """Convolve the DOS to simmulate the QPI"""
-    nq = int(np.sqrt(len(qs))) # number of qpoints
-    nk = int(np.sqrt(len(ks))) # number of qpoints
-    grid_kx, grid_ky = np.mgrid[0:1:nq*1j, 0:1:nq*1j] # kx and ky
-    # DOS in a grid
-    f = interpolation.interpolator2d(ks[:,0],ks[:,1],ds,mode="periodic")
-    ksg = np.array([grid_kx, grid_ky]).reshape((2,nq*nq)).T # create points
-    dsg = f(ksg).reshape((nq,nq)) # interpolate on a grid
-    from ..convolution import selfconvolve
-    out = selfconvolve(dsg).reshape((nq*nq)) # do the convolution
-    out = interpolation.interpolator2d(ksg[:,0],ksg[:,1],out,mode="periodic")(qs[:,0:2])
-    dsout = interpolation.interpolator2d(ksg[:,0],ksg[:,1],f(ksg),mode="periodic")(qs[:,0:2])
-    return out,dsout
-
-
-def poor_man_qpi_single_energy_brute_force(ks,ds,qs):
-    """Do the convolution of the Fermi surfaces"""
-    f0 = interpolation.interpolator2d(ks[:,0],ks[:,1],ds) # interpolated k-DOS
-    def f(k):
-        """Define a periodic function"""
-        k = k[:,0:2]%1.
-        o = f0(k)
-        return o
-    print("Doing")
-    out = [np.mean(f(ks)*f(ks+q)) for q in qs]
-    return np.array(out) # return output
-
-
-
-
-
-
-

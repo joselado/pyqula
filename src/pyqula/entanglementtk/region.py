@@ -5,6 +5,9 @@
 import numpy as np
 from .. import sculpt
 
+# two fractional coordinates closer than this are the same point
+frac_tol = 1e-6
+
 
 def orbitals_per_site(h):
     """Number of matrix rows belonging to one site of h.geometry (1 for a
@@ -23,12 +26,15 @@ def fractional_coordinate(g,direction):
     """Fractional coordinate of every site along a lattice vector, folded
     into [0,1). pyqula's own convention puts them in [-1/2,1/2), so the
     folding is what makes "the first half of the cells" mean the same
-    thing regardless of that choice."""
+    thing regardless of that choice. A coordinate that is zero up to a
+    negative rounding error folds to 1, the same point of the ring, so it
+    is returned as 0."""
     if g.dimensionality<=direction: raise ValueError(
         "Cannot use a fractional cut along direction %d for a "
         "%d-dimensional geometry"%(direction,g.dimensionality))
     g.get_fractional() # compute (or refresh) the fractional coordinates
-    return np.array(g.frac_r)[:,direction]%1.0
+    frac = np.array(g.frac_r)[:,direction]%1.0
+    return np.where(frac>1.-frac_tol,0.,frac)
 
 
 def site_indices(h,region=None,direction=0):
@@ -39,7 +45,9 @@ def site_indices(h,region=None,direction=0):
     ns = len(g.r) # number of sites
     if region is None: # default region
         if g.dimensionality==0: # finite system: the left half
-            return np.sort(np.argsort(g.r[:,0])[:ns//2])
+            # rounded, so that sites at the same x are ordered by y and z
+            (x,y,z) = np.round(np.array(g.r),6).T
+            return np.sort(np.lexsort((z,y,x))[:ns//2])
         else: region = 0.5 # periodic: half of the cells along the cut
     if callable(region): # a selector on the positions, the sculpt idiom
         return np.array(sculpt.intersected_indexes(g,region),dtype=int)
@@ -48,7 +56,7 @@ def site_indices(h,region=None,direction=0):
         if not 0.<f<1.: raise ValueError(
             "A scalar region must be a fraction in (0,1), got %s"%region)
         frac = fractional_coordinate(g,direction)
-        return np.where(frac<f)[0]
+        return np.where(frac<f-frac_tol)[0] # a site at f is outside
     region = np.array(region)
     if region.dtype==bool: # a mask over the sites, the sculpt "store" idiom
         return np.where(region)[0]

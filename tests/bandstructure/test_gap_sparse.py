@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from pyqula import algebra, gap, geometry
+from pyqula.algebratk import krylov
 
 
 @pytest.fixture
@@ -20,6 +21,7 @@ def sparse_walk(monkeypatch):
     """Search the edges of a small sparse Hamiltonian as those of a large one,
     from the states nearest to zero"""
     monkeypatch.setattr(gap, "dense_dimension", 0)
+    monkeypatch.setattr(krylov, "default_solver", "arpack")
 
 
 def test_sparse_and_dense_gap_agree(sparse_walk):

@@ -421,7 +421,8 @@ that site that are occupied. In this spinful example a site has two states,
 so `occ` is roughly 0.8 and 1.2 electrons, and the average filling is 0.5. A
 single number with `average=False` gives the same filling on every site,
 instead of only on average. The occupations are Fermi-Dirac ones with a
-broadening $\delta=0.01$, or with the temperature of the Hamiltonian when it is
+broadening $\delta=0.01$, or $\delta=0.01\,t$ if the largest hopping $t$ is
+smaller than one. The temperature of the Hamiltonian is used when it is
 larger. When no onsite energies give the fillings, the method raises a
 `ValueError`.
 

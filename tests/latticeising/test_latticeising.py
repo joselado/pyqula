@@ -155,3 +155,31 @@ def test_moves_with_self_image_pairs_match_brute_force_recompute():
         e3 = latticeising.ising_energy_numba(li.b, li.pairs, li.j, s3)
         delta = latticeising.swap_delta_energy_ising(li.b, ptr, idx, jarr, s, i1, i2)
         assert np.isclose(e3 - e0, delta, atol=1e-10)
+
+
+def test_a_coupling_given_once_per_bond_moves_with_its_energy():
+    """The energy depends on J_ij+J_ji alone, so a function that gives each
+    bond once is a model as any other: the energy that the flips and the
+    exchanges add up is -b.s - s.J.s of the state they end in, and a flip
+    costs twice the local field"""
+    def fun(r1, r2): # a decaying coupling, only to the sites on the right
+        dr = r2 - r1
+        if dr[0] < 1e-3: return 0.
+        return (1. + 0.3*np.sin(r1[0]))/np.linalg.norm(dr)**2
+
+    np.random.seed(11)
+    g = geometry.triangular_lattice().get_supercell(3) # 9 sites
+    g.dimensionality = 0
+    li = latticeising.LatticeIsing(g)
+    li.add_field(np.random.uniform(-1., 1., li.nsites))
+    li.add_tensor(fun)
+    J = np.array([[fun(r1, r2) for r2 in g.r] for r1 in g.r])
+    energy = lambda s: -li.b@s - s@J@s
+    es = li.optimize_conserved(temp=1., ntries=300, resync_every=0)
+    assert abs(es[-1] - energy(li.s)) < 1e-10
+    es, ms = li.optimize_energy(temp=1., ntries=300, resync_every=0)
+    assert abs(es[-1] - energy(li.s)) < 1e-10
+    for (i, field) in enumerate(li.get_local_field()):
+        s = li.s.copy()
+        s[i] = -s[i]
+        assert abs(2.*li.s[i]*field - energy(s) + energy(li.s)) < 1e-10

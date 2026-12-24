@@ -202,10 +202,10 @@ def _pair_route_response(H,ops,opsB,**kwargs):
         return pair_chi_rpa(H,q=q,ops=ops,opsB=opsB,**kw)
     qs = H.geometry.get_kmesh(nk=kw["nk"])
     # one diagonalization of the mesh for every q, all of them on the mesh
-    from .gridchi import scalar_nk, cache_fits
+    from .gridchi import cache_fits
     if cache_fits(H,kw["nk"]) and not gpu.get_gpu(): # within the budget
         from .simplexchi import MeshEigen
-        kw = dict(kw,eigen=MeshEigen(H,scalar_nk(kw["nk"])))
+        kw = dict(kw,eigen=MeshEigen(H,kw["nk"]))
     chis = [pair_chi_rpa(H,q=qi,ops=ops,opsB=opsB,**kw)[1] for qi in qs]
     return np.array(kw["energies"],dtype=np.float64),np.mean(chis,axis=0)
 
@@ -653,7 +653,7 @@ def _path_kwargs(H,kwargs):
     from .gridchi import path_eigen
     if kwargs.get("eigen",None) is not None: return kwargs
     nk = kwargs.get("nk",60)
-    if not takes_mesh_eigen(H,nk,kwargs): return kwargs
+    if not takes_mesh_eigen(kwargs): return kwargs
     eigen = path_eigen(H,nk)
     if eigen is None: return kwargs
     return dict(kwargs,eigen=eigen)

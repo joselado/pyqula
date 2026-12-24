@@ -84,16 +84,19 @@ def onsite(m,has_spin=True):
 
 
 def hopping_spinful(m,cutoff=0.001):
-  """Extract hopping"""
+  """Pairs of sites with a coupling of at least cutoff, and its strength: the
+  norm of their 2x2 spin block, sqrt(sum |t|^2/2), which does not depend on
+  the spin axis. It is |t| for a spin-independent hopping t, and
+  sqrt(|psi|^2+|d|^2) for a pairing with a singlet part psi and a d-vector d"""
+  m = np.asarray(algebra.todense(m))
   n = m.shape[0]//2 # number sites
   ii = []
   jj = []
   ts = []
   for i in range(n):
     for j in range(i,n):
-      t = (np.abs(m[2*i,2*j]) + np.abs(m[2*i+1,2*j+1]))/2.
-      t = (np.abs(m[2*i,2*j+1]) + np.abs(m[2*i+1,2*j]))/2.
-      if t>cutoff:
+      t = np.sqrt(np.sum(np.abs(m[2*i:2*i+2,2*j:2*j+2])**2)/2.)
+      if t>0. and t>=cutoff:
         ii.append(i)
         jj.append(j)
         ts.append(t)
@@ -110,7 +113,7 @@ def hopping_spinful_difference(m,cutoff=0.001,skip_same_site=False):
     for j in range(i,n):
       if i==j and skip_same_site: continue
       t = np.abs(m[2*i,2*j]) - np.abs(m[2*i+1,2*j+1])
-      if abs(t)>cutoff:
+      if t!=0. and abs(t)>=cutoff:
         ii.append(i)
         jj.append(j)
         ts.append(t)
@@ -127,9 +130,9 @@ def hopping_spinless(m,cutoff=0.001):
   m.eliminate_zeros() # remove zeros
   row,col,data = m.row,m.col,m.data
   absd = np.abs(data) # absolute value
-  row = row[absd>cutoff]
-  col = col[absd>cutoff]
-  data = data[absd>cutoff]
+  row = row[absd>=cutoff]
+  col = col[absd>=cutoff]
+  data = data[absd>=cutoff]
   return row,col,data
 
 
@@ -235,44 +238,9 @@ def extract_from_hamiltonian(self,name,**kwargs):
     return _extractors[name](self,h0,**kwargs)
 
 
-def extract_onsite_matrix_function(h,**kwargs):
-    """Extract a certain function"""
-    h = h.copy() # copy
-    if h.check_mode("spinful"): # not implemented
-      m = h.intra # get the matrix
-      n = len(h.geometry.r) # number of sites
-      if 2*n!=m.shape[0]:
-        raise ValueError("the intracell matrix does not have two spin "
-                "components per site")
-      def f(r):
-        ind = h.geometry.get_index(r,**kwargs) # get the index
-        if ind is None: return np.zeros((2,2),dtype=np.complex128)
-        else: return m[2*ind:2*ind+2,2*ind:2*ind+2]
-    return f # return function
-
-def extract_magnetism_function(h,**kwargs):
-    """Function that return the magnetization"""
-    fm = extract_onsite_matrix_function(h,**kwargs) # create the function
-    def f(r):
-        m = fm(r) # get the matrix
-        mx = m[0,1].real
-        my = m[0,1].imag
-        mz = (m[0,0] - m[1,1]).real/2.
-        return np.array([mx,my,mz])
-    return f # return function
-
-
-def extract_onsite_function(h,**kwargs):
-    """Function that return the onsite energy"""
-    fm = extract_onsite_matrix_function(h,**kwargs) # create the function
-    def f(r):
-        m = fm(r) # get the matrix
-        return (m[0,0] + m[1,1]).real/2.
-    return f # return function
-
-
 def extract_spin_mixing(h):
-    """Extract the spin mixing part of a Hamiltonian"""
+    """The strength of the terms that flip the spin at each site: the sum of
+    |<i,up|H|j,dn>|^2 over the sites i of every cell, for each site j"""
     h = h.copy()
     h.remove_nambu() # remove nambu
     require_spin(h,"the spin mixing")
@@ -283,13 +251,14 @@ def extract_spin_mixing(h):
         m = spin_mixing_part(m) # spin mixing part
         m = np.abs(np.array(algebra.todense(m))) # absolute value
         m = m*m # square value
-        m = np.mean(m,axis=0) # sum over the first axis
+        m = np.sum(m,axis=0) # sum over the partners of each site
         out = out + m # add to the output
     return out # return the mixing
 
 
 def extract_hopping_spin_mixing(h):
-    """Extract the spin mixing part of a Hamiltonian"""
+    """The same as extract_spin_mixing without the onsite terms, such as an
+    in-plane exchange field"""
     h = h.copy()
     h.remove_nambu() # remove nambu
     require_spin(h,"the hopping spin mixing")
@@ -302,7 +271,7 @@ def extract_hopping_spin_mixing(h):
             for i in range(m.shape[0]): m[i,i] = 0.0 # set to zero
         m = np.abs(np.array(algebra.todense(m))) # absolute value
         m = m*m # square value
-        m = np.mean(m,axis=0) # sum over the first axis
+        m = np.sum(m,axis=0) # sum over the partners of each site
         out = out + m # add to the output
     return out # return the mixing
 

@@ -117,6 +117,36 @@ def test_singleshot_matches_the_lorentzian_kubo_greenwood_formula():
     assert np.all(np.abs(se[:,0,0]-s[:,0,0]) < 4.*ee[:,0,0])
 
 
+def test_singleshot_at_finite_temperature():
+    """At T>0 the single-shot conductivity is int dE (-df/dE) of the one at
+    T=0: pi sum_nm |v_nm|^2 int dE (-df/dE) L(E-E_n) L(E-E_m)/V from the
+    eigenstates, integrated here on a fine grid. T is below and above the
+    broadening, and the levels are at the edge and inside the band. A
+    temperature below the rounding of the Fermi level gives the one at T=0"""
+    h = _disordered_cell()
+    st = kpmkubo._Bounds(h,nk=2)
+    fermis = np.array([-2.8,0.4])
+    delta = 0.2
+    grid = np.linspace(-12.,12.,12001)
+    L = lambda x: (delta/2./np.pi)/(x**2+delta**2/4.)
+    for T in (0.03,0.3):
+        s = h.get_dc_conductivity(fermi=fermis,nk=2,delta=delta,T=T,
+                mode="singleshot",trace="exact",component="xx")
+        s0 = np.zeros(len(grid)) # at zero temperature
+        for k in st.ks:
+            es,U = np.linalg.eigh(st.ops.hamiltonian(k).toarray())
+            v = U.conj().T@st.ops.velocity(k,0).toarray()@U
+            l = L(grid[None,:]-es[:,None])
+            s0 += np.pi*np.sum(l*(np.abs(v)**2@l),axis=0)/st.V
+        x = np.clip((grid[None,:]-fermis[:,None])/(2.*T),-300.,300.)
+        ref = np.trapezoid(s0/(4.*T*np.cosh(x)**2),grid,axis=1)
+        assert np.allclose(s,ref,atol=1e-6*np.max(ref),rtol=0.)
+    cold = [h.get_dc_conductivity(fermi=fermis,nk=2,delta=delta,T=T,
+            mode="singleshot",trace="exact",component="xx")
+            for T in (0.,1e-17)]
+    assert np.allclose(cold[1],cold[0],rtol=1e-8,atol=0.)
+
+
 def test_random_vectors_agree_with_the_exact_trace():
     """The stochastic trace is unbiased: with fixed seeds the estimate lies
     within a few standard errors of the exact trace, and the error bar

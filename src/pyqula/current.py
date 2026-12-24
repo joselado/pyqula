@@ -1,7 +1,8 @@
 from . import filewrite
 import numpy as np
 from .algebratk.lapackeigh import lapack_eigh
-from .algebra import braket_wAw
+from .algebra import braket_wAw,todense
+from .check import require_hermitian
 
 
 def current_operator(h):
@@ -35,6 +36,7 @@ def fermi_current(h,nk=400,delta=0.5):
 def weighted_current(h,nk=400,fun=None,write=None):
   """Calculate the Ground state current"""
   write = filewrite.resolve(write,True) # the call, else the global switch
+  require_hermitian(h,"the current of the occupied states")
   if fun is None:
     delta = 0.01
     def fun(e): return (-np.tanh(e/delta) + 1.0)/2.0
@@ -46,7 +48,7 @@ def weighted_current(h,nk=400,fun=None,write=None):
   # k defect that dos1d_ewindow and current_bands were repaired for
   ks = [[k,0.,0.] for k in np.linspace(0.0,1.0,nk,endpoint=False)]
   for k in ks: # loop
-    hk = hkgen(k) # Hamiltonian
+    hk = todense(hkgen(k)) # Hamiltonian
     (es,ws) = lapack_eigh(hk) # diagonalize
     ws = ws.transpose() # transpose
     jk = fj(k) # get the generator

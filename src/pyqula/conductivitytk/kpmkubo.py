@@ -1308,6 +1308,36 @@ def singleshot(st,fermis,eta,ntries=10,trace="stochastic",seed=None,
         yield out/(np.pi*st.V)
 
 
+# the thermal average of the single-shot conductivity leaves out terms of
+# e^-22 = 3e-10 with a prefactor of about 40, a relative error of 1e-8
+thermal_digits = 22.
+# a temperature below this times the half width of the deltas is zero: the
+# average changes the conductivity by about (T/eta)^2, below that error, and
+# the nodes, spaced by about T, would come close to the rounding of the
+# Fermi level
+thermal_floor = 1e-5
+
+
+def _thermal_nodes(fermis,T,eta):
+    """Energies E_j and weights W_ij with
+    int dE (-df/dE)(E-mu_i) s(E) = sum_j W_ij s(E_j), for the single-shot
+    conductivity s(E) with deltas of half width eta. The integrand is
+    analytic up to a distance w = min(eta,pi T) of the real axis, the poles
+    of the resolvent and of the Fermi function, so the trapezoidal rule of
+    step d converges as exp(-2 pi w/d), and -df/dE decays as exp(-|E-mu|/T).
+    The nodes are the multiples of d near any Fermi level, shared by all of
+    them. For T below thermal_floor of eta they are the Fermi levels
+    themselves, as at T=0"""
+    if T<=thermal_floor*eta: return fermis,np.identity(len(fermis))
+    d = 2.*np.pi*min(eta,np.pi*T)/thermal_digits
+    lo = np.floor((fermis-thermal_digits*T)/d).astype(int)
+    hi = np.ceil((fermis+thermal_digits*T)/d).astype(int)
+    js = np.unique(np.concatenate([np.arange(i,j+1) for (i,j) in zip(lo,hi)]))
+    es = js*d
+    x = np.clip((es[None,:]-fermis[:,None])/(2.*T),-300.,300.)
+    return es,d/(4.*T*np.cosh(x)**2)
+
+
 # ---------------------------------------------------------------------------
 # public entry points
 
@@ -1453,10 +1483,6 @@ def _dc_singleshot(h,fermi,nk,T,delta,npol,ntries,kernel,lorentz_lambda,
         trace,seed,scale,memory,volume,ne,kpm_prec):
     """Samples of the single-shot Kubo-Greenwood tensor, (len(fermi),3,3)
     each, with the longitudinal components on the diagonal and NaN off it"""
-    if T is not None and T!=0.: raise NotImplementedError(
-        "mode='singleshot' is the zero-temperature Kubo-Greenwood formula, "
-        "so T must be None or 0, got T="+str(T)+"; use mode='bastin' for a "
-        "finite temperature")
     if kpm_prec=="single": raise NotImplementedError(
         "kpm_prec='single' is not implemented for mode='singleshot', whose "
         "single Chebyshev series per Fermi level runs on the CPU in double "
@@ -1472,9 +1498,12 @@ def _dc_singleshot(h,fermi,nk,T,delta,npol,ntries,kernel,lorentz_lambda,
         "finite positive number, got "+str(delta))
     st = _Bounds(h,nk=nk,scale=scale,volume=volume)
     fermis = np.atleast_1d(np.array(fermi,dtype=np.float64))
+    # at finite temperature the average of the formula at T=0 over -df/dE
+    es,ws = _thermal_nodes(fermis,0. if T is None else T,delta/2.)
     out = []
-    for s in singleshot(st,fermis,delta/2.,ntries=ntries,trace=trace,
+    for s in singleshot(st,es,delta/2.,ntries=ntries,trace=trace,
             seed=seed,memory=memory):
+        s = ws@s # one row per Fermi level
         sigma = np.full((len(fermis),3,3),np.nan)
         for i in range(3): sigma[:,i,i] = 0. # no current along i
         for ia,al in enumerate(st.dirs): sigma[:,al,al] = s[:,ia]
@@ -1516,7 +1545,10 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
     is a Lorentzian of half width delta/2, so delta keeps its meaning, the
     half width of the line of a transition, and a clean metal gives D/delta
     as in the band modes. It never goes through the Fermi sea integral of
-    the Bastin formula.
+    the Bastin formula. At a temperature T it is the average of the formula
+    at T=0 over -df/dE, on the energies of _thermal_nodes, about
+    150 T/min(delta/2,pi T) of them per Fermi level, all from the same
+    Chebyshev series.
 
     Parameters
     ----------
@@ -1529,8 +1561,8 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
       k-points per periodic direction (Gamma-centered mesh); the default 1
       is the Gamma point of a large cell
     T : float
-      temperature of the Fermi function, default delta for "bastin"; the
-      "singleshot" mode is at zero temperature only
+      temperature of the Fermi function, default delta for "bastin" and
+      zero for "singleshot"
     delta, npol, kernel, lorentz_lambda
       the resolution: npol polynomials (2 npol moments), or the npol for
       which a transition line has half width delta, and the kernel,

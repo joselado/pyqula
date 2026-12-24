@@ -95,3 +95,19 @@ def test_broyden_mixing_uses_mix_and_agrees_with_plain(monkeypatch):
         results[mix] = calls[0]
     assert results[0.1] != results[0.5]
     assert results[0.5] < results[0.1] # 32 against 134 when measured
+
+
+def test_broyden_mixing_reports_the_error_it_holds_to_the_tolerance():
+    """Stopped at any iteration, the loop is converged exactly when the
+    error it reports is below its tolerance"""
+    from pyqula import geometry
+    from pyqula.meanfield import Vinteraction
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    seen = set()
+    for maxiter in range(22, 34, 2):
+        scf = Vinteraction(h, U=3.0, filling=0.5, nk=4, mf="antiferro",
+                tol=1e-2, maxiter=maxiter, solver="broyden_mixing", mix=0.8,
+                verbose=0, check_convergence=False)
+        assert scf.converged == (scf.residual < scf.tol)
+        seen.add(scf.converged)
+    assert seen == {True, False}

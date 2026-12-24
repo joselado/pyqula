@@ -31,14 +31,16 @@ def hexagon_centers(r1, r2=None):
 
 
 def _fast_remove_duplicated(r,tol=1e-3):
-    """Deduplicate a position array by rounding to a grid, avoiding the
-    O(N^2) generic geometry.remove_duplicated_positions for the (often
-    large, since hexagon_centers finds every center many times over)
-    hexagon-center lists built here"""
+    """Deduplicate a position array, keeping the first of the points within
+    tol of each other, with a KD-tree, which avoids the O(N^2) generic
+    geometry.remove_duplicated_positions for the (often large, since
+    hexagon_centers finds every center many times over) hexagon-center lists
+    built here"""
+    from scipy.spatial import cKDTree
     if len(r)==0: return np.zeros((0,3))
-    key = np.round(np.asarray(r)/tol).astype(np.int64)
-    _,inds = np.unique(key,axis=0,return_index=True)
-    return np.asarray(r)[np.sort(inds)]
+    r = np.asarray(r)
+    near = cKDTree(r).query_ball_point(r,tol) # the point itself included
+    return r[[min(x)==i for (i,x) in enumerate(near)]]
 
 
 def _retain_mask(centers,d,start_index):
@@ -108,10 +110,15 @@ def kekule_positions(r):
     if key in _positions_cache: return _positions_cache[key]
     cs = hexagon_centers(r,r) # return the centers
     cs = _fast_remove_duplicated(cs) # remove duplicated
-    zs = np.unique(np.round(cs[:,2],5)) # unique z positions
+    # a layer is a run of heights without a gap, so it can be slightly tilted
+    # or corrugated. The centers keep their order inside of it, since the
+    # first one selects the registry
+    order = np.argsort(cs[:,2])
+    layer = np.zeros(len(cs),dtype=int) # index of the layer of each center
+    layer[order] = np.cumsum(np.diff(cs[order,2],prepend=-np.inf)>1e-3)
     cso = [] # output list
-    for z in zs:
-        csi = cs[(np.abs(cs[:,2]-z)<1e-4),:] # this layer
+    for il in np.unique(layer):
+        csi = cs[layer==il] # this layer
         csi = retain(csi,d=3.0,start_index=0) # retain only centers at distance 3
         cso = cso + np.array(csi).tolist() # store
     out = np.array(cso) # return array
@@ -119,29 +126,35 @@ def kekule_positions(r):
     return out
 
 
-def _registry_set(cs,tol=1e-3):
-    """Hash set of a registry's centers for O(1) membership tests"""
-    key = np.round(np.asarray(cs)/tol).astype(np.int64)
-    return set(map(tuple,key))
+def _registry_tree(cs):
+    """KD-tree of a registry's centers, for the membership tests"""
+    from scipy.spatial import cKDTree
+    return cKDTree(np.reshape(cs,(-1,3)))
 
 
-def _in_registry(pos,regset,tol=1e-3):
-    key = tuple(np.round(np.asarray(pos)/tol).astype(np.int64))
-    return key in regset
+def _registry_centers(rs1,rs2,regtree,tol=1e-3):
+    """Which of the pairs of positions rs1[i],rs2[i] are first-neighbor bonds
+    of a hexagon of the registry, and the center of that hexagon.
 
-
-def _bond_flanking_centers(r1,r2):
-    """The (at most two) hexagon centers flanking a first-neighbor bond,
-    found analytically (both are at distance 1 from r1 and from r2)
-    instead of by scanning every retained hexagon center"""
-    d = r2-r1
-    perp = np.array([-d[1],d[0],0.])
-    norm = np.sqrt(perp.dot(perp))
-    if norm<1e-8: return None,None
-    perp = perp/norm
-    h = np.sqrt(0.75) # sqrt(1-0.5^2), since |r1-r2|=1 and mid is at 0.5
-    mid = (r1+r2)/2.
-    return mid+h*perp, mid-h*perp
+    The two hexagon centers that flank a bond of length 1 are at distance 1
+    from its two ends, so they follow from the bond alone, and what is left
+    is whether one of them is in the registry, up to tol"""
+    rs1,rs2 = np.asarray(rs1),np.asarray(rs2)
+    d = rs2-rs1
+    norm = np.sqrt(d[:,0]**2+d[:,1]**2)
+    d2 = np.sum(d*d,axis=1)
+    bonds = np.flatnonzero((d2>0.99) & (d2<1.01) & (norm>1e-8))
+    kept = np.zeros(len(d),dtype=bool)
+    centers = np.zeros((len(d),3))
+    mid = (rs1+rs2)[bonds]/2.
+    perp = np.zeros((len(bonds),3))
+    perp[:,0],perp[:,1] = -d[bonds,1],d[bonds,0]
+    perp = perp*np.sqrt(0.75)/norm[bonds,None] # sqrt(1-0.5^2)
+    for c in (mid-perp,mid+perp): # the second one wins, if both are there
+        found = regtree.query(c,distance_upper_bound=tol)[0]<tol
+        kept[bonds[found]] = True
+        centers[bonds[found]] = c[found]
+    return kept,centers
 
 
 def kekule_center(r):
@@ -149,15 +162,10 @@ def kekule_center(r):
     Returns a function that given two positions, returns the Kekule center
     """
     cs = kekule_positions(r) # returns centers of the kekule
-    regset = _registry_set(cs)
+    regtree = _registry_tree(cs)
     def f(r1,r2): # function that returs the kekule center
-        dr = r1-r2 ; dr=dr.dot(dr)
-        if not 0.99<dr<1.01: return None # too far
-        c1,c2 = _bond_flanking_centers(r1,r2)
-        if c1 is None: return None
-        if _in_registry(c1,regset): return c1
-        if _in_registry(c2,regset): return c2
-        return None
+        kept,centers = _registry_centers([r1],[r2],regtree)
+        return centers[0] if kept[0] else None
     return f # return function
 
 
@@ -168,7 +176,7 @@ def kekule_function(r,t=1.):
     Returns a function that will compute Kekule hoppings
     """
     cs = kekule_positions(r) # get the centers with all the positions
-    regset = _registry_set(cs)
+    regtree = _registry_tree(cs)
     ## Define a function to only have hoppings in the hexagon
     ## t can be a number, a function of the bond midpoint t(rmid), or a
     ## bond-direction-aware function t(r1,r2) (e.g. chiral_kekule's output)
@@ -177,18 +185,10 @@ def kekule_function(r,t=1.):
         if nargs>=2: tfun = t # bond-direction-aware function
         else: tfun = lambda r1,r2: t((r1+r2)/2.) # function of the midpoint
     else: tfun = lambda r1,r2: t # t is a number
-    def f(r1,r2):
-        dr = r1-r2 ; dr=dr.dot(dr)
-        if not 0.99<dr<1.01: return 0.0
-        c1,c2 = _bond_flanking_centers(r1,r2)
-        if c1 is None: return 0.0
-        if _in_registry(c1,regset) or _in_registry(c2,regset):
-            return tfun(r1,r2)
-        return 0.0
     # now define the function
     def fm(rs1,rs2,sparse=False):
-      # f vanishes beyond the first neighbors, so only the pairs at
-      # distance up to 1 are evaluated, found with a KD-tree: linear in the
+      # the coupling vanishes beyond the first neighbors, so only the pairs
+      # at distance up to 1 are evaluated, found with a KD-tree: linear in the
       # number of sites, where evaluating every pair was quadratic (216 s
       # for the kekule guess of a 10,000-site island)
       from scipy.spatial import cKDTree
@@ -197,7 +197,9 @@ def kekule_function(r,t=1.):
       near = cKDTree(rs1).query_ball_tree(cKDTree(rs2),np.sqrt(1.01))
       ii = np.repeat(np.arange(len(rs1)),[len(x) for x in near])
       jj = np.array([j for x in near for j in x],dtype=int)
-      data = np.array([f(rs1[i],rs2[j]) for (i,j) in zip(ii,jj)],
+      kept,_ = _registry_centers(rs1[ii],rs2[jj],regtree)
+      ii,jj = ii[kept],jj[kept]
+      data = np.array([tfun(rs1[i],rs2[j]) for (i,j) in zip(ii,jj)],
               dtype=np.complex128) # get kekule coupling
       m = csc_matrix((data,(ii,jj)),shape=(len(rs1),len(rs2)))
       m.eliminate_zeros()
@@ -254,7 +256,7 @@ def chiral_kekule(g,t1=0.0,t2=0.0,hermitian=True,registry=None):
     single default registry (kekule_positions(g)) is used, matching the
     historical behavior of this function."""
     if registry is None: registry = kekule_positions(g.multireplicas(2))
-    regset = _registry_set(registry)
+    regtree = _registry_tree(registry)
     dr0 = g.r[0] - g.r[1] # one NN vector
     dz = np.exp(1j*2.*np.pi/3.) # second vector
     z0 = dr0[0] + 1j*dr0[1] # complex NN vector
@@ -276,11 +278,9 @@ def chiral_kekule(g,t1=0.0,t2=0.0,hermitian=True,registry=None):
     def fun(r1,r2):
         dr = r1-r2 # distance between sites
         if not 0.99<dr.dot(dr)<1.01: return 0. # not first neighbors
-        c1,c2 = _bond_flanking_centers(r1,r2) # candidate Kekule centers
-        if c1 is None: return 0.
-        if _in_registry(c1,regset): rk = c1
-        elif _in_registry(c2,regset): rk = c2
-        else: return 0. # this bond is not part of the kept registry
+        kept,centers = _registry_centers([r1],[r2],regtree)
+        if not kept[0]: return 0. # this bond is not part of the kept registry
+        rk = centers[0]
         if clockwise(rk-r1,r2-r1): # clockwise hopping
           if kind1(dr): return t1 # first kind of bond
           else: return t2
