@@ -197,6 +197,100 @@ def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
 
 
 
+def closed_form_applies(h,operator=None):
+  """Whether berry_green_mesh can use the closed form of the energy
+  contour: a Hermitian H, and an operator that is linear and does not
+  depend on the energy"""
+  if h.non_hermitian: return False
+  if operator is None: return True
+  return (getattr(operator,"linear",True)
+          and not getattr(operator,"energy_dependent",False))
+
+
+def berry_green_mesh(h,ks,**kwargs):
+  """The curvature of berry_green_kfunction at every k-point of ks, one
+  real number per k-point, see berry_green_batch"""
+  return berry_green_batch(h,**kwargs)(ks)
+
+
+def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=256):
+  """Return a function ks -> the curvature of berry_green_kfunction at every
+  k-point of ks, from one diagonalization of H(k) per k-point.
+
+  For a Hermitian H the energy contour is a sum of residues. In the
+  eigenbasis of H(k), with A = <n|dH/dk1|m> and B = <n|dH/dk2|m>,
+
+    f(k) = Re (i/2) Tr[O M],
+    M_np = - sum_m (A_nm B_mp - B_nm A_mp) F_nmp
+
+  and F_nmp the second divided difference of the step function at zero
+  energy: 1/((Eo-Ee)(Eo-Ee')) with one of the three states occupied (Eo)
+  and two empty, -1/((Ee-Eo)(Ee-Eo')) with two occupied, and zero when the
+  three are on the same side. No denominator joins two states on the same
+  side of the gap, so degenerate levels are safe. Without an operator it is
+  the Kubo sum -2 Im sum A_nm B_mn/(E_n-E_m)^2 over n occupied and m empty,
+  with the sign of topology.berry_curvature. An operator O has matrix
+  elements between occupied and empty states when it does not commute with
+  H, as the valley operator, so the weighted curvature is not the sum of
+  the curvature of each band times <n|O|n>.
+
+  It is the limit of the contour for delta to zero, and for an operator
+  that is not Hermitian it takes its Hermitian part. delta enters only at
+  the k-points whose direct gap across zero energy is below 10*delta,
+  where the contour of berry_green_kfunction is integrated instead, since
+  the closed form diverges when the gap closes. The contour is used at
+  every k-point for a non-Hermitian H, and for an operator that is not
+  linear or that depends on the energy."""
+  contour = berry_green_kfunction(h,delta=delta,operator=operator,dk=dk)
+  def points(ks): # three components
+      ks = np.array(ks,dtype=float)
+      return np.pad(ks,((0,0),(0,3-ks.shape[1])))
+  if not closed_form_applies(h,operator):
+      from .. import parallel
+      return lambda ks: np.array(parallel.pcall(contour,points(ks)))
+  from ..htk.eigenvectors import peigh_bloch,hk_matrix_batch
+  h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
+          "mode='Wilson' without an operator for a large cell)")
+  hk = h.get_hk_gen()
+  dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
+  def curvature(ks):
+      ks = points(ks)
+      out = np.zeros(len(ks))
+      for i0 in range(0,len(ks),batch_size):
+          kb = ks[i0:i0+batch_size]
+          es,U = peigh_bloch(hk,kb) # the columns of U[i] are the eigenvectors
+          Ud = np.conj(np.transpose(U,(0,2,1)))
+          A = (hk_matrix_batch(hk,kb+dx) - hk_matrix_batch(hk,kb-dx))/(2.*dk)
+          B = (hk_matrix_batch(hk,kb+dy) - hk_matrix_batch(hk,kb-dy))/(2.*dk)
+          A = Ud@A@U ; B = Ud@B@U
+          occ = es<0.
+          s = np.where(occ,-1.,1.) # -1 occupied, +1 empty
+          cross = occ[:,:,None]!=occ[:,None,:] # pairs across zero energy
+          de = es[:,:,None] - es[:,None,:]
+          gap = np.min(np.where(cross,np.abs(de),np.inf),axis=(1,2))
+          small = gap<10.*delta
+          D = np.where(cross,1.,0.)/np.where(cross & (de!=0.),de,1.)
+          At = A*D ; Bt = B*D # 1/(E_n-E_m) between occupied and empty
+          if operator is None: # only the trace of M
+              ba = np.sum(Bt*np.transpose(At,(0,2,1)),axis=2)
+              ab = np.sum(At*np.transpose(Bt,(0,2,1)),axis=2)
+              out[i0:i0+len(kb)] = -np.sum(s*(ab-ba),axis=1).imag/2.
+          else:
+              sr = s[:,:,None] ; sc = s[:,None,:] # sign of the row, the column
+              Ad = np.where(cross,0.,A) ; Bd = np.where(cross,0.,B)
+              def ordered(X,Xt,Xd,Y,Yt,Yd): # sum_m X_nm Y_mp F_nmp
+                  return D*((Xt@Yd)*sc + sr*(Xd@Yt)) - sr*(Xt@Yt)
+              M = ordered(B,Bt,Bd,A,At,Ad) - ordered(A,At,Ad,B,Bt,Bd)
+              M = U@M@Ud # the orbital basis, where the operator acts
+              for i in range(len(kb)):
+                  if small[i]: continue # done with the contour
+                  t = np.trace(algebra.todense(operator(M[i],k=kb[i])))
+                  out[i0+i] = -t.imag/2.
+          for i in np.where(small)[0]: out[i0+i] = contour(kb[i])
+      return out
+  return curvature
+
+
 def bloch_derivatives(hk,k,dk=1e-4):
   """H(k) and its central-difference derivatives along k1 and k2, in
   reduced coordinates. H(k) is smooth on the scale of the Brillouin zone,
