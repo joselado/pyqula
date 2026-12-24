@@ -1,11 +1,10 @@
 import numpy as np
 
-
+from .. import gpu # before jax, see pyqula/gpu.py
 import jax
 import jax.numpy as jnp
 from jax import jit
 from jax import grad
-from .. import gpu
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 

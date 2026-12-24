@@ -74,18 +74,38 @@ also symmetric under $E\to-E$.
 The argument `eigmode` says which part of the complex eigenvalue is used as
 the energy. It can be
 
-- `"complex"` (default): the whole complex eigenvalue.
+- `"complex"`: the whole complex eigenvalue.
 - `"real"`: the real part, the energy.
 - `"imag"`: the imaginary part, the gain or decay rate.
 
-In `h.get_bands()` it decides what the returned energies contain. With
-`"complex"` the file `BANDS.OUT` has one more column, with the columns `k`,
-$\mathrm{Re}\,E$, $\mathrm{Im}\,E$, and then one column per operator.
+In `h.get_bands()` it decides what the returned energies contain, and
+`"complex"` is the default. With it the file `BANDS.OUT` has one more column,
+with the columns `k`, $\mathrm{Re}\,E$, $\mathrm{Im}\,E$, and then one column
+per operator.
 
-In `h.get_ldos()` it decides on which axis the energy `e` is. With
-`eigmode="imag"` the states are selected by their gain rate and not by their
-energy. In this way we can ask where the most amplified state of the chain
-above is located:
+In `h.get_ldos()` it decides which part of the eigenvalue $E_n$ is compared
+with the energy `e`. For a real `e` the default is `"real"`: each state gives a
+Lorentzian of width `delta` at $\mathrm{Re}\,E_n$, with the weight of its
+normalized right eigenvector on each site,
+
+$$
+\rho_i(\omega) = \frac{1}{\pi}\sum_n
+\frac{\delta\,|\langle i|R_n\rangle|^2}{(\omega-\mathrm{Re}\,E_n)^2+\delta^2} .
+$$
+
+The sum of this map over the sites of one cell (`nrep=1`) is the density of
+states of `h.get_dos()`.
+It is not $-\mathrm{Im}\,\mathrm{Tr}\,G/\pi$, which includes the decay rate of
+each state in its width. `h.get_dos(biorthogonal=True)` computes this other
+density of states.
+
+For a complex `e` the default is `"complex"`: the states are selected by their
+distance $|\omega-E_n|$ in the complex plane. With $\omega=E_n$ you see the
+map of the state $n$.
+
+With `eigmode="imag"` the states are selected by their gain rate and not by
+their energy. In this way we can ask where the most amplified state of the
+chain above is located:
 
 ```python
 import numpy as np

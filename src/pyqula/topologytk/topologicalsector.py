@@ -1,6 +1,7 @@
 import numpy as np
 from .. import algebra
 from ..check import require_hermitian
+from ..kpointstk.kmesh import mesh_valleys
 
 # Return topological objects in a sector of an operator #
 
@@ -160,23 +161,23 @@ def operator_gap(H,operator=None,nk=40):
     d = H.dimensionality
     gap = np.min(np.abs(ls))
     if nneg>0: # largest negative eigenvalue
-        gap = min(gap,-_band_extremum(pop,d,ks,ls,nneg-1,1)[0])
+        gap = min(gap,-_band_extremum(pop,d,nk,ks,ls,nneg-1,1)[0])
     if nneg<ls.shape[1]: # smallest positive one
-        gap = min(gap,_band_extremum(pop,d,ks,ls,nneg,-1)[0])
+        gap = min(gap,_band_extremum(pop,d,nk,ks,ls,nneg,-1)[0])
     return max(gap,0.)
 
 
-def _band_extremum(hkgen,d,ks,es,ib,sign,nstart=3):
+def _band_extremum(hkgen,d,nk,ks,es,ib,sign):
     """Largest (sign=1) or smallest (sign=-1) value of the eigenvalue ib of
     the matrix hkgen(k) over the continuous Brillouin zone, as (energy,k),
-    polished with a local optimization started from the nstart best points
-    of the mesh"""
+    from a local optimization started in every valley of the band on the
+    mesh nk, whose points are ks"""
     from scipy.optimize import minimize
     def f(k): # the band, sign-flipped so that its extremum is a minimum
         kv = np.zeros(3) ; kv[:d] = k
         return -sign*np.sort(algebra.eigvalsh(hkgen(kv)))[ib]
     best = (np.inf,None)
-    for i in np.argsort(-sign*es[:,ib])[:nstart]: # best points of the mesh
+    for i in mesh_valleys(-sign*es[:,ib],nk,d): # one start per valley
         r = minimize(f,np.array(ks[i])[:d],method="Nelder-Mead",
                      options={"xatol":1e-8,"fatol":1e-10})
         if r.fun<best[0]: best = (r.fun,r.x)
@@ -192,7 +193,7 @@ def _check_insulator(H,nk=40):
     unchanged, and the split Chern numbers then came out as non-integers,
     or as a wrong integer. So the top of the highest occupied band and the
     bottom of the lowest empty one are followed over the continuous k,
-    starting from the extrema of the mesh"""
+    starting from every local extremum of the mesh"""
     from .. import klist
     hkgen = H.get_hk_gen()
     d = H.dimensionality
@@ -210,10 +211,10 @@ def _check_insulator(H,nk=40):
           "energy at zero, so there are no Chern numbers to split")
     edges = [] # (band, energy, k) that are on the wrong side of zero
     if nocc>0: # top of the highest occupied band
-        e,k = _band_extremum(hkgen,d,ks,es,nocc-1,1)
+        e,k = _band_extremum(hkgen,d,nk,ks,es,nocc-1,1)
         if e>=0.: edges.append((nocc-1,e,k))
     if nocc<es.shape[1]: # bottom of the lowest empty band
-        e,k = _band_extremum(hkgen,d,ks,es,nocc,-1)
+        e,k = _band_extremum(hkgen,d,nk,ks,es,nocc,-1)
         if e<=0.: edges.append((nocc,e,k))
     if edges:
         (ib,e,k) = edges[0]

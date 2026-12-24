@@ -59,7 +59,7 @@ above $T_c$, as in the figure below. As in the lattice gas, the supercell is per
 
 For the figure we add a first stage at $T=6$, above $T_c$, and we keep the
 spins at its end with `checkpoint_at`. At $T=6$ the magnetization per site
-(left) fluctuates around zero, between $-0.6$ and $0.5$ on this small
+(left) fluctuates around zero, between $-0.6$ and $0.3$ on this small
 lattice, and the spins form domains of both signs (middle). At $T=3$ it
 grows to $+1$ after about 3000 steps, and it stays there at the lower
 temperatures. At the end all the spins are parallel (right), and the energy

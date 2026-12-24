@@ -52,3 +52,22 @@ def test_an_unknown_keyword_is_refused():
                dict(projection="TBRS"), dict(num_bands=2)):
         with pytest.raises(TypeError):
             h.get_ldos(e=E0, detla=DELTA, write=False, **kw)
+
+
+def test_green_ldos_of_a_3d_crystal():
+    """In three dimensions the Green's function comes from the tetrahedra of
+    the k-mesh. Its map is the one of the bands and weights interpolated in
+    the same tetrahedra, and the average of the resolvent over a fine
+    k-mesh, also weighted with a spin operator that is not diagonal"""
+    h = geometry.diamond_lattice().get_hamiltonian()
+    h.add_sublattice_imbalance(0.4)
+    h.add_exchange([0.1, 0.2, 0.3])
+    h.add_kane_mele(0.1)
+    for op in (None, "sy"):
+        kw = dict(e=E0, delta=0.4, operator=op, nrep=1, write=False)
+        d = h.get_ldos(mode="green", nk=16, **kw)[2]
+        tri = h.get_ldos(integration="triangle", nk=16, **kw)[2]
+        assert np.max(np.abs(d - tri)) < 1e-12
+        grid = h.get_ldos(nk=16, **kw)[2]
+        assert np.max(np.abs(d - grid)) < 3e-2*np.max(np.abs(grid))
+        assert np.abs(d[0] - d[1]) > 1e-2 # the two sites differ

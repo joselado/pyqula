@@ -64,6 +64,11 @@ already reached once.
   k-points per direction, hoppings of any range in junctions, Wannier functions of a
   superconductor). "What users will see" lists the numbers that change and the calls that
   raise. Open: its "What stays open", entry 33 of `open_items.md`.
+- [`bug_audit_16.md`](bug_audit_16.md): 24 December 2026, what the fifteenth sweep left open, the
+  random numbers of a seed, the tunneling routines, the device paths on the CPU backend of jax,
+  more missing combinations (supercells of Kondo lattices, 3D, Nambu), the special
+  Hamiltonians, labeled k-paths and the superfluid weight. "What users will see" lists the
+  numbers that change and the calls that raise. Open: its "What stays open", entry 34 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

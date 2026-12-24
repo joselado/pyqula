@@ -14,7 +14,10 @@ gfmode = "adaptive"
 
 class LocalProbe():
     def __init__(self,h,lead=None,delta=1e-6,i=0,T=1.0):
-        h = h.get_dense() # dense Hamiltonian
+        if lead is None:
+            from ..geometry import chain
+            lead = chain().get_hamiltonian(has_spin=False) # create a chain
+        h = lift_sample(h.get_dense(),lead) # dense, in the basis of the tip
         self.H = h.copy() # store Hamiltonian
         # Precompute the non-multicell form once, when valid (nearest-
         # neighbor or shorter hopping only -- the same precondition
@@ -47,9 +50,6 @@ class LocalProbe():
         self.bulk_delta = delta
         self.frozen_lead = True
         self.i = i # this site
-        if lead is None:
-            from ..geometry import chain 
-            lead = chain().get_hamiltonian(has_spin=False) # create a chain
         lead = make_compatible(lead,self.H) # make them compatible
         from .layers import require_contact_lead
         require_contact_lead(lead,"a local probe")
@@ -95,6 +95,7 @@ class LocalProbe():
         solved the sample Green's function again."""
         key = (energy,lead,delta,numba)
         if lead==1: key = key+(self.i,)
+        else: key = key+(self.frozen_lead,)
         return key
     def get_selfenergy_batch(self,energies,lead=0,**kwargs):
         """Batched twin of get_selfenergy: one lead, many energies at
@@ -151,7 +152,24 @@ class LocalProbe():
         out = copy(self) # shallow, the Hamiltonians are shared
         out.T = T # transparency of the probe-sample coupling
         return out
+    def with_scattering_tip(self):
+        """The probe that the scattering matrix takes. A normal tip is
+        frozen at zero energy (frozen_lead), as a wide-band metal. A
+        superconducting one is not, since its density of states changes
+        over the energies of its gap, and frozen it stays at the centre of
+        that gap: it is taken at the energy of the scattering matrix, as
+        the leads of a Heterostructure."""
+        from .didv import _lead_is_superconducting
+        if not (self.frozen_lead and _lead_is_superconducting(self.lead)):
+            return self
+        from copy import copy
+        out = copy(self) # shallow, the Hamiltonians are shared
+        if self.reuse_gf and self.gf is None: self.gf = {}
+        out.gf = self.gf # the sample does not depend on the tip
+        out.frozen_lead = False
+        return out
     def get_reflection_normal_lead(self,s):
+        from .didv import get_reflection_normal_lead
         return get_reflection_normal_lead(self,s)
     def didv(self,T=None,**kwargs):
         """Differential conductance. Routed through generic_didv (as
@@ -234,6 +252,25 @@ class LocalProbe():
         return get_dos_bulk(self,**kwargs)
 
 
+
+
+def lift_sample(h,lead):
+    """The sample h in the spin and Nambu basis of the tip lead, which can
+    have a degree of freedom that the sample does not"""
+    require_sample_basis(h,lead)
+    if any(getattr(lead,n) and not getattr(h,n) for n in ("has_spin","has_eh")):
+        return make_compatible(h,lead)
+    return h
+
+
+def require_sample_basis(h,lead):
+    """Raise when the sample h needs the spin or the Nambu basis of the tip
+    lead and its Green's function is a function set on it (an embedded
+    system), which cannot be written in another basis"""
+    if "get_gf" not in vars(h): return
+    from ..check import require_spin,require_nambu
+    if lead.has_eh: require_nambu(h,"a Nambu tip on an embedded sample")
+    if lead.has_spin: require_spin(h,"a spinful tip on an embedded sample")
 
 
 def generate_gf(self,energy=0.0,numba=None,**kwargs):
@@ -440,8 +477,6 @@ def get_dos_bulk(self,operator="electron",**kwargs):
 
 
 
-def get_reflection_normal_lead(P,s):
-    return s[0][0]
 
 
 

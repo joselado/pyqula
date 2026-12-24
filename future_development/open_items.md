@@ -73,6 +73,12 @@ sums up what it repaired, decided and left.
     the maintainer's to decide, `shgsimplex.sigma_qtci`, the Powell branch of
     `minimize_energy` and the time of the 2D adaptive DOS.
 33. (no old number, 24 December 2026) What the fifteenth sweep left, `bug_audit_15.md`,
+    "What stays open". Closed the same day by the sixteenth sweep, `bug_audit_16.md`, apart
+    from: its decisions for the maintainer, the quantics loop of a Nambu state on the
+    triangular lattice, the default step of the Keldysh dI/dV near V=2 Delta and the energy
+    of a coarse cubic supercell after a triangle loop. `auto_split_clusters` with
+    `trial_vectors` works for a Nambu Hamiltonian now.
+34. (no old number, 24 December 2026) What the sixteenth sweep left, `bug_audit_16.md`,
     "What stays open".
 
 ## Performance
@@ -116,7 +122,8 @@ sums up what it repaired, decided and left.
     fit in 6 GB. Every other check of the old list was run on 1 December 2026 against
     independent oracles (see "Closed"), and is recorded in `bug_audit_6.md` and
     `bug_audit_5.md` under "The checks of 1 December 2026".
-11. (was item 19) One area no sweep has read: the GPU paths. The Wannierization with the
+11. (was item 19) The GPU paths on a real card. The sixteenth sweep read them and compared
+    them with the CPU on the CPU backend of jax, `bug_audit_16.md`. The Wannierization with the
     vendored `wannierpy` was read by the fifteenth sweep, `bug_audit_15.md`. The
     other areas of the old list (`keldyshtk/`, lines 1 to 230 of
     `symmetrytk/pointgroup.py`, `chitk/simplexchi.py`, `chitk/responsewinding.py`) were

@@ -25,16 +25,42 @@ def test_kekule_does_not_depend_on_the_origin():
 
 
 def test_kekule_of_a_layer_that_is_not_flat():
-    """Heights that vary by much less than a bond, over a flake and over a
-    supercell, keep every bond of the Kekule order of the flat layer"""
+    """Both Kekule terms couple the same bonds as in the flat layer, over a
+    flake and over a supercell, for random heights and for a honeycomb with
+    its two sublattices at different heights and bonds of length 1, up to
+    the step of 1/3 of the diamond structure. A tilted flake as well"""
+    def terms(g):
+        h = g.get_hamiltonian(has_spin=False)
+        k = [0.1, 0.2, 0.]
+        out = [h.get_hk_gen()(k)]
+        for add in (lambda: h.add_kekule(0.2),
+                    lambda: h.add_chiral_kekule(t1=0.2, t2=0.1j)):
+            add()
+            out.append(h.get_hk_gen()(k))
+        return np.diff(out, axis=0)
+    def deformed(g, c, dz): # in-plane factor and heights
+        g = g.copy()
+        g.r = np.array(g.r)*[c, c, 1.] + dz[:, None]*np.array([0., 0., 1.])
+        g.a1, g.a2 = c*np.array(g.a1), c*np.array(g.a2)
+        g.r2xyz()
+        return g
     flake = islands.get_geometry(name="honeycomb", n=6, nedges=6, rot=0.)
     cell = geometry.honeycomb_lattice().get_supercell(3)
-    for r in (flake.r, cell.multireplicas(2)):
-        flat = kekule.kekule_matrix(r)
-        z = np.random.RandomState(1).uniform(-1., 1., len(r))
-        for dz in (3e-4*z, 3e-4*r[:, 0]/np.max(r[:, 0])): # noise and a tilt
-            r1 = r + dz[:, None]*np.array([0., 0., 1.])
-            assert np.allclose(kekule.kekule_matrix(r1), flat)
+    for g in (flake, cell):
+        flat = terms(g)
+        assert np.min(np.max(np.abs(flat), axis=(1, 2))) > 0.1
+        noise = np.random.RandomState(1).uniform(-1., 1., len(g.r))
+        layers = [deformed(g, 1., 1e-2*noise)]
+        for step in (0.05, 1./3.):
+            layers.append(deformed(g, np.sqrt(1 - step**2),
+                                   step/2*np.array(g.sublattice)))
+        if g is flake: layers.append(deformed(g, 1., 1e-2*g.r[:, 0]))
+        for g1 in layers: assert np.allclose(terms(g1), flat)
+    # a stack of buckled layers joined by vertical bonds: every site has the
+    # two Kekule bonds of its own layer, and none between the layers
+    stack = geometry.buckled_honeycomb_lattice(2).get_supercell(3)
+    for m in terms(stack):
+        assert np.all(np.sum(np.abs(m) > 1e-9, axis=1) == 2)
 
 
 def test_the_corners_of_a_hexagonal_island():

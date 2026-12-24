@@ -99,7 +99,10 @@ class BSE():
     return their amplitudes whatever it is set to.
 
     Attributes after solving:
-      energies    exciton energies, the positive eigenvalues, sorted
+      energies    exciton energies, one per pair, sorted by their real part.
+                  They are positive for a stable mean field, with zeros for
+                  its Goldstone modes at Q=0. A negative or a complex one
+                  means that the mean field is unstable against it
       amplitudes  (nexciton,npair) resonant amplitudes A_{vc}(k)
       amplitudesY (nexciton,npair) antiresonant amplitudes; identically
                   zero under the Tamm-Dancoff approximation
@@ -256,22 +259,19 @@ class BSE():
         es,ws = solve_pseudo_hermitian(self.get_matrix(),positive=True,
                 vectors=vectors)
         np_ = self.pairs.npair
-        # The spectrum comes in +-E pairs: +E are the excitons at +Q, -E
-        # the ones at -Q. Keep the positive branch. An eigenvalue with a
-        # sizable imaginary part means the mean-field reference is
-        # unstable against this excitation (the interaction has overcome
-        # the gap), which is physically meaningful, so it is reported
-        # rather than discarded -- but it is sorted by its real part.
-        keep = es.real>0.
-        order = np.argsort(es[keep].real)
-        es = es[keep][order]
-        if np.max(np.abs(es.imag))<1e-8*max(1.,np.max(np.abs(es.real))):
-            es = es.real+0.0j # clean up numerical noise
+        # The npair excitons at +Q; the other half of the spectrum are the
+        # ones at -Q with the opposite sign. An imaginary part means the
+        # mean-field reference is unstable against this excitation (the
+        # interaction has overcome the gap), which is physically
+        # meaningful, so it is reported rather than discarded -- but it is
+        # sorted by its real part.
+        order = np.argsort(es.real,kind="stable")
+        es = es[order]
         if ws is None: # vectors=False
             self.energies = es
             self.amplitudes = self.amplitudesY = None
             return
-        ws = ws[keep][order]
+        ws = ws[order]
         X,Y = ws[:,0:np_],ws[:,np_:]
         norm = np.sum(np.abs(X)**2,axis=1)-np.sum(np.abs(Y)**2,axis=1)
         # X^dag X - Y^dag Y is the conserved norm of the linear-response
@@ -286,7 +286,7 @@ class BSE():
     def get_energies(self,n=None):
         """Return the exciton energies, optionally only the n lowest"""
         es = self.energies
-        if np.max(np.abs(es.imag))<1e-10: es = es.real
+        if not np.any(es.imag): es = es.real
         if n is None: return es
         return es[0:n]
     def get_binding_energies(self,n=None):
@@ -387,18 +387,23 @@ def solve_pseudo_hermitian(H,positive=False,n1=None,vectors=True):
     is Hermitian, so eigh gives its eigenvalues to machine precision, and
     the eigenvectors come back as x = L^-dag y.
 
-    If the Cholesky fails, K is not positive definite: the reference state
-    is unstable against some excitation (the interaction has overcome the
-    gap) and that excitation's energy is genuinely imaginary. That is
-    physically meaningful rather than an error, so fall back to the
-    general solver and let the caller see the complex eigenvalue.
+    If the Cholesky fails, the lowest eigenvalue of K says why. When it is
+    zero to roundoff, K is positive semidefinite: the reference is stable
+    and has a mode at zero energy, the Goldstone mode of a magnet at Q=0,
+    see _solve_semidefinite. When it is negative, the reference state is
+    unstable against some excitation (the interaction has overcome the
+    gap), whose energy is imaginary, or negative. That is physically
+    meaningful rather than an error, so fall back to the general solver and
+    let the caller see it.
 
-    positive=True returns only the positive branch when the Cholesky
-    succeeds, which is all BSE.solve keeps. L^dag@S@L is congruent to S,
-    so by Sylvester's law of inertia exactly n1 of its eigenvalues are
-    positive, the upper n1 of the sorted ones, and only their
-    eigenvectors are taken back through the triangular solve. The
-    fallback returns every eigenpair either way.
+    positive=True returns only the excitation branch, n1 modes in every
+    case, which is all BSE.solve keeps. For a stable reference it is the
+    positive half of the spectrum: L^dag@S@L is congruent to S, so by
+    Sylvester's law of inertia exactly n1 of its eigenvalues are positive,
+    the upper n1 of the sorted ones, and only their eigenvectors are taken
+    back through the triangular solve. For an unstable one see
+    excitation_modes. positive=False returns every eigenpair, and takes
+    the general solver whenever the Cholesky fails.
 
     vectors=False returns (energies,None): the same eigenvalues, without
     the eigenvectors of eigh and without the triangular solve."""
@@ -410,9 +415,19 @@ def solve_pseudo_hermitian(H,positive=False,n1=None,vectors=True):
     try:
         L = lg.cholesky(K,lower=True)
     except lg.LinAlgError:
+        if positive:
+            ks,us = lg.eigh(K,driver="evd")
+            # the roundoff of an eigenvalue, relative to the largest one
+            tol = 10*len(ks)*np.finfo(float).eps*np.max(np.abs(ks))
+            if ks[0]>-tol: es,ws = _solve_semidefinite(ks,us,S,n1,tol)
+            else:
+                es,ws = _general_eig(H)
+                norm = np.sum(np.abs(ws)**2*S[None,:],axis=1)
+                keep = excitation_modes(es,norm,n1)
+                es,ws = _zero_rounding(es)[keep],ws[keep]
+            return es,(ws if vectors else None)
         if not vectors: return lg.eigvals(H).astype(np.complex128),None
-        es,ws = lg.eig(H)
-        return es,np.array(ws.T,dtype=np.complex128)
+        return _general_eig(H)
     M = (L.conj().T*S[None,:])@L # L^dag @ S @ L, Hermitian (S is diagonal)
     M = (M+M.conj().T)/2.
     # divide and conquer: 1.2 to 1.3 times faster than the default MRRR
@@ -428,6 +443,67 @@ def solve_pseudo_hermitian(H,positive=False,n1=None,vectors=True):
     # x = L^-dag y, i.e. solve L^dag x = y
     xs = lg.solve_triangular(L.conj().T,ys,lower=False)
     return es.astype(np.complex128),np.array(xs.T,dtype=np.complex128)
+
+
+def _general_eig(H):
+    """Eigenvalues and eigenvectors, as rows, of a general matrix"""
+    es,ws = lg.eig(H)
+    return es,np.array(ws.T,dtype=np.complex128)
+
+
+def _solve_semidefinite(ks,us,S,n1,tol):
+    """The n1 excitations of H = S@K, S = diag(1,-1), for a K that is
+    positive semidefinite, given by its eigenvalues ks and eigenvectors us,
+    where the ones below tol are zero.
+
+    With K = L@L^dag, L = us@sqrt(ks), the matrix L^dag@S@L is Hermitian
+    and has the eigenvalues of H, as with the Cholesky factor, and the
+    excitations are its upper n1, now with zeros among them. A mode y at
+    energy E>0 comes back as x = S@L@y/E, and the modes at zero are in the
+    kernel of K, where the ones of largest Casida norm x^dag@S@x are the
+    excitations."""
+    zero = ks<tol # the kernel of K
+    L = us*np.sqrt(np.where(zero,0.,ks))[None,:]
+    M = (L.conj().T*S[None,:])@L
+    es,ys = lg.eigh((M+M.conj().T)/2.,driver="evd")
+    es,ys = es[len(S)-n1:],ys[:,len(S)-n1:]
+    ze = es<tol # the modes at zero energy
+    es = np.where(ze,0.,es)
+    xs = np.zeros((len(S),n1),dtype=np.complex128)
+    xs[:,~ze] = S[:,None]*(L@ys[:,~ze])/es[~ze]
+    if np.any(ze):
+        u0 = us[:,:max(np.sum(zero),np.sum(ze))]
+        cs = lg.eigh((u0.conj().T*S[None,:])@u0)[1] # ascending norm
+        xs[:,ze] = u0@cs[:,::-1][:,:np.sum(ze)]
+    return es.astype(np.complex128),xs.T
+
+
+def _zero_rounding(es):
+    """Set to zero the real and imaginary parts below the rounding. The
+    energy of a zero mode moves with the square root of the error of the
+    matrix, so this is what separates it from an imaginary one"""
+    tol = np.sqrt(len(es)*np.finfo(float).eps)*np.max(np.abs(es))
+    return (np.where(np.abs(es.real)<tol,0.,es.real)
+            + 1j*np.where(np.abs(es.imag)<tol,0.,es.imag))
+
+
+def excitation_modes(es,norm,n1):
+    """Indices of the n1 excitations among all the eigenvalues es of the
+    matrix of solve_pseudo_hermitian, stable reference state or not. norm
+    is the Casida norm of each mode, |x_1|^2-|x_2|^2 over the two halves of
+    its eigenvector.
+
+    An excitation of real energy has a positive norm, and a de-excitation a
+    negative one, whatever the sign of the energy: a reference that is not
+    a minimum has excitations of negative energy. The complex energies come
+    in conjugate pairs of zero norm, each pair one excitation and one
+    de-excitation, and the excitation is taken as the one that grows in
+    time, of positive imaginary part. Then the modes at zero energy, the
+    ones of largest norm first, complete the n1."""
+    es = _zero_rounding(es)
+    sign = np.where(es.imag!=0.,np.sign(es.imag),
+                    np.where(es.real!=0.,np.sign(norm),0.))
+    return np.lexsort((-norm,-sign))[:n1]
 
 
 def check_memory(npair,tda=False,max_memory=2.0):

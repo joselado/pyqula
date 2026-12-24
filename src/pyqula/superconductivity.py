@@ -5,6 +5,7 @@ import scipy.sparse as sp
 from scipy.sparse import issparse
 from . import algebra
 from .algebra import dagger
+from .check import require_bonds
 
 
 
@@ -409,6 +410,11 @@ def add_pairing_to_hamiltonian(self,**kwargs):
     if callable(kwargs.get("mode")): # a registered mode obeys it already
         check_fermi_antisymmetry(self,kwargs["mode"],
                 rcut=kwargs.get("rcut")) # before h is touched
+    window = getattr(df,"window",None) # of the bonds of a registered mode
+    delta = kwargs.get("delta",0.0)
+    if window is not None and (callable(delta) or np.any(delta!=0.)):
+        mode = kwargs.get("mode","swave")
+        require_bonds(self.geometry,"the '"+mode+"' pairing",window=window)
     r = self.geometry.r # positions
     # the electron-hole block towards every neighboring cell, all of them
     # built before h is touched so that a pairing that is not periodic with

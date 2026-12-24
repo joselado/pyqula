@@ -44,9 +44,8 @@ class Heterostructure():
         self.central_intra = h.intra  # intraterm in the center
         self.right_coupling = h.inter # coupling from the center to the right lead
         self.left_coupling = dagger(h.inter) # coupling from the center to the left lead
-        # geometry of the central part
-        gc = dc(h.geometry)
-        self.central_geometry = gc # geometry of the central part
+        # the geometry of each central Hamiltonian, from left to right
+        self.central_geometries = [dc(h.geometry)]
         # additional degrees of freedom
         self.has_spin = h.has_spin   # spin degree of freedom
         self.has_eh = h.has_eh   # electron hole pairs
@@ -100,6 +99,7 @@ class Heterostructure():
     def replace_center(self,ht_replacement):
         """ Replaces the central part by the second argument"""
         self.central_intra = ht_replacement.central_intra  # make the change
+        self.central_geometries = ht_replacement.central_geometries
     def calculate_surface_green(self,energy=0.0,delta=0.0001,error=0.0000001):
         """Calculate the surface Green function"""
         delta = self.delta
@@ -132,7 +132,7 @@ class Heterostructure():
        from .transporttk.selfenergy import get_selfenergy_batch
        return get_selfenergy_batch(self,energies,**kwargs)
     def get_reflection_normal_lead(self,s):
-       from .transporttk.builder import get_reflection_normal_lead
+       from .transporttk.didv import get_reflection_normal_lead
        return get_reflection_normal_lead(self,s)
     def get_central_gmatrix(self,**kwargs):
        """Return the inverse central Green's function"""
@@ -352,8 +352,8 @@ def create_leads_and_central(h_right,h_left,h_central,num_central=1,
   ht.right_coupling = tcr
   ht.left_coupling = tcl
   ht.central_intra = hc
-  # and modify the geometry
-  ht.central_geometry.supercell(num_central) 
+  # the geometry of each cell
+  ht.central_geometries = ht.central_geometries*num_central
   ht.Hr = h_right.copy()
   ht.Hl = h_left.copy()
   return ht
@@ -511,8 +511,7 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
   
     # assign central hamiltonian
     ht.central_intra = hc
-#    # and modify the geometry of the central part
-#    ht.central_geometry.supercell(num_central) 
+    ht.central_geometries = [h.geometry for h in list_h_central]
 #    # put if it si sparse
 #    ht.is_sparse = list_h_central[0].is_sparse
     return ht

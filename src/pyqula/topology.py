@@ -173,14 +173,16 @@ def _chiral_operator(h,chiral):
     if np.max(np.abs(S@S-np.identity(n)))>1e-6:
         raise ValueError("the chiral operator has to square to the identity")
     hkgen = h.get_hk_gen()
-    for k in [0.,0.5,0.1234,0.3791]: # S has to anticommute with H(k)
-        hk = np.array(algebra.todense(hkgen([k,0.,0.])),dtype=complex)
-        r = np.max(np.abs(S@hk+hk@S))
-        if r>1e-6*max(1.,np.max(np.abs(hk))):
-            raise ValueError("the chiral operator does not anticommute with "
-              +"the Hamiltonian, the residual of S H(k) + H(k) S is "+str(r)
-              +" at k="+str(k)+", so this Hamiltonian has no such chiral "
-              +"symmetry and no winding number")
+    ks = [0.,0.5,0.1234,0.3791]
+    hks = [np.array(algebra.todense(hkgen([k,0.,0.])),dtype=complex)
+            for k in ks]
+    res = [np.max(np.abs(S@hk+hk@S)) for hk in hks] # S H(k) S = -H(k)
+    # relative to the largest H(k), since H(k) can vanish at one k-point
+    if np.max(res)>1e-6*np.max(np.abs(hks)):
+        raise ValueError("the chiral operator does not anticommute with "
+          +"the Hamiltonian, the residual of S H(k) + H(k) S is "
+          +str(np.max(res))+" at k="+str(ks[np.argmax(res)])+", so this "
+          +"Hamiltonian has no such chiral symmetry and no winding number")
     return S
 
 
@@ -201,7 +203,8 @@ def winding_number(h,chiral=None,nk=200):
         below pi
 
     The sign of W follows the sign of S, and a gap closing, a k-point
-    where det q vanishes, raises."""
+    where the smallest singular value of q is below 1e-8 of the largest one
+    of the zone, raises."""
     if h.dimensionality!=1:
         raise ValueError("the winding number needs a one-dimensional "
           +"Hamiltonian, and this one has dimensionality "
@@ -216,15 +219,18 @@ def winding_number(h,chiral=None,nk=200):
     hkgen = h.get_hk_gen()
     (nk,) = nk_per_direction(nk,1)
     ks = np.linspace(0.,1.,nk,endpoint=False)
-    dets,smin = [],[]
+    phi,sv = [],[]
     for k in ks:
         q = pp.conj().T@np.array(algebra.todense(hkgen([k,0.,0.])))@pm
-        dets.append(np.linalg.det(q))
-        smin.append(np.min(np.linalg.svd(q,compute_uv=False)))
-    if np.min(smin)<1e-8*max(1.,np.max(smin)):
+        # the determinant of a long supercell under- or overflows, and its
+        # phase does not
+        phi.append(np.angle(np.linalg.slogdet(q)[0]))
+        sv.append(np.linalg.svd(q,compute_uv=False)) # in descending order
+    sv = np.array(sv)
+    smin = sv[:,-1]
+    if np.min(smin)<=1e-8*np.max(sv): # also when q vanishes everywhere
         raise ValueError("the gap closes at k="+str(ks[np.argmin(smin)])
           +", so the winding number is not defined")
-    phi = np.angle(dets)
     dphi = np.diff(np.concatenate([phi,phi[:1]])) # closed loop
     dphi = (dphi+np.pi)%(2.*np.pi) - np.pi
     return int(np.round(np.sum(dphi)/(2.*np.pi)))
@@ -913,10 +919,12 @@ def _min_direct_gap(h,nocc=None,loop=0,pump=1,kfix=0.,n=25):
     """Smallest direct gap between the occupied bands (the lowest nocc, or
     the ones below zero energy) and the band above them, over the plane of
     the Brillouin zone spanned by loop and pump, and the largest energy
-    on the mesh as the scale. The minimum on an n x n mesh is refined by a
-    local minimization from its four lowest points, so a closing between
-    the points of the mesh, as at the K point of a mesh of 25, is found"""
+    on the mesh as the scale. A local minimization starts in every valley of
+    an n x n mesh, so a closing between the points of the mesh, as at the K
+    point of a mesh of 25, is found, also when the gap is small in a wider
+    valley. A valley that no point of the mesh sees is missed"""
     from scipy.optimize import minimize
+    from .kpointstk.kmesh import mesh_valleys
     dim = h.dimensionality
     hkgen = h.get_hk_gen()
     scale = [0.]
@@ -932,7 +940,7 @@ def _min_direct_gap(h,nocc=None,loop=0,pump=1,kfix=0.,n=25):
     qs = [(a/n,b/n) for a in range(n) for b in range(n)]
     gaps = np.array([gap(q) for q in qs])
     out = np.min(gaps)
-    for i in np.argsort(gaps)[:4]:
+    for i in mesh_valleys(gaps,n,2):
         r = minimize(gap,qs[i],method="Nelder-Mead",
                 options={"xatol":1e-10,"fatol":1e-14,"maxiter":400})
         out = min(out,r.fun)

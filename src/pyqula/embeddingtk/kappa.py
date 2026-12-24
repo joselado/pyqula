@@ -14,6 +14,8 @@ class DualLocalProbe():
         self.SC_LP = LP.copy() 
         self.normal_LP = LP.copy()
         self.normal_LP.remove_pairing()
+        from ..transporttk.kappa import normal_tip_is_frozen
+        self.normal_LP.frozen_lead = normal_tip_is_frozen(LP)
         if normal_gf is not None: self.normal_LP.H.get_gf = normal_gf
     def set_i(self,i):
         self.SC_LP.i = i

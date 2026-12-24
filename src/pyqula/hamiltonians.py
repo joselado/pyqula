@@ -1586,14 +1586,12 @@ class Hamiltonian():
         groundstate.swave(self,**kwargs)
     def get_ipr(self,**kwargs):
         """Return the energies and the inverse participation ratio of every
-        eigenstate, the sum over the sites of the square of its density"""
+        eigenstate, the sum over the sites of the square of its density. For a
+        periodic Hamiltonian, of every state of the k-mesh with nk points per
+        direction"""
         from . import ipr
         require_hermitian(self,"the IPR")
-        if self.dimensionality==0:
-            return ipr.ipr(self,**kwargs)
-        else:
-            raise NotImplementedError("the IPR is only implemented for 0d "
-                    "Hamiltonians")
+        return ipr.ipr(self,**kwargs)
     @get_docstring(dvector.dvector_non_unitarity)
     def get_dvector_non_unitarity(self,**kwargs):
         return dvector.dvector_non_unitarity(self,**kwargs)

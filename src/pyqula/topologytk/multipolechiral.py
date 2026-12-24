@@ -130,10 +130,12 @@ def _chiral_matrix(h,chiral):
             np.max(np.abs(S-np.conjugate(S.T)))>1e-6:
         raise ValueError("the chiral operator has to be Hermitian and "
           +"square to the identity")
-    for m in [h.get_hk_gen()([0.,0.,0.]),h.intra]:
-        m = np.array(algebra.todense(m),dtype=complex)
+    ms = [np.array(algebra.todense(m),dtype=complex)
+          for m in (h.get_hk_gen()([0.,0.,0.]),h.intra)]
+    scale = max(np.max(np.abs(m)) for m in ms) # the energy unit
+    for m in ms:
         r = np.max(np.abs(S@m+m@S))
-        if r>1e-6*max(1.,np.max(np.abs(m))):
+        if r>1e-6*scale:
             raise ValueError("the chiral operator does not anticommute "
               +"with the Hamiltonian, the residual of S H + H S is "+str(r)
               +", so this Hamiltonian has no such chiral symmetry and no "

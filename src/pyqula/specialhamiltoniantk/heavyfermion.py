@@ -1,42 +1,99 @@
 import numpy as np
+from ..hamiltonians import Hamiltonian
 from ..htk import fusion
+from .fillingmesh import filling_mesh
+
+
+class HeavyFermionHamiltonian(Hamiltonian):
+    """The Hamiltonian that H2HFH returns, with conduction sites below z=0
+    and localized sites above it"""
+
+    def add_kondo(self,JK):
+        """Add, in place, the hybridization JK, a number or a function of
+        the position, between the two sites of every pair"""
+        add_kondo(self,JK)
+
+    def get_supercell(self,nsuper,**kwargs):
+        """The supercell, as Hamiltonian.get_supercell, with every unit cell
+        of a three-dimensional lattice in one piece. A supercell matrix
+        takes the sites inside a box, and the box can hold a conduction site
+        and the localized site on top of it from different cells of the
+        supercell, where their heights no longer tell which one is
+        localized"""
+        from ..kondolattice import shift_sites, split_cells
+        from ..unfolding import get_supercell_map
+        hs = super().get_supercell(nsuper,**kwargs)
+        if self.dimensionality<3 or np.ndim(nsuper)!=2: return hs
+        M,R,primal = get_supercell_map(hs.geometry,self.geometry)
+        D = split_cells(M,R)[0] # the cell of the supercell each site is in
+        if np.any(D): shift_sites(hs,-D,M,R)
+        return hs
 
 
 def H2HFH(h,JK=0.0,J=0.):
-    """Given a certain geometry, generate a new geometry with 
-    heavy fermion sites"""
+    """The Hamiltonian of a lattice h whose unit cell is flat, with its
+    sites at one height z, with a localized site on top of every one of its
+    sites, coupled to it with the hybridization JK, a number or a function
+    of the position of the site, and with a hopping J between
+    first-neighbor localized sites, which are half filled for JK=0 (their
+    level is off by less than 0.01J on the triangular lattice, from the
+    k-mesh of the count). The lattice vectors can have a z
+    component, as in a cubic crystal. The cell is put at z=0, with its
+    sites at z=-0.5 and the localized ones at z=0.5, and h.add_kondo and
+    the operators "kondo_sites" and "dispersive_electrons" read that height
+    (see require_two_layers)"""
     if h.has_eh:
         raise NotImplementedError("the heavy-fermion Hamiltonian is not "
                 "implemented with superconductivity")
     if h.has_kondo:
         raise ValueError("this Hamiltonian already has Kondo sites")
     width = np.max(h.geometry.r[:,2]) - np.min(h.geometry.r[:,2])
-    if width>1e-4: 
-        print("Not implemented for non-2D Hamiltonians")
-        raise NotImplementedError("Not implemented for non-2D systems")
-    h.turn_spinful() ; h = h.get_dense()
-    g = h.geometry # get the geometry
+    if width>1e-4:
+        raise NotImplementedError("the heavy-fermion Hamiltonian is only "
+                "implemented for a unit cell with all its sites at the same "
+                "height z, and those of this one span "+str(width))
+    h = h.get_dense() # a new Hamiltonian, the one of the caller stays
+    h.turn_spinful()
+    g = h.geometry.copy() ; g.r[:,2] -= np.mean(g.r[:,2]) # cell at z=0
     gl = g.copy() ; gl.r[:,2] += 0.5 ; gl.r2xyz()
-    hl = gl.get_hamiltonian(has_spin=True,tij = [J])
-    hl.set_filling(0.5) # set to half filling
+    hl = gl.get_hamiltonian(has_spin=False,tij = [J])
+    hl.set_filling(0.5,nk=filling_mesh(gl)) # set to half filling
+    hl.turn_spinful()
     # Hamiltonian of the extended modes
     gd = g.copy() ; gd.r[:,2] -= 0.5 ; gd.r2xyz()
     h.geometry = gd
     hd = h.copy() 
     # now the interlayer coupling
-    gt = gd + gl
-    h = fusion.hamiltonian_fusion(hd,hl)
+    hf = fusion.hamiltonian_fusion(hd,hl)
+    h = HeavyFermionHamiltonian(hf.geometry)
+    vars(h).update(vars(hf))
     h.has_kondo = True # now with Kondo sites
-    import types
-    h.add_kondo = types.MethodType(add_kondo,h) # add the new method
     if JK!=0.: add_kondo(h,JK) # add Kondo coupling
     return h
+
+
+def require_two_layers(h):
+    """Refuse a cell that is not one layer of conduction sites below z=0 and
+    one of localized sites above it, as a supercell along z, or a supercell
+    of a lattice left with one of the two kinds of sites, whose cell is
+    centered at z=0. There the sign of z does not identify the localized
+    sites"""
+    z = h.geometry.r[:,2]
+    layers = [zi for zi in (z[z>0.],z[z<=0.]) if len(zi)>0]
+    if np.min(np.abs(z))>1e-4 and all(np.ptp(zi)<1e-4 for zi in layers):
+        return
+    raise NotImplementedError("the localized sites of a heavy-fermion "
+            "Hamiltonian are identified by their height, so its cell can "
+            "hold only one layer of conduction sites, below z=0, and one of "
+            "localized sites, above it; this cell has sites at z="
+            +str(np.unique(np.round(z,4)).tolist()))
 
 
 def add_kondo(self,JK):
     """Add the Kondo coupling"""
     from ..specialhopping import obj2callable
     JKf = obj2callable(JK) # so that it is callable
+    require_two_layers(self)
     def ft(r1,r2):
         if r1[2]*r2[2]<0.: # different layers
             dr = r1-r2
@@ -44,33 +101,17 @@ def add_kondo(self,JK):
             dr2 = dr.dot(dr)
             if 0.9<dr2<1.1: return JKf(rm)
         return 0.
-    gt = self.geometry
+    gt = self.geometry.copy()
+    gt.dimensionality = 0 # the two sites of a pair are in the same cell
     ht = gt.get_hamiltonian(has_spin=True,tij=ft)
     self.add_hamiltonian(ht) # include this contribution
 
 
-
-
-
 def get_operator(self,name,**kwargs):
     """Return operators for systems with Kondo sites"""
-    if name=="kondo_sites":
-        return self.get_operator(lambda r: 1.*(r[2]>0.))
-    elif name=="dispersive_electrons":
-        return self.get_operator(lambda r: 1.*(r[2]<0.))
-    else:
+    if name not in ("kondo_sites","dispersive_electrons"):
         raise ValueError("unknown operator for a Kondo Hamiltonian; the "
                 "accepted ones are 'kondo_sites' and 'dispersive_electrons'")
-
-
-
-def add_onsite(self,ons):
-    if not self.has_kondo: # only for Kondo Hamiltonians
-        raise ValueError("this onsite term is only defined for Hamiltonians "
-                "with Kondo sites")
-    m = self.copy() # copy Hamiltonian
-    dis = m.get_operator("dispersive_electrons") # operator for dispersive
-    intra = m.add_onsite(ons).intra@dis # add onsite only to disp electrons
-    self.intra = self.intra + intra # include contribution
-
-
+    require_two_layers(self)
+    if name=="kondo_sites": return self.get_operator(lambda r: 1.*(r[2]>0.))
+    return self.get_operator(lambda r: 1.*(r[2]<0.))

@@ -112,7 +112,7 @@ from .interaction import (as_channels, interaction_channels,
                           spin_block_parts)
 from .pairbasis import PairBasis
 from .gauge import degenerate_groups
-from .solve import solve_pseudo_hermitian
+from .solve import excitation_modes, solve_pseudo_hermitian
 from ..check import require_spin
 from .. import keywords
 
@@ -784,7 +784,9 @@ def magnon_energies(h, n=None, q=None, **kwargs):
     the opposite spin channel at -Q. The first is what comes back, and
     which is which is decided by the conserved norm of the linear-response
     problem, ||X||^2 - ||Y||^2: it is positive on excitations and negative
-    on de-excitations, and the n1 largest are kept.
+    on de-excitations. A complex energy has zero norm, and of each
+    conjugate pair the member of positive imaginary part is kept, see
+    solve.excitation_modes.
 
     Neither of the two obvious alternatives works. Filtering on E>0 fails
     on the Goldstone mode, which sits at zero with a residual imaginary
@@ -824,7 +826,7 @@ def _excitation_energies(p):
     ws = ws/np.linalg.norm(ws, axis=1)[:, None]
     norm = (np.sum(np.abs(ws[:, 0:p.n1])**2, axis=1)
             - np.sum(np.abs(ws[:, p.n1:])**2, axis=1))
-    keep = np.argsort(-norm)[0:p.n1] # the excitation branch
+    keep = excitation_modes(es, norm, p.n1)
     return es[keep]
 
 
@@ -945,7 +947,7 @@ def _channel_spectrum(p):
         ws = ws/np.linalg.norm(ws, axis=1)[:, None]
         metric = (np.sum(np.abs(ws[:, 0:p.n1])**2, axis=1)
                   - np.sum(np.abs(ws[:, p.n1:])**2, axis=1))
-        keep = np.argsort(-metric)[0:p.n1] # the excitation branch
+        keep = excitation_modes(es, metric, p.n1)
         es, ws, metric = es[keep], ws[keep], metric[keep]
     v = goldstone_vector(p)
     S = np.ones(p.M.shape[0])

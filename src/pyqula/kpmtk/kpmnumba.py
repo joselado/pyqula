@@ -319,7 +319,7 @@ def python_kpm_momentsA_batch_complex(vs,Avs,data,row,col,n=100):
         bk = np.sum(np.conjugate(v)*Av)
         bk1 = np.sum(np.conjugate(a)*Av)
         mus[iv,0] = bk
-        mus[iv,1] = bk1
+        if n > 1: mus[iv,1] = bk1
         ap = np.empty_like(v)
         for i in range(2,n):
             for s in range(nsites): ap[s] = -am[s]
@@ -349,7 +349,7 @@ def python_kpm_momentsA_batch_real(vs,Avs,data,row,col,n=100):
         bk = np.sum(v*Av)
         bk1 = np.sum(a*Av)
         mus[iv,0] = bk
-        mus[iv,1] = bk1
+        if n > 1: mus[iv,1] = bk1
         ap = np.empty_like(v)
         for i in range(2,n):
             for s in range(nsites): ap[s] = -am[s]
@@ -403,7 +403,7 @@ def numba_kpm_moments_ij(vi,vj,data,row,col,n=100):
   bk1 = np.sum(np.conjugate(vj)*a)
 #  bk1 = (vj.H*a).todense().trace()[0,0] # calculate bk
   mus[0] = bk  # mu0
-  mus[1] = bk1 # mu1
+  if n > 1: mus[1] = bk1 # mu1
   ap = np.empty_like(am)
   for ii in range(2,n):
     for s in range(nsites): ap[s] = -am[s]

@@ -600,7 +600,10 @@ infinite sample. The tip and the sample play the role of the two leads, and
 `T` is the hopping between them. The choice of method is the same as above:
 the scattering formula by default, and the Floquet-Keldysh current when both
 tip and sample are superconducting. For a normal tip the two methods agree,
-because the tip is grounded in both.
+because the tip is grounded in both. A superconducting tip on a normal sample
+also uses the scattering formula, and $dI/dV$ shows the gap of the tip. A
+positive energy reads the empty states of the sample, as with a normal tip. The
+sample can be written without spin and without the Nambu basis.
 
 Besides the conductance, we compute the decay rate $\kappa$. In STM, the
 conductance changes with the tip height through the transparency $T$, and

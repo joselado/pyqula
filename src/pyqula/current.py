@@ -44,8 +44,7 @@ def weighted_current(h,nk=400,fun=None,write=None):
   hkgen = h.get_hk_gen() # generator
   fj = current_operator(h) # current operator
   # a bare float k reaches htk.bloch's generator as a 0-d array and is
-  # indexed there, so it has to be a sequence -- the same scalar-vs-array
-  # k defect that dos1d_ewindow and current_bands were repaired for
+  # indexed there, so it has to be a sequence
   ks = [[k,0.,0.] for k in np.linspace(0.0,1.0,nk,endpoint=False)]
   for k in ks: # loop
     hk = todense(hkgen(k)) # Hamiltonian

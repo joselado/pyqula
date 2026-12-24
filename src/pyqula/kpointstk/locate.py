@@ -1,3 +1,4 @@
+from itertools import product
 import numpy as np
 
 def target_moduli(v1,v2,m):
@@ -12,54 +13,30 @@ def target_moduli(v1,v2,m):
       +"vectors has moduli "+str(m))
 
 def closest_kreplica(g,v,v0):
-    """Return the closest replica of a kpoint close to another one"""
-    if g.dimensionality==0: return v*0. # for 0d
-    elif g.dimensionality==1: # for 1d
-        w = v[0]*g.b1 # redefine
-        w0 = v0[0]*g.b1 # redefine
-        n = 2
-        dmax = 1e8
-        for i in range(-n,n+1):
-                wt = w + g.b1*i # compute replica
-                dw = wt - w0 # distance to reference point
-                dw = np.sqrt(dw.dot(dw)) # distance
-                if 1e-4<dw<dmax: 
-                    vo = v + np.array([i,0.,0.])
-                    dmax = dw
-        return vo # return vo
-    elif g.dimensionality==2: # for 2d
-        w = v[0]*g.b1 + v[1]*g.b2 # redefine
-        w0 = v0[0]*g.b1 + v0[1]*g.b2 # redefine
-        n = 2
-        dmax = 1e8
-        for i in range(-n,n+1):
-            for j in range(-n,n+1):
-                wt = w + g.b1*i + g.b2*j # compute replica
-                dw = wt - w0 # distance to reference point
-                dw = np.sqrt(dw.dot(dw)) # distance
-                if 1e-4<dw<dmax: 
-                    vo = v + np.array([i,j,0.])
-                    dmax = dw
-        return vo # return vo
-    elif g.dimensionality==3: # for 3d
-        w = v[0]*g.b1 + v[1]*g.b2 + v[2]*g.b3 # redefine
-        w0 = v0[0]*g.b1 + v0[1]*g.b2 + v0[2]*g.b3 # redefine
-        n = 2
-        dmax = 1e8
-        vo = np.array(v) # in case no replica is closer than the tolerance
-        for i in range(-n,n+1):
-          for j in range(-n,n+1):
-            for l in range(-n,n+1):
-                wt = w + g.b1*i + g.b2*j + g.b3*l # compute replica
-                dw = wt - w0 # distance to reference point
-                dw = np.sqrt(dw.dot(dw)) # distance
-                if 1e-4<dw<dmax:
-                    vo = v + np.array([i,j,l])
-                    dmax = dw
-        return vo # return vo
-    else:
+    """Return the replica of the kpoint v closest to the kpoint v0, in
+    reduced coordinates. When v is itself as close as any of its replicas,
+    v is returned: from Gamma, a point of the zone boundary such as X and
+    its opposite -X are at the same distance, and what is odd in k has the
+    opposite sign on the way to each of them. A replica on top of v0 is not
+    taken, so a path from Gamma to Gamma crosses the Brillouin zone."""
+    d = g.dimensionality
+    if d==0: return np.zeros(3) # for 0d
+    if d not in (1,2,3):
         raise ValueError("no closest-replica rule for dimensionality "
-          +str(g.dimensionality))
+          +str(d))
+    B = np.array([g.b1,g.b2,g.b3][:d]) # reciprocal lattice vectors
+    v,v0 = np.array(v),np.array(v0)
+    def distance(w): # between the replica w and the reference point
+        dw = (w-v0)[:d]@B
+        return np.sqrt(dw.dot(dw))
+    dv = distance(v) # of the given point
+    vo,dmax = v,np.inf
+    for n in product(range(-2,3),repeat=d): # loop over replicas
+        w = v + np.array(n+(0,)*(3-d))
+        dw = distance(w)
+        if 1e-4<dw<dmax: vo,dmax = w,dw
+    if 1e-4<dv<dmax+1e-6: return v # as close as the best replica
+    return vo
 
 
 

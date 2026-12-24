@@ -76,8 +76,12 @@ That is the correct behaviour and what the tests assert -- do not treat it as a 
 Disentanglement combined with `has_eh`, `symmetries=` or `auto_split_clusters` raises
 `NotImplementedError` naming the combination.
 `auto_split_clusters=True` works with `trial_vectors=` (each cluster takes the vectors with the
-largest weight in its bands) and for a `has_eh` Hamiltonian (a cluster holds the bands at E and
-their partners at -E), and raises it only for the three together.
+largest weight in its bands), for a `has_eh` Hamiltonian (a cluster holds the bands at E and
+their partners at -E), and for both at once. Then the trial vectors go to the clusters in
+electron-hole pairs (`_particle_hole_pairs`), since the two vectors of a pair have the same weight
+in every cluster, and a set where a vector has no partner as another column, up to a phase,
+raises `ValueError`. Do not go back to one column at a time: two halves of different pairs in one
+cluster have no electron-hole symmetric Wannier functions.
 
 ## The backend
 

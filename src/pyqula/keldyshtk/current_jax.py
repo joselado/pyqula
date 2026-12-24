@@ -215,11 +215,11 @@ import warnings
 
 import numpy as np
 
-import jax
 # jax defaults to float32/complex64, which would silently truncate this
 # module's complex128 self-energy/Green's-function arithmetic; importing
 # pyqula/gpu.py switches it to double precision
 from .. import gpu
+import jax
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 import jax.numpy as jnp
 from jax import lax
@@ -345,7 +345,7 @@ def _build_static_system(ht, nmax):
     Nambu grading operator, and the two chains' (block,sideband) site
     lists. `ht` must already be _prepare_bias_target-ed/_check_supported-ed
     (JaxKeldyshCurrent does this before calling here)."""
-    from .current import _prepare_system, _charge_operator
+    from .current import _prepare_system, _charge_operator, _is_grounded
     hlist, proje, projh, dim = _prepare_system(ht)
     if len(hlist) != 2:
         # This reformulation is built on the two-chain decomposition of the
@@ -367,6 +367,7 @@ def _build_static_system(ht, nmax):
                 ve=jnp.array(ve, dtype=jnp.complex128),
                 vhd=jnp.array(vhd, dtype=jnp.complex128),
                 tauz=jnp.array(tauz, dtype=jnp.complex128),
+                grounded=[_is_grounded(ht, lead) for lead in (0, 1)],
                 dim=dim, nmax=nmax, chains=_chain_sites(nmax))
 
 
@@ -394,6 +395,8 @@ def _current_integrand(static, selfenergy_packed, voltage, quasienergy, delta):
         for k, (b, n) in enumerate(chain):
             e = quasienergy + n*voltage
             sig_r = _eval_selfenergy(selfenergy_packed[b], e)
+            if static["grounded"][b]: # as keldyshtk.current._batch_selfenergy
+                sig_r = sig_r + e*iden
             sig_r_dag = jnp.conj(sig_r).T
             Es_list.append((e+1j*delta)*iden - static["hii"][b] - sig_r)
             f = jnp.where(e < 0, 1.0, jnp.where(e > 0, 0.0, 0.5))  # T=0 Fermi step
@@ -582,7 +585,7 @@ class JaxKeldyshCurrent:
                  gl_order=None, gl_order0=None, gl_order_max=6400, tol=2e-2,
                  min_consecutive=2):
         from .current import _prepare_bias_target, _check_supported, build_selfenergy_aaa
-        ht = _prepare_bias_target(ht)
+        ht = _prepare_bias_target(ht, delta)
         _check_supported(ht)
         if delta is None: delta = ht.delta
         if vmax <= 0: raise ValueError("vmax must be > 0")

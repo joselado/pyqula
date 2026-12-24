@@ -8,20 +8,19 @@ def ldos(ht,operator=None,write=None,nsuper=None,kpath=None,**kwargs):
     as the arrays x, y and the LDOS of each site, cell by cell from the
     left lead to the right one.
 
-    In 1D the positions are those of the cells repeated along the lattice
-    vector of the leads. In 2D the junction runs along x, the direction a2
-    of the leads is turned to, and the interface is along their a1. The
+    The sites are those of the geometries of the central Hamiltonians,
+    one after the other along the junction, see junction_positions. In 2D
+    the junction runs along x, the direction a2 of the central
+    Hamiltonians is turned to, and the interface is along their a1. The
     LDOS is the average over the momenta kpath along the interface, so it
     is periodic along a1, and the map shows nsuper cells in that direction
-    (None: as many as cells in the junction). A central region that is one
-    block (one central Hamiltonian, or a finite system) has the positions
-    of its own geometry.
+    (None: as many as cells in the junction).
 
     operator resolves the LDOS, and write=True writes LDOS.OUT."""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if ht.dimensionality==1:
         nc,ls = cells_ldos(ht,operator=operator,**kwargs)
-        r = central_cell(ht).get_supercell(nc).r # the cells of the junction
+        r = junction_positions(ht) # the cells of the junction
     elif ht.dimensionality==2: 
         # periodic mesh, k=0 and k=1 are the same point
         if kpath is None: kpath = np.linspace(0.,1.,200,endpoint=False)
@@ -30,23 +29,12 @@ def ldos(ht,operator=None,write=None,nsuper=None,kpath=None,**kwargs):
                         operator=operator,**kwargs),kpath) # one per k
         nc = out[0][0] # number of cells
         ls = sum(o[1] for o in out)/len(kpath) # average
-        # now generate the positions
-        from .. import sculpt
-        g = central_cell(ht)
-        g = sculpt.rotate_a2b(g,g.a2,np.array([1.0,0.0,0.0]))
-        gs = g.get_supercell([1,nc]) # the junction, along a2
         if nsuper is None: nsuper = nc
-        r = gs.get_supercell([nsuper,1]).r # copies along the interface, a1
+        r = junction_positions(ht,nsuper=nsuper)
         ls = np.tile(ls,nsuper) # now replicate the LDOS
     else:
         raise NotImplementedError("the junction LDOS is only implemented for "
                 "1d and 2d junctions")
-    if len(ls)!=len(r):
-        raise NotImplementedError("the junction LDOS places the central "
-                "region as "+str(nc)+" cells of the lead, "+str(len(r))
-                +" sites, and it has "+str(len(ls))+"; without explicit "
-                "couplings to the leads, a larger central Hamiltonian is "
-                "cut in those cells")
     if write:
         np.savetxt("LDOS.OUT",np.array([r[:,0],r[:,1],ls]).T)
     return r[:,0],r[:,1],ls
@@ -80,11 +68,26 @@ def cells_ldos(ht,operator=None,**kwargs):
     return nc,np.concatenate(ds)
 
 
-def central_cell(ht):
-    """The geometry of one cell of the central region: the cell of the
-    leads when the region is a list of them, and otherwise that of the
-    region itself, which is one block"""
-    if ht.dimensionality==2: # one block if its slices are
-        if ht.generate([0.,1.]).block_diagonal: return ht.Hr.geometry
-        return ht.central_hamiltonians[0].geometry
-    return ht.Hr.geometry if ht.block_diagonal else ht.central_geometry
+def junction_positions(ht,nsuper=1):
+    """The positions of the sites of the central region, cell by cell and
+    each cell with its own geometry. The step from one cell to the next is
+    the mean of the lattice vectors of the two along the junction, as their
+    hopping is the mean of the two hoppings. A 2D junction is turned to run
+    along x, and has nsuper copies along the interface. The center of mass
+    is at the origin, and a finite system keeps its positions"""
+    if ht.dimensionality==2:
+        gs = [h.geometry for h in ht.central_hamiltonians]
+        steps = [g.a2 for g in gs]
+    else:
+        gs = ht.central_geometries
+        if gs[0].dimensionality==0: return np.array(gs[0].r)
+        steps = [g.a1 for g in gs]
+    shifts = [np.zeros(3)] # the position of each cell
+    for (a,b) in zip(steps[:-1],steps[1:]): shifts.append(shifts[-1]+(a+b)/2.)
+    # the cells of one copy, and then the next copy along the interface
+    r = np.concatenate([np.array(g.r)+s+(i-(nsuper-1)/2.)*g.a1
+                for i in range(nsuper) for (g,s) in zip(gs,shifts)])
+    if ht.dimensionality==2: # the direction of the junction, turned to x
+        (c,s) = sum(steps)[:2]/np.linalg.norm(sum(steps)[:2])
+        r = np.array([c*r[:,0]+s*r[:,1],c*r[:,1]-s*r[:,0],r[:,2]]).T
+    return r - np.mean(r,axis=0)

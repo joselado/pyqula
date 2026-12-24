@@ -157,7 +157,10 @@ the state itself in the lattice gauge and carries $e^{-2\pi i y}$ per orbital in
 gauge. The polarization at each $k_1$ is averaged after unwrapping, and a sector whose
 polarization winds (a Wannier sector with a Chern number) raises. Results are returned modulo 1
 in $[-1/4,3/4)$, so that neither 0 nor 1/2 sits at an edge where roundoff would flip it, and
-$q_{xy}$ is eq. VI.47, $p_y^{\nu_x^-}p_x^{\nu_y^-}+p_y^{\nu_x^+}p_x^{\nu_y^+}$. The routine
+$q_{xy}$ is eq. VI.47, $p_y^{\nu_x^-}p_x^{\nu_y^-}+p_y^{\nu_x^+}p_x^{\nu_y^+}$. It holds
+for two occupied bands, one Wannier band per sector, and `quadrupole_moment` raises for any other
+number: with more bands the product of the summed polarizations has cross terms between different
+electrons, and it is not additive over decoupled blocks. The routine
 raises when a Wannier center comes within `tol` (1e-4 by default) of 0 or 1/2; the Wannier gap
 of `square_2OTI` is 0.018 at $\delta=-0.3$, $2.4\cdot 10^{-4}$ at $-0.9$, $5.7\cdot 10^{-5}$ at
 $-0.95$ and zero at $-1$, where the plaquettes decouple with the bulk gap open.

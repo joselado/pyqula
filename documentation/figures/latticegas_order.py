@@ -3,7 +3,7 @@ import style
 from pyqula import geometry
 from pyqula import supercell
 from pyqula import latticegas
-np.random.seed(1) # fixed seed, so that every run gives the same figure
+np.random.seed(2) # fixed seed, so that every run gives the same figure
 
 g = geometry.triangular_lattice()
 g = supercell.turn_orthorhombic(g)

@@ -230,7 +230,50 @@ from .. import keywords
 
 from .. import algebra
 from ..check import require_hermitian
-from ..kpointstk.kmesh import kmesh
+from ..kpointstk.kmesh import kmesh, nk_per_direction
+from ..temperaturetk.defaults import mean_field_temperature
+from ..temperaturetk.occupations import readout_nk
+
+
+# ---------------------------------------------------------------------------
+# the mesh and the temperature of the mean field
+# ---------------------------------------------------------------------------
+
+# the default temperatures of the mean-field loops, 1e-7 and the 1e-4 of the
+# jax engine at a hopping of 1, are a step that no mesh resolves and not a
+# physical temperature. In units of the largest hopping
+LOOP_STEP_T = 1e-4
+
+
+def _mesh_of(h,nk):
+    """The k-mesh of the weight of h: nk if given, else the one of the loop
+    that converged h, else 20 points per direction"""
+    return readout_nk(h,nk,20,charge=False)
+
+
+def _largest_hopping(h):
+    """The largest matrix element of h between two different sites. The
+    onsite terms stay out, since a large onsite energy (a vacancy) says
+    nothing about the width of the bands"""
+    h = h.get_multicell()
+    site = np.arange(h.intra.shape[0])//4 # 4 Nambu components per site
+    bonds = np.not_equal.outer(site,site)
+    ms = [algebra.todense(h.intra)*bonds] + [algebra.todense(t.m)
+                                                for t in h.hopping]
+    return max([np.max(np.abs(m)) for m in ms])
+
+
+def _temperature_of(h,T):
+    """The temperature of the weight of h: T if given, else the one the loop
+    converged h at, whose gap goes with the occupations of that temperature,
+    else 0. A loop at LOOP_STEP_T times the largest hopping or below is read
+    at exactly T=0: a zero level of a nodal pairing on the mesh weighs
+    -1/(4T) at any finite T, which at T=1e-7 is a weight of -1e5 instead of
+    0.8, and nothing at T=0"""
+    if T is not None: return T
+    T = mean_field_temperature(h,None,0.)
+    step = LOOP_STEP_T*_largest_hopping(h)*(1.+1e-6) # equal up to rounding
+    return T if T>step else 0.
 
 
 # ---------------------------------------------------------------------------
@@ -457,7 +500,7 @@ def _divided_difference(ei,ej,T,tol=1e-9):
 # the grand potential and the finite-difference route
 # ---------------------------------------------------------------------------
 
-def grand_potential(h,Q=None,nk=20,T=0.0,ks=None,gauge="atomic",ops=None):
+def grand_potential(h,Q=None,nk=None,T=None,ks=None,gauge="atomic",ops=None):
     """Twist-dependent part of the grand potential per unit cell,
 
         omega(Q) = -(1/(2 beta N_k)) sum_{k,i} ln(1+exp(-beta E_i(k,Q)))
@@ -467,7 +510,8 @@ def grand_potential(h,Q=None,nk=20,T=0.0,ks=None,gauge="atomic",ops=None):
     Q are meaningful -- which is all the superfluid weight needs.  Q is a
     Cartesian twist wavevector."""
     if ops is None: ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=nk)
+    if ks is None: ks = kmesh(ops.dim,nk=_mesh_of(h,nk))
+    T = _temperature_of(h,T)
     tot = 0.
     for k in ks:
         es = algebra.eigvalsh(ops.hk(k,Q))
@@ -476,14 +520,16 @@ def grand_potential(h,Q=None,nk=20,T=0.0,ks=None,gauge="atomic",ops=None):
     return tot/len(ks)
 
 
-def superfluid_weight_finite_difference(h,nk=20,T=0.0,dQ=1e-3,ks=None,
+def superfluid_weight_finite_difference(h,nk=None,T=None,dQ=1e-3,ks=None,
         gauge="atomic"):
     """Superfluid weight from a brute-force central finite difference of the
     grand potential with respect to the twist.  Slow but conceptually
     unimpeachable: it is the definition, with no perturbation theory in
     between.  Used as the correctness oracle for superfluid_weight."""
     ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=nk) # one fixed mesh for every Q
+    # one fixed mesh for every Q
+    if ks is None: ks = kmesh(ops.dim,nk=_mesh_of(h,nk))
+    T = _temperature_of(h,T)
     def om(Q): return grand_potential(h,Q=Q,T=T,ks=ks,ops=ops)
     nd = len(ops.dirs)
     e = np.array(ops.dirs) # Cartesian twist directions
@@ -551,7 +597,7 @@ def _ingredient_bytes(n,nd):
     return 8.*n + 8.*(n*n+n)*nd*(nd+1)/2
 
 
-def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic",memory=2.):
+def superfluid_weight_function(h,nk=None,ks=None,gauge="atomic",memory=2.):
     """The superfluid weight as a function of temperature, D(T), at the
     pairing stored in h. Every k-point is diagonalized once here, and D(T)
     only re-evaluates the Fermi factors.
@@ -565,7 +611,7 @@ def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic",memory=2.):
     if not memory>=0.: raise ValueError("memory is the budget in GB of the "
             "cached k-points and cannot be negative, got "+str(memory))
     ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=nk)
+    if ks is None: ks = kmesh(ops.dim,nk=_mesh_of(h,nk))
     nd = len(ops.dirs)
     n = ops.h.intra.shape[0]
     nb = _kubo_batch(n)
@@ -581,7 +627,7 @@ def superfluid_weight_function(h,nk=20,ks=None,gauge="atomic",memory=2.):
     return D
 
 
-def superfluid_weight(h,nk=20,T=0.0,ks=None,gauge="atomic"):
+def superfluid_weight(h,nk=None,T=None,ks=None,gauge="atomic"):
     """Superfluid weight tensor from the analytic Kubo formula (see the
     module docstring).  This is the general multiband mean-field result: it
     assumes neither uniform pairing, nor an isolated band, nor
@@ -590,8 +636,11 @@ def superfluid_weight(h,nk=20,T=0.0,ks=None,gauge="atomic"):
     Parameters
     ----------
     h : Hamiltonian in a Nambu (BdG) mode, dimensionality 1, 2 or 3
-    nk : linear number of k-points of the BZ mesh
-    T : temperature (same units as the Hamiltonian; 0 is exact, not a limit)
+    nk : linear number of k-points of the BZ mesh; the one of the mean-field
+        loop that gave h by default, and 20 for any other h
+    T : temperature (same units as the Hamiltonian; 0 is exact, not a limit);
+        the one of the mean-field loop that gave h by default, and 0 for any
+        other h and for a loop at its numerical step (see _temperature_of)
     ks : optional explicit list of k-points, overriding nk
     gauge : "atomic" (default, the physical full-bond-vector twist) or
         "lattice" (the cell-gauge convention of the Peotta/Toermae papers,
@@ -603,7 +652,8 @@ def superfluid_weight(h,nk=20,T=0.0,ks=None,gauge="atomic"):
         twist_directions for what the axes are)
     """
     # one batch of k-points at a time, nothing is kept
-    return superfluid_weight_function(h,nk=nk,ks=ks,gauge=gauge,memory=0.)(T)
+    D = superfluid_weight_function(h,nk=nk,ks=ks,gauge=gauge,memory=0.)
+    return D(_temperature_of(h,T))
 
 
 # ---------------------------------------------------------------------------
@@ -796,7 +846,7 @@ def _split_at(ops,perm,k,T,tol):
     return conv,total-conv,delta
 
 
-def superfluid_weight_decomposition(h,nk=20,T=0.0,ks=None,tol=1e-6,
+def superfluid_weight_decomposition(h,nk=None,T=None,ks=None,tol=1e-6,
         gauge="atomic"):
     """Superfluid weight split into its conventional and quantum-geometric
     contributions.  The split is exact on any k-mesh (conv+geom equals the
@@ -808,7 +858,8 @@ def superfluid_weight_decomposition(h,nk=20,T=0.0,ks=None,tol=1e-6,
     Returns a dictionary with keys "total", "conventional", "geometric",
     "delta" (the uniform pairing amplitude) and "gauge"."""
     ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=nk)
+    if ks is None: ks = kmesh(ops.dim,nk=_mesh_of(h,nk))
+    T = _temperature_of(h,T)
     perm = _nambu2block_permutation(ops.h)
     nd = len(ops.dirs)
     conv = np.zeros((nd,nd)) ; geom = np.zeros((nd,nd))
@@ -822,7 +873,7 @@ def superfluid_weight_decomposition(h,nk=20,T=0.0,ks=None,tol=1e-6,
             "delta": delta, "gauge": gauge}
 
 
-def superfluid_weight_conventional_closed(h,nk=20,T=0.0,ks=None,tol=1e-6,
+def superfluid_weight_conventional_closed(h,nk=None,T=None,ks=None,tol=1e-6,
         gauge="atomic"):
     """Conventional superfluid weight in the closed form of Liang et al.
     Eq. (21),
@@ -837,7 +888,8 @@ def superfluid_weight_conventional_closed(h,nk=20,T=0.0,ks=None,tol=1e-6,
     "conventional" only up to the discretisation error of that integration
     by parts.  Provided as an independent cross-check."""
     ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=nk)
+    if ks is None: ks = kmesh(ops.dim,nk=_mesh_of(h,nk))
+    T = _temperature_of(h,T)
     perm = _nambu2block_permutation(ops.h)
     nd = len(ops.dirs)
     D = np.zeros((nd,nd))
@@ -866,25 +918,43 @@ def _scalar_stiffness(D):
     """Scalar stiffness entering the BKT criterion, sqrt(det D_s) -- the
     standard way of reducing an anisotropic 2d stiffness tensor to the
     single number of the isotropic BKT theory (it is the stiffness of the
-    system rescaled to isotropy), and equal to D_xx when D is isotropic."""
+    system rescaled to isotropy), and equal to D_xx when D is isotropic.
+    Zero unless D is positive definite: the determinant of a negative
+    definite D is positive too, and such a state has no stiffness."""
     d = np.linalg.det(D)
-    return np.sqrt(d) if d>0. else 0.
+    return np.sqrt(d) if d>0. and np.trace(D)>0. else 0.
 
 
 @keywords.renamed_keywords(maxite='maxiter')
-def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
+def bkt_temperature(h,nk=None,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
         memory=2.,**kwargs):
     """Berezinskii-Kosterlitz-Thouless temperature of a 2d BdG Hamiltonian,
     from the Nelson-Kosterlitz criterion
 
         T_BKT = (pi/8) D_s(T_BKT)
 
-    solved by bisection.  |Delta| is held at the value stored in h (its
-    self-consistent T=0 value if h came out of an SCF): there is no Delta(T)
+    solved by bisection.  |Delta| is held at the value stored in h (the one
+    at the temperature of the loop if h came out of an SCF, so converge h at
+    T=0 to have the T=0 gap): there is no Delta(T)
     feedback, so this is the standard "frozen gap" BKT estimate, which
     overestimates T_BKT when it approaches the mean-field T_c.
 
-    Returns 0.0 if the criterion has no solution (D_s(0) too small).
+    Returns 0.0 if the state has no stiffness at T=0 (D_s(0)=0).
+
+    Raises ValueError for a state that is unstable against a twist of the
+    phase, one with a negative D_s. A state with zero-energy quasiparticles
+    (a pairing in a Zeeman field larger than the gap) has D_s<0 at every
+    low temperature, but at exactly T=0 a mesh misses their term in -df/dE
+    and gives D_s>0, so the bisection goes down to a crossing at the level
+    spacing of the mesh, which is not a solution. Two checks tell it from a
+    solution. D_s cannot be negative at the crossing on the points halfway
+    between those of the mesh, and if the bisection found D_s<0 above the
+    crossing, a mesh with half the points per direction has to give the same
+    stiffness there, to 10%. A true crossing at a very low temperature, such
+    as the one of a field just below the gap, needs a larger nk to pass, and
+    so does a pairing much smaller than the level spacing of the mesh. The
+    checks sample D_s on finite meshes, so on a coarse one they are not a
+    proof: compare the result with the one of a larger nk.
 
     tmax is the upper end of the bisection bracket, (pi/8) D_s(0) when not
     given, which bounds T_BKT whenever D_s falls with T. When the stiffness
@@ -902,14 +972,27 @@ def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
     if h.dimensionality!=2:
         raise NotImplementedError("the BKT temperature is only defined for "
                 "dimensionality 2")
+    nk = _mesh_of(h,nk)
     ks = kmesh(2,nk=nk)
     # the gap is frozen, so every k-point is diagonalized once, not once
     # per step of the bisection, as long as the mesh fits in memory
-    stiffness = superfluid_weight_function(h,ks=ks,memory=memory,**kwargs)
+    weight = superfluid_weight_function(h,ks=ks,memory=memory,**kwargs)
+    negative = [] # the temperatures visited where D_s is negative
     def f(T): # T - (pi/8) D_s(T), negative below T_BKT
-        return T - np.pi/8.*_scalar_stiffness(stiffness(T))
-    if tmax is None: tmax = np.pi/8.*_scalar_stiffness(stiffness(0.))
-    if tmax<=0.: return 0.0
+        D = weight(T)
+        if np.linalg.eigvalsh(D)[0]<-tol*T: negative.append(T)
+        return T - np.pi/8.*_scalar_stiffness(D)
+    if tmax is None:
+        D0 = weight(0.)
+        tmax = np.pi/8.*_scalar_stiffness(D0)
+        if tmax<=0.:
+            # a negative weight, and not a zero one up to rounding
+            if np.linalg.eigvalsh(D0)[0]<-TwistOperators(h,**kwargs).ezero:
+                raise ValueError("there is no BKT temperature at nk="+str(nk)
+                    +": the superfluid weight is negative at T=0, so the "
+                    "state is unstable against a twist of the phase, or nk "
+                    "is too small")
+            return 0.0
     t0 = 0. # f(0) = -(pi/8) D_s(0) is never positive
     for i in range(maxexpand):
         if f(tmax)>=0.: break # the crossing is inside [t0,tmax]
@@ -924,4 +1007,22 @@ def bkt_temperature(h,nk=20,tmax=None,tol=1e-6,maxiter=60,maxexpand=20,
         if f(tm)>0.: t1 = tm
         else: t0 = tm
         if (t1-t0)<tol*tmax: break
-    return (t0+t1)/2.
+    tb = (t0+t1)/2.
+    # is this a crossing, or the level spacing of the mesh?
+    n12 = np.array(nk_per_direction(nk,2))
+    shifted = np.array(ks) # the points halfway between those of the mesh
+    shifted[:,0:2] = shifted[:,0:2] + 0.5/n12
+    D2 = superfluid_weight(h,ks=shifted,T=tb,**kwargs)
+    if np.linalg.eigvalsh(D2)[0]<-tol*tb: (resolved,tn) = (False,tb)
+    elif negative:
+        half = [max(n//2,1) for n in n12]
+        s = _scalar_stiffness(weight(tb))
+        s2 = _scalar_stiffness(superfluid_weight(h,nk=half,T=tb,**kwargs))
+        (resolved,tn) = (abs(s2-s)<0.1*s,min(negative))
+    else: resolved = True
+    if not resolved:
+        raise ValueError("there is no BKT temperature that the k-mesh "
+            "resolves: the superfluid weight is negative at T="
+            +"%.3g"%tn+", so the state is unstable against "
+            "a twist of the phase, or it needs a larger nk than "+str(nk))
+    return tb

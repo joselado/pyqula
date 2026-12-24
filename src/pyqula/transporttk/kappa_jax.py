@@ -43,14 +43,16 @@ not error introduced here. See tests/transport/test_kappa_jax.py.
 Not covered here (get_kappa_ratio_jax returns None so callers fall back to
 transporttk.kappa's numeric path): finite temperature
 (get_kappa_finite_temperature_energies), a superconducting probe lead
-(Floquet-Keldysh dc_current, e.g. examples/transport/decay_constant_keldysh),
+(Floquet-Keldysh dc_current on a superconducting sample, e.g.
+examples/transport/decay_constant_keldysh, and the scattering matrix with
+the reflection of the sample on a normal one),
 and Heterostructure (as opposed to LocalProbe) objects.
 """
 import numpy as np
 
 from .. import algebra
 from .localprobe import LocalProbe, delta_smatrix as _delta_smatrix
-from .didv import _both_leads_superconducting
+from .didv import _lead_is_superconducting
 
 dagger = algebra.dagger
 
@@ -61,8 +63,8 @@ dagger = algebra.dagger
 # kappa_branch's docstring for why this check exists).
 _reference_rtol = 1e-6
 
+from .. import gpu # before jax, see pyqula/gpu.py
 import jax
-from .. import gpu # also switches jax to double precision
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 import jax.numpy as jnp
 
@@ -74,7 +76,7 @@ def applicable(ht):
     T!=0 themselves once T is known)."""
     if not isinstance(ht, LocalProbe): return False
     if not ht.has_eh: return False
-    if _both_leads_superconducting(ht): return False
+    if _lead_is_superconducting(ht.lead): return False
     return True
 
 
@@ -118,13 +120,13 @@ def _logG(logt, A, D, C, gl, gr, R):
     M = jnp.block([[A, off], [jnp.conj(off).T, D]])
     Minv = jnp.linalg.inv(M)
     g11 = Minv[:n, :n]
-    g12 = Minv[:n, n:]
+    g21 = Minv[n:, :n]
     s00 = -iden_n + 1j*gl@g11@gl  # reflection block, Fisher-Lee
-    s01 = 1j*gl@g12@gr  # transmission into the probe, Fisher-Lee
+    s10 = 1j*gr@g21@gl  # transmission out of the probe, Fisher-Lee
     Rh = jnp.conj(R).T
     rr = R@s00@Rh  # reorder into (electron,hole) block form
-    reh = rr[0:half, half:n]
-    te = (R@s01)[0:half, :]  # electron rows of the transmission
+    reh = rr[half:n, 0:half]  # electron in, hole out
+    te = (s10@Rh)[:, 0:half]  # electron columns of the transmission
     # |z|^2 as Re(conj(z) z), whose gradient is finite at z=0, where the
     # gradient of abs is not
     Reh = jnp.sum(jnp.real(jnp.conj(reh)*reh))

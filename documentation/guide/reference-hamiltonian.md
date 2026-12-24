@@ -229,9 +229,18 @@ Hamiltonian. So the IPR does not depend on the direction of the spin.
 A state spread over $N$ sites has
 $\mathrm{IPR}\sim 1/N$, and a state on a single site has
 $\mathrm{IPR}\sim 1$, so it tells localized from extended states, for
-example in Anderson localization or for in-gap bound states. Only for finite
-(0D) systems; a periodic Hamiltonian raises `NotImplementedError`, and
-there the IPR operator can be used instead (see [Operators](operators.md)).
+example in Anderson localization or for in-gap bound states.
+
+For a periodic Hamiltonian you get every state of the k-mesh, one k-point after
+the other. A Bloch state is normalized in the unit cell, so its IPR tells how
+localized the state is inside the cell. In a crystal of $M$ cells the IPR of the
+same state is $M$ times smaller. To color the bands with the IPR, use the IPR
+operator (see [Operators](operators.md)).
+
+Optional arguments:
+
+- nk: k-points per direction, by default the ones of the mean-field
+  calculation, and 10 without it
 
 ## h.get_vev() / h.get_single_vev() / h.get_several_vev()
 Ground-state expectation values of operators, summed over the occupied
@@ -268,9 +277,7 @@ pairing amplitude, per site with
 Optional arguments:
 
 - nk: k-points per direction, by default the ones of the mean-field
-  calculation, and 30 without one, also after `h.set_filling()`. After a
-  calculation with `integration="triangle"` or `"qtci"`, an operator that
-  depends on $\mathbf k$ takes at least 30
+  calculation, and 30 without one, also after `h.set_filling()`
 
 ## h.get_magnetization()
 The magnetization of each site, as an `(nsites,3)` array. There are two
@@ -353,6 +360,8 @@ Arguments:
 - c: the Rashba coupling $\lambda_R$, a number or a function of the
   position
 
+The first neighbors are the sites at distance 1. A geometry without any such
+pair, for example one with its lengths in Å, raises `ValueError`.
 
 ## h.add_onsite()
 
@@ -455,7 +464,8 @@ Add a Kekule modulation of the first-neighbor hoppings of the honeycomb
 lattice, with a period of three bonds. It couples the two Dirac points,
 which are folded to $\Gamma$, and opens a gap. `add_kekule(t)` takes the
 amplitude of the modulation. `add_chiral_kekule(t1=...,t2=...)` adds the
-chiral version, with two independent amplitudes.
+chiral version, with two independent amplitudes. The layer can be buckled, with
+the two sublattices at different heights, up to 0.4 bond lengths.
 
 ## h.add_valley_exchange()
 Add a valley exchange field $\vec v\cdot\vec\tau$, with
@@ -574,7 +584,8 @@ vacancy, or in different stackings of a bilayer) get a different energy.
 
 Arguments
 
-- v: strength of the crystal field. The average is removed, so `v` sets the
+- v: strength of the crystal field, real unless the Hamiltonian is
+  non-Hermitian. The average is removed, so `v` sets the
   spread of the onsite energies, not their offset
 
 Optional arguments
@@ -713,6 +724,10 @@ Optional arguments
   periodic system and every pair in a finite one. With a named `mode` it
   raises `TypeError`
 
+A pairing between first neighbors joins the sites at distance 1. A geometry
+without any such pair, for example one with its lengths in Å, raises
+`ValueError`.
+
 A `delta` or `d` that depends on the position must have the periodicity of
 the lattice, otherwise it raises `ValueError`. A modulated pairing is built
 on a supercell that fits the modulation. In a 0D system any function works.
@@ -775,8 +790,11 @@ Optional arguments
 - energy=0.0: the energy $\omega$
 - delta=1e-5: the imaginary part $\delta$
 - mode="adaptive": how the integral over $\mathbf k$ is done, `"adaptive"`
-  (with error control), `"full"` (a fixed mesh of `nk` points) or
-  `"renormalization"`
+  (with error control), `"full"` (a fixed mesh of `nk` points per direction),
+  `"renormalization"` (in 2D, a fixed mesh along the first direction only) or
+  `"triangle"` (tetrahedra, the one for 3D)
+- nk=100: the k-mesh of the three modes with a fixed mesh, one number or one
+  per direction
 - gtype="bulk": `"bulk"` or `"surface"` Green's function
 
 $-\mathrm{Im}\,\mathrm{Tr}\,G/\pi$ is the density of states, which is what
@@ -833,8 +851,10 @@ Optional arguments:
   the energy resolution, with `npol=200` polynomials by default
 - operator=None: operator the LDOS is projected on, a name, a matrix or an
   `Operator`
+- nrep=5: number of copies of the unit cell per direction in the returned
+  arrays, `nrep=1` gives one cell
 - mode="arpack": `"arpack"` (diagonalization on a k-mesh), `"green"`
-  (Green's function, up to 2D) or `"KPM"` (Chebyshev expansion of each
+  (Green's function) or `"KPM"` (Chebyshev expansion of each
   site, for large systems, see
   [Kernel polynomial method](kpm.md))
 - npol, kpm_radius, scale, kpm_prec: only for `mode="KPM"`, the number of
@@ -842,9 +862,11 @@ Optional arguments:
   result), the energy window of the spectrum, and the precision
 - projection="TB": `"TB"` (one value per site), `"TBRS"` (interpolated in
   real space) or `"atomic"` (with atomic orbitals)
-- eigmode="complex": non-Hermitian Hamiltonians only, whether `e` is on the
-  real or the imaginary axis (see
-  [Non-Hermitian Hamiltonians](non-hermitian.md))
+- eigmode=None: non-Hermitian Hamiltonians only, the part of the complex
+  eigenvalue compared with `e`, `"real"`, `"imag"` or `"complex"`. By default
+  `"real"` for a real `e`, where the sum over the sites of one cell is `h.get_dos()` and
+  not $-\mathrm{Im}\,\mathrm{Tr}\,G/\pi$, and `"complex"` for a complex one
+  (see [Non-Hermitian Hamiltonians](non-hermitian.md))
 
 Returns the x position, the y position and the LDOS
 
@@ -1450,8 +1472,7 @@ Returns kx, ky and the spectral weight
 
 ## h.get_multi_fermi_surface()
 Compute the Fermi surface at many energies, and write one file per energy in
-the folder `MULTIFERMISURFACE/`, with the density of states in
-`MULTIFERMISURFACE/DOS.OUT`.
+the folder `MULTIFERMISURFACE/`. The density of states is `h.get_dos()`.
 
 Optional arguments:
 
@@ -1526,7 +1547,8 @@ Optional arguments:
 - nsuper=10: size of the supercell (a number or `(n1,n2)`)
 - impurities=[]: list of dictionaries, each
   `{"position"|"index": ..., "onsite": v}` or
-  `{"position"|"index": ..., "vacancy": True}`
+  `{"position"|"index": ..., "vacancy": True}`, with a real `v`. For an
+  impurity with gain or loss use `h.get_qpi(mode="tmatrix")`
 - energies=0.0, delta, nk: as above
 - write=True, output_folder="QPI_IMPURITY": also write the maps to files
 
@@ -1727,7 +1749,8 @@ Optional arguments:
 
 ## h.get_quadrupole_moment()
 Return the quadrupole moment $q_{xy}$, 0 or 1/2, of a two-dimensional
-insulator with the mirrors $M_x$ and $M_y$, from the nested Wilson loop. A
+insulator with the mirrors $M_x$ and $M_y$ and two occupied bands, from the
+nested Wilson loop. Another number of occupied bands raises `ValueError`. A
 value 1/2 means corner charges $\pm e/2$, a higher-order topological
 insulator. See [Topological invariants](topological-invariants.md).
 
@@ -2045,8 +2068,11 @@ the London penetration depth, $\lambda^{-2}\propto D_s$. See
 
 Optional arguments:
 
-- nk=20: k-points per direction
-- T=0.0: temperature
+- nk=None: k-points per direction. By default the k-mesh of the mean-field
+  calculation that gave `h`, and 20 for any other `h`
+- T=None: temperature. By default the one of the mean-field calculation that
+  gave `h`, and 0 for any other `h`. A mean-field temperature of $10^{-4}$ times
+  the largest hopping or below counts as 0
 - mode="kubo": `"kubo"` uses the multiband Kubo formula, and
   `"finite_difference"` the numerical second derivative of the grand
   potential
@@ -2065,13 +2091,20 @@ and with `mode="finite_difference"`.
 Return the Berezinskii-Kosterlitz-Thouless temperature of a 2D BdG
 Hamiltonian, from the Nelson-Kosterlitz condition
 $T_{\rm BKT} = (\pi/8)D_s(T_{\rm BKT})$, with $|\Delta|$ kept fixed. Arguments
-`nk=20`, `tmax=None`, `tol=1e-6`, `maxiter=60`, `maxexpand=20`, `memory=2`
+`nk=None`, `tmax=None`, `tol=1e-6`, `maxiter=60`, `maxexpand=20`, `memory=2`
 and `gauge`.
+By default `nk` is the k-mesh of the mean-field calculation that gave `h`, and
+20 for any other `h`. $|\Delta|$ is the one stored in `h`, so converge `h` at low
+temperature first.
 `tmax` is the upper end of the search, $(\pi/8)D_s(0)$ by default; it is
 doubled up to `maxexpand` times if needed, and if no crossing is found the
 method raises `ValueError`. `memory` is the memory in GB used to keep the
 k-points between temperatures. A smaller value gives the same result, only
-slower. Returns a number.
+slower. Returns a number, or 0 when $D_s(0)=0$. A state with a negative $D_s$ is
+unstable against a twist of the phase. The method raises `ValueError` for it,
+and also when the k-mesh is too coarse, for example for a small pairing. An
+unstable state can still give a number on a coarse k-mesh, so compare it with a
+larger `nk`.
 
 ## h.get_nonlinear_drude_conductivity()
 Compute the $l$-th order nonlinear Drude conductivity
@@ -2446,9 +2479,9 @@ $C_{ij}=\langle c^\dagger_i c_j\rangle$ restricted to $A$. See
 
 Optional arguments:
 
-- region=None: the region, a list of site indices, a boolean mask, a
-  function of the position, or a fraction of the cells; `None` takes half
-  of the system
+- region=None: the region, a list of different site indices, a boolean mask
+  with one entry per site, a function of the position, or a fraction of the
+  cells; `None` takes half of the system
 - nsuper=10: number of unit cells in the ring that is cut (periodic
   Hamiltonians)
 - direction=None: lattice direction perpendicular to the cut, by default
@@ -2485,7 +2518,8 @@ Arguments:
 
 Optional arguments:
 
-- nk=12: k-points per direction
+- nk=12: k-points per direction. A mesh much denser along one direction than
+  along another one is refused when the spread has no minimum on it
 - cutoff=1e-6: hoppings smaller than this are dropped (the hopping inside the
   cell is always kept). With `0.0` the bands are reproduced exactly
 - trial_vectors=None: matrix of size (orbitals, Wannier functions) with the
@@ -2495,8 +2529,8 @@ Optional arguments:
   spread; if it does not converge, a warning is printed
 - auto_split_clusters=False: `True` also Wannierizes each group of bands
   separated by a gap alone, and keeps this result if its energies between the
-  points of the mesh are better. Together with `trial_vectors` it does not
-  work for a BdG Hamiltonian
+  points of the mesh are better. The `trial_vectors` of a BdG Hamiltonian are
+  shared between the groups in electron-hole pairs
 - cluster_rel_tol=0.1: smallest gap between two such groups, as a fraction of
   the energy range of the bands
 - symmetries=None: `"auto"` to find and impose the point group, or a list of
@@ -2852,6 +2886,8 @@ twisted trilayer...), with a method `.relax()` (see
   `GrapheneGeometry`. `layer_pairs` gives the pairs of layers (ordered by
   $z$) with a stacking energy, by default all neighboring pairs;
   `gsfe_coeffs` and `elastic_coeffs` replace the graphene parameters.
+  A ribbon or a finite island raises `NotImplementedError`, and a single layer
+  raises `ValueError`.
 
 ## GrapheneHamiltonian(geometry)
 A Hamiltonian for a graphene multilayer `geometry` (usually a

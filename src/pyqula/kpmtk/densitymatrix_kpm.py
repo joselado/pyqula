@@ -928,6 +928,19 @@ class LaggedFermi:
         return {d: dm[d] + delta*slope[d] for d in dm}
 
 
+def _electron_trace(h, nk):
+    """Tr h_e(k), the trace of the electron block of a Nambu Hamiltonian,
+    averaged over the k-mesh: the energy of a Nambu state is
+    (sum_{E<0} E + Tr h_e)/2, as spectrum.total_energy explains"""
+    from ..superconductivity import get_eh_sector
+    ks = np.array(h.geometry.get_kmesh(nk=nk))
+    tr = 0.
+    for d, m in h.get_dict().items():
+        phase = np.mean(np.exp(2j*np.pi*ks @ np.array(d, dtype=float)))
+        tr += get_eh_sector(csr_matrix(m), i=0, j=0).diagonal().sum()*phase
+    return np.real(tr)
+
+
 def get_total_energy_kpm(h, fermi=0.0, nk=DEFAULT_NK, scale=None,
         npol=DEFAULT_NPOL, ne=None, cores=None, kpm_prec=None, radius=None):
     """The band energy of the KPM density matrix of h at the Fermi level
@@ -972,13 +985,15 @@ def get_total_energy_kpm(h, fermi=0.0, nk=DEFAULT_NK, scale=None,
     with a half-filled level at npol=200, against 2.4e-6 now. ne, the
     number of points of that grid, no longer enters.
 
-    A Nambu Hamiltonian is refused: its energy is not the trace over the
-    negative levels alone (see get_band_energy_kpm, which takes it)."""
-    if h.has_eh:
-        raise NotImplementedError("get_total_energy_kpm takes a "
-                "Hamiltonian without Nambu, since it reads the energy from "
-                "the trace moments alone; get_band_energy_kpm gives the "
-                "band energy of a Nambu Hamiltonian")
+    For a Nambu Hamiltonian the trace runs over the electron and the hole
+    components, and the energy is half of it plus half the trace of the
+    electron block (_electron_trace), again as get_band_energy_kpm. Its
+    Fermi level is in the Hamiltonian, so there fermi must be zero."""
+    if h.has_eh and fermi != 0.:
+        raise ValueError("a nonzero fermi is not a rigid shift of a BdG "
+                "spectrum (the electron and hole blocks shift by -mu and "
+                "+mu), got fermi="+str(fermi)+"; shift the Hamiltonian "
+                "instead with h.shift_fermi(-mu) and leave fermi=0")
     norb = h.intra.shape[0]
     n_moments = 2*npol # those of the density matrix, see _kpm_pair_values
     # the moments 0 to 2*npol: the recursion gives them in pairs, and a
@@ -989,7 +1004,9 @@ def get_total_energy_kpm(h, fermi=0.0, nk=DEFAULT_NK, scale=None,
             n_moments, fermi/scale, 0.)
     n = np.arange(n_moments)
     xmus = (mus[n + 1] + mus[np.abs(n - 1)])/2. # the moments of x T_n
-    return norb*scale*np.sum(cint*xmus)
+    e = norb*scale*np.sum(cint*xmus)
+    if h.has_eh: e = (e + _electron_trace(h, nk))/2.
+    return e
 
 
 def get_band_energy_kpm(h, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
@@ -1014,11 +1031,5 @@ def get_band_energy_kpm(h, nk=DEFAULT_NK, scale=None, npol=DEFAULT_NPOL,
             cores=cores, T=T, kpm_prec=kpm_prec, radius=radius)
     e = sum(m.multiply(dm[d]).sum() for (d, m) in hd.items())
     if h.has_eh:
-        from ..superconductivity import get_eh_sector
-        ks = np.array(h.geometry.get_kmesh(nk=nk))
-        tr = 0.
-        for d, m in hd.items(): # Tr h_e(k), averaged over the k-mesh
-            phase = np.mean(np.exp(2j*np.pi*ks @ np.array(d, dtype=float)))
-            tr += get_eh_sector(m, i=0, j=0).diagonal().sum()*phase
-        e = (e + tr)/2.
+        e = (e + _electron_trace(h, nk))/2.
     return np.real(e)

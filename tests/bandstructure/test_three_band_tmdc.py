@@ -10,7 +10,7 @@ spin-orbit splitting at K and the Fermi level are checked as well.
 import numpy as np
 import pytest
 
-from pyqula import specialhamiltonian
+from pyqula import geometry, specialhamiltonian
 from pyqula.specialhamiltoniantk import threebandtmdc
 
 
@@ -93,3 +93,21 @@ def test_interlayer_hopping_at_gamma_and_K(stacking):
     assert np.allclose(eK,np.sort(np.concatenate([e0,e0])),atol=1e-10)
     eG = np.linalg.eigvalsh(_hk(h,[0.,0.]))
     assert abs((eG[1]-eG[0])-6.*tp)<1e-10
+
+
+def test_terms_on_a_bond_of_length_one_are_refused_in_angstrom():
+    """The Rashba coupling and the pairings between first neighbors join the
+    sites at distance 1. The first neighbors of MoS2 are at 3.19, so these
+    terms would be zero, and they are refused; the pairing on that shell,
+    given by its distance, is the one of the triangular lattice."""
+    h = specialhamiltonian.three_band_tmdc("MoS2")
+    with pytest.raises(ValueError, match="3.19"): h.add_rashba(0.05)
+    for mode in ["dxy", "px"]:
+        with pytest.raises(ValueError, match="3.19"):
+            h.add_pairing(delta=0.1, mode=mode)
+    h.add_pairing(delta=0.1, mode="extended_swave", dist2=3.19**2)
+    k = [0.1, 0.23, 0.]
+    h1 = geometry.triangular_lattice().get_hamiltonian()
+    h1.add_pairing(delta=0.1, mode="extended_swave")
+    d1 = np.array(h1.get_hk_gen()(k))[0, 2]
+    assert abs(np.array(h.get_hk_gen()(k))[0, 2] - d1) < 1e-8

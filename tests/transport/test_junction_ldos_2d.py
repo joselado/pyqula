@@ -32,14 +32,18 @@ def test_the_map_places_each_site_where_the_crystal_has_it():
     """The junction runs along a2 of the leads and the interface along a1.
     The oracle is the periodic crystal of 16 cells along a2 with the same
     barrier: the LDOS of each site around the barrier, and its position
-    with a2 turned to x, are those of the map, on a cell with two sites, a
-    sublattice imbalance and lattice vectors at 60 degrees"""
+    with a2 turned to x, are those of the map, on a cell with four sites, a
+    sublattice imbalance and lattice vectors at 60 degrees. One site of the
+    barrier is displaced in the plane"""
     energy, delta, nk = 0.5, 0.4, 24
     g = geometry.honeycomb_lattice().get_supercell([2, 1]) # 4 sites
     h = g.get_hamiltonian(has_spin=False)
     h.add_sublattice_imbalance(0.6)
     hb = h.copy()
     hb.add_onsite(4.)
+    d0 = np.array([0.2, -0.3, 0.]) # the displacement of the site
+    hb.geometry.r[0] = hb.geometry.r[0] + d0
+    hb.geometry.r2xyz()
     ks = np.arange(nk)/nk
     ht = heterostructures.build(h, h, central=[h, hb, h])
     (x, y, d) = ht.get_ldos(energy=energy, delta=delta, kpath=ks, nsuper=2,
@@ -59,6 +63,7 @@ def test_the_map_places_each_site_where_the_crystal_has_it():
     R = np.array([[c, s], [-s, c]]) # turns a2 to x
     near = np.arange(7*n, 10*n) # the barrier and its neighbors
     r = hs.geometry.r[near]
+    r[n] = r[n] + d0 # first site of the barrier
     pos = [R@ri[:2] for ri in np.concatenate([r, r + g.a1])] # two copies
     val = np.concatenate([ref[near], ref[near]])
     pos = np.array(pos) - np.mean(pos, axis=0)
@@ -101,3 +106,25 @@ def test_a_central_region_of_one_cell():
     d = h.get_central_heterostructure().get_ldos(write=False, **kw)[2]
     ref = _barrier_dos(energy, delta, V)
     assert len(d) == 1 and abs(d[0] - ref) < 1e-6*ref
+
+
+def test_the_sites_of_a_central_region_in_1d_and_in_one_supercell():
+    """A trimer that is closer in a chain: the map has the distances of the
+    geometry of the central region, given as a list of cells or as one
+    supercell, which is cut in cells of the lead, and the LDOS of both is
+    that of the same matrix"""
+    g = geometry.chain().get_supercell(3)
+    h = g.get_hamiltonian(has_spin=False)
+    ht = h.copy()
+    ht.geometry.r = np.array(g.r)*[0.8, 1., 1.] # the trimer
+    ht.geometry.r2xyz()
+    ht.add_onsite(0.7)
+    hs = h.get_supercell(3).get_dense()
+    hs.geometry.r = np.concatenate([g.r - g.a1, ht.geometry.r, g.r + g.a1])
+    hs.geometry.r2xyz()
+    hs.intra = hs.intra + 0.7*np.diag(np.repeat([0., 1., 0.], 3))
+    out = [heterostructures.build(h, h, central=c).get_ldos(energy=0.3,
+             delta=0.1, write=False) for c in ([h, ht, h], [hs])]
+    for (x, y, d) in out:
+        assert np.allclose(np.diff(x), [1., 1., 1.2, 0.8, 0.8, 1.2, 1., 1.])
+        assert np.allclose(d, out[0][2])

@@ -225,10 +225,9 @@ def readout_nk(h,nk,default,charge=True):
     The points of the mesh of a loop with integration="triangle" or "qtci"
     hold another charge than its simplices, 0.326 instead of 0.3 for a
     square-lattice ferromagnet at nk=12. A readout that has no simplex
-    weights for its state (the Nambu state or a supercell made from it, a
-    Hamiltonian changed after the loop, an operator that depends on k) has
-    nothing to gain from this mesh, so it takes the finer one of it and
-    default"""
+    weights for its state (the Nambu state or a supercell made from it or a
+    Hamiltonian changed after the loop) has nothing to gain from this mesh,
+    so it takes the finer one of it and default"""
     if nk is not None: return nk
     if getattr(h,"simplex_filling",None) is not None:
         nk = getattr(h,"nk",None)
@@ -355,6 +354,25 @@ def loop_simplex_dm(h,ds,T=None,nk=None):
         return full_dm_qtci(h,ds,nk=nk,T=T,tolerance=_qtci_tolerance(h))
     from ..dmtk import simplexdm
     return simplexdm.get_dm(h,ds,nk=nk,T=T)
+
+
+def loop_simplex_states(h,T=None,nk=None):
+    """The states of h on the mesh of the loop with the simplex weights of
+    that loop, for a readout that is applied to each state at its k-point:
+    a generator of (ks,U,w), the k-points of a batch, their eigenvectors
+    U[k,:,n] and the weights w[k,n], normalized as in
+    dmtk.simplexdm.simplex_weights. None when the readout sums the k-points,
+    see loop_simplex. After a "qtci" loop every point of its mesh is
+    diagonalized, since the operator is needed at all of them"""
+    found = loop_simplex(h,T=T,nk=nk)
+    if found is None: return None
+    nk,mu,_ = found
+    if T is None: T = h.temperature
+    if h.integration=="qtci":
+        from ..qtcitk.densitymatrix_qtci import loop_exponent
+        nk = 2**loop_exponent(h,nk)
+    from ..dmtk import simplexdm
+    return simplexdm.occupied_states(h,nk=nk,T=T,mu=mu)
 
 
 def fermi_level(es,filling,T=0.):

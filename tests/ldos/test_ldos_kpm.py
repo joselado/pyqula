@@ -3,6 +3,7 @@ import pytest
 
 from pyqula import geometry
 from pyqula.kpmtk import ldosmap
+from testutils import gpu_backend
 
 # The KPM local DOS of every orbital (kpmtk/ldosmap.py, mode="KPM" of
 # h.get_ldos and h.get_multildos) is the Jackson-broadened Chebyshev
@@ -124,3 +125,14 @@ def test_the_light_cone_truncation_is_exact(operator):
     inside = ldosmap.ldos_map(h, ES, [[0., 0., 0.]], kpm_radius=4, **kw)[0]
     assert np.max(np.abs(cone - full)) < 1e-12
     assert np.max(np.abs(inside - full)) > 1e-4
+
+
+def test_the_device_refuses_a_scale_below_the_spectrum():
+    """The chain has its spectrum in [-2,2], so at scale=1 the moments grow
+    as T_n(2) and overflow single precision, and the map is refused, not
+    returned as NaN"""
+    h = geometry.chain().get_supercell(60).get_hamiltonian(has_spin=False)
+    with gpu_backend():
+        with pytest.raises(ValueError, match="does not cover the spectrum"):
+            h.get_ldos(e=0.3, mode="KPM", nk=1, delta=0.02, scale=1.,
+                    write=False)

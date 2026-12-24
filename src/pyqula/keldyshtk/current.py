@@ -291,7 +291,7 @@ def _prefetch_selfenergies_batch(ht, es, lead, delta, cache, keys):
     they are embarrassingly parallel and are run over a numba `prange`
     loop across threads. `keys[i]` is the caller's precomputed `(lead,
     rounded energy)` cache key for `es[i]` -- passed in rather than
-    recomputed here since the caller (_batch_selfenergy) needs the same
+    recomputed here since the caller (_batch_lead_selfenergy) needs the same
     keys again afterward to gather results.
 
     `get_selfenergy_batch` already returns one dense (n,dim,dim) array, so
@@ -311,7 +311,34 @@ def _prefetch_selfenergies_batch(ht, es, lead, delta, cache, keys):
         cache[keys[i]] = outs[j]
 
 
+def _is_grounded(ht, lead):
+    """Whether the last cell of `lead` sits at zero energy at every
+    sideband, together with its selfenergy. This is so for the normal tip
+    of a LocalProbe, the lead 0 of a probe with `frozen_lead` (see
+    _prepare_bias_target), as in localprobe.get_central_gmatrix."""
+    return lead == 0 and getattr(ht, "frozen_lead", False)
+
+
 def _batch_selfenergy(ht, es, lead, delta, cache, selfenergy_qtci=None):
+    """The matrix Sigma that `lead` adds to its Floquet site at every
+    energy in `es` (1D array), as one (len(es),dim,dim) array.
+
+    Every solver writes e+i*delta-h-Sigma for the inverse Green's function
+    of a site, and Sigma is the self-energy of the lead,
+    _batch_lead_selfenergy. A grounded lead (_is_grounded) has
+    i*delta-h-Sigma(0) there, with no energy e, so its matrix is
+    Sigma(0)+e. The shift is Hermitian, so it does not enter the lesser
+    self-energy. It is added only here, after the self-energy is read: the
+    cache and the interpolants hold the self-energy alone, whoever built
+    them."""
+    out = _batch_lead_selfenergy(ht, es, lead, delta, cache,
+                                 selfenergy_qtci=selfenergy_qtci)
+    if _is_grounded(ht, lead):
+        out = out + np.asarray(es)[:, None, None]*np.identity(out.shape[-1])
+    return out
+
+
+def _batch_lead_selfenergy(ht, es, lead, delta, cache, selfenergy_qtci=None):
     """Self-energy of `lead` at every energy in `es` (1D array), returned
     as one (len(es),dim,dim) array -- replaces a Python loop of per-energy
     calls (each a dict lookup + round() cache key + dispatch) with a
@@ -1090,18 +1117,24 @@ def _charge_operator(ht):
     return tauz.astype(np.complex128)/getattr(ht, "spin_copies", 1)
 
 
-def _prepare_bias_target(ht):
+def _prepare_bias_target(ht, delta=None):
     """The junction that the Floquet-Keldysh solver takes: in the Nambu
-    basis (_nambu_junction), and with the bias convention of a probe.
+    basis (_nambu_junction), with the broadening `delta` and with the bias
+    convention of a probe.
+
+    A LocalProbe reads its broadening from its own attributes, in the
+    selfenergy of the probe and in the Green's function of the sample, so
+    an explicit `delta` is set with LocalProbe.with_delta, as
+    smatrix.get_smatrix does: it gives the current of a probe built with
+    that delta. A Heterostructure takes it in each get_selfenergy call.
 
     For a LocalProbe whose probe lead is normal (no/negligible pairing),
     ground it: force `frozen_lead=True` so its self-energy is evaluated at
-    absolute energy 0 for every bias, with the entire bias dropped across
-    the sample instead -- the same convention `didv(method="smatrix")`
-    uses for the probe, so that `dc_current`/`method="keldysh"` on such a
-    LocalProbe is directly consistent with its own `method="smatrix"`
-    result (see transporttk.didv.didv's docstring for measurements of the
-    O(1) disagreement this closes).
+    absolute energy 0 for every bias and its last cell sits at that energy
+    too (_batch_selfenergy), with the entire bias dropped across the
+    sample instead -- the same convention `didv(method="smatrix")` uses
+    for the probe, so that the slope of `dc_current` on such a LocalProbe
+    is its own `method="smatrix"` conductance, at every bias.
 
     For a LocalProbe whose probe lead genuinely is superconducting, do the
     opposite: force `frozen_lead=False` (unfreeze), so the probe's own
@@ -1122,6 +1155,8 @@ def _prepare_bias_target(ht):
     reference and an equilibrium Andreev linear-response check, see
     tests/keldysh) is unaffected by this function and must stay that
     way."""
+    if delta is not None and _is_localprobe(ht) and delta != ht.delta:
+        ht = ht.with_delta(delta)
     if getattr(ht, "dimensionality", 1) == 1: # otherwise it is refused
         ht = _nambu_junction(ht)
     if not _is_localprobe(ht):
@@ -1156,7 +1191,7 @@ def build_selfenergy_qtci(ht, voltage, nmax_max, delta=None, margin=4,
     range multiple Andreev reflection needs. Kept as tested, documented,
     opt-in infrastructure (not used unless a caller explicitly builds and
     passes selfenergy_qtci) for a self-energy that compresses better."""
-    ht = _prepare_bias_target(ht)
+    ht = _prepare_bias_target(ht, delta)
     _check_supported(ht)
     if delta is None: delta = ht.delta
     system = _prepare_system(ht)
@@ -1266,7 +1301,7 @@ def build_selfenergy_aaa(ht, voltage, nmax_max, delta=None,
     get_selfenergy_batch for a Heterostructure, and touches disjoint cache
     keys (keyed on `lead`) for a LocalProbe's optional reuse_selfenergy
     cache -- so this is safe with no locking needed."""
-    ht = _prepare_bias_target(ht)
+    ht = _prepare_bias_target(ht, delta)
     _check_supported(ht)
     if delta is None: delta = ht.delta
     system = _prepare_system(ht)
@@ -1467,7 +1502,7 @@ def _fixed_quasienergy_nodes(voltage, panel_width=_FIXED_QUAD_PANEL_WIDTH,
     subdivision, whose node set can differ across nmax steps of the same
     dc_current call) identical nodes at every nmax the caller's adaptive
     sideband loop visits. On the selfenergy_method="direct" path (where
-    _batch_selfenergy's dict cache is actually consulted -- "aaa" bypasses
+    _batch_lead_selfenergy's dict cache is actually consulted -- "aaa" bypasses
     it via interp.call_batch), this means every nmax step after the first
     re-visits nodes already in that cache, where adaptive quad's per-step
     subdivision can land on different nodes and re-solve them instead;
@@ -1507,6 +1542,10 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     inversion), or a LocalProbe (probe tip weakly
     coupled to a single site of a bulk sample) whose probe and sample are
     both superconducting.
+
+    `delta` is the broadening, by default the one of the junction. For a
+    LocalProbe it is the broadening of the probe, of the sample and of the
+    Floquet sites, as LocalProbe(...,delta=delta).
 
     The current is the charge leaving the left side (the left lead, or the
     probe of a LocalProbe, with every central cell) through the biased
@@ -1786,7 +1825,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     elif selfenergy_qtci is None and selfenergy_method != "direct":
         raise ValueError("selfenergy_method must be 'aaa' or 'direct', "
                           f"got {selfenergy_method!r}")
-    ht = _prepare_bias_target(ht)
+    ht = _prepare_bias_target(ht, delta)
     _check_supported(ht)
     if delta is None:
         delta = ht.delta

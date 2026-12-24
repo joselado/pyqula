@@ -106,6 +106,32 @@ def require_nambu(h,what):
         "first")
 
 
+def require_bonds(g,what,window=(0.99,1.01)):
+  """Raise unless the geometry g has a pair of sites on the bond length
+  that a term joins, since the term would then add nothing with no error.
+  A system without two sites at different positions, such as a single
+  impurity, has no bond at all and passes
+
+  what: the noun phrase the message opens with (e.g. "the Rashba coupling")
+  window: the range of squared distances that the term takes as this bond
+  """
+  from scipy.spatial import cKDTree
+  from .specialhopping import cells_within
+  bounds = np.sqrt(window)
+  r = np.array(g.r,dtype=np.float64)
+  tree = cKDTree(r)
+  for d in cells_within(g,bounds[1]): # the cell 0 first
+      R = d[0]*g.a1 + d[1]*g.a2 + d[2]*g.a3
+      below,within = tree.count_neighbors(cKDTree(r+R),bounds)
+      if within>below: return # there is such a bond
+  ds = g.neighbor_distances(n=1)
+  if len(ds)==0: return # no two sites at different positions
+  raise ValueError(str(what)+" joins the sites at distance "
+    +str(np.round(np.sqrt(np.mean(window)),2))+", and this geometry has no "
+    "such pair, so it would add nothing. Lengths have to be in units of the "
+    "first-neighbor distance, which in this geometry is "+str(ds[0]))
+
+
 def require_hermitian(h,what):
   """Raise unless h is Hermitian, for a routine that diagonalizes H(k) with
   a Hermitian solver, which reads one triangle of the matrix and so drops

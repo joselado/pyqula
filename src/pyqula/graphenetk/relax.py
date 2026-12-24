@@ -26,6 +26,7 @@ potential is meant to describe (it has no mechanism for bond breaking/
 reconnection anyway).
 """
 import numpy as np
+from .. import gpu # before jax, see pyqula/gpu.py
 import jax
 import jax.numpy as jnp
 from scipy.spatial import cKDTree
@@ -34,7 +35,6 @@ from scipy.optimize import minimize
 from . import gsfe as gsfetk
 from . import elastic as elastictk
 
-from .. import gpu # also switches jax to double precision
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 
@@ -154,6 +154,11 @@ def build_topology(g, nrep=1, layer_pairs=None):
     if not getattr(g, "has_sublattice", False):
         raise ValueError("this needs a geometry with has_sublattice=True "
                           "(e.g. built from geometry.honeycomb_lattice())")
+    if g.dimensionality!=2:
+        raise NotImplementedError("the relaxation is only implemented for a "
+                "multilayer periodic in two dimensions, and this geometry "
+                "has dimensionality "+str(g.dimensionality)+". The atoms at "
+                "an open edge miss bonds and partners in the other layer")
     r = np.array(g.r, dtype=float)
     r2d = r[:, :2]
     a1_2d = np.array(g.a1[:2], dtype=float)
@@ -161,6 +166,11 @@ def build_topology(g, nrep=1, layer_pairs=None):
     layers = _layer_groups(r[:, 2])
     if layer_pairs is None:
         layer_pairs = [(k, k + 1) for k in range(len(layers) - 1)]
+    if len(layer_pairs)==0:
+        raise ValueError("the relaxation comes from the stacking energy of "
+                "pairs of layers, and there is none here: this geometry has "
+                +str(len(layers))+" layer(s) and layer_pairs="
+                +str(layer_pairs))
     d_nn, _ = cKDTree(r2d[layers[0]]).query(r2d[layers[0]], k=2)
     if abs(np.median(d_nn[:, 1]) - 1.0) > 1e-3:
         raise ValueError("relax_structure assumes geometry.honeycomb_lattice()'s "
@@ -259,7 +269,8 @@ def energy_function(topo, gsfe_coeffs=gsfetk.GRAPHENE_GSFE,
 def relax_structure(g, nrep=1, maxiter=500, verbose=False, layer_pairs=None,
                      gsfe_coeffs=gsfetk.GRAPHENE_GSFE,
                      elastic_coeffs=elastictk.GRAPHENE_ELASTIC):
-    """Relax a graphene multilayer geometry `g` (periodic, has_sublattice)
+    """Relax a graphene multilayer geometry `g` (two or more layers,
+    periodic in two dimensions, has_sublattice)
     by minimizing GSFE(interlayer) + elastic(intralayer) over an in-plane
     displacement field, one 2D vector per atom (jax autodiff gradient
     passed to scipy L-BFGS-B). Returns a new geometry of the same type as

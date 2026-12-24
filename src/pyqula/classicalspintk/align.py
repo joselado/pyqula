@@ -52,10 +52,10 @@ def tp2v(thetaphi):
     v0 = np.array([vx,vy,vz]) # full vector
     return v0
   
+from .. import gpu # before jax, see pyqula/gpu.py
 import jax.numpy as jnp
 from jax import jit
 from jax import grad
-from .. import gpu
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 def perp_jax_master(thetaphi,vs):

@@ -1221,19 +1221,48 @@ def _split_gapped_clusters(hamiltonian_k, kpt_latt, band_indices, rel_tol=0.1,
     return clusters
 
 
-def _share_trial_vectors(trial_vectors, clusters, hamiltonian_k, kpt_latt):
+def _particle_hole_pairs(trial_vectors, particle_hole_operator):
+    """The columns of ``trial_vectors`` as electron-hole pairs, an array
+    (num_pairs,2) of column indices with the second column of each row the
+    conjugate ``C conj(t)`` of the first one up to a phase."""
+    p = _trial_particle_hole_operator(trial_vectors, particle_hole_operator)
+    columns = np.arange(trial_vectors.shape[1])
+    if p is not None:
+        partner = np.argmax(np.abs(p), axis=0)
+        if np.allclose(np.abs(p[partner, columns]), 1.0) and np.all(partner != columns):
+            return np.array([[i, partner[i]] for i in columns if i < partner[i]])
+    raise ValueError(
+        "get_wannier_hamiltonian: auto_split_clusters=True shares the trial_vectors of a "
+        "Nambu/BdG Hamiltonian between the band clusters in electron-hole pairs, so each "
+        "vector needs its electron-hole partner, up to a phase, as another column")
+
+
+def _share_trial_vectors(trial_vectors, clusters, hamiltonian_k, kpt_latt,
+                         particle_hole_operator=None):
     """One array of trial vectors per band cluster, taken from the columns
     of ``trial_vectors``: each cluster gets as many columns as it has bands,
     and the assignment is the one with the largest total weight of the
-    columns in the bands of their own cluster, averaged over the mesh."""
+    columns in the bands of their own cluster, averaged over the mesh.
+
+    With ``particle_hole_operator`` (a Nambu Hamiltonian) the columns are
+    assigned in electron-hole pairs (:func:`_particle_hole_pairs`). Every
+    cluster holds the bands at E and their partners at -E, so the two columns
+    of a pair have the same weight in it, and the trial vectors of each
+    cluster close under the conjugation."""
+    if particle_hole_operator is None:
+        groups = np.arange(trial_vectors.shape[1])[:, None] # every column alone
+    else:
+        groups = _particle_hole_pairs(trial_vectors, particle_hole_operator)
     weight = np.zeros((len(clusters), trial_vectors.shape[1]))
     for k in kpt_latt.T:
         v = np.linalg.eigh(hamiltonian_k(k))[1]
         overlap = np.abs(v.conj().T @ trial_vectors) ** 2
         weight += np.array([np.sum(overlap[c], axis=0) for c in clusters])
-    owner = np.repeat(np.arange(len(clusters)), [len(c) for c in clusters])
+    weight = np.sum(weight[:, groups], axis=2) # (clusters,groups)
+    owner = np.repeat(np.arange(len(clusters)), [len(c) // groups.shape[1] for c in clusters])
     rows, columns = linear_sum_assignment(weight[owner], maximize=True)
-    return [trial_vectors[:, np.sort(columns[owner[rows] == i])] for i in range(len(clusters))]
+    return [trial_vectors[:, np.sort(groups[columns[owner[rows] == i]], axis=None)]
+            for i in range(len(clusters))]
 
 
 def _drop_padded_self_neighbours(setup_result, num_periodic):
@@ -1272,6 +1301,32 @@ def _drop_padded_self_neighbours(setup_result, num_periodic):
     wb = np.array(kmesh.wb, dtype=np.float64)
     wb[drop] = 0.0
     kmesh.wb = wb
+
+
+def _require_spread_with_minimum(setup_result, mp_grid, num_periodic, real_lattice):
+    """Refuse a mesh on which the spread has no minimum.
+
+    The spread is a sum over the b-vectors of w_b times a positive number, so
+    it is bounded when no weight w_b is negative. With a negative one, the
+    finite differences replace R^2, the cost of the weight that a Wannier
+    function has at a lattice vector R, by K(R) = 2 sum_b w_b (1-cos(b.R)). A
+    small phase eps*cos(k.R) of the Bloch states changes the spread by
+    eps^2 K(R)/2, so there is a minimum only if K(R)>0 for every R of the
+    supercell of the mesh except R=0. This holds for the small negative
+    weights of a uniform mesh of a triclinic cell, and fails when the k-points
+    are much closer along one direction than along another one."""
+    kmesh = setup_result._engine_state["_kmesh"]
+    wb, b = np.asarray(kmesh.wb), np.asarray(kmesh.bk)[:, :, 0]
+    if np.min(wb) > -1e-6 * np.max(np.abs(wb)): # up to roundoff
+        return
+    cells = np.indices(mp_grid).reshape(3, -1)[:, 1:] # without R=0
+    cost = 2 * (1 - np.cos(cells.T @ real_lattice @ b)) @ wb
+    if np.any(cost < 1e-10 * np.sum(np.abs(wb))):
+        nk = [int(n) for n in mp_grid[:num_periodic]]
+        raise ValueError(
+            f"get_wannier_hamiltonian: the spread has no minimum on the k-mesh nk={nk}, "
+            "since its finite differences have negative weights; it requires a mesh with "
+            "a similar spacing of the k-points along every periodic direction")
 
 
 def _centres_with_padded_components(h, wann_centres, W_k_mesh, real_lattice):
@@ -1333,6 +1388,7 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
         atom_symbols, atoms_cart, win_keywords=keywords, backend="python",
     )
     _drop_padded_self_neighbours(setup_result, num_periodic)
+    _require_spread_with_minimum(setup_result, mp_grid, num_periodic, real_lattice)
     M_matrix, eigenvalues, C_bare = _build_overlaps(
         hamiltonian_k, num_orbitals, kpt_latt, setup_result.nnlist,
         setup_result.nncell, num_periodic, orbital_positions_frac, band_indices,
@@ -1440,7 +1496,9 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     nk : int or sequence of int, optional
         k-points per periodic direction for the Monkhorst-Pack
         wannierization mesh (default 12). A sequence must have
-        ``h.dimensionality`` entries.
+        ``h.dimensionality`` entries. A mesh much denser along one
+        direction than along another one can be refused with a
+        ``ValueError``, see :func:`_require_spread_with_minimum`.
     trial_vectors : (num_orbitals, num_wann) complex ndarray, optional
         Fixed (k-independent) trial projection matrix seeding the CG
         minimization. Default: ``num_wann`` of ``h``'s own orbitals, the
@@ -1501,9 +1559,9 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         For a Nambu/BdG Hamiltonian each group holds the bands at E
         together with their electron-hole partners at -E. With
         ``trial_vectors=`` each group takes the vectors with the largest
-        weight in its own bands (:func:`_share_trial_vectors`). Not
-        implemented for both at once, or with disentanglement (each raises
-        ``NotImplementedError``).
+        weight in its own bands (:func:`_share_trial_vectors`), in
+        electron-hole pairs for a Nambu/BdG Hamiltonian. Not implemented
+        with disentanglement (raises ``NotImplementedError``).
     cluster_rel_tol : float, optional
         Default 0.1. Split threshold for ``auto_split_clusters``: a gap
         between adjacent selected bands must exceed this fraction of the
@@ -1703,12 +1761,6 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
                 f"together with disentanglement (num_wann={num_wann} < the {num_selected} "
                 "bands selected) -- the gapped-cluster split assumes one Wannier function "
                 "per selected band; pass num_wann=None or auto_split_clusters=False")
-    if auto_split_clusters and h.has_eh and trial_vectors is not None:
-        raise NotImplementedError(
-            "get_wannier_hamiltonian: auto_split_clusters=True is not implemented "
-            "together with trial_vectors= for Nambu/BdG Hamiltonians (h.has_eh=True) "
-            "-- the trial vectors would have to be shared between the clusters in "
-            "electron-hole pairs; pass trial_vectors=None or auto_split_clusters=False")
     if h.has_eh: # Nambu/BdG: band selection must be electron-hole-pair-closed
         _validate_eh_band_indices(band_indices, num_orbitals)
 
@@ -1798,16 +1850,16 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             centres_parts, spreads_parts = [], []
             setup_results_split, run_results_split = [], []
             offset = 0
-            if h.has_eh: # the default pairs of each cluster
+            if not default_trial_vectors:
+                cluster_trial_vectors = _share_trial_vectors(
+                    trial_vectors, clusters, hamiltonian_k, kpt_latt, particle_hole_operator)
+            elif h.has_eh: # the default pairs of each cluster
                 cluster_trial_vectors = [None] * len(clusters)
-            elif default_trial_vectors:
+            else:
                 cluster_trial_vectors = [
                     _default_trial_vectors(hamiltonian_k, kpt_latt, cluster, num_orbitals,
                                            len(cluster))
                     for cluster in clusters]
-            else:
-                cluster_trial_vectors = _share_trial_vectors(
-                    trial_vectors, clusters, hamiltonian_k, kpt_latt)
             for cluster, tvc in zip(clusters, cluster_trial_vectors):
                 nwc = len(cluster)
                 kwc = dict(keywords); kwc["num_wann"] = nwc

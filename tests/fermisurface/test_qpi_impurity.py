@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from pyqula import geometry
 
@@ -79,3 +80,16 @@ def test_nambu_map_is_the_electron_ldos():
     mask = np.linalg.norm(q, axis=1) > 1e-6 # q=0 also holds the clean DOS
     assert np.max(qs[mask]) > 1e-2 # a real signal
     assert np.allclose(out[0][0][mask], qs[mask], rtol=1e-6, atol=1e-9)
+
+
+def test_an_impurity_with_loss_is_refused():
+    """The Hermitian solver of the supercell would drop the loss and return
+    the map of the clean system, while the T-matrix sees it"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    for imp in ({"onsite": 0.5 - 0.5j}, {"vacancy": True, "strength": -0.5j}):
+        with pytest.raises(ValueError, match="tmatrix"):
+            h.get_qpi_impurity(nsuper=3, impurities=[{"index": 0, **imp}],
+                    energies=0.4, nk=1, delta=0.2, write=False)
+    out = h.get_qpi(mode="tmatrix", impurity=-0.5j, energies=[0.4], nk=6,
+            delta=0.2, write=False)
+    assert np.max(np.abs(out[2])) > 1e-2

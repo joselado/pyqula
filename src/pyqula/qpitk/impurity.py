@@ -38,6 +38,19 @@ def _impurity_onsite(imp):
     return imp["onsite"]
 
 
+def _require_real_impurity(h,v):
+    """Raise for an impurity strength v with an imaginary part when h is
+    Hermitian. The LDOS of its supercell comes from a Hermitian solver, which
+    reads only the real part of the onsite energies"""
+    if h.non_hermitian: return v
+    if np.abs(np.imag(v))>1e-8*np.abs(v):
+        raise ValueError("the strength of an impurity in a supercell has to "
+            "be real, and got "+str(v)+". For one impurity with gain or loss "
+            "in the infinite system use h.get_qpi(mode='tmatrix',"
+            "impurity="+str(v)+")")
+    return v
+
+
 def build_impurity_hamiltonian(h,nsuper,impurities):
     """Build a supercell of h with a list of real-space impurities added
     as onsite potentials.
@@ -47,7 +60,8 @@ def build_impurity_hamiltonian(h,nsuper,impurities):
       either 'index' (site index in the supercell geometry) or 'position'
       (a real-space coordinate, snapped to the closest actual site), and
       how strong it is, either 'onsite' (a number) or 'vacancy'=True
-      (uses default_vacancy_strength unless 'strength' is also given)
+      (uses default_vacancy_strength unless 'strength' is also given). The
+      strength is real
 
     The Hamiltonian is kept sparse throughout: h.turn_sparse() is applied
     before the supercell is built (sparse=True, already get_supercell's
@@ -69,7 +83,7 @@ def build_impurity_hamiltonian(h,nsuper,impurities):
         if "index" in imp: i = imp["index"]
         elif "position" in imp: i = g.closest_index(np.array(imp["position"]))
         else: raise ValueError("impurity spec needs 'index' or 'position': "+str(imp))
-        onsite[i] += _impurity_onsite(imp)
+        onsite[i] += _require_real_impurity(h,_impurity_onsite(imp))
     idx = np.arange(n)
     m = csc_matrix((onsite,(idx,idx)),shape=(n,n),dtype=np.complex128)
     hs.intra = hs.intra + hs.spinless2full(m)

@@ -90,16 +90,16 @@ from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names
 import warnings
 import numpy as np
+from .. import gpu # before jax, see pyqula/gpu.py
 import jax
 import jax.numpy as jnp
-
-from .. import gpu # also switches jax to double precision
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 from .densitydensity import (SCF, set_hoppings, hamiltonian2dict,
         get_dc_energy_mf, obj2geometryarray, get_mf_normal_core)
 from .mfconstrains import obj2mf
 from ..multihopping import MultiHopping
+from ..algebratk.reductionsjax import largest_modulus
 
 default_T_jax = 1e-4
 
@@ -381,12 +381,11 @@ def build_step_function(hop0, v, ks, dirs, dirs_all, T,
 
 
 def diff_mf_vec(x0, x1):
-    """Largest entry of |x0-x1|: the SCF residual max|step(x)-x| every
-    solver in solve_scf compares with maxerror. It used to be the mean,
-    which let fixed_point report converged=True with a residual ~8x
-    maxerror. (The numpy engine's diff_mf is the change per site, or per
-    stored entry of a sparse matrix, summed over directions)"""
-    return float(jnp.max(jnp.abs(x0 - x1)))
+    """The SCF residual max|step(x)-x| that every solver in solve_scf
+    compares with maxerror, infinite when an entry is not finite. (The numpy
+    engine's diff_mf is the change per site, or per stored entry of a sparse
+    matrix, summed over directions)"""
+    return float(largest_modulus(x0 - x1))
 
 
 @keywords.renamed_keywords(maxite='maxiter')
@@ -419,10 +418,13 @@ def newton_solve(step_vec, x0, maxiter=50, tol=1e-10, damping=1.0, verbose=0,
     jac_fn = jax.jacfwd(step_vec)
     x = x0
     n = x0.shape[0]
-    eye = jnp.eye(n, dtype=x0.dtype)
     fx = step_vec(x)
     r = fx - x
-    err = float(jnp.max(jnp.abs(r)))
+    err = float(largest_modulus(r))
+    # every trial step from a residual with a NaN is rejected, so no step can
+    # leave such a point
+    if not np.isfinite(err): return x, 0, False
+    eye = jnp.eye(n, dtype=x0.dtype)
     m = merit(r)
     kicks = 0
     for ite in range(maxiter):
@@ -459,7 +461,7 @@ def newton_solve(step_vec, x0, maxiter=50, tol=1e-10, damping=1.0, verbose=0,
             # no damping level improved the residual either: stuck
             return x, ite, err < tol
         x, fx, r, m = accepted
-        err = float(jnp.max(jnp.abs(r)))
+        err = float(largest_modulus(r))
     return x, maxiter, err < tol
 
 
@@ -559,7 +561,8 @@ def newton_krylov_solve(step_vec, x0, maxiter=50, tol=1e-10, damping=1.0,
     x = x0
     fx = step_vec(x)
     r = fx - x
-    err = float(jnp.max(jnp.abs(r)))
+    err = float(largest_modulus(r))
+    if not np.isfinite(err): return x, 0, False
     m = merit(r)
     kicks = 0
     for ite in range(maxiter):
@@ -581,7 +584,7 @@ def newton_krylov_solve(step_vec, x0, maxiter=50, tol=1e-10, damping=1.0,
         if accepted is None:
             return x, ite, err < tol
         x, fx, r, m = accepted
-        err = float(jnp.max(jnp.abs(r)))
+        err = float(largest_modulus(r))
     return x, maxiter, err < tol
 
 
@@ -688,7 +691,8 @@ def levenberg_marquardt_solve(step_vec, x0, maxiter=200, tol=1e-8, verbose=0,
 
     x = x0
     r = r_fn(x)
-    err = float(jnp.max(jnp.abs(r)))
+    err = float(largest_modulus(r))
+    if not np.isfinite(err): return x, 0, False
     m = float(jnp.sum(jnp.abs(r) ** 2))
     lam = lam0
     # jax.vjp's reverse-mode pass through step_vec's complex intermediates
@@ -728,7 +732,7 @@ def levenberg_marquardt_solve(step_vec, x0, maxiter=200, tol=1e-8, verbose=0,
                 m_try = float(jnp.sum(jnp.abs(r_try) ** 2))
                 if m_try < m:
                     x, r, m = x_try, r_try, m_try
-                    err = float(jnp.max(jnp.abs(r)))
+                    err = float(largest_modulus(r))
                     lam = max(lam / lam_factor, 1e-12)
                     accepted = True
                     break
@@ -1096,7 +1100,7 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
     if callback_mf is not None: # the field the loop compares x with
         xfinal = _apply_callback(callback_mf, xfinal, dirs, n)
     if name=="broyden_mixing": residual = float(jnp.linalg.norm(xfinal - x))
-    else: residual = float(jnp.max(jnp.abs(xfinal - x))) # reached SCF error
+    else: residual = float(largest_modulus(xfinal - x)) # reached SCF error
     if converged is None:
         # scf.converged still means the same thing here as for every other
         # solver -- the actual SCF residual, not L-BFGS-B's own gradient-norm

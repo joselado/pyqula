@@ -81,7 +81,9 @@ h = GrapheneHamiltonian(g)
 
 `.relax()` returns a new geometry and does not change the rigid one, so you
 can compare the two. `GrapheneGeometry` works for any graphene multilayer
-(bilayer, twisted bilayer, twisted trilayer). The relaxation is stronger for
+(bilayer, twisted bilayer, twisted trilayer). The relaxation needs two or more
+layers that are periodic in two dimensions, so it does not take a ribbon or an
+island. The relaxation is stronger for
 smaller twist angles. The band structure of the relaxed lattice is the one
 to compare with an experiment on a real sample, for example with ARPES or
 with the local density of states measured by STM. The relaxation takes a

@@ -29,6 +29,8 @@ import jax
 import jax.numpy as jnp
 from scipy.sparse import issparse, csr_matrix
 
+from ..algebratk.reductionsjax import largest_modulus
+
 _DTYPES = {"single": jnp.complex64, "double": jnp.complex128}
 
 # the most block entries (k-points x orbitals x starting columns, plus the
@@ -143,14 +145,14 @@ def _doubled(data, cols, V0, rows, ci, cj, diag, nm):
 
 def _one(d, cols, V0, rows, ci, cj, diag, weight, nm, doubled, coef):
     """sum_n coef[n] mu_n of every pair (for every column of coef when it
-    has two axes), the largest modulus of a moment, and the moments
-    weighted by weight and summed over the pairs (the trace, for the
-    Fermi level); the sums in double precision whatever the precision of
-    the recursion"""
+    has two axes), the largest modulus of a moment (infinite when one is not
+    finite), and the moments weighted by weight and summed over the pairs
+    (the trace, for the Fermi level); the sums in double precision whatever
+    the precision of the recursion"""
     if doubled: mus = _doubled(d, cols, V0, rows, ci, cj, diag, nm)
     else: mus = _read(d, cols, V0, rows, cj, nm)
     mus = mus.astype(jnp.complex128)
-    return (jnp.tensordot(mus, coef, axes=(0, 0)), jnp.max(jnp.abs(mus)),
+    return (jnp.tensordot(mus, coef, axes=(0, 0)), largest_modulus(mus),
             mus @ weight)
 
 
@@ -271,7 +273,7 @@ def pair_values(ms, pairs, coef, kpm_prec="double", trace=False):
     nk = len(ms)
     out = np.zeros((nk, len(pairs)) + shape, dtype=np.complex128)
     tr = np.zeros((nk, nm), dtype=np.complex128)
-    mumax = [0.] # reduced with np.max, which keeps a NaN where max() may not
+    mumax = [0.] # of every call; a moment that is not finite counts as inf
     if len(pairs) == 0:
         return (out, 0., tr) if trace else (out, 0.)
     N = ms[0].shape[0]

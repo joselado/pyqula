@@ -66,6 +66,33 @@ def test_ssh_winding(t1, t2, w, tmp_path, monkeypatch):
     assert (-1)**W == _zak_parity(h)
 
 
+def test_winding_of_a_long_chain_in_small_units():
+    """The winding does not depend on the length of the unit cell nor on
+    the unit of energy, and it is odd in the chiral operator. The
+    determinant of the 130 cells is about 1e-328"""
+    for (t1, t2) in [(0.5, 1.), (1., 0.5)]:
+        w = _ssh(t1, t2).get_winding_number(nk=20)
+        assert abs(w) == int(t1 < t2)
+        h = _ssh(3e-3*t1, 3e-3*t2).get_supercell(130)
+        S = h.get_operator("sublattice").get_matrix()
+        for sign in (1, -1):
+            assert h.get_winding_number(nk=20, chiral=sign*S) == sign*w
+
+
+def test_winding_checks_in_small_units():
+    """The chain keeps its three cases at a hopping of 1e-9: an integer with
+    a gap, refused when the gap closes and when a mass breaks the chiral
+    symmetry"""
+    t = 1e-9
+    assert abs(_ssh(0.5*t, t).get_winding_number(nk=20)) == 1
+    with pytest.raises(ValueError, match="gap closes"):
+        _ssh(t, t).get_winding_number(nk=20)
+    h = _ssh(0.5*t, t)
+    h.add_sublattice_imbalance(0.5*t)
+    with pytest.raises(ValueError, match="anticommute"):
+        h.get_winding_number(nk=20)
+
+
 @pytest.mark.parametrize("mu", [0.])
 def test_kitaev_chain_winding(mu, tmp_path, monkeypatch):
     """sigma_y tau_y is the chiral symmetry of the real BdG matrix"""

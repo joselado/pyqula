@@ -44,7 +44,7 @@ The keywords are
 - `operator`: weight each state with an operator, for example `"sz"` for a
   map of the spin density of states instead of the charge one.
 - `mode`: `"arpack"` (default, diagonalization on a k-mesh), `"green"`
-  (Green's function, up to 2D) or `"KPM"` (Chebyshev expansion, for large
+  (Green's function) or `"KPM"` (Chebyshev expansion, for large
   systems, see [Kernel polynomial method](kpm.md)).
 - `projection`: `"TB"` (default, one value per site), `"TBRS"` (the same
   values, interpolated on a continuous grid in real space) or `"atomic"`

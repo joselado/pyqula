@@ -29,3 +29,13 @@ def test_full_trace_A_in_chunks_is_the_exact_trace(monkeypatch):
     monkeypatch.setattr(kpm, "_TRACE_CHUNK", 4*n)  # 4 vectors per chunk
     mus = kpm.full_trace_A(m, n=npol, A=A)
     assert np.max(np.abs(mus - mus_exact)) < 1e-10
+
+
+def test_a_single_moment_is_the_expectation_value_of_the_operator():
+    """The zeroth moment is <v|A|v>, also when it is the only one asked
+    for, for every one of many vectors shared among the threads"""
+    m, A = _random_hermitian_and_operator(200, seed=9)
+    vs = np.random.RandomState(10).random((64, 200)) + 0j
+    mus = kpm.get_moments_A_batch(vs, m, A, n=1)
+    exact = np.sum(np.conjugate(vs)*(A@vs.T).T, axis=1)
+    assert np.allclose(mus[:, 0], exact, rtol=1e-10)

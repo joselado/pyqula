@@ -379,6 +379,15 @@ square lattice above it gives $T_{\rm BKT}\approx0.15$, in units of the
 hopping. $|\Delta|$ is kept fixed and does not decrease with temperature, so
 this is an upper bound.
 
+A Zeeman field larger than the gap gives zero-energy quasiparticles, and at low
+temperature they make $D_s$ negative. Such a state is unstable against a twist
+of the phase, and it has no BKT temperature. `h.get_bkt_temperature()` then
+raises a `ValueError`. It also raises it when the k-mesh is too coarse, for
+example for a field just below the gap or for a small pairing. In that case
+increase `nk`.
+On a coarse k-mesh an unstable state can still give a number, so check that the
+result does not change with a larger `nk`.
+
 ![Superfluid weight of the square lattice as a function of temperature, with the Nelson-Kosterlitz line.](img/superconductivity_superfluid.png#only-light)
 ![Superfluid weight of the square lattice as a function of temperature, with the Nelson-Kosterlitz line.](img/superconductivity_superfluid-dark.png#only-dark)
 
@@ -395,12 +404,16 @@ does not go to zero, because $|\Delta|$ is kept fixed.
     --8<-- "superconductivity_superfluid.py"
     ```
 
-Two keywords and one caveat:
+Three keywords and one caveat:
 
 - `mode="finite_difference"`: computes the second derivative of $\Omega$
   numerically. It is much slower, but it does not use the assumptions of the
   analytic formula, so it is a good check.
-- `T`: the temperature, in units of the hopping.
+- `T`: the temperature, in units of the hopping. For the result of a mean-field
+  calculation the default is the temperature of that calculation, and $T=0$ for
+  any other Hamiltonian.
+- `nk`: the number of k-points per direction. The default is the k-mesh of the
+  mean-field calculation, and 20 for any other Hamiltonian.
 
 At $T=0$, for a normal state without a gap and zero or very small pairing,
 the diamagnetic and paramagnetic parts should cancel. This cancellation

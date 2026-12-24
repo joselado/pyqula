@@ -64,48 +64,51 @@ def test_adaptive_dos_reaches_its_target_at_the_defaults():
     assert np.max(np.abs(ds)) < 1e-10
 
 
-def _ewindow_dos(h, tmp_path, **kwargs):
-    """dos_ewindow writes its result and returns None."""
-    dos.dos_ewindow(h, **kwargs)
-    out = np.genfromtxt(tmp_path/"DOS.OUT").T
-    return (out[0], out[1])
+@pytest.mark.parametrize("name,has_spin,nk,states", [
+        ("island", True, None, 12), ("chain", False, 400, 1),
+        ("honeycomb", False, 40, 2), ("diamond", False, 12, 2)])
+def test_ewindow_dos_obeys_the_sum_rule(name, has_spin, nk, states):
+    """One state per orbital of the cell, from zero to three dimensions"""
+    if name=="island":
+        g = geometry.chain().get_supercell(6)
+        g.set_finite()
+    else:
+        g = dict(chain=geometry.chain, honeycomb=geometry.honeycomb_lattice,
+                 diamond=geometry.diamond_lattice)[name]()
+    h = g.get_hamiltonian(has_spin=has_spin)
+    (x, y) = dos.dos_ewindow(h, energies=np.linspace(-8., 8., 600),
+                             delta=3e-2, use_green=False, nk=nk, write=False)
+    assert abs(_integral(x, y) - states) < 3e-2*states
 
 
-def test_dos1d_ewindow_obeys_the_sum_rule(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    h = geometry.chain().get_hamiltonian(has_spin=False)
-    energies = np.linspace(-8., 8., 600)
-    (x, y) = _ewindow_dos(h, tmp_path, energies=energies, delta=2e-2,
-                          use_green=False, nk=400)
-    assert abs(_integral(x, y) - 1.0) < 3e-2
+def test_ewindow_dos_of_a_3d_crystal_at_its_default_broadening():
+    """The default broadening is a tenth of the spacing of the energies,
+    0.02 here, much narrower than the level spacing of the k-mesh. The
+    reference is the histogram of the levels of the simple cubic lattice at
+    4e6 k-points, convolved with the Lorentzian of the same width"""
+    h = geometry.cubic_lattice().get_hamiltonian(has_spin=False)
+    energies = np.linspace(-4., 4., 40)
+    (_, y) = dos.dos_ewindow(h, energies=energies, nk=40, write=False)
+    k = 2.*np.pi*(np.arange(160)+0.5)/160
+    c = 2.*np.cos(k)
+    e = (c[:, None, None]+c[None, :, None]+c[None, None, :]).ravel()
+    n, x = np.histogram(e, bins=4000, range=(-6.5, 6.5), density=True)
+    x = (x[1:]+x[:-1])/2.
+    delta = 0.1*8./40
+    ref = [np.sum(n*delta/((w-x)**2+delta**2))/np.pi*(x[1]-x[0])
+           for w in energies]
+    assert np.max(np.abs(y-ref)) < 3e-2*np.max(ref)
 
 
-def test_dos2d_ewindow_obeys_the_sum_rule(tmp_path, monkeypatch):
-    """Honeycomb: two orbitals per cell, so two states per cell."""
-    monkeypatch.chdir(tmp_path)
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    energies = np.linspace(-8., 8., 400)
-    (x, y) = _ewindow_dos(h, tmp_path, energies=energies, delta=5e-2,
-                          use_green=False, nk=40)
-    assert abs(_integral(x, y) - 2.0) < 6e-2
-
-
-def test_ewindow_green_branch_runs_and_matches_the_diagonalization_one(
-        tmp_path, monkeypatch):
-    """dos1d_ewindow declared use_green and then opened its body with
-    `if True: # do not use green function`, so the argument was dead,
-    while dos2d_ewindow's own Green branch indexed the scalar returned by
-    np.trace and raised IndexError. Both now run, and both are the same
-    DOS as the diagonalization branch."""
-    monkeypatch.chdir(tmp_path)
+def test_ewindow_green_function_matches_the_diagonalization():
+    """The Green's function integrated over the Brillouin zone and the
+    states of a k-mesh give the same DOS, in one and two dimensions"""
     energies = np.linspace(-1., 1., 8)
     for h in [geometry.chain().get_hamiltonian(has_spin=False),
               geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)]:
-        (_, yg) = _ewindow_dos(h, tmp_path, energies=energies, delta=0.2,
-                               use_green=True, nk=60)
-        (_, yd) = _ewindow_dos(h, tmp_path, energies=energies, delta=0.2,
-                               use_green=False, nk=60)
-        yg, yd = np.array(yg), np.array(yd)
+        (yg, yd) = [dos.dos_ewindow(h, energies=energies, delta=0.2, nk=60,
+                                    use_green=ug, write=False)[1]
+                    for ug in (True, False)]
         assert np.linalg.norm(yg - yd)/np.linalg.norm(yd) < 0.1
 
 

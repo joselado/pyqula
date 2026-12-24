@@ -1,4 +1,4 @@
-"""The k-meshes of dos1d_ewindow, dos2d_ewindow and surface2bulk are periodic.
+"""The k-meshes of dos_ewindow and surface2bulk are periodic.
 
 They sampled linspace(0,1,nk) with both endpoints, so k=0 and k=1, the same
 point, were both counted: an O(1/nk) bias in the zone average, which halves

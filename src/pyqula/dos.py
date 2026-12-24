@@ -271,113 +271,37 @@ def dos3d(h,scale=10.,nk=20,delta=None,ndos=100,
 
 
 
-
-
-
-
-
-
-
-@keywords.renamed_keywords(info='verbose')
-def dos2d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
-                    use_green=True,nk=300,mode="adaptive",write=None):
-  """Calculate the density of states in certain eenrgy window"""
-  info = verbose # print the progress
-  write = filewrite.resolve(write,True) # the call, else the global switch
-  ys = [] # density of states
-  if delta is None: # pick a good delta value
-    delta = 0.1*(max(energies) - min(energies))/len(energies)
-  if use_green:
-    from .green import bloch_selfenergy
-    for energy in energies:
-      (g,selfe) = bloch_selfenergy(h,nk=nk,energy=energy, delta=delta,
-                   mode=mode)
-      # bloch_selfenergy returns a plain array, so np.trace already gives
-      # the scalar trace; the [0,0] that used to follow it indexed that
-      # scalar and raised IndexError before any DOS was written
-      ys.append(-np.trace(g).imag/np.pi) # DOS, same normalization as ED
-      if info: print("Done",energy)
-    if write: write_dos(energies,ys) # write in file
-    return np.array(energies),np.array(ys)
-  else: # do not use green function
-    # a periodic mesh: with the endpoint, k=0 and k=1 (the same point)
-    # were both counted, an O(1/nk) bias in the zone average
-    ks = np.array(kmesh(2,nk=nk)) # all kpoints
-    hkgen= h.get_hk_gen() # get hamiltonian generator
-    weight = 1./len(ks)
-    from .htk.eigenvectors import peigvalsh_bloch
-    es_batch = peigvalsh_bloch(hkgen,ks) # batched eigh, shape (len(ks),n)
-    es = es_batch.reshape(es_batch.shape[0]*es_batch.shape[1]) # flatten
-    ys = weight*calculate_dos(es,energies,delta) # add all contributions
-    ys *= 1./np.pi # normalization of the Lorentzian
-    if info: print("Done")
-    if write: write_dos(energies,ys) # write in file
-    return np.array(energies),np.array(ys)
-
-
-
-
-
-
-@keywords.renamed_keywords(info='verbose')
-def dos1d_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
-                    use_green=True,nk=300,mode="adaptive",write=None):
-  """Calculate the density of states in certain energy window"""
-  info = verbose # print the progress
-  write = filewrite.resolve(write,True) # the call, else the global switch
-  ys = [] # density of states
-  if delta is None: # pick a good delta value
-    delta = 0.1*(max(energies) - min(energies))/len(energies)
-  if use_green: # this branch used to be shadowed by an `if True:`, so
-    # use_green was declared and dead here while the 2d sibling honoured it
-    from .green import bloch_selfenergy
-    for energy in energies:
-      (g,selfe) = bloch_selfenergy(h,nk=nk,energy=energy, delta=delta,
-                   mode=mode)
-      ys.append(-np.trace(g).imag/np.pi) # DOS, same normalization as ED
-      if info: print("Done",energy)
-    if write: write_dos(energies,ys) # write in file
-    return np.array(energies),np.array(ys)
-  else: # do not use green function
-    ks = np.array(kmesh(1,nk=nk)) # periodic, k=1 is k=0
-    hkgen= h.get_hk_gen() # get hamiltonian generator
-    weight = 1./len(ks)
-    from .htk.eigenvectors import peigvalsh_bloch
-    es_batch = peigvalsh_bloch(hkgen,ks) # batched eigh, (nk,n)
-    es = es_batch.reshape(es_batch.shape[0]*es_batch.shape[1]) # flatten
-    ys = weight*calculate_dos(es,energies,delta) # add all contributions
-    ys *= 1./np.pi # normalization of the Lorentzian
-    if info: print("Done")
-    if write: write_dos(energies,ys) # write in file
-    return np.array(energies),np.array(ys)
-
-
-
-
-
-
-
-
-
-
-
 @keywords.renamed_keywords(info='verbose')
 def dos_ewindow(h,energies=np.linspace(-1.,1.,30),delta=None,verbose=False,
-                    use_green=True,nk=300,write=None):
-  """ Calculate density of states in an energy window"""
-  info = verbose # print the progress
-  write = filewrite.resolve(write,True) # the call, else the global switch
-  if h.dimensionality==2: # two dimensional
-    return dos2d_ewindow(h,energies=energies,delta=delta,verbose=info,
-                    use_green=use_green,nk=nk,write=write)
-  elif h.dimensionality==1: # one dimensional
-    return dos1d_ewindow(h,energies=energies,delta=delta,verbose=info,
-                    use_green=use_green,nk=nk,write=write)
-  else:
-    raise NotImplementedError("the energy-window DOS is only implemented for "
-            "1d and 2d Hamiltonians")
+                    use_green=True,nk=None,write=None):
+  """Density of states in an energy window, the one of h.get_dos() with a
+  broadening delta that follows the energies, a tenth of their spacing by
+  default.
 
+  use_green: in 1d and 2d, True (the default) takes the Green's function
+  with the adaptive integration over the Brillouin zone, and False sums
+  Lorentzians over the uniform mesh of nk points per direction (300 by
+  default), which must resolve delta. A 3d crystal is integrated over the
+  tetrahedra of the nk^3 mesh (100 by default), which only has to resolve
+  the bands, and a 0d system is the sum over its levels, both whatever
+  use_green is.
 
+  For a non-Hermitian h the two values of use_green are two quantities: True
+  gives the trace of the resolvent, and False, 0d and 3d the density of the
+  right eigenvectors, the one of h.get_dos()"""
+  energies = np.array(energies)
+  if delta is None: # pick a good delta value
+    delta = 0.1*(max(energies) - min(energies))/len(energies)
+  if nk is None: nk = 100 if h.dimensionality==3 else 300
+  if verbose: print("DOS at",len(energies),"energies with delta =",delta)
+  kw = dict(energies=energies,delta=delta,nk=nk,write=write)
+  # the tetrahedra take a Hermitian h, the sum over the mesh takes any
+  if h.dimensionality==3 and not h.non_hermitian:
+      return get_dos(h,integration="triangle",**kw)
+  if h.dimensionality in (0,3) or not use_green: return get_dos(h,**kw)
+  # the resolvent of a non-Hermitian h is defined too, and get_dos, which
+  # diagonalizes that one, has no Green's function mode for it
+  return get_dos_general(h,mode="Green",**kw)
 
 
 

@@ -62,6 +62,10 @@ of documentation/guide/optical-conductivity.md):
   not here, since it needs the Hamiltonian. Their default k-mesh
   is the one of the loop too, except where a loop with simplex weights
   leaves a sum over the points (occupations.readout_nk).
+  The superfluid weight of a superconducting mean field (sctk/superfluidweight.py)
+  takes h.temperature and the k-mesh of the loop too, and T=0 without a loop
+  or for a loop at 1e-4 times the largest hopping or below, whose temperature
+  is a numerical step.
 
 A loop at a filling between two whole numbers of states leaves a level
 partly filled. The density-matrix family, the dressed spin responses and

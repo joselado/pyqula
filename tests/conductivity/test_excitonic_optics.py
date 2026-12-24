@@ -170,6 +170,18 @@ def test_chebyshev_route_takes_a_screened_interaction():
     assert np.allclose(s2,s1,atol=1e-8*np.max(np.abs(s1)))
 
 
+def test_a_fully_polarized_chain_absorbs_no_light():
+    """Above the saturation field the occupied band has one spin and the
+    empty band the other one. The light conserves the spin, so every optical
+    matrix element is exactly zero, and so are the absorption and the second
+    harmonic of the Chebyshev expansion, although the excitons are there"""
+    h = geometry.chain().get_hamiltonian()
+    h.add_exchange([0.,0.,3.]) # more than half the bandwidth, 2
+    kw = dict(V=density_interaction(h,U=1.),energies=[5.,6.],nk=8,method="kpm")
+    assert np.all(h.get_excitonic_optical_conductivity(**kw)[1]==0.)
+    assert np.all(h.get_excitonic_shg_conductivity(components="xxx",**kw)[1]==0.)
+
+
 def _exciton_sums(h,es,nk,delta,s,comps,V):
     """The linear and second-harmonic responses written as explicit sums
     over the excitons of the dense BSE, with every energy E_n replaced by

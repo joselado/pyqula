@@ -91,8 +91,11 @@ def _lead_pairing(h):
     pairing, also when it is written in the Nambu basis, e.g. via
     turn_nambu()."""
     if h is None or not getattr(h,"has_eh",False): return 0.
-    ms = h.get_anomalous_hamiltonian().get_multihopping().get_dict().values()
-    out = max(np.max(np.abs(algebra.todense(m))) for m in ms)
+    out = 0.
+    for m in h.get_multihopping().get_dict().values():
+        m = np.abs(np.asarray(algebra.todense(m)))
+        e = np.arange(len(m))%4<2 # the electrons, two of the four components
+        out = max(out,np.max(m[e][:,~e]),np.max(m[~e][:,e]))
     return out if out>=pairing_threshold else 0.
 
 
@@ -116,6 +119,53 @@ def voltage_step(ht,voltage):
 def _is_localprobe(ht):
     from .localprobe import LocalProbe
     return isinstance(ht,LocalProbe)
+
+
+def _lead_matrices_superconducting(intra,inter):
+    """Whether a lead given only by its two matrices has pairing: the
+    electron-hole blocks of the onsite and of the inter-cell matrix,
+    relative to the size of those matrices, so that a pairing on the
+    bonds (p-wave, d-wave) and a weak pairing both count"""
+    from ..superconductivity import get_eh_sector
+    ms = [algebra.todense(m) for m in (intra,inter)]
+    scale = max(np.max(np.abs(m)) for m in ms)
+    if scale==0.: return False
+    eh = max(np.max(np.abs(get_eh_sector(m,i=i,j=j)))
+             for m in ms for (i,j) in ((0,1),(1,0)))
+    return eh>1e-10*scale
+
+
+def _is_superconducting_lead(ht,side):
+    """Whether the left or the right lead of ht carries a pairing. The
+    lead Hamiltonian, stored as Hl and Hr by heterostructures.build and as
+    lead and H by a LocalProbe, whose left lead is the tip, is
+    read with _lead_is_superconducting, which reads every hopping;
+    a junction without it is read from its lead matrices"""
+    (left,right) = ("lead","H") if _is_localprobe(ht) else ("Hl","Hr")
+    h = getattr(ht,left if side=="left" else right,None)
+    if h is not None:
+        return _lead_is_superconducting(h)
+    return _lead_matrices_superconducting(getattr(ht,side+"_intra"),
+                                          getattr(ht,side+"_inter"))
+
+
+def normal_lead(ht):
+    """The index of the normal lead of ht, 0 for the left one and 1 for the
+    right one, the left one when both are normal. The choice used to read
+    the onsite pairing of the left lead alone, so a lead with its pairing
+    on the bonds (px) on the left was taken as the normal one, and the
+    conductance of a P-N junction was 6.6e-12 where the N-P one is 4
+    (bug_audit_12.md #14)"""
+    if not _is_superconducting_lead(ht,"left"): return 0
+    if not _is_superconducting_lead(ht,"right"): return 1
+    raise ValueError("the normal-lead reflection matrix needs one of the "
+            "two leads to be normal, and both of them are superconducting")
+
+
+def get_reflection_normal_lead(ht,s):
+    """The reflection matrix of the normal lead, see normal_lead"""
+    i = normal_lead(ht)
+    return s[i][i]
 
 
 def _both_leads_superconducting(ht):
@@ -254,9 +304,11 @@ def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
     `method` selects the transport formalism used:
       - "smatrix": zero-temperature scattering-matrix (Landauer/BTK)
         conductance (the BdG smatrix formula is used automatically when
-        `ht.has_eh` is True). For a LocalProbe this evaluates the probe's
-        self-energy frozen at absolute energy 0 (a grounded, wide-band
-        tip) and drops the entire bias across the sample only.
+        `ht.has_eh` is True). For a LocalProbe with a normal tip this
+        evaluates the tip's self-energy frozen at absolute energy 0 (a
+        grounded, wide-band tip) and drops the entire bias across the
+        sample. A superconducting tip on a normal sample is evaluated
+        at the energy itself, see btk_probabilities.
       - "keldysh": Floquet-Keldysh dI/dV, see `keldysh_didv`. Only valid
         for a two-lead heterostructure with no explicit central region and
         both leads superconducting, or a LocalProbe with a superconducting
@@ -270,15 +322,13 @@ def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
     For a LocalProbe, forcing method="keldysh" where "auto" would pick
     "smatrix" (i.e. a normal, or negligibly-paired, probe lead) *is*
     consistent with the "smatrix" result: keldyshtk.current.
-    _prepare_bias_target grounds a normal probe (freezes its self-energy
-    at absolute energy 0, matching "smatrix"'s own convention for it)
-    specifically so the two methods agree there. This is a wide-band-lead
-    approximation, exact only in that limit -- for a probe with genuine
-    band structure over the relevant bias window (e.g. a plain 1D chain,
-    not literally wide-band) expect a residual of a few percent, not
-    perfect agreement (see the tolerance discussion in
-    tests/keldysh/test_localprobe_keldysh.py's
-    test_localprobe_normal_junction_matches_static_bias_reference).
+    _prepare_bias_target grounds a normal probe, its last cell and its
+    self-energy at absolute energy 0, as "smatrix" does, so the slope of
+    the current is the "smatrix" conductance at every bias, up to the
+    finite difference and terms of order delta. A grounded tip is the
+    wide-band limit of a tip that is biased rigidly with its bands: for a
+    plain 1D chain as the tip the two currents differ by a fraction of a
+    percent at a bias of 0.3 (tests/keldysh/test_localprobe_keldysh.py).
 
     Do NOT extend that expectation to a two-lead Heterostructure or to a
     LocalProbe whose probe genuinely is superconducting: `dc_current`
@@ -382,7 +432,6 @@ def didv_batch(ht,energies,delta=None,component=None):
     from .smatrix import get_smatrix_batch
     if ht.has_eh: # the normal lead is the same at every energy
         from copy import copy
-        from .builder import normal_lead
         ht,i = copy(ht),normal_lead(ht)
         ht.get_reflection_normal_lead = lambda s: s[i][i]
     return np.array([conductance(ht,s,component=component)
@@ -512,30 +561,37 @@ didv_BdG_components = (None,"electron","hole","Andreev") # accepted by didv_BdG
 
 
 def btk_probabilities(ht,s):
-    """The Andreev reflection Reh = Tr(r_eh^dag r_eh) and the electron
-    transmission Te = Tr(t_e t_e^dag) of the electrons coming from the
-    normal lead of `ht`, given its scattering matrix `s`; the BTK
-    conductance is G = 2 Reh + Te.
+    """The Andreev reflection Reh = Tr(r_he^dag r_he) and the transmission
+    Te = Tr(t_e^dag t_e) of the electrons coming from the normal lead of
+    `ht`, given its scattering matrix `s`; the BTK conductance is
+    G = 2 Reh + Te.
+
+    S takes the incoming states (columns) to the outgoing ones (rows), so
+    r_he is the hole row and electron column of the reflection, and t_e the
+    electron columns of the transmission out of the normal lead: s[1][0]
+    when the normal lead is the left one, s[0][1] when it is the right one.
+    The electron components of a site are the first two of its four Nambu
+    ones. The sums over the outgoing electrons are equal only with a
+    symmetry that reverses the path, such as time reversal.
 
     By unitarity of S, Te = N - Ree - Reh, with N the number of electron
-    channels of the lead, which is how G = N - Ree + Reh used to be
-    computed. Deep in a gap G ~ T^4 then comes out of the cancellation of
-    terms of order one, and below about 1e-13 it was roundoff, which
-    doubled the exponent of kappa (bug_audit_10.md, finding 7). The two
-    terms here are each a sum of squares, with no cancellation. t_e are
-    the electron rows of the transmission into the normal lead: s[0][1]
-    when the normal lead is the left one, s[1][0] when it is the right
-    one; the electron components of a site are the first two of its four
-    Nambu ones."""
+    channels of the lead. The two terms here are each a sum of squares, so
+    that G ~ T^4 deep in a gap does not come out of a cancellation of terms
+    of order one.
+
+    The energy is that of the electrons that come from the normal lead. For
+    a superconducting tip on a normal sample they are the electrons of the
+    sample at the energy V above its Fermi level, the states that a tip at
+    the voltage V injects into, so that didv(V) has the sign of the voltage
+    of a normal tip and of get_dc_current. The bands do not move with the
+    voltage here, so the tip is taken at +V too, and the current takes it
+    from -V to 0. The two differ when the density of states of the tip is
+    not even in the energy: 0.50 against 0.55 close to the gap edge of a tip
+    with an exchange field of a third of its pairing."""
     r = ht.get_reflection_normal_lead(s) # the reflection of the normal lead
-    t = s[0][1] if r is s[0][0] else s[1][0] # the transmission into it
-    reh = ht.get_eh_sector(r,i=0,j=1) # reflection e-h
-    te = np.asarray(t)[np.arange(t.shape[0])%4<2,:] # electron rows
-    Reh = np.sum(np.abs(reh)**2) # total e-h reflection
+    t = s[1][0] if r is s[0][0] else s[0][1] # the transmission out of it
+    rhe = ht.get_eh_sector(r,i=1,j=0) # Andreev reflection of the electrons
+    te = np.asarray(t)[:,np.arange(t.shape[1])%4<2] # incoming electrons
+    Reh = np.sum(np.abs(rhe)**2) # total Andreev reflection
     Te = np.sum(np.abs(te)**2) # total transmission of the electrons
     return Reh,Te
-
-
-
-
-

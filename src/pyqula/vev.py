@@ -39,19 +39,16 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
     first place. Here the operator is applied to each occupied eigenstate
     at the kpoint that state belongs to,
 
-        out_a = (1/Nk) sum_k sum_n f(e_nk) conj(psi_nk,a) (A(k) psi_nk)_a
+        out_a = sum_k sum_n w_nk conj(psi_nk,a) (A(k) psi_nk)_a
 
-    with the same Fermi-Dirac occupation, the same energy smearing and
-    the same normalization that full_dm uses, so this agrees with
-    spectrum.ev whenever both can be applied. Sum the result to get the
+    with the same weights that full_dm uses, so this agrees with
+    spectrum.ev whenever both can be applied: w_nk = f(e_nk)/Nk with the
+    same Fermi-Dirac occupation and the same energy smearing, and the
+    weights of the simplices on the mesh of a mean-field loop with
+    integration="triangle" or "qtci"
+    (temperaturetk.occupations.loop_simplex). Sum the result to get the
     total expectation value, or pass it through h.full2profile to resolve
-    it by site. nk is the k-mesh, with the default of spectrum.ev. The sum
-    is always over the points, so after a loop with simplex weights nk is
-    at least 30 (temperaturetk.occupations.readout_nk)."""
-    from .temperaturetk.occupations import readout_nk
-    nk = readout_nk(h,nk,30,charge=False)
-    from .densitymatrix import default_smearing
-    from .htk.eigenvectors import peigh_bloch
+    it by site. nk is the k-mesh, with the default of spectrum.ev."""
     if T is not None and delta is not None and T!=delta:
         raise TypeError("kresolved_orbital_vev got both T="+str(T)+" and "
                 "delta="+str(delta)+", which are the same energy smearing "
@@ -60,33 +57,53 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
     # at, as full_dm does, else delta_dm. A fixed delta_dm here read a
     # mean-field output at another temperature than spectrum.ev, so the
     # same operator gave two numbers depending on whether it had a matrix
+    from .densitymatrix import default_smearing
     smearing = T if T is not None else (delta if delta is not None
             else default_smearing(h))
-    if smearing==0.: smearing = 1e-15 # just very small, as full_dm does
     op = h.get_operator(operator) # resolve names and matrices alike
     if op is None:
         raise ValueError("kresolved_orbital_vev needs an operator; without "
                 "one use the density matrix directly")
+    states = None
+    if fermi==0.: # the simplex weights of the loop, if any
+        from .temperaturetk.occupations import loop_simplex_states
+        states = loop_simplex_states(h,T=smearing,nk=nk)
+    if states is None:
+        states = _mesh_states(h,nk,fermi,smearing,batch_size)
+    out = np.zeros(h.intra.shape[0]) # one entry per orbital
+    for ks,vs,ws in states: # batches of kpoints
+        for (k,v,w) in zip(ks,vs,ws):
+            for n in range(len(w)):
+                # with the default smearing the occupation is 0 or 1 to
+                # many digits, so the empty states are simply skipped
+                if w[n]==0.: continue
+                u = op.m(v[:,n],k=k) # the operator, at this kpoint
+                out += w[n]*(np.conjugate(v[:,n])*u).real
+    return out
+
+
+def _mesh_states(h,nk,fermi,smearing,batch_size):
+    """Yields (ks,U,w) per batch of the k-mesh nk (None is the default of
+    spectrum.ev): the kpoints, the eigenvectors U[k,:,n] and the
+    Fermi-Dirac occupations below fermi over the number of kpoints. A level
+    that the mean-field loop of h filled in part keeps its fraction, as in
+    full_dm (temperaturetk.occupations.loop_occupations)"""
+    from .temperaturetk.occupations import readout_nk, loop_occupations
+    from .htk.eigenvectors import peigh_bloch
+    ref = loop_occupations(h,smearing) if fermi==0. else None
+    nk = readout_nk(h,nk,30,charge=False)
+    if smearing==0.: smearing = 1e-15 # just very small, as full_dm does
     hk = h.get_hk_gen() # Bloch Hamiltonian generator
     ks = np.array(h.geometry.get_kmesh(nk=nk)) # the same mesh full_dm uses
-    out = np.zeros(h.intra.shape[0]) # one entry per orbital
-    for i0 in range(0,len(ks),batch_size): # batches of kpoints
+    for i0 in range(0,len(ks),batch_size):
         kbatch = ks[i0:i0+batch_size]
         # diagonalize the batch in parallel across numba threads, as
         # densitymatrix.full_dm_accumulate does
-        es_batch,vs_batch = peigh_bloch(hk,kbatch)
-        for ik in range(len(kbatch)):
-            x = (es_batch[ik]-fermi)/smearing
-            # the Fermi function, written so that neither tail overflows:
-            # 1/(1+exp(x)) is 0.5*(1-tanh(x/2)), and with the default
-            # smearing of 1e-6 the exponent reaches several hundred
-            occ = 0.5*(1.0-np.tanh(0.5*x)) # Fermi-Dirac occupation
-            ws = vs_batch[ik] # columns are eigenvectors
-            for n in range(len(occ)):
-                # with the default smearing the occupation is 0 or 1 to
-                # many digits, so the empty states are simply skipped
-                if occ[n]<1e-12: continue
-                w = ws[:,n] # this eigenstate
-                u = op.m(w,k=kbatch[ik]) # the operator, at this kpoint
-                out += occ[n]*(np.conjugate(w)*u).real
-    return out/len(ks) # normalize by the number of kpoints
+        es,vs = peigh_bloch(hk,kbatch)
+        # the Fermi function, written so that neither tail overflows:
+        # 1/(1+exp(x)) is 0.5*(1-tanh(x/2)), and with the default
+        # smearing of 1e-6 the exponent reaches several hundred
+        if ref is not None: occ = ref.occupations(es)
+        else: occ = 0.5*(1.0-np.tanh(0.5*(np.array(es)-fermi)/smearing))
+        occ[occ<1e-12] = 0. # empty
+        yield kbatch,vs,occ/len(ks)

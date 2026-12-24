@@ -88,3 +88,18 @@ def test_the_half_of_a_flake_with_a_column_of_sites_in_the_middle():
     zeta = zeta[(zeta > 1e-12) & (zeta < 1. - 1e-12)]
     exact = -np.sum(zeta*np.log(zeta) + (1.-zeta)*np.log(1.-zeta))
     assert abs(h.get_entanglement_entropy() - exact) < 1e-8
+
+
+def test_a_region_is_a_set_of_sites():
+    """A repeated site gives the correlation matrix repeated rows, which is
+    the one of no region, and a store of integers 0 and 1 is the list of
+    sites 0 and 1 repeated and not a mask. A mask of another system and an
+    index between two sites are not a region either"""
+    h = _finite_chain(n=8)
+    h.add_onsite(lambda r: 0.1*r[0] + 0.05)
+    mask = np.array([0, 1, 1, 1, 1, 0, 0, 0])
+    S = h.get_entanglement_entropy(region=mask == 1)
+    assert abs(S - h.get_entanglement_entropy(region=[4, 2, 1, 3])) < 1e-12
+    for region in (mask, [0, 1, 1], [True, True], [1., 2.4]):
+        with pytest.raises(ValueError):
+            h.get_entanglement_entropy(region=region)

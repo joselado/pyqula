@@ -25,7 +25,8 @@ def get_waves_hermitian(intra,num_bands=None,e0=0.,solver=None):
 
 
 def get_waves_non_hermitian(intra,num_bands=None,e0=0.,eigmode="complex"):
-    """Return eigenvalues and eigenvectors, every one also with num_bands"""
+    """Return eigenvalues and eigenvectors, every one also with num_bands.
+    eigmode is the part of the eigenvalue returned, "complex" for all of it"""
     eig,eigvec = algebra.eig(intra)
     eigvec = eigvec.T # transpose
     if eigmode=="complex": pass

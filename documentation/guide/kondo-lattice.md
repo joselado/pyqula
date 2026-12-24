@@ -470,8 +470,12 @@ The keywords are:
 
 A Zeeman field, a supercell and a hopping between the moments are all
 included, because the response is built from the bands of the full
-Hamiltonian. To build a supercell, take the one of the conduction electrons,
-`KondoLatticeHamiltonian(hc.get_supercell(2))`, and run the mean field on it.
+Hamiltonian. To build a supercell, call `h.get_supercell(2)` before the
+mean-field calculation. This repeats the conduction sites together with their
+moments, and it works for an Anderson lattice too. The mean field on it, with
+the k-mesh divided by the same factor, has the energy per unit cell of the
+small cell. The larger cell also allows solutions where the moments are not
+all equal. The supercell of a converged mean field is not implemented.
 See `examples/kondolattice/moment_spinchi/main.py` for a
 runnable script.
 

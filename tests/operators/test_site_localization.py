@@ -52,6 +52,27 @@ def test_ipr_operator_does_not_depend_on_the_spin_axis():
     assert np.allclose(out[0], out[1]) and np.allclose(out[0], out[2])
 
 
+def test_ipr_of_a_crystal_and_of_its_supercell():
+    """A Bloch state is normalized in the unit cell, so the same state in a
+    supercell of M cells has its IPR divided by M. The k-mesh of 5 points of
+    the cell is the Gamma point of the supercell of 5 cells. The spin-orbit
+    coupling and the exchange field leave no degenerate level. Without them
+    each level is a spin doublet, each state with the IPR of the spinless chain"""
+    h = geometry.bichain().get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(0.5)
+    e0, p0 = h.get_ipr(nk=5)
+    h.turn_spinful()
+    e, p = h.get_ipr(nk=5)
+    assert np.allclose(e, np.repeat(e0, 2)) and np.allclose(p, np.repeat(p0, 2))
+    h.add_rashba(0.4)
+    h.add_exchange([0.1, 0.35, 0.2])
+    e, p = h.get_ipr(nk=5)
+    e1, p1 = h.get_supercell(5).get_ipr(nk=1)
+    i, j = np.argsort(e), np.argsort(e1)
+    assert np.min(np.diff(e[i])) > 1e-2 and np.ptp(p) > 0.1
+    assert np.allclose(e[i], e1[j]) and np.allclose(p[i], 5*p1[j])
+
+
 def test_localization_length_of_an_ssh_edge_state_and_of_a_spinful_chain():
     """The zero mode of a chain with hoppings 0.5 and 1 lives on one
     sublattice and falls by 1/4 in density every two sites (the maximum counts

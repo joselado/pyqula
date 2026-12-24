@@ -240,22 +240,50 @@ def test_energy_differences_after_a_simplex_loop():
 def test_readouts_without_the_simplex_weights():
     """The points of the mesh of a triangle loop do not hold its charge. The
     readouts of the states made from the one of the loop, which have no
-    weights, are still close to it, and so is an operator applied inside the
-    k-sum"""
-    from pyqula.vev import kresolved_orbital_vev
+    weights, are still close to it"""
     h = _loop_state()
     m = h.get_magnetization()[0]
-    points = np.array([kresolved_orbital_vev(h,s,nk=12).sum()
-            for s in ("sx","sy","sz")])
-    assert np.max(np.abs(points-m))>5e-3 # the coarse mesh of the loop
     hn = h.copy()
     hn.setup_nambu_spinor()
     hs = [h.get_supercell(n) for n in [(2,1),(2,2)]]
     assert all(abs(hi.get_filling()-0.3)<0.01 for hi in hs)
     for hi in hs+[hn]:
         assert np.max(np.abs(hi.get_magnetization()-m))<3e-3
-    inside = [kresolved_orbital_vev(h,s).sum() for s in ("sx","sy","sz")]
-    assert np.max(np.abs(inside-m))<3e-3
+
+
+def test_operators_applied_inside_the_k_sum_take_the_simplices():
+    """An operator given only by its action has the expectation value of its
+    matrix after a simplex loop, at any temperature, and after a loop with a
+    partly filled level. The unfolding projector depends on k and differs
+    between the two ends of the zone of the supercell. Its value on the mesh
+    of the loop is the one of a dense closed mesh to second order in 1/nk"""
+    from pyqula.operators import Operator
+    def blind(h,name):
+        m = h.get_operator(name).get_matrix()
+        return Operator(lambda v,k=None: m@v)
+    for (integration,nk) in [("triangle",[6,8]),("qtci",8),("ed",6)]:
+        h = _loop_state(nk=nk,integration=integration)
+        for T in (None,0.,0.05):
+            for s in ("sx","sy","sz"):
+                assert abs(h.get_single_vev(blind(h,s),T=T)
+                        -h.get_single_vev(s,T=T))<1e-6
+    g = geometry.square_lattice().get_supercell(2,store_primal=True)
+    h = g.get_hamiltonian()
+    h.add_exchange([0.3,0.1,0.2])
+    h.add_onsite(lambda r: 0.5*(np.sum((r-g.r[0])**2)<1e-2))
+    h = h.get_mean_field_hamiltonian(U=1.,filling=0.3,nk=12,T=1e-2,
+            mf="ferro",integration="triangle",write=False)
+    n = 60 # trapezoid rule over the zone, both ends included
+    x,c = np.arange(n+1)/n,np.ones(n+1)/n
+    c[[0,-1]] /= 2.
+    hk,op,ref = h.get_hk_gen(),h.get_operator("unfold"),0.
+    for (kx,cx) in zip(x,c):
+        for (ky,cy) in zip(x,c):
+            k = [kx,ky,0.]
+            e,v = np.linalg.eigh(hk(k))
+            f = 1./(1.+np.exp(e/h.temperature))
+            ref += cx*cy*np.sum(f*(np.conj(v)*op.m(v,k=k)).real)
+    assert abs(h.get_single_vev("unfold")-ref)<0.01*ref
 
 
 def test_moment_after_set_filling_is_converged():

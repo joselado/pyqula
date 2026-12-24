@@ -57,9 +57,14 @@ def superfluid_weight(h,mode="kubo",decompose=False,**kwargs):
         meaningless split.  Only defined for mode="kubo"; asking for it
         with mode="finite_difference" raises a ValueError.
     nk : int
-        Linear size of the BZ mesh (default 20).
+        Linear size of the BZ mesh. By default the mesh of the mean-field
+        loop that gave h, and 20 for any other h.
     T : float
-        Temperature, in the units of the Hamiltonian (default 0, exact).
+        Temperature, in the units of the Hamiltonian. By default the one of
+        the mean-field loop that gave h, since its gap goes with the
+        occupations of that temperature. For any other h, and for a loop at
+        1e-4 times the largest hopping or below, whose temperature is a
+        numerical step, it is 0, which is exact and not a limit.
 
         Beware the T=0 limit when the *normal* state is gapless and the
         pairing is zero or very small: there the paramagnetic and
@@ -107,7 +112,8 @@ def superfluid_weight(h,mode="kubo",decompose=False,**kwargs):
 def bkt_temperature(h,**kwargs):
     """Berezinskii-Kosterlitz-Thouless temperature of a 2d BdG Hamiltonian
     from the Nelson-Kosterlitz criterion T_BKT = (pi/8) D_s(T_BKT), solved
-    self-consistently by bisection at fixed |Delta|.  The temperature is
+    self-consistently by bisection at fixed |Delta|, on the k-mesh of the
+    mean-field loop that gave h when nk is not given.  The temperature is
     the unknown being solved for, so it cannot be passed in.  memory= is
     the budget in GB (default 2) for the k-points kept between the steps
     of the bisection; a smaller value gives the same result, more slowly.

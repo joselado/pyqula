@@ -419,8 +419,8 @@ def generate_soc(specie,value,input_file="wannier.win",nsuper=1,path=None):
         orbi = orbnames[i] 
         for j in range(len(orbnames)): # loop over other index
           orbj = orbnames[j]
-          ii = get_index_orbital(specie,iat+1,orbi)  # index in wannier
-          jj = get_index_orbital(specie,iat+1,orbj) # index in wannier
+          ii = get_index_orbital(specie,iat+1,orbi,input_file)  # index in wannier
+          jj = get_index_orbital(specie,iat+1,orbj,input_file) # index in wannier
 #          fo.write(str(ii)+"   "+str(jj)+"\n")
           ii += -1 # python starts in 0
           jj += -1 # python starts in 0
@@ -554,40 +554,28 @@ def comm_zero(x,y):
 
 
 def symmetrize_atoms(h,specie,input_file="wannier.win"):
-  """Symmetrizes a certain atom"""
+  """Give, in place, the same onsite term to every atom of a specie: for
+  each of its orbitals, the average over the atoms. In a spinful
+  Hamiltonian the onsite term of an orbital is its 2x2 matrix in spin, the
+  energy and the exchange field e + m.sigma, and the whole matrix is
+  averaged, so the result does not depend on the spin axes. The average
+  exchange field of an antiferromagnet, whose atoms are not equivalent, is
+  zero. The elements between different orbitals, the spin-orbit coupling
+  of an atom included, are left as they are"""
+  if h.has_eh:
+    raise NotImplementedError("symmetrize_atoms is not implemented for "
+            "Hamiltonians with the electron-hole (Nambu) degree of freedom; "
+            "call it before h.setup_nambu_spinor()")
   orbs = get_orbitals(specie,input_file=input_file) # read the orbitals
   nat = get_atoms_specie(specie,input_file=input_file) # number of atoms
-  if h.has_spin:
-    raise NotImplementedError("symmetrize_atoms is not implemented for "
-            "spinful Hamiltonians")
+  ns = 2 if h.has_spin else 1 # spin components of an orbital
   for iorb in orbs: # loop over orbitals
-    avg = 0.
-    for iat in range(nat): # loop over atoms 
-      i = get_index_orbital(specie,iat+1,iorb) - 1 
-      ons = h.intra[i,i] # add to the average
-      avg += ons # add to the average
-    avg = avg/nat # average value
+    blocks = [] # the orbital in each atom
     for iat in range(nat): # loop over atoms
-      i = get_index_orbital(specie,iat+1,iorb) - 1
-      h.intra[i,i] = avg # substitute by average
-
-
-def get_hoppings(h,specie1,specie2,input_file="wannier.win"):
-  """Get hoppings between two atoms"""
-  orbs1 = get_orbitals(specie1,input_file=input_file) # read the orbitals
-  orbs2 = get_orbitals(specie2,input_file=input_file) # read the orbitals
-  nat1 = get_atoms_specie(specie1,input_file=input_file) # number of atoms
-  nat2 = get_atoms_specie(specie2,input_file=input_file) # number of atoms
-  mats = [h.intra,h.tx,h.ty,h.txy,h.txmy]
-  for iorb1 in orbs1: # loop over orbitals
-    for iorb2 in orbs2: # loop over orbitals
-      for iat1 in range(nat1): # loop over atoms 
-        for iat2 in range(nat2): # loop over atoms 
-          i = get_index_orbital(specie1,iat1+1,iorb1) - 1 
-          j = get_index_orbital(specie2,iat2+1,iorb1) - 1 
-          for m in mats:
-            ons = m[i,j].real # add to the average
-
+      i = get_index_orbital(specie,iat+1,iorb,input_file=input_file) - 1
+      blocks.append(slice(ns*i,ns*(i+1)))
+    avg = sum(h.intra[b,b] for b in blocks)/nat # average value
+    for b in blocks: h.intra[b,b] = avg # substitute by average
 
 
 def get_atomic_projection(specie,input_file="wannier.win",has_spin=False):
@@ -598,7 +586,7 @@ def get_atomic_projection(specie,input_file="wannier.win",has_spin=False):
   proj = np.array([[0.0j for i in range(norb)] for j in range(norb)])
   for iat in range(nat): # loop over atoms of this type
     for iorb in orbs: # loop over orbitals
-      i = get_index_orbital(specie,iat+1,iorb) - 1 
+      i = get_index_orbital(specie,iat+1,iorb,input_file=input_file) - 1
       proj[i,i] = 1.0 # non vanishing
   if has_spin:
     from .increase_hilbert import spinful

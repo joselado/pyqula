@@ -28,8 +28,8 @@ of the loop."""
 import numpy as np
 
 from .hamiltonians import Hamiltonian, _mean_field_scf_result
-from .kondolattice import (fuse_localized_orbitals, pairs_after_removal,
-        require_unit_cell)
+from .kondolattice import (closed_cluster, fuse_localized_orbitals,
+        pairs_after_removal, require_onsite_coupling, supercell_of_lattice)
 from .scftk.andersonlattice import anderson_lattice_mean_field
 
 
@@ -82,23 +82,40 @@ class AndersonLatticeHamiltonian(Hamiltonian):
         fuse_localized_orbitals(self, hc, "AndersonLatticeHamiltonian")
 
     def get_supercell(self, nsuper, **kwargs):
-        """The supercell, as Hamiltonian.get_supercell, only when it is the
-        unit cell: see kondolattice.require_unit_cell"""
-        return require_unit_cell(super().get_supercell(nsuper, **kwargs), self,
-                "AndersonLatticeHamiltonian")
+        """The supercell, as Hamiltonian.get_supercell, with a localized site
+        on top of every conduction site that has one in the unit cell. It
+        is a lattice of the same model, whose mean field is then run in
+        the larger cell. A converged mean field is refused: see
+        kondolattice.supercell_of_lattice"""
+        hs = super().get_supercell(nsuper, **kwargs)
+        return supercell_of_lattice(hs, self, "AndersonLatticeHamiltonian")
+
+    def set_finite_system(self, n=1, periodic=False):
+        """The finite system of n repetitions of the unit cell, as
+        Hamiltonian.set_finite_system. With periodic=True, before the mean
+        field, the coupling has to be onsite: see
+        kondolattice.closed_cluster"""
+        hs = super().set_finite_system(n=n, periodic=periodic)
+        return closed_cluster(hs, self, periodic)
 
     def remove_sites(self, store):
         """Keep only the sites where store is 1 (or True), as
-        Hamiltonian.remove_sites, the conduction sites first and then the
-        localized ones. A moment can be removed alone, which leaves its
-        conduction site without a Kondo coupling, but not the conduction
-        site of a moment that stays, and only before the mean field: see
+        Hamiltonian.remove_sites, in the order of h.geometry: in the cell the
+        class builds, the conduction sites first and then the localized
+        ones, and in a supercell of n repetitions the same in every unit
+        cell. A moment can be removed alone, which leaves its conduction
+        site without a Kondo coupling, but not the conduction site of a
+        moment that stays, and only before the mean field: see
         kondolattice.pairs_after_removal"""
         pairs = pairs_after_removal(self, store, "AndersonLatticeHamiltonian")
         super().remove_sites(store)
         self._kondo_pairs = pairs
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
+        if callable(kwargs.get("V")):
+            require_onsite_coupling(self, "a function V(rc, rm)")
+        if np.any(kwargs.get("tff", 0.) != 0.):
+            require_onsite_coupling(self, "the f hopping tff")
         scf = anderson_lattice_mean_field(self, self._kondo_pairs, **kwargs)
         if scf.converged:
             h = scf.hamiltonian

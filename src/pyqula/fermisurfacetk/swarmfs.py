@@ -1,8 +1,8 @@
 import numpy as np
+from .. import gpu # before jax, see pyqula/gpu.py
 import jax.numpy as jnp
 import jax
 import jax.numpy.linalg as jlg
-from .. import gpu
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 def fermi_surface(H,nk=100,reciprocal=True,nrep=1):

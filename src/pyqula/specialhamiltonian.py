@@ -91,6 +91,7 @@ def SOC_TMDC(g=None,soc=1.0,**kwargs):
 
 from .specialhamiltoniantk.tmdc import doped_MoS2
 from .specialhamiltoniantk.heavyfermion import H2HFH
+from .specialhamiltoniantk.fillingmesh import filling_mesh
 
 
 def three_band_tmdc(material="MoS2",model="TNN",functional="GGA",soc=True,
@@ -212,7 +213,15 @@ def TaS2_SOC(**kwargs):
 def TMDC_MX2(soc=0.0,cdw=0.0,g=None,tij=[1.0],
               drcdw = np.array([0.,0.,0.]), # shift in the CDW profile
               normalize=True,write=None):
-    """Return the Hamiltonian of NbSe2"""
+    """Return the Hamiltonian of a monolayer MX2 with one band per spin on
+    the triangular lattice, half filled, with the hoppings tij to the first,
+    second... neighbors, an Ising spin-orbit coupling soc in units of the
+    first of them, and a 3x3 charge density wave of amplitude cdw. With
+    normalize=True the largest hopping is one.
+
+    The level of half filling is found on a k-mesh (see
+    specialhamiltoniantk/fillingmesh.py), and it is off by less than 0.01 of
+    the largest hopping in NbSe2, TaS2 and TaS2_SOC"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if g is None: 
         g = geometry.triangular_lattice()  # triangular lattice
@@ -245,7 +254,7 @@ def TMDC_MX2(soc=0.0,cdw=0.0,g=None,tij=[1.0],
         f = lambda r: f0(r-rc)
         if write: h.geometry.write_profile(f)
         h.add_onsite(f)
-    h.set_filling(.5)
+    h.set_filling(.5,nk=filling_mesh(h.geometry)) # half filling
     h = h.get_dense() # dense Hamiltonian
 #    h = h.supercell(4)
 #    m = np.array(h.intra.todense()).reshape(h.intra.shape[0]**2)

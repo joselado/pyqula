@@ -123,8 +123,9 @@ def test_the_greens_function_is_the_sum_over_the_mesh():
     z = (0.2 + 0.1j)*np.identity(4)
     g = np.mean([np.linalg.inv(z - hk([i/6., j/10., 0.]))
                  for i in range(6) for j in range(10)], axis=0)
-    out = bloch_selfenergy(h, nk=[6, 10], energy=0.2, delta=0.1, mode="full")
-    assert np.max(np.abs(out[0] - g)) < 1e-10
+    kw = dict(nk=[6, 10], energy=0.2, delta=0.1, mode="full")
+    assert np.max(np.abs(bloch_selfenergy(h, **kw)[0] - g)) < 1e-10
+    assert np.max(np.abs(h.get_gf(**kw) - g)) < 1e-10
     # the same mesh, with the chains along a2 summed in closed form
     c = h.get_gf(energy=0.2, delta=0.1, nk=[30, 1], mode="renormalization")
     d = h.get_gf(energy=0.2, delta=0.1, nk=[30, 400], mode="full")

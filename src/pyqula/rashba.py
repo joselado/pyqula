@@ -2,7 +2,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from .rotate_spin import sx,sy,sz
 from . import neighbor
-from .check import require_real_strength
+from .check import require_real_strength,require_bonds
 
 # dense 2x2 Pauli matrices, converted once at import time: rashba_matrix
 # below needs one 2x2 spin block per bond (potentially hundreds of
@@ -29,6 +29,7 @@ def add_rashba(self,c):
     from .specialhopping import cells_within
     if isnumber(c) and c==0.0: return
     c = require_real_strength(self,c,"the Rashba coupling")
+    require_bonds(self.geometry,"the Rashba coupling")
     if not self.has_spin: self.turn_spinful() # spinful Hamiltonian
     g = self.geometry
     r = np.array(g.r) # positions

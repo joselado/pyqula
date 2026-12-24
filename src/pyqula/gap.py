@@ -3,6 +3,7 @@ from scipy.sparse import csc_matrix
 from . import algebra
 from .algebratk import krylov
 from .check import require_hermitian
+from .kpointstk.kmesh import mesh_valleys
 
 nstates = 4 # states nearest to a shift, for the edges of a sparse h
 # up to this dimension H(k) is diagonalized dense also for a sparse h, where
@@ -57,28 +58,15 @@ def optimize_energy(h,robust=True,mode="full",**kwargs):
       does not depend on the state of the random number generator."""
       from scipy.optimize import differential_evolution
       from scipy.optimize import minimize
-      from itertools import product
       ib = int(np.argmin(vals)) # best point of the grid
       if h.dimensionality==0: return vals[ib]
       best = vals[ib]
       dim = h.dimensionality
-      # the energies around every point of the grid, one row per point
-      grid_vals = np.reshape(vals,(ng,)*dim)
-      near = np.stack([np.roll(grid_vals,d,axis=tuple(range(dim))).ravel()
-              for d in product((0,1,-1),repeat=dim)],axis=1)
-      starts = np.flatnonzero(vals<=np.min(near,axis=1))
-      # one start for the points with the same energies around them: the valleys
-      # related by a symmetry, or a direction in which the band is flat. The
-      # energy of the point alone is not enough, K and K' can share it while
-      # their valleys differ
-      scale = max(np.max(np.abs(vals)),1e-300)
-      _,one = np.unique(np.round(np.sort(near[starts])/scale,9),axis=0,
-              return_index=True)
       simplex = np.vstack([np.zeros(dim),np.eye(dim)])/(2.*ng)
       local = dict() if robust else dict(kwargs)
       options = dict(local.pop("options",{}))
       local = {"method":"Nelder-Mead","tol":1e-11,**local}
-      for i in starts[one]:
+      for i in mesh_valleys(vals,ng,dim):
           res = minimize(f,ks[i],options={"initial_simplex":ks[i]+simplex,
                   **options},**local)
           best = min(best,res.fun)

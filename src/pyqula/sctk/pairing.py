@@ -193,6 +193,7 @@ def pairing_generator(self,delta=0.0,mode="swave",d=[0.,0.,1.],
         rcut = _pairing_range(kwargs)
         matrixf = _registered_pairing(weights,delta)
         matrixf.rcut = rcut # read by add_pairing, to skip the distant pairs
+        matrixf.window = _pairing_window(mode,kwargs) # read by add_pairing
         return matrixf
     matrixf = lambda r1,r2: deltaf((r1+r2)/2.)*weightf(r1,r2)
     matrixf.rcut = rcut # read by add_pairing, to skip the distant pairs
@@ -231,6 +232,23 @@ def _pairing_range(kw):
     longer reach fails there instead of losing its distant pairs."""
     return np.sqrt(max(1.0,kw.get("dist2",1.0))+1e-2)
 
+
+def _pairing_window(mode,kw):
+    """The range of squared distances that the weights of a registered mode
+    take as their bond, None for an onsite pairing, which is also the shell
+    at distance zero"""
+    if mode in ("swaveA","swaveB","swavesublattice"): return None
+    if mode in ("px","snn","C3nn"): return _FIRST
+    if mode=="swave" and kw.get("nn",0)==0 and "dist2" not in kw: return None
+    dist2 = kw.get("dist2",1.0)
+    if abs(dist2)<_SHELL_TOL: return None # each site with itself
+    return (dist2-_SHELL_TOL,dist2+_SHELL_TOL)
+
+
+# squared distances of the bonds of px, snn and C3nn, and the tolerance on
+# the squared distance of a shell in the singlets and triplets
+_FIRST = (0.99,1.001)
+_SHELL_TOL = 1e-4
 
 _TOL = 1e-6 # a shell sitting exactly at rcut is kept whole
 
@@ -449,7 +467,7 @@ def snn_weights(R1,R2):
     """The first-neighbor s-wave, the identity on the bonds of length 1"""
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
-    out[(0.99<dr2) & (dr2<1.001)] = iden
+    out[(_FIRST[0]<dr2) & (dr2<_FIRST[1])] = iden
     return out
 
 
@@ -472,7 +490,7 @@ def C3nn_weights(R1,R2,dv):
     bond"""
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
-    on = (0.99<dr2) & (dr2<1.001) # first neighbor
+    on = (_FIRST[0]<dr2) & (dr2<_FIRST[1]) # first neighbor
     out[on] = _angular_factor(dr[on],1)[:,None,None]*dv.at(R1[on],R2[on])
     return out
 
@@ -506,7 +524,7 @@ def px_weights(R1,R2,dv):
     the spin matrix of the d-vector dv (a _DVector)"""
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
-    on = (0.99<dr2) & (dr2<1.001)
+    on = (_FIRST[0]<dr2) & (dr2<_FIRST[1])
     out[on] = dr[on,0][:,None,None]*dv.at(R1[on],R2[on])
     return out
 
@@ -520,7 +538,7 @@ def triplet_weights(R1,R2,dv,L=1,dist2=1.0):
                 "momentum L")
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
-    on = np.abs(dr2-dist2)<1e-4
+    on = np.abs(dr2-dist2)<_SHELL_TOL
     out[on] = _angular_factor(dr[on],L)[:,None,None]*dv.at(R1[on],R2[on])
     return out
 
@@ -541,6 +559,6 @@ def singlet_weights(R1,R2,L=2,phi0=0.,dist2=1.0):
                 "momentum L")
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
-    on = np.abs(dr2-dist2)<1e-4
+    on = np.abs(dr2-dist2)<_SHELL_TOL
     out[on] = _angular_factor(dr[on],L,phi0=phi0)[:,None,None]*iden
     return out

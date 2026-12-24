@@ -541,7 +541,7 @@ $N_{xy}$ is the number of zero modes at each corner of the open flake. They
 all sit on one sublattice: on A at the corner $(0,0)$ and at the opposite
 one when $N_{xy}>0$, on B when $N_{xy}<0$, and on the other sublattice at
 the two other corners. In STM they give a peak at zero bias at the corners
-of a flake. The quadrupole moment $q_{xy}$ of the nested Wilson loop adds
+of a flake. The quadrupole moment $q_{xy}$ of decoupled copies adds
 up modulo one, so two copies of a quadrupole insulator give $q_{xy}=0$,
 while they give $N_{xy}=2$ and two zero modes per corner.
 

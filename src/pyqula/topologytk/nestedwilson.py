@@ -242,8 +242,24 @@ def quadrupole_moment(h,nk=40,nocc=None,tol=1e-4):
     polarizations are 1/2 and 0 otherwise. It is quantized only when the
     two mirrors are symmetries, and is returned in [-1/4,3/4) so that
     neither 0 nor 1/2 sits at an edge; the result is in the lattice gauge,
-    as in that paper. Raises if either Wannier gap is below tol."""
+    as in that paper. Raises if either Wannier gap is below tol.
+
+    The formula is for two occupied bands, one Wannier band per sector. With
+    more bands every sector polarization is a sum over its bands, and the
+    product of two sums has cross terms between different electrons, so any
+    other number of occupied bands raises. The moment itself is additive
+    modulo 1 over decoupled blocks, and with a chiral symmetry
+    h.get_multipole_chiral_number works for any number of bands"""
     (s,d) = _occupied_grid(h,nk,nocc,"lattice")
+    if s.shape[3]!=2:
+        raise ValueError("the quadrupole moment from the nested Wilson loop "
+          +"needs two occupied bands, one Wannier band in each sector, and "
+          +"this Hamiltonian has "+str(s.shape[3])+". If it splits into "
+          +"decoupled blocks with two occupied bands each, such as the two "
+          +"spins, add the moments of the blocks modulo 1; if it has a "
+          +"chiral symmetry, use h.get_supercell(cells)."
+          +"get_multipole_chiral_number(cells=cells,chiral=S), with S the "
+          +"chiral operator of the supercell")
     p = {}
     for loop in (0,1):
         for sector in ("+","-"):

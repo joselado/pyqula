@@ -72,7 +72,7 @@ def zero_broadening(conductances,HT=None,energies=[0.0],delta=None,**kwargs):
     junction, until the conductance does not change. An explicit delta is
     used as it is."""
     if delta is not None: kwargs["delta"] = delta
-    from .builder import _is_superconducting_lead
+    from .didv import _is_superconducting_lead
     if (delta is not None or not getattr(HT,"integrated_lead",False)
             or not _is_superconducting_lead(HT,"right")):
         return conductances(HT=HT,energies=energies,**kwargs)
@@ -250,6 +250,19 @@ def _finite_temperature_kappa(HT,temp,**kwargs):
     return out[0] if single else out
 
 
+def normal_tip_is_frozen(lp):
+    """Whether the tip of the normal branch of the kappa of the LocalProbe
+    lp is frozen at zero energy. The two branches have to be the same
+    junction, and the scattering matrix takes a superconducting tip at the
+    energy itself (LocalProbe.with_scattering_tip), so the normal branch
+    does too, although its tip has no pairing. Between two superconductors
+    the superconducting branch is the Keldysh current, which has no
+    scattering matrix to match, and the tip stays as it is in lp."""
+    from .didv import _both_leads_superconducting
+    if _both_leads_superconducting(lp): return lp.frozen_lead
+    return lp.with_scattering_tip().frozen_lead
+
+
 def generate_HT(ht,SC=True,**kwargs):
     """The superconducting (SC=True) or the normal (SC=False) branch of
     the kappa of `ht`, an object of the same kind.
@@ -290,6 +303,7 @@ def generate_HT(ht,SC=True,**kwargs):
         out.H = f(out.H)
         out.lead = f(out.lead)
         out.normalize_lead() # f leaves the lead multicell, without inter
+        if not SC: out.frozen_lead = normal_tip_is_frozen(ht)
         return out
     elif type(ht)==DualLocalProbe: # Dual Localprobe object
         if SC: return ht.SC_LP

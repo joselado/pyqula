@@ -131,6 +131,8 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     # now do the Fisher Lee trick
     if delta is not None and delta!=ht.delta: # explicit, different delta
         ht = ht.with_delta(delta) # rebind it, see the docstring above
+    if hasattr(ht,"with_scattering_tip"): # a LocalProbe
+        ht = ht.with_scattering_tip() # a superconducting tip is not frozen
     delta = ht.delta # the heterostructure's own delta
     delta_lead = delta # delta for the leads and the unitarity check
     # small delta is critical! But a lead whose selfenergy is an integral

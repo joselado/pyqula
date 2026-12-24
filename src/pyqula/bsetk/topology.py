@@ -148,22 +148,15 @@ these fluxes, with the orbitals at the origin of the cell, do not when no
 site has a rotation axis.
 
 An unstable reference. When the interaction binds an exciton below zero
-energy, the resonant block A has a negative eigenvalue, and the positive
-branch of the full BSE holds its mirror, a mode with X = 0 and a negative
-norm. Measured on the zero model of the exciton tests with the flat level
-at -1: an exciton at -0.715 in A, and the mirror at +0.715 as the third
-mode of the positive branch. The modes counted from the lowest are then
-not the excitations of the reference, so a negative energy or a
-nonpositive norm on the excitation branch raises instead of returning an
-integer. So does a complex energy anywhere on the branch, and a positive
-branch of the full BSE whose number of modes is not the number of pairs.
-The norm of a mode of complex energy vanishes, so its sign is roundoff,
-and BSE.solve keeps or drops a purely imaginary pair by the roundoff of
-its real part. Measured on a honeycomb Neel state converged at U=4 with
-the kernel of U=4.5 (nk=6, Q=0): the unstable magnon has the energy
-0.84i and the norm +1.5e-15, the full BSE returns 142 modes for 144
-pairs, and before these two checks a mode above it came back from both
-with no error.
+energy, the resonant block A has a negative eigenvalue, and the full BSE
+has the same exciton, at a negative energy and with a positive norm, on
+its excitation branch. The modes counted from the lowest are then not the
+excitations of the reference, so a negative energy or a nonpositive norm
+on the excitation branch raises instead of returning an integer. So does a
+complex energy anywhere on the branch, whose norm vanishes, so that its
+sign is roundoff. Measured on a honeycomb Neel state converged at U=4 with
+the kernel of U=4.5 (nk=6, Q=0): the unstable magnon has the energy 0.84i
+and the norm +1.5e-15.
 
 The Goldstone point. With a de-excitation half and no net moment (an
 antiferromagnet with spin rotation symmetry) the zero mode at Q=0 is
@@ -291,12 +284,12 @@ def _group(es, bands, what, norms=None):
             "modes"%(bands, bands[-1], what, len(es)))
     eg = es[bands]
     scale = max(1., float(np.max(np.abs(es.real))))
-    # Three signs that the reference is not a stable state: a complex
-    # energy, a negative energy, and a mode of the positive branch with a
-    # negative norm (the mirror of a negative energy). Each is looked for
-    # on the whole excitation branch and not only in the group, since the
-    # modes counted from the lowest are then not the excitations they are
-    # taken for. The complex energies go first: their norm vanishes, so
+    # Three signs that the reference is not a stable state, or that the
+    # mode is at zero energy: a complex energy, a negative energy, and a
+    # mode of the excitation branch without a positive norm. Each is looked
+    # for on the whole excitation branch and not only in the group, since
+    # the modes counted from the lowest are then not the excitations they
+    # are taken for. The complex energies go first: their norm vanishes, so
     # its sign is roundoff and cannot be tested
     imag = float(np.max(np.abs(es.imag)))
     if imag > 1e-6*scale:
@@ -311,13 +304,14 @@ def _group(es, bands, what, norms=None):
             "it and the modes counted from the lowest are not its "
             "excitations; the Chern number of a group needs a stable "
             "reference"%(what, float(np.min(es.real))))
-    if norms is not None and np.min(norms) <= 0.:
-        raise ValueError("the %s has a mode of negative norm X^dag X - "
-            "Y^dag Y on its excitation branch (lowest norm %g), the mirror "
-            "of an excitation of negative energy, so the mean-field "
-            "reference is unstable against it and the modes counted from "
-            "the lowest are not its excitations; the Chern number of a "
-            "group needs a stable reference"%(what, float(np.min(norms))))
+    if norms is not None and np.min(norms) <= 1e-12: # null to roundoff
+        raise ValueError("the %s has a mode without a positive norm "
+            "X^dag X - Y^dag Y on its excitation branch (lowest norm %g), so "
+            "the modes counted from the lowest are not its excitations: the "
+            "mean-field reference is unstable against it, or Q hits the "
+            "Goldstone mode of a magnet with no net moment, whose "
+            "eigenvector is not defined; a shift of the mesh keeps Q=0 out "
+            "of it"%(what, float(np.min(norms))))
     er = es.real
     below = er[bands[0]] - er[bands[0]-1] if bands[0] > 0 else np.inf
     above = er[bands[-1]+1] - er[bands[-1]] if bands[-1]+1 < len(er) \
@@ -337,18 +331,6 @@ def _exciton_modes(h, Q, bands, kwargs):
             "needs"%(solver,))
     b = BSE(h, Q=Q, **kwargs)
     es = np.array(b.energies, dtype=np.complex128)
-    if not b.tda and len(es) != b.pairs.npair:
-        # BSE.solve keeps the eigenvalues of positive real part, one per
-        # pair for a stable reference; a purely imaginary pair is dropped
-        # or kept by the roundoff of its real part, and when it is dropped
-        # nothing else tells that the lowest mode kept is not the lowest
-        # excitation
-        raise ValueError("the positive branch of the BSE has %d modes for "
-            "%d electron-hole pairs, so some excitation has an imaginary "
-            "energy: the mean-field reference is unstable against it, and "
-            "the modes counted from the lowest are not its excitations; "
-            "the Chern number of a group needs a stable reference"%(
-            len(es), b.pairs.npair))
     order = np.argsort(es.real, kind="stable") # already sorted, kept explicit
     es = es[order]
     norms = None
@@ -366,8 +348,9 @@ def _magnon_excitations(p):
     """Energies and eigenvectors (rows) of the excitation branch of a
     MagnonProblem p, sorted by energy, the branch magnon_energies keeps:
     the Hermitian resonant block when there is no de-excitation half, and
-    otherwise the n1 modes of largest Casida norm X^dag X - Y^dag Y"""
-    from .solve import solve_pseudo_hermitian
+    otherwise the n1 modes of solve.excitation_modes, with their Casida
+    norm X^dag X - Y^dag Y"""
+    from .solve import excitation_modes, solve_pseudo_hermitian
     from .spinflip import _solve_resonant
     if p.n2 == 0:
         es, ws = _solve_resonant(p.M)
@@ -377,7 +360,7 @@ def _magnon_excitations(p):
         ws = ws/np.linalg.norm(ws, axis=1)[:, None]
         norm = (np.sum(np.abs(ws[:, 0:p.n1])**2, axis=1)
                 - np.sum(np.abs(ws[:, p.n1:])**2, axis=1))
-        keep = np.argsort(-norm)[0:p.n1] # the excitation branch
+        keep = excitation_modes(es, norm, p.n1)
         es, ws, norm = es[keep], ws[keep], norm[keep]
     order = np.argsort(es.real, kind="stable")
     if norm is not None: norm = norm[order]

@@ -236,6 +236,27 @@ def test_trial_vectors_are_shared_between_the_split_clusters():
     assert _max_band_diff(h, h1, [0, 1], kmesh(1, nk=10), dim=1) < 1e-5
 
 
+def test_trial_vectors_are_shared_in_electron_hole_pairs():
+    """A superconducting chain of three sites where the first and the last
+    one are equal by inversion, so that their orbitals have the same weight in
+    every cluster of bands. The trial vectors are pairs of electron-hole
+    partners in a mixed order. A cluster that takes the partners of two
+    different pairs has no electron-hole symmetric Wannier functions, so each
+    pair has to go whole into one cluster. Then the recombined Hamiltonian is
+    electron-hole symmetric and has the exact energies at the mesh points."""
+    h = geometry.chain(3).get_hamiltonian()
+    h.add_exchange([0.2, 0.1, 1.2])
+    h.add_onsite([-0.7, 2.0, -0.7])
+    h.add_swave(0.3)
+    trial_vectors = np.eye(12)[:, [2, 9, 3, 8, 11, 0, 10, 1]]
+    h1 = h.get_wannier_hamiltonian(bands=[2, 9], nk=6, cutoff=0.0, num_iter=0,
+                                   trial_vectors=trial_vectors,
+                                   auto_split_clusters=True, cluster_rel_tol=0.03)
+    assert len(h1.wannier_clusters) > 1, "the split was not used"
+    assert _max_band_diff(h, h1, list(range(2, 10)), kmesh(1, nk=6), dim=1) < 1e-10
+    assert _electron_hole_violation(h1) < 1e-10
+
+
 def _wrap_finite_as_fake_1d(h0, boxsize=1000.0):
     """The standard "Gamma-point-only Wannier functions of a finite
     system" trick: wrap a dimensionality=0 (molecular/island) Hamiltonian
@@ -402,3 +423,30 @@ def test_the_error_between_the_mesh_points_is_the_largest_one():
     error = _max_band_diff(h, hw, [0], ks, 2)
     assert error > 0.01
     assert abs(hw.wannier_interpolation_error - error) < 1e-8
+
+
+def test_a_mesh_whose_spread_has_no_minimum_is_refused():
+    """With 1, 30 and 2 k-points along the directions of diamond, or 2, 10 and
+    10, the finite differences have negative weights and the minimization
+    would end at a negative spread. The small negative weight of a uniform mesh
+    in a triclinic cell does no harm: the bands converge with the mesh"""
+    h = geometry.diamond_lattice_minimal().get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(1.)
+    for nk in ([1,30,2],[2,10,10]):
+        with pytest.raises(ValueError,match="no minimum"):
+            h.get_wannier_hamiltonian(bands=[0,0],nk=nk)
+    g = geometry.diamond_lattice_minimal()
+    a = np.array([[1.133,0.14,-0.121],[0.18,1.095,-0.182],[-0.238,0.207,1.321]])
+    g.a1,g.a2,g.a3 = a
+    g.r = np.array([[0.,0.,0.],[.45,.5,.55]])@a
+    g.r2xyz()
+    def tij(r1,r2):
+        d = np.linalg.norm(r1-r2)
+        return -np.exp(-3*(d-.8)) if 1e-3<d<1.6 else 0.
+    h = g.get_hamiltonian(has_spin=False,tij=tij)
+    h.add_sublattice_imbalance(2.)
+    ks = np.random.RandomState(1).random((60,3))
+    wannier = [h.get_wannier_hamiltonian(bands=[0,0],nk=nk) for nk in (4,6)]
+    errors = [_max_band_diff(h,hw,[0],ks,3) for hw in wannier]
+    assert min(hw.wannier_spread_total for hw in wannier) > 0.05
+    assert errors[1] < 0.02 < errors[0] < 0.1

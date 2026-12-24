@@ -244,23 +244,38 @@ class KondoLatticeHamiltonian(Hamiltonian):
         fuse_localized_orbitals(self, hc, "KondoLatticeHamiltonian")
 
     def get_supercell(self, nsuper, **kwargs):
-        """The supercell, as Hamiltonian.get_supercell, only when it is the
-        unit cell: see require_unit_cell"""
-        return require_unit_cell(super().get_supercell(nsuper, **kwargs), self,
-                "KondoLatticeHamiltonian")
+        """The supercell, as Hamiltonian.get_supercell, with a localized site
+        on top of every conduction site that has one in the unit cell. It
+        is a lattice of the same model, whose mean field is then run in
+        the larger cell. A converged mean field is refused: see
+        supercell_of_lattice"""
+        hs = super().get_supercell(nsuper, **kwargs)
+        return supercell_of_lattice(hs, self, "KondoLatticeHamiltonian")
+
+    def set_finite_system(self, n=1, periodic=False):
+        """The finite system of n repetitions of the unit cell, as
+        Hamiltonian.set_finite_system. With periodic=True, before the mean
+        field, the coupling has to be onsite: see closed_cluster"""
+        hs = super().set_finite_system(n=n, periodic=periodic)
+        return closed_cluster(hs, self, periodic)
 
     def remove_sites(self, store):
         """Keep only the sites where store is 1 (or True), as
-        Hamiltonian.remove_sites, the conduction sites first and then the
-        localized ones. A moment can be removed alone, which leaves its
-        conduction site without a Kondo coupling, but not the conduction
-        site of a moment that stays, and only before the mean field: see
+        Hamiltonian.remove_sites, in the order of h.geometry: in the cell the
+        class builds, the conduction sites first and then the localized
+        ones, and in a supercell of n repetitions the same in every unit
+        cell. A moment can be removed alone, which leaves its conduction
+        site without a Kondo coupling, but not the conduction site of a
+        moment that stays, and only before the mean field: see
         pairs_after_removal"""
         pairs = pairs_after_removal(self, store, "KondoLatticeHamiltonian")
         super().remove_sites(store)
         self._kondo_pairs = pairs
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
+        if callable(kwargs.get("J")) or kwargs.get("form_factor") is not None:
+            require_onsite_coupling(self, "a function J(rc, rm) or a form "
+                    "factor")
         scf = kondo_lattice_mean_field(self, self._kondo_pairs, **kwargs)
         if scf.converged:
             scf.hamiltonian.local_occupation = scf.local_occupation
@@ -335,28 +350,121 @@ class KondoLatticeHamiltonian(Hamiltonian):
         return kernelchern.moment_rpa_chern(self, window, **kwargs)
 
 
-def require_unit_cell(hs, h, name):
-    """Return hs, the supercell of the lattice h of the class name, when it
-    is the cell of h: the same lattice vectors and the same sites in the
-    same order, up to a common shift. Refuse it otherwise. The pairs of
-    conduction and localized sites, and the fields of a converged mean
-    field, are those of the cell the class was built on. In a larger cell
-    only its first moments would hybridize and respond, and in a cell with
-    the sites in another order a pair would join the wrong sites"""
-    g, gs = h.geometry, hs.geometry
-    if gs.r.shape == g.r.shape:
-        dr = gs.r - g.r # the shift of every site
-        a = [[gi.a1, gi.a2, gi.a3][:gi.dimensionality] for gi in (g, gs)]
-        if np.allclose(dr, dr[0], rtol=0., atol=1e-6) and \
-                np.allclose(a[0], a[1], rtol=0., atol=1e-6): return hs
-    raise NotImplementedError("the supercell of a "+name+" is not "
-            "implemented: its pairs of conduction and localized sites are "
-            "those of the cell it was built on, with its lattice vectors "
-            "and the order of its sites. Take the supercell of the "
-            "conduction electrons, "+name+"(hc.get_supercell(n)), or their "
-            "ribbon or film, and run the mean field on it. The ribbon and "
-            "the film of a converged mean field are implemented, with the "
-            "fields of the bulk")
+def supercell_of_lattice(hs, h, name):
+    """Return hs, the supercell of the lattice h of the class name, with
+    the pairs of conduction and localized sites of h repeated in it, one
+    pair per moment, in the order of the localized sites of hs. The
+    conduction site of a moment is the copy in the same unit cell.
+
+    A converged mean field is refused in any cell but its own, with the
+    same lattice vectors and the same sites in the same order up to a
+    common shift, since its bonds and its fields are those of that cell"""
+    if _same_cell(hs.geometry, h.geometry): return hs
+    if hasattr(h, "constraint_lambda"):
+        raise NotImplementedError("the supercell of the converged mean "
+                "field of a "+name+" is not implemented: its bonds and its "
+                "fields are those of the cell it was converged on. Take the "
+                "supercell of the "+name+" before "
+                "get_mean_field_hamiltonian and run the mean field on it. "
+                "The ribbon and the film of a converged mean field are "
+                "implemented, with the fields of the bulk")
+    from .unfolding import get_supercell_map
+    M, R, primal = get_supercell_map(hs.geometry, h.geometry)
+    D, r = split_cells(M, R)
+    site = {(int(p), *ri): i for i, (p, ri) in enumerate(zip(primal,
+            r.tolist()))}
+    conduction = {fi: ci for (ci, fi) in h._kondo_pairs}
+    pairs = [(site[(conduction[int(p)], *r[i].tolist())], i)
+            for i, p in enumerate(primal) if int(p) in conduction]
+    shift = np.zeros_like(D)
+    for (ci, fi) in pairs: shift[fi] = D[ci] - D[fi]
+    if np.any(shift): shift_sites(hs, shift, M, R)
+    hs._kondo_pairs = pairs
+    return hs
+
+
+def split_cells(M, R):
+    """The unit cell R of every site, one per row, written as R = r + D M,
+    with D a cell of the supercell of matrix M and r one of the unit cells
+    inside it. Returns D and r"""
+    D = np.floor(R@np.linalg.inv(M) + 1e-6).astype(int)
+    return D, R - D@M
+
+
+def _same_cell(gs, g):
+    """True when gs has the lattice vectors of g and the same sites in the
+    same order, up to a common shift"""
+    if gs.r.shape != g.r.shape: return False
+    dr = gs.r - g.r # the shift of every site
+    a = [[gi.a1, gi.a2, gi.a3][:gi.dimensionality] for gi in (g, gs)]
+    return np.allclose(dr, dr[0], rtol=0., atol=1e-6) and \
+            np.allclose(a[0], a[1], rtol=0., atol=1e-6)
+
+
+def shift_sites(hs, shift, M, R):
+    """Move, in place, every site i of the supercell hs by the lattice
+    vector shift[i] of hs, which is the same crystal with another choice of
+    the sites of its cell. The hoppings, the interaction of a mean field and
+    the records of the unit cells follow the sites. M and R are the matrix
+    of the supercell and the unit cell of every site.
+
+    A general supercell matrix takes the sites inside a box, and the
+    localized sites are drawn above their conduction sites, so when the
+    cell is periodic along z the two sites of a pair can come from
+    different cells of the supercell"""
+    from scipy.sparse import coo_matrix, csc_matrix
+    from .htk.supercell import keep_format, map_interaction
+    from .multihopping import MultiHopping
+    g = hs.geometry
+    g.r = g.r + shift@np.array([g.a1, g.a2, g.a3])
+    g.r2xyz()
+    g.center()
+    g.get_fractional()
+    g.supercell_replica = R + shift@M
+    if g.supercell_ancestor_records is not None:
+        g.supercell_ancestor_records = [(Ma, na + shift@Ma, pa)
+                for (Ma, na, pa) in g.supercell_ancestor_records]
+    def moved(blocks, sparse):
+        """The {cell: matrix} dictionary with the sites moved"""
+        out = {}
+        for d, m in blocks.items():
+            m = coo_matrix(m)
+            no = m.shape[0]//len(g.r) # orbitals per site
+            # the site i of the cell 0 and the site j of the cell d
+            dn = np.array(d) + shift[m.row//no] - shift[m.col//no]
+            out.setdefault((0, 0, 0), csc_matrix(m.shape, dtype=m.dtype))
+            for key in np.unique(dn, axis=0):
+                s = np.all(dn == key, axis=1)
+                block = csc_matrix((m.data[s], (m.row[s], m.col[s])),
+                        shape=m.shape)
+                key = tuple(int(x) for x in key)
+                out[key] = out[key] + block if key in out else block
+        return out if sparse else {d: m.todense() for d, m in out.items()}
+    hs.set_multihopping(MultiHopping(moved(hs.get_dict(), hs.is_sparse)))
+    map_interaction(hs, lambda v: keep_format(v, moved))
+
+
+def closed_cluster(hs, h, periodic):
+    """Return hs, the finite system of the lattice h, marked as closed on
+    itself when periodic is True. The hoppings of a closed cluster are
+    folded onto its one cell, while a coupling given as a function of two
+    positions sees an open cluster, so the mean field refuses it: see
+    require_onsite_coupling"""
+    if periodic and h.dimensionality > 0: hs._closed = True
+    return hs
+
+
+def require_onsite_coupling(h, what):
+    """Refuse the coupling what, which joins different sites, in a cluster
+    that closes on itself, where its bonds across the boundary would be
+    missing"""
+    if getattr(h, "_closed", False):
+        raise NotImplementedError(what+" joins different sites, and in a "
+                "cluster closed with set_finite_system(periodic=True) its "
+                "bonds across the boundary are not implemented. Run the mean "
+                "field on the supercell of n repetitions, "
+                "h.get_supercell(n), with nk=1, which is the same cluster, "
+                "or on the unit cell with nk=n")
 
 
 def bands_of_mean_field(h):

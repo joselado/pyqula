@@ -8,8 +8,8 @@ from . import neighbor
 from . import keywords
 from scipy.sparse import csr_matrix,csc_matrix,coo_matrix
 
+from . import gpu # before jax, see pyqula/gpu.py
 import jax
-from . import gpu
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 zero = np.array(np.zeros((3,3)))  # real matrix

@@ -194,7 +194,8 @@ def check_moments(mus,norm2,c,s,kpm_prec="double"):
     """Refuse if a diagonal moment <d|T_n(A')|d>, mus of shape (n,ncol),
     exceeds its bound |d|^2 = norm2, which only happens if the spectrum is
     not inside [c - s, c + s]"""
-    ok = norm2>0.
+    ok = norm2>0. # the moments of a zero vector are zero
+    if not np.any(ok): return
     if scaleguard.moments_within_bound(mus[:,ok]/norm2[ok][None,:],
             kpm_prec=kpm_prec): return
     raise ValueError("the Chebyshev expansion of the BSE matrix "

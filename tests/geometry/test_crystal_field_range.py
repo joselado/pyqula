@@ -34,3 +34,21 @@ def test_equivalent_sites_have_no_crystal_field():
     assert np.max(np.abs(onsite)) < 1e-10
     f = bulkedge_function(g, vbulk=0., vedge=1.)
     assert np.max(np.abs([f(r) for r in g.r])) < 1e-10
+
+
+def test_a_crystal_field_with_loss_is_linear_in_its_strength():
+    """The profile over the sites comes from the geometry, so the onsite
+    energies are the strength times those of the unit strength, also for a
+    negative and for a complex one. A Hermitian Hamiltonian refuses the
+    complex one, since its solver drops the imaginary part"""
+    g = geometry.honeycomb_zigzag_ribbon(3)
+    def onsite(v):
+        h = g.get_hamiltonian(has_spin=False, non_hermitian=True)
+        h.add_crystal_field(v)
+        return h.get_dense().intra.diagonal()
+    unit = onsite(1.)
+    assert np.max(np.abs(unit)) > 0.1
+    for v in (-0.2, 0.3j, 0.3 + 0.2j):
+        assert np.max(np.abs(onsite(v) - v*unit)) < 1e-10
+    with pytest.raises(ValueError, match="non_hermitian=True"):
+        g.get_hamiltonian(has_spin=False).add_crystal_field(0.3 + 0.2j)

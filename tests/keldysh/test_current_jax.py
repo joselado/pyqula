@@ -5,7 +5,9 @@ jax = pytest.importorskip("jax")
 from pyqula import geometry
 from pyqula import heterostructures
 from pyqula.transporttk.localprobe import LocalProbe
-from pyqula.keldyshtk.current import dc_current, _prepare_bias_target, build_selfenergy_aaa
+from pyqula.keldyshtk import current_jax
+from pyqula.keldyshtk.current import (dc_current, current_integrand,
+    _charge_operator, _prepare_bias_target, build_selfenergy_aaa)
 from pyqula.keldyshtk.current_jax import JaxKeldyshCurrent
 
 
@@ -94,3 +96,18 @@ def test_current_matches_direct_method_on_sc_probe_localprobe(sc_probe_jkc):
     ref = dc_current(lp, 0.25, nmax=8, nmax_max=8, delta=lp.delta)
     got = sc_probe_jkc.current(0.25)
     assert abs(got-ref) < 1e-2*max(abs(ref), 1e-8)
+
+
+def test_integrand_of_a_grounded_normal_tip():
+    """A normal tip is grounded with its last cell, in this module as in
+    the direct method: both give the same integrand at a quasienergy far
+    from zero"""
+    h = geometry.chain().get_hamiltonian(); h.shift_fermi(1.); h.add_swave(0.1)
+    lead = geometry.chain().get_hamiltonian(); lead.setup_nambu_spinor()
+    lp = _prepare_bias_target(LocalProbe(h, lead=lead, delta=1e-3, T=0.3))
+    fit = build_selfenergy_aaa(lp, 0.3, 2)
+    packed = {i: current_jax._pack_selfenergy_aaa(s) for i, s in fit.items()}
+    got = current_jax._current_integrand(
+        current_jax._build_static_system(lp, 2), packed, 0.3, 0.2, 1e-3)
+    ref = current_integrand(lp, 0.3, 0.2, 2, _charge_operator(lp), delta=1e-3)
+    assert abs(float(got)-ref) < 2e-2*abs(ref) # the error of the fit

@@ -72,3 +72,31 @@ def gpu_backend(enabled=True):
         yield
     finally:
         gpu.set_gpu(old)
+
+
+def with_semiconductor(h, gap, t, shift=0.):
+    """The spinful honeycomb Hamiltonian h, shifted in energy, next to a
+    decoupled layer of the same dimension: a semiconductor with its direct
+    gap at Gamma, and bands of bandwidth 9*t with opposite sign"""
+    from pyqula.algebra import todense
+    from pyqula.multihopping import MultiHopping
+    h1 = h.get_multicell()
+    d = h1.get_hopping_dict()
+    s = np.diag([1., 1., -1., -1.])
+    layer = {(0, 0, 0): (gap/2. + 6.*t)*s}
+    for (i, j) in [(1, 0), (0, 1), (1, 1)]: # the six second neighbors
+        layer[(i, j, 0)] = layer[(-i, -j, 0)] = -t*s
+    out = dict()
+    for key in set(d) | set(layer):
+        m = np.zeros((8, 8), dtype=np.complex128)
+        if key in d: m[0:4, 0:4] = todense(d[key])
+        if key in layer: m[4:8, 4:8] = layer[key]
+        out[key] = m
+    out[(0, 0, 0)][0:4, 0:4] += shift*np.identity(4)
+    g = h.geometry.copy()
+    g.r = np.concatenate([g.r, g.r + np.array([0., 0., 3.])])
+    g.r2xyz()
+    g.has_sublattice = False
+    hs = g.get_hamiltonian(tij=[0.]).get_multicell()
+    hs.set_multihopping(MultiHopping(out))
+    return hs

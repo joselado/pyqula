@@ -2,7 +2,7 @@
 energy, in every mode, and fermi_surface_generator, which now goes through
 the same code, gives the same weights as h.get_fermi_surface on the same
 mesh. Also the small fixes that came with the merge: nk as a pair,
-DOS.OUT of multi_fermi_surface inside its folder, its default mesh, and a
+the default mesh of multi_fermi_surface, and a
 clear error for a non-Hermitian Hamiltonian in a diagonalization mode."""
 
 

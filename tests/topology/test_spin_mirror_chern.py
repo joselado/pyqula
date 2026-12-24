@@ -12,8 +12,10 @@ copies in a bilayer."""
 import numpy as np
 import pytest
 
+from testutils import with_semiconductor
 from pyqula import geometry
 from pyqula import topology
+from pyqula.topologytk.topologicalsector import operator_gap
 
 
 def _kane_mele(rashba=0., mass=0., exchange=0.):
@@ -72,6 +74,17 @@ def test_split_invariants_refuse_a_metal_between_the_mesh_points(
             h.get_spin_chern(nk=nk)
 
 
+def test_a_metal_is_refused_next_to_a_wider_valley(tmp_path, monkeypatch):
+    """The valence band of a semiconductor layer has its top at -0.02 at
+    Gamma, in a wide valley, and the one of the Kane-Mele layer reaches
+    +0.01 at K, in a narrow one that no point of the mesh of 40 sees above
+    zero. It is a metal, and its Chern numbers are not defined"""
+    monkeypatch.chdir(tmp_path)
+    h = with_semiconductor(_kane_mele(mass=0.4), 0.04, 0.02, shift=0.06)
+    with pytest.raises(ValueError, match="between the points of the"):
+        h.get_spin_chern(nk=40)
+
+
 @pytest.mark.parametrize("rashba,exchange,nk", [
     (0.5, 0.6, 20),  # one eigenvalue changes sign over the mesh
     (0.3, 0.1, 10),  # it changes sign between the points of the mesh
@@ -98,3 +111,19 @@ def test_spin_chern_refuses_a_spin_gap_that_closes(rashba, exchange, nk):
     assert npos == {0, 1}
     with pytest.raises(ValueError, match="cannot be split"):
         h.get_spin_chern(nk=nk, write=False)
+
+
+def test_spin_gap_of_an_island():
+    """The gap of P s_z P in a finite system, whose only k-point is Gamma,
+    against the diagonalization of P s_z P in the occupied states"""
+    h = geometry.honeycomb_lattice().get_supercell(2).get_hamiltonian()
+    h = h.set_finite_system(n=1)
+    h.add_sublattice_imbalance(0.5)
+    h.add_rashba(0.5)
+    h.add_zeeman([0.1, 0., 0.2])
+    es, vs = np.linalg.eigh(np.array(h.get_hk_gen()([0., 0., 0.])))
+    w = vs[:, es < 0.]
+    sz = np.kron(np.identity(len(es)//2), np.diag([1., -1.]))
+    ref = np.min(np.abs(np.linalg.eigvalsh(np.conjugate(w).T@sz@w)))
+    assert h.dimensionality == 0 and ref < 0.99  # s_z is not conserved
+    assert np.isclose(operator_gap(h, "sz"), ref)

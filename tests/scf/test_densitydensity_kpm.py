@@ -280,8 +280,26 @@ def test_sparse_kpm_loop_returns_the_hamiltonian_of_its_charge(monkeypatch):
     assert abs(charge(scf) - 5.) < 1e-6, charge(scf)
 
 
-def test_get_total_energy_kpm_rejects_nambu():
-    h = geometry.chain().get_hamiltonian()
-    h.turn_nambu()
-    with pytest.raises(NotImplementedError):
-        get_total_energy_kpm(h, fermi=0.0, nk=4, npol=100)
+def test_kpm_total_energy_of_a_nambu_state():
+    """The energy of a paired state is (sum_{E<0} E + Tr h_e)/2. From the
+    trace moments it is the energy of the KPM density matrix, for a singlet
+    and for a triplet pairing, and it converges to the one of the exact
+    diagonalization. Without pairing it is the energy of the normal state"""
+    from pyqula.kpmtk.densitymatrix_kpm import get_band_energy_kpm
+    h0 = geometry.triangular_lattice().get_hamiltonian()
+    h0.add_rashba(0.2)
+    h0.add_exchange([0.3, 0., 0.2])
+    h0.add_onsite(0.4)
+    normal = get_total_energy_kpm(h0, nk=6, npol=100)
+    h = h0.copy()
+    h.setup_nambu_spinor()
+    assert abs(get_total_energy_kpm(h, nk=6, npol=100) - normal) < 1e-12
+    for kw in (dict(mode="swave", delta=0.5),
+               dict(mode="triplet", delta=0.4, d=[0.2, 0.1, 1.])):
+        h = h0.copy()
+        h.add_pairing(**kw)
+        ed = h.get_total_energy(nk=6)
+        assert abs(ed - h0.get_total_energy(nk=6)) > 0.05 # the pairing enters
+        es = [get_total_energy_kpm(h, nk=6, npol=npol) for npol in (100, 400)]
+        assert abs(es[1] - get_band_energy_kpm(h, nk=6, npol=400)) < 1e-12
+        assert abs(es[1] - ed) < 2e-5 and abs(es[1] - ed) < abs(es[0] - ed)/10.

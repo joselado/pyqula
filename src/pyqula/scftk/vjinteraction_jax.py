@@ -161,10 +161,9 @@ from .oldnames import chemical_potential_names
 from .oldnames import mean_field_names
 import warnings
 import numpy as np
+from .. import gpu # before jax, see pyqula/gpu.py
 import jax
 import jax.numpy as jnp
-
-from .. import gpu # also switches jax to double precision
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 from .densitydensity import (SCF, set_hoppings, hamiltonian2dict,

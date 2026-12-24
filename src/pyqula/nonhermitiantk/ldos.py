@@ -2,6 +2,11 @@
 
 
 def get_ldos(self,mode="diagonalization",**kwargs):
+    """LDOS of a non-Hermitian Hamiltonian, from its right eigenvectors, so
+    its sum over the sites is h.get_dos() and not -Im Tr G/pi, which weights
+    each state with its left eigenvector too. eigmode is the part of the
+    eigenvalue compared with the energy e, by default "real" for a real e and
+    "complex" for a complex one (see ldostk.ldoswaves.ldos_waves)"""
     # only the ED mode is implemented
     from ..ldos import get_ldos_general
     if mode !="diagonalization": # others should be implemented

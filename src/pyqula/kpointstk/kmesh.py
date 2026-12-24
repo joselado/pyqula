@@ -1,3 +1,4 @@
+import itertools
 import math
 
 import numpy as np
@@ -58,6 +59,34 @@ def mesh_broadening(nk,dimensionality):
     5/n with n the points along its coarsest direction. A finite system has
     no k-mesh, and nk sets the width of its levels in the same way"""
     return 5./min(nk_per_direction(nk,max(dimensionality,1)))
+
+
+def mesh_valleys(values,nk,dimensionality):
+    """The points of a periodic mesh where the minimization over k of a
+    function starts, one index per valley, given its values on the mesh nk,
+    flat and in the order of kmesh.
+
+    They are the points that are not above their neighbors, those across the
+    border included. The lowest points of the mesh are not enough, since
+    they can all belong to one wide valley while a narrow one, whose bottom
+    falls between the points, is deeper. Points with the same values around
+    them count once: the valleys related by a symmetry, or a direction in
+    which the function is flat. The value of the point alone is not enough,
+    K and K' can share it while their valleys differ. A finite system
+    has one point, and it is the start"""
+    if dimensionality==0: return np.array([0])
+    values = np.asarray(values,dtype=float)
+    dim = dimensionality
+    grid = np.reshape(values,nk_per_direction(nk,dim))
+    # the values around every point of the mesh, one row per point
+    near = np.stack([np.roll(grid,d,axis=tuple(range(dim))).ravel()
+            for d in itertools.product((0,1,-1),repeat=dim)],axis=1)
+    starts = np.flatnonzero(values<=np.min(near,axis=1))
+    # a value can be infinite, where the function is not defined
+    scale = np.max(np.abs(values[np.isfinite(values)]),initial=1e-300)
+    _,one = np.unique(np.round(np.sort(near[starts])/scale,9),axis=0,
+            return_index=True)
+    return starts[one]
 
 
 def square_nk(nk,dimensionality,what,remedy):

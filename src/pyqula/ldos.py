@@ -419,7 +419,9 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
 
     mode: "arpack" (or "diagonalization") broadens the eigenstates of H(k)
         with a Lorentzian of half width delta (0.001 by default), "green"
-        reads the Green's function of a Hamiltonian up to 2d, and "KPM" expands
+        reads the Green's function integrated over the Brillouin zone, in 3d
+        with the tetrahedra of the nk^3 mesh (nk=100 by default), which
+        only has to resolve the bands and not delta, and "KPM" expands
         the LDOS of every orbital in Chebyshev polynomials with the Jackson
         kernel, in a time linear in the number of sites (see
         kpmtk/ldosmap.py), which is the mode for a large sparse
@@ -501,10 +503,6 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       d = ds[0]
     elif mode=="green":
       from . import green
-      if h.dimensionality>2:
-        raise NotImplementedError("the Green's function LDOS is only "
-                "implemented for Hamiltonians up to 2d; for a 3d one use "
-                "mode='arpack' with integration='triangle'")
       if kwargs:
         raise TypeError("get_ldos with mode='green' got the unexpected "
                 "arguments "+", ".join(sorted(kwargs))+"; it takes delta, "
@@ -519,6 +517,9 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
                 +"cannot take a k-dependent operator; use mode='arpack'")
           op = algebra.todense(op)
       if h.dimensionality==0: gb = h.get_gf(energy=e,delta=delta) # no k
+      elif h.dimensionality==3: # the tetrahedra, on an nk^3 mesh
+        gb,gs = green.bloch_selfenergy(h,energy=e,delta=delta,
+                mode="triangle",nk=100 if nk is None else nk)
       elif nk is not None:
         print("LDOS using normal integration with nkpoints",nk)
         gb,gs = green.bloch_selfenergy(h,energy=e,delta=delta,mode="full",nk=nk)

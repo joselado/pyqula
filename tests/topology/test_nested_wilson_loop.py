@@ -14,9 +14,10 @@ wannier_centers computes by another route."""
 import numpy as np
 import pytest
 
+from pyqula import algebra
 from pyqula import specialhamiltonian
 from pyqula import topology
-from pyqula.topologytk import nestedwilson
+from pyqula.multihopping import MultiHopping
 
 
 def _distance(a, b):
@@ -75,3 +76,45 @@ def test_closing_of_the_wannier_gap_raises():
         topology.wannier_sector_polarization(h, nk=16)
     with pytest.raises(ValueError, match="Wannier"):
         topology.quadrupole_moment(h, nk=16)
+
+
+def _dimerized(gx, lx, gy, ly):
+    """Hoppings of the pi-flux model with its own intracell (g) and
+    intercell (l) hopping along each direction"""
+    h = specialhamiltonian.square_2OTI(delta=0.)
+    r = h.geometry.r
+    dx = np.abs(r[:, None, 0] - r[None, :, 0]) # 1 on a bond along x
+    out = {}
+    for (n, m) in h.get_multihopping().get_dict().items():
+        m = np.array(algebra.todense(m), dtype=complex)
+        if n == (0, 0, 0):
+            out[n] = m*np.where(dx > 0.5, gx, gy)
+        else:
+            out[n] = m*(lx if n[0] != 0 else ly)
+    return out
+
+
+def test_quadrupole_of_two_decoupled_spins():
+    """Spin up is a quadrupole insulator and spin down a trivial one,
+    dimerized between the cells along y only. The moment of the two is 1/2
+    and they have one zero mode per corner, which the multipole chiral
+    number counts, while the product of the summed sector polarizations is
+    0: with two bands per sector the formula is refused"""
+    up = _dimerized(0.3, 1., 0.3, 1.)
+    down = _dimerized(1., 0.3, 0.3, 1.)
+    qs, L = [], 6
+    for m in (up, down):
+        h = specialhamiltonian.square_2OTI(delta=0.)
+        h.set_multihopping(MultiHopping(m))
+        qs.append(h.get_quadrupole_moment(nk=20))
+    assert np.allclose(qs, [0.5, 0.], atol=1e-8)
+    h.turn_spinful()
+    h.set_multihopping(MultiHopping({n: np.kron(up[n], np.diag([1., 0.]))
+            + np.kron(down[n], np.diag([0., 1.])) for n in up}))
+    hs = h.get_supercell((L, L))
+    r = hs.geometry.r - hs.geometry.r[0]
+    S = np.diag(np.repeat((-1.)**np.round(r[:, 0] + r[:, 1]), 2))
+    N = hs.get_multipole_chiral_number(cells=(L, L), chiral=S)
+    assert abs(N - 1.) < 1e-6 # q_xy = N/2 modulo 1
+    with pytest.raises(ValueError, match="two occupied bands"):
+        h.get_quadrupole_moment(nk=20)

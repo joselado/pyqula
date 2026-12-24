@@ -21,7 +21,7 @@ def embedded_probe(self,T=1e-2,nsuper=1,**kwargs):
     (Embedding(h,m=...,nsuper=...)), enlarged by the outer supercell
     nsuper of the call. It used to be built from self.H alone, so the
     defect supercell of the object was dropped (bug_audit_12.md #42)"""
-    from ..transporttk.localprobe import LocalProbe
+    from ..transporttk.localprobe import LocalProbe,require_sample_basis
     from .ldos import embedded_hamiltonian,embedded_geometry
     # Build LocalProbe from the pristine Hamiltonian (self.H), not the
     # Embedding object itself: LocalProbe.__init__ needs real Hamiltonian
@@ -40,6 +40,7 @@ def embedded_probe(self,T=1e-2,nsuper=1,**kwargs):
     lp.H = embedded_hamiltonian(self,nsuper=nsuper).copy()
     # the Green's function is now directly computed for the embedded cell
     lp.H.get_gf = probe_gf(Hc,nsuper)
+    require_sample_basis(lp.H,lp.lead) # this function is not lifted
     return lp,g
 
 

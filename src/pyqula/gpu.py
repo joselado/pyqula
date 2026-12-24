@@ -38,7 +38,16 @@ the card, see below.
 
 import warnings
 
+import numpy as np
+
+# importing jax draws from the global random numbers of numpy, so the state is
+# kept around it. Otherwise a disorder or a guess drawn after np.random.seed(1)
+# depends on whether jax was already imported. Every jax module of the package
+# imports this one before jax.
+_random_state = np.random.get_state()
 import jax
+np.random.set_state(_random_state)
+del _random_state
 # jax computes in float32/complex64 unless told otherwise, and silently
 # truncates a float64/complex128 request down to them. Every jax module
 # of the package imports this one, so double precision is switched on

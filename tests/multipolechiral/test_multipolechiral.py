@@ -81,8 +81,9 @@ def test_refusals():
     hs,S = sample(0.5,cells=(4,4))
     h1 = hs.copy()
     h1.add_onsite(0.1) # breaks the chiral symmetry
-    with pytest.raises(ValueError,match="anticommute"):
-        h1.get_multipole_chiral_number(cells=(4,4),chiral=S)
+    for unit in [1.,1e-7]: # whatever the unit of energy is
+        with pytest.raises(ValueError,match="anticommute"):
+            (unit*h1).get_multipole_chiral_number(cells=(4,4),chiral=S)
     with pytest.raises(ValueError,match="two-dimensional"):
         geometry.chain().get_hamiltonian().get_multipole_chiral_number(
                 cells=(4,4))

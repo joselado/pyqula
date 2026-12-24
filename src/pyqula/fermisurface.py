@@ -106,10 +106,7 @@ def multi_fermi_surface(h,nk=None,delta=1e-2,write=None,
         if write:  
             np.savetxt(name,o.T) # write in file
             fo.write(filename+"\n")
-    if write: # if output is written
-        name = output_folder+"/DOS.OUT" # inside the folder
-        np.savetxt(name,np.array([energies,np.sum(kdos,axis=0)]).T)
-        fo.close()
+    if write: fo.close()
     return out # return all fermi surfaces
 
 

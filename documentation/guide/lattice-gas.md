@@ -58,15 +58,16 @@ edge have fewer neighbors and the order near the edge is different.
 ![Occupied sites of the lattice gas after the run, the energy per site along the run, and the structure factor over a grid of wavevectors.](img/latticegas_order-dark.png#only-dark)
 
 For the figure we also compute `lg.get_structure_factor(nq=81)`, explained
-in the next paragraph. The energy per site (middle) goes down from 2.07
-for the random start to 1.27, and after about 4000 moves it only decreases
+in the next paragraph. The energy per site (middle) goes down from 1.97
+for the random start to 1.29, and after about 4000 moves it only decreases
 slowly. At one third filling the particles cannot avoid all the three shells
 of neighbors. In the run of the figure each occupied site (left, orange) has
-on average 2.0 occupied first neighbors, 1.1 second and 0.66 third
-neighbors, so the particles form chains, and the energy per site is
-$(2.0+1.1+0.66)/3\approx1.27$. The structure factor (right) is zero at
-$\mathbf q=0$, and it has sharp peaks at finite $\mathbf q$, so the
-occupations are ordered. The script fixes the random seed. With another
+on average 1.94 occupied first neighbors, 1.22 second and 0.69 third
+neighbors, so the particles form chains. There are 67 particles on 200
+sites, and the energy per site is $(67/200)(1.94+1.22+0.69)\approx1.29$.
+The structure factor (right) is zero at $\mathbf q=0$, and it has sharp
+peaks at finite $\mathbf q$, so the occupations are ordered. The script
+fixes the random seed. With another
 seed the positions of the peaks and the final energy change a little: one
 run of $10^4$ moves is 50 moves per site, and it can stop with domains of
 different orientations.

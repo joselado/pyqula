@@ -9,9 +9,11 @@ from pyqula import geometry, magneticexchange, response
 def _insulator(pairing=0.):
     """A chain with two sites per cell, gapped by an ionic term, with a
     Rashba coupling, which along x conserves the spin along y. The sites of
-    a cell are not at the same distance from its two neighbors"""
+    a cell are not at the same distance from its two neighbors along x, and
+    the height puts the closest one at distance 1, where the Rashba acts"""
     g = geometry.bichain()
     g.r[:, 0] = g.r[:, 0] + [0.1, -0.1]
+    g.r[:, 2] = [0.3, -0.3]
     g.r2xyz()
     g.get_fractional()
     h = g.get_hamiltonian(tij=lambda r1, r2: (0.6 < abs(r1[0]-r2[0]) < 1.4)

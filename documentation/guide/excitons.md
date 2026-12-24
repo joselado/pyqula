@@ -174,9 +174,12 @@ antiferromagnet, which leaves out the solvers for
 [Large k-meshes](#large-k-meshes). In a fully polarized ferromagnet the mode
 stays at zero also with `tda=True`.
 
-With `tda=False` only the positive energies are returned, so by rounding a
-mode at zero can be missing from the list. `h.get_goldstone_residual()` checks
-the zero mode directly.
+With `tda=False` you get one energy per electron-hole pair, the modes at zero
+included. In an antiferromagnet a mode at zero comes out as a small number,
+about the square root of the tolerance of the mean field, and it can be
+imaginary. A negative energy, or an imaginary part that stays when the
+tolerance is smaller, means that the mean field is unstable.
+`h.get_goldstone_residual()` checks the zero mode directly.
 
 With an exchange in the mean field, `screening=` and `solver="qtt"` are
 refused, since they take only a density-density interaction, which you can

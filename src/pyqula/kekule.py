@@ -8,6 +8,15 @@ remove_duplicated = geometry.remove_duplicated_positions
 
 ### Routines dealing with Kekule order ###
 
+# The two ends of a bond, of length 1, can be at different heights, up to
+# h=max_step (1/3 in the buckled honeycomb of the diamond structure). A
+# buckled hexagon is flatter seen from above, so the squares of its distances
+# are shorter than in the flat one: 4-3h^2 between opposite sites, 9-9h^2
+# between the hexagons of a Kekule pattern and 1-3h^2/4 between a site and the
+# center of its hexagon
+max_step = 0.4
+layer_gap = 0.5 # two layers are separated by at least this height
+
 def hexagon_centers(r1, r2=None):
     """
     Return the centers of an hexagon (vectorized: for honeycomb-derived
@@ -26,7 +35,11 @@ def hexagon_centers(r1, r2=None):
     jj = np.array([j for x in near for j in sorted(x)],dtype=int)
     diff = r1[ii] - r2[jj]
     d2 = np.sum(diff*diff,axis=-1) # squared distances of those pairs
-    keep = (d2>3.9) & (d2<4.1) # centers of an hexagon
+    keep = (d2>3.9-3.*max_step**2) & (d2<4.1) # centers of an hexagon
+    # the heights of two opposite sites, one of each sublattice, differ by the
+    # step of the layer, and by a bond length or more in the tilted hexagons
+    # between two layers of a stack, which are left out
+    keep = keep & (np.abs(diff[:,2])<max_step)
     return (r1[ii[keep]] + r2[jj[keep]])/2. # midpoints
 
 
@@ -55,7 +68,7 @@ def _retain_mask(centers,d,start_index):
     n = len(centers)
     kept = np.zeros(n,dtype=bool)
     kept[start_index] = True
-    d2lo,d2hi = d*d-0.1,d*d+0.1
+    d2lo,d2hi = d*d*(1.-max_step**2)-0.1,d*d+0.1
     tree = cKDTree(centers)
     frontier = np.array([start_index])
     while len(frontier)>0:
@@ -115,7 +128,7 @@ def kekule_positions(r):
     # first one selects the registry
     order = np.argsort(cs[:,2])
     layer = np.zeros(len(cs),dtype=int) # index of the layer of each center
-    layer[order] = np.cumsum(np.diff(cs[order,2],prepend=-np.inf)>1e-3)
+    layer[order] = np.cumsum(np.diff(cs[order,2],prepend=-np.inf)>layer_gap)
     cso = [] # output list
     for il in np.unique(layer):
         csi = cs[layer==il] # this layer
@@ -132,28 +145,31 @@ def _registry_tree(cs):
     return cKDTree(np.reshape(cs,(-1,3)))
 
 
-def _registry_centers(rs1,rs2,regtree,tol=1e-3):
+def _registry_centers(rs1,rs2,regtree):
     """Which of the pairs of positions rs1[i],rs2[i] are first-neighbor bonds
     of a hexagon of the registry, and the center of that hexagon.
 
-    The two hexagon centers that flank a bond of length 1 are at distance 1
-    from its two ends, so they follow from the bond alone, and what is left
-    is whether one of them is in the registry, up to tol"""
+    Both ends of a bond are first neighbors of the center of its hexagon, so
+    the center is one of those close to the middle of the bond. The three
+    distances identify it, and not the position it would have in a flat
+    layer, so the heights of the sites can change inside of the layer"""
     rs1,rs2 = np.asarray(rs1),np.asarray(rs2)
     d = rs2-rs1
-    norm = np.sqrt(d[:,0]**2+d[:,1]**2)
     d2 = np.sum(d*d,axis=1)
-    bonds = np.flatnonzero((d2>0.99) & (d2<1.01) & (norm>1e-8))
+    bonds = np.flatnonzero((d2>0.99) & (d2<1.01) &
+            (np.sum(d[:,0:2]**2,axis=1)>1e-16)) # not along z
     kept = np.zeros(len(d),dtype=bool)
     centers = np.zeros((len(d),3))
-    mid = (rs1+rs2)[bonds]/2.
-    perp = np.zeros((len(bonds),3))
-    perp[:,0],perp[:,1] = -d[bonds,1],d[bonds,0]
-    perp = perp*np.sqrt(0.75)/norm[bonds,None] # sqrt(1-0.5^2)
-    for c in (mid-perp,mid+perp): # the second one wins, if both are there
-        found = regtree.query(c,distance_upper_bound=tol)[0]<tol
-        kept[bonds[found]] = True
-        centers[bonds[found]] = c[found]
+    # the center is at sqrt(3)/2 from the middle of the bond
+    near = regtree.query_ball_point((rs1+rs2)[bonds]/2.,1.)
+    ib = np.repeat(bonds,[len(x) for x in near])
+    c = regtree.data[np.array([j for x in near for j in x],dtype=int)]
+    found = np.ones(len(ib),dtype=bool)
+    for r in (rs1,rs2): # both ends at a bond length from it
+        dr2 = np.sum((r[ib]-c)**2,axis=1)
+        found &= (dr2>0.99-0.75*max_step**2) & (dr2<1.01)
+    kept[ib[found]] = True
+    centers[ib[found]] = c[found]
     return kept,centers
 
 
@@ -259,7 +275,9 @@ def chiral_kekule(g,t1=0.0,t2=0.0,hermitian=True,registry=None):
     regtree = _registry_tree(registry)
     dr0 = g.r[0] - g.r[1] # one NN vector
     dz = np.exp(1j*2.*np.pi/3.) # second vector
-    z0 = dr0[0] + 1j*dr0[1] # complex NN vector
+    # direction seen from above, whose length is below 1 in a buckled layer
+    direction = lambda dr: np.exp(1j*np.angle(dr[0]+1j*dr[1]))
+    z0 = direction(dr0) # complex NN vector
     if not 0.99<dr0.dot(dr0)<1.01:
         raise ValueError(
             "chiral_kekule requires g.r[0] and g.r[1] to be nearest "
@@ -269,7 +287,7 @@ def chiral_kekule(g,t1=0.0,t2=0.0,hermitian=True,registry=None):
             % np.sqrt(dr0.dot(dr0)))
     # function to check first kind of bond
     def kind1(dr):
-        z = dr[0] + 1j*dr[1] # complex position
+        z = direction(dr) # complex direction
         for iz in [z0,z0*dz,z0*dz*dz]: # loop
             if abs(z*np.conjugate(iz)-1.0)<0.01: return True
         return False

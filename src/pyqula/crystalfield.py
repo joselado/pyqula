@@ -13,13 +13,15 @@ def hartree(h,v=0.0,**kwargs):
                 "an onsite energy that is a function of position, use "
                 "h.add_onsite(f)")
     if v==0.0: return
-    m = cf_potential(h.geometry,vc=v,**kwargs) # get array
+    from .check import require_real_strength
+    v = require_real_strength(h,v,"the crystal field")
+    m = cf_potential(h.geometry,vc=1.0,**kwargs) # get array
     m = normalized_profile(m) # between 0 and 1
     if m is None: return # equivalent sites, no crystal field
     m = m - np.mean(m) # remove average
     nat = len(h.geometry.r) # number of atoms
     ind = range(nat) # indexes
-    mat = np.abs(v)*csc_matrix((m,(ind,ind)),shape=(nat,nat),dtype=np.complex128)
+    mat = v*csc_matrix((m,(ind,ind)),shape=(nat,nat),dtype=np.complex128)
     h.intra = h.intra + h.spinless2full(mat) # add contribution
 
 

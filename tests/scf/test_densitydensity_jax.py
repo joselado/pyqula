@@ -5,6 +5,7 @@ jax = pytest.importorskip("jax")
 
 from pyqula import geometry
 from pyqula.meanfield import Vinteraction
+from pyqula.scftk.convergence import MeanFieldConvergenceError
 from testutils import SCF_MAXERROR
 
 
@@ -233,3 +234,18 @@ def test_load_mf_starts_from_the_stored_mean_field(engine):
     assert np.linalg.norm(m[0]) > 0.5 # an ordered state
     assert np.allclose(np.cross(m[0], axis), 0., atol=1e-5)
     assert np.allclose(m, ref.hamiltonian.get_magnetization(nk=4), atol=1e-5)
+
+
+@pytest.mark.parametrize("solver", ["fixed_point", "newton_krylov"])
+def test_a_residual_that_is_not_a_number_is_not_converged(solver):
+    """An onsite energy that is NaN makes the density matrix, and so the
+    residual, NaN. No tolerance is met then, also with a mean field of
+    thousands of entries, as for this chain of 60 sites"""
+    h = geometry.chain().get_supercell(60).get_hamiltonian(has_spin=False)
+    onsite = np.zeros(60)
+    onsite[0] = np.nan
+    h.add_onsite(onsite)
+    with pytest.raises(MeanFieldConvergenceError):
+        Vinteraction(h, V1=1., nk=2, filling=.5, T=1e-2, use_jax=True,
+                mf={(0, 0, 0): np.zeros((60, 60))}, solver=solver,
+                maxiter=3, verbose=0)

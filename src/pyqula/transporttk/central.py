@@ -144,7 +144,7 @@ def _central_heterostructure_0d(h,i=0,j=None,left=None,right=None):
     ht.block_diagonal = False
     ht.has_spin,ht.has_eh = h2.has_spin,h2.has_eh
     ht.get_eh_sector = h2.get_eh_sector
-    ht.central_geometry = deepcopy(h2.geometry)
+    ht.central_geometries = [deepcopy(h2.geometry)]
     ht.left_coupling = _embed_coupling(h2,i,dagger(left2.inter))
     ht.right_coupling = _embed_coupling(h2,j,right2.inter)
     ht.Hl = left2.copy() # lead Hamiltonians -- surface_dos/get_dos/get_kappa/

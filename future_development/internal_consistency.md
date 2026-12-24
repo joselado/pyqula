@@ -381,7 +381,9 @@ T=delta; `kondo_spectrum` keeps T=0.01 for the electrodes, and since
 14 December 2026 its spinons take the temperature of the loop through
 `mean_field_temperature`, finding 39 of `bug_audit_12.md`), the old static charge susceptibility of
 `chi.py` and `chitk/static.py` (`temp=1e-7`), `orbital_magnetization` and
-`superfluid_weight` (T=0, Fermi-sea quantities in all but name), the
+`superfluid_weight` (T=0, Fermi-sea quantities in all but name; since
+24 December 2026 `superfluid_weight` takes the temperature and the k-mesh of the loop
+through `mean_field_temperature`, `kondo-entangle-1` of `bug_audit_16.md`), the
 mean-field loops (`get_exchange_mean_field_hamiltonian` at 1e-7, the Kondo
 lattice at 0.02, the ultracell), and the internal `nonlinear_response`
 (T=0.1, always called with a T). In `transporttk` and `embeddingtk` the

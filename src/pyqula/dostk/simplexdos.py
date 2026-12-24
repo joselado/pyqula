@@ -362,6 +362,23 @@ def uniform_mesh(dim,nk):
     return ks
 
 
+def closed_mesh(dim,nk):
+    """The cells of the uniform mesh with their own corners, (ks,simplices),
+    for a field that is not periodic over the Brillouin zone, such as an
+    unfolding projector. ks has nk+1 points per direction, both ends of the
+    zone included, and simplices is the pair of simplices(dim,nk) with the
+    vertices as indices into ks"""
+    ns = nk_per_direction(nk,dim)
+    ms = [n+1 for n in ns]
+    sim = simplices(dim,ms)[0] # one block over the cells per simplex of a cell
+    corner = np.array(np.unravel_index(np.arange(np.prod(ms)),ms))
+    inside = np.all(corner.T<ns,axis=1) # the cells that do not go around
+    sim = sim[np.tile(inside,len(sim)//len(inside))]
+    ks = uniform_mesh(dim,ms)
+    ks[:,0:dim] *= np.array(ms)/np.array(ns)
+    return ks,(sim,1./len(sim))
+
+
 # ------------------------------------------------------------ fields
 
 def _hk_batch(hkgen,ks):

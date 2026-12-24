@@ -273,13 +273,12 @@ def test_gauge_changes_neither_the_states_nor_the_integer():
 
 def test_an_unstable_reference_is_refused():
     """A flat level too close to the Haldane bands lets the exciton bind
-    below zero energy, and the full BSE then puts the mirror of that mode,
-    with X = 0, in its positive branch; the lowest exciton is then not an
-    excitation of the reference, and the Chern number is refused"""
+    below zero energy, so the lowest mode is not an excitation of a stable
+    reference, and its Chern number is refused, with the full equation and
+    with the resonant block alone"""
     h, W = _haldane_and_flat_hole(eflat=-1.0)
     kw = dict(Q=[0.13, 0.27, 0.], V=W, nk=6)
-    with pytest.raises(ValueError, match="negative norm.*unstable"):
+    with pytest.raises(ValueError, match="negative energy.*unstable"):
         mode_states(h, "exciton", tda=False, **kw)
-    # the same exciton in the resonant block alone, at its negative energy
     with pytest.raises(ValueError, match="negative energy.*unstable"):
         mode_states(h, "exciton", tda=True, **kw)

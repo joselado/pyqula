@@ -30,6 +30,4 @@ class GrapheneHamiltonian(Hamiltonian):
         h0 = geometry.get_hamiltonian(has_spin=has_spin, is_sparse=is_sparse,
                                        is_multicell=True,
                                        mgenerator=mgenerator, **kwargs)
-        super().__init__(h0.geometry)
-        self.set_multihopping(h0.get_multihopping())
-        self.is_multicell = h0.is_multicell
+        vars(self).update(vars(h0)) # the hoppings, the spin, dense or sparse...

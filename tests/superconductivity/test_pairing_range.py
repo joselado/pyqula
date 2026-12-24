@@ -61,7 +61,8 @@ def test_a_weak_pairing_scales_with_its_amplitude():
     to the hopping: on the square lattice the extended s-wave is
     delta*(2cos(kx)+2cos(ky)), and hopping2deltaud with the hoppings times
     delta gives the same. A pairing whose bonds between cells are left out
-    gives zero here"""
+    gives zero here. The shell at distance zero is the site itself, so its
+    structure factor is one"""
     from pyqula.superconductivity import hopping2deltaud
     k = np.array([0.1, 0.23, 0.])
     f = 2*np.cos(2*np.pi*k[0]) + 2*np.cos(2*np.pi*k[1]) # structure factor
@@ -74,6 +75,8 @@ def test_a_weak_pairing_scales_with_its_amplitude():
         for hi in [h, ht]:
             D = np.array(hi.get_hk_gen()(k))[0, 2]/delta
             assert abs(D - f) < 1e-7, (delta, D, f)
+    h0.add_pairing(delta=0.1, mode="extended_swave", dist2=0.)
+    assert abs(np.array(h0.get_hk_gen()(k))[0, 2] - 0.1) < 1e-12
 
 
 def test_add_pairing_keeps_a_weak_normal_hopping():

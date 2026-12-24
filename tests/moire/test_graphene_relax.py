@@ -5,6 +5,7 @@ from pyqula import specialgeometry
 from pyqula import geometry
 from pyqula.graphenetk import gsfe as gsfetk
 from pyqula.graphenetk.geometry import GrapheneGeometry
+from pyqula.graphenetk.hamiltonian import GrapheneHamiltonian
 from pyqula.graphenetk.relax import (_layer_groups, build_topology,
                                       energy_function)
 
@@ -125,3 +126,25 @@ def test_relaxation_turns_with_the_sample():
     assert np.max(np.abs(g1.rotate(-17.).r - g0.r)) < 1e-3*umax
     r = g0.frac_r[:, [0]]*g0.a1 + g0.frac_r[:, [1]]*g0.a2
     assert np.max(np.abs((r - g0.r)[:, :2])) < 1e-10
+
+
+def test_a_ribbon_is_not_relaxed_as_a_crystal():
+    """The atoms at the open edges of a ribbon miss bonds and partners, so
+    its relaxation is refused, and not done with the bonds of a crystal,
+    which moves the atoms by a bond length"""
+    g = geometry.bulk2ribbon(_bilayer(m0=2), n=2)
+    with pytest.raises(NotImplementedError):
+        GrapheneGeometry(g).relax()
+
+
+@pytest.mark.parametrize("is_sparse", [True, False])
+def test_the_exchange_field_splits_the_bands_of_the_multilayer(is_sparse):
+    """GrapheneHamiltonian is spinless by default, and an exchange field
+    makes it spinful and shifts its bands by plus and minus the field"""
+    h = GrapheneHamiltonian(GrapheneGeometry(_bilayer(m0=1)),
+                            is_sparse=is_sparse)
+    k = [0.1, 0.23, 0.]
+    e = np.linalg.eigvalsh(h.get_dense().get_hk_gen()(k))
+    h.add_exchange([0., 0., 0.3])
+    es = np.linalg.eigvalsh(h.get_dense().get_hk_gen()(k))
+    assert np.allclose(es, np.sort([e - 0.3, e + 0.3], axis=None), atol=1e-10)

@@ -124,12 +124,13 @@ agreeing to tolerance), not a recorded number. `pyproject.toml` puts `src` on
 output file left in the working directory can seed another test; build paths to repository
 files from `__file__`.
 
-The suite collects **1753 tests** (`pytest tests --collect-only -q`, which also reports the
+The suite collects **1818 tests** (`pytest tests --collect-only -q`, which also reports the
 88 vendored qutecipy cases its conftest deselects). The slowest individual tests (chi on
 the simplex mesh, the KPM Fermi level, the triangle SHG, the KPM array filling) run 40 to
 65 s each. The whole suite takes about 18 minutes at four threads on a six-core
 workstation, measured on an idle machine on 5 December 2026 after the reduction, and the 107
-tests added on 23 December 2026 and the 197 of 24 December take 77 s and roughly 90 s together;
+tests added on 23 December 2026 and the 197 of 24 December take 77 s and roughly 90 s together,
+and the 65 of the sixteenth sweep the same day are not timed on an idle machine;
 `tests/scf`, `tests/chi` and `tests/keldysh` are the longest folders. With numba held to
 two threads the tests that compare thread counts fail with "The number of threads must be between 1 and 2", which is the cap and
 not the code. A timing taken while other jobs run is meaningless. When tailing a running suite,

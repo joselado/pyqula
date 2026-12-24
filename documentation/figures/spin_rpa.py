@@ -31,7 +31,7 @@ def draw(ax, c):
                           norm=LogNorm(vmin=1e-1), shading="nearest",
                           rasterized=True)
     style.colorbar(im, ax[1], r"Im Tr $\chi(q,\omega)$")
-    iK = np.argmin(np.abs(qs[:,0,1]-2/3)) # K = (-1/3,2/3) on this path
+    iK = np.argmin(qs[:,0,1]) # K = (-1/3,-1/3), the lowest q2 on this path
     ax[1].set_xticks([0, iK, x[-1]], [r"$\Gamma$", "K", "M"])
     ax[1].axvline(iK, color=c.ink2, lw=0.6, alpha=0.5)
     ax[1].set_ylabel(r"frequency $\omega$ [$t$]")

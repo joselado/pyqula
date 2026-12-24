@@ -44,8 +44,20 @@ def ldos_green(m,e=0.0,delta=0.01,operator=None,k=None):
 
 def ldos_waves(intra,es = [0.0],delta=0.01,operator=None,
         k=None,delta_discard=None,**kwargs):
-  """Calculate the DOS in a set of energies by full diagonalization"""
+  """Calculate the DOS in a set of energies by full diagonalization
+
+  eigmode: only for a non-Hermitian Hamiltonian, the part of the eigenvalue
+  that is compared with the energies, "real", "imag" or "complex". Each state
+  is a Lorentzian of width delta in the distance to it, with the weight of its
+  normalized right eigenvector on each orbital. By default it follows the
+  energies: "real" for real ones, where each state integrates to one and the
+  sum over the sites is the DOS of h.get_dos(), and "complex" for points out
+  of the real axis, the distance in the complex plane. The right eigenvectors
+  are not orthogonal, so the LDOS of one orbital does not integrate to one."""
   emean = np.mean(np.array(es)) # average energy
+  if kwargs.get("non_hermitian") and kwargs.get("eigmode") is None:
+      on_axis = np.all(np.imag(es)==0.) # every energy is real
+      kwargs["eigmode"] = "real" if on_axis else "complex"
   eig,eigvec = get_waves(intra,e0=emean,**kwargs) # eigenvalues and eigenvectors
   return ldos_waves_from_eigsystem(eig,eigvec,es,delta,operator=operator,
           k=k,delta_discard=delta_discard)

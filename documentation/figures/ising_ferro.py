@@ -2,7 +2,7 @@ import numpy as np
 import style
 from pyqula import geometry
 from pyqula import latticeising
-np.random.seed(1) # fixed seed, so that every run gives the same figure
+np.random.seed(6) # fixed seed, so that every run gives the same figure
 
 g = geometry.square_lattice() # bipartite, so ferromagnetic order is not frustrated
 g = g.get_supercell(12) # periodic, so no site sits at an edge

@@ -134,8 +134,9 @@ def entanglement_entropy(h,kpar=None,nk=20,tol=spectra.tol,**kwargs):
           the cells along the cut direction.
         * a float f in (0,1) -- the cells whose fractional coordinate
           along the cut direction is below f (periodic systems only).
-        * a list/array of ints -- site indices, as in sculpt; or a
-          boolean mask over the sites, the sculpt "store" convention.
+        * a list/array of ints -- site indices, as in sculpt, each one once;
+          or a boolean mask with one entry per site. A sculpt store of
+          integers 0 and 1 is passed as store==1.
         * a callable r -> bool on the 3D position of a site, the selector
           convention of sculpt.intersected_indexes.
       Site indices and positions always refer to the RING built for a

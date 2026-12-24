@@ -797,6 +797,17 @@ flake of the first model has a zero mode at each corner, and the second has
 none. When the two directions are dimerized differently, only one pair of
 sector polarizations is $1/2$, and $q_{xy}=0$.
 
+The formula holds for two occupied bands, one Wannier band in each sector.
+With more bands the polarization of a sector is a sum over its bands, and the
+product of two sums mixes different electrons. So the call raises
+`ValueError` when the number of occupied bands is not two. There are two
+other routes. When the Hamiltonian splits into decoupled blocks with two
+occupied bands each, for example the two spins, compute $q_{xy}$ of each
+block and add them modulo one. When the Hamiltonian has a chiral symmetry,
+use the [multipole chiral number](real-space-topology.md#multipole-chiral-number-of-a-higher-order-insulator)
+of a supercell, which works for any number of bands. With the two mirrors, an
+odd number corresponds to $q_{xy}=1/2$ and an even one to $q_{xy}=0$.
+
 This invariant can change without closing the bulk gap: it can change by
 closing the gap between the Wannier bands instead. For `delta=-1.0` the
 plaquettes are decoupled, every Wannier center is at $0$, and the two sectors

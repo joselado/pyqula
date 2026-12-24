@@ -154,6 +154,7 @@ are five families, one default each:
 | Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$ |
 | Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
 | Ground-state expectation values | `h.get_density_matrix()`, `h.get_filling()`, `h.get_vev()`, `h.get_magnetization()` | the temperature of the mean-field calculation that gave `h`, and almost zero for any other `h` |
+| Superfluid weight | `h.get_superfluid_weight()` | the temperature of the mean-field calculation that gave `h`, and $0$ for any other `h` |
 
 The responses with a broadening use $T=\delta$ because their intraband
 (Drude) part is weighted by $-\partial f/\partial E$, which at $T=0$ is a
@@ -369,7 +370,7 @@ much smaller than `delta`.
 ![Real and imaginary part of the optical conductivity of a disordered gapped honeycomb supercell of 1800 sites against frequency, from the Chebyshev expansion.](img/optical_kpm-dark.png#only-dark)
 
 ${\rm Re}\,\sigma_{xx}$ is zero below the gap, starts at $\omega\approx0.9$
-and has its maximum, $0.38\,e^2/\hbar$, at $\omega=2.2$. The wiggles are
+and has its maximum, $0.37\,e^2/\hbar$, at $\omega=2.2$. The wiggles are
 the levels of a finite cell seen with four random vectors.
 ${\rm Im}\,\sigma_{xx}$ is negative below the gap, as for a dielectric,
 with its minimum at the absorption edge, and it changes sign near the
@@ -453,12 +454,12 @@ s = h.get_dc_conductivity(fermi=[0.,1.],delta=0.05,mode="singleshot",
                           component="xx",ntries=16,seed=1) # sigma_xx at two E_F
 ```
 
-This gives $\sigma_{xx}=0.10$ at $E_F=0$ and $0.13$ at $E_F=1$, with an
+This gives $\sigma_{xx}=0.11$ at $E_F=0$ and $0.15$ at $E_F=1$, with an
 error of about 10% from the 16 random vectors, and the Kubo-Bastin mode
 gives the same numbers. What matters is that the result no longer changes
 with $\delta$. At $E_F=1$ the values for $\delta=0.1$, $0.05$ and $0.02$
-agree within the error. At the Dirac point $\delta=0.02$ gives $0.07$ with
-this disorder and $0.10$ with another one, so there one cell of this size is
+agree within the error. At the Dirac point $\delta=0.02$ gives $0.10$ with
+this disorder and $0.07$ with another one, so there one cell of this size is
 not enough, and you have to average over several disorders. If the result still changes, the broadening is larger than
 the scattering rate, and $\delta$ has to go down, with a larger cell to
 keep the level spacing below $\delta$. This mode returns only the diagonal

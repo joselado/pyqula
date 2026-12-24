@@ -916,6 +916,27 @@ def get_dm(h,ds,nk=20,T=0.,bloechl=None,counted=False,shell=None):
     return dm
 
 
+def occupied_states(h,nk=20,T=0.,mu=0.,bloechl=None):
+    """Yields (ks,U,w) per batch of k-points: the eigenvectors U[k,:,n] and
+    the weight w[k,n] of every state in the density matrix of get_dm at
+    chemical potential mu, for an expectation value whose operator depends
+    on k, sum_kn w[k,n] <U_kn|A(k)|U_kn>. A(k) can differ between the two
+    ends of the Brillouin zone, as the unfolding projector of a supercell
+    does, so each simplex takes its own corners (dostk.simplexdos.closed_mesh).
+    With a periodic A(k) the two ends add up to the weight of get_dm"""
+    check_hamiltonian(h,"the sum over the occupied states")
+    if bloechl is None: bloechl = bloechl_default
+    from ..dostk.simplexdos import closed_mesh, _degeneracy_tol
+    mesh = _Mesh(h,nk)
+    mesh.ks,smesh = closed_mesh(mesh.dim,nk)
+    es = mesh.energies()
+    w = simplex_weights(mesh.dim,nk,es,mu=mu,T=T,bloechl=bloechl,
+            simplex_mesh=smesh)
+    _multiplet_average_real(es,w,_degeneracy_tol(es))
+    for i0,_,U in mesh.eigenpairs():
+        yield mesh.ks[i0:i0+len(U)],U,w[i0:i0+len(U)]
+
+
 def band_energy(h,nk=20,bloechl=None,mu=0.):
     """Sum of the band energies below mu per unit cell, int theta(mu-E) E,
     with the simplex weights at T=0 on the uniform nk^dim mesh: the exact

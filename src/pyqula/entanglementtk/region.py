@@ -58,9 +58,24 @@ def site_indices(h,region=None,direction=0):
         frac = fractional_coordinate(g,direction)
         return np.where(frac<f-frac_tol)[0] # a site at f is outside
     region = np.array(region)
-    if region.dtype==bool: # a mask over the sites, the sculpt "store" idiom
+    if region.dtype==bool: # a mask over the sites
+        if region.shape!=(ns,): raise ValueError(
+            "A boolean mask for the entanglement region needs one entry per "
+            "site, %d, and got an array of shape %s"%(ns,region.shape))
         return np.where(region)[0]
-    return region.astype(int) # an explicit list of site indices
+    sites = region.astype(int) # an explicit list of site indices
+    if np.any(sites!=region): raise ValueError(
+        "The site indices of the entanglement region must be whole numbers, "
+        "got %s"%region)
+    values,counts = np.unique(sites,return_counts=True)
+    if np.any(counts>1): # C restricted to them would have repeated rows
+        message = "The entanglement region has repeated site indices, %s"%(
+                values[counts>1])
+        if len(sites)==ns and np.all((sites==0) | (sites==1)):
+            message += (". A mask over the sites must be boolean, for example "
+                    "region==1")
+        raise ValueError(message)
+    return sites
 
 
 def orbital_indices(h,**kwargs):
