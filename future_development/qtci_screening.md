@@ -114,6 +114,11 @@ was below 1% in every run, and the whole mesh was needed in 3 of them. The share
 So it is made for small pockets on a fine mesh, and the grid stays the default. The times are single runs on a
 busy machine.
 
+- When `delta` is below 1/20 of the change of the levels between two neighbouring k-points, the contour is a set
+  of isolated points and some were lost, so the whole mesh is diagonalized (`new-fermi-2` of
+  [`bug_audit_17.md`](bug_audit_17.md)). The default `delta` does not follow the unit of energy, so this is
+  also the case for hoppings in meV.
+
 Open: a pocket smaller than eight points of the mesh, that no random point meets, can still be missed.
 `meshfields.qtci_fields` starts from one pivot and has no check either. Its fields are smooth, so a loss is less
 likely, but it was not looked for.

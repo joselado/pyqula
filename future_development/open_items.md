@@ -80,6 +80,9 @@ sums up what it repaired, decided and left.
     `trial_vectors` works for a Nambu Hamiltonian now.
 34. (no old number, 24 December 2026) What the sixteenth sweep left, `bug_audit_16.md`,
     "What stays open".
+36. (no old number, 24 December 2026) The seventeenth sweep, `bug_audit_17.md`: 97 confirmed
+    findings that are not repaired, with the proposed repair of each. Start with its section
+    "The ones to repair first".
 35. (no old number, 24 December 2026) What the readers of the qtci screening found on the way,
     `qtci_screening.md`. Read in the code, not measured, except the sum of the second point.
     - The Fermi-surface sums of `conductivitytk/nonlineardc.py` diagonalize the whole mesh, while
