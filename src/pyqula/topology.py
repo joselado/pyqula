@@ -501,45 +501,22 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
 
 
 def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
-        nk=20,tolerance=1e-6,write=None,**kwargs):
-    """Compute the Chern number of a 2D system by integrating the Berry
-    curvature over the BZ with qutecipy, instead of summing it over a
-    k-point mesh (see mesh_chern). qutecipy approximates the integrand as
-    a low-rank tensor train (tensor cross interpolation) and folds a
-    Gauss-Kronrod quadrature rule into it.
+        nk=20,tolerance=1e-3,write=None,**kwargs):
+    """Chern number of a 2D system from the sum of the Berry curvature over
+    a k-point mesh, as mesh_chern, with the sum taken on a quantics tensor
+    cross interpolation of the curvature (qtcitk.trainsum.qtci_mesh_sum),
+    which evaluates it at a part of the points.
 
-    ACCURACY -- READ BEFORE CHOOSING THIS OVER mesh_chern. This path is
-    accurate for a SMOOTH Berry curvature and unreliable for a sharply
-    peaked one, which is the opposite of what an "adaptive" method might be
-    expected to give. Measured on a spinful Haldane model (exact C=2),
-    error in the returned Chern number:
+    nk is rounded up to a power of two, 2^R points per direction, and one nk
+    per direction, [n1,n2], takes the larger of the two. Up to nk=32, the
+    default nk=20 included, every point of the mesh is evaluated and nothing
+    is interpolated, so there is a gain only for a larger nk. If dk is not
+    given the Wilson plaquettes have half side 1/(2*2^R), so they tile the
+    zone and the sum over the whole mesh is an integer.
 
-        smooth   (t2=0.3):  nk=10 4.8e-5   nk=20 5.1e-5   nk=40 9.1e-6
-        trivial  (C=0):     nk=10 4.8e-7   nk=20 3.1e-8   nk=40 8.4e-9
-        sharp    (t2=0.05): nk=10 6.5e-3   nk=20 1.5e-2   nk=40 6.6e-2
-
-    In the sharp/small-gap case the error GROWS with nk, and raising
-    `tolerance` does not help (flat from 1e-4 to 1e-8); mode="Green",
-    which has no plaquette at all, degrades the same way, so this is a
-    property of the tensor-cross-interpolation quadrature and not of the
-    dk below. The likely mechanism is that refining the Gauss-Kronrod grid
-    shrinks the fraction of nodes near the curvature peak, so the
-    cross-interpolation pivot search can miss it while its rank tolerance
-    is still satisfied on the smooth bulk.
-
-    Prefer mesh_chern (integration="grid", the default) whenever the gap is
-    small: it is not merely more accurate there but EXACTLY quantized, since
-    the Fukui-Hatsugai-Suzuki construction counts vortices in link variables
-    rather than quadraturing a field -- measured error ~1e-15 at every nk.
-    Use this path for smooth curvature, where it reaches 1e-5..1e-9 from far
-    fewer evaluations than a dense mesh.
-
-    nk sets the resolution of the underlying quadrature (mirroring the nk
-    k-point-mesh density used elsewhere in this module), via a
-    Gauss-Kronrod order growing logarithmically with it:
-    GKorder=4*bits+1 with bits=ceil(log2(nk)). If dk is not given
-    explicitly it also sets the Wilson-loop plaquette size dk=1/(2*nk).
-    One nk per direction, [n1,n2], takes the larger of the two.
+    tolerance bounds the error of the interpolation in the Chern number,
+    against the sum over the whole mesh. It says nothing about the mesh
+    itself, whose spacing has to resolve the peak of the curvature.
 
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
@@ -547,24 +524,40 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
     the operator-weighted Berry curvature, well defined but not quantized
     (the valley operator of examples/2d/valley_chern), see chern.
 
-    See tests/topology/test_chern_qtci_accuracy.py, which pins the smooth
-    case and records the sharp-case limitation."""
+    WHEN TO USE IT. For an operator-weighted number with a small gap, which
+    needs a fine mesh. For the valley number of the honeycomb lattice with
+    a sublattice imbalance m, against the smallest uniform mesh that
+    reaches the same error of 1e-3, it takes 18 percent of the k-points and
+    about a third of the time at m=0.02, 6 percent of the k-points and
+    about a tenth of the time at m=0.01, and more time at m=0.05. For the
+    plain Chern number mesh_chern is better: its sum is an integer on a
+    coarse mesh already, and it diagonalizes once per point, against the
+    four corners of a plaquette here.
+
+    kwargs go to the interpolation (maxbonddim, ncoarse and those of
+    qutecipytk.crossinterpolate2)."""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
-    from .qtcitk.gkintegrate import gkorder_from_nk, integrate_robust
+    from .qtcitk.meshfields import mesh_exponent
+    from .qtcitk.trainsum import qtci_mesh_sum
+    from .topologytk.berry import use_berry_curvature_mesh
+    from .topologytk.berry import berry_curvature_mesh
+    if h.dimensionality!=2: # only for 2d
+        raise ValueError("the Chern number is only defined for 2d "
+                "Hamiltonians, got dimensionality "+str(h.dimensionality))
     operator = get_operator(h,operator) # accept a name, matrix or callable
-    nk = max(nk_per_direction(nk,2)) # one quadrature order, of the finer side
-    if dk<0: dk = 1./float(2*nk) # automatic dk, tied to the quadrature resolution
-    GKorder = gkorder_from_nk(nk)
+    R = mesh_exponent(max(nk_per_direction(nk,2)),2) # 2^R per direction
+    if np.ndim(dk)==0 and dk<0: dk = 1./(2*2**R) # half the mesh spacing
     if operator is not None and mode=="Wilson":
         mode = "Green" # operator-resolved curvature needs Green's function mode
-    if mode=="Green": # the k -> curvature function, built once
-        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
-    def f(k):
-        if mode=="Wilson": return berry_curvature(h,k,dk=dk)
-        return fgreen([k[0],k[1],0.])
-    c = integrate_robust(np.float64,f,GKorder,tolerance,**kwargs)
-    c = c/(2.*np.pi) # normalize so that the integral gives an integer
+    if mode=="Green":
+        f = berry_green_batch(h,delta=delta,operator=operator)
+    elif use_berry_curvature_mesh(h,mode=mode):
+        f = lambda ks: berry_curvature_mesh(h,ks,dk=dk)
+    else: # a Hamiltonian with its own occupied states
+        f = lambda ks: parallel.pcall(lambda k: berry_curvature(h,k,dk=dk),ks)
+    total,_,_ = qtci_mesh_sum(f,R,2.*np.pi*tolerance,**kwargs)
+    c = total/(2.*np.pi*4**R) # normalize so that the integral gives an integer
     if write: open("CHERN.OUT","w").write(str(c)+"\n") # unless write=False
     return c
 
@@ -802,11 +795,10 @@ def chern(h,integration="grid",**kwargs):
     """Compute Chern invariant.
 
     integration: "grid" (default) sums the Berry curvature over a fixed
-    k-point mesh, see mesh_chern. "qtci" instead integrates the Berry
-    curvature over the BZ using qutecipy (tensor cross interpolation +
-    Gauss-Kronrod quadrature), see chern_qtci, adaptively refining the
-    sampling instead of relying on a fixed mesh density. "wannier" counts
-    the winding of the hybrid Wannier centers, see wannier_winding.
+    k-point mesh, see mesh_chern. "qtci" takes the sum over a mesh of 2^R
+    points per direction from a tensor cross interpolation of the Berry
+    curvature, evaluated at a part of the points, see chern_qtci. "wannier"
+    counts the winding of the hybrid Wannier centers, see wannier_winding.
 
     An operator= weights the Berry curvature by an operator, through the
     Green's function (topologytk.green.berry_green_kfunction). The operator
@@ -1173,7 +1165,7 @@ def precise_spin_chern(h,delta=0.00001,tol=0.1,nk=None):
 from .topologytk.green import berry_green_generator
 from .topologytk.green import berry_green
 from .topologytk.green import berry_green_kfunction
-from .topologytk.green import berry_green_mesh
+from .topologytk.green import berry_green_mesh,berry_green_batch
 from .topologytk.green import berry_operator
 
 
