@@ -163,29 +163,50 @@ together with the quantum spin Hall case. See
 
 ### Adaptive integration with tensor cross interpolation
 
-With `integration="qtci"`, the Brillouin-zone integral is done by quantics
-tensor cross interpolation. The integrand is learned on an adaptive grid,
-with more points where it changes fast, and then integrated with a
-quadrature rule. The number of evaluations grows roughly as the logarithm of
-the resolution, instead of as `nk` squared.
+When the gap is small, the Berry curvature is a sharp peak in reciprocal
+space. For a Dirac cone with mass $m$ and velocity $v$ the width of the peak
+is $m/v$, so the k-mesh must be finer than this width. Most of the k-points
+are then far from the peak, where the curvature is almost zero.
+
+With `integration="qtci"`, we do the same sum over a mesh of
+$2^R\times 2^R$ k-points,
+
+$$C = \frac{1}{2\pi}\,\frac{1}{4^R}\sum_{\mathbf k} \Omega(\mathbf k) ,$$
+
+with $\Omega$ per unit area of the reduced zone, but we compute the
+curvature only at a part of the k-points. The other values come
+from a tensor cross interpolation, which takes more points where the
+curvature changes fast. `nk` is rounded up to $2^R$. This is useful for the
+curvature weighted with an operator, whose integral is not an integer. An
+example is the valley Chern number of the honeycomb lattice with a small
+sublattice imbalance:
 
 ```python
 from pyqula import geometry
 g = geometry.honeycomb_lattice()
-h = g.get_hamiltonian()
-h.add_haldane(0.05)
-C = h.get_chern(integration="qtci",nk=20) # tensor-cross-interpolated BZ integral
+h = g.get_hamiltonian(has_spin=False)
+h.add_sublattice_imbalance(0.02) # small gap at the two valleys
+C = h.get_chern(operator="valley",integration="qtci",nk=512)
 ```
 
-Use it only for a smooth Berry curvature, so for a large gap. There it gives
-the integer to between $10^{-5}$ and $10^{-9}$ with far fewer evaluations
-than a dense mesh. For a small gap it is the wrong choice: the Haldane model
-above, with its small gap, gives $C=2.015$ at `nk=20`, and the error grows
-with `nk`, because the quadrature nodes miss the peak of the curvature. For
-a small gap, use the default grid, which is exactly quantized.
+This gives $C=0.975$, the sum over the full mesh of $512\times 512$
+k-points, from less than one tenth of them. The value is close to one, but it
+is not exactly one. The reason for this is that the eigenvalue of the valley
+operator is $1$ at $K$ and $-1$ at $K'$, but it changes with $\mathbf k$ away
+from them. With `nk=128` you would get 0.85, because that mesh does not
+resolve the peaks. The interpolation cannot repair a mesh that is too coarse,
+so increase `nk` until the result does not change.
 
-The same method can replace the k-mesh sum of the density matrix in a
-mean-field calculation (see [Mean-field Hubbard models](mean-field.md)):
+- `nk`: up to `nk=32`, which includes the default `nk=20`, every k-point is
+  computed and there is no interpolation.
+- `tolerance=1e-3`: bound on the error of $C$ from the interpolation.
+
+For the imbalance 0.05 or larger the default grid is faster. For the
+Chern number without an operator, use the default grid. It gives an exact
+integer on a coarse mesh already, also for a small gap.
+
+Tensor cross interpolation can also replace the k-mesh sum of the density
+matrix in a mean-field calculation (see [Mean-field Hubbard models](mean-field.md)):
 
 ```python
 from pyqula import geometry

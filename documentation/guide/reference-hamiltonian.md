@@ -1892,9 +1892,10 @@ Optional arguments:
   `integration="qtci"`; with `integration="wannier"`, k-points along each
   Wilson loop, 30 by default
 - integration="grid": how the integral is done. `"grid"` sums the Berry
-  curvature on an `nk` x `nk` mesh, and the result is always an integer.
-  `"qtci"` uses tensor cross interpolation, which samples adaptively; it is
-  accurate for a smooth curvature (a large gap) but not for a sharp peak.
+  curvature on an `nk` x `nk` mesh; for a gapped system without an
+  operator the result is always an integer. `"qtci"` does the sum with tensor cross interpolation, with
+  `nk` rounded up to a power of two and the curvature computed at a part of
+  the k-points; it is useful with an operator and a small gap.
   `"wannier"` counts the winding of the hybrid Wannier centers
 - nt=100: for `integration="wannier"`, the number of momenta in the other
   direction; a small gap needs more

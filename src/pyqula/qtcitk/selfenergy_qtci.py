@@ -138,8 +138,7 @@ def bits_from_delta(erange, delta, margin=4):
     function) over an energy window of width `erange`. Each extra bit
     halves the quantics grid spacing, so matching a target resolution
     delta over a window erange only takes bits growing logarithmically
-    with erange/delta, not linearly -- the same principle as
-    gkintegrate.gkorder_from_nk's nk-to-Gauss-Kronrod-order mapping.
+    with erange/delta, not linearly.
     `margin` extra bits are added on top of the bare log2 estimate since
     crossinterpolate itself still needs some resolution *within* one
     delta-wide feature to represent its shape, not just to distinguish it
@@ -194,8 +193,7 @@ class SelfenergyQTCI:
         # pivot that evaluates to exactly zero ("maxsamplevalue is zero!"),
         # which happens routinely here for off-diagonal self-energy
         # entries related by a symmetry that makes them vanish at that
-        # particular grid point (same issue gkintegrate.integrate_robust
-        # handles for Berry curvature/BZ integrals). Try a handful of grid
+        # particular grid point. Try a handful of grid
         # points spread across the window instead of just the edge.
         ngrid = 2**bits
         candidate_grididx = sorted({0, ngrid//4, ngrid//2, (3*ngrid)//4,
