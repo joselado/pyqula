@@ -46,17 +46,17 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     energy adds a contour of its own:
     - for a large cell (50 orbitals) at nk=256 it diagonalizes about 20% of
       the mesh for one energy and 50% for four, and it is 4 and 1.5 times
-      faster than the grid. At nk=128 only the map of one energy gains
+      faster than the grid. At nk=128 it takes half of the mesh or more
     - for a cell of a few orbitals the grid is faster up to nk=128 and
       the two are close at nk=256. At nk=512 a map of one energy takes 5 to
       35% of the mesh and is 1.5 to 5 times faster, and four energies are
       slower than the grid
-    - for nk of 64 and below it diagonalizes the whole mesh, use the grid
-    The mesh of the interpolation has a power of two of points per
-    direction. For any other nk the map is interpolated linearly from the
+    - for nk of 64 and below it takes nearly the whole mesh, use the grid
+    The mesh of the interpolation has a power of two of points, the same
+    in both directions. For any other nk the map is interpolated linearly from the
     next power of two, which is wrong by up to 30% of the largest weight
     when the contour is as sharp as the mesh (the default delta), so take
-    nk a power of two.
+    nk one power of two.
 
     tolerance: of backend="qtci", relative to the largest weight at each
     energy. The largest error of the map is usually one to three times this

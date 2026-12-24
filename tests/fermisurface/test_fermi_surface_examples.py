@@ -1,3 +1,5 @@
+import random
+
 import numpy as np
 
 from pyqula import geometry
@@ -89,6 +91,7 @@ def test_fermi_surface_qtci_finds_every_small_pocket():
     is a set of small pockets, one at each K and K' of the map, and most of
     the mesh carries no weight. The interpolation starts at one of them, and
     the map must carry them all."""
+    random.seed(0)  # the search for pivots is random
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
     kw = dict(e=0.1, nk=512, write=False)
     fs1 = h.get_fermi_surface(**kw)[2]
