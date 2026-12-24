@@ -117,7 +117,7 @@ busy machine.
 - When `delta` is below 1/20 of the change of the levels between two neighbouring k-points, the contour is a set
   of isolated points and some were lost, so the whole mesh is diagonalized (`new-fermi-2` of
   [`bug_audit_17.md`](bug_audit_17.md)). The default `delta` does not follow the unit of energy, so this is
-  also the case for hoppings in meV.
+  also the case for hoppings in meV. The factor 1/20 is empirical, from the square lattice.
 
 Open: a pocket smaller than eight points of the mesh, that no random point meets, can still be missed.
 `meshfields.qtci_fields` starts from one pivot and has no check either. Its fields are smooth, so a loss is less

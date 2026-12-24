@@ -38,6 +38,9 @@ or on a rounding of the positions (`transport-5`, `wannier-symmetry-1`, `wannier
 
 ### new-green-1. The operator-weighted Chern number depends on which cell a site is folded into, since H(k) and its derivatives are in the cell gauge
 
+It is older than the closed form of the curvature: at 5ac054c2 the first two numbers below are 0.60978 and
+0.63847.
+
 `topologytk/green.py:164 and :267` (found also as orbital-magnetism-1)
 
 Now: Valley number of one crystal, nk=24, bonds changed by 40 and 20 percent: 0.60990, 0.63860 and 0.58120
@@ -1552,6 +1555,8 @@ verify4/fix: the call with tol=0.01 gives ['magnetic','antiferro'] and the defau
 
 ### topology-rest-2. The symmetry check uses an absolute 1e-6, so the parity Z2 and the mirror Chern number refuse a mean-field Hamiltonian at the default tolerance, and in a small unit of energy a broken mirror is accepted
 
+This is also the cause of wannier-symmetry-8 below.
+
 `symmetrytk/pointgroup.py:294 and :344`
 
 Now: (a) get_parity_z2() raises 'no inversion center was found ... this Hamiltonian has no inversion symmetry'
@@ -1693,7 +1698,7 @@ a run. A grep of src, examples and tests found no call that passes g together wi
 
 ### topology-rest-3. With mode='Green' the Chern number and the Berry curvature of an operator sector are the ones of all the occupied states, without a message
 
-`topologytk/topologicalsector.py:14-16` (found also as new-green-4, orbital-magnetism-2)
+`topologytk/topologicalsector.py:14-16` (found also as new-green-4, and in part as orbital-magnetism-2)
 
 Now: 1.0e-16 for sector +1 and also for sector -1, in the two Chern routines, and an average curvature over 2
 pi of 1e-17 in the third. This is the total Chern number of the Kane-Mele model.
@@ -1711,6 +1716,26 @@ is 'Green' or an operator= is given (the operator switches to Green), with a mes
 mode='Wilson'. Checked in my copy: the Green calls raise, the Wilson numbers do not change, and
 test_split_chern_corner_mesh and test_spin_mirror_chern pass. The other siblings that take mode= were not
 checked.
+
+The finding new-green-4 shows that the reach is wider: any Hamiltonian with its own `h.os_gen` loses it in the
+Green mode. So the refusal belongs in all five routines that build this curvature,
+`get_berry_curvature_path`, `precise_chern`, `mesh_chern`, `chern_qtci` and `get_berry_curvature_master`.
+
+### orbital-magnetism-2. The curvature of an operator sector drops window= in the default mode
+
+`topologytk/occstates.py`, `occ_states_generator`
+
+Now: `get_berry_curvature_operator_sector(sector=1, nk=4, window=(5.,6.))` of the Kane-Mele model returns
+-0.258, 0, 19.377 at the first three points, the values without a window. There is no state between 5 and 6.
+
+Right: 0 at every point, from one spin block written as a spinless Haldane model with the same window.
+
+Who meets it: a sector together with `window=`, in the default Wilson mode. By reading, `max_waves` is dropped by
+the same line.
+
+Repair: `occ_states_generator` returns `h.os_gen` and forgets its keywords. Raise a ValueError there when
+`h.os_gen` is set and `window`, `max_waves` or `nocc` is given. Tried in a copy: the window call raises, and the
+calls without a window do not change.
 
 ### transport-3. HT.landauer() ignores extra_delta_central, which didv, get_dos and get_ldos read
 
@@ -2105,6 +2130,9 @@ Repair: In both functions loop over the projection lines first and over the atom
 one running index, as get_index_orbital does. Not run.
 
 ### wannier-symmetry-8. The check that an operation is a symmetry of the Hamiltonian has an absolute tolerance in energy, so in small units broken symmetries are accepted and symmetries="auto" averages over them
+
+The same absolute tolerance as in topology-rest-2, with another consequence, so it is counted there. One repair
+has to serve both: relative to the scale of H, with an allowance for the error of a mean-field loop.
 
 `symmetrytk/pointgroup.py:344`
 

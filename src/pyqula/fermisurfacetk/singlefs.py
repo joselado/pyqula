@@ -289,7 +289,8 @@ def _contour_is_connected(h,kxs,kys,kfun,delta,ns=8):
     between neighbouring points of the mesh. This change is bounded by a norm
     of the change of H(k) (Weyl's inequality), here the largest column sum on
     ns x ns points. For a smaller delta the bright points of a contour are
-    isolated, and _qtci_map cannot go from one to the next"""
+    isolated, and _qtci_map cannot go from one to the next. The factor 1/20
+    is empirical, from the square lattice"""
     if len(kxs)<2 or len(kys)<2: return True
     hk = h.get_hk_gen()
     H = lambda x,y: hk(kfun([x,y,0.]))
