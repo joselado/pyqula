@@ -438,6 +438,10 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     kpoint and the default plaquette, half the spacing in each direction,
     are taken from it, and a dk given in the call is kept.
 
+    mode="Green" takes the curvature of topologytk.green.berry_green_mesh:
+    delta enters only where the gap at a k-point is below 10*delta, for a
+    non-Hermitian H and for an operator that depends on the energy.
+
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
     weighted by its eigenvalue, and one that does not gives the integral of
@@ -463,13 +467,6 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     if operator is not None and mode=="Wilson":
       print("Switching to Green mode in topology")
       mode="Green"
-    # create the function
-    if mode=="Green": # build the k -> curvature function once
-        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
-    def fberry(k): # function to integrate
-      if mode=="Wilson":
-        return berry_curvature(h,k,dk=dk)
-      return fgreen([k[0],k[1],0.])
     ##################
     if kmesh is None: # no kmesh provided
         ks = klist.kmesh(h.dimensionality,nk=nks) # get the mesh
@@ -482,8 +479,10 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
         if kmesh is None and automatic_dk: # neighbours share their corners
             bs = berry_curvature_shared_corners(h,nks)
         else: bs = berry_curvature_mesh(h,ks,dk=dk)
+    elif mode=="Green": # one diagonalization per kpoint
+        bs = berry_green_mesh(h,ks,delta=delta,operator=operator)
     else: # per-kpoint dispatch
-        bs = parallel.pcall(fberry,ks) # compute all the Berry curvatures
+        bs = parallel.pcall(lambda k: berry_curvature(h,k,dk=dk),ks)
     if write: # write in file
       fo = open("BERRY_CURVATURE.OUT","w") # open file
       for (k,b) in zip(ks,bs):
@@ -1174,6 +1173,7 @@ def precise_spin_chern(h,delta=0.00001,tol=0.1,nk=None):
 from .topologytk.green import berry_green_generator
 from .topologytk.green import berry_green
 from .topologytk.green import berry_green_kfunction
+from .topologytk.green import berry_green_mesh
 from .topologytk.green import berry_operator
 
 
