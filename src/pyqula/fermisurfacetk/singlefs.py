@@ -17,7 +17,8 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
                     delta=None,refine_delta=1.0,operator=None,
                     mode='eigen',num_waves=10,verbose=False,
                     primal_mesh=False,
-                    backend="grid",tolerance=1e-3,**qtci_kwargs):
+                    backend="grid",tolerance=1e-3,
+                    maxbonddim=None,ncoarse=None):
     """Calculates the Fermi surface of a 2d system.
 
     e: the energy of the Fermi surface, a number, or a list of energies.
@@ -37,21 +38,39 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     another scale than the other modes, and takes no operator.
 
     backend: "grid" (default) evaluates the spectral weight at every point
-    of the nk x nk mesh. "qtci" instead uses qutecipy's quantics tensor
-    cross interpolation (QTCI): kx and ky are each encoded as R=ceil(log2(nk))
-    bits, so the BZ mesh becomes a tensor with 2*R small (dimension-2) legs
-    instead of 2 big (dimension-nk) legs. A plain 2-leg TCI on the raw mesh
-    gains nothing (a full pivot search over a 2-leg tensor already has to
-    scan the whole matrix), but pivot search over many small legs is cheap,
-    so this quantics encoding is what actually lets TCI skip most of the
-    nk x nk diagonalizations -- worthwhile once nk is large and the Fermi
-    surface is reasonably smooth/compressible; a very jagged, near-full-rank
-    surface will gain little and just pay the TCI overhead. The quantics
-    mesh is internally rounded up to the nearest power of two (2**R); if
-    nk isn't already one, the reconstructed mesh is interpolated back down
-    to the exact nk x nk grid the caller asked for, so the returned
-    (kx,ky,kdos) always matches the "grid" backend's shape/coordinates.
-    With a list of energies, one interpolation is done per energy.
+    of the nk x nk mesh. "qtci" diagonalizes only a part of the mesh and
+    reconstructs the rest with a quantics tensor cross interpolation, one
+    per energy. All the energies share the k-points that were
+    diagonalized, so no point is diagonalized twice. When it pays depends
+    on nk, on the size of H(k) and on the number of energies, since every
+    energy adds a contour of its own:
+    - for a large cell (50 orbitals) at nk=256 it diagonalizes about 20% of
+      the mesh for one energy and 50% for four, and it is 4 and 1.5 times
+      faster than the grid. At nk=128 only the map of one energy gains
+    - for a cell of a few orbitals the grid is faster up to nk=128 and
+      the two are close at nk=256. At nk=512 a map of one energy takes 5 to
+      35% of the mesh and is 1.5 to 5 times faster, and four energies are
+      slower than the grid
+    - for nk of 64 and below it diagonalizes the whole mesh, use the grid
+    The mesh of the interpolation has a power of two of points per
+    direction. For any other nk the map is interpolated linearly from the
+    next power of two, which is wrong by up to 30% of the largest weight
+    when the contour is as sharp as the mesh (the default delta), so take
+    nk a power of two.
+
+    tolerance: of backend="qtci", relative to the largest weight at each
+    energy. The largest error of the map is usually one to three times this
+    number. The map is compared with the diagonalized points, among them
+    every eighth point of the mesh per direction and 1024 random ones. A
+    piece of the contour that is missing there is added, and an energy
+    that keeps failing is diagonalized on the whole mesh. This is a check
+    on a sample: an error between the sampled points is not seen, and
+    errors of ten times the tolerance were found for some contours.
+
+    maxbonddim, ncoarse: of backend="qtci", the largest rank (None is the
+    full rank, no cap) and the points per direction of the coarse scan
+    where the interpolation starts (None is every eighth point, and 32 at
+    least).
 
     primal_mesh: for a supercell built with store_primal=True, draw the
     mesh (and read k0) in the Brillouin zone of the primal cell, and
@@ -88,14 +107,10 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     k0 = np.array([k0[0],k0[1],0.])
     kfun = lambda r: R(np.array(r))+k0 # mesh coordinates to kpoint
     if backend=="qtci": # quantics-encoded adaptive sampling with qutecipy
-        kdos = []
-        for ie in range(len(energies)): # one interpolation per energy
-            f = _weight_function(h,energies[ie:ie+1],delta,operator=operator,
-                    mode=mode,num_waves=num_waves)
-            (kxout,kyout,d) = _qtci_map(lambda k: f(k)[0],kxs,kys,kfun,
-                    tolerance,**qtci_kwargs)
-            kdos.append(d)
-        kdos = np.array(kdos).T # one column per energy
+        weights = _batch_weight_function(h,energies,delta,operator=operator,
+                mode=mode,num_waves=num_waves)
+        (kxout,kyout,kdos) = _qtci_map(weights,len(energies),kxs,kys,kfun,
+                tolerance,maxbonddim=maxbonddim,ncoarse=ncoarse)
     else: # evaluation on every point of the mesh
         from ..klist import kgrid2d
         rs = np.array(kgrid2d(kxs,kys)) # x outer, y inner
@@ -119,6 +134,17 @@ def fermi_weights(h,ks,energies,delta,operator=None,mode="eigen",
     the spectral function, without the 1/pi of a DOS, and with A the
     identity when operator is None. mode="det" is the exception, see
     fermi_surface. ks are kpoints as h.get_hk_gen() takes them."""
+    f = _batch_weight_function(h,energies,delta,operator=operator,mode=mode,
+            num_waves=num_waves,verbose=verbose,pool=True)
+    return f(np.array(ks,dtype=float))
+
+
+def _batch_weight_function(h,energies,delta,operator=None,mode="eigen",
+        num_waves=10,verbose=False,pool=False):
+    """The function that takes an array of kpoints and returns the weights
+    of fermi_weights, shape (len(ks),len(energies)). H(k) and the operator
+    are built once, here, so that it can be called for many small batches.
+    With pool=True the modes that go kpoint by kpoint use parallel.pcall"""
     mode = keywords.canonical(mode,_FS_MODES) # any case
     if mode not in _FS_MODES:
         raise ValueError("unknown mode "+repr(mode)+"; the Fermi surface "
@@ -128,21 +154,24 @@ def fermi_weights(h,ks,energies,delta,operator=None,mode="eigen",
                 "diagonalizes a Hermitian H(k); a non-Hermitian Hamiltonian "
                 "needs mode='full'")
     energies = np.atleast_1d(np.array(energies,dtype=float))
-    ks = np.array(ks,dtype=float)
     operator = h.get_operator(operator) # names, matrices and functions
     if operator is not None and not operator.linear and mode=="full":
         mode = "eigen" # the Green's function needs a linear operator
     if mode=="eigen": # batched diagonalization, no interprocess dispatch
-        return _eigen_batched(h,ks,energies,delta,operator)
+        hk_gen = h.get_hk_gen() # gets the function to generate h(k)
+        n = h.intra.shape[0] # dimension of H(k)
+        return lambda ks: _eigen_batched(hk_gen,n,ks,energies,delta,operator)
     f = _weight_function(h,energies,delta,operator=operator,mode=mode,
             num_waves=num_waves)
-    if parallel.cores==1: # serial execution
+    def weights(ks):
+        if pool and parallel.cores>1: # parallel execution
+            return np.array(parallel.pcall(f,ks))
         kdos = np.zeros((len(ks),len(energies)),dtype=np.float64)
         for ik in range(len(ks)):
             if verbose: print("Doing",ks[ik])
             kdos[ik,:] = f(ks[ik])
         return kdos
-    return np.array(parallel.pcall(f,ks)) # parallel execution
+    return weights
 
 
 def _lorentzian(es,energies,delta):
@@ -150,14 +179,12 @@ def _lorentzian(es,energies,delta):
     return delta/((energies-es[...,None])**2+delta**2)
 
 
-def _eigen_batched(h,ks,energies,delta,operator):
-    """mode="eigen": diagonalize H(k) in batches of kpoints with the numba
-    kernel, and weight every state with the operator, all the states of a
+def _eigen_batched(hk_gen,n,ks,energies,delta,operator):
+    """mode="eigen": diagonalize the n x n matrices H(k) in batches of
+    kpoints with the numba kernel, and weight every state with the operator, all the states of a
     kpoint at once when the operator allows it (see
     Operator.expectation_columns), as get_bands does"""
     from ..htk.eigenvectors import peigvalsh_bloch, peigh_bloch
-    hk_gen = h.get_hk_gen() # gets the function to generate h(k)
-    n = h.intra.shape[0] # dimension of H(k)
     # keep the eigenvectors of one batch near 1e7 complex numbers
     batch_size = max(1,min(64,int(1e7)//(n*n)))
     kdos = np.zeros((len(ks),len(energies)),dtype=np.float64)
@@ -252,46 +279,65 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
     return f
 
 
-def _qtci_map(fk,kxs,kys,kfun,tolerance,**qtci_kwargs):
-    """The function fk of the kpoint on the kxs x kys mesh, from a
-    quantics tensor cross interpolation, returned as (kx,ky,values)"""
+def _qtci_map(weights,nfield,kxs,kys,kfun,tolerance,maxbonddim=None,
+        ncoarse=None):
+    """The nfield functions weights(ks) of the kpoint on the kxs x kys mesh,
+    from one quantics tensor cross interpolation each on a shared set of
+    kpoints, returned as (kx,ky,values)"""
+    from ..qtcitk.meshfields import (_Layout,_MeshCache,_coarse_points,
+            _evaluator,_fulltensor)
     from ..qutecipytk import crossinterpolate2
-    from ..qutecipytk.tensortrain.core import tensortrain
-    from ..qutecipytk.tensortrain.cachedfunction import CachedFunction
-    from ..qutecipytk.quantics.discretized import DiscretizedGrid, quantics_function
-    nbits = max(1,int(np.ceil(np.log2(max(len(kxs),len(kys)))))) # bits/axis, rounds nk up to 2**nbits
-    qgrid = DiscretizedGrid.from_resolutions(["x","y"],[nbits,nbits],
-            lower_bound=[kxs[0],kys[0]],upper_bound=[kxs[-1],kys[-1]],
-            unfoldingscheme="interleaved",includeendpoint=True)
-    def getf_qtci(x,y): # function of the (continuous) mesh coordinates
-        return fk(kfun([x,y,0.]))
-    qf = quantics_function(np.float64,qgrid,getf_qtci)
-    localdims = qgrid.localdimensions() # 2*nbits legs, each of dimension 2
-    # pivot search revisits the same indices many times over; cache so
-    # each quantics index is only diagonalized once
-    qf = CachedFunction(np.float64,qf,localdims)
-    tci,ranks,errors = crossinterpolate2(np.float64,qf,localdims,
-            tolerance=tolerance,**qtci_kwargs)
-    full = tensortrain(tci).fulltensor() # reconstruct the full mesh, no extra evaluations
-    # de-interleave the alternating (xbit0,ybit0,xbit1,ybit1,...) legs
-    # back into (all x bits, all y bits), each block MSB-first, so a
-    # plain C-order reshape recovers the binary grid index per axis
-    xaxes = list(range(0,2*nbits,2))
-    yaxes = list(range(1,2*nbits,2))
-    full = np.transpose(full,xaxes+yaxes)
+    # bits per direction, nk is rounded up to the next power of two
+    nbits = max(1,int(np.ceil(np.log2(max(len(kxs),len(kys))))))
     n = 2**nbits
-    kdos_q = full.reshape(n,n)
-    kxsq = np.array(qgrid.grid_origcoords(0))
-    kysq = np.array(qgrid.grid_origcoords(1))
-    if n==len(kxs) and n==len(kys) and np.allclose(kxsq,kxs) and np.allclose(kysq,kys):
-        # nk was already a power of two: the quantics mesh *is* the requested mesh
-        kxout = np.repeat(kxsq,n) # x is the slower (outer) index, matching the reshape's C order
-        kyout = np.tile(kysq,n)
-        return (kxout,kyout,kdos_q.flatten())
-    # nk was rounded up to the nearest power of two internally; bring
-    # the reconstructed mesh back down to the resolution the caller
-    # asked for by interpolating on the (finer) quantics mesh
-    from scipy.interpolate import RegularGridInterpolator
-    interp = RegularGridInterpolator((kxsq,kysq),kdos_q,bounds_error=False,fill_value=None)
-    KX,KY = np.meshgrid(kxs,kys,indexing="ij") # x outer, y inner, matching the grid backend
-    return (KX.flatten(),KY.flatten(),interp((KX,KY)).flatten())
+    kxsq = np.linspace(kxs[0],kxs[-1],n) # both ends, as the map
+    kysq = np.linspace(kys[0],kys[-1],n)
+    def evaluate(ks): # ks are i/n, with i the index on the mesh
+        (ix,iy) = np.rint(ks[:,:2]*n).astype(np.int64).T
+        return weights(np.array([kfun([x,y,0.])
+            for x,y in zip(kxsq[ix],kysq[iy])]))
+    layout = _Layout(nbits,2,None)
+    cache = _MeshCache(evaluate,layout) # shared by the fields
+    # a coarse scan of every eighth point per direction, and random points,
+    # which no interpolation chooses, to check it. A lost pocket shows up at
+    # one of them where its weight is above five times the tolerance, which
+    # for the pockets of the honeycomb lattice at the default delta and
+    # tolerance is a region wider than eight points
+    if ncoarse is None: ncoarse = max(32,n//8)
+    cache.ensure(_coarse_points(layout,ncoarse)[1])
+    cache.ensure(np.random.default_rng(0).integers(0,n*n,size=1024))
+    def computed(f):
+        """the points computed so far and the values of the field there"""
+        lin = np.where(cache.slot>=0)[0]
+        return lin,cache.get(lin,f)
+    def pivot(lin): return layout.encode(np.unravel_index(lin,(n,n)))
+    def interpolate(f):
+        """the map of one field. The search for pivots starts at one point,
+        and it can miss a pocket or a piece of a sharp contour, which is
+        then absent from the map without any sign in the error of the
+        interpolation (future_development/fermi_surface.md). So the map is
+        compared with every computed point, and where it is wrong the worst
+        point is one more pivot of the next interpolation"""
+        lin,v = computed(f)
+        if not np.any(v): return np.zeros(n*n) # nothing to interpolate
+        pivots = [pivot(lin[np.argmax(np.abs(v))])]
+        for attempt in range(12):
+            tci = crossinterpolate2(np.float64,_evaluator(cache,layout,f),
+                    layout.localdims,initialpivots=pivots,
+                    tolerance=tolerance,pivotsearch="full",
+                    maxbonddim=n if maxbonddim is None else maxbonddim)[0]
+            out = layout.to_mesh(_fulltensor(tci))
+            lin,v = computed(f)
+            error = np.abs(out[lin]-v)
+            if np.max(error)<=5*tolerance*np.max(np.abs(v)): return out
+            pivots.append(pivot(lin[np.argmax(error)]))
+        return cache.get(np.arange(n*n),f) # not found, take the whole mesh
+    out = np.array([interpolate(f) for f in range(nfield)]).T
+    lin,v = computed(slice(None))
+    out[lin] = v # the computed points are known exactly
+    KX,KY = np.meshgrid(kxs,kys,indexing="ij") # x outer, y inner
+    if len(kxs)!=n or len(kys)!=n: # down to the mesh that was asked for
+        from scipy.interpolate import RegularGridInterpolator
+        interp = RegularGridInterpolator((kxsq,kysq),out.reshape(n,n,nfield))
+        out = interp((KX,KY)).reshape(-1,nfield)
+    return (KX.flatten(),KY.flatten(),out)

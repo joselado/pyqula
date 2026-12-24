@@ -59,19 +59,38 @@ def test_ising_soc_polarises_the_nbse2_fermi_surface_oppositely_at_k_and_minus_k
     assert np.max(np.abs(f)) > 0.5
 
 
-def test_fermi_surface_qtci_backend_matches_grid(tmp_path, monkeypatch):
-    """backend="qtci" reconstructs the Fermi surface mesh from a quantics
-    tensor cross interpolation (qutecipy) instead of brute-force evaluating
-    every mesh point; it must reproduce the grid-based result on a smooth,
-    broadened (delta=0.3) spectral weight, which compresses well."""
-    monkeypatch.chdir(tmp_path)  # writes FERMI_MAP.OUT to cwd
-    g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian()
-    h.add_onsite(0.6)
-
-    nk = 32  # a power of two so the qtci mesh lines up exactly with the grid mesh
-    kx1, ky1, fs1 = h.get_fermi_surface(nk=nk, delta=0.3, write=False)
-    kx2, ky2, fs2 = h.get_fermi_surface(nk=nk, delta=0.3, write=False,
-            backend="qtci", tolerance=1e-3)
+def test_fermi_surface_qtci_backend_matches_grid(monkeypatch):
+    """The quantics interpolation of the map is the map: the spin-resolved
+    weight of a honeycomb lattice with Rashba and exchange, at two energies,
+    agrees with the diagonalization of every point of the mesh, and the two
+    energies share their k-points, so none is diagonalized twice."""
+    import pyqula.htk.eigenvectors as ev
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_exchange([0., 0., 0.4])
+    kw = dict(e=[0.3, 1.], nk=64, delta=0.1, operator="sz", write=False)
+    (kx1, ky1, fs1) = h.get_fermi_surface(**kw)
+    ks = []  # the diagonalized k-points
+    peigh_bloch = ev.peigh_bloch
+    def spy(f, k, **kwargs):
+        ks.extend(np.round(k, 9).tolist())
+        return peigh_bloch(f, k, **kwargs)
+    monkeypatch.setattr(ev, "peigh_bloch", spy)
+    (kx2, ky2, fs2) = h.get_fermi_surface(backend="qtci", **kw)
     assert np.allclose(kx1, kx2) and np.allclose(ky1, ky2)
-    assert np.max(np.abs(fs1 - fs2)) < 1e-2
+    assert np.min(fs1) < -1. and np.max(fs1) > 1.  # both spins on the map
+    assert np.all(np.max(np.abs(fs1 - fs2), axis=0)
+                  < 1e-2 * np.max(np.abs(fs1), axis=0))
+    assert 0 < len(ks) == len(np.unique(ks, axis=0)) <= 64**2
+
+
+def test_fermi_surface_qtci_finds_every_small_pocket():
+    """Close to the Dirac energy the Fermi surface of the honeycomb lattice
+    is a set of small pockets, one at each K and K' of the map, and most of
+    the mesh carries no weight. The interpolation starts at one of them, and
+    the map must carry them all."""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    kw = dict(e=0.1, nk=512, write=False)
+    fs1 = h.get_fermi_surface(**kw)[2]
+    fs2 = h.get_fermi_surface(backend="qtci", **kw)[2]
+    assert np.max(np.abs(fs1 - fs2)) < 2e-2 * np.max(fs1)
