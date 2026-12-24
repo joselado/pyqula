@@ -61,39 +61,50 @@ def test_ising_soc_polarises_the_nbse2_fermi_surface_oppositely_at_k_and_minus_k
     assert np.max(np.abs(f)) > 0.5
 
 
-def test_fermi_surface_qtci_backend_matches_grid(monkeypatch):
-    """The quantics interpolation of the map is the map: the spin-resolved
-    weight of a honeycomb lattice with Rashba and exchange, at two energies,
-    agrees with the diagonalization of every point of the mesh, and the two
-    energies share their k-points, so none is diagonalized twice."""
+def _count_kpoints(monkeypatch):
+    """The list where the diagonalized k-points are written"""
     import pyqula.htk.eigenvectors as ev
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    h.add_rashba(0.3)
-    h.add_exchange([0., 0., 0.4])
-    kw = dict(e=[0.3, 1.], nk=64, delta=0.1, operator="sz", write=False)
-    (kx1, ky1, fs1) = h.get_fermi_surface(**kw)
-    ks = []  # the diagonalized k-points
-    peigh_bloch = ev.peigh_bloch
-    def spy(f, k, **kwargs):
-        ks.extend(np.round(k, 9).tolist())
-        return peigh_bloch(f, k, **kwargs)
-    monkeypatch.setattr(ev, "peigh_bloch", spy)
-    (kx2, ky2, fs2) = h.get_fermi_surface(backend="qtci", **kw)
-    assert np.allclose(kx1, kx2) and np.allclose(ky1, ky2)
-    assert np.min(fs1) < -1. and np.max(fs1) > 1.  # both spins on the map
-    assert np.all(np.max(np.abs(fs1 - fs2), axis=0)
-                  < 1e-2 * np.max(np.abs(fs1), axis=0))
-    assert 0 < len(ks) == len(np.unique(ks, axis=0)) <= 64**2
+    ks = []
+    for name in ["peigh_bloch", "peigvalsh_bloch"]:
+        def spy(f, k, original=getattr(ev, name), **kwargs):
+            ks.extend(np.round(k, 9).tolist())
+            return original(f, k, **kwargs)
+        monkeypatch.setattr(ev, name, spy)
+    return ks
 
 
-def test_fermi_surface_qtci_finds_every_small_pocket():
+def test_fermi_surface_qtci_finds_every_small_pocket(monkeypatch):
     """Close to the Dirac energy the Fermi surface of the honeycomb lattice
     is a set of small pockets, one at each K and K' of the map, and most of
-    the mesh carries no weight. The interpolation starts at one of them, and
-    the map must carry them all."""
+    the mesh carries no weight. The map with a sublattice-resolved weight at
+    two energies must carry them all, from a small part of the k-points,
+    none of them diagonalized twice."""
     random.seed(0)  # the search for pivots is random
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    kw = dict(e=0.1, nk=512, write=False)
-    fs1 = h.get_fermi_surface(**kw)[2]
-    fs2 = h.get_fermi_surface(backend="qtci", **kw)[2]
-    assert np.max(np.abs(fs1 - fs2)) < 2e-2 * np.max(fs1)
+    h.add_sublattice_imbalance(0.05)
+    kw = dict(e=[0.1, -0.15], nk=(256, 240), operator="sublattice",
+              write=False)
+    (kx1, ky1, fs1) = h.get_fermi_surface(**kw)
+    ks = _count_kpoints(monkeypatch)
+    (kx2, ky2, fs2) = h.get_fermi_surface(backend="qtci", **kw)
+    assert np.allclose(kx1, kx2) and np.allclose(ky1, ky2)
+    assert np.all(np.max(np.abs(fs1 - fs2), axis=0)
+                  < 1e-2 * np.max(np.abs(fs1), axis=0))
+    assert len(ks) == len(np.unique(ks, axis=0)) < len(fs1)//3
+
+
+def test_fermi_surface_qtci_has_no_holes_in_a_sharp_contour(monkeypatch):
+    """The square lattice close to half filling, against the Lorentzian of
+    its dispersion. The contour is long and as sharp as the mesh, and the
+    interpolation alone left ten points of it at zero with no sign of it."""
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    ks = _count_kpoints(monkeypatch)
+    (e, nk) = (0.267, 512)
+    random.seed(0)  # the search for pivots is random
+    (kx, ky, fs) = h.get_fermi_surface(e=e, nk=nk, reciprocal=False,
+                                       backend="qtci", write=False)
+    ek = 2.*np.cos(2.*np.pi*kx) + 2.*np.cos(2.*np.pi*ky)
+    delta = 6./nk  # the default broadening
+    exact = delta/((e - ek)**2 + delta**2)
+    assert np.max(np.abs(fs - exact)) < 1e-2 * np.max(exact)
+    assert len(ks) < 0.7*nk**2  # not the whole mesh

@@ -4,6 +4,7 @@ from .. import keywords
 # how the spectral weight is computed (mode=) and sampled (backend=)
 _FS_MODES = ("full","eigen","lowest","det")
 _FS_BACKENDS = ("grid","qtci")
+_QTCI_ATTEMPTS = 4 # interpolations of one map before the whole mesh is taken
 import numpy as np
 from .. import algebra
 from .. import parallel
@@ -40,32 +41,28 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     backend: "grid" (default) evaluates the spectral weight at every point
     of the nk x nk mesh. "qtci" diagonalizes only a part of the mesh and
     reconstructs the rest with a quantics tensor cross interpolation, one
-    per energy. All the energies share the k-points that were
-    diagonalized, so no point is diagonalized twice. When it pays depends
-    on nk, on the size of H(k) and on the number of energies, since every
-    energy adds a contour of its own:
-    - for a large cell (50 orbitals) at nk=256 it diagonalizes about 20% of
-      the mesh for one energy and 50% for four, and it is 4 and 1.5 times
-      faster than the grid. At nk=128 it takes half of the mesh or more
-    - for a cell of a few orbitals the grid is faster up to nk=128 and
-      the two are close at nk=256. At nk=512 a map of one energy takes 5 to
-      35% of the mesh and is 1.5 to 5 times faster, and four energies are
-      slower than the grid
-    - for nk of 64 and below it takes nearly the whole mesh, use the grid
-    The mesh of the interpolation has a power of two of points, the same
-    in both directions. For any other nk the map is interpolated linearly from the
-    next power of two, which is wrong by up to 30% of the largest weight
-    when the contour is as sharp as the mesh (the default delta), so take
-    nk one power of two.
+    per energy, all on the same diagonalized k-points. It is made for a
+    short contour on a fine mesh, small pockets above all: close to the
+    Dirac energy it takes 5 to 20% of the mesh of a honeycomb lattice at
+    nk=512, and of a supercell of 50 orbitals at nk=256, where it is 2 to 5
+    times faster than the grid. A long contour takes 35 to 60%, with
+    little or no gain for a cell of a few orbitals. When more than 60% of
+    the points of the map would be needed, which is common with several
+    energies or with nk below 200, all of them are diagonalized, and the cost
+    is the one of the grid plus the interpolations that were tried, up to
+    three times the grid for a one-orbital cell. Up to nk=64 every point is
+    diagonalized. The interpolation works on 2^R points per direction with
+    the spacing of the map, so for another nk a part of its points is out of
+    the map: take nk a power of two.
 
     tolerance: of backend="qtci", relative to the largest weight at each
     energy. The largest error of the map is usually one to three times this
     number. The map is compared with the diagonalized points, among them
-    every eighth point of the mesh per direction and 1024 random ones. A
-    piece of the contour that is missing there is added, and an energy
-    that keeps failing is diagonalized on the whole mesh. This is a check
-    on a sample: an error between the sampled points is not seen, and
-    errors of ten times the tolerance were found for some contours.
+    every eighth point of the mesh per direction and 1024 random ones, and
+    where the contour is as sharp as the mesh, which it is at the default
+    delta, the points on it and next to it are all diagonalized. This is
+    a check on a sample: a pocket smaller than eight points of the mesh can
+    be missed.
 
     maxbonddim, ncoarse: of backend="qtci", the largest rank (None is the
     full rank, no cap) and the points per direction of the coarse scan
@@ -181,8 +178,8 @@ def _lorentzian(es,energies,delta):
 
 def _eigen_batched(hk_gen,n,ks,energies,delta,operator):
     """mode="eigen": diagonalize the n x n matrices H(k) in batches of
-    kpoints with the numba kernel, and weight every state with the operator, all the states of a
-    kpoint at once when the operator allows it (see
+    kpoints with the numba kernel, and weight every state with the operator,
+    all the states of a kpoint at once when the operator allows it (see
     Operator.expectation_columns), as get_bands does"""
     from ..htk.eigenvectors import peigvalsh_bloch, peigh_bloch
     # keep the eigenvectors of one batch near 1e7 complex numbers
@@ -279,49 +276,70 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
     return f
 
 
+class _MeshBudget(Exception):
+    """The interpolation asked for more k-points than it is worth"""
+
+
 def _qtci_map(weights,nfield,kxs,kys,kfun,tolerance,maxbonddim=None,
         ncoarse=None):
     """The nfield functions weights(ks) of the kpoint on the kxs x kys mesh,
     from one quantics tensor cross interpolation each on a shared set of
     kpoints, returned as (kx,ky,values)"""
+    from scipy.ndimage import binary_dilation,maximum_filter,minimum_filter
     from ..qtcitk.meshfields import (_Layout,_MeshCache,_coarse_points,
             _evaluator,_fulltensor)
     from ..qutecipytk import crossinterpolate2
-    # bits per direction, nk is rounded up to the next power of two
-    nbits = max(1,int(np.ceil(np.log2(max(len(kxs),len(kys))))))
+    nx,ny = len(kxs),len(kys)
+    KX,KY = np.meshgrid(kxs,kys,indexing="ij") # x outer, y inner
+    KX,KY = KX.flatten(),KY.flatten()
+    def kpoints(xs,ys): return np.array([kfun([x,y,0.])
+            for x,y in zip(xs,ys)])
+    if max(nx,ny)<=64 or min(nx,ny)==1: # too small to interpolate
+        return (KX,KY,weights(kpoints(KX,KY)))
+    # the interpolation needs 2^nbits points per direction. They have the
+    # spacing of the map and go past its end, so every point of the map is
+    # one of them
+    nbits = int(np.ceil(np.log2(max(nx,ny))))
     n = 2**nbits
-    kxsq = np.linspace(kxs[0],kxs[-1],n) # both ends, as the map
-    kysq = np.linspace(kys[0],kys[-1],n)
+    hx,hy = kxs[1]-kxs[0],kys[1]-kys[0]
+    inside = np.zeros((n,n),dtype=bool)
+    inside[:nx,:ny] = True # the points of the map
+    lin_map = np.where(inside.ravel())[0]
+    budget = [0.6*nx*ny] # above it the whole map is diagonalized
     def evaluate(ks): # ks are i/n, with i the index on the mesh
+        if cache.count+len(ks)>budget[0]: raise _MeshBudget
         (ix,iy) = np.rint(ks[:,:2]*n).astype(np.int64).T
-        return weights(np.array([kfun([x,y,0.])
-            for x,y in zip(kxsq[ix],kysq[iy])]))
+        return weights(kpoints(kxs[0]+ix*hx,kys[0]+iy*hy))
     layout = _Layout(nbits,2,None)
     cache = _MeshCache(evaluate,layout) # shared by the fields
-    # a coarse scan of every eighth point per direction, and random points,
-    # which no interpolation chooses, to check it. A lost pocket shows up at
-    # one of them where its weight is above five times the tolerance, which
-    # for the pockets of the honeycomb lattice at the default delta and
-    # tolerance is a region wider than eight points
     if ncoarse is None: ncoarse = max(32,n//8)
-    cache.ensure(_coarse_points(layout,ncoarse)[1])
-    cache.ensure(np.random.default_rng(0).integers(0,n*n,size=1024))
     def computed(f):
         """the points computed so far and the values of the field there"""
         lin = np.where(cache.slot>=0)[0]
         return lin,cache.get(lin,f)
-    def pivot(lin): return layout.encode(np.unravel_index(lin,(n,n)))
+    def pivots_at(lin,size,threshold):
+        """up to 16 pivots at the points lin where size is above the
+        threshold, the largest first, an eighth of the mesh apart, so that
+        every pocket gets one"""
+        order = np.argsort(-size,kind="stable")
+        order = order[size[order]>threshold]
+        points = np.stack(np.unravel_index(lin[order],(n,n)),axis=1)
+        out = []
+        while len(points) and len(out)<16:
+            out.append(points[0])
+            far = np.max(np.abs(points-points[0]),axis=1)>=n//8
+            points = points[far]
+        return [layout.encode(p) for p in out]
     def interpolate(f):
-        """the map of one field. The search for pivots starts at one point,
-        and it can miss a pocket or a piece of a sharp contour, which is
-        then absent from the map without any sign in the error of the
-        interpolation (future_development/fermi_surface.md). So the map is
-        compared with every computed point, and where it is wrong the worst
-        point is one more pivot of the next interpolation"""
+        """the map of one field. The search for pivots can miss a pocket or
+        a piece of a sharp contour, which is then absent from the map without
+        any sign in the error of the interpolation. So the map is compared
+        with every computed point, and where it is wrong there are more
+        pivots in the next interpolation"""
         lin,v = computed(f)
         if not np.any(v): return np.zeros(n*n) # nothing to interpolate
-        pivots = [pivot(lin[np.argmax(np.abs(v))])]
-        for attempt in range(12):
+        pivots = pivots_at(lin,np.abs(v),0.5*np.max(np.abs(v)))
+        for attempt in range(_QTCI_ATTEMPTS):
             tci = crossinterpolate2(np.float64,_evaluator(cache,layout,f),
                     layout.localdims,initialpivots=pivots,
                     tolerance=tolerance,pivotsearch="full",
@@ -329,15 +347,40 @@ def _qtci_map(weights,nfield,kxs,kys,kfun,tolerance,maxbonddim=None,
             out = layout.to_mesh(_fulltensor(tci))
             lin,v = computed(f)
             error = np.abs(out[lin]-v)
-            if np.max(error)<=5*tolerance*np.max(np.abs(v)): return out
-            pivots.append(pivot(lin[np.argmax(error)]))
-        return cache.get(np.arange(n*n),f) # not found, take the whole mesh
-    out = np.array([interpolate(f) for f in range(nfield)]).T
-    lin,v = computed(slice(None))
-    out[lin] = v # the computed points are known exactly
-    KX,KY = np.meshgrid(kxs,kys,indexing="ij") # x outer, y inner
-    if len(kxs)!=n or len(kys)!=n: # down to the mesh that was asked for
-        from scipy.interpolate import RegularGridInterpolator
-        interp = RegularGridInterpolator((kxsq,kysq),out.reshape(n,n,nfield))
-        out = interp((KX,KY)).reshape(-1,nfield)
-    return (KX.flatten(),KY.flatten(),out)
+            threshold = 5*tolerance*np.max(np.abs(v))
+            if np.max(error)<=threshold: return follow_contour(f,out)
+            pivots = pivots + pivots_at(lin,error,threshold)
+        raise _MeshBudget # the interpolation keeps failing
+    def follow_contour(f,out):
+        """exact values where the map is as sharp as the mesh, so that it
+        changes by half of its value or more between neighbours, and two
+        points around. A few points of such a contour can be missing in
+        the map with no computed point close to them. They are next to points
+        of the contour that are there, so the exact values are extended from
+        those until there is no new sharp point"""
+        while True:
+            lin,v = computed(f)
+            out[lin] = v
+            m = out.reshape(n,n)
+            high,low = maximum_filter(m,3),minimum_filter(m,3)
+            size = np.maximum(high,-low) # largest weight of the neighbours
+            sharp = (high-low>0.5*size) & (size>0.05*np.max(np.abs(v)))
+            near = binary_dilation(sharp,np.ones((3,3)),iterations=2)
+            near = near & inside
+            new = np.where(near.ravel() & (cache.slot<0))[0]
+            if len(new)==0: return out
+            cache.ensure(new)
+    try:
+        # a coarse scan of every eighth point per direction, and random
+        # points, which no interpolation chooses, to check it
+        cache.ensure(_coarse_points(layout,ncoarse)[1])
+        cache.ensure(np.random.default_rng(0).integers(0,n*n,size=1024))
+        out = np.array([interpolate(f) for f in range(nfield)]).T
+        lin,v = computed(slice(None))
+        out[lin] = v # the computed points are known exactly
+        out = out[lin_map]
+    except _MeshBudget: # the points that are left in the map
+        budget[0] = np.inf
+        cache.ensure(lin_map)
+        out = cache.get(lin_map,slice(None))
+    return (KX,KY,out)
