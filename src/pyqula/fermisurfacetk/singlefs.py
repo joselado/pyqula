@@ -51,7 +51,9 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     energies or with nk below 200, all of them are diagonalized, and the cost
     is the one of the grid plus the interpolations that were tried, up to
     three times the grid for a one-orbital cell. Up to nk=64 every point is
-    diagonalized. The interpolation works on 2^R points per direction with
+    diagonalized, and also when delta is below 1/20 of the change of the
+    levels between neighbouring points of the mesh, where the contour is a
+    set of isolated points. The interpolation works on 2^R points per direction with
     the spacing of the map, so for another nk a part of its points is out of
     the map: take nk a power of two.
 
@@ -103,6 +105,8 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
     if delta is None: delta = 3./refine_delta*2./min(nks)
     k0 = np.array([k0[0],k0[1],0.])
     kfun = lambda r: R(np.array(r))+k0 # mesh coordinates to kpoint
+    if backend=="qtci" and not _contour_is_connected(h,kxs,kys,kfun,delta):
+        backend = "grid" # the contour is a set of isolated points
     if backend=="qtci": # quantics-encoded adaptive sampling with qutecipy
         weights = _batch_weight_function(h,energies,delta,operator=operator,
                 mode=mode,num_waves=num_waves)
@@ -153,6 +157,10 @@ def _batch_weight_function(h,energies,delta,operator=None,mode="eigen",
     energies = np.atleast_1d(np.array(energies,dtype=float))
     operator = h.get_operator(operator) # names, matrices and functions
     if operator is not None and not operator.linear and mode=="full":
+        if h.non_hermitian:
+            raise ValueError("an operator that is not linear, such as the "
+                "IPR, needs the eigenstates of a Hermitian H(k) in the Fermi "
+                "surface, and this Hamiltonian is non-Hermitian")
         mode = "eigen" # the Green's function needs a linear operator
     if mode=="eigen": # batched diagonalization, no interprocess dispatch
         hk_gen = h.get_hk_gen() # gets the function to generate h(k)
@@ -274,6 +282,27 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
         raise ValueError("unknown mode "+repr(mode)+"; the Fermi surface "
                 "accepts "+", ".join(repr(m) for m in _FS_MODES))
     return f
+
+
+def _contour_is_connected(h,kxs,kys,kfun,delta,ns=8):
+    """Whether delta is at least 1/20 of the largest change of a level
+    between neighbouring points of the mesh. This change is bounded by a norm
+    of the change of H(k) (Weyl's inequality), here the largest column sum on
+    ns x ns points. For a smaller delta the bright points of a contour are
+    isolated, and _qtci_map cannot go from one to the next"""
+    if len(kxs)<2 or len(kys)<2: return True
+    hk = h.get_hk_gen()
+    H = lambda x,y: hk(kfun([x,y,0.]))
+    norm = lambda m: np.max(np.asarray(abs(m).sum(axis=0)))
+    hx,hy = kxs[1]-kxs[0],kys[1]-kys[0]
+    step = 0.
+    for ix in range(ns):
+        for iy in range(ns):
+            x = kxs[0]+(ix+0.37)/ns*(kxs[-1]-kxs[0])
+            y = kys[0]+(iy+0.37)/ns*(kys[-1]-kys[0])
+            h0 = H(x,y)
+            step = max(step,norm(H(x+hx,y)-h0),norm(H(x,y+hy)-h0))
+    return delta>=0.05*step
 
 
 class _MeshBudget(Exception):

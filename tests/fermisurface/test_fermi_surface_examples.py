@@ -1,6 +1,7 @@
 import random
 
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula.specialhamiltonian import NbSe2
@@ -93,18 +94,22 @@ def test_fermi_surface_qtci_finds_every_small_pocket(monkeypatch):
     assert len(ks) == len(np.unique(ks, axis=0)) < len(fs1)//3
 
 
-def test_fermi_surface_qtci_has_no_holes_in_a_sharp_contour(monkeypatch):
-    """The square lattice close to half filling, against the Lorentzian of
-    its dispersion. The contour is long and as sharp as the mesh, and the
-    interpolation alone left ten points of it at zero with no sign of it."""
+@pytest.mark.parametrize("e,nk,delta,seed", [(0.267, 512, 6./512, 0),
+                                             (-3.8, 256, 1e-3, 3)])
+def test_fermi_surface_qtci_has_no_holes_in_a_sharp_contour(e, nk, delta,
+                                                            seed, monkeypatch):
+    """The square lattice against the Lorentzian of its dispersion. Close to
+    half filling the contour is long and as sharp as the mesh, and the
+    interpolation alone left ten points of it at zero with no sign of it.
+    With a delta far below the level spacing of the mesh the contour is a
+    set of isolated points, which only the whole mesh finds."""
     h = geometry.square_lattice().get_hamiltonian(has_spin=False)
     ks = _count_kpoints(monkeypatch)
-    (e, nk) = (0.267, 512)
-    random.seed(0)  # the search for pivots is random
-    (kx, ky, fs) = h.get_fermi_surface(e=e, nk=nk, reciprocal=False,
-                                       backend="qtci", write=False)
+    random.seed(seed)  # the search for pivots is random
+    (kx, ky, fs) = h.get_fermi_surface(e=e, nk=nk, delta=delta,
+                                       reciprocal=False, backend="qtci",
+                                       write=False)
     ek = 2.*np.cos(2.*np.pi*kx) + 2.*np.cos(2.*np.pi*ky)
-    delta = 6./nk  # the default broadening
     exact = delta/((e - ek)**2 + delta**2)
     assert np.max(np.abs(fs - exact)) < 1e-2 * np.max(exact)
-    assert len(ks) < 0.7*nk**2  # not the whole mesh
+    if delta > 0.01: assert len(ks) < 0.7*nk**2  # not the whole mesh
