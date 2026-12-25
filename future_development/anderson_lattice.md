@@ -715,44 +715,35 @@ weight at positive frequency is +Im chi/pi. `orbitals` is "f", "c" or "both" (th
 orbitals first), `site` selects moments, q=None is the local response, and T is the one of
 the loop (rule 3), not delta as in `localspinchi`.
 
-The zero-frequency weight. A pair of degenerate levels has f_m = f_n and gives nothing to
-the sum, while it holds the Curie term of a free moment. Two levels of the same Bloch
-momentum (every pair in 0D, and the pairs (k, k) of a mesh, which enter q = 0) count as
-degenerate when both have a width below eta = min(delta, T) and their energies differ by
-less than eta: below delta the frequency does not resolve them, below T they are a free
-moment. Two levels at different k count only when they agree to 1e-8, as in
-`localspinchi`; the others stay in the sum, broadened by delta. The weight is
+The zero-frequency weight. With the broadening alone the sum above, L(w), is not the isothermal
+response at w = 0: a pair of levels at a distance d has the isothermal response F = (f_m - f_n)/d and L(0)
+holds only F d/(d + i delta) of it, so two degenerate levels give nothing, while they hold the Curie term
+of a free moment. Since 25 December 2026 (finding `kondo-anderson-4` of `bug_audit_17.md`) the response is
 
-    C_ij = T/Nk sum_{degenerate pairs} (f_n - f_m)/(e_m - e_n) <m|A_i|n> <n|B_j|m> ,
+    chi(w) = L(w) + [X - L(w)] i delta/(i delta - w) i G/(i G - w) ,   G = 5 T ,
 
-f(1 - f) <m|A_i|n><n|B_j|m> for an exact degeneracy, defined so that its static response
-is exact. By default it is in chi as the Lorentzian -C i delta/(T (i delta - w)), as
-`localspinchi` does, and the method returns (energies, chi) like the Kondo one.
-`curie=True` returns (energies, chi, C), with C taken out of chi; then chi(0) - C/T is the
-isothermal static response of a finite system or at q = 0, up to the smoothing by delta
-of the pairs between eta and delta. C is the weight of a free moment in a finite system,
-and at q = 0 that of the total spin, which is conserved. The classification is in one
-place, the pair loop of the modes, which every route goes through, and `localspinchi` is
-used only by the RPA path.
+with X the isothermal response, the sum of F over every pair. It has no threshold that says which levels
+are degenerate, and it depends on the energies and not on the momenta, so a unit cell and a supercell
+give the same chi. chi(0) = X is the derivative of the magnetization for every delta. `curie=True` returns
+(energies, L, C) with C = T (L(0) - X), so chi(0) - C/T is again X. The RPA dressing takes the same L and X
+at every q, so U=0 and no U are the same number, and the instability is judged with X.
 
-Two versions came before. The first took C from the eigenvalues of the full matrix and
-chi from `localspinchi`, with the threshold 1e-8 and a width threshold relative to the
-largest width: a Zeeman splitting of 1.02e-8, or gamma_f = 1e-9, put the free moment in
-neither chi nor C (chi(0) - C/T = -1.52 against -8.59 for chi^{+-}, -0.76 against -4.30
-for chi^zz at delta=0.05). Now the response is continuous in both: -8.591 for chi^{+-} at
-every splitting from 0 to 1e-4, and -4.296 at gamma_f = 0, 1e-9 and 1e-6 (delta=0.05;
--4.675, the finite difference of the magnetization, at delta=1e-6). The second applied
-eta to every pair, also between different k. On a mesh that is not sound: in the local
-response of the doped chain (U=4, V=0.8, 1.8 electrons, T=5e-3) chi_ff^zz(0) jumped by up
-to 3% as pairs of different k crossed eta, and chi^{+-}(0) was -5.63 against -3.56 of
-`momentchi`. Neither is the isothermal value, -4.2295 for delta -> 0 (converged in nk):
-the gap is the smoothing by delta, so the second version was only another smoothing. Now
-chi_ff^zz(0) is smooth in delta (0.003 to 0.012) and in T (3e-3 to 8e-3) and equal to
-`localspinchi` on the scans, and the local chi^{+-} of the metal equals `momentchi`
-(-3.5573). In the local response of a metal C is a weight of order 1/Nk from the mesh,
-C/T = 0.55, 0.29, 0.15 at nk = 20, 40, 80 there, and that response is the isothermal one
-only with delta well below T and nk large enough that the spacing of the levels at the
-Fermi level is below delta.
+What was tried before, with the reason why it is not used:
+
+- Pairs of equal momentum closer than eta = min(delta, T) count as degenerate, pairs of different momentum only
+  below 1e-8 (12 to 24 December 2026). The momentum label depends on the unit cell. For the chain with U=4, V=0.8,
+  fermi=-1.2 and T=delta=0.05, chi^{+-}(0) at q=1/8 was -1.26 with one site per cell and -2.80 with eight. It is
+  -2.86 now in both.
+- A smooth weight of the distance over eta, without momentum label. It removes the dependence on the cell. The
+  slope of Im chi at w = 0 is 1.6 times too large, a free moment in a field between T and delta loses most of its
+  static response (-2.2 against -11.1), and the commutator sum rule is lost there.
+- The form above without the factor of G. Every pair then has a tail 1/w in Im chi, and the spin weight, the
+  integral of Im chi/(pi (1 - exp(-w/T))), grows with the logarithm of the largest frequency: 0.53, 0.59 and 0.71
+  for a cut at 3, 6 and 20, where the exact one is 0.25 (local response, T=0.01, delta=0.05).
+
+What remains approximate: for delta above T the response at a finite frequency depends on G. At T=0.01 and
+delta=0.05 the spin weight at q=1/4 is 0.310, 0.329 and 0.365 for G = 3T, 5T and 10T, and the exact one is 0.313.
+For delta=0.01 and T=0.05 it is 0.270, 0.272 and 0.276 against 0.267.
 
 The widths. `gamma_c` and `gamma_f` are those of `rotor_spectral_function`, a flat bath
 under the orbitals, and the spinon takes Z gamma_f. The Green function is then
@@ -765,8 +756,9 @@ rho = i (G - G^dag)/(2 pi), which is the sum above when W = 0. With the modes of
 h2 - i W every term is an integral of f(e) over two poles, a difference of
 psi(1/2 + i z/(2 pi T)) for z below the real axis and of its conjugate above it (a real
 pole is taken just below, as a retarded one), with the trigamma function where the two
-poles coincide. A mode with a width above eta has no Curie weight, its moment is a
-quasi-elastic peak of width about Z gamma_f. At an exceptional point of h2 - i W, where two
+poles coincide. The moment of a mode with a width is a
+quasi-elastic peak of width about Z gamma_f, and the formula for chi is the same, with L this bubble and X the same
+bubble at w = 0 and delta = 0. At an exceptional point of h2 - i W, where two
 modes coalesce (gamma_c = 2V|X| on one site), the modes are not a basis: chi_ff^zz(0) was
 -0.514 against the limit -0.4669. The modes now come with the condition number of the
 right vectors, and above 1e6 the bubble is the average of the ones with W (1 + 1e-4) and
@@ -777,14 +769,15 @@ response, joined in numpy arrays over the mesh; on the square lattice with one s
 widths (75 minutes before, one call per pair of k-points). A route linear in Nk would
 need the local Green functions on a frequency grid fine enough for the widths and delta,
 which was not built. The RPA dressing with U'(q) calls `momentchi.moment_spinchi` on h2
-with the T of the loop, for chi^{+-} of the f orbitals and without widths, so it keeps the
-degenerate pairs of `localspinchi`. It refuses with a ValueError where 1 - U chi^{+-}(q, 0)
+with the T of the loop, for chi^{+-} of the f orbitals and without widths. It refuses with a ValueError where 1 - U chi^{+-}(q, 0)
 has an eigenvalue with a real part that is not positive at a q of the response: on the
 chain of 4 with one hole, U' = -0.5 gives -6.83 at the Curie term of the free moment, and
 the dressed response there is not the one of this state.
 
-Measured, as prototype checks (open chain of 4 sites with one hole, U=4, V=1,
-T=5e-3, unless said otherwise):
+Measured on 12 December 2026, as prototype checks (open chain of 4 sites with one hole, U=4, V=1,
+T=5e-3, unless said otherwise). In these numbers, and in the comparison with exact diagonalization below, C is
+the weight of the first rule in the list above. For a finite system with delta well below the spacing of the
+levels the two weights are the same:
 
 - The bubble of the modes with W = 0 against `localspinchi`: 2e-15 for both components
   on the chain of 4 with f, c and cross terms. A pair of one momentum split by less than

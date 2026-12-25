@@ -332,7 +332,7 @@ Eleven modules call `jax.config.update("jax_enable_x64",True)` at import
 `scftk/densitydensity_jax.py`, `scftk/vjinteraction_jax.py`,
 `graphenetk/relax.py`, `keldyshtk/current_jax.py`,
 `transporttk/kappa_jax.py`). The jax users that do not set it --
-`classicalspin.py`, `classicalspintk/align.py`, `graphenetk/elastic.py`,
+`classicalspin.py`, `classicalspintk/align.py` (without jax since 25 December 2026), `graphenetk/elastic.py`,
 `graphenetk/gsfe.py`, `fermisurfacetk/swarmfs.py`,
 `symmetrytk/localsymmetry.py`, and the jax branch of `htk/bloch.py`, which
 asks for `jnp.float64` and gets float32 without it -- run in single

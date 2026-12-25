@@ -1,16 +1,157 @@
 # The seventeenth sweep: twenty areas read for wrong numbers, 24 December 2026
 
-This sweep only looks for bugs. Twenty agents read one area of the package each, with a preference for the
+This sweep looked for bugs, and a second pass on 25 December repaired them (next section). Twenty agents read one area of the package each, with a preference for the
 files that the earlier records name least, and ten other agents tried to refute what was reported, each
 with a check of its own by another route. The code read is 1549d917, the merge of the qtci work of the same
 day. The runs were small, on one workstation.
 
 The second readers confirmed 104 candidates and refuted 2. Five of them were found twice, so there are 99
-different findings. **Two are repaired, `new-fermi-1` and `new-fermi-2`, and 97 are open.** The repairs written
-below were in most cases tried in a copy of the file, as the text says, but they are not in the code, and
-the whole suite was not run with any of them.
+different findings. All of them are closed: `new-fermi-1` and `new-fermi-2` on the same day, the others in the pass of
+25 December. The repairs written with each finding are the proposals of the hunt.
 
-## The ones to repair first
+## The repair pass of 25 December 2026
+
+The findings that the hunt left open are closed. In each group one agent wrote the repair, another one
+read it with scripts of its own, and the first one corrected what was found. The second reading was needed: it
+found an error in most of the groups. The findings below are left as they were written, so "Now" is the code
+23878d97 and "Repair" is the proposal of the hunt. Where the repair in the code is another one, it is
+listed here.
+
+### What users will see
+
+Numbers that change, always toward the value of an independent route:
+
+- The Chern number with an operator, `h.get_chern(operator=)`, and the operator-weighted curvature. The derivatives of H are
+  taken at fixed positions of the sites, so the number does not depend on the cell in which a site is written.
+- `delta=None` in the Green's function route of the topology follows the largest hopping, so the number does not depend on
+  the unit of energy.
+- `h.get_transverse_spinchi()` without `q` is the average over the mesh and not the response at Gamma.
+- The RKKY interaction in `mode="pm"` of a magnetic or Rashba host. It is taken from four energies. In a metal with a
+  partly filled shell it grows as 1/dj, so check that it does not change with `dj`.
+- `evolve_local_state` and `evolve_chi` go forward in time, with exp(-iHt). With a flux the packet of
+  `examples/0d/timeevolution` turns the other way.
+- Excitons and magnons of a state from `meanfield.hubbardscf`, whose interaction is stored on one side.
+- The labels of `h.identify_symmetry_breaking()` and of the pairing. They do not depend on the axis of the moment, on the phase of
+  the pairing, on the cell or on the unit of energy. The keyword `tol` is in units of the largest hopping.
+- The scattering matrix and the surface Green's functions with a hopping that reaches two cells, and in small or large
+  units of energy.
+- `extra_delta_central` acts on the central region only.
+- The Floquet-Keldysh current with a pairing on the bonds, such as a p-wave lead, and an island of several sites.
+- `didv` with a list of energies and a temperature.
+- The Chern number modulo n, the corner charge and every quantity that reads fractional coordinates, after `g.set_origin()`,
+  `g.center()` or a rotation.
+- `h.get_wannier_hamiltonian()` in small units of energy. The default `cutoff=None` is 1e-6 of the width of the widest band.
+  Functions that sit far apart in the cell get their right centers also on a mesh of one k-point.
+- `wannier.read_hamiltonian` and its supercell keep every hopping of the file, and the spin-orbit coupling of p orbitals from a
+  file has the order of the file.
+- V1, V2, V3, J1, J2, J3, `tij=[...]` and the pairings on the nn-th shell, for positions that are rounded. A shell is 0.4% of
+  the shortest distance wide.
+- The Haldane and Kane-Mele terms when the bond length is not exactly one, as after a rounding of the positions.
+- The entanglement of a region, which is made of whole cells.
+- The spin susceptibility of the Anderson lattice (see below).
+- `h.add_strain()` leaves the onsite terms alone, and the buckling pattern has the period of an n x n supercell.
+- `image2island` gives the island with the top of the image towards +y, and does not cut a tall image.
+- `classicalspin`: a site is not coupled with itself, the minimum is chosen with the field included, and `vspiral`
+  turns counterclockwise for a positive wavevector. `anneal()` keeps the lowest state that it visited.
+- The composite-fermion Hall conductivity of a left-handed cell, and of a gapless filling, which has no value.
+- `three_band_tmdc_multilayer` with "H" repeats after two layers and with "R" after three, `tdbg` and `multilayer_graphene` use the
+  given distance in the positions and in the hopping, and `H2HFH` couples each orbital with its own localized site.
+- The nonlinear Drude and dc conductivities of a crystal that is not along x. `components=None` returns the axes that the
+  lattice reaches, so a chain along y has the key `yyyy`.
+- `h.get_total_energy(use_kpm=True)`, whose scale and center are the ones of the spectrum. `kpm.ldos(x=)` is evaluated at x.
+- The atomic LDOS maps, of a flake and of a periodic system. They do not depend on the drawn window (see below).
+- The LDOS of an embedding at the images of a site, its `DOS.OUT`, its `get_kdos` (a factor 1/pi), and the energy of the in-gap
+  state with two impurities.
+- `commensurate_potential` in 1D uses `n=`. The skyrmions and the vortices have the period of the cell. The radius of a skyrmion is
+  at most a third of the shortest lattice vector, which changes elongated cells, such as 12x8, where the old texture was only
+  different and not wrong.
+- The average non-unitarity of a pairing, which was zero in a supercell.
+
+Calls that raise now, with what the message asks for:
+
+- `window=`, `max_waves=` and the selection of states in the Green's function routes and in a sector.
+- The linear response RKKY of a spin-split host, the winding kernel with an interaction between sites, and the charge response of a
+  Nambu cluster.
+- `neig` below the number of excitons asked.
+- `add_modified_haldane`, `add_anti_kane_mele`, the valley operator and the valley exchange without two sublattices, and
+  every term of this family when no bond has length one. At zero strength they do nothing.
+- A Kondo or Anderson lattice with a Nambu, spinless or non-Hermitian host.
+- `generate_spin_spiral` of a finite system.
+- `vspiral` with a coupling or a field that changes under its rotation, such as a Dzyaloshinskii-Moriya vector in the plane.
+- A relaxation of graphene that is not converged (`RelaxationConvergenceError`), and the relaxation of a geometry that is already relaxed.
+- Keywords that a mode does not read in `h.get_dos()` and `h.get_kdos_bands()`, unknown keywords of the twisted multilayers, and
+  `d=` together with a pairing given as a function.
+- The Berry curvature dipole of a layer out of the xy plane.
+- A pairing set by hand on the coupling between two normal leads, or on the left coupling of a junction with a central region when
+  only the right lead is superconducting. The potential of that condensate is not defined there.
+- A commensurate potential, a vortex or a harmonic skyrmion that does not have the period of the cell or vanishes on every site.
+- `xyz` and VASP files with a wrong number of names, and hopping files whose size is not the one of `wannier.win`.
+
+Removed, since nothing called them: six functions of `multilayers.py`, `sculpt.center`, `multicell.rotate`, `wannier.rotate90`,
+`get_indexes`, `get_projected_atom_names` and `convert`, `angular.angular_momentum`, `strain.simple_strain_matrix`, the jax functions of
+`classicalspintk/align.py`, and the keywords `nrep=` of `relax`, `dl=` of the atomic LDOS, `random=` of the KPM energy and `n0=`,
+`normalize=` of `aahf1d`.
+
+### Decisions, with the reason
+
+- Anderson lattice, `kondo-anderson-4`. The response is chi = L + (X - L) i delta/(i delta - w) iG/(iG - w), with L the
+  Lindhard sum, X the static isothermal response and G=5T. A smooth weight of the pairs was tried first. It gave a slope of Im chi at
+  small frequency 1.6 times too large and lost the commutator sum rule in a field. Without the factor G the spin weight
+  grows with the largest frequency. With it, chi(0) is the derivative of the magnetization for every delta, and U=0 is the same as
+  no U. For delta much larger than T the response at finite frequency depends on G: at T=0.01 and delta=0.05 the spin
+  weight at q=1/4 goes from 0.31 to 0.37 between G=3T and 10T, and the exact one is 0.313.
+- Atomic LDOS, `embedding-ldos-8`. For a flat layer in the plane z=0 the integral over one unit cell is the DOS. For sites out of the
+  plane the states are normalized over the volume, so the map decays with the height as in STM, and the map is multiplied by a
+  constant that keeps the one of an isolated orbital. The two rules do not join: when a honeycomb layer buckles by 0.01 the
+  intensity changes by a factor between 0.8 and 3.5 that depends on the energy, and the shape by at most 5%. One rule for both,
+  the volume, has no jump, but the map of a flat layer does not integrate to the DOS then.
+- Symmetries of a mean field, `topology-rest-2`. An indicator (parity Z2, Z4, Chern modulo n, corner charge) of a state that has the
+  symmetry only up to the error of the loop is given when the direct gap over the zone is above twice the term that breaks it, since
+  no level moves more than that. `symmetries=` of the Wannierization takes only strict symmetries, since the average over a broken
+  one closes a real gap.
+- Width of a shell, `geometry-hoppings-2`: 0.4%. A wider one joins the two bonds of a honeycomb with 1% strain. Equal bonds that
+  spread by more than this still split. For bonds 0.997, 0.997 and 1.003 the default hopping keeps three neighbors and V1 two.
+- Conductance with a projector, `transport-3`: the Landauer formula reads the scattering matrix as it is, and `didv` the unitary
+  one. The two differ when the matrix loses current (0.939 and 0.741 in one case), and the docstring says so.
+- `generate_spin_spiral` stays clockwise, as `global_spin_rotation` is documented, and `vspiral` is counterclockwise. The same
+  spiral is `qspiral=-vspiral/2`.
+- J of `H2HFH` joins only localized sites of the same rank at their positions, so every localized band disperses.
+- A KPM keyword without effect is refused and not ignored.
+
+### What stays open
+
+- The curvature path and map of the Green's function route are wrong for an onsite energy of 1e4 t, and no delta cures
+  it. `berry_green_batch` is the route to use there. At the point tested they are 0.5% from the Wilson loop.
+- `dos.surface_dos` in 2D refuses a hopping that reaches two cells.
+- The causality check of `greentk/rg.py` has an absolute scale (read, not run).
+- The KPM total energy keeps its stochastic error of 1 to 2 percent.
+- `evolve_chi` for one site is the sum of the moduli over the spin, as its docstring says.
+- `h.identify_symmetry_breaking()`: the test of "No symmetry breaking" and the labels from the guesses sum over the sites, so close to
+  `tol` they depend on the cell. The first two labels of a magnet are found with a random projection.
+- The skyrmion profile has a jump at its radius, and the harmonic skyrmion has charge -5 on cells with too few sites.
+- `get_wannier_hamiltonian` of a 2x1 square lattice with Rashba, exchange and pairing at `nk=4`: 16 overlaps are exactly negative
+  and roundoff picks the branch, so the spread goes from 2.46 to 2.61 with the way the crystal is written. Interpolated bands
+  move when a site is written in a far cell (up to 0.13 for kagome), since the hoppings do not use the minimum distance.
+- The edge of a frozen window that is exactly on a level is decided by roundoff.
+- The jump of the atomic LDOS between a flat and a buckled layer, see the decision above. The map of an operator such as `sy` does not
+  integrate to the DOS weighted with that operator, since the overlap of the orbitals enters it.
+- The bubble of the Kondo lattice, `get_moment_spinchi`, keeps the broadened static part.
+- The sum of a geometry that has no sublattice attribute and one that has it raises an `AttributeError`.
+- `skeleton.image2island` cannot run and has no caller.
+- States very close to a transition are refused by the rule of the gap, although their invariant would be right.
+
+A correction to an older record: `bug_audit_2.md` clears an interaction that is stored on one side, v[i,j]=U without v[j,i]. That holds for
+the mean field. The response routines read v as it is, which was `bse-1` and `bse-3`.
+
+### Tests
+
+The suite collects 1944 tests, 125 more than before. The whole suite ran on the merged code in four parts: 1944 passed, 1 skipped, no
+failure. After it only a refusal, a threshold and three texts of the LDOS changed, and the folders that see them ran again, 138 passed.
+15 examples whose output moves ran to the end, 8 of them also on the old code. `examples/2d/kdos_tbg` did not finish in ten minutes, and its
+only change is a keyword without effect. Five notebooks were run again. The time of the suite was not measured on an idle machine, and
+nothing ran on a card.
+
+## The ones that were repaired first
 
 These give a wrong number with common calls, and no warning:
 

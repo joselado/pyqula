@@ -70,8 +70,8 @@ already reached once.
   Hamiltonians, labeled k-paths and the superfluid weight. "What users will see" lists the
   numbers that change and the calls that raise. Open: its "What stays open", entry 34 of `open_items.md`.
 - [`bug_audit_17.md`](bug_audit_17.md): 24 December 2026, twenty areas read for wrong numbers and
-  every candidate checked by a second reader. 99 confirmed, 2 repaired. Open: the other 97, with the
-  proposed repair of each, entry 36 of `open_items.md`. Start with "The ones to repair first".
+  every candidate checked by a second reader. 99 findings, all closed on 25 December. "What users will see"
+  lists the numbers that change and the calls that raise. Open: its "What stays open", entry 36 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

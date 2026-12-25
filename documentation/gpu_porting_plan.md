@@ -235,8 +235,9 @@ per step, so per-call transfer dominates. A 400-spin `minimize_energy` takes 8.3
 CPU and 8.4 s on the GPU; `all_permutations(n=4)` on bilayer graphene 2.3 s against 5.1 s.
 The CPU placement was therefore kept but scoped: `classicalspin.jit_on_cpu` jits a function
 and `jax.device_put`s its inputs on the CPU (`jax.jit(device=...)` is deprecated in jax
-0.11), and `localsymmetry` and `classicalspintk/align.py` (same shape, previously on
-whatever device was default) use it too. jax's default device is no longer touched;
+0.11), and `localsymmetry` (same shape, previously on whatever device was default) uses it too.
+`classicalspintk/align.py` did as well until 25 December 2026, when it became a plain
+diagonalization without jax. jax's default device is no longer touched;
 `tests/classicalspin/test_classicalspin.py` checks that in a fresh interpreter.
 
 ### 5. jax modules that already run on the GPU implicitly
