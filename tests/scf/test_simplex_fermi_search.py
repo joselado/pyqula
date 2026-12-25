@@ -114,3 +114,13 @@ def test_dos_is_the_derivative_of_the_charge(dim,nk,T):
         fd = (_charge(dim,nk,es,mu+h,T)-_charge(dim,nk,es,mu-h,T))/(2.*h)
         assert abs(c-_charge(dim,nk,es,mu,T))<1e-12
         assert abs(d-fd)<1e-6*max(1.,abs(d))
+
+
+def test_the_fermi_level_scales_with_the_unit_of_energy():
+    """In a unit of energy u the Fermi level is u times the one of u=1, also
+    in joules"""
+    h = _gapped()
+    for T in (0.,0.05):
+        mu = [simplexdm.get_fermi4filling(u*h,0.3,nk=7,T=T*u)/u
+                for u in (1.,1.6e-19)]
+        assert abs(mu[0]-mu[1])<1e-9

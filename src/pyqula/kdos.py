@@ -210,6 +210,10 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
     for a matrix O and exact for an O given by a factor, as the unfolding
     one is.
 
+    An operator that depends on the energy, the Berry curvature ones, is
+    evaluated at the energy of each eigenstate, so mode="green" gives the
+    weights of "ED".
+
     frand is the KPM random-vector generator (the one kpm.pdos and
     kpm.tdos take): it is what makes the KDOS a projected one, by drawing
     the random vectors from a subspace instead of the whole Hilbert
@@ -283,6 +287,16 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
     # string reached green.GtimesO and operators.Operator unresolved and
     # died inside them. Resolving an Operator again is a no-op.
     operator = h.get_operator(operator)
+    if mode=="green":
+        keywords.refuse_unknown(kwargs,["mode","kpath","nk","energies",
+              "delta","operator","biorthogonal","write"],
+              "get_kdos_bands(mode=\"green\")")
+        # O(k,e), as the Berry curvature operator, has a meaning only at the
+        # energy of a state: close to it, at a distance of the order of its own
+        # broadening, it is very large. The O of the trace is then the one with
+        # the value O(k,E_n) on each state, and the trace is the sum over the
+        # poles
+        if getattr(operator,"energy_dependent",False): mode = "ED"
     if mode=="ED":
         # batched path: diagonalize the whole kpath at once via get_bands
         # (already numba-parallel, see bandstructure.get_bands_nd) instead
@@ -307,9 +321,6 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
             ys *= 1./np.pi # normalization of the Lorentzian, as in dos.dos_kmesh
             out.append((energies,ys))
     elif mode=="green":
-      keywords.refuse_unknown(kwargs,["mode","kpath","nk","energies","delta",
-              "operator","biorthogonal","write"],
-              "get_kdos_bands(mode=\"green\")")
       # a sparse h gives a lazy Operator in get_gk_gen, and the trace
       # below needs the matrix
       from .topologytk.green import dense_hamiltonian
@@ -319,7 +330,7 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
       def pfun(k): # do it for this k-point
           def gfun(e):
               m = f(k=k,e=e) # Green's function
-              m = green.GtimesO(m,operator,k=k,e=e)
+              m = green.GtimesO(m,operator,k=k)
               return -algebra.trace(m).imag/np.pi # return DOS, same normalization as mode="ED"
           return energies,np.array([gfun(e) for e in energies])
       out = parallel.pcall(pfun,kpath) # compute all

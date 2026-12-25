@@ -506,6 +506,17 @@ def _conserves_sz(h, tol=1e-10):
     return True
 
 
+def fermi_occupations(e, T):
+    """The occupations of the states of energies e, an array, at the
+    temperature T: the Fermi function, and at T = 0 the step with 1/2 for a
+    state within DEGENERATE_TOL of the Fermi energy"""
+    if T == 0.:
+        return np.where(np.abs(e) < DEGENERATE_TOL, 0.5,
+                        np.where(e < 0., 1., 0.))
+    beta = 1./T
+    return expit(-beta*e)
+
+
 class LocalSpinKernel():
     """The kernel K(q,w) = chi0(q,w)^-1 - V(q) of the response of the spin
     operators of some sites, as the complex conjugate whose null vector is
@@ -527,9 +538,9 @@ class LocalSpinKernel():
         for a state within DEGENERATE_TOL of it, as the pair basis of
         bsetk.pairbasis does, and a Fermi surface is then a degenerate pair
         at the Fermi energy with a nonzero matrix element. T > 0 takes the
-        Fermi function. It is not the temperature the mean field was
-        converged at: a pair between two occupied (or two empty) states has
-        the weight f_a - f_b of order exp(-gap/2T) for a gap centered at
+        Fermi function. It does not follow the temperature the mean field
+        was converged at: a pair between two occupied (or two empty) states
+        has the weight f_a - f_b of order exp(-gap/2T) for a gap centered at
         the Fermi energy, and above weight_tol it is a transition of low
         energy, which puts the continuum near zero. Measured on a chiral
         spinon state with a gap of 0.34: at T=0.01 the continuum came out
@@ -610,12 +621,10 @@ class LocalSpinKernel():
         degenerate pair made of a state of energy e at w -> 0, beta f(1-f)
         at T > 0, and at T = 0 an indicator of a state at the Fermi energy,
         whose weight is a delta function"""
+        f = fermi_occupations(e, self.T)
         if self.T == 0.:
-            fermi = np.abs(e) < DEGENERATE_TOL
-            f = np.where(fermi, 0.5, np.where(e < 0., 1., 0.))
-            return f, fermi.astype(np.float64)
+            return f, (np.abs(e) < DEGENERATE_TOL).astype(np.float64)
         beta = 1./self.T
-        f = expit(-beta*e)
         return f, beta*f*(1. - f)
 
     def _pairs(self, q):
@@ -738,11 +747,17 @@ def spin_rpa_kernel(h, nk=None, T=0., channel="raising"):
         (chitk.channelchi.loop_nk). The spinon mean field, which breaks no
         symmetry, takes another nk.
     T: temperature of the occupations of the bubble, 0 (sharp occupations,
-        the default) or a positive number, see LocalSpinKernel.
+        the default) or a positive number, see LocalSpinKernel. When they are
+        not the occupations of the mean field on its mesh, those at
+        h.temperature, it raises ValueError, since the Goldstone mode is
+        not a zero of the kernel then either
+        (chitk.channelchi.require_loop_occupations). A metal with a level
+        partly filled at the Fermi energy, to another fraction than one
+        half, needs T=h.temperature.
     channel: the spin operators, one of get_channel_names(); see the module
         docstring for which one holds the modes."""
     from . import spinchi
-    from .channelchi import spin_vertex_nk
+    from .channelchi import spin_vertex_nk, require_loop_occupations
     from .rpa import interaction_at_q
     check.require_spin(h, "the spin RPA kernel")
     if spinchi._use_pair_basis(h):
@@ -760,7 +775,9 @@ def spin_rpa_kernel(h, nk=None, T=0., channel="raising"):
     sites = list(range(len(h.geometry.r)))
     def vertex(q): # the response at -q in the convention of chitk
         return interaction_at_q(V, h, -np.array(q))
-    return LocalSpinKernel(h, channel, sites, vertex, nk, T)
+    K = LocalSpinKernel(h, channel, sites, vertex, nk, T)
+    require_loop_occupations(h, nk, T) # as the mesh, those of the loop
+    return K
 
 
 def moment_rpa_kernel(h, U=None, nk=10, T=0., channel="raising",

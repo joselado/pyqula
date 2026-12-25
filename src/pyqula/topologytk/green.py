@@ -1,6 +1,7 @@
 import numpy as np
 from scipy.sparse import csc_matrix,identity
 from .. import algebra
+from ..check import require_hermitian
 
 
 def berry_green_generator(f,k=[0.,0.,0.],dk=1e-4,operator=None,
@@ -374,13 +375,15 @@ def bloch_derivatives(hk,k,dk=1e-4,positions=None):
   return h0,dhx,dhy
 
 
-def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
-    """Return an operator that computes the Berry curvature for a certain
-    wavefunction, B(k,e)*delta applied on it, with
+def berry_operator(h,delta=None,dk=1e-4,operator=None):
+    """Return the function (w,k,e) that applies the Berry curvature operator
+    B(k,e)*delta on a wavefunction w of energy e, with
 
-      B(k,e) = [G dHx G dHy G - G dHy G dHx G]/(2 pi),  G = (e+i delta-H(k))^-1
+      B(k,e) = G [dHx G' dHy - dHy G' dHx] G/(2 pi),  G = (e+i delta-H(k))^-1
+      G' = G (1 - i delta G)/2
 
-    which is dG = G dH G put in -dxG G^-1 dyG + dyG G^-1 dxG. Only G at k
+    which is dG = G dH G put in -dxG G^-1 dyG + dyG G^-1 dxG, with G' for
+    the Green's function of the intermediate states. Only G at k
     enters, so no Green's function is differenced in k and the error does
     not grow as delta goes to zero. On an eigenstate at its own energy,
     delta*Re<n|B|n> tends to Omega_n/(2 pi), the curvature of
@@ -389,89 +392,93 @@ def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
     real-axis integrand of berry_green_generator has the opposite sign,
     as dOmega_dE_generator notes.
 
-    With an operator O the derivatives of H are taken at fixed positions of
-    the sites, see position_derivative, so that <n|O B|n> does not depend on
-    the cell each site is folded into"""
+    G' leaves out the states at the energy e, as the curvature of a
+    degenerate level does: it is zero on them, and on a state at the
+    distance D its imaginary part is -delta*D^2/(D^2+delta^2)^2, which has
+    the small delta limit -delta/D^2 of G. With G in its place, a level
+    whose velocities along the two directions do not commute, such as a
+    Kramers doublet with Rashba coupling at Gamma or a Dirac point, would
+    get a value that grows as 1/delta^2.
+
+    delta has to be small against the distance to the other bands: with a
+    single band at the distance D the curvature comes multiplied by
+    D^4/(D^2+delta^2)^2. It is 1e-3 times the largest hopping of H by
+    default, see scaled_energy.
+
+    With an operator O, a function (m,k) -> O(k) m, dHx is replaced by the
+    symmetrized current (O dHx + dHx O)/2, as in topology.operator_berry,
+    so the value on a band is the curvature of topology.operator_berry_bands
+    over 2 pi. An O that commutes with H gives its eigenvalue times the
+    curvature. The product O B is another quantity when O does not commute
+    with H: <n|O B|n> also has <n|O|p><p|B|n> with the other bands p, and it
+    is not the curvature of a spin or valley current. The derivatives of H
+    are taken at fixed positions of the sites when O is given, see
+    position_derivative, so that the value does not depend on the cell each
+    site is folded into.
+
+    B(k,e) has this meaning only at the energy of a state. At a distance of
+    about delta from it B(k,e)*delta is of the order of 1/delta, and at a
+    fixed distance it goes to zero with delta."""
+    require_hermitian(h,"the Berry curvature operator")
     if h.dimensionality!=2:
         raise ValueError("the Berry operator is only defined for 2d "
                 "Hamiltonians")
+    if delta is None: delta = scaled_energy(h,1e-3)
     h = h.copy()
     hk = h.get_hk_gen() # get generator
-    if kwargs.get("operator") is not None:
-        kwargs["positions"] = orbital_positions(h)
+    positions = None if operator is None else orbital_positions(h)
+    def currents(k): # H(k) and the two currents
+        f = hk if h.is_sparse else lambda q: algebra.todense(hk(q))
+        h0,jx,jy = bloch_derivatives(f,k,dk=dk,positions=positions)
+        if operator is not None:
+            iden = identity(h0.shape[0],dtype=np.complex128,format="csc")
+            O = operator(iden if h.is_sparse else iden.toarray(),k=k)
+            jx = (O@jx + jx@O)/2.
+        return h0,jx,jy
     if not h.is_sparse: # dense Hamiltonians
-        hkd = lambda k: algebra.todense(hk(k))
-        def bk(k,e): # the matrix B(k,e)
-            return berry_green_matrix(hkd,k,e,delta,dk=dk,**kwargs)
-        def outf(w,k=[0.,0.,0.],e=None):
-            # B(k,e) is linear at a fixed energy e; on one state without
-            # e, the energy of the state
-            if e is None: e = algebra.braket_wAw(w,hk(k)).real
-            Be = bk(k,e)
+        def outf(w,k,e):
+            h0,jx,jy = currents(k)
+            Be = berry_green_matrix(h0,jx,jy,e,delta)
             Be = (Be + algebra.dagger(Be))/2. # Hermitian
-            o = Be@(delta*w) # Berry curvature
-            return o # return a vector
-        return outf
+            return Be@(delta*w) # return a vector
     else:
-        operator = kwargs.pop("operator",None) # applied to B w, see below
-        def outf(w,k=[0.,0.,0.],e=None):
-            if e is None: e = algebra.dot(w,hk(k)@w).real # see above
-            # B(k,e) has no matrix, it is applied to w (a vector, or a
-            # block of columns) with linear solves. As in the dense branch,
-            # what is applied is the Hermitian part of A = L B R: the
-            # composite operator V B sz (get_matrix_operator) carries its
-            # factors L and R, and any other operator acts on the left. On
-            # a Green's function, which is not Hermitian, the other part
-            # would enter the trace
-            right = getattr(operator,"right",None)
-            left = getattr(operator,"left",operator)
+        def outf(w,k,e):
+            h0,jx,jy = currents(k)
+            # B(k,e) has no matrix, its Hermitian part is applied to w (a
+            # vector, or a block of columns) with linear solves
             w = delta*np.asarray(w,dtype=np.complex128)
-            wr,wl = w,w # R w and L^dagger w
-            if right is not None: wr = right@w
-            if left is not None: # its matrix at k, from the identity
-                L = left(identity(len(w),dtype=np.complex128,format="csc"),
-                        k=k)
-                wl = algebra.dagger(L)@w
-            o,oh = berry_green_apply_sparse(hk,k,e,delta,wr,wl,dk=dk,
-                    **kwargs)
-            if left is not None: o = L@o
-            if right is not None: oh = algebra.dagger(right)@oh
-            return (o + oh)/2.
-        return outf
+            return berry_green_apply_sparse(h0,jx,jy,e,delta,w)
+    return outf
 
 
-def berry_green_matrix(hk,k,e,delta,dk=1e-4,operator=None,positions=None):
-  """The matrix B(k,e) of berry_operator for a dense Bloch Hamiltonian,
-  G dHx G dHy G - G dHy G dHx G over 2 pi. operator, if given, is applied
-  as operator(B,k=k), as in berry_green_generator. positions goes to
-  bloch_derivatives"""
-  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk,positions=positions)
+def berry_green_matrix(h0,jx,jy,e,delta):
+  """The matrix B(k,e) of berry_operator, G (jx G' jy - jy G' jx) G over
+  2 pi, for a dense Bloch matrix h0 and the two currents jx and jy"""
   iden = np.identity(h0.shape[0],dtype=np.complex128)
   g = np.linalg.inv((e+1j*delta)*iden - h0) # Green's function
-  a = g@dhx ; b = g@dhy
-  om = (a@b - b@a)@g
-  if operator is not None: om = operator(om,k=k)
-  return om/(2.*np.pi)
+  gm = (g - 1j*delta*g@g)/2. # of the intermediate states, G'
+  return g@(jx@gm@jy - jy@gm@jx)@g/(2.*np.pi)
 
 
-def berry_green_apply_sparse(hk,k,e,delta,w,wh,dk=1e-4,positions=None):
-  """B(k,e) w and B(k,e)^dagger wh for a sparse Bloch Hamiltonian, with
-  B(k,e) of berry_operator, from one sparse factorization of
-  e+i delta-H(k) and four solves each, B w being
-  G dHx G dHy G w - G dHy G dHx G w, over 2 pi. positions goes to
-  bloch_derivatives"""
+def berry_green_apply_sparse(h0,jx,jy,e,delta,w):
+  """(B + B^dagger)/2 w for the matrix B(k,e) of berry_green_matrix and
+  sparse h0, jx and jy, from one sparse factorization of e+i delta-h0 and
+  six solves for each of the two terms, B w being
+  G (jx G' jy - jy G' jx) G w, over 2 pi"""
   from scipy.sparse.linalg import splu
-  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk,positions=positions)
   a = csc_matrix(identity(h0.shape[0],dtype=np.complex128)*(e+1j*delta)
           - h0)
   lu = splu(a)
-  def commutator(g,x,y,v): # g x g y g v - g y g x g v, a product per solve
+  def commutator(g,d,x,y,v): # g (x g' y - y g' x) g v, a product per solve
+      def gm(u): # g' = g (1 - i d g)/2, with d the broadening of g
+          u = g(u)
+          return (u - 1j*d*g(u))/2.
       u = g(v)
-      return g(np.asarray(x@g(np.asarray(y@u)) - y@g(np.asarray(x@u))))
+      return g(np.asarray(x@gm(np.asarray(y@u)) - y@gm(np.asarray(x@u))))
   gh = lambda v: lu.solve(v,trans="H") # G^dagger v
-  bw = commutator(lu.solve,dhx,dhy,w)
-  bhw = commutator(gh,algebra.dagger(dhy),algebra.dagger(dhx),wh)
-  return bw/(2.*np.pi),bhw/(2.*np.pi)
+  bw = commutator(lu.solve,delta,jx,jy,w)
+  bhw = commutator(gh,-delta,algebra.dagger(jy),algebra.dagger(jx),w)
+  return (bw + bhw)/(4.*np.pi)
 
 
 
@@ -491,10 +498,11 @@ def default_dk(delta):
   return min(delta/250.,1e-4)
 
 
-def dOmega_dE_generator(h,operator=None,delta=0.02,dk=None):
+def dOmega_dE_generator(h,operator=None,delta=None,dk=None):
   """Return a function that generates
   dOmega/dE (k,E), the derivative of the Berry curvature
-  with respect to the chamical potential.
+  with respect to the chamical potential. delta is 0.02 times the largest
+  hopping of H by default, see scaled_energy.
 
   dk is the finite-difference step in k, in reduced coordinates. It must
   be small against delta, since near a band edge the bands move by a few
@@ -502,6 +510,7 @@ def dOmega_dE_generator(h,operator=None,delta=0.02,dk=None):
   default_dk; a fixed step of 0.02 underestimated the plateau of
   chern_density by 0.07 at delta=0.05
   (future_development/guide_figures_followups.md)"""
+  if delta is None: delta = scaled_energy(h,0.02)
   if dk is None: dk = default_dk(delta)
   h = dense_hamiltonian(h,"dOmega/dE")
   gf = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
@@ -524,7 +533,7 @@ def dOmega_dE_generator(h,operator=None,delta=0.02,dk=None):
   return f
 
 
-def dOmega_dE_vertical(h,x,ks,operator=None,delta=0.02,dk=None,nodes=8):
+def dOmega_dE_vertical(h,x,ks,operator=None,delta=None,dk=None,nodes=8):
   """Sum over the k-points ks of the integral of the analytic continuation
   of dOmega/dE along the vertical segment from x to x+i*delta, with a
   Gauss-Legendre rule of nodes points in the imaginary part y (no node at
@@ -534,6 +543,7 @@ def dOmega_dE_vertical(h,x,ks,operator=None,delta=0.02,dk=None,nodes=8):
   below the spectrum or inside a gap, where the integrand is smooth down
   to y=0. Returns the complex sum, with the normalization of
   berry_green_generator (not yet divided by the number of k-points)"""
+  if delta is None: delta = scaled_energy(h,0.02)
   if dk is None: dk = default_dk(delta)
   ys,ws = np.polynomial.legendre.leggauss(nodes)
   ys = (ys+1.)*delta/2. ; ws = ws*delta/2. # from [-1,1] to [0,delta]

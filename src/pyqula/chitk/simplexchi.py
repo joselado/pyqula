@@ -1107,7 +1107,7 @@ def _static_factors(omegas,delta):
     return (omegas==0.).astype(np.complex128)
 
 
-def response_sources(dim,nk,E1,E2,G,omegas,delta,T):
+def response_sources(dim,nk,E1,E2,G,omegas,delta,T,scale=1.):
     """sum over k and the pairs (n at k, m at k+q) of the simplex
     integration of G[k,n,m,c] (f_n - f_m)/(E_n - E_m - w + i delta) at
     zero chemical potential, normalized to the Brillouin zone, as an
@@ -1115,7 +1115,8 @@ def response_sources(dim,nk,E1,E2,G,omegas,delta,T):
     degenerate multiplets. At T > 0 the frequencies share the nodes of
     the quadrature in x; with delta < T the pieces of x that hold the
     resonance of a frequency are corrected for that frequency
-    (_resonance_fix)"""
+    (_resonance_fix). scale is the energy scale of the Hamiltonian, see
+    operatortk.degenerate.level_tolerance"""
     import numba
     from ..dostk.simplexdos import simplices, _degeneracy_tol
     sim,frac = simplices(dim,nk)
@@ -1123,12 +1124,12 @@ def response_sources(dim,nk,E1,E2,G,omegas,delta,T):
     E2 = np.ascontiguousarray(E2,dtype=np.float64)
     G = np.ascontiguousarray(G,dtype=np.complex128)
     omegas = np.ascontiguousarray(omegas,dtype=np.float64)
-    tol = _degeneracy_tol(np.concatenate([E1,E2]))
+    tol = _degeneracy_tol(np.concatenate([E1,E2]),scale)
     ns,p = sim.shape
     nw = len(omegas); nc = G.shape[3]
     delta = float(delta); T = float(T)
     dmin = float(np.min(E1)-np.max(E2)); dmax = float(np.max(E1)-np.min(E2))
-    span = max(dmax-dmin,1e-8*max(1.,abs(dmin),abs(dmax)))
+    span = max(dmax-dmin,1e-8*max(scale,abs(dmin),abs(dmax)))
     off,binc,binw = _bins(dmin,span)
     nbins = len(binc)
     fk = np.array([np.prod(np.arange(1.,p))*np.prod(np.arange(1.,k+1))
@@ -1208,12 +1209,13 @@ def _scatter_add(sim,out,W):
                     for iw in range(nw): W[k,n,m,iw] += out[it,n,m,v,iw]
 
 
-def pair_weights(dim,nk,E1,E2,omegas,delta,T):
+def pair_weights(dim,nk,E1,E2,omegas,delta,T,scale=1.):
     """Weights W[k,n,m,iw] of every pair (n at k, m at k+q) at every vertex
     of the uniform nk^dim mesh, from the simplex integration of
     (f_n - f_m)/(E_n - E_m - w + i delta) at zero chemical potential.
     Summed against the matrix elements M_nm(k) they give the bare
-    response, normalized to the Brillouin zone"""
+    response, normalized to the Brillouin zone. scale is the energy scale of
+    the Hamiltonian, see operatortk.degenerate.level_tolerance"""
     from ..dostk.simplexdos import simplices, _degeneracy_tol
     sim,frac = simplices(dim,nk)
     E1 = np.ascontiguousarray(E1,dtype=np.float64)
@@ -1221,7 +1223,7 @@ def pair_weights(dim,nk,E1,E2,omegas,delta,T):
     omegas = np.ascontiguousarray(omegas,dtype=np.float64)
     nkk,nb = E1.shape
     nw = len(omegas)
-    tol = _degeneracy_tol(np.concatenate([E1,E2]))
+    tol = _degeneracy_tol(np.concatenate([E1,E2]),scale)
     parallel.set_num_threads()
     W = np.zeros((nkk,nb,nb,nw),dtype=np.complex128)
     p = sim.shape[1]
@@ -1388,7 +1390,8 @@ def _sandwich(U,rows,sub,V):
     return np.conj(np.transpose(Ur,(0,1,3,2))) @ (sub[None] @ V[:,None])
 
 
-def _chi_simplices(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj):
+def _chi_simplices(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj,
+        scale):
     """the weights of every vertex at every frequency (pair_weights), then
     contracted with the matrix elements. Returns the response and the
     number of passes over the matrix elements"""
@@ -1399,7 +1402,7 @@ def _chi_simplices(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj):
     npass = 0
     for w0 in range(0,nw,wblock):
         ew = energies[w0:w0+wblock]
-        W = pair_weights(dim,nk,E1,E2,ew,delta,T) # (k,n,m,w)
+        W = pair_weights(dim,nk,E1,E2,ew,delta,T,scale) # (k,n,m,w)
         npass += 1
         for i0,MA,MB in elements():
             kb = len(MA)
@@ -1413,7 +1416,8 @@ def _chi_simplices(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj):
     return out,npass
 
 
-def _chi_sources(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj):
+def _chi_sources(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj,
+        scale):
     """the matrix elements contracted first, G[k,n,m,c] for the components
     c = i (diag) or (i,j), then the source kernel (response_sources), by
     blocks of components that keep G, and the moments of the bins, below
@@ -1425,7 +1429,7 @@ def _chi_sources(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj):
     nw = len(energies)
     comps = [(i,i) for i in range(ni)] if diag else [(i,j)
             for i in range(ni) for j in range(nj)]
-    tol = _degeneracy_tol(np.concatenate([E1,E2]))
+    tol = _degeneracy_tol(np.concatenate([E1,E2]),scale)
     nbins = sum(2**(_lev-L)+1 for L in range(_lev+1)) # as in _bins
     cblock = max(1,int(max_memory_gb*1e9/4)//max(nkk*n*n*16,
             nbins*_nmom*16))
@@ -1444,7 +1448,7 @@ def _chi_sources(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj):
         # the multiplet average of the weights, moved to G
         _multiplet_average_pairs(E1,E2,G,tol)
         out[:,c0:c0+len(cs)] = response_sources(dim,nk,E1,E2,G,energies,
-                delta,T)
+                delta,T,scale)
         del G
     if not diag: out = out.reshape(nw,ni,nj)
     return out,npass
@@ -1576,6 +1580,8 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
         for i0,MA,MB in elements():
             P = np.mean(MA*MB,axis=1,keepdims=True)
             yield i0,P,np.ones_like(P)
+    from ..topologytk.green import scaled_energy
+    scale = scaled_energy(h,1.) # of the degenerate multiplets
     if kernel is None: kernel = default_kernel
     kernel = keywords.canonical(kernel,_kernels) # any case
     if kernel not in _kernels:
@@ -1587,11 +1593,11 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
         # place of one per site, and in the source kernel one pass over
         # the matrix elements in place of one per block of sites
         out,npass = _kernels[kernel](dim,nk,E1,E2,energies,delta,T,traced,
-                True,1,1)
+                True,1,1,scale)
         out = out[:,0]
     else:
         out,npass = _kernels[kernel](dim,nk,E1,E2,energies,delta,T,
-                elements,diag,ni,nj)
+                elements,diag,ni,nj,scale)
     if not keep: ndiag += npair*len(ks)*npass
     if counted: return energies,out,ndiag
     return energies,out

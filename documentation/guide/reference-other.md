@@ -120,11 +120,12 @@ Optional arguments:
 Modifies `sm` in place, no return value
 
 ### sm.add_field()
-Add a uniform magnetic field $\vec b$ to every site. Several calls add up.
+Add the magnetic field term $\sum_i \vec b_i\cdot\vec S_i$. Several calls add up.
 
 Arguments:
 
-- v: the field, a 3-vector, for example `[0.,0.,1.]`
+- v: the field, a 3-vector, the same on every site, for example `[0.,0.,1.]`,
+  or one 3-vector per site
 
 ### sm.add_tensor() / sm.add_tensor_2d()
 Add a general coupling tensor $J_{ij}$ given by a function
@@ -207,7 +208,9 @@ Optional arguments:
 
 - theta0=None, phi0=None: starting angles. With `None` each try starts from
   random angles, which is what makes `tries` useful. With explicit arrays
-  there is one starting point, so one minimization is enough
+  there is one starting point, so one minimization is enough. A collinear
+  state can have no torque on the spins and still be a maximum of the energy,
+  so the given spins are also slightly tilted, and the lower state is kept
 - tries=None: number of minimizations; the one with the lowest energy is
   kept. With `None` it is 30, 10 if `calle` is given, and 1 if both
   starting angles are given
@@ -431,9 +434,10 @@ Thermodynamic quantities from a trajectory sampled at a fixed temperature
 $T$, by `lg.optimize_energy()` or `lg.optimize_grand_canonical()`.
 `get_specific_heat(es, temp, burn=0.2)` gives the specific heat
 $C=\mathrm{Var}(E)/T^2$ from the energies. `get_susceptibility(ns, temp,
-burn=0.2)` gives the compressibility $dN/d\mu=\mathrm{Var}(N)/T$ from the
-number of particles; it only makes sense in the grand-canonical case, where
-$N$ fluctuates. `burn` is the fraction at the start of the trajectory that
+burn=0.2)` gives the compressibility $-dN/d\mu=\mathrm{Var}(N)/T$ from the
+number of particles, with $\mu$ the energy of a particle on a site as in $E$,
+so a larger $\mu$ empties the sites. It only makes sense in the grand-canonical
+case, where $N$ fluctuates. `burn` is the fraction at the start of the trajectory that
 is thrown away as thermalization.
 
 ### lg.add_tensor()

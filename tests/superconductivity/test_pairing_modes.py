@@ -107,3 +107,15 @@ def test_inplane_harmonics_leave_the_vertical_bonds_of_a_cubic_lattice():
             assert abs(gap(mode, k) - 2*delta*(cx - cy)) < 1e-12, (mode, k)
         assert abs(abs(gap("chiral_pwave", k)) - 2*delta*abs(sx + 1j*sy)) < 1e-12
         assert abs(gap("extended_swave", k) - 2*delta*(cx + cy + cz)) < 1e-12
+
+
+def test_chiral_dwave_is_dx2y2_plus_i_dxy():
+    """dx2y2 and dxy are cos(2 phi) and sin(2 phi), both real, so
+    dx2y2 + i dxy is the chiral state exp(2 i phi)"""
+    def bloch(pairings):
+        h = geometry.triangular_lattice().get_hamiltonian()
+        for (mode, delta) in pairings:
+            h.add_pairing(mode=mode, delta=delta)
+        return _dense(h.get_hk_gen()([0.13, 0.29, 0.]))
+    m = bloch([("dx2y2", 0.3), ("dxy", 0.3j)])
+    assert np.allclose(m, bloch([("chiral_dwave", 0.3)]), atol=1e-12)

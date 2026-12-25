@@ -18,7 +18,7 @@ hscf = h.get_mean_field_hamiltonian(filling=0.5,nk=30,
                         V1 = 1.0, # first neighbor interaction
                         verbose=1,
                         mix=0.9, # mixing
-                        mf = h # random initial guess
+                        mf = h # start without a mean field
                         )
 (k,e) = h.get_bands()
 (kscf,escf) = hscf.get_bands()

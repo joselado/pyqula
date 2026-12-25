@@ -34,3 +34,17 @@ def test_berry_operator_gives_the_chern_number_and_the_curvature():
     hs.turn_sparse()
     for hi in (h, hs):
         assert np.isclose(_occupied_berry(hi, k, 0.01), omega, rtol=1e-2)
+
+
+def test_the_curvature_of_a_band_in_any_unit_of_energy():
+    """The Berry operator with its own broadening gives the Kubo curvature of
+    each band over 2 pi, which does not change when the energies are
+    multiplied by a number, also with a gap much smaller than the hopping"""
+    k = [1./3., 1./3., 0.] # where the gap is 9*t2
+    for (t2, unit) in [(0.1, 1.), (0.1, 0.01), (0.01, 1.)]:
+        h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+        h.add_haldane(t2)
+        h = unit*h
+        b = h.get_bands(operator="berry", kpath=[k], write=False)[2]
+        kubo = topology.operator_berry_bands(h, k=k)[1]/(2.*np.pi)
+        assert np.allclose(b, kubo, rtol=1e-3)

@@ -65,3 +65,20 @@ def test_total_energy_rkky_of_a_magnetized_cluster():
         ref = -np.sum(sz(0)*np.conjugate(sz(j))/de).real
         out = h.get_rkky(mode="pm",ri=r[0],rj=r[j],dj=1e-2)
         assert abs(ref)>1e-2 and abs(out-ref)<1e-4 # O(dj^2)
+
+
+def test_the_default_coupling_scales_with_the_energy_unit():
+    """The coupling is of second order in the fields, so J(t*h) = J(h)/t for
+    a change of the energy unit, and at t=1 it is the one of second-order
+    perturbation theory. The cluster has a gap larger than the fields"""
+    h = _cluster()
+    e,v = np.linalg.eigh(np.asarray(h.intra))
+    v = np.asarray(v).real
+    r = h.geometry.r
+    ref = 0. # sum over the occupied and empty states, 0.5 from the spin sum
+    for n in range(3):
+        for m in range(3,6):
+            ref += 2*v[0,n]*v[0,m]*v[1,n]*v[1,m]/(e[m]-e[n])
+    for t in (1.,1e-2):
+        J = (h*t).get_rkky(mode="pm",ri=r[0],rj=r[1])
+        assert abs(J*t-ref) < 2e-2*abs(ref) # O(dj^2)

@@ -67,7 +67,8 @@ class Device():
     """Calculate the transmission"""
     return landauer(self,energy)
   def write_current(self,energy=0.0):
-    """Calculate the transmission"""
+    """Write the local density of states of each site of the central
+    region at one energy, central_density, in CURRENT.OUT"""
     den = central_density(self,energy=energy)
     from .ldos import write_ldos
     write_ldos(self.r[:,0],self.r[:,1],den,output_file="CURRENT.OUT")
@@ -126,8 +127,9 @@ def landauer_matrix(d,energy,ij=[(0,1)],error=0.000001,delta=0.00001):
 
 
 
-def central_density(d,energy,ij=[(0,1)],error=0.000001,delta=0.00001):
-  """Return the Landauer matrices"""
+def central_density(d,energy,error=0.000001,delta=0.00001):
+  """The local density of states -Im G_ii/pi of each site of the central
+  region, coupled to all the leads"""
   ss = [l.get_selfenergy(energy,error=error,delta=delta) for l in d.leads]
   # sum of selfenergies
   ssum = ss[0]*0.  
@@ -136,7 +138,7 @@ def central_density(d,energy,ij=[(0,1)],error=0.000001,delta=0.00001):
   iden = np.identity(d.intra.shape[0])
   # calculate central green function
   gc = inv((energy + delta*1j)*iden -  d.intra - ssum)
-  # calculate transmission
-  den = np.array([gc[i,i].imag for i in range(gc.shape[0])])
+  # local density of states
+  den = np.array([-gc[i,i].imag/np.pi for i in range(gc.shape[0])])
   return den # return list
 

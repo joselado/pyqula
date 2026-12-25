@@ -318,7 +318,8 @@ The keywords are
   coupling of the $z$ components of the two moments.
 - `n`: up to how many unit cells away the coupling is computed.
 - `nk`: number of k-points per direction for the sum over the Brillouin zone.
-- `T`: temperature of the electrons, 0.05 by default, for `mode="LR"`. The
+- `T`: temperature of the electrons, for `mode="LR"`. The default is
+  $0.05\,t$, with $t$ the largest hopping. The
   coupling decays beyond a distance of about $v_F/(\pi T)$, with $v_F$ the
   Fermi velocity, and the sum converges when `nk` is a few times $v_F/T$.
 

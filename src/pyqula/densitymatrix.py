@@ -22,8 +22,12 @@ dm_mode = "accumulate" # default mode to compute density matrix
 def default_smearing(h):
     """The energy smearing a density matrix of h is built with when the
     caller does not give one: the temperature of the self-consistent loop
-    that produced h (stored as h.temperature next to h.nk), or delta_dm
-    for any other Hamiltonian.
+    that produced h (stored as h.temperature next to h.nk), or, for any
+    other Hamiltonian, delta_dm in units of its largest hopping when that
+    is below one (multicell.hopping_scale). So the density matrix of a
+    Hamiltonian in a small unit of energy is the one of the same
+    Hamiltonian in units of its hopping, where an absolute delta_dm would
+    be a finite temperature.
 
     A converged Hamiltonian has its zero of energy at the chemical
     potential the loop found at its own T, and that zero is only exact at
@@ -35,7 +39,8 @@ def default_smearing(h):
     the electron as the loop did."""
     T = getattr(h,"temperature",0.) # absent on pickles that predate it
     if T is not None and T>0.: return T
-    return delta_dm
+    from .multicell import hopping_scale
+    return delta_dm*min(1.,hopping_scale(h) or 1.) # 1 for a zero h
 
 def full_dm(h,T=None,dm_mode=dm_mode,delta=None,nk=None,default_nk=None,
         **kwargs):
@@ -947,8 +952,12 @@ from .dmtk.fulldm import full_dm_d_batch_vectorized
 
 
 def restricted_dm(h,mode="KPM",pairs=[],
-                   scale=10.0,npol=400,ne=None):
-  """Calculate certain elements of the density matrix"""
+                   scale=None,npol=400,ne=None):
+  """Calculate certain elements of the density matrix, <c_j^dagger c_i> for
+  every (i,j) of pairs. mode="KPM" expands them in npol Chebyshev
+  polynomials, with an energy resolution of about pi*scale/npol, where the
+  spectrum has to lie inside [-scale,scale]. scale=None takes 1.1 times a
+  bound of the largest energy. mode="full" diagonalizes the Hamiltonian"""
   if h.dimensionality != 0:
       raise ValueError("restricted_dm is only implemented for 0d Hamiltonians")
   if mode=="full": # full inversion and then select
@@ -958,6 +967,9 @@ def restricted_dm(h,mode="KPM",pairs=[],
   elif mode=="KPM": # use Kernel polynomial method
     if ne is None: ne = npol*4
     from . import kpm
+    if scale is None:
+        from .kpmtk.densitymatrix_kpm import _estimate_kpm_scale
+        scale = _estimate_kpm_scale(h.get_hk_gen(),[[0.,0.,0.]]) or 1.
     xin = np.linspace(-.99*scale,0.0,ne) # input x array
     out = np.zeros(len(pairs),dtype=np.complex128)
     ii = 0

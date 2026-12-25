@@ -18,8 +18,16 @@ def pmchi(h,energies=np.linspace(-3,3,300),delta=1e-2,nk=100):
     limit of zero temperature. For a lattice with one orbital per cell it is
     the response averaged over the momentum q, which is the one of the
     density of a single site. D(E) is the one of the k-mesh with nk points
-    per direction, and delta is the only broadening."""
+    per direction, and delta is the only broadening. A Hamiltonian with the
+    Nambu spinor is refused, its levels are electrons and holes."""
     require_hermitian(h,"the response from the density of states")
+    if h.has_eh:
+        raise NotImplementedError("the response from the density of states is "
+                "not implemented for a Hamiltonian with the electron-hole "
+                "(Nambu) degree of freedom, whose hole levels it would count "
+                "as electrons; chi.chiAB_q(h,q=[0.,0.,0.],mode='matrix') "
+                "gives the density response between the sites of a "
+                "superconductor")
     energies = np.array(energies,dtype=float)
     es = eigenvalues(h,nk=nk)
     f = np.heaviside(-np.round(es,10),0.5) # occupations, up to rounding

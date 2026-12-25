@@ -177,7 +177,8 @@ def is_collinear(sz, tol=1e-6):
     spin-conserving one. It fails for a non-collinear (canted, spiral) mean
     field and for anything with spin-orbit coupling, where no such split
     exists -- there the full pair basis has to be kept, which costs more
-    but is not less correct."""
+    but is not less correct. A state collinear along another axis is turned to
+    z before (spin_axis_along_z)."""
     return bool(np.max(np.abs(np.abs(sz) - 0.5)) < tol)
 
 
@@ -564,6 +565,48 @@ def check_su2_interaction(W, tol=1e-8, recorded=False):
             "it"%(i, j, d, 4*cx.real, 4*cy.real, 4*cz.real))
 
 
+def is_su2_interaction(W):
+    """True when the interaction is invariant under a global spin rotation,
+    see check_su2_interaction"""
+    try: check_su2_interaction(W)
+    except ValueError: return False
+    return True
+
+
+def spin_axis_along_z(h, W):
+    """Return h in the spin frame where the common axis of its moments is z,
+    when h is collinear along another direction and the interaction W (the
+    channels of interaction_channels) is invariant under a spin rotation,
+    and h itself otherwise.
+
+    The two spin-flip blocks are the pairs that change the spin along that
+    axis by one, and they are read off the up and down components, so the
+    state has to be along z for them to be found. A global rotation changes
+    no energy, and it leaves W as it is. The state of a loop that started
+    from a random guess is collinear up to the error of the loop, so the
+    axis is looked for within htk.symmetry.energy_error, and the elements
+    between up and down below it that the new frame has are set to zero.
+
+    A state with more than one spin direction (canted, spiral, or with a
+    spin-orbit coupling that does not commute with the moments) has no such
+    axis and comes back unchanged. The sign of the axis is fixed by its z
+    component (x, then y, when it has none)."""
+    if not h.has_spin or h.has_eh: return h
+    from ..chitk.localspinchi import (_conserves_sz, _spin_axis, _frame,
+                                      _to_frame)
+    from ..htk.symmetry import energy_error, _largest_element
+    if _conserves_sz(h): return h # along z already
+    if not is_su2_interaction(W): return h # W singles out directions
+    n = _spin_axis(h, tol=energy_error(h) + 1e-10*_largest_element(h))
+    if n is None: return h
+    n = n*np.sign([x for x in n[[2, 0, 1]] if abs(x) > 1e-6][0])
+    U = _frame(n)[0]
+    same = np.kron(np.ones((h.intra.shape[0]//2,)*2), np.identity(2))
+    h = h.get_multicell().get_dense() # a new object
+    h.modify_hamiltonian_matrices(lambda m: _to_frame(m, U)*same)
+    return h
+
+
 def _check_memory(dim, max_memory, full=True):
     """Raise before allocating a magnon matrix that would not fit.
 
@@ -735,6 +778,7 @@ def magnon_problems(h, Q=None, nk=None, V=None, channel="acoustic", nv=None,
                 "and there is no spin-flip block to restrict to. Use "
                 "channel='all'" % channel)
         channel = "all"
+    if channel != "all": h = spin_axis_along_z(h, W) # the blocks need it
     pb = PairBasis(h, Q=Q, nk=nk, nv=nv, nc=nc, metal=metal,
                    occupations=occupations)
     blocks = [] # the (m1,m2,op) of each problem

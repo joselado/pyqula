@@ -91,19 +91,6 @@ def test_ipr_of_the_zigzag_edge_states():
     assert np.allclose(a[0][np.abs(es) < 1e-6], 1.)
 
 
-def test_berry_kdos_green_against_eigenstates():
-    """B(k,w) in the Green's function agrees with B(k,e_n) on the
-    eigenstates at the peak of a band"""
-    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
-    h.add_haldane(0.1)
-    k = [0.3, 0.3, 0.]
-    e0 = np.linalg.eigvalsh(np.array(h.get_hk_gen()(k)))[0]
-    out = [h.get_kdos_bands(operator="berry", mode=m, energies=[e0],
-                            delta=0.01, kpath=[k], write=False)[-1][0]
-           for m in ["ED", "green"]]
-    assert np.isclose(out[0], out[1], rtol=1e-2)
-
-
 @pytest.mark.parametrize("biorthogonal", [True])
 def test_non_hermitian_spin_doublets(biorthogonal):
     """Gain and loss on the two sublattices keep every level a spin
@@ -114,3 +101,55 @@ def test_non_hermitian_spin_doublets(biorthogonal):
     (k, e, c) = h.get_bands(operator="sx", nk=6, biorthogonal=biorthogonal,
                             write=False)
     assert np.allclose(np.abs(np.real(c)), 1.)
+
+
+def test_multiples_and_sums_of_the_ipr_on_the_zigzag_edge_states():
+    """A number times the IPR has the number times its value, and a sum the
+    sum of the values. At k=0.45 the two edge states are degenerate; a
+    sublattice mass of 1e-4 lifts the degeneracy, so there no choice of the
+    basis enters, and it gives the same values"""
+    g = geometry.honeycomb_zigzag_ribbon(14)
+    k = [0.45, 0., 0.]
+    out = []
+    for m in (0., 1e-4):
+        h = g.get_hamiltonian(has_spin=False)
+        h.add_sublattice_imbalance(m)
+        o = h.get_operator("ipr")
+        ops = [o, 2.*o, o/2., -o, o + 3.]
+        vals = []
+        for op in ops:
+            (ks, es, cs) = h.get_bands(kpath=[k], operator=op, write=False)
+            vals.append(np.mean(cs[np.abs(es) < 1e-3]))
+        out.append(vals)
+    p = out[1][0]
+    assert 0.5 < p < 0.99 # localized on one edge, on more than one site
+    assert np.allclose(out[1], [p, 2*p, p/2, -p, p + 3.], atol=1e-6)
+    assert np.allclose(out[0], out[1], atol=1e-6)
+
+
+def test_weights_do_not_depend_on_the_unit_of_energy():
+    """The levels of the honeycomb lattice with a mass m and an exchange
+    field B are +-e+-|B|, with sublattice weight +-m/e whatever the unit u
+    of energy is, also in joules. The site DOS follows as 1/u. The flat
+    level at zero of the Lieb lattice, whose energies are only rounding
+    errors, stays one spin doublet when it is computed alone"""
+    k = [0.13, 0.22, 0.]
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_sublattice_imbalance(0.5)
+    h.add_exchange([0.1, 0.2, 0.3])
+    f = np.abs(np.array(h.get_hk_gen()(k))[0, 2])
+    w = 0.5/np.sqrt(0.25 + f**2)
+    lieb = geometry.lieb_lattice().get_hamiltonian()
+    dos = []
+    for u in (1., 1.6e-19):
+        hu = u*h
+        (_, e, c) = hu.get_bands(operator="sublattice", kpath=[k],
+                write=False)
+        assert np.allclose(c[np.argsort(e)], [-w, -w, w, w])
+        (_, e, c) = (u*lieb).get_bands(operator="sx", kpath=[k],
+                num_bands=2, write=False)
+        assert np.allclose(np.sort(c), [-1., 1.])
+        dos.append(u*hu.get_ldos(e=-1.2*u, delta=0.1*u, nk=6,
+            integration="triangle", nrep=1, write=False)[2])
+    assert np.ptp(dos[0]) > 0.1*np.max(dos[0]) # the two sites differ
+    assert np.allclose(dos[0], dos[1], rtol=1e-6)

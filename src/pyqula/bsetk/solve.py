@@ -403,7 +403,8 @@ def solve_pseudo_hermitian(H,positive=False,n1=None,vectors=True):
     is Hermitian, so eigh gives its eigenvalues to machine precision, and
     the eigenvectors come back as x = L^-dag y.
 
-    If the Cholesky fails, the lowest eigenvalue of K says why. When it is
+    If the Cholesky fails, or one of its pivots is close to zero, the lowest
+    eigenvalue of K says why. When it is
     zero to roundoff, K is positive semidefinite: the reference is stable
     and has a mode at zero energy, the Goldstone mode of a magnet at Q=0,
     see _solve_semidefinite. When it is negative, the reference state is
@@ -430,6 +431,10 @@ def solve_pseudo_hermitian(H,positive=False,n1=None,vectors=True):
     K = (K+K.conj().T)/2. # symmetrize away roundoff
     try:
         L = lg.cholesky(K,lower=True)
+        # with a mode at zero energy the smallest pivot is rounding, and its
+        # sign, so the success of the Cholesky, is chance
+        if positive and np.min(np.abs(np.diag(L)))**2 \
+                < 1e-10*np.max(np.abs(np.diag(K))): raise lg.LinAlgError
     except lg.LinAlgError:
         if positive:
             ks,us = lg.eigh(K,driver="evd")

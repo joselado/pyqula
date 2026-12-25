@@ -205,7 +205,7 @@ def _rotate_mf_guess(h0, axis, mf, **fwd):
         from ..meanfield import guess
         mf = guess(h0, mode=mf) # resolve the guess in the lab frame first
         if mf is None: return None # e.g. guess() modes that return nothing
-    mf = obj2mf(mf) # normalize matrix/Hamiltonian/dict to a hopping dict
+    mf = obj2mf(mf, h0) # a hopping dict, whatever was given
     return {d: _gsr(m, **fwd) for (d, m) in mf.items()}
 
 
@@ -1253,6 +1253,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             hamiltonian2dict, SCF, random_hermitian_guess)
     from .mfconstrains import obj2mf
     from . import mfconstrains
+    # what a Hamiltonian given as mf adds to h1, before h1 is prepared
+    mf = obj2mf(mf, h1)
     has_eh = h1.has_eh
     # the projection of the density matrix that no_net_moment needs, before
     # the mean field is built (mfconstrains.dm_projection). It removes the
@@ -1896,7 +1898,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         if isinstance(mf, str):
             from ..meanfield import guess
             mf = guess(h0_ref, mode=mf)
-        mf = obj2mf(mf)
+        mf = obj2mf(mf) # the matrix of a named guess
         if collinear: _require_spin_diagonal(mf, "the initial guess mf")
         # a dense start would keep the sparse loop dense, and its
         # convergence check would read a dense matrix (as_sparse)
@@ -2173,4 +2175,5 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         from .densitydensity_kpm import hold_charge_sparse
         if hold_charge_sparse(h, filling, lagged, T=T, nk=nk):
             h.filling, h.filling_nk = filling, nk
+    mfconstrains.record_loop_shift(h, mu) # after every shift of h, see obj2mf
     return scf

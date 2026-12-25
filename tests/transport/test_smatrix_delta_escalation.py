@@ -90,3 +90,67 @@ def test_an_end_state_of_the_lead_does_not_close_the_channel(disorder,
         g = ht.didv(energy=energy)
     assert ref > 0.5 # an open channel
     assert abs(g - ref) < 1e-4
+
+
+@pytest.mark.parametrize("n,energy,t", [(13, 0.0, 1.0), (10, 3e-7, 1.0),
+                                        (7, 1e-6, 2700.0)])
+def test_a_clean_metallic_ribbon_conducts_next_to_its_end_state(n, energy, t):
+    """A clean metallic armchair ribbon has one open channel next to E=0,
+    for every width and in every unit of energy, although the cut end of
+    each lead has a state there. The energy is in units of the hopping t.
+    At this distance from the state the roundoff of the lead selfenergy in
+    double precision closes the channel."""
+    h = geometry.honeycomb_armchair_ribbon(n).get_hamiltonian(has_spin=False)*t
+    ht = heterostructures.build(h, h)
+    ht.delta = 1e-4*t
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert abs(ht.didv(energy=energy*t) - 1.) < 1e-4
+        assert abs(ht.landauer(energy=energy*t) - 1.) < 1e-4
+
+
+@pytest.mark.parametrize("t", [2700.0])
+def test_the_channels_do_not_depend_on_the_unit_of_energy(t):
+    """A chain with an exchange field J has its two spin channels open at
+    E = -J, |E| + J < 2t, also with the energies in meV"""
+    h = geometry.chain().get_hamiltonian()
+    h.add_exchange([0.3, 0.2, 0.35])
+    h = h*t
+    ht = heterostructures.build(h, h.copy())
+    ht.delta = 1e-4*t
+    J = np.linalg.norm([0.3, 0.2, 0.35])*t
+    assert abs(ht.didv(energy=-J) - 2.) < 1e-6
+
+
+@pytest.mark.parametrize("angle", [0.1 + 1.4*i/11 for i in (1, 8)])
+def test_a_decoupled_level_of_the_lead_does_not_close_the_channel(angle):
+    """A chain with one more level per cell, coupled to nothing, conducts as
+    the chain, also at the energy of the level, and whatever the orbitals of
+    the cell. The surface Green's function grows like 1/delta there, as for
+    a flat band, and the selfenergy of the lead does not."""
+    c, s = np.cos(angle), np.sin(angle)
+    R = np.array([[c, -s], [s, c]])
+    h = geometry.chain().get_supercell(2).get_hamiltonian(has_spin=False)
+    h.intra = (R@np.diag([0., 0.3])@R.T).astype(complex)
+    h.inter = (R@np.diag([1., 0.])@R.T).astype(complex)
+    ht = heterostructures.build(h, h.copy())
+    ht.delta = 1e-6
+    assert abs(ht.didv(energy=0.3) - 1.) < 1e-6
+    assert abs(ht.landauer(energy=0.3) - 1.) < 1e-6
+
+
+@pytest.mark.parametrize("delta", [1e-9, 1e-12])
+def test_a_tiny_broadening_next_to_an_end_state_is_right_or_refused(delta):
+    """The central Green's function cancels a selfenergy of order 1/delta,
+    so with a small enough delta no digit is left and there is no
+    conductance to return"""
+    h = geometry.honeycomb_armchair_ribbon(7).get_hamiltonian(has_spin=False)
+    ht = heterostructures.build(h, h, central=[h])
+    ht.delta = delta
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try: g = ht.didv(energy=0.)
+        except ValueError:
+            assert delta < 1e-10 # refused only at the tiny ones
+            return
+    assert abs(g - 1.) < 1e-3

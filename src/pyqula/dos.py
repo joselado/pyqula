@@ -628,11 +628,14 @@ def surface_dos(h,energies=None,klist=None,delta=0.01,
     """Compute the surface DOS, optionally projected onto an operator, of
     the first cell of a crystal that goes on along its last lattice vector,
     or with reverse=True of the last cell of one that comes from the other
-    side"""
-    bout = [] # empty list, bulk
-    sout = [] # empty list, surface
-    if klist is None:
-        klist = [[i,0.,0.] for i in np.linspace(-.5,.5,50,endpoint=False)]
+    side. It is -Im Tr G, without the 1/pi.
+
+    In 2D it is the average over the momentum along the edge, adaptive by
+    default, with a relative error of 1e-2 set by the DOS without the
+    operator (transporttk.kaverage.k_average_array). It takes 300 to 450
+    momenta per energy at delta=0.01, and more for a smaller delta. klist,
+    a list of [k,0,0], averages over those momenta instead, which is right
+    only when they are closer than delta over the velocity."""
     if energies is None: energies = np.linspace(-.5,.5,50)
     h = h.get_no_multicell()
     # `operator` used to be declared here and never consumed, so
@@ -645,26 +648,28 @@ def surface_dos(h,energies=None,klist=None,delta=0.01,
                 +str(operator)+" is not implemented")
     from .kdos import get_surface_operator
     op = get_surface_operator(h,operator) # projection matrix, once
-    if h.dimensionality==2:
-        from .htk.kchain import prepare_kchain
-        prepared = prepare_kchain(h) # once for every k-point and energy
     if h.dimensionality==1: # hopping from the surface to the next cell
         hop = algebra.dagger(h.inter) if reverse else h.inter
-    def sdos(energy):
-        if h.dimensionality==1:
+        def sdos(energy):
             gs,sf = green.green_renormalization(h.intra,hop,
                 energy=energy,delta=delta) # surface green function
             return -np.trace(sf@op).imag # return result
-        elif h.dimensionality==2:
-            out = 0.0
-            for k in klist: # loop over kpoints
-                gs,sf = green.green_kchain(h,k=k,energy=energy,delta=delta,
+    elif h.dimensionality==2:
+        from .htk.kchain import prepare_kchain
+        from .transporttk.kaverage import k_average_array
+        prepared = prepare_kchain(h) # once for every k-point and energy
+        def kdos(k,energy):
+            """The DOS at one momentum without and with the operator"""
+            gs,sf = green.green_kchain(h,k=k,energy=energy,delta=delta,
                          only_bulk=False,prepared=prepared,
                          reverse=reverse) # surface green function
-                out += -np.trace(sf@op).imag
-            return out/len(klist)
-        else:
-          raise NotImplementedError("the surface DOS is only implemented for "
-                  "1d and 2d Hamiltonians")
-    return energies,np.array([sdos(e) for e in energies])          
-
+            return np.array([-np.trace(sf).imag,-np.trace(sf@op).imag])
+        def sdos(energy):
+            if klist is not None:
+                return np.mean([kdos(k,energy)[1] for k in klist])
+            return k_average_array(lambda k: kdos([k,0.,0.],energy),
+                    what="the surface DOS at energy %g"%energy)[1]
+    else:
+        raise NotImplementedError("the surface DOS is only implemented for "
+                "1d and 2d Hamiltonians")
+    return energies,np.array([sdos(e) for e in energies])

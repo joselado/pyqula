@@ -136,7 +136,8 @@ The keywords are
 - `channel`: `"charge"` (the default), or `"spin"`, `"up"`, `"dn"` for a
   Hamiltonian that conserves spin.
 - `nk`: number of k-points per direction.
-- `T`: temperature, $0.05\,t$ by default; a given value must be positive.
+- `T`: temperature, $0.05\,t$ by default, with $t$ the largest hopping; a given
+  value must be positive.
 - `components`: one component such as `"xyy"`, a list of them, or all of
   them.
 

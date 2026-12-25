@@ -385,10 +385,61 @@ def enforce_constrains(mf,h,constraints=[]):
 
 
 
-def obj2mf(mf):
+def _shifted(h):
+    """The Hamiltonian that keeps the loop_shift of h: the crystal of an
+    Embedding, which is shifted together with its cell"""
+    from ..embedding import Embedding
+    return h.H if isinstance(h,Embedding) else h
+
+
+def get_loop_shift(h):
+    """The sum of the chemical potentials that the mean-field loops which
+    made h subtracted from its matrices, h.loop_shift, zero for a
+    Hamiltonian from no loop"""
+    return getattr(_shifted(h),"loop_shift",0.)
+
+
+def record_loop_shift(h,mu=None):
+    """Add to h.loop_shift the chemical potential of the loop that ends
+    with h, after its last shift: mu, or h.fermi for a loop that searched
+    it, when mu is None. h comes from a copy of the Hamiltonian of the
+    loop, so it has the record of that one already. Of a chemical potential
+    per site only the mean is recorded: the rest is the field that holds
+    the filling of each site, and stays in h as a term"""
+    if mu is None: mu = h.fermi
+    _shifted(h).loop_shift = get_loop_shift(h) + float(np.mean(mu))
+
+
+def obj2mf(mf,h0=None):
+    """A starting mean field as the dictionary of its matrices, {(n1,n2,n3):
+    matrix}. A matrix is the one of the cell, and a dictionary, a name and
+    None are returned as they are.
+
+    A Hamiltonian, or an Embedding for a loop on an embedded cell, is the
+    full one, so its mean field is what it adds to h0, the Hamiltonian of
+    the loop. Without h0 its own matrices are returned.
+
+    The output of a loop has its zero of energy at its own Fermi level,
+    and this shift is not part of its mean field. h.loop_shift holds the
+    shift of every loop that a Hamiltonian went through, so the ones that
+    mf has and h0 does not are undone: all of them for a restart, whose
+    mean field is then the converged one at any chemical potential, and
+    none for a copy of h0 with a field added, also when h0 is itself the
+    output of a loop."""
     from ..algebra import ismatrix
     from ..hamiltonians import Hamiltonian
+    from ..embedding import Embedding
     if ismatrix(mf): return {(0,0,0):mf}
-    elif isinstance(mf, Hamiltonian): return mf.get_dict()
-    else: return mf # assume it is a valid dictionary
-
+    if not isinstance(mf,(Hamiltonian,Embedding)):
+        return mf # assume it is a valid dictionary
+    if h0 is None: return mf.get_dict()
+    shift = get_loop_shift(mf) - get_loop_shift(h0)
+    mf = mf.copy()
+    if shift!=0.: mf.shift_fermi(shift)
+    if isinstance(h0,Embedding): # a single cell, with the defect in it
+        from ..multihopping import MultiHopping
+        cell = MultiHopping({(0,0,0):mf.get_dict()[(0,0,0)]})
+        return (cell - MultiHopping(h0.get_dict())).get_dict()
+    if h0.is_sparse: mf.turn_sparse() # the storage of the loop
+    else: mf = mf.get_dense()
+    return (mf - h0).get_dict()

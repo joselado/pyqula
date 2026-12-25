@@ -3,6 +3,7 @@ import numpy as np
 from pyqula import geometry
 from pyqula import islands
 from pyqula import potentials
+from pyqula import specialhamiltonian
 
 
 def test_site_operators_of_a_nambu_island_sum_to_the_total_dos():
@@ -49,3 +50,21 @@ def test_site_profiles_weight_electrons_and_holes_alike():
     diff = hs.get_operator("potential").get_matrix() \
             - hs.get_operator(pot).get_matrix()
     assert abs(diff).max() < 1e-12
+
+
+def test_site_operators_of_a_three_orbital_model_hold_two_electrons():
+    """The three orbitals of MoS2 are three sites at the same position. The
+    occupations of the three hold the two electrons per cell in total, and
+    each one is the density of the occupied eigenstates on that orbital"""
+    h = specialhamiltonian.three_band_tmdc()
+    nk = 4
+    occ = [np.sum(h.get_vev(h.get_operator("site", index=i), nk=nk))
+           for i in range(3)]
+    ref = np.zeros(6)
+    hk = h.get_hk_gen()
+    for x in range(nk):
+        for y in range(nk):
+            es, ws = np.linalg.eigh(np.array(hk([x/nk, y/nk, 0.])))
+            ref += np.sum(np.abs(ws[:, es < 0.])**2, axis=1)/nk**2
+    assert np.isclose(np.sum(occ), 2.)
+    assert np.allclose(occ, ref.reshape(3, 2).sum(axis=1), atol=1e-6)

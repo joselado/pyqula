@@ -83,6 +83,16 @@ def _mean_field_scf_result(scf,return_total_energy):
 
 class Hamiltonian():
     """ Class for a hamiltonian """
+    has_orbital_field = False # whether the hoppings carry a Peierls phase
+    def _require_no_orbital_field(self,name,*amplitudes):
+        """Refuse a hopping term on hoppings that carry a Peierls phase,
+        since the term would have none and its flux would be wrong. A term
+        whose amplitudes are all zero adds nothing and is accepted"""
+        if self.has_orbital_field and any(np.any(a) for a in amplitudes):
+            raise ValueError(name+" is a hopping, and it would have no "
+                "Peierls phase in a Hamiltonian with an orbital magnetic "
+                "field. Add it before the field (add_peierls, "
+                "add_periodic_peierls, add_inplane_bfield)")
     def __add__(self,h):  return hamiltonianalgebra.add(self,h)
     def __rmul__(self,h):  return hamiltonianalgebra.rmul(self,h)
     def __mul__(self,h):  return hamiltonianalgebra.mul(self,h)
@@ -726,6 +736,11 @@ class Hamiltonian():
         # The dressed responses of a state that held its filling hold the
         # number of electrons too, see chitk.channelchi.holds_number
         self.holds_filling = None
+        # the sum of the chemical potentials that the mean-field loops which
+        # made this Hamiltonian subtracted from its matrices, with -mu on the
+        # electrons and +mu on the holes; zero for a Hamiltonian from no loop.
+        # A restart of a loop undoes it, see scftk.mfconstrains.obj2mf
+        self.loop_shift = 0.
         # how the mean-field loop that made this Hamiltonian summed its
         # density matrix over the Brillouin zone, its integration= ("ed",
         # the sum over the uniform k-mesh, "triangle", "qtci", "kpm",
@@ -1123,6 +1138,7 @@ class Hamiltonian():
         # lattice direction present only in h was dropped in silence
         from .multihopping import MultiHopping
         self.non_hermitian = self.non_hermitian or h.non_hermitian
+        self.has_orbital_field = self.has_orbital_field or h.has_orbital_field
         term = h.get_dict()
         require_hermitian_term(self,term,"the added hopping")
         mh = MultiHopping(self.get_dict()) + MultiHopping(term)
@@ -1262,32 +1278,38 @@ class Hamiltonian():
         return get_dense(self)
     def add_rashba(self,c):
         """Adds Rashba coupling"""
+        self._require_no_orbital_field("the Rashba coupling",c)
         from . import rashba
         rashba.add_rashba(self,c)
     def add_soc(self,t,**kwargs):
         self.add_kane_mele(t,**kwargs)
     def add_kane_mele(self,t,**kwargs):
         """ Adds a Kane-Mele SOC term"""  
+        self._require_no_orbital_field("the Kane-Mele coupling",t)
         kanemele.add_kane_mele(self,t,**kwargs) # return kane-mele SOC
     def add_haldane(self,t):
         """ Adds a Haldane term"""  
+        self._require_no_orbital_field("the Haldane coupling",t)
         kanemele.add_haldane(self,t) # return Haldane SOC
     def add_kekule(self,t):
         """
         Add Kekule coupling
         """
+        self._require_no_orbital_field("the Kekule coupling",t)
         if self.dimensionality==0: # zero dimensional
           m = kekule.kekule_matrix(self.geometry.r,t=t,sparse=self.is_sparse)
           require_hermitian_term(self,m,"the Kekule coupling")
           self.intra = self.intra + self.spinless2full(m)
         else: # workaround for higher dimensionality
-          r = self.geometry.multireplicas(2) # get many replicas
-          fm = kekule.kekule_function(r,t=t)
+          centers = kekule.periodic_kekule_positions(self.geometry)
+          fm = kekule.kekule_function(self.geometry.r,t=t,centers=centers)
           self.add_hopping_matrix(fm) # add the Kekule hopping
     def add_chiral_kekule(self,**kwargs):
         """
         Add a chiral kekule hopping
         """
+        self._require_no_orbital_field("the chiral Kekule coupling",
+                *[kwargs.get(k,0.) for k in ("t1","t2")])
         fun = kekule.chiral_kekule(self.geometry,**kwargs)
         # fun already does its own complete bond classification (and,
         # if a non-default registry= was passed, its own registry
@@ -1309,11 +1331,13 @@ class Hamiltonian():
         """
         Adds a Haldane term
         """  
+        self._require_no_orbital_field("the anti-Haldane coupling",t)
         kanemele.add_modified_haldane(self,t) # return Haldane SOC
     def add_anti_kane_mele(self,t):
         """
         Adds an anti Kane-Mele term
         """  
+        self._require_no_orbital_field("the anti Kane-Mele coupling",t)
         kanemele.add_anti_kane_mele(self,t) # return anti kane mele SOC
     def add_antihaldane(self,t):
         """Add an anti-Haldane term"""
@@ -1321,6 +1345,7 @@ class Hamiltonian():
     def add_valley_exchange(self,v):
         """Add a valley-space exchange term v=(vx,vy,vz).(tau_x,tau_y,tau_z),
         the valley-pseudospin analogue of add_exchange for real spin"""
+        self._require_no_orbital_field("the valley exchange",v)
         from .operatortk.inplane_valley import add_valley_exchange
         add_valley_exchange(self,v)
     def add_crystal_field(self,v,**kwargs):

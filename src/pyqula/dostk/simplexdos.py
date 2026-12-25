@@ -49,6 +49,8 @@ from numba import jit, prange
 
 from .. import parallel
 from ..kpointstk.kmesh import nk_per_direction,number_of_kpoints
+from ..operatortk.degenerate import level_tolerance
+from ..topologytk.green import scaled_energy
 
 
 _rtol = 0.05 # a cluster is Taylor expanded when spread < _rtol*|c - z|
@@ -268,11 +270,12 @@ def _vertex_resolvent_blocks(sim,esT,energies,delta):
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def _simplex_dos0(sim,es,W,energies,nchunk,harm,fact):
+def _simplex_dos0(sim,es,W,energies,nchunk,scale,harm,fact):
     """the delta = 0 limit of -Im/pi of simplex_sum, for sorted energies.
     A simplex only contributes at the energies between its lowest and its
     highest vertex, which are found by bisection, so the cost is set by the
-    number of simplices and not by their product with the energies"""
+    number of simplices and not by their product with the energies. scale is
+    the energy scale of the Hamiltonian, for the rounding of the energies"""
     ns = sim.shape[0]
     p = sim.shape[1]
     nb = es.shape[1]
@@ -296,7 +299,8 @@ def _simplex_dos0(sim,es,W,energies,nchunk,harm,fact):
                 i1 = np.searchsorted(energies,emax,side="right")
                 # a flat simplex (to rounding) is a delta function in
                 # energy, which no grid point resolves
-                if i1<=i0 or emax-emin<=1e-12*(1.+abs(emax)): continue
+                if i1<=i0 or emax-emin<=1e-12*(scale+abs(emax)):
+                    continue
                 wbar = np.zeros(nc,dtype=np.float64)
                 for c in range(nc):
                     for v in range(p): wbar[c] += W[sim[it,v],n,c].real
@@ -413,8 +417,10 @@ def _multiplet_average(es,W,tol):
             i = j
 
 
-def _degeneracy_tol(es):
-    return 1e-8*max(1.,float(np.max(np.abs(es))))
+def _degeneracy_tol(es,scale=1.):
+    """Two bands closer than this are one multiplet, see
+    operatortk.degenerate.level_tolerance"""
+    return level_tolerance(es,scale)
 
 
 class _Fields():
@@ -433,6 +439,7 @@ class _Fields():
         require_hermitian(h,"the simplex integration ('triangle', 'qtci')")
         if h.is_sparse: h = h.get_dense()
         self.hkgen = h.get_hk_gen()
+        self.scale = scaled_energy(h,1.) # of the degenerate multiplets
         self.kind = kind
         self.ndiag = 0
         self.op = None
@@ -480,7 +487,7 @@ class _Fields():
                             optimize=True).astype(np.complex128)
                 else: W = U # the eigenvectors, (k,orbital,band)
                 if self.kind!="green":
-                    _multiplet_average(es,W,_degeneracy_tol(es))
+                    _multiplet_average(es,W,_degeneracy_tol(es,self.scale))
             if ess is None:
                 ess = np.empty((len(ks),)+es.shape[1:],dtype=es.dtype)
                 Ws = np.empty((len(ks),)+W.shape[1:],dtype=W.dtype)
@@ -506,15 +513,17 @@ def simplex_sum(dim,nk,es,W,energies,delta):
     return out*(frac/sim.shape[1])
 
 
-def simplex_dos_from_fields(dim,nk,es,W,energies,delta):
+def simplex_dos_from_fields(dim,nk,es,W,energies,delta,scale=1.):
     """the (projected) density of states from the fields on the mesh"""
-    return simplex_channels_from_fields(dim,nk,es,W,energies,delta)[:,0]
+    return simplex_channels_from_fields(dim,nk,es,W,energies,delta,
+            scale)[:,0]
 
 
-def simplex_channels_from_fields(dim,nk,es,W,energies,delta):
+def simplex_channels_from_fields(dim,nk,es,W,energies,delta,scale=1.):
     """the density of states of every channel c of the real weights
     W[k,n,c] (a site of the LDOS, or the one channel of the DOS), from the
-    fields on the mesh: a (len(energies),nc) real array"""
+    fields on the mesh: a (len(energies),nc) real array. scale is the energy
+    scale of the Hamiltonian, topologytk.green.scaled_energy(h,1.)"""
     energies = np.asarray(energies,dtype=np.float64)
     if delta>0.:
         return -simplex_sum(dim,nk,es,W,energies,delta).imag/np.pi
@@ -524,7 +533,7 @@ def simplex_channels_from_fields(dim,nk,es,W,energies,delta):
     import numba
     nchunk = 8*numba.get_num_threads()
     out = _simplex_dos0(sim,np.ascontiguousarray(es),np.ascontiguousarray(W),
-            energies[order],nchunk,_harm,_fact)*frac
+            energies[order],nchunk,float(scale),_harm,_fact)*frac
     res = np.zeros((len(energies),W.shape[2]))
     res[order] = out
     return res
@@ -575,7 +584,8 @@ def dos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
     fields = _Fields(h,kind=_mesh_kind(operator),operator=operator)
     es,W = fields(uniform_mesh(dim,nk))
     energies = np.asarray(energies,dtype=np.float64)
-    ds = simplex_dos_from_fields(dim,nk,es,W,energies,delta)
+    ds = simplex_dos_from_fields(dim,nk,es,W,energies,delta,
+            fields.scale)
     return energies,ds,fields.ndiag
 
 
@@ -636,7 +646,8 @@ def dos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
     if operator is None: W = np.ones((len(es),nb,1),dtype=np.complex128)
     else: W = vals[:,nb:,None].astype(np.complex128)
     energies = np.asarray(energies,dtype=np.float64)
-    ds = simplex_dos_from_fields(dim,2**R,es,W,energies,delta)
+    ds = simplex_dos_from_fields(dim,2**R,es,W,energies,delta,
+            fields.scale)
     return energies,ds,fields.ndiag,ranks
 
 
@@ -651,10 +662,10 @@ def ldos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
     """Local density of states of every site of the unit cell, its spin and
     Nambu components summed, from the simplex integration on the uniform
     nk^d mesh, at every energy: (energies, ldos, ndiag, mesh) with ldos a
-    (len(energies),nsites) array and mesh the (dim, nk, band energies) that
-    dos_from_band_mesh takes. The weight of band n on site i is the
-    multiplet-averaged sum of |u_n,a|^2 over the orbitals a of site i, or
-    with an operator of the local matrix element Re[conj(u_n,a) (O u_n)_a]
+    (len(energies),nsites) array and mesh the (dim, nk, band energies,
+    energy scale) that dos_from_band_mesh takes. The weight of band n on
+    site i is the multiplet-averaged sum of |u_n,a|^2 over the orbitals a
+    of site i, or with an operator of the local matrix element Re[conj(u_n,a) (O u_n)_a]
     (the convention of every mode of ldos.get_ldos). One diagonalization
     of the mesh gives every site and every energy, and the sum over sites
     is the triangle DOS to rounding, or with an operator the triangle DOS
@@ -667,8 +678,9 @@ def ldos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
     fields = _Fields(h,kind="site",operator=operator)
     es,W = fields(uniform_mesh(dim,nk))
     energies = np.asarray(energies,dtype=np.float64)
-    ds = simplex_channels_from_fields(dim,nk,es,W,energies,delta)
-    return energies,ds,fields.ndiag,(dim,nk,es)
+    ds = simplex_channels_from_fields(dim,nk,es,W,energies,delta,
+            fields.scale)
+    return energies,ds,fields.ndiag,(dim,nk,es,fields.scale)
 
 
 def ldos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
@@ -705,16 +717,17 @@ def ldos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
     W = np.ascontiguousarray(vals[:,nb:].reshape(len(es),nb,ns)
             ).astype(np.complex128)
     energies = np.asarray(energies,dtype=np.float64)
-    ds = simplex_channels_from_fields(2,2**R,es,W,energies,delta)
-    return energies,ds,fields.ndiag,(2,2**R,es)
+    ds = simplex_channels_from_fields(2,2**R,es,W,energies,delta,
+            fields.scale)
+    return energies,ds,fields.ndiag,(2,2**R,es,fields.scale)
 
 
 def dos_from_band_mesh(mesh,energies,delta):
     """the DOS from the band energies a simplex LDOS call already has, the
     mesh tuple it returns, with no new diagonalization"""
-    dim,nk,es = mesh
+    dim,nk,es,scale = mesh
     W = np.ones((es.shape[0],es.shape[1],1),dtype=np.complex128)
-    return simplex_dos_from_fields(dim,nk,es,W,energies,delta)
+    return simplex_dos_from_fields(dim,nk,es,W,energies,delta,scale)
 
 
 # ------------------------------------------------------------ Green's function
@@ -766,7 +779,7 @@ class _GreenMesh():
         self.bloch = getattr(fields.hkgen,"bloch_data",None)
         self.es,self.U = fields(uniform_mesh(dim,nk)) # U[k,i,n]
         self.sim,self.frac = simplices(dim,nk)
-        self.tol = _degeneracy_tol(self.es)
+        self.tol = _degeneracy_tol(self.es,fields.scale)
         self.esT = np.ascontiguousarray(np.transpose(self.es)) # row per band
         self.g = dict() # {(energy,delta): G}, filled inside keep_green_mesh
 

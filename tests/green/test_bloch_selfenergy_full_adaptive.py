@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.special import ellipk
 
 from pyqula import geometry, algebra, embedding, green
 from pyqula.greentk.selfenergy import bloch_selfenergy
@@ -72,3 +73,16 @@ def test_the_generator_is_the_sum_over_the_same_mesh():
     (_, d0) = embedding.dos_impurity(h, use_generator=True, **kw)
     (_, d1) = embedding.dos_impurity(h, mode="full", **kw)
     assert abs(d0[0] - d1[0]) < 1e-10
+
+
+def test_full_adaptive_outside_the_band():
+    """Above the band the Green's function is smooth in k. The one of the
+    chain is 1/sqrt(z^2-4), and the one of the square lattice is
+    2 K(16/z^2)/(pi z), here at a real z"""
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    z = 2.5 + 1e-2j
+    g = h.get_gf(energy=z.real, delta=z.imag, mode="full_adaptive")[0, 0]
+    assert abs(g - 1./np.sqrt(z**2 - 4.)) < 1e-3
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    g = h.get_gf(energy=5., delta=1e-6, mode="full_adaptive")[0, 0]
+    assert abs(g - 2.*ellipk(16./25.)/(5.*np.pi)) < 1e-3

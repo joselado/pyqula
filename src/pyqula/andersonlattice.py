@@ -114,6 +114,13 @@ class AndersonLatticeHamiltonian(Hamiltonian):
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
         require_normal_spinful(self, "AndersonLatticeHamiltonian")
+        if hasattr(self, "constraint_lambda"):
+            raise ValueError("this AndersonLatticeHamiltonian is a converged "
+                    "mean field, which holds the chemical potential, the f "
+                    "levels and the multipliers already. Run the loop on the "
+                    "lattice before its mean field; mf=(h2.rotor, "
+                    "h2.constraint_lambda), with h2 this Hamiltonian, "
+                    "starts from its state")
         if callable(kwargs.get("V")):
             require_onsite_coupling(self, "a function V(rc, rm)")
         if np.any(kwargs.get("tff", 0.) != 0.):

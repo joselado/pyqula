@@ -98,7 +98,7 @@ gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 from .densitydensity import (SCF, set_hoppings, hamiltonian2dict,
         hermitian_mean_field,
         get_dc_energy_mf, obj2geometryarray, get_mf_normal_core)
-from .mfconstrains import obj2mf
+from .mfconstrains import obj2mf, record_loop_shift
 from ..multihopping import MultiHopping
 from ..algebratk.reductionsjax import largest_modulus
 
@@ -1216,7 +1216,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     elif isinstance(mf, str):
         from ..meanfield import guess
         mf = guess(h0, mode=mf)
-    mf = obj2mf(mf)
+    mf = obj2mf(mf,h0)
     # mf need not cover every direction in dirs (e.g. a nearest-neighbor-only
     # guess like mode="kekule" combined with a longer-range V1+V2
     # interaction): missing directions start at zero, matching the old
@@ -1276,6 +1276,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     from .superscf import record_loop_state
     record_loop_state(h_final,maxerror) # no condensate and no cut here
     h_final.shift_fermi(-final_mu)
+    record_loop_shift(h_final, final_mu) # see obj2mf
     etot = h_final.get_total_energy(nk=nk)
     if n_occ_total is not None:
         etot += h_final.fermi * n * filling

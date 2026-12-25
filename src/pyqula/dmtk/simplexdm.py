@@ -600,7 +600,7 @@ def _staircase_guess(es,target):
     return float(s[i]+a*(s[i+1]-s[i]))
 
 
-def fermi_from_energies(dim,nk,es,filling,T=0.,simplex_mesh=None):
+def fermi_from_energies(dim,nk,es,filling,T=0.,simplex_mesh=None,scale=1.):
     """Chemical potential at which the simplex integration holds the
     fraction `filling` of the states. N(mu) is continuous, so the requested
     charge is reached exactly; when it is reached on a whole interval (a
@@ -615,7 +615,8 @@ def fermi_from_energies(dim,nk,es,filling,T=0.,simplex_mesh=None):
     DOS is exactly zero there. A level on such an interval that holds the
     charge returns its middle, which is the middle of the gap between the
     vertex energies on each side, at every T. simplex_mesh as in
-    simplex_weights"""
+    simplex_weights. scale is the energy scale of the Hamiltonian,
+    topologytk.green.scaled_energy(h,1.), for the tolerances of the search"""
     from ..filling import check_filling
     check_filling(filling)
     es = np.ascontiguousarray(es,dtype=np.float64)
@@ -623,15 +624,15 @@ def fermi_from_energies(dim,nk,es,filling,T=0.,simplex_mesh=None):
     target = filling*nb
     emin,emax = float(np.min(es)),float(np.max(es))
     T = 0. if T is None else float(abs(T))
-    pad = 1e-6+50.*T
+    pad = 1e-6*scale+50.*T
     if target<=0.: return emin-pad
     if target>=nb: return emax+pad
     sim,frac = _simplices(dim,nk,simplex_mesh)
     tol = 1e-12*nb
     L = _tbreaks[-1]*T # beyond L the Fermi function is a step
     lo,hi = emin-pad,emax+pad # N(lo) = 0 and N(hi) = nb, exactly
-    xtol = 1e-14*max(1.,abs(emax)+abs(emin)) # bracket width that stops
-    xstop = 1e-13*max(1.,abs(emax)+abs(emin)) # Newton step that stops
+    xtol = 1e-14*max(scale,abs(emax)+abs(emin)) # bracket width that stops
+    xstop = 1e-13*max(scale,abs(emax)+abs(emin)) # Newton step that stops
     mu = _staircase_guess(es,target)
     if not lo<mu<hi: mu = (lo+hi)/2.
     dxold = hi-lo
@@ -736,7 +737,7 @@ def identity_shift(data,data0):
     if np.any(diff[~onsite]!=0.): return None
     d0 = np.sum(diff[onsite],axis=0)
     c = d0[0,0].real
-    scale = 1e-12*max(1.,np.max(np.abs(ms0)))
+    scale = 1e-12*max(np.max(np.abs(ms)),np.max(np.abs(ms0)))
     if np.max(np.abs(d0-c*np.identity(len(d0))))>scale: return None
     return c
 
@@ -787,7 +788,9 @@ def get_fermi4filling(h,filling,nk=20,T=0.,keep_mesh=False):
             es_all.append(es); stored.append(U)
         es = np.concatenate(es_all)
     else: es = mesh.energies()
-    mu = fermi_from_energies(mesh.dim,nk,es,filling,T=T,simplex_mesh=smesh)
+    from ..topologytk.green import scaled_energy
+    mu = fermi_from_energies(mesh.dim,nk,es,filling,T=T,simplex_mesh=smesh,
+            scale=scaled_energy(h,1.))
     if data is not None:
         _last_search = dict(nk=mesh.nk,dim=mesh.dim,batch=mesh.batch,
                 bloch=(data[0].copy(),data[1].copy()),es=es,U=stored,
@@ -852,7 +855,8 @@ def get_dm(h,ds,nk=20,T=0.,bloechl=None,counted=False,shell=None):
             simplex_mesh=smesh)
     smesh = None # not held during the contraction
     from ..dostk.simplexdos import _degeneracy_tol
-    _multiplet_average_real(es,w,_degeneracy_tol(es))
+    from ..topologytk.green import scaled_energy
+    _multiplet_average_real(es,w,_degeneracy_tol(es,scaled_energy(h,1.)))
     dvecs = np.array(ds,dtype=np.float64).reshape(len(ds),3)
     def build(w):
         """the density matrix of the weights w, which also hands the
@@ -927,12 +931,13 @@ def occupied_states(h,nk=20,T=0.,mu=0.,bloechl=None):
     check_hamiltonian(h,"the sum over the occupied states")
     if bloechl is None: bloechl = bloechl_default
     from ..dostk.simplexdos import closed_mesh, _degeneracy_tol
+    from ..topologytk.green import scaled_energy
     mesh = _Mesh(h,nk)
     mesh.ks,smesh = closed_mesh(mesh.dim,nk)
     es = mesh.energies()
     w = simplex_weights(mesh.dim,nk,es,mu=mu,T=T,bloechl=bloechl,
             simplex_mesh=smesh)
-    _multiplet_average_real(es,w,_degeneracy_tol(es))
+    _multiplet_average_real(es,w,_degeneracy_tol(es,scaled_energy(h,1.)))
     for i0,_,U in mesh.eigenpairs():
         yield mesh.ks[i0:i0+len(U)],U,w[i0:i0+len(U)]
 

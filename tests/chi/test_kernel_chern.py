@@ -139,6 +139,53 @@ def test_goldstone_mode_is_a_zero_of_the_default_kernel():
     assert np.min(np.abs(ref - es[0])) < 1e-8
 
 
+def _ferromagnetic_chain(electrons):
+    """Saturated ferromagnetic chain on 20 k-points"""
+    h = geometry.chain().get_hamiltonian()
+    return h.get_mean_field_hamiltonian(U=20.0, filling=electrons/40.,
+                                        mf="ferro", nk=20)
+
+
+def test_the_kernels_need_the_occupations_of_the_loop():
+    """The Goldstone mode is a zero of the kernel only with the occupations
+    of the loop. An antiferromagnet converged at T=0.3 has its magnon at
+    q=(1/8,0) at 0.4738, and at 0.4320 with sharp occupations. In a
+    ferromagnetic chain whose Fermi level is filled to 0.4 the magnon at
+    q=0.1 is at 0.3110, and at 0.1070 with that level filled to 1/2"""
+    from pyqula.chitk import responsewinding
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    hmf = h.get_mean_field_hamiltonian(U=4.0, filling=0.5, mf="antiferro",
+                                       nk=4, T=0.3)
+    metal = _ferromagnetic_chain(3.8)
+    for m in (hmf, metal):
+        for f in (kc.spin_rpa_kernel, responsewinding.spin_kernel):
+            with pytest.raises(ValueError, match="h.temperature"):
+                f(m)
+
+
+@pytest.mark.parametrize("electrons", [4., 3.8])
+def test_magnon_of_a_metal_with_a_partly_filled_level(electrons):
+    """The levels at +k_F and -k_F hold what is left of the electrons, one
+    half of them or another fraction. The magnon of the saturated
+    ferromagnet is the zero of 1 - U/N sum_k f_k/(D_k - w), with f_k the
+    filling of the band at k and D_k the energy of the spin flip. Sharp
+    occupations hold one half too, another fraction needs the temperature
+    of the loop"""
+    H = _ferromagnetic_chain(electrons)
+    N, U, q = 20, 20., 0.1
+    k = np.arange(N)/N
+    e = 2.*np.cos(2.*np.pi*k)
+    f = np.zeros(N)
+    f[9:12] = 1. # the bottom of the band, at k = 1/2
+    f[[8, 12]] = (electrons - 3.)/2.
+    D = 2.*np.cos(2.*np.pi*(k + q)) - e + U*electrons/N
+    for T in ([0.] if electrons == 4. else []) + [H.temperature]:
+        K = kc.spin_rpa_kernel(H, T=T)
+        es = kc.kernel_modes(K, [q, 0., 0.], (1e-3, 0.9))[0]
+        assert len(es) == 1
+        assert abs(1. - U/N*np.sum(f/(D - es[0]))) < 1e-4
+
+
 def test_antiferromagnet_zero_is_the_casida_mode():
     """With a staggered field the Neel state has its Goldstone mode gapped,
     and the Casida matrix of magnon_matrix has a de-excitation half, so

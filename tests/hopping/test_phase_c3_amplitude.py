@@ -8,7 +8,7 @@ of 16 instead of 2*9.
 """
 import numpy as np
 
-from pyqula import specialhamiltonian
+from pyqula import geometry,specialhamiltonian
 
 
 def test_bands_scale_linearly_with_the_hopping():
@@ -22,3 +22,21 @@ def test_bands_scale_linearly_with_the_hopping():
         e1 = np.linalg.eigvalsh(np.array(hk1(k)))
         et = np.linalg.eigvalsh(np.array(hkt(k)))
         assert np.max(np.abs(et-t*e1))<1e-12
+
+
+def test_the_ising_coupling_does_not_depend_on_the_cell():
+    """The same triangular lattice written with a1,a2 at 120 or at 60
+    degrees has the same energy of the spin up at the same point K of space.
+    With the opposite sign of the coupling it would be the one of K'"""
+    K = np.array([4.*np.pi/3.,0.,0.])
+    g = geometry.triangular_lattice()
+    for model in (specialhamiltonian.SOC_TMDC,
+            lambda g: specialhamiltonian.valence_TMDC(g=g,soc=0.2)):
+        ups = []
+        for gi in (g,g.get_supercell([[1,0],[1,1]])):
+            h = model(g=gi)
+            a1,a2 = h.geometry.a1,h.geometry.a2
+            hk = np.array(h.get_hk_gen()([K@a1/(2*np.pi),K@a2/(2*np.pi),0.]))
+            ups.append(hk[0,0].real)
+            assert abs(hk[0,0]-hk[1,1])>1. # the two spins are split
+        assert abs(ups[0]-ups[1])<1e-8

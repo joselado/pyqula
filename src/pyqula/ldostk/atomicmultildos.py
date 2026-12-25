@@ -68,13 +68,15 @@ def profile_generator(h,delta=0.05,nrep=1,nk=20,mode="LDOS",
     kept = 2 if h.has_eh and mode=="density" else ncomp
     def get_channels(ws): return [ws[:,c::ncomp] for c in range(kept)]
     ws = None
+    from ..topologytk.green import scaled_energy
+    scale = scaled_energy(h,1.) # of the degenerate levels
     if operator is not None: # the states with the operator applied to them
         operator = h.get_operator(operator)
-        if not operator.linear: vs = fixed_basis(operator,evals,vs,ks)
+        if not operator.linear: vs = fixed_basis(operator,evals,vs,ks,scale)
         ws = np.array([np.asarray(operator(v,k=k)).reshape(-1)
                 for (v,k) in zip(vs,ks)],dtype=np.complex128)
     for (l,C) in atomicorbitals.normalize_levels(h.geometry,ratomic,
-            get_channels(vs),evals,ks):
+            get_channels(vs),evals,ks,scale=scale):
         vs[l] = C@vs[l]
         if ws is not None: ws[l] = C@ws[l]
     ds = atomicorbitals.real_space_density(h.geometry,r,ratomic,
@@ -92,15 +94,16 @@ def profile_generator(h,delta=0.05,nrep=1,nk=20,mode="LDOS",
     return f,evals,x,y,nkp # return generator
 
 
-def fixed_basis(operator,evals,vs,ks):
+def fixed_basis(operator,evals,vs,ks,scale):
     """The states vs (rows) of the k-points ks, with every degenerate level
-    in the basis that a non-linear operator fixes, see
+    in the basis that a non-linear operator fixes, with scale the energy
+    scale of the Hamiltonian, see
     operatortk.degenerate"""
     from ..operatortk import degenerate
     vs = np.array(vs)
     for b in atomicorbitals.kpoint_blocks(ks): # one k-point at a time
         vs[b] = degenerate.resolve([operator],evals[b],vs[b].T,
-                k=ks[b.start]).T
+                k=ks[b.start],scale=scale).T
     return vs
 
 

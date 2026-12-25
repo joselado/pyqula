@@ -47,10 +47,11 @@ def integrate_matrix_panels(f,xlim=[0.,1.],eps=0.1,npanels=32):
 
 
 def integrate_matrix_2D(f,xlim=[0.,1.],ylim=[0.,1.],**kwargs):
-    """Perform a 2D integral of a matrix"""
-    def intx(x): # inegrate in the y axis
-        return integrate_matrix(lambda y: f([x,y]),xlim=ylim,**kwargs)
-    return integrate_matrix(intx,xlim=xlim,**kwargs) # now integrate in x axis
+    """Integral of a matrix f([x,y]) over a rectangle, adaptive in the two
+    directions and started from panels in each, see integrate_matrix_panels"""
+    def intx(x): # integrate in the y axis
+        return integrate_matrix_panels(lambda y: f([x,y]),xlim=ylim,**kwargs)
+    return integrate_matrix_panels(intx,xlim=xlim,**kwargs) # now integrate in x axis
     
 
 

@@ -21,6 +21,7 @@ from . import algebra
 from .increase_hilbert import full2profile as spatial_dos
 from . import filesystem as fs
 from .algebra import dagger
+from .topologytk.green import scaled_energy
 
 def ldos0d(h,e=0.0,delta=0.01,write=None):
   """Calculates the local density of states of a Hamiltonian and
@@ -167,12 +168,14 @@ def ldosmap(h,energies=np.linspace(-1.0,1.0,40),delta=None,
   if delta is None:
     delta = (np.max(energies)-np.min(energies))/len(energies) # delta
   hkgen = h.get_hk_gen() # get generator
+  scale = scaled_energy(h,1.) # of the degenerate levels
   dstot = np.zeros((len(energies),h.intra.shape[0])) # initialize
   operator = h.get_operator(operator)
   def getd(k): # get LDOS
     hk = hkgen(k) # get Hamiltonian
     # LDOS for this kpoint
-    ds = ldos_waves(hk,k=k,es=energies,delta=delta,operator=operator,**kwargs) 
+    ds = ldos_waves(hk,k=k,es=energies,delta=delta,operator=operator,
+            scale=scale,**kwargs)
     return ds
   ks = [np.random.random(3) for ik in range(nk)] # kpoints
   if kwargs.get("num_bands") is None and not non_hermitian:
@@ -188,7 +191,8 @@ def ldosmap(h,energies=np.linspace(-1.0,1.0,40),delta=None,
           for ii,k in enumerate(kbatch):
               eigvec = vs_batch[ii].T # rows are eigenvectors
               ds.append(ldos_waves_from_eigsystem(es_batch[ii],eigvec,energies,
-                      delta,operator=operator,k=k,delta_discard=delta_discard))
+                      delta,operator=operator,k=k,delta_discard=delta_discard,
+                      scale=scale))
   else:
       ds = parallel.pcall(getd,ks) # get densities
   dstot = np.mean(ds,axis=0) # average over first axis
@@ -506,6 +510,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       if nk is None: nk = 10
       hkgen = h.get_hk_gen() # get generator
       ds = [] # empty list
+      scale = scaled_energy(h,1.) # of the degenerate levels
       if ks is None:
         ks = klist.kmesh(h.dimensionality,nk=nk)
         if random: ks = [np.random.random(3) for k in ks] # random mesh
@@ -523,7 +528,7 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         hk = hkgen(k) # get Hamiltonian
         if inversion: d = ldos_green(hk,e=e,delta=delta,operator=operator,k=k)
         else: d = ldos_diagonalization(hk,e=e,delta=delta,operator=operator,
-                                       k=k,**kwargs)
+                                       k=k,scale=scale,**kwargs)
         ds.append(d)
       d = np.mean(ds,axis=0) # average
     elif mode=="KPM": # Chebyshev expansion, linear in the number of sites

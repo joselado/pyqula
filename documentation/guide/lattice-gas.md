@@ -13,7 +13,8 @@ E = \sum_{i\neq j} J_{ij}\, n_i n_j + \sum_i \mu_i n_i ,
 $$
 
 where $J_{ij}$ is the interaction between two occupied sites and $\mu_i$ is
-a chemical potential on each site. A positive $J_{ij}$ is a repulsion. The
+a chemical potential on each site, the energy of a particle there, so a larger
+$\mu_i$ empties the site. A positive $J_{ij}$ is a repulsion. The
 sum runs over $i$ and $j$ separately, so each bond is counted twice. As for
 the [classical spin models](classical-spins.md), the lattice and the
 neighbor shells come from a `Geometry`, and nothing else from the quantum

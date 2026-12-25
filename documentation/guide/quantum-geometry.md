@@ -312,8 +312,10 @@ $$
 
 where $\Omega(\mathbf k,\omega)$ is the Berry curvature at momentum
 $\mathbf k$, computed from the Green's function at the energy
-$\omega=\epsilon_n(\mathbf k)$ of the state, with a broadening `delta`
-(0.1 by default). It is obtained with `h.get_operator("berry")`, and it is
+$\omega=\epsilon_n(\mathbf k)$ of the state, with a broadening `delta`. The
+default `delta` is $10^{-3}$ of the largest hopping, and it has to be much
+smaller than the distance to the other bands. The operator is obtained with
+`h.get_operator("berry")`, and it is
 defined only for two-dimensional Hamiltonians. With
 `h.get_bands(operator="berry")` you see which states of a Chern insulator
 carry the Berry curvature, usually the states close to the gap edge. The
@@ -328,7 +330,7 @@ Here we take the spinless honeycomb lattice with a Haldane coupling $0.1$,
 `h.add_haldane(0.1)`, a Chern insulator with Chern number $1$, and color its
 bands with `operator="berry"`. The Berry curvature is large only close to
 the gap edges at $K$ and $K'$, at energies $\pm0.45$, where it reaches
-$\pm13.5$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
+$\pm13.7$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
 $K'$, which is why the Chern number is not zero, and the opposite sign in
 the two bands. The lower band, the occupied one, has the positive sign,
 the sign of the Chern number $+1$ that `h.get_chern()` gives.
@@ -341,15 +343,20 @@ the sign of the Chern number $+1$ that `h.get_chern()` gives.
 
 The operator is linear once the energy is fixed. It is the matrix
 $B(\mathbf k,\omega)$ built from the Green's function at the energy $\omega$,
-and on an eigenstate $\omega$ is the energy of the state. So it also works
-with the methods that use the Green's function, such as
-`h.get_kdos_bands(operator="berry",mode="green")`. There $\omega$ is the
-energy of the Green's function. The result agrees with `mode="ED"` when the
-broadening `delta` is small: at `delta=0.01` the two agree within $0.1\%$ at
-the peak of a band.
+and it is the Berry curvature only when $\omega$ is the energy of a state. So
+in the momentum-resolved spectral function
+`h.get_kdos_bands(operator="berry")` every state enters with the Berry
+curvature at its own energy, and `mode="green"` gives the same result as
+`mode="ED"`.
 
 Inside a degenerate level the operator is diagonalized as in
 [Operators on degenerate states](operators.md#operators-on-degenerate-states),
 since it is linear at the energy of the level. On the Kane-Mele model every
 band is a Kramers doublet, and its two states get $+\Omega$ and $-\Omega$,
 the Berry curvature of each spin.
+
+The operator `"szberry"` gives the spin Berry curvature of each state. Here the
+derivative $\partial_{k_1} H$ is replaced by the spin current
+$(s_z\,\partial_{k_1} H + \partial_{k_1} H\,s_z)/2$. When $s_z$ is conserved, this
+is the Berry curvature multiplied by the value of $s_z$, $+1$ or $-1$. With Rashba
+coupling the spin is not conserved, and the spin current is what defines it.

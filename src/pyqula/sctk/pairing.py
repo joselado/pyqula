@@ -72,13 +72,15 @@ def _swave(H,dv,kw):
 
 
 def _dwave(kw,mode,sign):
-    """The real d-wave of the shell of kw, the sum (dx2y2, sign=1) or the
-    difference (dxy, sign=-1) of the singlets with L=2 and L=-2, halved"""
+    """The real d-wave of the shell of kw, cos(2 phi) (dx2y2, sign=1) or
+    sin(2 phi) (dxy, sign=-1) with phi the angle of the bond, the sum over 2
+    and the difference over 2i of the singlets with L=2 and L=-2"""
+    norm = 2. if sign>0 else 2j
     phi0 = kw.get("phi0",0.)
     window = _shell(kw,mode)
     def weights(R1,R2):
         return (singlet_weights(R1,R2,L=2,phi0=phi0,window=window)
-                + sign*singlet_weights(R1,R2,L=-2,phi0=phi0,window=window))/2.
+                + sign*singlet_weights(R1,R2,L=-2,phi0=phi0,window=window))/norm
     return weights
 
 

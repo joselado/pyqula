@@ -1,5 +1,7 @@
 import numpy as np
 
+from pyqula import films
+from pyqula import geometry
 from pyqula import specialgeometry
 
 
@@ -36,3 +38,19 @@ def test_layer_projectors_of_a_nambu_hamiltonian_add_to_one():
         vn = hn.get_vev(operator=hn.get_operator("layer", n=n), nk=4)
         vb = hb.get_vev(operator=hb.get_operator("layer", n=n), nk=4)
         assert np.allclose(vn, vb, atol=1e-8)
+
+
+def test_layers_of_a_film_with_heights_that_differ_by_rounding():
+    """The heights of the sites of one layer of this pyrochlore film differ
+    by 4e-16. Each projector holds one plane, in order of height, and they
+    add up to the identity"""
+    h = geometry.pyrochlore_lattice().get_hamiltonian(has_spin=False)
+    h = films.hamiltonian_film(h, nz=4)
+    z = np.array(h.geometry.z)
+    planes = np.unique(np.round(z, 4))
+    total = 0.
+    for n in range(len(planes)):
+        d = h.get_operator("layer", n=n).get_matrix().diagonal().real
+        assert np.allclose(d, np.abs(z - planes[n]) < 1e-2)
+        total = total + d
+    assert np.allclose(total, 1.)

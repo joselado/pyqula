@@ -219,9 +219,12 @@ h.add_orbital_magnetic_field(B) # add an out-of plane magnetic field
 ```
 
 `B` is the flux through a plaquette of unit area, in units of $\Phi_0$, so
-`B = 0.02` is one flux quantum every 50 plaquettes. The band structure shows
-the quantum Hall effect. There are flat bands, the Landau levels, and the
-lowest one is close to $-4 + 2\pi B$ for the square lattice, since near the
+`B = 0.02` is one flux quantum every 50 plaquettes. The phase goes on
+the hoppings that are already in the Hamiltonian, so we add the field after
+all the hopping terms, for example after the spin-orbit coupling.
+
+The band structure shows the quantum Hall effect. There are flat bands, the
+Landau levels, and the lowest one is close to $-4 + 2\pi B$ for the square lattice, since near the
 band bottom the electrons behave as free electrons with cyclotron energy
 $4\pi B$. Between the Landau levels there are dispersive bands that cross the
 gap: these are the chiral edge states, one at each edge of the ribbon,

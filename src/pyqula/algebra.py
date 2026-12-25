@@ -47,6 +47,8 @@ def inv(m):
 
 
 def trace(m):
+    """Trace of a dense or a sparse matrix"""
+    if issparse(m): return m.trace() # np.trace refuses a sparse matrix
     return np.trace(m)
 
 

@@ -110,3 +110,17 @@ def test_a_generator_modulated_in_space():
     D = HoppingGenerator(lambda rs1,rs2: G(rs1,rs2).toarray()) # dense
     m = (2*G.apply(f)+D)(r,r)
     assert np.max(np.abs(m-exact))<5e-5 # hoppings below 1e-5 are dropped
+
+
+def test_the_interlayer_hopping_is_linear_in_its_amplitude():
+    """The interlayer hopping ti (dz/r)^2 exp(-lambi (r-dl)) is proportional
+    to ti, so H/ti is the same for a strong and for a weak coupling"""
+    from pyqula import specialgeometry
+    from pyqula.specialhopping import ILG
+    g = specialgeometry.multilayer_graphene(l=[0,1],dz=3.)
+    ms = []
+    for ti in (0.3,3e-5):
+        h = g.get_hamiltonian(has_spin=False,tij=ILG(g,ti))
+        ms.append(np.array(h.get_hk_gen()([0.,0.,0.]))/ti)
+    assert np.max(np.abs(ms[0]))>1.
+    assert np.max(np.abs(ms[0]-ms[1]))<1e-8

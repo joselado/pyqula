@@ -151,3 +151,21 @@ def test_tetrahedron_agrees_with_the_grid_and_the_sum_rule():
     _,d0 = h.get_dos(integration="triangle",energies=es,nk=21,delta=0.,
             write=False)
     assert abs(np.trapezoid(d0,es)-1.) < 1e-3
+
+
+def test_the_dos_scales_with_the_unit_of_energy():
+    """In a unit of energy u the DOS at delta=0 is the one of u=1 divided
+    by u, also in joules, and with the DOS of the sites of one mesh"""
+    h = _graphene()
+    h.add_sublattice_imbalance(0.5)
+    es = np.array([-1.2,0.7,1.7])
+    out = []
+    for u in (1.,1.6e-19):
+        d = simplexdos.dos_triangle(u*h,u*es,nk=6)[1]
+        _,ld,_,mesh = simplexdos.ldos_triangle_counted(u*h,u*es,nk=6)
+        assert np.min(d) > 0.
+        assert np.allclose(np.sum(ld,axis=1),d,rtol=1e-8,atol=0.)
+        assert np.allclose(simplexdos.dos_from_band_mesh(mesh,u*es,0.),d,
+                rtol=1e-8,atol=0.)
+        out.append(u*d)
+    assert np.allclose(out[0],out[1],rtol=1e-8)

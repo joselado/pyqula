@@ -39,3 +39,14 @@ def test_spin_splitting_density_integrates_to_the_squared_splitting():
             for k in kmesh(2, nk=nk)])
     # the Lorentzian tails beyond +-40 hold 2*0.2/(pi*40) ~ 0.3% of it
     assert abs(integral/ref - 1.) < 1e-2
+
+
+def test_the_dwave_bond_pattern_is_refused_where_it_is_no_altermagnet():
+    """The first-neighbor pattern of the d-wave has zero net moment only
+    with a fourfold axis, and it is not a harmonic of another order"""
+    from pyqula import geometry
+    from pyqula.specialhamiltoniantk.altermagnets import nwave_altermagnet
+    with pytest.raises(NotImplementedError, match="xwave_magnet"):
+        nwave_altermagnet(geometry.square_lattice(), n=4, am=0.4)
+    with pytest.raises(ValueError, match="net magnetization"):
+        nwave_altermagnet(geometry.triangular_lattice(), n=2, am=0.4)

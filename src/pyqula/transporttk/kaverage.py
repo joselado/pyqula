@@ -1,9 +1,10 @@
 """The average over the transverse momentum k of a quantity of a 2D
 junction, whose value at each k is that of a 1D junction. The dI/dV, at
-zero and at finite temperature, and the Landauer transmission share it."""
+zero and at finite temperature, and the Landauer transmission share
+k_average, and the densities of states share k_average_array."""
 import warnings
 import numpy as np
-from scipy.integrate import quad
+from scipy.integrate import quad,quad_vec
 from ..integration import simpson
 from ..parallel import pcall
 
@@ -60,4 +61,26 @@ def k_average(f,nk=None,imode=None,what="the integrand"):
             "did not reach its relative error of %g: it is %g, "
             "with an estimated error of %g; imode='grid' with a large nk "
             "gives an independent value"%(quadepsrel,out,error))
+    return out
+
+
+def k_average_array(f,what="the integrand"):
+    """The average over k between 0 and 1 of an array f(k), adaptive, with
+    an error of quadepsrel relative to the largest entry of the average.
+
+    This is the average of a density of states. At a broadening delta it
+    is a set of peaks in k of width delta over the velocity, and a uniform
+    mesh falls between them unless it has more than about 1/delta points.
+    A quantity that can cancel, as the density of states weighted with an
+    operator, is averaged in one array with the density of states itself,
+    which sets its tolerance then: an average that is zero by symmetry has
+    no relative error to reach. `what` names f in the messages."""
+    out,error,info = quad_vec(f,0.,1.,epsrel=quadepsrel,norm="max",
+                              limit=1000,full_output=True)
+    if not info.success:
+        warnings.warn("the average of "+what+" over the transverse momentum "
+            "did not reach its relative error of %g: its largest entry is "
+            "%g, with an estimated error of %g; a uniform mesh with many "
+            "momenta gives an independent value"
+            %(quadepsrel,np.max(np.abs(out)),error))
     return out

@@ -214,12 +214,13 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
                 T=0.) # the step
     check_hamiltonian(h,"the qtci Fermi level")
     from ..dmtk import simplexdm
+    from ..topologytk.green import scaled_energy
     R = loop_exponent(h,nk)
     dim = h.dimensionality
     es,eigen,nd,ranks,smesh = _energies(h,R,tolerance)
     if smesh is None: smesh = simplexdm._simplices(dim,2**R)
     mu = simplexdm.fermi_from_energies(dim,2**R,es,filling,T=T,
-            simplex_mesh=smesh)
+            simplex_mesh=smesh,scale=scaled_energy(h,1.))
     data = _bloch_data(h)
     # the eigenvectors are kept for the next call only below the memory
     # limit of the triangle mesh; above it the density matrix starts over
@@ -252,6 +253,7 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
     check_hamiltonian(h,"the qtci density matrix")
     from ..dmtk import simplexdm
     from ..dostk.simplexdos import _multiplet_average, _degeneracy_tol
+    from ..topologytk.green import scaled_energy
     if bloechl is None: bloechl = simplexdm.bloechl_default
     R = loop_exponent(h,nk)
     n = 2**R
@@ -265,11 +267,12 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
     I = np.array([e[1] for e in entries],dtype=np.int64)
     J = np.array([e[2] for e in entries],dtype=np.int64)
     ne = len(entries)
+    scale = scaled_energy(h,1.) # of the degenerate multiplets
     def evaluate(ks):
         e,U = eigen(ks)
         W = np.transpose(U[:,I,:].conj()*U[:,J,:],(0,2,1)) # (k,band,entry)
         W = np.ascontiguousarray(W)
-        _multiplet_average(e,W,_degeneracy_tol(e))
+        _multiplet_average(e,W,_degeneracy_tol(e,scale))
         ph = np.exp(2j*np.pi*(np.asarray(ks)@dvecs.T)) # (k,entry)
         return (W*ph[:,None,:]).reshape(len(ks),nb*ne)
     # each interpolated entry fills (d,i,j) and its partner (-d,j,i), so

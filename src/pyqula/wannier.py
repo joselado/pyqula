@@ -13,18 +13,43 @@ import os
 from .check import require_spin
 
 
-def read_geometry(input_file="wannier.win"):
-  """Reads the geometry of the wannier calculation"""
+_BOHR = 0.529177210903 # in Angstrom
+
+_without_win = ("; read_multicell_hamiltonian reads by default the hoppings "
+        "alone, without this file, on a dummy geometry")
+
+
+def read_unit_cell(input_file="wannier.win"):
+  """The three lattice vectors of the unit_cell_cart block, in Angstrom.
+  The first line of the block can be the unit, ang or bohr, and without it
+  the unit is the Angstrom, as in Wannier90"""
   ll = read_between("begin unit_cell_cart","end unit_cell_cart",input_file)
-  a1 = ll[1].split()
-  a2 = ll[2].split()
-  a3 = ll[3].split()
-  # read the unit vectors
-  a1 = np.array([float(a1[0]),float(a1[1]),float(a1[2])]) # first vector
-  a2 = np.array([float(a2[0]),float(a2[1]),float(a2[2])]) # second vector
-  a3 = np.array([float(a3[0]),float(a3[1]),float(a3[2])]) # second vector
+  unit = 1.
+  if len(ll)>0 and ll[0][0].isalpha(): # a line with the unit
+    name = ll.pop(0).lower()
+    if name.startswith("bohr"): unit = _BOHR
+    elif not name.startswith("ang"):
+      raise ValueError("the unit of the unit_cell_cart block of "
+              +str(input_file)+" must be ang or bohr, and it is "+name)
+  if len(ll)!=3:
+    raise ValueError(str(input_file)+" must have a unit_cell_cart block "
+            "with the three lattice vectors, and "+str(len(ll))
+            +" were found"+_without_win)
+  return [unit*np.array([float(x) for x in l.split()[0:3]]) for l in ll]
+
+
+def read_geometry(input_file="wannier.win",dim=2):
+  """Reads the geometry of the wannier calculation, one site for each
+  projection of the file, with the lengths in Angstrom. The positions of the
+  atoms are read from the atoms_frac block. dim is the number of lattice
+  vectors along which the crystal is periodic"""
+  a1,a2,a3 = read_unit_cell(input_file)
+  if len(read_between("begin atoms_cart","end atoms_cart",input_file))>0:
+    raise ValueError("the positions of the atoms of "+str(input_file)
+            +" are in an atoms_cart block, and only atoms_frac, the "
+            "positions in units of the lattice vectors, is read"+_without_win)
   g = geometry.Geometry()
-  g.dimensionality = 2
+  g.dimensionality = dim
   g.has_spin = False
   g.has_sublattice = False
   g.a1 = a1  # store vector
@@ -42,18 +67,24 @@ def read_geometry(input_file="wannier.win"):
     for i in range(len(r)): # to real coordinates
       r[i] = r[i][0]*a1 + r[i][1]*a2 + r[i][2]*a3
     rs += r # store positions
+  if len(rs)==0:
+    raise ValueError("no projection of "+str(input_file)+" names an atom of "
+            "its atoms_frac block, so the orbitals have no position"
+            +_without_win)
   g.r = np.array(rs) # store in the class
   g.r2xyz() # store also in xyz atributes
   g.get_fractional() # fractional coordinates
   return g
 
 
-def dummy_geometry(H):
-    """Return a dummy geometry for this Hamiltonian"""
+def dummy_geometry(H,dim=2):
+    """Return a dummy geometry for this Hamiltonian, with one site per
+    orbital: a chain, a square lattice or a cubic lattice for dim 1, 2 and 3"""
     from . import geometry
-    g0 = geometry.square_lattice() # dummy geometry
-    g0 = g0.get_supercell((H.intra.shape[0],1))
-    return g0
+    n = H.intra.shape[0]
+    if dim==1: return geometry.chain().get_supercell(n)
+    if dim==3: return geometry.cubic_lattice().get_supercell((n,1,1))
+    return geometry.square_lattice().get_supercell((n,1))
 
 
 
@@ -134,14 +165,18 @@ def get_index_orbital(specie,atom,orbital,input_file="wannier.win"):
 
 
 def read_between(a,b,input_file):
-  ll = open(input_file).readlines()
-  start = False # found the klist
+  """The lines between the ones that contain a and b (in lower case, the
+  file in any case), without the empty lines and the comments"""
   out = []
-  for (i,l) in zip(range(len(ll)),ll):
-    if b in l: break # end of klist
-    if start: # sotre line
-      out.append(l)
-    if a in l: start = True # found beginning 
+  start = False # found the first line
+  with open(input_file) as f:
+    for l in f:
+      l = l.split("!")[0].split("#")[0].strip() # without the comment
+      if l=="": continue
+      key = " ".join(l.lower().split())
+      if b in key: break # end of the block
+      if start: out.append(l) # store line
+      if a in key: start = True # found beginning
   return out # return output lines
 
 
@@ -156,9 +191,9 @@ def read_hamiltonian(input_file="hr_truncated.dat",is_real=False):
     cell. Every hopping is kept: with couplings up to the first neighboring
     cells the result has the matrices h.tx, h.ty, h.txy and h.txmy, and with
     longer ones it is a multicell Hamiltonian. The positions and the names of
-    the orbitals are read from wannier.win if this file is there, and its
-    number of orbitals has to be the one of the Hamiltonian. Without them the
-    orbitals are on a dummy geometry"""
+    the orbitals are read from wannier.win if this file is there, see
+    read_geometry, and its number of orbitals has to be the one of the
+    Hamiltonian. Without the file the orbitals are on a dummy geometry"""
     h = read_multicell_hamiltonian(input_file=input_file,is_real=is_real)
     if any(t.dir[2]!=0 and np.any(t.m) for t in h.hopping):
         raise ValueError("read_hamiltonian reads a 2d Hamiltonian, and "
@@ -168,7 +203,7 @@ def read_hamiltonian(input_file="hr_truncated.dat",is_real=False):
         h.hopping = [t for t in h.hopping if np.any(t.m)]
         h = multicell.turn_no_multicell(h)
     try: g = read_geometry() # read the geometry of the system
-    except (OSError,IndexError,ValueError): return h # dummy geometry
+    except FileNotFoundError: return h # dummy geometry
     check_number_of_orbitals(h,g)
     h.geometry = g
     h.orbitals = get_all_orbitals()
@@ -192,7 +227,10 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
     """Reads a Hamiltonian from a file of hoppings, in the format of
     read_hamiltonian. The result has all of them, or
     with those up to ncells=[n1,n2,n3] cells away (nmax for the three). With
-    is_real the file has no column with the imaginary part"""
+    is_real the file has no column with the imaginary part. dim is the number
+    of lattice vectors along which the system is periodic. The orbitals are on
+    a dummy geometry, one site each, and skip_win=False reads their positions
+    from win_file, see read_geometry"""
     if path is not None: 
         inipath = os.getcwd() # current path
         os.chdir(path) # go there
@@ -226,12 +264,13 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
     h.matrix_error = 1e-6 # the file has six decimals
     h.intra = matrices[(0,0,0)]
     if not skip_win: # do not skip readin wannier.win
-        h.geometry = read_geometry(input_file=win_file) # read from wannier
+        h.geometry = read_geometry(input_file=win_file,dim=dim)
         h.geometry.center() # center the geometry
         check_number_of_orbitals(h,h.geometry)
     else: 
-        h.geometry = dummy_geometry(h) # dummy geometry
-    h.dimensionality = dim 
+        h.geometry = dummy_geometry(h,dim=dim) # dummy geometry
+    h.dimensionality = dim
+    h.geometry.dimensionality = dim
     if path is not None: 
         os.chdir(inipath) # go back
         h.wannierpath = path # store

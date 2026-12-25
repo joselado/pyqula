@@ -24,7 +24,6 @@ class LatticeGas():
         self.set_filling(filling)
     def set_filling(self,filling):
         """Set filling of the system"""
-        self.den[:] = 0. # initialize all to zero
         N = int(np.round(self.nsites*filling)) # filled sites
         self.den = random_density(len(self.den),N) # random density
     def add_interaction(self,Jij=None,rcut=None):
@@ -433,11 +432,14 @@ def get_specific_heat(es,temp,burn=0.2):
 
 
 def get_susceptibility(ns,temp,burn=0.2):
-    """Estimate the particle-number susceptibility (compressibility)
-    dN/dmu=Var(N)/T from a filling trajectory `ns` sampled at fixed
-    temperature `temp` in the grand-canonical ensemble (the `ns`
-    returned by optimize_grand_canonical), discarding the first `burn`
-    fraction of steps as equilibration"""
+    """Estimate the susceptibility Var(N)/T from a trajectory `ns`
+    sampled at fixed temperature `temp`, discarding the first `burn`
+    fraction of steps as equilibration. With the number of particles
+    returned by optimize_grand_canonical it is the compressibility
+    -dN/dmu, where mu is the energy of a particle on a site, the `mu` of
+    LatticeGas, so a larger mu empties the sites. With the total
+    magnetization returned by LatticeIsing.optimize_energy it is dM/db,
+    since the field enters the energy as -b*s"""
     n0 = int(len(ns)*burn)
     return np.var(ns[n0:])/temp
 

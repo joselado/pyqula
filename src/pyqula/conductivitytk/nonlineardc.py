@@ -538,8 +538,8 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
     Hamiltonian, or "spin", "up", "dn" for a spin-conserving one. T>0 and a
     mesh whose energy spacing is below T are needed; convergence is
     checked by doubling nk at fixed T. T=None is
-    temperaturetk.defaults.FERMI_SURFACE_T, 0.05."""
-    T = fermi_surface_temperature(T)
+    0.05 times the largest hopping (temperaturetk.defaults)."""
+    T = fermi_surface_temperature(T,h)
     _check(h,T,channel,order=order)
     if order==3: return _order3(h,term,tau,nk,T,components,degeneracy_tol)
     if term not in get_term_names(): raise ValueError("unknown term "
@@ -565,9 +565,9 @@ def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
     sigma^BCD_xyy = tau D_y and
     sigma^BCD_yxx = -tau D_x. In 3D the tensor D[a,b] = <w u_a Omega_b>,
     with the pseudovector Omega_x = Omega_yz, Omega_y = Omega_zx and
-    Omega_z = Omega_xy. T=None is temperaturetk.defaults.FERMI_SURFACE_T,
-    0.05, as in nonlinear_dc_conductivity."""
-    T = fermi_surface_temperature(T)
+    Omega_z = Omega_xy. T=None is 0.05 times the largest hopping
+    (temperaturetk.defaults), as in nonlinear_dc_conductivity."""
+    T = fermi_surface_temperature(T,h)
     _check(h,T,channel)
     if h.dimensionality==1: raise ValueError("the Berry curvature dipole "
             "needs a 2D or 3D periodic Hamiltonian, a 1D one has no Berry "
@@ -623,7 +623,7 @@ def _intra_covariant_batch(es,h1,h2,T,tol):
 def _intra_covariant(h,nk=100,T=None,degeneracy_tol=1e-6):
     """sigma^intra_abc as a (3,3,3) array, from the covariant derivative of
     the metric (see _intra_covariant_batch), for the charge channel"""
-    T = fermi_surface_temperature(T)
+    T = fermi_surface_temperature(T,h)
     _check(h,T,"charge")
     return _mesh_tensors(h,nk,T,degeneracy_tol,
             kernel=_intra_covariant_batch)["intra"]

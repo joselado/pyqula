@@ -99,7 +99,7 @@ def causality_violation(g,sign=1.):
     of 1.90."""
     gd = np.conjugate(np.swapaxes(g,-1,-2))
     emin = np.min(np.linalg.eigvalsh(sign*1j*(g-gd)),axis=-1)
-    scale = np.maximum(np.max(np.abs(g),axis=(-2,-1)),1.)
+    scale = np.max(np.abs(g),axis=(-2,-1)) # in units of 1/energy
     return np.maximum(-emin,0.)/scale
 
 
@@ -110,7 +110,7 @@ def causality_ok(g,sign):
     the cost of the eigenvalues. Those are computed only if it fails"""
     gd = np.conjugate(np.swapaxes(g,-1,-2))
     m = sign*1j*(g-gd) # Hermitian
-    scale = np.maximum(np.max(np.abs(g),axis=(-2,-1)),1.)
+    scale = np.max(np.abs(g),axis=(-2,-1)) # in units of 1/energy
     n = g.shape[-1]
     m[...,np.arange(n),np.arange(n)] += dyson_tolerance*np.asarray(scale)[...,None]
     try:
@@ -193,7 +193,7 @@ def _surface_green_dyson_jit(intra,inter,e,mix,nite,tol,window,factor):
             gn = np.linalg.solve(e - intra - inter@g@interd,iden)
         except Exception: return g # no meaningful step left
         gn = mix*gn + (1.-mix)*g # damping
-        scale = max(np.max(np.abs(gn)),1.) # the iterate can be huge
+        scale = np.max(np.abs(gn)) # g is in units of 1/energy
         step = np.max(np.abs(gn-g))/scale
         if step<tol: return gn
         g = gn
@@ -232,7 +232,7 @@ def surface_green_dyson_python(intra,inter,e,mix=0.5,nite=20000,tol=1e-14):
                                  iden)
         except np.linalg.LinAlgError: return g # no meaningful step left
         gn = mix*gn + (1.-mix)*g # damping
-        scale = max(np.max(np.abs(gn)),1.) # the iterate can be huge
+        scale = np.max(np.abs(gn)) # g is in units of 1/energy
         step = np.max(np.abs(gn-g))/scale
         if step<tol: return gn
         g = gn
@@ -327,7 +327,7 @@ def _causal_shifted(g,sign,tol):
     """causality_ok of one matrix: sign*i(g - g^dag) + tol*scale is positive
     definite"""
     n = g.shape[0]
-    scale = max(np.max(np.abs(g)),1.)
+    scale = np.max(np.abs(g))
     m = sign*1j*(g-np.conj(g).T)
     for i in range(n): m[i,i] += tol*scale
     return _positive_definite(m)

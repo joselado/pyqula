@@ -9,8 +9,7 @@ from pyqula.scftk.spinspin import VJinteraction
 
 
 def _biased_hamiltonian_and_guess(h0, seed, bias=.8):
-    """Same construction as test_densitydensity_jax.py's helper: bias the
-    Hamiltonian itself (not just the mean-field guess) along a random
+    """Bias the Hamiltonian itself (not just the mean-field guess) along a random
     direction, so the SU(2) spin-rotation symmetry of the exchange/Hubbard
     mean field is broken and the fixed point is an isolated point rather
     than a whole marginal manifold -- otherwise Newton's Jacobian is

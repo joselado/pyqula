@@ -27,9 +27,12 @@ import numpy as np
 from scipy.linalg import expm
 
 
-def level_tolerance(es):
-    """Two energies closer than this are one degenerate level"""
-    return 1e-8*max(1.,float(np.max(np.abs(es)))) if len(es)>0 else 1e-8
+def level_tolerance(es,scale=1.):
+    """Two energies closer than this are one degenerate level. scale is the
+    energy scale of the Hamiltonian, topologytk.green.scaled_energy(h,1.),
+    so that the levels are the same in any unit of energy. It cannot be read
+    from es alone, since a flat level at zero has only rounding errors"""
+    return 1e-8*max(scale,float(np.max(np.abs(es),initial=0.)))
 
 
 def split(values,tol):
@@ -113,11 +116,12 @@ def localize(V,nc=1,maxit=500,tol=1e-12,rtol=1e-10):
     return W
 
 
-def resolve(ops,es,ws,k=None,levels=None):
+def resolve(ops,es,ws,k=None,levels=None,scale=1.):
     """The eigenvectors ws (columns) of the energies es, with every
     degenerate level rotated to the basis the operators ops (Operators or
     None) fix, see the module docstring. A level of one state is left as
     it is, so a spectrum with no degeneracy costs only the grouping.
+    scale is the energy scale of the Hamiltonian, see level_tolerance.
     levels, the groups of column indices that are degenerate levels with
     orthonormal columns, replaces the grouping of the real energies es (a
     non-Hermitian Hamiltonian gives its own, see
@@ -125,7 +129,7 @@ def resolve(ops,es,ws,k=None,levels=None):
     es = np.asarray(es)
     ops = [op for op in ops if op is not None]
     if len(ops)==0 or len(es)<2: return ws
-    if levels is None: levels = split(es,level_tolerance(es))
+    if levels is None: levels = split(es,level_tolerance(es,scale))
     levels = [list(l) for l in levels if len(l)>1]
     if len(levels)==0: return ws
     ws = np.array(ws,dtype=np.complex128) # a copy, rotations are complex

@@ -173,7 +173,7 @@ from .densitydensity_jax import (flatten_mf, unflatten_mf, make_bloch_stack,
         get_mf_normal_jax, default_T_jax, solve_scf, fermi_projector,
         mu_for_filling, warn_if_mix_unused)
 from .spinspin import _build_v, _build_density_v, _channel_is_zero, _AXIS_ROTATION
-from .mfconstrains import obj2mf
+from .mfconstrains import obj2mf, record_loop_shift
 from ..multihopping import MultiHopping
 from ..rotate_spin import build_rotation_matrix
 
@@ -420,7 +420,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     elif isinstance(mf, str):
         from ..meanfield import guess
         mf = guess(h0, mode=mf)
-    mf = obj2mf(mf)
+    mf = obj2mf(mf,h0)
     zero_n = jnp.zeros((n, n), dtype=jnp.complex128)
     x0 = flatten_mf({d: jnp.asarray(mf[d], dtype=jnp.complex128)
         if d in mf else zero_n for d in dirs}, dirs)
@@ -499,6 +499,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     from .superscf import record_loop_state
     record_loop_state(h_final,maxerror) # no condensate and no cut here
     h_final.shift_fermi(-final_mu)
+    record_loop_shift(h_final, final_mu) # see obj2mf
 
     # total energy: same h_final.get_total_energy() call (plus the identical
     # filling-target add-back) the numpy engine's own total-energy tail

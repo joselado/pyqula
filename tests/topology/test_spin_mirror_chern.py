@@ -145,3 +145,16 @@ def test_green_curvature_refuses_a_sector():
               topology.get_berry_curvature_operator_sector):
         with pytest.raises(ValueError, match="sector"):
             f(h, mode="Green", **kw)
+
+
+def test_a_sector_that_does_not_exist_has_no_chern_number():
+    """The eigenvalues of s_z are +1 and -1, so sector=0.5 holds no state and
+    its Chern number would be a zero. In a fully polarized magnet the sector
+    of the empty spin exists, and its Chern number is zero"""
+    kw = dict(operator="sz", nk=6, write=False)
+    with pytest.raises(ValueError, match="eigenvalue"):
+        topology.get_chern_operator_sector(_kane_mele(), sector=0.5, **kw)
+    h = _kane_mele(exchange=10.)
+    cs = [topology.get_chern_operator_sector(h, sector=s, **kw)
+          for s in (1., -1.)]
+    assert np.allclose(cs, 0., atol=1e-6)

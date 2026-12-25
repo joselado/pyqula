@@ -273,7 +273,7 @@ def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
     D_ab is real and, for a = b, non-negative; it vanishes for an
     insulator. It is a Fermi-surface quantity, so it needs T > 0 and
     enough k-points (T larger than the k-mesh level spacing) to converge.
-    T=None is temperaturetk.defaults.FERMI_SURFACE_T, 0.05, the default of the Fermi-surface
+    T=None is 0.05 times the largest hopping, the default of the Fermi-surface
     routines. Returns a real 3x3 array, in units of e^2/hbar times energy."""
     return kubo.drude_weight(h,nk=nk,T=T,degeneracy_tol=degeneracy_tol)
 
@@ -288,7 +288,7 @@ def sum_rule_weight(h,nk=20,T=None):
     conductivity itself. It is the right-hand side of the f-sum rule,
     int_{-inf}^{inf} Re sigma_ab(omega) domega = pi*W_ab, and equals the
     Drude weight plus the interband spectral weight. T=None is the default
-    of drude_weight, temperaturetk.defaults.FERMI_SURFACE_T (0.05), so the two compare at
+    of drude_weight, 0.05 times the largest hopping, so the two compare at
     the same temperature. Returns a real, symmetric 3x3 array, in units of
     e^2/hbar times energy."""
     return kubo.sum_rule_weight(h,nk=nk,T=T)
@@ -688,7 +688,7 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
       k-points per periodic direction (a 2D calculation uses nk*nk)
     T : float
       temperature of the Fermi occupations. None (the default) is
-      temperaturetk.defaults.FERMI_SURFACE_T, 0.05, the default of the other
+      0.05 times the largest hopping, the default of the other
       Fermi-surface routines such as nonlinear_dc_conductivity
     fermi : float
       chemical potential (pyqula puts the Fermi level at zero, so this is
@@ -744,8 +744,8 @@ def fermi_volume(h,nk=100,T=None,fermi=0.,channel="charge"):
     normalization as the conductivities above. It is what the analytic
     results of arXiv:2411.16036 are expressed in terms of, so ratios of a
     conductivity to it are free of the (2 pi)^D convention. T=None is the
-    default of the nonlinear Drude conductivity, temperaturetk.defaults.FERMI_SURFACE_T
-    (0.05), so the ratio is taken at one temperature."""
+    default of the nonlinear Drude conductivity, 0.05 times the largest
+    hopping, so the ratio is taken at one temperature."""
     return nonlineardrude.fermi_volume(h,nk=nk,T=T,fermi=fermi,channel=channel)
 
 
@@ -1043,7 +1043,7 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
       number of k-points per periodic direction
     T : float
       temperature, positive. None (the default) is
-      temperaturetk.defaults.FERMI_SURFACE_T, 0.05, the default of the Fermi-surface
+      0.05 times the largest hopping, the default of the Fermi-surface
       routines
     components : str, list of str or None
       labels such as "xyy" (or "xxyy" at third order), the current first;
@@ -1085,7 +1085,8 @@ def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
     sigma^bcd_yxx = -tau D[x,z], and cyclically. D is an in-plane pseudovector, so it vanishes under a C3 rotation and
     needs a crystal with at most one mirror. In units of a^(3-d), a length
     in 2D and dimensionless in 3D, with the keywords and the mesh rule of
-    nonlinear_dc_conductivity, T > 0 and its default 0.05 included."""
+    nonlinear_dc_conductivity, T > 0 and its default (0.05 times the largest
+    hopping) included."""
     return nonlineardc.berry_curvature_dipole(h,nk=nk,T=T,channel=channel,
             degeneracy_tol=degeneracy_tol)
 

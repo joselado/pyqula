@@ -614,7 +614,8 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     the window, the first index running along kx.
 
     With reciprocal=True (default) and a 2d Hamiltonian, kx and ky are
-    Cartesian momenta, in the units of get_k2K(), and the mesh covers a
+    Cartesian momenta, in units of 2pi over the shorter of the two lattice
+    vectors (get_k2K()), and the mesh covers a
     window centered at Gamma that
     holds a whole number of Brillouin zones: a rectangle when the
     reciprocal lattice has vectors along x and along y (one zone for a
@@ -1386,12 +1387,13 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
 
 
 
-def chern_density(h,nk=10,operator=None,delta=0.02,dk=None,
+def chern_density(h,nk=10,operator=None,delta=None,dk=None,
         write=None,
         es=np.linspace(-1.0,1.0,40),exact_at=None,nodes=8):
   """Compute the Chern density as a function of the energy, the Brillouin
   zone integral of dOmega/dE at each energy of es, and its cumulative
-  integral. dk is the finite-difference step in k, min(delta/250, 1e-4) by
+  integral. delta is the broadening, 0.02 times the largest hopping of H by
+  default, and dk the finite-difference step in k, min(delta/250, 1e-4) by
   default.
 
   The broadening delta moves part of the curvature of the states above an

@@ -485,7 +485,8 @@ of the other, and the product then takes both signs.
 
 The IPR is not linear, so it cannot be diagonalized inside a level. Instead
 we rotate the level to its most localized basis, the one with the largest
-sum of the IPR of its $d$ states. This basis also depends only on $P$. When
+sum of the IPR of its $d$ states. This basis also depends only on $P$. A
+multiple of the IPR, or its sum with another operator, uses the same basis. When
 the degenerate states live on different sites or have different spins, as
 the edge states of a zigzag ribbon, each state gets the IPR it has alone.
 When they overlap, each state gets the IPR of the most localized states the

@@ -110,3 +110,21 @@ def test_a_grid_above_the_magnon_gives_it_at_its_energy():
     poles = pairchi.pair_rpa_poles(h, q=q, energies=np.linspace(1.8, 3., 121),
                                    delta=1e-2, nk=NK)
     assert abs(poles[0, 0] - _tdhf(h, q)[0]) < TOL
+
+
+def test_the_magnons_of_the_default_guess_are_those_of_the_state_along_z():
+    """The random guess of the default mean field breaks the spin rotation
+    along any axis, and the state is collinear up to the tolerance of the
+    loop. It is the same antiferromagnet, so it has the same magnon poles
+    and the same magnons of time-dependent Hartree-Fock"""
+    np.random.seed(1)
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h = h.get_mean_field_hamiltonian(U=3.0, V1=0.5, filling=0.5, nk=NK)
+    m = h.get_magnetization()[0]
+    assert abs(m[2]) < 0.9*np.linalg.norm(m) # the axis is not z
+    h0 = _neel()
+    q = [0.1, 0.05, 0.]
+    for f in (_tdhf, _sharp_poles):
+        e, e0 = np.sort(f(h, q)), np.sort(f(h0, q))
+        assert len(e) == len(e0) > 0
+        assert np.max(np.abs(e - e0)) < 1e-3

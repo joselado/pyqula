@@ -3,11 +3,12 @@ import numpy as np
 from . import fullgreen
 from ..checkclass import is_iterable
 
-def get_dos(self,energies=None,energy=None,write=None,nk=20,**kwargs):
+def get_dos(self,energies=None,energy=None,write=None,nk=None,**kwargs):
     """The density of states of the central cell ic of the junction, by
     default the first one, (energies,dos) for a list of energies, or one
-    number for energy=, which writes no file (device_dos). nk is the k-mesh
-    along the interface of a 2D junction"""
+    number for energy=, which writes no file (device_dos). The average over
+    the momentum along the interface of a 2D junction is adaptive, and nk
+    selects a uniform mesh of nk momenta instead"""
     if energy is not None:
         if energies is not None:
             raise ValueError("give either energy, one number, or energies, "
@@ -44,35 +45,39 @@ def device_operator(HT,operator,what):
 
 
 def device_dos(HT,energy=0.0,mode="central",
-        operator=None,ic=0,nk=20,**kwargs):
+        operator=None,ic=0,nk=None,**kwargs):
    """The density of states -Im Tr G/pi of a cell of the junction, from
    its full Green's function, with the normalization of h.get_dos and of
-   the LDOS of the junction. It returned -Im Tr G, pi times the DOS, and
-   so did get_dos, the coupled DOS and the kdos of a junction
-   (bug_audit_12.md #15). In a 2D junction it is the average over nk
-   momenta along the interface. ic is the central cell, a list of them for
-   their sum, or None for the sum of all of them
-   """
-   if HT.dimensionality==2:
-       # periodic mesh, k=0 and k=1 are the same point
-       ks = np.linspace(0.,1.,nk,endpoint=False)
-       return np.mean([device_dos(HT.generate(k),energy=energy,mode=mode,
-                       operator=operator,ic=ic,**kwargs) for k in ks])
-   operator = device_operator(HT,operator,"the device DOS")
-   g = fullgreen.get_full_green(HT,energy,mode=mode,ic=ic,**kwargs)
-   if ic is None or is_iterable(ic): # all the cells
-       if len(g)==0:
-           raise ValueError("the DOS of every central cell, ic=None, needs a "
-                "junction with a central region, and this one was built "
-                "without it")
-       g0 = 0. # initialize
-       for i in range(len(g)): # loop
-         gi = g[i]
-         if operator is not None: gi = operator@gi
-         g0 = g0 + gi
-       g = g0 # overwrite
-   else: # specific cell, assume a single matrix has been returned
-     if operator is not None: g = operator@g
-   d = -np.trace(g.imag)/np.pi
-   return d
+   the LDOS of the junction. ic is the central cell, a negative one counted
+   from the last, a list of them for their sum, or None for the sum of all
+   of them.
 
+   In a 2D junction it is the average over the momentum along the
+   interface, adaptive by default, with a relative error of 1e-2 set by
+   the DOS without the operator (kaverage.k_average_array). It takes some
+   hundreds of momenta per energy at delta=1e-2 and one or two thousand at
+   the default delta=1e-4. nk selects a uniform mesh of nk momenta instead,
+   which is right only when it is finer than delta over the velocity."""
+   def cell_dos(ht):
+       """The DOS of a 1D junction without and with the operator"""
+       op = device_operator(ht,operator,"the device DOS")
+       g = fullgreen.get_full_green(ht,energy,mode=mode,ic=ic,**kwargs)
+       if mode=="central" and (ic is None or is_iterable(ic)): # several
+           if len(g)==0:
+               raise ValueError("the DOS of every central cell, ic=None, "
+                    "needs a junction with a central region, and this one "
+                    "was built without it")
+           g = sum(g) # one matrix
+       g0 = g if op is None else op@g
+       return np.array([-np.trace(g.imag)/np.pi,-np.trace(g0.imag)/np.pi])
+   if HT.dimensionality==2:
+       if nk is not None: # periodic mesh, k=0 and k=1 are the same point
+           ks = np.linspace(0.,1.,nk,endpoint=False)
+           return np.mean([cell_dos(HT.generate(k)) for k in ks],axis=0)[1]
+       from .kaverage import k_average_array
+       from .builder import PreparedSlices
+       prepared = PreparedSlices(HT) # what the 1D junctions share
+       return k_average_array(
+               lambda k: cell_dos(HT.generate(k,prepared=prepared)),
+               what="the DOS at energy %g"%energy)[1]
+   return cell_dos(HT)[1]

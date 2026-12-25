@@ -120,9 +120,10 @@ def get_primal_mesh_map(g,reciprocal=True,k0=None):
     reciprocal is True, primal reduced coordinates otherwise), shifted by
     k0 in primal reduced coordinates, and sent to k_S = M@k_0 as in
     get_unfolded_kpath. Drawing the mesh through the supercell's own
-    get_k2K instead gives the primal zone only for a supercell of the
-    primal cell's shape: get_k2K normalizes every lattice vector on its
-    own, so a supercell whose vectors have different lengths shears it"""
+    get_k2K instead gives Cartesian momenta too, but in units of 2pi over
+    the shorter lattice vector of the supercell, so the window is smaller
+    than the one of the primal cell and k0 is read in the coordinates of
+    the supercell"""
     g0 = getattr(g,"primal_geometry",None)
     if g0 is None:
         raise ValueError("the unfolded k-mesh needs the primal-cell "

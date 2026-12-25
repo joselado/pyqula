@@ -1,8 +1,8 @@
 """The spin and spin-valley Berry curvature operators give the same values
-on a sparse Hamiltonian, every supercell included, as on the dense one
-(they raised TypeError). The sparse route has no matrix B: it applies sz
-to B w, and the composite V B sz as V(B(sz w)). An in-plane exchange
-breaks the conservation of sz, so the operators do not commute with B."""
+on a sparse Hamiltonian, every supercell included, as on the dense one. The
+sparse route has no matrix B, it applies B to the states with linear solves.
+An in-plane exchange breaks the conservation of sz, so the operators do not
+commute with B."""
 import numpy as np
 
 from pyqula import geometry
@@ -23,11 +23,13 @@ def test_sparse_and_dense_spin_berry_agree():
         assert np.max(np.abs(np.sort(d) - np.sort(s))) < 1e-8
 
 
-def test_sparse_berry_spectral_function_against_numpy():
-    """-Im Tr[O G]/pi with O the Hermitian part of V B sz, written by hand.
-    G is not Hermitian, so the other part of V B sz would enter the trace.
-    The Rashba coupling and the tilted exchange keep the four levels apart
-    and make sz and B not commute. With an operator the derivatives
+def test_berry_spectral_function_against_the_kubo_formula():
+    """The curvature of band n for the current j = (O dxH + dxH O)/2 is
+    -2 Im sum_m <n|j|m><m|dyH|n>/(E_n-E_m)^2, written here by hand, and the
+    spectral function is the sum over the bands of this number over 2 pi
+    times the Lorentzian of the band, at the band energies and away from
+    them. The Rashba coupling and the tilted exchange keep the four levels
+    apart, and sz does not commute with H. With an operator the derivatives
     of H are the ones at fixed positions of the sites."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_kane_mele(0.05)
@@ -35,7 +37,6 @@ def test_sparse_berry_spectral_function_against_numpy():
     h.add_sublattice_imbalance(0.4)
     h.add_zeeman([0.1, 0., 0.2])
     k, d = np.array([0.13, 0.21, 0.]), 1e-4
-    es, delta = np.array([-1.7, -0.3, 0.9, 1.7]), 0.05
     hk = lambda k: np.array(h.get_hk_gen()(k))
     ex, ey = np.array([d, 0., 0.]), np.array([0., d, 0.])
     x = np.repeat(np.linalg.solve(np.array([h.geometry.a1, h.geometry.a2])
@@ -49,19 +50,78 @@ def test_sparse_berry_spectral_function_against_numpy():
         return (m(q) - m(-q))/(2.*d)
     iden, sz = np.eye(4), np.diag([1., -1., 1., -1.])
     V = np.array(h.get_operator("valley")(np.eye(4), k=k))
+    e, w = np.linalg.eigh(hk(k))
+    es, delta = np.append(e, [-1.7, -0.3, 0.9]), 0.05
 
-    def exact(e, L, R, fixed):
-        dx, dy = derivative(ex, fixed), derivative(ey, fixed)
-        g = np.linalg.inv((e + 0.1j)*iden - hk(k)) # the operator has 0.1
-        A = L@(g@dx@g@dy@g - g@dy@g@dx@g)@R*0.1/(2.*np.pi)
-        G = np.linalg.inv((e + 1j*delta)*iden - hk(k))
-        return -np.trace((A + A.conj().T)/2.@G).imag/np.pi
+    def exact(O, fixed):
+        j, dy = derivative(ex, fixed), derivative(ey, fixed)
+        j, dy = [w.conj().T@m@w for m in ((O@j + j@O)/2., dy)]
+        de = e[:, None] - e[None, :] + np.eye(4)
+        b = -2.*np.sum(np.imag(j*dy.T)/de**2*(1. - np.eye(4)), axis=1)
+        return b/(2.*np.pi)@(delta/np.pi/((es - e[:, None])**2 + delta**2))
 
     hs = h.copy()
     hs.turn_sparse()
-    for (name, L, R) in [("berry", iden, iden), ("szberry", sz, iden),
-                         ("szvalleyberry", V, sz)]:
-        out = hs.get_kdos_bands(kpath=[k], energies=es, delta=delta,
-                                operator=name, mode="green", write=False)[2]
-        ref = [exact(e, L, R, name != "berry") for e in es]
-        assert np.allclose(out, ref, atol=1e-6)
+    for (name, O) in [("berry", iden), ("szberry", sz),
+                      ("szvalleyberry", V@sz)]:
+        ref = exact(O, name != "berry")
+        assert np.max(np.abs(ref)) > 0.1 # a real signal
+        for (hi, mode) in [(h, "ED"), (h, "green"), (hs, "green")]:
+            out = hi.get_kdos_bands(kpath=[k], energies=es, delta=delta,
+                                    operator=name, mode=mode, write=False)[2]
+            assert np.allclose(out, ref, rtol=1e-3, atol=1e-4)
+
+
+def test_the_curvature_of_a_level_leaves_out_its_own_states():
+    """At M, with the inversion symmetry broken by the Rashba coupling,
+    every level is a Kramers doublet whose two velocities do not commute.
+    The curvature of the doublet is the matrix
+    i sum_m (<a|vx|m><m|vy|b> - <a|vy|m><m|vx|b>)/(E-E_m)^2 over the states m
+    outside the doublet, and its eigenvalues are the values of the two
+    states, with no part that grows with a small broadening"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_kane_mele(0.1)
+    h.add_rashba(0.1)
+    k, d = np.array([0.5, 0., 0.]), 1e-4
+    hk = lambda k: np.array(h.get_hk_gen()(k))
+    e, w = np.linalg.eigh(hk(k))
+    vx, vy = [w.conj().T@(hk(k + q) - hk(k - q))@w/(2.*d)
+              for q in (np.array([d, 0., 0.]), np.array([0., d, 0.]))]
+    ref = []
+    for (l, m) in [([0, 1], [2, 3]), ([2, 3], [0, 1])]:
+        assert abs(e[l[0]] - e[l[1]]) < 1e-8  # a doublet
+        u = np.diag(1./(e[l[0]] - e[m])**2)
+        o = 1j*(vx[np.ix_(l, m)]@u@vy[np.ix_(m, l)]
+                - vy[np.ix_(l, m)]@u@vx[np.ix_(m, l)])/(2.*np.pi)
+        ref += list(np.linalg.eigvalsh(o))
+    assert np.max(np.abs(ref)) > 0.5  # a real signal
+    hs = h.copy()
+    hs.turn_sparse()
+    for hi in (h, hs):
+        out = hi.get_bands(operator="berry", kpath=[k], write=False)[2]
+        assert np.allclose(np.sort(out), np.sort(ref), rtol=1e-3)
+
+
+def test_a_product_with_the_berry_operator_is_taken_at_the_energy_of_the_state():
+    """sz and B are Hermitian at the energy of the state, so sz B and B sz
+    have the same real part on it, also when the Rashba coupling mixes the
+    spins and sz|n> is not an eigenstate. With sz conserved, both are the
+    value of sz times the curvature"""
+    k = [[0.3, 0.2, 0.]]
+    for rashba in (0.1, 0.):
+        h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+        h.add_kane_mele(0.1)
+        h.add_rashba(rashba)
+        h.add_exchange([0., 0., 0.3])
+        hs = h.copy()
+        hs.turn_sparse()
+        value = lambda hi, o: hi.get_bands(operator=o, kpath=k, write=False)[2]
+        ref = value(h, h.get_operator("sz")*h.get_operator("berry"))
+        assert np.max(np.abs(ref)) > 0.05  # a real signal
+        for hi in (h, hs):
+            sz, B = hi.get_operator("sz"), hi.get_operator("berry")
+            assert np.allclose(value(hi, B*sz), ref, atol=1e-6)
+            assert np.allclose(value(hi, (B*sz + sz*B)/2.), ref, atol=1e-6)
+        if rashba == 0.:
+            b, s = [value(h, h.get_operator(n)) for n in ("berry", "sz")]
+            assert np.allclose(ref, b*s, atol=1e-6)

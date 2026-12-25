@@ -257,10 +257,9 @@ class Geometry:
         Update reciprocal lattice vectors
         """
         self.b1,self.b2,self.b3 = get_reciprocal(self.a1,self.a2,self.a3)
-    def get_k2K_generator(self,**kwargs):
-        return get_k2K_generator(self,**kwargs)
-    def k2K(self,k): return get_k2K_generator(self,toreal=False)(k)
-    def K2k(self,k): return get_k2K_generator(self,toreal=True)(k)
+    def get_k2K_generator(self):
+        return get_k2K_generator(self)
+    def k2K(self,k): return self.get_k2K_generator()(k)
     def fractional2real(self,center=True):
       """
       Convert fractional coordinates to real coordinates. With center

@@ -29,12 +29,14 @@ def ipr(h,retain=lambda x: True,nk=None):
   from .klist import kmesh
   from .operatortk.degenerate import resolve
   from .temperaturetk.occupations import readout_nk
+  from .topologytk.green import scaled_energy
   op = h.get_operator("ipr") # fixes the basis of the degenerate levels
   hk = h.get_hk_gen() # Bloch Hamiltonian
+  scale = scaled_energy(h,1.) # of the degenerate levels
   eout,pout = [],[]
   for k in kmesh(h.dimensionality,nk=readout_nk(h,nk,10,charge=False)):
     es,ws = algebra.eigh(hk(k)) # diagonalize
-    if h.dimensionality>0: ws = resolve([op],es,ws,k=k)
+    if h.dimensionality>0: ws = resolve([op],es,ws,k=k,scale=scale)
     keep = [bool(retain(w)) for w in ws.T] # one state per column
     d = full2profile(h,np.abs(ws[:,keep])**2) # density, one row per site
     eout.append(es[keep])

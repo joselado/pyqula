@@ -68,3 +68,11 @@ def test_a_lead_with_several_sites_goes_on_away_from_the_device(sign, bent):
     d.biterminal(left_g=left, central_g=gc, right_g=right)
     for energy in [0.3, 0.9]:
         assert abs(d.transmission(energy=energy)[0] - 1.) < 1e-3
+
+
+def test_the_density_of_a_perfect_chain():
+    """Each central site has the local density of states of the infinite
+    chain, 1/(pi sqrt(4 - E^2))"""
+    for energy in [0.3, 1.3]:
+        den = multiterminal.central_density(_chain_device(), energy)
+        assert np.allclose(den, 1./np.pi/np.sqrt(4. - energy**2), rtol=1e-3)

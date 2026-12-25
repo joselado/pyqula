@@ -238,7 +238,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
     if d==1: # adaptive 1D
         # the 1D integrator hands the integrand a scalar, the Bloch
         # generator wants a k-vector
-        g = integration.integrate_matrix(lambda k: fint([k]),xlim=[0.,1.],
+        g = integration.integrate_matrix_panels(lambda k: fint([k]),
               eps=tol_g)
     elif d==2: # adaptive 2D
         g = integration.integrate_matrix_2D(fint,xlim=[0.,1.],ylim=[0.,1.],

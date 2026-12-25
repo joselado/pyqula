@@ -21,7 +21,8 @@ of documentation/guide/optical-conductivity.md):
   derivatives) that have no broadening to follow (the Drude weight and
   its sum rule, the Berry curvature dipole, the nonlinear dc and the
   nonlinear Drude conductivities, the Fermi volume they are compared
-  with, the RKKY coupling): T=None is FERMI_SURFACE_T. Resolved by
+  with, the RKKY coupling): T=None is FERMI_SURFACE_T times the largest
+  hopping of the Hamiltonian (multicell.hopping_scale). Resolved by
   fermi_surface_temperature.
 - The Fermi-sea family, whose T=0 limit is exact on a mesh (the anomalous
   Hall conductivity, get_fermi4filling): T=None is FERMI_SEA_T, the step.
@@ -75,10 +76,12 @@ level keeps its fraction at any T. The pair bases of the TDHF magnons and
 of the excitons take step occupations, and refuse such a state and one
 converged at a temperature whose occupations differ from the step.
 
-This module imports nothing from pyqula, so any module can use it.
+This module imports nothing from pyqula when it is loaded, so any module can
+use it.
 """
 
-FERMI_SURFACE_T = 0.05 # default T of the Fermi-surface family
+FERMI_SURFACE_T = 0.05 # default T of the Fermi-surface family, in units of
+        # the largest hopping
 FERMI_SEA_T = 0. # default T of the Fermi-sea family, the step
 
 
@@ -89,11 +92,13 @@ def kubo_temperature(T,delta):
     return T
 
 
-def fermi_surface_temperature(T):
-    """The temperature of a Fermi-surface routine: T if given, else
-    FERMI_SURFACE_T"""
-    if T is None: return FERMI_SURFACE_T
-    return T
+def fermi_surface_temperature(T,h):
+    """The temperature of a Fermi-surface routine on the Hamiltonian h: T if
+    given, else FERMI_SURFACE_T times the largest hopping of h, so that the
+    result does not depend on the unit of energy"""
+    if T is not None: return T
+    from ..multicell import hopping_scale
+    return FERMI_SURFACE_T*(hopping_scale(h) or 1.) # a zero h has no unit
 
 
 def fermi_sea_temperature(T):

@@ -185,6 +185,8 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c, span=(0.0, 0.0)):
     hb = h.copy()
     hb.set_multihopping(MultiHopping(hop))
     hgen, vgen = h.get_hk_gen(), hb.get_hk_gen()
+    from ..topologytk.green import scaled_energy
+    scale = scaled_energy(h, 1.) # of the degenerate multiplets
 
     def modes(nk):
         """Bands e[k, n] of the conduction block on the uniform mesh and
@@ -202,7 +204,8 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c, span=(0.0, 0.0)):
                 for cols in fcol], axis=2))
         es = np.ascontiguousarray(np.concatenate(es))
         W = np.ascontiguousarray(np.concatenate(W).astype(np.complex128))
-        simplexdos._multiplet_average(es, W, simplexdos._degeneracy_tol(es))
+        simplexdos._multiplet_average(es, W,
+                simplexdos._degeneracy_tol(es, scale))
         return es, W
 
     def smooth(g, de):

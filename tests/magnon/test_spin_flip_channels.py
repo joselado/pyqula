@@ -152,3 +152,24 @@ def test_a_ferromagnet_has_the_same_magnons_polarized_up_or_down():
     for pol in ("up", "down"):
         with pytest.raises(ValueError, match="exchange mode"):
             _ferromagnet(pol).get_magnon_energies(nk=NK, channel="exchange")
+
+
+def test_the_channels_do_not_depend_on_the_direction_of_the_moments():
+    """Without spin-orbit coupling a global rotation of the spins changes no
+    energy, so the acoustic and the exchange magnons of a ferrimagnet with
+    its moments along a generic axis are the ones of the state along z, in
+    the Casida problem and as poles of the ladder"""
+    from pyqula.chitk.pairchi import pair_rpa_poles
+    h = _lieb("up")
+    turned = h.copy()
+    turned.global_spin_rotation(vector=[0.3, 1., 0.2], angle=0.7)
+    ws = np.linspace(0., 1.6, 81)
+    for channel in ("acoustic", "exchange"):
+        e1, e2 = [m.get_magnon_energies(q=QS[1], channel=channel)
+                  for m in (h, turned)]
+        assert len(e1) == len(e2)
+        assert np.max(np.abs(e1 - e2)) < 1e-6
+        p1, p2 = [pair_rpa_poles(m, q=QS[1], channel=channel, energies=ws)
+                  for m in (h, turned)]
+        assert len(p1) == len(p2) > 0
+        assert np.max(np.abs(p1 - p2)) < 1e-6

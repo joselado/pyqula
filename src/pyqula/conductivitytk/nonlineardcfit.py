@@ -87,7 +87,7 @@ def laurent_coefficients(h,order=2,radius=None,npoints=24,nk=100,T=None,
     recursion. components are strings of order+1 Cartesian labels, the
     current first, as in nonlinearkernel.nonlinear_conductivity, all of
     them by default. T is the temperature of the occupations,
-    temperaturetk.defaults.FERMI_SURFACE_T (0.05) for T=None, the default
+    0.05 times the largest hopping (temperaturetk.defaults) for T=None, the default
     of the dc routines it is compared with; the chemical potential is zero
     (use h.shift_fermi).
 
@@ -100,7 +100,7 @@ def laurent_coefficients(h,order=2,radius=None,npoints=24,nk=100,T=None,
     sigma^ND/(2 tau^2) and A_-1 is sigma^BCD/tau at second order and A_-3
     is sigma^ND3/(6 tau^3) at third (see the header of this module)"""
     _check_order(order,h)
-    T = fermi_surface_temperature(T)
+    T = fermi_surface_temperature(T,h)
     if not isinstance(npoints,(int,np.integer)) or npoints<1:
         raise ValueError("npoints is the number of points of the contour, "
             "a positive integer, got "+repr(npoints))

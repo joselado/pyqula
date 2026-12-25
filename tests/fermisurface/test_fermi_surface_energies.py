@@ -74,3 +74,25 @@ def test_non_hermitian_needs_the_green_function_mode():
     d = h.get_fermi_surface(e=0.1, nk=3, mode="full", delta=0.1,
                             write=False)[2]
     assert np.all(np.isfinite(d))
+
+
+def test_the_cartesian_map_of_an_elongated_cell():
+    """At the Cartesian momentum K, in units of 2 pi over the shorter lattice
+    vector, the map of a (1,3) and of a (3,1) supercell of the triangular
+    lattice is the one of the analytic band at K and at the two momenta that
+    fold on it, whichever of the two vectors is the long one"""
+    energy, delta = 1., 0.2
+    g0 = geometry.triangular_lattice()
+    A0 = np.array([g0.a1, g0.a2])[:, 0:2] # unit length
+    for (n, m) in [(1, 3), (3, 1)]:
+        h = g0.get_hamiltonian(has_spin=False).get_supercell((n, m))
+        kx, ky, d = h.get_fermi_surface(e=energy, nk=9, delta=delta,
+                write=False)
+        k0 = np.array([kx, ky]).T@A0.T # reduced ones of the unit cell
+        ref = 0.
+        for i in range(3): # the momenta that fold on K
+            k = k0 + np.array([i/n if n == 3 else 0., i/m if m == 3 else 0.])
+            e = 2*np.cos(2*np.pi*np.array([k[:, 0], k[:, 1],
+                k[:, 0] + k[:, 1]])).sum(axis=0)
+            ref = ref + delta/((energy - e)**2 + delta**2)
+        assert np.allclose(d, ref, rtol=1e-6)

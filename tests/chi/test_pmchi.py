@@ -1,5 +1,6 @@
 """The response from the density of states alone, chitk/pmchi.py."""
 import numpy as np
+import pytest
 
 from pyqula import chi, geometry
 
@@ -48,3 +49,12 @@ def test_a_flat_band_next_to_the_fermi_level_is_empty_or_full():
     exact = pair_sum(e, nk**2, ws, delta)
     (_, c) = chi.pmchi(h, energies=ws, delta=delta, nk=nk)
     assert np.max(np.abs(c - exact)) < 1e-3*np.max(np.abs(exact))
+
+
+def test_a_nambu_hamiltonian_is_refused():
+    """The levels of the Nambu Hamiltonian are the electrons and the holes,
+    so the sum over them gives four times the response of the same state"""
+    h = geometry.chain().get_hamiltonian()
+    h.setup_nambu_spinor()
+    with pytest.raises(NotImplementedError, match="Nambu"):
+        chi.pmchi(h, energies=[0.], delta=0.1, nk=10)

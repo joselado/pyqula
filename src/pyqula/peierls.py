@@ -78,6 +78,8 @@ def _add_bond_phase(h,bond_phase):
         mo = coo_matrix(m) # convert to coo matrix
         si,sj = mo.row//nper,mo.col//nper # the site of each orbital
         p = bond_phase(r1[si],r2[sj],d)
+        # the hopping terms added after this would have no phase
+        if np.any(np.abs(p)>1e-10): h.has_orbital_field = True
         # the hole block carries the opposite charge, hence the
         # conjugate phase; ehsign is 1 everywhere without Nambu
         data = (mo.data+0.0j)*np.exp(1j*ehsign(mo.row)*p)

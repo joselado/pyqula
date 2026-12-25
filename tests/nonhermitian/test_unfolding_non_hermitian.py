@@ -58,3 +58,28 @@ def test_unfolding_recovers_the_primitive_chain_dispersion(tmp_path, monkeypatch
     pristine = 2. * np.cos(2 * np.pi * kpath[:, 0] / _N)
     dominant = E[np.arange(nk), np.argmax(D, axis=1)].real
     assert np.max(np.abs(dominant - pristine)) < amplitude
+
+
+def _occupied_projector(m):
+    """The projector on the states of the matrix m with a negative real
+    part of the energy, (1 - sign m)/2, with the matrix sign from its Newton
+    iteration, so with no eigenvector"""
+    s = np.array(m, dtype=complex)
+    for i in range(60): s = 0.5*(s + np.linalg.inv(s))
+    return 0.5*(np.eye(len(s)) - s)
+
+
+def test_the_expectation_value_of_the_unfolding_is_the_biorthogonal_one():
+    """h.get_vev() of an operator that has no matrix is Tr(rho A) with the
+    biorthogonal rho = sum_occ |R><L|, the projector on the occupied states"""
+    g = geometry.chain().get_supercell(4, store_primal=True)
+    h = g.get_hamiltonian(has_spin=False, non_hermitian=True)
+    h.add_onsite(np.array([0.9+0.8j, -0.9-0.8j, 0.5+0.3j, -0.3-0.3j]))
+    op, nk, one = h.get_operator("unfold"), 6, np.eye(4, dtype=complex)
+    assert op.matrix is None # the premise, it goes state by state
+    ref, hk = 0., h.get_hk_gen()
+    ks = g.get_kmesh(nk=nk)
+    for k in ks:
+        A = np.array([op(one[:, j], k=k) for j in range(4)]).T
+        ref = ref + np.diag(A@_occupied_projector(hk(k))).real/len(ks)
+    assert np.max(np.abs(h.get_vev("unfold", nk=nk) - ref)) < 1e-9

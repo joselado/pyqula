@@ -108,6 +108,7 @@ def filter_state(opk,accept=lambda r: True, nmax = None):
    are compared as real numbers; a unitary symmetry with eigenvalues +-i,
    such as a mirror of spinful electrons, goes in as i times it."""
    def filt(wfs,k=None):
+       if len(wfs)==0: return [] # no state to filter
        n = wfs[0].shape[0]
        iden = np.identity(n,dtype=np.complex128)
        op = opk(iden,k=k) # evaluate at a kpoint if needed
@@ -228,9 +229,35 @@ def occ_states_sector_generator(H,operator=None,sector=1.0,
     else:
         focc = Filter(lambda wfs,**kwargs: wfs[0:nocc,:]) # lowest nocc
     fop = filter_state(operator,accept= lambda e: np.abs(sector-e)<tol)
-    # a non-commuting operator used to give a Chern number of zero, with
+    def fsector(wfs,k=None): # the occupied states of the sector
+        out = fop(wfs,k=k)
+        if len(wfs)>0 and len(out)==0: # none of them is in the sector
+            _check_sector(operator,sector,len(wfs[0]),k,tol)
+        return out
+    # a non-commuting operator would give a Chern number of zero, with
     # every state rejected by the tolerance on its eigenvalue
-    return states_generator(H,filt=fop*_commutation_check(H,operator)*focc)
+    return states_generator(H,
+            filt=Filter(fsector)*_commutation_check(H,operator)*focc)
+
+
+def _check_sector(operator,sector,n,k,tol):
+    """Raise unless sector is an eigenvalue at k of the operator, on the
+    whole space of dimension n. A sector that exists and has no occupied
+    state is empty, and its Chern number is zero. One that does not exist
+    has no Chern number"""
+    es = algebra.eigvalsh(operator(np.identity(n,dtype=np.complex128),k=k))
+    if np.min(np.abs(es-sector))<tol: return
+    found = np.unique(np.round(es,3)+0.) # the different eigenvalues
+    shown = ", ".join("%.3g"%e for e in found[0:10])
+    if len(found)>10: shown += ", ..."
+    raise ValueError("sector="+str(sector)+" is not an eigenvalue of the "
+          +"operator, whose eigenvalues at k="
+          +str([float(np.round(x,4)) for x in k])+" are "+shown+", so no "
+          +"state is in that sector. An operator whose eigenvalues change "
+          +"with k, as the valley one, has no sector over the whole "
+          +"Brillouin zone; "
+          +"topologytk.topologicalsector.get_chern_operator_sign_sector "
+          +"splits the occupied states by the sign of it instead")
 
 
 

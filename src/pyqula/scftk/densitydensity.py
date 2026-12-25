@@ -698,7 +698,7 @@ def get_dc_energy_mf(mf,dm,has_eh=False):
 
 
 
-from .mfconstrains import obj2mf
+from .mfconstrains import obj2mf, record_loop_shift
 
 mf_file = "MF.pkl" 
 
@@ -797,7 +797,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         from ..meanfield import guess
         mf = guess(h0,mode=mf) # overwrite
     else: pass # assume that it is a valid mf
-    mf = obj2mf(mf) # convert to MF
+    mf = obj2mf(mf,h0) # convert to MF
     ii = 0
     fs.rmfile(stop_file) # remove stop file
     hop0 = hamiltonian2dict(h1) # create dictionary
@@ -1286,6 +1286,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     if fermi_level is not None: # the shift of the chemical potential of a
         fermi_level.shell.move_fermi(h) # filled shell, after the energy
         scf.shell = fermi_level.shell # its fill, fired, mu and correction
+    record_loop_shift(h,mu) # after every shift of h, see obj2mf
     if verbose>1:
       print("##################")
       print("Total energy",etot)

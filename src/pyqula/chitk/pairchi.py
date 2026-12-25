@@ -680,6 +680,16 @@ def _conserves_sz(h, tol=1e-10):
     return True
 
 
+def _along_z(h, W=None):
+    """h in the spin frame where its common spin axis is z, when it has one
+    and the interaction W (None is the one h was converged with) is
+    invariant under a spin rotation, see bsetk.spinflip.spin_axis_along_z.
+    The spin-flip sectors of _channel_pairs are found for a state along z"""
+    from ..bsetk.interaction import interaction_channels
+    from ..bsetk.spinflip import spin_axis_along_z
+    return spin_axis_along_z(h, interaction_channels(h, V=W))
+
+
 def spin_flip_sectors(h, nk=None, T=None, tol=1e-6):
     """Return (acoustic,exchange,has_exchange) for a mean field that
     conserves Sz: the pair sectors (pair_sectors, -1 or +1) of the
@@ -836,14 +846,22 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     at delta=1e-3 and 8.6e-5 at delta=1e-2. A grid from zero then finds
     it, and does not show its image in the other sector, at minus that
     frequency. A zero mode that sits below w=0 needs a grid that starts
-    below zero. eigen,
-    the diagonalization of the mesh shared between calls, as in
-    pair_chi0."""
+    below zero.
+
+    A state collinear along another axis than z, with an interaction that is
+    invariant under a spin rotation, is taken in the spin frame where it is
+    along z (bsetk.spinflip.spin_axis_along_z), so the channels and the
+    poles do not depend on the direction of the moments.
+
+    eigen is the diagonalization of the mesh shared between calls, as in
+    pair_chi0. It belongs to the spin frame of h, which is then kept."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
     from .rpa import _track_eigenvalue_branches, _zero_crossings, _grid_from_zero
     channel = _check_channel(channel) # before any work
     if energies is None: energies = np.linspace(0., 1., 100)
     es = _grid_from_zero(energies, delta) # ascending, from zero
+    if channel != "all" and eigen is None: # the frame of the sectors
+        h = _along_z(h, W)
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
     keep = _channel_pairs(h, pairs, K, channel, nk=nk, T=T)
     chi0 = pair_chi0(h, [pairs[i] for i in keep], q=q, energies=es,
@@ -885,6 +903,8 @@ def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
     # the bands at k are the same at every q of the path, diagonalized once
     from .gridchi import path_eigen
     if kwargs.get("eigen", None) is None:
+        if kwargs.get("channel", None) != "all": # the frame of the sectors
+            h = _along_z(h, kwargs.get("W", None))
         nk = loop_nk(h, kwargs.get("nk", None), 20) # the mesh of the loop
         kwargs = dict(kwargs, nk=nk, eigen=path_eigen(h, nk))
     def f(q): return pair_rpa_poles(h, q=q, **kwargs)

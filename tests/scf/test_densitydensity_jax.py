@@ -9,24 +9,21 @@ from pyqula.scftk.convergence import MeanFieldConvergenceError
 from testutils import SCF_MAXERROR
 
 
-def _biased_hamiltonian_and_guess(h0, seed, bias=.4):
-    """Bias the *Hamiltonian itself* (not just the mean-field guess) along a
-    random direction, exactly as test_rotational_symmetry.py does. A raw
-    random mf/mu seed leaves the SU(2) spin-rotation symmetry of the Hubbard
-    mean field unbroken, so the fixed point is a whole continuous manifold
-    (marginal direction) and linear mixing (and Newton, whose Jacobian is
-    then singular along that direction) converges only very slowly or not at
-    all. Biasing the Hamiltonian picks an isolated fixed point. Newton needs
-    a firmer bias than plain mixing does (0.8 vs 0.4) since it explicitly
-    inverts the Jacobian, which is only mildly conditioned near a
-    weakly-broken continuous symmetry even with the lstsq fallback."""
-    rng = np.random.default_rng(seed)
-    v = rng.random(3) - .5
-    v = 2 * v / np.sqrt(v.dot(v))
-    mf = h0.copy()
-    mf.add_exchange([v, -v])  # initial guess
+def _antiferromagnet_in_a_field(h0, field=.4):
+    """h0 with a uniform field, and a staggered guess across it. The Hubbard
+    antiferromagnet in a field puts its staggered moment across the field and
+    tilts it, and the energy does not depend on its angle around the field.
+    The guess fixes that angle, so every loop goes to the same state. A
+    staggered guess along the field keeps the rotation around it, so it leads
+    to an unstable state, 0.04 higher in energy, and only rounding takes a
+    loop away from it, to any angle"""
+    v = np.random.default_rng(0).random(3) - .5  # direction of the field
+    w = np.cross(v, [0., 0., 1.])  # across it
+    v, w = [2 * x / np.sqrt(x.dot(x)) for x in (v, w)]
     h1 = h0.copy()
-    h1.add_exchange(bias * v)  # bias, breaks the marginal direction
+    h1.add_exchange(field * v)
+    mf = h1.copy()
+    mf.add_exchange([w, -w])  # initial guess
     return h1, mf
 
 
@@ -42,7 +39,7 @@ def test_densitydensity_jax_fixed_point_matches_numpy_engine():
     g = geometry.bichain()
     h0 = g.get_hamiltonian()
     T = 1e-4  # match explicitly: the numpy engine defaults to T=1e-7
-    h1, mf0 = _biased_hamiltonian_and_guess(h0, seed=0)
+    h1, mf0 = _antiferromagnet_in_a_field(h0)
 
     scf_old = Vinteraction(h1.copy(), nk=20, U=2., mf=mf0.copy(),
             tol=1e-6, mix=0.8, T=T, verbose=0)

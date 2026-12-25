@@ -192,3 +192,10 @@ def test_anneal_keeps_the_lowest_energy_it_visits():
         es = lg.anneal(temps=[6., 4.5], ntries=200)
         assert es[199] > np.min(es) and es[-1] > np.min(es) # both stages
         assert np.isclose(lg.get_energy(), np.min(es))
+
+
+def test_a_new_filling_does_not_empty_the_configuration_kept_before():
+    lg = _small_lattice_gas()
+    best, kept = lg.den, lg.den.copy()
+    lg.set_filling(1./3.)
+    assert np.sum(best) == 3 and np.array_equal(best, kept)

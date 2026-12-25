@@ -58,7 +58,9 @@ def _K(g):
             "store_primal=True and take the k-path from "
             "g.get_unfolded_kpath([\"G\",\"K\",\"M\",\"G\"])")
     vm = np.sqrt(3) # moduli
-    k = g.k2K(target_moduli(unitary(g.b1),unitary(g.b2),vm))
+    R = np.array([unitary(a) for a in g.get_k2K()]) # one unit per axis, as
+    # the corner is a sum of the unit vectors of b1 and b2
+    k = R@target_moduli(unitary(g.b1),unitary(g.b2),vm)
     return k*2/(3.*np.sqrt(3))
 
 

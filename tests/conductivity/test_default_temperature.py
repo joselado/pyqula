@@ -1,7 +1,7 @@
 """The default temperature of the response routines, one per family.
 
 T=None means T=delta in the routines that take a broadening (the Kubo
-family), temperaturetk.defaults.FERMI_SURFACE_T in the dc Fermi-surface
+family), 0.05 times the largest hopping in the dc Fermi-surface
 routines and zero in the Fermi-sea ones. Each routine must give with T=None
 exactly what it gives with the family default written out, and two routes
 to the same quantity must agree when neither is given a temperature. Before
@@ -15,6 +15,7 @@ import pytest
 from pyqula import geometry
 from pyqula import strain
 from pyqula import conductivity
+from pyqula.chitk.magneticresponse import rkky
 from pyqula.specialhamiltoniantk import xwave
 from pyqula.temperaturetk import defaults
 from pyqula.temperaturetk.defaults import FERMI_SURFACE_T
@@ -64,3 +65,25 @@ def test_the_dc_routines_still_refuse_a_zero_temperature():
               conductivity.berry_curvature_dipole]:
         with pytest.raises(ValueError,match="Fermi-surface"):
             f(h,T=0.,nk=4)
+
+
+def test_the_default_temperature_follows_the_unit_of_energy():
+    """The same model written in another unit, every energy times s, has the
+    same physics: the Drude weight and the f-sum weight are energies, the
+    RKKY coupling is an inverse energy, and the Berry curvature dipole has
+    no energy. This holds at the default temperature only when it is a
+    fraction of the hopping: a number in absolute units is far above the
+    bands of a model with a hopping of 0.001"""
+    def observables(s):
+        h = _metal()*s
+        g = geometry.chain().get_hamiltonian(has_spin=False)*s
+        g.add_onsite(s)
+        return [conductivity.drude_weight(h,nk=10)/s,
+                conductivity.sum_rule_weight(h,nk=10)/s,
+                conductivity.berry_curvature_dipole(h,nk=10),
+                np.array([rkky(g,R=[n,0,0],nk=60)*s for n in (1,2,3)])]
+    ref = observables(1.)
+    assert np.min(np.abs(ref[3]))>0.01 # a finite coupling to compare
+    for s in (1e-3,10.):
+        for (a,b) in zip(observables(s),ref):
+            assert np.max(np.abs(a-b))<1e-8*np.max(np.abs(b))

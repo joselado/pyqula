@@ -57,7 +57,9 @@ def _converged_island(filling=1./3., seed=None):
     v = v / np.sqrt(v.dot(v))  # normalize
     h.add_exchange(1e-2*v)
     mf = h.copy()
-    mf.add_exchange(0.5*v)  # initial guess
+    # initial guess. At filling 0.3 a small one goes to the state with the
+    # doublet at the Fermi level, and 0.5 v to a lower one without it
+    mf.add_exchange(0.2*v)
     hmf = h.get_mean_field_hamiltonian(U=3.0, filling=filling, mf=mf,
                                         tol=SCF_MAXERROR)
     return hmf, v

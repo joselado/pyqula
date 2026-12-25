@@ -65,8 +65,13 @@ class SpinModel(): # class for a spin Hamiltonian
     periodic = self.geometry.dimensionality>0 # the images are coupled
     self._add_couplings(pairs,jout,vspiral=[0.,0.] if periodic else None)
   def add_field(self,v):
-    """Add magnetic field"""
-    b = self.b + np.array([v for i in range(self.nspin)])
+    """Add the magnetic field term v.S_i, with v one 3-vector for every site
+    or one per site, of shape (nspin,3). Several calls add up"""
+    v = np.array(v)
+    if v.shape!=(3,) and v.shape!=self.b.shape:
+        raise ValueError("the field must be a 3-vector or one 3-vector per "
+            "site, shape "+str(self.b.shape)+", got shape "+str(v.shape))
+    b = self.b + v
     require_spiral_symmetry(self.vspiral,self.j,b)
     self.b = b
   def get_energy(self,**kwargs): 
@@ -146,6 +151,7 @@ class SpinModel(): # class for a spin Hamiltonian
     m = np.atleast_2d(np.genfromtxt(name)).transpose() # also with one site
     (mx,my,mz) = m[3],m[4],m[5]
     self.theta,self.phi = get_angles(mx,my,mz)
+    self.update_magnetization()
   def regroup(self):
     """Regroups the terms in the Hamiltonian"""
 #    print(len(self.pairs))
@@ -209,9 +215,14 @@ def minimize_energy(sm,theta0=None,phi0=None,tol=None,calle=None):
   minimized with its gradient over the Cartesian components of the spins,
   until no component of the gradient exceeds tol (None: 1e-7) times the
   largest coupling or field of the model, or until the energy cannot go
-  down any more within its rounding. calle(sm) is a function added to the
-  energy, and then the angles are optimized without a gradient, with tol
-  the relative tolerance (None: 1e-5)"""
+  down any more within its rounding. A given start without torque on the
+  spins, as a collinear state, can be a maximum or a saddle point, so the
+  minimization from given angles is repeated from its result with the spins
+  slightly tilted, and the second one is kept if its energy is lower.
+  calle(sm) is a function added to the energy, and then the angles are
+  optimized without a gradient, with tol the relative tolerance (None:
+  1e-5)"""
+  given = theta0 is not None or phi0 is not None # not a random start
   if theta0 is None: theta0 = np.random.random(sm.nspin)*np.pi
   if phi0 is None: phi0 = np.random.random(sm.nspin)*np.pi*2
   from scipy.optimize import minimize
@@ -226,8 +237,16 @@ def minimize_energy(sm,theta0=None,phi0=None,tol=None,calle=None):
     # ftol is below the rounding of the energy, so the run ends at gtol or
     # when the energy cannot go down any more within its rounding
     gtol = scale*(1e-7 if tol is None else tol)
-    result = minimize(fun,x0,jac=True,method="L-BFGS-B",
-            options={"gtol":gtol,"ftol":1e-16})
+    def descend(x): # local minimization from x
+      return minimize(fun,x,jac=True,method="L-BFGS-B",
+              options={"gtol":gtol,"ftol":1e-16})
+    result = descend(x0)
+    if given: # leave a stationary state that is not a minimum
+      # a generator of its own, so the random numbers of numpy do not move
+      tilt = 1e-3*np.random.default_rng(0).normal(size=x0.shape)
+      tilted = descend(result.x + tilt)
+      # a minimum is kept as it was found, with its zero modes not turned
+      if tilted.fun<result.fun-1e-9*scale*sm.nspin: result = tilted
     return get_angles(*result.x.reshape((-1,3)).transpose())
   # a function is provided that corrects the energy
   def fun2(thetaphi): # function yielding the energy

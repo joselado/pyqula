@@ -300,7 +300,9 @@ $S^+$ channel has the exchange magnon: the two sublattices precess against
 each other. This costs the exchange energy between them, so this mode is
 gapped at $Q=0$. Inelastic neutron scattering sees both, the exchange magnon as
 an optical branch. For a state polarized along $-z$ the two channels exchange
-their roles.
+their roles. Without spin-orbit coupling the moments can point along any other
+direction. The spin is then measured along that direction, and each channel has
+the same magnons.
 
 The keyword `channel` selects them, with the same names for
 `method="tdhf"` and `method="pair"`. `"acoustic"`, the default, is the

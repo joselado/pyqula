@@ -5,6 +5,7 @@ import scipy.sparse.linalg as slg
 from .. import algebra,operators
 from ..algebra import braket_wAw
 from ..operatortk import degenerate
+from ..topologytk.green import scaled_energy
 
 # workaround for non hermitian Hamiltonians
 
@@ -80,6 +81,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         else: return (eig,eigvec)
     # open file and get generator
     hkgen = h.get_hk_gen() # generator hamiltonian
+    scale = scaled_energy(h,1.) # of the degenerate levels
     kpath = h.geometry.get_kpath(kpath,nk=nk) # generate kpath
     def getek(k):
       """Compute this k-point"""
@@ -96,7 +98,8 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         es,ws = diagf(hk)
         ops = operator if isinstance(operator,(list,)) else [operator]
         # the degenerate levels, with orthonormal vectors
-        ws,levels = orthonormal_levels(hk,es,ws,return_levels=True)
+        ws,levels = orthonormal_levels(hk,es,ws,return_levels=True,
+                scale=scale)
         if biorthogonal: # <L_n|A|R_n>, the left vectors the rows of R^-1
             rinv = algebra.inv(algebra.todense(ws)) # biorthonormal to R
             # every level in the basis that diagonalizes L A R, so that
@@ -168,7 +171,7 @@ def biorthogonal_weights(A,R,rinv,k):
 
 
 
-def orthonormal_levels(m,es,vs,tol=1e-10,return_levels=False):
+def orthonormal_levels(m,es,vs,tol=1e-10,return_levels=False,scale=1.):
     """Right eigenvectors that are orthonormal inside every degenerate
     level of m that has a basis of them.
 
@@ -182,9 +185,11 @@ def orthonormal_levels(m,es,vs,tol=1e-10,return_levels=False):
     where the new vectors are still eigenvectors: at an exceptional point
     the vectors that eig returns for the coalescing states are nearly
     parallel, and an orthonormal basis of their span is not made of
-    eigenvectors, so such a level is left as it is. m is dense or sparse"""
+    eigenvectors, so such a level is left as it is. m is dense or sparse, and
+    scale the energy scale of the Hamiltonian it comes from, in which the
+    error tol of the energies is measured"""
     es = np.asarray(es) ; vs = np.array(vs)
-    scale = max(1.,np.max(np.abs(es))) if len(es)>0 else 1.
+    scale = max(scale,np.max(np.abs(es),initial=0.))
     done = np.zeros(len(es),dtype=bool)
     levels = [] # the levels made orthonormal, for return_levels
     for i in range(len(es)):

@@ -48,7 +48,14 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
     integration="triangle" or "qtci"
     (temperaturetk.occupations.loop_simplex). Sum the result to get the
     total expectation value, or pass it through h.full2profile to resolve
-    it by site. nk is the k-mesh, with the default of spectrum.ev."""
+    it by site. nk is the k-mesh, with the default of spectrum.ev.
+
+    A non-Hermitian h takes the biorthogonal states, as full_dm does
+    (densitymatrix.biorthogonal_dm): conj(psi_nk) is then the left
+    eigenvector <L_nk|, with <L_nk|R_nk> = 1, psi_nk the right one |R_nk>,
+    and the states are occupied by the real parts of their energies. The
+    real part of the sum is returned. It is not implemented for a Nambu
+    one."""
     if T is not None and delta is not None and T!=delta:
         raise TypeError("kresolved_orbital_vev got both T="+str(T)+" and "
                 "delta="+str(delta)+", which are the same energy smearing "
@@ -64,22 +71,45 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
     if op is None:
         raise ValueError("kresolved_orbital_vev needs an operator; without "
                 "one use the density matrix directly")
-    states = None
-    if fermi==0.: # the simplex weights of the loop, if any
-        from .temperaturetk.occupations import loop_simplex_states
-        states = loop_simplex_states(h,T=smearing,nk=nk)
-    if states is None:
-        states = _mesh_states(h,nk,fermi,smearing,batch_size)
+    if h.non_hermitian: states = _biorthogonal_states(h,nk,fermi,smearing)
+    else:
+        states = None
+        if fermi==0.: # the simplex weights of the loop, if any
+            from .temperaturetk.occupations import loop_simplex_states
+            states = loop_simplex_states(h,T=smearing,nk=nk)
+        if states is None:
+            states = _mesh_states(h,nk,fermi,smearing,batch_size)
+        states = ((ks,np.conjugate(vs),vs,ws) for (ks,vs,ws) in states)
     out = np.zeros(h.intra.shape[0]) # one entry per orbital
-    for ks,vs,ws in states: # batches of kpoints
-        for (k,v,w) in zip(ks,vs,ws):
+    for ks,ls,vs,ws in states: # batches of kpoints
+        for (k,l,v,w) in zip(ks,ls,vs,ws):
             for n in range(len(w)):
                 # with the default smearing the occupation is 0 or 1 to
                 # many digits, so the empty states are simply skipped
                 if w[n]==0.: continue
                 u = op.m(v[:,n],k=k) # the operator, at this kpoint
-                out += w[n]*(np.conjugate(v[:,n])*u).real
+                out += w[n]*(l[:,n]*u).real
     return out
+
+
+def _biorthogonal_states(h,nk,fermi,smearing):
+    """Yields (ks,L,R,w) for a non-Hermitian h on the k-mesh nk (None is
+    the default of spectrum.ev), as a single batch: the kpoints, the left
+    eigenvectors in the place that the conjugate of the right ones has for
+    a Hermitian h, the right ones, and the occupations over the number of
+    kpoints, all as in densitymatrix.biorthogonal_dm"""
+    if h.has_eh:
+        raise NotImplementedError("the expectation value of an operator "
+                "without a matrix is only implemented for a normal-state "
+                "(non-Nambu) Hamiltonian when it is non-Hermitian")
+    from .temperaturetk.occupations import readout_nk
+    from .densitymatrix import biorthogonal_eigenstates, nonzero_smearing
+    from scipy.special import expit
+    nk = readout_nk(h,nk,30,charge=False)
+    ks = np.array(h.geometry.get_kmesh(nk=nk)) # the mesh of the states
+    es,ls,rs = biorthogonal_eigenstates(h,nk=nk)
+    occ = expit(-(es.real-fermi)/nonzero_smearing(smearing))
+    yield ks,ls,rs,occ/len(ks)
 
 
 def _mesh_states(h,nk,fermi,smearing,batch_size):

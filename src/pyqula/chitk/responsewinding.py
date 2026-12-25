@@ -263,12 +263,15 @@ def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
         another mesh than the one of its loop raises ValueError, since the
         Goldstone mode is a zero of the kernel on that mesh only
         (chitk.channelchi.loop_nk).
-    T: the one of bare_spin_chi_complex.
+    T: the one of bare_spin_chi_complex. With the vertex of the mean field,
+        other occupations on the mesh than those of its loop, at
+        h.temperature, raise ValueError
+        (chitk.channelchi.require_loop_occupations).
     channel: the spin operators, one of
         chitk.kernelchern.get_channel_names(), see the module docstring; D
         is 3N for "full" and N for "raising" and "lowering".
     kernel: one of get_kernel_names(), see the module docstring."""
-    from .channelchi import spin_vertex_nk
+    from .channelchi import spin_vertex_nk, require_loop_occupations
     from .rpa import interaction_at_q
     from .kernelchern import _channel
     localspinchi._require_normal_spinful(h)
@@ -293,6 +296,7 @@ def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
                     "(h.V) to build the vertex from; pass V or use the "
                     "output of get_mean_field_hamiltonian")
         nk = spin_vertex_nk(h, nk, 8) # the k-mesh of the loop
+        require_loop_occupations(h, nk, T)
     n = len(h.geometry.r)
     Tm = np.kron(Tc, np.identity(n)) # T (x) 1_N in the layout a*N + i
     Ti = np.linalg.inv(Tm)

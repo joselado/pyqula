@@ -16,9 +16,9 @@ i = g.get_central()[0]
 #g = g.remove(i)
 
 h = g.get_hamiltonian(has_spin = False)
+#h.add_haldane(0.03)
 h.add_peierls(0.1)
 h.add_sublattice_imbalance(0.1)
-#h.add_haldane(0.03)
 x = np.zeros(h.intra.shape[0])
 #x[i] = 0.3 # set onsite
 h.shift_fermi(x) # shift the Fermi eenrgy

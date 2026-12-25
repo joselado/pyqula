@@ -499,8 +499,8 @@ def fermi_volume(h,nk=100,T=None,fermi=0.,channel="charge"):
     as the conductivities. channel="charge" sums the two spin channels,
     "spin" takes half their difference, "up"/"dn" pick one. T=None is the
     default of the conductivities it normalizes,
-    temperaturetk.defaults.FERMI_SURFACE_T (0.05)."""
-    T = fermi_surface_temperature(T)
+    0.05 times the largest hopping (temperaturetk.defaults)."""
+    T = fermi_surface_temperature(T,h)
     chans,norm = _channels(h,nk)
     out = {s:np.sum(_fermi(c.es-fermi,T))*norm for (s,c) in chans}
     return _combine(out,channel)
@@ -511,8 +511,8 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
         nk=100,T=None,fermi=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
     """l-th order nonlinear Drude conductivity, see
     conductivity.nonlinear_drude_conductivity for the documentation. T=None
-    is temperaturetk.defaults.FERMI_SURFACE_T (0.05)."""
-    T = fermi_surface_temperature(T)
+    is 0.05 times the largest hopping (temperaturetk.defaults)."""
+    T = fermi_surface_temperature(T,h)
     chans,norm = _channels(h,nk,degeneracy_tol=degeneracy_tol)
     if channel=="spin": _spin_splitting_guard(chans)
     axes = [_axis(c) for c in field] # one entry per power of the field
@@ -530,8 +530,8 @@ def nonlinear_drude_components(h,l,channel="spin",nk=100,T=None,fermi=0.,
     involves k_z (a d_xz form factor) responds only in components with a
     z. They share one k-mesh, one set of Bloch phases and one perturbation
     expansion, so this is much cheaper than the equivalent individual
-    calls. T=None is temperaturetk.defaults.FERMI_SURFACE_T (0.05)."""
-    T = fermi_surface_temperature(T)
+    calls. T=None is 0.05 times the largest hopping (temperaturetk.defaults)."""
+    T = fermi_surface_temperature(T,h)
     chans,norm = _channels(h,nk,degeneracy_tol=degeneracy_tol)
     if channel=="spin": _spin_splitting_guard(chans)
     return _components(chans,norm,l,channel,T,fermi,tau,omega)
@@ -582,8 +582,8 @@ def nonlinear_drude_orders(h,lmax=6,channel="spin",nk=100,T=None,fermi=0.,
     perturbation expansion of the band energies, which is computed once to
     the highest order needed and then cached, so the whole sweep costs about
     what its top order alone would. T=None is
-    temperaturetk.defaults.FERMI_SURFACE_T (0.05)."""
-    T = fermi_surface_temperature(T)
+    0.05 times the largest hopping (temperaturetk.defaults)."""
+    T = fermi_surface_temperature(T,h)
     chans,norm = _channels(h,nk,degeneracy_tol=degeneracy_tol)
     if channel=="spin": _spin_splitting_guard(chans)
     for (s,c) in chans: c.prepare(lmax+1) # one expansion, to the top order

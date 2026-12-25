@@ -90,7 +90,6 @@ def zero_T_didv_2D(self,energy=0.0,delta=None,nk=None,
 
 from .smatrix import get_smatrix,projected_transmission
 from .. import algebra
-dagger = algebra.dagger
 
 
 
@@ -423,11 +422,10 @@ def conductance(ht,s,component=None):
         if component is None: return 2*Reh + Te # the full current
         elif component=="electron": return Te # electron conductance
         else: return 2*Reh # hole conductance
-    ree = s[0][0] # reflection matrix of a normal lead (both of them are)
-    Ree = np.trace(dagger(ree)@ree) # total e-e reflection 
-    G1 = (ree.shape[0] - Ree).real # conductance
-    G2 = np.trace(s[0][1]@dagger(s[0][1])).real # total e-e transmission
-    return (G1+G2)/2.
+    # Tr(t^dag t), which by unitarity is N - Tr(r^dag r). It is a sum of
+    # squares, so a tunnel conductance has all its digits, and the thermal
+    # average can resolve it, where the difference loses them against N
+    return np.sum(np.abs(np.asarray(s[0][1]))**2)
 
 
 def didv_batch(ht,energies,delta=None,component=None):

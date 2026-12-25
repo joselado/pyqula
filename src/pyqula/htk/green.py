@@ -4,8 +4,7 @@ from ..greentk.selfenergy import bloch_selfenergy
 def get_gf(H,energy=0.0,delta=1e-5,
            gtype="bulk",
            mode="adaptive",
-           numba=None,nk=None,
-           **kwargs):
+           numba=None,nk=None):
     """The Green's function of the infinite system at one energy, a matrix
     in the basis of the unit cell. nk is the k-mesh, one number or one per
     direction, of the modes that sum over a mesh, "full", "renormalization"

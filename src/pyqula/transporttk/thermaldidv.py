@@ -24,9 +24,11 @@ def _use_batch(ht,keldysh,kwargs):
 
 
 def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",
-                  epsrel=1e-4,**kwargs):
+                  epsrel=None,**kwargs):
     """Finite temperature dIdV. `epsrel` is the relative error of the
-    adaptive thermal average, 1e-3 for the slices of a 2D junction, whose
+    adaptive thermal average, 1e-5 by default. It is 1e-4 for the
+    "convolution" of a Keldysh dIdV, a finite difference of two currents,
+    and at least 1e-3 for the slices of a 2D junction, whose
     average over the transverse momentum has 1e-2.
 
     `keldysh_thermal_mode` picks how a Floquet-Keldysh-eligible junction's
@@ -87,7 +89,7 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",
         from .kaverage import k_average
         prepared = PreparedSlices(self)
         nk,imode = kwargs.pop("nk",None),kwargs.pop("imode",None)
-        epsrel = max(epsrel,1e-3)
+        epsrel = 1e-3 if epsrel is None else max(epsrel,1e-3)
         f = lambda k: finite_T_didv(self.generate(k,prepared=prepared),temp,
                 energy=energy,epsrel=epsrel,keldysh_thermal_mode=keldysh_thermal_mode,
                 **kwargs)
@@ -114,6 +116,7 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",
                 nmax_max=nmax_max, delta=kwargs.get("delta"), dv=kwargs.get("dv"))
         if shared is not None:
             kwargs = dict(kwargs, selfenergy_qtci=shared)
+    if epsrel is None: epsrel = 1e-4 if keldysh else 1e-5
     if thermalmode=="adaptive":
         # G(E,T) = int dE' G(E+E',0) (-df/dE'), with the exact kernel
         # -df/dE = 1/(4T cosh^2(E/2T)); outside +-THERMAL_WINDOW*temp its
@@ -125,22 +128,33 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",
         # stopped at its first nodes and missed a level narrower than their
         # distance. For a level far narrower than temp the integral can
         # still give up, with a warning
+        if keldysh: # each dIdV is a finite difference of two currents
+            f = lambda e: zero_T_didv(self,energy=energy+e,
+                                      **kwargs)*dFDdT(e,temp=temp)
+            return quad(f,-dt*temp,dt*temp,epsrel=epsrel,
+                        epsabs=0.,limit=60)[0]
         if _use_batch(self,keldysh,kwargs): # many energies at once
             from .didv import didv_batch
-            from ..keldyshtk.quadrature import adaptive_quad_batch
             kw = {k:kwargs[k] for k in ("delta","component") if k in kwargs}
-            fb = lambda es: didv_batch(self,energy+es,**kw)*dFDdT(es,temp=temp)
-            out,error,info = adaptive_quad_batch(fb,-dt*temp,dt*temp,
-                      epsrel=epsrel,epsabs=0.,limit=60,confirm=False,
-                      full_output=True)
-            if not info["converged"]:
-                warnings.warn("the thermal average of the dIdV at energy %g "
-                   "did not reach its relative error of %g: it is %g, with "
-                   "an estimated error of %g"%(energy,epsrel,out,error))
-            return out
-        f = lambda e: zero_T_didv(self,energy=energy+e,
-                                  **kwargs)*dFDdT(e,temp=temp)
-        return quad(f,-dt*temp,dt*temp,epsrel=epsrel,epsabs=0.,limit=60)[0]
+            g = lambda es: didv_batch(self,es,**kw)
+        else: # energy by energy
+            g = lambda es: np.array([zero_T_didv(self,energy=e,**kwargs)
+                                     for e in es])
+        # A level narrower than the distance between the nodes can fall
+        # between all of them, and the error estimated from one set of nodes
+        # does not see it. So every panel is confirmed by its two halves.
+        # At 1e-4 a few levels still pass between both sets, and at 1e-5
+        # none changed the conductance by more than 1e-3
+        from ..keldyshtk.quadrature import adaptive_quad_batch
+        out,error,info = adaptive_quad_batch(
+                  lambda es: g(energy+es)*dFDdT(es,temp=temp),
+                  -dt*temp,dt*temp,epsrel=epsrel,epsabs=0.,limit=200,
+                  confirm=True,full_output=True)
+        if not info["converged"]:
+            warnings.warn("the thermal average of the dIdV at energy %g "
+               "did not reach its relative error of %g: it is %g, with "
+               "an estimated error of %g"%(energy,epsrel,out,error))
+        return out
     elif thermalmode=="pm": # poor's man mode
         from .fermidirac import dFDdT
         nT = 45

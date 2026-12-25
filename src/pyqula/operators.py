@@ -21,21 +21,25 @@ isnumber = algebra.isnumber
 
 
 class Operator():
-    def __init__(self,m,linear=True,energy_dependent=False):
+    def __init__(self,m,linear=True,energy=None):
         """Initialization.
 
-        energy_dependent=True is an operator O(k,e) that is linear at a
-        fixed energy e, as the Berry curvature operator: its function takes
-        e as a keyword, and applied to one state without e it uses the
-        energy <w|H|w> of that state"""
+        energy, a function (w,k) that returns the energy <w|H(k)|w> of a
+        state, makes an operator O(k,e) that is linear at a fixed energy e,
+        as the Berry curvature operator: its function takes e as a keyword.
+        Applied to one state without e, the operator takes the energy of
+        that state, and in a product or a sum every factor takes this same
+        energy"""
         from .hamiltonians import Hamiltonian
         self.linear = linear
-        self.energy_dependent = energy_dependent
+        self.energy = energy
         # None, or a function that takes the orthonormal columns V of a
         # degenerate level and returns the basis of the level in which the
         # operator is evaluated, for an operator that is not linear (the
         # IPR localizes the level, see operatortk.degenerate). A linear
-        # operator needs none: it is diagonalized inside the level
+        # operator needs none: it is diagonalized inside the level. A
+        # multiple keeps it, and a sum or a product takes the one of the
+        # first operator that has one
         self.level_basis = None
         self.matrix = None
         # None, or a function of the kpoint returning an N x r matrix U with
@@ -59,7 +63,7 @@ class Operator():
         elif type(m)==Operator: 
             self.m = m.m
             self.linear = m.linear
-            self.energy_dependent = m.energy_dependent
+            self.energy = m.energy
             self.level_basis = m.level_basis
             self.matrix = m.matrix
             self.factor = m.factor # the same operator, the same factor
@@ -88,13 +92,17 @@ class Operator():
             raise TypeError("an Operator must be built from a matrix, another "
                     "Operator, a number, a callable, or a Hamiltonian, and "
                     "not from a "+str(type(m)))
+    @property
+    def energy_dependent(self):
+        """Whether this is an operator O(k,e), see __init__"""
+        return self.energy is not None
     def __mul__(self,a):
         """Define the multiply method"""
         if type(a)==Operator:
             out = Operator(self)
             out.factor = None # a product is not factored as self is
-            out.level_basis = None # nor localized as self is
-            out.energy_dependent = self.energy_dependent or a.energy_dependent
+            out.level_basis = _first_level_basis(self,a)
+            out.energy = self.energy or a.energy
             if self.matrix is not None and a.matrix is not None:
                 out.matrix = self.get_matrix()@a.get_matrix()
                 out.m = lambda v,k=None: out.matrix@v # create dummy function
@@ -117,9 +125,8 @@ class Operator():
             else:
                 return self*Operator(a) # convert to operator
         elif algebra.isnumber(a): # single number, just multiply
-            out = Operator(self) # make a copy
+            out = Operator(self) # a copy, with the level_basis: same states
             out.factor = None # nor a multiple
-            out.level_basis = None # a negative one would delocalize
             if self.matrix is not None:
                 out.matrix = self.get_matrix()*a # multiply
                 out.m = lambda v,k=None: out.matrix@v # create dummy function
@@ -150,8 +157,8 @@ class Operator():
         if type(a)==Operator:
             out = Operator(self)
             out.factor = None # nor a sum
-            out.level_basis = None
-            out.energy_dependent = self.energy_dependent or a.energy_dependent
+            out.level_basis = _first_level_basis(self,a)
+            out.energy = self.energy or a.energy
             if self.matrix is not None and a.matrix is not None:
                 out.matrix = self.matrix + a.matrix
                 # one product with the summed matrix, not one per term
@@ -178,14 +185,17 @@ class Operator():
         return self.m(v,k=k)
     def __call__(self,v,k=None,e=None):
         """Apply the operator to a state, or to the columns of a matrix.
-        e is the energy of an energy-dependent operator, and is ignored by
-        any other"""
+        e is the energy of an energy-dependent operator, by default the one
+        of the state, and is ignored by any other"""
         columns = np.ndim(v)==2 and np.shape(v)[1]>1
-        if self.energy_dependent and columns and e is None:
-            raise ValueError("this operator depends on the energy, as the "
+        if self.energy_dependent and e is None:
+            if columns:
+                raise ValueError("this operator depends on the energy, as the "
                     "Berry curvature operator does, so applied to a matrix "
                     "such as a Green's function it needs the energy e of "
                     "that matrix")
+            # of v, and not of the state a factor of a product acts on
+            e = self.energy(v,k)
         if not self.linear and columns:
             # a non-linear operator ("ipr", the velocity in 2d and 3d)
             # depends on the state it acts on, so applied to
@@ -250,6 +260,13 @@ class Operator():
         out =  algebra.braket_ww(w,wi)
         if np.abs(out.imag)<1e-8: return out.real
         else: return out
+
+
+def _first_level_basis(a,b):
+    """The level_basis of a sum or a product of the operators a and b: the
+    one of the first operator that has one, as in a list of operators,
+    where the first one fixes the states of a degenerate level"""
+    return a.level_basis if a.level_basis is not None else b.level_basis
 
 
 def object2operator(a):
@@ -391,15 +408,15 @@ def get_bulk(h,fac=0.8):
     if np.max(out)==0.:
         nd = len(np.unique(np.round(dr,8))) # distinct values across
         if h.dimensionality==0: window = " is at most fac="+str(fac)
-        else: window = " lies within fac/2="+str(fac/2.)+" of its mean"
+        else: window = " lies within fac/2="+str(fac/2.)+" of 0.5, the middle"
         raise ValueError("this "+str(h.dimensionality)+"d system has no "
             "bulk sites: the bulk operator measures "+coordinate+", on the "
             "scale where the edges are at 0 and 1, and keeps the sites where "
             "it"+window+". The "
             +str(len(dr))+" sites take only "+str(nd)+" distinct values of "
             "it, none of them inside that window. A ribbon or a film with "
-            "at least three rows or layers has a bulk, and a larger fac "
-            "keeps more sites")
+            "three or more evenly spaced rows or layers has a bulk, and a "
+            "larger fac keeps more sites")
     return _bulk_matrix(h,out)
 
 
@@ -421,6 +438,7 @@ def _bulk_sites(h,fac=0.8):
     r = np.array(h.geometry.r,dtype=float)
     r = r - np.mean(r,axis=0)
     out = np.array([1. for ir in r]) # initialize
+    eps = 1e-6 # so that rounding does not decide for a site at the limit
     # the coordinate that separates the edge from the bulk
     across = {0:"the distance to the center",1:"the y coordinate, across the "
             "ribbon",2:"the z coordinate, across the film"}
@@ -438,17 +456,17 @@ def _bulk_sites(h,fac=0.8):
     if h.dimensionality==0:
         dr = r[:,0]**2 + r[:,1]**2 # radii
         dr = to_unit_interval(dr)
-        out[fac<dr] = 0.0 # set to zero
+        out[fac+eps<dr] = 0.0 # set to zero
     elif h.dimensionality==1:
         dr = r[:,1] # y positions
         dr = to_unit_interval(dr)
-        dr2 = dr - np.mean(dr) # minus the average
-        out[fac/2.<np.abs(dr2)] = 0.0 # set to zero
+        dr2 = dr - 0.5 # from the middle of the width
+        out[fac/2.+eps<np.abs(dr2)] = 0.0 # set to zero
     elif h.dimensionality==2:
         dr = r[:,2] # z positions
         dr = to_unit_interval(dr)
-        dr2 = dr - np.mean(dr) # minus the average
-        out[fac/2.<np.abs(dr2)] = 0.0 # set to zero
+        dr2 = dr - 0.5 # from the middle of the width
+        out[fac/2.+eps<np.abs(dr2)] = 0.0 # set to zero
     else: # unsupported dimensionality
         raise NotImplementedError("the bulk operator is only implemented for "
                 "Hamiltonians up to 2d")
@@ -523,10 +541,8 @@ def get_velocity(h):
   if h.dimensionality==1:
     vk = current.current_operator(h)
     def f(w,k=[0.,0.,0.]):
-        # current.derivative inherits the type of h.intra, an np.matrix on
-        # a dense Hamiltonian, and matrix@vector is then a (1,n) matrix:
-        # an elementwise product with it is a matrix product, which made
-        # get_vev("current") raise a shape error. Return the shape of w
+        # matrix@vector is a (1,n) matrix for an np.matrix; return the shape
+        # of w
         return np.asarray(vk(k)@w).reshape(np.shape(w))
     return f
   elif h.dimensionality in (2,3):
@@ -657,10 +673,8 @@ def get_operator(op,k=[0.,0.,0.],h=None):
 
 
 def get_berry(h,**kwargs):
-    """Return the Berry curvature operator, B(k,e) at the energy e. It is
-    linear at a fixed energy, and on one state it takes e=<w|H|w>"""
-    return Operator(topology.berry_operator(h,**kwargs),
-            energy_dependent=True)
+    """Return the Berry curvature operator, B(k,e) at the energy e"""
+    return Operator(topology.berry_operator(h,**kwargs),energy=state_energy(h))
 
 def get_valley_berry(h,**kwargs):
     """Return Valley Berry operator"""
@@ -671,7 +685,15 @@ def get_operator_berry(h,name,**kwargs):
     """Return Valley Berry operator"""
     op = get_matrix_operator(h,name) # matrix operator (handles composite names)
     return Operator(topology.berry_operator(h,operator=op,**kwargs),
-            energy_dependent=True) # see get_berry
+            energy=state_energy(h))
+
+
+def state_energy(h):
+    """Return the function (w,k) that gives the energy <w|H(k)|w> of a state"""
+    hk = h.copy().get_hk_gen() # h can change later
+    def f(w,k):
+        return float(braket_wAw(np.asarray(w).reshape(-1),hk(k)).real)
+    return f
 
 
 
@@ -690,31 +712,23 @@ def get_matrix_operator(h,name,k=None,**kwargs):
             op = lambda m,k=None: v@m
         if name=="valley": return op
         sz = get_sz(h) # sz matrix (not an Operator wrapper)
-        f = lambda m,k=None: op(m,k=k)@sz # V m sz on a matrix m
-        # the two factors, for a route that acts on vectors and has no
-        # matrix m (the sparse Berry operator applies V B sz w as V(B(sz w)))
-        f.left,f.right = op,sz
-        return f
+        return lambda m,k=None: op(m,k=k)@sz # V m sz on a matrix m
     else:
         op = h.get_operator(name)
         return lambda m,k=None: op(m,k=k)
 
 
 def bool_layer_array(g,n=0):
-    """Return the lowest layer array"""
-    fac = []
-    z0 = sorted(np.unique(g.z).tolist())[n]
-    fac = g.z*0. # initialize
-    fac[np.abs(g.z-z0)<1e-3] = 1.0
-#    for z in g.z:
-#        if abs(z-z0)<1e-3: fac.append(1)
-#        else: fac.append(0)
-#    fac = np.array(fac)
-    return fac
+    """1 on the sites of the layer number n, counted from the lowest one (a
+    negative n from the highest one), and 0 on the rest. A new layer starts
+    where the sorted heights have a step above 1e-3, so that heights that
+    differ by rounding are one layer"""
+    z = np.asarray(g.z)
+    order = np.argsort(z)
+    layer = np.zeros(len(z),dtype=int) # the layer of each site
+    layer[order[1:]] = np.cumsum(np.diff(z[order])>1e-3)
+    return (layer==range(np.max(layer)+1)[n]).astype(float)
 
-
-bottom_layer = lambda g: bool_layer_array(g,n=0)
-top_layer = lambda g: bool_layer_array(g,n=1)
 
 def get_valley_layer(self,n=0,**kwargs):
     """Get the valley operator for a specific layer"""
@@ -764,32 +778,26 @@ _site_sectors = (None,"electron") # the sector= of get_site
 
 
 def get_site(H,index=0,sector=None):
-    """Return the projector on the site number index, every orbital of it.
+    """Return the projector on the site number index, the spin and the
+    electron-hole components of that entry of the geometry. The orbitals of
+    a multi-orbital model are different entries at the same position, and
+    each one has its own projector.
 
     For a Nambu Hamiltonian it is the projector on the whole site,
     electrons and holes, so that summed over the sites it is the identity
     and its DOS the quasiparticle LDOS, as ldos.dos_site_kpm gives; with
     sector="electron" only the electron part of the site, the projector
-    that summed over the sites is get_electron. An onsite energy of 1, as
-    built before, is -1 on the holes, and its DOS the difference of the two
-    sectors, zero for a particle-hole symmetric spectrum"""
+    that summed over the sites is get_electron. A normal Hamiltonian is all
+    electrons, so sector does not change it"""
     if sector not in _site_sectors:
         raise ValueError("unknown sector="+repr(sector)+" of the site "
                 "operator; the accepted ones are "
                 +", ".join(repr(s) for s in _site_sectors))
-    if H.has_eh:
-        num = len(H.geometry.r)
-        m = csc(([1.],([index],[index])),shape=(num,num),dtype=np.complex128)
-        m = H.spinless2full(m) # +1 on the electrons, -1 on the holes
-        m = m@m # +1 on all four components of the site
-        if sector=="electron": m = get_electron(H)@m
-        return Operator(csc(m))
-    # a normal Hamiltonian is all electrons, so sector does not change it
-    from . import potentials
-    Hp = H*0. # make a dummy copy of the Hamiltonian
-    f = potentials.impurity(H.geometry.r[index],v=1.0) # create a local pot
-    Hp.add_onsite(f) # add onsite energy
-    return Operator(Hp.intra) # return an operator object
+    values = np.zeros(len(H.geometry.r)) # one value per site
+    values[index] = 1.
+    m = _site_diagonal(H,values)
+    if H.has_eh and sector=="electron": m = csc(get_electron(H)@m)
+    return Operator(m)
 
 
 def get_correlator_ij(H,i=0,j=0):

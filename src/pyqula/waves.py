@@ -25,16 +25,17 @@ def get_waves_hermitian(intra,num_bands=None,e0=0.,solver=None):
 
 
 def get_waves_non_hermitian(intra,num_bands=None,e0=0.,eigmode="complex",
-        return_levels=False):
+        return_levels=False,scale=1.):
     """Return eigenvalues and eigenvectors, every one also with num_bands.
     eigmode is the part of the eigenvalue returned, "complex" for all of it.
     The vectors of a degenerate level, one complex energy, are orthonormal
     (nonhermitiantk.bandstructure.orthonormal_levels), and return_levels
-    returns the indices of the states of those levels too"""
+    returns the indices of the states of those levels too. scale is the
+    energy scale of the Hamiltonian"""
     from .nonhermitiantk.bandstructure import orthonormal_levels
     eig,eigvec = algebra.eig(intra)
     eigvec,levels = orthonormal_levels(algebra.todense(intra),eig,eigvec,
-            return_levels=True)
+            return_levels=True,scale=scale)
     eigvec = eigvec.T # transpose
     if eigmode=="complex": pass
     elif eigmode=="real": eig = eig.real

@@ -1,5 +1,6 @@
 import numpy as np
 from .. import algebra
+from ..multicell import hopping_scale
 from ..temperaturetk.defaults import fermi_surface_temperature
 
 def rkky(h,R=[0,0,0],ii=0,jj=0,**kwargs):
@@ -47,10 +48,10 @@ def rkky_generator(h,T=None,nk=100,delta=None):
     form from the first three moments of G, which leaves an error below
     1e-6 of the coupling.
 
-    - T: the temperature of the electrons, by default
-      temperaturetk.defaults.FERMI_SURFACE_T (0.05). It sets the decay
-      length of the coupling, about v_F/(pi T), and the mesh converges once
-      nk is a few times v_F/T (nk of order 200 in a chain at T=0.05).
+    - T: the temperature of the electrons, by default 0.05 times the largest
+      hopping (temperaturetk.defaults). It sets the decay length of the
+      coupling, about v_F/(pi T), and the mesh converges once nk is a few
+      times v_F/T (nk of order 200 in a chain at the default T).
     - nk: number of k-points per direction. G(R) is periodic in R with
       period nk, so R must stay well below nk.
     """
@@ -59,7 +60,7 @@ def rkky_generator(h,T=None,nk=100,delta=None):
                 "delta: delta was a smearing tied to the mesh, with T=delta/2 "
                 "and delta=1/nk by default, which never converged in nk; "
                 "pass T (delta=d is T=d/2)")
-    T = float(fermi_surface_temperature(T))
+    T = float(fermi_surface_temperature(T,h))
     if not T>0.:
         raise ValueError("the RKKY coupling needs a temperature T>0, got "
                 +str(T))
@@ -72,8 +73,9 @@ def rkky_generator(h,T=None,nk=100,delta=None):
     ks = np.array(ks) # one kpoint per eigenstate
     nkt = len(es)/len(h.geometry.r) # number of kpoints of the mesh
     dim = h.geometry.dimensionality # number of periodic directions
-    # Matsubara frequencies, both signs, up to 40 times the bandwidth
-    emax = np.max(np.abs(es)) + 1.
+    # Matsubara frequencies, both signs, up to 40 times the largest energy
+    # plus the hopping, the unit of energy of the host
+    emax = np.max(np.abs(es)) + (hopping_scale(h) or 1.)
     nw = int(np.ceil(40.*emax/(2.*np.pi*T))) + 1
     wn = (2.*np.arange(-nw,nw) + 1.)*np.pi*T
     z = 1j*wn

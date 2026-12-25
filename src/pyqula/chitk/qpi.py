@@ -41,11 +41,12 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     coefficients of the reciprocal lattice vectors, so each one joins two
     points of the k-mesh and the sum over the mesh is exact. In "pm" and
     "response" with reciprocal=True (the default) they are Cartesian, in
-    units of 2*pi/|a1|, with a1 the one of the primitive cell when the map
-    is unfolded. This is the same mesh when a1 is along x, a2 along y and
-    both have the same length; otherwise most of them fall between the
-    points of the k-mesh, where the map is interpolated linearly from it.
-    Their window is nsuper in these units along x and y, whatever a2 is
+    units of 2*pi/a, with a the shorter of |a1| and |a2|, those of the
+    primitive cell when the map is unfolded (kpointstk.mapping.get_k2K).
+    This is the same mesh when a1 is along x, a2 along y and both have the
+    same length; otherwise most of them fall between the points of the
+    k-mesh, where the map is interpolated linearly from it. Their window is
+    nsuper in these units along x and y, whatever the lattice vectors are
 
     verbose: None (the default) prints what each mode always printed, the
     energy being done in mode="response"; True also prints the k-points
@@ -94,9 +95,8 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     # mapped with the primal geometry then (the same map for an n x n
     # supercell, a rotated one for the sqrt(3) x sqrt(3) cell)
     gq = check_nunfold(h,nunfold) if unfold else h.geometry
-    if reciprocal: # Cartesian q in units of 2 pi/|a1|, k_i = a_i.q/|a1|
-        A = np.array([gq.a1,gq.a2])/np.linalg.norm(gq.a1)
-        fR = lambda q: np.append(A@q,0.)
+    if reciprocal: # Cartesian q, in the units of the other momentum maps
+        fR = gq.get_k2K_generator()
     else:  fR = lambda x: x # get identity
     qs0 = tmatrix_qmesh(nk,nsuper) # on the k-mesh, centered at Gamma
     qs = np.array([fR(q) for q in qs0]) # convert

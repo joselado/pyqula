@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.special import ellipk
 
 from pyqula import embedding, geometry, heterostructures
 
@@ -128,3 +129,16 @@ def test_the_sites_of_a_central_region_in_1d_and_in_one_supercell():
     for (x, y, d) in out:
         assert np.allclose(np.diff(x), [1., 1., 1.2, 0.8, 0.8, 1.2, 1., 1.])
         assert np.allclose(d, out[0][2])
+
+
+def test_the_default_average_over_k_at_a_small_broadening():
+    """At the default broadening 1e-4 the DOS at each momentum is a pair of
+    narrow peaks. The one of a transparent junction of the square lattice
+    is K(1-(E/4)^2)/(2 pi^2), in get_dos and in get_ldos"""
+    energy = 0.5
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    ht = heterostructures.build(h, h, central=[h])
+    ref = ellipk(1. - (energy/4.)**2)/(2.*np.pi**2)
+    assert abs(ht.get_dos(energy=energy) - ref) < 1e-2*ref
+    d = ht.get_ldos(energy=energy, write=False)[2]
+    assert np.max(np.abs(d - ref)) < 1e-2*ref

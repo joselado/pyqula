@@ -80,11 +80,12 @@ The keywords are
 - `nk`: number of k-points per direction, one number or `[n1,n2]`.
 - `nsuper`: number of Brillouin zones of $\mathbf q$ per direction, 2 by
   default. It changes the window of the map and not its values. With
-  Cartesian wavevectors the window is `nsuper` times $2\pi/|\mathbf a_1|$ along
-  $x$ and along $y$.
+  Cartesian wavevectors the window is `nsuper` times $2\pi/a$ along $x$ and
+  along $y$.
 - `reciprocal`: with `True` (default) the wavevectors are Cartesian, in units
-  of $2\pi/|\mathbf a_1|$. The sum is exact at each one when $\mathbf a_1$ is
-  along $x$, $\mathbf a_2$ along $y$ and both have the same length. In any
+  of $2\pi/a$, with $a$ the length of the shorter lattice vector. The sum is
+  exact at each one when $\mathbf a_1$ is along $x$, $\mathbf a_2$ along $y$
+  and both have the same length. In any
   other cell, most of them are between the points of the k-mesh, and the map is
   interpolated there. With `False` they are in units of the reciprocal lattice
   vectors, and the sum is exact at each one.

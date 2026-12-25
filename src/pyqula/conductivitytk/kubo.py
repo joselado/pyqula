@@ -760,7 +760,7 @@ def _index(c):
 
 def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
     """Drude (intraband) weight tensor, see conductivity.drude_weight"""
-    T = fermi_surface_temperature(T) # T=None is FERMI_SURFACE_T
+    T = fermi_surface_temperature(T,h) # the default follows the hopping
     ks = _kmesh(h,nk)
     # D_ab = (1/V) sum_k sum_{nm in a degenerate block} (-df/dE) v^a_nm v^b_mn
     # The trace over each degenerate block makes this real and basis
@@ -777,7 +777,7 @@ def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
 def sum_rule_weight(h,nk=20,T=None):
     """Diamagnetic (inverse effective mass) weight tensor, see
     conductivity.sum_rule_weight"""
-    T = fermi_surface_temperature(T) # as drude_weight, to compare with it
+    T = fermi_surface_temperature(T,h) # as drude_weight, to compare with it
     hm,orders,hkgen,jac,dr,cellvol,scale = _setup(h)
     tms,dirs = _hopping_arrays(hm) # hoppings, stacked once for the mesh
     ks = _kmesh(h,nk)

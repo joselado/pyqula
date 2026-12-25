@@ -260,10 +260,11 @@ out = h.get_multi_fermi_surface(nk=50,energies=np.linspace(-4,4,100),delta=0.1,
         nsuper=n,operator="unfold")
 ```
 
-`nsuper=n` works for a supercell with the same shape as the primitive cell.
-For a supercell with another shape, the mesh comes out sheared. For any
-supercell, use `primal_mesh=True` instead. The mesh is then drawn in the
-Brillouin zone of the primitive cell, and each point is computed at the
+Here the momenta are in units of $2\pi/a$ with $a$ the shorter lattice vector
+of the supercell, so `nsuper=n` gives the window of the primitive cell when
+the supercell has the same shape. For any supercell, use `primal_mesh=True`
+instead. The mesh is then drawn in the Brillouin zone of the primitive cell,
+in units of $2\pi/a$ of the primitive cell, and each point is computed at the
 equivalent momentum of the supercell:
 
 ```python

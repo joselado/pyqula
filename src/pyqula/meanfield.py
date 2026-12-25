@@ -464,13 +464,33 @@ def _symmetry_references(h,s):
     return out
 
 
+def _without_symmetric_part(h0,dd):
+    """The difference dd without its projection on a shift of the Fermi
+    level and on h0 itself, a rescaling of its hoppings. The two have every
+    symmetry of h0, so they break none"""
+    h1 = h0.copy()
+    h1.shift_fermi(1.) # with Nambu, -1 on the holes
+    d0 = h0.get_multihopping()
+    refs = [r for r in (h1.get_multihopping()-d0,d0) if r.norm()>0.]
+    g = np.array([[a.dot(b).real for b in refs] for a in refs])
+    c = np.linalg.lstsq(g,np.array([a.dot(dd).real for a in refs]),
+            rcond=None)[0]
+    for (x,r) in zip(c,refs): dd = dd - float(x)*r
+    return dd
+
+
 def identify_symmetry_breaking(h0,h,as_string=False,tol=1e-3):
     """Given two Hamiltonians, identify what is the symmetry
     breaking between them. An order is named when the projection of their
     difference on it is above tol, in units of the largest hopping of h0.
     The names do not depend on the phase of the pairing nor on a global
     rotation of the spin, apart from the ones that hold an axis: ferroX,
-    ferroY, ferroZ and those of the triplet pairing"""
+    ferroY, ferroZ and those of the triplet pairing. A shift of the Fermi
+    level and a rescaling of the hoppings of h0 break no symmetry. What is
+    left when no order is named and the difference is not of these two
+    kinds, such as a Fock term on the bonds that h0 does not have, may
+    keep every symmetry or not, and is called a mean field of no known
+    order"""
     from .multicell import hopping_scale
     scale = hopping_scale(h0) or 1. # a zero Hamiltonian has no unit
     dt0 = h0.get_multihopping() # first multihopping
@@ -486,7 +506,10 @@ def identify_symmetry_breaking(h0,h,as_string=False,tol=1e-3):
         out += superconductivity.identify_superconductivity(h1,tol=tol,
                 scale=scale) # check SC
     else: out = ["No symmetry breaking"]
-    if len(out)==0: out = ["Unidentified symmetry breaking"]
+    if len(out)==0: # none of the known orders
+        if _without_symmetric_part(h0,dd).norm()>tol*scale:
+            out = ["Mean field of no known order"]
+        else: out = ["No symmetry breaking"]
     if as_string: # return as a string
         out2 = ""
         for o in out: out2 += o + ", "

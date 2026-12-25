@@ -5,11 +5,24 @@ from ..algebra import dagger
 from .. import algebra
 
 
+def _lead_matrices(self,lead,delta,pristine):
+    """The matrices of a lead: its onsite, its hopping, the coupling to the
+    cell next to it with the scale of that coupling, and its broadening.
+    With pristine=True that cell is another one of the lead."""
+    if lead==0: side,scale,extra = "left",self.scale_lc,self.extra_delta_left
+    elif lead==1: side,scale,extra = "right",self.scale_rc,self.extra_delta_right
+    else: raise ValueError("a junction has two leads, so lead must be 0 or 1")
+    intra,inter = getattr(self,side+"_intra"),getattr(self,side+"_inter")
+    if pristine: cou,scale = inter,1.
+    else: cou = getattr(self,side+"_coupling")
+    return intra,inter,cou,scale,delta+extra
+
+
 def get_selfenergy(self,energy,lead=0,delta=None,pristine=False,numba=None):
    """Return self energy of iesim lead"""
    # in case you use a dummy selfenergy
    if self.use_minimal_selfenergy:
-       return minimal_selfenergy(self,lead=lead)
+       return minimal_selfenergy(self,lead=lead,pristine=pristine)
    if delta is None:  delta = self.delta
 # if the interpolation function has been created
    if self.interpolated_selfenergy:
@@ -19,36 +32,23 @@ def get_selfenergy(self,energy,lead=0,delta=None,pristine=False,numba=None):
        if lead==1: return np.array(self.selfgen[1](energy)) # return selfenergy
 # run the calculation
    else:
-       if lead==0:
-           intra = self.left_intra
-           inter = self.left_inter
-           if pristine: cou = self.left_inter
-           else: cou = self.left_coupling*self.scale_lc
-           deltal = delta + self.extra_delta_left # new delta left
-       elif lead==1:
-           intra = self.right_intra
-           inter = self.right_inter
-           if pristine: cou = self.right_inter
-           else: cou = self.right_coupling*self.scale_rc
-           deltal = delta + self.extra_delta_right # new delta right
-       else:
-           raise ValueError("a junction has two leads, so lead must be 0 or 1")
-       gr = surface_green(intra,inter,energy=energy,delta=deltal,numba=numba)
-       selfr = cou@gr@dagger(cou) # selfenergy
-       return selfr # return selfenergy
+       (intra,inter,cou,scale,deltal) = _lead_matrices(self,lead,delta,pristine)
+       # the scale of the coupling is outside of the cache of the leads
+       return np.abs(scale)**2*lead_selfenergy(intra,inter,cou,energy=energy,
+                                               delta=deltal,numba=numba)
 
 
-# The surface Green's functions of the leads are kept between calls, keyed
-# on the content of the lead matrices, the energy, the broadening and the
+# The selfenergies of the leads are kept between calls, keyed on the content
+# of the lead matrices and of the coupling, the energy, the broadening and the
 # backend. A loop that changes only the central region (disorder
 # realizations, magnetic configurations) builds a new junction each time,
-# with the same leads, and then reuses their Green's functions. The key is
+# with the same leads, and then reuses their selfenergies. The key is
 # the content and not the object, so a lead modified in place, or a new
 # junction with equal leads, is handled right, and the result is the same
 # array the decimation gave.
 use_lead_cache = True # master switch, see set_lead_cache
-# At most this many bytes of arrays are kept: about 3000 surface Green's
-# functions of a lead cell of dimension 64, 80 of dimension 384.
+# At most this many bytes of arrays are kept: about 3000 selfenergies
+# of a lead cell of dimension 64, 80 of dimension 384.
 lead_cache_bytes = 2e8
 _lead_cache = {}
 _lead_cache_nbytes = [0]
@@ -70,21 +70,21 @@ _lead_unused = {} # a dict keeps the insertion order
 _lead_missed = {}
 lead_missed_max = 100000 # about 10 MB of keys
 # The square roots of the Gamma matrices of the leads (cached_sqrtm) have
-# a budget of their own, so that they never take the place of a surface
-# Green's function, which costs a decimation where they cost one eigh.
+# a budget of their own, so that they never take the place of a
+# selfenergy, which costs a decimation where they cost one eigh.
 sqrtm_cache_bytes = 1e8
 _sqrt_cache,_sqrt_unused,_sqrt_missed,_sqrt_cache_nbytes = {},{},{},[0]
-_stores = {"green": (_lead_cache,_lead_unused,_lead_missed,_lead_cache_nbytes),
+_stores = {"lead": (_lead_cache,_lead_unused,_lead_missed,_lead_cache_nbytes),
            "sqrtm": (_sqrt_cache,_sqrt_unused,_sqrt_missed,_sqrt_cache_nbytes)}
 
 
 def _limit(kind):
-    return lead_cache_bytes if kind=="green" else sqrtm_cache_bytes
+    return lead_cache_bytes if kind=="lead" else sqrtm_cache_bytes
 
 
 def set_lead_cache(enabled=True,max_bytes=None,sqrtm_bytes=None):
-    """Turn the cache of the lead surface Green's functions on or off, and
-    set the bytes it may keep, max_bytes for the Green's functions and
+    """Turn the cache of the lead selfenergies on or off, and set the
+    bytes it may keep, max_bytes for the selfenergies and
     sqrtm_bytes for the square roots of the Gamma matrices. Turning it off
     also empties it."""
     global use_lead_cache,lead_cache_bytes,sqrtm_cache_bytes
@@ -95,7 +95,7 @@ def set_lead_cache(enabled=True,max_bytes=None,sqrtm_bytes=None):
 
 
 def clear_lead_cache():
-    """Empty the cache of the lead surface Green's functions"""
+    """Empty the cache of the lead selfenergies"""
     for (cache,unused,missed,nbytes) in _stores.values():
         cache.clear()
         unused.clear()
@@ -121,22 +121,74 @@ def _digest(m):
     return d.hexdigest()
 
 
-def surface_green(intra,inter,energy=0.0,delta=1e-5,numba=None):
-    """The surface Green's function of a lead, from the decimation of
-    greentk.rg, through the cache of the lead Green's functions. See the
-    comment above lead_cache_bytes for what happens past the limit."""
+# The size of the surface Green's function, in units of the inverse hopping,
+# above which the lead is solved with 32 digits (greentk.doubledouble). It is
+# that of a state of the end of the lead within about 1e-5 hoppings of the
+# energy. Up to this size the decimation in double precision gives the
+# conductance to 1e-7 or better, on clean ribbons and topological chains. Its
+# error grows faster than the square of the size, and at 1e7 it can close an
+# open channel. A flat band of the lead, or a level coupled to nothing, makes
+# the Green's function g as large, although cou g cou^dag stays of order one.
+# So that product is taken with 32 digits too, before any rounding.
+extended_size = 1e5
+
+
+def lead_unit(intra,inter):
+    """The largest hopping of a lead, inside its cell and between cells,
+    which is its unit of energy. It is 1 for a lead without hoppings"""
+    a,b = [np.abs(np.asarray(algebra.todense(m))) for m in (intra,inter)]
+    t = max(np.max(b),np.max(a-np.diag(np.diag(a))))
+    return float(t) if t>0. else 1.
+
+
+def _binary_unit(intra,inter):
+    """The power of two below lead_unit. Dividing by it is exact, so a lead
+    keeps all its digits"""
+    return 2.**np.floor(np.log2(lead_unit(intra,inter)))
+
+
+def _solve_lead(intra,inter,cou,energy,delta,numba=None):
+    """The selfenergy cou g cou^dag of a lead, with g its surface Green's
+    function. The lead is solved in units of the hopping, since the checks
+    of the decimation compare it with 1, and with 32 digits next to a state
+    of the lead, or where double precision does not resolve it, see
+    extended_size"""
+    from ..greentk import doubledouble
+    from ..greentk.rg import (dyson_tolerance,causality_ok,_causal_sign,
+                              decimation_limits)
+    u = _binary_unit(intra,inter)
+    a,b,c = [np.asarray(algebra.todense(m)) for m in (intra,inter,cou)]
+    a,b,e,d = a/u,b/u,energy/u,delta/u
+    decimation_limits(d) # refuses a zero delta
+    try:
+        g = green_renormalization(a,b,energy=e,delta=d,numba=numba)[1]
+        if np.max(np.abs(g))<=extended_size: return c@(g/u)@dagger(c)
+    except ValueError: pass # not resolved with 16 digits
+    g,selfe,residual = doubledouble.surface_green(a,b,c/u,e,d)
+    sign = _causal_sign(a,d) # retarded or advanced, 0 for neither
+    if not residual<dyson_tolerance or (sign!=0. and
+                                        not causality_ok(g,sign)): # or a NaN
+        raise ValueError("the surface Green's function of this lead is not "
+            "resolved at energy %g and delta %g. The lead has a state "
+            "essentially at that energy, where it grows like 1/delta; use a "
+            "larger delta, or evaluate away from that energy"%(energy,delta))
+    return selfe*u
+
+
+def lead_selfenergy(intra,inter,cou,energy=0.0,delta=1e-5,numba=None):
+    """The selfenergy cou g cou^dag that a lead gives to the cell that it
+    is coupled to by cou, _solve_lead, through the cache of the leads. See
+    the comment above lead_cache_bytes for what happens past the limit."""
     if not use_lead_cache:
-        return green_renormalization(intra,inter,energy=energy,delta=delta,
-                                     numba=numba)[1]
-    key = (_digest(intra),_digest(inter),complex(energy),complex(delta),
-           numba)
-    gr = _lookup(key,"green")
-    if gr is not None: return gr
-    gr = green_renormalization(intra,inter,energy=energy,delta=delta,
-                               numba=numba)[1]
-    gr.flags.writeable = False # shared between calls, so never modified
-    _store(key,gr,"green")
-    return gr
+        return _solve_lead(intra,inter,cou,energy,delta,numba=numba)
+    key = (_digest(intra),_digest(inter),_digest(cou),complex(energy),
+           complex(delta),numba)
+    out = _lookup(key,"lead")
+    if out is not None: return out
+    out = _solve_lead(intra,inter,cou,energy,delta,numba=numba)
+    out.flags.writeable = False # shared between calls, so never modified
+    _store(key,out,"lead")
+    return out
 
 
 def cached_sqrtm(m):
@@ -144,7 +196,7 @@ def cached_sqrtm(m):
     a cache of its own, keyed on the content of m. The S-matrix needs the
     square roots of the two Gamma matrices of the leads, which depend on
     the lead, the energy and the broadening only, and their eigh was a
-    quarter of a didv once the lead Green's functions were cached."""
+    quarter of a didv once the lead selfenergies were cached."""
     from ..algebra import sqrtm
     if not use_lead_cache: return sqrtm(m)
     key = _digest(m)
@@ -205,40 +257,44 @@ def get_selfenergy_batch(self,energies,lead=0,delta=None,pristine=False,
        raise NotImplementedError("the batched selfenergy does not support the "
                "minimal or the interpolated selfenergy")
    if delta is None: delta = self.delta
-   if lead==0:
-       intra = self.left_intra
-       inter = self.left_inter
-       if pristine: cou = self.left_inter
-       else: cou = self.left_coupling*self.scale_lc
-       deltal = delta + self.extra_delta_left # new delta left
-   elif lead==1:
-       intra = self.right_intra
-       inter = self.right_inter
-       if pristine: cou = self.right_inter
-       else: cou = self.right_coupling*self.scale_rc
-       deltal = delta + self.extra_delta_right # new delta right
-   else:
-       raise ValueError("a junction has two leads, so lead must be 0 or 1")
-   ggg,gr = green_renormalization_jit_batch(intra,inter,energies,delta=deltal,
-                                            strict=strict)
-   cou = np.asarray(algebra.todense(cou)) # dense, for the batched matmul
-   return cou@gr@dagger(cou) # selfenergy at every energy, batched matmul
+   (intra,inter,cou,scale,deltal) = _lead_matrices(self,lead,delta,pristine)
+   # in units of the hopping, as _solve_lead, which solves again the
+   # energies next to a state of the lead
+   u = _binary_unit(intra,inter)
+   energies = np.asarray(energies,dtype=np.float64)
+   a,b = [np.asarray(algebra.todense(m))/u for m in (intra,inter)]
+   ggg,gr = green_renormalization_jit_batch(a,b,energies/u,delta=deltal/u,
+                                            strict=False)
+   size = np.max(np.abs(gr),axis=(1,2)) # NaN if not resolved
+   c = np.asarray(algebra.todense(cou)) # dense, for the batched matmul
+   out = c@(gr/u)@dagger(c) # selfenergy at every energy
+   for i in np.where(~(size<=extended_size))[0]:
+       try: out[i] = lead_selfenergy(intra,inter,cou,energy=energies[i],
+                                     delta=deltal)
+       except ValueError as err:
+           if strict: raise err
+           out[i] = np.nan
+   return np.abs(scale)**2*out
 
 
-def minimal_selfenergy(self,lead=0,**kwargs):
-    """Function returning a minimal selfenergy"""
+def minimal_selfenergy(self,lead=0,pristine=False):
+    """The model selfenergy of a metallic lead, -i gamma on each orbital.
+    With pristine=True it acts on a cell of the lead itself, as in the
+    S-matrix, and with pristine=False on the central region, through the
+    coupling scaled by scale_lc or scale_rc"""
     print("Using a dummy metallic selfenergy")
     if not self.use_minimal_selfenergy: # make sure this is ok
         raise ValueError("the dummy metallic selfenergy needs "
                 "use_minimal_selfenergy to be set")
     gamma = self.minimal_selfenergy_gamma # get the gamma
-    # reescale for compatibility with everything else
+    # the scale of the coupling to the center, as in get_selfenergy
     if lead==0: 
         scale = self.scale_lc**2
         n = self.left_inter.shape[0]
     elif lead==1: 
         scale = self.scale_rc**2
         n = self.right_inter.shape[0]
+    if pristine: scale = 1.
     out = np.identity(n,dtype=np.complex128) # output matrix
     out = -scale*gamma*out*1j # multiply
     return out

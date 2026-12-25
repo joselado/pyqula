@@ -3,23 +3,22 @@ from ..green import gauss_inverse # calculate the desired green functions
 from ..green import corner_blocks
 from ..algebra import dagger,sqrtm
 
-delta_smatrix = 1e-12 # delta for the smatrix
+# The broadening of the leads in the S-matrix, in units of the largest
+# hopping of each lead.
+delta_smatrix = 1e-12
 
-# The smallest lead broadening used once the lead could not be resolved at
-# delta_smatrix, meaning that the lead has a state within about delta of
-# the energy. Its surface Green's function, and the selfenergy, then grow
-# like 1/delta, and the central Green's function cancels them, so the
-# roundoff grows like eps/delta^2. On a metallic armchair ribbon at E=0,
-# whose semi-infinite lead has an end state there, the escalation used to
-# stop at delta=1e-10, where the decimation passes its own check, and the
-# conductance came out 0 instead of 1; at 1e-8 a disordered junction was
-# still off by 3e-2. From 1e-7 on the error was below 2e-5 on every
-# junction tried, so the escalation goes straight to 10 sqrt(eps).
-# The decimation does not always fail near such a state: at E=3e-10 and
-# 3e-9 it passed its check at 1e-12 and the conductance still came out 0.
-# So the escalation also starts when a selfenergy is that of a state
-# closer than delta_lead_state to the energy, larger than |t|^2 over
-# delta_lead_state, with t the largest hopping of the lead.
+# The smallest lead broadening, in the same units, used once the lead has a
+# state within about delta of the energy, as the end state of a metallic
+# armchair ribbon at E=0. Its selfenergy then grows like 1/delta, and the
+# central Green's function, in double precision, cancels it, so the roundoff
+# grows with 1/delta. At 10 sqrt(eps) the conductance of such a ribbon is
+# right to 1e-7 or better. The selfenergy itself needs more digits than that,
+# see selfenergy.extended_size.
+# The broadening is raised when a selfenergy is that of a state closer than
+# delta_lead_state to the energy, larger than |t|^2 over delta_lead_state,
+# with t the largest hopping between cells of the lead. A flat band or a
+# level that the hopping between cells does not reach leaves the selfenergy
+# of order one, and the broadening stays.
 delta_lead_state = 10*np.sqrt(np.finfo(float).eps) # about 1.5e-7
 
 
@@ -29,24 +28,33 @@ def _max_abs(m):
     return np.max(np.abs(np.asarray(m)))
 
 
-def _lead_state_threshold(ht):
-    """The size above which a lead selfenergy is that of a state of the lead
-    closer than delta_lead_state to the energy, see above. An object
-    without lead hoppings (a LocalProbe) is not checked."""
-    ts = [getattr(ht,name,None) for name in ("left_inter","right_inter")]
-    if any(t is None for t in ts): return np.inf
-    return max(_max_abs(t) for t in ts)**2/delta_lead_state
+def _lead_units(ht):
+    """The unit of energy of each lead, its largest hopping, and 1 for an
+    object without lead hoppings (a LocalProbe)"""
+    from .selfenergy import lead_unit
+    return np.array([lead_unit(getattr(ht,side+"_intra"),getattr(ht,side+"_inter"))
+            if getattr(ht,side+"_inter",None) is not None else 1.
+            for side in ("left","right")])
 
 
-def _near_lead_state(ht,selfl,selfr):
-    """Whether one of the lead selfenergies is that of a state of the lead
-    too close to the energy, see _lead_state_threshold"""
-    return max(_max_abs(selfl),_max_abs(selfr)) > _lead_state_threshold(ht)
+def _near_lead_state(ht,selfs):
+    """Whether one of the two lead selfenergies is that of a state of the
+    lead closer than delta_lead_state to the energy, see above. It is one
+    value per energy when the selfenergies have an axis of energies. An
+    object without lead hoppings is not checked."""
+    out = False
+    for (s,side,u) in zip(selfs,("left","right"),_lead_units(ht)):
+        inter = getattr(ht,side+"_inter",None)
+        if inter is None: return False
+        size = np.max(np.abs(np.asarray(s)),axis=(-2,-1))
+        out = out | (size > _max_abs(inter)**2/(delta_lead_state*u))
+    return out
 
 
-def _lead_selfenergies(ht,energy,delta_lead,delta_max):
+def _lead_selfenergies(ht,energy,delta_leads,delta_max):
     """The two lead selfenergies, at the smallest broadening that actually
-    resolves them.
+    resolves them, starting from the ones of delta_leads, one per lead.
+    Returns them and the broadening of each lead.
 
     The S-matrix wants the leads evaluated as close to the real axis as
     possible: a finite broadening adds an anti-Hermitian piece to the lead
@@ -55,50 +63,66 @@ def _lead_selfenergies(ht,energy,delta_lead,delta_max):
     being unitary -- which is why `delta_smatrix` is 1e-12 and why the
     unitarity tolerance below is tied to it.
 
-    But that broadening is not always attainable. On a lead with a state
-    essentially at the evaluated energy the surface Green's function grows
-    like 1/delta, and at delta=1e-12 on a multi-orbital lead the
-    cancellation it needs is ~1e-12 out of numbers of size 1e11, which
-    double precision cannot carry -- greentk.rg refuses it rather than
-    return a wrong Green's function (see its Dyson-residual check). A
-    one-orbital chain never hits this, because the decimation there is
-    exact, which is why the clamp went unchallenged for so long.
+    But that broadening is not always usable. On a lead with a state
+    essentially at the evaluated energy the selfenergy grows like 1/delta,
+    and the central Green's function has to cancel it with 16 digits, see
+    delta_lead_state. A one-orbital chain never hits this, because it has
+    no such state, which is why the clamp went unchallenged for so long.
 
     So the broadening is raised only as far as it has to be, and never
-    past the junction's own `delta` -- the value landauer() uses, and the
-    reason landauer works on exactly the fixtures where this used to
-    fail. The caller ties the unitarity tolerance to whatever comes back,
-    so a raised broadening loosens that check honestly instead of
-    silently. If even the junction's own delta will not resolve the lead,
-    greentk's ValueError propagates: there is no answer to give."""
+    past the junction's own `delta` -- the value landauer() uses. Both
+    leads are raised together, each one in units of its own hopping. The
+    caller ties the unitarity tolerance to whatever comes back, so a
+    raised broadening loosens that check honestly instead of silently. If
+    even the junction's own delta will not resolve the lead, the
+    ValueError propagates: there is no answer to give."""
     import warnings
-    d = delta_lead
+    units = _lead_units(ht)
+    floor = np.minimum(delta_lead_state*units,delta_max)
+    ds = np.array(delta_leads,dtype=float)
     while True:
         try:
-            selfl = ht.get_selfenergy(energy,delta=d,lead=0,pristine=True)
-            selfr = ht.get_selfenergy(energy,delta=d,lead=1,pristine=True)
+            selfs = [ht.get_selfenergy(energy,delta=d,lead=i,pristine=True)
+                     for (i,d) in enumerate(ds)]
         except ValueError:
-            if not d<delta_max: raise # nothing left to try, report it
+            if not np.any(ds<delta_max): raise # nothing left to try
             # escalate, bounded by the junction's delta, and at least to
             # delta_lead_state, see above
-            d = min(max(d*100.,delta_lead_state),delta_max)
+            ds = np.minimum(np.maximum(ds*100.,floor),delta_max)
             continue
-        if (d==delta_lead and d<delta_lead_state and d<delta_max
-                and _near_lead_state(ht,selfl,selfr)):
+        if np.any(ds<floor) and _near_lead_state(ht,selfs):
             # resolved, but too close to a state of the lead, see above
-            d = min(delta_lead_state,delta_max)
+            ds = np.maximum(ds,floor)
             continue
-        if d!=delta_lead: # tell the caller the S-matrix is less unitary
-            warnings.warn("the lead selfenergies could not be resolved, or "
-                "a state of the lead is too close to the energy, at "
-                "delta=%g at energy %g, so the S-matrix was evaluated at "
+        if np.any(ds!=delta_leads): # the S-matrix is less unitary
+            warnings.warn("a state of a lead is too close to the energy for "
+                "delta=%g at energy %g, or the lead is not resolved there, "
+                "so the S-matrix was evaluated at "
                 "delta=%g instead (the junction's own delta is %g). The "
                 "Fisher-Lee S-matrix is only unitary in the limit of small "
                 "lead broadening, so this result is correspondingly less "
                 "unitary; the unitarity check is loosened to match."
-                %(delta_lead,energy,d,delta_max))
-        return selfl,selfr,d
+                %(max(delta_leads),energy,max(ds),delta_max))
+        return selfs[0],selfs[1],ds
 
+
+def _refuse_roundoff(ht,smatrix,selfs,energy,delta):
+    """Raise if the S-matrix, a matrix or its blocks, is lost to roundoff
+    next to a state of a lead. The lead broadening never goes past delta,
+    the one of the junction, so with a delta below delta_lead_state the central
+    Green's function can lose all its digits against the selfenergy of the
+    state, and a single channel can seem to conduct more than one quantum.
+    What the broadenings absorb makes the eigenvalues of S S^dag smaller
+    than one, and only the roundoff makes one larger. Up to an excess of
+    1e-2 the conductance of a metallic armchair ribbon is right to 1e-4."""
+    delta_min = np.max(delta_lead_state*_lead_units(ht))
+    if delta>=delta_min or not _near_lead_state(ht,selfs): return
+    if np.linalg.norm(np.block(smatrix),2)**2>1.+1e-2:
+        raise ValueError("the scattering matrix is lost to roundoff at "
+            "energy %g and delta %g: a lead has a state essentially at that "
+            "energy, and its selfenergy grows like 1/delta. Use a delta of "
+            "the junction of at least %.2g, or evaluate away from that "
+            "energy"%(energy,delta,delta_min))
 
 
 def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
@@ -134,16 +158,17 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     if hasattr(ht,"with_scattering_tip"): # a LocalProbe
         ht = ht.with_scattering_tip() # a superconducting tip is not frozen
     delta = ht.delta # the heterostructure's own delta
-    delta_lead = delta # delta for the leads and the unitarity check
     # small delta is critical! But a lead whose selfenergy is an integral
     # over k (the 2D lead of a 1D to 2D junction) has no decimation that
     # goes to the real axis, its integrand has poles as narrow as the
     # broadening, so it takes the delta of the junction, as landauer does
     integrated_lead = getattr(ht,"integrated_lead",False)
-    if not integrated_lead: delta_lead = min(delta_lead,delta_smatrix)
+    units = _lead_units(ht) # the delta of each lead follows its hopping
+    if integrated_lead: delta_leads = np.array([delta,delta])
+    else: delta_leads = np.minimum(delta,delta_smatrix*units)
     smatrix = [[None,None],[None,None]] # smatrix in list form
     # get the selfenergies, using the same coupling as the lead
-    (selfl,selfr,delta_lead) = _lead_selfenergies(ht,energy,delta_lead,delta)
+    (selfl,selfr,delta_leads) = _lead_selfenergies(ht,energy,delta_leads,delta)
     # get the central Green's function
     gmatrix = ht.get_central_gmatrix(selfl=selfl,selfr=selfr,
                                    energy=energy)
@@ -165,13 +190,15 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     smatrix[0][1] = 1j*sqgl@g12@sqgr # transmission matrix
     smatrix[1][0] = 1j*sqgr@g21@sqgl # transmission matrix
     smatrix[1][1] = -iden22 + 1j*sqgr@g22@sqgr # matrix
+    _refuse_roundoff(ht,smatrix,(selfl,selfr),energy,delta)
     if check: # check whether the matrix is unitary
         from .unitarize import check_and_fix
         # the broadening of the central cells is a sink coupled to no lead,
         # and the current lost there is given back by making the matrix
         # unitary. With an integrated lead a tolerance that follows its
         # delta would accept that loss, which is linear in delta too
-        delta_check = delta_smatrix if integrated_lead else delta_lead
+        delta_check = (delta_smatrix if integrated_lead
+                       else np.max(delta_leads/units))
         smatrix = check_and_fix(smatrix,error=100*delta_check)
     if as_matrix:
       smatrix = np.matrix(np.block([[np.asarray(smatrix[i][j])
@@ -179,21 +206,20 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     return smatrix
 
 
-def _lead_selfenergies_batch(ht,energies,delta_lead,delta_max):
+def _lead_selfenergies_batch(ht,energies,delta_leads,delta_max):
     """_lead_selfenergies at many energies, from the batched decimation of
-    each lead: two arrays of matrices, and the broadening of each energy.
-    Only an energy that a lead does not resolve at delta_lead, or that is
-    too close to one of its states, goes through _lead_selfenergies, which
-    raises the broadening."""
+    each lead: two arrays of matrices, and the broadening of each lead at
+    each energy. Only an energy that a lead does not resolve at
+    delta_leads, or that is too close to one of its states, goes through
+    _lead_selfenergies, which raises the broadening."""
     (sl,sr) = [np.array(ht.get_selfenergy_batch(energies,lead=i,strict=False,
-                        delta=delta_lead,pristine=True)) for i in (0,1)]
-    ds = np.full(len(energies),delta_lead)
-    size = np.maximum(*[np.max(np.abs(m),axis=(1,2)) for m in (sl,sr)])
-    bad = np.isnan(size) # not solved
-    if delta_lead<min(delta_lead_state,delta_max): # or it can be raised
-        bad = bad | (size>_lead_state_threshold(ht))
+                        delta=d,pristine=True)) for (i,d) in enumerate(delta_leads)]
+    ds = np.tile(delta_leads,(len(energies),1))
+    bad = np.isnan(np.max(np.abs(sl),axis=(1,2))+np.max(np.abs(sr),axis=(1,2)))
+    if np.any(delta_leads<np.minimum(delta_lead_state*_lead_units(ht),delta_max)):
+        bad = bad | _near_lead_state(ht,(sl,sr)) # the broadening can be raised
     for i in np.where(bad)[0]:
-        (sl[i],sr[i],ds[i]) = _lead_selfenergies(ht,energies[i],delta_lead,
+        (sl[i],sr[i],ds[i]) = _lead_selfenergies(ht,energies[i],delta_leads,
                                                  delta_max)
     return sl,sr,ds
 
@@ -219,8 +245,9 @@ def get_smatrix_batch(ht,energies,delta=None):
     from ..algebratk.unitary import make_unitary
     energies = np.asarray(energies,dtype=float)
     dag = lambda m: np.conjugate(np.swapaxes(m,-1,-2))
+    units = _lead_units(ht)
     (sl,sr,ds) = _lead_selfenergies_batch(ht,energies,
-                                          min(delta,delta_smatrix),delta)
+                              np.minimum(delta,delta_smatrix*units),delta)
     # E - H - Sigma, block by block, with the energies as the first axis
     h = enlarge_hlist(ht).central_intra if ht.block_diagonal else _dense_hlist(ht)
     n = len(h)
@@ -246,9 +273,12 @@ def get_smatrix_batch(ht,energies,delta=None):
           np.concatenate([1j*ql@g11@ql - np.identity(n0),1j*ql@g12@qr],axis=2),
           np.concatenate([1j*qr@g21@ql,1j*qr@g22@qr - np.identity(qr.shape[-1])],
                          axis=2)],axis=1)
+    if delta<np.max(delta_lead_state*units): # it checks nothing otherwise
+        for i in range(len(S)):
+            _refuse_roundoff(ht,S[i],(sl[i],sr[i]),energies[i],delta)
     # as in unitarize.check_and_fix, energy by energy
     error = np.max(np.abs(S@dag(S)-np.identity(S.shape[-1])),axis=(1,2))
-    for i in np.where(error>100*ds)[0]: S[i] = make_unitary(S[i])
+    for i in np.where(error>100*np.max(ds/units,axis=1))[0]: S[i] = make_unitary(S[i])
     return [[[s[:n0,:n0],s[:n0,n0:]],[s[n0:,:n0],s[n0:,n0:]]] for s in S]
 
 

@@ -158,7 +158,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         from ..meanfield import guess
         mf = guess(h0, mode=mf)
     else: pass
-    mf = obj2mf(mf)
+    mf = obj2mf(mf,h0)
     if sparse: mf = sparsemeanfield.as_sparse(mf) # the loop stays sparse
     fs.rmfile(stop_file)
     hop0 = hamiltonian2dict(h1)
@@ -672,6 +672,8 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
         # Fermi level of its charge on its own levels, as in the dense loop
         hold_charge_sparse(h, filling, fermi, T=kwargs.get("T",1e-7),
                 nk=nk)
+    from .mfconstrains import record_loop_shift
+    record_loop_shift(h, mu) # after every shift of h, see obj2mf
     if verbose>1:
         print("##################")
         print("Total energy (KPM)",etot)

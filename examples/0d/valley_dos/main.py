@@ -17,9 +17,9 @@ i = g.get_central()[0]
 g = g.remove(i)
 
 h = g.get_hamiltonian(has_spin = False)
+#h.add_antihaldane(0.1)
 h.add_peierls(0.05)
 h.add_sublattice_imbalance(0.1)
-#h.add_antihaldane(0.1)
 #h.add_zeeman(0.3)
 
 fv = operators.get_valley(h,projector=True) # valley function

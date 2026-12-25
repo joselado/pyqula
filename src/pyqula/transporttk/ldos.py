@@ -12,24 +12,32 @@ def ldos(ht,operator=None,write=None,nsuper=None,kpath=None,**kwargs):
     one after the other along the junction, see junction_positions. In 2D
     the junction runs along x, the direction a2 of the central
     Hamiltonians is turned to, and the interface is along their a1. The
-    LDOS is the average over the momenta kpath along the interface, so it
+    LDOS is the average over the momentum along the interface, adaptive by
+    default, with an error of 1e-2 relative to its largest value
+    (kaverage.k_average_array), or over the momenta of kpath, so it
     is periodic along a1, and the map shows nsuper cells in that direction
     (None: as many as cells in the junction).
 
     operator resolves the LDOS, and write=True writes LDOS.OUT."""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if ht.dimensionality==1:
-        nc,ls = cells_ldos(ht,operator=operator,**kwargs)
+        ls = cells_ldos(ht,operator=operator,**kwargs)[1]
         r = junction_positions(ht) # the cells of the junction
     elif ht.dimensionality==2: 
-        # periodic mesh, k=0 and k=1 are the same point
-        if kpath is None: kpath = np.linspace(0.,1.,200,endpoint=False)
-        from ..parallel import pcall
-        out = pcall(lambda k: cells_ldos(ht.generate([k,1.]),
-                        operator=operator,**kwargs),kpath) # one per k
-        nc = out[0][0] # number of cells
-        ls = sum(o[1] for o in out)/len(kpath) # average
-        if nsuper is None: nsuper = nc
+        if kpath is None: # adaptive
+            from .kaverage import k_average_array
+            from .builder import PreparedSlices
+            prepared = PreparedSlices(ht) # what the 1D junctions share
+            ls = k_average_array(
+                    lambda k: cells_ldos(ht.generate(k,prepared=prepared),
+                                    operator=operator,**kwargs),
+                    what="the LDOS")[1]
+        else:
+            from ..parallel import pcall
+            out = pcall(lambda k: cells_ldos(ht.generate([k,1.]),
+                        operator=operator,**kwargs)[1],kpath) # one per k
+            ls = sum(out)/len(kpath) # average
+        if nsuper is None: nsuper = number_of_cells(ht.generate(0.))
         r = junction_positions(ht,nsuper=nsuper)
         ls = np.tile(ls,nsuper) # now replicate the LDOS
     else:
@@ -40,11 +48,16 @@ def ldos(ht,operator=None,write=None,nsuper=None,kpath=None,**kwargs):
     return r[:,0],r[:,1],ls
 
 
+def number_of_cells(ht):
+    """The number of cells of the central region of the 1D junction ht; a
+    region that is not cut in cells is one block"""
+    return len(ht.central_intra) if ht.block_diagonal else 1
+
+
 def cells_ldos(ht,operator=None,**kwargs):
-    """The number of cells of the central region of the 1D junction ht, and
-    their LDOS on every site, cell by cell"""
-    # a region that is not cut in cells is one block
-    nc = len(ht.central_intra) if ht.block_diagonal else 1
+    """The LDOS of the central region of the 1D junction ht on every site,
+    cell by cell, without the operator and with it, as two rows"""
+    nc = number_of_cells(ht)
     if nc==0:
         raise ValueError("the junction LDOS is the one of the central region, "
                 "and this junction was built without it; give "
@@ -55,17 +68,18 @@ def cells_ldos(ht,operator=None,**kwargs):
     # every cell from one call: the lead selfenergies and the sweeps over
     # the cells are done once, not once per cell
     gs = fullgreen.get_full_green(ht,mode="central",ic=range(nc),**kwargs)
-    if op is not None:
-        if op.shape[0]!=gs[0].shape[0]:
-            raise NotImplementedError("the junction LDOS takes an operator "
-                    "in the cell of the lead, of dimension "
-                    +str(op.shape[0])+", and the central region is one "
-                    "block of dimension "+str(gs[0].shape[0]))
-        gs = [op@g for g in gs] # the operator times G
-    ds = [-np.diag(np.asarray(g)).imag/np.pi for g in gs]
     # the spin and electron-hole components of each site summed
-    ds = [spatial_dos(ht.Hr,d,check=False) for d in ds]
-    return nc,np.concatenate(ds)
+    def site_ldos(gs):
+        ds = [-np.diag(np.asarray(g)).imag/np.pi for g in gs]
+        return np.concatenate([spatial_dos(ht.Hr,d,check=False) for d in ds])
+    ls = site_ldos(gs)
+    if op is None: return np.array([ls,ls])
+    if op.shape[0]!=gs[0].shape[0]:
+        raise NotImplementedError("the junction LDOS takes an operator "
+                "in the cell of the lead, of dimension "
+                +str(op.shape[0])+", and the central region is one "
+                "block of dimension "+str(gs[0].shape[0]))
+    return np.array([ls,site_ldos([op@g for g in gs])])
 
 
 def junction_positions(ht,nsuper=1):

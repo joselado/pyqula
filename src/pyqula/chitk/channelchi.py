@@ -397,6 +397,35 @@ def spin_vertex_nk(h,nk,default):
     return loop_nk(h,nk,default)
 
 
+def require_loop_occupations(h,nk,T,tol=1e-6):
+    """Raise a ValueError when the occupations at the temperature T of a
+    kernel that is dressed with the spin vertex of h differ by more than tol
+    on the k-mesh from the ones the loop of h was converged with, at
+    h.temperature. As with another k-mesh (spin_vertex_nk), the interaction
+    then does not belong to the bubble, the Goldstone mode is not a zero of
+    the kernel and its other zeros are the modes of no state. A level at the
+    Fermi energy filled to one half has the same occupation at every T, and
+    one filled to another fraction only at the temperature of the loop. The
+    bond-only spinon saddle (h.site_spin_vertex), which breaks no symmetry,
+    takes any T"""
+    Th = getattr(h,"temperature",None) # absent on older pickles
+    if Th is None or getattr(h,"site_spin_vertex",False): return
+    from ..filling import eigenvalues
+    from .kernelchern import fermi_occupations
+    e = np.array(eigenvalues(h,nk=nk))
+    d = np.max(np.abs(fermi_occupations(e,Th) - fermi_occupations(e,T)))
+    if d<=tol: return
+    raise ValueError("the mean field of this Hamiltonian was converged at "
+        "h.temperature=%g, and the kernel takes the occupations at T=%g, "
+        "which differ from those of the loop by up to %.1e, so its modes "
+        "are not the ones of the mean field. Pass T=h.temperature, which "
+        "takes the occupations of the loop. If the thermal pairs then close "
+        "the gap of the continuum, as in an antiferromagnet at a high "
+        "temperature, converge the mean field at a lower temperature, or "
+        "use h.get_magnon_bands with method='pair', which takes the "
+        "occupations of the loop too"%(Th,T,d))
+
+
 def own_nk(h,nk,default):
     """The k-mesh of a response that no zero mode ties to the loop of h:
     nk if given, else the mesh of that loop, else default"""
@@ -603,12 +632,14 @@ def is_uniform(h,q):
     """True when a field of wavevector q is uniform on h: a 0D
     Hamiltonian, or q zero modulo a reciprocal lattice vector in the
     periodic directions. The components of q beyond the dimensionality do
-    nothing, so q=[0,0.3,0] is the uniform point of a chain"""
+    nothing, so q=[0,0.3,0] is the uniform point of a chain. The zero of a
+    scan carries the rounding of its steps, -1.1e-16 in the middle of
+    np.arange(-0.5,0.51,0.1), so q is compared to 1e-9"""
     from .chiAB import _q_vector
     dim = h.dimensionality
     if dim==0: return True
     qv = _q_vector(q)[0:dim]
-    return not np.any(qv - np.round(qv))
+    return bool(np.all(np.abs(qv - np.round(qv))<1e-9))
 
 
 def holds_number(h):

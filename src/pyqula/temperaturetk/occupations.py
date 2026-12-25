@@ -313,6 +313,7 @@ def loop_simplex(h,T=None,nk=None):
     if nk is None: nk = loop_nk
     if not _same_mesh(h,nk,loop_nk) or not _has_simplices(h,nk): return None
     from ..dmtk import simplexdm
+    from ..topologytk.green import scaled_energy
     T_loop = max(float(getattr(h,"temperature",0.) or 0.),0.)
     T = T_loop if T is None else max(float(T),0.)
     tol = CHECK_TOL
@@ -329,7 +330,7 @@ def loop_simplex(h,T=None,nk=None):
     if abs(count(0.,T_loop)-filling)>tol: return None
     if T==T_loop or not held: mu = 0.
     else: mu = simplexdm.fermi_from_energies(h.dimensionality,n,es,filling,
-            T=T)
+            T=T,scale=scaled_energy(h,1.))
     return nk,mu,count(mu,T)
 
 

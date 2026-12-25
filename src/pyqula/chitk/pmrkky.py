@@ -3,11 +3,14 @@ from __future__ import print_function
 import numpy as np
 from .. import algebra
 from ..check import require_hermitian
+from ..multicell import hopping_scale
 
 
-def explicit_rkky(h,ri=None,rj=None,nk=10,dj=1e-1):
+def explicit_rkky(h,ri=None,rj=None,nk=10,dj=None):
     """Compute the RKKY interaction explicitly by adding
-    local exchange fields on the sites of h at the positions ri and rj.
+    local exchange fields on the sites of h at the positions ri and rj, of
+    strength dj (None: 0.1 times the largest hopping of h, so that J scales
+    as the inverse of the energy unit of h).
 
     With E(s,s') the total energy per cell with the fields s*dj and s'*dj
     along z on the two sites, at the filling of h, the coupling is
@@ -39,6 +42,8 @@ def explicit_rkky(h,ri=None,rj=None,nk=10,dj=1e-1):
         if np.min(d2)>=1e-4: # the range of potentials.delta
             raise ValueError("explicit_rkky needs an impurity on a site of the "
                 "unit cell, and "+name+"="+str(np.array(r))+" is on none")
+    if dj is None: # follow the energy unit of the Hamiltonian
+        dj = 0.1*(hopping_scale(h) or 1.) # 0.1 without any matrix element
     h0 = h.copy() # copy Hamiltonian
     h0.turn_spinful() # spinfull Hamiltonian
     filling = h0.get_filling(nk=nk) # get the filling of the Hamiltonian

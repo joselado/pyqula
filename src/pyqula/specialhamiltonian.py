@@ -90,7 +90,9 @@ def flux2d(g,n=1,m=1):
 
 
 def valence_TMDC(g=None,soc=0.0,**kwargs):
-    """Return the Hamiltonian for the valence band of a TMDC"""
+    """Return the Hamiltonian for the valence band of a TMDC, with a hopping
+    of phase +-soc*pi, opposite for the two spins. The sign is fixed in space
+    (specialhopping.phase_C3), so it is the same for every cell g"""
     if g is None:
         g = geometry.triangular_lattice()
     ft = specialhopping.phase_C3(g,phi=soc,**kwargs)
@@ -101,6 +103,8 @@ def valence_TMDC(g=None,soc=0.0,**kwargs):
 
 def SOC_TMDC(g=None,soc=1.0,**kwargs):
     """Return the Ising SOC for a triangular lattice, with strength soc.
+    Its sign is fixed in space (specialhopping.phase_C3), so it is the same
+    for every cell g of the lattice.
 
     Unlike valence_TMDC above, soc is an amplitude here and not a phase:
     the Ising pattern is the phi=1/2 one, and what the parameter sets is
@@ -250,6 +254,11 @@ def TMDC_MX2(soc=0.0,cdw=0.0,g=None,tij=[1.0],
     first of them, and a 3x3 charge density wave of amplitude cdw. With
     normalize=True the largest hopping is one.
 
+    g is another cell of the triangular lattice, or the lattice turned by an
+    angle, and with cdw it needs the 3x3 period. The charge density wave
+    turns with the crystal, and the sign of the spin-orbit coupling is fixed
+    in space (specialhopping.phase_C3)
+
     The level of half filling is found on a k-mesh (see
     specialhamiltoniantk/fillingmesh.py), and it is off by less than 0.01 of
     the largest hopping in NbSe2, TaS2 and TaS2_SOC"""
@@ -269,8 +278,21 @@ def TMDC_MX2(soc=0.0,cdw=0.0,g=None,tij=[1.0],
         h = h + hsoc # add the two Hamiltonians
     if cdw!=0.0: # add the CDW
         g0 = geometry.triangular_lattice()  # triangular lattice
+        # turned to the first-neighbor bonds of the crystal
+        gb = h.geometry
+        cells = specialhopping.cells_within(gb,1.1)
+        dr = np.concatenate([gb.replicas(d=d) for d in cells]) - gb.r[0]
+        dr = dr[np.argmin(np.abs(np.linalg.norm(dr,axis=1)-1.))]
+        angle = np.degrees(np.arctan2(dr[1],dr[0]))
+        angle = (angle+30.)%60. - 30. # the lattice has a sixfold axis
+        g0 = g0.rotate(-angle) # rotate is clockwise
         g0 = g0.supercell(3) # create a supercell
         from . import potentials
+        b1 = geometry.get_reciprocal(g0.a1,g0.a2,g0.a3)[0]
+        if not potentials._cn_is_periodic(gb,6,b1):
+            raise ValueError("the charge density wave has a 3x3 period, and "
+                    "the cell of g does not; use a cell that has it, as "
+                    "g.get_supercell(3)")
         # the six wave vectors are the shortest reciprocal vectors of the
         # 3x3 cell, b1 of g0 rotated by multiples of 60 degrees. When this
         # was written cnpot took a modulus, 2/sqrt(3) times 2pi/|a1|, and
@@ -280,7 +302,18 @@ def TMDC_MX2(soc=0.0,cdw=0.0,g=None,tij=[1.0],
         f0 = potentials.commensurate_potential(g0,n=6,k=1.)
         f0 = f0.normalize()*cdw
         f0 = f0.set_average(0.)
-        rc = np.mean(h.geometry.get_closest_position([.1,.1,0.],n=3),axis=0)
+        # the wave is centered on the triangle of sites closest to (0.1,0.1),
+        # looked for in the whole crystal and not only in the cell of g: it
+        # has a corner at the closest site, and its center is at 1/sqrt(3)
+        # from it, at 30 degrees from the bonds
+        r0 = np.array([.1,.1,0.])
+        near = np.min(np.linalg.norm(gb.r-r0,axis=1)) # closest in the cell
+        cells = specialhopping.cells_within(gb,2.*near+.1)
+        rs = np.concatenate([gb.replicas(d=d) for d in cells])
+        rs = rs[np.argmin(np.linalg.norm(rs-r0,axis=1))] # closest site
+        phi = np.radians(angle + 30. + 60.*np.arange(6))
+        rc = rs + np.array([np.cos(phi),np.sin(phi),0.*phi]).T/np.sqrt(3.)
+        rc = rc[np.argmin(np.linalg.norm(rc-r0,axis=1))]
         rc = rc - np.array(drcdw) # add the shift
         f = lambda r: f0(r-rc)
         if write: h.geometry.write_profile(f)

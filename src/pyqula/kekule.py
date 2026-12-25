@@ -106,6 +106,15 @@ def retain(centers,d=3.0,start_index=0):
     return centers[_retain_mask(centers,d,start_index)]
 
 
+def _layer_index(cs):
+    """The layer of each center. A layer is a run of heights without a gap,
+    so it can be slightly tilted or corrugated"""
+    order = np.argsort(cs[:,2])
+    layer = np.zeros(len(cs),dtype=int)
+    layer[order] = np.cumsum(np.diff(cs[order,2],prepend=-np.inf)>layer_gap)
+    return layer
+
+
 _positions_cache = {} # cache of kekule_positions(r), keyed by a hash of r
 
 
@@ -123,12 +132,9 @@ def kekule_positions(r):
     if key in _positions_cache: return _positions_cache[key]
     cs = hexagon_centers(r,r) # return the centers
     cs = _fast_remove_duplicated(cs) # remove duplicated
-    # a layer is a run of heights without a gap, so it can be slightly tilted
-    # or corrugated. The centers keep their order inside of it, since the
-    # first one selects the registry
-    order = np.argsort(cs[:,2])
-    layer = np.zeros(len(cs),dtype=int) # index of the layer of each center
-    layer[order] = np.cumsum(np.diff(cs[order,2],prepend=-np.inf)>layer_gap)
+    # the centers keep their order inside of a layer, since the first one
+    # selects the registry
+    layer = _layer_index(cs)
     cso = [] # output list
     for il in np.unique(layer):
         csi = cs[layer==il] # this layer
@@ -137,6 +143,32 @@ def kekule_positions(r):
     out = np.array(cso) # return array
     _positions_cache[key] = out
     return out
+
+
+def periodic_kekule_positions(g,rcut=6.):
+    """The centers of kekule_positions for the geometry g, around every site
+    of its cell. They are looked for in every cell with a site closer than
+    rcut, since g.multireplicas(2) is a narrow strip for a sheared cell and
+    the flood fill of retain does not get out of its corner. The first
+    center of each layer is the one that g.multireplicas(2) gives, which
+    selects the registry"""
+    from scipy.spatial import cKDTree
+    from .specialhopping import cells_within
+    first = kekule_positions(g.multireplicas(2))
+    if g.dimensionality==0 or len(first)==0: return first
+    cells = set(cells_within(g,rcut))
+    cells |= set(tuple(int(x) for x in d) for d in g.neighbor_directions(2))
+    r = np.concatenate([g.replicas(d=d) for d in sorted(cells)])
+    cs = _fast_remove_duplicated(hexagon_centers(r))
+    layer = _layer_index(cs)
+    out = []
+    for il in np.unique(layer):
+        csi = cs[layer==il] # this layer
+        dist,j = cKDTree(csi).query(first,distance_upper_bound=1e-3)
+        found = np.flatnonzero(np.isfinite(dist)) # those in this layer
+        if len(found)==0: continue # a layer too far from the cell
+        out.append(retain(csi,d=3.0,start_index=j[found[0]]))
+    return np.concatenate(out)
 
 
 def _registry_tree(cs):
@@ -187,11 +219,12 @@ def kekule_center(r):
 
 
 
-def kekule_function(r,t=1.):
+def kekule_function(r,t=1.,centers=None):
     """
-    Returns a function that will compute Kekule hoppings
+    Returns a function that will compute Kekule hoppings, on the hexagons
+    with the given centers, by default those of kekule_positions(r)
     """
-    cs = kekule_positions(r) # get the centers with all the positions
+    cs = kekule_positions(r) if centers is None else centers
     regtree = _registry_tree(cs)
     ## Define a function to only have hoppings in the hexagon
     ## t can be a number, a function of the bond midpoint t(rmid), or a
@@ -269,9 +302,9 @@ def chiral_kekule(g,t1=0.0,t2=0.0,hermitian=True,registry=None):
     input is a geometry. registry (optional) is an explicit array of
     retained hexagon centers to paint the (t1,t2) amplitudes onto; if
     not given, the
-    single default registry (kekule_positions(g)) is used, matching the
+    single default registry (periodic_kekule_positions(g)) is used, matching the
     historical behavior of this function."""
-    if registry is None: registry = kekule_positions(g.multireplicas(2))
+    if registry is None: registry = periodic_kekule_positions(g)
     regtree = _registry_tree(registry)
     dr0 = g.r[0] - g.r[1] # one NN vector
     dz = np.exp(1j*2.*np.pi/3.) # second vector

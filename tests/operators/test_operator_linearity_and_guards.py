@@ -48,3 +48,20 @@ def test_bulk_and_edge_of_a_ribbon():
     e = h.get_operator("edge").get_matrix().toarray()
     assert np.allclose(b + e, np.identity(h.intra.shape[0]))
     assert 0 < np.trace(e).real < h.intra.shape[0]
+
+
+def test_the_edge_is_the_outer_tenth_of_the_width():
+    """In a kagome ribbon one side has more sites than the other, so the
+    mean of the heights is not the middle of the width. A square ribbon has
+    a mirror, also with 21 and 31 rows, where a row sits exactly at a tenth"""
+    def edge(g):
+        h = g.get_hamiltonian(has_spin=False)
+        d = (g.y - np.min(g.y))/np.ptp(g.y)
+        return d, h.get_operator("edge").get_matrix().diagonal().real
+    for n in (5, 10):
+        d, e = edge(geometry.kagome_ribbon(n))
+        assert np.allclose(e, (d < 0.1) | (d > 0.9))
+    for n in (21, 31):
+        d, e = edge(geometry.square_ribbon(n))
+        e = e[np.argsort(d)]
+        assert np.allclose(e, e[::-1])

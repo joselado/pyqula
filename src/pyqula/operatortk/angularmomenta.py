@@ -1,7 +1,9 @@
 from ..operators import Operator
 
 def get_angular_momenta(H,**kwargs):
-    """Return the angular momenta operator"""
+    """Return the orbital magnetic moment -dH/dB, with B the out-of-plane
+    field of h.add_peierls(), in flux quanta per unit area. The minus sign
+    makes its value on a state the slope -dE/dB of its energy"""
     op1 = H.copy()
     op2 = H.copy()
     dB = 1e-4 # infinitesimal
@@ -14,7 +16,7 @@ def get_angular_momenta(H,**kwargs):
           "h.add_peierls(), which is not periodic on the lattice of this "
           "Hamiltonian; it is defined on a finite system and on a ribbon "
           "along x") from e
-    op = (op2-op1)*(1./dB)
+    op = (op2-op1)*(1./(2.*dB)) # H(-dB)-H(dB) is a step of 2 dB
     op = Operator(op)
     return op # return operator
 

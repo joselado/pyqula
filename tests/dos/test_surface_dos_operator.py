@@ -59,3 +59,20 @@ def test_surface_dos_refuses_a_momentum_dependent_operator():
     with pytest.raises(NotImplementedError):
         dos.surface_dos(h, energies=np.linspace(-.2, .2, 3),
                         operator="valley")
+
+
+def test_the_surface_dos_of_helical_edge_modes():
+    """In the gap of the Kane-Mele model each edge has two modes of opposite
+    spin and velocity, so the surface DOS is nearly flat in energy and its
+    sz part cancels between the two momenta. The reference is the surface
+    Green's function of get_gf, integrated over the edge momentum by another
+    adaptive rule"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_kane_mele(0.1)
+    es = np.array([0., 0.03])
+    kw = dict(energies=es, delta=0.01)
+    ref = np.array([-np.trace(h.get_gf(energy=e, delta=0.01,
+                                       gtype="surface")).imag for e in es])
+    assert np.allclose(dos.surface_dos(h, **kw)[1], ref, rtol=1e-2)
+    sz = dos.surface_dos(h, operator="sz", **kw)[1]
+    assert np.max(np.abs(sz)) < 1e-2*np.min(ref)

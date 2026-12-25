@@ -429,9 +429,14 @@ go from $i$ to $j$. In the honeycomb lattice $\nu_{ij}=\pm\sqrt3/2$, the
 sign given by the direction of the turn. When two sites have several common
 neighbors, $\nu_{ij}$ is the average over these paths: on the honeycomb and
 kagome lattices there is one path, and on the triangular and square
-lattices the two paths cancel, so the term is zero there. It breaks time-reversal symmetry
-and opens a gap of $9t$ at both Dirac points, and the result is a Chern
-insulator with $C=\pm1$ (see
+lattices the two paths cancel, so the term is zero there. The sum runs
+over every pair of sites with a common first neighbor. On the kagome lattice
+two corners of a triangle share the third one, so the first-neighbor bonds
+also take an imaginary part, of size $t\sqrt3/2$.
+
+The term breaks time-reversal symmetry. On the honeycomb lattice it opens a
+gap of $9t$ at both Dirac points, and the result is a Chern insulator
+with $C=\pm1$ (see
 [Topological invariants](topological-invariants.md)).
 
 Arguments
@@ -461,8 +466,11 @@ sign for the two spins,
 
 $$H_{KM} = i t\sum_{\langle\langle ij\rangle\rangle}\nu_{ij}\, c^\dagger_i \sigma_z c_j .$$
 
-It keeps time-reversal symmetry, and the honeycomb lattice becomes a quantum
-spin Hall insulator, with gap $9t$ and $Z_2=1$. A spinless Hamiltonian is
+The sum runs over the same pairs of sites as in `h.add_haldane()`, so on the
+kagome lattice it includes the first neighbors.
+
+The coupling keeps time-reversal symmetry, and the honeycomb lattice
+becomes a quantum spin Hall insulator, with gap $9t$ and $Z_2=1$. A spinless Hamiltonian is
 made spinful first.
 
 Arguments
@@ -506,6 +514,14 @@ Add an out-of-plane magnetic field as a Peierls phase on every hopping,
 $t_{ij}\to t_{ij}e^{i\phi_{ij}}$ (see
 [Building a Hamiltonian](hamiltonian.md)). The two names are the same
 method.
+
+Add the field after the hopping terms, since the phase goes on the hoppings
+that are already in the Hamiltonian. After the field, `h.add_rashba()`,
+`h.add_kane_mele()`, `h.add_haldane()`, `h.add_kekule()`,
+`h.add_valley_exchange()` and their variants raise `ValueError`, because
+their hoppings would have no phase and the flux would be wrong. Onsite
+energies and exchange fields can be added before or after, and a hopping term
+of amplitude zero is accepted too.
 
 Arguments
 
@@ -557,6 +573,7 @@ The gauge is periodic for any pair of lattice vectors, so every plaquette
 has the same flux, also at the boundary of the cell (see
 [Building a Hamiltonian](hamiltonian.md)). The field points in the same
 direction as with `h.add_peierls(nphi/A)`, with $A$ the area of the cell.
+As for `h.add_peierls()`, add it after the hopping terms.
 
 Arguments
 
@@ -572,6 +589,7 @@ same way as with `h.add_peierls()`.
 Add an in-plane magnetic field, as a Peierls phase that depends on the
 out-of-plane coordinate. It matters for a multilayer, where an in-plane
 field gives a flux between the layers.
+As for `h.add_peierls()`, add it after the hopping terms.
 
 Optional arguments
 
@@ -858,12 +876,13 @@ Optional arguments
   many separations. It needs a host that is the same for the two spins, and a
   magnetic host or one with spin-orbit coupling raises `NotImplementedError`
 - for `mode="pm"`: `ri`, `rj` the positions of the two impurities
-  (required), each on a site of the unit cell of `h`, `nk=10`, `dj=1e-1` the
-  strength of the local exchange fields. Take a supercell for two sites
-  further apart than the unit cell
+  (required), each on a site of the unit cell of `h`, `nk=10`, `dj=None` the
+  strength of the local exchange fields, 0.1 of the largest hopping by default.
+  Take a supercell for two sites further apart than the unit cell
 - for `mode="LR"`: `ii=0` the site in the cell at the lattice vector
-  `R=[0,0,0]`, `jj=0` the site in the cell at the origin, `nk=100`, `T=0.05`
-  the temperature of the electrons. The coupling decays beyond about
+  `R=[0,0,0]`, `jj=0` the site in the cell at the origin, `nk=100`, `T=None`
+  the temperature of the electrons, by default $0.05\,t$ with $t$ the largest
+  hopping. The coupling decays beyond about
   $v_F/(\pi T)$, and the sum over the mesh converges when `nk` is a few times $v_F/T$
 
 `rkky.rkky_map(h,n=...)` computes it for many separations. On a bipartite
@@ -1586,13 +1605,14 @@ Optional arguments:
   with the T-matrix, and `"born"` the same impurity to first order
 - nsuper=2: number of Brillouin zones of the wavevectors per direction,
   centered at zero (for Cartesian ones, the window in units of
-  $2\pi/|\mathbf a_1|$)
+  $2\pi/a$)
 - operator=None: weight of the spectral function in `"pm"`. For a
   superconductor the default is the electron part, and `"unfold"` also takes
   only the electron part. Any other operator is used as it is given, so multiply it with
   `h.get_operator("electron")` to leave out the holes
 - reciprocal=True: Cartesian wavevectors for `"pm"` and `"response"`, in units
-  of $2\pi/|\mathbf a_1|$; with `False`, and always for `"tmatrix"` and
+  of $2\pi/a$ with $a$ the length of the shorter lattice vector; with
+  `False`, and always for `"tmatrix"` and
   `"born"`, they are in units of the reciprocal lattice vectors
 - impurity=None: the impurity of `"tmatrix"` and `"born"`, a number (onsite
   potential on the first site of the cell), one onsite potential per site,
@@ -1630,8 +1650,10 @@ Each pair of spin-up and spin-down bands contributes its squared splitting
 $(\epsilon_{n\uparrow}-\epsilon_{n\downarrow})^2$, broadened by a
 Lorentzian at the mean energy of the pair, so the integral over energy is
 the squared splitting summed over bands and averaged over the Brillouin
-zone. It is the quantity that shows an altermagnet, spin-split bands without
-net magnetization. Returns `(energies,values)`. See
+zone. The bands are paired in order of energy in the cell given, as in
+`h.get_average_spin_splitting()`, so use the primitive magnetic cell. It is
+the quantity that shows an altermagnet, spin-split bands without net
+magnetization. Returns `(energies,values)`. See
 [Altermagnets](altermagnets.md).
 
 Optional arguments:
@@ -1645,8 +1667,12 @@ Optional arguments:
 
 ## h.get_average_spin_splitting()
 Return one number: the spin splitting of a typical band, averaged over the
-bands and over the Brillouin zone. It does not depend on the size of the
-unit cell used to describe the crystal.
+bands and over the Brillouin zone. At each k-point the spin-up and the
+spin-down bands are paired in order of energy, in the unit cell given. A
+splitting that is the same for every state, as the one of a uniform Zeeman
+field, gives the same number in every cell. For an altermagnet use the
+primitive magnetic cell: in a supercell the folded bands are paired with
+others that are closer in energy, so the number can only be equal or lower.
 
 Optional arguments:
 
@@ -2032,7 +2058,8 @@ Optional arguments:
 
 - nk=100: k-points per direction (the map has `nk*nk` points, and
   `berry.reshape(nk,nk)` has `kx` along the first index)
-- reciprocal=True: `kx,ky` in Cartesian coordinates, to plot a hexagonal
+- reciprocal=True: `kx,ky` in Cartesian coordinates, in units of $2\pi/a$
+  with $a$ the length of the shorter lattice vector, to plot a hexagonal
   Brillouin zone without distortion. The map covers a rectangle centered at
   $\Gamma$ made of whole zones: one zone for a square lattice, a square of
   side $|\mathbf b_1|$; two zones for a hexagonal lattice, of sides
@@ -2217,7 +2244,8 @@ Optional arguments
 - current = "x": direction of the current
 - channel = "spin": "spin", "charge", "up" or "dn"
 - nk = 100: k-points per direction
-- T = None: temperature of the occupations, $0.05\,t$ by default
+- T = None: temperature of the occupations, $0.05\,t$ by default, with $t$ the largest
+  hopping
 - fermi = 0.0: chemical potential
 - tau = 1.0: relaxation time $\tau$; at $\omega=0$ the $l$-th order scales
   as $\tau^l$
@@ -2469,7 +2497,8 @@ Optional arguments:
 - channel="charge": `"charge"`, or `"spin"`, `"up"`, `"dn"` for a Hamiltonian
   that conserves spin (second order only)
 - nk=100: k-points per direction
-- T=None: temperature, $0.05\,t$ by default; a given value must be positive
+- T=None: temperature, $0.05\,t$ by default, with $t$ the largest hopping; a given
+  value must be positive
 - components=None: one component such as `"xyy"` (or `"xxyy"` at third
   order), a list of them, or every component along the Cartesian axes of the
   lattice vectors: $x$ and $y$ for a layer in the $xy$ plane, $y$ for a chain
@@ -2963,6 +2992,9 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
   a function `tff(ra,rb)`; the spinons hop with $Zt^{ff}$.
   `fermi` holds the chemical potential (zero by default), and `electrons`
   the number of electrons per unit cell, conduction and f together.
+  To restart from a result `h2`, call it on `h` with
+  `mf=(h2.rotor,h2.constraint_lambda)`; the call on `h2` raises an error,
+  since `h2` already holds the chemical potential and the multipliers.
   Returns the self-consistent Hamiltonian (it raises an error if the loop
   does not converge), with these attributes:
   - `h2.rotor`: $X=\langle e^{-i\theta}\rangle$ of every f orbital

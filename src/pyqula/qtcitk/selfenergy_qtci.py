@@ -160,7 +160,10 @@ class SelfenergyQTCI:
     delta=delta,pristine=True,numba=True)`); `delta` is the broadening
     used there, which sets the number of quantics bits via
     bits_from_delta. Call the resulting object like a function,
-    `sqtci(e)`, to get the interpolated matrix at energy e."""
+    `sqtci(e)`, to get the interpolated matrix at energy e. The tensor trains
+    hold the matrix on the quantics grid to `tolerance`, and between two grid
+    points it is linear, with an error of second order in the grid step, which
+    each unit of `margin` halves."""
 
     def __init__(self, get_selfenergy, dim, emin, emax, delta,
                  margin=4, tolerance=1e-6, **kwargs):
@@ -225,9 +228,19 @@ class SelfenergyQTCI:
                 self.entries[(i, j)] = tensortrain(tci)
 
     def __call__(self, e):
-        """Return the interpolated self-energy matrix at energy e."""
-        grididx = self.qgrid.origcoord_to_grididx([e])
-        quantics = self.qgrid.grididx_to_quantics(grididx)
+        """Return the interpolated self-energy matrix at energy e, linear
+        between the two grid points around it."""
+        i0 = self.qgrid.origcoord_to_grididx([e])[0] # the nearest one
+        e0 = self.qgrid.grididx_to_origcoord([i0])[0]
+        i1 = i0 + (1 if e > e0 else -1) # the one on the other side of e
+        if e == e0 or not 0 <= i1 < 2**self.bits: return self._on_grid(i0)
+        e1 = self.qgrid.grididx_to_origcoord([i1])[0]
+        w = (e-e0)/(e1-e0)
+        return (1.-w)*self._on_grid(i0) + w*self._on_grid(i1)
+
+    def _on_grid(self, grididx):
+        """The interpolated matrix at a point of the quantics grid."""
+        quantics = self.qgrid.grididx_to_quantics([grididx])
         out = np.zeros((self.dim, self.dim), dtype=np.complex128)
         for (i, j), tt in self.entries.items():
             if tt is not None: out[i, j] = tt.evaluate(quantics)

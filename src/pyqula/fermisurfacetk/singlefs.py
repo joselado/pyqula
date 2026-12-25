@@ -9,6 +9,7 @@ import numpy as np
 from .. import algebra
 from .. import parallel
 from ..operatortk import degenerate
+from ..topologytk.green import scaled_energy
 
 
 @keywords.renamed_keywords(info='verbose')
@@ -162,10 +163,12 @@ def _batch_weight_function(h,energies,delta,operator=None,mode="eigen",
                 "IPR, needs the eigenstates of a Hermitian H(k) in the Fermi "
                 "surface, and this Hamiltonian is non-Hermitian")
         mode = "eigen" # the Green's function needs a linear operator
+    scale = scaled_energy(h,1.) # of the degenerate levels
     if mode=="eigen": # batched diagonalization, no interprocess dispatch
         hk_gen = h.get_hk_gen() # gets the function to generate h(k)
         n = h.intra.shape[0] # dimension of H(k)
-        return lambda ks: _eigen_batched(hk_gen,n,ks,energies,delta,operator)
+        return lambda ks: _eigen_batched(hk_gen,n,ks,energies,delta,operator,
+                scale)
     f = _weight_function(h,energies,delta,operator=operator,mode=mode,
             num_waves=num_waves)
     def weights(ks):
@@ -184,7 +187,7 @@ def _lorentzian(es,energies,delta):
     return delta/((energies-es[...,None])**2+delta**2)
 
 
-def _eigen_batched(hk_gen,n,ks,energies,delta,operator):
+def _eigen_batched(hk_gen,n,ks,energies,delta,operator,scale):
     """mode="eigen": diagonalize the n x n matrices H(k) in batches of
     kpoints with the numba kernel, and weight every state with the operator,
     all the states of a kpoint at once when the operator allows it (see
@@ -206,7 +209,7 @@ def _eigen_batched(hk_gen,n,ks,energies,delta,operator):
                 v = vs[ib]
                 if not operator.linear: # see _weight_function
                     v = degenerate.resolve([operator],es[ib],v,
-                            k=kbatch[ib])
+                            k=kbatch[ib],scale=scale)
                 ws[ib] = operator.expectation_columns(v,k=kbatch[ib])
         kdos[i0:i0+len(kbatch)] = np.einsum("bn,bne->be",ws,
                 _lorentzian(es,energies,delta))
@@ -224,6 +227,7 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
     if mode=="det" and operator is not None:
         raise NotImplementedError("the determinant mode of the Fermi "
                 "surface does not support an operator")
+    scale = scaled_energy(h,1.) # of the degenerate levels
     def weight_of_states(es,vs,k):
         """Weight of the states es, vs (columns) at every energy"""
         if operator is None: ws = np.ones(len(es))
@@ -231,7 +235,7 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
             if not operator.linear: # a sum over a level of a linear
                 # operator is a trace, the same in any basis; the IPR
                 # needs the maximally localized one
-                vs = degenerate.resolve([operator],es,vs,k=k)
+                vs = degenerate.resolve([operator],es,vs,k=k,scale=scale)
             ws = operator.expectation_columns(vs,k=k)
         return ws@_lorentzian(np.array(es),energies,delta)
     if mode=="eigen": # full diagonalization

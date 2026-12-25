@@ -484,3 +484,20 @@ def test_superconductor_response_needs_the_sum_of_its_loop():
         hn.setup_nambu_spinor()
         hn.add_swave(0.1)
         assert abs(hn.get_densitychi_RPA(**kw)[1][0][0,0]) > 1e2*nn
+
+
+def test_the_middle_of_a_scan_in_q_is_the_uniform_point():
+    """The middle of np.arange(-0.5,0.51,0.1) is -1.1e-16 and not zero, and
+    the field is uniform there. A loop at fixed filling holds the number of
+    electrons, so its charge does not respond and its spin responds as at
+    q=0"""
+    h = geometry.chain().get_hamiltonian()
+    h = h.get_mean_field_hamiltonian(U=4.,filling=0.2,mf="ferro",nk=40,
+                                     T=0.1,tol=1e-9)
+    q = np.arange(-0.5,0.51,0.1)[5]
+    assert 0.<abs(q)<1e-12
+    w = np.array([0.])
+    n = h.get_densitychi_RPA(q=[q,0.,0.],energies=w)[1]
+    assert np.max(np.abs(n))<1e-8
+    s,s0 = [h.get_spinchi_full(q=[x,0.,0.],energies=w)[1] for x in (q,0.)]
+    assert np.max(np.abs(s-s0))<1e-8<0.1<np.max(np.abs(s0))

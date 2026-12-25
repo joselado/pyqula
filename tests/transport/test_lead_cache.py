@@ -1,5 +1,5 @@
-"""The surface Green's functions of the leads are kept between calls
-(transporttk.selfenergy.surface_green), keyed on the content of the lead
+"""The selfenergies of the leads are kept between calls
+(transporttk.selfenergy.lead_selfenergy), keyed on the content of the lead
 matrices. A loop over realizations of the central region then reuses them.
 
 The oracle is the calculation with the cache off: the cache must give the

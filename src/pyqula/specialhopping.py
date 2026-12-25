@@ -59,7 +59,8 @@ def twisted_matrix(cutoff=None,ti=0.3,lambi=8.0,mint=1e-5,
         t=1.0,lamb=12.0,dl=3.0,lambz=10.0):
   """Function capable of returning the hopping matrix
   for twisted bilayer graphene, zero beyond the distance cutoff, by default
-  interlayer_range(dl)"""
+  interlayer_range(dl). A hopping is kept when its decay factor, in units of
+  t for the in-plane part or of ti for the interlayer one, is above mint"""
   if cutoff is None: cutoff = interlayer_range(dl)
   if True:
       if callable(ti): # workaround for callable interlayer hopping
@@ -118,7 +119,13 @@ def phase_C3_matrix(*args,**kwargs):
 
 def phase_C3(g,phi=0.5,t=1.0,d=1.0):
     """Create a function that computes hoppings that alternate
-    between +phi and -phi every 60 degrees"""
+    between +phi and -phi every 60 degrees.
+
+    The three directions r1-r2 with +phi are, of the two sets of three, the
+    one closest to -x modulo 120 degrees, so the sign is fixed in space and
+    does not depend on the unit cell or on the order of the sites. In a
+    crystal turned with g.rotate() it changes when the angle goes through
+    30 degrees"""
     if len(g.r)==1:
       g = g.get_supercell(2) # create a supercell
     ds = g.get_connections()
@@ -127,6 +134,8 @@ def phase_C3(g,phi=0.5,t=1.0,d=1.0):
     dr = g.r[i] - g.r[j] # distance between sites
     z = dr[0] + 1j*dr[1] # comple vector
     z0 = np.exp(1j*np.pi*2./3.) # rotation
+    # the angle of z in units of 60 degrees is odd for the set around -x
+    if int(np.round(np.angle(z)/(np.pi/3.)+1e-6))%2==0: z = -z
     zs = [z,z*z0,z*z0**2] # the three vectors
     def fun(r1,r2):
         """Function to compute hoppings"""
@@ -607,15 +616,15 @@ def twisted_matrix_python(cutoff=10,**kwargs):
   """Function returning the hopping of a twisted matrix"""
   def tij(rs1,rs2): # function to return
       nr = len(rs1) # length
-      nmax = nr*int(10*cutoff**2) # maximum number of hoppings
-      data = np.zeros(nmax,dtype=np.complex128) # data
-      ii = np.zeros(nmax,dtype=int) # index
-      jj = np.zeros(nmax,dtype=int) # index
-      ii,jj,data,nk = twisted_matrix_jit(np.array(rs1),np.array(rs2),
+      nmax = nr*int(10*cutoff**2) # estimate of the number of hoppings
+      while True:
+          data = np.zeros(nmax,dtype=np.complex128) # data
+          ii = np.zeros(nmax,dtype=int) # index
+          jj = np.zeros(nmax,dtype=int) # index
+          ii,jj,data,nk = twisted_matrix_jit(np.array(rs1),np.array(rs2),
                          ii,jj,data,cutoff=cutoff,**kwargs) # call function
-      if nk>nmax: # sanity check
-          raise MemoryError("more hoppings were found than the preallocated "
-                  "arrays hold, increase the estimate in tij")
+          if nk<=nmax: break # all of them fit in the arrays
+          nmax = nk # the number that was found
       ii = ii[0:nk] # only nonzero
       jj = jj[0:nk] # only nonzero
       data = data[0:nk] # only nonzero
@@ -650,8 +659,9 @@ def twisted_matrix_jit(rs1,rs2,ii,jj,data,cutoff=5.0,ti=0.3,lambi=8.0,
       if (r-1.0)<-0.1:
           raise ValueError("two sites are closer than the first-neighbor "
                   "distance this hopping is normalized to")
-      out = -t*(dx*dx + dy*dy)/rr*np.exp(-lamb*(r-1.0))*np.exp(-lambz*dz*dz)
-      out += -ti*(dz*dz)/rr*np.exp(-lambi*(r-dl))
+      fp = (dx*dx + dy*dy)/rr*np.exp(-lamb*(r-1.0))*np.exp(-lambz*dz*dz)
+      fz = (dz*dz)/rr*np.exp(-lambi*(r-dl))
+      out = -t*fp - ti*fz
       #### fix for magnetic field
 #      cphi = np.cos(phi*np.pi)
 #      sphi = np.sin(phi*np.pi)
@@ -660,10 +670,13 @@ def twisted_matrix_jit(rs1,rs2,ii,jj,data,cutoff=5.0,ti=0.3,lambi=8.0,
 #      p = 2*r[2]*(dr[0]*sphi - dr[1]*cphi)
 #      out *= np.exp(1j*b*p)
       #####
-      if np.abs(out)>mint:
-        ii[ik] = i1 # store
-        jj[ik] = i2 # store
-        data[ik] = out # store
+      # each part relative to its own amplitude, so that the result is
+      # linear in t and ti
+      if (t!=0. and fp>mint) or (ti!=0. and fz>mint):
+        if ik<len(data): # the counter goes on when the arrays are full
+          ii[ik] = i1 # store
+          jj[ik] = i2 # store
+          data[ik] = out # store
         ik += 1 # increase counter
   return ii,jj,data,ik
 

@@ -241,7 +241,7 @@ def _square_root(m,power):
     return (U*w**power)@np.conjugate(U.T)
 
 
-def normalize_levels(g,ratomic,channels,evals,ks):
+def normalize_levels(g,ratomic,channels,evals,ks,scale=1.):
     """The matrices that normalize the states in real space, as a list of
     (indices of the states of a level,C): the states sum_b C_ab Psi_b have a
     density whose integral over one unit cell, with the measure of
@@ -258,11 +258,12 @@ def normalize_levels(g,ratomic,channels,evals,ks):
     the same in any basis of it, and two k-points of a cell that a supercell
     folds to one energy stay as they are in the cell.
 
-    Two energies closer than operatortk.degenerate.level_tolerance are one
+    Two energies closer than operatortk.degenerate.level_tolerance, with
+    scale the energy scale of the Hamiltonian, are one
     level. A level split by more than that is normalized state by state,
     also when the splitting is far below the broadening of the map"""
     from ..operatortk import degenerate
-    tol = degenerate.level_tolerance(evals)
+    tol = degenerate.level_tolerance(evals,scale)
     levels = [b.start+np.array(l) for b in kpoint_blocks(ks)
               for l in degenerate.split(evals[b],tol)]
     out = []

@@ -126,7 +126,8 @@ h = NbSe2(soc=0.9) # multi-orbital spin-orbit-coupled Hamiltonian
 ![Fermi surface of the triangular lattice, and the spin-resolved Fermi surface of the NbSe2 model.](img/spectral_fermi.png#only-light)
 ![Fermi surface of the triangular lattice, and the spin-resolved Fermi surface of the NbSe2 model.](img/spectral_fermi-dark.png#only-dark)
 
-The momenta are Cartesian, in units of $2\pi/a$. On the left, the Fermi
+The momenta are Cartesian, in units of $2\pi/a$, with $a$ the length of the
+shorter lattice vector. On the left, the Fermi
 surface of the triangular lattice at zero energy is a circle of radius
 $0.38$ around $\Gamma$, repeated around the neighboring reciprocal lattice
 points. For the figure we take `nk=150` instead of `nk=50`: with `nk=50`
@@ -251,7 +252,9 @@ crystal has two opposite edges, and they can be different.
 lattice vector, and `dos.surface_dos` the edge where it starts. With
 `reverse=True`, `dos.surface_dos` takes the same edge as
 `h.get_surface_kdos()`. `dos.surface_dos` also takes an `operator=`, for example to get the
-spin-resolved surface density of states of a magnet. An operator that
+spin-resolved surface density of states of a magnet. By default the average
+over $k$ is adaptive, and `klist=` gives your own list of k-points `[k,0,0]`
+instead. This list must be fine enough to resolve `delta`. An operator that
 depends on momentum, such as `"valley"`, is not accepted, because the
 Green's function has already been summed over $k$. The same decimation of a
 semi-infinite lead is used in [Quantum transport](transport.md).

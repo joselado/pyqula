@@ -268,3 +268,36 @@ def test_a_spiral_needs_couplings_that_keep_their_form():
     ss.theta[:], ss.phi = 1., 0.3 + np.pi*(ss.geometry.r[:, 0]
             - ss.geometry.r[0, 0])
     assert abs(sm.energy() - ss.energy()/2.) < 1e-5
+
+
+def test_a_collinear_guess_does_not_end_at_a_maximum():
+    """Collinear spins along the field have no torque on them. In a field
+    h=8 along z the square antiferromagnet has its minimum at the canted
+    state, E/N=-4-h^2/32=-6, also from the Neel state along z. The Neel
+    state of an easy axis is a minimum, and is returned as given"""
+    g = geometry.square_lattice().get_supercell(2)
+    d = np.sum(np.round(g.r - g.r[0]), axis=1)
+    theta = np.pi*(d % 2) # Neel state along z
+    phi = np.zeros(4)
+    sm = classicalspin.SpinModel(g)
+    sm.add_heisenberg(Jij=[1.0])
+    sm.add_field([0., 0., 8.])
+    sm.minimize_energy(theta0=theta, phi0=phi, verbose=False)
+    assert abs(sm.energy()/4 + 6.) < 1e-6
+    sm = classicalspin.SpinModel(g)
+    sm.add_heisenberg(Jij=[1.0], Jm=[0.5, 0.5, 1.])
+    sm.add_field([0., 0., 2.])
+    sm.minimize_energy(theta0=theta, phi0=phi, verbose=False)
+    assert np.max(np.abs(sm.magnetization[:, 2] - np.cos(theta))) < 1e-8
+
+
+def test_a_field_per_site_enters_the_energy_once():
+    """Free spins in a field b_i each have the energy sum_i b_i.S_i"""
+    g = geometry.chain().get_supercell(4)
+    rng = np.random.default_rng(0)
+    b = rng.random((4, 3))
+    sm = classicalspin.SpinModel(g)
+    sm.add_field(b)
+    sm.theta, sm.phi = np.pi*rng.random(4), 2*np.pi*rng.random(4)
+    m = np.array(sm.get_magnetization()).T
+    assert abs(sm.energy() - np.sum(m*b)) < 1e-10

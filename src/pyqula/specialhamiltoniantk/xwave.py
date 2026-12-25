@@ -29,8 +29,7 @@
 # to a constant). The d-, f-, g- and i-wave models respond from order 1, 2, 3
 # and 5 onwards.
 #
-# Why not just put a cos(n theta) factor on the nearest-neighbour bonds (the
-# thing specialhamiltoniantk/altermagnets.py's dead `n` argument gestures at):
+# Why not just put a cos(n theta) factor on the nearest-neighbour bonds:
 # on a triangular or honeycomb lattice the six nearest-neighbour directions all
 # sit at cos(6 theta) = 1, so an l=6 form factor built that way degenerates into
 # a uniform spin-dependent bandwidth -- a ferromagnet, not an i-wave

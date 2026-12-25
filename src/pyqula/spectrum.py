@@ -11,6 +11,7 @@ from scipy.sparse import csr_matrix
 import os
 from .operators import operator2list
 from . import operators
+from .check import require_hermitian
 from . import parallel
 from . import kpm
 from . import timing
@@ -58,6 +59,7 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=2: # continue if two dimensional
       raise ValueError("selected_bands2d is only for 2d Hamiltonians")
+  require_hermitian(h,"selected_bands2d")
   hk_gen = h.get_hk_gen() # gets the function to generate h(k)
   (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
   kxs = np.linspace(-nsuper,nsuper,n1)+k0[0]  # generate kx
@@ -69,6 +71,8 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
   # used to reach op.braket and raise AttributeError
   operator = [h.get_operator(o) for o in operator2list(operator)]
   from .operatortk import degenerate
+  from .topologytk.green import scaled_energy
+  scale = scaled_energy(h,1.) # of the degenerate levels
   rows = [[] for i in nindex] # kx, ky, energy and operators, per band
   xys = [(x,y) for x in kxs for y in kys] # all kpoint pairs
   ks = np.array([np.array(R)@np.array([x,y,0.]) for (x,y) in xys]) # change of basis
@@ -81,7 +85,7 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
       else: evals,waves = _states_by_side(hk_gen(ks[ik]),nindex)
       # a degenerate level in the basis the operators fix, as get_bands
       # does, so that the values do not depend on the basis of eigh
-      waves = degenerate.resolve(operator,evals,waves,k=ks[ik])
+      waves = degenerate.resolve(operator,evals,waves,k=ks[ik],scale=scale)
       waves = waves.transpose() # transpose
       epos,wfpos = [],[] # positive
       eneg,wfneg = [],[] # negative
@@ -137,6 +141,7 @@ def ev2d(h,nk=50,nsuper=1,reciprocal=False,
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=2: # continue if two dimensional
       raise ValueError("ev2d is only for 2d Hamiltonians")
+  require_hermitian(h,"ev2d")
   # this sums an operator over EVERY occupied state, which a partial
   # (eigsh) diagonalization cannot provide -- the sparse branch that used
   # to sit in the loop below asked for a fixed number of states around

@@ -66,3 +66,16 @@ def test_conductance_is_continuous_at_the_band_centre(theta, energy):
     g1 = _didv(ht, energy*(1. - 1e-6))
     assert abs(g0 - g1) < 1e-3
     assert g0 > 1.5 # both channels conduct
+
+
+@pytest.mark.parametrize("t", [2000., 5000., 1e4])
+def test_both_channels_conduct_in_any_unit_of_energy(t):
+    """A clean chain with a hopping t and an exchange field J of any
+    direction has two open channels at E=J, so its conductance is 2, also
+    with t in meV, where the Green's function is of order 1/t"""
+    for J in ([.3, 0., .4], [.2, .1, .35], [.3, .3, .3], [.1, .25, .2]):
+        h = geometry.chain().get_hamiltonian(tij=[t])
+        h.add_exchange([x*t for x in J])
+        ht = heterostructures.build(h, h)
+        for s in (1., -1.):
+            assert abs(_didv(ht, s*t*np.linalg.norm(J)) - 2.) < 1e-3

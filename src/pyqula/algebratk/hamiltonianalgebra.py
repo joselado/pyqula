@@ -36,6 +36,9 @@ def add(h1,h2):
         # small loss is not lost in a large Hamiltonian
         size = max(_antihermitian(h.get_multihopping()) for h in (h1,h2))
         h3.non_hermitian = _non_hermitian(h3.get_multihopping(),size,(h1,h2))
+    h3.has_orbital_field = h1.has_orbital_field or h2.has_orbital_field
+    # a term of the matrices, so it adds with them
+    h3.loop_shift = _loop_shift(h1) + _loop_shift(h2)
     h3.V = _add_interactions(h1.V,h2.V)
     c1,c2 = _channels(h1),_channels(h2)
     if h1.Vchannels is None and h2.Vchannels is None: h3.Vchannels = None
@@ -69,6 +72,11 @@ def _matrix_error(h):
     return getattr(h,"matrix_error",None)
 
 
+def _loop_shift(h):
+    """h.loop_shift, which an older pickle does not have"""
+    return getattr(h,"loop_shift",0.)
+
+
 def _add_interactions(v1,v2):
     """The sum of two interactions as h.V and the entries of h.Vchannels
     keep them, None when there is none"""
@@ -98,7 +106,11 @@ def _scale_state(h,a):
         h.temperature = abs(a)*(h.temperature or 0.)
         error = _matrix_error(h)
         if error is not None: h.matrix_error = abs(a)*error
-    if isnumber(a) and np.imag(a)==0. and np.real(a)>0.:
+    # the shift of the loops scales with the matrices, and the product with a
+    # matrix or a complex number has none
+    real = isnumber(a) and np.imag(a)==0.
+    h.loop_shift = np.real(a)*_loop_shift(h) if real else 0.
+    if real and np.real(a)>0.:
         a = np.real(a)
         map_interaction(h,lambda v: {d:a*m for (d,m) in v.items()})
     else:

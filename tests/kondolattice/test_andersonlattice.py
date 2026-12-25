@@ -2,6 +2,7 @@
 (scftk/andersonlattice.py, kondotk/rotorspectrum.py), on the chain with
 one f orbital per site."""
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula.andersonlattice import AndersonLatticeHamiltonian
@@ -235,3 +236,20 @@ def test_residues_of_the_hubbard_poles():
     assert abs(np.sum(r.real) - 2*(1 - Z)) < 1e-8
     assert abs(np.sum(r.real*expit(-p.real/h2.temperature)) - (1 - Z)*nf) \
             < 1e-8
+
+
+def test_the_loop_on_a_converged_atomic_state_is_refused():
+    """In the atomic state the conduction electrons are the free chain at the
+    chemical potential mu. The loop on that converged state would add mu, ef
+    and the multiplier a second time, the chain at 2 mu, so it is refused,
+    and the restart from the lattice stays at the state."""
+    mu, nk, kw = -0.6, 20, dict(U=3.0, V=0.3, T=0.05, tol=1e-8)
+    h2 = chain().get_mean_field_hamiltonian(fermi=mu, nk=nk, mf=(0., 0.), **kw)
+    e = 2*np.cos(2*np.pi*np.arange(nk)/nk)
+    n = 2*np.mean(1/(1 + np.exp((e - mu)/kw["T"])))
+    assert abs(h2.conduction_electrons - n) < 1e-6
+    with pytest.raises(ValueError, match="converged"):
+        h2.get_mean_field_hamiltonian(fermi=mu, nk=nk, mf=(0., 0.), **kw)
+    h3 = chain().get_mean_field_hamiltonian(fermi=mu, nk=nk,
+            mf=(h2.rotor, h2.constraint_lambda), **kw)
+    assert abs(h3.electrons - h2.electrons) < 1e-6

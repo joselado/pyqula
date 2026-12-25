@@ -141,8 +141,9 @@ The main keywords are:
 - `filling`: the filling, kept fixed at every iteration (see the filling
   section of [Building a Hamiltonian](hamiltonian.md)).
 - `mf`: the initial guess. A name such as `"random"`, `"ferro"`,
-  `"antiferro"` or `"swave"`, or a Hamiltonian whose mean-field terms are used
-  as the starting point.
+  `"antiferro"` or `"swave"`, or a full Hamiltonian. The loop then starts
+  from what this Hamiltonian adds to `h`, for example an exchange field added
+  to a copy of `h`. A converged Hamiltonian restarts the loop from its state.
 - `nk`: the number of k-points per direction used to compute the expectation
   values. A metal needs more k-points than an insulator.
 - `tol`, `mix`: the convergence tolerance, per site, and the mixing.

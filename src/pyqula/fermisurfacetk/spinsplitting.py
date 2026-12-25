@@ -6,11 +6,13 @@ def average_spin_splitting(h,nk=20,tol=algebra.error):
     """Compute the average spin splitting in the BZ.
 
     The average runs over bands as well as over kpoints, so the result is
-    the splitting of a typical band and does not depend on how big a cell
-    the same crystal is described in. Summing over bands instead -- which
-    is what this did -- makes it grow with the number of bands: a uniform
-    Zeeman field splitting every band by 0.6 gave 1.2 on the primitive
-    honeycomb cell and 4.8 / 10.8 on its 2x / 3x supercells."""
+    the splitting of a typical band. The bands of the two spins are paired
+    by index at each k, in the cell given. A uniform splitting, the one of a
+    Zeeman field, gives the same number in every cell. An altermagnet does
+    not: in a supercell the folded bands of different primitive momenta are
+    paired in order of energy, the pairing of two sets with the smallest
+    mean distance, so the number is a lower bound of the one of the
+    primitive magnetic cell, which is the cell to give."""
     check_collinear(h,tol=tol) # refuse rather than return a wrong number
     hup = h.copy() ; hup.remove_spin(channel="up") 
     hdn = h.copy() ; hdn.remove_spin(channel="dn") 
@@ -40,8 +42,12 @@ def spin_splitting_density(h,nk=20,energies=None,delta=1e-2,tol=algebra.error):
     the Brillouin zone. Its integral over energy is therefore the squared
     splitting summed over bands and averaged over k. calculate_dos returns
     pi times a sum of unit-area Lorentzians, so it is divided by pi here, as
-    every density of states in the package is; this one used to keep the
-    factor."""
+    every density of states in the package is.
+
+    The pairs are made by band index in the cell given, as in
+    average_spin_splitting, so give the primitive magnetic cell: for an
+    altermagnet in a supercell the integral divided by the number of bands
+    is a lower bound of the one of the primitive cell."""
     if energies is None: energies = np.linspace(-3.0,3.0,400)
     check_collinear(h,tol=tol) # refuse rather than return a wrong number
     hup = h.copy() ; hup.remove_spin(channel="up")

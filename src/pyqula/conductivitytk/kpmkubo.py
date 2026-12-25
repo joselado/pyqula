@@ -1609,10 +1609,10 @@ def sum_rule_weight(h,nk=1,T=None,fermi=0.,npol=200,ntries=10,
     """Diamagnetic weight W_ab = Tr[f(H) d2H/dK_a dK_b]/V of the f-sum rule,
     int Re sigma_aa(w) dw = pi W_aa over the whole real axis, from a single
     Chebyshev expansion of the Fermi function with the Jackson kernel.
-    T=None is temperaturetk.defaults.FERMI_SURFACE_T (0.05), the default of
+    T=None is 0.05 times the largest hopping, the default of
     conductivity.sum_rule_weight, the same quantity on the band route.
     Returns a real 3x3 array"""
-    T = fermi_surface_temperature(T)
+    T = fermi_surface_temperature(T,h)
     parallel.set_num_threads()
     st = _Setup(h,nk=nk,npol=npol,scale=scale,volume=volume)
     M = st.M

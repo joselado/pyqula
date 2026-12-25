@@ -162,3 +162,21 @@ def test_source_kernel_matches_the_reference_kernel():
                    mode="trace")
     _kernels_agree(h3,delta=1e-3,T=2e-2,q=[0.11,0.23,0.05],energies=ws,nk=6,
                    mode="trace")
+
+
+def test_the_response_scales_with_the_unit_of_energy():
+    """In a unit of energy u the response is the one of u=1 divided by u,
+    also in joules, in both kernels, at zero and at finite temperature"""
+    h = _honeycomb(has_spin=True)
+    h.add_exchange([0.1,0.2,0.3])
+    for kernel in simplexchi._kernels:
+        for T in (0.,0.05):
+            out = []
+            for u in (1.,1.6e-19):
+                ps = [np.diag(x) for x in np.identity(4)]
+                c = simplexchi.chi_triangle(u*h,q=[0.1,0.2,0.],nk=6,
+                        energies=u*np.array([0.,1.]),pAs=ps,pBs=ps,
+                        delta=0.1*u,T=T*u,kernel=kernel)[1]
+                out.append(u*c)
+            assert np.max(np.abs(out[0])) > 1e-2
+            assert np.max(np.abs(out[0]-out[1])) < 1e-8*np.max(np.abs(out[0]))
