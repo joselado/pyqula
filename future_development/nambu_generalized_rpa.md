@@ -369,7 +369,8 @@ threshold on the state, and the strict one never gives a wrong number.
 
 - `get_spinchi_full`, and through it the local response, `get_iets_ldos` and
   `get_qdos_iets`: the spin block of the four channels, with the recorded interaction.
-- `get_spinchi_ladder`: not touched. For a collinear state the transverse block does not
+- `get_spinchi_ladder`: not touched for a state that conserves $S_z$. Since 25 December 2026 it is the
+  contraction of `get_spinchi_full` when $S_z$ is not conserved (`bug_audit_18.md`). For a collinear state the transverse block does not
   couple to the charge, and $S^+S^-$ of the ladder equals
   $\chi_{xx}+\chi_{yy}-i(\chi_{xy}-\chi_{yx})$ of the four channels to $10^{-16}$.
 - `get_densitychi_RPA` and `get_plasmon_bands`: one function, `densitychi._onsite_route`,
@@ -641,7 +642,8 @@ the two spins pays nothing.
   alone and not 16. The spin needs $(n,S_z)$ and $(S_x,S_y)$ apart, 8/9 of the cost of the old
   spin kernel. `chitk.localspinchi` has the test of a conserved $S_z$ and the axis already.
 - The vertex of a normal state with an onsite part of the exchange channels.
-- `get_spinchi_ladder` on a non-collinear state keeps the vertex of the spin alone. There
+- Built on 25 December 2026 (`bug_audit_18.md`): `get_spinchi_ladder` on a non-collinear state is $S^+S^-$ of
+  `get_spinchi_full`. What follows is how it was before. It kept the vertex of the spin alone. There
   the transverse response mixes with the charge, and the spin block of `get_spinchi_full` is
   the right one: on a doped ferromagnet with a Rashba coupling the ladder gives -0.3195 at
   $\omega=0$ where $S^+S^-$ of `get_spinchi_full` is -0.3831. On a collinear ferromagnet the
@@ -781,8 +783,8 @@ object, which is no Hamiltonian and has no record; it is read with a default of 
   two-site chain at $q=0$ both kernels have 13 zeros, the sharp ones identical; for a 0D
   state with a level at the Fermi energy at low temperature the kernel at a fixed chemical
   potential keeps the term in $1/T$ that the dressed response no longer has);
-  `get_spinchi_ladder` on the site basis (no coupling to $N$ in a collinear state, see "Not
-  built" for a non-collinear one); the
+  `get_spinchi_ladder` on the site basis (no coupling to $N$ in a collinear state, and
+  `get_spinchi_full` itself for a non-collinear one since 25 December 2026); the
   spinon saddle; a normal state with an onsite part of the exchange channels, which keeps the
   vertex of the spin alone and has no charge channel to project; `responsewinding`,
   `kernelchern`, the Kondo and the Anderson lattice.
@@ -881,7 +883,8 @@ the snippets of the guide and the notebooks (their calls at $q=0$ are on loops a
   with a level at the Fermi energy at low temperature this kernel keeps the term in $1/T$
   that the dressed response of a loop at fixed filling no longer has. The zeros of the two
   kernels were compared on the doped ferromagnetic chain only, and on no such island.
-- `get_spinchi_ladder` is in two ensembles (code review of the build, measured again here).
+- `get_spinchi_ladder` was in two ensembles (code review of the build, measured again here), until 25 December
+  2026, when a non-collinear state got $S^+S^-$ of `get_spinchi_full` on both routes.
   On the pair route it goes through the projected pair bubble and equals $S^+S^-$ of
   `get_spinchi_full` exactly: on the Rashba cluster with $U$ and $V_1$ of the test it moved by
   0.331 of 1.64. On the site route it is not projected: on the same cluster with $U$ only it

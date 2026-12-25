@@ -139,10 +139,10 @@ Removed, since nothing called them: six functions of `multilayers.py`, `sculpt.c
 - The sum of a geometry that has no sublattice attribute and one that has it raises an `AttributeError`.
 - `skeleton.image2island` cannot run and has no caller.
 - States very close to a transition are refused by the rule of the gap, although their invariant would be right.
-- `topology.z2_invariant` gives -1 for a trivial Kane-Mele state with a small gap at K (spin-orbit 2e-3, staggered mass 1.5e-2), up to
-  `nk=900`.
-- `KondoLatticeHamiltonian.get_mean_field_hamiltonian()` called on a state that is already converged gives an energy of -2.752 where
-  the loop from the host gives -1.024, with no message.
+- Closed in `bug_audit_18.md`: `topology.z2_invariant` gave -1 for a trivial Kane-Mele state with a small gap at K (spin-orbit 2e-3,
+  staggered mass 1.5e-2), up to `nk=900`.
+- Closed in `bug_audit_18.md`, where the call is refused: `KondoLatticeHamiltonian.get_mean_field_hamiltonian()` called on a state that is
+  already converged gave an energy of -2.752 where the loop from the host gives -1.024, with no message.
 - `h.has_time_reversal_symmetry()` takes its tolerance from the largest element of H, so with a huge onsite energy a small term that breaks the
   symmetry can pass.
 - A commensurate wave that is not along the lattice vector on `triangular_ribbon` was not settled.

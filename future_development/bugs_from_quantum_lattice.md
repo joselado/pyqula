@@ -86,7 +86,8 @@ zero DOS.
 
 Fixed on 6 December 2026, by the choice of the maintainer to refuse it: `get_bulk` raises a
 `ValueError` when no site is in the bulk. The message names the coordinate across the
-system, the window fac/2 around its mean, and how many distinct values the sites take. So
+system, the window fac/2 around the middle of the width (its mean until 25 December 2026), and how
+many distinct values the sites take. So
 the bilayer and the ribbon two rows wide are refused, with 2 distinct values, and the KPM
 DOS on "bulk" meets this refusal before item 3. A ribbon three rows wide keeps its middle
 row, as before. The surface operator did not change: on two rows or two layers it is every

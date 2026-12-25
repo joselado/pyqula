@@ -189,8 +189,9 @@ Left unbuilt:
 ## The primitive-cell mesh
 
 With `reciprocal=True` a Fermi-surface mesh point is mapped through
-`get_k2K`, which normalizes each lattice vector separately, so it is a
-Cartesian momentum in units of $2\pi/|\vec A|$ only when
+`get_k2K`. Since 25 December 2026 (`bug_audit_18.md`) it has one unit for all axes, $2\pi$ over the
+shorter of the first two lattice vectors. Before, it normalized each lattice vector
+separately, so the point was a Cartesian momentum in units of $2\pi/|\vec A|$ only when
 $|\vec A_1|=|\vec A_2|$; the extended-zone unfolded map of a cell like
 $M=[[2,1],[0,1]]$ was sheared, and the QPI unfolding worked for
 $n\times n$ cells only. `unfolding.get_primal_mesh_map` draws the mesh in the
