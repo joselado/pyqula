@@ -2327,7 +2327,7 @@ $\sigma_{xy}$ is the Hall conductivity. See
 Optional arguments:
 
 - energies=None: the frequencies $\omega$
-- nk=20: k-points per direction
+- nk=None: k-points per direction, by default 100 in 1D, 34 in 2D and 28 in 3D
 - T=None: temperature (by default equal to `delta`)
 - delta=0.1: broadening $\eta$
 - intraband=True, interband=True: include each of the two parts
@@ -2622,14 +2622,18 @@ nm$^2$/V in 2D. Arguments `length_unit`, `energy_unit` and those of
 
 ## h.get_drude_weight()
 Return the Drude weight tensor, the weight of the intraband
-$\delta(\omega)$ peak of $\mathrm{Re}\,\sigma(\omega)$. Arguments `nk=20`,
-`T=None` ($0.05\,t$), `degeneracy_tol=1e-6`. Returns a real `(3,3)` array.
+$\delta(\omega)$ peak of $\mathrm{Re}\,\sigma(\omega)$. It is the sum-rule
+weight minus the interband weight. Arguments `nk=None` (200 k-points per
+direction in 1D, 40 in 2D and 3D), `T=None` ($0.05\,t$),
+`degeneracy_tol=1e-6`. A small pocket, or two bands that almost touch at the
+Fermi energy, need a larger `nk`.
+Returns a real symmetric `(3,3)` array.
 
 ## h.get_sum_rule_weight()
 Return the diamagnetic weight $W$ of the optical f-sum rule,
 $\int \mathrm{Re}\,\sigma_{aa}(\omega)\,d\omega = \pi W_{aa}$. Arguments
-`nk=20`, `T=None` ($0.05\,t$, as the Drude weight). Returns a real symmetric
-`(3,3)` array.
+`nk=None` and `T=None`, with the defaults of the Drude weight. Returns a
+real symmetric `(3,3)` array.
 
 ## h.get_entanglement_entropy()
 Return the entanglement entropy of a region $A$ of the ground state,

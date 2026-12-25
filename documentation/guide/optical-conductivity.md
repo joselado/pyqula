@@ -69,7 +69,12 @@ $$\int_{-\infty}^{\infty} \mathrm{Re}\,\sigma_{aa}(\omega)\,d\omega = \pi W_{aa}
 where $W_{ab}$ is the diamagnetic weight, the occupied average of
 $\partial^2 H/\partial k_a\partial k_b$, available as
 `h.get_sum_rule_weight()`. The weight is shared between the Drude peak and the
-interband absorption.
+interband absorption, so $D_{ab}$ is what remains of $W_{ab}$ after
+subtracting the interband weight. `h.get_drude_weight()` computes it in this
+way. This is a sum over the occupied states, so it converges with fewer
+k-points than the sum over the Fermi surface above. In a metal with a single
+band $D_{ab}=W_{ab}$. In an insulator only the thermal carriers contribute, and
+$D_{ab}=0$ at $T=0$.
 
 ## A Chern insulator
 
@@ -122,8 +127,10 @@ which are the separate k-points of the mesh. At `nk=200` they are gone, and
 The keywords are
 
 - `energies`: the frequencies $\hbar\omega$.
-- `nk`: number of k-points per direction. A small `delta` needs a large `nk`,
-  otherwise the absorption shows the discrete k-mesh.
+- `nk`: number of k-points per direction, by default 100 in 1D, 34 in 2D and 28
+  in 3D. A small `delta` needs a large `nk`, otherwise the absorption shows
+  the discrete k-mesh. The Drude peak of a metal converges the slowest: in 2D
+  its height can be off by 20% at the default, and by 2% at `nk=60`.
 - `T`: temperature of the Fermi function, equal to `delta` by default, see
   [The temperature of a response](#the-temperature-of-a-response).
 - `delta`: the broadening $\eta$.
@@ -193,10 +200,13 @@ the energies. Without the RPA, `RPA=False`, the response uses $T=\delta$.
 
 The Fermi-surface quantities have no broadening to follow, so they share one
 value. A mesh resolves them when its energy spacing is below $T$: for a lower
-temperature, increase `nk` with it. The Fermi-sea quantities have an exact
-limit at $T=0$, the step. Apart from the dressed spin responses, and the
-dressed charge response of a superconductor, the response routines do not
-read the temperature of a mean-field calculation.
+temperature, increase `nk` with it. The Drude weight and the sum-rule weight
+are sums over the occupied states, so a metal has the right weight also at a
+lower $T$ on the same mesh. They need a larger `nk` for a small pocket, and
+when two bands come very close at the Fermi energy. The Fermi-sea quantities have an exact limit at $T=0$, the
+step. Apart from the dressed spin responses, and the dressed charge response
+of a superconductor, the response routines do not read the temperature of a
+mean-field calculation.
 For a converged `h2`, `h2.get_magnetization()` is at the temperature of the self-consistent loop,
 while `h2.get_optical_conductivity()` is at `T=delta`, unless you pass `T`.
 

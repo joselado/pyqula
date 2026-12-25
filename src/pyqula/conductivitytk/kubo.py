@@ -23,10 +23,30 @@ from ..kpointstk.kmesh import mesh_valleys, nk_per_direction
 _kbatch = 64 # k-points whose Bloch matrices are held in memory at once by
              # the batched loops below (same convention as ldos.py and
              # densitymatrix.py). It bounds the Bloch matrices and the
-             # eigenvectors; what the k-sums of the grid conductivity and
-             # the Drude weight hold is bounded by their slabs, _slab_size
+             # eigenvectors; what the k-sums of the grid conductivity
+             # hold is bounded by their slabs, _slab_size
 _slab_bytes = 2e8 # bytes of velocities and occupation weights held at once
                   # by the k-sums, see _mesh_sum
+
+
+# k-points per direction at nk=None, for each dimensionality. The errors are
+# the largest over several fillings of one-band and multiband lattices
+_default_nk_weights = {1:200,2:40,3:40} # Drude and sum-rule weights
+_default_nk_conductivity = {1:100,2:34,3:28} # optical conductivity. At
+             # T = delta = 0.1 its Drude peak is off by up to 1e-5, 20% and
+             # 7% of the largest conductivity in 1D, 2D and 3D
+
+
+def _resolve_nk(h,nk,defaults):
+    """nk, or if it is None the entry of defaults for the dimensionality of
+    h. A dimensionality with no entry is refused later by _cell_factors"""
+    if nk is None: return defaults.get(h.dimensionality,1)
+    return nk
+
+
+def conductivity_nk(h,nk=None):
+    """The k-points per direction optical_conductivity uses for nk"""
+    return _resolve_nk(h,nk,_default_nk_conductivity)
 
 
 def _setup(h):
@@ -332,7 +352,7 @@ def _hk(hkgen,k):
     return np.asarray(algebra.todense(hkgen(k)))
 
 
-def insulator_edge(h,nk):
+def insulator_edge(h,nk,es=None):
     """The distance from the Fermi level to the closest band edge, if the
     same number of bands is filled at every k-point (an insulator), and zero
     otherwise (a metal or a semimetal).
@@ -346,7 +366,8 @@ def insulator_edge(h,nk):
     def bands(k): return np.linalg.eigvalsh(_hk(hkgen,k))
     dim = h.dimensionality
     ks = np.array(_kmesh(h,nk))[:,0:dim]
-    es = np.array([bands(k) for k in ks]) # one row per k-point
+    if es is None: # the bands on the mesh, one row per k-point
+        es = np.array([bands(k) for k in ks])
     filled = np.sum(es<0.,axis=1) # filled bands at each k-point
     n = filled[0]
     if np.any(filled!=n): return 0.
@@ -384,7 +405,7 @@ def _bands_and_velocities(h,ks,setup=None):
     different basis inside a degenerate multiplet, so the individual
     matrix elements vs differ by O(1) between the two. Every consumer
     below is built to be invariant under exactly that freedom (see
-    _response_weights and drude_weight), and the invariance is checked
+    _response_weights and _weight_sums), and the invariance is checked
     directly in tests/conductivity/test_kubo_batched_paths.py -- the
     physical output is what must agree, never vs itself.
 
@@ -700,11 +721,12 @@ def get_integration_names():
     return list(_integrations)
 
 
-def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
+def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
         intraband=True,interband=True,component=None,degeneracy_tol=1e-6,
         integration="grid",tolerance=1e-6,ewindow=None,nv=None,nc=None):
     """Kubo-Greenwood optical conductivity tensor, see
     conductivity.optical_conductivity for the documentation."""
+    nk = conductivity_nk(h,nk)
     window,integration,energies,T = _arguments(energies,T,delta,
             integration,ewindow,nv,nc)
     sigma = _integrations[integration](h,energies,nk,T,delta,intraband,
@@ -730,7 +752,7 @@ def _arguments(energies,T,delta,integration,ewindow,nv,nc):
     return window,integration,energies,T
 
 
-def optical_conductivity_parts(h,energies=None,nk=20,T=None,delta=0.1,
+def optical_conductivity_parts(h,energies=None,nk=None,T=None,delta=0.1,
         degeneracy_tol=1e-6,integration="grid",tolerance=1e-6,ewindow=None,
         nv=None,nc=None):
     """The interband and the intraband parts of optical_conductivity,
@@ -738,6 +760,7 @@ def optical_conductivity_parts(h,energies=None,nk=20,T=None,delta=0.1,
     (len(energies),3,3), with the same keywords. With integration="grid"
     both come from one diagonalization of the mesh; the other integrations
     compute the two parts one after the other"""
+    nk = conductivity_nk(h,nk)
     window,integration,energies,T = _arguments(energies,T,delta,
             integration,ewindow,nv,nc)
     channels = [(False,True),(True,False)] # interband, intraband
@@ -758,46 +781,81 @@ def _index(c):
     return d[c]
 
 
-def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
+def drude_weight(h,nk=None,T=None,degeneracy_tol=1e-6):
     """Drude (intraband) weight tensor, see conductivity.drude_weight"""
     T = fermi_surface_temperature(T,h) # the default follows the hopping
-    ks = _kmesh(h,nk)
-    # D_ab = (1/V) sum_k sum_{nm in a degenerate block} (-df/dE) v^a_nm v^b_mn
-    # The trace over each degenerate block makes this real and basis
-    # independent within the block (it is Tr[P v_a P v_b P], with P the
-    # projector onto the block); the imaginary residue is numerical noise.
-    def term(es,vs,scale): # the k-points of one slab
-        ratio,dE = _response_weights(es,T,degeneracy_tol*scale,
-                intraband=True,interband=False)
-        return np.einsum("knm,kanm,kbmn->ab",ratio,vs,vs,optimize=True)
-    D,cellvol = _mesh_sum(h,ks,None,degeneracy_tol,term)
-    return D.real/(len(ks)*cellvol)
+    nk = _resolve_nk(h,nk,_default_nk_weights)
+    W,I,F,es = _weight_sums(h,nk,T,True,degeneracy_tol)
+    # with a gap at the Fermi level the Fermi-surface sum F only has the
+    # thermal carriers, and it does not need the mesh to resolve the gap. The
+    # folded bands of a metal can touch at the Fermi level, with no gap
+    if insulator_edge(h,nk,es=es)>1e-6*_setup(h)[6]: return F
+    return W - I
 
 
-def sum_rule_weight(h,nk=20,T=None):
+def sum_rule_weight(h,nk=None,T=None):
     """Diamagnetic (inverse effective mass) weight tensor, see
     conductivity.sum_rule_weight"""
-    T = fermi_surface_temperature(T,h) # as drude_weight, to compare with it
+    return _weight_sums(h,nk,T,False)[0]
+
+
+def _weight_sums(h,nk,T,interband,degeneracy_tol=1e-6):
+    """The diamagnetic weight W and the interband weight I of the f-sum rule,
+
+      W_ab = (1/V) sum_k sum_n f_n <n|d2H/dK_a dK_b|n>
+      I_ab = (1/V) sum_k sum_{n,m} (f_n - f_m)/(E_m - E_n) v^a_nm v^b_mn
+
+    from one diagonalization of the k-mesh. The sum of I runs over the pairs
+    that are not degenerate, |E_m - E_n| above degeneracy_tol times the
+    energy scale of h. With interband=False I is not computed, and left at zero.
+
+    W - I is the Drude weight. With F'(E) = f(E), at each k-point
+
+      d2/dK_a dK_b Tr F(H) = sum_n f_n <n|d2H/dK_a dK_b|n>
+             - sum_{n,m} (f_n - f_m)/(E_m - E_n) v^a_nm v^b_mn ,
+
+    where a degenerate pair, n = m included, enters with the limit -df/dE of
+    the quotient. Tr F(H) is periodic in K, so the integral of the left-hand
+    side over the Brillouin zone is zero, and what W - I leaves is the sum
+    over the degenerate pairs, the Drude weight."""
+    T = fermi_surface_temperature(T,h) # the default follows the hopping
+    nk = _resolve_nk(h,nk,_default_nk_weights)
     hm,orders,hkgen,jac,dr,cellvol,scale = _setup(h)
     tms,dirs = _hopping_arrays(hm) # hoppings, stacked once for the mesh
     ks = _kmesh(h,nk)
     W = np.zeros((3,3),dtype=np.float64)
-    # same batched sweep as _bands_and_velocities; W is a plain k-sum, so
+    I = np.zeros((3,3),dtype=np.float64)
+    F = np.zeros((3,3),dtype=np.float64)
+    es = [] # the bands
+    # same batched sweep as _bands_and_velocities; both are plain k-sums, so
     # each batch's contribution is simply accumulated
     for i0 in range(0,len(ks),_kbatch): # loop over batches of k-points
         kb = ks[i0:i0+_kbatch]
         hks = hk_matrix_batch(hkgen,kb) # H(k) for the batch, densified
         eb,wb = parallel_diagonalization(hks) # batched numba eigh
         f = _fermi(eb,T)
+        es.append(eb)
         wc = np.conjugate(wb)
         ph = _bloch_phases(dirs,kb) # Bloch phases of the batch
         d2 = _second_derivatives_batch(orders,jac,dr,hks,tms,dirs,ph)
+        rho = np.conjugate((wb*f[:,None,:])@wc.transpose(0,2,1)) # transpose of rho
         for a in range(3):
             for b in range(a,3):
-                # diagonal expectation values <n|d2H/dK_a dK_b|n>
-                di = np.real(np.einsum("kin,kij,kjn->kn",wc,d2[a][b],wb,
-                        optimize=True))
-                W[a,b] += np.sum(f*di)
+                # sum_n f_n <n|d2H/dK_a dK_b|n>, the trace with rho
+                W[a,b] += np.sum(d2[a][b]*rho).real
+        if not interband: continue
+        dhs = [_derivative_batch(tms,dirs,ph,o) for o in orders]
+        v = _velocities_batch(orders,jac,dr,hks,dhs)
+        bras = wc.transpose(0,2,1)[:,None] # <n|, for the three directions
+        v = bras@v@wb[:,None] # <n|v_a|m>
+        ratio = _response_weights(eb,T,degeneracy_tol*scale,
+                intraband=False)[0]
+        # real and symmetric, since the weights of (n,m) and (m,n) are equal
+        I += np.einsum("knm,kanm,kbmn->ab",ratio,v,v,optimize=True).real
+        ratio = _response_weights(eb,T,degeneracy_tol*scale,
+                interband=False)[0]
+        F += np.einsum("knm,kanm,kbmn->ab",ratio,v,v,optimize=True).real
     for a in range(3): # mirror the upper triangle, W is symmetric
         for b in range(a+1,3): W[b,a] = W[a,b]
-    return W/(len(ks)*cellvol)
+    norm = len(ks)*cellvol
+    return W/norm,I/norm,F/norm,np.concatenate(es)

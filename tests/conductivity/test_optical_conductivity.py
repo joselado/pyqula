@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from pyqula import geometry
+from pyqula import strain
 from pyqula import conductivity
 from pyqula import topology
 
@@ -45,11 +46,8 @@ def test_chain_weights_match_the_analytic_value():
     of a normalized rather than a true lattice vector, would show up here
     immediately.
 
-    Both are evaluated at T=0.05, which is a compromise: D is a Fermi
-    surface integral of -df/dE, so the temperature has to stay well above
-    the k-mesh level spacing (2|v|*2pi/nk = 0.06 here at nk=200) for the
-    mesh to resolve it, while the analytic value is the T -> 0 one, from
-    which finite T pulls it away by a Sommerfeld correction of order
+    Both are evaluated at T=0.05, and the analytic value is the T -> 0 one,
+    from which finite T pulls them away by a Sommerfeld correction of order
     T^2."""
     h = _chain()
     W = conductivity.sum_rule_weight(h, nk=200, T=0.05)
@@ -145,3 +143,59 @@ def test_unsupported_hamiltonians_raise():
     hsc.add_swave(0.2)
     with pytest.raises(NotImplementedError):
         conductivity.optical_conductivity(hsc, energies=[1.], nk=4)
+
+
+def test_drude_weight_does_not_depend_on_the_cell():
+    """At the default mesh and temperature the Drude weight of a doped chain
+    is the same with one and with two sites per cell, and it is the whole
+    sum-rule weight. The analytic value at T=0 is
+    (2/pi) sqrt(1-(mu/2)^2), and the Sommerfeld correction at the default
+    T=0.05 is of order T^2"""
+    mu = 0.37
+    Ds = []
+    for g in [geometry.chain(), geometry.chain().get_supercell(2)]:
+        h = g.get_hamiltonian(has_spin=False)
+        h.add_onsite(mu)
+        Ds.append(h.get_drude_weight()[0,0])
+        assert np.isclose(h.get_sum_rule_weight()[0,0], Ds[-1], rtol=1e-3)
+    assert np.isclose(Ds[0], Ds[1], rtol=1e-3)
+    assert np.isclose(Ds[0], 2./np.pi*np.sqrt(1.-(mu/2.)**2), rtol=5e-3)
+
+
+@pytest.mark.parametrize("gap,exact", [(0., 2./np.pi), (0.2, 0.)])
+def test_drude_weight_of_a_half_filled_chain_with_two_sites(gap, exact):
+    """At low temperature, and on a mesh coarser than the gap, a staggered
+    potential makes the chain an insulator with no Drude weight. Without it
+    the two bands touch at the Fermi level, and the chain is a metal"""
+    g = geometry.chain().get_supercell(2)
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_onsite(lambda r: gap/2. if r[0]<np.mean(g.r[:,0]) else -gap/2.)
+    assert abs(h.get_drude_weight(nk=20, T=0.002)[0,0] - exact) < 5e-3
+
+
+def test_drude_weight_is_the_fermi_surface_sum():
+    """The Drude weight comes from the sum rule, W minus the interband
+    weight. On a mesh that resolves the temperature it has to be the average
+    of -df/dE v^a v^b over the Fermi surface, which sigma^intra(0) = D/delta
+    sums directly. A Kane-Mele crystal without C3 has degenerate bands,
+    spin-orbit coupling, a nonorthogonal cell and a finite D_xy"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_kane_mele(0.05)
+    strain.uniaxial_strain(h, d=[1.,1.,0.], s=0.4)
+    h.add_onsite(1.)
+    kw = dict(nk=60, T=0.2)
+    D = h.get_drude_weight(**kw)
+    s = h.get_optical_conductivity(energies=[0.], delta=0.1,
+            interband=False, **kw)[1][0].real
+    assert abs(D[0,1]) > 1e-2 # the off-diagonal part is really tested
+    assert np.max(np.abs(D-s*0.1)) < 1e-6*np.max(np.abs(D))
+
+
+def test_drude_peak_of_a_chain_at_the_defaults():
+    """The zero-frequency conductivity of a one-band metal is W/delta, with
+    W the sum-rule weight at the same temperature"""
+    h = _chain()
+    h.add_onsite(0.2)
+    s = h.get_optical_conductivity(energies=[0.])[1][0,0,0].real
+    W = h.get_sum_rule_weight(nk=400, T=0.1)[0,0] # T = delta = 0.1
+    assert np.isclose(s*0.1, W, rtol=1e-3)

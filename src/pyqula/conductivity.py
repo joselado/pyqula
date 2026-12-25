@@ -101,8 +101,11 @@ the diamagnetic (inverse effective mass) weight
   int_{-inf}^{inf} Re sigma_ab(w) dw = pi * W_ab,
   W_ab = (1/(N_k V_cell)) sum_{k,n} f_nk <n|d2H/dK_a dK_b|n>
 
-and W_ab = D_ab + (interband weight) exactly (the identity follows from
-integrating sum_n f_n d2E_n/dK_a dK_b by parts over the Brillouin zone).
+and W_ab = D_ab + (interband weight) in the limit of a fine mesh (it
+follows from integrating sum_n f_n d2E_n/dK_a dK_b by parts over the
+Brillouin zone).
+drude_weight() takes D_ab from this difference, a sum over the occupied
+states that converges faster in nk than the sum over the Fermi surface.
 sum_rule_weight() computes W_ab from the second k-derivative of the
 Hamiltonian, independently of the conductivity itself, which is what pins
 the absolute normalization of this module: for a nearest-neighbour chain
@@ -131,7 +134,7 @@ from .temperaturetk.defaults import kubo_temperature
 from .conductivitytk import kubo
 
 
-def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
+def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
         intraband=True,interband=True,component=None,degeneracy_tol=1e-6,
         integration="grid",tolerance=1e-6,ewindow=None,nv=None,nc=None):
     """Compute the Kubo-Greenwood optical conductivity tensor
@@ -149,14 +152,20 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
       for the diagonal components.
     nk : int
       number of k-points per periodic direction (a 2D calculation uses
-      nk*nk points, a 3D one nk^3)
+      nk*nk points, a 3D one nk^3). None (the default) is 100 in 1D, 34 in
+      2D and 28 in 3D. At the default T and delta the error of these meshes
+      is below 0.1% of the largest conductivity in 1D, and up to about 20%
+      in 2D and 7% in 3D, largest at the Drude peak of a metal; at nk=60 in
+      2D it is about 2%
     T : float
       temperature of the Fermi occupations. Defaults to delta, following
       the same convention as chitk/chiAB.py. T = 0 gives sharp step
       occupations, but then the intraband/Drude channel (which is weighted
       by -df/dE, a Dirac delta at T = 0) vanishes: a metal needs T > 0,
       and in practice T larger than the k-mesh level spacing
-      (bandwidth/nk) for the Drude weight to be resolved.
+      (bandwidth/nk) for the Drude weight to be resolved. The weight alone
+      is more accurate on the same mesh from drude_weight, which sums over
+      the occupied states.
     delta : float
       Lorentzian broadening eta of the retarded response
     intraband, interband : bool
@@ -261,7 +270,7 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
             nv=nv,nc=nc)
 
 
-def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
+def drude_weight(h,nk=None,T=None,degeneracy_tol=1e-6):
     """Drude (intraband) weight tensor D_ab of a 1D, 2D or 3D periodic
     Hamiltonian,
 
@@ -270,15 +279,34 @@ def drude_weight(h,nk=20,T=None,degeneracy_tol=1e-6):
     (generalized to the trace over each degenerate block), such that the
     intraband conductivity is sigma_ab^intra(omega) = i D_ab/(omega + i
     delta) and its dissipative part carries a spectral weight pi*D_ab.
-    D_ab is real and, for a = b, non-negative; it vanishes for an
-    insulator. It is a Fermi-surface quantity, so it needs T > 0 and
-    enough k-points (T larger than the k-mesh level spacing) to converge.
-    T=None is 0.05 times the largest hopping, the default of the Fermi-surface
-    routines. Returns a real 3x3 array, in units of e^2/hbar times energy."""
+    D_ab is real, symmetric and, for a = b, non-negative; it vanishes for
+    an insulator, up to its thermal carriers. Returns a real 3x3 array, in
+    units of e^2/hbar times energy.
+
+    It is computed as the sum rule that D_ab obeys, the weight W_ab of
+    sum_rule_weight minus the interband weight,
+
+      D_ab = W_ab - (1/(N_k V_cell)) sum_{k, E_n != E_m}
+                      (f_n - f_m)/(E_m - E_n) v^a_nm v^b_mn ,
+
+    both on the same mesh. The two forms have the same limit at large nk,
+    but this one is a sum over the occupied states and not over the Fermi
+    surface, so the mesh does not have to resolve T, and T = 0 is allowed.
+
+    For an insulator the Fermi-surface sum is taken, which has the thermal
+    carriers only and does not need the mesh to resolve the gap.
+
+    nk is the number of k-points per periodic direction, and None is 200 in
+    1D and 40 in 2D and 3D. T=None is 0.05 times the largest hopping, the
+    default of the Fermi-surface routines. At these defaults the error is
+    at most about 1e-2 of W_ab in 1D and 2e-2 in 2D and 3D, the largest where
+    bands touch, or almost touch, at the Fermi level. At a lower T a pocket with the size of a few
+    mesh spacings has an error of the order of 0.1 W_ab, and a larger nk is
+    needed."""
     return kubo.drude_weight(h,nk=nk,T=T,degeneracy_tol=degeneracy_tol)
 
 
-def sum_rule_weight(h,nk=20,T=None):
+def sum_rule_weight(h,nk=None,T=None):
     """Diamagnetic (inverse effective mass) weight tensor
 
       W_ab = (1/(N_k V_cell)) sum_{k,n} f_nk <n|d2H/dK_a dK_b|n>
@@ -287,10 +315,11 @@ def sum_rule_weight(h,nk=20,T=None):
     k-derivative of the Bloch Hamiltonian -- i.e. independently of the
     conductivity itself. It is the right-hand side of the f-sum rule,
     int_{-inf}^{inf} Re sigma_ab(omega) domega = pi*W_ab, and equals the
-    Drude weight plus the interband spectral weight. T=None is the default
-    of drude_weight, 0.05 times the largest hopping, so the two compare at
-    the same temperature. Returns a real, symmetric 3x3 array, in units of
-    e^2/hbar times energy."""
+    Drude weight plus the interband spectral weight. nk=None and T=None are
+    the defaults of drude_weight, 200 k-points in 1D and 40 per direction in
+    2D and 3D, and 0.05 times the largest hopping, so the two compare on the
+    same mesh and at the same temperature. Returns a real, symmetric 3x3
+    array, in units of e^2/hbar times energy."""
     return kubo.sum_rule_weight(h,nk=nk,T=T)
 
 
@@ -1368,7 +1397,8 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
                 if drude>1e-2*rest:
                     T = kubo_temperature(kwargs.get("T",None),delta)
                     if h.intra.shape[0]>limits.densedimension: edge = 0.
-                    else: edge = kubo.insulator_edge(h,kwargs.get("nk",20))
+                    else: edge = kubo.insulator_edge(h,
+                            kubo.conductivity_nk(h,kwargs.get("nk")))
                     if not kubo._fermi(edge,T)<1e-3: raise ValueError(
                         "the dielectric function of a metal diverges at w=0 "
                         "(the Drude term near w=delta is "+str(drude)

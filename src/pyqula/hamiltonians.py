@@ -414,8 +414,8 @@ class Hamiltonian():
         return conductivity.nonlinear_drude_orders(h,**kwargs)
 
     def get_drude_weight(h,**kwargs):
-        """Drude (intraband) weight tensor, the Fermi-surface average of
-        the squared band velocity, see conductivity.py"""
+        """Drude (intraband) weight tensor, the sum-rule weight minus the
+        interband weight, see conductivity.py"""
         from . import conductivity
         return conductivity.drude_weight(h,**kwargs)
 
