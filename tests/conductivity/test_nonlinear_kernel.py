@@ -15,6 +15,7 @@ out at second and third order.
 """
 import itertools
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -258,3 +259,25 @@ def test_susceptibility_against_the_hand_formula(order,frequencies):
     ref = {x:s[x]/(-1j*Om)*fac for x in comps}
     scale = max(np.max(np.abs(ref[x])) for x in comps)
     for x in comps: assert np.max(np.abs(chi[x]-ref[x]))<1e-12*scale
+
+
+@pytest.mark.parametrize("model,order,comp",[
+        (_gapped_honeycomb,3,"xxxx"),(lambda: _haldane(t2=0.1),2,"yyy")])
+def test_mesh_error_of_the_static_response_is_reported(model,order,comp):
+    """The 1/(w1...wn) prefactor multiplies the error of the k-sum, so at
+    zero frequency the response of an insulator is wrong by more than its
+    own size on a mesh that resolves the bands. In an insulator the error
+    is the k-sum of the traces at zero frequency, which vanishes: it
+    accounts for the difference with a converged mesh, and it is reported
+    on the coarse mesh and not on the fine one"""
+    h = model()
+    kw = dict(order=order,energies=[0.],delta=0.1,T=0.,components=comp)
+    with pytest.warns(UserWarning,match="k-mesh"):
+        s = nlk.nonlinear_conductivity(h,nk=20,**kw)[1][0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ref = nlk.nonlinear_conductivity(h,nk=100,**kw)[1][0]
+    error = abs(s-ref)
+    assert error>abs(ref)
+    estimate = nlk._trace_part_at_zero(h,order,[comp],20,0.1)/0.1**order
+    assert 0.5*error<estimate<2.*error

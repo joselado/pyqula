@@ -55,7 +55,9 @@ class PairBasis():
     from step occupations, every state full or empty, so a loop at a
     filling between two whole numbers of states, which left a level
     partly filled, raises a ValueError: a step cannot hold that charge,
-    and a thermal pair basis is a formalism not built here."""
+    and a thermal pair basis is a formalism not built here. For the same
+    reason a loop converged at a temperature that is not small against the
+    gap raises one, see refuse_thermal_occupations."""
     def __init__(self,h,Q=None,nk=10,nv=None,nc=None,gauge=None,metal=False,
             occupations="loop"):
         if h.has_eh:
@@ -103,6 +105,10 @@ class PairBasis():
         # for a metal they are what defines which pairs exist at all
         self.occk = occupied(self.ek,occupations)
         self.occkq = occupied(self.ekq,occupations)
+        if not metal: check_window(self.occkq,self.vbands)
+        T = getattr(h,"temperature",None) # the one of the mean-field loop
+        refuse_thermal_occupations(T,self.ek,self.occk)
+        refuse_thermal_occupations(T,self.ekq,self.occkq)
         self.gauge = gauge
         if gauge not in (None,"none"): # smooth the eigenvector gauge
             from .gauge import fix_gauge,default_trials,default_refs
@@ -192,6 +198,41 @@ def occupied(ek,occupations=None):
     return occupations.energies(ek,nonzero_smearing(0.))<0.
 
 
+def refuse_thermal_occupations(T,ek,occ,tol=1e-6):
+    """Raise a ValueError when the Fermi-Dirac weights of the energies ek at
+    the temperature T of the mean-field loop differ by more than tol from
+    the step occupations occ of the pair basis. The state is self-consistent
+    with the thermal weights only, so with the step its Goldstone mode
+    leaves zero energy, and the magnon and exciton energies move with it"""
+    if T is None or not T>0.: return
+    from scipy.special import expit
+    d = float(np.max(np.abs(expit(-np.asarray(ek)/T)-occ)))
+    if d<=tol: return
+    raise ValueError("the electron-hole pair basis (the excitons and the "
+        "TDHF magnons) takes the occupations of T=0, and the mean field of "
+        "this Hamiltonian was converged at T=%g, where they differ by up to "
+        "%.1e. Converge the mean field at a lower temperature. The magnons "
+        "at this temperature come from get_magnon_bands with method='pair', "
+        "which takes the occupations of the loop"%(T,d))
+
+
+def check_window(occkq,vbands):
+    """Raise a ValueError when the states at k+Q, with the occupations occkq
+    (nk,norb), do not have the bands below the window split occupied and the
+    ones above it empty. select_bands has checked the points k; at a Q that
+    is not on the mesh the points k+Q are other points, and a pocket there
+    would give pairs with an electron in an occupied state"""
+    nocc = vbands[-1]+1 # the window sits at the gap
+    n = np.sum(occkq,axis=1)
+    if np.all(n==nocc): return
+    raise ValueError("the number of occupied bands is %d at the points k of "
+        "this mesh and %s at the points k+Q, so a band crosses the Fermi "
+        "energy (zero) between them, the Hamiltonian has no gap and no "
+        "electron-hole pair basis can be defined. BSE needs a gapped "
+        "reference state; the TDHF magnons of a metal need metal=True"
+        %(nocc,sorted(set(n.tolist()))))
+
+
 def mesh_eigenstates(hk,kpoints):
     """Return (ek,ck), the energies (nk,norb) and the eigenvectors as rows
     (nk,norb,norb) of the Bloch Hamiltonian generator hk at every k-point,
@@ -237,13 +278,13 @@ def select_bands(ek,nv=None,nc=None,occupations=None):
     mesh, has no well-defined electron-hole pair basis and is rejected
     here rather than silently producing pairs of ill-defined character.
 
-    Note the check is made on the mesh, not on the continuum band
-    structure: a semimetal whose nodes happen to fall between mesh points
-    (graphene on a mesh that misses K, say) looks gapped here and will be
-    accepted. That is the honest thing to do -- the BSE really is being
-    solved on this mesh and on no other -- but it does mean a small
-    apparent binding energy from such a calculation is a statement about
-    the mesh rather than about the material.
+    Note the check is made on the points k of the mesh (check_window makes
+    it at k+Q), not on the continuum band structure: a semimetal whose
+    nodes happen to fall between mesh points (graphene on a mesh that
+    misses K, say) looks gapped here and will be accepted. That is the
+    honest thing to do -- the BSE really is being solved on this mesh and on
+    no other -- but it does mean a small apparent binding energy from such a
+    calculation is a statement about the mesh rather than about the material.
 
     nv/nc restrict the window to the nv highest valence and nc lowest
     conduction bands; None means take all of them. occupations, see
@@ -268,10 +309,10 @@ def select_bands(ek,nv=None,nc=None,occupations=None):
             "(indirect gap %g <= 0), BSE needs a gapped reference"%gap)
     vb = list(range(nocc)) # all valence bands
     cb = list(range(nocc,norb)) # all conduction bands
+    if any(n is not None and n<1 for n in (nv,nc)):
+        raise ValueError("empty band window (nv=%s, nc=%s)"%(nv,nc))
     if nv is not None: vb = vb[-nv:] # nv highest valence bands
     if nc is not None: cb = cb[:nc] # nc lowest conduction bands
-    if len(vb)==0 or len(cb)==0:
-        raise ValueError("empty band window (nv=%s, nc=%s)"%(nv,nc))
     _warn_degenerate_window(ek,vb,cb)
     return vb,cb
 

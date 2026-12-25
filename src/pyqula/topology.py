@@ -222,8 +222,10 @@ def winding_number(h,chiral=None,nk=200):
     parity. No eigenvector of H enters, so there is no gauge to fix.
 
     chiral: None (see _chiral_operator), or a name, a matrix or an Operator
-    nk: k-points around the zone; each step of the phase of det q must stay
-        below pi
+    nk: k-points around the zone. Between two consecutive ones the phase of
+        each channel, an eigenvalue of U(k+dk) U(k)^dagger with U the unitary
+        part of q, has to move by less than pi, so a smaller gap needs a
+        larger nk
 
     The sign of W follows the sign of S, and a gap closing, a k-point
     where the smallest singular value of q is below 1e-8 of the largest one
@@ -242,20 +244,20 @@ def winding_number(h,chiral=None,nk=200):
     hkgen = h.get_hk_gen()
     (nk,) = nk_per_direction(nk,1)
     ks = np.linspace(0.,1.,nk,endpoint=False)
-    phi,sv = [],[]
+    us,sv = [],[] # unitary part and singular values of q(k)
     for k in ks:
         q = pp.conj().T@np.array(algebra.todense(hkgen([k,0.,0.])))@pm
-        # the determinant of a long supercell under- or overflows, and its
-        # phase does not
-        phi.append(np.angle(np.linalg.slogdet(q)[0]))
-        sv.append(np.linalg.svd(q,compute_uv=False)) # in descending order
+        (a,s,b) = np.linalg.svd(q)
+        us.append(a@b)
+        sv.append(s) # in descending order
     sv = np.array(sv)
     smin = sv[:,-1]
     if np.min(smin)<=1e-8*np.max(sv): # also when q vanishes everywhere
         raise ValueError("the gap closes at k="+str(ks[np.argmin(smin)])
           +", so the winding number is not defined")
-    dphi = np.diff(np.concatenate([phi,phi[:1]])) # closed loop
-    dphi = (dphi+np.pi)%(2.*np.pi) - np.pi
+    us = np.array(us)
+    # every channel turns by its own phase in each step of the closed loop
+    dphi = loop_flux(np.roll(us,-1,axis=0)@dagger(us))
     return int(np.round(np.sum(dphi)/(2.*np.pi)))
 
 
@@ -330,7 +332,8 @@ def berry_curvature(h,k,dk=0.01,window=None,max_waves=None):
 
   -- and every Chern number built on it (precise_chern, mesh_chern,
   chern_qtci, berry_map, ...) inherits that sign. Note that this is the
-  argument of the closed link-variable product taken directly, with no
+  sum of the phases of the eigenvalues of the closed link-variable product
+  (the argument of its determinant, up to 2 pi) taken directly, with no
   explicit minus sign anywhere below, even though the standard discrete
   Berry phase is gamma = -Im log prod_j <u_j|u_{j+1}> (King-Smith &
   Vanderbilt, PRB 47, 1651(R) (1993)). The negation is already in uij:
@@ -338,7 +341,7 @@ def berry_curvature(h,k,dk=0.01,window=None,max_waves=None):
   overlap.uij conjugates its first argument a second time, so
   uij(a,b)[i,j] = <b_j|a_i> = conj(<a_i|b_j>). The closed product built
   from it is therefore the complex conjugate of prod_j <u_j|u_{j+1}> =
-  exp(-i*gamma), and its argument is +gamma.
+  exp(-i*gamma), and its phase is +gamma.
 
   Measured, not assumed: the ratio of this function to an independent
   finite-difference Kubo evaluation of the formula above is 1.000000 at
@@ -370,20 +373,8 @@ def berry_curvature(h,k,dk=0.01,window=None,max_waves=None):
   wf2 = occf(k+dx-dy) 
   wf3 = occf(k+dx+dy) 
   wf4 = occf(k-dx+dy) 
-  dims = [len(wf1),len(wf2),len(wf3),len(wf4)] # number of vectors
-  if max(dims)!=min(dims): # check that the dimensions are fine 
-#    print("WARNING, skipping this k-point",k)
-    return 0.0 # if different number of vectors
-  if max(dims)==0:
-    # no occupied state at this k-point (e.g. every band above the Fermi
-    # energy): the Berry curvature is zero, not an error -- this used to
-    # reach uij with empty arrays and die with an opaque TypeError
-    return 0.0
-  # get the uij  
-  m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
-  d = lg.det(m) # calculate determinant
-  phi = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
-  return phi
+  # the flux is zero where the number of occupied states changes, or is zero
+  return plaquette_fluxes([(wf1,wf2,wf3,wf4)])[0]/(4.*dk1*dk2)
 
 
 def plaquette_sides(dk):
@@ -402,7 +393,8 @@ from .topologytk.occstates import occupied_states
 from .topologytk.occstates import occ_states2d
 
 
-from .topologytk.overlap import uij
+from .topologytk.overlap import uij,dagger,unitary_part,loop_flux
+from .topologytk.overlap import plaquette_fluxes
 
 
 def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
@@ -754,9 +746,26 @@ def wannier_centers(h,nk=30,nt=100,nocc=None,full=False,loop=0,pump=1,
     nocc: the number of bands, counted from the lowest, whose centers are
         followed; by default the ones below zero energy. They have to be
         separated from the band above them by a gap everywhere"""
-    write = filewrite.resolve(write,True) # the call, else the global switch
     from .topologytk.qgt import _check_gauge,_orbital_fractions
     _check_gauge(gauge)
+    (ts,ks,wfs) = _loop_states(h,nk=nk,nt=nt,nocc=nocc,full=full,loop=loop,
+            pump=pump,kfix=kfix)
+    wrap = None
+    if gauge=="atomic": # u(k) -> exp(-i 2pi k.x) u(k) on each orbital
+        frac = _orbital_fractions(h,h.intra.shape[0]) # (orbitals,dim)
+        # rows are conjugated states
+        wfs = [[w*np.exp(2j*np.pi*frac@k[:h.dimensionality])[None,:]
+                for (w,k) in zip(wft,kt)] for (wft,kt) in zip(wfs,ks)]
+        # the loop closes on the periodic image exp(-i 2pi x) u(0)
+        wrap = np.exp(2j*np.pi*frac[:,loop])
+    return _center_flow(ts,wfs,wrap=wrap,write=write)
+
+
+def _loop_states(h,nk=30,nt=100,nocc=None,full=False,loop=0,pump=1,kfix=0.):
+    """The occupied states that wannier_centers follows: the momenta ts
+    along pump, the reduced momenta ks[it][ik] and the states wfs[it][ik]
+    there, one conjugated state per row. Every loop goes from 0 to 1, both
+    included"""
     require_hermitian(h,"the Wannier-center flow")
     dim = h.dimensionality
     if dim not in (2,3):
@@ -775,49 +784,40 @@ def wannier_centers(h,nk=30,nt=100,nocc=None,full=False,loop=0,pump=1,
         if dim==3: kv[3-loop-pump] = kfix # the remaining direction
         kv[loop] = k ; kv[pump] = t
         return kv
-    out = [] # output list
     path = np.linspace(0.,1.,nk) # set of kpoints
     if full:  ts = np.linspace(0.,1.0,nt,endpoint=False)
     else:  ts = np.linspace(0.,0.5,nt) # from t=0 to t=1/2, both included
     hkgen = h.get_hk_gen() # Bloch Hamiltonian generator
-    wfall = [[occupied_states(hkgen,kvector(k,t),nocc=nocc) for k in path]
-                for t in ts]
-    sizes = set([len(wf) for wft in wfall for wf in wft]) # occupied states
+    ks = [[kvector(k,t) for k in path] for t in ts]
+    wfs = [[occupied_states(hkgen,k,nocc=nocc) for k in kt] for kt in ks]
+    sizes = set([len(wf) for wft in wfs for wf in wft]) # occupied states
     if len(sizes)!=1:
         # the Wilson loop needs the same number of occupied states at every
-        # k-point, and a ragged set used to die in np.array with an opaque
-        # inhomogeneous-shape error
+        # k-point
         raise ValueError("the number of occupied states changes over the "
           +"Brillouin zone (between "+str(min(sizes))+" and "+str(max(sizes))
           +"), so the occupied manifold is not separated by a gap and its "
           +"Wannier centers are not defined. Shift the Fermi energy into a "
           +"gap with h.shift_fermi / h.set_filling first")
-    if gauge=="atomic": # u(k) -> exp(-i 2pi k.x) u(k) on each orbital
-        frac = _orbital_fractions(h,h.intra.shape[0]) # (orbitals,dim)
-        for (t,wft) in zip(ts,wfall):
-            for (ik,k) in enumerate(path):
-                phase = np.exp(2j*np.pi*frac@kvector(k,t)[:dim])
-                wft[ik] = wft[ik]*phase[None,:] # rows are conjugated states
-    # select a continuos gauge for the first wave
-    for it in range(len(ts)-1): # loop over ts
-      wfall[it+1][0] = smooth_gauge(wfall[it][0],wfall[it+1][0]) 
-    for it in range(len(ts)): # loop over t points
-      row = [] # empty list for this row
-      t = ts[it] # select the t point
-      wfs = wfall[it] # get set of waves 
-      for i in range(len(wfs)-1):
-        wfs[i+1] = smooth_gauge(wfs[i],wfs[i+1]) # transform into a smooth gauge
-      wf0 = wfs[0] # the loop closes on the first states, or in the atomic
-      if gauge=="atomic": # gauge on their periodic image exp(-i 2pi x) u(0)
-          wf0 = wf0*np.exp(2j*np.pi*frac[:,loop])[None,:]
-      m = uij(wf0,wfs[len(wfs)-1]) # matrix of wavefunctions
-      evals = lg.eigvals(m) # eigenvalues of the rotation 
-      x = -np.angle(evals) # m is the conjugate of the Wilson loop, so the
-                           # centers 2 pi x are minus the phases of m
-      row.append(t) # store the pumping variable
-      for ix in x: # loop over phases
-        row.append(ix) # store
-      out.append(row) # store
+    return ts,ks,wfs
+
+
+def _center_flow(ts,wfs,wrap=None,write=None):
+    """The array of wannier_centers from the states of _loop_states. wrap:
+    phase of each orbital between the first state of a loop and its image
+    at the end of it, none by default"""
+    write = filewrite.resolve(write,True) # the call, else the global switch
+    out = [] # one row per t
+    start = None # first state of the loop, in a continuous gauge along t
+    for (t,wft) in zip(ts,wfs):
+      start = wft[0] if start is None else smooth_gauge(start,wft[0])
+      w = start
+      for w1 in wft[1:]: w = smooth_gauge(w,w1) # smooth gauge along the loop
+      wf0 = start if wrap is None else start*wrap[None,:]
+      evals = lg.eigvals(uij(wf0,w)) # eigenvalues of the rotation
+      # the overlap is the conjugate of the Wilson loop, so the centers
+      # 2 pi x are minus its phases
+      out.append([t]+list(-np.angle(evals)))
     if write: # one row per t: t, then the centers
       fo = open("WANNIER_CENTERS.OUT","w")
       for row in out: fo.write("    ".join([str(r) for r in row])+"\n")
@@ -825,8 +825,28 @@ def wannier_centers(h,nk=30,nt=100,nocc=None,full=False,loop=0,pump=1,
     return np.array(out).transpose() # transpose the map
 
 
+def _center_steps(wfs):
+    """Change of the sum of the Wannier centers from each loop of states to
+    the next one, minus the Berry flux through the strip between them. The
+    strip is divided in plaquettes, one per link of the loop, so that a step
+    can be larger than pi"""
+    def links(a,b): # unitary overlaps of the states a with the states b
+        return unitary_part(np.array([uij(x,y) for (x,y) in zip(a,b)]))
+    out = []
+    lower = links(wfs[0][:-1],wfs[0][1:]) # along the loop
+    for (a,b) in zip(wfs[:-1],wfs[1:]):
+        upper = links(b[:-1],b[1:])
+        side = links(a,b) # from one loop to the next
+        m = lower@side[1:]@dagger(upper)@dagger(side[:-1])
+        out.append(-np.sum(loop_flux(m)))
+        lower = upper
+    return np.array(out)
+
+
 def z2_invariant(h,nk=60,nt=60,nocc=None,write=None):
-  """Compute Z2 invariant with pumping of Wannier centers. The flow of the
+  """Compute the Z2 invariant, +1 trivial and -1 topological, of a spinful
+  Hamiltonian with time-reversal symmetry, with pumping of Wannier centers,
+  see z2_wannier_winding. The flow of the
   centers goes to WANNIER_CENTERS.OUT unless write=False"""
   return z2_wannier_winding(h,nk=nk,nt=nt,nocc=nocc,write=write)
 
@@ -908,24 +928,26 @@ def wannier_winding(h,nk=30,nt=100,full=True,loop=0,pump=1,kfix=0.,
         wannier_centers
 
     The count needs no tracking of the individual centers. Between two
-    consecutive t the sum phi of the centers moves by dphi, brought into
-    [-pi,pi), and the sum F of the centers measured from theta0 in
-    [0,2pi) moves by the same amount, except that it drops by 2pi each time
-    a center crosses theta0 upwards and gains 2pi each time one crosses it
-    downwards. The count is therefore (F(end) - F(start) - sum of dphi)/2pi,
-    and on the closed loop of full=True the F terms cancel, which leaves the
-    winding of phi. theta0 goes in the middle of the largest gap between the
-    centers at the two ends, where they are furthest from it. The result is
-    an integer at any nt, and the right one as long as the sum of the
-    centers moves by less than half a lattice constant per step; the
-    centers move fast where the gap is small, so a small gap needs a larger
-    nt."""
-    m = wannier_centers(h,nk=nk,nt=nt,full=full,loop=loop,pump=pump,
-            kfix=kfix,nocc=nocc,write=write)
-    x = m[1:] # centers, one row per occupied band and one column per t
-    if full: x = np.concatenate([x,x[:,:1]],axis=1) # close the loop in t
-    phi = np.sum(x,axis=0) # sum of the centers at each t
-    dphi = (np.diff(phi)+np.pi)%(2.*np.pi) - np.pi # each step into [-pi,pi)
+    consecutive t the sum of the centers moves by dphi, minus the Berry flux
+    through the strip between the two loops, taken as the sum over its nk-1
+    plaquettes (_center_steps). The sum F of the centers measured from
+    theta0 in [0,2pi) moves by the same amount, except that it drops by 2pi
+    each time a center crosses theta0 upwards and gains 2pi each time one
+    crosses it downwards. The count is therefore (F(end) - F(start) - sum of
+    dphi)/2pi, and on the closed cycle of full=True the F terms cancel, which
+    leaves the total Berry flux over 2pi. theta0 goes in the middle of the
+    largest gap between the centers at the two ends, where they are furthest
+    from it. The result is an integer at any nk and nt, and the right one as
+    long as the flux of each state through each plaquette is below pi. The
+    flux concentrates where the gap is small, so a small gap needs a larger
+    nk and nt."""
+    (ts,_,wfs) = _loop_states(h,nk=nk,nt=nt,nocc=nocc,full=full,loop=loop,
+            pump=pump,kfix=kfix)
+    x = _center_flow(ts,wfs,write=write)[1:] # one row per occupied band
+    if full: # close the cycle in t
+        x = np.concatenate([x,x[:,:1]],axis=1)
+        wfs = wfs + wfs[:1]
+    dphi = _center_steps(wfs)
     theta0 = _largest_gap_center(np.concatenate([x[:,0],x[:,-1]]))
     def F(xt): return np.sum((xt-theta0)%(2.*np.pi)) # measured from theta0
     c = (F(x[:,-1]) - F(x[:,0]) - np.sum(dphi))/(2.*np.pi) # down minus up
@@ -949,11 +971,49 @@ def z2_wannier_winding(h,nk=100,nt=100,nocc=None,**kwargs):
     from the ones above by a gap everywhere in the plane. A gap that closes
     at a point, as at a topological transition, leaves the number of
     occupied states the same, so the flow still returns +1 or -1; a warning
-    says so (_warn_if_gap_closes)."""
+    says so (_warn_if_gap_closes). The bands have to be Kramers pairs, so a
+    spinless Hamiltonian and one that breaks time reversal raise.
+    A small gap needs a larger nk and nt, see wannier_winding."""
+    _require_kramers(h)
+    kfix = kwargs.get("kfix",0.)
+    if abs(2.*kfix-round(2.*kfix))>1e-8:
+        raise ValueError("time reversal maps the plane at kfix to the one at "
+          +"-kfix, so only the planes kfix=0 and kfix=1/2 have a Z2 "
+          +"invariant; got kfix="+str(kfix))
     _warn_if_gap_closes(h,nocc=nocc,loop=kwargs.get("loop",0),
-            pump=kwargs.get("pump",1),kfix=kwargs.get("kfix",0.))
+            pump=kwargs.get("pump",1),kfix=kfix)
     return 1 - 2*(wannier_winding(h,nk=nk,nt=nt,full=False,nocc=nocc,
                 **kwargs)%2)
+
+
+def _require_kramers(h):
+    """Raise unless the bands of h come in Kramers pairs, those of a spinful
+    Hamiltonian with time-reversal symmetry. Without them the centers at t=0
+    and t=1/2 are not paired, and the parity of the half-zone flow depends on
+    the line and on the unit cell. A Wannier Hamiltonian and one read from a
+    file have has_spin=False also when their orbitals are spinors, and then
+    nothing in h tells the two cases apart, so the message names
+    wannier_winding, which makes no check"""
+    if h.dimensionality==3:
+        chern = "topology.chern_vector(h)"
+        winding = ("topology.wannier_winding(h,full=False,loop=..,pump=..,"
+          +"kfix=..) in each plane kfix=0 and kfix=1/2")
+    else:
+        chern = "h.get_chern()"
+        winding = "topology.wannier_winding(h,full=False)"
+    if not h.has_spin:
+        raise ValueError("the Z2 invariant counts Kramers pairs, which need "
+          +"spin and time-reversal symmetry, and this Hamiltonian has "
+          +"has_spin=False. For spinless electrons the invariant is the "
+          +"Chern number, "+chern+". A Wannier Hamiltonian, or one read "
+          +"from a file, has has_spin=False also when its orbitals are "
+          +"spinors; if you know that its bands are Kramers pairs, the Z2 "
+          +"invariant is the parity of "+winding+", odd for a topological "
+          +"insulator")
+    if not h.has_time_reversal_symmetry():
+        raise ValueError("the Z2 invariant needs time-reversal symmetry, "
+          +"which this Hamiltonian breaks; its invariant is the Chern "
+          +"number, "+chern)
 
 
 def _min_direct_gap(h,nocc=None,loop=0,pump=1,kfix=0.,n=25):
@@ -1025,6 +1085,7 @@ def z2_invariant_3d(h,nk=60,nt=60):
         raise ValueError("the strong and weak Z2 indices need a "
           +"three-dimensional Hamiltonian, and this one has dimensionality "
           +str(h.dimensionality)+"; use z2_invariant in two dimensions")
+    _require_kramers(h)
     z = np.zeros((3,2),dtype=int) # 1 where the plane k_i=0, 1/2 is odd
     for i in range(3):
         (loop,pump) = [a for a in range(3) if a!=i] # the plane of k_i fixed

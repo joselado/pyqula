@@ -314,9 +314,11 @@ D_s^{ab} = \frac{1}{V}\frac{\partial^2 \Omega}{\partial Q_a \partial Q_b},
 $$
 
 the second derivative of the grand potential $\Omega$ with respect to the
-wavevector $\mathbf Q$ of the phase twist, $\Delta \to \Delta e^{i\mathbf
+wavevector $\mathbf Q$ of a phase twist, $\Delta \to \Delta e^{2i\mathbf
 Q\cdot\mathbf r}$, at fixed $|\Delta|$, with $V$ the volume (area in two
-dimensions). The superfluid weight is proportional to the inverse square of
+dimensions). Here $\mathbf Q$ is the momentum that each electron gains, so the
+Cooper pair has momentum $2\mathbf Q$. This is the reason for the 2 in the
+phase. The superfluid weight is proportional to the inverse square of
 the London penetration depth, so it is what a measurement of the magnetic
 penetration depth or of the kinetic inductance gives. pyqula computes it with
 the general multiband BdG formula of Phys. Rev. B **95**, 024515.

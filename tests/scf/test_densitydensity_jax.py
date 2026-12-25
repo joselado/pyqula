@@ -249,3 +249,24 @@ def test_a_residual_that_is_not_a_number_is_not_converged(solver):
         Vinteraction(h, V1=1., nk=2, filling=.5, T=1e-2, use_jax=True,
                 mf={(0, 0, 0): np.zeros((60, 60))}, solver=solver,
                 maxiter=3, verbose=0)
+
+
+@pytest.mark.parametrize("engine", [dict(),
+        dict(use_jax=True, solver="broyden_mixing")])
+def test_a_guess_that_is_not_hermitian_reaches_the_same_state(engine):
+    """The antiferromagnet of the honeycomb Hubbard model does not depend on
+    the guess. One written in a single triangle of the matrix leads to it
+    too, and the mean-field Hamiltonian is Hermitian to rounding"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    def solve(mf, **kwargs):
+        return h.get_mean_field_hamiltonian(U=3., filling=.5, nk=6, mf=mf,
+                **kwargs)
+    m = np.random.default_rng(0).random((4, 4)) - .5
+    ref, hs = solve("antiferro"), solve(m, **engine)
+    k = [[.1, .2, 0.]]
+    e0, e = [x.get_bands(kpath=k, write=False)[1] for x in (ref, hs)]
+    assert np.allclose(e, e0, rtol=0, atol=2e-5)
+    d = hs.get_hopping_dict()
+    for r in d:
+        assert np.allclose(d[r], d[tuple(-x for x in r)].conj().T,
+                rtol=0, atol=1e-12)

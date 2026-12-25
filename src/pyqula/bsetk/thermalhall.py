@@ -161,79 +161,142 @@ class PairCells():
         return float(np.max(np.sum(w[:, :, self.edge], axis=(1, 2))/tot))
 
 
-def _magnon_branch(h, Q, bands, kwargs):
-    """The magnons of the excitation branch at Q: the lifted states of
-    bands, or of every mode below the Stoner continuum when bands is None,
-    the energies of the whole branch, the continuum and the pair basis"""
-    from .spinflip import magnon_matrix
-    p = magnon_matrix(h, Q=Q, **kwargs)
-    es, ws, norms = topology._magnon_excitations(p)
-    dE = p.pb.dE[p.m1]
-    continuum = float(np.min(dE)) if len(dE) > 0 else np.inf
-    if bands is None:
-        nb = int(np.sum(es.real < continuum))
-        if nb == 0:
-            raise ValueError("no magnon is below the Stoner continuum at "
-                "Q=%s, so there is no bound magnon band"%(
-                np.round(np.array(Q, dtype=float), 6).tolist(),))
-        use = list(range(nb))
-    else: use = bands
-    topology._group(es, use, "magnon problem", norms=norms) # the checks
-    X = ws[use, 0:p.n1]
-    Y = ws[use, p.n1:] if p.n2 > 0 else None
-    states = topology.lift_amplitudes(p.pb, X, Y, m1=p.m1, m2=p.m2)
-    return states, np.array(es.real), continuum, p.pb
+def _thermal_channel(channel, bands):
+    """The canonical channel= of the thermal Hall conductivity. None is
+    "both" when no bands are asked for, and "acoustic" with bands=, which
+    counts the modes of one channel"""
+    from .spinflip import _check_channel
+    if channel is None: return "both" if bands is None else "acoustic"
+    channel = _check_channel(channel)
+    if channel == "both" and bands is not None:
+        raise ValueError("bands= counts the magnons of one spin-flip "
+            "channel, so it does not go with channel='both'; use "
+            "channel='acoustic' or channel='exchange', or bands=None, which "
+            "takes every bound magnon of the two channels")
+    return channel
+
+
+def _channel_problems(h, Q, channel, kwargs):
+    """The magnon problems at Q, as a dict {name of the channel: problem}.
+    "both" is the two spin-flip channels when the state has them, and the
+    acoustic one alone when the other has no excitation (a saturated
+    ferromagnet) or when there are no such channels (a state that is not
+    collinear), where the acoustic one is the whole pair basis"""
+    from .spinflip import magnon_matrix, spinflip_channels
+    first = "acoustic" if channel == "both" else channel
+    p = magnon_matrix(h, Q=Q, channel=first, **kwargs)
+    out = {first: p}
+    if channel != "both" or p.op == 0: return out
+    if np.any(spinflip_channels(p.pb)[1][0]):
+        out["exchange"] = magnon_matrix(h, Q=Q, channel="exchange", **kwargs)
+    return out
+
+
+class _Branch():
+    """The excitation branch of one channel at one Q: the lifted states of
+    bands, or of every mode below the Stoner continuum when bands is None
+    (nb of them), the energies of the whole branch and the continuum"""
+    def __init__(self, p, bands):
+        es, ws, norms = topology._magnon_excitations(p)
+        dE = p.pb.dE[p.m1]
+        self.continuum = float(np.min(dE)) if len(dE) > 0 else np.inf
+        if bands is None:
+            bands = list(range(int(np.sum(es.real < self.continuum))))
+        # the checks are on the whole branch, so also with no bound mode
+        topology._group(es, bands or [0], "magnon problem", norms=norms)
+        X = ws[bands, 0:p.n1]
+        Y = ws[bands, p.n1:] if p.n2 > 0 else None
+        self.nb = len(bands)
+        self.split = p.op != 0 # one spin-flip channel, or the whole basis
+        self.states = topology.lift_amplitudes(p.pb, X, Y, m1=p.m1, m2=p.m2)
+        self.energies = np.array(es.real)
+
+
+def _magnon_branches(h, Q, bands, channel, kwargs):
+    """The pair basis at Q and the _Branch of each channel there"""
+    ps = _channel_problems(h, Q, channel, kwargs)
+    pb = next(iter(ps.values())).pb
+    return pb, {name: _Branch(p, bands) for name, p in ps.items()}
+
+
+def _bound_bands(solves, qs):
+    """The bands below the Stoner continuum at every Q of the mesh, as a
+    dict {channel: bands}, from the output of _magnon_branches at each Q. A
+    channel that is missing at some Q has none"""
+    names = list(solves[0][1])
+    nbs = {c: [b[c].nb if c in b else 0 for _, b in solves] for c in names}
+    out = {c: list(range(min(nb))) for c, nb in nbs.items() if min(nb) > 0}
+    if len(out) == 0:
+        iq = int(np.argmin(np.max(list(nbs.values()), axis=0)))
+        raise ValueError("no magnon is below the Stoner continuum at every "
+            "point of the mesh (the fewest at Q=%s), so there is no bound "
+            "magnon band"%(np.round(np.array(qs[iq], dtype=float),
+            6).tolist(),))
+    return out
 
 
 def magnon_fluxes(h, bands=None, nq=24, shift=(0., 0.), metric="casida",
-        conventions=("center",), **kwargs):
+        conventions=("center",), channel=None, **kwargs):
     """Solve the magnons once on the mesh of Q and return a dict with, for
     each convention of conventions, the fluxes of each band (nb, nq, nq)
     and the smallest link overlap, and the energies (nb, nq, nq), the mesh,
-    the bands, the gap, the distance below the continuum and the edge
-    weight of the relative cell. This is what magnon_thermal_hall rests on;
-    it is exposed so that the conventions can be compared on the same
-    solves."""
+    the bands and the channel of each, the gap, the distance below the
+    continuum and the edge weight of the relative cell. The gap is the one
+    between modes of the same channel. This is what magnon_thermal_hall
+    rests on, with the same channel=; it is exposed so that the conventions
+    can be compared on the same solves."""
     plaquette.require_2d(h, "a magnon band")
     topology._check_metric(metric)
     names = [_check_convention(c) for c in conventions] # canonical
     alphas = {c: _CONVENTIONS[c] for c in names}
     if bands is not None: bands = plaquette.check_bands(bands)
+    channel = _thermal_channel(channel, bands)
     qs = plaquette.mesh(nq, shift)
     nq = qs.shape[0]
-    out = parallel.pcall(lambda q: _magnon_branch(h, q, bands, kwargs),
-            list(qs.reshape(-1, 3)))
-    if bands is None: # the bands below the continuum on the whole mesh
-        bands = list(range(min(o[0].shape[0] for o in out)))
-    nb = len(bands)
-    states = [o[0][0:nb] for o in out]
-    es = [o[1] for o in out]
-    energies = np.array([e[bands] for e in es]).T.reshape(nb, nq, nq)
-    gap = np.inf # between the bands of the set and to the next ones
-    for e in es:
-        lo, hi = max(bands[0]-1, 0), min(bands[-1]+2, len(e))
-        d = np.diff(e[lo:hi])
-        if len(d) > 0: gap = min(gap, float(np.min(d)))
-    bound = min(o[2] - o[1][bands[-1]] for o in out)
-    cells = PairCells(out[0][3], orbital_positions(h), h.geometry)
-    S = topology._metric_vector(metric, states[0].shape[1])
-    res = dict(energies=energies, qs=qs, bands=bands, gap=gap,
-               bound=float(bound), fluxes={}, edge={}, min_overlap={})
-    tstates = None
-    for c, alpha in alphas.items():
-        if alpha is None: V, x, res["edge"][c] = states, None, None
-        else:
-            if tstates is None:
-                tstates = [cells.transform(s) for s in states]
-            V, x = tstates, cells.positions(alpha)
-            res["edge"][c] = max(cells.edge_weight(s) for s in tstates)
-        fl, worst = [], 1.
-        for n in range(nb):
-            Vn = [[V[i*nq+j][n:n+1] for j in range(nq)] for i in range(nq)]
-            f, w = plaquette.mesh_berry_fluxes(Vn, metric=S, positions=x)
-            fl.append(f) ; worst = min(worst, w)
-        res["fluxes"][c] = np.array(fl)
-        res["min_overlap"][c] = worst
+    qlist = list(qs.reshape(-1, 3))
+    solves = parallel.pcall(lambda q: _magnon_branches(h, q, bands, channel,
+            kwargs), qlist)
+    if bands is None: sets = _bound_bands(solves, qlist)
+    else: sets = {c: bands for c in solves[0][1]}
+    cells = PairCells(solves[0][0], orbital_positions(h), h.geometry)
+    res = dict(energies=[], qs=qs, bands=[], channels=[], gap=np.inf,
+               bound=np.inf, fluxes={c: [] for c in alphas},
+               edge={c: None if alphas[c] is None else 0. for c in alphas},
+               min_overlap={c: 1. for c in alphas})
+    for name, use in sets.items(): # one channel after the other
+        out = [b[name] for _, b in solves]
+        nb = len(use)
+        res["bands"] += use
+        split = all(o.split for o in out)
+        res["channels"] += [name if split else "all"]*nb
+        es = [o.energies for o in out]
+        res["energies"].append(np.array([e[use] for e in es]).T.reshape(
+                nb, nq, nq))
+        for e in es: # between the bands of the set and to the next ones
+            lo, hi = max(use[0]-1, 0), min(use[-1]+2, len(e))
+            d = np.diff(e[lo:hi])
+            if len(d) > 0: res["gap"] = min(res["gap"], float(np.min(d)))
+        res["bound"] = min(res["bound"], float(min(o.continuum
+                - o.energies[use[-1]] for o in out)))
+        states = [o.states[0:nb] for o in out]
+        S = topology._metric_vector(metric, states[0].shape[1])
+        tstates = None
+        for c, alpha in alphas.items():
+            if alpha is None: V, x = states, None
+            else:
+                if tstates is None:
+                    tstates = [cells.transform(s) for s in states]
+                V, x = tstates, cells.positions(alpha)
+                res["edge"][c] = max(res["edge"][c],
+                        max(cells.edge_weight(s) for s in tstates))
+            for n in range(nb):
+                Vn = [[V[i*nq+j][n:n+1] for j in range(nq)]
+                      for i in range(nq)]
+                f, w = plaquette.mesh_berry_fluxes(Vn, metric=S, positions=x)
+                res["fluxes"][c].append(f)
+                res["min_overlap"][c] = min(res["min_overlap"][c], w)
+    res["energies"] = np.concatenate(res["energies"])
+    for c in alphas: res["fluxes"][c] = np.array(res["fluxes"][c])
     return res
 
 
@@ -243,16 +306,20 @@ class MagnonThermalHall():
 
       T, kappa, kappa_T  the temperatures, kappa_xy and kappa_xy/T
                 (k_B = hbar = 1, per unit area of the layer)
-      bands     the bands that enter, counted from the lowest magnon
+      bands     the bands that enter, counted from the lowest magnon of
+                their channel
+      channels  the channel of each band, "acoustic" or "exchange", or
+                "all" for a state with no spin-flip channels
       chern     the Chern number of each band
       fluxes    (nb, nq, nq) the flux of each band on each plaquette, in
                 the metric and the convention of the call
       energies  (nb, nq, nq) the energies of the bands on the mesh
       qs        (nq, nq, 3) the mesh
       gap       the smallest distance on the mesh between two bands of the
-                set, or between the set and the next band of the branch
-      bound     the smallest distance of the top band below the Stoner
-                continuum of the mesh
+                set in the same channel, or between the set and the next
+                band of that channel
+      bound     the smallest distance of the top band of a channel below its
+                Stoner continuum on the mesh
       edge      the largest weight of a mode on the edge of the window of
                 the relative cell rho (None for convention="cell"); the
                 mode has to have decayed there, so it should be small
@@ -265,7 +332,7 @@ class MagnonThermalHall():
 
 def magnon_thermal_hall(h, T=1.0, bands=None, nq=24, shift=(0., 0.),
         convention="center", metric="casida", tol=1e-6, full_output=False,
-        **kwargs):
+        channel=None, **kwargs):
     """The thermal Hall conductivity kappa_xy of the magnons of
     time-dependent Hartree-Fock on top of the magnetic mean field h, at the
     temperatures T (a number or a list), with k_B = hbar = 1 and per unit
@@ -278,13 +345,30 @@ def magnon_thermal_hall(h, T=1.0, bands=None, nq=24, shift=(0., 0.),
     "electron", "hole" and "cell" are the others of get_convention_names(),
     for comparison. metric="euclidean" is there for comparison too.
 
+    By default it is the sum over every bound magnon. A collinear magnet has
+    two spin-flip channels (bsetk.spinflip.spinflip_channels), and an
+    antiferromagnet has a magnon branch in each, which carry opposite spin.
+    The two are degenerate without a field, and opposite in kappa_xy when
+    inversion times time reversal is a symmetry, so one channel alone gives
+    a finite number where the conductivity is zero. S_z keeps the channels
+    apart, so the curvature of a band is defined where it crosses a band of
+    the other channel.
+
     bands: the magnon bands that enter, counted from the lowest one of the
-        excitation branch, a contiguous group; None takes every band below
-        the Stoner continuum at every point of the mesh. Each band needs a
-        gap to the others of the set at every point of the mesh.
+        excitation branch of one channel, a contiguous group; None takes
+        every band below the Stoner continuum at every point of the mesh.
+        Each band needs a gap to the other modes of its channel at every
+        point of the mesh.
+    channel: the spin-flip channel, as in bsetk.spinflip.magnon_problems.
+        None is both channels with bands=None, and "acoustic" with bands=,
+        which is then one part of kappa_xy when the magnet has an exchange
+        channel. "acoustic" and "exchange" give the part of one channel.
+        "both" is the default with bands=None: a channel with no bound
+        magnon adds nothing, and a state that is not collinear is solved in
+        the whole pair basis, which holds every magnon ("all").
     nq, shift: the mesh of Q, as in mode_chern; kappa_xy converges as
         1/nq^2.
-    kwargs: the keywords of bsetk.spinflip.magnon_matrix (nk, V, channel,
+    kwargs: the keywords of bsetk.spinflip.magnon_matrix (nk, V, metal,
         ...), whose nk is the mesh of the mean field (h.nk). The relative
         cell of the pair lives on the nk x nk torus, so a bound magnon has
         to have decayed at its edge; full_output gives that weight.
@@ -294,11 +378,11 @@ def magnon_thermal_hall(h, T=1.0, bands=None, nq=24, shift=(0., 0.),
     T = thermalhall.check_temperatures(T)
     convention = _check_convention(convention) # any case
     r = magnon_fluxes(h, bands=bands, nq=nq, shift=shift, metric=metric,
-            conventions=(convention,), **kwargs)
+            conventions=(convention,), channel=channel, **kwargs)
     scale = max(1., float(np.max(np.abs(r["energies"]))))
     if r["gap"] < 1e-8*scale:
-        raise ValueError("two magnon bands of the set are degenerate at some "
-            "point of the mesh (smallest gap %.2e), where the Berry "
+        raise ValueError("two magnon bands of one channel are degenerate "
+            "at some point of the mesh (smallest gap %.2e), where the Berry "
             "curvature of a single band is not defined; move the mesh "
             "(shift=) or choose the bands"%r["gap"])
     plaquette.check_overlap(r["min_overlap"][convention], tol, nq,
@@ -309,6 +393,7 @@ def magnon_thermal_hall(h, T=1.0, bands=None, nq=24, shift=(0., 0.),
             sign=thermalhall.orientation(h.geometry))
     if full_output:
         return MagnonThermalHall(T=T, kappa=kappa, bands=r["bands"],
+                channels=r["channels"],
                 fluxes=fluxes, energies=r["energies"], qs=r["qs"],
                 gap=r["gap"], bound=r["bound"], edge=r["edge"][convention],
                 convention=convention, metric=metric)

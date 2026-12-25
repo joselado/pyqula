@@ -218,7 +218,7 @@ proportional to the tolerance of the mean-field calculation, about $3\times10^{-
 for `tol=1e-10`, so check it before reading any dispersion. A small
 imaginary part of the same size on the acoustic branch is expected.
 
-Three things matter:
+Four things matter:
 
 - The mean field and the magnons use the same `nk`. A mean field
   converged at `nk=20` is not self-consistent on a mesh of `nk=4`, and there
@@ -233,6 +233,10 @@ Three things matter:
   `by="weight"` to select the branches by their spin weight instead of by
   energy. Also, $E(q)=E(-q)$ only if the occupied states are symmetric under
   $k\to-k$ on the mesh, so choose a mesh with this symmetry.
+- The temperature of the mean field has to be small against the gap. `"tdhf"`
+  uses the occupations of $T=0$, so a mean field converged at a higher `T`
+  raises `ValueError`. For its magnons use `method="pair"`, which takes the
+  occupations of the mean field.
 - An isotropic exchange (`J1`, `J2`, `J3`, `Jr`) from the mean field has its
   transverse part and its Goldstone mode. A hand-built exchange matrix has
   only the Ising part and no record of its channels, so it raises
@@ -439,9 +443,10 @@ The integer is the Chern number of the band only under four conditions:
   bands to touch.
 - The magnons are converged in `nk`, the mesh of the mean field and of the
   magnon problem, and the integer does not change with `nq`.
-- The Berry flux of every plaquette is below $\pi$. A flux close to $\pi$ in
-  `r.max_flux` means that `nq` has to grow. A group of $n$ bands that share
-  one state, as a spin triplet, has $n$ times the flux of one band.
+- The Berry flux of the band through every plaquette is below $\pi$. A flux
+  close to $\pi$ in `r.max_flux` means that `nq` has to grow. For a group of
+  bands `r.max_flux` is the sum over the group, which can be above $\pi$, so
+  there a second `nq` is the check.
 - The mean-field state is stable. A complex or a negative magnon energy
   raises `ValueError`. A magnet with no gap at $Q=0$ and no net moment, an
   antiferromagnet without a field, needs `shift=`, a mesh that avoids $Q=0$:
@@ -649,8 +654,17 @@ second order in the hopping. Then $\kappa_{xy}$ of the time-dependent
 Hartree-Fock magnons approaches $\kappa_{xy}$ of the spin waves of that
 model of local moments, with a difference that falls as $1/U^2$: $0.8\%$
 at $U=40$ and $0.05\%$ at $U=160$, on a honeycomb lattice with three
-different bonds. With `bands=None` the method takes every magnon band below
-the Stoner continuum.
+different bonds.
+
+With `bands=None`, the default, the method takes every magnon band below the
+Stoner continuum. A collinear magnet has two spin-flip channels (see
+[Acoustic and exchange magnons](#acoustic-and-exchange-magnons)), and
+$\kappa_{xy}$ is the sum over the two. This matters for an antiferromagnet,
+which has one magnon branch in each channel, with opposite spin. When inversion
+times time reversal is a symmetry, as in the honeycomb antiferromagnet, the two
+contributions are opposite and $\kappa_{xy}$ is zero. With `bands=` the magnons
+are counted inside one channel, the acoustic one if `channel` is not given. For
+an antiferromagnet this is only one of the two parts.
 
 The keywords are:
 
@@ -660,16 +674,19 @@ The keywords are:
 - `shift`: the offset of the mesh, in units of the reciprocal lattice
   vectors.
 - `method`: `"plaquette"` (default) or `"derivative"`, for the spin model.
-- `bands`, `nk`, `V`, `channel`: for the mean field, as in
-  `h.get_magnon_chern()`.
+- `bands`, `nk`, `V`: for the mean field, as in `h.get_magnon_chern()`.
+- `channel`: for the mean field, `"acoustic"` or `"exchange"` give the part of
+  one spin-flip channel. The default is the sum of the two, and `"acoustic"`
+  when `bands` is given.
 - `convention`: for the mean field, where the pair sits, `"center"` by
   default; `"electron"` and `"hole"` put it at the electron or at the hole.
 - `full_output`: return a record with `kappa`, `kappa_T`, the Chern number
-  of each band in `chern`, the Berry fluxes in `fluxes` and the energies on
-  the mesh in `energies`.
+  of each band in `chern`, the Berry fluxes in `fluxes`, the energies on
+  the mesh in `energies`, and for the mean field the channel of each band in
+  `channels`.
 
-Each band needs a gap to the other bands at every point of the mesh,
-otherwise the method raises `ValueError`. See
+Each band needs a gap to the other bands of its channel at every point of the
+mesh, otherwise the method raises `ValueError`. See
 `examples/2d/magnon_thermal_hall/main.py` for a runnable script, and
 `jupyter-notebooks/functionalities/topological_characterization/18_magnon_thermal_hall.ipynb`
 for an executed notebook.

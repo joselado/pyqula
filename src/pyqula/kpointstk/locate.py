@@ -75,6 +75,7 @@ def k2path(g,kp,nk=100):
       if g.dimensionality==3: dk = dk + dk0[2]*g.b3 # the third direction
       dk2 = dk.dot(dk) # moduli real vector
       nk2 = int(nk*np.sqrt(dk2/g.b1.dot(g.b1))) # in units of reciprocal vector
+      if dk2>0.: nk2 = max(nk2,1) # a short segment keeps its first vertex
       steps = np.linspace(0.,1.,nk2,endpoint=False) # number of points
       for s in steps:
         ks += [kp[i] + dk0*s] # add kpoint

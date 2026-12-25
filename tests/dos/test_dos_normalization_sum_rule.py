@@ -64,6 +64,20 @@ def test_adaptive_dos_reaches_its_target_at_the_defaults():
     assert np.max(np.abs(ds)) < 1e-10
 
 
+def test_adaptive_dos_of_a_narrow_peak():
+    """The two peaks in k of the chain at E=0.48 have a width of the order of
+    delta=1e-4, and none is missed. A broadening too small for the quadrature
+    is refused"""
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    E, delta = 0.48, 1e-4
+    (_, d) = h.get_dos(mode="adaptive", energies=[E], delta=delta)
+    z = E + 1j*delta
+    exact = -np.imag(1./(np.sqrt(z-2.)*np.sqrt(z+2.)))/np.pi
+    assert abs(d[0] - exact) < 1e-5*exact
+    with pytest.raises(ValueError):
+        h.get_dos(mode="adaptive", energies=[0.14], delta=3e-5)
+
+
 @pytest.mark.parametrize("name,has_spin,nk,states", [
         ("island", True, None, 12), ("chain", False, 400, 1),
         ("honeycomb", False, 40, 2), ("diamond", False, 12, 2)])

@@ -28,7 +28,7 @@ ordered state, the RPA response has the magnons, which the bare response does
 not have. It is computed with
 
 - `h.get_spinchi_ladder()`: the transverse response, between $S^+$ and $S^-$,
-  where the magnons appear.
+  where the magnons appear. Both are defined with respect to the $z$ axis.
 - `h.get_spinchi_full()`: the full tensor between $S_x$, $S_y$ and $S_z$.
 
 We converge an antiferromagnetic chain and compute its transverse response at
@@ -406,8 +406,10 @@ self-consistent state. In a magnetic state the charge is dressed together
 with the spin (see
 [Spin and charge respond together](#spin-and-charge-respond-together)).
 For a Hamiltonian that does not come from a mean-field calculation, the `U`
-that you give is used. The same holds for a mean-field calculation that
-also had an interaction between sites, `V1` or `J1`: its $U$ is not taken,
+that you give is used. A spinless Hamiltonian has no onsite $U$, so a nonzero
+`U` raises `ValueError` there. The `U` that you give is also used for a
+mean-field calculation that also had an interaction between sites, `V1` or
+`J1`: its $U$ is not taken,
 and without `U` and `V1` in the call you get the bare response.
 
 ```python

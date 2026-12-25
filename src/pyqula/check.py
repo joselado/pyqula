@@ -165,7 +165,8 @@ def require_hermitian_term(h,m,what):
       return 0.*m[d] if m2 is None else dagger(m2)
   error = max(_max_abs(m[d]-adjoint(d)) for d in m)
   if error==0.: return
-  size = max([_max_abs(h.intra)]+[_max_abs(m[d]) for d in m])
+  old = getattr(h,"intra",None) # None while h is being built
+  size = max([_max_abs(m[d]) for d in m]+([] if old is None else [_max_abs(old)]))
   if error>1e-8*size: # above the rounding of the matrix elements
       raise ValueError(str(what)+" is not Hermitian, it differs from its "
         "adjoint by up to %.3g, and this Hamiltonian is built as a "%error

@@ -229,7 +229,9 @@ The keywords that change the result:
 - `nk` in `u.get_ldos()`, `u.get_vev()` and `u.get_dos()`: the k-mesh of the
   ultracell, one number for every direction or one per direction. The
   momenta of the unit cell that it samples form a mesh $n$ times denser, so
-  a long direction of the ultracell needs few points
+  a long direction of the ultracell needs few points. For the
+  state of a mean field, `u.get_vev()` takes by default the k-mesh of that
+  calculation, on which the charge is the one of the filling
 - `operator` in `u.get_vev()`: the operator resolved on each site, a name
   such as `"sz"` or a matrix of the supercell
 
@@ -382,11 +384,16 @@ The keywords that change the result:
   potential and the exchange field, a function of the position, one value,
   or one value per site of the supercell
 - `mode="ED"` in `u.get_kdos_bands()`: `"KPM"` expands the spectral
-  function in Chebyshev polynomials. Each level is a peak of half width
-  `delta`, with the shape of the Jackson kernel instead of a Lorentzian
+  function in Chebyshev polynomials. Each level is a peak with the shape of
+  the Jackson kernel instead of a Lorentzian. Its half width is `delta` at
+  the center $c$ of the energy range, and it narrows toward the edges as
+  $\delta\sqrt{1-(E-c)^2/s^2}$, with $s$ half of the range. The weight of
+  each level is right, so near the edges of the bands the peaks are too
+  tall. In this example the half width is about $0.3\delta$ at the lowest level
+  and $0.5\delta$ near $-2.2t$; use `mode="ED"` when the height matters there
 - `scale=None` in `u.get_kdos_bands()`: with `mode="KPM"`, a bound of the
-  energies of the ultracell about zero; `None` finds the energy range of the
-  ultracell, so that every peak has the half width `delta`
+  energies of the ultracell about zero, so that $c=0$ and $s$ is `scale`;
+  `None` finds the energy range of the ultracell
 - `num_bands=None` in `u.get_ldos()`: keep only the `num_bands` states
   nearest the energy at each momentum, found with ARPACK
 

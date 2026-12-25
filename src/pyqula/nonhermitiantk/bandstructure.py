@@ -34,6 +34,9 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         rather than dropping half of the eigenvalue; with eigmode="real"
         or "imag" it carries the single part that was asked for.
 
+    ewindow: None, or a callable taking the complex energy and returning
+        whether to keep it, with and without an operator.
+
     biorthogonal: how an operator weighs each eigenstate. False (the
         default) takes the right eigenvector alone, <R_n|A|R_n>/<R_n|R_n>,
         which is real for a Hermitian A. True takes the left eigenvector
@@ -86,15 +89,14 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
         es = diagf(hk)
         es = np.sort(es) # sort energies
         for e in es:  # loop over energies
+            if callable(ewindow) and not ewindow(e): continue
             out.append([k,e])
         if callback is not None: callback(k,es) # call the function
       else:
         es,ws = diagf(hk)
         ops = operator if isinstance(operator,(list,)) else [operator]
-        levels = None # the degenerate levels with orthonormal vectors
-        if num_bands is None: # the dense eig, see orthonormal_levels
-            ws,levels = orthonormal_levels(algebra.todense(hk),es,ws,
-                    return_levels=True)
+        # the degenerate levels, with orthonormal vectors
+        ws,levels = orthonormal_levels(hk,es,ws,return_levels=True)
         if biorthogonal: # <L_n|A|R_n>, the left vectors the rows of R^-1
             rinv = algebra.inv(algebra.todense(ws)) # biorthonormal to R
             # every level in the basis that diagonalizes L A R, so that
@@ -102,7 +104,7 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
             ws,rinv = degenerate.resolve_biorthogonal(ops,levels,ws,rinv,
                     k=kpath[k],es=es)
             wlr = [biorthogonal_weights(A,ws,rinv,kpath[k]) for A in ops]
-        elif levels is not None: # <R|A|R> in the basis the operators fix
+        else: # <R|A|R> in the basis the operators fix
             ws = degenerate.resolve(ops,es,ws,k=kpath[k],levels=levels)
         ws = ws.transpose() # transpose eigenvectors
         def evaluate(w,k,A): # evaluate the operator
@@ -133,6 +135,10 @@ def get_bands_nd(h,kpath=None,operator=None,num_bands=None,
       for k in range(len(kpath)): # loop over kpoints
         ek = getek(k)
         esk += ek # add lists
+    if len(esk)==0: # no energy inside the window
+        nops = len(operator) if isinstance(operator,(list,)) else 1
+        if operator is None: nops = 0
+        esk = np.empty((0,2+nops),dtype=np.complex128)
     esk = np.array(esk).T
     if eigmode=="complex": pass # full eigenvalue
     elif eigmode=="real": esk[1] = esk[1].real # real part of eigenvalue
@@ -166,8 +172,8 @@ def orthonormal_levels(m,es,vs,tol=1e-10,return_levels=False):
     """Right eigenvectors that are orthonormal inside every degenerate
     level of m that has a basis of them.
 
-    scipy's eig returns some basis of a degenerate eigenspace, not an
-    orthonormal one, so that the right eigenvector weights <R|A|R>/<R|R>
+    scipy's eig, dense or ARPACK, returns some basis of a degenerate
+    eigenspace, not an orthonormal one, so that the right eigenvector weights <R|A|R>/<R|R>
     of a level added up to more or less than its weight, Tr of A on the
     eigenspace: in the Hermitian limit a level of weight 4 came out 4.17.
     Any combination of the vectors of a level is an eigenvector too, so
@@ -176,7 +182,7 @@ def orthonormal_levels(m,es,vs,tol=1e-10,return_levels=False):
     where the new vectors are still eigenvectors: at an exceptional point
     the vectors that eig returns for the coalescing states are nearly
     parallel, and an orthonormal basis of their span is not made of
-    eigenvectors, so such a level is left as it is"""
+    eigenvectors, so such a level is left as it is. m is dense or sparse"""
     es = np.asarray(es) ; vs = np.array(vs)
     scale = max(1.,np.max(np.abs(es))) if len(es)>0 else 1.
     done = np.zeros(len(es),dtype=bool)

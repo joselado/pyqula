@@ -8,18 +8,55 @@ import numpy as np
 # returns the kpoint in reduced coordinates.
 
 
+def is_hexagonal(g):
+    """Whether the Brillouin zone of g is a hexagon, up to a strain that
+    keeps the angle between the lattice vectors, so that K and K' are its
+    corners. The angle alone does not tell: the supercell [1,2] of a
+    hexagonal lattice keeps the 60 degrees, and its zone is not a hexagon.
+    The lengths of the lattice vectors do not tell it from a strained
+    crystal, so the recorded supercell matrix is applied to a hexagonal
+    cell without strain"""
+    if not _hexagonal_angle(g.b1,g.b2): return False
+    M = getattr(g,"supercell_matrix",None)
+    old = getattr(g,"supercell_ancestor_records",None)
+    if old: M = old[-1][0] # a supercell of a supercell, from the first cell
+    if M is None: return True # not a supercell
+    M = np.array(M,dtype=float)
+    a0 = np.linalg.inv(M)@np.array([g.a1,g.a2,g.a3]).real # the unit cell
+    if _hexagonal_angle(a0[0],a0[1]): # the same cell without strain
+        s = 0.5 if a0[0].dot(a0[1])>0. else -0.5 # at 60 or at 120 degrees
+        a0 = np.array([[1.,0.,0.],[s,np.sqrt(3.)/2.,0.],
+                       [0.,0.,np.linalg.norm(a0[2])]])
+    a = M@a0
+    l1,l2 = np.linalg.norm(a[0]),np.linalg.norm(a[1])
+    return bool(abs(l1-l2)<1e-3*l1) and _hexagonal_angle(a[0],a[1])
+
+
+def _hexagonal_angle(v1,v2):
+    """Whether two vectors are at 60 or 120 degrees"""
+    from .mapping import unitary
+    return bool(abs(abs(np.real(unitary(v1).dot(unitary(v2))))-0.5)<=1e-3)
+
+
 def _K(g):
     """Corner of the hexagonal Brillouin zone"""
     from .locate import target_moduli
     from .mapping import unitary
-    cosab = np.real(unitary(g.b1).dot(unitary(g.b2)))
-    if abs(abs(cosab)-0.5)>1e-3: # not a hexagonal Brillouin zone
+    if not _hexagonal_angle(g.b1,g.b2): # not a hexagonal Brillouin zone
+        cosab = np.real(unitary(g.b1).dot(unitary(g.b2)))
         raise ValueError("K and K' are the corners of a hexagonal Brillouin "
             "zone, which needs reciprocal vectors at 60 or 120 degrees; "
             "this lattice's are at %.1f degrees. They are defined for "
             "triangular, honeycomb and kagome-like lattices; a square "
             "lattice has G, X, Y and M instead"
             % (np.degrees(np.arccos(np.clip(cosab,-1.,1.)))))
+    if not is_hexagonal(g):
+        raise ValueError("K and K' are the corners of a hexagonal Brillouin "
+            "zone, and the zone of this supercell is not a hexagon, since "
+            "it repeats the unit cell differently along its two lattice "
+            "vectors. For the K of the unit cell build the supercell with "
+            "store_primal=True and take the k-path from "
+            "g.get_unfolded_kpath([\"G\",\"K\",\"M\",\"G\"])")
     vm = np.sqrt(3) # moduli
     k = g.k2K(target_moduli(unitary(g.b1),unitary(g.b2),vm))
     return k*2/(3.*np.sqrt(3))

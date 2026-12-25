@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from pyqula import islands
+from pyqula import geometry, islands
 from pyqula.chitk.chiAB import chiAB
 
 
@@ -54,3 +55,20 @@ def test_rpa_kernel_poles_matches_bruteforce_determinant():
         assert np.abs(dets[i0]) < 1e-3
         # the reported residual imaginary part must match the fine-grid one
         assert abs(gamma0 - dets[i0].imag) < 0.05 or abs(gamma0) < 0.05
+
+
+@pytest.mark.parametrize("es", [np.linspace(1.8, 4., 221),
+                                np.linspace(4., 0., 401)])
+def test_the_plasmon_of_a_dimer_does_not_depend_on_the_frequency_grid(es):
+    """A dimer with levels -1 and 1 and one spinless electron, with an
+    interaction V=1 between the sites, has its mode at w^2 = 4 - 2V. The
+    scan gives it on a grid that starts above the mode and on one in
+    descending order"""
+    g = geometry.chain().get_supercell(2)
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=False)
+    V = np.array([[0., 1.], [1., 0.]])
+    poles = h.get_rpa_kernel_poles(V=V, q=[0., 0., 0.], energies=es,
+                                   delta=1e-2, T=1e-3, nk=1)
+    assert len(poles) == 1
+    assert abs(poles[0, 0] - np.sqrt(2.)) < 1e-3

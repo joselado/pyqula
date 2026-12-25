@@ -372,7 +372,17 @@ class SpinonHamiltonian(Hamiltonian):
         h.site_spin_vertex=True, which is what makes get_spinchi_full,
         get_spinchi_ladder and get_magnon_bands dress the response with
         the site-basis vertex J(q) rather than with the pair-basis ladder
-        of the Hartree-Fock mean field."""
+        of the Hartree-Fock mean field.
+
+        A converged mean field is refused, since its hoppings are the field
+        of the loop: restart on the SpinonHamiltonian it came from, with the
+        converged Hamiltonian as mf=."""
+        if hasattr(self, "constraint_lambda"):
+            raise ValueError("this SpinonHamiltonian is a converged mean "
+                    "field, whose hoppings hold the exchange field and the "
+                    "multipliers already. Run the loop on the "
+                    "SpinonHamiltonian before its mean field, with this one as "
+                    "mf= to start from its state")
         if "filling" in kwargs:
             raise ValueError("SpinonHamiltonian enforces exactly one "
                     "Abrikosov fermion per site -- filling= is fixed by "

@@ -8,8 +8,9 @@ the site, divided by the area the site occupies. Bianco and Resta divide by
 the area of the unit cell and sum over the orbitals of the cell; a sample
 with no lattice has no unit cell, and here each site takes the area of its
 Voronoi cell instead, the region of the plane closer to it than to any other
-site. For a crystal this is the area of the unit cell divided by the number
-of sites in it, so both definitions agree, and for an amorphous sample it is
+site. The average over a cell weighted with these areas is the marker of
+Bianco and Resta. For a crystal of equivalent sites the area is the one of the unit cell
+divided by the number of sites in it, and for an amorphous sample it is
 the natural generalization (it is also what Q. Marsal, D. Varjas and A. G.
 Grushin use to normalize the marker on amorphous networks, arXiv:2003.13701,
 code at zenodo.3741829).
@@ -28,9 +29,10 @@ def real_space_chern(h,operator=None,write=None,mode="dense",**kwargs):
     gap is not at zero has to be shifted first (h.set_filling(0.5)).
     Each value is the marker of the site divided by the area of the site
     (see site_areas), which makes it dimensionless: deep inside a crystal
-    it equals the Chern number of the occupied bands. On an amorphous
-    sample the sites do not all occupy the same area, and the Chern number
-    of a region is the area-weighted average of the marker,
+    of equivalent sites (honeycomb, square, triangular, kagome) it equals
+    the Chern number of the occupied bands. When the sites do not all occupy
+    the same area, as in the Lieb lattice or in an amorphous sample, the
+    Chern number of a region is the area-weighted average of the marker,
     sum_i c_i A_i / sum_i A_i, with A_i = site_areas(h.geometry).
 
     - operator: restrict the marker to a subspace, as for h.get_chern();
@@ -155,10 +157,11 @@ def site_areas(g):
     (the same x and y) share their cell equally, so that the areas always
     add up to the area of the sample.
 
-    For a crystal every site gets the area of the unit cell divided by the
-    number of sites in it, and for an amorphous sample the area around each
-    site, which is what turns the marker of real_space_chern into a
-    density. Returns one area per site.
+    For a crystal of equivalent sites this is the area of the unit cell
+    divided by the number of sites in it. In the Lieb lattice it is 1 for the
+    corner sites and 1.5 for the others, and in an amorphous sample it is
+    different on every site. This area is what turns the marker of
+    real_space_chern into a density. Returns one area per site.
     """
     from scipy.spatial import Voronoi, ConvexHull
     xy = np.array(g.r)[:,0:2] # the marker only uses x and y

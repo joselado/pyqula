@@ -505,15 +505,16 @@ def nonlinear_response(h,order,omegas,components,nk=20,T=0.1,
     return out
 
 
-def _nonlinear_sum(h,order,omegas,labels,nk,T,prec):
+def _nonlinear_sum(h,order,omegas,labels,nk,T,prec,device=True):
     """The conductivity of nonlinear_response for the Cartesian index
-    tuples labels, an (nw,len(labels)) array"""
+    tuples labels, an (nw,len(labels)) array. device=False keeps the
+    recursion on the CPU under pyqula.gpu.set_gpu(True)"""
     terms,suffixes,vertices = _plan(labels,_frequency_classes(omegas))
     tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
     ks = kubo._kmesh(h,nk)
     nb = tms.shape[1]
     kbatch = _batch_size(nb,len(vertices),len(suffixes))
-    if _backend() is np: # the CPU path
+    if not device or _backend() is np: # the CPU path
         parallel.set_num_threads() # set the number of threads for numba
         acc = np.zeros((len(omegas),len(labels)),dtype=np.complex128)
         for i0 in range(0,len(ks),kbatch): # loop over batches of k-points
@@ -539,6 +540,67 @@ def _omegas(energies,frequencies,order,delta):
         "positive, the response has a 1/((w1 + i delta)...(wn + i delta)) "
         "prefactor, got delta="+str(delta))
     return energies[:,None]*c[None,:] + 1j*delta
+
+
+def _trace_part_at_zero(h,order,components,nk,delta):
+    """The trace part F = sigma*w1...wn of the conductivity at zero
+    frequency and T = 0, the largest over the components. It vanishes in an
+    insulator, so on a mesh it is the error of the k-sum. Below the rounding
+    of the sum it is returned as zero.
+
+    F is taken at w_j = i s and 2 i s with s well below delta, and the two
+    are combined so that a Hall response, linear in s, drops out. What is
+    left of the response goes at least as s^2, 1e-3 of its value at delta.
+    With two frequencies only the recursion stays on the CPU, in double
+    precision, whatever the backend"""
+    labels = _labels(components,order)
+    labels = [labels[i] for i in kubo.nonflat_components(h,labels)]
+    if not labels: return 0. # every component is exactly zero
+    s = 0.03*delta
+    omegas = 1j*s*np.array([[1.]*order,[2.]*order])
+    F = _nonlinear_sum(h,order,omegas,labels,nk,0.,"double",device=False)
+    F = F*np.prod(omegas,axis=1)[:,None]
+    F = np.max(np.abs(2.*F[0] - F[1]))
+    # the size of the terms of the traces, n bands with n+1 bond vectors
+    tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
+    bond = np.max(np.abs(d*(np.abs(tms)>0.)[:,None]))
+    size = tms.shape[1]*scale*bond**(order+1)/cellvol
+    return F if F>1e-13*size else 0.
+
+
+def warn_mesh_error(h,order,omegas,components,sigma,nk,T,delta):
+    """Warn when the k-mesh is too coarse for the 1/(w1...wn) prefactor.
+
+    In an insulator the trace part F of the conductivity vanishes at zero
+    frequency, where the terms of the recursion cancel in the k-sum. On a
+    mesh a rest F(0) is left, and it reaches the conductivity as
+    F(0)/(w1...wn), which grows as 1/delta^n at zero frequency. sigma, an
+    (nw,ncomp) array, is compared with this estimate at the frequencies
+    omegas, against the largest component at each frequency.
+
+    The estimate holds for an insulator below its gap. In a metal F(0) is
+    the Drude term, and with a band closer than T to the Fermi level the
+    thermal smearing makes the k-sum smoother than at T = 0, so there is no
+    warning in these cases. For a band a few T away the estimate, taken at
+    T = 0, is an upper one, several times the error at T"""
+    if len(omegas)==0 or sigma.shape[1]==0: return
+    F0 = _trace_part_at_zero(h,order,components,nk,delta)
+    error = F0/np.abs(np.prod(omegas,axis=1))
+    size = np.max(np.abs(sigma),axis=1)
+    bad = error>1e-2*size
+    if not np.any(bad): return
+    edge = kubo.insulator_edge(h,nk) # zero in a metal
+    if not edge>max(T,0.): return
+    bad = bad & (np.sum(np.abs(omegas.real),axis=1)<2.*edge)
+    if not np.any(bad): return
+    i = np.argmax(np.where(bad,error/np.maximum(size,1e-300),0.))
+    warnings.warn("the k-mesh nk="+str(nk)+" is too coarse for the order-"
+        +str(order)+" conductivity at low frequency: its error, multiplied "
+        "by 1/(w1...wn), can be as large as %.2g in a result of %.2g at the "
+        "field frequencies "%(error[i],size[i])
+        +", ".join("%.3g%+.3gi"%(w.real,w.imag) for w in omegas[i])
+        +"; increase nk until the result does not change, a smaller delta "
+        "needs a larger nk")
 
 
 def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
@@ -579,6 +641,7 @@ def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
     if single: components = [components]
     s = nonlinear_response(h,order,omegas,components,nk=nk,T=T,
             degeneracy_tol=degeneracy_tol,prec=prec)
+    warn_mesh_error(h,order,omegas,components,s,nk,T,delta)
     if single: return energies,s[:,0]
     return energies,{c:s[:,i] for (i,c) in enumerate(components)}
 

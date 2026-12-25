@@ -167,6 +167,7 @@ import jax.numpy as jnp
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 from .densitydensity import (SCF, set_hoppings, hamiltonian2dict,
+        hermitian_mean_field,
         get_dc_energy, random_hermitian_guess)
 from .densitydensity_jax import (flatten_mf, unflatten_mf, make_bloch_stack,
         get_mf_normal_jax, default_T_jax, solve_scf, fermi_projector,
@@ -457,7 +458,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
             gmres_restart, kick_steps=kick_steps)
     mf_final = unflatten_mf(x, dirs, n)
     dm_np = {d: np.asarray(dm[d]) for d in dirs}
-    mf_np = {d: np.asarray(mf_final[d]) for d in dirs}
+    mf_np = hermitian_mean_field({d: np.asarray(mf_final[d]) for d in dirs})
 
     hop_final = dict()
     for d in dirs_all:

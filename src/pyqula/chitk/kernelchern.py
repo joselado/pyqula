@@ -132,19 +132,19 @@ with matrix product states, not a result, so an invariant there is a
 property of the model with that U'.
 
 The mesh of q. The plaquette sum returns an integer on any mesh, and it
-is the Chern number only when the Berry flux of every plaquette is below
-pi in modulus. For a group of n modes the flux of a plaquette is the sum
-of the fluxes of the n modes, and when they share one null vector, as
-the three components of a spin triplet do, it is n times the one of a
-single mode, so the mesh has to be finer. Measured on the spin
-exciton of a honeycomb Kondo insulator (two moments per cell, a Haldane
-term of 0.2 on the conduction electrons, U' = -4): the raising channel
-gives 1 from nq=6 on, and the full channel, where the exciton is a
-triplet with the same null vector in the three spin components, gives 0,
-2, 1, 3, 3 at nq = 6, 8, 10, 12, 16, with no error raised. So an integer
-is read only once it is stable in nq, and a spin triplet is cheaper in
-the raising channel, which holds one copy of it; the largest flux of a
-plaquette, max_flux of the record of kernel_chern, is the thing to watch.
+is the Chern number only when the Berry flux of each mode through every
+plaquette is below pi in modulus. For a group of n modes the flux of a
+plaquette is the sum of the fluxes of the n modes, each resolved on its
+own (topologytk/plaquette.py), so the three components of a spin triplet,
+which share one null vector, need the mesh of a single one. Measured on
+the spin exciton of a honeycomb Kondo insulator (two moments per cell, a
+Haldane term of 0.2 on the conduction electrons, U' = -4): the raising
+channel gives 1 and the full channel, where the exciton is a triplet with
+the same null vector in the three spin components, gives 3, both at nq =
+6, 8, 10, 12 and 16. The largest flux of a plaquette, max_flux of the
+record of kernel_chern, is the thing to watch for a single mode; for a
+group it is the sum over the modes, 1.25 pi for the triplet at nq=10, and
+the check is a second nq.
 
 A touching. A group degenerate with another zero at a point of the mesh
 raises. With no Haldane term the two spin excitons of that Kondo lattice
@@ -394,9 +394,8 @@ def kernel_chern(kernel, window, bands=None, nq=plaquette.NQ,
     continuum over the whole zone. A touching between two points of the
     mesh is not seen; the gap of the record and a second nq are the check.
     Returns a float that is an integer up to roundoff, on any mesh: it is
-    the Chern number only once it is stable in nq, and a group of
-    degenerate modes needs a finer mesh than a single one (see "The mesh of
-    q" in the module docstring). With the kernels of spin_rpa_kernel and
+    the Chern number only once it is stable in nq (see "The mesh of q" in
+    the module docstring). With the kernels of spin_rpa_kernel and
     moment_rpa_kernel the sign is the one of h.get_chern() for the
     amplitude of the mode on the local operators (see the module
     docstring)."""

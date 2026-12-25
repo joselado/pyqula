@@ -241,7 +241,7 @@ def _lift_block(X, left, right, kindex, nk, norb):
     pairs = left[:, :, None]*np.conj(right)[:, None, :] # (npair,norb,norb)
     for s in range(X.shape[0]):
         np.add.at(out[s], kindex, X[s][:, None, None]*pairs)
-    return out.reshape(X.shape[0], -1)
+    return out.reshape(X.shape[0], nk*norb**2)
 
 
 def casida_metric(pb):

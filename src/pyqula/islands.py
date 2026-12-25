@@ -57,7 +57,8 @@ def get_polygon_island(n=5,rot=0.,clean=True,shift=[0.,0.,0.],**kwargs):
     some point, so a hexagonal flake of the honeycomb lattice has a hexagon
     at its center (see carve_island). A shift moves the lattice by that
     vector with respect to the polygon, from the center of mass of a block
-    of int(7*n) x int(7*n) cells, and is taken as it is."""
+    of cells, at least int(7*n) along each lattice vector and as many as the
+    polygon needs, and is taken as it is."""
     lattice,nedges = default_geometry_edges(**kwargs)
     nf = float(n)   # get the desired size, in float
     shift = np.array(shift,dtype=float)
@@ -74,8 +75,11 @@ def get_polygon_island(n=5,rot=0.,clean=True,shift=[0.,0.,0.],**kwargs):
             g = sculpt.intersec(g,f) # retain certain atoms
             g = sculpt.rotate(g,2.*np.pi/nedges) # to the next edge
         return g # return geometry
+    if nedges>2: # the distance of the corners, seen from the lattice
+        radius = 1.5*nf/np.cos(np.pi/nedges) + np.linalg.norm(shift[:2])
+    else: radius = None # one or two sides do not close a polygon
     return carve_island(lattice,int(7*n),polygon,nedges,clean=clean,
-            recenter=np.max(np.abs(shift))<EDGE_TOL)
+            recenter=np.max(np.abs(shift))<EDGE_TOL,radius=radius)
 
 
 
@@ -94,7 +98,7 @@ def get_flower_island(r=5.,dr=1.,clean=True,**kwargs):
             return np.sqrt(ri.dot(ri))<rmax - EDGE_TOL # if it is inside
         return sculpt.intersec(g,f) # retain certain atoms
     return carve_island(lattice,int(5*r),flower,nedges,clean=clean,
-            on_site=True)
+            on_site=True,radius=r+abs(dr))
 
 
 
@@ -105,7 +109,7 @@ EDGE_TOL = 1e-6
 
 
 def carve_island(lattice,ncells,cut,nedges,clean=True,on_site=False,
-        recenter=True):
+        recenter=True,radius=None):
     """Return the 0d island cut(g), with g a block of ncells x ncells cells
     of the lattice centered at its center of mass, or at the site closest to
     it with on_site.
@@ -113,7 +117,18 @@ def carve_island(lattice,ncells,cut,nedges,clean=True,on_site=False,
     The shape has a rotation of order nedges around the origin, and the
     lattice may have it, or a part of it, around another point only. When
     the island misses it, it is cut again around the closest such point,
-    unless recenter is False."""
+    unless recenter is False.
+
+    radius is the distance from the center that the shape reaches, and the
+    block takes more cells when ncells do not hold it, as in a skewed cell.
+    Without it the block has ncells cells."""
+    if radius is not None and lattice.dimensionality==2:
+        # the center of the shape is moved by up to one cell
+        far = radius + np.linalg.norm(lattice.a1) + np.linalg.norm(lattice.a2)
+        missing = sculpt.cells_to_cover(lattice,far,far) - ncells
+        # an even number of cells more leaves the center of the block
+        # at the same point of the lattice
+        if missing>0: ncells = ncells + 2*((missing+1)//2)
     block = lattice.supercell(ncells) # create supercell
     block.set_finite() # set as finite system
     if on_site: block.set_origin() # at the site closest to the center

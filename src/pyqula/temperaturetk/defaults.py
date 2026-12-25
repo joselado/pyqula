@@ -72,7 +72,8 @@ partly filled. The density-matrix family, the dressed spin responses and
 the real-space TDHF then take the occupations of the loop at their T, from
 the filling the loop held (h.filling, temperaturetk.occupations), so the
 level keeps its fraction at any T. The pair bases of the TDHF magnons and
-of the excitons take step occupations and refuse such a state.
+of the excitons take step occupations, and refuse such a state and one
+converged at a temperature whose occupations differ from the step.
 
 This module imports nothing from pyqula, so any module can use it.
 """

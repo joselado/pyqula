@@ -125,6 +125,8 @@ References
 """
 import numpy as np
 from . import keywords
+from . import limits
+from .temperaturetk.defaults import kubo_temperature
 
 from .conductivitytk import kubo
 
@@ -217,7 +219,8 @@ def optical_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
       window. Off (None) by default, which keeps all the bands.
     nv, nc : int or None
       the same window given as band counts: the nv bands below and the nc
-      above the Fermi level. Not together with ewindow.
+      above the Fermi level, both numbers together (0 leaves out that
+      side). Not together with ewindow.
 
       The bands kept are a fixed range of band indices, the same at every
       k-point, because the triangle and qtci integrations interpolate the
@@ -334,6 +337,14 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     the three terms rather than through an explicit -df/dE factor, so a
     metal is allowed at T > 0, with the same caveat on T and nk as the
     Drude part of optical_conductivity.
+
+    On the grid, the cancellation of the 1/w^2 prefactor leaves the mesh
+    error of the k-sum multiplied by 1/|w + i delta|^2. It vanishes with
+    time reversal, and in a magnet it can be larger than the response at
+    low frequency, where nk has to be converged again for each delta. A
+    warning is given when an upper estimate of it is above 1% of the result,
+    for an insulator whose bands are all further than T from the Fermi level
+    and at 2w below the gap.
 
     gauge="length" evaluates the same quantity in the length gauge, as a
     sum over states with the interband Berry connection r^a_nm and its
@@ -831,6 +842,19 @@ def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
     the quantum-metric conventions (see future_development/
     nonlinear_response.md, "The dc limit and its Laurent structure").
 
+    The k-mesh at low frequency
+    ---------------------------
+    The cancellation of the 1/(w1...wn) prefactor holds for the full k-sum.
+    On a mesh a small rest is left, which the prefactor multiplies, so at
+    w = 0, and at any w well below the gap, the mesh error goes as
+    1/delta^n. An nk that is converged at one delta is not converged at a
+    smaller one, and nk has to be converged again for each delta. A warning
+    is given when an upper estimate of this error is above 1% of the result,
+    for an insulator whose bands are all further than T from the Fermi level
+    and at field frequencies whose sum is below the gap. The rounding error
+    grows in the same way and does not depend on nk: at third order and
+    w = 0 it dominates for delta below about 1e-3 in units of the hopping.
+
     The recursion never divides by a band energy difference, so
     degenerate bands, band crossings and metals are allowed. A metal needs
     T > 0 and a mesh whose energy spacing v 2 pi/(nk a) is below both T
@@ -907,8 +931,9 @@ def nonlinear_susceptibility(h,order=2,length_unit=1.0,energy_unit=1.0,
     nm^(n+2-d)/V^(n-1), so nm^2/V for the sheet susceptibility of a 2D
     system at second order and nm^3/V^2 at third. The static limit
     (energies=[0.]) of an insulator is finite, since Omega = n i delta
-    there. Every other keyword is that of nonlinear_conductivity, with the
-    same return layout."""
+    there; its mesh error goes as 1/delta^n, so nk has to be converged
+    again for each delta. Every other keyword is that of
+    nonlinear_conductivity, with the same return layout."""
     what = "the nonlinear susceptibility"
     _check_order(order,what)
     _check_energies(kwargs.get("energies",None),what)
@@ -1187,18 +1212,35 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
     How the broadening delta enters. The band modes give the analytic
     sigma(z) at z = w + i delta. Its Drude (intraband) part is
     i D/(w + i delta), and divided by the real w it gives the Drude form
-    1 - w_p^2/(w (w + i delta)), with delta the relaxation rate. Its
-    interband part, below a gap, is -i z chi_0 with a spurious real part
-    delta chi_0 from the Lorentzian tails of the lines, which divided by w
-    would give an absorption growing as 1/w at w -> 0; divided by z it gives
-    the static constant 1 + chi_0/epsilon_0, real at w = 0. So in the band
-    modes the intraband part is divided by w and the interband part by
-    w + i delta (the two parts come from the same bands). The KPM
-    conductivity is a function of the real w, built by the Kramers-Kronig
-    transform of the absorption, with no such real part, so it is divided by
-    w, and w = 0 is not accepted there. In the band modes w = 0 gives the
-    static constant of an insulator, and raises for a metal, whose
-    dielectric function diverges there.
+    1 - w_p^2/(w (w + i delta)), with delta the relaxation rate. The
+    symmetric interband part, below a gap, is -i z chi_0 with a spurious
+    real part delta chi_0 from the Lorentzian tails of the lines, which
+    divided by w would give an absorption growing as 1/w at w -> 0; divided
+    by z it gives the static constant 1 + chi_0/epsilon_0, real at w = 0.
+    The antisymmetric interband part is the Hall conductivity, a real
+    constant sigma_H below a gap, and i sigma_H/w absorbs nothing, while a
+    division by z would add an absorption delta sigma_H/(w^2 + delta^2) of
+    one circular polarization and the same gain of the other. So in the band
+    modes the intraband part and the Hall part are divided by w, and the
+    symmetric interband part by w + i delta (all from the same bands). The
+    KPM conductivity is a function of the real w, built by the
+    Kramers-Kronig transform of the absorption, with no such real part, so
+    it is divided by w, and w = 0 is not accepted there.
+
+    In the band modes w = 0 gives the static constant of an insulator. It
+    raises where the tensor diverges: for a metal or a semimetal, and with an
+    anomalous Hall conductivity for the full tensor and for a component that
+    has a Hall part (xy when sigma_xy = -sigma_yx is not zero). The other
+    components, the diagonal ones and for example xz of layers with a Hall
+    conductivity only in the plane, keep a static limit. An insulator at
+    finite temperature has a small Drude term, which is left out at w = 0
+    when it is below 1% of the rest at w = delta, or when the thermal
+    occupation of the band edges is below 1e-3, a distance of about 7 T from
+    the Fermi level. The band edges are searched off the k-mesh too, so a
+    semimetal raises also when its crossing is not a point of the mesh. The
+    Drude term needs thermal carriers on the mesh: with T far below the
+    energy spacing of the mesh a semimetal has none, and w = 0 gives a
+    finite number that grows with nk.
 
     The result is dimensionless and needs the physical units of the model:
     length_unit is the length unit of the geometry in Angstrom and
@@ -1266,6 +1308,9 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
         intra = kwargs.pop("intraband",True)
         inter = kwargs.pop("interband",True)
         eps = np.zeros((len(energies),3,3),dtype=np.complex128)
+        zero = energies==0.
+        def over_w(s): # i sigma/(epsilon_0 w), and zero at w = 0
+            return np.where(w==0.,0.,1j*fac*s/np.where(w==0.,1.,w))
         # both parts from one diagonalization; an unknown integration
         # name goes to optical_conductivity, which lists every accepted one
         both = kwargs["integration"] in kubo.get_integration_names()
@@ -1277,24 +1322,58 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
                     intraband=False,interband=True,**kwargs)[1]
             if intra: s0 = optical_conductivity(h,energies=energies,
                     intraband=True,interband=False,**kwargs)[1]
-        if inter: eps = eps + 1j*fac*s1/z
+        if inter:
+            # below a gap the symmetric part of sigma is -i z chi_0, odd in
+            # z, and the antisymmetric (Hall) part a real constant
+            s1t = np.swapaxes(s1,1,2)
+            eps = eps + 1j*fac*((s1+s1t)/2.)/z
+            hall = (s1-s1t)/2.
+            if np.any(zero):
+                # sigma_H of an insulator is a multiple of e^2/h, divided in
+                # 3D by a distance between lattice planes, which is at most
+                # the length of a lattice vector; far below it, mesh error.
+                # Only the component asked for has to be finite
+                quantum = 1./(2.*np.pi)
+                g = h.geometry
+                if d==3: quantum = quantum/max(np.linalg.norm(a) for a in
+                        (g.a1,g.a2,g.a3))
+                sH = np.max(np.abs(hall[zero]),axis=0) # one per component
+                if component is None:
+                    i,j = np.unravel_index(np.argmax(sH),sH.shape)
+                else: i,j = [kubo._index(c) for c in component]
+                if np.max(sH)>0.05*quantum and sH[i,j]>1e-2*np.max(sH):
+                    name = "xyz"[i]+"xyz"[j]
+                    raise ValueError("epsilon_"+name+" diverges at w=0 with "
+                        "an anomalous Hall conductivity, and here the "
+                        "antisymmetric part of sigma_"+name+"(0) is "
+                        +str(sH[i,j]*2.*np.pi)+(" e^2/h" if d==2 else
+                        " e^2/h over the length unit")+"; give finite "
+                        "frequencies, or a component without a Hall part, "
+                        "such as a diagonal one. If the Chern number of the "
+                        "system is zero, this is the error of the k-mesh, "
+                        "and a larger nk removes it")
+            eps = eps + over_w(hall)
         if intra:
-            zero = energies==0.
             if np.any(zero):
                 # sigma_intra(0) = D/delta, so fac sigma/delta is the size of
-                # the Drude term near w = delta. A gap at T > 0 keeps a
+                # the Drude term near w = delta. An insulator at T > 0 keeps a
                 # thermal Drude weight of order exp(-gap/2T); it is dropped
-                # at w = 0 when that term is below 1% of the rest
+                # at w = 0 when that term is below 1% of the rest, or when
+                # the thermal occupation at the band edges, searched also
+                # between the points of the mesh, is below 1e-3
                 drude = np.max(np.abs(fac*s0[zero]/delta))
                 rest = np.max(np.abs(eps[zero] + eps_inf*np.eye(3)))
-                if drude>1e-2*rest: raise ValueError(
-                    "the dielectric function of a metal diverges at w=0 "
-                    "(the Drude term near w=delta is "+str(drude)+" against "
-                    +str(rest)+" for the rest), so w=0 is accepted only for "
-                    "an insulator")
-            with np.errstate(divide="ignore",invalid="ignore"):
-                ed = np.where(w==0.,0.,1j*fac*s0/np.where(w==0.,1.,w))
-            eps = eps + ed
+                if drude>1e-2*rest:
+                    T = kubo_temperature(kwargs.get("T",None),delta)
+                    if h.intra.shape[0]>limits.densedimension: edge = 0.
+                    else: edge = kubo.insulator_edge(h,kwargs.get("nk",20))
+                    if not kubo._fermi(edge,T)<1e-3: raise ValueError(
+                        "the dielectric function of a metal diverges at w=0 "
+                        "(the Drude term near w=delta is "+str(drude)
+                        +" against "+str(rest)+" for the rest), so w=0 is "
+                        "accepted only for an insulator with a gap well "
+                        "above the temperature")
+            eps = eps + over_w(s0)
     eps = eps + eps_inf*np.eye(3)[None,:,:]
     if component is not None:
         i,j = kubo._index(component[0]),kubo._index(component[1])

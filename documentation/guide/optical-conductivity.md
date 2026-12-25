@@ -150,7 +150,7 @@ are five families, one default each:
 | Family | Methods | `T` when not given |
 |---|---|---|
 | Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, and the spin responses of the next row with `RPA=False` | `delta` |
-| Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` and `h.get_plasmon_bands()` with the Hubbard $U$ of the mean-field calculation | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`). For a canted or spiral state use `h.get_spinchi_full()`: `h.get_spinchi_ladder()` dresses the spin without the charge, which is exact only for a collinear state |
+| Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` and `h.get_plasmon_bands()` with the Hubbard $U$ of the mean-field calculation | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
 | Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$ |
 | Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
 | Ground-state expectation values | `h.get_density_matrix()`, `h.get_filling()`, `h.get_vev()`, `h.get_magnetization()` | the temperature of the mean-field calculation that gave `h`, and almost zero for any other `h` |
@@ -487,7 +487,8 @@ $$
 
 where $\varepsilon_\infty$ is the background of the bands that are not in
 the model and $\varepsilon_0$ is the vacuum permittivity. In the band modes
-the interband part is divided by $\omega+i\eta$ instead of $\omega$, with
+the symmetric part of the interband conductivity is divided by $\omega+i\eta$
+instead of $\omega$, with
 $\eta$ the broadening `delta`. The reason is that the Lorentzian tails of
 the interband lines give a small real conductivity even at $\omega\to0$,
 and divided by $\omega$ it would become a large absorption inside the gap.
@@ -495,7 +496,11 @@ With $\omega+i\eta$ the limit $\omega\to0$ of an insulator is finite, and
 it is the static dielectric constant. The Drude part keeps $\omega$, so a
 metal has the usual form
 $1-\omega_p^2/[\omega(\omega+i\eta)]$, with $\omega_p$ the plasma
-frequency and $\eta$ the relaxation rate.
+frequency and $\eta$ the relaxation rate. The antisymmetric part, the Hall
+conductivity, also keeps $\omega$. Below the gap of a Chern insulator it is
+the real constant $\sigma_{xy}=-C\,e^2/h$. So
+$\varepsilon_{xy}=i\sigma_{xy}/(\varepsilon_0\omega)$ is purely imaginary
+there, which rotates the polarization of the light without absorption.
 ${\rm Im}\,\varepsilon_{aa}$ is the absorption, and
 ${\rm Re}\,\varepsilon_{aa}$ is the dispersion, the quantity that
 ellipsometry measures together with it.
@@ -530,7 +535,15 @@ at the M point of the Brillouin zone. Just above it
 ${\rm Re}\,\varepsilon$ goes below zero. Far above the bands
 $\varepsilon$ goes back to $\varepsilon_\infty=1$ from below, as for free
 charges. For a metal $\omega=0$ gives an error, because there the
-dielectric function diverges.
+dielectric function diverges. With a Hall conductivity $\sigma_{xy}$ also
+$\varepsilon_{xy}$ diverges at $\omega=0$. So there the full tensor and
+`component="xy"` give an error. The components without a Hall part, for
+example `component="xx"`, give the static constant. A thermal occupation
+of the bands also gives a Drude part. So for an insulator at $\omega=0$ keep
+$T$ at least 7 times smaller than the distance from the Fermi energy to the
+closest band edge. A semimetal such as graphene has no static constant. When
+$T$ is far below the energy spacing of the k-mesh there is no error, but the
+result grows with `nk`.
 
 Every keyword of `h.get_optical_conductivity()` works, so
 `integration="kpm"` gives the dielectric function of a large disordered
@@ -643,7 +656,9 @@ The keywords are
 
 - `energies`: the fundamental frequencies $\hbar\omega$.
 - `nk`: number of k-points per direction. As for the linear conductivity, a
-  small `delta` needs a large `nk`.
+  small `delta` needs a large `nk`. In a magnet the error of the k-mesh is
+  also multiplied by $1/\omega^2$ (by $1/\delta^2$ at $\omega=0$), so at low
+  frequency converge `nk` again for each `delta`.
 - `T`: temperature of the Fermi function, equal to `delta` by default. A metal
   needs $T>0$.
 - `delta`: the broadening $\eta$ of each frequency.

@@ -7,9 +7,11 @@ does the actual work.  In short:
 
     D_s^{ab} = (1/V) d^2 Omega / dQ_a dQ_b
 
-with the pairing amplitude |Delta| frozen and its phase wound (Q is a
-Cartesian twist wavevector), evaluated either from the analytic multiband
-Kubo formula of Liang et al., PRB 95, 024515 (2017) (the default, and the
+with the pairing amplitude |Delta| frozen and its phase wound as
+Delta -> Delta exp(2i Q.r). Q is the Cartesian momentum of each electron,
+so the pair has momentum 2Q, and D_s is 4 times the second derivative with
+respect to the momentum of the pair. It is evaluated either from the
+analytic multiband Kubo formula of Liang et al., PRB 95, 024515 (2017) (the default, and the
 ground truth here) or from a direct finite difference of the grand
 potential.  The quantum-metric integral is *not* used as a definition: the
 conventional/geometric split is offered as a decomposition of the Kubo

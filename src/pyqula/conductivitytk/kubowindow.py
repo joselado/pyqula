@@ -64,8 +64,11 @@ class BandWindow():
                 +str(emin)+","+str(emax)+")")
             self.emin,self.emax = emin,emax
         else:
-            nv = 0 if nv is None else int(nv)
-            nc = 0 if nc is None else int(nc)
+            if nv is None or nc is None: raise ValueError("the band window "
+                "needs both nv, the number of bands below the Fermi level, "
+                "and nc, the number above it, got nv="+str(nv)+", nc="
+                +str(nc))
+            nv,nc = int(nv),int(nc)
             if nv<0 or nc<0 or nv+nc==0: raise ValueError("nv and nc "
                 "count bands below and above the Fermi level, they must "
                 "be non-negative and not both zero, got nv="+str(nv)

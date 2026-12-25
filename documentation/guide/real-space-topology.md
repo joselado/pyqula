@@ -84,12 +84,17 @@ C = \frac{1}{A_{\rm cell}} \int_{\rm cell} C (\mathbf r)\, d^2 \mathbf r
 $$
 
 the average of the marker over one unit cell of the bulk, with $C_i$ the
-marker and $A_i$ the area of the sites $i$ of the cell. In a crystal every
-site of the cell has the same area, so this is the plain average over the
-sites of the cell, and every site of the bulk gives about $C$. On a finite sample this has
-to be read with care. The sum of the marker, times the area of each site,
-over the whole island is exactly zero. So summing over all the sites does not
-give the invariant. What happens is the following. Deep inside a large enough
+marker and $A_i$ the area of the sites $i$ of the cell. In the honeycomb,
+kagome, square and triangular lattices all the sites have the same area, so this
+is the plain average over the sites of the cell. If the sites are also
+equivalent in the Hamiltonian, every site of the bulk gives about $C$. In other
+lattices the areas can be different. In the Lieb lattice, for example, the
+marker changes from site to site, and only the average weighted with the areas
+gives $C$. The function `topology.site_areas(g)` returns the areas.
+
+On a finite sample this has to be read with care. The sum of the marker, times
+the area of each site, over the whole island is exactly zero. So summing over
+all the sites does not give the invariant. What happens is the following. Deep inside a large enough
 island, the surroundings of a site look like the infinite bulk, and there the
 marker has a plateau at the bulk Chern number. The sites at the edge carry
 the opposite weight, which cancels it. This cancellation is the
@@ -110,11 +115,11 @@ C = np.mean(c[bulk]) # bulk plateau value approximates the total Chern number
 ```
 
 The marker of each site is divided by the area of the site. This makes it a
-number without units, whose value in the bulk is the Chern number. The area of a site is
-the area of its Voronoi cell, the region of the plane closer to this site
-than to any other. In a crystal this is the area of the unit cell divided by
-the number of sites in it. The sites at the edge have open Voronoi cells, and
-they take the mean area of the others.
+number without units, whose average in the bulk is the Chern number. The area
+of a site is the area of its Voronoi cell, the region of the plane closer to
+this site than to any other. When all the sites are equivalent, as here, this
+is the area of the unit cell divided by the number of sites in it. The sites at
+the edge have open Voronoi cells, and they take the mean area of the others.
 
 For this island the innermost quarter of the sites gives about $1.95$, close
 to the $C=2$ of the spinful Haldane model. The difference of a few percent

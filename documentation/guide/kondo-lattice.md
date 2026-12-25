@@ -380,15 +380,19 @@ particle and a hole in the hybridized bands. The susceptibility is then the
 product of two f propagators. For the half-filled chain it is
 
 $$
-\chi(q,\omega)=\frac{1}{N}\sum_k w^-_k\,w^+_{k+q}
-\left[\frac{1}{\omega-\Delta_{k,q}}-\frac{1}{\omega+\Delta_{k,q}}\right],
+\chi(q,\omega)=\frac{1}{N}\sum_k w^-_k
+\left[\frac{w^+_{k-q}}{\omega-\Delta_{k,-q}}
+-\frac{w^+_{k+q}}{\omega+\Delta_{k,q}}\right],
 \qquad
 \Delta_{k,q}=E_+(k+q)-E_-(k) ,
 $$
 
 where $w^\pm_k$ is the weight of the f fermion in the band $E_\pm(k)$. This
 is a continuum of pairs of quasiparticles with spin one half, without a sharp
-mode. You can think of it as the spin flip breaking in two halves.
+mode. You can think of it as the spin flip breaking in two halves. Note that
+$\chi(q,\omega)$ here describes the excitation of momentum $-q$. This is the
+opposite sign of the $q$ of arXiv:2302.09701, and it matters only when $E(k)$
+and $E(-k)$ are different.
 
 The mean field leaves out the interaction between the particle and the hole.
 arXiv:2302.09701 puts it back as a residual interaction $U'(q)$ in the random
@@ -443,10 +447,13 @@ $U'$ is a parameter of the comparison, the mean field does not give it. That
 work takes $U'=-2t$ for $J'=2t$, and $U'(q)=-0.75t\sin(q/2)$ for $J'=0.9t$,
 where the magnon merges with the continuum at small $q$. The second one is
 `U=lambda q: -0.75*np.sin(np.pi*q[0])` here. The approximation is valid while
-$1-U'\chi(q,0)>0$. When this reaches zero the magnon is at zero frequency,
-meaning that the mean field is unstable to magnetic order with wavevector
-$q$. For $J'=0.9t$ and $U'=-0.75t$ at $q=\pi$ this number is $-0.01$ with the
-$V$ of the loop, and $0.54$ with `hybridization_scale=1.5`.
+$1-U'\chi(q,0)>0$, with $\chi(q,0)$ the static response in thermal
+equilibrium. When this reaches zero the magnon is at zero frequency, meaning
+that the mean field is unstable to magnetic order with wavevector $q$. In
+that case the call raises an error. In a Zeeman field the order can also be
+along the field, so the call checks $2\chi^{zz}(q,0)$ as well. For
+$J'=0.9t$ and $U'=-0.75t$ at $q=\pi$ this number is $-0.05$ with the $V$
+of the loop, so there is no response to compute, and $0.53$ with `hybridization_scale=1.5`.
 
 The mean field also loses spectral weight. The local response, integrated
 over positive frequency, gives $1/4$ for each moment, and a spin one half has
@@ -460,10 +467,12 @@ The keywords are:
   grows as the square of the number of k-points, so take a small `nk` in two
   and three dimensions.
 - `U`: the residual interaction $U'$. A number, a matrix between the moments
-  of the unit cell, or a function of `q` that returns one of them. By default
-  there is none.
+  of the unit cell, or a function of `q` that returns one of them. It is
+  evaluated at the `q` of the call. By default there is none.
 - `nk`: the k-mesh.
-- `delta`: the broadening of the frequency.
+- `delta`: the broadening of the frequency. For the static response of a
+  metal, take `delta` well below `T`. A larger one hides most of the
+  response at small $q$.
 - `T`: the temperature of the occupations, by default the one of the
   mean-field calculation, and `delta` when that calculation is at $T=0$.
 - `hybridization_scale`: the factor that multiplies $V$, as above.
@@ -553,10 +562,9 @@ reaches the continuum and there is no window. The moments have spin-rotation
 symmetry here, so the magnon is a spin triplet, the same mode for $S^+$,
 $S^-$ and $S_z$. The raising channel holds one copy of it. The full channel,
 `channel="full"`, holds three copies with the same vector, so the flux of
-each plaquette is three times larger, and the integer it returns depends on
-the mesh: for $t_2=0.2$ it gives $3$, $1$, $1$ and $3$ at `nq=6`, 8, 10 and
-12, with no error, while the raising channel gives $1$ on each of these
-meshes. So a spin triplet is read in the raising channel.
+each plaquette is three times larger. For $t_2=0.2$ it gives $3$, three times
+the $1$ of the raising channel, at `nq=6`, 8, 10, 12 and 16. The Chern number
+of one magnon is the one of the raising channel.
 
 The keywords are:
 
@@ -1289,7 +1297,8 @@ since here the hybridization comes from the rotor, plus:
 - `curie`: return the Curie weight apart, `False` by default.
 - `U`: the residual interaction $U'(q)$ of the Kondo lattice, for
   `component="+-"` and `orbitals="f"`, without widths. It raises an error
-  when $1-U\chi(q,0)$ is not positive, where the mean field is unstable.
+  when $1-U\chi(q,0)$ is not positive, where the mean field is unstable. The
+  check includes the order along a Zeeman field, with $2\chi^{zz}$.
 
 See `examples/kondolattice/anderson_spinchi/main.py` for a runnable
 version.

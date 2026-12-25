@@ -322,7 +322,7 @@ from .supercell import supercell3d
 
 def read(input_file="POSITIONS.OUT"):
   """ Reads a geometry """
-  m = np.genfromtxt(input_file).transpose()
+  m = np.atleast_2d(np.genfromtxt(input_file)).transpose() # one row per site
   g = Geometry() # cretae geometry
   g.dimensionality = 0
   g.x = m[0]
@@ -331,7 +331,7 @@ def read(input_file="POSITIONS.OUT"):
   g.xyz2r() # create r coordinates
   # check whether if it has sublattice
   try:
-    g.sublattice = np.genfromtxt("SUBLATTICE.OUT")
+    g.sublattice = np.atleast_1d(np.genfromtxt("SUBLATTICE.OUT"))
     g.has_sublattice = True
     if len(g.sublattice) != len(g.r): raise
     # the labels of three sublattices or more are 0,1,2,...
@@ -354,6 +354,9 @@ def read(input_file="POSITIONS.OUT"):
     elif dim==1: # two dimensional
       g.celldis = np.sqrt(lat.dot(lat)) # distance between cells
       g.a1 = lat
+    g.update_reciprocal() # b1,b2,b3 of these lattice vectors
+    g.has_fractional = True # when the lattice vectors allow them
+    update_fractional(g)
   return g
 
 

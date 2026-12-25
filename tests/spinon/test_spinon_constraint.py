@@ -77,3 +77,21 @@ def test_filling_kwarg_cannot_be_overridden():
     h = SpinonHamiltonian(g)
     with pytest.raises(ValueError):
         h.get_mean_field_hamiltonian(J1=1.0, filling=0.3)
+
+
+def test_restart_goes_on_the_lattice_and_not_on_the_converged_state():
+    """The spinons have no hopping of their own, so the hopping of the
+    converged state is the field of the loop, and a second loop on that
+    state would double it. It is refused, and the restart on the lattice
+    from the converged state is a fixed point"""
+    h = SpinonHamiltonian(geometry.chain())
+    kw = dict(J1=1.0, nk=24, tol=1e-7, maxiter=2000)
+    def hopping(h):
+        return abs(h.get_multihopping().get_dict()[(1, 0, 0)][0, 0])
+    np.random.seed(1)
+    h2 = h.get_mean_field_hamiltonian(**kw)
+    assert hopping(h2) > 0.2
+    h3 = h.get_mean_field_hamiltonian(mf=h2, **kw)
+    assert abs(hopping(h3) - hopping(h2)) < 1e-6
+    with pytest.raises(ValueError, match="converged"):
+        h2.get_mean_field_hamiltonian(mf=h2, **kw)

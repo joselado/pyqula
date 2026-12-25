@@ -76,3 +76,26 @@ def test_the_vertical_hopping_is_the_one_at_the_distance_of_the_layers(
     m = np.abs(algebra.todense(h.intra))
     between = np.abs(z[:, None] - z[None, :]) > 1e-3
     assert abs(np.max(m[between]) - 0.15) < 1e-8
+
+
+@pytest.mark.parametrize("l", ["AC", "ABCA"])
+def test_stacked_graphene_is_bipartite_and_keeps_its_valley(l):
+    """Atoms on top of each other are in opposite sublattices in any
+    stacking, so tau_z anticommutes with the hoppings and an imbalance m
+    gives E = +-sqrt(E0^2+m^2) at every k. All the layers are translations
+    of one another, so the states close to K have the valley of a single
+    layer"""
+    def energies(m, k):
+        h = specialhamiltonian.multilayer_graphene(l=l, ti=0.2)
+        h.add_sublattice_imbalance(m)
+        return np.linalg.eigvalsh(h.get_hk_gen()(k))
+    k = [1/3 + 0.01, 1/3, 0.]
+    e0 = energies(0., k)
+    e = np.sort(np.sign(e0)*np.sqrt(e0**2 + 0.1**2))
+    assert np.allclose(energies(0.1, k), e, atol=1e-8)
+    def valley(l):
+        h = specialhamiltonian.multilayer_graphene(l=l, ti=0.2)
+        v = np.linalg.eigh(h.get_hk_gen()(k))[1]
+        op = h.get_operator("valley")
+        return np.array([np.vdot(w, op(w, k=k)).real for w in v.T])
+    assert np.max(np.abs(valley(l) - valley("A")[0])) < 1e-2

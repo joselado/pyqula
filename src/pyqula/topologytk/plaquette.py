@@ -28,20 +28,24 @@ integer with no error).
 
 The sign is the one of topology.berry_curvature and h.get_chern(): the
 Berry connection is A = i<u|grad u> and the flux of a plaquette is minus
-the argument of the product of its four link determinants.
+the sum of the phases of the eigenvalues of the product of its four links,
+each link the unitary part of the overlap matrix of the group at its two
+ends. For one state this is minus the argument of the product.
 
 What the integer means. The sum of the fluxes over 2 pi is an integer by
 construction, whatever the mesh, since every link appears in two
 plaquettes with opposite orientation. It is the Chern number of the bundle
-only when the true Berry flux through every plaquette is below pi in
-modulus: the flux is the argument of a product, so it is always returned
-inside (-pi, pi], and a true flux of 1.2 pi comes back as -0.8 pi, which
-changes the integer with no other sign. The largest returned flux,
+only when the true Berry flux of every state through every plaquette is
+below pi in modulus: the phase of each eigenvalue is returned inside
+(-pi, pi], and a true flux of 1.2 pi comes back as -0.8 pi, which changes
+the integer with no other sign. Each eigenvalue is resolved on its own, so
+a group of n states that share one vector, as the three components of a
+spin triplet do, needs the same mesh as a single one of them, and its flux
+goes up to n pi. For a single state the largest returned flux,
 ModeChern.max_flux, is therefore the thing to look at: close to pi means
-that nq has to grow. A group of n states that share one vector, as the
-three components of a spin triplet do, has n times the flux of a single
-state, so it needs a finer mesh. No fraction of pi is a sharp test, so
-nothing here raises on the flux.
+that nq has to grow. For a group it is the sum over the states, and a
+second nq is the check. No fraction of pi is a sharp test, so nothing here
+raises on the flux.
 
 The other way the integer fails is a group that is not separated by a gap
 from the rest, or a mesh so coarse that the states change by too much
@@ -60,6 +64,10 @@ gives the same integer with metric=None and with its own indefinite metric
 diag(1,-1), since that metric is positive on the mode (measured on two
 models in bsetk/topology.py). With an indefinite metric the normalized
 overlap is no longer bounded by one.
+A group that holds states of positive and of negative norm has no
+orthonormal basis that is unique up to a unitary, so there a flux close
+to pi or above it can depend on the basis given; metric=None has no such
+limit.
 
 The position convention. A Bloch state of pyqula is periodic in the
 reduced momentum, which is the convention where every orbital sits at the
@@ -80,6 +88,7 @@ the phase of its step dq, exp(-2 pi i dq.x)."""
 import numpy as np
 
 from .. import parallel
+from .overlap import dagger, loop_flux, unitary_part
 
 
 # the default number of points of the mesh along each direction, the same
@@ -164,20 +173,25 @@ def states_on_mesh(states, nq=NQ, shift=(0., 0.)):
     return [[vs[i*nq + j] for j in range(nq)] for i in range(nq)]
 
 
-def _link(va, vb, metric, phase=None):
-    """Determinant of the overlap matrix <va_i|S P|vb_j> and its modulus
-    normalized by the Gram determinants of the two groups. P is the
-    diagonal phase of the position convention (see mesh_berry_fluxes), None
-    for none; it is unitary, so it does not enter the normalization"""
-    if metric is None: Svb = vb
-    else: Svb = vb*metric[None, :]
-    gb = np.linalg.det(np.conj(vb)@Svb.T)
-    if phase is not None: Svb = Svb*phase[None, :]
-    m = np.conj(va)@Svb.T
-    d = np.linalg.det(m)
-    ga = np.linalg.det(np.conj(va)@(va if metric is None else va*metric[None, :]).T)
-    norm = np.sqrt(np.abs(ga*gb))
-    return d, (np.abs(d)/norm if norm > 0. else 0.)
+def _orthonormal(v, metric):
+    """The states v, (n, D), combined so that their Gram matrix <a|S|b> is
+    diagonal with entries +1 or -1, the sign of the norm of each state, and
+    whether that can be done: False when they are linearly dependent, or
+    when the metric gives zero norm to a combination of them"""
+    norms = np.linalg.norm(v, axis=1)
+    v = v/np.where(norms > 0., norms, 1.)[:, None]
+    g, u = np.linalg.eigh(_overlap(v, v, metric))
+    size = np.abs(g)
+    good = np.min(size) > 1e-14*np.max(size)
+    return u.T@v/np.sqrt(np.where(size > 0., size, 1.))[:, None], good
+
+
+def _overlap(va, vb, metric, phase=None):
+    """The matrix <va_i|S P|vb_j>. P is the diagonal phase of the position
+    convention (see mesh_berry_fluxes), None for none"""
+    if metric is not None: vb = vb*metric[None, :]
+    if phase is not None: vb = vb*phase[None, :]
+    return np.conj(va)@vb.T
 
 
 def _check_positions(positions, dim):
@@ -248,20 +262,23 @@ def mesh_berry_fluxes(V, metric=None, positions=None):
     else: # the phases of a step 1/nq along each reciprocal vector
         px = np.exp(-2j*np.pi*x[:, 0]/nq)
         py = np.exp(-2j*np.pi*x[:, 1]/nq)
-    lx = np.zeros((nq, nq), dtype=np.complex128) # link (i,j) -> (i+1,j)
-    ly = np.zeros((nq, nq), dtype=np.complex128) # link (i,j) -> (i,j+1)
-    worst = 1.
+    good = np.zeros((nq, nq), dtype=bool)
     for i in range(nq):
-        for j in range(nq):
-            d, o = _link(V[i][j], V[(i+1) % nq][j], metric, px)
-            lx[i, j] = d ; worst = min(worst, o)
-            d, o = _link(V[i][j], V[i][(j+1) % nq], metric, py)
-            ly[i, j] = d ; worst = min(worst, o)
+        for j in range(nq): V[i][j], good[i, j] = _orthonormal(V[i][j], metric)
+    # the links (i,j) -> (i+1,j) and (i,j) -> (i,j+1), (nq,nq,n,n)
+    lx = np.array([[_overlap(V[i][j], V[(i+1) % nq][j], metric, px)
+                    for j in range(nq)] for i in range(nq)])
+    ly = np.array([[_overlap(V[i][j], V[i][(j+1) % nq], metric, py)
+                    for j in range(nq)] for i in range(nq)])
+    # the states are normalized, so the overlap of two groups is |det|
+    ox = np.abs(np.linalg.det(lx))*good*np.roll(good, -1, axis=0)
+    oy = np.abs(np.linalg.det(ly))*good*np.roll(good, -1, axis=1)
+    worst = min(1., float(np.min(ox)), float(np.min(oy)))
+    lx, ly = unitary_part(lx), unitary_part(ly)
     # plaquette (i,j),(i+1,j),(i+1,j+1),(i,j+1), counterclockwise, as the
     # corners of topology.berry_curvature
-    p = lx*np.roll(ly, -1, axis=0)*np.conj(np.roll(lx, -1, axis=1))*np.conj(ly)
-    fluxes = -np.angle(p)
-    return fluxes, worst
+    p = lx@np.roll(ly, -1, axis=0)@dagger(np.roll(lx, -1, axis=1))@dagger(ly)
+    return -loop_flux(p), worst
 
 
 def berry_fluxes(states, nq=NQ, metric=None, shift=(0., 0.), positions=None):
@@ -314,11 +331,12 @@ class ModeChern():
     (bsetk.topology.mode_chern, chitk.kernelchern.kernel_chern):
 
       chern       the plaquette sum over 2 pi, an integer up to roundoff
-      fluxes      (nq,nq) Berry flux of each plaquette, inside (-pi, pi]
-      max_flux    the largest |flux| of a plaquette; the integer is the
-                  Chern number only when every true flux is below pi, so a
-                  value close to pi means that nq has to grow (a group of n
-                  modes that share one vector has n times the flux of one)
+      fluxes      (nq,nq) Berry flux of each plaquette, inside (-n pi, n pi] for a
+                  group of n modes
+      max_flux    the largest |flux| of a plaquette. For a single mode the integer
+                  is the Chern number only when every true flux is below pi, so
+                  a value close to pi means that nq has to grow. For a group it
+                  is the sum over the modes, and a second nq is the check
       min_overlap smallest normalized overlap of two neighbouring groups
       qs          (nq,nq,3) the mesh points, reduced coordinates
       energies    (nq,nq,n) energies of the n modes of the group at qs

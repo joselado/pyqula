@@ -2,6 +2,7 @@ import numpy as np
 #from ..algebra import eigvalsh
 from scipy.linalg import eigvalsh
 from .eigtodos import calculate_dos
+from .. import algebra
 from .. import keywords
 
 # routines to compute DOS using adaptive integration
@@ -35,7 +36,10 @@ def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
     At delta=0.03 the honeycomb takes 2.6e5 (about 40 s) for energies in
     [-0.5,0.5] and over three minutes for the whole band. A larger error
     saves little, since the estimate drops by orders of magnitude with each
-    subdivision. For a smaller delta use mode="Green" or "ED"."""
+    subdivision. For a smaller delta use mode="Green" or "ED". In 1d the
+    integral starts from a number of intervals that grows as 1/delta, and a
+    delta below about 2.5e-5 times the largest |dE/dk|/(2 pi) raises a
+    ValueError (see number_of_panels)."""
     keywords.refuse_unknown(kwargs,keywords.named_keywords(adaptive_dos),
             "get_dos(mode=\"adaptive\")")
     f = generate_function(h,energies=energies,operator=operator,
@@ -44,7 +48,8 @@ def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
     if dim==0: # zero dimensional
         out = f([0.,0.,0.])
     elif dim==1: # one dimensional, panels so that no narrow peak is missed
-        out = integrate(f,error,points=np.arange(1,32)/32.)
+        n = number_of_panels(h,delta)
+        out = integrate(f,error,points=np.arange(1,n)/n)
     elif dim==2: # two dimensional, kx inside and ky outside
         def fy(ky): return integrate(lambda kx: f([kx,ky]),error)
         out = integrate(fy,error,limit=max_intervals_outer)
@@ -52,6 +57,27 @@ def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
         raise NotImplementedError("the adaptive DOS is only implemented for "
                 "Hamiltonians up to 2d")
     return energies,out[0:len(energies)] # without the total DOS, see f
+
+
+def number_of_panels(h,delta):
+    """Number of equal intervals that the integral of a 1d Hamiltonian
+    starts from. A band of slope dE/dk gives a peak of half width
+    delta/|dE/dk| in k, and |dE/dk| is at most 2 pi W, with W the sum over
+    the cells d of |d| times the norm of the hopping to d. An interval of
+    100 of these half widths has its 21 nodes at most 8 of them apart, so
+    no peak is missed. Refused when the broadening asks for more than a
+    quarter of the intervals of the quadrature, which has to refine them"""
+    W = sum(abs(d[0])*np.linalg.norm(algebra.todense(m),2)
+            for (d,m) in h.get_dict().items())
+    n = 2.*np.pi*W/(100.*delta)
+    nmax = max_intervals//4
+    if n>nmax:
+        raise ValueError("the adaptive DOS of this Hamiltonian needs a "
+                "broadening delta of at least about %.2g, got %.2g: below it a "
+                "peak of the integrand can be missed. Use "
+                "mode=\"Green\", or mode=\"ED\" with a converged nk="
+                %(2.*np.pi*W/(100.*nmax),delta))
+    return max(32,int(np.ceil(n)))
 
 
 def integrate(func,error,limit=max_intervals,points=None):

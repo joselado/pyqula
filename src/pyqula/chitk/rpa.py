@@ -259,16 +259,33 @@ def _zero_crossings(es,eigs):
     return np.array(poles)
 
 
+def _grid_from_zero(es,delta):
+    """The ascending frequency grid of a pole scan: the frequencies es,
+    sorted and without repetitions, and continued down to w=0 when they
+    all lie above zero. The scan needs the whole interval from zero. The
+    Goldstone mode of an antiferromagnet at Q=0 is a double zero of the
+    kernel at w=0, which the broadening opens into a simple zero at
+    w=delta, and a zero is placed by a linear interpolation between two
+    points of the grid (_zero_crossings), so a mode below the first
+    frequency is at the right energy only when the points are dense there
+    too. The step of the continuation is the largest one of es, or delta
+    if that is larger, since the kernel is smooth on the scale of delta.
+    The ascending order is what the test between a zero and a pole of
+    _zero_crossings assumes."""
+    es = np.unique(np.asarray(es,dtype=np.float64)) # sorted
+    if es[0]<=0.: return es
+    step = max([delta] + list(np.diff(es)))
+    n = int(np.ceil(es[0]/step)) if step>0. else 1 # points below es[0]
+    return np.concatenate([np.linspace(0.,es[0],n,endpoint=False),es])
+
+
 def _scan_from_zero(kwargs):
-    """Add w=0 to a frequency grid given as energies= that starts above
-    zero. The Goldstone mode of an antiferromagnet at Q=0 is a double zero
-    of the kernel at w=0, which the broadening opens into a simple zero at
-    w=delta, so a grid that starts at or above delta would miss it."""
+    """The keyword arguments of a pole scan with the grid energies=, when
+    it is given, sorted and continued down to zero, see _grid_from_zero"""
     es = kwargs.get("energies",None)
     if es is None: return kwargs
-    es = np.array(es,dtype=np.float64)
-    if np.min(es)>0.: es = np.concatenate([[0.],es])
-    return dict(kwargs,energies=es)
+    delta = kwargs.get("delta",0.1) # the default of chitk.chiAB.chiAB_q
+    return dict(kwargs,energies=_grid_from_zero(es,delta))
 
 
 def _kernels_from_chis(chis,V):
@@ -317,8 +334,8 @@ def rpa_kernel_poles(h,V=None,q=None,**kwargs):
     same q. Returns an (npoles,2) array: [frequency, residual imaginary
     part], one row per collective mode found, sorted by frequency -- see
     _poles_from_chi_matrix's docstring for how to interpret the residual
-    imaginary part's sign. An energies= grid that starts above zero gets
-    w=0 added, see _scan_from_zero.
+    imaginary part's sign. An energies= grid that starts above zero is
+    continued down to w=0, see _grid_from_zero.
 
     The kernel is the one of the V and of the operators of the caller,
     on every Hamiltonian: nothing is read from a mean-field loop here. The
@@ -342,8 +359,8 @@ def rpa_kernel_poles_ops(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     local operators (e.g. Sx,Sy,Sz), as used by chi_ops_RPA. pAs/pBs can be
     passed in (see build_ops_projectors) to reuse a q-independent operator
     tensor across many calls at different q, instead of rebuilding it from
-    ops every time. As in rpa_kernel_poles, w=0 is added to a grid that
-    starts above zero, so the Goldstone mode is found at about delta, and
+    ops every time. As in rpa_kernel_poles, a grid that starts above zero
+    is continued down to w=0, so the Goldstone mode is found at about delta, and
     q=None is the averaged bare response with V(Gamma), not the Gamma
     point; pass q=[0,0,0] for that."""
     es,chis = _chi_ops_matrix_vectorized(h,ops=ops,pAs=pAs,pBs=pBs,q=q,

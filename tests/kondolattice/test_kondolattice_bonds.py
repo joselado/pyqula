@@ -96,7 +96,7 @@ def test_bond_to_another_cell_is_the_onsite_model_relabeled(onsite, R):
             assert np.max(np.abs(a1[key] - a0[key])) < 1e-7, (key, scale)
         assert np.max(np.abs(a0["cF"])) > 1e-2
         kw2 = dict(q=[0.37, 0., 0.], energies=np.linspace(0.2, 3., 8),
-                nk=40, delta=0.05, U=-0.5, hybridization_scale=scale)
+                nk=40, delta=0.05, U=-0.1, hybridization_scale=scale)
         e, c0 = h0.get_moment_spinchi(**kw2)
         e, c1 = h1.get_moment_spinchi(**kw2)
         assert np.max(np.abs(c0)) > 1e-2
@@ -282,7 +282,7 @@ def test_doubled_cell_gives_the_same_bonds():
     # sum over the moments of the doubled cell, with and without the sign
     # of the zone boundary, against the primitive cell at q=0 and q=1/2
     kw = dict(q=[0., 0., 0.], energies=np.linspace(0.3, 3., 6), delta=0.05,
-            U=-0.4)
+            U=-0.1)
     e, c2 = h2.get_moment_spinchi(nk=30, **kw)
     s = np.array([1., -1.])
     for sign, q in ((np.ones(2), 0.), (s, 0.5)):

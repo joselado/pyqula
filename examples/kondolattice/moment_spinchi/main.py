@@ -10,11 +10,13 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 # The moment is S = f^dag sigma f / 2, so a spin flip is a particle and a
 # hole of the hybridized bands. The mean-field susceptibility is the product
 # of two f propagators,
-#   chi(q,w) = 1/N sum_k w-(k) w+(k+q) [1/(w-D) - 1/(w+D)] ,
-#   D = E+(k+q) - E-(k) ,
+#   chi(q,w) = 1/N sum_k w-(k) [w+(k-q)/(w-D(k,-q)) - w+(k+q)/(w+D(k,q))] ,
+#   D(k,q) = E+(k+q) - E-(k) ,
 # with w+-(k) the weight of the f fermion in the band E+-(k). It is a
-# continuum. The interaction between the particle and the hole is put back
-# with a residual interaction U'(q),
+# continuum. Here chi(q,w) describes the excitation of momentum -q, and the
+# sign of q matters only when E(k) and E(-k) are different. The interaction
+# between the particle and the hole is put back with a residual interaction
+# U'(q),
 #   chi_RPA = 1/(1/chi - U'(q)) ,
 # and U' < 0 binds a magnon below the continuum.
 #
@@ -60,7 +62,7 @@ for (Jp, U, scale) in [(2.0, -2.0, 1.0),
         # the formula of the two propagators, summed on the same mesh
         ks = np.arange(nk)/nk
         em, ep, wp = bands(ks, V)
-        emq, epq, wpq = bands(ks+q, V)
+        emq, epq, wpq = bands(ks-q, V)
         z = ws[:, None]-1j*delta
         ref = np.mean((1-wp)*wpq/(z-(epq-em))-wp*(1-wpq)/(z+(ep-emq)), axis=1)
         (es, chis) = h2.get_moment_spinchi(**dict(kw, energies=[0.0]))

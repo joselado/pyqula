@@ -40,7 +40,8 @@ invariant (see bsetk/gauge.py).
 import numpy as np
 
 from ..check import require_hermitian
-from .pairbasis import select_bands, mesh_eigenstates
+from .pairbasis import (select_bands, mesh_eigenstates,
+                        refuse_thermal_occupations)
 from .gauge import fix_gauge, default_trials, default_refs
 
 
@@ -77,7 +78,9 @@ class PairOracle():
         # --- coarse pre-pass: band window and gauge references
         ncoarse = min(int(coarse_nk),self.nk)
         ck,ek = self._coarse(ncoarse)
+        self.temperature = getattr(h,"temperature",None) # of the loop
         self.vbands,self.cbands = select_bands(ek,nv=nv,nc=nc)
+        refuse_thermal_occupations(self.temperature,ek,ek<0.)
         _warn_coarse(ncoarse,self.nk)
         groups = [self.vbands,self.cbands]
         self.groups = groups
@@ -123,6 +126,7 @@ class PairOracle():
                 "and no electron-hole pair basis. Raise coarse_nk, or use "
                 "solver='iterative', whose pair basis checks every point"
                 %(nocc,ik,np.sum(e1<0.),np.sum(e2<0.)))
+        refuse_thermal_occupations(self.temperature,es,es<0.)
         c1,c2 = cs[0:1],cs[1:2]
         kw = dict(mode=self.gauge,trials=self.trials,refs=self.refs)
         c1 = fix_gauge(c1,self.groups,ek=e1[None,:],**kw)[0]

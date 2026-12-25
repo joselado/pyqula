@@ -1,3 +1,4 @@
+import os
 import numpy as np
 
 
@@ -59,8 +60,12 @@ def write_lattice(g,output_file = "LATTICE.OUT"):
 
 
 def write_sublattice(g,output_file = "SUBLATTICE.OUT"):
-  """Writes the geometry associatted with a hamiltonian in a file"""
-  if not g.has_sublattice: return
+  """Write the sublattice of each site in a file. A geometry without
+  sublattice has no such file, and the one of another geometry is removed,
+  since geometry.read would take its labels"""
+  if not g.has_sublattice:
+    if os.path.exists(output_file): os.remove(output_file)
+    return
   fg = open(output_file,"w")
   for i in g.sublattice:
     fg.write(str(i)+"  \n")

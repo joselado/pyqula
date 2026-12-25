@@ -30,10 +30,15 @@ class Embedding():
         each point to the real axis (ContourGreen)."""
     def __init__(self,h,m=None,nsuper=None,selfenergy=None):
         """selfenergy: None, or the retarded selfenergy -1j*selfenergy on
-        the edge sites of the finite system h, a number or a callable of
-        the energy (embeddingtk.boundaryembedding). A callable that names
-        delta is called as selfenergy(z, delta=delta) and has to return
-        its value at z + i delta, and any other callable is called as
+        the edge sites of h, a number or a callable of the energy
+        (embeddingtk.boundaryembedding). For a periodic h the system is one
+        cell of it, and the edge sites are the ones with a bond to another
+        cell. For a finite h they are the ones with fewer first neighbors
+        than the site with the most, so for a lattice whose sites have
+        different numbers of neighbors, as the Lieb lattice, give the
+        periodic supercell. A callable that names delta is called as
+        selfenergy(z, delta=delta) and has to return its value at
+        z + i delta, and any other callable is called as
         selfenergy(z + i delta)."""
         self.H = h.copy() # Pristine Hamiltonian
         self.geometry = self.H.geometry

@@ -135,6 +135,7 @@ from scipy.special import digamma
 from .. import algebra
 from ..chitk.chiAB import _q_vector
 from . import pairs as pairstk
+from .momentchi import check_rpa_stability, rpa_response
 from .rotorspectrum import get_anderson_pairs
 from .thermal import trigamma
 
@@ -439,7 +440,6 @@ def _relaxed_rpa(h, U, q, energies, nk, delta, T, fsites):
     at any other one, 1e-30, is the one without them, and their Lorentzian
     is taken out of the bubble."""
     from ..chitk import localspinchi as lsc
-    from .momentchi import rpa_response
     kw = dict(nk=nk, T=T, sites=fsites)
     static = dict(energies=[0.0, 1e-30], delta=0.0, **kw)
     dynamic = dict(energies=energies, delta=delta, **kw)
@@ -456,30 +456,6 @@ def _relaxed_rpa(h, U, q, energies, nk, delta, T, fsites):
         for (qi, chi), (qi, X) in zip(f(h, **dynamic), f(h, **static)):
             yield qi, bubble(chi, X)
     return rpa_response(h, U, q, len(fsites), at_q, on_mesh)
-
-
-def _check_rpa_stability(h, U, q, nk, T, fsites):
-    """Raise if 1 - U chi^{+-}(q, 0), with the isothermal static response
-    of the bubble, has an eigenvalue with a real part that is not positive
-    at a q of the response"""
-    from ..chitk import localspinchi
-    from .momentchi import _residual_at_q
-    nf = len(fsites)
-    args = dict(energies=[0.0], nk=nk, delta=0.0, T=T, sites=fsites)
-    if q is not None or h.dimensionality == 0:
-        q0 = np.zeros(3) if q is None else np.array(q, dtype=float)
-        bubbles = [(q0, localspinchi.bare_raising_chi(h, q=q0, **args)[1])]
-    else:
-        bubbles = localspinchi.bare_raising_chi_on_mesh(h, **args)
-    for qi, chi in bubbles:
-        ev = np.linalg.eigvals(np.identity(nf) - _residual_at_q(U, qi, nf)
-                @chi[0])
-        if np.min(ev.real) <= 0.0:
-            raise ValueError("the residual interaction U makes the mean "
-                    "field unstable: 1 - U chi(q, 0) has the eigenvalue "
-                    "%.4g at q = %s, so the RPA response is not the one of "
-                    "this state; use a smaller |U|" % (np.min(ev.real),
-                    np.round(qi, 6).tolist()))
 
 
 def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
@@ -509,7 +485,8 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
         get_moment_spinchi, dressed in the random phase approximation;
         only for component="+-" and orbitals="f", without widths and
         without curie. It raises when 1 - U chi(q, 0) is not positive at
-        a q of the response, where the mean field is unstable. U=0 is the
+        a q of the response, where the mean field is unstable, for chi^{+-}
+        or for 2 chi^zz, which differ in a Zeeman field. U=0 is the
         response without U.
     nk: k-mesh of the bubble for each periodic direction.
     delta: broadening of the frequency.
@@ -558,7 +535,7 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
                     "curie=%r" % (component, orbitals, "widths" if width
                     is not None else "no widths", curie))
         fsites = [f for (c, f) in pairs]
-        _check_rpa_stability(h, U, q, nk, T, fsites)
+        check_rpa_stability(h, U, q, nk, T, fsites)
         chi = _relaxed_rpa(h, U, q, energies, nk, delta, T, fsites)
         sel = pairstk.select_sites(site, len(pairs))
         return energies, chi[:, sel][:, :, sel]

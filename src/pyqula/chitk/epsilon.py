@@ -24,9 +24,16 @@ def epsilonk(h,energies=np.linspace(-4.0,4.0,100),nk=40,delta=2e-3,
 
 def epsilonk_fs_2d(es,omega,delta,verbose=True):
     """Compute the response function in a 2d grid, es[i,j,n] the band
-    energies on it"""
+    energies on it. The response jumps when omega crosses a level, and at a
+    level it is the mean of the values just below and just above it, so that
+    the rounding of the energies does not put the states of one level on
+    different sides"""
     if verbose: print("Doing",omega)
-    out = epsilonk_2d_jit(es,omega,delta,np.zeros(es.shape[:2]))
+    tol = 1e-9*max(np.max(np.abs(es)),abs(omega)) # rounding of a level
+    if np.any(np.abs(es-omega)<tol): omegas = [omega-tol,omega+tol]
+    else: omegas = [omega]
+    out = np.mean([epsilonk_2d_jit(es,o,delta,np.zeros(es.shape[:2]))
+            for o in omegas],axis=0)
     fs = fermisurface_2d_jit(es,omega,delta,np.zeros(es.shape[:2]))
     return out,fs
 

@@ -827,8 +827,9 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     branch is found at sqrt(w_Q^2 + delta^2): measured on the same Neel
     state at Q=(0.01,0.01), 0.11730 against 0.11728 at delta=1e-2, where
     TDHF gives 0.11685). So when the grid starts
-    above zero, w=0 is added to the scan, and the Goldstone mode is
-    reported at about delta whenever the grid starts below that. The
+    above zero, it is continued down to w=0 with its own step
+    (chitk.rpa._grid_from_zero), and the modes below its first frequency are
+    found as on a grid from zero, the Goldstone mode at about delta. The
     Goldstone mode of a ferromagnet or a ferrimagnet at Q=0 is a simple
     zero, which the broadening moves from w=0 by a term in delta^2:
     measured on the Lieb ferrimagnet (U=3, nk=6) at +0.9 delta^2, 1e-6
@@ -839,11 +840,10 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     the diagonalization of the mesh shared between calls, as in
     pair_chi0."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
-    from .rpa import _track_eigenvalue_branches, _zero_crossings
+    from .rpa import _track_eigenvalue_branches, _zero_crossings, _grid_from_zero
     channel = _check_channel(channel) # before any work
     if energies is None: energies = np.linspace(0., 1., 100)
-    es = np.array(energies, dtype=np.float64)
-    if np.min(es) > 0.: es = np.concatenate([[0.], es])
+    es = _grid_from_zero(energies, delta) # ascending, from zero
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
     keep = _channel_pairs(h, pairs, K, channel, nk=nk, T=T)
     chi0 = pair_chi0(h, [pairs[i] for i in keep], q=q, energies=es,

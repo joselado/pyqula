@@ -202,8 +202,14 @@ so increase `nk` until the result does not change.
 - `tolerance=1e-3`: bound on the error of $C$ from the interpolation.
 
 For the imbalance 0.05 or larger the default grid is faster. For the
-Chern number without an operator, use the default grid. It gives an exact
-integer on a coarse mesh already, also for a small gap.
+Chern number without an operator, use the default grid. In a gapped system it
+gives an exact integer on any mesh. It is the right integer when the Berry
+flux of each occupied state through each square of the mesh is below $\pi$.
+A small gap concentrates the flux of a Dirac point, close to $\pi$, in one
+square, and the default mesh is still right there: a Haldane coupling of
+$0.002$, a gap of $0.018t$, gives $C=2$. When two gaps close at nearby
+momenta their fluxes add up, so check that the integer does not change with
+`nk`.
 
 Tensor cross interpolation can also replace the k-mesh sum of the density
 matrix in a mean-field calculation (see [Mean-field Hubbard models](mean-field.md)):
@@ -248,13 +254,15 @@ h.add_haldane(0.05) # Add Haldane coupling
 C = h.get_chern(integration="wannier") # winding of the hybrid Wannier centers
 ```
 
-The result is $C=2$, as with the grid. The winding is always an integer. It
-is the right integer if the sum of the centers moves by less than half a
-lattice constant between two consecutive values of $k_2$. There are `nt`
-values of $k_2$ (100 by default) and `nk` k-points along each Wilson loop
-(30 by default). The centers move fastest where the gap is smallest, so the
-gap decides how large `nt` must be: with a Haldane coupling of $0.02$,
-`nt=20` gives 0 and `nt=50` gives 2.
+The result is $C=2$, as with the grid. The winding is always an integer. The
+sum of the centers moves between two consecutive values of $k_2$ by the Berry
+flux through the strip between the two loops. The result is the right integer
+if the flux of each state through each square of the mesh is below $\pi$.
+There are `nt` values of $k_2$ (100 by default) and `nk` k-points along each
+Wilson loop (30 by default). The flux is largest where the gap is smallest,
+so a small gap can need a larger `nk` and `nt`. For the Dirac points of this
+model a coarse mesh is enough: with a Haldane coupling of $0.02$, `nk=10` and
+`nt=10` give 2 already.
 
 The flow of the centers, the curve one plots to see the pumping, is returned
 by `topology.z2_wannier_centers(h,full=True)`. Its first row is $k_2$, and
@@ -616,8 +624,18 @@ pumping steps, 60 each by default. `h.add_soc()` is the same term as
 
 The invariant is defined only for a gapped system. At a transition the gap
 closes at a point, but the flow still returns $+1$ or $-1$, so the routine
-warns when it finds a closing. Close to a transition the gap is small, and
-the centers move fast, so `nt` has to be larger.
+warns when it finds a closing. Close to a transition the gap is small and
+the centers move fast. If the sign changes with `nk` and `nt`, increase both.
+
+The invariant counts Kramers pairs, so it needs spin and time-reversal
+symmetry. For a spinless Hamiltonian, or with a magnetic order, there are no
+Kramers pairs and the parity means nothing. Then the call raises `ValueError`,
+and you can compute the Chern number, or the spin Chern number of the
+section below. A Wannier Hamiltonian, or one read from a file, does not say
+if its orbitals have spin, so the call raises too. If you know that its bands
+are Kramers pairs, the $Z_2$ invariant is the parity of
+`topology.wannier_winding(h,full=False)`, even for a trivial insulator and
+odd for a topological one.
 
 ![Flow of the hybrid Wannier centers over half of the Brillouin zone, for the Kane-Mele model and for a trivial insulator.](img/topology_z2.png#only-light)
 ![Flow of the hybrid Wannier centers over half of the Brillouin zone, for the Kane-Mele model and for a trivial insulator.](img/topology_z2-dark.png#only-dark)
@@ -640,8 +658,9 @@ one. This parity is the invariant.
     ```
 
 `h.get_topological_invariant()` chooses the invariant for you. In two
-dimensions it returns the $Z_2$ invariant when the Hamiltonian is
-time-reversal symmetric, and the Chern number otherwise. In one dimension it
+dimensions it returns the $Z_2$ invariant when the Hamiltonian is spinful and
+time-reversal symmetric, and the Chern number otherwise. A spinless crystal
+has no Kramers pairs, so it gets the Chern number. In one dimension it
 returns the Berry phase, and in three dimensions the indices of the section
 on three dimensions below.
 
@@ -915,7 +934,8 @@ Each plane needs one two-dimensional invariant, with `nk` and `nt` as there,
 the three directions, which means that the flow of some plane was not
 resolved, or that the gap closes.
 
-When time reversal is broken, the same call returns the Chern vector
+When time reversal is broken, or for a spinless crystal, the same call
+returns the Chern vector
 $(C_1,C_2,C_3)$: the Chern numbers of the planes at fixed $k_1$, $k_2$ and
 $k_3$. For Chern insulator layers stacked along $\vec a_3$ it is $(0,0,C)$,
 with $C$ the Chern number of one layer, the Hall conductance of each layer in

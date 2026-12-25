@@ -7,7 +7,11 @@ import numpy as np
 def NN_exchange(h,J=0.1,nk=2,num_bands=None,full_energy=False,
         mode="supercell",filling=None):
     """Compute the nearest neighbor exchange using
-    a brute force algorithm"""
+    a brute force algorithm. filling is the filling of h, and without it
+    the Fermi level is the zero of energy of h"""
+    if filling is not None: # the profile and the energies at this filling
+        h = h.copy()
+        h.set_filling(filling,nk=nk)
     if not full_energy:  nbands = num_bands # just the same method for energy
     else: nbands = None # enforce full calculation
     from . import ldos

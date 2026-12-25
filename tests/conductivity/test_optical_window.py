@@ -4,6 +4,7 @@
 # calculation with all the bands, or two integrations against each other,
 # never against a recorded number.
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula import conductivity
@@ -52,3 +53,11 @@ def test_window_does_not_cut_a_degenerate_multiplet():
     _, s1 = conductivity.optical_conductivity(h, nv=1, nc=1, **kw)
     _, s2 = conductivity.optical_conductivity(h, nv=2, nc=2, **kw)
     assert np.max(np.abs(s1-s2)) < 1e-10*np.max(np.abs(s2))
+
+
+def test_window_needs_the_bands_of_both_sides():
+    """A count on one side only leaves no band to make a transition to, and
+    the conductivity of an insulator would be zero"""
+    h = _disordered_supercell()
+    with pytest.raises(ValueError, match="both nv"):
+        conductivity.optical_conductivity(h, nv=4, nk=4, energies=[2.])

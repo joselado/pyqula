@@ -95,11 +95,15 @@ def _onsite_route(h,V1,V2,V3,U,Vr,vself=None):
       occupations of that loop
 
     U=None takes the recorded onsite interaction, and zero without one. A
-    U that is not the recorded one is refused. An interaction between
-    sites in the record, the spinon saddle and a spinless Hamiltonian
-    have no recorded onsite interaction here and keep the U of the call"""
+    U that is not the recorded one is refused, and so is a U on a spinless
+    Hamiltonian, where n_i n_i = n_i is a one-body term with no kernel. An
+    interaction between sites in the record and the spinon saddle have no
+    recorded onsite interaction here and keep the U of the call"""
+    from ..scftk.densitydensity import obj2geometryarray, reject_spinless_U
     from . import channelchi
     n = len(h.geometry.r)
+    if U is not None and not h.has_spin: # the refusal of the mean field
+        reject_spinless_U(h,obj2geometryarray(U,h.geometry))
     sc = channelchi.is_superconducting(h) # a condensate, or a normal state
     bonds = [name for (name,x) in (("V1",V1),("V2",V2),("V3",V3))
             if np.any(np.asarray(x)!=0.)]
@@ -132,7 +136,6 @@ def _onsite_route(h,V1,V2,V3,U,Vr,vself=None):
                         "to take the recorded one")
         else: v = vU
     if v is None: # spinless, or nothing recorded and no U
-        from ..scftk.densitydensity import obj2geometryarray
         Us = obj2geometryarray(0. if U is None else U,h.geometry)
     else: # the U of every site as the loop has it, from its vertex
         Us = 2.*np.diag(channelchi.channel_vertex(h,v))[0:n]
@@ -191,11 +194,13 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
      - without a recorded interaction (a Hamiltonian that comes from no
        loop, a field or a gap set by hand) the U of the call is used, at
        T=delta when T is not given
-     - a recorded interaction between sites (a loop with V1 or J1), the
-       spinon saddle and a spinless Hamiltonian are not read: they keep
-       the U of the call and the vertex of the charge alone. So the
-       default call is dressed on a state converged with U and is the
-       bare response on a state converged with U and V1
+     - a recorded interaction between sites (a loop with V1 or J1) and
+       the spinon saddle are not read: they keep the U of the call and
+       the vertex of the charge alone. So the default call is dressed on
+       a state converged with U and is the bare response on a state
+       converged with U and V1
+     - a nonzero U on a spinless Hamiltonian raises ValueError, as in the
+       mean field: n_i n_i = n_i there, a one-body term with no kernel
 
     The onsite U of a spinful Hamiltonian is dressed in the charge and
     the three spin components of every site together, and on a Nambu

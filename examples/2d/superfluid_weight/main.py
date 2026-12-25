@@ -8,7 +8,9 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 # The superfluid weight (superfluid stiffness) is the rigidity of the grand
 # potential against a phase twist of the order parameter,
 #     D_s^ab = (1/V) d^2 Omega / dQ_a dQ_b
-# with |Delta| held at its self-consistent value.  It is what actually makes
+# for the twist Delta -> Delta exp(2i Q.r), where Q is the momentum of each
+# electron and 2Q the one of the pair, with |Delta| held at its
+# self-consistent value.  It is what actually makes
 # a superconductor a superconductor: a finite pairing amplitude with zero
 # stiffness carries no supercurrent.  In a multiband system it splits into a
 # conventional part, built from the band velocities, and a quantum-geometric

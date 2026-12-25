@@ -315,14 +315,21 @@ def rotate_layer(g,theta,dr=[0.,0.,0.]):
 
 def multilayer_graphene(l=[0],dz=3.0):
     """Return a multilayer graphene geometry with the stacking l, as [0,1]
-    or "AB", and the layers at a distance dz"""
+    or "AB", and the layers at a distance dz. The sublattice labels are the
+    ones of multilayer(), so two atoms on top of each other in neighboring
+    layers have opposite labels in every stacking"""
     g = geometry.honeycomb_lattice() # get a honeycomb lattice
     dr = g.r[0] - g.r[1] # distance
     return multilayer(g,l=l,dr=dr,dz=[0.,0.,dz])
 
 
 def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
-    """Return a multilayer geometry"""
+    """Return a multilayer geometry, with the layer i at l[i]*dr + i*dz.
+
+    The first layer has the sublattice labels of g. A layer has the labels
+    of the one below, or the opposite ones when its atoms are right above
+    atoms of the same sublattice, so that a vertical hopping always joins
+    opposite sublattices"""
     if type(l)==str: # if it is a string, make the replacement
         l = l.replace("A","0")
         l = l.replace("B","1")
@@ -333,11 +340,13 @@ def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
     ss = [] # list for the sublattice
     rs = [] # list for the positions
     ii = 0 # start
+    sign = 1 # of the sublattice labels of the layer
     for il in l: # loop over layers
         if g.has_sublattice:
+            if ii>0 and repeats_sublattice(g,(il-l[ii-1])*dr): sign = -sign
             for (ri,si) in zip(g.r,g.sublattice): # loop over positions
                 rs.append(ri + dr*il + ii*dz) # add position
-                ss.append(si*(-1)**(il+ii)) # add sublattice
+                ss.append(si*sign) # add sublattice
         else:
             for ri in g.r: # loop over positions
                 rs.append(ri + dr*il + ii*dz) # add position
@@ -351,6 +360,19 @@ def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
     go.center()
     go = sculpt.rotate_a2b(go,go.a1,np.array([1.,0.,0.]))
     return go
+
+
+
+def repeats_sublattice(g,d,tol=1e-4):
+    """Whether the in-plane part of the shift d takes every site of g on top
+    of a site of the same sublattice, in any unit cell"""
+    a = np.array([g.a1,g.a2,g.a3][:g.dimensionality]) # lattice vectors
+    d = np.array([d[0],d[1],0.])
+    dr = (np.array(g.r) + d)[:,None,:] - np.array(g.r)[None,:,:]
+    if len(a)>0: dr = dr - np.round(dr@np.linalg.pinv(a))@a # closest image
+    s = np.array(g.sublattice)
+    same = (np.linalg.norm(dr,axis=2)<tol) & (s[:,None]==s[None,:])
+    return bool(np.all(np.any(same,axis=1)))
 
 
 

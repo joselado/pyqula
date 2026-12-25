@@ -157,3 +157,15 @@ def test_the_skyrmion_of_a_3d_cell_is_a_tube():
         r2 = r - center
         r2[2] = 0.
         assert np.max(np.abs(f3(r) - f(g.r[0] + r2))) < 1e-6
+
+
+def test_a_written_geometry_is_read_back_with_its_reciprocal_lattice():
+    """The path G-M of a hexagonal lattice goes straight to M when the
+    reciprocal vectors are the ones of the lattice, and a lattice without
+    sublattice has none after a honeycomb one was written in the folder"""
+    geometry.honeycomb_lattice().write()
+    g = geometry.triangular_lattice().get_supercell((2, 2))
+    g.write()
+    gr = geometry.read()
+    assert np.allclose(gr.get_kpath(["G", "M"]), g.get_kpath(["G", "M"]))
+    assert not gr.has_sublattice

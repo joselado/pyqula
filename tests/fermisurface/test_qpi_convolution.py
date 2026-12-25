@@ -5,6 +5,7 @@ so no symmetry relates k and -k, and the mesh is different in the two
 directions."""
 
 import numpy as np
+import pytest
 
 from pyqula import geometry
 
@@ -41,7 +42,7 @@ def _at_minus_q(q, qpi):
 def test_autocorrelation_is_the_sum_over_the_k_mesh():
     """P(q) = sum_k A(k) A(k+q), with A the spectral weight of an operator,
     over two zones per direction. An autocorrelation is even in q for any
-    A, and DOS.OUT is the sum of A over the mesh"""
+    A, and DOS.OUT is the mean of A/pi over the mesh"""
     h = _generic_hamiltonian()
     hk = h.get_hk_gen()
 
@@ -57,7 +58,7 @@ def test_autocorrelation_is_the_sum_over_the_k_mesh():
                        atol=1e-9*np.max(np.abs(ref)))
     assert np.allclose(*_at_minus_q(q, qpi), rtol=1e-9)
     dos = np.genfromtxt("DOS.OUT")
-    assert np.isclose(dos[1], sum(weight(k) for k in _mesh()))
+    assert np.isclose(dos[1], np.mean([weight(k) for k in _mesh()])/np.pi)
 
 
 def test_nesting_function_is_the_double_sum_over_the_k_mesh():
@@ -83,6 +84,59 @@ def test_nesting_function_is_the_double_sum_over_the_k_mesh():
     ht.add_rashba(0.4)
     assert np.allclose(*_at_minus_q(*_map(ht, mode="response", nsuper=2,
             write=False)), rtol=1e-9)
+
+
+def test_nesting_function_at_a_level_of_the_mesh():
+    """In the square lattice the line cos kx + cos ky = 0 is a level at zero
+    energy, on many points of the mesh, and computed with rounding errors.
+    The electron-hole symmetry makes the map the same just below and just
+    above it, and this is then the map at the level"""
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    q, es, qpi = h.get_qpi(mode="response", nk=12, nsuper=1, delta=0.1,
+            energies=[-1e-6, 0., 1e-6], write=False, verbose=False)
+    assert np.allclose(qpi[0], qpi[2], rtol=1e-9)
+    assert np.allclose(qpi[1], qpi[0], rtol=1e-9)
+
+
+def test_autocorrelation_of_a_nambu_hamiltonian_is_the_electron_one():
+    """STM measures the electron part. A Nambu Hamiltonian without pairing
+    is the normal state, so its map is the normal one, and not the one of
+    A(E)+A(-E). The same for the map of a supercell unfolded onto the
+    primitive cell"""
+    g = geometry.square_lattice().get_supercell(2, store_primal=True)
+    hn = g.get_hamiltonian()
+    hn.add_onsite(1.0)
+    hn.add_exchange([0., 0., 0.2])
+    hb = hn.copy()
+    hb.setup_nambu_spinor() # zero pairing
+    for kw in (dict(), dict(operator="unfold", nunfold=2)):
+        qn, qb = [h.get_qpi(mode="pm", nk=6, energies=[-1.5], delta=0.3,
+                write=False, **kw)[2] for h in (hn, hb)]
+        assert np.allclose(qb, qn, rtol=1e-9)
+    with pytest.raises(ValueError, match="Nambu"): # energies alone
+        hb.get_qpi(mode="response", nk=6, energies=[-1.5], write=False)
+
+
+def test_map_at_cartesian_momenta_of_a_cell_with_unequal_vectors():
+    """The bands of the (1,2) supercell are the primitive ones at k and at
+    k+b2/2, so its map is P(q)+P(q+b2/2), with P the map of the primitive
+    cell, at every Cartesian momentum q"""
+    from pyqula.interpolation import periodic_grid2mesh
+    nk = 12
+    h0 = geometry.triangular_lattice().get_hamiltonian(has_spin=False)
+    kw = dict(energies=[3.013], delta=0.3, write=False, verbose=False)
+    a = np.array([h0.geometry.a1, h0.geometry.a2])
+    for mode in ("pm", "response"):
+        q, es, qpi = h0.get_qpi(mode=mode, nk=nk, nsuper=1,
+                reciprocal=False, **kw)
+        i = np.rint(q[:, 0:2]*nk).astype(int) % nk
+        p = np.zeros((nk, nk))
+        p[i[:, 0], i[:, 1]] = qpi[0]
+        q, es, qpi = h0.get_supercell((1, 2)).get_qpi(mode=mode,
+                nk=[nk, nk//2], nsuper=2, **kw)
+        k = np.pad(q@a.T, ((0, 0), (0, 1))) # k_i = a_i.q for |a_i|=1
+        ref = sum(periodic_grid2mesh(p, k + [0., s, 0.]) for s in (0., 0.5))
+        assert np.allclose(qpi[0], ref, rtol=1e-8)
 
 
 def test_map_at_cartesian_momenta_of_an_oblique_lattice():

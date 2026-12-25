@@ -52,13 +52,16 @@ def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
     sum_m <0,m|delta(E-H)|0,m> in Chebyshev polynomials from the kept
     states of the block q=0 as start vectors, one each, deterministic, the
     factored moments of kpm.factored_dos that the KPM unfolding of the
-    supercell uses, with the Jackson kernel at a peak of half width delta.
-    It applies the matrix to vectors only, so it pays for the sparse
-    matrix of the harmonic route. scale=None centers the expansion on the
+    supercell uses, with the Jackson kernel at the number of polynomials
+    that gives a peak at the center the half width delta. It applies the
+    matrix to vectors only, so it pays for the sparse matrix of the
+    harmonic route. scale=None centers the expansion on the
     spectrum of the ultracell matrix, which a cut can leave far from zero
-    energy, so that every peak has the half width delta to a few percent
-    (kpm_spectral); a given scale bounds the spectrum about zero, as in
-    h.get_kdos_bands(), and the peaks narrow as sqrt(1-(E/scale)^2)"""
+    energy (kpm_spectral); a given scale bounds the spectrum about zero, as
+    in h.get_kdos_bands(). In both a peak has the half width delta at the
+    center c of the expansion only, and narrows as sqrt(1-((E-c)/scale)^2)
+    toward its ends, with the same weight: about 0.6 delta at 0.8 of the
+    half width, and less at the band edges, where the peaks are too tall"""
     from ..kdos import write_kdos_bands
     write = filewrite.resolve(write,True) # the call, else the global switch
     check_delta(delta)
@@ -212,7 +215,7 @@ def ldos(u,e=0.0,delta=0.001,nk=10,num_bands=None,write=None):
     return (np.array(g.x),np.array(g.y),np.array(d))
 
 
-def vev(u,operator=None,nk=10):
+def vev(u,operator=None,nk=None):
     """Expectation value per site of the supercell with the Fermi level at
     zero energy, averaged over an nk mesh of the ultracell's Brillouin
     zone, with the Fermi-Dirac occupations of hs.get_vev(): at the
@@ -227,9 +230,12 @@ def vev(u,operator=None,nk=10):
     below emin are full and add their part, the frozen density matrix of
     meanfield.frozen_entries at the entries of the operator; every one of
     them must lie below zero energy by meanfield.empty_ratio smearings in
-    hs"""
+    hs. nk=None is the mesh of the loop that gave hs, on which the charge is
+    the one of the filling, and 10 for a hs that comes from no loop, as
+    hs.get_vev() chooses it (temperaturetk.occupations.readout_nk)"""
     from scipy.special import expit
     from ..densitymatrix import default_smearing, nonzero_smearing
+    from ..temperaturetk.occupations import readout_nk
     from ..operators import vev_operator
     from .meanfield import (empty_ratio, require_kept_above,
             require_frozen_below, periodic_part, frozen_levels)
@@ -247,7 +253,7 @@ def vev(u,operator=None,nk=10):
             raise NotImplementedError("the ultracell takes an operator with "
                     "a matrix on the supercell, not one defined only by its "
                     "action on a state or depending on k")
-    ks = ultracell_kmesh(u,nk)
+    ks = ultracell_kmesh(u,readout_nk(u.hs,nk,10,charge=False))
     # the smearing hs.get_vev() reads, so that a level at the Fermi energy
     # (the two degenerate states of a metal the loop left there, or a
     # level at zero up to rounding) shares its electron as it does there,

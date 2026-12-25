@@ -175,8 +175,25 @@ def hamiltonian2dict(h):
 
 
 def set_hoppings(h,hop):
-    """Add the hoppings to the Hamiltonian"""
-    h.set_multihopping(MultiHopping(hop))
+    """Set the hoppings as those of the Hamiltonian of one iteration. They
+    are stored without the check of Hamiltonian.set_multihopping that they
+    are Hermitian: a guess of the mean field does not have to be, and the
+    mean field computed from its density matrix is. An embedded cell stores
+    them in its own way"""
+    from ..hamiltonians import Hamiltonian
+    from ..multicell import set_multihopping
+    mh = MultiHopping(hop)
+    if isinstance(h,Hamiltonian): set_multihopping(h,mh)
+    else: h.set_multihopping(mh) # an Embedding
+
+
+def hermitian_mean_field(mf):
+    """The Hermitian part of a mean field, (M_d + M_{-d}^dagger)/2 for the
+    direction d. It is the part that jnp.linalg.eigh diagonalizes, since it
+    symmetrizes H(k), so a loop started from a guess that is not Hermitian
+    keeps a rest of the other part, of the order of its tolerance, that its
+    density matrix never saw"""
+    return {d: (mf[d] + mf[tuple(-x for x in d)].conj().T)/2. for d in mf}
 
 
 def random_hermitian_guess(v,shape,scale=1.0):

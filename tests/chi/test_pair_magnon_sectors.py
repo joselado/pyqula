@@ -100,3 +100,13 @@ def test_magnon_bands_of_an_interaction_between_sites_scan_from_zero():
     assert len(sharp) > 0
     assert np.min(ws) > -DELTA
     assert abs(sharp[0] - _tdhf(h, q)[0]) < 3./99.
+
+
+def test_a_grid_above_the_magnon_gives_it_at_its_energy():
+    """The pole scan covers the interval from zero to the first frequency
+    of the grid, so the acoustic magnon below it is the one of TDHF"""
+    h = _neel()
+    q = [0.05, 0.05, 0.]
+    poles = pairchi.pair_rpa_poles(h, q=q, energies=np.linspace(1.8, 3., 121),
+                                   delta=1e-2, nk=NK)
+    assert abs(poles[0, 0] - _tdhf(h, q)[0]) < TOL

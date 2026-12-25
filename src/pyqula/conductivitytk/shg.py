@@ -445,6 +445,10 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     s = np.zeros((len(energies),len(trip)),dtype=np.complex128)
     if keep: s[:,keep] = _integrations[integration](h,energies,nk,T,delta,
             [trip[i] for i in keep],gauge,degeneracy_tol,tolerance=tolerance)
+    if integration=="grid" and gauge=="velocity": # the 1/w^2 prefactor
+        from .nonlinearkernel import warn_mesh_error
+        omegas = np.array([energies+1j*delta]*2).T # both fields at w
+        warn_mesh_error(h,2,omegas,components,s,nk,T,delta)
     out = {comp:s[:,i] for (i,comp) in enumerate(components)}
     if single: return energies,out[components[0]]
     return energies,out

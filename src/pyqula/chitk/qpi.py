@@ -26,7 +26,14 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     QPI intensity, (nenergies,nq), the shape get_qpi_impurity returns.
     Unless write=False it also writes, in output_folder, the QPI and the
     k-resolved DOS at each energy and an index of those files, and the DOS
-    to DOS.OUT.
+    per unit cell of h and unit of energy (weighted with the operator, if
+    any) to DOS.OUT.
+
+    The maps of a Nambu Hamiltonian are the ones of its electron part, what
+    STM measures. "pm" takes operator="electron" when no operator is given
+    and projects operator="unfold" on the electrons; any other operator is
+    used as it is given. "response" has the energies alone, which do not
+    tell the electrons from the holes, so it refuses such a Hamiltonian.
 
     The q-points are the multiples of 1/nk of nsuper x nsuper Brillouin
     zones centered at Gamma, see qpitk.tmatrix.tmatrix_qmesh. In "tmatrix"
@@ -34,10 +41,11 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     coefficients of the reciprocal lattice vectors, so each one joins two
     points of the k-mesh and the sum over the mesh is exact. In "pm" and
     "response" with reciprocal=True (the default) they are Cartesian, in
-    the units of geometry.get_k2K. This is the same mesh when a1 is along
-    x and a2 along y; otherwise, in an oblique or a rotated cell, most of
-    them fall between the points of the k-mesh, where the map is
-    interpolated linearly from it
+    units of 2*pi/|a1|, with a1 the one of the primitive cell when the map
+    is unfolded. This is the same mesh when a1 is along x, a2 along y and
+    both have the same length; otherwise most of them fall between the
+    points of the k-mesh, where the map is interpolated linearly from it.
+    Their window is nsuper in these units along x and y, whatever a2 is
 
     verbose: None (the default) prints what each mode always printed, the
     energy being done in mode="response"; True also prints the k-points
@@ -74,18 +82,28 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
                     "operator nor nunfold (got operator="
                     +str(kwargs.get("operator"))+", nunfold="+str(nunfold)
                     +"); use mode='pm' to weight or unfold the QPI")
+        if h.has_eh:
+            raise ValueError("get_qpi(mode='response') requires a "
+                    "Hamiltonian without the Nambu degree of freedom: it is "
+                    "built from the eigenvalues alone, which count the "
+                    "holes as electrons; use mode='pm', which takes the "
+                    "electron part")
     unfold = mode=="pm" and nunfold!=1 # unfold onto the primal zone
     # the maps below are read at the q-points in the coordinates of the
     # k-mesh, which are the primal cell's when unfolding, so they are
     # mapped with the primal geometry then (the same map for an n x n
     # supercell, a rotated one for the sqrt(3) x sqrt(3) cell)
     gq = check_nunfold(h,nunfold) if unfold else h.geometry
-    if reciprocal: fR = gq.get_k2K_generator() # get matrix
+    if reciprocal: # Cartesian q in units of 2 pi/|a1|, k_i = a_i.q/|a1|
+        A = np.array([gq.a1,gq.a2])/np.linalg.norm(gq.a1)
+        fR = lambda q: np.append(A@q,0.)
     else:  fR = lambda x: x # get identity
     qs0 = tmatrix_qmesh(nk,nsuper) # on the k-mesh, centered at Gamma
     qs = np.array([fR(q) for q in qs0]) # convert
     if mode=="pm": # poor man mode, the autocorrelation of the k-DOS
         from ..fermisurface import fermi_surface_generator
+        if h.has_eh: # the electron part, which is what STM measures
+            kwargs["operator"] = _electron_operator(h,kwargs.get("operator"))
         # when unfolding, the mesh is [0,1)^2 in the reduced coordinates
         # of the primal cell, computed at its image M@k in the supercell,
         # so it is primal whatever the supercell matrix M
@@ -95,17 +113,26 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
                 primal_mesh=unfold,nsuper=1,nk=nk,**kwargs)
         kdos = ds.T.reshape([len(es)]+nk_per_direction(nk,2))
         kqpi = parallel.pcall(selfconvolve,kdos) # compute in parallel
-        dosa = np.sum(kdos,axis=(1,2)) # array for the DOS
     elif mode=="response": # nesting function of the bands
         from .epsilon import epsilonk
         kqpi,kdos = epsilonk(h,energies=energies,nk=nk,delta=delta,
                 verbose=verbose is not False)
         es = energies # redefine the energies
-        dosa = nsuper**2*np.sum(kdos,axis=(1,2)) # DOS of the zones of qs0
+    dosa = np.mean(kdos,axis=(1,2))/np.pi # DOS, kdos has no 1/pi
     # both maps are on the k-mesh, read them at the momenta
     out = [(periodic_grid2mesh(o,qs),periodic_grid2mesh(d,qs))
             for (o,d) in zip(kqpi,kdos)]
     return _finish_qpi(out,qs0,es,dosa,integrate,write,output_folder)
+
+
+def _electron_operator(h,operator):
+    """The operator of the autocorrelation for a Nambu Hamiltonian. The
+    spectral weight, unfolded or not, is the one of the electrons, and an
+    operator chosen by the caller stays as it is"""
+    if operator is None: return "electron"
+    if isinstance(operator,str) and operator=="unfold":
+        return h.get_operator("unfold")@h.get_operator("electron")
+    return operator
 
 
 def _finish_qpi(out,qs0,es,dosa,integrate,write,output_folder):

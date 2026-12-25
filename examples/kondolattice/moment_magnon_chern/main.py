@@ -42,9 +42,8 @@ for t2 in [0.2,-0.2]:
 
 # The magnon is a spin triplet. The raising channel, the default, holds
 # one copy of it and gives 1 on every mesh below. The full channel holds
-# three copies with the same vector, so the flux of each plaquette is three
-# times larger, and the integer it returns depends on the mesh: 3, 1, 1 and
-# 3 at nq = 6, 8, 10 and 12 for t2=0.2, with no error.
+# three copies with the same vector, so the flux of each plaquette and the
+# integer are three times larger, 3 on each of these meshes for t2=0.2.
 h2 = kondo(0.2)
 for nq in [6, 8, 10, 12]:
     cr = h2.get_moment_magnon_chern((0.3, 1.43), U=-4.0, nk=8, nq=nq)

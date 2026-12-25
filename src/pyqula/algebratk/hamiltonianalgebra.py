@@ -1,5 +1,6 @@
 import numpy as np
 from ..algebra import isnumber
+from ..multicell import set_multihopping
 from ..multihopping import MultiHopping
 
 
@@ -29,7 +30,7 @@ def add(h1,h2):
                     h1.dimensionality,h2.dimensionality,h1.intra.shape,
                     h2.intra.shape))
     h3 = h1.copy()
-    h3.set_multihopping((h1.get_multihopping()+h2.get_multihopping()).copy())
+    set_multihopping(h3,(h1.get_multihopping()+h2.get_multihopping()).copy())
     if h1.non_hermitian or h2.non_hermitian:
         # what is left of the anti-Hermitian parts of the two terms, so a
         # small loss is not lost in a large Hamiltonian
@@ -129,7 +130,7 @@ def _product(h,a,mh):
     """h times a, with the hoppings mh of the product. a is a number, a set
     of hoppings or another Hamiltonian"""
     h1 = h.copy() # copy
-    h1.set_multihopping(mh)
+    set_multihopping(h1,mh)
     terms = [h] + ([a] if hasattr(a,"non_hermitian") else [])
     if h.non_hermitian or not isnumber(a) or np.imag(a)!=0.:
         mh = h1.get_multihopping()

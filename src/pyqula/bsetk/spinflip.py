@@ -1003,7 +1003,7 @@ def goldstone_residual(h, nk=None, relative=True, **kwargs):
             "reason is a non-magnetic mean field: check h.get_vev('sz') "
             "before reading anything into a magnon calculation")
     res = np.linalg.norm(p.M@v)/nv
-    if relative: res = res/max(1., float(np.max(np.abs(p.pb.dE))))
+    if relative: res = res/float(np.max(np.abs(p.pb.dE)))
     return res
 
 

@@ -11,11 +11,10 @@
 # size n_occ x n_occ, not norb x norb).
 
 import numpy as np
-import scipy.linalg as lg
 
 from ..check import require_hermitian
 from ..htk.eigenvectors import peigh_bloch
-from .overlap import uij
+from .overlap import plaquette_fluxes
 
 
 def use_berry_curvature_mesh(h,mode="Wilson",window=None,max_waves=None):
@@ -61,21 +60,13 @@ def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64):
         corners = [kb[j][0:2]+off for j in range(nb) for off in offsets]
         # (4*nb,norb,norb): the four plaquette corners of every kpoint
         es_all,vs_all = peigh_bloch(hkgen,corners) # diagonalize the batch in parallel
-        for j in range(nb): # cheap post-processing: plain, serial
-            wfs = []
-            for c in range(4):
-                idx = 4*j+c
-                es = es_all[idx]
-                vs = np.conjugate(vs_all[idx].T) # rows are conjugated eigenvectors,
-                                                 # matching topologytk.occstates.occupied_states
-                wfs.append(vs[es<0.]) # occupied states (negative energy)
-            dims = [len(w) for w in wfs]
-            if max(dims)!=min(dims): continue # inconsistent occupied count, leave as 0.0
-            if max(dims)==0: continue # nothing occupied at this kpoint
-            wf1,wf2,wf3,wf4 = wfs
-            m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
-            d = lg.det(m)
-            bs[i0+j] = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
+        corner_states = [] # occupied states at the four corners
+        for j in range(nb):
+            # rows are conjugated eigenvectors, matching
+            # topologytk.occstates.occupied_states
+            corner_states.append([np.conjugate(vs_all[4*j+c].T)[es_all[4*j+c]<0.]
+                                    for c in range(4)])
+        bs[i0:i0+nb] = plaquette_fluxes(corner_states)/(4.*dk1*dk2)
     return bs
 
 
@@ -93,7 +84,7 @@ def berry_curvature_shared_corners(h,nk):
     instead of four times. The corner mesh does not wrap around the zone,
     so nothing assumes H(k+G) = H(k). The corners are swept one row of k1
     at a time, so only two rows of occupied states are kept. The
-    determinant of the closed product of overlaps does not depend on the
+    flux of the closed product of overlaps does not depend on the
     basis of the occupied states at each corner, so the curvature is the
     one of berry_curvature_mesh, with the same two fallbacks: zero when the
     four corners have different numbers of occupied states, or none."""
@@ -118,14 +109,8 @@ def berry_curvature_shared_corners(h,nk):
     lower = occupied_row(0)
     for i in range(n1):
         upper = occupied_row(i+1)
-        for j in range(n2):
-            wf1,wf2,wf3,wf4 = lower[j],upper[j],upper[j+1],lower[j+1]
-            dims = [len(wf1),len(wf2),len(wf3),len(wf4)]
-            if max(dims)!=min(dims): continue # inconsistent occupied count, leave as 0.0
-            if max(dims)==0: continue # nothing occupied at this kpoint
-            m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
-            d = lg.det(m)
-            bs[i*n2+j] = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
+        bs[i*n2:(i+1)*n2] = plaquette_fluxes([(lower[j],upper[j],
+            upper[j+1],lower[j+1]) for j in range(n2)])/(4.*dk1*dk2)
         lower = upper # the upper corners are the lower ones of the next row
     return bs
 
@@ -149,7 +134,7 @@ def berry_curvature_distinct_corners(h,ks,dk=0.01,batch_size=256,tol=1e-10):
 
     When the momenta are not on the grid of dk (a custom dk, a k-path), or
     when the distinct corners are more than three quarters of the four per
-    plaquette, this is berry_curvature_mesh itself. The determinant of the closed product of
+    plaquette, this is berry_curvature_mesh itself. The flux of the closed product of
     overlaps does not depend on the basis of the occupied states at each
     corner, so the curvature is the one of berry_curvature_mesh to
     rounding, with the same two fallbacks: zero when the four corners have
@@ -186,14 +171,8 @@ def berry_curvature_distinct_corners(h,ks,dk=0.01,batch_size=256,tol=1e-10):
             for (c,es,vs) in zip(new,es_all,vs_all):
                 # rows are conjugated eigenvectors, as in berry_curvature_mesh
                 occupied[c] = np.conjugate(vs.T)[es<0.]
-        for (j,cs) in enumerate(batch):
-            wf1,wf2,wf3,wf4 = [occupied[c] for c in cs]
-            dims = [len(wf1),len(wf2),len(wf3),len(wf4)]
-            if max(dims)!=min(dims): continue # inconsistent occupied count, leave as 0.0
-            if max(dims)==0: continue # nothing occupied at this kpoint
-            m = uij(wf1,wf2)@uij(wf2,wf3)@uij(wf3,wf4)@uij(wf4,wf1)
-            d = lg.det(m)
-            bs[i0+j] = np.arctan2(d.imag,d.real)/(4.*dk1*dk2)
+        bs[i0:i0+len(batch)] = plaquette_fluxes([[occupied[c] for c in cs]
+            for cs in batch])/(4.*dk1*dk2)
         for c in batch.ravel(): # drop the corners no plaquette needs any more
             uses[c] -= 1
             if uses[c]==0: del occupied[c]

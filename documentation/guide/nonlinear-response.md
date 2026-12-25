@@ -359,7 +359,16 @@ dipole term as $1/\delta$, and the term of order $\delta^0$ agrees with none
 of the quantum-metric conventions. For the dc transport of a metal use
 `h.get_nonlinear_dc_conductivity()`. For an insulator the static limit is
 finite, and `h.get_nonlinear_susceptibility()` at `energies=[0.]` with a
-small `delta` gives the static susceptibility.
+small `delta` gives the static susceptibility. A smaller `delta` needs a
+larger `nk`: the error of the k-mesh is multiplied by
+$1/(\omega_1\cdots\omega_n)$, so at $\omega=0$ it grows as $1/\delta^n$. For
+each `delta` increase `nk` until the result does not change. For the
+honeycomb lattice with a gap of $t$, the third order at $\omega=0$ and
+`delta=0.1` is wrong with `nk=20` and converged with `nk=40`. In an
+insulator you get a warning when an upper estimate of this error is above 1%
+of the result, as long as every band is further than $T$ from the Fermi
+energy. The rounding error grows with $1/\delta$ in the same way, and `nk`
+does not reduce it. So at third order keep `delta` above $10^{-3}t$.
 
 The keywords are
 

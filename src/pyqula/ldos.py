@@ -119,43 +119,11 @@ def dos_site(h,i=0,mode="ED",energies=np.linspace(-1.,1.,500),**kwargs):
 
 
 
-def ldos0d_wf(h,e=0.0,delta=0.01,num_wf = 10,robust=False,write=None):
-  """Calculates the local density of states of a hamiltonian and
-     writes it in file, using arpack"""
-  write = filewrite.resolve(write,True) # the call, else the global switch
-  if h.dimensionality==0:  # only for 0d
-    intra = csc_matrix(h.intra) # matrix
-  else:
-    raise NotImplementedError("ldos0d_wf is only for 0d Hamiltonians")
-  if robust: # go to the imaginary axis for stability
-    from .algebratk import krylov
-    eig,eigvec = krylov.eigs(intra,int(num_wf),sigma=e+1j*delta)
-    eig = eig.real # real part only
-  else: # Hermitic Hamiltonian, orthonormal in degenerate levels
-    eig,eigvec = algebra.partial_eigh(intra,int(num_wf),sigma=e)
-  d = np.array([0.0 for i in range(intra.shape[0])]) # initialize
-  for (v,ie) in zip(eigvec.transpose(),eig): # loop over wavefunctions
-    v2 = (np.conjugate(v)*v).real # square of wavefunction
-    fac = delta/((e-ie)**2 + delta**2) # factor to create a delta
-    d += fac*v2 # add contribution
-#  d /= num_wf # normalize
-  d /= np.pi # normalize
-  d = spatial_dos(h,d) # resum if necessary
-  g = h.geometry  # store geometry
-  if write: write_ldos(g.x,g.y,d,z=g.z) # write in file
-  return g.x,g.y,d
-
-
-
-
-def ldos_arpack(intra,num_wf=10,robust=False,e=0.0,delta=0.01):
-  """Use arpack to calculate hte local density of states at a certain energy"""
-  if robust: # go to the imaginary axis for stability
-    from .algebratk import krylov
-    eig,eigvec = krylov.eigs(intra,int(num_wf),sigma=e+1j*delta)
-    eig = eig.real # real part only
-  else: # Hermitic Hamiltonian, orthonormal in degenerate levels
-    eig,eigvec = algebra.partial_eigh(intra,int(num_wf),sigma=e)
+def ldos_arpack(intra,num_wf=10,e=0.0,delta=0.01):
+  """Use arpack to calculate the local density of states of a Hermitian
+  matrix at a certain energy, from the num_wf states closest to it"""
+  # the vectors are orthonormal in the degenerate levels
+  eig,eigvec = algebra.partial_eigh(intra,int(num_wf),sigma=e)
   d = np.array([0.0 for i in range(intra.shape[0])]) # initialize
   for (v,ie) in zip(eigvec.transpose(),eig): # loop over wavefunctions
     v2 = (np.conjugate(v)*v).real # square of wavefunction

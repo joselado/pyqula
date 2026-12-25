@@ -129,17 +129,23 @@ def add_frustrated_antiferromagnetism(h,m):
     raise NotImplementedError("frustrated antiferromagnetism is only "
             "implemented for lattices with three (kagome) or four "
             "(pyrochlore) sublattices")
-  # the direction of each sublattice is the position of that site in the
-  # reference cell, normalized so that the exchange field has magnitude m,
-  # as in the two-sublattice Neel pattern
+  if np.ndim(m)>0 and len(m)!=len(h.geometry.r):
+    raise ValueError("an antiferromagnetic array needs one value per site")
+  # the direction of each sublattice is the position of the site with that
+  # label in the reference cell, normalized so that the exchange field has
+  # magnitude m, as in the two-sublattice Neel pattern
+  labels = [int(s) for s in g.sublattice] # label of every reference site
   ms = []
   for i in range(len(h.geometry.r)): # loop
-    ii = h.geometry.sublattice[i] # index of the sublattice
-    v = g.r[int(ii)]/np.linalg.norm(g.r[int(ii)]) # unit direction
-    if callable(m):
-      ms.append(-v*m(h.geometry.r[i])) # save this one
-    else:
-      ms.append(-v*m) # save this one
+    r0 = g.r[labels.index(int(h.geometry.sublattice[i]))] # reference site
+    if callable(m): mi = m(h.geometry.r[i]) # a function of the position
+    elif np.ndim(m)>0: mi = m[i] # one value per site
+    else: mi = m # the same for all
+    if np.ndim(mi)>0:
+      raise ValueError("the antiferromagnetism of a lattice with three or "
+              "four sublattices needs one number per site, the direction "
+              "of the field is fixed by the sublattice")
+    ms.append(-mi*r0/np.linalg.norm(r0)) # save this one
   h.add_magnetism(ms) # add the magnetization
 
 

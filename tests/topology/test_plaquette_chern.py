@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from pyqula import geometry
-from pyqula.topologytk.plaquette import chern_from_states
+from pyqula.topologytk.plaquette import berry_fluxes, chern_from_states
 
 
 def _haldane(t2, spinful=False):
@@ -43,3 +43,25 @@ def test_raises_on_unresolved_mesh():
         return np.array([1., 0.]) if q[0] < 0.5 else np.array([0., 1.])
     with pytest.raises(ValueError, match="almost orthogonal"):
         chern_from_states(states, nq=6)
+
+
+@pytest.mark.parametrize("metric", [None, "positive"])
+def test_two_copies_have_twice_the_flux(metric):
+    """Two decoupled copies of a state have twice its flux through every
+    plaquette, also where this is above pi and whatever the basis and the
+    normalization of the two states at each point"""
+    rs = np.random.RandomState(0)
+    h = _haldane(0.03)
+    h.shift_fermi(-0.05) # back in the middle of the gap
+    one = _occupied(h)
+
+    def two(q):
+        v = np.kron(np.identity(2), one(q)) # one copy per row
+        return (rs.randn(2, 2) + 1j*rs.randn(2, 2))@v
+    x = np.array([[0.1, 0.3], [0.7, 0.4]]) # positions of the two orbitals
+    s = None if metric is None else np.array([1., 1.7])
+    s2 = None if metric is None else np.tile(s, 2)
+    f1, _ = berry_fluxes(one, nq=7, metric=s, positions=x)
+    f2, _ = berry_fluxes(two, nq=7, metric=s2, positions=np.tile(x, (2, 1)))
+    assert np.max(np.abs(f1)) > 0.5*np.pi # so the flux of two is above pi
+    assert np.max(np.abs(f2 - 2.*f1)) < 1e-8

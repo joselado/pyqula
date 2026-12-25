@@ -36,3 +36,31 @@ def test_frustrated_exchange_has_the_bipartite_amplitude(name):
     h2 = getattr(geometry, name)().get_hamiltonian()
     h2.add_antiferromagnetism(lambda r: m)
     assert np.allclose(_exchange_per_site(h2), m)
+
+
+def _exchange_field(h):
+    """The exchange field of each site, a vector"""
+    m = h.intra
+    m = m.toarray() if hasattr(m, "toarray") else np.array(m)
+    n = m.shape[0]//2
+    return np.array([[m[2*i, 2*i+1].real, -m[2*i, 2*i+1].imag,
+                      (m[2*i, 2*i] - m[2*i+1, 2*i+1]).real/2.]
+                     for i in range(n)])
+
+
+def test_pyrochlore_exchange_points_to_the_center_of_the_tetrahedron():
+    """The moments along the local axes keep the threefold symmetry of the
+    lattice with spin-orbit coupling"""
+    g = geometry.pyrochlore_lattice()
+    h = g.get_hamiltonian()
+    h.add_antiferromagnetism(0.3)
+    axes = g.r - np.mean(g.r, axis=0)
+    axes = axes/np.linalg.norm(axes, axis=1)[:, None]
+    assert np.allclose(_exchange_field(h), -0.3*axes)
+
+
+def test_one_exchange_value_per_site_is_the_modulus_on_that_site():
+    values = [0.3, 0.1, 0.2]
+    h = geometry.kagome_lattice().get_hamiltonian()
+    h.add_antiferromagnetism(values)
+    assert np.allclose(_exchange_per_site(h), values)

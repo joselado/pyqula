@@ -271,7 +271,16 @@ def _require_onsite_only_V(H):
 
 
 def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
-    """Return the spin response function"""
+    """Return the transverse spin response, (energies, one N x N matrix
+    of (S+,S-) on the N sites per energy), with S+ and S- those of the z
+    axis.
+
+    When the mean field conserves Sz (a moment along z and no spin-orbit
+    coupling that flips the spin) S+ S- is a closed channel, dressed with
+    its own vertex. Otherwise the bare response couples it to S+ S+,
+    S- S-, Sz and the charge, so the dressed one is the contraction
+    Sx Sx + Sy Sy - i Sx Sy + i Sy Sx of spinchi_full, which dresses all
+    of them together, in the ensemble of the loop (spinchi_full)."""
     if H.has_eh:
         raise NotImplementedError("the ladder spin response is not "
                 "implemented in the Nambu basis")
@@ -293,6 +302,14 @@ def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
     if RPA and _use_pair_basis(H): # an interaction between sites
         spin_p = np.array([[0.,1.],[0.,0.]],dtype=np.complex128)
         return _pair_route_response(H,[spin_p],[spin_p.T],**kwargs)
+    from .pairchi import _conserves_sz
+    if RPA and len(_interaction_matrices(H))>0 and not _conserves_sz(H):
+        # S+ S- is not a closed channel, take it from the full tensor
+        (es,chis) = spinchi_full(H,**kwargs)
+        n = len(H.geometry.r)
+        X = np.asarray(chis).reshape((len(es),3,n,3,n)) # component, site
+        return es,(X[:,0,:,0] + X[:,1,:,1]
+                - 1j*X[:,0,:,1] + 1j*X[:,1,:,0])
     if RPA: # RPA mode
         U = _transverse_spin_K(H) # per-channel vertex, if the SCF kept one
         if U is not None: # dressed at the T and the mesh of the loop

@@ -49,3 +49,22 @@ def test_a_hexagonal_graphene_flake_has_6n2_sites():
     g = geometry.honeycomb_lattice().get_supercell((2, 1))
     g = islands.get_geometry(geo=g, n=5, nedges=6)
     assert len(g.r) == 6*5**2
+
+
+def test_an_island_does_not_depend_on_the_cell_nor_on_a_lattice_shift():
+    """a1 and a2-2a1 generate the same triangular lattice as a1 and a2, and
+    a shift by a lattice vector leaves the lattice where it was, so the
+    island has the same number of sites"""
+    g = geometry.triangular_lattice()
+    skewed = g.copy()
+    skewed.a2 = g.a2 - 2*g.a1
+    skewed.get_fractional()
+    for kwargs in (dict(n=5, nedges=6), dict(n=5, nedges=3),
+                   dict(shape="flower", r=5., nedges=6)):
+        n0, n1 = [len(islands.get_geometry(geo=gi.copy(), clean=False,
+                                           **kwargs).r) for gi in (g, skewed)]
+        assert n0 == n1
+    shift = np.array([1e-3, 0., 0.]) # no site on an edge
+    n0, n1 = [len(islands.get_geometry(name="triangular", n=2, shift=s).r)
+              for s in (shift, shift + 4*g.a1)]
+    assert n0 == n1

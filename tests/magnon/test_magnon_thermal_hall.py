@@ -48,7 +48,7 @@ def _dense(m):
     return np.array(m.todense() if hasattr(m, "todense") else m)
 
 
-def honeycomb(ts=(1., 0.9, 0.8), move=None):
+def honeycomb(ts=(1., 0.9, 0.8), move=None, field=B):
     """The electrons, with the bonds ts and the second site moved by the
     lattice vector move (two integers)"""
     g = geometry.honeycomb_lattice()
@@ -63,7 +63,7 @@ def honeycomb(ts=(1., 0.9, 0.8), move=None):
         return 0.
     h = g.get_hamiltonian(fun=f)
     h.add_kane_mele(0.15)
-    h.add_zeeman([0., 0., B])
+    h.add_zeeman([0., 0., field])
     return h
 
 
@@ -173,6 +173,60 @@ def test_the_strong_coupling_limit_is_the_spin_wave_of_the_moments():
     assert dev[0] < 0.01 and dev[1] < 1e-3 and 12. < dev[0]/dev[1] < 20.
     # the cell convention does not
     assert min(cell) > 0.05
+
+
+def _antiferromagnet(ts, U, ms, field):
+    """The Neel state with the staggered field ms: the free electrons and
+    the mean field"""
+    h0 = honeycomb(ts=ts, field=field)
+    h0.add_antiferromagnetism(ms)
+    return h0, h0.get_mean_field_hamiltonian(U=U, filling=0.5,
+            mf="antiferro", nk=6, tol=1e-11)
+
+
+def test_an_antiferromagnet_has_a_magnon_in_each_spin_flip_channel():
+    """kappa_xy is the sum over the two magnons of an antiferromagnet, which
+    carry opposite spin. On the symmetric honeycomb lattice inversion times
+    time reversal is a symmetry, so the two cancel. With three different
+    bonds and a uniform field they do not, and the sum is the one of the two
+    spin waves of the moments, 2 % off at U=40, where one channel alone is
+    26 times larger"""
+    T = [0.3, 1., 3.]
+    h0, h = _antiferromagnet((1., 1., 1.), 8., 0.5, 0.)
+    one = h.get_magnon_thermal_hall(T=T, nq=6, channel="acoustic")
+    assert np.min(np.abs(one)) > 1e-6
+    r = h.get_magnon_thermal_hall(T=T, nq=6, full_output=True)
+    assert np.max(np.abs(r.kappa)) < 1e-8*np.min(np.abs(one))
+    assert r.channels == ["acoustic", "exchange"]
+    U, T = 40., [0.2, 1., 3.]
+    h0, h = _antiferromagnet((1., 0.9, 0.8), U, 0.05, 0.03)
+    sm = moments(h0, U)
+    m = np.real(np.diag(_dense(h0.intra)))
+    sm.field = np.array([[0., 0., m[2*i+1]-m[2*i]] for i in range(2)])
+    ref = sm.get_magnon_thermal_hall(T=T, nq=8,
+            directions=[[0., 0., np.sign(s)] for s in h.get_vev("sz")])
+    k = h.get_magnon_thermal_hall(T=T, nq=8)
+    assert np.max(np.abs(k/ref - 1.)) < 0.05
+
+
+def test_a_channel_with_no_bound_magnon_adds_nothing():
+    """A repulsive site binds the electron and the hole of its spin flip,
+    and an attractive one pushes the pair into the Stoner continuum. So a
+    Neel state with U=6 on one sublattice and U=-1 on the other has a bound
+    magnon in one spin-flip channel only, and kappa_xy is the part of that
+    channel"""
+    h = honeycomb(ts=(1., 1., 1.), field=0.)
+    r = np.array(h.geometry.r)
+    def U(x): return [6., -1.][np.argmin(np.linalg.norm(r-x, axis=1))]
+    h.add_antiferromagnetism(3.)
+    h.add_onsite(lambda x: -U(x)/2.) # half filling on every site
+    h = h.get_mean_field_hamiltonian(U=U, filling=0.5, mf="antiferro",
+            nk=6, tol=1e-10)
+    kw = dict(T=[1., 3.], nq=4, shift=SHIFT)
+    out = h.get_magnon_thermal_hall(full_output=True, **kw)
+    assert out.channels == ["exchange"] and out.bound > 1.
+    one = h.get_magnon_thermal_hall(channel="exchange", **kw)
+    assert np.max(np.abs(out.kappa/one - 1.)) < 1e-6
 
 
 def test_the_cell_of_a_pair_is_the_shortest_one_on_an_elongated_mesh():

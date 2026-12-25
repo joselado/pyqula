@@ -6,55 +6,6 @@ import scipy.linalg as lg
 from . import geometry
 from numba import jit
 
-def get_klist(g,ns,nk=100,write=None):
-    """Return a klist from a list of names"""
-    write = filewrite.resolve(write,True) # the call, else the global switch
-    # generate dictionary
-    kdict = dict()
-    kdict["G"] = [0.,0.,0.]
-    if np.abs(g.a1.dot(g.a2))<0.001: # square lattice
-      kdict["X"] = [0.5,0.,0.]
-      kdict["Y"] = [0.,0.5,0.]
-      kdict["M"] = [0.5,0.5,0.]
-    else: # triangular lattice
-      angle = py_ang(g.a1,g.a2) # angle between vectors
-      kdict["M1"] = [1./2.,1./2.,0.]
-      kdict["M2"] = [0.,1./2.,0.]
-      kdict["M3"] = [1./2.,0.,0.]
-      if np.abs(angle - np.pi*2./3.)<0.001: # first type
-        kdict["K"] = [1./3.,1./3.,0.]
-        kdict["K'"] = [2./3.,2./3.,0.]
-        kdict["M"] = [1./2.,0.,0.]
-      else: # second type
-        kdict["K"] = [1./3.,-1./3.,0.]
-        kdict["K'"] = [2./3.,-2./3.,0.]
-        kdict["M"] = [1./2.,0.,0.]
-    # create the different vertex
-    kv = np.array([kdict[n] for n in ns]) # get the different ones
-    # create the different k-points
-    ks = [] # empty list
-    kinds = [0] # initial one
-    for i in range(len(ns)-1): # loop over vertex
-        kn = kv[i+1]-kv[i] # vector linking the two
-        k0 = kv[i] # first vector
-        knorm = np.sqrt(kn.dot(kn)) # norm
-        nki = int(nk*knorm) # number of points
-        kinds.append(kinds[-1]+nki) # index of the next vertex
-        dk = np.linspace(0.,1.,nki,endpoint=False) # create increment
-        for ik in dk:
-            ks.append(k0 + ik*kn) # new vector
-    ks.append(kv[len(ns)-1]) # last one
-    if write:
-        fbl = open("BANDLINES.OUT","w")
-        for i in range(len(ns)):
-            fbl.write(str(kinds[i])+" "+ns[i]+"\n")
-        fbl.close()
-    return ks # return vector
-
-
-
-
-
 def py_ang(v1, v2):
   """ Returns the angle in radians between vectors 'v1' and 'v2'    """
   v1,v2 = v1.real,v2.real
@@ -143,11 +94,13 @@ def default_kpath(g,nk=400,write=None):
       fbl.write(str(nk/2)+"   M\n")
       fbl.write(str(nk)+"   \\Gamma\n")
 
-    else: # triangular lattice
+    else: # K and K' only when they are corners of the zone
+      from .kpointstk.labels import is_hexagonal
+      hexagonal = is_hexagonal(g)
       fbl.write("0   \\Gamma\n")
-      fbl.write(str(nk/3)+"   K\n")
+      if hexagonal: fbl.write(str(nk/3)+"   K\n")
       fbl.write(str(nk/2)+"   M\n")
-      fbl.write(str(2*nk/3)+"   K'\n")
+      if hexagonal: fbl.write(str(2*nk/3)+"   K'\n")
       fbl.write(str(nk)+"   \\Gamma\n")
     fbl.close()
     return kout
@@ -176,37 +129,6 @@ def path_GKMKG(g,nk):
   raise NotImplementedError("path_GKMKG is not implemented; use the labelled "
           "k-path machinery in kpointstk instead")
 
-
-
-def write_klist(kl,output_file="klist.in"):
-  """ Writes a set of 2D kpoints in a file"""
-  fk = open(output_file,"w")  
-  fk.write(str(len(kl))+"\n") # number of kpoints
-  for k in kl:
-    fk.write(str(k[0])+"   "+str(k[1])+"\n    ")
-  fk.close()
-
-
-def custom_klist(kp = None,nk=100,write=None,scale=True):
-  write = filewrite.resolve(write,True) # the call, else the global switch
-  if kp==None:
-    kp = [[0.,0.,0.],[.5,.0,0.],[.5,.5,0.],[.0,.0,0.]]  # define points
-  kp = [np.array(k) for k in kp] # convert to arrays
-  ks = [] # empty list of kpoints
-  for i in range(len(kp)-1): # loop over pairs
-    dk = kp[i+1] - kp[i]
-    kk = np.sqrt(dk.dot(dk)) # norm of the vector
-    if scale:
-      steps = np.linspace(0.,1.,int(nk*kk),endpoint=False) # number of points
-    else:
-      steps = np.linspace(0.,1.,nk,endpoint=False) # number of points
-    for s in steps:
-      ks += [kp[i] + dk*s] # add kpoint
-  if write:
-    write_klist(ks)
-  return ks
-
-custom = custom_klist # same function
 
 
 def kx(g,nk=400,write=None):
@@ -276,34 +198,6 @@ def tr_klist(nk=100,d=20):
   ks.path1 = lks  # first path
   ks.path2 = lks2  # second path
   return ks
-
-
-
-
-def default_v2(g,nk=400,write=None):
-  """ Input is geometry"""
-  write = filewrite.resolve(write,True) # the call, else the global switch
-  if g.dimensionality == 2:
-    b1 = np.array([1.,0.])
-    b2 = np.array([0.,1.])
-    kout = [(b1-b2)*i/nk for i in range(nk)] # as in default_kpath
-    if write:
-      fk = open("klist.in","w")
-      fk.write(str(nk)+"\n") # number of kpoints
-      for k in kout: fk.write(str(k[0])+"   "+str(k[1])+"\n    ")
-      fk.close()
-      # write bandlines
-      fbl = open("BANDLINES.OUT","w")
-      fbl.write("0   \\Gamma\n")
-      fbl.write(str(nk/3)+"   K\n")
-      fbl.write(str(nk/2)+"   M\n")
-      fbl.write(str(2*nk/3)+"   K'\n")
-      fbl.write(str(nk)+"   \\Gamma\n")
-      fbl.close()
-    return kout # it used to compute the path and return None
-  else:
-    raise NotImplementedError("default_v2 only knows the honeycomb-like "
-            "k-path; use the labelled k-path machinery in kpointstk instead")
 
 
 
@@ -451,7 +345,14 @@ def interpolate_path(g,vertices,n):
     x = np.concatenate([[0.],np.cumsum(ls)]) # distance of each vertex
     if x[-1]==0.: return np.array([vs[0] for i in range(n)])
     t = np.linspace(0.,x[-1],n) # equally spaced in Cartesian length
-    t[np.argmin(np.abs(t[:,None]-x[None,:]),axis=0)] = x # vertices on the path
+    xv = np.unique(x) # two equal vertices in a row share one point
+    # the point closest to each vertex, and two vertices closer than the
+    # spacing take consecutive points
+    j = np.argmin(np.abs(t[:,None]-xv[None,:]),axis=0)
+    for i in range(1,len(j)): j[i] = max(j[i],j[i-1]+1)
+    j[-1] = n-1 # the last vertex is the last point
+    for i in range(len(j)-2,-1,-1): j[i] = min(j[i],j[i+1]-1)
+    t[j] = xv # vertices on the path
     out = [] # the points
     for ti in t:
         i = min(np.searchsorted(x,ti,side="right")-1,len(vs)-2) # segment

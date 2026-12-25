@@ -66,6 +66,23 @@ def test_ssh_winding(t1, t2, w, tmp_path, monkeypatch):
     assert (-1)**W == _zak_parity(h)
 
 
+def test_winding_of_two_equal_channels():
+    """q(k) has two zeros at radius r and angles +-2 rad, so one spin winds
+    twice for r<1 and does not wind for r>1, and the spinful chain has twice
+    that, also at a gap of 0.02 on the default mesh"""
+    g = geometry.bichain()
+    x0 = g.r[0][0]
+    for (r, w) in [(0.995, 2), (1.005, 0)]:
+        t = {1: r**2, -1: -2.*r*np.cos(2.), -3: 1.} # by distance from A to B
+        def fun(r1, r2):
+            (s1, s2) = [round(x[0] - x0)%2 for x in (r1, r2)]
+            if s1 == s2: return 0.
+            return t.get(round((r2[0] - r1[0])*(1 - 2*s1)), 0.)
+        W = [g.get_hamiltonian(tij=fun, has_spin=s).get_winding_number()
+             for s in (False, True)]
+        assert abs(W[0]) == w and W[1] == 2*W[0]
+
+
 def test_winding_of_a_long_chain_in_small_units():
     """The winding does not depend on the length of the unit cell nor on
     the unit of energy, and it is odd in the chiral operator. The

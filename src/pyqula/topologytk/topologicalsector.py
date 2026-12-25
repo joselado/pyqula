@@ -87,9 +87,8 @@ def _sector_chern(H,op,sign,nk,write=None):
     for every plaquette, four times each, and then filters the states
     twice per corner. The corners are the nk x nk mesh shifted by
     -1/(2nk), so here H(k) and P O P are diagonalized once per corner and
-    the fluxes of the same plaquettes are taken from those states (the
-    determinant of the product of the four overlaps is the product of
-    their determinants). The output files and the normalization are the
+    the fluxes of the same plaquettes are taken from those states
+    (topologytk.plaquette). The output files and the normalization are the
     ones of mesh_chern. Returns None, for the general route, outside two
     dimensions, below nk=2 or for a mesh with different numbers of points
     per direction, and for a sector without states. Raises when the

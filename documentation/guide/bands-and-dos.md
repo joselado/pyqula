@@ -183,12 +183,14 @@ the choice for very large systems (see
 [Kernel polynomial method](kpm.md)). `"adaptive"` integrates over the
 Brillouin zone with a quadrature that refines the k-points where it is
 needed, so `nk` has no effect. The target error, relative to the density of
-states, is `error=1e-1`, and an error is raised when it is not reached. In
-two dimensions this mode is slow: the whole band of a square lattice takes over
-one minute at $\delta=0.1$, and the time grows as the broadening drops. For a
-small broadening use `"Green"` or `"ED"`. In the example below, a spinful chain
-with longer-range hopping and Rashba spin-orbit coupling, the ED and Green's
-function results fall on top of each other:
+states, is `error=1e-1`, and an error is raised when it is not reached. In one
+dimension a very small broadening raises an error too, because a narrow peak in
+$\mathbf k$ could be missed. For the chain with a hopping $t$ the limit is
+$\delta=5\times10^{-5}t$. In two dimensions this mode is slow: the whole
+band of a square lattice takes over one minute at $\delta=0.1$, and the time
+grows as the broadening drops. For a small broadening use `"Green"` or
+`"ED"`. In the example below, a spinful chain with longer-range hopping and Rashba
+spin-orbit coupling, the ED and Green's function results fall on top of each other:
 
 ```python
 from pyqula import geometry

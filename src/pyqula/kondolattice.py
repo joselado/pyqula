@@ -197,7 +197,9 @@ class KondoLatticeHamiltonian(Hamiltonian):
     constraint on the f-sector is enforced separately and automatically,
     not through this kwarg. `mf=(V, lam)` restarts the SCF loop from a
     previous run's converged (or intermediate) `(h2.hybridization,
-    h2.constraint_lambda)` pair instead of the default all-zero guess (see
+    h2.constraint_lambda)` pair, on the lattice `h` before its mean field
+    (a converged `h2` holds these fields in its hoppings, so the loop
+    refuses it), instead of the default all-zero guess (see
     the module docstring for why a nonzero seed is generally needed at
     all). `rcut=`, `nk=`, `mix=`, `tol=`, `maxiter=`, `T=` are
     forwarded to the SCF loop (scftk.kondolattice.kondo_lattice_mean_field)
@@ -275,6 +277,13 @@ class KondoLatticeHamiltonian(Hamiltonian):
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
         require_normal_spinful(self, "KondoLatticeHamiltonian")
+        if hasattr(self, "constraint_lambda"):
+            raise ValueError("this KondoLatticeHamiltonian is a converged "
+                    "mean field, whose hoppings hold the hybridization and "
+                    "the multipliers already. Run the loop on the lattice "
+                    "before its mean field; mf=(h2.hybridization, "
+                    "h2.constraint_lambda), with h2 this Hamiltonian, "
+                    "starts from its state")
         if callable(kwargs.get("J")) or kwargs.get("form_factor") is not None:
             require_onsite_coupling(self, "a function J(rc, rm) or a form "
                     "factor")

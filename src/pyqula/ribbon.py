@@ -1,6 +1,7 @@
 import numpy as np
 from . import supercell
 from . import sculpt
+from .rotate_spin import turn_spins_with_crystal
 from .geometrytk.fractional import update_fractional
 
 
@@ -44,7 +45,12 @@ def geometry_bulk2ribbon(g,n=10,boundary=[1,0],clean=True):
 
 
 def hamiltonian_ribbon(hin,n=10):
-  """Return the Hamiltonian of a film"""
+  """Return the Hamiltonian of a ribbon of n cells along a2.
+
+  The crystal is turned so that the ribbon goes along x, and its spins turn
+  with it, so x is the direction along the ribbon for the spins too. An
+  in-plane field or moment of hin keeps its direction with respect to the
+  crystal. multicell.bulk2ribbon does not turn anything"""
   from .htk.supercell import keep_interaction_cells,uncut_supercell
   h = uncut_supercell(hin,[1,n,1])
   hopout = [] # list
@@ -59,6 +65,12 @@ def hamiltonian_ribbon(hin,n=10):
             "resulting ribbon would be decoupled")
   h.dimensionality = 1
   h.geometry.dimensionality = 1
+  # the crystal and its spins are turned together
+  phi = np.arctan2(h.geometry.a1[1],h.geometry.a1[0])
+  c,s = np.cos(phi),np.sin(phi)
+  turn_spins_with_crystal(h,np.array([[c,s,0.],[-s,c,0.],[0.,0.,1.]]),
+          "ribbon.bulk2ribbon, which turns the ribbon to x,",
+          "Use multicell.bulk2ribbon, which does not turn the crystal")
   h.geometry = sculpt.rotate_a2b(h.geometry,h.geometry.a1,np.array([1.,0.,0.]))
   update_fractional(h.geometry) # those of the ribbon
   return h

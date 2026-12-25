@@ -42,6 +42,13 @@ Without `kpath`, the path is $\Gamma$-M for a square-like 2D lattice,
 $\Gamma$-K-M-K'-$\Gamma$ for a triangular-like one, and
 $\Gamma$-X-M-$\Gamma$-R for a 3D one.
 
+The points K and K' are the corners of a hexagonal Brillouin zone. The
+supercell `[1,2]` of the honeycomb lattice repeats the unit cell differently
+along its two directions, so its zone is not a hexagon. There the label `"K"`
+raises a `ValueError`, and the default path does not mark K and K'. To follow the path
+of the unit cell, build the supercell with `store_primal=True` and use
+`g.get_unfolded_kpath()`.
+
 Returns the index of the k-point along the path and the energies, plus one
 array per operator if `operator` is given
 
@@ -321,11 +328,14 @@ dimension and the symmetry of the Hamiltonian:
 
 - 1D: the $Z_2$ invariant ($\pm1$) of a time-reversal symmetric
   superconductor (class DIII), and otherwise the Berry (Zak) phase
-- 2D: the $Z_2$ invariant if the Hamiltonian is time-reversal symmetric
-  (also a BdG Hamiltonian), and otherwise the Chern number
+- 2D: the $Z_2$ invariant if the Hamiltonian is spinful and time-reversal
+  symmetric (also a BdG Hamiltonian), and otherwise the Chern number
 - 3D: the strong and weak $Z_2$ indices `(nu0, (nu1, nu2, nu3))`, each 0 or
-  1, if it is time-reversal symmetric, and otherwise the Chern vector
-  `(C1, C2, C3)`
+  1, if it is spinful and time-reversal symmetric, and otherwise the Chern
+  vector `(C1, C2, C3)`
+
+The keywords are the ones of that invariant: `nk` for a Chern number in 2D
+and a Berry phase, `nk` and `nt` for the $Z_2$ in 2D and for both in 3D.
 
 A 0D Hamiltonian raises `ValueError`. See
 [Topological invariants](topological-invariants.md).
@@ -397,11 +407,14 @@ sublattice you can use `g = g.get_supercell(2)` and then
 
 ## h.add_antiferromagnetism()
 Add a staggered exchange field: a Neel pattern $\pm m\,\sigma_z$ on two
-sublattices, and a 120-degree pattern on three or more.
+sublattices, and a 120-degree pattern on the three sublattices of the kagome
+lattice. On the pyrochlore lattice the field of each site points to the center
+of its tetrahedron for a positive value.
 
 Arguments:
 
-- mass: the exchange field, a number or a function of the position
+- mass: the exchange field, a number, a list with one number per site, or a
+  function of the position
 
 The geometry needs a sublattice; without one it raises `ValueError`.
 
@@ -822,7 +835,10 @@ response functions (see
 [Interactions beyond onsite](spin-response.md#interactions-beyond-onsite)), and
 to look at or change the hoppings directly. `h.get_multihopping()` returns
 the same as a `MultiHopping` object, which can be added and multiplied by
-numbers, and `h.set_multihopping()` writes it back
+numbers, and `h.set_multihopping()` writes it back. The hopping to the cell
+$-\mathbf R$ has to be the adjoint of the hopping to $\mathbf R$, so change the
+two together. If they do not match, a `ValueError` is raised, unless the
+Hamiltonian was built with `non_hermitian=True`
 
 ## h.get_rkky()
 Compute the RKKY interaction between two magnetic impurities, the effective
@@ -977,6 +993,11 @@ mean-field Hamiltonian,
 
 $$\chi^{RPA} = \chi_0\,(1-U\chi_0)^{-1} .$$
 
+Here $S^\pm=S_x\pm iS_y$ are defined with respect to the $z$ axis. When the
+magnetic moments do not point along $z$, or with a spin-orbit coupling that
+flips the spin, $S^\pm$ also couples to $S_z$ and to the charge. The response
+is then dressed with all of them together, as in `h.get_spinchi_full()`.
+
 Its poles are the magnons, the spin waves that inelastic neutron scattering
 and spin-polarized STM measure. See
 [Spin and charge response in the RPA](spin-response.md).
@@ -1041,7 +1062,9 @@ Optional arguments:
   $V(\mathbf q)$
 - A=None, B=None, q=None, energies, delta, nk: as in `h.get_chi()`. A pole
   belongs to one $\mathbf q$, so with `q=None` the kernel is built at
-  $\mathbf q=0$ from the averaged response
+  $\mathbf q=0$ from the averaged response. The scan
+  always starts at zero or below, so poles below the first frequency are
+  returned too. The spacing of the grid has to resolve them
 
 Returns an `(npoles,2)` array, one row per collective mode, sorted by
 frequency: the frequency of the pole and its imaginary part. A small
@@ -1070,7 +1093,9 @@ Optional arguments:
   without it the vectors are the q-points themselves. For the default or a
   labeled path, the density of points, 20 when not given
 - energies, delta, nk: as in `h.get_spinchi_ladder()`, for `method="rpa"`;
-  `nk` is the k-mesh of the mean-field calculation
+  `nk` is the k-mesh of the mean-field calculation. The scan
+  always starts at zero or below, so modes below the first frequency are
+  returned too. The spacing of the grid has to resolve them
 - T=None: for `method="rpa"` and `"pair"`, the temperature of the
   occupations, by default the temperature of the mean-field calculation that
   gave `h`, as in `h.get_spinchi_ladder()`
@@ -1170,7 +1195,8 @@ Optional arguments:
 Returns a float, an integer up to roundoff. With `full_output=True` it
 returns a record with the fields `chern`; `fluxes`, the Berry flux of each
 plaquette, an `(nq,nq)` array; `max_flux`, the largest flux in modulus, where
-a value close to $\pi$ means that `nq` has to grow; `qs`, the points of the
+for one band a value close to $\pi$ means that `nq` has to grow; `qs`, the
+points of the
 mesh, `(nq,nq,3)`; `energies`, the energies of the group at `qs`,
 `(nq,nq,n)`; `gap`, the smallest distance to the other magnons on the mesh;
 `bound`, the smallest distance of the top of the group below the Stoner
@@ -1195,8 +1221,9 @@ the magnons take the k-mesh of the mean-field calculation. See
 Optional arguments:
 
 - T=1.0: the temperatures, a number or a list
-- bands=None: the magnon bands, counted from the lowest one, a contiguous
-  list; `None` is every band below the Stoner continuum on the whole mesh
+- bands=None: the magnon bands, counted from the lowest one of one spin-flip
+  channel, a contiguous list; `None` is every band below the Stoner continuum
+  on the whole mesh, in the two channels
 - nq=24: the points of the mesh of $\mathbf Q$ along each reciprocal
   lattice vector
 - shift=(0.,0.): the offset of the mesh, in units of the reciprocal lattice
@@ -1209,21 +1236,27 @@ Optional arguments:
 - tol=1e-6: the smallest overlap of the states at two neighboring points of
   the mesh that is accepted
 - full_output=False: return the record below instead of the numbers
-- nk=None, V=None, channel="acoustic": as in `h.get_magnon_energies()`, one
-  channel at a time, so `"both"` raises `ValueError`. `nk` is the k-mesh of
+- channel=None: the spin-flip channel. `None` is the sum of the two,
+  `"both"`, when `bands` is not given, and `"acoustic"` when it is, which
+  leaves out the other half of the magnons of an antiferromagnet. `"acoustic"`
+  and `"exchange"` give the part of one channel. A state that is not collinear
+  has no such channels, and all its magnons enter
+- nk=None, V=None: as in `h.get_magnon_energies()`. `nk` is the k-mesh of
   the mean-field calculation, and 10 for an `h` that does not come from one
 
 Returns $\kappa_{xy}$, a float for one temperature and an array for a list.
 With `full_output=True` it returns a record with the fields `T`, `kappa`,
-`kappa_T` ($\kappa_{xy}/T$), `bands`, `chern` (one per band), `fluxes`
-(`(nb,nq,nq)`), `energies` (`(nb,nq,nq)`), `qs`, `gap` (the smallest distance
-between two bands of the set on the mesh), `bound` (the smallest distance
-below the Stoner continuum) and `edge`, the weight of the magnons at the
+`kappa_T` ($\kappa_{xy}/T$), `bands`, `channels` (the channel of each band,
+`"acoustic"`, `"exchange"`, or `"all"` for a state that is not collinear),
+`chern` (one per band), `fluxes` (`(nb,nq,nq)`), `energies` (`(nb,nq,nq)`),
+`qs`, `gap` (the smallest distance between two bands of one channel on the
+mesh), `bound` (the smallest distance below the Stoner continuum) and `edge`, the weight of the magnons at the
 largest electron-hole separation that the mesh `nk` allows, which must be
-small. It raises `ValueError` when two bands of the set touch at a point of
-the mesh, for a temperature that is not positive and for an unknown
-convention. A spinon mean field converged with `decoupling="bond"` raises
-`NotImplementedError`, as for `h.get_magnon_chern()`.
+small. It raises `ValueError` when two bands of one channel touch at a point of
+the mesh, when `bands` is given with `channel="both"`, for a temperature that
+is not positive and for an unknown convention. A spinon mean field converged
+with `decoupling="bond"` raises `NotImplementedError`, as for
+`h.get_magnon_chern()`.
 
 ## h.get_densitychi_RPA()
 Compute the RPA charge response
@@ -1242,7 +1275,8 @@ Optional arguments:
   `h.get_mean_field_hamiltonian()`. `U=None` is the Hubbard $U$ of the
   mean-field calculation that gave `h`, and no onsite interaction for any
   other `h`. A `U` different from the one of the mean-field calculation
-  raises `ValueError`
+  raises `ValueError`, and so does a nonzero `U` on a spinless Hamiltonian,
+  where it has no meaning
 - T=None: temperature of the occupations. With the $U$ of a mean-field
   calculation, the temperature of that calculation; otherwise equal to
   `delta`
@@ -1538,22 +1572,28 @@ Compute the quasiparticle interference pattern, the Fourier transform of
 the LDOS modulation around a defect, as measured by Fourier-transform STM
 (2D systems only). See [Quasiparticle interference](qpi.md). Returns
 `(q,energies,qpi)`, with `qpi` one row per energy and one column per
-wavevector, and also writes the maps to `MULTIQPI/` and the DOS to
-`DOS.OUT`.
+wavevector, and also writes the maps to `MULTIQPI/` and the DOS per unit
+cell to `DOS.OUT`.
 
 Optional arguments:
 
 - energies, nk, delta: as above
 - mode="response": `"pm"` computes the autocorrelation of the
   momentum-resolved spectral function, the QPI of a real scatterer;
-  `"response"` uses a joint density of states of the clean bands;
+  `"response"` uses a joint density of states of the clean bands, and does
+  not accept a superconductor;
   `"tmatrix"` computes a single impurity in the infinite system
   with the T-matrix, and `"born"` the same impurity to first order
 - nsuper=2: number of Brillouin zones of the wavevectors per direction,
-  centered at zero
-- reciprocal=True: Cartesian wavevectors for `"pm"` and `"response"`; with
-  `False`, and always for `"tmatrix"` and `"born"`, they are in units of the
-  reciprocal lattice vectors
+  centered at zero (for Cartesian ones, the window in units of
+  $2\pi/|\mathbf a_1|$)
+- operator=None: weight of the spectral function in `"pm"`. For a
+  superconductor the default is the electron part, and `"unfold"` also takes
+  only the electron part. Any other operator is used as it is given, so multiply it with
+  `h.get_operator("electron")` to leave out the holes
+- reciprocal=True: Cartesian wavevectors for `"pm"` and `"response"`, in units
+  of $2\pi/|\mathbf a_1|$; with `False`, and always for `"tmatrix"` and
+  `"born"`, they are in units of the reciprocal lattice vectors
 - impurity=None: the impurity of `"tmatrix"` and `"born"`, a number (onsite
   potential on the first site of the cell), one onsite potential per site,
   or a matrix with the dimension of the cell
@@ -1567,17 +1607,20 @@ Optional arguments:
 ## h.get_qpi_impurity()
 Compute the quasiparticle interference with real impurities: they are put
 in a supercell, the LDOS is computed in real space, and it is Fourier
-transformed (2D systems only). Returns `(r,ldos_r,q,qpi_q)`. For a
-superconductor the LDOS is the electron part, as in `h.get_qpi(mode="tmatrix")`, while
-`h.get_ldos()` takes the whole Nambu site by default.
+transformed (2D systems only). Returns `(r,ldos_r,q,qpi_q)`, with the
+positions `r` in the lattice of `h.geometry`. For a superconductor the LDOS is
+the electron part, as in `h.get_qpi(mode="tmatrix")`, while `h.get_ldos()`
+takes the whole Nambu site by default.
 
 Optional arguments:
 
 - nsuper=10: size of the supercell (a number or `(n1,n2)`)
 - impurities=[]: list of dictionaries, each
   `{"position"|"index": ..., "onsite": v}` or
-  `{"position"|"index": ..., "vacancy": True}`, with a real `v`. For an
-  impurity with gain or loss use `h.get_qpi(mode="tmatrix")`
+  `{"position"|"index": ..., "vacancy": True}`, with a real `v`. The
+  impurity goes to the site closest to `position`, and a vacancy is an onsite
+  potential of $10^5$ times the largest hopping, or of `"strength"` if given.
+  For an impurity with gain or loss use `h.get_qpi(mode="tmatrix")`
 - energies=0.0, delta, nk: as above
 - write=True, output_folder="QPI_IMPURITY": also write the maps to files
 
@@ -1933,7 +1976,7 @@ Optional arguments:
   the k-points; it is useful with an operator and a small gap.
   `"wannier"` counts the winding of the hybrid Wannier centers
 - nt=100: for `integration="wannier"`, the number of momenta in the other
-  direction; a small gap needs more
+  direction; a small gap needs a larger `nk` and `nt`
 - nocc=None: for `integration="wannier"`, the number of occupied bands; by
   default the bands below zero energy
 - operator=None: an operator that restricts the Berry curvature, as in
@@ -2288,7 +2331,7 @@ Fermi levels, in the units of `h.get_optical_conductivity()`. With
 ## h.get_dielectric_function()
 Compute the relative dielectric tensor from the optical conductivity,
 $\varepsilon_{ab}(\omega)=\varepsilon_\infty\delta_{ab}+i\sigma_{ab}(\omega)/(\varepsilon_0\omega)$,
-with the interband part of the band modes divided by $\omega+i\eta$ so that
+with the symmetric interband part of the band modes divided by $\omega+i\eta$ so that
 an insulator has a finite static constant at $\omega=0$.
 ${\rm Im}\,\varepsilon_{aa}$ is the absorption and ${\rm Re}\,\varepsilon_{aa}$
 the dispersion. See
@@ -2297,7 +2340,8 @@ the dispersion. See
 Optional arguments:
 
 - energies=None: the frequencies $\omega$; $\omega=0$ is accepted for an
-  insulator in the band modes only
+  insulator in the band modes only, and with an anomalous Hall conductivity
+  only for a `component` that has no Hall part, such as `"xx"`
 - thickness=None: the effective thickness of a 2D layer in units of the
   geometry, required in 2D
 - length_unit=1.0: the length unit of the geometry in Angstrom
@@ -2383,7 +2427,8 @@ Optional arguments:
 - frequencies=None: the multipliers $c_j$ of the field frequencies,
   $\omega_j=c_j\omega$; `None` is all ones (the $n$-th harmonic), `(1,-1)` the
   rectified current, `(1,2)` a sum frequency
-- nk=20: k-points per direction
+- nk=20: k-points per direction. At low frequency the mesh error goes as
+  $1/\delta^n$, so converge it again for each `delta`
 - T=None: temperature (by default equal to `delta`)
 - delta=0.1: broadening $\delta$ of each frequency
 - components=None: strings of $n+1$ labels, the current first, such as
@@ -2766,7 +2811,9 @@ the couplings are given to `h.get_mean_field_hamiltonian()` as `J1`, `J2`,
 
 - `h.get_mean_field_hamiltonian(J1=...,nk=...,...)`: the same arguments as
   `h.get_combined_mean_field_hamiltonian()`, except `filling`, since there
-  is always exactly one fermion per site. Returns the self-consistent
+  is always exactly one fermion per site. To restart from a result `h2`, call
+  it on `h` with `mf=h2`; the call on `h2` raises an error, since its
+  hoppings are already the mean field. Returns the self-consistent
   Hamiltonian (it raises an error if the loop does not converge), with two more attributes:
   - `h2.local_occupation`: $\langle n_i\rangle$ on each site (between 0 and
     2, it should be 1.0)
@@ -2843,9 +2890,11 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   of the one that `filling` gives. `conduction_electrons` is a number of
   conduction electrons per unit cell (of the whole system if it is finite)
   held in the loop, which then finds the chemical potential; it needs
-  `T>0` and cannot go with `fermi`. Returns the self-consistent Hamiltonian
-  (it raises an error if the loop does not converge), with these
-  attributes:
+  `T>0` and cannot go with `fermi`. To restart from a result `h2`, call
+  it on `h` with `mf=(h2.hybridization,h2.constraint_lambda)`; the call on
+  `h2` raises an error, since its hoppings already hold these fields.
+  Returns the self-consistent Hamiltonian (it raises an error if the loop
+  does not converge), with these attributes:
   - `h2.local_occupation`: $\langle n_f\rangle$ on each localized site (it
     should be 1.0)
   - `h2.kondo_bonds`: the Kondo bonds `(c,m,R,J)`, the conduction site `c`
@@ -2887,10 +2936,13 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   transverse spin susceptibility of the local moments, the product of two
   f propagators, arXiv:2302.09701. `U` is a residual interaction $U'(q)$,
   a number, a matrix or a function of `q`, dressed as
-  $\chi_{\rm RPA}=1/(1/\chi-U')$. Returns `(energies,chi)`, one matrix
-  between the moments of the unit cell per energy. The spectral weight at
-  positive frequency is the imaginary part. It works in any
-  dimensionality; a finite system ignores `q`
+  $\chi_{\rm RPA}=1/(1/\chi-U')$. It raises an error when
+  $1-U'\chi(q,0)$ is not positive, for $\chi$ or for $2\chi^{zz}$, where the
+  mean field is unstable. For the static response of a metal take `delta`
+  well below `T`. Returns
+  `(energies,chi)`, one matrix between the moments of the unit cell per
+  energy. The spectral weight at positive frequency is the imaginary part.
+  It works in any dimensionality; a finite system ignores `q`
 
 ## AndersonLatticeHamiltonian(hc)
 Slave-rotor mean-field Hamiltonian of an Anderson lattice with a finite

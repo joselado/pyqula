@@ -9,6 +9,7 @@ occupations of a*h are those of h, or of its holes when a is negative.
 import numpy as np
 
 from pyqula import geometry
+from pyqula.bsetk.realspace import TruncatedTDHF
 
 NK = 4
 
@@ -45,3 +46,22 @@ def test_the_temperature_follows_the_unit_of_energy():
     hs.temperature = 0.5 # the sum built directly
     for h2 in (h + h0, h0 + h):
         assert abs(h2.get_filling(nk=100) - hs.get_filling(nk=100)) < 1e-10
+
+
+def test_the_relative_goldstone_residual_has_no_unit():
+    """How far a loosely converged antiferromagnet is from its Goldstone
+    mode, over the scale of its own energies, is the same number in any unit
+    of energy, on a k-mesh and on a finite cluster"""
+    g = geometry.bichain()
+    kw = dict(U=3., filling=0.5, mf="antiferro", tol=1e-3)
+    h = g.get_hamiltonian().get_mean_field_hamiltonian(nk=8, **kw)
+    r = h.get_goldstone_residual()
+    assert 1e-8 < r < 1e-2 # not converged to roundoff
+    g = g.get_supercell(4)
+    g.dimensionality = 0
+    hc = g.get_hamiltonian().get_mean_field_hamiltonian(**kw)
+    rc = TruncatedTDHF(hc).goldstone_residual()
+    assert 1e-8 < rc < 1e-2
+    for a in (10., 0.01):
+        assert abs((a*h).get_goldstone_residual()/r - 1.) < 1e-6
+        assert abs(TruncatedTDHF(a*hc).goldstone_residual()/rc - 1.) < 1e-6

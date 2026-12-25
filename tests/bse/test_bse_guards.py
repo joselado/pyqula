@@ -11,6 +11,7 @@ import pytest
 
 from testutils import gapped_ionic_chain
 from pyqula import geometry
+from pyqula.multihopping import MultiHopping
 from pyqula.bsetk.interaction import density_interaction, bare_interaction
 
 
@@ -49,3 +50,32 @@ def test_every_route_takes_an_exchange_that_flips_the_spins_or_refuses_it():
             h.get_exciton_energies(nk=4, **kw)
     W = density_interaction(h, U=2.0)  # given by the user, it is taken
     assert len(h.get_exciton_energies(nk=4, V=W, screening="rpa")) > 0
+
+
+def test_a_pocket_at_the_shifted_points_is_refused():
+    """A band that is empty at every point k of the mesh and filled at one
+    point k+Q: the pair with its electron there does not exist, and it was
+    the lowest one, 1.18 where the free pairs start at 1.64. The same model
+    with the band pushed up is an insulator and keeps its excitons"""
+    def model(e):
+        h = geometry.bichain().get_hamiltonian(has_spin=False)
+        m = np.array([[e, 0.2], [0.2, -1.4]], dtype=np.complex128)
+        t = np.diag([1., -0.1]).astype(np.complex128)
+        h.set_multihopping(MultiHopping({(0, 0, 0): m, (1, 0, 0): t,
+                                         (-1, 0, 0): t}))
+        return h
+    kw = dict(V={(0, 0, 0): np.array([[0., 0.8], [0.8, 0.]])}, nk=9)
+    assert np.linalg.eigvalsh(model(1.9).get_hk_gen()([0.5, 0., 0.]))[1] < 0.
+    assert len(model(1.9).get_exciton_energies(Q=[0., 0., 0.], **kw)) == 9
+    with pytest.raises(ValueError, match="k\\+Q"):
+        model(1.9).get_exciton_energies(Q=[1/18, 0., 0.], **kw)
+    assert len(model(2.6).get_exciton_energies(Q=[1/18, 0., 0.], **kw)) == 9
+
+
+def test_an_empty_band_window_is_refused():
+    """nv=0 keeps no valence band, so there is no pair, and it does not mean
+    all of them"""
+    h = gapped_ionic_chain()
+    for kw in (dict(nv=0), dict(nc=0), dict(nc=-1)):
+        with pytest.raises(ValueError, match="empty band window"):
+            h.get_exciton_energies(nk=4, **kw)

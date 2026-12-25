@@ -456,7 +456,9 @@ class Hamiltonian():
 
         With RPA=True (the default) an interaction that couples each site
         only to itself (a Hubbard U) is dressed with the site-basis
-        vertex, which is exact there for the transverse response. An
+        vertex, together with the charge and Sz when the state does not
+        conserve Sz (a moment that is not along z, or a spin-orbit
+        coupling). An
         interaction that couples
         different sites, density-density or exchange, has a Fock rung on
         the electron-hole pair index that vertex has no place for, so the
@@ -578,7 +580,8 @@ class Hamiltonian():
         """Return the thermal Hall conductivity kappa_xy of the magnons of
         time-dependent Hartree-Fock on this magnetic mean field, at the
         temperatures T, with the curvature of the Casida metric and the
-        magnon at the center of the electron-hole pair; see
+        magnon at the center of the electron-hole pair, summed over
+        the bound magnons of the two spin-flip channels; see
         bsetk/thermalhall.py (magnon_thermal_hall)"""
         from . import bse
         return bse.magnon_thermal_hall(self,**kwargs)
@@ -670,7 +673,10 @@ class Hamiltonian():
         return multicell.get_hopping_dict(self)
 
     def set_multihopping(self,mh):
-        """Set a multihopping as the Hamiltonian"""
+        """Set a multihopping as the Hamiltonian. The hopping to -R has to
+        be the adjoint of the one to R, unless this Hamiltonian is
+        non-Hermitian"""
+        require_hermitian_term(self,mh.get_dict(),"the set of hoppings")
         multicell.set_multihopping(self,mh)
 
     def get_wannier_hamiltonian(self,**kwargs):
@@ -1024,12 +1030,16 @@ class Hamiltonian():
 
         In one dimension this is the Z2 invariant for a time-reversal-
         symmetric superconductor (class DIII) and the Berry (Zak) phase
-        otherwise, in two the Z2
-        invariant for a time-reversal-symmetric Hamiltonian and the Chern
-        number otherwise, and in three the strong and weak Z2 indices
-        (nu0,(nu1,nu2,nu3)) for a time-reversal-symmetric Hamiltonian and
-        the Chern vector (C1,C2,C3) otherwise. The 0d case used to return
-        None."""
+        otherwise. In two it is the Z2 invariant for a spinful Hamiltonian
+        with time-reversal symmetry and the Chern number otherwise, and in
+        three the strong and weak Z2 indices (nu0,(nu1,nu2,nu3)) for a
+        spinful Hamiltonian with time-reversal symmetry and the Chern
+        vector (C1,C2,C3) otherwise. The Z2 counts Kramers pairs, so a
+        spinless Hamiltonian has none. A 0d Hamiltonian raises.
+
+        The keywords are those of the routine that computes it, in
+        topology.py: z2_invariant_1d or berry_phase, z2_invariant (nk, nt,
+        nocc) or chern (nk), z2_invariant_3d or chern_vector (nk, nt)"""
         if self.dimensionality==0:
             raise ValueError("a 0-dimensional (finite) Hamiltonian has no "
               +"Brillouin zone, so no topological invariant is defined for "
@@ -1040,12 +1050,12 @@ class Hamiltonian():
                 return topology.z2_invariant_1d(self,**kwargs) # class DIII
             return topology.berry_phase(self,**kwargs) # Zak phase
         elif self.dimensionality==2: 
-            if self.has_time_reversal_symmetry():
+            if self.has_spin and self.has_time_reversal_symmetry():
                 return topology.z2_invariant(self,**kwargs)
             else:
                 return topology.chern(self,**kwargs)
         elif self.dimensionality==3:
-            if self.has_time_reversal_symmetry():
+            if self.has_spin and self.has_time_reversal_symmetry():
                 return topology.z2_invariant_3d(self,**kwargs)
             else:
                 return topology.chern_vector(self,**kwargs)
@@ -1099,8 +1109,8 @@ class Hamiltonian():
         # fm is a hopping of the electrons, its hole part follows
         if self.has_eh: term = {d:self.spinful2full(m)
                                 for (d,m) in term.items()}
+        h.non_hermitian = non_hermitian # before the check of the hoppings
         h.set_multihopping(MultiHopping(term))
-        h.non_hermitian = non_hermitian
         self.add_hamiltonian(h) # add this contribution
     def add_hamiltonian(self,h):
         """

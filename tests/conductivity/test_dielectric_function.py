@@ -65,3 +65,61 @@ def test_drude_absorption_is_the_conductivity_over_the_real_frequency():
     with pytest.raises(ValueError,match="metal"):
         h.get_dielectric_function(energies=[0.,1.],length_unit=au,
                 energy_unit=tu,**kw)
+
+
+def test_chern_insulator_does_not_absorb_below_the_gap():
+    """Below the gap the Hall conductivity of a Chern insulator is the real
+    constant -C e^2/h, so epsilon_xy = i sigma_xy/(epsilon_0 w) is purely
+    imaginary and neither circular polarization is absorbed: the
+    anti-Hermitian part of epsilon vanishes up to the Lorentzian tails of
+    the interband lines, of order delta. It diverges at w = 0, where only
+    the diagonal components have a static limit"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.2) # gap of 1.8
+    C = h.get_chern(nk=10)
+    assert abs(abs(C)-1.)<1e-3 # not a vacuous zero
+    au,tu,d,w = 1.45,2.3,2.3,0.2
+    kw = dict(length_unit=au,energy_unit=tu,thickness=d,nk=24)
+    eps = h.get_dielectric_function(energies=[w],**kw)[1][0]
+    fac = 1.602176634e-19/8.8541878128e-12/(au*1e-10*tu*d)
+    ref = -1j*fac*C/(2.*np.pi)/w
+    assert abs(eps[0,1]-ref)<0.03*abs(ref) # sigma_H(w) grows with w^2
+    loss = np.linalg.eigvalsh((eps-eps.conj().T)/2j)
+    assert np.max(np.abs(loss))<0.03*abs(ref)
+    with pytest.raises(ValueError,match="Hall"):
+        h.get_dielectric_function(energies=[0.],component="xy",**kw)
+    static = h.get_dielectric_function(energies=[0.],component="xx",**kw)[1]
+    assert abs(static[0].imag)<1e-10 and static[0].real>1.
+
+
+def test_static_constant_of_a_component_without_hall_conductivity():
+    """Haldane layers coupled by a tilted hopping have a Hall conductivity
+    only in the plane, so at w = 0 epsilon_xy diverges, while epsilon_xz is
+    the real limit of its values at small frequency"""
+    g = geometry.honeycomb_lattice()
+    g.dimensionality = 3
+    g.a3 = np.array([0.,0.,1.5])
+    g.r2xyz()
+    def tij(a,b):
+        d = a-b
+        if abs(d@d-1.)<1e-3: return 1.
+        tilted = abs(d@d-3.25)<1e-3 and abs(d[1])<1e-3 and d[0]*d[2]>0.
+        return 0.3 if tilted else 0.
+    h = g.get_hamiltonian(has_spin=False,tij=tij)
+    h.add_haldane(0.25) # gap of 1.4
+    kw = dict(nk=6,T=0.01,delta=0.01)
+    e0 = h.get_dielectric_function(energies=[0.],component="xz",**kw)[1][0]
+    e1 = h.get_dielectric_function(energies=[0.05],component="xz",**kw)[1][0]
+    assert abs(e0)>0.1 # not a vacuous zero
+    assert abs(e0-e1)<1e-2*abs(e0)
+    with pytest.raises(ValueError,match="Hall"):
+        h.get_dielectric_function(energies=[0.],component="xy",**kw)
+
+
+def test_semimetal_has_no_static_constant():
+    """The two bands of the honeycomb lattice touch at K, which is not a
+    point of the mesh nk=20, and w = 0 has to raise there too"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    with pytest.raises(ValueError,match="metal"):
+        h.get_dielectric_function(energies=[0.],component="xx",nk=20,
+                delta=0.02,thickness=2.3)

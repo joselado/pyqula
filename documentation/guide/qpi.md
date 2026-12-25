@@ -46,8 +46,8 @@ contour is a small circle of radius $k_F$ around $\Gamma$, and the QPI map
 is a disk of radius $2k_F$, since $2k_F$ is the largest momentum that
 connects two points of the circle. Near the bottom of the band the contour
 is two small pockets, around K and K'. The same maps are written to the folder `MULTIQPI/`, one file
-per energy, with the density of states in `DOS.OUT`, unless `write=False` is
-given.
+per energy, with the density of states per unit cell in `DOS.OUT`, unless
+`write=False` is given.
 
 ![QPI maps of the triangular lattice, at an energy near the top of the band and at an energy near the bottom.](img/qpi_pm.png#only-light)
 ![QPI maps of the triangular lattice, at an energy near the top of the band and at an energy near the bottom.](img/qpi_pm-dark.png#only-dark)
@@ -79,17 +79,22 @@ The keywords are
 - `energies`: the energies $\omega$.
 - `nk`: number of k-points per direction, one number or `[n1,n2]`.
 - `nsuper`: number of Brillouin zones of $\mathbf q$ per direction, 2 by
-  default. It changes the window of the map and not its values.
-- `reciprocal`: with `True` (default) the wavevectors are Cartesian. The sum
-  is exact at each one when $\mathbf a_1$ is along $x$ and $\mathbf a_2$ along
-  $y$. In an oblique or a rotated cell, most of them are between the points of
-  the k-mesh, and the map is interpolated there. With `False` they are in
-  units of the reciprocal lattice vectors, and the sum is exact at each one.
+  default. It changes the window of the map and not its values. With
+  Cartesian wavevectors the window is `nsuper` times $2\pi/|\mathbf a_1|$ along
+  $x$ and along $y$.
+- `reciprocal`: with `True` (default) the wavevectors are Cartesian, in units
+  of $2\pi/|\mathbf a_1|$. The sum is exact at each one when $\mathbf a_1$ is
+  along $x$, $\mathbf a_2$ along $y$ and both have the same length. In any
+  other cell, most of them are between the points of the k-mesh, and the map is
+  interpolated there. With `False` they are in units of the reciprocal lattice
+  vectors, and the sum is exact at each one.
 - `delta`: the broadening $\delta$.
 - `mode`: `"pm"`, the autocorrelation above, or `"response"` (default), a
   nesting function of the clean bands, defined below.
 - `operator`: with `"unfold"`, the spectral function of a supercell is
-  unfolded to the primitive Brillouin zone (`mode="pm"` only).
+  unfolded to the primitive Brillouin zone (`mode="pm"` only). For a
+  superconductor, `mode="pm"` takes the electron part of the spectral
+  function, unfolded or not, which is what STM measures.
 - `nunfold`: the linear size of the supercell for the unfolding, as in
   `g.get_supercell()`: $n$ for an $n\times n$ supercell, `np.sqrt(3)` for a
   $\sqrt3\times\sqrt3$ one.
@@ -108,8 +113,11 @@ $$
 
 which counts pairs of states, one below and one above $\omega$, with almost
 the same energy. It is a measure of the nesting of the contour at energy
-$\omega$. It ignores the form factors of the wavefunctions, and it does not
-accept an operator or unfolding. Its cost grows as the fourth power of `nk`.
+$\omega$. When $\omega$ is exactly the energy of a state, the map is the mean
+of the maps just below and just above it. It ignores the form factors of the
+wavefunctions, and it does not accept an operator or unfolding. It does not
+accept a superconductor either, since the energies alone do not separate the
+electrons from the holes. Its cost grows as the fourth power of `nk`.
 `mode="pm"` uses the real spectral weight of the system, defect included,
 and it is the one to use for a real scatterer.
 
@@ -168,8 +176,9 @@ r,ldos_r,q,qpi_q = h.get_qpi_impurity(nsuper=10,
 ```
 
 `r` and `ldos_r` are the positions of the sites and the local density of
-states on them, the real-space map. `q` and `qpi_q` are the wavevectors and
-the QPI intensity, its Fourier transform.
+states on them, the real-space map. The positions are the ones of the lattice
+`g`, so an impurity at `g.r[0]` is on the first site of the cell. `q` and
+`qpi_q` are the wavevectors and the QPI intensity, its Fourier transform.
 
 ![Change of the local density of states around an impurity in the honeycomb lattice, and its Fourier transform.](img/qpi_impurity.png#only-light)
 ![Change of the local density of states around an impurity in the honeycomb lattice, and its Fourier transform.](img/qpi_impurity-dark.png#only-dark)
@@ -212,12 +221,13 @@ The keywords are
 - `impurities`: a list of impurities. Each one is an onsite potential,
   `{"position": [x,y,z], "onsite": v}` (or `{"index": i, "onsite": v}` for
   a site of the supercell), or a vacancy,
-  `{"position": [x,y,z], "vacancy": True}`.
+  `{"position": [x,y,z], "vacancy": True}`. The impurity goes to the site
+  closest to the position, and the supercell is periodic.
 - `energies`: one energy or an array of energies.
 - `nk`, `delta`: as in `h.get_ldos()`.
 
-A vacancy is modeled as a very large onsite potential on the site, which in
-practice removes the site from the low-energy states.
+A vacancy is modeled as a very large onsite potential on the site, $10^5$
+times the largest hopping, which in practice removes the site.
 
 The wavevectors `q` are the $n_1\times n_2$ points that are commensurate with
 the supercell, and they cover the whole Brillouin zone of the primitive cell.

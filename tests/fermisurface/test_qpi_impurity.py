@@ -45,6 +45,43 @@ def test_vacancy_impurity_runs_and_differs_from_onsite_impurity():
     assert not np.allclose(ldos_a, ldos_v)
 
 
+def test_vacancy_is_a_removed_site_in_any_unit_of_energy():
+    """The LDOS around a vacancy is the one of the lattice without the site,
+    from the Green's function of the matrix without its row and column, and
+    zero on the vacancy. A common factor t in H, in the energy and in the
+    broadening only divides the LDOS by t"""
+    from pyqula.qpitk.impurity import build_impurity_hamiltonian
+    kw = dict(nsuper=3, impurities=[{"index": 0, "vacancy": True}], nk=1,
+            write=False)
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    m = build_impurity_hamiltonian(h, 3, []).get_hk_gen()([0., 0., 0.])
+    m = np.array(m.todense())[1:, 1:]
+    ldos = -np.diag(np.linalg.inv((0.3 + 0.1j)*np.eye(len(m)) - m)).imag/np.pi
+    for t in (1., 2700.):
+        d = (t*h).get_qpi_impurity(energies=0.3*t, delta=0.1*t, **kw)[1]*t
+        assert np.allclose(d[1:], ldos, rtol=1e-3)
+        assert d[0] < 1e-6
+
+
+def test_impurity_at_a_position_is_on_that_site_of_the_crystal():
+    """An impurity at the position of a site of the lattice, plus any lattice
+    vector, gives the QPI of an impurity on the same site by its index, for
+    an even and an odd supercell. The two sublattices are different here, so
+    the impurity on the other one has another map"""
+    g = geometry.honeycomb_lattice()
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(0.5)
+    def qpi(nsuper, imp):
+        return h.get_qpi_impurity(nsuper=nsuper, energies=0.6, delta=0.1,
+                impurities=[{"onsite": 3., **imp}], nk=1, write=False)[3]
+    for n in (4, 5):
+        ref = [qpi(n, {"index": i}) for i in (0, 1)]
+        assert np.max(np.abs(ref[0] - ref[1])) > 1e-2
+        for i in (0, 1):
+            r = g.r[i] + 7*g.a1 - 3*g.a2
+            assert np.allclose(qpi(n, {"position": r}), ref[i], atol=1e-9)
+
+
 def test_nambu_map_is_the_electron_ldos():
     """STM measures the electron part of the LDOS, and the T-matrix QPI
     takes that part only. A Nambu Hamiltonian with zero pairing is the

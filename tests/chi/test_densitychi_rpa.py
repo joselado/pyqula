@@ -45,7 +45,7 @@ Q = [0.3, 0.1, 0.]  # one momentum transfer, where the RPA identity holds
 
 def _h():
     g = geometry.honeycomb_lattice()
-    return g.get_hamiltonian(has_spin=False)
+    return g.get_hamiltonian(has_spin=True)
 
 
 def _chi(h, **kw):
@@ -94,3 +94,10 @@ def test_small_U_matches_the_first_order_RPA_series_with_the_documented_U_over_2
     # residual must be second order: halving U should cut it by roughly 4
     r_small, _ = residual(0.025)
     assert r_small < r1 / 2.5, (r_small, r1)
+
+
+def test_a_hubbard_U_on_a_spinless_hamiltonian_is_refused():
+    """n_i n_i = n_i without spin, so an onsite U has no kernel there"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    with pytest.raises(ValueError):
+        _chi(h, U=1.0)

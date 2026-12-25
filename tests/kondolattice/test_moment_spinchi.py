@@ -133,3 +133,44 @@ def test_free_moment_in_a_field_is_excited_by_s_plus():
     assert abs(ws[np.argmax(np.abs(im))]-(fup-fdn)) < 0.01
     assert abs(np.sum(im)*(ws[1]-ws[0])/np.pi-1.0) < 0.02
     assert np.max(np.abs(im[ws < 0])) < 0.02*np.max(im)
+
+
+def test_residual_interaction_beyond_the_instability_is_refused():
+    """The mean field of a doped chain is unstable to magnetic order with
+    momentum q once 2 U' chi^zz(q,0) reaches one, with chi^zz the derivative
+    of the moments in a small static field cos(2 pi q j) on the f sites.
+    Here it is taken from the levels of a closed ring with the converged
+    fields, so the RPA response must exist for U' just below 1/(2 chi^zz)
+    and be refused just above it, whatever the broadening delta, which hides
+    most of the static response of a metal. In a Zeeman field along z this
+    longitudinal channel is the first one to order at q=1/2, although the
+    response that is returned is the transverse one"""
+    n = 60 # the ring holds the momenta of a mesh of n points
+    h0 = _chain_kondo().get_mean_field_hamiltonian(J=1.5, filling=0.15,
+            nk=n, mf=(0.3, 0.0), T=0.02, tol=1e-9)
+    for zeeman, q in ((0.0, 0.1), (0.1, 0.5)):
+        h2 = h0.copy()
+        h2.add_zeeman([0., 0., zeeman])
+        m = np.asarray(h2.intra)
+        x = np.cos(2*np.pi*q*np.arange(n))
+        def moment(b): # S_z of the f sites in the field b x
+            out = 0.
+            for s, sign in ((0, 0.5), (1, -0.5)):
+                H = np.zeros((2*n, 2*n), dtype=np.complex128)
+                i = np.arange(n)
+                H[i, (i+1)%n] = H[(i+1)%n, i] = 1.0
+                H[i, i], H[n+i, n+i] = m[s, s], m[2+s, 2+s] + sign*b*x
+                H[n+i, i], H[i, n+i] = m[2+s, s], m[s, 2+s]
+                e, u = np.linalg.eigh(H)
+                f = 1./(np.exp(e/0.02)+1.)
+                out = out + sign*((np.abs(u)**2)@f)[n:]
+            return out
+        b = 1e-4
+        dm = (moment(b) - moment(-b))/2.
+        chi = 2*np.sum(x*dm)/np.sum(x*x)/b # 2 chi^zz
+        assert chi < -2.0
+        kw = dict(q=[q, 0., 0.], energies=[0.0], nk=n)
+        e, c = h2.get_moment_spinchi(U=0.98/chi, **kw)
+        assert np.isfinite(c).all()
+        with pytest.raises(ValueError, match="unstable"):
+            h2.get_moment_spinchi(U=1.02/chi, **kw)

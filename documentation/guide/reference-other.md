@@ -690,7 +690,8 @@ Optional arguments:
   polynomial method from the states of the momentum of the path, fast for
   an ultracell built from `onsite=` and `exchange=`
 - scale=None: with `mode="KPM"`, a bound of the spectrum of the ultracell;
-  `None` computes one
+  `None` computes one. The peaks have the half width `delta` at the center of
+  the energy range and are narrower toward its edges
 - write=True: also write `KDOS_BANDS.OUT`
 
 Returns the position along the k-path, the energy and the spectral weight
@@ -731,7 +732,8 @@ each site.
 Optional arguments:
 
 - operator=None: a name such as `"sz"`, or a matrix of the supercell
-- nk=10: k-mesh of the ultracell, one number or one per direction
+- nk=None: k-mesh of the ultracell, one number or one per direction; `None`
+  takes the one of the mean field that gave the state, and 10 without one
 
 Returns an array over the sites of the supercell. With Nambu an electron
 counts once, as in `h.get_vev()`, and `operator="spair"` gives the s-wave

@@ -97,3 +97,15 @@ def test_a_long_spiral_turns_the_spin():
     h.add_exchange([0., 0., 0.5])
     e = [2*np.cos(2*np.pi*(k + s*q/2)) + s*0.5 for s in (1, -1)]
     assert np.max(np.abs(_bands(h, k) - np.sort(e))) < 1e-10
+@pytest.mark.parametrize("mode", ["spiral", "supercell"])
+def test_the_exchange_at_a_filling_does_not_depend_on_the_zero_of_energy(mode):
+    """A constant onsite energy only moves the zero of energy, and filling=
+    fixes the Fermi level"""
+    J = []
+    for shift in (0., 0.5):
+        h = geometry.honeycomb_lattice().get_hamiltonian()
+        h.add_onsite([0.8 + shift, -0.8 + shift])
+        J.append(magneticexchange.NN_exchange(h, J=0.5, nk=8, mode=mode,
+                filling=0.3))
+    assert abs(J[0]) > 1e-3
+    assert abs(J[0] - J[1]) < 1e-6

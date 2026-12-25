@@ -5,6 +5,7 @@
 from .. import keywords
 import numpy as np
 from numba import jit, prange
+from scipy.optimize import minimize
 
 from .. import algebra
 from .. import current
@@ -16,6 +17,7 @@ from ..temperaturetk.defaults import kubo_temperature
 from ..temperaturetk.defaults import fermi_surface_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
 from ..htk.eigenvectors import bloch_on_gpu
+from ..kpointstk.kmesh import mesh_valleys, nk_per_direction
 
 
 _kbatch = 64 # k-points whose Bloch matrices are held in memory at once by
@@ -328,6 +330,39 @@ def _hk(hkgen,k):
     products in _velocities require an ndarray, not a sparse matrix or the
     legacy numpy.matrix)"""
     return np.asarray(algebra.todense(hkgen(k)))
+
+
+def insulator_edge(h,nk):
+    """The distance from the Fermi level to the closest band edge, if the
+    same number of bands is filled at every k-point (an insulator), and zero
+    otherwise (a metal or a semimetal).
+
+    A band edge or a crossing is in general not a point of the k-mesh, so the
+    highest filled band and the lowest empty one are followed from every
+    valley of the mesh to their extrema, as the search of gap.py does. They
+    are followed by index, so a band that crosses the Fermi level between
+    the points of the mesh gives zero too"""
+    hkgen = _setup(h)[2]
+    def bands(k): return np.linalg.eigvalsh(_hk(hkgen,k))
+    dim = h.dimensionality
+    ks = np.array(_kmesh(h,nk))[:,0:dim]
+    es = np.array([bands(k) for k in ks]) # one row per k-point
+    filled = np.sum(es<0.,axis=1) # filled bands at each k-point
+    n = filled[0]
+    if np.any(filled!=n): return 0.
+    nks = nk_per_direction(nk,dim)[0:dim]
+    # the simplex starts with half the spacing of the mesh
+    simplex = np.vstack([np.zeros(dim),np.diag(0.5/np.array(nks))])
+    edge = np.inf
+    for side,i in ((-1,n-1),(1,n)): # last filled band and first empty one
+        if not 0<=i<es.shape[1]: continue # no band on that side
+        vals = side*es[:,i]
+        for j in mesh_valleys(vals,nks,dim):
+            res = minimize(lambda k: side*bands(k)[i],ks[j],
+                    method="Nelder-Mead",tol=1e-8,
+                    options={"initial_simplex":ks[j]+simplex})
+            edge = min(edge,vals[j],res.fun)
+    return max(edge,0.)
 
 
 def _bands_and_velocities(h,ks,setup=None):

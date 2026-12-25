@@ -266,3 +266,18 @@ def test_fractional_charge_is_the_supercell(spin,T):
     n2,n3 = u2.get_vev(nk=4),h3.get_vev(nk=4)
     assert np.max(np.abs(n2-n3))<1e-6
     assert abs(np.sum(n2)-hs.intra.shape[0]*kw["filling"])<1e-5
+
+
+def test_expectation_values_of_a_metal_hold_the_charge_of_the_loop():
+    """On another k-mesh than the one of the loop a metal holds another
+    charge. So the occupations and the moments read without nk must be the
+    ones of the filling and of the converged supercell"""
+    h = geometry.chain().get_hamiltonian() # spinful
+    hs = h.get_supercell(6)
+    hs.add_onsite(lambda r: 0.3*np.cos(2*np.pi*r[0]/6))
+    u = h.get_ultracell(hs).get_mean_field_hamiltonian(U=1.0,filling=0.3,
+            mf="ferro",tol=1e-8,verbose=0,write=False) # a metal
+    assert abs(np.sum(u.get_vev())-0.3*12)<1e-6
+    m = u.get_vev(operator="sz")
+    assert np.max(np.abs(m))>0.1
+    assert np.max(np.abs(m-u.hs.get_vev(operator="sz")))<1e-6

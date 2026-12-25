@@ -187,9 +187,12 @@ give with `V=`. A matrix given with `V=` is always a density-density
 interaction.
 
 The reference state must have a gap: a metal has no well-defined
-electron-hole pairs, and it is refused. Nambu (BdG) Hamiltonians are refused
-too. The problem has $N_{\rm pair} = n_v n_c N$ pairs and a dense matrix of
-size $2N_{\rm pair}$, so the k-mesh sets the cost. A calculation that needs
+electron-hole pairs, and it is refused. The gap is checked at $\mathbf k$ and
+at $\mathbf k+\mathbf Q$. The excitons use the occupations of $T=0$. So a mean
+field converged at a temperature `T` that is not small against the gap is
+refused, and you have to converge it at a lower `T`. Nambu (BdG) Hamiltonians
+are refused too. The problem has $N_{\rm pair} = n_v n_c N$ pairs and a dense
+matrix of size $2N_{\rm pair}$, so the k-mesh sets the cost. A calculation that needs
 more memory than `max_memory` (default 2 GB) is refused before it starts.
 
 See

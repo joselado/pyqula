@@ -31,7 +31,8 @@ def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
     commensurate mesh, not by a separate free plotting resolution.
 
     Returns (r,ldos_r,q,qpi_q):
-      r: (nsites,3) real-space positions of the supercell
+      r: (nsites,3) real-space positions of the supercell, in the frame
+        of h.geometry
       ldos_r: real-space LDOS, (nsites,) for a scalar energy or
         (nenergies,nsites) otherwise; for a Nambu h its electron part,
         what STM measures and what the T-matrix QPI of get_qpi takes

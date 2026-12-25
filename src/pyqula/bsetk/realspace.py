@@ -409,7 +409,7 @@ class TruncatedTDHF():
                     "there is no Goldstone mode to measure; check that the "
                     "mean field is magnetic")
         out = max(res)
-        if relative: out = out/max(1., self.bandwidth())
+        if relative: out = out/self.bandwidth()
         return out
 
     def bandwidth(self):

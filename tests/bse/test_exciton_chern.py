@@ -140,9 +140,9 @@ def test_lift_reproduces_a_projected_one_body_operator():
     X = <c,k+Q|O|v,k> and Y = <v,k+Q|O|c,k>, and its lift must be
     P_emp(k+Q) O P_occ(k) and P_occ(k+Q) O P_emp(k), in any Bloch gauge"""
     g = geometry.honeycomb_lattice()
-    h = g.get_hamiltonian(tij=[1.0, 0.3])
+    h = g.get_hamiltonian(tij=[1.0, 0.1])
     h.add_kane_mele(0.15)
-    h.add_sublattice_imbalance(0.8)
+    h.add_sublattice_imbalance(1.5) # a gap over the whole zone
     h.add_zeeman([0.1, 0.05, 0.3]) # no conserved spin
     rng = np.random.default_rng(1)
     orig = pairbasis.mesh_eigenstates

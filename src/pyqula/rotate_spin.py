@@ -3,7 +3,7 @@ import scipy.linalg as lg
 from . import algebra
 
 
-from scipy.sparse import csc_matrix,bmat
+from scipy.sparse import csc_matrix,bmat,identity,kron
 from .spin import sx,sy,sz
 from .check import require_spin
 
@@ -56,7 +56,7 @@ def build_rotation_matrix(n,vector = np.array([0.,0.,1.]),angle = 0.0):
   R = exp(i pi angle u.sigma/2), with u the unit vector along `vector`:
   R m R^dagger has its magnetization turned about u by pi*angle, clockwise
   seen from the tip of u. With u=z and angle=0.5 a field along x ends along
-  -y. It is the matrix that global_spin_rotation uses. Split out so that a
+  -y. It is the rotation of global_spin_rotation. Split out so that a
   caller applying the *same* fixed rotation to many matrices (e.g. every
   iteration of an SCF loop) can build R once and reuse it, instead of
   recomputing the matrix exponential on every call. """
@@ -75,16 +75,17 @@ def global_spin_rotation(m,vector = np.array([0.,0.,1.]),angle = 0.0,
   """ Rotate the spin of a matrix about vector by angle, in units of pi, see
   build_rotation_matrix. With spiral=True only one side is rotated, R m, as
   a hopping between two cells whose spin frames differ by R"""
-  n = m.shape[0]//2 # number of sites
   if atoms is not None: # per-atom rotation not implemented
     raise NotImplementedError("a rotation of a selected set of atoms is not "
             "implemented, the rotation is global")
-  R = build_rotation_matrix(n,vector=vector,angle=angle)
+  R = build_rotation_matrix(1,vector=vector,angle=angle) # of one site
+  R = kron(identity(m.shape[0]//2),R,format="csr") # the same in every site
+  if not algebra.issparse(m): R = R.toarray()
   if spiral:  # for spin spiral
     mout = R @ m  # rotate matrix
   else:  # normal global rotation
     mout = R @ m @ algebra.dagger(R)  # rotate matrix
-  return mout # return dense matrix
+  return mout # sparse for a sparse matrix, dense otherwise
 
 
 
@@ -122,7 +123,10 @@ def spiralhopping(m,ri,rj,svector = np.array([0.,0.,1.]),
   return algebra.dagger(Roti) @ m @ Rotj # return the rotated matrix
 
 
-def _require_rotatable_channels(h,vector,angle,tol=1e-10):
+def _require_rotatable_channels(h,vector,angle,tol=1e-10,
+        what="a global spin rotation",
+        instead="Rotate the Hamiltonian before the mean-field calculation "
+                "instead"):
     """Raise ValueError if a global spin rotation would leave the exchange
     interaction recorded in h.Vchannels in the wrong frame.
 
@@ -134,7 +138,8 @@ def _require_rotatable_channels(h,vector,angle,tol=1e-10):
     and has Sx_i Sy_j-like cross terms otherwise, which the x/y/z channel
     form cannot hold. The first case needs nothing; the second is refused
     rather than leaving a kernel that silently belongs to the unrotated
-    problem."""
+    problem. what names the routine that rotates, and instead what to do in
+    place of it."""
     ch = getattr(h,"Vchannels",None)
     if ch is None: return
     from .bsetk.interaction import V2dict
@@ -160,15 +165,14 @@ def _require_rotatable_channels(h,vector,angle,tol=1e-10):
     if worst>tol:
         raise ValueError("this Hamiltonian records an anisotropic exchange "
             "interaction in h.Vchannels (at lattice vector %s the rotation "
-            "changes it by %g), and a global spin rotation turns it into "
+            "changes it by %g), and %s turns it into "
             "one with Sx_i Sy_j-like cross terms that the x/y/z channels "
             "cannot hold, so the spin responses would use the interaction "
-            "of the unrotated problem. Rotate the Hamiltonian before the "
-            "mean-field calculation instead, or, if only the one-body "
+            "of the unrotated problem. %s, or, if only the one-body "
             "Hamiltonian is needed, drop the interaction first with "
             "h.V = None and h.Vchannels = None. An isotropic exchange, or a "
             "rotation about the axis of a uniaxial one, is not "
-            "affected"%(str(where),worst))
+            "affected"%(str(where),worst,what,instead))
 
 
 def require_no_local_rotation_channels(h,what,tol=1e-10):
@@ -243,6 +247,26 @@ def hamiltonian_spin_rotation(self,vector=np.array([0.,0.,1.]),angle=0.):
         self.ty = gsr(self.ty,vector=vector,angle=angle)
         self.txy = gsr(self.txy,vector=vector,angle=angle)
         self.txmy = gsr(self.txmy,vector=vector,angle=angle)
+
+
+
+def turn_spins_with_crystal(h,R,what,instead):
+    """Rotate the spins of h, in place, by the 3x3 rotation matrix R that its
+    crystal is turned by, so that a spin-orbit coupling, a field or a moment
+    keeps its direction with respect to the bonds. A spinless Hamiltonian
+    has nothing to rotate.
+
+    what names the routine, as "the ribbon", and instead what to do for an
+    exchange interaction that the rotation cannot keep, see
+    _require_rotatable_channels"""
+    if not h.has_spin: return
+    from scipy.spatial.transform import Rotation
+    v = Rotation.from_matrix(R).as_rotvec() # counterclockwise
+    angle = np.linalg.norm(v)
+    if angle<1e-7: return # the crystal is not turned
+    kwargs = dict(vector=v/angle,angle=-angle/np.pi) # clockwise, in pi
+    _require_rotatable_channels(h,what=what,instead=instead,**kwargs)
+    h.global_spin_rotation(**kwargs)
 
 
 

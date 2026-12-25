@@ -120,3 +120,22 @@ def test_goldstone_of_a_spontaneously_non_collinear_magnet():
     assert np.min(np.linalg.norm(m, axis=1)) > 0.5  # it ordered
     assert 1 - np.min(np.abs(n@n[0])) > 0.4  # and genuinely non-collinearly
     assert hmf.get_goldstone_residual(nk=nk) < 1e-6
+
+
+def test_a_loop_at_a_temperature_near_the_gap_is_refused():
+    """The state of a loop at T=0.2, for a gap of about 2, is
+    self-consistent with thermal occupations. The step occupations of the
+    pair basis are not those, and give it an imaginary mode of 0.14 at Q=0,
+    an instability that it does not have, so the excitons and the magnons
+    refuse it, on every solver. At a temperature far below the gap the
+    occupations are the step ones and the Goldstone mode is at zero"""
+    h0 = geometry.bichain().get_hamiltonian()
+    kw = dict(U=3., filling=0.5, mf="antiferro", nk=8, tol=1e-10)
+    h = h0.get_mean_field_hamiltonian(T=0.03, **kw)
+    assert h.get_goldstone_residual() < TOL
+    h = h0.get_mean_field_hamiltonian(T=0.2, **kw)
+    assert abs(h.get_vev("sz")[0]) > 0.1 # still ordered
+    for f in (h.get_goldstone_residual, h.get_magnon_energies,
+            lambda: h.get_exciton_energies(nk=8),
+            lambda: h.get_exciton_energies(nk=8, tda=True, solver="qtt")):
+        with pytest.raises(ValueError, match="T=0.2"): f()

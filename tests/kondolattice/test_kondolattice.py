@@ -133,3 +133,20 @@ def test_nambu_and_non_hermitian_hamiltonians_rejected():
     hc.add_onsite(lambda r: 0.7j*np.sign(r[0]))
     with pytest.raises(NotImplementedError):
         KondoLatticeHamiltonian(hc)
+
+
+def test_restart_goes_on_the_lattice_and_not_on_the_converged_state():
+    """The fields of the loop are the elements of the converged
+    Hamiltonian, so a second loop on it would add them twice (V in H
+    is then not -(J/2)<c^dag f>). It is refused, and the restart on
+    the lattice from the converged (V, lam) is a fixed point"""
+    h = KondoLatticeHamiltonian(
+            geometry.chain().get_hamiltonian(has_spin=True))
+    kw = dict(J=1.5, filling=0.15, nk=60, T=0.02, tol=1e-9)
+    h2 = h.get_mean_field_hamiltonian(mf=(0.3, 0.0), **kw)
+    fields = (h2.hybridization, h2.constraint_lambda)
+    h3 = h.get_mean_field_hamiltonian(mf=fields, **kw)
+    assert abs(h3.intra[2, 0] - h2.hybridization[0]) < 1e-7
+    assert abs(h2.hybridization[0]) > 0.3
+    with pytest.raises(ValueError, match="converged"):
+        h2.get_mean_field_hamiltonian(mf=fields, **kw)

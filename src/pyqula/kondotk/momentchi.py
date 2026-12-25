@@ -15,10 +15,11 @@ susceptibility is the convolution of two f propagators (their appendix
 is a particle and a hole of the hybridized bands, each with its weight on
 the f orbital. For the chain at half filling, with the two bands
 E_-(k) < 0 < E_+(k) and the weight sin^2(alpha_k) of the f orbital in the
-upper one,
+upper one, it is in the convention of moment_spinchi
 
-    chi(q,w) = 1/N sum_k cos^2(alpha_k) sin^2(alpha_k+q)
-               [ 1/(w - (E_+(k+q) - E_-(k))) - 1/(w + (E_+(k+q) - E_-(k))) ] ,
+    chi(q,w) = 1/N sum_k cos^2(alpha_k)
+               [ sin^2(alpha_{k-q})/(w - (E_+(k-q) - E_-(k)))
+                 - sin^2(alpha_{k+q})/(w + (E_+(k+q) - E_-(k))) ] ,
 
 a continuum that starts at the indirect gap for q=pi and at the direct gap
 2V for q=0. Here it is computed for any Kondo lattice Hamiltonian as the
@@ -28,6 +29,11 @@ moments are all included, in any dimensionality: 0D (a finite cluster,
 where there is no momentum and q is ignored), 1D, 2D or 3D. With several
 moments per unit cell the response and the residual interaction are
 matrices between them, chi_RPA = chi (1 - U' chi)^-1.
+
+The q of moment_spinchi is minus the q of the definition above, as in the
+other spin responses of this library: chi(q) holds the excitations of
+momentum -q, and U' is evaluated at the q of the call. The two differ only
+when E(k) is not E(-k), or for a U'(q) that is not even.
 
 The mean field leaves out the interaction between the quasiparticles. The
 paper puts it back as a residual interaction U'(q) in the random phase
@@ -95,12 +101,20 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
         approximation as the exchange 2U between the spin components of
         the moments, which is 1/(1/chi - U) for one moment per cell with
         spin rotation symmetry. It is meaningful while 1 - U chi(q,0) > 0;
-        at zero the mean field is unstable to magnetic order at q.
+        at zero the mean field is unstable to magnetic order at q. The call
+        raises when an eigenvalue of 1 - U chi(q,0), with the isothermal
+        static response, is not positive at a q of the response. The three
+        spin components are checked, chi^{+-} and 2 chi^zz, which differ in
+        a Zeeman field.
         A number, a matrix between the moments of the unit cell, or a
         function of q (the three reduced coordinates) that returns one of
         them. None, the default, is the bare mean-field response.
     nk: k-mesh of the bubble for each periodic direction.
-    delta: broadening of the frequency.
+    delta: broadening of the frequency. Pairs of states closer than about
+        delta lose their part of the static response, so for a metal the
+        response at zero frequency needs delta well below T: for a chain
+        with T=0.02 and q=0.1, delta=0.05 gives a quarter of it. An
+        insulator with a gap well above delta does not need it.
     T: temperature of the occupations. When not given it is the
         temperature the loop of h was converged at (h.temperature,
         temperaturetk.defaults.mean_field_temperature), since the
@@ -127,6 +141,7 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
         return localspinchi.bare_raising_chi(h, q=q, energies=energies,
                 nk=nk, delta=delta, T=T, sites=fsites)
     nf = len(fsites)
+    check_rpa_stability(h, U, q, nk, delta if T is None else T, fsites)
     args = dict(energies=energies, nk=nk, delta=delta, T=T, sites=fsites)
     def at_q(raising):
         f = localspinchi.bare_raising_chi if raising else \
@@ -170,3 +185,27 @@ def _moment_response(chi, q, U, nf):
     # in the pair sum of this library the operator of the first index takes
     # the occupied state to the empty one, so S^+ is the one that excites
     return localspinchi._raising_part(localspinchi._dyson(chi, W))
+
+
+def check_rpa_stability(h, U, q, nk, T, fsites):
+    """Raise if 1 - W chi(q, 0) has an eigenvalue with a real part that is
+    not positive at a q of the response: the mean field is unstable to
+    magnetic order there. chi is the isothermal static response (the bubble
+    at delta=0) of (Sx,Sy,Sz) of the moments, and W the exchange 2U between
+    the same components. The three are checked also when S_z is conserved
+    and only chi^{+-} is dressed, since in a field along z the longitudinal
+    channel can be the first one to order"""
+    args = dict(energies=[0.0], nk=nk, delta=0.0, T=T, sites=fsites)
+    if q is not None or h.dimensionality == 0:
+        q0 = np.zeros(3) if q is None else np.array(q, dtype=float)
+        bubbles = [(q0, localspinchi.bare_spin_chi(h, q=q0, **args)[1])]
+    else: bubbles = localspinchi.bare_spin_chi_on_mesh(h, **args)
+    for qi, chi in bubbles:
+        W = np.kron(np.identity(3), 2.*_residual_at_q(U, qi, len(fsites)))
+        ev = np.linalg.eigvals(np.identity(len(W)) - W@chi[0])
+        if np.min(ev.real) <= 0.0:
+            raise ValueError("the residual interaction U makes the mean "
+                    "field unstable: 1 - U chi(q, 0) has the eigenvalue "
+                    "%.4g at q = %s, so the RPA response is not the one of "
+                    "this state; use a smaller |U|" % (np.min(ev.real),
+                    np.round(qi, 6).tolist()))

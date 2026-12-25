@@ -74,10 +74,31 @@ def boundary_selfenergy_matrix(EB,selfenergy,energy,delta):
     return gen*np.tile([se,se,sh,sh],gen.shape[0]//4)[:,None]
 
 
+def edge_sites(g):
+    """Which sites of the geometry g the boundary selfenergy sits on, one
+    boolean per site.
+
+    For a periodic g the system is one cell cut out of the crystal, and its
+    edge sites are the ones with a bond to another cell, that is, with fewer
+    first neighbors inside the cell than in the crystal.
+
+    A finite g does not say which bonds were cut, so the edge sites are
+    the ones with fewer first neighbors than the site with the most. This is
+    right for a piece of a lattice where every site has the same number of
+    neighbors. In a lattice where it is different from site to site, as the
+    Lieb lattice, it takes sites of the bulk too, and the periodic supercell
+    has to be given instead."""
+    inside = np.array([len(c) for c in g.get_connections()])
+    if g.dimensionality==0: return inside<np.max(inside)
+    from ..neighbor import connections
+    from ..specialhopping import cells_within
+    # every site of the crystal that can be a first neighbor of the cell
+    images = np.concatenate([g.replicas(d=d) for d in cells_within(g,1.1)])
+    return inside<np.array([len(c) for c in connections(g.r,images)])
+
+
 def selfe_generator(H):
-    """Return the matrix with the selfenergy, -1j times the edge potential
-    on every spin and electron-hole component of the site"""
-    from ..potentials import edge_potential
+    """Return the matrix with the selfenergy, -1j on every spin and
+    electron-hole component of the edge sites (edge_sites)"""
     from ..operators import _site_diagonal
-    fe = edge_potential(H.geometry) # get the edge potential
-    return -1j*_site_diagonal(H,[fe(r) for r in H.geometry.r]).toarray()
+    return -1j*_site_diagonal(H,edge_sites(H.geometry)).toarray()
