@@ -804,7 +804,7 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     per site from rest over 1000 iterations, on a state between the
     symmetric one and the one that breaks the symmetries, and raises."""
     from .densitydensity import (obj2geometryarray, reject_legacy_kwargs,
-            reject_spinless_U)
+            reject_spinless_U, require_one_orbital_per_site)
     kwargs = reject_legacy_kwargs(kwargs) # the same refusals as Vinteraction
     h = h.get_multicell()
     if h.is_sparse: # the interaction as sparse matrices, from a KD-tree
@@ -835,6 +835,7 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
         for i in range(n):
             v[(0,0,0)][2*i,2*i+1] += U[i]/2.
             v[(0,0,0)][2*i+1,2*i] += U[i]/2.
+    require_one_orbital_per_site(h,v)
     return densitydensity_kpm(h, v=v,
             callback_mf=_constrains_callback(h, constraints),
             project_dm=_dm_projection(h, constraints), **kwargs)

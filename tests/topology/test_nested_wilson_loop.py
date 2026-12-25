@@ -118,3 +118,17 @@ def test_quadrupole_of_two_decoupled_spins():
     assert abs(N - 1.) < 1e-6 # q_xy = N/2 modulo 1
     with pytest.raises(ValueError, match="two occupied bands"):
         h.get_quadrupole_moment(nk=20)
+
+
+def test_atomic_gauge_gives_the_position_of_the_strong_bond():
+    """With the orbitals at their positions the electrons of each sector sit
+    in the middle of the strong bonds: 3/4 of the cell for the bond between
+    two cells (delta>0) and 1/4 for the one inside the cell, for both
+    sectors and both directions of the loop"""
+    for (delta, x) in ((0.3, 0.75), (-0.3, 0.25)):
+        h = specialhamiltonian.square_2OTI(delta=delta)
+        for loop in (0, 1):
+            for sector in ("+", "-"):
+                p = h.get_wannier_sector_polarization(loop=loop,
+                        sector=sector, gauge="atomic", nk=20)
+                assert _distance(p, x) < 1e-8

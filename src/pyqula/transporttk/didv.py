@@ -359,8 +359,15 @@ def didv(ht,energy=0.0,delta=1e-6,opl=None,opr=None,
     different bias convention (confirmed to disagree by a non-vanishing
     O(1) factor, e.g. ratio 1.18-1.24 well above the gap, as the extra
     lead's pairing amplitude is taken to zero), not an approximation of
-    it -- and forced sub-gap comparisons are further complicated by a
-    real physical (not numerical) effect: any nonzero pairing, however
+    it. The factor is not close to one in general: "smatrix" keeps the
+    bands of both leads fixed and reads both of them at +energy, while
+    "keldysh" raises the bands of the left lead by the voltage, so a peak
+    of the left lead at the energy E appears at V=-E and one of the right
+    lead at V=E. With a left lead whose bands are not symmetric around the
+    Fermi level the curve of "keldysh" is then turned around with respect
+    to the one of "smatrix", and "auto" goes from one to the other when
+    the second lead gets a pairing. Forced sub-gap comparisons are further
+    complicated by a real physical (not numerical) effect: any nonzero pairing, however
     small, opens a hard gap exactly at the Fermi level, which
     `dc_current`'s quasienergy integral always samples (it starts at 0),
     so its zero-pairing limit there does not equal the exactly-normal

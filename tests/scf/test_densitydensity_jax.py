@@ -267,3 +267,18 @@ def test_a_guess_that_is_not_hermitian_reaches_the_same_state(engine):
     for r in d:
         assert np.allclose(d[r], d[tuple(-x for x in r)].conj().T,
                 rtol=0, atol=1e-12)
+
+
+def test_the_seed_of_numpy_fixes_the_charge_order():
+    """The two charge orders of the spinless honeycomb lattice with V1 have
+    the same energy, so the random guess decides between them. With
+    np.random.seed() before the loop the state is the same one"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    out = []
+    for i in range(2):
+        np.random.seed(3)
+        hs = h.get_mean_field_hamiltonian(V1=3., filling=0.5, nk=6, tol=1e-3,
+                                          use_jax=True)
+        out.append(np.diag(np.array(hs.intra)).real)
+    assert abs(out[0][0] - out[0][1]) > 0.5  # a charge order
+    assert np.max(np.abs(out[0] - out[1])) < 1e-10

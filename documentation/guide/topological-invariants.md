@@ -877,10 +877,16 @@ loop over each sector, which gives the four polarizations $1/2$.
     ```
 
 - `nk`: k-points per direction, 40 by default.
-- `gauge="atomic"`: put each orbital at its position in the cell. By default
-  every orbital is at the origin of its cell, which is the convention that
-  defines the quadrupole moment. With `"atomic"` the sector polarizations are
-  positions in the unit cell.
+- `gauge="atomic"`, only in `h.get_wannier_sector_polarization()`: put each
+  orbital at its position in the cell. By default every orbital is at the
+  origin of its cell, which is the convention that defines the quadrupole
+  moment. With `"atomic"` the polarization of a sector is a position in the
+  unit cell, in units of the lattice vector and modulo 1. In the model above
+  it is $0.75$ (returned as $-0.25$) for `delta=0.3`, the middle of the bond
+  between two cells, and $0.25$ for `delta=-0.3`, the middle of the bond
+  inside the cell. The sites have to be written in one compact cell: the
+  sectors are the two sides of the mean position of the orbitals, and this has
+  to be the center of the mirrors.
 
 See `examples/2d/quadrupole/main.py` for the invariant across the
 transition, `examples/0d/cornermodes/main.py` for the corner modes of the

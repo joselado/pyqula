@@ -63,6 +63,13 @@ The keywords are
   calculation, and a different `nk` raises `ValueError`. The bare response
   takes 60 when `nk` is not given, as `h.get_chi()`.
 
+The dressed response of a metal needs a mean field with the default
+`integration="ed"`. The response sums over the k-mesh with the Fermi-Dirac
+occupations, and `integration="triangle"` and `"qtci"` fill the states of a
+metal in another way. The magnon at $q=0$ would then not be at zero, so the
+dressed response raises `NotImplementedError`. For an insulator at low
+temperature the filling is the same, and the response is computed.
+
 Two related methods use the same response:
 
 - `h.get_qdos_iets()` scans `get_spinchi_full` along a q-path, so it gives

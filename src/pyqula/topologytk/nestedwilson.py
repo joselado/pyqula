@@ -186,8 +186,15 @@ def _check_wannier_gap(nu,tol):
 
 
 def _sector_polarization(s,d,loop,sector,tol):
-    """Polarization of a sector, refused if the Wannier gap is below tol"""
+    """Polarization of a sector, refused if the Wannier gap is below tol or
+    if the sector does not hold half of the occupied bands"""
     (p,nu) = _sector_polarizations(s,d,loop,_sectors[sector],tol=tol)
+    n = np.sum(_sectors[sector](nu),axis=2)
+    if np.any(2*n!=nu.shape[2]):
+        raise ValueError("the Wannier sector holds "+str(n.max())
+          +" of the "+str(nu.shape[2])
+          +" Wannier bands and not half of them, so the lines 0 and 1/2 are not "
+          +"the mirror lines of this cell")
     return _in_range(_average(p))
 
 
@@ -213,13 +220,27 @@ def wannier_sector_polarization(h,loop=0,sector="+",nk=40,nocc=None,
         occupied manifold; by default the ones below zero energy
     gauge: "lattice", every orbital at the origin of its cell, which is the
         convention of Benalcazar, Bernevig and Hughes, or "atomic", every
-        orbital at its position, which moves the result with the positions
+        orbital at its position. The sectors are then the two sides of the
+        mean position of the orbitals, which is the mirror center when the
+        sites are written in one compact cell, and the result is a position
+        from the origin of the coordinates
     tol: the smallest distance of the Wannier bands from the lines 0 and
         1/2 that is accepted; below it this raises, since the model can
         change phase through a closing of the Wannier gap alone"""
     _check_sector(sector)
     (s,d) = _occupied_grid(h,nk,nocc,gauge)
-    return _sector_polarization(s,d,loop,sector,tol)
+    if gauge!="atomic": return _sector_polarization(s,d,loop,sector,tol)
+    # the sectors are the two sides of the middle of the cell, and the
+    # polarization goes back to the origin of the coordinates
+    from .qgt import _orbital_fractions
+    c = np.mean(_orbital_fractions(h,s.shape[2]),axis=0)
+    (n0,n1) = s.shape[0:2]
+    ks = np.arange(n0)[:,None]/n0*c[0] + np.arange(n1)[None,:]/n1*c[1]
+    s = np.exp(2j*np.pi*ks)[:,:,None,None]*s
+    d = [np.exp(2j*np.pi*c[a])*d[a] for a in range(2)]
+    ns = s.shape[3]//2 # bands of the sector, each one moved by c
+    return _in_range(_sector_polarization(s,d,loop,sector,tol)
+            + ns*c[1-loop])
 
 
 def wannier_gap(h,loop=0,nk=40,nocc=None):

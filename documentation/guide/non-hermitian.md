@@ -236,6 +236,9 @@ The same choice exists in other functions:
   they add up to the trace of the operator.
 - `h.get_dos(biorthogonal=True)` sums the Green's function spectral function
   over the Brillouin zone.
+- `h.get_fermi_surface(mode="full")` gives the Green's function spectral
+  function at one energy, multiplied by $\pi$, as for a Hermitian
+  Hamiltonian. The other modes raise an error for a non-Hermitian one.
 
 ## What is and is not available
 
@@ -268,7 +271,10 @@ superconductivity. The kernel polynomial method, `use_jax=True` and
 `integration="qtci"` assume a real spectrum, and raise a
 `NotImplementedError`. In the same way, `h.get_dos()` accepts only
 `mode="ED"`, with the default `integration="grid"`. `h.get_ldos()` only works with its default mode, so do not pass
-another one. For the Chern number use `h.get_chern(mode="Green")`.
+another one. For the Chern number use `h.get_chern(mode="Green")`, and for the
+Berry curvature `h.get_berry_curvature_path(mode="Green")`. The weight of the
+Berry curvature on the bands, `operator="berry"`, raises a
+`NotImplementedError`, and so do `"valleyberry"` and `"szberry"`.
 
 These quantities are only for a Hermitian Hamiltonian, and raise a
 `NotImplementedError` otherwise: the gap and the bandwidth, the optical and
@@ -277,11 +283,11 @@ nonlinear conductivities, the response functions `h.get_chi()` and
 RPA responses built on them (see
 [Spin and charge response in the RPA](spin-response.md)), the excitons and the
 magnons, the static polarizability `h.get_polarizability()` that screens an
-interaction, the entanglement, the Berry phase, the Wannier centers, the
-quantum geometric tensor, the spin, mirror and Bott indices, the symmetry
-eigenvalues, the orbital magnetization, the superfluid weight and the BKT
-temperature, the current of the occupied states, the spin splitting, the
-composite fermions and `h.get_multildos()`. For the last one, call
+interaction, the entanglement, the Berry phase, the winding number, the
+Wannier centers, the quantum geometric tensor, the spin, mirror and Bott
+indices, the symmetry eigenvalues, the orbital magnetization, the superfluid
+weight and the BKT temperature, the current of the occupied states, the spin
+splitting, the composite fermions and `h.get_multildos()`. For the last one, call
 `h.get_ldos()` at each energy. Their formulas use one set of orthogonal
 eigenstates and real energies. Any other quantity uses the Hermitian formula,
 which may or may not have a meaning for a complex spectrum, so check before

@@ -14,6 +14,7 @@ import pytest
 from scipy.linalg import eig
 
 from pyqula import geometry
+from pyqula.fermisurfacetk.singlefs import fermi_weights
 
 
 def modulated_chain(amplitude=0.3):
@@ -112,3 +113,19 @@ def test_what_cannot_be_asked(tmp_path, monkeypatch):
                     num_bands=2, write=False)
     with pytest.raises(ValueError):
         h.get_dos(biorthogonal=True, eigmode="real", nk=4, write=False)
+
+
+def test_the_fermi_surface_of_a_lossy_lattice_has_the_width_of_the_loss():
+    """With a uniform loss -i gamma the poles of G are at E_k - i gamma, so
+    the weight -Im Tr G of the map is a Lorentzian of width delta+gamma,
+    positive also for a loss larger than delta"""
+    delta = 0.05
+    for gamma in (0.02, 0.3):
+        h = geometry.square_lattice().get_hamiltonian(has_spin=False,
+                                                      non_hermitian=True)
+        h.add_onsite(-1j * gamma)
+        ks = np.array([[0.1, 0.2, 0.], [0.25, 0.25, 0.], [0.4, 0.13, 0.]])
+        f = fermi_weights(h, ks, [0.3], delta=delta, mode="full")[:, 0]
+        e = 2. * np.sum(np.cos(2. * np.pi * ks[:, :2]), axis=1)
+        w = delta + gamma
+        assert np.max(np.abs(f - w / ((0.3 - e)**2 + w**2))) < 1e-8

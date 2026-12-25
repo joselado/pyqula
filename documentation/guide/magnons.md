@@ -235,13 +235,18 @@ proportional to the tolerance of the mean-field calculation, about $3\times10^{-
 for `tol=1e-10`, so check it before reading any dispersion. A small
 imaginary part of the same size on the acoustic branch is expected.
 
-Four things matter:
+Five things matter:
 
 - The mean field and the magnons use the same `nk`. A mean field
   converged at `nk=20` is not self-consistent on a mesh of `nk=4`, and there
   the acoustic magnon gets a large wrong gap. So the magnons take the mesh of
   the mean-field calculation when `nk` is not given, and a different `nk`
   raises `ValueError`.
+- A metal needs the default `integration="ed"` in the mean field. With
+  `integration="triangle"` or `"qtci"` the states of a metal are filled in
+  another way than in the magnons, and the magnon at $Q=0$ would not be at
+  zero, so the call raises `NotImplementedError`. For an insulator at low
+  temperature the filling is the same, and any of them can be used.
 - A metal needs `metal=True`. By default the same number of bands is taken
   as occupied at every k-point, which is wrong for a metal. With `metal=True`
   the occupied states are chosen at each k-point, which is what an itinerant

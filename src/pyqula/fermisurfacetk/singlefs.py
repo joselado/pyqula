@@ -30,7 +30,10 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
 
     mode: how the weight sum_n <n|A|n> delta/((e-E_n)^2+delta^2) is
     computed. "eigen" diagonalizes every H(k) in batches. "full" inverts
-    e+i delta-H(k). "lowest" takes the num_waves states nearest to the
+    e+i delta-H(k), and it is the mode of a Hamiltonian with gain or loss:
+    the weight is then -Im Tr[A (e+i delta-H(k))^-1], the biorthogonal one,
+    pi times h.get_kdos_bands(biorthogonal=True), where a loss adds to
+    delta. "lowest" takes the num_waves states nearest to the
     energy (the middle of the window for a list), and more when these do
     not reach 10 delta past the energies. It is meant for a large sparse
     Hamiltonian, and leaves out the Lorentzian tails of the farther
@@ -154,7 +157,7 @@ def _batch_weight_function(h,energies,delta,operator=None,mode="eigen",
     if h.non_hermitian and mode in ("eigen","lowest"):
         raise ValueError("mode="+repr(mode)+" of the Fermi surface "
                 "diagonalizes a Hermitian H(k); a non-Hermitian Hamiltonian "
-                "needs mode='full'")
+                "needs h.get_fermi_surface(mode='full')")
     energies = np.atleast_1d(np.array(energies,dtype=float))
     operator = h.get_operator(operator) # names, matrices and functions
     if operator is not None and not operator.linear and mode=="full":
@@ -266,14 +269,13 @@ def _weight_function(h,energies,delta,operator=None,mode="eigen",
             out = np.zeros(len(energies))
             for ie in range(len(energies)):
                 gr = algebra.inv((energies[ie]+1j*delta)*iden - hk)
-                # G^A is the adjoint of G^R for a Hermitian H(k)
-                if h.non_hermitian:
-                    ga = algebra.inv((energies[ie]-1j*delta)*iden - hk)
-                else: ga = np.conjugate(algebra.todense(gr)).T
-                gf = gr - ga
+                # G^R-G^A counts every pole twice, and G^A is the adjoint of
+                # G^R for a Hermitian H(k). With gain and loss the poles of
+                # G^A can cancel those of G^R, and the weight is -Im Tr[A G^R]
+                if h.non_hermitian: gf = 2.*algebra.todense(gr)
+                else: gf = gr - np.conjugate(algebra.todense(gr)).T
                 if callable(A): tdos = -(A(gf,k=k,e=energies[ie])).imag
                 else: tdos = -(A@gf).imag
-                # G^R-G^A counts every pole twice
                 out[ie] = np.trace(tdos).real/2.
             return out
     elif mode=="det": # determinant method, this is not too stable

@@ -348,14 +348,59 @@ def loop_nk(h,nk,default):
                     "that Hamiltonian itself, or build a supercell with "
                     "repetitions that divide the nk of the loop")
         return default if nk is None else nk
-    if nk is None: return hnk
-    if _mesh(nk,h.dimensionality)==_mesh(hnk,h.dimensionality): return nk
+    if nk is None: nk = hnk
+    if _mesh(nk,h.dimensionality)==_mesh(hnk,h.dimensionality):
+        require_mesh_occupations(h)
+        return nk
     raise ValueError("a response dressed on a mean field is summed on the "
             "k-mesh its loop was converged on, nk="+str(hnk)+" (h.nk), "
             "and got nk="+str(nk)+": on another mesh the state is not "
             "self-consistent, and the Goldstone mode of a magnet and the "
             "conservation of the charge of a superconductor are lost. "
             "Leave nk unset, or converge the mean field with nk="+str(nk))
+
+
+def require_mesh_occupations(h,tol=1e-4):
+    """Refuse the dressed response of a normal state whose loop filled the
+    states with simplex weights, when the Fermi-Dirac occupations at the
+    points of the mesh, those of the bare response, give another density
+    matrix: the state is not self-consistent on that sum.
+
+    With one site per cell, m the moment of the loop and m0 the one of the
+    same bands on the points of the mesh, the q=0 magnon is at U(m-m0) and
+    not at zero, and the static transverse response in a field B along the
+    moment is (m0/2)/(2B+U(m-m0)) and not m/(4B). On the triangular lattice
+    (U=6, filling 0.4, B=0.05, T=1e-7) this is 0.91 instead of 3.44 at
+    nk=12 and 4.86 instead of 3.31 at nk=48. An insulator at a low
+    temperature has the same matrix in both, and so has a Nambu state,
+    whose simplex weights are the sum over the points."""
+    if h.has_eh or getattr(h,"integration",None) not in ("triangle","qtci"):
+        return
+    from ..temperaturetk.occupations import loop_simplex_dm
+    T = h.temperature
+    ds = [(0,0,0)]
+    dm = loop_simplex_dm(h,ds,T=T,nk=h.nk)
+    if dm is not None:
+        from ..densitymatrix import full_dm_accumulate
+        dg = full_dm_accumulate(h,nk=h.nk,delta=max(T,1e-12),ds=ds)
+        d = np.max(np.abs(np.array(dm[ds[0]])-np.array(dg[ds[0]])))
+        what = "whose density matrix differs from that sum by %.1e"%d
+    else: # a supercell, or a term added after the loop: the simplex weights
+        # are not known. A band with one occupation over the whole mesh is
+        # filled the same way by the simplices and by the points
+        from ..dmtk.simplexdm import _Mesh
+        from .kernelchern import fermi_occupations
+        n = fermi_occupations(np.array(_Mesh(h,h.nk).energies()),T)
+        d = np.max(np.max(n,axis=0)-np.min(n,axis=0))
+        what = ("which fills the partly occupied bands of this Hamiltonian "
+                "in another way")
+    if d<tol: return
+    raise NotImplementedError("the dressed response sums the points of the "
+        "k-mesh with the Fermi-Dirac occupations, and the mean field was "
+        "converged with integration='"+str(h.integration)+"', "+what+". The "
+        "state is then not self-consistent on that sum, and the magnon at "
+        "q=0 of a magnet is not at zero energy. Converge the mean field with "
+        "integration='ed'")
 
 
 def _mesh(nk,dim):
@@ -443,14 +488,11 @@ def loop_kwargs(h,kwargs):
     phase and the conservation of the charge hold only with the sum over
     the mesh of the loop.
 
-    A normal state from any loop is served, and its response is the one
-    of its mean field summed over the mesh of the loop, the grid sum. It
-    equals the derivative of the loop for a loop of "ed". On a
-    ferromagnetic chain (U=4, onsite 1.0, T=0.1, nk=40, fermi=0.) zz and
-    nn are off from the derivative of a loop of "triangle" by 7e-5 of
-    0.076 and 2.6e-3 of 0.19, and by 6e-9 and 2e-9 for a loop of "ed";
-    the residual of the Goldstone mode of the spin rotation is 3.7e-4
-    after "triangle" and 2e-12 after "ed", both on the mesh of the loop."""
+    The response of a normal state is the one of its mean field summed
+    over the mesh of the loop, the grid sum, which is the derivative of a
+    loop of "ed". A loop of "triangle" or "qtci" fills a metal with other
+    weights, and loop_nk refuses it, see require_mesh_occupations. An
+    insulator has the same occupations in both, and it is served."""
     from .spinchi import _site_route_kwargs
     out = _site_route_kwargs(h,kwargs)
     if is_superconducting(h): require_grid_sum(h,out)

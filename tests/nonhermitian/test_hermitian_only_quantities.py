@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from pyqula import current, geometry, topology
+from pyqula.multihopping import MultiHopping
 
 
 def _chain(gain):
@@ -74,3 +75,17 @@ def test_gain_and_loss_is_refused_in_two_dimensions():
     for f in _two_dimensional(_paired(0.5)):
         with pytest.raises(NotImplementedError, match="ermitian"):
             f()
+
+
+def test_the_winding_of_a_nonreciprocal_chain_is_refused():
+    """With the intracell hoppings 1.6 and 0.6 of the two directions and 1.2
+    between the cells, the open chain has the zero modes of the reciprocal
+    one with sqrt(1.6*0.6)<1.2, and the windings of the two blocks of H(k)
+    are 0 and 1, so neither of them counts these modes"""
+    h = geometry.bichain().get_hamiltonian(has_spin=False, non_hermitian=True)
+    inter = np.array([[0., 0.], [1.2, 0.]], dtype=complex)
+    h.set_multihopping(MultiHopping({
+        (0, 0, 0): np.array([[0., 1.6], [0.6, 0.]], dtype=complex),
+        (1, 0, 0): inter, (-1, 0, 0): inter.T}))
+    with pytest.raises(NotImplementedError, match="ermitian"):
+        h.get_winding_number()

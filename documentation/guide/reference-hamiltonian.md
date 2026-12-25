@@ -1573,6 +1573,9 @@ Optional arguments:
 - delta: broadening, by default $6/n_k$ with $n_k$ the smaller of the two
 - operator=None: operator that weights the spectral function, for example
   `"sz"`, `"valley"` or `"unfold"`
+- mode="eigen": diagonalize every $H_{\mathbf k}$. A non-Hermitian Hamiltonian
+  needs `"full"`, which gives $-\mathrm{Im}\,\mathrm{Tr}\,G$ (see
+  [Non-Hermitian Hamiltonians](non-hermitian.md#the-two-spectral-functions-of-a-non-hermitian-hamiltonian))
 - primal_mesh=False: use the Brillouin zone of the primitive cell, for a
   supercell built with `store_primal=True`; this is the mesh of an unfolded
   Fermi surface (see [Band unfolding](unfolding.md#unfolded-fermi-surface))
@@ -1866,7 +1869,8 @@ $$W = \frac{1}{2\pi i}\int dk\,\partial_k \log\det q(k),$$
 
 with $q(k)$ the off-diagonal block of $H(k)$ in the basis where the chiral
 operator is diagonal. It is the number of zero modes at each end of an open
-chain. See [Topological invariants](topological-invariants.md).
+chain. It raises `NotImplementedError` for a non-Hermitian Hamiltonian. See
+[Topological invariants](topological-invariants.md).
 
 Optional arguments:
 - chiral=None: the chiral operator, a name, a matrix or an `Operator`; by
@@ -1900,7 +1904,10 @@ Optional arguments:
 - sector="+": the Wannier bands with $0<\nu<1/2$, or `"-"` for
   $-1/2<\nu<0$
 - gauge="lattice": all orbitals at the origin of the cell, or `"atomic"`,
-  each orbital at its position
+  each orbital at its position. With `"atomic"` the centers $\nu$ of the
+  sectors are measured from the mean position of the orbitals, and the result
+  from the origin of the coordinates. The sites have to be written in one
+  compact cell, so that this mean position is the center of the mirrors
 - nk=40, nocc=None, tol=1e-4: as in `h.get_quadrupole_moment()`
 
 ## h.get_symmetry_eigenvalues(op,k)

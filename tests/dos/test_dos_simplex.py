@@ -169,3 +169,36 @@ def test_the_dos_scales_with_the_unit_of_energy():
                 rtol=1e-8,atol=0.)
         out.append(u*d)
     assert np.allclose(out[0],out[1],rtol=1e-8)
+
+
+def test_the_dos_at_a_touching_of_folded_bands_is_that_of_the_chain():
+    """At delta=0 and half filling the folded bands of a chain with an even
+    number of sites per cell touch at a point of the mesh, exactly at E=0.
+    The DOS per site is 1/(2 pi) for every cell, and so is the LDOS"""
+    for n in (1,2,3,4,6):
+        h = geometry.chain().get_supercell(n).get_hamiltonian(has_spin=False)
+        _,d = h.get_dos(integration="triangle",energies=[0.],nk=100,
+                write=False)
+        l = h.get_ldos(integration="triangle",e=0.,nk=100,write=False)[2]
+        assert abs(d[0]/n-1./(2.*np.pi)) < 1e-3
+        assert np.max(np.abs(np.array(l)-1./(2.*np.pi))) < 1e-3
+
+
+def test_a_nearly_flat_band_leaves_the_dos_of_the_other_bands():
+    """Two decoupled orbitals, one with hopping 1 at the energy 20 and one
+    at zero with a hopping t2 close to rounding. The DOS at 20.5 is the one of
+    the first band alone, so it does not depend on t2"""
+    from pyqula.multihopping import MultiHopping
+    out = []
+    for t2 in (0.,3e-11,2e-11):
+        h = geometry.square_lattice().get_supercell((2,1)).get_hamiltonian(
+                has_spin=False,is_multicell=True)
+        t = np.diag([1.,t2]).astype(complex)
+        h.set_multihopping(MultiHopping({
+            (0,0,0):np.diag([20.,0.]).astype(complex),
+            (1,0,0):t,(-1,0,0):t,(0,1,0):t,(0,-1,0):t}))
+        _,d = h.get_dos(integration="triangle",energies=[0.,20.5],nk=12,
+                write=False)
+        out.append(d[1])
+    assert out[0] > 0.1
+    assert np.allclose(out,out[0],rtol=1e-8)

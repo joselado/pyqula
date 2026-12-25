@@ -1505,6 +1505,7 @@ def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
         for i in range(n):
             v[(0,0,0)][2*i,2*i+1] += U[i]/2. # add
             v[(0,0,0)][2*i+1,2*i] += U[i]/2. # add
+    require_one_orbital_per_site(h,v)
     # Now put the constraints if necessary
     callback_mf = None
     from . import mfconstrains
@@ -1555,6 +1556,19 @@ class SCF():
 
 
 
+
+
+def require_one_orbital_per_site(h,v):
+    """Refuse an interaction v written per site on a Hamiltonian with more
+    orbitals than its geometry has sites. Without any interaction there is
+    nothing to refuse"""
+    if all(abs(m).max()==0. for m in v.values()): return # dense or sparse
+    n = h.intra.shape[0]//2 if h.has_eh else h.intra.shape[0]
+    for m in v.values():
+        if m.shape==(n,n): continue
+        raise ValueError("the interactions of the mean field are written per "
+            "site, %d orbitals for this geometry, and the Hamiltonian has %d. "
+            "Give the geometry one site per orbital"%(m.shape[0],n))
 
 
 def obj2geometryarray(U,g):

@@ -88,6 +88,8 @@ def _build_v(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, nd=None, rcut=None):
     from .sparsemeanfield import SZSZ # [[1,-1],[-1,1]]/4 on the spins
     for d in v: # up-up, up-down, down-up, down-down of every pair of sites
         v[d] = np.kron(np.asarray(v[d], dtype=np.complex128), SZSZ)
+    from .densitydensity import require_one_orbital_per_site
+    require_one_orbital_per_site(h,v)
     return v
 
 
@@ -392,6 +394,8 @@ def _build_density_v(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None, nd=None,
     for i in range(n):
         v[(0, 0, 0)][2*i, 2*i+1] += U[i]/2.
         v[(0, 0, 0)][2*i+1, 2*i] += U[i]/2.
+    from .densitydensity import require_one_orbital_per_site
+    require_one_orbital_per_site(h,v)
     return v
 
 

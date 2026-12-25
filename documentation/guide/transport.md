@@ -575,6 +575,19 @@ The two methods apply the voltage in a different way, so on a junction with
 one normal lead they do not give the same number, even when the pairing of
 the other lead goes to zero. Leave the default.
 
+The voltage axis can also turn around between the two methods. With
+`"smatrix"` the bands of both leads stay fixed, and a peak in the density of
+states of any of the two leads at energy $E$ appears at `energy` $=E$. With
+`"keldysh"` the voltage raises the bands of the left lead. So a peak of the
+right lead at $E$ appears at $V=E$, and a peak of the left lead at $E$
+appears at $V=-E$. This matters when the bands of the left lead are not
+symmetric around the Fermi level. For example, let us take a superconducting
+left lead with the bottom of its band just below the Fermi level. With a
+normal right lead the conductance is large at positive voltage. With a very
+small pairing in the right lead, `"auto"` changes to `"keldysh"`, and the
+conductance is large at negative voltage. To compare the two cases, change
+the sign of the voltage in one of them.
+
 `didv` takes a single `energy` and returns a number, or an array
 `energies=[...]` and returns an array, but not both. For the junction between
 two superconductors above, this is the $dI/dV$ curve in the MAR regime:

@@ -162,6 +162,8 @@ def interaction(h, V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None, rcut=None,
         v[(0, 0, 0)] = v[(0, 0, 0)] + csr_matrix((np.concatenate([u, u]),
             (np.concatenate([2*i, 2*i + 1]), np.concatenate([2*i + 1, 2*i]))),
             shape=(s*n, s*n))
+    from .densitydensity import require_one_orbital_per_site
+    require_one_orbital_per_site(h, v)
     return v
 
 

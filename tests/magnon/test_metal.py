@@ -72,3 +72,27 @@ def test_goldstone_of_a_metallic_ferromagnet():
     assert abs(h.get_gap()) < 1e-3  # gapless, up to the mesh
     assert abs(h.get_vev("sz")[0]) > 0.05  # and genuinely magnetic
     assert h.get_goldstone_residual(nk=NK, metal=True) < 1e-10
+
+
+def test_a_metal_filled_with_simplex_weights_has_no_dressed_response():
+    """A loop of integration="triangle" fills a metal with other weights
+    than the sum over the k-points of the response, so the q=0 magnon is not
+    at zero (0.041 for this ferromagnet) and chi_xx is not m/(4B). The
+    dressed response of such a state is refused. In an antiferromagnetic
+    insulator the two fillings are the same, and the magnon is at zero"""
+    h = geometry.triangular_lattice().get_hamiltonian()
+    hf = h.get_mean_field_hamiltonian(U=6., filling=0.4, nk=12, mf="ferro",
+                                      T=1e-7, integration="triangle")
+    with pytest.raises(NotImplementedError):
+        hf.get_spinchi_full(q=[0., 0., 0.], energies=np.array([0.]))
+    with pytest.raises(NotImplementedError):
+        hf.get_magnon_energies(q=[0., 0., 0.], metal=True)
+    with pytest.raises(NotImplementedError): # and of its supercell
+        hf.get_supercell((2, 1)).get_magnon_energies(q=[0., 0., 0.],
+                                                     metal=True)
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    ha = h.get_mean_field_hamiltonian(U=4., filling=0.5, nk=6, mf="antiferro",
+                                      T=1e-7, tol=1e-9, integration="triangle")
+    assert np.max(np.abs(ha.get_magnetization())) > 0.1
+    e = np.array(ha.get_magnon_energies(q=[0., 0., 0.]))
+    assert np.min(np.abs(e)) < 1e-3

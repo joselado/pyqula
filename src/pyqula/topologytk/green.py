@@ -424,8 +424,15 @@ def berry_operator(h,delta=None,dk=1e-4,operator=None):
 
     B(k,e) has this meaning only at the energy of a state. At a distance of
     about delta from it B(k,e)*delta is of the order of 1/delta, and at a
-    fixed distance it goes to zero with delta."""
-    require_hermitian(h,"the Berry curvature operator")
+    fixed distance it goes to zero with delta.
+
+    H has to be Hermitian. With gain and loss the antisymmetric part of B
+    has a term that grows as 1/delta, which the average with the adjoint
+    removes only for a Hermitian H, so the weight has no small delta
+    limit."""
+    require_hermitian(h,"the Berry curvature operator (with gain or loss "
+            "use h.get_berry_curvature_path(mode='Green') or "
+            "h.get_chern(mode='Green'))")
     if h.dimensionality!=2:
         raise ValueError("the Berry operator is only defined for 2d "
                 "Hamiltonians")

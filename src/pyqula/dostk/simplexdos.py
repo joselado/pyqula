@@ -200,10 +200,12 @@ def _sort_small(t,p):
 
 
 @jit(nopython=True,cache=True)
-def _simplex_average(es,sim,it,n,E,s,t,harm,fact,h,d):
+def _simplex_average(es,sim,it,n,E,s,t,harm,fact,h,d,tol):
     """average of 1/(E+i delta - E_n(k)) over simplex it, s = -delta"""
     p = sim.shape[1]
-    for v in range(p): t[v] = es[sim[it,v],n]-E
+    for v in range(p):
+        t[v] = es[sim[it,v],n]-E
+        if abs(t[v])<=tol: t[v] = 0. # on the vertex, to rounding
     _sort_small(t,p)
     return fact[p-1]*_dd(p-1,t,p,s,harm,fact,h,d)
 
@@ -283,6 +285,7 @@ def _simplex_dos0(sim,es,W,energies,nchunk,scale,harm,fact):
     ne = energies.shape[0]
     out = np.zeros((nchunk,ne,nc),dtype=np.float64)
     size = (ns+nchunk-1)//nchunk
+    tol = 1e-12*(scale+np.max(np.abs(es))) # rounding of a band energy
     for ic in prange(nchunk): # parallel loop over chunks of simplices
         t = np.zeros(p+1)
         h = np.zeros(_nterms+1)
@@ -295,18 +298,18 @@ def _simplex_dos0(sim,es,W,energies,nchunk,scale,harm,fact):
                     e = es[sim[it,v],n]
                     if e<emin: emin = e
                     if e>emax: emax = e
-                i0 = np.searchsorted(energies,emin)
-                i1 = np.searchsorted(energies,emax,side="right")
+                i0 = np.searchsorted(energies,emin-tol)
+                i1 = np.searchsorted(energies,emax+tol,side="right")
                 # a flat simplex (to rounding) is a delta function in
-                # energy, which no grid point resolves
-                if i1<=i0 or emax-emin<=1e-12*(scale+abs(emax)):
-                    continue
+                # energy, which no grid point resolves. Below 2 tol all its
+                # vertices can be put on E, and the average divides by zero
+                if i1<=i0 or emax-emin<=4.*tol: continue
                 wbar = np.zeros(nc,dtype=np.float64)
                 for c in range(nc):
                     for v in range(p): wbar[c] += W[sim[it,v],n,c].real
                 for ie in range(i0,i1):
                     a = _simplex_average(es,sim,it,n,energies[ie],-0.,t,
-                            harm,fact,h,d)
+                            harm,fact,h,d,tol)
                     for c in range(nc): out[ic,ie,c] += -a.imag*wbar[c]/p
     return out.sum(axis=0)/np.pi
 

@@ -1211,10 +1211,9 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
         from .densitydensity import load_cached_mf
         mf = load_cached_mf(h1)
     if mf is None:
-        rng = np.random.default_rng()
         mf0 = dict()
         for d in dirs:
-            mf0[d] = energy_unit(h0) * np.exp(1j * rng.random((n, n)))
+            mf0[d] = energy_unit(h0)*np.exp(1j*np.random.random((n, n)))
         mf0[(0, 0, 0)] = mf0[(0, 0, 0)] + mf0[(0, 0, 0)].T.conjugate()
         mf = mf0
     elif isinstance(mf, str):

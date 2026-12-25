@@ -223,6 +223,10 @@ def winding_number(h,chiral=None,nk=200):
     chain, on one sublattice, an integer where the Zak phase gives only its
     parity. No eigenvector of H enters, so there is no gauge to fix.
 
+    H has to be Hermitian. With a non-reciprocal hopping the two
+    off-diagonal blocks of H(k) can have different windings, and neither of
+    them counts the zero modes of the open chain.
+
     chiral: None (see _chiral_operator), or a name, a matrix or an Operator
     nk: k-points around the zone. Between two consecutive ones the phase of
         each channel, an eigenvalue of U(k+dk) U(k)^dagger with U the unitary
@@ -236,6 +240,7 @@ def winding_number(h,chiral=None,nk=200):
         raise ValueError("the winding number needs a one-dimensional "
           +"Hamiltonian, and this one has dimensionality "
           +str(h.dimensionality))
+    require_hermitian(h,"the winding number")
     S = _chiral_operator(h,chiral)
     (s,v) = np.linalg.eigh(S)
     pp,pm = v[:,s>0],v[:,s<0] # the S=+1 and S=-1 subspaces
