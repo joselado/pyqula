@@ -26,8 +26,10 @@ Four keywords control the convergence:
   one at each iteration.
 - `maxiter` (default 1000): the maximum number of iterations; `None` means no
   limit.
-- `tol` (default $10^{-5}$): the largest allowed change of the mean field
-  between two iterations.
+- `tol` (default $10^{-5}$ times the largest hopping of `h`): the largest allowed
+  change of the mean field between two iterations, in the units of `h`. The
+  number of electrons per cell is held to `tol` divided by the largest
+  hopping.
 
 We take the chain of
 [Exchange interactions](exchange.md#spin-spin-exchange), with a

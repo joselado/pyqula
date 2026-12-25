@@ -18,6 +18,8 @@ import numpy as np
 import os
 from .. import filesystem as fs
 import time
+from ..multicell import energy_unit
+from .convergence import loop_tol
 from copy import copy, deepcopy
 
 from .. import inout
@@ -96,7 +98,7 @@ def refuse_kpm_keywords(given, integration):
 
 @mean_field_names
 def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
-        tol=1e-5, callback_mf=None, callback_dm=None, load_mf=False,
+        tol=None, callback_mf=None, callback_dm=None, load_mf=False,
         compute_cross=True, compute_dd=True, verbose=1,
         compute_anomalous=True, compute_normal=True, maxiter=1000,
         T=1e-7, callback_h=None,
@@ -124,6 +126,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     the mean field is built and only there, as in
     densitydensity.generic_densitydensity; the onsite block of every site
     is then computed too, since the projection reads it."""
+    unit = energy_unit(h0) # makes a charge an energy, for tol
+    tol = loop_tol(tol,h0)
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .densitydensity import (get_mf, mix_mf, diff_mf, update_hamiltonian,
@@ -152,8 +156,8 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     if mf is None:
         if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
         if mf is None:
-            if sparse: mf = sparsemeanfield.random_guess(v,h1)
-            else: mf = random_hermitian_guess(v,h1.intra.shape)
+            if sparse: mf = sparsemeanfield.random_guess(v,h1,scale=unit)
+            else: mf = random_hermitian_guess(v,h1.intra.shape,scale=unit)
     elif type(mf) == str:
         from ..meanfield import guess
         mf = guess(h0, mode=mf)
@@ -225,7 +229,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
             dm, slope, trace = get_dm(h, trace=True, slope=True)
             fermi.update(h, trace)
             dm = fermi.hold(h, dm, slope)
-            if fermi.error*nstates>maxerror:
+            if fermi.error*nstates*unit>maxerror:
                 h = fermi.move(h)
                 dm, slope, trace = get_dm(h, trace=True, slope=True)
                 fermi.update(h, trace)
@@ -249,6 +253,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         scf.dm = dm
         scf.v = v
         scf.tol = maxerror
+        scf.energy_unit = unit # see convergence.charge_tol
         return scf
     ite = 0
     nsites = number_of_sites(h1) # the check is per site
@@ -256,7 +261,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     # that times the number of electron states, and it is held to tol in
     # total whatever the floor of the field (mean_field_survey.md)
     nstates = nsites*(2 if h1.has_spin else 1)
-    def charge_error(): return fermi.error*nstates
+    def charge_error(): return fermi.error*nstates*unit # an energy, for tol
     single = backend is None and kpm_single(kpm_prec)
     misses = 0 # stops with the field at rest and the charge off
     while True:

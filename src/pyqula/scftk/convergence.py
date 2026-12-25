@@ -1,9 +1,11 @@
 """The convergence contract of the mean-field loops, and the error raised
 when a loop does not meet it.
 
-A mean-field loop is converged when its field changes by less than tol
+A mean-field loop is converged when its field changes by less than tol, an
+energy (1e-5 of the largest hopping by default, loop_tol),
 and the density matrix it returns holds the requested charge to tol in
-total, |N - N0| < tol electrons per unit cell, in every engine: exact
+total, |N - N0| < tol electrons per unit cell with tol in units of the
+largest hopping (charge_tol), in every engine: exact
 diagonalization, KPM, the jax engines, the paired (Bogoliubov-de Gennes)
 loops and the ultracell. A loop at a fixed chemical potential (fermi=) has
 no requested charge and is held to the change of its field alone.
@@ -24,6 +26,7 @@ object with .converged=False. The scftk engines underneath never raise it:
 they return their SCF object, for the library code that handles a failed
 loop itself."""
 import numpy as np
+from ..multicell import energy_unit
 
 
 class MeanFieldConvergenceError(RuntimeError):
@@ -123,11 +126,27 @@ def record_charge(scf, charge, charge0, T=None, nkpoints=None,
     return scf
 
 
+def loop_tol(tol, h):
+    """The tolerance of a mean-field loop of the bare Hamiltonian h, in the
+    units of h: tol, or 1e-5 times the largest hopping of h when it is
+    None, so that the state of the default does not depend on the unit of
+    energy"""
+    return 1e-5*energy_unit(h) if tol is None else tol
+
+
+def charge_tol(scf):
+    """The largest |N-N0| of a converged loop, in electrons: its tol, an
+    energy, over the largest hopping, scf.energy_unit. A loop whose tol is
+    a plain number (the Kondo and the Anderson lattices) sets no
+    energy_unit and holds the charge to tol itself"""
+    return scf.tol/getattr(scf, "energy_unit", 1.)
+
+
 def charge_missed(scf):
     """Whether the density matrix of scf misses its requested charge by
-    tol or more"""
+    charge_tol or more"""
     miss = getattr(scf, "charge_residual", None)
-    return miss is not None and miss >= scf.tol
+    return miss is not None and miss >= charge_tol(scf)
 
 
 def whole_count(scf):
@@ -139,7 +158,7 @@ def whole_count(scf):
 
 def check_charge(scf, held_by="charge", message=None):
     """The second half of the contract: a loop whose field converged but
-    whose density matrix misses the requested charge by tol or more is not
+    whose density matrix misses the requested charge (charge_tol) is not
     converged, and held_by (one of HELD_BY) with message, a sentence that
     says why, records what held it. A normal-state loop of exact
     diagonalization (engine "exact") at zero temperature that misses its
@@ -175,9 +194,10 @@ def _fmt(x, spec):
 def _charge_sentence(scf):
     """The charge of the returned density matrix against the requested"""
     return ("the density matrix holds %s electrons per unit cell for a "
-            "requested %s, |N-N0| = %s, above tol=%s" % (
+            "requested %s, |N-N0| = %s, above %s" % (
             _fmt(scf.charge, ".10g"), _fmt(scf.charge0, ".10g"),
-            _fmt(scf.charge_residual, ".2e"), _fmt(scf.tol, ".1e")))
+            _fmt(scf.charge_residual, ".2e"),
+            _fmt(charge_tol(scf), ".1e")))
 
 
 def _held_message(scf):

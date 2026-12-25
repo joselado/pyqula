@@ -400,12 +400,15 @@ def get_guess_names():
 
 def guess(h,mode="ferro",fun=None):
   """Return a mean field matrix guess given a certain Hamiltonian. fun is
-  its amplitude, 0.1 when it is not given, or 1 for the CDW, random,
+  its amplitude, in the units of h. When it is not given it is the largest
+  hopping of h times 0.1, or times 1 for the CDW, random,
   randomXY and dimerization guesses (the default_fun of their builder)"""
   if mode not in _guesses:
       raise ValueError("Unrecognized mean-field initialization '"+str(mode)
         +"'. Known modes: "+str(sorted(set(known_guesses))))
-  if fun is None: fun = getattr(_guesses[mode],"default_fun",1e-1)
+  if fun is None: # in units of the largest hopping
+      from .multicell import energy_unit
+      fun = getattr(_guesses[mode],"default_fun",1e-1)*energy_unit(h)
   h0 = h.copy() # copy Hamiltonian
   h0 = h0.get_multicell() # multicell
   h0.clean() # clean the Hamiltonian

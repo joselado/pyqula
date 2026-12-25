@@ -33,6 +33,8 @@ from .. import specialhopping
 from ..multihopping import MultiHopping
 from ..rotate_spin import global_spin_rotation as _gsr
 from ..checkclass import is_iterable
+from ..multicell import energy_unit
+from .convergence import loop_tol
 
 # NOTE: densitydensity is imported lazily (inside each function, not here at
 # module level). densitydensity.py itself does `from ..meanfield import
@@ -306,7 +308,7 @@ def _rotate_dict(dd, vector, angle):
 @exchange_names
 def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
         J1z=0.0, J2z=0.0, J3z=0.0, Jxr=None, Jyr=None, Jzr=None,
-        mf=None, filling=0.5, fermi=None, mix=0.6, nk=8, tol=1e-5, maxiter=1000,
+        mf=None, filling=0.5, fermi=None, mix=0.6, nk=8, tol=None, maxiter=1000,
         T=1e-7, verbose=0, constraints=[]):
     """Self-consistent anisotropic exchange mean field,
     H = sum Jx Sx_i Sx_j + Jy Sy_i Sy_j + Jz Sz_i Sz_j,
@@ -345,6 +347,7 @@ def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
     scf.total_energy subtracts the double counting of both the normal and
     the anomalous mean field (see _run_anisotropic_scf's total-energy
     tail), so it is the mean-field energy of a paired state too."""
+    tol = loop_tol(tol,h0)
     maxerror = tol # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy
@@ -416,7 +419,7 @@ _SPARSE_ENGINE = ("kpm", "ultracell")
 @mean_field_names
 def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         J1=0.0, J2=0.0, J3=0.0, Jr=None, J1x=0.0, J1y=0.0, J1z=0.0,
-        mf=None, filling=0.5, fermi=None, mix=None, nk=8, tol=1e-5,
+        mf=None, filling=0.5, fermi=None, mix=None, nk=8, tol=None,
         maxiter=_MAXITE_UNSET, T=_T_UNSET, verbose=0, constraints=[],
         integration="ed", scale=None, npol=None, ne=None, cores=None,
         kpm_prec=None, kpm_radius=None, use_jax=False, solver=None,
@@ -737,6 +740,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     matrices are the engine's own, sparse on the sparse KPM path. Not
     available with use_jax=True, for the same reason `constraints` is
     not."""
+    tol = loop_tol(tol,h0)
     maxerror = tol # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
@@ -1109,6 +1113,27 @@ def _record_charge(scf, h, mu, filling, lagged, T, nk, engine):
             measure=measure, engine=engine)
 
 
+class SiteStep:
+    """The step of the per-site chemical potentials from the error of the
+    occupations: gain times the error. In a metal with a large
+    compressibility a fixed gain overshoots at every iteration and the loop
+    goes around the solution forever, and in a narrow band it crawls. So the
+    gain is halved when the error points against the one before, and grows
+    while it does not, as in superscf.BdGFermiLevel"""
+    smallest,largest = 1./64.,8. # of the starting gain
+    def __init__(self,gain):
+        self.gain = gain # the starting gain, an energy
+        self.factor = 1. # the gain in use, over the starting one
+        self.last = None # the last error
+    def __call__(self,error):
+        if self.last is not None:
+            if np.dot(self.last,error)<0.:
+                self.factor = max(self.smallest,0.5*self.factor)
+            else: self.factor = min(self.largest,1.5*self.factor)
+        self.last = np.array(error)
+        return self.gain*self.factor*error
+
+
 def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         maxerror, maxiter, T, verbose, constraints, vd=None, vz_exchange=None,
         vd_reference=None, integration="ed", scale=None, npol=None, ne=None, cores=None,
@@ -1249,6 +1274,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     matrix is not built on the pairs; a callback_mf of the caller, which
     was written for dense matrices; and a starting mean field that is
     itself dense (_is_dense_guess)."""
+    unit = energy_unit(h1) # makes an occupation an energy, for tol
     from .densitydensity import (get_dm, get_mf, get_mf_normal, mix_mf,
             diff_mf, number_of_sites, update_hamiltonian, set_hoppings,
             hamiltonian2dict, SCF, random_hermitian_guess)
@@ -1437,6 +1463,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     # also work but this matches this module's existing style of mutable
     # closure state, e.g. `outd` in densitymatrix._accumulate_dm_batch).
     lam_state = [np.zeros(len(h1.geometry.r))] if array_filling else [None]
+    lam_step = SiteStep(mix*unit) if array_filling else None
 
     def _get_dm(h, shell=None):
         if use_sparse_dm:
@@ -1722,8 +1749,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                             else np.diag(m0))
                     occ = (diag[0::2] + diag[1::2])/2.0
                     h.fermi = lam_used + mu_used # per-site, as in ED
-                    lam_state[0] = lam_used + mix*_site_resolved(
-                            filling_arr - occ)
+                    lam_state[0] = lam_used + lam_step(_site_resolved(
+                            filling_arr - occ))
                     local_occ = occ
             else:
                 h.shift_fermi(-mu)
@@ -1767,7 +1794,9 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             #
             # Step size: reuses `mix` (already an SCF-wide knob, no new
             # kwarg needed) as the proportional gain,
-            # lam_i += mix*(filling_i - occ_i). This is a Jacobian-free,
+            # lam_i += mix*unit*(filling_i - occ_i), with unit the largest
+            # hopping, which makes it an energy, as the starting gain, then
+            # adapted to the signs of the error (SiteStep). This is a Jacobian-free,
             # diagonal (site-decoupled) fixed-point update, not a Newton
             # step -- deliberately: a finite-difference Newton update would
             # need ~n_sites+1 diagonalizations per outer iteration just for
@@ -1798,7 +1827,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             h.fermi = lam_total # per-site array -- see Hamiltonian.shift_fermi
             h.shift_fermi(-lam_total) # matches the shift dm_lab was computed at
             res = _site_resolved(filling_arr - occ)
-            lam_state[0] = lam_used + mix*res # warm start for next call
+            lam_state[0] = lam_used + lam_step(res) # warm start for next call
             local_occ = occ
         elif use_sparse_dm and mu is None:
             # combined: diagonalize the unshifted h once, deriving both the
@@ -1851,6 +1880,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
         scf.dm = dm_lab
         scf.v = vz # see scf.hamiltonian.V above for what this does/doesn't capture
         scf.tol = maxerror
+        scf.energy_unit = unit # see convergence.charge_tol
         if local_occ is not None:
             # per-site diagnostics for the array-filling path: the per-site
             # occupation <n_i> (fraction of that site's 2-orbital capacity,
@@ -1884,8 +1914,10 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             union = sum([_MH({d: abs(m) for (d, m) in v.items()})
                 for v in [vz, vx, vy] + ([vd] if vd is not None else [])],
                 _MH({(0, 0, 0): abs(vz[(0, 0, 0)])*0.}))
-            mf = sparsemeanfield.random_guess(union.get_dict(), h1, scale=1e-1)
-        else: mf = random_hermitian_guess(v_dirs, h1.intra.shape, scale=1e-1)
+            mf = sparsemeanfield.random_guess(union.get_dict(), h1,
+                scale=1e-1*unit)
+        else: mf = random_hermitian_guess(v_dirs, h1.intra.shape,
+                scale=1e-1*unit)
         if collinear: # the same random numbers, with no spin-flip entry
             for m in mf.values(): m[0::2, 1::2] = m[1::2, 0::2] = 0.
         if sparse_ed:
@@ -1913,8 +1945,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
 
     def kpm_charge_error():
         """|N-N0| per cell of the last KPM density matrix, from the trace
-        of its expansion"""
-        return lagged.error*nstates
+        of its expansion, times unit, an energy for tol"""
+        return lagged.error*nstates*unit
 
     def paired_residual():
         """The step of the offset of the paired chemical potential and
@@ -1940,13 +1972,14 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             # with lam still off would silently return a Hamiltonian whose
             # local occupations do not match `filling`, exactly the failure
             # mode this array-filling path exists to prevent. Reuses
-            # `maxerror` (no separate tolerance kwarg) for both, same as mf.
+            # `maxerror` (no separate tolerance kwarg) for both, same as mf,
+            # an occupation times the largest hopping being an energy.
             #
             # Only the site-resolved part is compared: the total count is
             # the scalar Fermi search's, which rounds mean(filling) to a
             # whole number of k-states exactly as a scalar filling does, so
             # an incommensurate target would otherwise never converge
-            occ_err = np.max(np.abs(_site_resolved(
+            occ_err = unit*np.max(np.abs(_site_resolved(
                     filling_arr - scf.local_occupation)))
             diff = max(diff, occ_err)
         if use_kpm and lagged is not None:
@@ -1994,7 +2027,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
                 # is exactly what let scf.converged=True ship with
                 # scf.local_occupation up to ~0.04 off target in ~5% of
                 # random-seed runs before this fix.
-                final_err = np.max(np.abs(_site_resolved(
+                final_err = unit*np.max(np.abs(_site_resolved(
                         filling_arr - scf.local_occupation)))
                 if final_err < maxerror:
                     scf.converged = True

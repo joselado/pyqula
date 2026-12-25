@@ -616,11 +616,10 @@ from .htk.kchain import kchain
 #
 
 
-def hopping_scale(h):
+def _largest_entries(h):
     """The largest modulus of the entries of a Hamiltonian between two
-    different sites, in the cell and between cells: its largest hopping.
-    With the Nambu spinor it is read on the electron block. Without any
-    hopping, isolated sites, it is the largest entry instead"""
+    different sites, in the cell and between cells, and of every entry.
+    With the Nambu spinor they are read on the electron block"""
     from scipy.sparse import issparse, coo_matrix
     spin = 2 if h.has_spin else 1 # electron components of a site
     nper = 4 if h.has_eh else spin # every component, 4i, 4i+1 the electrons
@@ -637,7 +636,29 @@ def hopping_scale(h):
         if not np.any(np.array(d)): # the onsite terms are not hoppings
             v = v[site[a.row]!=site[a.col]]
         if len(v)>0: hop = max(hop,float(v.max()))
+    return hop,every
+
+
+def hopping_scale(h):
+    """The largest hopping of a Hamiltonian: the largest modulus of its
+    entries between two different sites, in the cell and between cells.
+    With the Nambu spinor it is read on the electron block. Without any
+    hopping, isolated sites, it is the largest entry instead"""
+    hop,every = _largest_entries(h)
     return hop if hop>0. else every
+
+
+def energy_unit(h):
+    """The unit of energy of the defaults of a mean-field loop: the largest
+    hopping of h, and 1, the energies as they are, without any hopping (or
+    with one that is only rounding). For an Embedding it is the one of the
+    crystal and of the embedded cell"""
+    from .embedding import Embedding
+    hop,every = _largest_entries(h)
+    if isinstance(h,Embedding): # its dictionary has the embedded cell only
+        (hop0,every0) = _largest_entries(h.H)
+        hop,every = max(hop,hop0),max(every,every0)
+    return hop if hop>1e-12*max(1.,every) else 1.
 
 
 def get_hopping_dict(h):

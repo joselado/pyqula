@@ -145,9 +145,11 @@ The main keywords are:
   `"antiferro"` or `"swave"`, or a full Hamiltonian. The loop then starts
   from what this Hamiltonian adds to `h`, for example an exchange field added
   to a copy of `h`. A converged Hamiltonian restarts the loop from its state.
+  The amplitude of a named or random guess is in units of the largest hopping.
 - `nk`: the number of k-points per direction used to compute the expectation
   values. A metal needs more k-points than an insulator.
-- `tol`, `mix`: the convergence tolerance, per site, and the mixing.
+- `tol`, `mix`: the convergence tolerance, an energy per site in the units of
+  `h`, and the mixing.
 - `constraints`: terms removed from the mean field at every iteration, by
   name. An unknown name raises an error with the list of accepted ones.
   For example:

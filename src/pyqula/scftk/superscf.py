@@ -696,11 +696,14 @@ class BdGFermiLevel:
     gain_min = 1./64. # the smallest gain
     flip_floor = 1e-6 # smaller errors are noise, and their signs not counted
     # two Fermi levels of the finite difference closer than this are a
-    # shell of levels of the mesh, not the bands, for held_message only
+    # shell of levels of the mesh, not the bands, for held_message only, in
+    # units of the largest hopping
     shell_scale = 1e-3
 
     def __init__(self,h,filling,search,compressibility=None,T=0.,
             start=None):
+        from ..multicell import energy_unit
+        self.unit = energy_unit(h) # makes a charge an energy, for tol
         self.filling = filling
         self.search = search # search(h,filling): Fermi level of the normal state
         # start(h,filling): the mu_n that shift writes mu = mu_n + x from,
@@ -801,16 +804,18 @@ class BdGFermiLevel:
 
     def blind(self,maxerror):
         """Whether the offset crawls: nothing held it, the gain is whole,
-        the charge is off by more than 100 times maxerror and the last
+        the charge, times the largest hopping, is off by more than 100 times
+        maxerror and the last
         step was below maxerror. The step was then small because kappa is
         far too large, and the loop cannot hold the charge (see the class
         docstring)"""
-        return (abs(self.error)>100*maxerror and self.held is None and
+        return (abs(self.error)*self.unit>100*maxerror and self.held is None and
                 self.kappa is not None and self.gain>=1. and
                 self.residual<maxerror)
 
     def charge_miss(self,maxerror):
-        """|N-N0| of the last density matrix, which the plain loops hold to
+        """|N-N0| of the last density matrix, times the largest hopping of
+        the bare Hamiltonian (an energy, as tol), which the plain loops hold to
         maxerror together with the change of the field and the step of
         the offset, so that a step that has settled while the charge has
         not does not end the loop. Zero when the charge is out of reach,
@@ -818,7 +823,7 @@ class BdGFermiLevel:
         loop then stops on its field, and the charge, checked again after
         the loop (scftk/convergence.py), makes it not converged"""
         if self.frozen or self.blind(maxerror): return 0.
-        return abs(self.error)
+        return abs(self.error)*self.unit
 
     def cause(self,maxerror):
         """What held a loop that ends with the charge off, for
@@ -829,7 +834,7 @@ class BdGFermiLevel:
         "charge" otherwise, a loop that only needed more iterations"""
         if self.frozen or self.held is not None or self.blind(maxerror):
             return "paired"
-        if self.window is not None and self.window[1]<self.shell_scale:
+        if self.window is not None and self.window[1]<self.shell_scale*self.unit:
             return "paired" # a level, or a shell, of the mesh
         return "charge"
 
@@ -869,7 +874,7 @@ class BdGFermiLevel:
             return what+("It comes from one level of the mesh, which holds "
                     "every filling from %.3g to %.3g, and not from the "
                     "bands. Use a finer k-mesh (nk=), "%(f1,f2)+mu)
-        if dmu<self.shell_scale: # a shell far below the bands
+        if dmu<self.shell_scale*self.unit: # a shell far below the bands
             return what+("The Fermi levels of the normal state at the "
                     "fillings %.3g and %.3g differ by only %.1e, a shell of "
                     "levels of the mesh split by about that much, so kappa "

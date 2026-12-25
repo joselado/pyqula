@@ -111,7 +111,7 @@ from .. import keywords
 @keywords.renamed_keywords(maxite='maxiter')
 def broyden_mixing_solve(step_vec, x0, maxiter=500, tol=1e-8, m=8,
         alpha=1e-4, R=0.1, sigma_bar=0.15, sigma0=None, lam=0.5,
-        warmup_tol=1e-2, restart=4., verbose=0):
+        warmup_tol=1e-2, restart=4., verbose=0, unit=1.):
     """Solve x = step_vec(x) with the regularized, limited-memory multisecant
     Broyden mixing of Marks & Luke (arXiv:0801.3098), Omega dropped, preceded
     by a plain-linear-mixing warm-up phase -- see this module's docstring for
@@ -127,7 +127,9 @@ def broyden_mixing_solve(step_vec, x0, maxiter=500, tol=1e-8, m=8,
     anything np.asarray converts to one, e.g. a jax array from the
     jax-engine call site -- see the module docstring).
 
-    warmup_tol: residual norm threshold below which the algorithm switches
+    unit: the unit of energy of x, the largest hopping in the mean-field
+    loops (multicell.energy_unit), so that the path does not depend on it.
+    warmup_tol: residual norm threshold, in units of unit, below which the algorithm switches
     from the warm-up (plain linear mixing, x_new = x + lam*g) to the
     multisecant phase. m: number of previous SCF steps kept as simultaneous
     secant pairs (eq. "m=min(n,8)" in the paper's Algorithm box; limited
@@ -168,7 +170,7 @@ def broyden_mixing_solve(step_vec, x0, maxiter=500, tol=1e-8, m=8,
     # see the module docstring for why this was added (measured necessary
     # for reliable convergence on pyqula-sized problems)
     ite = 0
-    while gnorm > warmup_tol and ite < maxiter:
+    while gnorm > warmup_tol*unit and ite < maxiter:
         x = x + lam * g
         ite += 1
         g = np.asarray(step_vec(x), dtype=float) - x
@@ -213,7 +215,7 @@ def broyden_mixing_solve(step_vec, x0, maxiter=500, tol=1e-8, m=8,
         # drop near-stagnant columns (||y_j|| ~ 0): they carry no secant
         # information and would blow up the column-normalization Psi below
         ynorm = np.linalg.norm(Y, axis=0)
-        keep = ynorm > 1e-12 * max(gnorm, 1.0)
+        keep = ynorm > 1e-12 * max(gnorm, unit)
         S, Y, ynorm = S[:, keep], Y[:, keep], ynorm[keep]
 
         if Y.shape[1] > 0:

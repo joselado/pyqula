@@ -10,6 +10,8 @@ import numpy as np
 import time
 import os
 import warnings
+from ..multicell import energy_unit
+from .convergence import loop_tol
 from .. import filesystem as fs
 from .. import densitymatrix
 from copy import copy, deepcopy
@@ -751,7 +753,7 @@ def manual_stop(scf,ite,residual):
 
 @mean_field_names
 def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
-        tol=1e-5,callback_mf=None,callback_dm=None,
+        tol=None,callback_mf=None,callback_dm=None,
         load_mf=False,compute_cross=True,compute_dd=True,verbose=1,
         compute_anomalous=True,compute_normal=True,info=False,
         maxiter=1000,
@@ -798,6 +800,8 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     applied to the density matrix before the mean field is built from it,
     and only there: scf.dm stays the density matrix of the Hamiltonian."""
     integration = keywords.canonical(integration,dm_integrations) # any case
+    unit = energy_unit(h0) # makes a charge an energy, for tol
+    tol = loop_tol(tol,h0)
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     reject_leftover_kwargs(kwargs)
@@ -813,7 +817,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     h1.integration = integration # how the density matrix is summed
     if mf is None: # no mean field given
         if load_mf: mf = load_cached_mf(h0) # MF.pkl, if it fits
-        if mf is None: mf = random_hermitian_guess(v,h1.intra.shape)
+        if mf is None: mf = random_hermitian_guess(v,h1.intra.shape,scale=unit)
     elif type(mf)==str:
         from ..meanfield import guess
         mf = guess(h0,mode=mf) # overwrite
@@ -887,6 +891,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
       scf.dm = dm # store density matrix
       scf.v = v # store interaction
       scf.tol = maxerror # maximum error
+      scf.energy_unit = unit # see convergence.charge_tol
       if fermi_level is not None: # the step of the chemical potential
           # the other solvers need a map of their vector alone, so the
           # adaptive gain of the step is only for the plain loop
@@ -1038,7 +1043,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
                 # broyden_mixing_solve expects.
                 from .broydenmixing import broyden_mixing_solve
                 step_vec = lambda x: x - fsol(x)
-                bm_kwargs = dict(tol=maxerror, verbose=verbose)
+                bm_kwargs = dict(tol=maxerror, verbose=verbose, unit=unit)
                 if maxiter is not None: bm_kwargs["maxiter"] = maxiter
                 # mix is the linear-mixing factor, which for this solver is
                 # the one of its warm-up phase
@@ -1248,7 +1253,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
             engine="paired" if h.has_eh else
             "exact" if integration=="ed" else integration)
     if fermi_level is not None:
-        check_charge(scf, fermi_level.cause(kwargs.get("tol",1e-5)),
+        check_charge(scf, fermi_level.cause(scf.tol),
                 fermi_level.held_message())
     else: check_charge(scf)
     # the band energy of h, which is shifted by its Fermi level, so this is

@@ -99,10 +99,12 @@ from .densitydensity import (SCF, set_hoppings, hamiltonian2dict,
         hermitian_mean_field,
         get_dc_energy_mf, obj2geometryarray, get_mf_normal_core)
 from .mfconstrains import obj2mf, record_loop_shift
+from .convergence import loop_tol
+from ..multicell import energy_unit
 from ..multihopping import MultiHopping
 from ..algebratk.reductionsjax import largest_modulus
 
-default_T_jax = 1e-4
+default_T_jax = 1e-4 # in units of the largest hopping (multicell.energy_unit)
 
 
 # Below this eigenvalue splitting two levels count as degenerate in
@@ -975,7 +977,7 @@ def _run_broyden_mixing(step_jit, step_vec, x0, mu, o):
     # engine; when not given, broyden_mixing_solve's own lam applies
     bm_kwargs = dict() if o.mix is None else dict(lam=o.mix)
     x, ite, converged = broyden_mixing_solve(step_vec, x0, maxiter=o.maxiter,
-            tol=o.maxerror, verbose=o.verbose, **bm_kwargs)
+            tol=o.maxerror, verbose=o.verbose, unit=o.unit, **bm_kwargs)
     return jnp.asarray(x), ite, converged
 
 
@@ -1045,7 +1047,8 @@ class SolverOptions:
 
 
 def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
-        verbose, gmres_tol, gmres_restart, callback_mf=None, kick_steps=60):
+        verbose, gmres_tol, gmres_restart, callback_mf=None, kick_steps=60,
+        unit=1.):
     """Shared solver dispatch for generic_densitydensity_jax's and
     vjinteraction_jax.generic_vjinteraction_jax's use_jax=True paths --
     drives x0 to a fixed point of step_jit with whichever solver= was
@@ -1072,7 +1075,8 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
     is the number of linear-mixing steps in each kick that moves the Newton
     solvers (newton, newton_krylov, and newton after a stalled fsolve) off a
     stationary point of the merit; 60 was tuned on one system, a biased
-    antiferromagnetic chain, so a case that stalls may want another."""
+    antiferromagnetic chain, so a case that stalls may want another. unit is
+    the unit of energy of x, for "broyden_mixing"."""
     name = resolve_jax_solver(solver)
     if isinstance(kick_steps, bool) or not isinstance(kick_steps,
             (int, np.integer)) or kick_steps < 1:
@@ -1092,7 +1096,7 @@ def solve_scf(step_jit, x0, mu, dirs, n, solver, maxiter, maxerror, mix,
     options = SolverOptions(dirs=dirs, n=n, maxiter=maxiter, maxerror=maxerror,
             mix=mix, verbose=verbose, gmres_tol=gmres_tol,
             gmres_restart=gmres_restart, callback_mf=callback_mf,
-            kick_steps=kick_steps)
+            kick_steps=kick_steps, unit=unit)
     x, ite, converged = _JAX_SOLVERS[name](step_jit, step_vec, x0, mu,
             options)
 
@@ -1138,7 +1142,7 @@ def _projected_step(step_jit, v, dirs, n, project_dm, compute_dd,
 @chemical_potential_names
 @mean_field_names
 def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
-        filling=None, T=None, mix=None, tol=1e-5, maxiter=2000,
+        filling=None, T=None, mix=None, tol=None, maxiter=2000,
         solver="newton", compute_dd=True, compute_cross=True,
         add_dagger=True, verbose=0, callback_mf=None, load_mf=False,
         gmres_tol=1e-6, gmres_restart=20, kick_steps=60, project_dm=None,
@@ -1165,7 +1169,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     # used to be dropped here in silence, so a misspelled kick_steps ran
     # with the default. integration="ed" is what the spinless
     # get_mean_field_hamiltonian always passes, and the only backend
-    maxerror = tol # the convergence threshold of the loop
+    maxerror = loop_tol(tol,h0) # the convergence threshold of the loop
     mu = fermi # the chemical potential, when filling is None
     integration = kwargs.pop("integration", "ed")
     if integration != "ed":
@@ -1180,14 +1184,14 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     # resolved up front, so a misspelled solver fails before any work
     warn_if_mix_unused(solver, mix)
     if T is None:
-        T = default_T_jax
+        T = default_T_jax*energy_unit(h0) # in units of the hopping
     elif T <= 0:
         raise ValueError("T=%r is not usable with use_jax=True: occupations "
                 "are occ=sigmoid(-(e-mu)/T), so T<=0 (including exactly 0) "
                 "divides by a non-positive number and produces NaN/Inf, "
                 "unlike the numpy engine's T=0 hard Fermi step -- pass a "
                 "small positive T instead (e.g. this module's own default, "
-                "default_T_jax=%r)" % (T, default_T_jax))
+                "default_T_jax=%r times the largest hopping)" % (T, default_T_jax))
     h1 = h0.copy()
     h1 = h1.get_dense()
     h1.nk = nk
@@ -1210,7 +1214,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
         rng = np.random.default_rng()
         mf0 = dict()
         for d in dirs:
-            mf0[d] = np.exp(1j * rng.random((n, n)))
+            mf0[d] = energy_unit(h0) * np.exp(1j * rng.random((n, n)))
         mf0[(0, 0, 0)] = mf0[(0, 0, 0)] + mf0[(0, 0, 0)].T.conjugate()
         mf = mf0
     elif isinstance(mf, str):
@@ -1244,7 +1248,8 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
                 compute_dd, compute_cross, add_dagger)
     x, final_mu, ite, converged, dm, es, occ, residual = solve_scf(step_jit, x0, mu,
             dirs, n, solver, maxiter, maxerror, mix, verbose, gmres_tol,
-            gmres_restart, callback_mf=callback_mf, kick_steps=kick_steps)
+            gmres_restart, callback_mf=callback_mf, kick_steps=kick_steps,
+            unit=energy_unit(h0))
     mf_final = unflatten_mf(x, dirs, n)
     dm_np = {d: np.asarray(dm[d]) for d in dirs}
     mf_np = hermitian_mean_field({d: np.asarray(mf_final[d]) for d in dirs})
@@ -1292,6 +1297,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     scf.dm = dm_np
     scf.v = v
     scf.tol = maxerror
+    scf.energy_unit = energy_unit(h0) # see convergence.charge_tol
     scf.converged = bool(converged)
     if not scf.converged:
         # unconditional (not gated on verbose), matching the numpy engine's

@@ -60,3 +60,17 @@ def test_array_filling_through_kpm_matches_exact_diagonalization():
     assert np.allclose(kpm.local_occupation, filling, atol=1e-5)
     assert np.max(np.abs(np.asarray(kpm.lam) - np.asarray(ed.lam))) < 1e-4
     assert abs(kpm.total_energy - ed.total_energy) < 1e-4
+
+
+def test_equal_fillings_undo_a_staggered_onsite_energy():
+    """A half-filled metallic chain with onsite energies +-0.5. The fillings
+    of the two sites are equal only when the per-site potentials undo the
+    onsite energies, so they differ by 1, whatever U is. A step of fixed
+    size goes around this solution and does not converge"""
+    h = geometry.chain().get_supercell(2).get_hamiltonian()
+    on = np.where(h.geometry.r[:, 0] > 0, 0.5, -0.5)
+    h.add_onsite(on)
+    scf = meanfield.VJinteraction(h, U=1., mf="ferro", nk=10, T=0.02,
+            filling=[0.5, 0.5])
+    assert np.allclose(scf.local_occupation, 0.5, atol=1e-5)
+    assert abs((scf.lam[0] - scf.lam[1]) - (on[0] - on[1])) < 1e-3
