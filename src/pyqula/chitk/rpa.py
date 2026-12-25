@@ -337,6 +337,9 @@ def rpa_kernel_poles(h,V=None,q=None,**kwargs):
     imaginary part's sign. An energies= grid that starts above zero is
     continued down to w=0, see _grid_from_zero.
 
+    The poles at positive frequency at q are the modes of momentum -q
+    (chitk.chiAB.chiAB_q); get_magnon_bands and get_plasmon_bands pass -q.
+
     The kernel is the one of the V and of the operators of the caller,
     on every Hamiltonian: nothing is read from a mean-field loop here. The
     collective modes of a state with a recorded onsite U are the zeros of

@@ -238,6 +238,10 @@ def transverse_spinchi(h,q=None,**kwargs):
     neighbour-shell density-density interaction is carried properly, see
     chitk.pairchi. It returns the tensor of the three spin components.
 
+    At w>0 the response at q holds the excitations of momentum -q, as in
+    chitk.chiAB.chiAB_q, so the magnon that get_magnon_bands gives at q is
+    in the response at -q.
+
     q=None is the local response, as in chitk.chiAB.chiAB: every q of the
     k-mesh is dressed on its own, and the average over them is returned.
 

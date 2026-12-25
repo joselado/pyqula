@@ -40,6 +40,13 @@ occupied state to an empty state at energy $\omega$ above gives a positive
 $\mathrm{Im}\,\chi_{ii}$ at $\omega>0$, and a negative one at $\omega<0$. The
 static limit is negative: a positive potential pushes electrons away.
 
+Note the sign of the momentum. At $\omega>0$ the formula resonates when the
+occupied state is at $\mathbf k+q$ and the empty one at $\mathbf k$. So
+$\chi(q,\omega>0)$ shows the excitations of momentum $-q$, and the ones of
+momentum $q$ are in $\chi(-q,\omega)$. The two have the same energies in a
+crystal with inversion or time reversal symmetry. They can be different in a
+magnet without inversion symmetry, for example with spin-orbit coupling.
+
 `h.get_chi()` returns $\chi_{ii}(q,\omega)$ averaged over the sites $i$ of
 the unit cell. For the chain at $q=0$:
 
@@ -116,8 +123,9 @@ chis = [h.get_chi(q=[q,0.,0.],energies=es,nk=401,delta=0.05)[1] for q in qs]
 ```
 
 In this map you see the particle-hole continuum of the band: all the
-energies $\epsilon_{k+q}-\epsilon_k$ that it costs to move an electron from an
-occupied state $k$ to an empty state $k+q$.
+energies $\epsilon_{k}-\epsilon_{k+q}$ that it costs to move an electron from an
+occupied state $k+q$ to an empty state $k$. In the chain this is the same as
+moving it from $k$ to $k+q$, because $\epsilon_k=\epsilon_{-k}$.
 
 ![Imaginary part of the charge response of the chain over momentum transfer and frequency.](img/charge_map.png#only-light)
 ![Imaginary part of the charge response of the chain over momentum transfer and frequency.](img/charge_map-dark.png#only-dark)
@@ -198,7 +206,7 @@ charge response.
 
 The field moves the two spin bands apart in energy by $1.0t$,
 so flipping a spin costs the Zeeman splitting $1.0t$. The charge response,
-in orange, does not flip the spin. An electron goes from $k$ to $k+q$ in the
+in orange, does not flip the spin. An electron goes from $k+q$ to $k$ in the
 same band, which costs the Fermi velocity times $q$, so there is one line at
 $0.245t$. The spin response, in blue, has nothing there. A $S_x$ perturbation
 moves an electron from one spin band to the other, so it costs the Zeeman

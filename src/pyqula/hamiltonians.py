@@ -453,6 +453,9 @@ class Hamiltonian():
         return entanglement.entanglement_spectrum(h,**kwargs)
 
     def get_chi(self,**kwargs):
+        """Bare response chi_AB(q,w), the charge by default. At w>0 the
+        response at q holds the excitations of momentum -q, see
+        chitk.chiAB.chiAB_q"""
         from . import chi
         return chi.chiAB_trace(self,**kwargs)
     def get_kpm_chi(self,**kwargs):
@@ -474,7 +477,8 @@ class Hamiltonian():
         the electron-hole pair index that vertex has no place for, so the
         response is summed in the pair basis instead (chitk.pairchi), with
         the same keyword arguments and defaults; see
-        chitk.spinchi._use_pair_basis."""
+        chitk.spinchi._use_pair_basis. At w>0 the response at q holds the
+        excitations of momentum -q, see chitk.chiAB.chiAB_q."""
         from . import chi
         return chi.spinchi_ladder(self,**kwargs)
     def get_spinchi_full(self,**kwargs):
@@ -488,7 +492,9 @@ class Hamiltonian():
         interaction that couples
         different sites, density-density or exchange, is summed in the
         pair basis instead (chitk.pairchi), with the same keyword
-        arguments and defaults; see chitk.spinchi._use_pair_basis."""
+        arguments and defaults; see chitk.spinchi._use_pair_basis. At w>0
+        the response at q holds the excitations of momentum -q, see
+        chitk.chiAB.chiAB_q."""
         from . import chi
         return chi.spinchi_full(self,**kwargs)
     def get_iets_ldos(self,**kwargs):
@@ -496,7 +502,9 @@ class Hamiltonian():
         from . import chi
         return chi.get_iets_ldos(self,**kwargs)
     def get_qdos_iets(self,**kwargs):
-        """Spatially resolved IETS at a certain energy"""
+        """Momentum resolved spin response along a q-path, whose peaks
+        are the spin excitations of momentum q, see
+        chitk.spinchi.get_qdos_iets"""
         from . import chi
         return chi.get_qdos_iets(self,**kwargs)
     def get_rpa_kernel_poles(self,**kwargs):
@@ -570,7 +578,9 @@ class Hamiltonian():
         H.Vchannels. Needs no gap, and returns a frequency-resolved chi,
         the tensor of (Sx,Sy,Sz) of every site. q=None is the local
         response, the average over the q of the k-mesh, each dressed on its
-        own. See chi.transverse_spinchi and chitk.pairchi"""
+        own. At w>0 the response at q holds the excitations of momentum -q,
+        so the magnon that get_magnon_bands gives at q is in the response at
+        -q. See chi.transverse_spinchi and chitk.pairchi"""
         from . import chi
         return chi.transverse_spinchi(self,**kwargs)
     def get_magnon_energies(self,**kwargs):
@@ -608,7 +618,8 @@ class Hamiltonian():
         U of the mean-field loop of this Hamiltonian, which is dressed in
         the charge and the spin together, and on a Nambu Hamiltonian in
         the onsite pairing too, so that the response is the derivative of
-        the loop and a superconductor conserves the charge; see
+        the loop and a superconductor conserves the charge. At w>0 the
+        response at q holds the excitations of momentum -q; see
         chitk.densitychi.densitychi_RPA"""
         from . import chi
         return chi.densitychi_RPA(self,**kwargs)

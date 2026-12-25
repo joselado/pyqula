@@ -69,6 +69,13 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
                occupations=None, # the occupations of a mean-field loop
                ):
     """Compute AB response function
+       The denominator is e_k - e_{k+q} - w + i delta, so at w>0 the
+       resonances are the transitions from an occupied k+q to an empty k:
+       chi(q,w>0) holds the excitations of momentum -q, and chi(-q) those
+       of momentum q. The scans of the collective modes along a q-path
+       (get_magnon_bands, get_plasmon_bands, get_qdos_iets) evaluate the
+       response and V at -q, so that they give the mode of momentum q
+
        - energies: energies of the dynamical response
        - q: q-vector of the response
        - nk: number of k-points for the integration

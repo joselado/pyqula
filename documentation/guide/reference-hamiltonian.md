@@ -957,7 +957,9 @@ $\mathbf q$ and frequency $\omega$. It is the Lindhard sum over pairs of
 states $|n\mathbf k\rangle$ and $|m\mathbf k+\mathbf q\rangle$, each pair
 weighted by the difference of their Fermi occupations and by the matrix
 elements of $A$ and $B$, with a pole at the energy difference of the pair,
-broadened by $\delta$. The result is the response of one site, averaged over
+broadened by $\delta$. At $\omega>0$ the occupied state is the one at
+$\mathbf k+\mathbf q$, so $\chi(\mathbf q,\omega)$ shows the excitations of
+momentum $-\mathbf q$. The result is the response of one site, averaged over
 the sites of the unit cell.
 See [Charge response and RKKY](charge-response.md).
 
@@ -1018,7 +1020,8 @@ flips the spin, $S^\pm$ also couples to $S_z$ and to the charge. The response
 is then dressed with all of them together, as in `h.get_spinchi_full()`.
 
 Its poles are the magnons, the spin waves that inelastic neutron scattering
-and spin-polarized STM measure. See
+and spin-polarized STM measure. The poles at $\omega>0$ of the response at
+$\mathbf q$ are the magnons of momentum $-\mathbf q$, as in `h.get_chi()`. See
 [Spin and charge response in the RPA](spin-response.md).
 
 Optional arguments:
@@ -1052,7 +1055,9 @@ Optional arguments:
   `h.get_spinchi_ladder()`
 
 Returns `(energies,chi)`, with `chi` one $3N\times3N$ matrix per frequency
-for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. With a
+for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. At
+$\omega>0$ the response at $\mathbf q$ shows the excitations of momentum
+$-\mathbf q$, as in `h.get_chi()`. With a
 Hubbard $U$ the spin is dressed together with the charge, four operators
 per site, and for a Nambu Hamiltonian also with the onsite pairing, six
 operators per site. The spin block is returned. This is
@@ -1087,7 +1092,8 @@ Optional arguments:
 
 Returns an `(npoles,2)` array, one row per collective mode, sorted by
 frequency: the frequency of the pole and its imaginary part. A small
-imaginary part means a sharp mode. A superconducting Nambu Hamiltonian
+imaginary part means a sharp mode. The poles at $\omega>0$ are the modes
+of momentum $-\mathbf q$. A superconducting Nambu Hamiltonian
 raises `NotImplementedError`: the kernel of one operator has no vertex for
 the pairing and misses the phase mode.
 
@@ -1131,7 +1137,9 @@ Optional arguments:
   frequencies, and below zero each channel shows the other one with a minus sign
 
 Returns `(qs,ws,gammas)` for `method="rpa"`: the index of the q-point along
-the path, the frequency of the pole and its imaginary part. With
+the path, the frequency of the pole and its imaginary part. The magnon at
+$\mathbf q$ moves an electron from $\mathbf k$ to $\mathbf k+\mathbf q$, for the
+three methods. With
 `method="tdhf"` it returns `(qs,es)`, with `es` the magnon energy; an
 imaginary part means that the mean-field state is unstable. A
 superconducting Nambu Hamiltonian raises `NotImplementedError`; its spin
@@ -1159,7 +1167,10 @@ Optional arguments:
   CPU only `"double"`
 
 Returns `(energies,chi)`, with `chi` a $3N\times3N$ matrix per frequency,
-ordered as $(S_x,S_y,S_z)\times$ site. As `h.get_spinchi_full()`, it follows
+ordered as $(S_x,S_y,S_z)\times$ site. At $\omega>0$ the response at
+$\mathbf q$ shows the excitations of momentum $-\mathbf q$, so the magnon that
+`h.get_magnon_bands()` gives at $\mathbf q$ is in the response at
+$-\mathbf q$. As `h.get_spinchi_full()`, it follows
 the mean-field calculation: at a fixed filling the number of electrons is
 held at $\mathbf q=0$.
 
@@ -1308,8 +1319,10 @@ Optional arguments:
   otherwise 60, as in `h.get_chi()`
 
 Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
-for $N$ sites. In a spinful Hamiltonian an onsite $U$ dresses the charge
-together with the spin, four operators per site, and the charge block is
+for $N$ sites. At $\omega>0$ the response at $\mathbf q$ shows the excitations
+of momentum $-\mathbf q$, so the plasmon that `h.get_plasmon_bands()` gives at
+$\mathbf q$ is in the response at $-\mathbf q$. In a spinful Hamiltonian an
+onsite $U$ dresses the charge together with the spin, four operators per site, and the charge block is
 returned (see
 [Spin and charge response in the RPA](spin-response.md#spin-and-charge-respond-together)).
 For a Nambu Hamiltonian the onsite pairing enters too, six operators per
@@ -1334,7 +1347,8 @@ Optional arguments:
   `h.get_densitychi_RPA()`
 - qpath=None, nq=None, energies, delta, nk: as in `h.get_magnon_bands()`
 
-Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`. In a magnet with a
+Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`. The plasmon at
+$\mathbf q$ moves electrons from $\mathbf k$ to $\mathbf k+\mathbf q$. In a magnet with a
 Hubbard $U$ a longitudinal mode that moves the spin more than the charge
 is left to `h.get_magnon_bands()`. A superconducting
 Nambu Hamiltonian raises `NotImplementedError`; its charge response is

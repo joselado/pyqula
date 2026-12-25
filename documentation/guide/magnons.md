@@ -37,7 +37,8 @@ Each q-point can have a different number of poles, so `qs`, `ws` and `gammas`
 are flat arrays of the same length, ready for a scatter plot. `qs` is the
 index of the q-point along the path, as in `h.get_bands()`, `ws` the
 frequency of the pole and `gammas` its imaginary part; keep
-`np.abs(gammas) < threshold` to see only the sharp branches. For the
+`np.abs(gammas) < threshold` to see only the sharp branches. The magnon
+of momentum $q$ moves an electron from $k$ to $k+q$ and flips its spin. For the
 antiferromagnetic chain you see an acoustic branch that goes to zero at
 $q=0$, the Goldstone mode, and a longitudinal branch above it.
 
@@ -94,8 +95,10 @@ pair basis (see
   frequency grid and no broadening (see below).
 
 `"pair"` and `"tdhf"` agree for every interaction in the table, and for an
-onsite $U$ `"rpa"` gives the same magnons. This is true also at $Q=\Gamma$.
-There the Goldstone mode has zero energy, and `"pair"` and `"rpa"` find it at
+onsite $U$ `"rpa"` gives the same magnons. This is true at every $q$ of the
+k-mesh, also when $E(q)$ and $E(-q)$ are different, and at $Q=\Gamma$.
+Between the points of the k-mesh they agree when `nk` is large enough.
+At $Q=\Gamma$ the Goldstone mode has zero energy, and `"pair"` and `"rpa"` find it at
 an energy equal to the broadening `delta`, because the broadening moves it
 there. The list of `"rpa"` also has longitudinal modes, because it uses the
 series of the charge and the spin together. In a magnet away from half
@@ -127,6 +130,13 @@ qs,ws,gammas = hmf.get_magnon_bands(method="pair",nq=90,
 es,chi = hmf.get_transverse_spinchi(energies=np.linspace(0.,2.,300),
                     q=[0.1,0.,0.],delta=1e-2,nk=nk)   # (Sx,Sy,Sz) x site chi(w)
 ```
+
+At $\omega>0$ the response at $q$ shows the excitations of momentum $-q$ (see
+[Charge response and RKKY](charge-response.md#charge-charge-response-function)).
+So the magnon that `get_magnon_bands` gives at $q$ is a peak of
+`get_transverse_spinchi` at $-q$. In this antiferromagnet $E(q)=E(-q)$, and the
+two are at the same energy also at the same $q$. When $E(q)$ and $E(-q)$ are
+different, call the response with `-q` to compare them.
 
 The kernel has an exchange (Fock) term and a Hartree term. For a collinear
 state the Hartree term does not enter the transverse response. For a

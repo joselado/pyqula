@@ -280,7 +280,10 @@ def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
     its own vertex. Otherwise the bare response couples it to S+ S+,
     S- S-, Sz and the charge, so the dressed one is the contraction
     Sx Sx + Sy Sy - i Sx Sy + i Sy Sx of spinchi_full, which dresses all
-    of them together, in the ensemble of the loop (spinchi_full)."""
+    of them together, in the ensemble of the loop (spinchi_full).
+
+    At w>0 the response at q holds the excitations of momentum -q, as in
+    chitk.chiAB.chiAB_q."""
     if H.has_eh:
         raise NotImplementedError("the ladder spin response is not "
                 "implemented in the Nambu basis")
@@ -609,6 +612,10 @@ def spinchi_full(H,RPA=True,**kwargs):
     (chitk.channelchi.require_grid_sum). A normal state from any loop is
     served.
 
+    At w>0 the response at q holds the excitations of momentum -q
+    (chitk.chiAB.chiAB_q), so the magnon of momentum q is in the response
+    at -q.
+
     RPA=False is the bare response, which reads nothing from the loop:
     T=delta, the default nk, and the fixed chemical potential at every q.
 
@@ -713,6 +720,11 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     returned as flat 1D arrays -- ready for a scatter-style dispersion
     plot -- rather than a ragged per-q array.
 
+    The mode of momentum q is made of pairs with the hole at k and the
+    electron at k+q, as in bsetk.spinflip.magnon_bands_tdhf. It is a pole
+    of the response at -q (chitk.chiAB.chiAB_q), so the kernel is built at
+    -q, the bare response and V together.
+
     The kernel of the scan is the one at a fixed chemical potential at
     every q, q=0 included, also for a loop that held its filling
     (chitk.channelchi.kernel_poles).
@@ -753,7 +765,8 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     qpath = get_qpath(H.geometry,qpath,nq,write=write) # the q-path
     kwargs = _path_kwargs(H,kwargs) # the bands at k, once for the path
     def f(q):
-        return rpa_kernel_poles_ops(H,V=U,pAs=pAs,pBs=pBs,q=q,**kwargs)
+        return rpa_kernel_poles_ops(H,V=U,pAs=pAs,pBs=pBs,q=-np.array(q),
+                **kwargs) # chi(-q) holds the magnons of momentum q
     outs = _map_over_q(f,qpath,**kwargs) # compute the poles at every q
     qs,ws,gammas = [],[],[] # flat storage
     for iq,poles in enumerate(outs): # loop over q-points
@@ -814,7 +827,9 @@ def get_iets_ldos(H,nk=None,delta=1e-2,e=0.,**kwargs):
 def get_qdos_iets(H,energies=np.linspace(0.,1.,100),
                   qpath=None,nq=None,
                   nk=None,delta=1e-2,write=None,**kwargs):
-    """Return the momentum-resolved spin respose function. nk is the
+    """Return the momentum-resolved spin response function: at the point q
+    of the path the response of get_spinchi_full at -q, whose peaks at
+    positive energy are the excitations of momentum q. nk is the
     k-mesh, by default the one of the mean-field loop of H for the dressed
     response (RPA=True), and 10 for a Hamiltonian from no loop"""
     nk = _iets_nk(H,nk,10,kwargs)
@@ -822,7 +837,7 @@ def get_qdos_iets(H,energies=np.linspace(0.,1.,100),
         kwargs = _path_kwargs(H,dict(kwargs,nk=nk)) # bands at k, once
         kwargs.pop("nk")
     def f(q):
-        return H.get_spinchi_full(q=q,nk=nk,energies=energies,
+        return H.get_spinchi_full(q=-np.array(q),nk=nk,energies=energies,
                                 delta=delta,**kwargs)
     #out = parallel.pcall_deep(f,qs,cores=1) # compute all
     from ..klist import get_qpath

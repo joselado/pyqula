@@ -54,7 +54,8 @@ The keywords are
 - `q`: the momentum transfer, in units of the reciprocal lattice vectors.
   Without `q`, the response is dressed at every $q$ of the k-mesh and then
   averaged, which gives the local response, the one a probe on a single site
-  sees.
+  sees. At $\omega>0$ the response at $q$ shows the excitations of momentum
+  $-q$, as for [`h.get_chi()`](charge-response.md#charge-charge-response-function).
 - `RPA`: `True` (default) dresses the response with the interaction; `False`
   gives the bare response.
 - `energies`, `delta`: frequencies and broadening, as for `h.get_chi()`.
@@ -65,7 +66,9 @@ The keywords are
 Two related methods use the same response:
 
 - `h.get_qdos_iets()` scans `get_spinchi_full` along a q-path, so it gives
-  the dispersion of the spin excitations along high-symmetry directions.
+  the dispersion of the spin excitations along high-symmetry directions. At
+  the point $q$ of the path it takes the response at $-q$, so you read the
+  excitations of momentum $q$.
 - `h.get_iets_ldos()` computes the local response at one energy on every
   site, which is the map of the spin-flip signal that inelastic tunneling
   spectroscopy (IETS) measures with an STM. Together with `h.get_ldos()` it
@@ -321,8 +324,9 @@ magnons in the spin channel, plasmons in the charge channel. If an eigenvalue
 of the kernel crosses zero already at $\omega=0$, the state is unstable (a
 Stoner or charge-order instability). `h.get_rpa_kernel_poles()` scans a
 frequency window at fixed $q$ and returns all the poles, for any pair of
-operators `A`, `B` and any interaction matrix `V`. By default it uses the
-charge channel and $q=0$:
+operators `A`, `B` and any interaction matrix `V`. The poles at
+$\omega>0$ of the kernel at $q$ are the modes of momentum $-q$. By default it
+uses the charge channel and $q=0$:
 
 ```python
 from pyqula import geometry
@@ -392,7 +396,8 @@ The same RPA can be done in the charge channel, with
 `h.get_densitychi_RPA()` and `h.get_plasmon_bands()`.
 `h.get_densitychi_RPA()` is the density-density version of
 `get_spinchi_full`, and `h.get_plasmon_bands()` scans the poles of the
-kernel along a q-path. The collective modes are now plasmons, or the modes of a charge order. The
+kernel along a q-path. At each $q$ of the path it gives the modes of
+momentum $q$, the poles of `h.get_densitychi_RPA()` at $-q$. The collective modes are now plasmons, or the modes of a charge order. The
 interaction is a density-density interaction with an onsite `U`, neighbor
 shells `V1`, `V2`, `V3`, and a general `Vr(r)`, as in `Vinteraction` and
 `VJinteraction`. The interaction between sites is given as keywords, so no

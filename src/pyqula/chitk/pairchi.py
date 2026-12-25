@@ -582,6 +582,10 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     q=None is q=0; the local response, the average over the q of the mesh,
     is chi.transverse_spinchi with q=None.
 
+    At w>0 the response at q holds the excitations of momentum -q, as in
+    chitk.chiAB.chiAB_q: the magnon that magnon_bands_pair gives at q is in
+    the response at -q.
+
     The response is the one at fixed chemical potential. With
     fixed_number the number of electrons is held instead: the bare pair
     response is projected with the total number, which in the pair basis
@@ -801,6 +805,9 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     chitk.rpa.rpa_kernel_poles, and the same warning about judging a mode
     by the MAGNITUDE of that imaginary part rather than its sign.
 
+    The poles at positive frequency at q are the modes of momentum -q, as
+    in chitk.chiAB.chiAB_q; magnon_bands_pair passes -q.
+
     T is the temperature of the occupations, by default that of the
     mean-field loop of h (see pair_chi0).
 
@@ -894,7 +901,8 @@ def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
 
     Returns (qs,ws,gammas), the same flat-array convention as
     chitk.spinchi.magnon_bands: judge how well defined a mode is by
-    abs(gammas), not by its sign."""
+    abs(gammas), not by its sign. The poles at q are those of
+    pair_rpa_poles at -q, whose modes have momentum q."""
     from .spinchi import _map_over_q
     from ..klist import get_qpath
     if "channel" in kwargs: # refused here, before any q-point is solved
@@ -907,7 +915,8 @@ def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
             h = _along_z(h, kwargs.get("W", None))
         nk = loop_nk(h, kwargs.get("nk", None), 20) # the mesh of the loop
         kwargs = dict(kwargs, nk=nk, eigen=path_eigen(h, nk))
-    def f(q): return pair_rpa_poles(h, q=q, **kwargs)
+    def f(q): # chi(-q) holds the magnons of momentum q
+        return pair_rpa_poles(h, q=-np.array(q), **kwargs)
     # serially under pyqula.gpu.set_gpu(True): with a single device,
     # pcall's worker processes are contention rather than parallelism
     outs = _map_over_q(f, qpath)

@@ -177,6 +177,10 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
     bare susceptibility of any Hamiltonian. rcut is the range of Vr, as in
     Vinteraction.
 
+    At w>0 the response at q holds the excitations of momentum -q, as in
+    chitk.chiAB.chiAB_q, so the plasmon that plasmon_bands gives at q is in
+    the response at -q.
+
     The onsite U follows the mean field of h:
      - U=None takes the onsite interaction recorded by the mean-field
        loop of h, and no onsite interaction when there is none. The
@@ -322,7 +326,10 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
     is the range of Vr, as in Vinteraction. The kernel of the scan is the
     one at a fixed chemical potential at every q, q=0 included, also for a
     loop that held its filling, where densitychi_RPA holds the number of
-    electrons at q=0. A superconducting Nambu
+    electrons at q=0. The mode of momentum q, with the hole at k and the
+    electron at k+q, is a pole of densitychi_RPA at -q
+    (chitk.chiAB.chiAB_q), so the kernel is built at -q, the bare response
+    and V together. A superconducting Nambu
     Hamiltonian is refused (chitk.channelchi.refuse_pole_scan): its
     collective modes are the zeros of one kernel of the charge, the spin
     and the pairing, and which of them this routine should return is not
@@ -346,7 +353,7 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
     qpath = get_qpath(h1.geometry,qpath,nq,write=write) # the q-path
     kwargs = _path_kwargs(h1,kwargs) # the bands at k, once for the path
     def f(q):
-        return rpa_kernel_poles(h1,V=v,q=q,**kwargs)
+        return rpa_kernel_poles(h1,V=v,q=-np.array(q),**kwargs)
     outs = _map_over_q(f,qpath,**kwargs) # compute the poles at every q
     qs,ws,gammas = [],[],[] # flat storage
     for iq,poles in enumerate(outs): # loop over q-points

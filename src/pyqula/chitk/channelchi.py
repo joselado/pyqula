@@ -991,7 +991,9 @@ def pole_bands(h,v,block,qpath=None,nq=None,write=None,bonds=None,
     """The zeros of kernel_poles along a q-path, as (qs,ws,gammas) in the
     flat layout of chitk.spinchi.magnon_bands: the index of the q-point
     along the path, the frequency of the zero and its residual imaginary
-    part. v, block and bonds are those of dressed_response"""
+    part. v, block and bonds are those of dressed_response. The
+    kernel is the one at -q, which holds the modes of momentum q
+    (chitk.chiAB.chiAB_q)"""
     from ..klist import get_qpath
     from .spinchi import _map_over_q, _path_kwargs
     pAs = channel_projectors(h) # they do not depend on q
@@ -999,7 +1001,7 @@ def pole_bands(h,v,block,qpath=None,nq=None,write=None,bonds=None,
     qpath = get_qpath(h.geometry,qpath,nq,write=write) # the q-path
     kwargs = _path_kwargs(h,kwargs) # the bands at k, once for the path
     def f(q):
-        return kernel_poles(h,V,pAs,block,q=q,**kwargs)
+        return kernel_poles(h,V,pAs,block,q=-np.array(q),**kwargs)
     outs = _map_over_q(f,qpath,**kwargs) # the zeros at every q
     qs,ws,gammas = [],[],[] # flat storage
     for (iq,poles) in enumerate(outs):
