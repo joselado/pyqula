@@ -82,7 +82,8 @@ sums up what it repaired, decided and left.
     "What stays open".
 36. (no old number, 25 December 2026) What the seventeenth sweep left after its repair pass, `bug_audit_17.md`,
     "What stays open".
-37. (no old number, 25 December 2026) What the eighteenth sweep left, `bug_audit_18.md`, "What stays open".
+37. (no old number, 25 December 2026) What the eighteenth sweep left after its repair pass, `bug_audit_18.md`,
+    "What stays open".
 35. (no old number, 24 December 2026) What the readers of the qtci screening found on the way,
     `qtci_screening.md`. Read in the code, not measured, except the sum of the second point.
     - The Fermi-surface sums of `conductivitytk/nonlineardc.py` diagonalize the whole mesh, while

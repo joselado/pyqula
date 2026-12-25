@@ -11,7 +11,10 @@ sparse, supercells, small units of energy, several orbitals per site, non-Hermit
 guide and the examples: 46 findings. No finding of the three rounds was refuted. The runs were small, on one
 workstation, so nothing is said here about speed.
 
-122 of the 158 findings are closed, and 36 are open. An open finding is marked below, and the ones that matter most are in "What stays open".
+All 158 findings are closed. 122 were closed in the three rounds, and the other 36 in a finishing pass on the same day. That
+pass started from the drafts that had no second reading. Each group was read again by an agent that had not written it, and
+every group but one had an error to correct. The mean-field loops, which four groups had changed, were read once more after
+the merge, and one wrong number was found there too.
 
 ## What users will see
 
@@ -73,7 +76,33 @@ From round 3:
   with a coupling to two neighbors needs a seed that is odd, `mf=([1j,-1j],[0.0])`, to reach the state of the text.
 - Examples with a wrong axis, label or unit (`scripts-1` to `scripts-6`). `examples/2d/custom_embedding` had the wrong sign of the selfenergy.
 
+From the finishing pass:
+
+- `h.get_ldos()` and `h.get_multildos()` at their defaults are the local density of states. In 1D they use the decimation, in 2D and 3D a
+  k-mesh with a broadening that it resolves, 0.05 in 2D and 1/6 in 3D. A smaller `delta` without `nk` takes the decimation in 2D
+  and the tetrahedra in 3D.
+- `h.get_drude_weight()` at its defaults, 0.636 for the half-filled chain where it was 2.0. In a metal it is the sum-rule weight minus the
+  interband weight, and in an insulator the sum over the Fermi surface. The default meshes of the optical conductivity are finer.
+- The maps drawn over several cells, and the maps of an Embedding, give each value at a site of the crystal. The defect is where
+  its geometry has it.
+- `h.set_filling()` and `h.get_filling()` of a superconductor hold the filling of the paired state.
+- `h.get_vev("spair")` is complex and has the phase of the pairing. `h.add_pairing()` with `swave` pairs each orbital with itself.
+- `get_magnon_bands` with `rpa` and `pair`, `get_plasmon_bands` and `get_qdos_iets` put the mode at the momentum where the TDHF has it. The
+  momentum changes sign when E(q) and E(-q) are different.
+- The default tolerance and the guess of a mean-field loop are in units of the largest hopping. For a hopping of one they are
+  the numbers of before.
+- The density matrix of an Embedding with a level close to the Fermi energy, and the energy of an in-gap state close to zero.
+- `h.get_wannier_sector_polarization(gauge="atomic")` is the position of the bond.
+- The Fermi surface of a non-Hermitian Hamiltonian is -Im Tr G.
+- The RKKY coupling, the edge potential and the dangling atoms of a flake with several orbitals per atom, and the neighbor
+  shells of a skewed cell.
+
 Calls that raise now, with what the message asks for:
+
+- From the finishing pass: the dressed response of a metal whose loop used `triangle` or `qtci`, the conductance of a system with
+  gain or loss, the winding of a non-Hermitian chain, the spin and mirror Chern numbers of two bands that touch, an
+  interaction per site with more orbitals than sites, the total energy of an Embedding, and a filling given to the mean
+  field of an embedded superconductor.
 
 - An exciton or a magnon calculation on a loop at a temperature that is not small against the gap, and at a momentum where
   the two bands overlap.
@@ -105,30 +134,20 @@ Calls that raise now, with what the message asks for:
 
 ## What stays open
 
-The findings that are marked open below. A repair of most of them was written, but its second reading was not
-finished, so it is not in the code. The second readings of this sweep often found an error, so these repairs should
-not be taken without it. These matter most, since they are met with the default options:
+Every finding below is closed. The finishing pass left these points:
 
-- `h.get_ldos()` of a periodic system with the default options (`nk=10`, `delta=0.001`) is not the local density of states: the mesh does
-  not resolve the broadening. Give a `delta` of about 5/nk, or use `mode="green"` in 1D and 2D. The options measured
-  for the default are the decimation in 1D and 2D and the tetrahedra in 3D (`dims-1`, no repair written).
-- `h.get_drude_weight()` with its default `nk=20` and `T=0.05` is wrong by up to a factor of 11 in a chain. Give `nk=100` or more. The sum rule
-  minus the interband weight converges much faster and could be the default route (`dims-2`, no repair written).
-- `h.get_ldos()` returns positions that are shifted from the sites when these do not average to the origin, as in the Lieb lattice
-  or with a vacancy. The values are right (`rotated-1`).
-- `h.add_pairing()` with the mode `swave` also pairs different orbitals of one atom, so the gap of a doped TMDC is half of `delta`.
-  `h.add_swave()` is right (`multiorbital-1`).
-- `h.set_filling()` of a superconductor sets the level of the normal state, so the filling of the paired state is another one
-  (`nambu-2`). The second reading found that the repair spoils paired states without a gap.
-- `h.get_vev("spair")` is only the real part of the pairing amplitude, so it depends on the global phase (`nambu-1`).
-- The magnon momentum has the opposite sign in `method="rpa"` and `"pair"` than in `"tdhf"`. It is seen only when E(q) and E(-q)
-  differ (`guide2-1`).
-- The mean-field tolerance and the amplitude of the guess are absolute energies, so a model with hoppings of 1e-3 stops
-  too early (`units-1`, `units-2`). Work in units of the hopping.
-- The density matrix of an embedding whose bound state lies closer to the Fermi level than the broadening of 0.01, the
-  energy of an in-gap state close to zero, and `scf.total_energy` of an embedded mean field, which holds the double counting only
-  and orders the solutions the wrong way (`embed-1` to `embed-6`). The second reading of the repair found inputs where it does
-  not end.
+- `integration="triangle"` loses weight at the energy where folded bands touch on a surface, since the linear interpolation of +|e| and
+  -|e| never reaches zero. At E=0 the square lattice with 4 sites gives 0.31 at nk=100 for 0.49, and the cubic lattice in
+  a 2x2x2 cell gives 0.003 for 0.143. The defaults do not use it any more, except in 3D for a small `delta`. A repair
+  has to follow the bands through the crossing.
+- The default Green's function in 3D uses the same tetrahedra, so we expect the same error there. It was not measured.
+- A filling per site in a very narrow band (hopping 0.03 with `U=0.5`) ends with the convergence error. The numpy loops of a
+  Kondo or spinon system have an absolute unit of energy.
+- An Embedding with `mf="ferro"` ends with an AttributeError on `clean`.
+- `heterostructures.build` with only one of the two couplings and a center of another size ends with the message of numpy.
+- A level of an Embedding closer to zero than about 2e-5 of the hopping is returned as zero.
+- The Drude peak of the optical conductivity in 2D is off by up to 20 percent at the default mesh. `nk=60` leaves about 2 percent.
+- A call of `h.get_ldos()` with `nk` and no `delta` has `delta=5/nk` now, as `h.get_dos()`. For the sharp map of before, give `delta` too.
 
 Smaller points that the repairs left:
 
@@ -160,8 +179,12 @@ passes or fails by the rounding, and when it passes the amplitude can be wrong (
 close to zero now goes to the route for a zero mode. The energies were right in both cases.
 
 After the part of round 3 that is in the code, the folders that it touches ran again (operators, topology, conductivity, vev, kdos,
-guards, examples and documentation), and they pass. The suite has 2086 tests, 128 more than before the sweep, each on one wrong
-number or on one refusal that prevents one.
+guards, examples and documentation), and they pass.
+
+After the finishing pass the whole suite ran again in four parts and passes. The parts with the mean field, topology,
+transport and the responses ran before the last group, the defaults of the LDOS, was merged, and the tests in them that use
+the LDOS ran once more after it. The suite has 2149 tests, 191 more than before the sweep, each on one wrong number or on one
+refusal that prevents one.
 
 ## Wrong numbers with the default options
 
@@ -427,7 +450,14 @@ Test: tests/dos/test_surface_dos_operator.py::test_the_surface_dos_of_helical_ed
 
 `embeddingtk/embedded.py:315`, round 2.
 
-Open.
+Repair (done): the vertical segment of the contour at the Fermi energy is a Gauss rule in log(y) down to 1e-6
+of the largest hopping, and the decimations below it stop at a threshold tied to the distance to the axis
+(`embedded.contour_green`)
+
+Before and after: gapped honeycomb with a level at 1e-3 from the Fermi energy: error of the density matrix
+7.4e-2 -> 1.9e-6, with t=1e-3 1.1e-1 -> 5.8e-8
+
+Test: tests/embedding/test_embedding_contour_ends.py
 
 Now: Gapped chain (onsite +-1, t=1), Embedding(h,m) with an impurity V=-3 whose bound state is moved to E0,
 eb.get_density_matrix() at defaults, occupation of the impurity site: 0.86393 at E0=-0.001, 0.93464 at -0.003,
@@ -447,7 +477,12 @@ within delta (their Shiba level is at 0.206), so this failure is not in the reco
 
 `embeddingtk/ingap.py:21`, round 2.
 
-Open.
+Repair (done): the pair of levels at +-E is resolved below the broadening, down to about 2e-5
+
+Before and after: Shiba chain, 0.02 and 0.001 above the crossing: -0.00296 and -0.00015. A level at 1.5e-5 is
+still returned as zero
+
+Test: tests/embedding/test_embedding_ingap_state.py::test_the_shiba_state_crosses_zero_at_one_exchange_only
 
 Now: Chain with add_swave(0.3) and an exchange J on one site, eb.get_energy_ingap_state(): 1e-16 (zero) for
 J=1.97, 1.99, 2.0, 2.02, 2.04 and 2.05, and -0.00968 at J=2.1, -0.00936 at J=1.95.
@@ -461,7 +496,12 @@ Lorentzians at +-E merge in one peak at zero below it.
 
 `embedding.py:541`, round 2.
 
-Open.
+Repair (done): the mesh is counted in units of the largest hopping, and the distance to the axis counts as
+1e-2 at least
+
+Before and after: square metal at t=1000: 0.4106, as at t=1, in 1 to 4 s; before it did not end in 14 s
+
+Test: tests/embedding/test_embedding_contour_ends.py::test_a_square_metal_against_the_exact_density
 
 Now: Pristine square lattice, eb.get_density_matrix() at defaults, onsite 0.37t and -0.6t: errors 5.9e-5 and
 1.7e-5 at t=1, 1.1e-3 and 1.4e-3 at t=100, 1.1e-3 and 1.5e-3 at t=1000, and the call takes 20 to 40 s and not
@@ -687,7 +727,9 @@ Test: test_read_hamiltonian.py::test_the_unit_of_the_cell, fails on the old code
 
 `spectrum.py:236`, round 3.
 
-Open.
+Repair (done): the expectation value of an operator that is not Hermitian is complex
+
+Test: tests/ultracell/test_ultracell_nambu.py, the amplitude turns with the phase of the pairing
 
 Now: One site, onsite 0.3, |Delta|=0.4: -0.8, -0.566, 0.0, 0.566, 0.8 for the phases 0, pi/4, pi/2, 3pi/4 and
 pi. Square lattice, U=-3, filling 0.4, nk=8, default guess, whose phase is random: -0.291 for seed 0 and
@@ -706,7 +748,14 @@ package gives exactly the real parts (ed2.py).
 
 `filling.py:144`, round 3.
 
-Open.
+Repair (done): the level is searched on the charge of the paired state, with the occupations of its density
+matrix, and `h.get_filling()` counts on the same mesh. The first repair spoiled the states without a gap and
+was replaced
+
+Before and after: four models without a gap: worst error of the charge 5.3e-2 -> 7e-11
+
+Test: tests/spectrum/test_set_filling_fraction.py::test_a_paired_state_holds_the_filling and
+::test_a_nodal_state_holds_the_filling
 
 Now: s-wave pairing added, then h.set_filling(nu,nk=20), then h.get_filling(nk=20). Lieb lattice, asked 0.4:
 0.500 for Delta=0.2, 0.5 and 1. Square lattice, asked 0.2: 0.1966, 0.2043, 0.2214 for the same three gaps.
@@ -724,7 +773,13 @@ h.get_filling() checks it (reference-hamiltonian.md).
 
 `ldos.py:553`, round 3.
 
-Open.
+Repair (done): the maps are drawn on `geometry.map_supercell`, whose middle cell is the cell of the geometry.
+The same for the bonds, the d-vector and, in a later commit, the maps of an Embedding
+
+Before and after: largest distance of a point to a site, 13 lattices: 0.5 -> 0
+
+Test: tests/ldos/test_ldos_positions.py and
+tests/ldos/test_embedding_gf_operator.py::test_the_map_around_a_defect_does_not_depend_on_the_window
 
 Now: Default h.get_ldos(e=0.,delta=0.1,nk=4) (nrep=5): the returned (x,y) are off every site of the crystal
 h.geometry by 0.106 for a 3x3 honeycomb with one vacancy, 0.236 for geometry.lieb_lattice(), 0.500 (half a
@@ -741,7 +796,15 @@ agrees with nrep=1 to 1e-15. The values of the LDOS are right, the shift is a ri
 
 `scftk/spinspin.py`, round 3.
 
-Open.
+Repair (done): `tol=None` is 1e-5 of the largest hopping, and the charge is held to `tol` over the hopping.
+The step of the per-site potentials, the warm-up of the Broyden solver and the default temperature of the jax
+loops have the same unit. The step of the per-site potentials adapts to the sign of the error
+
+Before and after: honeycomb, U=2.0t, t=1e-3: moment 0.0215 -> below 1e-3. The loops give the same state at
+t=1e-3, 1 and 1e3
+
+Test: tests/scf/test_energy_unit.py and
+tests/scf/test_vjinteraction_local_filling.py::test_equal_fillings_undo_a_staggered_onsite_energy
 
 Now: Honeycomb lattice multiplied by s=1e-3, U in the same unit, filling 0.5, nk=8, mf='antiferro', every
 other option the default: U=2.0t gives a moment 0.0215 and a gap 0.051t, U=2.3t a moment 0.0968 and a gap
@@ -762,7 +825,17 @@ there is no magnet on any mesh worth using.
 
 `ldos.py:452`, round 3.
 
-Open.
+Repair (done): in 1D the default is the decimation. In 2D and 3D it is the sum over a k-mesh with a broadening
+of 0.05 and 1/6 of the largest hopping. The number of k-points per direction follows from the velocity of the
+electrons, estimated from the hoppings and their lengths, so supercells, long or skewed cells, ribbons and
+slabs are all resolved. A smaller `delta` takes the decimation in 2D and the tetrahedra in 3D. The first
+version took the tetrahedra in 3D, which gave 0.003 for 0.143 in a folded cubic cell, and the second one
+counted k-points per site and was off by 18 percent in a cell of 50x1
+
+Before and after: against the exact sum at the same broadening: at most 0.4 percent in 2D (square, triangular,
+honeycomb, cells up to 50x1, a sheared cell, hoppings of 2.7) and 2 percent in 3D
+
+Test: tests/ldos/test_ldos_default.py
 
 Now: Spinless chain, h.get_ldos(e=E), nothing else given: 0.00040, 0.00078, 63.6, 0.00067, 0.0048 at E=0, 0.3,
 0.618, 1, 1.5. The same chain written as a cell of two sites gives 31.8 at E=0. Square lattice 0.0027, 0.0006,
@@ -781,7 +854,17 @@ the two edge sites at E=0 is 0.813, and the guide quotes the 0.745 of the defaul
 
 `conductivity.py:264`, round 3.
 
-Open.
+Repair (done): a metal takes the sum-rule weight minus the interband weight, both from one diagonalization,
+and an insulator the sum over the Fermi surface, which has the thermal carriers only. The band edges are
+followed between the points of the mesh, so two folded bands that touch count as a metal. The default is
+`nk=200` in 1D and 40 in 2D and 3D. The first version gave a negative weight for a gap below the spacing of
+the mesh, and the second one no weight for a half-filled chain with two sites
+
+Before and after: chain at the defaults: 2.000 -> 0.6360 at onsite 0 and 0.055 -> 0.6249 at 0.37, square 1.011
+-> 0.4046, cubic 0.513 -> 0.3339, all converged to 1e-4
+
+Test: tests/conductivity/test_optical_conductivity.py, `test_drude_weight_does_not_depend_on_the_cell`,
+`test_drude_weight_of_a_half_filled_chain_with_two_sites` and `test_drude_peak_of_a_chain_at_the_defaults`
 
 Now: Spinless chain, h.get_drude_weight()[0,0] for the onsite energies 0, 0.2, 0.37, 0.5, 0.8, 1.1: 2.000,
 0.143, 0.055, 0.571, 0.183, 0.776. Square lattice: 1.011, 0.132, 0.244, 0.516, 0.220, 0.365. Cubic lattice:
@@ -799,7 +882,12 @@ as they have to be for one band. The peak of the chain D/delta at T=0.1: 6.34, 6
 
 `sctk/pairing.py:476`, round 3.
 
-Open.
+Repair (done): each orbital is paired with itself
+
+Before and after: TMDC: `add_pairing` equals `add_swave` at five random momenta
+
+Test:
+tests/superconductivity/test_analytic_bdg_spectra.py::test_onsite_swave_pairs_each_orbital_of_an_atom_with_itself
 
 Now: three_band_tmdc('MoS2',soc=False), onsite 0.95, delta=0.05, 49x49 k-points:
 h.add_pairing(mode='swave',delta=0.05) gives min|E| = 0.0235, with the anomalous block 0.05*ones(3,3) between
@@ -850,7 +938,12 @@ Test: none, text only
 
 `chitk/chiAB.py:59`, round 3.
 
-Open.
+Repair (done): the scans of magnons and plasmons take the response at -q, so the mode at q moves an electron
+from k to k+q. The responses at a given q keep their convention
+
+Before and after: twisted ferromagnet: the Larmor mode at q=1/6 -> -1/6, where the TDHF has it
+
+Test: tests/chi/test_mode_momentum.py, two tests
 
 Now: Chain with hopping exp(+-0.35i) for the two spins, U=8, field 1.0, saturated along -z, nk=12. q=+1/12:
 rpa and pair 1.9922, peak of get_spinchi_ladder 1.990. q=-1/12: 1.6767. q=+1/4: 1.8240, q=-1/4: 1.2163.
@@ -1216,7 +1309,10 @@ tests/transport/test_junction_dos_normalization.py::test_the_dos_of_each_central
 
 `embeddingtk/embedded.py:27`, round 2.
 
-Open.
+Repair (done): the selfenergy of a periodic Hamiltonian enters in every cell in all the routines
+
+Test:
+tests/embedding/test_embedding_selfenergy_density_matrix.py::test_the_selfenergy_of_a_periodic_crystal_is_in_every_cell
 
 Now: Chain with t=1 and the metallic selfenergy -1j, delta=1e-2: eb.get_ldos gives 0.10610, 0.11651, 0.09855
 at E=0, 1, 2.5, and the mean over k of eb.get_kdos of the same object gives 0.14207, 0.14602, 0.08626. Zigzag
@@ -1237,7 +1333,10 @@ finite system. Here the crystal stays periodic.
 
 `embedding.py:197`, round 2.
 
-Open.
+Repair (done): the loop returns `scf.total_energy=None`, and `get_total_energy` of an Embedding raises. The
+energy of an embedded cell is not implemented
+
+Test: tests/embedding/test_embedding_mean_field.py::test_an_embedded_cell_has_no_total_energy
 
 Now: Chain with t=1 and one interacting site, U=5, onsite -U/2, hubbardscf(Embedding(h,m=m),U=5,fermi=0):
 total_energy is -1.2500 for the nonmagnetic solution and -0.8000 for the one with a moment (n_up=0.800,
@@ -1432,7 +1531,12 @@ Test: test_spin_mirror_chern.py::test_a_sector_that_does_not_exist_has_no_chern_
 
 `transporttk/builder.py:27`, round 3.
 
-Open.
+Repair (done): the central region gives its spin or electron-hole component to the leads, and a coupling
+without it is refused
+
+Before and after: 104 junctions agree with an independent numpy calculation
+
+Test: tests/transport/test_central_region_components.py
 
 Now: Default spinful chain leads h, hc=h.copy() with add_swave(0.3), one central cell: didv = 0.6060, 0.5964,
 0.5350 at E=0, 0.3, 0.8, and landauer returns the same numbers instead of refusing the pairing (ht.has_eh is
@@ -1449,7 +1553,9 @@ the result with spinful leads. Ladder 3.672 and square 1.467, from the spinful l
 
 `topologytk/topologicalsector.py:226`, round 3.
 
-Open.
+Repair (done): two bands that touch at the Fermi energy are refused
+
+Test: tests/topology/test_spin_mirror_chern.py::test_split_invariants_refuse_a_dirac_point
 
 Now: Default honeycomb Hamiltonian (spinful, first-neighbor hopping, no other term, h.get_gap() = 0):
 get_spin_chern = -1, -1, 0, +0.5, -0.5, +0.5, -1, 0 at nk = 6, 9, 12, 15, 18, 21, 33 and 40 (the default), and
@@ -1465,7 +1571,9 @@ h.get_spin_chern() says that it raises ValueError when the system is a metal, an
 
 `meanfield.py`, round 3.
 
-Open.
+Repair (done): the amplitude of a named or random guess is in units of the largest hopping
+
+Test: tests/scf/test_energy_unit.py
 
 Now: Honeycomb lattice, U=3.5t, filling 0.5, nk=8, tol=1e-3 t. With t=1000 (meV) the moment is 0.0012 from
 mf='antiferro' and 0.0003 from the default random guess, with a gap 0.003t and an energy -1.4000t, and no
@@ -1483,7 +1591,12 @@ error is that the unit selects the state, not that one of them is wrong.
 
 `dostk/simplexdos.py:287`, round 3.
 
-Open.
+Repair (done): a vertex within rounding of the energy is put on it, and a simplex narrower than that window is
+flat. The first repair divided by zero for a nearly flat band and lost part of the DOS at every energy
+
+Before and after: cells of 1, 2, 3, 4 and 6 sites: 1/(2 pi) per site in all of them
+
+Test: tests/dos/test_dos_simplex.py, two tests
 
 Now: Spinless chain, h.get_ldos(integration='triangle') at the default energy e=0, per site: 0.1593 with one
 site per cell, 0.0 with two sites, 0.1592 with three, 0.0796 with four, 0.0 with six, the same for nk=100, 200
@@ -1499,7 +1612,10 @@ delta=1e-3, gives 0.1592 as well.
 
 `transporttk/smatrix.py:175`, round 3.
 
-Open.
+Repair (done): the conductance of a system with gain or loss is refused, since its current is not conserved.
+`landauer()` gives the transmission through a central region with loss
+
+Test: tests/transport/test_channel_transmission.py::test_a_site_with_gain_or_loss
 
 Now: One site with loss V=-0.5i between two chains t=1 (h.get_central_heterostructure(), E=0.3): didv=1.00000.
 V=-1i: 1.00000. Three sites with loss -0.5i: 0.99317, with loss -1i: 0.47932. One site with gain +0.5i:
@@ -1518,7 +1634,12 @@ get_smatrix(check=False) gives it too.
 
 `fermisurfacetk/singlefs.py:267`, round 3.
 
-Open.
+Repair (done): the weight is -Im Tr G of the retarded Green's function
+
+Before and after: uniform loss: a Lorentzian of width delta+gamma, to 1e-8
+
+Test:
+tests/nonhermitian/test_biorthogonal_spectral_function.py::test_the_fermi_surface_of_a_lossy_lattice_has_the_width_of_the_loss
 
 Now: Square lattice with uniform loss -i*G, delta=0.05, one k-point at the energy of its band, weight/pi:
 6.366 (G=0), 7.579 (0.02), -3.8e15 (0.05), -2.122 (0.1), -0.182 (0.3). The integral over the energy is 0.99984
@@ -1533,7 +1654,10 @@ a loss and integrate to one. Same numbers from a numpy inversion, for the honeyc
 
 `topologytk/green.py:409`, round 3.
 
-Open.
+Repair (done): the operator is refused, and the message names `h.get_berry_curvature_path(mode='Green')` and
+`h.get_chern(mode='Green')`
+
+Test: none, the refusal was there and only the message and the texts changed
 
 Now: Spinless Haldane model, t2=0.1, sublattice mass 0.2, uniform term i*gamma, k=(0.28,0.30), weight of the
 lower band in h.get_bands(operator='berry'): 2.504 (gamma=0), 1.652 (-0.05), 1.222 (-0.1), 0.557 (-0.3), 5.039
@@ -1548,7 +1672,12 @@ fixed broadening delta=0.1 of the operator, a known and separate point.
 
 `chitk/channelchi.py:407`, round 3.
 
-Open.
+Repair (done): the dressed response is refused when the occupations of the loop are not the ones of the sum
+over the points. An insulator is served. The refusal holds for a supercell of the state too
+
+Before and after: the magnon at q=0 of the antiferromagnetic insulators is the same after 'triangle' and 'ed'
+
+Test: tests/magnon/test_metal.py::test_a_metal_filled_with_simplex_weights_has_no_dressed_response
 
 Now: Triangular lattice, U=6, filling=0.4, Zeeman [0,0,0.05], integration='triangle', get_spinchi_full(q=0,
 w=0), chi_xx: nk=12 -0.910, nk=24 -4.075, nk=48 -4.858 at T=1e-7; nk=12 -1.255, nk=24 -2.365, nk=48 -3.199 at
@@ -1567,7 +1696,12 @@ nk=48); at T=0.05 it does, 3 percent at nk=48.
 
 `topologytk/nestedwilson.py:122`, round 3.
 
-Open.
+Repair (done): the sectors are the two sides of the mean position of the orbitals, and the result is a
+position from the origin. The sites have to be written in one compact cell, which the guide says
+
+Before and after: 0.5 in both phases -> 0.75 and 0.25
+
+Test: tests/topology/test_nested_wilson_loop.py::test_atomic_gauge_gives_the_position_of_the_strong_bond
 
 Now: square_2OTI(delta), the snippet of the guide, with gauge='atomic'. For delta=0.3 sector='-' gives 0.5 and
 sector='+' raises 'holds between 0 and 0 Wannier bands'. For delta=-0.3 sector='+' gives 0.5 and sector='-'
@@ -1809,7 +1943,9 @@ Test: tests/transport/test_multiterminal_landauer.py::test_the_density_of_a_perf
 
 `embedding.py:322`, round 2.
 
-Open.
+Repair (done): the list is accepted, by the shared `supercell_sizes`
+
+Test: none, it was a crash
 
 Now: Embedding(h).get_gf(nsuper=[3,2]) with h of the honeycomb lattice and tij=[1.,0.3,0.2,0.1]: TypeError
 unsupported operand type(s) for ** or pow(): 'list' and 'int'.
@@ -2123,7 +2259,9 @@ Test: tests/operators/test_operator_berry_sparse.py::test_berry_spectral_functio
 
 `rotate_spin.py`, round 3.
 
-Open.
+Repair (done): the two rotations of the spins return sparse matrices for a sparse Hamiltonian
+
+Test: none, it was a crash
 
 Now: Honeycomb lattice with add_haldane(0.1) and add_exchange([0.2,0.1,0.3]), after h.turn_sparse() and
 h.generate_spin_spiral(vector=[1,0,0],qspiral=[0.3,0,0]): h.is_sparse is True and h.intra is a numpy ndarray.
@@ -2139,7 +2277,9 @@ second h.turn_sparse() after the spiral also gives the right number.
 
 `htk/kchain.py:220`, round 3.
 
-Open.
+Repair (done): the chain of decoupled cells has a zero hopping
+
+Test: none, it was a crash
 
 Now: h=geometry.chain().get_hamiltonian(has_spin=False,tij=[0.]); h.add_onsite(0.2);
 h.get_gf(energy=0.3,delta=0.1) raises ValueError: blocks must be 2-D, and some must be sparse. The same for
@@ -2153,7 +2293,10 @@ square lattice with zero hopping gives 5-5i and 1.5915 in the same three calls.
 
 `topology.py:212`, round 3.
 
-Open.
+Repair (done): a non-Hermitian Hamiltonian is refused
+
+Test:
+tests/nonhermitian/test_hermitian_only_quantities.py::test_the_winding_of_a_nonreciprocal_chain_is_refused
 
 Now: SSH chain with intracell hoppings tl (one way) and tr (the other way) and intercell hopping 1.2. tl=1.6,
 tr=0.6: W=0. The mirror image, tl=0.6, tr=1.6: W=-1. tl=0.4, tr=2.0: W=-1, and its mirror image 0. With
@@ -2170,7 +2313,11 @@ it is always the opposite of the upper one.
 
 `nonhermitiantk/bandstructure.py:69`, round 3.
 
-Open.
+Repair (done): a sparse matrix is made dense before the diagonalization, as for a Hermitian one
+
+Before and after: DOS of a supercell of four cells: 4 times the one of the cell
+
+Test: none, it was a crash
 
 Now: g.get_hamiltonian(non_hermitian=True).get_supercell(2).get_bands(): ValueError 'Sparse arrays/matrices
 are not supported by this function', from scipy. The same for get_dos and get_ldos, for the chain and the
@@ -2185,7 +2332,10 @@ is 4 times the one of the cell on the matching mesh, 1.37697 = 4*0.344243.
 
 `scftk/densitydensity.py:1460`, round 3.
 
-Open.
+Repair (done): an interaction per site is refused when the Hamiltonian has more orbitals than the geometry has
+sites. Without any interaction the loop runs
+
+Test: tests/scf/test_silently_ignored_inputs.py::test_interaction_with_more_orbitals_than_sites_is_refused
 
 Now: Two-orbital Chern model on the square lattice (2x2 matrices on one site), V1=1, half filling, nk=10:
 total energy -0.6082 per cell. The interaction is a 1x1 matrix, and the mean field between first neighbors is
@@ -2199,7 +2349,11 @@ the two orbitals given as two sites at one position (0.493152054).
 
 `chitk/magneticresponse.py:73`, round 3.
 
-Open.
+Repair (done): the number of momenta is counted from the dimension of the matrix
+
+Before and after: two orbitals: 0.001097 -> 0.004389
+
+Test: tests/chi/test_rkky_generator.py::test_the_coupling_with_several_orbitals_per_site
 
 Now: Two-orbital Chern model with one site per cell and 2x2 matrices, rkky(mode='LR',R=[1,0,0],T=0.1,nk=16),
 (ii,jj)=(0,0),(0,1),(1,0),(1,1): 0.001097, -0.003623, -0.003623, 0.003718
@@ -2212,7 +2366,11 @@ bands written by hand, and also the value of pyqula for the same H(k) with the t
 
 `chitk/pmrkky.py:49`, round 3.
 
-Open.
+Repair (done): the field acts on one orbital, given by `ii` and `jj`
+
+Before and after: decoupled orbitals: -0.16348 -> -0.08174 for the same orbital, and 0 between the two
+
+Test: tests/chi/test_rkky_generator.py::test_total_energy_map_of_decoupled_orbitals
 
 Now: Chain with onsite 0.4 and two equal decoupled orbitals per site, rkky_map(n=1,mode='pm',fsuper=9,nk=8): J
 = -0.16348 to the first neighbor for each of the two rows (same orbital and other orbital), and +0.46737
@@ -2225,7 +2383,11 @@ for the two orbitals that are not coupled. mode='LR' gives 0 for those two.
 
 `sculpt.py:196`, round 3.
 
-Open.
+Repair (done): the neighbors are counted by position
+
+Before and after: honeycomb flake with 1, 2 and 3 orbitals: 27, 31, 31 atoms -> 27, 27, 27
+
+Test: tests/geometry/test_neighbor_shells.py::test_the_atoms_of_a_flake_do_not_depend_on_its_orbitals
 
 Now: islands.get_geometry(geo=honeycomb with two orbitals per atom,n=2.3,nedges=5): 62 sites, 31 atoms. On the
 square lattice n=2.5, nedges=5 gives 48 atoms.
@@ -2237,7 +2399,11 @@ with one neighbor atom has to be removed; its neighbor counts here as two bonds.
 
 `potentials.py:298`, round 3.
 
-Open.
+Repair (done): one term per position
+
+Before and after: two orbitals: 2.0 -> 1.0
+
+Test: tests/geometry/test_neighbor_shells.py::test_the_atoms_of_a_flake_do_not_depend_on_its_orbitals
 
 Now: 3x3 square flake with two orbitals per site: edge_potential(g)(r) = 2.0 on the edge atoms
 
@@ -2247,7 +2413,11 @@ Right: 1.0, the value for the same flake with one orbital per site
 
 `scftk/densitydensity.py:1512`, round 3.
 
-Open.
+Repair (done): `U` becomes an array before it is tested
+
+Before and after: array, list, tuple and function give the same moments
+
+Test: none, it was a crash
 
 Now: get_mean_field_hamiltonian(U=[2.,5.]) and U=np.array([2.,5.]) on the bichain (and np.array([2.,2.]) on
 the honeycomb lattice) raise TypeError('the interaction must be a number or a callable of the position'). The
@@ -2261,7 +2431,9 @@ one value per site'. The same interaction given as a callable of the position wo
 
 `neighbor.py:291`, round 3.
 
-Open.
+Repair (done): the sites are folded into the cell and the supercell grows until it holds the shell
+
+Test: tests/geometry/test_neighbor_shells.py, two tests
 
 Now: Square lattice in the one-site cell a1=(1,0), a2=(n,1), from get_supercell([[1,0,0],[n,1,0],[0,0,1]]):
 for n=8 and n=10 neighbor_distances(n=3) gives 1, 2, 3, and the spinless mean field with V2=1, filling 0.3,
@@ -2274,7 +2446,9 @@ is -0.552556. V1=1 gives -0.596878 in every cell, so only the further shells are
 
 `scftk/densitydensity_jax.py:1209`, round 3.
 
-Open.
+Repair (done): the guess is drawn from `np.random`
+
+Test: tests/scf/test_densitydensity_jax.py::test_the_seed_of_numpy_fixes_the_charge_order
 
 Now: Spinless honeycomb, V1=3, filling 0.5, nk=6, use_jax=True, np.random.seed(3) before each of four calls:
 site densities [0.92848 0.07152], [0.07152 0.92848], [0.92848 0.07152], [0.92848 0.07152].
@@ -2306,7 +2480,9 @@ Test: none, text only
 
 `documentation/guide/transport.md:570`, round 3.
 
-Open.
+Repair (done): text only: the guide and the docstring explain the sign of the voltage in the two methods
+
+Test: none, text only
 
 Now: Junction with set_coupling(0.1): left lead a chain with onsite 1.9 (band from -0.1 to 3.9) and
 add_swave(0.02), right lead a chain with onsite 0. Default didv at energy +0.3 and -0.3: 0.0468 and 5e-5 with

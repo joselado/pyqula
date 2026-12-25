@@ -1008,7 +1008,9 @@ since no simplex is partly occupied.
   `get_spinchi_full`, `get_densitychi_RPA`, the local response, `get_iets_ldos` and
   `get_qdos_iets`, when the recorded interaction dresses the response. The supercell of a
   triangle state is refused too.
-- Served as before: the bare response (`RPA=False`), a normal state from any loop, a Nambu
+- Served as before: the bare response (`RPA=False`), a normal state from any loop (since
+  25 December 2026 a normal metal from a loop of `"triangle"` or `"qtci"` is refused, see "The
+  normal state" at the end), a Nambu
   Hamiltonian without a condensate (the attractive chain at $T=0.8$ from a loop of
   `"triangle"`), a gap set by hand (see "A gap set by hand" below for the one order that is
   not), and a Hamiltonian from no loop or from a file saved before the record existed (None).
@@ -1114,9 +1116,13 @@ loop, measured with the density matrix of the integration of that loop.
   and -0.104 too. There the triangle state is the better mean field and the grid response
   is the weak part, with any loop.
 
-So a normal state is not refused, in line with its k-mesh, which is not inherited either.
-The docstring of `loop_kwargs` says that the equality with the derivative of the loop needs
-a loop of `"ed"` read on its own nk.
+On 14 December a normal state was therefore not refused, in line with its k-mesh, which was
+not inherited either. This changed on 25 December 2026 (`bug_audit_18.md`, `scfroutes-1`). At a
+low temperature the mismatch is not small: the static transverse response of a triangular
+ferromagnet is wrong by up to a factor 4, and its magnon at q=0 is at 0.04 and not at zero.
+A normal state takes the mesh of its loop now, and a metal whose loop used `"triangle"` or
+`"qtci"` is refused by `channelchi.require_mesh_occupations`. An insulator has the same
+occupations in both sums, and it is served.
 
 One thing in this measurement is not about the integration and is left open. The rotation of
 the spin of a magnet is a zero mode of the kernel in the same way as the phase of a

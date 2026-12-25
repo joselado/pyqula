@@ -74,8 +74,8 @@ already reached once.
   lists the numbers that change and the calls that raise. Open: its "What stays open", entry 36 of `open_items.md`.
 - [`bug_audit_18.md`](bug_audit_18.md): 25 December 2026, three rounds of search and repair, the third one by kinds of
   input (Nambu, sparse, supercells, units of energy, orbitals per site, non-Hermitian) and by the snippets of the
-  guide and the examples. 158 findings, none refuted. "What users will see" lists the numbers that change and the calls that
-  raise. Open: its "What stays open", entry 37 of `open_items.md`.
+  guide and the examples. 158 findings, none refuted, all closed the same day. "What users will see" lists the numbers that
+  change and the calls that raise. Open: its "What stays open", entry 37 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4
