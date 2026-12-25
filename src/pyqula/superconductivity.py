@@ -360,6 +360,10 @@ def pairing_block(deltas=[[0.,0],[0.,0.]],r1=[],r2=[],rcut=None):
   if batch is not None:
       blocks = np.array(batch(r1[ii],r2[jj]),
               dtype=np.complex128).reshape(len(ii),2,2)
+      # two orbitals at one position are two sites, and the onsite pairing of
+      # a mode joins a site with itself only, as add_swave does
+      same = np.sum((r1[ii]-r2[jj])**2,axis=1)<1e-4
+      blocks[same & (ii!=jj)] = 0.
   else:
       blocks = np.array([get_pmatrix(r1[i],r2[j]) for (i,j) in zip(ii,jj)],
               dtype=np.complex128).reshape(len(ii),2,2)

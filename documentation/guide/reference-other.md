@@ -741,7 +741,7 @@ Optional arguments:
   takes the one of the mean field that gave the state, and 10 without one
 
 Returns an array over the sites of the supercell. With Nambu an electron
-counts once, as in `h.get_vev()`, and `operator="spair"` gives the s-wave
+counts once, as in `h.get_vev()`, and `operator="spair"` gives the complex s-wave
 pairing on each site
 
 ### u.get_harmonics()

@@ -19,12 +19,19 @@ dm_mode = "accumulate" # default mode to compute density matrix
 # accumulate is the new mode, it may be worth checking
 # if it yields the same results as simultaneous
 
+def step_smearing(h):
+    """The energy smearing that stands for the step of T=0: delta_dm, in
+    units of the largest hopping of h when that is below one
+    (multicell.hopping_scale)"""
+    from .multicell import hopping_scale
+    return delta_dm*min(1.,hopping_scale(h) or 1.) # 1 for a zero h
+
 def default_smearing(h):
     """The energy smearing a density matrix of h is built with when the
     caller does not give one: the temperature of the self-consistent loop
     that produced h (stored as h.temperature next to h.nk), or, for any
-    other Hamiltonian, delta_dm in units of its largest hopping when that
-    is below one (multicell.hopping_scale). So the density matrix of a
+    other Hamiltonian, step_smearing, delta_dm in units of its largest
+    hopping when that is below one. So the density matrix of a
     Hamiltonian in a small unit of energy is the one of the same
     Hamiltonian in units of its hopping, where an absolute delta_dm would
     be a finite temperature.
@@ -39,8 +46,7 @@ def default_smearing(h):
     the electron as the loop did."""
     T = getattr(h,"temperature",0.) # absent on pickles that predate it
     if T is not None and T>0.: return T
-    from .multicell import hopping_scale
-    return delta_dm*min(1.,hopping_scale(h) or 1.) # 1 for a zero h
+    return step_smearing(h)
 
 def full_dm(h,T=None,dm_mode=dm_mode,delta=None,nk=None,default_nk=None,
         **kwargs):

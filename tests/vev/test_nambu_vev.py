@@ -131,7 +131,7 @@ def test_pairing_single_site_fock_space():
     """A single site eps*(n_up+n_dn) + D c_up^dag c_dn^dag + h.c., solved in
     its four-state Fock space, gives |<c_dn c_up>| = D/(2E) with
     E = sqrt(eps^2+D^2)"""
-    eps, d0 = 0.3, 0.4
+    eps, d0 = 0.3, 0.4*np.exp(0.7j)  # the amplitude keeps the phase of D
     g = geometry.chain()
     g.dimensionality = 0
     h = g.get_hamiltonian(has_spin=True)
@@ -139,7 +139,7 @@ def test_pairing_single_site_fock_space():
     h.add_swave(d0)
     hm = dense(h.intra)
     d = hm[0, 2]  # the pairing as the BdG matrix stores it
-    assert abs(abs(d) - d0) < 1e-12
+    assert abs(abs(d) - 0.4) < 1e-12
     # the four-state Fock space, with Jordan-Wigner fermions
     a = np.array([[0., 1.], [0., 0.]])  # annihilates the occupied state
     z = np.diag([1., -1.])  # string: +1 empty, -1 occupied
@@ -152,10 +152,10 @@ def test_pairing_single_site_fock_space():
     e, v = np.linalg.eigh(hf)
     gs = v[:, 0]
     corr = gs.conj() @ pair @ gs  # <c_up^dag c_dn^dag>
-    energy = np.sqrt(eps**2 + d0**2)
-    assert abs(abs(corr) - d0/(2*energy)) < 1e-12  # the closed form
+    energy = np.sqrt(eps**2 + abs(d0)**2)
+    assert abs(abs(corr) - abs(d0)/(2*energy)) < 1e-12  # the closed form
     out = h.get_vev("spair")
-    assert abs(out[0] - 2*corr.real) < 1e-8
-    assert abs(h.get_single_vev("spair") - 2*corr.real) < 1e-8
+    assert abs(out[0] - 2*corr) < 1e-8
+    assert abs(h.get_single_vev("spair") - 2*corr) < 1e-8
     # the occupation keeps its value too
     assert abs(np.sum(h.get_vev()) - (gs.conj() @ (nup + ndn) @ gs).real) < 1e-8

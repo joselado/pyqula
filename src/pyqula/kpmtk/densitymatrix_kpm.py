@@ -744,13 +744,12 @@ def get_fermi4filling_kpm(h, filling, nk=DEFAULT_NK, scale=None,
     polynomials of that energy resolution, in every expansion at its own
     scale.
 
-    For BdG/Nambu Hamiltonians (h.has_eh), mirrors spectrum.
-    get_fermi4filling's own workaround (an approximation, per that
-    function's comment): the Fermi energy is estimated from the
-    electron-only spectrum, obtained here by projecting out the Nambu
-    doubling via h.remove_nambu() before proceeding -- not by locating a
-    zero-energy quasiparticle level, since there generally isn't a well
-    defined "filling" of a superconductor's own BdG spectrum. That level
+    For BdG/Nambu Hamiltonians (h.has_eh), mirrors
+    spectrum.normal_fermi4filling, an approximation: the Fermi energy is
+    estimated from the electron-only spectrum, obtained here by projecting
+    out the Nambu doubling via h.remove_nambu() before proceeding -- not by
+    locating a zero-energy quasiparticle level, since there generally isn't a
+    well defined "filling" of a superconductor's own BdG spectrum. That level
     is not refined: the density matrix expands the Nambu Hamiltonian,
     not the shifted electron-only one, so a refinement would cost traces
     and hold no charge."""

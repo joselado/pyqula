@@ -127,8 +127,15 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
 
     The KPM route takes the Fermi level of the Chebyshev count
     (kpmtk.densitymatrix_kpm.get_fermi4filling_kpm) and keeps no filling.
-    A Nambu Hamiltonian gets the Fermi level of its normal state, always by
-    exact diagonalization, and keeps no filling either
+    With a pairing the filling is the one of the paired state: the level of
+    the normal state is shifted until the electrons of the occupied BdG
+    states hold it (spectrum.paired_fermi_energy), which takes several
+    diagonalizations of the mesh. Where the charge of a paired state without
+    a gap jumps on the mesh, the level fills the state at the jump in part,
+    at the smearing of the density matrix. With no pairing a Nambu
+    Hamiltonian gets the Fermi level of its normal state. Both are always
+    done by exact diagonalization, and keep the k-mesh of the count for
+    get_filling (h.filling_nk) but no filling
     """
     modes = ("ED","KPM")
     mode = keywords.canonical(mode,modes)
@@ -141,20 +148,24 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
     check_filling(fill)
     T_state = _state_temperature(h)
     if T is None: T = T_state
-    if h.has_eh: # the Fermi level of the normal state
+    if h.has_eh: # from the Fermi level of the normal state
         if mode=="KPM" or kpm_only:
             raise NotImplementedError("set_filling of a Nambu Hamiltonian is "
-                "only implemented by exact diagonalization of its normal "
-                "state; use mode='ED', without delta and scale")
+                "only implemented by exact diagonalization; use mode='ED', "
+                "without delta and scale")
         if T>0.: # the Fermi-Dirac level, which holds a fraction too
             h0 = h.copy()
             h0.remove_nambu()
             ef = h0.get_fermi4filling(fill,nk=nk,T=T,fractional=True)
         else: # on the level that holds a fraction, as a paired loop starts
-            from .spectrum import bdg_start
-            ef = bdg_start(h.get_fermi4filling(fill,nk=nk,T=T),h,fill,nk=nk)
+            from .spectrum import bdg_start, normal_fermi4filling
+            ef = normal_fermi4filling(h,fill,nk=nk,T=T)
+            ef = bdg_start(ef,h,fill,nk=nk)
+        from .spectrum import paired_fermi_energy
+        ef = paired_fermi_energy(h,fill,ef,nk=nk,T=T) # with the pairing
         h.filling = h.filling_nk = None
         h.add_onsite(-ef)
+        if T==T_state: h.filling_nk = nk # the mesh that holds the charge
         return
     if n>algebra.maxsize: # use the KPM method
         mode="KPM"
@@ -213,6 +224,7 @@ def set_individual_filling(h,filling=0.5,nk=30,T=None):
     of fillings that is not reached raises a ValueError"""
     check_filling(filling) # complain about a meaningless filling
     from scipy.optimize import fsolve
+    from .spectrum import normal_fermi4filling
     if T is None: T = _state_temperature(h)
     from .multicell import hopping_scale
     t = hopping_scale(h) or 1. # a zero Hamiltonian has no scale of its own
@@ -234,7 +246,7 @@ def set_individual_filling(h,filling=0.5,nk=30,T=None):
     def solve(widths):
         """The onsite energies, following the solution along the widths,
         and their error at the last one"""
-        mu = h0.get_fermi4filling(np.mean(filling),nk=nk,T=widths[0],
+        mu = normal_fermi4filling(h0,np.mean(filling),nk=nk,T=widths[0],
                 fractional=True)
         x = np.full(len(h.geometry.r),-mu)
         for w in widths:

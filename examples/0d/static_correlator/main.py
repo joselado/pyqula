@@ -23,7 +23,7 @@ for j in inds: # loop over sites
     Pij = h.get_operator("correlator",i=i,j=j) # correlator between i and j
     Pijs.append(Pij) # store this operator
 
-vevs = h.get_several_vev(Pijs) # compute several expectation values
+vevs = h.get_several_vev(Pijs).real # real, since the hoppings are real
 
 
 # these lines would be to compute charge-charge correlator

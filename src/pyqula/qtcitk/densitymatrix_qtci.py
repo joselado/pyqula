@@ -201,7 +201,7 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
     Bogoliubov-de Gennes Hamiltonian the triangle weights are the step of
     exact diagonalization (see dmtk/simplexdm.py), so the count is the one
     of exact diagonalization on the normal state of the same 2^R x 2^R
-    mesh, spectrum.get_fermi4filling; a mean field corrects it on the
+    mesh, spectrum.normal_fermi4filling; a mean field corrects it on the
     charge of the paired state (scftk.superscf.BdGFermiLevel).
     keep_mesh=True also keeps the simplices of the mesh, for the one
     density matrix of h shifted by this level that follows (the loop of
@@ -209,8 +209,8 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
     iteration; the eigenpairs are kept with or without it"""
     global _last_mesh
     if h.has_eh:
-        from ..spectrum import get_fermi4filling as get_fermi4filling_ed
-        return get_fermi4filling_ed(h,filling,nk=2**loop_exponent(h,nk),
+        from ..spectrum import normal_fermi4filling
+        return normal_fermi4filling(h,filling,nk=2**loop_exponent(h,nk),
                 T=0.) # the step
     check_hamiltonian(h,"the qtci Fermi level")
     from ..dmtk import simplexdm

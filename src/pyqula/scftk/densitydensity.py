@@ -606,7 +606,7 @@ def electron_dimension(h):
     """Number of ELECTRON states per unit cell.
 
     `filling` is always a fraction of the electron states -- for a Nambu
-    (BdG) Hamiltonian spectrum.get_fermi4filling removes the electron-hole
+    (BdG) Hamiltonian spectrum.normal_fermi4filling removes the electron-hole
     doubling before counting -- so the mu*N un-shift of a total energy has
     to use this, and not the Nambu-doubled h.intra.shape[0]."""
     n = h.intra.shape[0] # dimension of the Hamiltonian
@@ -1106,6 +1106,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         simplexdm.check_hamiltonian(h,"integration=\"triangle\"")
     h = h.get_multicell()
     h = h.get_dense()
+    from ..spectrum import normal_fermi4filling
     def search(h,filling):
         """Fermi level that holds `filling` in h, with the count of the
         integration in use. T, because the density matrix below is built
@@ -1131,7 +1132,8 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
                     keep_mesh=True)
         # a filling between two whole numbers of states is held as a
         # fractional charge (spectrum.get_fermi_energy_T); a Nambu h rounds
-        else: return h.get_fermi4filling(filling,nk=h.nk,T=T,fractional=True)
+        else: return normal_fermi4filling(h,filling,nk=h.nk,T=T,
+                fractional=True)
     # a Bogoliubov-de Gennes h at a filling: the Fermi level is found on
     # the charge of the paired state, as an offset from the one of the
     # normal state that the loop converges together with the mean field
@@ -1393,7 +1395,8 @@ def reject_spinless_U(h,U):
 def Vinteraction(h,V1=0.0,V2=0.0,V3=0.0,U=0.0,
         constraints=[],Vr=None,rcut=None,**kwargs):
     """Perform a mean-field calculation with density-density interactions
-    - U, local Hubbard interaction
+    - U, local Hubbard interaction, a number, a function of the position or
+      one value per site
     - V1, first neighbor interaction
     - V2, second neighbor interaction
     - Vr, a function Vr(r1,r2) of two positions, and rcut its range: every
@@ -1528,11 +1531,18 @@ class SCF():
 
 
 def obj2geometryarray(U,g):
-    """Convert an object to an array"""
+    """Convert an interaction to an array with one value per site of g. It
+    is a number, the same on every site, a callable of the position, or a
+    list or array with one value per site"""
     if algebra.isnumber(U):
         return np.array([U for ir in g.r]) # same for all
     elif callable(U):
         return np.array([U(ir) for ir in g.r]) # call for each
+    elif np.ndim(U)==1 and np.asarray(U).dtype.kind in "biufc":
+        if len(U)==len(g.r): return np.array(U)
+        raise ValueError("an interaction given as an array needs one value "
+                "per site, got "+str(len(U))+" values for "+str(len(g.r))
+                +" sites")
     else:
-        raise TypeError("the interaction must be a number or a callable of "
-                "the position")
+        raise TypeError("the interaction must be a number, a callable of "
+                "the position or an array with one value per site")

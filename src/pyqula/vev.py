@@ -1,7 +1,7 @@
 # compute vacuum expectation values
 
 import numpy as np
-from .operators import Operator, vev_operator
+from .operators import Operator, vev_operator, is_hermitian
 
 def get_dm_vev(H,A,**kwargs):
     """Compute a vacuum expectation value of two operators"""
@@ -53,9 +53,13 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
     A non-Hermitian h takes the biorthogonal states, as full_dm does
     (densitymatrix.biorthogonal_dm): conj(psi_nk) is then the left
     eigenvector <L_nk|, with <L_nk|R_nk> = 1, psi_nk the right one |R_nk>,
-    and the states are occupied by the real parts of their energies. The
-    real part of the sum is returned. It is not implemented for a Nambu
-    one."""
+    and the states are occupied by the real parts of their energies. It is
+    not implemented for a Nambu one.
+
+    The result is real for a Hermitian operator, whose real part of the sum
+    is returned, and complex for another one (operators.vev_values). An
+    operator without a matrix is applied to every orbital at one generic
+    kpoint to tell which of the two it is."""
     if T is not None and delta is not None and T!=delta:
         raise TypeError("kresolved_orbital_vev got both T="+str(T)+" and "
                 "delta="+str(delta)+", which are the same energy smearing "
@@ -80,7 +84,9 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
         if states is None:
             states = _mesh_states(h,nk,fermi,smearing,batch_size)
         states = ((ks,np.conjugate(vs),vs,ws) for (ks,vs,ws) in states)
-    out = np.zeros(h.intra.shape[0]) # one entry per orbital
+    n0 = h.intra.shape[0]
+    real = is_real_vev(op,n0,h.dimensionality)
+    out = np.zeros(n0,dtype=np.float64 if real else np.complex128) # per orbital
     for ks,ls,vs,ws in states: # batches of kpoints
         for (k,l,v,w) in zip(ks,ls,vs,ws):
             for n in range(len(w)):
@@ -88,8 +94,21 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
                 # many digits, so the empty states are simply skipped
                 if w[n]==0.: continue
                 u = op(v[:,n],k=k) # the operator, at this kpoint
-                out += w[n]*(l[:,n]*u).real
+                lu = l[:,n]*u
+                out += w[n]*(lu.real if real else lu)
     return out
+
+
+def is_real_vev(op,n,dim):
+    """Whether the expectation values of op are real: its matrix, or the one
+    of its action on the n orbitals at a kpoint of no symmetry, is Hermitian.
+    An operator that depends on the state or on its energy (the IPR, the Berry
+    curvature) has no such matrix and gives a real quantity"""
+    if op.matrix is not None: return is_hermitian(op.matrix)
+    if not op.linear or op.energy_dependent: return True
+    k = np.array([0.137,0.291,0.213])*(np.arange(3)<dim)
+    return is_hermitian(np.array([op.m(e,k=k)
+            for e in np.identity(n,dtype=np.complex128)]))
 
 
 def _biorthogonal_states(h,nk,fermi,smearing):

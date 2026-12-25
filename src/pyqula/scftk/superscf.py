@@ -550,7 +550,7 @@ class BdGFermiLevel:
     filling, found on the charge of the paired state itself.
 
     The Fermi level that holds `filling` in the normal state (the
-    electron-only Hamiltonian, spectrum.get_fermi4filling) does not hold it
+    electron-only Hamiltonian, spectrum.normal_fermi4filling) does not hold it
     in the paired state: for U=-2 at filling 0.3 on the square lattice the
     paired state holds 0.606 electrons per cell instead of 0.600. So the
     chemical potential is written as mu = mu_n + x, with mu_n the Fermi

@@ -14,6 +14,7 @@ import numpy as np
 
 from .. import filewrite
 from .. import keywords
+from ..operators import is_hermitian
 from ..dostk.eigtodos import calculate_dos
 from .basis import pad3
 from .matrix import (eigenstates, eigenvalues, nearest_eigenstates,
@@ -163,7 +164,8 @@ def dos(u,energies=np.linspace(-4.0,4.0,400),delta=None,nk=10,write=None):
 
 def site_sum(u,kS,weight,operator=None,frozen=False,num_bands=None,e=0.):
     """sum_s weight(e_s) |Phi_s(a)|^2 on every orbital a of the supercell,
-    or with Re[conj(Phi_s(a)) (O Phi_s)(a)] for an operator matrix O, over
+    or with conj(Phi_s(a)) (O Phi_s)(a) for an operator matrix O, of which
+    the real part is taken when O is Hermitian (operators.vev_values), over
     the eigenstates at kS whose weight is not zero, a chunk of states at a
     time. Returns it and the eigenvalues at kS, and with frozen=True also
     the frozen states (Ef,Uf,validf) of the same basis states. With
@@ -177,11 +179,14 @@ def site_sum(u,kS,weight,operator=None,frozen=False,num_bands=None,e=0.):
     # copy of the kept columns replaces them instead of living beside them
     keep = w!=0.
     w,vs = w[keep],vs[:,keep]
-    out = np.zeros(u.basis.N*u.basis.norb) # every orbital of the supercell
+    real = is_hermitian(operator)
+    out = np.zeros(u.basis.N*u.basis.norb, # every orbital of the supercell
+            dtype=np.float64 if real else np.complex128)
     for sl in state_chunks(u.basis,len(w)):
         Phi = real_space_states(u.basis,kS,vs[:,sl],U,valid)
         if operator is None: w2 = np.abs(Phi)**2
-        else: w2 = np.real(np.conjugate(Phi)*np.asarray(operator@Phi))
+        else: w2 = np.conjugate(Phi)*np.asarray(operator@Phi)
+        if real: w2 = np.real(w2)
         out += w2@w[sl]
     if frozen: return out,es,tuple(fz)
     return out,es
@@ -236,7 +241,7 @@ def vev(u,operator=None,nk=None):
     from scipy.special import expit
     from ..densitymatrix import default_smearing, nonzero_smearing
     from ..temperaturetk.occupations import readout_nk
-    from ..operators import vev_operator
+    from ..operators import vev_operator, vev_values
     from .meanfield import (empty_ratio, require_kept_above,
             require_frozen_below, periodic_part, frozen_levels)
     if u.emax is not None and u.emax<=0.:
@@ -280,7 +285,7 @@ def vev(u,operator=None,nk=None):
     require_frozen_below(efk,delta,u.emin,what)
     d = d/len(ks)
     if nfrozen>0: d = d + frozen_site_sum(u,ks,frozen,op)
-    return site_profile(u,d).real
+    return vev_values(op,site_profile(u,d))
 
 
 def site_profile(u,d):
@@ -292,10 +297,11 @@ def site_profile(u,d):
 
 def frozen_site_sum(u,ks,frozen,operator=None):
     """The part of the frozen states in site_sum averaged over the mesh
-    ks, on every orbital a: Re sum_b O[a,b] dmf[(0,0,0)][a,b] with dmf the
+    ks, on every orbital a: sum_b O[a,b] dmf[(0,0,0)][a,b] with dmf the
     frozen density matrix (meanfield.frozen_entries), elementwise because
-    dm is the transpose of rho, or Re dmf[(0,0,0)][a,a] without an
-    operator. frozen holds the frozen vectors Uf of every kpoint"""
+    dm is the transpose of rho, or dmf[(0,0,0)][a,a] without an
+    operator, and of it the real part for a Hermitian O, as in site_sum.
+    frozen holds the frozen vectors Uf of every kpoint"""
     from scipy.sparse import coo_matrix
     from .meanfield import frozen_entries
     n = u.hs.intra.shape[0]
@@ -305,7 +311,9 @@ def frozen_site_sum(u,ks,frozen,operator=None):
         m = coo_matrix(operator)
         r,c,o = m.row,m.col,m.data
     v = frozen_entries(u.basis,ks,frozen,{(0,0,0): (r,c)})[(0,0,0)]
-    return np.bincount(r,weights=np.real(o*v),minlength=n)
+    out = np.bincount(r,weights=np.real(o*v),minlength=n)
+    if is_hermitian(operator): return out
+    return out + 1j*np.bincount(r,weights=np.imag(o*v),minlength=n)
 
 
 def harmonics(u,values):

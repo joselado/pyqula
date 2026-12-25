@@ -147,6 +147,8 @@ For a Nambu Hamiltonian the spectrum is particle-hole symmetric, so half of
 it is always below zero. There the filling is computed from the electron
 part of the occupied states, so that with zero pairing it is the filling of
 the normal state.
+`h.set_filling()` holds this filling also with a pairing. A paired state
+without a gap can have a level at zero energy, and this level is filled in part.
 
 Optional arguments:
 
@@ -256,7 +258,7 @@ Optional arguments:
 Ground-state expectation values of operators, summed over the occupied
 states.
 
-- `h.get_vev(operator=...)` returns one real number per site, the
+- `h.get_vev(operator=...)` returns one number per site, the
   expectation value of `operator` on each site, for example `"sz"` for a
   magnetization map. Without `operator` it returns the occupation of each
   site
@@ -264,6 +266,9 @@ states.
   the whole system
 - `h.get_several_vev([A,B,...])` returns $\langle A\rangle$,
   $\langle B\rangle$, ... with a single diagonalization
+
+The numbers are real for a Hermitian operator, like `"sz"`. They are complex
+for an operator that is not Hermitian, like the pairing `"spair"`.
 
 An operator that depends on $\mathbf k$, like `"unfold"`, is applied inside
 the sum over the Brillouin zone, so `h.get_vev(operator="unfold")` gives the
@@ -282,7 +287,10 @@ For a Nambu Hamiltonian a normal observable is counted once, so with zero
 pairing the result is the one of the normal Hamiltonian. A pairing operator
 like `"spair"` gives the anomalous expectation value, the local s-wave
 pairing amplitude, per site with
-`h.get_vev("spair")` and summed with `h.get_single_vev("spair")`.
+`h.get_vev("spair")` and summed with `h.get_single_vev("spair")`. This
+amplitude is complex, with the phase of the superconducting order. Only its
+modulus and the phase differences between sites have a physical meaning, so
+use `np.abs(h.get_vev("spair"))` for a map of the pairing.
 
 Optional arguments:
 

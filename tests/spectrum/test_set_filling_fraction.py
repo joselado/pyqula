@@ -85,3 +85,44 @@ def test_the_filling_is_the_one_at_the_temperature_given(nambu):
     es = np.linalg.eigvalsh([h.get_hk_gen()(k)
         for k in h.geometry.get_kmesh(nk=10)])
     assert abs(np.mean(1./(1. + np.exp(es/0.5))) - 0.33) < 1e-9
+
+
+def test_a_paired_state_holds_the_filling():
+    """The charge of a superconductor is the one of the BCS formula,
+    n = <1-xi/sqrt(xi^2+Delta^2)>/2, and not the one of its normal state.
+    On the Lieb lattice, with the flat band at the level of the normal
+    state, set_filling and get_fermi4filling give the chemical potential at
+    which the formula, with the bands written by hand, holds 0.4"""
+    nk, D, nu = 10, 0.5, 0.4
+    k = 2*np.pi*np.arange(nk)/nk
+    kx, ky = np.meshgrid(k, k)
+    w = np.sqrt(np.maximum(0., 4 + 2*np.cos(kx) + 2*np.cos(ky)))
+    h = geometry.lieb_lattice().get_hamiltonian()
+    h.add_swave(D)
+    mu = h.get_fermi4filling(nu, nk=nk)
+    xi = np.array([w, -w, 0*w]) - mu
+    assert abs(np.mean(1. - xi/np.sqrt(xi**2 + D**2))/2. - nu) < 1e-6
+    h.set_filling(nu, nk=nk)
+    assert abs(h.get_filling() - nu) < 1e-6  # on the mesh of set_filling
+
+
+def test_a_nodal_state_holds_the_filling():
+    """A d-wave state on a mesh with points on its nodes, where the charge
+    jumps with the chemical potential. At half filling the level is the
+    onsite energy, by particle-hole symmetry, and the state at the node is
+    filled by half. At 0.23 a jump holds the filling too. The level of T=0
+    does not depend on the temperature that a mean field left on h"""
+    nk = 12
+    h0 = geometry.square_lattice().get_hamiltonian()
+    h0.add_onsite(0.3)
+    h0.add_pairing(mode="dx2y2", delta=0.4)
+    for nu in [0.5, 0.23]:
+        h = h0.copy()
+        h.set_filling(nu, nk=nk)
+        assert abs(h.get_vev(nk=nk)[0]/2. - nu) < 1e-8
+        assert abs(h.get_filling() - nu) < 1e-8
+        mu = h0.get_fermi4filling(nu, nk=nk)
+        if nu == 0.5: assert abs(mu - 0.3) < 1e-10
+        h = h0.copy()
+        h.temperature = 0.2
+        assert abs(h.get_fermi4filling(nu, nk=nk) - mu) < 1e-10

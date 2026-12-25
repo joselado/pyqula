@@ -230,23 +230,28 @@ def site_ev(h,operator=None,nk=None,**kwargs):
   components of site i, so it is the sum over the components a of site i
   of sum_b A[a,b] dm[a,b], dm being the transpose of rho (see ev). That
   is O(nnz(A)) per operator, instead of one N x N product per site. None
-  stands for the identity, the occupation of each site. nk is the k-mesh,
-  with the default of ev"""
+  stands for the identity, the occupation of each site. A Hermitian matrix
+  gives a real array and another one, like a pairing amplitude, a complex
+  one (operators.vev_values). nk is the k-mesh, with the default of ev"""
   dm = densitymatrix.full_dm(h,nk=nk,default_nk=30,**kwargs)
   if not isinstance(operator,list): operator = [operator]
   out = []
   for A in operator:
     if A is None: rows = np.asarray(dm.diagonal()).ravel() # the identity
     else: rows = np.asarray(csr_matrix(A).multiply(dm).sum(axis=1)).ravel()
-    out.append(h.full2profile(rows).real) # sum the components of each site
+    out.append(operators.vev_values(A,h.full2profile(rows))) # sum each site
   return out
 
 
 
 def real_space_vev(h,operator=None,nk=1,nrep=3,name="REAL_SPACE_VEV.OUT",
         write=None,**kwargs):
-    """Compute the expectation value in real space"""
+    """Compute the expectation value in real space. It is real for a
+    Hermitian operator and complex for another one, like a pairing
+    amplitude. The file holds the profile on nrep cells, and the modulus of
+    a complex one, which does not depend on the phase of the condensate"""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    from .vev import is_real_vev
     if nk>1: # only Gamma point implemented
         raise NotImplementedError("the real-space expectation value is only "
                 "implemented at the Gamma point, so nk must be 1")
@@ -266,9 +271,11 @@ def real_space_vev(h,operator=None,nk=1,nrep=3,name="REAL_SPACE_VEV.OUT",
     # a purely imaginary one such as the valley operator or sy. The same
     # fix spectrum.ev carries a few lines above.
     rho = operator(np.transpose(dm),k=[0.,0.,0.]) # compute the projected DM
-    rho = np.diag(rho).real # extract the diagonal
+    rho = np.diag(rho) # extract the diagonal
+    if is_real_vev(operator,len(rho),h.dimensionality): rho = rho.real
     rho = h.full2profile(rho) # resum if necessary
-    if write: h.geometry.write_profile(rho,nrep=nrep,name=name)
+    if write: h.geometry.write_profile(
+            np.abs(rho) if np.iscomplexobj(rho) else rho,nrep=nrep,name=name)
     return rho
 
 
@@ -594,27 +601,100 @@ def get_fermi_energy_T(es,filling,T=0.,fractional=False):
             xtol=1e-10*T,rtol=4*np.finfo(float).eps)
 
 
-def get_fermi4filling(h,filling,nk=8,T=None,fractional=False):
-    """Return the fermi energy for a certain filling. T is the temperature
-    of the count; None (the default) is temperaturetk.defaults.FERMI_SEA_T,
-    T=0, the step. For a non-Hermitian
-    Hamiltonian it cuts the real parts of the complex eigenvalues, which
-    is how the states are occupied in densitymatrix.biorthogonal_dm.
-    fractional, see get_fermi_energy_T; a Nambu h always rounds, since the
-    charge of its paired state is held by scftk.superscf.BdGFermiLevel and
-    the fill of its shell (ShellFilling); its start is bdg_start"""
+def normal_fermi4filling(h,filling,nk=8,T=None,fractional=False):
+    """The Fermi energy of get_fermi4filling with the pairing of h left out:
+    a Nambu h is counted on its electrons alone, without the pairing, and
+    always rounds. The mean-field loops start from it, since
+    scftk.superscf.BdGFermiLevel holds the charge of the paired state and
+    ShellFilling the fill of its shell; its start is bdg_start"""
     T = fermi_sea_temperature(T)
-    if h.has_eh: # the normal state; a BdG mean field corrects it on the
-        # charge of the paired state, see scftk.superscf.BdGFermiLevel
+    if h.has_eh:
         h0 = h.copy()
         h0.remove_nambu()
-        return get_fermi4filling(h0,filling,nk=nk,T=T) # workaround
+        return normal_fermi4filling(h0,filling,nk=nk,T=T)
     elif h.non_hermitian: # the real parts, see biorthogonal_dm
         es = densitymatrix.nonhermitian_eigenvalues(h,nk=nk).real
         return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
     else:
         es = eigenvalues(h,nk=nk,notime=True)
         return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
+
+
+def get_fermi4filling(h,filling,nk=8,T=None,fractional=False):
+    """Return the fermi energy for a certain filling. T is the temperature
+    of the count; None (the default) is temperaturetk.defaults.FERMI_SEA_T,
+    T=0, the step. For a non-Hermitian
+    Hamiltonian it cuts the real parts of the complex eigenvalues, which
+    is how the states are occupied in densitymatrix.biorthogonal_dm.
+    fractional, see get_fermi_energy_T; a Nambu h without pairing always
+    rounds. With a pairing it is the level at which the paired state holds
+    the filling, see paired_fermi_energy"""
+    T = fermi_sea_temperature(T)
+    mu = normal_fermi4filling(h,filling,nk=nk,T=T,fractional=fractional)
+    if not h.has_eh: return mu
+    return paired_fermi_energy(h,filling,mu,nk=nk,T=T)
+
+
+def _is_paired(h):
+    """Whether a Nambu h has a pairing above the rounding of its hoppings"""
+    from .scftk.superscf import pairing_amplitude
+    from .multicell import hopping_scale
+    return pairing_amplitude(h)>1e-12*hopping_scale(h)
+
+
+def paired_fermi_energy(h,filling,mu,nk=8,T=0.,tol=1e-10):
+    """The chemical potential at which the paired state of a Nambu h, at its
+    fixed pairing, holds the filling (get_filling_spinful_nambu) on the
+    k-mesh nk and at the temperature T. The search starts at mu, the level
+    of the normal state, which is returned for an h without pairing and
+    where the paired state already holds the filling.
+
+    At T=0 the states are occupied as the density matrix of an h without a
+    temperature occupies them (densitymatrix.step_smearing), and
+    h.temperature does not enter. The charge is then continuous and never
+    decreases with the chemical potential, so the root is bracketed in steps
+    that start at the size of the pairing, and refined. In a gapless state
+    whose charge jumps on the mesh at this filling the level is within that
+    smearing of the state at the jump and fills it in part, by half for a
+    nodal state at half filling. A count with a step gives there one of the
+    two sides of the jump"""
+    from .scftk.superscf import pairing_amplitude
+    from .multicell import hopping_scale
+    if not _is_paired(h): return mu
+    require_hermitian(h,"the Fermi level of a paired state")
+    d = pairing_amplitude(h)
+    W = max(hopping_scale(h),d)
+    if filling in (0.,1.):
+        raise ValueError("a paired state has no Fermi level at filling "
+                +str(filling)+": the pairing mixes electrons and holes, so "
+                "it is empty or full only at an infinite one. Set the "
+                "filling before adding the pairing")
+    from scipy.optimize import brentq
+    h0 = h.get_dense()
+    done,widths = dict(),[] # each shift is diagonalized once
+    def excess(x): # charge at the chemical potential mu + x
+        if x in done: return done[x]
+        hx = h0.copy()
+        hx.add_onsite(-(mu+x))
+        # the smearing of the shifted h, the one its density matrix has
+        Tx = T if T is not None and T>0. else densitymatrix.step_smearing(hx)
+        widths.append(Tx)
+        f = get_filling_spinful_nambu(hx,nk=nk,T=Tx) - filling
+        done[x] = 0. if abs(f)<tol else f # held, the search ends here
+        return done[x]
+    f0 = excess(0.)
+    if f0==0.: return mu
+    a,b,step = 0.,-np.sign(f0)*d,d
+    while excess(b)*f0>0.: # a and b end on the two sides of the filling
+        step = 2*step
+        a,b = b,b-np.sign(f0)*step
+        if step>1e6*W:
+            raise ValueError("no Fermi level was found that gives the "
+                "filling "+str(filling)+" in the paired state")
+    # inside a jump the charge changes over a few T, as in get_fermi_energy_T
+    return mu + brentq(excess,a,b,xtol=1e-10*min(widths),rtol=4*np.finfo(float).eps,
+            maxiter=500)
+
 
 def bdg_start(mu,h,filling,nk=8,T=0.):
     """The start of the Fermi level of a Bogoliubov-de Gennes h at a
@@ -688,14 +768,21 @@ def get_filling_spinful_nambu(h,nk=None,T=None,**kwargs):
     energy BdG states put on the *electron* components,
     n = sum_{E_nk<0} <psi_nk|P_e|psi_nk> / N_k, normalized by the number
     of electron states per unit cell (2 per site, up and down), so that a
-    half filled system gives 0.5 like everywhere else in the library."""
+    half filled system gives 0.5 like everywhere else in the library.
+
+    At T=0 a paired state is counted with the smearing of its density
+    matrix (densitymatrix.step_smearing), as get_vev and set_filling do: a
+    level at zero energy, which a gapless state can have, is then filled in
+    part, and a gapped state does not see it"""
     from . import operators
     pe = operators.get_electron(h) # electron projector, sparse
     nk = readout_nk(h,nk,10) # the mesh of the loop, if any
     (es,ws) = h.get_eigenvectors(nk=nk,**kwargs) # eigenvalues and vectors
     ws = np.array(ws) # one state per row
     fac = h.intra.shape[0]/len(es) # one over the number of kpoints in hand
-    occ = _occupations(es,_filling_temperature(h,T)) # occupations
+    T = _filling_temperature(h,T)
+    if (T is None or T<=0.) and _is_paired(h): T = densitymatrix.step_smearing(h)
+    occ = _occupations(es,T) # occupations
     we = np.real(np.sum(np.conjugate(ws)*(pe@ws.T).T,axis=1)) # electron weights
     ne = np.sum(occ*we) # number of electrons per unit cell
     nstates = h.intra.shape[0]//2 # electron states per unit cell

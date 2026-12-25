@@ -421,14 +421,15 @@ def density_interaction(h,U=0.,V1=0.,V2=0.,V3=0.,Vr=None,rcut=None):
     # take it off the diagonal, and add it to U below
     vself = np.real(np.diag(v[(0,0,0)])).copy()
     np.fill_diagonal(v[(0,0,0)],0.)
+    from ..scftk.densitydensity import obj2geometryarray
+    U = obj2geometryarray(U,h.geometry) # one value per site
     if not h.has_spin: # spinless, nothing else to do
-        if U!=0.:
+        if np.any(U!=0.):
             raise ValueError("a Hubbard U has no meaning for a spinless "
                 "Hamiltonian (there is no second spin species to repel)")
         return {d: np.array(m,dtype=np.complex128) for d,m in v.items()}
     # spinful: every spin-orbital of site i couples to every one of site j
-    from ..scftk.densitydensity import obj2geometryarray
-    Ua = obj2geometryarray(U,h.geometry) + vself # Vr(r_i,r_i) is a U
+    Ua = U + vself # Vr(r_i,r_i) is a U
     # the same coupling between every spin of the two sites: the 2x2 block
     # of the pair (i,j) is m[i,j] times a block of ones, a Kronecker product
     out = {d: np.kron(np.asarray(m,dtype=np.complex128),np.ones((2,2)))

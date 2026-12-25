@@ -1407,6 +1407,7 @@ class Hamiltonian():
         # its electron pair, and the pairing with both of them
         if self.has_eh: vectors = np.repeat(vectors,2,axis=0)
         self.modify_hamiltonian_matrices(f) # modify the matrices
+        if self.is_sparse: self.turn_sparse() # align returns dense matrices
     def global_spin_rotation(self,**kwargs):
         """Rotate the spin of every site about the axis vector by angle, in
         units of pi, see rotate_spin.hamiltonian_spin_rotation"""
@@ -1493,6 +1494,10 @@ class Hamiltonian():
         electron-hole blocks, keeps its value: get_vev("spair") is the
         share of get_single_vev("spair") on each site. The electron-sector
         restriction this used to apply made every pairing operator zero.
+
+        A Hermitian operator gives a real array. One that is not, like
+        "spair", gives a complex one: the pairing amplitude has the phase of
+        the condensate, and its modulus does not depend on the gauge.
         """
         op = self.get_operator(operator) # get an operator
         op = operators.vev_operator(self,op) # counted once, see above
@@ -1688,16 +1693,20 @@ class Hamiltonian():
         A = operators.vev_operator(self,A) # counted once, see get_vev
         if A.matrix is None: # applied inside the sum over kpoints, see get_vev
             from .vev import kresolved_orbital_vev
-            return float(np.sum(kresolved_orbital_vev(self,A,**kwargs)))
-        return float(spectrum.ev(self,operator=A.get_matrix(),**kwargs).real[0])
+            return np.sum(kresolved_orbital_vev(self,A,**kwargs)).item()
+        m = A.get_matrix()
+        return operators.vev_values(m,spectrum.ev(self,operator=m,
+                **kwargs))[0].item()
     def get_several_vev(self,As,**kwargs):
         As = [self.get_operator(A) for A in As] # get an operator
         if all(A.matrix is not None for A in As): # all of them are matrices
             # contract them against one density matrix, built once, each
             # counted once on a Nambu Hamiltonian, see get_vev
             As = [operators.vev_operator(self,A) for A in As]
-            return spectrum.ev(self,operator=[A.get_matrix() for A in As],
-                    **kwargs).real
+            ms = [A.get_matrix() for A in As]
+            vs = spectrum.ev(self,operator=ms,**kwargs)
+            return np.array([operators.vev_values(m,v)
+                    for (m,v) in zip(ms,vs)])
         # get_single_vev drops the hole-hole block itself
         return np.array([self.get_single_vev(A,**kwargs) for A in As])
 

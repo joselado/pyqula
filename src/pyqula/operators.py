@@ -399,6 +399,25 @@ def vev_operator(h,op):
   return op - ph*op*ph # works for an operator without a matrix as well
 
 
+def is_hermitian(A):
+    """Whether the matrix A is Hermitian, to rounding. None, the identity,
+    is"""
+    if A is None: return True
+    A = csc_matrix(A)
+    d = abs(A-A.conj().T)
+    return d.nnz==0 or d.max()<=1e-10*abs(A).max()
+
+
+def vev_values(A,v):
+    """The values v of an expectation value of the matrix A: real for a
+    Hermitian A (None is the identity), complex for one that is not, like a
+    pairing amplitude, whose phase is the one of the condensate. It is
+    decided from A alone. The value on one site of a Hermitian A is real
+    too, the expectation value of the Hermitian part of P_i A"""
+    if is_hermitian(A): return np.real(v)
+    return np.asarray(v)
+
+
 def get_bulk(h,fac=0.8):
     """Return the bulk operator, the projector on the sites away from the
     edges (see _bulk_sites). A system with no such site, two layers or a

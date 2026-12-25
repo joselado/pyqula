@@ -170,15 +170,20 @@ def test_expectation_values_with_nambu_are_the_supercell():
 def test_expectation_values_with_frozen_bdg_states():
     """A paired unit cell at zero modulation, whose BdG states are those of
     the supercell, so the cut |E|<=emax is exact and the states below -emax
-    carry most of the occupation. With emax below the gap no state is kept"""
-    h = geometry.honeycomb_lattice().get_hamiltonian()
-    h.add_rashba(0.2)
-    h.add_exchange([0.1,0.2,0.3])
-    h.add_onsite(0.4)
-    h.add_swave(0.6)
-    hs = h.get_supercell([2,1])
+    carry most of the occupation. With emax below the gap no state is kept.
+    A global phase of the pairing is a gauge: the pairing amplitude turns
+    with it and the normal expectation values stay"""
+    def model(phase):
+        h = geometry.honeycomb_lattice().get_hamiltonian()
+        h.add_rashba(0.2)
+        h.add_exchange([0.1,0.2,0.3])
+        h.add_onsite(0.4)
+        h.add_swave(0.6*np.exp(1j*phase))
+        return h,h.get_supercell([2,1])
+    phase = 0.7
+    (h,hs),(h0,hs0) = model(phase),model(0.)
     for emax,kept in [(1.2,True),(0.05,False)]:
-        u = Ultracell(h,hs,emax=emax)
+        u,u0 = Ultracell(h,hs,emax=emax),Ultracell(h0,hs0,emax=emax)
         es = [eigh(u.get_hk_gen()(k),eigvals_only=True) if kept else []
                 for k in kmesh(2,nk=2)]
         assert (sum(len(e) for e in es)>0)==kept
@@ -187,3 +192,6 @@ def test_expectation_values_with_frozen_bdg_states():
             v2 = hs.get_vev(operator=op,nk=2)
             assert np.max(np.abs(v2))>1e-3
             assert np.max(np.abs(v1-v2))<1e-10
+            turn = np.exp(-1j*phase) if op=="spair" else 1.
+            v0 = u0.get_vev(operator=op,nk=2)
+            assert np.max(np.abs(v1-turn*v0))<1e-10

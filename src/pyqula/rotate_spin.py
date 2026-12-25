@@ -351,3 +351,4 @@ def generate_spin_spiral(self,vector=np.array([0.,0.,1.]),
         self.ty = tmprot(self.ty,[0.,1.,0.])
         self.txy = tmprot(self.txy,[1.,1.,0.])
         self.txmy = tmprot(self.txmy,[1.,-1.,0.])
+    if self.is_sparse: self.turn_sparse() # the rotated matrices are dense

@@ -120,3 +120,23 @@ def test_square_lattice_dispersions_away_from_half_filling(mode, f):
     for k in rng.uniform(size=(6, 3)):
         s = np.sqrt(_xi(g, mu, k)**2 + D**2*f(2*np.pi*k))
         assert np.allclose(_eig(h, k), np.sort([s, s, -s, -s]), atol=1e-12)
+
+
+def test_onsite_swave_pairs_each_orbital_of_an_atom_with_itself():
+    """Three decoupled orbitals at one position under the default mode of
+    add_pairing: each has its own E = sqrt(eps^2+Delta^2), as three sites
+    far apart have"""
+    eps, D = np.array([0.1, 0.4, 0.9]), 0.2
+    g = geometry.chain()
+    g.x, g.y, g.z = np.zeros(3), np.zeros(3), np.zeros(3)
+    g.xyz2r()
+    g.has_sublattice = False
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=False, tij=lambda r1, r2: 0.)
+    h.add_onsite(eps)
+    h.turn_spinful()
+    h.add_pairing(delta=D)
+    e = np.linalg.eigvalsh(np.array(h.get_dense().intra))
+    s = np.repeat(np.sqrt(eps**2 + D**2), 2)
+    assert np.allclose(np.sort(e), np.sort(np.concatenate([s, -s])),
+                       atol=1e-12)

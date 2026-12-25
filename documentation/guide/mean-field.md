@@ -137,7 +137,8 @@ $(\pi,\pi)$.
 
 The main keywords are:
 
-- `U`: the Hubbard interaction, a number or one value per site.
+- `U`: the Hubbard interaction, a number, a function of the position or one
+  value per site.
 - `filling`: the filling, kept fixed at every iteration (see the filling
   section of [Building a Hamiltonian](hamiltonian.md)).
 - `mf`: the initial guess. A name such as `"random"`, `"ferro"`,

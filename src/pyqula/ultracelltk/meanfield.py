@@ -552,7 +552,7 @@ class SparseBackend():
     def normal_fermi(self,h,filling):
         """The Fermi level of the normal state of a Nambu h at filling, the
         search(h,filling) of superscf.BdGFermiLevel, as
-        spectrum.get_fermi4filling of its electrons for "ed". The electrons
+        spectrum.normal_fermi4filling of its electrons for "ed". The electrons
         are solved in their own folded basis. With a cut it is that of the
         lattice-periodic part of the electrons, with the window centered at
         the Fermi level of that part, found from all its levels, and the

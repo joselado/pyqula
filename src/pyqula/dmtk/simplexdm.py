@@ -138,7 +138,7 @@
 # without a gap it is the staircase of exact diagonalization, and the
 # continuous charge of the triangles is lost. So the Fermi level of a BdG
 # Hamiltonian is counted as exact diagonalization counts it, on the normal
-# state (the electron block) of the same mesh (spectrum.get_fermi4filling
+# state (the electron block) of the mesh (spectrum.normal_fermi4filling
 # at T=0, since a vertex on a level is occupied by half, as a step and not
 # as a Fermi-Dirac weight), and not with the triangles: the triangle count of the normal state is a
 # different number, and the density matrix at that level held another
@@ -767,14 +767,14 @@ def get_fermi4filling(h,filling,nk=20,T=0.,keep_mesh=False):
     Hamiltonian the triangle density matrix is the step one of exact
     diagonalization on the same mesh (see the module comment), so the
     count is the one of exact diagonalization on the normal state,
-    spectrum.get_fermi4filling; a mean field corrects it on the charge of
+    spectrum.normal_fermi4filling; a mean field corrects it on the charge of
     the paired state (scftk.superscf.BdGFermiLevel). keep_mesh=True keeps
     the mesh for the get_dm that follows (see _last_search above)"""
     global _last_search
     _last_search = None # a search starts over
     if h.has_eh:
-        from ..spectrum import get_fermi4filling as get_fermi4filling_ed
-        return get_fermi4filling_ed(h,filling,nk=nk,T=0.) # the step
+        from ..spectrum import normal_fermi4filling
+        return normal_fermi4filling(h,filling,nk=nk,T=0.) # the step
     check_hamiltonian(h,"the simplex Fermi level")
     mesh = _Mesh(h,nk)
     # the mesh is kept only when the next get_dm can recognize h, which it
