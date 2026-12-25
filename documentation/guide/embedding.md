@@ -45,8 +45,8 @@ eb = embedding.Embedding(h,m=hv) # embed the defect in the infinite system
 
 `eb.get_ldos()` returns the positions `x`, `y` of the sites in a window of
 `nsuper` unit cells around the defect, and the LDOS `d` on each of them, at
-the energy `energy`. The positions are half-integers, from $-99.5$ to $99.5$
-here, and the defect is the site at $x=0.5$. In a metal, as this chain, you
+the energy `energy`. The positions are those of the crystal, from $-100$ to $99$
+here, and the defect is the site at $x=0$. In a metal, as this chain, you
 see Friedel oscillations: the LDOS oscillates with wavevector $2k_F$ around
 the defect. At $E=0$ we have $k_F=\pi/2$, so the LDOS alternates from one
 site to the next, between $0.38$ and $0.26$ next to the defect. In one
@@ -71,7 +71,7 @@ is. The call also writes `LDOS.OUT`; pass `write=False` to avoid it.
 ![Local density of states around a single onsite defect in an infinite chain, as a function of position and energy.](img/embedding_ldos-dark.png#only-dark)
 
 For the figure we compute the same LDOS at 105 energies, on the 40 sites
-around the defect. The defect is at $x=0.5$. Inside the band,
+around the defect. The defect is at $x=0$. Inside the band,
 between $-2$ and $2$, you see the Friedel oscillations as a checkerboard. At
 $E=0$ the Fermi momentum is $k_F=\pi/2$, so the period is two sites,
 $2k_F=\pi$, and at other energies the period follows $k_F$. Over these 40

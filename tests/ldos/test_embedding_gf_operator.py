@@ -74,3 +74,29 @@ def test_an_operator_without_a_matrix_is_refused():
     with pytest.raises(ValueError):
         eb.get_ldos(energy=E, delta=DELTA, nk=NK, nsuper=2,
                     operator=algebra.todense(h.intra), write=False)
+
+
+@pytest.mark.parametrize("g", [geometry.honeycomb_lattice(),
+                               geometry.lieb_lattice(), geometry.chain()])
+def test_the_map_around_a_defect_does_not_depend_on_the_window(g):
+    """The windows of 1, 2 and 3 cells show the same defect in the same
+    crystal, so the LDOS of a site that two of them have is the same, and
+    the site with the strong onsite energy, the darkest one, is where the
+    geometry has it"""
+    h = g.get_hamiltonian(has_spin=False)
+    i = len(g.r) - 1
+    hv = h.copy()
+    hv.add_onsite([50.*(j == i) for j in range(len(g.r))])
+    eb = embedding.Embedding(h, m=hv)
+    seen = {}
+    for nsuper in (1, 2, 3):
+        r, d = eb.get_ldos(energy=0.3, delta=0.2, nsuper=nsuper,
+                           return_rd=True, write=False)
+        assert np.linalg.norm(r[np.argmin(d)] - g.r[i]) < 1e-6
+        sites = {tuple(np.round(ri, 4) + 0.): di for ri, di in zip(r, d)}
+        common = [s for s in sites if s in seen]
+        assert len(common) == (0 if nsuper == 1 else (nsuper-1)
+                               **g.dimensionality*len(g.r))
+        for s in common:
+            assert abs(sites[s] - seen[s]) < 1e-3
+        seen = sites

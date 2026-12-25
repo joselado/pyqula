@@ -120,10 +120,19 @@ def embedded_hamiltonian(self,nsuper=1):
 
 def embedded_geometry(self,nsuper=1):
     """The geometry of the cell of get_ldos, the one of
-    embedded_hamiltonian"""
+    embedded_hamiltonian. The cell with the defect is where the geometry of
+    the defect has it, also in a supercell, whose sites get_supercell moves
+    so that they average to the origin"""
     gs = self.H.geometry
+    if self.selfenergy is not None: return gs.copy() # as embedded_hamiltonian
     if self.nsuper is not None: gs = gs.supercell(self.nsuper)
-    return gs.supercell(nsuper)
+    if np.all(np.array(nsuper)==1): return gs.copy()
+    from ..embedding import central_cell
+    go = gs.supercell(nsuper)
+    i = central_cell(self.H,nsuper)*len(gs.r) # first site of that cell
+    go.r = go.r + (gs.r[0] - go.r[i])
+    go.r2xyz() # update x,y,z
+    return go
 
 
 def operator_matrix(self,operator,nsuper=1):

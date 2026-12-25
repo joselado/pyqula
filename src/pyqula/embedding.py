@@ -319,6 +319,19 @@ def onsite_defective_central(h,m,nsuper):
 
 
 
+def central_cell(h,nsuper):
+    """The index of the cell of a supercell of nsuper cells of h that holds
+    the defect"""
+    if h.dimensionality not in (1,2):
+        raise NotImplementedError("the supercell onsite matrix is only "
+                "implemented for 1d and 2d Hamiltonians")
+    from .greentk.supercell import supercell_sizes
+    nx,ny = supercell_sizes(h,nsuper) # one number, or one per direction
+    ic = nx*ny//2
+    if h.dimensionality==2 and nx%2==0: ic = ic - nx//2 # even supercell
+    return ic
+
+
 def onsite_supercell_multicell(h,nsuper,mc=None):
     """Compute the onsite matrix of a supercell, with a defect mc"""
     if nsuper==1: hs = h.copy() # just make a copy
@@ -330,13 +343,7 @@ def onsite_supercell_multicell(h,nsuper,mc=None):
     nis = hs.intra.shape[0] # dimension of supercell
     if mc is None: return hs.intra
     ### setup the central (defective) cell
-    if h.dimensionality not in (1,2):
-        raise NotImplementedError("the supercell onsite matrix is only "
-                "implemented for 1d and 2d Hamiltonians")
-    from .greentk.supercell import supercell_sizes
-    nx,ny = supercell_sizes(h,nsuper) # one number, or one per direction
-    ic = nx*ny//2 # the central cell, the one of onsite_supercell_no_multicell
-    if h.dimensionality==2 and nx%2==0: ic = ic - nx//2 # even supercell
+    ic = central_cell(h,nsuper)
     ii = ic*ni # first index
     jj = (ic+1)*ni # last index
     hs.intra[ii:jj,ii:jj] = mc[:,:] # replace
@@ -428,17 +435,7 @@ def onsite_supercell_no_multicell(h,nsuper,mc=None):
                 out[k*dim:(k+1)*dim,k2*dim:(k2+1)*dim] = txmy
                 out[k2*dim:(k2+1)*dim,k*dim:(k+1)*dim] = dag(txmy)
     ### setup the central (defective) cell
-    if h.dimensionality==1:
-        ii=int(n//2) # central site
-    elif h.dimensionality==2:
-        if nsuper[0]%2==1: # odd supercell
-            ii=int(n//2)
-        else: # even supercell
-            ii=int(n//2) # central
-            ii = ii - int(nsuper[0]//2)
-    else:
-        raise NotImplementedError("the supercell onsite matrix is only "
-                "implemented for 1d and 2d Hamiltonians")
+    ii = central_cell(h,nsuper)
     out[ii*dim:(ii+1)*dim,ii*dim:(ii+1)*dim] = mc # central onsite
     return out
 

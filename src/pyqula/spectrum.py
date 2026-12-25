@@ -608,6 +608,8 @@ def normal_fermi4filling(h,filling,nk=8,T=None,fractional=False):
     scftk.superscf.BdGFermiLevel holds the charge of the paired state and
     ShellFilling the fill of its shell; its start is bdg_start"""
     T = fermi_sea_temperature(T)
+    from .embedding import Embedding
+    if isinstance(h,Embedding): return h.get_fermi4filling(filling) # refused
     if h.has_eh:
         h0 = h.copy()
         h0.remove_nambu()
