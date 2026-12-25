@@ -248,8 +248,8 @@ def ldos1d(h,e=0.0,delta=0.001,nrep=3,write=None):
   d = spatial_dos(h,d) # convert to spatial resolved DOS
   g = h.geometry  # store geometry
   x,y = g.x,g.y # get the coordinates
-  go = h.geometry.copy() # copy geometry
-  go = go.supercell(nrep) # create supercell
+  from .geometry import map_supercell
+  go = map_supercell(g,nrep) # the cells of g
   if write: write_ldos(go.x,go.y,d.tolist()*nrep) # write in file
   return d
 
@@ -554,9 +554,8 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
     g = h.geometry  # store geometry
     x,y,z,r = g.x,g.y,g.z,g.r # get the coordinates
     if nrep>1:
-        go = h.geometry.copy() # copy geometry
-        go = go.get_supercell(nrep) # create supercell
-        from .geometry import replicate_array
+        from .geometry import replicate_array,map_supercell
+        go = map_supercell(g,nrep) # the cells of g
         do = replicate_array(g,d,nrep=nrep) # replicate
 #        do = d.tolist()*(nrep**g.dimensionality) # replicate
         xo = go.x
@@ -763,8 +762,8 @@ def _write_multi_ldos(h,energies,outs,es2,ys,nrep,verbose=True):
   their list, DOSMAP.OUT and the DOS"""
   fs.rmdir("MULTILDOS") # remove folder
   fs.mkdir("MULTILDOS") # create folder
-  go = h.geometry.copy() # copy geometry
-  go = go.supercell(nrep) # create supercell
+  from .geometry import map_supercell
+  go = map_supercell(h.geometry,nrep) # the cells of h.geometry
   fo = open("MULTILDOS/MULTILDOS.TXT","w") # files with the names
   ie = 0
   for e in energies: # loop over energies

@@ -141,10 +141,12 @@ def average_hamiltonian_dvector(h,nk=None,
 def dvector_times_rij_map(h,nrep=4):
     """Compute the dvector times rij"""
     check_spinful_nambu(h) # the extraction assumes this Hilbert space
+    from ..geometry import positions_on_crystal
+    g = h.geometry
     h = h.supercell(nrep) # create a supercell (if needed)
     hi = h.get_hopping_dict()[(0,0,0)]
     dms = matrix2dvector(hi) # get the dvectors
-    rs = h.geometry.r[:,0:3] # get coordinates
+    rs = positions_on_crystal(g,h.geometry) # the sites of the cells of g
     ds = np.zeros(rs.shape,dtype=np.complex128) # array with the result
     for i in range(len(rs)):
         for j in range(len(rs)):
@@ -162,8 +164,8 @@ def dvector_non_unitarity_map(h,nrep=2,**kwargs):
        - nk has no effect, see dvector_non_unitarity
     See get_dvector_non_unitarity for the definition of q."""
     ds = dvector_non_unitarity(h,**kwargs) # dvectors
-    rs = h.geometry.supercell(nrep).r # supercell positions
-    from ..geometry import replicate_array
+    from ..geometry import replicate_array,map_supercell
+    rs = map_supercell(h.geometry,nrep).r # the sites of the cells of h
     ds = replicate_array(h.geometry,ds,nrep=nrep) # replicate
     m = np.array([rs[:,0],rs[:,1],rs[:,2],ds[:,0],ds[:,1],ds[:,2]]).T
     np.savetxt("NON_UNITARITY_MAP.OUT",m) # write in the file

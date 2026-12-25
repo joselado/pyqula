@@ -21,7 +21,8 @@ def write_xyz(gin,output_file = "crystal.xyz",units=0.529,nsuper=1):
 #  g = gin.copy()
   if g.dimensionality>0: # create supercell
     if nsuper>1:
-      g = g.supercell(nsuper)
+      from ..geometry import map_supercell
+      g = map_supercell(g,nsuper) # the cells of g
   x = g.x*units  # x posiions
   y = g.y*units  # y posiions
   z = g.z*units  # z posiions
@@ -75,7 +76,9 @@ def write_sublattice(g,output_file = "SUBLATTICE.OUT"):
 
 def write_positions(g,output_file = "POSITIONS.OUT",nrep=None):
   """Writes the geometry associatted with a hamiltonian in a file"""
-  if nrep is not None: g = g.get_supercell(nrep)
+  if nrep is not None: # the cells of g, as in the maps
+    from ..geometry import map_supercell
+    g = map_supercell(g,nrep)
   x = g.r[:,0]  # x positions
   y = g.r[:,1]  # y positions
   z = g.r[:,2]  # z positions

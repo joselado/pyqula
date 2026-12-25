@@ -19,12 +19,13 @@ def build(left=None,right=None,central=None,**kwargs):
         raise ValueError("a heterostructure needs both leads, pass them as "
                 "left and right")
     h1,h2 = left,right
-    if central is None: central = [] # list
-    # make the Hamiltonians compatible
+    central = [] if central is None else list(central)
+    # make the Hamiltonians compatible: a spin or an electron-hole component
+    # of any of them, the central ones included, is given to all
     from ..htk.mode import make_compatible
-    h1 = make_compatible(h1,h2)
+    for hi in [h2]+central: h1 = make_compatible(h1,hi)
     h2 = make_compatible(h2,h1)
-    central = [make_compatible(hi,h1) for hi in central]   
+    central = [make_compatible(hi,h1) for hi in central]
     ###############
     if h1.dimensionality==h2.dimensionality: # same dimensionality
         if h1.dimensionality in (1,2): # a chain of layers

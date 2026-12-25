@@ -530,13 +530,37 @@ def replicate_array(g,v,nrep=1):
        return np.array(v.tolist()*nout)
 
 
+def map_supercell(g,nrep=1):
+   """The sites on which a map of g is drawn: the cells of
+   g.get_supercell(nrep), with the middle one on g itself"""
+   go = g.get_supercell(nrep) # a new geometry
+   go.r = positions_on_crystal(g,go)
+   go.r2xyz() # update x,y,z
+   return go
+
+
+def positions_on_crystal(g,go):
+   """The positions of the supercell go of g, moved so that they are sites
+   of the crystal of g and the middle cell is g itself. get_supercell puts
+   the center of its sites at the origin, away from the sites of g when
+   these do not average to the origin, or when the number of cells is
+   even"""
+   A = np.array([g.a1,g.a2,g.a3])
+   if g.dimensionality==0 or np.allclose(A,[go.a1,go.a2,go.a3]):
+       return np.array(g.r) # a single cell, g itself
+   n = go.supercell_replica # the cell of g of every site
+   middle = (np.min(n,axis=0)+np.max(n,axis=0))//2
+   r0 = g.r[go.supercell_primal_index[0]] # the first site, in g
+   r0 = r0 + (n[0]-middle)@A
+   return go.r + r0 - go.r[0]
+
+
 def write_profile(g,d,name="PROFILE.OUT",nrep=3,normal_order=False):
   """Write a certain profile in a file"""
   if g.dimensionality == 0: nrep = 1
   if callable(d): d = np.array([d(ri) for ri in g.r]) # call
   else: d = np.array(d) # assume it is an array
-  go = g.copy() # copy geometry
-  go = go.supercell(nrep) # create supercell
+  go = map_supercell(g,nrep) # the cells of g
   d = replicate_array(g,d,nrep=nrep) # replicate
   if normal_order:
       m = np.array([go.x,go.y,go.z,d]).T

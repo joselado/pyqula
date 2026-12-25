@@ -222,4 +222,5 @@ def kchain_LR(h,**kwargs):
     longest one of h"""
     ts = chain_hoppings(h,backward=False,**kwargs)
     zero = ts[0]*0.
-    return [ts.get(n,zero) for n in range(detect_longest_hopping(h)+1)]
+    n = max(detect_longest_hopping(h),1) # a zero t1 when the cells are decoupled
+    return [ts.get(i,zero) for i in range(n+1)]

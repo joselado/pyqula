@@ -905,7 +905,8 @@ Optional arguments:
 - operator=None: operator the LDOS is projected on, a name, a matrix or an
   `Operator`
 - nrep=5: number of copies of the unit cell per direction in the returned
-  arrays, `nrep=1` gives one cell
+  arrays, `nrep=1` gives one cell. With `projection="TB"` the points are the
+  sites of the crystal, and the middle cell is `h.geometry`
 - mode="arpack": `"arpack"` (diagonalization on a k-mesh), `"green"`
   (Green's function) or `"KPM"` (Chebyshev expansion of each
   site, for large systems, see

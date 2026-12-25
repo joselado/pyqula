@@ -440,6 +440,11 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
     # check the hamiltonians
   #  h_right.check()
   #  h_left.check()
+    for h in [h_left]+list(list_h_central):
+      if (h.has_spin,h.has_eh)!=(h_right.has_spin,h_right.has_eh):
+        raise ValueError("the leads and the central Hamiltonians need the "
+          "same spin and electron-hole components; heterostructures.build "
+          "gives them to all")
     # convert to the classical way
     h_right = h_right.get_no_multicell() # new objects, stored as Hr, Hl
     h_left = h_left.get_no_multicell()

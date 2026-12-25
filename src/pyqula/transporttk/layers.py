@@ -81,13 +81,22 @@ def principal_layers(left,right,central=[],couplings={}):
               +", with n at least that number, and give the leads as "
               "supercells of the same size")
     left,right = lead_supercell(left,n),lead_supercell(right,n)
-    for (name,h) in (("left_coupling",left),("right_coupling",right)):
-        m = couplings.get(name)
-        if n>1 and m is not None and m.shape[1]!=h.intra.shape[0]:
-            raise ValueError(name+" has shape "+str(m.shape)+", and with "
-              "hoppings that reach "+str(n)+" cells it is a matrix from the "
-              "central region to a layer of "+str(n)+" cells of the lead, "
-              "of dimension "+str(h.intra.shape[0]))
+    # the central Hamiltonian that touches each lead, if there is any
+    ends = [h.intra.shape[0] for h in (central[0],central[-1])
+            ] if len(central)>0 else [None,None]
+    for (name,h,end) in (("left_coupling",left,ends[0]),
+                         ("right_coupling",right,ends[1])):
+        if couplings.get(name) is None: continue
+        shape,m = np.shape(couplings[name]),h.intra.shape[0]
+        if len(shape)!=2 or shape[1]!=m or end not in (None,shape[0]):
+            raise ValueError(name+" has shape "+str(shape)+", and here it "
+              "is a matrix of shape ("+("n" if end is None else str(end))
+              +", "+str(m)+"), from the "
+              +("other lead" if end is None else "central Hamiltonian next "
+              "to the lead")+" to "+("the unit cell" if n==1 else "a layer "
+              "of "+str(n)+" cells")+" of the lead, with the spin and "
+              "electron-hole components that any Hamiltonian of the "
+              "junction has")
     return left,right
 
 

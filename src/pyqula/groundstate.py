@@ -4,6 +4,7 @@ from scipy.sparse import csc_matrix
 
 from . import extract
 from .check import require_nambu
+from .geometry import positions_on_crystal
 
 def swave(h,name="SWAVE.OUT",nrep=3):
   """Write the swave pairing of a Hamiltonian"""
@@ -35,17 +36,19 @@ def anomalous_hopping(h,name="ANOMALOUS_HOPPING.OUT",nrep=3,
     weakest pairing written"""
     from. import superconductivity
     require_nambu(h,"writing the anomalous hopping")
+    g = h.geometry
     h = h.supercell(nrep)
+    r = positions_on_crystal(g,h.geometry) # the sites of the cells of g
     m = superconductivity.get_eh_sector_odd_even(h.intra,i=0,j=1)
     (ii,jj,ts) = extract.hopping_spinful(m,cutoff=cutoff)
     f = open(name,"w") # write file
     for (i,j,t) in zip(ii,jj,np.abs(ts)):
-    #  if skip(h.geometry.r[i],h.geometry.r[j]): continue
+    #  if skip(r[i],r[j]): continue
       if i==j: continue
-      f.write(str(h.geometry.r[i][0])+"  ")
-      f.write(str(h.geometry.r[i][1])+"  ")
-      f.write(str(h.geometry.r[j][0])+"  ")
-      f.write(str(h.geometry.r[j][1])+"  ")
+      f.write(str(r[i][0])+"  ")
+      f.write(str(r[i][1])+"  ")
+      f.write(str(r[j][0])+"  ")
+      f.write(str(r[j][1])+"  ")
       f.write(strength_string(t)+"\n")
     f.close()
 
@@ -79,7 +82,9 @@ def hopping(h,name="HOPPING.OUT",nrep=3,skip = lambda r1,r2: False,
       h = h.copy()
       h.remove_nambu()
   from .htk.supercell import uncut_supercell
+  g = h.geometry
   h = uncut_supercell(h,nrep)
+  r = positions_on_crystal(g,h.geometry) # the sites of the cells of g
   if h.has_spin: 
       if spin_imbalance:
           (ii,jj,ts) = extract.hopping_spinful_difference(h.intra,
@@ -96,13 +101,13 @@ def hopping(h,name="HOPPING.OUT",nrep=3,skip = lambda r1,r2: False,
     raise ValueError("unknown mode; writing the hopping accepts 'abs', 'real' "
             "and 'imag'")
   for (i,j,t) in zip(ii,jj,tso):
-    if skip(h.geometry.r[i],h.geometry.r[j]): continue
+    if skip(r[i],r[j]): continue
     if np.abs(t)<cutoff: continue
     if i==j: continue
-    f.write(str(h.geometry.r[i][0])+"  ")
-    f.write(str(h.geometry.r[i][1])+"  ")
-    f.write(str(h.geometry.r[j][0])+"  ")
-    f.write(str(h.geometry.r[j][1])+"  ")
+    f.write(str(r[i][0])+"  ")
+    f.write(str(r[i][1])+"  ")
+    f.write(str(r[j][0])+"  ")
+    f.write(str(r[j][1])+"  ")
     f.write(strength_string(t)+"\n")
   f.close()
 
