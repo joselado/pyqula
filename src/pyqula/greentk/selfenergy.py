@@ -83,7 +83,7 @@ def _triangle_green(h,energies,nk=100,delta=1e-2,gtype="bulk"):
 def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
                          mode="adaptive", # algorithm for integration
                          gtype="bulk", # bulk or surface
-                         error=1e-3,numba=None):
+                         error=1e-3,numba=None,chain_error=None):
   """Bulk or surface Green's function of h and the selfenergy of its unit
   cell, the effect of the rest of the crystal on it.
 
@@ -92,7 +92,10 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
   the cell or between cells (htk.kchain.energy_scale), and the decimations
   at error*tc in the couplings, with tc the largest hopping between the
   cells of the chain (htk.kchain.chain_scale). So a Hamiltonian in units
-  of another energy gives the same numbers"""
+  of another energy gives the same numbers. chain_error is the one of the
+  decimations alone, None for error. A flat level at a distance y from the
+  complex energy feels what is left of the couplings divided by y, so close
+  to the real axis it has to be small against y (embeddingtk.embedded)"""
   if mode=="adaptative": mode = "adaptive"
   mode = keywords.canonical(mode,_selfenergy_modes) # any case
   if mode not in _selfenergy_modes:
@@ -104,7 +107,8 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       return g[0],selfenergy[0]
   from ..htk.kchain import (detect_longest_hopping,energy_scale,
           chain_scale)
-  tol_hop = error*chain_scale(h) # on the couplings of a decimation
+  if chain_error is None: chain_error = error
+  tol_hop = chain_error*chain_scale(h) # on the couplings of a decimation
   tol_g = error/energy_scale(h) # on an integral of the Green's function
   if detect_longest_hopping(h)==1:
       def gr(h):

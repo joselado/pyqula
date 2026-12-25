@@ -150,3 +150,19 @@ def test_the_mean_field_of_a_system_with_a_boundary_selfenergy():
             ).get_density_matrix()
     assert np.max(np.abs(s.mf[(0, 0, 0)])) > 0.1
     assert np.max(np.abs(dm - s.dm[(0, 0, 0)])) < 1e-5
+
+
+def test_an_embedded_cell_has_no_total_energy():
+    """The double counting alone would put the state without a moment below
+    the one with it, -U/4 = -1.25 against -0.80 for U=5, while in a ring of
+    202 sites the one with the moment is lower by 0.047. So the loop gives
+    the state and no energy"""
+    U = 5.
+    h = geometry.chain().get_hamiltonian()
+    m = np.array(h.intra) - U/2.*np.identity(2)
+    s = meanfield.hubbardscf(embedding.Embedding(h, m=m), U=U, fermi=0.,
+            mf={(0, 0, 0): np.diag([1., 4.])}, tol=1e-6, verbose=0)
+    assert np.max(np.abs(np.diag(s.dm[(0, 0, 0)]) - [0.8, 0.2])) < 1e-3
+    assert s.total_energy is None
+    with pytest.raises(NotImplementedError, match="total energy"):
+        s.hamiltonian.get_total_energy()

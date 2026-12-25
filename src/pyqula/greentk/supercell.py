@@ -49,7 +49,7 @@ def supercell_sizes(h,nsuper):
 
 
 def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
-                    mode="renormalization",error=1e-3):
+                    mode="renormalization",error=1e-3,chain_error=None):
     """Bulk Green's function of the supercell of nsuper unit cells, with
     the cells in the order of embedding.onsite_supercell (the order of
     h.get_supercell), computed as the nsuper=1 Green's function of the
@@ -58,7 +58,8 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
     nk is the k-mesh along the first lattice vector, in the zone of the
     unit cell (the first entry of an nk given one per direction). With
     mode "full" it is the k-sum on the nk-mesh of the unit cell (dyson.dyson).
-    error is relative to the unit of energy of h, as in bloch_selfenergy."""
+    error and chain_error are relative to the unit of energy of h, as in
+    bloch_selfenergy."""
     from ..htk.kchain import (detect_longest_hopping,check_dagger_pairs,
             energy_scale,chain_scale)
     from ..htk.supercell import uncut_supercell
@@ -80,8 +81,9 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
         from .selfenergy import bloch_selfenergy
         hs = uncut_supercell(h,[nx,ny] if h.dimensionality==2 else nx)
         return bloch_selfenergy(hs,energy=energy,delta=delta,nk=nk,
-                mode=mode,error=error)[0]
-    tol_hop = error*chain_scale(h) # the two tolerances of bloch_selfenergy
+                mode=mode,error=error,chain_error=chain_error)[0]
+    if chain_error is None: chain_error = error
+    tol_hop = chain_error*chain_scale(h) # the two tolerances of bloch_selfenergy
     tol_g = error/energy_scale(h)
     h = h.get_dense().get_multicell() # converted once, not once per k
     check_dagger_pairs(h) # chain_blocks takes the forward hoppings

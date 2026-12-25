@@ -169,6 +169,24 @@ def test_analytic_callable_selfenergy_gives_the_exact_density_matrix():
     assert np.max(np.abs(dm.T - exact)) < BOUND
 
 
+@pytest.mark.parametrize("n", [1, 2])
+def test_the_selfenergy_of_a_periodic_crystal_is_in_every_cell(n):
+    """A chain with -0.5i on every site, in cells of one and of two sites.
+    The Bloch Hamiltonian is one number, 0.4 + 2cos(k) - 0.5i, so the LDOS
+    is a k-average of its Green's function, and the occupation the same
+    average of the logarithm in _exact_rho"""
+    h = geometry.chain().get_supercell(n).get_hamiltonian(has_spin=False)
+    h.add_onsite(0.4)
+    eh = embed_hamiltonian(h, selfenergy=-0.5j*np.identity(n))
+    A = 0.4 + 2.*np.cos(2.*np.pi*np.arange(1000)/1000) - 0.5j
+    ldos = eh.get_ldos(energy=0.7, delta=DEFAULT, write=False)[1]
+    exact = -np.mean(1./(0.7 + 1j*DEFAULT - A)).imag/np.pi
+    assert np.max(np.abs(ldos - exact)) < 1e-6
+    dm = np.array(eh.get_density_matrix(delta=DEFAULT, emin=EMIN))
+    exact = -np.mean(np.log(-A) - np.log(EMIN - A)).imag/np.pi
+    assert np.max(np.abs(np.diag(dm) - exact)) < 1e-5
+
+
 # ---------------------------------------- the damping of the holes (Nambu)
 
 def _nambu_pair(pairing=0.):

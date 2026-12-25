@@ -742,8 +742,9 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy/non-jax below -- checked first so the NotImplemented-sentinel contract holds regardless of use_jax
     if use_jax:
-        from .densitydensity import require_hermitian
+        from .densitydensity import require_hermitian, refuse_embedding
         require_hermitian(h0,"use_jax=True")
+        refuse_embedding(h0,"use_jax=True")
         if integration != "ed":
             raise NotImplementedError("VJinteraction's use_jax=True only "
                     "supports integration=\"ed\" (dense exact "
@@ -2124,7 +2125,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     elif collinear: # the occupied levels of each spin
         etot = _collinear_band_energy(h)
     else:
-        etot = h.get_total_energy(nk=h.nk)
+        from .densitydensity import loop_band_energy
+        etot = loop_band_energy(h) # None for an embedded cell
     if bdg_fermi is not None:
         etot += bdg_fermi.shell.correction # see densitydensity.densitydensity
     if mu is None:
@@ -2145,15 +2147,16 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             from .densitydensity import electron_dimension
             etot += h.fermi*electron_dimension(h)*filling
     # the band energy before the double counting, read by spinon.py
-    scf.band_energy = np.real(etot)
+    scf.band_energy = etot if etot is None else np.real(etot)
     # the double counting of the mean field the loop used. Before, it was
     # that of the full decoupling of every channel, recomputed without the
     # constraints, which put the energy at 2 E_c - <H> when h0 keeps what a
     # constraint removes (0.43 off for no_magnetism in a Zeeman field of
     # 0.5 on a 6-site chain, 0.16 for no_SC with a pairing of 0.3 in h0)
     from .densitydensity import get_dc_energy_mf
-    etot += get_dc_energy_mf(scf.mf, scf.dm, has_eh=has_eh)
-    scf.total_energy = np.real(etot)
+    if etot is not None:
+        etot = np.real(etot + get_dc_energy_mf(scf.mf, scf.dm, has_eh=has_eh))
+    scf.total_energy = etot
     if bdg_fermi is not None: # the shift of the chemical potential of a
         bdg_fermi.shell.move_fermi(h) # filled shell, after the energy
     if use_kpm and not sparse_kpm and mu is None and not array_filling \

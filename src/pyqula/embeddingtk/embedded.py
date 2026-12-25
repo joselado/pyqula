@@ -6,25 +6,47 @@ from .. import algebra
 # define an embedded object based on a Hamiltonian
 
 class Embedded_Hamiltonian():
+    """A Hamiltonian H with a retarded selfenergy added to its unit cell, a
+    matrix or a callable of the energy (object2selfenergy). For a periodic H
+    every cell of the crystal has the selfenergy, which is what keeps the
+    momentum defined, so the average of get_kdos over the Brillouin zone is
+    the DOS of get_ldos, and the result does not depend on the size of the
+    cell the crystal is written in"""
     def __init__(self,H,delta=1e-4,selfenergy=None):
         self.H = H.copy() # copy Hamiltonian
         # delta is the default height of the selfenergy wherever a routine
         # has no G0 height of its own
         self.selfenergy = object2selfenergy(selfenergy,H,delta=delta)
         self.delta = delta
+        self.has_selfenergy = selfenergy is not None
     def get_density_matrix(self,delta=None,**kwargs):
         """Return the density matrix, in the index convention of
         Hamiltonian.get_density_matrix (see get_dm). It needs a selfenergy
         analytic in the upper half plane, see get_dm"""
         if delta is None: delta = self.delta # default broadening
         return get_dm(self,delta=delta,**kwargs)
-    def get_gf(self,**kwargs):
-        """Green's function with the selfenergy. The selfenergy is taken
-        at the height delta of G0, the default of Hamiltonian.get_gf when
-        delta= is not given"""
+    def get_gf(self,mode=None,chain_error=None,**kwargs):
+        """Green's function of the unit cell with the selfenergy, on every
+        cell of a periodic H. The selfenergy is taken at the height delta of
+        G0, the default of Hamiltonian.get_gf when delta= is not given. mode
+        and chain_error are the k-sum and the threshold of the decimations of
+        Hamiltonian.get_gf, which the selfenergy does not take"""
         from ..htk.green import get_gf as h_get_gf
         delta = kwargs.pop("delta",_default_delta(h_get_gf)) # height of G0
-        gf0 = self.H.get_gf(delta=delta,**kwargs)
+        ksum = dict(chain_error=chain_error)
+        if mode is not None: ksum["mode"] = mode # None, the default one
+        if self.H.dimensionality>0 and self.has_selfenergy:
+            if self.H.dimensionality==3:
+                raise NotImplementedError("the k-sum of the Green's function "
+                        "in 3d goes over the bands of a Hermitian "
+                        "Hamiltonian, and with a selfenergy in every cell the "
+                        "Hamiltonian is not Hermitian; in 3d only get_kdos "
+                        "is available with a selfenergy")
+            selfe = self.selfenergy(delta=delta,**kwargs) # at that height
+            h = self.H.get_dense() # the crystal with it in every cell
+            h.intra = algebra.todense(h.intra) + algebra.todense(selfe)
+            return h.get_gf(delta=delta,**ksum,**kwargs)
+        gf0 = self.H.get_gf(delta=delta,**ksum,**kwargs)
         selfe = self.selfenergy(delta=delta,**kwargs) # at the same height
         gf = algebra.inv(algebra.inv(gf0) - selfe) # full Green's function
         return gf # return full Green's function
@@ -207,6 +229,91 @@ def contour_start(self,emin=None,delta=1e-2):
     return emin
 
 
+def _energy_unit(self):
+    """The largest hopping of the crystal whose density matrix get_dm
+    integrates (htk.kchain.energy_scale)"""
+    from ..htk.kchain import energy_scale
+    if hasattr(self,"embedding"): self = self.embedding # a ContourGreen
+    return energy_scale(self.H)
+
+
+def contour_green(self):
+    """The Green's function of self as get_dm reads it, a function of the
+    energy and of delta. The threshold of its decimations is a hundredth of
+    the distance y to the real axis, or the usual 1e-3 of the hopping when
+    that is smaller. What a decimation leaves out moves a level at the Fermi
+    energy by about its square over y, so with a fixed threshold a flat band
+    or a bound state there is lost close to the axis"""
+    from ..htk.kchain import chain_scale
+    source = getattr(self,"embedding",self) # of a ContourGreen
+    if source.H.dimensionality not in (1,2): return self.get_gf # no chain
+    if hasattr(source,"gf_mode") and source.selfenergy is not None:
+        return self.get_gf # a finite system with a boundary selfenergy
+    tc = chain_scale(source.H)
+    def g(energy=0.,delta=1e-2,**kwargs):
+        y = abs(np.imag(energy)+delta)
+        return self.get_gf(energy=energy,delta=delta,
+                chain_error=min(1e-3,1e-2*y/tc),**kwargs)
+    return g
+
+
+def axis_green(self,scale,**kwargs):
+    """The Green's function G(iy) that fermi_segment integrates, a function
+    of y, with scale the largest hopping. At the height y the k-sum needs a
+    mesh of about 8/y points, or an adaptive integral that resolves nearly
+    bare poles, so its cost would diverge at the real axis. The weight of
+    those points in the segment goes as y, so the k-sum stops improving
+    there: the mesh is the one of the height 1e-2 scale, and nk_floor points
+    below 5e-4 scale, where an adaptive integral is replaced by that mesh too
+    ("renormalization", exact in 1d). A mode that reads the nk of the caller
+    takes it at every y"""
+    from copy import copy
+    from .. import embedding,keywords
+    def adaptive(mode): # whether the k-sum of this mode is adaptive
+        modes = ("adaptive","adaptative","full_adaptive")
+        return keywords.canonical(mode,modes) in modes
+    def g(y):
+        low = abs(y)<5e-4*scale # close to the real axis
+        nk = embedding.nk_floor if low else embedding.k_mesh(1e-2)
+        kw = dict(kwargs,energy=0.,delta=y)
+        if hasattr(self,"embedding"): # a ContourGreen, it reads no nk
+            kw["nk"] = min(nk,embedding.nk_contour_cap)
+            return contour_green(self.embedding)(**kw)
+        if self.H.dimensionality not in (1,2): return self.get_gf(**kw)
+        if hasattr(self,"gf_mode"): # an Embedding, its mode is an attribute
+            if kw.get("nk") is None: kw["nk"] = nk
+            eb = copy(self) # shallow, only the mode differs
+            if low and adaptive(eb.gf_mode): eb.gf_mode = "renormalization"
+            return contour_green(eb)(**kw)
+        if low and adaptive(kw.get("mode","adaptive")):
+            kw["mode"] = "renormalization"
+        return contour_green(self)(**kw) # an Embedded_Hamiltonian
+    return g
+
+
+def fermi_segment(g,delta,scale):
+    """int_0^delta [G(iy) + G(-iy)] dy, the vertical end of the contour of
+    get_dm at the Fermi energy, with g(y) = G(iy). A level at E0 gives
+    -2 E0/(y^2 + E0^2), sharp in y when E0 is much smaller than delta. In
+    s = log(y) the integrand is smooth on a scale of order one for any
+    system, since G is analytic off the real axis, which is |Im s| < pi/2.
+    So a fixed rule is enough, 10 Gauss points on each interval of s of
+    length 3 or so, good to about 1e-7, and it does not follow the noise of
+    a decimation at a flat band. It stops at y = 1e-6 scale, with scale the
+    largest hopping, and the rest is one midpoint"""
+    f = lambda y: g(y) + g(-y)
+    ymin = min(delta,1e-6*scale)
+    out = ymin*f(ymin/2.)
+    length = np.log(delta/ymin)
+    n = int(np.ceil(length/3.1)) # three intervals from 1e-6 to 1e-2
+    xs,ws = np.polynomial.legendre.leggauss(10)
+    for i in range(n):
+        for (x,w) in zip(xs,ws):
+            y = ymin*np.exp(length/n*(i+(1.+x)/2.))
+            out = out + w*length/(2.*n)*y*f(y) # dy = y ds
+    return out
+
+
 def get_dm(self,delta=1e-2,emin=None,eps=1e-4,**kwargs):
     """Get the density matrix
 
@@ -228,24 +335,23 @@ def get_dm(self,delta=1e-2,emin=None,eps=1e-4,**kwargs):
     eps: absolute tolerance of the adaptive contour integral, kept apart
         from the keywords that go to get_gf
     delta: a regulator, the height of the contour above (and below) the
-        real axis, and no longer the Lorentzian broadening of the levels.
-        The two semicircles run from emin to the Fermi energy at a height
-        delta, and the two vertical segments that close them are added by
-        the midpoint rule, delta/2pi [G(i delta/2) + G(-i delta/2)
-        - G(emin + i delta/2) - G(emin - i delta/2)], whose error goes as
-        delta^3. Without the segments the occupations were a Lorentzian
-        step with tails delta/E, 2e-3 off at delta=1e-2 next to a gap or a
-        Fermi surface. At the default delta=1e-2 and eps the error
-        measured against exact density matrices was 1.6e-7 to 2.6e-7 on
-        chains with a selfenergy and about 4e-7 on two 1d crystals
-        (future_development/bug_audit_6.md, the embedding entry); the
-        ends to first order, at the height delta, gave 2e-5 to 3e-5 with
-        a selfenergy and 2.5e-6 to 3.7e-6 on the 1d crystals. In 2d
-        the ends do not set the error, the k-meshes of the contour
-        points do (embedding.contour_mesh). On the spinless square metal
-        at the default delta and eps, against the exact density, the
-        onsite energies -1.3, -0.6, 0.37, 0.9 and 2.1 give 5.6e-4,
-        1.6e-5, 5.8e-5, 3.0e-4 and 1.7e-4, so a 2d metal at the default
+        real axis, and not a broadening of the levels. The two semicircles
+        run from emin to the Fermi energy at a height delta, and two
+        vertical segments close them, int_0^delta dy [G(E+iy)+G(E-iy)]
+        at the Fermi energy (fermi_segment) and at emin, where there is no
+        level and one midpoint is enough. The segment at the Fermi energy is
+        a fixed Gauss rule in log(y), down to 1e-6 of the largest hopping,
+        62 Green's functions at the default delta and a hopping of one, so
+        a level at a distance E0 from the Fermi energy much smaller than
+        delta, as a bound state or a Yu-Shiba-Rusinov state, is counted
+        as occupied or empty, also when the hopping is smaller than delta.
+        A level closer than about 1e-6 of the hopping counts as half
+        filled. eps bounds the error, and in 1d with hoppings of order
+        one it is typically 1e-6 or below. In 2d the k-meshes of the
+        contour points set the error (embedding.contour_mesh). On the
+        spinless square metal at the default delta and eps, against the exact
+        density, the onsite energies -1.3, -0.6, 0.37, 0.9 and 2.1 give 5.6e-4,
+        1.6e-5, 6.6e-5, 3.0e-4 and 1.7e-4, so a 2d metal at the default
         is good to about 1e-4 to 6e-4 and not to 1e-6. The cost scatters
         too: 2 s at 0.37 and about 270 s at -1.3 and 2.1, where the
         adaptive contour takes 10^4 points instead of about 100; the
@@ -256,9 +362,11 @@ def get_dm(self,delta=1e-2,emin=None,eps=1e-4,**kwargs):
         embedding.nk_contour_cap (50); raising it lowers the error, on
         the honeycomb lattice to 4e-6 at cap 100 and 1.6e-7 with no cap
         (embedding.nk_contour_cap = 10**9) at about three times the time
-        (bug_audit_9.md #78), and on the square metal this was not
-        measured yet. A gapped 2d crystal is good to about 3e-6 at the
-        default. The ends cost four Green's functions
+        (bug_audit_9.md #78), and on the square metal to 3e-6 to 1.3e-5 at
+        0.37, -0.6 and 0.9. A gapped 2d crystal is good to about 3e-6 at the
+        default. The occupations next to a strong impurity in a 2d semimetal
+        are the worst case: with V=1000 on one site of the honeycomb
+        lattice the neighbor gives 0.531, and the exact value is 0.520
 
     The integral runs on a contour of complex energies, which needs a
     selfenergy analytic in the upper half plane. A constant matrix is, and
@@ -289,7 +397,9 @@ def get_dm(self,delta=1e-2,emin=None,eps=1e-4,**kwargs):
     their distance to the real axis (embedding.contour_mesh), since the
     integrand over k is smooth there, and no nk of the caller is read.
     With gf_mode="renormalization" the nk of the caller is used, and by
-    default it is tied to that distance too (embedding.resolve_nk).
+    default it is tied to that distance too (embedding.resolve_nk). The
+    segment at the Fermi energy goes down to the real axis, so there the
+    meshes stop at a finite size (axis_green).
     """
     if getattr(getattr(self,"selfenergy",None),"analytic",True) is False:
         raise NotImplementedError("the density matrix of an embedded "
@@ -300,21 +410,23 @@ def get_dm(self,delta=1e-2,emin=None,eps=1e-4,**kwargs):
                 "Use get_ldos and get_gf, which work at real energies, or "
                 "a selfenergy analytic in the upper half plane")
     emin = contour_start(self,emin=emin,delta=delta) # below the spectrum
-    fa = lambda e: self.get_gf(energy=e,delta=delta,**kwargs) # advanced
-    fr = lambda e: self.get_gf(energy=e,delta=-delta,**kwargs) # retarded
+    scale = _energy_unit(self) # the largest hopping
+    gf = contour_green(self)
+    fa = lambda e: gf(energy=e,delta=delta,**kwargs) # advanced
+    fr = lambda e: gf(energy=e,delta=-delta,**kwargs) # retarded
     from ..integration import complex128contour
     from ..dostk.simplexdos import keep_green_mesh
     with keep_green_mesh(): # one mesh of the tetrahedra for the contour
         Ra = complex128contour(fa,xmin=emin,xmax=0.,eps=eps,mode="upper")
         Rr = complex128contour(fr,xmin=emin,xmax=0.,eps=eps,mode="lower")
         # the two vertical ends that close the contour, at the Fermi energy
-        # and at emin, int_0^delta dy [G(E+iy) + G(E-iy)], by the midpoint
-        # rule, delta [G(E+i delta/2) + G(E-i delta/2)]
-        f = lambda e: (self.get_gf(energy=e,delta=delta/2.,**kwargs)
-                       + self.get_gf(energy=e,delta=-delta/2.,**kwargs))
-        ends = f(0.) - f(emin)
+        # and at emin, int_0^delta dy [G(E+iy) + G(E-iy)]. There is no level
+        # at emin, so there the midpoint rule is enough
+        Gf = fermi_segment(axis_green(self,scale,**kwargs),delta,scale)
+        Ge = delta*(gf(energy=emin,delta=delta/2.,**kwargs)
+                    + gf(energy=emin,delta=-delta/2.,**kwargs))
     rho = 1j*(Ra-Rr)/(2.*np.pi) # usual density matrix
-    rho = rho + delta/(2.*np.pi)*ends
+    rho = rho + (Gf-Ge)/(2.*np.pi)
     return np.transpose(rho) # full_dm convention
 
 

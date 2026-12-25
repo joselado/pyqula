@@ -381,12 +381,13 @@ def surface_multienergy(h1,k=[0.0,0.,0.],energies=[0.0],reverse=True,**kwargs):
 
 def supercell_selfenergy(h,e=0.0,delta=1e-3,nk=100,nsuper=[1,1],
                              gtype="bulk",
-                             gf_mode="renormalization"):
-  """Calculates the selfenergy of a certain supercell """
+                             gf_mode="renormalization",chain_error=None):
+  """Calculates the selfenergy of a certain supercell. chain_error is the
+  threshold of the decimations, see bloch_selfenergy"""
   h = h.get_dense() # dense mode
   if nsuper==1: # a single unit cell 
       return bloch_selfenergy(h,energy=e,delta=delta,nk=nk,
-              mode=gf_mode,gtype=gtype)
+              mode=gf_mode,gtype=gtype,chain_error=chain_error)
   if gtype!="bulk": raise NotImplementedError("supercell_selfenergy only implemented for gtype='bulk'")
   if h.dimensionality>2: raise NotImplementedError("supercell_selfenergy only implemented for dimensionality<=2")
   ez = e + 1j*delta # create complex energy
@@ -394,7 +395,8 @@ def supercell_selfenergy(h,e=0.0,delta=1e-3,nk=100,nsuper=[1,1],
   # k-mesh of the single cell (greentk/supercell.py). The k-sum over the
   # whole zone it replaces was far from converged at small delta
   from .greentk.supercell import supercell_green
-  g = supercell_green(h,nsuper,energy=e,delta=delta,nk=nk,mode=gf_mode)
+  g = supercell_green(h,nsuper,energy=e,delta=delta,nk=nk,mode=gf_mode,
+          chain_error=chain_error)
   # create hamiltonian of the supercell
   from .embedding import onsite_supercell
   intrasuper = onsite_supercell(h,nsuper)

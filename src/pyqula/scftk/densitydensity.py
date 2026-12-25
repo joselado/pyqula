@@ -386,6 +386,27 @@ def require_hermitian(h,what):
                 "integration=\"ed\" (the default) without use_jax")
 
 
+def refuse_embedding(h,what):
+    """Refuse an Embedding in a mean-field backend that diagonalizes the
+    Bloch Hamiltonian, which an embedded cell does not have: its density
+    matrix is the contour integral of its Green's function"""
+    from ..embedding import Embedding
+    if isinstance(h,Embedding):
+        raise NotImplementedError(what+" diagonalizes the Bloch "
+                "Hamiltonian, and an embedded cell has none; use the "
+                "default integration=\"ed\" without use_jax, which takes the "
+                "density matrix of the embedding")
+
+
+def loop_band_energy(h):
+    """The band energy of the converged h of a mean-field loop, and None
+    for an embedded cell, whose energy is not implemented
+    (Embedding.get_total_energy)"""
+    from ..embedding import Embedding
+    if isinstance(h,Embedding): return None
+    return h.get_total_energy(nk=h.nk)
+
+
 def _get_dm_ed(h,v,nk=None,tolerance=None,shell=None,**kwargs):
     """integration="ed": exact diagonalization on the uniform k-mesh"""
     if nk is None: nk = 1
@@ -1092,6 +1113,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
                 "takes a single scalar filling, got %r" % (filling,))
     if use_jax:
         require_hermitian(h,"use_jax=True")
+        refuse_embedding(h,"use_jax=True")
         from .densitydensity_jax import densitydensity_jax
         return densitydensity_jax(h,filling=filling,fermi=mu,verbose=verbose,
                 **kwargs)
@@ -1247,7 +1269,7 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         from ..dmtk import simplexdm
         etot = simplexdm.band_energy(h,nk=h.nk)
     else:
-        etot = h.get_total_energy(nk=h.nk)
+        etot = loop_band_energy(h)
     if fermi_level is not None:
         # the change of the band energy made by the fill of the shell of a
         # gapless state, (1/2) Tr H (rho_filled - rho), zero when it does
@@ -1282,8 +1304,8 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     # (7.08 for compute_dd=False on a 6-site chain), and by 2 E_c - <H>
     # with a constraint that removes what h0 keeps (0.43 for no_magnetism
     # in a Zeeman field of 0.5)
-    etot += get_dc_energy_mf(scf.mf,scf.dm,has_eh=h.has_eh)
-    etot = np.real(etot)
+    if etot is not None: # None for an embedded cell, which has no energy
+        etot = np.real(etot + get_dc_energy_mf(scf.mf,scf.dm,has_eh=h.has_eh))
     scf.total_energy = etot
     if fermi_level is not None: # the shift of the chemical potential of a
         fermi_level.shell.move_fermi(h) # filled shell, after the energy

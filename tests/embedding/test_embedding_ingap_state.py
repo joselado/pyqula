@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.optimize import brentq
 
 from pyqula import algebra
 from pyqula import embedding
@@ -55,6 +56,24 @@ def test_the_ingap_state_is_the_highest_peak_of_two():
     e0 = es[inds[np.argmax(weights)]]
     assert np.argmin(np.abs(es[inds])) != np.argmax(weights)
     assert abs(eb.get_energy_ingap_state() - e0) < 5e-3
+
+
+@pytest.mark.parametrize("J", [1.96, 1.97, 2.04])
+def test_the_shiba_state_crosses_zero_at_one_exchange_only(J):
+    """A site with an exchange J on a half-filled chain with a pairing D has
+    two levels at E and -E, with J^2 (D-E)/(D+E) = 4 + D^2 - E^2, and E is
+    zero only at J = sqrt(4+D^2) = 2.0224. At both sides of it the two levels
+    are closer than the broadening of the first search, and they are still
+    two, of which the negative one is returned"""
+    D = 0.3
+    h = geometry.chain().get_hamiltonian()
+    h.add_swave(D)
+    hd = h.copy()
+    hd.add_exchange([0., 0., J])
+    e = brentq(lambda E: J**2*(D-E) - (4.+D**2-E**2)*(D+E), -0.29, 0.29)
+    assert 1e-3 < abs(e) < 1e-2
+    e0 = embedding.Embedding(h, m=hd).get_energy_ingap_state()
+    assert abs(e0 + abs(e)) < 3e-5
 
 
 def _pristine_chain():

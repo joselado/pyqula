@@ -199,7 +199,14 @@ class Embedding():
                 "crystal h that was already shifted to it")
     get_hk_gen = _refuse_filling # the search diagonalizes H(k)
     get_fermi4filling = _refuse_filling
-    def get_total_energy(self,**kwargs): return 0.0
+    def get_total_energy(self,**kwargs):
+        """An embedded cell has no total energy: the mean-field loops leave
+        scf.total_energy as None for it"""
+        raise NotImplementedError("the total energy of an embedded cell is "
+                "not implemented: it is the energy with respect to the "
+                "pristine crystal, which includes the change of the states "
+                "around the cell. To order the solutions of a mean field, "
+                "use a large supercell with the defect")
     def get_didv(self,**kwargs):
         from .embeddingtk import didv
         return didv.get_didv_single(self,**kwargs)
@@ -323,19 +330,13 @@ def onsite_supercell_multicell(h,nsuper,mc=None):
     nis = hs.intra.shape[0] # dimension of supercell
     if mc is None: return hs.intra
     ### setup the central (defective) cell
-    if h.dimensionality==1: n = nsuper # number of unit cells
-    elif h.dimensionality==2: n = nsuper**2 # number of unit cells
-    else:
+    if h.dimensionality not in (1,2):
         raise NotImplementedError("the supercell onsite matrix is only "
                 "implemented for 1d and 2d Hamiltonians")
-    if h.dimensionality==1:
-        ic=int(n//2) # central site
-    elif h.dimensionality==2:
-        if nsuper%2==1: # odd supercell
-            ic=int(n//2)
-        else: # even supercell
-            ic=int(n//2) # central
-            ic = ic - int(nsuper//2)
+    from .greentk.supercell import supercell_sizes
+    nx,ny = supercell_sizes(h,nsuper) # one number, or one per direction
+    ic = nx*ny//2 # the central cell, the one of onsite_supercell_no_multicell
+    if h.dimensionality==2 and nx%2==0: ic = ic - nx//2 # even supercell
     ii = ic*ni # first index
     jj = (ic+1)*ni # last index
     hs.intra[ii:jj,ii:jj] = mc[:,:] # replace
@@ -499,22 +500,24 @@ def _dyson(ms,selfe,e,delta):
 # eta=1e-1, 3e-4 at 1e-2 and 9e-5 at 1e-3 (square metal at E=1, honeycomb
 # metal at E=0.1 and E=1, a gapped s-wave honeycomb); nk*eta=4 gave 1e-2,
 # 4e-3 and 2e-3. It assumes hoppings of order one; a larger bandwidth
-# needs proportionally more points, so pass nk= there.
+# needs proportionally more points, so pass nk= there. The contour of the
+# density matrix (contour_mesh) reads no nk, and measures eta in units of
+# the largest hopping instead.
 nk_per_delta = 8.
 nk_floor = 100 # the old fixed default, so that delta>=0.08 does not move
 nk_triangle = 100 # the tetrahedra of 3d, whose error does not grow as delta drops
 # The contour of the density matrix of a 2d embedding (contour_mesh). Its
 # points are at complex energies, eta = |Im z + delta| between delta (the
 # end of the contour at the Fermi energy) and the radius of the contour, 5
-# by default. Most of them are far from the real axis, where 8/eta points
-# would be fewer than 20. The ones close to the axis carry a small arc of
-# the contour, so their mesh is capped: without a cap the end point takes
-# 8/delta points (800 at the default delta=1e-2, 8000 at 1e-3) and the cap
-# is what keeps a small delta affordable. Measured on the spinful
-# honeycomb, pristine and with an antiferromagnetic cell, against adaptive
-# at error=1e-9: floor 20 and cap 50 give the density matrix to 2.5e-5 at
-# delta=1e-2 and 3.6e-5 at 1e-3, below the 1e-4 tolerance of the contour
-# itself, at 1.6-1.8 s against 1.05 s for nk=20 everywhere (2e-4 off) and
+# by default, in units of the largest hopping. Most of them are far from the
+# real axis, where 8/eta points would be fewer than 20. The ones close to the
+# axis carry a small arc of the contour, so their mesh is capped: without a cap
+# the end point takes 8/delta points (800 at the default delta=1e-2, 8000 at
+# 1e-3) and the cap is what keeps a small delta affordable. Measured on the
+# spinful honeycomb, pristine and with an antiferromagnetic cell, against
+# adaptive at error=1e-9: floor 20 and cap 50 give the density matrix to
+# 2.5e-5 at delta=1e-2 and 3.6e-5 at 1e-3, below the 1e-4 tolerance of the
+# contour itself, at 1.6-1.8 s against 1.05 s for nk=20 everywhere (2e-4 off) and
 # 6.7 s for adaptive; cap 100 gives 4e-6 to 9e-6 at 2.6-2.9 s, and no cap
 # 1.6e-7 at 5.1 s (bug_audit_9.md #78). On the spinless square metal the
 # cap 50 leaves 1.6e-5 to 5.6e-4 against the exact density, depending on
@@ -539,29 +542,35 @@ def k_mesh(delta,energy=0.,floor=None):
     return max(floor,int(np.ceil(nk_per_delta/eta)))
 
 
-def contour_mesh(energy,delta):
+def contour_mesh(energy,delta,scale=1.):
     """The k-mesh of a point energy+1j*delta of the contour of the density
     matrix of a 2d embedding: nk_per_delta/eta, at least nk_contour_floor
-    and at most nk_contour_cap (see those)"""
-    return min(nk_contour_cap,k_mesh(delta,energy=energy,
-                                     floor=nk_contour_floor))
+    and at most nk_contour_cap (see those), with eta measured in units of
+    scale, the largest hopping. eta counts as 1e-2 at least, since the
+    weight of a point closer to the axis is smaller than its error"""
+    eta = max(abs(np.imag(energy)+delta)/scale,1e-2)
+    return min(nk_contour_cap,k_mesh(eta,floor=nk_contour_floor))
 
 
 class ContourGreen():
     """The Green's function that the contour of the density matrix of a 2d
     embedding in the default mode reads. The contour points sit at complex
     energies, where the integrand over k is smooth, so a mesh tied to their
-    distance to the real axis (contour_mesh) replaces the adaptive integral
-    of the real axis, at a fraction of its cost. An nk of the caller is not
-    read, as in the adaptive mode: the mean-field loops always pass one"""
+    distance to the real axis in units of the largest hopping (contour_mesh)
+    replaces the adaptive integral of the real axis, at a fraction of its
+    cost. The points of the vertical end at the Fermi energy take the two
+    meshes of embedded.axis_green, with the same cap. An nk of the caller is
+    not read, as in the adaptive mode: the mean-field loops always pass one"""
     def __init__(self,eb):
         from copy import copy
+        from .htk.kchain import energy_scale
         self.embedding = copy(eb) # shallow, only the mode differs
         self.embedding.gf_mode = "renormalization"
         self.selfenergy = eb.selfenergy # None, see contour_source
+        self.scale = energy_scale(eb.H) # the largest hopping
     def get_gf(self,energy=0.,delta=1e-2,nk=None,**kwargs):
-        return self.embedding.get_gf(energy=energy,delta=delta,
-                nk=contour_mesh(energy,delta),**kwargs)
+        nk = contour_mesh(energy,delta,scale=self.scale)
+        return self.embedding.get_gf(energy=energy,delta=delta,nk=nk,**kwargs)
 
 
 def contour_source(self):
@@ -602,18 +611,20 @@ def resolve_nk(self,nk,energy=0.,delta=1e-2):
 
 
 def get_gf_exact(self,energy=0.0,delta=1e-2,
-        nsuper=1,nk=None):
+        nsuper=1,nk=None,chain_error=None):
     """Return the Green's function of the defective cell, or of the
     supercell of nsuper cells around it.
 
     nk: the k-mesh of a mode that sums over one ("renormalization" in 2d,
         "full"). By default nk_per_delta/eta points, eta the distance of
         the complex energy to the real axis, and at least nk_floor
-        (resolve_nk); the default 2d mode, "adaptive", does not read it."""
+        (resolve_nk); the default 2d mode, "adaptive", does not read it.
+    chain_error: the threshold of the decimations, see bloch_selfenergy"""
     nk = resolve_nk(self,nk,energy=energy,delta=delta)
     h = _embedded_cell(self)
     g,selfe = green.supercell_selfenergy(h,e=energy,delta=delta,nk=nk,
-            nsuper=nsuper,gtype=self.mode,gf_mode=self.gf_mode)
+            nsuper=nsuper,gtype=self.mode,gf_mode=self.gf_mode,
+            chain_error=chain_error)
     ms = onsite_defective_central(h,self.m,nsuper)
     return _dyson(ms,selfe,energy,delta)
 
