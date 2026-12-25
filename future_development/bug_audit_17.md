@@ -139,6 +139,15 @@ Removed, since nothing called them: six functions of `multilayers.py`, `sculpt.c
 - The sum of a geometry that has no sublattice attribute and one that has it raises an `AttributeError`.
 - `skeleton.image2island` cannot run and has no caller.
 - States very close to a transition are refused by the rule of the gap, although their invariant would be right.
+- `topology.z2_invariant` gives -1 for a trivial Kane-Mele state with a small gap at K (spin-orbit 2e-3, staggered mass 1.5e-2), up to
+  `nk=900`.
+- `KondoLatticeHamiltonian.get_mean_field_hamiltonian()` called on a state that is already converged gives an energy of -2.752 where
+  the loop from the host gives -1.024, with no message.
+- `h.has_time_reversal_symmetry()` takes its tolerance from the largest element of H, so with a huge onsite energy a small term that breaks the
+  symmetry can pass.
+- A commensurate wave that is not along the lattice vector on `triangular_ribbon` was not settled.
+- In the atomic LDOS, levels that are equal to 1e-8 are treated together and the others one by one. A splitting of 1e-7 changes the map by up to
+  38% for that reason, as the docstring says.
 
 A correction to an older record: `bug_audit_2.md` clears an interaction that is stored on one side, v[i,j]=U without v[j,i]. That holds for
 the mean field. The response routines read v as it is, which was `bse-1` and `bse-3`.
@@ -147,8 +156,8 @@ the mean field. The response routines read v as it is, which was `bse-1` and `bs
 
 The suite collects 1944 tests, 125 more than before. The whole suite ran on the merged code in four parts: 1944 passed, 1 skipped, no
 failure. After it only a refusal, a threshold and three texts of the LDOS changed, and the folders that see them ran again, 138 passed.
-15 examples whose output moves ran to the end, 8 of them also on the old code. `examples/2d/kdos_tbg` did not finish in ten minutes, and its
-only change is a keyword without effect. Five notebooks were run again. The time of the suite was not measured on an idle machine, and
+15 examples whose output moves ran to the end, 8 of them also on the old code. `examples/2d/kdos_tbg` did not finish in about eight
+minutes and was not run on the old code. Its only change is a keyword without effect. Five notebooks were run again. The time of the suite was not measured on an idle machine, and
 nothing ran on a card.
 
 ## The ones that were repaired first
