@@ -11,6 +11,18 @@ from .chitk.chiAB import DEGENERATE_TOL,inverse_temperature
 from .operators import Operator
 
 
+def _refuse_nambu(h):
+    """Raise NotImplementedError for a Nambu Hamiltonian. The density of a
+    superconductor has a normal and an anomalous contraction, and the sums
+    over single orbitals here have the normal one only"""
+    if h.has_eh:
+        raise NotImplementedError("the charge response between orbitals is "
+                "not implemented for a Hamiltonian with the electron-hole "
+                "(Nambu) degree of freedom, whose anomalous part it leaves "
+                "out; chi.chiAB_q(h,q=[0.,0.,0.],mode='matrix') gives the "
+                "density response between the sites of a superconductor")
+
+
 def chargechi(h,i=0,j=0,es=np.linspace(-3.0,3.0,100),delta=0.01,temp=1e-7):
     """Compute the charge response function between the orbitals i and j,
     with Fermi-Dirac occupations at the temperature temp (step
@@ -21,6 +33,7 @@ def chargechi(h,i=0,j=0,es=np.linspace(-3.0,3.0,100),delta=0.01,temp=1e-7):
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
     require_hermitian(h,"the charge response function")
+    _refuse_nambu(h)
     hk = h.get_hk_gen() # get generator
     m = hk(0) # get Hamiltonian
     esh,ws = algebra.eigh(m)
@@ -119,6 +132,7 @@ def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7,
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
     require_hermitian(h,"the charge response function")
+    _refuse_nambu(h)
     hk = h.get_hk_gen() # get generator
     m = hk(0) # get Hamiltonian
     esh,ws = algebra.eigh(m)
@@ -219,24 +233,43 @@ from .chitk.rpa import rpa_kernel_poles
 
 
 
-def transverse_spinchi(h,**kwargs):
-    """Transverse spin response with the interaction's pair index kept, so
-    a neighbour-shell density-density interaction is carried properly.
-    See chitk.pairchi. As the other dressed responses, it takes the
-    ensemble of the mean-field loop of h: for a loop that held its
-    filling the number of electrons is held at q=0 and in a 0D
-    Hamiltonian (fixed_number of chitk.pairchi.pair_chi_rpa, which a
-    value given in the call overrides). The function returns the tensor
-    of the three spin components. For a collinear state the transverse
-    blocks do not change, since a transverse field does not move the
-    charge, and the zz block changes as the one of get_spinchi_full
-    (by 3.7e-2 at q=0 of a doped ferromagnetic chain)"""
+def transverse_spinchi(h,q=None,**kwargs):
+    """Spin response with the interaction's pair index kept, so a
+    neighbour-shell density-density interaction is carried properly, see
+    chitk.pairchi. It returns the tensor of the three spin components.
+
+    q=None is the local response, as in chitk.chiAB.chiAB: every q of the
+    k-mesh is dressed on its own, and the average over them is returned.
+
+    As the other dressed responses, it takes the ensemble of the mean-field
+    loop of h: for a loop that held its filling the number of electrons is
+    held at q=0 and in a 0D Hamiltonian (fixed_number of
+    chitk.pairchi.pair_chi_rpa, which a value given in the call overrides;
+    in the average over q it is the one of the term q=0 alone). For a
+    collinear state the transverse blocks do not change, since a transverse
+    field does not move the charge, and the zz block changes as the one of
+    get_spinchi_full (by 3.7e-2 at q=0 of a doped ferromagnetic chain)"""
     from .chitk.pairchi import pair_chi_rpa
     from .chitk import channelchi
-    if "fixed_number" not in kwargs: # the ensemble of the loop
-        kwargs = dict(kwargs,fixed_number=channelchi.holds_number(h)
-                and channelchi.is_uniform(h,kwargs.get("q",None)))
-    return pair_chi_rpa(h,**kwargs)
+    given = kwargs.pop("fixed_number",None) # a value given in the call
+    held = channelchi.holds_number(h) if given is None else given
+    def get(q): # the number is held at q=0 only
+        fixed = held and channelchi.is_uniform(h,q)
+        return pair_chi_rpa(h,q=q,fixed_number=fixed,**kwargs)
+    if q is not None:
+        if given is None: return get(q)
+        return pair_chi_rpa(h,q=q,fixed_number=given,**kwargs)
+    nk = channelchi.loop_nk(h,kwargs.get("nk",None),20) # as pair_chi_rpa
+    kwargs["nk"] = nk
+    if kwargs.get("eigen",None) is None:
+        # one diagonalization of the mesh for every q, all of them on it
+        from . import gpu
+        from .chitk.gridchi import cache_fits
+        if cache_fits(h,nk) and not gpu.get_gpu():
+            from .chitk.simplexchi import MeshEigen
+            kwargs["eigen"] = MeshEigen(h,nk)
+    outs = [get(qi) for qi in h.geometry.get_kmesh(nk=nk)]
+    return outs[0][0],np.mean([o[1] for o in outs],axis=0)
 
 
 def pair_magnon_bands(h,**kwargs):

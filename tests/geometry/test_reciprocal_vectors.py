@@ -51,6 +51,23 @@ def test_reciprocal_vectors_are_dual_to_the_lattice_vectors(name):
     assert np.max(np.abs(a @ b.T - np.eye(d))) < 1e-12
 
 
+def test_a_strained_lattice_has_its_own_reciprocal_vectors():
+    """Strain scales a1 by 1+s and a2 by 1-s, so the reciprocal vectors scale
+    by the inverse and the fractional coordinates of the sites stay"""
+    s = 0.1
+    for f in (geometry.square_lattice, geometry.lieb_lattice,
+              geometry.kagome_lattice):
+        g0, g = f(), f()
+        g0.get_fractional()
+        g.add_strain(s)
+        a = np.array([g.a1, g.a2])
+        assert np.max(np.abs(a - np.array([g0.a1*(1.+s), g0.a2*(1.-s)]))) < 1e-12
+        b = np.array([g0.b1/(1.+s), g0.b2/(1.-s)])
+        assert np.max(np.abs(np.array([g.b1, g.b2]) - b)) < 1e-12
+        dr = (g.r - g.r[0]) - (g0.frac_r - g0.frac_r[0])[:, :2] @ a
+        assert np.max(np.abs(dr)) < 1e-12
+
+
 def stale(g):
     """the same geometry with the default reciprocal vectors of Geometry,
     which are wrong for a cell of side 2"""
@@ -89,7 +106,7 @@ def test_commensurate_potential_is_periodic():
 
 
 def test_commensurate_potential_refuses_a_wrong_one():
-    """Two cases that once gave a number with no meaning. With the default
+    """Cases that once gave a number with no meaning. With the default
     r0 the C4 harmonic of the Lieb lattice vanishes on all three sites, and
     the rescaling to amplitude 1 turned rounding into a potential. On the
     rectangular kagome cell, |a1| != |a2|, the wave vector b1 rotated by 90
@@ -100,3 +117,43 @@ def test_commensurate_potential_refuses_a_wrong_one():
     with pytest.raises(ValueError):
         potentials.commensurate_potential(geometry.rectangular_kagome_lattice(),
                                           n=4)
+    # phi turns the wave vector of a chain out of the chain, which changes
+    # its wavelength and not its phase
+    with pytest.raises(ValueError):
+        potentials.commensurate_potential(geometry.bichain(), phi=0.5)
+    # the vortices of a square lattice do not fit in a 4x5 cell
+    with pytest.raises(NotImplementedError):
+        potentials.commensurate_vortex_harmonic(
+            geometry.square_lattice().get_supercell((4, 5, 1)))
+
+
+def test_the_skyrmion_is_the_same_around_every_site():
+    """All the sites of a triangular lattice are equivalent, so a skyrmion
+    centered on any of them is the same texture of the crystal, also in a
+    skewed cell, with the same average magnetization and the period of the
+    cell"""
+    lattice = geometry.triangular_lattice()
+    skew = lattice.get_supercell([[8, 0, 0], [16, 8, 0], [0, 0, 1]])
+    mz = []
+    for g in (lattice.get_supercell(8), skew):
+        for i in (0, 27, 63):
+            f = potentials.commensurate_skyrmion(g, r0=g.r[i])
+            mz.append(np.mean([f(r)[2] for r in g.r]))
+            r = g.r[i] + np.array([0.7, 0.4, 0.])
+            for a in (g.a1, g.a2):
+                assert np.max(np.abs(f(r + a) - f(r))) < 1e-10
+    assert np.ptp(mz) < 1e-6
+
+
+def test_the_skyrmion_of_a_3d_cell_is_a_tube():
+    """In a cubic cell of three layers every layer has the unit vectors of
+    the skyrmion of the square lattice"""
+    g = geometry.square_lattice().get_supercell(6)
+    f = potentials.commensurate_skyrmion(g, r0=g.r[0])
+    g3 = geometry.cubic_lattice().get_supercell((6, 6, 3))
+    center = g3.r[0]
+    f3 = potentials.commensurate_skyrmion(g3, r0=center)
+    for r in g3.r:
+        r2 = r - center
+        r2[2] = 0.
+        assert np.max(np.abs(f3(r) - f(g.r[0] + r2))) < 1e-6

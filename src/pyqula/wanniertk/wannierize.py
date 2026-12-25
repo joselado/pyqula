@@ -81,7 +81,8 @@ are physically meaningful (relative to the real orbital positions) rather
 than always landing on the cell origin. This regauging only affects which
 smooth gauge U(k) wannier90's CG search converges to and how the centres
 are interpreted; the Hamiltonian reconstruction below (``H_W(k) =
-U(k)^dagger @ diag(eigenvalues) @ U(k)``, Fourier-transformed with
+U(k)^dagger @ H_bands(k) @ U(k)``, with ``H_bands`` the Hamiltonian in the
+basis of the selected bands, Fourier-transformed with
 pyqula's own bare convention) is self-consistent regardless, since U(k)
 only ever acts within the abstract num_wann-dimensional band manifold,
 never referencing the orbital basis again. The trial projections are
@@ -90,6 +91,7 @@ taken with the bare eigenvectors, see ``_build_overlaps``.
 """
 import itertools
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -182,12 +184,9 @@ def _orbital_positions_frac(h, num_orbitals):
     4*i..4*i+3. Either way, all of a site's basis rows share that site's
     position, so site positions are simply repeated in place.
 
-    Ensures fractional coordinates are fresh itself (not just relying on
-    the caller having done so) -- the same "read frac_r before checking
-    has_fractional" mistake this module's _particle_hole_operator used to
-    make is easy to reintroduce here too if a future caller or reordering
-    stops guaranteeing get_fractional() ran immediately beforehand."""
-    if not getattr(h.geometry, "has_fractional", False): h.geometry.get_fractional()
+    The fractional coordinates are computed here, from the present sites
+    and lattice vectors."""
+    h.geometry.get_fractional()
     frac_r = np.array(h.geometry.frac_r, dtype=np.float64)
     n_sites = frac_r.shape[0]
     if num_orbitals == n_sites:
@@ -352,7 +351,7 @@ def _default_trial_vectors(hamiltonian_k, kpt_latt, band_indices, num_orbitals, 
     return trial_vectors
 
 
-def _default_nambu_trial_vectors(projections, M_matrix, kmesh, particle_hole_operator,
+def _default_nambu_trial_vectors(projections, M_matrix, kmesh, positions, particle_hole_operator,
                                  tie_tol=1e-8, singular_tol=1e-6):
     """Default (num_orbitals,num_wann) trial projection matrix of a Nambu
     Hamiltonian: pairs of its orbitals, each one with its electron-hole
@@ -370,20 +369,25 @@ def _default_nambu_trial_vectors(projections, M_matrix, kmesh, particle_hole_ope
 
     ``projections`` (num_wann,num_orbitals,num_kpts) are the overlaps of the
     selected bands with all the orbitals, ``M_matrix`` the overlaps of
-    neighbouring k-points and ``kmesh`` the b-vectors of the engine."""
+    neighbouring k-points, ``kmesh`` the b-vectors of the engine and
+    ``positions`` (num_orbitals,3) the Cartesian positions of the orbitals, from
+    which the phases of the starting functions are measured, see
+    :func:`_wannierize_one_group`."""
     num_wann, num_orbitals, num_kpts = projections.shape
     if num_wann == num_orbitals:
         return np.eye(num_orbitals, dtype=complex)
     a = np.moveaxis(projections, 2, 0) # (num_kpts,num_wann,num_orbitals)
     m = np.moveaxis(M_matrix, (2, 3), (0, 1)) # (nntot,num_kpts,num_wann,num_wann)
     neighbours = kmesh.nnlist.T - 1 # (nntot,num_kpts)
+    sheet = np.einsum("oi,ibk->obk", positions, kmesh.bk) # b.r of every orbital
     def starting_spread(orbitals):
         u, s, vh = np.linalg.svd(a[:, :, orbitals], full_matrices=False)
         if np.min(s) < singular_tol:
             return np.inf
         gauge = u @ vh
         overlaps = np.swapaxes(gauge.conj(), 1, 2) @ m @ gauge[neighbours]
-        return wann_omega(1.0, 0.0, np.moveaxis(overlaps, (0, 1), (2, 3)),
+        return wann_omega(np.exp(1j * sheet[orbitals]), sheet[orbitals],
+                          np.moveaxis(overlaps, (0, 1), (2, 3)),
                           kmesh.bk, kmesh.wb, None).om_tot
     partner = np.argmax(np.abs(particle_hole_operator), axis=0)
     pairs = [[i, int(partner[i])] for i in range(num_orbitals) if i < partner[i]]
@@ -749,7 +753,17 @@ def _enforce_point_group_symmetry(H_k_mesh, W_k_mesh, kpt_latt, group):
     return H_sym / len(group)
 
 
-def _smooth_degenerate_gauge(C_full, eig_full, nnlist, tol=1e-5):
+def _degeneracy_tolerance(eig_full, rel_tol):
+    """Largest distance of two levels that count as degenerate: ``rel_tol``
+    times the width of the widest band over the mesh, so that it follows the
+    unit of energy and is the same after a rigid shift of the energies or
+    with a level far away from the others (a site removed with a large onsite
+    energy). It is never below the roundoff of the eigenvalues."""
+    width = np.max(np.ptp(eig_full, axis=1)) # (num_orbitals,num_kpts)
+    return max(rel_tol * width, 1e-12 * np.max(np.abs(eig_full)))
+
+
+def _smooth_degenerate_gauge(C_full, eig_full, nnlist, rel_tol=1e-6):
     """Re-rotate each mesh k-point's (near-)degenerate eigenvector
     clusters so they vary smoothly across the mesh, instead of the
     arbitrary orthonormal basis ``np.linalg.eigh`` happens to return
@@ -778,7 +792,7 @@ def _smooth_degenerate_gauge(C_full, eig_full, nnlist, tol=1e-5):
     breadth-first order over the ``nnlist`` neighbor graph (so every
     k-point except the root has an already-processed neighbor to align
     against, regardless of mesh dimensionality), and within each
-    near-degenerate cluster (eigenvalues closer than ``tol``), rotate the
+    near-degenerate cluster (:func:`_degeneracy_tolerance`), rotate the
     cluster's eigenvectors by the unitary that maximizes their overlap
     with the same cluster at that neighbor -- the standard closed-form
     solution (``rot = Vh^dagger @ U^dagger`` from the overlap's SVD).
@@ -786,6 +800,7 @@ def _smooth_degenerate_gauge(C_full, eig_full, nnlist, tol=1e-5):
     arbitrary overall phase doesn't create the same ill-conditioning (the
     CG's own per-k gauge freedom already absorbs it)."""
     num_orbitals, _, num_kpts = C_full.shape
+    tol = _degeneracy_tolerance(eig_full, rel_tol)
     parent_of = {0: None}
     order = [0]
     qi = 0
@@ -833,16 +848,19 @@ def _build_overlaps(hamiltonian_k, num_orbitals, kpt_latt, nnlist, nncell,
     projections on the trial orbitals and to reconstruct
     actual real-space Wannier functions (as opposed to just the
     Wannier-gauge Hamiltonian, which -- per the module docstring --
-    doesn't care which convention U(k) is applied to)."""
+    doesn't care which convention U(k) is applied to), and ``H_bands``, the
+    Hamiltonian C_bare(k)^dagger @ hamiltonian_k(k) @ C_bare(k) in this basis,
+    shape (num_selected,num_selected,num_kpts)."""
     num_kpts = kpt_latt.shape[1]
     nntot = nnlist.shape[1]
     num_selected = len(band_indices)
 
+    H_full = np.array([np.asarray(hamiltonian_k(k), dtype=complex) for k in kpt_latt.T])
+    atol = 1e-8 * min(1.0, np.max(np.abs(H_full))) # in the unit of energy of H
     C_full = np.empty((num_orbitals, num_orbitals, num_kpts), dtype=complex)
     eig_full = np.empty((num_orbitals, num_kpts))
-    for k in range(num_kpts):
-        Hk = np.asarray(hamiltonian_k(kpt_latt[:, k]), dtype=complex)
-        if not np.allclose(Hk, Hk.conj().T, atol=1e-8):
+    for k, Hk in enumerate(H_full):
+        if not np.allclose(Hk, Hk.conj().T, atol=atol):
             raise ValueError(f"hamiltonian_k(k={kpt_latt[:, k]}) is not Hermitian")
         w, v = np.linalg.eigh(Hk)
         eig_full[:, k] = w
@@ -857,6 +875,7 @@ def _build_overlaps(hamiltonian_k, num_orbitals, kpt_latt, nnlist, nncell,
     # position-regauged C instead (see module docstring), so both are
     # computed off the same eigh call but diverge from here on.
     C_bare = C_full[:, list(band_indices), :].copy()
+    H_bands = _bloch_hamiltonian_from_gauge(C_bare, np.moveaxis(H_full, 0, 2))
 
     # Regauging from pyqula's periodic-gauge basis states (|k,b>_perio =
     # (1/sqrt N) sum_R exp(i2*pi*k.R)|R,b>) to Wannier90's convention I
@@ -909,48 +928,44 @@ def _build_overlaps(hamiltonian_k, num_orbitals, kpt_latt, nnlist, nncell,
             wrap_phase = np.exp(-1j * 2 * np.pi * (tau @ G))  # (num_orbitals,)
             M_matrix[:, :, nn, k] = C[:, :, k].conj().T @ (wrap_phase[:, None] * C[:, :, k2])
 
-    return M_matrix, eigenvalues, C_bare
+    return M_matrix, eigenvalues, C_bare, H_bands
 
 
-def _bloch_hamiltonian_from_gauge(U_matrix, eigenvalues):
-    """H_W(k) = U(k)^dagger @ diag(eigenvalues(k)) @ U(k) -- the
-    selected-band Hamiltonian rotated into the smooth Wannier gauge.
-    ``U_matrix[m,n,k]``: m = index into the selected/original band
-    subspace, n = Wannier index (overlap.py's convention, confirmed by
-    its own unitarity check). Exact by construction: eigenvalues of a
-    unitary similarity transform are unchanged, so this reproduces the
-    original selected-band spectrum exactly at every mesh k-point."""
-    return np.einsum("mik,mk,mjk->ijk", U_matrix.conj(), eigenvalues, U_matrix)
+def _bloch_hamiltonian_from_gauge(gauge, H_bands):
+    """H_W(k) = V(k)^dagger @ H_bands(k) @ V(k), the Hamiltonian of the
+    selected bands in the Wannier gauge V(k). ``gauge[m,n,k]``: m = index
+    into the selected bands, n = Wannier index. ``H_bands`` is the
+    Hamiltonian in the basis of :func:`_build_overlaps`, and not only its
+    eigenvalues, since the states of a cluster that
+    :func:`_smooth_degenerate_gauge` rotates are not exactly eigenstates. For a
+    square V(k) the energies of the selected bands on the mesh do not change.
+    They are those of ``h``, up to the tolerance of
+    :func:`_smooth_degenerate_gauge` when the selection cuts a group of nearly
+    degenerate levels, since the rotation then mixes states of both sides."""
+    v, m = np.moveaxis(gauge, 2, 0), np.moveaxis(H_bands, 2, 0)
+    return np.moveaxis(np.swapaxes(v.conj(), 1, 2) @ m @ v, 0, 2)
 
 
-def _disentangled_gauge(U_matrix, U_matrix_opt, lwindow, eigenvalues, C_bare):
-    """Same two outputs as the fixed-window path's
-    :func:`_bloch_hamiltonian_from_gauge` plus ``C_bare @ U_matrix``, but
-    for a disentangled run, where the gauge comes in two pieces: the
+def _disentangled_gauge(U_matrix, U_matrix_opt, lwindow):
+    """The full gauge V(k) of a disentangled run, shape
+    (num_bands,num_wann,num_kpts), which comes in two pieces: the
     optimal-subspace matrix ``U_matrix_opt(k)`` (outer-window states ->
     ``num_wann`` optimally-connected states) and the Wannierisation
     rotation ``U_matrix(k)`` (``num_wann`` -> ``num_wann``). Their
-    product ``V(k)`` is the full band-to-Wannier gauge, and the
-    reconstruction is the same unitary similarity transform as there,
-    H_W(k) = V(k)^dagger @ diag(eigenvalues) @ V(k).
+    product V(k) has the role that ``U_matrix`` has with a fixed window.
 
     The bookkeeping this exists for: ``U_matrix_opt``'s rows are
     *window-relative*, i.e. row i of column k is the i-th band that
     ``lwindow`` marks as inside the outer window at that k-point, not
     band i. The outer window generally holds a different number of bands
     (and starts at a different band) at different k, so the rows have to
-    be looked up per k-point -- which is also why this is a Python loop
-    rather than the single einsum the fixed-window path uses."""
-    num_wann, _, num_kpts = U_matrix.shape
-    num_orbitals = C_bare.shape[0]
-    H_k_mesh = np.empty((num_wann, num_wann, num_kpts), dtype=complex)
-    W_k_mesh = np.empty((num_orbitals, num_wann, num_kpts), dtype=complex)
+    be looked up per k-point, and V(k) is zero on the bands outside it."""
+    num_bands, num_kpts = lwindow.shape
+    gauge = np.zeros((num_bands, U_matrix.shape[1], num_kpts), dtype=complex)
     for k in range(num_kpts):
         rows = np.nonzero(lwindow[:, k])[0] # bands inside the outer window at k
-        V = U_matrix_opt[:len(rows), :, k] @ U_matrix[:, :, k]
-        H_k_mesh[:, :, k] = V.conj().T @ (eigenvalues[rows, k][:, None] * V)
-        W_k_mesh[:, :, k] = C_bare[:, rows, k] @ V
-    return H_k_mesh, W_k_mesh
+        gauge[rows, :, k] = U_matrix_opt[:len(rows), :, k] @ U_matrix[:, :, k]
+    return gauge
 
 
 def _fourier_coefficients(M_k_mesh, kpt_latt, cells):
@@ -1091,7 +1106,19 @@ def _drop_negligible_cells(R_to_matrix, cutoff):
             if R == (0, 0, 0) or np.max(np.abs(M)) > cutoff}
 
 
-def _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, cutoff=1e-6):
+def _default_hopping_cutoff(H_k_mesh, rel_cutoff=1e-6):
+    """Size below which a hopping of the Wannier Hamiltonian is negligible:
+    ``rel_cutoff`` times the width of its widest band on the mesh, and at most
+    ``rel_cutoff`` in the unit of energy of the Hamiltonian. The gaps between the
+    bands do not count, since they can be much larger than the hoppings. The
+    size is never below the roundoff of the energies, for bands without
+    dispersion."""
+    energies = np.linalg.eigvalsh(np.moveaxis(H_k_mesh, 2, 0))
+    width = np.max(np.ptp(energies, axis=0))
+    return max(rel_cutoff * min(1.0, width), 1e-12 * np.max(np.abs(energies)))
+
+
+def _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, cutoff):
     """Inverse-Fourier-transform a (num_wann,num_wann,num_kpts) Bloch
     Hamiltonian sampled on a Monkhorst-Pack mesh into real-space hopping
     matrices -- so plugging the result into
@@ -1120,7 +1147,7 @@ def _offmesh_validation_kfracs(mp_grid):
 
 
 def _offmesh_reproduction_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
-                                 hamiltonian_k, band_indices, val_kfracs, cutoff=1e-6):
+                                 hamiltonian_k, band_indices, val_kfracs, cutoff):
     """Max eigenvalue deviation, at the :func:`_offmesh_validation_kfracs`
     points, between ``hamiltonian_k``'s true selected-band spectrum and
     the Fourier-interpolated reconstruction from ``H_k_mesh`` -- the
@@ -1389,10 +1416,18 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
     )
     _drop_padded_self_neighbours(setup_result, num_periodic)
     _require_spread_with_minimum(setup_result, mp_grid, num_periodic, real_lattice)
-    M_matrix, eigenvalues, C_bare = _build_overlaps(
+    M_matrix, eigenvalues, C_bare, H_bands = _build_overlaps(
         hamiltonian_k, num_orbitals, kpt_latt, setup_result.nnlist,
         setup_result.nncell, num_periodic, orbital_positions_frac, band_indices,
     )
+    # The spread takes Im ln M_nn(k,b), about -b.r_n for a function centred at
+    # r_n, on the branch between -pi and pi, so r_n has to be close to the
+    # origin compared with the size of the nk supercell. With the guiding centres
+    # of the engine the phase of each function is measured from a point of its
+    # own instead, and minimize() puts it where the function starts
+    kmesh = setup_result._engine_state["_kmesh"]
+    periodic = np.arange(3) < num_periodic # M_nn has no phase along the padding
+    positions = (orbital_positions_frac * periodic) @ real_lattice
     if particle_hole_operator is not None:
         _check_closed_under_particle_hole(C_bare, kpt_latt, particle_hole_operator)
     # Projections <psi_mk|o> on the orbitals o of the home cell. The amplitude
@@ -1403,10 +1438,20 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
     projections = np.swapaxes(C_bare.conj(), 0, 1) # (num_bands,num_orbitals,num_kpts)
     if trial_vectors is None:
         trial_vectors = _default_nambu_trial_vectors(
-            projections, M_matrix, setup_result._engine_state["_kmesh"], particle_hole_operator)
+            projections, M_matrix, kmesh, positions, particle_hole_operator)
 
-    def minimize(A_matrix, project_gradient=None):
-        """Result of the engine, Wannier gauge W(k) and warnings of one run"""
+    def band_gauge(result):
+        """V(k), from the selected bands to the Wannier functions"""
+        if result.U_matrix.shape[0] == len(band_indices):
+            return result.U_matrix
+        return _disentangled_gauge(result.U_matrix, result.U_matrix_opt, result.lwindow)
+
+    def minimize(A_matrix, centres, project_gradient=None):
+        """Result of the engine, Wannier gauge W(k) and warnings of one run.
+        ``centres`` (3,num_wann) are the Cartesian guiding centres"""
+        # the engine takes them from the sites of its projections
+        setup_result._engine_state["projections"] = [
+            SimpleNamespace(site_frac=site) for site in np.linalg.solve(real_lattice.T, centres).T]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             result = wannierpy.run(
@@ -1414,24 +1459,17 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
                 atom_symbols, atoms_cart, M_matrix, A_matrix, eigenvalues, backend="python",
                 project_gradient=project_gradient,
             )
-        # W(k) = C_bare(k) @ U_matrix(k): rotate the *bare* (un-regauged, see
-        # _build_overlaps) selected-band eigenvectors into the smooth Wannier
+        # W(k) = C_bare(k) @ V(k): rotate the *bare* (un-regauged, see
+        # _build_overlaps) selected-band states into the smooth Wannier
         # gauge -- the real-space Fourier transform of this (done by the
         # caller, alongside H_k_mesh's) gives the actual Wannier function
-        # coefficients in pyqula's own orbital basis. Using C_bare rather
-        # than the position-regauged C used for the M matrix above makes
-        # this exact and self-consistent with the returned Hamiltonian: since
-        # C_bare are eigenvectors of the *actual* hamiltonian_k matrix used
-        # throughout this module, C_bare(k)^dagger @ hamiltonian_k(k) @
-        # C_bare(k) == diag(eigenvalues(k)) restricted to the selected bands,
-        # so W(k)^dagger @ hamiltonian_k(k) @ W(k) == H_k_mesh(k) exactly at
+        # coefficients in pyqula's own orbital basis. H_bands(k) is
+        # hamiltonian_k(k) in the basis C_bare(k), so
+        # W(k)^dagger @ hamiltonian_k(k) @ W(k) == H_k_mesh(k) exactly at
         # every mesh k-point -- i.e. Fourier-transforming both sides gives
         # <w_n,0| h |w_n',R> == hopping[R][n,n'] for the Hamiltonian
         # get_wannier_hamiltonian returns.
-        if result.U_matrix.shape[0] == len(band_indices):
-            gauge = np.einsum("omk,mnk->onk", C_bare, result.U_matrix)
-        else: # disentangled, see _disentangled_gauge
-            gauge = None
+        gauge = np.einsum("omk,mnk->onk", C_bare, band_gauge(result))
         return result, gauge, caught
 
     def is_covariant(run):
@@ -1439,33 +1477,30 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
             run[1], kpt_latt, particle_hole_operator)) <= _COVARIANCE_ATOL
 
     trial_projections = np.einsum("mok,on->mnk", projections, trial_vectors)
-    best = minimize(trial_projections)
+    weight = np.abs(trial_vectors) ** 2
+    trial_centres = positions.T @ (weight / np.sum(weight, axis=0))
+    best = minimize(trial_projections, trial_centres)
     if particle_hole_operator is not None and not is_covariant(best):
         starts = [] # none if the trial vectors do not close under the conjugation
         p = _trial_particle_hole_operator(trial_vectors, particle_hole_operator)
         if p is not None:
             gauge, p_closest = _closest_covariant_gauge(best[1], kpt_latt, particle_hole_operator)
-            starts = [(np.einsum("mok,onk->mnk", projections, gauge), p_closest),
-                      (trial_projections, p)]
-        runs = [minimize(A, _particle_hole_gradient_projector(q, kpt_latt)) for A, q in starts]
+            starts = [(np.einsum("mok,onk->mnk", projections, gauge), best[0].wann_centres, p_closest),
+                      (trial_projections, trial_centres, p)]
+        runs = [minimize(A, centres, _particle_hole_gradient_projector(q, kpt_latt))
+                for A, centres, q in starts]
         # without a covariant one the plain result stays, and the caller refuses it
         best = min(filter(is_covariant, runs), key=lambda run: run[0].spread_total, default=best)
     run_result, W_k_mesh, caught = best
     for w in caught:
         warnings.warn(w.message)
-    if W_k_mesh is None:
-        # disentangled run -- the gauge is U_matrix_opt @ U_matrix and the
-        # rows it refers to vary with k, see _disentangled_gauge
-        return (setup_result, run_result) + _disentangled_gauge(
-            run_result.U_matrix, run_result.U_matrix_opt, run_result.lwindow,
-            eigenvalues, C_bare)
-    H_k_mesh = _bloch_hamiltonian_from_gauge(run_result.U_matrix, eigenvalues)
+    H_k_mesh = _bloch_hamiltonian_from_gauge(band_gauge(run_result), H_bands)
     return setup_result, run_result, H_k_mesh, W_k_mesh
 
 
 def get_wannier_hamiltonian(h, bands=None, nk=12,
         trial_vectors=None, num_iter=200, conv_tol=1e-10, conv_window=3,
-        cutoff=1e-6, seedname="pyqula_wannier", win_keywords=None,
+        cutoff=None, seedname="pyqula_wannier", win_keywords=None,
         auto_split_clusters=False, cluster_rel_tol=0.1, symmetries=None,
         num_wann=None, dis_win_min=None, dis_win_max=None,
         dis_froz_min=None, dis_froz_max=None, dis_num_iter=200):
@@ -1517,8 +1552,13 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         Wannier90 CG minimization parameters, passed through
         ``win_keywords``.
     cutoff : float, optional
-        Real-space hopping matrices with max element below this are
-        dropped (except the intracell (0,0,0) term, always kept).
+        Real-space hopping matrices with max element below this energy are
+        dropped (except the intracell (0,0,0) term, always kept), and so are
+        the cells where every amplitude of ``wannier_functions`` is below it.
+        Default None: 1e-6 for the amplitudes, and for the hoppings 1e-6
+        times the width of the widest band of the result, at most 1e-6
+        (see :func:`_default_hopping_cutoff`), so that the bands are as
+        accurate in any unit of energy. With 0 everything is kept.
     seedname : str, optional
         Passed to ``wannierpy.setup``/``run`` (only used for logging by
         the pure-Python backend).
@@ -1795,6 +1835,8 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         return m.toarray() if hasattr(m,"toarray") else np.asarray(m)
 
     keywords = {"num_wann": num_wann, "num_iter": num_iter,
+                # the guiding centres stay where _wannierize_one_group puts them
+                "guiding_centres": True, "num_guide_cycles": 10**9,
                 "conv_tol": conv_tol, "conv_window": conv_window,
                 # shells of k-points searched for the b-vectors. The search stops at the
                 # first set that is complete, and a mesh much denser along one direction
@@ -1829,6 +1871,7 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     wann_centres = run_result.wann_centres.T
     wann_spreads = run_result.wann_spreads
     setup_results, run_results = setup_result, run_result
+    hopping_cutoff = _default_hopping_cutoff(H_k_mesh) if cutoff is None else cutoff
 
     if auto_split_clusters:
         clusters = _split_gapped_clusters(
@@ -1878,10 +1921,10 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             val_kfracs = _offmesh_validation_kfracs(mp_grid)
             err_joint = _offmesh_reproduction_error(
                 H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, hamiltonian_k,
-                band_indices, val_kfracs, cutoff)
+                band_indices, val_kfracs, hopping_cutoff)
             err_split = _offmesh_reproduction_error(
                 H_k_mesh_split, kpt_latt, mp_grid, real_lattice, dim, hamiltonian_k,
-                band_indices, val_kfracs, cutoff)
+                band_indices, val_kfracs, hopping_cutoff)
             if err_split < err_joint:
                 clusters_used = clusters
                 wann_centres = np.concatenate(centres_parts, axis=0)
@@ -1904,18 +1947,19 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     if symmetry_group:
         H_k_mesh = _enforce_point_group_symmetry(H_k_mesh, W_k_mesh, kpt_latt, symmetry_group)
 
-    hopping = _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, cutoff=cutoff)
+    hopping = _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, hopping_cutoff)
     interpolation_error = None
     if not disentangling: # the bands of h are exact on the mesh only
         interpolation_error = _checked_interpolation_error(
             H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, hamiltonian_k,
-            band_indices, cutoff)
+            band_indices, hopping_cutoff)
     # W_k_mesh is already C_bare(k) @ U_matrix(k) (see _wannierize_one_group);
-    # its Fourier transform, truncated like the hoppings, gives the real-space
+    # its Fourier transform, without the negligible cells, gives the real-space
     # Wannier function coefficients (with the opposite sign and on a different
     # set of cells, see _mesh_to_wannier_functions)
     wannier_functions = _drop_negligible_cells(
-        _mesh_to_wannier_functions(W_k_mesh, kpt_latt, mp_grid), cutoff)
+        _mesh_to_wannier_functions(W_k_mesh, kpt_latt, mp_grid),
+        1e-6 if cutoff is None else cutoff)
 
     from .. import geometry as geometry_module
     from .wannierhamiltonian import WannierHamiltonian

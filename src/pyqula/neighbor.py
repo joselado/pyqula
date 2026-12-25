@@ -229,12 +229,62 @@ def generate_parametric_hopping(h,f=None,mgenerator=None,
 
 
 
+# Two distances between sites belong to the same neighbor shell when they
+# differ by less than this fraction of the shortest distance. Positions in
+# units of the bond written with three decimals move a distance by up to
+# 1.8e-3 to each side. It is narrower than the first-neighbor window
+# 0.99<d^2<1.01 of the default hopping: the two take the same bonds when the
+# bonds of the lattice are equal up to this rounding, and in a relaxed or
+# strained lattice the window can hold more than one shell
+shell_width = 4e-3
+
+_ROUND = 6 # decimals of the shell distances
+
+
+def shell_windows(ds):
+    """The range (dmin,dmax) of distances that belong to each of the shells
+    ds of neighbor_distances, as two arrays. A shell starts at its shortest
+    distance, the one that ds holds, and it is shell_width wide, so two
+    shells do not overlap beyond the rounding of ds, where the pair goes to
+    the farther one. This is the only rule that says which pairs of
+    sites are the n-th neighbors: neighbor_distances groups the distances
+    with it, and the hoppings, the interactions and the pairings given shell
+    by shell take their pairs with it"""
+    ds = np.array(ds,dtype=np.float64)
+    if len(ds)==0: return ds,ds
+    margin = 10.**(-_ROUND) # the shell distances are rounded
+    return ds-margin,ds+shell_width*np.min(ds)+margin
+
+
+def shell_reach(ds):
+    """The distance of the farthest pair in the shells ds, zero without any"""
+    return float(np.max(shell_windows(ds)[1],initial=0.))
+
+
+def shell_starts(ds,n=None):
+    """The shortest distance of each shell of the sorted distances ds, of the
+    first n shells if n is given. A new shell starts at the first distance
+    more than shell_width beyond the start of the previous one, and not
+    beyond the previous distance: the distances between the layers of a
+    twisted bilayer are dense, and would chain into a single shell"""
+    if len(ds)==0: return ds
+    width = shell_width*ds[0] + 10.**(-_ROUND)/2. # ds is rounded
+    out,i = [],0
+    while i<len(ds) and (n is None or len(out)<n):
+        out.append(ds[i])
+        i = np.searchsorted(ds,ds[i]+width,side="right") # out of the shell
+    return np.array(out)
+
+
 def neighbor_distances(g,n=4):
     """Return distances to neighbors:
     - n: number of neighbors wanted
-    These are the n smallest distinct distances between two sites of a
-    supercell of g, rounded to 1e-6. The pairs are found with a KD-tree
-    inside a radius doubled until it holds n distinct distances, so the
+    These are the n shortest neighbor shells of a supercell of g, each one
+    given by its shortest distance, rounded to 1e-6. The distances of a shell
+    can differ by the rounding of the positions or by a small relaxation, up
+    to shell_width times the shortest distance (see shell_windows, which
+    gives the pairs of each shell). The pairs are found with a KD-tree
+    inside a radius doubled until it holds n shells, so the
     cost is linear in the number of sites; the distance of every pair was
     quadratic in time and memory (28 s at 10,000 sites, an 80 GB array at
     100,000)."""
@@ -251,9 +301,10 @@ def neighbor_distances(g,n=4):
         pairs = tree.query_pairs(rad,output_type="ndarray")
         dr = r[pairs[:,0]]-r[pairs[:,1]]
         out = np.sqrt(dr[:,0]*dr[:,0]+dr[:,1]*dr[:,1]+dr[:,2]*dr[:,2])
-        out = np.unique(np.round(out,6)) # unique distances
+        out = np.unique(np.round(out,_ROUND)) # unique distances
         out = out[out>0.] # a site with itself, or two sites on top
-        if len(out)>=n or rad>=extent: return out[0:n] # or every pair is in
+        out = shell_starts(out,n=n) # one distance per shell
+        if len(out)>=n or rad>=extent: return out # or every pair is in
         rad = 2*rad # not enough shells yet
 
 

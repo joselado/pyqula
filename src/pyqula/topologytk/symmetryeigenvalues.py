@@ -23,6 +23,10 @@ sign is flipped.
 """
 import numpy as np
 from ..check import require_hermitian
+from ..algebra import todense
+from ..htk.symmetry import energy_error
+from ..kpointstk.kmesh import mesh_valleys
+from ..superconductivity import time_reversal_dense
 
 from ..symmetrytk.pointgroup import (SymmetryOperation, CompiledSymmetry,
                                      compile_symmetry)
@@ -53,7 +57,7 @@ def compile_operation(h, op):
         raise TypeError("the operation must be a SymmetryOperation or a "
           +"CompiledSymmetry from symmetrytk.pointgroup, got "
           +type(op).__name__)
-    c = compile_symmetry(h, op)
+    c = compile_symmetry(h, op, noise=energy_error(h))
     if c is None:
         raise ValueError("the operation "+op.name+" about the center "
           +str(op.center.tolist())+" is not a symmetry of this "
@@ -78,6 +82,132 @@ def invariant_momenta(h, op):
     return out
 
 
+def _first_symmetry(h, ops):
+    """The first of ops that is a symmetry of h, compiled, or None. One that
+    h keeps exactly goes before the ones kept up to the error of its
+    mean-field loop (energy_error)"""
+    for noise in sorted({0., energy_error(h)}):
+        for op in ops:
+            c = compile_symmetry(h, op, noise=noise)
+            if c is not None: return c
+    return None
+
+
+def _largest_rotation(h, orders, center):
+    """The first order n of orders whose rotation C_n about center is a
+    symmetry of h, see _first_symmetry, or None"""
+    ops = [rotation_operation(n, center) for n in orders]
+    c = _first_symmetry(h, ops)
+    if c is None: return None
+    return next(n for (n, op) in zip(orders, ops) if op is c.op)
+
+
+def _rotations(h, n, center):
+    """The rotations of h about center with an order that divides n, as a
+    dictionary from the order to the compiled operation, C_n first; raises
+    if one of them is not a symmetry"""
+    return {m: compile_operation(h, rotation_operation(m, center))
+            for m in (6, 4, 3, 2) if n % m == 0}
+
+
+def _images(hk_gen, c, k):
+    """H(k) taken by every power of the operation c except the identity, as
+    pairs (momentum, matrix), and an empty list for an operation without a
+    finite order"""
+    R, q = c.op.matrix, np.array(k, dtype=float)
+    m, power, out = _dense(hk_gen(q)), R, []
+    while not np.allclose(power, np.eye(3), atol=1e-6):
+        if len(out) == 48: return [] # a rotation by an arbitrary angle
+        P, q = c.orbital_operator(q)
+        m = P@m@P.conj().T
+        out.append((q, m))
+        power = R@power
+    return out
+
+
+def _dense(m): return np.array(todense(m), dtype=complex)
+
+
+def _norm(m): return np.linalg.norm(m, 2) # the largest shift of a level
+
+
+def _breaking_term(h, c, ks, time_reversal=False):
+    """Norm of the term of h that breaks the group of the operation c, the
+    largest one of g H g^-1 - H over the momenta ks and the elements g. With
+    time_reversal=True the group has time reversal T too, and the norm for T
+    is added, since |gT H (gT)^-1 - H| <= |T H T^-1 - H| + |g H g^-1 - H|"""
+    hk_gen = h.get_hk_gen()
+    r = max(_norm(m - _dense(hk_gen(q)))
+            for k in ks for (q, m) in _images(hk_gen, c, k))
+    if not time_reversal: return r
+    T = time_reversal_dense if h.has_spin else np.conjugate
+    return r + max(_norm(T(_dense(hk_gen(-k))) - _dense(hk_gen(k)))
+                   for k in ks)
+
+
+def _require_open_gap(h, ops, nocc, time_reversal=False):
+    """Raise unless the invariant read from the symmetry labels of the lowest
+    nocc states is the one of h. ops are the operations that were used, the
+    first one generates the group. Nothing is asked when h keeps all of them
+    exactly, and the rest is for a Hamiltonian that keeps them only up to the
+    error of its mean-field loop.
+
+    The labels are those of the symmetrized Hamiltonian H_s, the average of
+    g H g^-1 over the group, so H_s - H is the average of g H g^-1 - H and
+    its norm is at most r, the largest norm of those differences. On the way
+    H + t (H_s - H) from h to H_s no level moves by more than r, by Weyl's
+    inequality. So a direct gap larger than 2r over the Brillouin zone stays
+    open on the whole way, and an invariant cannot change without closing
+    it. A smaller gap can be inverted by the symmetrization: a sublattice
+    mass above the spin-orbit gap at K makes a trivial insulator, and the
+    labels, which do not see K, give the topological one."""
+    if energy_error(h) == 0.: return
+    if all(compile_symmetry(h, c.op) is not None for c in ops): return
+    c = ops[0]
+    dim, n = h.dimensionality, 12 # with the points at 1/2, 1/3, 1/4 and 1/6
+    if nocc >= h.intra.shape[0]: return # no level above
+    ks = np.zeros((n**dim, 3))
+    ks[:, :dim] = np.array(list(np.ndindex(*([n]*dim))))/n
+    r = _breaking_term(h, c, ks, time_reversal=time_reversal)
+    gap = _smallest_direct_gap(h, nocc, ks, n)
+    if gap <= 2*r:
+        raise ValueError("this Hamiltonian keeps the operation "+c.op.name
+          +" about the center "+str(c.op.center.tolist())+" only up to a "
+          +"term of size "+str(r)+", and its smallest direct gap in the "
+          +"Brillouin zone is "+str(gap)+". The invariant needs a gap "
+          +"larger than twice that term, otherwise the symmetric state can "
+          +"be in another phase. If the term is the error of the mean field "
+          +"(h.matrix_error="+str(h.matrix_error)+"), use a smaller tol; "
+          +"if it is in the model, compute the invariant from the whole "
+          +"Brillouin zone, as h.get_chern() does")
+
+
+def _smallest_direct_gap(h, nocc, ks, n):
+    """Smallest direct gap above the lowest nocc bands over the Brillouin
+    zone. ks is the mesh of n points per direction, in the order of
+    np.ndindex. A local minimization starts in every valley of the mesh and
+    at every momentum with the coordinates 0, 1/2, 1/3 and 2/3, among them K
+    and K', where a small mass opens a cone narrower than the mesh"""
+    from scipy.optimize import minimize
+    dim, hk_gen = h.dimensionality, h.get_hk_gen()
+    def gap(q):
+        k = np.zeros(3)
+        k[:dim] = q
+        es = np.linalg.eigvalsh(_dense(hk_gen(k)))
+        return float(es[nocc] - es[nocc-1])
+    gaps = np.array([gap(k[:dim]) for k in ks])
+    special = np.all(np.isin(np.round(ks*n), [0, n//2, n//3, 2*n//3]), axis=1)
+    starts = set(mesh_valleys(gaps, n, dim)) | set(np.flatnonzero(special))
+    simplex = np.vstack([np.zeros(dim), np.eye(dim)])/(2*n)
+    out = np.min(gaps)
+    for i in sorted(starts):
+        q = ks[i, :dim]
+        out = min(out, minimize(gap, q, method="Nelder-Mead",
+            options={"xatol":1e-9, "fatol":1e-12, "maxiter":400,
+                     "initial_simplex":q + simplex}).fun)
+    return float(out)
+
+
 def symmetry_eigenvalues(h, op, k, nocc=None, tol=1e-6):
     """Eigenvalues of the operation op on the occupied states at the
     momentum k, the states below zero energy or the lowest nocc
@@ -100,7 +230,11 @@ def symmetry_eigenvalues(h, op, k, nocc=None, tol=1e-6):
     follow the powers of one C_n.
     Raises if the occupied states do not span a representation
     of the operation, which happens when the gap closes at k or when nocc
-    cuts through a degenerate multiplet."""
+    cuts through a degenerate multiplet. A Hamiltonian from a mean-field
+    loop keeps the operation only up to the error of its matrix elements
+    (energy_error). Then the labels are those of H(k) averaged over the
+    powers of the operation, and the gap at k has to be larger than twice
+    the term that breaks the operation there."""
     require_hermitian(h, "the symmetry eigenvalue of the occupied states")
     c = compile_operation(h, op)
     dim = h.dimensionality
@@ -112,29 +246,56 @@ def symmetry_eigenvalues(h, op, k, nocc=None, tol=1e-6):
           +str(kv[:dim].tolist())+" onto "+str(c.k_image(kv)[:dim].tolist())
           +", which is not the same momentum, so it has no eigenvalues "
           +"there; use one of invariant_momenta(h,op)")
-    hk = h.get_hk_gen()(kv)
-    if hasattr(hk, "todense"): hk = hk.todense()
-    hk = np.array(hk, dtype=complex)
-    es, vs = np.linalg.eigh(hk)
-    if nocc is None: U = vs[:, es < 0.]
+    hk = _dense(h.get_hk_gen()(kv))
+    es = np.linalg.eigvalsh(hk)
+    if nocc is None: n = int(np.sum(es < 0.))
     else:
         if not 0 < nocc <= len(es):
             raise ValueError("nocc must be between 1 and the "+str(len(es))
               +" states of the Hamiltonian, got "+str(nocc))
-        U = vs[:, :nocc]
-    if U.shape[1] == 0:
+        n = nocc
+    if n == 0:
         raise ValueError("there are no occupied states at the momentum "
           +str(kv[:dim].tolist())+"; shift the Fermi level to zero or pass nocc")
-    P, kp = c.orbital_operator(kv)
+    labels, err = _labels(c, hk, kv, n)
+    if err <= tol: return labels
+    # A Hamiltonian from a mean-field loop keeps the operation only up to the
+    # error of its matrix elements. Its labels are then those of H(k) averaged
+    # over the powers of the operation, which keeps it exactly. The average
+    # moves H(k), and so every level, by at most r, the largest norm of the
+    # differences it averages, so the lowest states are still the occupied
+    # ones, without a crossing on the way, when the gap at k is above 2r.
+    images = []
+    if energy_error(h) > 0.: images = [m for (_, m) in _images(h.get_hk_gen(), c, kv)]
+    if images:
+        r = max(_norm(m - hk) for m in images)
+        gap = es[n] - es[n-1] if n < len(es) else np.inf
+        if gap > 2*r:
+            average = (hk + sum(images))/(len(images)+1)
+            labels, err = _labels(c, average, kv, n)
+            if err <= tol: return labels
+        else:
+            raise ValueError("the gap at the momentum "+str(kv[:dim].tolist())
+              +" is "+str(gap)+", and this Hamiltonian keeps "+c.op.name
+              +" there only up to a term of size "+str(r)+". The gap has to "
+              +"be larger than twice that term for the occupied states to "
+              +"have labels; use a smaller tol in the mean field "
+              +"(h.matrix_error="+str(h.matrix_error)+")")
+    raise ValueError("the occupied states at the momentum "
+      +str(kv[:dim].tolist())+" are not mapped onto themselves by "
+      +c.op.name+" (error "+str(err)+"), so the gap closes there or "
+      +"nocc cuts a degenerate multiplet")
+
+
+def _labels(c, hk, k, n):
+    """Eigenvalues of the operation c on the lowest n states of the matrix hk
+    at the momentum k, sorted by phase, and how far the operation takes those
+    states out of the space they span"""
+    U = np.linalg.eigh(hk)[1][:, :n]
+    P, _ = c.orbital_operator(k)
     A = U.conj().T@P@U # the operation in the occupied states
-    err = np.max(np.abs(P@U - U@A))
-    if err > tol:
-        raise ValueError("the occupied states at the momentum "
-          +str(kv[:dim].tolist())+" are not mapped onto themselves by "
-          +c.op.name+" (error "+str(err)+"), so the gap closes there or "
-          +"nocc cuts a degenerate multiplet")
     ev = np.linalg.eigvals(A)
-    return ev[np.argsort(np.angle(ev))]
+    return ev[np.argsort(np.angle(ev))], np.max(np.abs(P@U - U@A))
 
 
 def chern_mod_n(h, n=None, center=(0., 0., 0.), nocc=None):
@@ -151,7 +312,9 @@ def chern_mod_n(h, n=None, center=(0., 0., 0.), nocc=None):
     with the product over the occupied bands, zeta, theta, xi and eta the
     eigenvalues of C2, C3, C4 and C6, and F=1 for a spinful Hamiltonian.
 
-    n: 2, 3, 4 or 6; by default the largest of them that is a symmetry
+    n: 2, 3, 4 or 6; by default the largest of them that is a symmetry. In a
+        mean-field state an exact one goes before a larger one that holds
+        only up to the error of the loop
     center: a point of the rotation axis, in Cartesian coordinates
 
     Returns an integer between 0 and n-1. It has the sign convention of
@@ -162,19 +325,16 @@ def chern_mod_n(h, n=None, center=(0., 0., 0.), nocc=None):
           +"Hamiltonian, and this one has dimensionality "
           +str(h.dimensionality))
     if n is None:
-        for m in (6, 4, 3, 2):
-            if compile_symmetry(h, rotation_operation(m, center)) is not None:
-                n = m
-                break
-        else:
+        n = _largest_rotation(h, (6, 4, 3, 2), center)
+        if n is None:
             raise ValueError("this Hamiltonian has no C2, C3, C4 or C6 "
               +"rotation about the z axis through "+str(list(center))
               +"; pass the center of the rotation")
     if n not in (2, 3, 4, 6):
         raise ValueError("n must be one of 2, 3, 4 or 6, got "+str(n))
-    compile_operation(h, rotation_operation(n, center)) # raise if absent
+    ops = _rotations(h, n, center)
     def fixed(m): # momenta fixed by C_m, Gamma first
-        return invariant_momenta(h, rotation_operation(m, center))
+        return invariant_momenta(h, ops[m])
     gamma = np.zeros(3)
     def is_in(k, ks): return any(np.allclose(k, q) for q in ks)
     if n == 2:
@@ -202,11 +362,11 @@ def chern_mod_n(h, n=None, center=(0., 0., 0.), nocc=None):
     val = 1.0 + 0j
     counts = {}
     for (m, k) in points:
-        ev = symmetry_eigenvalues(h, rotation_operation(m, center), k,
-                                  nocc=nocc)
+        ev = symmetry_eigenvalues(h, ops[m], k, nocc=nocc)
         counts[tuple(np.round(k[:2], 4))] = len(ev)
         val *= np.prod(ev)
     _check_filling(counts)
+    _require_open_gap(h, list(ops.values()), len(ev))
     if h.has_spin and n != 2: # (-1)^F once per occupied band
         val *= (-1)**len(ev)
     # the rotation is counterclockwise in Cartesian space, so the eigenvalues
@@ -252,9 +412,8 @@ def _find_inversion(h, center):
     about the first candidate of inversion_centers that is a symmetry"""
     if center is not None:
         return compile_operation(h, inversion_operation(center))
-    for cen in inversion_centers(h):
-        c = compile_symmetry(h, inversion_operation(cen))
-        if c is not None: return c
+    c = _first_symmetry(h, [inversion_operation(r) for r in inversion_centers(h)])
+    if c is not None: return c
     raise ValueError("no inversion center was found among the midpoints of "
       +"the first site and its images, so this Hamiltonian has no inversion "
       +"symmetry")
@@ -327,7 +486,9 @@ def z4_indicator(h, center=None, nocc=None):
     c = _find_inversion(h, center)
     counts = _parity_counts(h, c, nocc)
     s = sum(p - m for (p, m) in counts.values())
-    if h.has_spin and h.has_time_reversal_symmetry(): # kappa_1
+    kramers = h.has_spin and h.has_time_reversal_symmetry()
+    _require_open_gap(h, [c], sum(counts[(0, 0, 0)]), time_reversal=kramers)
+    if kramers: # kappa_1
         if s % 4 != 0:
             raise ValueError("the sum of n_+ - n_- over the time-reversal-"
               +"invariant momenta is "+str(s)+", not a multiple of 4, so the "
@@ -385,6 +546,7 @@ def parity_z2(h, center=None, nocc=None):
               +"not Kramers pairs")
         delta[n] = (-1)**(nm//2)
     _check_filling(counts)
+    _require_open_gap(h, [c], counts[(0.,)*dim], time_reversal=True)
     nu = int(np.prod(list(delta.values())) < 0)
     if dim == 2: return nu
     weak = tuple(int(np.prod([d for (n, d) in delta.items() if n[i] == 1]) < 0)
@@ -392,10 +554,10 @@ def parity_z2(h, center=None, nocc=None):
     return (nu, weak)
 
 
-def _rotation_count(h, m, k, center, nocc):
-    """Number of occupied states at k with each C_m eigenvalue
-    e^{2 pi i (p-1)/m}, as an array indexed by p-1"""
-    ev = symmetry_eigenvalues(h, rotation_operation(m, center), k, nocc=nocc)
+def _rotation_count(h, m, k, op, nocc):
+    """Number of occupied states at k with each eigenvalue
+    e^{2 pi i (p-1)/m} of the rotation op, C_m, as an array indexed by p-1"""
+    ev = symmetry_eigenvalues(h, op, k, nocc=nocc)
     x = np.angle(ev)/(2*np.pi/m)
     if np.max(np.abs(x - np.round(x))) > 1e-4:
         raise ValueError("the C"+str(m)+" eigenvalues at "+str(list(k[:2]))
@@ -429,7 +591,9 @@ def corner_charge(h, n=None, center=(0., 0., 0.), nocc=None):
     an eigenvalue that is not real, so it depends on which of the two
     valleys is K.
 
-    n: 2, 4 or 6; by default the largest of them that is a symmetry"""
+    n: 2, 4 or 6; by default the largest of them that is a symmetry, where an
+        exact one goes before one that holds only up to the error of the
+        mean-field loop"""
     if h.dimensionality != 2:
         raise ValueError("the corner charge needs a two-dimensional "
           +"Hamiltonian, and this one has dimensionality "
@@ -442,11 +606,8 @@ def corner_charge(h, n=None, center=(0., 0., 0.), nocc=None):
         raise ValueError("the corner charge needs time-reversal symmetry, "
           +"a real Hamiltonian, which this one breaks")
     if n is None:
-        for m in (6, 4, 2):
-            if compile_symmetry(h, rotation_operation(m, center)) is not None:
-                n = m
-                break
-        else:
+        n = _largest_rotation(h, (6, 4, 2), center)
+        if n is None:
             raise ValueError("this Hamiltonian has no C2, C4 or C6 rotation "
               +"about the z axis through "+str(list(center))
               +"; pass the center of the unit cell")
@@ -456,12 +617,12 @@ def corner_charge(h, n=None, center=(0., 0., 0.), nocc=None):
           +"is K; use n=6 when the lattice also has C6")
     if n not in (2, 4, 6):
         raise ValueError("n must be one of 2, 4 or 6, got "+str(n))
-    compile_operation(h, rotation_operation(n, center)) # raise if absent
+    ops = _rotations(h, n, center)
     gamma = np.zeros(3)
     def fixed(m):
-        return [k for k in invariant_momenta(h, rotation_operation(m, center))
+        return [k for k in invariant_momenta(h, ops[m])
                 if not np.allclose(k, gamma)]
-    def count(m, k): return _rotation_count(h, m, k, center, nocc)
+    def count(m, k): return _rotation_count(h, m, k, ops[m], nocc)
     k2 = fixed(2) # the three momenta with C2 other than Gamma
     c2g = count(2, gamma)
     c2 = [count(2, k) for k in k2]
@@ -472,6 +633,8 @@ def corner_charge(h, n=None, center=(0., 0., 0.), nocc=None):
         c3k = count(3, K)
         counts[tuple(np.round(K[:2], 4))] = int(np.sum(c3k))
     _check_filling(counts)
+    _require_open_gap(h, list(ops.values()), counts[(0., 0.)],
+                      time_reversal=True)
     for (k, c) in zip(k2, c2): # (-1)^{2 p} = prod zeta(X)/zeta(Gamma)
         if (c[1] - c2g[1]) % 2 != 0:
             raise ValueError("the polarization of the occupied bands is not "

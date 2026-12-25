@@ -12,11 +12,14 @@ def twisted_bilayer(m0,**kwargs):
 
 tbg = twisted_bilayer
 
-def tdbg(m0,**kwargs):
+def tdbg(m0,dl=3.0,**kwargs):
     """Geomtry of a twisted double bilayer
     - m0 determines the supercell and twist
+    - dl is the distance between neighboring layers, the same inside a
+      bilayer and across the twist
     """
-    g = multilayer_graphene(l=[0,1]) # AB bilayer 
+    g = multilayer_graphene(l=[0,1],dz=dl) # AB bilayer
+    kwargs.setdefault("dz",2.*dl) # between the centers of the two bilayers
     return twisted_multilayer(m0=m0,g=g,rot=[1,0],**kwargs)
 
 
@@ -216,6 +219,7 @@ def twisted_multilayer(m0=3,rotate=True,shift=None,
               "rotate=True")
 #  g.r = np.concatenate([g1.r,g.r,g2.r]).copy()
   g.r = np.concatenate([gi.r for gi in gs]).copy() # all the positions
+  sculpt.join_atoms_names(g,gs)
   if g.has_sublattice:
     g.sublattice = np.concatenate([gi.sublattice for gi in gs]).copy() 
 #  g.r = np.concatenate([g2.r,g.r]).copy()
@@ -272,6 +276,7 @@ def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
               "implemented with rotate=True")
 #  g.r = np.concatenate([g1.r,g.r,g2.r]).copy()
   g.r = np.concatenate([gi.r for gi in gs]).copy() # all the positions
+  sculpt.join_atoms_names(g,gs)
 #  g.r = np.concatenate([g2.r,g.r]).copy()
  # g.r = g1.r
   g.r2xyz() # update
@@ -299,6 +304,7 @@ def rotate_layer(g,theta,dr=[0.,0.,0.]):
     g1.r = g1s.r[inuc==1.]
     if g1.has_sublattice:
         g1.sublattice = g1s.sublattice[inuc==1.]
+    sculpt.keep_atoms_names(g1s,g1,np.flatnonzero(inuc==1.))
 #    g1.r = sculpt.retain_unit_cell(g1s.r,g.a1,g.a2,g.a3,dim=2) # get positions
     g1.r2xyz() # update
     g1.x += dr[0] # shift upper layer
@@ -307,11 +313,12 @@ def rotate_layer(g,theta,dr=[0.,0.,0.]):
     g1.xyz2r() # update
     return g1 # return the geometry
 
-def multilayer_graphene(**kwargs):
-    """Return a multilayer graphene geometry"""
+def multilayer_graphene(l=[0],dz=3.0):
+    """Return a multilayer graphene geometry with the stacking l, as [0,1]
+    or "AB", and the layers at a distance dz"""
     g = geometry.honeycomb_lattice() # get a honeycomb lattice
     dr = g.r[0] - g.r[1] # distance
-    return multilayer(g,dr=dr,dz=[0.,0.,3.],**kwargs)
+    return multilayer(g,l=l,dr=dr,dz=[0.,0.,dz])
 
 
 def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
@@ -338,6 +345,7 @@ def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
     go = g.copy()
     go.r = np.array(rs)
     if g.has_sublattice: go.sublattice = np.array(ss)
+    sculpt.join_atoms_names(go,[g]*len(l))
     go.r2xyz()
     sculpt.drop_fractional(go) # the ones of a single layer
     go.center()
@@ -363,6 +371,7 @@ def mismatched_lattice(n1=5,n2=4,g=None):
     g2.y *= scale # scale
     g2.xyz2r() # update
     gn.r = np.concatenate([g1.r,g2.r]) # concatenate
+    sculpt.join_atoms_names(gn,[g1,g2])
     gn.r2xyz() # update
     gn.get_fractional() # update fractional coordinates
     return gn # get geometry
@@ -408,9 +417,11 @@ def twisted_multimultilayer(m0=3,
   # taken from an unrotated supercell
   g.a1,g.a2,g.a3 = gcell.a1.copy(),gcell.a2.copy(),gcell.a3.copy()
   g.r = np.concatenate([gi.r for gi in gs]).copy() # all the positions
+  sculpt.join_atoms_names(g,gs)
   g.has_sublattice = all([gi.has_sublattice for gi in gs]) # in every layer
   if g.has_sublattice:
     g.sublattice = np.concatenate([gi.sublattice for gi in gs]).copy()
+    g.sublattice_number = max([gi.sublattice_number for gi in gs])
   g.r2xyz() # update
   g.real2fractional() # update fractional coordinates 
   g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])) # rotate

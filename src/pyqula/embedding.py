@@ -80,7 +80,8 @@ class Embedding():
                             +" (pass nsuper if m is a supercell onsite matrix)")
                 else:
                     self.nsuper = nsuper # store the supercell
-                    hs = h.supercell(nsuper)
+                    from .htk.supercell import uncut_supercell
+                    hs = uncut_supercell(h,nsuper)
                     if m.shape[0]!=hs.intra.shape[0]:
                         raise ValueError("Dimensions do not match after supercell: "
                                 +str(m.shape[0])+" vs "+str(hs.intra.shape[0]))
@@ -309,7 +310,9 @@ def onsite_defective_central(h,m,nsuper):
 def onsite_supercell_multicell(h,nsuper,mc=None):
     """Compute the onsite matrix of a supercell, with a defect mc"""
     if nsuper==1: hs = h.copy() # just make a copy
-    else: hs = h.get_supercell(nsuper) # get a supercell of the Hamiltonian
+    else:
+        from .htk.supercell import uncut_supercell
+        hs = uncut_supercell(h,nsuper) # get a supercell of the Hamiltonian
     # new lets replace the onsite matrix of the defective cell
     ni = h.intra.shape[0] # dimension of minimal cell
     nis = hs.intra.shape[0] # dimension of supercell
@@ -468,7 +471,9 @@ def _embedded_cell(self):
     padding around the given defective supercell) as it does in the
     plain, non-supercell case"""
     h = self.H
-    if self.nsuper is not None: h = h.supercell(self.nsuper)
+    if self.nsuper is not None:
+        from .htk.supercell import uncut_supercell
+        h = uncut_supercell(h,self.nsuper)
     return h
 
 

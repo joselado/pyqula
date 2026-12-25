@@ -67,7 +67,7 @@ def cnpot(n=4,k=None,v=1.0,phi=0.,r0=np.array([0.,0.,0.])):
 
 
 
-def aahf1d(n0=0,beta=1e-7,k=None,b=None,v=1.0,normalize=False):
+def aahf1d(*,beta=1e-7,k=None,b=None,v=1.0):
   """Return the generalized AAHF potential"""
   tau = (1.+np.sqrt(5))/2.
   if b is None: b = 1/tau # default field
@@ -86,31 +86,33 @@ def aahf1d(n0=0,beta=1e-7,k=None,b=None,v=1.0,normalize=False):
 def commensurate_potential(g,k=1,amplitude=1.0,n=None,
         average=0.0,minmax=None,**kwargs):
     """Return a potential that is commensurate with
-    the lattice"""
+    the lattice, the sum of the n plane waves of wavevector k*b1 rotated by
+    2pi/n (cnpot). n=None is the highest rotation that the lattice allows,
+    and a single wave in 1d. A wavevector k*b1, rotated by phi if given,
+    that does not have the period of the cell is refused"""
     from .geometry import get_reciprocal
-    b1 = get_reciprocal(g.a1,g.a2,g.a3)[0] # from the lattice, never stale
-    if g.dimensionality==2:
-      phi = kwargs.get("phi",0.)
-      if n is None: # the highest rotation the lattice allows
-        ns = [m for m in (6,4,3,2) if _cn_is_periodic(g,m,k*b1,phi)]
-        if not ns:
-            raise ValueError("a commensurate potential needs a wavevector k*b1 "
-                    "that is a reciprocal lattice vector, and k="+str(k)+" with "
-                    "phi="+str(phi)+" gives none; use an integer k")
-        n = ns[0]
-      elif not _cn_is_periodic(g,n,k*b1,phi):
-        raise ValueError("a C"+str(n)+" commensurate potential is not "
-                "periodic on this lattice: the wavevector rotated by 2pi/"
-                +str(n)+" is not a reciprocal lattice vector (|a1|="
-                +str(round(np.linalg.norm(g.a1),6))+", |a2|="
-                +str(round(np.linalg.norm(g.a2),6))+"); use n=2, or n=None "
-                "for the highest rotation the lattice allows")
-      f = cnpot(n=n,k=k*b1,**kwargs)
-    elif g.dimensionality==1: 
-      f = cnpot(n=1,k=k*b1,**kwargs)
-    else:
+    if g.dimensionality not in (1,2):
         raise NotImplementedError("a commensurate potential is only implemented "
                 "for 1d and 2d geometries")
+    b1 = get_reciprocal(g.a1,g.a2,g.a3)[0] # from the lattice, never stale
+    phi = kwargs.get("phi",0.)
+    if n is None: # the highest rotation the lattice allows
+      rotations = (6,4,3,2) if g.dimensionality==2 else (1,)
+      ns = [m for m in rotations if _cn_is_periodic(g,m,k*b1,phi)]
+      if not ns:
+          raise ValueError("a commensurate potential needs a wavevector k*b1 "
+                  "that is a reciprocal lattice vector, and k="+str(k)+" with "
+                  "phi="+str(phi)+" gives none; use an integer k and no phi")
+      n = ns[0]
+    elif not _cn_is_periodic(g,n,k*b1,phi):
+      raise ValueError("a C"+str(n)+" commensurate potential with k="+str(k)
+              +" and phi="+str(phi)+" is not "
+              "periodic on this lattice: the wavevector rotated by 2pi/"
+              +str(n)+" is not a reciprocal lattice vector (|a1|="
+              +str(round(np.linalg.norm(g.a1),6))+", |a2|="
+              +str(round(np.linalg.norm(g.a2),6))+"); use n=2, or n=None "
+              "for the highest rotation the lattice allows")
+    f = cnpot(n=n,k=k*b1,**kwargs)
     f = enforce_amplitude(f,amplitude,g=g) # enforce the amplitude
     f = enforce_average(f,average,g=g) # enforce average
     if minmax is not None: f = enforce_minmax(f,minmax,g=g) # enforce minmax
@@ -121,12 +123,13 @@ def commensurate_potential(g,k=1,amplitude=1.0,n=None,
 
 def _cn_is_periodic(g,n,k,phi=0.):
     """Whether every wavevector of cnpot(n,k,phi), k rotated by phi+2pi*i/n,
-    has an integer product with a1 and a2, so the potential is periodic"""
+    has an integer product with the lattice vectors of the 1d or 2d geometry
+    g, so the potential is periodic"""
     for i in range(n):
         angle = 2*np.pi*i/n + phi # the rotation of cnpot
         ki = np.array([np.cos(angle)*k[0] + np.sin(angle)*k[1],
                        np.cos(angle)*k[1] - np.sin(angle)*k[0], k[2]])
-        for a in (g.a1,g.a2):
+        for a in (g.a1,g.a2)[:g.dimensionality]:
             x = ki.dot(a)
             if abs(x-np.round(x))>1e-8: return False
     return True
@@ -322,35 +325,43 @@ def stacking_potential(g,**kwargs):
 
 
 
+def _reduced_cell(g):
+    """The 2d geometry g with a2 replaced by the vector a2 + n a1 of the same
+    lattice closest to 90 degrees from a1, and by the one at 120 and not at 60
+    degrees when both are as close"""
+    g = g.copy()
+    g.a2 = g.a2 - np.floor(g.a2.dot(g.a1)/g.a1.dot(g.a1) + 0.5 + 1e-6)*g.a1
+    return g
+
+
 def commensurate_vortex_harmonic(g):
     """Return a skyrmion potential
     commensurate with the lattice.
-    It may work only for triangular and square lattice
+    It works on triangular and square lattices, and any cell whose period
+    the texture does not have is refused
     """
     from . import geometry
-    if g.dimensionality==2:
-      a12 = g.a2.dot(g.a1)/(np.sqrt(g.a1.dot(g.a1))*np.sqrt(g.a1.dot(g.a1)))
-      if 0.49<abs(a12)<0.51: 
-          g0 = geometry.triangular_lattice() # triangular
-          # this is a quick fix
-      elif abs(a12)<0.01: 
-          g0 = geometry.square_lattice() # square
-      else:
-          raise NotImplementedError("the commensurate vortex harmonic is only "
-                  "implemented for square and triangular-like 2d lattices")
-    else:
-        raise NotImplementedError("the commensurate vortex harmonic is only "
-                "implemented for 2d geometries")
+    refused = ("the commensurate vortex harmonic is only implemented for "
+               "square and triangular-like 2d lattices")
+    if g.dimensionality!=2: raise NotImplementedError(refused)
+    g = _reduced_cell(g) # 120 degrees, as in the triangular lattice below
+    (a1,a2) = (g.a1,g.a2)
+    (n1,n2) = (np.sqrt(a1.dot(a1)),np.sqrt(a2.dot(a2)))
+    if abs(a1.dot(a2)/(n1*n2) + 0.5)<0.01: g0 = geometry.triangular_lattice()
+    else: g0 = geometry.square_lattice()
+    da = n1/2 # length of the vector
+    r2f = lambda r: np.array([r.dot(a1)/n1,r.dot(a2)/n2,0.])/da
+    for a in (a1,a2): # the harmonics have period one in each coordinate
+        if np.max(np.abs(r2f(a) - np.round(r2f(a))))>1e-6:
+            raise NotImplementedError(refused+", and this cell has |a1|="
+                    +str(round(np.linalg.norm(g.a1),6))+", |a2|="
+                    +str(round(np.linalg.norm(g.a2),6))+" and a1.a2="
+                    +str(round(g.a1.dot(g.a2),6)))
     h0 = g0.get_hamiltonian()
     h0.add_rashba(1.0) # add Rashba SOC
-    r2f = g.get_k2K_generator() # get function
     hk = h0.get_hk_gen() # generator
-    da = np.sqrt(g.a1.dot(g.a1))/2 # length of the vector
     def fun(r):
-        rf = r/da
-        rf = r2f(rf) # convert to fractional
-#        rf = Ri@rf
-        m = hk(rf) # evaluate Hamiltonian
+        m = hk(r2f(r)) # evaluate Hamiltonian
         mx,my = m[0,1].real,-m[0,1].imag
         return np.array([mx,my,0.])
     return Potential(fun)
@@ -366,18 +377,31 @@ def commensurate_skyrmion_harmonic(g):
     Other lattices are refused, since this construction gives no single
     skyrmion there. With the C4 potential of a square lattice the texture
     vanishes at the middle of the edges of a 6x6 cell, so its number is not
-    defined, and it covers the sphere three times over a 5x5 cell."""
+    defined, and it covers the sphere three times over a 5x5 cell.
+
+    The z component is rescaled by its extremes on the sites, so the texture
+    covers the sphere once per cell only when the cell has enough sites to
+    resolve it. On coarse cells, as the 2x2 triangular or the 4x4 honeycomb
+    supercell, the number is another one"""
     from .geometry import get_reciprocal
     fv = commensurate_vortex_harmonic(g) # get the vortex part
+    g = _reduced_cell(g) # its b1 is a shortest reciprocal vector
     if not _cn_is_periodic(g,6,get_reciprocal(g.a1,g.a2,g.a3)[0]):
         raise NotImplementedError("the commensurate harmonic skyrmion is only "
                 "implemented for triangular-like 2d lattices, with |a1|=|a2| "
-                "at 60 or 120 degrees, and this one has |a1|="
+                "at 60 or 120 degrees up to a multiple of a1 in a2, and this "
+                "one has |a1|="
                 +str(round(np.linalg.norm(g.a1),6))+", |a2|="
                 +str(round(np.linalg.norm(g.a2),6))+" and a1.a2="
                 +str(round(g.a1.dot(g.a2),6)))
     vs = [fv(ri) for ri in g.r] # magnetizations
     vmax = np.max([vi.dot(vi) for vi in vs]) # maximum in-plane magnitude^2
+    if vmax<1e-16: # the vortex is of order one, this is rounding
+        raise ValueError("the commensurate harmonic skyrmion is not defined "
+                "on this cell: its vortex vanishes on every site, with "
+                +str(len(g.r))+" sites, a1="+str(np.round(g.a1,4).tolist())
+                +" and a2="+str(np.round(g.a2,4).tolist())+". Use another "
+                "supercell")
     fz = commensurate_potential(g,minmax=[-1.,1.],n=6,k=1) # z component
     def fun(r):
         m = fv(r)/np.sqrt(vmax) # xy component, rescaled into the unit disc
@@ -388,20 +412,59 @@ def commensurate_skyrmion_harmonic(g):
 
 
 
+def _vectors_within(A,d):
+    """The vectors of the lattice of the rows of A not longer than d, as an
+    array (N,3), the zero one included"""
+    if len(A)==0: return np.zeros((1,3))
+    # R = n.A has n_i = R.b_i, so |n_i| <= d |b_i|
+    ns = np.floor(d*np.linalg.norm(np.linalg.pinv(A),axis=0) + 1e-6)
+    ns = np.meshgrid(*[np.arange(-n,n+1) for n in ns],indexing="ij")
+    Rs = np.array([n.ravel() for n in ns]).T@A
+    return Rs[np.linalg.norm(Rs,axis=1)<=d*(1.+1e-8)]
+
+
 def commensurate_skyrmion(g,r0=None):
-    """Return a conmmensurate skyrmion"""
-    if r0 is not None: rc = r0
-    else: rc = np.mean(g.r,axis=0) # average position
+    """Return a commensurate skyrmion, one per unit cell and periodic with the
+    lattice. r0 is its center, the average position of the sites if it is not
+    given. It is a texture of the xy plane, the same at every height, so in 3d
+    it is a skyrmion tube along z.
+
+    Its radius is R = min(|a1|/4, d/3), with d the shortest lattice vector of
+    the plane, and the texture ends at 1.5 R. So the skyrmions of two cells do
+    not overlap, and the radius is continuous in the shape of the cell"""
+    A = np.array([g.a1,g.a2][:g.dimensionality],dtype=float).reshape(-1,3)
+    B = np.linalg.pinv(A) if len(A)>0 else np.zeros((3,0))
     da = np.sqrt(g.a1.dot(g.a1)) # average radius
-    R = da/4. # radius of the skyrmion
+    flat = np.all(np.abs(A[:,2])<1e-6*da) # the plane of the texture is xy
+    if g.dimensionality==3: # the tube has the period of a3
+        dr = np.array([g.a3[0],g.a3[1],0.]) # shift of the next layer of cells
+        flat = flat and np.max(np.abs(dr - np.round(dr@B)@A))<1e-6*da
+    if not flat:
+        raise NotImplementedError("the commensurate skyrmion is a texture of "
+                "the xy plane, uniform along z, and it has not the period of "
+                "this cell: it needs a1 and a2 in the xy plane, and a3 along "
+                "z in 3d. This cell has "+", ".join("a"+str(i+1)+"="
+                +str(np.round(a,4).tolist()) for (i,a) in
+                enumerate([g.a1,g.a2,g.a3][:g.dimensionality])))
+    if r0 is not None: rc = np.array(r0,dtype=float)
+    else: rc = np.mean(g.r,axis=0) # average position
+    ds = np.linalg.norm(_vectors_within(A,da),axis=1)
+    R = min([da/4.]+[d/3. for d in ds if d>1e-6*da]) # radius of the skyrmion
+    # after the rounding to a cell, the closest center is within this range
+    reach = np.sum(np.linalg.norm(A,axis=1))/2. + 1.5*R
+    centers = _vectors_within(A,reach)
     def fun(r):
-        r = r - rc # radious with respect to the center
+        r = np.array(r,dtype=float) - rc # position with respect to the center
+        r[2] = 0. # the texture is the same at every height
+        r = r - np.round(r@B)@A # to a cell next to the center
+        r = r - centers[np.argmin(np.sum((r-centers)**2,axis=1))]
         r = r/R # normalize to the radious of the skyrmion
         dr = np.sqrt(r.dot(r)) # distance to center
-        if dr<1.: 
-            mz = np.sqrt(1. - dr**2) # z component
+        # the margin puts all the sites at the distance R on the same side
+        if dr<1.+1e-8:
+            mz = np.sqrt(max(1. - dr**2,0.)) # z component
             return r + np.array([0.,0.,mz])
-        if 1.<dr<1.5: 
+        if dr<1.5:
             mxy = r/dr*(1.5-dr)
             mz = np.sqrt(1. - mxy.dot(mxy)) # z component
             return mxy + np.array([0.,0.,-mz])

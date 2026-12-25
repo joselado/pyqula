@@ -3,6 +3,7 @@ import numpy as np
 import scipy.sparse as sp
 from ..utilities import get_callable
 from ..check import require_sublattice
+from ..neighbor import shell_width,shell_windows
 from .dvector import dvector2delta
 
 
@@ -35,34 +36,49 @@ def _on_sublattice(H,mode,weightf):
     return _per_pair(weightf)
 
 
+def _around(dist2):
+    """The range of squared distances of the bonds of squared length dist2,
+    within shell_width of it on each side"""
+    d = np.sqrt(dist2)
+    if d<shell_width: return (-1.,shell_width**2) # each site with itself
+    return ((d-shell_width)**2,(d+shell_width)**2)
+
+
+def _bond_window(kw):
+    """The range (dmin2,dmax2) of the squared distances of the bonds of a
+    pairing: those of squared length dist2 if it is given, those of the
+    nn-th neighbor shell for nn>1, which pairing_generator puts in window,
+    and the first neighbors at distance 1 otherwise"""
+    if "dist2" in kw: return _around(kw["dist2"])
+    return kw.get("window",_FIRST)
+
+
 def _shell(kw,mode):
-    """Square of the distance a pairing on the nn-th neighbor shell
-    reaches: pairing_generator puts it in dist2 for nn>1, and nn=1 is the
-    first neighbors at distance 1"""
+    """_bond_window of a pairing on the nn-th neighbor shell, nn>=1"""
     nn = kw.get("nn",1)
     if nn<1:
         raise ValueError("the '"+mode+"' pairing needs a neighbor shell "
           +"nn>=1, and got nn="+str(nn)+"; an onsite pairing is "
           +"mode='swave' with nn=0")
-    return kw.get("dist2",1.0)
+    return _bond_window(kw)
 
 
 def _swave(H,dv,kw):
     """Onsite s-wave for nn=0, the default, and the s-wave of the nn-th
     neighbor shell otherwise"""
     if kw.get("nn",0)==0 and "dist2" not in kw: return onsite_weights
-    dist2 = _shell(kw,"swave")
-    return lambda R1,R2: singlet_weights(R1,R2,L=0,dist2=dist2)
+    window = _shell(kw,"swave")
+    return lambda R1,R2: singlet_weights(R1,R2,L=0,window=window)
 
 
 def _dwave(kw,mode,sign):
     """The real d-wave of the shell of kw, the sum (dx2y2, sign=1) or the
     difference (dxy, sign=-1) of the singlets with L=2 and L=-2, halved"""
     phi0 = kw.get("phi0",0.)
-    dist2 = _shell(kw,mode)
+    window = _shell(kw,mode)
     def weights(R1,R2):
-        return (singlet_weights(R1,R2,L=2,phi0=phi0,dist2=dist2)
-                + sign*singlet_weights(R1,R2,L=-2,phi0=phi0,dist2=dist2))/2.
+        return (singlet_weights(R1,R2,L=2,phi0=phi0,window=window)
+                + sign*singlet_weights(R1,R2,L=-2,phi0=phi0,window=window))/2.
     return weights
 
 
@@ -70,25 +86,25 @@ def _nodal_fwave(dv,kw):
     """The real f-wave, the triplets with L=3 and L=-3, the second one
     rotated by exp(2 pi i dphi)"""
     z = np.exp(1j*np.pi*2*kw.get("dphi",0.)) # complex rotation
-    dist2 = _shell(kw,"nodal_fwave")
+    window = _shell(kw,"nodal_fwave")
     def weights(R1,R2):
-        return (triplet_weights(R1,R2,dv,L=3,dist2=dist2)
-                + z*triplet_weights(R1,R2,dv,L=-3,dist2=dist2))
+        return (triplet_weights(R1,R2,dv,L=3,window=window)
+                + z*triplet_weights(R1,R2,dv,L=-3,window=window))
     return weights
 
 
 def _singlet(kw,mode,L):
     """The singlet with angular momentum L on the shell of kw"""
     phi0 = kw.get("phi0",0.)
-    dist2 = _shell(kw,mode)
-    return lambda R1,R2: singlet_weights(R1,R2,L=L,phi0=phi0,dist2=dist2)
+    window = _shell(kw,mode)
+    return lambda R1,R2: singlet_weights(R1,R2,L=L,phi0=phi0,window=window)
 
 
 def _triplet(dv,kw,mode,L):
     """The triplet with angular momentum L and the d-vector dv on the
     shell of kw"""
-    dist2 = _shell(kw,mode)
-    return lambda R1,R2: triplet_weights(R1,R2,dv,L=L,dist2=dist2)
+    window = _shell(kw,mode)
+    return lambda R1,R2: triplet_weights(R1,R2,dv,L=L,window=window)
 
 
 # mode -> (builder(H,dv,kwargs) -> weights(R1,R2), the keywords it takes
@@ -96,7 +112,7 @@ def _triplet(dv,kw,mode,L):
 # with a TypeError: swave, px, snn and C3nn used to drop the keyword bag,
 # so a typo such as detla=0.3 added no pairing, and px and C3nn kept their
 # d-vector along z whatever d was. nn selects the neighbor shell, dist2 is
-# its squared distance (pairing_generator sets it from nn); px, snn and
+# the squared distance of the bonds, instead of a shell; px, snn and
 # C3nn are first-neighbor pairings by their definition and take no nn,
 # and the sublattice modes are onsite. The helpers
 # the builders call are defined further down the module; that is fine,
@@ -151,15 +167,17 @@ def get_pairing_modes():
     return tuple(_pairing_builders)
 
 
-def pairing_generator(self,delta=0.0,mode="swave",d=[0.,0.,1.],
+def pairing_generator(self,delta=0.0,mode="swave",d=None,
     rcut=None,**kwargs):
     """Create a generator, taking as input two positions, and returning
-    the 2x2 pairing matrix. rcut is the distance a pairing given as a
+    the 2x2 pairing matrix. d is the d-vector of a registered triplet mode,
+    [0,0,1] by default. rcut is the distance a pairing given as a
     callable mode reaches (see callable_range); a registered mode has a
     known range and takes no rcut"""
     # wrapper for the amplitude and d-vector
     deltaf = get_callable(delta) # callable for the amplitude
     if callable(mode):
+        if d is not None: kwargs = dict(kwargs,d=d) # refused below
         if len(kwargs)>0:
             raise TypeError("a pairing given as a callable mode got "
               +"unexpected keyword argument(s) "+str(sorted(kwargs))+"; "
@@ -185,10 +203,13 @@ def pairing_generator(self,delta=0.0,mode="swave",d=[0.,0.,1.],
               +"mode it takes "+(str(list(accepted)) if len(accepted)>0
                                   else "none"))
         if kwargs.get("nn",1)>1 and "dist2" not in kwargs:
-            # the distance of the nn-th shell once, not once per pair
+            # the distances of the nn-th shell once, not once per pair
             nn = kwargs["nn"]
             kwargs = dict(kwargs) # leave the caller's dictionary alone
-            kwargs["dist2"] = self.geometry.get_neighbor_distances(n=nn)[nn-1]**2
+            ds = self.geometry.get_neighbor_distances(n=nn)
+            dmin,dmax = shell_windows(ds)
+            kwargs["window"] = (dmin[nn-1]**2,dmax[nn-1]**2)
+        if d is None: d = [0.,0.,1.]
         weights = _pairing_builders[mode][0](self,_DVector(d),kwargs)
         rcut = _pairing_range(kwargs)
         matrixf = _registered_pairing(weights,delta)
@@ -224,13 +245,13 @@ def _registered_pairing(weights,delta):
 def _pairing_range(kw):
     """Distance beyond which every registered pairing weight vanishes:
     each pairs a site with itself or with the sites at one distance, which
-    is 1 (the first neighbors) unless dist2 gives its square, which
-    pairing_generator sets from the nn-th neighbor shell when nn>1. The
-    margin covers the tolerance the weights compare the distance with.
+    is 1 (the first neighbors) unless dist2 or the nn-th neighbor shell set
+    another one (_bond_window). The
+    margin covers the rounding.
     tests/superconductivity/test_pairing_range.py checks every registered
     mode against the evaluation of every pair, so a new weight with a
     longer reach fails there instead of losing its distant pairs."""
-    return np.sqrt(max(1.0,kw.get("dist2",1.0))+1e-2)
+    return np.sqrt(max(_FIRST[1],_bond_window(kw)[1])+1e-6)
 
 
 def _pairing_window(mode,kw):
@@ -240,15 +261,12 @@ def _pairing_window(mode,kw):
     if mode in ("swaveA","swaveB","swavesublattice"): return None
     if mode in ("px","snn","C3nn"): return _FIRST
     if mode=="swave" and kw.get("nn",0)==0 and "dist2" not in kw: return None
-    dist2 = kw.get("dist2",1.0)
-    if abs(dist2)<_SHELL_TOL: return None # each site with itself
-    return (dist2-_SHELL_TOL,dist2+_SHELL_TOL)
+    window = _bond_window(kw)
+    return None if window[0]<0. else window # a site with itself
 
 
-# squared distances of the bonds of px, snn and C3nn, and the tolerance on
-# the squared distance of a shell in the singlets and triplets
-_FIRST = (0.99,1.001)
-_SHELL_TOL = 1e-4
+# squared distances of the first-neighbor bonds, those of the default hopping
+_FIRST = (0.99,1.01)
 
 _TOL = 1e-6 # a shell sitting exactly at rcut is kept whole
 
@@ -529,36 +547,36 @@ def px_weights(R1,R2,dv):
     return out
 
 
-def triplet_weights(R1,R2,dv,L=1,dist2=1.0):
-    """The triplet with an odd angular momentum L on the bonds whose square
-    length is dist2, exp(i L phi) (_angular_factor) times the spin matrix of
+def triplet_weights(R1,R2,dv,L=1,window=_FIRST):
+    """The triplet with an odd angular momentum L on the bonds whose squared
+    length is in window, exp(i L phi) (_angular_factor) times the spin matrix of
     the d-vector dv (a _DVector), with phi the angle of the bond"""
     if abs(L)%2!=1:
         raise ValueError("a triplet order parameter needs an odd angular "
                 "momentum L")
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
-    on = np.abs(dr2-dist2)<_SHELL_TOL
+    on = (window[0]<dr2) & (dr2<window[1])
     out[on] = _angular_factor(dr[on],L)[:,None,None]*dv.at(R1[on],R2[on])
     return out
 
 
-def get_triplet(r1,r2,df,L=1,dist2=1.0):
+def get_triplet(r1,r2,df,L=1):
     """The 2x2 triplet pairing of one pair of positions, triplet_weights
     with the d-vector df, a 3-vector or a function of the position"""
     return triplet_weights(np.array([r1],dtype=np.float64),
-            np.array([r2],dtype=np.float64),_DVector(df),L=L,dist2=dist2)[0]
+            np.array([r2],dtype=np.float64),_DVector(df),L=L)[0]
 
 
-def singlet_weights(R1,R2,L=2,phi0=0.,dist2=1.0):
+def singlet_weights(R1,R2,L=2,phi0=0.,window=_FIRST):
     """The singlet with an even angular momentum L on the bonds whose
-    square length is dist2, exp(i L (phi + 2 pi phi0)) (_angular_factor)
+    squared length is in window, exp(i L (phi + 2 pi phi0)) (_angular_factor)
     times the identity, with phi the angle of the bond"""
     if L%2!=0:
         raise ValueError("a singlet order parameter needs an even angular "
                 "momentum L")
     dr,dr2 = _bonds(R1,R2)
     out = _zero(R1)
-    on = np.abs(dr2-dist2)<_SHELL_TOL
+    on = (window[0]<dr2) & (dr2<window[1])
     out[on] = _angular_factor(dr[on],L,phi0=phi0)[:,None,None]*iden
     return out

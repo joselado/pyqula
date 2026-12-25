@@ -1,11 +1,22 @@
 import numpy as np
 import numba
 from .. import gpu
+from .. import keywords
 from numba import jit,prange
 
 # precision names -> numpy dtypes, for the real and complex code paths
 _REAL_DTYPES = {"single": np.float32, "double": np.float64}
 _COMPLEX_DTYPES = {"single": np.complex64, "double": np.complex128}
+
+# the keywords of the moments, which every KPM route hands down to them
+MOMENT_KEYWORDS = ("kpm_prec","gpu_batch_size")
+
+
+def check_keywords(kwargs,what="the Chebyshev moments",accepted=()):
+    """Refuse the keywords that neither the moments nor the routine what,
+    which takes accepted, would read"""
+    gpu.check_removed_arguments(kwargs,"kpm_cpugpu")
+    keywords.refuse_unknown(kwargs,(*accepted,*MOMENT_KEYWORDS),what)
 
 
 def kpm_moments_v(v,m,n=100,kpm_prec="double",**kwargs):
@@ -17,7 +28,7 @@ def kpm_moments_v(v,m,n=100,kpm_prec="double",**kwargs):
     (real matrix and real starting vector) is detected automatically and
     computed with real arithmetic; otherwise complex arithmetic is used.
     Both code paths support single and double precision."""
-    gpu.check_removed_arguments(kwargs,"kpm_cpugpu")
+    check_keywords(kwargs)
     from scipy.sparse import coo_matrix
     mo = coo_matrix(m)
     v = np.asarray(v)
@@ -54,7 +65,7 @@ def kpm_moments_batch(vs,m,n=100,kpm_prec="double",**kwargs):
     many independent vectors (random-trace tries, or one vector per site)
     sharing the same matrix -- see that function for the precision/realness
     handling this mirrors."""
-    gpu.check_removed_arguments(kwargs,"kpm_cpugpu")
+    check_keywords(kwargs)
     from scipy.sparse import coo_matrix
     mo = coo_matrix(m)
     vs = np.asarray(vs)
@@ -271,7 +282,7 @@ def kpm_moments_A_batch(vs,m,A,n=100,kpm_prec="double",**kwargs):
     single sparse-dense matmul up front instead of being recomputed inside
     the O(n) recursion loop (the prior per-vector implementation in
     kpm.get_momentsA_jit recomputed A@v on every iteration)."""
-    gpu.check_removed_arguments(kwargs,"kpm_cpugpu")
+    check_keywords(kwargs)
     from scipy.sparse import coo_matrix, csc_matrix
     mo = coo_matrix(m)
     vs = np.asarray(vs)
@@ -362,7 +373,7 @@ def python_kpm_momentsA_batch_real(vs,Avs,data,row,col,n=100):
     return mus
 
 
-def kpm_moments_vivj(m,vi,vj,n=100,**kwargs):
+def kpm_moments_vivj(m,vi,vj,n=100):
     """Return the local moments"""
     from scipy.sparse import coo_matrix
     mo = coo_matrix(m)

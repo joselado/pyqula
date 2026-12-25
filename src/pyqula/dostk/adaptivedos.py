@@ -2,6 +2,7 @@ import numpy as np
 #from ..algebra import eigvalsh
 from scipy.linalg import eigvalsh
 from .eigtodos import calculate_dos
+from .. import keywords
 
 # routines to compute DOS using adaptive integration
 
@@ -14,7 +15,7 @@ max_intervals_outer = 32
 
 
 def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
-                 error=1e-1,nk=None,
+                 error=1e-1,nk=None,operator=None,delta=1e-2,
                  **kwargs):
     """Compute DOS using adaptive integration
 
@@ -35,7 +36,10 @@ def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
     [-0.5,0.5] and over three minutes for the whole band. A larger error
     saves little, since the estimate drops by orders of magnitude with each
     subdivision. For a smaller delta use mode="Green" or "ED"."""
-    f = generate_function(h,energies=energies,**kwargs) # function to integrate
+    keywords.refuse_unknown(kwargs,keywords.named_keywords(adaptive_dos),
+            "get_dos(mode=\"adaptive\")")
+    f = generate_function(h,energies=energies,operator=operator,
+            delta=delta) # function to integrate
     dim = h.dimensionality # dimensionality
     if dim==0: # zero dimensional
         out = f([0.,0.,0.])
@@ -67,7 +71,7 @@ def integrate(func,error,limit=max_intervals,points=None):
 
 
 def generate_function(h,operator=None,energies=np.linspace(-1.,1.,200),
-                 delta=1e-2,**kwargs):
+                 delta=1e-2):
     """Generate function to compute DOS using adaptive integration
 
     The returned function is what the adaptive integrator averages over
@@ -93,7 +97,7 @@ def generate_function(h,operator=None,energies=np.linspace(-1.,1.,200),
                 raise NotImplementedError("the adaptive DOS is only "
                         "implemented for Hamiltonians up to 2d")
             out = h.get_bands(kpath=[k],operator=operator,
-                              write=False,**kwargs)
+                              write=False)
             w = out[2] # use weight of the bands
             ys = [calculate_dos(out[1],energies,delta,w=wi,
                                parallel=False) for wi in (w,None)]

@@ -23,6 +23,7 @@ def _model():
 
 
 def test_one_phase_per_bond_and_a_hermitian_hamiltonian():
+    np.random.seed(0) # one draw in some thousands is close to zero
     h = _model()
     hd = disorder.phase(h, w=0.8)
     m = hd.get_hk_gen()([0.13, 0.41, 0.])

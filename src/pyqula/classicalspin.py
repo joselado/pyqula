@@ -26,6 +26,24 @@ class SpinModel(): # class for a spin Hamiltonian
     self.b = np.zeros((len(g.r),3)) # magnetic field
     self.j = np.array([zero]) # empty list
     self.pairs = np.array([[0,0]]) # empty list
+    self.vspiral = None # spiral of the coupled images, None if none is
+  def _add_couplings(self,pairs,js,vspiral=None):
+    """Store the exchange tensors js of the pairs of sites pairs. vspiral is
+    the spiral of the images they couple, [0.,0.] if the cell repeats with
+    parallel spins, and None for tensors inside the cell"""
+    if vspiral is None: vspiral = self.vspiral
+    else: vspiral = [float(v) for v in vspiral]
+    if self.vspiral is not None and not same_spiral(vspiral,self.vspiral):
+        raise ValueError("the spins of the images follow one spiral, and "
+            "this model has couplings between cells with vspiral="
+            +str(self.vspiral)+" and with vspiral="+str(vspiral)
+            +". Add all of them with add_tensor_2d and the same vspiral "
+            "(add_heisenberg takes parallel images)")
+    js = np.concatenate([self.j,js])
+    require_spiral_symmetry(vspiral,js,self.b)
+    self.pairs = np.concatenate([self.pairs,pairs])
+    self.j = js
+    self.vspiral = vspiral
   def add_heisenberg(self,Jij=None,Jm=[1.,1.,1.],rcut=None):
     """Add the exchange Jij S_i.S_j, with Jij a list of couplings to the
     first, second, ... neighbors, which reaches its last shell, or a
@@ -38,17 +56,19 @@ class SpinModel(): # class for a spin Hamiltonian
     m = folded_interaction(self.geometry,Jij,rcut=rcut) # k=0 couplings
 #    (pairs,js) = add_heisenberg(self.geometry.r)
     pairs = np.array([m.row,m.col]).transpose() # convert to array
-    self.pairs = np.concatenate([self.pairs,pairs])
     jmat = np.zeros((3,3))
     jmat[0,0] = Jm[0]
     jmat[1,1] = Jm[1]
     jmat[2,2] = Jm[2]
     # one 3x3 tensor per pair, also when no pair is in range
     jout = np.array([j.real*jmat for j in m.data]).reshape((-1,3,3))
-    self.j = np.concatenate([self.j,jout])
+    periodic = self.geometry.dimensionality>0 # the images are coupled
+    self._add_couplings(pairs,jout,vspiral=[0.,0.] if periodic else None)
   def add_field(self,v):
     """Add magnetic field"""
-    self.b += np.array([v for i in range(self.nspin)])
+    b = self.b + np.array([v for i in range(self.nspin)])
+    require_spiral_symmetry(self.vspiral,self.j,b)
+    self.b = b
   def get_energy(self,**kwargs): 
       return self.energy(**kwargs)
   def energy(self,**kwargs):
@@ -67,10 +87,11 @@ class SpinModel(): # class for a spin Hamiltonian
   def minimize_energy(self,theta0=None,phi0=None,tries=None,calle=None,
           verbose=True):
     """Minimize the energy of the spin model from tries starting points and
-    keep the lowest state. tries=None is one start when both angles are
-    given, since every start is then the same, and otherwise 30, or 10 with
-    calle, whose minimization has no gradient and is slower. verbose=False
-    does not print the minimum energy found"""
+    keep the one of lowest energy, with calle(self) added to it if given.
+    tries=None is one start when both angles are given, since every start
+    is then the same, and otherwise 30, or 10 with calle, whose minimization
+    has no gradient and is slower. verbose=False does not print the minimum
+    energy found"""
     if tries is None:
         if theta0 is not None and phi0 is not None: tries = 1
         else: tries = 30 if calle is None else 10
@@ -82,7 +103,9 @@ class SpinModel(): # class for a spin Hamiltonian
         theta,phi = minimize_energy(self,theta0=theta0,phi0=phi0,calle=calle)
         self.theta = theta.copy()
         self.phi = phi.copy()
+        self.update_magnetization() # calle can read the magnetization
         e = self.energy() # calculate energy
+        if calle is not None: e = e + calle(self) # the total
         thetas[i] = theta.copy()
         phis[i] = phi.copy()
         es[i] = e
@@ -100,28 +123,27 @@ class SpinModel(): # class for a spin Hamiltonian
     write_magnetization(self) # write magnetization
   def add_tensor(self,fun,cutoff=None):
     """Add the tensor interaction fun(r1,r2), a 3x3 matrix, between the
-    sites of the cell. cutoff=None calls fun on every pair of sites;
-    a number calls it only on the pairs at most that far apart"""
+    sites of the cell, a site not with itself. cutoff=None calls fun on
+    every pair of sites; a number calls it only on the pairs at most that
+    far apart"""
     pairs,js = add_tensor(self,fun,cutoff=cutoff)
-    self.pairs = np.concatenate([self.pairs,pairs])
-    self.j = np.concatenate([self.j,js])
+    self._add_couplings(pairs,js)
   def add_tensor_2d(self,fun,ncells=1,vspiral=[0.,0.],cutoff=None):
     """Add the tensor interaction fun(r1,r2) between the sites of the
-    cell and those of its periodic images up to ncells away, with the
-    spiral rotation vspiral; cutoff as in add_tensor"""
+    cell and those of its periodic images up to ncells away, a site with
+    its own images included but not with itself. vspiral=(v0,v1) is a
+    spiral: the spins of the image ia*a1+ja*a2 are those of the cell turned
+    counterclockwise around z by pi*(v0*ia+v1*ja), so the same spiral is
+    qspiral=[-v0/2,-v1/2,0.] in Hamiltonian.generate_spin_spiral, which
+    turns clockwise. It needs tensors and fields that do not change under
+    the rotations by pi*v0 and pi*v1; cutoff as in add_tensor"""
     pairs,js = add_tensor_2d(self,fun,ncells=ncells,vspiral=vspiral,
             cutoff=cutoff)
-    self.pairs = np.concatenate([self.pairs,pairs])
-    self.j = np.concatenate([self.j,js])
+    self._add_couplings(pairs,js,vspiral=vspiral)
   def load_magnetism(self,name="MAGNETISM.OUT"):
-    """Read the magnetization back from the file write() produced.
-
-    write_magnetization lays the file out as x,y,z,mx,my,mz -- six columns,
-    three of position. This used to default to a filename nothing writes
-    ("MAGNETIZATION.OUT") and then read columns 1,2,3 (y,z,mx) as if they
-    were the moment, so the documented write()/load_magnetism() round trip
-    could not work."""
-    m = np.genfromtxt(name).transpose()
+    """Read the magnetization back from the file write() produced, with
+    the six columns x,y,z,mx,my,mz"""
+    m = np.atleast_2d(np.genfromtxt(name)).transpose() # also with one site
     (mx,my,mz) = m[3],m[4],m[5]
     self.theta,self.phi = get_angles(mx,my,mz)
   def regroup(self):
@@ -276,13 +298,14 @@ def pairs_and_tensors(pairs,js):
 
 def add_tensor(sm,fun,cutoff=None):
   """Pairs and 3x3 tensors of the interaction fun(r1,r2) between the sites
-  of the cell, keeping the pairs where fun is not zero. cutoff=None calls
-  fun on every pair of sites, a number only on the pairs at most cutoff
-  apart"""
+  of the cell, a site not with itself, keeping the pairs where fun is not
+  zero. cutoff=None calls fun on every pair of sites, a number only on the
+  pairs at most cutoff apart"""
   pairs = []
   js = []
   r = sm.geometry.r
   for (i1,i2) in pairs_in_range(r,r,cutoff):
+      if i1==i2: continue # not a site with itself
       m = fun(r[i1],r[i2]) # call the function
       if is_coupled(m):
         pairs.append((i1,i2)) # store
@@ -291,27 +314,53 @@ def add_tensor(sm,fun,cutoff=None):
 
 
 def rotatez(angle):
-  """In-plane rotation"""
+  """Counterclockwise rotation around z by angle, in units of pi"""
   m = np.zeros((3,3)) # real zero matrix, the tensors of the model are real
   cp = np.cos(angle*np.pi)
   sp = np.sin(angle*np.pi)
   m[0,0] = cp
   m[1,1] = cp
-  m[0,1] = sp
-  m[1,0] = -sp
+  m[0,1] = -sp
+  m[1,0] = sp
   m[2,2] = 1.0
   return m # return matrix
 
 
+def same_spiral(v1,v2,tol=1e-8):
+    """Whether two vspiral turn the spins of every image by the same angle"""
+    return all(np.max(np.abs(rotatez(a)-rotatez(b)))<tol
+               for (a,b) in zip(v1,v2))
 
+
+def require_spiral_symmetry(vspiral,js,bs,tol=1e-6):
+    """Raise unless the tensors js and the fields bs are unchanged when all
+    the spins turn as they do from one cell of the spiral to the next. The
+    energy per cell is that of the bonds of one cell only then, since the
+    bonds of the next cell join the same spins, turned"""
+    if vspiral is None: return
+    for v in vspiral:
+        R = rotatez(v)
+        for (new,old,what) in ((R.T@js@R,js,"an exchange tensor"),
+                               (bs@R,bs,"a magnetic field")):
+            if np.max(np.abs(new-old))>tol*np.max(np.abs(old)):
+                raise ValueError("a spiral vspiral="+str(vspiral)
+                    +" needs couplings that do not change when the spins "
+                    "turn around z from one cell to the next, such as a "
+                    "Heisenberg or ZZ exchange, a Dzyaloshinskii-Moriya "
+                    "coupling with D along z or a field along z, and this "
+                    "model has "+what+" that does. Use a supercell with the "
+                    "turning spins")
 
 
 def add_tensor_2d(sm,fun,ncells=4,vspiral=[0.,0.],cutoff=None):
     """Pairs and 3x3 tensors of the interaction fun(r1,r2) between the sites
     of a two-dimensional cell and those of its images up to ncells cells
-    away along each lattice vector, each tensor rotated by the spiral
-    vspiral of its image. cutoff=None calls fun on every pair of sites of
-    every image, a number only on the pairs at most cutoff apart"""
+    away along each lattice vector, a site with its own images included but
+    not with itself. The spins of the image (ia,ja) are those of the cell
+    turned counterclockwise around z by pi*(vspiral[0]*ia+vspiral[1]*ja),
+    and the rotation is taken into the tensor. cutoff=None calls fun on
+    every pair of sites of every image, a number only on the pairs at most
+    cutoff apart"""
     pairs = []
     js = []
     r = sm.geometry.r
@@ -319,6 +368,7 @@ def add_tensor_2d(sm,fun,ncells=4,vspiral=[0.,0.],cutoff=None):
       for ja in range(-ncells,ncells+1): # loop over cells
         r2s = r + ia*sm.geometry.a1 + ja*sm.geometry.a2 # the image
         for (i1,i2) in pairs_in_range(r,r2s,cutoff):
+            if ia==0 and ja==0 and i1==i2: continue # not a site with itself
             r1 = r[i1]
             r2 = r2s[i2]
             m = fun(r1,r2) # call the function

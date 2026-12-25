@@ -103,3 +103,19 @@ def test_a_region_is_a_set_of_sites():
     for region in (mask, [0, 1, 1], [True, True], [1., 2.4]):
         with pytest.raises(ValueError):
             h.get_entanglement_entropy(region=region)
+
+
+@pytest.mark.parametrize("nsuper", [10, 11])
+def test_the_region_is_made_of_whole_cells(nsuper):
+    """Decoupled dimers, one in each cell of the ring, are not entangled
+    with each other, so a region of whole cells has S=0, also when the ring
+    has an odd number of them. The two sites of the dimer are at the two
+    ends of the cell"""
+    g = geometry.chain().get_supercell(2)
+    g.r = np.array([[0.05, 0., 0.], [0.95, 0., 0.]])*g.a1[0]
+    g.r2xyz()
+    h = g.get_hamiltonian(has_spin=False, tij=lambda r1, r2: 0.)
+    h.intra = np.array([[0., 1.], [1., 0.]])
+    for region in (None, 0.3):
+        S = h.get_entanglement_entropy(nsuper=nsuper, region=region)
+        assert abs(S) < 1e-10

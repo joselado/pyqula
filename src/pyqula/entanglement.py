@@ -90,11 +90,13 @@ def get_correlation_generator(h,region=None,nsuper=10,direction=None,
         "Bogoliubov spectrum instead would break the particle-hole "
         "structure the entanglement formulas rely on")
     if h.dimensionality==0: # finite system, cut it directly
-        hs,direction = h,0
+        hs,direction,cells = h,0,None
     else: # periodic system, build the ring first
         direction = correlation.cut_direction(h,direction=direction)
         hs = correlation.cut_hamiltonian(h,nsuper=nsuper,direction=direction)
-    idx = regiontk.orbital_indices(hs,region=region,direction=direction)
+        cells = int(nsuper) # of the ring
+    idx = regiontk.orbital_indices(hs,region=region,direction=direction,
+            nsuper=cells)
     hkgen = hs.get_hk_gen() # Bloch generator of the ring, built once
     def f(kpar=None):
         k = correlation.kvector(hs.dimensionality,direction,kpar)
@@ -131,9 +133,10 @@ def entanglement_entropy(h,kpar=None,nk=20,tol=spectra.tol,**kwargs):
         * None (default) -- half of the system: for a finite system the
           half with the smallest x (at the same x the smallest y, and
           then the smallest z), for a periodic one the first half of
-          the cells along the cut direction.
-        * a float f in (0,1) -- the cells whose fractional coordinate
-          along the cut direction is below f (periodic systems only).
+          the cells along the cut direction, (nsuper+1)//2 whole cells.
+        * a float f in (0,1) -- the cells c=0,1,..,nsuper-1 of the ring
+          with c/nsuper below f, always whole cells, so f*nsuper is
+          rounded up (periodic systems only).
         * a list/array of ints -- site indices, as in sculpt, each one once;
           or a boolean mask with one entry per site. A sculpt store of
           integers 0 and 1 is passed as store==1.

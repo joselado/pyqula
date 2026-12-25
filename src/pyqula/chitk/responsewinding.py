@@ -256,7 +256,8 @@ def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
     h: the mean-field Hamiltonian, spinful, with its interaction h.V.
     V: the real-space vertex {(n1,n2,n3): 3N x 3N matrix} in the layout of
         localspinchi.spin_chi, by default chitk.spinchi._full_spin_U(h),
-        which takes an onsite interaction only.
+        which takes an onsite interaction only. A mean field with an
+        interaction between different sites raises NotImplementedError
     nk: the k-mesh of the bubble, by default the one of
         bare_spin_chi_complex. With the vertex of the mean field (V=None)
         another mesh than the one of its loop raises ValueError, since the
@@ -278,7 +279,14 @@ def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
     f, hermitian, inverts = _KERNELS[kernel]
     Tc, nc = _channel(channel)
     if V is None:
-        from .spinchi import _full_spin_U
+        from .spinchi import _full_spin_U,_use_pair_basis
+        if _use_pair_basis(h):
+            raise NotImplementedError("the interaction of this mean field "
+                    "couples different sites, and its Fock rung is not part "
+                    "of the site-basis vertex, so the winding of this kernel "
+                    "is not the one of its modes; use the eigenvectors of "
+                    "time-dependent Hartree-Fock (h.get_magnon_chern), or "
+                    "pass V to choose the vertex")
         V = _full_spin_U(h)
         if V is None:
             raise ValueError("the Hamiltonian has no mean-field interaction "

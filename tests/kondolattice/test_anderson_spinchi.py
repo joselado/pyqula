@@ -22,9 +22,10 @@ def test_static_response_is_the_derivative_of_the_magnetization():
     the Fermi level, a free moment. The isothermal static response,
     chi(0) - C/T with the Curie weight C returned apart, is the derivative
     of the magnetization of every orbital in a Zeeman field on another,
-    at the chemical potential of the loop. With C in chi as a Lorentzian,
-    the default, chi is the bubble of chitk.localspinchi, a second code
-    path, and chi^{+-} = 2 chi^zz."""
+    at the chemical potential of the loop. The default chi(0) is the same
+    derivative also for a delta larger than T. For a small delta chi is the
+    bubble of chitk.localspinchi, a second code path, and
+    chi^{+-} = 2 chi^zz."""
     L = 4
     h2 = open_chain(L, U=4.0, V=1.0, electrons=2*L - 1, T=5e-3)
     T = h2.temperature
@@ -45,15 +46,18 @@ def test_static_response_is_the_derivative_of_the_magnetization():
     fd = np.array([(moments(dB, j) - moments(-dB, j))/(2*dB)
             for j in sites]).T
     assert np.max(np.abs(chi[0] - C/T - fd)) < 1e-6*np.max(np.abs(fd))
+    chi = h2.get_moment_spinchi(energies=[0.0], component="zz",
+            orbitals="both", delta=0.05)[1] # for any delta
+    assert np.max(np.abs(chi[0] - fd)) < 1e-6*np.max(np.abs(fd))
     ws = np.linspace(-1.0, 3.0, 9)
     es, chi = h2.get_moment_spinchi(energies=ws, component="zz",
-            orbitals="both", delta=0.05)
+            orbitals="both", delta=1e-5)
     M = len(sites)
-    ref = localspinchi.bare_spin_chi(h2, energies=ws, delta=0.05, T=T,
+    ref = localspinchi.bare_spin_chi(h2, energies=ws, delta=1e-5, T=T,
             sites=sites)[1][:, 2*M:, 2*M:]
-    assert np.max(np.abs(chi - ref)) < 1e-10
+    assert np.max(np.abs(chi - ref)) < 1e-4
     es, chip = h2.get_moment_spinchi(energies=ws, component="+-",
-            orbitals="both", delta=0.05)
+            orbitals="both", delta=1e-5)
     assert np.max(np.abs(chip - 2*chi)) < 1e-10
 
 
@@ -103,6 +107,52 @@ def test_periodic_response_in_a_tilted_field():
         assert np.max(np.abs(chi[0] - C/T - ref[comp])) < 1e-4
 
 
+def test_response_does_not_depend_on_the_unit_cell():
+    """A crystal written with a cell of four sites is the same crystal, so on
+    the mesh of the same Bloch states it has the same response, at a q that
+    is a reciprocal vector of the larger cell, and in the local response."""
+    q, chis = 0.25, []
+    for n in (1, 4):
+        h = AndersonLatticeHamiltonian(geometry.chain().get_hamiltonian(
+                has_spin=True))
+        if n > 1: h = h.get_supercell(n)
+        h2 = h.get_mean_field_hamiltonian(U=4.0, V=0.8, fermi=-1.2, T=0.05,
+                nk=16//n, tol=1e-8)
+        x = np.array([h2.geometry.r[f][0] for (c, f) in h2._kondo_pairs])
+        phase = np.exp(2j*np.pi*q*x)
+        kw = dict(energies=[0.0, 0.1], nk=16//n, delta=0.05)
+        chi = h2.get_moment_spinchi(q=[q*n, 0., 0.], **kw)[1]
+        local = h2.get_moment_spinchi(**kw)[1]
+        # U=0 takes the bubble from chitk.localspinchi, a second code path
+        chi0 = h2.get_moment_spinchi(q=[q*n, 0., 0.], U=0.0, **kw)[1]
+        assert np.max(np.abs(chi - chi0)) < 1e-10
+        chis.append(np.array([
+            np.einsum("i,wij,j->w", phase, chi, np.conjugate(phase))/n,
+            np.einsum("wii->w", local)/n]))
+    assert np.max(np.abs(chis[0] - chis[1])) < 1e-5
+
+
+def test_free_moment_in_a_field_below_delta():
+    """A decoupled f orbital on a lattice in a field B between T and delta
+    keeps the static response of a free moment. The transverse one is the
+    magnetization over the field, tanh(B/4T)/B for the two independent
+    spins 1/2 of the mean field. At a large frequency chi^{+-} goes as
+    -m/w, with m the integral of Im chi^{+-}/pi with a minus sign, which is
+    the commutator sum rule, <n_up> - <n_dn>."""
+    T, nk = 0.01, 4
+    for B in (1e-6, 0.025):
+        h = AndersonLatticeHamiltonian(geometry.chain().get_hamiltonian(
+                has_spin=True))
+        h.add_zeeman([0., 0., B/2.])
+        h2 = h.get_mean_field_hamiltonian(U=0.0, V=1e-9, ef=0.0, fermi=0.0,
+                nk=nk, T=T)
+        chi = h2.get_moment_spinchi(q=[0., 0., 0.], energies=[0.0, 1e3],
+                nk=nk, delta=0.05)[1][:, 0, 0]
+        m = np.tanh(B/(4*T))
+        assert abs(chi[0] + m/B) < 1e-5*m/B
+        assert abs(1e3*chi[1].real - m) < 1e-3
+
+
 def test_bubble_with_widths_is_the_one_of_the_green_function():
     """With a bath under the orbitals the Green function of the mean field
     is (z - h + i W)^-1, with the spinon width Z gamma_f, and the bubble
@@ -112,8 +162,9 @@ def test_bubble_with_widths_is_the_one_of_the_green_function():
     h2 = open_chain(2, U=3.0, V=1.0, electrons=3, T=0.05)
     T, delta = h2.temperature, 0.07
     ws = np.array([-0.7, 0.3, 1.1])
-    es, chi = h2.get_moment_spinchi(energies=ws, component="+-",
-            orbitals="both", delta=delta, gamma_c=0.2, gamma_f=0.6)
+    es, chi, C = h2.get_moment_spinchi(energies=ws, component="+-",
+            orbitals="both", delta=delta, gamma_c=0.2, gamma_f=0.6,
+            curie=True) # the bubble alone
     pairs = h2._kondo_pairs
     width = np.zeros(4*len(pairs)) # gamma_c, and Z gamma_f on the spinon
     for m, (c, f) in enumerate(pairs):

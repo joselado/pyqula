@@ -61,15 +61,16 @@ def matrix2dvector(m,m_minus=None):
 
 
 def bond_dvectors(h):
-    """The d-vector matrices of h in real space, one array (3,n,n) for each
-    lattice vector. d(k) is their Fourier sum, so the mean over the
-    Brillouin zone of a product of two d(k) is the sum over the lattice
-    vectors of the same product, with no k-mesh"""
+    """The d-vector matrices of h in real space, a dictionary with one array
+    (3,n,n) for each lattice vector. d(k) is their Fourier sum, so the mean
+    over the Brillouin zone of a product of two d(k) is the sum over the
+    lattice vectors of the same product, with no k-mesh"""
     check_spinful_nambu(h) # the extraction assumes this Hilbert space
     dd = h.get_multihopping().get_dict()
     zero = np.zeros(h.intra.shape)
-    return [matrix2dvector(m,dd.get(tuple(-x for x in d),zero))
-            for (d,m) in dd.items()]
+    return {tuple(int(x) for x in d):
+                matrix2dvector(m,dd.get(tuple(-x for x in d),zero))
+            for (d,m) in dd.items()}
 
 
 def dvector2nonunitarity(m):
@@ -88,27 +89,51 @@ def dvector2nonunitarity(m):
     return out.real # it is real by construction
 
 
-def average_hamiltonian_dvector(h,nk=10,
+def mean_square_nonunitarity(ds):
+    """The mean over the Brillouin zone of |Q_ij(k)|^2, as an array (3,n,n)
+    for the x, y and z components of the non-unitarity matrix
+
+        Q_ij(k) = i sum_l d_il(k) x d_jl(k)^*,
+
+    the spin part of Delta(k) Delta(k)^dagger for the d-vectors ds of the
+    bonds (bond_dvectors). The mean of its diagonal is the q of
+    dvector_non_unitarity. The sum over the pairing partners l makes it the
+    same for every unit cell of one Hamiltonian. |Q_ij(k)|^2 has harmonics up
+    to four times the range of the pairing, so 4*range+1 points along each
+    direction give the exact mean"""
+    Rs = [R for R in ds if np.any(ds[R])] # the paired cells
+    out = np.zeros(ds[(0,0,0)].shape)
+    if len(Rs)==0: return out # no triplet pairing
+    nks = 4*np.max(np.abs(Rs),axis=0) + 1
+    for n in np.ndindex(*nks):
+        phases = np.exp(2j*np.pi*np.array(Rs)@(np.array(n)/nks))
+        d = sum(p*ds[R] for (p,R) in zip(phases,Rs)) # d(k)
+        dc = np.conjugate(np.transpose(d,(0,2,1)))
+        Q = [d[a]@dc[b] - d[b]@dc[a] for (a,b) in ((1,2),(2,0),(0,1))]
+        out += np.abs(Q)**2
+    return out/np.prod(nks)
+
+
+def average_hamiltonian_dvector(h,nk=None,
     spatial_sum=True,
     non_unitarity=False
     ):
     """Compute the average d-vector of a Hamiltonian, as the three
-    k-averaged squared components (|dx|^2,|dy|^2,|dz|^2). Optional arguments
-       - nk = 10, number of kpoints in each direction, only read with
-         non_unitarity=True. The average of |d|^2 is the sum over the
-         real-space bonds, which is exact
-       - spatial_sum = True, return sum over sites
+    k-averaged squared components (|dx|^2,|dy|^2,|dz|^2). Each is summed
+    over the pairing partners of a site, and the average is computed from
+    the real-space bonds, so it is exact. Optional arguments
+       - nk has no effect
+       - spatial_sum = True, return the mean over the sites, and with False
+         one column for each site
        - non_unitarity = False, average the squared components of the
-         non-unitarity vector q = i*(d x d^*) instead of those of d. This
-         is a magnitude only, and unlike get_dvector_non_unitarity it
-         carries no sign, so use it to ask whether the state is
-         non-unitary rather than in which direction.
+         non-unitarity matrix Q = i*(d x d^dagger) instead of those of d
+         (mean_square_nonunitarity). This is a magnitude only, and unlike
+         get_dvector_non_unitarity it carries no sign, so use it to ask
+         whether the state is non-unitary rather than in which direction.
     """
-    if non_unitarity: # of fourth order in d, averaged over a k-mesh
-        f = extract_dvector_from_hamiltonian(h) # the d-vector at each k
-        ks = h.geometry.get_kmesh(nk=nk) # get k-mesh
-        out = np.mean([dvector2nonunitarity(f(k))**2 for k in ks],axis=0)
-    else: out = np.sum([np.abs(d)**2 for d in bond_dvectors(h)],axis=0)
+    ds = bond_dvectors(h)
+    if non_unitarity: out = mean_square_nonunitarity(ds)
+    else: out = np.sum([np.abs(d)**2 for d in ds.values()],axis=0)
     out = np.sum(out,axis=1) # sum over rows
     if spatial_sum: out = np.mean(out,axis=1) # sum over columns
     return out # return a vector
@@ -165,7 +190,8 @@ def dvector_non_unitarity(h,nk=None):
     carries the singlet-triplet interference 2*Re(psi^* d).sigma, which q
     leaves out: it can move spin between the sites of a cell, but summed
     over the cell it vanishes, so it carries no net spin."""
-    out = np.sum([dvector2nonunitarity(d) for d in bond_dvectors(h)],axis=0)
+    out = np.sum([dvector2nonunitarity(d)
+                  for d in bond_dvectors(h).values()],axis=0)
     ds = np.sum(out,axis=1).T # sum over rows
     return ds
 

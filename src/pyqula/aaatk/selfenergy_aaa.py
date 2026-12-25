@@ -45,10 +45,9 @@
 # entire per-energy evaluation) -- there the reduced *solve* count, not
 # evaluation overhead, dominates. What's left of the gap to the direct
 # method beyond self-energy cost is shared _floquet_green_functions/
-# current_integrand machinery (RGF-chain array building, the sideband
-# trace sum) -- see keldyshtk/current.py's _rgf_chain_jit and
-# _integrand_trace_sum_jit docstrings for that separate (non-AAA-specific)
-# optimization round, which sped up the direct path by a similar amount.
+# current_integrand machinery (RGF-chain array building and sweeps) -- see
+# keldyshtk/current.py's _rgf_chain_jit docstring for that separate
+# (non-AAA-specific) optimization round, which sped up the direct path by a similar amount.
 #
 # Two independent knobs control convergence, and confusing them causes a
 # real, measured pathology: `ncand` (candidate/sample density) fixes

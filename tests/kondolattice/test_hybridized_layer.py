@@ -8,7 +8,7 @@ import pytest
 
 from pyqula import geometry
 from pyqula.htk.eigenvectors import peigvalsh_bloch
-from pyqula.specialhamiltonian import H2HFH
+from pyqula.specialhamiltonian import H2HFH, three_band_tmdc
 
 
 def _check_weights(h, es, ws):
@@ -59,6 +59,32 @@ def test_a_matrix_supercell_of_a_stacked_lattice(height):
     for ei in np.concatenate([e/2. - r, e/2. + r]):
         assert np.min(np.abs(es - ei)) < 1e-10
     _check_weights(hf, es, ws)
+
+
+def test_every_orbital_has_its_own_localized_site():
+    """In the three-band model of MoS2 the three d orbitals are sites at the
+    same position. Each one is coupled only to its own localized site, so
+    the bands are again e/2 +- sqrt(e^2/4 + JK^2) for every band e, also when
+    the hybridization is added to a supercell. The hopping J also joins only
+    equal orbitals, so every localized band has the dispersion of the
+    triangular lattice"""
+    h = three_band_tmdc("MoS2")
+    M = np.array([[1, 1, 0], [-1, 2, 0], [0, 0, 1]])
+    k = np.array([0.13, 0.21, 0.])
+    e = np.linalg.eigvalsh(h.get_hk_gen()(k))
+    r = np.sqrt(e**2/4. + 0.3**2)
+    ref = np.sort([e/2. - r, e/2. + r], axis=None)
+    es = np.linalg.eigvalsh(H2HFH(h, JK=0.3).get_dense().get_hk_gen()(k))
+    assert np.allclose(es, ref, atol=1e-10)
+    hf = H2HFH(h, JK=0.).get_supercell(M)
+    hf.add_kondo(0.3)
+    es = np.linalg.eigvalsh(hf.get_dense().get_hk_gen()(M@k))
+    assert np.max(np.min(np.abs(es[:, None] - ref), axis=0)) < 1e-10
+    hk = H2HFH(h, J=0.1).get_dense().get_hk_gen()
+    n = len(e) # the localized sites come after the conduction ones
+    (e0, ek) = [np.linalg.eigvalsh(hk(q)[n:, n:]) for q in (0.*k, k)]
+    f = 2.*np.sum(np.cos(2.*np.pi*np.array([k[0], k[1], k[0] + k[1]])))
+    assert np.allclose(ek - e0, 0.1*(f - 6.), atol=1e-10)
 
 
 def test_the_hamiltonian_of_the_caller_stays_spinless():

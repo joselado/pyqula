@@ -529,9 +529,13 @@ degenerate, and its second-harmonic response is zero (see
 With `stacking="R"` the layers keep their orientation, there is no
 inversion, and the bilayer gives second harmonic. `stacking` and `t_perp`
 can also be lists with one value per interface, so that, for example, only
-the hopping across a heterointerface is changed. Since the model has only
-metal orbitals, `"H"` cannot distinguish the metal-above-chalcogen and the
-metal-above-hollow versions of the 2H stacking.
+the hopping across a heterointerface is changed.
+
+In both stackings the metal atoms of a layer are above the chalcogens of the
+layer below, so `"H"` is the 2H stacking of MoS$_2$ (2Hc). In another 2H
+stacking the metal atoms are above the hollow sites. With the $t_\perp$
+between $d_{z^2}$ orbitals the two have the same bands, and with
+`interlayer="slater_koster"`, explained below, the bands are different.
 
 Because $t_\perp$ does not couple the layers in the valleys, close to the gap
 the layers stay almost independent. For example, a potential step of $0.1$ eV

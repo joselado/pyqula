@@ -8,7 +8,8 @@ since numpy broadcasts it, and the Berry curvature is in the wrong gauge."""
 import numpy as np
 import pytest
 
-from pyqula import geometry, multilayers, specialgeometry, topology
+from pyqula import (algebra, geometry, multilayers, specialgeometry,
+                    specialhamiltonian, topology)
 
 
 shift = np.array([0.3, 0.2, 1.0]) # of the second layer
@@ -56,3 +57,22 @@ def test_sublattice_imbalance_of_a_stacked_supercell(build):
     e1 = energies(g, [0.13, 0.27, 0.])
     e2 = energies(g.get_supercell(2), [0.26, 0.54, 0.])
     assert np.max(np.min(np.abs(e1[:, None] - e2[None, :]), axis=1)) < 1e-8
+
+
+@pytest.mark.parametrize("build", [
+    lambda d, ti: specialhamiltonian.multilayer_graphene(l=[0, 1], dz=d,
+                                                         ti=ti),
+    lambda d, ti: specialhamiltonian.multilayer_graphene(l=[0, 1], dl=d,
+                                                         ti=ti, real=True),
+    lambda d, ti: specialhamiltonian.tdbg(1, dl=d, ti=ti)])
+@pytest.mark.parametrize("d", [1., 3.4, 6.])
+def test_the_vertical_hopping_is_the_one_at_the_distance_of_the_layers(
+        build, d):
+    """Two atoms on top of each other in neighboring layers have the hopping
+    ti at the distance given for the layers, whatever this distance is"""
+    h = build(d, 0.15)
+    z = h.geometry.r[:, 2]
+    assert np.allclose(np.diff(np.unique(np.round(z, 6))), d)
+    m = np.abs(algebra.todense(h.intra))
+    between = np.abs(z[:, None] - z[None, :]) > 1e-3
+    assert abs(np.max(m[between]) - 0.15) < 1e-8

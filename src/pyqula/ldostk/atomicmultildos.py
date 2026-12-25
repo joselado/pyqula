@@ -1,37 +1,49 @@
 from .. import filewrite
 import numpy as np
 from numba import jit
-import os
 from .. import filesystem as fs
-from numba import jit
-
-
-@jit(nopython=True,cache=True)
-def jit_get_orbital(r0,rs,ratomic): 
-    """Atomic orbital"""
-    dr = rs-r0
-    dr2 = np.sum(dr*dr,axis=1) # sum
-    return np.exp(-np.sqrt(dr2)/ratomic)
+from . import atomicorbitals
 
 
 def ldos_generator(h,**kwargs):
     return profile_generator(h,mode="LDOS",**kwargs)
 
 
-def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
+def profile_generator(h,delta=0.05,nrep=1,nk=20,mode="LDOS",
         ratomic=1.5,dr=0.2,num_bands=None,energies=(0.,),
         deltax=None, deltay=None,operator=None):
-    """Compute the LDOS at different eenrgies, and add an envelop atomic
-    orbital. With num_bands and a sparse Hamiltonian only about that many
-    states nearest to the middle of energies are computed at each k-point,
-    and every state closer than 10 delta to one of them, as in
-    ldos.multi_ldos_tb.
+    """Compute the LDOS at different energies with an atomic orbital of radius
+    ratomic on each site, on a grid of the plane z=0. With num_bands and a
+    sparse Hamiltonian only about that many states nearest to the middle of
+    energies are computed at each k-point, and every state closer than 10
+    delta to one of them, as in ldos.multi_ldos_tb.
 
-    With an operator A a state Psi(r) = sum_n Psi(n) phi(r-r_n) counts with
-    Re Psi^*(r) (A Psi)(r), summed over the components of its spinor, the
-    local matrix element of ldos.get_ldos on a point of the grid in the place
-    of a site. The operator acts on the amplitudes Psi(n), and the
-    normalization of each state is the one of its |Psi(r)|^2."""
+    nrep, dr, deltax and deltay only choose the points that are drawn: nrep
+    the unit cells, dr the step of the grid and deltax, deltay the margin
+    around the outermost sites. The value at a point does not depend on
+    them, since each state is normalized over one unit cell, or over the
+    whole space in 0d (atomicorbitals.normalize_levels).
+
+    When every site is in the plane z=0 the normalization is over that plane,
+    and the integral of a map over one unit cell is the DOS of the
+    tight-binding model, the sum of the map of projection="TB" over the sites
+    of the cell. With sites out of the plane, and in 3d, each state is
+    normalized over the volume and the map is a cut of that density: an
+    isolated orbital at the height z is fainter by exp(-2|z|/ratomic), a state
+    of a layer that changes fast in the plane decays faster, and the integral
+    of the map is not the DOS. The scale is fixed by an isolated orbital in the plane, which
+    has the same map in both cases. The one of a layer changes when it goes
+    from flat to slightly buckled, by the factor between the overlaps in
+    the plane and in the volume: for the honeycomb lattice with
+    ratomic=1.5 it is about 1 at the bonding edge of the band and 3.5 at the
+    antibonding one.
+
+    With an operator the map is Re Psi^*(r) (A Psi)(r), and the
+    normalization of each state is the one of its |Psi(r)|^2.
+
+    For N sites in the cell, a k-point costs N times the states times the
+    points drawn. The normalization adds the pairs of sites closer than
+    40 ratomic"""
     if num_bands is not None and mode=="density":
         raise ValueError("the density sums every state below the energy, so "
                 "it does not accept num_bands, got "+str(num_bands))
@@ -42,58 +54,32 @@ def profile_generator(h,delta=0.05,nrep=1,nk=20,dl=None,mode="LDOS",
                 numw=num_bands,energy=e0,reach=reach)
     else: # every state
         evals,vs,ks = h.get_dense().get_eigenvectors(nk=nk,kpoints=True)
-    if dl is None: 
-        if h.dimensionality==0: nrepdl = int(ratomic*10)
-        dl = h.geometry.neighbor_directions(nrep+int(ratomic*10)) # directions of the neighbors
-    def get_orbital(r0,r):
-        return jit_get_orbital(r0,r,ratomic)
-    # generate a dictionary with all the real space local orbitals
-    ##########################################################
-    lodict = dict() # dictionary for the local orbitals
     # get the grids
     if deltax is None: deltax=ratomic
     if deltay is None: deltay=ratomic
     x,y = get_grids(h.geometry,nrep=nrep,dr=dr,
             deltax=deltax,deltay=deltay)
     r = np.zeros((len(x),3)) ; r[:,0] = x ; r[:,1] = y
-    # now chack which centers to accept
-    xmin,xmax = np.min(x),np.max(x)
-    ymin,ymax = np.min(y),np.max(y)
-    def accept_center(r):
-        """Check if this center is close enough"""
-        fac = 10
-        if r[0]-xmin<-(fac*ratomic): return False # too left
-        if r[0]-xmax>(fac*ratomic): return False # too right
-        if r[1]-ymin<-(fac*ratomic): return False # too down
-        if r[1]-ymax>(fac*ratomic): return False # too right
-        return True
-    for d in dl: # loop over directions
-          rrep = h.geometry.replicas(d=d) # replicas in this direction
-          for i in range(len(rrep)): # loop over the atoms
-              r0 = rrep[i] # get this center
-              if not accept_center(r0): continue # skip this iteration
-              lodict[(tuple(d),i)] = get_orbital(r0,r) # store
-    ##########################################################
-    # now compute the real-space wavefunctions including the Bloch phase
     # one array of site amplitudes per component of the spinor that counts:
     # the spin, and the electron and hole ones of a Nambu Hamiltonian, of
     # which the density of electrons takes the two electron ones
     vs = np.array(vs,dtype=np.complex128) # (nwf,norb)
     ncomp = vs.shape[1]//len(h.geometry.r) # components per site
     kept = 2 if h.has_eh and mode=="density" else ncomp
+    def get_channels(ws): return [ws[:,c::ncomp] for c in range(kept)]
+    ws = None
     if operator is not None: # the states with the operator applied to them
         operator = h.get_operator(operator)
         if not operator.linear: vs = fixed_basis(operator,evals,vs,ks)
         ws = np.array([np.asarray(operator(v,k=k)).reshape(-1)
-                for (v,k) in zip(vs,ks)])
-    channels = [vs[:,c::ncomp] for c in range(kept)]
-    ds = get_real_space_density_batch(lodict,h.geometry,channels,
-                              ks) # (nwf,ngrid) array
-    scale = scale_per_state(ds,channels,x,y,h.geometry,nrep) # weight of each state
-    if operator is not None:
-        ds = get_real_space_density_batch(lodict,h.geometry,channels,ks,
-                others=[ws[:,c::ncomp] for c in range(kept)])
-    ds = ds*scale[:,None]
+                for (v,k) in zip(vs,ks)],dtype=np.complex128)
+    for (l,C) in atomicorbitals.normalize_levels(h.geometry,ratomic,
+            get_channels(vs),evals,ks):
+        vs[l] = C@vs[l]
+        if ws is not None: ws[l] = C@ws[l]
+    ds = atomicorbitals.real_space_density(h.geometry,r,ratomic,
+            get_channels(vs),ks,
+            others=None if ws is None else get_channels(ws)) # (nwf,ngrid)
     from ..klist import kmesh
     nkp = len(kmesh(h.dimensionality,nk=nk)) # kpoints the mesh has
     if mode=="LDOS": # LDOS mode
@@ -112,9 +98,9 @@ def fixed_basis(operator,evals,vs,ks):
     operatortk.degenerate"""
     from ..operatortk import degenerate
     vs = np.array(vs)
-    starts = [0]+[i for i in range(1,len(ks)) if np.any(ks[i]!=ks[i-1])]
-    for (i,j) in zip(starts,starts[1:]+[len(ks)]): # one k-point at a time
-        vs[i:j] = degenerate.resolve([operator],evals[i:j],vs[i:j].T,k=ks[i]).T
+    for b in atomicorbitals.kpoint_blocks(ks): # one k-point at a time
+        vs[b] = degenerate.resolve([operator],evals[b],vs[b].T,
+                k=ks[b.start]).T
     return vs
 
 
@@ -166,78 +152,6 @@ def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=0.05,write=None,**kwar
     return x,y,np.array(energies),outs
 
 
-
-def get_real_space_density_batch(lodict,g,channels,ks,others=None):
-    """Compute the real-space density for all the wavefunctions at once, or
-    with others, the amplitudes of a second set of them, Re Psi^*(r) Phi(r).
-
-    channels: the (nwf,nsites) amplitudes of the wavefunctions, one array
-    per spin or electron-hole component, whose densities are summed.
-
-    Every eigenvector is expanded in the same fixed set of atomic orbitals
-    (one row of ``orbs`` per (direction,site) key), so the whole batch of
-    wavefunctions can be projected with a single dense matrix product
-    (BLAS ``zgemm``) instead of one Python/numba call per wavefunction. The
-    Bloch phase for a given k-point is also cached, since many wavefunctions
-    (all the bands at the same k) share it."""
-    orbs = np.array([lodict[key] for key in lodict]) # (nentries,ngrid)
-    inds = np.array([key[1] for key in lodict],dtype=int) # (nentries,)
-    dirs = [key[0] for key in lodict]
-    phis_cache = dict() # cache the Bloch phases, shared across bands at a k
-    phis = np.empty((len(ks),len(dirs)),dtype=np.complex128)
-    for i,k in enumerate(ks):
-        key = tuple(k)
-        cached = phis_cache.get(key)
-        if cached is None:
-            cached = np.array([g.bloch_phase(d,k) for d in dirs])
-            phis_cache[key] = cached
-        phis[i] = cached
-    def project(w):
-        """Coefficients of each wavefunction in the fixed orbital basis"""
-        c = w[:,inds]*phis # (nwf,nentries)
-        return c@orbs # (nwf,ngrid) single dense matrix product
-    def density(i): # of one component
-        psi = project(channels[i])
-        phi = psi if others is None else project(others[i])
-        return (phi*np.conjugate(psi)).real
-    return sum(density(i) for i in range(len(channels)))
-
-
-
-
-def grid_cell_area(x,y):
-    """Area of one cell of the rectangular grid returned by get_grids"""
-    xs = np.unique(x) ; ys = np.unique(y)
-    if len(xs)<2 or len(ys)<2:
-        raise ValueError("the real-space grid of the atomic LDOS needs at "
-                "least two points in each direction; lower dr")
-    return (xs[1]-xs[0])*(ys[1]-ys[0])
-
-
-def scale_per_state(ds,channels,x,y,g,nrep):
-    """The factor that normalizes the real-space density of every eigenstate
-    on the grid.
-
-    The atomic orbitals are not normalized and the orbitals of neighboring
-    sites overlap, so |Psi(r)|^2 carries the cross terms between them and a
-    bonding state integrates to much more than an antibonding one. Each row
-    of ds is rescaled so that its integral over the grid (sum times the
-    area of a grid cell) is the weight the state has in the tight-binding
-    map, |v|^2 per unit cell summed over the channels, times the number of
-    unit cells the grid
-    covers. The shape of each state is unchanged, and the maps at
-    different energies have the same normalization as projection="TB"."""
-    area = grid_cell_area(x,y) # area of one cell of the grid
-    ncells = len(g.multireplicas(nrep-1))/len(g.r) # unit cells on the grid
-    # target weights
-    weights = sum(np.sum(np.abs(w)**2,axis=1) for w in channels)*ncells
-    integrals = np.sum(ds,axis=1)*area # integral of each state on the grid
-    scale = np.zeros(len(integrals))
-    nonzero = integrals>0.
-    scale[nonzero] = weights[nonzero]/integrals[nonzero]
-    return scale
-
-
 def get_grids(g,nrep=1,dr=0.1,deltax=1.0,deltay=1.0):
     """Return the grids to plot the real space wavefunctions"""
     r = g.multireplicas(nrep-1) # get all the position
@@ -269,14 +183,14 @@ def get_grids_jit(x,y,gridx,gridy):
 def ldos_at_energy(evals,ds,e,delta,nkp):
     """Compute the different local density of states at each energy"""
     de2 = (evals-e)**2 # difference in energy
-    out = np.sum(ds.T*delta/(de2+delta**2),axis=1)
+    out = (delta/(de2+delta**2))@ds # sum over the states
     return out/(np.pi*nkp) # normalize the Lorentzian and the kpoints
 
 def density_at_energy(evals,ds,e,delta,nkp):
     """Compute the density at this energy"""
     de = evals-e # difference in energy
     w = (1. - np.tanh(de/delta))/2. # weight
-    out = np.sum(ds.T*w,axis=1) # output
+    out = w@ds # sum over the states
     # an occupation, so only the average over the Brillouin zone here
     return out/nkp # return that density
 

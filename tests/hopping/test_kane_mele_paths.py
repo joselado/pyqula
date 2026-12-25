@@ -96,3 +96,66 @@ def test_no_coupling_on_the_triangular_lattice(add):
     first path found was kept, and the coupling was there"""
     h = geometry.triangular_lattice().get_hamiltonian()
     assert np.max(np.abs(added(h, add, K))) < 1e-12
+
+
+@pytest.mark.parametrize("name", ["add_haldane", "add_kane_mele"])
+def test_a_lattice_with_a_bond_slightly_off_one(name):
+    """The first neighbors are those of the default hopping. The coupling
+    is t times the cross product of two bonds, so for bonds of length 1+eps
+    the gap at the Dirac points is 9 t (1+eps)^2"""
+    eps = 1e-3
+    g = geometry.honeycomb_lattice()
+    g.r, g.a1, g.a2 = [np.array(x)*(1. + eps) for x in (g.r, g.a1, g.a2)]
+    g.r2xyz()
+    h = g.get_hamiltonian()
+    getattr(h, name)(0.1)
+    for k in ([1./3., 2./3., 0.], [1./3., 1./3., 0.]): # K in either convention
+        e = eigh(dense(h.get_hk_gen()(k)), eigvals_only=True)
+        if np.min(np.abs(e)) < 0.5: break # a Dirac point
+    assert abs(e[2] - e[1] - 0.9*(1. + eps)**2) < 1e-10
+
+
+@pytest.mark.parametrize("name", ["add_modified_haldane",
+                                  "add_anti_kane_mele"])
+def test_the_sublattice_sign_needs_two_sublattices(name):
+    """The three sublattices of kagome have no sign tau_i=+-1. Their labels
+    0, 1, 2 taken as weights break the threefold rotation, and give three
+    different energies at the three equivalent M points"""
+    h = geometry.kagome_lattice().get_hamiltonian()
+    with pytest.raises(ValueError):
+        getattr(h, name)(0.1)
+
+
+def test_the_sublattice_sign_of_a_union():
+    """The sites of a union keep the labels of its parts, so a honeycomb
+    layer next to a kagome layer has the labels 0, 1, 2 of the latter,
+    which are not a sign tau_i=+-1 either"""
+    g = geometry.honeycomb_lattice()
+    g = g + (geometry.kagome_lattice() + np.array([0., 0., 5.]))
+    h = g.get_hamiltonian()
+    with pytest.raises(ValueError):
+        h.add_modified_haldane(0.1)
+
+
+def test_the_sublattice_sign_of_a_piece_of_kagome():
+    """The hexagon of six sites of the kagome lattice is bipartite, and
+    get_sublattice gives it the sign tau_i=+-1. Each second neighbor joins
+    two sites with the same sign, so the modified Haldane coupling is tau_i
+    times the Haldane coupling"""
+    g = geometry.kagome_lattice().get_supercell(4)
+    g.dimensionality = 0
+    centers = (g.r[:, None, :] + g.r[None, :, :])/2. # of all the pairs
+    centers = centers.reshape(-1, 3)
+    d = np.linalg.norm(centers[:, None, :] - g.r[None, :, :], axis=2)
+    ring = np.abs(d - 1.) < 1e-3
+    c = np.flatnonzero((np.sum(ring, axis=1) == 6) & (np.min(d, axis=1) > 0.9))
+    keep = ring[c[0]]
+    g = g.remove([i for i in range(len(g.r)) if not keep[i]])
+    g.get_sublattice()
+    def term(name):
+        h = g.get_hamiltonian(has_spin=False, tij=[0.])
+        getattr(h, name)(0.1)
+        return dense(h.intra)
+    m, tau = term("add_modified_haldane"), np.diag(g.sublattice)
+    assert np.max(np.abs(m)) > 0.05
+    assert np.max(np.abs(m - tau@term("add_haldane"))) < 1e-10

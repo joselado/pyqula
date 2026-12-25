@@ -14,7 +14,8 @@ def test_berry_map_buckling_matches_reference(tmp_path, monkeypatch):
     instead of 16), with the valley operator: its sum over the orbitals is
     dOmega/dE, the energy-resolved curvature whose sign is fixed by the
     Wilson Chern number, at the same kpoints, energy and broadening. The
-    LDOS sum must match the value recorded from a known-good run"""
+    LDOS summed over the sites is the density of states of the same kpoints
+    with the default broadening, delta=1e-3"""
     monkeypatch.chdir(tmp_path)
     g = geometry.honeycomb_lattice()
     g = g.get_supercell(4)
@@ -31,6 +32,9 @@ def test_berry_map_buckling_matches_reference(tmp_path, monkeypatch):
     ref = np.mean([topology.dOmega_dE(h, k=k, e=0., delta=1e-2, dk=1e-4,
                    operator=h.get_operator("valley")) for k in klist.kmesh(2, nk=2)])
 
-    assert np.isclose(np.sum(d), 0.013664886994499557, atol=1e-6)
+    es = np.array([np.linalg.eigvalsh(h.get_hk_gen()(k))
+                   for k in klist.kmesh(2, nk=2)])
+    dos = np.sum(1e-3/(np.pi*(es**2 + 1e-6)))/len(es)
+    assert np.isclose(np.sum(d), dos, rtol=1e-6)
     assert np.abs(ref) > 1e-4
     assert np.isclose(np.sum(b), ref, rtol=1e-3)

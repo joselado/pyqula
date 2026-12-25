@@ -54,8 +54,7 @@ def test_mirror_n_s_and_s_n_carry_the_same_current(V):
 
 @pytest.mark.parametrize("T", [0.03])
 def test_chain_and_dense_read_the_same_bond(T):
-    """the RGF chain, which reads the lead and adds the terms of block 0,
-    against the dense inversion read at the bond, on the same two-block
+    """the RGF chain against the dense inversion, on the same two-block
     junction"""
     HT = _junction(_lead(0.1), _lead(0.1), 0.4, 1e-3)
     system = C._prepare_system(HT)

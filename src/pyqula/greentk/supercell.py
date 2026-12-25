@@ -57,8 +57,11 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
     decimation of the unit cell: in 1d it does not depend on nk, and in 2d
     nk is the k-mesh along the first lattice vector, in the zone of the
     unit cell (the first entry of an nk given one per direction). With
-    mode "full" it is the k-sum on the nk-mesh of the unit cell (dyson.dyson)."""
-    from ..htk.kchain import detect_longest_hopping,check_dagger_pairs
+    mode "full" it is the k-sum on the nk-mesh of the unit cell (dyson.dyson).
+    error is relative to the unit of energy of h, as in bloch_selfenergy."""
+    from ..htk.kchain import (detect_longest_hopping,check_dagger_pairs,
+            energy_scale,chain_scale)
+    from ..htk.supercell import uncut_supercell
     from .. import keywords
     from .selfenergy import _selfenergy_modes
     if mode=="adaptative": mode = "adaptive" # as bloch_selfenergy reads it
@@ -75,24 +78,26 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
         # not coupled along the chain: the Bloch Green's function of the
         # supercell, in the same mode, at a cost of (number of cells)^3
         from .selfenergy import bloch_selfenergy
-        hs = h.get_supercell([nx,ny] if h.dimensionality==2 else nx)
+        hs = uncut_supercell(h,[nx,ny] if h.dimensionality==2 else nx)
         return bloch_selfenergy(hs,energy=energy,delta=delta,nk=nk,
                 mode=mode,error=error)[0]
+    tol_hop = error*chain_scale(h) # the two tolerances of bloch_selfenergy
+    tol_g = error/energy_scale(h)
     h = h.get_dense().get_multicell() # converted once, not once per k
     check_dagger_pairs(h) # chain_blocks takes the forward hoppings
     # hoppings up to q cells along the chain: the chain of supercells of q
     # cells has first-neighbour hoppings only, and is decimated instead of
     # the whole supercell, at a cost of q^3 and not (number of cells)^3
-    if q>1: # get_supercell returns sparse matrices, converted once
-        hc = h.get_supercell([1,q] if h.dimensionality==2 else q)
+    if q>1: # uncut_supercell returns sparse matrices, converted once
+        hc = uncut_supercell(h,[1,q] if h.dimensionality==2 else q)
         hc = hc.get_dense().get_multicell()
     else: hc = h
     if h.dimensionality==1: # the chain is the crystal, there is no k
-        gm = cell_blocks(hc,q,0.,nx,energy,delta,error)[:,None,:,:]
+        gm = cell_blocks(hc,q,0.,nx,energy,delta,tol_hop)[:,None,:,:]
     elif h.dimensionality==2: # chain along y, momentum along x
         dxs = np.arange(-nx+1,nx) # the cell distances along x
         def f(k): # G(dx,dy) at this k, the phase of dx included
-            gy = cell_blocks(hc,q,k,ny,energy,delta,error)
+            gy = cell_blocks(hc,q,k,ny,energy,delta,tol_hop)
             return np.exp(2j*np.pi*k*dxs)[:,None,None,None]*gy[None,:,:,:]
         if mode=="renormalization": # the mesh of the nsuper=1 route
             n1 = nk_per_direction(nk,2)[0]
@@ -101,7 +106,7 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
         else: # adaptive integration, as the nsuper=1 route does
             from .. import integration
             gm = integration.integrate_matrix_panels(f,xlim=[0.,1.],
-                    eps=error)
+                    eps=tol_g)
     else:
         raise NotImplementedError("the supercell Green's function is only "
                 "implemented for 1d and 2d Hamiltonians")

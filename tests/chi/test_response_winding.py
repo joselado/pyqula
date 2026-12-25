@@ -161,3 +161,15 @@ def test_a_bubble_that_is_not_finite_raises(hmf, monkeypatch):
     monkeypatch.setattr(localspinchi, "bare_spin_chi", broken)
     with pytest.raises(ValueError, match="not finite at z=\\(5.1"):
         rw.bare_spin_chi_complex(hmf, [0., 0., 0.], [4.7, 5.1], nk=NK)
+
+
+def test_an_exchange_between_neighbors_is_refused():
+    """The Fock rung of an interaction between different sites is not in the
+    site-basis vertex: without it the lowest magnon of the honeycomb
+    ferromagnet with U=8, J1=-1 is at 1.129 instead of 1.116"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_zeeman([0., 0., 0.3])
+    h = h.get_mean_field_hamiltonian(U=8.0, J1=-1.0, filling=0.5, mf="ferro",
+                                     nk=4)
+    with pytest.raises(NotImplementedError):
+        rw.spin_kernel(h)

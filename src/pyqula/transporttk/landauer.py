@@ -19,7 +19,11 @@ def landauer(HT,energy=0.0,delta=None,left_channel=None,right_channel=None,
     A junction with no central region, or with some channels selected, goes
     through the scattering matrix, which has a cell of each lead: the
     channels are those of the cell of a lead, and the central region can
-    have other sites."""
+    have other sites.
+
+    With extra_delta_central, a broadening of the central cells only, some
+    current is lost there. The result is the transmission into the right
+    lead, and it is not the didv, which conserves the current."""
     if delta is None: delta = HT.delta # the heterostructure's own delta
     if HT.dimensionality==2: # average over the transverse momentum
         from .builder import PreparedSlices
@@ -55,11 +59,12 @@ def landauer(HT,energy=0.0,delta=None,left_channel=None,right_channel=None,
     #################################
     # central green function
     intra = HT.central_intra
+    deltac = delta + HT.extra_delta_central # broadening of the central cells
     # full matrix
     if not HT.block_diagonal:
         heff = intra + selfl + selfr
         HT.heff = heff
-        gc = (energy+1j*delta)*iden - heff
+        gc = (energy+1j*deltac)*iden - heff
         gc = algebra.inv(gc) # calculate inverse
         G = np.trace(gammar@gc@gammal@dagger(gc)).real
         return G
@@ -70,7 +75,7 @@ def landauer(HT,energy=0.0,delta=None,left_channel=None,right_channel=None,
         # loop over the whole list of lists made it quadratic)
         from .smatrix import effective_tridiagonal_hamiltonian
         heff = effective_tridiagonal_hamiltonian(intra,selfl,selfr,
-                                                 energy=energy,delta=delta)
+                                                 energy=energy,delta=deltac)
         # calculate green function
         gauss_inverse = green.gauss_inverse  # routine to invert the matrix
         # calculate only some elements of the central green function

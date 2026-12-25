@@ -325,7 +325,6 @@ def convolve(x,y,delta=None):
 
 
 
-@keywords.renamed_keywords(info='verbose')
 def default_kpm_nk(h,base=100):
     """The default k-mesh of a KPM route, points per direction: base for a
     cell of up to 4 sites, and for a larger cell the same density of
@@ -340,6 +339,11 @@ def default_kpm_nk(h,base=100):
     return int(np.ceil(base*(4./n)**(1./d)))
 
 
+# the keywords of the energy grid of dos_kpm, when it is given no energies
+_KPM_GRID = ("ne","ewindow")
+
+
+@keywords.renamed_keywords(info='verbose')
 def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
         delta=0.01,nk=None,operator=None,
         random=True,energies=None,verbose=False,write=None,
@@ -364,13 +368,21 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   so the value at one energy does not depend on which other energies are
   asked. Without them the DOS is returned on ne points over ewindow.
   scale: the whole spectrum must lie inside [-scale,scale]; it is raised to
-  twice the largest energy asked for when it is smaller"""
+  twice the largest energy asked for when it is smaller
+
+  The other keywords are ntries, the number of random vectors, frand, their
+  generator, kernel, and kpm_prec and gpu_batch_size of the moments"""
   info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if "npol" in kwargs: # it would reach kpm.pdos a second time
       raise TypeError("get_dos(mode=\"KPM\") sets the number of polynomials "
               "from scale and delta; pass delta for the energy resolution, "
               "not npol="+str(kwargs["npol"]))
+  from .kpmtk.kpmnumba import check_keywords
+  accepted = keywords.named_keywords(dos_kpm)+["ntries","frand","kernel"]
+  if energies is not None: # the grid of ne points over ewindow is not used
+      accepted = [a for a in accepted if a not in _KPM_GRID]
+  check_keywords(kwargs,"get_dos(mode=\"KPM\")",accepted)
   operator = h.get_operator(operator)
   if energies is not None: # energies provided
       energies = np.array(energies,dtype=float).reshape(-1)
@@ -513,6 +525,11 @@ def _mode_green(h,energies,write,**kwargs): # Green function formalism
 
 
 def _mode_kpm(h,energies,write,**kwargs):
+  grid = [k for k in _KPM_GRID if k in kwargs]
+  if energies is not None and grid:
+      raise TypeError("get_dos(mode=\"KPM\") takes the DOS at the energies, "
+              "so "+" and ".join(grid)+", the grid that dos_kpm uses "
+              "without energies, would have no effect; pass energies instead")
   return dos_kpm(h,energies=energies,write=write,**kwargs)
 
 
@@ -607,8 +624,11 @@ def surface2bulk(h,n=50,nk=3000,delta=1e-3,e=0.0,**kwargs):
 
 
 def surface_dos(h,energies=None,klist=None,delta=0.01,
-                         operator=None):
-    """Compute the surface DOS, optionally projected onto an operator"""
+                         operator=None,reverse=False):
+    """Compute the surface DOS, optionally projected onto an operator, of
+    the first cell of a crystal that goes on along its last lattice vector,
+    or with reverse=True of the last cell of one that comes from the other
+    side"""
     bout = [] # empty list, bulk
     sout = [] # empty list, surface
     if klist is None:
@@ -628,16 +648,19 @@ def surface_dos(h,energies=None,klist=None,delta=0.01,
     if h.dimensionality==2:
         from .htk.kchain import prepare_kchain
         prepared = prepare_kchain(h) # once for every k-point and energy
+    if h.dimensionality==1: # hopping from the surface to the next cell
+        hop = algebra.dagger(h.inter) if reverse else h.inter
     def sdos(energy):
         if h.dimensionality==1:
-            gs,sf = green.green_renormalization(h.intra,h.inter,
+            gs,sf = green.green_renormalization(h.intra,hop,
                 energy=energy,delta=delta) # surface green function
             return -np.trace(sf@op).imag # return result
         elif h.dimensionality==2:
             out = 0.0
             for k in klist: # loop over kpoints
                 gs,sf = green.green_kchain(h,k=k,energy=energy,delta=delta,
-                         only_bulk=False,prepared=prepared) # surface green function
+                         only_bulk=False,prepared=prepared,
+                         reverse=reverse) # surface green function
                 out += -np.trace(sf@op).imag
             return out/len(klist)
         else:

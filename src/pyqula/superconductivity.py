@@ -514,33 +514,44 @@ def nambu_anomalous_reordering(n):
 
 
 
-def identify_superconductivity(h,tol=1e-5):
-    """Given a Hamiltonian, identify the kind of superconductivity"""
+def identify_superconductivity(h,tol=1e-5,scale=None):
+    """Given a Hamiltonian, identify the kind of superconductivity. A
+    pairing is named when its size on some site, the root of the sum of
+    |Delta|^2 over the partners of the site, is above tol*scale. scale is the
+    unit of energy, the largest hopping of h if it is not given, or the
+    largest pairing of a Hamiltonian that has only pairing, so the names
+    depend neither on the unit cell nor on the unit of energy"""
     if not h.has_eh: return [] # empty list
-    dd = h.get_multihopping()
-    if dd.norm()<tol: return [] # nothing
+    if scale is None:
+        from .multicell import hopping_scale,_max_abs
+        ms = h.get_multihopping().get_dict().values()
+        scale = hopping_scale(h) or max(_max_abs(m) for m in ms)
+    cut = tol*scale
     out = [] # initialize the list
-#    out.append("Superconductivity") # is superconducting
-    dv = h.get_average_dvector() # get the average d-vector
-    if dv[0]>tol: out.append("dx SC")
-    if dv[1]>tol: out.append("dy SC")
-    if dv[2]>tol: out.append("dz SC")
-    (uum,ddm,udm) = dict2absdeltas(dd.get_dict()) # extract absolute value of deltas
-    if np.max(uum)>tol: out.append("up-up pairing")
-    if np.max(ddm)>tol: out.append("down-down pairing")
-    if np.max(udm)>tol: out.append("up-down pairing")
-    if np.sqrt(np.sum(h.get_average_dvector(non_unitarity=True)))>tol:
-        out.append("Non-unitary superconductivity")
-    if h.dimensionality==0: return out
-    k = np.random.random(3) # random k-vector
-    m1 = h.get_hk_gen()(k) # get the Bloch hamiltonian
-    m2 = h.get_hk_gen()(-k) # get the Bloch hamiltonian
-    # now check if it has some symmetry
-    singletp = np.sum(np.abs(extract_singlet_pairing(m1))) # singlet
-    tripletp = np.sum(np.abs(extract_triplet_pairing(m1))) # triplet
-    if singletp>tol: out.append("Spin-singlet superconductivity")
-    if tripletp>tol: out.append("Spin-triplet superconductivity")
-#    print(np.round(d1-d2,2),tol)
+    d2 = h.get_average_dvector(spatial_sum=False) # |d|^2 of each site
+    (dx,dy,dz) = np.sqrt(np.max(d2,axis=1)) # the size of each component
+    if dx>cut: out.append("dx SC")
+    if dy>cut: out.append("dy SC")
+    if dz>cut: out.append("dz SC")
+    # the up-up, down-down and up-down pairings, with the same measure
+    ms = [extract_pairing(m) for m in h.get_multihopping().get_dict().values()]
+    (uu,dd,ud) = [np.sqrt(np.max(sum(np.sum(np.abs(m[i])**2,axis=0)
+                    for m in ms))) for i in range(3)]
+    if uu>cut: out.append("up-up pairing")
+    if dd>cut: out.append("down-down pairing")
+    if ud>cut: out.append("up-down pairing")
+    triplet = max(dx,dy,dz)>cut
+    if triplet:
+        # |q|/|d| is linear in the part of d out of phase with the rest, so
+        # it is compared as a component of the pairing
+        q2 = h.get_average_dvector(non_unitarity=True,spatial_sum=False)
+        size = np.sqrt(np.max(np.sum(d2,axis=0)))
+        if np.sqrt(np.max(np.sum(q2,axis=0)))>cut*size:
+            out.append("Non-unitary superconductivity")
+    from .sctk.extract import extract_absolute_spatial_pairing
+    singlet = np.max(extract_absolute_spatial_pairing(h,mode="singlet"))
+    if singlet>cut: out.append("Spin-singlet superconductivity")
+    if triplet: out.append("Spin-triplet superconductivity")
     return out
 
 

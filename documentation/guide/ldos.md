@@ -96,20 +96,41 @@ continuous grid in real space. Each
 eigenstate is written in real space as
 $\Psi(\mathbf r)=\sum_n \Psi(n)\,\phi(\mathbf r-\mathbf r_n)$, with
 $\phi(\mathbf r)=e^{-|\mathbf r|/1.5}$ an atomic orbital, and the map is
-$|\Psi(\mathbf r)|^2$. The orbitals of neighboring sites overlap, so
-$|\Psi(\mathbf r)|^2$ also contains the interference between them. For this
-reason each state is normalized on the grid, before the broadening: the
-integral of its map, the sum over the grid times the area of one grid cell,
-is the weight the state has in the map of `projection="TB"`. The shape of
-each state does not change. As a result, the integral of an atomic map is
-the density of states at that energy, as the sum of a map with
-`projection="TB"`, and the intensities at different energies can be
-compared. For the zigzag ribbon with `delta=0.1` and `nk=200`, the integral
-of the atomic map is 13.3 at both $\omega=-2t$ and $\omega=2t$, the same as
-the sum of the tight-binding map, because the density of states is the same
-at the two energies. The interference is still in the shape: the maximum of
-the map is 2.6 times higher at $\omega=-2t$ than at $\omega=2t$. With
-an operator, `h.get_multildos()` uses the same local matrix element as
+$|\Psi(\mathbf r)|^2$ in the plane $z=0$. The orbitals of neighboring sites
+overlap, so $|\Psi(\mathbf r)|^2$ also contains the interference between them.
+For this reason each state is normalized, before the broadening. In the
+simplest case all the sites are in the plane $z=0$. The integral of
+$|\Psi(\mathbf r)|^2$ over one unit cell of the plane is then the weight the
+state has on the sites of the cell in the map of `projection="TB"`. In a
+finite system the integral is over the whole plane. The states of an exactly
+degenerate level are orthonormalized in real space together, so the map
+depends only on the level. As a result, the integral of an atomic map over one
+unit cell is the density of states at that energy, and the intensities at
+different energies can be compared. The value at a point is a property of the
+crystal: it does not depend on how many cells or how much margin the map shows
+(`nrep`, `deltax`, `deltay`), and a supercell gives the same map as its
+unit cell. Note that the default window has a margin around the sites and
+does not cover a whole number of cells, so the sum over the drawn grid is
+not the density of states. For the zigzag ribbon with `delta=0.1` and
+`nk=200`, the integral of the atomic map over one cell is 13.3 at both
+$\omega=-2t$ and $\omega=2t$, the same as the sum of the tight-binding map
+over the sites of the cell, because the density of states is the same at the
+two energies. The interference is still in the shape: the maximum of the map
+is between 2 and 3 times higher at $\omega=-2t$ than at $\omega=2t$.
+
+With sites out of the plane $z=0$, as in a bilayer, and in 3D, each state is
+normalized over the volume instead. The map is then a cut of this density at
+$z=0$, so its integral over a cell is not the density of states. The orbitals decay
+with the height, so a far layer looks darker, as in STM. An isolated orbital at height
+$z$ is fainter by $e^{-2|z|/1.5}$. In a layer the states that change fast in the plane decay
+faster, so at the same height the antibonding states are much darker than the bonding ones. A state that is odd in $z$ vanishes in the
+plane, and it adds nothing to the map. In 3D the map is a density per volume.
+For a layer or an island the scale is chosen so that an isolated orbital in
+the plane gives the same map as in a flat system. The orbitals of neighboring
+sites overlap differently in the plane and in the volume, so do not compare
+the absolute intensity of a flat layer with the one of a buckled layer.
+
+With an operator, `h.get_multildos()` uses the same local matrix element as
 `h.get_ldos()`. With `projection="atomic"` a state adds
 $\textrm{Re}\,\Psi^*(\mathbf r)(A\Psi)(\mathbf r)$ at the point $\mathbf r$.
 For `operator="sz"` this is a real-space map of the spin density of states.

@@ -62,8 +62,10 @@ class LatticeGas():
         step->den snapshot), independent of the final/returned state.
         temp=0 is supported (zero-temperature/greedy dynamics: an
         uphill move is never accepted)"""
-        x,es,checkpoints = optimize_discrete(self.mu,self.pairs,self.j,self.den,
-                adjacency=self._get_adjacency(),checkpoint_at=checkpoint_at,**kwargs)
+        x,es,checkpoints,best = optimize_discrete(self.mu,self.pairs,
+                self.j,self.den,adjacency=self._get_adjacency(),
+                checkpoint_at=checkpoint_at,**kwargs)
+        self._best = best # lowest energy visited and its state, for anneal
         self.den = x # overwrite
         self.checkpoints = checkpoints
         return es
@@ -97,9 +99,7 @@ class LatticeGas():
             for local_s,den_snap in self.checkpoints.items():
                 checkpoints[local_s+offset] = den_snap
             es.append(esi)
-            if esi[-1]<best_e:
-                best_e = esi[-1]
-                best_den = self.den.copy()
+            if self._best[0]<best_e: best_e,best_den = self._best
             offset += len(esi) # accounts for patience-truncated stages too
         self.den = best_den # restore the best configuration found
         self.checkpoints = checkpoints
@@ -123,7 +123,7 @@ class LatticeGas():
         def run(seed):
             np.random.seed(seed) # decorrelate restarts sharing a worker process
             x0 = random_density(n,N)
-            x,es,_ = optimize_discrete(mu,pairs,j,x0,adjacency=adjacency,**kwargs)
+            x,es,_,_ = optimize_discrete(mu,pairs,j,x0,adjacency=adjacency,**kwargs)
             return x,es[-1]
         results = parallel.pcall(run,seeds)
         x_best,e_best = min(results,key=lambda t: t[1])
@@ -178,7 +178,7 @@ class LatticeGas():
         """Read a snapshot previously saved with write(), overwriting
         self.den. Rounds to {0,1} to absorb the text round-trip's
         floating point noise"""
-        m = np.genfromtxt(name).transpose()
+        m = np.atleast_2d(np.genfromtxt(name)).transpose() # also with one site
         den = np.round(m[2]) # third column is the profile (see write_profile)
         if len(den)!=self.nsites:
             raise ValueError(f"file {name} has {len(den)} sites, "
@@ -320,7 +320,9 @@ def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
     (en>e) is never accepted, no Metropolis draw is made.
     `checkpoint_at`, if given (an int or iterable of ints), returns a
     copy of the configuration after that many trials (1-indexed) in
-    the third return value, a dict step->den snapshot"""
+    the third return value, a dict step->den snapshot. Returns the final
+    state, the energies, these copies and the pair (energy,state) of the
+    lowest energy visited, the initial state included"""
     info = verbose # print the progress
     n = len(x0) # number of sites
     inds = np.arange(n) # indexes
@@ -343,6 +345,7 @@ def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
     e = energy_numba(mu,pairs,js,x) # current energy, tracked incrementally
     es = np.zeros(nrep) # storage for energies
     e_best = e ; i_best = 0 # for patience-based early stop
+    x_best = x # the state of energy e_best, x is never changed in place
     for ii in range(nrep): # this many iterations
         if resync_every and ii%resync_every==0: # bound fp drift
             e = energy_numba(mu,pairs,js,x)
@@ -361,6 +364,7 @@ def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
         if accept:
             es[ii] = en # store new energy
             x = xcand ; e = en # overwrite
+            if e<=e_best: x_best = x # the last one, if several are as low
         else:
             es[ii] = e # keep old energy
         if e<e_best: e_best = e ; i_best = ii
@@ -369,7 +373,7 @@ def optimize_discrete(mu,pairs,js,x0,temp=0.1,ntries=1e5,verbose=False,
         if patience is not None and ii-i_best>patience:
             es = es[0:ii+1] # only what actually ran
             break
-    return x,es,checkpoints # return final state
+    return x,es,checkpoints,(e_best,x_best) # final and best state
 
 
 

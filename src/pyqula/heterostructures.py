@@ -518,15 +518,18 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
 
 
 def eigenvalues(HT,numeig=10,effective=False,gf=None,full=False):
-  """ Gets the lowest eigenvalues of the central part of the hamiltonian"""
+  """ Gets the lowest eigenvalues of the central part of the hamiltonian.
+  With effective=True the selfenergies of the leads are included, and minus
+  twice the imaginary part is the width of a level from its coupling to the
+  leads. The broadening extra_delta_central is not in it, and it adds twice
+  its value to every width"""
   if not HT.block_diagonal:
     raise ValueError("the eigenvalues of the central part need a junction "
             "with a block-diagonal central Hamiltonian")
   # if effective hamiltonian, just calculate the eigenvalues
   if effective: # effective hamiltonian
     print("Calculating eigenvalues of effective hamiltonian...")
-    if HT.heff is None:  #if hasn't been calculated so far
-      effective_central_hamiltonian(HT,write=False)
+    effective_central_hamiltonian(HT,write=False)
     heff = HT.heff # store the list of list with central EFF ham
     import scipy.sparse.linalg as lg
     from .algebratk import krylov
@@ -570,30 +573,13 @@ def eigenvalues(HT,numeig=10,effective=False,gf=None,full=False):
 
 
 def effective_central_hamiltonian(HT,energy=0.0,delta=0.0001,write=None):
-   """ Plots the local density of states in the central part"""
+   """The Hamiltonian of the central part plus the selfenergies of the two
+   leads, with the couplings that the junction has now. It is also kept in
+   HT.heff, as a sparse matrix for a block-diagonal central part, and
+   write=True writes that one to a file"""
    write = filewrite.resolve(write,False) # the call, else the global switch
-   from .green import green_renormalization
-   from .green import dyson
-   # perform dyson calculation
-   intra = HT.right_intra
-   inter = HT.right_inter
-#   gr = dyson(intra,inter,is_sparse=HT.is_sparse)
-   ggg,gr = green_renormalization(intra,inter,energy=energy,delta=delta)
-   HT.right_green = gr # save green function
-   # left green function
-   intra = HT.left_intra
-   inter = HT.left_inter
-#   gl = dyson(intra,inter,is_sparse=HT.is_sparse)
-   ggg,gl = green_renormalization(intra,inter,energy=energy,delta=delta)
-   HT.left_green = gl # save green function
-   # save green functions
-#   HT.write_green()
-   # left selfenergy
-   inter = HT.left_coupling
-   selfl = inter@gl@dagger(inter) # left selfenergy
-   # right selfenergy
-   inter = HT.right_coupling
-   selfr = inter@gr@dagger(inter) # right selfenergy
+   selfl = HT.get_selfenergy(energy,lead=0,delta=delta,pristine=False)
+   selfr = HT.get_selfenergy(energy,lead=1,delta=delta,pristine=False)
    # central green function
    intra = HT.central_intra
 # dyson equation for the center     
@@ -609,7 +595,7 @@ def effective_central_hamiltonian(HT,energy=0.0,delta=0.0001,write=None):
      from copy import deepcopy
      heff = deepcopy(intra)
      heff[0][0] = intra[0][0] + selfl
-     heff[-1][-1] = intra[-1][-1] + selfr
+     heff[-1][-1] = heff[-1][-1] + selfr # one block has both leads
     # save the green function
      from scipy.sparse import csc_matrix,bmat
      numb = len(heff) # number of central blocks
@@ -690,13 +676,13 @@ def get_surface_selfenergies(HT,energy=0.0,delta=0.0001,pristine=False):
    if pristine:
      inter = HT.left_inter
    else:
-     inter = HT.left_coupling
+     inter = HT.left_coupling*HT.scale_lc
    selfl = inter@gl@np.conjugate(inter).T # left selfenergy
    # right selfenergy
    if pristine:
      inter = HT.right_inter
    else:
-     inter = HT.right_coupling
+     inter = HT.right_coupling*HT.scale_rc
    selfr = inter@gr@np.conjugate(inter).T # right selfenergy
    return (selfl,selfr) # return selfenergies
 

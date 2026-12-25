@@ -135,8 +135,7 @@ def image2island(impath,h,s=20,write=None):
       rs.append(ri) # append the vector
   rs = np.array(rs) # convert to array
   go.r = rs # store
-  if go.atoms_have_names: # if the atoms have names, expand
-    go.atoms_names = go.atoms_names*len(g.r) # enlarge the list
+  sculpt.join_atoms_names(go,[h.geometry]*len(g.r))
   go.r2xyz() # fill the xyz values
   ho.geometry = go # store in the hamiltonian
   if write: go.write()

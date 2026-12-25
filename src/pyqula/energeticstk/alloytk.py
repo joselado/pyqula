@@ -1,6 +1,8 @@
 import numpy as np
 import random
 
+from ..neighbor import shell_starts,shell_windows,_ROUND
+
 
 class Alloy():
     """Alloy object, based on geometry"""
@@ -19,7 +21,7 @@ class Alloy():
         self.fenergy = lambda d,i,j: 0.0
         self.setup_interaction()
     def setup_distances(self,**kwargs):
-        self.d2 = setup_distances(self,**kwargs) # store square distances
+        self.ds = setup_distances(self,**kwargs) # store the shells
     def setup_interaction(self,f=None):
         """Setup the objects required to compute interactions"""
         if type(f) is dict: f = dict2array(f,ns=self.nspecie)
@@ -57,26 +59,18 @@ class Alloy():
      
 
 
-def setup_distances(self,n=1,cut=64):
-    """Compute all the possible distances"""
-    ds = np.array([0.0])
-    r = self.r
+def setup_distances(self,n=1,cut=8.):
+    """The distances of the neighbor shells closer than cut, one per shell
+    (neighbor.shell_starts), among the sites of the n neighboring cells"""
+    ds = np.zeros(0)
     for i in range(-n,n+1):
       for j in range(-n,n+1):
         for k in range(-n,n+1):
-            dn = []
-            for ri in r:
-              for rj in r:
-                rk = rj + i*self.a1 + j*self.a2 + k*self.a3
-                d = ri-rk
-                d = d.dot(d)
-#                d = np.array([d])
-                dn.append(d)
-            ds = np.concatenate([ds,dn]) # store
-            ds = np.unique(ds) # retain unique
-    ds = np.sort(ds)
-    ds = ds[ds<cut]
-    return ds # return distances
+            r2 = self.r + i*self.a1 + j*self.a2 + k*self.a3
+            d = np.linalg.norm(self.r[:,None,:]-r2[None,:,:],axis=2)
+            d = np.round(d[d<cut],_ROUND)
+            ds = np.unique(np.concatenate([ds,d])) # sorted
+    return shell_starts(ds[ds>0.]) # without a site with itself
 
 
 
@@ -168,11 +162,12 @@ def single_update(self,eold,ii,jj,T=1e-7):
 from numba import jit
 
 @jit(nopython=True,cache=True)
-def fn_get_energy_i(r,s,n,a1,a2,a3,ii,em,dis):
-    """Specialized function for first neighbor interaction only"""
+def fn_get_energy_i(r,s,n,a1,a2,a3,ii,em,dmin,dmax):
+    """Energy of site ii with its neighbors, em[n] being the interaction
+    of the pairs whose distance is between dmin[n] and dmax[n]"""
     etot = 0.0
-    nn = len(dis) # number of neighbors
-    dmax = np.max(dis) # maximum distance
+    nn = len(em) # number of shells
+    reach = np.max(dmax) # maximum distance
     ri = r[ii]
     si = int(s[ii])
     for jj in range(len(r)): # loop over positions
@@ -183,21 +178,24 @@ def fn_get_energy_i(r,s,n,a1,a2,a3,ii,em,dis):
           for k in range(-n,n+1):
                   rk = rj + i*a1 + j*a2 + k*a3
                   d = ri-rk
-                  dd = np.sum(d*d)
-                  if (dd-dmax)>1e-4: continue # too far
-                  for nni in range(nn): # loop
-                      if abs(dd-dis[nni])<1e-4: # this neighbor
+                  dd = np.sqrt(np.sum(d*d))
+                  if dd>reach: continue # too far
+                  for nni in range(nn-1,-1,-1): # the farther shell first
+                      if dmin[nni]<=dd<=dmax[nni]: # this neighbor
                         etot = etot+ em[nni][si][sj] 
+                        break
     return etot # return distances
 
 
 def wrapper_get_energy_i(self,ii,f):
   f = np.array(f) # to array
   if len(f.shape)==2: f = np.array([f]) # redefine
-  nn = len(f) # number of neighbors
+  nn = min(len(f),len(self.ds)) # number of shells
+  if nn==0: return 0.0 # no neighbors
+  dmin,dmax = shell_windows(self.ds[:nn])
   return fn_get_energy_i(self.r,self.specie,
-                    self.nrep,self.a1,self.a2,self.a3,ii,f,
-                    self.d2[1:nn+1])
+                    self.nrep,self.a1,self.a2,self.a3,ii,f[:nn],
+                    dmin,dmax)
 
 
 

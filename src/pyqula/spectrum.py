@@ -275,7 +275,7 @@ def real_space_vev(h,operator=None,nk=1,nrep=3,name="REAL_SPACE_VEV.OUT",
 
 
 
-def total_energy(h,nk=None,nbands=None,use_kpm=False,random=False,
+def total_energy(h,nk=None,nbands=None,use_kpm=False,
         kp=None,mode="mesh",tol=1e-1,fermi=0.0):
   """Return the total energy per unit cell, the mean over one Brillouin
   zone of the energy of the occupied states: on a k-mesh of nk points per
@@ -295,6 +295,13 @@ def total_energy(h,nk=None,nbands=None,use_kpm=False,random=False,
   made from the state of such a loop are not integrated over its simplices,
   so an energy difference with them needs the sum over the same k-points
   in both, which kp=h.geometry.get_kmesh(nk=nk) gives.
+
+  use_kpm=True takes the energy of each k-point from a stochastic Chebyshev
+  expansion with 20 random vectors, whose error is one to two percent for a
+  small cell. The expansion covers the spectrum of H(k), between its lowest
+  and its highest eigenvalue, with a resolution of about 1% of its width, so
+  beyond this noise the result depends neither on the unit nor on the zero
+  of energy.
 
   For a non-Hermitian Hamiltonian this is the real part of the sum of the
   complex eigenvalues whose real part lies below fermi, the real part of
@@ -353,12 +360,24 @@ def total_energy(h,nk=None,nbands=None,use_kpm=False,random=False,
     if pediag is None: return esum # normal state, nothing to do
     tre = np.sum(pediag*np.asarray(hk.diagonal()).ravel()).real # Tr h_e(k)
     return (esum + tre)/2.
+  def kpm_energy(hk):
+    """Energy below fermi from the Chebyshev expansion of hk, about the
+    center of its spectrum and scaled to its half width"""
+    from .kpmtk.bandwidth import spectral_bounds
+    from .kpmtk.kernels import jackson_npol
+    lo,hi = spectral_bounds(hk)
+    center,half = (hi+lo)/2.,(hi-lo)/2.
+    if half<=1e-10*max(abs(lo),abs(hi)): # every level at the same energy
+      return hk.shape[0]*center if center<fermi else 0.
+    scale = 1.1*half # the whole spectrum is inside
+    npol = jackson_npol(scale,0.02*scale) # resolution relative to the scale
+    return kpm.total_energy(hk,scale=scale,center=center,ntries=20,npol=npol,
+          fermi=fermi) # the states below fermi, as the diagonalization
   def enek(k):
     """Compute energy in this kpoint"""
     hk = f(k)  # kdependent hamiltonian
     if use_kpm: # Kernel polynomial method
-      return eh_energy(kpm.total_energy(hk,scale=10.,ntries=20,npol=100,
-          fermi=fermi),hk) # the states below fermi, as the diagonalization
+      return eh_energy(kpm_energy(hk),hk)
     else: # conventional diagonalization
       if nbands is None: vv = algebra.eigvalsh(hk) # diagonalize k hamiltonian
       else:

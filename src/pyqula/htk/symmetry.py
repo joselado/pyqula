@@ -1,5 +1,5 @@
 import numpy as np
-from scipy.sparse import diags
+from scipy.sparse import coo_matrix,diags
 from ..multihopping import _max_abs
 from ..superconductivity import time_reversal
 
@@ -27,8 +27,7 @@ def has_time_reversal_symmetry(h,tol=1e-10):
     a symmetric Delta_0 is the same state in another gauge. That phase is
     removed first, see _remove_pairing_phase."""
     f = time_reversal if h.has_spin else np.conjugate
-    noise = getattr(h,"matrix_error",None) or 0. # absent on older pickles
-    limit = tol*_largest_element(h) + 10*noise
+    limit = tol*_largest_element(h) + energy_error(h)
     if h.has_eh: h = _remove_pairing_phase(h)
     return _tr_residual(h,f)<=limit
 
@@ -87,3 +86,29 @@ def _remove_pairing_phase(h):
     h1.modify_hamiltonian_matrices(lambda m: u@m@ud)
     return h1
 
+
+
+def largest_hopping(h):
+    """Largest matrix element of h between two sites, or between two cells,
+    the scale of its band energies. The terms inside one site (an onsite
+    energy, an exchange field, an onsite spin-orbit coupling, an s-wave
+    pairing) do not enter, since a strong potential on a few sites says
+    nothing about the bands of the other ones. Without any hopping it is
+    the largest onsite term, without the mean onsite energy"""
+    hops = h.get_multihopping().get_dict()
+    (n,ns) = (h.intra.shape[0],len(h.geometry.r))
+    nb = n//ns if n%ns==0 else 1 # orbitals per site, spin and Nambu included
+    def between_sites(d,m): # largest element of m that joins two sites
+        if tuple(d)!=(0,0,0): return _max_abs(m)
+        m = coo_matrix(m)
+        return np.max(np.abs(m.data[m.row//nb!=m.col//nb]),initial=0.)
+    s = max(between_sites(d,m) for (d,m) in hops.items())
+    return float(s) if s>0. else float(_largest_element(h))
+
+
+def energy_error(h):
+    """The size below which a difference between matrix elements of h can be
+    the error of the mean-field loop it comes from, 10 times h.matrix_error,
+    and zero for a Hamiltonian built from its terms. A real term of this
+    size that breaks a symmetry cannot be told apart from that error"""
+    return 10*(getattr(h,"matrix_error",None) or 0.) # absent on older pickles

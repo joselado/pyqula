@@ -13,7 +13,8 @@ def NN_exchange(h,J=0.1,nk=2,num_bands=None,full_energy=False,
     from . import ldos
     d = ldos.ldos_density(h,nk=nk,delta=1e-3,num_bands=num_bands) # density
     if mode=="supercell":
-        hs = h.supercell([2,1,1]) # get a supercell
+        from .htk.supercell import uncut_supercell
+        hs = uncut_supercell(h,[2,1,1]) # get a supercell
         ds0 = J*np.concatenate([d,d]) # FE configuration
         ds1 = J*np.concatenate([d,-d]) # AF configuration
         if h.has_spin: # spinful version

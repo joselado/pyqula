@@ -1,6 +1,8 @@
 import numpy as np
+from scipy.sparse import csc_matrix
 
 from pyqula import geometry
+from pyqula import kpm
 
 
 def _gapped_honeycomb():
@@ -36,3 +38,23 @@ def test_kpm_dos_at_an_energy_does_not_depend_on_the_other_energies():
     assert d_dense[i] > 0.1 # the band is there, so the test can fail
     assert abs(d_three[0]-d_dense[i]) < 1e-10
     assert abs(d_one[0]-d_dense[i]) < 1e-10
+
+
+def test_kpm_ldos_at_given_energies():
+    """The local DOS of a dimer at given energies is the Jackson series at
+    those energies, whatever ne is: the moments of one site are
+    mu_n = [T_n(a) + T_n(-a)]/2 with +-a the levels in units of the scale"""
+    from pyqula.kpmtk.kernels import jackson_kernel
+    scale, npol, ne = 4., 400, 100
+    m = csc_matrix(np.array([[0., 1.], [1., 0.]], dtype=np.complex128))
+    es = np.array([0.98, 1., 1.013])
+    y = kpm.ldos(m, i=0, scale=scale, npol=npol, ne=ne, x=es)[1]
+    n = np.arange(2*npol)
+    t = np.arccos(1./scale)
+    mus = (np.cos(n*t) + np.cos(n*(np.pi-t)))/2.
+    mus = jackson_kernel(mus.astype(np.complex128))
+    x = es/scale
+    ref = mus[0] + 2.*np.cos(np.outer(np.arccos(x), n[1:]))@mus[1:]
+    ref = ref/np.pi/np.sqrt(1.-x**2)/scale
+    assert np.max(np.abs(ref)) > 1.
+    assert np.allclose(y, ref, rtol=1e-8)

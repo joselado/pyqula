@@ -37,6 +37,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from ..algebra import todense
+from ..htk.symmetry import largest_hopping
 from ..geometrytk.fractional import get_fractional_function
 
 _PAULI = {
@@ -52,6 +53,10 @@ _PAULI = {
 # while the operations of a point group are pi apart from any other angle
 # by at least pi/3.
 _PI_TOL = 1e-6
+
+# The rounding of P H P^dagger relative to the largest element of H, a few
+# hundred machine epsilons
+_ROUNDING = 1e-13
 
 
 class SymmetryOperation:
@@ -264,6 +269,7 @@ def _match_geometry(g, op, vecs, tol_frac=1e-4, tol_pos=1e-4):
     frac = get_fractional_function(g)
     r = np.array(g.r, dtype=float)
     n = len(r)
+    fs = [np.array(frac(rj)) for rj in r]  # the sites where they are now
     perm = -np.ones(n, dtype=int)
     shift = np.zeros((n, dim))
     for i in range(n):
@@ -271,8 +277,7 @@ def _match_geometry(g, op, vecs, tol_frac=1e-4, tol_pos=1e-4):
         fi = frac(ri)
         match = None
         for j in range(n):
-            fj = np.array(g.frac_r[j])
-            d = fi - fj
+            d = fi - fs[j]
             if dim > 0:
                 dper = d[:dim]
                 rounded = np.round(dper)
@@ -292,7 +297,7 @@ def _match_geometry(g, op, vecs, tol_frac=1e-4, tol_pos=1e-4):
 
 
 def compile_symmetry(h, op, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, op_tol=1e-6, rng=None,
-                      hk_gen=None):
+                      hk_gen=None, noise=0.):
     """Resolve a :class:`SymmetryOperation` against ``h``'s geometry
     (site permutation/lattice shifts) and verify it against ``h`` itself
     by sampling random k-points and checking ``H(k') == P(k) H(k)
@@ -301,6 +306,18 @@ def compile_symmetry(h, op, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, op_tol=1e-6
     symmetry of ``g``/``h`` -- callers should treat ``None`` as "this
     operation does not apply here", not an error, since geometry
     symmetries are only ever a superset of the Hamiltonian's own.
+
+    ``op_tol`` is the largest difference between matrix elements that still
+    counts as none, in units of the largest hopping of ``h``
+    (``htk.symmetry.largest_hopping``), so the answer does not depend on the
+    unit or the zero of energy, nor on a strong onsite energy.
+
+    ``noise`` is a difference accepted on top of that, an energy. It is zero
+    by default, since a Hamiltonian averaged over the operation loses the
+    term that breaks it, and a small mass can be the whole gap at K. A caller
+    that only reads labels from the occupied states can pass the error of a
+    mean-field loop (``htk.symmetry.energy_error``), and has to check then
+    that the term it accepts does not change the answer.
 
     ``hk_gen``, optional: a pre-built ``h.get_hk_gen()`` closure, reused
     as-is instead of rebuilding one from scratch -- ``get_hk_gen()`` redoes
@@ -326,7 +343,6 @@ def compile_symmetry(h, op, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, op_tol=1e-6
             "compile_symmetry: point-group symmetry enforcement only supports one orbital "
             f"per site (times 2 for spin); got num_orbitals={num_orbitals} for {n_sites} "
             f"geometry sites (has_spin={h.has_spin})")
-    if not getattr(g, "has_fractional", False): g.get_fractional()
     vecs = _periodic_lattice_vectors(g)
     perm, shift, M = _match_geometry(g, op, vecs, tol_frac=tol_frac, tol_pos=tol_pos)
     if perm is None:
@@ -336,12 +352,14 @@ def compile_symmetry(h, op, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, op_tol=1e-6
         hk_gen = h.get_hk_gen()
     dim = h.dimensionality
     rng = rng or np.random.default_rng(0)
+    limit = op_tol * largest_hopping(h) + noise
     for _ in range(nk_check):
         k = np.zeros(3); k[:dim] = rng.random(dim)
         P, kp = compiled.orbital_operator(k)
         Hk = np.asarray(todense(hk_gen(k)), dtype=complex)
         Hkp = np.asarray(todense(hk_gen(kp)), dtype=complex)
-        if np.max(np.abs(Hkp - P @ Hk @ P.conj().T)) > op_tol:
+        rounding = _ROUNDING * np.max(np.abs(Hk))
+        if np.max(np.abs(Hkp - P @ Hk @ P.conj().T)) > limit + rounding:
             return None
     return compiled
 
@@ -370,7 +388,6 @@ def find_point_group(g, h=None, orders=(2, 3, 4, 6), axes=None, centers=None,
     :class:`CompiledSymmetry` (if ``h`` is given -- only operations that
     verify against ``h`` itself are returned, since a Hamiltonian's
     symmetries are always a subset of its geometry's)."""
-    if not getattr(g, "has_fractional", False): g.get_fractional()
     if axes is None: axes = _candidate_axes(g)
     if centers is None: centers = [np.zeros(3)]
     vecs = _periodic_lattice_vectors(g)

@@ -21,6 +21,7 @@ from pyqula.multihopping import MultiHopping
 from pyqula.conductivitytk import nonlineardrude
 from pyqula.conductivitytk import kubo
 from pyqula.conductivitytk import nonlinearkernel
+from pyqula.specialhamiltoniantk import xwave
 
 
 def _chain():
@@ -104,3 +105,48 @@ def test_first_order_matches_kubo():
     (w,sn) = nonlinearkernel.nonlinear_conductivity(h,order=1,
             energies=[omega],nk=nk,T=T,delta=1./tau,components="xx")
     assert abs(s-sn[0])<1e-6*abs(s)
+
+
+def test_turned_crystal_gives_the_same_response():
+    """The response along the crystal axis does not depend on how the
+    crystal is oriented. The chain that h.get_1dh gives from the square
+    lattice runs along y: its first-order response is the Drude weight of
+    kubo.py, and its third-order one and the dc Drude term are those of the
+    chain along x. A d-wave magnet turned to the xz plane gives the orders
+    of the one in the xy plane, and its dc Drude tensor with y read as z.
+    The dipole [D_x,D_y] of the curvature of the xy plane is refused there"""
+    T,nk = 0.2,80
+    hy = geometry.square_lattice().get_hamiltonian()
+    hy = hy.get_1dh(0.25) # cos(2 pi/4) = 0, a chain of hopping 1
+    hx = geometry.chain().get_hamiltonian()
+    kw = dict(nk=nk,T=T)
+    for h in (hx,hy): h.add_onsite(0.7)
+    assert np.allclose(hy.geometry.a1,[0.,1.,0.])
+    def drude(h,c,l):
+        return nonlineardrude.nonlinear_drude_conductivity(h,field=c*l,
+                current=c,channel="charge",**kw)
+    ref = hy.get_drude_weight(**kw)[1,1]
+    assert abs(ref)>0.1
+    # a chain and a square lattice have the same cell volume, 1
+    assert abs(drude(hy,"y",1)-ref)<1e-6*abs(ref)
+    assert abs(drude(hy,"y",3)-drude(hx,"x",3))<1e-8*abs(drude(hx,"x",3))
+    sy = hy.get_nonlinear_dc_conductivity(order=3,term="drude",**kw)
+    sx = hx.get_nonlinear_dc_conductivity(order=3,term="drude",**kw)
+    assert abs(sx["xxxx"])>0.1
+    assert abs(sy["yyyy"]-sx["xxxx"])<1e-8*abs(sx["xxxx"])
+    h = xwave.xwave_magnet(wave="d",J=0.3,t=-1.)
+    h.shift_fermi(1.5)
+    g = h.geometry
+    ht = h.copy() # the same bands on lattice vectors in the xz plane
+    ht.geometry.a1,ht.geometry.a2,ht.geometry.a3 = [
+            np.array([a[0],-a[2],a[1]]) for a in (g.a1,g.a2,g.a3)]
+    o = h.get_nonlinear_drude_orders(lmax=2,**kw)
+    assert o[1]>1e-2
+    assert np.allclose(ht.get_nonlinear_drude_orders(lmax=2,**kw),o,
+            rtol=1e-8,atol=1e-10)
+    s = h.get_nonlinear_dc_conductivity(order=3,term="drude",**kw)
+    st = ht.get_nonlinear_dc_conductivity(order=3,term="drude",**kw)
+    assert set(st)=={c.replace("y","z") for c in s}
+    assert max(abs(st[c.replace("y","z")]-v) for (c,v) in s.items())<1e-8
+    with pytest.raises(ValueError, match="xy plane"):
+        ht.get_berry_curvature_dipole(**kw)

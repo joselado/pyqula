@@ -169,21 +169,10 @@ def rotate90(h):
     tdir = ho.hopping[i].dir 
     ho.hopping[i].dir = np.array([tdir[1],tdir[0],tdir[2]]) # new direction
   ho.geometry.a1,ho.geometry.a2 = h.geometry.a2,h.geometry.a1
+  if ho.geometry.has_fractional: ho.geometry.get_fractional() # follow them
   return ho
 
 
-def rotate(h,m):
-  """ Rotate the Hamiltonian"""
-  ho = h.copy() # duplicate Hamiltonian
-  m = np.array(m) # convert to array
-  for i in range(len(h.hopping)):
-    tdir = np.array(h.hopping[i].dir)@m.T # rotation of the direction
-    tdir = [tdir[0],tdir[1],tdir[2]]
-#    print(h.hopping[i].dir,tdir)
-    ho.hopping[i].dir = tdir # new direction
-  ho.hopping_dict = dict() # new dictionary
-  ho.geometry.a1,ho.geometry.a2 = h.geometry.a2@m.T,ho.geometry.a1@m.T
-  return ho
 
 
 def clean(h,cutoff=1e-4):

@@ -450,3 +450,36 @@ def test_a_mesh_whose_spread_has_no_minimum_is_refused():
     errors = [_max_band_diff(h,hw,[0],ks,3) for hw in wannier]
     assert min(hw.wannier_spread_total for hw in wannier) > 0.05
     assert errors[1] < 0.02 < errors[0] < 0.1
+
+
+def test_the_wannier_functions_do_not_depend_on_the_unit_of_energy():
+    """In a unit of energy 1e6 times larger the hoppings are 1e6 times
+    smaller, and the Wannier functions of the valence band are the same. The
+    onsite energy of one adds a rigid shift of the levels."""
+    g = geometry.honeycomb_lattice()
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_onsite([0.8, -0.8])
+    h_small = 1e-6 * h
+    h_small.add_onsite(1.0)
+    hw, hw_small = (x.get_wannier_hamiltonian(bands=[0, 0], nk=6) for x in (h, h_small))
+    assert abs(hw.wannier_spread_total - hw_small.wannier_spread_total) < 1e-6
+    for R, m in hw.wannier_functions.items():
+        assert np.allclose(hw_small.wannier_functions[R], m, atol=1e-6)
+    f, f_small = hw.get_hk_gen(), hw_small.get_hk_gen()
+    for k in ([0., 0., 0.], [1. / 3., 1. / 6., 0.], [0.13, 0.27, 0.]):
+        e, e_small = (np.linalg.eigvalsh(x(k))[0] for x in (f, f_small))
+        assert abs((e_small - 1.0) / 1e-6 - e) < 1e-5
+
+
+def test_a_removed_site_does_not_change_the_hoppings_between_the_others():
+    """A site with a very large onsite energy is a vacancy. With all the
+    bands the Wannier Hamiltonian is the original one, also when the hoppings
+    are much smaller than the energy of the vacancy and than one."""
+    g = geometry.honeycomb_lattice().get_supercell(2)
+    s = 3e-7 # unit of energy of the hoppings
+    h = s * g.get_hamiltonian(has_spin=False, tij=[1.0, 0.3])
+    h.add_onsite([0., 0., 0., 1., 0., 0., 0., 0.])
+    hw = h.get_wannier_hamiltonian(bands=[0, 7], nk=4)
+    for k in ([0.25, 0.5, 0.], [0.13, 0.27, 0.]):
+        e, ew = (np.linalg.eigvalsh(x.get_hk_gen()(k))[:7] / s for x in (h, hw))
+        assert np.max(np.abs(e - ew)) < 1e-5

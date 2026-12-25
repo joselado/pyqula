@@ -50,7 +50,8 @@ def device_dos(HT,energy=0.0,mode="central",
    the LDOS of the junction. It returned -Im Tr G, pi times the DOS, and
    so did get_dos, the coupled DOS and the kdos of a junction
    (bug_audit_12.md #15). In a 2D junction it is the average over nk
-   momenta along the interface
+   momenta along the interface. ic is the central cell, a list of them for
+   their sum, or None for the sum of all of them
    """
    if HT.dimensionality==2:
        # periodic mesh, k=0 and k=1 are the same point
@@ -60,6 +61,10 @@ def device_dos(HT,energy=0.0,mode="central",
    operator = device_operator(HT,operator,"the device DOS")
    g = fullgreen.get_full_green(HT,energy,mode=mode,ic=ic,**kwargs)
    if ic is None or is_iterable(ic): # all the cells
+       if len(g)==0:
+           raise ValueError("the DOS of every central cell, ic=None, needs a "
+                "junction with a central region, and this one was built "
+                "without it")
        g0 = 0. # initialize
        for i in range(len(g)): # loop
          gi = g[i]

@@ -48,3 +48,21 @@ def test_real_space_ldos_on_a_site_is_the_site_ldos_of_the_crystal():
     ds = np.array([f(r)[1][0] for r in g.r])
     assert np.max(np.abs(ds - ref)) < 1e-8
     assert np.ptp(ref) > 1e-2  # the sites are told apart
+
+
+def test_real_space_ldos_has_the_period_of_the_crystal():
+    """The continuum-space LDOS is the same at a point, at its images in
+    other unit cells and in a supercell, also when the point is closer to a site
+    of a neighboring cell than to the ones of its own"""
+    h = geometry.bichain().get_hamiltonian(has_spin=False)
+    h.add_onsite([1., -1.])
+    hs = h.get_supercell(5)
+    kw = dict(es=np.array([-1.2, 1.2]), delta=0.05)
+    f = ldos.ldosr_generator(h, nk=10, **kw)
+    fs = ldos.ldosr_generator(hs, nk=2, **kw)
+    (g, shift) = (h.geometry, hs.geometry.r[0]-h.geometry.r[0])
+    for x in (-0.5, 0.1, 0.5, 0.9): # the sites are at -0.5 and 0.5
+        r = np.array([x, 0.2, 0.])
+        ds = np.array([f(r)[1], f(r+g.a1)[1], f(r-3*g.a1)[1], fs(r+shift)[1]])
+        assert np.max(np.abs(ds-ds[0])) < 1e-8
+    assert abs(f(g.r[0])[1][0]-f(g.r[1])[1][0]) > 0.1 # inequivalent sites

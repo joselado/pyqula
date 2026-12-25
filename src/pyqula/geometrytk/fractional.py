@@ -1,5 +1,6 @@
 import numpy as np
 import scipy.linalg as lg
+from ..sculpt import drop_fractional
 
 def transverse_vector(a1):
     """The unit vector normal to the lattice vector a1 of a 1d geometry
@@ -19,6 +20,12 @@ def transverse_vectors(a1):
     return n,m/np.sqrt(m.dot(m))
 
 
+def in_xy_plane(g):
+    """Whether a1 and a2 lie in the xy plane, as the fractional coordinates
+    of a 2d geometry need"""
+    return np.abs(g.a1[2])<=1e-6 and np.abs(g.a2[2])<=1e-6
+
+
 def get_fractional_function(g,center=False):
     """Get fractional coordinates"""
   #  if g.dimensionality<2: raise # stop 
@@ -29,7 +36,7 @@ def get_fractional_function(g,center=False):
       R = np.array([g.a1,*transverse_vectors(g.a1)]).T
     elif dim==2: # two dimensional
       R = np.array([g.a1,g.a2,[0.,0.,1.]]).T # transformation matrix
-      if np.abs(g.a1[2])>1e-6 or np.abs(g.a2[2])>1e-6:
+      if not in_xy_plane(g):
           raise ValueError("fractional coordinates in 2d assume both lattice "
                   "vectors lie in the xy plane, and they do not")
     elif dim==3:
@@ -52,8 +59,9 @@ def get_fractional(g,center=False):
     dim = g.dimensionality # dimensionality
     if dim==0: return
     f = get_fractional_function(g,center=center)
-    store = [f(r) for r in g.r] # empty list
-    store = np.array(store) # convert to array
+    drop_fractional(g) # also the components of a higher dimension
+    store = [f(r) for r in g.r]
+    store = np.array(store).reshape(-1,3) # also without any site
     # if you remove the shift the Berry Green formalism does not work
     if dim>0: g.frac_x = store[:,0]
     if dim>1: g.frac_y = store[:,1]
@@ -62,6 +70,18 @@ def get_fractional(g,center=False):
     g.has_fractional = True # frac_r is there and follows the sites
 
 
+
+
+def update_fractional(g):
+    """Bring the fractional coordinates to the present sites and lattice
+    vectors, if the geometry has them. Geometry.xyz2r and Geometry.r2xyz
+    call it, so any move of the sites that keeps x,y,z and r in step takes
+    the fractional coordinates along. A geometry that cannot have them (0d,
+    or 2d with a lattice vector out of the xy plane) forgets them"""
+    if not getattr(g,"has_fractional",False): return
+    if g.dimensionality==0 or (g.dimensionality==2 and not in_xy_plane(g)):
+        drop_fractional(g)
+    else: get_fractional(g)
 
 
 def fractional2real(self,center=True):

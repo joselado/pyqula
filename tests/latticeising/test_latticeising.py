@@ -183,3 +183,14 @@ def test_a_coupling_given_once_per_bond_moves_with_its_energy():
         s = li.s.copy()
         s[i] = -s[i]
         assert abs(2.*li.s[i]*field - energy(s) + energy(li.s)) < 1e-10
+
+
+def test_anneal_keeps_the_lowest_energy_it_visits():
+    """A schedule that ends hot leaves its best state in the middle of a
+    temperature stage, and the energy of the configuration that is kept is
+    the lowest one of the whole trajectory"""
+    for seed in range(3):
+        li = _small_lattice_ising(seed=seed)
+        es, ms = li.anneal(temps=[8., 6.], ntries=200)
+        assert es[199] > np.min(es) and es[-1] > np.min(es) # both stages
+        assert np.isclose(li.get_energy(), np.min(es))

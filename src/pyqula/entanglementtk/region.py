@@ -5,9 +5,6 @@
 import numpy as np
 from .. import sculpt
 
-# two fractional coordinates closer than this are the same point
-frac_tol = 1e-6
-
 
 def orbitals_per_site(h):
     """Number of matrix rows belonging to one site of h.geometry (1 for a
@@ -22,25 +19,19 @@ def orbitals_per_site(h):
     return n//ns
 
 
-def fractional_coordinate(g,direction):
-    """Fractional coordinate of every site along a lattice vector, folded
-    into [0,1). pyqula's own convention puts them in [-1/2,1/2), so the
-    folding is what makes "the first half of the cells" mean the same
-    thing regardless of that choice. A coordinate that is zero up to a
-    negative rounding error folds to 1, the same point of the ring, so it
-    is returned as 0."""
-    if g.dimensionality<=direction: raise ValueError(
-        "Cannot use a fractional cut along direction %d for a "
-        "%d-dimensional geometry"%(direction,g.dimensionality))
-    g.get_fractional() # compute (or refresh) the fractional coordinates
-    frac = np.array(g.frac_r)[:,direction]%1.0
-    return np.where(frac>1.-frac_tol,0.,frac)
+def cell_index(g,nsuper,direction):
+    """The cell of the ring, 0 to nsuper-1 along direction, that every site
+    of its geometry g belongs to, from the record of the supercell that
+    correlation.cut_hamiltonian builds. The whole cell goes with it: the
+    position of a site would put the two ends of a cell in different ones"""
+    return np.array(g.supercell_replica)[:,direction]%nsuper
 
 
-def site_indices(h,region=None,direction=0):
+def site_indices(h,region=None,direction=0,nsuper=None):
     """Sites of h.geometry belonging to region A. See
     entanglement.entanglement_entropy for the accepted forms of
-    `region`."""
+    `region`. nsuper is the number of cells of the ring h, None for a finite
+    system"""
     g = h.geometry
     ns = len(g.r) # number of sites
     if region is None: # default region
@@ -55,8 +46,11 @@ def site_indices(h,region=None,direction=0):
         f = float(region)
         if not 0.<f<1.: raise ValueError(
             "A scalar region must be a fraction in (0,1), got %s"%region)
-        frac = fractional_coordinate(g,direction)
-        return np.where(frac<f-frac_tol)[0] # a site at f is outside
+        if nsuper is None: raise ValueError(
+            "A region given as a fraction of the cells needs a periodic "
+            "Hamiltonian, and this one is finite")
+        c = cell_index(g,nsuper,direction)
+        return np.where(c<f*nsuper-1e-6)[0] # the cells below f, whole
     region = np.array(region)
     if region.dtype==bool: # a mask over the sites
         if region.shape!=(ns,): raise ValueError(

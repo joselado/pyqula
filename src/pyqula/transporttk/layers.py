@@ -19,7 +19,8 @@ def lead_range(h):
 def lead_supercell(h,n):
     """h written in the layer of n cells along the transport direction"""
     if n==1: return h
-    hs = h.get_supercell([1]*(h.dimensionality-1)+[n])
+    from ..htk.supercell import uncut_supercell
+    hs = uncut_supercell(h,[1]*(h.dimensionality-1)+[n])
     return hs if h.is_sparse else hs.get_dense()
 
 

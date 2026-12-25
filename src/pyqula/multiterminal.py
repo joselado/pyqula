@@ -4,13 +4,30 @@ import numpy as np
 from . import neighbor
 from .algebra import dagger,inv
 
+def _to_next_cell(a1,lead,center):
+  """The step from a cell of a lead to the next one, away from the center:
+  a1 or -a1, the one whose displaced cell stays farther from the sites of
+  the center, by the smallest distance between two sites. When both are at
+  the same distance, a1 is taken as the step towards the center"""
+  (lead,center) = (np.array(lead),np.array(center))
+  def distance(step): # of the displaced cell to the center
+    dr = lead[:,None,:] + step - center[None,:,:]
+    return np.sqrt(np.min(np.sum(dr**2,axis=2)))
+  if distance(a1)>distance(-a1)+1e-6: return a1
+  else: return -a1
+
+
 class Device():
   """ Device with leads and scattering part"""
   def __init__(self):
     self.leads = [] # empty list of leads
   def biterminal(self,right_g=None,left_g=None,central_g=None,fun=None,
                     disorder=0.0):
-    """Create the matrices for a biterminal device, based on geometries"""
+    """Create the matrices for a biterminal device, based on geometries.
+
+    right_g and left_g are the cells of the leads that touch the central
+    region central_g. Each lead goes on along its lattice vector a1, away
+    from the central region whatever the sign of a1"""
     if fun is None: # no function provided
       def fun(r1,r2):
         dr = r1-r2
@@ -30,8 +47,8 @@ class Device():
     leadr.coupling = neighbor.parametric_hopping(Rr,Cr,fun) # coupling
     leadl.coupling = neighbor.parametric_hopping(Lr,Cr,fun) # coupling
     # now coupling within the lead
-    Rr_dis = [r-right_g.a1 for r in Rr] # displace
-    Lr_dis = [r-left_g.a1 for r in Lr] # displace
+    Rr_dis = [r+_to_next_cell(right_g.a1,Rr,Cr) for r in Rr] # displace
+    Lr_dis = [r+_to_next_cell(left_g.a1,Lr,Cr) for r in Lr] # displace
     leadr.inter = neighbor.parametric_hopping(Rr,Rr_dis,fun) # intra term
     leadl.inter = neighbor.parametric_hopping(Lr,Lr_dis,fun) # intra term
     # store positions

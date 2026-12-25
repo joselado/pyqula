@@ -2,6 +2,16 @@ import numpy as np
 
 
 
+def atoms_names(g):
+  """The names of the atoms of g, None if it has none"""
+  if len(g.atoms_names)==0 and not g.atoms_have_names: return None
+  if len(g.atoms_names)!=len(g.r):
+    raise ValueError("the geometry has "+str(len(g.atoms_names))+" names "
+            "of atoms and "+str(len(g.r))+" sites; set g.atoms_names with "
+            "one name per site, or to [] for no names")
+  return g.atoms_names
+
+
 def write_xyz(gin,output_file = "crystal.xyz",units=0.529,nsuper=1):
   """Writes the geometry associatted with a hamiltonian in a file"""
   g = gin.copy() # copy geometry
@@ -14,16 +24,9 @@ def write_xyz(gin,output_file = "crystal.xyz",units=0.529,nsuper=1):
   x = g.x*units  # x posiions
   y = g.y*units  # y posiions
   z = g.z*units  # z posiions
+  names = atoms_names(g)
+  if names is None: names = ["C" for ix in x] # create names
   fg = open(output_file,"w")
-  # get hte names of the atoms
-  if g.atoms_have_names:
-    names = g.atoms_names
-  else:
-    names = ["C" for ix in x ] # create names
-  # check that there are as many names as positions
-  if len(names)!=len(x):
-    raise ValueError("there are as many atom names as positions expected, and "
-            "there are not")
   fg.write(str(len(x))+"\nGenerated with Python\n") # number of atoms
   for (n,ix,iy,iz) in zip(names,x,y,z):
     fg.write(n+"   "+str(ix)+ "     "+str(iy)+"   "+str(iz)+"  \n")
@@ -95,6 +98,7 @@ def write_vasp(g0,s=1.42,namefile="vasp.vasp"):
     else:
       raise NotImplementedError("the VASP writer is only implemented for 2d "
               "and 3d geometries")
+    names = atoms_names(g) # None without names
     f = open(namefile,"w") # input file
     f.write("Structure\n 1.0\n")
     for i in range(3): f.write(str(s*g.a1[i])+"  ")
@@ -103,10 +107,7 @@ def write_vasp(g0,s=1.42,namefile="vasp.vasp"):
     f.write("\n")
     for i in range(3): f.write(str(s*g.a3[i])+"  ")
     # write the atoms
-    if len(g.r)==len(g.atoms_names):
-        atoms_have_names = True
-    else: atoms_have_names = False
-    if not atoms_have_names: # no name provided
+    if names is None: # no name provided
       f.write("\n C\n "+str(len(g.r))+"\n Direct\n")
       # write all the atoms in fractional coordinates
       for ir in g.frac_r:
@@ -114,7 +115,7 @@ def write_vasp(g0,s=1.42,namefile="vasp.vasp"):
           f.write("\n")
     else: # atoms have labels
         namedict = dict() # dictionary
-        for (key,n) in zip(g.atoms_names,range(len(g.r))):
+        for (key,n) in zip(names,range(len(g.r))):
             if not key in namedict:
                 namedict[key] = [n] # store
             else: namedict[key].append(n) # store

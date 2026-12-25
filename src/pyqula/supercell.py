@@ -3,6 +3,7 @@ import numpy as np
 import scipy.linalg as lg
 from . import algebra
 from . import sculpt
+from .sculpt import drop_fractional
 from numba import jit
 
 
@@ -123,6 +124,7 @@ def non_orthogonal_supercell(gin,m,ncheck=2,mode="fill"):
     go.supercell_matrix = np.array(m,dtype=int)
     go.supercell_replica = np.concatenate(replica_parts) if replica_parts else np.zeros((0,3),dtype=int)
     go.supercell_primal_index = np.concatenate(primal_parts) if primal_parts else np.array([],dtype=int)
+    sculpt.keep_atoms_names(g,go,go.supercell_primal_index)
     if len(rs)!=len(g.r)*c:
       raise ValueError("the supercell of matrix "
               +str(np.array(m).tolist())+" holds "+str(len(rs))+" atoms, "
@@ -156,6 +158,7 @@ def non_orthogonal_supercell(gin,m,ncheck=2,mode="fill"):
     # fill mode; recomputing it with get_sublattice would refuse a lattice
     # that is not bipartite (kagome) and lose a sublattice given by hand
     if go.has_sublattice: go.sublattice = replica_sublattice(g,go.r)
+  drop_fractional(go) # those of the unit cell
   go.r2xyz() # update coordinates
   go.center()
   go.get_fractional()
@@ -450,6 +453,7 @@ def supercell2d(g,n1=1,n2=1):
       rs = supercell2d_jit(g.r.real,n1,n2,g.a1.real,g.a2.real,rs.real) # get the replicas
   else: # jit (not as fast for some reason)
       rs = replicate3d(g.r,g.a1,g.a2,np.array([0.,0.,1.]),n1,n2,1)
+  drop_fractional(go) # those of the unit cell
   go.r = np.array(rs) # store
   go.r2xyz()
   go.a1 = go.a1*n1
@@ -458,10 +462,9 @@ def supercell2d(g,n1=1,n2=1):
   go.center()
   if g.has_sublattice: # supercell sublattice
     go.sublattice = np.concatenate([g.sublattice for i in range(n1*n2)])
-  if g.atoms_have_names: # supercell sublattice
-    go.atoms_names = g.atoms_names*n1*n2
   go.get_fractional() # get fractional coordinates
   record_diagonal_supercell(go,len(g.r),n1,n2,1) # unfolding bookkeeping
+  sculpt.keep_atoms_names(g,go,go.supercell_primal_index)
   return go
 
 
@@ -498,6 +501,7 @@ def supercell3d(g,n1=1,n2=1,n3=1):
           ro[ik] = a1*i + a2*j + a3*l + r[k] # store position
           ik += 1 # increase counter
   go = g.copy() # copy geometry
+  drop_fractional(go) # those of the unit cell
   go.r = ro # store positions
   go.r2xyz() # update xyz
   go.a1 = a1*n1
@@ -507,10 +511,9 @@ def supercell3d(g,n1=1,n2=1,n3=1):
   go.center()
   if g.has_sublattice: # supercell sublattice
     go.sublattice = np.concatenate([g.sublattice for i in range(n1*n2*n3)])
-  if g.atoms_have_names: # supercell sublattice
-    go.atoms_names = g.atoms_names*n1*n2*n3
   go.get_fractional() # get fractional coordinates
   record_diagonal_supercell(go,nc,n1,n2,n3) # unfolding bookkeeping
+  sculpt.keep_atoms_names(g,go,go.supercell_primal_index)
   return go
 
 

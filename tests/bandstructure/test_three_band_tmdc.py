@@ -95,6 +95,21 @@ def test_interlayer_hopping_at_gamma_and_K(stacking):
     assert abs((eG[1]-eG[0])-6.*tp)<1e-10
 
 
+def test_the_2H_trilayer_has_a_mirror_plane():
+    """In the 2H crystal the third layer is above the first one, and the
+    middle layer is a mirror plane. The three d orbitals are even under the
+    mirror, so the odd combination of the two outer layers does not couple
+    to the middle one, and every energy of the monolayer is also an energy
+    of the trilayer, at any k and for any interlayer hopping"""
+    h = specialhamiltonian.three_band_tmdc_multilayer(["MoS2"]*3,
+            (-0.3,0.1,0.02),interlayer="slater_koster",fermi=None)
+    h0 = specialhamiltonian.three_band_tmdc("MoS2",fermi=None)
+    for k in [[1./3.,1./3.],[0.2,0.1]]:
+        es = np.linalg.eigvalsh(_hk(h,k))
+        for e in np.linalg.eigvalsh(_hk(h0,k)):
+            assert np.min(np.abs(es-e))<1e-10
+
+
 def test_terms_on_a_bond_of_length_one_are_refused_in_angstrom():
     """The Rashba coupling and the pairings between first neighbors join the
     sites at distance 1. The first neighbors of MoS2 are at 3.19, so these

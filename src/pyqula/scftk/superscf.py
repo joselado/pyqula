@@ -934,8 +934,9 @@ def record_loop_state(h,tol):
       window= (ultracelltk.basis.FoldedBasis.has_cut). Without a cut the
       ultracell sums over every state of the supercell, as "ed" does.
     - h.matrix_error: the error of the mean field at the tolerance tol of
-      the loop, see loop_error. Read by
-      htk.symmetry.has_time_reversal_symmetry.
+      the loop, see loop_error. Read through htk.symmetry.energy_error by
+      the checks of time reversal and of the topological invariants; an
+      average over a point group does not use it.
 
     The consumers decide from these and not from the name of the loop
     alone (chitk.channelchi.require_grid_sum). The test of the pairing

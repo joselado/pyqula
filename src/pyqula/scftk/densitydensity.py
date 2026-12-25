@@ -925,6 +925,8 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
             scf1 = fscf(x) # compute function
             xn = fnew(scf1) # new vector
             diff = x - xn # difference vector
+            if norm(diff)<best["residual"]: # false for a nan
+                best["residual"],best["x"] = norm(diff),np.array(x)
             if verbose>0:
                 print("ERROR",norm(diff))
                 print()
@@ -932,6 +934,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
                 raise _ManualStop(scf1,norm(diff))
             return x - xn # return vector
         x0 = fnew(scf) # initial guess
+        best = dict(x=x0,residual=np.inf) # the iterate closest to a solution
         if mix is not None and solver not in ("broyden_mixing","linear"):
             # as densitydensity_jax warns for its own non-mixing solvers
             warnings.warn("mix=%r has no effect for solver=%r (only "
@@ -957,16 +960,18 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         # the loop was marked converged, so a BdG state stopped short of
         # its charge was told it had no gap
         # the scipy solvers stop at maxiter iterations of their own, and
-        # raise NoConvergence there; the last iterate is kept, and the
-        # residual check below then says the loop did not converge, as it
-        # does for the plain loop and broyden_mixing. Without maxiter they
-        # ran up to scipy's 100*(x.size+1) iterations whatever was asked
+        # raise NoConvergence there, and an iteration that diverges overflows
+        # inside their line search (OverflowError). The iterate with the
+        # smallest residual is kept in both cases, and the residual check
+        # below then says the loop did not converge, as it does for the plain
+        # loop and broyden_mixing. Without maxiter they ran up to scipy's
+        # 100*(x.size+1) iterations whatever was asked
         sp_kwargs = dict(f_tol=maxerror)
         if maxiter is not None: sp_kwargs["maxiter"] = maxiter
         from scipy.optimize import NoConvergence
         def run_scipy(solve,*args,**kwargs):
             try: return solve(*args,**kwargs,**sp_kwargs)
-            except NoConvergence as e: return e.args[0]
+            except (NoConvergence,OverflowError): return best["x"]
         try: # a STOP file ends the solver at the iterate it evaluates
             if solver=="krylov":
                 from scipy.optimize import newton_krylov
@@ -1489,8 +1494,13 @@ from ..meanfield import identify_symmetry_breaking
 
 class SCF():
     def identify_symmetry_breaking(self,**kwargs):
+        # the tolerance of the loop is an energy, and tol is in units of the
+        # largest hopping
+        from ..multicell import hopping_scale
+        scale = hopping_scale(self.hamiltonian) or 1.
+        kwargs.setdefault("tol",10*self.tol/scale)
         return identify_symmetry_breaking(self.hamiltonian,self.hamiltonian0,
-                tol=10*self.tol,**kwargs)
+                **kwargs)
     def order_parameter(self,name):
         from ..meanfield import order_parameter
         return order_parameter(self,name)

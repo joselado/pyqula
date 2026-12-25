@@ -31,3 +31,15 @@ def test_dos_is_the_periodic_k_average():
     ref = np.mean([ht.generate(k).get_coupled_central_dos(energy=0.3)
                        for k in ks])
     assert np.isclose(ds[0], ref, rtol=1e-10)
+
+
+def test_didv_of_many_energies_is_not_averaged():
+    """One value per energy, each of them the momentum average of the
+    junction at that energy"""
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    ht = heterostructures.build(h, h)
+    es = [0.5, 3.]
+    Gs = ht.didv(energies=es, nk=8)
+    ref = [ht.didv(energy=e, nk=8) for e in es]
+    assert np.max(np.abs(np.array(Gs) - ref)) < 1e-10
+    assert abs(ref[0] - ref[1]) > 0.1

@@ -7,6 +7,25 @@ def rkky(h,R=[0,0,0],ii=0,jj=0,**kwargs):
     return get(R,ii,jj) # evaluate once
 
 
+def _require_equal_spins(h):
+    """Raise NotImplementedError unless the two spins of a spinful host are
+    the same, up to 1e-10 of its largest matrix element, or up to 10 times
+    h.matrix_error in the host of a mean-field loop, whose nonmagnetic
+    state has a residual moment of the size of the error of the loop. It is
+    the limit of htk.symmetry.has_time_reversal_symmetry"""
+    if not h.has_spin or h.has_eh: return # remove_spin refuses Nambu
+    from .localspinchi import is_spin_degenerate
+    from ..htk.symmetry import _largest_element
+    noise = getattr(h,"matrix_error",None) or 0. # absent on older pickles
+    if is_spin_degenerate(h,tol=1e-10*_largest_element(h) + 10*noise): return
+    raise NotImplementedError("the linear-response RKKY coupling needs a "
+            "host that is the same for the two spins, and this one has an "
+            "exchange field, a magnetization or a spin-orbit coupling, "
+            "where the coupling depends on the direction of the two "
+            "moments; mode='pm' of h.get_rkky and rkky.rkky_map gives its "
+            "zz component")
+
+
 def rkky_generator(h,T=None,nk=100,delta=None):
     """Return a function get(R,ii,jj) that gives the RKKY coupling between
     site ii of the cell at R and site jj of the cell at the origin, for the
@@ -18,7 +37,9 @@ def rkky_generator(h,T=None,nk=100,delta=None):
       chi_ij(R) = (1/N_k^2) sum_{a,b} e^{i(k_a-k_b).R} psi_a(i) psi_a*(j)
                   psi_b(j) psi_b*(i) (f_a-f_b)/(e_a-e_b),
 
-    so that H = -J S_i.S_j and a positive J is ferromagnetic. The double sum
+    so that H = -J S_i.S_j and a positive J is ferromagnetic. This holds for
+    a host that is the same for the two spins, and one with an exchange
+    field or a spin-orbit coupling is refused. The double sum
     is taken as a Matsubara sum, chi = T sum_n G_ij(R,iw_n) G_ji(-R,iw_n),
     which costs N_states per frequency instead of N_states^2, and gives a
     pair of degenerate states its exact weight f'(e). The sum runs up to
@@ -42,6 +63,7 @@ def rkky_generator(h,T=None,nk=100,delta=None):
     if not T>0.:
         raise ValueError("the RKKY coupling needs a temperature T>0, got "
                 +str(T))
+    _require_equal_spins(h) # one spin species is enough
     h = h.copy()
     h.remove_spin() # remove spin degree of freedom
     es,ws,ks = h.get_eigenvectors(kpoints=True,nk=nk) # get eigenvectors

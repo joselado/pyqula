@@ -10,10 +10,10 @@ from ..algebra import dagger
 from ..transporttk.smatrix import enlarge_hlist
 # sets numba.config.THREADING_LAYER = 'workqueue' (fork-safe) before any
 # parallel=True numba function in this module gets compiled/run -- must be
-# imported ahead of _assemble_chain_batch_jit/_rgf_chain_batch_jit/
-# _integrand_trace_sum_batch_jit below (see greentk/rg.py, same pattern).
+# imported ahead of _assemble_chain_batch_jit/_rgf_chain_batch_jit below
+# (see greentk/rg.py, same pattern).
 from .. import parallel
-from .floquet import floquet_hamiltonian
+from .floquet import anomalous_part, biased_bond, floquet_hamiltonian
 from .quadrature import adaptive_quad_batch
 
 # Floquet-Keldysh DC current between two (possibly superconducting) leads,
@@ -95,8 +95,7 @@ from .quadrature import adaptive_quad_batch
 # no lesser self-energy reaches it. On a state coupled to the leads it is
 # an empty bath of rate 1e-12, and it moves the current by about 1e-12
 # over the width the leads give the state. The current is read at
-# the biased bond (_weak_link_terms_jit), and the bath of block 0 is one of
-# the two terms that move the read of the left lead there.
+# the biased bond (the comment at the top of floquet.py).
 _CENTRAL_REGULATOR = 1e-12
 
 
@@ -216,6 +215,7 @@ def _prepare_system_localprobe(lp):
     from ..transporttk.localprobe import get_intra
     oi = algebra.todense(local_hamiltonian(lp.H, get_intra(lp.H), i=lp.i))
     h01 = algebra.todense(lp.lead.inter)*lp.T  # probe -> sample-site bond
+    # the pairing on this bond is the one of the probe, the source side
     hlist = [[algebra.todense(lp.lead.intra), h01],
              [dagger(h01), oi]]
     proje = algebra.todense(local_hamiltonian(
@@ -226,7 +226,7 @@ def _prepare_system_localprobe(lp):
     if proje.shape[0] != dim:
         raise ValueError("dimension mismatch between the probe lead and "
                           "the local sample site")
-    return hlist, proje, projh, dim
+    return hlist, proje, projh, dim, None
 
 
 def _dense_hlist(ht):
@@ -259,10 +259,56 @@ def _dense_hlist(ht):
     ]
 
 
+def _target_pairing(ht, hlist):
+    """The part of the biased bond that is pairing of the condensate of the
+    right side, None when there is none (see floquet.biased_bond).
+
+    A pairing on the bond belongs to a condensate, and it has the phase of
+    that condensate. The right side is the right lead, the left side is all
+    the rest, since the central region is at the potential of the left lead.
+    With a condensate on one side only, all the pairing of the bond is
+    its own. With one on each side, each lead puts there the pairing of its
+    coupling, the two-block bond being the average of the two of them. With
+    none, a coupling set by hand can still have pairing, and then its
+    potential is not defined."""
+    dense = lambda ms: [np.asarray(algebra.todense(m)) for m in ms
+                        if m is not None]
+    hoppings = lambda h: dense(h.get_multihopping().get_dict().values())
+    nb = len(hlist)
+    left = hoppings(ht.Hl) + dense([ht.left_intra])
+    right = hoppings(ht.Hr) + dense([ht.right_intra])
+    center = dense([hlist[i][j] for i in range(1, nb-1)
+                    for j in range(1, nb-1)])
+    cl, cr = dense([ht.left_coupling, ht.right_coupling])
+    # one floor for all the matrices, so that a coupling taken from a lead
+    # has pairing only if the lead has it
+    floor = 1e-10*max(np.max(np.abs(m)) for m in left+right+center+[cl, cr])
+    paired = lambda ms: any(np.max(np.abs(anomalous_part(m)))>floor
+                            for m in ms)
+    if not paired([cl, cr]): return None
+    on_left, on_right = paired(left+center), paired(right)
+    if not on_left and not on_right:
+        raise ValueError("the coupling of the junction has pairing, but no "
+            "lead and no central region has it, so the potential of its "
+            "condensate is not defined; give a lead or a central region "
+            "with pairing")
+    if nb>2 and not on_left and paired([cl]):
+        raise NotImplementedError("the coupling of the left lead has pairing "
+            "and only the right lead is superconducting; the phase of that "
+            "pairing is implemented only on the bond of the right lead")
+    if not on_right: return None
+    if not on_left: return anomalous_part(hlist[-1][-2])
+    scale = ht.scale_rc if nb>2 else ht.scale_rc*ht.scale_lc/2.
+    return anomalous_part(dagger(cr))*scale
+
+
 def _prepare_system(ht):
-    """Build the block chain (one extra unit cell of each lead, plus any
-    explicit central sites in between) and the electron/hole projectors for
-    the right lead, whose unit cell is the target of the AC-carrying bond.
+    """Build the tuple (hlist, proje, projh, dim, target_pairing): the block
+    chain (one extra unit cell of each lead, plus any
+    explicit central sites in between), the electron/hole projectors for
+    the right lead, whose unit cell is the target of the AC-carrying bond,
+    the size of the two lead cells, and the pairing of the right side on that
+    bond (_target_pairing).
 
     Two blocks (no explicit central region) is the common case and the one
     the fast RGF chain decomposition below applies to; three or more blocks
@@ -279,7 +325,7 @@ def _prepare_system(ht):
     if proje.shape[0] != dim:
         raise ValueError("dimension mismatch between the lead Hamiltonian "
                           "and the heterostructure's unit cell")
-    return hlist, proje, projh, dim
+    return hlist, proje, projh, dim, _target_pairing(ht, hlist)
 
 
 def _prefetch_selfenergies_batch(ht, es, lead, delta, cache, keys):
@@ -387,11 +433,11 @@ def _batch_lead_selfenergy(ht, es, lead, delta, cache, selfenergy_qtci=None):
 
 
 @jit(nopython=True, cache=True)
-def _assemble_chain_jit(es, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
+def _assemble_chain_jit(es, sigR0, sigR1, hii0, hii1, up, dnd, delta,
                          temperature, start_block):
     """Build one Floquet chain's per-site (Es, SigLess, taus) arrays --
-    the inputs _rgf_chain_jit needs -- plus its block-0-owned (sigL_less,
-    sigL_a) entries, directly from precomputed self-energy arrays. This
+    the inputs _rgf_chain_jit needs -- directly from precomputed self-energy
+    arrays. This
     replaces a Python-level loop over (block,sideband) sites that called
     dagger()/_fermi_scalar()/a dict-cache lookup once per site: profiling
     a dc_current call on a deep-subgap junction (large nmax) found that
@@ -410,9 +456,9 @@ def _assemble_chain_jit(es, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
     the module docstring's chain decomposition), just with which block
     owns each site swapped between them, so both chains index into the
     same two precomputed arrays rather than needing their own. `hii0`/
-    `hii1` are the two blocks' onsite Hamiltonians, `ve`/`vhd` the AC bond
-    hopping from a block-0 site to the next (electron-projected) and from
-    a block-1 site to the next (hole-projected, dagger'd). `start_block`
+    `hii1` are the two blocks' onsite Hamiltonians, `up`/`dnd` the AC bond
+    hopping from a block-0 site to the next and from a block-1 site to the
+    next, the up and the dagger of the dn of floquet.biased_bond. `start_block`
     (0 or 1) is which block owns site k=0; block ownership then alternates
     with k, matching the n=-nmax+k, b=(start_block if k even else
     1-start_block) convention the removed _chain_sites helper used to
@@ -423,8 +469,6 @@ def _assemble_chain_jit(es, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
     Es = np.empty((ns, dim, dim), dtype=np.complex128)
     SigLess = np.empty((ns, dim, dim), dtype=np.complex128)
     taus = np.empty((ns-1, dim, dim), dtype=np.complex128)
-    sigL_less = np.empty((ns, dim, dim), dtype=np.complex128)
-    sigL_a = np.empty((ns, dim, dim), dtype=np.complex128)
     for k in range(ns):
         e = es[k]
         is_block0 = (k % 2 == 0) if start_block == 0 else (k % 2 == 1)
@@ -446,21 +490,19 @@ def _assemble_chain_jit(es, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
         # the i*delta of Es is a bath at the occupation of the site, so
         # it has the lesser part 2i*delta*f too (see _sink_lesser)
         SigLess[k] = sl + (2j*delta*f)*iden
-        if is_block0:
-            sigL_less[k] = sl
-            sigL_a[k] = sig_r_dag
         if k < ns-1:
-            taus[k] = ve if is_block0 else vhd
-    return Es, SigLess, taus, sigL_less, sigL_a
+            taus[k] = up if is_block0 else dnd
+    return Es, SigLess, taus
 
 
 @jit(nopython=True, cache=True)
 def _rgf_chain_jit(Es, taus, SigLess):
     """Diagonal blocks of the retarded and lesser Green's functions of a
-    1D block-tridiagonal chain, exact, via the standard O(N) two-sweep
-    recursive Green's function algorithm (N = Es.shape[0]) instead of one
-    O(N^3) dense inversion (see e.g. Datta, "Electronic Transport in
-    Mesoscopic Systems"; Lake & Datta, PRB 45, 6670 (1992) for the Keldysh
+    1D block-tridiagonal chain, and the flow along it, exact,
+    via the standard O(N) two-sweep recursive Green's function
+    algorithm (N = Es.shape[0]) instead of one O(N^3) dense inversion
+    (see e.g. Datta, "Electronic Transport in Mesoscopic Systems";
+    Lake & Datta, PRB 45, 6670 (1992) for the Keldysh
     extension). `taus[i]` is the hopping from site i to site i+1 (matrix
     convention H_{i+1,i} = -taus[i]), `Es[i]` is (energy+i*delta)*I - h_i -
     Sigma^r_i (the site's own onsite term already dressed by its local
@@ -478,7 +520,12 @@ def _rgf_chain_jit(Es, taus, SigLess):
     functions (site i dressed only by the embedding from sites 0..i-1), a
     backward sweep builds the mirror "right-connected" ones, and the two
     are combined at each site to get the true, fully-embedded diagonal
-    block. Validated against dense np.linalg.inv to machine precision, on
+    block. The flow is the sum over the bonds of Re Tr{t^+ G^<_{i+1,i}},
+    read at the site i+1 as Re Tr{G^r s^< + G^< s^a} with s the self-energy
+    of the sites on its left. Every bond of a Floquet chain raises the
+    sideband by one, so this is the current through the biased bond (the
+    comment at the top of floquet.py), in both directions of the hopping.
+    Validated against dense np.linalg.inv to machine precision, on
     both generic random (non-Hermitian) test chains and the actual Floquet
     chains built by _floquet_green_functions below. This recursion is
     numba-compiled: like the selfenergy computation, this call site makes
@@ -513,14 +560,17 @@ def _rgf_chain_jit(Es, taus, SigLess):
         gRless[i] = gR[i]@(SigLess[i]+sigr_less)@gRd
     G = np.empty((N, dim, dim), dtype=np.complex128)
     Gless = np.empty((N, dim, dim), dtype=np.complex128)
+    flow = 0.
     for i in range(N):
         Eeff = Es[i].copy()
         SLtot = SigLess[i].copy()
         if i > 0:
             t = taus[i-1]
             td = np.conjugate(t).T
-            Eeff = Eeff - t@gL[i-1]@td
-            SLtot = SLtot + t@gLessL[i-1]@td
+            sigl_r = t@gL[i-1]@td
+            sigl_less = t@gLessL[i-1]@td
+            Eeff = Eeff - sigl_r
+            SLtot = SLtot + sigl_less
         if i < N-1:
             t = taus[i]
             td = np.conjugate(t).T
@@ -529,7 +579,10 @@ def _rgf_chain_jit(Es, taus, SigLess):
         G[i] = np.linalg.inv(Eeff)
         Gd = np.conjugate(G[i]).T
         Gless[i] = G[i]@SLtot@Gd
-    return G, Gless
+        if i > 0:
+            flow += (np.sum(G[i]*sigl_less.T)
+                     + np.sum(Gless[i]*np.conjugate(sigl_r))).real
+    return G, Gless, flow
 
 
 def _prepare_chain_consts(system):
@@ -538,7 +591,7 @@ def _prepare_chain_consts(system):
     `_dense_floquet_integrand`, which is used instead there.
 
     Otherwise, the per-`system` (not per-quasienergy/nmax) pieces of a Floquet
-    chain -- the AC-bond hoppings `ve`/`vhd` and the two blocks' onsite
+    chain -- the AC-bond hoppings `up`/`dnd` and the two blocks' onsite
     Hamiltonians `hii0`/`hii1` -- factored out of `_floquet_green_
     functions` so they can be computed ONCE per `dc_current` call (like
     `system` itself) instead of rebuilt (a `todense`/projector matmul
@@ -547,28 +600,29 @@ def _prepare_chain_consts(system):
     real, avoidable share of `_floquet_green_functions`'s own per-call
     overhead once the self-energy and chain-assembly costs it originally
     targeted were already batched away."""
-    hlist, proje, projh, dim = system
+    hlist, proje, projh, dim, target_pairing = system
     if len(hlist) != 2:
         return None
-    v0 = algebra.todense(hlist[1][0])  # hopping <lead1 unit cell|H|lead0 unit cell>
-    ve = (proje@v0).astype(np.complex128)  # electron-projected AC bond, sideband n -> n+1
-    vh = projh@v0  # hole-projected AC bond, couples sideband n -> n-1
-    vhd = dagger(vh).astype(np.complex128)
+    # the AC bond, <lead1 unit cell|H|lead0 unit cell>
+    up, dn = biased_bond(hlist[1][0], proje, projh, target_pairing)
+    up = up.astype(np.complex128)  # sideband n -> n+1
+    dnd = dagger(dn).astype(np.complex128)  # dagger of sideband n -> n-1
     hii0 = algebra.todense(hlist[0][0]).astype(np.complex128)
     hii1 = algebra.todense(hlist[1][1]).astype(np.complex128)
-    return ve, vhd, hii0, hii1, dim
+    return up, dnd, hii0, hii1, dim
 
 
 def _floquet_green_functions(ht, voltage, quasienergy, nmax, delta,
                               temperature, cache, system,
                               selfenergy_qtci=None, chain_consts=None):
     """Retarded and lesser Green's function diagonal blocks at every
-    block-0 (left-lead-type) sideband, together with the left lead's
-    lesser/advanced self-energies (needed by the current trace). Builds
+    block-0 (left-lead-type) sideband, together with the flow up the
+    sidebands summed over the two chains, the current through the biased
+    bond (see _rgf_chain_jit). Builds
     the two decoupled Floquet chains directly instead of assembling the
     dense (2*ns*dim)^2 Hamiltonian, and solves each with the O(ns)
     recursive sweep (_rgf_chain_jit) -- exact, not an approximation (see
-    module docstring). `system` is the (hlist, proje, projh, dim) tuple
+    module docstring). `system` is the tuple
     from `_prepare_system(ht)`, precomputed once per `dc_current` call by
     the caller: it only depends on `ht` (never on quasienergy, voltage,
     nmax or delta), but this function is called once per quadrature point
@@ -606,7 +660,7 @@ def _floquet_green_functions(ht, voltage, quasienergy, nmax, delta,
             "the Floquet chain decomposition only describes a two-block "
             "junction; a junction with an explicit central region is solved "
             "by _dense_floquet_integrand instead")
-    ve, vhd, hii0, hii1, dim = chain_consts
+    up, dnd, hii0, hii1, dim = chain_consts
     ns = 2*nmax+1
 
     # Indexed by isb=n+nmax (0..ns-1), not a dict keyed by n: the sideband
@@ -619,24 +673,22 @@ def _floquet_green_functions(ht, voltage, quasienergy, nmax, delta,
 
     Gr00 = np.empty((ns, dim, dim), dtype=np.complex128)
     Gless00 = np.empty((ns, dim, dim), dtype=np.complex128)
-    sigL_less = np.empty((ns, dim, dim), dtype=np.complex128)
-    sigL_a = np.empty((ns, dim, dim), dtype=np.complex128)
+    flow = 0.
     for start_block in (0, 1):  # chainA (0) and chainB (1), see module docstring
-        Es, SigLess, taus, sl_less, sl_a = _assemble_chain_jit(
-            es, sigR0, sigR1, hii0, hii1, ve, vhd, delta, temperature,
+        Es, SigLess, taus = _assemble_chain_jit(
+            es, sigR0, sigR1, hii0, hii1, up, dnd, delta, temperature,
             start_block)
-        G, Gless = _rgf_chain_jit(Es, taus, SigLess)
+        G, Gless, f = _rgf_chain_jit(Es, taus, SigLess)
+        flow += f
         # This chain owns block 0 at every other site, starting at
         # k=start_block (see _assemble_chain_jit's docstring); those are
-        # exactly the entries Gr00/Gless00/sigL_less/sigL_a need, indexed
+        # exactly the entries Gr00/Gless00 need, indexed
         # by isb=k directly since both chains share the same n=-nmax+k
         # sideband-energy assignment (only which block owns each k
         # differs between them).
         Gr00[start_block::2] = G[start_block::2]
         Gless00[start_block::2] = Gless[start_block::2]
-        sigL_less[start_block::2] = sl_less[start_block::2]
-        sigL_a[start_block::2] = sl_a[start_block::2]
-    return Gr00, Gless00, sigL_less, sigL_a, dim, ns
+    return Gr00, Gless00, flow
 
 
 def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
@@ -652,9 +704,11 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
     full dense Floquet Hamiltonian (`floquet.floquet_hamiltonian`, the
     repo's reference construction, tested in
     tests/keldysh/test_floquet_hamiltonian_assembly.py) and inverts it whole
-    -- O((nb*ns*dim)^3) per quasienergy instead of the chain path's O(ns),
+    -- O((ns*(the sum of the sizes of the blocks))^3) per quasienergy
+    instead of the chain path's O(ns),
     which is why the chain path is kept for the (much more common) two-block
-    case rather than routing everything through here.
+    case rather than routing everything through here. The central blocks can
+    have any size, as the island of transporttk.central.
 
     The AC-carrying bond is `(nb-2,nb-1)`, the one adjacent to the RIGHT
     lead. That is a physical statement, not a free gauge choice: it puts the
@@ -669,11 +723,13 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
     Returns one integrand value per entry of `quasienergies`; self-energies
     for every (node, sideband) are still obtained through `_batch_selfenergy`
     in one call per lead, exactly as the chain path does."""
-    hlist, proje, projh, dim = system
+    hlist, proje, projh, dim, target_pairing = system
     nb = len(hlist)
     ns = 2*nmax+1
-    ntot = nb*ns*dim
-    H = floquet_hamiltonian(hlist, (nb-2, nb-1), voltage, nmax, proje, projh)
+    H = floquet_hamiltonian(hlist, (nb-2, nb-1), voltage, nmax, proje, projh,
+                            target_pairing)
+    ntot = H.shape[0]
+    dimc = algebra.todense(hlist[nb-2][nb-2]).shape[0] # block of the left side
     quasienergies = np.asarray(quasienergies)
     nq = quasienergies.shape[0]
     offsets = (np.arange(ns)-nmax)*voltage
@@ -688,14 +744,18 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
     # block nb-1 (right lead cell) the last, one dim-sized diagonal block
     # per sideband, where the self-energies of the leads sit. The current
     # is read at the biased bond, between the rows sL of block nb-2 and sR
-    # of block nb-1, see _weak_link_terms_jit.
+    # of block nb-1.
     off0 = np.arange(ns)*dim
-    offR = ((nb-1)*ns + np.arange(ns))*dim
-    sL = slice((nb-2)*ns*dim, (nb-1)*ns*dim)
-    sR = slice((nb-1)*ns*dim, nb*ns*dim)
-    tauzs = np.kron(np.eye(ns), tauz)
+    offR = ntot-ns*dim + np.arange(ns)*dim
+    sL = slice(ntot-ns*(dim+dimc), ntot-ns*dim)
+    sR = slice(ntot-ns*dim, ntot)
+    # dH/dphi on that bond, the charge that leaves the left side: +1 where
+    # the sideband goes up from left to right, -1 where it goes down (the
+    # comment at the top of floquet.py)
+    nL, nR = np.repeat(np.arange(ns), dimc), np.repeat(np.arange(ns), dim)
+    JLR = _charge_unit(tauz)*H[sL, sR]*np.sign(nR[None, :]-nL[:, None])
     # the rows of the central blocks, between the two lead cells
-    central = np.arange(ns*dim, (nb-1)*ns*dim)
+    central = np.arange(ns*dim, ntot-ns*dim)
     out = np.empty(nq, dtype=np.float64)
     for iq in range(nq):
         # the central blocks carry no broadening, only a regulator with no
@@ -721,24 +781,32 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
             SigLess[b:b+dim, b:b+dim] += sr_less
         Gr = np.linalg.inv(A)
         Gless = Gr@SigLess@dagger(Gr)
-        # the charge leaving the left side through the biased bond, Re
-        # Tr{tauz H_LR G^<_RL}, which is half of Tr{tauz (H_LR G^<_RL -
-        # G^<_LR H_RL)} since G^< is anti-Hermitian
-        out[iq] = np.trace(tauzs@(H[sL, sR]@Gless[sR, sL])).real
+        # Re Tr{J_LR G^<_RL}, which is half of Tr{J_LR G^<_RL - G^<_LR J_RL}
+        # since G^< is anti-Hermitian
+        out[iq] = np.trace(JLR@Gless[sR, sL]).real
     return out
+
+
+def _charge_unit(tauz):
+    """The charge of one electron in `tauz`, the operator of
+    _charge_operator: 1, or 1/2 for the two copies of a spinless junction.
+    The sign of the charge that crosses the biased bond is not in tauz, it
+    is the direction in which the sideband changes, see floquet.py"""
+    return float(np.max(np.abs(tauz)))
 
 
 def current_integrand(ht, voltage, quasienergy, nmax, tauz,
                        delta=1e-6, temperature=0., cache=None, system=None,
                        selfenergy_qtci=None, chain_consts=None):
     """Integrand of the DC current at a fixed quasienergy: the charge
-    leaving the left side through the biased bond, Re Tr{tauz H_LR
-    G^<_RL} summed over the sidebands. For the chain it is the paper's Re
-    Tr{[G^r Sigma_L^< + G^< Sigma_L^a] tauz}, read at the left lead, plus
-    the bath and the pairing terms of block 0 (_weak_link_terms_jit),
-    which move it to the bond; with a superconducting left lead the read
-    at the lead alone misses what the pairing of block 0 takes. `tauz` is the electron/hole
-    grading operator matching the left lead's unit-cell dimension.
+    leaving the left side, its cells and its condensate, through the biased
+    bond, Re Tr{J_LR G^<_RL} summed over the sidebands, with J the
+    derivative of the bond with respect to the phase that the voltage gives
+    it (the comment at the top of floquet.py). With no pairing on the bond
+    it is the paper's Re Tr{[G^r Sigma_L^< + G^< Sigma_L^a]
+    tauz} at the left lead, plus the bath of block 0 and the charge that the
+    pairing of block 0 takes. `tauz` is the
+    charge operator of a lead cell, see _charge_operator.
     `system` is the precomputed `_prepare_system(ht)` tuple, see
     `_floquet_green_functions`; computed on demand if not given (e.g. for
     standalone callers/tests) so this stays a valid entry point on its
@@ -749,94 +817,18 @@ def current_integrand(ht, voltage, quasienergy, nmax, tauz,
         cache = {}
     if system is None:
         system = _prepare_system(ht)
-    # _integrand_trace_sum_jit (numba) requires matching operand dtypes for
-    # @; dc_current's internal call site already passes a complex128 tauz
-    # (cast once there, not on every quasienergy evaluation), so this only
-    # copies for a standalone caller passing a real-valued tauz.
-    if tauz.dtype != np.complex128:
-        tauz = tauz.astype(np.complex128)
     if len(system[0]) != 2:  # explicit central region, see that function
         return float(_dense_floquet_integrand(
             ht, voltage, np.array([quasienergy]), nmax, tauz, delta,
             temperature, cache, system, selfenergy_qtci=selfenergy_qtci)[0])
-    if chain_consts is None:
-        chain_consts = _prepare_chain_consts(system)
-    Gr00, Gless00, sigL_less, sigL_a, dim, ns = _floquet_green_functions(
+    flow = _floquet_green_functions(
         ht, voltage, quasienergy, nmax, delta, temperature, cache, system,
-        selfenergy_qtci=selfenergy_qtci, chain_consts=chain_consts)
-    es = quasienergy + (np.arange(ns)-nmax)*voltage
-    lead = _integrand_trace_sum_jit(Gr00, sigL_less, Gless00, sigL_a, tauz).real
-    # from the left lead to the biased bond, see _weak_link_terms_jit
-    return lead + _weak_link_terms_jit(Gr00[None], Gless00[None],
-            es[None, :], chain_consts[2], tauz, float(delta),
-            float(temperature))[0]
-
-
-@jit(nopython=True, cache=True)
-def _integrand_trace_sum_jit(Gr00, sigL_less, Gless00, sigL_a, tauz):
-    """sum_isb Tr{[Gr00[isb]@sigL_less[isb] + Gless00[isb]@sigL_a[isb]]@tauz},
-    the paper's Re Tr{[G^r Sigma_L^< + G^< Sigma_L^a] tauz} summed over
-    every sideband -- compiled since the per-sideband matmul+trace was, at
-    Python/numpy dispatch level, a meaningful fraction of the per-
-    quasienergy-point cost (np.trace alone has real generic-dispatch
-    overhead for a 4x4 array; ns can be up to ~2*nmax_max+1 sidebands,
-    called once per quadrature point)."""
-    total = 0j
-    ns = Gr00.shape[0]
-    for isb in range(ns):
-        M = Gr00[isb]@sigL_less[isb] + Gless00[isb]@sigL_a[isb]
-        MT = M@tauz
-        tr = 0j
-        for d in range(MT.shape[0]):
-            tr += MT[d, d]
-        total += tr
-    return total
+        selfenergy_qtci=selfenergy_qtci, chain_consts=chain_consts)[2]
+    return _charge_unit(tauz)*flow
 
 
 @jit(nopython=True, parallel=True, cache=True)
-def _weak_link_terms_jit(Gr00, Gless00, es2d, hii0, tauz, delta, temperature):
-    """(nq,) the terms that turn the integrand read at the left lead,
-    _integrand_trace_sum_jit, into the charge leaving the left side through
-    the biased bond, for the chain of a two-block junction. Gr00 and
-    Gless00 are (nq,ns,dim,dim), the block-0 diagonals at every sideband,
-    es2d (nq,ns) their energies, hii0 the onsite matrix of block 0. Per
-    sideband, with f the Fermi function of the chain kernels,
-      Re Tr{[2i delta f(e) G^r_00 + i delta G^<_00] tauz}
-    is the bath of block 0 (_sink_lesser), and
-      -(1/2) Tr{tauz [h_00, G^<_00]}
-    the charge the pairing of block 0 takes, zero for a normal block. The
-    sum is exact: the current at the bond equals the lead read plus these
-    two terms, measured to 3e-15 on N-S, S-N and S-S junctions."""
-    nq = Gr00.shape[0]
-    ns = Gr00.shape[1]
-    dim = Gr00.shape[2]
-    out = np.zeros(nq)
-    for iq in prange(nq):
-        acc = 0.
-        for isb in range(ns):
-            e = es2d[iq, isb]
-            if temperature == 0.:
-                if e < 0.: f = 1.0
-                elif e > 0.: f = 0.0
-                else: f = 0.5
-            else:
-                f = 1.0/(1.0+np.exp(e/temperature))
-            G = Gr00[iq, isb]
-            L = Gless00[iq, isb]
-            MT = ((2j*delta*f)*G + (1j*delta)*L)@tauz
-            CT = tauz@(hii0@L - L@hii0)
-            t1 = 0j
-            t2 = 0j
-            for d in range(dim):
-                t1 += MT[d, d]
-                t2 += CT[d, d]
-            acc += t1.real - 0.5*t2.real
-        out[iq] = acc
-    return out
-
-
-@jit(nopython=True, parallel=True, cache=True)
-def _assemble_chain_batch_jit(es2d, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
+def _assemble_chain_batch_jit(es2d, sigR0, sigR1, hii0, hii1, up, dnd, delta,
                                temperature, start_block):
     """Batched version of _assemble_chain_jit: same per-site assembly, but
     over a whole quadrature's worth of quasienergy NODES at once (a leading
@@ -848,7 +840,7 @@ def _assemble_chain_batch_jit(es2d, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
     node `iq`'s k-th sideband quasienergy (`quasienergies[iq]+(k-nmax)*
     voltage`); `sigR0`/`sigR1` are (nq,ns,dim,dim), one self-energy per
     node per sideband -- batched once, up front, for the whole node set by
-    the caller (`_floquet_green_functions_batch`), not recomputed here.
+    the caller (`_floquet_flow_batch`), not recomputed here.
     Only exists for `quadrature="fixed"` (see dc_current), whose node set
     is known before any integrand evaluation; `quadrature="adaptive"`'s
     node set is discovered one callback at a time by scipy.integrate.quad
@@ -860,8 +852,6 @@ def _assemble_chain_batch_jit(es2d, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
     Es = np.empty((nq, ns, dim, dim), dtype=np.complex128)
     SigLess = np.empty((nq, ns, dim, dim), dtype=np.complex128)
     taus = np.empty((nq, ns-1, dim, dim), dtype=np.complex128)
-    sigL_less = np.empty((nq, ns, dim, dim), dtype=np.complex128)
-    sigL_a = np.empty((nq, ns, dim, dim), dtype=np.complex128)
     for iq in prange(nq):  # quadrature nodes are independent -> parallel
         for k in range(ns):
             e = es2d[iq, k]
@@ -883,12 +873,9 @@ def _assemble_chain_batch_jit(es2d, sigR0, sigR1, hii0, hii1, ve, vhd, delta,
             sl = -f*(sig_r - sig_r_dag)
             # the lesser part of the i*delta of Es, see _sink_lesser
             SigLess[iq, k] = sl + (2j*delta*f)*iden
-            if is_block0:
-                sigL_less[iq, k] = sl
-                sigL_a[iq, k] = sig_r_dag
             if k < ns-1:
-                taus[iq, k] = ve if is_block0 else vhd
-    return Es, SigLess, taus, sigL_less, sigL_a
+                taus[iq, k] = up if is_block0 else dnd
+    return Es, SigLess, taus
 
 
 @jit(nopython=True, parallel=True, cache=True)
@@ -902,12 +889,12 @@ def _rgf_chain_batch_jit(Es, taus, SigLess):
     them), so this changes nothing about the math, only how many separate
     numba dispatches/Python-callback round trips it costs to get all of
     them. `Es`/`taus`/`SigLess` carry a leading `nq` axis (node index),
-    all else as in _rgf_chain_jit."""
+    all else as in _rgf_chain_jit. Returns the flow of every node, (nq,),
+    and not the Green's functions, which nothing reads."""
     nq = Es.shape[0]
     N = Es.shape[1]
     dim = Es.shape[2]
-    G = np.empty((nq, N, dim, dim), dtype=np.complex128)
-    Gless = np.empty((nq, N, dim, dim), dtype=np.complex128)
+    flows = np.empty(nq)
     for iq in prange(nq):  # quadrature nodes are independent -> parallel
         gL = np.empty((N, dim, dim), dtype=np.complex128)
         gLessL = np.empty((N, dim, dim), dtype=np.complex128)
@@ -933,30 +920,33 @@ def _rgf_chain_batch_jit(Es, taus, SigLess):
             gR[i] = np.linalg.inv(Es[iq, i]-sigr_r)
             gRd = np.conjugate(gR[i]).T
             gRless[i] = gR[i]@(SigLess[iq, i]+sigr_less)@gRd
-        for i in range(N):
-            Eeff = Es[iq, i].copy()
-            SLtot = SigLess[iq, i].copy()
-            if i > 0:
-                t = taus[iq, i-1]
-                td = np.conjugate(t).T
-                Eeff = Eeff - t@gL[i-1]@td
-                SLtot = SLtot + t@gLessL[i-1]@td
+        flow = 0.
+        for i in range(1, N): # the site 0 has no bond on its left
+            t = taus[iq, i-1]
+            td = np.conjugate(t).T
+            sigl_r = t@gL[i-1]@td
+            sigl_less = t@gLessL[i-1]@td
+            Eeff = Es[iq, i] - sigl_r
+            SLtot = SigLess[iq, i] + sigl_less
             if i < N-1:
                 t = taus[iq, i]
                 td = np.conjugate(t).T
                 Eeff = Eeff - td@gR[i+1]@t
                 SLtot = SLtot + td@gRless[i+1]@t
-            G[iq, i] = np.linalg.inv(Eeff)
-            Gd = np.conjugate(G[iq, i]).T
-            Gless[iq, i] = G[iq, i]@SLtot@Gd
-    return G, Gless
+            G = np.linalg.inv(Eeff)
+            Gless = G@SLtot@np.conjugate(G).T
+            flow += (np.sum(G*sigl_less.T)
+                     + np.sum(Gless*np.conjugate(sigl_r))).real
+        flows[iq] = flow
+    return flows
 
 
-def _floquet_green_functions_batch(ht, voltage, quasienergies, nmax, delta,
-                                    temperature, cache, system,
-                                    selfenergy_qtci=None, chain_consts=None):
-    """Batched version of _floquet_green_functions: solves EVERY quadrature
-    node's pair of Floquet chains in one shot, over the leading node axis,
+def _floquet_flow_batch(ht, voltage, quasienergies, nmax, delta,
+                        temperature, cache, system,
+                        selfenergy_qtci=None, chain_consts=None):
+    """The flow of _floquet_green_functions at many quasienergies: solves
+    EVERY quadrature node's pair of Floquet chains in one shot, over the
+    leading node axis,
     instead of once per node via a Python callback (`current_integrand`
     called once per `scipy.integrate.quad` evaluation). Only meaningful
     with a node set known in advance (`quadrature="fixed"`, see dc_current
@@ -968,8 +958,7 @@ def _floquet_green_functions_batch(ht, voltage, quasienergies, nmax, delta,
     dc_current call, including every nmax growth step) is populated/reused
     identically to the unbatched path; batching the chain solve does not
     change what gets cached or when. `quasienergies` is the fixed node
-    array (nq,); returns the same five-tuple as _floquet_green_functions,
-    each array carrying a new leading `nq` axis."""
+    array (nq,), and so is the returned flow."""
     if chain_consts is None:
         chain_consts = _prepare_chain_consts(system)
     if chain_consts is None:  # explicit central region, see the unbatched sibling
@@ -977,7 +966,7 @@ def _floquet_green_functions_batch(ht, voltage, quasienergies, nmax, delta,
             "the Floquet chain decomposition only describes a two-block "
             "junction; a junction with an explicit central region is solved "
             "by _dense_floquet_integrand instead")
-    ve, vhd, hii0, hii1, dim = chain_consts
+    up, dnd, hii0, hii1, dim = chain_consts
     ns = 2*nmax+1
     quasienergies = np.asarray(quasienergies)
     nq = quasienergies.shape[0]
@@ -992,53 +981,24 @@ def _floquet_green_functions_batch(ht, voltage, quasienergies, nmax, delta,
     sigR1 = _batch_selfenergy(ht, es_flat, 1, delta, cache,
                                selfenergy_qtci=selfenergy_qtci).reshape(nq, ns, dim, dim)
 
-    Gr00 = np.empty((nq, ns, dim, dim), dtype=np.complex128)
-    Gless00 = np.empty((nq, ns, dim, dim), dtype=np.complex128)
-    sigL_less = np.empty((nq, ns, dim, dim), dtype=np.complex128)
-    sigL_a = np.empty((nq, ns, dim, dim), dtype=np.complex128)
+    flow = np.zeros(nq)
     for start_block in (0, 1):  # chainA (0) and chainB (1), see module docstring
-        Es, SigLess, taus, sl_less, sl_a = _assemble_chain_batch_jit(
-            es2d, sigR0, sigR1, hii0, hii1, ve, vhd, delta, temperature,
+        Es, SigLess, taus = _assemble_chain_batch_jit(
+            es2d, sigR0, sigR1, hii0, hii1, up, dnd, delta, temperature,
             start_block)
-        G, Gless = _rgf_chain_batch_jit(Es, taus, SigLess)
-        Gr00[:, start_block::2] = G[:, start_block::2]
-        Gless00[:, start_block::2] = Gless[:, start_block::2]
-        sigL_less[:, start_block::2] = sl_less[:, start_block::2]
-        sigL_a[:, start_block::2] = sl_a[:, start_block::2]
-    return Gr00, Gless00, sigL_less, sigL_a, dim, ns
-
-
-@jit(nopython=True, parallel=True, cache=True)
-def _integrand_trace_sum_batch_jit(Gr00, sigL_less, Gless00, sigL_a, tauz):
-    """Batched version of _integrand_trace_sum_jit: same per-sideband
-    trace sum, over a leading `nq` (quadrature node) axis, one independent
-    sum per node via `prange`. Returns a (nq,) complex array (one value per
-    quadrature node) instead of a scalar."""
-    nq = Gr00.shape[0]
-    ns = Gr00.shape[1]
-    out = np.empty(nq, dtype=np.complex128)
-    for iq in prange(nq):  # quadrature nodes are independent -> parallel
-        total = 0j
-        for isb in range(ns):
-            M = Gr00[iq, isb]@sigL_less[iq, isb] + Gless00[iq, isb]@sigL_a[iq, isb]
-            MT = M@tauz
-            tr = 0j
-            for d in range(MT.shape[0]):
-                tr += MT[d, d]
-            total += tr
-        out[iq] = total
-    return out
+        flow += _rgf_chain_batch_jit(Es, taus, SigLess)
+    return flow
 
 
 # Node-chunk size for current_integrand_batch below. Peak memory of one
-# unchunked call is ~13-18 live (nq,ns,dim,dim) complex128 arrays across
-# _floquet_green_functions_batch/_assemble_chain_batch_jit/_rgf_chain_batch_jit
-# (sigR0/sigR1/Gr00/Gless00/sigL_less/sigL_a/Es/SigLess/taus/sl_less/sl_a/
-# G/Gless, briefly ~18 while the second start_block's set is built before
-# the first is released) -- nq*ns*dim^2*16 bytes each. Left unchunked, a
-# large nmax_max/voltage combination (e.g. nmax_max=64, voltage~1.0 ->
-# nq~2700, ns~129) is order 1GB at dim=4 and scales up further with dim
-# (more orbitals, or a LocalProbe). Chunking the *solve* over node groups
+# unchunked call is ~5-8 live (nq,ns,dim,dim) complex128 arrays across
+# _floquet_flow_batch/_assemble_chain_batch_jit/_rgf_chain_batch_jit
+# (sigR0/sigR1/Es/SigLess/taus, briefly ~8 while the second start_block's
+# set is built before the first is released) -- nq*ns*dim^2*16 bytes each.
+# Left unchunked, a large nmax_max/voltage combination
+# (e.g. nmax_max=64, voltage~1.0 -> nq~2700, ns~129) is order
+# 0.5GB at dim=4 and scales up further with dim (more orbitals, or a
+# LocalProbe). Chunking the *solve* over node groups
 # of this size (not the final weighted sum, which stays one np.dot call
 # over the whole array so the result is bit-identical to an unchunked
 # call) bounds peak memory to a small, roughly dim-independent-at-typical-
@@ -1055,7 +1015,7 @@ def current_integrand_batch(ht, voltage, quasienergies, nmax, tauz,
     """Batched version of current_integrand: the same per-quasienergy
     integrand, the charge leaving the left side through the biased bond
     (see current_integrand), evaluated at every quasienergy in
-    `quasienergies` (nq,) via `_floquet_green_functions_batch`, returned
+    `quasienergies` (nq,) via `_floquet_flow_batch`, returned
     as an (nq,) real array instead of one scalar per call. Used by dc_current's `quadrature="fixed"` path (see
     `_fixed_quasienergy_nodes`) to replace nq separate Python-callback
     evaluations (one per scipy.integrate.quad node under
@@ -1074,8 +1034,6 @@ def current_integrand_batch(ht, voltage, quasienergies, nmax, tauz,
         cache = {}
     if system is None:
         system = _prepare_system(ht)
-    if tauz.dtype != np.complex128:
-        tauz = tauz.astype(np.complex128)
     quasienergies = np.asarray(quasienergies)
     if len(system[0]) != 2:
         # Explicit central region: no chain decomposition, so no node-axis
@@ -1092,29 +1050,20 @@ def current_integrand_batch(ht, voltage, quasienergies, nmax, tauz,
     out = np.empty(nq, dtype=np.float64)
     for start in range(0, nq, chunk_size):
         end = min(start+chunk_size, nq)
-        Gr00, Gless00, sigL_less, sigL_a, dim, ns = _floquet_green_functions_batch(
+        out[start:end] = _floquet_flow_batch(
             ht, voltage, quasienergies[start:end], nmax, delta, temperature,
             cache, system, selfenergy_qtci=selfenergy_qtci,
             chain_consts=chain_consts)
-        es2d = (quasienergies[start:end, None]
-                + ((np.arange(ns)-nmax)*voltage)[None, :])
-        out[start:end] = _integrand_trace_sum_batch_jit(
-            Gr00, sigL_less, Gless00, sigL_a, tauz).real
-        # from the left lead to the biased bond, see _weak_link_terms_jit
-        out[start:end] += _weak_link_terms_jit(Gr00, Gless00,
-            np.ascontiguousarray(es2d, dtype=np.float64), chain_consts[2],
-            tauz, float(delta), float(temperature))
-    return out
+    return _charge_unit(tauz)*out
 
 
 def _charge_operator(ht):
     """The charge tauz of a lead cell of a junction in the Nambu basis, +1
     for electrons and -1 for holes, divided by the copies of a spinless
-    junction that _nambu_junction made. It is complex128, the dtype of the
-    Green's functions that the numba kernels multiply it with."""
+    junction that _nambu_junction made."""
     lead0 = ht.lead if _is_localprobe(ht) else ht.Hl
     tauz = algebra.todense(lead0.get_operator("tauz").get_matrix())
-    return tauz.astype(np.complex128)/getattr(ht, "spin_copies", 1)
+    return tauz/getattr(ht, "spin_copies", 1)
 
 
 def _prepare_bias_target(ht, delta=None):
@@ -1194,8 +1143,7 @@ def build_selfenergy_qtci(ht, voltage, nmax_max, delta=None, margin=4,
     ht = _prepare_bias_target(ht, delta)
     _check_supported(ht)
     if delta is None: delta = ht.delta
-    system = _prepare_system(ht)
-    hlist, proje, projh, dim = system
+    dim = _prepare_system(ht)[3]
     erange = (nmax_max+1)*abs(voltage)
     from ..qtcitk.selfenergy_qtci import SelfenergyQTCI
     out = {}
@@ -1304,8 +1252,7 @@ def build_selfenergy_aaa(ht, voltage, nmax_max, delta=None,
     ht = _prepare_bias_target(ht, delta)
     _check_supported(ht)
     if delta is None: delta = ht.delta
-    system = _prepare_system(ht)
-    hlist, proje, projh, dim = system
+    dim = _prepare_system(ht)[3]
     erange = (nmax_max+1)*abs(voltage)
     from ..aaatk.selfenergy_aaa import SelfenergyAAA
     shared = _leads_share_selfenergy(ht, delta, erange)
@@ -1343,9 +1290,11 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
 
     Returns None (never raises) if `ht` is not a Floquet-Keldysh-eligible
     junction (both leads, or a LocalProbe's probe+sample, superconducting
-    -- see transporttk.didv._both_leads_superconducting) or if the AAA fit
-    doesn't converge within its default build budget; callers should fall
-    back to their ordinary per-call default in either case, exactly like
+    -- see transporttk.didv._both_leads_superconducting), if it is a 2D
+    junction, whose self-energies are those of its slices at each
+    transverse momentum, or if the AAA fit doesn't converge within
+    its default build budget; callers should fall back to their ordinary
+    per-call default in either case, exactly like
     dc_current's own selfenergy_method="aaa" fallback contract. Otherwise
     returns the raw {0: interpolant, 1: interpolant} dict build_selfenergy_
     aaa itself returns -- pass it as the `selfenergy_qtci` kwarg to every
@@ -1379,7 +1328,8 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
     pickle and the `multiprocess`/dill pickler pcall's worker pool uses,
     so it can be shared into parallel sweeps too, not just serial ones."""
     from ..transporttk.didv import _both_leads_superconducting, voltage_step
-    if not _both_leads_superconducting(ht):
+    if (getattr(ht, "dimensionality", 1) != 1
+            or not _both_leads_superconducting(ht)):
         return None
     if delta is None: delta = ht.delta
     margin = dv if dv is not None else voltage_step(ht, vmax)
@@ -1537,9 +1487,9 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     San-Jose, Cayao, Prada, Aguado, NJP 15, 075019 (2013). The junction is
     a two-lead heterostructure with one-dimensional leads, normal or
     superconducting (normal ones are written in the Nambu basis here), with or
-    without an explicit central region (heterostructures.build(h1,h2) or
-    build(h1,h2,central=[...]), the second solved by the dense Floquet
-    inversion), or a LocalProbe (probe tip weakly
+    without an explicit central region (heterostructures.build(h1,h2),
+    build(h1,h2,central=[...]) or h.get_central_heterostructure(), the last two
+    solved by the dense Floquet inversion), or a LocalProbe (probe tip weakly
     coupled to a single site of a bulk sample) whose probe and sample are
     both superconducting.
 
@@ -1548,13 +1498,12 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     Floquet sites, as LocalProbe(...,delta=delta).
 
     The current is the charge leaving the left side (the left lead, or the
-    probe of a LocalProbe, with every central cell) through the biased
-    bond, the one next to the right lead. Until 1 December 2026 it was read
-    at the left lead, one cell before that bond, which missed the charge
-    that the pairing of a superconducting left lead takes on that cell:
-    4.8% of the current of an S-N chain at Delta=0.05, see
-    future_development/bug_audit_11.md. With a superconducting central cell
-    under a normal left lead, the current at the bond includes what the
+    probe of a LocalProbe, with every central cell and the condensate of
+    all of them) through the biased
+    bond, the one next to the right lead. A pairing on that bond has the
+    phase and gives the charge of the condensate of the lead it comes from,
+    see the comment at the top of floquet.py. With a superconducting central
+    cell under a normal left lead, the current at the bond includes what the
     pairing of that cell takes.
 
     The number of Floquet sidebands is increased adaptively (as in the
@@ -1762,7 +1711,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
 
     NOT the default. Every quasienergy node's chain solve is now batched
     over a leading node axis (`current_integrand_batch` ->
-    `_floquet_green_functions_batch` -> `_assemble_chain_batch_jit`/
+    `_floquet_flow_batch` -> `_assemble_chain_batch_jit`/
     `_rgf_chain_batch_jit`, one numba `prange` call across nodes instead of
     one Python callback per node -- item 2c of documentation/
     keldysh_sideband_decimation_plan.md) rather than the one-callback-per-

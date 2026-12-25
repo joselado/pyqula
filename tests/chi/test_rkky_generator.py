@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from pyqula import algebra, geometry
+from pyqula.chitk.localspinchi import is_spin_degenerate
 from pyqula.chitk.magneticresponse import rkky_generator
 from pyqula.rkky import rkky_map
 
@@ -17,7 +18,7 @@ from pyqula.rkky import rkky_map
 def _model():
     g = geometry.honeycomb_lattice()
     h = g.get_hamiltonian()
-    h.add_zeeman([0., 0., 0.2])
+    h.add_onsite(0.2)
     return h
 
 
@@ -43,8 +44,8 @@ def _rkky_reference(h, R, ii, jj, nk, T):
 
 @pytest.mark.parametrize("T", [0.05])
 def test_rkky_generator_matches_the_double_sum(T):
-    """Several R and site pairs of a spinful honeycomb lattice with a
-    Zeeman field, which splits the two spin species"""
+    """Several R and site pairs of a spinful honeycomb lattice away from
+    half filling"""
     h = _model()
     nk = 8
     get = rkky_generator(h, T=T, nk=nk)
@@ -52,6 +53,26 @@ def test_rkky_generator_matches_the_double_sum(T):
         for (ii, jj) in [(0, 0), (1, 0), (0, 1), (1, 1)]:
             ref = _rkky_reference(h, R, ii, jj, nk, T)
             assert abs(get(R, ii, jj) - ref) < 1e-8*abs(ref) + 1e-12, R
+
+
+def test_linear_response_needs_a_host_with_equal_spins():
+    """The sum over one spin species is the coupling only when the two are
+    the same. An exchange field or a spin-orbit coupling is refused, and
+    the residual moment that a loop leaves in a nonmagnetic state is not
+    one: at half filling the mean field of U is a constant, so the coupling
+    is the one of the free electrons"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    free = rkky_generator(h, nk=12)([1, 0, 0], 0, 0)
+    for add in (lambda h1: h1.add_zeeman([0.3, 0., 0.]),
+                lambda h1: h1.add_rashba(0.3)):
+        h1 = h.copy()
+        add(h1)
+        with pytest.raises(NotImplementedError):
+            rkky_generator(h1, nk=12)
+    np.random.seed(1)  # the random guess of the loop
+    hmf = h.get_mean_field_hamiltonian(U=1.5, filling=0.5, nk=8, mf="random")
+    assert not is_spin_degenerate(hmf)  # the residual moment is there
+    assert abs(rkky_generator(hmf, nk=12)([1, 0, 0], 0, 0) - free) < 1e-6
 
 
 def test_rkky_sign_rule_of_a_bipartite_lattice():

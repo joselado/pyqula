@@ -225,13 +225,14 @@ def get_smatrix_batch(ht,energies,delta=None):
     h = enlarge_hlist(ht).central_intra if ht.block_diagonal else _dense_hlist(ht)
     n = len(h)
     m = [[None]*n for i in range(n)]
-    ez = energies + 1j*(delta + ht.extra_delta_central)
+    ez = energies + 1j*delta
     for i in range(n):
         d = np.asarray(todense(h[i][i]))
         m[i][i] = np.multiply.outer(ez,np.identity(d.shape[0])) - d
         if i<n-1:
             m[i][i+1] = -np.asarray(todense(h[i][i+1]))
             m[i+1][i] = -np.asarray(todense(h[i+1][i]))
+    m = broaden_center(m,ht)
     m[0][0] = m[0][0] - sl
     m[-1][-1] = m[-1][-1] - sr
     (g11,g12,g21,g22) = corner_blocks(m)
@@ -265,10 +266,15 @@ def projected_transmission(ht,energy=0.0,delta=None,left_channel=None,
     that dimension, an Operator, or the name of an operator of the lead
     Hamiltonian ("up", "dn"). It has to commute with the onsite and the
     hopping matrix of its lead, so that an electron keeps its channel
-    along the lead, see _channel_projector."""
+    along the lead, see _channel_projector.
+    With extra_delta_central the current that leaves the center is smaller
+    than the one that enters, and T is the one that leaves."""
     Pl = _channel_projector(ht,left_channel,lead=0)
     Pr = _channel_projector(ht,right_channel,lead=1)
-    t = get_smatrix(ht,energy=energy,delta=delta)[1][0] # left to right
+    # with an extra broadening of the center some current is lost there, and
+    # the matrix is not unitary: the transmission is read from it as it is
+    check = getattr(ht,"extra_delta_central",0.)==0.
+    t = get_smatrix(ht,energy=energy,delta=delta,check=check)[1][0] # left to right
     if Pl is not None: t = t@Pl
     if Pr is not None: t = Pr@t
     return np.sum(np.abs(t)**2)
@@ -319,14 +325,23 @@ def get_central_gmatrix(ht,selfl=None,selfr=None,energy=0.0):
         ht2 = enlarge_hlist(ht) # get the enlaged hlist with the leads
         gmatrix = effective_tridiagonal_hamiltonian(ht2.central_intra,
                                       selfl,selfr,
-                                      energy=energy,
-                                      delta=delta + ht.extra_delta_central)
+                                      energy=energy,delta=delta)
     else: # not block diagonal
-        gmatrix = build_effective_hlist(ht,energy=energy,
-                                       delta=delta + ht.extra_delta_central,
+        gmatrix = build_effective_hlist(ht,energy=energy,delta=delta,
                                        selfl=selfl,
                                       selfr=selfr)
-    return gmatrix
+    return broaden_center(gmatrix,ht)
+
+
+def broaden_center(m,ht):
+    """The matrix E - H of the junction ht by blocks, m, with its
+    extra_delta_central on the blocks of the central region: all but the
+    first and the last one, which are a cell of each lead"""
+    eta = ht.extra_delta_central
+    if eta==0.: return m
+    for i in range(1,len(m)-1):
+        m[i][i] = m[i][i] + 1j*eta*np.identity(m[i][i].shape[-1])
+    return m
 
 
 

@@ -26,39 +26,71 @@ with the commutator <[S^-(t), S^+(0)]>). The static response is negative,
 and the spectral weight at positive frequency is +Im chi/pi. With the two
 spins the same, chi^{+-} = 2 chi^zz.
 
-The zero-frequency weight. A pair of two degenerate levels, for instance
-the two spins of a spinon level that holds one fermion (an odd number of
-electrons in a cluster, or a decoupled orbital), has f_m = f_n and gives
-nothing to the sum above, while it holds the Curie term of the free
-moment in the isothermal static response. Two levels at the same Bloch
-momentum, every pair in a finite system and the pairs (k, k) of a mesh,
-which enter q = 0, are taken as degenerate when both have a width below
-the scale eta = min(delta, T) and their energies differ by less than eta:
-below delta the frequency does not resolve them, and below T they are a
-free moment. Two levels at different k are taken as degenerate only when
-their energies agree to chiAB.DEGENERATE_TOL, as in chitk.localspinchi;
-the others stay in the sum above, broadened by delta. The weight is
+The static part. With the broadening alone the sum above, called L(w)
+from here on, is not the isothermal static response at w = 0. A pair of
+levels at a distance d = e_m - e_n has the isothermal response
+F = (f_m - f_n)/d, the derivative of the Fermi function when d = 0, and
+L(0) holds only F d/(d + i delta) of it. The two degenerate spin states
+of a spinon level that holds one fermion (an odd number of electrons in a
+cluster, or a decoupled orbital) give nothing at all, while they hold the
+Curie term of the free moment. The reason is that the broadening lets the
+density matrix relax at the rate delta to the equilibrium without the
+field. The populations relax to the equilibrium in the field, which is
+the isothermal response X = 1/Nk sum_k sum_mn F <m|A_i|n><n|B_j|m>, so
+the response of a relaxing system is
 
-    C_ij = T/Nk sum_{degenerate pairs} (f_n - f_m)/(e_m - e_n)
-           <m|A_i|n> <n|B_j|m> ,
+    L(w) + [X - L(w)] i delta/(i delta - w) ,
 
-which is f(1 - f) <m|A_i|n><n|B_j|m> for an exact degeneracy, the weight
-of a delta(w) in the spin correlation function. By default it is put in
-chi as the Lorentzian -C i delta/(T (i delta - w)), as chitk.localspinchi
-does, so chi is the one of chitk.localspinchi except for the pairs of one
-momentum split by less than eta. With curie=True it is returned apart and
-chi does not hold it; then chi(0) - C/T is the isothermal static
-response of a finite system, or at q = 0, up to the smoothing by delta of
-the pairs between eta and delta. C is the weight of a free moment in a
-finite system, and at q = 0 that of the total spin, which is conserved.
-In the local response (q=None) of a periodic metal it is a weight of
-order 1/Nk, from the pairs of the mesh that happen to be degenerate, such
-as k and -k. The local response of a metal is the isothermal one only
-with delta well below T and an nk large enough that the spacing of the
-levels at the Fermi level is below delta. Since the constraint holds on
-average, a spinon level with one fermion has the four states of two
-independent spins, so C of an isolated orbital is 1/8 for chi^zz, half of
-the 1/4 of a free spin 1/2.
+which is F (d + i delta)/(d - w + i delta) for a pair, the pole of the sum
+above, and F i delta/(i delta - w), the Lorentzian of a free moment, for
+d = 0. A constant rate also gives every pair a tail 1/w in Im chi, and the
+spin weight, the integral of Im chi/(pi (1 - exp(-w/T))) over w, then
+grows with the logarithm of the largest frequency. The relaxation acts at
+the thermal frequencies, so it is cut at G = 5 T,
+
+    chi(w) = L(w) + [X - L(w)] i delta/(i delta - w) i G/(i G - w) .
+
+This is the response for every pair, with no threshold that says which
+levels are degenerate:
+
+- chi(0) = X, the derivative of the magnetization in a field at the fields
+  of the converged mean field, for every delta, on the k-mesh used.
+- The poles are on the side of the ones of L, so chi is causal.
+- At large w it is L(w) up to 1/w^2, so the integral of Im chi^{+-}/pi over
+  w is minus the magnetization of the orbital, as for L.
+- Im chi(w)/w at w = 0 goes to the sum over the pairs of -pi F delta(d)
+  for delta -> 0 on a dense k-mesh, the rate of the nuclear relaxation.
+- It depends on the energies and not on the momenta, so a unit cell and a
+  supercell of the same crystal give the same chi, on the mesh of the same
+  Bloch states, and chi(q) goes to the one at q = 0.
+
+A line at w = d well above delta is the one of L up to order delta/d. The
+number 5 is a choice. For the chain with U=4, V=0.8 and fermi=-1.2, the
+spin weight of chi^{+-} of the f orbital at q = 1/4 (nk=400, |w| < 20) is
+
+    T      delta   G = 3 T   5 T     10 T    exact <S^- S^+>
+    0.05   0.05    0.277     0.287   0.306   0.267
+    0.05   0.01    0.270     0.272   0.276   0.267
+    0.01   0.05    0.310     0.329   0.365   0.313
+
+and Im chi/w at w = 0 has a factor 1 + delta/G: at T=0.05 it is 31, 28
+and 26 for delta=0.05, and 45, 44 and 43 for delta=0.01, where the limit
+delta -> 0 is 55. So chi(0) does not depend on G, and at a finite frequency
+of order T the choice matters when delta is not below T.
+
+The weight C. With curie=True the two parts are returned apart: chi is
+then L(w), and C = T (L(0) - X), so chi(0) - C/T is the isothermal static
+response. For a pair of degenerate levels C is f(1 - f)
+<m|A_i|n><n|B_j|m>, the weight of a delta(w) in the spin correlation
+function, and a pair at a distance d well above delta adds only the
+fraction delta^2/d^2 of its static response. In a finite system, with
+delta well below the spacing of the levels, C is the weight of a free
+moment, and at q = 0 that of the total spin, which is conserved. In a
+metal it also holds the pairs of levels at the Fermi level closer than
+about delta, and goes to zero with delta when the k-mesh is dense. Since
+the constraint holds on average, a spinon level with one fermion has the
+four states of two independent spins, so C of an isolated orbital is 1/8
+for chi^zz, half of the 1/4 of a free spin 1/2.
 
 The widths. A bath under the orbitals, gamma_c on the conduction orbitals
 and gamma_f on the f orbitals as in kondotk.rotorspectrum, gives the
@@ -76,14 +108,16 @@ functions,
 
     int de f(e) / (e - z) = psi(1/2 + i z/(2 pi T)) - i pi/2 + const ,
 
-for z below the real axis, and its conjugate above it. A mode with a
-width above eta has no Curie weight: its free moment is a quasi-elastic
-peak of width of order Z gamma_f in chi, which chi(0) resolves only with
-delta well below Z gamma_f (with delta = Z gamma_f about half of it is
-lost). At an exceptional point of h - i W, where two modes coalesce, the
-modes are not a basis; there the bubble is the average of the ones with
-the widths scaled by 1 + 1e-4 and 1 - 1e-4, which is analytic in the
-widths, to an error of order 1e-8.
+for z below the real axis, and its conjugate above it. With widths L is
+this bubble and X the same one at w = 0 and delta = 0. The free moment is
+then a quasi-elastic peak of width of order Z gamma_f, and delta should be
+well below it for its shape to be the one of the widths. At an exceptional
+point of h - i W, where two modes coalesce, the modes are not a basis;
+there L and X are the average of the ones with the widths scaled by
+1 + 1e-4 and 1 - 1e-4. L and X are analytic in the widths, so the error is
+of second order: 5e-9 at most, for values up to 1, for two orbitals with a
+hybridization 0.5 and a difference of the widths of 1, with T = 0.05 and 1
+and delta = 0.05 and 0.4.
 
 The cost. Every pair of a mode at k and a mode at k + q is summed, so the
 response at one q costs Nk, and the local one (q=None), every pair of
@@ -91,14 +125,15 @@ points of the mesh, Nk^2, in numpy arrays: about a minute at nk=60 in 2D
 for a cell of one site.
 
 The residual interaction U'(q) of kondotk.momentchi dresses chi^{+-} of
-the f orbitals in the random phase approximation; it calls
-momentchi.moment_spinchi on h with the temperature of the loop, which
-keeps the degenerate pairs of chitk.localspinchi."""
+the f orbitals in the random phase approximation. The response that it
+dresses is the chi(w) above at every q, so U=0 and U=None are the same
+number, and the mean field is unstable where 1 - U' X(q) is not
+positive. There L and X come from chitk.localspinchi."""
 import numpy as np
-from scipy.special import digamma, expit
+from scipy.special import digamma
 
 from .. import algebra
-from ..chitk.chiAB import DEGENERATE_TOL
+from ..chitk.chiAB import _q_vector
 from . import pairs as pairstk
 from .rotorspectrum import get_anderson_pairs
 from .thermal import trigamma
@@ -114,6 +149,8 @@ COINCIDE = 1e-6 # |a - b|/(2 pi T) below which int f/((e-a)(e-b)) is the
 EXCEPTIONAL = 1e6 # condition number of the modes above which h - i W is
            # taken to be at an exceptional point
 EXCEPTIONAL_SHIFT = 1e-4 # the relative shift of the widths there
+THERMAL_CUTOFF = 5.0 # the cutoff G of the relaxation over T, see the
+           # module docstring
 _CHUNK = 2**21 # entries (pairs times energies) of the kernels held at once
 
 
@@ -275,14 +312,13 @@ class _Poles():
         # the pole of G(e - w + i delta) and the one of G^dag(e + w + i delta)
         self.lo, self.up = lam + w - 1j*delta, np.conjugate(lam) - w + 1j*delta
         self.Jlo, self.Jup = _J(self.lo, False, T), _J(self.up, True, T)
-        self.occ = expit(-self.lam.real/T)
 
     def part(self, sl):
         """The poles of the slice sl, as an object with the same names"""
         out = _Poles.__new__(_Poles)
         out.spins = self.spins
         for name in ("lam", "R", "L", "Rd", "Ld", "J", "Jc", "lo", "up",
-                "Jlo", "Jup", "occ", "k"):
+                "Jlo", "Jup", "k"):
             x = getattr(self, name)
             out.__dict__[name] = x[:, :, sl] if name in ("R", "Ld") else \
                     x[:, sl] if name in ("L", "Rd") else x[sl]
@@ -295,12 +331,10 @@ def _elements(X, o, Y):
     return np.einsum("sni,st,tim->nmi", X, o, Y)
 
 
-def _add_pairs(out, C, p1, p2, A, B, energies, delta, T, eta, same):
+def _add_pairs(out, X, p1, p2, A, B, energies, delta, T):
     """Add to out[w] the bubble of every pair of a pole of p1 (at k) and
-    a pole of p2 (at k + q), see the module docstring, and to C the weight
-    of the degenerate pairs: those below eta when the two poles are at the
-    same Bloch momentum (same[n, m] True), and the exact degeneracies of
-    chitk.localspinchi otherwise"""
+    a pole of p2 (at k + q), and to X their isothermal static response, see
+    the module docstring"""
     (l1, l2) = (p1.lam[:, None], p2.lam[None, :])
     Ea, Fa = _elements(p1.L, A, p2.R), np.swapaxes(_elements(p2.L, B, p1.R),
             0, 1)
@@ -308,18 +342,13 @@ def _add_pairs(out, C, p1, p2, A, B, energies, delta, T, eta, same):
             p1.Ld), 0, 1)
     Ec, Fc = _elements(p1.Rd, A, p2.Ld), np.swapaxes(_elements(p2.Rd, B,
             p1.Ld), 0, 1)
-    # the degenerate pairs, two levels without width at the same energy
-    de = (l1 - l2).real
-    sharp = (-l1.imag < eta) & (-l2.imag < eta)
-    exact = np.abs(de) < DEGENERATE_TOL
-    low = sharp & np.where(same, np.abs(de) < eta, exact)
-    if np.any(low):
-        f1, f2 = p1.occ[:, None], p2.occ[None, :]
-        wC = np.where(exact, f1*(1.0 - f1),
-                T*(f2 - f1)/np.where(exact, 1.0, de))
-        C += np.einsum("nm,nmi,nmj->ij", np.where(low, wC, 0.0), Ea, Fa)
-    keep = ~low
-    if not np.any(keep): return
+    # the static response: the terms below at w = 0 and delta = 0, K2 = K3
+    S1 = _two_poles(l1, p1.J[:, None], l2, p2.J[None, :], False, T)
+    S4 = _two_poles(np.conjugate(l1), p1.Jc[:, None], np.conjugate(l2),
+            p2.Jc[None, :], True, T)
+    c = 1j/(2.*np.pi)
+    for E, F, K in ((Ea, Fa, S1), (Ec, Fc, -S4)):
+        X += c*np.einsum("nm,nmi,nmj->ij", K, E, F)
     n1 = p1.lam[:, None, None]
     m2 = p2.lam[None, :, None]
     lo, up = p2.lo[None, :, :], p1.up[:, None, :]
@@ -328,7 +357,6 @@ def _add_pairs(out, C, p1, p2, A, B, energies, delta, T, eta, same):
     K2 = _two_poles(np.conjugate(n1), p1.Jc[:, None, None], lo, Jlo, None, T)
     K3 = _two_poles(up, Jup, m2, p2.J[None, :, None], None, T)
     K4 = _two_poles(up, Jup, np.conjugate(m2), p2.Jc[None, :, None], True, T)
-    c = 1j/(2.*np.pi)*keep[:, :, None]
     nw, M = len(energies), Ea.shape[-1]
     for E, F, K in ((Ea, Fa, c*K1), (Eb, Fb, c*(K3 - K2)), (Ec, Fc, -c*K4)):
         Y = (E[:, :, :, None]*F[:, :, None, :]).reshape(-1, M*M)
@@ -343,15 +371,15 @@ def _couples(A, B, s1, s2):
 
 def width_bubble(h, sites, component, width=None, q=None, energies=None,
         nk=60, delta=0.05, T=None, _shifted=False):
-    """The bubble of h with the widths W of its orbitals (one per spin
-    orbital, or None), chi^zz or chi^{+-} of the given sites, M x M per
-    energy, without the degenerate pairs, and their weight C (module
-    docstring), with eta = min(delta, T) for the pairs of one momentum. Returns (chi, C)."""
+    """The two parts of the response of h with the widths W of its orbitals
+    (one per spin orbital, or None), chi^zz or chi^{+-} of the given sites:
+    the bubble L of every pair of levels, M x M per energy, and the
+    isothermal static response X, M x M (module docstring). Returns
+    (L, X)."""
     A, B = COMPONENTS[component]
     energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
     norb = h.intra.shape[0]
     W = np.zeros(norb) if width is None else np.asarray(width, dtype=float)
-    eta = min(delta, T)
     route = _route(h)
     ks, kq = _kpoints(h, q, nk)
     side1, cond = _side(h, ks, W, route, sites)
@@ -363,55 +391,86 @@ def width_bubble(h, sites, component, width=None, q=None, energies=None,
         # an exceptional point: the average of the two sides of it
         args = dict(q=q, energies=energies, nk=nk, delta=delta, T=T,
                 _shifted=True)
-        x1, C1 = width_bubble(h, sites, component,
+        L1, X1 = width_bubble(h, sites, component,
                 W*(1.0 + EXCEPTIONAL_SHIFT), **args)
-        x2, C2 = width_bubble(h, sites, component,
+        L2, X2 = width_bubble(h, sites, component,
                 W*(1.0 - EXCEPTIONAL_SHIFT), **args)
-        return (x1 + x2)/2., (C1 + C2)/2.
+        return (L1 + L2)/2., (X1 + X2)/2.
     M = len(sites)
     out = np.zeros((len(energies), M, M), dtype=np.complex128)
-    C = np.zeros((M, M), dtype=np.complex128)
+    X = np.zeros((M, M), dtype=np.complex128)
     nw = len(energies)
-    # the pairs of one Bloch momentum: every pair in 0D and at q = 0
-    at_zero = h.dimensionality == 0 or (q is not None and np.allclose(
-            np.asarray(q, dtype=float), np.round(np.asarray(q, dtype=float))))
     poles1 = [_Poles(b, energies, delta, T) for b in side1]
     poles2 = poles1 if kq is None else \
             [_Poles(b, energies, delta, T) for b in side2]
     for p1 in poles1:
         for p2 in poles2:
             if not _couples(A, B, p1.spins, p2.spins): continue
-            if kq is not None: # the pairs of the same k, k by k
+            if kq is not None: # the pairs of one k, k by k
                 for ik in range(len(ks)):
-                    _add_pairs(out, C, p1.part(p1.k == ik),
-                            p2.part(p2.k == ik), A, B, energies, delta, T,
-                            eta, at_zero)
+                    _add_pairs(out, X, p1.part(p1.k == ik),
+                            p2.part(p2.k == ik), A, B, energies, delta, T)
                 continue
             # every pair of points of the mesh, in pieces of the k side
             step = max(1, _CHUNK//(len(p2.lam)*nw))
             for i in range(0, len(p1.lam), step):
                 sl = slice(i, i + step)
-                _add_pairs(out, C, p1.part(sl), p2, A, B, energies, delta,
-                        T, eta, p1.k[sl][:, None] == p2.k[None, :])
+                _add_pairs(out, X, p1.part(sl), p2, A, B, energies, delta,
+                        T)
     Nk = len(ks)
     norm = Nk**2 if kq is None else Nk
-    return out/norm, C/norm
+    return out/norm, X/norm
 
 
-def _check_rpa_stability(h, U, q, nk, delta, T, fsites):
-    """Raise if 1 - U chi^{+-}(q, 0) has an eigenvalue with a real part
-    that is not positive at a q of the response, the static kernel of the
-    RPA dressing of momentchi.moment_spinchi"""
+def _relaxed(L, X, energies, delta, T):
+    """The response from the bubble L, one matrix per energy, and the
+    isothermal static response X (module docstring)"""
+    g = THERMAL_CUTOFF*T
+    a = 1j*delta/(1j*delta - energies)*1j*g/(1j*g - energies)
+    return L + (X[None] - L)*a[:, None, None]
+
+
+def _relaxed_rpa(h, U, q, energies, nk, delta, T, fsites):
+    """The transverse response of the f orbitals dressed with the residual
+    interaction U, with the bare one of _relaxed at every q. L and X come
+    from chitk.localspinchi, which diagonalizes every point of the mesh
+    once: X is its response at zero frequency and delta=0. There the
+    exactly degenerate pairs enter at zero frequency only, so the response
+    at any other one, 1e-30, is the one without them, and their Lorentzian
+    is taken out of the bubble."""
+    from ..chitk import localspinchi as lsc
+    from .momentchi import rpa_response
+    kw = dict(nk=nk, T=T, sites=fsites)
+    static = dict(energies=[0.0, 1e-30], delta=0.0, **kw)
+    dynamic = dict(energies=energies, delta=delta, **kw)
+    lor = (1j*delta/(1j*delta - energies))[:, None, None]
+    def bubble(chi, X):
+        return _relaxed(chi - (X[0] - X[1])[None]*lor, X[0], energies,
+                delta, T)
+    def at_q(raising):
+        f = lsc.bare_raising_chi if raising else lsc.bare_spin_chi
+        return bubble(f(h, q=q, **dynamic)[1], f(h, q=q, **static)[1])
+    def on_mesh(raising):
+        f = lsc.bare_raising_chi_on_mesh if raising else \
+                lsc.bare_spin_chi_on_mesh
+        for (qi, chi), (qi, X) in zip(f(h, **dynamic), f(h, **static)):
+            yield qi, bubble(chi, X)
+    return rpa_response(h, U, q, len(fsites), at_q, on_mesh)
+
+
+def _check_rpa_stability(h, U, q, nk, T, fsites):
+    """Raise if 1 - U chi^{+-}(q, 0), with the isothermal static response
+    of the bubble, has an eigenvalue with a real part that is not positive
+    at a q of the response"""
     from ..chitk import localspinchi
     from .momentchi import _residual_at_q
     nf = len(fsites)
+    args = dict(energies=[0.0], nk=nk, delta=0.0, T=T, sites=fsites)
     if q is not None or h.dimensionality == 0:
         q0 = np.zeros(3) if q is None else np.array(q, dtype=float)
-        bubbles = [(q0, localspinchi.bare_raising_chi(h, q=q0,
-                energies=[0.0], nk=nk, delta=delta, T=T, sites=fsites)[1])]
+        bubbles = [(q0, localspinchi.bare_raising_chi(h, q=q0, **args)[1])]
     else:
-        bubbles = localspinchi.bare_raising_chi_on_mesh(h, energies=[0.0],
-                nk=nk, delta=delta, T=T, sites=fsites)
+        bubbles = localspinchi.bare_raising_chi_on_mesh(h, **args)
     for qi, chi in bubbles:
         ev = np.linalg.eigvals(np.identity(nf) - _residual_at_q(U, qi, nf)
                 @chi[0])
@@ -450,7 +509,8 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
         get_moment_spinchi, dressed in the random phase approximation;
         only for component="+-" and orbitals="f", without widths and
         without curie. It raises when 1 - U chi(q, 0) is not positive at
-        a q of the response, where the mean field is unstable.
+        a q of the response, where the mean field is unstable. U=0 is the
+        response without U.
     nk: k-mesh of the bubble for each periodic direction.
     delta: broadening of the frequency.
     T: temperature of the occupations, that of the loop by default, as
@@ -458,22 +518,19 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
     gamma_c, gamma_f: width of the conduction orbitals of the pairs and of
         the f orbitals, a number or one per moment, as in
         get_composite_spectral_function: a flat bath under the orbitals,
-        which gives the spinon the width Z gamma_f. A width below
-        min(delta, T) is not resolved and the level counts as without
-        width; above it, delta should be well below Z gamma_f to resolve
-        the quasi-elastic peak of a moment.
-    curie: if True, the zero-frequency weight C of the degenerate pairs
-        (levels of one momentum closer than min(delta, T), and exact
-        degeneracies between different k) is returned apart and taken out
-        of chi.
+        which gives the spinon the width Z gamma_f. delta should be well
+        below Z gamma_f to resolve the quasi-elastic peak of a moment.
+    curie: if True, the two parts of the response are returned apart: chi
+        is the bubble broadened by delta alone, and C the weight at zero
+        frequency that it misses, the Curie weight of a free moment.
 
     Returns (energies, chi), chi of shape (number of energies, M, M), with
-    M the number of orbitals selected, with the zero-frequency weight as a
-    Lorentzian of width delta, so that chi(0) is the isothermal static
-    response. With curie=True returns (energies, chi, C), with C the M x M
-    zero-frequency weight that chi does not hold; the isothermal static
-    response is then chi(0) - C/T. The spectral weight at positive
-    frequency is +Im chi/pi."""
+    M the number of orbitals selected. chi(0) is the isothermal static
+    response for every delta. With curie=True returns (energies, chi, C),
+    with C an M x M matrix, and the isothermal static response is
+    chi(0) - C/T. The spectral weight at positive frequency is
+    +Im chi/pi. At a frequency below delta, and of order T, the line shape
+    is resolved only with delta below T (module docstring)."""
     what = "the spin susceptibility of the slave-rotor mean field"
     pairs = get_anderson_pairs(h, what)
     pairstk.get_pairs(h, what) # spinful, no Nambu
@@ -487,6 +544,7 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
         raise ValueError("T, the temperature of the occupations, must be "
                 "positive; got "+str(T))
     energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
+    if q is not None: q = _q_vector(q) # three components
     width = spinon_widths(h, pairs, gamma_c, gamma_f)
     sites = _selected_sites(pairs, site, orbitals)
     if U is not None:
@@ -499,16 +557,13 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
                     "curie=False; got component=%r, orbitals=%r, %s and "
                     "curie=%r" % (component, orbitals, "widths" if width
                     is not None else "no widths", curie))
-        from . import momentchi
         fsites = [f for (c, f) in pairs]
-        _check_rpa_stability(h, U, q, nk, delta, T, fsites)
-        es, chi = momentchi.moment_spinchi(h, q=q, energies=energies, U=U,
-                nk=nk, delta=delta, T=T)
+        _check_rpa_stability(h, U, q, nk, T, fsites)
+        chi = _relaxed_rpa(h, U, q, energies, nk, delta, T, fsites)
         sel = pairstk.select_sites(site, len(pairs))
-        return es, chi[:, sel][:, :, sel]
-    chi, C = width_bubble(h, sites, component, width, q=q,
-            energies=energies, nk=nk, delta=delta, T=T)
-    if curie: return energies, chi, C
-    # the zero-frequency weight as the Lorentzian of chitk.localspinchi
-    lor = 1j*delta/(T*(1j*delta - energies))
-    return energies, chi - C[None, :, :]*lor[:, None, None]
+        return energies, chi[:, sel][:, :, sel]
+    ws = np.append(energies, 0.0) # the last one for the weight C
+    L, X = width_bubble(h, sites, component, width, q=q, energies=ws, nk=nk,
+            delta=delta, T=T)
+    if curie: return energies, L[:-1], T*(L[-1] - X)
+    return energies, _relaxed(L[:-1], X, energies, delta, T)

@@ -18,6 +18,7 @@ import numpy as np
 from scipy.sparse import csr_matrix, coo_matrix, diags
 from scipy.spatial import cKDTree
 
+from ..neighbor import shell_windows
 from ..specialhopping import require_pair_interaction
 
 
@@ -73,8 +74,8 @@ def interaction(h, V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None, rcut=None,
         spin=DENSITY, name="Vr"):
     """Sparse counterpart of the interaction dictionary that
     Vinteraction_kpm builds: V1/V2/V3 halved on the first three
-    neighbor shells of g.neighbor_distances(), matched on the squared
-    distance to 1e-4 as specialhopping.distance_hopping_matrix does, Vr
+    neighbor shells, with the pairs of neighbor.shell_windows
+    as specialhopping.distance_hopping_matrix does, Vr
     halved on every pair up to rcut with the pair of a site with itself
     included (densitydensity.add_pair_interaction), each on the four spin
     entries of a pair of a spinful Hamiltonian weighted by spin (DENSITY,
@@ -100,12 +101,13 @@ def interaction(h, V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None, rcut=None,
         vals.setdefault(d, []).append(np.asarray(x, dtype=np.complex128)[keep])
     vs = np.array([V1/2., V2/2., V3/2.], dtype=np.complex128)
     if np.any(vs != 0.):
-        ds2 = np.array(g.neighbor_distances())[0:3]**2 # the shells
-        vs = vs[0:len(ds2)]
-        for d, (i, j, d2) in site_pairs(g, np.sqrt(np.max(ds2) + 1e-3)).items():
+        dmin, dmax = shell_windows(g.neighbor_distances()[0:3]) # shells
+        vs = vs[0:len(dmin)]
+        for d, (i, j, d2) in site_pairs(g, np.max(dmax, initial=0.)).items():
             x = np.zeros(len(i), dtype=np.complex128)
-            for k in range(len(ds2)): # a later shell wins, as in the dense
-                x[np.abs(ds2[k] - d2) < 1e-4] = vs[k]
+            r = np.sqrt(d2)
+            for k in range(len(vs)): # a later shell wins, as in the dense
+                x[(dmin[k] <= r) & (r <= dmax[k])] = vs[k]
             add(d, i, j, x)
     if Vr is not None:
         if not callable(Vr):

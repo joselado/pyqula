@@ -196,9 +196,9 @@ def write_surface_3d(h,energies=None,klist=None,delta=0.01):
 
 
 @keywords.renamed_keywords(use_kpm=keywords.use_kpm_alias)
-def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
+def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
                  P = None,
-                 ewindow=4.0,delta=0.01,ntries=10,nk=100,
+                 ewindow=None,delta=0.01,ntries=None,nk=100,
                  operator=None,energies=np.linspace(-3.0,3.0,200),
                  mode="ED",biorthogonal=False,write=None,**kwargs):
     """Calculate the KDOS bands using the KPM.
@@ -217,6 +217,10 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
     was the unprojected one and was byte-identical with and without it.
     With frand or P the KPM result is an average over the vectors drawn,
     not a trace.
+
+    scale and ntries, only for mode="KPM", are the half width of the
+    window of the Chebyshev expansion, 10 by default, which has to hold the
+    whole spectrum, and the number of random vectors, 10 by default.
 
     biorthogonal: which spectral function of a non-Hermitian Hamiltonian,
     where the two definitions in use differ. False (the default, mode="ED"
@@ -253,6 +257,23 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
                 "only used by mode='KPM'; pass mode='KPM' "
                 "to have it honoured (this call asked for mode='"+str(mode)
                 +"', which diagonalizes instead of sampling)")
+    if P is not None and mode!="KPM": # it would be the unprojected KDOS
+        raise ValueError("P is the projector of the KPM random vectors, and "
+                "is only used by mode='KPM'; pass operator=P for the "
+                "spectral weight on it in the other modes (this call asked "
+                "for mode='"+str(mode)+"')")
+    if mode!="KPM": # the exact modes have neither random vectors nor moments
+        unused = [name for (name,v) in [("scale",scale),("ntries",ntries)]
+                if v is not None]
+        if unused: raise ValueError(" and ".join(unused)+" set the "
+                "Chebyshev expansion, and are only used by mode='KPM' (this "
+                "call asked for mode='"+str(mode)+"')")
+    if ewindow is not None and (energies is not None or mode!="KPM"):
+        raise ValueError("ewindow sets the energy grid of mode='KPM' when "
+                "energies=None; the spectral weight is given at the "
+                "energies, so pass energies instead")
+    if scale is None: scale = 10. # the whole spectrum inside [-scale,scale]
+    if ewindow is None: ewindow = 4.
     # normalize the kpath up front: the ED branch below needs the actual
     # kpoints (it indexes get_bands's output by k-index), and get_kpath
     # also expands a list of high-symmetry-point labels into vectors
@@ -286,6 +307,9 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
             ys *= 1./np.pi # normalization of the Lorentzian, as in dos.dos_kmesh
             out.append((energies,ys))
     elif mode=="green":
+      keywords.refuse_unknown(kwargs,["mode","kpath","nk","energies","delta",
+              "operator","biorthogonal","write"],
+              "get_kdos_bands(mode=\"green\")")
       # a sparse h gives a lazy Operator in get_gk_gen, and the trace
       # below needs the matrix
       from .topologytk.green import dense_hamiltonian
@@ -300,17 +324,21 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
           return energies,np.array([gfun(e) for e in energies])
       out = parallel.pcall(pfun,kpath) # compute all
     elif mode=="KPM": # KPM method
+      from .kpmtk.kpmnumba import check_keywords
+      check_keywords(kwargs,"get_kdos_bands(mode=\"KPM\")",["mode","kpath",
+              "nk","energies","delta","operator","scale","ntries","frand",
+              "P","kernel","write"])
       # an operator given as O(k) = U(k) U(k)^dagger, as the unfolding one
       # is, has its weight taken exactly from the columns of U, one
       # Chebyshev expansion each, with no random vectors (see
       # kpm.factored_dos)
       factor = getattr(operator,"factor",None)
       if factor is not None:
-          if P is not None or frand is not None:
+          if P is not None or frand is not None or ntries is not None:
               raise ValueError("the KPM kdos takes the weight of this "
                       "operator exactly, from its factor, with no random "
-                      "vectors, so it cannot also take P or frand, which "
-                      "choose the random vectors")
+                      "vectors, so it cannot also take P, frand or ntries, "
+                      "which choose the random vectors")
       elif operator is not None:
           # a matrix is the only form kpm.pdos takes; asking for one raises
           # rather than returning None, which used to leave operator=None
@@ -325,6 +353,7 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=10.0,frand=None,
       h = h.copy()
       h.turn_sparse()
       hkgen = h.get_hk_gen() # get generator
+      if ntries is None: ntries = 10 # random vectors
       from .kpmtk.kernels import jackson_npol
       npol = jackson_npol(scale,delta) # peaks of half width delta, as in mode="ED"
       def pfun(k): # do it for this k-point
@@ -527,7 +556,8 @@ def surface_kdos(h1,energies=np.linspace(-1.,1.,100),operator=None,
     info = verbose # print the progress
     write = filewrite.resolve(write,True) # the call, else the global switch
     if nk is None: nk = len(energies)
-    h1 = h1.get_supercell(nsuper)
+    from .htk.supercell import uncut_supercell
+    h1 = uncut_supercell(h1,nsuper)
     if kpath is None: 
         if h1.dimensionality==3:
           g2d = h1.geometry.copy() # copy Hamiltonian

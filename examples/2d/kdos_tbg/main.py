@@ -18,7 +18,7 @@ from pyqula.specialhopping import twisted,twisted_matrix
 h = g.get_hamiltonian(is_sparse=True,has_spin=False,is_multicell=False,
      mgenerator=twisted_matrix(ti=0.4,lambi=7.0))
 from pyqula import kdos
-(x,y,z) = kdos.kdos_bands(h,ntries=1)
+(x,y,z) = kdos.kdos_bands(h)
 #h.get_bands()
 
 import matplotlib.pyplot as plt

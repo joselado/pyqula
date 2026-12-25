@@ -87,6 +87,7 @@ class Geometry:
         f = self.periodic_vector() # get the function
         self.get_distance = f # store that function
       self.dimensionality = 0 # set as finite
+      sculpt.drop_fractional(self) # they need lattice vectors
     def get_orthogonal(self):
         return supercelltk.target_angle_volume(self,angle=0.5)
     def closest_index(self,r):
@@ -103,14 +104,18 @@ class Geometry:
         return get_supercell(self,nsuper,**kwargs)
     supercell = get_supercell # backwards compatibility
     def xyz2r(self):
-      """Updates r atributte according to xyz"""
+      """Updates r atributte according to xyz, and the fractional
+      coordinates with it"""
       self.r = np.array([self.x,self.y,self.z]).transpose()
+      update_fractional(self)
     def r2xyz(self):
-      """Updates x,y,z atributtes according to r"""
+      """Updates x,y,z atributtes according to r, and the fractional
+      coordinates with them"""
       r = np.array(self.r).transpose()
       self.x = r[0]
       self.y = r[1]
       self.z = r[2]
+      update_fractional(self)
     @get_docstring(get_hamiltonian) # inherint docstring
     def get_hamiltonian(self,**kwargs):
         return get_hamiltonian(self,**kwargs)
@@ -181,6 +186,7 @@ class Geometry:
       vectors = [self.a1,self.a2,self.a3][:self.dimensionality]
       self.sublattice = get_sublattice(self.r,vectors=vectors,**kwargs)
       self.has_sublattice = True
+      self.sublattice_number = 2 # whatever the number before
     def shift(self,r0):
       """Move the origin to r0, in place: every position r becomes r-r0,
       so the sites move by -r0, and a site at r0 ends at the origin. A
@@ -287,6 +293,7 @@ def supercell1d(g,nsuper):
   Creates a supercell of the system, nsuper copies along a1
   """
   go = deepcopy(g)
+  sculpt.drop_fractional(go) # those of the unit cell
   go.x = np.concatenate([g.x+i*g.a1[0] for i in range(nsuper)])
   go.y = np.concatenate([g.y+i*g.a1[1] for i in range(nsuper)])
   go.z = np.concatenate([g.z+i*g.a1[2] for i in range(nsuper)])
@@ -297,10 +304,9 @@ def supercell1d(g,nsuper):
   if g.has_sublattice: # if has sublattice, keep the indexes
     go.sublattice = np.concatenate([g.sublattice for i in range(nsuper)])  # store the keeped atoms
 #    print(nsuper)
-  if g.atoms_have_names: # supercell sublattice
-    go.atoms_names = g.atoms_names*nsuper
   go.get_fractional()
   supercelltk.record_diagonal_supercell(go,len(g.r),nsuper,1,1) # unfolding
+  sculpt.keep_atoms_names(g,go,go.supercell_primal_index)
   return go
 
 
@@ -328,6 +334,8 @@ def read(input_file="POSITIONS.OUT"):
     g.sublattice = np.genfromtxt("SUBLATTICE.OUT")
     g.has_sublattice = True
     if len(g.sublattice) != len(g.r): raise
+    # the labels of three sublattices or more are 0,1,2,...
+    g.sublattice_number = max(2,int(np.max(g.sublattice))+1)
     print("Read sublattice from SUBLATTICE.OUT")
   except: g.has_sublattice = False
   try:
@@ -370,6 +378,7 @@ def apilate(g,drs=[np.array([0.,0.,0.])]):
   go.r2xyz()
   if g.has_sublattice: # the same labels in every layer
     go.sublattice = np.concatenate([g.sublattice for dr in drs])
+  sculpt.join_atoms_names(go,[g]*len(drs))
   sculpt.drop_fractional(go) # the ones of a single layer
   sculpt.drop_supercell_record(go) # also of a single layer
   return go
@@ -434,6 +443,7 @@ def get_reciprocal(a1,a2,a3):
 
 from .geometrytk.fractional import get_fractional_function
 from .geometrytk.fractional import get_fractional
+from .geometrytk.fractional import update_fractional
 from .geometrytk.fractional import fractional2real
 
 

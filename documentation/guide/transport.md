@@ -476,11 +476,22 @@ where $G^r$ and $G^<$ are the retarded and lesser Floquet Green's functions,
 $\Sigma_L^<$ and $\Sigma_L^a$ the lesser and advanced self-energies of the
 left lead, and $\tau_z$ is $+1$ for electrons and $-1$ for holes. This is the
 formalism of San-Jose, Cayao, Prada and Aguado,
-[arXiv:1301.4408](https://arxiv.org/abs/1301.4408). The current is in units
+[arXiv:1301.4408](https://arxiv.org/abs/1301.4408). This formula counts the
+charge that leaves a normal lead. The pairs of a superconducting lead carry
+charge too. So for any pair of leads the current is computed as the
+derivative of the energy of the junction with respect to the phase
+$\phi = eVt'/\hbar$, and for a normal left lead this is the formula above.
+The current is in units
 of $e/h$ times energy (in units of $t$), so that for two normal leads
 $dI_{dc}/dV$ is the conductance in units of $e^2/h$. It works for any pair of
 normal and superconducting leads, also for two superconductors, where the
 scattering formula of `didv` above cannot be used.
+
+The pairing can also be on the bonds, as in a p-wave wire or with an extended
+s-wave order. Then the bond between the two leads has a pairing too, and each
+pairing has the phase of the superconductor it comes from. The one of the left
+lead gets the same phase as the hopping, and the one of the right lead gets the
+opposite phase.
 
 ```python
 from pyqula import geometry
@@ -542,7 +553,8 @@ converged. Starting the voltages a bit higher is the cheap solution; a larger
 
 Only 1D leads are possible. A central region between the leads, for example a
 quantum dot, can be added with `heterostructures.build(h1,h2,central=[hc])`,
-and it is slower. The voltage drops at the last bond on the right, so the
+and it is slower. A finite island from
+`h.get_central_heterostructure()` works too. The voltage drops at the last bond on the right, so the
 central region is at the potential of the **left** lead. To move its levels,
 use `hc.shift_fermi(eps)`, which keeps it a valid BdG Hamiltonian, and do not
 add to its diagonal by hand. See `examples/transport/floquet_keldysh_mar/main.py`

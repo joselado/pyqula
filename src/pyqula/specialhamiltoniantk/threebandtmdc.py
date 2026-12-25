@@ -298,13 +298,17 @@ def three_band_tmdc_multilayer(layers,t_perp,stacking="H",model="TNN",
     specialhamiltonian.three_band_tmdc_multilayer for the documentation.
 
     Layer l has its metal atoms at the lateral position c_l and height z_l,
-    and an orientation s_l = +-1. An "H" interface puts the next layer at
-    c_l + delta with the opposite orientation, so the pair is the
-    inversion image of itself through the midpoint (the 2H stacking, with
-    the metal atoms of one layer above the chalcogens of the other); an
-    "R" interface puts it at c_l + delta with the same orientation (the R,
-    or 3R, stacking). delta = (a1 + 2 a2')/3 with a2' = R2 the second
-    lattice vector of the paper, |delta| = a/sqrt3. Since the d orbitals are
+    and an orientation s_l = +-1. The next layer is at c_l + s_l delta, since
+    a layer rotated by 180 degrees has its chalcogens on the other side of
+    the metal atoms, with delta = (a1 + R2)/3, R2 = a1 + a2 the second
+    lattice vector of the paper and |delta| = a/sqrt3. An "H" interface
+    gives it the opposite orientation, so the pair is the inversion image
+    of itself through the midpoint, with the metal atoms of one layer above
+    the chalcogens of the other. The third layer is then above the first
+    one: the 2H stacking has a period of two layers, and each layer is a
+    mirror plane. An "R" interface keeps the orientation, and the metal
+    atoms go to c, c + delta, c + 2 delta, the R (3R) stacking, with a
+    period of three layers. Since the d orbitals are
     even under inversion, a layer with s = -1 has the hoppings E(-R) of the
     paper, and its spin-orbit term, lambda/2 Lz sz, is unchanged.
 
@@ -347,7 +351,7 @@ def three_band_tmdc_multilayer(layers,t_perp,stacking="H",model="TNN",
     orient,c,z = [1],[np.zeros(3)],[0.]
     for (l,s) in enumerate(stacking):
         orient.append(-orient[-1] if s=="H" else orient[-1])
-        c.append(c[-1] + delta)
+        c.append(c[-1] + orient[l]*delta)
         zxx = (_nn[functional][layers[l]][1] + _nn[functional][layers[l+1]][1])/2.
         z.append(z[-1] + zxx + vdw_gap) # metal-metal distance
     nl = len(layers)

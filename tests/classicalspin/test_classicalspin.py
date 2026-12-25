@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula import classicalspin
@@ -83,7 +84,7 @@ def test_a_cutoff_beyond_the_range_of_the_coupling_keeps_every_pair():
     """A coupling that vanishes beyond its range gives the same pairs and
     tensors, in the same order, whether add_tensor_2d calls it on every
     pair or only on the pairs within a cutoff larger than that range. The
-    tensor is anisotropic, odd in the bond and rotated by a spiral, so a
+    tensor has a part odd in the bond and is rotated by a spiral, so a
     pair with its ends swapped or from the wrong image would show up"""
     g = geometry.triangular_lattice().get_supercell(2) # 4 sites
 
@@ -91,7 +92,8 @@ def test_a_cutoff_beyond_the_range_of_the_coupling_keeps_every_pair():
         dr = r2 - r1
         d = np.sqrt(dr.dot(dr))
         if d < 0.1 or d > 1.8: return np.zeros((3, 3))
-        return np.diag([1., 0.6, 0.3])/d + np.outer(dr, [0.2, -0.1, 0.4])
+        dz = dr@[0.2, -0.1, 0.] # D along z, which the spiral keeps
+        return np.array([[1./d, dz, 0.], [-dz, 1./d, 0.], [0., 0., 0.3]])
 
     sm1 = classicalspin.SpinModel(g)
     sm1.add_tensor_2d(fun, ncells=2, vspiral=[0.1, 0.3])
@@ -105,17 +107,16 @@ def test_a_cutoff_beyond_the_range_of_the_coupling_keeps_every_pair():
 def test_the_energy_is_linear_in_the_unit_of_a_long_range_coupling():
     """A 1/r^3 coupling in eV is below 1e-5 already at a few sites, and
     the energy of a generic state is still the sum over every pair, in the
-    cell and with its periodic images turned by a spiral. A tensor that is
-    nan at zero distance does not couple a site with itself"""
+    cell and with its periodic images turned by a spiral, counterclockwise
+    for a positive angle"""
     g = geometry.triangular_lattice().get_supercell(4) # 16 sites
     unit = 1e-4
 
-    def fun(r1, r2): # dipolar, with a part odd in the bond
+    def fun(r1, r2): # anisotropic, with a part odd in the bond, D along z
         dr = r2 - r1
         d = np.sqrt(dr.dot(dr))
-        with np.errstate(invalid="ignore"): # nan for a site with itself
-            return unit*(np.identity(3) - 3.*np.outer(dr, dr)/d**2
-                    + np.outer(dr, [0.2, -0.1, 0.4]))/d**3
+        dz = dr@[0.2, -0.1, 0.]
+        return unit*np.array([[1., dz, 0.], [-dz, 1., 0.], [0., 0., -2.]])/d**3
 
     np.random.seed(7)
     theta = np.random.random(len(g.r))*np.pi
@@ -132,7 +133,7 @@ def test_the_energy_is_linear_in_the_unit_of_a_long_range_coupling():
             for b in range(-nc, nc+1):
                 angle = np.pi*(q[0]*a + q[1]*b)
                 (c, s) = np.cos(angle), np.sin(angle)
-                R = np.array([[c, s, 0.], [-s, c, 0.], [0., 0., 1.]])
+                R = np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]])
                 for i in range(len(m)):
                     for j in range(len(m)):
                         if a == b == 0 and i == j: continue
@@ -192,3 +193,78 @@ def test_every_minimization_ends_without_torque_on_the_spins():
         assert np.max(np.abs(np.cross(m, f))) < 1e-4
         es.append(sm.energy())
     assert np.max(es) - np.min(es) < 1e-6
+
+
+def test_an_added_energy_is_part_of_the_energy_that_is_minimized():
+    """One spin with E(mz)=mz/2-mz-3*mz^2, the last two terms given as calle.
+    The minimum is -3.5 at mz=1, where the field alone is at its maximum, and
+    the other local minimum is -2.5 at mz=-1"""
+    g = geometry.square_lattice()
+    g.dimensionality = 0
+
+    def calle(sm):
+        mz = sm.get_magnetization()[2][0]
+        return -mz - 3.*mz**2
+
+    np.random.seed(0)
+    sm = classicalspin.SpinModel(g)
+    sm.add_field([0., 0., 0.5])
+    sm.minimize_energy(calle=calle, verbose=False)
+    assert abs(sm.energy() + calle(sm) + 3.5) < 1e-4
+
+
+def test_a_site_is_coupled_with_its_images_and_not_with_itself():
+    """A coupling that is finite at zero distance, exp(-d^2) Sz Sz, gives no
+    anisotropy to a single spin, and in the square lattice the energy per
+    site is the sum over the eight sites around"""
+    fun = classicalspin.generating_functions(name="ZZ",
+            fc=lambda d: np.exp(-d**2))
+    g = geometry.square_lattice()
+    sm = classicalspin.SpinModel(g) # the spin along z
+    sm.add_tensor(fun)
+    assert sm.energy() == 0.
+    sm.add_tensor_2d(fun, ncells=1)
+    assert abs(sm.energy() - 4.*np.exp(-1.) - 4.*np.exp(-2.)) < 1e-5
+
+
+def test_the_spiral_wavevector_has_the_chirality_of_the_texture():
+    """With a Dzyaloshinskii-Moriya coupling the energy of a spiral depends
+    on its sense. The primitive cell with vspiral=[v,0] has the energy per
+    site of four cells with the spins at the angle +pi*v*x"""
+    fd = classicalspin.generating_functions(name="DM", J=0.6,
+            v=np.array([0., 1., 0.]))
+    fh = classicalspin.generating_functions(name="Heisenberg", J=-1.)
+    g = geometry.square_lattice()
+    es = []
+    for v in [0.5, -0.5]: # a period of four cells
+        sm = classicalspin.SpinModel(g)
+        ss = classicalspin.SpinModel(g.get_supercell((4, 1)))
+        for fun in [fd, fh]:
+            sm.add_tensor_2d(fun, vspiral=[v, 0.])
+            ss.add_tensor_2d(fun)
+        sm.theta[:], ss.theta[:] = np.pi/2, np.pi/2 # in the plane
+        ss.phi = np.pi*v*ss.geometry.r[:, 0]
+        es.append(sm.energy())
+        assert abs(sm.energy() - ss.energy()/4.) < 1e-5
+    assert abs(es[0] - es[1]) > 1. # the two senses are different states
+
+
+def test_a_spiral_needs_couplings_that_keep_their_form():
+    """With the DM vector in the plane, the bonds of the next cell of a spiral
+    are not those of the first one, turned, and the sum over one cell is not
+    the energy per cell: 0.2687 against zero in four cells. A tensor with no
+    component between z and the plane is kept by half a turn per cell"""
+    dm = classicalspin.generating_functions(name="DM") # D in the plane
+    rkky = classicalspin.generating_functions(name="RKKYTI",
+            fc=lambda d: d < 1.1)
+    g = geometry.square_lattice()
+    with pytest.raises(ValueError):
+        classicalspin.SpinModel(g).add_tensor_2d(dm, vspiral=[0.5, 0.])
+    sm = classicalspin.SpinModel(g)
+    ss = classicalspin.SpinModel(g.get_supercell((2, 1)))
+    sm.add_tensor_2d(rkky, vspiral=[1., 0.])
+    ss.add_tensor_2d(rkky)
+    sm.theta[:], sm.phi[:] = 1., 0.3
+    ss.theta[:], ss.phi = 1., 0.3 + np.pi*(ss.geometry.r[:, 0]
+            - ss.geometry.r[0, 0])
+    assert abs(sm.energy() - ss.energy()/2.) < 1e-5

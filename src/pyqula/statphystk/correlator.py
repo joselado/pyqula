@@ -1,5 +1,6 @@
 import numpy as np
 from numba import jit
+from ..neighbor import shell_reach,shell_windows
 
 def get_nnc(g,den,n=20,normalized=False,**kwargs): 
     """Compute the correlators of the first n shells, the n shortest
@@ -12,14 +13,14 @@ def get_nnc(g,den,n=20,normalized=False,**kwargs):
     deni = den.copy()
     if g.dimensionality>0: # periodic boundaries
         # replicas of the locations, every pair up to the last shell
-        rj = g.multireplicas(_replicas_within(g,np.max(ds,initial=0.)))
+        rj = g.multireplicas(_replicas_within(g,shell_reach(ds)))
         den0 = den.copy() # copy
         denj = den0.copy() # start
         for i in range(1,len(rj)//len(den0)): denj = np.concatenate([denj,den0])
     else:
         rj = ri
         denj = deni
-    cs = shell_correlators(ri,rj,deni,denj,ds,1e-3)
+    cs = shell_correlators(ri,rj,deni,denj,ds)
     if normalized: # normalize using Cauchy-Swartz inequality
         var = np.mean((den - np.mean(den))**2)
         # ignore replica effect due to periodic BC
@@ -41,27 +42,27 @@ def _replicas_within(g,d):
     return max(1,int(np.max(n)))
 
 
-def shell_correlators(ri,rj,deni,denj,ds,delta):
+def shell_correlators(ri,rj,deni,denj,ds):
     """The correlator of the fluctuations of the density, averaged over
-    the pairs (i,j) of each shell, |r_i-r_j|^2 within delta of ds[s]^2.
+    the pairs (i,j) of each shell of ds, those of neighbor.shell_windows.
     One KD-tree search finds every pair up to the last shell, so the cost
     is linear in the number of sites, rather than one double loop over
-    every pair of sites per shell. Same rule as get_nnci_jit"""
+    every pair of sites per shell, as get_nnci_jit does"""
     from scipy.spatial import cKDTree
     deni = deni - np.mean(deni) # fluctuations, zero average
     denj = denj - np.mean(denj) # fluctuations, zero average
-    ds = np.array(ds)
-    if len(ds)==0: return np.zeros(0)
-    rmax = np.sqrt(np.max(ds)**2 + delta) + 1e-6 # beyond the last shell
+    dmin,dmax = shell_windows(ds) # distances of the pairs of each shell
+    if len(dmin)==0: return np.zeros(0)
+    rmax = np.max(dmax) + 1e-6 # beyond the last shell
     pairs = cKDTree(ri).sparse_distance_matrix(cKDTree(rj),rmax,
                                                output_type="ndarray")
     ii,jj = pairs["i"],pairs["j"]
     dr = ri[ii] - rj[jj]
-    d2 = np.sum(dr*dr,axis=1) # squared distance, as get_nnci_jit has it
+    d = np.sqrt(np.sum(dr*dr,axis=1)) # distance
     prod = deni[ii]*denj[jj]
-    cs = np.zeros(len(ds))
-    for (s,di) in enumerate(ds):
-        mask = np.abs(d2 - di**2)<delta # the pairs of this shell
+    cs = np.zeros(len(dmin))
+    for s in range(len(dmin)):
+        mask = (dmin[s]<=d) & (d<=dmax[s]) # the pairs of this shell
         if np.any(mask): cs[s] = np.mean(prod[mask])
     return cs
 

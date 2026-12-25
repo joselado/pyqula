@@ -3,7 +3,7 @@ from ..green import gauss_inverse # calculate the desired green functions
 from ..green import diagonal_blocks
 from ..algebra import dagger,sqrtm
 from .smatrix import enlarge_hlist,effective_tridiagonal_hamiltonian
-from .smatrix import build_effective_hlist
+from .smatrix import build_effective_hlist,broaden_center
 from ..checkclass import is_iterable
 
 def get_full_green(ht,energy,mode="right",delta=None,ic=0):
@@ -17,13 +17,12 @@ def get_full_green(ht,energy,mode="right",delta=None,ic=0):
     # selfenergy of the leads (coupled to another cell of the lead)
         gmatrix = effective_tridiagonal_hamiltonian(ht2.central_intra,
                                         selfl,selfr,
-                                        energy=energy,
-                                        delta=delta + ht.extra_delta_central)
+                                        energy=energy,delta=delta)
     else: # not block diagonal
-        gmatrix = build_effective_hlist(ht,energy=energy,
-                                          delta=delta + ht.extra_delta_central,
+        gmatrix = build_effective_hlist(ht,energy=energy,delta=delta,
                                           selfl=selfl,
                                         selfr=selfr)
+    gmatrix = broaden_center(gmatrix,ht)
     test_gauss = False # test=True has no effect: green.gauss_inverse never
     # forwards it to algebratk.gaussinv.gauss_inverse, which itself hardcodes
     # test=False internally regardless of what's passed in
@@ -32,8 +31,8 @@ def get_full_green(ht,energy,mode="right",delta=None,ic=0):
     elif mode=="central": 
         # several cells: every diagonal block from one sweep from each
         # side, where one gauss_inverse per cell is a whole sweep per cell
-        if ic is None: # provide a list of all the Green's functions
-            return diagonal_blocks(gmatrix)
+        if ic is None: # every cell of the central region
+            return diagonal_blocks(gmatrix)[1:-1] # not the two lead cells
         elif is_iterable(ic): # an iterable  
             gs = diagonal_blocks(gmatrix)
             return [gs[ii+1] for ii in ic] # block 0 is the left lead cell

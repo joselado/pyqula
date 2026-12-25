@@ -2,102 +2,8 @@
 from copy import deepcopy
 import numpy as np
 from scipy.sparse import csc_matrix as csc
-from scipy.sparse import csc_matrix 
 from scipy.sparse import bmat
 from . import geometry
-
-
-def honeycomb_ribbon(n=1,rtype="zigzag",stype="AB",has_spin=True,
-                     t = 0.1,efield=0.1):
-  """Return the hamiltonian of a ribbon"""
-  if rtype=="zigzag":  g = geometry.honeycomb_zigzag_ribbon(n)
-  elif rtype=="armchair": # it built a zigzag ribbon under this name
-    raise NotImplementedError("armchair multilayer ribbons are not "
-            "implemented, only rtype='zigzag'")
-  else:
-    raise ValueError("unknown ribbon type "+repr(rtype)+"; honeycomb_ribbon "
-            "accepts 'zigzag'")
-  h = g.get_hamiltonian(has_spin=has_spin) # hamiltonian
-  if stype=="ABC": # trilayer ABC
-    h = build_honeycomb_trilayer(h,t,mvl=[0.,1.])
-  elif stype=="AB": # trilayer ABC
-    h = build_honeycomb_bilayer(h,t,mvl=[0.,1.])
-  add_electric_field(h,e=efield)
-  return h
-
-
-
-
-def bilayer_aa(h,t = 0.1):
-  """ Creates a bilayer from a honeycomb ribbon"""
-  nlayers = 2 # number of layers
-  g = h.geometry # get the geometry
-  go = deepcopy(g) # copy the geometry
-  go.x = [] 
-  go.y = []
-  go.z = []
-  if g.name == "honeycomb_armchair_ribbon": dx ,dy = 1. ,0.
-  if g.name == "honeycomb_zigzag_ribbon": dx ,dy = 0. ,-1.
-  for (xi,yi) in zip(g.x,g.y):  # modify the geometry
-    go.x.append(xi)
-    go.x.append(xi+dx)
-    go.y.append(yi)
-    go.y.append(yi+dy)
-    go.z.append(1.)
-    go.z.append(-1.)
-  go.x,go.y,go.z = np.array(go.x),np.array(go.y),np.array(go.z) # put arrays
-  # now modify the hamiltonian
-  ho = deepcopy(h)
-  n = len(ho.intra) # dimension
-  intra = [[0. for i in range(2*n)] for j in range(2*n)]
-  inter = [[0. for i in range(2*n)] for j in range(2*n)]
-  norb = n # number of orbitals
-  # get the atoms which hop according to monolayer type...
-  if h.has_spin: 
-    norb = norb/2
-    tl = [] # interlayer pairs
-    x, y, z = go.x, go.y, go.z
-    for i in range(len(x)): # loop over atoms
-      for j in range(len(x)): # loop over atoms
-        if 1.9 < np.abs(z[i]-z[j]) < 2.1: # if in contiguous layers 
-          dd = (x[i]-x[j])**2 + (y[i] - y[j])**2 + (z[i] - z[j])**2
-          if 3.9<dd<4.1:
-            tl.append([i,j])
-    for i in range(norb):
-      for j in range(norb):  # assign interlayer hopping
-        for s in range(2):
-         for l in range(nlayers):
-          intra[2*nlayers*i+s+2*l][2*nlayers*j+s+2*l] = h.intra[2*i+s,2*j+s]
-          inter[2*nlayers*i+s+2*l][2*nlayers*j+s+2*l] = h.inter[2*i+s,2*j+s]
-    # now put the interlayer hopping
-    for p in tl:
-      for s in range(2): # loop over spin
-        intra[2*p[0]+s][2*p[1]+s] = t  
-        intra[2*p[1]+s][2*p[0]+s] = np.conjugate(t)  
-  else:
-    raise NotImplementedError("bilayer_aa is only implemented for 1d "
-            "Hamiltonians")
-  if h.has_eh:
-    raise NotImplementedError("bilayer_aa is not implemented for Hamiltonians "
-            "with the electron-hole (Nambu) degree of freedom")
-  ho.intra = np.array(intra)
-  ho.inter = np.array(inter)
-  ho.geometry = go
-  return ho   
-
-
-
-def add_electric_field(h,e = 0.0):
-  """Adds electric field to the system"""
-  h.add_onsite(lambda r: e*r[2])
-  return h
-
-def multilayered_hamiltonian(h,dr=np.array([0.,0.,0.])):
-  """ Creates a multilayered hamiltonian by adding several layers """
-
-
-
-
 
 
 def add_interlayer(t,ri,rj,has_spin=True,is_sparse=True):
@@ -195,25 +101,6 @@ def build_honeycomb_trilayer(h,t=0.1,mvl=None):
 
 
 
-def get_armchair_bilayer(n=10):
-  """Get hamiltonian of an armchair bilayer"""
-  g = geometry.honeycomb_armchair_ribbon(30)
-  drs = [np.array([0.,0.,-1.]),np.array([np.sqrt(3.)/2.,0.,1.])]
-  g = geometry.apilate(g,drs=drs)
-  h = g.get_hamiltonian()
-  return h
-
-
-def get_zigzag_bilayer(n=10):
-  """Get hamiltonian of a zigzag bilayer"""
-  g = geometry.honeycomb_zigzag_ribbon(40)
-  drs = [np.array([0.,0.,-1.]),np.array([0.,1.,1.])]
-  g = geometry.apilate(g,drs=drs)
-  h = g.get_hamiltonian()
-  return h
-
-
-
 def bilayer_geometry(g,mvl=None,dz=2.0):
   if mvl is None: # if not provided assume firs neighbors
     mvl = g.r[0] - g.r[1]
@@ -242,10 +129,9 @@ def multilayer_hopping(dz=2.0,ti=0.3):
   """Function to calculate the hopping in multilayer systems"""
   def fun(r1,r2):
     dr = r1-r2
+    # the vertical pair first, for dz=1 it is also at distance 1
+    if abs(dr.dot(dr)-dz**2)<0.1 and abs(dr[2]**2-dz**2)<0.1: return ti
     if 0.9<dr.dot(dr)<1.1: return 1.0 # first neighbor
-    if abs(dr.dot(dr)-dz**2)<0.1: 
-      if abs(dr[2]**2-dz**2)<0.1: 
-        return ti # first neighbor
     return 0.0
   return fun
 

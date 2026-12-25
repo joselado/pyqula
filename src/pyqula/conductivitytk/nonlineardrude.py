@@ -203,6 +203,10 @@ class _Channel():
         self.dim = hm.dimensionality
         self.ks = np.array(ks,dtype=np.float64)
         self.dirs,self.rcart,self.ms = _bloch_series(hm)
+        # the Cartesian axes along which the lattice vectors of the hoppings
+        # have a component: the derivative along any other one is zero
+        size = np.max(np.abs(self.rcart),axis=0)
+        self.axes = [a for a in range(3) if size[a]>1e-9*np.max(size)]
         self.nbands = self.ms.shape[1]
         self.degeneracy_tol = degeneracy_tol
         self.scale = max(float(np.max(np.abs(self.ms))),1e-12)
@@ -222,16 +226,17 @@ class _Channel():
 
     def _alphas(self,N):
         """The multi-indices (p,q,r) of the Taylor coefficients up to total
-        order N, ordered by total order. Only the periodic directions get a
-        nonzero index: r = 0 below 3D and q = r = 0 in 1D, so a 1D or 2D
-        cell does the same work as with a two-index recursion"""
+        order N, ordered by total order. Only the Cartesian axes that the
+        lattice vectors reach (self.axes) get a nonzero index: r = 0 for a
+        layer in the xy plane and q = r = 0 for a chain along x, so they do
+        the same work as with a two-index or a one-index recursion"""
         out = []
         for n in range(N+1):
             for p in range(n+1):
-                if self.dim<2: qs = [0] if p==n else []
-                elif self.dim<3: qs = [n-p]
-                else: qs = range(n-p+1)
-                for q in qs: out.append((p,q,n-p-q))
+                for q in range(n-p+1):
+                    a = (p,q,n-p-q)
+                    if all(a[i]==0 or i in self.axes for i in range(3)):
+                        out.append(a)
         return out
 
     def _chunks(self,nalpha=1):
@@ -275,8 +280,8 @@ class _Channel():
         finite-difference scheme manufactures a spurious nonzero value there
         and so destroys the very thing being measured."""
         counts = [list(axes).count(a) for a in range(3)]
-        # no momentum along a direction that is not periodic
-        if any(counts[a]>0 for a in range(self.dim,3)):
+        # the bands do not depend on the momentum along the other axes
+        if any(counts[a]>0 and a not in self.axes for a in range(3)):
             return np.zeros(self.es.shape)
         if self.nbands==1:
             w = np.ones(len(self.rcart),dtype=np.complex128)
@@ -311,7 +316,7 @@ class _Channel():
 
         by Rayleigh-Schroedinger perturbation theory carried out in the ring
         of truncated Taylor series in the three Cartesian components of d
-        (only the periodic ones, see _alphas). Writing
+        (only those that the lattice vectors reach, see _alphas). Writing
         H(k+d) = sum_a Hc[a] d^a and expanding the eigenpair as
         eps = sum_a e[a] d^a, v = sum_a v[a] d^a with the intermediate
         normalization u^dag v[a] = 0 for a != 0, the eigenvalue equation
@@ -519,8 +524,9 @@ def nonlinear_drude_components(h,l,channel="spin",nk=100,T=None,fermi=0.,
         tau=1.,omega=0.,degeneracy_tol=1e-8):
     """Every component of the l-th order conductivity, as
     {"x^l1 y^l2 z^l3;b": value}: the l field powers split between the
-    directions, times the current directions. The directions are x and y
-    in 1D and 2D, and x, y and z in 3D, where a spin splitting that
+    directions, times the current directions. The directions are x and y,
+    and z too in 3D or when the lattice vectors of a chain or a layer have
+    a component along z. In 3D a spin splitting that
     involves k_z (a d_xz form factor) responds only in components with a
     z. They share one k-mesh, one set of Bloch phases and one perturbation
     expansion, so this is much cheaper than the equivalent individual
@@ -532,10 +538,11 @@ def nonlinear_drude_components(h,l,channel="spin",nk=100,T=None,fermi=0.,
 
 
 def _directions(chans):
-    """Cartesian directions of the sweep of _components: x and y below 3D,
-    the keys the sweep always had (the y components of a 1D cell are
-    zero), and x, y and z in 3D"""
-    return "xyz" if chans[0][1].dim==3 else "xy"
+    """Cartesian directions of the sweep of _components: x and y, and z too
+    in 3D or when a lattice vector has a component along z. A component
+    along an axis that the lattice vectors do not reach is zero"""
+    z = any(c.dim==3 or 2 in c.axes for (s,c) in chans)
+    return "xyz" if z else "xy"
 
 
 def _components(chans,norm,l,channel,T,mu,tau,omega):
@@ -543,7 +550,7 @@ def _components(chans,norm,l,channel,T,mu,tau,omega):
     dirs = _directions(chans)
     out = dict()
     for l1 in range(l+1):
-        # powers of E_y; the rest of the l powers are E_z, none below 3D
+        # powers of E_y; the rest of the l powers are E_z, if there is one
         l2s = range(l-l1+1) if "z" in dirs else [l-l1]
         for l2 in l2s:
             field = "x"*l1+"y"*l2+"z"*(l-l1-l2)
@@ -559,7 +566,7 @@ def nonlinear_drude_orders(h,lmax=6,channel="spin",nk=100,T=None,fermi=0.,
         tau=1.,omega=0.,degeneracy_tol=1e-8):
     """Selection-rule sweep: for each order l = 0..lmax, the largest
     |sigma^{x^l1 y^l2 z^l3 ; b}| over all of that order's components, those
-    of nonlinear_drude_components (l3 = 0 and b in x, y below 3D).
+    of nonlinear_drude_components.
 
     The lowest l at which this is nonzero is the order of the magnet, and so
     a direct readout of the X-wave index -- d gives 1, f gives 2, g gives 3

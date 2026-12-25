@@ -262,6 +262,9 @@ def add_valley_exchange(h,v):
     if np.iscomplexobj(np.array([vx,vy])): raise ValueError(
             "add_valley_exchange needs real vx and vy, since a complex "
             "one would add a non-Hermitian term, got "+repr(v))
+    if vz!=0.: # the part along tau_z
+        check.require_staggering(h,"a valley exchange")
+        check.require_bonds(h.geometry,"a valley exchange")
     h.turn_multicell()
     if vz!=0.: h.add_modified_haldane(vz*valley_coupling(h.geometry))
     if vx!=0. or vy!=0.:

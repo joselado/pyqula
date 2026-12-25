@@ -1,6 +1,7 @@
 import numpy as np
 from . import supercell
 from . import sculpt
+from .geometrytk.fractional import update_fractional
 
 
 def bulk2ribbon(obj,**kwargs):
@@ -59,6 +60,7 @@ def hamiltonian_ribbon(hin,n=10):
   h.dimensionality = 1
   h.geometry.dimensionality = 1
   h.geometry = sculpt.rotate_a2b(h.geometry,h.geometry.a1,np.array([1.,0.,0.]))
+  update_fractional(h.geometry) # those of the ribbon
   return h
 
 

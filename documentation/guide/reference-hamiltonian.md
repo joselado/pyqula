@@ -67,6 +67,9 @@ Optional arguments:
   `"KPM"` (Chebyshev expansion, for large unit cells)
 - frand=None: generator of the random vectors of the KPM trace, only with
   `mode="KPM"`
+- scale=10, ntries=10: only with `mode="KPM"`, the largest energy of the
+  expansion, which has to hold the whole spectrum, and the number of random
+  vectors
 - biorthogonal=False: non-Hermitian Hamiltonians only, use the
   Green's-function spectral function
 - write=True: also write `KDOS_BANDS.OUT`
@@ -431,7 +434,9 @@ Arguments
 The same hopping as `h.add_haldane()`, but with an extra sign $\tau_i$
 between the two sublattices. The two valleys get opposite masses and the
 Chern number is zero: it is a valley Hall insulator instead of a Chern
-insulator. The two names are the same method.
+insulator. The two names are the same method. The sign needs a lattice with
+two sublattices, as the honeycomb lattice; otherwise, as on the triangular
+and kagome lattices, it raises `ValueError`.
 
 Arguments
 
@@ -453,7 +458,8 @@ Arguments
 
 ## h.add_anti_kane_mele()
 The Kane-Mele term with the extra sublattice sign $\tau_i$, in the same way
-as `h.add_modified_haldane()` is related to `h.add_haldane()`.
+as `h.add_modified_haldane()` is related to `h.add_haldane()`. It also needs
+a lattice with two sublattices.
 
 Arguments
 
@@ -564,18 +570,21 @@ Only for 0D, 1D and 2D systems
 ## h.add_strain()
 Change the hoppings according to a strain field. In graphene a
 non-uniform strain acts as a pseudo-magnetic field, with opposite sign in
-the two valleys.
+the two valleys. Only the hoppings between different positions change. The
+onsite energies, the exchange fields and the onsite pairing stay as they are,
+so you can add them before or after the strain.
 
 Arguments
 
-- sr: function of the position that gives the local strain. It is read at the
-  middle of each bond, as in `h.add_haldane()`
+- sr: function that gives the factor of each hopping. What it takes depends
+  on `mode`
 
 Optional arguments
 
-- mode="scalar": `"scalar"` multiplies each hopping by `sr(r)`;
-  `"directional"` also uses the direction of the bond, for anisotropic
-  strain
+- mode="scalar": `"scalar"` multiplies each hopping by `sr(r)`, with `r` the
+  middle of the bond, as in `h.add_haldane()`; `"directional"` by `sr(dr)`,
+  with `dr` the vector along the bond, for anisotropic strain;
+  `"non_uniform"` by `sr(r,dr)`, for a strain that depends on both
 
 ## h.add_crystal_field()
 Add a crystal field: an onsite energy that depends on the neighbors of each
@@ -618,7 +627,11 @@ Optional arguments
 - vector=[0.,0.,1.]: the axis around which the spins rotate
 - qspiral=[1.,0.,0.]: the wavevector $\mathbf q$ of the spiral, in reduced
   coordinates. The spins turn by $2\pi\,\mathbf q\cdot\mathbf R$ between two
-  cells, so `[1/3,0,0]` closes after three cells
+  cells, so `[1/3,0,0]` closes after three cells. For a positive $\mathbf q$
+  they turn clockwise, seen from the tip of `vector`. The `vspiral` of
+  [`sm.add_tensor_2d()`](reference-other.md#smadd_tensor-smadd_tensor_2d)
+  turns counterclockwise, so with `vector` along $z$ the same spiral is
+  $\mathbf q=-$`vspiral`$/2$
 - fractional=True: the spins turn from site to site inside the cell too. With
   `False` all the sites of a cell turn together
 
@@ -627,7 +640,7 @@ after a spin rotation around `vector`. A Rashba coupling is not, unless it
 conserves the spin along `vector`, and then the call raises an error. In that
 case use a supercell with the turning field
 
-Needs a spinful Hamiltonian
+Needs a spinful Hamiltonian with periodic directions
 
 ## h.get_supercell()
 The same Hamiltonian written on a larger cell, with every term of `h` (spin-orbit
@@ -718,7 +731,8 @@ Optional arguments
   meaning that the singlet part is even and the triplet part odd under
   exchange of the two positions; otherwise it raises `ValueError`
 - d=[0.,0.,1.]: the d-vector of a triplet pairing, a 3-vector or a function
-  of the position
+  of the position. It is only for a named `mode`: with a function `mode`,
+  which already gives the spin matrix, it raises `TypeError`
 - rcut=None: for a function `mode`, the distance the pairing reaches; a
   pair of sites farther than `rcut` has no pairing. `None` is 5.0 in a
   periodic system and every pair in a finite one. With a named `mode` it
@@ -817,12 +831,16 @@ exchange $J_{ij}$ mediated by the electrons of `h` (see
 
 Optional arguments
 
-- mode="pm": `"pm"` adds two local exchange fields to the Hamiltonian and
-  takes the energy difference between parallel and antiparallel alignment,
-  $J = -(E_{\uparrow\uparrow}-E_{\uparrow\downarrow})/(4\,\delta J^2)$, with
-  $\delta J$ the strength of the two fields, at fixed filling. `"LR"` uses
+- mode="pm": `"pm"` adds two local exchange fields along $z$ to the
+  Hamiltonian and takes the total energy for the four signs of the fields,
+  $J = -(E_{\uparrow\uparrow}-E_{\uparrow\downarrow}-E_{\downarrow\uparrow}+E_{\downarrow\downarrow})/(8\,\delta J^2)$,
+  with $\delta J$ the strength of the two fields, at fixed filling. For a
+  magnetic host or a host with spin-orbit coupling it is the coupling of the
+  $z$ components of the two moments. The fields repeat in every cell, so in a
+  metal check that $J$ does not change in a larger supercell. `"LR"` uses
   linear response, $J_{ij}\propto\chi_{ij}(\omega=0)$, which is faster for
-  many separations
+  many separations. It needs a host that is the same for the two spins, and a
+  magnetic host or one with spin-orbit coupling raises `NotImplementedError`
 - for `mode="pm"`: `ri`, `rj` the positions of the two impurities
   (required), each on a site of the unit cell of `h`, `nk=10`, `dj=1e-1` the
   strength of the local exchange fields. Take a supercell for two sites
@@ -889,7 +907,11 @@ Optional arguments:
   many states per k-point, the ones closest to the middle of `energies`.
   The Lorentzian tails of the states more than 10 `delta` away can be
   missing, as in `h.get_multi_fermi_surface()`
-- projection="TB": `"TB"` or `"atomic"`
+- projection="TB": `"TB"` or `"atomic"`. An atomic map is drawn in the plane
+  $z=0$, and the value at a point does not depend on the window that is drawn.
+  When all the sites are in this plane, the integral of the map over one unit
+  cell is the DOS. With sites out of the plane and in 3D, the map is a cut of a
+  density normalized in the volume, which decays with the height of the sites
 - verbose=True: with `False` nothing is printed
 
 ## h.get_chi()
@@ -1081,7 +1103,8 @@ states, and gives the full spin- and site-resolved $\chi(\omega)$.
 Optional arguments:
 
 - W=None: the interaction, by default the one of the mean-field calculation
-- q=None, energies, delta: as in `h.get_chi()`
+- q=None, energies, delta: as in `h.get_chi()`. With `q=None` each
+  $\mathbf q$ is dressed and then averaged, which gives the local response
 - nk=None: the k-mesh, by default the one of the mean-field calculation that
   gave `h`, and 20 for any other `h`. A different `nk` raises `ValueError`
 - T=None: temperature of the occupations, by default the temperature of the
@@ -1281,7 +1304,10 @@ Optional arguments:
 - V=None: the electron-hole interaction. `None` uses the one of the
   mean-field calculation, an exchange `J1` included; with an exchange,
   `screening` and `solver="qtt"` are refused. Otherwise a dictionary
-  `{(n1,n2,n3): matrix}`, or a matrix for an onsite interaction;
+  `{(n1,n2,n3): matrix}`, or a matrix for an onsite interaction, with the
+  convention $H=\frac{1}{2}\sum_{ij,\mathbf d} W_{ij}(\mathbf d)n_i n_j$.
+  The sum counts each bond from its two ends, so write $V_1$ in both
+  directions, or $2V_1$ in only one;
   `bsetk.interaction.density_interaction` builds one from `U`, `V1`, `V2`,
   `V3`, `Vr`
 - Q=None: total momentum $\mathbf Q$ of the exciton, by default zero
@@ -1322,12 +1348,15 @@ The `BSE` object has `energies`, `amplitudes` (the resonant amplitudes
 $A_{vc}(\mathbf k)$), `amplitudesY` (the antiresonant ones, zero with
 `tda`), `pairs` (the label `(ik,iv,ic)` of each transition), and the
 methods `get_energies(n)`, `get_binding_energies(n)` and
-`get_lowest_transition()`. The last one is the lowest free transition, from
-which binding energies are measured.
+`get_lowest_transition()`. With `solver="iterative"` and `"qtt"`, ask for
+enough excitons with `neig`, since a larger `n` in these methods raises
+`ValueError`. The last method gives the lowest free transition, from which
+binding energies are measured.
 
 ## h.get_exciton_energies()
 Return the exciton energies $E_X$, sorted. Same arguments as `h.get_bse()`,
-and `n=None` to keep only the `n` lowest.
+and `n=None` to keep only the `n` lowest. With `solver="iterative"`, `n` is
+also the number of excitons it computes when `neig` is not given.
 
 ## h.get_exciton_binding_energies()
 Return the binding energies of the excitons, the lowest free transition
@@ -1783,7 +1812,9 @@ states at the momentum `k`, sorted by their phase. `op` comes from
 `topology.invariant_momenta(h,op)`. For a spinful Hamiltonian a rotation
 acts on the spin too, so $C_n$ has eigenvalues with $\lambda^n=-1$. The
 method raises `ValueError` when `op` is not a symmetry, when `op` moves `k`,
-and when the gap closes at `k`. See
+and when the gap closes at `k`. A mean-field Hamiltonian keeps `op` only
+up to the error of the loop, and there the gap at `k` has to be larger than
+twice the term that breaks `op`. See
 [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -1849,8 +1880,10 @@ Return the Hall conductivity, in units of $e^2/h$, of the composite fermion
 state of a two-dimensional band at a fractional filling. Each electron
 carries `nflux` flux quanta, the composite fermions fill an integer number
 of the subbands of the band in this field, and with $C$ their Chern number
-the result is $\sigma_{xy}=C/(1+n_{\rm flux}C)$. It is `nan` when the gap of
-the composite fermions is closed. See
+the result is $\sigma_{xy}=C/(1+n_{\rm flux}C)$. The flux and $C$ are taken
+with respect to the $z$ axis, so exchanging $\vec a_1$ and $\vec a_2$ does not
+change the result. It is `nan` when the gap of the composite fermions is
+closed. See
 [Fractional filling of a Chern band](topological-invariants.md#fractional-filling-of-a-chern-band-composite-fermions).
 
 Arguments:
@@ -1859,7 +1892,9 @@ Arguments:
 - nflux=2: the flux quanta attached to each electron, an even number; 2 when
   the carriers see a band with $C=1$ (the electrons of a $C=1$ band, the
   holes of a $C=-1$ band), $-2$ in the opposite case
-- nk=20: the k-mesh of the supercell of the composite fermions, `nk` x `nk`
+- nk=20: the k-mesh of the supercell of the composite fermions, `nk` x `nk`,
+  for the Chern number. The edges of the gap are searched over $\mathbf k$
+  starting from this mesh, so a gap that closes between its points is found
 - gaptol=1e-6: the gap below which the state counts as gapless
 
 ## h.get_composite_fermion_gap()
@@ -1876,7 +1911,7 @@ denominator of the number of electrons per cell, in a uniform field of
 $n_{\rm flux}$ flux quanta per electron. The Fermi energy is at zero, in the
 middle of the gap above the filled bands, so `get_bands()` gives their
 Hofstadter spectrum and `get_chern()` their Chern number. Optional argument:
-nk=20, the k-mesh on which the gap is located.
+nk=20, the k-mesh from which the edges of the gap are searched.
 
 ## h.get_chern()
 Return the Chern number of the occupied bands,
@@ -1966,12 +2001,20 @@ Optional arguments:
 - mode="Wilson": `"Wilson"` uses the Fukui-Hatsugai-Suzuki plaquettes;
   `"Green"` uses the Green's-function Kubo formula, and is used
   automatically with `operator`
-- operator=None: restrict the curvature to a subspace, for example
-  `"valley"` for the valley-resolved curvature (see [Operators](operators.md))
+- operator=None: weight the curvature with an operator, for example
+  `"valley"` for the valley-resolved curvature (see [Operators](operators.md)).
+  The Bloch phases are then taken from the positions of the sites, so the
+  map does not depend on which cell each site is assigned to. Without an
+  operator every orbital is at the origin of its cell, so the two maps differ
+  at each k-point
 - nsuper=1: number of copies of the window in each direction
 - kpath: compute along a k-path instead of on a 2D mesh; for a curvature
   to plot next to the bands, `h.get_berry_curvature_path()` is simpler
-- delta=0.001: broadening for `mode="Green"`
+- delta=None: broadening for `mode="Green"`, by default 0.001 times the
+  largest hopping between two sites, which is $t$ in most models
+- window=None: `[emin,emax]`, take the states with an energy inside this
+  window instead of the ones below zero. It needs `mode="Wilson"` without an
+  operator
 - write=True: also write the map to `BERRY_MAP.OUT`
 
 ## h.get_berry_curvature_path()
@@ -1989,7 +2032,8 @@ Optional arguments:
 - reciprocal=False: with `True`, the k-points of `kpath` are Cartesian, in
   the coordinates of `h.get_berry_curvature()`, instead of reduced
 - dk=0.01: side of the plaquette of the Wilson loop, in reduced coordinates
-- mode="Wilson", operator=None, delta=0.001: as in `h.get_berry_curvature()`
+- mode="Wilson", operator=None, delta=None, window=None: as in
+  `h.get_berry_curvature()`
 - write=True: also write the k-points and the curvature to
   `BERRY_CURVATURE.OUT`
 
@@ -2051,10 +2095,11 @@ k-mesh.
 Optional arguments
 
 - spatial_sum = True: average over the sites, returning one 3-vector
-- non_unitarity = False: average the squared components of $\vec q$
-  instead. This only says whether the state is non-unitary, not the
-  direction; use `h.get_dvector_non_unitarity()` for the vector.
-- nk = 10: k-points per direction, only used with `non_unitarity=True`
+- non_unitarity = False: average instead the squared components of the matrix
+  $Q_{ij}(\mathbf k)=i\sum_l \vec d_{il}\times\vec d^*_{jl}$ between the sites
+  of the cell, which is $\vec q(\mathbf k)$ for one site per cell. The result
+  is the same in a supercell. It only says whether the state is non-unitary,
+  not the direction; use `h.get_dvector_non_unitarity()` for the vector.
 
 ## h.get_superfluid_weight()
 Return the superfluid weight tensor $D_s^{ab}$ of a BdG Hamiltonian in one,
@@ -2144,15 +2189,16 @@ Returns a complex number
 ## h.get_nonlinear_drude_components()
 All components of the $l$-th order nonlinear Drude conductivity, as a
 dictionary `{"x^l1 y^l2;b": value}`. It uses one k-mesh for all components,
-so it is faster than separate calls. For a 3D Hamiltonian the keys are
+so it is faster than separate calls. In 3D, or when a lattice vector has a
+component along $z$, the keys are
 `{"x^l1 y^l2 z^l3;b": value}`, with the fields and the current along $x$,
 $y$ and $z$.
 
 ## h.get_nonlinear_drude_orders()
 For each order $l = 0$ to `lmax`, the largest
 $|\sigma^{x^{l_1}y^{l_2};b}|$ over the components of that order, and over
-the components with $z$ too for a 3D Hamiltonian. The lowest $l$ with a
-nonzero value is the wave index.
+those with $z$ too when `h.get_nonlinear_drude_components()` gives them. The
+lowest $l$ with a nonzero value is the wave index.
 
 Optional arguments
 
@@ -2380,7 +2426,9 @@ Optional arguments:
 - nk=100: k-points per direction
 - T=None: temperature, $0.05\,t$ by default; a given value must be positive
 - components=None: one component such as `"xyy"` (or `"xxyy"` at third
-  order), a list of them, or every component along the periodic directions
+  order), a list of them, or every component along the Cartesian axes of the
+  lattice vectors: $x$ and $y$ for a layer in the $xy$ plane, $y$ for a chain
+  along $y$
 - degeneracy_tol=1e-6: relative band spacing below which bands are taken as
   degenerate
 
@@ -2391,7 +2439,8 @@ $e^{n+1}a^{n+1-d}/(\hbar t^{n-1})$.
 ## h.get_berry_curvature_dipole()
 Return the Berry curvature dipole $D_a$, the Fermi-surface average of the
 band velocity times the Berry curvature, behind the nonlinear Hall effect of
-a metal with time reversal. In 2D an array $[D_x,D_y]$, in units of $a$, with
+a metal with time reversal. For a layer in the $xy$ plane, an array
+$[D_x,D_y]$ in units of $a$, with
 $\sigma_{xyy}=\tau D_y$ and $\sigma_{yxx}=-\tau D_x$; in 3D a $3\times3$ array
 $D_{ab}$ with the curvature as a pseudovector. Arguments `nk=100`, `T=None`
 ($0.05\,t$),
@@ -2521,8 +2570,9 @@ Optional arguments:
 
 - nk=12: k-points per direction. A mesh much denser along one direction than
   along another one is refused when the spread has no minimum on it
-- cutoff=1e-6: hoppings smaller than this are dropped (the hopping inside the
-  cell is always kept). With `0.0` the bands are reproduced exactly
+- cutoff=None: energy below which a hopping is dropped (the hopping inside the
+  cell is always kept). `None` takes $10^{-6}$ of the width of the
+  widest band, and at most `1e-6`. With `0.0` the bands are reproduced exactly
 - trial_vectors=None: matrix of size (orbitals, Wannier functions) with the
   orbitals from which the minimization starts, by default the orbitals of the
   model where the bands have most weight
@@ -2866,12 +2916,12 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
   $Z\gamma_f$. `U` is the residual interaction of the Kondo lattice, for
   `"+-"` of the f orbitals only, and it raises an error where
   $1-U\chi(q,0)$ is not positive. Returns `(energies,chi)`, one matrix per
-  energy, with the zero-frequency weight of a free moment as a peak of
-  width `delta`, so $\chi(0)$ is the isothermal static response. With
-  `curie=True` it returns `(energies,chi,C)`, the Curie weight $C$ apart;
-  the isothermal static response is then $\chi(0)-C/T$. Levels of one
-  momentum closer than the smaller of `delta` and `T` count as degenerate. It works in any
-  dimensionality; a finite system ignores `q`
+  energy, with the weight of a free moment as a peak of width `delta` at zero
+  frequency. $\chi(0)$ is the isothermal static response for any `delta`.
+  With `curie=True` it returns `(energies,chi,C)`, with `chi` the response
+  broadened by `delta` alone and $C$ the Curie weight that it misses; the
+  static response is then $\chi(0)-C/T$. It works in any dimensionality; a
+  finite system ignores `q`
 
 ## GrapheneGeometry(g)
 A `Geometry` for graphene multilayers `g` (bilayer, twisted bilayer,
@@ -2880,15 +2930,20 @@ twisted trilayer...), with a method `.relax()` (see
 `from pyqula.graphenetk.geometry import GrapheneGeometry`. `g` must have
 `has_sublattice=True`, otherwise it raises `ValueError`.
 
-- `g.relax(nrep=1,maxiter=500,verbose=False,layer_pairs=None,gsfe_coeffs=...,elastic_coeffs=...)`:
+- `g.relax(maxiter=500,verbose=False,layer_pairs=None,gsfe_coeffs=...,elastic_coeffs=...)`:
   minimizes the stacking energy between layers (the generalized stacking
   fault energy, GSFE) plus the elastic energy inside each layer, with
   respect to in-plane displacements, and returns a new relaxed
   `GrapheneGeometry`. `layer_pairs` gives the pairs of layers (ordered by
   $z$) with a stacking energy, by default all neighboring pairs;
   `gsfe_coeffs` and `elastic_coeffs` replace the graphene parameters.
-  A ribbon or a finite island raises `NotImplementedError`, and a single layer
-  raises `ValueError`.
+  `g` has to be the rigid lattice, with every bond of length 1, so a relaxed
+  geometry given again raises `ValueError`, as a single layer does. A ribbon
+  or a finite island raises `NotImplementedError`. A relaxation that does not
+  reach the minimum in `maxiter` iterations raises
+  `RelaxationConvergenceError`, which is imported with
+  `from pyqula.graphenetk.relax import RelaxationConvergenceError`, and a
+  larger `maxiter` solves it.
 
 ## GrapheneHamiltonian(geometry)
 A Hamiltonian for a graphene multilayer `geometry` (usually a

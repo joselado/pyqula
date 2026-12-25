@@ -252,3 +252,15 @@ def test_inplane_valley_refuses_a_lattice_that_is_not_one_honeycomb():
         h.get_operator("valley_x")
     with pytest.raises(ValueError,match="honeycomb"):
         h.add_valley_exchange([0.1,0.,0.])
+
+
+def test_valley_operator_of_rounded_positions():
+    """In a buckled honeycomb lattice whose positions are written with four
+    decimals the valley operator is still tau_z=+-1 at the Dirac points"""
+    g = geometry.buckled_honeycomb_lattice()
+    g.r, g.a1, g.a2 = [np.round(x,4) for x in (g.r,g.a1,g.a2)]
+    g.r2xyz()
+    op = g.get_hamiltonian(has_spin=False).get_operator("valley")
+    es = [np.max(np.abs(np.linalg.eigvalsh(np.array(op(np.eye(2),k=k)))))
+            for k in ([1./3.,2./3.,0.],[1./3.,1./3.,0.])] # one of them is K
+    assert abs(np.max(es)-1.)<1e-3

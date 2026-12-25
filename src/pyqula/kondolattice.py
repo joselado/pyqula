@@ -75,6 +75,7 @@ Eq. 133-134) model, which needs a Nambu-doubled SU(2) gauge theory and is
 out of scope here."""
 import numpy as np
 
+from . import check
 from .hamiltonians import Hamiltonian, _mean_field_scf_result
 from .htk import fusion
 from .scftk.kondolattice import kondo_lattice_mean_field
@@ -273,6 +274,7 @@ class KondoLatticeHamiltonian(Hamiltonian):
         self._kondo_pairs = pairs
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
+        require_normal_spinful(self, "KondoLatticeHamiltonian")
         if callable(kwargs.get("J")) or kwargs.get("form_factor") is not None:
             require_onsite_coupling(self, "a function J(rc, rm) or a form "
                     "factor")
@@ -513,6 +515,19 @@ def pairs_after_removal(h, store, name):
     return [(new[ci], new[fi]) for (ci, fi) in pairs]
 
 
+def require_normal_spinful(h, name):
+    """Raise unless the Hamiltonian h of the lattice of the class name has
+    two components per site, the two spins, and is Hermitian. The site
+    pairs are read as the spin orbitals 2 i and 2 i + 1, which are other
+    orbitals in a Nambu or in a spinless matrix"""
+    what = "the mean field of a "+name
+    check.require_spin(h, what)
+    if h.has_eh:
+        raise ValueError(name+" does not support a "
+                "BdG (Nambu) conduction-electron Hamiltonian")
+    check.require_hermitian(h, what)
+
+
 def fuse_localized_orbitals(self, hc, name):
     """Build in self the conduction electrons of hc with a second, initially
     decoupled sublattice of localized f-sites on top, one per site of hc's
@@ -522,6 +537,7 @@ def fuse_localized_orbitals(self, hc, name):
     if hc.has_eh:
         raise ValueError(name+" does not support a "
                 "BdG (Nambu) conduction-electron Hamiltonian")
+    check.require_hermitian(hc, "the mean field of a "+name)
     hc = hc.copy()
     hc.turn_spinful()
     hc = hc.get_dense()

@@ -1,7 +1,10 @@
 import numpy as np
+import pytest
 
 from pyqula import geometry
+from pyqula import green
 from pyqula import kdos
+from pyqula.multihopping import MultiHopping
 
 
 def test_kdos_long_range_square_lattice_matches_reference(tmp_path, monkeypatch):
@@ -42,3 +45,38 @@ def test_kdos_interface_haldane_domain_wall_matches_reference(tmp_path, monkeypa
     h2.add_haldane(-0.1)
     out = kdos.interface(h1, h2, energies=np.linspace(-1.0, 1.0, 15), nk=10, delta=3e-2)
     assert np.isclose(np.sum(out), 1409.4394293855391, atol=1e-4)
+
+
+def _haldane(far=0., cell=(2, 0, 0)):
+    """Haldane model, with a hopping far to a distant cell"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.1)
+    h = h.get_multicell()
+    d = dict(h.get_multihopping().get_dict())
+    if far != 0.:
+        for s in (1, -1): d[tuple(s*i for i in cell)] = far*np.eye(2) + 0j
+    h.set_multihopping(MultiHopping(d))
+    return h
+
+
+@pytest.mark.parametrize("cell", [(2, 0, 0), (0, 2, 0), (3, 0, 0)])
+def test_a_weak_far_hopping_keeps_the_chirality_of_the_edge(cell):
+    """The chiral mode of the edge is at k=0.45 for E<0 and at k=0.55 for
+    E>0, and a hopping of 1e-3 to a distant cell only shifts it a little"""
+    es = np.array([-0.15, 0.15])
+    kw = dict(energies=es, delta=2e-2, kpath=[[0.45, 0., 0.]], write=False)
+    ref = _haldane().get_surface_kdos(**kw)[2]
+    out = _haldane(1e-3, cell).get_surface_kdos(**kw)[2]
+    assert ref[0] > 100*ref[1]
+    assert np.max(np.abs(out - ref)) < 0.05*np.max(ref)
+
+
+def test_the_interface_of_a_crystal_with_itself_is_the_bulk():
+    """also with a hopping of two cells along the interface, where the two
+    halves have opposite edges"""
+    h = _haldane(0.05)
+    out = green.interface_multienergy(h, h, k=[0.45, 0., 0.],
+                                      energies=[-0.15, 0.5], delta=1e-2)
+    for (bulk, s1, b2, s2, g) in out:
+        assert np.max(np.abs(g[0:2, 0:2] - bulk)) < 1e-6*np.max(np.abs(bulk))
+        assert np.max(np.abs(g[2:4, 2:4] - bulk)) < 1e-6*np.max(np.abs(bulk))

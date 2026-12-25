@@ -5,16 +5,30 @@ import numpy as np
 from . import geometry
 
 
+# the keywords of the twisted Hamiltonians that are not of the geometry
+_twisted_options = ["dl","has_spin","is_sparse","lamb","lambi","ti"]
+
+
 def twisted_multilayer_graphene(n=7,ti=0.12,lambi=8.0,lamb=12.0,is_sparse=True,
         g=None,g0=None,has_spin=False,dl=3.0,**kwargs):
     """
-    Return the Hamiltonian of twisted bilayer graphene
+    Return the Hamiltonian of twisted bilayer graphene. dl is the distance
+    between the layers, where the vertical hopping is ti, g0 the geometry of
+    one layer, and the other keywords go to specialgeometry.twisted_bilayer.
+    g is a finished twisted geometry, taken as it is instead of the one of
+    n, g0 and those keywords, and dl has to be the distance between its layers
     """
     if g is None: g = specialgeometry.twisted_bilayer(n,dz=dl,g=g0,**kwargs)
+    elif g0 is not None or len(kwargs)>0:
+        names = sorted(kwargs) + ([] if g0 is None else ["g0"])
+        raise TypeError("a Hamiltonian of a given geometry g does not take "
+                +str(names)+"; the accepted keywords are "
+                +str(_twisted_options))
     mgenerator = specialhopping.twisted_matrix(ti=ti,
             lambi=lambi,lamb=lamb,dl=dl)
     h = g.get_hamiltonian(is_sparse=is_sparse,has_spin=has_spin,
-            is_multicell=True,mgenerator=mgenerator)
+            is_multicell=True,mgenerator=mgenerator,
+            rcut=specialhopping.interlayer_range(dl))
     return h
 
 # some aliases
@@ -22,23 +36,37 @@ twisted_bilayer = twisted_multilayer_graphene
 tbg = twisted_bilayer
 twisted_bilayer_graphene = tbg
 
-def tdbg(n=4,**kwargs): 
-    """Twisted double bilayer Hamiltonian"""
-    g = specialgeometry.tdbg(n) # TBDG geometry
-    return twisted_multilayer_graphene(g=g,**kwargs) # return Hamiltonian
+def tdbg(n=4,dl=3.0,shift=None,r=1,**kwargs):
+    """Twisted double bilayer Hamiltonian, with a distance dl between
+    neighboring layers. shift, one pair per bilayer, and r are the ones of
+    specialgeometry.twisted_multilayer, and the other keywords are ti,
+    lambi, lamb, is_sparse and has_spin of twisted_multilayer_graphene"""
+    unknown = [k for k in kwargs if k not in _twisted_options]
+    if len(unknown)>0:
+        raise TypeError("tdbg() got unexpected keyword argument(s) "
+                +str(sorted(unknown))+"; the accepted ones are "
+                +str(sorted(["n","r","shift"]+_twisted_options)))
+    g = specialgeometry.tdbg(n,dl=dl,shift=shift,r=r) # TBDG geometry
+    return twisted_multilayer_graphene(g=g,dl=dl,**kwargs) # return Hamiltonian
 
 
 def multilayer_graphene(l=[0],real=False,**kwargs):
-  """Return the hamiltonian of multilayer graphene"""
-  g = specialgeometry.multilayer_graphene(l=l)
+  """Return the Hamiltonian of multilayer graphene with the stacking l. With
+  real=False the hoppings are 1 between first neighbors and ti between atoms
+  on top of each other, in layers at a distance dz. With real=True they
+  decay with the distance, as in specialhopping.twisted_matrix, and dl is
+  the distance between the layers, where the vertical hopping is ti"""
+  d = kwargs.get("dl" if real else "dz",3.0) # distance between the layers
+  g = specialgeometry.multilayer_graphene(l=l,dz=d)
   g.center()
+  rcut = specialhopping.interlayer_range(d) # the range of the hoppings
   if real: # real tight binding hopping
       mgenerator = specialhopping.twisted_matrix(**kwargs)
       h = g.get_hamiltonian(has_spin=False,
-          mgenerator=mgenerator)
+          mgenerator=mgenerator,rcut=kwargs.get("cutoff",rcut))
   else:
       h = g.get_hamiltonian(has_spin=False,
-          tij=specialhopping.multilayer(**kwargs))
+          tij=specialhopping.multilayer(**kwargs),rcut=rcut)
   return h
 
 
@@ -159,12 +187,15 @@ def three_band_tmdc_multilayer(layers,t_perp,stacking="H",model="TNN",
       vector, which couple all three orbitals and also the K valleys
     stacking : str or list of str
       "H" (default) puts the next layer rotated by 180 degrees, the 2H
-      stacking, where a homobilayer is centrosymmetric; "R" keeps the
-      orientation, the R (3R) stacking. One value for every interface, or
-      a list with one value per interface. In both, the metal atoms of
-      the next layer are shifted laterally by a/sqrt3. A model with only
-      metal orbitals cannot tell the 2Hc stacking of MoS2 (metal above
-      chalcogen) from 2Ha (metal above the hollow site): "H" covers both
+      stacking, where a homobilayer is centrosymmetric and the third layer
+      is above the first one; "R" keeps the orientation, the R (3R)
+      stacking, where the fourth layer is above the first one. One value
+      for every interface, or a list with one value per interface. In
+      both, the metal atoms of the next layer are shifted laterally by
+      a/sqrt3, to the position of the chalcogens of the layer below, so "H"
+      is the 2H stacking of MoS2 (2Hc). With interlayer="dz2" the bands are
+      the same for the metal above the hollow site, and with
+      "slater_koster" they are not
     model, functional, soc, fermi : as in three_band_tmdc, with each
       layer keeping its own hoppings and spin-orbit coupling
     onsite : list of float

@@ -579,6 +579,9 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     self-consistent choice bsetk/spinflip.py makes. eigen, the
     diagonalization of the mesh shared between calls, as in pair_chi0.
 
+    q=None is q=0; the local response, the average over the q of the mesh,
+    is chi.transverse_spinchi with q=None.
+
     The response is the one at fixed chemical potential. With
     fixed_number the number of electrons is held instead: the bare pair
     response is projected with the total number, which in the pair basis

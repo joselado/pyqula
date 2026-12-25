@@ -7,8 +7,8 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 from pyqula import geometry
 import numpy as np
 from pyqula import embedding
-g = geometry.square_lattice() # create geometry of a chain
-h = g.get_hamiltonian() # get the Hamiltonian,spinless
+g = geometry.square_lattice() # create geometry
+h = g.get_hamiltonian() # get the Hamiltonian
 h.add_swave(0.1) # add s-wave superconductivity
 h.add_onsite(3.0) # shift chemical potential
 hv = h.copy() # copy Hamiltonian to create a defective one

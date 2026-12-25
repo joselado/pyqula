@@ -7,7 +7,27 @@ from ..check import require_hermitian
 
 def explicit_rkky(h,ri=None,rj=None,nk=10,dj=1e-1):
     """Compute the RKKY interaction explicitly by adding
-    local exchange fields on the sites of h at the positions ri and rj"""
+    local exchange fields on the sites of h at the positions ri and rj.
+
+    With E(s,s') the total energy per cell with the fields s*dj and s'*dj
+    along z on the two sites, at the filling of h, the coupling is
+
+      J = -[E(+,+) - E(+,-) - E(-,+) + E(-,-)]/(8 dj^2),
+
+    minus one half of the mixed second derivative of the energy, so that
+    H = -J S_i.S_j and a positive J is ferromagnetic, with the scale of the
+    linear response of chitk.magneticresponse. For a host with a
+    magnetization or a spin-orbit coupling, whose coupling depends on the
+    direction of the moments, it is the zz component. The four energies
+    cancel the terms linear in one field, which are the moments of the host.
+
+    The fields repeat in every cell and the filling is held, so in a metal J
+    has an error that decreases with the size of the cell: on a chain in a
+    Zeeman field 1 (onsite 0.5), J between first neighbors is -0.032 with 12
+    sites per cell and -0.017 with 48, on meshes of 96 k-points of the chain
+    in total, against -0.009 of the linear response of the infinite one.
+    Check also that J does not change with dj: in a metal whose last shell of
+    degenerate states is partly filled on the mesh it grows as 1/dj."""
     if ri is None:
       raise ValueError("explicit_rkky needs the position of the first "
               "impurity, pass it as ri")
@@ -22,26 +42,17 @@ def explicit_rkky(h,ri=None,rj=None,nk=10,dj=1e-1):
     h0 = h.copy() # copy Hamiltonian
     h0.turn_spinful() # spinfull Hamiltonian
     filling = h0.get_filling(nk=nk) # get the filling of the Hamiltonian
-    hfe = h0.copy() # first Hamiltonian
-    haf = h0.copy() # second Hamiltonian
     from ..potentials import delta
-    v1 = delta(ri,v0=np.array([0.,0.,1.])*dj) # local exchange
-    v2 = delta(rj,v0=np.array([0.,0.,1.])*dj) # local exchange
-    v3 = delta(rj,v0=np.array([0.,0.,-1.])*dj) # local exchange
-    hfe.add_exchange(v1) # add exchange
-    hfe.add_exchange(v2) # add exchange
-    haf.add_exchange(v1) # add exchange
-    haf.add_exchange(v3) # add exchange
-    # correction due to a potential shift of Fermi energy
-    fermife = hfe.get_fermi4filling(filling,nk=nk) # FE
-    fermiaf = haf.get_fermi4filling(filling,nk=nk) # FE
-#    hfe.shift_fermi(-fermife)
-#    haf.shift_fermi(-fermiaf)
-    efe = hfe.get_total_energy(nk=nk,fermi=fermife) # total energy
-    eaf = haf.get_total_energy(nk=nk,fermi=fermiaf) # total energy
-#    print("Fermi shift",fermife-fermiaf)
-    de = efe - eaf #+ (-fermife+fermiaf) # energy difference
-    return -1./4.*de/dj**2 # return RKKY
+    def energy(si,sj): # total energy with the fields si*dj and sj*dj along z
+        hf = h0.copy()
+        for (r,s) in [(ri,si),(rj,sj)]: # add the two local exchange fields
+            hf.add_exchange(delta(r,v0=np.array([0.,0.,1.])*dj*s))
+        fermi = hf.get_fermi4filling(filling,nk=nk) # at the same filling
+        return hf.get_total_energy(nk=nk,fermi=fermi)
+    # the mixed second difference has no term linear in one of the fields,
+    # which a host with a moment has
+    de = energy(1,1) - energy(1,-1) - energy(-1,1) + energy(-1,-1)
+    return -de/(8.*dj**2) # return RKKY
 
 
 # Poor man RKKY routines, using brute force energetics

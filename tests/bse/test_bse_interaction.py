@@ -5,7 +5,7 @@ the SCF's own mean-field routine rather than against the algebra."""
 import numpy as np
 import pytest
 
-from pyqula import geometry
+from pyqula import geometry, meanfield
 from pyqula.bsetk.interaction import bare_interaction, density_interaction
 from pyqula.scftk.densitydensity import get_mf_normal
 
@@ -33,6 +33,36 @@ def test_bare_interaction_reproduces_the_scf_mean_field():
     ref = -Wm * D.T                       # Fock:    -W_ij dm_ji
     ref = ref + np.diag(Wm @ np.diag(D))  # Hartree: +sum_j W_ij n_j
     assert np.max(np.abs(mf - ref)) < 1e-10
+
+
+def test_goldstone_modes_with_the_interaction_of_hubbardscf():
+    """The state of meanfield.hubbardscf is a stationary point of
+    U n_up n_dn, and its Neel moment breaks the spin rotation, so its
+    excitons with the interaction it stores have two zero modes at Q=0, and
+    the lowest Tamm-Dancoff energy is positive. The loop stores U on the
+    (up,dn) entry alone, which is the same operator as U/2 on both"""
+    h = meanfield.hubbardscf(geometry.bichain().get_hamiltonian(), U=4.,
+            filling=0.5, mf="antiferro", nk=6, tol=1e-10,
+            verbose=0).hamiltonian
+    es = h.get_exciton_energies(nk=6, n=3)
+    assert np.max(np.abs(es[0:2])) < 1e-3 and es[2].real > 1.
+    assert h.get_exciton_energies(nk=6, n=1, tda=True)[0].real > 0.1
+    assert h.get_goldstone_residual(nk=6) < 1e-6
+
+
+def test_the_excitons_do_not_depend_on_the_writing_of_the_pairs():
+    """n_i n_j = n_j n_i, so H_int = (1/2) sum W_ij(d) n_i n_j is the same
+    operator with every bond listed from its two ends and with twice the
+    coupling from one end, and it has the same excitons"""
+    h = geometry.bichain().get_hamiltonian(has_spin=False)
+    h.add_sublattice_imbalance(1.)
+    W = density_interaction(h, V1=1.)
+    one = {(0, 0, 0): 2.*np.triu(W[(0, 0, 0)])}  # each bond from one end
+    one[(1, 0, 0)] = 2.*W[(1, 0, 0)]
+    kw = dict(nk=10, n=3)
+    ref = h.get_exciton_energies(V=W, **kw)
+    assert ref[0].real < 1.9  # bound, below the gap 2
+    assert np.allclose(h.get_exciton_energies(V=one, **kw), ref, atol=1e-8)
 
 
 def _coulomb(r1, r2):

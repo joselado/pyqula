@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pyqula import geometry
+from pyqula import geometry, topology
 
 
 def _haldane():
@@ -36,3 +36,29 @@ def test_path_curvature_equals_map():
                                           reciprocal=True, write=False)
     assert len(ik) == len(ii)
     assert np.max(np.abs(bp - b[ii])) < 1e-8*np.max(np.abs(b))
+
+
+def test_green_curvature_refuses_a_window():
+    """A window below the spectrum holds no state, so its curvature is zero.
+    The Green's function curvature takes every state below zero energy, so
+    it refuses the window"""
+    h = _haldane()
+    kw = dict(nk=4, window=[-50., -40.], write=False)
+    assert np.max(np.abs(h.get_berry_curvature(**kw)[2])) == 0.
+    for f in (h.get_berry_curvature, h.get_berry_curvature_path):
+        for green in (dict(mode="Green"), dict(operator="sz")):
+            with pytest.raises(ValueError, match="window"):
+                f(**kw, **green)
+
+
+def test_sector_refuses_a_window():
+    """A spin sector is the one of the states below zero energy. A window
+    above the spectrum holds no state, and the sector would still give the
+    curvature of its occupied states, so the two are not combined"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_kane_mele(0.1)
+    kw = dict(operator=h.get_operator("sz"), nk=4, write=False)
+    f = topology.get_berry_curvature_operator_sector
+    assert np.max(np.abs(f(h, **kw)[2])) > 1.
+    with pytest.raises(ValueError, match="window"):
+        f(h, window=(5., 6.), **kw)

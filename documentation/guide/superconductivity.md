@@ -290,7 +290,7 @@ Other related methods:
   $(x,y,z,q_x,q_y,q_z)$.
 - `h.get_average_dvector()`: returns $(|d_x|^2,|d_y|^2,|d_z|^2)$ averaged over
   the Brillouin zone. With `non_unitarity=True` it returns the averaged
-  squares of the components of $\vec q$, which say if the state is
+  squares of the components of $\vec q(\mathbf k)$, which say if the state is
   non-unitary but not in which direction.
 
 See `examples/1d/dvector_map/main.py` (a self-consistent triplet state on a

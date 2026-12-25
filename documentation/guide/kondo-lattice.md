@@ -1213,19 +1213,26 @@ its spin, a free moment.
 A free moment has its weight at zero frequency. With an odd number of
 electrons in a finite system, one spinon level holds one fermion, and its
 two spin states are degenerate. `h2.get_moment_spinchi()` puts this
-weight in $\chi$ as a peak of width `delta` at zero frequency, so $\chi(0)$
-is the isothermal static response. With `curie=True` it returns the weight
-apart, as the Curie weight $C$, the weight of a $\delta(\omega)$ in the spin
-correlation function, and $\chi$ does not hold it. The isothermal static
-response is then $\chi(0)-C/T$, the Curie term of the moment, and $C$ is
-the weight that a metallic substrate would screen. Two levels of the same
-momentum closer than the smaller of `delta` and `T` count as degenerate,
-for instance all the levels of a finite system. $C$ is the weight of a
-free moment in a finite system, and at $q=0$ the one of the total spin. In
-the local response of a periodic metal it is a weight of order $1/N_k$
-from the k-mesh, not a free moment, and that response is the isothermal
-one only with `delta` well below `T` and `nk` large enough that the
-spacing of the levels at the Fermi level is below `delta`.
+weight in $\chi$ as a peak of width `delta` at zero frequency. So $\chi(0)$
+is the isothermal static response, the change of the magnetization in a
+small field, for any `delta`. This holds for the levels that are not
+degenerate too, as in a metal or in a magnetic field that splits the moment.
+
+With `curie=True` the response comes in two parts. $\chi$ is then the
+response broadened by `delta` alone. The second part is the Curie weight $C$,
+the weight of a $\delta(\omega)$ in the spin correlation function that $\chi$
+does not hold. The isothermal static response is $\chi(0)-C/T$, the Curie
+term of the moment, and $C$ is the weight that a metallic substrate would
+screen. In a finite system $C$ is the weight of a free moment, and at $q=0$
+the one of the total spin. This needs `delta` well below the spacing of the
+levels, since $C$ also has the states that are closer to each other than
+`delta`. In a metal there are always such states, so $C$ depends on `delta`.
+
+At a finite frequency the lines have the width `delta`. For frequencies of
+the order of the temperature, for instance the slope of
+$\mathrm{Im}\,\chi(\omega)$ at $\omega=0$ that gives the nuclear relaxation
+rate, take `delta` well below `T` and a k-mesh with a level spacing below
+`delta`.
 
 ```python
 import numpy as np
@@ -1236,10 +1243,12 @@ g = geometry.chain().get_supercell(6) # an open chain of 6 sites
 g.dimensionality = 0
 h = AndersonLatticeHamiltonian(g.get_hamiltonian(has_spin=True))
 h2 = h.get_mean_field_hamiltonian(U=4.0, V=1.0, electrons=11, T=5e-3)
-(es, chi, curie) = h2.get_moment_spinchi(component="zz", orbitals="f",
-        energies=np.linspace(0., 3., 601), delta=0.02, curie=True)
-np.diag(curie)       # the Curie weight of every f orbital
+(es, chi) = h2.get_moment_spinchi(component="zz", orbitals="f",
+        energies=np.linspace(0., 3., 601), delta=0.02, curie=True)[0:2]
 chi[:, 2, 2].imag/np.pi   # S_zz(w) of the third f orbital, w > 0
+(e0, chi0, curie) = h2.get_moment_spinchi(component="zz", orbitals="f",
+        energies=[0.], delta=1e-4, curie=True) # below the level spacing
+np.diag(curie).real       # the Curie weight of every f orbital
 ```
 
 With one hole the Curie weight is $0.001$ on the two end orbitals, $0.0074$
@@ -1275,9 +1284,7 @@ since here the hybridization comes from the rotor, plus:
   (in the Kondo lattice it is `delta` by default).
 - `gamma_c`, `gamma_f`: the widths of the conduction and of the f
   orbitals, as in `h2.get_composite_spectral_function()`. The spinon takes
-  $Z\gamma_f$. A width below the smaller of `delta` and `T` is not
-  resolved, and the level counts as without width. A larger width has no
-  Curie weight: its moment becomes a peak of width about $Z\gamma_f$ at
+  $Z\gamma_f$. The free moment becomes a peak of width about $Z\gamma_f$ at
   zero frequency, which needs `delta` well below $Z\gamma_f$.
 - `curie`: return the Curie weight apart, `False` by default.
 - `U`: the residual interaction $U'(q)$ of the Kondo lattice, for

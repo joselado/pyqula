@@ -6,7 +6,8 @@ from pyqula import geometry
 from pyqula.graphenetk import gsfe as gsfetk
 from pyqula.graphenetk.geometry import GrapheneGeometry
 from pyqula.graphenetk.hamiltonian import GrapheneHamiltonian
-from pyqula.graphenetk.relax import (_layer_groups, build_topology,
+from pyqula.graphenetk.relax import (RelaxationConvergenceError,
+                                      _layer_groups, build_topology,
                                       energy_function)
 
 # GrapheneGeometry.relax() minimizes the sum of the interlayer GSFE
@@ -148,3 +149,28 @@ def test_the_exchange_field_splits_the_bands_of_the_multilayer(is_sparse):
     h.add_exchange([0., 0., 0.3])
     es = np.linalg.eigvalsh(h.get_dense().get_hk_gen()(k))
     assert np.allclose(es, np.sort([e - 0.3, e + 0.3], axis=None), atol=1e-10)
+
+
+def test_the_energy_does_not_depend_on_the_unit_cell():
+    """The energy per primitive cell of a Bernal bilayer is the same in any
+    unit cell of the same crystal, also in one so skewed that the bonds of an
+    atom leave the first neighboring cells"""
+    e_ab = float(gsfetk.gsfe_of_registry(np.array([1., 0.]),
+                                         gsfetk.stacking_phases_matrix()))
+    g = specialgeometry.multilayer_graphene(l=[0, 1])
+    for m in ([[1, 0], [1, 1]], [[2, 0], [1, 1]], [[1, 0], [4, 1]]):
+        M = np.eye(3, dtype=int)
+        M[:2, :2] = m
+        gs = g.get_supercell(M)
+        assert abs(_rigid_energy(gs)/(len(gs.r)/4) - e_ab) < 1e-8, m
+
+
+def test_the_relaxation_gives_the_minimum_or_nothing():
+    """A minimization stopped early is not returned as a relaxed lattice, and
+    a relaxed lattice is not taken as a rigid one, which would double the
+    displacements"""
+    g = GrapheneGeometry(_bilayer(m0=2))
+    with pytest.raises(RelaxationConvergenceError):
+        g.relax(maxiter=3)
+    with pytest.raises(ValueError):
+        g.relax().relax()

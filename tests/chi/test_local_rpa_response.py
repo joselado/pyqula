@@ -80,6 +80,29 @@ def test_the_local_spin_response_is_the_average_of_the_dressed_one():
     assert np.max(np.abs(local - old)) > 1.
 
 
+def test_the_pair_basis_gives_the_same_local_response():
+    """get_transverse_spinchi without q is the average over the q of the
+    k-mesh too. For a Hubbard U it is the series of get_spinchi_full, here
+    on a doped state that held its filling, whose response at q=0, and at no
+    other q, holds the number of electrons. The response at q=0 alone is a
+    different number."""
+    g = geometry.chain().get_supercell(2)
+    g.get_sublattice()
+    h = g.get_hamiltonian()
+    h.add_onsite(0.3)
+    h = h.get_mean_field_hamiltonian(U=3.0, filling=0.4, mf="antiferro",
+                                     nk=NK, tol=1e-9)
+    kw = dict(energies=[0., 0.5], delta=0.05)
+    _, site = h.get_spinchi_full(**kw)
+    _, pair = h.get_transverse_spinchi(**kw)
+    _, gamma = h.get_transverse_spinchi(q=[0., 0., 0.], **kw)
+    assert np.max(np.abs(pair - np.array(site))) < 1e-8
+    # the number held by hand, which is at q=0 only too
+    _, held = h.get_transverse_spinchi(fixed_number=True, **kw)
+    assert np.max(np.abs(held - pair)) < 1e-12
+    assert np.max(np.abs(pair - gamma)) > 0.1
+
+
 def test_the_local_charge_response_is_the_average_of_the_dressed_one():
     """get_densitychi_RPA needs no mean field, so this is the bare chain
     with a V1 and a U. The dressed response at every q uses V(q), which

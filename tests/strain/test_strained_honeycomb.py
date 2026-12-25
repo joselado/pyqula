@@ -47,8 +47,8 @@ def test_buckling_strain_modulates_the_hoppings_but_keeps_the_lattice_bipartite(
 
     # sum rule: the density of states integrates to the number of orbitals
     # (the 5% slack is the 0.01 broadening leaking past the band edge and
-    # the 60-point quadrature)
-    energies = np.linspace(-3.5, 3.5, 60)
+    # the quadrature, with a step of about twice the broadening)
+    energies = np.linspace(-3.5, 3.5, 300)
     h.turn_dense()
     (e, d) = h.get_dos(energies=energies, nk=8, delta=1e-2)
     norb = len(g.r)

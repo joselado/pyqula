@@ -23,7 +23,7 @@ def multildos(self,es=np.linspace(-2.,2.,20),energies=None,write=None,
             fo.write(name0+"\n") # name of the file
             np.savetxt(name,np.array([x,y,d]).T) # save data
         fo.close()
-        ds = [np.mean(d) for d in ldos] # total DOS
+        ds = [np.sum(d) for d in ldos] # DOS of the embedded cell
         np.savetxt("MULTILDOS/DOS.OUT",np.array([es,ds]).T)
     return x,y,np.array(es),ldos
 
@@ -112,8 +112,9 @@ def embedded_hamiltonian(self,nsuper=1):
     the one of the finite system self.H itself."""
     h = self.H
     if self.selfenergy is not None: return h # see boundary_embedding_gf
-    if self.nsuper is not None: h = h.supercell(self.nsuper)
-    if nsuper!=1: h = h.supercell(nsuper)
+    from ..htk.supercell import uncut_supercell
+    if self.nsuper is not None: h = uncut_supercell(h,self.nsuper)
+    if nsuper!=1: h = uncut_supercell(h,nsuper)
     return h
 
 

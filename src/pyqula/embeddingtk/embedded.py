@@ -338,7 +338,7 @@ def get_kdos(self,energies=None,kpath=None,write=None,**kwargs):
         gf0 = self.H.get_gk_gen(delta=delta,**kwargs)(e=e,k=k) # G0
         selfe = self.selfenergy(energy=e,delta=delta,**kwargs) # selfenergy
         gf = algebra.inv(algebra.inv(gf0) - selfe) # full Green's function
-        return -np.trace(gf).imag # return full Green's function
+        return -np.trace(gf).imag/np.pi # k-resolved DOS
     if energies is None: energies = np.linspace(-1.0,1.0,100)
     kpath = self.H.geometry.get_kpath(kpath=kpath,write=write) # get the kpath
     out = [] # rows of k index, energy, kdos

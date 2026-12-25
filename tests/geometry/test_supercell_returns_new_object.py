@@ -21,3 +21,13 @@ def test_a_trivial_supercell_does_not_leak_back_into_the_hamiltonian():
         assert hn is not h
         hn.add_zeeman([0., 0., 0.5])
     assert abs(bandwidth(h) - b0) < 1e-8, (bandwidth(h), b0)
+
+
+def test_a_rotation_by_zero_does_not_leak_back_into_the_geometry():
+    """A sweep over angles that shifts each rotated geometry leaves the
+    original sites where they were, also for the angle zero"""
+    g = geometry.honeycomb_lattice()
+    r0 = np.array(g.r)
+    for angle in (0., 30.):
+        g.rotate(angle).shift([1., 0., 0.])
+        assert np.max(np.abs(g.r - r0)) < 1e-12, angle

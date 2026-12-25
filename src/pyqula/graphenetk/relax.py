@@ -54,12 +54,25 @@ def _layer_groups(z, tol=1e-3):
     return groups
 
 
-def _periodic_replicas(r2d, a1_2d, a2_2d, nrep=1):
+# distance, in units of the bond, up to which the periodic images are looked
+# for. The three bonds have length 1, and the nearest atom of one sublattice
+# is never farther than 1 in the plane, the distance from the center of a
+# hexagon to its corners
+_RCUT = 1.01
+
+
+def _cell_offsets(g):
+    """In-plane lattice vectors (K,2) of every unit cell with an atom closer
+    than _RCUT in the plane to an atom of the cell 0, for any shape of the
+    unit cell"""
+    from ..specialhopping import cells_within
+    cells = np.array(sorted(cells_within(g, _RCUT)), dtype=float)
+    return cells[:, [0]]*g.a1[:2] + cells[:, [1]]*g.a2[:2]
+
+
+def _periodic_replicas(r2d, offsets):
     """Replica positions (K*N,2), origin atom index (K*N,) and applied
-    real-space offset (K*N,2) for images in [-nrep,nrep]x[-nrep,nrep]
-    unit cells of (a1_2d,a2_2d)."""
-    ns = np.arange(-nrep, nrep + 1)
-    offsets = np.array([n*a1_2d + m*a2_2d for n in ns for m in ns])
+    real-space offset (K*N,2) for the images in the cells offsets (K,2)"""
     n = len(r2d)
     rep_r = (r2d[None, :, :] + offsets[:, None, :]).reshape(-1, 2)
     rep_origin = np.tile(np.arange(n), len(offsets))
@@ -67,14 +80,14 @@ def _periodic_replicas(r2d, a1_2d, a2_2d, nrep=1):
     return rep_r, rep_origin, rep_offset
 
 
-def _intralayer_cells(r2d, a1_2d, a2_2d, layer_idx, k=3, nrep=1):
+def _intralayer_cells(r2d, offsets, layer_idx, k=3):
     """One elastic 'cell' per atom of layer_idx (both sublattices -- see
     energy_function's 0.5 weight for why this does not double count): its
     k nearest neighbors within the same layer (necessarily the opposite
     sublattice -- the 3 bonded partners of a honeycomb site). Returns
     (owner, nbr, d0) with owner,nbr full-geometry indices (owner repeated
     k times) and d0 (ncells,k,2) the rigid in-plane bond vectors."""
-    rep_r, rep_origin, rep_offset = _periodic_replicas(r2d[layer_idx], a1_2d, a2_2d, nrep=nrep)
+    rep_r, rep_origin, rep_offset = _periodic_replicas(r2d[layer_idx], offsets)
     tree = cKDTree(rep_r)
     dist, idx = tree.query(r2d[layer_idx], k=k + 1)
     owner, nbr, d0 = [], [], []
@@ -123,8 +136,8 @@ def _pair_phase_matrix(angle):
                                          rot@gsfetk.MONOLAYER_A2)
 
 
-def _interlayer_cells(r2d, a1_2d, a2_2d, layer_from, layer_to,
-                      sublattice_from, sublattice_to, nrep=1):
+def _interlayer_cells(r2d, offsets, layer_from, layer_to,
+                      sublattice_from, sublattice_to):
     """One GSFE 'cell' per atom of layer_from (both sublattices -- see
     energy_function's 0.5 weight), matched to its nearest SAME-sublattice
     partner in layer_to (the registry vector's zero is AA stacking, where
@@ -136,7 +149,7 @@ def _interlayer_cells(r2d, a1_2d, a2_2d, layer_from, layer_to,
     for s in (1.0, -1.0):
         from_local = np.where(sublattice_from == s)[0]
         to_local = np.where(sublattice_to == s)[0]
-        rep_r, rep_origin, _ = _periodic_replicas(r2d[layer_to][to_local], a1_2d, a2_2d, nrep=nrep)
+        rep_r, rep_origin, _ = _periodic_replicas(r2d[layer_to][to_local], offsets)
         tree = cKDTree(rep_r)
         _, idx = tree.query(r2d[layer_from][from_local], k=1)
         owner_l.append(layer_from[from_local])
@@ -145,7 +158,7 @@ def _interlayer_cells(r2d, a1_2d, a2_2d, layer_from, layer_to,
     return np.concatenate(owner_l), np.concatenate(nbr_l), np.concatenate(b0_l)
 
 
-def build_topology(g, nrep=1, layer_pairs=None):
+def build_topology(g, layer_pairs=None):
     """Precompute, from the RIGID (unrelaxed) geometry `g`, everything
     needed by energy_function(): the fixed intralayer/interlayer cell
     bond topology, and the GSFE phase matrix of each interlayer cell, with
@@ -161,8 +174,7 @@ def build_topology(g, nrep=1, layer_pairs=None):
                 "an open edge miss bonds and partners in the other layer")
     r = np.array(g.r, dtype=float)
     r2d = r[:, :2]
-    a1_2d = np.array(g.a1[:2], dtype=float)
-    a2_2d = np.array(g.a2[:2], dtype=float)
+    offsets = _cell_offsets(g)
     layers = _layer_groups(r[:, 2])
     if layer_pairs is None:
         layer_pairs = [(k, k + 1) for k in range(len(layers) - 1)]
@@ -171,26 +183,28 @@ def build_topology(g, nrep=1, layer_pairs=None):
                 "pairs of layers, and there is none here: this geometry has "
                 +str(len(layers))+" layer(s) and layer_pairs="
                 +str(layer_pairs))
-    d_nn, _ = cKDTree(r2d[layers[0]]).query(r2d[layers[0]], k=2)
-    if abs(np.median(d_nn[:, 1]) - 1.0) > 1e-3:
-        raise ValueError("relax_structure assumes geometry.honeycomb_lattice()'s "
-                          "bond length (1.0); got a nearest-neighbor distance of "
-                          f"{np.median(d_nn[:, 1]):.4f} in layer 0 -- the GSFE/elastic "
-                          "coefficients from arXiv:1805.06972 do not apply as-is to a "
-                          "rescaled lattice")
-
     owner_intra, nbr_intra, d0_intra = zip(*[
-        _intralayer_cells(r2d, a1_2d, a2_2d, layer_idx, nrep=nrep)
+        _intralayer_cells(r2d, offsets, layer_idx)
         for layer_idx in layers])
+    d_nn = np.linalg.norm(np.concatenate(d0_intra), axis=2) # every bond
+    if np.max(np.abs(d_nn - 1.0)) > 1e-5:
+        raise ValueError("the relaxation starts from rigid layers with every "
+                "bond of length 1, as geometry.honeycomb_lattice() gives, and "
+                "here the bonds go from %.6f to %.6f. An already relaxed "
+                "geometry cannot be relaxed again, since the elastic energy "
+                "is measured from the rigid bonds: relax the rigid geometry. "
+                "The stacking and elastic coefficients do not apply to a "
+                "rescaled or strained lattice either"
+                % (np.min(d_nn), np.max(d_nn)))
     # one orientation per pair of layers: in a twisted double bilayer the
     # two aligned pairs and the twisted one have three different angles
     owner_inter, nbr_inter, b0_inter, phases_inter = [], [], [], []
     for kl, ku in layer_pairs:
         angle = _pair_angle(d0_intra[kl], d0_intra[ku])
         owner, nbr, b0 = _interlayer_cells(
-            r2d, a1_2d, a2_2d, layers[kl], layers[ku],
+            r2d, offsets, layers[kl], layers[ku],
             _bond_sublattice(d0_intra[kl], angle),
-            _bond_sublattice(d0_intra[ku], angle), nrep=nrep)
+            _bond_sublattice(d0_intra[ku], angle))
         owner_inter.append(owner)
         nbr_inter.append(nbr)
         b0_inter.append(b0)
@@ -266,7 +280,16 @@ def energy_function(topo, gsfe_coeffs=gsfetk.GRAPHENE_GSFE,
     return energy
 
 
-def relax_structure(g, nrep=1, maxiter=500, verbose=False, layer_pairs=None,
+class RelaxationConvergenceError(RuntimeError):
+    """Raised when the relaxation stops before reaching the minimum of the
+    energy. The last structure is kept as .geometry, and it is not a relaxed
+    one"""
+    def __init__(self, message, geometry=None):
+        super().__init__(message)
+        self.geometry = geometry
+
+
+def relax_structure(g, maxiter=500, verbose=False, layer_pairs=None,
                      gsfe_coeffs=gsfetk.GRAPHENE_GSFE,
                      elastic_coeffs=elastictk.GRAPHENE_ELASTIC):
     """Relax a graphene multilayer geometry `g` (two or more layers,
@@ -277,11 +300,16 @@ def relax_structure(g, nrep=1, maxiter=500, verbose=False, layer_pairs=None,
     `g`, in-plane positions displaced; z is untouched (in-plane relaxation
     only -- no corrugation).
 
+    `g` has to be the rigid multilayer, with every bond of length 1: a
+    relaxed geometry is refused, since the elastic energy is measured from
+    the bonds of `g`. RelaxationConvergenceError is raised when the minimum
+    is not reached in `maxiter` iterations.
+
     `layer_pairs`: which (layer_index_lower, layer_index_upper) pairs get
     an interlayer GSFE term, indexing layers ordered by z; defaults to all
     adjacent pairs (nearest-layer adhesion only, the standard
     approximation -- see the module docstring)."""
-    topo = build_topology(g, nrep=nrep, layer_pairs=layer_pairs)
+    topo = build_topology(g, layer_pairs=layer_pairs)
     natoms = topo["natoms"]
     energy = energy_function(topo, gsfe_coeffs=gsfe_coeffs, elastic_coeffs=elastic_coeffs)
     value_and_grad = jax.jit(jax.value_and_grad(energy))
@@ -314,4 +342,13 @@ def relax_structure(g, nrep=1, maxiter=500, verbose=False, layer_pairs=None,
     g2.r = r2
     g2.x, g2.y, g2.z = r2[:, 0], r2[:, 1], r2[:, 2]
     g2.get_fractional() # of the relaxed positions
+    if not res.success:
+        message = ("the relaxation did not converge in %d iterations: the "
+                "largest force is %.1e meV per unit of length, from %.1e at "
+                "the rigid positions (%s)" % (res.nit,
+                np.max(np.abs(res.jac)), np.max(np.abs(g0)), res.message))
+        if res.status==1: # stopped by the number of iterations
+            message += (". Relax the same rigid geometry with a larger "
+                    "maxiter")
+        raise RelaxationConvergenceError(message, geometry=g2)
     return g2

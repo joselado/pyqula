@@ -1,4 +1,5 @@
 import numpy as np
+from ..geometrytk.fractional import update_fractional
 
 
 def supercell_nk(nk,ns,dim):
@@ -47,10 +48,12 @@ def set_supercell_nk(hr,h,ns):
 
 
 def uncut_supercell(h,ns,**kwargs):
-    """The supercell that a ribbon or a film of h is cut out of, before its
-    hoppings across the cut are dropped. A converged Kondo or Anderson
-    lattice enters as an ordinary Hamiltonian with its bands
-    (kondolattice.bands_of_mean_field)"""
+    """The supercell of h that a routine builds inside itself, to cut a
+    ribbon or a film out of it, to repeat the lead of a junction or the
+    cell of an embedding, or to add an impurity. A converged Kondo or
+    Anderson lattice enters as an ordinary Hamiltonian with its bands
+    (kondolattice.bands_of_mean_field), since its own get_supercell is the
+    lattice of a mean field that is still to be run"""
     from ..kondolattice import bands_of_mean_field
     return bands_of_mean_field(h).get_supercell(ns,**kwargs)
 
@@ -62,6 +65,7 @@ def bulk2ribbon(hin,n=10):
   hin = hin.get_multicell() # into multicell form
   hr = uncut_supercell(hin,[1,n,1]) # Hamiltonian of the ribbon
   hr.geometry.dimensionality = 1 # one dimensional
+  update_fractional(hr.geometry) # those of the ribbon
   hr.dimensionality = 1 # one dimensional
   set_supercell_nk(hr,hin,None) # a ribbon is not the state of the bulk loop
   out = [] # empty list
@@ -83,6 +87,7 @@ def bulk2film(hin,n=10):
   hin = hin.get_multicell() # into multicell form
   hr = uncut_supercell(hin,[1,1,n]) # Hamiltonian of the ribbon
   hr.geometry.dimensionality = 2 # two dimensional
+  update_fractional(hr.geometry) # those of the film
   hr.dimensionality = 2 # two dimensional
   set_supercell_nk(hr,hin,None) # a film is not the state of the bulk loop
   out = [] # empty list

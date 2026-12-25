@@ -1,6 +1,6 @@
 """The shared machinery of the public keywords.
 
-Two things live here, so that no routine grows its own version of them.
+Three things live here, so that no routine grows its own version of them.
 
 canonical(name,names) gives the spelling of a string-selected option (a
 formalism given as mode=, integration=, backend=, a KPM kernel) as it is
@@ -16,8 +16,12 @@ deprecated aliases for a while and were removed on 28 November 2026. Many
 routines take **kwargs, so without the refusal an old name such as
 maxerror= would be swallowed and ignored, and the calculation would run with
 the default instead.
+
+refuse_unknown(kwargs,accepted,what) does the same for a keyword that nobody
+reads, such as a misspelled one, and lists the ones that are accepted.
 """
 import functools
+import inspect
 
 
 def canonical(name,names):
@@ -62,6 +66,22 @@ def refuse_old_keyword(kwargs,old,new,where,note=""):
             "instead"%(where,old,new,new)
     if note: message += " ("+note+")"
     raise TypeError(message)
+
+
+def refuse_unknown(kwargs,accepted,what):
+    """Raise TypeError for the keywords of kwargs that are not in accepted,
+    the names that the routine what takes"""
+    unknown = sorted(set(kwargs)-set(accepted))
+    if unknown: raise TypeError("%s got the unexpected keyword argument(s) "
+            "%s; it accepts %s"%(what,", ".join(unknown),
+            ", ".join(accepted)))
+
+
+def named_keywords(f):
+    """The keyword arguments with a default in the signature of f"""
+    ps = inspect.signature(f).parameters.values()
+    return [p.name for p in ps if p.default is not p.empty
+            and p.kind==p.POSITIONAL_OR_KEYWORD]
 
 
 def renamed_keywords(**renames):

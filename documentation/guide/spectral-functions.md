@@ -244,9 +244,13 @@ and
 for an executed notebook.
 
 The surface density of states, integrated over $k$, is
-`dos.surface_dos(h,...)`, which returns the surface and bulk densities of
-states at a set of energies, with the same normalization as $A_s$ (without
-the $1/\pi$). It also takes an `operator=`, for example to get the
+`dos.surface_dos(h,...)`, which returns the energies and the surface density
+of states, with the same normalization as $A_s$ (without the $1/\pi$). A
+crystal has two opposite edges, and they can be different.
+`h.get_surface_kdos()` takes the edge where the crystal ends along its last
+lattice vector, and `dos.surface_dos` the edge where it starts. With
+`reverse=True`, `dos.surface_dos` takes the same edge as
+`h.get_surface_kdos()`. `dos.surface_dos` also takes an `operator=`, for example to get the
 spin-resolved surface density of states of a magnet. An operator that
 depends on momentum, such as `"valley"`, is not accepted, because the
 Green's function has already been summed over $k$. The same decimation of a

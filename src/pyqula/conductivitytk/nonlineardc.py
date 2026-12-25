@@ -422,14 +422,18 @@ def _channel_tensors(h,nk,T,channel,degeneracy_tol,kernel=_batch_tensors,
 
 
 def _default_labels(h):
-    """Cartesian labels of the periodic directions"""
-    return "xyz"[:h.dimensionality]
+    """Labels of the Cartesian axes along which the lattice vectors have a
+    component: x for a chain along x, x and y for a layer in the xy plane"""
+    g = h.geometry
+    a = np.max(np.abs(np.array([g.a1,g.a2,g.a3])[:h.dimensionality]),axis=0)
+    return "".join(c for (c,ai) in zip("xyz",a) if ai>1e-9*np.max(a))
 
 
 def _components(h,components,order=2):
     """(list of labels, list of index tuples, single) for components=,
     a string such as "xyy" ("xxyy" at third order), a list of them, or None
-    for every component along the periodic directions"""
+    for every component along the Cartesian axes of the lattice vectors, see
+    _default_labels"""
     single = isinstance(components,str)
     if components is None:
         lab = _default_labels(h)
@@ -488,9 +492,7 @@ def _drude3_tensor(h,nk,T,degeneracy_tol):
     for idx in np.ndindex(3,3,3,3):
         key = tuple(sorted(idx))
         if key not in done:
-            if any(i>=h.dimensionality for i in key): # not periodic
-                done[key] = 0.
-            else: done[key] = np.sum(f*chan.derivative(list(key)))*norm
+            done[key] = np.sum(f*chan.derivative(list(key)))*norm
         out[idx] = done[key]
     return out
 
@@ -530,7 +532,8 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
     "qmd_disp" and "qmd_intra", or "all", a dict with "drude", "bcd",
     "qmd" and their sum "total", each with its power of tau included.
     components is a label such as "xyy" (the value is returned), a list of
-    them, or None for every component along the periodic directions (a
+    them, or None for every component along the Cartesian axes that the
+    lattice vectors reach, x and y for a layer in the xy plane (a
     dict keyed by the labels is returned). channel is "charge" for any
     Hamiltonian, or "spin", "up", "dn" for a spin-conserving one. T>0 and a
     mesh whose energy spacing is below T are needed; convergence is
@@ -558,7 +561,8 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
 def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
         degeneracy_tol=1e-6):
     """Berry curvature dipole D_a = <w u_a Omega_xy> = <f d_a Omega_xy>
-    in 2D, an array [D_x,D_y], such that sigma^BCD_xyy = tau D_y and
+    of a 2D layer in the xy plane, an array [D_x,D_y], such that
+    sigma^BCD_xyy = tau D_y and
     sigma^BCD_yxx = -tau D_x. In 3D the tensor D[a,b] = <w u_a Omega_b>,
     with the pseudovector Omega_x = Omega_yz, Omega_y = Omega_zx and
     Omega_z = Omega_xy. T=None is temperaturetk.defaults.FERMI_SURFACE_T,
@@ -568,6 +572,12 @@ def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
     if h.dimensionality==1: raise ValueError("the Berry curvature dipole "
             "needs a 2D or 3D periodic Hamiltonian, a 1D one has no Berry "
             "curvature")
+    if h.dimensionality==2 and "z" in _default_labels(h):
+        raise ValueError("the Berry curvature dipole [D_x,D_y] of a 2D "
+                "Hamiltonian is the one of a layer in the xy plane, and the "
+                "lattice vectors of this one have a component along z; "
+                "rotate the layer to the xy plane, or take the \"bcd\" term "
+                "of get_nonlinear_dc_conductivity()")
     t = _channel_tensors(h,nk,T,channel,degeneracy_tol,
             keys=("uOmega",))["uOmega"]
     if h.dimensionality==2: return np.array([t[0,0,1],t[1,0,1]])

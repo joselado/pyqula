@@ -40,3 +40,31 @@ def test_ballistic_chain_transmits_one_channel_perfectly():
     for energy in [-1.0, 0.0, 0.5, 1.3]:
         t = d.transmission(energy=energy)[0]
         assert abs(t - 1.) < 1e-3, (energy, t)
+
+
+def _lead(rs, a1):
+    g = geometry.chain().get_supercell(len(rs))
+    g.r = np.array(rs, dtype=float)
+    g.r2xyz()
+    g.a1 = np.array(a1, dtype=float)
+    return g
+
+
+@pytest.mark.parametrize("sign", [1., -1.])
+@pytest.mark.parametrize("bent", [False, True])
+def test_a_lead_with_several_sites_goes_on_away_from_the_device(sign, bent):
+    """leads with cells of two sites along the transport direction are the
+    same perfect chain, whatever the sign of their a1, also when the wire
+    bends and the right lead comes back over the central region"""
+    if bent:
+        rs = [[x, 0, 0] for x in range(9)] + [[8, y, 0] for y in (1, 2, 3)]
+        gc = _lead(rs + [[7, 3, 0]], [9, 0, 0])
+        right = _lead([[6, 3, 0], [5, 3, 0]], [2*sign, 0, 0])
+    else:
+        gc = _lead([[x, 0, 0] for x in range(4)], [4, 0, 0])
+        right = _lead([[4, 0, 0], [5, 0, 0]], [2*sign, 0, 0])
+    left = _lead([[-2, 0, 0], [-1, 0, 0]], [2*sign, 0, 0])
+    d = multiterminal.Device()
+    d.biterminal(left_g=left, central_g=gc, right_g=right)
+    for energy in [0.3, 0.9]:
+        assert abs(d.transmission(energy=energy)[0] - 1.) < 1e-3

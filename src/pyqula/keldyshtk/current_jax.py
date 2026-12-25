@@ -224,8 +224,6 @@ gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 import jax.numpy as jnp
 from jax import lax
 
-from .. import algebra
-
 
 def _pack_selfenergy_aaa(selfenergy_aaa):
     """Extract a built aaatk.selfenergy_aaa.SelfenergyAAA's fitted
@@ -325,7 +323,10 @@ def _rgf_chain(Es, taus, SigLess):
     SLtot = SigLess + left_less + right_less
     G = jnp.linalg.inv(Eeff)
     Gless = G @ SLtot @ jnp.conj(jnp.swapaxes(G, -1, -2))
-    return G, Gless
+    # the flow up the sidebands, the current through the biased bond
+    flow = (jnp.einsum('nij,nji->', G, left_less)
+            + jnp.einsum('nij,nij->', Gless, jnp.conj(left_r))).real
+    return G, Gless, flow
 
 
 def _chain_sites(nmax):
@@ -341,13 +342,14 @@ def _chain_sites(nmax):
 def _build_static_system(ht, nmax):
     """One-time (per nmax) extraction of everything the per-quasienergy
     trace needs that does NOT depend on quasienergy or voltage: onsite
-    blocks, the AC-carrying bond's electron/hole-projected pieces, the
-    Nambu grading operator, and the two chains' (block,sideband) site
+    blocks, the two parts of the AC-carrying bond (floquet.biased_bond), the
+    charge of an electron, and the two chains' (block,sideband) site
     lists. `ht` must already be _prepare_bias_target-ed/_check_supported-ed
     (JaxKeldyshCurrent does this before calling here)."""
-    from .current import _prepare_system, _charge_operator, _is_grounded
-    hlist, proje, projh, dim = _prepare_system(ht)
-    if len(hlist) != 2:
+    from .current import (_prepare_system, _prepare_chain_consts,
+                          _charge_operator, _charge_unit, _is_grounded)
+    chain_consts = _prepare_chain_consts(_prepare_system(ht))
+    if chain_consts is None:
         # This reformulation is built on the two-chain decomposition of the
         # (block,sideband) lattice, which only holds for a junction with a
         # single spatial bond. keldyshtk.current handles a junction with an
@@ -358,15 +360,11 @@ def _build_static_system(ht, nmax):
             "JaxKeldyshCurrent only supports junctions with no explicit "
             "central region (a two-block chain); use "
             "Heterostructure.get_dc_current for this junction")
-    v0 = algebra.todense(hlist[1][0])
-    ve = proje @ v0
-    vhd = algebra.dagger(projh @ v0)
-    hii = [algebra.todense(hlist[0][0]), algebra.todense(hlist[1][1])]
-    tauz = _charge_operator(ht)
-    return dict(hii=[jnp.array(h, dtype=jnp.complex128) for h in hii],
-                ve=jnp.array(ve, dtype=jnp.complex128),
-                vhd=jnp.array(vhd, dtype=jnp.complex128),
-                tauz=jnp.array(tauz, dtype=jnp.complex128),
+    up, dnd, hii0, hii1, dim = chain_consts
+    return dict(hii=[jnp.array(h, dtype=jnp.complex128) for h in (hii0, hii1)],
+                up=jnp.array(up, dtype=jnp.complex128),
+                dnd=jnp.array(dnd, dtype=jnp.complex128),
+                charge=_charge_unit(_charge_operator(ht)),
                 grounded=[_is_grounded(ht, lead) for lead in (0, 1)],
                 dim=dim, nmax=nmax, chains=_chain_sites(nmax))
 
@@ -374,21 +372,14 @@ def _build_static_system(ht, nmax):
 def _current_integrand(static, selfenergy_packed, voltage, quasienergy, delta):
     """Zero-temperature current_integrand, JAX version -- faithful
     translation of keldyshtk.current.current_integrand/
-    _floquet_green_functions/_integrand_trace_sum_jit, validated against
+    _floquet_green_functions, validated against
     them to ~1e-11..1e-15 (nmax up to 16, several quasienergies including
     a sharp resonance). Returns a real JAX scalar; `quasienergy` and
     `voltage` may be traced (this is vmapped over quasienergy and
     differentiated w.r.t. voltage by the callers below)."""
     dim = static["dim"]
     iden = jnp.eye(dim, dtype=jnp.complex128)
-    nmax = static["nmax"]
-    ns = 2*nmax+1
-
-    Gr00 = [None]*ns
-    Gless00 = [None]*ns
-    sigL_less = [None]*ns
-    sigL_a = [None]*ns
-
+    flow = 0.
     for chain in static["chains"]:
         N = len(chain)
         Es_list, SigLess_list, taus_list = [], [], []
@@ -404,35 +395,13 @@ def _current_integrand(static, selfenergy_packed, voltage, quasienergy, delta):
             # the lesser part of the i*delta of the site, as in
             # keldyshtk.current (its comment _sink_lesser)
             SigLess_list.append(sl + 2j*delta*f*iden)
-            if b == 0:
-                sigL_less[n+nmax] = sl
-                sigL_a[n+nmax] = sig_r_dag
             if k < N-1:
-                taus_list.append(static["ve"] if b == 0 else static["vhd"])
+                taus_list.append(static["up"] if b == 0 else static["dnd"])
         Es = jnp.stack(Es_list)
         SigLess = jnp.stack(SigLess_list)
         taus = jnp.stack(taus_list)
-        G, Gless = _rgf_chain(Es, taus, SigLess)
-        for k, (b, n) in enumerate(chain):
-            if b == 0:
-                Gr00[n+nmax] = G[k]
-                Gless00[n+nmax] = Gless[k]
-
-    Gr00 = jnp.stack(Gr00); Gless00 = jnp.stack(Gless00)
-    sigL_less = jnp.stack(sigL_less); sigL_a = jnp.stack(sigL_a)
-    M = Gr00 @ sigL_less + Gless00 @ sigL_a
-    tr = jnp.einsum('nij,ji->n', M, static["tauz"])
-    # from the left lead to the biased bond, as
-    # keldyshtk.current._weak_link_terms_jit: the bath of block 0 and the
-    # charge its pairing takes
-    es = quasienergy + (jnp.arange(ns)-nmax)*voltage
-    f = jnp.where(es < 0, 1.0, jnp.where(es > 0, 0.0, 0.5))
-    bath = jnp.einsum('nij,ji->n', Gr00*(2j*delta*f)[:, None, None]
-                      + 1j*delta*Gless00, static["tauz"])
-    h0 = static["hii"][0]
-    pair = jnp.einsum('nij,ji->n', h0 @ Gless00 - Gless00 @ h0,
-                      static["tauz"])
-    return jnp.sum(tr).real + jnp.sum(bath).real - 0.5*jnp.sum(pair).real
+        flow = flow + _rgf_chain(Es, taus, SigLess)[2]
+    return static["charge"]*flow
 
 
 def _boundary_eps(voltage, delta):

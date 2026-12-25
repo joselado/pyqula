@@ -84,8 +84,15 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
                          mode="adaptive", # algorithm for integration
                          gtype="bulk", # bulk or surface
                          error=1e-3,numba=None):
-  """ Calculates the selfenergy of a cell defect,
-      input is a hamiltonian class"""
+  """Bulk or surface Green's function of h and the selfenergy of its unit
+  cell, the effect of the rest of the crystal on it.
+
+  error is relative to the unit of energy of h: the integrals over k stop
+  at error/t in the Green's function, with t the largest hopping of h, in
+  the cell or between cells (htk.kchain.energy_scale), and the decimations
+  at error*tc in the couplings, with tc the largest hopping between the
+  cells of the chain (htk.kchain.chain_scale). So a Hamiltonian in units
+  of another energy gives the same numbers"""
   if mode=="adaptative": mode = "adaptive"
   mode = keywords.canonical(mode,_selfenergy_modes) # any case
   if mode not in _selfenergy_modes:
@@ -95,7 +102,10 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       g,selfenergy = _triangle_green(h,[energy],nk=nk,delta=delta,
               gtype=gtype)
       return g[0],selfenergy[0]
-  from ..htk.kchain import detect_longest_hopping
+  from ..htk.kchain import (detect_longest_hopping,energy_scale,
+          chain_scale)
+  tol_hop = error*chain_scale(h) # on the couplings of a decimation
+  tol_g = error/energy_scale(h) # on an integral of the Green's function
   if detect_longest_hopping(h)==1:
       def gr(h):
         """ Calculates G by renormalization"""
@@ -112,7 +122,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
         if h.is_multicell: h = h.get_no_multicell()
         ons,hop = h.intra,h.inter
         gf,sf = green_renormalization(ons,hop,energy=energy,nite=None,
-                                error=error,info=False,delta=delta,
+                                error=tol_hop,info=False,delta=delta,
                                 numba=numba)
         return gf,sf
   elif detect_longest_hopping(h)==2:
@@ -122,7 +132,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
           (ons,t1,t2) = kchain_NNN(h) # return the three matrices
           from ..greentk.dyson import dysonNNN
           gf,sf = dysonNNN(ons,t1,t2,energy=energy,delta=delta,
-                  error=error)
+                  error=tol_hop)
           return gf,sf
   else:
       from ..htk.kchain import kchain_LR,check_dagger_pairs
@@ -131,7 +141,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
           hops = kchain_LR(h) # return all matrices
           from ..greentk.dyson import dysonLR
           gf,sf = dysonLR(hops,energy=energy,delta=delta,
-                  error=error)
+                  error=tol_hop)
           return gf,sf
 #  else: # too long range hoppings for RG, use full integration
 #      mode = "full_adaptive" 
@@ -188,7 +198,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       for k in ks:  # loop over k in y direction
  # add contribution to green function
         g += green_kchain(h,k=k,energy=energy,delta=delta,
-                error=error,only_bulk=True,prepared=prepared)
+                error=tol_hop,only_bulk=True,prepared=prepared)
 #        g += green_kchain(h90,k=k,energy=energy,delta=delta,error=error)
       g = g/len(ks)
     else:
@@ -215,11 +225,11 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
       def fint(k):
         """ Function to integrate """
         return green_kchain(h,k=[k,0.,0.],energy=energy,
-                delta=delta,error=error,only_bulk=False,
+                delta=delta,error=tol_hop,only_bulk=False,
                 prepared=prepared)[ig]
       # adaptive in k, started from panels so that a smooth integrand
       # does not stop on 5 points (integration.integrate_matrix_panels)
-      g = integration.integrate_matrix_panels(fint,xlim=[0.,1.],eps=error)
+      g = integration.integrate_matrix_panels(fint,xlim=[0.,1.],eps=tol_g)
         # chain in the y direction
     else:
       raise NotImplementedError("the adaptive selfenergy"+_only_1d_2d(d))
@@ -229,10 +239,10 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
         # the 1D integrator hands the integrand a scalar, the Bloch
         # generator wants a k-vector
         g = integration.integrate_matrix(lambda k: fint([k]),xlim=[0.,1.],
-              eps=error)
+              eps=tol_g)
     elif d==2: # adaptive 2D
         g = integration.integrate_matrix_2D(fint,xlim=[0.,1.],ylim=[0.,1.],
-              eps=error)
+              eps=tol_g)
     else:
       raise NotImplementedError("the fully adaptive selfenergy"
               +_only_1d_2d(d))
@@ -268,7 +278,7 @@ def bloch_selfenergy_batch(h,energies,delta=1e-2,mode="adaptive",
     Everything else falls back to a plain loop over `bloch_selfenergy`, so
     this is always safe to call: the same numbers either way, and a
     speedup only where there is one to be had."""
-    from ..htk.kchain import detect_longest_hopping
+    from ..htk.kchain import detect_longest_hopping,chain_scale
     if mode=="triangle": # 3d only, see _triangle_green
         return _triangle_green(h,energies,nk=nk,delta=delta,gtype=gtype)
     energies = np.asarray(energies)
@@ -286,6 +296,7 @@ def bloch_selfenergy_batch(h,energies,delta=1e-2,mode="adaptive",
     if gtype!="surface" and gtype!="bulk":
         raise ValueError("unknown gtype; the accepted ones are 'surface' and "
                 "'bulk'")
+    error = error*chain_scale(h) # as bloch_selfenergy does
     h = h.get_dense() # dense Hamiltonian, as bloch_selfenergy does
     if h.is_multicell: h = h.get_no_multicell()
     from .rg import green_renormalization_jit_batch

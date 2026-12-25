@@ -7,7 +7,6 @@ from .chitk import pmrkky # poor man RKKY
 
 def rkky(h,mode="pm",**kwargs):
     """Compute the RKKY interaction using different methodologies"""
-    # this only works with spinless systems
     if mode=="pm": # poor man's methodology
         return pmrkky.explicit_rkky(h,**kwargs) # return explicitly the RKKY
     elif mode=="LR": # linear response theory
@@ -32,7 +31,8 @@ def rkky_map(h0,n=2,mode="LR",verbose=False,fsuper=8,**kwargs):
     h = h0.copy() # copy Hamiltonian
     g0 = h.geometry.copy() # copy initial geometry
     if mode=="pm":
-        h = h.get_supercell(fsuper*n) # get the supercell Hamiltonian
+        from .htk.supercell import uncut_supercell
+        h = uncut_supercell(h,fsuper*n) # get the supercell Hamiltonian
         gs = h.geometry # geometry of the supercell
         lat = np.array([gs.a1,gs.a2,gs.a3])[0:gs.dimensionality]
         inv = np.linalg.pinv(lat) # to fractional coordinates

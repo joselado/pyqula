@@ -100,9 +100,6 @@ def hamiltonian_bulk2ribbon(h,n=10,sparse=False,check=True):
   ho.geometry.dimensionality = 1
   ho.geometry.a1 = h.geometry.a1 # add the unit cell vector
   ho.dimensionality = 1
-  # for geometries with names
-  if ho.geometry.atoms_have_names:
-    ho.geometry.atoms_names = ho.geometry.atoms_names*n
   return ho
 
 

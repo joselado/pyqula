@@ -46,10 +46,7 @@ def canonical_phases(h,k):
   from the position of its site, not from the cell the site is folded
   into, so the canonical gauge is the same for any choice of the cell"""
   g = h.geometry
-  if not getattr(g,"has_fractional",False): g.get_fractional()
-  u = np.array([g.bloch_phase(k,r) for r in g.frac_r])
-  u = h.spinless2full(np.diag(u),is_hamiltonian=False) # every orbital
-  return np.asarray(algebra.todense(u)).diagonal().copy()
+  return np.array([g.bloch_phase(k,x) for x in orbital_positions(h)])
 
 
 def canonical_operator(h,operator):
@@ -71,6 +68,35 @@ def canonical_operator(h,operator):
   return op
 
 
+def orbital_positions(h):
+  """The position of every orbital in units of the lattice vectors, shape
+  (orbitals,3), with zeros along the directions without periodicity"""
+  from .qgt import _orbital_fractions
+  n = h.intra.shape[0]
+  out = np.zeros((n,3))
+  if h.dimensionality>0: out[:,:h.dimensionality] = _orbital_fractions(h,n)
+  return out
+
+
+def position_derivative(m,x):
+  """2 pi i (m X - X m), with X the diagonal matrix of the positions x of
+  the orbitals along one lattice vector (a column of orbital_positions).
+  Added to the k-derivative of m, both in the cell gauge of h.get_hk_gen(),
+  it gives the derivative at fixed positions, U d(U^dagger m U) U^dagger
+  with U = diag(exp(2 pi i k.x)). The derivative of the cell gauge changes
+  with the cell each site is folded into, and this one does not. The
+  curvature without an operator changes between the two by a total
+  derivative in k, so its integral over the zone is the same for an
+  insulator. With an operator the integral changes too, unless the operator
+  commutes with H and has the same eigenvalues at every k, so an
+  operator-weighted curvature takes the derivative at fixed positions"""
+  if algebra.issparse(m):
+      from scipy.sparse import diags
+      X = diags(x)
+      return 2j*np.pi*(m@X - X@m)
+  return 2j*np.pi*np.asarray(m)*(x[None,:] - x[:,None])
+
+
 def berry_green(f,emin=-10.0,k=[0.,0.,0.],ne=100,dk=1e-4,operator=None,gI=None):
   """Return the Berry curvature using Green functions. This function
   integrated the Green's function expression using complex integration"""
@@ -89,6 +115,17 @@ def berry_green(f,emin=-10.0,k=[0.,0.,0.],ne=100,dk=1e-4,operator=None,gI=None):
 #  return integrate.quad(fint,emin,0.0,limit=60,epsabs=0.01,epsrel=0.01)[0]
 #  return np.sum([fint(e) for e in es]) # return
 
+
+
+def scaled_energy(h,x):
+  """x in units of the largest hopping of h (htk.symmetry.largest_hopping,
+  the largest onsite term when there is no hopping). A broadening or an
+  energy margin given this way leaves the result the same in any unit of
+  energy, and it is x for a hopping t=1. A strong potential on a few sites
+  does not change it, since it says nothing about the gap"""
+  from ..htk.symmetry import largest_hopping
+  s = largest_hopping(h)
+  return x*s if s>0. else x
 
 
 def contour_start(m,non_hermitian=False):
@@ -135,11 +172,14 @@ def dense_hamiltonian(h,what):
   return h
 
 
-def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
+def berry_green_kfunction(h,delta=None,operator=None,dk=1e-4):
   """Return a function k -> Berry curvature from the Green's function,
   the occupied states being those below zero. It is the integral of
   berry_green, with dG = G dH G, so one inversion per energy instead of
   four, and the derivatives of H(k) taken once per k.
+
+  delta is 1e-3 times the largest hopping of H by default, see
+  scaled_energy.
 
   The energy contour starts at contour_start, from the spectrum at each
   k. A k-point without occupied states returns zero. The function also
@@ -156,25 +196,28 @@ def berry_green_kfunction(h,delta=1e-3,operator=None,dk=1e-4):
   valley operator of examples/2d/valley_chern commutes with the
   first-neighbor H, but its eigenvalue is a function of k, 1 at K and -1 at
   K'. Of a linear operator that is not Hermitian the Hermitian part is
-  taken, as in berry_green_batch. A sparse Hamiltonian is turned into a
-  dense copy, since the Green's function is dense anyway."""
+  taken, as in berry_green_batch. With an operator the derivatives of H(k)
+  are taken at fixed positions of the sites, see position_derivative, so the
+  result does not depend on the cell each site is folded into. A sparse
+  Hamiltonian is turned into a dense copy, since the Green's function is
+  dense anyway."""
   import scipy.integrate as integrate
   h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
           "mode='Wilson' without an operator for a large cell)")
+  if delta is None: delta = scaled_energy(h,1e-3)
   hk = h.get_hk_gen() # Bloch Hamiltonian
   non_hermitian = h.non_hermitian
   # the lower half of the contour below, for H Hermitian: G(z*) = G(z)^dagger
   hermitize = (operator is not None and not non_hermitian
           and getattr(operator,"linear",True))
-  dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
+  positions = None if operator is None else orbital_positions(h)
   def fk(k,emin=None):
       k = np.array(k,dtype=float)
-      h0 = algebra.todense(hk(k))
+      h0,dhx,dhy = bloch_derivatives(lambda q: algebra.todense(hk(q)),k,
+              dk=dk,positions=positions)
       if emin is None:
           emin = contour_start(h0,non_hermitian=non_hermitian)
           if emin is None: return 0.0 # nothing occupied at this k
-      dhx = (algebra.todense(hk(k+dx)) - algebra.todense(hk(k-dx)))/(2.*dk)
-      dhy = (algebra.todense(hk(k+dy)) - algebra.todense(hk(k-dy)))/(2.*dk)
       iden = np.identity(h0.shape[0],dtype=np.complex128)
       def trom(z): # trace of the integrand at the complex energy z
           g = np.linalg.inv(z*iden - h0) # Green's function
@@ -222,7 +265,7 @@ def berry_green_mesh(h,ks,**kwargs):
   return berry_green_batch(h,**kwargs)(ks)
 
 
-def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=None):
+def berry_green_batch(h,delta=None,operator=None,dk=1e-4,batch_size=None):
   """Return a function ks -> the curvature of berry_green_kfunction at every
   k-point of ks, from one diagonalization of H(k) per k-point.
 
@@ -241,7 +284,9 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=None):
   with the sign of topology.berry_curvature. An operator O that does not
   commute with H has matrix elements between occupied and empty states, so
   the weighted curvature is not the sum of the curvature of each band times
-  <n|O|n>.
+  <n|O|n>. With an operator, dH/dk1 and dH/dk2 are the derivatives at fixed
+  positions of the sites, see position_derivative, which in this basis is
+  adding 2 pi i (E_n-E_m) <n|X|m>.
 
   It is the limit of the contour for delta to zero, and for an operator
   that is not Hermitian it takes its Hermitian part. delta enters only at
@@ -250,10 +295,12 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=None):
   the closed form diverges when the gap closes. The contour is used at
   every k-point for a non-Hermitian H, and for an operator that is not
   linear or that depends on the energy.
+  delta is 1e-3 times the largest hopping of H by default.
 
   batch_size k-points are done together. None takes as many as fit 2^18
   matrix entries, up to 256, since the work arrays are about fifteen times
   the size of the batch of H(k), and one at a time for a large cell."""
+  if delta is None: delta = scaled_energy(h,1e-3)
   contour = berry_green_kfunction(h,delta=delta,operator=operator,dk=dk)
   def points(ks): # three components
       ks = np.array(ks,dtype=float)
@@ -268,6 +315,7 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=None):
   if batch_size is None:
       batch_size = max(1,min(256,2**18//h.intra.shape[0]**2))
   dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
+  positions = None if operator is None else orbital_positions(h)
   def curvature(ks):
       ks = points(ks)
       out = np.zeros(len(ks))
@@ -278,10 +326,13 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=None):
           A = (hk_matrix_batch(hk,kb+dx) - hk_matrix_batch(hk,kb-dx))/(2.*dk)
           B = (hk_matrix_batch(hk,kb+dy) - hk_matrix_batch(hk,kb-dy))/(2.*dk)
           A = Ud@A@U ; B = Ud@B@U
+          de = es[:,:,None] - es[:,None,:]
+          if positions is not None: # derivatives at fixed positions
+              A = A + 2j*np.pi*de*(Ud@(positions[:,0][:,None]*U))
+              B = B + 2j*np.pi*de*(Ud@(positions[:,1][:,None]*U))
           occ = es<0.
           s = np.where(occ,-1.,1.) # -1 occupied, +1 empty
           cross = occ[:,:,None]!=occ[:,None,:] # pairs across zero energy
-          de = es[:,:,None] - es[:,None,:]
           gap = np.min(np.where(cross,np.abs(de),np.inf),axis=(1,2))
           small = gap<10.*delta
           D = np.where(cross,1.,0.)/np.where(cross & (de!=0.),de,1.)
@@ -306,16 +357,20 @@ def berry_green_batch(h,delta=1e-3,operator=None,dk=1e-4,batch_size=None):
   return curvature
 
 
-def bloch_derivatives(hk,k,dk=1e-4):
+def bloch_derivatives(hk,k,dk=1e-4,positions=None):
   """H(k) and its central-difference derivatives along k1 and k2, in
   reduced coordinates. H(k) is smooth on the scale of the Brillouin zone,
   so a fixed step is exact to dk^2, whatever the broadening of the Green's
-  function built from it"""
+  function built from it. positions, the array of orbital_positions, gives
+  the derivatives at fixed positions of the sites, see position_derivative"""
   k = np.array(k,dtype=float)
   dx = np.array([dk,0.,0.]) ; dy = np.array([0.,dk,0.])
   h0 = hk(k)
   dhx = (hk(k+dx) - hk(k-dx))/(2.*dk)
   dhy = (hk(k+dy) - hk(k-dy))/(2.*dk)
+  if positions is not None:
+      dhx = dhx + position_derivative(h0,positions[:,0])
+      dhy = dhy + position_derivative(h0,positions[:,1])
   return h0,dhx,dhy
 
 
@@ -332,12 +387,18 @@ def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
     topology.berry_curvature, so its mean over the Brillouin zone on the
     occupied states is the Chern number of h.get_chern(). The raw
     real-axis integrand of berry_green_generator has the opposite sign,
-    as dOmega_dE_generator notes"""
+    as dOmega_dE_generator notes.
+
+    With an operator O the derivatives of H are taken at fixed positions of
+    the sites, see position_derivative, so that <n|O B|n> does not depend on
+    the cell each site is folded into"""
     if h.dimensionality!=2:
         raise ValueError("the Berry operator is only defined for 2d "
                 "Hamiltonians")
     h = h.copy()
     hk = h.get_hk_gen() # get generator
+    if kwargs.get("operator") is not None:
+        kwargs["positions"] = orbital_positions(h)
     if not h.is_sparse: # dense Hamiltonians
         hkd = lambda k: algebra.todense(hk(k))
         def bk(k,e): # the matrix B(k,e)
@@ -379,11 +440,12 @@ def berry_operator(h,delta=1e-1,dk=1e-4,**kwargs):
         return outf
 
 
-def berry_green_matrix(hk,k,e,delta,dk=1e-4,operator=None):
+def berry_green_matrix(hk,k,e,delta,dk=1e-4,operator=None,positions=None):
   """The matrix B(k,e) of berry_operator for a dense Bloch Hamiltonian,
   G dHx G dHy G - G dHy G dHx G over 2 pi. operator, if given, is applied
-  as operator(B,k=k), as in berry_green_generator"""
-  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk)
+  as operator(B,k=k), as in berry_green_generator. positions goes to
+  bloch_derivatives"""
+  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk,positions=positions)
   iden = np.identity(h0.shape[0],dtype=np.complex128)
   g = np.linalg.inv((e+1j*delta)*iden - h0) # Green's function
   a = g@dhx ; b = g@dhy
@@ -392,13 +454,14 @@ def berry_green_matrix(hk,k,e,delta,dk=1e-4,operator=None):
   return om/(2.*np.pi)
 
 
-def berry_green_apply_sparse(hk,k,e,delta,w,wh,dk=1e-4):
+def berry_green_apply_sparse(hk,k,e,delta,w,wh,dk=1e-4,positions=None):
   """B(k,e) w and B(k,e)^dagger wh for a sparse Bloch Hamiltonian, with
   B(k,e) of berry_operator, from one sparse factorization of
   e+i delta-H(k) and four solves each, B w being
-  G dHx G dHy G w - G dHy G dHx G w, over 2 pi"""
+  G dHx G dHy G w - G dHy G dHx G w, over 2 pi. positions goes to
+  bloch_derivatives"""
   from scipy.sparse.linalg import splu
-  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk)
+  h0,dhx,dhy = bloch_derivatives(hk,k,dk=dk,positions=positions)
   a = csc_matrix(identity(h0.shape[0],dtype=np.complex128)*(e+1j*delta)
           - h0)
   lu = splu(a)
@@ -498,19 +561,21 @@ def dOmega_dE(h,k=[0.,0.,0.],e=0.,**kwargs):
 
 def berry_green_rmap_kpoint(h,emin=None,k=[0.,0.,0.],
         ne=100,dk=0.0001,operator=None,integral_mode="complex",
-                  delta=0.002,integral=True,eps=1e-3,
+                  delta=None,integral=True,eps=1e-3,
                   energy=0.0,emax=0.0):
     """Return the spatially resolved Berry curvature at a certain kpoint,
     one value per orbital, either integrated up to the Fermi energy
-    (integral=True) or at a single energy (integral=False)"""
+    (integral=True) or at a single energy (integral=False). delta is
+    0.002 times the largest hopping of H by default"""
     from ..integration import integrate_matrix
     h = dense_hamiltonian(h,"the spatially resolved Berry curvature")
+    if delta is None: delta = scaled_energy(h,0.002)
     f = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
     operator = canonical_operator(h,operator) # in the gauge of f
     fgreen = berry_green_generator(f,k=k,dk=dk,operator=operator,full=True)
     # No minimum energy provided
     if emin is None and integral:
-        emin = algebra.eigvalsh(h.get_hk_gen()(k))[0] - 1.0
+        emin = algebra.eigvalsh(h.get_hk_gen()(k))[0] - scaled_energy(h,1.0)
         print("Minimum energy",emin)
     def fint(x):
       return np.diag(fgreen(x)) # return diagonal

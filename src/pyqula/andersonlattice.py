@@ -29,7 +29,8 @@ import numpy as np
 
 from .hamiltonians import Hamiltonian, _mean_field_scf_result
 from .kondolattice import (closed_cluster, fuse_localized_orbitals,
-        pairs_after_removal, require_onsite_coupling, supercell_of_lattice)
+        pairs_after_removal, require_normal_spinful,
+        require_onsite_coupling, supercell_of_lattice)
 from .scftk.andersonlattice import anderson_lattice_mean_field
 
 
@@ -112,6 +113,7 @@ class AndersonLatticeHamiltonian(Hamiltonian):
         self._kondo_pairs = pairs
 
     def get_mean_field_hamiltonian(self, return_total_energy=False, **kwargs):
+        require_normal_spinful(self, "AndersonLatticeHamiltonian")
         if callable(kwargs.get("V")):
             require_onsite_coupling(self, "a function V(rc, rm)")
         if np.any(kwargs.get("tff", 0.) != 0.):
@@ -147,9 +149,11 @@ class AndersonLatticeHamiltonian(Hamiltonian):
         suppressed by Z. Call it on the Hamiltonian returned by
         get_mean_field_hamiltonian. Returns (energies, chi): chi^{+-} or
         chi^zz between the f orbitals, the conduction orbitals or both,
-        one matrix per energy, with the zero-frequency weight of a free
-        moment as a Lorentzian of width delta; curie=True returns
-        (energies, chi, C), with that Curie weight C apart. T is the one of
+        one matrix per energy, where chi(0) is the isothermal static
+        response for every delta. curie=True returns (energies, chi, C),
+        with chi the bubble broadened by delta alone and C the weight at
+        zero frequency that it misses, so that the static response is
+        chi(0) - C/T. T is the one of
         the loop by default. See kondotk.spinonchi.spinon_spinchi for the
         keywords (q, energies, component, orbitals, site, U, nk, delta, T,
         gamma_c, gamma_f, curie)."""

@@ -275,16 +275,26 @@ def generate_spin_spiral(self,vector=np.array([0.,0.,1.]),
     in reduced coordinates: by 2 pi qspiral.R between two cells a lattice
     vector R apart, so qspiral=[1/3,0,0] closes after three cells along a1.
     A field added afterwards is a spiral of that wavevector, turned as
-    global_spin_rotation does by the angle 2 qspiral.r. fractional=True uses
+    global_spin_rotation does by the angle 2 qspiral.r: clockwise for a
+    positive qspiral, seen from the tip of vector. The vspiral of the
+    classical spin model turns counterclockwise by pi vspiral, so with
+    vector along z the same spiral is qspiral=-vspiral/2. fractional=True uses
     the position of each site in the cell too, and with False every site of
     a cell has the same frame. A field that is there before the call turns
     from cell to cell
     """
     require_spin(self,"a spin spiral")
     require_no_local_rotation_channels(self,"generate_spin_spiral")
+    if self.dimensionality==0:
+        raise ValueError("a spin spiral takes its wavevector in reduced "
+            "coordinates, and a finite system has no lattice vectors. Turn "
+            "the spins in the periodic system and cut it after with "
+            "h.set_finite_system(), or give h.add_exchange a function of "
+            "the position that returns the turning field")
     qspiral = np.array(qspiral) # to array
-    if qspiral.dot(qspiral)<1e-7: qspiral = np.array([0.,0.,0.])
-    elif self.dimensionality>0: _require_symmetric_bonds(self,vector)
+    # the zero of a list of wavevectors, up to rounding, allows any bond
+    if np.max(np.abs(qspiral))<1e-12: qspiral = np.array([0.,0.,0.])
+    else: _require_symmetric_bonds(self,vector)
     self.geometry.get_fractional()
     def tmprot(m,vec): # function used to rotate
       """Function to rotate one matrix"""
@@ -309,8 +319,7 @@ def generate_spin_spiral(self,vector=np.array([0.,0.,1.]),
 #        direc = a1*ar[0] + a2*ar[1] + a3*ar[2]
         self.hopping[i].m = tmprot(self.hopping[i].m,ar) # rotate matrix
     else:
-      if self.dimensionality==0: pass
-      elif self.dimensionality==1:
+      if self.dimensionality==1:
         self.inter = tmprot(self.inter,[1.,0.,0.])
       elif self.dimensionality==2:
         a1,a2 = self.geometry.a1,self.geometry.a2

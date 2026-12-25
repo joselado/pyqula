@@ -7,20 +7,21 @@ from .momenttoprofile import generate_profile
 
 def get_ldos(m_in,i=0,scale=10.,x=None,
         npol=None,ne=5000,kernel="jackson",**kwargs):
-  """Return two arrays with energies and local DOS"""
+  """Return two arrays with energies and local DOS, at the energies x when
+  they are given (ne is then only the default of npol, and the density is
+  zero outside [-scale,scale]), and otherwise on ne energies that span the
+  scale"""
   if npol is None: npol = ne
   mus = moments_local_dos(m_in/scale,
           i=i,n=npol,**kwargs) # get coefficients
   from .scaleguard import check_scale
   check_scale(mus,scale,kpm_prec=kwargs.get("kpm_prec","double"))
+  if x is not None: # the series at the energies asked for, no grid
+    xs = np.array(x,dtype=float).reshape(-1)/scale
+    return x,(generate_profile(mus,xs,kernel=kernel)/scale).reshape(np.shape(x))
   xs = np.linspace(-1.0,1.0,ne,endpoint=True)*0.99 # energies
   ys = generate_profile(mus,xs,kernel=kernel)
-  xs,ys = scale*xs,ys/scale # rescale data
-  if x is not None:
-    from scipy.interpolate import interp1d
-    f = interp1d(xs,ys,bounds_error=False,fill_value=(ys[0],ys[-1]))
-    return x,f(x)
-  else: return xs,ys
+  return scale*xs,ys/scale # rescale data
 
 
 

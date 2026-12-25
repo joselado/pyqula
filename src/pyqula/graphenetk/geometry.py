@@ -34,8 +34,9 @@ class GrapheneGeometry(Geometry):
     def relax(self, **kwargs):
         """Return a new, relaxed GrapheneGeometry minimizing the GSFE
         interlayer + elastic intralayer energy over an in-plane
-        displacement field. The multilayer has to be periodic in two
+        displacement field. The multilayer has to be rigid, with every bond
+        of length 1 (a relaxed one is refused), and periodic in two
         dimensions. See relax.relax_structure for kwargs
-        (nrep, maxiter, verbose, layer_pairs, gsfe_coeffs,
+        (maxiter, verbose, layer_pairs, gsfe_coeffs,
         elastic_coeffs)."""
         return relax_structure(self, **kwargs)

@@ -1,5 +1,6 @@
 from __future__ import print_function
 import numpy as np
+from scipy.sparse import csc_matrix
 
 from . import extract
 from .check import require_nambu
@@ -50,23 +51,42 @@ def anomalous_hopping(h,name="ANOMALOUS_HOPPING.OUT",nrep=3,
 
 
 
+def spinless_hopping(m,mode="abs"):
+  """The hopping between sites of a spinful matrix, one number per pair of
+  sites that does not depend on the spin axis: for mode="abs" the norm of the
+  2x2 spin block, sqrt(sum |t|^2/2), as extract.hopping_spinful takes it, and
+  otherwise the average of the two spins, which keeps the sign and the phase
+  and is zero for a hopping that is only spin-orbit coupling. Both are |t|
+  and t for a spin-independent hopping t"""
+  m = csc_matrix(m)
+  if mode!="abs": return (m[0::2,0::2] + m[1::2,1::2])/2.
+  m2 = abs(m).power(2)
+  return ((m2[0::2,0::2] + m2[0::2,1::2] + m2[1::2,0::2]
+          + m2[1::2,1::2])/2.).sqrt()
+
+
 def hopping(h,name="HOPPING.OUT",nrep=3,skip = lambda r1,r2: False,
         spin_imbalance=False,cutoff=1e-2,mode="abs"):
   """Write the hopping between different sites in a file: the positions x
-  and y of the two sites of each bond, and its value. cutoff is the weakest
+  and y of the two sites of each bond, and its value: the strength for
+  mode="abs", or the real or the imaginary part for "real" and "imag". With
+  spin it does not depend on the spin axis: "abs" is the norm of the spin
+  block, and "real" and "imag" take the average of the two spins, so a bond
+  that is only spin-orbit coupling appears in "abs" alone.
+  spin_imbalance=True writes |t_up| - |t_dn| instead. cutoff is the weakest
   hopping written"""
   if h.has_eh: 
       h = h.copy()
       h.remove_nambu()
-  h = h.supercell(nrep)
+  from .htk.supercell import uncut_supercell
+  h = uncut_supercell(h,nrep)
   if h.has_spin: 
       if spin_imbalance:
           (ii,jj,ts) = extract.hopping_spinful_difference(h.intra,
                   skip_same_site=True,cutoff=cutoff)
       else:
-          h0 = h.copy()
-          h0.remove_spin()
-          (ii,jj,ts) = extract.hopping_spinless(h0.intra,cutoff=cutoff)
+          m = spinless_hopping(h.intra,mode=mode)
+          (ii,jj,ts) = extract.hopping_spinless(m,cutoff=cutoff)
   else: (ii,jj,ts) = extract.hopping_spinless(h.intra,cutoff=cutoff)
   f = open(name,"w") # write file
   if mode=="abs": tso = np.abs(ts) 

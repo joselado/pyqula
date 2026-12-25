@@ -9,9 +9,17 @@ def obj2callable(a):
 
 
 
-def twisted(cutoff=5.0,ti=0.3,lambi=8.0,t=1.0,
+def interlayer_range(d):
+    """The distance up to which the hoppings between layers at a distance d
+    are kept: 5, or 2 beyond the vertical bond when that is larger"""
+    return max(5.0,d+2.0)
+
+
+def twisted(cutoff=None,ti=0.3,lambi=8.0,t=1.0,
         lamb=12.0,dl=3.0,lambz=10.0,b=0.0,phi=0.0):
-    """Hopping for twisted bilayer graphene"""
+    """Hopping for twisted bilayer graphene, zero beyond the distance cutoff,
+    by default interlayer_range(dl)"""
+    if cutoff is None: cutoff = interlayer_range(dl)
     ti = obj2callable(ti) # convert to callable
     cutoff2 = cutoff**2 # cutoff in distance
     def fun(r1,r2):
@@ -47,10 +55,12 @@ def real_graphene():
 
 
 
-def twisted_matrix(cutoff=5.0,ti=0.3,lambi=8.0,mint=1e-5,
-        t=1.0,lamb=12.0,dl=3.0,lambz=10.0,**kwargs):
+def twisted_matrix(cutoff=None,ti=0.3,lambi=8.0,mint=1e-5,
+        t=1.0,lamb=12.0,dl=3.0,lambz=10.0):
   """Function capable of returning the hopping matrix
-  for twisted bilayer graphene"""
+  for twisted bilayer graphene, zero beyond the distance cutoff, by default
+  interlayer_range(dl)"""
+  if cutoff is None: cutoff = interlayer_range(dl)
   if True:
       if callable(ti): # workaround for callable interlayer hopping
           tij = twisted(cutoff=cutoff,ti=ti,t=t,
@@ -60,17 +70,18 @@ def twisted_matrix(cutoff=5.0,ti=0.3,lambi=8.0,mint=1e-5,
           return twisted_matrix_python(cutoff=cutoff,ti=ti,mint=mint,
                                   t=t,
                                   lambi=lambi,lamb=lamb,lambz=lambz,
-                                  dl=dl,**kwargs)
+                                  dl=dl)
 
 
 def multilayer(ti=0.3,dz=3.0):
-    """Return hopping for a multilayer"""
+    """Return hopping for a multilayer: ti between two atoms on top of each
+    other in layers at a distance dz, and 1 between first neighbors"""
     def fhop(ri,rj):
       """Function to compute the hopping"""
       dr = ri-rj ; dr2 = dr.dot(dr) # distance
-      if abs(1.0-dr2)<0.01: return 1.0 # first neighbors
-      # interlayer hopping (distance between the layers is 3)
+      # the vertical pair first, for dz=1 it is also at distance 1
       if abs(dz**2-dr2)<0.01 and abs(dz-abs(dr[2]))<0.01: return ti
+      if abs(1.0-dr2)<0.01: return 1.0 # first neighbors
       return 0.0 # else
     return fhop
 
@@ -141,15 +152,19 @@ def neighbor_hopping_matrix(g,vs):
 
 
 def distance_hopping_matrix(vs,ds):
-    """Return a hopping that to the 1-th neighbor is vs"""
+    """Return the generator of the hopping vs[n] between the sites of the
+    (n+1)-th neighbor shell, ds[n] of neighbor_distances. The pairs of each
+    shell are those of neighbor.shell_windows"""
+    from .neighbor import shell_windows
     vs = np.array(vs)
-    ds = np.array(ds)
+    dmin,dmax = shell_windows(ds) # distances of the pairs of each shell
+    vs = vs[0:len(dmin)] # a shell that the geometry does not have
     def mgenerator(r1,r2):
         r1 = np.array(r1)
         r2 = np.array(r2)
         n = len(r1)
         out = np.zeros((n,n),dtype=np.complex128) # output
-        return distance_hopping_matrix_jit(r1,r2,vs,ds*ds,out) 
+        return distance_hopping_matrix_jit(r1,r2,vs,dmin,dmax,out)
     return mgenerator
 
 def _show_coupling(x):
@@ -283,8 +298,7 @@ def cells_within(g,rcut):
     B = np.linalg.pinv(A) # cell index of a vector R is R@B
     frac = r@B # fractional coordinates of the sites
     extent = np.max(frac,axis=0) - np.min(frac,axis=0)
-    # the margin covers the tolerance on the shell distances (1e-4 on the
-    # squared distance in distance_hopping_matrix) and the rounding
+    # the margin covers the rounding
     ncell = np.floor(extent + rcut*np.linalg.norm(B,axis=0) + 1e-3)
     ranges = [range(-int(n),int(n)+1) for n in ncell] + [range(1)]*(3-nd)
     cells = [tuple(int(x) for x in c) for c in itertools.product(*ranges)]
@@ -293,8 +307,8 @@ def cells_within(g,rcut):
 
 
 def shell_interaction(g,vs,nd=None):
-    """The coupling vs[n] between every pair of sites at the distance of
-    the (n+1)-th neighbor shell of g (g.neighbor_distances()), as a
+    """The coupling vs[n] between every pair of sites of
+    the (n+1)-th neighbor shell of g (neighbor.shell_windows), as a
     spinless {direction: matrix} dictionary with m[i,j] the coupling of
     the pair (r_i, r_j + R_d), with every cell that holds such a pair.
 
@@ -312,10 +326,12 @@ def shell_interaction(g,vs,nd=None):
     neighbor_distances is four, so a fifth coupling was dropped. A shell
     that the geometry does not have (a finite system with few distances)
     has no pair, and its coupling is left out."""
+    from .neighbor import shell_windows
     if nd is None: nd = g.neighbor_distances(n=len(vs))
     nd = np.array(nd,dtype=np.float64)[0:len(vs)]
     vs = np.array(vs)[0:len(nd)]
-    used = [d for (d,v) in zip(nd,vs) if v!=0.]
+    # the farthest pair of each shell with a coupling
+    used = [d for (d,v) in zip(shell_windows(nd)[1],vs) if v!=0.]
     cells = cells_within(g,max(used)) if len(used)>0 else [(0,0,0)]
     mgenerator = distance_hopping_matrix(vs,nd)
     r = np.array(g.r,dtype=np.float64)
@@ -465,12 +481,12 @@ def generator_within(g,fm,rcut=None):
     as in distance_cut_interaction, whatever the range fm itself has"""
     r = np.array(g.r)
     if g.dimensionality==0 and rcut is None:
-        return {(0,0,0): np.array(fm(r,r),dtype=np.complex128)}
+        return {(0,0,0): todense(fm(r,r))}
     rcut = 5.0 if rcut is None else float(rcut)
     out = dict()
     for d in cells_within(g,rcut):
         R = d[0]*np.array(g.a1) + d[1]*np.array(g.a2) + d[2]*np.array(g.a3)
-        m = np.array(fm(r,r+R),dtype=np.complex128)
+        m = todense(fm(r,r+R)) # an array, also from a sparse generator
         dist = np.linalg.norm(r[None,:,:]+R-r[:,None,:],axis=2) # |r_j+R-r_i|
         m[dist>rcut+1e-6] = 0. # a shell sitting at rcut is kept whole
         # != and not a maximum: a NaN must stay, for the check to see it
@@ -488,16 +504,17 @@ def add_distance_cut_interaction(v,g,Vr,rcut=None,name="Vr",onsite=True):
 
 
 @jit(nopython=True,cache=True)
-def distance_hopping_matrix_jit(r1,r2,vs,ds2,out):
-    """Return a hopping that to the 1-th neighbor is vs"""
+def distance_hopping_matrix_jit(r1,r2,vs,dmin,dmax,out):
+    """The matrix of the couplings vs[k] between the pairs of sites at a
+    distance between dmin[k] and dmax[k]"""
     n = len(r1) # number of sites
-    nn = len(ds2) # number of neighbors
+    nn = len(vs) # number of neighbors
     for i in range(n):
       for j in range(n):
           dr = r1[i] - r2[j] # difference
-          dr2 = dr[0]*dr[0] + dr[1]*dr[1] + dr[2]*dr[2]
+          d = np.sqrt(dr[0]*dr[0] + dr[1]*dr[1] + dr[2]*dr[2])
           for k in range(nn):
-              if np.abs(ds2[k]-dr2)<1e-4: out[i,j] = vs[k]
+              if dmin[k]<=d<=dmax[k]: out[i,j] = vs[k]
     return out
 
 
@@ -521,7 +538,20 @@ def strained_hopping_matrix(*args,**kwargs):
     return entry2matrix(f) # return the matrix
 
 
-from .algebra import isnumber
+from .algebra import isnumber,issparse,todense
+
+def _matrix(m):
+    """The matrix of a generator, sparse if it is, and an array otherwise"""
+    return csc_matrix(m) if issparse(m) else np.array(m)
+
+
+def _entrywise_product(a,b):
+    """The product of the entries of two matrices, dense or sparse; the * of
+    a sparse one is the matrix product"""
+    if issparse(a): return csc_matrix(a.multiply(b))
+    if issparse(b): return csc_matrix(b.multiply(a))
+    return a*b
+
 
 class HoppingGenerator():
     """Class for a Hopping generator"""
@@ -536,16 +566,20 @@ class HoppingGenerator():
         return self.f(rs1,rs2)
     def __mul__(self,m):
         if isnumber(m): # number input 
-            fout = lambda rs1,rs2: np.array(m*np.array(self(rs1,rs2)))
+            fout = lambda rs1,rs2: m*_matrix(self(rs1,rs2))
         else: # anything else
             m2 = HoppingGenerator(m) # transform to HoppingGenerator
-            fout = lambda rs1,rs2: np.array(self(rs1,rs2))*np.array(m2(rs1,rs2))
+            fout = lambda rs1,rs2: _entrywise_product(
+                    _matrix(self(rs1,rs2)),_matrix(m2(rs1,rs2)))
         return HoppingGenerator(fout) # return new object
     def __rmul__(self,m): return self*m # commutative 
     def __radd__(self,m): return self + m # commutative 
     def __add__(self,m):  
         m2 = HoppingGenerator(m) # transform to HoppingGenerator
-        fout = lambda rs1,rs2: np.array(self(rs1,rs2)) + np.array(m2(rs1,rs2))
+        def fout(rs1,rs2):
+            a,b = _matrix(self(rs1,rs2)),_matrix(m2(rs1,rs2))
+            if issparse(a)!=issparse(b): a,b = todense(a),todense(b)
+            return a+b
         return HoppingGenerator(fout) # return new object
     def __neg__(self): return (-1)*self # minus
     def __sub__(self,a): return self + (-1)*a # minus
@@ -553,11 +587,16 @@ class HoppingGenerator():
         from copy import deepcopy
         return deepcopy(self)
     def apply(self,f):
-        """Given a certain function of the position, 
-        apply it to all the hoppings"""
+        """Multiply the hopping of every pair of sites by the function f of
+        the middle of the pair"""
         def fm(rs1,rs2): # define a new function
-            m = self.f(rs1,rs2) # get the matrix
-            p = np.array([[f((r1+r2)/2.) for r1 in rs1] for r2 in rs2])
+            m = _matrix(self.f(rs1,rs2)) # get the matrix
+            if issparse(m): # only the pairs with a hopping
+                m = m.tocoo()
+                p = [f((rs1[i]+rs2[j])/2.) for i,j in zip(m.row,m.col)]
+                return csc_matrix((m.data*np.array(p),(m.row,m.col)),
+                        shape=m.shape)
+            p = np.array([[f((r1+r2)/2.) for r2 in rs2] for r1 in rs1])
             return m*p # return product
         return HoppingGenerator(fm) # new generator
 

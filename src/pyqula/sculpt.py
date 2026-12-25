@@ -28,6 +28,28 @@ def keep_supercell_record(g,go,keep):
   go.supercell_ancestor_records = ancestors if ancestors else None
 
 
+def set_atoms_names(go,names):
+  """Give the atoms of go the names of the list names, or none for an
+  empty list"""
+  go.atoms_names = names
+  go.atoms_have_names = len(names)>0
+
+
+def keep_atoms_names(g,go,keep):
+  """Give the atoms of go the names of the atoms keep of g, a list of
+  indexes, one per atom of go. A geometry without a name per atom gives
+  none"""
+  named = len(g.atoms_names)==len(g.r)
+  set_atoms_names(go,[g.atoms_names[i] for i in keep] if named else [])
+
+
+def join_atoms_names(go,gs):
+  """Give the atoms of go, the ones of the geometries gs one after the
+  other, their names. If a geometry has no name per atom, go has none"""
+  named = all([len(g.atoms_names)==len(g.r) for g in gs])
+  set_atoms_names(go,[n for g in gs for n in g.atoms_names] if named else [])
+
+
 def drop_supercell_record(go):
   """Forget the unfolding replica bookkeeping, for an operation whose
   output is not a supercell of anything in particular"""
@@ -62,8 +84,8 @@ def remove(g,l):
   go.x = np.array(xo)
   go.y = np.array(yo)
   go.z = np.array(zo)
-  go.xyz2r() # update the revectors
   drop_fractional(go) # the number of sites changed
+  go.xyz2r() # update the revectors
   ##### if has sublattice ####
   if g.has_sublattice: # if has sublattice, keep the indexes
     ab = [] # initialize
@@ -72,7 +94,9 @@ def remove(g,l):
         ab.append(g.sublattice[i]) # keep the index
     go.sublattice = ab # store the keeped atoms
   ##### keep the unfolding bookkeeping in sync with the atoms kept
-  keep_supercell_record(g,go,[i for i in range(len(g.x)) if i not in lset])
+  keep = [i for i in range(len(g.x)) if i not in lset]
+  keep_supercell_record(g,go,keep)
+  keep_atoms_names(g,go,keep)
   return go
 
 def intersec(g,f):
@@ -88,11 +112,12 @@ def remove_sites(g,store):
   gout = g.copy() # copy the geometry
   store = np.array(store,dtype=int) # store
   gout.r = g.r[store==1]
-  gout.r2xyz() # update r
   drop_fractional(gout) # the number of sites changed
+  gout.r2xyz() # update r
   if gout.has_sublattice: # if has sublattice, keep the indexes
     gout.sublattice = np.array(g.sublattice)[store==1]
   keep_supercell_record(g,gout,store==1) # unfolding bookkeeping
+  keep_atoms_names(g,gout,np.flatnonzero(store==1))
   return gout
 
 
@@ -135,8 +160,7 @@ def circle(r=1.0,out=False):
 def rotate(g,angle):
     """ Rotates a geometry"""
     if np.abs(angle)<0.0000001: 
-  #    print("No rotation performed")
-      return g
+      return g.copy()
     phi = angle
     go = g.copy()
     # modify x and y, z is the same
@@ -167,13 +191,6 @@ def rotate(g,angle):
       go.primal_geometry = rotate(go.primal_geometry,angle)
     go.get_fractional() # get fractional coordinates 
     return go
-
-
-def center(g,angle):
-  """Center a geometry"""
-  g.x = g.x -sum(g.x)/len(g.x)
-  g.y = g.y -sum(g.y)/len(g.y)
- 
 
 
 def remove_unibonded(g,d=1.0,tol=0.01,iterative=False):
@@ -230,7 +247,7 @@ def get_central(g,n=1):
     return get_closest(g,n=n,r0=[0.,0.,0.])
 
 def shift(g,r=np.array([0.,0.,0.])):
-    """Shift the geometry by a certain vector"""
+    """Shift the geometry by a certain vector, r becoming the origin"""
     g.r = np.array([ri-r for ri in g.r])
     g.r2xyz() # update
 
@@ -308,9 +325,31 @@ def build_ribbon(g,n):
     return gout
 
 
+def cells_to_cover(g,x,y):
+  """Smallest n for which a block of n unit cells along each lattice vector
+  of g, centered at the origin, holds every site of the infinite lattice in
+  the rectangle |x'|<=x, |y'|<=y"""
+  if g.dimensionality==0: return 1 # there is nothing to repeat
+  A = np.array([g.a1,g.a2,g.a3][:g.dimensionality]) # lattice vectors
+  B = np.linalg.pinv(A) # fractional coordinates are r@B
+  corners = np.array([[x,y,0.],[x,-y,0.]])
+  basis = (g.r - np.mean(g.r,axis=0))@B # sites around the center of the cell
+  # the first cell out of the block is at (n+1)/2 in fractional coordinates,
+  # and its sites have to be out of the rectangle
+  n = 2.*(np.max(np.abs(corners@B)) + np.max(np.abs(basis))) - 1.
+  return max(1,int(np.floor(n + 1e-6)) + 1)
+
+
 def image2island(impath,g,nsuper=4,size=10,color="black",
         npristine=1,periodic=False):
-  """Build an island using a certain image"""
+  """Build an island with the shape that an image shows in one color, as a
+  viewer shows it: the top of the image is towards +y and its right towards
+  +x. The image goes from -size to size in x, and its height follows its
+  proportions. The island is cut from a block of nsuper*size unit cells
+  along each lattice vector, larger when the image does not fit in it.
+  With periodic=True the sites outside the image are kept, and the unit cell
+  of the result is npristine blocks along each lattice vector, with one
+  image in it"""
   from PIL import Image
   im = Image.open(impath)
   im = im.convert('RGBA')
@@ -338,21 +377,28 @@ def image2island(impath,g,nsuper=4,size=10,color="black",
   bw = bw.transpose() # transpose image
   # now create a supercell
   nx,ny = bw.shape # size of the image
-  go = g.supercell(nsuper*size) # build supercell
+  height = size*ny/nx # the image goes from -height to height in y
+  nc = nsuper*size # cells along each lattice vector
+  # the pixels at the border reach half a pixel further
+  missing = cells_to_cover(g,size*(1.+1./max(nx-1,1)),
+          height*(1.+1./max(ny-1,1))) - nc
+  # an even number of cells keeps the position of the lattice on the image
+  if missing>0: nc = nc + 2*int(np.ceil(missing/2.))
+  go = g.supercell(nc) # build supercell
   go.center()
   minx = -size
   maxx = size
-  miny = -size*bw.shape[1]/bw.shape[0]
-  maxy = size*bw.shape[1]/bw.shape[0]
+  miny = -height
+  maxy = height
   def finter(rtmp):
     x = rtmp[0]
     y = rtmp[1]
     x = (x - minx)/(maxx-minx)
     y = (y - miny)/(maxy-miny)
     xi = (nx-1)*x # normalized
-    yi = (ny-1)*y # normalized
+    yi = (ny-1)*(1.-y) # normalized, the rows of an image go down
     xi,yi = int(round(xi)),int(round(yi)) # integer
-    if not 0<xi<bw.shape[0]: 
+    if not 0<xi<bw.shape[0]:
         if periodic: return True
         else: return False
     if not 0<yi<bw.shape[1]:
@@ -385,9 +431,10 @@ def add(g1,g2):
   g.x = np.concatenate([g1.x,g2.x])
   g.y = np.concatenate([g1.y,g2.y])
   g.z = np.concatenate([g1.z,g2.z])
-  g.xyz2r()
   drop_fractional(g) # the number of sites changed
+  g.xyz2r()
   g.has_sublattice = False
+  join_atoms_names(g,[g1,g2])
   drop_supercell_record(g) # the sum of two geometries is not a supercell
   return g
 
@@ -398,7 +445,10 @@ def set_xy_plane(g):
   go = g.copy() # copy geometry
   nv = np.cross(g.a1,g.a2)
   nv /= np.sqrt(nv.dot(nv)) # unitary normal vector
-  if (np.abs(np.abs(nv[2])-1.0)<1e-6): return go # do nothing
+  if (np.abs(np.abs(nv[2])-1.0)<1e-6): # they lie there already
+    from .geometrytk.fractional import update_fractional
+    update_fractional(go) # a film of a 3d geometry is now 2d
+    return go
   rho = np.sqrt(nv[0]*nv[0] + nv[1]*nv[1]) # planar component
   theta = np.arctan2(rho,nv[2]) # theta angle
   phi = np.arctan2(nv[1],nv[0]) # phi angle

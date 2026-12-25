@@ -27,6 +27,16 @@ def check_solver(solver):
     return solver
 
 
+def neig_for(n,kwargs):
+    """The keywords of BSE for a routine that returns the n lowest excitons.
+    A solver that computes only neig excitons is asked for n of them when
+    neig is not given, since n alone would only cut the default ones"""
+    solver = check_solver(kwargs.get("solver","dense")) # any case
+    if solver=="dense" or kwargs.get("neig") is not None: return kwargs
+    if n is None or n<1: return kwargs # n=0 returns no exciton
+    return dict(kwargs,neig=n)
+
+
 class BSE():
     """Solution of the Bethe-Salpeter equation at a fixed center-of-mass
     momentum Q, on top of a (mean-field) Hamiltonian.
@@ -284,8 +294,14 @@ class BSE():
         self.amplitudes = X*scale[:,None]
         self.amplitudesY = Y*scale[:,None]
     def get_energies(self,n=None):
-        """Return the exciton energies, optionally only the n lowest"""
+        """Return the exciton energies, optionally only the n lowest. A
+        solver that computed only neig of them refuses a larger n, unless
+        there are no more"""
         es = self.energies
+        if n is not None and len(es)<min(n,self.pairs.npair):
+            raise ValueError("n=%d excitons were asked for, but solver=%r "
+                "computed only the %d lowest ones; ask for more with neig="
+                %(n,self.solver,len(es)))
         if not np.any(es.imag): es = es.real
         if n is None: return es
         return es[0:n]

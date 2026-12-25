@@ -127,3 +127,21 @@ def test_spin_gap_of_an_island():
     ref = np.min(np.abs(np.linalg.eigvalsh(np.conjugate(w).T@sz@w)))
     assert h.dimensionality == 0 and ref < 0.99  # s_z is not conserved
     assert np.isclose(operator_gap(h, "sz"), ref)
+
+
+def test_green_curvature_refuses_a_sector():
+    """Each spin of the Kane-Mele model has a Chern number +1 or -1 in the
+    Wilson mode. The curvature of the Green's function takes all the occupied
+    states, whose Chern number is zero, so it refuses the sector"""
+    from pyqula import topology
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_kane_mele(0.1)
+    op = h.get_operator("sz")
+    kw = dict(operator=op, nk=6, write=False)
+    cs = [topology.get_chern_operator_sector(h, sector=s, **kw)
+          for s in (1., -1.)]
+    assert np.allclose(np.abs(cs), 1.) and np.isclose(np.sum(cs), 0.)
+    for f in (topology.get_chern_operator_sector,
+              topology.get_berry_curvature_operator_sector):
+        with pytest.raises(ValueError, match="sector"):
+            f(h, mode="Green", **kw)

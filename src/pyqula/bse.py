@@ -58,7 +58,7 @@ meshes that the dense diagonalization of exciton_bands cannot. See
 bsetk/spectral.py.
 """
 
-from .bsetk.solve import BSE
+from .bsetk.solve import BSE, neig_for
 from .bsetk.bands import exciton_bands
 from .bsetk.spectral import exciton_kdos_bands, exciton_structure_factor
 from .bsetk.spinflip import (goldstone_residual, magnon_bands_tdhf,
@@ -75,7 +75,7 @@ def get_bse(h,**kwargs):
 def exciton_energies(h,n=None,**kwargs):
     """Return the exciton energies of a mean-field Hamiltonian"""
     kwargs.setdefault("vectors",False) # only the energies are read
-    return get_bse(h,**kwargs).get_energies(n=n)
+    return get_bse(h,**neig_for(n,kwargs)).get_energies(n=n)
 
 
 def exciton_states(h,n=None,**kwargs):
@@ -83,7 +83,7 @@ def exciton_states(h,n=None,**kwargs):
     Hamiltonian. amplitudes[i] holds the electron-hole amplitudes
     A_{vc}(k) of exciton i, indexed by the flattened pair index whose
     (ik,iv,ic) meaning is in the BSE object's pairs.labels"""
-    out = get_bse(h,**kwargs)
+    out = get_bse(h,**neig_for(n,kwargs))
     es = out.get_energies(n=n)
     ws = out.amplitudes if n is None else out.amplitudes[0:n]
     return es,ws
@@ -93,7 +93,7 @@ def exciton_binding_energies(h,n=None,**kwargs):
     """Return the exciton binding energies, i.e. how far below the lowest
     independent-particle transition each exciton lies. Positive is bound"""
     kwargs.setdefault("vectors",False) # only the energies are read
-    return get_bse(h,**kwargs).get_binding_energies(n=n)
+    return get_bse(h,**neig_for(n,kwargs)).get_binding_energies(n=n)
 
 
 def get_magnon_bands_tdhf(h,**kwargs):

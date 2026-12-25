@@ -5,7 +5,7 @@ from pyqula import heterostructures
 from pyqula.keldyshtk.current import dc_current
 
 # Correctness tests for keldyshtk.current's `quadrature="fixed"` batched
-# chain solve (current_integrand_batch -> _floquet_green_functions_batch ->
+# chain solve (current_integrand_batch -> _floquet_flow_batch ->
 # _assemble_chain_batch_jit/_rgf_chain_batch_jit), which replaced a plain
 # per-node Python-callback loop over the same fixed node set. This repo's
 # own history (documentation/keldysh_sideband_decimation_plan.md) has twice

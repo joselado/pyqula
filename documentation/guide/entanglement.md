@@ -127,7 +127,8 @@ row per momentum.
 Keywords:
 
 - `region`: the region $A$, in one of the four forms above. `None` takes half
-  of the system.
+  of the system. For a ring, half and any other fraction are rounded up to
+  whole cells, so half of 11 cells is 6 cells.
 - `nsuper`: number of unit cells of the ring, for a periodic Hamiltonian.
 - `direction`: the lattice direction normal to the cut, by default the last
   periodic one.

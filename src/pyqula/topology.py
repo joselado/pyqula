@@ -32,19 +32,40 @@ def berry_mode(mode):
     return mode
 
 
-
+def check_green_states(h,window=None,max_waves=None):
+    """Refuse a choice of the states with the Green's function curvature,
+    which is always the one of all the states below zero energy: a window,
+    max_waves, or a sector, which h carries as its own generator of the
+    occupied states, h.os_gen"""
+    if h.non_hermitian: remedy = (" The other formalism, mode='Wilson', "
+            "needs a Hermitian Hamiltonian, so for this one the choice is "
+            "not available")
+    else: remedy = " Use mode='Wilson' without an operator"
+    what = "the curvature of mode='Green', which operator= switches to, " \
+           "takes all the states below zero energy, "
+    if window is not None or max_waves is not None:
+        raise ValueError(what+"and window= or max_waves= was given."+remedy)
+    if getattr(h,"os_gen",None) is not None:
+        raise ValueError(what+"and this Hamiltonian is restricted to a "
+            "sector of them (h.os_gen)."+remedy)
 
 
 
 @keywords.renamed_keywords(silent=keywords.silent_alias)
 def get_berry_curvature_path(h,kpath=None,dk=0.01,
       window=None,max_waves=None,nk=600,
-      mode="Wilson",delta=0.001,reciprocal=False,operator=None,
+      mode="Wilson",delta=None,reciprocal=False,operator=None,
       verbose=False,write=None):
     """Berry curvature along a k-path. Returns the index of each kpoint
     and the curvature there, and writes the kpoint and curvature to
     BERRY_CURVATURE.OUT (and the path to the k-path files) unless
-    write=False"""
+    write=False.
+
+    delta is the broadening of mode="Green", which operator= switches to,
+    1e-3 times the largest hopping of H by default. window and
+    max_waves need mode="Wilson" without an operator. With an operator
+    the derivatives in k are taken at fixed positions of the sites, see
+    get_berry_curvature_master"""
     silent = not verbose # print the progress if verbose
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
@@ -54,6 +75,8 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     ik = 0
     if operator is not None: mode="Green" # Green function mode
     if mode=="Green": # build the k -> curvature function once
+        check_green_states(h,window=window,max_waves=max_waves)
+        if delta is None: delta = scaled_energy(h,1e-3)
         fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def getb(k):
       if reciprocal:  k = h.geometry.get_k2K_generator()(k) # convert
@@ -382,7 +405,7 @@ from .topologytk.occstates import occ_states2d
 from .topologytk.overlap import uij
 
 
-def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
+def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
         nk=None,write=None):
     """ Calculates the chern number of a 2d system, and writes it to
     CHERN.OUT unless write=False.
@@ -392,7 +415,10 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
     by its eigenvalue. One that does not, or whose eigenvalue changes with
     k (the valley operator of examples/2d/valley_chern), gives the integral
     of the operator-weighted Berry curvature, well defined but not
-    quantized, see chern"""
+    quantized, see chern.
+
+    delta is the broadening of mode="Green", 1e-4 times the largest
+    hopping of H by default"""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     from scipy import integrate
@@ -414,6 +440,8 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
             "h.get_chern(operator=...), which switches for you")
     err = {"epsabs" : 1.0, "epsrel": 1.0,"limit" : 10}
     if mode=="Green": # build the k -> curvature function once
+        check_green_states(h)
+        if delta is None: delta = scaled_energy(h,1e-4)
         fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def f(x,y): # function to integrate
       if mode=="Wilson":
@@ -426,7 +454,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=0.0001,operator=None,
     return chern
 
 
-def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
+def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
         operator=None,kmesh=None,write=None):
     """ Calculates the chern number of a 2d system on a mesh of nk points
     per direction, one number or [n1,n2]. Unless write=False it
@@ -440,8 +468,9 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     are taken from it, and a dk given in the call is kept.
 
     mode="Green" takes the curvature of topologytk.green.berry_green_mesh:
-    delta enters only where the gap at a k-point is below 10*delta, for a
-    non-Hermitian H and for an operator that depends on the energy.
+    delta, 1e-4 times the largest hopping of H by default, enters only
+    where the gap at a k-point is below 10*delta, for a non-Hermitian H and
+    for an operator that depends on the energy.
 
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
@@ -482,6 +511,8 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
             bs = berry_curvature_shared_corners(h,nks)
         else: bs = berry_curvature_mesh(h,ks,dk=dk)
     elif mode=="Green": # one diagonalization per kpoint
+        check_green_states(h)
+        if delta is None: delta = scaled_energy(h,1e-4)
         bs = berry_green_mesh(h,ks,delta=delta,operator=operator)
     else: # per-kpoint dispatch
         bs = parallel.pcall(lambda k: berry_curvature(h,k,dk=dk),ks)
@@ -502,7 +533,7 @@ def mesh_chern(h,dk=-1,nk=10,delta=0.0001,mode="Wilson",
     return c
 
 
-def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
+def chern_qtci(h,mode="Wilson",delta=None,dk=-1,operator=None,
         nk=20,tolerance=1e-3,write=None,**kwargs):
     """Chern number of a 2D system from the sum of the Berry curvature over
     a k-point mesh, as mesh_chern, with the sum taken on a quantics tensor
@@ -519,6 +550,8 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
     tolerance bounds the error of the interpolation in the Chern number,
     against the sum over the whole mesh. It says nothing about the mesh
     itself, whose spacing has to resolve the peak of the curvature.
+
+    delta is the broadening of mode="Green", as in mesh_chern.
 
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
@@ -554,6 +587,8 @@ def chern_qtci(h,mode="Wilson",delta=0.0001,dk=-1,operator=None,
     if operator is not None and mode=="Wilson":
         mode = "Green" # operator-resolved curvature needs Green's function mode
     if mode=="Green":
+        check_green_states(h)
+        if delta is None: delta = scaled_energy(h,1e-4)
         f = berry_green_batch(h,delta=delta,operator=operator)
     elif use_berry_curvature_mesh(h,mode=mode):
         f = lambda ks: berry_curvature_mesh(h,ks,dk=dk)
@@ -580,7 +615,7 @@ def get_berry_curvature(self,**kwargs):
 def get_berry_curvature_master(h,dk=None,nk=100,
         reciprocal=True,nsuper=1,window=None,
         kpath=None,
-               max_waves=None,mode="Wilson",delta=0.001,operator=None,
+               max_waves=None,mode="Wilson",delta=None,operator=None,
                write=None,verbose=0):
     """Berry curvature map in 2D momentum space, returned as (kx,ky,b),
     nk*nk points, or n1*n2 for nk=[n1,n2] with n1 along the first side of
@@ -612,7 +647,17 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     curvature of each of its sectors, weighted by its eigenvalue. One that
     does not, or whose eigenvalue changes with k (the valley operator of
     examples/2d/valley_chern), gives a curvature that is well defined but
-    whose integral is not quantized, see chern."""
+    whose integral is not quantized, see chern.
+    With an operator the derivatives of H(k) are taken at fixed positions of
+    the sites (topologytk.green.position_derivative), so the map does not
+    depend on the cell each site is folded into. Without one they are in the
+    gauge of h.get_hk_gen(), with every orbital at the origin of its cell,
+    so the two differ at each k-point also for the identity operator, and
+    only their integrals are the same, for an insulator.
+
+    delta is the broadening of mode="Green", 1e-3 times the largest
+    hopping of H by default. window and max_waves need mode="Wilson" without
+    an operator."""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     operator = get_operator(h,operator) # accept a name, matrix or callable
@@ -641,6 +686,8 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     from . import parallel
     if verbose>0: tr = timing.Testimator("BERRY CURVATURE",maxiter=len(ks))
     if mode=="Green": # build the k -> curvature function once
+        check_green_states(h,window=window,max_waves=max_waves)
+        if delta is None: delta = scaled_energy(h,1e-3)
         fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
     def fp(ki): # function to compute the Berry curvature
         if parallel.cores == 1:
@@ -1027,8 +1074,35 @@ from .topologytk.symmetryeigenvalues import corner_charge
 from .topologytk.symmetryeigenvalues import z4_indicator
 
 
-def operator_berry(hin,k=[0.,0.],operator=None,delta=0.00001,ewindow=None):
+def _operator_berry_eigenbasis(hin,k,operator):
+    """The two k-derivatives of H(k), in the convention of
+    multicell.derivative, short by 2*pi, the eigenvalues, the conjugated
+    eigenvectors as rows, and the operator, for operator_berry and
+    operator_berry_bands. With an operator the derivatives are taken at
+    fixed positions of the sites (topologytk.green.position_derivative), so
+    that the result does not depend on the cell each site is folded into"""
+    k = np.array(list(k) + [0.]*(3-len(k))) # multicell.derivative needs 3 components
+    h = multicell.turn_multicell(hin) # turn to multicell form
+    dhdx = multicell.derivative(h,k,order=[1,0]) # derivative
+    dhdy = multicell.derivative(h,k,order=[0,1]) # derivative
+    hk = h.get_hk_gen()(k) # get hamiltonian
+    if operator is None:
+        operator = np.identity(dhdx.shape[0],dtype=np.complex128)
+    else:
+        from .topologytk.green import orbital_positions,position_derivative
+        x = orbital_positions(hin)
+        dhdx = dhdx + position_derivative(hk,x[:,0])/(2.*np.pi)
+        dhdy = dhdy + position_derivative(hk,x[:,1])/(2.*np.pi)
+    (es,ws) = algebra.eigh(hk) # initial waves
+    ws = np.conjugate(np.transpose(ws)) # transpose the waves
+    return dhdx,dhdy,es,ws,operator
+
+
+def operator_berry(hin,k=[0.,0.],operator=None,delta=None,ewindow=None):
     """Calculates the Berry curvature using an arbitrary operator
+
+    delta: the regularization of the energy differences, 1e-5 times the
+      largest hopping of H by default
 
     ewindow: None, or a callable taking a band energy and returning
       whether to keep that band, exactly as on bandstructure.get_bands. It
@@ -1036,16 +1110,9 @@ def operator_berry(hin,k=[0.,0.],operator=None,delta=0.00001,ewindow=None):
       it does not replace the occupancy condition, so a window covering
       the whole spectrum reproduces the unwindowed value.
     """
-    k = np.array(list(k) + [0.]*(3-len(k))) # multicell.derivative needs 3 components
-    h = multicell.turn_multicell(hin) # turn to multicell form
-    dhdx = multicell.derivative(h,k,order=[1,0]) # derivative
-    dhdy = multicell.derivative(h,k,order=[0,1]) # derivative
-    hkgen = h.get_hk_gen() # get generator
-    hk = hkgen(k) # get hamiltonian
-    (es,ws) = algebra.eigh(hkgen(k)) # initial waves
-    ws = np.conjugate(np.transpose(ws)) # transpose the waves
-    n = len(es) # number of energies
-    if operator is None: operator = np.identity(dhdx.shape[0],dtype=np.complex128)
+    require_hermitian(hin,"the operator-resolved Berry curvature")
+    if delta is None: delta = scaled_energy(hin,1e-5)
+    (dhdx,dhdy,es,ws,operator) = _operator_berry_eigenbasis(hin,k,operator)
     if ewindow is None: # every occupied band contributes
         from .topologytk.operatorberry import berry_curvature as bc90
         b = bc90(dhdx,dhdy,ws,es,operator,delta) # berry curvature
@@ -1062,18 +1129,13 @@ def operator_berry(hin,k=[0.,0.],operator=None,delta=0.00001,ewindow=None):
 
 
 
-def operator_berry_bands(hin,k=[0.,0.],operator=None,delta=0.00001):
-    """Calculates the Berry curvature using an arbitrary operator"""
-    k = np.array(list(k) + [0.]*(3-len(k))) # multicell.derivative needs 3 components
-    h = multicell.turn_multicell(hin) # turn to multicell form
-    dhdx = multicell.derivative(h,k,order=[1,0]) # derivative
-    dhdy = multicell.derivative(h,k,order=[0,1]) # derivative
-    hkgen = h.get_hk_gen() # get generator
-    hk = hkgen(k) # get hamiltonian
-    (es,ws) = algebra.eigh(hkgen(k)) # initial waves
-    ws = np.conjugate(np.transpose(ws)) # transpose the waves
+def operator_berry_bands(hin,k=[0.,0.],operator=None,delta=None):
+    """Calculates the Berry curvature of every band using an arbitrary
+    operator, with delta as in operator_berry"""
+    require_hermitian(hin,"the operator-resolved Berry curvature")
+    if delta is None: delta = scaled_energy(hin,1e-5)
+    (dhdx,dhdy,es,ws,operator) = _operator_berry_eigenbasis(hin,k,operator)
     from .topologytk.operatorberry import berry_curvature_bands as bcb90
-    if operator is None: operator = np.identity(dhdx.shape[0],dtype=np.complex128)
     bs = bcb90(dhdx,dhdy,ws,es,operator,delta) # berry curvatures
     return (es,bs*np.pi*np.pi*8) # normalize so the sum is 2pi Chern
 
@@ -1107,7 +1169,7 @@ def quantum_metric(h,**kwargs):
 
 
 
-def spin_chern(h,nk=40,delta=0.00001,k0=[0.,0.],expandk=1.0,write=None):
+def spin_chern(h,nk=40,delta=None,k0=[0.,0.],expandk=1.0,write=None):
   """Calculate the spin Chern number"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
@@ -1130,7 +1192,7 @@ def spin_chern(h,nk=40,delta=0.00001,k0=[0.,0.],expandk=1.0,write=None):
   return sum(bs)/len(kk)
 
 
-def write_spin_berry(h,kpath,delta=0.00001,operator=None):
+def write_spin_berry(h,kpath,delta=None,operator=None):
   """Calculate and write in file the Berry curvature"""
   if operator is None: sz = operators.get_sz(h) # get sz operator
   else: sz = operator # assign operator
@@ -1147,7 +1209,7 @@ def write_spin_berry(h,kpath,delta=0.00001,operator=None):
 
 
 
-def precise_spin_chern(h,delta=0.00001,tol=0.1,nk=None):
+def precise_spin_chern(h,delta=None,tol=0.1,nk=None):
   """ Calculates the chern number of a 2d system """
   from scipy import integrate
   if nk is not None: # same contract as precise_chern, see the note there
@@ -1170,6 +1232,7 @@ from .topologytk.green import berry_green
 from .topologytk.green import berry_green_kfunction
 from .topologytk.green import berry_green_mesh,berry_green_batch
 from .topologytk.green import berry_operator
+from .topologytk.green import scaled_energy
 
 
 from .topologytk.green import berry_green_rmap_kpoint

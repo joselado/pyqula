@@ -6,7 +6,7 @@ without the gain and the loss, with nothing said."""
 import numpy as np
 import pytest
 
-from pyqula import current, geometry
+from pyqula import current, geometry, topology
 
 
 def _chain(gain):
@@ -54,6 +54,8 @@ def _two_dimensional(h):
     return [lambda: h.get_superfluid_weight(nk=2, T=0.02),
             lambda: h.get_bkt_temperature(nk=4),
             lambda: hn.get_spin_chern(nk=4),
+            lambda: topology.operator_berry(hn, k=[0.13, 0.31]),
+            lambda: topology.operator_berry_bands(hn, k=[0.13, 0.31]),
             lambda: hn.get_average_spin_splitting(nk=2),
             lambda: hn.get_supercell(2).get_bott_index()]
 

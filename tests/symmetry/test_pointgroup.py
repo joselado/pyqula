@@ -59,3 +59,16 @@ def test_close_group_produces_a_finite_group_containing_identity():
         for b in group:
             prod = a.op.matrix @ b.op.matrix
             assert _matrix_key(prod) in keyset
+
+
+def test_group_does_not_depend_on_the_unit_of_energy():
+    """The staggered potential breaks the exchange of the two sublattices
+    in any unit of energy"""
+    g = geometry.honeycomb_lattice()
+    h = g.get_hamiltonian(has_spin=False)
+    symmetric = _names(pointgroup.find_point_group(g, h=h))
+    h.add_sublattice_imbalance(0.6)
+    names = _names(pointgroup.find_point_group(g, h=h))
+    assert len(names) < len(symmetric)
+    for t in (1e-7, 1e6):
+        assert _names(pointgroup.find_point_group(g, h=t*h)) == names

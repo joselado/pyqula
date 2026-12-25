@@ -92,7 +92,7 @@ The other methods of the embedding object:
   `energy`, or at a list of `energies`, which returns the energies and the
   DOS.
 - `eb.multildos()`: the LDOS at many energies, written to the folder
-  `MULTILDOS/`.
+  `MULTILDOS/`, with the DOS of the defective cell in `MULTILDOS/DOS.OUT`.
 - `eb.get_gf()`: the Green's function $G(E)$ of the defective cell.
 - `eb.get_didv()`: the differential conductance of an STM tip on the
   defect.

@@ -1,5 +1,6 @@
 import numpy as np
 from .. import algebra
+from .. import check
 from .sharpen import get_sharpen
 
 
@@ -15,8 +16,8 @@ def valley_coupling(g):
   In a buckled honeycomb the in-plane bond is shorter, and 1/4.5 gave a
   tau_z of eigenvalues +-8/9 for geometry.buckled_honeycomb_lattice, so
   the coupling is divided by the square of the in-plane bond length. With
-  no first neighbors, or with in-plane bond lengths that are not all the
-  same, the coupling stays 1/4.5."""
+  no first neighbors, or with in-plane bond lengths that differ by more than
+  the first-neighbor window 0.99<d^2<1.01, the coupling stays 1/4.5."""
   from scipy.spatial import cKDTree
   rs = np.asarray(g.r)
   shifts = [np.zeros(3)]
@@ -31,7 +32,7 @@ def valley_coupling(g):
   dr = dr[np.hypot(dr[:,0],dr[:,1])>1e-3] # not the vertical bonds between layers
   if len(dr)==0: return 1.0/4.5
   a2 = dr[:,0]**2 + dr[:,1]**2 # squared in-plane bond lengths
-  if np.max(a2)-np.min(a2)>1e-6: return 1.0/4.5 # not one bond length
+  if np.max(a2)-np.min(a2)>0.02: return 1.0/4.5 # not one bond length
   if abs(np.mean(a2)-1.)<1e-9: return 1.0/4.5 # flat lattice
   return 1.0/(4.5*np.mean(a2))
 
@@ -39,7 +40,8 @@ def valley_coupling(g):
 def get_valley(h,delta=None,**kwargs):
   """Return a callable that calculates the valley expectation value
   using the modified Haldane coupling"""
-  if h.dimensionality==0: projector = True # zero dimensional
+  check.require_staggering(h,"the valley operator")
+  check.require_bonds(h.geometry,"the valley operator")
   ho = h.copy() # copy Hamiltonian
   ho.turn_multicell()
   ho.clean() # set to zero

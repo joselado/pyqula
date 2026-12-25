@@ -89,8 +89,10 @@ class LatticeIsing():
         trajectory this returns is meant to be fed to
         latticegas.get_specific_heat/get_susceptibility, and early
         truncation would silently bias those variance estimates"""
-        x,es,ms,checkpoints = optimize_ising(self.b,self.pairs,self.j,self.s,
-                adjacency=self._get_adjacency(),checkpoint_at=checkpoint_at,**kwargs)
+        x,es,ms,checkpoints,best = optimize_ising(self.b,self.pairs,
+                self.j,self.s,adjacency=self._get_adjacency(),
+                checkpoint_at=checkpoint_at,**kwargs)
+        self._best = best # lowest energy visited and its state, for anneal
         self.s = x # overwrite
         self.checkpoints = checkpoints
         return es,ms
@@ -132,9 +134,7 @@ class LatticeIsing():
             for local_s,s_snap in self.checkpoints.items():
                 checkpoints[local_s+offset] = s_snap
             es.append(esi) ; ms.append(msi)
-            if esi[-1]<best_e:
-                best_e = esi[-1]
-                best_s = self.s.copy()
+            if self._best[0]<best_e: best_e,best_s = self._best
             offset += len(esi)
         self.s = best_s # restore the best configuration found
         self.checkpoints = checkpoints
@@ -153,7 +153,7 @@ class LatticeIsing():
         def run(seed):
             np.random.seed(seed) # decorrelate restarts sharing a worker process
             x0 = random_spins(n,N_up)
-            x,es,ms,_ = optimize_ising(b,pairs,j,x0,adjacency=adjacency,**kwargs)
+            x,es,ms,_,_ = optimize_ising(b,pairs,j,x0,adjacency=adjacency,**kwargs)
             return x,es[-1]
         results = parallel.pcall(run,seeds)
         x_best,e_best = min(results,key=lambda t: t[1])
@@ -199,7 +199,7 @@ class LatticeIsing():
         """Read a snapshot previously saved with write(), overwriting
         self.s. Rounds to {-1,+1} (sign, treating exact 0 as +1) to
         absorb the text round-trip's floating point noise"""
-        m = np.genfromtxt(name).transpose()
+        m = np.atleast_2d(np.genfromtxt(name)).transpose() # also with one site
         s = np.where(m[2]>=0.,1.,-1.) # third column is the profile
         if len(s)!=self.nsites:
             raise ValueError(f"file {name} has {len(s)} sites, "
@@ -271,9 +271,10 @@ def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,verbose=False,
     increase, or with probability e^{-dE/T} otherwise. temp=0 runs
     zero-temperature (greedy) dynamics. Mirrors
     latticegas.optimize_grand_canonical (no fixed-filling restriction,
-    magnetization fluctuates), returning (s,es,ms,checkpoints) where
+    magnetization fluctuates), returning (s,es,ms,checkpoints,best) where
     ms is the total-magnetization (sum of s) trajectory, meant to feed
-    latticegas.get_susceptibility"""
+    latticegas.get_susceptibility, and best the pair (energy,state) of the
+    lowest energy visited, the initial state included"""
     info = verbose # print the progress
     n = len(s0) # number of sites
     ptr,idx,jarr = adjacency if adjacency is not None else _build_adjacency(n,pairs,js)
@@ -285,6 +286,7 @@ def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,verbose=False,
     m_tot = np.sum(x) # current magnetization, tracked incrementally
     es = np.zeros(nrep) # storage for energies
     ms = np.zeros(nrep) # storage for magnetization
+    e_best = e ; x_best = x.copy() # lowest energy visited and its state
     for ii in range(nrep): # this many iterations
         if resync_every and ii%resync_every==0: # bound fp drift
             e = ising_energy_numba(b,pairs,js,x)
@@ -301,11 +303,13 @@ def optimize_ising(b,pairs,js,s0,temp=1.0,ntries=1e5,verbose=False,
             m_tot += -2.*x[i] # +1 -> -1 subtracts 2, -1 -> +1 adds 2
             x[i] = -x[i] # flip
             e = en
+            if e<=e_best: # the last one, if several are as low
+                e_best = e ; x_best = x.copy()
         es[ii] = e
         ms[ii] = m_tot
         if checkpoint_steps and (ii+1) in checkpoint_steps:
             checkpoints[ii+1] = x.copy()
-    return x,es,ms,checkpoints # return final state
+    return x,es,ms,checkpoints,(e_best,x_best) # final and best state
 
 
 

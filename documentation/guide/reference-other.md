@@ -5,8 +5,9 @@
 ### HT.get_dc_current()
 Compute the time-averaged (DC) current through a two-terminal junction at a
 bias voltage $V$, with the Floquet-Keldysh formalism. The leads can be
-normal or superconducting, built with `heterostructures.build(h1,h2)`, with
-or without a central region. With superconducting leads this includes
+normal or superconducting, also with the pairing on the bonds, and the
+junction is built with `heterostructures.build(h1,h2)`, with or without a
+central region, or with `h.get_central_heterostructure()`. With superconducting leads this includes
 multiple Andreev reflection. See [Quantum transport](transport.md).
 
 Arguments:
@@ -130,11 +131,29 @@ Add a general coupling tensor $J_{ij}$ given by a function
 `fun(r1,r2) -> 3x3 matrix` (see `generating_functions` below).
 `add_tensor` only couples sites inside the unit cell. `add_tensor_2d` also
 sums the periodic images $i_a\mathbf a_1 + j_a\mathbf a_2$ with
-$i_a,j_a$ in `[-ncells,ncells]`, and can rotate the tensor of each image
-around $z$ by the angle $\pi(v_0 i_a + v_1 j_a)$, with $(v_0,v_1)$ given by
-`vspiral`. This puts a spin-spiral wavevector into the exchange. The energy
-sums $\vec S_i\cdot J_{ij}\vec S_j$ over both orders of each pair, so `fun` can
-give each bond once, or in both orders with $J_{ji}=J_{ij}^T$.
+$i_a,j_a$ in `[-ncells,ncells]`. A site is not coupled with itself, only with
+its periodic images, so a coupling that is finite at zero distance gives no
+onsite anisotropy.
+
+With `vspiral` $=(v_0,v_1)$ the spins form a spiral: the spins of each image
+are the ones of the cell, turned around $z$ by the angle
+$\pi(v_0 i_a + v_1 j_a)$, counterclockwise when the angle is positive. With a
+Dzyaloshinskii-Moriya coupling with $\vec D$ along $z$ the energies of $v$ and
+$-v$ are different, and the sign of the best `vspiral` gives the chirality of
+the spiral. In `h.generate_spin_spiral()` a positive wavevector turns the
+spins clockwise, so the same spiral is `qspiral` $=-(v_0,v_1)/2$ there.
+
+The spiral has the unit cell of the lattice only if the couplings do not change
+when all the spins turn around $z$ from one cell to the next. This holds for a
+Heisenberg or a `"ZZ"` exchange, for $\vec D$ along $z$ and for a field along
+$z$. With $\vec D$ in the plane, an anisotropy in the plane or a field in the
+plane it does not hold, and the call raises an error. In that case use a
+supercell with the turning spins. All the couplings between cells take the same
+`vspiral`, so add the exchange with `add_tensor_2d` too, and not with
+`add_heisenberg`.
+
+The energy sums $\vec S_i\cdot J_{ij}\vec S_j$ over both orders of each pair, so
+`fun` can give each bond once, or in both orders with $J_{ji}=J_{ij}^T$.
 
 Arguments:
 
@@ -146,8 +165,9 @@ Optional arguments:
   is called only on the pairs within it; `None` calls `fun` on every pair
 - ncells=1: number of periodic images on each side, along each lattice
   vector (`add_tensor_2d` only)
-- vspiral=[0.,0.]: rotation angles per image, in units of $\pi$
-  (`add_tensor_2d` only)
+- vspiral=[0.,0.]: angles by which the spins turn from one cell to the next
+  along $\mathbf a_1$ and $\mathbf a_2$, in units of $\pi$ (`add_tensor_2d`
+  only)
 
 Modifies `sm` in place, no return value
 
@@ -192,7 +212,8 @@ Optional arguments:
   kept. With `None` it is 30, 10 if `calle` is given, and 1 if both
   starting angles are given
 - calle=None: a function `calle(sm) -> float` added to the energy, for
-  example a penalty that favors a texture
+  example a penalty that favors a texture. The state that is kept is the one
+  with the lowest sum of the two
 - verbose=True: if `False`, the minimum energy is not printed
 
 Sets `sm.theta`, `sm.phi` and `sm.magnetization` to the best result, and

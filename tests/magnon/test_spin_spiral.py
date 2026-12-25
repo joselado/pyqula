@@ -86,3 +86,14 @@ def test_a_rashba_bond_has_no_spiral_unit_cell():
     h.add_rashba(0.4)
     with pytest.raises(ValueError):
         h.generate_spin_spiral(qspiral=[1/3, 0., 0.])
+
+
+def test_a_long_spiral_turns_the_spin():
+    """In the frame of the spiral the two spins of a chain move with k+q/2
+    and k-q/2, for a spiral of any period, one of thousands of cells too"""
+    (q, k) = (3e-4, 0.2)
+    h = geometry.chain().get_hamiltonian()
+    h.generate_spin_spiral(qspiral=[q, 0., 0.])
+    h.add_exchange([0., 0., 0.5])
+    e = [2*np.cos(2*np.pi*(k + s*q/2)) + s*0.5 for s in (1, -1)]
+    assert np.max(np.abs(_bands(h, k) - np.sort(e))) < 1e-10

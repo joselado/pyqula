@@ -550,13 +550,15 @@ class Hamiltonian():
         module = importlib.import_module("."+module,__package__)
         return getattr(module,name)(self,**kwargs)
     def get_transverse_spinchi(self,**kwargs):
-        """Transverse (S+/S-) spin response computed in the basis of the
+        """RPA spin response computed in the basis of the
         interaction's PAIR index rather than of sites, which is what lets
         it carry a neighbour-shell density-density interaction -- the one
         the site-basis RPA maps to exactly zero. An exchange interaction
         is carried as well, through the spin channels the SCF records in
-        H.Vchannels. Needs no gap, and returns a frequency-resolved chi.
-        See chitk.pairchi"""
+        H.Vchannels. Needs no gap, and returns a frequency-resolved chi,
+        the tensor of (Sx,Sy,Sz) of every site. q=None is the local
+        response, the average over the q of the k-mesh, each dressed on its
+        own. See chi.transverse_spinchi and chitk.pairchi"""
         from . import chi
         return chi.transverse_spinchi(self,**kwargs)
     def get_magnon_energies(self,**kwargs):
@@ -739,8 +741,9 @@ class Hamiltonian():
         self.energy_cut = None
         # the error of the matrix elements, in units of energy: a
         # mean-field loop writes scftk.superscf.loop_error. None for a
-        # Hamiltonian built from its terms, exact up to rounding. Read by
-        # htk.symmetry.has_time_reversal_symmetry
+        # Hamiltonian built from its terms, exact up to rounding. Read through
+        # htk.symmetry.energy_error by the checks of time reversal and of the
+        # topological invariants; an average over a group does not use it
         self.matrix_error = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
@@ -1742,7 +1745,7 @@ def set_finite_system(hin,n=1,periodic=False):
   else: map_interaction(h,lambda v: {d:m for d,m in v.items()
       if d==(0,0,0)})
   h.dimensionality = 0 # put dimensionality = 0
-  h.geometry.dimensionality = 0 # put dimensionality = 0
+  h.geometry.set_finite() # and of the geometry
   h.is_multicell = False
   h.hopping = []
   return h

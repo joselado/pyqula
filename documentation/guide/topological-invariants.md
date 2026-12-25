@@ -481,8 +481,9 @@ Keywords:
   electrons of a $C=1$ band or, as above, the holes of a $C=-1$ band, and
   `nflux=-2` in the opposite case. The formula is then
   $C/(1+n_{\rm flux}C)$.
-- `nk`: the k-mesh of the supercell, `nk` x `nk`, 20 by default. It is
-  used for the gap and for the Chern number.
+- `nk`: the k-mesh of the supercell, `nk` x `nk`, 20 by default. The Chern
+  number is computed on it, and the edges of the gap are searched over
+  $\mathbf k$ starting from it.
 
 See `examples/2d/composite_fermion_fci/main.py` for a script that scans the
 filling and plots the gap of the composite fermions.
@@ -942,6 +943,17 @@ $z$ axis through the point `center`, or with
 `topology.inversion_operation(center)`. The momenta that the operation leaves
 invariant are given by `topology.invariant_momenta(h,op)`, in units of the
 reciprocal lattice vectors.
+
+The Hamiltonian of a mean-field calculation keeps its symmetries only up to
+the error of the loop, which follows its tolerance `tol`. The labels are then
+the ones of the symmetric state, given by the average of $H$ over the
+operation. The average moves every energy by at most the size of the term that
+breaks the symmetry. So the occupied states stay the same when the gap at
+$\vec k$ is larger than twice this term. The invariants below need the same
+for the smallest direct gap in the Brillouin zone, since a sublattice mass can
+make the insulator trivial at $K$, and the labels do not see it. With a
+smaller gap the methods raise `ValueError`. In that case, converge the mean
+field with a smaller `tol`.
 
 ### Chern number modulo n
 

@@ -39,6 +39,18 @@ def test_iterative_matches_dense_chain(kernel, Q):
     assert np.max(np.abs(np.sort(got.get_energies().real) - np.sort(ref))) < 1e-8
 
 
+def test_the_n_lowest_excitons_are_the_dense_ones_for_a_large_n():
+    """n alone says how many excitons are wanted, also above the default
+    neig of the iterative solver"""
+    h = spinless_chain()
+    kw = dict(V=density_interaction(h, V1=0.8), nk=200, tda=True, n=8)
+    ref = h.get_exciton_energies(**kw)
+    got = h.get_exciton_energies(solver="iterative", **kw)
+    assert len(got) == 8 and np.max(np.abs(got - ref)) < 1e-8
+    eb = h.get_exciton_binding_energies(solver="iterative", **kw)
+    assert np.max(np.abs(eb - h.get_exciton_binding_energies(**kw))) < 1e-8
+
+
 def test_iterative_takes_the_convolution_for_a_long_range_tail():
     """A Coulomb tail on the spinful lattice has hundreds of rank-one
     terms, so iterative.resonant_block applies the block as a convolution

@@ -118,6 +118,7 @@ from ..check import require_hermitian
 from ..temperaturetk.defaults import kubo_temperature
 from ..temperaturetk.defaults import fermi_surface_temperature
 from ..kpmtk import kernels as kpmkernels
+from ..kpmtk.bandwidth import spectral_bounds
 
 
 # ---------------------------------------------------------------------------
@@ -266,26 +267,9 @@ def _kpoints(h,nk):
 
 
 def _spectral_bounds(ops,ks):
-    """Lowest and highest eigenvalue over the k-points, from Lanczos for a
-    large matrix and from a dense diagonalization for a small one"""
-    from scipy.sparse.linalg import eigsh
-    emin,emax = np.inf,-np.inf
-    for k in ks:
-        Hk = ops.hamiltonian(k)
-        if Hk.shape[0]<=400:
-            es = np.linalg.eigvalsh(Hk.toarray())
-            lo,hi = es[0],es[-1]
-        else:
-            try:
-                hi = eigsh(Hk,k=1,which="LA",tol=1e-5,
-                        return_eigenvectors=False)[0]
-                lo = eigsh(Hk,k=1,which="SA",tol=1e-5,
-                        return_eigenvectors=False)[0]
-            except Exception: # ARPACK did not converge, take a strict bound
-                from ..kpmtk.bandwidth import estimate_bandwidth
-                hi = estimate_bandwidth(Hk); lo = -hi
-        emin,emax = min(emin,lo),max(emax,hi)
-    return emin,emax
+    """Lowest and highest eigenvalue over the k-points"""
+    bounds = [spectral_bounds(ops.hamiltonian(k)) for k in ks]
+    return min(lo for (lo,hi) in bounds),max(hi for (lo,hi) in bounds)
 
 
 # ---------------------------------------------------------------------------

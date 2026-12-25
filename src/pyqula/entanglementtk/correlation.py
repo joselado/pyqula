@@ -80,7 +80,8 @@ def cut_hamiltonian(h,nsuper=10,direction=0):
     if nsuper<2: raise ValueError("nsuper must be at least 2 to cut a ring")
     ns = [1,1,1]
     ns[direction] = int(nsuper)
-    return h.get_supercell(ns)
+    from ..htk.supercell import uncut_supercell
+    return uncut_supercell(h,ns)
 
 
 def kvector(dim,direction,kpar=None):

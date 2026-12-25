@@ -317,6 +317,9 @@ def get_ldos(h,**kwargs):
     if not h.non_hermitian: # Hermitian case
         return get_ldos_general(h,**kwargs)
     else:
+        if kwargs.get("projection")=="atomic":
+            from .check import require_hermitian
+            require_hermitian(h,"the LDOS with projection='atomic'")
         from .nonhermitiantk.nhmethods import get_ldos as get_ldos_NH
         return get_ldos_NH(h,**kwargs)
 

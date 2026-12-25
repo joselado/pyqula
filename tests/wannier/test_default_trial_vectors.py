@@ -12,6 +12,7 @@ invariant there), but the Wannier function, its centre and its spread were
 not, and they changed from call to call.
 """
 import numpy as np
+import pytest
 
 from pyqula import geometry
 
@@ -57,3 +58,43 @@ def test_the_wannier_function_follows_a_translation_of_the_origin():
     hw, hw_shifted = (x.get_wannier_hamiltonian(bands=[0, 0], nk=8) for x in (h, h_shifted))
     assert abs(hw.wannier_spread_total - hw_shifted.wannier_spread_total) < 1e-7
     assert np.allclose(hw_shifted.wannier_centres, hw.wannier_centres + shift, atol=1e-5)
+
+
+def test_the_wannier_function_does_not_depend_on_a_far_origin():
+    """The same for a translation larger than half of the nk supercell. The
+    phases b.r of the overlaps are then beyond pi, where they have to be
+    measured from a point close to the function."""
+    h = _gapped_honeycomb()
+    h_shifted = h.copy()
+    g = h_shifted.geometry
+    shift = 3.3 * g.a1 + 1.2 * g.a2
+    g.r = g.r + shift
+    g.r2xyz()
+    g.get_fractional()
+    hw, hw_shifted = (x.get_wannier_hamiltonian(bands=[0, 0], nk=6) for x in (h, h_shifted))
+    assert abs(hw.wannier_spread_total - hw_shifted.wannier_spread_total) < 1e-7
+    assert np.allclose(hw_shifted.wannier_centres, hw.wannier_centres + shift, atol=1e-5)
+    for R, m in hw.wannier_functions.items():
+        assert np.allclose(hw_shifted.wannier_functions[R], m, atol=1e-5)
+
+
+@pytest.mark.parametrize("nambu", [False, True])
+def test_the_wannier_functions_of_distant_wells(nambu):
+    """The low states of three deep wells in a supercell are one function on
+    each well, with a small spread. With a single k-point the wells are far
+    apart compared with the nk supercell, which is the cell itself, so no
+    origin is close to the three of them."""
+    g = geometry.triangular_lattice().get_supercell(4)
+    wells = [0, 3, 12]
+    onsite = np.full(16, 20.)
+    onsite[wells] = [0., 0.4, 0.8]
+    h = g.get_hamiltonian(has_spin=nambu)
+    h.add_onsite(list(onsite))
+    if nambu: # the 12 states around zero energy, 4 on each well
+        h.add_swave(0.3)
+    bands = [26, 37] if nambu else [0, 2]
+    hw = h.get_wannier_hamiltonian(bands=bands, nk=1)
+    assert np.max(hw.wannier_spreads) < 0.02
+    distance = np.linalg.norm(hw.wannier_centres[:, None] - g.r[wells], axis=2)
+    assert np.max(np.min(distance, axis=1)) < 0.01
+    assert np.all(np.sum(distance < 0.01, axis=0) == (4 if nambu else 1))

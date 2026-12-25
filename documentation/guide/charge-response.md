@@ -311,9 +311,11 @@ m = rkky.rkky_map(h,n=10,mode="LR",nk=200) # linear-response RKKY vs distance
 
 The keywords are
 
-- `mode`: `"LR"` computes the static response function above. `"pm"` puts a
-  small magnetic field on each site and computes the change of the total
-  energy, which is slower but needs no response function.
+- `mode`: `"LR"` computes the static response function above, for a host that
+  is the same for the two spins. `"pm"` puts a small magnetic field along $z$
+  on each site and computes the change of the total energy, which is slower
+  but needs no response function. It also takes a magnetic host, and gives the
+  coupling of the $z$ components of the two moments.
 - `n`: up to how many unit cells away the coupling is computed.
 - `nk`: number of k-points per direction for the sum over the Brillouin zone.
 - `T`: temperature of the electrons, 0.05 by default, for `mode="LR"`. The

@@ -11,6 +11,7 @@ import pytest
 from pyqula import geometry
 from pyqula import integration
 from pyqula.greentk.selfenergy import bloch_selfenergy
+from pyqula.greentk.supercell import supercell_green
 
 
 def test_a_harmonic_of_period_a_quarter_is_integrated():
@@ -36,3 +37,35 @@ def test_the_adaptive_selfenergy_matches_a_converged_mesh(case):
     ref = bloch_selfenergy(h, energy=energy, delta=delta, nk=nk,
                            mode="renormalization")[0]
     assert np.max(np.abs(g-ref)) < 1e-3*np.max(np.abs(ref))
+
+
+@pytest.mark.parametrize("scale", [1e3, 1./32.])
+def test_the_green_function_does_not_depend_on_the_unit_of_energy(scale):
+    """H -> s H with E -> s E and delta -> s delta takes G to G/s, for the
+    unit cell in the two adaptive modes, for a supercell and for a chain"""
+    h = _square()
+    chain = geometry.chain().get_hamiltonian(has_spin=False)
+    routes = [
+        lambda s: bloch_selfenergy(h*s, energy=.5*s, delta=1e-2*s)[0],
+        lambda s: bloch_selfenergy(h*s, energy=.5*s, delta=.3*s,
+                                   mode="full_adaptive")[0],
+        lambda s: supercell_green(h*s, 2, energy=.5*s, delta=1e-2*s,
+                                  mode="adaptive"),
+        lambda s: bloch_selfenergy(chain*s, energy=.5*s, delta=1e-3*s)[0]]
+    for f in routes:
+        ref = f(1.)
+        assert np.max(np.abs(scale*f(scale)-ref)) < 1e-6*np.max(np.abs(ref))
+
+
+@pytest.mark.parametrize("lattice", [geometry.chain, geometry.square_lattice])
+def test_the_green_function_does_not_depend_on_the_spin_axis(lattice):
+    """The trace of G with a field of 20 hoppings along x, where the field
+    couples the two spins of the cell, and along z, where it does not"""
+    gs = []
+    for b in ([20., 0., 0.], [0., 0., 20.]):
+        h = lattice().get_hamiltonian()
+        h.add_zeeman(b)
+        gs.append([np.trace(bloch_selfenergy(h, energy=20.+x, delta=1e-3)[0])
+                   for x in (-1.99, .3, 1.99)])
+    (gx, gz) = np.array(gs)
+    assert np.max(np.abs(gx-gz)/np.abs(gz)) < 1e-3

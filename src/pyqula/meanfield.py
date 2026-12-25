@@ -1,5 +1,5 @@
 from __future__ import print_function
-from scipy.sparse import csc_matrix,bmat
+from scipy.sparse import csc_matrix,bmat,kron,identity
 import numpy as np
 from .multihopping import MultiHopping
 from. import superconductivity
@@ -416,23 +416,75 @@ def guess(h,mode="ferro",fun=None):
 
 
 
+def _spin_parts(m):
+    """The x, y and z spin components of a multihopping, the d_a of
+    m = d_0 + sum_a d_a sigma_a"""
+    out = [dict(),dict(),dict()]
+    for key,mk in m.get_dict().items():
+        mk = csc_matrix(mk)
+        uu,ud = mk[0::2,0::2],mk[0::2,1::2]
+        du,dd = mk[1::2,0::2],mk[1::2,1::2]
+        for (o,d) in zip(out,(ud+du,1j*(ud-du),uu-dd)): o[key] = d/2.
+    return [MultiHopping(o) for o in out]
+
+
+def _projection(dd,s,d0):
+    """The size of the projection of the difference dd on the order s, whose
+    reference is d0. A staggered moment, a Kane-Mele and a Rashba coupling
+    can have any spin axis, so theirs is the largest projection over the
+    rotations of the spin, the sum of the singular values of the overlap of
+    the spin components"""
+    if s not in ("antiferro","kanemele","rashba"): return abs(dd.dot(d0))
+    m = [[2.*a.dot(b) for b in _spin_parts(d0)] for a in _spin_parts(dd)]
+    return np.sum(np.linalg.svd(np.array(m),compute_uv=False))
+
+
+def _without_uniform_part(h,d0):
+    """The onsite reference d0 minus its average over the sites. A field
+    staggered between two sublattices with different numbers of sites has a
+    uniform part, on which a ferromagnet or a shift of the Fermi level
+    would project"""
+    ns = len(h.geometry.r)
+    m = csc_matrix(d0.get_dict()[(0,0,0)])
+    b = m.shape[0]//ns # orbitals of a site, with its spin and Nambu ones
+    P = kron(np.ones((1,ns)),identity(b)) # sum over the sites
+    return MultiHopping({(0,0,0): m - kron(identity(ns),P@m@P.T/ns)})
+
+
+def _symmetry_references(h,s):
+    """The references of the order s: the guess of that name, and for an
+    s-wave pairing the ones of its two phases, 0 and pi/2, since the phase
+    is a gauge. The staggered ones are taken without their uniform part. An
+    empty list if h cannot have this order"""
+    funs = [1.,1j] if s=="s-wave superconductivity" else [1.]
+    try: out = [MultiHopping(guess(h,s,fun=f)) for f in funs]
+    except Exception: return [] # no spin, no sublattice, no Nambu
+    if s in ("antiferro","Charge density wave"):
+        out = [_without_uniform_part(h,d0) for d0 in out]
+    return out
+
+
 def identify_symmetry_breaking(h0,h,as_string=False,tol=1e-3):
     """Given two Hamiltonians, identify what is the symmetry
-    breaking between them"""
+    breaking between them. An order is named when the projection of their
+    difference on it is above tol, in units of the largest hopping of h0.
+    The names do not depend on the phase of the pairing nor on a global
+    rotation of the spin, apart from the ones that hold an axis: ferroX,
+    ferroY, ferroZ and those of the triplet pairing"""
+    from .multicell import hopping_scale
+    scale = hopping_scale(h0) or 1. # a zero Hamiltonian has no unit
     dt0 = h0.get_multihopping() # first multihopping
     dt = h.get_multihopping() # second multihopping
     dd = dt0 - dt # difference between Hamiltonians
     out = [] # empty list
-    if dd.norm()>tol: # non-zero
+    if dd.norm()>tol*scale: # non-zero
         for s in symmetry_breaking: # loop over contributions
-            try:
-                d0 = MultiHopping(guess(h,s,fun=1.0)) # get this type
-                proj = dd.dot(d0) # compute the projection
-                if np.abs(proj)>tol: out.append(s)
-            except: pass
+            proj = [_projection(dd,s,d0) for d0 in _symmetry_references(h,s)]
+            if np.linalg.norm(proj)>tol*scale: out.append(s)
         h1 = h0.copy() # copy
         h1.set_multihopping(dd) # set the difference
-        out += superconductivity.identify_superconductivity(h1,tol=tol) # check SC
+        out += superconductivity.identify_superconductivity(h1,tol=tol,
+                scale=scale) # check SC
     else: out = ["No symmetry breaking"]
     if len(out)==0: out = ["Unidentified symmetry breaking"]
     if as_string: # return as a string

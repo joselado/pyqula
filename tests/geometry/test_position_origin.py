@@ -72,21 +72,25 @@ def test_the_corners_of_a_hexagonal_island():
 
 
 def test_the_harmonic_skyrmion_covers_the_sphere_once():
-    """The texture of a triangular lattice has the period of the cell, it
-    never vanishes, and its unit vector covers the sphere once per cell, from
-    the solid angles of a mesh of triangles that can start anywhere. On a
-    square 6x6 cell the same construction vanishes at the middle of the edges,
-    so it is refused"""
+    """The texture of a triangular lattice, in a cell of 120 or of 60 degrees,
+    has the period of the cell, it never vanishes, and its unit vector covers
+    the sphere once per cell, from the solid angles of a mesh of triangles
+    that can start anywhere. On a square 6x6 cell the same construction
+    vanishes at the middle of the edges, so it is refused"""
     def angle(a, b, c):
         ab, bc, ca = [np.sum(x*y, axis=-1) for (x, y) in ((a, b), (b, c), (c, a))]
         return 2*np.angle(1 + ab + bc + ca
                           + 1j*np.sum(a*np.cross(b, c), axis=-1))
-    g = geometry.triangular_lattice().get_supercell(6)
-    p = potentials.commensurate_skyrmion_harmonic(g)
-    r0 = np.array([0.31, 0.12, 0.])
-    for a in (g.a1, g.a2): assert np.allclose(p(r0 + a), p(r0))
-    n = 40
-    for (x, y) in ((0.013, 0.027), (0.6, 0.2)):
+    lattice = geometry.triangular_lattice()  # a1 and a2 at 120 degrees
+    g60 = lattice.get_supercell([[6, 0, 0], [6, 6, 0], [0, 0, 1]])
+    for (g, start) in ((lattice.get_supercell(6), (0.013, 0.027)),
+                       (lattice.get_supercell(6), (0.6, 0.2)),
+                       (g60, (0.013, 0.027))):
+        p = potentials.commensurate_skyrmion_harmonic(g)
+        r0 = np.array([0.31, 0.12, 0.])
+        for a in (g.a1, g.a2): assert np.allclose(p(r0 + a), p(r0))
+        n = 40
+        (x, y) = start
         m = np.array([[p((i + x)/n*g.a1 + (j + y)/n*g.a2) for j in range(n)]
                       for i in range(n)])
         norm = np.linalg.norm(m, axis=2)
@@ -99,3 +103,6 @@ def test_the_harmonic_skyrmion_covers_the_sphere_once():
     with pytest.raises(NotImplementedError):
         potentials.commensurate_skyrmion_harmonic(
             geometry.square_lattice().get_supercell(6))
+    # and on the triangular 3x3 cell the vortex vanishes on every site
+    with pytest.raises(ValueError):
+        potentials.commensurate_skyrmion_harmonic(lattice.get_supercell(3))

@@ -73,7 +73,8 @@ def build_impurity_hamiltonian(h,nsuper,impurities):
     exact indices are already known here."""
     h = h.copy()
     h.turn_sparse()
-    hs = h.get_supercell(_normalize_nsuper(nsuper),sparse=True)
+    from ..htk.supercell import uncut_supercell
+    hs = uncut_supercell(h,_normalize_nsuper(nsuper),sparse=True)
     hs.turn_sparse()
     if len(impurities)==0: return hs
     g = hs.geometry

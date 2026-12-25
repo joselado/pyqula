@@ -63,6 +63,18 @@ def test_chern_mod_4_and_2_of_qwz(m, tmp_path, monkeypatch):
     assert h.get_chern_mod_n() == c % 4 # the largest rotation, C4
 
 
+def test_chern_mod_4_after_moving_the_origin():
+    """A rigid translation of the crystal cannot change its Chern number.
+    Moving the origin by one lattice constant of a 3x3 cell puts every site
+    on another site, so the C4 about the origin is still a symmetry"""
+    h = _qwz(1.).get_supercell(3)
+    c = int(round(h.get_chern(nk=8, write=False)))
+    assert abs(c) == 1
+    for d in ([1., 0., 0.], [0., 1., 0.]):
+        h.geometry.set_origin(np.array(d))
+        assert h.get_chern_mod_n(n=4) == c % 4
+
+
 def _kane_mele(s):
     """Kane-Mele model with the first-neighbor hopping along x multiplied
     by s, which keeps the inversion about the bond center; at s=2 the two

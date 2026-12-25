@@ -26,8 +26,9 @@ Sign convention. In pyqula a Peierls field of one flux quantum through the
 supercell (add_periodic_peierls(1)) moves C states below the gap of a band
 with Chern number C, measured on the Haldane model, so dn/dphi = +C. The
 attached flux is then -nflux*n per cell in the field of
-add_periodic_peierls, which gives the relation above with the Chern
-number of h.get_chern().
+add_periodic_peierls, which gives the relation above. This field and the C of
+the relation follow the Cartesian z axis, while h.get_chern() follows the
+sense of a1 x a2, so its sign is changed on a left-handed cell.
 
 The approximation is uncontrolled in the usual sense: the density and the
 flux are uniform, the gauge fluctuations are neglected, and the interaction
@@ -74,14 +75,9 @@ def electron_density(h,filling,max_denominator=1000):
     return f*norb
 
 
-def composite_fermion_hamiltonian(h,filling,nflux=2,nk=20):
-    """Hamiltonian of the composite fermions of h at a given filling
-
-    Returns a supercell of q cells (along a2), q the denominator of the
-    density, with nflux*n flux quanta per cell attached and the Fermi level
-    in the middle of the gap above the n*q filled bands, so that the
-    states with E<0 are the filled composite fermion bands. nk is the
-    k-mesh, nk x nk, on which the gap is located."""
+def _magnetic_supercell(h,filling,nflux,nk,gaptol=None):
+    """The composite fermion Hamiltonian, with the Fermi level in the middle
+    of the gap above its filled bands, and that gap, see _gap_above"""
     nflux = _check_nflux(nflux)
     if h.dimensionality!=2:
         raise ValueError("flux attachment needs a two-dimensional periodic "
@@ -95,48 +91,76 @@ def composite_fermion_hamiltonian(h,filling,nflux=2,nk=20):
     phi = -nflux*n*q # flux quanta through the supercell, an integer
     hcf = h.get_supercell((1,q)) # magnetic supercell
     hcf.add_periodic_peierls(int(phi)) # attached flux
-    nocc = int(n*q) # filled composite fermion bands
-    gap,mid = _gap_above(hcf,nocc,nk=nk)
+    gap,mid = _gap_above(hcf,int(n*q),nk=nk,gaptol=gaptol) # n*q bands filled
     hcf.add_onsite(-mid) # Fermi level in the middle of the gap
-    return hcf
+    return hcf,gap
 
 
-def _gap_above(h,nocc,nk=20):
+def _gap_above(h,nocc,nk=20,gaptol=None):
     """Indirect gap between the band nocc-1 and the band nocc, and its
-    middle, on an nk x nk mesh"""
+    middle. The gap is negative when the bands overlap, and it closes also
+    where the bands touch between the points of the mesh: each of the two
+    edges is searched over k from every valley of an nk x nk mesh. The
+    search only lowers the gap, so with gaptol a gap that is below it already
+    on the mesh is returned as it is"""
+    from scipy.optimize import minimize
     from .check import require_hermitian
+    from .kpointstk.kmesh import kmesh,mesh_valleys
     require_hermitian(h,"the gap of the composite fermions")
     hk = h.get_hk_gen()
-    top,bottom = -np.inf,np.inf
-    ks = np.linspace(0.,1.,nk,endpoint=False)
-    for k1 in ks:
-        for k2 in ks:
-            m = hk(np.array([k1,k2,0.]))
-            if hasattr(m,"toarray"): m = m.toarray()
-            e = np.linalg.eigvalsh(np.asarray(m))
-            top = max(top,e[nocc-1])
-            bottom = min(bottom,e[nocc])
+    def band(k,i): # energy of the band i
+        m = hk(np.array([k[0],k[1],0.]))
+        if hasattr(m,"toarray"): m = m.toarray()
+        return np.linalg.eigvalsh(np.asarray(m))[i]
+    ks = kmesh(2,nk=nk)
+    es = np.array([band(k,[nocc-1,nocc]) for k in ks]) # both bands
+    top,bottom = np.max(es[:,0]),np.min(es[:,1]) # on the mesh
+    if gaptol is not None and bottom-top<gaptol:
+        return bottom-top,(bottom+top)/2.
+    simplex = np.array([[0.,0.],[1.,0.],[0.,1.]])/(2.*nk) # half a mesh step
+    def edge(i,sign,vals): # minimum over k of sign times the band i
+        best = np.min(vals)
+        for j in mesh_valleys(vals,nk,2):
+            k = ks[j][0:2]
+            # without derivatives, since the edge can be a Dirac point
+            res = minimize(lambda k: sign*band(k,i),k,method="Nelder-Mead",
+                    tol=1e-10,options={"initial_simplex":k+simplex})
+            best = min(best,res.fun)
+        return best
+    bottom = edge(nocc,1.,es[:,1]) # of the first empty band
+    top = -edge(nocc-1,-1.,-es[:,0]) # of the last filled band
     return bottom-top,(bottom+top)/2.
+
+
+def composite_fermion_hamiltonian(h,filling,nflux=2,nk=20):
+    """Hamiltonian of the composite fermions of h at a given filling
+
+    Returns a supercell of q cells (along a2), q the denominator of the
+    density, with nflux*n flux quanta per cell attached and the Fermi level
+    in the middle of the gap above the n*q filled bands, so that the
+    states with E<0 are the filled composite fermion bands. The edges of
+    the gap are searched over k from the points of an nk x nk mesh."""
+    return _magnetic_supercell(h,filling,nflux,nk)[0]
 
 
 def composite_fermion_gap(h,filling,nflux=2,nk=20):
     """Indirect gap of the composite fermions above the filled bands, in
     the energy units of h; negative when the bands overlap"""
-    hcf = composite_fermion_hamiltonian(h,filling,nflux=nflux,nk=nk)
-    n = electron_density(h,filling)
-    return _gap_above(hcf,int(n*n.denominator),nk=nk)[0]
+    return _magnetic_supercell(h,filling,nflux,nk)[1]
 
 
 def composite_fermion_hall(h,filling,nflux=2,nk=20,gaptol=1e-6):
     """Hall conductivity of the composite fermion state, in units of e^2/h
 
     sigma_xy = C_cf/(1 + nflux*C_cf), C_cf the Chern number of the filled
-    composite fermion bands. Returns nan when the composite fermion gap is
-    smaller than gaptol, since the state is then compressible."""
-    nflux = _check_nflux(nflux)
-    hcf = composite_fermion_hamiltonian(h,filling,nflux=nflux,nk=nk)
-    n = electron_density(h,filling)
-    nocc = int(n*n.denominator)
-    if _gap_above(hcf,nocc,nk=nk)[0]<gaptol: return np.nan
+    composite fermion bands. Both C_cf and the attached flux are taken with
+    respect to the Cartesian z axis, so the result does not depend on the
+    order of the lattice vectors. Returns nan when the composite fermion
+    gap is smaller than gaptol, since the state is then compressible."""
+    hcf,gap = _magnetic_supercell(h,filling,nflux,nk,gaptol=gaptol)
+    if gap<gaptol: return np.nan
     c = int(np.round(hcf.get_chern(nk=nk)))
-    return c/(1.+nflux*c)
+    # get_chern follows the sense of a1 x a2, and the flux the z axis
+    (a1,a2) = (hcf.geometry.a1,hcf.geometry.a2)
+    if a1[0]*a2[1]-a1[1]*a2[0]<0.: c = -c
+    return c/(1.+_check_nflux(nflux)*c)

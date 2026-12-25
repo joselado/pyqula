@@ -10,7 +10,7 @@ chain at a hard, adaptively-grown `nmax`.
 
 KNOWN BROKEN, DO NOT USE `dc_current_boundary`/`floquet_green_functions_boundary` FOR A REAL
 CALCULATION: they silently drop most of the current's value. The DC current is a direct SUM
-over every sideband's own local contribution (see current._integrand_trace_sum_jit), which,
+over every sideband's own local contribution (see _integrand_trace_sum_jit), which,
 via the Floquet-unfolding identity `energy = quasienergy + n*voltage`, is a discretized
 integral over an unbounded real-energy range -- `nmax` in current.py's dc_current is
 truncating that range, not providing a boundary condition around a localized region. Measured
@@ -30,8 +30,25 @@ a fixed window) -- not yet attempted, see the plan doc's process notes.
 import numpy as np
 from numba import jit
 
-from .current import (_assemble_chain_jit, _rgf_chain_jit, _batch_selfenergy,
-                       _integrand_trace_sum_jit)
+from .current import (_assemble_chain_jit, _batch_selfenergy,
+                       _prepare_chain_consts, lesser_from_retarded)
+
+
+@jit(nopython=True, cache=True)
+def _integrand_trace_sum_jit(Gr00, sigL_less, Gless00, sigL_a, tauz):
+    """sum_isb Tr{[Gr00[isb]@sigL_less[isb] + Gless00[isb]@sigL_a[isb]]@tauz},
+    the paper's Re Tr{[G^r Sigma_L^< + G^< Sigma_L^a] tauz} summed over
+    every sideband of the window."""
+    total = 0j
+    ns = Gr00.shape[0]
+    for isb in range(ns):
+        M = Gr00[isb]@sigL_less[isb] + Gless00[isb]@sigL_a[isb]
+        MT = M@tauz
+        tr = 0j
+        for d in range(MT.shape[0]):
+            tr += MT[d, d]
+        total += tr
+    return total
 
 
 @jit(nopython=True, cache=True)
@@ -162,7 +179,7 @@ def _stretch_arrays(ht, quasienergy, voltage, n_start, depth, hii0, hii1, ve, vh
     es = np.array([quasienergy+n*voltage for n in range(n_start, n_start+depth)])
     sigR0 = _batch_selfenergy(ht, es, 0, delta, cache, selfenergy_qtci=selfenergy_qtci)
     sigR1 = _batch_selfenergy(ht, es, 1, delta, cache, selfenergy_qtci=selfenergy_qtci)
-    Es, SigLess, taus, _, _ = _assemble_chain_jit(
+    Es, SigLess, taus = _assemble_chain_jit(
         es, sigR0, sigR1, hii0, hii1, ve, vhd, delta, temperature, start_block)
     return Es, SigLess, taus
 
@@ -250,21 +267,14 @@ def floquet_green_functions_boundary(ht, voltage, quasienergy, nmax0, delta, tem
     not yet validated against the production path -- see
     validate_against_truncation below and documentation/
     keldysh_sideband_decimation_plan.md."""
-    from .. import algebra
-    from ..algebra import dagger
-    hlist, proje, projh, dim = system
-    if len(hlist) != 2:
+    chain_consts = _prepare_chain_consts(system)
+    if chain_consts is None:
         # Same two-chain-decomposition assumption as current.py's fast path;
         # a junction with an explicit central region has no such chain (see
         # current._dense_floquet_integrand) and is not handled here.
         raise NotImplementedError(
             "the absorbing-boundary path only supports a two-block chain")
-    v0 = algebra.todense(hlist[1][0])
-    ve = (proje@v0).astype(np.complex128)
-    vh = projh@v0
-    vhd = dagger(vh).astype(np.complex128)
-    hii0 = algebra.todense(hlist[0][0]).astype(np.complex128)
-    hii1 = algebra.todense(hlist[1][1]).astype(np.complex128)
+    ve, vhd, hii0, hii1, dim = chain_consts
     ns = 2*nmax0+1
 
     es = np.array([quasienergy+(isb-nmax0)*voltage for isb in range(ns)])
@@ -273,10 +283,11 @@ def floquet_green_functions_boundary(ht, voltage, quasienergy, nmax0, delta, tem
 
     Gr00 = np.empty((ns, dim, dim), dtype=np.complex128)
     Gless00 = np.empty((ns, dim, dim), dtype=np.complex128)
-    sigL_less = np.empty((ns, dim, dim), dtype=np.complex128)
-    sigL_a = np.empty((ns, dim, dim), dtype=np.complex128)
+    sigL_less = np.array([lesser_from_retarded(s, e, temperature)
+                          for (s, e) in zip(sigR0, es)])
+    sigL_a = np.ascontiguousarray(np.conjugate(np.swapaxes(sigR0, 1, 2)))
     for start_block in (0, 1):
-        Es, SigLess, taus, sl_less, sl_a = _assemble_chain_jit(
+        Es, SigLess, taus = _assemble_chain_jit(
             es, sigR0, sigR1, hii0, hii1, ve, vhd, delta, temperature, start_block)
         gL, gLessL, tau_left = converged_boundary(
             ht, quasienergy, voltage, nmax0, hii0, hii1, ve, vhd, delta, temperature,
@@ -288,8 +299,6 @@ def floquet_green_functions_boundary(ht, voltage, quasienergy, nmax0, delta, tem
                                             tau_right, gR, gRless)
         Gr00[start_block::2] = G[start_block::2]
         Gless00[start_block::2] = Gless[start_block::2]
-        sigL_less[start_block::2] = sl_less[start_block::2]
-        sigL_a[start_block::2] = sl_a[start_block::2]
     return Gr00, Gless00, sigL_less, sigL_a, dim, ns
 
 
@@ -367,7 +376,7 @@ def validate_against_truncation(ht, voltage, quasienergy, nmax0, nmax_reference,
     from .current import _prepare_system, _floquet_green_functions
     system = _prepare_system(ht)
     cache_ref = {}
-    Gr00_ref, Gless00_ref, _, _, dim, ns_ref = _floquet_green_functions(
+    Gr00_ref, Gless00_ref, _ = _floquet_green_functions(
         ht, voltage, quasienergy, nmax_reference, delta, temperature, cache_ref, system,
         selfenergy_qtci=selfenergy_qtci)
     cache_bd = {}

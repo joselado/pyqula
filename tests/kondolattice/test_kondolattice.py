@@ -115,9 +115,21 @@ def test_kondo_branch_has_lower_energy_than_trivial_branch():
     assert e1 < e0, (e0, e1)
 
 
-def test_bdg_conduction_hamiltonian_rejected():
+def test_nambu_and_non_hermitian_hamiltonians_rejected():
     gc = geometry.chain()
     hc = gc.get_hamiltonian(has_spin=True)
     hc.turn_nambu()
     with pytest.raises(ValueError):
+        KondoLatticeHamiltonian(hc)
+    # a pairing or a non-Hermitian term changes what the matrix elements
+    # of the f orbitals are, and the loop would converge to another state
+    h = KondoLatticeHamiltonian(gc.get_hamiltonian(has_spin=True))
+    h.add_swave(0.3)
+    with pytest.raises(ValueError):
+        h.get_mean_field_hamiltonian(J=2.6, fermi=-0.4, nk=20, T=0.05,
+                mf=(1.0, 0.0))
+    hc = geometry.bichain().get_hamiltonian(has_spin=True,
+            non_hermitian=True)
+    hc.add_onsite(lambda r: 0.7j*np.sign(r[0]))
+    with pytest.raises(NotImplementedError):
         KondoLatticeHamiltonian(hc)

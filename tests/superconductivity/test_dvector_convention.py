@@ -198,3 +198,19 @@ def test_averaged_pairings_are_the_zone_averages():
     for (mode, p) in [("singlet", ps), ("triplet", pt), ("all", ps+pt)]:
         got = np.real(h.extract("absolute_delta", mode=mode))
         assert abs(got**2-p/n) < 1e-10
+
+
+def test_average_non_unitarity_does_not_depend_on_the_cell():
+    """The square lattice with d(k) = 2i D (sin kx, i sin ky, 0) has
+    q_z = 8 D^2 sin kx sin ky, whose square has the average 16 D^4, and the
+    same number comes out of a supercell"""
+    def pairing(r1, r2):
+        dr = r1 - r2
+        if abs(dr.dot(dr) - 1.) > 1e-3: return np.zeros((2, 2))
+        return dr[0]*sx + 1j*dr[1]*sy  # d.sigma
+    D = 0.3
+    h = geometry.square_lattice().get_hamiltonian()
+    h.add_pairing(mode=pairing, delta=D)
+    for n in (1, 2):
+        q2 = h.get_supercell(n).get_average_dvector(non_unitarity=True)
+        assert np.allclose(q2, [0., 0., 16*D**4], atol=1e-12)

@@ -70,3 +70,18 @@ def test_group_averaging_is_exactly_covariant_on_synthetic_data():
             lhs = H_sym[:, :, tgt[k]]
             rhs = D @ H_sym[:, :, k] @ D.conj().T
             assert np.max(np.abs(lhs - rhs)) < 1e-10
+
+
+def test_small_mass_of_a_mean_field_state_survives_the_symmetries():
+    """A sublattice mass of 5e-4 is the whole gap at K. It breaks the
+    operations that exchange the sublattices, so the average over the group
+    of the state keeps the gap, in any unit of energy"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_sublattice_imbalance(5e-4)
+    h.add_exchange([0., 0., 8.])
+    h = h.get_mean_field_hamiltonian(U=0.5, nk=6, filling=0.5, mf="ferro")
+    for t in (1., 1e-4):
+        hw = (t*h).get_wannier_hamiltonian(bands=[0, 1], nk=9,
+                                           symmetries="auto", cutoff=1e-12)
+        es = np.linalg.eigvalsh(np.array(hw.get_hk_gen()([1/3, 1/3, 0.])))
+        assert np.isclose(es[1] - es[0], 1e-3*t, rtol=1e-3, atol=0.)

@@ -261,7 +261,7 @@ it does not reproduce the offered bands: it follows a smoother subspace
 instead. So the last line prints a number at machine precision for the
 frozen valence state, while the conduction band is not in the model at all.
 This is the price of a smooth, localized orbital, not an error. With
-`cutoff=0.0` all the real-space hoppings are kept; the default `cutoff=1e-6`
+`cutoff=0.0` all the real-space hoppings are kept; the default `cutoff=None`
 drops the small ones and changes the last digits.
 
 ![Bands of graphene and the band of the disentangled one-orbital Wannier model, with the frozen window shaded.](img/wannier_disentangle.png#only-light)

@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.sparse import coo_matrix
 from ..geometrytk.bloch import bloch_phases
 from ..multihopping import _max_abs
 
@@ -164,6 +165,31 @@ def kchain_NN(h,**kwargs):
         raise ValueError("no hopping to the neighboring cell was found, so "
                 "this 1d chain is decoupled")
     return ts[0],ts.get(1,ts[0]*0.)
+
+
+def energy_scale(h):
+    """The largest element of h between two different orbitals, in the same
+    cell or in two cells, the unit of energy of a tolerance on a Green's
+    function, about 1/energy. The onsite energies do not enter, so a rigid
+    shift of the bands does not change it. It is 1 when there is none"""
+    (intra,hops) = cell_hoppings(h) # no copy of h
+    ons = coo_matrix(intra) # dense or sparse
+    out = np.max(np.abs(ons.data[ons.row!=ons.col]),initial=0.)
+    out = max([out]+[_max_abs(m) for (d,m) in hops])
+    return float(out) if out>0. else 1.
+
+
+def chain_scale(h):
+    """The largest element of the hoppings of h that move along its last
+    lattice vector, the unit of energy of the threshold on the decimated
+    couplings of its chain. The onsite matrix of the chain does not enter,
+    since a coupling is small or not against the first one: a strong bond
+    or a field inside the cell can be far above the bandwidth. It is 1 when
+    the chain is decoupled"""
+    axis = h.dimensionality-1
+    out = max([_max_abs(m) for (d,m) in cell_hoppings(h)[1] if d[axis]!=0],
+              default=0.)
+    return float(out) if out>0. else 1.
 
 
 def detect_longest_hopping(h,tol=tol_range,axis=None):

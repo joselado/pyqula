@@ -45,7 +45,12 @@ def occ_states_generator(h,k,**kwargs):
     if not h.os_gen:
         hk_gen = h.get_hk_gen() # get hamiltonian generator
         return lambda k: occupied_states(hk_gen,k,**kwargs)
-    else: return h.os_gen
+    given = [name+"=" for (name,v) in kwargs.items() if v is not None]
+    if given:
+        raise ValueError(", ".join(given)+" cannot be combined with a sector "
+          +"of the occupied states, which is the one of the states below "
+          +"zero energy, or of the lowest nocc given with the operator")
+    return h.os_gen # the states of the sector
 
 
 
@@ -135,17 +140,21 @@ def _check_hermitian(m,tol=1e-6):
           +"passed as i times it")
 
 
-def _commutation_check(opk,tol=1e-6):
+def _commutation_check(H,opk,tol=1e-6):
     """Filter that leaves the states as they are, after checking that the
     operator maps their span into itself, which is what an operator that
-    commutes with the Hamiltonian does to the occupied states"""
+    commutes with the Hamiltonian does to the occupied states. The states of
+    a mean-field loop do it up to the error of its matrix elements, see
+    _mixing_error"""
     def filt(wfs,k=None):
         if len(wfs)==0: return wfs
         v = np.conjugate(np.array(wfs)).T # the states, as columns
         op = opk(np.identity(v.shape[0],dtype=np.complex128),k=k)
         ov = op@v
-        err = np.max(np.abs(ov - v@(np.conjugate(v.T)@ov)))
-        if err>tol*max(1.,np.max(np.abs(op))):
+        dv = ov - v@(np.conjugate(v.T)@ov) # the part out of their span
+        err = np.max(np.abs(dv))
+        scale = max(1.,np.max(np.abs(op)))
+        if err>tol*scale and np.linalg.norm(dv,2)>_mixing_error(H,k,len(wfs))*scale:
             raise ValueError("the operator does not commute with the "
               +"Hamiltonian: it takes the occupied states out of their own "
               +"span (by "+str(err)+"), so the occupied states have no "
@@ -155,6 +164,21 @@ def _commutation_check(opk,tol=1e-6):
               +"h.get_spin_chern() does with s_z")
         return wfs
     return Filter(filt)
+
+
+def _mixing_error(H,k,n):
+    """How much the error that a mean-field loop leaves in the matrix
+    elements of H mixes its lowest n states at k with the ones above, that
+    error over the gap between them, at most 0.01. A mixing x moves the
+    eigenvalues of an operator on the states by about 2x^2, which has to
+    stay well inside the tolerance 1e-3 of a sector, or its states would be
+    dropped. Zero for a Hamiltonian built from its terms"""
+    from ..htk.symmetry import energy_error
+    noise = energy_error(H)
+    if noise==0.: return 0.
+    es = np.sort(algebra.eigvalsh(H.get_hk_gen()(k)))
+    if n>=len(es): return 0.
+    return min(noise/max(es[n]-es[n-1],noise),0.01)
 
 
 def max_valence_states(h,n=2):
@@ -206,7 +230,7 @@ def occ_states_sector_generator(H,operator=None,sector=1.0,
     fop = filter_state(operator,accept= lambda e: np.abs(sector-e)<tol)
     # a non-commuting operator used to give a Chern number of zero, with
     # every state rejected by the tolerance on its eigenvalue
-    return states_generator(H,filt=fop*_commutation_check(operator)*focc)
+    return states_generator(H,filt=fop*_commutation_check(H,operator)*focc)
 
 
 

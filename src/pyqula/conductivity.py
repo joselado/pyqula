@@ -708,7 +708,8 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
 def nonlinear_drude_components(h,l,**kwargs):
     """Every component of the l-th order nonlinear Drude conductivity, as
     a dict {"x^l1 y^l2 z^l3;b": value}: the field powers and the current
-    run over x and y in 1D and 2D, and over x, y and z in 3D. Sharing one
+    run over x and y, and over z too in 3D or when a lattice vector has a
+    component along z. Sharing one
     k-mesh and one set of Bloch phases makes this much cheaper than the
     equivalent individual calls to nonlinear_drude_conductivity, which it
     otherwise matches exactly."""
@@ -717,8 +718,8 @@ def nonlinear_drude_components(h,l,**kwargs):
 
 def nonlinear_drude_orders(h,lmax=6,**kwargs):
     """X-wave selection-rule sweep: for each order l = 0..lmax, the largest
-    |sigma^{x^l1 y^l2 z^l3 ; b}| over that order's components (l3 = 0 and b
-    in x, y below 3D). The lowest l with
+    |sigma^{x^l1 y^l2 z^l3 ; b}| over that order's components, those of
+    nonlinear_drude_components. The lowest l with
     a nonzero entry is the wave index readout (d:1, f:2, g:3, i:5). A p-wave
     magnet has no nonzero entry at all, and the l = 0 entry is zero for
     every Hamiltonian; see nonlinear_drude_conductivity. Returns a list of
@@ -1021,7 +1022,8 @@ def nonlinear_dc_conductivity(h,order=2,term="all",tau=1.,qmd="shibata",
       routines
     components : str, list of str or None
       labels such as "xyy" (or "xxyy" at third order), the current first;
-      None gives every component along the periodic directions
+      None gives every component along the Cartesian axes that the
+      lattice vectors reach, x and y for a layer in the xy plane
     degeneracy_tol : float
       relative tolerance below which two bands form a multiplet
 
@@ -1049,7 +1051,8 @@ def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
 
     the quantity behind the nonlinear Hall effect of a time-reversal
     symmetric metal with broken inversion (Sodemann and Fu,
-    arXiv:1508.00571). In 2D it is the array [D_x, D_y], with
+    arXiv:1508.00571). For a 2D layer in the xy plane it is the array
+    [D_x, D_y], with
     sigma^bcd_xyy = tau D_y and sigma^bcd_yxx = -tau D_x in
     nonlinear_dc_conductivity. In 3D it is the tensor D[a,b] with the
     pseudovector Omega_x = Omega_yz, Omega_y = Omega_zx, Omega_z = Omega_xy,

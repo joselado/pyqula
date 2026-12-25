@@ -27,6 +27,8 @@ class GrapheneHamiltonian(Hamiltonian):
         if mgenerator is None:
             mgenerator = specialhopping.twisted_matrix(
                 ti=ti, lambi=lambi, lamb=lamb, dl=dl)
+            if not {"nc", "cutoff"} & set(kwargs): # no box of cells asked for
+                kwargs.setdefault("rcut", specialhopping.interlayer_range(dl))
         h0 = geometry.get_hamiltonian(has_spin=has_spin, is_sparse=is_sparse,
                                        is_multicell=True,
                                        mgenerator=mgenerator, **kwargs)

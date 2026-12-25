@@ -181,3 +181,14 @@ def test_moves_with_self_image_pairs_match_brute_force_recompute():
         e3 = latticegas.energy_numba(lg.mu, lg.pairs, lg.j, den3)
         delta = latticegas.swap_delta_energy(lg.mu, ptr, idx, jarr, den, i1, i2)
         assert np.isclose(e3 - e0, delta, atol=1e-10)
+
+
+def test_anneal_keeps_the_lowest_energy_it_visits():
+    """A schedule that ends hot leaves its best state in the middle of a
+    temperature stage, and the energy of the configuration that is kept is
+    the lowest one of the whole trajectory"""
+    for seed in range(3):
+        lg = _small_lattice_gas(seed=seed)
+        es = lg.anneal(temps=[6., 4.5], ntries=200)
+        assert es[199] > np.min(es) and es[-1] > np.min(es) # both stages
+        assert np.isclose(lg.get_energy(), np.min(es))

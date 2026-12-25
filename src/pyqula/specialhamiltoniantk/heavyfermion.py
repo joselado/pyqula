@@ -1,4 +1,6 @@
 import numpy as np
+from scipy.sparse import coo_matrix, csc_matrix
+from scipy.spatial import cKDTree
 from ..hamiltonians import Hamiltonian
 from ..htk import fusion
 from .fillingmesh import filling_mesh
@@ -37,8 +39,10 @@ def H2HFH(h,JK=0.0,J=0.):
     of the position of the site, and with a hopping J between
     first-neighbor localized sites, which are half filled for JK=0 (their
     level is off by less than 0.01J on the triangular lattice, from the
-    k-mesh of the count). The lattice vectors can have a z
-    component, as in a cubic crystal. The cell is put at z=0, with its
+    k-mesh of the count). Several orbitals of h at one position have one
+    localized site each, and both JK and J join only equal orbitals, the
+    n-th site at a position with the n-th one. The lattice vectors can have
+    a z component, as in a cubic crystal. The cell is put at z=0, with its
     sites at z=-0.5 and the localized ones at z=0.5, and h.add_kondo and
     the operators "kondo_sites" and "dispersive_electrons" read that height
     (see require_two_layers)"""
@@ -57,6 +61,7 @@ def H2HFH(h,JK=0.0,J=0.):
     g = h.geometry.copy() ; g.r[:,2] -= np.mean(g.r[:,2]) # cell at z=0
     gl = g.copy() ; gl.r[:,2] += 0.5 ; gl.r2xyz()
     hl = gl.get_hamiltonian(has_spin=False,tij = [J])
+    keep_same_orbital(hl)
     hl.set_filling(0.5,nk=filling_mesh(gl)) # set to half filling
     hl.turn_spinful()
     # Hamiltonian of the extended modes
@@ -89,8 +94,29 @@ def require_two_layers(h):
             +str(np.unique(np.round(z,4)).tolist()))
 
 
+def keep_same_orbital(h):
+    """Remove, in place, the hoppings of h between different orbitals. Several
+    orbitals at one position are several sites, and the n-th site at a
+    position, up to a lattice vector, is taken as the orbital n"""
+    g = h.geometry
+    A = np.array([g.a1,g.a2,g.a3])[:g.dimensionality]
+    r = g.r - np.floor(g.r@np.linalg.pinv(A) + 1e-4)@A # in one cell
+    pairs = cKDTree(r).query_pairs(1e-2,output_type="ndarray") # i<j
+    if len(pairs)==0: return # one orbital per position
+    n = np.bincount(pairs[:,1],minlength=len(r)) # the orbital of each site
+    ns = h.intra.shape[0]//len(r) # entries per site, two with spin
+    def same(m):
+        m = coo_matrix(m)
+        keep = n[m.row//ns]==n[m.col//ns]
+        m = csc_matrix((m.data[keep],(m.row[keep],m.col[keep])),shape=m.shape)
+        return m if h.is_sparse else m.toarray()
+    h.intra = same(h.intra)
+    if h.is_multicell:
+        for t in h.hopping: t.m = same(t.m)
+
+
 def add_kondo(self,JK):
-    """Add the Kondo coupling"""
+    """Add the Kondo coupling JK between the two sites of every pair"""
     from ..specialhopping import obj2callable
     JKf = obj2callable(JK) # so that it is callable
     require_two_layers(self)
@@ -104,6 +130,7 @@ def add_kondo(self,JK):
     gt = self.geometry.copy()
     gt.dimensionality = 0 # the two sites of a pair are in the same cell
     ht = gt.get_hamiltonian(has_spin=True,tij=ft)
+    keep_same_orbital(ht) # each orbital has its own localized site
     self.add_hamiltonian(ht) # include this contribution
 
 

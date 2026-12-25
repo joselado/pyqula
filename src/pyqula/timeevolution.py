@@ -15,9 +15,11 @@ def evolve_local_state(h,i=0,ts=np.linspace(0.,20.,300),
     finite system with its states below E=0 occupied. Return the times and
     the profile over the sites at each of them, one row per time.
 
-    mode: "chi" is the modulus of the connected density-density correlator
-    <n_j(t) n_i(0)>, "green" the density of an electron put in the orbital i,
-    projected on the occupied states and evolved in time"""
+    mode: "chi" is the connected density-density correlator of evolve_chi. Its
+    value on the site j is the sum over the spin s of the moduli
+    |<n_js(t) n_i(0)>|, not the modulus of the sum over the spin. "green" is
+    the density of an electron put in the orbital i, projected on the occupied
+    states and evolved in time"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=0: # only for 0d
         raise ValueError("the time evolution is only implemented for 0d "
@@ -48,7 +50,12 @@ def evolve_local_state(h,i=0,ts=np.linspace(0.,20.,300),
 
 
 def evolve_green(h,i=0):
-    """Return the Green function evolution"""
+    """Return a function of the time t, the density of an electron put in the
+    orbital i at t=0 and projected on the occupied states a,
+
+    |sum_a <j|a> exp(-i e_a t) <a|i>|^2
+
+    in every orbital j"""
     if h.dimensionality!=0: # only for 0d
         raise ValueError("the Green's function evolution is only implemented "
                 "for 0d Hamiltonians")
@@ -63,7 +70,7 @@ def evolve_green(h,i=0):
     es = es[es<0.0]
     ws = np.array([np.conjugate(iv[i]) for iv in vs]) # weights
     def evol(t):
-        phi = np.exp(1j*es*t) # complex phases
+        phi = np.exp(-1j*es*t) # complex phases
         out2 = np.array([iw*iv*iphi for (iw,iv,iphi) in zip(ws,vs,phi)])
         out = np.zeros(v0.shape[0]) 
         out += np.abs(np.sum(out2,axis=0))**2 # sum over eigenvectors
@@ -77,25 +84,37 @@ def evolve_green(h,i=0):
 def evolve_chi(h,i=0):
     """Return a function of the time t, the modulus of the connected
     density-density correlator <n_j(t) n_i(0)> of the orbital i with every
-    orbital j. It is the sum over the electron-hole pairs, a below b,
+    orbital j. It is the sum over the electron-hole pairs,
 
-    sum_ab (f_a - f_b) <a|n_i|b><b|n_j|a> exp(i(e_a-e_b)t)
+    A_j(t) = sum_ab (f_a - f_b) <a|n_j|b><b|n_i|a> exp(i(e_a-e_b)t)
 
-    the part of chi.chargechi_row at negative frequencies, transformed to
-    time. A finite system has finitely many pairs, so the sum is exact and
-    the correlator does not decay. Two degenerate states have no dynamics
-    and are left out"""
+    with e_a below e_b and occupations f. A finite system has finitely many
+    pairs, so the sum is exact and the correlator does not decay. Two
+    degenerate states have no dynamics and are left out.
+
+    In a Nambu Hamiltonian the correlator has a normal and an anomalous
+    contraction. The normal one is A_j of the electron orbital j, and the
+    anomalous one is minus A_j' of the hole j' of the same orbital, so in the
+    basis (c_up, c_dn, c_dn^dag, -c_up^dag) of a site the two values are
+    |A_0 - A_3| for the spin up and |A_1 - A_2| for the spin down. They are
+    given in the electron entries, and the hole entries are zero"""
     from .chi import occupation,DEGENERATE_TOL
     require_hermitian(h,"the time evolution")
     (es,vs) = algebra.eigh(h.intra) # eigenvectors as columns
     require_index(i,len(es),"orbitals")
     fs = np.array([occupation(e,1e-7) for e in es]) # as in chi.chargechi_row
     pairs = (es[None,:]-es[:,None])>=DEGENERATE_TOL # a (row) below b (column)
-    amp = np.conjugate(vs[i,:])[:,None]*vs[i,:][None,:] # <a|n_i|b>
+    amp = vs[i,:][:,None]*np.conjugate(vs[i,:])[None,:] # <b|n_i|a>
     amp = amp*(fs[:,None]-fs[None,:])*pairs # weight of every pair
     def evol(t):
-        va = vs*np.exp(1j*es*t)[None,:] # states with their phases
-        return np.abs(np.sum((va@amp)*np.conjugate(va),axis=1))
+        va = vs*np.exp(-1j*es*t)[None,:] # states evolved in time
+        out = np.sum((np.conjugate(va)@amp)*va,axis=1) # <a|n_j|b>
+        if h.has_eh: # the hole of c_up is the last entry of its site
+            out = out.reshape(-1,4)
+            out = out - out[:,::-1] # normal plus anomalous contraction
+            out[:,2:4] = 0. # the holes are the same operators
+            out = out.reshape(-1)
+        return np.abs(out)
     return evol
 
 

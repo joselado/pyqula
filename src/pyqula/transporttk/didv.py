@@ -4,24 +4,35 @@ import numpy as np
 
 
 
-def generic_didv(self,temp=None,**kwargs):
-    """Wrapper to compute the dIdV at finite temperature.
+def pop_temperature(kwargs):
+    """The temperature of a dIdV call, zero by default, and the rest of its
+    keywords.
 
     The temperature is `temp`; `T` and `temperature` are accepted as
-    aliases, because they are how the rest of the library spells it. They
-    used to be swallowed by **kwargs, silently returning the zero
-    temperature result. The one exception is a LocalProbe, whose `T` is
+    aliases, because they are how the rest of the library spells it. The
+    one exception is a LocalProbe, whose `T` is
     its probe transparency: LocalProbe.didv/didv_curve take that argument
     themselves, so it never reaches this alias loop."""
     from ..utilities import rename_kwarg
+    if kwargs.get("temp",0.) is None: # not given
+        kwargs = {k:v for (k,v) in kwargs.items() if k!="temp"}
     for alias in ["T","temperature"]:
-        if alias in kwargs:
-            if temp is not None:
-                raise TypeError("got both 'temp' and its alias '"+alias
-                  +"'; pass only one of them")
-            kwargs = rename_kwarg(kwargs,alias,"temp")
-            temp = kwargs.pop("temp")
-    if temp is None: temp = 0. # default, zero temperature
+        kwargs = rename_kwarg(kwargs,alias,"temp")
+    kwargs = dict(kwargs)
+    temp = kwargs.pop("temp",None)
+    return (0. if temp is None else temp),kwargs
+
+
+def generic_didv(self,energies=None,**kwargs):
+    """The dIdV at the bias `energy`, a number, or at every bias of the
+    array `energies`, see didv_curve, at the temperature `temp` (see
+    pop_temperature)."""
+    if energies is not None: # one value per energy
+        if "energy" in kwargs:
+            raise TypeError("didv takes a single bias in energy or an array "
+                    "of them in energies, not both")
+        return didv_curve(self,energies,**kwargs)
+    temp,kwargs = pop_temperature(kwargs)
     if temp==0.: return zero_T_didv(self,**kwargs) # zero temperature
     else: # finite temperature
         return finite_T_didv(self,temp=temp,**kwargs)
@@ -297,7 +308,7 @@ def _dc_current_tol():
     return signature(dc_current).parameters["tol"].default
 
 
-def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
+def didv(ht,energy=0.0,delta=1e-6,opl=None,opr=None,
          method="auto",**kwargs):
     """Calculate differential conductance.
 
@@ -309,6 +320,10 @@ def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
         grounded, wide-band tip) and drops the entire bias across the
         sample. A superconducting tip on a normal sample is evaluated
         at the energy itself, see btk_probabilities.
+        With an extra_delta_central some current is lost in the center, and
+        the scattering matrix is made unitary, which gives it back to the
+        leads: the result is the conductance of a center that conserves
+        the current, and not the transmission of landauer.
       - "keldysh": Floquet-Keldysh dI/dV, see `keldysh_didv`. Only valid
         for a two-lead heterostructure with no explicit central region and
         both leads superconducting, or a LocalProbe with a superconducting
@@ -357,18 +372,7 @@ def didv(ht,energy=0.0,energies=None,delta=1e-6,opl=None,opr=None,
     transmission from the first ones into the second ones, see
     smatrix.projected_transmission.
 
-    `energy` and `energies` are mutually exclusive: `energy` (the default
-    path) is a single scalar bias; `energies`, if given, is an array of
-    them, and dispatches straight to `didv_curve` (see its own docstring
-    for the shared-AAA-interpolant behavior when `use_aaa=True` is also
-    passed) instead of computing a single dI/dV at `energy` -- `energy`
-    itself is then ignored. Passing an array directly as `energy` is not
-    supported (it fails, on the smatrix path with a numpy broadcasting
-    error, on the keldysh path with an "ambiguous truth value" error from
-    keldysh_didv's own scalar arithmetic) -- use `energies=` instead."""
-    if energies is not None:
-        return didv_curve(ht, energies, delta=delta, opl=opl, opr=opr,
-                           method=method, **kwargs)
+    `energy` is a single bias. For an array of them see didv_curve."""
     if method=="auto":
         method = "keldysh" if _both_leads_superconducting(ht) else "smatrix"
     if method not in ("smatrix","keldysh"):
@@ -453,10 +457,9 @@ def didv_curve(ht, energies, **kwargs):
     """Convenience wrapper: dI/dV evaluated over an array of energies, in
     parallel (see parallel.pcall) -- the array-native equivalent of the
     `[ht.didv(energy=e) for e in es]` loop every example in this repo uses.
-    `didv(energies=...)` (note the plural, distinct from and mutually
-    exclusive with its scalar `energy=...`) dispatches straight here, so
-    calling this directly is only needed for callers who want the array
-    entry point without going through `didv`. Routed through `generic_didv`
+    `HT.didv(energies=...)` (note the plural, distinct from and mutually
+    exclusive with its scalar `energy=...`) dispatches straight here.
+    Routed through `generic_didv`
     per energy (like `Heterostructure.didv`/`LocalProbe.didv` themselves)
     rather than the bare method-selecting `didv()`, so an unspecified
     `delta` still defaults to `ht.delta` and a `temp` kwarg still reaches
@@ -490,10 +493,11 @@ def didv_curve(ht, energies, **kwargs):
     resolved once, up front, from `ht` alone rather than per energy: the
     same physical system is being swept over energy, so the keldysh-vs-
     smatrix choice cannot differ from one energy to the next."""
+    temp, kwargs = pop_temperature(kwargs)
     method = kwargs.pop("method", "auto")
     if method == "auto":
         method = "keldysh" if _both_leads_superconducting(ht) else "smatrix"
-    if (method == "keldysh" and kwargs.get("temp", 0.) == 0.
+    if (method == "keldysh" and temp == 0.
             and "selfenergy_qtci" not in kwargs
             and kwargs.get("use_aaa", True) and len(energies)):
         from ..keldyshtk.current import build_shared_selfenergy
@@ -504,8 +508,8 @@ def didv_curve(ht, energies, **kwargs):
                                           dv=kwargs.get("dv"))
         if shared is not None:
             kwargs["selfenergy_qtci"] = shared
-    return np.array(pcall(lambda e: generic_didv(ht, energy=e, method=method,
-                                                   **kwargs),
+    return np.array(pcall(lambda e: generic_didv(ht, energy=e, temp=temp,
+                                                   method=method, **kwargs),
                            energies))
 
 

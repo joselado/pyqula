@@ -26,3 +26,35 @@ def test_spontaneous_haldane_symmetry_breaking_matches_reference(tmp_path, monke
     hcorr = h - scf.hamiltonian
     (k, e) = hcorr.get_bands(nk=20)
     assert abs(np.sum(e)) < 1e-4
+
+
+@pytest.mark.parametrize("name", ["antiferro", "kanemele", "rashba"])
+def test_order_is_identified_for_any_spin_axis(name):
+    """Without spin-orbit coupling in the bare Hamiltonian, a global spin
+    rotation of a mean field gives another state of the same energy with
+    the same broken symmetry, so it is identified as the same order. A
+    ferromagnet is none of them for any axis, also on the Lieb lattice, whose
+    two sublattices have different numbers of sites"""
+    h0 = geometry.honeycomb_lattice().get_hamiltonian()
+    lieb = geometry.lieb_lattice().get_hamiltonian()
+    d = h0.copy()
+    d.set_multihopping(meanfield.MultiHopping(
+        meanfield.guess(h0, name, fun=0.1)))
+    for vector in ([1., 0., 0.], [0., 1., 0.], [0., 0., 1.]):
+        dr = d.copy()
+        dr.global_spin_rotation(vector=vector, angle=0.5)  # pi/2
+        assert name in meanfield.identify_symmetry_breaking(h0, h0 + dr)
+        hf = lieb.copy()
+        hf.add_zeeman([0.3*x for x in vector])
+        assert name not in meanfield.identify_symmetry_breaking(lieb, hf)
+
+
+def test_swave_pairing_is_identified_for_any_phase():
+    """The phase of the pairing of one superconductor is a gauge"""
+    h0 = geometry.square_lattice().get_hamiltonian()
+    h0.setup_nambu_spinor()
+    for phase in (0., 0.3, 0.5):  # in units of pi
+        h = h0.copy()
+        h.add_swave(0.2*np.exp(1j*np.pi*phase))
+        out = meanfield.identify_symmetry_breaking(h0, h)
+        assert "s-wave superconductivity" in out

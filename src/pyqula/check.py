@@ -128,7 +128,7 @@ def require_bonds(g,what,window=(0.99,1.01)):
   if len(ds)==0: return # no two sites at different positions
   raise ValueError(str(what)+" joins the sites at distance "
     +str(np.round(np.sqrt(np.mean(window)),2))+", and this geometry has no "
-    "such pair, so it would add nothing. Lengths have to be in units of the "
+    "such pair, so it would be zero. Lengths have to be in units of the "
     "first-neighbor distance, which in this geometry is "+str(ds[0]))
 
 
@@ -223,3 +223,16 @@ def require_sublattice(h,what):
         "this one has none. Build a cell that fits the modulation and label "
         "it -- g = g.get_supercell(2) followed by g.get_sublattice(), which "
         "two-colors the lattice -- or pass an explicit input instead")
+
+
+def require_staggering(h,what):
+  """Raise unless the geometry of h is labeled with two sublattices, whose
+  labels are the sign tau_i=+-1 that the term or operator what follows.
+  With three or more the label is an index 0,1,2,..., and a term that takes
+  it as a weight is not the one asked for"""
+  require_sublattice(h,what)
+  n = h.geometry.sublattice_number
+  if n!=2:
+      raise ValueError(str(what)+" follows the sign tau_i=+-1 of two "
+        "sublattices, and this geometry has "+str(n)+", labeled by an index "
+        "0,1,2,... instead of a sign")

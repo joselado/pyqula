@@ -59,3 +59,17 @@ def test_correlator_of_every_shell_of_a_square_lattice(cell):
                     for v in vs if v[0]**2+v[1]**2 == d]) for d in ds]
     assert np.allclose(y, ref, atol=1e-12)
     assert np.max(np.abs(ref)) > 1e-3
+
+
+def test_the_correlator_of_rounded_positions():
+    """The rounding of the positions does not split the shells: the
+    correlators are those of the perfect lattice"""
+    g = geometry.triangular_lattice().get_supercell(6)
+    g.dimensionality = 0
+    den = np.random.default_rng(2).random(len(g.r))
+    x0, y0 = correlator.get_nnc(g, den, n=8)
+    g.r = np.round(g.r, 4)
+    g.r2xyz()
+    x, y = correlator.get_nnc(g, den, n=8)
+    assert np.max(np.abs(x - x0)) < 1e-3
+    assert np.max(np.abs(y - y0)) < 1e-12

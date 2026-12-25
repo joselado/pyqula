@@ -94,3 +94,19 @@ def test_the_heavy_fermion_chain_is_the_single_cell_model():
         assert np.max(np.abs(hk-np.conjugate(hk).T))<1e-12
         assert np.max(np.abs(np.linalg.eigvalsh(hk)
             -np.linalg.eigvalsh(m)))<1e-10
+
+
+def test_a_generator_modulated_in_space():
+    """twisted_matrix gives a sparse matrix. Modulated by a function of the
+    position, scaled, and added to a dense generator, it has the hopping of
+    each pair times the function at its middle"""
+    from pyqula.specialhopping import HoppingGenerator,twisted,twisted_matrix
+    r = np.array(geometry.honeycomb_lattice().get_supercell(2).r)
+    def f(x): return 1.+0.3*x[0]
+    t = twisted(ti=0.3)
+    exact = np.array([[t(r1,r2)*(2.*f((r1+r2)/2.)+1.) for r2 in r]
+                      for r1 in r])
+    G = HoppingGenerator(twisted_matrix(ti=0.3))
+    D = HoppingGenerator(lambda rs1,rs2: G(rs1,rs2).toarray()) # dense
+    m = (2*G.apply(f)+D)(r,r)
+    assert np.max(np.abs(m-exact))<5e-5 # hoppings below 1e-5 are dropped

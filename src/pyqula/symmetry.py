@@ -96,8 +96,11 @@ def commuting_matrices(m):
     Written for SU(N) and SO(N)
     """
     m = np.array(m) # convert to array
-    real = np.max(np.abs(m.imag))<1e-3 # real matrix
     n = m.shape[0] # size of the matrix
+    # the matrices that commute with m do not depend on its unit or origin
+    m = m - np.trace(m)/n*np.identity(n)
+    scale = np.max(np.abs(m))
+    if scale>0.: m = m/scale
     SG = SymGen(m,discrete=False) # Generator for discrete symmetry
     def fun(v): # function to minimize
         U = SG.get_operator(v) # get the matrix

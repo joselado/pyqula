@@ -2,7 +2,6 @@
 from __future__ import print_function
 import numpy as np
 from . import hamiltonians
-from . import algebra
 from . import geometry
 from scipy.sparse import csc_matrix as csc
 from scipy.sparse import bmat
@@ -10,20 +9,8 @@ from scipy.sparse import coo_matrix
 from . import multicell
 from . import angular
 import scipy.linalg as lg
-from copy import deepcopy
 import os
-from . import filesystem as fs
 from .check import require_spin
-
-
-def convert(inname="wannier.win",name="wannier"):
-  """Read a wannier.win file, and create a folder with
-  all the necessary files that characterize the Hamiltonian"""
-  fs.rmdir(name) # remove folder
-  fs.mkdir(name) # create folder
-
-
-
 
 
 def read_geometry(input_file="wannier.win"):
@@ -83,17 +70,6 @@ def get_positions(atom,input_file):
   return rs # return positions
 
 
-def get_projected_atom_names(input_file):
-  """Get the names of all the atoms who have projections"""
-  lorb = read_between("begin projections","end projections",input_file)
-  names = []
-  for l in lorb:
-    name = l.split(":")[0]
-    if name not in names:
-      names.append(name) # add this name
-  return names
-
-
 def get_orbitals(specie,input_file="wannier.win"):
   """ Get the names of the orbitals of a cetain atom"""
   lorb = read_between("begin projections","end projections",input_file)
@@ -106,15 +82,17 @@ def get_orbitals(specie,input_file="wannier.win"):
   return orbs
 
 def get_all_orbitals(input_file="wannier.win"):
-  """Get the name of all the orbitals"""
-  atoms = get_projected_atom_names(input_file)
+  """Get the names of all the orbitals, in the order of the rows of the
+  Hamiltonian: the projections as they are written in the file, and for each
+  one the atoms of its specie"""
   nout = []
-  for a in atoms:
-    for io in get_orbitals(a,input_file=input_file): # loop over orbitals
-      nat = get_atoms_specie(a,input_file=input_file) # number of atoms
-      nout += [a+str(i)+"," + io for i in range(nat)]
+  for l in read_between("begin projections","end projections",input_file):
+    if ":" not in l: continue # not a projection
+    a,io = l.split(":")[0:2] # name of the atom and of the orbital
+    io = io.split()[0] # remove the \n
+    nat = get_atoms_specie(a,input_file=input_file) # number of atoms
+    nout += [a+str(i)+"," + io for i in range(nat)]
   return nout
-
 
 
 def get_atoms_specie(specie,input_file="wannier.win"):
@@ -155,39 +133,6 @@ def get_index_orbital(specie,atom,orbital,input_file="wannier.win"):
 
 
 
-def get_indexes(input_file="wannier.win"):
-  """Returns a list with the indexes of the different orbitals for
-  each atom """
-  ll = read_between("begin atoms_frac","end atoms_frac",input_file)
-  lorb = read_between("begin projections","end projections",input_file)
-  # first get all the different names
-  names = get_projected_atom_names(input_file) # get names of the atoms
-  dat = dict() # create a diccionary
-  for name in names: # loop over different atoms
-    out = [] # empty list with the different indexes and names
-    ind = 0 # initialize index of the hamiltonian
-    for l in ll: # loop over atoms in the structure
-      out_atom = [] # empty list for the next atom
-      l = l.split() # split the line
-      label = l[0]  # get label of the atom
-      if label==name: # if same name as input
-        for lo in lorb: # go to the orbitals list and look for this atom
-          name_o = lo.split(":")[0] # get name of the atom in the orbital list
-          if name_o==name: # if an orbital of this atom has been found 
-            orb = lo.split(":")[1] # name of the orbital
-            orb = orb.split()[0] # name of the orbital
-            out_atom.append((ind,orb)) # append tuple with index and norm
-        out.append([out_atom]) # append this atom to the final 
-    dat[name] = out # dd this atom to the diccionary
-  return dat  # return the diccionary
-
-
-
-
-
-
-
-
 def read_between(a,b,input_file):
   ll = open(input_file).readlines()
   start = False # found the klist
@@ -204,54 +149,50 @@ def read_between(a,b,input_file):
 
 
 def read_hamiltonian(input_file="hr_truncated.dat",is_real=False):
-    """Reads an output hamiltonian from wannier"""
-    mt = np.genfromtxt(input_file) # get file
-    m = mt.transpose() # transpose matrix
-    # read the hamiltonian matrices
-    class Hopping: pass # create empty class
-    tlist = []
-    def get_t(i,j,k):
-      norb = np.max([np.max(np.abs(m[3])),np.max(np.abs(m[4]))])
-      norb = int(norb)
-      mo = np.array(np.zeros((norb,norb),dtype=np.complex128))
-      for l in mt: # look into the file
-        if i==int(l[0]) and j==int(l[1]) and k==int(l[2]):
-          if is_real:
-            mo[int(l[3])-1,int(l[4])-1] = l[5] # store element
-          else:
-            mo[int(l[3])-1,int(l[4])-1] = l[5] + 1j*l[6] # store element
-      return mo # return the matrix
-  #  for i in range(-nmax,nmax):
-  #    for j in range(-nmax,nmax):
-  #      for k in range(-nmax,nmax):
-  #        t = Hopping() # create hopping
-  #        t.dir = [i,j,k] # direction
-  #        t.m = get_t(i,j,k) # read the matrix
-  #        tlist.append(t) # store hopping
-    # the previous is not used yet...
-    g = geometry.kagome_lattice() # create geometry
-    h = g.get_hamiltonian() # build hamiltonian
-    h.intra = get_t(0,0,0)
-    h.tx = get_t(1,0,0)
-    h.ty = get_t(0,1,0)
-    h.txy = get_t(1,1,0)
-    h.txmy = get_t(1,-1,0)
-    h.has_spin = False  # if not spin polarized
-    h.matrix_error = 1e-6 # the file has six decimals
-    try:
-        h.geometry = read_geometry() # read the geometry of the system
-        if len(h.geometry.r)!=len(h.intra): raise # not ok
-        print("Fixing the geometry")
-    except: h.geometry = dummy_geometry(h) # dummy geometry
+    """Reads a 2d Hamiltonian from a file with one hopping per line, n1 n2 n3
+    i j Re Im: the cell, the two orbitals and the element of the matrix. This
+    is the list of hoppings of seedname_hr.dat of Wannier90, without its
+    header and with every hopping already divided by the degeneracy of its
+    cell. Every hopping is kept: with couplings up to the first neighboring
+    cells the result has the matrices h.tx, h.ty, h.txy and h.txmy, and with
+    longer ones it is a multicell Hamiltonian. The positions and the names of
+    the orbitals are read from wannier.win if this file is there, and its
+    number of orbitals has to be the one of the Hamiltonian. Without them the
+    orbitals are on a dummy geometry"""
+    h = read_multicell_hamiltonian(input_file=input_file,is_real=is_real)
+    if any(t.dir[2]!=0 and np.any(t.m) for t in h.hopping):
+        raise ValueError("read_hamiltonian reads a 2d Hamiltonian, and "
+                +str(input_file)+" has hoppings along the third lattice "
+                "vector; use read_multicell_hamiltonian with dim=3")
+    if all(np.max(np.abs(t.dir))<=1 for t in h.hopping if np.any(t.m)):
+        h.hopping = [t for t in h.hopping if np.any(t.m)]
+        h = multicell.turn_no_multicell(h)
+    try: g = read_geometry() # read the geometry of the system
+    except (OSError,IndexError,ValueError): return h # dummy geometry
+    check_number_of_orbitals(h,g)
+    h.geometry = g
+    h.orbitals = get_all_orbitals()
     return h
+
+
+def check_number_of_orbitals(h,g):
+    """Raise unless the geometry read from wannier.win has one site per
+    orbital of the Hamiltonian"""
+    if len(g.r)!=len(h.intra):
+        raise ValueError("the geometry read from wannier.win has "
+              +str(len(g.r))+" sites and the Hamiltonian read from "
+              +"the hr file has "+str(len(h.intra))+" orbitals")
 
 
 
 def read_multicell_hamiltonian(input_file="hr_truncated.dat",
                                 ncells=None,win_file="wannier.win",
                                 dim=2,skip_win=True,path=None,
-                                nmax=None):
-    """Reads an output hamiltonian from wannier"""
+                                nmax=None,is_real=False):
+    """Reads a Hamiltonian from a file of hoppings, in the format of
+    read_hamiltonian. The result has all of them, or
+    with those up to ncells=[n1,n2,n3] cells away (nmax for the three). With
+    is_real the file has no column with the imaginary part"""
     if path is not None: 
         inipath = os.getcwd() # current path
         os.chdir(path) # go there
@@ -259,34 +200,22 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
     m = mt.transpose() # transpose matrix
     if ncells is None: # use all the hoppings
         if nmax is None: 
-            nmax = int(np.max([np.max(m[i]) for i in range(3)]))
+            nmax = int(np.max(np.abs(m[0:3])))
         ncells = [nmax,nmax,nmax]
-    # read the hamiltonian matrices
-    class Hopping: pass # create empty class
-    tlist = []
-    def get_t(i,j,k):
-      norb = np.max([np.max(np.abs(m[3])),np.max(np.abs(m[4]))])
-      norb = int(norb)
-      mo = np.array(np.zeros((norb,norb),dtype=np.complex128))
-      found = False
-      for l in mt: # look into the file
-        if i==int(l[0]) and j==int(l[1]) and k==int(l[2]):
-          mo[int(l[3])-1,int(l[4])-1] = l[5] + 1j*l[6] # store element
-          found  = True # matrix has been found
-      if found:  return mo # return the matrix
-      else: return None # return nothing if not found
-    for i in range(-ncells[0],ncells[0]+1):
-      for j in range(-ncells[1],ncells[1]+1):
-        for k in range(-ncells[2],ncells[2]+1):
-          if (i,j,k)==(0,0,0): continue # skip intracell
-          matrix = get_t(i,j,k) # read the matrix
-          if matrix is None: continue
-          else: # store hopping
-            t = Hopping() # create hopping
-            t.dir = [i,j,k] # direction
-            t.m = get_t(i,j,k) # read the matrix
-            tlist.append(t) # store hopping
-    # the previous is not used yet...
+    # read the hamiltonian matrices, a dictionary {cell: matrix}
+    norb = int(np.max(np.abs(m[3:5]))) # number of orbitals
+    matrices = {(0,0,0):np.zeros((norb,norb),dtype=np.complex128)}
+    for l in mt: # look into the file
+      d = tuple(int(x) for x in l[0:3]) # cell
+      if d not in matrices:
+        matrices[d] = np.zeros((norb,norb),dtype=np.complex128)
+      t = l[5] if is_real else l[5] + 1j*l[6]
+      matrices[d][int(l[3])-1,int(l[4])-1] = t # store element
+    tlist = [] # list of hoppings
+    for d in sorted(matrices): # loop over cells
+      if d==(0,0,0): continue # skip intracell
+      if any(abs(x)>n for (x,n) in zip(d,ncells)): continue # not asked for
+      tlist.append(multicell.Hopping(d=d,m=matrices[d])) # store hopping
     g = geometry.kagome_lattice() # create geometry
     h = g.get_hamiltonian() # build hamiltonian
     h.is_multicell = True
@@ -295,17 +224,13 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
     h.hopping = tlist # list of hoppings
     h.has_spin = False  # if not spin polarized
     h.matrix_error = 1e-6 # the file has six decimals
-    h.intra = get_t(0,0,0)
+    h.intra = matrices[(0,0,0)]
     if not skip_win: # do not skip readin wannier.win
         h.geometry = read_geometry(input_file=win_file) # read from wannier
         h.geometry.center() # center the geometry
+        check_number_of_orbitals(h,h.geometry)
     else: 
         h.geometry = dummy_geometry(h) # dummy geometry
-    if not skip_win: # do not skip reading wannier.win
-      if len(h.geometry.r)!=len(h.intra):
-        raise ValueError("the geometry read from wannier.win has "
-              +str(len(h.geometry.r))+" sites and the Hamiltonian read from "
-              +"the hr file has "+str(len(h.intra))+" orbitals")
     h.dimensionality = dim 
     if path is not None: 
         os.chdir(inipath) # go back
@@ -314,7 +239,13 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
     # now lets add the SOC method
     def get_soc(self,name,soc):
         require_spin(self,"the spin-orbit coupling")
-        self.intra = self.intra + generate_soc(name,soc,path=self.wannierpath) 
+        if self.has_eh:
+            raise NotImplementedError("get_soc is not implemented for "
+                "Hamiltonians with the electron-hole (Nambu) degree of freedom; "
+                "call it before h.setup_nambu_spinor()")
+        m = generate_soc(name,soc,path=self.wannierpath) # of one unit cell
+        ncells = self.intra.shape[0]//m.shape[0] # more than one in a supercell
+        self.intra = self.intra + np.kron(np.identity(ncells),m)
     import types
     h.get_soc = types.MethodType(get_soc,h) # add the method
     return h
@@ -598,112 +529,38 @@ def get_atomic_projection(specie,input_file="wannier.win",has_spin=False):
 
 
 def read_supercell_hamiltonian(input_file="hr_truncated.dat",is_real=False,nsuper=1):
-  """Reads an output hamiltonian for a supercell from wannier"""
-  mt = np.genfromtxt(input_file) # get file
-  m = mt.transpose() # transpose matrix
-  # read the hamiltonian matrices
-  class Hopping: pass # create empty class
-  tlist = []
-  def get_t(i,j,k):
-    norb = int(np.max([np.max(np.abs(m[3])),np.max(np.abs(m[4]))]))
-    mo = np.array(np.zeros((norb,norb),dtype=np.complex128))
-    for l in mt: # look into the file
-      if i==int(l[0]) and j==int(l[1]) and k==int(l[2]):
-        if is_real:
-          mo[int(l[3])-1,int(l[4])-1] = l[5] # store element
-        else:
-          mo[int(l[3])-1,int(l[4])-1] = l[5] + 1j*l[6] # store element
-    return mo # return the matrix
-  # this function will be called in a loop
-  g = geometry.kagome_lattice() # create geometry
-  h = g.get_hamiltonian() # build hamiltonian
-  h.has_spin = False
-  nstot = nsuper**2
-  intra = [[None for i in range(nstot)] for j in range(nstot)]
-  tx = [[None for i in range(nstot)] for j in range(nstot)]
-  ty = [[None for i in range(nstot)] for j in range(nstot)]
-  txy = [[None for i in range(nstot)] for j in range(nstot)]
-  txmy = [[None for i in range(nstot)] for j in range(nstot)]
-  from scipy.sparse import csc_matrix as csc
-  vecs = []
-  # create the identifacion vectors
-  inds = []
-  acu = 0
-  try: # read different supercells
-    nsuperx = nsuper[0]
-    nsupery = nsuper[1]
-    nsuperz = nsuper[2]
-  except: # read different supercells
-    nsuperx = nsuper
-    nsupery = nsuper
-    nsuperz = nsuper
-  for i in range(nsuperx): # loop over first replica
-    for j in range(nsupery): # loop over second replica
-      vecs.append(np.array([i,j])) # append vector
-      inds.append(acu)
-      acu += 1 # add one to the accumulator
-  for i in inds: # loop over first vector
-    for j in inds:  # loop over second vector
-      v1 = vecs[i] # position of i esim cell
-      v2 = vecs[j] # position of j esim cell
-      dv = v2 - v1 # difference in vector
-      # get the different block elements
-      intra[i][j] = csc(get_t(dv[0],dv[1],0))
-      tx[i][j] = csc(get_t(dv[0]+nsuper,dv[1],0))
-      ty[i][j] = csc(get_t(dv[0],dv[1]+nsuper,0))
-      txy[i][j] = csc(get_t(dv[0]+nsuper,dv[1]+nsuper,0))
-      txmy[i][j] = csc(get_t(dv[0]+nsuper,dv[1]-nsuper,0))
-  h.intra = bmat(intra).todense()
-  h.tx = bmat(tx).todense()
-  h.ty = bmat(ty).todense()
-  h.txy = bmat(txy).todense()
-  h.txmy = bmat(txmy).todense()
-  try:
-        h.geometry = read_geometry() # read the geometry of the system
-        if len(h.geometry.r)!=len(h.intra): raise # not ok
-        print("Fixing the geometry")
-  except: 
-      h.geometry = dummy_geometry(h) # dummy geometry
-  if nsuper>1:
-    h.geometry = h.geometry.get_supercell(nsuper) # create supercell
-  if len(h.geometry.r)!=len(h.intra): 
-    print("Dimensions do not match",len(g.r),len(h.intra))
-    print(h.geometry.r)
- #   raise # error if dimensions dont match
-  # names of the orbitals
-  h.orbitals = get_all_orbitals()*nsuper**2
-
-  return h
-
-
-
-
-def rotate90(h):
-  """ Rotate by 90 degrees th unit cell"""
-  h.geometry.x, h.geometry.y = h.geometry.y, h.geometry.x
-  h.geometry.xyz2r()
-  a1 = h.geometry.a1
-  a2 = h.geometry.a2
-  h.geometry.a1, h.geometry.a2 = np.array([a2[1],a2[0],0.]),  np.array([a1[1],a1[0],0.])  # geometry
-  h.tx , h.ty = h.ty, h.tx
-  h.txy , h.tmy = h.txy, algebra.dagger(h.txmy)
-  return h
-
-
+  """Reads the Hamiltonian of read_hamiltonian and returns its supercell
+  of nsuper repetitions along each lattice vector (a number, or one per
+  direction)"""
+  h = read_hamiltonian(input_file=input_file,is_real=is_real)
+  hs = h.get_supercell(nsuper,sparse=False)
+  if hasattr(h,"orbitals"): # the names, for every cell
+    hs.orbitals = h.orbitals*(hs.intra.shape[0]//h.intra.shape[0])
+  return hs
 
 
 def save(output_file="wannier.xml",hamiltonian=None):
-  """Saves a wannier hamiltonian in xml format"""
-  import xml.etree.cElementTree as ET
+  """Saves a wannier hamiltonian in xml format. Every row of the matrices is
+  an entry of the file: the rows of a spinful Hamiltonian, or of one with
+  electron-hole degree of freedom, repeat the name and the position of their
+  orbital, in the order that they have in the matrix"""
+  import xml.etree.ElementTree as ET
   strf = "{:10.8f}".format  # float format
   if hamiltonian is None: # no hamiltonian provided
     hamiltonian = read_multicell_hamiltonian() # read hamiltonian
   else:
     hamiltonian = multicell.turn_multicell(hamiltonian)
   root = ET.Element("wannier") # root element
+  nrow = hamiltonian.intra.shape[0] # rows of the matrices
   try: orbs = hamiltonian.orbitals # name of the orbitals
-  except: orbs = ["X,Y" for i in range(hamiltonian.intra.shape[0])]
-  geo = hamiltonian.geometry # geometry of the crystal
+  except AttributeError: orbs = ["X,Y"]
+  orbs = orbs*(len(hamiltonian.geometry.r)//len(orbs)) # for every cell
+  orbs = [o for o in orbs for i in range(nrow//len(orbs))] # one per row
+  geo = hamiltonian.geometry.copy() # geometry of the crystal
+  geo.r = np.repeat(geo.r,nrow//len(geo.r),axis=0) # one position per row
+  geo.r2xyz() # update x, y and z
+  geo.get_fractional() # the three columns of frac_r
+  frac_x,frac_y,frac_z = np.array(geo.frac_r).T
   #### start write the orbitals ###
   orbxml = ET.SubElement(root, "orbitals") # subelement orbitals
   fo = open("orbitals.wan","w") # human readable
@@ -720,15 +577,15 @@ def save(output_file="wannier.xml",hamiltonian=None):
     ET.SubElement(orbital, "x").text = strf(geo.x[i])
     ET.SubElement(orbital, "y").text = strf(geo.y[i])
     ET.SubElement(orbital, "z").text = strf(geo.z[i])
-    ET.SubElement(orbital, "frac_x").text = strf(geo.frac_x[i])
-    ET.SubElement(orbital, "frac_y").text = strf(geo.frac_y[i])
-    ET.SubElement(orbital, "frac_z").text = strf(geo.frac_z[i])
+    ET.SubElement(orbital, "frac_x").text = strf(frac_x[i])
+    ET.SubElement(orbital, "frac_y").text = strf(frac_y[i])
+    ET.SubElement(orbital, "frac_z").text = strf(frac_z[i])
     # human readable
     fo.write("    "+str(i+1)+"    "+orbs[i]+"    ")
     fo.write(strf(geo.x[i])+"    "+strf(geo.y[i])+"   "+strf(geo.z[i])+"  ")
     freal.write(strf(geo.x[i])+"    "+strf(geo.y[i])+"   "+strf(geo.z[i])+"\n")
-    fo.write(strf(geo.frac_x[i])+"    "+strf(geo.frac_y[i])+"   "+strf(geo.frac_z[i])+"\n")
-    ffrac.write(strf(geo.frac_x[i])+"      "+strf(geo.frac_y[i])+"      "+strf(geo.frac_z[i])+"\n")
+    fo.write(strf(frac_x[i])+"    "+strf(frac_y[i])+"   "+strf(frac_z[i])+"\n")
+    ffrac.write(strf(frac_x[i])+"      "+strf(frac_y[i])+"      "+strf(frac_z[i])+"\n")
   #### end write the orbitals ###
   fo.close()
   ffrac.close()
@@ -755,7 +612,7 @@ def save(output_file="wannier.xml",hamiltonian=None):
   fo = open("hamiltonian.wan","w") # human readable
   fo.write("# nx, ny, nz, i, j, real, imaginary\n")
   # intracell object (workaround)
-  intraobj = deepcopy(hamiltonian.hopping[0])
+  intraobj = multicell.Hopping()
   intraobj.dir = [0,0,0] # store direction
   intraobj.m = hamiltonian.intra # store matrix
   for hop in [intraobj]+hamiltonian.hopping:
@@ -790,10 +647,10 @@ def save(output_file="wannier.xml",hamiltonian=None):
 
   #### save everything ###
   tree = ET.ElementTree(root) # create whole tree
-  tree.write("wannier.xml") # write tree
+  tree.write(output_file) # write tree
   import xml.dom.minidom
-  xml = xml.dom.minidom.parse("wannier.xml") 
-  open("wannier.xml","w").write(xml.toprettyxml())
+  xml = xml.dom.minidom.parse(output_file)
+  with open(output_file,"w") as f: f.write(xml.toprettyxml())
 
 
 

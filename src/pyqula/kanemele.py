@@ -6,7 +6,8 @@ from numba import jit
 from . import parallel
 
 from .algebra import isnumber,dagger
-from .check import require_real_strength,require_spin
+from .check import require_bonds,require_real_strength,require_spin
+from .check import require_staggering
 from .multihopping import _max_abs
 
 # dense 2x2 Pauli matrices, converted once at import time: building each
@@ -137,7 +138,7 @@ def add_coupling(h,coupling,t):
         # a cell out of held has no coupling here, see the check above
 
 
-def generalized_kane_mele(r1,r2,rm,fun=0.0,tol=1e-5):
+def generalized_kane_mele(r1,r2,rm,fun=0.0,tol=1e-2):
     """Return the Kane-Mele generalized Hamiltonian.
 
     Only second-neighbor bonds mediated by a real first-neighbor path
@@ -193,17 +194,18 @@ def generalized_kane_mele(r1,r2,rm,fun=0.0,tol=1e-5):
             shape=(2*nsites,2*nsites),dtype=np.complex128)
 
 
-def km_vector(ri,rj,rm,tol=1e-5):
+def km_vector(ri,rj,rm,tol=1e-2):
   """Return the Kane Mele vector"""
   v = np.array([0.,0.,0.])
   return km_vector_jit(np.array(ri).real,np.array(rj).real,v,np.array(rm).real,tol=tol)
 
 
 @jit(nopython=True,cache=True)
-def km_vector_jit(ri,rj,v,rm,tol=1e-5):
+def km_vector_jit(ri,rj,v,rm,tol=1e-2):
     """The Kane-Mele vector of the bond ri -> rj: the orientation
     (rm-ri) x (rj-rm) of the path through a site rm at the first-neighbor
-    distance 1 of both, averaged over every such site of rm. The honeycomb
+    distance 1 of both, |d^2-1| < tol as in the default hopping, averaged
+    over every such site of rm. The honeycomb
     and the kagome lattices have one path per second neighbor. The
     triangular lattice has two with opposite orientations, which cancel:
     taking the first one found, as this did, gave a sign that followed the
@@ -280,22 +282,27 @@ def add_haldane(h,t):
   pair d, -d (evaluated_cells); a function with the period of the cell has
   the same value in both. The same holds for the modified Haldane, the
   Kane-Mele and the anti-Kane-Mele couplings"""
-#  if h.has_spin: raise # not for spinful
-#  if h.has_eh: raise # not for spinful
+  if not _is_zero(t): require_bonds(h.geometry,"the Haldane coupling")
   add_haldane_like(h,t,haldane,sublattice=None) # add Haldane to a Hamiltonian
 
 
 def add_modified_haldane(h,t):
-  """Add Haldane to a Hamiltonian"""
-#  if h.has_eh: raise # not for spinful
-  if not h.geometry.has_sublattice: return # if it does not have sublattice
+  """Add to h the Haldane coupling with the sign tau_i=+-1 of the
+  sublattice, opposite mass in the two valleys"""
+  if _is_zero(t): return
+  require_staggering(h,"the modified Haldane coupling")
+  require_bonds(h.geometry,"the modified Haldane coupling")
   add_haldane_like(h,t,haldane,sublattice=h.geometry.sublattice) 
 
 
 def add_anti_kane_mele(h,t):
-  """Add Haldane to a Hamiltonian"""
-  if not h.geometry.has_sublattice: return # if it does not have sublattice
+  """Add to h the Kane-Mele coupling with the sign tau_i=+-1 of the
+  sublattice"""
+  if not _is_zero(t):
+    require_staggering(h,"the anti Kane-Mele coupling")
+    require_bonds(h.geometry,"the anti Kane-Mele coupling")
   if not h.has_spin: h.turn_spinful()
+  if _is_zero(t): return
   add_haldane_like(h,t,haldane,sublattice=h.geometry.sublattice,
           time_reversal = True) 
 
@@ -303,6 +310,7 @@ def add_anti_kane_mele(h,t):
 def add_kane_mele(self,t,**kwargs):
   """Add to a Hamiltonian a Haldane-like hopping"""
   t = require_real_strength(self,t,"the Kane-Mele coupling")
+  if not _is_zero(t): require_bonds(self.geometry,"the Kane-Mele coupling")
   if not self.has_spin: self.turn_spinful() # spilful Hamiltonian
   if isnumber(t) and t==0.0: return # skip
   g = self.geometry

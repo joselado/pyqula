@@ -8,8 +8,13 @@ from ..kpointstk.kmesh import mesh_valleys
 def get_berry_curvature_operator_sector(H,operator=None,sector=1.0,
         nocc=None,
         **kwargs):
-    """Return the Berry curvature in one sector"""
+    """Return the Berry curvature of the occupied states on which the
+    operator, one that commutes with the Hamiltonian, has the eigenvalue
+    sector. The occupied states are the ones below zero energy, or the
+    lowest nocc, and an energy window is refused. operator is a name, a
+    matrix, an Operator or a callable"""
     from .occstates import occ_states_sector_generator
+    operator = _hermitian_operator(H,operator)
     H = H.copy() # make a copy
     H.os_gen = occ_states_sector_generator(H,operator=operator,
             sector=sector,nocc=nocc)
@@ -19,8 +24,10 @@ def get_berry_curvature_operator_sector(H,operator=None,sector=1.0,
 def get_chern_operator_sector(H,operator=None,sector=1.0,
         nocc=None,
         **kwargs):
-    """Return the Chern number in one operator sector"""
+    """Return the Chern number of one operator sector, with the arguments of
+    get_berry_curvature_operator_sector"""
     from .occstates import occ_states_sector_generator
+    operator = _hermitian_operator(H,operator)
     H = H.copy() # make a copy
     H.os_gen = occ_states_sector_generator(H,operator=operator,
             sector=sector,nocc=nocc)
@@ -39,7 +46,7 @@ _closed_gap_message = ("the occupied states cannot be split by the sign of "
 def _hermitian_operator(H,operator):
     """The operator as a callable (v,k) -> O(k)@v, from a name, a matrix, an
     Operator or such a callable"""
-    require_hermitian(H,"the Chern number of a sector of the occupied states")
+    require_hermitian(H,"the topology of a sector of the occupied states")
     from ..topology import get_operator
     op = get_operator(H,operator)
     if op is None:
@@ -267,11 +274,12 @@ def mirror_operator(H):
     for a spinful one, where M^2=-1. Its eigenvalue +1 is M=+1 spinless and
     M=-i spinful. Raises if the Hamiltonian has no such mirror"""
     from ..symmetrytk.pointgroup import SymmetryOperation,compile_symmetry
+    from ..htk.symmetry import energy_error
     from ..operators import Operator
     z = np.array(H.geometry.r)[:,2]
     center = (0.,0.,(np.max(z)+np.min(z))/2.)
     M = compile_symmetry(H,SymmetryOperation(np.diag([1.,1.,-1.]),
-                             center=center))
+                             center=center),noise=energy_error(H))
     if M is None:
         raise ValueError("this Hamiltonian has no mirror symmetry z -> -z "
           +"about the plane z="+str(center[2])+", so it has no mirror Chern "
