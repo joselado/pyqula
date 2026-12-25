@@ -1009,11 +1009,13 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         # below then says the loop did not converge, as it does for the plain
         # loop and broyden_mixing. Without maxiter they ran up to scipy's
         # 100*(x.size+1) iterations whatever was asked
-        sp_kwargs = dict(f_tol=maxerror)
+        sp_kwargs = dict(f_tol=maxerror/unit)
         if maxiter is not None: sp_kwargs["maxiter"] = maxiter
         from scipy.optimize import NoConvergence
-        def run_scipy(solve,*args,**kwargs):
-            try: return solve(*args,**kwargs,**sp_kwargs)
+        def run_scipy(solve,fun,x0,**kwargs):
+            # in units of the hopping, scipy has steps of absolute size inside
+            try: return unit*solve(lambda y: fun(unit*y)/unit,x0/unit,
+                    **kwargs,**sp_kwargs)
             except (NoConvergence,OverflowError): return best["x"]
         try: # a STOP file ends the solver at the iterate it evaluates
             if solver=="krylov":
@@ -1342,6 +1344,7 @@ def hubbard(h,U=1.0,constraints=[],**kwargs):
       for i in range(n): zero[i,i] = U[i] # Hubbard interaction
     v = dict() # dictionary
     v[(0,0,0)] = zero 
+    require_one_orbital_per_site(h,v)
     callback_mf = None
     from . import mfconstrains
     if constraints:

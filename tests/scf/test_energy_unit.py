@@ -38,3 +38,18 @@ def test_moment_does_not_depend_on_the_unit_of_energy(t, U, tol):
             mf="antiferro", tol=None if tol is None else tol*t)
     m = np.linalg.norm(scf.hamiltonian.get_magnetization(), axis=1)
     assert np.max(np.abs(m - gap_equation_moment(U, nk))) < 1e-3
+
+
+@pytest.mark.parametrize("t,kwargs", [
+    (1e4, dict(solver="fsolve", use_jax=True)),
+    (1e-3, dict(solver="anderson")),
+    ])
+def test_the_solvers_of_scipy_do_not_depend_on_the_unit_of_energy(t, kwargs):
+    """The spinless honeycomb lattice has the energy per hopping of the same
+    solver at a hopping of one"""
+    if kwargs.get("use_jax"): pytest.importorskip("jax")
+    def energy(t, **kw):
+        h = t*geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+        return meanfield.Vinteraction(h, V1=2.*t, filling=0.5, nk=4, mf="CDW",
+                T=0.01*t, **kw).total_energy/t
+    assert abs(energy(t, **kwargs) - energy(1., **kwargs)) < 1e-6

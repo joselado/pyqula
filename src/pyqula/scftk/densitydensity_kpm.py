@@ -689,7 +689,8 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
 @mean_field_names
 def hubbard_kpm(h, U=1.0, constraints=[], **kwargs):
     """KPM analogue of scftk.densitydensity.hubbard"""
-    from .densitydensity import obj2geometryarray, reject_spinless_U
+    from .densitydensity import (obj2geometryarray, reject_spinless_U,
+            require_one_orbital_per_site)
     h = h.copy()
     h.turn_multicell()
     U = obj2geometryarray(U, h.geometry)
@@ -707,6 +708,7 @@ def hubbard_kpm(h, U=1.0, constraints=[], **kwargs):
         zero[rows,cols] = U
     v = dict()
     v[(0,0,0)] = zero
+    require_one_orbital_per_site(h, v)
     callback_mf = _constrains_callback(h, constraints)
     if h.has_spin:
         return densitydensity_kpm(h, v=v, callback_mf=callback_mf,

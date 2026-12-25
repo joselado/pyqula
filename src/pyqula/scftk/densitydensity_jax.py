@@ -748,7 +748,7 @@ def levenberg_marquardt_solve(step_vec, x0, maxiter=200, tol=1e-8, verbose=0,
 
 @keywords.renamed_keywords(maxite='maxiter')
 def fsolve_solve(step_vec, x0, maxiter=2000, tol=1e-8, verbose=0,
-        kick_steps=60):
+        kick_steps=60, xtol=None):
     """Solve x = step_vec(x) with scipy.optimize.fsolve (MINPACK hybrj),
     using the exact JAX Jacobian (jax.jacfwd) as fprime. Unlike
     newton_solve's hand-rolled backtracking, MINPACK's Powell hybrid dogleg
@@ -784,21 +784,24 @@ def fsolve_solve(step_vec, x0, maxiter=2000, tol=1e-8, verbose=0,
         return np.asarray(jac_fn(jnp.asarray(x_np)) - eye)
 
     x_sol, infodict, ier, mesg = fsolve(func, np.asarray(x0), fprime=jac,
-            full_output=True, maxfev=maxiter, xtol=tol)
+            full_output=True, maxfev=maxiter,
+            xtol=tol if xtol is None else xtol)
     nfev = infodict["nfev"]
     if verbose > 0:
         print("fsolve: nfev", nfev, "njev", infodict.get("njev"), "ier",
                 ier, mesg)
     # ier 4 and 5 are the two "not making good progress" stops; any other
-    # means converged (1), out of budget (2) or at xtol (3)
-    if ier in (4, 5) and nfev < maxiter:
+    # means converged (1), out of budget (2) or at xtol (3). Converged is a
+    # statement on the step, relative to the vector, and not on the residual
+    small = float(largest_modulus(jnp.asarray(infodict["fvec"]))) < tol
+    if (ier in (4, 5) or (ier == 1 and not small)) and nfev < maxiter:
         if verbose > 0:
             print("fsolve stalled, continuing with newton_solve")
         x, ite, converged = newton_solve(step_vec, jnp.asarray(x_sol),
                 maxiter=maxiter - nfev, tol=tol, verbose=verbose,
                 kick_steps=kick_steps)
         return x, nfev + ite, converged
-    return jnp.asarray(x_sol), nfev, ier == 1
+    return jnp.asarray(x_sol), nfev, ier == 1 and small
 
 
 def _apply_callback(callback_mf, x, dirs, n):
@@ -939,6 +942,7 @@ def _run_newton(step_jit, step_vec, x0, mu, o):
 
 def _run_fsolve(step_jit, step_vec, x0, mu, o):
     return fsolve_solve(step_vec, x0, maxiter=o.maxiter, tol=o.maxerror,
+            xtol=o.maxerror/o.unit, # relative to the vector, not an energy
             verbose=o.verbose, kick_steps=o.kick_steps)
 
 
