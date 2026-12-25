@@ -48,3 +48,12 @@ def test_the_curvature_of_a_band_in_any_unit_of_energy():
         b = h.get_bands(operator="berry", kpath=[k], write=False)[2]
         kubo = topology.operator_berry_bands(h, k=k)[1]/(2.*np.pi)
         assert np.allclose(b, kubo, rtol=1e-3)
+
+
+def test_the_vev_of_the_berry_operator_is_the_chern_number():
+    """The Berry operator is the curvature over 2 pi, so its expectation
+    value over the occupied states is the Chern number"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.1)
+    assert np.isclose(np.sum(h.get_vev("berry", nk=30)), h.get_chern(nk=30),
+            atol=1e-3)

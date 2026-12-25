@@ -87,7 +87,7 @@ def kresolved_orbital_vev(h,operator,nk=None,fermi=0.0,T=None,delta=None,
                 # with the default smearing the occupation is 0 or 1 to
                 # many digits, so the empty states are simply skipped
                 if w[n]==0.: continue
-                u = op.m(v[:,n],k=k) # the operator, at this kpoint
+                u = op(v[:,n],k=k) # the operator, at this kpoint
                 out += w[n]*(l[:,n]*u).real
     return out
 
