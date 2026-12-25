@@ -502,7 +502,7 @@ h = g.get_hamiltonian() # create the Hamiltonian
 h1 = h.copy() ; h1.add_swave(0.1) # left superconducting lead
 h2 = h.copy() ; h2.add_swave(0.1) # right superconducting lead
 HT = heterostructures.build(h1,h2) # junction between the two superconductors
-HT.set_coupling(0.5) # set the normal transparency of the weak link
+HT.set_coupling(0.5) # hopping of the weak link, 0.5t, a normal transparency of 0.64
 vs = np.linspace(0.02,1.5,40)*0.1 # bias voltages
 Is = HT.get_iv_curve(vs) # MAR/AC-Josephson dc current
 ```
@@ -521,10 +521,10 @@ The figure is the snippet, with its 40 voltages from $0.02\Delta$ to
 $1.5\Delta$, and it runs in about two minutes. Below
 $0.2\Delta$ the current is smaller than $10^{-3}$. Then it grows in steps.
 It rises fast just below each voltage $2\Delta/n$ and becomes flatter just
-above it. Across $2\Delta/3$ it goes from $0.050$ at $0.63\Delta$ to $0.063$
-at $0.67\Delta$, and then only to $0.065$ at $0.70\Delta$. Across
-$2\Delta/2=\Delta$ it goes from $0.127$ at $0.97\Delta$ to $0.142$ at
-$1.01\Delta$, and above $\Delta$ it grows almost linearly, to $0.210$ at
+above it. Across $2\Delta/3$ it goes from $0.053$ at $0.63\Delta$ to $0.066$
+at $0.67\Delta$, and then only to $0.068$ at $0.70\Delta$. Across
+$2\Delta/2=\Delta$ it goes from $0.133$ at $0.97\Delta$ to $0.149$ at
+$1.01\Delta$, and above $\Delta$ it grows almost linearly, to $0.219$ at
 $1.5\Delta$. The step at $2\Delta/4$ is weaker, a kink at $0.48\Delta$. The
 current is in units of $et/h$. At the two lowest voltages the sidebands
 reach `nmax_max` and a warning says that these points are not converged.
@@ -596,8 +596,9 @@ $0.206\Delta$, $0.183\Delta$ and $0.168\Delta$, just above $2\Delta/9$,
 $2\Delta/10$, $2\Delta/11$ and $2\Delta/12$, with a minimum between each two.
 At the right edge it rises again towards $2\Delta/8=0.25\Delta$. So each
 order $n$ gives a peak close to $2\Delta/n$, where a new Andreev process
-starts to carry current. The peaks are broad because the transparency,
-$0.5$, is not small.
+starts to carry current. The peaks are broad because the normal transparency
+is not small: a weak link with a hopping $ct$ between two equal chains has
+$4c^2/(1+c^2)^2$ at half filling, which is $0.64$ for $c=0.5$.
 
 ??? example "Code of this figure (documentation/figures/transport_finitev.py)"
 

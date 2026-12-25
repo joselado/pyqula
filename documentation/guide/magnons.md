@@ -39,7 +39,7 @@ index of the q-point along the path, as in `h.get_bands()`, `ws` the
 frequency of the pole and `gammas` its imaginary part; keep
 `np.abs(gammas) < threshold` to see only the sharp branches. For the
 antiferromagnetic chain you see an acoustic branch that goes to zero at
-$q=0$, the Goldstone mode, and an optical branch above it.
+$q=0$, the Goldstone mode, and a longitudinal branch above it.
 
 ![Magnon bands of the antiferromagnetic chain: sharp poles and damped poles of the RPA kernel against momentum.](img/spin_magnons.png#only-light)
 ![Magnon bands of the antiferromagnetic chain: sharp poles and damped poles of the RPA kernel against momentum.](img/spin_magnons-dark.png#only-dark)
@@ -49,10 +49,17 @@ goes from zero at $q=0$ up to $1.28t$ at $q=\pi$, and back to zero at $2\pi$.
 Above $2.06t$ the gray points are damped poles, the electron-hole continuum.
 On a finite k-mesh the continuum is a set of discrete lines, and the poles
 between them make the regular pattern of gray points; a finer `nk` makes it
-denser, not smoother. The optical branch is the line of sharp points from
-$2.35t$ to $2.74t$, between $q=\pi/2$ and $3\pi/2$, inside the continuum. The
+denser, not smoother. The upper branch is the line of sharp points from
+$2.35t$ to $2.74t$, between $q=\pi/2$ and $3\pi/2$. It is not a magnon. The
+spins do not precess: the length of the moment oscillates, along $S_z$. It
+is a bound state of an electron and a hole with the same spin. At each $q$
+its energy is below the continuum of that $q$, which starts at $2.41t$ at
+$q=\pi/2$ and at $3.14t$ at $q=\pi$, where the branch is at $2.73t$. The
 two branches are converged: with `nk=40` instead of 80 they move by less
-than $10^{-3}t$. The scan takes about half a minute.
+than $10^{-3}t$. By default `method="pair"` and `method="tdhf"` keep only the
+spin-flip pairs of electron and hole. So the longitudinal branch is not in
+their result, only the magnon and the spin-flip electron-hole continuum above
+it. The scan takes about half a minute.
 
 ??? example "Code of this figure (documentation/figures/spin_magnons.py)"
 

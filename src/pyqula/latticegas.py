@@ -14,8 +14,8 @@ class LatticeGas():
     def __init__(self,g,filling=0.5): # geometry
         self.geometry = g # store geometry
         self.nsites = len(g.r) # number of sites
-        self.mu = np.zeros(len(g.r)) # chemical potential
-        self.den = np.zeros(len(g.r)) # chemical potential
+        self.mu = np.zeros(len(g.r)) # energy of a particle on each site, minus the chemical potential
+        self.den = np.zeros(len(g.r)) # occupations
         self.j = np.array([0]) # interactions
         self.pairs = np.array([[0,0]]) # empty list
         self._adjacency = None # lazily-built cache, see _get_adjacency
@@ -201,7 +201,7 @@ def energy_numba_jit(mu,pairs,js,den):
     nump = len(pairs) # number of pairs
     n = len(mu) # number of sites
     etot = 0. # output energy
-    for i in range(n): etot = etot + mu[i]*den[i] # chemical potential
+    for i in range(n): etot = etot + mu[i]*den[i] # onsite energy
     for ip in range(nump):
         ii = pairs[ip][0]
         jj = pairs[ip][1]
@@ -382,7 +382,8 @@ def optimize_grand_canonical(mu,pairs,js,x0,temp=1.0,ntries=1e5,verbose=False,
     """Grand-canonical Metropolis: single-site occupation flips
     (0<->1), accepted/rejected the usual way, so unlike
     optimize_discrete (fixed-filling swaps) the total filling is not
-    conserved but fluctuates under the applied mu -- the standard
+    conserved but fluctuates under the onsite energy mu, minus the chemical
+    potential -- the standard
     lattice-gas MC move set, useful for scanning phase diagrams vs.
     chemical potential, or for equilibrium sampling at fixed temp (see
     get_specific_heat/get_susceptibility, which consume the es/ns

@@ -90,7 +90,8 @@ def position_derivative(m,x):
   derivative in k, so its integral over the zone is the same for an
   insulator. With an operator the integral changes too, unless the operator
   commutes with H and has the same eigenvalues at every k, so an
-  operator-weighted curvature takes the derivative at fixed positions"""
+  operator-weighted curvature takes the derivative at fixed positions, and
+  so does the curvature of one state, see berry_operator"""
   if algebra.issparse(m):
       from scipy.sparse import diags
       X = diags(x)
@@ -386,11 +387,19 @@ def berry_operator(h,delta=None,dk=1e-4,operator=None):
     the Green's function of the intermediate states. Only G at k
     enters, so no Green's function is differenced in k and the error does
     not grow as delta goes to zero. On an eigenstate at its own energy,
-    delta*Re<n|B|n> tends to Omega_n/(2 pi), the curvature of
-    topology.berry_curvature, so its mean over the Brillouin zone on the
-    occupied states is the Chern number of h.get_chern(). The raw
-    real-axis integrand of berry_green_generator has the opposite sign,
-    as dOmega_dE_generator notes.
+    delta*Re<n|B|n> tends to Omega_n/(2 pi), with Omega_n the curvature of
+    the band per unit area of the reduced zone, so its mean over the
+    Brillouin zone on the occupied states is the Chern number of
+    h.get_chern(). The raw real-axis integrand of berry_green_generator has
+    the opposite sign, as dOmega_dE_generator notes.
+
+    The derivatives of H are taken at fixed positions of the sites, see
+    position_derivative, so that the value does not depend on the cell each
+    site is folded into and has the symmetries of the crystal. It is the
+    curvature of h.get_quantum_geometric_tensor(). topology.berry_curvature
+    has the same sign convention, and for an insulator the same integral
+    over the zone, but it puts every orbital at the origin of its cell, so
+    the two differ at each k-point.
 
     G' leaves out the states at the energy e, as the curvature of a
     degenerate level does: it is zero on them, and on a state at the
@@ -411,10 +420,7 @@ def berry_operator(h,delta=None,dk=1e-4,operator=None):
     over 2 pi. An O that commutes with H gives its eigenvalue times the
     curvature. The product O B is another quantity when O does not commute
     with H: <n|O B|n> also has <n|O|p><p|B|n> with the other bands p, and it
-    is not the curvature of a spin or valley current. The derivatives of H
-    are taken at fixed positions of the sites when O is given, see
-    position_derivative, so that the value does not depend on the cell each
-    site is folded into.
+    is not the curvature of a spin or valley current.
 
     B(k,e) has this meaning only at the energy of a state. At a distance of
     about delta from it B(k,e)*delta is of the order of 1/delta, and at a
@@ -426,7 +432,7 @@ def berry_operator(h,delta=None,dk=1e-4,operator=None):
     if delta is None: delta = scaled_energy(h,1e-3)
     h = h.copy()
     hk = h.get_hk_gen() # get generator
-    positions = None if operator is None else orbital_positions(h)
+    positions = orbital_positions(h)
     def currents(k): # H(k) and the two currents
         f = hk if h.is_sparse else lambda q: algebra.todense(hk(q))
         h0,jx,jy = bloch_derivatives(f,k,dk=dk,positions=positions)

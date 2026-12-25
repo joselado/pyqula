@@ -435,7 +435,7 @@ $\sigma_{xy}\neq\nu$.
 For concreteness we take the honeycomb model of Lu and Santos for the two
 valence bands of twisted MoTe$_2$. It has a first-neighbor hopping $1$, a
 complex second-neighbor hopping $0.2\,e^{\pm 2\pi i/3}$ and a third-neighbor
-hopping $-0.1$. The gap between the two bands is $1.81$, at the K points.
+hopping $-0.1$. The gap between the two bands is $1.80$, at the K points.
 The upper band has $C=-1$, and it holds a fraction $\nu$ of holes. So the
 filling of the two bands is $1-\nu/2$, and the flux is attached to all the
 electrons, $2-\nu$ per cell. Note that on the honeycomb lattice

@@ -21,7 +21,9 @@ def J(rc, rm): # coupling of the conduction site at rc to the moment at rm
     if abs(d - 1.0) < 1e-6: return 2.0 # first neighbors
     return 0.0 # no onsite coupling here
 
-h2 = h.get_mean_field_hamiltonian(J=J, filling=0.5, nk=200, mf=(1.0, 0.0))
+# the seed has opposite fields on the two bonds. The same number on both bonds
+# stays in a state with an even V(k), which has a higher energy
+h2 = h.get_mean_field_hamiltonian(J=J, filling=0.5, nk=200, mf=([1j,-1j],[0.0]))
 
 print("Kondo bonds (conduction site, moment, cell of the site, coupling)")
 for b, V in zip(h2.kondo_bonds, h2.hybridization):

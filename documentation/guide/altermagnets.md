@@ -137,9 +137,11 @@ $$
 $$
 
 where $\epsilon_s(\mathbf k)$ is the band of spin $s$, $f_s^{(0)}$ its Fermi
-occupation, and $b$ the direction of the current. For a field
-$E(t)=\mathrm{Re}\,E e^{-i\omega t}$ this is the current at the harmonic
-$l\omega$, and each step of the expansion in the field gives one factor
+occupation, and $b$ the direction of the current. The formula for $j_b$ is
+the current in a static field. For a real field
+$E(t)=\mathrm{Re}\,E e^{-i\omega t}$ the current at the harmonic $l\omega$ is
+$2^{1-l}\,\mathrm{Re}[j_b e^{-il\omega t}]$, so $\frac12$ at second order and
+$\frac14$ at third. Each step of the expansion in the field gives one factor
 $1/(1/\tau - ip\omega)$. In the static limit $\omega=0$ the prefactor is
 $\tau^l$. The spin and charge
 conductivities are

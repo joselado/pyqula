@@ -64,8 +64,10 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     delta is the broadening of mode="Green", which operator= switches to,
     1e-3 times the largest hopping of H by default. window and
     max_waves need mode="Wilson" without an operator. With an operator
-    the derivatives in k are taken at fixed positions of the sites, see
-    get_berry_curvature_master"""
+    the derivatives in k are taken at fixed positions of the sites, and
+    without one every orbital is at the origin of its cell, so the
+    curvature at each k-point depends on the cell each site is folded into,
+    see get_berry_curvature_master"""
     silent = not verbose # print the progress if verbose
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
@@ -353,6 +355,13 @@ def berry_curvature(h,k,dk=0.01,window=None,max_waves=None):
   coordinates, so the returned curvature is per unit area of the reduced
   k-plane; for a right-handed lattice basis (the usual case) that carries
   the same sign as the Cartesian one.
+
+  GAUGE. The occupied states are the ones of h.get_hk_gen(), with every
+  orbital at the origin of its cell. So the curvature at one k-point
+  depends on the cell each site is folded into, and only its integral over
+  the zone does not, for an insulator. The curvature with the orbitals at
+  their positions is the one of h.get_quantum_geometric_tensor() and, over
+  2 pi, of the operator "berry" (topologytk.green.berry_operator).
 
   A code that adopts the opposite convention, A = -i<u|grad_k u>, reports
   the opposite curvature and Chern signs; check the convention before
@@ -645,8 +654,10 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     the sites (topologytk.green.position_derivative), so the map does not
     depend on the cell each site is folded into. Without one they are in the
     gauge of h.get_hk_gen(), with every orbital at the origin of its cell,
-    so the two differ at each k-point also for the identity operator, and
-    only their integrals are the same, for an insulator.
+    so the map depends on that cell. The two differ at each k-point also
+    for the identity operator, and only their integrals are the same, for
+    an insulator. The operator "berry" of h.get_bands() is the curvature at
+    fixed positions of the sites.
 
     delta is the broadening of mode="Green", 1e-3 times the largest
     hopping of H by default. window and max_waves need mode="Wilson" without
@@ -1142,7 +1153,9 @@ def _operator_berry_eigenbasis(hin,k,operator):
     eigenvectors as rows, and the operator, for operator_berry and
     operator_berry_bands. With an operator the derivatives are taken at
     fixed positions of the sites (topologytk.green.position_derivative), so
-    that the result does not depend on the cell each site is folded into"""
+    that the result does not depend on the cell each site is folded into.
+    Without one every orbital is at the origin of its cell, as in
+    berry_curvature"""
     k = np.array(list(k) + [0.]*(3-len(k))) # multicell.derivative needs 3 components
     h = multicell.turn_multicell(hin) # turn to multicell form
     dhdx = multicell.derivative(h,k,order=[1,0]) # derivative

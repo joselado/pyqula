@@ -419,7 +419,8 @@ Sets `lg.den` to the best configuration, and returns its energy
 ### lg.optimize_grand_canonical()
 Metropolis sampling in the grand-canonical ensemble. Single sites are
 switched between occupied and empty, so the filling is not fixed and is set
-by the chemical potential `lg.mu`. Use it to scan a phase diagram as a
+by `lg.mu`, the onsite energy $\mu_i$, which is minus the chemical potential.
+So set `lg.mu[:] = -mu` for a chemical potential `mu`. Use it to scan a phase diagram as a
 function of the chemical potential, or to sample at a fixed temperature for
 `latticegas.get_specific_heat()` and `get_susceptibility()`.
 

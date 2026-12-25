@@ -11,26 +11,24 @@ import numpy as np
 g = geometry.triangular_lattice() # generate the geometry
 g = supercell.turn_orthorhombic(g) # make a orthorombic cell
 g = g.get_supercell(6)
-g.dimensionality = 0
 
 lg = latticegas.LatticeGas(g,filling=0.0)
 lg.den[:] = 0. # start from an empty lattice
 lg.add_interaction(Jij=[1.,0.,0.]) # first-neighbor repulsion only
 
-# scan the chemical potential in the grand-canonical ensemble and
-# track how the filling responds -- unlike optimize_energy (fixed
-# filling, swap moves), optimize_grand_canonical lets the filling
-# itself fluctuate under mu
-mus = np.linspace(-3.,1.,15)
+# scan the chemical potential mu. In the grand-canonical ensemble the number
+# of particles is not fixed, so the filling grows with mu. The repulsion stops
+# it at 1/3 for 0<mu<6, where no particle has an occupied first neighbor
+mus = np.linspace(-3.,3.,15)
 fillings = []
 for mu in mus:
-    lg.mu[:] = mu
+    lg.mu[:] = -mu # onsite energy of a particle, minus the chemical potential
     lg.optimize_grand_canonical(temp=0.5,ntries=2e4)
     fillings.append(lg.den.mean())
 
-# structure factor of the last (highest-mu) configuration: a peak away
-# from q=0 signals the repulsion has driven the density into an
-# ordered (e.g. striped or honeycomb-vacancy) pattern
+# structure factor of the last configuration, the one of the largest mu. It has
+# a peak at a finite q, the K point, so the particles are ordered: they
+# occupy one of the three sublattices of the triangular lattice
 qpath,sq = lg.get_structure_factor(nq=40)
 
 import matplotlib.pyplot as plt

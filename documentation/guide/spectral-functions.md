@@ -86,9 +86,11 @@ The Fermi surface is the set of momenta where a band crosses the Fermi
 energy. It is what a metal looks like in reciprocal space, and it controls
 the low-temperature transport and the nesting instabilities. For a 2D
 Hamiltonian, `h.get_fermi_surface()` computes the spectral weight
-$A(\mathbf k,\omega=E)$ on a $(k_x,k_y)$ mesh, at one energy $E$ (by default
+$\pi A(\mathbf k,\omega=E)$ on a $(k_x,k_y)$ mesh, at one energy $E$ (by default
 the Fermi energy, `e=0.0`). It is a constant-energy cut of the spectral
-function, as measured by ARPES:
+function, as measured by ARPES. Note the factor $\pi$: each state at the
+energy $E$ gives $1/\delta$, so divide by $\pi$ to compare with
+`h.get_kdos_bands()` or with the density of states:
 
 ```python
 from pyqula import geometry

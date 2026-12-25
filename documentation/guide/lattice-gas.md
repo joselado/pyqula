@@ -13,8 +13,8 @@ E = \sum_{i\neq j} J_{ij}\, n_i n_j + \sum_i \mu_i n_i ,
 $$
 
 where $J_{ij}$ is the interaction between two occupied sites and $\mu_i$ is
-a chemical potential on each site, the energy of a particle there, so a larger
-$\mu_i$ empties the site. A positive $J_{ij}$ is a repulsion. The
+the onsite energy, the energy of a particle on site $i$. It is minus the chemical
+potential, so a larger $\mu_i$ empties the site. A positive $J_{ij}$ is a repulsion. The
 sum runs over $i$ and $j$ separately, so each bond is counted twice. As for
 the [classical spin models](classical-spins.md), the lattice and the
 neighbor shells come from a `Geometry`, and nothing else from the quantum
@@ -91,7 +91,7 @@ arrangement of vacancies. This is the quantity that diffraction measures.
 - `ntries`: number of attempted moves.
 - `anneal()`: runs `optimize_energy()` with a decreasing temperature and keeps the best configuration, so the system does not stay in a local minimum.
 - `optimize_energy_multistart()`: keeps the best of several independent runs.
-- `optimize_grand_canonical()`: flips single occupations at chemical potential `lg.mu`, so the filling changes; use it to scan the filling as a function of the chemical potential.
+- `optimize_grand_canonical()`: flips single occupations, so the filling changes. Set `lg.mu[:] = -mu` for a chemical potential `mu`, and use it to scan the filling as a function of the chemical potential.
 - `get_specific_heat()`, `get_susceptibility()`: thermodynamic quantities from the fluctuations along a run at fixed temperature.
 - `get_local_energy()`, `get_local_mu()`: the energy of each site, and the cost $\mu_i+J_{ii}+2\sum_{k\neq i}J_{ik}n_k$ of occupying it, in the current configuration.
 - `add_tensor()`: couplings that are not given by neighbor shells.

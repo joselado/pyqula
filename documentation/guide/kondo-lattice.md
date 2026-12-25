@@ -797,7 +797,7 @@ def J1(rc, rm): # Kondo coupling to the two first neighbors only
     if abs(np.linalg.norm(rc - rm) - 1.0) < 1e-6: return 2.0
     return 0.0
 
-h2 = h.get_mean_field_hamiltonian(J=J1, filling=0.5, nk=200, mf=(1.0, 0.0))
+h2 = h.get_mean_field_hamiltonian(J=J1, filling=0.5, nk=200, mf=([1j,-1j],[0.0]))
 h2.kondo_bonds   # [(0, 0, (-1,0,0), 2.0), (0, 0, (1,0,0), 2.0)]
 h2.hybridization # one field per bond, in the same order
 ```
@@ -809,6 +809,13 @@ Here the loop gives $V_{-1}=0.498i$ and $V_{+1}=-0.498i$, so
 $V(k)=0.995\sin k$. The relative sign of the two fields does not depend on
 the phase of the f fermions, so this is a physical result: the
 hybridization is odd in $k$.
+
+The seed matters here. With the same number on the two bonds, for example
+`mf=(1.0,0.0)`, the loop stays in a state with $V_{-1}=V_{+1}$, so $V(k)$ is
+even in $k$. This state also solves the self-consistency equation, but its
+energy is $0.19$ higher per cell, and $V(k)$ vanishes at $k=\pm\pi/2$, where
+the band crosses the f-level. To know which solution is the ground state, start from several
+seeds and compare the energies that `return_total_energy=True` gives.
 
 ![Bands of the half-filled Kondo chain with an onsite coupling and with a coupling to the two neighbors, colored by the weight of each state on the conduction and on the f-sites.](img/pseudofermions_kondobonds.png#only-light)
 ![Bands of the half-filled Kondo chain with an onsite coupling and with a coupling to the two neighbors, colored by the weight of each state on the conduction and on the f-sites.](img/pseudofermions_kondobonds-dark.png#only-dark)
@@ -1288,8 +1295,7 @@ since here the hybridization comes from the rotor, plus:
 - `component`: `"+-"` or `"zz"`.
 - `orbitals`: `"f"`, `"c"` or `"both"`.
 - `site`: one moment or a list of them, all by default.
-- `T`: the temperature of the occupations, the one of the loop by default
-  (in the Kondo lattice it is `delta` by default).
+- `T`: the temperature of the occupations, the one of the loop by default.
 - `gamma_c`, `gamma_f`: the widths of the conduction and of the f
   orbitals, as in `h2.get_composite_spectral_function()`. The spinon takes
   $Z\gamma_f$. The free moment becomes a peak of width about $Z\gamma_f$ at

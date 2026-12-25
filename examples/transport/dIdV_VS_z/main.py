@@ -13,8 +13,8 @@ h.shift_fermi(1.0) # shift the chemical potential
 h1 = h.copy() # copy
 h2 = h.copy() # copy
 h1.add_swave(.0) # add electron hole symmetry
-h2.add_swave(.1) # pairing gap of 0.01
-#h2.add_pairing(mode="triplet",delta=0.05) # pairing gap of 0.01
+h2.add_swave(.1) # pairing
+#h2.add_pairing(mode="triplet",delta=0.05) # pairing
 ht = heterostructures.build(h2,h1) # create the junction
 ht.delta = 1e-12 # analytic continuation of the Green's functions
 

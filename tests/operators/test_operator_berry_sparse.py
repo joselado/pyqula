@@ -8,6 +8,19 @@ import numpy as np
 from pyqula import geometry
 
 
+def _derivative(h, k, q):
+    """dH along q at k, at fixed positions of the sites, for a spinful h"""
+    hk = h.get_hk_gen()
+    a = np.array([h.geometry.a1, h.geometry.a2])[:, :2]
+    x = np.array(h.geometry.r)[:, :2]@np.linalg.inv(a) # reduced positions
+    x = np.repeat(x, 2, axis=0)
+
+    def m(p):  # H(k+p), its phases relative to k from the positions
+        u = np.exp(2j*np.pi*x@p[:2])
+        return np.conj(u)[:, None]*np.array(hk(k + p))*u
+    return (m(q) - m(-q))/(2.*np.linalg.norm(q))
+
+
 def test_sparse_and_dense_spin_berry_agree():
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_kane_mele(0.1)
@@ -29,8 +42,8 @@ def test_berry_spectral_function_against_the_kubo_formula():
     spectral function is the sum over the bands of this number over 2 pi
     times the Lorentzian of the band, at the band energies and away from
     them. The Rashba coupling and the tilted exchange keep the four levels
-    apart, and sz does not commute with H. With an operator the derivatives
-    of H are the ones at fixed positions of the sites."""
+    apart, and sz does not commute with H. The derivatives of H are the ones
+    at fixed positions of the sites."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_kane_mele(0.05)
     h.add_rashba(0.1)
@@ -39,22 +52,13 @@ def test_berry_spectral_function_against_the_kubo_formula():
     k, d = np.array([0.13, 0.21, 0.]), 1e-4
     hk = lambda k: np.array(h.get_hk_gen()(k))
     ex, ey = np.array([d, 0., 0.]), np.array([0., d, 0.])
-    x = np.repeat(np.linalg.solve(np.array([h.geometry.a1, h.geometry.a2])
-        [:, :2].T, np.array(h.geometry.r)[:, :2].T).T, 2, axis=0)
-
-    def derivative(q, fixed):
-        """dH along q, with fixed at fixed positions of the sites"""
-        def m(p):  # H(k+p), its phases relative to k from the positions
-            u = np.exp(2j*np.pi*x@p[:2]*fixed)
-            return np.conj(u)[:, None]*hk(k + p)*u
-        return (m(q) - m(-q))/(2.*d)
     iden, sz = np.eye(4), np.diag([1., -1., 1., -1.])
     V = np.array(h.get_operator("valley")(np.eye(4), k=k))
     e, w = np.linalg.eigh(hk(k))
     es, delta = np.append(e, [-1.7, -0.3, 0.9]), 0.05
 
-    def exact(O, fixed):
-        j, dy = derivative(ex, fixed), derivative(ey, fixed)
+    def exact(O):
+        j, dy = _derivative(h, k, ex), _derivative(h, k, ey)
         j, dy = [w.conj().T@m@w for m in ((O@j + j@O)/2., dy)]
         de = e[:, None] - e[None, :] + np.eye(4)
         b = -2.*np.sum(np.imag(j*dy.T)/de**2*(1. - np.eye(4)), axis=1)
@@ -64,7 +68,7 @@ def test_berry_spectral_function_against_the_kubo_formula():
     hs.turn_sparse()
     for (name, O) in [("berry", iden), ("szberry", sz),
                       ("szvalleyberry", V@sz)]:
-        ref = exact(O, name != "berry")
+        ref = exact(O)
         assert np.max(np.abs(ref)) > 0.1 # a real signal
         for (hi, mode) in [(h, "ED"), (h, "green"), (hs, "green")]:
             out = hi.get_kdos_bands(kpath=[k], energies=es, delta=delta,
@@ -77,15 +81,16 @@ def test_the_curvature_of_a_level_leaves_out_its_own_states():
     every level is a Kramers doublet whose two velocities do not commute.
     The curvature of the doublet is the matrix
     i sum_m (<a|vx|m><m|vy|b> - <a|vy|m><m|vx|b>)/(E-E_m)^2 over the states m
-    outside the doublet, and its eigenvalues are the values of the two
-    states, with no part that grows with a small broadening"""
+    outside the doublet, with the velocities at fixed positions of the
+    sites, and its eigenvalues are the values of the two states, with no part
+    that grows with a small broadening"""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
     h.add_kane_mele(0.1)
     h.add_rashba(0.1)
     k, d = np.array([0.5, 0., 0.]), 1e-4
     hk = lambda k: np.array(h.get_hk_gen()(k))
     e, w = np.linalg.eigh(hk(k))
-    vx, vy = [w.conj().T@(hk(k + q) - hk(k - q))@w/(2.*d)
+    vx, vy = [w.conj().T@_derivative(h, k, q)@w
               for q in (np.array([d, 0., 0.]), np.array([0., d, 0.]))]
     ref = []
     for (l, m) in [([0, 1], [2, 3]), ([2, 3], [0, 1])]:

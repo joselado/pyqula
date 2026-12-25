@@ -7,7 +7,7 @@ h = g.get_hamiltonian() # create the Hamiltonian
 h1 = h.copy() ; h1.add_swave(0.1) # left superconducting lead
 h2 = h.copy() ; h2.add_swave(0.1) # right superconducting lead
 HT = heterostructures.build(h1,h2) # junction between the two superconductors
-HT.set_coupling(0.5) # set the normal transparency of the weak link
+HT.set_coupling(0.5) # hopping of the weak link, 0.5t, a normal transparency of 0.64
 es = np.linspace(0.15,0.25,40)*0.1 # bias energies
 Gs = HT.didv(energies=es, nmax_max=40) # dI/dV curve
 for (e,G) in zip(es,Gs): print(e,G)

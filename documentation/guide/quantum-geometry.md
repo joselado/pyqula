@@ -307,30 +307,39 @@ The Berry curvature of each state can also be used as an operator (see
 at one energy, and it depends on $\mathbf k$. It acts on an eigenstate as
 
 $$
-O\, |\Psi_n(\mathbf k)\rangle = \Omega(\mathbf k,\epsilon_n(\mathbf k))\, |\Psi_n(\mathbf k) \rangle ,
+O\, |\Psi_n(\mathbf k)\rangle = \frac{\Omega(\mathbf k,\epsilon_n(\mathbf k))}{2\pi}\, |\Psi_n(\mathbf k) \rangle ,
 $$
 
 where $\Omega(\mathbf k,\omega)$ is the Berry curvature at momentum
 $\mathbf k$, computed from the Green's function at the energy
 $\omega=\epsilon_n(\mathbf k)$ of the state, with a broadening `delta`. The
+curvature is per unit area of the reduced zone, whose area is one. The
 default `delta` is $10^{-3}$ of the largest hopping, and it has to be much
 smaller than the distance to the other bands. The operator is obtained with
 `h.get_operator("berry")`, and it is
 defined only for two-dimensional Hamiltonians. With
 `h.get_bands(operator="berry")` you see which states of a Chern insulator
 carry the Berry curvature, usually the states close to the gap edge. The
-integral of the Berry curvature of the occupied states over the Brillouin
-zone is the Chern number (see
+values are $\Omega/2\pi$, so their integral over the Brillouin zone, summed
+over the occupied states, is the Chern number (see
 [Topological invariants](topological-invariants.md)).
+
+The Bloch phases are taken from the positions of the sites. So the curvature
+of a state has the symmetry of the crystal, and it does not depend on which
+cell each site is assigned to. The map of `h.get_berry_curvature()` gives
+$\Omega$ of the occupied states, without the factor $1/2\pi$, and there every
+orbital is at the origin of its cell. So the map divided by $2\pi$ still
+differs from the operator at each k-point. In an insulator the integrals of
+the two over the Brillouin zone are the same, the Chern number.
 
 ![Bands of the Haldane model on the honeycomb lattice, colored by the Berry curvature of each state.](img/operators_berry.png#only-light)
 ![Bands of the Haldane model on the honeycomb lattice, colored by the Berry curvature of each state.](img/operators_berry-dark.png#only-dark)
 
 Here we take the spinless honeycomb lattice with a Haldane coupling $0.1$,
 `h.add_haldane(0.1)`, a Chern insulator with Chern number $1$, and color its
-bands with `operator="berry"`. The Berry curvature is large only close to
-the gap edges at $K$ and $K'$, at energies $\pm0.45$, where it reaches
-$\pm13.7$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
+bands with `operator="berry"`. The color is $\Omega/2\pi$. It is large only
+close to the gap edges at $K$ and $K'$, at energies $\pm0.45$, where it reaches
+$\pm13.4$, and it is zero at $\Gamma$. It has the same sign at $K$ and at
 $K'$, which is why the Chern number is not zero, and the opposite sign in
 the two bands. The lower band, the occupied one, has the positive sign,
 the sign of the Chern number $+1$ that `h.get_chern()` gives.
@@ -345,18 +354,20 @@ The operator is linear once the energy is fixed. It is the matrix
 $B(\mathbf k,\omega)$ built from the Green's function at the energy $\omega$,
 and it is the Berry curvature only when $\omega$ is the energy of a state. So
 in the momentum-resolved spectral function
-`h.get_kdos_bands(operator="berry")` every state enters with the Berry
-curvature at its own energy, and `mode="green"` gives the same result as
+`h.get_kdos_bands(operator="berry")` every state enters with the value of
+$\Omega/2\pi$ at its own energy, and `mode="green"` gives the same result as
 `mode="ED"`.
 
 Inside a degenerate level the operator is diagonalized as in
 [Operators on degenerate states](operators.md#operators-on-degenerate-states),
 since it is linear at the energy of the level. On the Kane-Mele model every
-band is a Kramers doublet, and its two states get $+\Omega$ and $-\Omega$,
-the Berry curvature of each spin.
+band is a Kramers doublet, and its two states get $+\Omega/2\pi$ and
+$-\Omega/2\pi$, where $+\Omega$ and $-\Omega$ are the Berry curvatures of the
+two spins.
 
-The operator `"szberry"` gives the spin Berry curvature of each state. Here the
+The operator `"szberry"` gives the spin Berry curvature of each state, also
+divided by $2\pi$. Here the
 derivative $\partial_{k_1} H$ is replaced by the spin current
 $(s_z\,\partial_{k_1} H + \partial_{k_1} H\,s_z)/2$. When $s_z$ is conserved, this
-is the Berry curvature multiplied by the value of $s_z$, $+1$ or $-1$. With Rashba
+is the value of `"berry"` multiplied by the one of $s_z$, $+1$ or $-1$. With Rashba
 coupling the spin is not conserved, and the spin current is what defines it.

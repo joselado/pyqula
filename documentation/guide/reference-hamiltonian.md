@@ -1534,8 +1534,10 @@ k-mesh, in the spin-orbital basis, with shape `(nq,norb,norb)`. Takes `nk`,
 `exclude` and `chi_prec` as `h.get_screened_interaction()`.
 
 ## h.get_fermi_surface()
-Compute the spectral weight $A(\mathbf k,\omega)$ on a 2D k-mesh at one
-energy. At $\omega=0$ it is the Fermi surface, as seen by ARPES. See
+Compute the spectral weight $\pi A(\mathbf k,\omega)$ on a 2D k-mesh at one
+energy, with $A$ the spectral function of `h.get_kdos_bands()`. A state at the
+energy $\omega$ gives $1/\delta$. At $\omega=0$ it is the Fermi surface, as
+seen by ARPES. See
 [Spectral functions](spectral-functions.md).
 
 Optional arguments:
@@ -1554,7 +1556,8 @@ Returns kx, ky and the spectral weight
 
 ## h.get_multi_fermi_surface()
 Compute the Fermi surface at many energies, and write one file per energy in
-the folder `MULTIFERMISURFACE/`. The density of states is `h.get_dos()`.
+the folder `MULTIFERMISURFACE/`. The weight is $\pi A(\mathbf k,\omega)$, as in
+`h.get_fermi_surface()`. The density of states is `h.get_dos()`.
 
 Optional arguments:
 
@@ -2250,8 +2253,10 @@ Optional arguments
 - tau = 1.0: relaxation time $\tau$; at $\omega=0$ the $l$-th order scales
   as $\tau^l$
 - omega = 0.0: frequency of the field, which enters as
-  $\prod_{p=1}^{l}1/(1/\tau - ip\omega)$; the result is the current at
-  the harmonic $l\omega$
+  $\prod_{p=1}^{l}1/(1/\tau - ip\omega)$; for a real field
+  $\mathrm{Re}\,E e^{-i\omega t}$ the current at the harmonic $l\omega$ is
+  $2^{1-l}\,\mathrm{Re}[\sigma E^l e^{-il\omega t}]$, and for a static field
+  it is $\sigma E^l$
 - degeneracy_tol = 1e-8: relative band spacing below which bands are taken
   as degenerate
 

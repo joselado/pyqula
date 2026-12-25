@@ -625,7 +625,7 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
     with sigma_spin = (sigma_up - sigma_dn)/2 and sigma_charge = sigma_up +
     sigma_dn (Ezawa, Phys. Rev. B 111, 125420 (2025), arXiv:2411.16036).
     omega is the frequency of the field E(t) = Re[E exp(-i omega t)], in
-    the convention of optical_conductivity, and sigma is the current at
+    the convention of optical_conductivity, and sigma gives the current at
     the harmonic l omega: the p-th step of the recursion acts on the part
     of the distribution that oscillates at p omega. At omega = 0 the
     prefactor is tau^l, the static result of Ezawa, and at l = 1 it is the
@@ -698,8 +698,9 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
       tau^l
     omega : float
       frequency of the applied field, entering as
-      prod_{p=1..l} 1/(1/tau - i p omega); the result is the current at
-      the harmonic l omega
+      prod_{p=1..l} 1/(1/tau - i p omega); the current at the harmonic
+      l omega is 2^(1-l) Re[sigma E^l exp(-i l omega t)], and sigma E^l
+      for a static field
     degeneracy_tol : float
       multiorbital cells only. The band derivatives are obtained exactly,
       by Rayleigh-Schroedinger perturbation theory in a truncated Taylor

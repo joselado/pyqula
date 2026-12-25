@@ -40,7 +40,7 @@ import matplotlib.pyplot as plt
 fig = plt.figure(figsize=(6,4))
 vmax = np.percentile(chimap,98)
 chimap[chimap>vmax] = vmax
-plt.contourf(range(len(qs)),
+plt.contourf(qs[:,0,0], # q in units of pi over the distance between sites
              es,np.sqrt(np.abs(chimap)),levels=100,cmap="Blues_r")
 plt.colorbar(label="Im($\\chi_{+-}^{RPA}$)",ticks=[])
 plt.xlabel("q-vector [$\\pi$]") ; plt.ylabel("$\\omega$")

@@ -15,6 +15,6 @@ energies = np.linspace(-4.,4.0,60)
 import matplotlib.pyplot as plt
 
 plt.plot(e1,d1,label="ED")
-plt.plot(e2,np.array(d2)/np.pi,label="Green")
+plt.plot(e2,d2,label="Green")
 plt.legend()
 plt.show()

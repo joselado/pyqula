@@ -11,7 +11,7 @@ sparse, supercells, small units of energy, several orbitals per site, non-Hermit
 guide and the examples: 46 findings. No finding of the three rounds was refuted. The runs were small, on one
 workstation, so nothing is said here about speed.
 
-106 of the 158 findings are closed, and 52 are open. An open finding is marked below, and the ones that matter most are in "What stays open".
+122 of the 158 findings are closed, and 36 are open. An open finding is marked below, and the ones that matter most are in "What stays open".
 
 ## What users will see
 
@@ -63,6 +63,16 @@ Spectral functions and transport:
 - The decimation of the leads works in units of the hopping, with 32 digits near an onsite level (`greentk/doubledouble.py`).
 - `ic` counts from the last central cell when it is negative.
 
+From round 3:
+
+- The operator `berry` takes the Bloch phases at the positions of the sites, as `szberry` and `valleyberry` do. The curvature of a state does
+  not depend on the cell in which a site is written, and it has the symmetry of the crystal. The map of `h.get_berry_curvature()` keeps
+  its convention, so the two differ at each momentum and agree in the integral over the zone, up to the factor 2 pi.
+- Texts and figures: the Fermi surface is pi times the spectral function, the operator `berry` is the curvature over 2 pi, the
+  currents of the superconducting junction are 5 percent above the printed ones and its transparency is 0.64, and the Kondo chain
+  with a coupling to two neighbors needs a seed that is odd, `mf=([1j,-1j],[0.0])`, to reach the state of the text.
+- Examples with a wrong axis, label or unit (`scripts-1` to `scripts-6`). `examples/2d/custom_embedding` had the wrong sign of the selfenergy.
+
 Calls that raise now, with what the message asks for:
 
 - An exciton or a magnon calculation on a loop at a temperature that is not small against the gap, and at a momentum where
@@ -95,18 +105,30 @@ Calls that raise now, with what the message asks for:
 
 ## What stays open
 
-The findings that are marked open below. These matter most, since they are met with the default options:
+The findings that are marked open below. A repair of most of them was written, but its second reading was not
+finished, so it is not in the code. The second readings of this sweep often found an error, so these repairs should
+not be taken without it. These matter most, since they are met with the default options:
 
 - `h.get_ldos()` of a periodic system with the default options (`nk=10`, `delta=0.001`) is not the local density of states: the mesh does
-  not resolve the broadening. Give a `delta` of about 5/nk, or use `mode="green"` in 1D and 2D. The measured options
-  for the default are the decimation in 1D and 2D and the tetrahedra in 3D (`dims-1`).
+  not resolve the broadening. Give a `delta` of about 5/nk, or use `mode="green"` in 1D and 2D. The options measured
+  for the default are the decimation in 1D and 2D and the tetrahedra in 3D (`dims-1`, no repair written).
 - `h.get_drude_weight()` with its default `nk=20` and `T=0.05` is wrong by up to a factor of 11 in a chain. Give `nk=100` or more. The sum rule
-  minus the interband weight converges much faster and could be the default route (`dims-2`).
+  minus the interband weight converges much faster and could be the default route (`dims-2`, no repair written).
+- `h.get_ldos()` returns positions that are shifted from the sites when these do not average to the origin, as in the Lieb lattice
+  or with a vacancy. The values are right (`rotated-1`).
+- `h.add_pairing()` with the mode `swave` also pairs different orbitals of one atom, so the gap of a doped TMDC is half of `delta`.
+  `h.add_swave()` is right (`multiorbital-1`).
+- `h.set_filling()` of a superconductor sets the level of the normal state, so the filling of the paired state is another one
+  (`nambu-2`). The second reading found that the repair spoils paired states without a gap.
+- `h.get_vev("spair")` is only the real part of the pairing amplitude, so it depends on the global phase (`nambu-1`).
+- The magnon momentum has the opposite sign in `method="rpa"` and `"pair"` than in `"tdhf"`. It is seen only when E(q) and E(-q)
+  differ (`guide2-1`).
+- The mean-field tolerance and the amplitude of the guess are absolute energies, so a model with hoppings of 1e-3 stops
+  too early (`units-1`, `units-2`). Work in units of the hopping.
 - The density matrix of an embedding whose bound state lies closer to the Fermi level than the broadening of 0.01, the
   energy of an in-gap state close to zero, and `scf.total_energy` of an embedded mean field, which holds the double counting only
-  and orders the solutions the wrong way (`embed-1` to `embed-6`). A repair was written and its second
-  reading found inputs where it does not end, so it is not in the code.
-- The findings of round 3.
+  and orders the solutions the wrong way (`embed-1` to `embed-6`). The second reading of the repair found inputs where it does
+  not end.
 
 Smaller points that the repairs left:
 
@@ -132,12 +154,14 @@ Smaller points that the repairs left:
 
 ## Tests
 
-The whole suite passed on the merged code: 2083 tests, one skipped, and one failure that was repaired and run again. It was the amplitude of
-a magnon at zero energy in the Bethe-Salpeter solver. The Cholesky factorization of a matrix with a zero mode passes or fails by the
-rounding, and when it passes the amplitude can be wrong (7 of 300 random matrices, up to 9 times). A pivot close to
-zero now goes to the route for a zero mode. The energies were right in both cases.
+The whole suite ran on the merged code of rounds 1 and 2: 2083 tests passed, one was skipped, and one failed and was repaired. It
+was the amplitude of a magnon at zero energy in the Bethe-Salpeter solver. The Cholesky factorization of a matrix with a zero mode
+passes or fails by the rounding, and when it passes the amplitude can be wrong (7 of 300 random matrices, up to 9 times). A pivot
+close to zero now goes to the route for a zero mode. The energies were right in both cases.
 
-The sweep adds 126 tests, each on one wrong number or on one refusal that prevents one. The suite has 2084 tests.
+After the part of round 3 that is in the code, the folders that it touches ran again (operators, topology, conductivity, vev, kdos,
+guards, examples and documentation), and they pass. The suite has 2086 tests, 128 more than before the sweep, each on one wrong
+number or on one refusal that prevents one.
 
 ## Wrong numbers with the default options
 
@@ -791,49 +815,36 @@ one copy.
 
 `topologytk/green.py:400`, round 3.
 
-Open.
+Before and after: operator berry takes the positions of the sites. Doublet at M (Kane-Mele 0.1, Rashba 0.1):
+operator +-1.33486; the reference of the test was +-0.98605 (velocities of h.get_hk_gen(), cell gauge) and is
+now +-1.33486. Guide: map mean 6.2920 = 2 pi x 1.0014, operator mean 1.0000 on 24x24, figure maximum 13.43.
 
-Now: Haldane model t2=0.1 with a sublattice imbalance 0.1, k=(0.21,0.08), lower band. operator='berry' gives
--0.0967. The same crystal with site B written one lattice vector away gives -0.3700, with the same energies.
-The three k-points related by C3 give -0.097, 0.177 and 0.018. With spin, for states with sz=-1,+1,-1,+1, sz
-times 'berry' is [0.097,-0.097,-0.097,0.097] and 'szberry' is [-0.033,0.033,0.033,-0.033], the opposite sign,
-although sz is conserved. On the model of the guide figure (spinless, t2=0.1, default path) the lower band
-goes down to -0.236.
+Repair (done): The reference of the doublet test moves to fixed positions, since it encodes the defect. The
+guide writes Omega/2pi wherever the value of the operator is meant, and says that the map gives Omega without
+1/2pi. GAUGE paragraph of topology.berry_curvature wrapped.
 
-Right: 0.0326 for both ways of writing the cell and at the three C3 points. It comes from finite differences
-of the projector in numpy with the orbitals at their positions (0.03257), and the same from
-h.get_quantum_geometric_tensor() and from 'szberry'. On the guide figure the curvature of the lower band is
-never negative (minimum 0), and it is +0.176 where the operator gives -0.236. The guide says that the lower
-band has the positive sign. The value does not come from delta: with delta=0.001 it is still -0.0967. The mean
-over the zone is the Chern number in both cases.
+Test: tests/operators/test_operator_berry_sparse.py (reference velocities at fixed positions, one helper for
+both Kubo tests), tests/topology/test_berry_operator_chern.py (C3 and cell of site B)
 
 ### guide1-3. Documentation: h.get_fermi_surface() returns pi times the spectral function A(k,w=E) that the guide says it computes
 
 `documentation/guide/spectral-functions.md:88`, round 3.
 
-Open.
+Before and after: text said A, now pi A (16.381 against 5.2141 of A)
 
-Now: Triangular lattice, e=0, delta=0.1: get_fermi_surface gives 16.381 at a point of the contour and 0.16104
-at a point off it. The page defines A with the prefactor -1/pi and says that get_fermi_surface computes
-A(k,w=E), 'a constant-energy cut of the spectral function'. reference-hamiltonian.md says the same.
+Repair (done): code keeps its normalization; colorbar label of the figure moved and figure rendered
 
-Right: 5.2141 and 0.051261, from A = -Im sum_n 1/(E+i delta-E_n)/pi by hand, and the same from
-h.get_kdos_bands() at the same k and energy. The ratio is pi to 15 digits. The mean of the map over the zone
-is 0.671 against 0.217 of h.get_dos(), 3.10 times, pi within the error of the mesh of the map.
+Test: none, text only
 
 ### guide1-4. Documentation: the operator 'berry' is the Berry curvature divided by 2 pi, while the guide says that it is the curvature Omega
 
 `documentation/guide/quantum-geometry.md:310`, round 3.
 
-Open.
+Before and after: text said Omega (83.13), now Omega/2pi (13.27)
 
-Now: Spinless Haldane model t2=0.1 at K: h.get_bands(operator='berry') gives 13.27. The page writes O|Psi_n> =
-Omega(k,e_n)|Psi_n>, with Omega 'the Berry curvature at momentum k', and says that the integral of the Berry
-curvature of the occupied states over the zone is the Chern number.
+Repair (done): same factor said for szberry, KDOS and Kramers doublets; figure rendered
 
-Right: The curvature is 83.13, from h.get_berry_curvature_path() at the same k, and 83.13/(2 pi)=13.23 (13.44
-with a small plaquette). In topological-invariants.md C is the integral of Omega divided by 2 pi. The
-docstring of berry_operator says Omega_n/(2 pi).
+Test: none, text only
 
 ### guide2-1. The magnon momentum has the opposite sign in method='rpa' (the default) and 'pair' than in method='tdhf': where E(q)!=E(-q), h.get_magnon_bands() gives the dispersion of -q
 
@@ -860,150 +871,100 @@ interaction has its first line at 1.170 at K and 1.780 at K'.
 
 `documentation/guide/magnons.md:52`, round 3.
 
-Open.
+Before and after: optical branch inside the continuum, now longitudinal bound state below it (2.73t against
+3.14t at q=pi)
 
-Now: 'The optical branch is the line of sharp points from 2.35t to 2.74t, between q=pi/2 and 3pi/2, inside the
-continuum', in the section Magnon bands.
+Repair (done): as proposed
 
-Right: U=3, nk=80: the highest sharp pole is at 2.365, 2.501, 2.614, 2.693, 2.733, 2.733 for q/2pi=0.25, 0.30,
-0.35, 0.40, 0.45, 0.50. The bottom of the continuum, the smallest E(k)+E(k+q) with E=sqrt(4cos(k/2)^2+D^2), is
-at 2.410, 2.601, 2.799, 2.983, 3.098, 3.137, so the branch is always below it. At the pole of q=pi Im chi is
-0.003 for xx and yy and 4.67 for zz, and the spin-flip channels of method='tdhf' have only the acoustic magnon
-at 1.275 below the continuum. It is the amplitude mode of the moment.
+After the review: text says magnon and spin-flip continuum, no longitudinal branch
+
+Test: none, text only
 
 ### guide3-1. The Kondo chain with a coupling to the two neighbors: the guide snippet, its figure script and the example return another state than the text says, an even V(k) that is a saddle 0.19t above the state described
 
 `documentation/guide/kondo-lattice.md:808`, round 3.
 
-Open.
+Before and after: V 0.3891,0.3891 with E=-1.31231 -> +-0.4977i with E=-1.50347, levels +-0.995 at pi/2
 
-Now: The snippet as printed (J=2 on each neighbor, filling=0.5, nk=200, mf=(1.0,0.0)) gives V_-1=V_+1=0.3891,
-so V(k)=0.778 cos k, with grand potential -1.31231 t per cell. The levels closest to the chemical potential
-are at 0.0000 at k=pi/2, so there is no gap where the band crosses the f-level. Same at nk=100, 200, 400 and
-tol=1e-5, 1e-9, also with a seed noise of 1e-3. The cause is the Anderson acceleration of the fields
-(scftk/kondolattice.py, ACCELERATION_DEPTH=5): it converges on the even state before the odd part of the
-rounding grows. With ACCELERATION_DEPTH=0 the same seed goes to the state of the guide.
+Repair (done): seed ([1j,-1j],[0.0]) and a paragraph on the even state
 
-Right: The guide says V_-1=0.498i, V_+1=-0.498i, V(k)=0.995 sin k, a gap of 1.99 at k=pi/2 and the f-level at
-the chemical potential at k=0 and pi. That state exists: seeds (i,-i), (1,0.9i) and (1.1,1) give |V|=0.4977,
-V_+1=-V_-1, levels +-0.995 at pi/2 and grand potential -1.50347 t, 0.191 t lower. Both energies agree with a
-grand potential written by hand with the 2x2 Bloch matrix, and at the even state the one written by hand goes
-down along the odd direction (-1.3123, -1.3207, -1.3375 for an odd part 0, 0.05, 0.1, at fixed lambda). Square
-lattice with the same coupling: uniform seed -1.8359 against -1.8549 t from a random seed.
+Test: none, seed of a text and an example; run whole
 
 ### guide3-3. Text and figure only: the MAR currents printed in the guide are 4 to 5 percent below what the snippet gives, and the junction is called transparency 0.5 while it is 0.64
 
 `documentation/guide/transport.md:524`, round 3.
 
-Open.
+Before and after: 0.050 0.063 0.065 0.127 0.142 0.210 to 0.053 0.066 0.068 0.133 0.149 0.219; transparency 0.5
+to 0.64
 
-Now: Guide: I=0.050 at 0.63 Delta, 0.063 at 0.67, 0.065 at 0.70, 0.127 at 0.97, 0.142 at 1.01, 0.210 at 1.5
-Delta. The snippet gives now 0.0525, 0.0662, 0.0679, 0.1331, 0.1485, 0.2190 at these six voltages of its grid.
-The comment 'set the normal transparency of the weak link' and the sentence 'the transparency, 0.5, is not
-small' read set_coupling(0.5) as a transparency.
+Repair (done): the example has the same wrong label of the hopping, and its current axis said e Delta/h
+instead of e t/h, both corrected; transport_finitev.png not rendered, only a comment of its script moved
 
-Right: The package is right and the text is old. An independent Floquet calculation in numpy (two BCS chains,
-surface Green's functions by decimation, 37 sidebands) gives 0.05251, 0.06621, 0.06793, 0.13313, 0.14851,
-0.21904, and the Landauer value for normal leads. The old numbers fit the current read one cell inside the
-left superconductor, 4.2 percent low, which is recorded in future_development/bug_audit_11.md (0.2101 against
-0.2190 at 1.5 Delta) and repaired in the code; the page and the figure were not moved. The transparency of a
-bond c*t between two equal chains at E=0 is 4c^2/(1+c^2)^2=0.64 for c=0.5, and HT.didv(energy=0.)/2 of the
-normal junction gives 0.6400.
+Test: none, text only; snippet run gives 0.05251 0.06621 0.06793 0.13313 0.14851 0.21903
 
 ### scripts-1. examples/2d/custom_embedding plots a DOS that is not the one of the embedded cell: the selfenergy enters with the wrong sign and is not the selfenergy of the lattice
 
 `examples/2d/custom_embedding/main.py:52`, round 3.
 
-Open.
+Before and after: DOS with the vacancy at eta=0.01, E=0.3,0.9,1.5: 0.1110,0.0123,0.0044 ->
+0.3882,0.8567,0.6188
 
-Now: g = inv(ons - (e - i eta) - t@gf@t.T), so the selfenergy has the sign opposite to the onsite matrix, and
-t@gf@t.T couples only one bond of site A to the bulk Green's function of the crystal without the cell removed.
-With the pristine cell in place of the vacancy (the commented line) the DOS is 0.335, 1.769, 0.617 at E=0.3,
-0.9, 1.5 (eta=0.05), different from the bulk. With the vacancy of the script the remaining site is not coupled
-to anything: DOS 0.5405, 0.0615, 0.0222, which is eta/(E^2+eta^2), one isolated level at E=0.
+Repair (done): selfenergy from bloch_selfenergy, one eta
 
-Right: Pristine cell: 0.409, 1.630, 1.264. Cell with the vacancy: 0.431, 0.843, 0.613. From (E + i eta - ons -
-selfenergy)^-1 with the second output of green.bloch_selfenergy and ons = intra + 1e4 on the vacancy, and from
-a direct solve of a 120x120 supercell with one vacancy (0.431, 0.843, 0.613; pristine 0.409, 1.631, 1.264).
+Test: none, example only; run whole
 
 ### scripts-2. examples/transport/floquet_keldysh_mar: the current is labeled in units of e Delta/h but it is in e t/h, ten times smaller, and the T of the legend is not the transparency
 
 `examples/transport/floquet_keldysh_mar/main.py:26`, round 3.
 
-Open.
+Before and after: at 1.5 Delta 0.788 -> 7.88 e Delta/h (T=1), 0.219 -> 2.19; legend 0.1,0.5,1.0 ->
+0.04,0.64,1.00
 
-Now: plt.plot(vs/delta,Is) with ylabel I_dc [e Delta/h] and delta=0.1. For T=1 the curve is at 0.788 at eV=1.5
-Delta, and with Delta=0.05 the same eV/Delta gives 0.396, so the plotted number scales with Delta. The comment
-says that set_coupling(T) sets the normal transparency, and the legend has T=0.1, 0.5, 1.0.
+Repair (done): current divided by delta, legend with the normal transparency
 
-Right: In e Delta/h the current at eV=1.5 Delta is Is/delta = 7.88 (7.91 with Delta=0.05), 2.19 for T=0.5 and
-0.0048 for T=0.1. The ohmic value 2 eV alone is 3 in these units for T=1. The normal-state transmission of the
-three junctions, didv/2 without pairing, is 0.0392, 0.640 and 1.0, that is 4T^2/(1+T^2)^2, since T multiplies
-the hopping, as transport.md and the notebook quantum_transport/02 say. The notebook quantum_transport/09 and
-the figure of the guide already have the right unit.
+Test: none, example only; run at three voltages, the 40 exceed the cap
 
 ### scripts-3. examples/1d/dos_GF divides the Green's function DOS by pi a second time, so the two curves that it compares differ by a factor pi
 
 `examples/1d/dos_GF/main.py:18`, round 3.
 
-Open.
+Before and after: median ratio Green/ED 0.3183 -> 1.0000
 
-Now: plt.plot(e2,np.array(d2)/np.pi,label='Green'): the plotted Green curve is 0.3183 of the ED one at the
-energies of the script (median of the ratio), and its integral is 0.633 states for the two bands of the chain.
+Repair (done): get_dos already has the 1/pi
 
-Right: h.get_dos(mode='Green') already has the 1/pi (dos._mode_green): without the extra division the ratio to
-ED is 1.0000 and the integral is 1.989 with delta=0.03 in [-4,4], the same as ED, 2 up to the Lorentzian
-tails.
+Test: none, example only; run whole
 
 ### scripts-4. examples/latticegas/grand_canonical calls lg.mu the chemical potential, but it enters the energy as +mu n, so its filling curve goes down with the chemical potential
 
 `examples/latticegas/grand_canonical/main.py:27`, round 3.
 
-Open.
+Before and after: filling 0.40->0.04 falling with mu; now 0 to 0.333 growing, peak 7.58 at 0.677*2pi (K at
+0.667)
 
-Now: The scan sets lg.mu[:] = mu from -3 to 1 and labels it 'Chemical potential': the filling goes from 0.40
-down to 0.04. For free particles at T=1 the code gives filling 0.72 at mu=-1 and 0.28 at mu=+1. The structure
-factor is then taken on 'the last (highest-mu) configuration' to see the order driven by the repulsion, which
-is the emptiest one, with 4 percent of the sites occupied.
+Repair (done): lg.mu[:]=-mu, periodic cell, scan to 3
 
-Right: With a chemical potential the filling grows, 1/(1+exp(-mu/T)) = 0.27 at mu=-1 and 0.73 at mu=+1 for
-free particles. lg.mu is the onsite energy, minus the chemical potential, as the notebook
-classical_spin_models_monte_carlo/03 says (lg.mu = -mu), and there the scan has the right sign.
+Test: none, example only; run whole
 
 ### scripts-5. examples/1d/phase_lutchin: the axis called Zeeman field is displaced by 0.5 from the field of the Hamiltonian, so the topological phase appears at zero field
 
 `examples/1d/phase_lutchin/main.py:19`, round 3.
 
-Open.
+Before and after: axis shifted by 0.5 -> 99.97 percent of the 160x160 points agree with |field|>|pairing|
 
-Now: The script calls h.add_zeeman(x1+0.5) and draws the phase diagram against x1 with the label 'Zeeman
-field'. With pairing 0.5 the diagram has Berry phase pi at field 0.1 and 0.2, and 0 at field -0.8; with
-pairing 1.0 it is pi at field 0.8.
+Repair (done): add_zeeman(x1) and x from -0.5 to 1.5, which avoids |field|=|pairing| on the grid
 
-Right: The chain is topological when |field| > |pairing| at this chemical potential (band bottom): Berry phase
-0 at fields 0.1, 0.2 and -0.2 and pi at -0.8 for pairing 0.5, and 0 at field 0.8 for pairing 1.0. This is what
-topology.berry_phase gives when the field is the one of the axis.
+Test: none, example only; run whole
 
 ### scripts-6. Wrong axis or curve labels in seven example figures: T=Delta/2 is T=0.12 Delta, the names of two Berry curvatures are exchanged, a 1/lambda color is the potential, and a point index is given as q in units of pi
 
 `examples/transport/N_TSC_finite_T/main.py:29;`, round 3.
 
-Open.
+Before and after: labels: T=0.12 Delta, Green/Wilson, color 1/lambda up to 1.70, q 0 to 1 and 0 to 2 in pi,
+ticks G,K,M at 0,46,69
 
-Now: (a) transport/N_TSC_finite_T labels the curve with temp=1e-2 as 'T=Delta/2'. (b) 2d/berry_green draws the
-data of mode='Green' with the label 'Wilson' and the data of mode='Wilson' with the label 'Berry' (lines 24
-and 25). (c) 0d/aahf has a colorbar '1/lambda' for a scatter with c=varray, the strength of the potential. (d)
-1d/rpa_chain, 1d/topological_magnons, 2d/rpa_honeycomb and 2d/rpa_triangular draw against range(len(qs)) with
-the label 'q-vector [pi]', so the axis is the index of the point, 0 to 19 in rpa_chain and up to 79 in the
-ribbon.
+Repair (done): label corrected, temperature kept; ticks read from BANDLINES.OUT, order of the path kept
 
-Right: (a) The superconductor has the gap 0.0866 (h2.get_gap()/2 = 0.08657, and 2*0.05*sin(k_F) = 0.0866 by
-hand with mu=1), so T = 0.115 Delta, and T/0.05 is 0.2, so it is not 1/2 with either meaning of Delta. (b)
-From the calls in lines 21 and 22 of the script, by reading. (c) At v=3 the mean 1/lambda is 0.68 (0.81 in an
-infinite chain), while the color is 3.0; the array of the inverse lengths, larray, is computed and not used.
-(d) The path of rpa_chain goes from 0 to pi per site (reduced 0 to 1 for a cell of length 2), so the last
-point, 19 on the axis, is q=1 in units of pi. In the ribbon it goes over the zone, 0 to 2 pi per cell, and in
-2d it is the path G, K, M, which has no single q in units of pi.
+Test: none, labels only; all run, the 2d ones with two numba threads
 
 ## Wrong numbers with a documented option
 
@@ -1625,30 +1586,21 @@ on a site, so both bands are on one side.
 
 `documentation/guide/altermagnets.md:140`, round 3.
 
-Open.
+Before and after: harmonic l w now 2^(1-l) Re[sigma E^l exp(-i l w t)]
 
-Now: j_b=sum binom(l,l1) sigma E^l is 'the current at the harmonic l w' of the field E(t)=Re E exp(-iwt). For
-the d-wave model (J=0.3, spin up, mu=-3.5, T=0.2, tau=2, w=0.3, nk=48) the package gives
-sigma^{xxx;x}=0.1330-0.1035i.
+Repair (done): code unchanged
 
-Right: 0.0331-0.0259i for j_3w/E^3, from the relaxation-time Boltzmann equation integrated in time with that
-field, E=0.05 (numpy). The ratio is 4.01=2^(l-1) at l=3, and at l=1 the two agree to 0.6 percent. A real field
-is half of E exp(-iwt) plus its conjugate, so j_lw=2^(1-l) sigma E^l. nonlinearkernel.py and
-nonlinear-response.md have this factor (1/2 at second order), and the static limit has none.
+Test: none, text and docstrings only
 
 ### guide3-4. Text only: the keyword list of the Anderson lattice says that the default T of get_moment_spinchi in the Kondo lattice is delta, and it is the temperature of the loop
 
 `documentation/guide/kondo-lattice.md:1292`, round 3.
 
-Open.
+Before and after: false parenthesis on delta removed
 
-Now: The list says that T is the temperature of the loop by default '(in the Kondo lattice it is delta by
-default)'. The section of the Kondo lattice in the same page says the temperature of the mean-field
-calculation.
+Repair (done): as proposed
 
-Right: Kondo chain J=1.5, filling=0.15, loop at T=0.02, q=0.2, w=0.1, delta=0.2: the default call gives
-chi=-0.9628+0.3960i, equal to the call with T=0.02, and T=delta=0.2 gives -0.4254+0.1338i. The code
-(kondotk/momentchi.py) takes the temperature of the loop, and delta only for a loop at T=0.
+Test: none, text only
 
 ## Rare inputs, texts and crashes
 
@@ -2334,27 +2286,21 @@ documentation/guide/mean-field.md: 'calling np.random.seed() before the calculat
 
 `documentation/guide/topological-invariants.md:438`, round 3.
 
-Open.
+Before and after: 1.81 to 1.80
 
-Now: The page says that the gap between the two bands of the twisted MoTe2 model is 1.81, at the K points.
+Repair (done): as proposed
 
-Right: 1.800, from the bands of the snippet at K and K', and from the formula 2*3*sqrt(3)*0.2*sin(2 pi/3)=1.8.
-The first- and the third-neighbor hoppings vanish at K. The other numbers of the section are right:
-sigma_xy=1/3, 2/5, 2/3 and 3/5, and the gaps 1.13 and 0.84.
+Test: none, text only
 
 ### guide2-2. Text only: the equal-spin anomalous mean field of V1 in mean-field.md has the wrong spins: <c+_up c+_up> multiplies c_up c_up and not c_dn c_dn
 
 `documentation/guide/mean-field.md:424`, round 3.
 
-Open.
+Before and after: spins of the two equal-spin pairing terms corrected
 
-Now: The guide writes <c+_{i,up} c+_{j,up}> c_{j,dn} c_{i,dn} + h.c. and <c+_{i,dn} c+_{j,dn}> c_{j,up}
-c_{i,up} + h.c. This does not conserve Sz: a condensate of up pairs would pair the down electrons.
+Repair (done): as proposed
 
-Right: n_{i,s} n_{j,s'} = c+_{i,s} c+_{j,s'} c_{j,s'} c_{i,s}, so the terms are <c+_{i,up} c+_{j,up}> c_{j,up}
-c_{i,up} and the same with dn. The code does this: on the triangular lattice of the page with exchange 3 and
-V1=-1.5 only the down band is filled (moment -0.6), and the converged pairing of every bond is only down-down
-(0.061) with 0.000 in the up-up entry.
+Test: none, text only
 
 ### guide3-2. The bias axis of the default HT.didv turns around when the second lead becomes superconducting: with the superconductor on the left and a normal lead on the right, a pairing of 0.001 in the right lead moves the conductance from +V to -V, and the text does not say that the axis turns
 

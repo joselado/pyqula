@@ -9,7 +9,7 @@ sys.path.append(os.path.dirname(os.path.realpath(__file__))+"/../../../src")
 import numpy as np
 
 def get_bulk_green_function(h0,energy=0.0,eta=1e-3):
-  """Function to compute the bulk Green's function"""
+  """Bulk Green's function, and the selfenergy of a cell embedded in the crystal"""
   from pyqula import geometry
   from pyqula import green
   g = geometry.honeycomb_lattice()
@@ -23,7 +23,7 @@ def get_bulk_green_function(h0,energy=0.0,eta=1e-3):
   #gf,selfe = green.bloch_selfenergy(h,energy=energy,delta=eta,mode="full",nk=10)
 #  gf,selfe = green.bloch_selfenergy(h,energy=energy,delta=eta,mode="renormalization")
   gf,selfe = green.bloch_selfenergy(h,energy=energy,delta=eta,mode="adaptive")
-  return gf # return Green's function
+  return gf,selfe # Green's function and selfenergy of the embedded cell
 
 
 
@@ -40,16 +40,13 @@ if __name__=="__main__":
     h.ty = t # hopping in a2 direction
     h.txy = 0.*t # hopping in a1+a2 direction
     h.txmy = 0.*t # hopping in a1-a2 direction
-    # compute the bulk green's function using the special function
-    eta = 1e-2
-    gf = get_bulk_green_function(h,energy=0.3,eta=eta)
+    eta = 1e-2 # broadening
     import scipy.linalg as lg
     def f(e):
-      gf = get_bulk_green_function(h,energy=e,eta=eta)
-      selfe = t@gf@t.T # selfenergy
-      ons = np.array([[10000.0,0.],[0.,0.]])
-#      ons = np.array([[0.0,1.],[1.,0.]])
-      g = lg.inv(ons - np.array([[1.,0.],[0.,1.]])*(e-1j*1e-2)- selfe)
+      gf,selfe = get_bulk_green_function(h,energy=e,eta=eta)
+      ons = h.intra + np.diag([10000.0,0.]) # vacancy on the first site
+#      ons = h.intra # pristine cell
+      g = lg.inv((e+1j*eta)*np.identity(2) - ons - selfe)
       print(e)
       return -np.trace(g).imag
     es = np.linspace(-2.,2.,40)

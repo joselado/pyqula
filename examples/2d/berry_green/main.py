@@ -21,8 +21,8 @@ op = None
 (x1,y1) = topology.write_berry(h,mode="Wilson",operator=op)
 (x,y) = topology.write_berry(h,mode="Green",operator=op)
 import matplotlib.pyplot as plt
-plt.plot(x,y,c="blue",label="Wilson")
-plt.scatter(x1,y1,c="red",label="Berry")
+plt.plot(x,y,c="blue",label="Green")
+plt.scatter(x1,y1,c="red",label="Wilson")
 plt.legend()
 plt.show()
 

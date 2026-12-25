@@ -38,7 +38,7 @@ import matplotlib.pyplot as plt
 fig = plt.figure(figsize=(6,4))
 vmax = np.percentile(chimap,98)
 chimap[chimap>vmax] = vmax
-plt.contourf(range(len(qs)),
+plt.contourf(2*qs[:,0,0], # q in units of pi over the length of the cell
              es,np.sqrt(np.abs(chimap)),levels=100,cmap="Blues_r")
 plt.colorbar(label="Im($\\chi_{+-}^{RPA}$)",ticks=[])
 plt.xlabel("q-vector [$\\pi$]") ; plt.ylabel("$\\omega$")

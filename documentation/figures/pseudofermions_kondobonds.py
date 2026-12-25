@@ -12,7 +12,7 @@ def J1(rc, rm): # Kondo coupling to the two first neighbors only
 
 # onsite coupling J=4 (J'=2t), and the same J'/2 on each of the two neighbors
 h0 = h.get_mean_field_hamiltonian(J=4.0, filling=0.5, nk=200, mf=(1.0, 0.0))
-h1 = h.get_mean_field_hamiltonian(J=J1, filling=0.5, nk=200, mf=(1.0, 0.0))
+h1 = h.get_mean_field_hamiltonian(J=J1, filling=0.5, nk=200, mf=([1j,-1j],[0.0]))
 print(h1.kondo_bonds)   # the bonds to the cells R=-1 and R=+1
 print(h1.hybridization) # one field per bond
 

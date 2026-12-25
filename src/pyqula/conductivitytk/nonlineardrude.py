@@ -18,7 +18,9 @@ semiclassical Boltzmann equation recursively in the electric field gives
 
 with l = l1+l2. Here w is the frequency of the applied field E(t) =
 Re[E e^{-i w t}], in the exp(-i w t) convention of kubo.py and
-nonlinearkernel.py, and sigma is the response at the harmonic l w: the
+nonlinearkernel.py, and sigma gives the current at the harmonic l w,
+2^(1-l) Re[sigma E^l e^{-i l w t}], since the real field is half of
+E e^{-i w t} plus its conjugate. For a static field it is sigma E^l. The
 p-th step of the recursion, (1/tau - i p w) f_p = (e/hbar) E d_k f_{p-1},
 acts on the part of the distribution that oscillates at p w. At w = 0 the
 prefactor is tau^l, which is Ezawa's static result. At l = 1 it is the
@@ -30,7 +32,7 @@ limit, which is what the X-wave counting uses, is common to both.
 
 This is the symmetric tensor component sigma_{b a1...al} with l1 of the
 field indices a_j equal to x and l2 = l - l1 equal to y, which is what
-_sigma returns. The current is then
+_sigma returns. The current in a static field is then
 
   j_b = sum_{l1} binom(l,l1) sigma^{x^l1 y^l2 ; b} E_x^l1 E_y^l2,
 

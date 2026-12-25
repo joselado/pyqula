@@ -111,9 +111,10 @@ half-filled chain with the coupling only to the two neighbors (J=2 each),
 the loop gives $V_{\pm1}=\mp0.498i$, so $V(k)=0.995\sin k$, odd in k. It
 opens a gap of 1.99 where the conduction band crosses the f-level, at
 $k=\pm\pi/2$, and vanishes at $k=0$ and $\pi$, where the f-level stays at
-the chemical potential: no full gap. A real symmetric seed (an even V(k),
-which vanishes at the crossing) relaxes to this odd one, so the even
-solution is unstable there; its energy was not compared.
+the chemical potential: no full gap. This state needs an odd seed,
+`mf=([1j,-1j],[0.0])`. A real symmetric seed (an even V(k), which vanishes at
+the crossing) stays in the even solution $V_{\pm1}=0.389$, a saddle whose energy
+is 0.19t higher, -1.312 against -1.503 (`bug_audit_18.md`, `guide3-1`).
 
 ## The form factor, the fixed chemical potential and the width (11 December 2026)
 

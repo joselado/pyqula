@@ -12,7 +12,7 @@ h = NbSe2(soc=0.9) # multi-orbital spin-orbit-coupled Hamiltonian
 
 def draw(ax, c):
     im = ax[0].tripcolor(kx, ky, fs, cmap=c.cmap, shading="gouraud")
-    style.colorbar(im, ax[0], r"spectral weight $A(\mathbf{k},0)$")
+    style.colorbar(im, ax[0], r"spectral weight $\pi A(\mathbf{k},0)$")
     ax[0].set_title("triangular lattice")
     m = np.abs(fs2).max()
     im = ax[1].tripcolor(kx2, ky2, fs2, cmap=c.diverging, vmin=-m, vmax=m, shading="gouraud")

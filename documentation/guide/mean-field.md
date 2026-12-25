@@ -423,10 +423,10 @@ anomalous terms,
 $$
 H^{MF} \sim
 \langle c^\dagger_{i,\uparrow} c^\dagger_{j,\uparrow} \rangle
-c_{j,\downarrow} c_{i,\downarrow} + h.c.,
+c_{j,\uparrow} c_{i,\uparrow} + h.c.,
 \qquad
 \langle c^\dagger_{i,\downarrow} c^\dagger_{j,\downarrow} \rangle
-c_{j,\uparrow} c_{i,\uparrow} + h.c.,
+c_{j,\downarrow} c_{i,\downarrow} + h.c.,
 \qquad
 \langle c^\dagger_{i,\uparrow} c^\dagger_{j,\downarrow} \rangle
 c_{j,\downarrow} c_{i,\uparrow} + h.c.
