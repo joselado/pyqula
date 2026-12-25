@@ -15,7 +15,7 @@ def test_berry_map_buckling_matches_reference(tmp_path, monkeypatch):
     dOmega/dE, the energy-resolved curvature whose sign is fixed by the
     Wilson Chern number, at the same kpoints, energy and broadening. The
     LDOS summed over the sites is the density of states of the same kpoints
-    with the default broadening, delta=1e-3"""
+    with the same broadening, delta=1e-3"""
     monkeypatch.chdir(tmp_path)
     g = geometry.honeycomb_lattice()
     g = g.get_supercell(4)
@@ -26,7 +26,7 @@ def test_berry_map_buckling_matches_reference(tmp_path, monkeypatch):
     h.add_strain(pot, mode="non_uniform")
     h.shift_fermi(0.1)
 
-    (x, y, d) = h.get_ldos(e=0., nk=2, nrep=1)
+    (x, y, d) = h.get_ldos(e=0., nk=2, delta=1e-3, nrep=1)
     b = topology.Omega_rmap(h, k=[0., 0., 0.0], nrep=3, nk=2,
             integral=False, eps=1e-4, delta=1e-2, operator="valley")
     ref = np.mean([topology.dOmega_dE(h, k=k, e=0., delta=1e-2, dk=1e-4,

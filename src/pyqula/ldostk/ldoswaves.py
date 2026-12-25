@@ -29,17 +29,33 @@ def ldos_diagonalization(m,e=0.0,**kwargs):
 
 
 
-def ldos_green(m,e=0.0,delta=0.01,operator=None,k=None):
-  """ldos_diagonalization of a Hermitian m from one inversion, which costs
+# matrix entries of H(k) that ldos_green inverts at once: few enough to stay
+# in the cache, and many k-points per piece where one inversion is cheap
+_inversion_elements = 2**18
+
+
+def ldos_green(hkgen,ks,e=0.0,delta=0.01,operator=None):
+  """ldos_diagonalization of the Hermitian H(k) of the generator hkgen at
+  every k of ks, one row each, from one inversion per k-point, which costs
   a fraction of the eigenvectors. The sum over states of |u_n><u_n| times
   their Lorentzians is rho = i(G - G^dagger)/(2 pi), with
-  G = (e + i delta - m)^-1, and the LDOS is Re diag(O rho). The operator O
+  G = (e + i delta - H)^-1, and the LDOS is Re diag(O rho). The operator O
   has to be linear and to act on the columns of a matrix"""
-  m = algebra.todense(m)
-  g = algebra.inv((e+1j*delta)*np.identity(m.shape[0]) - m)
-  if operator is None: return -np.diag(g).imag/np.pi
-  rho = 1j*(g - np.conjugate(g).T)/(2.*np.pi)
-  return np.diag(np.asarray(operator(rho,k=k))).real
+  from ..htk.eigenvectors import hk_matrix_batch
+  n = algebra.todense(hkgen(ks[0])).shape[0]
+  iden = (e+1j*delta)*np.identity(n)
+  size = max(1,_inversion_elements//(n*n)) # k-points per piece
+  ds = []
+  for i in range(0,len(ks),size): # loop over pieces of the mesh
+      kb = ks[i:i+size]
+      g = np.linalg.inv(iden - hk_matrix_batch(hkgen,kb))
+      if operator is None:
+          ds.append(-np.diagonal(g,axis1=1,axis2=2).imag/np.pi)
+          continue
+      rho = 1j*(g - np.conjugate(g).transpose(0,2,1))/(2.*np.pi)
+      ds.append([np.diag(np.asarray(operator(r,k=k))).real.copy()
+              for (r,k) in zip(rho,kb)])
+  return np.concatenate(ds)
 
 
 def ldos_waves(intra,es = [0.0],delta=0.01,operator=None,

@@ -721,7 +721,7 @@ normalization of `h.get_ldos()`.
 Optional arguments:
 
 - e=0.0: the energy
-- delta=0.001: broadening
+- delta=None: broadening; `None` takes the one of `u.get_dos()`
 - nk=10: k-mesh of the ultracell, one number or one per direction
 - num_bands=None: only the `num_bands` states nearest `e` at each
   k-point, found with ARPACK; `None` takes every state

@@ -24,7 +24,7 @@ pot = graphene_buckling(omega=omega,dt=0.2,geometry=g) # special function for bu
 h.add_strain(pot,mode="non_uniform")
 h.shift_fermi(0.1) # shift fermi energy
 
-(x,y,d) = h.get_ldos(e=0.,nk=2,nrep=1)
+(x,y,d) = h.get_ldos(e=0.,nk=2,nrep=1,delta=1e-2)
 
 # spatially resolved Berry curvature
 b = topology.Omega_rmap(h,k=[0.,0.,0.0],nrep=3,nk=2,

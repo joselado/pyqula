@@ -112,6 +112,10 @@ def test_zero_modulation_gives_the_unit_cell():
     d1 = u.get_dos(nk=2,delta=0.1,energies=es,write=False)[1]
     d2 = h.get_dos(nk=[10,6],delta=0.1,energies=es,write=False)[1]
     assert np.max(np.abs(d1-d2))<1e-10
+    # the default broadening is the one the 50 x 30 folded momenta resolve
+    l1 = u.get_ldos(e=0.8,write=False)[2]
+    l2 = h.get_ldos(e=0.8,delta=5./np.sqrt(1500),nrep=1,write=False)[2]
+    assert np.allclose(l1,np.mean(l2),rtol=0.05)
 
 
 def test_ldos_and_expectation_values_are_the_supercell():

@@ -4,7 +4,11 @@ from . import keywords
 
 # the formalisms of get_ldos and multi_ldos, selected by mode=
 _LDOS_MODES = ("green","arpack","diagonalization","KPM")
-_MULTI_LDOS_MODES = ("diagonalization","KPM")
+_MULTI_LDOS_MODES = ("diagonalization","green","KPM")
+# the default k-mesh of each dimensionality, see _default_mesh: the broadening
+# in units of the largest hopping, and the k-points for that broadening
+_MESH_WIDTH = {1:0.005,2:0.05,3:1./6.}
+_MESH_DENSITY = {1:7.,2:7.,3:5.}
 import scipy.sparse.linalg as slg
 import scipy.linalg as lg
 from scipy.sparse import csc_matrix as csc
@@ -22,6 +26,7 @@ from .increase_hilbert import full2profile as spatial_dos
 from . import filesystem as fs
 from .algebra import dagger
 from .topologytk.green import scaled_energy
+from .kpointstk.kmesh import mesh_broadening
 
 def ldos0d(h,e=0.0,delta=0.01,write=None):
   """Calculates the local density of states of a Hamiltonian and
@@ -139,6 +144,7 @@ def ldos_arpack(intra,num_wf=10,e=0.0,delta=0.01):
 
 from .ldostk.ldoswaves import ldos_diagonalization
 from .ldostk.ldoswaves import ldos_waves
+from .ldostk.ldoswaves import _state_options
 
 
 
@@ -259,7 +265,7 @@ def ldos_projector(h,e=0.0,**kwargs):
     # nrep=1 is essential: the profile returned by get_ldos_tb is written
     # on an nrep-replicated supercell grid (nrep defaults to 5), and the
     # operator has to live in the Hilbert space of the unit cell instead
-    (x,y,d) = ldos(h,e=e,mode="arpack",verbose=False,write=False,nrep=1,
+    (x,y,d) = ldos(h,e=e,verbose=False,write=False,nrep=1,
             **kwargs)
     d = d/np.sum(d) # normalize
     return operators.Operator(operators._site_diagonal(h,d))
@@ -268,7 +274,7 @@ def ldos_density(h,**kwargs):
     """Return a normalized profile with the DOS"""
     # nrep=1 for the same reason as in ldos_projector: this is one value
     # per site of the unit cell, not of an nrep-replicated supercell
-    (x,y,d) = ldos(h,mode="arpack",verbose=False,write=False,nrep=1,**kwargs)
+    (x,y,d) = ldos(h,verbose=False,write=False,nrep=1,**kwargs)
     d = d/np.sum(d) # normalize
     return d
 
@@ -310,23 +316,135 @@ def get_ldos_general(h,projection="TB",**kwargs):
 
 def green2ldos(g,op=None):
     """Local density of states read off a Green's function, optionally
-    resolved with an operator A as -Im(diag(G A + A G))/(2 pi).
+    resolved with an operator A as Re diag(A rho), with
+    rho = i(G - G^dagger)/(2 pi) the spectral function.
 
-    Only the trace of diag(G A) does not depend on the ordering: site by
-    site, diag(G A) and diag(A G) are complex conjugates of one another,
-    so each carries a spurious piece that the other cancels -- large
-    enough to give, for instance, a nonzero sy-resolved map on a real
-    Hamiltonian, which has no sy at all. The Hermitian combination keeps
-    only the Lorentzian-weighted Re<psi|A|psi>_i, which is the local
-    spectral weight, and still sums over sites to the operator-resolved
-    DOS that green.green_operator returns. Without an operator this is
-    the ordinary -Im(diag(G))/pi.
-
-    This is the same which-matrix-goes-first question that spectrum.ev
-    and vev.get_dm_vev had to settle (fbee7c9, 7087ee6)."""
+    This is the local matrix element Re<psi|P_i A|psi> of every state with
+    its Lorentzian, as in the diagonalization, for any matrix A, Hermitian
+    or not. For a Hermitian A it is -Im diag(G A + A G)/(2 pi). Only the
+    trace of diag(G A) does not depend on the ordering: site by site
+    diag(G A) and diag(A G) are complex conjugates of one another, so each
+    carries a spurious piece that the other cancels, large enough to give,
+    for instance, a nonzero sy-resolved map on a real Hamiltonian, which
+    has no sy at all. The sum over sites is the operator-resolved DOS that
+    green.green_operator returns. Without an operator this is the ordinary
+    -Im(diag(G))/pi."""
     g = np.array(g)
     if op is None: return -np.diag(g).imag/np.pi
-    return -np.diag(g@op + op@g).imag/(2.*np.pi)
+    rho = 1j*(g - np.conjugate(g).T)/(2.*np.pi)
+    return np.diag(np.asarray(op@rho)).real.copy()
+
+
+def _default_mesh(h,coarse=1.):
+    """The k-mesh of an LDOS that is given no nk, and the broadening that it
+    resolves, as (nk,delta), with one nk per direction.
+
+    The broadening is a fixed fraction of the largest hopping. The mesh has
+    the points that keep the energy between two neighbors in proportion to
+    it, with the velocity of an electron estimated from the hoppings: for
+    the reduced momentum k_i,
+
+      v_i^2 = max_a sum_b |t_ab|^2 (x_b - x_a)_i^2 ,
+
+    with x the positions in units of the lattice vectors. A supercell of n
+    cells has a velocity n times smaller and n times fewer points, along the
+    direction that is repeated only, so it gives the map of its unit cell,
+    and more sites across a ribbon or a slab leave the mesh as it is.
+    coarse makes the broadening larger and the mesh smaller by one factor"""
+    from scipy.sparse import coo_matrix
+    d = h.dimensionality
+    g = h.geometry
+    A = np.array([g.a1,g.a2,g.a3],dtype=float)[:d]
+    x = np.array(g.r,dtype=float)@np.linalg.pinv(A) # reduced positions
+    x = np.repeat(x,h.intra.shape[0]//len(x),axis=0) # one per orbital
+    v2 = np.zeros((len(x),d)) # squared velocity of every orbital
+    for (n,m) in h.get_multihopping().get_dict().items():
+        m = coo_matrix(m)
+        dx = x[m.col] + np.array(n[:d]) - x[m.row]
+        np.add.at(v2,m.row,np.abs(m.data[:,None])**2*dx**2)
+    width = scaled_energy(h,_MESH_WIDTH[d]*coarse)
+    nk = np.ceil(_MESH_DENSITY[d]*np.sqrt(np.max(v2,axis=0))/width - 1e-6)
+    return [int(max(n,1)) for n in nk],width
+
+
+def _default_route(h,delta=None,nk=None,operator=None,asked=False,
+        states=False):
+    """How the LDOS of h is integrated over the Brillouin zone when the call
+    names no mode and no integration, as (route,nk,delta).
+
+    In 1d the route is "green", the decimation of the Green's function, which
+    has no mesh that must resolve delta. In 2d and in 3d it is "grid", the sum
+    of the states over the k-mesh of _default_mesh, and delta is by default
+    the one that this mesh resolves. A smaller given delta takes the
+    decimation in 2d and "triangle", the tetrahedra of the same mesh, in 3d.
+
+    The route is "grid" on the same mesh, in 1d too, for what only the states
+    of each k-point give: a choice of states (states), an operator that
+    depends on k or on the energy, or that is not linear, and a non-Hermitian
+    h. An operator that is not linear is evaluated state by state, and it
+    takes a mesh with 4 times fewer points per direction. The route is "grid"
+    with nk and delta as they are given for a call that gives the mesh
+    (asked). A 0d system has no k, and "grid" is its sum over levels"""
+    if h.dimensionality==0 or asked: return "grid",nk,delta
+    local = operator is None or operator.linear
+    mesh,width = _default_mesh(h,coarse=1. if local else 4.)
+    only = "grid",mesh,width if delta is None else delta
+    if h.non_hermitian or states: return only
+    if operator is not None:
+        if operator.energy_dependent or not operator.linear \
+                or operator.get_matrix(required=False) is None:
+            return only
+    if h.dimensionality==1: return "green",nk,delta
+    if delta is None: delta = width
+    if delta>=width: return "grid",mesh,delta
+    if h.dimensionality==2: return "green",nk,delta
+    return "triangle",mesh,delta
+
+
+def _mesh_delta(h,nk,delta0):
+    """The broadening of a sum over the k-mesh nk that is given no delta: the
+    width that the mesh resolves, 5/nk as in h.get_dos(), and delta0 for the
+    levels of a 0d system"""
+    if h.dimensionality==0: return delta0
+    return mesh_broadening(nk,h.dimensionality)
+
+
+def _green_operator_matrix(operator):
+    """The dense matrix of an operator applied to the Green's function of
+    mode="green", or None"""
+    if operator is None: return None
+    op = operator.get_matrix(required=False) # matrix of the operator
+    if op is None: # momentum dependent operator
+        raise NotImplementedError("mode='green' integrates over the "
+            +"Brillouin zone before the operator is applied, so it "
+            +"cannot take a k-dependent operator; use mode='arpack'")
+    return algebra.todense(op)
+
+
+def _green_sweep(h,energies,delta,nk=None):
+    """The Green's function of the unit cell of a dense h at every energy,
+    integrated over the Brillouin zone: the decimation along the last lattice
+    vector in 1d and in 2d, adaptive in the other direction, the tetrahedra of
+    the nk^3 mesh in 3d, and with nk in 1d and 2d the sum over that mesh.
+
+    The threshold on the couplings of the decimation is small against delta.
+    A flat band makes G as large as 1/delta, and a coupling tau left out is
+    then an error of about tau^2/delta^3 in it, which has to stay below the
+    tolerance of the adaptive integral, or the integral refines that error
+    without end (the kagome lattice at the energy of its flat band)"""
+    from .greentk.selfenergy import bloch_selfenergy_batch
+    from .htk.kchain import chain_scale
+    if h.dimensionality==0:
+        return np.array([h.get_gf(energy=e,delta=delta) for e in energies])
+    if h.dimensionality==3: kw = dict(mode="triangle",
+            nk=100 if nk is None else nk)
+    elif nk is not None: kw = dict(mode="full",nk=nk)
+    else:
+        tol = min(1e-3,1e-6*delta/chain_scale(h))
+        # in 1d there is no integral, and error is the one of the decimation
+        kw = dict(error=tol) if h.dimensionality==1 else dict(chain_error=tol)
+        kw["mode"] = "adaptive"
+    return bloch_selfenergy_batch(h,energies,delta=delta,**kw)[0]
 
 
 def _ldos_triangle(h,energies,nk=None,delta=0.,operator=None,
@@ -386,17 +504,43 @@ def simplex_ldos(h,energies,integration="triangle",nk=None,delta=0.,
 
 
 @keywords.renamed_keywords(silent=keywords.silent_alias)
-def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
+def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode=None,
              random=False,verbose=False,interpolate=False,
              operator=None,return_rd = False,
-             write=None,integration="grid",tolerance=1e-6,**kwargs):
+             write=None,integration=None,tolerance=1e-6,**kwargs):
     """ Calculate LDOS in a tight binding basis
 
+    With neither mode nor integration, a 1d system takes the decimation of
+    mode="green", which has no mesh to converge, and a 2d or a 3d one the sum
+    over a k-mesh whose points follow the hoppings and the shape of the cell,
+    see _default_mesh. A crystal gives the same map in its unit cell and in a
+    supercell, within a few percent of the exact one at that broadening. A
+    given delta below the default one is not resolved by that mesh. It takes
+    mode="green" in 2d, whose cost grows as the cube of the orbitals of the
+    cell times a few hundred decimations, and integration="triangle" on the
+    same mesh in 3d. The tetrahedra lose weight at an energy where bands
+    cross: the simple cubic lattice written in a 2x2x2 cell gives almost zero
+    at e=0, and the unit cell of diamond is 10 to 20% too low close to e=0,
+    so compare there with a larger delta. The sum over the k-mesh of
+    mode="arpack" is taken when the call gives nk, ks, random or one of the
+    options that choose states (num_bands, solver, delta_discard), when the
+    operator depends on k or is not linear, and for a non-Hermitian
+    Hamiltonian, on the same default mesh when nk is not given.
+
+    delta: the half width at half maximum of the Lorentzian of a level.
+        It is 0.001 by default in 0d and 1d, 0.05 in 2d and 1/6 in 3d, both
+        times the largest hopping, 5/nk for a sum over an nk-mesh that is
+        given, as in h.get_dos(), and 0.001 for a given ks. A sum over the
+        default mesh in 1d has 0.005 times the largest hopping. With num_bands it has to be small
+        against the energies that the computed states span, since the
+        states left out are missing in the tail of every Lorentzian.
+
     mode: "arpack" (or "diagonalization") broadens the eigenstates of H(k)
-        with a Lorentzian of half width delta (0.001 by default), "green"
+        with a Lorentzian of half width delta, "green"
         reads the Green's function integrated over the Brillouin zone, in 3d
         with the tetrahedra of the nk^3 mesh (nk=100 by default), which
-        only has to resolve the bands and not delta, and "KPM" expands
+        only has to resolve the bands and not delta, and with nk in 1d and
+        2d as the sum over that mesh, and "KPM" expands
         the LDOS of every orbital in Chebyshev polynomials with the Jackson
         kernel, in a time linear in the number of sites (see
         kpmtk/ldosmap.py), which is the mode for a large sparse
@@ -414,32 +558,37 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         plain charge one. Every mode and every integration weights a state
         psi with the local matrix element Re<psi|P_i A|psi>, the sum over
         the orbitals of site i of Re[conj(psi(a)) (A psi)(a)], which for
-        a Hermitian A is -Im diag(G A + A G)/(2 pi) on the site (the two
-        differ for an A that is not Hermitian). It is the local spin
-        density for a spin operator, it sums over a degenerate multiplet
-        to a trace that does not depend on the basis, and the map summed
-        over the sites is the operator-resolved DOS. An operator that is
-        not linear in the state is evaluated state by state and cannot be
-        basis independent in a degenerate multiplet. A k-dependent
-        operator is only available in mode="arpack" with
+        a Hermitian A is -Im diag(G A + A G)/(2 pi) on the site (see
+        green2ldos). It is the local spin density for a spin operator, it
+        sums over a degenerate multiplet to a trace that does not depend on
+        the basis, and the map summed over the sites is the operator-resolved
+        DOS. An operator that is not linear in the state is evaluated state
+        by state and cannot be basis independent in a degenerate multiplet. A
+        k-dependent operator is only available in mode="arpack" with
         integration="grid", since mode="green" has already integrated over
         the Brillouin zone.
 
     integration: how mode="arpack" (or "diagonalization") integrates over
-        k, one of get_integration_names(). "grid" averages over the
-        uniform nk mesh (nk=10 by default), and the mesh must resolve
-        delta. "triangle" interpolates the bands and the weight of each
-        band on each site linearly inside each segment, triangle or
+        k, one of get_integration_names(). "grid", the one of a given mode,
+        averages over the uniform nk mesh, by default the one of
+        _default_mesh, and the mesh must resolve delta. "triangle" interpolates the bands and the weight
+        of each band on each site linearly inside each segment, triangle or
         tetrahedron of the uniform nk^d mesh (nk=100 by default) and
         integrates the resolvent exactly, so the mesh only has to resolve
-        the bands, and delta=0 (the default for this integration) is the
-        exact limit; the site weights sum to the triangle DOS of
+        the bands, and delta=0 (the default when integration="triangle" is
+        given) is the exact limit. It is wrong at an energy where the bands of
+        a folded cell cross, since the interpolation opens a gap there. The
+        site weights sum to the triangle DOS of
         h.get_dos(integration="triangle"). "qtci" is the same in 2D on a
         2^R mesh whose fields come from a quantics tensor cross
         interpolation with the given tolerance (nk=128 by default). Both
         take an operator with a matrix, and neither takes ks or random.
     """
     silent = not verbose # print the progress if verbose
+    if np.size(e)!=1:
+        raise ValueError("get_ldos takes one energy e, got "+str(np.size(e))
+                +"; h.get_multildos(energies=...) gives the maps at many")
+    e = np.ravel(e)[0] # an array with one energy too
     if interpolate: # the keywords of the interpolation are its own
         if return_rd:
             raise NotImplementedError("return_rd gives the positions of the "
@@ -448,12 +597,30 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
         from .interpolation import atomic_interpolation, interpolation_options
         grid = {key:kwargs.pop(key) for key in interpolation_options
                 if key in kwargs}
-    mode = keywords.canonical(mode,_LDOS_MODES) # any case
     write = filewrite.resolve(write,True) # the call, else the global switch
+    if operator is not None: operator = h.get_operator(operator)
+    if mode is None and integration is None:
+        # an option of the states given as None asks for nothing
+        for key in _state_options[False]:
+            if kwargs.get(key,0) is None: kwargs.pop(key)
+        route,nk,delta = _default_route(h,delta=delta,nk=nk,
+                operator=operator,asked=nk is not None
+                or ks is not None or random,states=len(kwargs)>0)
+        if route=="green": mode = "green"
+        elif route=="triangle": integration = "triangle"
+    if mode is None: mode = "arpack"
+    if integration is None: integration = "grid"
+    mode = keywords.canonical(mode,_LDOS_MODES) # any case
     integration = check_integration(integration)
     from .utilities import check_delta
     if integration=="grid":
-        if delta is None and mode!="KPM": delta = 0.001 # Lorentzian
+        if mode in ("arpack","diagonalization") and nk is None:
+            nk,width = _default_mesh(h) if h.dimensionality>0 else (1,None)
+            if ks is None and delta is None: delta = width
+        if delta is None and mode!="KPM": # Lorentzian
+            if ks is not None or nk is None: delta = 0.001 # no mesh
+            elif mode=="green" and h.dimensionality==3: delta = 0.001
+            else: delta = _mesh_delta(h,nk,0.001)
         if delta is not None: check_delta(delta)
         if ks is not None and mode=="green":
             raise ValueError("an explicit k-point list (ks) is incompatible "
@@ -471,43 +638,24 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
             raise ValueError("ks and random only apply to integration='grid'"
                     ", got integration='"+str(integration)+"'")
         if delta is None: delta = 0. # the exact limit
-    if operator is not None: operator = h.get_operator(operator)
     if integration!="grid": # one value per site already, spin summed
       ds,mesh = simplex_ldos(h,[e],integration=integration,nk=nk,
               delta=delta,operator=operator,tolerance=tolerance)
       d = ds[0]
     elif mode=="green":
-      from . import green
       if kwargs:
         raise TypeError("get_ldos with mode='green' got the unexpected "
                 "arguments "+", ".join(sorted(kwargs))+"; it takes delta, "
                 "nk and operator")
       h = h.get_dense()
-      op = None # no operator
-      if operator is not None:
-          op = operator.get_matrix(required=False) # matrix of the operator
-          if op is None: # momentum dependent operator
-              raise NotImplementedError("mode='green' integrates over the "
-                +"Brillouin zone before the operator is applied, so it "
-                +"cannot take a k-dependent operator; use mode='arpack'")
-          op = algebra.todense(op)
-      if h.dimensionality==0: gb = h.get_gf(energy=e,delta=delta) # no k
-      elif h.dimensionality==3: # the tetrahedra, on an nk^3 mesh
-        gb,gs = green.bloch_selfenergy(h,energy=e,delta=delta,
-                mode="triangle",nk=100 if nk is None else nk)
-      elif nk is not None:
-        print("LDOS using normal integration with nkpoints",nk)
-        gb,gs = green.bloch_selfenergy(h,energy=e,delta=delta,mode="full",nk=nk)
-      else:
-        print("LDOS using renormalization adaptative Green function")
-        gb,gs = green.bloch_selfenergy(h,energy=e,delta=delta,mode="adaptive")
+      op = _green_operator_matrix(operator)
+      gb = _green_sweep(h,[e],delta,nk=nk)[0]
       d = green2ldos(gb,op=op) # local density of states
     elif mode=="arpack" or mode=="diagonalization": # arpack diagonalization
       from . import klist
       from .ldostk.ldoswaves import check_state_options
       check_state_options(kwargs,h.non_hermitian,"get_ldos with mode="
               +repr(mode))
-      if nk is None: nk = 10
       hkgen = h.get_hk_gen() # get generator
       ds = [] # empty list
       scale = scaled_energy(h,1.) # of the degenerate levels
@@ -522,14 +670,14 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode="arpack",
       if operator is not None: # see ldos_green
           inversion = inversion and (operator.linear and operator.columns
                   and not operator.energy_dependent)
-      ts = timing.Testimator(title="LDOS",maxiter=len(ks),silent=silent)
-      for k in ks: # loop over kpoints
-        ts.iterate()
-        hk = hkgen(k) # get Hamiltonian
-        if inversion: d = ldos_green(hk,e=e,delta=delta,operator=operator,k=k)
-        else: d = ldos_diagonalization(hk,e=e,delta=delta,operator=operator,
-                                       k=k,scale=scale,**kwargs)
-        ds.append(d)
+      if inversion:
+        ds = ldos_green(hkgen,ks,e=e,delta=delta,operator=operator)
+      else:
+        ts = timing.Testimator(title="LDOS",maxiter=len(ks),silent=silent)
+        for k in ks: # loop over kpoints
+          ts.iterate()
+          ds.append(ldos_diagonalization(hkgen(k),e=e,delta=delta,
+              operator=operator,k=k,scale=scale,**kwargs))
       d = np.mean(ds,axis=0) # average
     elif mode=="KPM": # Chebyshev expansion, linear in the number of sites
       from . import klist
@@ -595,20 +743,31 @@ def multi_ldos(h,projection="TB",**kwargs):
 
 def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
         nrep=3,nk=None,num_bands=None,
-        random=False,operator=None,write=None,mode="diagonalization",
-        integration="grid",tolerance=1e-6,verbose=True,**kwargs):
-  """Calculate many LDOS, by diagonalizing the Hamiltonian or from a
-  Chebyshev expansion
+        random=False,operator=None,write=None,mode=None,
+        integration=None,tolerance=1e-6,verbose=True,**kwargs):
+  """Calculate many LDOS, by diagonalizing the Hamiltonian, from its
+  Green's function or from a Chebyshev expansion
+
+  With neither mode nor integration the k-integral is the default one of
+  get_ldos (_default_route), with delta=0.01 in 1d. mode="diagonalization"
+  is taken when the call gives nk, random or num_bands, and for an operator
+  that depends on k or is not linear. The DOS written beside the
+  maps is at the energies of the maps for the Green's function and for the
+  tetrahedra of this default, and on a grid ten times finer otherwise.
 
   mode: "diagonalization" broadens the eigenstates with a Lorentzian of
-      half width delta (0.01 by default), and "KPM" expands the LDOS of
-      every orbital in Chebyshev polynomials, all the energies from one
-      recursion, in a time linear in the number of sites, with the
-      options of get_ldos in that mode (delta or npol, kpm_radius, scale,
-      kpm_prec).
-  nk: k-points per direction. None is 100, and for mode="KPM" 100 for a
-      cell of up to 4 sites and the same density of k-points per site for
-      a larger cell (dos.default_kpm_nk).
+      half width delta, "green" takes the Green's function of get_ldos in
+      that mode at each energy, and "KPM" expands the LDOS of every orbital
+      in Chebyshev polynomials, all the energies from one recursion, in a
+      time linear in the number of sites, with the options of get_ldos in
+      that mode (delta or npol, kpm_radius, scale, kpm_prec).
+  delta: 5/nk for a sum over an nk-mesh, as in h.get_dos(), the one of
+      get_ldos for the default mesh of a 2d and of a 3d system, and 0.01 for
+      the levels of a 0d system and where no mesh has to resolve it.
+  nk: k-points per direction. None is the default mesh of get_ldos for
+      mode="diagonalization", and for mode="KPM" 100 for a cell of up to 4 sites and the same density of
+      k-points per site for a larger cell (dos.default_kpm_nk). For
+      mode="green" it is the one of get_ldos.
   operator: None, or an operator spec (a name, a matrix, an Operator).
       In every mode and integration the map is the local matrix element
       Re<psi|P_i A|psi> of each eigenstate on site i, Re(A rho)_ii summed
@@ -630,19 +789,33 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       uniform nk^d mesh, with delta=0 (the exact limit) by default: one
       diagonalization of the mesh gives the map at every energy, and the
       DOS written beside the maps comes from the same band energies.
-      num_bands does not apply to them.
+      num_bands does not apply to them, and they are wrong at an energy where
+      the bands of a folded cell cross (get_ldos).
   verbose: print the progress of the diagonalization and of the files
       written (True, the default); False prints nothing.
   """
-  mode = keywords.canonical(mode,_MULTI_LDOS_MODES) # any case
   write = filewrite.resolve(write,True) # the call, else the global switch
-  if nk is None: # 100, and for KPM the same density of k-points per site
-      from .dos import default_kpm_nk
-      nk = default_kpm_nk(h) if mode=="KPM" else 100
   from .check import require_hermitian
   require_hermitian(h,"the LDOS at many energies")
-  integration = check_integration(integration)
   if operator is not None: operator = h.get_operator(operator) # resolve name
+  route = None # only when neither is given
+  if mode is None and integration is None:
+      route,nk,delta = _default_route(h,delta=delta,nk=nk,
+              operator=operator,asked=nk is not None or random,
+              states=num_bands is not None or len(kwargs)>0)
+      if route=="green": mode = "green"
+      elif route=="triangle": integration = "triangle"
+  if mode is None: mode = "diagonalization"
+  if integration is None: integration = "grid"
+  mode = keywords.canonical(mode,_MULTI_LDOS_MODES) # any case
+  integration = check_integration(integration)
+  if nk is None and mode=="KPM": # the same density of k-points per site
+      from .dos import default_kpm_nk
+      nk = default_kpm_nk(h)
+  elif nk is None and integration!="grid": nk = 100
+  elif nk is None and mode=="diagonalization":
+      nk,width = _default_mesh(h) if h.dimensionality>0 else (1,0.01)
+      if delta is None: delta = width
   if integration!="grid":
     if mode!="diagonalization":
       raise ValueError("integration='"+str(integration)+"' applies to "
@@ -657,17 +830,31 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
     ds,mesh = simplex_ldos(h,energies,integration=integration,nk=nk,
             delta=delta,operator=operator,tolerance=tolerance)
     outs = list(ds) # one map per energy, one value per site
-    from .dostk.simplexdos import dos_from_band_mesh
-    es2 = np.linspace(min(energies),max(energies),len(energies)*10)
-    ys = dos_from_band_mesh(mesh,es2,delta) # the DOS of the same mesh
+    if write: # the DOS of the same mesh
+      from .dostk.simplexdos import dos_from_band_mesh
+      es2 = np.linspace(min(energies),max(energies),len(energies)*10)
+      if route=="triangle": es2 = np.array(energies) # as cheap as the maps
+      ys = dos_from_band_mesh(mesh,es2,delta)
   elif mode=="KPM":
     (outs,es2,ys) = _multi_ldos_kpm(h,energies,delta=delta,nk=nk,
             random=random,operator=operator,**kwargs)
+  elif mode=="green":
+    if kwargs or num_bands is not None or random:
+      names = list(kwargs) + ["num_bands"]*(num_bands is not None) \
+              + ["random"]*bool(random)
+      raise TypeError("multi_ldos with mode='green' got the unexpected "
+              "arguments "+", ".join(sorted(names))+"; it takes delta, nk "
+              "and operator")
+    if delta is None: # as get_ldos, on a mesh only with nk in 1d and 2d
+      mesh = nk is not None and h.dimensionality<3
+      delta = _mesh_delta(h,nk,0.01) if mesh else 0.01
+    (outs,es2,ys) = _multi_ldos_green(h,energies,delta,nk=nk,
+            operator=operator)
   elif mode=="diagonalization":
     if kwargs:
       raise TypeError("multi_ldos with mode='diagonalization' got the "
               "unexpected arguments "+", ".join(sorted(kwargs)))
-    if delta is None: delta = 0.01 # Lorentzian broadening
+    if delta is None: delta = _mesh_delta(h,nk,0.01) # Lorentzian
     (outs,es2,ys) = _multi_ldos_diagonalization(h,energies,delta=delta,
             nk=nk,num_bands=num_bands,random=random,operator=operator,
             verbose=verbose)
@@ -678,6 +865,19 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
   if not write: return out
   _write_multi_ldos(h,energies,outs,es2,ys,nrep,verbose=verbose)
   return out
+
+
+def _multi_ldos_green(h,energies,delta,nk=None,operator=None):
+  """The maps of multi_ldos_tb from the Green's function, one per energy, the
+  ones of get_ldos in mode="green", and the DOS they add up to, at the same
+  energies"""
+  from .utilities import check_delta
+  check_delta(delta)
+  op = _green_operator_matrix(operator)
+  gs = _green_sweep(h.get_dense(),energies,delta,nk=nk)
+  outs = [spatial_dos(h,green2ldos(g,op=op)) for g in gs]
+  ys = np.array([-np.trace(g).imag/np.pi for g in gs])
+  return outs,np.array(energies),ys
 
 
 def _multi_ldos_kpm(h,energies,delta=None,nk=100,random=False,

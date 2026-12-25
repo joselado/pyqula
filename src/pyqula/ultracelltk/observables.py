@@ -136,6 +136,18 @@ def ultracell_kmesh(u,nk):
     return kmesh(u.basis.dimensionality,nk=check_nk(nk))
 
 
+def folded_broadening(u,nk):
+    """The width h.get_dos() would use on a mesh of the unit cell with as many
+    momenta as the folded mesh, N times the kpoints of the ultracell, the
+    same number in every direction"""
+    d = u.basis.dimensionality
+    nks = np.zeros(d) + np.atleast_1d(check_nk(nk))[0:d] # per direction
+    # the folded momenta per direction of the unit-cell zone; for a
+    # supercell matrix that is not diagonal they are not a rectangular
+    # mesh of the unit cell, so only their number measures them
+    return 5./(u.basis.N*np.prod(nks))**(1./d) # as dos_kmesh
+
+
 def dos(u,energies=np.linspace(-4.0,4.0,400),delta=None,nk=10,write=None):
     """Density of states per unit cell, on an nk mesh of the ultracell's
     Brillouin zone. delta defaults to the width h.get_dos() would use on a
@@ -148,13 +160,7 @@ def dos(u,energies=np.linspace(-4.0,4.0,400),delta=None,nk=10,write=None):
     from ..dos import write_dos
     write = filewrite.resolve(write,True) # the call, else the global switch
     ks = ultracell_kmesh(u,nk)
-    if delta is None:
-        d = u.basis.dimensionality
-        nks = np.zeros(d) + np.atleast_1d(check_nk(nk))[0:d] # per direction
-        # the folded momenta per direction of the unit-cell zone; for a
-        # supercell matrix that is not diagonal they are not a rectangular
-        # mesh of the unit cell, so only their number measures them
-        delta = 5./(u.basis.N*np.prod(nks))**(1./d) # as dos_kmesh
+    if delta is None: delta = folded_broadening(u,nk)
     check_delta(delta)
     es = np.concatenate([eigenvalues(u,k) for k in ks])
     ys = calculate_dos(es,energies,delta)/(np.pi*len(ks)*u.basis.N)
@@ -192,7 +198,7 @@ def site_sum(u,kS,weight,operator=None,frozen=False,num_bands=None,e=0.):
     return out,es
 
 
-def ldos(u,e=0.0,delta=0.001,nk=10,num_bands=None,write=None):
+def ldos(u,e=0.0,delta=None,nk=10,num_bands=None,write=None):
     """Local density of states per site of the supercell at energy e,
     averaged over an nk mesh of the ultracell's Brillouin zone, with the
     normalization of hs.get_ldos(mode="diagonalization"). Returns x, y and
@@ -203,9 +209,11 @@ def ldos(u,e=0.0,delta=0.001,nk=10,num_bands=None,write=None):
     ultracell matrix, sparse for the harmonic route, so that the cost does
     not grow as the cube of the kept states; the states left out add only
     the tails of their Lorentzians, and a degenerate level split by the
-    cut of n is taken in an arbitrary part"""
+    cut of n is taken in an arbitrary part. delta defaults to the width
+    that the folded mesh resolves, the one of u.get_dos()"""
     from ..ldos import write_ldos
     write = filewrite.resolve(write,True) # the call, else the global switch
+    if delta is None: delta = folded_broadening(u,nk)
     check_delta(delta)
     if num_bands is not None and (int(num_bands)!=num_bands or num_bands<1):
         raise ValueError("num_bands must be a positive integer, got "

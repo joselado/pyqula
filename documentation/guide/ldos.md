@@ -32,26 +32,62 @@ h = g.get_hamiltonian()  # get the Hamiltonian
 `h.get_ldos()` returns three arrays: the $x$ and $y$ coordinates of the sites,
 and the local density of states on each site, at the energy `e` (zero by
 default). For a periodic system the unit cell is repeated a few times, so
-the map is easier to see. For the zigzag ribbon at zero energy, about three
-quarters of the weight is on the outermost sites of the two edges. These are
+the map is easier to see. For the zigzag ribbon at zero energy, $81\%$
+of the weight is on the outermost sites of the two edges. These are
 the zigzag edge states, and this profile is what STM measures at a zigzag
 edge of graphene.
+
+The sum over $k$ is an integral over the Brillouin zone, and with a small
+broadening it needs many k-points. In 1D, `h.get_ldos()` does not use a k-mesh
+by default. It takes the Green's function of the infinite crystal, which
+contains the same sum in the limit of an infinite number of k-points,
+
+$$
+D(\omega,n) = -\frac{1}{\pi}\,\textrm{Im}\,G_{nn}(\omega+i\delta) ,
+$$
+
+with $\delta=0.001$. For a spinless chain, this gives
+$1/(\pi\sqrt{4t^2-\omega^2})$ on every site, also when we write the chain with
+two sites per cell.
+
+In 2D and in 3D the default is the sum over a k-mesh, with a broadening that
+this mesh resolves: $0.05\,t$ in 2D and $0.17\,t$ in 3D, with $t$ the largest
+hopping. The number of k-points follows the hoppings and the shape of the cell,
+so a crystal and its supercell give the same map.
+
+For a sharper map, give a smaller `delta`. In 2D this takes the Green's function
+of the infinite crystal. In 3D it interpolates the bands linearly inside the
+tetrahedra of the k-mesh. This interpolation loses weight at an energy where
+two bands cross. In a supercell the folded bands cross, and the map can be
+almost zero there, for example at $\omega=0$ for the cubic lattice in a
+$2\times 2\times 2$ cell. At the Dirac points of the diamond lattice it is 10 to 20%
+too low. So compare with the default `delta` close to such an energy.
+`integration="triangle"` has the same problem in 2D.
+
+If you give `nk`, the map is the sum over that k-mesh, and the default broadening
+is `delta=5/nk`.
 
 The keywords are
 
 - `e`: the energy $\omega$.
-- `delta`: the broadening $\delta$.
+- `delta`: the broadening $\delta$, by default 0.001 in 1D and in a finite
+  system, $0.05\,t$ in 2D and $0.17\,t$ in 3D, and `5/nk` when you give `nk`.
+- `nk`: the number of k-points per direction. It asks for the sum over that
+  k-mesh. For a 2D cell of hundreds of sites and a small `delta`, this is much
+  faster than the Green's function.
 - `operator`: weight each state with an operator, for example `"sz"` for a
   map of the spin density of states instead of the charge one.
-- `mode`: `"arpack"` (default, diagonalization on a k-mesh), `"green"`
-  (Green's function) or `"KPM"` (Chebyshev expansion, for large
+- `mode`: choose the method, `"green"` (Green's function), `"arpack"` (sum over a
+  k-mesh) or `"KPM"` (Chebyshev expansion, for large
   systems, see [Kernel polynomial method](kpm.md)).
 - `projection`: `"TB"` (default, one value per site), `"TBRS"` (the same
   values, interpolated on a continuous grid in real space) or `"atomic"`
   (each site replaced by an atomic orbital, which gives a smooth map closer
   to an STM image).
 - `num_bands`: compute only this many states around `e`, for large
-  Hamiltonians.
+  Hamiltonians. It is a sum over a k-mesh. Take a `delta` much smaller than the
+  energy range of these states, because the tails of the other states are
+  missing.
 - `solver`: with `num_bands`, `"dacp"` is faster for hundreds of states (see
   [Band structures and DOS](bands-and-dos.md)).
 
@@ -63,7 +99,7 @@ the map gives the density of states weighted by $A$, as
 `h.get_dos(operator=...)` returns it. For a state that is an eigenstate of
 $A$ the weight is $\langle\Psi|A|\Psi\rangle\,|\Psi(n)|^2$. For a state whose
 spin changes from site to site, the map shows this change. An operator that depends on momentum, such as `"valley"`, only
-works with `mode="arpack"`, because the Green's function has already summed
+works with the sum over a k-mesh, `mode="arpack"`, which is then the default, because the Green's function has already summed
 over the Brillouin zone.
 
 For a smoother map than one value per site, use `projection="TBRS"`:
@@ -118,6 +154,13 @@ over the sites of the cell, because the density of states is the same at the
 two energies. The interference is still in the shape: the maximum of the map
 is between 2 and 3 times higher at $\omega=-2t$ than at $\omega=2t$.
 
+The broadening of these maps is also `delta`. In 1D the default is
+`delta=0.01`, and in 2D and in 3D it is the one of `h.get_ldos()`. With a smaller
+`delta` the maps are computed as in `h.get_ldos()`, in 2D one energy after the
+other. With `projection="atomic"` the maps are a sum over a
+k-mesh with `nk=20`, and `delta` is `5/nk`. For a finite system the default is
+`delta=0.01`, and `delta=0.05` with `projection="atomic"`.
+
 With sites out of the plane $z=0$, as in a bilayer, and in 3D, each state is
 normalized over the volume instead. The map is then a cut of this density at
 $z=0$, so its integral over a cell is not the density of states. The orbitals decay
@@ -147,7 +190,7 @@ decays into the ribbon on every second site, on one sublattice only. On the
 right, the maps of `h.get_multildos()` at 401 energies, one column per
 energy, as a stack of STM maps. Here we use the default projection, one value
 per site, instead of `projection="atomic"`, so that each row is one site. We
-take `nk=1000` and `delta=0.05`. With the default `nk=100` and
+take `nk=1000` and `delta=0.05`. With `nk=100` and
 `delta=0.01` the map is speckled, for two reasons. The first is the k-mesh:
 the broadening is smaller than the energy step between neighboring k-points.
 At `nk=1000` this is gone, and `nk=3000` changes the map by less than

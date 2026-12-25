@@ -845,7 +845,8 @@ Optional arguments
 - mode="adaptive": how the integral over $\mathbf k$ is done, `"adaptive"`
   (with error control), `"full"` (a fixed mesh of `nk` points per direction),
   `"renormalization"` (in 2D, a fixed mesh along the first direction only) or
-  `"triangle"` (tetrahedra, the one for 3D)
+  `"triangle"` (tetrahedra, the one for 3D). `"triangle"` is wrong at an energy
+  where the folded bands of a supercell cross, so use the primitive cell
 - nk=100: the k-mesh of the three modes with a fixed mesh, one number or one
   per direction
 - gtype="bulk": `"bulk"` or `"surface"` Green's function
@@ -910,17 +911,31 @@ on every site. This is what STM measures. See
 Optional arguments:
 
 - e: the energy $\omega$ (`energy` is also accepted)
-- delta=None: broadening $\delta$, 0.001 by default. With `mode="KPM"` it is
+- delta=None: broadening $\delta$, by default 0.001 in 0D and 1D, $0.05\,t$ in
+  2D and $0.17\,t$ in 3D, with $t$ the largest hopping, and `5/nk` when you give
+  `nk`. With `mode="KPM"` it is
   the energy resolution, with `npol=200` polynomials by default
+- nk=None: number of k-points per direction. It asks for the sum over that
+  k-mesh when `mode` is not given
 - operator=None: operator the LDOS is projected on, a name, a matrix or an
   `Operator`
 - nrep=5: number of copies of the unit cell per direction in the returned
   arrays, `nrep=1` gives one cell. With `projection="TB"` the points are the
   sites of the crystal, and the middle cell is `h.geometry`
-- mode="arpack": `"arpack"` (diagonalization on a k-mesh), `"green"`
-  (Green's function) or `"KPM"` (Chebyshev expansion of each
+- mode=None: `"green"` (Green's function), `"arpack"` (diagonalization on a
+  k-mesh) or `"KPM"` (Chebyshev expansion of each
   site, for large systems, see
-  [Kernel polynomial method](kpm.md))
+  [Kernel polynomial method](kpm.md)). By default the Green's function in 1D,
+  and in 2D and 3D the sum over a k-mesh, with a number of k-points that
+  follows the hoppings and the shape of the cell. For a `delta` below the default one it is the
+  Green's function in 2D, and `integration="triangle"` in 3D. The k-mesh is
+  also taken when you give `nk`, `ks` or `num_bands`, for an operator that
+  depends on k, and for a non-Hermitian Hamiltonian
+- integration=None: how the k-mesh is summed, `"grid"`, `"triangle"` (linear
+  interpolation of the bands) or `"qtci"` (2D only). The last two are wrong at an
+  energy where the folded bands of a supercell cross, so use the primitive cell
+- num_bands=None: compute only this many states around `e`. The tails of the
+  other states are missing, so `delta` has to be small
 - npol, kpm_radius, scale, kpm_prec: only for `mode="KPM"`, the number of
   polynomials, the radius in hops around each site (`None` for the exact
   result), the energy window of the spectrum, and the precision
@@ -944,10 +959,11 @@ Compute the LDOS at many energies. Returns `(x,y,energies,ldos)`, with
 Optional arguments:
 
 - energies=linspace(-1,1,100): the energies
-- delta, nk: broadening and k-points, as in `h.get_ldos()`; by default
-  `delta=0.01`
-- mode="diagonalization": `"diagonalization"` or `"KPM"`, with the options of
-  `h.get_ldos()` in that mode
+- delta=None: broadening, by default 0.01 in 0D and 1D, $0.05\,t$ in 2D and
+  $0.17\,t$ in 3D, and `5/nk` when you give `nk`
+- nk=None: k-points per direction, by default as in `h.get_ldos()`
+- mode=None: `"diagonalization"`, `"green"` or `"KPM"`, with the options of
+  `h.get_ldos()` in that mode. The default is chosen as in `h.get_ldos()`
 - operator=None: operator the LDOS is projected on
 - num_bands=None: for a very large sparse system, compute only about this
   many states per k-point, the ones closest to the middle of `energies`.

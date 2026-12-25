@@ -13,7 +13,7 @@ f = potentials.commensurate_potential(g,minmax=[-1,1.])
 f = f*0.3 # redefine the amplitude of the modulation
 g.write_profile(f) # write the profile in a file 
 h.add_sublattice_imbalance(f) # add a sublattice imbalance with this profile
-(x,y,d) = h.get_ldos(e=0.0,num_bands=20) # compute LDOS
+(x,y,d) = h.get_ldos(e=0.0) # compute LDOS
 (k,e) = h.get_bands() # compute band structure
 
 import matplotlib.pyplot as plt

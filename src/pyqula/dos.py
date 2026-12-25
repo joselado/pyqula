@@ -194,7 +194,9 @@ def dos_kmesh(h,nk=100,delta=None,random=False,ks=None,
     linearly inside each segment, triangle or tetrahedron of the uniform
     nk mesh and integrates the resolvent over each one exactly, so the
     mesh only has to resolve the bands, not delta, and delta=0 (the
-    default for this integration) is the exact limit. "qtci" is the
+    default for this integration) is the exact limit. It is wrong at an
+    energy where the bands of a folded cell cross, since the interpolation
+    opens a gap there, so use the primitive cell. "qtci" is the
     triangle integration in 2D (tetrahedron in 3D) on a 2^R mesh whose
     band energies come from a quantics tensor cross interpolation, with the given tolerance. Both
     take an operator= with a matrix, whose expectation value weights each

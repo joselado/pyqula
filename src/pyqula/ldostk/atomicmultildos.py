@@ -107,10 +107,22 @@ def fixed_basis(operator,evals,vs,ks,scale):
     return vs
 
 
-def get_ldos(h,e=0.0,delta=0.05,write=None,**kwargs):
-    """Compute a single LDOS"""
+def level_width(h,delta,nk):
+    """The Lorentzian width of the atomic maps: delta when it is given, 0.05
+    for the levels of a 0d system, and in a crystal the width that the k-mesh
+    nk resolves, 5/nk as in h.get_dos()"""
+    if delta is not None: return delta
+    if h.dimensionality==0: return 0.05
+    from ..kpointstk.kmesh import mesh_broadening
+    return mesh_broadening(nk,h.dimensionality)
+
+
+def get_ldos(h,e=0.0,delta=None,nk=20,write=None,**kwargs):
+    """Compute a single LDOS, with the broadening of level_width"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    ldos_gen,evals,x,y,nkp = ldos_generator(h,energies=[e],delta=delta,**kwargs) 
+    delta = level_width(h,delta,nk)
+    ldos_gen,evals,x,y,nkp = ldos_generator(h,energies=[e],delta=delta,
+            nk=nk,**kwargs)
     out = ldos_gen(e) # compute the LDOS
     if write: np.savetxt("LDOS.OUT",np.array([x,y,out]).T) # save
     return x,y,out
@@ -128,12 +140,14 @@ def get_density(h,e=0.0,delta=1e-3,write=None,**kwargs):
 
 
 
-def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=0.05,write=None,**kwargs):
-    """Compute the LDOS at different eenrgies, and add an envelop atomic
-    orbital"""
+def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=None,nk=20,
+        write=None,**kwargs):
+    """Compute the LDOS at different energies, and add an envelop atomic
+    orbital, with the broadening of level_width"""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    delta = level_width(h,delta,nk)
     ldos_gen,evals,x,y,nkp = ldos_generator(h,energies=energies,delta=delta,
-            **kwargs) # get the generator
+            nk=nk,**kwargs) # get the generator
     # now compute all the LDOS
     outs = np.array([ldos_gen(e) for e in energies]) # one map per energy
     if write:

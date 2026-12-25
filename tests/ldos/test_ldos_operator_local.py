@@ -95,12 +95,14 @@ def test_a_seed_field_does_not_pick_the_map(integration):
 
 
 def test_the_diagonalization_agrees_with_the_green_function():
-    """mode='green' is -Im diag(G O + O G)/(2 pi), a property of the
+    """mode='green' is Re diag(O rho), rho = i(G-G^dagger)/(2 pi), of the
     Green's function, and mode='arpack' on the same k-mesh gives the same
-    map for operators that do not commute with H"""
+    map for operators that do not commute with H, and for a product that is
+    not Hermitian"""
     h = _rashba()
     args = dict(e=0.4,delta=0.1,nk=30)
-    for op in ["sx","sz",_hermitian(4,seed=2)]:
+    m = _hermitian(4,seed=2)
+    for op in ["sx","sz",m,m@h.get_operator("sz").get_matrix().toarray()]:
         g = _ldos(h,mode="green",operator=op,**args)
         a = _ldos(h,mode="arpack",operator=op,**args)
         assert np.max(np.abs(g)) > 1e-3
