@@ -188,7 +188,8 @@ From the [Jyvaskyla Summer School 2022](https://github.com/joselado/jyvaskyla_su
 - Exact reproduction of the selected bands on the Wannier mesh [[notebook]](jupyter-notebooks/functionalities/wannierization/02_exact_reproduction.ipynb)
 - Band disentanglement with outer and frozen energy windows [[notebook]](jupyter-notebooks/functionalities/wannierization/05_band_disentanglement.ipynb)
 - Point-group symmetry-enforced Wannierization [[notebook]](jupyter-notebooks/functionalities/wannierization/03_symmetry_enforced_wannierization.ipynb)
-- Works for 0d, 1d, 2d and 3d periodic Hamiltonians, including Nambu/BdG [[notebook]](jupyter-notebooks/functionalities/wannierization/04_dimensionality_and_bdg.ipynb)
+- Wannier functions with exact point-group and time-reversal symmetry [[notebook]](jupyter-notebooks/functionalities/wannierization/06_symmetric_wannier_functions.ipynb)
+- Works for 1d, 2d and 3d periodic Hamiltonians, including Nambu/BdG [[notebook]](jupyter-notebooks/functionalities/wannierization/04_dimensionality_and_bdg.ipynb)
 
 ## Quantum transport ##
 - Metal-metal transport [[notebook]](jupyter-notebooks/functionalities/quantum_transport/01_metal_metal_transport.ipynb)

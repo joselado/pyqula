@@ -52,6 +52,9 @@ def inversion_operation(center=(0., 0., 0.)):
 def compile_operation(h, op):
     """A CompiledSymmetry of h for op, which is a SymmetryOperation or an
     already compiled one; raises if op is not a symmetry of h"""
+    if getattr(getattr(op, "op", op), "time_reversal", False):
+        raise ValueError("the eigenvalues of an operation require a unitary one, "
+          +"and this one contains time reversal")
     if isinstance(op, CompiledSymmetry): return op
     if not isinstance(op, SymmetryOperation):
         raise TypeError("the operation must be a SymmetryOperation or a "

@@ -25,7 +25,9 @@ class WannierHamiltonian(Hamiltonian):
     wannier_band_indices, wannier_num_wann,
     wannier_disentanglement_window, wannier_clusters, wannier_centres,
     wannier_spreads, wannier_spread_total, wannier_setup_result,
-    wannier_run_result, wannier_particle_hole_operator :
+    wannier_run_result, wannier_particle_hole_operator, wannier_functional,
+    wannier_quartic_spread, wannier_symmetry_error, wannier_smallest_overlap,
+    wannier_converged :
         Wannierization diagnostics -- see
         ``wannierize.get_wannier_hamiltonian``'s docstring.
     """
@@ -42,3 +44,8 @@ class WannierHamiltonian(Hamiltonian):
         self.wannier_setup_result = None
         self.wannier_run_result = None
         self.wannier_particle_hole_operator = None
+        self.wannier_functional = None
+        self.wannier_quartic_spread = None
+        self.wannier_symmetry_error = None
+        self.wannier_smallest_overlap = None
+        self.wannier_converged = None

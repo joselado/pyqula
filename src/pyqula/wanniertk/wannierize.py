@@ -26,8 +26,9 @@ longer reproduces the selected bands, only the states inside the frozen
 window -- those exactly, at every mesh k-point -- while outside it the
 extracted subspace is a deliberately different, smoother one. That is
 the trade disentanglement makes, not an accuracy loss. Disentanglement is
-not combined with ``h.has_eh``, ``symmetries=`` or
-``auto_split_clusters`` (see :func:`get_wannier_hamiltonian`).
+not combined with ``h.has_eh`` or ``auto_split_clusters``, and with
+``symmetries=`` only for ``symmetric_functions=True`` (see
+:func:`get_wannier_hamiltonian`).
 
 Superconducting (Nambu/BdG, ``h.has_eh=True``) Hamiltonians are also
 supported, with electron-hole (particle-hole) symmetry *enforced* on the
@@ -61,9 +62,14 @@ bands are validated as a genuine union of symmetry-related multiplets, the
 reconstructed Hamiltonian's spectral symmetry is automatic for *any* CG
 gauge -- see ``_enforce_point_group_symmetry``'s docstring for the
 derivation. So ``symmetries=`` is mainly a validation gate plus numerical
-cleanup; it also does not make the Wannier functions/centres themselves symmetric (that needs CG-internal
-constraints, i.e. routing through ``sitesym.py`` for real, not attempted
-here).
+cleanup, and it leaves the Wannier functions as the minimization gives them.
+
+With ``symmetric_functions=True`` the Wannier functions themselves go into
+each other under the symmetries, time reversal included. The engine is not
+used there: ``symmetricgauge.py`` holds the constraint, the test of whether
+the bands allow it and the minimizer, which also minimizes the quartic
+spread (``functional="quartic"``), with symmetries or without them. The
+formalism is the one of arXiv:2612.38492.
 
 Gauge note: pyqula's own ``get_hk_gen()`` uses the "periodic gauge" --
 Bloch phases enter only via integer lattice-vector directions
@@ -96,8 +102,9 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from . import wannierpy
+from . import symmetricgauge, wannierpy
 from .wannierpy._engine.wannierise import wann_omega
+from ..keywords import canonical
 from ..kpointstk.kmesh import nk_per_direction
 from ..symmetrytk import pointgroup
 
@@ -602,7 +609,7 @@ def _enforce_particle_hole_symmetry(H_k_mesh, kpt_latt, C_wan):
     return H_sym
 
 
-def _resolve_symmetries(h, symmetries):
+def _resolve_symmetries(h, symmetries, symmetric_functions=False):
     """Turn ``get_wannier_hamiltonian``'s ``symmetries`` argument
     (``None``, ``"auto"``, or a list of ``pointgroup.SymmetryOperation``)
     into a group-closed list of ``pointgroup.CompiledSymmetry``, ready for
@@ -615,7 +622,11 @@ def _resolve_symmetries(h, symmetries):
     list is verified the same way, but raises instead of silently
     dropping an operation the caller explicitly asked for, since that
     almost always means a mistake in the requested operation rather than
-    something to quietly ignore."""
+    something to quietly ignore.
+
+    With ``symmetric_functions`` the group can contain time reversal, and
+    "auto" includes it when it is a symmetry of ``h``. The symmetrization of
+    the Hamiltonian alone only takes unitary operations."""
     if symmetries is None:
         return []
     if h.has_eh:
@@ -623,18 +634,35 @@ def _resolve_symmetries(h, symmetries):
             "get_wannier_hamiltonian: symmetries= is not implemented for Nambu/BdG "
             "Hamiltonians (h.has_eh=True) -- see wanniertk/../symmetrytk/pointgroup.py's "
             "module docstring")
-    if symmetries == "auto":
+    if isinstance(symmetries, str):
+        if canonical(symmetries, ["auto"]) != "auto":
+            raise ValueError(
+                f"get_wannier_hamiltonian: symmetries={symmetries!r} is not one of the accepted "
+                'values, which are "auto", None or a list of pointgroup.SymmetryOperation')
         found = pointgroup.find_point_group(h.geometry, h=h)
+        if symmetric_functions:
+            theta = pointgroup.compile_symmetry(h, pointgroup.time_reversal_operation())
+            if theta is not None: found.append(theta)
         return pointgroup.close_group(h, found)
     ops = list(symmetries)
     if not ops:
         return []
     for op in ops:
+        if op.time_reversal and not symmetric_functions:
+            raise ValueError(
+                f"get_wannier_hamiltonian: {op!r} contains time reversal, which requires "
+                "symmetric_functions=True; symmetries= alone enforces unitary operations")
         if pointgroup.compile_symmetry(h, op) is None:
+            measured = pointgroup.symmetry_deviation(h, op)
+            if measured is None:
+                reason = "it does not take the sites of the geometry to other sites. Check"
+            else:
+                reason = ("the largest element of H(gk) - g H(k) g^-1 is {:.2g}, above the "
+                          "tolerance {:.2g}. If H comes from a mean-field calculation, converge "
+                          "it further, with a smaller tol=, otherwise check").format(*measured)
             raise ValueError(
                 f"get_wannier_hamiltonian: symmetries= includes {op!r}, which is not a "
-                "verified symmetry of this Hamiltonian's geometry and H(k) (a Hamiltonian's "
-                "symmetries are always a subset of its geometry's) -- check the operation, "
+                f"verified symmetry of this Hamiltonian: {reason} the operation, "
                 'or use symmetries="auto" to only ever use genuinely-present ones')
     return pointgroup.close_group(h, ops)
 
@@ -728,12 +756,12 @@ def _enforce_point_group_symmetry(H_k_mesh, W_k_mesh, kpt_latt, group):
     mainly a numerical-residual cleanup + a strong validation gate (via
     the unitarity check) rather than a correction. What this does *not* guarantee: that the *Wannier
     functions themselves* (``W_k_mesh``, hence ``wannier_functions`` and
-    ``wannier_centres``) sit at symmetry-related positions -- that needs
-    ``D(R,k)`` to be *k-independent* (a real, generally unsatisfied
-    constraint on the gauge, analogous to electron-hole's "constancy"
-    requirement), which only CG-internal symmetry constraints (the
-    vendored but unused ``wannierpy/_engine/sitesym.py`` engine, see the
-    module docstring) can reliably achieve -- not implemented here.
+    ``wannier_centres``) go into each other under the symmetries -- that needs
+    ``D(R,k)`` to depend on k only through the lattice vectors by which the
+    functions are translated, a constraint on the gauge that the minimization
+    has to keep. This is what ``symmetric_functions=True`` does, with the
+    minimizer of ``symmetricgauge.py`` and without this function.
+    The operations here are unitary: ``D(R,k)`` has no conjugation.
 
     Accumulates by looping over each group element's *source* k (scatter-
     adding each term straight into its destination ``tgt[k_src]``) rather
@@ -1025,7 +1053,7 @@ def _wigner_seitz_cells(mp_grid, real_lattice, dim, ws_distance_tol=1e-5):
     return padded, np.array(ndegen)
 
 
-def _mesh_to_real_space(M_k_mesh, kpt_latt, mp_grid, real_lattice, dim):
+def _mesh_to_real_space(M_k_mesh, kpt_latt, mp_grid, real_lattice, dim, centres=None):
     """Inverse-Fourier-transform a Hermitian (dim1,dim1,num_kpts) Bloch
     matrix sampled on a Monkhorst-Pack mesh into a ``{R: (dim1,dim1)
     ndarray}`` dict of real-space hoppings, in pyqula's own Bloch
@@ -1058,14 +1086,53 @@ def _mesh_to_real_space(M_k_mesh, kpt_latt, mp_grid, real_lattice, dim):
       error of 4.7e-4 rather than 2.0e-3 away from the mesh for that
       band on an 11x11 mesh.
 
-    This is the plain Wigner-Seitz construction, measured from the origin
-    for every pair of Wannier functions. Wannier90's ``use_ws_distance``
-    refinement measures it from the pair's own separation, R + tau_n -
-    tau_m, instead; that only changes anything for several Wannier
-    functions centred far apart within the cell, and is not implemented."""
+    Without ``centres`` the distance is measured from the origin for every pair
+    of Wannier functions. With ``centres`` (num_wann,3), the Cartesian centres c
+    of the functions, it is the distance R + c_n - c_m between the two
+    functions of each element (:func:`_closest_images`), which is Wannier90's
+    ``use_ws_distance``. The operations of a symmetry group that map the centres
+    onto each other then map the hoppings onto each other too, so H(k) has the
+    symmetry at every k, on the mesh or not."""
+    if centres is not None:
+        return _closest_images(M_k_mesh, kpt_latt, mp_grid, real_lattice, dim, centres)
     irvec, ndegen = _wigner_seitz_cells(mp_grid, real_lattice, dim)
     M_R_all = _fourier_coefficients(M_k_mesh, kpt_latt, irvec) / ndegen[:, None, None]
     return {tuple(int(x) for x in irvec[idx]): M_R_all[idx] for idx in range(len(irvec))}
+
+
+def _closest_images(M_k_mesh, kpt_latt, mp_grid, real_lattice, dim, centres, tol=1e-5):
+    """The ``{R: matrix}`` of :func:`_mesh_to_real_space` with the element (m,n)
+    of each class of cells on the images R where the distance
+    ``|R + c_n - c_m|`` between the two functions is smallest, with equal
+    weights when several images have this distance up to ``tol``.
+
+    The element (n,m) of the class of -R has the same distances, so H(k) is
+    Hermitian at every k. The range of the search follows from the lattice, as
+    in :func:`_wigner_seitz_cells`: the smallest distance is not above
+    the largest one inside the supercell box, ``rho``, so the coordinate of
+    R + c_n - c_m along a_i is at most ``rho*|b_i|``."""
+    mp = np.asarray(mp_grid, dtype=np.int64)[:dim]
+    lattice = np.asarray(real_lattice, dtype=np.float64)[:dim]
+    dual = np.linalg.pinv(lattice).T # a_i.b_j = delta_ij, in the periodic directions
+    offsets = np.asarray(centres) @ dual.T # periodic coordinates of the centres
+    offsets = offsets[None, :, :] - offsets[:, None, :] # (m,n,dim)
+    corners = np.array(list(itertools.product([-0.5, 0.5], repeat=dim))) * mp
+    rho = np.max(np.linalg.norm(corners @ lattice, axis=1))
+    reach = (rho * np.linalg.norm(dual, axis=1) + np.max(np.abs(offsets), axis=(0, 1))) / mp
+    reach = np.ceil(reach).astype(int) + 1
+    shifts = np.array(list(itertools.product(*[range(-t, t + 1) for t in reach]))) * mp
+    cells = np.zeros((int(np.prod(mp)), 3), dtype=np.int64)
+    cells[:, :dim] = list(itertools.product(*[range(n) for n in mp])) # one of every class
+    hopping = {}
+    for cell, m in zip(cells, _fourier_coefficients(M_k_mesh, kpt_latt, cells)):
+        images = cell[:dim] + shifts
+        distance = np.linalg.norm((images[:, None, None, :] + offsets) @ lattice, axis=3)
+        closest = distance < np.min(distance, axis=0) + tol
+        weight = closest / np.sum(closest, axis=0)
+        for i in np.nonzero(np.any(closest, axis=(1, 2)))[0]:
+            R = tuple(int(x) for x in images[i]) + (0,) * (3 - dim)
+            hopping[R] = weight[i] * m
+    return hopping
 
 
 def _mesh_to_wannier_functions(W_k_mesh, kpt_latt, mp_grid):
@@ -1118,7 +1185,7 @@ def _default_hopping_cutoff(H_k_mesh, rel_cutoff=1e-6):
     return max(rel_cutoff * min(1.0, width), 1e-12 * np.max(np.abs(energies)))
 
 
-def _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, cutoff):
+def _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, cutoff, centres=None):
     """Inverse-Fourier-transform a (num_wann,num_wann,num_kpts) Bloch
     Hamiltonian sampled on a Monkhorst-Pack mesh into real-space hopping
     matrices -- so plugging the result into
@@ -1126,7 +1193,7 @@ def _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, cutoff):
     mesh k-point, and gives a Hermitian trigonometric interpolation
     elsewhere (see :func:`_mesh_to_real_space`)."""
     return _drop_negligible_cells(
-        _mesh_to_real_space(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim), cutoff)
+        _mesh_to_real_space(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, centres), cutoff)
 
 
 def _offmesh_validation_kfracs(mp_grid):
@@ -1147,7 +1214,8 @@ def _offmesh_validation_kfracs(mp_grid):
 
 
 def _offmesh_reproduction_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
-                                 hamiltonian_k, band_indices, val_kfracs, cutoff):
+                                 hamiltonian_k, band_indices, val_kfracs, cutoff,
+                                 centres=None):
     """Max eigenvalue deviation, at the :func:`_offmesh_validation_kfracs`
     points, between ``hamiltonian_k``'s true selected-band spectrum and
     the Fourier-interpolated reconstruction from ``H_k_mesh`` -- the
@@ -1157,7 +1225,7 @@ def _offmesh_reproduction_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
     (:func:`_hopping_from_bloch`), Hermitian at these points, so
     ``eigvalsh`` sees the whole matrix rather than its lower triangle."""
     hopping = _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
-                                  cutoff=cutoff)
+                                  cutoff=cutoff, centres=centres)
     cells = np.array(list(hopping.keys()), dtype=np.float64)
     ms = np.array(list(hopping.values()))
     bands = sorted(band_indices)
@@ -1173,7 +1241,7 @@ def _offmesh_reproduction_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
 
 def _checked_interpolation_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
                                  hamiltonian_k, band_indices, cutoff,
-                                 rel_tol=0.1):
+                                 rel_tol=0.1, centres=None):
     """The largest error of the bands at the midpoints of the mesh, with a
     warning when it is above rel_tol of the width of the widest band. The
     energies on the mesh are exact for any gauge, so a mesh too coarse for
@@ -1181,7 +1249,7 @@ def _checked_interpolation_error(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim,
     kfracs = _offmesh_validation_kfracs(mp_grid)
     error = _offmesh_reproduction_error(H_k_mesh, kpt_latt, mp_grid, real_lattice,
                                         dim, hamiltonian_k, band_indices,
-                                        kfracs, cutoff)
+                                        kfracs, cutoff, centres)
     energies = np.linalg.eigvalsh(np.moveaxis(H_k_mesh, 2, 0))
     # not the range of all the bands, which contains the gaps between them
     width = np.max(np.ptp(energies, axis=0))
@@ -1498,12 +1566,145 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
     return setup_result, run_result, H_k_mesh, W_k_mesh
 
 
+def _wannierize_with_symmetric_steps(h, mp_grid, kpt_latt, real_lattice, hamiltonian_k,
+        orbital_positions_frac, band_indices, num_wann, group, trial_vectors, target_centres,
+        dis_window, functional, num_iter, conv_tol, conv_window, num_starts, seedname):
+    """The Wannier functions of the band range that minimize ``functional``
+    and go into each other under the operations of ``group`` (only the identity
+    for functions without symmetry), with the minimizer of ``symmetricgauge``.
+
+    Returns ``(setup_result, run_result, H_k_mesh, W_k_mesh, target)``, the first
+    four as :func:`_wannierize_one_group`. ``run_result`` holds
+    ``wann_centres`` (3,num_wann), ``wann_spreads``, ``spread_total``,
+    ``quartic_spread``, ``symmetry_error``, ``smallest_overlap``,
+    ``iterations`` and ``converged``.
+
+    The minimization starts from the projections of the bands on the trial
+    functions. Where they are singular at some k-point, ``num_starts`` random
+    completions with fixed seeds are tried, and the lowest functional is kept
+    among the ones where every diagonal overlap is above
+    ``symmetricgauge.SMALL_OVERLAP``."""
+    dim = h.dimensionality
+    num_orbitals = len(orbital_positions_frac)
+    if target_centres is None:
+        target, vectors = symmetricgauge.target_from_vectors(group, h.geometry, trial_vectors)
+    else:
+        target = symmetricgauge.target_from_centres(group, h.geometry, target_centres, h.has_spin)
+        vectors = None
+
+    def windows(energies):
+        """Masks of the states in the outer window and in the frozen one"""
+        low, high, frozen_low, frozen_high = (
+            dis_window[k] for k in ("dis_win_min", "dis_win_max", "dis_froz_min", "dis_froz_max"))
+        inside = np.ones(energies.shape, dtype=bool)
+        if low is not None: inside &= energies >= low
+        if high is not None: inside &= energies <= high
+        frozen = np.zeros(energies.shape, dtype=bool)
+        if frozen_high is not None: frozen = inside & (energies <= frozen_high)
+        if frozen_low is not None: frozen &= energies >= frozen_low
+        return inside, frozen
+
+    setup_result = wannierpy.setup(
+        seedname, mp_grid, kpt_latt, real_lattice, num_orbitals, ["X"] * num_orbitals,
+        orbital_positions_frac @ real_lattice, backend="python",
+        win_keywords={"num_wann": num_wann, "search_shells": 5000})
+    _drop_padded_self_neighbours(setup_result, dim)
+    _require_spread_with_minimum(setup_result, mp_grid, dim, real_lattice)
+    kmesh = setup_result._engine_state["_kmesh"]
+    weights = np.asarray(kmesh.wb)
+    if functional == "quartic" and np.min(weights) < -1e-6 * np.max(np.abs(weights)):
+        raise ValueError(
+            'get_wannier_hamiltonian: functional="quartic" requires a k-mesh whose finite '
+            "differences have positive weights, since the quartic spread is not bounded by "
+            f"zero otherwise, and nk={[int(n) for n in mp_grid[:dim]]} gives a negative one on "
+            "this lattice; use a mesh with a similar spacing along every periodic direction")
+    M_matrix, eigenvalues, C_bare, H_bands = _build_overlaps(
+        hamiltonian_k, num_orbitals, kpt_latt, setup_result.nnlist, setup_result.nncell,
+        dim, orbital_positions_frac, band_indices)
+    used = weights != 0. # not the directions without periodicity
+    mesh = SimpleNamespace(
+        weights=weights[used], b=np.asarray(kmesh.bk)[:, used, 0].T,
+        neighbours=(np.asarray(kmesh.nnlist) - 1)[:, used].T,
+        overlaps=np.moveaxis(M_matrix, (2, 3), (0, 1))[used])
+    kpts, energies, states = kpt_latt.T, eigenvalues.T, np.moveaxis(C_bare, 2, 0)
+
+    inside, frozen = windows(energies)
+    for mask, wrong, message in (
+            (inside, np.sum(inside, axis=1) < num_wann, "fewer states in the outer window"),
+            (frozen, np.sum(frozen, axis=1) > num_wann, "more states in the frozen window")):
+        if np.any(wrong):
+            k = int(np.argmax(wrong))
+            raise ValueError(
+                f"get_wannier_hamiltonian: {message} than Wannier functions at "
+                f"k={kpts[k].tolist()}, {int(np.sum(mask[k]))} states for num_wann={num_wann}")
+    images = [_symmetry_target_index(compiled, kpt_latt) for compiled in group]
+    action = symmetricgauge.SymmetryAction(target, kpts, images, states)
+    action.require_closed(energies, inside, frozen)
+    symmetricgauge.check_feasibility(target, kpts, dim, hamiltonian_k, band_indices, windows)
+
+    projections = np.swapaxes(states.conj(), 1, 2) # on the orbitals of the home cell
+    if vectors is None:
+        trial = symmetricgauge.orbitals_at_centres(h.geometry, target.centres, h.has_spin, kpts)
+    else:
+        trial = vectors
+    trial = projections @ trial
+    def random_projections(seed):
+        """Of random functions around the centres, smooth in k, for an even
+        seed, and random at each k for an odd one, which reach other minima"""
+        rng = np.random.default_rng(seed)
+        if seed % 2 == 1:
+            return rng.normal(size=trial.shape) + 1j * rng.normal(size=trial.shape)
+        return projections @ symmetricgauge.orbitals_at_centres(
+            h.geometry, target.centres, h.has_spin, kpts, rng=rng)
+    starts = [symmetricgauge.covariant_start(action, trial, inside, frozen)]
+    if starts[0][1] < symmetricgauge.SINGULAR_START:
+        starts = [symmetricgauge.covariant_start(action, trial, inside, frozen,
+                                                 random_projections(seed))
+                  for seed in range(num_starts)]
+    free = inside & ~frozen if num_wann < len(band_indices) else None
+    runs = []
+    for U, _ in starts:
+        error = np.max(np.abs(action.average_gauge(U) - U))
+        if error > 1e-6:
+            raise ValueError(
+                "get_wannier_hamiltonian: the projections of the bands on the trial functions "
+                f"are too close to singular to start with exact symmetries (error {error:.2g}); "
+                "give other trial_vectors= or target_centres=")
+        for name in dict.fromkeys(("spread", functional)): # the quartic one from the spread
+            U, value, info = symmetricgauge.minimize(
+                mesh, U, action, target.centres, name, free=free, num_iter=num_iter,
+                conv_tol=conv_tol, conv_window=conv_window)
+        runs.append((value, U, info))
+    reliable = [r for r in runs if r[2].smallest_overlap > symmetricgauge.SMALL_OVERLAP]
+    value, U, info = min(reliable or runs, key=lambda run: run[0])
+    if not reliable or info.largest_phase > symmetricgauge.LARGE_PHASE:
+        warnings.warn(
+            "get_wannier_hamiltonian: the overlaps <w(k)|w(k+b)> of the Wannier functions have a "
+            f"smallest modulus of {info.smallest_overlap:.2g} and a phase of up to "
+            f"{info.largest_phase / np.pi:.2f} pi around their centres, so their spread is not "
+            "reliable on this k-mesh: raise nk")
+    if not info.converged:
+        warnings.warn(
+            f"get_wannier_hamiltonian: the minimization of the {functional} functional did not "
+            f"converge, it stopped after {info.iterations} iterations")
+    H = np.swapaxes(U.conj(), 1, 2) @ np.moveaxis(H_bands, 2, 0) @ U
+    H = action.average_functions((H + np.swapaxes(H.conj(), 1, 2)) / 2) # removes the rounding
+    run_result = SimpleNamespace(
+        wann_centres=info.centres.T, wann_spreads=info.spreads,
+        spread_total=float(np.sum(info.spreads)), quartic_spread=float(info.quartic),
+        symmetry_error=float(action.error(U)), smallest_overlap=float(info.smallest_overlap),
+        iterations=info.iterations, converged=info.converged)
+    return (setup_result, run_result, np.moveaxis(H, 0, 2), np.moveaxis(states @ U, 0, 2), target)
+
+
 def get_wannier_hamiltonian(h, bands=None, nk=12,
-        trial_vectors=None, num_iter=200, conv_tol=1e-10, conv_window=3,
+        trial_vectors=None, num_iter=None, conv_tol=1e-10, conv_window=3,
         cutoff=None, seedname="pyqula_wannier", win_keywords=None,
         auto_split_clusters=False, cluster_rel_tol=0.1, symmetries=None,
         num_wann=None, dis_win_min=None, dis_win_max=None,
-        dis_froz_min=None, dis_froz_max=None, dis_num_iter=200):
+        dis_froz_min=None, dis_froz_max=None, dis_num_iter=200,
+        symmetric_functions=False, target_centres=None, functional="spread",
+        num_starts=5):
     """Wannierize a subset of ``h``'s bands and return a new pyqula
     Hamiltonian whose real-space hoppings reproduce that band subspace on
     the wannierization mesh (and interpolate smoothly elsewhere).
@@ -1549,13 +1750,18 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         :func:`_default_nambu_trial_vectors`). Vectors given by hand have to
         contain the electron-hole partner of each one in that case.
     num_iter, conv_tol, conv_window : optional
-        Wannier90 CG minimization parameters, passed through
-        ``win_keywords``.
+        Maximum number of iterations of the minimization, and the relative
+        change of the spread over ``conv_window`` iterations that counts as
+        converged. They are Wannier90's parameters, and the minimizer of
+        ``symmetric_functions=True`` and ``functional="quartic"`` reads them in
+        the same way. ``num_iter=None`` is 200 for the first and 1000 for the
+        second, since the quartic spread converges slowly.
     cutoff : float, optional
         Real-space hopping matrices with max element below this energy are
         dropped (except the intracell (0,0,0) term, always kept), and so are
         the cells where every amplitude of ``wannier_functions`` is below it.
-        Default None: 1e-6 for the amplitudes, and for the hoppings 1e-6
+        Default None: everything is kept with ``symmetric_functions=True``.
+        Otherwise 1e-6 for the amplitudes, and for the hoppings 1e-6
         times the width of the widest band of the result, at most 1e-6
         (see :func:`_default_hopping_cutoff`), so that the bands are as
         accurate in any unit of energy. With 0 everything is kept.
@@ -1563,7 +1769,9 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         Passed to ``wannierpy.setup``/``run`` (only used for logging by
         the pure-Python backend).
     win_keywords : dict, optional
-        Extra/overriding Wannier90 ``.win`` keywords.
+        Extra/overriding Wannier90 ``.win`` keywords. Refused with
+        ``symmetric_functions=True`` and ``functional="quartic"``, which do not
+        use that engine.
     auto_split_clusters : bool, optional
         Default False -- by default all of ``band_indices`` is always
         Wannierized as a single joint group, exactly as requested. If
@@ -1618,7 +1826,10 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         operations instead, after the same per-operation verification
         (raises ``ValueError`` if one doesn't verify -- construct it with
         ``symmetrytk.pointgroup.SymmetryOperation`` and pass a ``center``
-        if the relevant rotation axis doesn't pass through the origin).
+        if the relevant rotation axis doesn't pass through the origin). The
+        largest element of H(gk) - g H(k) g^-1 has to be below about 1e-6
+        (``pointgroup.compile_symmetry``), so a mean-field Hamiltonian has
+        to be converged to that accuracy.
         Either way the requested/detected operations are closed into a
         full group (``pointgroup.close_group``), and the selected bands
         are validated as a genuine union of symmetry-related multiplets
@@ -1636,9 +1847,50 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         this option mainly acts as that validation gate plus numerical
         cleanup, not a correction. It does *not* make the *Wannier
         functions/centres themselves* (``wannier_functions``,
-        ``wannier_centres``) sit at symmetric positions -- that would need
-        symmetry constraints inside the CG minimization itself (not
-        implemented; see the module docstring).
+        ``wannier_centres``) symmetric: this is ``symmetric_functions=True``.
+    symmetric_functions : bool, optional
+        Default False. With True the Wannier functions themselves go into each
+        other, exactly, under the group generated by ``symmetries=``, which
+        is then required. The group can contain time reversal
+        (``pointgroup.time_reversal_operation()``, or
+        ``SymmetryOperation(..., time_reversal=True)``), and "auto" includes it
+        when ``h`` has it. How the functions go into each other (the target) is
+        that of the ``trial_vectors``, which have to be closed under the
+        group, or that of ``target_centres``. Raises ``ValueError`` when the
+        representations of the bands at some momentum do not allow
+        functions with this symmetry, at the points of the mesh or at the
+        high-symmetry points that it misses, and when the bands or the
+        energy windows cut a degenerate group of levels. Between the
+        mesh points the returned Hamiltonian has the symmetries too: its
+        hoppings are placed according to the distance between the
+        target centres (``_closest_images``), and none is dropped unless
+        ``cutoff`` is given. Works with energy windows (the gauge and the
+        subspace are then minimized together, and ``dis_num_iter`` has no
+        effect), not with ``h.has_eh`` nor ``auto_split_clusters``.
+        See ``symmetricgauge.py``.
+    target_centres : (n,3) array, optional
+        Cartesian positions of the Wannier functions, instead of
+        ``trial_vectors``: one s-like orbital at each one, two for a spinful
+        ``h``, up and down in this order. A position can be anywhere, also where ``h``
+        has no site, such as the center of a hexagon, and in any cell. Only for
+        ``symmetric_functions=True`` and ``functional="quartic"``.
+    functional : "spread" or "quartic", optional
+        What is minimized: the Marzari-Vanderbilt spread (default), or
+        the quartic spread, the mean over k of the squared local spread
+        density. For bands whose topology forbids localized functions
+        with the symmetry the first one grows only as the logarithm of the number
+        of k-points, and the second one as the number of k-points in 2D. The
+        quartic one can be used without symmetries as well, for comparison.
+        A quartic spread that grows with the mesh is not a proof of the
+        topology: another start (``trial_vectors``) can end in another, lower
+        minimum. The invariants are computed in ``topology.py``, such as
+        ``topology.z2_invariant``.
+    num_starts : int, optional
+        Default 5. Where the projections of the bands on the trial functions are
+        singular at some k-point, the minimization of
+        ``symmetric_functions=True`` or ``functional="quartic"`` runs from this
+        number of random completions with fixed seeds, and the best result is
+        kept. Without singular projections there is one start.
     num_wann : int, optional
         Default None, i.e. ``b-a+1`` -- the whole selected band range is
         Wannierized as a fixed subspace and reproduced exactly, the
@@ -1650,8 +1902,8 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         The selected bands are then *not* reproduced any more -- only the
         states inside the frozen window are, see ``dis_froz_max``.
         Disentanglement is not implemented together with ``h.has_eh``,
-        ``symmetries=`` or ``auto_split_clusters`` (each raises
-        ``NotImplementedError``).
+        ``auto_split_clusters``, or ``symmetries=`` without
+        ``symmetric_functions=True`` (each raises ``NotImplementedError``).
     dis_win_min, dis_win_max : float, optional
         Outer energy window: only bands falling inside it at a given
         k-point are offered to the extraction there (so the number of
@@ -1733,6 +1985,16 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         ``pointgroup.CompiledSymmetry`` actually enforced) when
         ``symmetries`` was given.
 
+        With ``symmetric_functions=True`` or ``functional="quartic"`` it also has
+        ``wannier_functional``, ``wannier_quartic_spread`` (whatever is
+        minimized), ``wannier_smallest_overlap`` (the smallest
+        ``|<w_n(k)|w_n(k+b)>|`` between neighboring k-points, where a small
+        one means that the spread is not reliable on this mesh, with a warning
+        below 0.1 or for a phase close to pi around the centres), ``wannier_converged``, and ``wannier_symmetry_error``, the
+        largest deviation from the constraint, for symmetric functions. They are
+        None otherwise. ``wannier_run_result`` then holds the result of that
+        minimizer and not of wannierpy.
+
         For a Nambu/BdG Hamiltonian it raises ``ValueError`` when the bands
         cut a degenerate group, or when ``trial_vectors`` given by hand do
         not lead to an electron-hole covariant gauge (see the module
@@ -1788,6 +2050,47 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             raise ValueError(
                 f"get_wannier_hamiltonian: the energy window needs {low} <= {high}, got "
                 f"{low}={dis_window[low]} and {high}={dis_window[high]}")
+    functional = canonical(functional, symmetricgauge.FUNCTIONALS)
+    if functional not in symmetricgauge.FUNCTIONALS:
+        raise ValueError(
+            f"get_wannier_hamiltonian: functional={functional!r} is not one of "
+            f"{sorted(symmetricgauge.FUNCTIONALS)}")
+    # the minimizer of symmetricgauge instead of the engine
+    symmetric_steps = symmetric_functions or functional != "spread"
+    if symmetric_steps:
+        chosen = "symmetric_functions=True" if symmetric_functions else f"functional={functional!r}"
+        if h.has_eh:
+            raise NotImplementedError(
+                f"get_wannier_hamiltonian: {chosen} is not implemented for Nambu/BdG "
+                "Hamiltonians (h.has_eh=True)")
+        if auto_split_clusters:
+            raise NotImplementedError(
+                f"get_wannier_hamiltonian: {chosen} is not implemented together with "
+                "auto_split_clusters=True")
+        if win_keywords:
+            raise ValueError(
+                f"get_wannier_hamiltonian: win_keywords={sorted(win_keywords)} are options of the "
+                f"Wannier90 engine, which {chosen} does not use")
+    if target_centres is not None:
+        if not symmetric_steps:
+            raise ValueError(
+                "get_wannier_hamiltonian: target_centres= requires symmetric_functions=True or "
+                "functional=\"quartic\"")
+        if trial_vectors is not None:
+            raise ValueError(
+                "get_wannier_hamiltonian: give either target_centres= or trial_vectors=, not both")
+        target_centres = np.array(target_centres, dtype=float)
+        per_centre = 2 if h.has_spin else 1
+        if target_centres.ndim != 2 or target_centres.shape[1] != 3 or \
+                len(target_centres) * per_centre != num_wann:
+            raise ValueError(
+                f"get_wannier_hamiltonian: target_centres must have shape (n,3) with "
+                f"{per_centre}*n equal to the {num_wann} Wannier functions, got "
+                f"{target_centres.shape}")
+    if num_iter is None:
+        num_iter = 1000 if symmetric_steps else 200
+    if num_starts < 1:
+        raise ValueError(f"get_wannier_hamiltonian: num_starts={num_starts} must be at least 1")
     if disentangling:
         if h.has_eh:
             raise NotImplementedError(
@@ -1806,14 +2109,19 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
 
     # resolved/verified/group-closed up front (before the expensive CG
     # run) so a bad symmetries= argument fails fast -- see _resolve_symmetries
-    symmetry_group = _resolve_symmetries(h, symmetries)
-    if disentangling and symmetry_group:
+    symmetry_group = _resolve_symmetries(h, symmetries, symmetric_functions)
+    if symmetric_functions and not symmetry_group:
+        raise ValueError(
+            "get_wannier_hamiltonian: symmetric_functions=True requires the symmetries that the "
+            "Wannier functions obey, symmetries=\"auto\" or a list of "
+            "symmetrytk.pointgroup.SymmetryOperation")
+    if disentangling and symmetry_group and not symmetric_functions:
         raise NotImplementedError(
-            "get_wannier_hamiltonian: symmetries= is not implemented together with "
+            "get_wannier_hamiltonian: symmetries= without symmetric_functions=True is not "
+            "implemented together with "
             f"disentanglement (num_wann={num_wann} < the {num_selected} bands selected) "
-            "-- wannierpy's symmetry-adapted path does not cover the frozen-window case "
-            "either (see wannierpy/_engine/sitesym.py), and the post-hoc point-group "
-            "enforcement needs the selected bands to be a union of whole multiplets")
+            "-- the symmetrization of the Hamiltonian alone needs the selected bands to be a "
+            "union of whole multiplets; symmetric_functions=True works with energy windows")
 
     particle_hole_operator = None
     if h.has_eh:
@@ -1848,7 +2156,7 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     if win_keywords:
         keywords.update(win_keywords)
 
-    default_trial_vectors = trial_vectors is None
+    default_trial_vectors = trial_vectors is None and target_centres is None
     if default_trial_vectors and disentangling: # SCDM orbitals of the windows
         windows_used = {k: keywords.get(k) for k in dis_window}
         trial_vectors = _default_disentanglement_trial_vectors(
@@ -1862,16 +2170,30 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             raise ValueError(f"trial_vectors must have shape ({num_orbitals},{num_wann}), "
                              f"got {trial_vectors.shape}")
 
-    setup_result, run_result, H_k_mesh, W_k_mesh = _wannierize_one_group(
-        seedname, mp_grid, kpt_latt, real_lattice, atom_symbols,
-        atoms_cart, num_orbitals, dim, hamiltonian_k, orbital_positions_frac,
-        band_indices, trial_vectors, keywords, particle_hole_operator,
-    )
+    hopping_centres = None # the hoppings on the cells closest to the origin
+    if symmetric_steps:
+        group = symmetry_group if symmetric_functions else pointgroup.close_group(h, [])
+        setup_result, run_result, H_k_mesh, W_k_mesh, target = _wannierize_with_symmetric_steps(
+            h, mp_grid, kpt_latt, real_lattice, hamiltonian_k, orbital_positions_frac,
+            band_indices, num_wann, group, trial_vectors, target_centres, dis_window,
+            functional, num_iter, conv_tol, conv_window, num_starts, seedname)
+        if symmetric_functions: hopping_centres = target.centres
+    else:
+        setup_result, run_result, H_k_mesh, W_k_mesh = _wannierize_one_group(
+            seedname, mp_grid, kpt_latt, real_lattice, atom_symbols,
+            atoms_cart, num_orbitals, dim, hamiltonian_k, orbital_positions_frac,
+            band_indices, trial_vectors, keywords, particle_hole_operator,
+        )
     clusters_used = [band_indices]
     wann_centres = run_result.wann_centres.T
     wann_spreads = run_result.wann_spreads
     setup_results, run_results = setup_result, run_result
-    hopping_cutoff = _default_hopping_cutoff(H_k_mesh) if cutoff is None else cutoff
+    if cutoff is not None:
+        hopping_cutoff = cutoff
+    elif symmetric_functions: # leaving out whole cells would break the symmetry
+        hopping_cutoff = 0.
+    else:
+        hopping_cutoff = _default_hopping_cutoff(H_k_mesh)
 
     if auto_split_clusters:
         clusters = _split_gapped_clusters(
@@ -1936,6 +2258,8 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     # along the padded directions of a 1D or 2D Hamiltonian the engine's
     # centres are always zero, take them from the Wannier functions
     wann_centres = _centres_with_padded_components(h, wann_centres, W_k_mesh, real_lattice)
+    if symmetric_functions: # the rounding would leave them slightly off
+        wann_centres = target.average_centres(wann_centres)
 
     particle_hole_perm = None
     if h.has_eh:
@@ -1944,22 +2268,23 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
             W_k_mesh, kpt_latt, particle_hole_operator)
         H_k_mesh = _enforce_particle_hole_symmetry(H_k_mesh, kpt_latt, particle_hole_perm)
 
-    if symmetry_group:
+    if symmetry_group and not symmetric_functions:
         H_k_mesh = _enforce_point_group_symmetry(H_k_mesh, W_k_mesh, kpt_latt, symmetry_group)
 
-    hopping = _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, hopping_cutoff)
+    hopping = _hopping_from_bloch(H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, hopping_cutoff,
+                                  hopping_centres)
     interpolation_error = None
     if not disentangling: # the bands of h are exact on the mesh only
         interpolation_error = _checked_interpolation_error(
             H_k_mesh, kpt_latt, mp_grid, real_lattice, dim, hamiltonian_k,
-            band_indices, hopping_cutoff)
+            band_indices, hopping_cutoff, centres=hopping_centres)
     # W_k_mesh is already C_bare(k) @ U_matrix(k) (see _wannierize_one_group);
     # its Fourier transform, without the negligible cells, gives the real-space
     # Wannier function coefficients (with the opposite sign and on a different
     # set of cells, see _mesh_to_wannier_functions)
     wannier_functions = _drop_negligible_cells(
         _mesh_to_wannier_functions(W_k_mesh, kpt_latt, mp_grid),
-        1e-6 if cutoff is None else cutoff)
+        1e-6 if cutoff is None and not symmetric_functions else hopping_cutoff)
 
     from .. import geometry as geometry_module
     from .wannierhamiltonian import WannierHamiltonian
@@ -1991,6 +2316,12 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
     h2.wannier_run_result = run_results
     h2.wannier_functions = wannier_functions
     h2.wannier_interpolation_error = interpolation_error
+    if symmetric_steps:
+        h2.wannier_functional = functional
+        h2.wannier_quartic_spread = run_result.quartic_spread
+        h2.wannier_symmetry_error = run_result.symmetry_error if symmetric_functions else None
+        h2.wannier_smallest_overlap = run_result.smallest_overlap
+        h2.wannier_converged = run_result.converged
     if particle_hole_perm is not None:
         h2.wannier_particle_hole_operator = particle_hole_perm
     if symmetry_group:

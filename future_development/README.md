@@ -196,6 +196,9 @@ already reached once.
 - [`qtci_screening.md`](qtci_screening.md): where a tensor cross interpolation can still help, after
   the update of qutecipy of 24 December 2026. No default route becomes faster. Built: the qtci Chern
   number on a train and the qtci Fermi surface. Open: lost pockets below eight mesh points.
+- [`symmetric_wannier.md`](symmetric_wannier.md): Wannier functions that obey a symmetry group exactly,
+  time reversal included, and the quartic spread (arXiv:2612.38492). Built, with the numbers against the
+  paper. Open: orbitals with angular momentum, Nambu, glides, the hopping cells of the other calls.
 - [`topological_invariants.md`](topological_invariants.md): the invariants the package has and
   lacks, and what was built from the survey. Roadmap; each section ends with what is left.
 - [`unfolding.md`](unfolding.md): `operator="unfold"` in every mode, and the KPM unfolding.

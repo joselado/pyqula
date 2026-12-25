@@ -506,4 +506,5 @@ run	4.1	wannier/ribbon_wannier_functions
 run	1.8	wannier/square_ribbon	
 run	2.3	wannier/square_ribbon_supercell_symmetric	
 run	1.7	wannier/superconducting_chain	
+slow	18.0	wannier/symmetric_functions	
 run	4.9	wannier/symmetric_wannierization	

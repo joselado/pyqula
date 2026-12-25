@@ -32,6 +32,11 @@ genuine glide/screw symmetry), spinless or spinful (not Nambu/BdG --
 integration). Orbital character beyond spin (e.g. p/d angular momentum)
 is not modeled -- sites are treated as point-like/scalar per basis row,
 matching ``wanniertk.wannierize``'s own orbital-basis convention.
+
+Time reversal, alone or together with a point-group operation, is the
+antiunitary case (``SymmetryOperation(..., time_reversal=True)``). There the
+Bloch amplitudes are conjugated first, ``H(k') = P(k) @ conj(H(k)) @
+P(k)^dagger`` with ``k' = -M^{-T} @ k``, see :class:`CompiledSymmetry`.
 """
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -65,15 +70,20 @@ class SymmetryOperation:
     a Cartesian ``center`` (default the origin). ``name`` is only used
     for messages/repr.
 
+    With ``time_reversal=True`` the operation is time reversal applied after
+    the matrix, an antiunitary operation. Time reversal alone is
+    :func:`time_reversal_operation`.
+
     This object alone does not know which sites/Hamiltonian it acts on --
     that mapping (site permutation, lattice-vector shifts, and whether
     the operation is actually a symmetry of a given ``Hamiltonian``) is
     always derived and verified fresh by :func:`compile_symmetry`."""
 
-    def __init__(self, matrix, center=(0., 0., 0.), name=None):
+    def __init__(self, matrix, center=(0., 0., 0.), name=None, time_reversal=False):
         self.matrix = np.array(matrix, dtype=float)
         self.center = np.array(center, dtype=float)
-        self.name = name or "R"
+        self.name = name or ("Theta*R" if time_reversal else "R")
+        self.time_reversal = bool(time_reversal)
         if self.matrix.shape != (3, 3) or not np.allclose(
                 self.matrix @ self.matrix.T, np.eye(3), atol=1e-6):
             raise ValueError(f"SymmetryOperation matrix must be a 3x3 orthogonal "
@@ -113,12 +123,26 @@ class SymmetryOperation:
         return np.cos(angle / 2) * np.eye(2, dtype=complex) - 1j * np.sin(angle / 2) * nsigma
 
 
+def time_reversal_operation(center=(0., 0., 0.)):
+    """Time reversal as a :class:`SymmetryOperation`: the complex conjugation K
+    for a spinless Hamiltonian and -i sigma_y K for a spinful one. It moves no
+    site, so its ``center`` has no effect."""
+    return SymmetryOperation(np.eye(3), center=center, name="Theta", time_reversal=True)
+
+
 class CompiledSymmetry:
     """A :class:`SymmetryOperation` resolved against a specific geometry
     (site permutation ``perm``, integer lattice-vector ``shift`` per
     site) and, once :func:`compile_symmetry` has verified it, against a
     specific ``Hamiltonian`` -- everything :func:`orbital_operator` needs
-    to build ``P(k)`` without repeating the geometry search."""
+    to build ``P(k)`` without repeating the geometry search.
+
+    With ``op.time_reversal`` the operation is ``antiunitary``: it takes the
+    amplitudes c(k) of a Bloch state to ``P(k) @ conj(c(k))``, with
+    ``P(k) = T conj(P_Q(k))``, P_Q the matrix of the spatial part and T the
+    matrix -i sigma_y on every site (1 for a spinless Hamiltonian), and it
+    maps k to minus the image of the spatial part. :func:`apply` has the
+    conjugation inside."""
 
     def __init__(self, op, perm, shift, M, has_spin):
         self.op = op
@@ -128,24 +152,30 @@ class CompiledSymmetry:
         self.has_spin = has_spin
         self.spin_dim = 2 if has_spin else 1
         self._D_spin = op.spin_matrix() if has_spin else np.eye(1, dtype=complex)
+        self.antiunitary = op.time_reversal
+        if self.antiunitary and has_spin:
+            self._D_spin = -1j * _PAULI["y"] @ self._D_spin.conj()
 
     def k_image(self, k_frac):
         """``k' = M^{-T} @ k`` -- the fractional k-point this operation
-        maps ``k_frac`` to."""
+        maps ``k_frac`` to, and minus that for an antiunitary one. ``k_frac``
+        is one momentum, or several of them (...,3)."""
         dim = self.M.shape[0] if self.M is not None else 0
         if dim == 0:
             return np.array(k_frac)
-        k = np.asarray(k_frac, dtype=float)[:dim]
-        kp = np.linalg.inv(self.M).T @ k
-        out = np.zeros(3)
-        out[:dim] = kp
+        k = np.asarray(k_frac, dtype=float)[..., :dim]
+        kp = (np.linalg.inv(self.M).T @ k[..., None])[..., 0]
+        if self.antiunitary: kp = -kp
+        out = np.zeros(k.shape[:-1] + (3,))
+        out[..., :dim] = kp
         return out
 
     def orbital_operator(self, k_frac):
         """``(P, k_image)``: the ``(num_orbitals,num_orbitals)`` unitary
         ``P(k)`` such that ``H(k_image) == P @ H(k_frac) @ P^dagger``
         for a Hamiltonian that actually has this symmetry, and the
-        fractional k-point ``k_image`` it maps ``k_frac`` to."""
+        fractional k-point ``k_image`` it maps ``k_frac`` to. For an
+        antiunitary operation it is ``P @ conj(H(k_frac)) @ P^dagger``."""
         kp = self.k_image(k_frac)
         dim = self.M.shape[0] if self.M is not None else 0
         n = len(self.perm)
@@ -158,6 +188,23 @@ class CompiledSymmetry:
                 phase = np.exp(-1j * 2 * np.pi * np.dot(kp[:dim], self.shift[i]))
             P[j * sd:(j + 1) * sd, i * sd:(i + 1) * sd] = self._D_spin * phase
         return P, kp
+
+    def apply(self, k_frac, c):
+        """The states ``c`` (num_orbitals,number of states), Bloch amplitudes at
+        ``k_frac``, after the operation: ``P @ c``, or ``P @ conj(c)`` for an
+        antiunitary one, which are amplitudes at ``k_image(k_frac)``. Several
+        momenta at once are ``k_frac`` (num_k,3) and ``c``
+        (num_k,num_orbitals,number of states)."""
+        c = np.asarray(c, dtype=complex)
+        if self.antiunitary: c = c.conj()
+        dim = self.M.shape[0] if self.M is not None else 0
+        images = self.k_image(np.atleast_2d(k_frac))[:, :dim]
+        phase = np.exp(-1j * 2 * np.pi * (images @ self.shift.T)) # (num_k,n_sites)
+        n, sd = len(self.perm), self.spin_dim
+        sites = c.reshape(len(images), n, sd, c.shape[-1]) # amplitudes of every site
+        moved = np.empty_like(sites)
+        moved[:, self.perm] = phase[:, :, None, None] * (self._D_spin @ sites)
+        return moved.reshape(c.shape)
 
 
 def _periodic_lattice_vectors(g):
@@ -199,6 +246,12 @@ def _matrix_key(M):
     (unlike raw byte comparison) isn't fooled by sign-of-zero differences
     between mathematically identical matrices."""
     return tuple(np.round(M, 6).flatten().tolist())
+
+
+def _operation_key(op):
+    """Hashable key of a :class:`SymmetryOperation` in a group: its matrix, and
+    whether it contains time reversal."""
+    return _matrix_key(op.matrix), op.time_reversal
 
 
 def _candidate_operations(axes, orders):
@@ -261,11 +314,14 @@ def _lattice_matrix(vecs, Q, tol=1e-4):
 def _match_geometry(g, op, vecs, tol_frac=1e-4, tol_pos=1e-4):
     """``(perm, shift, M)`` mapping every site to another site (up to an
     integer lattice-vector translation) under ``op``, or ``(None, None,
-    None)`` if ``op`` is not a symmetry of ``g``."""
+    None)`` if ``op`` is not a symmetry of ``g``. The identity leaves every
+    site where it is, also when several of them share one position."""
     M = _lattice_matrix(vecs, op.matrix, tol=tol_frac)
     if M is None:
         return None, None, None
     dim = g.dimensionality
+    if np.allclose(op.matrix, np.eye(3), atol=1e-6):
+        return np.arange(len(g.r)), np.zeros((len(g.r), dim)), M
     frac = get_fractional_function(g)
     r = np.array(g.r, dtype=float)
     n = len(r)
@@ -357,11 +413,33 @@ def compile_symmetry(h, op, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, op_tol=1e-6
         k = np.zeros(3); k[:dim] = rng.random(dim)
         P, kp = compiled.orbital_operator(k)
         Hk = np.asarray(todense(hk_gen(k)), dtype=complex)
+        if compiled.antiunitary: Hk = Hk.conj()
         Hkp = np.asarray(todense(hk_gen(kp)), dtype=complex)
         rounding = _ROUNDING * np.max(np.abs(Hk))
         if np.max(np.abs(Hkp - P @ Hk @ P.conj().T)) > limit + rounding:
             return None
     return compiled
+
+
+def symmetry_deviation(h, op, nk_check=6, op_tol=1e-6):
+    """``(deviation, tolerance)`` of an operation: the largest element of
+    ``H(k') - P(k) H(k) P(k)^dagger`` over the momenta of
+    :func:`compile_symmetry`, and the value above which that function refuses
+    it. None when the operation does not map the geometry onto itself"""
+    g = h.geometry
+    if not getattr(g, "has_fractional", False): g.get_fractional()
+    perm, shift, M = _match_geometry(g, op, _periodic_lattice_vectors(g))
+    if perm is None: return None
+    compiled = CompiledSymmetry(op, perm, shift, M, h.has_spin)
+    f, rng, deviation = h.get_hk_gen(), np.random.default_rng(0), 0.
+    for _ in range(nk_check):
+        k = np.zeros(3); k[:h.dimensionality] = rng.random(h.dimensionality)
+        P, kp = compiled.orbital_operator(k)
+        Hk = np.asarray(todense(f(k)), dtype=complex)
+        if compiled.antiunitary: Hk = Hk.conj()
+        Hkp = np.asarray(todense(f(kp)), dtype=complex)
+        deviation = max(deviation, np.max(np.abs(Hkp - P @ Hk @ P.conj().T)))
+    return deviation, op_tol * largest_hopping(h)
 
 
 def find_point_group(g, h=None, orders=(2, 3, 4, 6), axes=None, centers=None,
@@ -443,16 +521,22 @@ def close_group(h, ops, max_order=48, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, o
     the same answer. Newly-composed elements still always go through the
     full verification (composing two genuine symmetries of ``h`` is
     always itself one, but the composed *matrix* may not be one of the
-    ones already checked)."""
+    ones already checked).
+
+    With an operation that contains time reversal the group has elements with
+    and without it, and a product has it when only one of the factors does.
+    ``max_order`` counts the different matrices. Time reversal alone moves no
+    site, so its center does not have to be the common one."""
     hk_gen = h.get_hk_gen()  # built once, reused by every compile_symmetry call below
     base_ops = [c.op if isinstance(c, CompiledSymmetry) else c for c in ops]
-    precompiled = {_matrix_key(c.op.matrix): c for c in ops if isinstance(c, CompiledSymmetry)}
+    precompiled = {_operation_key(c.op): c for c in ops if isinstance(c, CompiledSymmetry)}
     if not base_ops:
         identity = SymmetryOperation(np.eye(3), name="E")
         return [compile_symmetry(h, identity, tol_frac=tol_frac, tol_pos=tol_pos,
                                   nk_check=nk_check, op_tol=op_tol, hk_gen=hk_gen)]
-    center = base_ops[0].center
-    for o in base_ops[1:]:
+    spatial = [o for o in base_ops if not np.allclose(o.matrix, np.eye(3), atol=1e-6)]
+    center = (spatial or base_ops)[0].center
+    for o in spatial[1:]:
         if not np.allclose(o.center, center, atol=1e-6):
             raise ValueError(
                 "close_group: all symmetries must share the same rotation center "
@@ -461,9 +545,9 @@ def close_group(h, ops, max_order=48, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, o
                 "point-group-only scope")
 
     identity = SymmetryOperation(np.eye(3), center=center, name="E")
-    group = {_matrix_key(identity.matrix): identity}
+    group = {_operation_key(identity): identity}
     for o in base_ops:
-        group.setdefault(_matrix_key(o.matrix), o)
+        group.setdefault(_operation_key(o), o)
     # worklist/BFS closure: only test products involving an element added
     # since the last round, instead of rescanning every already-checked
     # pair of the whole group on every pass (both a@b and b@a, since the
@@ -475,15 +559,17 @@ def close_group(h, ops, max_order=48, tol_frac=1e-4, tol_pos=1e-4, nk_check=6, o
         for a in worklist:
             for b in current:
                 for m in (a.matrix @ b.matrix, b.matrix @ a.matrix):
-                    k = _matrix_key(m)
+                    time_reversal = a.time_reversal != b.time_reversal
+                    k = (_matrix_key(m), time_reversal) # as _operation_key
                     if k in group: continue
-                    if len(group) >= max_order:
+                    if len({matrix for matrix, _ in group} | {k[0]}) > max_order:
                         raise ValueError(
                             f"close_group: the requested symmetries generate more than "
                             f"{max_order} elements -- this is almost certainly an unintended "
                             "continuous symmetry rather than a genuine finite point group; "
                             "pass a smaller/more specific set of symmetries")
-                    new_op = SymmetryOperation(m, center=center, name=f"({a.name})*({b.name})")
+                    new_op = SymmetryOperation(m, center=center, name=f"({a.name})*({b.name})",
+                                               time_reversal=time_reversal)
                     group[k] = new_op
                     next_worklist.append(new_op)
         worklist = next_worklist

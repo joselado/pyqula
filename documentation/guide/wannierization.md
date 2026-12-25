@@ -164,12 +164,15 @@ finite Chern number has no localized Wannier functions alone.
 
 ## Symmetry-enforced Wannierization
 
-The Wannier functions should respect the point-group symmetry of the
+The Wannier Hamiltonian should respect the point-group symmetry of the
 lattice. With `symmetries="auto"`, the point group is found from the
 geometry and the Hamiltonian, and the code first checks that the selected
 bands are a union of complete multiplets of this group at every k-point. If
 the selection cuts through a degeneracy protected by symmetry, the code
 raises a `ValueError` instead of returning a model with the wrong symmetry.
+This is a condition on the bands and on the Hamiltonian. The Wannier
+functions are still the ones of the minimization; the next section imposes
+the symmetry on them.
 A list of `symmetrytk.pointgroup.SymmetryOperation` can be given instead of
 `"auto"`, to enforce only a subgroup.
 
@@ -198,8 +201,8 @@ print("Symmetries enforced:",[c.op.name for c in hwan_sym.wannier_symmetries])
 
 The first call raises an error, and the message gives the symmetry and the
 k-point, $\Gamma$, where the selection breaks a multiplet. The second call
-gives a model with three orbitals, whose Wannier functions transform into
-each other under the operations listed in `wannier_symmetries`.
+gives a model with three orbitals, whose Hamiltonian has the operations
+listed in `wannier_symmetries`.
 
 ![Bands of the kagome lattice, with the bands of the symmetric three-orbital Wannier model on top.](img/wannier_kagome.png#only-light)
 ![Bands of the kagome lattice, with the bands of the symmetric three-orbital Wannier model on top.](img/wannier_kagome-dark.png#only-dark)
@@ -220,6 +223,167 @@ band, which is the reason why the flat band alone is rejected.
 See `examples/wannier/symmetric_wannierization/main.py` for a runnable
 script, and
 `jupyter-notebooks/functionalities/wannierization/03_symmetry_enforced_wannierization.ipynb`
+for the executed notebook.
+
+## Wannier functions with exact symmetries
+
+An atomic orbital goes into another orbital of the lattice under a symmetry.
+We can ask the same from the Wannier functions. For every operation $g$ of
+the group they have to fulfil
+
+$$
+g\,|w_{n\mathbf 0}\rangle = \sum_m D_{mn}(g)\,|w_{m\mathbf R_{mn}}\rangle ,
+$$
+
+where $\mathbf R_{mn}$ is the cell to which $g$ takes the function, and the
+unitary matrix $D(g)$ says how the functions mix, for example the rotation of
+the spin. With `symmetric_functions=True` the spread is minimized only over
+the functions that fulfil this constraint, and they fulfil it to machine precision.
+This is the method of [arXiv:2612.38492](https://arxiv.org/abs/2612.38492).
+The group can contain time reversal $\Theta$ too, and then the two spin
+functions at one position are a Kramers pair.
+
+First we have to say how the functions transform. The way we do this is by
+giving their positions with `target_centres=`. There is one $s$-like orbital
+at each position, with its two spins in a spinful model. A position can be
+empty, for example the center of a hexagon, and it can be in any unit cell. The other way is to give
+`trial_vectors=`, orbitals of the unit cell that go into each other under the
+group. This also allows other orbitals, such as the odd combination of two
+sites.
+
+The bands do not allow every position. At a high-symmetry point the Bloch
+states have definite eigenvalues under the rotations, and the Wannier functions
+must have the same ones. As an example we take the Kane-Mele model with a
+sublattice imbalance $m$. It is a topological insulator for
+$m<3\sqrt{3}\,\lambda_{SO}$, and trivial for a larger $m$:
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.symmetrytk import pointgroup
+
+def kane_mele(mass):
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_kane_mele(-0.06*2/np.sqrt(3)) # lambda_SO=0.06
+    h.add_onsite([mass,-mass]) # sublattice imbalance
+    return h
+
+h = kane_mele(0.5) # trivial insulator
+r = h.geometry.r # the two sites, A and B
+hexagon = r[0]-np.array([1.,0.,0.]) # center of a hexagon
+a = 2*np.pi/3
+C3 = np.array([[np.cos(a),-np.sin(a),0.],[np.sin(a),np.cos(a),0.],[0.,0.,1.]])
+group = [pointgroup.SymmetryOperation(C3,center=hexagon), # rotation
+         pointgroup.SymmetryOperation(np.diag([1.,-1.,1.]),center=hexagon), # mirror
+         pointgroup.time_reversal_operation()]
+
+# a Kramers pair on the site B, the one with the lower onsite energy
+hwan = h.get_wannier_hamiltonian(bands=[0,1],nk=12,symmetries=group,
+                    symmetric_functions=True,target_centres=[r[1]])
+print("Centres:",hwan.wannier_centres)
+print("Error of the constraint:",hwan.wannier_symmetry_error)
+
+try: # the same pair on the site A
+    h.get_wannier_hamiltonian(bands=[0,1],nk=12,symmetries=group,
+                    symmetric_functions=True,target_centres=[r[0]])
+except ValueError as e: print(e)
+```
+
+The first call puts the two functions exactly on the site B, and the error of
+the constraint is about $10^{-15}$. The second call raises a `ValueError`. Its
+message says at which k-point, here K, the bands do not have the
+representation of these functions. So the electrons of this insulator are on
+the site B. In the topological phase, $m=0.1$, both sites are refused, and the
+center of the hexagon is allowed.
+
+The Hamiltonian has to obey the symmetries to about $10^{-6}$ of the hopping. A
+Hamiltonian from a mean-field loop often has larger errors, so converge the loop
+further, with a smaller `tol=`, before you impose its symmetries.
+
+## The quartic spread and topological bands
+
+With time reversal alone, the representations allow a Kramers pair on
+a site in both phases. The obstruction of the topological insulator
+is a different one: such a pair exists, but it cannot be exponentially localized.
+How do we see it? The spread $\Omega$ is infinite for these functions, but on a k-mesh it
+grows only as the logarithm of the number of k-points, and this is easy to miss.
+The quartic spread is more sensitive. We take the local spread $\rho(\mathbf k)$,
+the contribution of each k-point to the spread, and average its square,
+
+$$
+Q_4 = \frac{1}{N_k}\sum_{\mathbf k}\rho(\mathbf k)^2 .
+$$
+
+If the Bloch functions have a singularity at one momentum, $\rho$ has a sharp
+peak there. In two dimensions $Q_4$ then grows as the number of k-points $N_k$, while it
+converges for localized functions. We minimize it with
+`functional="quartic"`, with and without symmetries:
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula.symmetrytk import pointgroup
+
+theta = pointgroup.time_reversal_operation()
+# spin along x on A, along -x on B, a start that breaks time reversal
+broken = np.array([[1.,0.],[1.,0.],[0.,1.],[0.,-1.]])/np.sqrt(2.)
+
+h = geometry.honeycomb_lattice().get_hamiltonian()
+h.add_kane_mele(-0.06*2/np.sqrt(3)) # lambda_SO=0.06
+h.add_onsite([0.1,-0.1]) # small sublattice imbalance, a topological insulator
+for nk in [6,12]:
+    hs = h.get_wannier_hamiltonian(bands=[0,1],nk=nk,functional="quartic",
+            symmetries=[theta],symmetric_functions=True)
+    hf = h.get_wannier_hamiltonian(bands=[0,1],nk=nk,functional="quartic",
+            trial_vectors=broken)
+    print(nk,hs.wannier_quartic_spread,hf.wannier_quartic_spread)
+```
+
+From $6\times6$ to $12\times12$ k-points, $Q_4$ of the Kramers pair goes from
+8.1 to 28.2, a factor 3.5, close to the factor 4 of the number of k-points. Without the
+symmetry it goes from 4.7 to 8.4, and the growth slows down with a denser mesh.
+
+![Quartic spread of the occupied bands of the Kane-Mele model as a function of the number of k-points.](img/wannier_quartic.png#only-light)
+![Quartic spread of the occupied bands of the Kane-Mele model as a function of the number of k-points.](img/wannier_quartic-dark.png#only-dark)
+
+The Kramers pair of the topological phase (orange) gives almost a straight line, up
+to $Q_4=60$ with 324 k-points. The same bands without the symmetry (blue)
+stay close to 10, so they have localized Wannier functions, but these are not
+Kramers partners. In the trivial phase (green) the Kramers pair is localized,
+with $Q_4$ about 4. The two Kramers pairs use the same start, the default one.
+
+Is a growing $Q_4$ a proof of the topology? No. The minimization ends in the
+minimum close to its start, and a different start can end in a different one. For
+example, in the trivial phase with $m=0.5$, a start on the site A, the empty one,
+gives $Q_4=30$ and 82 for `nk=9` and `nk=15`, although the pair on the site B is
+localized. So compare several meshes and several `trial_vectors=`, and keep the
+lowest $Q_4$. To know the phase, compute the invariant with
+`topology.z2_invariant(h)`, see [Z2 invariant](topological-invariants.md#z2-invariant).
+
+??? example "Code of this figure (documentation/figures/wannier_quartic.py)"
+
+    ```python
+    --8<-- "wannier_quartic.py"
+    ```
+
+The keywords are:
+
+- `symmetric_functions`: `True` imposes the operations of `symmetries=` on the functions; the default `False` only on the Hamiltonian.
+- `symmetries`: the list of operations, which are completed to a group. `"auto"` also takes time reversal when the Hamiltonian has it. It only looks for operations around the origin, and in 2D it finds the mirror $z\rightarrow-z$, which fixes $s_z$ of each function.
+- `target_centres`: positions of the functions, one $s$-like orbital each (a Kramers pair with spin).
+- `trial_vectors`: orbitals of the unit cell that go into each other under the group; by default the orbitals where the bands have most weight.
+- `functional`: `"spread"` for $\Omega$ or `"quartic"` for $Q_4$.
+- `num_starts`: number of starting points when the trial functions are orthogonal to the bands at some k-point (default 5).
+
+The returned Hamiltonian also has the symmetries between the points of the
+mesh. `wannier_quartic_spread` gives $Q_4$ and `wannier_converged` says if the
+minimization converged. `wannier_smallest_overlap` is the smallest overlap of a function
+between neighboring k-points. When it is far from 1 the spread is not reliable. You
+get a warning to increase `nk` when it is below 0.1, or when the phase of an
+overlap is close to $\pi$.
+
+See `examples/wannier/symmetric_functions/main.py` for a runnable script, and
+`jupyter-notebooks/functionalities/wannierization/06_symmetric_wannier_functions.ipynb`
 for the executed notebook.
 
 ## Disentanglement
@@ -297,9 +461,12 @@ without disentanglement), together with the centres and spreads.
 A window without a smaller `num_wann`, `dis_froz_min` without
 `dis_froz_max`, or a `num_wann` outside $1$ to the number of bands raises an
 error, since the window would be ignored otherwise. Disentanglement does not
-work together with a Nambu (BdG) Hamiltonian, with `symmetries=`, or with
-`auto_split_clusters=True`; these combinations raise a
-`NotImplementedError`. Always give the window with the `dis_*` keywords and
+work together with a Nambu (BdG) Hamiltonian or with
+`auto_split_clusters=True`, and with `symmetries=` it needs
+`symmetric_functions=True`; the other combinations raise a
+`NotImplementedError`. With symmetric functions the edges of the windows
+cannot cut a group of levels related by symmetry, and the code raises a
+`ValueError` if they do. Always give the window with the `dis_*` keywords and
 not through `win_keywords=`, since this last one is passed on without any
 check.
 

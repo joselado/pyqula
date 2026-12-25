@@ -47,8 +47,10 @@ Hermitian (`tests/wannier/test_wigner_seitz_hoppings.py`).
 function is a function, so every class of cells appears once (the `fftfreq` box), since
 splitting an amplitude over degenerate images would break its normalization.
 Wannier90's `use_ws_distance` refinement (the Wigner-Seitz test on `R + tau_n - tau_m`
-per pair of Wannier functions) is not implemented; it only matters for several Wannier
-functions centred far apart within the cell.
+per pair of Wannier functions) is `_closest_images`, used only with
+`symmetric_functions=True` and with the target centres, so that H(k) keeps the symmetry between
+the mesh points. For the other calls it would change their numbers, which is a decision of
+the maintainer (`future_development/symmetric_wannier.md`).
 
 How far the interpolation between mesh points is converged depends on the Wannier
 functions, not on these cells: a band group that comes close to the rest of the spectrum
@@ -73,8 +75,8 @@ zero put the orbitals of the returned Hamiltonian at the wrong positions.
 Outside a frozen window the reproduction is of the *optimal subspace* rather than exact.
 That is the correct behaviour and what the tests assert -- do not treat it as a bug to fix.
 
-Disentanglement combined with `has_eh`, `symmetries=` or `auto_split_clusters` raises
-`NotImplementedError` naming the combination.
+Disentanglement combined with `has_eh`, `auto_split_clusters`, or `symmetries=` without
+`symmetric_functions=True` raises `NotImplementedError` naming the combination.
 `auto_split_clusters=True` works with `trial_vectors=` (each cluster takes the vectors with the
 largest weight in its bands), for a `has_eh` Hamiltonian (a cluster holds the bands at E and
 their partners at -E), and for both at once. Then the trial vectors go to the clusters in
@@ -82,6 +84,36 @@ electron-hole pairs (`_particle_hole_pairs`), since the two vectors of a pair ha
 in every cluster, and a set where a vector has no partner as another column, up to a phase,
 raises `ValueError`. Do not go back to one column at a time: two halves of different pairs in one
 cluster have no electron-hole symmetric Wannier functions.
+
+## Symmetric Wannier functions and the quartic spread
+
+`symmetries=` alone only validates the bands and symmetrizes the Hamiltonian; the functions stay as
+the engine leaves them. `symmetric_functions=True` makes the functions themselves obey the
+group, time reversal included (`pointgroup.time_reversal_operation()`), and
+`functional="quartic"` minimizes Q4, with or without symmetries. Both use the minimizer of
+`symmetricgauge.py` (arXiv:2612.38492, the mathematics is in its docstring) and not the engine, so
+`wannier_run_result` is not a wannierpy result there. Six things not to undo:
+
+- The phase of `P_g(k)` holds the image momentum k', not k. With k the constraint fails away from
+  the little group.
+- The group needs the identity, and the average over it is the projector on the allowed steps. The
+  averaged gradient is then the exact one, and no Schur blocks are needed.
+- The start has a random part where the projections are singular (a Kramers pair in the Z2 phase at K).
+  Without it the SVD at K and at K' picks unrelated vectors and breaks the symmetry. Half of the
+  seeds are smooth in k and half are not, since each kind misses minima that the other finds.
+- The feasibility test refuses a target only when 8 random maps lack the rank. One map alone falls below
+  the threshold by accident in some percent of the calls with 8 to 16 functions.
+- A phase of an overlap that is pi or -pi by symmetry, or undefined, enters the centres as zero and the
+  spread as pi^2 (`localization`), otherwise both follow the rounding.
+- The feasibility test also visits k-points with coordinates in multiples of 1/12. A mesh that misses K
+  accepts wrong centres otherwise.
+
+It raises `ValueError` for a target that the group does not close, for bands that do not have the
+representations of the target, for a band range or window edge that cuts a degenerate group, for
+`win_keywords=`, and for the quartic spread on a mesh with a negative weight. Nambu and
+`auto_split_clusters=True` raise `NotImplementedError`. On coarse meshes check
+`wannier_smallest_overlap`: a spread with an overlap near zero means nothing. A quartic spread that grows with the mesh is no proof of the
+topology, since the result depends on the start; use the same start for the cases that are compared.
 
 ## The backend
 
@@ -94,5 +126,6 @@ normally, not as an optional backend.
 ## Where to look
 
 - `examples/wannier/get_wannier_hamiltonian/main.py` -- a runnable demo
+- `examples/wannier/symmetric_functions/main.py` -- symmetric functions and the quartic spread
 - `tests/wannier/` -- correctness tests, exact-reproduction checks against the original
   spectrum

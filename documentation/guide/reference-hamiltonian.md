@@ -2576,8 +2576,9 @@ Optional arguments:
 - trial_vectors=None: matrix of size (orbitals, Wannier functions) with the
   orbitals from which the minimization starts, by default the orbitals of the
   model where the bands have most weight
-- num_iter=200: maximum number of iterations of the minimization of the
-  spread; if it does not converge, a warning is printed
+- num_iter=None: maximum number of iterations of the minimization; if it does
+  not converge, a warning is printed. `None` is 200, and 1000 with
+  `symmetric_functions=True` or `functional="quartic"`
 - auto_split_clusters=False: `True` also Wannierizes each group of bands
   separated by a gap alone, and keeps this result if its energies between the
   points of the mesh are better. The `trial_vectors` of a BdG Hamiltonian are
@@ -2585,7 +2586,21 @@ Optional arguments:
 - cluster_rel_tol=0.1: smallest gap between two such groups, as a fraction of
   the energy range of the bands
 - symmetries=None: `"auto"` to find and impose the point group, or a list of
-  `symmetrytk.pointgroup.SymmetryOperation`
+  `symmetrytk.pointgroup.SymmetryOperation`. An operation that the Hamiltonian
+  does not have to about $10^{-6}$ raises `ValueError`
+- symmetric_functions=False: `True` imposes the symmetries on the Wannier
+  functions themselves, and not only on the Hamiltonian. The group can then
+  contain `symmetrytk.pointgroup.time_reversal_operation()`. Raises
+  `ValueError` when the bands do not allow such functions
+- target_centres=None: positions, an array `(n,3)`, of symmetric functions, one
+  $s$-like orbital each (its two spins in a spinful model), instead of
+  `trial_vectors`
+- functional="spread": quantity that is minimized, the spread or `"quartic"`,
+  the quartic spread $Q_4$, which grows with the number of k-points when the
+  topology does not allow localized functions with the symmetry. It can also
+  grow because of the start, so compute the invariant to know the phase
+- num_starts=5: starting points tried when the trial functions are orthogonal
+  to the bands at some k-point
 - num_wann=None: number of Wannier functions. `None` uses the whole set of
   bands, which is then reproduced exactly. A smaller number uses the
   Souza-Marzari-Vanderbilt disentanglement, and then only the frozen window
@@ -2602,8 +2617,11 @@ A `dis_*` argument without a smaller `num_wann` raises `ValueError`, and so
 does an outer window without enough states at some k-point.
 For a BdG Hamiltonian the bands must contain both partners of every pair,
 `a+b` equal to the number of bands minus one.
-Disentanglement with a BdG Hamiltonian, with `symmetries=`, or with
-`auto_split_clusters=True` raises `NotImplementedError`.
+Disentanglement with a BdG Hamiltonian, with `auto_split_clusters=True`, or
+with `symmetries=` and `symmetric_functions=False` raises
+`NotImplementedError`. So do `symmetric_functions=True` and
+`functional="quartic"` with a BdG Hamiltonian or with
+`auto_split_clusters=True`.
 
 Returns a new, smaller Hamiltonian. `.wannier_centres`, `.wannier_spreads`
 and `.wannier_spread_total` give the centers and spreads of the Wannier
@@ -2611,7 +2629,12 @@ functions, and `.wannier_num_wann` and `.wannier_disentanglement_window`
 what was used (the window is `None` without disentanglement).
 `.wannier_interpolation_error` is the largest error of the bands halfway
 between the mesh points (`None` with disentanglement), and a warning is given
-when it is large
+when it is large. With `symmetric_functions=True` or `functional="quartic"`
+there are also `.wannier_quartic_spread`, `.wannier_converged`,
+`.wannier_symmetry_error` (error of the symmetry constraint) and
+`.wannier_smallest_overlap` (smallest overlap between neighboring k-points, a
+small one means that `nk` is too small, and it gives a warning, as a phase of
+the overlap close to $\pi$ does)
 
 ## h.get_szsz_mean_field_hamiltonian()
 Self-consistent Hartree-Fock mean field of an Ising exchange interaction
