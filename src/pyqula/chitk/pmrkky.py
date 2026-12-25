@@ -6,11 +6,15 @@ from ..check import require_hermitian
 from ..multicell import hopping_scale
 
 
-def explicit_rkky(h,ri=None,rj=None,nk=10,dj=None):
+def explicit_rkky(h,ri=None,rj=None,nk=10,dj=None,ii=None,jj=None):
     """Compute the RKKY interaction explicitly by adding
     local exchange fields on the sites of h at the positions ri and rj, of
     strength dj (None: 0.1 times the largest hopping of h, so that J scales
     as the inverse of the energy unit of h).
+
+    A position that several orbitals share gets the field on all of them, so
+    J is the coupling of their total moments. The indices ii and jj take the
+    place of ri and rj, and put each field on that one site of the geometry.
 
     With E(s,s') the total energy per cell with the fields s*dj and s'*dj
     along z on the two sites, at the filling of h, the coupling is
@@ -31,6 +35,8 @@ def explicit_rkky(h,ri=None,rj=None,nk=10,dj=None):
     in total, against -0.009 of the linear response of the infinite one.
     Check also that J does not change with dj: in a metal whose last shell of
     degenerate states is partly filled on the mesh it grows as 1/dj."""
+    if ii is not None: ri = h.geometry.r[ii]
+    if jj is not None: rj = h.geometry.r[jj]
     if ri is None:
       raise ValueError("explicit_rkky needs the position of the first "
               "impurity, pass it as ri")
@@ -50,8 +56,13 @@ def explicit_rkky(h,ri=None,rj=None,nk=10,dj=None):
     from ..potentials import delta
     def energy(si,sj): # total energy with the fields si*dj and sj*dj along z
         hf = h0.copy()
-        for (r,s) in [(ri,si),(rj,sj)]: # add the two local exchange fields
-            hf.add_exchange(delta(r,v0=np.array([0.,0.,1.])*dj*s))
+        for (i,r,s) in [(ii,ri,si),(jj,rj,sj)]: # the two local fields
+            if i is None: # every orbital at the position
+                hf.add_exchange(delta(r,v0=np.array([0.,0.,1.])*dj*s))
+            else: # one site
+                b = np.zeros((len(hf.geometry.r),3))
+                b[i,2] = dj*s
+                hf.add_exchange(b)
         fermi = hf.get_fermi4filling(filling,nk=nk) # at the same filling
         return hf.get_total_energy(nk=nk,fermi=fermi)
     # the mixed second difference has no term linear in one of the fields,

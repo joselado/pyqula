@@ -125,6 +125,58 @@ def _refuse_roundoff(ht,smatrix,selfs,energy,delta):
             "energy"%(energy,delta,delta_min))
 
 
+def _is_hermitian(blocks):
+    """Whether a matrix is Hermitian to 1e-8 of its largest entry, given as a
+    dictionary of blocks (i,j), or cell -> hopping with the key of the
+    opposite cell for the adjoint block"""
+    from ..algebra import todense
+    blocks = {k:np.asarray(todense(m)) for (k,m) in blocks.items()
+                if m is not None}
+    size = max([_max_abs(m) for m in blocks.values()]+[0.])
+    for (k,m) in blocks.items():
+        k2 = k[::-1] if len(k)==2 else tuple(-x for x in k)
+        m2 = dagger(blocks[k2]) if k2 in blocks else 0.*m
+        if _max_abs(m-m2)>1e-8*size: return False
+    return True
+
+
+def lossy_leads(ht):
+    """Whether a lead of the junction has a gain or a loss. The sample under
+    a LocalProbe is one of its two leads"""
+    if hasattr(ht,"frozen_lead"): # a LocalProbe
+        h = ht.H # the sample
+        parts = [{(0,0):ht.lead.intra}]
+        if hasattr(h,"m"): # an Embedding, and the cell with the defect
+            parts.append({(0,0):h.m})
+            h = h.H
+        parts.append(h.get_dict())
+    else: parts = [{(0,0):getattr(ht,name,None)}
+                     for name in ("left_intra","right_intra")]
+    return not all(_is_hermitian(p) for p in parts)
+
+
+def lossy_center(ht):
+    """Whether the central Hamiltonian of a junction has a gain or a loss"""
+    c = getattr(ht,"central_intra",None)
+    if c is None: return False # a LocalProbe has no central region
+    if not isinstance(c,list): c = [[c]]
+    return not _is_hermitian({(i,j):c[i][j] for i in range(len(c))
+                                for j in range(len(c))})
+
+
+def require_conserved_current(ht,what,center=True):
+    """Raise if a gain or a loss in a lead, or in the center, creates or
+    absorbs current, for a routine that takes the current of the two leads as
+    the same one. what is the noun phrase the message opens with"""
+    if not lossy_leads(ht) and not (center and lossy_center(ht)): return
+    message = (what+" needs a conserved current, and this junction has a gain "
+        "or a loss (a non-Hermitian Hamiltonian)")
+    if not lossy_leads(ht) and not getattr(ht,"has_eh",False):
+        message += ("; ht.landauer() gives the transmission between two "
+            "normal leads with the gain or the loss in the central region")
+    raise NotImplementedError(message)
+
+
 def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     """Calculate the S-matrix of an heterostructure.
 
@@ -152,6 +204,7 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     function come from one sweep over the blocks (green.corner_blocks),
     where four calls of gauss_inverse made a whole sweep each
     (bug_audit_9.md #69)."""
+    if check: require_conserved_current(ht,"the scattering matrix")
     # now do the Fisher Lee trick
     if delta is not None and delta!=ht.delta: # explicit, different delta
         ht = ht.with_delta(delta) # rebind it, see the docstring above
@@ -239,6 +292,7 @@ def get_smatrix_batch(ht,energies,delta=None):
     the square roots of the Gamma matrices are computed for all the
     energies at once. The numbers are those of get_smatrix to roundoff,
     for the junctions of has_smatrix_batch."""
+    require_conserved_current(ht,"the scattering matrix")
     if delta is None: delta = ht.delta
     from ..algebra import todense
     from ..keldyshtk.current import _dense_hlist
@@ -297,13 +351,16 @@ def projected_transmission(ht,energy=0.0,delta=None,left_channel=None,
     Hamiltonian ("up", "dn"). It has to commute with the onsite and the
     hopping matrix of its lead, so that an electron keeps its channel
     along the lead, see _channel_projector.
-    With extra_delta_central the current that leaves the center is smaller
-    than the one that enters, and T is the one that leaves."""
+    With extra_delta_central, or with a gain or a loss in the central
+    Hamiltonian, the current that leaves the center is not the one that
+    enters, and T is the one that leaves."""
     Pl = _channel_projector(ht,left_channel,lead=0)
     Pr = _channel_projector(ht,right_channel,lead=1)
-    # with an extra broadening of the center some current is lost there, and
-    # the matrix is not unitary: the transmission is read from it as it is
-    check = getattr(ht,"extra_delta_central",0.)==0.
+    # with a broadening, a gain or a loss of the center, the current is not
+    # conserved, and the matrix is not unitary: the transmission is read from
+    # it as it is
+    check = getattr(ht,"extra_delta_central",0.)==0. and not lossy_center(ht)
+    require_conserved_current(ht,"the transmission",center=False)
     t = get_smatrix(ht,energy=energy,delta=delta,check=check)[1][0] # left to right
     if Pl is not None: t = t@Pl
     if Pr is not None: t = Pr@t

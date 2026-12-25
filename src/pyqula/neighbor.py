@@ -276,10 +276,57 @@ def shell_starts(ds,n=None):
     return np.array(out)
 
 
+def first_at_position(r,tol=1e-2):
+    """Indices of the first site at each different position of r, so that
+    several orbitals at one position count as one atom"""
+    from scipy.spatial import cKDTree
+    r = np.array(r)
+    pairs = cKDTree(r).query_pairs(tol,output_type="ndarray") # with i<j
+    keep = np.ones(len(r),dtype=bool)
+    keep[pairs[:,1]] = False
+    return np.where(keep)[0]
+
+
+def reduced_geometry(g):
+    """The same crystal in the cell of the shortest lattice vectors, with
+    its sites brought into that cell, or g itself when it is already so"""
+    dim = g.dimensionality
+    if dim==0: return g
+    A = np.array([g.a1,g.a2,g.a3][:dim],dtype=np.float64)
+    A0 = A.copy()
+    shifts = list(np.ndindex(*(3,)*(dim-1)))
+    changed = True
+    while changed:
+        changed = False
+        for i in range(dim):
+            o = [j for j in range(dim) if j!=i]
+            for j in o: # subtract the projection on each of the others
+                m = np.round(A[i]@A[j]/(A[j]@A[j]) - 1e-6)
+                new = A[i]-m*A[j]
+                if new@new<(1.-1e-6)*(A[i]@A[i]): A[i],changed = new,True
+            for s in shifts: # and the combinations of both in 3D
+                new = A[i]+sum((s[l]-1)*A[j] for (l,j) in enumerate(o))
+                if new@new<(1.-1e-6)*(A[i]@A[i]): A[i],changed = new,True
+    r = np.array(g.r)
+    cells = np.floor(r@np.linalg.pinv(A)+1e-6) # the cell of each site
+    if np.max(np.abs(A-A0))<1e-9 and np.all(cells==cells[0]): return g
+    g = g.copy()
+    r = r - cells@A
+    g.a1 = A[0]
+    if dim>1: g.a2 = A[1]
+    if dim==3: g.a3 = A[2]
+    g.x,g.y,g.z = r[:,0],r[:,1],r[:,2]
+    g.xyz2r() # also the fractional coordinates, in the new vectors
+    return g
+
+
 def neighbor_distances(g,n=4):
     """Return distances to neighbors:
     - n: number of neighbors wanted
-    These are the n shortest neighbor shells of a supercell of g, each one
+    These are the n shortest neighbor shells of a supercell of g, taken in the
+    cell of its shortest lattice vectors (a skewed cell repeated a few times is
+    a thin strip that misses near neighbors) and repeated until it reaches the
+    last of them in every direction, each one
     given by its shortest distance, rounded to 1e-6. The distances of a shell
     can differ by the rounding of the positions or by a small relaxation, up
     to shell_width times the shortest distance (see shell_windows, which
@@ -288,9 +335,26 @@ def neighbor_distances(g,n=4):
     cost is linear in the number of sites; the distance of every pair was
     quadratic in time and memory (28 s at 10,000 sites, an 80 GB array at
     100,000)."""
+    g = reduced_geometry(g) # a compact cell
     nsuper = max([n//len(g.r)+3,3])
-    g = g.supercell(nsuper) # create supercell
-    r = np.array(g.r) # positions
+    dim = g.dimensionality
+    if dim==0: return _shells(g.r,n)
+    # one over the distance between the planes that bound the cell
+    B = np.linalg.pinv(np.array([g.a1,g.a2,g.a3][:dim],dtype=np.float64))
+    b = np.max(np.linalg.norm(B,axis=0))
+    while True:
+        out = _shells(g.supercell(nsuper).r,n)
+        if len(out)==0: return out
+        # the cells that hold every pair up to the last distance found
+        need = int(np.ceil(out[-1]*b-1e-6))+1
+        if nsuper>=need: return out
+        nsuper = need
+
+
+def _shells(r,n):
+    """The n shortest neighbor shells of the positions r, see
+    neighbor_distances"""
+    r = np.array(r) # positions
     if len(r)<2: return np.array([]) # no pair of sites
     from scipy.spatial import cKDTree
     tree = cKDTree(r)

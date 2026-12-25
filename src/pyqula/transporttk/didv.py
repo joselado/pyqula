@@ -371,6 +371,12 @@ def didv(ht,energy=0.0,delta=1e-6,opl=None,opr=None,
     transmission from the first ones into the second ones, see
     smatrix.projected_transmission.
 
+    Both methods take the current of the two leads as the same one, so a
+    lead, a sample or a central region with a gain or a loss raises
+    NotImplementedError. Only with opl or opr can the central region have
+    them, since the transmission is then read from the scattering matrix as
+    it is.
+
     `energy` is a single bias. For an array of them see didv_curve."""
     if method=="auto":
         method = "keldysh" if _both_leads_superconducting(ht) else "smatrix"

@@ -36,17 +36,18 @@ def rkky_map(h0,n=2,mode="LR",verbose=False,fsuper=8,**kwargs):
         gs = h.geometry # geometry of the supercell
         lat = np.array([gs.a1,gs.a2,gs.a3])[0:gs.dimensionality]
         inv = np.linalg.pinv(lat) # to fractional coordinates
-        def to_cell(r):
-            """Bring a position back to the cell of the supercell, on the
-            site that it is a periodic image of"""
-            shifts = np.round((gs.r - r)@inv)@lat # lattice vector per site
-            i = np.argmin(np.sum((gs.r - r - shifts)**2,axis=1))
-            return r + shifts[i]
+        def to_cell(r,ii):
+            """Index of the site of the supercell that is a periodic image of
+            the site ii of the unit cell at the position r. Several orbitals
+            can share a position, so only the copies of ii are looked at"""
+            copies = np.where(gs.supercell_primal_index==ii)[0]
+            dr = gs.r[copies] - r
+            dr = dr - np.round(dr@inv)@lat # up to a lattice vector
+            return copies[np.argmin(np.sum(dr**2,axis=1))]
         def get_rkky(d,ii,jj): # site ii in the cell d, site jj in the origin
-            rj = gs.r[jj]
             dr = d[0]*g0.a1 + d[1]*g0.a2 + d[2]*g0.a3 # shift
-            ri = to_cell(rj + g0.r[ii] - g0.r[jj] + dr)
-            e = h.get_rkky(ri=ri,rj=rj,mode="pm",**kwargs) # get the RKKY
+            i = to_cell(gs.r[jj] + g0.r[ii] - g0.r[jj] + dr,ii)
+            e = h.get_rkky(ii=i,jj=jj,mode="pm",**kwargs) # get the RKKY
             return e
     elif mode=="LR":
         from .chitk.magneticresponse import rkky_generator

@@ -886,6 +886,8 @@ Optional arguments
 - for `mode="pm"`: `ri`, `rj` the positions of the two impurities
   (required), each on a site of the unit cell of `h`, `nk=10`, `dj=None` the
   strength of the local exchange fields, 0.1 of the largest hopping by default.
+  With several orbitals at one position the field acts on all of them. Give
+  the site indices `ii`, `jj` in place of `ri`, `rj` to take one orbital.
   Take a supercell for two sites further apart than the unit cell
 - for `mode="LR"`: `ii=0` the site in the cell at the lattice vector
   `R=[0,0,0]`, `jj=0` the site in the cell at the origin, `nk=100`, `T=None`
@@ -1738,8 +1740,9 @@ Optional arguments:
 - write=True: with `False` nothing is written to `CHERN.OUT` and
   `BERRY_CURVATURE.OUT`
 
-It raises `ValueError` if the projected spin has no gap or the system is a
-metal.
+It raises `ValueError` if the projected spin has no gap, the system is a
+metal, or two bands touch at the Fermi energy, as at the Dirac points of
+graphene.
 
 ## h.get_bott_index()
 Return the Bott index of the states below zero energy of a two-dimensional
@@ -1849,7 +1852,8 @@ needs broken time reversal.
 Return the mirror Chern number $(C_{+i}-C_{-i})/2$ of a two-dimensional
 insulator with the mirror symmetry $z\to -z$, with $C_{\pm i}$ the Chern
 numbers of the two mirror sectors. The mirror is found from the geometry and
-the Hamiltonian; without it the method raises `ValueError`.
+the Hamiltonian; without it the method raises `ValueError`, as it
+does for a metal or for two bands that touch at the Fermi energy.
 
 Optional arguments:
 - nk=40: k-points per direction

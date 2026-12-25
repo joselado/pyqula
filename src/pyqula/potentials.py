@@ -301,7 +301,8 @@ def edge_potential(g):
     nn = np.max([len(c) for c in cs]) # maximum number of connections
     v = [len(c)<nn for c in cs] # check if the atom is an edge 
     fout = 0 # output function
-    for i in range(len(v)): # loop over locations
+    from .neighbor import first_at_position
+    for i in first_at_position(g.r): # loop over positions, once each
         if v[i]: fout = fout + delta(g.r[i],v0=1.0)
     return Potential(fout) # return the potential
 

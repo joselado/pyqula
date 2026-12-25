@@ -287,6 +287,12 @@ eigenstates and real energies. Any other quantity uses the Hermitian formula,
 which may or may not have a meaning for a complex spectrum, so check before
 you use it.
 
+The conductance `didv` needs a conserved current. With a gain or a loss in a
+lead, in the sample or in the central region it raises a
+`NotImplementedError`. For a junction between two normal leads,
+`landauer()` gives the transmission through a central region with gain or loss
+(see [Quantum transport](transport.md)).
+
 Operators work as usual, also `operator="unfold"`, so a supercell can be
 unfolded to the primitive Brillouin zone with a complex spectrum; see
 `examples/1d/unfolding_non_hermitian/main.py`. `num_bands` also works, and

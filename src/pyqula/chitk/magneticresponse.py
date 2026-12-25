@@ -71,7 +71,7 @@ def rkky_generator(h,T=None,nk=100,delta=None):
     es = np.array(es,dtype=np.float64)
     ws = np.array(ws)
     ks = np.array(ks) # one kpoint per eigenstate
-    nkt = len(es)/len(h.geometry.r) # number of kpoints of the mesh
+    nkt = len(es)/h.intra.shape[0] # number of kpoints of the mesh
     dim = h.geometry.dimensionality # number of periodic directions
     # Matsubara frequencies, both signs, up to 40 times the largest energy
     # plus the hopping, the unit of energy of the host

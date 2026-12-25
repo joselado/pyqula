@@ -215,20 +215,24 @@ def _check_insulator(H,nk=40):
     if nocc==0:
         raise ValueError("no state is occupied, every band is above the Fermi "
           "energy at zero, so there are no Chern numbers to split")
-    edges = [] # (band, energy, k) that are on the wrong side of zero
+    # a band that touches zero, as at a Dirac point, leaves no gap either, and
+    # rounding puts it on either side
+    from ..multicell import hopping_scale
+    tol = 1e-7*hopping_scale(H) + 1e-14*np.max(np.abs(es))
+    edges = [] # (band, energy, k) that reach zero
     if nocc>0: # top of the highest occupied band
         e,k = _band_extremum(hkgen,d,nk,ks,es,nocc-1,1)
-        if e>=0.: edges.append((nocc-1,e,k))
+        if e>=-tol: edges.append((nocc-1,e,k))
     if nocc<es.shape[1]: # bottom of the lowest empty band
         e,k = _band_extremum(hkgen,d,nk,ks,es,nocc,-1)
-        if e<=0.: edges.append((nocc,e,k))
+        if e<=tol: edges.append((nocc,e,k))
     if edges:
         (ib,e,k) = edges[0]
-        raise ValueError("the number of occupied states changes over the "
-          +"Brillouin zone between the points of the k-mesh (nk="+str(nk)
+        raise ValueError("the occupied states are not separated by a gap, on "
+          +"or between the points of the k-mesh (nk="+str(nk)
           +"): band "+str(ib)+" reaches E="+str(e)+" at k="
-          +str(np.round(k,4))+", on the other side of the Fermi energy at "
-          +"zero, so this is a metal and its Chern numbers are not defined")
+          +str(np.round(k,4))+", so no gap separates it from the Fermi energy at "
+          +"zero: this is a metal and its Chern numbers are not defined")
 
 
 def split_chern(H,operator=None,nk=40,tol=1e-4,write=None):

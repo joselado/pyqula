@@ -194,7 +194,9 @@ def rotate(g,angle):
 
 
 def remove_unibonded(g,d=1.0,tol=0.01,iterative=False):
-  """Removes from the geometry atoms with only one bond"""
+  """Removes from the geometry atoms with only one bond. Several orbitals
+  at one position are one atom"""
+  from .neighbor import first_at_position
   sb = []
   # precompute every direction's replicas once (this used to be redone
   # from scratch inside the loop over i, turning what should be a single
@@ -206,7 +208,8 @@ def remove_unibonded(g,d=1.0,tol=0.01,iterative=False):
     nb = 0 # initialize
     for r2 in replicas: # loop over directions
       dr2 = np.sum((r1-r2)**2,axis=1) # squared distances to this direction's replicas
-      nb += np.count_nonzero((d-tol < dr2) & (dr2 < d+tol)) # first neighbors
+      nn = r2[(d-tol < dr2) & (dr2 < d+tol)] # first neighbors
+      if len(nn)>0: nb += len(first_at_position(nn)) # atoms, not orbitals
     if nb<2:
       sb.append(i+0) # add to the list
   gout = remove(g,sb) # remove those atoms

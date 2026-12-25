@@ -126,3 +126,56 @@ def test_total_energy_map_follows_the_linear_response():
         js = pm[np.abs(d - di) < 1e-3, 3]
         assert len(js) > 1 and np.ptp(js) < 1e-6
     assert np.max(np.abs(pm[:, 3] - lr[:, 3])) < 4e-3
+
+
+def _two_orbital_chain():
+    """Two different orbitals at every site of a chain, coupled in the same
+    site and between neighbors: as two sites at one position, and as a chain
+    of one site per cell with 2x2 matrices"""
+    from pyqula.multihopping import MultiHopping
+    m0 = np.array([[0.3, 0.2], [0.2, -0.4]], dtype=complex)
+    m1 = np.array([[1., 0.3], [-0.1, 0.6]], dtype=complex)
+    d = {(0, 0, 0): m0, (1, 0, 0): m1, (-1, 0, 0): m1.T}
+    out = []
+    for m in (1, 2):
+        g = geometry.chain()
+        g.x, g.y, g.z = np.zeros(m), np.zeros(m), np.zeros(m)
+        g.has_sublattice = False
+        g.xyz2r()
+        h = g.get_hamiltonian(has_spin=False, is_multicell=True,
+                              tij=lambda r1, r2: 0.)
+        h.set_multihopping(MultiHopping(d))
+        out.append(h)
+    return out
+
+
+def test_the_coupling_with_several_orbitals_per_site():
+    """The linear response does not depend on whether two orbitals are
+    written as two sites or as one site with a 2x2 matrix"""
+    one, two = [rkky_generator(h, T=0.2, nk=12) for h in _two_orbital_chain()]
+    for (ii, jj) in [(0, 0), (0, 1), (1, 0), (1, 1)]:
+        ref = two([1, 0, 0], ii, jj)
+        assert abs(ref) > 1e-3
+        assert abs(one([1, 0, 0], ii, jj) - ref) < 1e-10
+
+
+def test_total_energy_map_of_decoupled_orbitals():
+    """Two orbitals at each site of a chain with no hopping between them:
+    each one has the coupling of the chain of one orbital, and there is none
+    between the two"""
+    from pyqula.multihopping import MultiHopping
+    h = _two_orbital_chain()[1]
+    one = np.identity(2, dtype=complex)
+    h.set_multihopping(MultiHopping({(0, 0, 0): 0.4*one, (1, 0, 0): one,
+                                     (-1, 0, 0): one}))
+    h1 = geometry.chain().get_hamiltonian(has_spin=False)
+    h1.add_onsite(0.4)
+    ref = rkky_map(h1, n=1, mode="pm", nk=4, fsuper=5)
+    out = rkky_map(h, n=1, mode="pm", nk=4, fsuper=5)
+    x = np.round(out[:, 0]).astype(int)
+    assert np.sum(x == 0) == 1 # the two orbitals of the reference site
+    for (d, j) in zip(np.round(ref[:, 0]).astype(int), ref[:, 3]):
+        js = out[x == d, 3]
+        assert abs(j) > 1e-2
+        assert np.allclose(js, [j, 0.], atol=1e-8)
+    assert abs(out[x == 0, 3][0]) < 1e-8

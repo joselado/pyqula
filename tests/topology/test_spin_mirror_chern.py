@@ -158,3 +158,13 @@ def test_a_sector_that_does_not_exist_has_no_chern_number():
     cs = [topology.get_chern_operator_sector(h, sector=s, **kw)
           for s in (1., -1.)]
     assert np.allclose(cs, 0., atol=1e-6)
+
+
+def test_split_invariants_refuse_a_dirac_point():
+    """The bands of graphene touch at K, so no state is separated as occupied
+    and there is no split Chern number: a rotation of the spin by pi would
+    also change its sign. The mesh of nk=9 has the point K"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    for f in (h.get_spin_chern, h.get_mirror_chern):
+        with pytest.raises(ValueError):
+            f(nk=9)

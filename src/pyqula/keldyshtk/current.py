@@ -1104,6 +1104,8 @@ def _prepare_bias_target(ht, delta=None):
     reference and an equilibrium Andreev linear-response check, see
     tests/keldysh) is unaffected by this function and must stay that
     way."""
+    from ..transporttk.smatrix import require_conserved_current
+    require_conserved_current(ht,"the Keldysh current")
     if delta is not None and _is_localprobe(ht) and delta != ht.delta:
         ht = ht.with_delta(delta)
     if getattr(ht, "dimensionality", 1) == 1: # otherwise it is refused

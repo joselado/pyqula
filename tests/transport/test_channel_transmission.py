@@ -94,3 +94,30 @@ def test_projectors_and_unknown_keywords_of_a_nambu_junction():
         ht.didv(energy=0.05, opl="up")
     with pytest.raises(TypeError):
         ht.didv(energy=0.05, tempp=0.1)
+
+
+@pytest.mark.parametrize("v", [-0.5j, 0.5j])
+def test_a_site_with_gain_or_loss(v):
+    """One site with onsite energy v=-iV in a chain transmits
+    T = |1/(1+iv/u)|^2, with u the velocity of the chain. The incoming
+    current is not conserved, so the dI/dV of the unitary scattering matrix
+    is refused, at one energy, on many and under a tip"""
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    hc = geometry.chain().get_hamiltonian(has_spin=False, non_hermitian=True)
+    hc.intra = hc.intra + v*np.identity(1)
+    ht = heterostructures.build(h, h, central=[hc])
+    ht.delta = 1e-6
+    ref = np.abs(1./(1.+1j*v/np.sqrt(4.-E**2)))**2
+    every = np.identity(1) # the only channel of the lead
+    assert abs(ht.landauer(energy=E, left_channel=every)-ref) < 1e-5
+    assert abs(ht.landauer(energy=E)-ref) < 1e-5
+    for f in (lambda: ht.didv(energy=E), lambda: ht.didv(energies=[E, 0.4]),
+              lambda: hc.didv(energy=E, T=0.3)):
+        with pytest.raises(NotImplementedError):
+            f()
+    hs = geometry.chain().get_hamiltonian(non_hermitian=True)
+    hs.add_swave(0.2)
+    hl = hs.copy()
+    hl.add_onsite(v)  # a superconducting lead, on the Keldysh route
+    with pytest.raises(NotImplementedError):
+        heterostructures.build(hs, hl).didv(energy=0.5, delta=1e-2)
