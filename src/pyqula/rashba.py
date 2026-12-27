@@ -19,10 +19,11 @@ _sz = np.asarray(sz.todense())
 def add_rashba(self,c):
     """
     Add rashba to a Hamiltonian, on every first-neighbor bond, whether the
-    Hamiltonian already has a hopping there or not. c is a number or a
-    function of the position, read at the middle of each bond, once per
-    bond: one that leaves the unit cell is drawn towards the forward cell of
-    the pair d, -d, as in kanemele.evaluated_cells
+    Hamiltonian already has a hopping there or not. c is a number, one value
+    per site, averaged over the two ends of each bond, or a function of the
+    position, read at the middle of each bond, once per bond: one that
+    leaves the unit cell is drawn towards the forward cell of the pair d,
+    -d, as in kanemele.evaluated_cells
     """
     from .algebra import isnumber
     from .kanemele import evaluated_cells,add_coupling
@@ -77,11 +78,8 @@ def rashba_matrix(r1,r2=None,c=0.,d=[0.,0.,1.],is_sparse=False):
   rxs1 = dz[:,None,None]*_sx - dx[:,None,None]*_sz
   rxs2 = dx[:,None,None]*_sy - dy[:,None,None]*_sx
   ms = 1j*(d[0]*rxs0 + d[1]*rxs1 + d[2]*rxs2) # (nbonds,2,2)
-  if callable(c): # position-dependent strength: one python call per bond
-    mid = (r1[ii]+r2[jj])/2.
-    cvals = np.array([c(p) for p in mid],dtype=np.complex128)
-    s = ms*cvals[:,None,None]
-  else: s = ms*c # constant strength: one vectorized multiply
+  from .kanemele import bond_strengths
+  s = ms*bond_strengths(c,r1,r2,ii,jj)[:,None,None]
   a_idx = np.array([0,0,1,1])
   b_idx = np.array([0,1,0,1])
   rows = (2*ii[:,None] + a_idx[None,:]).reshape(-1)

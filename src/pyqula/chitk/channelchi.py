@@ -2,6 +2,7 @@ import numpy as np
 from .. import algebra
 from .rpadress import dress
 from ..temperaturetk.defaults import kubo_temperature
+from .chiAB import frequencies_and_broadening
 
 # The dressed (RPA) response of a mean-field state with an interaction that
 # couples each site only to itself (a Hubbard U), in the channels of its
@@ -657,7 +658,8 @@ def _dressed_q(h,V,pAs,q,static_rule=True,ops=None,**kwargs):
     uniform = is_uniform(h,q) # q=0 in the periodic directions, or 0D
     static = np.abs(es)<STATIC_DELTA
     if static_rule and uniform and np.any(static):
-        T = kubo_temperature(kwargs.get("T",None),kwargs.get("delta",0.1))
+        T = kubo_temperature(kwargs.get("T",None),
+                frequencies_and_broadening(h,delta=kwargs.get("delta"))[1])
         kw = dict(kwargs,energies=np.array([0.]),delta=STATIC_DELTA,T=T)
         chi0[static] = bare(**kw)[1][0]
     if uniform and holds_number(h): # a loop that held its filling

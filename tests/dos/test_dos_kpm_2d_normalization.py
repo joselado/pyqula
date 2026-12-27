@@ -18,7 +18,8 @@ def test_dos_kpm_2d_matches_ed_independent_of_nk(tmp_path, monkeypatch):
 
     ratios = []
     for nk in (10, 30):
-        (_, ys_ed) = h.get_dos(mode="ED", energies=energies, nk=nk)
+        (_, ys_ed) = h.get_dos(mode="ED", energies=energies, nk=nk,
+                              delta=0.2)
         (_, ys_kpm) = h.get_dos(mode="KPM", energies=energies, nk=nk, delta=0.02)
         ratios.append(np.sum(ys_kpm) / np.sum(ys_ed))
 

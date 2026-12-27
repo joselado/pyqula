@@ -55,7 +55,11 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",
     (non-Floquet) finite-temperature Landauer reference for a
     normal-normal reduction in tests/keldysh/
     test_normal_junction_finite_temperature.py before this became the
-    default.
+    default. The current at a small bias needs the sidebands that reach the
+    thermal quasiparticles above the gap (keldyshtk.current.thermal_nmax),
+    so a dI/dV close to zero bias is the expensive one, tens of seconds for
+    a chain, and its value depends on the step of the derivative, see
+    keldysh_didv.
 
     "convolution" is the original approach (below): evaluate zero_T_didv
     at many energies within +-THERMAL_WINDOW*temp of `energy` -- all of
@@ -111,9 +115,8 @@ def finite_T_didv(self,temp,energy=0.0,keldysh_thermal_mode="direct",
     if ("selfenergy_qtci" not in kwargs and kwargs.get("selfenergy_method") == "aaa"
             and keldysh):
         from ..keldyshtk.current import build_shared_selfenergy
-        nmax_max = kwargs.get("nmax_max", 40)
         shared = build_shared_selfenergy(self, abs(energy)+THERMAL_WINDOW*temp,
-                nmax_max=nmax_max, delta=kwargs.get("delta"), dv=kwargs.get("dv"))
+                nmax_max=kwargs.get("nmax_max"), delta=kwargs.get("delta"), dv=kwargs.get("dv"))
         if shared is not None:
             kwargs = dict(kwargs, selfenergy_qtci=shared)
     if epsrel is None: epsrel = 1e-4 if keldysh else 1e-5

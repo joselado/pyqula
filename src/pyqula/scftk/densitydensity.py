@@ -814,6 +814,9 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
 #    if not h0.check_mode("spinless"): raise # sanity check
     h1 = h0.copy() # initial Hamiltonian
     h1 = h1.get_dense()
+    if integration=="qtci": # its mesh has a power of two of points
+        from ..qtcitk.densitymatrix_qtci import loop_exponent
+        nk = 2**loop_exponent(h1,nk)
     h1.nk = nk # store the number of kpoints
     h1.temperature = T # and the smearing, which observables read it at
     h1.filling = h1.filling_nk = None # set by the caller at a held filling
@@ -1169,9 +1172,11 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
             return simplexdm.get_fermi4filling(h,filling,nk=h.nk,T=T,
                     keep_mesh=True)
         # a filling between two whole numbers of states is held as a
-        # fractional charge (spectrum.get_fermi_energy_T); a Nambu h rounds
+        # fractional charge (spectrum.get_fermi_energy_T). For a Nambu h
+        # this search gives the compressibility alone, a difference of two
+        # rounded counts, see spectrum.bdg_start
         else: return normal_fermi4filling(h,filling,nk=h.nk,T=T,
-                fractional=True)
+                fractional=not h.has_eh)
     # a Bogoliubov-de Gennes h at a filling: the Fermi level is found on
     # the charge of the paired state, as an offset from the one of the
     # normal state that the loop converges together with the mean field
@@ -1179,9 +1184,9 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
     fermi_level = None
     if mu is None and h.has_eh:
         from .superscf import BdGFermiLevel
-        from ..spectrum import bdg_start # clamped to a fraction, see there
+        from ..spectrum import bdg_start # holds the fraction, see there
         fermi_level = BdGFermiLevel(h,filling,search,T=T,
-                start=lambda hh,f: bdg_start(search(hh,f),hh,f,nk=hh.nk,T=T))
+                start=lambda hh,f: bdg_start(hh,f,nk=hh.nk,T=T))
     # a normal Hamiltonian at a filling, with the density matrix of
     # exact diagonalization: the eigenvalues that give the density matrix
     # give the Fermi level too, so each iteration diagonalizes once and not

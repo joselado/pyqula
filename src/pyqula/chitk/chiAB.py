@@ -6,7 +6,22 @@ from .. import algebra
 from .. import parallel
 from .. import gpu
 from ..temperaturetk.defaults import kubo_temperature
+from ..topologytk.green import scaled_energy
 
+
+
+def frequencies_and_broadening(h,energies=None,delta=None,span=3.,ne=100,
+        width=0.1):
+    """The frequencies, as an array, and the broadening delta of a response
+    function: the ones given, or by default ne frequencies from -span to span
+    and delta=width, in units of the largest hopping of h, so that the
+    default response does not depend on the unit of energy. With a hopping
+    much smaller than another term, a Zeeman field for example, this window
+    misses the excitations of that term, and energies have to be given"""
+    if energies is None:
+        energies = scaled_energy(h,np.linspace(-span,span,ne))
+    if delta is None: delta = scaled_energy(h,width)
+    return np.atleast_1d(np.asarray(energies,dtype=np.float64)),delta
 
 
 def chiAB(h,q=None,nk=60,**kwargs):
@@ -19,6 +34,8 @@ def chiAB(h,q=None,nk=60,**kwargs):
         # every q of the mesh takes its bands at k+q from the same
         # diagonalization of the k-mesh, done once on first use
         kwargs = share_mesh_eigen(h,nk,kwargs)
+        kwargs["energies"],kwargs["delta"] = frequencies_and_broadening(h,
+                kwargs.get("energies",None),kwargs.get("delta",None))
         out = [chiAB_q(h,q=q,nk=nk,
                        **kwargs) for q in qs] # get all the k kpoints
         return out[0][0],np.mean([o[1] for o in out],axis=0)
@@ -55,9 +72,9 @@ def share_mesh_eigen(h,nk,kwargs):
     return dict(kwargs,eigen=MeshEigen(h,nk))
 
 
-def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
+def chiAB_q(h,energies=None,q=[0.,0.,0.],nk=60,
                pAs = None, pBs=None, # projectors for chi
-               delta=0.1,T=None,A=None,B=None,projs=None,
+               delta=None,T=None,A=None,B=None,projs=None,
                imode="mesh", # integration mode in momentum space
                ij_mode = "explicit", # loop over elements mode
                mode="matrix", # return object
@@ -76,10 +93,11 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
        (get_magnon_bands, get_plasmon_bands, get_qdos_iets) evaluate the
        response and V at -q, so that they give the mode of momentum q
 
-       - energies: energies of the dynamical response
+       - energies: energies of the dynamical response, by default 100
+         from -3 to 3 times the largest hopping
        - q: q-vector of the response
        - nk: number of k-points for the integration
-       - delta: imaginary part
+       - delta: imaginary part, by default 0.1 times the largest hopping
        - T: temperature of the occupations, equal to delta when None
          (the Kubo family of temperaturetk/defaults.py). T=0 takes step
          occupations, so a degenerate pair has f'=0 and a metal at q=0
@@ -187,9 +205,9 @@ def chiAB_q(h,energies=np.linspace(-3.0,3.0,100),q=[0.,0.,0.],nk=60,
     from .gridchi import chi_grid, operator_rows, site_rows, dense_operators
     require_hermitian(h,"the response function")
     # the numba kernels read energies.shape and subtract the array from a
-    # float, so a Python list (h.get_chi(energies=[0.])) failed to compile;
-    # atleast_1d also takes a single frequency given as a number
-    energies = np.atleast_1d(np.asarray(energies,dtype=np.float64))
+    # float, so the energies are always an array, also for a Python list
+    # (h.get_chi(energies=[0.])) or a single frequency given as a number
+    energies,delta = frequencies_and_broadening(h,energies,delta)
     # q as a vector of three components, the missing ones zero, as
     # integration="triangle" reads it: the mesh points are 3-vectors, so a
     # q of two components failed to broadcast in k+q, and a single number

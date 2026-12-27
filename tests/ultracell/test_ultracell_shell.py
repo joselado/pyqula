@@ -27,9 +27,8 @@ from pyqula.ultracelltk.meanfield import SparseBackend
 N = 6 # cells of the supercell
 NK = 3 # mesh of the ultracell
 STATES = 2*N*NK # electron states on the mesh
-# 11.4 of the 36 electron states of the mesh: the Fermi search rounds
-# them to 11, the first state of a doublet at kS = +-1/3, which then has to
-# hold 0.4 electrons more
+# 11.4 of the 36 electron states of the mesh, between two whole numbers: the
+# doublet at kS = +-1/3 is filled in part
 FILLING = 11.4/STATES
 
 

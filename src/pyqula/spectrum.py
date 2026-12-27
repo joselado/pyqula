@@ -18,7 +18,7 @@ from . import timing
 from . import algebra
 from .kpointstk.kmesh import nk_per_direction
 from .temperaturetk.defaults import fermi_sea_temperature
-from .temperaturetk.occupations import readout_nk, simplex_energy
+from .temperaturetk.occupations import readout_nk, simplex_energy, VEV_NK
 from . import densitymatrix
 from . import filesystem as fs
 
@@ -55,11 +55,21 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
                operator=None,k0=[0.,0.],write=None):
   """ Calculate a selected bands in a 2d Hamiltonian. Inside a degenerate
   level the first operator fixes the basis and the next ones split what
-  is left, as in get_bands (operatortk.degenerate.resolve)"""
+  is left, as in get_bands (operatortk.degenerate.resolve).
+
+  nindex counts the bands from zero energy, 1 the first one above it and -1
+  the first one below. In a metal a k-point can have no such band, and its
+  energy and expectation values are nan there. Returns one array per band,
+  with kx, ky, the energy and the operators, on the same k-points"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=2: # continue if two dimensional
       raise ValueError("selected_bands2d is only for 2d Hamiltonians")
   require_hermitian(h,"selected_bands2d")
+  nbands = h.intra.shape[0]
+  if any(not 0<abs(i)<=nbands for i in nindex):
+      raise ValueError("nindex counts the bands from zero energy, from 1 to "
+              +str(nbands)+" above it and from -1 to -"+str(nbands)
+              +" below it, got "+str(list(nindex)))
   hk_gen = h.get_hk_gen() # gets the function to generate h(k)
   (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
   kxs = np.linspace(-nsuper,nsuper,n1)+k0[0]  # generate kx
@@ -96,28 +106,19 @@ def selected_bands2d(h,output_file="BANDS2D_",nindex=[-1,1],
         else: # negative
           eneg.append(e)
           wfneg.append(w)
-      # now sort the waves (sort key is the energy only, so degenerate
-      # eigenvalues don't fall through to comparing eigenvector arrays)
-      wfpos = [yy for (xx,yy) in sorted(zip(epos,wfpos),key=lambda p: p[0])]
-      wfneg = [yy for (xx,yy) in sorted(zip(-np.array(eneg),wfneg),key=lambda p: p[0])]
-      epos = sorted(epos)
-      eneg = -np.array(sorted(-np.array(eneg)))
-      for (i,j) in zip(nindex,range(len(nindex))): # loop over desired bands
-        if i>0: # positive
-          row = [x,y,epos[i-1]]
-          for op in operator: # loop over operators
-            # at the k-point of the state, for an operator that depends on
-            # it (velocity, valley), as get_bands does
-            row.append(op.braket(wfpos[i-1],k=ks[ik]).real) # expectation value
-          rows[j].append(row)
-        if i<0: # negative
-          row = [x,y,eneg[abs(i)-1]]
-          for op in operator: # loop over operators
-            # wfneg, not wfpos: the energy stored above is the valence
-            # one, so the expectation value has to come from the valence
-            # eigenvector (the i>0 branch above is the same code on epos)
-            row.append(op.braket(wfneg[abs(i)-1],k=ks[ik]).real) # expectation value
-          rows[j].append(row)
+      # outwards from zero (sort key is the energy only, so degenerate
+      # eigenvalues do not fall through to comparing eigenvector arrays)
+      above = sorted(zip(epos,wfpos),key=lambda p: p[0])
+      below = sorted(zip(eneg,wfneg),key=lambda p: -p[0])
+      for (i,rj) in zip(nindex,rows): # loop over desired bands
+        side = above if i>0 else below
+        if abs(i)>len(side): # no such band at this k-point
+          rj.append([x,y]+[np.nan]*(1+len(operator)))
+          continue
+        (e,w) = side[abs(i)-1]
+        # at the k-point of the state, for an operator that depends on
+        # it (velocity, valley), as get_bands does
+        rj.append([x,y,e]+[op.braket(w,k=ks[ik]).real for op in operator])
   if write:
     fs.rmglob(output_file+"*") # delete previous files
     for (i,rj) in zip(nindex,rows): # one file per band
@@ -202,7 +203,7 @@ def ev(h,operator=None,nk=None,**kwargs):
   nk is the k-mesh, by default the one of the mean-field loop that
   produced h, and 30 without one, also after set_filling
   (temperaturetk.occupations.readout_nk)"""
-  dm = densitymatrix.full_dm(h,nk=nk,default_nk=30,**kwargs)
+  dm = densitymatrix.full_dm(h,nk=nk,default_nk=VEV_NK,**kwargs)
   if operator is None: # no operator given on input
     operator = [] # empty list
   elif not isinstance(operator,list): # if it is not a list
@@ -233,7 +234,7 @@ def site_ev(h,operator=None,nk=None,**kwargs):
   stands for the identity, the occupation of each site. A Hermitian matrix
   gives a real array and another one, like a pairing amplitude, a complex
   one (operators.vev_values). nk is the k-mesh, with the default of ev"""
-  dm = densitymatrix.full_dm(h,nk=nk,default_nk=30,**kwargs)
+  dm = densitymatrix.full_dm(h,nk=nk,default_nk=VEV_NK,**kwargs)
   if not isinstance(operator,list): operator = [operator]
   out = []
   for A in operator:
@@ -603,17 +604,16 @@ def get_fermi_energy_T(es,filling,T=0.,fractional=False):
 
 def normal_fermi4filling(h,filling,nk=8,T=None,fractional=False):
     """The Fermi energy of get_fermi4filling with the pairing of h left out:
-    a Nambu h is counted on its electrons alone, without the pairing, and
-    always rounds. The mean-field loops start from it, since
-    scftk.superscf.BdGFermiLevel holds the charge of the paired state and
-    ShellFilling the fill of its shell; its start is bdg_start"""
+    a Nambu h is counted on its electrons alone, without the pairing. The
+    mean-field loops of a Nambu h start from it (bdg_start), and
+    scftk.superscf.BdGFermiLevel holds the charge of the paired state"""
     T = fermi_sea_temperature(T)
     from .embedding import Embedding
     if isinstance(h,Embedding): return h.get_fermi4filling(filling) # refused
     if h.has_eh:
         h0 = h.copy()
         h0.remove_nambu()
-        return normal_fermi4filling(h0,filling,nk=nk,T=T)
+        return normal_fermi4filling(h0,filling,nk=nk,T=T,fractional=fractional)
     elif h.non_hermitian: # the real parts, see biorthogonal_dm
         es = densitymatrix.nonhermitian_eigenvalues(h,nk=nk).real
         return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
@@ -628,9 +628,8 @@ def get_fermi4filling(h,filling,nk=8,T=None,fractional=False):
     T=0, the step. For a non-Hermitian
     Hamiltonian it cuts the real parts of the complex eigenvalues, which
     is how the states are occupied in densitymatrix.biorthogonal_dm.
-    fractional, see get_fermi_energy_T; a Nambu h without pairing always
-    rounds. With a pairing it is the level at which the paired state holds
-    the filling, see paired_fermi_energy"""
+    fractional, see get_fermi_energy_T. With a pairing it is the level at
+    which the paired state holds the filling, see paired_fermi_energy"""
     T = fermi_sea_temperature(T)
     mu = normal_fermi4filling(h,filling,nk=nk,T=T,fractional=fractional)
     if not h.has_eh: return mu
@@ -698,46 +697,48 @@ def paired_fermi_energy(h,filling,mu,nk=8,T=0.,tol=1e-10):
             maxiter=500)
 
 
-def bdg_start(mu,h,filling,nk=8,T=0.):
-    """The start of the Fermi level of a Bogoliubov-de Gennes h at a
-    filling (scftk.superscf.BdGFermiLevel, and set_filling of a Nambu h):
-    mu, the Fermi level of the normal state from a search that rounds the
-    count, clamped to within max(20 T, 1e-12) of the level that holds the
-    fraction, sorted(es)[floor(N)], when the count N on the mesh lies
-    between two whole numbers of states.
+def bdg_start(h,filling,nk=8,T=0.):
+    """The Fermi level of the normal state from which the one of a
+    Bogoliubov-de Gennes h at a filling starts (the start of
+    scftk.superscf.BdGFermiLevel, and set_filling of a Nambu h).
 
-    The rounded level can sit in a gap away from that level, out of the
-    shell of ShellFilling, 40 T wide, and the paired state with a dead
-    pairing then keeps the rounded charge (4.0 electrons for 3.6 on a
-    12-state island). Where mu is already that close the clamp returns it
-    unchanged, bit for bit, and a whole count is not touched. The count of
-    the search stays the rounded one, so the shell still fills the level.
-    Only the start is clamped, not the search: the compressibility of
-    BdGFermiLevel is a difference of two searches at filling +- df, and a
-    clamp of one of them to 20 T from the level of the other read as a
-    kappa far too large: on that island at T=1e-7, 6e5 in place of 2.3 at
-    filling 0.28 and 3e5 in place of 1.2 at 0.25 (measured)"""
-    if not h.has_eh or h.non_hermitian: return mu
-    from .klist import kmesh
-    nstates = (h.intra.shape[0]//2)*len(kmesh(h.dimensionality,nk=nk))
-    N = nstates*filling
-    if abs(N-round(N))<1e-9: return mu # a whole count
+    At T>0 it holds the charge of the filling itself, a fraction of a state
+    included, as the one of the normal loops. A state whose pairing dies
+    then has the Fermi level and the energy of the normal state. A count
+    rounded to whole states leaves the rest of the charge to the shell of
+    scftk.superscf.ShellFilling, which moves the chemical potential by dmu
+    after the band energy was cut at the rounded level. The step band
+    energy then misses (N0-N_step)*dmu, 1e-4 for the honeycomb lattice at
+    filling 0.45, nk=6 and T=0.02.
+
+    At T=0 a step fills a level fully or not at all, so the count is
+    rounded to whole states and the shell fills the rest of the level. The
+    rounded level can sit in a gap away from the level that holds the
+    fraction, sorted(es)[floor(N)] with N the count on the mesh, out of the
+    shell, and the paired state with a dead pairing then keeps the rounded
+    charge (4.0 electrons for 3.6 on a 12-state island). So it is clamped
+    to within 1e-12 of that level. A whole count is not touched.
+
+    The compressibility of BdGFermiLevel is not a difference of two of
+    these levels, but of two rounded ones: a level at 20 T from another one
+    reads there as a kappa far too large (on that island at T=1e-7, 6e5 in
+    place of 2.3 at filling 0.28)"""
+    if (T is not None and T>0.) or h.non_hermitian:
+        return normal_fermi4filling(h,filling,nk=nk,T=T,fractional=True)
     h0 = h.copy()
     h0.remove_nambu()
     es = eigenvalues(h0,nk=nk,notime=True)
-    return _clamp_to_fraction(mu,es,filling,T)
+    return _clamp_to_fraction(get_fermi_energy(es,filling),es,filling)
 
 
-def _clamp_to_fraction(mu,es,filling,T):
-    """mu, clamped to within max(20 T, 1e-12) of the level that holds the
-    fraction of a count len(es)*filling between two whole numbers of
-    states, see bdg_start; mu itself for a whole count. 20 T is half the
-    shell of scftk.superscf.ShellFilling"""
+def _clamp_to_fraction(mu,es,filling):
+    """mu, clamped to within 1e-12 of the level that holds the fraction of
+    a count len(es)*filling between two whole numbers of states, see
+    bdg_start; mu itself for a whole count"""
     N = len(es)*filling
     if abs(N-round(N))<1e-9 or N<=0. or N>=len(es): return mu
     level = np.sort(es)[int(np.floor(N))] # the level that holds it
-    w = max(20.*(0. if T is None else T),1e-12)
-    return min(max(mu,level-w),level+w)
+    return min(max(mu,level-1e-12),level+1e-12)
 
 
 def _occupations(es,T):

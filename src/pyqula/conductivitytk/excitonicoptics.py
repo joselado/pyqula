@@ -271,14 +271,14 @@ def _check_delta(delta):
             "delta="+str(delta))
 
 
-def excitonic_optical_conductivity(h,energies=None,nk=20,delta=0.1,
+def excitonic_optical_conductivity(h,energies=None,nk=20,delta=None,
         component=None,method="dense",scissor=0.,**bse_kwargs):
     """Excitonic optical conductivity, see
     conductivity.excitonic_optical_conductivity"""
-    if energies is None: energies = np.linspace(0.,4.,100)
+    energies,delta = kubo.frequencies_and_broadening(h,energies,delta)
     _check_delta(delta)
     _check_scissor(scissor)
-    w = np.array(energies,dtype=np.float64) + 1j*delta
+    w = energies + 1j*delta
     res = _bse(h,nk,method,bse_kwargs)
     d,cellvol = _pair_dipoles(h,res.pairs)
     # G[z,a,c] = d_a^+ (z - A)^-1 d_c, at z = w and z = -w. The scissor
@@ -318,13 +318,12 @@ def _frequency_batch(pb,nfreq):
     return int(max(1,min(nfreq,batch_memory*1e9//per)))
 
 
-def excitonic_shg_conductivity(h,energies=None,nk=20,delta=0.1,
+def excitonic_shg_conductivity(h,energies=None,nk=20,delta=None,
         components=None,wbatch=None,method="dense",scissor=0.,
         **bse_kwargs):
     """Excitonic second-harmonic conductivity sigma_abc(2w;w,w), see
     conductivity.excitonic_shg_conductivity"""
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
+    energies,delta = kubo.frequencies_and_broadening(h,energies,delta)
     _check_delta(delta)
     _check_scissor(scissor)
     single = isinstance(components,str)
@@ -393,9 +392,8 @@ def excitonic_shg_conductivity(h,energies=None,nk=20,delta=0.1,
 def excitonic_shg_susceptibility(h,length_unit=1.0,energy_unit=1.0,**kwargs):
     """Excitonic second-harmonic susceptibility in SI units, see
     conductivity.excitonic_shg_susceptibility"""
-    import inspect # the default delta is the conductivity's own
-    delta = kwargs.get("delta",inspect.signature(
-        excitonic_shg_conductivity).parameters["delta"].default)
-    energies,sigma = excitonic_shg_conductivity(h,**kwargs)
+    # the delta of the conductivity, also when it is the default
+    _,delta = kubo.frequencies_and_broadening(h,delta=kwargs.pop("delta",None))
+    energies,sigma = excitonic_shg_conductivity(h,delta=delta,**kwargs)
     return shg.to_susceptibility(h,energies,sigma,delta,length_unit,
             energy_unit)

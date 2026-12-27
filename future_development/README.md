@@ -80,6 +80,9 @@ already reached once.
   and model builders, the responses, the order of operations). 64 findings, all repaired but one, which is repaired in
   part. "What users will see" lists the numbers that change, the calls that raise and the calls that are slower, and
   "Choices, with their reasons" the decisions taken. Open: its "What stays open", entry 38 of `open_items.md`.
+- [`bug_audit_20.md`](bug_audit_20.md): 27 December 2026, a hunt with fifty readers over the whole package, after the
+  nineteenth sweep. 29 findings and two defaults, all repaired. "What users will see" lists the default numbers that
+  change, the calls that raise and the calls that are slower. Open: its "What stays open", entry 39 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

@@ -20,7 +20,7 @@ def draw(ax, c):
     ax[1].set_title("unfolded")
     for a in ax:
         a.set_xticks([0,1/3,1/2,2/3,1]) # the default path
-        a.set_xticklabels([r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+        a.set_xticklabels([r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
         a.set_xlim(0, 1)
         a.set_ylim(e.min(), e.max())
         a.set_xlabel("momentum along the k-path")

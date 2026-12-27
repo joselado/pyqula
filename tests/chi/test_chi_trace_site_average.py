@@ -38,3 +38,15 @@ def test_trace_is_the_mean_over_the_site_projectors(case, monkeypatch):
     monkeypatch.setattr(gridchi, "_BATCH_ENTRIES", 6*h.intra.shape[0]**2)
     _, blocks = chiAB_q(h, energies=es, q=q, nk=3, mode="trace", **kw)
     assert np.max(np.abs(blocks - ref)) < 1e-12*max(1., np.max(np.abs(ref)))
+
+
+def test_response_matrix_from_the_hamiltonian():
+    """h.get_chi(mode="matrix") is the response between every two sites, and
+    the mean of its diagonal is the default of h.get_chi"""
+    h = _spinful()
+    kw = dict(energies=np.linspace(-2., 2., 5), q=[0.1, 0.03, 0.], nk=3,
+              A="sz", B="sz")
+    m = np.array(h.get_chi(mode="matrix", **kw)[1])
+    s = np.array(h.get_chi(**kw)[1])
+    assert np.max(np.abs(s)) > 1e-3
+    assert np.max(np.abs(np.trace(m, axis1=1, axis2=2)/m.shape[1] - s)) < 1e-12

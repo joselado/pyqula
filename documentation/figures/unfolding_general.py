@@ -26,7 +26,7 @@ def draw(ax, c):
     im = ax[0].pcolormesh(k/k.max(), e, d, cmap=c.cmap, shading="auto", vmax=np.percentile(d,99))
     style.colorbar(im, ax[0], "unfolded weight")
     ax[0].set_xticks([0,1/3,1/2,2/3,1]) # the default path
-    ax[0].set_xticklabels([r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+    ax[0].set_xticklabels([r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
     ax[0].set_title(r"honeycomb, $\det M=2$")
     ax[1].scatter(k3/k3.max(), e3, s=8, color=c.ink2) # outline, so that zero weight stays visible
     sc = ax[1].scatter(k3[i]/k3.max(), e3[i], c=d3[i], s=4, cmap=c.cmap, vmin=0)

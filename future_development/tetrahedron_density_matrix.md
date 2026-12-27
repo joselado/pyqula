@@ -1749,7 +1749,9 @@ two levels at +-6.24e-4, the shell stays empty, and the charge error of
 1.5625e-3 per cell stays, before as now (109 iterations,
 E = -1.9128268877). There the step of the charge is a jump of the Fermi
 search of the normal state, which rounds the target to a whole number of
-states on purpose, and not of the paired state.
+states on purpose, and not of the paired state. Since the twentieth sweep
+the search counts the filling itself at T > 0, so the jump stays only at
+T = 0.
 
 We measured it on three reserved cores of a loaded workstation, against
 the code before the fill, with `maxerror=1e-10` and T = 1e-7 unless said.
@@ -2014,8 +2016,11 @@ loaded.
   band energy the two routes report different energies for the same
   state, -1.6264115558 against -1.6264074157 at T = 1.5e-3 (4.1e-6) and
   7.0e-6 at 3e-3, since the step band energy moves by (N0 - N_step)
-  times the place of mu. Not changed, since `spectrum.py` serves every
-  normal mean field.
+  times the place of mu. This is closed (`bug_audit_20.md`, group states):
+  the normal loops count the fraction now, and the Nambu loops start from
+  the same count at T > 0 (`spectrum.bdg_start`), so that a Nambu loop
+  without pairing has the energy of the normal one. The shell is needed at
+  T = 0, where a step cannot hold a fraction.
 - qtci with V1 on a BdG Hamiltonian stopped with "Non-Hermitian BdG mean
   field" from a random guess. This is closed (see "qtci from a random
   guess"): the onsite diagonal of the qtci density matrix had an

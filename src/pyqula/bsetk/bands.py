@@ -25,7 +25,9 @@ def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
     so a list of high-symmetry labels or of explicit q-vectors also works),
     n keeps only the n lowest excitons at each q-point, and every other
     argument (V, nk, nv, nc, kernel, tda, max_memory, screening, nkW) is
-    passed on to get_bse unchanged.
+    passed on to get_bse unchanged. nk is by default the k-mesh of the
+    mean-field loop of h, where the Goldstone mode of a magnet is at zero
+    energy at Q=0, see BSE.
 
     The screened interaction does not depend on Q, so screening="rpa" or
     "crpa" builds it once, on the mesh of the first q-point, and every
@@ -45,9 +47,13 @@ def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
                 "system has no center-of-mass momentum to disperse in")
     from ..klist import get_qpath
     qpath = get_qpath(h.geometry,qpath,nq,write=write) # the q-path
-    from .solve import check_solver,neig_for
+    from .solve import check_solver,neig_for,solver_nk
+    from .pairbasis import exciton_nk
     solver = check_solver(kwargs.get("solver","dense")) # any case
     kwargs = neig_for(n,kwargs)
+    nk = exciton_nk(h,kwargs.get("nk"),V=kwargs.get("V"),
+            default=solver_nk(solver))
+    kwargs = dict(kwargs,nk=nk) # one mesh for the whole path
     screening = kwargs.get("screening")
     if isinstance(screening,str) and solver=="dense":
         # one W for the whole path, as spectral._qpath_map does; it used to
@@ -55,7 +61,6 @@ def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
         # screening on their own, and keep doing so
         from .pairbasis import PairBasis
         from .solve import get_direct_interaction
-        nk = kwargs.get("nk",10)
         pb = PairBasis(h,Q=qpath[0],nk=nk,nv=kwargs.get("nv"),
                 nc=kwargs.get("nc"))
         kwargs["screening"] = get_direct_interaction(h,pb,V=kwargs.get("V"),

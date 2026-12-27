@@ -457,7 +457,15 @@ def kdos_biorthogonal(h,kpath,operator,energies,delta,write=None,**kwargs):
 
 
 def write_surface_kpm(h,ne=400,klist=None,scale=None,npol=200,w=20,ntries=20):
-  """Write the surface DOS using the KPM. The spectrum must lie inside
+  """Write the DOS at the edge and in the bulk against the momentum k along
+  the edge, from the KPM, to KDOS.OUT, with the columns k, energy, edge and
+  bulk. Both are the local DOS summed over the orbitals of a region, in states
+  per unit energy, so each integrates to the number of orbitals of its
+  region. For a 2D Hamiltonian the regions are the first cell and the middle
+  one of a ribbon of w cells. A 1D one is already a ribbon, with its sites in
+  the order of the geometry, and the regions are a tenth of its sites, at
+  least one: the first ones, and the ones after four tenths of them. For a
+  ribbon of ten cells this is one cell, as in 2D. The spectrum must lie inside
   [-scale,scale]. By default scale is 4 times the largest hopping, or the
   bound of the spectrum when that is larger (kpmtk.bandwidth.spectrum_bound)"""
   if scale is None: scale = max(scaled_energy(h,4.),spectrum_bound(h))
@@ -475,25 +483,29 @@ def write_surface_kpm(h,ne=400,klist=None,scale=None,npol=200,w=20,ntries=20):
     elif h.dimensionality==1: 
       intra,inter = h.intra,h.inter # 1d hamiltonian
       dd = h.intra.shape[0] # dimension
+      ns = len(h.geometry.r) # number of sites
+      nr = max(ns//10,1)*(dd//ns) # orbitals of each region, whole sites
       inde = np.zeros(dd) # array with zeros
       indb = np.zeros(dd) # array with zeros
-      for i in range(dd//10): # one tenth
-        inde[i] = 1. # use this one
-        indb[4*dd//10 + i] = 1. # use this one
+      inde[0:nr] = 1. # the first sites
+      ib = (4*ns//10)*(dd//ns) # first orbital of the bulk region
+      indb[ib:ib+nr] = 1.
       def gedge(): return (np.random.random(len(inde))-0.5)*inde
       def gbulk(): return (np.random.random(len(indb))-0.5)*(indb)
       # hamiltonian
       h0 = intra + inter*np.exp(1j*np.pi*2.*k) + dagger(inter*np.exp(1j*np.pi*2.*k))
       xs = np.linspace(-0.9,0.9,4*npol) # x points
       es = xs*scale
+      # the random vectors have norm one, so each profile is the mean over
+      # the orbitals of the region
       # calculate the bulk
       mus = kpm.random_trace(h0/scale,ntries=ntries,n=npol,fun=gbulk)
       kpm.check_scale(mus,scale)
-      dsb = kpm.generate_profile(mus,xs).real/scale # per unit energy
+      dsb = nr*kpm.generate_profile(mus,xs).real/scale # per unit energy
       # calculate the edge
       mus = kpm.random_trace(h0/scale,ntries=ntries,n=npol,fun=gedge)
       kpm.check_scale(mus,scale)
-      ds = kpm.generate_profile(mus,xs).real/scale # per unit energy
+      ds = nr*kpm.generate_profile(mus,xs).real/scale # per unit energy
     else:
       raise ValueError("write_surface_kpm needs a 1d or 2d Hamiltonian")
     for (e,d1,d2) in zip(es,ds,dsb):

@@ -18,14 +18,17 @@ def bulk2ribbon(obj,**kwargs):
 
 
 def geometry_bulk2ribbon(g,n=10,boundary=[1,0],clean=True):
-  """Return the geometry of a ribbon"""
+  """Return the geometry of a ribbon of n cells along a2, periodic along
+  a1, which is turned to x in the plane. In 3d the ribbon is one cell thick
+  along a3. boundary=[i,j] takes i a1 + j a2 as the direction of the
+  ribbon, and clean removes the sites with fewer than two bonds"""
   go = g.copy() # copy
   m = [[boundary[0],boundary[1],0],[0,1,0],[0,0,1]] # supercell
   if boundary[0]!=1 or boundary[1]!=0:
     go = supercell.non_orthogonal_supercell(go,m,mode="fill") 
-  go = go.supercell((1,n)) # create a supercell
+  go = go.supercell((1,n,1)[:max(go.dimensionality,2)]) # create a supercell
+  go.dimensionality = 1 # periodic along a1 only
   go = sculpt.rotate_a2b(go,go.a1,np.array([1.,0.,0.]))
-  go.dimensionality = 1 # zero dimensional
   go.a2 = np.array([0.,1.,0.])
   if clean: 
     go = go.clean(iterative=True)
@@ -34,7 +37,7 @@ def geometry_bulk2ribbon(g,n=10,boundary=[1,0],clean=True):
               "cleaning; increase n")
   go.real2fractional()
   go.fractional2real()
-  go.celldis = go.a1[0]
+  go.celldis = np.sqrt(go.a1.dot(go.a1))
   go.center()
   return go
 
@@ -65,6 +68,7 @@ def hamiltonian_ribbon(hin,n=10):
             "resulting ribbon would be decoupled")
   h.dimensionality = 1
   h.geometry.dimensionality = 1
+  h.geometry.celldis = np.sqrt(h.geometry.a1.dot(h.geometry.a1))
   # the crystal and its spins are turned together
   phi = np.arctan2(h.geometry.a1[1],h.geometry.a1[0])
   c,s = np.cos(phi),np.sin(phi)
@@ -73,6 +77,7 @@ def hamiltonian_ribbon(hin,n=10):
           "Use multicell.bulk2ribbon, which does not turn the crystal")
   h.geometry = sculpt.rotate_a2b(h.geometry,h.geometry.a1,np.array([1.,0.,0.]))
   update_fractional(h.geometry) # those of the ribbon
+  h.geometry.update_reciprocal() # b1 along it
   return h
 
 

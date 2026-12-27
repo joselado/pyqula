@@ -143,7 +143,7 @@ def _batch_size(n,nw,nt):
     return int(max(1,min(8192,_batch_bytes/per_k)))
 
 
-def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
+def injection_current(h,energies=None,nk=None,T=None,delta=None,
         components=None,degeneracy_tol=1e-6):
     """Injection rate eta_abc(w) of the rectified current under light,
     dJ_a/dt = eta_abc E0_b E0_c^* for E(t) = Re E0 exp(-i w t), from the
@@ -168,9 +168,9 @@ def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
     occupations can be those of a metal. In units of e^3 a^(3-d)/hbar^2.
     Returns (energies, array) for a single component string and (energies,
     dict) otherwise"""
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
+    energies,delta = kubo.frequencies_and_broadening(h,energies,delta)
     T = kubo_temperature(T,delta) # T=None is T=delta
+    nk = kubo.conductivity_nk(h,nk)
     single = isinstance(components,str)
     if components is None: components = _all_components()
     if single: components = [components]
@@ -197,8 +197,8 @@ def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
     return _out(energies,out,components,single)
 
 
-def sum_frequency_conductivity(h,multipliers=(1,1),energies=None,nk=20,
-        T=None,delta=0.1,components=None,degeneracy_tol=1e-6,
+def sum_frequency_conductivity(h,multipliers=(1,1),energies=None,nk=None,
+        T=None,delta=None,components=None,degeneracy_tol=1e-6,
         prec="double"):
     """Second-order conductivity sigma_abc(w1 + w2;w1,w2) at the field
     frequencies w_j = c_j*energies + i delta, with multipliers = (c1,c2):
@@ -218,6 +218,7 @@ def sum_frequency_conductivity(h,multipliers=(1,1),energies=None,nk=20,
             "factors (c1,c2) of the field frequencies w_j = c_j*energies of "
             "the second-order conductivity, such as (1,2), got "
             +repr(multipliers))
+    energies,delta = kubo.frequencies_and_broadening(h,energies,delta)
     if not delta>0.: raise ValueError("the broadening delta must be "
             "positive, the response has a 1/((w1 + i delta)(w2 + i delta)) "
             "prefactor, got delta="+str(delta))
@@ -226,7 +227,7 @@ def sum_frequency_conductivity(h,multipliers=(1,1),energies=None,nk=20,
             components=components,degeneracy_tol=degeneracy_tol,prec=prec)
 
 
-def rectified_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
+def rectified_conductivity(h,energies=None,nk=None,T=None,delta=None,
         components=None,degeneracy_tol=1e-6,prec="double"):
     """Rectified (bulk photovoltaic) conductivity sigma_abc(0;w,-w), the
     dc current J_a = (1/2) sigma_abc(w,-w) E0_b E0_c^* under the field
@@ -259,9 +260,9 @@ def rectified_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     defaulting to delta. Returns (energies, dict) with the keys "total",
     "shift" and "injection" (eta, complex), each an array for a single
     component string and a dict of arrays otherwise"""
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
+    energies,delta = kubo.frequencies_and_broadening(h,energies,delta)
     T = kubo_temperature(T,delta) # T=None is T=delta
+    nk = kubo.conductivity_nk(h,nk)
     _check(h,delta,"the rectified conductivity")
     single = isinstance(components,str)
     comps = _all_components() if components is None else components
@@ -276,7 +277,7 @@ def rectified_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     return energies,{"total":tot,"shift":shift,"injection":eta}
 
 
-def shift_current(h,energies=None,nk=20,T=None,delta=0.1,components=None,
+def shift_current(h,energies=None,nk=None,T=None,delta=None,components=None,
         degeneracy_tol=1e-6,prec="double"):
     """Shift-current conductivity sigma^shift_abc(w) = sigma_abc(0;w,-w)
     - eta_abc(w)/delta, the part of the rectified current under light that

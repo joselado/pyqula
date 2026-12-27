@@ -18,7 +18,7 @@ def draw(ax, c):
             norm="log", vmin=0.3, vmax=d.max()) # a log scale shows the weak shadow band
     style.colorbar(im, ax, r"unfolded weight $A(\mathbf{k},\omega)$")
     ax.set_xticks([0,1/3,1/2,2/3,1]) # the default path
-    ax.set_xticklabels([r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+    ax.set_xticklabels([r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
     ax.set_xlabel("momentum along the k-path")
     ax.set_ylabel(r"energy $\omega$ [$t$]")
 

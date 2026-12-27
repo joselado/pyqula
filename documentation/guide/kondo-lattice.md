@@ -548,7 +548,7 @@ number.
 
 The figure reads the energies and the fluxes of the record of the snippet.
 The magnon has its minimum, $0.590$, at $\Gamma$, the corners of the map,
-and its maximum, $1.357$, at K and K', at $(1/3,1/3)$ and $(2/3,2/3)$. Its
+and its maximum, $1.357$, at K' and K, at $(1/3,1/3)$ and $(2/3,2/3)$. Its
 Berry curvature is positive and sits around K and K', the points where the
 two bands touch when $t_2=0$. The largest flux of a plaquette is $0.61$,
 about $0.19\pi$.

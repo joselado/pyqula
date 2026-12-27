@@ -278,3 +278,19 @@ def test_zero_temperature_absorption_is_the_box_integral(on_node):
     for iw in range(len(ws)):
         assert np.max(np.abs(out[iw][np.ix_(d, d)]-ref[iw])) < 1e-6*scale, \
                 ws[iw]
+
+
+def test_drude_peak_of_a_clean_metal_at_every_fermi_level():
+    """The longitudinal DC conductivity of a clean chain is the top of the
+    Drude peak, D(E_F,T)/delta, from the band center to close to the band
+    edge, with D the Drude weight of the bands"""
+    h = geometry.chain().get_hamiltonian(has_spin=False)
+    fermis,delta,T = [0.,-1.,-1.5,-1.8],0.1,0.05
+    s = h.get_dc_conductivity(fermi=fermis,nk=200,delta=delta,T=T,
+            trace="exact",component="xx")
+    ref = []
+    for mu in fermis:
+        hm = h.copy()
+        hm.shift_fermi(-mu) # the Fermi level at mu
+        ref.append(conductivity.drude_weight(hm,nk=200,T=T)[0,0]/delta)
+    assert np.allclose(s,ref,rtol=2e-2)

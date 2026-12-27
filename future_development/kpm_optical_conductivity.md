@@ -411,6 +411,16 @@ to 0.25, 0.36, 0.52, 0.25 (Jackson 0.35, 0.30, 0.60, 0.33, a different line shap
 Haldane gap from -3.08 to 2.5e-4 with 2 pi sigma_xy = -1.003. The regression test fails on the
 old source (sigma_xx = -3.08).
 
+Changed on 27 December 2026. `absorptive(w=0)` carries the line shape of the kernel, and for a
+clean metal that is not D/delta: the Jackson line is 1.48 times higher than a Lorentzian of the
+same half width, and it narrows as sqrt(1-x^2), so the clean chain at delta=0.1, T=0.05 gave
+9.864, 9.713, 9.301, 8.005 at the Fermi levels 0, -1, -1.5, -1.8, against D(T)/delta = 6.360,
+5.503, 4.187, 2.679. The symmetric part is now `_greenwood()`, the same formula on the same
+moments with a number of moments M(x) + 1 = a sqrt(1-x^2)/(c delta), c = 1/6 + 5/(4 pi^2), at
+each energy, so that the height of the line is D/delta everywhere: 6.360, 5.503, 4.191, 2.711.
+`kernel=` acts on the antisymmetric part only. `optical_conductivity(integration="kpm")` keeps
+the Jackson line at w=0.
+
 ## The finite temperature below the node spacing (built 15 November 2026)
 
 At T > 0 `absorptive()` sampled r = [f(E)-f(E+w)]/w on the ne nodes, with weights r_j pi/ne.

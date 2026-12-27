@@ -14,7 +14,10 @@ import numpy as np
 
 from ..check import require_hermitian
 from ..htk.eigenvectors import peigh_bloch
+from ..kpointstk.kmesh import nk_per_direction
+from ..multihopping import MultiHopping
 from ..parallel import pcall
+from .directgap import Regions
 from .overlap import LARGEST_PHASE,plaquette_fluxes,unresolved
 
 
@@ -47,14 +50,18 @@ def occupied_states_batch(h):
     return f
 
 
-def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64,nocc=None):
+def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64,nocc=None,minima=None,
+        occupations=None):
     """Compute the Wilson-loop Berry curvature at every kpoint in ks.
 
     ks: array of kpoints (2 or 3 components; only the first two are used,
         matching topology.berry_curvature's 2D-only convention).
     nocc: with a number, a plaquette with this number of occupied states at
-        its corners is divided when its flux is not resolved, see
+        its corners is divided when its flux is not resolved or when it holds
+        one of minima, the directgap.Regions of these states, see
         refined_fluxes
+    occupations: the directgap.Occupations that collect the number of
+        occupied states at the corners, if they are asked for
     Returns an array of Berry curvatures, one per kpoint, in the same
     order as ks. At any kpoint where the four plaquette corners don't
     have a consistent number of occupied states (a closing gap), or where
@@ -77,16 +84,25 @@ def berry_curvature_mesh(h,ks,dk=0.01,batch_size=64,nocc=None):
     for i0 in range(0,nk,batch_size): # loop over batches of kpoints
         kb = ks[i0:i0+batch_size]
         nb = len(kb)
-        ws = occupied([k[0:2]+off for k in kb for off in offsets])[0]
+        (ws,es) = occupied([k[0:2]+off for k in kb for off in offsets])
+        if occupations is not None: _count_occupied(occupations,ws,es)
         corners = [ws[4*j:4*j+4] for j in range(nb)]
         (fluxes,phases,overlaps) = plaquette_fluxes(corners,checks=True)
         if nocc is not None:
             divide = unresolved(phases,overlaps)
+            divide |= holds_minimum(kb,(dk1,dk2),minima)
             divide &= [all(len(w)==nocc for w in four) for four in corners]
             fluxes[divide] = refined_fluxes(lowest_states(h,nocc),
-                    kb[divide],(dk1,dk2))
+                    kb[divide],(dk1,dk2),minima=minima)
         bs[i0:i0+nb] = fluxes/(4.*dk1*dk2)
     return bs
+
+
+def _count_occupied(occupations,ws,es):
+    """Add to the directgap.Occupations the points with the occupied states ws
+    and the energies es of occupied_states_batch"""
+    if es is None: occupations.add_numbers([len(w) for w in ws])
+    else: occupations.add(es)
 
 
 def berry_curvature_shared_corners(h,k1s,k2s,occupations):
@@ -126,8 +142,7 @@ def berry_curvature_shared_corners(h,k1s,k2s,occupations):
     energies = [] # one row of corners after the other
     def occupied_row(a): # occupied states at the corners (c1[a],c2[b])
         (ws,es) = occupied([np.array([c1[a],k2]) for k2 in c2])
-        if es is None: occupations.add_numbers([len(w) for w in ws])
-        else: occupations.add(es)
+        _count_occupied(occupations,ws,es)
         energies.append(es)
         return ws
     bs,divide = np.zeros(n1*n2),np.zeros(n1*n2,dtype=bool)
@@ -166,7 +181,21 @@ def lowest_states(h,nocc):
 QUIET_DIVISIONS = 2
 
 
-def refined_fluxes(states,ks,dk,axes=(0,1)):
+def holds_minimum(ks,dk,minima,axes=(0,1)):
+    """Whether each of the plaquettes of half sides dk around the reduced
+    momenta ks is larger than one of the regions where the states rotate, around
+    a small minimum of a gap, and has this minimum inside or closer than a
+    quarter of its side. minima are the directgap.Regions, or None"""
+    if minima is None or len(ks)==0: return np.zeros(len(ks),dtype=bool)
+    axes = list(axes)
+    (dk,radii) = (np.array(dk)*np.ones(2),minima.radii[None,:,None])
+    d = np.array(ks)[:,None,axes] - minima.ks[None,:,axes]
+    d = np.abs((d+0.5)%1.-0.5) # up to a reciprocal lattice vector
+    near = np.all(d<=1.5*dk+radii,axis=2)
+    return np.any(near & (np.max(dk)>minima.radii),axis=1)
+
+
+def refined_fluxes(states,ks,dk,axes=(0,1),minima=None):
     """Berry flux through each of the plaquettes of half sides dk around the
     reduced momenta ks, divided until it is resolved.
 
@@ -174,21 +203,27 @@ def refined_fluxes(states,ks,dk,axes=(0,1)):
         momenta, one conjugated state per row, such as lowest_states
     axes: the two reduced directions of the plaquettes, in the order that
         fixes their orientation
+    minima: the Regions of holds_minimum, if they are known
 
     The flux of a state above pi comes back folded by 2 pi, and this changes a
     Chern number by an integer. It happens when a small gap, or several ones,
     are inside one plaquette. Two signs of it are a large phase of a
     state, and a side whose two ends have almost orthogonal states
-    (overlap.unresolved). Such a plaquette is divided in four. Between a side
-    and its two halves there is a triangle of states, whose flux is added
-    too, so the boundary is still the one of the original plaquette. The
-    result then differs from the flux of its four corners by a multiple of
-    2 pi, and the sum over a mesh stays an integer. The triangle belongs to the
-    side, and the plaquettes on its two sides take it with opposite signs. It
-    is therefore always followed along +k and subtracted on the upper and left
-    sides. Its flux can be exactly pi, when the states have two real
-    components, and with each plaquette following it in its own direction the
-    rounding gave them the same sign.
+    (overlap.unresolved). They do not see everything: with the minimum of the
+    gap at the center of a plaquette, and corners related by a rotation around
+    it, both can be small. So a plaquette with one of the minima is divided
+    too, until it is not larger than the region where the states rotate.
+
+    A plaquette is divided in four. Between a side and its two halves there is
+    a triangle of states, whose flux is added too, so the boundary is still
+    the one of the original plaquette. The result then differs from the
+    flux of its four corners by a multiple of 2 pi, and the sum over a mesh
+    stays an integer. The triangle belongs to the side, and the plaquettes on
+    its two sides take it with opposite signs. It is therefore always followed
+    along +k and subtracted on the upper and left sides. Its flux can be
+    exactly pi, when the states have two real components, and with each
+    plaquette following it in its own direction the rounding gives them the
+    same sign.
 
     Orthogonal states at the ends of a side can also be right, as across the
     Fermi line of a superconductor with a small gap. So when no phase is
@@ -196,6 +231,7 @@ def refined_fluxes(states,ks,dk,axes=(0,1)):
     not divided further. Without this rule the number of diagonalizations grows
     as one over the pairing. With one division instead of two, two peaks of the
     curvature that stay in the same quarter are missed"""
+    directions = axes
     axes = np.identity(3)[list(axes)] # the directions of the two sides
     dk = np.array(dk,dtype=float)*np.ones(2)
     # points of the 3 x 3 grid of a plaquette, counterclockwise: the
@@ -226,80 +262,21 @@ def refined_fluxes(states,ks,dk,axes=(0,1)):
         # a change is a multiple of 2 pi
         quiet = np.abs(divided-fluxes[:,0])<1.
         quiet &= np.max(phases[:,:5],axis=1)<=LARGEST_PHASE
+        quiet &= ~holds_minimum(ks,dk,minima,directions)
         same = np.where(quiet,same+1,0)
         done = same>=QUIET_DIVISIONS
+        centers = ks[:,None] + (dk*(shapes[1:5,0]-0.5))@axes
+        small = holds_minimum(centers.reshape(-1,3),dk/2.,minima,
+                directions).reshape(-1,4)
         again = unresolved(phases[:,1:5],overlaps[:,1:5]) & ~done[:,None]
+        again |= small
         if np.max(dk)<1e-10: again[:] = False # two bands that touch
         fluxes[:,1:5][again] = 0. # they come in the next round
         np.add.at(out,inside,np.sum(fluxes[:,1:],axis=1))
         (i,j) = np.nonzero(again)
-        ks = ks[i] + (dk*(shapes[1+j,0]-0.5))@axes
+        ks = centers[i,j]
         (inside,same,dk) = (inside[i],same[i],dk/2.)
     return out
-
-
-def berry_curvature_distinct_corners(h,ks,dk=0.01,batch_size=256,tol=1e-10):
-    """The Berry curvature of berry_curvature_mesh at the reduced momenta
-    ks, with every distinct plaquette corner diagonalized once.
-
-    On the default map of get_berry_curvature_master the corners k +- dk
-    of neighbouring plaquettes coincide: four plaquettes share a corner on
-    a square window, two on the windows of the hexagonal lattices, whose
-    mesh is not along the reduced axes. The corners are then found on the
-    grid of spacing dk, and each one is diagonalized once. Nothing wraps
-    around the zone, so nothing assumes H(k+G) = H(k).
-
-    The plaquettes are taken in the order of ks, batch_size at a time,
-    and the occupied states of a corner are dropped after the last
-    plaquette that needs it, so on a mesh swept row by row only the corners
-    of a few rows are kept, not the whole map (616 of the 20200 distinct
-    corners at nk=100 on the honeycomb window).
-
-    When the momenta are not on the grid of dk (a custom dk, a k-path), or
-    when the distinct corners are more than three quarters of the four per
-    plaquette, this is berry_curvature_mesh itself. The flux of the closed product of
-    overlaps does not depend on the basis of the occupied states at each
-    corner, so the curvature is the one of berry_curvature_mesh to
-    rounding, with the same two fallbacks: zero when the four corners have
-    different numbers of occupied states, or none."""
-    require_hermitian(h,"the Wilson-loop curvature (mode='Wilson')")
-    if h.dimensionality!=2: # berry_curvature_mesh refuses it
-        return berry_curvature_mesh(h,ks,dk=dk)
-    from ..topology import plaquette_sides
-    (dk1,dk2) = plaquette_sides(dk) # one number, or one per direction
-    ks = np.array(ks)
-    steps = ks[:,0:2]/np.array([dk1,dk2]) # momenta in units of dk
-    centers = np.round(steps)
-    if len(ks)==0 or np.max(np.abs(steps-centers))>tol: # not on the grid
-        return berry_curvature_mesh(h,ks,dk=dk)
-    # the four corners of every plaquette, as integer points of the grid,
-    # in the order of berry_curvature_mesh
-    offsets = np.array([[-1,-1],[1,-1],[1,1],[-1,1]])
-    keys = centers.astype(np.int64)[:,None,:] + offsets[None,:,:]
-    (corners,index) = np.unique(keys.reshape(-1,2),axis=0,
-                                  return_inverse=True)
-    index = index.reshape(len(ks),4) # which distinct corner, per plaquette
-    if len(corners)>3*len(ks): # too few shared to be worth it
-        return berry_curvature_mesh(h,ks,dk=dk)
-    uses = np.bincount(index.ravel(),minlength=len(corners)) # plaquettes left
-    hkgen = h.get_hk_gen()
-    occupied = dict() # occupied states of the corners still needed
-    bs = np.zeros(len(ks))
-    for i0 in range(0,len(ks),batch_size): # loop over batches of plaquettes
-        batch = index[i0:i0+batch_size]
-        new = [c for c in np.unique(batch) if c not in occupied]
-        if len(new)>0: # diagonalize the corners met for the first time
-            kc = [corners[c]*np.array([dk1,dk2]) for c in new]
-            es_all,vs_all = peigh_bloch(hkgen,kc)
-            for (c,es,vs) in zip(new,es_all,vs_all):
-                # rows are conjugated eigenvectors, as in berry_curvature_mesh
-                occupied[c] = np.conjugate(vs.T)[es<0.]
-        bs[i0:i0+len(batch)] = plaquette_fluxes([[occupied[c] for c in cs]
-            for cs in batch])/(4.*dk1*dk2)
-        for c in batch.ravel(): # drop the corners no plaquette needs any more
-            uses[c] -= 1
-            if uses[c]==0: del occupied[c]
-    return bs
 
 
 def whole_zone_window(g,maxint=10,tol=1e-8):
@@ -340,12 +317,53 @@ def whole_zone_window(g,maxint=10,tol=1e-8):
     return vx,vy,nzones
 
 
+def window_sides(g):
+    """The sides of the window of whole_zone_window in reduced momenta, one
+    per row, two integer combinations of the reciprocal lattice vectors"""
+    R = np.array(g.get_k2K())[:2,:2] # reduced momenta from Cartesian ones
+    return np.rint(np.array(whole_zone_window(g)[:2])@R.T).astype(int)
+
+
+def along_sides(h,sides):
+    """The Hamiltonian h, on the lattice whose reciprocal lattice vectors are
+    sides, two integer combinations of the ones of h, one per row. At the
+    reduced momenta t it is H(k) at k = t@sides, so a mesh along its axes
+    covers the cell of the two sides, which holds |det(sides)| zones of h.
+    H(k) has the phases k.R = t.(sides@R), so the matrix of the cell R of h
+    goes to the cell sides@R of a coarser lattice"""
+    out = h.copy()
+    cells = np.linalg.inv(sides).T@np.array([h.geometry.a1,h.geometry.a2])
+    (out.geometry.a1,out.geometry.a2) = cells
+    out.set_multihopping(MultiHopping({(*(sides@np.array(R[:2])).tolist(),0):m
+        for (R,m) in h.get_multihopping().get_dict().items()}))
+    if h.os_gen: # the same sector of the states
+        out.os_gen = lambda t: h.os_gen(np.array([*(np.array(t)[:2]@sides),0.]))
+        out.os_minima = None # they are at the momenta of h
+    return out
+
+
+def window_regions(regions,sides):
+    """The directgap.Regions of a Hamiltonian at the reduced momenta t of
+    along_sides, each one repeated in every zone of the window, or None"""
+    if regions is None: return None
+    inverse = np.linalg.inv(sides)
+    n = int(np.rint(np.abs(np.linalg.det(sides)))) # zones in the window
+    # the zones in units of 1/n of the window, which are integers
+    zones = np.array([[i,j] for i in range(n) for j in range(n)])
+    zones = zones@np.rint(n*inverse).astype(int)
+    zones = np.unique(zones%n,axis=0)/n # n different ones
+    ts = regions.ks[:,None,:2]@inverse + zones
+    # a component of k moves by at most this number times the ones of t
+    stretch = np.max(np.sum(np.abs(sides),axis=0))
+    return Regions(np.pad(ts.reshape(-1,2),((0,0),(0,1))),
+            np.repeat(regions.radii,n)/stretch)
+
+
 def whole_zone_kmesh(g,nk=100,nsuper=1):
     """Uniform mesh of the window of whole_zone_window, repeated nsuper
     times along each of its sides, as an array of Cartesian momenta
     [kx,ky,0] (the first index runs along vx, the second along vy). nk is
     the number of points of a side, one number or one per side"""
-    from ..kpointstk.kmesh import nk_per_direction
     vx,vy,nzones = whole_zone_window(g)
     t1s,t2s = [np.linspace(-nsuper/2.,nsuper/2.,n,endpoint=False)
             for n in nk_per_direction(nk,2)]

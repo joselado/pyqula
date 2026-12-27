@@ -71,7 +71,9 @@ the temperature, so a scan in the Fermi level is almost free. The Fermi sea
 part is antisymmetric, so the code keeps the antisymmetric part of this
 integral and takes the symmetric part from the Kubo-Greenwood formula 1)
 at w = 0, which has no boundary term at the bottom of the Fermi sea (see
-bastin; with the Lorentz kernel that term made sigma_xx wrong).
+bastin; with the Lorentz kernel that term makes sigma_xx wrong). Its deltas
+have the same height at every Fermi level, so a clean metal gives D/delta,
+as in the band modes (see _greenwood).
 
 Resolution
 ----------
@@ -83,7 +85,11 @@ the same line shape as the band modes) and delta/sqrt(2) for the Jackson
 kernel (two Gaussians, a Gaussian line, with no Lorentzian tails). With
 M = 2 npol moments (the package convention) the Lorentz kernel has half
 width lamb a/M and the Jackson kernel sqrt(2 ln 2) pi a/M at the center of
-the spectrum, narrowing as sqrt(1-x^2) towards the edges.
+the spectrum, narrowing as sqrt(1-x^2) towards the edges. The Jackson
+line of a clean metal in optical_conductivity then has at w = 0 the height
+1.5 D/(delta sqrt(1-x^2)), with x the Fermi level in the rescaled
+spectrum, and not the D/delta of a Lorentzian. The DC tensor corrects for
+this (_greenwood).
 
 Cost
 ----
@@ -111,6 +117,7 @@ from .. import keywords
 import numpy as np
 import scipy.sparse as sp
 from numba import jit, prange
+from scipy.special import roots_legendre
 
 from .. import parallel
 from .. import klist
@@ -119,6 +126,7 @@ from ..temperaturetk.defaults import kubo_temperature
 from ..temperaturetk.defaults import fermi_surface_temperature
 from ..kpmtk import kernels as kpmkernels
 from ..kpmtk.bandwidth import spectral_bounds
+from ..topologytk.green import scaled_energy
 
 
 # ---------------------------------------------------------------------------
@@ -415,7 +423,7 @@ class _Bounds():
         self.emin,self.emax = _spectral_bounds(self.ops,self.ks)
         if scale is None:
             self.b = (self.emax+self.emin)/2.
-            self.a = 1.05*(self.emax-self.emin)/2. + 1e-6
+            self.a = 1.05*(self.emax-self.emin)/2. + scaled_energy(h,1e-6)
         else:
             self.b = 0.
             self.a = float(scale)
@@ -1140,20 +1148,83 @@ def bastin(st,mu,fermis,T=0.,ne=None):
 
     The antisymmetric part (the Hall conductivity) is the Bastin integral
     over the Fermi sea. The symmetric part is the Kubo-Greenwood formula
-    at w = 0, absorptive(), from the same moments. For exact delta
-    functions the two give the same symmetric part, since the Fermi sea
-    term of the Bastin formula is antisymmetric (Streda; Crepieux and
-    Bruno, PRB 64, 014416 (2001)), and with the Jackson kernel they agree
-    to all digits. But the symmetric part of the Bastin integral is the
-    Fermi surface term integrated by parts, and it keeps the boundary term
-    at the lower end of the Fermi sea. With the Lorentz kernel the tails of
-    the delta functions reach the end of the rescaled spectrum, where the
-    integrand carries 1/(1-e^2)^2, and this term gave sigma_xx = -3 in the
-    gap of a Chern insulator. The Kubo-Greenwood route has no such term"""
+    at w = 0 with an even broadening (_greenwood), from the same moments.
+    For exact delta functions the two formulas give the same symmetric part,
+    since the Fermi sea term of the Bastin formula is antisymmetric (Streda;
+    Crepieux and Bruno, PRB 64, 014416 (2001)). But the symmetric part of
+    the Bastin integral is the Fermi surface term integrated by parts, and
+    it keeps the boundary term at the lower end of the Fermi sea. With the
+    Lorentz kernel the tails of the delta functions reach the end of the
+    rescaled spectrum, where the integrand carries 1/(1-e^2)^2, and this
+    term gives sigma_xx = -3 in the gap of a Chern insulator"""
     out = _bastin_integral(st,mu,fermis,T=T,ne=ne)
     fermis = np.atleast_1d(np.array(fermis,dtype=np.float64))
-    kg = absorptive(st,mu,np.zeros(len(fermis)),fermi=fermis,T=T,ne=ne).real
-    return (kg + np.swapaxes(kg,1,2))/2. + (out - np.swapaxes(out,1,2))/2.
+    kg = _greenwood(st,mu,fermis,T=T)
+    return kg + (out - np.swapaxes(out,1,2))/2.
+
+
+def _even_width_kernel(ns,M):
+    """The Jackson kernel g_n for M moments, M a real number, one column per
+    value of the array M, and zero from n = M+1 on. It is the formula of
+    kpmtk.kernels.jackson_kernel, which vanishes at n = M+1, so it is
+    continuous in M"""
+    p = np.pi/(M[None,:]+1.)
+    n = ns[:,None]
+    g = ((M[None,:]-n+1.)*np.cos(p*n)+np.sin(p*n)/np.tan(p))/(M[None,:]+1.)
+    return np.where(n<M[None,:]+1.,g,0.)
+
+
+# sum_n g_n^2 of the Jackson kernel over its number of moments, see _greenwood
+_jackson_norm = 1./6.+5./(4.*np.pi**2)
+
+
+def _greenwood(st,mu,fermis,T=0.):
+    """Symmetric part of the DC conductivity, (len(fermis),3,3), the
+    Kubo-Greenwood formula at w = 0,
+
+      sigma_ab = pi int dE (-df/dE) Tr[v_a delta(E-H) v_b delta(E-H)]/V,
+
+    with deltas that give the same height at every energy. A state of
+    velocity v gives pi v^2 int delta(E-e)^2 dE, which is v^2/delta for the
+    Lorentzians of half width delta/2 of mode="singleshot" and of the band
+    modes. For the Jackson kernel of M moments the integral is
+
+      int delta(E-e)^2 dE = (1/2 + sum_{n>=1} g_n^2)/(pi a sqrt(1-x^2))
+                          = c (M+1)/(pi a sqrt(1-x^2)),
+      c = int_0^1 [(1-u) cos(pi u) + sin(pi u)/pi]^2 du = 1/6 + 5/(4 pi^2),
+
+    which grows towards the band edges. So each energy takes its own number
+    of moments, M(x) + 1 = a sqrt(1-x^2)/(c delta), and the Drude peak is
+    D/delta at every Fermi level. Outside the band, where there are no
+    states, M stays at its value at the band edge, since the few moments left
+    close to |x| = 1 would reach back into the band.
+
+    M(x) is at most 3.4 a/delta, below the 5.2 a/delta (Jackson) or 6 a/delta
+    (Lorentz, lorentz_lambda=3) of the moments mu, whose own kernel is
+    divided out. A lorentz_lambda below 1.7 has fewer, and _dc_bastin refuses
+    it"""
+    es,ws = _thermal_nodes(fermis,max(T,0.),st.delta/2.)
+    x = (es-st.b)/st.a
+    pad = 10.*st.delta
+    keep = (np.abs(x)<1.)&(es>st.emin-pad)&(es<st.emax+pad)
+    out = np.zeros((len(fermis),3,3))
+    if not np.any(keep): return out
+    x,ws = x[keep],ws[:,keep]
+    s = np.sqrt(1.-x**2)
+    xb = (np.array([st.emin,st.emax])-st.b)/st.a # the band edges
+    sm = np.maximum(s,np.min(np.sqrt(1.-xb**2)))
+    M = np.maximum(st.a*sm/(_jackson_norm*st.delta)-1.,1.)
+    phi = _phi(x,st.M)*_even_width_kernel(np.arange(st.M),M)/(np.pi*st.a*s)
+    phi = phi/st.g[:,None] # the moments carry the kernel of st
+    for ia,al in enumerate(st.dirs):
+        for ib,be in enumerate(st.dirs):
+            # phi is real and the symmetric part of mu^ab is the real one
+            out[:,al,be] = np.pi*ws@np.sum(phi*(mu[ia,ib].real@phi),axis=0)
+    return (out + np.swapaxes(out,1,2))/2.
+
+
+# energy nodes that _bastin_integral takes at once
+_NODES = 512
 
 
 def _bastin_integral(st,mu,fermis,T=0.,ne=None):
@@ -1168,33 +1239,38 @@ def _bastin_integral(st,mu,fermis,T=0.,ne=None):
     ehi = min(np.max(fermis)+Tc+1e-9,b+a*(1.-1e-6))
     out = np.zeros((len(fermis),3,3))
     if ehi<=elo: return out
-    xg,wg = np.polynomial.legendre.leggauss(ne)
+    # numpy's leggauss diagonalizes a dense ne x ne matrix, this one a
+    # tridiagonal one
+    xg,wg = roots_legendre(ne)
     e = ((ehi-elo)*xg/2. + (ehi+elo)/2. - b)/a # rescaled energies
     we = wg*(ehi-elo)/(2.*a) # weights in the rescaled variable
-    s = np.sqrt(1.-e**2)
-    th = np.arccos(e)
+    fs = np.array([_fermi(a*e+b,mf,T) for mf in fermis]) # occupations
     ns = np.arange(M)
     c = np.where(ns==0,1.,2.)[:,None]
-    Tm = c*np.cos(ns[:,None]*th[None,:]) # (2-delta) T_n(e)
-    P = c*(e[None,:]-1j*ns[:,None]*s[None,:])*np.exp(1j*ns[:,None]*th[None,:])
     # sum_nm mu_nm [P_n T_m + T_n conj(P_m)]. The exact moments are
     # Hermitian in (n,m), and then the second term is the complex conjugate
     # of the first. A stochastic estimate is Hermitian only on average, so
     # it is symmetrized first, which leaves the estimate unbiased
     muH = (mu + np.conj(np.swapaxes(mu,2,3)))/2.
-    re,im = muH.real@Tm,muH.imag@Tm # two real products, not a complex one
-    I = 2.*(np.sum(P.real[None,None]*re,axis=2) -
-            np.sum(P.imag[None,None]*im,axis=2))
-    I = I/(np.pi*a**2*(1.-e**2)**2)
-    E = a*e + b
-    for i,mf in enumerate(fermis):
-        f = _fermi(E,mf,T)
-        sab = I@(f*we)
-        # Garcia's order of the velocities is the transpose of the retarded
-        # Kubo formula of conductivity.py (Crepieux and Bruno's order), so
-        # the (a,b) moments give the (b,a) component
-        for ia,al in enumerate(st.dirs):
-            for ib,be in enumerate(st.dirs): out[i,be,al] = sab[ia,ib]
+    sab = np.zeros((len(fermis),)+mu.shape[0:2])
+    for j0 in range(0,ne,_NODES): # a block of nodes at a time, so that the
+        # arrays stay smaller than the moments
+        ej = e[j0:j0+_NODES]
+        nth = ns[:,None]*np.arccos(ej)[None,:]
+        cos,sin = np.cos(nth),np.sin(nth)
+        Tm = c*cos # (2-delta) T_n(e)
+        # real and imaginary part of P_n = (2-delta) (e - i n s) e^(i n t)
+        ens = ns[:,None]*np.sqrt(1.-ej**2)[None,:]
+        Pr,Pi = c*(ej[None,:]*cos + ens*sin),c*(ej[None,:]*sin - ens*cos)
+        I = 2.*(np.sum(Pr*(muH.real@Tm),axis=2) -
+                np.sum(Pi*(muH.imag@Tm),axis=2)) # (nd,nd,nodes)
+        I = I/(np.pi*a**2*(1.-ej**2)**2)
+        sab += np.einsum("ij,abj->iab",fs[:,j0:j0+_NODES]*we[j0:j0+_NODES],I)
+    # Garcia's order of the velocities is the transpose of the retarded Kubo
+    # formula of conductivity.py (Crepieux and Bruno's order), so the (a,b)
+    # moments give the (b,a) component
+    for ia,al in enumerate(st.dirs):
+        for ib,be in enumerate(st.dirs): out[:,be,al] = sab[:,ia,ib]
     return out
 
 
@@ -1346,7 +1422,7 @@ def _check_channels(intraband,interband):
         "integration='grid' for intraband=False or interband=False")
 
 
-def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
+def optical_conductivity(h,energies=None,nk=1,T=None,delta=None,
         component=None,npol=None,ntries=10,kernel="jackson",
         lorentz_lambda=3.,trace="stochastic",seed=None,fermi=0.,
         scale=None,memory=2.,volume=None,ne=None,return_error=False,
@@ -1372,7 +1448,8 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
     nk : int
       k-points per periodic direction, default 1 (the Gamma point)
     delta : float
-      half width of the absorption line of one transition, which sets the
+      half width of the absorption line of one transition (default 0.1
+      times the largest hopping), which sets the
       number of polynomials when npol is None. The KPM width of each of
       the two delta functions is delta/2 (Lorentz kernel, a Lorentzian
       line, as in the band modes) or delta/sqrt(2) (Jackson kernel, a
@@ -1392,7 +1469,10 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
       temperature, default delta. The occupation factor is integrated
       exactly near the Fermi level at every T >= 0, so any frequency works,
       w=0 included (the top of the Drude peak of a metal), also when T is
-      below the spacing of the energy nodes, about delta/7
+      below the spacing of the energy nodes, about delta/7. This peak is
+      D/delta with a Lorentzian line only. The Jackson line is higher, 1.5
+      times at the center of the spectrum and more towards the band edges,
+      so the DC conductivity of a clean metal is kpmkubo.dc_conductivity
     scale : float
       half width of the rescaled spectrum, default from Lanczos padded by 5%
     memory : float
@@ -1423,8 +1503,8 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=0.1,
     """
     _check_channels(intraband,interband)
     _check_trace(trace)
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
+    from .kubo import frequencies_and_broadening
+    energies,delta = frequencies_and_broadening(h,energies,delta)
     T = kubo_temperature(T,delta) # T=None is T=delta
     st = _Setup(h,nk=nk,delta=delta,npol=npol,kernel=kernel,
             lorentz_lambda=lorentz_lambda,scale=scale,volume=volume)
@@ -1458,6 +1538,12 @@ def _dc_bastin(h,fermi,nk,T,delta,npol,ntries,kernel,lorentz_lambda,trace,
     if kernel is None: kernel = "jackson"
     st = _Setup(h,nk=nk,delta=delta,npol=npol,kernel=kernel,
             lorentz_lambda=lorentz_lambda,scale=scale,volume=volume)
+    if st.kernel=="lorentz" and 2.*lorentz_lambda*_jackson_norm<1.:
+        raise ValueError("the symmetric part of the conductivity, which every "
+            "component holds next to the Hall part, needs "
+            "lorentz_lambda of at least %.3f, since a smaller one has too few "
+            "moments to give the Drude peak D/delta (see _greenwood), got "
+            "lorentz_lambda="%(1./(2.*_jackson_norm))+str(lorentz_lambda))
     return [bastin(st,mu,fermi,T=T,ne=ne)
             for mu in moments(st,ntries=ntries,trace=trace,seed=seed,
                 memory=memory,kpm_prec=kpm_prec)]
@@ -1503,7 +1589,7 @@ def get_dc_mode_names():
     return list(_dc_modes)
 
 
-def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
+def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=None,npol=None,ntries=10,
         kernel=None,lorentz_lambda=3.,trace="stochastic",seed=None,
         scale=None,memory=2.,volume=None,ne=None,component=None,
         return_error=False,mode="bastin",kpm_prec=None):
@@ -1549,13 +1635,16 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
       zero for "singleshot"
     delta, npol, kernel, lorentz_lambda
       the resolution: npol polynomials (2 npol moments), or the npol for
-      which a transition line has half width delta, and the kernel,
-      "jackson" (default) or "lorentz". The symmetric part of the tensor
-      is the Kubo-Greenwood formula at w=0 and the antisymmetric part the
-      Fermi sea integral, so both kernels work; with "lorentz" a gap keeps
-      a small sigma_xx from the Lorentzian tails of the delta functions
-      (about 2e-4 in the gap of the Haldane model at npol=200). The
-      "singleshot" mode takes delta alone
+      which a transition line has half width delta (default 0.1 times the
+      largest hopping), and the kernel, "jackson" (default) or "lorentz",
+      of the Fermi sea integral of the antisymmetric part. The symmetric
+      part is the Kubo-Greenwood formula at w=0 from the same moments,
+      with a broadening that gives the Drude peak D/delta at every Fermi
+      level, with either kernel. lorentz_lambda (default 3) has to be at
+      least 1.705, since a smaller one has too few moments for this part. The
+      "singleshot" mode takes delta alone. With a hopping much smaller than
+      the other terms of the Hamiltonian the default delta asks for many
+      moments, and delta has to be given
     ntries, trace, seed
       number of random vectors, "stochastic" or "exact" trace, and the
       seed of the random vectors
@@ -1592,6 +1681,7 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=0.1,npol=None,ntries=10,
             component[0]!=component[1]: raise ValueError(
         "mode='singleshot' gives only the longitudinal components (xx, yy, "
         "zz), not "+repr(component)+"; use mode='bastin' for the Hall part")
+    if delta is None: delta = scaled_energy(h,0.1)
     samples = _dc_modes[mode](h,fermi,nk,T,delta,npol,ntries,kernel,
             lorentz_lambda,trace,seed,scale,memory,volume,ne,kpm_prec)
     sigma,err = _mean_and_error(samples)

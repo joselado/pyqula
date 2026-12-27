@@ -77,7 +77,7 @@ from .rpadress import dress
 from .. import gpu
 # the threshold below which a pair of states counts as degenerate, shared
 # with the site-basis kernels so that both routes treat the same pairs
-from .chiAB import DEGENERATE_TOL
+from .chiAB import DEGENERATE_TOL, frequencies_and_broadening
 from ..temperaturetk.defaults import mean_field_temperature
 from ..multicell import energy_unit
 from .channelchi import loop_nk
@@ -271,7 +271,7 @@ def pair_factors(e1, e2, f1, f2, fp1, delta):
     return fac, de
 
 
-def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=None, T=None,
+def pair_chi0(h, pairs, q=None, energies=None, delta=None, nk=None, T=None,
               chi_prec=None, eigen=None):
     """Return the non-interacting response in the pair basis, shape
     (npair,npair,nomega), chi0_{P,P'} = <<A_P ; A_P'^dag>>. T is the
@@ -283,7 +283,9 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=None, T=None,
     not come from a loop, and an nk that is not the mesh of the loop
     raises ValueError (chitk.channelchi.loop_nk): the Goldstone zero needs
     the mesh of the loop as it needs its occupations, and so does every
-    function of this module, which all resolve nk in the same way.
+    function of this module, which all resolve nk in the same way. By
+    default there are 100 energies from -1 to 1 and the broadening delta is
+    0.01, in units of the largest hopping.
 
     This is the one exception to the rule T=None is T=delta of the
     responses with a broadening (temperaturetk/defaults.py, which chiAB_q
@@ -333,8 +335,8 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=1e-2, nk=None, T=None,
                 "which reads h.temperature.")
         ref = None
     else: ref = loop_occupations(h, T) # the occupations of the loop
-    if energies is None: energies = np.linspace(-1., 1., 100)
-    energies = np.array(energies, dtype=np.float64)
+    energies, delta = frequencies_and_broadening(h, energies, delta, span=1.,
+                                                 width=1e-2)
     if q is None: q = [0., 0., 0.]
     q = np.array(q, dtype=np.float64)
     q = np.concatenate([q.ravel(), np.zeros(3)])[:3] # three components
@@ -587,7 +589,7 @@ def _require_recorded_exchange(h, channels, tol=1e-8):
                                                           4*ising.real))
 
 
-def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
+def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=None, nk=None,
                     T=None, chi_prec=None):
     """Return (energies,kernels): the ladder kernel 1 + K chi0 in the pair
     basis, one matrix per frequency. Its zeros are the collective modes --
@@ -595,8 +597,8 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     basis. T is the temperature of the occupations, by default that of the
     mean-field loop of h (see pair_chi0)."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
-    if energies is None: energies = np.linspace(-1., 1., 100)
-    energies = np.array(energies, dtype=np.float64)
+    energies, delta = frequencies_and_broadening(h, energies, delta, span=1.,
+                                                 width=1e-2)
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
     chi0 = pair_chi0(h, pairs, q=q, energies=energies, delta=delta, nk=nk,
                      T=T, chi_prec=chi_prec)
@@ -604,7 +606,7 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     return energies, [iden + K@chi0[:, :, w] for w in range(len(energies))]
 
 
-def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
+def pair_chi_rpa(h, W=None, q=None, energies=None, delta=None, nk=None,
                  component=None, T=None, ops=None, opsB=None,
                  chi_prec=None, eigen=None, fixed_number=False):
     """Return (energies,chi): the RPA-dressed SPIN response, one 3N x 3N
@@ -653,8 +655,8 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     for a 0D Hamiltonian; chitk.spinchi sets it there for such a loop,
     and a direct call has to."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
-    if energies is None: energies = np.linspace(-1., 1., 100)
-    energies = np.array(energies, dtype=np.float64)
+    energies, delta = frequencies_and_broadening(h, energies, delta, span=1.,
+                                                 width=1e-2)
     if ops is None:
         from ..check import require_spin
         require_spin(h, "the spin response in the pair basis")

@@ -8,7 +8,7 @@ print("gap in eV:",h.get_gap())
 def draw(ax, c):
     sc = ax.scatter(k, e, c=sz, s=6, cmap=c.diverging, vmin=-1, vmax=1)
     style.colorbar(sc, ax, r"spin $\langle S_z\rangle$")
-    style.kpath(ax, k, [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"],
+    style.kpath(ax, k, [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"],
                 at=[0,1/3,1/2,2/3,1])
     ax.axhline(0, color=c.ink, lw=0.6, alpha=0.4)
     ax.set_xlabel("momentum")

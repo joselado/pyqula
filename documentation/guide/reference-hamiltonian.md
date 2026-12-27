@@ -38,9 +38,14 @@ Optional arguments:
 - write=True: also write `BANDS.OUT` and the k-path files (see
   [Output files](files.md))
 
-Without `kpath`, the path is $\Gamma$-M for a square-like 2D lattice,
-$\Gamma$-K-M-K'-$\Gamma$ for a triangular-like one, and
-$\Gamma$-X-M-$\Gamma$-R for a 3D one.
+Without `kpath`, the path is $\Gamma$-M-$\Gamma$ for a square-like 2D
+lattice, $\Gamma$-K'-M-K-$\Gamma$ for a triangular-like one, and
+$\Gamma$-X-M-$\Gamma$-R for the cubic lattice. On the honeycomb
+lattice K' is at $(1/3,1/3)$ and K at $(2/3,2/3)$, in units of the reciprocal
+lattice vectors. In a path given by letters K and K' are the same points. M
+is $(1/2,0)$ there, another edge center than the one of the default path,
+$(1/2,1/2)$, which is `"M3"`. The bands at the two are different when the
+Hamiltonian has no threefold rotation.
 
 The points K and K' are the corners of a hexagonal Brillouin zone. The
 supercell `[1,2]` of the honeycomb lattice repeats the unit cell differently
@@ -96,13 +101,17 @@ integral over energy is the number of states per unit cell. See
 Optional arguments:
 
 - energies: array of energies
-- delta=None: broadening. By default $5t/$`nk`, with $t$ the largest hopping, so
-  $0.05\,t$ for `nk=100`. With
-  one number per direction, the smallest one sets it. A broadening smaller than
+- delta=None: broadening. By default $0.05\,t$, with $t$ the largest hopping, and
+  with `nk` alone the one that this k-mesh resolves. A broadening smaller than
   the level spacing of the k-mesh shows the mesh, not the physics
 - mode="ED": `"ED"`, `"KPM"`, `"adaptive"`, `"Green"` or `"RG"` (see
   [Band structures and DOS](bands-and-dos.md))
-- nk=100: k-points per direction, one number or one per direction, `nk=[20,40]`
+- nk=None: k-points per direction, one number or one per direction, `nk=[20,40]`.
+  By default the k-mesh that resolves `delta`, at most $10^8$ k-points
+- integration="grid": `"grid"` sums over the k-points. `"triangle"` interpolates
+  the bands between them, with `nk=100` by default, and it is the choice for a
+  small `delta` in 2D or 3D. `"qtci"` is the same integral with bands from a
+  tensor cross interpolation
 - operator=None: operator the DOS is projected on, a name, a matrix or an
   `Operator`
 
@@ -381,8 +390,9 @@ to the plane, which breaks the mirror symmetry $z\to-z$.
 
 Arguments:
 
-- c: the Rashba coupling $\lambda_R$, a number or a function of the
-  position
+- c: the Rashba coupling $\lambda_R$, a number, an array with one value per
+  site, or a function of the position. A bond takes the average of the values
+  of its two sites, or the function at its middle
 
 The first neighbors are the sites at distance 1. A geometry without any such
 pair, for example one with its lengths in Å, raises `ValueError`.
@@ -452,10 +462,11 @@ with $C=\pm1$ (see
 
 Arguments
 
-- t: the prefactor $t$ of the formula above, a number or a function of the
-  position. On the honeycomb lattice the imaginary second-neighbor hopping
-  is $t\sqrt3/2$, so a model with an imaginary hopping $t'$ takes
-  $t=2t'/\sqrt3$. A function is read at the middle of each bond, with the
+- t: the prefactor $t$ of the formula above, a number, an array with one
+  value per site, or a function of the position. With an array each bond takes
+  the average of the values of its two sites. On the honeycomb lattice the
+  imaginary second-neighbor hopping is $t\sqrt3/2$, so a model with an
+  imaginary hopping $t'$ takes $t=2t'/\sqrt3$. A function is read at the middle of each bond, with the
   positions of the unit cell. A bond that leaves the cell is read once, on
   the side of the next cell
 
@@ -469,7 +480,7 @@ and kagome lattices, it raises `ValueError`.
 
 Arguments
 
-- t: the second-neighbor hopping
+- t: the second-neighbor hopping, given as in `h.add_haldane()`
 
 ## h.add_kane_mele()
 Add the Kane-Mele spin-orbit coupling, the Haldane hopping with opposite
@@ -486,7 +497,7 @@ made spinful first.
 
 Arguments
 
-- t: the spin-orbit coupling $t$
+- t: the spin-orbit coupling $t$, given as in `h.add_haldane()`
 
 ## h.add_anti_kane_mele()
 The Kane-Mele term with the extra sublattice sign $\tau_i$, in the same way
@@ -495,7 +506,7 @@ a lattice with two sublattices.
 
 Arguments
 
-- t: the second-neighbor hopping
+- t: the second-neighbor hopping, given as in `h.add_haldane()`
 
 ## h.add_kekule() / h.add_chiral_kekule()
 Add a Kekule modulation of the first-neighbor hoppings of the honeycomb
@@ -916,7 +927,7 @@ Optional arguments:
 - e: the energy $\omega$ (`energy` is also accepted)
 - delta=None: broadening $\delta$, by default $0.001\,t$ in 0D and 1D,
   $0.05\,t$ in 2D and $0.17\,t$ in 3D, with $t$ the largest hopping, and
-  $5t/$`nk` when you give `nk`. With `mode="KPM"` it is
+  the one that the k-mesh resolves when you give `nk`. With `mode="KPM"` it is
   the energy resolution, with `npol=200` polynomials by default
 - nk=None: number of k-points per direction. It asks for the sum over that
   k-mesh when `mode` is not given
@@ -963,7 +974,7 @@ Optional arguments:
 
 - energies=linspace(-1,1,100): the energies
 - delta=None: broadening, by default $0.01\,t$ in 0D and 1D, $0.05\,t$ in 2D
-  and $0.17\,t$ in 3D, and $5t/$`nk` when you give `nk`
+  and $0.17\,t$ in 3D, and the one that the k-mesh resolves when you give `nk`
 - nk=None: k-points per direction, by default as in `h.get_ldos()`
 - mode=None: `"diagonalization"`, `"green"` or `"KPM"`, with the options of
   `h.get_ldos()` in that mode. The default is chosen as in `h.get_ldos()`
@@ -976,7 +987,9 @@ Optional arguments:
   $z=0$, and the value at a point does not depend on the window that is drawn.
   When all the sites are in this plane, the integral of the map over one unit
   cell is the DOS. With sites out of the plane and in 3D, the map is a cut of a
-  density normalized in the volume, which decays with the height of the sites
+  density normalized in the volume, which decays with the height of the sites. In
+  a crystal the default broadening of these maps is $0.25\,t$, and $0.5\,t$ in 3D, and
+  the default k-mesh is the one that resolves it
 - verbose=True: with `False` nothing is printed
 
 ## h.get_chi()
@@ -1000,8 +1013,13 @@ Optional arguments:
   the uniform response
 - A=None, B=None: the two operators (by default the charge response: the
   identity, or $\tau_z$ with a factor $1/2$ for a Nambu Hamiltonian)
-- energies, delta, nk: energies, broadening (0.1 by default) and k-points
-  per direction (60 by default)
+- energies, delta, nk: energies, broadening ($0.1\,t$ by default, with $t$ the
+  largest hopping) and k-points per direction (60 by default). The default
+  energies go from $-3t$ to $3t$. When $t$ is much smaller than another term,
+  such as a Zeeman field, they miss its excitations, so give `energies`
+- mode="trace": the average over the sites. `"matrix"` returns the response
+  between every two sites, one matrix per energy, and `"diagonal"` the one of
+  each site to itself
 - broadening="lorentzian": `"lorentzian"` puts $\omega-i\delta$ in every
   denominator; `"mermin"` is Mermin's conserving form, with the exact static
   limit at any `delta`, for a density that `h` conserves (see
@@ -1025,7 +1043,8 @@ Optional arguments:
   operator or a matrix of the unit cell (by default the identity)
 - q=None: the momentum transfer, by default zero
 - nk=1: k-points per direction
-- delta=0.1: the half width of the line of one transition, which sets the
+- delta=None: the half width of the line of one transition, by default
+  $0.1\,t$ with $t$ the largest hopping. It sets the
   number of polynomials
 - T=None: temperature, by default equal to `delta`
 - kernel="jackson": `"jackson"`, a Gaussian line, or `"lorentz"`, a
@@ -1151,7 +1170,8 @@ Optional arguments:
 - energies, delta, nk: as in `h.get_spinchi_ladder()`, for `method="rpa"`;
   `nk` is the k-mesh of the mean-field calculation. By default the energies
   go up to 3 times the largest hopping, and `delta` is 0.1 times it (0.01
-  times for `method="pair"`). Modes above the last energy are not
+  times for `method="pair"`). When the hopping is much smaller than another
+  term, such as a Zeeman field, give both. Modes above the last energy are not
   returned. The scan
   always starts at zero or below, so modes below the first frequency are
   returned too. The spacing of the grid has to resolve them
@@ -1417,7 +1437,13 @@ Optional arguments:
   `bsetk.interaction.density_interaction` builds one from `U`, `V1`, `V2`,
   `V3`, `Vr`
 - Q=None: total momentum $\mathbf Q$ of the exciton, by default zero
-- nk=10: k-points per direction
+- nk=None: k-points per direction. With the interaction of the mean field
+  (`V=None`) it is by default the k-mesh of that mean field, where the
+  Goldstone mode of a magnet is at zero energy. Otherwise it is 10, and 16
+  for `solver="qtt"`. The matrix has $n_v n_c N_k$ rows, so in 2D the time
+  grows as `nk` to the sixth power. For the honeycomb lattice with spin it is
+  2.5 s at `nk=10` and 2 minutes at `nk=20`, and `nk=24` is above `max_memory`.
+  After a mean field with a large `nk`, give a smaller one here
 - nv=None, nc=None: only the `nv` highest valence and `nc` lowest
   conduction bands; `None` takes all
 - kernel="full": `"full"`, `"direct"` (only the attraction), `"exchange"`
@@ -1506,7 +1532,7 @@ Optional arguments:
   positive energy, a contiguous list
 - nq=12, shift=(0.,0.), tol=1e-6, full_output=False: as in
   `h.get_magnon_chern()`
-- V=None, nk=10, nv=None, nc=None, kernel="full", tda=False, screening,
+- V=None, nk=None, nv=None, nc=None, kernel="full", tda=False, screening,
   max_memory: as in `h.get_bse()`; only the dense solver
 - metric=None: as in `h.get_magnon_chern()`; the integer does not depend on
   it
@@ -1566,8 +1592,8 @@ Optional arguments:
 
 - V=None: the bare interaction $v$, as `V` in `h.get_bse()`. `None` uses
   `h.V`; note that a fitted Hubbard $U$ is already screened
-- nk=10: k-mesh for the sum over $\mathbf k$ and for the grid of
-  $\mathbf q$
+- nk=None: k-mesh for the sum over $\mathbf k$ and for the grid of
+  $\mathbf q$, by default as in `h.get_bse()`
 - screening="rpa": `"rpa"` (all transitions screen) or `"crpa"` (the
   transitions in `exclude` do not)
 - exclude=None: `(vbands,cbands)` that do not screen, needed by `"crpa"`
@@ -2131,9 +2157,13 @@ as a map over the Brillouin zone, `(kx,ky,berry)`, three flat arrays. This
 is the curvature that `h.get_chern()` integrates.
 
 In two dimensions the map covers a whole number of Brillouin zones, and the curvature
-is per unit area of the reduced zone, whose area is one. So the Chern number
-is `np.mean(berry)/(2*np.pi)`, the same as `h.get_chern()` when `nk`
-resolves the curvature.
+is per unit area of the reduced zone, whose area is one. Each value is the
+Berry flux through a small plaquette around the k-point, divided by its area,
+and the plaquettes fill the window. So the Chern number of an insulator is
+`np.mean(berry)/(2*np.pi)`, the same as `h.get_chern()`. With `mode="Green"`
+or with an operator each value is the curvature at the k-point, and the mean
+is the integral when `nk` resolves the curvature. In a metal the mean
+converges slowly with `nk`. There use `h.get_anomalous_hall_conductivity()`.
 
 Optional arguments:
 
@@ -2169,7 +2199,8 @@ Optional arguments:
   gap closes
 - window=None: `[emin,emax]`, take the states with an energy inside this
   window instead of the ones below zero. It needs `mode="Wilson"` without an
-  operator
+  operator. With a small gap it needs a large `nk`, otherwise the mean is not
+  the Chern number
 - write=True: also write the map to `BERRY_MAP.OUT`
 
 ## h.get_berry_curvature_path()
@@ -2345,7 +2376,14 @@ Optional arguments
 - degeneracy_tol = 1e-8: relative band spacing below which bands are taken
   as degenerate
 
-Returns a complex number
+Returns a complex number. Around a Dirac point the integrand of order $l$
+grows as $q^{1-l}$ close to it, so for $l$ larger than the dimension $D$ the
+integral does not converge once the temperature reaches the point. A line of
+touchings in 3D counts as $D=2$. When more than 1% of such an order comes from
+there, it is computed again with `nk+1` and `nk+2`. A change above 10% raises
+`ValueError`, and one between 1% and 10% gives a warning. A larger `nk` helps
+when the integral has a limit, and a lower `T` takes the weight of the point
+away. A small gap that the k-mesh does not resolve can pass without a warning
 
 ## h.get_nonlinear_drude_components()
 All components of the $l$-th order nonlinear Drude conductivity, as a
@@ -2366,7 +2404,8 @@ Optional arguments
 - lmax = 6: highest order
 - every optional argument of `h.get_nonlinear_drude_conductivity()`
 
-Returns a list of numbers
+Returns a list of numbers. An order that changes by more than 10% with `nk` (see
+`h.get_nonlinear_drude_conductivity()`) is NaN, with a warning
 
 ## h.get_optical_conductivity()
 Compute the optical conductivity tensor $\sigma_{ab}(\omega)$ with the
@@ -2377,10 +2416,11 @@ $\sigma_{xy}$ is the Hall conductivity. See
 
 Optional arguments:
 
-- energies=None: the frequencies $\omega$
+- energies=None: the frequencies $\omega$, by default 100 values from
+  0 to $4t$ with $t$ the largest hopping
 - nk=None: k-points per direction, by default 100 in 1D, 58 in 2D and 28 in 3D
 - T=None: temperature (by default equal to `delta`)
-- delta=0.1: broadening $\eta$
+- delta=None: broadening $\eta$, by default $0.1\,t$ with $t$ the largest hopping
 - intraband=True, interband=True: include each of the two parts
 - component=None: for example `"xy"`, to return only that component
 - degeneracy_tol=1e-6: relative tolerance to treat two bands as degenerate
@@ -2428,11 +2468,14 @@ Optional arguments:
 - nk=1: k-points per direction
 - T=None: temperature, by default equal to `delta`, and zero for
   `"singleshot"`
-- delta=0.1: the half width of the line of one transition, which sets the
-  resolution
-- kernel=None: the Jackson kernel, `"bastin"` only; `"lorentz"` gives a
-  Lorentzian line, and a gap then keeps a small $\sigma_{xx}$ from the tails
-  of the lines
+- delta=None: the half width of the line of one transition, by default
+  $0.1\,t$ with $t$ the largest hopping. It sets the
+  resolution. When the hopping is much smaller than another term, such as a
+  Zeeman field, give `delta`, since the default asks for many polynomials
+- kernel=None: `"jackson"` by default, or `"lorentz"`, the kernel of the Hall
+  part, `"bastin"` only. The longitudinal part does not depend on it, and a
+  clean metal gives the Drude value $D/\delta$ in both modes. For the Lorentz
+  kernel `lorentz_lambda`, 3 by default, has to be at least 1.705
 - ntries=10, trace="stochastic", seed=None: the random vectors, or
   `trace="exact"` for every basis vector
 - component=None: for example `"xy"` to return only that component;
@@ -2507,10 +2550,12 @@ It is zero in a crystal with inversion symmetry. See
 
 Optional arguments:
 
-- energies=None: the fundamental frequencies $\omega$
-- nk=20: k-points per direction
+- energies=None: the fundamental frequencies $\omega$, by default 100 values
+  from 0 to $4t$ with $t$ the largest hopping
+- nk=None: k-points per direction, by default 100 in 1D, 58 in 2D and 28 in 3D
 - T=None: temperature (by default equal to `delta`)
-- delta=0.1: broadening $\eta$ of each frequency
+- delta=None: broadening $\eta$ of each frequency, by default $0.1\,t$
+  with $t$ the largest hopping
 - components=None: one component such as `"xxx"`, a list of them, or all 27
 - gauge="velocity": `"velocity"`, or `"length"` as a check for an insulator
   at `T=0` with no degenerate bands
@@ -2542,14 +2587,17 @@ relaxation-time result of `h.get_nonlinear_dc_conductivity()`. See
 Optional arguments:
 
 - order=2: the order $n$
-- energies=None: the frequencies $\omega$
+- energies=None: the frequencies $\omega$, by default 100 values from
+  0 to $4t$ with $t$ the largest hopping
 - frequencies=None: the multipliers $c_j$ of the field frequencies,
   $\omega_j=c_j\omega$; `None` is all ones (the $n$-th harmonic), `(1,-1)` the
   rectified current, `(1,2)` a sum frequency
-- nk=20: k-points per direction. At low frequency the mesh error goes as
+- nk=None: k-points per direction, by default 100 in 1D, 58 in 2D and 28 in
+  3D. At low frequency the mesh error goes as
   $1/\delta^n$, so converge it again for each `delta`
 - T=None: temperature (by default equal to `delta`)
-- delta=0.1: broadening $\delta$ of each frequency
+- delta=None: broadening $\delta$ of each frequency, by default $0.1\,t$
+  with $t$ the largest hopping
 - components=None: strings of $n+1$ labels, the current first, such as
   `"xyy"` or `"xxyy"`, a list of them, or all $3^{n+1}$
 - prec="double": `"single"` on the GPU (`gpu.set_gpu(True)`), meaningful only
@@ -2621,7 +2669,7 @@ when the broadening goes to zero. It is the rectified conductivity
 $\sigma_{abc}(0;\omega,-\omega)$ minus the injection pole
 $\eta_{abc}/\delta$, with $\delta$ the broadening `delta` of the calculation, see
 [Photocurrents](nonlinear-response.md#photocurrents). Arguments
-`energies=None`, `nk=20`, `T=None`, `delta=0.1`, `components=None` and
+`energies=None`, `nk=None`, `T=None`, `delta=None`, `components=None` and
 `prec="double"`, as in `h.get_nonlinear_conductivity()`. Returns
 `(energies,sigma)` in the same layout, in units of $e^3a^{3-d}/(\hbar t)$.
 
@@ -2631,7 +2679,8 @@ effect, $dJ_a/dt=\eta_{abc}E_{0b}E^*_{0c}$, with each transition broadened
 into a Lorentzian of width `delta`. $\eta$ is complex: its real part is the
 injection under linearly polarized light, zero with time reversal, and its
 imaginary part the injection under circularly polarized light. Arguments
-`energies=None`, `nk=20`, `T=None`, `delta=0.1` and `components=None`. Returns
+`energies=None`, `nk=None`, `T=None`, `delta=None` and `components=None`, with the
+defaults of `h.get_nonlinear_conductivity()`. Returns
 `(energies,eta)` in the layout of `h.get_nonlinear_conductivity()`, in units
 of $e^3a^{3-d}/\hbar^2$.
 
@@ -2644,8 +2693,10 @@ Tamm-Dancoff approximation. A bright exciton is a peak at its energy. See
 Optional arguments:
 
 - energies=None: the frequencies $\omega$
-- nk=20: k-points per direction
-- delta=0.1: broadening $\eta$
+- nk=20: k-points per direction. This is a coarse mesh: without interaction its
+  error is 20 to 30% of the maximum at the default `delta`, and about 5% at
+  `nk=40`, so increase it until the result does not change
+- delta=None: broadening $\eta$, by default $0.1\,t$ with $t$ the largest hopping
 - component=None: for example `"xx"`, to return only that component
 - method="dense": `"dense"` diagonalizes the Bethe-Salpeter matrix,
   `"kpm"` sums over the excitons with a Chebyshev expansion and gives the

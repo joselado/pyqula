@@ -122,7 +122,7 @@ from .. import keywords
 from ..check import require_hermitian
 from .interaction import (single_frame_interaction,interaction_at_q,qkey,
         bloch_phases,regular_mesh)
-from .pairbasis import select_bands
+from .pairbasis import exciton_nk,refuse_thermal_occupations,select_bands
 
 
 # screening= of screened_interaction: "rpa" lets every transition
@@ -387,7 +387,7 @@ def mesh_sum_index(kpoints,qs):
     return ikq
 
 
-def mesh_eigenstates(h,nk=10):
+def mesh_eigenstates(h,nk):
     """Diagonalize h on the k-mesh, returning (kpoints,ek,ck) in the same
     layout PairBasis stores them in -- so a BSE that already has them can
     hand them straight to static_polarizability instead of paying for a
@@ -399,9 +399,14 @@ def mesh_eigenstates(h,nk=10):
     return kpoints,ek,ck
 
 
-def static_polarizability(h,nk=10,exclude=None,kpoints=None,ek=None,ck=None,
+def static_polarizability(h,nk=None,exclude=None,kpoints=None,ek=None,ck=None,
         chi_prec=None):
     """Return (qs,chi0), the static RPA polarizability of h on its k-mesh.
+
+    nk is by default the mesh of the mean-field loop of h, and 10 without
+    one (pairbasis.exciton_nk). The states are full or empty, so a loop at a
+    temperature that is not small against the gap raises a ValueError, as
+    in the pair basis of the excitons.
 
     chi0 has shape (nq,norb,norb) and qs are the mesh points themselves --
     which are exactly the q-points the BSE direct term asks for, since
@@ -441,9 +446,11 @@ def static_polarizability(h,nk=10,exclude=None,kpoints=None,ek=None,ck=None,
             "together or not at all, got only %s"%(", ".join(n for n,x in
                 zip(("kpoints","ek","ck"),given) if x),))
     if not any(given):
-        kpoints,ek,ck = mesh_eigenstates(h,nk=nk)
+        kpoints,ek,ck = mesh_eigenstates(h,nk=exciton_nk(h,nk))
     select_bands(ek) # validate: this raises if there is no gap at zero
     occ = np.array(ek<0.,dtype=np.float64) # Fermi energy is zero
+    refuse_thermal_occupations(getattr(h,"temperature",None),ek,occ,
+            what="the static polarizability",remedy="")
     nb = ek.shape[1]
     allowed = np.ones((nb,nb),dtype=np.bool_)
     if exclude is not None: # constrained RPA
@@ -565,7 +572,7 @@ def charge_channel(vq,chi0q,ns,has_spin):
     return eps,delta
 
 
-def screened_interaction(h,V=None,nk=10,screening="rpa",exclude=None,
+def screened_interaction(h,V=None,nk=None,screening="rpa",exclude=None,
         channel="charge",kpoints=None,ek=None,ck=None,tol=1e-6,
         chi_prec=None):
     """Return the static RPA screened interaction of h as a
@@ -575,7 +582,8 @@ def screened_interaction(h,V=None,nk=10,screening="rpa",exclude=None,
                  interaction.bare_interaction takes (None reads h.V).
                  Read the module docstring before passing a Hubbard U here
       nk         k-mesh for both the Brillouin zone sum and the q-grid W
-                 is tabulated on
+                 is tabulated on, by default the one the excitons take
+                 (pairbasis.exciton_nk), so that W can be handed to them
       screening  "rpa" (all transitions polarize) or "crpa" (transitions
                  inside the band window given by exclude do not)
       exclude    (vbands,cbands) for "crpa"; ignored for "rpa"
@@ -595,6 +603,7 @@ def screened_interaction(h,V=None,nk=10,screening="rpa",exclude=None,
     that wavevector, and the screened interaction there is infinite."""
     channel = check_channel(channel)
     screening = check_screening(screening)
+    nk = exciton_nk(h,nk,V=V)
     if screening=="rpa": exclude = None
     elif exclude is None:
         raise ValueError("screening='crpa' needs the band window to "

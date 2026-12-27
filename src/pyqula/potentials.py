@@ -90,11 +90,11 @@ def commensurate_potential(g,k=1,amplitude=1.0,n=None,
     2pi/n (cnpot). n=None is the highest rotation that the lattice allows,
     and a single wave in 1d. A wavevector k*b1, rotated by phi if given,
     that does not have the period of the cell is refused"""
-    from .geometry import get_reciprocal
+    from .geometry import reciprocal_vectors
     if g.dimensionality not in (1,2):
         raise NotImplementedError("a commensurate potential is only implemented "
                 "for 1d and 2d geometries")
-    b1 = get_reciprocal(g.a1,g.a2,g.a3)[0] # from the lattice, never stale
+    b1 = reciprocal_vectors(g)[0] # from the lattice, never stale
     phi = kwargs.get("phi",0.)
     if n is None: # the highest rotation the lattice allows
       rotations = (6,4,3,2) if g.dimensionality==2 else (1,)
@@ -309,11 +309,17 @@ def edge_potential(g):
 
 
 def stacking_potential(g,**kwargs):
-    """Given a certain geometry, return a function with that gives the
-    stacking"""
-    # this function should be polished
+    """Potential that follows the stacking of the geometry g, between -0.5
+    and 0.5: at each site the sum over the sites around it in the plane,
+    with the height counted ten times less in the square of the distance.
+    At any other point it is the value of the closest site.
+
+    It has the period of the lattice of g. As any function of the position
+    it is tied to the origin of g, and g.get_supercell(n) puts the origin at
+    the center of its own sites: for an even n the pattern falls half a cell
+    away from the crystal, so there take stacking_potential of the
+    supercell"""
     from .crystalfield import cf_potential,normalized_profile
-#    g1 = g.copy() ; g1.r[:,2] = 0.0
     v = cf_potential(g,vc=2.0,mode="stacking",**kwargs)
     v = normalized_profile(v) # between 0 and 1
     if v is None: v = np.zeros(len(g.r)) # the same stacking everywhere
@@ -384,10 +390,10 @@ def commensurate_skyrmion_harmonic(g):
     covers the sphere once per cell only when the cell has enough sites to
     resolve it. On coarse cells, as the 2x2 triangular or the 4x4 honeycomb
     supercell, the number is another one"""
-    from .geometry import get_reciprocal
+    from .geometry import reciprocal_vectors
     fv = commensurate_vortex_harmonic(g) # get the vortex part
     g = _reduced_cell(g) # its b1 is a shortest reciprocal vector
-    if not _cn_is_periodic(g,6,get_reciprocal(g.a1,g.a2,g.a3)[0]):
+    if not _cn_is_periodic(g,6,reciprocal_vectors(g)[0]):
         raise NotImplementedError("the commensurate harmonic skyrmion is only "
                 "implemented for triangular-like 2d lattices, with |a1|=|a2| "
                 "at 60 or 120 degrees up to a multiple of a1 in a2, and this "

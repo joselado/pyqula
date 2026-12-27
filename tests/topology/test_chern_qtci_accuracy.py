@@ -19,6 +19,19 @@ def test_small_gap_haldane_gives_the_integer(nk):
     assert abs(c - 2.) < 1e-3
 
 
+def test_metal_with_a_small_pocket_equals_the_sum_over_the_mesh():
+    """With a pocket at one valley the sum is not an integer, and it must not
+    be refused as an unresolved insulator"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.05)
+    h.add_sublattice_imbalance(4.5*0.05 - 0.05) # the gap at one valley is 0.1
+    h.add_onsite(-0.1)
+    (c, grid) = [topology.chern(h, integration=i, nk=64, write=False)
+                 for i in ("qtci", "grid")]
+    assert 0.5 < grid < 0.9
+    assert abs(c - grid) < 1e-2
+
+
 def test_valley_number_equals_the_sum_over_the_same_mesh():
     """Honeycomb lattice with a mass 0.05 and the valley operator. The
     search of the interpolation starts from random points, and a valley that

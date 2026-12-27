@@ -112,10 +112,23 @@ def test_zero_modulation_gives_the_unit_cell():
     d1 = u.get_dos(nk=2,delta=0.1,energies=es,write=False)[1]
     d2 = h.get_dos(nk=[10,6],delta=0.1,energies=es,write=False)[1]
     assert np.max(np.abs(d1-d2))<1e-10
-    # the default broadening is the one the 50 x 30 folded momenta resolve
+    # the default broadening and the mesh that resolves it, folded or not
     l1 = u.get_ldos(e=0.8,write=False)[2]
-    l2 = h.get_ldos(e=0.8,delta=5./np.sqrt(1500),nrep=1,write=False)[2]
-    assert np.allclose(l1,np.mean(l2),rtol=0.05)
+    l2 = h.get_ldos(e=0.8,nrep=1,write=False)[2]
+    assert np.allclose(l1,np.mean(l2),rtol=0.02)
+
+
+def test_the_moment_of_a_metal_on_the_default_mesh():
+    """The moment of a metal moves with the mesh, so the ultracell takes the
+    one of the supercell when the call gives none"""
+    h = geometry.square_lattice().get_hamiltonian()
+    h.add_onsite(1.2)
+    h.add_zeeman([0.,0.,0.1])
+    hs = h.get_supercell(2)
+    m = hs.get_vev(operator="sz")
+    assert np.max(np.abs(m))>0.01
+    assert np.allclose(h.get_ultracell(hs).get_vev(operator="sz"),m,
+            atol=1e-8)
 
 
 def test_ldos_and_expectation_values_are_the_supercell():

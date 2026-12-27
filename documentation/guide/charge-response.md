@@ -106,7 +106,8 @@ The keywords are
 
 - `q`: the momentum transfer, in units of the reciprocal lattice vectors.
 - `energies`: array of frequencies $\omega$.
-- `delta`: the broadening $\delta$. The temperature `T` is equal to `delta`
+- `delta`: the broadening $\delta$, by default $0.1\,t$ with $t$ the largest
+  hopping. The temperature `T` is equal to `delta`
   unless given.
 - `broadening`: `"lorentzian"` (default) or `"mermin"`, how $\delta$ enters.
 - `nk`: number of k-points per direction for the sum over the Brillouin zone.
@@ -286,7 +287,8 @@ keywords are
   unit cell. A spin operator needs a spinful Hamiltonian.
 - `q`: a momentum transfer between $\mathbf k$ and $\mathbf k+q$, for
   `nk` larger than one.
-- `delta`: the half width of the line of one transition. It sets the number
+- `delta`: the half width of the line of one transition, by default $0.1\,t$
+  with $t$ the largest hopping. It sets the number
   of polynomials.
 - `ntries`: the number of random vectors. A large cell needs few, because
   the trace self-averages.

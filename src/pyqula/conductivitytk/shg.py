@@ -416,14 +416,14 @@ def _check_hamiltonian(h,delta):
             "delta="+str(delta))
 
 
-def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
+def shg_conductivity(h,energies=None,nk=None,T=None,delta=None,
         components=None,gauge="velocity",degeneracy_tol=1e-6,
         integration="grid",tolerance=1e-6):
     """Second-harmonic conductivity sigma_abc(2w;w,w), see
     conductivity.shg_conductivity for the documentation"""
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
+    energies,delta = kubo.frequencies_and_broadening(h,energies,delta)
     T = kubo_temperature(T,delta) # T=None is T=delta
+    nk = kubo.conductivity_nk(h,nk)
     single = isinstance(components,str)
     if components is None: components = _all_components
     if single: components = [components]
@@ -504,7 +504,7 @@ def _components_out(s,components):
     return {comp:s[:,i] for (i,comp) in enumerate(components)}
 
 
-def sigma2_length(h,w1s,w2s,nk=20,delta=0.1,components=None,
+def sigma2_length(h,w1s,w2s,nk=None,delta=None,components=None,
         degeneracy_tol=1e-6):
     """Second-order conductivity sigma_abc(w1+w2;w1,w2) of a cold
     insulator in the length gauge, at the frequency pairs (w1s[i],w2s[i]),
@@ -527,11 +527,13 @@ def sigma2_length(h,w1s,w2s,nk=20,delta=0.1,components=None,
     string."""
     if components is None: components = _all_components
     comps = [components] if isinstance(components,str) else components
+    _,delta = kubo.frequencies_and_broadening(h,delta=delta)
+    nk = kubo.conductivity_nk(h,nk)
     s = _sigma2_length_grid(h,w1s,w2s,nk,delta,comps,degeneracy_tol)[0]
     return _components_out(s,components)
 
 
-def sigma2_length_diagonal(h,w1s,w2s,nk=20,delta=0.1,components=None,
+def sigma2_length_diagonal(h,w1s,w2s,nk=None,delta=None,components=None,
         degeneracy_tol=1e-6):
     """The n = m part of sigma2_length,
 
@@ -550,6 +552,8 @@ def sigma2_length_diagonal(h,w1s,w2s,nk=20,delta=0.1,components=None,
     part the circular one. Same arguments and return as sigma2_length."""
     if components is None: components = _all_components
     comps = [components] if isinstance(components,str) else components
+    _,delta = kubo.frequencies_and_broadening(h,delta=delta)
+    nk = kubo.conductivity_nk(h,nk)
     s = _sigma2_length_grid(h,w1s,w2s,nk,delta,comps,degeneracy_tol)[1]
     return _components_out(s,components)
 
@@ -571,8 +575,9 @@ def shg_susceptibility(h,length_unit=1.0,energy_unit=1.0,**kwargs):
 
     with t in eV and a in m, returned here in nm^(4-d)/V (nm^2/V for the
     sheet susceptibility of a 2D system)."""
-    delta = kwargs.get("delta",0.1)
-    energies,sigma = shg_conductivity(h,**kwargs)
+    # the delta of the conductivity, also when it is the default
+    _,delta = kubo.frequencies_and_broadening(h,delta=kwargs.pop("delta",None))
+    energies,sigma = shg_conductivity(h,delta=delta,**kwargs)
     return to_susceptibility(h,energies,sigma,delta,length_unit,energy_unit)
 
 

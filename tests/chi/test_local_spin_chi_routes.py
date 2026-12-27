@@ -27,10 +27,10 @@ def honeycomb(field=None):
 
 def general_route(h, q, **kw):
     """The bubble of the spinful route, which every Hamiltonian can take"""
-    energies, T, sites, route, frame = localspinchi._arguments(h, ES,
+    energies, delta, T, sites, route, frame = localspinchi._arguments(h, ES,
             kw["delta"], kw.get("T", None), None)
     acc = localspinchi._bubble_at_q(h, localspinchi._SPINFUL,
-            np.array(q, dtype=np.float64), energies, kw["nk"], kw["delta"],
+            np.array(q, dtype=np.float64), energies, kw["nk"], delta,
             T, sites)
     return acc
 

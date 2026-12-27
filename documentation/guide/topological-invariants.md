@@ -55,13 +55,15 @@ is periodic, so the figure shows the map repeated once along $k_x$, with one
 zone drawn as the gray hexagon. The curvature is in the units of the
 reduced Brillouin zone, whose area is one. It is concentrated at the six
 corners of the zone, the K and K' points, where the gap is smallest, from
-$-0.225$ to $0.225$. Its peak is about $620$, so the color scale is cut at
+$-0.225$ to $0.225$. Its peak is about $610$, so the color scale is cut at
 $200$ to show the tails. The curvature has the same sign at K and at K', so
 the two valleys add up instead of cancelling. These sharp peaks are what the
 k-mesh has to resolve.
 
-Because the map holds a whole number of zones, the Chern number comes back
-from it as the mean of the curvature divided by $2\pi$. Here
+Each point of the map is the Berry flux through a small plaquette around it,
+divided by the area of the plaquette. The plaquettes fill the rectangle, a
+whole number of zones, so the Chern number comes back from the map as the mean
+of the curvature divided by $2\pi$. Here
 `np.mean(b)/(2*np.pi)` is $2.000$, the same as `h.get_chern()`. The window
 is chosen in the same way for every two-dimensional lattice. For a square
 lattice it is one zone, a square of side $|\mathbf b_1|$, and for a
@@ -84,9 +86,11 @@ default. The default sum counts the Berry phase around each small plaquette
 of the mesh, so it gives an integer at every `nk`. Close to a gap closing,
 the curvature is sharply peaked near the gap minimum, and a coarse mesh can
 give a wrong integer. A plaquette is therefore divided when its flux is large,
-or when the occupied states at two neighboring corners are very different.
-This corrects most of the coarse meshes, but it is not a proof. For a new
-model, check that the integer does not change with `nk`.
+when the occupied states at two neighboring corners are very different, or
+when the gap between an occupied and an empty band has a small minimum inside
+it. The minima of the gap are searched between the points of the mesh. This
+corrects most of the coarse meshes, but it is not a proof. For a new model,
+check that the integer does not change with `nk`.
 
 The Chern number needs a gap between the occupied bands and the ones above
 them. In graphene the bands touch at the K points, and in a nodal

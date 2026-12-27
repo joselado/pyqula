@@ -24,7 +24,8 @@ def closest_kreplica(g,v,v0):
     if d not in (1,2,3):
         raise ValueError("no closest-replica rule for dimensionality "
           +str(d))
-    B = np.array([g.b1,g.b2,g.b3][:d]) # reciprocal lattice vectors
+    from ..geometry import reciprocal_vectors
+    B = np.array(reciprocal_vectors(g)[:d]) # reciprocal lattice vectors
     v,v0 = np.array(v),np.array(v0)
     def distance(w): # between the replica w and the reference point
         dw = (w-v0)[:d]@B
@@ -69,12 +70,14 @@ def k2path(g,kp,nk=100):
     kp = closest_path(g,kp) # reduced path
     kp = [np.array(k) for k in kp] # convert to arrays
     ks = [] # empty list of kpoints
+    from ..geometry import reciprocal_vectors
+    b1,b2,b3 = reciprocal_vectors(g)
     for i in range(len(kp)-1): # loop over pairs
       dk0 = kp[i+1] - kp[i] # difference
-      dk = dk0[0]*g.b1 + dk0[1]*g.b2 # real reciprocal vector
-      if g.dimensionality==3: dk = dk + dk0[2]*g.b3 # the third direction
+      dk = dk0[0]*b1 + dk0[1]*b2 # real reciprocal vector
+      if g.dimensionality==3: dk = dk + dk0[2]*b3 # the third direction
       dk2 = dk.dot(dk) # moduli real vector
-      nk2 = int(nk*np.sqrt(dk2/g.b1.dot(g.b1))) # in units of reciprocal vector
+      nk2 = int(nk*np.sqrt(dk2/b1.dot(b1))) # in units of reciprocal vector
       if dk2>0.: nk2 = max(nk2,1) # a short segment keeps its first vertex
       steps = np.linspace(0.,1.,nk2,endpoint=False) # number of points
       for s in steps:

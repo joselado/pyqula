@@ -2,6 +2,7 @@ import numpy as np
 from .. import gpu
 from ..temperaturetk.defaults import kubo_temperature, mean_field_temperature
 from ..multicell import energy_unit
+from ..topologytk.green import scaled_energy
 from .rpa import chi_AB_RPA
 from .rpa import chi_ops_RPA
 
@@ -129,7 +130,8 @@ _PAIR_ROUTE_KWARGS = ("energies","delta","nk","T","q","imode","ij_mode",
 def _pair_route_kwargs(H,kwargs,also=(),scan=False,what="spin"):
     """Translate the keyword arguments of the site-basis response into the
     pair-basis ones, keeping the site-basis defaults (chitk.chiAB.chiAB_q:
-    energies from -3 to 3, delta=0.1, nk=60), except the temperature,
+    energies from -3 to 3 and delta=0.1 in units of the largest hopping,
+    nk=60), except the temperature,
     which is that of the mean-field loop of H when there is one (h.temperature,
     temperaturetk.defaults.mean_field_temperature) and delta otherwise,
     and the k-mesh, which is that of the loop when there is one (h.nk,
@@ -139,9 +141,7 @@ def _pair_route_kwargs(H,kwargs,also=(),scan=False,what="spin"):
     search of magnon_bands), which are accepted and listed but not
     returned. scan=True is the pole search of magnon_bands and
     plasmon_bands. Its default energies start at 0, since it reads its
-    channel at positive frequency (chitk.pairchi.pair_rpa_poles), and they
-    and delta are in units of the largest hopping, as in
-    chitk.rpa._scan_from_zero. what is the name of the response in the
+    channel at positive frequency (chitk.pairchi.pair_rpa_poles). what is the name of the response in the
     messages, "spin" or "charge"."""
     accepted = list(_PAIR_ROUTE_KWARGS) + list(also)
     unknown = sorted(set(kwargs) - set(accepted))
@@ -168,7 +168,7 @@ def _pair_route_kwargs(H,kwargs,also=(),scan=False,what="spin"):
             "those bonds, and the pair basis (chitk.pairchi) does not "
             "handle the Nambu basis. For a state without pairing, call "
             "h.remove_nambu() first"%what)
-    unit = energy_unit(H) if scan else 1.
+    unit = energy_unit(H) if scan else scaled_energy(H,1.)
     delta = kwargs.get("delta",None)
     if delta is None: delta = 0.1*unit
     energies = kwargs.get("energies",None)
@@ -813,15 +813,17 @@ def _iets_nk(H,nk,default,kwargs):
     return default if nk is None else nk
 
 
-def get_iets_ldos(H,nk=None,delta=1e-2,e=0.,**kwargs):
+def get_iets_ldos(H,nk=None,delta=None,e=0.,**kwargs):
     """Return the IETS local density of state by computing the full
     spin response function. nk is the k-mesh, by default the one of the
     mean-field loop of H for the dressed response (RPA=True), and 1 for a
-    Hamiltonian from no loop"""
+    Hamiltonian from no loop. delta is the broadening, by default 0.01 times
+    the largest hopping"""
     nk = _iets_nk(H,nk,1,kwargs)
     from ..checkclass import is_iterable
     if is_iterable(e): energies = np.array(e) # assume it is an array 
     else: energies = np.array([e]) # list with energies
+    if delta is None: delta = scaled_energy(H,1e-2)
     es,chis = H.get_spinchi_full(nk=nk,
                                  energies=energies,delta=delta,
                                  imode="mesh",**kwargs)
@@ -842,14 +844,18 @@ def get_iets_ldos(H,nk=None,delta=1e-2,e=0.,**kwargs):
 
 
 
-def get_qdos_iets(H,energies=np.linspace(0.,1.,100),
+def get_qdos_iets(H,energies=None,
                   qpath=None,nq=None,
-                  nk=None,delta=1e-2,write=None,**kwargs):
+                  nk=None,delta=None,write=None,**kwargs):
     """Return the momentum-resolved spin response function: at the point q
     of the path the response of get_spinchi_full at -q, whose peaks at
     positive energy are the excitations of momentum q. nk is the
     k-mesh, by default the one of the mean-field loop of H for the dressed
-    response (RPA=True), and 10 for a Hamiltonian from no loop"""
+    response (RPA=True), and 10 for a Hamiltonian from no loop. By default
+    there are 100 energies from 0 to 1 and the broadening delta is 0.01, in
+    units of the largest hopping"""
+    if energies is None: energies = scaled_energy(H,np.linspace(0.,1.,100))
+    if delta is None: delta = scaled_energy(H,1e-2)
     nk = _iets_nk(H,nk,10,kwargs)
     if not (kwargs.get("RPA",True) and _use_pair_basis(H)): # site basis
         kwargs = _path_kwargs(H,dict(kwargs,nk=nk)) # bands at k, once

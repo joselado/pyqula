@@ -3,12 +3,13 @@ from scipy.signal import fftconvolve
 
 from ..check import require_hermitian
 from ..filling import eigenvalues
+from .chiAB import frequencies_and_broadening
 
 # compute a response function using ultrafast routines, by
 # ignoring matrix elements
 
 
-def pmchi(h,energies=np.linspace(-3,3,300),delta=1e-2,nk=100):
+def pmchi(h,energies=None,delta=None,nk=100):
     """Charge-charge response from the density of states D(E) alone, all the
     matrix elements taken as one,
 
@@ -18,7 +19,9 @@ def pmchi(h,energies=np.linspace(-3,3,300),delta=1e-2,nk=100):
     limit of zero temperature. For a lattice with one orbital per cell it is
     the response averaged over the momentum q, which is the one of the
     density of a single site. D(E) is the one of the k-mesh with nk points
-    per direction, and delta is the only broadening. A Hamiltonian with the
+    per direction, and delta is the only broadening, by default 0.01 times
+    the largest hopping. The default energies are 300 from -3 to 3 in the same
+    units. A Hamiltonian with the
     Nambu spinor is refused, its levels are electrons and holes."""
     require_hermitian(h,"the response from the density of states")
     if h.has_eh:
@@ -28,7 +31,8 @@ def pmchi(h,energies=np.linspace(-3,3,300),delta=1e-2,nk=100):
                 "as electrons; chi.chiAB_q(h,q=[0.,0.,0.],mode='matrix') "
                 "gives the density response between the sites of a "
                 "superconductor")
-    energies = np.array(energies,dtype=float)
+    energies,delta = frequencies_and_broadening(h,energies,delta,ne=300,
+            width=1e-2)
     es = eigenvalues(h,nk=nk)
     f = np.heaviside(-np.round(es,10),0.5) # occupations, up to rounding
     de = delta/40. # the step of the grid of energies, it resolves delta

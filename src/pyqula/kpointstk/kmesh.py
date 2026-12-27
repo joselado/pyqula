@@ -54,11 +54,33 @@ def number_of_kpoints(nk,dimensionality):
     return math.prod(nk_per_direction(nk,dimensionality))
 
 
-def mesh_broadening(nk,dimensionality):
-    """The default Lorentzian width of a sum over the points of the mesh nk,
-    5/n with n the points along its coarsest direction. A finite system has
-    no k-mesh, and nk sets the width of its levels in the same way"""
-    return 5./min(nk_per_direction(nk,max(dimensionality,1)))
+def kmesh_piece(dimensionality,nk,i,j):
+    """The points i to j-1 of kmesh(dimensionality,nk=nk), made from their
+    index alone, so that a sum over a mesh of many millions of points does
+    not hold the mesh in memory"""
+    ks = np.zeros((j-i,3))
+    index = np.arange(i,j)
+    nks = nk_per_direction(nk,dimensionality)
+    for a in reversed(range(dimensionality)): # the last direction is fastest
+        index,m = np.divmod(index,nks[a])
+        ks[:,a] = m/nks[a]
+    return ks
+
+
+def kpoint_pieces(h,nk=None,ks=None,random=False):
+    """The k-points of a sum over the Brillouin zone, the mesh nk or the list
+    ks, or as many random ones, in pieces of about a million states of h, and
+    fewer with many hoppings, whose Bloch phases take the memory. Each piece
+    is made when it is asked for, so the memory does not grow with the mesh"""
+    if ks is None: n = number_of_kpoints(nk,h.dimensionality)
+    else: n = len(ks)
+    ncells = len(h.get_multihopping().get_dict()) # one phase for each
+    size = max(1,2**20//h.intra.shape[0]//max(1,ncells//10))
+    for i in range(0,n,size):
+        j = min(i+size,n)
+        if random: yield np.random.random((j-i,3))
+        elif ks is not None: yield ks[i:j]
+        else: yield kmesh_piece(h.dimensionality,nk,i,j)
 
 
 def mesh_valleys(values,nk,dimensionality):

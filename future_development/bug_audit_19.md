@@ -181,6 +181,10 @@ which had no effect, and `heterostructures.plot_central_dos`, which could only r
 
 ## What stays open
 
+The twentieth sweep, `bug_audit_20.md`, closed three points below: the default mesh of the second harmonic
+(`nonlinear-optics-1`), the width of the DOS and the LDOS with `nk` alone (`dos-default`), and the hidden minima
+of the gap that the search did not see (`gap-berry-1`).
+
 Of the list of `bug_audit_18.md` these points are closed:
 
 - Mean field and embedding: the mean field of an Embedding with a named guess, V or J (`mf-1`, the KPM route is

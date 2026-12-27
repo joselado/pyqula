@@ -74,7 +74,8 @@ import numpy as np
 
 from .. import algebra
 from ..temperaturetk.defaults import kubo_temperature
-from .chiAB import _q_vector
+from ..topologytk.green import scaled_energy
+from .chiAB import _q_vector, frequencies_and_broadening
 
 # entries of the matrix elements held at once, which bounds the memory of
 # the contraction to about 16 bytes times this
@@ -498,23 +499,24 @@ def _dressed(h, route, acc, V, q, m, frame=None):
 
 
 def _arguments(h, energies, delta, T, sites):
-    """The checked arguments of the bubble, its route and its spin frame
-    (see _route_frame)"""
+    """The checked arguments of the bubble with their defaults, those of
+    chitk.chiAB.chiAB_q, its route and its spin frame (see _route_frame)"""
     _require_normal_spinful(h)
-    energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
+    energies, delta = frequencies_and_broadening(h, energies, delta)
     T = kubo_temperature(T, delta) # T=None is T=delta, as chiAB_q
     sites = _site_list(sites, len(h.geometry.r))
-    return (energies, T, sites) + _route_frame(h)
+    return (energies, delta, T, sites) + _route_frame(h)
 
 
-def bare_spin_chi_on_mesh(h, energies=np.linspace(-3.0, 3.0, 100), nk=60,
-                          delta=0.1, T=None, sites=None):
+def bare_spin_chi_on_mesh(h, energies=None, nk=60,
+                          delta=None, T=None, sites=None):
     """Yield (q, chi0) for every q of the k-mesh, with chi0 the bare
     response of bare_spin_chi at q, for a caller that dresses each q on its
     own before the average of the local response. Every point of the mesh
     is diagonalized once (module docstring). The arguments are those of
     bare_spin_chi."""
-    energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
+    energies, delta, T, sites, route, frame = _arguments(h, energies, delta,
+                                                         T, sites)
     for q, acc in _bubbles_on_mesh(h, route, energies, nk, delta, T, sites,
                                    frame=frame):
         yield q, _spin_matrix(route, acc, len(sites), frame)
@@ -532,14 +534,15 @@ def raising_channel_closes(h):
     return route != _SPINFUL and frame is None
 
 
-def bare_raising_chi_on_mesh(h, energies=np.linspace(-3.0, 3.0, 100), nk=60,
-                             delta=0.1, T=None, sites=None):
+def bare_raising_chi_on_mesh(h, energies=None, nk=60,
+                             delta=None, T=None, sites=None):
     """Yield (q, chi^{+-}) for every q of the k-mesh, with chi^{+-} the bare
     transverse response of bare_raising_chi at q, for a caller that dresses
     each q on its own before the average of the local response. Every point
     of the mesh is diagonalized once (module docstring). The arguments are
     those of bare_spin_chi."""
-    energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
+    energies, delta, T, sites, route, frame = _arguments(h, energies, delta,
+                                                         T, sites)
     raising = frame is None
     for q, acc in _bubbles_on_mesh(h, route, energies, nk, delta, T, sites,
                                    raising=raising, frame=frame):
@@ -549,8 +552,8 @@ def bare_raising_chi_on_mesh(h, energies=np.linspace(-3.0, 3.0, 100), nk=60,
                                                 frame))
 
 
-def bare_raising_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
-                     delta=0.1, T=None, sites=None):
+def bare_raising_chi(h, q=None, energies=None, nk=60,
+                     delta=None, T=None, sites=None):
     """Return (energies,chi): the bare transverse response
     chi^{+-} = chi^xx + chi^yy - i chi^xy + i chi^yx of the spin operators
     of the sites, one M x M matrix per energy, with S^+ = Sx + i Sy on the
@@ -561,13 +564,15 @@ def bare_raising_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
     not the matrix element of one pair of spins, so the four blocks of the
     collinear route are built and combined after the rotation back."""
     if q is None: # the local response
+        energies, delta = frequencies_and_broadening(h, energies, delta)
         acc, nq = 0., 0
         for qi, a in bare_raising_chi_on_mesh(h, energies=energies, nk=nk,
                                               delta=delta, T=T, sites=sites):
             acc = acc + a
             nq += 1
-        return np.atleast_1d(np.asarray(energies, dtype=np.float64)), acc/nq
-    energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
+        return energies, acc/nq
+    energies, delta, T, sites, route, frame = _arguments(h, energies, delta,
+                                                         T, sites)
     raising = frame is None
     acc = _bubble_at_q(h, route, _q_vector(q), energies,
                        nk, delta, T, sites, raising=raising, frame=frame)
@@ -576,8 +581,8 @@ def bare_raising_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
                                                 frame))
 
 
-def bare_spin_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
-                  delta=0.1, T=None, sites=None):
+def bare_spin_chi(h, q=None, energies=None, nk=60,
+                  delta=None, T=None, sites=None):
     """Return (energies,chi0): the non-interacting response of the spin
     operators (Sx,Sy,Sz)/2 of every site, one 3N x 3N matrix per energy,
     in the layout and sign convention of chitk.rpa.chi_ops_RPA.
@@ -586,7 +591,8 @@ def bare_spin_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
     vectors; q=None is the local response, the average over the q of the
     k-mesh, whose cost grows as the square of the number of k-points
     (every pair of a k and a q of the mesh is contracted at every energy).
-    T is the temperature of the occupations, equal to delta when
+    The defaults are those of chitk.chiAB.chiAB_q: 100 energies from -3 to 3
+    and delta=0.1, in units of the largest hopping. T is the temperature of the occupations, equal to delta when
     not given, as in chitk.chiAB.chiAB_q. See the module docstring for the
     formula and for the faster routes of a Hamiltonian that does not mix
     the two spins. With delta=0 the bubble is evaluated on the real axis:
@@ -606,8 +612,8 @@ def bare_spin_chi(h, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
                     T=T, sites=sites)
 
 
-def spin_chi(h, V=None, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
-             delta=0.1, T=None, sites=None):
+def spin_chi(h, V=None, q=None, energies=None, nk=60,
+             delta=None, T=None, sites=None):
     """Return (energies,chi): the response of the spin operators
     (Sx,Sy,Sz)/2 of every site, dressed with the site-basis vertex V as
     chi0 (1 - V(q) chi0)^-1, the summation chitk.rpa.chi_ops_RPA does.
@@ -619,7 +625,8 @@ def spin_chi(h, V=None, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
     response (chitk.rpa._local_rpa_response). With sites given (see
     bare_spin_chi) the response is the one of those sites only, and V is
     in their layout, 3M x 3M."""
-    energies, T, sites, route, frame = _arguments(h, energies, delta, T, sites)
+    energies, delta, T, sites, route, frame = _arguments(h, energies, delta,
+                                                         T, sites)
     m = len(sites)
     if q is None: # the local response, every q dressed on its own
         out, nq = None, 0
@@ -638,7 +645,7 @@ def spin_chi(h, V=None, q=None, energies=np.linspace(-3.0, 3.0, 100), nk=60,
     return energies, _dressed(h, route, acc, V, q, m, frame)
 
 
-def static_kernel_eigenvalues(h, V, q, nk=60, delta=1e-3, T=None):
+def static_kernel_eigenvalues(h, V, q, nk=60, delta=None, T=None):
     """Return the eigenvalues, in increasing order of their real part, of
     the static kernel 1 - V(q) chi0(q,0) of the site-basis spin RPA.
 
@@ -646,12 +653,15 @@ def static_kernel_eigenvalues(h, V, q, nk=60, delta=1e-3, T=None):
     eigenvalue that reaches zero is a static response that diverges, and
     a negative one means that the state the bands were computed on is
     unstable towards magnetic order at this q. delta is the broadening of
-    the bubble, which the static limit wants small."""
+    the bubble, which the static limit wants small, by default 1e-3 times
+    the largest hopping."""
     if q is None:
         raise ValueError("the static kernel is a quantity of one momentum, "
                 "q=None was given; pass q in units of the reciprocal "
                 "lattice vectors")
-    energies, T, sites, route, frame = _arguments(h, [0.0], delta, T, None)
+    if delta is None: delta = scaled_energy(h, 1e-3)
+    energies, delta, T, sites, route, frame = _arguments(h, [0.0], delta, T,
+                                                         None)
     n = len(sites)
     q = _q_vector(q) # three components, the ones not given zero
     acc = _bubble_at_q(h, route, q, energies, nk, delta, T, sites,

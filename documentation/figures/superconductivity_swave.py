@@ -6,10 +6,10 @@ h.add_swave(0.2) # add s-wave superconductivity
 (k,e,c) = h.get_bands(operator="electron",nk=3000) # bands, and electron weight of each state
 
 def draw(axs, col):
-    n = k.max() # the path goes Gamma-K-M-K'-Gamma, K at one third
+    n = k.max() # the path goes Gamma-K'-M-K-Gamma, K' at one third
     for ax in axs:
         sc = ax.scatter(k, e, c=2*c-1, s=3, cmap=col.diverging, vmin=-1, vmax=1)
-        ax.set_xticks([0, n/3, n/2, 2*n/3, n], [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+        ax.set_xticks([0, n/3, n/2, 2*n/3, n], [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
         ax.set_xlim(0, n)
         ax.set_xlabel("momentum")
     axs[0].set_ylabel("energy [$t$]")

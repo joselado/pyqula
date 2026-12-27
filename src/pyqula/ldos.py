@@ -5,10 +5,9 @@ from . import keywords
 # the formalisms of get_ldos and multi_ldos, selected by mode=
 _LDOS_MODES = ("green","arpack","diagonalization","KPM")
 _MULTI_LDOS_MODES = ("diagonalization","green","KPM")
-# the default k-mesh of each dimensionality, see _default_mesh: the broadening
-# in units of the largest hopping, and the k-points for that broadening
+# the default broadening of each dimensionality, in units of the largest
+# hopping, see _default_mesh
 _MESH_WIDTH = {1:0.005,2:0.05,3:1./6.}
-_MESH_DENSITY = {1:7.,2:7.,3:5.}
 import scipy.sparse.linalg as slg
 import scipy.linalg as lg
 from scipy.sparse import csc_matrix as csc
@@ -26,7 +25,7 @@ from .increase_hilbert import full2profile as spatial_dos
 from . import filesystem as fs
 from .algebra import dagger
 from .topologytk.green import scaled_energy
-from .kpointstk.kmesh import mesh_broadening
+from .kpointstk.broadening import mesh_delta,delta_mesh
 
 def ldos0d(h,e=0.0,delta=None,write=None):
   """Calculates the local density of states of a Hamiltonian and
@@ -350,32 +349,14 @@ def _default_mesh(h,coarse=1.):
     """The k-mesh of an LDOS that is given no nk, and the broadening that it
     resolves, as (nk,delta), with one nk per direction.
 
-    The broadening is a fixed fraction of the largest hopping. The mesh has
-    the points that keep the energy between two neighbors in proportion to
-    it, with the velocity of an electron estimated from the hoppings: for
-    the reduced momentum k_i,
-
-      v_i^2 = max_a sum_b |t_ab|^2 (x_b - x_a)_i^2 ,
-
-    with x the positions in units of the lattice vectors. A supercell of n
-    cells has a velocity n times smaller and n times fewer points, along the
-    direction that is repeated only, so it gives the map of its unit cell,
-    and more sites across a ribbon or a slab leave the mesh as it is.
-    coarse makes the broadening larger and the mesh smaller by one factor"""
-    from scipy.sparse import coo_matrix
-    d = h.dimensionality
-    g = h.geometry
-    A = np.array([g.a1,g.a2,g.a3],dtype=float)[:d]
-    x = np.array(g.r,dtype=float)@np.linalg.pinv(A) # reduced positions
-    x = np.repeat(x,h.intra.shape[0]//len(x),axis=0) # one per orbital
-    v2 = np.zeros((len(x),d)) # squared velocity of every orbital
-    for (n,m) in h.get_multihopping().get_dict().items():
-        m = coo_matrix(m)
-        dx = x[m.col] + np.array(n[:d]) - x[m.row]
-        np.add.at(v2,m.row,np.abs(m.data[:,None])**2*dx**2)
-    width = scaled_energy(h,_MESH_WIDTH[d]*coarse)
-    nk = np.ceil(_MESH_DENSITY[d]*np.sqrt(np.max(v2,axis=0))/width - 1e-6)
-    return [int(max(n,1)) for n in nk],width
+    The broadening is a fixed fraction of the largest hopping, and the mesh
+    has the points that keep the energy between two neighbors in proportion
+    to it (kpointstk.broadening). A supercell of n cells takes n times fewer
+    points, along the direction that is repeated only, so it gives the map
+    of its unit cell. coarse makes the broadening larger and the mesh smaller
+    by one factor"""
+    width = scaled_energy(h,_MESH_WIDTH[h.dimensionality]*coarse)
+    return delta_mesh(h,width),width
 
 
 def _default_route(h,delta=None,nk=None,operator=None,asked=False,
@@ -414,10 +395,10 @@ def _default_route(h,delta=None,nk=None,operator=None,asked=False,
 
 def _mesh_delta(h,nk,delta0):
     """The broadening of a sum over the k-mesh nk that is given no delta: the
-    width that the mesh resolves, 5/nk as in h.get_dos(), and delta0 for the
-    levels of a 0d system, both times the largest hopping"""
+    width that the mesh resolves, as in h.get_dos(), and for the levels of a
+    0d system delta0 times the largest hopping"""
     if h.dimensionality==0: return scaled_energy(h,delta0)
-    return scaled_energy(h,mesh_broadening(nk,h.dimensionality))
+    return mesh_delta(h,nk)
 
 
 def _green_operator_matrix(operator):
@@ -540,8 +521,8 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode=None,
 
     delta: the half width at half maximum of the Lorentzian of a level.
         By default it is, in units of the largest hopping, 0.001 in 0d and
-        1d, 0.05 in 2d and 1/6 in 3d, 5/nk for a sum over an nk-mesh that is
-        given, as in h.get_dos(), 0.001 for a given ks, and 0.005 for the sum
+        1d, 0.05 in 2d and 1/6 in 3d, the width that the mesh resolves
+        for a sum over an nk-mesh that is given, as in h.get_dos(), 0.001 for a given ks, and 0.005 for the sum
         over the default mesh in 1d. With num_bands it has to be small
         against the energies that the computed states span, since the
         states left out are missing in the tail of every Lorentzian.
@@ -775,7 +756,8 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       in Chebyshev polynomials, all the energies from one recursion, in a
       time linear in the number of sites, with the options of get_ldos in
       that mode (delta or npol, kpm_radius, scale, kpm_prec).
-  delta: 5/nk for a sum over an nk-mesh, as in h.get_dos(), the one of
+  delta: the width that the mesh resolves for a sum over an nk-mesh, as in
+      h.get_dos(), the one of
       get_ldos for the default mesh of a 2d and of a 3d system, and 0.01 for
       the levels of a 0d system and where no mesh has to resolve it, all in
       units of the largest hopping.

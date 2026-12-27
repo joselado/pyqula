@@ -139,32 +139,32 @@ def ultracell_kmesh(u,nk):
     return kmesh(u.basis.dimensionality,nk=check_nk(nk))
 
 
-def folded_broadening(u,nk):
-    """The width h.get_dos() would use on a mesh of the unit cell with as many
-    momenta as the folded mesh, N times the kpoints of the ultracell, the
-    same number in every direction"""
-    d = u.basis.dimensionality
-    nks = np.zeros(d) + np.atleast_1d(check_nk(nk))[0:d] # per direction
-    # the folded momenta per direction of the unit-cell zone; for a
-    # supercell matrix that is not diagonal they are not a rectangular
-    # mesh of the unit cell, so only their number measures them
-    return scaled_energy(u.h,5./(u.basis.N*np.prod(nks))**(1./d)) # as dos_kmesh
+def mesh_and_delta(u,nk,delta):
+    """The mesh of the ultracell and the broadening of a sum over its states
+    when the call gives both, one or none of them, by the rule of h.get_dos()
+    with the hoppings of the unit cell (kpointstk.broadening), since the
+    supercell is not built in the harmonic route. The spacing of the folded
+    momenta is the one that delta has to exceed"""
+    from ..kpointstk.broadening import mesh_and_delta
+    g = u.geometry
+    return mesh_and_delta(u.h,nk=nk,delta=delta,lattice=[g.a1,g.a2,g.a3])
 
 
-def dos(u,energies=np.linspace(-4.0,4.0,400),delta=None,nk=10,write=None):
+def dos(u,energies=np.linspace(-4.0,4.0,400),delta=None,nk=None,write=None):
     """Density of states per unit cell, on an nk mesh of the ultracell's
-    Brillouin zone. delta defaults to the width h.get_dos() would use on a
-    mesh of the unit cell with as many momenta as the folded mesh, N times
-    the kpoints of the ultracell, the same number in every direction. For
-    the sqrt3 x sqrt3 cell of graphene and nk=10 this is 300 momenta, about
-    17 per direction. Energies outside the window (emin,emax) carry no
-    weight: the states above emax are not in the basis, and the frozen
-    states below emin are not drawn"""
+    Brillouin zone. nk and delta have the defaults of h.get_dos(): the mesh that
+    resolves delta, the width that nk resolves, and 0.05 times the largest
+    hopping without any of them. The ultracell is diagonalized at every
+    k-point, and the defaults take 6 s for the square lattice, both in a 2x2
+    cell (71 k-points per direction) and in a 12x12 cell (12). An nk of 20 for
+    the small cell takes 12 times less, with a width 3.5 times larger.
+    Energies outside the window (emin,emax) carry no weight: the states above
+    emax are not in the basis, and the frozen states below emin are not
+    drawn"""
     from ..dos import write_dos
     write = filewrite.resolve(write,True) # the call, else the global switch
+    nk,delta = mesh_and_delta(u,nk,delta)
     ks = ultracell_kmesh(u,nk)
-    if delta is None: delta = folded_broadening(u,nk)
-    check_delta(delta)
     es = np.concatenate([eigenvalues(u,k) for k in ks])
     ys = calculate_dos(es,energies,delta)/(np.pi*len(ks)*u.basis.N)
     if write: write_dos(energies,ys)
@@ -201,7 +201,7 @@ def site_sum(u,kS,weight,operator=None,frozen=False,num_bands=None,e=0.):
     return out,es
 
 
-def ldos(u,e=0.0,delta=None,nk=10,num_bands=None,write=None):
+def ldos(u,e=0.0,delta=None,nk=None,num_bands=None,write=None):
     """Local density of states per site of the supercell at energy e,
     averaged over an nk mesh of the ultracell's Brillouin zone, with the
     normalization of hs.get_ldos(mode="diagonalization"). Returns x, y and
@@ -212,12 +212,11 @@ def ldos(u,e=0.0,delta=None,nk=10,num_bands=None,write=None):
     ultracell matrix, sparse for the harmonic route, so that the cost does
     not grow as the cube of the kept states; the states left out add only
     the tails of their Lorentzians, and a degenerate level split by the
-    cut of n is taken in an arbitrary part. delta defaults to the width
-    that the folded mesh resolves, the one of u.get_dos()"""
+    cut of n is taken in an arbitrary part. nk and delta have the
+    defaults of u.get_dos() and about the same cost"""
     from ..ldos import write_ldos
     write = filewrite.resolve(write,True) # the call, else the global switch
-    if delta is None: delta = folded_broadening(u,nk)
-    check_delta(delta)
+    nk,delta = mesh_and_delta(u,nk,delta)
     if num_bands is not None and (int(num_bands)!=num_bands or num_bands<1):
         raise ValueError("num_bands must be a positive integer, got "
                 +repr(num_bands))
@@ -247,11 +246,11 @@ def vev(u,operator=None,nk=None):
     meanfield.frozen_entries at the entries of the operator; every one of
     them must lie below zero energy by meanfield.empty_ratio smearings in
     hs. nk=None is the mesh of the loop that gave hs, on which the charge is
-    the one of the filling, and 10 for a hs that comes from no loop, as
-    hs.get_vev() chooses it (temperaturetk.occupations.readout_nk)"""
+    the one of the filling, and 30 for a hs that comes from no loop, as in
+    hs.get_vev() (temperaturetk.occupations.readout_nk)"""
     from scipy.special import expit
     from ..densitymatrix import default_smearing, nonzero_smearing
-    from ..temperaturetk.occupations import readout_nk
+    from ..temperaturetk.occupations import readout_nk, VEV_NK
     from ..operators import vev_operator, vev_values
     from .meanfield import (empty_ratio, require_kept_above,
             require_frozen_below, periodic_part, frozen_levels)
@@ -269,7 +268,7 @@ def vev(u,operator=None,nk=None):
             raise NotImplementedError("the ultracell takes an operator with "
                     "a matrix on the supercell, not one defined only by its "
                     "action on a state or depending on k")
-    ks = ultracell_kmesh(u,readout_nk(u.hs,nk,10,charge=False))
+    ks = ultracell_kmesh(u,readout_nk(u.hs,nk,VEV_NK,charge=False))
     # the smearing hs.get_vev() reads, so that a level at the Fermi energy
     # (the two degenerate states of a metal the loop left there, or a
     # level at zero up to rounding) shares its electron as it does there,

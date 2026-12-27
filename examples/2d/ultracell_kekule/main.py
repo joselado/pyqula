@@ -23,7 +23,7 @@ u = h.get_ultracell(hs) # every state kept, so this is the supercell exactly
 
 # The weight follows the bands of graphene, and near K the cone splits:
 # the levels closest to zero energy at K give the gap of the Kekule order.
-kK = np.array([1./3.,1./3.,0.]) # the K point of graphene
+kK = np.array([2./3.,2./3.,0.]) # the K point of graphene
 es = np.linalg.eigvalsh(u.get_hk_gen()(u.basis.M@kK)) # folded onto kS
 print("levels at K closest to zero:",np.sort(np.abs(es))[0:2])
 

@@ -551,6 +551,24 @@ sidebands can reach `nmax_max`, and a warning says that this point is not
 converged. Starting the voltages a bit higher is the cheap solution; a larger
 `nmax_max` is the expensive one.
 
+At a finite temperature there is a second source of current. Some
+quasiparticles are excited above the gap, with a weight $e^{-\Delta/k_BT}$, and
+at a small voltage they carry most of the current. The sidebands must reach
+their energy, so about $(\Delta+7k_BT)/eV$ of them are needed at least. The
+default takes them, for `HT.get_dc_current(V,temperature=T)` and for
+`HT.didv(energy=V,temp=T)`. The price is that a small voltage is now slow. At
+$k_BT=\Delta/2$ and $V=\Delta/100$ a chain needs about 1000 sidebands, and one
+$dI/dV$ takes tens of seconds. A voltage that needs more than 5000 stops with an
+error. With a central region the limit is 40. The error tells you the
+smallest voltage that is possible.
+
+For two superconductors with the same gap, the thermal $dI/dV$ has no simple
+value at zero bias. The peaks of the two densities of states are at the same
+energy. In a weak link the conductance then grows as $\ln(1/V)$ until the
+broadening stops it, and with a larger transparency it grows faster. So
+`HT.didv(energy=0.,temp=T)` gives $I(V)/V$ at a small voltage, by default
+$\Delta/100$, and `dv` changes this voltage.
+
 Only 1D leads are possible. A central region between the leads, for example a
 quantum dot, can be added with `heterostructures.build(h1,h2,central=[hc])`,
 and it is slower. A finite island from

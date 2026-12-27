@@ -451,6 +451,7 @@ def set_xy_plane(g):
   if (np.abs(np.abs(nv[2])-1.0)<1e-6): # they lie there already
     from .geometrytk.fractional import update_fractional
     update_fractional(go) # a film of a 3d geometry is now 2d
+    go.update_reciprocal() # and its b1 and b2 are in the plane
     return go
   rho = np.sqrt(nv[0]*nv[0] + nv[1]*nv[1]) # planar component
   theta = np.arctan2(rho,nv[2]) # theta angle

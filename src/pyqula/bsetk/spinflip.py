@@ -624,9 +624,10 @@ def _check_memory(dim, max_memory, full=True):
     if gb > max_memory:
         raise MemoryError("this magnon calculation needs about %.1f GB "
             "(a %d x %d dense matrix plus eigensolver workspace), above "
-            "the max_memory = %.1f GB limit. Reduce nk, narrow the band "
-            "window with nv/nc, or raise max_memory"%(gb, dim, dim,
-                                                      max_memory))
+            "the max_memory = %.1f GB limit. The magnons take the k-mesh of "
+            "the mean-field loop, so a smaller nk needs a mean field "
+            "converged on it. Otherwise narrow the band window with nv/nc, "
+            "or raise max_memory"%(gb, dim, dim, max_memory))
 
 
 class MagnonProblem():

@@ -252,6 +252,9 @@ def _loop_mesh(h):
     return nk
 
 
+VEV_NK = 30 # points per direction of an expectation value, by default
+
+
 def readout_nk(h,nk,default,charge=True):
     """The k-mesh of a readout of h that sums the points of the mesh: nk if
     given, else the mesh of the loop that produced h (h.nk), else default.

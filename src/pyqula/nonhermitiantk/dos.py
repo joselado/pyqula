@@ -32,7 +32,7 @@ def get_dos(self,mode="ED",use_kpm=False,biorthogonal=False,**kwargs):
 
 
 
-def dos_biorthogonal(h,energies=np.linspace(-4.0,4.0,400),nk=100,
+def dos_biorthogonal(h,energies=np.linspace(-4.0,4.0,400),nk=None,
         delta=None,ks=None,random=False,operator=None,write=None,
         chunk=2000,**kwargs):
     """The Brillouin-zone average of the biorthogonal spectral function,
@@ -43,28 +43,28 @@ def dos_biorthogonal(h,energies=np.linspace(-4.0,4.0,400),nk=100,
     are the ones of the right-eigenvector DOS (dos.dos_kmesh), so that the
     two differ only in the spectral function they sum"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    from ..klist import kmesh
-    from ..kpointstk.kmesh import mesh_broadening
+    from ..kpointstk.broadening import mesh_and_delta
+    from ..kpointstk.kmesh import kpoint_pieces
     from ..dos import write_dos
     from ..topologytk.green import scaled_energy
     if kwargs.get("eigmode","complex")!="complex":
         raise ValueError("the biorthogonal spectral function needs the "
                 "complex eigenvalues, whose imaginary part broadens each "
                 "state, so it takes no eigmode='"+str(kwargs["eigmode"])+"'")
-    if ks is None: ks = kmesh(h.dimensionality,nk=nk)
-    if delta is None:
-        delta = scaled_energy(h,mesh_broadening(nk,h.dimensionality))
-    if random: ks = [np.random.random(3) for k in ks]
-    out = h.get_bands(kpath=ks,operator=operator,biorthogonal=True,
-            write=False,**kwargs)
-    es = np.asarray(out[1]) # complex eigenvalues of every kpoint
-    ws = np.asarray(out[2]) if len(out)>2 else np.ones(len(es)) # weights
+    if ks is None: nk,delta = mesh_and_delta(h,nk=nk,delta=delta)
+    elif delta is None: delta = scaled_energy(h,.05)
     energies = np.array(energies,dtype=float)
-    ys = np.zeros(len(energies)) # accumulated -Im of the poles
-    for i0 in range(0,len(es),chunk): # a block of poles at a time
-        g = ws[None,i0:i0+chunk]/(energies[:,None] + 1j*delta
-                - es[None,i0:i0+chunk])
-        ys += -np.sum(g,axis=1).imag
-    ys = ys/np.pi/len(ks) # per kpoint, as dos_kmesh normalizes
+    ys,nkp = np.zeros(len(energies)),0 # accumulated -Im of the poles
+    for piece in kpoint_pieces(h,nk=nk,ks=ks,random=random):
+        out = h.get_bands(kpath=piece,operator=operator,biorthogonal=True,
+                write=False,**kwargs)
+        es = np.asarray(out[1]) # complex eigenvalues of every kpoint
+        ws = np.asarray(out[2]) if len(out)>2 else np.ones(len(es))
+        for i0 in range(0,len(es),chunk): # a block of poles at a time
+            g = ws[None,i0:i0+chunk]/(energies[:,None] + 1j*delta
+                    - es[None,i0:i0+chunk])
+            ys += -np.sum(g,axis=1).imag
+        nkp += len(piece)
+    ys = ys/np.pi/nkp # per kpoint, as dos_kmesh normalizes
     if write: write_dos(energies,ys) # in a file
     return (energies,ys)

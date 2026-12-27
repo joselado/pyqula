@@ -18,14 +18,14 @@ def test_the_two_hexagonal_corners_are_opposite():
 def test_K_is_the_dirac_point_or_is_refused():
     """The zone of the [1,2] supercell of graphene is not a hexagon, although
     its lattice vectors are at 60 degrees, so it has no K. In the cells whose
-    zone is a hexagon the bands of graphene touch at zero energy at K"""
+    zone is a hexagon the bands of graphene touch at zero energy at K. The
+    buckled honeycomb lattice is a film of diamond, whose third lattice
+    vector is tilted, and its zone is the same hexagon"""
     g0 = geometry.honeycomb_lattice()
-    for n in ([1, 1], [2, 2], [1, 2]):
-        g = g0.get_supercell(n)
-        if n == [1, 2]:
-            with pytest.raises(ValueError):
-                labels.label2k(g, "K")
-            continue
+    with pytest.raises(ValueError):
+        labels.label2k(g0.get_supercell([1, 2]), "K")
+    for g in (g0, g0.get_supercell([2, 2]),
+              geometry.buckled_honeycomb_lattice()):
         h = g.get_hamiltonian(has_spin=False)
         e = h.get_bands(kpath=[labels.label2k(g, "K")], write=False)[1]
         assert np.min(np.abs(e)) < 1e-10

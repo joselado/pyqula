@@ -555,7 +555,8 @@ class SparseBackend():
     def normal_fermi(self,h,filling):
         """The Fermi level of the normal state of a Nambu h at filling, the
         search(h,filling) of superscf.BdGFermiLevel, as
-        spectrum.normal_fermi4filling of its electrons for "ed". The electrons
+        spectrum.bdg_start of its electrons for "ed": the charge is the one
+        of the filling, a fraction of a state included. The electrons
         are solved in their own folded basis. With a cut it is that of the
         lattice-periodic part of the electrons, with the window centered at
         the Fermi level of that part, found from all its levels, and the
@@ -567,7 +568,7 @@ class SparseBackend():
         if b.hopp is not None: # the window around its Fermi level
             from ..spectrum import get_fermi_energy_T
             b.center = get_fermi_energy_T(mesh_levels(b,b.hopp,ks),filling,
-                    T=self.delta)
+                    T=self.delta,fractional=True)
         hkgen = sparse_hk_gen(hn)
         esk,nfrozen = [],0
         for k in ks:
@@ -577,18 +578,19 @@ class SparseBackend():
             nfrozen += int(np.sum(validf))
         kept = sum(len(e) for e in esk)
         total = hn.intra.shape[0]*len(ks)
-        if b.hopp is not None and int(round(total*filling))==kept+nfrozen \
+        over = total*filling-(kept+nfrozen) # states missing in the window
+        if b.hopp is not None and -1e-9*total<=over<=0.5 \
                 and kept+nfrozen<total:
-            # every kept state is full, and the window is centered in a gap
-            # of the periodic part: the dropped states lie above
-            # center+emax, so the Fermi level is between the highest
+            # every kept state is full, to within half a state, and the
+            # window is centered in a gap of the periodic part: the dropped
+            # states lie above center+emax, so the Fermi level is between the highest
             # occupied state and that edge; with nothing kept, the center.
             # A cut below the quasiparticle gap gives this case
             tops = [np.max(e) for e in esk if len(e)>0]
             top = max(tops) if len(tops)>0 else b.center+b.emin
             return (top + b.center + b.emax)/2.
         return fermi_level(esk,hn.intra.shape[0],filling,T=self.delta,
-                nfrozen=nfrozen)
+                nfrozen=nfrozen,fractional=True)
     def normal_compressibility(self,h,filling,df=0.05):
         """dN/dmu of the normal state of a Nambu h around filling, the
         compressibility of superscf.BdGFermiLevel, with the finite
@@ -653,9 +655,8 @@ def fermi_level(esk,n,filling,T=0.,nfrozen=0,fractional=False):
     frozen states below emin count as full, so the filling must need more
     states than them. Both are padded, the frozen ones below every kept
     state and the dropped ones above, for the search. fractional=True
-    holds the charge of the filling itself, as the normal mean-field loops
-    do, and False rounds it to whole states, as the Fermi level of a Nambu
-    Hamiltonian does (spectrum.get_fermi_energy_T)"""
+    holds the charge of the filling itself, as the mean-field loops do, and
+    False rounds it to whole states (spectrum.get_fermi_energy_T)"""
     from ..spectrum import get_fermi_energy_T
     kept = sum(len(e) for e in esk)
     total = n*len(esk)

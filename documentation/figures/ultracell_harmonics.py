@@ -32,7 +32,7 @@ for lo,hi in [(-0.1,-0.05),(-0.05,-0.02),(-0.02,0.02),(0.02,0.05),(0.05,0.1)]:
 def draw(axs, c):
     im = axs[0].pcolormesh(k, e, a, cmap=c.cmap, shading="auto", vmax=np.percentile(a,99))
     style.colorbar(im, axs[0], r"spectral function $A(k,\omega)$")
-    style.kpath(axs[0], k, [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"], at=[0,1/3,1/2,2/3,1])
+    style.kpath(axs[0], k, [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"], at=[0,1/3,1/2,2/3,1])
     axs[0].set_xlabel("momentum along the k-path")
     axs[0].set_ylabel(r"energy $\omega$ [$t$]")
     s = axs[1].scatter(x, y, c=d, s=0.3, lw=0, cmap=c.cmap, vmax=np.percentile(d,99.5))

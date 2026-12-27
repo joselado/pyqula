@@ -29,8 +29,8 @@ def draw(ax, c):
     ax[0].set_xlabel("$x$") ; ax[0].set_ylabel("$y$")
     ax[1].scatter(k0, e0, s=2, color=c.ink2, lw=0, label="rigid")
     ax[1].scatter(k, e, s=2, color=c.orange, lw=0, label="relaxed")
-    ticks = np.array([0, 1/3, 1/2, 2/3, 1])*max(k) # the path goes through K, M and K'
-    ax[1].set_xticks(ticks, [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+    ticks = np.array([0, 1/3, 1/2, 2/3, 1])*max(k) # the path goes through K', M and K
+    ax[1].set_xticks(ticks, [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
     ax[1].set_xlim(0, max(k))
     ax[1].set_ylabel("energy [$t$]")
     ax[1].legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2,

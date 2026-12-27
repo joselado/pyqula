@@ -671,11 +671,12 @@ class BdGFermiLevel:
 
     start, if given, is a function start(h,filling) that replaces search
     for mu_n in shift, while the compressibility keeps search. The loops
-    pass spectrum.bdg_start, the search clamped to within 20 T of the
-    level that holds a fraction of an electron, so that the shell reaches
-    that level; clamping the search itself made one of the two searches
-    of the compressibility land 20 T from the other on one level, a kappa
-    far too large.
+    pass spectrum.bdg_start, which holds the charge of the filling itself,
+    a fraction of a state included, with the Fermi-Dirac weight at T, so
+    that a state whose pairing dies has the Fermi level and the energy of
+    the normal loop. The search of the compressibility rounds the count to
+    whole states: two levels that hold a fraction can be 20 T apart on one
+    level of the mesh, a kappa far too large.
 
     Use: shift(h,x) on each Hamiltonian before its density matrix (it sets
     h.fermi), then step(x,dm) for the offset of the next iteration, which
@@ -707,8 +708,8 @@ class BdGFermiLevel:
         self.filling = filling
         self.search = search # search(h,filling): Fermi level of the normal state
         # start(h,filling): the mu_n that shift writes mu = mu_n + x from,
-        # the search when None; spectrum.bdg_start clamps it to the level
-        # that holds a fraction, and compressibility keeps the search
+        # the search when None; spectrum.bdg_start holds a fraction of a
+        # state, and compressibility keeps the search, which rounds
         self.start = search if start is None else start
         self.T = T # the temperature of search
         # (df, dmu, resolved) of the finite difference of compressibility(),

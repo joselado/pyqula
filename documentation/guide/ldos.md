@@ -63,14 +63,14 @@ along lines of the Brillouin zone. For the diamond lattice at $\omega=0$ the map
 is 10 to 30% too low. So compare with the default `delta` close to such an energy.
 
 If you give `nk`, the map is the sum over that k-mesh, and the default broadening
-is $5t/$`nk`, with $t$ the largest hopping.
+is the one that this mesh resolves (see [Band structures and DOS](bands-and-dos.md)).
 
 The keywords are
 
 - `e`: the energy $\omega$.
 - `delta`: the broadening $\delta$, by default $0.001\,t$ in 1D and in a
-  finite system, $0.05\,t$ in 2D and $0.17\,t$ in 3D, and $5t/$`nk` when you
-  give `nk`.
+  finite system, $0.05\,t$ in 2D and $0.17\,t$ in 3D, and the one that the
+  k-mesh resolves when you give `nk`.
 - `nk`: the number of k-points per direction. It asks for the sum over that
   k-mesh. For a 2D cell of hundreds of sites and a small `delta`, this is much
   faster than the Green's function.
@@ -157,8 +157,9 @@ The broadening of these maps is also `delta`. In 1D the default is
 $0.01\,t$, and in 2D and in 3D it is the one of `h.get_ldos()`. With a smaller
 `delta` the maps are computed as in `h.get_ldos()`, in 2D one energy after the
 other. With `projection="atomic"` the maps are a sum over a
-k-mesh with `nk=20`, and `delta` is $5t/$`nk`. For a finite system the default is
-$0.01\,t$, and $0.05\,t$ with `projection="atomic"`.
+k-mesh, since every state is drawn in real space. The default is $0.25\,t$, and $0.5\,t$ in 3D, with
+the k-mesh that resolves it. For a smaller `delta` give also a larger `nk`. For a
+finite system the default is $0.01\,t$, and $0.05\,t$ with `projection="atomic"`.
 
 With sites out of the plane $z=0$, as in a bilayer, and in 3D, each state is
 normalized over the volume instead. The map is then a cut of this density at

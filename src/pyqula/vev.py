@@ -121,10 +121,10 @@ def _biorthogonal_states(h,nk,fermi,smearing):
         raise NotImplementedError("the expectation value of an operator "
                 "without a matrix is only implemented for a normal-state "
                 "(non-Nambu) Hamiltonian when it is non-Hermitian")
-    from .temperaturetk.occupations import readout_nk
+    from .temperaturetk.occupations import readout_nk, VEV_NK
     from .densitymatrix import biorthogonal_eigenstates, nonzero_smearing
     from scipy.special import expit
-    nk = readout_nk(h,nk,30,charge=False)
+    nk = readout_nk(h,nk,VEV_NK,charge=False)
     ks = np.array(h.geometry.get_kmesh(nk=nk)) # the mesh of the states
     es,ls,rs = biorthogonal_eigenstates(h,nk=nk)
     occ = expit(-(es.real-fermi)/nonzero_smearing(smearing))
@@ -140,11 +140,11 @@ def _mesh_states(h,nk,fermi,smearing,batch_size):
     without pairing it has it on the electrons, and one minus it on the
     holes, whose states are then diagonalized apart"""
     from .temperaturetk.occupations import (readout_nk, loop_occupations,
-            partly_filled_normal_state)
+            partly_filled_normal_state, VEV_NK)
     from .htk.eigenvectors import peigh_bloch
     ref = loop_occupations(h,smearing) if fermi==0. else None
     electrons = partly_filled_normal_state(h,smearing)[1] if fermi==0. else None
-    nk = readout_nk(h,nk,30,charge=False)
+    nk = readout_nk(h,nk,VEV_NK,charge=False)
     if smearing==0.: smearing = 1e-15 # just very small, as full_dm does
     hk = h.get_hk_gen() # Bloch Hamiltonian generator
     ks = np.array(h.geometry.get_kmesh(nk=nk)) # the same mesh full_dm uses

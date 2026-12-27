@@ -27,8 +27,8 @@ def draw(ax, c):
     im = ax[1].pcolormesh(k1, k1, weight.reshape(nk,nk).T, cmap=c.cmap,
                           shading="nearest")
     style.colorbar(im, ax[1], r"weight $\sum_{vc}|A_{vc}(k)|^2$")
-    ax[1].text(1/3+0.05, 1/3-0.05, "K", color=c.blue, va="top")
-    ax[1].text(2/3+0.05, 2/3-0.05, "K'", color=c.blue, va="top")
+    ax[1].text(1/3+0.05, 1/3-0.05, "K'", color=c.blue, va="top")
+    ax[1].text(2/3+0.05, 2/3-0.05, "K", color=c.blue, va="top")
     ax[1].set_aspect("equal")
     ax[1].set_xlabel("$k_1$")
     ax[1].set_ylabel("$k_2$")

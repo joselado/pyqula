@@ -99,6 +99,21 @@ def test_twisted_multilayer_needs_hexagonal_layers():
             with_layer(builder, geometry.square_lattice())
 
 
+def test_the_layers_of_a_twisted_multilayer_have_one_lattice():
+    """Two honeycomb layers written in different unit cells are a crystal,
+    with three first neighbors per site. A honeycomb and a triangular layer
+    with the same bond length have no common cell, and are refused"""
+    build = {"gf": specialgeometry.generalized_twisted_multilayer,
+             "g": specialgeometry.twisted_multimultilayer}
+    honeycomb = geometry.honeycomb_lattice()
+    for (key, f) in build.items():
+        g = f(1, rot=[1, 0], **{key: [honeycomb, left_handed_honeycomb()]})
+        assert np.all(neighbors_in_layer(g) == 3)
+        with pytest.raises(ValueError):
+            f(1, rot=[1, 0], **{key: [honeycomb,
+                                      geometry.triangular_lattice()]})
+
+
 def test_twisted_bilayer_has_the_chern_number_of_its_layers():
     """Two decoupled Haldane layers (the first-neighbor Hamiltonian has no
     interlayer hopping at this distance): the Chern number is twice the one

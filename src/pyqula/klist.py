@@ -3,7 +3,6 @@
 from . import filewrite
 import numpy as np
 import scipy.linalg as lg
-from . import geometry
 from numba import jit
 
 def py_ang(v1, v2):
@@ -19,37 +18,34 @@ def py_ang(v1, v2):
 
 
 
-def _path_through(nodes,labels,nk=400,write=None):
+def _path_through(nodes,nk=400):
   """Return a k-path visiting a list of high symmetry points, in reduced
   coordinates, with roughly nk points in total distributed proportionally
-  to the length of each segment. Also writes KPOINTS_BANDS.OUT and
-  BANDLINES.OUT, like the other branches of default_kpath do, unless
-  write=False."""
-  write = filewrite.resolve(write,True) # the call, else the global switch
+  to the length of each segment, and the marks of its nodes, the position
+  and the kpoint of each one"""
   nodes = [np.array(n,dtype=np.float64) for n in nodes]
   ds = [np.linalg.norm(nodes[i+1]-nodes[i]) for i in range(len(nodes)-1)]
   dtot = sum(ds)
   ns = [max(int(round(nk*d/dtot)),1) for d in ds] # points per segment
   kout = [] ; marks = [] # k-points and the index of each high symmetry point
   for i in range(len(ds)): # loop over segments
-      marks.append(len(kout)) # this node starts here
+      marks.append((len(kout),nodes[i])) # this node starts here
       for j in range(ns[i]): # points of this segment, excluding the end
           kout.append(nodes[i] + (nodes[i+1]-nodes[i])*j/ns[i])
-  marks.append(len(kout)) # the last node
+  marks.append((len(kout),nodes[-1])) # the last node
   kout.append(nodes[-1].copy()) # close the path
-  if not write: return kout
-  fk = open("KPOINTS_BANDS.OUT","w")
-  for k in kout: fk.write(str(k[0])+"   "+str(k[1])+"   "+str(k[2])+"\n")
-  fk.close()
-  fbl = open("BANDLINES.OUT","w")
-  for (m,l) in zip(marks,labels): fbl.write(str(m)+"   "+l+"\n")
-  fbl.close()
-  return kout
+  return kout,marks
 
 
 def default_kpath(g,nk=400,write=None):
   """Default k-path of a geometry. In 2d and 3d it also writes
-  KPOINTS_BANDS.OUT and BANDLINES.OUT, unless write=False"""
+  KPOINTS_BANDS.OUT and BANDLINES.OUT, unless write=False.
+
+  In 2d it is the line from Gamma to the next Gamma through the edge center
+  M3 of the zone, along (1,1) for lattice vectors at 120 degrees and along
+  (1,-1) otherwise. In a hexagonal zone it goes through the two corners,
+  K' at one third and K at two thirds of the path. The letters in
+  BANDLINES.OUT are the ones of label2k"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   if g.dimensionality==0: return [0.] # return gamma point
   elif g.dimensionality==1: 
@@ -64,46 +60,24 @@ def default_kpath(g,nk=400,write=None):
     nodes = [np.array([0.,0.,0.]),np.array([.5,0.,0.]),
              np.array([.5,.5,0.]),np.array([0.,0.,0.]),
              np.array([.5,.5,.5])]
-    labels = ["\\Gamma","X","M","\\Gamma","R"]
-    return _path_through(nodes,labels,nk=nk,write=write)
+    kout,marks = _path_through(nodes,nk=nk)
   elif g.dimensionality > 1:
-    b1 = np.array([1.,0.,0.])
-    b2 = np.array([0.,1.,0.])
-    (G1,G2) = geometry.get_reciprocal2d(g.a1,g.a2)
-    bm = b1 + b2 # wave-vector along M
     angle = py_ang(g.a1,g.a2) # angle between vectors
     if np.abs(angle - np.pi*2./3.)<0.001:  
-      bm = np.array([1.,1.,0.]) # temporal fix
-#    else np.abs(angle - np.pi*2./6.):  
+      bm = np.array([1.,1.,0.])
     else:
-      bm = np.array([1.,-1.,0.]) # temporal fix
-#    print("Path along",bm)
-#    b2 = np.array([.5,np.sqrt(3)/2])
-#    b2 = np.array([0.,-1.])
+      bm = np.array([1.,-1.,0.])
     # from Gamma up to one step before the next Gamma, so that the point i is
-    # at i/nk along the path, where the labels below put it
+    # at i/nk along the path, where the marks below put it
     kout = [bm*i/nk for i in range(nk)]
-    if not write: return kout
-    fk = open("KPOINTS_BANDS.OUT","w")
-    for k in kout: fk.write(str(k[0])+"   "+str(k[1])+"\n    ")
-    fk.close()
-    # write bandlines
-    fbl = open("BANDLINES.OUT","w")
-    if np.abs(g.a1.dot(g.a2))<0.001: # square lattice
-      fbl.write("0   \\Gamma\n")
-      fbl.write(str(nk/2)+"   M\n")
-      fbl.write(str(nk)+"   \\Gamma\n")
-
-    else: # K and K' only when they are corners of the zone
-      from .kpointstk.labels import is_hexagonal
-      hexagonal = is_hexagonal(g)
-      fbl.write("0   \\Gamma\n")
-      if hexagonal: fbl.write(str(nk/3)+"   K\n")
-      fbl.write(str(nk/2)+"   M\n")
-      if hexagonal: fbl.write(str(2*nk/3)+"   K'\n")
-      fbl.write(str(nk)+"   \\Gamma\n")
-    fbl.close()
-    return kout
+    marks = [(0,bm*0.),(nk/3,bm/3.),(nk/2,bm/2.),(2*nk/3,bm*2./3.),(nk,bm)]
+  if write:
+    from .kpointstk.bandlines import write_bandlines_marks
+    with open("KPOINTS_BANDS.OUT","w") as f:
+      for k in kout: # as many coordinates as periodic directions
+        f.write("   ".join(str(x) for x in k[:g.dimensionality])+"\n")
+    write_bandlines_marks(g,marks)
+  return kout
 
 
 default = default_kpath # for compatibility
@@ -132,23 +106,24 @@ def path_GKMKG(g,nk):
 
 
 def kx(g,nk=400,write=None):
-  """ Input is geometry"""
+  """The line of nk k-points along the first reciprocal lattice vector, from
+  -1/2 to one step before 1/2 in reduced coordinates, through Gamma, for a
+  geometry with at least one periodic direction. It also writes klist.in,
+  the number of k-points and then one per line, and BANDLINES.OUT, unless
+  write=False"""
   write = filewrite.resolve(write,True) # the call, else the global switch
-  if g.dimensionality == 2:
-    b1 = np.array([1.,0.])
-    b2 = np.array([0.,1.])
-    kout = [-b1/2 + b1*i/nk for i in range(nk)] # as in default_kpath
-    if write:
-      fk = open("klist.in","w")
-      fk.write(str(nk)+"\n") # number of kpoints
-      for k in kout: fk.write(str(k[0])+"   "+str(k[1])+"\n    ")
-      fk.close()
-      # write bandlines
-      fbl = open("BANDLINES.OUT","w")
-      fbl.write("0   X_1\n")
-      fbl.write(str(nk/2)+"   \\Gamma\n")
-      fbl.write(str(nk)+"   X_1\n")
-      fbl.close()
+  if g.dimensionality==0:
+    raise ValueError("a line of k-points needs a periodic geometry, and this "
+            "one is 0d")
+  b1 = np.array([1.,0.,0.])
+  kout = [-b1/2 + b1*i/nk for i in range(nk)] # as in default_kpath
+  if write:
+    from .kpointstk.bandlines import write_bandlines_marks
+    with open("klist.in","w") as f:
+      f.write(str(nk)+"\n") # number of kpoints
+      for k in kout: # as many coordinates as periodic directions
+        f.write("   ".join(str(x) for x in k[:g.dimensionality])+"\n")
+    write_bandlines_marks(g,[(0,-b1/2),(nk/2,b1*0.),(nk,b1/2)])
   return kout # return klist
 
 
@@ -354,7 +329,8 @@ def interpolate_path(g,vertices,n):
         raise ValueError("a q-path filled with nq points needs at least two "
                 "vertices and nq at least the number of vertices, got "
                 +str(len(vs))+" vertices and nq="+str(n))
-    bs = [g.b1,g.b2,g.b3] # reciprocal vectors
+    from .geometry import reciprocal_vectors
+    bs = reciprocal_vectors(g)
     def cart(dk): return sum(dk[i]*np.array(bs[i]) for i in range(len(dk)))
     ls = np.array([np.linalg.norm(cart(vs[i+1]-vs[i])) for i in range(len(vs)-1)])
     x = np.concatenate([[0.],np.cumsum(ls)]) # distance of each vertex

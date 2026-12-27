@@ -618,8 +618,8 @@ def warn_mesh_error(h,order,omegas,components,sigma,nk,T,delta,**kwargs):
         "needs a larger nk")
 
 
-def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
-        T=None,delta=0.1,components=None,degeneracy_tol=1e-6,
+def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=None,
+        T=None,delta=None,components=None,degeneracy_tol=1e-6,
         prec="double"):
     """n-th order conductivity sigma_{b a1..an}(w1..wn) with the field
     frequencies w_j = c_j*energies + i delta, every field carrying the
@@ -647,9 +647,9 @@ def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
     (area in 2D, length in 1D), in units of e^(n+1) a^(n+1-d)/(hbar
     t^(n-1)). prec="single" needs the device (gpu.set_gpu(True)) and is
     meaningful only for |c_j*energies| above delta"""
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
+    energies,delta = kubo.frequencies_and_broadening(h,energies,delta)
     T = kubo_temperature(T,delta) # T=None is T=delta
+    nk = kubo.conductivity_nk(h,nk)
     omegas = _omegas(energies,frequencies,order,delta)
     single = isinstance(components,str)
     if components is None: components = _all_components(order)
@@ -665,10 +665,11 @@ def nonlinear_susceptibility(h,order=2,length_unit=1.0,energy_unit=1.0,
         **kwargs):
     """n-th order susceptibility chi^(n) in SI units, from
     nonlinear_conductivity (same keywords), see to_susceptibility"""
-    energies,sigma = nonlinear_conductivity(h,order=order,**kwargs)
-    energies = np.array(energies,dtype=np.float64)
-    omegas = _omegas(energies,kwargs.get("frequencies",None),order,
-            kwargs.get("delta",0.1))
+    # the delta of the conductivity, also when it is the default
+    _,delta = kubo.frequencies_and_broadening(h,delta=kwargs.pop("delta",None))
+    energies,sigma = nonlinear_conductivity(h,order=order,delta=delta,
+            **kwargs)
+    omegas = _omegas(energies,kwargs.get("frequencies",None),order,delta)
     return energies,to_susceptibility(h,omegas,sigma,length_unit,
             energy_unit)
 

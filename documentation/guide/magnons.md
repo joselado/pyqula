@@ -164,13 +164,13 @@ mean-field calculation instead.
 ![Transverse spin response of the honeycomb antiferromagnet with U and V1 along the q-path, as a heat map, with the poles of the pair-basis magnon bands on top.](img/spin_pair-dark.png#only-dark)
 
 For the map we call `hmf.get_transverse_spinchi()` at 90 q-points of the
-default path, which goes from next to $\Gamma$ through K, M and K' back to
-$\Gamma$, and plot the trace of its imaginary part on a log color scale. The
+default path, which goes from $\Gamma$ through K', M and K and ends one step
+before the next $\Gamma$, and plot the trace of its imaginary part on a log color scale. The
 circles are the lowest pole from `get_magnon_bands` at each q-point, and the
 small gray dots are all the other poles. The lowest bright line is the
-magnon: $0.11t$ at the first point of the path, $0.89t$ at K and $1.67t$ at
+magnon: $0.11t$ one step away from $\Gamma$, $0.89t$ at K and $1.67t$ at
 M, and the circles sit on it. At $q=(0.1,0,0)$, the call of the snippet, the
-magnon peak of the response is at $0.57t$. At $\Gamma$, on the right edge,
+magnon peak of the response is at $0.57t$. At $\Gamma$, on the left edge,
 the response is large at $\omega\to0$, the Goldstone mode, and the pole scan
 lists it at $\omega=10^{-3}$, the broadening `delta`. Above the magnon is
 the electron-hole continuum, which starts at about $0.9t$ to $1t$ near $\Gamma$ and K. On a
@@ -222,8 +222,8 @@ qs,es = hmf.get_magnon_bands(method="tdhf",nk=nk,nq=90,n=2)
 `qs` and `es` are flat arrays, as for `"rpa"`, with `qs` the index along the
 q-path. Without `qpath`, the path on the honeycomb lattice is the line from
 $(0,0)$ to $(1,1)$ in units of the reciprocal lattice vectors, so it goes
-$\Gamma$, K, M, K', $\Gamma$, and its first point is next to $\Gamma$, not
-$\Gamma$ itself. `es` is complex when the mean-field state is unstable against some
+$\Gamma$, K', M, K, $\Gamma$, and its last point is one step
+before the second $\Gamma$. `es` is complex when the mean-field state is unstable against some
 excitation. `h.get_magnon_energies(q=...)` gives the magnon energies at a
 single momentum.
 
@@ -278,9 +278,9 @@ are exact, `"tdhf"` and `"rpa"` give the same magnons.
 ![The two lowest magnon branches of the honeycomb antiferromagnet with U and V1, from time-dependent Hartree-Fock, along the q-path.](img/spin_tdhf.png#only-light)
 ![The two lowest magnon branches of the honeycomb antiferromagnet with U and V1, from time-dependent Hartree-Fock, along the q-path.](img/spin_tdhf-dark.png#only-dark)
 
-The Goldstone residual is $3\times10^{-8}$, so the dispersion can be read.
-The path starts next to $\Gamma$, not at it, and ends at $\Gamma$. There the
-lowest mode is at zero, the Goldstone mode, and the second one is at
+The Goldstone residual is $3\times10^{-11}$, so the dispersion can be read.
+The path starts at $\Gamma$ and ends one step before the next $\Gamma$. At
+$\Gamma$ the lowest mode is at zero, the Goldstone mode, and the second one is at
 $0.91t$. At K the lowest mode is at $0.89t$, and at M the two modes are at
 $1.67t$ and $2.41t$. The lowest mode has the same energies as the lowest
 poles of the pair-basis map above, to $10^{-3}t$, as it should be. Both
@@ -442,7 +442,7 @@ plaquette, and `r.fluxes` has all of them.
 
 The figure takes `nq=12` and shows `r.fluxes` divided by the area of a
 plaquette, the Berry curvature, whose mean over the zone is $C$. The
-curvature of the lower band is positive and sits around K and K', at
+curvature of the lower band is positive and sits around K' and K, at
 $(1/3,1/3)$ and $(2/3,2/3)$ in units of the reciprocal lattice vectors,
 with a largest value of $7.3$. This is where the two magnon bands come
 closest, $0.26t$ apart on this mesh. The upper band has the opposite

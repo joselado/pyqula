@@ -362,21 +362,30 @@ from .transporttk.landauer import landauer
 
 
 
+def require_central(ht,what):
+  """Raise if the junction ht was built without a central region. what is
+  the noun phrase the message opens with"""
+  if ht.block_diagonal and len(ht.central_intra)==0:
+    raise ValueError(what+" needs the central region, and this junction was "
+            "built without it; give heterostructures.build the cells to look "
+            "at, central=[h1,h2] with h1 and h2 the leads")
+
+
 def block2full(ht,sparse=False):
   """Convert a HTstructure with block diagonal Hamiltonian
-  into the full form"""
+  into the full form, the central region as one matrix. With sparse=True
+  this matrix and the couplings to the leads are sparse"""
   if not ht.block_diagonal: return ht # stop
+  require_central(ht,"the full form of a junction")
   ho = ht.copy()
   ho.block_diagonal = False # set in false from now on
   nb = len(ht.central_intra) # number of blocks
-  if nb>=2:
-      lc = [csc_matrix(ht.central_intra[i][i].shape) for i in range(nb)]
-      rc = [csc_matrix(ht.central_intra[i][i].shape) for i in range(nb)]
-      lc[0] = csc_matrix(ht.left_coupling)
-      rc[nb-1] = csc_matrix(ht.right_coupling)
-  else: 
-    raise NotImplementedError("block2full is only implemented for junctions "
-            "with a block-diagonal central part")
+  # the coupling of each lead reaches only the block next to it
+  shape = lambda i,c: (ht.central_intra[i][i].shape[0],c.shape[1])
+  lc = [csc_matrix(shape(i,ht.left_coupling)) for i in range(nb)]
+  rc = [csc_matrix(shape(i,ht.right_coupling)) for i in range(nb)]
+  lc[0] = csc_matrix(ht.left_coupling)
+  rc[nb-1] = csc_matrix(ht.right_coupling)
   # convert the central to sparse form
   central = [[None for i in range(nb)] for j in range(nb)]
   for i in range(nb):
@@ -386,9 +395,9 @@ def block2full(ht,sparse=False):
         central[i][j] = csc_matrix(ht.central_intra[i][j])
   from scipy.sparse import vstack
   if sparse:
-    ho.left_coupling = vstack(lc)
-    ho.right_coupling = vstack(rc)
-    ho.central_intra = bmat(ht.central_intra) # as sparse matrix
+    ho.left_coupling = vstack(lc,format="csc")
+    ho.right_coupling = vstack(rc,format="csc")
+    ho.central_intra = bmat(central,format="csc") # as sparse matrix
   else:
     ho.left_coupling = vstack(lc).todense()
     ho.right_coupling = vstack(rc).todense()
@@ -501,7 +510,8 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
 
 
 def eigenvalues(HT,numeig=10,effective=False,gf=None,full=False):
-  """ Gets the lowest eigenvalues of the central part of the hamiltonian.
+  """ Gets the numeig eigenvalues of the central part of the hamiltonian
+  that are closest to zero, all of them if there are fewer or if full=True.
   With effective=True the selfenergies of the leads are included, and minus
   twice the imaginary part is the width of a level from its coupling to the
   leads. The broadening extra_delta_central is not in it, and it adds twice
@@ -509,48 +519,23 @@ def eigenvalues(HT,numeig=10,effective=False,gf=None,full=False):
   if not HT.block_diagonal:
     raise ValueError("the eigenvalues of the central part need a junction "
             "with a block-diagonal central Hamiltonian")
-  # if effective hamiltonian, just calculate the eigenvalues
-  if effective: # effective hamiltonian
+  require_central(HT,"the spectrum of a junction")
+  if effective: # with the selfenergies of the leads
     print("Calculating eigenvalues of effective hamiltonian...")
     effective_central_hamiltonian(HT,write=False)
-    heff = HT.heff # store the list of list with central EFF ham
-    import scipy.sparse.linalg as lg
+    heff = HT.heff # sparse, and not Hermitian
+    if full or numeig>=heff.shape[0]-1: # more than ARPACK can give
+      es = lg.eigvals(heff.todense())
+      return es if full else es[np.argsort(np.abs(es))][:numeig]
     from .algebratk import krylov
-    eig,eigvec = krylov.eigs(heff,numeig,sigma=0.0)
-    return eig
-
-  from scipy.sparse import csc_matrix,bmat
-  import scipy.sparse.linalg as lg
-  if not effective: # do not use the effective hamiltonian, only the central
-    intra = HT.central_intra # store the list of list with central ham
-  numb = len(intra) # number of central blocks
-  intrasp = [[None for i in range(numb)] for j in range(numb)]
-  # assign onsite and couplings in sparse form
-  if not HT.is_sparse:
-    for i in range(numb):
-      intrasp[i][i] = csc_matrix(intra[i][i])
-    for i in range(numb-1):
-      intrasp[i][i+1] = csc_matrix(intra[i][i+1])
-      intrasp[i+1][i] = csc_matrix(intra[i+1][i])
-  if HT.is_sparse:
-    for i in range(numb):
-      intrasp[i][i] = intra[i][i]
-    for i in range(numb-1):
-      intrasp[i][i+1] = intra[i][i+1]
-      intrasp[i+1][i] = intra[i+1][i]
-  intrasp = bmat(intrasp) # create sparse matrix
-  if effective:
-    from .algebratk import krylov
-    evals,evecs = krylov.eigs(intrasp,numeig,sigma=0.0)
-  if not effective:
-    if full:  # full diagonalization
-      from scipy.linalg import eigvalsh
-      evals = eigvalsh(intrasp.todense())
-    else:
-      from . import algebra
-      evals = algebra.partial_eigh(intrasp,numeig,sigma=0.0,
+    return krylov.eigs(heff,numeig,sigma=0.0)[0]
+  blocks = [[None if m is None else csc_matrix(m) for m in row]
+              for row in HT.central_intra]
+  h = bmat(blocks) # sparse matrix of the central part
+  if full: return lg.eigvalsh(h.todense()) # full diagonalization
+  from . import algebra
+  return algebra.partial_eigh(h,min(numeig,h.shape[0]),sigma=0.0,
               return_eigenvectors=False)
-  return evals
 
 
 
@@ -562,6 +547,7 @@ def effective_central_hamiltonian(HT,energy=0.0,delta=None,write=None):
    write=True writes that one to a file"""
    write = filewrite.resolve(write,False) # the call, else the global switch
    if delta is None: delta = HT.delta # that of the junction
+   require_central(HT,"the effective Hamiltonian of a junction")
    selfl = HT.get_selfenergy(energy,lead=0,delta=delta,pristine=False)
    selfr = HT.get_selfenergy(energy,lead=1,delta=delta,pristine=False)
    # central green function

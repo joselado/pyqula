@@ -5,7 +5,7 @@ from pyqula import geometry
 # triangular lattice
 g = geometry.triangular_lattice() # get the geometry
 h = g.get_hamiltonian()  # get the Hamiltonian
-(es,ds) = h.get_dos(nk=400,delta=0.05) # the default broadening, 5/nk at nk=100, on a finer k-mesh
+(es,ds) = h.get_dos(nk=400,delta=0.05) # the default broadening on a finer k-mesh
 
 # ED and Green's function on a chain with Rashba spin-orbit coupling
 g = geometry.chain()

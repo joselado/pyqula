@@ -348,8 +348,8 @@ def bulk_and_surface(h1,nk=None,energies=np.linspace(-1.,1.,100),write=None,
   It is the average over a uniform mesh of nk momenta along the edge, and
   delta is the broadening. By default delta is 0.05 times the largest hopping
   and the mesh resolves it. A smaller delta takes more momenta, in proportion
-  to 1/delta, and a given nk without delta takes 5/nk times the
-  largest hopping."""
+  to 1/delta, and a given nk without delta takes the width that
+  the nk momenta resolve."""
   write = filewrite.resolve(write,True) # the call, else the global switch
   from scipy.sparse import csc_matrix,bmat
   if h1.dimensionality!=2:

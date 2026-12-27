@@ -33,7 +33,8 @@ def test_time_reversal_is_detected_on_the_textbook_cases():
 
 def test_same_hamiltonian_separates_equal_from_merely_similar():
     """It compares Bloch matrices at random k, so a term that only shows up
-    away from the zone centre must still be caught."""
+    away from the zone centre must still be caught, in any unit of energy.
+    So h.reduce() keeps the spin of a crystal with an exchange field."""
     np.random.seed(0)
     h = geometry.honeycomb_lattice().get_hamiltonian()
     assert h.same_hamiltonian(h.copy())
@@ -43,6 +44,15 @@ def test_same_hamiltonian_separates_equal_from_merely_similar():
         h1 = h.copy()
         term(h1)
         assert not h.same_hamiltonian(h1), term
+        assert not (h*1e-6).same_hamiltonian(h1*1e-6), term
+    h.turn_spinful()
+    h0 = h.copy()
+    h.add_exchange([0., 0., 0.3])
+    assert (h*1e-6).reduce().has_spin
+    # also next to a strong potential on one sublattice, or without hopping
+    h.add_sublattice_imbalance(1e6)
+    assert h.reduce().has_spin
+    assert (h - h0).reduce().has_spin
 
 
 # -------------------------------------------------------- to_canonical_gauge

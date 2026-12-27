@@ -56,6 +56,8 @@ import scipy.sparse as sp
 from .. import parallel
 from ..temperaturetk.defaults import kubo_temperature
 from ..conductivitytk import kpmkubo
+from ..topologytk.green import scaled_energy
+from .chiAB import frequencies_and_broadening
 
 
 class _PairSetup():
@@ -83,7 +85,7 @@ class _PairSetup():
         self.emin,self.emax = min(lo1,lo2),max(hi1,hi2)
         if scale is None:
             self.b = (self.emax+self.emin)/2.
-            self.a = 1.05*(self.emax-self.emin)/2. + 1e-6
+            self.a = 1.05*(self.emax-self.emin)/2. + scaled_energy(h,1e-6)
         else:
             self.b = 0.
             self.a = float(scale)
@@ -211,7 +213,7 @@ def response(st,mu,energies,T=0.,ne=None,spacing=None):
     return pv - 1j*np.pi*Sw
 
 
-def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=0.1,T=None,
+def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=None,T=None,
         npol=None,ntries=10,kernel="jackson",lorentz_lambda=3.,
         trace="stochastic",seed=None,scale=None,memory=2.,ne=None,
         return_error=False):
@@ -232,7 +234,7 @@ def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=0.1,T=None,
     level is at zero energy, as in chiAB.
 
     energies : array
-      frequencies w (default np.linspace(-3,3,100))
+      frequencies w, by default 100 from -3 to 3 times the largest hopping
     A, B : operators
       a name of h.get_operator ("sz", "sublattice"...), an Operator or a
       matrix of the unit cell; None is the density. They act on the unit
@@ -244,7 +246,8 @@ def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=0.1,T=None,
     nk : int
       k-points per periodic direction, default 1 (the Gamma point)
     delta : float
-      half width of the line of one transition, which sets npol
+      half width of the line of one transition, which sets npol, by
+      default 0.1 times the largest hopping
     T : float
       temperature, default delta as in chiAB
     npol, kernel, lorentz_lambda, ntries, trace, seed, scale, memory, ne
@@ -262,8 +265,7 @@ def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=0.1,T=None,
     return_error=True (energies, chi, error)
     """
     kpmkubo._check_trace(trace,what="the KPM response")
-    if energies is None: energies = np.linspace(-3.,3.,100)
-    energies = np.atleast_1d(np.array(energies,dtype=np.float64))
+    energies,delta = frequencies_and_broadening(h,energies,delta)
     T = kubo_temperature(T,delta) # T=None is T=delta
     st = _PairSetup(h,A,B,q,nk=nk,delta=delta,npol=npol,kernel=kernel,
             lorentz_lambda=lorentz_lambda,scale=scale)

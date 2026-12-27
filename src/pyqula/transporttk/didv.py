@@ -226,9 +226,17 @@ def keldysh_didv(ht,voltage=0.0,delta=None,dv=None,use_qtci=False,
     the floor of the current, about 1e-9 in the conductance for the
     default step.
     At a finite `temperature` the step is at most a tenth of it, since a
-    wider one smears the thermal structure. The derivative divides the
-    error of the current by the step, so a smaller step comes with a
-    tolerance `tol` smaller by the same factor.
+    wider one smears the thermal structure. The sidebands of the smaller of
+    the two voltages reach the thermal quasiparticles too (keldyshtk.
+    current.thermal_nmax), and their number goes as one over that voltage,
+    so by default neither of the two is closer to zero than the step, or
+    than half of the bias. The conductance at zero bias between two equal
+    gaps depends on the step: it grows at least as the logarithm of one
+    over the voltage, cut only by the broadening. The default is
+    [I(dv)-I(-dv)]/(2 dv) with dv=1e-2 of the smaller gap. It takes
+    (gap+7*temperature)/dv sidebands and more, tens of seconds for a chain.
+    The derivative divides the error of the current by the step, so a
+    smaller step comes with a tolerance `tol` smaller by the same factor.
     Supported for two-lead heterostructures with no explicit central
     region (heterostructures.build(h1,h2)), and for a LocalProbe
     (transporttk.localprobe.LocalProbe) whose probe lead is itself
@@ -256,9 +264,11 @@ def keldysh_didv(ht,voltage=0.0,delta=None,dv=None,use_qtci=False,
     self-energy (see qtcitk.selfenergy_qtci's module docstring for the
     benchmark).
 
-    Ip and Im also share one converged adaptive-nmax value: Ip runs
-    dc_current's normal adaptive nmax search, then Im is solved once at
-    that same nmax (dc_current's fixed_nmax) instead of re-running its own
+    Ip and Im also share one converged adaptive-nmax value: the one at the
+    larger voltage runs dc_current's normal adaptive nmax search, then the
+    other is solved once at that same nmax (dc_current's fixed_nmax), or at
+    a finite temperature with more sidebands where its voltage is more than
+    1.5 times smaller, instead of re-running its own
     independent search. `voltage+dv` and `voltage-dv` differ by only `2*dv`
     (~1-2% of voltage), so they converge at the same nmax in practice --
     skipping Im's own search avoids redoing ~O(log nmax_max) redundant
@@ -271,34 +281,51 @@ def keldysh_didv(ht,voltage=0.0,delta=None,dv=None,use_qtci=False,
     as passing it straight to dc_current would)."""
     from ..keldyshtk.current import (dc_current, build_selfenergy_qtci,
                                       build_selfenergy_aaa)
-    from ..keldyshtk.current import _quadrature_epsabs
+    from ..keldyshtk.current import _quadrature_epsabs, largest_nmax
     temperature = kwargs.get("temperature",0.)
     refine = dv is None # an explicit step is the choice of the caller
     dv0 = voltage_step(ht,voltage) if dv is None else dv
-    if dv is None: dv = min(dv0,0.1*temperature) if temperature>0. else dv0
+    if dv is None:
+        dv = dv0
+        if temperature>0.: # keep the two voltages away from zero
+            dv = min(dv0,0.1*temperature)
+            dv = dv+abs(voltage) if abs(voltage)<=dv else min(dv,
+                                                         abs(voltage)/2.)
     # Only auto-build a shared interpolant if the caller hasn't already
     # passed their own selfenergy_qtci -- otherwise this would silently
     # discard it in favor of a freshly built one every time, defeating the
     # explicit-override escape hatch documented above and in dc_current.
+    tol = kwargs.pop("tol",_dc_current_tol())
+    def largest():
+        """The sidebands of an interpolant that covers every current here"""
+        return largest_nmax(ht,abs(voltage)+dv,kwargs.get("nmax_max"),
+                            temperature,tol)
     if "selfenergy_qtci" not in kwargs:
         if use_qtci:
-            nmax_max = kwargs.get("nmax_max", 40)
             kwargs["selfenergy_qtci"] = build_selfenergy_qtci(
-                    ht, abs(voltage)+dv, nmax_max, delta=delta)
+                    ht, abs(voltage)+dv, largest(), delta=delta)
         elif use_aaa:
-            nmax_max = kwargs.get("nmax_max", 40)
-            shared = build_selfenergy_aaa(ht, abs(voltage)+dv, nmax_max, delta=delta)
+            shared = build_selfenergy_aaa(ht, abs(voltage)+dv, largest(), delta=delta)
             if all(s.converged for s in shared.values()):
                 kwargs["selfenergy_qtci"] = shared
-    tol = kwargs.pop("tol",_dc_current_tol())
     nmax = kwargs.pop("fixed_nmax",None)
+    explicit = nmax is not None # the number of sidebands of the caller
+    sign = -1. if voltage<0. else 1. # the first voltage is the larger one
     def slope(h,nmax):
         """The central difference with the step h, and its sidebands"""
         kw = dict(kwargs,delta=delta,tol=tol*min(1.,h/dv0))
-        Ip,nmax = dc_current(ht,voltage+h,fixed_nmax=nmax,return_nmax=True,
-                             **kw)
-        Im = dc_current(ht,voltage-h,fixed_nmax=nmax,**kw)
-        return (Ip-Im)/(2*h),nmax
+        v1,v2 = voltage+sign*h,voltage-sign*h
+        I1,nmax = dc_current(ht,v1,fixed_nmax=nmax,return_nmax=True,**kw)
+        n2 = nmax
+        if (temperature>0. and not explicit
+                and abs(v2)>kw["tol"]*abs(v1)): # its current counts
+            # the same energy at a voltage much closer to zero
+            ratio = abs(v1/v2)
+            if ratio>1.5:
+                n2 = min(int(np.ceil(nmax*ratio)),largest_nmax(ht,v2,
+                               kw.get("nmax_max"),temperature,kw["tol"]))
+        I2 = dc_current(ht,v2,fixed_nmax=n2,**kw)
+        return sign*(I1-I2)/(2*h),nmax
     G,nmax = slope(dv,nmax)
     if refine and abs(voltage)>dv: # is this step small enough?
         Gh = slope(dv/2.,nmax)[0]
@@ -522,9 +549,9 @@ def didv_curve(ht, energies, **kwargs):
             and "selfenergy_qtci" not in kwargs
             and kwargs.get("use_aaa", True) and len(energies)):
         from ..keldyshtk.current import build_shared_selfenergy
-        nmax_max = kwargs.get("nmax_max", 40)
         emax = max(abs(e) for e in energies)
-        shared = build_shared_selfenergy(ht, emax, nmax_max=nmax_max,
+        shared = build_shared_selfenergy(ht, emax,
+                                          nmax_max=kwargs.get("nmax_max"),
                                           delta=kwargs.get("delta"),
                                           dv=kwargs.get("dv"))
         if shared is not None:

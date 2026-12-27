@@ -18,6 +18,7 @@ from ..temperaturetk.defaults import fermi_surface_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
 from ..htk.eigenvectors import bloch_on_gpu, peigvalsh_bloch
 from ..kpointstk.bandsearch import closest_level
+from ..topologytk.green import scaled_energy
 
 
 _kbatch = 64 # k-points whose Bloch matrices are held in memory at once by
@@ -50,6 +51,18 @@ def _resolve_nk(h,nk,defaults):
 def conductivity_nk(h,nk=None):
     """The k-points per direction optical_conductivity uses for nk"""
     return _resolve_nk(h,nk,_default_nk_conductivity)
+
+
+def frequencies_and_broadening(h,energies=None,delta=None):
+    """The frequencies and the broadening delta of an optical response: the
+    ones given, or by default 100 frequencies from 0 to 4 and delta=0.1, in
+    units of the largest hopping of h, so that the default response does not
+    depend on the unit of energy. With a hopping much smaller than another
+    term this window can miss the response, and energies and delta have to
+    be given"""
+    if energies is None: energies = scaled_energy(h,np.linspace(0.,4.,100))
+    if delta is None: delta = scaled_energy(h,0.1)
+    return np.array(energies,dtype=np.float64),delta
 
 
 def _setup(h):
@@ -782,13 +795,13 @@ def get_integration_names():
     return list(_integrations)
 
 
-def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
+def optical_conductivity(h,energies=None,nk=None,T=None,delta=None,
         intraband=True,interband=True,component=None,degeneracy_tol=1e-6,
         integration="grid",tolerance=1e-6,ewindow=None,nv=None,nc=None):
     """Kubo-Greenwood optical conductivity tensor, see
     conductivity.optical_conductivity for the documentation."""
     nk = conductivity_nk(h,nk)
-    window,integration,energies,T = _arguments(energies,T,delta,
+    window,integration,energies,T,delta = _arguments(h,energies,T,delta,
             integration,ewindow,nv,nc)
     sigma = _integrations[integration](h,energies,nk,T,delta,intraband,
             interband,degeneracy_tol,tolerance=tolerance,window=window)
@@ -797,9 +810,10 @@ def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
     return energies,sigma
 
 
-def _arguments(energies,T,delta,integration,ewindow,nv,nc):
-    """The band window, the integration name, the frequencies and the
-    temperature of optical_conductivity, checked and with their defaults"""
+def _arguments(h,energies,T,delta,integration,ewindow,nv,nc):
+    """The band window, the integration name, the frequencies, the
+    temperature and the broadening of optical_conductivity, checked and with
+    their defaults"""
     from .kubowindow import get_window
     window = get_window(ewindow=ewindow,nv=nv,nc=nc)
     integration = keywords.canonical(integration,_integrations) # any case
@@ -807,13 +821,12 @@ def _arguments(energies,T,delta,integration,ewindow,nv,nc):
         raise ValueError("unknown integration '"+str(integration)+"' for "
           +"the optical conductivity; it must be one of "
           +str(get_integration_names()))
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
+    energies,delta = frequencies_and_broadening(h,energies,delta)
     T = kubo_temperature(T,delta) # T=None is T=delta
-    return window,integration,energies,T
+    return window,integration,energies,T,delta
 
 
-def optical_conductivity_parts(h,energies=None,nk=None,T=None,delta=0.1,
+def optical_conductivity_parts(h,energies=None,nk=None,T=None,delta=None,
         degeneracy_tol=1e-6,integration="grid",tolerance=1e-6,ewindow=None,
         nv=None,nc=None,bands=False):
     """The interband and the intraband parts of optical_conductivity,
@@ -824,7 +837,7 @@ def optical_conductivity_parts(h,energies=None,nk=None,T=None,delta=0.1,
     _sigma_grid_channels comes fourth, the bands on the mesh and the search
     for a gap, (None,None) for the other integrations"""
     nk = conductivity_nk(h,nk)
-    window,integration,energies,T = _arguments(energies,T,delta,
+    window,integration,energies,T,delta = _arguments(h,energies,T,delta,
             integration,ewindow,nv,nc)
     channels = [(False,True),(True,False)] # interband, intraband
     known = (None,None)

@@ -60,10 +60,15 @@ g = geometry.honeycomb_lattice()
 h = g.get_hamiltonian(has_spin=True)
 h.add_sublattice_imbalance(0.6)
 hmf = h.get_mean_field_hamiltonian(U=1.5,filling=0.5,mf="antiferro",nk=6) # converge a mean field
-es = hmf.get_exciton_energies(nk=6,n=8) # the eight lowest excitons
+es = hmf.get_exciton_energies(n=8) # the eight lowest excitons
 ```
 
-`es` contains the eight lowest exciton energies at $Q=0$.
+`es` contains the eight lowest exciton energies at $Q=0$. Without `nk`, the
+k-mesh is the one of the mean field, here `nk=6`. The state is
+self-consistent only on that mesh, so only there the Goldstone mode of a
+magnet is at zero energy. You can give another `nk` to converge the
+energy of an exciton with the k-mesh. With an interaction given by `V=`, as
+in the next example, the default is `nk=10`.
 
 An onsite Hubbard $U$ has a too short range to bind a Wannier-Mott exciton
 in two dimensions, so a realistic calculation needs a long-range
@@ -315,8 +320,8 @@ Hamiltonian.
 ![Exciton band structure of the gapped honeycomb lattice along the q-path, below the lowest free electron-hole pairs.](img/excitons_bands.png#only-light)
 ![Exciton band structure of the gapped honeycomb lattice along the q-path, below the lowest free electron-hole pairs.](img/excitons_bands-dark.png#only-dark)
 
-The default path goes from next to $\Gamma$ through K, M and K' back to
-$\Gamma$. The excitons (blue) are below the free pairs (gray) at every $Q$.
+The default path goes from $\Gamma$ through K', M and K, and it ends one step
+before the next $\Gamma$. The excitons (blue) are below the free pairs (gray) at every $Q$.
 At $\Gamma$ the lowest exciton is at $1.856t$ and the lowest free pair at
 $2.165t$; at M they are at $2.42t$ and $2.83t$. So the binding energy is
 between $0.3t$ and $0.4t$ along the whole path. Near K and K' the exciton
@@ -785,6 +790,8 @@ interaction `V` (by default `h.V` from a mean field), `nv` and `nc` to keep
 a window of bands, `kernel`, `screening` and `gauge`. A few things to keep
 in mind:
 
+- The default `nk=20` is a coarse mesh. Without interaction its error is 20 to
+  30% of the maximum at the default `delta`, and about 5% at `nk=40`.
 - The BSE is solved with all its excitons, so the cost grows as the cube of
   the number of electron-hole pairs, $N_k$ times the number of valence
   and conduction bands. A $30\times30$ mesh of a spinless two-band model

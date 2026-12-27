@@ -98,6 +98,28 @@ def evaluated_cells(cells):
     return [d for d in cells if tuple(d)==(0,0,0) or is_forward(d)]
 
 
+def bond_strengths(t,r1,r2,ii,jj):
+    """The strength of a coupling on the bonds from the site ii[n] of r1 to
+    the site jj[n] of r2, r2 being the sites of r1 or their replicas in
+    another cell. t is a number, a function of the position, read at the
+    middle of each bond, or one value per site, whose average over the two
+    ends of the bond is taken"""
+    ii,jj = np.array(ii,dtype=int),np.array(jj,dtype=int)
+    if callable(t):
+        middle = (np.array(r1)[ii] + np.array(r2)[jj])/2.
+        return np.array([t(r) for r in middle],dtype=np.complex128)
+    try: v = np.array(t,dtype=np.complex128)
+    except (TypeError,ValueError): v = None # not an array of numbers
+    if v is not None and v.shape==(): return np.full(len(ii),v) # a number
+    if v is None or v.shape!=(len(r1),):
+        raise ValueError("the strength of the coupling is a number, a "
+                "function of the position, or one value per site, and this "
+                "geometry has "+str(len(r1))+" sites; got a "
+                +type(t).__name__+("" if v is None else " of shape "
+                +str(v.shape)))
+    return (v[ii] + v[jj])/2.
+
+
 def _conjugate(t):
     """The conjugate of a strength, a number, an array or a function"""
     if callable(t): return lambda r: np.conjugate(t(r))
@@ -150,12 +172,7 @@ def generalized_kane_mele(r1,r2,rm,fun=0.0,tol=1e-2):
     scipy.sparse.bmat regardless of sparsity, which used to be infeasible
     in time and memory for nsites beyond a few thousand.
     """
-    if fun==0.0: return 0
-    if isnumber(fun): kmfun = lambda r: fun # function that always returns fun
-    elif callable(fun): kmfun = fun # callable function
-    else: # no idea
-      raise TypeError("the Kane-Mele coupling must be a number or a callable "
-              "of the position")
+    if isnumber(fun) and fun==0.0: return 0
     nsites = len(r1) # number of sites
     rm = np.array(rm)
     r1 = np.array(r1)
@@ -163,7 +180,7 @@ def generalized_kane_mele(r1,r2,rm,fun=0.0,tol=1e-2):
     from .neighbor import find_close_neighbors_batch
     indsim_all = find_close_neighbors_batch(r1,rm,d=1.1) # candidate intermediate sites, per i
     indsj_all = find_close_neighbors_batch(r1,r2,d=4.1) # candidate final sites, per i
-    ii,jj,urx,ury,urz,cvals = [],[],[],[],[],[]
+    ii,jj,urx,ury,urz = [],[],[],[],[]
     for i in range(nsites): # loop over initial site
         indsim = indsim_all[i]
         if len(indsim)==0: continue
@@ -173,14 +190,12 @@ def generalized_kane_mele(r1,r2,rm,fun=0.0,tol=1e-2):
             if dr.dot(dr)>=4.1: continue # not close enough
             ur = km_vector(r1[i],r2[j],rmi,tol=tol) # kane mele vector
             if ur[0]==0.0 and ur[1]==0.0 and ur[2]==0.0: continue # no bond path found
-            r3 = (r1[i] + r2[j])/2.0
             ii.append(i); jj.append(j)
             urx.append(ur[0]); ury.append(ur[1]); urz.append(ur[2])
-            cvals.append(kmfun(r3))
     if len(ii)==0: return coo_matrix((2*nsites,2*nsites),dtype=np.complex128)
     ii = np.array(ii); jj = np.array(jj)
     urx = np.array(urx); ury = np.array(ury); urz = np.array(urz)
-    cvals = np.array(cvals,dtype=np.complex128)
+    cvals = bond_strengths(fun,r1,r2,ii,jj)
     # cross-product-with-sigma * coupling strength, for every bond at once
     sm = 1j*(urx[:,None,None]*_sx + ury[:,None,None]*_sy
             + urz[:,None,None]*_sz)*cvals[:,None,None] # (nbonds,2,2)
@@ -240,13 +255,7 @@ def haldane(r1,r2,rm,fun=0.0,sublattice=None):
     site."""
     r1 = np.array(r1)
     if sublattice is None: sublattice = np.zeros(len(r1)) + 1.0
-    if isnumber(fun):
-        if fun==0.0: return 0 # skip
-        kmfun = lambda r: fun # function that always returns fun
-    elif callable(fun): kmfun = fun # callable function
-    else: # anything else
-        from .potentials import array2potential
-        kmfun = array2potential(r1[:,0],r1[:,1],fun)
+    if isnumber(fun) and fun==0.0: return 0 # skip
     nsites = len(r1) # number of sites
     r2 = np.array(r2)
     rm = np.array(rm)
@@ -266,22 +275,25 @@ def haldane(r1,r2,rm,fun=0.0,sublattice=None):
         if dr.dot(dr)>=4.1: continue
         ur = km_vector(r1[i],r2[j],rijs) # kane mele vector
         if ur[2]==0.0: continue
-        r3 = (r1[i] + r2[j])/2.0
-        v = 1j*ur[2]*kmfun(r3)*(sublattice[i]+sublattice[j])/2. # clockwise or anticlockwise
-        if v!=0.0:
-            rows.append(i); cols.append(j); data.append(v)
-    return coo_matrix((data,(rows,cols)),shape=(nsites,nsites),
-            dtype=np.complex128) # return matrix
+        rows.append(i); cols.append(j)
+        # clockwise or anticlockwise
+        data.append(1j*ur[2]*(sublattice[i]+sublattice[j])/2.)
+    data = np.array(data)*bond_strengths(fun,r1,r2,rows,cols)
+    m = coo_matrix((data,(rows,cols)),shape=(nsites,nsites),
+            dtype=np.complex128)
+    m.eliminate_zeros()
+    return m # return matrix
 
 
 
 def add_haldane(h,t):
-  """Add Haldane to a Hamiltonian. t is a number or a function of the
-  position, read at the middle of each second-neighbor bond. A bond that
-  leaves the unit cell is read once, drawn towards the forward cell of the
-  pair d, -d (evaluated_cells); a function with the period of the cell has
-  the same value in both. The same holds for the modified Haldane, the
-  Kane-Mele and the anti-Kane-Mele couplings"""
+  """Add Haldane to a Hamiltonian. t is a number, one value per site,
+  averaged over the two ends of each second-neighbor bond, or a function of
+  the position, read at the middle of the bond. A bond that leaves the unit
+  cell is read once, drawn towards the forward cell of the pair d, -d
+  (evaluated_cells); a function with the period of the cell has the same
+  value in both. The same holds for the modified Haldane, the Kane-Mele and
+  the anti-Kane-Mele couplings"""
   if not _is_zero(t): require_bonds(h.geometry,"the Haldane coupling")
   add_haldane_like(h,t,haldane,sublattice=None) # add Haldane to a Hamiltonian
 

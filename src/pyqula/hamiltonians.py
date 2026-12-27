@@ -787,6 +787,7 @@ class Hamiltonian():
         self.has_hopping_dict = False # has hopping dictonary
         self.non_hermitian = False # non hermitian Hamiltonian
         self.os_gen = None # occupied states generator, for topology
+        self.os_minima = None # function with the regions where they rotate fast
         if not geometry is None:
     # dimensionality of the system
           self.dimensionality = geometry.dimensionality 
@@ -1051,6 +1052,11 @@ class Hamiltonian():
           from .bsetk.interaction import laboratory_interaction
           self.V = laboratory_interaction(self) # the record of a normal loop
           self.has_eh = False # set to normal
+          # a Nambu loop with integration="triangle" or "qtci" sums the
+          # points of the mesh and not the simplices (dmtk.simplexdm), so
+          # the normal state it leaves is summed over the points too, as
+          # remove_pairing gives it
+          if self.integration in ("triangle","qtci"): self.integration = "ed"
       elif self.check_mode("spinful"): pass
       elif self.check_mode("spinless"): pass
       else:

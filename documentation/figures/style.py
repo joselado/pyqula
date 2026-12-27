@@ -126,7 +126,7 @@ def kpath(ax, k, labels, at=None):
     ["$\\Gamma$", "K", "M", "$\\Gamma$"]. `at` gives the position of each
     label as a fraction of the path; without it the labels are evenly
     spaced. The default path of a 2D lattice is not evenly spaced: on the
-    honeycomb and triangular lattices it is Gamma, K, M, K', Gamma at
+    honeycomb and triangular lattices it is Gamma, K', M, K, Gamma at
     at=[0, 1/3, 1/2, 2/3, 1]. Draws a thin vertical line at each inner point.
     """
     import numpy as np

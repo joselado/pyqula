@@ -4,6 +4,34 @@ from .. import algebra
 from ..check import require_hermitian
 
 
+def exciton_nk(h,nk=None,V=None,default=10):
+    """The k-mesh of the excitons of h: nk when it is given. Without one it
+    is the mesh the mean-field loop of h was converged on (h.nk) when the
+    kernel takes the interaction of that loop (V=None), and otherwise default,
+    the mesh of the routine for a Hamiltonian that comes from no loop.
+
+    The kernel is the derivative of the mean field only on the mesh of the
+    loop. On another one the mode at Q=0 of a magnet, which costs no energy,
+    leaves zero, to an imaginary or to a real energy: the antiferromagnet of
+    the honeycomb lattice with U=3 has it at 0.36i on nk=10 after a loop at
+    nk=4, and at 0.12 after one at nk=6. The magnons refuse another mesh for
+    this reason (chitk.channelchi.loop_nk). The excitons take any nk that is
+    given, since the energy of a Wannier exciton converges with a mesh
+    finer than the one a gapped mean field needs. A state of a loop that
+    has no mesh, as a ribbon cut from a converged bulk, needs nk"""
+    if nk is not None: return nk
+    if V is not None: return default
+    if (h.dimensionality>0 and getattr(h,"integration",None) is not None
+            and getattr(h,"nk",None) is None):
+        raise ValueError("this Hamiltonian comes from a mean-field loop and "
+            "has no k-mesh on which it is self-consistent (a ribbon cut from "
+            "a converged bulk, or a supercell that does not fit the mesh of "
+            "the loop), so the excitons have no mesh to take from it. Give "
+            "nk, or converge the mean field of this Hamiltonian itself")
+    from ..chitk.channelchi import loop_nk
+    return loop_nk(h,None,default)
+
+
 class PairBasis():
     """Electron-hole pair basis of a BSE calculation at a fixed
     center-of-mass momentum Q.
@@ -57,8 +85,10 @@ class PairBasis():
     partly filled, raises a ValueError: a step cannot hold that charge,
     and a thermal pair basis is a formalism not built here. For the same
     reason a loop converged at a temperature that is not small against the
-    gap raises one, see refuse_thermal_occupations."""
-    def __init__(self,h,Q=None,nk=10,nv=None,nc=None,gauge=None,metal=False,
+    gap raises one, see refuse_thermal_occupations.
+
+    nk: the k-mesh, by default the one of the loop of h, see exciton_nk."""
+    def __init__(self,h,Q=None,nk=None,nv=None,nc=None,gauge=None,metal=False,
             occupations="loop"):
         if h.has_eh:
             raise ValueError("BSE is not implemented for Nambu/BdG "
@@ -71,8 +101,10 @@ class PairBasis():
         self.occupations = occupations
         from .gauge import check_gauge
         gauge = check_gauge(gauge) # before the diagonalization of the whole mesh
+        nk = exciton_nk(h,nk)
         h = h.get_multicell().get_dense() # canonical form
         self.h = h
+        self.nk = nk
         self.geometry = h.geometry
         if Q is None: Q = [0.,0.,0.]
         self.Q = np.array(Q,dtype=np.float64)
@@ -198,22 +230,25 @@ def occupied(ek,occupations=None):
     return occupations.energies(ek,nonzero_smearing(0.))<0.
 
 
-def refuse_thermal_occupations(T,ek,occ,tol=1e-6):
+def refuse_thermal_occupations(T,ek,occ,tol=1e-6,
+        what="the electron-hole pair basis (the excitons and the TDHF "
+        "magnons)",remedy=" The magnons at this temperature come from "
+        "get_magnon_bands with method='pair', which takes the occupations "
+        "of the loop"):
     """Raise a ValueError when the Fermi-Dirac weights of the energies ek at
     the temperature T of the mean-field loop differ by more than tol from
-    the step occupations occ of the pair basis. The state is self-consistent
-    with the thermal weights only, so with the step its Goldstone mode
-    leaves zero energy, and the magnon and exciton energies move with it"""
+    the step occupations occ of the routine that what names. The state is
+    self-consistent with the thermal weights only, so with the step its
+    Goldstone mode leaves zero energy, and the magnon and exciton energies
+    move with it"""
     if T is None or not T>0.: return
     from scipy.special import expit
     d = float(np.max(np.abs(expit(-np.asarray(ek)/T)-occ)))
     if d<=tol: return
-    raise ValueError("the electron-hole pair basis (the excitons and the "
-        "TDHF magnons) takes the occupations of T=0, and the mean field of "
-        "this Hamiltonian was converged at T=%g, where they differ by up to "
-        "%.1e. Converge the mean field at a lower temperature. The magnons "
-        "at this temperature come from get_magnon_bands with method='pair', "
-        "which takes the occupations of the loop"%(T,d))
+    raise ValueError(what+" takes the occupations of T=0, and the mean field "
+        "of this Hamiltonian was converged at T=%g, where they differ by up "
+        "to %.1e. Converge the mean field at a lower temperature."%(T,d)
+        +remedy)
 
 
 def check_window(occkq,vbands):

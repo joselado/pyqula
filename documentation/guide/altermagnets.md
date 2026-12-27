@@ -244,6 +244,17 @@ Some things to keep in mind before using the result:
   gap, every band is full or empty, and the integral vanishes, also at fifth
   order. So "nothing below fifth order" says i-wave only if the fifth order is
   nonzero, which needs a metal.
+- High orders do not exist close to a Dirac point. There the derivatives of the
+  bands grow close to the point, and in two dimensions an order above
+  $l=2$ has no limit in `nk` when the temperature reaches the point. In three
+  dimensions a line where two bands touch does the same. When such a point gives
+  more than 1% of the result, the sum is computed again with `nk+1` and `nk+2`,
+  in three times the time. If it changes by more than 10%,
+  `h.get_nonlinear_drude_conductivity()` raises `ValueError` and
+  `h.get_nonlinear_drude_orders()` gives NaN at that order. Between 1% and 10%
+  there is a warning. Increase `nk`, or lower `T` so that the point has no
+  thermal weight. A small gap that the k-mesh does not resolve can give a wrong
+  number without a warning, so compare a high order at two values of `nk`.
 - A spin-degenerate state has no spin current. A compensated Néel state on a
   bipartite lattice has $PT$ symmetry and its two spin channels are exactly
   degenerate: it is an antiferromagnet, not an altermagnet. In this case the

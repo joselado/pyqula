@@ -12,7 +12,8 @@ import numpy as np
 from .meshfields import _Layout,_MeshCache,_evaluator,_coarse_points
 
 
-def qtci_mesh_sum(evaluate,R,tolerance,maxbonddim=None,ncoarse=32,**kwargs):
+def qtci_mesh_sum(evaluate,R,tolerance,maxbonddim=None,ncoarse=32,ks=None,
+        **kwargs):
     """Sum of the real field evaluate(ks) -> (len(ks),) over the 2^R x 2^R
     mesh of klist.kmesh. Returns the sum, the number of distinct k-points
     evaluated and the bond dimensions of the train.
@@ -27,8 +28,13 @@ def qtci_mesh_sum(evaluate,R,tolerance,maxbonddim=None,ncoarse=32,**kwargs):
     A coarse scan of ncoarse x ncoarse points seeds one pivot at the largest
     value and one at the smallest, since a field with peaks of opposite sign
     in two places, as the Berry curvature of the two valleys, can lose one of
-    them. When the scan is the whole mesh (R up to 5 with ncoarse=32) its
-    sum is returned and nothing is interpolated. A field that vanishes on the
+    them. A peak narrower than the spacing of the scan is lost without a
+    warning, so a caller that knows where the field can have one gives the
+    reduced momenta ks there, and the closest points of the mesh are pivots
+    too. The peak is then found, and the error can still be above the tolerance
+    when it is a few points of the mesh wide. When the scan is the whole mesh
+    (R up to 5 with ncoarse=32) its sum is returned and nothing is
+    interpolated. A field that vanishes on the
     whole scan gives zero. maxbonddim is by default 2^R, the full rank.
     kwargs go to qutecipytk.crossinterpolate2."""
     from ..qutecipytk import crossinterpolate2
@@ -43,12 +49,17 @@ def qtci_mesh_sum(evaluate,R,tolerance,maxbonddim=None,ncoarse=32,**kwargs):
     idx,lin = _coarse_points(layout,ncoarse)
     f0 = cache.get(lin,0)
     if len(lin)==layout.n**2: return np.sum(f0),cache.count,[]
-    if np.max(np.abs(f0))==0.: return 0.,cache.count,[]
-    seeds = sorted({int(np.argmax(f0)),int(np.argmin(f0))})
+    seeds = [idx[np.argmax(f0)],idx[np.argmin(f0)]]
+    if ks is not None:
+        close = np.rint(np.array(ks)[:,:2]*layout.n).astype(int)
+        seeds += list(close%layout.n)
+    seeds = np.unique(seeds,axis=0)
+    fs = cache.get(np.ravel_multi_index(tuple(seeds.T),(layout.n,)*2),0)
+    if np.max(np.abs(fs))==0.: return 0.,cache.count,[]
     if maxbonddim is None: maxbonddim = layout.n
     tci,ranks,errors = crossinterpolate2(np.float64,
             _evaluator(cache,layout,0),layout.localdims,
-            initialpivots=[layout.encode(idx[i]) for i in seeds],
+            initialpivots=[layout.encode(i) for i in seeds],
             tolerance=tolerance,maxbonddim=maxbonddim,**options)
     if errors[-1]>tolerance:
         warnings.warn("the interpolation of the k-mesh stopped at rank "

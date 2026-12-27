@@ -26,11 +26,15 @@ def rkky_map(h0,n=2,mode="LR",verbose=False,fsuper=8,**kwargs):
     Returns one row (x,y,z,J) per site, with (x,y,z) its position relative
     to the reference site. mode="LR" is the linear response of rkky_generator
     and mode="pm" the total energy of explicit_rkky, in a periodic supercell
-    of fsuper*n cells per direction."""
+    of fsuper*n cells per direction, and for a finite system in the system
+    itself."""
     info = verbose # print the progress
     h = h0.copy() # copy Hamiltonian
     g0 = h.geometry.copy() # copy initial geometry
-    if mode=="pm":
+    if mode=="pm" and h.dimensionality==0: # the sites as they are
+        def get_rkky(d,ii,jj):
+            return h.get_rkky(ii=ii,jj=jj,mode="pm",**kwargs)
+    elif mode=="pm":
         from .htk.supercell import uncut_supercell
         h = uncut_supercell(h,fsuper*n) # get the supercell Hamiltonian
         gs = h.geometry # geometry of the supercell

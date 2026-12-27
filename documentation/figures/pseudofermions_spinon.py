@@ -23,8 +23,8 @@ def draw(axs, c):
     axs[0].set_title("no field")
     axs[1].set_title(r"field $b_z=0.3$, $\langle\sigma_z\rangle=%.3f$" % m[0][2])
     for ax in axs:
-        n = k.max() # the path goes Gamma-K-M-K'-Gamma, K at one third
-        ax.set_xticks([0, n/3, n/2, 2*n/3, n], [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+        n = k.max() # the path goes Gamma-K'-M-K-Gamma, K' at one third
+        ax.set_xticks([0, n/3, n/2, 2*n/3, n], [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
         ax.set_xlim(0, n)
         ax.axhline(0, color=c.ink, lw=0.8, ls="--") # Fermi level
         ax.set_xlabel("momentum")

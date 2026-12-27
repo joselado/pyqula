@@ -75,6 +75,22 @@ def test_the_levels_of_the_center_are_sharp_at_weak_coupling():
         assert np.max(np.abs(out-ref)) < 1e-4
 
 
+def test_the_levels_of_a_small_center_and_its_full_form():
+    """The levels of a closed chain of four sites, 1/2 + 2 cos(pi n/5), and
+    the conductance of the junction with its center as one sparse matrix"""
+    c = geometry.chain().get_hamiltonian(has_spin=False)
+    hc = c.copy()
+    hc.add_onsite(.5)
+    ht = heterostructures.build(c, c, central=[hc]*4)
+    ref = .5 + 2.*np.cos(np.pi*np.arange(1, 5)/5.)
+    assert np.allclose(np.sort(ht.eigenvalues()), np.sort(ref))
+    full = ht.block2full(sparse=True)
+    for energy in (.1, .7):
+        G = ht.didv(energy=energy)
+        assert abs(full.didv(energy=energy) - G) < 1e-8
+        assert abs(full.landauer(energy=energy, delta=1e-8) - G) < 1e-6
+
+
 def test_the_dos_of_the_center_is_the_sum_of_its_cells():
     c = geometry.chain().get_hamiltonian(has_spin=False)
     hc = c.copy()

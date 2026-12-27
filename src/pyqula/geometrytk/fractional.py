@@ -91,7 +91,8 @@ def fractional2real(self,center=True):
     if self.dimensionality==0:
         raise ValueError("a 0d geometry has no lattice vectors, so it has no "
                 "fractional coordinates")
-    elif self.dimensionality==1: # 1D
+    if not getattr(self,"has_fractional",False): get_fractional(self)
+    if self.dimensionality==1: # 1D
       r = np.array([self.x,self.y,self.z])
       out = np.outer(self.a1,self.frac_x)
       for n in transverse_vectors(self.a1): # the part normal to a1 stays

@@ -179,3 +179,16 @@ def test_total_energy_map_of_decoupled_orbitals():
         assert abs(j) > 1e-2
         assert np.allclose(js, [j, 0.], atol=1e-8)
     assert abs(out[x == 0, 3][0]) < 1e-8
+
+
+def test_total_energy_map_of_a_finite_system():
+    """A finite chain with a gap between its levels has the coupling of the
+    linear response from the total energies too, for a small field"""
+    g = geometry.chain(4)
+    g.dimensionality = 0
+    h = g.get_hamiltonian()
+    h.add_onsite([0.5, -0.5, 0.5, -0.5])
+    pm = rkky_map(h, n=1, mode="pm", dj=0.01)
+    lr = rkky_map(h, n=1, mode="LR", T=0.01)
+    assert np.max(np.abs(lr[:, 3])) > 0.1
+    assert np.max(np.abs(pm - lr)) < 1e-5

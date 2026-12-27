@@ -145,9 +145,10 @@ from .. import keywords
 import numpy as np
 
 from . import localspinchi
+from ..topologytk.green import scaled_energy
 
 
-def bare_spin_chi_complex(h, q, zs, nk=None, T=1e-3):
+def bare_spin_chi_complex(h, q, zs, nk=None, T=None):
     """Return chi0(q,z) of the spin operators (Sx,Sy,Sz)/2 of every site at
     the complex frequencies zs, one 3N x 3N matrix per frequency, in the
     layout of localspinchi.bare_spin_chi (component a of site i at index
@@ -164,10 +165,12 @@ def bare_spin_chi_complex(h, q, zs, nk=None, T=1e-3):
     nk: the k-mesh of the bubble, by default the one the mean field was
         converged on, h.nk, and 8 without a mean-field loop.
     T: the temperature of the occupations, positive and small against the
-        gap (module docstring)."""
+        gap (module docstring), by default 1e-3 times the largest
+        hopping."""
     from .channelchi import own_nk
     localspinchi._require_normal_spinful(h)
     nk = own_nk(h, nk, 8)
+    if T is None: T = scaled_energy(h, 1e-3)
     if q is None:
         raise ValueError("the kernel of a collective mode is a quantity of "
                 "one momentum, q=None was given; pass q in units of the "
@@ -246,7 +249,7 @@ def _block(m, D, channel, what, q, tol):
     return m[..., :D, :D]
 
 
-def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
+def spin_kernel(h, V=None, nk=None, T=None, channel="full", kernel="dyson"):
     """Return (ginv, hermitian): the kernel of the site-basis spin RPA as a
     callable ginv(zs, q) -> (len(zs), D, D) array at the complex
     frequencies zs and the reduced momentum q, in the form
@@ -281,6 +284,7 @@ def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
                 "ones are "+", ".join(get_kernel_names()))
     f, hermitian, inverts = _KERNELS[kernel]
     Tc, nc = _channel(channel)
+    if T is None: T = scaled_energy(h, 1e-3)
     if V is None:
         from .spinchi import _full_spin_U,_use_pair_basis
         if _use_pair_basis(h):
@@ -314,7 +318,7 @@ def spin_kernel(h, V=None, nk=None, T=1e-3, channel="full", kernel="dyson"):
     return ginv, hermitian
 
 
-def spin_response_chern(h, window, nq=8, nz=8, nk=None, T=1e-3, V=None,
+def spin_response_chern(h, window, nq=8, nz=8, nk=None, T=None, V=None,
                         channel="full", kernel="dyson", height=None,
                         derivative="spectral", shift=(0., 0.), chunk=None,
                         full_output=False):

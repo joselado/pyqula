@@ -2,23 +2,23 @@ import numpy as np
 from numba import jit
 from ..spectrum import eigenvalues_kmesh
 from .. import parallel
+from .chiAB import frequencies_and_broadening
 
 # routines to compute the dielectric response function solely from eigenvalues
 # note that this will ignore form factors coming from
 # wavefunctions!
 
 
-def epsilonk(h,energies=np.linspace(-4.0,4.0,100),nk=40,delta=None,
+def epsilonk(h,energies=None,nk=40,delta=None,
         verbose=True):
     """Compute the dielectric response function and the k-resolved DOS at
     each energy. Returns two arrays (nenergies,n1,n2), both on the mesh
-    (i/n1,j/n2) of nk points per direction. delta is 0.002 times the largest
-    hopping by default"""
+    (i/n1,j/n2) of nk points per direction. By default there are 100 energies
+    from -4 to 4 and delta is 0.002, in units of the largest hopping"""
     from ..check import require_hermitian
     require_hermitian(h,"the dielectric response function")
-    if delta is None:
-        from ..topologytk.green import scaled_energy
-        delta = scaled_energy(h,2e-3)
+    energies,delta = frequencies_and_broadening(h,energies,delta,span=4.,
+            width=2e-3)
     es = eigenvalues_kmesh(h,nk=nk) # get eigenvalues in a mesh
     fp = lambda omega: epsilonk_fs_2d(es,omega,delta,verbose=verbose)
     out = np.array(parallel.pcall(fp,energies)) # call in parallel

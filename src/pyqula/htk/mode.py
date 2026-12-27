@@ -38,14 +38,21 @@ def reduce_hamiltonian(self):
 
 
 def same_hamiltonian(self,h,ntries=10):
-    """Check if two hamiltonians are the same"""
+    """Whether two Hamiltonians are the same: their Bloch matrices at a few
+    random k-points agree to 1e-6 of the largest hopping. The onsite terms
+    enter only with their rounding, 1e-12 of the largest matrix element, so
+    a small exchange or spin-orbit coupling next to a strong potential, or
+    without any hopping, still makes a difference"""
+    from ..multicell import _largest_entries
     if h.dimensionality==0: ntries = 1
     hk1 = self.get_hk_gen()
     hk2 = h.get_hk_gen()
+    hop = max(_largest_entries(self)[0],_largest_entries(h)[0])
     for i in range(ntries):
       k = np.random.random(3)
-      m = hk1(k) - hk2(k)
-      if np.max(np.abs(m))>0.000001: return False
+      m1,m2 = hk1(k),hk2(k)
+      largest = max(np.max(np.abs(m1)),np.max(np.abs(m2)))
+      if np.max(np.abs(m1-m2))>1e-6*hop+1e-12*largest: return False
     return True
 
 

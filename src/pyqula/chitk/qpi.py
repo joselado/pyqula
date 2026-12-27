@@ -8,10 +8,11 @@ from ..convolution import selfconvolve
 from ..interpolation import periodic_grid2mesh
 from ..kpointstk.kmesh import nk_per_direction
 from ..qpitk.tmatrix import tmatrix_qmesh
+from .chiAB import frequencies_and_broadening
 
 
 @keywords.renamed_keywords(info="verbose")
-def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
+def get_qpi(h,reciprocal=True,nk=20,energies=None,
         output_folder="MULTIQPI",nsuper=2,integrate=False,
         mode = "response",verbose=None,
         nunfold = 1, # flag for unfolding
@@ -48,6 +49,9 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     k-mesh, where the map is interpolated linearly from it. Their window is
     nsuper in these units along x and y, whatever the lattice vectors are
 
+    energies: the energies of the maps, by default 80 from -4 to 4 times the
+    largest hopping
+
     delta: the broadening, by default 0.1 times the largest hopping
 
     verbose: None (the default) prints what each mode always printed, the
@@ -60,9 +64,7 @@ def get_qpi(h,reciprocal=True,nk=20,energies=np.linspace(-4.0,4.0,80),
     if mode not in QPI_MODES:
         raise ValueError("unknown QPI mode "+repr(mode)+"; the accepted "
                 "ones are "+", ".join(repr(m) for m in get_qpi_modes()))
-    if delta is None:
-        from ..topologytk.green import scaled_energy
-        delta = scaled_energy(h,0.1)
+    energies,delta = frequencies_and_broadening(h,energies,delta,span=4.,ne=80)
     if QPI_MODES[mode] is not None: # single impurity, from the T-matrix
         if kwargs.get("operator") is not None or nunfold!=1:
             raise NotImplementedError("get_qpi(mode="+repr(mode)+") "

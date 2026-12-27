@@ -26,7 +26,7 @@ def draw(ax, c):
                 vmax=np.percentile(d,99))
         axi.set_title(t)
         axi.set_xticks([0,1/3,1/2,2/3,1]) # the default path
-        axi.set_xticklabels([r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+        axi.set_xticklabels([r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
         axi.set_xlabel("momentum along the k-path")
     ax[0].set_ylabel(r"energy $\omega$ [$t$]")
     style.colorbar(im, ax[1], r"$A(\mathbf{k},\omega)$, normalized")

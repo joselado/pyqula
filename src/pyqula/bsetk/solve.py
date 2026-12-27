@@ -1,6 +1,6 @@
 import numpy as np
 import scipy.linalg as lg
-from .pairbasis import PairBasis
+from .pairbasis import PairBasis, exciton_nk
 from .interaction import exciton_interaction,single_frame_interaction
 from .kernel import build_blocks
 from .. import keywords
@@ -62,6 +62,19 @@ class BSE():
 
     The EXCHANGE term always keeps the bare interaction, whatever this is
     set to -- see build_blocks for why.
+
+    nk is the k-mesh of the pairs. With the interaction of the mean field
+    (V=None) it is by default the mesh its loop was converged on (h.nk),
+    since the kernel is the derivative of the mean field only there: the
+    Goldstone mode of a magnet is at zero energy on that mesh and on no
+    other one. With an interaction V=, or without a loop, it is 10, and 16
+    for solver="qtt". Another nk is taken as given, since the mesh is also
+    a parameter to converge, see pairbasis.exciton_nk. The dense matrix has
+    nk^d nv nc electron-hole pairs, so in 2d its memory grows as nk^4 and its
+    time as nk^6: for the antiferromagnet of the honeycomb lattice with spin
+    it takes 2.5 s at nk=10 and 2 minutes at nk=20, and at nk=24 it is above
+    max_memory and raises MemoryError. After a loop on such a mesh give a
+    smaller nk, a window nv, nc, tda=True or solver="iterative".
 
     solver picks how the eigenproblem is solved:
 
@@ -127,7 +140,7 @@ class BSE():
                   an exchange in the x or y spin channel, see
                   interaction.interaction_channels
     """
-    def __init__(self,h,V=None,Q=None,nk=10,nv=None,nc=None,
+    def __init__(self,h,V=None,Q=None,nk=None,nv=None,nc=None,
             kernel="full",tda=False,max_memory=2.0,
             screening=None,nkW=None,channel="charge",
             solver="dense",neig=None,gauge="auto",vectors=True,**kwargs):
@@ -180,6 +193,7 @@ class BSE():
             # honored everywhere, which is what makes the invariance
             # testable on the dense solver
             gauge = "projection" if solver=="qtt" else None
+        nk = exciton_nk(h,nk,V=V,default=solver_nk(solver))
         self.solver = solver
         self.neig = neig
         self.gauge = gauge
@@ -217,7 +231,7 @@ class BSE():
             self.amplitudes = ws
             self.amplitudesY = np.zeros(ws.shape,dtype=np.complex128)
             return
-        check_memory(self.pairs.npair,tda=tda,max_memory=max_memory)
+        check_memory(self.pairs.npair,nk,tda=tda,max_memory=max_memory)
         # the Tamm-Dancoff problem reads the resonant block alone
         self.A,self.Abar,self.B = build_blocks(self.pairs,self.W,
                 Wx=self.Wx,kernel=kernel,
@@ -328,15 +342,17 @@ class BSE():
         return self._get_matrix()
 
 
-def get_direct_interaction(h,pb,V=None,nk=10,screening=None,nkW=None,
+def get_direct_interaction(h,pb,V=None,nk=None,screening=None,nkW=None,
         kernel="full",channel="charge"):
-    """Return the interaction the direct (ladder) term should use.
+    """Return the interaction the direct (ladder) term should use. nk is the
+    k-mesh of the pair basis pb.
 
     screening=None gives the bare interaction back. Otherwise the static RPA screened interaction is
     built on the mesh -- reusing the PairBasis's own diagonalizations when
     the screening mesh is the BSE mesh, which is the common case and makes
     the screening almost free next to the kernel build."""
     import warnings
+    if nk is None: nk = pb.nk
     if screening is None: return exciton_interaction(h,V=V,kernel=kernel)
     v = single_frame_interaction(h,V=V,kernel=kernel,
             what="the screening of the excitons") # bare
@@ -527,7 +543,13 @@ def excitation_modes(es,norm,n1):
     return np.lexsort((-norm,-sign))[:n1]
 
 
-def check_memory(npair,tda=False,max_memory=2.0):
+def solver_nk(solver):
+    """The k-mesh of the excitons of a Hamiltonian that comes from no
+    mean-field loop. The one of the quantics solver is a power of two"""
+    return 16 if solver=="qtt" else 10
+
+
+def check_memory(npair,nk,tda=False,max_memory=2.0):
     """Raise before allocating if the dense BSE matrix would not fit.
 
     The BSE matrix is (2*npair)^2 complex128 for the full problem (npair^2
@@ -540,7 +562,8 @@ def check_memory(npair,tda=False,max_memory=2.0):
 
     npair = nv*nc*nk grows fast with the k-mesh, which is exactly the knob
     users turn first, so failing here with the numbers spelled out beats
-    an opaque MemoryError (or a machine that starts swapping) later."""
+    an opaque MemoryError (or a machine that starts swapping) later. nk is
+    the k-mesh of the pairs, for the message."""
     n = npair if tda else 2*npair
     gb = n*n*16/1e9 # complex128
     total = gb*(4. if tda else 8.) # plus the eigensolver's working copies
@@ -548,6 +571,8 @@ def check_memory(npair,tda=False,max_memory=2.0):
         raise MemoryError("this BSE calculation needs about %.1f GB "
             "(a %d x %d dense matrix from npair = %d electron-hole pairs, "
             "plus eigensolver workspace), above the max_memory = %.1f GB "
-            "limit. Reduce nk, narrow the band window with nv/nc, use "
-            "tda=True (4x smaller), or raise max_memory"
-            %(total,n,n,npair,max_memory))
+            "limit. The k-mesh is nk=%s. When nk= is not given it is the one "
+            "of the mean-field loop, and nk= takes another one. Give a "
+            "smaller nk, narrow the band window with nv/nc, use tda=True "
+            "(4x smaller), or raise max_memory"
+            %(total,n,n,npair,max_memory,nk))

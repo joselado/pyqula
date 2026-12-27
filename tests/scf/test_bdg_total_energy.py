@@ -1,6 +1,8 @@
 import numpy as np
+import pytest
 
 from pyqula import geometry, meanfield
+from pyqula.scftk.densitydensity import Vinteraction
 from pyqula.superconductivity import get_eh_sector
 
 
@@ -21,6 +23,26 @@ def test_nambu_band_energy_matches_the_normal_state():
             hn.setup_nambu_spinor() # the same state, in the Nambu basis
             assert abs(h.get_total_energy(nk=20)
                        - hn.get_total_energy(nk=20)) < 1e-8
+
+
+@pytest.mark.parametrize("integration", ["ed", "triangle"])
+def test_a_nambu_loop_without_pairing_is_the_normal_loop(integration):
+    """At T>0 a normal loop holds the requested charge exactly, here 38.4
+    electrons on the mesh. The same loop in the Nambu basis, whose pairing
+    is zero, is the same state, so it has the same Fermi level and the same
+    total energy. A Nambu loop sums the points of the mesh with both
+    integrations, so the reference is the normal loop of "ed", and the
+    state without the Nambu spinor keeps that sum"""
+    kw = dict(U=1.0, V1=0.3, filling=0.3, nk=8, T=0.1, mf="ferro", tol=1e-9)
+    h = geometry.square_lattice().get_hamiltonian()
+    n = Vinteraction(h, **kw)
+    h.setup_nambu_spinor()
+    b = Vinteraction(h, integration=integration, **kw)
+    assert abs(b.total_energy - n.total_energy) < 1e-8
+    assert abs(b.hamiltonian.fermi - n.hamiltonian.fermi) < 1e-8
+    e = b.hamiltonian.get_total_energy()
+    b.hamiltonian.remove_nambu()
+    assert abs(b.hamiltonian.get_total_energy() - e) < 1e-8
 
 
 # The pairing part of the interaction energy. The band energy of a BdG

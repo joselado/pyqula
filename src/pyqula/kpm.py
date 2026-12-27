@@ -455,7 +455,12 @@ from .kpmtk.kernels import jackson_kernel
 
 def edge_dos(intra0,inter0,scale=4.,w=20,npol=300,ne=500,bulk=False,
                 use_random=True,nrand=20):
-  """Calculated the edge DOS using the KPM"""
+  """The DOS of the cell at the edge of a ribbon of w cells, from the KPM,
+  and with bulk=True also the one of the cell in its middle: the energies and
+  the local DOS summed over the orbitals of that cell, in states per unit
+  energy, which integrates to the number of orbitals of the cell. intra0 is
+  the Hamiltonian of a cell and inter0 its hopping to the next one. The width
+  w only has to be large enough for the two edges not to see each other"""
   h = [[None for j in range(w)] for i in range(w)]
   intra = csc_matrix(intra0)
   inter = csc_matrix(inter0)
@@ -475,8 +480,8 @@ def edge_dos(intra0,inter0,scale=4.,w=20,npol=300,ne=500,bulk=False,
     if bulk:
       (xs,zs) = ldos0d(h,i=w*norb//2 + i,scale=scale,npol=npol,ne=ne) 
       dsb += zs.real # store
-  if not bulk: return (xs,ds/w)
-  else: return (xs,ds/w,dsb/w)
+  if not bulk: return (xs,ds)
+  else: return (xs,ds,dsb)
 
 
 

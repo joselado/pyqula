@@ -177,8 +177,7 @@ def _with_shared_selfenergy(ht,kwargs):
     energies = kwargs.get("energies")
     if energies is None: energies = [kwargs.get("energy",0.0)]
     emax = max(abs(e) for e in energies) if len(energies) else 0.
-    nmax_max = kwargs.get("nmax_max",40)
-    shared = build_shared_selfenergy(ht,emax,nmax_max=nmax_max,
+    shared = build_shared_selfenergy(ht,emax,nmax_max=kwargs.get("nmax_max"),
                         delta=kwargs.get("delta"),dv=kwargs.get("dv"))
     if shared is None: return kwargs
     return dict(kwargs,selfenergy_qtci=shared)
@@ -413,7 +412,8 @@ def get_conductances_finite_temp(T=1e-2,temp=1e-2,**kwargs):
     return ts,Gs
 
 
-def _shared_selfenergy_for_branch(ht,energies,temp,nmax_max=40,delta=None,dv=None,**kwargs):
+def _shared_selfenergy_for_branch(ht,energies,temp,nmax_max=None,delta=None,dv=None,
+                                  tol=1e-3,**kwargs):
     """Thin wrapper around keldyshtk.current.build_shared_selfenergy,
     sized to cover every quasienergy the finite-temperature thermal
     quadrature (transporttk.thermaldidv.finite_T_didv, window
@@ -451,7 +451,8 @@ def _shared_selfenergy_for_branch(ht,energies,temp,nmax_max=40,delta=None,dv=Non
     from ..keldyshtk.current import build_shared_selfenergy
     emax = max(abs(e) for e in energies) if len(energies) else 0.
     vmax = emax + THERMAL_WINDOW*temp
-    return build_shared_selfenergy(ht,vmax,nmax_max=nmax_max,delta=delta,dv=dv)
+    return build_shared_selfenergy(ht,vmax,nmax_max=nmax_max,delta=delta,dv=dv,
+                                   temperature=temp,tol=tol)
 
 
 def get_kappa_finite_temperature_energies(HT,energies=[0.0],temp=1e-2,**kwargs):

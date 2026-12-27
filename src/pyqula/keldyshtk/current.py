@@ -780,10 +780,10 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
             SigLess[a:a+dim, a:a+dim] += sl_less
             SigLess[b:b+dim, b:b+dim] += sr_less
         Gr = np.linalg.inv(A)
-        Gless = Gr@SigLess@dagger(Gr)
+        Gless = Gr[sR]@SigLess@dagger(Gr[sL]) # only the block of the bond
         # Re Tr{J_LR G^<_RL}, which is half of Tr{J_LR G^<_RL - G^<_LR J_RL}
         # since G^< is anti-Hermitian
-        out[iq] = np.trace(JLR@Gless[sR, sL]).real
+        out[iq] = np.trace(JLR@Gless).real
     return out
 
 
@@ -995,23 +995,27 @@ def _floquet_flow_batch(ht, voltage, quasienergies, nmax, delta,
 # _floquet_flow_batch/_assemble_chain_batch_jit/_rgf_chain_batch_jit
 # (sigR0/sigR1/Es/SigLess/taus, briefly ~8 while the second start_block's
 # set is built before the first is released) -- nq*ns*dim^2*16 bytes each.
-# Left unchunked, a large nmax_max/voltage combination
-# (e.g. nmax_max=64, voltage~1.0 -> nq~2700, ns~129) is order
-# 0.5GB at dim=4 and scales up further with dim (more orbitals, or a
-# LocalProbe). Chunking the *solve* over node groups
-# of this size (not the final weighted sum, which stays one np.dot call
-# over the whole array so the result is bit-identical to an unchunked
-# call) bounds peak memory to a small, roughly dim-independent-at-typical-
-# sizes constant while leaving _assemble_chain_batch_jit/_rgf_chain_batch_
-# jit's own per-chunk numba dispatch overhead amortized across enough
-# nodes to still batch effectively (prange saturates well below this).
+# So the solve goes over groups of nodes (the final weighted sum stays one
+# np.dot over the whole array, so the result is bit-identical to an
+# unchunked call): at most _BATCH_CHUNK_NODES of them, where prange is well
+# saturated, and fewer when the chains are long or the cell is large, so
+# that no array has more than _BATCH_CHUNK_ELEMENTS elements, 128 MB. The
+# thermal window of a small voltage takes thousands of sidebands.
 _BATCH_CHUNK_NODES = 256
+_BATCH_CHUNK_ELEMENTS = 8e6
+
+
+def _chunk_nodes(nmax, dim):
+    """The quasienergies that current_integrand_batch solves at once, for
+    chains of 2*nmax+1 sites of dimension dim"""
+    fit = int(_BATCH_CHUNK_ELEMENTS/((2*nmax+1)*dim**2))
+    return max(1, min(_BATCH_CHUNK_NODES, fit))
 
 
 def current_integrand_batch(ht, voltage, quasienergies, nmax, tauz,
                              delta=1e-6, temperature=0., cache=None,
                              system=None, selfenergy_qtci=None,
-                             chain_consts=None, chunk_size=_BATCH_CHUNK_NODES):
+                             chain_consts=None, chunk_size=None):
     """Batched version of current_integrand: the same per-quasienergy
     integrand, the charge leaving the left side through the biased bond
     (see current_integrand), evaluated at every quasienergy in
@@ -1021,8 +1025,8 @@ def current_integrand_batch(ht, voltage, quasienergies, nmax, tauz,
     evaluations (one per scipy.integrate.quad node under
     `quadrature="adaptive"`) with batched/compiled calls.
 
-    Solved in groups of at most `chunk_size` nodes (see
-    `_BATCH_CHUNK_NODES`'s comment for the memory reasoning), not all `nq`
+    Solved in groups of at most `chunk_size` nodes (by default
+    `_chunk_nodes`, which bounds the memory), not all `nq`
     nodes in one shot: each node's chain is fully independent of every
     other node's, so splitting the node axis into chunks does not change
     any individual node's result -- only how much peak memory solving them
@@ -1046,6 +1050,7 @@ def current_integrand_batch(ht, voltage, quasienergies, nmax, tauz,
             cache, system, selfenergy_qtci=selfenergy_qtci)
     if chain_consts is None:
         chain_consts = _prepare_chain_consts(system)
+    if chunk_size is None: chunk_size = _chunk_nodes(nmax, system[3])
     nq = quasienergies.shape[0]
     out = np.empty(nq, dtype=np.float64)
     for start in range(0, nq, chunk_size):
@@ -1116,6 +1121,85 @@ def _prepare_bias_target(ht, delta=None):
     ht = ht.copy()
     ht.frozen_lead = not _lead_is_superconducting(ht.lead)
     return ht
+
+
+# The largest number of sidebands at zero temperature
+_NMAX_MAX = 40
+# A dc_current refuses a thermal window with more sidebands than these. The
+# first is for the recursive solution of a junction of two cells, linear in
+# the sidebands, and the second for the dense inversion of a junction with a
+# central region, cubic in them
+_THERMAL_NMAX_CHAIN = 5000
+_THERMAL_NMAX_DENSE = 40
+
+
+def _pairing_bound(ht):
+    """An upper bound of the largest superconducting gap of the junction ht:
+    for each lead and for the central region, the norm of its pairing
+    matrix summed over the hoppings. It is the pairing itself for an s-wave
+    lead, and zero for a normal junction."""
+    def bound(ms):
+        out = 0.
+        for m in ms:
+            if m is None: continue
+            m = np.abs(anomalous_part(m))
+            # the bound sqrt(|m|_1 |m|_inf) of the norm, with no SVD
+            out += np.sqrt(np.max(m.sum(axis=0))*np.max(m.sum(axis=1)))
+        return out
+    probe = _is_localprobe(ht)
+    leads = (ht.lead, ht.H) if probe else (ht.Hl, ht.Hr)
+    out = [bound(h.get_multihopping().get_dict().values())
+           for h in leads if h.has_eh]
+    if ht.has_eh and not probe: # the central region, if there is one
+        hlist = (ht.central_intra if ht.block_diagonal
+                 else [[ht.central_intra]])
+        out += [bound(row) for row in hlist]
+    return max(out, default=0.)
+
+
+def thermal_nmax(ht, voltage, temperature, tol=1e-3):
+    """The number of Floquet sidebands n that cover the thermal
+    quasiparticles at a voltage V, zero at zero temperature.
+
+    The sidebands take the electrons at energies up to n*V. At a
+    temperature T the quasiparticles that carry the current are above the
+    gap, with a weight exp(-E/T), so n*V has to reach the gap plus
+    T*ln(1/tol), where the weight that is left out is tol. The gap does not
+    count when its own weight exp(-gap/T) is below 1e-12, the smallest
+    conductance that dc_current resolves. The number is then only
+    T*ln(1/tol)/V, which is still large for V well below T."""
+    if temperature == 0.: return 0
+    gap = _pairing_bound(ht)
+    if gap > temperature*np.log(1./_QUAD_EPSABS): gap = 0.
+    window = gap + temperature*np.log(1./min(tol, 0.5))
+    return int(np.ceil(window/abs(voltage)))
+
+
+def _round_up(x, digits=2):
+    """x > 0 rounded up to `digits` significant digits"""
+    unit = 10.**(int(np.floor(np.log10(x)))-digits+1)
+    return float(np.ceil(x/unit)*unit)
+
+
+def largest_nmax(ht, voltage, nmax_max=None, temperature=0., tol=1e-3):
+    """The largest number of sidebands of a dc_current: nmax_max if it is
+    given, otherwise 40, or at a finite temperature four times the ones of
+    thermal_nmax if that is larger, which leaves room for the check of the
+    convergence. It raises when thermal_nmax is above the number that the
+    solver of the junction can take."""
+    if nmax_max is not None: return nmax_max
+    thermal = thermal_nmax(ht, voltage, temperature, tol=tol)
+    central = not _is_localprobe(ht) and not (ht.block_diagonal
+                                              and len(ht.central_intra) == 0)
+    most = _THERMAL_NMAX_DENSE if central else _THERMAL_NMAX_CHAIN
+    if thermal > most:
+        raise ValueError(
+            f"the thermal quasiparticles at temperature={temperature} need "
+            f"{thermal} Floquet sidebands at voltage={voltage}, and this "
+            f"junction takes at most {most}; use a voltage of at least "
+            f"{_round_up(thermal/most*abs(voltage)):.2g} (for a dI/dV at zero "
+            "bias, dv of that size), or give nmax_max")
+    return max(_NMAX_MAX, 4*thermal)
 
 
 def build_selfenergy_qtci(ht, voltage, nmax_max, delta=None, margin=4,
@@ -1283,7 +1367,8 @@ def build_selfenergy_aaa(ht, voltage, nmax_max, delta=None,
     return out
 
 
-def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs):
+def build_shared_selfenergy(ht, vmax, nmax_max=None, delta=None, dv=None,
+                            temperature=0., tol=1e-3, **kwargs):
     """Build one aaatk.selfenergy_aaa.SelfenergyAAA interpolant per lead
     (see build_selfenergy_aaa), sized to cover every voltage magnitude up
     to `vmax` that an upcoming SWEEP of dc_current/didv calls could reach,
@@ -1308,6 +1393,9 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
     just its voltage, or SelfenergyAAA -- which enforces no domain, only
     warns once -- would silently extrapolate for any call whose dv pushes
     it past vmax.
+    `nmax_max`, `temperature` and `tol` are those of the calls. At a finite
+    temperature a small voltage has more sidebands (thermal_nmax), up to
+    the same energy, and the window covers it too.
     With dv=None (the common case) this takes keldysh_didv's own default,
     transporttk.didv.voltage_step, evaluated at the worst case (vmax itself),
     which safely covers every smaller voltage in the sweep too.
@@ -1335,7 +1423,13 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
         return None
     if delta is None: delta = ht.delta
     margin = dv if dv is not None else voltage_step(ht, vmax)
-    shared = build_selfenergy_aaa(ht, vmax+margin, nmax_max, delta=delta, **kwargs)
+    vmax = vmax+margin
+    if nmax_max is None:
+        # up to 40 sidebands at the largest voltage, and as many as the
+        # thermal window needs at every smaller one, which end at the same
+        # energy
+        nmax_max = largest_nmax(ht, vmax, temperature=temperature, tol=tol)
+    shared = build_selfenergy_aaa(ht, vmax, nmax_max, delta=delta, **kwargs)
     if not all(s.converged for s in shared.values()):
         return None
     return shared
@@ -1408,6 +1502,9 @@ _FIXED_QUAD_ORDER = 16
 # tol. A tighter tol of dc_current tightens it to tol, a looser one does
 # not loosen it (see `_quadrature_epsrel`).
 _QUAD_EPSREL = 1e-3
+# A voltage below this one, in units of the smallest hopping of the leads, is
+# the rounding of zero
+_ZERO_VOLTAGE = 1e-14
 # Its absolute tolerance, in units of the voltage (see `_quadrature_epsabs`)
 _QUAD_EPSABS = 1e-12
 
@@ -1481,7 +1578,27 @@ def _fixed_quasienergy_nodes(voltage, panel_width=_FIXED_QUAD_PANEL_WIDTH,
     return nodes, weights
 
 
-def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
+def _gauss_legendre_batch(f, vmax, order):
+    """The integral of f over [0,vmax] with one Gauss-Legendre rule"""
+    x, w = _gauss_legendre_rule(order)
+    return 0.5*vmax*float(np.dot(w, f(0.5*vmax*(x+1.))))
+
+
+def _smooth_quad_batch(f, vmax, epsrel, epsabs):
+    """The integral over [0,vmax] of a function that is smooth on this
+    interval, with the Gauss-Legendre rules of 4, 8 and 16 points, or None
+    if they do not converge. A narrow level between the points can make two
+    short rules agree by accident, so the three have to agree, the last two
+    ten times better than the error epsrel. The rule of 8 points is then
+    enough for this function."""
+    v4, v8, v16 = [_gauss_legendre_batch(f, vmax, n) for n in (4, 8, 16)]
+    if (abs(v8-v4) <= max(epsrel*abs(v16), epsabs)
+            and abs(v16-v8) <= max(0.1*epsrel*abs(v16), epsabs)):
+        return v16
+    return None
+
+
+def dc_current(ht, voltage, nmax=6, nmax_max=None, tol=1e-3, temperature=0.,
                delta=None, min_consecutive=2, selfenergy_qtci=None,
                selfenergy_method="direct", nmax_growth=1.5,
                fixed_nmax=None, return_nmax=False, quadrature="adaptive",
@@ -1516,7 +1633,16 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     paper) until the result changes by less than `tol` for
     `min_consecutive` sideband increments in a row, capped at `nmax_max`
     to guarantee termination (a warning is issued if the cap is hit
-    before convergence). Requiring more than one consecutive agreeing
+    before convergence). The cap is 40 by default at zero temperature. At a
+    finite `temperature` the sidebands have to reach the quasiparticles
+    above the gap, so the number starts at the one of thermal_nmax,
+    (gap+7*temperature)/voltage for the default `tol`, and the default cap
+    is four times that if it is above 40. The cost grows as one over the
+    voltage, about a thousand sidebands at a hundredth of the gap, and a
+    voltage that needs more than 5000 of them, or more than 40 with a
+    central region, whose cost is cubic, raises. An explicit `nmax_max` is
+    used as given, with the warning when it does not reach that energy.
+    Requiring more than one consecutive agreeing
     step (rather than just the last pair) guards against sub-gap
     energies where the integral is not monotonic in nmax -- confirmed to
     dip through a near-zero crossing and even change sign before
@@ -1628,6 +1754,9 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     scalar Python callback per node. Its node set can differ across nmax
     steps of the same call and is not reproducible without re-running the
     exact same call (use `"fixed"` if you need determinism).
+    At a voltage up to the temperature the integrand is often smooth, and
+    then short Gauss-Legendre rules replace this one (`_smooth_quad_batch`,
+    28 points until the sidebands reach the gap, and 8 at the next ones).
 
     `"adaptive_scipy"` is the previous implementation -- a literal
     `scipy.integrate.quad(current_integrand, ...)` with a scalar callback --
@@ -1772,10 +1901,14 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
 
     `quad_panel_width`/`quad_min_panels`/`quad_order` are exposed for
     tuning/testing that node set, not meant to be hand-tuned per call."""
-    if voltage == 0.:
+    from ..transporttk.smatrix import lead_units
+    # a voltage of an array through zero can be zero only to rounding
+    if abs(voltage) <= _ZERO_VOLTAGE*np.min(lead_units(ht)):
         return (0.0, nmax) if return_nmax else 0.0
     if selfenergy_qtci is None and selfenergy_method == "aaa":
-        selfenergy_qtci = build_selfenergy_aaa(ht, voltage, nmax_max, delta=delta)
+        largest = (fixed_nmax if fixed_nmax is not None else
+                   largest_nmax(ht, voltage, nmax_max, temperature, tol))
+        selfenergy_qtci = build_selfenergy_aaa(ht, voltage, largest, delta=delta)
         if not all(s.converged for s in selfenergy_qtci.values()):
             selfenergy_qtci = None  # fall back to direct per-energy solves
     elif selfenergy_qtci is None and selfenergy_method != "direct":
@@ -1810,7 +1943,15 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
         quad_panel_width = smallest_scale(ht,_FIXED_QUAD_PANEL_WIDTH,
                 _FIXED_QUAD_PANEL_PAIRING)
 
+    # The sidebands sample the energies with the step V. When it is finer than
+    # the thermal window, their sum can be a smooth function on [0,V], which the
+    # first integrals find out. Before the sidebands reach the gap it can look
+    # smooth only because the gap edges are missing, so there it stays open
+    smooth = None if abs(voltage) <= temperature else False
+    gap = _pairing_bound(ht)
+
     def integral(nmax):
+        nonlocal smooth
         if quadrature == "fixed":
             nodes, weights = _fixed_quasienergy_nodes(
                 voltage, panel_width=quad_panel_width,
@@ -1825,6 +1966,14 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
                 ht, voltage, es, nmax, tauz, delta=delta,
                 temperature=temperature, cache=cache, system=system,
                 selfenergy_qtci=selfenergy_qtci, chain_consts=chain_consts)
+            if smooth: # known from fewer sidebands
+                return _gauss_legendre_batch(fb, abs(voltage), 8)
+            if smooth is None:
+                val = _smooth_quad_batch(fb, abs(voltage), epsrel, epsabs)
+                if val is None: smooth = False
+                else:
+                    if nmax*abs(voltage) > gap: smooth = True
+                    return val
             # epsrel/epsabs/limit deliberately mirror the scipy.integrate.
             # quad call below
             val, _, info = adaptive_quad_batch(
@@ -1852,6 +2001,11 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
         prev = integral(fixed_nmax)
         return (prev, fixed_nmax) if return_nmax else prev
 
+    thermal = thermal_nmax(ht, voltage, temperature, tol=tol)
+    nmax_max = largest_nmax(ht, voltage, nmax_max, temperature, tol)
+    # the quasiparticles above the gap enter only when the sidebands reach
+    # them, and before that the current looks converged
+    nmax = max(nmax, min(thermal, nmax_max))
     prev = integral(nmax)
     streak = 0
     converged = False
@@ -1869,7 +2023,9 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
         warnings.warn(
             f"keldysh.dc_current: sidebands did not converge to tol={tol} "
             f"by nmax_max={nmax_max} at voltage={voltage}; result may be "
-            "inaccurate, try a larger nmax_max")
+            "inaccurate, try a larger nmax_max"
+            + (f", at least {thermal} to reach the thermal quasiparticles"
+               if thermal > nmax_max else ""))
     return (prev, nmax) if return_nmax else prev
 
 
@@ -1897,10 +2053,10 @@ def iv_curve(ht, voltages, **kwargs):
     if ("selfenergy_qtci" not in kwargs
             and kwargs.get("selfenergy_method", "aaa") == "aaa"
             and len(voltages)):
-        nmax_max = kwargs.get("nmax_max", 40)
         vmax = max(abs(v) for v in voltages)
-        shared = build_shared_selfenergy(ht, vmax, nmax_max=nmax_max,
-                                          delta=kwargs.get("delta"))
+        window = {k: kwargs[k] for k in ("nmax_max", "delta", "temperature",
+                                         "tol") if k in kwargs}
+        shared = build_shared_selfenergy(ht, vmax, **window)
         if shared is not None:
             kwargs["selfenergy_qtci"] = shared
     return np.array(pcall(lambda v: dc_current(ht, v, **kwargs), voltages))

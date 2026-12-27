@@ -16,9 +16,11 @@ Arguments:
 
 Optional arguments:
 
-- nmax=6, nmax_max=40: initial and maximal number of Floquet sidebands. The
+- nmax=6, nmax_max=None: initial and maximal number of Floquet sidebands. The
   number grows until the current converges to `tol`; a warning is printed
-  if `nmax_max` is reached first
+  if `nmax_max` is reached first. The default maximum is 40 at zero
+  temperature. At a finite temperature it is larger for a small voltage, so
+  that the sidebands reach the thermal quasiparticles above the gap
 - tol=1e-3: relative tolerance on the current
 - temperature=0.: temperature of the leads
 - delta=None: broadening, by default `HT.delta`. It must be much smaller
@@ -710,9 +712,12 @@ The density of states per unit cell.
 Optional arguments:
 
 - energies: the energies
-- delta=None: broadening; `None` takes the one `h.get_dos()` would use on
-  a mesh of the unit cell with as many points as the folded momenta
-- nk=10: k-mesh of the ultracell, one number or one per direction
+- delta=None: broadening; `None` is $0.05\,t$ with $t$ the largest hopping of the
+  unit cell, and with `nk` alone the one that this k-mesh resolves
+- nk=None: k-mesh of the ultracell, one number or one per direction; `None`
+  takes the one that resolves `delta`. For the square lattice this is
+  71 k-points per direction in a 2x2 cell and 12 in a 12x12 cell, and it takes
+  about 6 s in both. A smaller `nk` is faster and gives a larger broadening
 - write=True: also write `DOS.OUT`
 
 Returns the energies and the density of states
@@ -724,8 +729,7 @@ normalization of `h.get_ldos()`.
 Optional arguments:
 
 - e=0.0: the energy
-- delta=None: broadening; `None` takes the one of `u.get_dos()`
-- nk=10: k-mesh of the ultracell, one number or one per direction
+- delta=None, nk=None: broadening and k-mesh, by default as in `u.get_dos()`
 - num_bands=None: only the `num_bands` states nearest `e` at each
   k-point, found with ARPACK; `None` takes every state
 - write=True: also write `LDOS.OUT`
@@ -741,7 +745,8 @@ Optional arguments:
 
 - operator=None: a name such as `"sz"`, or a matrix of the supercell
 - nk=None: k-mesh of the ultracell, one number or one per direction; `None`
-  takes the one of the mean field that gave the state, and 10 without one
+  takes the one of the mean field that gave the state, and 30 without one,
+  as `h.get_vev()`
 
 Returns an array over the sites of the supercell. With Nambu an electron
 counts once, as in `h.get_vev()`, and `operator="spair"` gives the complex s-wave

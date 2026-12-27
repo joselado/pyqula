@@ -84,6 +84,35 @@ d-, f-, g- and i-wave models, which are forced by a point-group symmetry
 that the mesh respects and so are machine zeros at any nk. A small entry
 that shrinks as the mesh is refined is a zero, not a threshold.
 
+A band touching at finite temperature
+-------------------------------------
+Around a Dirac point at the energy E_D, at the distance q from it, the two
+bands are E_D +- v q. In the sum over the two the Fermi function leaves
+f'(E_D) (2 v q), and the derivative of order l+1 of v q goes as q^-l, so
+the integrand goes as f'(E_D) q^(1-l). In D dimensions its integral has a
+limit for l <= D only. At a higher order the semiclassical response of a
+Dirac point with a thermal weight diverges, and the sum over the mesh grows
+as nk^(l-1-D), as the logarithm of nk at l = D+1. In 3D the bands can touch
+along a line, which two directions leave, and D = 2 is the one that counts.
+The weight f'(E_D) falls exponentially with the distance of the touching to
+the Fermi level over T, so a low T has none.
+
+The orders l > min(D,2) are therefore checked. The part of the sum within
+one step of the mesh from a touching (_Channel.touching and _sigma) only
+tells where to look: at a quadratic touching it can be large in a sum that
+has converged. When it is above _TOUCHING_TOL of the result, the sum is
+repeated on the meshes nk+1 and nk+2, and the largest change decides (see
+_check_change): above _CHANGE_REFUSE the order is refused, and above
+_CHANGE_WARN there is a warning. Both meshes are needed, since a point such
+as K of the triangular lattice is on the mesh for a multiple of three only
+and nk+1 and nk+2 can be at the same distance from it. The check costs two
+more meshes, for the suspicious orders alone.
+
+A gap or an avoided crossing that the mesh steps over leaves no such part,
+and it can pass without a warning: for a chain of two sites with a gap of
+0.2 and the Fermi level at 0.35, the fifth order at nk=100 is four times its
+converged value. So a high order needs a second nk to be trusted.
+
 Units and normalization
 -----------------------
 e = hbar = 1, as elsewhere in pyqula. The Brillouin-zone integral is taken
@@ -95,7 +124,8 @@ absolute-scale tests are written.
 
 Gauge
 -----
-Nothing here needs the atomic gauge that kubo.py's velocity operators do.
+The bands do not need the atomic gauge that the velocity operators of
+kubo.py do (only _Channel.touching takes a velocity matrix element).
 Band energies are gauge invariant (the lattice-gauge and atomic-gauge Bloch
 Hamiltonians differ by a k-dependent diagonal unitary), so eps_n(k) and all
 of its k-derivatives are identical in both and no intracell-bond correction
@@ -131,8 +161,9 @@ from .. import algebra
 from .. import klist
 from ..temperaturetk.defaults import fermi_surface_temperature
 from .kubo import _fermi
-from .kubo import _cell_factors
+from .kubo import _bond_vectors, _cell_factors
 from ..check import require_hermitian, require_spin
+from ..kpointstk.kmesh import nk_per_direction
 
 
 def _axis(c):
@@ -200,8 +231,9 @@ class _Channel():
     fixed k-mesh precomputed. Band energies come for free, and Cartesian
     derivatives of them are then obtained exactly -- see derivative()."""
 
-    def __init__(self,hm,ks,degeneracy_tol=1e-8):
+    def __init__(self,hm,ks,degeneracy_tol=1e-8,nk=None):
         self.hm = hm
+        self.nk = nk # k-points per direction of ks, for touching only
         self.dim = hm.dimensionality
         self.ks = np.array(ks,dtype=np.float64)
         self.dirs,self.rcart,self.ms = _bloch_series(hm)
@@ -218,13 +250,14 @@ class _Channel():
         # asked for serves every call below it.
         self._taylor = None
         self._taylor_order = -1
+        self._touching = None # see touching
         if self.nbands==1: # eps(k) is H(k) itself
             self.coeffs = self.ms[:,0,0]
             self.es = np.real(self.ph@self.coeffs)[:,None]
         else: # multiorbital: diagonalize on the mesh, in chunks
             self.es = np.zeros((len(self.ks),self.nbands))
             for (lo,hi) in self._chunks():
-                self.es[lo:hi] = np.linalg.eigvalsh(self._hk(lo,hi))
+                self.es[lo:hi] = np.linalg.eigvalsh(self._hk(slice(lo,hi)))
 
     def _alphas(self,N):
         """The multi-indices (p,q,r) of the Taylor coefficients up to total
@@ -258,10 +291,11 @@ class _Channel():
         return [(lo,min(lo+per,len(self.ks)))
                 for lo in range(0,len(self.ks),per)]
 
-    def _hk(self,lo,hi):
-        """Bloch Hamiltonian on a block of the mesh, explicitly Hermitized
-        (the Bloch sum is Hermitian only up to rounding)"""
-        hk = np.einsum("kh,hij->kij",self.ph[lo:hi],self.ms)
+    def _hk(self,ik):
+        """Bloch Hamiltonian at the k-points ik of the mesh, a slice or a
+        list of indices, explicitly Hermitized (the Bloch sum is Hermitian
+        only up to rounding)"""
+        hk = np.einsum("kh,hij->kij",self.ph[ik],self.ms)
         return (hk+np.conjugate(np.swapaxes(hk,1,2)))/2.
 
     def prepare(self,N):
@@ -293,6 +327,51 @@ class _Channel():
         # the Taylor coefficient is the derivative divided by p! q! r!
         return c*float(math.factorial(counts[0])*math.factorial(counts[1])
                 *math.factorial(counts[2]))
+
+    def touching(self):
+        """Whether the bands n and n+1 touch within one step of the mesh
+        from each k-point, (nk,nbands-1) booleans.
+
+        The change of the gap in one step, from its first and second
+        derivatives along the reciprocal lattice vectors, is there larger
+        than the gap itself. It is so also for a small gap that the mesh does
+        not resolve, and not for one that it does. The two bands also have to
+        repel each other, with a velocity matrix element between them of the
+        order of the difference of their velocities, which is what makes
+        their derivatives diverge. Two bands that cross without mixing, as
+        the folded bands of a supercell, have smooth derivatives. This matrix
+        element needs the full bond vectors, since with the lattice vectors
+        alone it holds the gap times the position between the two states"""
+        if self._touching is not None: return self._touching
+        jac = _cell_factors(self.hm)[1] # a_i/(2 pi), one row per direction
+        steps = np.linalg.pinv(jac).T # the vectors b_i
+        steps = steps/np.array(nk_per_direction(self.nk,self.dim))[:,None]
+        gap = np.diff(self.es,axis=1)
+        def along(axes): # a derivative of the gap
+            return np.diff(self.derivative(axes),axis=1)
+        slope = np.array([along([a]) for a in range(3)])
+        bend = np.array([[along([a,b]) for b in range(3)] for a in range(3)])
+        change = np.sum(np.abs(np.einsum("ia,akn->ikn",steps,slope)),axis=0)
+        change = change + np.sum(np.abs(np.einsum("ia,jb,abkn->ijkn",steps,
+                steps,bend,optimize=True)),axis=(0,1))/2.
+        near = gap<change
+        speed = np.sum(slope**2,axis=0) # |grad(gap)|^2
+        ik = np.nonzero(np.any(near,axis=1))[0]
+        dr = _bond_vectors(self.hm,self.nbands)
+        n = max(1,int(_CHUNK_BYTES/(200.*self.nbands**2)))
+        for i in range(0,len(ik),n): # the mixing, at those k-points only
+            j = ik[i:i+n]
+            hk = self._hk(j)
+            ws = np.linalg.eigh(hk)[1]
+            mix = 0. # |<n|dH/dK|n+1>|^2
+            for a in self.axes:
+                v = np.einsum("kh,hij->kij",self.ph[j]*(1j*self.rcart[:,a]),
+                        self.ms) + 1j*hk*dr[a] # the full bond vector
+                v = np.sum(np.conjugate(ws[:,:,:-1])*(v@ws[:,:,1:]),axis=1)
+                mix = mix + np.abs(v)**2
+            near[j] &= mix>np.maximum(1e-2*speed[j],1e-8*np.max(speed))
+        self._touching = near
+        return near
 
     def _hamiltonian_taylor(self,N,lo,hi):
         """Hc[(p,q,r)] = (1/(p! q! r!)) d^(p+q+r)H/dKx^p dKy^q dKz^r on the
@@ -376,7 +455,7 @@ class _Channel():
         degenerate the mask is the identity and this reduces exactly to
         ordinary non-degenerate Rayleigh-Schroedinger."""
         hc = self._hamiltonian_taylor(N,lo,hi)
-        es,ws = np.linalg.eigh(self._hk(lo,hi))
+        es,ws = np.linalg.eigh(self._hk(slice(lo,hi)))
         nb = self.nbands
         de = es[:,:,None]-es[:,None,:] # de[k,m,n] = eps_m - eps_n
         near = np.abs(de)<self.degeneracy_tol*self.scale # same block
@@ -429,7 +508,7 @@ def _channels(h,nk,degeneracy_tol=1e-8):
         "(dimensionality 1, 2 or 3), got dimensionality "
         +str(h.dimensionality))
     ks = _kmesh(h,nk)
-    chans = [(s,_Channel(hm,ks,degeneracy_tol=degeneracy_tol))
+    chans = [(s,_Channel(hm,ks,degeneracy_tol=degeneracy_tol,nk=nk))
              for (s,hm) in _spin_channels(h)]
     return chans,1./(len(ks)*_cell_volume(h))
 
@@ -481,18 +560,90 @@ def _combine(out,channel):
     else: raise ValueError("Unknown channel "+str(channel))
 
 
+# part of a response from the k-points next to a band touching above which
+# the sum is repeated on two other meshes, and the relative changes between
+# the meshes above which there is a warning and the order is refused
+_TOUCHING_TOL = 1e-2
+_CHANGE_WARN = 1e-2
+_CHANGE_REFUSE = 1e-1
+
+
 def _sigma(chans,norm,axes,b,channel,T,mu,tau,omega):
-    """One tensor component, from already-built channels"""
+    """One tensor component, from already-built channels, and the part of it
+    from the k-points next to a band touching, at the orders l > min(D,2)
+    where the sum may have no limit in nk (see the module docstring). It is
+    zero below them, or when it is only rounding.
+
+    In the sum of f_n D_n + f_m D_m over two bands, with D the derivative,
+    the part that diverges is (f_n - f_m)(D_n - D_m)/2. The rest has the
+    derivative of the sum of the two bands, which is smooth"""
     l = len(axes)
     # e = hbar = 1; the recursion of the Boltzmann equation, one factor per
     # harmonic p w (see the module docstring)
     pref = (-1.)**(l+1)
     for p in range(1,l+1): pref = pref/(1./tau-1j*p*omega)
-    out = dict()
+    pref = pref*norm
+    out,near,size = dict(),dict(),0.
     for (s,c) in chans:
         f = _fermi(c.es-mu,T)
-        out[s] = pref*np.sum(f*c.derivative(list(axes)+[b]))*norm
-    return _combine(out,channel)
+        d = c.derivative(list(axes)+[b])
+        out[s] = pref*np.sum(f*d)
+        near[s] = 0.
+        if l>min(c.dim,2) and c.nbands>1:
+            pair = np.diff(f,axis=1)*np.diff(d,axis=1)/2.
+            near[s] = pref*np.sum(pair[c.touching()])
+            size = max(size,np.abs(pref)*np.sum(np.abs(f*d)))
+    out,near = _combine(out,channel),abs(_combine(near,channel))
+    # a component that is zero by symmetry, or touchings that cancel by it
+    if min(abs(out),near)<1e-12*size: near = 0.
+    return out,near
+
+
+def _suspicious(sigma,near):
+    """Whether the band touchings carry more than _TOUCHING_TOL of an order,
+    from its components sigma and their parts near of _sigma"""
+    return np.max(near)>_TOUCHING_TOL*np.max(np.abs(sigma))
+
+
+def _other_meshes(h,nk,degeneracy_tol,l):
+    """(channels, normalization) on the meshes with one and with two more
+    k-points per direction than nk, expanded for the orders up to l"""
+    nks = nk_per_direction(nk,h.dimensionality)
+    out = [_channels(h,[n+i for n in nks],degeneracy_tol=degeneracy_tol)
+            for i in (1,2)]
+    for (chans,norm) in out:
+        for (s,c) in chans: c.prepare(l+1)
+    return out
+
+
+def _changes(meshes,l,*args):
+    """The largest change of each component of order l between the first of
+    the meshes, a list of (channels, normalization), and the others, a
+    dictionary with the keys of _components. args are the ones of
+    _components. All the changes are in units of the largest component on
+    any of the meshes, so a component that is small by symmetry, or a mesh
+    where the sum happens to cancel, does not give a large change by itself"""
+    values = [_components(chans,norm,l,*args)[0] for (chans,norm) in meshes]
+    s = np.array([list(v.values()) for v in values])
+    change = np.max(np.abs(s[1:]-s[0]),axis=0)/np.max(np.abs(s))
+    return dict(zip(values[0],change))
+
+
+def _change_message(l,change,nk,T):
+    return ("the order l="+str(l)+" of the nonlinear Drude response changes "
+        "by %.3g%% of its largest component between nk=%s and the meshes with "
+        "one and two more k-points per direction, since two bands touch or "
+        "nearly touch at an energy that the temperature reaches. Increase "
+        "nk=. If the change does not go down, this order has no limit at the "
+        "touching, and only a T lower than %.3g gives one"
+        %(100.*change,nk,T))
+
+
+def _check_change(l,change,nk,T):
+    """Refuse or report the order l by its change between meshes"""
+    if change>_CHANGE_REFUSE: raise ValueError(_change_message(l,change,nk,T))
+    if change>_CHANGE_WARN:
+        warnings.warn(_change_message(l,change,nk,T),stacklevel=4)
 
 
 @keywords.renamed_keywords(mu='fermi')
@@ -513,12 +664,22 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
         nk=100,T=None,fermi=0.,tau=1.,omega=0.,degeneracy_tol=1e-8):
     """l-th order nonlinear Drude conductivity, see
     conductivity.nonlinear_drude_conductivity for the documentation. T=None
-    is 0.05 times the largest hopping (temperaturetk.defaults)."""
+    is 0.05 times the largest hopping (temperaturetk.defaults). An order
+    that a band touching makes change with the mesh raises or warns, see the
+    module docstring."""
     T = fermi_surface_temperature(T,h)
     chans,norm = _channels(h,nk,degeneracy_tol=degeneracy_tol)
     if channel=="spin": _spin_splitting_guard(chans)
     axes = [_axis(c) for c in field] # one entry per power of the field
-    return _sigma(chans,norm,axes,_axis(current),channel,T,fermi,tau,omega)
+    sigma,near = _sigma(chans,norm,axes,_axis(current),channel,T,fermi,tau,
+            omega)
+    if _suspicious(sigma,near):
+        l,b = len(axes),_axis(current)
+        meshes = [(chans,norm)]+_other_meshes(h,nk,degeneracy_tol,l)
+        change = _changes(meshes,l,channel,T,fermi,tau,omega)
+        key = "".join("xyz"[a] for a in sorted(axes))+";"+"xyz"[b]
+        _check_change(l,change[key],nk,T)
+    return sigma
 
 
 @keywords.renamed_keywords(mu='fermi')
@@ -532,11 +693,18 @@ def nonlinear_drude_components(h,l,channel="spin",nk=100,T=None,fermi=0.,
     involves k_z (a d_xz form factor) responds only in components with a
     z. They share one k-mesh, one set of Bloch phases and one perturbation
     expansion, so this is much cheaper than the equivalent individual
-    calls. T=None is 0.05 times the largest hopping (temperaturetk.defaults)."""
+    calls. T=None is 0.05 times the largest hopping (temperaturetk.defaults).
+    An order that a band touching makes change with the mesh raises or
+    warns, see the module docstring."""
     T = fermi_surface_temperature(T,h)
     chans,norm = _channels(h,nk,degeneracy_tol=degeneracy_tol)
     if channel=="spin": _spin_splitting_guard(chans)
-    return _components(chans,norm,l,channel,T,fermi,tau,omega)
+    out,near = _components(chans,norm,l,channel,T,fermi,tau,omega)
+    if _suspicious(list(out.values()),near):
+        meshes = [(chans,norm)]+_other_meshes(h,nk,degeneracy_tol,l)
+        change = _changes(meshes,l,channel,T,fermi,tau,omega)
+        _check_change(l,max(change.values()),nk,T)
+    return out
 
 
 def _directions(chans):
@@ -548,9 +716,10 @@ def _directions(chans):
 
 
 def _components(chans,norm,l,channel,T,mu,tau,omega):
-    """Components of one order, from already-built channels"""
+    """Components of one order, from already-built channels, and the parts
+    of them from the band touchings, see _sigma"""
     dirs = _directions(chans)
-    out = dict()
+    out,near = dict(),[]
     for l1 in range(l+1):
         # powers of E_y; the rest of the l powers are E_z, if there is one
         l2s = range(l-l1+1) if "z" in dirs else [l-l1]
@@ -558,9 +727,10 @@ def _components(chans,norm,l,channel,T,mu,tau,omega):
             field = "x"*l1+"y"*l2+"z"*(l-l1-l2)
             axes = [_axis(c) for c in field]
             for b in dirs:
-                out[field+";"+b] = _sigma(chans,norm,axes,_axis(b),channel,
-                        T,mu,tau,omega)
-    return out
+                out[field+";"+b],n = _sigma(chans,norm,axes,_axis(b),
+                        channel,T,mu,tau,omega)
+                near.append(n)
+    return out,near
 
 
 @keywords.renamed_keywords(mu='fermi')
@@ -584,10 +754,28 @@ def nonlinear_drude_orders(h,lmax=6,channel="spin",nk=100,T=None,fermi=0.,
     perturbation expansion of the band energies, which is computed once to
     the highest order needed and then cached, so the whole sweep costs about
     what its top order alone would. T=None is
-    0.05 times the largest hopping (temperaturetk.defaults)."""
+    0.05 times the largest hopping (temperaturetk.defaults).
+
+    The orders of a band touching are checked on two other meshes (see the
+    module docstring). One that changes by more than 10% is NaN, with a
+    warning, and the other orders keep their values."""
     T = fermi_surface_temperature(T,h)
     chans,norm = _channels(h,nk,degeneracy_tol=degeneracy_tol)
     if channel=="spin": _spin_splitting_guard(chans)
     for (s,c) in chans: c.prepare(lmax+1) # one expansion, to the top order
-    return [max(abs(v) for v in _components(chans,norm,l,channel,T,fermi,tau,
-        omega).values()) for l in range(lmax+1)]
+    orders,meshes = [],[(chans,norm)]
+    for l in range(lmax+1):
+        out,near = _components(chans,norm,l,channel,T,fermi,tau,omega)
+        orders.append(float(np.max(np.abs(list(out.values())))))
+        if _suspicious(list(out.values()),near):
+            if len(meshes)==1: # the other meshes serve every order
+                meshes += _other_meshes(h,nk,degeneracy_tol,lmax)
+            change = _changes(meshes,l,channel,T,fermi,tau,omega)
+            change = max(change.values())
+            if change>_CHANGE_WARN:
+                message = _change_message(l,change,nk,T)
+                if change>_CHANGE_REFUSE:
+                    message += ". This order is returned as NaN"
+                    orders[-1] = np.nan
+                warnings.warn(message,stacklevel=3)
+    return orders

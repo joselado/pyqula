@@ -1503,8 +1503,8 @@ _kernels = {
 default_kernel = "sources"
 
 
-def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
-        pAs=None,pBs=None,delta=0.1,T=0.,mode="matrix",counted=False,
+def chi_triangle(h,q=None,energies=None,nk=60,
+        pAs=None,pBs=None,delta=None,T=0.,mode="matrix",counted=False,
         kernel=None,eigen=None,reuse_mesh=True):
     """Bare response of chitk.chiAB.chiAB_q with the linear simplex
     integration of the k-sum on the uniform nk^dim mesh, for the operators
@@ -1531,6 +1531,8 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
     changed in place since, raises ValueError (MeshEigen.check). reuse_mesh=False diagonalizes k+q anyway, the route of a
     generic q, kept as the reference of the tests"""
     check_hamiltonian(h)
+    from .chiAB import frequencies_and_broadening
+    energies,delta = frequencies_and_broadening(h,energies,delta)
     if not delta>=0.:
         raise ValueError("integration='triangle' of the response function "
                 "needs a broadening delta >= 0 (delta=0 is the exact limit), "
@@ -1541,7 +1543,6 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
         raise ValueError("unknown mode '"+str(mode)+"' of the response "
                 "function; integration='triangle' accepts "+str(list(modes)))
     T = 0. if T is None else abs(float(T))
-    energies = np.atleast_1d(np.asarray(energies,dtype=np.float64))
     if eigen is not None: eigen.check(h,nk) # the mesh of this h only
     if h.is_sparse: h = h.get_dense()
     dim = h.dimensionality

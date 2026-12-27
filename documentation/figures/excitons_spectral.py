@@ -13,7 +13,7 @@ opts = dict(V=W,nq=40,nk=18,nv=2,nc=2,energies=ws,delta=0.05) # nq=40 for a smoo
 qs,es,ds = h2.get_exciton_kdos_bands(**opts) # exciton density of states
 qs,es,ss = h2.get_exciton_structure_factor(**opts) # what EELS measures
 nq = qs.max()+1
-x = (np.arange(nq)+1)/nq # position along the path, from Gamma through K, M, K' to Gamma
+x = np.arange(nq)/nq # position along the path, from Gamma through K', M, K to Gamma
 D = ds.reshape(nq,-1).T ; S = ss.reshape(nq,-1).T # (energy, q-point)
 
 def draw(ax, c):
@@ -22,7 +22,7 @@ def draw(ax, c):
         # next to the continuum, which holds most of the states
         a.pcolormesh(x,ws,M,cmap=c.cmap,shading="nearest",
                 norm=PowerNorm(0.5,vmin=0.,vmax=M.max()))
-        a.set_xticks([1/3,1/2,2/3,1],["K","M","K'",r"$\Gamma$"])
+        a.set_xticks([0,1/3,1/2,2/3,1],[r"$\Gamma$","K'","M","K",r"$\Gamma$"])
         a.set_xlabel("center-of-mass momentum $Q$")
         a.set_title(t)
     ax[0].set_ylabel(r"energy [$t$]")

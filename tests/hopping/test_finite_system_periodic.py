@@ -63,3 +63,11 @@ def test_an_open_cluster_shorter_than_the_hopping():
     h = geometry.chain().get_hamiltonian(tij=[1., 0.3, 0.2], has_spin=False)
     e = _spectrum(h.set_finite_system(n=2))
     assert np.max(np.abs(e - [-1., 1.])) < 1e-10
+
+
+def test_a_geometry_does_not_close_on_itself():
+    """A geometry has no bonds, so set_finite(periodic=True) would give the
+    open cluster: it is refused"""
+    g = geometry.square_lattice().get_supercell(4)
+    with pytest.raises(NotImplementedError):
+        g.set_finite(periodic=True)

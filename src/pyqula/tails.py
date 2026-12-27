@@ -38,13 +38,15 @@ def hamiltonian_tails(h,discard=None):
 
 
 def tails(vs):
-  """Return the log of the tails, centered around the maximum"""
+  """The density of each wave of vs against the distance to its maximum, up
+  to half of the chain, see tails_python_jit"""
   return tails_python(vs) # python function
 
 
 
 def loclength(vs):
-    """Return the log of the average value of the tails"""
+    """The slope of the log of the density against the distance to its
+    maximum, the average over the waves of vs"""
     dsv = tails(vs) # return all the tails
     def get(cutoff):
         """Compute the tails for a single cutoff"""
@@ -74,8 +76,7 @@ def loclength(vs):
 
 
 def tails_python(vs):
-    """Python implementation, Return the log of the tails, 
-    centered around the maximum"""
+    """Python implementation of tails"""
     vs = np.array(vs)
     out = np.zeros((vs.shape[0],vs.shape[1]//2)) 
     return tails_python_jit(vs,out)
@@ -84,18 +85,26 @@ def tails_python(vs):
 
 @jit(nopython=True,cache=True)
 def tails_python_jit(vs,out):
-    """Python implementation, Return the log of the tails, 
-    centered around the maximum"""
+    """The density of each wave of vs at the distance j to its maximum, the
+    average over the sites at that distance. Close to the end of the chain
+    there is only one, since a finite chain does not continue at its other
+    end."""
     ii = 0 # counter
     for v in vs: # loop over wavefunctions
         d = (v*np.conjugate(v)).real # density
         n = len(d) # size of the array
-        nmax = np.argmax(v) # index with the maximum
-        ds = np.zeros(n//2) # initialize logd
-        for j in range(n//2): # loop over components
-            ir = (nmax + j)%n # right index
-            il = (nmax - j)%n # left index
-            ds[j] = d[ir] + d[il] # average tails
+        nmax = np.argmax(d) # index with the maximum
+        ds = np.zeros(n//2) # density at each distance to the maximum
+        ds[0] = d[nmax] # the maximum itself, a single site
+        for j in range(1,n//2): # loop over distances
+            total,sites = 0.,0 # density and number of sites at this distance
+            if nmax+j<n: # the chain has a site on the right
+                total += d[nmax+j]
+                sites += 1
+            if nmax-j>=0: # the chain has a site on the left
+                total += d[nmax-j]
+                sites += 1
+            ds[j] = total/sites # one of the two sides always exists
         out[ii,:] = ds[:]
         ii += 1 # increase counter
     return out # return array

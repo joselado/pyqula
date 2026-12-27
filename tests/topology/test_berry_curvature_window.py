@@ -11,16 +11,42 @@ def _haldane():
     return h
 
 
-@pytest.mark.parametrize("model", [_haldane])
-def test_mean_of_default_map_is_chern(model):
-    """The mean of the default map over its window, divided by 2 pi, is the
-    Chern number, on the honeycomb lattice, with two zones in the window"""
-    h = model()
-    C = h.get_chern(nk=40)
-    assert abs(C - round(C)) < 1e-6 and round(C) != 0
-    (kx, ky, b) = h.get_berry_curvature(nk=40, write=False)
-    assert len(b) == 40*40
-    assert abs(np.mean(b)/(2*np.pi) - C) < 1e-4
+def test_mean_of_the_map_is_the_chern_number():
+    """The plaquettes of the map tile its window, a whole number of zones, so
+    the mean over 2 pi is the Chern number also with a gap of 0.01 and a coarse
+    mesh. The window of the honeycomb lattice is a rectangle with two zones,
+    and its sides are not along the reciprocal lattice vectors"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.05)
+    h.add_sublattice_imbalance(4.5*0.05 - 0.005) # the gap at one valley is 0.01
+    for kw in (dict(nk=20), dict(nk=21), dict(nk=[20, 30]),
+               dict(nk=20, nsuper=2), dict(nk=20, reciprocal=False)):
+        b = h.get_berry_curvature(write=False, **kw)[2]
+        assert abs(np.mean(b)/(2*np.pi) - 1.) < 1e-8
+    # a window with six zones of a supercell
+    h = geometry.honeycomb_lattice().get_supercell((1, 3)
+                                                   ).get_hamiltonian(has_spin=False)
+    h.add_haldane(0.05)
+    b = h.get_berry_curvature(nk=12, write=False)[2]
+    assert abs(np.mean(b)/(2*np.pi) - 1.) < 1e-8
+    # and the one of a spin sector
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_kane_mele(0.05)
+    for (s, c) in ((1., 1.), (-1., -1.)):
+        b = topology.get_berry_curvature_operator_sector(h, operator="sz",
+                sector=s, nk=10, write=False)[2]
+        assert abs(np.mean(b)/(2*np.pi) - c) < 1e-8
+
+
+def test_map_is_the_kubo_curvature():
+    """With a large gap and a fine mesh the flux of a plaquette over its area
+    is the Kubo curvature at its center, and the skewed axes of the window do
+    not change its units or its sign"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.1)
+    (x, y, b) = h.get_berry_curvature(nk=50, write=False)
+    (x, y, k) = h.get_berry_curvature(nk=50, mode="Green", write=False)
+    assert np.max(np.abs(b - k)) < 0.06*np.max(np.abs(k))
 
 
 def test_path_curvature_equals_map():

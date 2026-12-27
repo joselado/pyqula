@@ -135,7 +135,7 @@ from .conductivitytk import kubo
 from .kpointstk.bandsearch import Search,closest_level
 
 
-def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
+def optical_conductivity(h,energies=None,nk=None,T=None,delta=None,
         intraband=True,interband=True,component=None,degeneracy_tol=1e-6,
         integration="grid",tolerance=1e-6,ewindow=None,nv=None,nc=None):
     """Compute the Kubo-Greenwood optical conductivity tensor
@@ -148,7 +148,8 @@ def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
       the (1D, 2D or 3D) periodic Hamiltonian
     energies : array
       frequencies hbar*omega at which to evaluate the conductivity
-      (default np.linspace(0.,4.,100)). Re sigma_aa is even in omega and
+      (default 100 values from 0 to 4 times the largest hopping).
+      Re sigma_aa is even in omega and
       Im sigma_aa is odd, so negative frequencies carry no new information
       for the diagonal components.
     nk : int
@@ -170,7 +171,8 @@ def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
       -df/dE, which vanishes at T = 0, where a metal gives a warning, and
       needs T larger than the level spacing of the mesh (bandwidth/nk).
     delta : float
-      Lorentzian broadening eta of the retarded response
+      Lorentzian broadening eta of the retarded response, by default 0.1
+      times the largest hopping. A smaller one needs a larger nk
     intraband, interband : bool
       switch the two families of terms on and off independently, e.g.
       intraband=False for the pure interband (optical) spectrum
@@ -336,7 +338,7 @@ def sum_rule_weight(h,nk=None,T=None):
 from .conductivitytk import shg
 
 
-def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
+def shg_conductivity(h,energies=None,nk=None,T=None,delta=None,
         components=None,gauge="velocity",degeneracy_tol=1e-6,
         integration="grid",tolerance=1e-6):
     """Second-harmonic conductivity sigma_abc(2w;w,w) of a 1D, 2D or 3D
@@ -418,13 +420,20 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     h : Hamiltonian
       the (1D, 2D or 3D) periodic Hamiltonian, not Nambu
     energies : array
-      fundamental frequencies hbar*w (default np.linspace(0.,4.,100))
+      fundamental frequencies hbar*w (default 100 values from 0 to 4 times
+      the largest hopping)
     nk : int
-      number of k-points per periodic direction
+      number of k-points per periodic direction. None (the default) is the
+      mesh of optical_conductivity, 100 in 1D, 58 in 2D and 28 in 3D. At
+      the default T and delta its error is below 0.2% of the largest
+      component in 1D, up to about 2% in 2D and 7% in 3D. In 2D, nk=40 gives
+      7%. A smaller delta or T needs a larger nk. An n x n supercell has the
+      same error at nk/n
     T : float
       temperature of the Fermi occupations, delta by default
     delta : float
-      broadening added to every frequency
+      broadening added to every frequency, by default 0.1 times the largest
+      hopping
     components : str, list of str or None
       Cartesian components such as "xxx" or ["xxx","xyy"]; None gives all
       27. Components along a non-periodic direction (z of a 2D slab) are
@@ -503,7 +512,7 @@ def shg_susceptibility(h,length_unit=1.0,energy_unit=1.0,**kwargs):
 from .conductivitytk import excitonicoptics
 
 
-def excitonic_optical_conductivity(h,energies=None,nk=20,delta=0.1,
+def excitonic_optical_conductivity(h,energies=None,nk=20,delta=None,
         component=None,scissor=0.,**bse_kwargs):
     """Optical conductivity sigma_ab(w) of a 1D or 2D insulator with the
     electron-hole interaction, from the Bethe-Salpeter equation (BSE) in
@@ -564,13 +573,22 @@ def excitonic_optical_conductivity(h,energies=None,nk=20,delta=0.1,
     Every other keyword goes to the BSE (see bse.get_bse): the
     interaction V (by default h.V, from a mean field), nv and nc for the
     band window, kernel, screening, nkW, channel and gauge.
+
+    delta=None is 0.1 times the largest hopping. The default nk=20 is a
+    compromise with the cost of the dense solution, nk^(3d). It is not the
+    mesh of the mean-field loop of h, which the excitons of bse.get_bse
+    take: here nk has to resolve delta in the whole spectrum, and a loop
+    converges on a coarser mesh. Without interaction its error at the default delta is 22% of the maximum for a
+    polar chain and 31% for a gapped honeycomb layer, 3% and 5% at nk=40, and
+    0.8% and 1.5% at nk=58. So increase nk, with method="kpm" in 2D, until
+    the result does not change.
     """
     return excitonicoptics.excitonic_optical_conductivity(h,energies=energies,
             nk=nk,delta=delta,component=component,scissor=scissor,
             **bse_kwargs)
 
 
-def excitonic_shg_conductivity(h,energies=None,nk=20,delta=0.1,
+def excitonic_shg_conductivity(h,energies=None,nk=20,delta=None,
         components=None,scissor=0.,**bse_kwargs):
     """Second-harmonic conductivity sigma_abc(2w;w,w) of a 1D or 2D
     insulator with the electron-hole interaction, from the Tamm-Dancoff
@@ -708,6 +726,18 @@ def nonlinear_drude_conductivity(h,field="x",current="x",channel="spin",
     half a hopping above the band bottom), while its odd orders vanish
     exactly on any mesh, since inversion swaps the two spin channels.
 
+    Around a Dirac point the integrand of order l goes as f'(E_D) q^(1-l),
+    so in d dimensions an order above l = d has no limit in nk once the
+    temperature reaches the point, and at l > d+1 it grows as a power of nk.
+    A nodal line in 3D counts as d = 2. When the k-points next to a band
+    touching give more than 1% of such an order, it is computed again on the
+    meshes nk+1 and nk+2, in three times the time. If it changes by more than
+    10% of the largest component of the order a ValueError is raised, and
+    nonlinear_drude_orders returns NaN at that order. Between 1% and 10%
+    there is a warning. A gap or an avoided crossing that the mesh does not
+    resolve can pass unseen: the fifth order of a chain with a gap of 0.2 was
+    four times too large at nk=100. So compare a high order at two nk.
+
     Parameters
     ----------
     h : Hamiltonian
@@ -825,8 +855,8 @@ def _check_components(components,what):
             "gives every component")
 
 
-def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
-        T=None,delta=0.1,components=None,degeneracy_tol=1e-6,
+def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=None,
+        T=None,delta=None,components=None,degeneracy_tol=1e-6,
         prec="double"):
     """n-th order conductivity sigma_{b a1..an}(w1,...,wn) of a 1D, 2D or 3D
     periodic Hamiltonian, the current at the sum frequency w1 + ... + wn
@@ -917,18 +947,21 @@ def nonlinear_conductivity(h,order=2,energies=None,frequencies=None,nk=20,
     order : int
       the order n of the response, any positive integer
     energies : array
-      the frequency hbar*w (default np.linspace(0.,4.,100))
+      the frequency hbar*w (default 100 values from 0 to 4 times the
+      largest hopping)
     frequencies : tuple or None
       the multipliers c_j of the n fields, w_j = c_j*w. None is all ones
       (harmonic generation); (1,-1) the rectified current; (1,2) the sum
       frequency w + 2w; (1,1,0) the field-induced second harmonic and
       (1,-1,0) the jerk current, where the static field carries i delta
     nk : int
-      number of k-points per periodic direction
+      number of k-points per periodic direction. None is the mesh of
+      optical_conductivity, see shg_conductivity for its error
     T : float
       temperature of the Fermi occupations, delta by default
     delta : float
-      the broadening of every field frequency, positive
+      the broadening of every field frequency, positive, by default 0.1
+      times the largest hopping
     components : str, list of str or None
       strings of n+1 Cartesian labels, the current first, such as "xyy"
       at second order and "xxyy" at third; None gives all 3^(n+1)
@@ -1131,7 +1164,7 @@ def berry_curvature_dipole(h,nk=100,T=None,channel="charge",
             degeneracy_tol=degeneracy_tol)
 
 
-def shift_current(h,energies=None,nk=20,T=None,delta=0.1,components=None,
+def shift_current(h,energies=None,nk=None,T=None,delta=None,components=None,
         degeneracy_tol=1e-6,prec="double"):
     """Shift-current conductivity of the bulk photovoltaic effect, the
     part of the rectified current under light that stays finite as the
@@ -1153,8 +1186,14 @@ def shift_current(h,energies=None,nk=20,T=None,delta=0.1,components=None,
     time reversal the 1/delta pole amplifies the aliasing of the mesh, so
     a larger nk is needed than for the second harmonic. In a metal the
     total also holds Fermi-surface terms that eta does not, and the
-    remainder is then not only the shift current. Units e^3 a^(3-d)/(hbar
-    t), keywords as nonlinear_conductivity, T defaulting to delta.
+    remainder is then not only the shift current.
+
+    nk=None is the mesh of optical_conductivity. At the default T and delta
+    its error is below 0.2% of the largest component in 1D and up to about
+    10% in 2D and 8% in 3D, and 16% was found in a 2D metallic magnet, where
+    nk has to be raised. An n x n supercell has the same error at nk/n. Units
+    e^3 a^(3-d)/(hbar t), keywords as
+    nonlinear_conductivity, T defaulting to delta.
     Returns (energies, array) for one component string and (energies,
     dict) otherwise."""
     _check_energies(energies,"the shift current")
@@ -1164,7 +1203,7 @@ def shift_current(h,energies=None,nk=20,T=None,delta=0.1,components=None,
             degeneracy_tol=degeneracy_tol,prec=prec)
 
 
-def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
+def injection_current(h,energies=None,nk=None,T=None,delta=None,
         components=None,degeneracy_tol=1e-6):
     """Injection rate eta_abc(w) of the bulk photovoltaic effect, the
     current that grows linearly in time under light,
@@ -1190,7 +1229,10 @@ def injection_current(h,energies=None,nk=20,T=None,delta=0.1,
 
     With the adiabatic switching of nonlinear_conductivity the rate
     integrates to J = eta |E0|^2/(2 delta), so eta = delta sigma^pole with
-    sigma^pole the pole part of sigma_abc(0;w,-w). Units e^3
+    sigma^pole the pole part of sigma_abc(0;w,-w). nk=None is the mesh of
+    optical_conductivity, with an error at the default T and delta of about
+    2% of the largest component in 1D, 3 to 7% in 2D and up to about 8% in
+    3D. An n x n supercell has the same error at nk/n. Units e^3
     a^(3-d)/hbar^2 (a rate of the second-order current), T defaulting to
     delta, keywords as nonlinear_conductivity. Returns (energies, array)
     for one component string and (energies, dict) otherwise."""
@@ -1314,9 +1356,10 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
             "thickness="+str(thickness))
     if d==2 and not thickness>0.: raise ValueError("thickness must be "
             "positive, got "+str(thickness))
-    if energies is None: energies = np.linspace(0.,4.,100)
-    energies = np.array(energies,dtype=np.float64)
-    delta = kwargs.get("delta",0.1) # the default of every integration
+    # the defaults of every integration
+    energies,delta = kubo.frequencies_and_broadening(h,energies,
+            kwargs.get("delta",None))
+    kwargs["delta"] = delta
     if not delta>0.: raise ValueError("delta must be positive, got "
             +str(delta))
     # i sigma/(epsilon_0 w) in SI: sigma = s e^2/hbar a^(2-d) and

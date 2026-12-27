@@ -168,6 +168,23 @@ def sixty_degree_layer_cell(g):
   return geometry.non_orthogonal_supercell(g,m=m)
 
 
+def require_one_lattice(gs):
+  """Raise unless the layers gs of a twisted multilayer have the same
+  lattice, in any choice of its unit cell and up to the rounding of vectors
+  read from a file. The commensurate cell is made of the lattice vectors of
+  the layers, so layers of two lattices have no common one"""
+  cells = [np.array([g.a1,g.a2])[:,:2] for g in gs]
+  for (i,a) in enumerate(cells):
+    m = a@np.linalg.inv(cells[0]) # in units of the vectors of the first layer
+    if np.max(np.abs(m-np.round(m)))>1e-3 or abs(abs(np.linalg.det(m))-1.)>1e-3:
+      raise ValueError("a twisted multilayer needs layers with the same "
+              "lattice before the twist, and the lattice vectors of the "
+              "layer "+str(i)+" are a1="+str(np.round(a[0],4).tolist())
+              +" and a2="+str(np.round(a[1],4).tolist())+", while the ones "
+              "of the layer 0 are a1="+str(np.round(cells[0][0],4).tolist())
+              +" and a2="+str(np.round(cells[0][1],4).tolist()))
+
+
 def twisted_supercell(g,m0=3,r=1):
   """Return the supercell for a twisted system"""
   g = g.copy() # the geometry of the caller keeps its sublattice
@@ -251,7 +268,8 @@ def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
   """Return the geometry of a twisted multilayer with a different
   geometry in every layer
   - gf is the list of the unit cells of the layers, one per entry of rot,
-    the honeycomb lattice in every layer by default
+    the honeycomb lattice in every layer by default. All of them have the
+    same lattice, in any choice of its unit cell
   - rot is 1 for a rotated layer and 0 for an unrotated one
   """
   if gf is None: # graphene in every layer
@@ -259,6 +277,7 @@ def generalized_twisted_multilayer(m0=3,rotate=True,shift=[0.,0.],
   if len(gf)!=len(rot):
       raise ValueError("gf has "+str(len(gf))+" geometries and rot "
               +str(len(rot))+" layers; give one geometry per layer")
+  require_one_lattice([sixty_degree_layer_cell(g) for g in gf])
   theta = np.arccos((3.*m0**2+3*m0*r+r**2/2.)/(3.*m0**2+3*m0*r+r**2))
   if rotate: # rotate one of the layers
     gs = [] # empty list with geometries
@@ -403,13 +422,16 @@ def mismatched_lattice(n1=5,n2=4,g=None):
 def twisted_multimultilayer(m0=3,
   r=1,rot=[1,0],
   g=None,dz=3.0):
-  """Return the geometry for twisted multimultilayer graphene"""
+  """Return the geometry for twisted multimultilayer graphene. g is the list
+  of the unit cells of the layers, or multilayers, one per entry of rot,
+  all with the same lattice, in any choice of its unit cell"""
   if g is None: # nothing provided, assume twisted bilayer
     g = [] # empty list
     for i in rot:
       gi = geometry.honeycomb_lattice() # default is honeycomb
       g.append(gi) # store geometry
   g = [sixty_degree_layer_cell(gi) for gi in g]
+  require_one_lattice(g)
   # define the rotation angle
   theta = np.arccos((3.*m0**2+3*m0*r+r**2/2.)/(3.*m0**2+3*m0*r+r**2))
   print("Theta",theta*180.0/np.pi)

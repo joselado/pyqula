@@ -66,6 +66,7 @@ def bulk2ribbon(hin,n=10):
   hr = uncut_supercell(hin,[1,n,1]) # Hamiltonian of the ribbon
   hr.geometry.dimensionality = 1 # one dimensional
   update_fractional(hr.geometry) # those of the ribbon
+  hr.geometry.update_reciprocal() # b1 along it
   hr.dimensionality = 1 # one dimensional
   set_supercell_nk(hr,hin,None) # a ribbon is not the state of the bulk loop
   out = [] # empty list
@@ -88,6 +89,7 @@ def bulk2film(hin,n=10):
   hr = uncut_supercell(hin,[1,1,n]) # Hamiltonian of the ribbon
   hr.geometry.dimensionality = 2 # two dimensional
   update_fractional(hr.geometry) # those of the film
+  hr.geometry.update_reciprocal() # b1 and b2 in its plane
   hr.dimensionality = 2 # two dimensional
   set_supercell_nk(hr,hin,None) # a film is not the state of the bulk loop
   out = [] # empty list

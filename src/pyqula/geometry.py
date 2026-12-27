@@ -11,7 +11,6 @@ from .supercell import non_orthogonal_supercell
 from . import supercell as supercelltk
 from . import checkclass
 import scipy.linalg as lg
-from numba import jit
 from .htk.g2h import get_hamiltonian
 from .helptk import get_docstring
 
@@ -82,10 +81,15 @@ class Geometry:
         from . import klist
         return klist.default(self,**kwargs)
     def set_finite(self,periodic=False):
-      """ Transfrom the geometry into a finite system"""
+      """Turn the geometry into an open cluster, the sites of its cell with
+      no lattice. A geometry holds positions and no bonds, so it cannot
+      close on itself: periodic=True is refused"""
       if periodic:
-        f = self.periodic_vector() # get the function
-        self.get_distance = f # store that function
+        raise NotImplementedError("set_finite gives an open cluster, since a "
+                "geometry has no bonds to close through its boundary. For the "
+                "periodic cluster build the Hamiltonian of the unit cell and "
+                "call h.set_finite_system(n=n,periodic=True), with n the "
+                "number of cells per direction")
       self.dimensionality = 0 # set as finite
       sculpt.drop_fractional(self) # they need lattice vectors
     def get_orthogonal(self):
@@ -177,8 +181,6 @@ class Geometry:
     def get_diameter(self):
       """Return the maximum distance between two atoms"""
       return get_diameter(self)  
-    def periodic_vector(self):
-      return periodic_vector(self)
     def get_sublattice(self,**kwargs):
       """Two-color the sites, storing +1 and -1 in self.sublattice. The
       bonds to the neighboring cells fix the relative sign of parts of
@@ -256,7 +258,7 @@ class Geometry:
         """
         Update reciprocal lattice vectors
         """
-        self.b1,self.b2,self.b3 = get_reciprocal(self.a1,self.a2,self.a3)
+        self.b1,self.b2,self.b3 = reciprocal_vectors(self)
     def get_k2K_generator(self):
         return get_k2K_generator(self)
     def k2K(self,k): return self.get_k2K_generator()(k)
@@ -364,15 +366,6 @@ def read(input_file="POSITIONS.OUT"):
 from .ribbon import bulk2ribbon
 
 
-def get_reciprocal2d(a1,a2):
-  """Get reciprocal vectors"""
-  b1 = np.array([a2[1],-a2[0],0.])
-  b2 = np.array([-a1[1],a1[0],0.])
-  b1 = b1 / np.sqrt(b1.dot(b1))
-  b2 = b2 / np.sqrt(b2.dot(b2))
-  return (b1,b2)
-
-
 def apilate(g,drs=[np.array([0.,0.,0.])]):
   """Stack copies of the geometry g, one for each displacement of drs"""
   go = g.copy()
@@ -443,6 +436,19 @@ def get_reciprocal(a1,a2,a3):
   return b1,b2,b3
 
 
+def reciprocal_vectors(g):
+  """The reciprocal lattice vectors of the geometry g, from its present
+  lattice vectors. The ones of the periodic directions lie in the space of
+  the periodic lattice vectors, b1 and b2 in the plane of a 2d lattice, also
+  when a3, which is no period there, is tilted as in a film of diamond"""
+  A = np.array([g.a1,g.a2,g.a3],dtype=float)
+  d = g.dimensionality
+  if d in (1,2): # keep of the other vectors the part normal to the lattice
+    along = A[d:]@np.linalg.pinv(A[:d])@A[:d]
+    if np.max(np.abs(along))>1e-10*np.max(np.abs(A)): A[d:] -= along
+  return get_reciprocal(*A)
+
+
 from .geometrytk.fractional import get_fractional_function
 from .geometrytk.fractional import get_fractional
 from .geometrytk.fractional import update_fractional
@@ -459,28 +465,6 @@ def get_diameter(g):
   dis = distance.cdist(r,r) # distances
   return np.max(dis)
   
-
-
-def periodic_vector(g):
-  """Returns a function that calculates the distance between
-  two sites, using periodic boundary conditions"""
-  if g.dimensionality != 2:
-    print("WARNING, not 2d")
-  a1 = g.a1 # first unit vector
-  a2 = g.a2 # second unit vector
-  shifts = [] # empty list
-  for i in [-1,0,1]: # loop over closest cells
-    for j in [-1,0,1]: # loop over closest cells
-      shifts.append(i*a1+j*a2) # list of possible vectors
-  def dis(r1,r2):
-    dr = r1-r2
-    rr = [dr + v for v in shifts] # loop over shifts
-    rr2 = [r.dot(r) for r in rr] # distance
-    mr = np.min(rr2)
-    return rr[rr2.index(mr)] # return minimum
-  return dis # return function
- 
-
 
 
 def periodic_zrotation(g,v=np.array([0.,0.])):
@@ -594,20 +578,27 @@ from .neighbor import neighbor_distances
 
 
 def array2function(g,v):
-    r = g.r # positions
+    """The function of the position that takes, at each point, the value of
+    v, one per site, at the closest site of the crystal of g. It has the
+    period of the lattice of g, and of several sites at the same distance
+    it takes the first one"""
+    from scipy.spatial import cKDTree
+    from .specialhopping import cells_within
+    r,v = np.array(g.r),np.array(v)
+    A = np.array([g.a1,g.a2,g.a3][:g.dimensionality]).reshape(-1,3)
+    B = np.linalg.pinv(A) if len(A)>0 else np.zeros((3,0))
+    r0 = np.mean(r,axis=0)
+    # the closest image of a site is, along the lattice, at most at this
+    # distance, and a point is folded up to the same distance from r0
+    reach = np.sum(np.linalg.norm(A,axis=1))/2.
+    cells = np.array(cells_within(g,2.*reach))[:,:len(A)]
+    tree = cKDTree(np.concatenate([r + n@A for n in cells]))
     def f(ri):
-        return array2function_jit(r,v,np.array(ri))
+        x = np.array(ri) - r0
+        x = r0 + x - np.round(x@B)@A # into the cell around r0
+        d = tree.query(x)[0] # to the closest site
+        return v[min(i%len(r) for i in tree.query_ball_point(x,d+1e-6))]
     return f # return function
-
-
-@jit(nopython=True,cache=True)
-def array2function_jit(r,v,ir):
-    n = len(r)
-    for i in range(n):
-        dr = r[i] - ir # vector difference
-        dr2 = dr[0]**2 + dr[1]**2 + dr[2]**2
-        if dr2<1e-3: return v[i]
-    return 0.0
 
 
 from .sculpt import image2island

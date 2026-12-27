@@ -18,7 +18,7 @@ def draw(ax, c):
     im = ax.pcolormesh(k/k.max(), e, d, cmap=c.cmap, shading="auto", vmax=np.percentile(d,99))
     style.colorbar(im, ax, r"unfolded weight $A(\mathbf{k},\omega)$")
     ax.set_xticks([0,1/3,1/2,2/3,1]) # the default path
-    ax.set_xticklabels([r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+    ax.set_xticklabels([r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
     ax.set_xlabel("momentum along the k-path")
     ax.set_ylabel(r"energy $\omega$ [$t$]")
 

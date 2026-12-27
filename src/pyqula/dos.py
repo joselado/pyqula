@@ -13,7 +13,8 @@ from . import algebra
 from . import parallel
 from numba import jit
 from .klist import kmesh
-from .kpointstk.kmesh import mesh_broadening
+from .kpointstk.broadening import mesh_and_delta,mesh_delta,delta_mesh
+from .kpointstk.kmesh import kpoint_pieces
 from .topologytk.green import scaled_energy
 from .kpmtk.bandwidth import default_scale
 
@@ -204,22 +205,32 @@ def calculate_dos_hkgen(hkgen,ks,ndos=100,delta=None,
 
 
 
-def dos_kmesh(h,nk=100,delta=None,random=False,ks=None,
+def dos_kmesh(h,nk=None,delta=None,random=False,ks=None,
         write=None,integration="grid",tolerance=1e-6,
         energies=np.linspace(-1,1,200),**kwargs):
     """Compute the DOS in a k-mesh by using the bandstructure function.
 
     integration: how the k-integral is done, one of
     get_integration_names(). "grid" sums Lorentzians of width delta over
-    the mesh, by default with delta = 5/nk times the largest hopping.
-    "triangle" interpolates the bands
-    linearly inside each segment, triangle or tetrahedron of the uniform
-    nk mesh and integrates the resolvent over each one exactly, so the
-    mesh only has to resolve the bands, not delta, and delta=0 (the
-    default for this integration) is the exact limit. The folded bands of
-    a supercell are followed through their crossings, but weight is lost at
-    an energy where two bands touch at points or lines, as at a Dirac
-    point. "qtci" is the
+    the mesh nk, one number or one per direction, and is smooth when the
+    mesh resolves delta. So with delta alone the mesh is the one that
+    resolves it, from the hoppings and the shape of the cell
+    (kpointstk.broadening), with nk alone delta is the width that nk
+    resolves, and with neither delta is 0.05 times the largest hopping. The
+    ripple left by the mesh is about 1% of the DOS in 1D and in 2D, up to 4%
+    in a chain with a longer hopping, and below 1% in 3D. In d dimensions
+    the number of k-points grows as 1/delta^d. The cubic lattice takes 3 s
+    at the default delta and 70 s at 0.016 times the hopping. For a delta
+    like this one use "triangle", which with nk=30 gives the same curve to
+    about 1% of its maximum in 3 s. A delta that asks for more than 1e8 k-points raises
+    ValueError, unless nk is given.
+    "triangle" interpolates the bands linearly inside each segment, triangle
+    or tetrahedron of the uniform nk mesh and integrates the resolvent over
+    each one exactly, so the mesh (nk=100 by default) only has to resolve
+    the bands, not delta, and delta=0 (the default for this integration) is
+    the exact limit. The folded bands of a supercell are followed through
+    their crossings, but weight is lost at an energy where two bands touch
+    at points or lines, as at a Dirac point. "qtci" is the
     triangle integration in 2D (tetrahedron in 3D) on a 2^R mesh whose
     band energies come from a quantics tensor cross interpolation, with the given tolerance. Both
     take an operator= with a matrix, whose expectation value weights each
@@ -235,22 +246,36 @@ def dos_kmesh(h,nk=100,delta=None,random=False,ks=None,
                     "integration='grid', got integration='"
                     +str(integration)+"'")
         if delta is None: delta = 0. # the exact limit
+        if nk is None: nk = 100
         es,ys = _integrations[integration](h,energies,nk=nk,delta=delta,
                 tolerance=tolerance,**kwargs)
         if write: write_dos(es,ys) # write in file
         return (es,ys)
-    if ks is None:  ks = kmesh(h.dimensionality,nk=nk)
-    if delta is None:
-        delta = scaled_energy(h,mesh_broadening(nk,h.dimensionality))
-    if random: ks = [np.random.random(3) for k in ks]
-    # compute band structure
-    out = h.get_bands(kpath=ks,write=False,**kwargs) 
-    if len(out)==2: w = None # use no weight
-    else: w = out[2] # use weight of the bands
-    ys = calculate_dos(out[1],energies,delta,w=w)/len(ks)
+    if ks is None:
+        nk,delta = mesh_and_delta(h,nk=nk,delta=delta,
+                instead=lambda: _triangle_hint(h,random=random,**kwargs))
+    elif delta is None: delta = scaled_energy(h,.05)
+    ys,nkp = 0.,0
+    for piece in kpoint_pieces(h,nk=nk,ks=ks,random=random):
+        out = h.get_bands(kpath=piece,write=False,**kwargs)
+        w = None if len(out)==2 else out[2] # the weight of the bands
+        ys = ys + calculate_dos(out[1],energies,delta,w=w)
+        nkp += len(piece)
+    ys = ys/nkp
     ys *= 1./np.pi # normalization of the Lorentzian
     if write: write_dos(energies,ys) # write in file
     return (energies,ys) # return result
+
+
+def _triangle_hint(h,random=False,operator=None,**kwargs):
+    """The advice to use integration="triangle" for a small delta, empty for
+    a call that this integration does not take"""
+    if h.non_hermitian or random or len(kwargs)>0: return ""
+    if operator is not None:
+        if h.get_operator(operator).get_matrix(required=False) is None:
+            return ""
+    return ("integration='triangle' with nk=30, whose mesh does not have to "
+            "resolve delta, ")
 
 
 def _dos_triangle(h,energies,nk=100,delta=0.,operator=None,tolerance=None):
@@ -607,19 +632,16 @@ def _surface_momenta(h,nk=None,delta=None):
 
   In 2D they are a uniform mesh. A DOS broadened by delta needs a distance
   between them below delta over the velocity, so without nk the number of
-  points follows the hoppings and delta, as in the LDOS (ldos._default_mesh),
-  and with nk alone delta is 5/nk times the largest hopping. In 3D such a mesh
+  points follows the hoppings and delta, as in dos_kmesh, and with nk alone
+  delta is the width that they resolve. In 3D such a mesh
   is a few thousand points, so they are nk random points, 30 by default, with
   delta equal to 0.01 times the largest hopping, as for the point of 1D"""
-  from .ldos import _default_mesh,_mesh_delta
   if h.dimensionality==1: ks = np.zeros((1,3)) # the surface is a point
   elif h.dimensionality==2:
       if nk is None:
-          mesh,width = _default_mesh(h)
-          if delta is None: delta = width
-          else: mesh = _default_mesh(h,coarse=delta/width)[0]
-          nk = mesh[0]
-      elif delta is None: delta = _mesh_delta(h,nk,None)
+          if delta is None: delta = scaled_energy(h,.05)
+          nk = delta_mesh(h,delta)[0]
+      elif delta is None: delta = mesh_delta(h,[nk,np.inf])
       ks = np.zeros((nk,3))
       ks[:,0] = np.arange(nk)/nk # periodic, k=1 is k=0
   else: ks = np.random.random((30 if nk is None else nk,3))
@@ -637,8 +659,8 @@ def bulkandsurface(h1,energies=np.linspace(-1.,1.,100),operator=None,
 
   In 2D the momenta are a uniform mesh that resolves delta, which is 0.05
   times the largest hopping by default. A smaller delta takes more momenta,
-  in proportion to 1/delta, and a given nk without delta takes 5/nk times the
-  largest hopping. In 1D the surface is the end of the chain, with a single
+  in proportion to 1/delta, and a given nk without delta takes the width that
+  the nk momenta resolve. In 1D the surface is the end of the chain, with a single
   momentum, and delta is 0.01 times the largest hopping by default.
   In 3D they are nk random momenta, 30 by default, with that delta, and the
   result is only a sketch: on the cubic lattice the error, compared with the

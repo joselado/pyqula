@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 from pyqula import geometry
+from pyqula import specialgeometry
 from pyqula.multihopping import MultiHopping
 from pyqula.conductivitytk import nonlineardrude
 from pyqula.conductivitytk import kubo
@@ -150,3 +151,44 @@ def test_turned_crystal_gives_the_same_response():
     assert max(abs(st[c.replace("y","z")]-v) for (c,v) in s.items())<1e-8
     with pytest.raises(ValueError, match="xy plane"):
         ht.get_berry_curvature_dipole(**kw)
+
+
+def test_dirac_point_with_a_thermal_weight_has_no_fifth_order():
+    """Around a Dirac point the l-th order integrand goes as
+    f'(E_D) q^(1-l), so in 2D the fifth order has no limit in nk once the
+    temperature reaches the point, and it is refused. The third order, at
+    the marginal logarithm, stays, and so does the fifth at a temperature
+    that leaves no weight at the point, where two meshes agree"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_exchange([0.,0.,0.3])
+    h.shift_fermi(-1.0) # the Dirac points of the two spins at -0.7 and -1.3
+    def sigma(l,**kw):
+        return h.get_nonlinear_drude_conductivity(field="y"*l,current="y",
+                channel="spin",**kw)
+    with pytest.raises(ValueError,match="touch"): sigma(5,nk=48,T=0.05)
+    s3 = [sigma(3,nk=nk,T=0.05) for nk in (48,60)]
+    assert abs(s3[0]-s3[1])<5e-3*abs(s3[1])
+    s5 = [sigma(5,nk=nk,T=0.03) for nk in (60,72)]
+    assert abs(s5[0]-s5[1])<1e-2*abs(s5[1])
+
+
+def test_mesh_decides_on_a_touching():
+    """The k-points next to a band touching carry 10% of the third order of
+    the AB bilayer at mu=-0.5, where the bands touch quadratically, and the
+    sum has still converged, so it is returned. The nodal line of the
+    diamond lattice in a field gives a third order that grows with the mesh,
+    0.29, 1.7 and 3.8 at nk=12, 18 and 24, and it is refused"""
+    def sigma3(h,mu,nk):
+        h.add_exchange([0.,0.,0.3])
+        return h.get_nonlinear_drude_conductivity(field="yyy",current="y",
+                channel="spin",T=0.05,fermi=mu,nk=nk)
+    def hopping(r1,r2): # 1 inside a layer, 0.3 between the two
+        d = np.array(r1)-np.array(r2)
+        r = np.sqrt(d[0]**2+d[1]**2)
+        if abs(d[2])<0.1: return 1.0*(abs(r-1.)<0.05)
+        return 0.3*(r<0.05)
+    g = specialgeometry.multilayer_graphene(l=[0,1])
+    s = [sigma3(g.get_hamiltonian(tij=hopping),-0.5,nk) for nk in (100,120)]
+    assert abs(s[0]-s[1])<5e-3*abs(s[1])
+    with pytest.raises(ValueError,match="touch"):
+        sigma3(geometry.diamond_lattice().get_hamiltonian(),-0.3,12)

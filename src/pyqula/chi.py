@@ -8,6 +8,8 @@ import numba
 from . import algebra
 from .check import require_hermitian,require_index
 from .chitk.chiAB import DEGENERATE_TOL,inverse_temperature
+from .chitk.chiAB import frequencies_and_broadening
+from .topologytk.green import scaled_energy
 from .operators import Operator
 
 
@@ -23,12 +25,14 @@ def _refuse_nambu(h):
                 "density response between the sites of a superconductor")
 
 
-def chargechi(h,i=0,j=0,es=np.linspace(-3.0,3.0,100),delta=0.01,temp=1e-7):
+def chargechi(h,i=0,j=0,es=None,delta=None,temp=None):
     """Compute the charge response function between the orbitals i and j,
     with Fermi-Dirac occupations at the temperature temp (step
     occupations for temp=0). At zero frequency it is the static response
     at fixed chemical potential, which has the term f'(e) of a state with
-    itself and with the ones degenerate with it"""
+    itself and with the ones degenerate with it. By default there are 100
+    energies es from -3 to 3, the broadening delta is 0.01 and temp is 1e-7,
+    in units of the largest hopping"""
     if h.dimensionality!=0:
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
@@ -40,6 +44,8 @@ def chargechi(h,i=0,j=0,es=np.linspace(-3.0,3.0,100),delta=0.01,temp=1e-7):
     ws = np.transpose(ws)
     for name,ii in [("i",i),("j",j)]:
         require_index(ii,len(esh),"orbitals",name=name)
+    es,delta = frequencies_and_broadening(h,es,delta,width=0.01)
+    if temp is None: temp = scaled_energy(h,1e-7)
     out = 0*es + 0j # initialize
     return es,elementchi(ws,esh,ws,esh,es,i,j,temp,delta,out)
 
@@ -120,14 +126,16 @@ def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta,static=True):
 
 
 
-def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7,
+def chargechi_row(h,i=0,es=None,delta=None,temp=None,
         static=True):
     """Compute the charge response function between the orbital i and
     every orbital, one row per orbital, with Fermi-Dirac occupations at
     the temperature temp (step occupations for temp=0). At zero frequency
     it is the static response at fixed chemical potential, which has the
     term f'(e) of a state with itself and with the ones degenerate with it;
-    static=False leaves this term out"""
+    static=False leaves this term out. By default there are 100 energies es
+    from -3 to 3, the broadening delta is 1e-6 and temp is 1e-7, in units of
+    the largest hopping"""
     if h.dimensionality!=0:
         raise ValueError("the charge response function is only implemented "
                 "for 0d Hamiltonians")
@@ -138,6 +146,8 @@ def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7,
     esh,ws = algebra.eigh(m)
     ws = np.transpose(ws)
     require_index(i,len(esh),"orbitals")
+    es,delta = frequencies_and_broadening(h,es,delta,width=1e-6)
+    if temp is None: temp = scaled_energy(h,1e-7)
     out = elementchi_row(ws,esh,ws,esh,es,i,temp,delta,static)
     return out
 
@@ -147,13 +157,15 @@ def chargechi_row(h,i=0,es=np.linspace(-3.0,3.0,100),delta=1e-6,temp=1e-7,
 
 
 def chargechi_reciprocal(h,i=None,
-        es=np.linspace(-4.,4.,200),delta=1e-3,write=None,**kwargs):
+        es=None,delta=None,write=None,**kwargs):
     """Return the charge susceptibility in reciprocal space: the response
     of the density of every site to the density of the site i (the
     central one when None), all the orbitals of a site summed (both spins
     of a spinful Hamiltonian), Fourier transformed along x. It is the
     dynamical response at every energy: at E=0 it has no term f'(e) of a
-    state with itself, which chargechi has"""
+    state with itself, which chargechi has. By default there are 200 energies
+    es from -4 to 4 and the broadening delta is 1e-3, in units of the largest
+    hopping"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=0:
         raise ValueError("the reciprocal-space charge susceptibility is only "
@@ -170,6 +182,8 @@ def chargechi_reciprocal(h,i=None,
     # put in the order of their x coordinate first (a chain whose sites
     # are already in that order is unchanged); it assumes evenly spaced
     # sites, as in a chain
+    es,delta = frequencies_and_broadening(h,es,delta,span=4.,ne=200,
+            width=1e-3)
     nsite = len(h.geometry.r)
     norb = h.intra.shape[0]//nsite # orbitals per site
     cs = 0.
@@ -196,9 +210,11 @@ def chargechi_reciprocal(h,i=None,
 
 
 
-def chiAB_trace(h,**kwargs):
-    """Compute the trace of chiAB, only for non-interacting"""
-    return chiAB(h,mode="trace",**kwargs)
+def chiAB_trace(h,mode="trace",**kwargs):
+    """The response chiAB of h without interactions, by default its average
+    over the sites, mode="trace". mode="matrix" gives the response between
+    every two sites and mode="diagonal" the one of each site to itself"""
+    return chiAB(h,mode=mode,**kwargs)
 
 
 

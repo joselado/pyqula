@@ -5,13 +5,16 @@ a jump, so no Fermi level holds it. The density matrices of "ed" and of
 the triangle then fill the shell of levels at zero energy in part, at a
 chemical potential shifted inside the shell, so that the charge is
 exactly the requested one. A state whose shell is not filled, a gapped
-one or one whose charge is held already, does not change."""
+one or one whose charge is held already, does not change. At T>0 the Fermi
+level of a state without pairing holds the charge already, so the shell is
+what holds it at T=0."""
 import numpy as np
 import pytest
 
 from pyqula import geometry, algebra
 from pyqula.htk import eigenvectors
 from pyqula.scftk import superscf
+from pyqula.spectrum import bdg_start
 from pyqula.scftk.densitydensity import Vinteraction, get_dm
 from pyqula.superconductivity import get_eh_sector
 
@@ -55,20 +58,28 @@ def _onsite(h):
     return {(0, 0, 0): np.zeros((2, 2))}
 
 
-def _unfilled(scf):
-    """The converged Hamiltonian at the Fermi level before the fill, which
-    moved it by scf.shell.mu so that it holds the charge by itself"""
+def _missing(scf, T):
+    """The converged Hamiltonian with its Fermi level moved by T/5, so that
+    it misses its charge and the shell has to be filled"""
     h = scf.hamiltonian.copy()
-    if scf.shell.fired: h.shift_fermi(scf.shell.mu)
+    h.shift_fermi(0.2*T)
+    return h
+
+
+def _at_the_star(scf):
+    """The converged Hamiltonian at the Fermi level of T=0, on the star that
+    holds the fraction of the charge"""
+    h = scf.hamiltonian.copy()
+    h.shift_fermi(-bdg_start(h, FILLING, nk=NK, T=0.))
     return h
 
 
 @pytest.mark.parametrize("T", [1e-7])
 def test_the_gapless_state_holds_the_charge_with_ed_and_the_triangle(zeeman,
         T):
-    """Without the shell the loop ended with the charge error of one
-    k-shell, 1.6e-3 per cell, and "ed" and the triangle differed by 8e-7
-    in the energy and 6.5e-4 in the Fermi level at T=1e-7"""
+    """The charge falls inside a star of levels, 1.6e-3 electrons per cell
+    away from the nearest whole star, and both integrations hold it, with
+    the same energy and the same Fermi level"""
     n0 = 2*FILLING # electrons per cell
     ed, tri = zeeman[("ed", T)], zeeman[("triangle", T)]
     for scf in (ed, tri):
@@ -76,8 +87,7 @@ def test_the_gapless_state_holds_the_charge_with_ed_and_the_triangle(zeeman,
         assert abs(scf.charge_error) < 1e-10
         assert abs(superscf.get_charge_bdg(scf.dm)-n0) < 1e-10
         assert superscf.pairing_amplitude(scf.hamiltonian) < 1e-8 # normal
-        assert scf.shell.fired
-        # the Fermi level moved by the fill holds the charge by itself
+        # the Hamiltonian the loop returns holds the charge by itself
         dm = get_dm(scf.hamiltonian, _onsite(scf.hamiltonian), nk=NK, T=T,
                 integration="ed")
         assert abs(superscf.get_charge_bdg(dm)-n0) < 1e-8
@@ -109,22 +119,21 @@ def test_the_energy_of_the_fill_is_the_change_of_its_density_matrix(zeeman,
         change = sum(np.sum(hd[d]*(dm[d]-dm0[d])) for d in hd).real/2.
         assert abs(change-shell.correction) < 1e-12
         assert abs(shell.correction) > 0. # it does something
-    check(_unfilled(zeeman[(integration, T)]), True)
+    check(_missing(zeeman[(integration, T)], T), True)
     # the Hamiltonian the loop returns holds the charge by itself to 1e-8,
     # and is filled or not depending on the last digits
     check(zeeman[(integration, T)].hamiltonian, None)
 
 
-@pytest.mark.parametrize("T", [1e-3])
+@pytest.mark.parametrize("T", [1e-7])
 @pytest.mark.parametrize("integration", ["ed"])
 def test_the_energy_is_continuous_across_a_whole_charge(integration, T):
     """At filling 154/512 the requested charge is a whole number of states
-    of the mesh, and the normal Fermi search holds it without the fill;
-    1e-7 electrons per cell below, the fill holds it. The energy has to
-    move by mu dN between the two. With the step band energy for the held
-    state and the band energy of the filled one it jumped by 3.3e-7 at
-    T=1e-3, and the triangle kept its own charge miss at the whole charge
-    and jumped by 2.1e-7"""
+    of the mesh, and 1e-7 electrons per cell below a star is filled in
+    part. The energy has to move by mu dN between the two. This is a
+    relation of T=0: at T>0 the band energy is the one of a step at the
+    Fermi level, which moves with it by the charge between the step and
+    the Fermi-Dirac weight"""
     out = []
     for filling in (154./512., 154./512.-5e-8):
         np.random.seed(1)
@@ -173,7 +182,7 @@ def test_the_filled_density_matrix_is_hermitian_and_basis_free(zeeman,
     uniform filling of the multiplet with f would not be particle-hole
     symmetric, since the multiplet holds the electron level and its hole
     partner"""
-    h = _unfilled(zeeman[(integration, 1e-7)])
+    h = _at_the_star(zeeman[(integration, 1e-7)])
     def filled():
         shell = _shell(h)
         dm = get_dm(h, _onsite(h), nk=NK, T=T, integration=integration,

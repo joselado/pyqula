@@ -8,15 +8,26 @@ visit. The integer then means nothing, and it changes with the mesh. Here the
 touching is searched over the continuous k, and require_direct_gap raises
 when it is found.
 
-The search (smallest_direct_gap) has four steps:
+The search (gap_search) has five steps:
 
-1. The gaps on a mesh of k-points, 25 per direction by default.
+1. The gaps on a mesh of k-points, 26 per direction by default.
 2. The starts: every point of the mesh with a gap below its two neighbors
    along at least one direction (_mesh_starts).
 3. From each start, steps to the zero of the two by two Hamiltonian of the
    two bands (_newton). They find a touching point.
 4. From the lowest gap met by each start, a descent to a minimum of the gap
    (_descend), for the bands that do not touch.
+5. The same descent for the gaps between the bands further away from the
+   Fermi energy, and steps 3 and 4 again from their minima. Behind levels
+   close to the Fermi energy, as a flat pair of them, a narrow cone changes
+   the direct gap only next to its center, and the wider gaps from further
+   away.
+
+The minima that the starts reach, and the momenta with components 0 and 1/2,
+where symmetry often puts a small gap, are the Regions. They also tell where the occupied
+states rotate fast over a short distance, and the plaquettes of a Berry flux
+are divided there (topologytk.berry.refined_fluxes). For states without a
+known gap rotation_maxima searches the rotation itself.
 
 All the starts move together, so the energies are computed in batches. Most
 starts of an insulator stop at once, because of the bound on the slope of a
@@ -27,10 +38,18 @@ This is a search from a finite mesh and not a proof that there is a gap.
 kpointstk.bandsearch.search_below is a proof, and it needs far more
 diagonalizations for a small pairing.
 """
+from collections import namedtuple
 import numpy as np
 from ..htk.eigenvectors import hk_matrix_batch,peigvalsh_bloch
 from ..kpointstk.bandsearch import level_slope
 from ..kpointstk.kmesh import kmesh,nk_per_direction
+
+
+# Points per direction where the search of the regions of fast rotation starts.
+# The number has to be even, so that (1/2,1/2) is a point of the mesh as Gamma:
+# a small gap at one of them, inside a small Fermi line with a lower gap, is
+# only seen from very close
+SEARCH_MESH = 14
 
 
 class Occupations():
@@ -69,7 +88,7 @@ def _axes_and_momenta(h,axes,k0):
     return axes,momenta
 
 
-def mesh_energies(h,nk=25,shift=0.,axes=None,k0=(0.,0.,0.),hkgen=None):
+def mesh_energies(h,nk=26,shift=0.,axes=None,k0=(0.,0.,0.),hkgen=None):
     """The energies on the mesh where smallest_direct_gap starts, with the
     same arguments"""
     (axes,momenta) = _axes_and_momenta(h,axes,k0)
@@ -77,11 +96,46 @@ def mesh_energies(h,nk=25,shift=0.,axes=None,k0=(0.,0.,0.),hkgen=None):
     return peigvalsh_bloch(hkgen or h.get_hk_gen(),momenta(qs))
 
 
-def smallest_direct_gap(h,nocc,below=0.,nk=25,energies=None,shift=0.,
-        axes=None,k0=(0.,0.,0.),hkgen=None):
+GapMinima = namedtuple("GapMinima",["gaps","ks","radii"])
+GapMinima.__doc__ = """Minima of a gap, from the smallest one: the gaps,
+their reduced momenta, and the radii of the regions around them where the
+states rotate. No level moves by more than half the gap when every component
+of the momentum changes by less than the radius, so outside of the regions of
+the small gaps the occupied states change slowly"""
+
+
+Regions = namedtuple("Regions",["ks","radii"])
+Regions.__doc__ = """Regions of the zone where a set of states rotates fast:
+the reduced momenta at their centers, and the radii, the distance where the
+states rotate by about one radian. The ones of several searches add up with
+join_regions"""
+
+
+def join_regions(found):
+    """All the regions of a list of GapMinima or Regions, as Regions"""
+    return Regions(np.concatenate([x.ks for x in found]),
+            np.concatenate([x.radii for x in found]))
+
+
+def smallest_direct_gap(h,nocc,hkgen=None,**kwargs):
     """Smallest direct gap between the lowest nocc bands and the one above,
     over the Brillouin zone, and the momentum and the middle of the gap
-    there, as (gap,k,energy).
+    there, as (gap,k,energy). The arguments are the ones of gap_search"""
+    if hkgen is None: hkgen = h.get_hk_gen()
+    minima = gap_search(h,nocc,hkgen=hkgen,**kwargs)[0]
+    k = minima.ks[0]
+    e = np.sort(peigvalsh_bloch(hkgen,k[None])[0])
+    return minima.gaps[0],k,(e[nocc]+e[nocc-1])/2.
+
+
+def gap_search(h,nocc,below=0.,nk=26,energies=None,shift=0.,
+        axes=None,k0=(0.,0.,0.),hkgen=None):
+    """Minima of the direct gap between the lowest nocc bands and the one
+    above over the Brillouin zone, as GapMinima, and the Regions of the zone
+    where the lowest nocc bands rotate fast. These are the ones around the
+    minima of the direct gap and of the gaps between the bands nocc-j and
+    nocc+1+j, counted from one, for j=1,2..., and around the momenta with
+    components 0 and 1/2.
 
     The search only has to tell if the gap is below the energy below: it
     ends at the first momentum where it is, and a gap above it is returned
@@ -104,30 +158,121 @@ def smallest_direct_gap(h,nocc,below=0.,nk=25,energies=None,shift=0.,
     (axes,momenta) = _axes_and_momenta(h,axes,k0)
     if len(axes)==0: # a finite system has a single momentum
         e = np.sort(energies[0])
-        return e[nocc]-e[nocc-1],np.array(k0),(e[nocc]+e[nocc-1])/2.
-    def gap(qs):
-        es = np.sort(peigvalsh_bloch(hkgen,momenta(qs)),axis=1)
-        return es[:,nocc]-es[:,nocc-1]
+        minima = GapMinima(e[nocc:nocc+1]-e[nocc-1],np.array([k0]),
+                np.array([np.inf]))
+        return minima,join_regions([minima])
     d = len(axes)
     nks = nk_per_direction(nk,d)
-    qs = np.array(kmesh(d,nk=nk),dtype=float)[:,:d] + shift
+    mesh = np.array(kmesh(d,nk=nk),dtype=float)[:,:d] + shift
     es = np.sort(energies,axis=1)
-    gs = es[:,nocc]-es[:,nocc-1]
+    # half a mesh spacing, and the largest change of a gap per unit of momentum
+    (size,slope) = (0.5/min(nks),max(2.*level_slope(h,axes),1e-300))
+    def nested(es,j): return es[:,nocc+j]-es[:,nocc-1-j] # the direct gap at j=0
+    def gap(qs,j=0):
+        return nested(np.sort(peigvalsh_bloch(hkgen,momenta(qs)),axis=1),j)
+    def direct_minima(qs,gs): # from the points qs, with the direct gaps gs
+        # the ones that can close, from the lowest gap, some at a time since
+        # the first touching point ends the search
+        on = np.argsort(gs)[:np.sum(gs<=below+slope*size)]
+        for i in range(0,len(on),200):
+            if np.min(gs)<=below: break
+            j = on[i:i+200]
+            (qs[j],gs[j]) = _newton(lambda q: hk_matrix_batch(hkgen,momenta(q)),
+                qs[j],gs[j],nocc,2.*size,below,slope,hopping_scale(h))
+        return _distinct(*_descend(gap,*_distinct(qs,gs,slope),size,below,
+                slope),slope)
+    gs = nested(es,0)
     starts = _mesh_starts(gs,nks)
-    (qs,gs) = (qs[starts],gs[starts])
-    (size,slope) = (0.5/min(nks),2.*level_slope(h,axes)) # half a mesh spacing
-    # the ones that can close, from the lowest gap, some at a time since the
-    # first touching point ends the search
-    on = np.argsort(gs)[:np.sum(gs<=below+slope*size)]
-    for i in range(0,len(on),200):
+    (qs,gs) = direct_minima(mesh[starts],gs[starts])
+    others = [] # minima of the wider gaps
+    for j in range(1,min(nocc,es.shape[1]-nocc)):
         if np.min(gs)<=below: break
-        j = on[i:i+200]
-        (qs[j],gs[j]) = _newton(lambda q: hk_matrix_batch(hkgen,momenta(q)),
-            qs[j],gs[j],nocc,2.*size,below,slope,hopping_scale(h))
-    (q,g) = _descend(gap,qs,gs,size,below,slope)
-    k = momenta([q])
-    e = np.sort(peigvalsh_bloch(hkgen,k)[0])
-    return g,k[0],(e[nocc]+e[nocc-1])/2.
+        wide = nested(es,j)
+        starts = _mesh_starts(wide,nks)
+        # the mesh resolves the rotation around a larger minimum
+        starts = starts[wide[starts]<slope*size]
+        if len(starts)==0: break # the next gaps are larger
+        # with degenerate bands this gap is the one before
+        starts = starts[(wide-nested(es,j-1))[starts]>1e-6*slope]
+        if len(starts)==0: continue
+        (ps,ws) = _distinct(mesh[starts],wide[starts],slope)
+        (ps,ws) = _distinct(*_descend(lambda q: gap(q,j),ps,ws,size,0.,
+                slope),slope)
+        others.append((ps,ws))
+        (ps,ws) = direct_minima(np.array(ps),gap(ps))
+        (qs,gs) = _distinct(np.concatenate([qs,ps]),np.concatenate([gs,ws]),
+                slope)
+    # Gamma and the other momenta with components 0 and 1/2, with their own gap.
+    # When a Fermi line passes next to one of them, the descent from there falls
+    # to the line, and the small gap at the momentum itself is not in the list
+    ps = np.array(np.meshgrid(*[[0.,0.5]]*d)).reshape(d,-1).T
+    ws = gap(ps)
+    others.append((ps,ws))
+    if np.min(ws)<=below: # the bands touch there, the lowest gap goes first
+        (qs,gs) = (ps[np.argsort(ws)],np.sort(ws))
+    (minima,*others) = [GapMinima(ws,momenta(ps),ws/slope)
+            for (ps,ws) in [(qs,gs)]+others]
+    return minima,join_regions([minima]+others)
+
+
+def rotation_maxima(states,nk=SEARCH_MESH,eps=1e-6):
+    """The maxima of the rotation of the states with the momentum over a
+    two-dimensional zone, as Regions, for a set of states whose gap is not
+    known, as a sector of the occupied ones.
+
+    states: the function that gives the states at each of a list of reduced
+        momenta, one conjugated state per row, always the same number
+    nk: points of the mesh per direction where the search starts
+
+    The part of the states at k+eps that is orthogonal to the ones at k,
+    divided by eps, is the square root of the quantum metric, the rotation per
+    unit of momentum. At a distance q from a small Dirac gap Delta with the
+    velocity v its inverse is sqrt((Delta/v)^2+4q^2), up to a constant, so it
+    falls slowly and a coarse mesh sees a very narrow maximum. The inverse is
+    followed to its minima as the direct gap (directgap). The mesh is shifted
+    because the rotation can vanish at a symmetric momentum in the middle of a
+    ring of maxima. Across a Fermi line with a small pairing the rotation
+    falls faster, and only the minima of a gap find it"""
+    def rotation(q): # inverse of the rotation at each momentum
+        ks = np.zeros((len(q),3,3)) # the momentum and its two neighbors
+        ks[:,:,:2] = q[:,None]
+        ks[:,[1,2],[0,1]] += eps
+        ws = states(ks.reshape(-1,3))
+        out = np.zeros(len(q))
+        for i in range(len(q)):
+            (w,*others) = [np.array(x) for x in ws[3*i:3*i+3]]
+            for x in others:
+                rest = x - x@np.conjugate(w).T@w # orthogonal to the first
+                out[i] += np.sum(np.abs(rest)**2)
+        return eps/np.sqrt(out+1e-24)
+    qs = np.array(kmesh(2,nk=nk),dtype=float)[:,:2] + 0.3/nk
+    values = rotation(qs)
+    starts = _mesh_starts(values,(nk,nk))
+    slope = 3. # of the inverse, 2 along each of the two directions
+    (qs,values) = _descend(rotation,*_distinct(qs[starts],values[starts],
+            slope),1./nk,1e-9,slope)
+    (qs,values) = _distinct(qs,values,slope)
+    ks = np.zeros((len(qs),3))
+    ks[:,:2] = qs
+    return Regions(ks,values)
+
+
+def _distinct(qs,gs,slope):
+    """The points qs, with the gaps gs, from the lowest gap, without the ones
+    so close to a lower one that the gap cannot close between them"""
+    order = np.argsort(gs)
+    (qs,gs) = (qs[order],gs[order])
+    keep = []
+    for i in range(len(gs)):
+        far = slope*np.max(np.abs(_periodic(qs[keep]-qs[i])),axis=1)
+        if np.all(far>gs[keep]): keep.append(i)
+    return qs[keep],gs[keep]
+
+
+def _periodic(dk):
+    """The difference dk of two reduced momenta, up to a reciprocal lattice
+    vector, with every component in [-1/2,1/2)"""
+    return (dk+0.5)%1.-0.5
 
 
 def _mesh_starts(gs,nks):
@@ -140,7 +285,8 @@ def _mesh_starts(gs,nks):
     of equal gaps only the last one counts"""
     grid = np.reshape(gs,nks)
     eps = 1e-9*np.max(np.abs(gs))
-    out = grid==np.min(grid)
+    out = np.zeros(grid.shape,dtype=bool)
+    out.flat[np.argmin(grid)] = True # one point also when the gap is flat
     for a in range(len(nks)):
         out |= ((grid<=np.roll(grid,1,axis=a)+eps) &
                 (grid<np.roll(grid,-1,axis=a)-eps))
@@ -180,8 +326,10 @@ def _newton(hk,qs,gs,nocc,size,below,slope,scale,maxite=20):
         length = np.linalg.norm(steps,axis=1)
         steps *= np.minimum(1.,size/np.maximum(length,1e-300))[:,None]
         p[on] += steps
-        # the ones that still move and can close in one step
-        on = on[(length>1e-11) & (g<=below+slope*size)]
+        # the ones that can close in one step, and whose step is long enough
+        # to close the gap: next to a minimum that stays open it is not
+        on = on[(length>1e-11) & (g<=below+slope*size)
+                & (g<=below+2.*slope*length)]
         if len(on)==0: break
     return qs,gs
 
@@ -212,8 +360,9 @@ def _newton_steps(es,vs,dms,nocc,tol):
 
 
 def _descend(gap,qs,gs,size,below,slope,maxite=200):
-    """Lowest gap reached from the points qs, with the gaps gs, and where, as
-    (q,gap). All the points move together, so the energies come in batches.
+    """Lowest gap reached from each of the points qs, with the gaps gs, and
+    where, as (qs,gaps). All the points move together, so the energies come
+    in batches.
 
     The square of the gap is a parabola around a touching point and around the
     minimum of a small gap. So at every step a parabola goes through its values
@@ -245,8 +394,7 @@ def _descend(gap,qs,gs,size,below,slope,maxite=200):
         qs[on[lower]] = trial[rows,best][lower]
         gs[on[lower]] = f[rows,best][lower]
         sizes[on] *= np.where(far,2.,0.25)
-    i = np.argmin(gs)
-    return qs[i],gs[i]
+    return qs,gs
 
 
 def _parabola_bottom(f0,f,pairs,reach=2.):
@@ -262,12 +410,31 @@ def _parabola_bottom(f0,f,pairs,reach=2.):
     for (n,(i,j)) in enumerate(pairs):
         A[:,i,j] = A[:,j,i] = f[:,2*d+n]-f0-up[:,i]-up[:,j]
     (w,u) = np.linalg.eigh(A)
-    w = np.maximum(np.abs(w),1e-12*np.max(np.abs(w),axis=1,initial=1e-300)[:,None])
+    # the floor is far from the smallest float, whose inverse overflows, and
+    # the step is zero when the gap is flat
+    w = np.maximum(np.abs(w),1e-12*np.max(np.abs(w),axis=1,initial=1e-88)[:,None])
     step = -np.einsum("nij,nj,nkj,nk->ni",u,1./w,u,b)
     length = np.linalg.norm(step,axis=1)
     cut = length>reach
     step[cut] *= (reach/length[cut])[:,None]
     return step,cut
+
+
+def gap_regions(h,nk=SEARCH_MESH):
+    """The number of occupied bands of h, the ones below zero energy, and the
+    Regions of the zone where they rotate fast, from a search that starts on a
+    mesh of nk points per direction. It does not raise: both are None in a
+    metal, and the regions are None when the bands touch the ones above them
+    and when no band or every band is occupied"""
+    energies = mesh_energies(h,nk=nk)
+    occupations = Occupations(h)
+    occupations.add(energies)
+    nocc = occupations.low
+    if not occupations.constant: return None,None
+    if nocc<=0 or nocc>=energies.shape[1]: return nocc,None
+    tol = touching_tolerance(h)
+    (minima,regions) = gap_search(h,nocc,below=tol,nk=nk,energies=energies)
+    return nocc,(regions if minima.gaps[0]>tol else None)
 
 
 def touching_tolerance(h,energies=0.):
@@ -277,22 +444,30 @@ def touching_tolerance(h,energies=0.):
     return 1e-7*hopping_scale(h) + 1e-14*np.max(np.abs(energies))
 
 
-def require_direct_gap(h,what,nocc=None,metal=False,occupations=None,
-        energies=None,nk=25,shift=0.,**kwargs):
+def require_direct_gap(h,what,**kwargs):
     """Raise if the occupied bands touch the ones above them somewhere in the
-    Brillouin zone, and otherwise return their number. what names the
-    invariant that needs the gap, and the other arguments go to
-    smallest_direct_gap.
+    Brillouin zone, and otherwise return their number, with the arguments
+    of require_gap_regions"""
+    return require_gap_regions(h,what,**kwargs)[0]
+
+
+def require_gap_regions(h,what,nocc=None,metal=False,occupations=None,
+        energies=None,nk=26,shift=0.,**kwargs):
+    """Raise if the occupied bands touch the ones above them somewhere in the
+    Brillouin zone, and otherwise return their number and the Regions of the
+    zone where they rotate fast, None when no band or every band is occupied.
+    what names the invariant that needs the gap, and the other arguments go to
+    gap_search.
 
     The occupied bands are the lowest nocc, or by default the ones below zero
     energy. Then a flat band at zero energy raises, since it is neither
     occupied nor empty, and so does a metal, where the number of bands
-    below zero changes over the zone. With metal=True a metal returns None
-    instead, for a number that is not quantized there and does not claim to
-    be an invariant. occupations are the Occupations of the points of the
-    calculation, if they are known, by default the ones of the mesh"""
+    below zero changes over the zone. With metal=True a metal returns
+    (None,None) instead, for a number that is not quantized there and does
+    not claim to be an invariant. occupations are the Occupations of the points
+    of the calculation, if they are known, by default the ones of the mesh"""
     if np.min(nk)<10: # too coarse for the search
-        (nk,shift,energies) = (25,0.,None)
+        (nk,shift,energies) = (26,0.,None)
     def on_mesh(): return mesh_energies(h,nk=nk,shift=shift,**kwargs)
     if nocc is None:
         if occupations is None:
@@ -305,7 +480,7 @@ def require_direct_gap(h,what,nocc=None,metal=False,occupations=None,
               +"it is neither occupied nor empty. Shift the Fermi energy with "
               +"h.shift_fermi, or add a term that moves the flat band")
         if not occupations.constant:
-            if metal: return None
+            if metal: return None,None
             raise ValueError(what+" needs a gap between the occupied and the "
               +"empty states, and here the number of states below zero energy "
               +"changes over the Brillouin zone, so this is a metal. Shift "
@@ -313,16 +488,21 @@ def require_direct_gap(h,what,nocc=None,metal=False,occupations=None,
               +"h.set_filling")
         nocc = occupations.low
     if energies is None: energies = on_mesh()
-    if nocc<=0 or nocc>=np.shape(energies)[1]: return nocc # all or nothing
+    if nocc<=0 or nocc>=np.shape(energies)[1]:
+        return nocc,None # all or nothing
     tol = touching_tolerance(h,h.intra.diagonal())
-    (gap,k,e) = smallest_direct_gap(h,nocc,below=tol,nk=nk,energies=energies,
+    (minima,regions) = gap_search(h,nocc,below=tol,nk=nk,energies=energies,
             shift=shift,**kwargs)
+    gap = minima.gaps[0]
     if gap<=tol:
-        k = np.round(k[:h.dimensionality],4)+0.
+        hkgen = kwargs.get("hkgen") or h.get_hk_gen()
+        e = np.sort(peigvalsh_bloch(hkgen,minima.ks[:1])[0])
+        e = (e[nocc]+e[nocc-1])/2. # the middle of the gap
+        k = np.round(minima.ks[0,:h.dimensionality],4)+0.
         raise ValueError(what+" needs a gap between the occupied bands and "
           +"the ones above them, and here they touch at k="+str(k.tolist())
           +", at the energy "+str(float(np.round(e,8)))+" (the direct gap "
           +"there is "+str(gap)+"). The value would change with the k-mesh. "
           +"This is a semimetal, a nodal superconductor or a topological "
           +"transition; add a term that opens the gap")
-    return nocc
+    return nocc,regions

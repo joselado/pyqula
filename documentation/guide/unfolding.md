@@ -213,7 +213,7 @@ The k-points are in the reduced coordinates of the supercell, which is what
 `g.get_kpath()`, so the high-symmetry points can be named,
 `gs.get_unfolded_kpath(["G","K","M","G"],nk=400)`, and they are the points
 of the primitive cell. In the plot of `k,e` colored by `d` you see the
-single band of the triangular lattice along $\Gamma$-K-M-K'-$\Gamma$, with a
+single band of the triangular lattice along $\Gamma$-K'-M-K-$\Gamma$, with a
 gap opened at K by the charge order, and a weak shadow band, the folded copy,
 with the small weight that the modulation gives it. Along the k-path of the
 supercell, `gs.get_kpath()`, the same calculation goes along a path of the
@@ -228,8 +228,8 @@ window starts at $-3$, the bottom of the band. The color scale is
 logarithmic, so that the weak shadow band is visible. At K and K' the charge
 order splits the bottom of the band into two states, at $-3.0t$ and $-2.6t$.
 The shadow band is the faint line that rises from M up to about $-0.5t$, and
-it crosses the main band at about $1.3t$, once between $\Gamma$ and K and
-once between K' and $\Gamma$, where a small gap opens.
+it crosses the main band at about $1.3t$, once between $\Gamma$ and K' and
+once between K and $\Gamma$, where a small gap opens.
 
 ??? example "Code of this figure (documentation/figures/unfolding_sqrt3.py)"
 

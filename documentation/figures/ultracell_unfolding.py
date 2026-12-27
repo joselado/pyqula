@@ -22,7 +22,7 @@ print("total weight on the path, with and without the potential:",a.sum(),a0.sum
 def draw(ax, c):
     im = ax.pcolormesh(k, e, a, cmap=c.cmap, shading="auto", vmax=np.percentile(a,99))
     style.colorbar(im, ax, r"spectral function $A(k,\omega)$")
-    style.kpath(ax, k, [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"], at=[0,1/3,1/2,2/3,1])
+    style.kpath(ax, k, [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"], at=[0,1/3,1/2,2/3,1])
     ax.set_xlabel("momentum along the k-path")
     ax.set_ylabel(r"energy $\omega$ [$t$]")
 

@@ -32,7 +32,7 @@ signed one, gray at zero). With `npanels=2` or `3`, `ax` is a list of axes.
 and `style.kpath(ax, k, labels, at=None)` puts the high-symmetry labels on the
 k-axis of a band structure, evenly spaced unless `at` gives their positions as
 fractions of the path (the default 2D path of the honeycomb and triangular
-lattices is $\Gamma$, K, M, K', $\Gamma$ at `at=[0,1/3,1/2,2/3,1]`). Importing `style` switches off pyqula's output files, so a
+lattices is $\Gamma$, K', M, K, $\Gamma$ at `at=[0,1/3,1/2,2/3,1]`). Importing `style` switches off pyqula's output files, so a
 script writes only its two images.
 
 ## Conventions

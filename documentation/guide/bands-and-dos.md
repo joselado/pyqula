@@ -162,19 +162,43 @@ window, so give `energies=` when you need the whole band.
 The keywords are
 
 - `energies`: the energies where $D(\omega)$ is computed.
-- `delta`: the broadening $\delta$. For `mode="ED"` the default is
-  $5t/$`nk`, with $t$ the largest hopping. For a gap or for levels much
+- `delta`: the broadening $\delta$. For `mode="ED"` the default is $0.05\,t$,
+  with $t$ the largest hopping. For a gap or for levels much
   smaller than $0.01\,t$, give `delta`, smaller than the energy you want to see.
 - `operator`: project the density of states on an operator.
 - `mode`: how the integral is done: `"ED"` (default), `"Green"` (or
   `"RG"`), `"KPM"` or `"adaptive"`.
 - `nk`: number of k-points per direction of the k-mesh. It is one number, or one
   number per direction, as in `nk=[20,40]`. This is useful for a cell that is
-  long in one direction, which needs fewer k-points along it.
+  long in one direction, which needs fewer k-points along it. By default it is
+  the k-mesh that resolves `delta`.
 
 The broadening should be larger than the energy spacing that the finite
-k-mesh gives, otherwise you see the k-mesh and not the band structure. So a
-smaller `delta` needs a larger `nk`.
+k-mesh gives, otherwise you see the k-mesh and not the band structure. The
+spacing is $2\pi v/N$, with $N$ the number of k-points in one direction and $v$
+the velocity $\partial\epsilon/\partial k$. So a smaller `delta` needs more
+k-points. With `mode="ED"` you can give `delta` alone, and the k-mesh follows
+from the hoppings and the shape of the cell. You can also give `nk` alone, and
+`delta` is the smallest broadening that gives a smooth curve on this k-mesh. In
+2D the number of k-points grows as $1/\delta^2$ and in 3D as $1/\delta^3$. For
+the cubic lattice `delta=0.016` already needs 86 million k-points, and it takes
+about one minute.
+
+For a small `delta` in 2D or 3D it is better to use `integration="triangle"`.
+The bands are interpolated linearly between the k-points of the mesh, and the
+integral over each triangle or tetrahedron is done exactly. So the k-mesh has to
+resolve only the bands and not `delta`:
+
+```python
+from pyqula import geometry
+g = geometry.cubic_lattice()
+h = g.get_hamiltonian(has_spin=False)
+(es,ds) = h.get_dos(delta=0.016,nk=30,integration="triangle") # DOS with a small broadening
+```
+
+This takes a few seconds, and it is equal to the sum over the 86 million k-points
+to about 1% of the maximum. A `delta` that needs more than $10^8$ k-points is refused when you do
+not give `nk`, and the error names this option.
 
 All modes compute the same quantity with the same normalization, and they
 differ only in cost. `"ED"` diagonalizes $H_k$ on a k-mesh. `"Green"`
@@ -233,11 +257,13 @@ In the left panel, the density of states of the triangular lattice starts at
 $-3t$ and has its van Hove peak at $-2t$, with a height of $0.77$. The window
 stops at $4t$, so the integral over the window is $1.78$ and not $2$: the
 states between $4t$ and $6t$ are missing. For this panel we take `nk=400` and
-`delta=0.05`, the same broadening as the default `nk=100`. With the default
-k-mesh the curve has small regular ripples on the right of the peak. Each
+`delta=0.05`, the default broadening. With `nk=100` and the same `delta` the
+curve has small regular ripples on the right of the peak. Each
 ripple is a group of k-points of the mesh, which the broadening does not
 merge. At `nk=400` they are gone, and `nk=800` changes the curve by less than
-$10^{-4}$. In the middle panel, the ED (line) and the Green's function (dots) results
+$10^{-4}$. The default k-mesh, with 200 k-points per direction, gives the same curve
+to $0.003$, and `nk=100` is off by up to $0.04$. In the middle
+panel, the ED (line) and the Green's function (dots) results
 fall on top of each other at every energy. In the right panel, the
 sublattice-projected density of states is zero for $|\omega|<0.4$, the gap
 of the sublattice imbalance, up to the tails of the broadening. It is

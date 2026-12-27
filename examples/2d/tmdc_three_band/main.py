@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 
 plt.scatter(k,e,c=sz,s=4,cmap="bwr",vmin=-1,vmax=1)
 plt.xticks([0,k.max()/3,k.max()/2,2*k.max()/3,k.max()],
-           ["$\\Gamma$","K","M","K'","$\\Gamma$"])
+           ["$\\Gamma$","K'","M","K","$\\Gamma$"])
 plt.ylabel("Energy [eV]")
 plt.colorbar(label="$\\langle S_z \\rangle$")
 plt.tight_layout()

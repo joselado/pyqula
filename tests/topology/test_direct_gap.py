@@ -15,7 +15,9 @@ import pytest
 
 from testutils import with_semiconductor
 from pyqula import geometry, topology
+from pyqula.multihopping import MultiHopping
 from pyqula.topologytk.directgap import smallest_direct_gap
+from pyqula.topologytk.topologicalsector import split_chern
 
 
 def _honeycomb(has_spin=False):
@@ -79,6 +81,103 @@ def test_two_gaps_folded_onto_the_same_plaquette():
         assert abs(abs(c) - (2. if has_spin else 1.)) < 1e-8
 
 
+def _rashba_superconductor(D, B, mu=3., rashba=0.3):
+    """Square lattice with a Rashba coupling, an exchange field B and an
+    s-wave pairing D"""
+    h = geometry.square_lattice().get_hamiltonian()
+    h.add_onsite(mu)
+    h.add_zeeman([0, 0, B])
+    h.add_rashba(rashba)
+    h.add_swave(D)
+    return h
+
+
+def _chern_of_the_superconductor(D, B, mu=3.):
+    """Its Chern number: the gap closes only at Gamma, X, Y and M, where the
+    Rashba field vanishes, and each of them with the normal level below
+    sqrt(B^2-D^2) in modulus adds the winding of the field around it"""
+    levels = [(4., 1), (0., -1), (0., -1), (-4., 1)]
+    return sum(w for (e, w) in levels if B**2 > (e+mu)**2 + D**2)
+
+
+def test_a_gap_at_the_center_of_a_plaquette():
+    """The gap of the superconductor is small at M, which is the center of a
+    plaquette when nk is even. The four corners are then related by the
+    fourfold rotation, and their overlaps do not show the curvature inside"""
+    for (D, B) in ((0.3, 0.9), (0.3, 1.0), (0.05, 1.0), (0.3, 1.1)):
+        h = _rashba_superconductor(D, B)
+        c = _chern_of_the_superconductor(D, B)
+        for nk in (10, 11):
+            assert abs(h.get_chern(nk=nk, write=False) - c) < 1e-8
+        assert topology.wannier_winding(h, nk=30, nt=30, write=False) == c
+    # a minimum at Gamma that a mesh of 10 points does not see, inside a
+    # Fermi line with a lower gap
+    (D, B, mu) = (0.15, 0.33, -3.6)
+    h = _rashba_superconductor(D, B, mu)
+    c = _chern_of_the_superconductor(D, B, mu)
+    assert abs(h.get_chern(write=False) - c) < 1e-8
+    # a small gap at M next to the Fermi line around it, and two different
+    # numbers of points per direction
+    (D, B, mu) = (0.08, 0.2016, 3.8076)
+    h = _rashba_superconductor(D, B, mu, rashba=0.032)
+    c = _chern_of_the_superconductor(D, B, mu)
+    for nk in ([14, 29], [20, 45]):
+        assert abs(h.get_chern(nk=nk, write=False) - c) < 1e-8
+    # and the bands that touch at M, for B equal to D and the level at zero
+    h = _rashba_superconductor(0.2, 0.2, 4.)
+    for nk in (10, 29, [20, 45]):
+        with pytest.raises(ValueError, match="gap"):
+            h.get_chern(nk=nk, write=False)
+
+
+def _with_levels(h, e):
+    """The Hamiltonian h next to two decoupled levels at the energies +-e"""
+    n = h.intra.shape[0]
+    g = geometry.square_lattice().get_supercell((n+2, 1))
+    out = g.get_hamiltonian(has_spin=False)
+    d = {R: np.pad(np.array(m, dtype=complex), (0, 2))
+         for (R, m) in h.get_multihopping().get_dict().items()}
+    d[(0, 0, 0)][n:, n:] = np.diag([e, -e])
+    out.set_multihopping(MultiHopping(d))
+    return out
+
+
+def test_a_small_gap_behind_flat_levels():
+    """With two flat levels closer to the Fermi energy the direct gap is the
+    same at every momentum, and it does not tell where the bands behind them
+    have their small gap, or where they touch"""
+    for (B, nk) in ((1.0, 10), (1.1, 11)):
+        h = _with_levels(_rashba_superconductor(0.3, B), 0.02)
+        c = _chern_of_the_superconductor(0.3, B)
+        assert abs(h.get_chern(nk=nk, write=False) - c) < 1e-8
+        assert h.get_chern(integration="wannier", nk=20, nt=20,
+                           write=False) == c
+    h = _with_levels(_honeycomb(), 0.02) # Dirac points behind the levels
+    h.set_multihopping(MultiHopping({ # away from the points of a mesh
+        R: m*np.exp(-2j*np.pi*(0.123*R[0]+0.271*R[1]))
+        for (R, m) in h.get_multihopping().get_dict().items()}))
+    with pytest.raises(ValueError): h.get_chern(nk=10, write=False)
+
+
+def test_a_gap_at_the_center_of_a_plaquette_of_a_sector():
+    """Two decoupled superconductors in one Hamiltonian, one of them
+    topological. Each sector and the split between them keep their numbers"""
+    parts = [_rashba_superconductor(0.3, B) for B in (0.9, 1.1)]
+    h = geometry.square_lattice().get_supercell((8, 1)).get_hamiltonian(
+        has_spin=False)
+    dicts = [p.get_multihopping().get_dict() for p in parts]
+    zero = np.zeros((4, 4))
+    h.set_multihopping(MultiHopping({R: np.block(
+        [[np.array(dicts[0][R]), zero], [zero, np.array(dicts[1][R])]])
+        for R in dicts[0]}))
+    op = np.diag([1.]*4 + [-1.]*4)
+    for (s, c) in ((1., 0), (-1., 1)):
+        x = topology.get_chern_operator_sector(h, operator=op, sector=s,
+                                               write=False)
+        assert abs(x - c) < 1e-8
+    assert abs(split_chern(h, operator=op, nk=10, write=False) + 0.5) < 1e-8
+
+
 def test_the_other_routes_resolve_a_small_gap():
     """The Wannier flow and the spin sectors keep the invariant of the
     Kane-Mele model up to its transition: the gap at one valley is 2e-4 for a
@@ -116,7 +215,7 @@ def test_symmetry_labels_do_not_make_an_insulator():
 
 
 def test_the_gap_of_the_kane_mele_model():
-    """The touching at K, (1/3,1/3), is not on the 25 x 25 mesh. It is found
+    """The touching at K, (1/3,1/3), is not on the 26 x 26 mesh. It is found
     also next to a decoupled layer with a small gap at Gamma, 0.1, which holds
     the lowest gaps of the mesh"""
     def kane_mele(m):

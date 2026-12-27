@@ -21,8 +21,8 @@ print("Symmetries enforced:",[c.op.name for c in hwan_sym.wannier_symmetries])
 def draw(ax, c):
     ax.scatter(k, e, s=30, color=c.blue, label="kagome lattice")
     ax.scatter(kw, ew, s=3, color=c.orange, label="Wannier model")
-    ticks = np.array([0, 1/3, 1/2, 2/3, 1])*max(k) # the path goes through K, M and K'
-    ax.set_xticks(ticks, [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+    ticks = np.array([0, 1/3, 1/2, 2/3, 1])*max(k) # the path goes through K', M and K
+    ax.set_xticks(ticks, [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
     ax.set_xlim(0, max(k))
     ax.set_ylabel("energy [$t$]")
     ax.legend(loc="upper center", markerscale=2)

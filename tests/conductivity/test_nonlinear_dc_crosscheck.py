@@ -15,6 +15,7 @@ conventions and is only recorded (future_development/nonlinear_response.md,
 import functools
 
 import numpy as np
+import pytest
 
 from pyqula import geometry
 from pyqula.multihopping import MultiHopping
@@ -109,3 +110,33 @@ def test_second_order_contour_leading_coefficients():
     for c in COMPS2:
         assert np.max(np.abs(A[c]-A2[c]))<1e-8*scale # converged in nk
         assert np.max(np.abs(A[c]-A3[c]))<1e-10*scale # free of the radius
+
+
+def _split_haldane(B=0.,rashba=0.):
+    """Metallic Haldane layer with two spin bands, split by a Zeeman field B
+    along z, which leaves the spin conserved, or by a Rashba coupling, which
+    does not"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_sublattice_imbalance(0.6)
+    h.add_haldane(0.1)
+    h.shift_fermi(-0.9)
+    if B!=0.: h.add_zeeman([0.,0.,B])
+    if rashba!=0.: h.add_rashba(rashba)
+    return h
+
+
+def test_contour_of_two_close_bands():
+    """Two bands of opposite spin that a tiny Zeeman field splits have no
+    velocity matrix element between them, so they give no pole and the
+    coefficients are the ones of zero field, A_0 = 0 of the third order
+    included. Bands split by a tiny Rashba coupling do give a pole at that
+    distance. There the contour is so small that the rounding of the
+    A_-3/delta^3 pole hides A_-1 and A_0, and the call is refused"""
+    kw = dict(order=3,nk=8,T=0.3,components="yyyy",powers=[-3,-2,-1,0])
+    p,A0 = nonlineardcfit.laurent_coefficients(_split_haldane(),**kw)
+    p,A = nonlineardcfit.laurent_coefficients(_split_haldane(B=1e-5),**kw)
+    assert abs(A0[2])>0.05 # the A_-1 of the comparison is not small
+    assert np.max(np.abs(A-A0))<1e-5
+    assert abs(A[3])<1e-10
+    with pytest.raises(ValueError,match="not resolved"):
+        nonlineardcfit.laurent_coefficients(_split_haldane(rashba=1e-4),**kw)

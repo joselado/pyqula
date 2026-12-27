@@ -137,7 +137,9 @@ The keywords are
   increase `nk` until the result does not change.
 - `T`: temperature of the Fermi function, equal to `delta` by default, see
   [The temperature of a response](#the-temperature-of-a-response).
-- `delta`: the broadening $\eta$.
+- `delta`: the broadening $\eta$, by default $0.1\,t$ with $t$ the largest
+  hopping. When $t$ is much smaller than another term of the Hamiltonian, such as
+  a Zeeman field, give `energies` and `delta`.
 - `intraband`, `interband`: switch on or off the Drude part and the interband
   part.
 - `integration`: how the k-integral is done, `"grid"` (the default), or
@@ -410,10 +412,14 @@ The keywords of this mode are
 
 - `nk=1`: k-points per direction. A large supercell at the Gamma point is
   the usual choice.
-- `delta`: the half width of the line of one transition. It sets the number
+- `delta`: the half width of the line of one transition, by default $0.1\,t$
+  with $t$ the largest hopping. It sets the number
   of polynomials, and the cost grows as $1/\delta^2$.
 - `kernel`: `"jackson"` (default), a Gaussian line, or `"lorentz"`, a
-  Lorentzian line.
+  Lorentzian line. The Jackson line is higher and it is narrower towards the
+  band edges, so in a clean metal the peak at $\omega=0$ is above $D/\delta$, 1.5
+  times at the center of the spectrum. The DC tensor below does not have this
+  excess.
 - `ntries`: the number of random vectors. At $10^5$ orbitals one or two are
   enough, because the trace of a large cell self-averages.
 - `trace`: `"exact"` uses every basis vector, for a small system.
@@ -673,13 +679,18 @@ compared with `nk=200`.
 The keywords are
 
 - `energies`: the fundamental frequencies $\hbar\omega$.
-- `nk`: number of k-points per direction. As for the linear conductivity, a
+- `nk`: number of k-points per direction, with the default of the linear
+  conductivity. At the default `T` and `delta` its error is up to about 2% in
+  2D and 7% in 3D, and `nk=40` in 2D gives 7%. The shift and the injection
+  currents have more, up to 10% in 2D and 8% in 3D, and up to 16% in a magnetic
+  metal. A supercell of $n\times n$ cells has the same error at `nk/n`. A
   small `delta` needs a large `nk`. In a magnet the error of the k-mesh is
   also multiplied by $1/\omega^2$ (by $1/\delta^2$ at $\omega=0$), so at low
   frequency converge `nk` again for each `delta`.
 - `T`: temperature of the Fermi function, equal to `delta` by default. A metal
   needs $T>0$.
-- `delta`: the broadening $\eta$ of each frequency.
+- `delta`: the broadening $\eta$ of each frequency, by default $0.1\,t$ with $t$
+  the largest hopping.
 - `components`: one component such as `"xxx"`, or a list of them. Components
   along $z$ of a two-dimensional system are allowed, since the positions of
   the orbitals give the dipole along $z$.

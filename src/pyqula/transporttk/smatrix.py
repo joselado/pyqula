@@ -530,25 +530,24 @@ def build_effective_hlist(ht,energy=0.0,delta=0.0001,selfl=None,selfr=None):
         from ..heterostructures import get_surface_selfenergies
         (selfl,selfr) = get_surface_selfenergies(ht,energy=energy,delta=delta,
                         pristine=True)
-    intra = ht.central_intra # central intracell hamiltonian
-    if len(ht.central_intra)==0: # no central part provided
-        ht.central_intra = (ht.left_intra + ht.right_intra)/2.
-        print("Generating a dummy central cell, you may want to use a different geometry")
+    from ..algebra import todense
+    intra = todense(ht.central_intra) # it can be sparse, see block2full
+    (cl,cr) = todense(ht.left_coupling),todense(ht.right_coupling)
     ce = energy +1j*delta # complex energy
-    idenc = np.array(np.identity(ht.central_intra.shape[0],dtype=complex))*ce
+    idenc = np.array(np.identity(intra.shape[0],dtype=complex))*ce
     idenl = np.array(np.identity(ht.left_intra.shape[0],dtype=complex))*ce
     idenr = np.array(np.identity(ht.right_intra.shape[0],dtype=complex))*ce
     hlist = [[None for i in range(3)] for j in range(3)] # list of matrices
     # set up the different elements
     # first the intra terms
     hlist[0][0] = idenl - ht.left_intra - selfl
-    hlist[1][1] = idenc - ht.central_intra
+    hlist[1][1] = idenc - intra
     hlist[2][2] = idenr - ht.right_intra - selfr
     # now the inter cell
-    hlist[0][1] = -dagger(ht.left_coupling)*ht.scale_lc
-    hlist[1][0] = -ht.left_coupling*ht.scale_lc
-    hlist[2][1] = -dagger(ht.right_coupling)*ht.scale_rc
-    hlist[1][2] = -ht.right_coupling*ht.scale_rc
+    hlist[0][1] = -dagger(cl)*ht.scale_lc
+    hlist[1][0] = -cl*ht.scale_lc
+    hlist[2][1] = -dagger(cr)*ht.scale_rc
+    hlist[1][2] = -cr*ht.scale_rc
 #    for h in hlist: print(h)
     return hlist
 

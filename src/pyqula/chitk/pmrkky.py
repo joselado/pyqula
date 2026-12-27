@@ -4,6 +4,7 @@ import numpy as np
 from .. import algebra
 from ..check import require_hermitian
 from ..multicell import hopping_scale
+from ..topologytk.green import scaled_energy
 
 
 def explicit_rkky(h,ri=None,rj=None,nk=10,dj=None,ii=None,jj=None):
@@ -74,18 +75,20 @@ def explicit_rkky(h,ri=None,rj=None,nk=10,dj=None,ii=None,jj=None):
 # Poor man RKKY routines, using brute force energetics
 # mainly for 0d, yet it can apply to 2d with PBC
 
-def rkky_atom(hin,delta=0.001,i=None,filling=0.5):
+def rkky_atom(hin,delta=None,i=None,filling=0.5):
   """Density response of every orbital to a local potential on site i:
   the occupied density with the onsite energy of site i lowered by delta,
   minus the one with it raised by delta. Divided by 2*delta it is row i
   of the static charge susceptibility -dn_j/dV_i; divided by delta it is
-  the row rkky_atom_v1 returns for a spinless Hamiltonian."""
+  the row rkky_atom_v1 returns for a spinless Hamiltonian. delta is by
+  default 0.001 times the largest hopping."""
   if hin.dimensionality != 0: # only for 0d
     raise ValueError("rkky_atom is only for 0d Hamiltonians")
   if i is None: # default value
     raise ValueError("rkky_atom needs the index of the site, pass it as i")
   else: r0 = hin.geometry.r[i]
   require_hermitian(hin,"the density response of the RKKY interaction")
+  if delta is None: delta = scaled_energy(hin,0.001)
   no = hin.intra.shape[0]
   def denshift(delta2):
     nfill = int(round(no*filling)) # filling
@@ -113,13 +116,14 @@ def rkky_atom(hin,delta=0.001,i=None,filling=0.5):
 
 
 
-def rkky_atom_v1(hin,delta=0.001,i=None,filling=0.5):  
+def rkky_atom_v1(hin,delta=None,i=None,filling=0.5):
   if hin.dimensionality != 0: # only for 0d
     raise ValueError("rkky_atom_v1 is only for 0d Hamiltonians")
   if i is None: # default value
     raise ValueError("rkky_atom_v1 needs the index of the site, pass it as i")
   else: r0 = hin.geometry.r[i]
   require_hermitian(hin,"the density response of the RKKY interaction")
+  if delta is None: delta = scaled_energy(hin,0.001)
   no = hin.intra.shape[0]
   def denshift(delta2):
     def fermi(r):

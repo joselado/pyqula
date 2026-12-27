@@ -163,9 +163,8 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
         elif T>0.: # the Fermi-Dirac level, which holds a fraction too
             ef = h0.get_fermi4filling(fill,nk=nk,T=T,fractional=True)
         else: # on the level that holds a fraction, as a paired loop starts
-            from .spectrum import bdg_start, normal_fermi4filling
-            ef = normal_fermi4filling(h,fill,nk=nk,T=T)
-            ef = bdg_start(ef,h,fill,nk=nk)
+            from .spectrum import bdg_start
+            ef = bdg_start(h,fill,nk=nk)
         from .spectrum import paired_fermi_energy
         ef = paired_fermi_energy(h,fill,ef,nk=nk,T=T) # with the pairing
         h.filling = h.filling_nk = None

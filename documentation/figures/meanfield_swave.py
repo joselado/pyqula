@@ -14,7 +14,7 @@ k, w, A = k.reshape(400,200), w.reshape(400,200), A.reshape(400,200)
 def draw(ax, c):
     pm = ax.pcolormesh(k, w, A, cmap=c.cmap, vmax=0.5*A.max(), shading="auto")
     style.colorbar(pm, ax, "electron spectral function")
-    ax.set_xticks([0, 1/3, 1/2, 2/3, 1], [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+    ax.set_xticks([0, 1/3, 1/2, 2/3, 1], [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
     ax.set_xlabel("momentum")
     ax.set_ylabel(r"energy $\omega$ [$t$]")
 

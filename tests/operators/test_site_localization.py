@@ -74,16 +74,15 @@ def test_ipr_of_a_crystal_and_of_its_supercell():
 
 
 def test_localization_length_of_an_ssh_edge_state_and_of_a_spinful_chain():
-    """The zero mode of a chain with hoppings 0.5 and 1 lives on one
-    sublattice and falls by 1/4 in density every two sites (the maximum counts
-    twice in the fit, since the two sides are added, hence the bound). In the
+    """The zero mode of a chain with hoppings 0.5 and 1 is at its end, lives
+    on one sublattice and falls by 1/4 in density every two sites. In the
     localized phase of the Aubry-Andre chain the length is ln(V/2t) for the
     amplitude, 2 ln(V/2t) for the density, along any spin axis"""
     def tij(r1, r2):
         i, j = sorted([int(round(r1[0])), int(round(r2[0]))])
         return (0.5 if i % 2 == 0 else 1.) if j - i == 1 else 0.
     e, l = _chain(61, np.zeros(61), tij=tij).get_tails()
-    assert abs(l[np.argmin(np.abs(e))] - np.log(2.)) < 0.05
+    assert abs(l[np.argmin(np.abs(e))] - np.log(2.)) < 1e-6
     # without the hopping 0.5 the zero mode is the last site alone, which has
     # no decay to fit, and every other state is a dimer
     e, l = _chain(21, np.zeros(21),

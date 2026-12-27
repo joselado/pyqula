@@ -96,6 +96,29 @@ def test_every_pair_gives_its_own_excitation():
     assert np.allclose(np.sort_complex(es), np.sort_complex(ref))
 
 
+def test_the_default_mesh_keeps_the_goldstone_mode():
+    """Without spin-orbit coupling the two transverse modes of an
+    antiferromagnet cost no energy at Q=0. The kernel is the derivative of
+    the mean field only on the k-mesh of its loop, so this holds at the
+    default of the excitons only when they take that mesh"""
+    h = _magnet([1., -1.], 0, U=3.5)
+    assert np.max(np.abs(h.get_exciton_energies(n=2))) < 1e-3
+    es = h.get_exciton_bands(qpath=[[0., 0., 0.]], nq=1, n=2)[1]
+    assert np.max(np.abs(es)) < 1e-3
+    assert np.min(np.abs(h.get_exciton_energies(n=2, nk=10))) > 1e-2
+
+
+def test_the_goldstone_mode_after_a_loop_on_a_quantics_grid():
+    """A loop with integration="qtci" runs on a power of two of k-points, and
+    the excitons and the magnons are the derivative of that mean field on its
+    own mesh, whatever nk was asked"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h = h.get_mean_field_hamiltonian(U=3.5, nk=NK, filling=0.5, tol=1e-9,
+            mf="antiferro", mix=0.5, integration="qtci", tolerance=1e-10)
+    assert np.min(np.abs(h.get_exciton_energies(n=2))) < 2e-3
+    assert np.min(np.abs(h.get_magnon_energies(n=2))) < 2e-3
+
+
 @pytest.mark.parametrize("above", [-1e-12, 0., 1e-15])
 def test_an_antiferromagnet_keeps_its_double_zero(above):
     """The zero mode of an antiferromagnet is a double root of the matrix,

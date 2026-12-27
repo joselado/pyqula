@@ -19,8 +19,8 @@ def draw(ax, c):
     ax.axhspan(-3.2, -1.0, color=c.green, alpha=0.15, lw=0, label="frozen window")
     ax.scatter(k, e, s=30, color=c.blue, label="graphene")
     ax.scatter(kw, ew, s=4, color=c.orange, label="Wannier model")
-    ticks = np.array([0, 1/3, 1/2, 2/3, 1])*max(k) # the path goes through K, M and K'
-    ax.set_xticks(ticks, [r"$\Gamma$", "K", "M", "K'", r"$\Gamma$"])
+    ticks = np.array([0, 1/3, 1/2, 2/3, 1])*max(k) # the path goes through K', M and K
+    ax.set_xticks(ticks, [r"$\Gamma$", "K'", "M", "K", r"$\Gamma$"])
     ax.set_xlim(0, max(k)) ; ax.set_ylim(-3.2, 3.2)
     ax.set_ylabel("energy [$t$]")
     ax.legend(loc="upper center", markerscale=2)

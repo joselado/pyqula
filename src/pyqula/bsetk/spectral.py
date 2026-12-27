@@ -284,7 +284,9 @@ def exciton_structure_factor(h,**kwargs):
     the window (from the energies alone with method="dense") and once for
     the result. delta is the Lorentzian broadening, and the number of
     Chebyshev moments grows as the spectral width over delta, about
-    20 s/delta with s the half width. method="kpm" is the Chebyshev
+    20 s/delta with s the half width. nk is the k-mesh of the pairs, by
+    default the one of the mean-field loop of h, and 10 with an interaction
+    V= or without a loop, as in the BSE. method="kpm" is the Chebyshev
     resolvent, method="dense" the eigenvectors of the dense BSE, both
     Tamm-Dancoff. Every other keyword (V, nv, nc, kernel, screening, nkW,
     channel) is passed on to the BSE"""
@@ -304,12 +306,12 @@ def _path_keywords():
 
 
 def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
-        nk=10,method="kpm",write=None,**kwargs):
+        nk=None,method="kpm",write=None,**kwargs):
     """probe(b,es,delta) of the BSE b at every q-point of the path, as the
     three flat columns (qs,es,ds)"""
     from ..klist import get_qpath
     from .solve import get_direct_interaction
-    from .pairbasis import PairBasis
+    from .pairbasis import PairBasis, exciton_nk
     method = _check_name(method,_methods,"method")
     bad = sorted(k for k in kwargs if k not in _keys)
     if bad: raise TypeError("%s got unexpected keyword argument(s) %s; "
@@ -322,6 +324,7 @@ def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
             "positive, got %r"%(delta,))
     qpath = get_qpath(h.geometry,qpath,nq,write=write) # the q-path
     kw = dict(kwargs)
+    nk = exciton_nk(h,nk,V=kw.get("V"))
     screening,nkW = kw.pop("screening",None),kw.pop("nkW",None)
     W = None
     if screening is not None:

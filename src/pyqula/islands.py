@@ -85,7 +85,8 @@ def get_polygon_island(n=5,rot=0.,clean=True,shift=[0.,0.,0.],**kwargs):
 
 def get_flower_island(r=5.,dr=1.,clean=True,**kwargs):
     """Create a 0d flower-shaped island, the sites of the lattice closer to
-    its center than r + dr*cos(nedges*phi), with phi the angle of the site.
+    its center in the plane than r + dr*cos(nedges*phi), with phi the angle
+    of the site. Every layer of the lattice has the same cut.
 
     The center is a site of the lattice, or the closest point around which
     the lattice has the rotations of the flower when it does not have them
@@ -95,7 +96,7 @@ def get_flower_island(r=5.,dr=1.,clean=True,**kwargs):
         def f(ri): # function to use as cut, a site on the edge is outside
             phi = np.arctan2(ri[1],ri[0]) # angle
             rmax = r + dr*np.cos(nedges*phi) # maximum radius
-            return np.sqrt(ri.dot(ri))<rmax - EDGE_TOL # if it is inside
+            return np.hypot(ri[0],ri[1])<rmax - EDGE_TOL # if it is inside
         return sculpt.intersec(g,f) # retain certain atoms
     return carve_island(lattice,int(5*r),flower,nedges,clean=clean,
             on_site=True,radius=r+abs(dr))

@@ -4,6 +4,10 @@ from numba import jit
 from .. import filesystem as fs
 from . import atomicorbitals
 
+# the default width of the maps in each dimensionality, in units of the
+# largest hopping, see mesh_and_width
+_MESH_WIDTH = {1:0.25,2:0.25,3:0.5}
+
 
 def ldos_generator(h,**kwargs):
     return profile_generator(h,mode="LDOS",**kwargs)
@@ -107,22 +111,33 @@ def fixed_basis(operator,evals,vs,ks,scale):
     return vs
 
 
-def level_width(h,delta,nk):
-    """The Lorentzian width of the atomic maps: delta when it is given, and
-    without it, in units of the largest hopping, 0.05 for the levels of a 0d
-    system and in a crystal the width that the k-mesh nk resolves, 5/nk as in
-    h.get_dos()"""
-    if delta is not None: return delta
+def mesh_and_width(h,nk=None,delta=None):
+    """The k-mesh and the Lorentzian width of the atomic maps, as (nk,delta).
+
+    Without nk the mesh is the one that resolves the width 0.25 times the
+    largest hopping, and 0.5 times in 3d, from the hoppings and the shape of
+    the cell (kpointstk.broadening), and delta is by default this width. It is
+    larger than the one of h.get_ldos(), since every state is drawn on the
+    grid. With delta alone the mesh has also at least 20 points per
+    direction, and a delta below that width needs a larger nk. With nk alone
+    delta is the width that nk resolves, as in h.get_dos(). The levels of a
+    0d system have the width 0.05 times the largest hopping"""
     from ..topologytk.green import scaled_energy
-    if h.dimensionality==0: return scaled_energy(h,0.05)
-    from ..kpointstk.kmesh import mesh_broadening
-    return scaled_energy(h,mesh_broadening(nk,h.dimensionality))
+    from ..kpointstk.broadening import mesh_delta,delta_mesh
+    if h.dimensionality==0: nk,width = 1,scaled_energy(h,0.05)
+    elif nk is None:
+        width = scaled_energy(h,_MESH_WIDTH[h.dimensionality])
+        nk = delta_mesh(h,width)
+        if delta is not None: nk = [max(20,n) for n in nk]
+    else: width = mesh_delta(h,nk)
+    return nk,width if delta is None else delta
 
 
-def get_ldos(h,e=0.0,delta=None,nk=20,write=None,**kwargs):
-    """Compute a single LDOS, with the broadening of level_width"""
+def get_ldos(h,e=0.0,delta=None,nk=None,write=None,**kwargs):
+    """Compute a single LDOS, with the k-mesh and the broadening of
+    mesh_and_width"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    delta = level_width(h,delta,nk)
+    nk,delta = mesh_and_width(h,nk,delta)
     ldos_gen,evals,x,y,nkp = ldos_generator(h,energies=[e],delta=delta,
             nk=nk,**kwargs)
     out = ldos_gen(e) # compute the LDOS
@@ -145,12 +160,12 @@ def get_density(h,e=0.0,delta=None,write=None,**kwargs):
 
 
 
-def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=None,nk=20,
+def multi_ldos(h,energies=np.linspace(-2.0,2.0,100),delta=None,nk=None,
         write=None,**kwargs):
     """Compute the LDOS at different energies, and add an envelop atomic
-    orbital, with the broadening of level_width"""
+    orbital, with the k-mesh and the broadening of mesh_and_width"""
     write = filewrite.resolve(write,True) # the call, else the global switch
-    delta = level_width(h,delta,nk)
+    nk,delta = mesh_and_width(h,nk,delta)
     ldos_gen,evals,x,y,nkp = ldos_generator(h,energies=energies,delta=delta,
             nk=nk,**kwargs) # get the generator
     # now compute all the LDOS

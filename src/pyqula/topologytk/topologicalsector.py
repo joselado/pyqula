@@ -1,8 +1,10 @@
+from functools import lru_cache
 import numpy as np
 from .. import algebra
 from ..check import require_hermitian
 from ..kpointstk.kmesh import mesh_valleys
-from .directgap import require_direct_gap,touching_tolerance
+from .directgap import SEARCH_MESH,gap_regions,join_regions,rotation_maxima
+from .directgap import require_direct_gap,require_gap_regions,touching_tolerance
 
 # Return topological objects in a sector of an operator #
 
@@ -34,16 +36,19 @@ def get_chern_operator_sector(H,operator=None,sector=1.0,
     H1 = H.copy() # make a copy
     H1.os_gen = occ_states_sector_generator(H1,operator=operator,
             sector=sector,nocc=nocc)
+    minima = lru_cache(lambda: _require_sector_gap(H,operator,sector,nocc))
+    H1.os_minima = minima
     from ..topology import mesh_chern
     c = mesh_chern(H1,**kwargs) # raises when the operator does not commute
-    _require_sector_gap(H,operator,sector,nocc)
+    minima() # raises when the gap closes, also when mesh_chern does not ask
     return c
 
 
 def _require_sector_gap(H,operator,sector,nocc,nk=12,tol=1e-3):
     """Raise if the occupied bands of the sector of the operator, one that
-    commutes with H, touch the empty bands of the sector. nocc counts the
-    bands of all the sectors, and tol is the one of
+    commutes with H, touch the empty bands of the sector, and otherwise return
+    the directgap.Regions around the minima of its gaps, None in a metal. nocc
+    counts the bands of all the sectors, and tol is the one of
     occstates.occ_states_sector_generator"""
     from ..kpointstk.kmesh import kmesh
     hkgen = H.get_hk_gen()
@@ -62,13 +67,13 @@ def _require_sector_gap(H,operator,sector,nocc,nk=12,tol=1e-3):
         if nocc is not None: # how many of the lowest nocc are in the sector
             overlap = np.conjugate(ws[:,:nocc]).T@vs[:,inside]
             counts.add(int(np.rint(np.sum(np.abs(overlap)**2))))
-    if len(counts)>1: return # a metal, its number is not quantized
+    if len(counts)>1: return None # a metal, its number is not quantized
     if nocc is not None: nocc = counts.pop()
     def moved(k): # H(k) with the other sectors above all the energies
         o = distance(k)
         return np.array(algebra.todense(hkgen(k))) + 10.*top/far**2*(o@o)
-    require_direct_gap(H,"the Chern number of a sector",nocc=nocc,metal=True,
-            nk=nk,hkgen=moved)
+    return require_gap_regions(H,"the Chern number of a sector",nocc=nocc,
+            metal=True,nk=SEARCH_MESH,hkgen=moved)[1]
 
 
 _closed_gap_message = ("the occupied states cannot be split by the sign of "
@@ -128,9 +133,14 @@ def _sign_sector_chern(H,operator,sign,**kwargs):
         _check_hermitian(m)
         ls,cs = np.linalg.eigh((m+np.conjugate(m).T)/2.)
         return np.conjugate(w@cs[:,sign*ls>0.]).T
-    H = H.copy() # make a copy
-    H.os_gen = states
-    return mesh_chern(H,**kwargs)
+    def minima(): # the states rotate fast at a small gap of H or of P O P
+        found = [gap_regions(H)[1],
+                rotation_maxima(lambda ks: [states(k) for k in ks])]
+        return join_regions([g for g in found if g is not None])
+    H1 = H.copy() # make a copy
+    H1.os_gen = states
+    H1.os_minima = minima
+    return mesh_chern(H1,**kwargs)
 
 
 def operator_gap(H,operator=None,nk=40):
