@@ -96,3 +96,21 @@ def test_the_cartesian_map_of_an_elongated_cell():
                 k[:, 0] + k[:, 1]])).sum(axis=0)
             ref = ref + delta/((energy - e)**2 + delta**2)
         assert np.allclose(d, ref, rtol=1e-6)
+
+
+def test_the_mesh_of_the_whole_zone_gives_the_dos():
+    """With full_bz=True the mean of the map over the mesh is pi times the
+    density of states, on a lattice whose zone is not a square, and the map
+    at each returned Cartesian momentum K, in units of 2 pi over the lattice
+    constant, is the one of the analytic band of the triangular lattice"""
+    delta, energies = 0.3, np.linspace(-3., 7., 11)
+    g = geometry.triangular_lattice()
+    h = g.get_hamiltonian(has_spin=False)
+    out = h.get_multi_fermi_surface(energies=energies, nk=12, delta=delta,
+            full_bz=True, write=False)
+    dos = h.get_dos(energies=energies, delta=delta, nk=12, write=False)[1]
+    assert np.allclose(out[:, 2].mean(axis=1)/np.pi, dos, rtol=1e-8)
+    A = np.array([g.a1, g.a2, g.a1 + g.a2])[:, 0:2] # the first neighbors
+    e = 2*np.cos(2*np.pi*out[0, 0:2].T@A.T).sum(axis=1)
+    ref = delta/((energies[:, None] - e[None, :])**2 + delta**2)
+    assert np.allclose(out[:, 2], ref, rtol=1e-6)

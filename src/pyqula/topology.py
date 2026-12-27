@@ -435,6 +435,7 @@ from .topologytk.berry import refined_fluxes,holds_minimum
 from .topologytk.overlap import plaquette_fluxes
 from .topologytk.directgap import Occupations,require_direct_gap
 from .topologytk.directgap import require_gap_regions,gap_regions
+from .topologytk.directgap import GapClosedError
 from .topologytk.directgap import rotation_maxima,SEARCH_MESH
 
 

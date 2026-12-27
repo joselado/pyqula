@@ -39,10 +39,13 @@ def fermi_surface_generator(h,
     (nk*nk,len(energies)). The weight is the one of
     h.get_fermi_surface(), computed by fermisurfacetk.singlefs.
 
-    full_bz: the periodic mesh of [0,nsuper), without the endpoint, which
-    is the same point as 0, so that a sum over it is one over the Brillouin
-    zone. The default mesh is a map for a plot, over [-nsuper,nsuper] with
-    both ends.
+    full_bz: the periodic mesh of [0,nsuper) in reduced coordinates,
+    without the endpoint, which is the same point as 0, so that a sum over
+    it is one over the Brillouin zone, on every lattice. The momenta are
+    returned in Cartesian coordinates with reciprocal=True, where the mesh
+    is a parallelogram, and in the reduced ones otherwise. The default mesh
+    is a map for a plot, over [-nsuper,nsuper] with both ends, a Cartesian
+    square with reciprocal=True.
 
     delta: the broadening, by default 0.01 times the largest hopping.
 
@@ -69,11 +72,14 @@ def fermi_surface_generator(h,
     else:
         kxs = np.linspace(-nsuper,nsuper,n1,endpoint=True)  # generate kx
         kys = np.linspace(-nsuper,nsuper,n2,endpoint=True)  # generate ky
-    if reciprocal: fR = h.geometry.get_k2K_generator() # get matrix
+    # a square of Cartesian momenta is not a period of the reciprocal
+    # lattice, so the mesh of the whole zone is always in reduced coordinates
+    cartesian = reciprocal and not full_bz
+    if cartesian: fR = h.geometry.get_k2K_generator() # get matrix
     else:  fR = lambda x: x # get identity
     if primal_mesh: # the mesh is in the primal cell's Brillouin zone
         from .unfolding import get_primal_mesh_map
-        fR = get_primal_mesh_map(h.geometry,reciprocal=reciprocal)
+        fR = get_primal_mesh_map(h.geometry,reciprocal=cartesian)
     # refine_delta is the refinement factor of the broadening, here
     # applied to the delta that is passed (singlefs applies it only to the
     # delta it picks automatically)
@@ -86,6 +92,10 @@ def fermi_surface_generator(h,
     ks = np.array([fR(r) for r in rs]) # kpoints, change of basis applied
     kdos = fermi_weights(h,ks,energies,delta,operator=operator,mode=mode,
             num_waves=numw,verbose=verbose)
+    if full_bz and reciprocal: # return the Cartesian momenta of the mesh
+        from .kpointstk.mapping import get_k2K
+        g = h.geometry.primal_geometry if primal_mesh else h.geometry
+        rs = rs@np.linalg.inv(get_k2K(g)).T # K = R^-1@k
     return energies,rs,kdos
 
 

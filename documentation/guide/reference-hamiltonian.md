@@ -1648,6 +1648,9 @@ Optional arguments:
 - delta=None: broadening, by default $0.01\,t$ with $t$ the largest hopping
 - nk: k-points per direction, by default $6t/\delta$
 - operator, primal_mesh: as in `h.get_fermi_surface()`
+- full_bz=False: use a periodic k-mesh that covers the Brillouin zone once.
+  The mean of the weight over the k-points, divided by $\pi$, is then the
+  density of states
 - numw=None: compute only about this many states per k-point, the ones
   closest to the middle of `energies`, for a very large sparse system
   without an operator. The Lorentzian tails of the states more than 10
@@ -1928,7 +1931,7 @@ $$W = \frac{1}{2\pi i}\int dk\,\partial_k \log\det q(k),$$
 with $q(k)$ the off-diagonal block of $H(k)$ in the basis where the chiral
 operator is diagonal. It is the number of zero modes at each end of an open
 chain. It raises `NotImplementedError` for a non-Hermitian Hamiltonian, and
-`ValueError` when the gap closes. See
+`GapClosedError` when the gap closes. See
 [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -2088,8 +2091,9 @@ Return the Chern number of the occupied bands,
 $$C = \frac{1}{2\pi}\int_{BZ} \Omega(\mathbf k)\, d^2k ,$$
 
 with $\Omega$ the Berry curvature. It is the quantized Hall conductivity
-$\sigma_{xy} = C\,e^2/h$, and the number of chiral edge states. See
-[Topological invariants](topological-invariants.md).
+$\sigma_{xy} = C\,e^2/h$, and the number of chiral edge states. It raises
+`GapClosedError`, a kind of `ValueError`, when the occupied bands touch the
+ones above them. See [Topological invariants](topological-invariants.md).
 
 Optional arguments:
 - nk: k-points per direction, 10 with `integration="grid"` and 20 with

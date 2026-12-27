@@ -181,3 +181,32 @@ sites, 0.5 s at 42 and 32 s at 96, on four threads of a lightly loaded machine. 
 193-site island would take about 17 minutes per energy. The interface now refuses islands
 above 60 sites. This is the same cost as item 4 of `open_items.md` (the moment of the spin
 susceptibility), and the binned local response named there would cut it.
+
+# Bugs found from Quantum Lattice, 28 December 2026
+
+Quantum Lattice refreshed its pyqula from 40ed707 to c552df7f and reported two points of
+the library. Both were repaired the same day, by the choice of the maintainer.
+
+## 8. The mesh of `full_bz=True` was a Cartesian square
+
+With the default `reciprocal=True`, `fermi_surface_generator` passed the mesh of
+`full_bz=True` through `get_k2K`, so it was a square of Cartesian momenta and not one
+Brillouin zone. The DOS from the mean of the map was wrong by 5 to 8 percent on the
+honeycomb, triangular and kagome lattices, and the error did not decrease from `nk=60` to
+`nk=120`. The square lattice was right, and `get_qpi` too, since it passes
+`reciprocal=False`.
+
+Fixed: the mesh of the whole zone is always in reduced coordinates, and `reciprocal=True`
+only returns its momenta in Cartesian ones. The DOS agrees with `h.get_dos` to 2e-14 on the
+four lattices. With `primal_mesh=True` the momenta are the ones of the primal cell, and the
+unfolded map divided by the number of primal cells is the map of the primal cell. The new
+test is in `tests/fermisurface/test_fermi_surface_energies.py`.
+
+## 9. A closed gap raised a plain `ValueError`
+
+A sweep through a topological transition could recognize the point where the gap closes only
+by the text of the message. `require_gap_regions` now raises `GapClosedError`, a subclass of
+`ValueError` importable from `pyqula.topology`, for bands that touch, for a metal and for a
+flat band at the Fermi energy. The messages did not change. The refusal of
+`topologytk/symmetryeigenvalues.py`, a gap smaller than the term that breaks the symmetry,
+stays a plain `ValueError`.

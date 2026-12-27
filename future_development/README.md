@@ -100,6 +100,8 @@ already reached once.
   sparse or zero operator, the empty bulk of two layers, Berry-colored bands on a degenerate
   spectrum, the Nambu site operator, the sparse multildos). All fixed on 6 December 2026,
   none stays open; `quantum_lattice_repros.py` reproduces the old failures and now passes.
+  Two more of 28 December 2026, the mesh of `full_bz=True` and the class of the error of a
+  closed gap, are fixed too.
 
 ## Mean field, KPM and eigensolvers
 

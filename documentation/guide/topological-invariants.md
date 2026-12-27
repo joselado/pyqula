@@ -95,8 +95,11 @@ check that the integer does not change with `nk`.
 The Chern number needs a gap between the occupied bands and the ones above
 them. In graphene the bands touch at the K points, and in a nodal
 superconductor at the nodes, so there is no Chern number, and the call raises
-`ValueError`. The same happens with a flat band exactly at the Fermi energy,
-which is neither occupied nor empty. In a metal the Fermi energy cuts a band.
+`GapClosedError`. The same happens with a flat band exactly at the Fermi energy,
+which is neither occupied nor empty. In a sweep through a topological
+transition, catch this error with `try` and `except` to skip the point where
+the gap closes. It is a kind of `ValueError`, and it is imported with
+`from pyqula.topology import GapClosedError`. In a metal the Fermi energy cuts a band.
 The number is then the Berry curvature of the occupied states, and it is not
 quantized.
 

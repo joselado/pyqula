@@ -444,20 +444,27 @@ def touching_tolerance(h,energies=0.):
     return 1e-7*hopping_scale(h) + 1e-14*np.max(np.abs(energies))
 
 
+class GapClosedError(ValueError):
+    """Raised when an invariant needs a gap between the occupied and the
+    empty states and there is none: two bands touch, the Fermi energy cuts a
+    band, or a flat band is at the Fermi energy. A sweep of a parameter
+    through a topological transition can catch it to skip that point"""
+
+
 def require_direct_gap(h,what,**kwargs):
-    """Raise if the occupied bands touch the ones above them somewhere in the
-    Brillouin zone, and otherwise return their number, with the arguments
-    of require_gap_regions"""
+    """Raise GapClosedError if the occupied bands touch the ones above them
+    somewhere in the Brillouin zone, and otherwise return their number, with
+    the arguments of require_gap_regions"""
     return require_gap_regions(h,what,**kwargs)[0]
 
 
 def require_gap_regions(h,what,nocc=None,metal=False,occupations=None,
         energies=None,nk=26,shift=0.,**kwargs):
-    """Raise if the occupied bands touch the ones above them somewhere in the
-    Brillouin zone, and otherwise return their number and the Regions of the
-    zone where they rotate fast, None when no band or every band is occupied.
-    what names the invariant that needs the gap, and the other arguments go to
-    gap_search.
+    """Raise GapClosedError if the occupied bands touch the ones above them
+    somewhere in the Brillouin zone, and otherwise return their number and
+    the Regions of the zone where they rotate fast, None when no band or every
+    band is occupied. what names the invariant that needs the gap, and the
+    other arguments go to gap_search.
 
     The occupied bands are the lowest nocc, or by default the ones below zero
     energy. Then a flat band at zero energy raises, since it is neither
@@ -475,13 +482,13 @@ def require_gap_regions(h,what,nocc=None,metal=False,occupations=None,
             occupations = Occupations(h)
             occupations.add(energies)
         if occupations.flat:
-            raise ValueError(what+" needs a gap between the occupied and the "
+            raise GapClosedError(what+" needs a gap between the occupied and the "
               +"empty states, and here a flat band is at the Fermi energy, so "
               +"it is neither occupied nor empty. Shift the Fermi energy with "
               +"h.shift_fermi, or add a term that moves the flat band")
         if not occupations.constant:
             if metal: return None,None
-            raise ValueError(what+" needs a gap between the occupied and the "
+            raise GapClosedError(what+" needs a gap between the occupied and the "
               +"empty states, and here the number of states below zero energy "
               +"changes over the Brillouin zone, so this is a metal. Shift "
               +"the Fermi energy into a gap with h.shift_fermi or "
@@ -499,7 +506,7 @@ def require_gap_regions(h,what,nocc=None,metal=False,occupations=None,
         e = np.sort(peigvalsh_bloch(hkgen,minima.ks[:1])[0])
         e = (e[nocc]+e[nocc-1])/2. # the middle of the gap
         k = np.round(minima.ks[0,:h.dimensionality],4)+0.
-        raise ValueError(what+" needs a gap between the occupied bands and "
+        raise GapClosedError(what+" needs a gap between the occupied bands and "
           +"the ones above them, and here they touch at k="+str(k.tolist())
           +", at the energy "+str(float(np.round(e,8)))+" (the direct gap "
           +"there is "+str(gap)+"). The value would change with the k-mesh. "
